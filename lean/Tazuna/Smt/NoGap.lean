@@ -698,11 +698,11 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
   have : (xs.findIdx? p).isSome = true := by simp [h]
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
-theorem externalT_sound (hL : SortedLayout L) (key : ExternalKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s))
+theorem externalT_sound (hL : SortedLayout L) (key : ExternalKey) (payload : Term (L.sort key.payload)) (ens response : List (Σ s, Term s))
     (he : Avail tb L (.dsl .request [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.externals)
     (hw : (Ty.tuple key.fields).within tb = true) :
-    Sound tb (fun _ => True) (externalT L key input ens response) := by
+    Sound tb (fun _ => True) (externalT L key payload ens response) := by
   unfold externalT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
@@ -722,11 +722,11 @@ theorem externalT_sound (hL : SortedLayout L) (key : ExternalKey) (input : Term 
     obtain ⟨da, hda⟩ := tupleD_of_find hf.2.2.1.2
     simp only [hde, hda]; trivial
 
-theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort key.input)) (response : List (Σ s, Term s))
+theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (payload : Term (L.sort key.payload)) (response : List (Σ s, Term s))
     (he : Avail tb L (.dsl .request [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns)
     (hw : (Ty.tuple key.fields).within tb = true) :
-    Sound tb (fun _ => True) (ownT L key input response) := by
+    Sound tb (fun _ => True) (ownT L key payload response) := by
   unfold ownT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
@@ -1038,7 +1038,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .command, args, h, _ => match args, ok_length h with | [_, _, _, _, _, _], _ => intro _ _ _; exact (hp _ rfl).1
   | .query, args, h, _ => match args, ok_length h with | [_, _, _, _, _], _ => intro _ _ _; exact (hp _ rfl).1
   | .requestExternalCommand, args, _, hw =>
-    intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
+    intro ⟨name, payload, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun it _ => sound_bind (externalT_sound hL _ _ [] oa.env hr (fun hs hd => ?_)
       (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
@@ -1052,7 +1052,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     rw [← hk] at hs hd ⊢
     exact hC.requests _ sh hsh hs hd
   | .requestExternalQuery, args, _, hw =>
-    intro ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨hn, he⟩, _, ho, _⟩ hr
+    intro ⟨⟨name, ens⟩, payload, oa, ()⟩ ⟨⟨hn, he⟩, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun it _ =>
       sound_bind (externalT_sound hL _ _ ens.env oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
@@ -1066,7 +1066,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     rw [← hk] at hs hd ⊢
     exact hC.requests _ sh hsh hs hd
   | .requestCommand, args, _, hw =>
-    intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
+    intro ⟨name, payload, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 3).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun _ _ =>
       sound_bind (ownT_sound hL _ _ oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
@@ -1081,7 +1081,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     subst hsite hΓ
     exact (hany rfl).1 name _ _ _ _ _ _ hn s hs' hs hd
   | .requestQuery, args, _, hw =>
-    intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
+    intro ⟨name, payload, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 3).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun _ _ =>
       sound_bind (ownT_sound hL _ _ oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
@@ -1289,7 +1289,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       simp only [encode, primCode]
       refine sound_bind_ok rfl ?_
       refine sound_bind (sound_and_ok hargs fun a h => h) fun ⟨ss, c2⟩ ⟨hss, heq⟩ => ?_
-      obtain ⟨name, input, oaC, ⟨⟩⟩ := ss
+      obtain ⟨name, payload, oaC, ⟨⟩⟩ := ss
       obtain ⟨an, b1, hn_eq, hb1, he1⟩ := encodes_cons_ok gs heq
       obtain ⟨_, b2, _, hb2, he2⟩ := encodes_cons_ok gs hb1
       obtain ⟨ao, _, ho_eq, _, he3⟩ := encodes_cons_ok gs hb2
@@ -1336,7 +1336,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       simp only [encode, primCode]
       refine sound_bind_ok rfl ?_
       refine sound_bind (sound_and_ok hargs fun a h => h) fun ⟨ss, c2⟩ ⟨hss, heq⟩ => ?_
-      obtain ⟨name, input, oaC, ⟨⟩⟩ := ss
+      obtain ⟨name, payload, oaC, ⟨⟩⟩ := ss
       obtain ⟨an, b1, hn_eq, hb1, he1⟩ := encodes_cons_ok gs heq
       obtain ⟨_, b2, _, hb2, he2⟩ := encodes_cons_ok gs hb1
       obtain ⟨ao, _, ho_eq, _, he3⟩ := encodes_cons_ok gs hb2

@@ -202,8 +202,8 @@ theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List 
 
 theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
-    {i : x.input.den0}
-    (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
+    {i : x.payload.den0}
+    (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.payload i i)
     {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
     ∀ b, runCommand a x i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
@@ -253,9 +253,9 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
 
 theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
-    {i : x.input.den0}
-    (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
-    {f : Fun (Ty.fn [x.output] (.list v.event))} (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
+    {i : x.payload.den0}
+    (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.payload i i)
+    {f : Fun (Ty.fn [x.result] (.list v.event))} (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
     ∀ b, runQuery a x i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
   unfold runQuery at h
@@ -284,7 +284,7 @@ theorem applyEvents_fresh [Runnable v] : (evs : List v.event.den0) → (a : Acc 
   | _ :: evs, _ => by rw [applyEvents_cons, applyEvents_fresh evs, start_fresh]; rfl
 
 theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : CommandV v.records v.event v.caller}
-    {i : x.input.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
+    {i : x.payload.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (h : runCommand a x i f = .ok b) : b.state.fresh = a.state.fresh + 1 := by
   unfold runCommand execCommand at h
   cases had : rulesBroken x.accepts i with

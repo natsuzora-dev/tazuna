@@ -100,24 +100,24 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
   | .request id name c i => do
     let caller ← (dec b.ids.keyOf v.caller c).elim (.error (unreadable b v.caller c .caller name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
-    | some k, _ => match dec b.ids.keyOf (v.commands.get k).input i with
+    | some k, _ => match dec b.ids.keyOf (v.commands.get k).payload i with
       | some x => .ok (.command k caller x, some id)
-      | none => .error (unreadable b (v.commands.get k).input i .payload name)
-    | none, some k => match dec b.ids.keyOf (v.queries.get k).input i with
+      | none => .error (unreadable b (v.commands.get k).payload i .payload name)
+    | none, some k => match dec b.ids.keyOf (v.queries.get k).payload i with
       | some x => .ok (.query k caller x, some id)
-      | none => .error (unreadable b (v.queries.get k).input i .payload name)
+      | none => .error (unreadable b (v.queries.get k).payload i .payload name)
     | none, none => .error (.unread <| .unlisted .request name)
   | .response to res => do
     let some id := b.wires.keyOf to | throw (.notEnabled .unmatched)
     match s.pending.find? (·.id == id) with
     | none => .error (.notEnabled .unmatched)
     | some p =>
-      match decResponse b p.request.output p.request.rejection res with
+      match decResponse b p.request.result p.request.rejection res with
       | some x => .ok (.response id ⟨_, x⟩, none)
       | none =>
         let t := match p.request.rejection, res with
           | some j, .error _ => j
-          | _, _ => p.request.output
+          | _, _ => p.request.result
         .error (unreadable b t (match res with | .ok w | .error w => w) .response (p.external ++ "." ++ p.request.name))
   | .event name w => do
     let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .topic name)

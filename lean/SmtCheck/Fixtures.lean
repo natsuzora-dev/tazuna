@@ -38,10 +38,10 @@ def enc {α : Type} (x : Except EncodeGap α) : Except String α := x.mapError f
 
 def termTysOf (v : ServiceV) : Except String (PLift (TermTys v)) :=
   if h : v.records.termCoded = true ∧ v.event.termCoded = true ∧ v.caller.termCoded = true ∧
-      (∀ m ∈ v.machines, m.key.termCoded = true) ∧ (∀ x ∈ v.commands, x.input.termCoded = true) ∧
-      (∀ q ∈ v.queries, q.input.termCoded = true ∧ q.output.termCoded = true) ∧
+      (∀ m ∈ v.machines, m.key.termCoded = true) ∧ (∀ x ∈ v.commands, x.payload.termCoded = true) ∧
+      (∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true) ∧
       (∀ s ∈ v.subscriptions, s.event.termCoded = true) ∧
-      (∀ sh ∈ shapes v, sh.input.termCoded = true ∧ sh.output.termCoded = true) then
+      (∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true) then
     .ok ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
   else .error s!"{v.name}: a state or wire type is not coded by terms"
 
@@ -78,7 +78,7 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
       (.cons (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) .nil)))
 
 def getQ : QueryV recordsT .str :=
-  { handle := "get", input := .int, output := Ty.result .int Ty.nil, reach := Ty.ownAllowed,
+  { handle := "get", payload := .int, result := Ty.result .int Ty.nil, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl,
     accepts := acceptsR, resolve := .closed resolveE, place := default }
 
@@ -138,7 +138,7 @@ def evMI : Fin evMSvc.subscriptions.length := ⟨0, by decide⟩
 
 def cctxT : Ty := Ty.commandContext recordsT .str .int
 
-def inputOf : Expr [] [cctxT] .int := .field (ft := .int) "payload" 2 (by simp) (.var .here) default
+def payloadOf : Expr [] [cctxT] .int := .field (ft := .int) "payload" 2 (by simp) (.var .here) default
 
 def boolCase {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (yes no : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) yes
@@ -257,10 +257,10 @@ def eventsScript (slots : Nat) : Except String Script := do
   overState L writeSvc [.list .int] [wfl, ca, c, cp]
 
 def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
-  .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons inputOf (.cons inputOf .nil)) default) .nil) default)
+  .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
 
 def twiceC : CommandV recordsT .int .str :=
-  { handle := "twice", input := .int, rejection := .str, reach := Ty.ownAllowed,
+  { handle := "twice", payload := .int, rejection := .str, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
@@ -306,7 +306,7 @@ def nextResolveE : E (.fn [qctxT] .int) :=
   .lam (.bin .add (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) (.int 1) default)
 
 def nextQ : QueryV recordsT .str :=
-  { handle := "next", input := .int, output := .int, reach := Ty.ownAllowed,
+  { handle := "next", payload := .int, result := .int, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     resolve := .closed nextResolveE, place := default }
 

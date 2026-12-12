@@ -68,9 +68,9 @@ def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDatas L f.Γ f.env vals
 
 def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (vals : List Val) : Prop :=
-  r.handle = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
+  r.handle = key.name ∧ r.payload = key.payload ∧ r.result = key.result ∧
     r.rejection = key.rejection ∧ r.onResponse.source.site = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
-    ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.input r.value vi ∧ CapRel L r.onResponse va ∧
+    ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
     match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve

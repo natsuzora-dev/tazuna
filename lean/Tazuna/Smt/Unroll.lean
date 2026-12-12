@@ -95,22 +95,22 @@ variable (L : Layout) {P : List AnySite} {v : ServiceV} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
-  | .command i caller input => do
+  | .command i caller payload => do
     let c ← need (lacksData v.caller) (atomsT L (.names fresh) v.caller caller)
-    let x ← need (lacksData (v.commands.get i).input) (atomsT L (.names fresh) (v.commands.get i).input input)
+    let x ← need (lacksData (v.commands.get i).payload) (atomsT L (.names fresh) (v.commands.get i).payload payload)
     pure (andT c x)
   | .query .. | .clock .. | .timer .. | .unmatched .. => pure tt
   | .response k _ _ value =>
-    let t := responseTy (shapes v)[k].output (shapes v)[k].rejection
+    let t := responseTy (shapes v)[k].result (shapes v)[k].rejection
     need (lacksData t) (atomsT L (.names fresh) t value)
   | .event i value => need (lacksData (v.subscriptions.get i).event) (atomsT L (.names fresh) (v.subscriptions.get i).event value)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
 def SymInput.knownT (shown : List (Term .bool × Term (L.sort .id))) : SymInput L v (shapes v) n → Term .bool
-  | .command i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).input input)
-  | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
-  | .response k _ _ value => Smt.knownT L shown (responseTy (shapes v)[k].output (shapes v)[k].rejection) value
+  | .command i caller payload => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).payload payload)
+  | .query i caller payload => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).payload payload)
+  | .response k _ _ value => Smt.knownT L shown (responseTy (shapes v)[k].result (shapes v)[k].rejection) value
   | .event i value => Smt.knownT L shown (v.subscriptions.get i).event value
   | .timer j k => Smt.knownT L shown (v.machines.get j).key k
   | .clock _ | .unmatched .. => tt

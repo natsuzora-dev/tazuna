@@ -25,7 +25,7 @@ private def ruleV {t : Ty} (n : String) (body : Expr [] [t] Ty.bool) (h : inDoma
   { name := ⟨n, h⟩, holds := .closed (.lam body) ht, place := default }
 private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
-private def inputE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
+private def payloadE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "payload" 2 (by simp) x default
 private def applyRecordsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r :=
   .field (ft := r) "data" 0 (by simp) x default
@@ -88,15 +88,15 @@ def watch : MachineV .int .int :=
 private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt (.var .here) (.int 100) default)
 private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl default)
-    (.cons (.bin .lt (.int 0) (inputE (.var .here)) default) (.cons (.str (str! "positive"))
+    (.cons (.bin .lt (.int 0) (payloadE (.var .here)) default) (.cons (.str (str! "positive"))
       (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
-        (.cons (.list (.cons (inputE (.var .here)) .nil) default) .nil) default)) .nil))))
+        (.cons (.list (.cons (payloadE (.var .here)) .nil) default) .nil) default)) .nil))))
 private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
   .lam (.bin .le (recordsE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
     (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
-  { handle := "add", input := .int, rejection := .str, reach := Ty.ownAllowed,
+  { handle := "add", payload := .int, rejection := .str, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .int) (1 : Int), Step.own], own := fun _ => rfl,
     accepts := [{ name := str! "small", holds := .closed addAccepts, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
@@ -112,7 +112,7 @@ private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .
         (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
 
 def total : QueryV .int .int :=
-  { handle := "total", input := .int, output := .int, reach := Ty.outsideOnly,
+  { handle := "total", payload := .int, result := .int, reach := Ty.outsideOnly,
     callers := [Step.outside (c := .int) (1 : Int)], own := by decide, accepts := [],
     resolve := .closed (.lam (queryRecordsE (.var .here))), place := default }
 
@@ -324,7 +324,7 @@ instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
       rfl
     | tail _ h => cases h)
   (by intro x hx; cases hx)
-def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.input with | ⟨.int, x⟩ => x | _ => 0)
+def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Result keyed :=
   step keyed { s with records := keys } (.event ⟨0, by decide⟩ (0 : Int))
 #guard asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]

@@ -189,7 +189,7 @@ def Pending.Rel (R : Renaming) (p q : Pending e) : Prop :=
 end Rel
 
 def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
-  R.wire.rel o.id o'.id ∧ o.external = o'.external ∧ o.name = o'.name ∧ WireVal.Rel R.ctr o.input o'.input
+  R.wire.rel o.id o'.id ∧ o.external = o'.external ∧ o.name = o'.name ∧ WireVal.Rel R.ctr o.payload o'.payload
 
 variable {v : ServiceV}
 
@@ -488,11 +488,11 @@ theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty
 theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 
 theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
-    (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
+    (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
       ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
       Q (runCommand a x i f) (runCommand a' x i' f'))
-    (hqry : ∀ x ∈ v.queries, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
-      ∀ f f' : Fun (Ty.fn [x.output] (.list v.event)), Fun.Rel P f f' →
+    (hqry : ∀ x ∈ v.queries, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
+      ∀ f f' : Fun (Ty.fn [x.result] (.list v.event)), Fun.Rel P f f' →
       Q (runQuery a x i f) (runQuery a' x i' f'))
     {req req' : OwnSend v} (he : OwnRequestV.Rel P req.1 req'.1) : Q (runOwn a req) (runOwn a' req') := by
   obtain ⟨req, h⟩ := req

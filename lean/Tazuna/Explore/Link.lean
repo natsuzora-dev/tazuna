@@ -34,7 +34,7 @@ end Inverse
 
 structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop where
   requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable = true
-  input : p.request.input.comparable = true
+  payload : p.request.payload.comparable = true
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
   onResponse : p.request.onResponse.asSite ∈ P ∧ (Ty.tuple p.request.onResponse.Γ).comparable = true
 
@@ -103,8 +103,8 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
     {p q : Pending e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
     (hy : ∀ c ∈ pendingLeaves ctrLeaf q, B c) (hpw : W p.id) (hqw : W' q.id)
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
-  obtain ⟨id, snd, ext, ⟨md, name⟩, input, output, rej, value, ens, onA⟩ := p
-  obtain ⟨id', snd', ext', ⟨md', name'⟩, input', output', rej', value', ens', onA'⟩ := q
+  obtain ⟨id, snd, ext, ⟨md, name⟩, payload, result, rej, value, ens, onA⟩ := p
+  obtain ⟨id', snd', ext', ⟨md', name'⟩, payload', result', rej', value', ens', onA'⟩ := q
   simp only [pendingKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.bin.injEq,
     ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hid, hsnd, rfl, rfl, rfl, ⟨hin, hout, hrej⟩, hval, hens, hon⟩ := h
@@ -119,7 +119,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
   simp only [pendingLeaves, List.mem_append, List.mem_flatMap] at hx hy
   refine ⟨hW _ _ hpw hqw hid, requesterKey_read hR hsh hp.requester (fun c h => hx c (.inl (.inl (.inl h))))
     (fun c h => hy c (.inl (.inl (.inl h)))) hsnd, rfl, .mk _ _ _ _ ?_ ?_ ?_⟩
-  · exact keyBy_read hR hsh input hp.input value value' (fun c h => hx c (.inl (.inl (.inr h))))
+  · exact keyBy_read hR hsh payload hp.payload value value' (fun c h => hx c (.inl (.inl (.inr h))))
       (fun c h => hy c (.inl (.inl (.inr h)))) hval
   · cases ens with
     | command => cases ens' with

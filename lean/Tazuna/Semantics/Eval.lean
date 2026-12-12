@@ -108,12 +108,12 @@ def MachineV.entryAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.st
 def ReactionV.requestsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (RequestV e) :=
   x.react.apply (.inl (records, now, ()), ev, ())
 
-/-- Whether a query's `ensures` holds at the input `x` and the response `y`; a command's responses always keep it. -/
+/-- Whether a query's `ensures` holds at the payload `x` and the response `y`; a command's responses always keep it. -/
 def ensuresHolds {i a : Ty} : Option (Fun (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Bool
   | some f, x, y => Ty.toBool (f.fn (x, y, ()))
   | none, _, _ => true
 
-def ExternalRequestV.holds {e : Ty} (r : ExternalRequestV e) (response : (responseTy r.output r.rejection).den0) : Bool :=
+def ExternalRequestV.holds {e : Ty} (r : ExternalRequestV e) (response : (responseTy r.result r.rejection).den0) : Bool :=
   ensuresHolds r.ensures.get? r.value response
 
 /-- Each rule's name and whether it holds of `x`, in the order the spec lists them. -/

@@ -549,7 +549,7 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
     obtain ⟨hid, -, hext, hreq⟩ := hpq
     cases hext
     cases hreq with
-    | mk name input output rejection hval hholds hon =>
+    | mk name payload result rejection hval hholds hon =>
       exact forall2_map2 (fun x x' hx => Input.Renaming.response hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
         (responseTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
@@ -778,8 +778,8 @@ theorem writtenIds_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R 
     all_goals (rename_i hw; exact idsOf_rel hw)
   · obtain ⟨-, -, -, hw⟩ := h
     revert hw
-    generalize o.input = w
-    generalize o'.input = w'
+    generalize o.payload = w
+    generalize o'.payload = w'
     intro hw
     cases hw with | mk h => exact idsOf_rel h
 

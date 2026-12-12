@@ -84,7 +84,7 @@ def Written.state (w : Written) {v : ServiceV} (s : State v) : Bool :=
   w.records v.records s.records && w.instances v.machines s.machines
 
 def Written.input (w : Written) {v : ServiceV} : Input v → Bool
-  | .command _ caller input | .query _ caller input => Ty.atMost w.atMost _ caller && Ty.atMost w.atMost _ input
+  | .command _ caller payload | .query _ caller payload => Ty.atMost w.atMost _ caller && Ty.atMost w.atMost _ payload
   | .response _ ⟨t, value⟩ => Ty.atMost w.atMost t value
   | .event _ value => Ty.atMost w.atMost _ value
   | .clock _ => true

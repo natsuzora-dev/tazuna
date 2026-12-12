@@ -50,7 +50,7 @@ deriving DecidableEq
 
 def fieldSrc (here : Option Src) (i k : Nat) : Option Src :=
   if i == PreludeTy.commandContext.index || i == PreludeTy.queryContext.index then
-    if k == 2 then some (.place .input) else none
+    if k == 2 then some (.place .payload) else none
   else if i < PreludeTy.all.length then here
   else some (.place (.field i k))
 
@@ -192,8 +192,8 @@ def ruleLimits {t : Ty} (param : Option Src) (f : Fun t) : List (Place × Limit)
 
 def kindLimits (v : ServiceV) : List (DeclKind × String × List (Place × Limit)) :=
   (v.commands.filter (hasOutside ·.callers)).map (fun x =>
-      (.command, x.name, x.accepts.flatMap (ruleLimits (some (.place .input)) ·.holds) ++ ruleLimits none x.decide)) ++
+      (.command, x.name, x.accepts.flatMap (ruleLimits (some (.place .payload)) ·.holds) ++ ruleLimits none x.decide)) ++
     (v.queries.filter (hasOutside ·.callers)).map fun q =>
-      (.query, q.name, q.accepts.flatMap (ruleLimits (some (.place .input)) ·.holds))
+      (.query, q.name, q.accepts.flatMap (ruleLimits (some (.place .payload)) ·.holds))
 
 end Tazuna.Explore

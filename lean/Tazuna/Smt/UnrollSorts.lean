@@ -31,11 +31,11 @@ theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × 
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
-    · exact CommandV.input_data _
+    · exact CommandV.payload_data _
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
-    · exact QueryV.input_data _
+    · exact QueryV.payload_data _
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, hk, j, -, rfl⟩ := hp

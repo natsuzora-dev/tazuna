@@ -473,7 +473,7 @@ theorem AccIds.fresh {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) :
 
 theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
     {a : Acc v} (ha : AccIds I e0 a) {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
-    {input : x.input.den0} {r : Ran v x.rejection} (h : execCommand a x c input = .ok r) :
+    {payload : x.payload.den0} {r : Ran v x.rejection} (h : execCommand a x c payload = .ok r) :
     match r with
     | .accepted b => AccIds I e0 b
     | .rejected b _ => AccIds I e0 b := by
@@ -546,7 +546,7 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
     (leavesIn idLeaf v.event)) r.state) (fun _ _ => hhalt.mono fun _ h => .inl h) (fun a hb => ?_)
   have hst := cascade_inv hb
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     have ha := (AccIds.init s hs).execCommand hf hI hst.2
     exact hfin [] a ha rfl (fun _ => rfl) _ hhalt
   | query => exact hst.elim

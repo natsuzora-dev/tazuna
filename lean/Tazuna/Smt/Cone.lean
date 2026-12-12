@@ -29,7 +29,7 @@ def responseEvs (P : List AnySite) (v : ServiceV) (i : Nat) (t : Ty) : Option (L
 
 def SymInput.evs (P : List AnySite) (i : Nat) : SymInput L v shs n → Option (List Nat)
   | .command k _ _ => if v.quiet i then some ((v.commands.get k).decide.evs i ++ v.cascadeEvs i) else none
-  | .response k _ _ _ => responseEvs P v i (responseTy shs[k].output shs[k].rejection)
+  | .response k _ _ _ => responseEvs P v i (responseTy shs[k].result shs[k].rejection)
   | .unmatched t _ _ => responseEvs P v i t
   | .event k _ => if v.quiet i then some ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i) else none
   | .clock .. | .timer .. => if v.quiet i then some (v.cascadeEvs i) else none
@@ -86,7 +86,7 @@ theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Quiet i v ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ Step.EntryOk P i (· ∈ ns) x ∧ x.isClock = inp.isClock := by
   cases inp with
-  | command k caller input =>
+  | command k caller payload =>
     simp only [SymInput.evs] at h
     split at h
     · rename_i hq
@@ -197,8 +197,8 @@ theorem liveJ_clock (hv : v.Reach P) {inp : SymInput L v shs n} (hcl : inp.isClo
       (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
 theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
-    (caller : (Ty.origin v.caller).den0) (input : (v.commands.get k).input.den0) {evs : List v.event.den0}
-    (hdec : (v.commands.get k).decide.fn (Step.ctx s s.records caller input, ()) = .inl (evs, ()))
+    (caller : (Ty.origin v.caller).den0) (payload : (v.commands.get k).payload.den0) {evs : List v.event.den0}
+    (hdec : (v.commands.get k).decide.fn (Step.ctx s s.records caller payload, ()) = .inl (evs, ()))
     {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = a) :
     (SymInput.command (shs := shs) (slots := n) k sc si).LiveJ P a := by
   refine liveJ_apply hv _ evs (fun i ns hi hns => ?_) h
@@ -213,7 +213,7 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) 
     simp only [List.get_eq_getElem] at hin
     have hf := (v.commands.get k).decide.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i))
       (eventDecl_some hi).1 (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
-    have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).input]).isData = true := by
+    have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).payload]).isData = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
       simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
@@ -255,7 +255,7 @@ theorem liveJ_onResponse [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n
 
 theorem liveJ_response [Runnable v] (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)}
     (hin : shs[k].onResponse.any ∈ P) (s : State v)
-    (value : (responseTy shs[k].output shs[k].rejection).den0)
+    (value : (responseTy shs[k].result shs[k].rejection).den0)
     (env : (Ty.tuple shs[k].responseΓ).den0) {a : Step.Acc v}
     (h : Step.applyEvents { state := s } ((shs[k].onResponse.fn env).fn (value, ())) = a) :
     (SymInput.response k j toT valT).LiveJ P a :=

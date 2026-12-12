@@ -16,7 +16,7 @@ variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.payload))
     (now : Term .int) (records : Term (L.sort v.records)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : Except EncodeGap (DecideOut L v shs x.rejection × Term .bool) := do
   let (res, c2) ← cc.decide (ctx, ())
   let D := senv.commandResults x hx
@@ -26,7 +26,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let (o, c3) ← encodeEvents L v shs senv apply now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
     records xs n q
   let (ensures, c4) ← cc.ensures.apply
-    (encodeAfter L (senv.afters x hx) (Code.sorted (Ty.commandContext v.records v.caller x.input) ctx) o.records)
+    (encodeAfter L (senv.afters x hx) (Code.sorted (Ty.commandContext v.records v.caller x.payload) ctx) o.records)
   pure (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end
@@ -223,7 +223,7 @@ theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 
   · rw [s6]; simp [Nat.add_assoc]
 
 def decideFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.caller)
-    (ctx : (Ty.commandContext v.records v.caller x.input).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
+    (ctx : (Ty.commandContext v.records v.caller x.payload).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) => eventsFit S s events ∧ RuleV.appFits S x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.records)
   | .inr _ => True
 
@@ -231,8 +231,8 @@ theorem decide_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode L x} {cx : Term .bool}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L P v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.input).den0)
-    {ctx : Code L (Ty.commandContext v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.context cv) ctx)
+    (hca : Holds M ca) (senv : ServiceEnv L P v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.payload).den0)
+    {ctx : Code L (Ty.commandContext v.records v.caller x.payload)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.context cv) ctx)
     {now : Term .int} {n q fresh : Term .int} {records : Term (L.sort v.records)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hnow : now.denote M = .int a.state.now) (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hms : MachinesRel M L v.machines xs a.state.machines) (hn : n.denote M = .int (Int.ofNat a.state.nextId))

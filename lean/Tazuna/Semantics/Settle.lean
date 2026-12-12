@@ -34,11 +34,11 @@ theorem applyEvents_own [Runnable v] (xs : List (OwnSend v)) :
     rfl
 
 theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
-    execCommand (a.ownFront xs) x caller input = (execCommand a x caller input).map (Ran.map (Acc.ownFront xs)) := by
+    (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
+    execCommand (a.ownFront xs) x caller payload = (execCommand a x caller payload).map (Ran.map (Acc.ownFront xs)) := by
   unfold execCommand
-  rw [show ctx (a.ownFront xs).state (a.ownFront xs).state.records caller input =
-    ctx a.state a.state.records caller input from rfl]
+  rw [show ctx (a.ownFront xs).state (a.ownFront xs).state.records caller payload =
+    ctx a.state a.state.records caller payload from rfl]
   simp only
   split
   · rw [show ({ a.ownFront xs with state := { (a.ownFront xs).state with fresh := (a.ownFront xs).state.fresh + 1 } }
@@ -49,10 +49,10 @@ theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   · rfl
 
 theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    (x : CommandV v.records v.event v.caller) (input : x.input.den0)
+    (x : CommandV v.records v.event v.caller) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
-    runCommand (a.ownFront xs) x input onResponse =
-      (runCommand a x input onResponse).map (Acc.ownFront xs) := by
+    runCommand (a.ownFront xs) x payload onResponse =
+      (runCommand a x payload onResponse).map (Acc.ownFront xs) := by
   unfold runCommand
   split
   · rfl
@@ -63,8 +63,8 @@ theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   | rejected a1 j => exact congrArg Except.ok (applyEvents_own xs _ a1)
 
 theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : QueryV v.records v.caller)
-    (input : x.input.den0) (onResponse : Fun (Ty.fn [x.output] (.list v.event))) :
-    runQuery (a.ownFront xs) x input onResponse = (runQuery a x input onResponse).map (Acc.ownFront xs) := by
+    (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
+    runQuery (a.ownFront xs) x payload onResponse = (runQuery a x payload onResponse).map (Acc.ownFront xs) := by
   unfold runQuery
   split
   · rfl

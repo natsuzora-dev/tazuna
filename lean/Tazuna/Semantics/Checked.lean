@@ -40,7 +40,7 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   sites : SitesUnique P
   reach : v.Reach P
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
-  outputs : ∀ x ∈ v.queries, x.output.isFn = false
+  outputs : ∀ x ∈ v.queries, x.result.isFn = false
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
@@ -452,7 +452,7 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
     wireTys_plainKeys h v hv, hok v hv, ?_, ?_, ?_, ?_,
     fun m hm => ?_, ?_, fun sub hsub => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
-  · exact isFn_of_wire _ (none_of_ite (hwire ⟨q.output, q.place, .result, q.name⟩
+  · exact isFn_of_wire _ (none_of_ite (hwire ⟨q.result, q.place, .result, q.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
   · exact none_of_ite (hstate ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _

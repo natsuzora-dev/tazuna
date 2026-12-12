@@ -103,7 +103,7 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
     exact Option.isSome_iff_exists.1 (by simp [decodeResponse, ht, natOf, hk, h0, hy])
   cases inp with
-  | command i caller input | query i caller input =>
+  | command i caller payload | query i caller payload =>
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH

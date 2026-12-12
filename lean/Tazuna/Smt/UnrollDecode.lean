@@ -228,7 +228,7 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
     (Holds M (out.after S inp).1 → StateRel M L (shapes v) (out.after S inp).2 (step v s x).state) := by
   cases inp with
   | command i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
       generalize step v s _ = r at hrel ⊢
@@ -282,11 +282,11 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
         subst hrel
         exact notAdm (fun h => hcall h.1) rfl rfl
   | query i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out with
     | query o =>
-      have htaken : (step v s (.query i caller input)).outcome.taken = true := by
-        obtain ⟨hl, hb, hs⟩ := Step.query_done s i caller input
+      have htaken : (step v s (.query i caller payload)).outcome.taken = true := by
+        obtain ⟨hl, hb, hs⟩ := Step.query_done s i caller payload
         rw [hs]
         obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv hb <;> rfl
       refine ⟨⟨fun _ => htaken, fun _ => holds_tt⟩, fun _ => ?_⟩

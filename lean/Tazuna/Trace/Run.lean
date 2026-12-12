@@ -147,22 +147,22 @@ def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result 
   (match r.outcome with
     | .halted (.resolved ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y
     | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
-    r.out.flatMap fun o => Ir.idsOf o.input.1 o.input.2
+    r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2
 
 def eventLine (he : v.event.encodes = true) (ns : Bind) (ev : v.event.den0) (_ : True) : Bind × Line :=
   let (ns, w) := ns.enc he ev
   (ns, .applied w)
 
-def sentLine (ns : Bind) (o : OutLine) (he : o.input.1.encodes = true) : Bind × Line :=
+def sentLine (ns : Bind) (o : OutLine) (he : o.payload.1.encodes = true) : Bind × Line :=
   let (ns, id) := ns.wire o.id
-  let (ns, w) := ns.enc he o.input.2
+  let (ns, w) := ns.enc he o.payload.2
   (ns, .sent id o.external o.name w)
 
 variable {v} in
 structure _root_.Tazuna.Ir.Result.Writes (r : Result v) (responseTo : Option String) : Prop where
   response : responseTo.isSome → r.outcome.Writes
   event : v.event.encodes = true
-  out : ∀ o ∈ r.out, o.input.1.encodes = true
+  out : ∀ o ∈ r.out, o.payload.1.encodes = true
 
 def outLines (ns : Bind) (x : Input v) (responseTo : Option String) (r : Result v) (hr : r.Writes responseTo) :
     Bind × List Line :=

@@ -46,17 +46,17 @@ def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : Lis
 structure ExternalShape (e : Ty) where
   external : String
   handle : HandleName
-  input : Ty
-  output : Ty
+  payload : Ty
+  result : Ty
   rejection : Option Ty
-  ensures : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) input output rejection
+  ensures : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) payload result rejection
   responseΓ : List Ty
-  onResponse : DataSite responseΓ (Ty.fn [responseTy output rejection] (.list e))
-  hfields : (Ty.tuple [input, .tuple ensures.capturedΓ, .tuple responseΓ]).isData = true
+  onResponse : DataSite responseΓ (Ty.fn [responseTy result rejection] (.list e))
+  hfields : (Ty.tuple [payload, .tuple ensures.capturedΓ, .tuple responseΓ]).isData = true
 
 abbrev ExternalShape.name {e : Ty} (sh : ExternalShape e) : String := sh.handle.name
 
-theorem ExternalShape.response_data {e : Ty} (sh : ExternalShape e) : (responseTy sh.output sh.rejection).isData = true := by
+theorem ExternalShape.response_data {e : Ty} (sh : ExternalShape e) : (responseTy sh.result sh.rejection).isData = true := by
   have h := sh.onResponse.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.1
@@ -75,7 +75,7 @@ theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun 
 
 abbrev ExternalShape.ensuresΓ {e : Ty} (sh : ExternalShape e) : List Ty := sh.ensures.capturedΓ
 
-def ExternalShape.fields {e : Ty} (sh : ExternalShape e) : List Ty := [sh.input, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
+def ExternalShape.fields {e : Ty} (sh : ExternalShape e) : List Ty := [sh.payload, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
 
 structure PendingShape (e : Ty) extends ExternalShape e where
   ks : List Ty
@@ -94,7 +94,7 @@ theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields)
 def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens sh.fields) : Step.Pending e :=
   let y := Ty.down (.tuple sh.fields) sh.hdata x
   ⟨id, sh.requester.requester y.1, sh.external,
-    { handle := sh.handle, input := sh.input, output := sh.output, rejection := sh.rejection, value := y.2.1,
+    { handle := sh.handle, payload := sh.payload, result := sh.result, rejection := sh.rejection, value := y.2.1,
       ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1 }⟩
 
 
@@ -131,15 +131,15 @@ structure ShapeKey where
   requester : String × Option Ty
   external : String
   name : HandleName
-  input : Ty
-  output : Ty
+  payload : Ty
+  result : Ty
   rejection : Option Ty
   ensures : Option (SiteId × List Ty)
   response : SiteId × List Ty
 deriving DecidableEq
 
 def PendingShape.key {e : Ty} (sh : PendingShape e) : ShapeKey :=
-  ⟨sh.requester.key, sh.external, sh.handle, sh.input, sh.output, sh.rejection,
+  ⟨sh.requester.key, sh.external, sh.handle, sh.payload, sh.result, sh.rejection,
     sh.ensures.get?.map (fun s => (s.2.site, s.1)), (sh.onResponse.site, sh.responseΓ)⟩
 
 def shapes (v : ServiceV) : List (PendingShape v.event) :=
@@ -200,7 +200,7 @@ def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Pro
   sh.onResponse.any ∈ P ∧ ∀ s ∈ sh.ensures.get?, s.2.any ∈ P
 
 theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allShapes v) :
-    ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.input ∈ xd.2.wireTypes := by
+    ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.payload ∈ xd.2.wireTypes := by
   simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
   refine ⟨⟨ks, snd, S⟩, hS, ?_⟩
@@ -214,7 +214,7 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
           fun (⟨aΓ, a⟩ : (Γ : List Ty) × DataSite Γ _) =>
           if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
             some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : ExternalShape v.event) else none),
-        rq'.input = i ∧ (rq'.onResponse.any : AnySite) ∈ S ∧
+        rq'.payload = i ∧ (rq'.onResponse.any : AnySite) ∈ S ∧
           ∀ s ∈ rq'.ensures.get?, s.2.any ∈ S := by
       intro name i o j ens hens rq' hrq'
       simp only [List.mem_filterMap] at hrq'

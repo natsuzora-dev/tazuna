@@ -160,8 +160,8 @@ theorem start_ren : {reqs reqs' : List (Requester × RequestV v.event)} →
         cases hrr; rfl
       obtain ⟨⟨hrec, hmach, hpend, hnow, hf, hn⟩, hev, hout, hown⟩ := ha
       have hline : OutLine.Rel R ⟨a.state.nextId, (r.ownerIn v.declared).get (hok _ List.mem_cons_self), r.name,
-          ⟨r.input, r.value⟩⟩ ⟨a'.state.nextId, (r'.ownerIn v.declared).get (hok' _ List.mem_cons_self), r'.name,
-          ⟨r'.input, r'.value⟩⟩ := by
+          ⟨r.payload, r.value⟩⟩ ⟨a'.state.nextId, (r'.ownerIn v.declared).get (hok' _ List.mem_cons_self), r'.name,
+          ⟨r'.payload, r'.value⟩⟩ := by
         cases hrr with
         | mk _ _ _ _ hv _ _ => exact ⟨from_zero hn, hx, rfl, .mk hv⟩
       exact start_ren h _ _ ⟨⟨hrec, hmach, forall2_append hpend ⟨⟨from_zero hn, hs, hx, hrr⟩, trivial⟩, hnow, hf,
@@ -191,13 +191,13 @@ def RanRen (R : Renaming) {j : Ty} : Except Fault (Ran v j) → Except Fault (Ra
 
 theorem execCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c c' : (Ty.origin v.caller).den0}
-    (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0}
-    (hi : Ty.rel0 R.ctr x.input i i') :
+    (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.payload.den0}
+    (hi : Ty.rel0 R.ctr x.payload i i') :
     RanRen R (execCommand a x c i) (execCommand a' x c' i') := by
   obtain ⟨-, -, hdec, hens⟩ := (ho.equi.self R.ctr).commands x hx
   unfold execCommand
   dsimp only
-  have hcx : Ty.rel0 R.ctr (Ty.commandContext v.records v.caller x.input) (ctx a.state a.state.records c i)
+  have hcx : Ty.rel0 R.ctr (Ty.commandContext v.records v.caller x.payload) (ctx a.state a.state.records c i)
       (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
   have hd := hdec.fn (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
   revert hd
@@ -225,8 +225,8 @@ theorem execCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' :
   | .inr (.inl (j, ())), .inr (.inl (j', ())), ⟨hj, _⟩ => exact ⟨ha1, hj⟩
 
 theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
-    {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {i i' : x.input.den0}
-    (hi : Ty.rel0 R.ctr x.input i i')
+    {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {i i' : x.payload.den0}
+    (hi : Ty.rel0 R.ctr x.payload i i')
     {f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     ExRen R (runCommand a x i f) (runCommand a' x i' f') := by
   obtain ⟨-, hacc, -, -⟩ := (ho.equi.self R.ctr).commands x hx
@@ -250,10 +250,10 @@ theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : 
 
 theorem execQuery_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {x : QueryV v.records v.caller}
     (hx : x ∈ v.queries) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c')
-    {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i') :
+    {i i' : x.payload.den0} (hi : Ty.rel0 R.ctr x.payload i i') :
     match execQuery s x c i, execQuery s' x c' i' with
     | .error rs, .error rs' => rs = rs'
-    | .ok o, .ok o' => Ty.rel0 R.ctr x.output o o'
+    | .ok o, .ok o' => Ty.rel0 R.ctr x.result o o'
     | _, _ => False := by
   obtain ⟨hcl, hacc, hres⟩ := (ho.equi.self R.ctr).queries x hx
   unfold execQuery
@@ -265,8 +265,8 @@ theorem execQuery_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {
       ⟨⟨hs.1, hc, hi, hs.2.2.2.1, trivial⟩, trivial⟩
 
 theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.records v.caller}
-    (hx : x ∈ v.queries) {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i')
-    {f f' : Fun (Ty.fn [x.output] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
+    (hx : x ∈ v.queries) {i i' : x.payload.den0} (hi : Ty.rel0 R.ctr x.payload i i')
+    {f f' : Fun (Ty.fn [x.result] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     ExRen R (runQuery a x i f) (runQuery a' x i' f') := by
   obtain ⟨-, hacc, hres⟩ := (ho.equi.self R.ctr).queries x hx
   unfold runQuery rulesBroken
@@ -518,10 +518,10 @@ theorem timely_rel (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {t t
 /-- Inputs of states at `now` and `now'` that the renaming relates. A clock line is related by the time it moves to,
 since a renaming maps instants, not the lengths between them. -/
 inductive Input.Renaming (R : Renaming) (now now' : Int) : Input v → Input v → Prop
-  | command (i : Fin v.commands.length) {c c' : v.caller.den0} {x x' : (v.commands.get i).input.den0} :
+  | command (i : Fin v.commands.length) {c c' : v.caller.den0} {x x' : (v.commands.get i).payload.den0} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →
       Input.Renaming R now now' (.command i c x) (.command i c' x')
-  | query (i : Fin v.queries.length) {c c' : v.caller.den0} {x x' : (v.queries.get i).input.den0} :
+  | query (i : Fin v.queries.length) {c c' : v.caller.den0} {x x' : (v.queries.get i).payload.den0} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →
       Input.Renaming R now now' (.query i c x) (.query i c' x')
   | response {to to' : Nat} {w w' : WireVal} : R.wire.rel to to' → WireVal.Rel R.ctr w w' →
@@ -581,22 +581,22 @@ theorem response_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : St
     obtain ⟨pid', psnd', pext', preq'⟩ := p'
     obtain ⟨-, -, -, hrq⟩ := hp
     cases hrq with
-    | @mk name input output rejection value value' holds holds' onResponse onResponse' hval hholds hon =>
+    | @mk name payload result rejection value value' holds holds' onResponse onResponse' hval hholds hon =>
       dsimp only
-      cases Ty.same t (responseTy output rejection) with
+      cases Ty.same t (responseTy result rejection) with
       | none => rfl
       | some e =>
         obtain ⟨e⟩ := e
         subst e
         dsimp only
-        have hb : ExternalRequestV.holds ⟨name, input, output, rejection, value, holds, onResponse⟩ x =
-            ExternalRequestV.holds ⟨name, input, output, rejection, value', holds', onResponse'⟩ x' := by
+        have hb : ExternalRequestV.holds ⟨name, payload, result, rejection, value, holds, onResponse⟩ x =
+            ExternalRequestV.holds ⟨name, payload, result, rejection, value', holds', onResponse'⟩ x' := by
           unfold ExternalRequestV.holds
           cases hholds with
           | command => rfl
           | query hh => exact toBool_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
         rw [hb]
-        cases ExternalRequestV.holds ⟨name, input, output, rejection, value', holds', onResponse'⟩ x' with
+        cases ExternalRequestV.holds ⟨name, payload, result, rejection, value', holds', onResponse'⟩ x' with
         | false => rfl
         | true =>
           obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs

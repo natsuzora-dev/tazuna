@@ -421,11 +421,11 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
   .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
 
 def encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true)
-    (accepts : RulesCode L i) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (input : Term (L.sort i)) :
+    (accepts : RulesCode L i) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
     Except EncodeGap (AdmitOut × Term .bool) := do
   let cc := Code.ofSorted c caller hc
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofSorted c k hc)
-  let (rules, c1) ← accepts.apply (Code.ofSorted i input hi)
+  let (rules, c1) ← accepts.apply (Code.ofSorted i payload hi)
   pure (⟨anyT eqs, rules⟩, c1)
 
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term (L.sort c)) : Term (L.sort (Ty.origin c)) :=
@@ -433,17 +433,17 @@ def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term (L.sort c)) : T
 
 def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term (L.sort (Ty.origin c)) := O.term (.ctor O.d 1 [])
 
-def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records : Term (L.sort r)) (now : Term .int) (fresh : Term .int) (caller : Term (L.sort (Ty.origin c))) (input : Term (L.sort i)) :
+def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records : Term (L.sort r)) (now : Term .int) (fresh : Term .int) (caller : Term (L.sort (Ty.origin c))) (payload : Term (L.sort i)) :
     Code L (Ty.commandContext r c i) :=
-  Code.ofSorted (Ty.commandContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
+  Code.ofSorted (Ty.commandContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, payload⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
 
 def encodeAfter {r i c : Ty} (A : Found L (Ty.after r c i)) (ctx : Term (L.sort (Ty.commandContext r c i)))
     (records : Term (L.sort r)) : Code L (Ty.after r c i) :=
   Code.ofSorted (Ty.after r c i) (A.term (Term.share (.ctor A.d 0 [⟨_, ctx⟩, ⟨_, records⟩])))
 
-def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : Term (L.sort r)) (now : Term .int) (caller : Term (L.sort (Ty.origin c))) (input : Term (L.sort i)) :
+def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : Term (L.sort r)) (now : Term .int) (caller : Term (L.sort (Ty.origin c))) (payload : Term (L.sort i)) :
     Code L (Ty.queryContext r c i) :=
-  Code.ofSorted (Ty.queryContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩])))
+  Code.ofSorted (Ty.queryContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, payload⟩, ⟨_, now⟩])))
 
 end
 
@@ -506,10 +506,10 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
 
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin c).isData = true) (h : (Ty.commandContext r c i).isData = true) (s : State v) (records : r.den0)
-    (caller : (Ty.origin c).den0) (input : i.den0) :
-    Ty.up _ h (Step.ctx s records caller input) =
+    (caller : (Ty.origin c).den0) (payload : i.den0) :
+    Ty.up _ h (Step.ctx s records caller payload) =
       Alts.inj (vs := [⟨"CommandContext", [⟨some "data", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]) ⟨0, by simp⟩
-        (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, s.fresh, ()) := by
+        (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi payload, s.now, s.fresh, ()) := by
   unfold Step.ctx
   refine (Ty.up_inl 4 [r, c, i] [⟨_, r⟩, ⟨_, Ty.origin c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩, ⟨_, .dsl .fresh []⟩] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
@@ -524,10 +524,10 @@ theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData
 
 theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin c).isData = true) (h : (Ty.queryContext r c i).isData = true) (s : State v) (records : r.den0)
-    (caller : (Ty.origin c).den0) (input : i.den0) :
-    Ty.up _ h (Step.queryContext s records caller input) =
+    (caller : (Ty.origin c).den0) (payload : i.den0) :
+    Ty.up _ h (Step.queryContext s records caller payload) =
       Alts.inj (vs := [⟨"QueryContext", [⟨some "data", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
-        (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, ()) := by
+        (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi payload, s.now, ()) := by
   unfold Step.queryContext
   refine (Ty.up_inl 9 [r, c, i] [⟨_, r⟩, ⟨_, Ty.origin c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
@@ -577,32 +577,32 @@ theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (hc : (Ty.origin v.caller).isData = true)
     (accepts : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L accepts ac) (callers : List (Ty.origin v.caller).den0) {ks : List (Term (L.sort (Ty.origin v.caller)))}
-    (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0)
+    (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (payload : i.den0)
     {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     {a : AdmitOut} {c1 : Term .bool}
     (henc : encodeAdmit (c := (Ty.origin v.caller)) L hit rfl ac ks sc si = .ok (a, c1)) :
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
-      (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt accepts input)) := by
+      (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt accepts payload)) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hcc0 : Smt.Rel M L (Ty.origin v.caller) (Ty.up _ hc caller) (Code.ofSorted _ sc) := (rel_ofSorted _).2 hsc
   refine ⟨callers_any hc rfl hcc0 callers ks hks eqs h2, fun hc1 => ?_⟩
-  have hic : Smt.Rel M L _ (Ty.up _ hi input) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
-  exact RulesCode.apply_broken hi input hic hac h4 hc1
+  have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
+  exact RulesCode.apply_broken hi payload hic hac h4 hc1
 
 theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.commandContext v.records v.caller i).isData = true) (s : State v)
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : Term (L.sort v.records)} {now : Term .int} {fresh : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
+    (caller : (Ty.origin v.caller).den0) (payload : i.den0) {records : Term (L.sort v.records)} {now : Term .int} {fresh : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M))
     (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     (C : Found L (Ty.commandContext v.records v.caller i)) :
-    Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) (encodeContext L C records now fresh sc si) := by
+    Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller payload)) (encodeContext L C records now fresh sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"CommandContext", [⟨some "data", v.records⟩, ⟨some "caller", Ty.origin v.caller⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩])
     ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, records⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩])
-    (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, s.fresh, ())
+    (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi payload, s.now, s.fresh, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
   rw [← up_ctx hr hi hc hctx] at hctxT
@@ -641,14 +641,14 @@ theorem encodeAfter_rel {r i c : Ty} (hctx : (Ty.commandContext r c i).isData = 
 
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryContext v.records v.caller i).isData = true) (s : State v)
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : Term (L.sort v.records)} {now : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
+    (caller : (Ty.origin v.caller).den0) (payload : i.den0) {records : Term (L.sort v.records)} {now : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M)) (hnow : now.denote M = .int s.now)
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     (C : Found L (Ty.queryContext v.records v.caller i)) :
-    Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) (encodeQueryContext L C records now sc si) := by
+    Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller payload)) (encodeQueryContext L C records now sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"QueryContext", [⟨some "data", v.records⟩, ⟨some "caller", Ty.origin v.caller⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩])
     ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, records⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩])
-    (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
+    (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi payload, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryContext hr hi hc hctx] at hctxT
   erw [Found.denote_term] at hctxT
@@ -682,15 +682,15 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : List (RuleV i))
     {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L accepts = .ok (ac, ca)) (hca : Holds M ca)
-    {ks : List (Term (L.sort c))} (input : i.den0) {sc : Term (L.sort c)} {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
+    {ks : List (Term (L.sort c))} (payload : i.den0) {sc : Term (L.sort c)} {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     {a : AdmitOut} {c1 : Term .bool} (henc : encodeAdmit (c := c) L hit hct ac ks sc si = .ok (a, c1)) :
-    Holds M c1 ↔ RuleV.appFits L.count accepts input := by
+    Holds M c1 ↔ RuleV.appFits L.count accepts payload := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have h3 : Code.ofSorted? (L := L) i si = some (Code.ofSorted i si hit) := Code.ofSorted?_some
-  have hic : Smt.Rel M L _ (Ty.up _ hi input) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
-  exact RulesCode.apply_exact hi (ofSorted_notFn h3) input hic hcode hca h4
+  have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
+  exact RulesCode.apply_exact hi (ofSorted_notFn h3) payload hic hcode hca h4
 
 end
 

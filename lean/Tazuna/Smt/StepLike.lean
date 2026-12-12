@@ -106,9 +106,9 @@ theorem likes_tupleCodes (d : Nat) (x x' : Term (.dt d)) : (Γ : List Ty) → (h
 
 theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true) {accepts : RulesCode L i}
     (ha : RulesLike accepts) (callers : List (Term (L.sort c))) (caller : Term (L.sort c))
-    (input input' : Term (L.sort i)) :
-    Fwd (fun _ _ => True) (encodeAdmit L hi hc accepts callers caller input)
-      (encodeAdmit L hi hc accepts callers caller input') := by
+    (payload payload' : Term (L.sort i)) :
+    Fwd (fun _ _ => True) (encodeAdmit L hi hc accepts callers caller payload)
+      (encodeAdmit L hi hc accepts callers caller payload') := by
   unfold encodeAdmit
   exact fwd_bind_same fun _ => fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
@@ -261,7 +261,7 @@ theorem fwd_encodeEvents (shs : List (PendingShape v.event)) (senv : ServiceEnv 
 theorem fwd_encodeDecide (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) {cc : CommandCode L x} (hcc : CommandLike cc)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
-    {ctx ctx' : Code L (Ty.commandContext v.records v.caller x.input)} (hctx : Like _ ctx ctx') (now now' : Term .int)
+    {ctx ctx' : Code L (Ty.commandContext v.records v.caller x.payload)} (hctx : Like _ ctx ctx') (now now' : Term .int)
     (records records' : Term (L.sort v.records))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n n' q q' : Term .int) :
     Fwd (fun _ _ => True)
@@ -280,11 +280,11 @@ theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : Service
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (callers : List (Term (L.sort (Ty.origin v.caller)))) (records records' : Term (L.sort v.records))
     (now now' fresh fresh' n n' q q' : Term .int)
-    (caller : Term (L.sort (Ty.origin v.caller))) (input input' : Term (L.sort x.input))
+    (caller : Term (L.sort (Ty.origin v.caller))) (payload payload' : Term (L.sort x.payload))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Fwd (fun _ _ => True)
-      (encodeOwnCommand L v shs senv x hx cc N R site σ apply callers records now fresh n q caller input xs)
-      (encodeOwnCommand L v shs senv x hx cc N R site σ' apply callers records' now' fresh' n' q' caller input' xs') := by
+      (encodeOwnCommand L v shs senv x hx cc N R site σ apply callers records now fresh n q caller payload xs)
+      (encodeOwnCommand L v shs senv x hx cc N R site σ' apply callers records' now' fresh' n' q' caller payload' xs') := by
   unfold encodeOwnCommand
   refine fwd_bind (fwd_encodeAdmit _ _ hcc.accepts _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeDecide shs senv x hx hcc happ trivial now now' records records' xs xs' n n' q q')
@@ -295,15 +295,15 @@ theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : Service
 theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) {qc : QueryCode L x}
     (hqc : RulesLike qc.accepts ∧ Like _ qc.resolve qc.resolve) {Γ : List Ty}
-    (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
+    (site : DataSite Γ (Ty.fn [x.result] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (callers : List (Term (L.sort (Ty.origin v.caller)))) (records records' : Term (L.sort v.records))
     (now now' n n' q q' : Term .int)
-    (caller : Term (L.sort (Ty.origin v.caller))) (input input' : Term (L.sort x.input))
+    (caller : Term (L.sort (Ty.origin v.caller))) (payload payload' : Term (L.sort x.payload))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Fwd (fun _ _ => True)
-      (encodeOwnQuery L v shs senv x hx qc site σ apply callers records now n q caller input xs)
-      (encodeOwnQuery L v shs senv x hx qc site σ' apply callers records' now' n' q' caller input' xs') := by
+      (encodeOwnQuery L v shs senv x hx qc site σ apply callers records now n q caller payload xs)
+      (encodeOwnQuery L v shs senv x hx qc site σ' apply callers records' now' n' q' caller payload' xs') := by
   unfold encodeOwnQuery
   refine fwd_bind (fwd_encodeAdmit _ _ hqc.1 _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (hqc.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ hout => ?_
@@ -436,9 +436,9 @@ theorem fwd_encodeCommand (P : List AnySite) (live : Option (List SiteId)) (shs 
     (senv : ServiceEnv L P v shs) (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands)
     {ce : CommandEnv L v x} (hcc : CommandLike ce.code) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
-    (caller : Term (L.sort v.caller)) (input : Term (L.sort x.input)) :
-    Fwd (fun _ _ => True) (encodeCommand L P live v shs senv x hx ce fin S caller input)
-      (encodeCommand L P live v shs senv x hx ce fin S' caller input) := by
+    (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
+    Fwd (fun _ _ => True) (encodeCommand L P live v shs senv x hx ce fin S caller payload)
+      (encodeCommand L P live v shs senv x hx ce fin S' caller payload) := by
   unfold encodeCommand
   refine fwd_bind_same fun ⟨_, _⟩ => ?_
   refine fwd_bind (fwd_encodeDecide shs senv x hx hcc hfin.1 trivial _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
@@ -446,17 +446,17 @@ theorem fwd_encodeCommand (P : List AnySite) (live : Option (List SiteId)) (shs 
     fwd_ok trivial
 
 theorem fwd_encodeQuery {c : Ty} (O : Found L (Ty.origin c)) (q : QueryV v.records c)
-    (C : Found L (Ty.queryContext v.records c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
+    (C : Found L (Ty.queryContext v.records c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
     {qe : QueryEnv L q} (hqe : RulesLike qe.code.accepts ∧ Like _ qe.code.resolve qe.code.resolve)
     {shs : List (PendingShape v.event)} (S S' : SymState L v shs) (caller : Term (L.sort c))
-    (input : Term (L.sort q.input)) :
-    Fwd (fun _ _ => True) (encodeQuery L O q C hq qe S caller input) (encodeQuery L O q C hq qe S' caller input) := by
+    (payload : Term (L.sort q.payload)) :
+    Fwd (fun _ _ => True) (encodeQuery L O q C hq qe S caller payload) (encodeQuery L O q C hq qe S' caller payload) := by
   unfold encodeQuery
   exact fwd_bind_same fun ⟨_, _⟩ => fwd_bind (hqe.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded = true)
+theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry entry' : Term (.dt de))
-    {vc vc' : Code L (responseTy sh.output sh.rejection)} (hvc : Like _ vc vc') :
+    {vc vc' : Code L (responseTy sh.result sh.rejection)} (hvc : Like _ vc vc') :
     Fwd (fun _ _ => True) (ensuresTerm L sh hi E de k entry vc) (ensuresTerm L sh hi E de k entry' vc') := by
   unfold ensuresTerm
   split
@@ -465,10 +465,10 @@ theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded 
       fwd_bind (ho _ _ ⟨like_ofSorted, hvc, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat)
-    (sh : PendingShape v.event) (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
+    (sh : PendingShape v.event) (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
-    (to : Term .int) (value : Term (L.sort (responseTy sh.output sh.rejection))) :
+    (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Fwd (fun _ _ => True) (encodeResponse L P live shs k sh hm hsh senv j fin S to value)
       (encodeResponse L P live shs k sh hm hsh senv j fin S' to value) := by
   unfold encodeResponse
@@ -580,13 +580,13 @@ theorem encodeStep_like (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) 
   refine fwd_bind_eq fun fin hfin => ?_
   have hf := serviceCode_like hfin
   cases inp with
-  | command i caller input =>
+  | command i caller payload =>
     refine fwd_bind_eq fun ⟨_, _⟩ hce => ?_
-    exact fwd_bind (fwd_encodeCommand P _ _ senv _ _ (commandEnv_like hce) hf caller input) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    exact fwd_bind (fwd_encodeCommand P _ _ senv _ _ (commandEnv_like hce) hf caller payload) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | query i caller input =>
+  | query i caller payload =>
     refine fwd_bind_eq fun ⟨_, _⟩ hqe => ?_
-    exact fwd_bind (fwd_encodeQuery _ _ _ _ (queryEnv_like hqe) S S' caller input) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    exact fwd_bind (fwd_encodeQuery _ _ _ _ (queryEnv_like hqe) S S' caller payload) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_ok trivial
   | response k j to value =>
     exact fwd_bind (fwd_encodeResponse P _ _ _ _ _ _ senv j hf to value) fun ⟨_, _⟩ ⟨_, _⟩ _ =>

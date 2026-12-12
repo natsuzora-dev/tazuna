@@ -108,17 +108,17 @@ section
 variable {v : ServiceV}
 
 def ownCommandFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.caller)
-    (input : x.input.den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
-  let ctx := Step.ctx s s.records Step.own input
-  RuleV.appFits S x.accepts input ∧
-    (Step.broken (rulesAt x.accepts input) = [] →
+    (payload : x.payload.den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
+  let ctx := Step.ctx s s.records Step.own payload
+  RuleV.appFits S x.accepts payload ∧
+    (Step.broken (rulesAt x.accepts payload) = [] →
       x.decide.appFits S (ctx, ()) ∧ ownDecidedFits S { s with fresh := s.fresh + 1 } x ctx oa (x.decide.fn (ctx, ())))
 
 def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
-    (input : x.input.den0) (oa : Fun (Ty.fn [x.output] (.list v.event))) : Prop :=
-  let ctx := Step.queryContext s s.records Step.own input
-  RuleV.appFits S x.accepts input ∧
-    (Step.broken (rulesAt x.accepts input) = [] →
+    (payload : x.payload.den0) (oa : Fun (Ty.fn [x.result] (.list v.event))) : Prop :=
+  let ctx := Step.queryContext s s.records Step.own payload
+  RuleV.appFits S x.accepts payload ∧
+    (Step.broken (rulesAt x.accepts payload) = [] →
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
 
@@ -236,8 +236,8 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
-    have hsi : RelV L x.input (Ty.up _ hd.input value)
-        ((Term.sel (s := L.sort x.input) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
+    have hsi : RelV L x.payload (Ty.up _ hd.payload value)
+        ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x hown value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
@@ -304,8 +304,8 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
-    have hsi : RelV L x.input (Ty.up _ hd.input value)
-        ((Term.sel (s := L.sort x.input) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
+    have hsi : RelV L x.payload (Ty.up _ hd.payload value)
+        ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x hown value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'

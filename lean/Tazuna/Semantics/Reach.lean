@@ -26,13 +26,13 @@ structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun ps r) : Prop 
   site : f.asSite ∈ P
   used : ∀ s ∈ f.uses sitesC, s ∈ P
 
-/-- An own request's `on_response` is a record of `P`, and its input is comparable, so the order terms that tell two
+/-- An own request's `on_response` is a record of `P`, and its payload is comparable, so the order terms that tell two
 queues apart read it whole. -/
 def OwnRequestV.Reach {e : Ty} : OwnRequestV e → Prop
-  | .command _ _ input _ _ onResponse | .query _ _ input _ _ onResponse => onResponse.asSite ∈ P ∧ input.comparable = true
+  | .command _ _ payload _ _ onResponse | .query _ _ payload _ _ onResponse => onResponse.asSite ∈ P ∧ payload.comparable = true
 
 def RequestV.Reach {e : Ty} : RequestV e → Prop
-  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
+  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isData = true
   | .own o => o.Reach P
 
 /-- Each rule's function is a record of `P`. -/
@@ -450,16 +450,16 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     rintro ⟨ens, ⟨⟩⟩ ⟨he, -⟩
     exact he
   case requestExternalCommand =>
-    rintro ⟨name, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
+    rintro ⟨name, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     exact ⟨ho, (fun f hf => by cases hf), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
   case requestExternalQuery =>
-    rintro ⟨⟨name, ens⟩, input, oa, ⟨⟩⟩ ⟨he, -, ho, -⟩
+    rintro ⟨⟨name, ens⟩, payload, oa, ⟨⟩⟩ ⟨he, -, ho, -⟩
     exact ⟨ho, (fun f hf => by cases hf; exact he), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
   case requestCommand =>
-    rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
+    rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     exact ⟨ho, Prim.comparableOf h rfl⟩
   case requestQuery =>
-    rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
+    rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     exact ⟨ho, Prim.comparableOf h rfl⟩
 
 

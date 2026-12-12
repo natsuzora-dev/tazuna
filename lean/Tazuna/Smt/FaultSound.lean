@@ -171,8 +171,8 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
   cases o with
   | command co =>
     cases x with
-    | command i caller input =>
-      have hc := hcmd i caller input rfl
+    | command i caller payload =>
+      have hc := hcmd i caller payload rfl
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
       split at hrel
       · rename_i hcall
@@ -205,7 +205,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
     | _ => cases hrel
   | query qo =>
     cases x with
-    | query i caller input =>
+    | query i caller payload =>
       obtain ⟨-, hq⟩ := hrel
       rw [ho] at hq
       cases hq

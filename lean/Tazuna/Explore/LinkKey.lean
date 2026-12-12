@@ -143,7 +143,7 @@ theorem pendingLeaves_multi {R : Renaming} {e : Ty} {p q : Pending e} (h : Pendi
   obtain ⟨id', snd', ext', xr'⟩ := q
   obtain ⟨-, hsnd, -, hreq⟩ := h
   cases hreq with
-  | mk name input output rej hval hens hon =>
+  | mk name payload result rej hval hens hon =>
     refine (((requesterLeaves_multi hsnd).append (leaves_multi _ _ _ hval)).append ?_).append (funLeaves_multi hon)
     cases hens with
     | command => exact Multi.nil
@@ -244,12 +244,12 @@ theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ 
   obtain ⟨id', snd', ext', xr'⟩ := q
   obtain ⟨hid, hsnd, rfl, hreq⟩ := h
   cases hreq with
-  | mk name input output rej hval hens hon =>
+  | mk name payload result rej hval hens hon =>
     have hs : requesterKey σ δ snd = requesterKey σ' δ' snd' := by
       cases hsnd with
       | machine n hk => cases hk with | mk h => simp only [requesterKey, keyBy_write hR hsh _ _ _ h]
       | reaction n => rfl
-    have he : ∀ {j : Option Ty} {a b : Ensures Fun input output j}, Ensures.Rel R.ctr a b →
+    have he : ∀ {j : Option Ty} {a b : Ensures Fun payload result j}, Ensures.Rel R.ctr a b →
         ensuresKey σ δ a = ensuresKey σ' δ' b := by
       intro j a b h
       cases h with

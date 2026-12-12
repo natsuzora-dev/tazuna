@@ -111,7 +111,7 @@ theorem validT_like {n : Nat} (inp : SymInput L v (shapes v) n) (f f' : Term .in
       ∃ c', atomsT L (.names f') ty x = some c' :=
     fun ty x c hc => Option.isSome_iff_exists.1 (atomsT_like (W := .names f) (W' := .names f') rfl ty x x (by rw [hc]; rfl))
   cases inp
-  case command i caller input =>
+  case command i caller payload =>
     simp only [SymInput.validT] at h ⊢
     obtain ⟨c, hc, h⟩ := bind_ok.1 h
     obtain ⟨x, hx, -⟩ := bind_ok.1 h

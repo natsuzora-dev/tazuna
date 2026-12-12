@@ -107,7 +107,7 @@ inductive Expect where
 
 def expects (x : Input v) (responseTo : Option String) (r : Result v) : List (Expect v) :=
   responseTo.toList.map (Expect.responded · r.outcome) ++ (x.shownEvents r.events).map .applied ++
-    r.out.map fun o => .sent o.id o.external o.name o.input
+    r.out.map fun o => .sent o.id o.external o.name o.payload
 
 def Expect.toLine (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
   | .responded to o => match o with

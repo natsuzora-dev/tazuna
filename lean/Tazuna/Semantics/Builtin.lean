@@ -213,14 +213,14 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
     fun (callers, accepts, decide, ensures, ()) =>
-    Subtype.mk (p := fun (x : CommandV _ _ _) => x.input = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
-    { handle := name, input := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
+    Subtype.mk (p := fun (x : CommandV _ _ _) => x.payload = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
+    { handle := name, payload := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
       reach := (Ty.param 5).inst args, callers := callers.1, own := callers.2, accepts, decide, ensures, place := pl }
     ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
     fun (callers, accepts, resolve, ()) =>
-    Subtype.mk (p := fun (x : QueryV _ _) => x.input = (Ty.param 2).inst args ∧ x.output = (Ty.param 3).inst args)
-    { handle := name, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
+    Subtype.mk (p := fun (x : QueryV _ _) => x.payload = (Ty.param 2).inst args ∧ x.result = (Ty.param 3).inst args)
+    { handle := name, payload := (Ty.param 2).inst args, result := (Ty.param 3).inst args,
       reach := (Ty.param 4).inst args, callers := callers.1, own := callers.2, accepts, resolve, place := pl }
     ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.dataOf h rfl
@@ -256,25 +256,25 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name, ensures)
   | .source, ⟨_, name⟩, _, _ => fun () => name
   | .requestExternalCommand, _, args, h => let d := Prim.dataOf h rfl
-    fun (name, input, onResponse, ()) => .external
-    { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args,
-      rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl input, ensures := .command,
+    fun (name, payload, onResponse, ()) => .external
+    { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
+      rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl payload, ensures := .command,
       onResponse }
   | .requestExternalQuery, _, args, h => let d := Prim.dataOf h rfl
-    fun ((name, ensures), input, onResponse, ()) =>
+    fun ((name, ensures), payload, onResponse, ()) =>
     .external
-    { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args, rejection := none,
-      value := Prim.dn d (.param 1) rfl input, ensures := .query ensures, onResponse }
+    { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args, rejection := none,
+      value := Prim.dn d (.param 1) rfl payload, ensures := .query ensures, onResponse }
   | .requestCommand, _, args, h => let d := Prim.dataOf h rfl
-    fun (c, input, onResponse, ()) =>
+    fun (c, payload, onResponse, ()) =>
     let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
       ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
-    .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onResponse)
+    .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl payload) onResponse)
   | .requestQuery, _, args, h => let d := Prim.dataOf h rfl
-    fun (q, input, onResponse, ()) =>
+    fun (q, payload, onResponse, ()) =>
     let q : QueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) := q
-    .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onResponse)
+    .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl payload) onResponse)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
@@ -291,7 +291,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     { maxDepth, maxStates, advances, values := vs, valuesExcept := except, place := pl }
   | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
   | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
-  | .valuesFor, ⟨pl, _⟩, _, _ => fun (input, vs, ()) => ⟨_, input.1, input.2.1, input.2.2, vs, pl⟩
+  | .valuesFor, ⟨pl, _⟩, _, _ => fun (payload, vs, ()) => ⟨_, payload.1, payload.2.1, payload.2.2, vs, pl⟩
   | .commandInput, _, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, _, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
   | .topicInput, ⟨pl, _⟩, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .source name ((Ty.param 1).inst args) pl⟩

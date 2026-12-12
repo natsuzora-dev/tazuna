@@ -46,11 +46,11 @@ def kindVariant (t : Ty) (x : t.den0) : Option String :=
 def kindVariants (t : Ty) : List (Option String) :=
   if (variantsOf t).length ≥ 2 then variantsOf t else [none]
 
-/-- The kinds of a response to a request whose response is `output` and whose rejection is `rejection`: per constructor of
+/-- The kinds of a response to a request whose response is `result` and whose rejection is `rejection`: per constructor of
 the response, but no `Error` where the rejection is Never, which has no value, so no such response can come. -/
-def responseKindVariants (output : Ty) (rejection : Option Ty) : List (Option String) :=
-  if rejection == some Ty.never then (kindVariants (responseTy output rejection)).filter (· != some "Error")
-  else kindVariants (responseTy output rejection)
+def responseKindVariants (result : Ty) (rejection : Option Ty) : List (Option String) :=
+  if rejection == some Ty.never then (kindVariants (responseTy result rejection)).filter (· != some "Error")
+  else kindVariants (responseTy result rejection)
 
 variable (v : ServiceV)
 
@@ -70,10 +70,10 @@ response that has a value; each listed source's events a subscription takes, per
 per machine with a timer. A command or query that lists no outside caller is no kind: every input of it is Invalid for its caller,
 whatever came before. -/
 def inputKinds : List InputKind :=
-  (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants x.input).map (.command x.name) else []) ++
-  (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants q.input).map (.query q.name) else []) ++
+  (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants x.payload).map (.command x.name) else []) ++
+  (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants q.payload).map (.query q.name) else []) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
-    (responseKindVariants sh.output sh.rejection).map (.response sh.external sh.name)) ++
+    (responseKindVariants sh.result sh.rejection).map (.response sh.external sh.name)) ++
   (v.subscriptions.flatMap fun sb => sb.source.toList.flatMap fun o => (kindVariants sb.event).map (.event o sb.name)) ++
   .clock :: v.timed.map fun j => .timer (v.machines.get j).name
 

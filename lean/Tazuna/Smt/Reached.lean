@@ -188,14 +188,14 @@ theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v sh
 
 theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
     (y : Ty.alts (shs.map PendingShape.alt)) → ∃ sh ∈ shs,
-      (pendingOf shs id y).request.output = sh.output ∧ (pendingOf shs id y).request.rejection = sh.rejection
+      (pendingOf shs id y).request.result = sh.result ∧ (pendingOf shs id y).request.rejection = sh.rejection
   | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self .., rfl, rfl⟩
   | _ :: shs, id, .inr y =>
     let ⟨sh, h, ho, hr⟩ := pendingOf_shape shs id y
     ⟨sh, List.mem_cons_of_mem _ h, ho, hr⟩
 
 theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Within L shs s) {p : Step.Pending v.event}
-    (hp : p ∈ s.pending) : ∃ sh ∈ shs, p.request.output = sh.output ∧ p.request.rejection = sh.rejection := by
+    (hp : p ∈ s.pending) : ∃ sh ∈ shs, p.request.result = sh.result ∧ p.request.rejection = sh.rejection := by
   obtain ⟨⟨pv, hpv, -⟩, -⟩ := hW
   rw [← hpv] at hp
   obtain ⟨⟨id, y⟩, -, rfl⟩ := List.mem_map.1 hp
@@ -204,7 +204,7 @@ theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Wi
 end
 
 def inputTys (v : ServiceV) : List Ty :=
-  v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => responseTy sh.output sh.rejection) ++
+  v.caller :: v.commands.map (·.payload) ++ (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
 def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
@@ -376,13 +376,13 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true)
       (embedV L t (Ty.up t h y)).isSome :=
     fun t ht h y hy => embed_of_fitsAll _ t (hall t ht).2 h y hy
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     left
     simp only [Written.input, Bool.and_eq_true] at hxb
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (hfit v.caller (by simp [inputTys]) chk.callerData caller hxb.1)
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))))
-      (v.commands.get i).input_data input hxb.2)
+      (v.commands.get i).payload_data payload hxb.2)
     simp only [inputVals, hc, Option.bind_some, hw, Option.map_some, Option.isSome_some]
   | query => left; rfl
   | response to a =>
@@ -390,14 +390,14 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true)
     cases hf : s.pending.find? (·.id == to) with
     | none => exact .inr (Step.step_unmatched fun p h => by rw [hf] at h; cases h)
     | some p =>
-      cases hsame : Ty.same t (responseTy p.request.output p.request.rejection) with
+      cases hsame : Ty.same t (responseTy p.request.result p.request.rejection) with
       | none => exact .inr (Step.step_unmatched fun p' h => by rw [hf] at h; cases h; exact hsame)
       | some e =>
         obtain ⟨he⟩ := e
         left
         obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hW (List.mem_of_find?_eq_some hf)
         subst he
-        have ht : responseTy p.request.output p.request.rejection ∈ inputTys v := by
+        have ht : responseTy p.request.result p.request.rejection ∈ inputTys v := by
           rw [ho, hr]
           exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsh)))
         obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value hxb)

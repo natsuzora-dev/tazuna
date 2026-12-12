@@ -32,9 +32,9 @@ inductive SlotRole where
 deriving DecidableEq
 
 def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
-  | .command i .. => [(v.caller, .data), ((v.commands.get i).input, .data)]
-  | .query i .. => [(v.caller, .data), ((v.queries.get i).input, .data)]
-  | .response k .. => [(.int, .int), (responseTy shs[k].output shs[k].rejection, .data)]
+  | .command i .. => [(v.caller, .data), ((v.commands.get i).payload, .data)]
+  | .query i .. => [(v.caller, .data), ((v.queries.get i).payload, .data)]
+  | .response k .. => [(.int, .int), (responseTy shs[k].result shs[k].rejection, .data)]
   | .unmatched t .. => [(.int, .int), (t, .data)]
   | .event i _ => [((v.subscriptions.get i).event, .data)]
   | .clock _ => [(.int, .int)]
@@ -49,7 +49,7 @@ theorem SymInput.mem_tys_of_dataTys {inp : SymInput L v shs n} {t : Ty} (h : t �
   exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
 def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
-  | .command _ caller input | .query _ caller input => [⟨_, caller⟩, ⟨_, input⟩]
+  | .command _ caller payload | .query _ caller payload => [⟨_, caller⟩, ⟨_, payload⟩]
   | .response _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
   | .event _ value => [⟨_, value⟩]
   | .clock advance => [⟨_, advance⟩]

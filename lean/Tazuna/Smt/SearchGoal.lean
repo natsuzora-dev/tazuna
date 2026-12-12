@@ -206,7 +206,7 @@ theorem responseHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.c
   generalize step v s x = r at hrel hno hcm
   cases inp with
   | command i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
@@ -252,7 +252,7 @@ theorem responseHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.c
         simp only [beq_self_eq_true, ite_true]
         exact (holds_not _).2 hcall'
   | query i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out with
     | query o =>
       obtain ⟨-, hq⟩ := hrel
@@ -354,7 +354,7 @@ theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp :
   generalize step v s x = r at hrel
   cases inp with
   | command i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
@@ -366,7 +366,7 @@ theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp :
         (holds_allT_rules _).1 he] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
   | query i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out
     simp only [StepOut.finish?] at hfo
     cases hfo
@@ -431,7 +431,7 @@ theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymI
     generalize step v s x = r at hrel hno hacc
     cases inp with
     | command i sc si =>
-      obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
+      obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
       cases out with
       | command o =>
         simp only [StepOut.Rel, CommandOut.Rel] at hrel
@@ -451,7 +451,7 @@ theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymI
             · obtain ⟨-, j, hj, -⟩ := hrel; rw [hj] at hacc; cases hacc
         · subst hrel; cases hacc
     | query i sc si =>
-      obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
+      obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
       cases out with
       | query o => obtain ⟨-, hq⟩ := hrel; rw [hacc] at hq; exact hq.elim
     | response k j to w =>

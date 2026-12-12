@@ -48,7 +48,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
 theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State v)
-    (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).input.den0) :
+    (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).payload.den0) :
     ¬ Hits v g (.query i c y) (step v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
   have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
@@ -75,12 +75,12 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model
 theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
   cases inp with
-  | query k caller input =>
+  | query k caller payload =>
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
     obtain ⟨_, -, hs⟩ := Step.query_done s k _ _
     rw [hs]; exact ⟨rfl, rfl⟩
-  | command k caller input =>
+  | command k caller payload =>
     simp only [SymInput.silent, Bool.not_eq_true'] at h
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx

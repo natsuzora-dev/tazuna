@@ -318,15 +318,15 @@ def DeclaredV.kind : DeclaredV r e c → DeclKind
   | .source .. => .topic
 
 def DeclaredV.types : DeclaredV r e c → List Ty
-  | .command x => [r, e, c, x.input, x.rejection]
-  | .query x => [r, c, x.input, x.output]
+  | .command x => [r, e, c, x.payload, x.rejection]
+  | .query x => [r, c, x.payload, x.result]
   | .externalCommand _ i o j _ => [i, o, j]
   | .externalQuery _ i o _ _ => [i, o]
   | .source _ t _ => [t]
 
 def DeclaredV.wireTypes : DeclaredV r e c → List Ty
-  | .command x => [x.input, x.rejection]
-  | .query x => [x.input, x.output]
+  | .command x => [x.payload, x.rejection]
+  | .query x => [x.payload, x.result]
   | d => d.types
 
 structure HandleKey where
@@ -353,8 +353,8 @@ def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.ty
 query that admits the service (`CommandV.own`). -/
 def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey :=
   ⟨d.kind, d.handle, match d with
-    | .command x => [x.input, x.rejection, x.reach]
-    | .query x => [x.input, x.output, x.reach]
+    | .command x => [x.payload, x.rejection, x.reach]
+    | .query x => [x.payload, x.result, x.reach]
     | d => d.types⟩
 
 end
@@ -404,10 +404,10 @@ def CollectionV.text {r : Ty} : CollectionV r → Option String
 
 inductive HandleSite where
   /-- `reach` is `OwnAllowed` or `OutsideOnly`: whether the type says the service may send it itself. -/
-  | command (handle : HandleName) (records event caller input rejection reach : Ty)
-  | query (handle : HandleName) (records caller input output reach : Ty)
-  | externalCommand (handle : HandleName) (input output rejection : Ty)
-  | externalQuery (handle : HandleName) (input output : Ty)
+  | command (handle : HandleName) (records event caller payload rejection reach : Ty)
+  | query (handle : HandleName) (records caller payload result reach : Ty)
+  | externalCommand (handle : HandleName) (payload result rejection : Ty)
+  | externalQuery (handle : HandleName) (payload result : Ty)
 
 namespace HandleSite
 
@@ -441,13 +441,13 @@ def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
 
 theorem names_command {n : HandleName} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
     (HandleSite.command n r e c i j k).names (.command x) = true ↔
-      x.handle = n ∧ x.input = i ∧ x.rejection = j ∧ x.reach = k := by
+      x.handle = n ∧ x.payload = i ∧ x.rejection = j ∧ x.reach = k := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.handle, HandleSite.wireTypes]
 
 theorem names_query {n : HandleName} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
     (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔
-      x.handle = n ∧ x.input = i ∧ x.output = o ∧ x.reach = k := by
+      x.handle = n ∧ x.payload = i ∧ x.result = o ∧ x.reach = k := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.handle, HandleSite.wireTypes]
 
@@ -700,8 +700,8 @@ def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.
 
 def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
   [("caller", v.caller), ("event", v.event)] ++
-    v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
-    v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)])
+    v.commands.flatMap (fun c => [(c.name ++ " input", c.payload), (c.name ++ " rejection", c.rejection)]) ++
+    v.queries.flatMap (fun q => [(q.name ++ " input", q.payload), (q.name ++ " output", q.result)])
 
 def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
   (List.finRange xs.length).find? fun i => p (xs.get i)
@@ -716,8 +716,8 @@ structure TypeAt where
 /-- The service's line types (`lineTypes`), each at the place that writes it. -/
 def ServiceV.lineTypesAt (v : ServiceV) : List TypeAt :=
   [⟨v.caller, v.place, .caller, v.name⟩, ⟨v.event, v.place, .event, v.name⟩] ++
-    v.commands.flatMap (fun c => [⟨c.input, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
-    v.queries.flatMap fun q => [⟨q.input, q.place, .payload, q.name⟩, ⟨q.output, q.place, .result, q.name⟩]
+    v.commands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
+    v.queries.flatMap fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]
 
 theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
   simp [ServiceV.lineTypesAt, ServiceV.lineTypes, List.map_flatMap]

@@ -72,13 +72,13 @@ structure RuleV (t : Ty) where
   holds : Fun (Ty.fn [t] .bool)
   place : SpecPlace
 
-@[reducible] def responseTy (output : Ty) : Option Ty → Ty
-  | some rejection => Ty.result output rejection
-  | none => output
+@[reducible] def responseTy (result : Ty) : Option Ty → Ty
+  | some rejection => Ty.result result rejection
+  | none => result
 
-inductive Ensures (F : Ty → Type) (input output : Ty) : Option Ty → Type where
-  | command {rejection : Ty} : Ensures F input output (some rejection)
-  | query (f : F (Ty.fn [input, output] .bool)) : Ensures F input output none
+inductive Ensures (F : Ty → Type) (payload result : Ty) : Option Ty → Type where
+  | command {rejection : Ty} : Ensures F payload result (some rejection)
+  | query (f : F (Ty.fn [payload, result] .bool)) : Ensures F payload result none
 
 def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i o j →
     Option (F (Ty.fn [i, responseTy o j] .bool))
@@ -87,12 +87,12 @@ def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i 
 
 structure ExternalRequestV (e : Ty) where
   handle : HandleName
-  input : Ty
-  output : Ty
+  payload : Ty
+  result : Ty
   rejection : Option Ty
-  value : input.den0
-  ensures : Ensures Fun input output rejection
-  onResponse : Fun (Ty.fn [responseTy output rejection] (.list e))
+  value : payload.den0
+  ensures : Ensures Fun payload result rejection
+  onResponse : Fun (Ty.fn [responseTy result rejection] (.list e))
 
 /-- Whether the callers include `Own`. -/
 def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
@@ -106,27 +106,27 @@ abbrev CallersV (c reach : Ty) := { callers : List (Ty.origin c).den0 // reach =
 
 structure CommandV (r e c : Ty) where
   handle : HandleName
-  input : Ty
+  payload : Ty
   rejection : Ty
   reach : Ty
   callers : List (Ty.origin c).den0
   /-- A `OwnAllowed` one admits the service (`CallersV`). -/
   own : reach = Ty.ownAllowed → ownIn callers = true
-  accepts : List (RuleV input)
-  decide : Fun (Ty.fn [Ty.commandContext r c input] (Ty.result (.list e) rejection))
-  ensures : List (RuleV (Ty.after r c input))
+  accepts : List (RuleV payload)
+  decide : Fun (Ty.fn [Ty.commandContext r c payload] (Ty.result (.list e) rejection))
+  ensures : List (RuleV (Ty.after r c payload))
   place : SpecPlace
 
 structure QueryV (r c : Ty) where
   handle : HandleName
-  input : Ty
-  output : Ty
+  payload : Ty
+  result : Ty
   reach : Ty
   callers : List (Ty.origin c).den0
   /-- A `OwnAllowed` one admits the service (`CallersV`). -/
   own : reach = Ty.ownAllowed → ownIn callers = true
-  accepts : List (RuleV input)
-  resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
+  accepts : List (RuleV payload)
+  resolve : Fun (Ty.fn [Ty.queryContext r c payload] result)
   place : SpecPlace
 
 /-- The handle's name, as a trace writes it: its function's, without the module. -/
@@ -136,15 +136,15 @@ abbrev CommandV.name {r e c : Ty} (x : CommandV r e c) : String := x.handle.name
 
 abbrev QueryV.name {r c : Ty} (x : QueryV r c) : String := x.handle.name
 
-abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.input = i ∧ x.rejection = j }
+abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.payload = i ∧ x.rejection = j }
 
-abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.input = i ∧ x.output = o }
+abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.payload = i ∧ x.result = o }
 
 inductive OwnRequestV (e : Ty) where
-  | command (handle : HandleName) (c input rejection : Ty) (value : input.den0)
+  | command (handle : HandleName) (c payload rejection : Ty) (value : payload.den0)
       (onResponse : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
-  | query (handle : HandleName) (c input output : Ty) (value : input.den0)
-      (onResponse : Fun (Ty.fn [output] (.list e)))
+  | query (handle : HandleName) (c payload result : Ty) (value : payload.den0)
+      (onResponse : Fun (Ty.fn [result] (.list e)))
 
 inductive RequestV (e : Ty) where
   | external (x : ExternalRequestV e)
@@ -193,8 +193,8 @@ structure ReactionV (r e : Ty) where
 inductive DeclaredV (r e c : Ty) where
   | command (x : CommandV r e c)
   | query (x : QueryV r c)
-  | externalCommand (handle : HandleName) (input output rejection : Ty) (place : SpecPlace)
-  | externalQuery (handle : HandleName) (input output : Ty) (holds : Fun (Ty.fn [input, output] .bool)) (place : SpecPlace)
+  | externalCommand (handle : HandleName) (payload result rejection : Ty) (place : SpecPlace)
+  | externalQuery (handle : HandleName) (payload result : Ty) (holds : Fun (Ty.fn [payload, result] .bool)) (place : SpecPlace)
   | source (handle : HandleName) (event : Ty) (place : SpecPlace)
 
 def DeclaredV.handle {r e c : Ty} : DeclaredV r e c → HandleName
@@ -697,10 +697,10 @@ theorem ServiceV.event_data (v : ServiceV) : v.event.isData = true := by
   have h := v.apply.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.2.1
-theorem CommandV.input_data {r e c : Ty} (x : CommandV r e c) : x.input.isData = true := by
+theorem CommandV.payload_data {r e c : Ty} (x : CommandV r e c) : x.payload.isData = true := by
   have h := x.decide.ht
   simp_all [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields]
-theorem QueryV.input_data {r c : Ty} (q : QueryV r c) : q.input.isData = true := by
+theorem QueryV.payload_data {r c : Ty} (q : QueryV r c) : q.payload.isData = true := by
   have h := q.resolve.ht
   simp_all [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields]
 theorem SubscriptionV.event_data {e : Ty} (x : SubscriptionV e) : x.event.isData = true := by

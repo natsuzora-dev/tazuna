@@ -216,7 +216,7 @@ def requestKindOf : Option Ty → DeclKind
 
 def Place.root : Place → String
   | .caller => "caller"
-  | .input | .field .. => "payload"
+  | .payload | .field .. => "payload"
 
 mutual
 def leafPaths (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
@@ -287,14 +287,14 @@ end
 
 def inputTys (v : ServiceV) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
   (v.commands.filter (hasOutside ·.callers)).map (fun x =>
-      (.command, none, x.name, .command x.name none, [(.caller, v.caller), (.input, x.input)])) ++
+      (.command, none, x.name, .command x.name none, [(.caller, v.caller), (.payload, x.payload)])) ++
     (v.queries.filter (hasOutside ·.callers)).map (fun q =>
-      (.query, none, q.name, .query q.name none, [(.caller, v.caller), (.input, q.input)])) ++
+      (.query, none, q.name, .query q.name none, [(.caller, v.caller), (.payload, q.payload)])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
       (requestKindOf sh.rejection, some sh.external, sh.name, .response sh.external sh.name none,
-        [(.input, responseTy sh.output sh.rejection)])) ++
+        [(.payload, responseTy sh.result sh.rejection)])) ++
     v.subscriptions.filterMap fun sb =>
-      sb.source.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.input, sb.event)])
+      sb.source.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.payload, sb.event)])
 
 inductive FieldValues where
   | ints (path : String) (s : Sources Int)
@@ -358,16 +358,16 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let ts := n.times sc
   let commands := (List.finRange v.commands.length).flatMap fun i =>
     let d := domainOf sc n ts .command none (v.commands.get i).name
-    (cands d .caller v.caller).flatMap fun c => (cands d .input (v.commands.get i).input).map (.command i c ·)
+    (cands d .caller v.caller).flatMap fun c => (cands d .payload (v.commands.get i).payload).map (.command i c ·)
   let queries := (List.finRange v.queries.length).flatMap fun i =>
     let d := domainOf sc n ts .query none (v.queries.get i).name
-    (cands d .caller v.caller).flatMap fun c => (cands d .input (v.queries.get i).input).map (.query i c ·)
+    (cands d .caller v.caller).flatMap fun c => (cands d .payload (v.queries.get i).payload).map (.query i c ·)
   let responses := s.pending.flatMap fun p =>
-    let t := responseTy p.request.output p.request.rejection
-    (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .input t).map fun x =>
+    let t := responseTy p.request.result p.request.rejection
+    (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .payload t).map fun x =>
       .response p.id ⟨t, x⟩
   let events := (List.finRange v.subscriptions.length).flatMap fun i =>
-    (cands (domainOf sc n ts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name) .input
+    (cands (domainOf sc n ts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name) .payload
       (v.subscriptions.get i).event).map (.event i ·)
   commands ++ queries ++ responses ++ events ++
     (n.clockTimes sc).map (fun t => .clock (t - s.now).toNat) ++ timerLines n

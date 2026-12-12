@@ -11,25 +11,25 @@ section
 variable {v : ServiceV}
 
 theorem ownCommand_isSome {n : HandleName} {i j : Ty}
-    (h : ∃ x ∈ v.commands, x.handle = n ∧ x.input = i ∧ x.rejection = j) :
+    (h : ∃ x ∈ v.commands, x.handle = n ∧ x.payload = i ∧ x.rejection = j) :
     (Step.ownCommand (v := v) n i j).isSome = true := by
   obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
   unfold Step.ownCommand
   rw [List.findSome?_isSome_iff]
   refine ⟨⟨x, hx⟩, List.mem_attach _ _, ?_⟩
-  obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.input)
+  obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.payload)
   obtain ⟨⟨hj'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.rejection)
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
 theorem ownQuery_isSome {n : HandleName} {i o : Ty}
-    (h : ∃ x ∈ v.queries, x.handle = n ∧ x.input = i ∧ x.output = o) :
+    (h : ∃ x ∈ v.queries, x.handle = n ∧ x.payload = i ∧ x.result = o) :
     (Step.ownQuery (v := v) n i o).isSome = true := by
   obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
   unfold Step.ownQuery
   rw [List.findSome?_isSome_iff]
   refine ⟨⟨x, hx⟩, List.mem_attach _ _, ?_⟩
-  obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.input)
-  obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.output)
+  obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.payload)
+  obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.result)
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
 /-- The own request targets a fault breaks are the service's. -/
@@ -78,7 +78,7 @@ theorem errsIn_bind {α β : Type} {x : Except Fault α} {k : α → Except Faul
 variable [Runnable v]
 
 theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
-    (input : x.input.den0) : ErrsIn v (execCommand a x caller input) := by
+    (payload : x.payload.den0) : ErrsIn v (execCommand a x caller payload) := by
   intro f hf
   unfold execCommand at hf
   dsimp only at hf
@@ -89,20 +89,20 @@ theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (
   · cases hf
 
 theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
-    (ho : ownIn x.callers = true) (input : x.input.den0)
+    (ho : ownIn x.callers = true) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
-    ErrsIn v (runCommand a x input onResponse) := by
+    ErrsIn v (runCommand a x payload onResponse) := by
   unfold runCommand
   split
   · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_command hx ho)
-  refine errsIn_bind (execCommand_runs a x own input) fun r => ?_
+  refine errsIn_bind (execCommand_runs a x own payload) fun r => ?_
   cases r with
   | accepted => intro f hf; cases hf
   | rejected => intro f hf; cases hf
 
 theorem runQuery_runs (a : Acc v) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
-    (ho : ownIn x.callers = true) (input : x.input.den0)
-    (onResponse : Fun (Ty.fn [x.output] (.list v.event))) : ErrsIn v (runQuery a x input onResponse) := by
+    (ho : ownIn x.callers = true) (payload : x.payload.den0)
+    (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : ErrsIn v (runQuery a x payload onResponse) := by
   unfold runQuery
   split
   · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_query hx ho)
@@ -162,7 +162,7 @@ theorem step_effAtoms (s : State v) (x : Input v) :
   refine Step.step_cases (fun r hb f hf => ?_) (fun a _ => finish_runs _ a)
   have h := Step.done_inv hb
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
     exact execCommand_runs _ _ _ _ f he
   | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf

@@ -65,7 +65,7 @@ def _root_.Tazuna.Ir.Fault.isInvariant : Fault → Bool
   | _ => false
 
 theorem execCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.event v.caller} {caller : (Ty.origin v.caller).den0}
-    {input : x.input.den0} {f : Fault} (h : execCommand a x caller input = .error f) : f.isInvariant = false := by
+    {payload : x.payload.den0} {f : Fault} (h : execCommand a x caller payload = .error f) : f.isInvariant = false := by
   unfold execCommand at h
   revert h
   dsimp only
@@ -74,7 +74,7 @@ theorem execCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.eve
   · intro h; cases h
 
 theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.event v.caller}
-    {input : x.input.den0} {onResponse} {f : Fault} (h : runCommand a x input onResponse = .error f) :
+    {payload : x.payload.den0} {onResponse} {f : Fault} (h : runCommand a x payload onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runCommand, bind, Except.bind] at h
   split at h
@@ -84,7 +84,7 @@ theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.even
     · split at h <;> cases h
 
 theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.records v.caller}
-    {input : x.input.den0} {onResponse} {f : Fault} (h : runQuery a x input onResponse = .error f) :
+    {payload : x.payload.den0} {onResponse} {f : Fault} (h : runQuery a x payload onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runQuery] at h
   split at h

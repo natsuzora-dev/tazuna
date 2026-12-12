@@ -6,8 +6,8 @@ namespace Tazuna.Ir
 /-- The handle a request names: an external command's when it has a rejection, else an external query's. -/
 def ExternalRequestV.site {e : Ty} (r : ExternalRequestV e) : HandleSite :=
   match r.rejection with
-  | some j => .externalCommand r.handle r.input r.output j
-  | none => .externalQuery r.handle r.input r.output
+  | some j => .externalCommand r.handle r.payload r.result j
+  | none => .externalQuery r.handle r.payload r.result
 
 section
 variable (H S : List HandleSite)
@@ -269,16 +269,16 @@ theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = t
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
   case requestExternalCommand =>
-    rintro ⟨n, input, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
+    rintro ⟨n, payload, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
     exact hn
   case requestExternalQuery =>
-    rintro ⟨n, input, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
+    rintro ⟨n, payload, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
     exact hn
   case requestCommand =>
-    rintro ⟨c, input, oa, ⟨⟩⟩ ⟨hc, -, -, -⟩
+    rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨hc, -, -, -⟩
     exact ⟨_, hs rfl _ hc⟩
   case requestQuery =>
-    rintro ⟨q, input, oa, ⟨⟩⟩ ⟨hq, -, -, -⟩
+    rintro ⟨q, payload, oa, ⟨⟩⟩ ⟨hq, -, -, -⟩
     exact ⟨_, hs rfl _ hq⟩
 
 end

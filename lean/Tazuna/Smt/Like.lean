@@ -280,13 +280,13 @@ theorem fwd_lookupCode (k v : Ty) {t t' : Term (L.sort (.table k v))} {key key' 
   unfold lookupCode
   exact fwd_bind_same fun ⟨_, n, dt⟩ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
-theorem fwd_externalT (key : ExternalKey) (input input' : Term (L.sort key.input)) (ens ens' response response' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (externalT L key input ens response) (externalT L key input' ens' response') := by
+theorem fwd_externalT (key : ExternalKey) (payload payload' : Term (L.sort key.payload)) (ens ens' response response' : List (Σ s, Term s)) :
+    Fwd (fun _ _ => True) (externalT L key payload ens response) (externalT L key payload' ens' response') := by
   unfold externalT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
-theorem fwd_ownT (key : OwnKey) (input input' : Term (L.sort key.input)) (response response' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (ownT L key input response) (ownT L key input' response') := by
+theorem fwd_ownT (key : OwnKey) (payload payload' : Term (L.sort key.payload)) (response response' : List (Σ s, Term s)) :
+    Fwd (fun _ _ => True) (ownT L key payload response) (ownT L key payload' response') := by
   unfold ownT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
@@ -362,7 +362,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
   | .externalCommand, _, _, _ | .command, _, _, _ | .query, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
   | .externalQuery, _, _, _ => exact fwd_ok fun ⟨_, ()⟩ ⟨_, ()⟩ ⟨he, _⟩ => fwd_ok ⟨rfl, he⟩
   | .requestExternalCommand, _, args, _ =>
-    refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
+    refine fwd_ok fun ⟨name, payload, oa, ()⟩ ⟨name', payload', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
     obtain ⟨k', _⟩ := oa'
@@ -371,7 +371,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
     exact fwd_bind (fwd_externalT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
   | .requestExternalQuery, _, args, _ =>
-    refine fwd_ok fun ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨name', ens'⟩, input', oa', ()⟩ ⟨⟨hn, he⟩, hi, ho, _⟩ => ?_
+    refine fwd_ok fun ⟨⟨name, ens⟩, payload, oa, ()⟩ ⟨⟨name', ens'⟩, payload', oa', ()⟩ ⟨⟨hn, he⟩, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
     obtain ⟨k', _⟩ := oa'
@@ -383,7 +383,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
     exact fwd_bind (fwd_externalT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
   | .requestCommand, _, args, _ | .requestQuery, _, args, _ =>
-    refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
+    refine fwd_ok fun ⟨name, payload, oa, ()⟩ ⟨name', payload', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
     obtain ⟨k', _⟩ := oa'

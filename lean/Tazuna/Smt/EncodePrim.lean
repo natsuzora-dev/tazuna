@@ -240,7 +240,7 @@ theorem Ty.eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
 theorem Ty.eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
 
-theorem externalT_ok {key : ExternalKey} {it : Term (L.sort key.input)} {ens ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .request [key.event]))}
+theorem externalT_ok {key : ExternalKey} {it : Term (L.sort key.payload)} {ens ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .request [key.event]))}
     (h : externalT L key it ens ans = .ok t) :
     ∃ d n k de da, L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.externalsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧
@@ -256,7 +256,7 @@ theorem externalT_ok {key : ExternalKey} {it : Term (L.sort key.input)} {ens ans
   refine ⟨d, n, k, de, da, h1, ?_, tupleD_ok h3, tupleD_ok h4, h1, rfl⟩
   rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
-theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .request [key.event]))}
+theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.payload)} {ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .request [key.event]))}
     (h : ownT L key it ans = .ok t) :
     ∃ d n k da, L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧

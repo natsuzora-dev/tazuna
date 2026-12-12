@@ -117,8 +117,8 @@ theorem requesterSame_eq : {ks ks' : List Ty} → (a : RequesterShape ks) → (b
 def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List Ty) × RequesterShape ks) (key : ExternalKey)
     (x : String) : Bool :=
   requesterSame sh.requester snd.2 &&
-  sh.external == x && sh.handle == key.name && (Ty.same sh.input key.input).isSome &&
-  (Ty.same sh.output key.output).isSome && sh.rejection == key.rejection &&
+  sh.external == x && sh.handle == key.name && (Ty.same sh.payload key.payload).isSome &&
+  (Ty.same sh.result key.result).isSome && sh.rejection == key.rejection &&
   (match sh.ensures.get?, key.ensures.get? with
     | none, none => true
     | some ⟨_, s⟩, some k => siteMatch s k
@@ -126,11 +126,11 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
   siteMatch sh.onResponse key.response
 
 abbrev _root_.Tazuna.Smt.ExternalKey.owner (key : ExternalKey) : List (String × ExternalDeclaredV) → Option String :=
-  Step.requestOwner key.name key.input key.output key.rejection
+  Step.requestOwner key.name key.payload key.result key.rejection
 
 theorem owner_eq {key : ExternalKey} {r : ExternalRequestV e} {vals : List Val} (h : key.Holds L r vals)
     (ds : List (String × ExternalDeclaredV)) : r.ownerIn ds = key.owner ds := by
-  obtain ⟨name, input, output, rej, value, ens, onA⟩ := r
+  obtain ⟨name, payload, result, rej, value, ens, onA⟩ := r
   obtain ⟨h1, h2, h3, h4, -⟩ := h
   dsimp only at h1 h2 h3 h4
   subst h1 h2 h3 h4
@@ -149,9 +149,9 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
     (hK : RelData L (.tuple ks) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
       sh.pending id fx = ⟨id, sd.requester kv, x, xr⟩ := by
-  obtain ⟨⟨ext, name, input, output, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
-  obtain ⟨rname, rinput, routput, rrej, rvalue, rens, ronA⟩ := xr
-  obtain ⟨kev, kname, kinput, koutput, krej, kens, ⟨ksite, kΓ⟩⟩ := key
+  obtain ⟨⟨ext, name, payload, result, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
+  obtain ⟨rname, rpayload, rresult, rrej, rvalue, rens, ronA⟩ := xr
+  obtain ⟨kev, kname, kpayload, kresult, krej, kens, ⟨ksite, kΓ⟩⟩ := key
   obtain ⟨⟨rΓ, ⟨rs, rG, rdefs, rhΓ, rbody⟩, renv⟩, rht⟩ := ronA
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, rfl, hvi, hva, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6
@@ -243,7 +243,7 @@ theorem shapeIdxs_getElem? {shs : List (PendingShape e)} {ds : List (String × E
 variable (L) in
 def entryAt (dE dP dk : Nat) (keyT : List (Σ s, Term s)) (req : Term (.dt dE)) (key : ExternalKey) (i j : Nat) :
     Term (.dt dP) :=
-  .ctor dP j [⟨_, .ctor dk 0 keyT⟩, ⟨L.sort key.input, .sel dE i 0 req⟩, ⟨L.sort (.tuple key.ensures.keyΓ), .sel dE i 1 req⟩,
+  .ctor dP j [⟨_, .ctor dk 0 keyT⟩, ⟨L.sort key.payload, .sel dE i 0 req⟩, ⟨L.sort (.tuple key.ensures.keyΓ), .sel dE i 1 req⟩,
     ⟨L.sort (.tuple key.response.Γ), .sel dE i 2 req⟩]
 
 variable (L) in
@@ -306,10 +306,10 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Requ
   rw [List.findIdx?_isSome, List.any_eq_true]
   refine ⟨sh, hsh, ?_⟩
   clear hsh hp
-  obtain ⟨⟨ext, name, input, output, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
+  obtain ⟨⟨ext, name, payload, result, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
   simp only [PendingShape.pending, Step.Pending.mk.injEq] at hy
   obtain ⟨-, hsnd, rfl, rfl⟩ := hy
-  obtain ⟨kev, kname, kinput, koutput, krej, kens, kans⟩ := key
+  obtain ⟨kev, kname, kpayload, kresult, krej, kens, kans⟩ := key
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, -, -, -, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6 hens hsnd
   subst h1 h2 h3 h4

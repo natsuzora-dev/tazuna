@@ -37,17 +37,17 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shape
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
-  | .command i caller input => do
+  | .command i caller payload => do
     let x := v.commands.get i
     let (ce, cx) ← CommandEnv.of L v x
     let ⟨o, c⟩ ← encodeCommand L P live v (shapes v) senv x (List.get_mem _ i) ce fin S caller
-      input
+      payload
     pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v senv, fin⟩
-  | .query i caller input => do
+  | .query i caller payload => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
     let (o, c) ← encodeQuery L senv.origin q (senv.queryContexts q (List.get_mem _ i))
-      (senv.tys.queries q (List.get_mem _ i)) qe S caller input
+      (senv.tys.queries q (List.get_mem _ i)) qe S caller payload
     pure ⟨.query o, c, cq, tt, fin⟩
   | .response k j to value => do
     let ⟨o, c⟩ ← encodeResponse L P live (shapes v) k (shapes v)[k] (List.getElem_mem _)
@@ -89,14 +89,14 @@ def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (tim
       ∀ hok, finishFits S w shs (Step.start { state := s' } reqs hok)
 
 def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
-  | .command i caller input =>
+  | .command i caller payload =>
     let x := v.commands.get i
-    let ctx := Step.ctx s s.records (Step.outside caller) input
+    let ctx := Step.ctx s s.records (Step.outside caller) payload
     x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
-      RuleV.appFits S x.accepts input ∧
-      (Step.broken (rulesAt x.accepts input) = [] →
+      RuleV.appFits S x.accepts payload ∧
+      (Step.broken (rulesAt x.accepts payload) = [] →
         x.decide.appFits S (ctx, ()) ∧ decidedFits S w shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
-  | .query i caller input => queryFits S s (v.queries.get i) caller input
+  | .query i caller payload => queryFits S s (v.queries.get i) caller payload
   | .response to a => ∀ p, s.pending.find? (·.id == to) = some p → responseFits S w shs s p to a
   | .event i value =>
     let ev := (v.subscriptions.get i).wrap.fn (value, ())
@@ -113,7 +113,7 @@ variable (M : Model) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : Se
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
     StepOut L v shs k → Input v → Result v → Prop
   | .command o, .command i _ _, r => o.Rel M L shs s i r
-  | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).output r.outcome
+  | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).result r.outcome
   | .response o, .response to _, r => o.Rel M L shs s to r
   | .unmatched _, .response .., r => r = ⟨s, .halted (.notEnabled .unmatched), [], []⟩
   | .event o, .event .., r => Finished M L shs o s { state := s } r
@@ -168,33 +168,33 @@ theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checke
   obtain ⟨fin, hfin, henc⟩ := bind_ok.1 henc
   cases inp with
   | command i sc si =>
-    obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_command hx
+    obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_command hx
     obtain ⟨⟨ce, cx⟩, hce, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c⟩, hcmd, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨by rw [holds_andT, commandEnv_exact hce, serviceCode_exact hfin]; exact Iff.rfl, fun hcodes hcs _ => ?_⟩
     obtain ⟨hcx, hcf⟩ := (holds_andT _ _).1 hcodes
-    have ex := command_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv i caller input hce
+    have ex := command_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv i caller payload hce
       hcx hfin hcf senv hR hsc hsi _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
-      (fun _ hdec => liveJ_command chk.reach i s _ input hdec rfl) hcmd ((sitesT_exact hsit).1 hcs)
+      (fun _ hdec => liveJ_command chk.reach i s _ payload hdec rfl) hcmd ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     exact ex.2.2 hcond a (Step.begins_inv hb).1 (Step.begins_inv hb).2
   | query i sc si =>
-    obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_query hx
+    obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_query hx
     obtain ⟨⟨qe, cq⟩, hqe, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c⟩, hq, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact ⟨queryEnv_exact hqe, fun hcq _ _ =>
-      ⟨(query_encode s i caller input hqe hcq hR hsc hsi hq).1,
-        (query_encode s i caller input hqe hcq hR hsc hsi hq).2, fun _ _ hb => (Step.begins_inv hb).elim⟩⟩
+      ⟨(query_encode s i caller payload hqe hcq hR hsc hsi hq).1,
+        (query_encode s i caller payload hqe hcq hR hsc hsi hq).2, fun _ _ hb => (Step.begins_inv hb).elim⟩⟩
   | response k j toT valT =>
     have hk : (shapes v)[(k : Nat)]? = some (shapes v)[k] := List.getElem?_eq_getElem k.2
     obtain ⟨⟨o, c⟩, hans, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨serviceCode_exact hfin, fun hcodes hcs hhit => ?_⟩
-    have hx' : decodeResponse M L (responseTy (shapes v)[k].output (shapes v)[k].rejection) toT valT = some x := hx
+    have hx' : decodeResponse M L (responseTy (shapes v)[k].result (shapes v)[k].rejection) toT valT = some x := hx
     obtain ⟨hty, to, value, rfl, hto, hval⟩ := decode_response hx'
     have ex := response_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv hk to value hfin hcodes senv j hR hto hty hval
       _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)

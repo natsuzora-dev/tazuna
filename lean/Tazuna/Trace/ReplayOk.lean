@@ -505,11 +505,11 @@ theorem eventLine_reads {ns : Bind} (hg : ns.Good) {he : v.event.encodes = true}
     simpa [keys_of hb, Tree.leavess] using h5 a b hi
 
 theorem sentLine_reads {ns : Bind} (hg : ns.Good) {o o' : OutLine} (ho : OutLine.Rel Renaming.refl o o')
-    {he : o.input.1.encodes = true} {ns1 : Bind} {l : Line} (hw : sentLine ns o he = (ns1, l)) :
-    OutNames ns ns1 (Expect.keys v (.sent o'.id o'.external o'.name o'.input)) ∧
-      (∀ β, ns1.Fits β → TreeW v β (.sent o'.id o'.external o'.name o'.input) l) ∧ l.isIn = false ∧
-      ∀ k ∈ Key.wire o.id :: freshKeys (idsOf o.input.1 o.input.2),
-        k ∈ Expect.keys v (.sent o'.id o'.external o'.name o'.input) := by
+    {he : o.payload.1.encodes = true} {ns1 : Bind} {l : Line} (hw : sentLine ns o he = (ns1, l)) :
+    OutNames ns ns1 (Expect.keys v (.sent o'.id o'.external o'.name o'.payload)) ∧
+      (∀ β, ns1.Fits β → TreeW v β (.sent o'.id o'.external o'.name o'.payload) l) ∧ l.isIn = false ∧
+      ∀ k ∈ Key.wire o.id :: freshKeys (idsOf o.payload.1 o.payload.2),
+        k ∈ Expect.keys v (.sent o'.id o'.external o'.name o'.payload) := by
   obtain ⟨oid, oext, oname, ⟨ty, x⟩⟩ := o
   obtain ⟨oid', oext', oname', w'⟩ := o'
   obtain ⟨hid, hext, hname, hin⟩ := ho
@@ -672,7 +672,7 @@ theorem outLines_reads {ns : Bind} (hg : ns.Good) {x x' : Input v} (hx : x.wraps
     · exact forall2_drop 1 hev0
     · exact hev0
   have hsh : ∀ i ∈ r.writtenIds x, i ∈ outcomeIds r.outcome ∨ i ∈ (x.shownEvents r.events).flatMap (idsOf v.event) ∨
-      i ∈ r.out.flatMap fun o => idsOf o.input.1 o.input.2 := fun i hi => by
+      i ∈ r.out.flatMap fun o => idsOf o.payload.1 o.payload.2 := fun i hi => by
     simp only [Result.writtenIds, List.mem_append] at hi
     rcases hi with (hi | hi) | hi
     · exact .inl (by revert hi; rcases r.outcome with _ | (_ | _ | _ | _ | _) <;> simp [outcomeIds])
@@ -686,14 +686,14 @@ theorem outLines_reads {ns : Bind} (hg : ns.Good) {x x' : Input v} (hx : x.wraps
       writeAll (eventLine v hwr.event) ns1 (x.shownEvents r.events) (fun _ _ => trivial) = (ns2, evs) →
       writeAll sentLine ns2 r.out hwr.out = (ns3, os) →
       OutNames ns ns3 ((Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys v)) ∧
+          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
         (∀ β, ns3.Fits β → Forall2 (TreeW v β) (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input) (a ++ evs ++ os)) ∧
+          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload) (a ++ evs ++ os)) ∧
         (∀ l ∈ a ++ evs ++ os, l.isIn = false) ∧
         (∀ k ∈ freshKeys (r.writtenIds x), k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys v)) ∧
+          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
         ∀ o ∈ r.out, Key.wire o.id ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys v) := by
+          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v) := by
     intro ns1 a Ea g1 o1 lw1 in1 ga ns2 evs ns3 os he hs
     obtain ⟨o2, lw2, in2, g2⟩ := writeAll_reads (R := Ty.Same v.event) (E := Expect.applied)
       (G := fun ev => freshKeys (idsOf v.event ev))
@@ -701,17 +701,17 @@ theorem outLines_reads {ns : Bind} (hg : ns.Good) {x x' : Input v} (hx : x.wraps
         exact eventLine_reads hg hr hw)
       hev g1 he
     obtain ⟨o3, lw3, in3, g3⟩ := writeAll_reads (v := v) (R := OutLine.Rel Renaming.refl)
-      (E := fun (o : OutLine) => Expect.sent o.id o.external o.name o.input)
-      (G := fun (o : OutLine) => Key.wire o.id :: freshKeys (idsOf o.input.1 o.input.2))
+      (E := fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload)
+      (G := fun (o : OutLine) => Key.wire o.id :: freshKeys (idsOf o.payload.1 o.payload.2))
       (fun ns a c ns1 l _ hg hr hw => by
         exact sentLine_reads (v := v) hg hr hw)
       hos o2.good hs
     have hK : ∀ k, (k ∈ Ea.flatMap (Expect.keys v) ∨
         k ∈ ((x'.shownEvents r'.events).map Expect.applied).flatMap (Expect.keys v) ∨
-        k ∈ (r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap
+        k ∈ (r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap
           (Expect.keys v)) →
         k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++ r'.out.map fun (o : OutLine) =>
-          Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys v) := fun k hk => by
+          Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v) := fun k hk => by
       simp only [List.flatMap_append, List.mem_append]
       rcases hk with hk | hk | hk
       · exact .inl (.inl hk)
@@ -907,7 +907,7 @@ theorem responseWire_dec {ns : Bind} {lookup : String → Option IdV} {o : Ty} (
     exact ⟨y, fun b hb => by simp only [decResponse, hb, hy], hs, ids_iff hw hs⟩
 
 theorem request_types {R : ValRen} {e : Ty} {a b : ExternalRequestV e} (h : ExternalRequestV.Rel R a b) :
-    b.output = a.output ∧ b.rejection = a.rejection := by
+    b.result = a.result ∧ b.rejection = a.rejection := by
   cases h; exact ⟨rfl, rfl⟩
 
 theorem noResponse [Runnable v] (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c y) (hq : ∀ i c y, x ≠ .query i c y) :
@@ -955,42 +955,42 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       ∀ a b s, ns'.idName (.fresh a b) = some s → w.names.ids.keyOf s = some (.fresh a b) := fun hn _ hs a b s h =>
     hid _ s (hn ▸ hs.ids _ (lookup_mem h))
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     unfold Run.inLine Run.inLine.request at hw
     rcases h1 : w.names.enc (wire_encodes chk caller_wire) caller with ⟨ns1, c⟩
-    rcases h2 : ns1.enc (wire_encodes chk (command_wire i)) input with ⟨ns2, iw⟩
+    rcases h2 : ns1.enc (wire_encodes chk (command_wire i)) payload with ⟨ns2, iw⟩
     simp only [h1, h2, InLine.mk.injEq] at hw
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
     obtain ⟨e1, hc⟩ := enc_eq h1
     obtain ⟨e2, hi⟩ := enc_eq h2
-    have hn2 : w.names.bind (Input.ids (.command i caller input)) = ns2 := by
+    have hn2 : w.names.bind (Input.ids (.command i caller payload)) = ns2 := by
       simp only [Input.ids, Bind.bind_append, ← e1, e2]
-    have hs12 : ns1.Sub ns2 := e2 ▸ (Bind.bind_good (idsOf _ input) (e1 ▸ (Bind.bind_good _ hg).1)).2.1
+    have hs12 : ns1.Sub ns2 := e2 ▸ (Bind.bind_good (idsOf _ payload) (e1 ▸ (Bind.bind_good _ hg).1)).2.1
     obtain ⟨caller', hdc, hsc⟩ := dec_same (wire_ordered chk caller_wire).1 (wire_ordered chk caller_wire).2
       (named hn2 hs12) hc
-    obtain ⟨input', hdi, hsi⟩ := dec_same (wire_ordered chk (command_wire i)).1
+    obtain ⟨payload', hdi, hsi⟩ := dec_same (wire_ordered chk (command_wire i)).1
       (wire_ordered chk (command_wire i)).2 (named hn2 (.refl _)) hi
     have hfin : finIdx v.commands (·.name == (v.commands.get i).name) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj hreq.1 (by simpa using hj)
-    refine ⟨.command i caller' input', hn2.symm, rfl, ?_, .command i hsc hsi, nofun, fun a' b' => ?_⟩
+    refine ⟨.command i caller' payload', hn2.symm, rfl, ?_, .command i hsc hsi, nofun, fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hdi
       simp [readIn, hdc, hfin, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
       rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
-  | query i caller input =>
+  | query i caller payload =>
     unfold Run.inLine Run.inLine.request at hw
     rcases h1 : w.names.enc (wire_encodes chk caller_wire) caller with ⟨ns1, c⟩
-    rcases h2 : ns1.enc (wire_encodes chk (query_wire i)) input with ⟨ns2, iw⟩
+    rcases h2 : ns1.enc (wire_encodes chk (query_wire i)) payload with ⟨ns2, iw⟩
     simp only [h1, h2, InLine.mk.injEq] at hw
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
     obtain ⟨e1, hc⟩ := enc_eq h1
     obtain ⟨e2, hi⟩ := enc_eq h2
-    have hn2 : w.names.bind (Input.ids (.query i caller input)) = ns2 := by
+    have hn2 : w.names.bind (Input.ids (.query i caller payload)) = ns2 := by
       simp only [Input.ids, Bind.bind_append, ← e1, e2]
-    have hs12 : ns1.Sub ns2 := e2 ▸ (Bind.bind_good (idsOf _ input) (e1 ▸ (Bind.bind_good _ hg).1)).2.1
+    have hs12 : ns1.Sub ns2 := e2 ▸ (Bind.bind_good (idsOf _ payload) (e1 ▸ (Bind.bind_good _ hg).1)).2.1
     obtain ⟨caller', hdc, hsc⟩ := dec_same (wire_ordered chk caller_wire).1 (wire_ordered chk caller_wire).2
       (named hn2 hs12) hc
-    obtain ⟨input', hdi, hsi⟩ := dec_same (wire_ordered chk (query_wire i)).1
+    obtain ⟨payload', hdi, hsi⟩ := dec_same (wire_ordered chk (query_wire i)).1
       (wire_ordered chk (query_wire i)).2 (named hn2 (.refl _)) hi
     have hfin : finIdx v.queries (·.name == (v.queries.get i).name) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj hreq.2.1 (by simpa using hj)
@@ -998,7 +998,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       have := hreq.2.2 _ (List.mem_map_of_mem (List.get_mem v.commands j)) _
         (List.mem_map_of_mem (List.get_mem v.queries i))
       simpa using this
-    refine ⟨.query i caller' input', hn2.symm, rfl, ?_, .query i hsc hsi, nofun, fun a' b' => ?_⟩
+    refine ⟨.query i caller' payload', hn2.symm, rfl, ?_, .query i hsc hsi, nofun, fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hdi hnc
       simp [readIn, hdc, hfin, hnc, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
@@ -1021,12 +1021,12 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
     rw [wire_of_mem hg hwn] at hw
     simp only at hw
     obtain ⟨-, hso, hsj⟩ := atShapes_tys (hinv.shaped p hpm)
-    rcases ha : w.names.responseWire p.request.output (wire_encodes chk hso) p.request.rejection
+    rcases ha : w.names.responseWire p.request.result (wire_encodes chk hso) p.request.rejection
       (fun j hj => wire_encodes chk (hsj j hj)) value with ⟨ns1, a⟩
     simp only [ha, InLine.mk.injEq] at hw
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
     have hn1 : w.names.bind (Input.ids (Input.response (v := v) to ⟨_, value⟩)) = ns1 := by
-      have := responseWire_names w.names p.request.output (wire_encodes chk hso) p.request.rejection
+      have := responseWire_names w.names p.request.result (wire_encodes chk hso) p.request.rejection
         (fun j hj => wire_encodes chk (hsj j hj)) value
       rw [ha] at this
       simp only [Input.ids]

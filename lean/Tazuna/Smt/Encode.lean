@@ -50,10 +50,10 @@ instance {i o : Ty} {j : Option Ty} : DecidableEq (Ensures (fun _ => SiteKey) i 
 structure ExternalKey where
   event : Ty
   name : HandleName
-  input : Ty
-  output : Ty
+  payload : Ty
+  result : Ty
   rejection : Option Ty
-  ensures : Ensures (fun _ => SiteKey) input output rejection
+  ensures : Ensures (fun _ => SiteKey) payload result rejection
   response : SiteKey
 deriving DecidableEq
 
@@ -62,7 +62,7 @@ def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun
   | _, .query s => s.Γ
 
 def ExternalKey.fields (k : ExternalKey) : List Ty :=
-  [k.input, .tuple k.ensures.keyΓ, .tuple k.response.Γ]
+  [k.payload, .tuple k.ensures.keyΓ, .tuple k.response.Γ]
 
 def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
   | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
@@ -767,20 +767,20 @@ def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L
   let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 0 []⟩]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
-def externalT (key : ExternalKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s)) :
+def externalT (key : ExternalKey) (payload : Term (L.sort key.payload)) (ens response : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .request [key.event]))) := do
   let F ← Found.of L (.dsl .request [key.event])
   let k ← need (lacksKind key.name.name key.fields) ((L.externalsOf key.event).findIdx? (· == key))
   let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.response.Γ
-  pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 response⟩]))
+  pure (F.term (.ctor F.d k [⟨_, payload⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 response⟩]))
 
-def ownT (key : OwnKey) (input : Term (L.sort key.input)) (response : List (Σ s, Term s)) :
+def ownT (key : OwnKey) (payload : Term (L.sort key.payload)) (response : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .request [key.event]))) := do
   let F ← Found.of L (.dsl .request [key.event])
   let k ← need (lacksKind key.name.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
   let da ← tupleD L key.response.Γ
-  pure (F.term (.ctor F.d ((L.externalsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 response⟩]))
+  pure (F.term (.ctor F.d ((L.externalsOf key.event).length + k) [⟨_, payload⟩, ⟨_, .ctor da 0 response⟩]))
 
 def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, lit, args, h with
@@ -957,13 +957,13 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
     pure (F.term (.ctor F.d 1 [⟨_, name⟩]), tt)
   | .externalCommand, n, _, _ => .ok fun () => .ok (n, tt)
   | .externalQuery, n, _, _ => .ok fun (ens, ()) => .ok ((n, ens), tt)
-  | .requestExternalCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
-    let it ← Code.sortedE _ input
+  | .requestExternalCommand, _, args, _ => .ok fun (name, payload, oa, ()) => do
+    let it ← Code.sortedE _ payload
     let key : ExternalKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
       some ((Ty.param 3).inst args), .command, oa.key⟩
     pure (← externalT L key it [] oa.env, tt)
-  | .requestExternalQuery, _, args, _ => .ok fun ((name, ens), input, oa, ()) => do
-    let it ← Code.sortedE _ input
+  | .requestExternalQuery, _, args, _ => .ok fun ((name, ens), payload, oa, ()) => do
+    let it ← Code.sortedE _ payload
     let key : ExternalKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
       .query ens.key, oa.key⟩
     pure (← externalT L key it ens.env oa.env, tt)
@@ -971,13 +971,13 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ((⟨"", ""⟩ : HandleName), tt)
   | .rule, _, _, _ => .ok fun _ => .ok (tt, tt)
   | .query, n, _, _ => .ok fun (_, _, _, ()) => .ok (n, tt)
-  | .requestCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
-    let it ← Code.sortedE _ input
+  | .requestCommand, _, args, _ => .ok fun (name, payload, oa, ()) => do
+    let it ← Code.sortedE _ payload
     let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
-  | .requestQuery, _, args, _ => .ok fun (name, input, oa, ()) => do
-    let it ← Code.sortedE _ input
+  | .requestQuery, _, args, _ => .ok fun (name, payload, oa, ()) => do
+    let it ← Code.sortedE _ payload
     let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)

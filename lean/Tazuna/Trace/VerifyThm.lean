@@ -741,8 +741,8 @@ variable (v : ServiceV)
 
 def OutReadable (r : Result v) : Prop :=
   v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.resolved w) → w.1.comparable = true) ∧
-    (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
-    ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.input.1 = o'.input.1
+    (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.payload.1.comparable = true) ∧
+    ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.payload.1 = o'.payload.1
 
 theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
     ∀ e ∈ expects v x a r, ∀ t, Expect.ty v e = some t → t.comparable = true := by
@@ -760,7 +760,7 @@ theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (
 theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
     HeadsTyped (expects v x a r) := by
   have key : ∀ e ∈ expects v x a r, (∃ to, a = some to ∧ e = .responded to r.outcome) ∨ (∃ ev, e = .applied ev) ∨
-      ∃ o ∈ r.out, e = .sent o.id o.external o.name o.input := by
+      ∃ o ∈ r.out, e = .sent o.id o.external o.name o.payload := by
     intro e he
     simp only [expects, List.mem_append, List.mem_map] at he
     rcases he with (he | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩

@@ -12,7 +12,7 @@ whose responses have the response's type. -/
 def SymInput.isOf {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (x : Input v) : SymInput L v shs n → Bool
   | .command i _ _ => match x with | .command i' _ _ => i == i' | _ => false
   | .query i _ _ => match x with | .query i' _ _ => i == i' | _ => false
-  | .response k _ _ _ => match x with | .response _ ⟨t, _⟩ => (Ty.same (responseTy shs[k].output shs[k].rejection) t).isSome | _ => false
+  | .response k _ _ _ => match x with | .response _ ⟨t, _⟩ => (Ty.same (responseTy shs[k].result shs[k].rejection) t).isSome | _ => false
   | .unmatched .. => false
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
   | .clock _ => match x with | .clock _ => true | _ => false
@@ -38,8 +38,8 @@ theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {
 variable (L : Layout) {P : List AnySite}
 
 def unrollVals (hc : v.caller.isData = true) : Input v → Option (List Val)
-  | .query i caller input => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
-    (embedV L _ (Ty.up _ (v.queries.get i).input_data input)).map fun x => [c, x]
+  | .query i caller payload => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
+    (embedV L _ (Ty.up _ (v.queries.get i).payload_data payload)).map fun x => [c, x]
   | x => inputVals L hc x
 
 noncomputable def someVal (t : Ty) : Val :=
@@ -67,7 +67,7 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
     (hhit : Holds M (Term.and (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).flag
       (.and (.eq (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).id toT)
         (.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).entry))))) :
-    ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.output = shs[k].output ∧
+    ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.result = shs[k].result ∧
       p.request.rejection = shs[k].rejection := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   have h3' := pendingSlot_at L shs (d := L.dtOf (pendingTable shs)) (dt := senv.dtT) j.2 pending
@@ -146,10 +146,10 @@ variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : Se
 
 theorem response_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (hno : (step v s (.response to ⟨t, value⟩)).outcome ≠ .halted (.notEnabled .unmatched)) :
-    ∃ p, s.pending.find? (·.id == to) = some p ∧ t = responseTy p.request.output p.request.rejection := by
+    ∃ p, s.pending.find? (·.id == to) = some p ∧ t = responseTy p.request.result p.request.rejection := by
   refine Classical.byContradiction fun hn => hno ?_
   rw [Step.step_unmatched fun p hf => ?_]
-  cases hsame : Ty.same t (responseTy p.request.output p.request.rejection) with
+  cases hsame : Ty.same t (responseTy p.request.result p.request.rejection) with
   | none => rfl
   | some e => exact absurd ⟨p, hf, e.down⟩ hn
 
@@ -236,7 +236,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
-    | command i' caller input =>
+    | command i' caller payload =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
       subst hi
       obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
@@ -248,7 +248,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
       exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
     | _ => simp [SymInput.isOf] at hi
   · cases x with
-    | query i' caller input =>
+    | query i' caller payload =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
       subst hi
       obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
@@ -333,7 +333,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
     replace hp := mem_unrollKinds hp
     rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
     · cases x with
-      | command i' caller input =>
+      | command i' caller payload =>
         simp only [SymInput.isOf, beq_iff_eq] at hi
         subst hi
         obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
@@ -341,7 +341,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
         exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_inTypeSort hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_inTypeSort hwa⟩, trivial⟩
       | _ => simp [SymInput.isOf] at hi
     · cases x with
-      | query i' caller input =>
+      | query i' caller payload =>
         simp only [SymInput.isOf, beq_iff_eq] at hi
         subst hi
         obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
@@ -410,7 +410,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
-    | command i' caller input =>
+    | command i' caller payload =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
       subst hi
       obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
@@ -477,7 +477,7 @@ theorem known_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
-    | command i' caller input =>
+    | command i' caller payload =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
       subst hi
       obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
@@ -490,7 +490,7 @@ theorem known_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (
           known_holds hs _ hwa (by simp [Term.denote, h1]) fun j hj => hk j (List.mem_append_right _ hj)⟩
     | _ => simp [SymInput.isOf] at hi
   · cases x with
-    | query i' caller input =>
+    | query i' caller payload =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
       subst hi
       simp only [unrollVals] at hv
@@ -681,10 +681,10 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
       rw [selectsT, holds_andT, encodeStep_case_tt ht ha hu]
       exact ⟨hpickEq inp he, holds_tt⟩
     cases x with
-    | command i' caller input =>
+    | command i' caller payload =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.command i') (f := fun b => .command i' (.var b) (.var (b + 1))) (by simp [PickKind.inputs]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
-    | query i' caller input =>
+    | query i' caller payload =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.query i') (f := fun b => .query i' (.var b) (.var (b + 1))) (by simp [PickKind.inputs]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | event i' value =>
@@ -710,7 +710,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
         | succ => rfl
       obtain ⟨k, j, ⟨fx, rfl⟩, hhit⟩ := response_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
         senv.toStepEnv hf
-      have htk : responseTy (shapes v)[k].output (shapes v)[k].rejection = ty := hty.symm
+      have htk : responseTy (shapes v)[k].result (shapes v)[k].rejection = ty := hty.symm
       have htd : ty.isData = true := by
         simp only [unrollVals, inputVals] at hvs
         split at hvs

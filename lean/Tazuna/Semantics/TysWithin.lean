@@ -8,8 +8,8 @@ section
 variable (Q : Ty → Prop)
 
 def DeclaredV.TysWithin {r e c : Ty} : DeclaredV r e c → Prop
-  | .command x => Q x.input ∧ Q x.rejection
-  | .query x => Q x.input ∧ Q x.output
+  | .command x => Q x.payload ∧ Q x.rejection
+  | .query x => Q x.payload ∧ Q x.result
   | .externalCommand _ i o j _ => Q i ∧ Q o ∧ Q j
   | .externalQuery _ i o _ _ => Q i ∧ Q o
   | .source _ t _ => Q t
@@ -442,14 +442,14 @@ theorem DeclaredV.TysWithin.wire {r e c : Ty} {d : DeclaredV r e c} (h : d.TysWi
   cases d <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
 
 theorem ServiceV.TysWithin.command {v : ServiceV} (h : v.TysWithin Q) {x : CommandV v.records v.event v.caller}
-    (hx : x ∈ v.commands) : Q x.input ∧ Q x.rejection := by
+    (hx : x ∈ v.commands) : Q x.payload ∧ Q x.rejection := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.command?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
 theorem ServiceV.TysWithin.query {v : ServiceV} (h : v.TysWithin Q) {x : QueryV v.records v.caller}
-    (hx : x ∈ v.queries) : Q x.input ∧ Q x.output := by
+    (hx : x ∈ v.queries) : Q x.payload ∧ Q x.result := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.query?, Option.some.injEq, reduceCtorEq] at he

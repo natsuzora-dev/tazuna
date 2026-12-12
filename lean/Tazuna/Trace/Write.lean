@@ -23,7 +23,7 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
     exact ⟨sh, List.mem_cons_of_mem _ hsh, z, hz⟩
 
 theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p) : ∃ d, (p.external, d) ∈ v.declared ∧
-    d.name = p.request.name ∧ d.types = p.request.input :: p.request.output :: p.request.rejection.toList := by
+    d.name = p.request.name ∧ d.types = p.request.payload :: p.request.result :: p.request.rejection.toList := by
   obtain ⟨x, hx⟩ := h
   obtain ⟨sh, hsh, y, hy⟩ := pendingOf_mem _ _ x
   rw [hx] at hy
@@ -52,7 +52,7 @@ theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p)
   · simp at hsh
 
 theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
-    p.request.input ∈ v.wireTys ∧ p.request.output ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
+    p.request.payload ∈ v.wireTys ∧ p.request.result ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
   obtain ⟨d, hd, -, hts⟩ := atShapes_declared h
   have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
     simp only [ServiceV.wireTys]
@@ -76,19 +76,19 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
   have hc : ∀ i : Fin v.commands.length, (v.commands.get i).rejection ∈ v.wireTys := fun i => by
     exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
       List.mem_cons_of_mem _ List.mem_cons_self⟩)))
-  have hq : ∀ i : Fin v.queries.length, (v.queries.get i).output ∈ v.wireTys := fun i => by
+  have hq : ∀ i : Fin v.queries.length, (v.queries.get i).result ∈ v.wireTys := fun i => by
     exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
       List.mem_cons_of_mem _ List.mem_cons_self⟩))
   refine step_cases (fun r hb => ?_) fun _ _ =>
     ⟨fun w h => absurd h (finish_responds).1, fun w h => absurd h (finish_responds).2⟩
   have hk := done_inv hb
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f, rfl, -⟩ := hk
     · exact ⟨nofun, nofun⟩
     · exact ⟨nofun, fun w h => by cases h; exact hc i⟩
     · exact ⟨nofun, nofun⟩
-  | query i caller input =>
+  | query i caller payload =>
     obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := hk
     · exact ⟨nofun, nofun⟩
     · exact ⟨fun w h => by cases h; exact hq i, nofun⟩
@@ -105,11 +105,11 @@ variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem caller_wire : v.caller ∈ v.wireTys := ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes])
 
-theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).input ∈ v.wireTys := by
+theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).payload ∈ v.wireTys := by
   exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _
     (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩)))
 
-theorem query_wire (i : Fin v.queries.length) : (v.queries.get i).input ∈ v.wireTys := by
+theorem query_wire (i : Fin v.queries.length) : (v.queries.get i).payload ∈ v.wireTys := by
   exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))
 
 theorem subscribe_wire (i : Fin v.subscriptions.length) : (v.subscriptions.get i).event ∈ v.wireTys := by
@@ -139,18 +139,18 @@ structure InLine where
 
 def Run.inLine [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : PendingInv P run.state) :
     (x : Input v) → (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched) → InLine
-  | .command i caller input, _ => request (v.commands.get i).name caller ⟨_, input⟩ (command_wire i)
-  | .query i caller input, _ => request (v.queries.get i).name caller ⟨_, input⟩ (query_wire i)
+  | .command i caller payload, _ => request (v.commands.get i).name caller ⟨_, payload⟩ (command_wire i)
+  | .query i caller payload, _ => request (v.queries.get i).name caller ⟨_, payload⟩ (query_wire i)
   | .response to ⟨ty, value⟩, hm =>
     match hp : run.state.pending.find? (·.id == to) with
     | none => (hm (by rw [step_unmatched fun p h => by rw [hp] at h; cases h])).elim
     | some p =>
-      match hty : Ty.same ty (responseTy p.request.output p.request.rejection) with
+      match hty : Ty.same ty (responseTy p.request.result p.request.rejection) with
       | none => (hm (by rw [step_unmatched fun p' h => by rw [hp] at h; cases h; exact hty])).elim
       | some ⟨h⟩ =>
         have hs := atShapes_tys (hinv.shaped p (List.mem_of_find?_eq_some hp))
         let (ns, w) := run.names.wire p.id
-        let (ns, a) := ns.responseWire p.request.output (wire_encodes chk hs.2.1) p.request.rejection
+        let (ns, a) := ns.responseWire p.request.result (wire_encodes chk hs.2.1) p.request.rejection
           (fun j hj => wire_encodes chk (hs.2.2 j hj)) (h ▸ value)
         ⟨.response w a, ns, run.requests, none⟩
   | .event i value, _ =>

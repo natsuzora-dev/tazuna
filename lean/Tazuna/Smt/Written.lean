@@ -103,11 +103,11 @@ def boundsT {v : ServiceV} (records : Term (L.sort v.records)) (tables : PerMach
   andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
 
 def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term .bool
-  | .command i caller input => andT (capT L L.written.atMost v.caller caller)
-      (capT L L.written.atMost (v.commands.get i).input input)
-  | .query i caller input => andT (capT L L.written.atMost v.caller caller)
-      (capT L L.written.atMost (v.queries.get i).input input)
-  | .response k _ _ value => capT L L.written.atMost (responseTy shs[k].output shs[k].rejection) value
+  | .command i caller payload => andT (capT L L.written.atMost v.caller caller)
+      (capT L L.written.atMost (v.commands.get i).payload payload)
+  | .query i caller payload => andT (capT L L.written.atMost v.caller caller)
+      (capT L L.written.atMost (v.queries.get i).payload payload)
+  | .response k _ _ value => capT L L.written.atMost (responseTy shs[k].result shs[k].rejection) value
   | .unmatched t _ value => capT L L.written.atMost t value
   | .event i value => capT L L.written.atMost (v.subscriptions.get i).event value
   | .clock _ => tt

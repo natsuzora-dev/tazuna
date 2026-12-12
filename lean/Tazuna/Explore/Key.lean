@@ -94,8 +94,8 @@ def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → En
 
 def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : ErlangTerm :=
   .tuple [.int (ω p.id), requesterKey σ δ p.requester, .bin p.external, .bin p.request.handle.module, .bin p.request.handle.name,
-    .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
-    Ty.canonBy σ δ p.request.input p.request.value, ensuresKey σ δ p.request.ensures,
+    .tuple [tyKey p.request.payload, tyKey p.request.result, .list (p.request.rejection.toList.map tyKey)],
+    Ty.canonBy σ δ p.request.payload p.request.value, ensuresKey σ δ p.request.ensures,
     funKey σ δ p.request.onResponse]
 
 section Leaves
@@ -108,7 +108,7 @@ def requesterLeaves : Requester → List α
 def funLeaves {t : Ty} (f : Fun t) : List α := leavesIn leaf (.tuple f.Γ) f.env
 
 def pendingLeaves {e : Ty} (p : Pending e) : List α :=
-  requesterLeaves leaf p.requester ++ leavesIn leaf p.request.input p.request.value ++
+  requesterLeaves leaf p.requester ++ leavesIn leaf p.request.payload p.request.value ++
     (p.request.ensures.get?.toList.flatMap (funLeaves leaf)) ++ funLeaves leaf p.request.onResponse
 
 def machineLeaves {r e : Ty} {ms : List (MachineV r e)} (l : Machines ms) : List α :=

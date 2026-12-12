@@ -16,8 +16,8 @@ def Within (shs : List (PendingShape v.event)) (s : State v) : Prop :=
   (∃ pv : PendingVal shs, pv.list = s.pending ∧ (embedState L s pv).isSome) ∧ L.written.state s = true
 
 def inputVals (hc : v.caller.isData = true) : Input v → Option (List Val)
-  | .command i caller input => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
-    (embedV L _ (Ty.up _ (v.commands.get i).input_data input)).map fun x => [c, x]
+  | .command i caller payload => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
+    (embedV L _ (Ty.up _ (v.commands.get i).payload_data payload)).map fun x => [c, x]
   | .query .. => some []
   | .response to ⟨t, value⟩ =>
     if h : t.isData = true then (embedV L t (Ty.up _ h value)).map fun w => [.int (Int.ofNat to), w] else none
@@ -197,7 +197,7 @@ theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b 
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
   · rintro t (rfl | rfl)
     · exact hc
-    · exact CommandV.input_data _
+    · exact CommandV.payload_data _
   · rintro t (rfl | rfl)
     · rfl
     · exact shs[k].response_data
@@ -347,9 +347,9 @@ theorem encodeStep_case_tt {inp : SymInput L v (shapes v) senv.nT} {t : EncodedS
     cases pure_ok.1 h
     rfl
 
-theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (caller input) (f : Fault) :
-    (step v s (.query i caller input)).outcome ≠ .halted (.fault f) := by
-  obtain ⟨hl, hb, hs⟩ := Step.query_done s i caller input
+theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (caller payload) (f : Fault) :
+    (step v s (.query i caller payload)).outcome ≠ .halted (.fault f) := by
+  obtain ⟨hl, hb, hs⟩ := Step.query_done s i caller payload
   rw [hs]
   obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv hb <;> nofun
 
@@ -450,7 +450,7 @@ theorem kindVariants_ne (t : Ty) : ∃ k, k ∈ kindVariants t := by
     | cons k _ => exact ⟨k, List.mem_cons_self⟩
   · exact ⟨none, List.mem_singleton_self _⟩
 
-theorem responseKindVariants_ne (output : Ty) (rejection : Option Ty) : ∃ k, k ∈ responseKindVariants output rejection := by
+theorem responseKindVariants_ne (result : Ty) (rejection : Option Ty) : ∃ k, k ∈ responseKindVariants result rejection := by
   unfold responseKindVariants
   split
   · rename_i h
@@ -467,11 +467,11 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
   have hst := proveInputs_sub h
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map]
   rcases mem_proveInputs h with ⟨i, rfl⟩ | ⟨k, j, -, rfl⟩ | ⟨i, rfl⟩ | rfl | ⟨j, rfl⟩
-  · obtain ⟨kv, hkv⟩ := kindVariants_ne (v.commands.get i).input
+  · obtain ⟨kv, hkv⟩ := kindVariants_ne (v.commands.get i).payload
     simp only [SymInput.routed] at hr
     exact ⟨.command (v.commands.get i).name kv, .inl (.inl (.inl (.inl ⟨v.commands.get i, List.get_mem _ _,
       by simp only [hr, ite_true]; exact List.mem_map.2 ⟨kv, hkv, rfl⟩⟩))), rfl⟩
-  · obtain ⟨kv, hkv⟩ := responseKindVariants_ne (shapes v)[k].output (shapes v)[k].rejection
+  · obtain ⟨kv, hkv⟩ := responseKindVariants_ne (shapes v)[k].result (shapes v)[k].rejection
     exact ⟨.response (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_flatMap.2 ⟨_, List.getElem_mem _, List.mem_map.2 ⟨kv, hkv, rfl⟩⟩)))), rfl⟩
   · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.sourced _ (List.get_mem v.subscriptions i))
@@ -533,7 +533,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
       t.isData = true := fun inp hin t ht => (List.mem_append.1 ht).elim
         (fun ht => (List.mem_append.1 ht).elim (stateTys_data v t) (stepInputs_data (L := L) hc hin t)) (hed t)
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     obtain ⟨c, hc', h⟩ := bind_some.1 hx
     obtain ⟨w, hw, rfl⟩ := map_some.1 h
     refine .inl ⟨.command i (.var (stateWidth v)) (.var (stateWidth v + 1)),
@@ -546,10 +546,10 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
     simp [SymInput.decode, Term.denote, h0, h1, decode_embed _ _ _ hc', Ty.down_up]
     exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
-  | query i caller input =>
-    exact .inr ⟨fun f => query_no_fault s i caller input f,
+  | query i caller payload =>
+    exact .inr ⟨fun f => query_no_fault s i caller payload f,
       Option.eq_none_iff_forall_ne_some.2 fun _ hb => (Step.begins_inv hb).elim,
-      by obtain ⟨_, -, hs⟩ := Step.query_done s i caller input; rw [hs], .inl ⟨_, _, _, rfl⟩⟩
+      by obtain ⟨_, -, hs⟩ := Step.query_done s i caller payload; rw [hs], .inl ⟨_, _, _, rfl⟩⟩
   | event i value =>
     obtain ⟨w, hw, rfl⟩ := map_some.1 hx
     refine .inl ⟨.event i (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
@@ -610,7 +610,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
         obtain ⟨p, _, hp, -, -⟩ := Step.begins_inv hb
         rw [hf] at hp; cases hp
       | some p =>
-        cases hsame : Ty.same t (responseTy p.request.output p.request.rejection) with
+        cases hsame : Ty.same t (responseTy p.request.result p.request.rejection) with
         | none =>
           have hst := Step.step_unmatched (value := value) fun p' h => by rw [hf] at h; cases h; exact hsame
           refine .inr ⟨fun f => by rw [hst]; nofun, Option.eq_none_iff_forall_ne_some.2 fun _ hb => ?_, by rw [hst],
@@ -663,7 +663,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
             · obtain ⟨k, j, hfx, hhit⟩ := response_hit s to (decode_state hS).pending hto senv.toStepEnv hf
               exact ⟨k, j, fun h => absurd h hfr, hfx, hhit⟩
           obtain ⟨k, j, hj0, ⟨fx, rfl⟩, hhit⟩ := hfirst
-          change t = responseTy (shapes v)[k].output (shapes v)[k].rejection at he
+          change t = responseTy (shapes v)[k].result (shapes v)[k].rejection at he
           subst he
           refine .inl ⟨.response k j (.var (stateWidth v)) (.var (stateWidth v + 1)),
             by simp [mem_stepInputs], fun h => by simp [SymInput.atFirst, hj0 h], ⟨_, _, fx, rfl, hf⟩, hc, M,

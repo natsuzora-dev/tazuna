@@ -56,7 +56,7 @@ structure OutLine where
   id : Nat
   external : String
   name : String
-  input : WireVal
+  payload : WireVal
 
 abbrev Bag (α : Type) := List α
 
@@ -87,8 +87,8 @@ structure TimerAt {r e : Ty} (ms : List (MachineV r e)) where
 abbrev TimerRef (v : ServiceV) := TimerAt v.machines
 
 inductive Input (v : ServiceV) where
-  | command (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
-  | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
+  | command (i : Fin v.commands.length) (caller : v.caller.den0) (payload : (v.commands.get i).payload.den0)
+  | query (i : Fin v.queries.length) (caller : v.caller.den0) (payload : (v.queries.get i).payload.den0)
   | response (to : Nat) (value : WireVal)
   | event (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
   /-- Time moves on by `advance` milliseconds, and no timer fires. -/
@@ -266,19 +266,19 @@ def invariants (s : State v) : List InvariantRule :=
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
-def requestDeclaredBy (name : HandleName) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
+def requestDeclaredBy (name : HandleName) (payload result : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
     Bool :=
-  xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [input, output] ++ rejection.toList⟩
+  xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [payload, result] ++ rejection.toList⟩
 
-def requestOwner (name : HandleName) (input output : Ty) (rejection : Option Ty) (ds : List (String × ExternalDeclaredV)) :
+def requestOwner (name : HandleName) (payload result : Ty) (rejection : Option Ty) (ds : List (String × ExternalDeclaredV)) :
     Option String :=
-  (ds.find? (requestDeclaredBy name input output rejection)).map (·.1)
+  (ds.find? (requestDeclaredBy name payload result rejection)).map (·.1)
 
 abbrev _root_.Tazuna.Ir.ExternalRequestV.declaredBy {e : Ty} (r : ExternalRequestV e) : String × ExternalDeclaredV → Bool :=
-  requestDeclaredBy r.handle r.input r.output r.rejection
+  requestDeclaredBy r.handle r.payload r.result r.rejection
 
 abbrev _root_.Tazuna.Ir.ExternalRequestV.ownerIn {e : Ty} (r : ExternalRequestV e) : List (String × ExternalDeclaredV) → Option String :=
-  requestOwner r.handle r.input r.output r.rejection
+  requestOwner r.handle r.payload r.result r.rejection
 
 def _root_.Tazuna.Ir.RequestV.isExternal {e : Ty} : RequestV e → Bool
   | .external _ => true
@@ -367,17 +367,17 @@ def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Reques
   | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
 def ownCommand (name : HandleName) (i j : Ty) :
-    Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.input ∧ j = x.rejection)) :=
+    Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.payload ∧ j = x.rejection)) :=
   v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.handle == name then
-    match Ty.same i x.input, Ty.same j x.rejection with
+    match Ty.same i x.payload, Ty.same j x.rejection with
     | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hx, hi, hj⟩
     | _, _ => none
   else none
 
 def ownQuery (name : HandleName) (i o : Ty) :
-    Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.input ∧ o = x.output)) :=
+    Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.payload ∧ o = x.result)) :=
   v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.handle == name then
-    match Ty.same i x.input, Ty.same o x.output with
+    match Ty.same i x.payload, Ty.same o x.result with
     | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hx, hi, ho⟩
     | _, _ => none
   else none
@@ -419,7 +419,7 @@ def Acc.request (a : Acc v) (snd : Requester) (x : String) (r : ExternalRequestV
                                    pending_lt := lt_succ_of_append a.state.pending_lt rfl,
                                    pending_nodup := nodup_of_append a.state.pending_nodup a.state.pending_lt
                                      (by simp) (by simp) },
-           out := a.out ++ [⟨a.state.nextId, x, r.name, ⟨r.input, r.value⟩⟩],
+           out := a.out ++ [⟨a.state.nextId, x, r.name, ⟨r.payload, r.value⟩⟩],
            out_lt := lt_succ_of_append a.out_lt rfl }
 
 /-- Starts requests in order: an external one waits as pending to the external that declares it, and an own request joins the
@@ -458,25 +458,25 @@ theorem any_own_of_ownIn {c : Ty} {callers : List (Ty.origin c).den0} (h : ownIn
   | .inr (.inl ()), _ => rfl
   | .inl _, he => cases he
 
-def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
+def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
     (Ty.commandContext r c i).den0 :=
-  .inl (records, caller, input, s.now, s.fresh, ())
+  .inl (records, caller, payload, s.now, s.fresh, ())
 
-def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
+def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
     (Ty.queryContext r c i).den0 :=
-  .inl (records, caller, input, s.now, ())
+  .inl (records, caller, payload, s.now, ())
 
 def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : List (RuleV i))
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) : Option Inadmissible :=
+    (caller : (Ty.origin v.caller).den0) (payload : i.den0) : Option Inadmissible :=
   if callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) then
-    match broken (rulesAt accepts input) with
+    match broken (rulesAt accepts payload) with
     | [] => none
     | r :: rs => some (.rules (r :: rs))
   else some .callers
 
-/-- The rules of `accepts` the input breaks, if any: what an own request is judged by. -/
-def rulesBroken {i : Ty} (accepts : List (RuleV i)) (input : i.den0) : Option (List String) :=
-  match broken (rulesAt accepts input) with
+/-- The rules of `accepts` the payload breaks, if any: what an own request is judged by. -/
+def rulesBroken {i : Ty} (accepts : List (RuleV i)) (payload : i.den0) : Option (List String) :=
+  match broken (rulesAt accepts payload) with
   | [] => none
   | r :: rs => some (r :: rs)
 
@@ -491,11 +491,11 @@ inductive Ran (v : ServiceV) (j : Ty) where
   | rejected (a : Acc v) (rejection : j.den0)
   | accepted (a : Acc v)
 
-/-- Runs a command on an input its admission passed: from outside `admit`, from the service itself `rulesBroken`. -/
+/-- Runs a command on a payload its admission passed: from outside `admit`, from the service itself `rulesBroken`. -/
 def execCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
-    (input : x.input.den0) :
+    (payload : x.payload.den0) :
     Except Fault (Ran v x.rejection) :=
-  let cx := ctx a.state a.state.records caller input
+  let cx := ctx a.state a.state.records caller payload
   let a := { a with state := { a.state with fresh := a.state.fresh + 1 } }
   match x.decide.fn (cx, ()) with
   | .inl (events, ()) =>
@@ -505,29 +505,29 @@ def execCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.calle
     | [] => .ok (.accepted a)
   | .inr (.inl (j, ())) => .ok (.rejected a j)
 
-def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
-    Except Inadmissible x.output.den0 :=
-  match admit x.callers x.accepts caller input with
+def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
+    Except Inadmissible x.result.den0 :=
+  match admit x.callers x.accepts caller payload with
   | some w => .error w
-  | none => .ok (x.resolve.fn (queryContext s s.records caller input, ()))
+  | none => .ok (x.resolve.fn (queryContext s s.records caller payload, ()))
 
-/-- Runs the service's own command: `OwnOk` says it takes `Own`, so its rules alone judge the input. -/
-def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (input : x.input.den0)
+/-- Runs the service's own command: `OwnOk` says it takes `Own`, so its rules alone judge the payload. -/
+def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) :=
-  match rulesBroken x.accepts input with
+  match rulesBroken x.accepts payload with
   | some rs => .error (.invalidOwnRequest x.name rs)
   | none => do
-    match ← execCommand a x own input with
+    match ← execCommand a x own payload with
     | .accepted a => .ok (applyEvents a (onResponse.fn (okNil, ())))
     | .rejected a j => .ok (applyEvents a (onResponse.fn (.inr (.inl (j, ())), ())))
 
 /-- Runs the service's own query, judged by its rules alone as `runCommand` is. -/
-def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (input : x.input.den0)
-    (onResponse : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
-  match rulesBroken x.accepts input with
+def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (payload : x.payload.den0)
+    (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : Except Fault (Acc v) :=
+  match rulesBroken x.accepts payload with
   | some rs => .error (.invalidOwnRequest x.name rs)
   | none => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } }
-      (onResponse.fn (x.resolve.fn (queryContext a.state a.state.records own input, ()), ())))
+      (onResponse.fn (x.resolve.fn (queryContext a.state a.state.records own payload, ()), ())))
 
 /-- Runs an own request on the command or query it names, which `OwnOk` says the service has. -/
 def runOwn [Runnable v] (a : Acc v) : OwnSend v → Except Fault (Acc v)
@@ -588,24 +588,24 @@ def tick [Runnable v] (s : State v) (time : Int) (t : Option (TimerRef v)) : Beg
   else .done (.notEnabled .timerLate)
 
 def begin [Runnable v] (s : State v) : Input v → Begun v
-  | .command i caller input =>
+  | .command i caller payload =>
     let c := v.commands.get i
-    match admit c.callers c.accepts (outside caller) input with
+    match admit c.callers c.accepts (outside caller) payload with
     | some w => .done (.invalid w)
     | none =>
-    match execCommand { state := s } c (outside caller) input with
+    match execCommand { state := s } c (outside caller) payload with
     | .ok (.rejected _ j) => .done (.rejected ⟨c.rejection, j⟩)
     | .error f => .done (.fault f)
     | .ok (.accepted a) => .cascade a
-  | .query i caller input =>
+  | .query i caller payload =>
     let q := v.queries.get i
-    match execQuery s q (outside caller) input with
+    match execQuery s q (outside caller) payload with
     | .error w => .done (.invalid w)
-    | .ok o => .done (.resolved ⟨q.output, o⟩)
+    | .ok o => .done (.resolved ⟨q.result, o⟩)
   | .response to ⟨t, value⟩ =>
     match s.pending.find? (·.id == to) with
     | none => .done (.notEnabled .unmatched)
-    | some p => match Ty.same t (responseTy p.request.output p.request.rejection) with
+    | some p => match Ty.same t (responseTy p.request.result p.request.rejection) with
       | none => .done (.notEnabled .unmatched)
       | some ⟨h⟩ =>
         if p.request.holds (h ▸ value) then
@@ -690,29 +690,29 @@ variable (T : List TypeDecl) {v : ServiceV} [Runnable v]
 
 theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done h) :
     match x with
-    | .command i caller input =>
+    | .command i caller payload =>
         (∃ w, h = .invalid w ∧
-          admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some w) ∨
+          admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = some w) ∨
         (∃ b j, h = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
-          admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = none ∧
-          execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.rejected b j)) ∨
-        ∃ f, h = .fault f ∧ admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = none ∧
-          execCommand { state := s } (v.commands.get i) (outside caller) input = .error f
-    | .query i caller input =>
-        (∃ w, h = .invalid w ∧ execQuery s (v.queries.get i) (outside caller) input = .error w) ∨
-        ∃ o, h = .resolved ⟨(v.queries.get i).output, o⟩ ∧
-          execQuery s (v.queries.get i) (outside caller) input = .ok o
+          admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = none ∧
+          execCommand { state := s } (v.commands.get i) (outside caller) payload = .ok (.rejected b j)) ∨
+        ∃ f, h = .fault f ∧ admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = none ∧
+          execCommand { state := s } (v.commands.get i) (outside caller) payload = .error f
+    | .query i caller payload =>
+        (∃ w, h = .invalid w ∧ execQuery s (v.queries.get i) (outside caller) payload = .error w) ∨
+        ∃ o, h = .resolved ⟨(v.queries.get i).result, o⟩ ∧
+          execQuery s (v.queries.get i) (outside caller) payload = .ok o
     | .response to ⟨t, value⟩ =>
         (h = .notEnabled .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
-          Ty.same t (responseTy p.request.output p.request.rejection) = none) ∨
-        ∃ p : Pending v.event, ∃ e : t = responseTy p.request.output p.request.rejection,
+          Ty.same t (responseTy p.request.result p.request.rejection) = none) ∨
+        ∃ p : Pending v.event, ∃ e : t = responseTy p.request.result p.request.rejection,
           s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = false ∧
           h = .notEnabled .responseBreaks
     | .event .. => False
     | .clock advance => TickDone s (s.now + advance) none h
     | .timer t => TickDone s s.now (some t) h := by
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     simp only [begin] at hb
     split at hb
     · cases hb; rename_i he; exact .inl ⟨_, rfl, he⟩
@@ -720,7 +720,7 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
       split at hb <;> cases hb <;> rename_i he
       · exact .inr (.inl ⟨_, _, rfl, hadm, he⟩)
       · exact .inr (.inr ⟨_, rfl, hadm, he⟩)
-  | query i caller input =>
+  | query i caller payload =>
     simp only [begin] at hb
     split at hb <;> cases hb <;> rename_i he
     · exact .inl ⟨_, rfl, he⟩
@@ -742,11 +742,11 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
   | timer t => exact tick_done hb
 
 def Starts [Runnable v] (s : State v) : Input v → Acc v → Prop
-  | .command i caller input, a =>
-      admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = none ∧
-      execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted a)
+  | .command i caller payload, a =>
+      admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = none ∧
+      execCommand { state := s } (v.commands.get i) (outside caller) payload = .ok (.accepted a)
   | .query .., _ => False
-  | .response to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = responseTy p.request.output p.request.rejection,
+  | .response to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = responseTy p.request.result p.request.rejection,
       s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = true ∧
       applyEvents { state := s.filterPending (·.id != to) }
         (p.request.onResponse.fn (e ▸ value, ())) = a
@@ -757,13 +757,13 @@ def Starts [Runnable v] (s : State v) : Input v → Acc v → Prop
 theorem cascade_inv {s : State v} {x : Input v} {a : Acc v}
     (h : begin s x = .cascade a) : Starts s x a := by
   cases x with
-  | command i caller input =>
+  | command i caller payload =>
     simp only [begin] at h
     split at h
     · cases h
     · rename_i hadm
       split at h <;> cases h; rename_i he; exact ⟨hadm, he⟩
-  | query i caller input => simp only [begin] at h; split at h <;> cases h
+  | query i caller payload => simp only [begin] at h; split at h <;> cases h
   | response to w =>
     obtain ⟨t, value⟩ := w
     simp only [begin] at h
@@ -799,14 +799,14 @@ theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done
   simp only [step, hb, Begun.finish_done]
 
 theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) : ∃ h, begin s (.query i caller input) = .done h ∧
-      step v s (.query i caller input) = ⟨s, .halted h, [], []⟩ := by
-  have : ∃ h, begin s (.query i caller input) = .done h := by simp only [begin]; split <;> exact ⟨_, rfl⟩
+    (payload : (v.queries.get i).payload.den0) : ∃ h, begin s (.query i caller payload) = .done h ∧
+      step v s (.query i caller payload) = ⟨s, .halted h, [], []⟩ := by
+  have : ∃ h, begin s (.query i caller payload) = .done h := by simp only [begin]; split <;> exact ⟨_, rfl⟩
   obtain ⟨h, hb⟩ := this
   exact ⟨h, hb, step_done hb⟩
 
 theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
-    (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (responseTy p.request.output p.request.rejection) = none) :
+    (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (responseTy p.request.result p.request.rejection) = none) :
     step v s (.response to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
   | none => simp only [step, begin, hf, Begun.finish_done, haltState]
@@ -873,8 +873,8 @@ theorem ownQuery_name {n : HandleName} {i o : Ty} {y} (h : Step.ownQuery (v := v
 
 theorem runOwn_cases {a b : Acc v} {req : OwnRequestV v.event} {ho : OwnOk v req} (h : runOwn a ⟨req, ho⟩ = .ok b) :
     (∃ x ∈ v.commands, ownIn x.callers = true ∧ ∃ name value onResponse,
-      req = .command name v.caller x.input x.rejection value onResponse ∧ runCommand a x value onResponse = .ok b) ∨
-    ∃ x ∈ v.queries, ∃ name value onResponse, req = .query name v.caller x.input x.output value onResponse ∧
+      req = .command name v.caller x.payload x.rejection value onResponse ∧ runCommand a x value onResponse = .ok b) ∨
+    ∃ x ∈ v.queries, ∃ name value onResponse, req = .query name v.caller x.payload x.result value onResponse ∧
       runQuery a x value onResponse = .ok b := by
   cases req with
   | command name c i j value onResponse =>

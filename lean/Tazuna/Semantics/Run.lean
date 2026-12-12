@@ -28,8 +28,8 @@ theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) 
 abbrev TakenRun [Runnable v] : State v → List (Input v) → Prop := EachStep fun s x => (step v s x).outcome.taken = true
 
 def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
-  | .command i caller input => Ir.idsOf v.caller caller ++ Ir.idsOf (v.commands.get i).input input
-  | .query i caller input => Ir.idsOf v.caller caller ++ Ir.idsOf (v.queries.get i).input input
+  | .command i caller payload => Ir.idsOf v.caller caller ++ Ir.idsOf (v.commands.get i).payload payload
+  | .query i caller payload => Ir.idsOf v.caller caller ++ Ir.idsOf (v.queries.get i).payload payload
   | .response _ ⟨t, value⟩ => Ir.idsOf t value
   | .event i value => Ir.idsOf (v.subscriptions.get i).event value
   | .clock _ => []
@@ -38,7 +38,7 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
 def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
   (match r.outcome with
     | .halted (.resolved ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf t x
-    | _ => []) ++ r.events.flatMap (Ir.idsOf v.event) ++ r.out.flatMap fun o => Ir.idsOf o.input.1 o.input.2
+    | _ => []) ++ r.events.flatMap (Ir.idsOf v.event) ++ r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2
 
 def _root_.Tazuna.Ir.IdV.Known (seen : List IdV) : IdV → Prop
   | .named _ => True

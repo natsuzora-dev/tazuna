@@ -7,7 +7,7 @@ namespace Step
 
 variable {v : ServiceV}
 
-def Pending.line {e : Ty} (p : Pending e) : OutLine := ⟨p.id, p.external, p.request.name, ⟨p.request.input, p.request.value⟩⟩
+def Pending.line {e : Ty} (p : Pending e) : OutLine := ⟨p.id, p.external, p.request.name, ⟨p.request.payload, p.request.value⟩⟩
 
 def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Requester × RequestV e) × Nat) (p : Pending e) : Prop :=
   ∃ r o, x.1.2 = .external r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩

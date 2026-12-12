@@ -298,7 +298,7 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
       (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int a.state.now ∧ Finished M L (shapes v) fo s0 a r := by
   cases inp with
   | command i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
@@ -318,7 +318,7 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
           · obtain ⟨h, j, hj, -⟩ := hrel; exact .inl ⟨by rw [h], by rw [h], by rw [hj]; nofun⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
   | query i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
+    obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out with
     | query o =>
       obtain ⟨h, hq⟩ := hrel

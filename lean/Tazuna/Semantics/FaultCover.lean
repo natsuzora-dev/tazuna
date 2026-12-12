@@ -52,8 +52,8 @@ theorem ownRequest_from (n : String) (rs : List String) : FaultFrom v (.invalidO
 variable (T : List TypeDecl)
 
 theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands)
-    (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
-    ErrFrom v (Step.execCommand a x caller input) := by
+    (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
+    ErrFrom v (Step.execCommand a x caller payload) := by
   unfold Step.execCommand
   dsimp only
   split
@@ -69,8 +69,8 @@ theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.records v
   · exact errFrom_ok _
 
 theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.caller)
-    (input : x.input.den0) (onResponse : Fun (Ty.fn [x.output] (.list v.event))) :
-    ErrFrom v (Step.runQuery a x input onResponse) := by
+    (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
+    ErrFrom v (Step.runQuery a x payload onResponse) := by
   unfold Step.runQuery
   split
   · intro f hf; cases hf; exact ownRequest_from _ _
@@ -144,7 +144,7 @@ theorem step_from [Runnable v] (s : State v) (x : Input v) :
   refine Step.step_cases (fun r hb f hf => ?_) (fun a hb => finish_from _ a)
   · have h := Step.done_inv hb
     cases x with
-    | command i caller input =>
+    | command i caller payload =>
       obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
       exact execCommand_from _ _ (List.get_mem _ _) _ _ f he
     | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf

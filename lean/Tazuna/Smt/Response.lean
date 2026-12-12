@@ -72,21 +72,21 @@ end
 section
 variable (L : Layout) {P : List AnySite} {v : ServiceV}
 
-def ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded = true)
+def ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
-    (vc : Code L (responseTy sh.output sh.rejection)) : Except EncodeGap (Term .bool × Term .bool) :=
+    (vc : Code L (responseTy sh.result sh.rejection)) : Except EncodeGap (Term .bool × Term .bool) :=
   match sh.ensures.get? with
   | none => pure (tt, tt)
   | some ⟨Γ, es⟩ => do
     let σe := tupleCodes E.d Γ es.hΓ es.hF (.sel de k 2 entry) 0
-    let ic := Code.ofSorted sh.input (.sel de k 1 entry) hi
+    let ic := Code.ofSorted sh.payload (.sel de k 1 entry) hi
     let (oe, c) ← es.code L σe
     let (b, c') ← oe (ic, vc, ())
     pure (b, andT c c')
 
 def responseUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term (L.sort (pendingTable shs))) (to : Term .int) : Term .bool :=
   let typed := (List.range shs.length).filter fun k => match shs[k]? with
-    | some sh => (Ty.same (responseTy sh.output sh.rejection) t).isSome
+    | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
     | none => false
   allT ((pendingSlotsOf L shs (L.dtOf (pendingTable shs)) senv.dtT senv.nT pending).map fun s =>
     .not (.and s.flag (.and (.eq s.id to) (anyT (typed.map fun k => .is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ s.entry))))))
@@ -121,7 +121,7 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
 theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty)
     {pending : Term (L.sort (pendingTable shs))} {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (responseUnmatchedT L senv t pending toT)) (p : Step.Pending v.event) (hf : s.pending.find? (·.id == to) = some p) :
-    Ty.same t (responseTy p.request.output p.request.rejection) = none := by
+    Ty.same t (responseTy p.request.result p.request.rejection) = none := by
   match shs, pending, hpend, senv, hu with
   | [], _, ⟨tbl, _, hlist⟩, _, _ =>
     match tbl, hlist with
@@ -154,21 +154,21 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
   change zk = Val.int (Int.ofNat y1) at hzk
   dsimp only
   rw [hpo]
-  cases hsame : Ty.same t (responseTy (sh'.pending y1 fx).request.output (sh'.pending y1 fx).request.rejection) with
+  cases hsame : Ty.same t (responseTy (sh'.pending y1 fx).request.result (sh'.pending y1 fx).request.rejection) with
   | none => rfl
   | some e =>
     exfalso
     obtain ⟨heq⟩ := e
     have hlt : j' < (sh0 :: rest).length := (List.getElem?_eq_some_iff.1 hj').1
     have htyped : j' ∈ (List.range (sh0 :: rest).length).filter fun k => match (sh0 :: rest)[k]? with
-        | some sh => (Ty.same (responseTy sh.output sh.rejection) t).isSome
+        | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
         | none => false := by
       subst heq
       simp only [List.mem_filter, List.mem_range, hlt, hj', true_and]
       exact Ty_same_self _
     have hX : Holds M (f.and ((tk.eq toT).and (anyT (((List.range (sh0 :: rest).length).filter fun k =>
         match (sh0 :: rest)[k]? with
-        | some sh => (Ty.same (responseTy sh.output sh.rejection) t).isSome
+        | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
         | none => false).map fun k => Term.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ te))))) := by
       rw [holds_and, holds_and]
       refine ⟨by simp [Holds, hf1, Val.toBool], ?_, ?_⟩
@@ -214,8 +214,8 @@ theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty)
   | none => h
 
 def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
-    (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
-    (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.output sh.rejection))) :
+    (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
+    (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v shs)) := do
   let PE : Found L (pendingEntry shs) := ⟨senv.dP, senv.nP, senv.hPE⟩
   let de := PE.d
@@ -224,7 +224,7 @@ def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List 
   let entry := PE.view sl.entry
   let hit := Term.and sl.flag (.and (.eq sl.id to) (.is de k entry))
   let σa := tupleCodes (senv.responseΓs sh hm).d sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (.sel de k 3 entry) 0
-  let vc := Code.ofSorted (responseTy sh.output sh.rejection) value (responseTy_termCoded hsh.2 _)
+  let vc := Code.ofSorted (responseTy sh.result sh.rejection) value (responseTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnResponse L senv.events sh.onResponse σa vc
   let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← encodeEvents L v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
@@ -240,7 +240,7 @@ variable {v : ServiceV}
 
 def responseFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (s : State v)
     (p : Step.Pending v.event) (to : Nat) (a : (t : Ty) × t.den0) : Prop :=
-  match Ty.same a.1 (responseTy p.request.output p.request.rejection) with
+  match Ty.same a.1 (responseTy p.request.result p.request.rejection) with
   | none => True
   | some ⟨h⟩ =>
     let evs := p.request.onResponse.fn (h ▸ a.2, ())
@@ -264,11 +264,11 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
-    (to : Nat) (value : (responseTy sh.output sh.rejection).den0)
+    (to : Nat) (value : (responseTy sh.result sh.rejection).den0)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {toT : Term .int} {valT : Term (L.sort _)} (hto : toT.denote M = .int (Int.ofNat to))
-    (hans : (responseTy sh.output sh.rejection).isData = true)
+    (hans : (responseTy sh.result sh.rejection).isData = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
     {o : ResponseOut L v shs} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
@@ -276,7 +276,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : ∀ (env : (Ty.tuple sh.responseΓ).den0),
       J (Step.applyEvents { state := s.filterPending (·.id != to) } ((sh.onResponse.fn env).fn (value, ()))))
-    {hm : sh ∈ shs} {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true}
+    {hm : sh ∈ shs} {hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true}
     (henc : encodeResponse L P live shs k sh hm hsh senv j fin S toT valT =
       .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let r := step v s (.response to ⟨_, value⟩)
@@ -284,7 +284,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       ∀ p, s.pending.find? (·.id == to) = some p → responseFits L.count L.written shs s p to ⟨_, value⟩)) ∧
     (Holds M cond → Holds M o.hit → o.Rel M L shs s to r ∧
       ∀ p, s.pending.find? (·.id == to) = some p →
-        ∀ h : responseTy sh.output sh.rejection = responseTy p.request.output p.request.rejection,
+        ∀ h : responseTy sh.result sh.rejection = responseTy p.request.result p.request.rejection,
         p.request.holds (h ▸ value) = true →
         QueueCoded L (Step.applyEvents { state := s.filterPending (·.id != to) } (p.request.onResponse.fn (h ▸ value, ())))) := by
   intro r
@@ -365,7 +365,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     simp only [PendingShape.fields, ExternalShape.fields]
     have e2 : (Ty.tuple [Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
       simp only [Ty.isData, Ty.isDatas] at hd2 hd3 ⊢; simp [hd2, hd3]
-    have e1 : (Ty.tuple [sh.input, Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
+    have e1 : (Ty.tuple [sh.payload, Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
       simp only [Ty.isData, Ty.isDatas] at hd1 hd2 hd3 ⊢; simp [hd1, hd2, hd3]
     have e3 : (Ty.tuple [Ty.tuple sh.responseΓ]).isData = true := by
       simp only [Ty.isData, Ty.isDatas] at hd3 ⊢; simp [hd3]
@@ -378,7 +378,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.responseΓ f3 (tupleCodes da' sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (Term.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
     tupleCodes_rels sh.responseΓ _ _ [] vals3 f3 (by rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
-  generalize hvcE : Code.ofSorted (L := L) (responseTy sh.output sh.rejection) valT (responseTy_termCoded hsh.2 _) = vc at h7 h9
+  generalize hvcE : Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT (responseTy_termCoded hsh.2 _) = vc at h7 h9
   have h6 : Code.ofSorted? (L := L) _ valT = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofSorted? h6 _).2 hval
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
@@ -465,7 +465,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       ⟨fun h => h _ hfind, fun h p hp => by rw [hfind] at hp; cases hp; exact h⟩
     rw [hdom]
     show _ ↔ responseFits L.count L.written (sh0 :: rest) s (sh.pending to (f0, f1, f2, f3, ())) to
-      ⟨responseTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection,
+      ⟨responseTy (sh.pending to (f0, f1, f2, f3, ())).request.result (sh.pending to (f0, f1, f2, f3, ())).request.rejection,
         value⟩
     simp only [responseFits, Ty_same_rfl]
     rw [hOA]
@@ -517,8 +517,8 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
           Step.finish s (Step.applyEvents { state := s.filterPending (·.id != to) }
             ((sh.pending to (f0, f1, f2, f3, ())).request.onResponse.fn (value, ())))
         else ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩ := by
-      have e : (responseTy sh.output sh.rejection).same
-          (responseTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
+      have e : (responseTy sh.result sh.rejection).same
+          (responseTy (sh.pending to (f0, f1, f2, f3, ())).request.result (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
         Ty_same_rfl _
       have hb : Step.begin s (.response to ⟨_, value⟩) =
           if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then

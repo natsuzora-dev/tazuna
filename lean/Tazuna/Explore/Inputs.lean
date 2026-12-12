@@ -6,7 +6,7 @@ open Tazuna.Ir Tazuna.Ir.Step
 
 inductive Place where
   | caller
-  | input
+  | payload
   | field (decl index : Nat)
 deriving DecidableEq
 
