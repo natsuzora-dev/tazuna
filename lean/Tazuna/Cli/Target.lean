@@ -165,13 +165,13 @@ theorem _root_.Tazuna.Ir.InputKind.parts_separatorFree {a : InputKind} (h : ∀ 
   simp only [InputKind.names, Option.toList, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h <;>
   simp_all (config := {decide := true}) [InputKind.parts, InputKind.parts.variantPart] <;> exact h
 
-/-- The kind of a request named `n`, which a service's own names decide: a name is one command or one query. -/
-def requestWord (isQuery : String → Bool) (n : String) : List Char :=
-  if isQuery n then "query".toList else "command".toList
+def _root_.Tazuna.Ir.RequestKind.word : RequestKind → List Char
+  | .command => "command".toList
+  | .query => "query".toList
 
 /-- A test input's id below its service: the group of its kind of target (`properties`, `outputs` or `pairs`), then
-what it is of, an owner before what it owns. `isQuery` says which of the service's requests are queries. -/
-def TestInput.levels (isQuery : String → Bool) : TestInput → List (List (List Char))
+what it is of, an owner before what it owns. -/
+def TestInput.levels : TestInput → List (List (List Char))
   | .fault (.invariant none r) => [["properties".toList], ["invariant".toList, r.toList]]
   | .fault (.invariant (some m) r) =>
     [["properties".toList], ["machine".toList, m.toList], ["invariant".toList, r.toList]]
@@ -183,9 +183,9 @@ def TestInput.levels (isQuery : String → Bool) : TestInput → List (List (Lis
   | .behavior (.rejected c none) => [["outputs".toList], ["command".toList, c.toList], ["rejected".toList]]
   | .behavior (.rejected c (some k)) =>
     [["outputs".toList], ["command".toList, c.toList], ["rejected".toList, k.toList]]
-  | .behavior (.invalidCallers q) => [["outputs".toList], [requestWord isQuery q, q.toList], ["invalidCallers".toList]]
-  | .behavior (.invalidRules q r) =>
-    [["outputs".toList], [requestWord isQuery q, q.toList], ["invalidRules".toList, r.toList]]
+  | .behavior (.invalidCallers k q) => [["outputs".toList], [k.word, q.toList], ["invalidCallers".toList]]
+  | .behavior (.invalidRules k q r) =>
+    [["outputs".toList], [k.word, q.toList], ["invalidRules".toList, r.toList]]
   | .behavior (.resolved q) => [["outputs".toList], ["query".toList, q.toList], ["resolved".toList]]
   | .behavior (.event none) => [["outputs".toList], ["event".toList]]
   | .behavior (.event (some k)) => [["outputs".toList], ["event".toList, k.toList]]
@@ -199,19 +199,19 @@ def TestInput.names : TestInput → List String
   | .fault .cascade => []
   | .fault (.ownRequest c) => [c]
   | .deadline n => [n]
-  | .behavior (.accepted c) | .behavior (.invalidCallers c) | .behavior (.resolved c) => [c]
+  | .behavior (.accepted c) | .behavior (.invalidCallers _ c) | .behavior (.resolved c) => [c]
   | .behavior (.rejected c k) => c :: k.toList
-  | .behavior (.invalidRules q r) => [q, r]
+  | .behavior (.invalidRules _ q r) => [q, r]
   | .behavior (.event k) => k.toList
   | .behavior (.request x n) => [x, n]
   | .pair a b => a.names ++ b.names
 
-theorem requestWord_separatorFree (isQuery : String → Bool) (n : String) : SeparatorFree (requestWord isQuery n) := by
-  unfold requestWord; split <;> decide
+theorem _root_.Tazuna.Ir.RequestKind.word_separatorFree (k : RequestKind) : SeparatorFree k.word := by
+  cases k <;> decide
 
-theorem TestInput.levels_separatorFree {isQuery : String → Bool} {t : TestInput} (h : ∀ n ∈ t.names, SeparatorFree n.toList) :
-    ∀ l ∈ t.levels isQuery, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
-  have kw := requestWord_separatorFree isQuery
+theorem TestInput.levels_separatorFree {t : TestInput} (h : ∀ n ∈ t.names, SeparatorFree n.toList) :
+    ∀ l ∈ t.levels, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
+  have kw := RequestKind.word_separatorFree
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩
   case pair =>
     simp only [TestInput.names, List.mem_append] at h
@@ -229,31 +229,32 @@ theorem TestInput.levels_separatorFree {isQuery : String → Bool} {t : TestInpu
     simp_all (config := {decide := true}) [TestInput.levels]
   all_goals first | exact h | exact ⟨kw _, h⟩ | exact ⟨⟨kw _, h.1⟩, h.2⟩
 
-theorem TestInput.levels_inj {k k' : String → Bool} {t t' : TestInput} (h : t.levels k = t'.levels k') : t = t' := by
+theorem TestInput.levels_inj {t t' : TestInput} (h : t.levels = t'.levels) : t = t' := by
   have pi : ∀ {a b : InputKind}, a.parts = b.parts ↔ a = b := ⟨InputKind.parts_inj, fun h => h ▸ rfl⟩
   have hd : ∀ a : InputKind, a.parts ≠ [] := fun a => by cases a <;> simp [InputKind.parts]
+  have wi : ∀ {a b : RequestKind}, a.word = b.word ↔ a = b := by intro a b; cases a <;> cases b <;> decide
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩ <;>
   rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | (c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩) | ⟨a', b'⟩ <;>
   simp (config := {decide := true}) only [TestInput.levels, List.cons.injEq, List.cons_ne_nil,
-    String.toList_inj, pi, and_true, and_false, false_and, true_and, reduceCtorEq] at h ⊢
+    String.toList_inj, pi, wi, and_true, and_false, false_and, true_and, reduceCtorEq] at h ⊢
   all_goals simp_all
 
 /-- A test input's id: its service, then its levels. `--only` keeps the lines whose id it starts, a line names its
 target by it, and the input's file is the id with `.jsonl`. -/
-def TestInput.id (service : String) (isQuery : String → Bool) (t : TestInput) : List Char :=
-  idChars ([service.toList] :: t.levels isQuery)
+def TestInput.id (service : String) (t : TestInput) : List Char :=
+  idChars ([service.toList] :: t.levels)
 
-def TestInput.file (service : String) (isQuery : String → Bool) (t : TestInput) : String :=
-  String.ofList (t.id service isQuery ++ ".jsonl".toList)
+def TestInput.file (service : String) (t : TestInput) : String :=
+  String.ofList (t.id service ++ ".jsonl".toList)
 
 /-- Two test inputs whose names hold no `.` or `/` have one file only where they are one input of one service. -/
-theorem TestInput.file_inj {s s' : String} {k k' : String → Bool} {t t' : TestInput} (hs : SeparatorFree s.toList)
+theorem TestInput.file_inj {s s' : String} {t t' : TestInput} (hs : SeparatorFree s.toList)
     (hs' : SeparatorFree s'.toList) (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
-    (h : t.file s k = t'.file s' k') : s = s' ∧ t = t' := by
+    (h : t.file s = t'.file s') : s = s' ∧ t = t' := by
   have he := List.append_cancel_right (String.ofList_inj.1 h)
-  have hl : ∀ {u : String} {q : String → Bool} {x : TestInput}, SeparatorFree u.toList → (∀ n ∈ x.names, SeparatorFree n.toList) →
-      ∀ l ∈ [u.toList] :: x.levels q, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
-    intro u q x hu hx l hm
+  have hl : ∀ {u : String} {x : TestInput}, SeparatorFree u.toList → (∀ n ∈ x.names, SeparatorFree n.toList) →
+      ∀ l ∈ [u.toList] :: x.levels, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
+    intro u x hu hx l hm
     rcases List.mem_cons.1 hm with rfl | hm
     · exact ⟨by simp, by simpa using hu⟩
     · exact TestInput.levels_separatorFree hx l hm
@@ -261,14 +262,11 @@ theorem TestInput.file_inj {s s' : String} {k k' : String → Bool} {t t' : Test
   simp only [List.cons.injEq, String.toList_inj, and_true] at this
   exact ⟨this.1, TestInput.levels_inj this.2⟩
 
-/-- Whether the service's request `n` is a query. -/
-def _root_.Tazuna.Ir.ServiceV.isQuery (v : ServiceV) (n : String) : Bool := v.queries.any (·.name == n)
-
 /-- A target's id, by which a line names it. -/
-def targetKey (v : ServiceV) (t : Target) : String := String.ofList (t.input.id v.name v.isQuery)
+def targetKey (v : ServiceV) (t : Target) : String := String.ofList (t.input.id v.name)
 
 /-- A target's id below its service, which names the target among the service's. -/
-def Target.key (v : ServiceV) (t : Target) : String := String.ofList (idChars (t.input.levels v.isQuery))
+def Target.key (t : Target) : String := String.ofList (idChars t.input.levels)
 
 def TestInput.breakable : TestInput → Bool
   | .fault _ | .deadline _ => true
@@ -277,7 +275,7 @@ def TestInput.breakable : TestInput → Bool
 def Target.breakable (t : Target) : Bool := t.input.breakable
 
 /-- A test input's file below examples/generated: its id with `.jsonl`. -/
-def traceFile (v : ServiceV) (t : TestInput) : String := t.file v.name v.isQuery
+def traceFile (v : ServiceV) (t : TestInput) : String := t.file v.name
 
 /-- Two test inputs of services whose names, like the inputs' own, hold no `.` or `/` (`Illegal.nameCharacters`, and
 Gleam's syntax for a variant's and a handle's) have one file only where they are one input of one service. -/
@@ -286,28 +284,26 @@ theorem traceFile_inj {v v' : ServiceV} {t t' : TestInput} (hv : SeparatorFree v
     (h : traceFile v t = traceFile v' t') : v.name = v'.name ∧ t = t' :=
   TestInput.file_inj hv hv' ht ht' h
 
-private def noQuery : String → Bool := fun _ => false
-
-#guard TestInput.file "counter" noQuery (.fault (.invariant none "no_empty_title")) ==
+#guard TestInput.file "counter" (.fault (.invariant none "no_empty_title")) ==
   "counter/properties/invariant.no_empty_title.jsonl"
-#guard TestInput.file "s" noQuery (.fault (.invariant (some "reminder") "sent")) ==
+#guard TestInput.file "s" (.fault (.invariant (some "reminder") "sent")) ==
   "s/properties/machine.reminder/invariant.sent.jsonl"
-#guard TestInput.file "s" noQuery (.fault (.ensures "add" "grows")) == "s/properties/command.add/ensures.grows.jsonl"
-#guard TestInput.file "s" noQuery (.fault .cascade) == "s/properties/cascade.jsonl"
-#guard TestInput.file "s" noQuery (.deadline "late") == "s/properties/deadline.late.jsonl"
-#guard TestInput.file "counter" noQuery (.behavior (.accepted "add")) == "counter/outputs/command.add/accepted.jsonl"
-#guard TestInput.file "counter" noQuery (.behavior (.rejected "add" (some "Full"))) ==
+#guard TestInput.file "s" (.fault (.ensures "add" "grows")) == "s/properties/command.add/ensures.grows.jsonl"
+#guard TestInput.file "s" (.fault .cascade) == "s/properties/cascade.jsonl"
+#guard TestInput.file "s" (.deadline "late") == "s/properties/deadline.late.jsonl"
+#guard TestInput.file "counter" (.behavior (.accepted "add")) == "counter/outputs/command.add/accepted.jsonl"
+#guard TestInput.file "counter" (.behavior (.rejected "add" (some "Full"))) ==
   "counter/outputs/command.add/rejected.Full.jsonl"
-#guard TestInput.file "s" (· == "total") (.behavior (.invalidCallers "total")) == "s/outputs/query.total/invalidCallers.jsonl"
-#guard TestInput.file "s" (· == "total") (.behavior (.invalidRules "add" "small")) ==
+#guard TestInput.file "s" (.behavior (.invalidCallers .query "total")) == "s/outputs/query.total/invalidCallers.jsonl"
+#guard TestInput.file "s" (.behavior (.invalidRules .command "add" "small")) ==
   "s/outputs/command.add/invalidRules.small.jsonl"
-#guard TestInput.file "s" noQuery (.behavior (.resolved "open_tasks")) == "s/outputs/query.open_tasks/resolved.jsonl"
-#guard TestInput.file "counter" noQuery (.behavior (.event (some "Added"))) == "counter/outputs/event.Added.jsonl"
-#guard TestInput.file "s" noQuery (.behavior (.request "mailer" "send")) == "s/outputs/request.mailer.send.jsonl"
-#guard TestInput.file "counter" noQuery (.pair (.command "add" none) .clock) == "counter/pairs/command.add/clock.jsonl"
-#guard TestInput.file "counter" noQuery (.pair (.timer "reminder") (.command "add" none)) ==
+#guard TestInput.file "s" (.behavior (.resolved "open_tasks")) == "s/outputs/query.open_tasks/resolved.jsonl"
+#guard TestInput.file "counter" (.behavior (.event (some "Added"))) == "counter/outputs/event.Added.jsonl"
+#guard TestInput.file "s" (.behavior (.request "mailer" "send")) == "s/outputs/request.mailer.send.jsonl"
+#guard TestInput.file "counter" (.pair (.command "add" none) .clock) == "counter/pairs/command.add/clock.jsonl"
+#guard TestInput.file "counter" (.pair (.timer "reminder") (.command "add" none)) ==
   "counter/pairs/timer.reminder/command.add.jsonl"
-#guard TestInput.file "payments" noQuery (.pair (.event "orders" "order_events" (some "OrderCancelled"))
+#guard TestInput.file "payments" (.pair (.event "orders" "order_events" (some "OrderCancelled"))
     (.response "payment_gateway" "charge" (some "Ok"))) ==
   "payments/pairs/event.orders.order_events.OrderCancelled/response.payment_gateway.charge.Ok.jsonl"
 

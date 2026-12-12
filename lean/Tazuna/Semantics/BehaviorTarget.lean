@@ -108,11 +108,17 @@ theorem hasOutside_of_any {c : Ty} {callers : List (Ty.origin c).den0} {x : c.de
 
 end Origins
 
+/-- Which of a service's two kinds of request a response answers. -/
+inductive RequestKind where
+  | command
+  | query
+deriving DecidableEq, Repr, Hashable
+
 inductive BehaviorTarget where
   | accepted (command : String)
   | rejected (command : String) (variant : Option String)
-  | invalidCallers (request : String)
-  | invalidRules (request : String) (rule : String)
+  | invalidCallers (of : RequestKind) (request : String)
+  | invalidRules (of : RequestKind) (request : String) (rule : String)
   | resolved (query : String)
   | event (variant : Option String)
   | request (external name : String)
@@ -129,11 +135,11 @@ for other inputs, which get no response line. -/
 def responseClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .accepted => [.accepted (v.commands.get i).name]
   | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf w.1 w.2)]
-  | .command i .., .halted (.invalid .callers) => [.invalidCallers (v.commands.get i).name]
-  | .command i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules (v.commands.get i).name)
+  | .command i .., .halted (.invalid .callers) => [.invalidCallers .command (v.commands.get i).name]
+  | .command i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules .command (v.commands.get i).name)
   | .query i .., .halted (.resolved _) => [.resolved (v.queries.get i).name]
-  | .query i .., .halted (.invalid .callers) => [.invalidCallers (v.queries.get i).name]
-  | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules (v.queries.get i).name)
+  | .query i .., .halted (.invalid .callers) => [.invalidCallers .query (v.queries.get i).name]
+  | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules .query (v.queries.get i).name)
   | _, _ => []
 
 def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
@@ -143,10 +149,10 @@ def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`, where some
 outside caller is listed: an origin it does not list unless every outside caller is listed (`coversOutside`), then
 each rule name. -/
-def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
+def invalidTargets (rules : RuleNames) (of : RequestKind) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
     List BehaviorTarget :=
   if hasOutside callers then
-    (if coversOutside c callers then [] else [.invalidCallers request]) ++ (rules request).map (.invalidRules request)
+    (if coversOutside c callers then [] else [.invalidCallers of request]) ++ (rules request).map (.invalidRules of request)
   else []
 
 /-- Every target of the service, in a fixed order: per command its accepted target and a rejected target per
@@ -157,9 +163,9 @@ request only the service sends has none. -/
 def targets (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
     (if hasOutside x.callers then .accepted x.name :: (variantsOf x.rejection).map (.rejected x.name) else []) ++
-      invalidTargets rules x.name v.caller x.callers) ++
+      invalidTargets rules .command x.name v.caller x.callers) ++
   (v.queries.flatMap fun q =>
-    (if hasOutside q.callers then [.resolved q.name] else []) ++ invalidTargets rules q.name v.caller q.callers) ++
+    (if hasOutside q.callers then [.resolved q.name] else []) ++ invalidTargets rules .query q.name v.caller q.callers) ++
   (variantsOf v.event).map .event ++
   dedupBy (· == ·) ((shapes v).map fun sh => .request sh.external sh.name)
 
@@ -418,20 +424,20 @@ theorem step_query_admitted [Runnable v] (s : State v) (i : Fin v.queries.length
 
 end
 
-theorem invalidCaller_covered {rules : RuleNames} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
+theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
     {x : c.den0} (ho : hasOutside callers = true)
     (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
-    .invalidCallers name ∈ invalidTargets rules name c callers := by
+    .invalidCallers of name ∈ invalidTargets rules of name c callers := by
   have hc : coversOutside c callers = false := by
     cases hcv : coversOutside c callers
     · rfl
     · rw [coversOutside_sound c hcv x] at hany; cases hany
   simp [invalidTargets, hc, ho]
 
-theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
+theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
     {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true)
     (hn : n ∈ rules name) :
-    .invalidRules name n ∈ invalidTargets rules name c callers := by
+    .invalidRules of name n ∈ invalidTargets rules of name c callers := by
   have ho := hasOutside_of_any hany
   simp only [invalidTargets, ho, ↓reduceIte]
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
@@ -455,7 +461,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
       have inCmd : ∀ g, g ∈ (if hasOutside (v.commands.get i).callers then
           BehaviorTarget.accepted (v.commands.get i).name ::
             (variantsOf (v.commands.get i).rejection).map (.rejected (v.commands.get i).name) else []) ++
-          invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets v rules :=
+          invalidTargets rules .command (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       have hout : (∀ w, (step v s (.command i caller payload)).outcome ≠ .halted (.invalid w)) →
@@ -496,7 +502,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
         | resolved _ | notEnabled _ | fault _ => rw [ho] at hc; simp [responseClasses] at hc
     | query i caller payload =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.resolved (v.queries.get i).name]
-          else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
+          else []) ++ invalidTargets rules .query (v.queries.get i).name v.caller (v.queries.get i).callers →
           g ∈ targets v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
@@ -540,18 +546,17 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
 /-- Whether only a command no outside caller is listed for shows the target's class: its refusal of the caller, the one
 response such a command has as an input. -/
 def BehaviorTarget.byOwn (v : ServiceV) : BehaviorTarget → Bool
-  | .invalidCallers c => v.commands.any fun x => x.name == c && !hasOutside x.callers
+  | .invalidCallers .command c => v.commands.any fun x => x.name == c && !hasOutside x.callers
   | _ => false
 
 /-- Whether only a query's response shows the target's class. -/
-def BehaviorTarget.byQuery (v : ServiceV) : BehaviorTarget → Bool
-  | .resolved _ => true
-  | .invalidCallers c | .invalidRules c _ => v.queries.any (·.name == c)
+def BehaviorTarget.byQuery : BehaviorTarget → Bool
+  | .resolved _ | .invalidCallers .query _ | .invalidRules .query _ _ => true
   | _ => false
 
-theorem invalidCaller_of_invalidTargets {rules : RuleNames} {request r : String} {c : Ty}
-    {callers : List (Ty.origin c).den0} (h : BehaviorTarget.invalidCallers r ∈ invalidTargets rules request c callers) :
-    r = request ∧ hasOutside callers = true := by
+theorem invalidCaller_of_invalidTargets {rules : RuleNames} {of k : RequestKind} {request r : String} {c : Ty}
+    {callers : List (Ty.origin c).den0} (h : BehaviorTarget.invalidCallers k r ∈ invalidTargets rules of request c callers) :
+    k = of ∧ r = request ∧ hasOutside callers = true := by
   unfold invalidTargets at h
   split at h
   · rename_i ho
@@ -559,7 +564,7 @@ theorem invalidCaller_of_invalidTargets {rules : RuleNames} {request r : String}
     rcases h with h | ⟨_, _, h⟩
     · split at h
       · simp at h
-      · simp at h; exact ⟨h, ho⟩
+      · simp at h; exact ⟨h.1, h.2, ho⟩
     · cases h
   · simp at h
 
@@ -568,24 +573,26 @@ for a request some outside caller is listed for, and no two requests share a nam
 theorem byOwn_of_targets {v : ServiceV} (hn : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup)
     {rules : RuleNames} {g : BehaviorTarget} (h : g ∈ targets v rules) : g.byOwn v = false := by
   cases g with
-  | invalidCallers r =>
-    simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', not_and]
-    intro y hy hyn hyo
-    obtain ⟨hcn, -, hdis⟩ := List.nodup_append.1 hn
-    simp only [targets, List.mem_append, List.mem_flatMap, List.mem_map] at h
-    rcases h with ((⟨x, hx, h⟩ | ⟨q, hq, h⟩) | ⟨_, _, h⟩) | h
-    · rcases h with h | h
-      · split at h <;> simp at h
-      · obtain ⟨rfl, ho⟩ := invalidCaller_of_invalidTargets h
-        have := nodup_map_inj hcn hy hx hyn
-        subst this; simp_all
-    · rcases h with h | h
-      · split at h <;> simp at h
-      · obtain ⟨rfl, -⟩ := invalidCaller_of_invalidTargets h
-        exact hdis _ (List.mem_map_of_mem hy) _ (List.mem_map_of_mem hq) hyn
-    · cases h
-    · obtain ⟨_, _, h⟩ := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 h |> List.mem_map.1
-      cases h
+  | invalidCallers k r =>
+    cases k with
+    | query => rfl
+    | command =>
+      simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', not_and]
+      intro y hy hyn hyo
+      obtain ⟨hcn, -, -⟩ := List.nodup_append.1 hn
+      simp only [targets, List.mem_append, List.mem_flatMap, List.mem_map] at h
+      rcases h with ((⟨x, hx, h⟩ | ⟨q, hq, h⟩) | ⟨_, _, h⟩) | h
+      · rcases h with h | h
+        · split at h <;> simp at h
+        · obtain ⟨-, rfl, ho⟩ := invalidCaller_of_invalidTargets h
+          have := nodup_map_inj hcn hy hx hyn
+          subst this; simp_all
+      · rcases h with h | h
+        · split at h <;> simp at h
+        · cases (invalidCaller_of_invalidTargets h).1
+      · cases h
+      · obtain ⟨_, _, h⟩ := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 h |> List.mem_map.1
+        cases h
   | _ => rfl
 
 end Tazuna.Ir

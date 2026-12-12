@@ -319,7 +319,7 @@ structure DeadlineKindsRead (o : Only) where
 kind's step, so the target has them only where every kind's step encodes. -/
 structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
-  byQuery : target.byQuery sv.v = false
+  byQuery : target.byQuery = false
   byOwn : target.byOwn sv.v = false
   asks : List ((inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String ×
     {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a})
@@ -481,14 +481,14 @@ def ProvesWithin : Target → Prop
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
-  | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
+  | .behavior g => g.byQuery = false ∧ g.byOwn r.sv.v = false ∧
     inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
   | .fault _ | .deadline _ => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each
 kind's line wherever the step fits the bounds. -/
 def ShowsDeadWithin : Target → Prop
-  | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
+  | .behavior g => g.byQuery = false ∧ g.byOwn r.sv.v = false ∧
     ∀ F, F → ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
   | .fault _ | .deadline _ => False
 

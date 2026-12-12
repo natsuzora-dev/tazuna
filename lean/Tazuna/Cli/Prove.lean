@@ -285,7 +285,7 @@ def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
     List (BehaviorAsked sv) :=
   let ⟨xs, h⟩ := asksAll c kas
   behaviors.attach.map fun ⟨g, hg⟩ =>
-    if hq : g.byQuery sv.v = false then
+    if hq : g.byQuery = false then
       if o.keeps (.behavior g) then .asked ⟨g, hq, hown g hg, xs, h.trans hk⟩
       else .unasked g
     else .unasked g

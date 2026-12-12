@@ -69,15 +69,15 @@ def responseHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput
     | .rejected c V =>
       if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L x.rejection V o.decided.rejection))
       else ff
-    | .invalidCallers c => if c == x.name then .not o.callerOk else ff
-    | .invalidRules c r => if c == x.name then invalidT o.callerOk o.rules r else ff
+    | .invalidCallers .command c => if c == x.name then .not o.callerOk else ff
+    | .invalidRules .command c r => if c == x.name then invalidT o.callerOk o.rules r else ff
     | _ => ff
   | .query i _ _, .query o =>
     let q := v.queries.get i
     match g with
     | .resolved c => if c == q.name then o.admitted else ff
-    | .invalidCallers c => if c == q.name then .not o.callerOk else ff
-    | .invalidRules c r => if c == q.name then invalidT o.callerOk o.rules r else ff
+    | .invalidCallers .query c => if c == q.name then .not o.callerOk else ff
+    | .invalidRules .query c r => if c == q.name then invalidT o.callerOk o.rules r else ff
     | _ => ff
   | _, _ => ff
 
@@ -582,7 +582,7 @@ theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
     obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho
     simp only [kindHitT, endHitT, hfo]
     exact (holds_andT _ _).2 ⟨hre, requestHitT_holds hN hW hpm⟩
-  | accepted _ | rejected _ _ | invalidCallers _ | invalidRules _ _ | resolved _ =>
+  | accepted _ | rejected _ _ | invalidCallers _ _ | invalidRules _ _ _ | resolved _ =>
     exact responseHitT_holds hx hrel hno ((hits_response (fun _ h => by cases h) (fun _ _ h => by cases h)).1 hhit)
 
 end

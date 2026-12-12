@@ -47,11 +47,10 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
-theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State v)
+theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).payload.den0) :
     ¬ Hits v g (.query i c y) (step v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
-  have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
   obtain ⟨hl, hb, hs⟩ := Step.query_done s i c y
   simp only [classes, hs, List.map_nil, List.append_nil] at hcl
   rcases Step.done_inv hb with ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩
@@ -59,12 +58,10 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = fals
     · simp only [responseClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
       first
       | (subst hcl
-         cases g <;> simp_all [BehaviorTarget.byQuery]
-         exact hg _ (List.getElem_mem _) rfl)
+         cases g <;> simp_all [BehaviorTarget.byQuery])
       | (obtain ⟨r, -, rfl⟩ := hcl
          cases hcov
-         simp [BehaviorTarget.byQuery] at hg
-         exact hg _ (List.get_mem _ _) rfl)
+         simp [BehaviorTarget.byQuery] at hg)
   · simp only [responseClasses, List.mem_cons, List.not_mem_nil, or_false] at hcl
     subst hcl
     cases g <;> simp_all [BehaviorTarget.byQuery]
@@ -173,7 +170,7 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
 
 theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
+    {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L P v (run v (Step.State.init v) is).1 x)
@@ -219,7 +216,7 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
 
 theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
+    {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
@@ -232,7 +229,7 @@ theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (se
 
 theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
+    {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L g P senv coded False inp)

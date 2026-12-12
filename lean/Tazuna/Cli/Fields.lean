@@ -189,8 +189,8 @@ def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .deadline nm => obj% targetShape "deadline" { deadline := nm, within := within }
   | .behavior (.accepted c) => obj% targetShape "accepted" { command := c }
   | .behavior (.rejected c v) => obj% targetShape "rejected" { command := c, variant := v }
-  | .behavior (.invalidCallers q) => obj% targetShape "invalidCallers" { request := q }
-  | .behavior (.invalidRules q r) => obj% targetShape "invalidRules" { request := q, rule := r }
+  | .behavior (.invalidCallers _ q) => obj% targetShape "invalidCallers" { request := q }
+  | .behavior (.invalidRules _ q r) => obj% targetShape "invalidRules" { request := q, rule := r }
   | .behavior (.resolved q) => obj% targetShape "resolved" { query := q }
   | .behavior (.event v) => obj% targetShape "event" { variant := v }
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
