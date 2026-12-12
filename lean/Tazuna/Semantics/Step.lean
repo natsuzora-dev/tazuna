@@ -22,28 +22,28 @@ theorem broken_rulesAt {t : Ty} (rs : List (RuleV t)) (x : t.den0) : ∀ n ∈ b
   obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hn
   exact List.mem_map_of_mem (f := fun y : RuleV t => y.name.1) (List.mem_filter.1 hr).1
 
-structure Instance {r e : Ty} (m : MachineV r e) where
+structure Instance {d e : Ty} (m : MachineV d e) where
   key : m.key.den0
   state : m.state.den0
 
-def _root_.Tazuna.Ir.instEntries {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) :
+def _root_.Tazuna.Ir.instEntries {d e : Ty} (m : MachineV d e) (insts : List (Instance m)) :
     List (m.key.den0 × m.state.den0) :=
   insts.map fun i => (i.key, i.state)
 
-abbrev Instances {r e : Ty} (m : MachineV r e) :=
+abbrev Instances {d e : Ty} (m : MachineV d e) :=
   { insts : List (Instance m) // KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m insts) }
 
-abbrev MachineState (r e : Ty) := (m : MachineV r e) × Instances m
+abbrev MachineState (d e : Ty) := (m : MachineV d e) × Instances m
 
-abbrev Machines {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Instances m) ms
+abbrev Machines {d e : Ty} (ms : List (MachineV d e)) := PerMachine (fun m => Instances m) ms
 
-theorem Instances.distinct {r e : Ty} {m : MachineV r e} (l : Instances m) :
+theorem Instances.distinct {d e : Ty} {m : MachineV d e} (l : Instances m) :
     l.1.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false := by
   have := l.2
   unfold KeysUnique instEntries at this
   exact (List.pairwise_map.1 this).imp (·.1)
 
-theorem keysUnique_of_keys {r e : Ty} {m : MachineV r e} {l l' : List (Instance m)} (h : l'.map (·.key) = l.map (·.key))
+theorem keysUnique_of_keys {d e : Ty} {m : MachineV d e} {l l' : List (Instance m)} (h : l'.map (·.key) = l.map (·.key))
     (hl : KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l)) :
     KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l') := by
   have e : ∀ l : List (Instance m), KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l) ↔
@@ -80,7 +80,7 @@ structure State (v : ServiceV) where
   pending_lt : ∀ p ∈ pending, p.id < nextId
   pending_nodup : (pending.map (·.id)).Nodup
 
-structure TimerAt {r e : Ty} (ms : List (MachineV r e)) where
+structure TimerAt {d e : Ty} (ms : List (MachineV d e)) where
   machine : Fin ms.length
   key : (ms.get machine).key.den0
 
@@ -191,26 +191,26 @@ def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.de
   | .inl (.inl (d, target, ()), ()) => some ((show Int from d), target)
   | _ => none
 
-def _root_.Tazuna.Ir.MachineV.timerFn {r e : Ty} (m : MachineV r e) :
-    (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state))).den0 :=
+def _root_.Tazuna.Ir.MachineV.timerFn {d e : Ty} (m : MachineV d e) :
+    (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))).den0 :=
   match m.timers with
   | some t => t.due.fn
   | none => fun _ => .inr (.inl ())
 
-def _root_.Tazuna.Ir.MachineV.timerAt {r e : Ty} (m : MachineV r e) (data : r.den0) (key : m.key.den0)
+def _root_.Tazuna.Ir.MachineV.timerAt {d e : Ty} (m : MachineV d e) (data : d.den0) (key : m.key.den0)
     (st : m.state.den0) : Option (Int × m.state.den0) :=
   timerVal (m.timerFn (.inl (data, key, st, ()), ()))
 
-abbrev timerOf {r e : Ty} {m : MachineV r e} (data : r.den0) (i : Instance m) : Option (Int × m.state.den0) :=
+abbrev timerOf {d e : Ty} {m : MachineV d e} (data : d.den0) (i : Instance m) : Option (Int × m.state.den0) :=
   m.timerAt data i.key i.state
 
-def enter {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (key : m.key.den0) (st : m.state.den0) :
+def enter {d e : Ty} (m : MachineV d e) (data : d.den0) (now : Int) (key : m.key.den0) (st : m.state.den0) :
     Instance m × List (Requester × RequestV e) :=
   (⟨key, st⟩, (m.entryAt key st data now).map (.machine m.name ⟨m.key, key⟩, ·))
 
 variable (T : List TypeDecl)
 
-def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r.den0) (now : Int) (ev : e.den0)
+def reactKey {d e : Ty} (m : MachineV d e) (insts : List (Instance m)) (data : d.den0) (now : Int) (ev : e.den0)
     (k : m.key.den0) : Instance m × List (Requester × RequestV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
   | some i => match m.on.fn (.inl (data, k, i.state, now, ()), ev, ()) with
@@ -218,14 +218,14 @@ def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r
     | _ => (⟨k, i.state⟩, [])
   | none => enter m data now k m.initial
 
-@[simp] theorem reactKey_fst_key {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r.den0) (now : Int)
+@[simp] theorem reactKey_fst_key {d e : Ty} (m : MachineV d e) (insts : List (Instance m)) (data : d.den0) (now : Int)
     (ev : e.den0) (k : m.key.den0) : (reactKey m insts data now ev k).1.key = k := by
   unfold reactKey
   split
   · split <;> rfl
   · rfl
 
-theorem reacted_unique {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r.den0) (now : Int)
+theorem reacted_unique {d e : Ty} (m : MachineV d e) (insts : List (Instance m)) (data : d.den0) (now : Int)
     (ev : e.den0) {keys : List m.key.den0}
     (h : keys.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a b = false ∧ (Ty.semWith Dsl.base m.key).2 b a = false) :
     KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m ((keys.map (reactKey m insts data now ev)).map (·.1))) := by
@@ -236,14 +236,14 @@ theorem sortBy_dedup_unique (t : Ty) (xs : List t.den0) :
       (Ty.semWith Dsl.base t).2 a b = false ∧ (Ty.semWith Dsl.base t).2 b a = false :=
   (dedupBy_unique _ xs).perm (List.mergeSort_perm _ _).symm fun h => ⟨h.2, h.1⟩
 
-def machineStep {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : Instances m) :
+def machineStep {d e : Ty} (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV d e) (insts : Instances m) :
     Instances m × List (Requester × RequestV e) :=
   let keys := Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (data, ())))
   let rs := keys.map (reactKey m insts.1 data now ev)
   (⟨rs.map (·.1), reacted_unique m insts.1 data now ev (sortBy_dedup_unique m.key _)⟩, rs.flatMap (·.2))
 
-def reactMachines {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0) :
-    {ms : List (MachineV r e)} → Machines ms → Machines ms × List (Requester × RequestV e)
+def reactMachines {d e : Ty} (data : d.den0) (now : Int) (ev : e.den0) :
+    {ms : List (MachineV d e)} → Machines ms → Machines ms × List (Requester × RequestV e)
   | _, .nil => (.nil, [])
   | _, .cons insts rest =>
     let x := machineStep data now ev _ insts
@@ -310,7 +310,7 @@ def fireKey {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (k : m.key
       | Option.none => Option.none
     else (fireKey m data now k is).map fun x => (i :: x.1, x.2)
 
-theorem fireKey_keys {r e : Ty} {m : MachineV r e} {data : r.den0} {now : Int} {k : m.key.den0} :
+theorem fireKey_keys {d e : Ty} {m : MachineV d e} {data : d.den0} {now : Int} {k : m.key.den0} :
     (l : List (Instance m)) → {x : List (Instance m) × List (Requester × RequestV e)} →
     fireKey m data now k l = some x → x.1.map (·.key) = l.map (·.key)
   | [], _, h => nomatch h
@@ -325,13 +325,13 @@ theorem fireKey_keys {r e : Ty} {m : MachineV r e} {data : r.den0} {now : Int} {
     · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
       simp [fireKey_keys is hy]
 
-def fireIn {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (k : m.key.den0) (insts : Instances m) :
+def fireIn {d e : Ty} (m : MachineV d e) (data : d.den0) (now : Int) (k : m.key.den0) (insts : Instances m) :
     Option (Instances m × List (Requester × RequestV e)) :=
   (fireKey m data now k insts.1).attach.map fun x =>
     (⟨x.1.1, keysUnique_of_keys (fireKey_keys insts.1 x.2) insts.2⟩, x.1.2)
 
-def fireAt {r e : Ty} (data : r.den0) (now : Int) :
-    {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Machines ms →
+def fireAt {d e : Ty} (data : d.den0) (now : Int) :
+    {ms : List (MachineV d e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Machines ms →
       Option (Machines ms × List (Requester × RequestV e))
   | _ :: _, ⟨0, _⟩, k, .cons insts rest => (fireIn _ data now k insts).map fun x => (.cons x.1 rest, x.2)
   | _ :: _, ⟨j + 1, h⟩, k, .cons insts rest =>
@@ -458,12 +458,12 @@ theorem any_own_of_ownIn {c : Ty} {callers : List (Ty.origin c).den0} (h : ownIn
   | .inr (.inl ()), _ => rfl
   | .inl _, he => cases he
 
-def ctx {r i c : Ty} (s : State v) (data : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
-    (Ty.commandContext r c i).den0 :=
+def ctx {d i c : Ty} (s : State v) (data : d.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
+    (Ty.commandContext d c i).den0 :=
   .inl (data, caller, payload, s.now, s.fresh, ())
 
-def queryContext {r i c : Ty} (s : State v) (data : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
-    (Ty.queryContext r c i).den0 :=
+def queryContext {d i c : Ty} (s : State v) (data : d.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
+    (Ty.queryContext d c i).den0 :=
   .inl (data, caller, payload, s.now, ())
 
 def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (validates : List (RuleV i))
@@ -481,7 +481,7 @@ def rulesBroken {i : Ty} (validates : List (RuleV i)) (payload : i.den0) : Optio
   | r :: rs => some (r :: rs)
 
 /-- What a command's `ensures` rules see: its context and the data after its events. -/
-def afterCtx {r i c : Ty} (cx : (Ty.commandContext r c i).den0) (data : r.den0) : (Ty.after r c i).den0 :=
+def afterCtx {d i c : Ty} (cx : (Ty.commandContext d c i).den0) (data : d.den0) : (Ty.after d c i).den0 :=
   .inl (cx, data, ())
 
 def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())

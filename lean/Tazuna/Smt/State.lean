@@ -14,11 +14,11 @@ structure SymState (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
   pending : Term (L.sort (pendingTable shs))
   machines : PerMachine (fun m => Term (L.sort m.table)) v.machines
 
-def machineVars {L : Layout} {r e : Ty} : (ms : List (MachineV r e)) → Nat → PerMachine (fun m => Term (L.sort m.table)) ms
+def machineVars {L : Layout} {d e : Ty} : (ms : List (MachineV d e)) → Nat → PerMachine (fun m => Term (L.sort m.table)) ms
   | [], _ => .nil
   | _ :: ms, k => .cons (.var k) (machineVars ms (k + 1))
 
-def tableTerms {L : Layout} {r e : Ty} : {ms : List (MachineV r e)} → PerMachine (fun m => Term (L.sort m.table)) ms →
+def tableTerms {L : Layout} {d e : Ty} : {ms : List (MachineV d e)} → PerMachine (fun m => Term (L.sort m.table)) ms →
     List (Σ s, Term s)
   | _, .nil => []
   | _, .cons x xs => ⟨_, x⟩ :: tableTerms xs
@@ -101,7 +101,7 @@ def decodeMachines : (ms : List (MachineV v.data v.event)) → PerMachine (fun m
   | m :: _, .cons x xs => (decodeV L m.table (x.denote M)).bind fun tbl =>
     (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down _ m.table_isStructureFree tbl)))
 
-def atomsMachinesT (W : AtomCheck) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms →
+def atomsMachinesT (W : AtomCheck) {d e : Ty} : (ms : List (MachineV d e)) → PerMachine (fun m => Term (L.sort m.table)) ms →
     Option (Term .bool)
   | [], .nil => some tt
   | m :: ms, .cons x xs => (atomsT L W m.table x).bind fun c => (atomsMachinesT W ms xs).map (.and c ·)
@@ -305,7 +305,7 @@ theorem decode_embedMachines : {ms : List (MachineV v.data v.event)} → (sms : 
     simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries m insts (hok ⟨m, insts⟩ (by simp))]
 
-theorem machineVars_denotes {L : Layout} {r e : Ty} (M : Model) : (ms : List (MachineV r e)) → (k : Nat) →
+theorem machineVars_denotes {L : Layout} {d e : Ty} (M : Model) : (ms : List (MachineV d e)) → (k : Nat) →
     (tableTerms (machineVars (L := L) ms k)).map (·.2.denote M) = (List.range ms.length).map fun j => M.vars (k + j)
   | [], _ => rfl
   | _ :: ms, k => by
@@ -496,7 +496,7 @@ theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
-def TimerDen (M : Model) (L : Layout) {r e : Ty} (ms : List (MachineV r e)) :
+def TimerDen (M : Model) (L : Layout) {d e : Ty} (ms : List (MachineV d e)) :
     Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Option (TimerAt ms) → Prop
   | none, none => True
   | some ⟨j, k⟩, some t => j = t.machine ∧

@@ -9,36 +9,36 @@ open Tazuna.Ir
 section
 variable (L : Layout) {P : List AnySite}
 
-def encodeInvariants {r : Ty} (hr : r.termCoded = true) (inv : RulesCode L r)
-    (data : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
-  inv.apply (Code.ofSorted r data hr)
+def encodeInvariants {d : Ty} (hd : d.termCoded = true) (inv : RulesCode L d)
+    (data : Term (L.sort d)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
+  inv.apply (Code.ofSorted d data hd)
 
-def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (data : Term (L.sort r)) →
+def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV d e)) → (data : Term (L.sort d)) →
     Except EncodeGap (Term .bool)
   | [], _ => pure tt
   | m :: ms, data => do
     let (ic, c1) ← m.instances.code L
-    let (_, c0) ← ic (Code.ofSorted r data hr, ())
-    pure (andT (andT c1 c0) (← instFitsT hr ms data))
+    let (_, c0) ← ic (Code.ofSorted d data hd, ())
+    pure (andT (andT c1 c0) (← instFitsT hd ms data))
 
 end
 
-def instFitsAt (S : Ty → Nat) {r e : Ty} (ms : List (MachineV r e)) (dat : r.den0) : Prop :=
+def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV d e)) (dat : d.den0) : Prop :=
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (dat, ())
 
 section
 variable {L : Layout} {P : List AnySite} {M : Model}
 
-theorem invariants_rel {r : Ty} (rs : List (RuleV r)) (hr : r.isStructureFree = true) {inv : RulesCode L r}
-    (hinv : RulesCode.Rel M L rs inv) (dat : r.den0) {data : Term (L.sort r)}
-    (hdata : RelV L r (Ty.up _ hr dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {hrT : r.termCoded = true} (henc : encodeInvariants L hrT inv data = .ok (rules, c))
+theorem invariants_rel {d : Ty} (rs : List (RuleV d)) (hd : d.isStructureFree = true) {inv : RulesCode L d}
+    (hinv : RulesCode.Rel M L rs inv) (dat : d.den0) {data : Term (L.sort d)}
+    (hdata : RelV L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
+    {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (rulesAt rs dat) :=
-  RulesCode.apply_broken hr dat ((rel_ofSorted _).2 hdata) hinv henc hc
+  RulesCode.apply_broken hd dat ((rel_ofSorted _).2 hdata) hinv henc hc
 
-theorem instFitsT_exact {r e : Ty} (hr : r.isStructureFree = true) (dat : r.den0) {data : Term (L.sort r)}
-    (hdata : RelV L r (Ty.up _ hr dat) (data.denote M)) {hrT : r.termCoded = true} :
-    (ms : List (MachineV r e)) → {c : Term .bool} → instFitsT L hrT ms data = .ok c →
+theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree = true) (dat : d.den0) {data : Term (L.sort d)}
+    (hdata : RelV L d (Ty.up _ hd dat) (data.denote M)) {hdT : d.termCoded = true} :
+    (ms : List (MachineV d e)) → {c : Term .bool} → instFitsT L hdT ms data = .ok c →
       (Holds M c ↔ instFitsAt L.count ms dat)
   | [], _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
   | m :: ms, _, henc => by
@@ -46,25 +46,25 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isStructureFree = true) (dat : r.den0
     obtain ⟨⟨o, c0⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have h2 : Code.ofSorted? (L := L) r data = some (Code.ofSorted r data hrT) := Code.ofSorted?_some
-    have hrc : Smt.Rel M L r (Ty.up _ hr dat) (Code.ofSorted r data hrT) := (rel_ofSorted _).2 hdata
-    have hargs : (Ty.tuple [r]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, hr]
+    have h2 : Code.ofSorted? (L := L) d data = some (Code.ofSorted d data hdT) := Code.ofSorted?_some
+    have hrc : Smt.Rel M L d (Ty.up _ hd dat) (Code.ofSorted d data hdT) := (rel_ofSorted _).2 hdata
+    have hargs : (Ty.tuple [d]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, hd]
     have e1 := (m.instances.code_exact (M := M) h1).1
-    rw [holds_andT, holds_andT, instFitsT_exact hr dat hdata ms h4]
+    rw [holds_andT, holds_andT, instFitsT_exact hd dat hdata ms h4]
     simp only [instFitsAt, List.mem_cons, forall_eq_or_imp]
     refine and_congr_left fun _ => ⟨fun ⟨hc1, hc0⟩ => ⟨e1.1 hc1, ?_⟩, fun ⟨hf1, hf0⟩ => ⟨e1.2 hf1, ?_⟩⟩
     · exact (m.instances.app_exact h1 hc1 (by simpa using ofSorted_notFn h2) _ _
-        (rels1 hr hargs hrc) h3).1 hc0
+        (rels1 hd hargs hrc) h3).1 hc0
     · exact (m.instances.app_exact h1 (e1.2 hf1) (by simpa using ofSorted_notFn h2) _ _
-        (rels1 hr hargs hrc) h3).2 hf0
+        (rels1 hd hargs hrc) h3).2 hf0
 
-theorem invariants_exact {r : Ty} (rs : List (RuleV r)) (hr : r.isStructureFree = true)
-    {inv : RulesCode L r} {ci : Term .bool} (hf : RuleV.codes L rs = .ok (inv, ci)) (hci : Holds M ci) (dat : r.den0)
-    {data : Term (L.sort r)} (hdata : RelV L r (Ty.up _ hr dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {hrT : r.termCoded = true} (henc : encodeInvariants L hrT inv data = .ok (rules, c)) :
+theorem invariants_exact {d : Ty} (rs : List (RuleV d)) (hd : d.isStructureFree = true)
+    {inv : RulesCode L d} {ci : Term .bool} (hf : RuleV.codes L rs = .ok (inv, ci)) (hci : Holds M ci) (dat : d.den0)
+    {data : Term (L.sort d)} (hdata : RelV L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
+    {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = .ok (rules, c)) :
     Holds M c ↔ RuleV.appFits L.count rs dat := by
-  have h1 : Code.ofSorted? (L := L) r data = some (Code.ofSorted r data hrT) := Code.ofSorted?_some
-  exact RulesCode.apply_exact hr (ofSorted_notFn h1) dat ((rel_ofSorted _).2 hdata) hf hci henc
+  have h1 : Code.ofSorted? (L := L) d data = some (Code.ofSorted d data hdT) := Code.ofSorted?_some
+  exact RulesCode.apply_exact hd (ofSorted_notFn h1) dat ((rel_ofSorted _).2 hdata) hf hci henc
 
 end
 

@@ -4,47 +4,47 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-structure QueryCode (L : Layout) {r c : Ty} (q : QueryV r c) where
+structure QueryCode (L : Layout) {d c : Ty} (q : QueryV d c) where
   validates : RulesCode L q.payload
-  resolve : Code L (Ty.fn [Ty.queryContext r c q.payload] q.result)
+  resolve : Code L (Ty.fn [Ty.queryContext d c q.payload] q.result)
 
-structure QueryStructureFree {r c : Ty} (q : QueryV r c) : Prop where
-  data : r.isStructureFree = true
+structure QueryStructureFree {d c : Ty} (q : QueryV d c) : Prop where
+  data : d.isStructureFree = true
   caller : c.isStructureFree = true
   payload : q.payload.isStructureFree = true
   result : q.result.isStructureFree = true
 
-theorem _root_.Tazuna.Ir.QueryV.structureFree {r c : Ty} (q : QueryV r c) : QueryStructureFree q := by
+theorem _root_.Tazuna.Ir.QueryV.structureFree {d c : Ty} (q : QueryV d c) : QueryStructureFree q := by
   have h := q.resolve.ht
   simp only [Ty.queryContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   refine ⟨?_, ?_, ?_, ?_⟩ <;> simp_all
 
 section
-variable {r c : Ty} {q : QueryV r c} (hd : QueryStructureFree q)
+variable {d c : Ty} {q : QueryV d c} (hd : QueryStructureFree q)
 include hd
 
 theorem QueryStructureFree.origin : (Ty.origin c).isStructureFree = true := by
   simp [Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.caller]
-theorem QueryStructureFree.context : (Ty.queryContext r c q.payload).isStructureFree = true := by
+theorem QueryStructureFree.context : (Ty.queryContext d c q.payload).isStructureFree = true := by
   simp [Ty.queryContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.data, hd.payload, hd.caller]
-theorem QueryStructureFree.resolve : (Ty.fn [Ty.queryContext r c q.payload] q.result).isStructureFree = true := by
+theorem QueryStructureFree.resolve : (Ty.fn [Ty.queryContext d c q.payload] q.result).isStructureFree = true := by
   simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context, hd.result]
-theorem QueryStructureFree.contextArgs : (Ty.tuple [Ty.queryContext r c q.payload]).isStructureFree = true := by
+theorem QueryStructureFree.contextArgs : (Ty.tuple [Ty.queryContext d c q.payload]).isStructureFree = true := by
   simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context]
 
 end
 
-structure QueryCode.Rel (M : Model) (L : Layout) {r c : Ty} {q : QueryV r c} (qc : QueryCode L q) :
+structure QueryCode.Rel (M : Model) (L : Layout) {d c : Ty} {q : QueryV d c} (qc : QueryCode L q) :
     Prop where
   validates : RulesCode.Rel M L q.validates qc.validates
   resolve : Smt.Rel M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve
 
-def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode L q × Term .bool) := do
+def QueryCode.of (L : Layout) {d c : Ty} (q : QueryV d c) : Except EncodeGap (QueryCode L q × Term .bool) := do
   let (a, c1) ← RuleV.codes L q.validates
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
 
-theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q}
+theorem QueryCode.rel_of {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q}
     {cq : Term .bool} (h : QueryCode.of L q = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -52,7 +52,7 @@ theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {q
   have hc := (holds_andT _ _).1 hc
   exact ⟨RuleV.codes_rel h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
-theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {cq : Term .bool}
+theorem queryCode_exact {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {cq : Term .bool}
     (h : QueryCode.of L q = .ok (qc, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -60,16 +60,16 @@ theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc
   cases pure_ok.1 h
   rw [holds_andT, RuleV.codes_exact h1, (q.resolve.code_exact (M := M) h2).1]
 
-structure QueryEnv (L : Layout) {r c : Ty} (q : QueryV r c) where
+structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV d c) where
   code : QueryCode L q
   callers : List (Term (L.sort (Ty.origin c)))
 
-def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv L q × Term .bool) := do
+def QueryEnv.of (L : Layout) {d c : Ty} (q : QueryV d c) : Except EncodeGap (QueryEnv L q × Term .bool) := do
   let (qc, cq) ← QueryCode.of L q
   let ks ← need (.unencodable (.slots c)) (callerTerms L q.structureFree.origin q.callers)
   pure (⟨qc, ks⟩, cq)
 
-theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {ks : List (Term (L.sort (Ty.origin c)))} {cq : Term .bool}
+theorem QueryEnv.of_ok {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {ks : List (Term (L.sort (Ty.origin c)))} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (⟨qc, ks⟩, cq)) :
     QueryCode.of L q = .ok (qc, cq) ∧ callerTerms L q.structureFree.origin q.callers = some ks := by
   obtain ⟨⟨qc', cq'⟩, h1, h⟩ := bind_ok.1 h
@@ -77,7 +77,7 @@ theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode 
   cases pure_ok.1 h
   exact ⟨h1, need_ok.1 h2⟩
 
-theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {cq : Term .bool}
+theorem queryEnv_exact {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {qe : QueryEnv L q} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (qe, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨qc, ks⟩ := qe

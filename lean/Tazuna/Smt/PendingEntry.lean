@@ -136,7 +136,7 @@ theorem owner_eq {key : ExternalKey} {r : ExternalRequestV e} {vals : List Val} 
   subst h1 h2 h3 h4
   rfl
 
-theorem machineKey_rel {r e : Ty} (m : MachineV r e) (k : m.key.den0) {zk : Val}
+theorem machineKey_rel {d e : Ty} (m : MachineV d e) (k : m.key.den0) {zk : Val}
     (hzk : RelV L m.key (Ty.up _ m.key_isStructureFree k) zk) {dk nk : Nat} (hdk : L.find? (.tuple [m.key]) = some (dk, nk)) :
     RelStructureFree L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
   ⟨dk, nk, [zk], hdk, rfl, zk, [], rfl, relV_up _ _ _ _ hzk, rfl⟩

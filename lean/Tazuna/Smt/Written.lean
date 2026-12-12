@@ -92,7 +92,7 @@ def dataT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
     | none => tt
   | t, x => capT L w.maxItems t x
 
-def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
+def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV d e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
       | some (_, k, dt) => slotsCapT (w.machine m.name) k (slotsOf (L.dtOf m.table) dt k [L.sort m.key, L.sort m.state] x) fun ys =>
@@ -355,7 +355,7 @@ theorem dataT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.
   | .point _, x, y, h | .span, x, y, h | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h
   | .param _, x, y, h => capT_iff w.maxItems _ x y h
 
-theorem instancesOf_all {r e : Ty} (m : MachineV r e) (tbl : m.table.den0)
+theorem instancesOf_all {d e : Ty} (m : MachineV d e) (tbl : m.table.den0)
     (Q : m.key.den0 → m.state.den0 → Bool) :
     (instancesOf m tbl).length = tbl.1.length ∧
       ((instancesOf m tbl).all (fun i => Q i.key i.state) = true ↔ ∀ e ∈ tbl.1, Q e.1 e.2 = true) := by

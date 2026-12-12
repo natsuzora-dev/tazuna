@@ -108,7 +108,7 @@ def encodePending (shs : List (PendingShape e)) (pending : Term (L.sort (pending
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
 
 def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Requester × RequestV e) × Nat)
     (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Prop :=
@@ -117,7 +117,7 @@ def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDecl
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
 
 theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List α} {sv tv : List (Bool × List Val)}
     (h1 : Holds2 E ys sv) (h2 : Holds2 E zs tv) : Holds2 E (ys ++ zs) (sv ++ tv) := by
@@ -311,7 +311,7 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     ((congrArg (fun l : List (RequestV e) => Holds2 (EBag L (.dsl .request [e])) l sv2) hqd).mpr hh2) hq
   exact ⟨by simpa using r1, r2, o1, o2⟩
 
-theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
+theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV d e) (me : MachineEnv L m)
     {α : Type}
     (κ : α → m.key.den0) (F : α → List (RequestV e)) (w : StartSlot L m) :
     CountOk M L m κ F (fun a => (Step.externalRequests (sentList m κ F a)).length) w (Term.share (sizeT (startSplit L me w).1)) ∧
@@ -343,7 +343,7 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
     show _ = Val.int ((Step.queuedOf (sentList m κ F a)).length : Int)
     rw [hqd]; simpa using (hsz hf (xs := F a) fun _ => hz.2 ▸ hl).2
 
-def StartSlots (M : Model) (L : Layout) (once : Bool) (m : MachineV r e) (starts : List (StartSlot L m))
+def StartSlots (M : Model) (L : Layout) (once : Bool) (m : MachineV d e) (starts : List (StartSlot L m))
     (reqs : List (Requester × RequestV e)) : Prop :=
   ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (RequestV e)) (E items : List α)
     (svX : List (Bool × List Val)), SlotsDen M (starts.map StartSlot.slot) svX ∧
@@ -351,7 +351,7 @@ def StartSlots (M : Model) (L : Layout) (once : Bool) (m : MachineV r e) (starts
     (once = true → items.Pairwise fun a b => F a = [] ∨ F b = []) ∧ reqs = items.flatMap (sentList m κ F)
 
 def StartsRel (M : Model) (L : Layout) (once : Bool) :
-    (ms : List (MachineV r e)) → PerMachine (fun m => List (StartSlot L m)) ms →
+    (ms : List (MachineV d e)) → PerMachine (fun m => List (StartSlot L m)) ms →
     PerMachine (fun _ => List (Requester × RequestV e)) ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons st sts, .cons reqs reqss => StartSlots M L once m st reqs ∧ StartsRel M L once ms sts reqss
@@ -388,7 +388,7 @@ theorem machines_starts {v : ServiceV} (dat : v.data.den0) (tnow : Int) (ev : v.
 
 section
 variable {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P)
-  {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) (m : MachineV r e) {os : Owners L e ds} {js : List (Option Nat)}
+  {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) (m : MachineV d e) {os : Owners L e ds} {js : List (Option Nat)}
   (hjs : shapeIdxs shs os ⟨[m.key], .machine m.name m.key⟩ = js) (me : MachineEnv L m)
   {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
 include hP hshs hjs
@@ -446,7 +446,7 @@ theorem sumT_zero : (ts : List (Term .int)) → (∀ t ∈ ts, t.denote M = .int
     simp only [sumT, Term.denote, h t List.mem_cons_self, sumT_zero ts fun u hu => h u (List.mem_cons_of_mem _ hu), Val.toInt]
     rfl
 
-theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
+theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV d e) (me : MachineEnv L m)
     {α : Type}
     (κ : α → m.key.den0) (F : α → List (RequestV e)) {st : List (StartSlot L m)} {svX : List (Bool × List Val)} {E : List α}
     (hX : SlotsDen M (st.map StartSlot.slot) svX) (hh : Holds2 (EList (L := L) m κ F) E svX) :
@@ -464,7 +464,7 @@ theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : Mac
     rw [← hO]; exact h0.symm
   · exact hO
 
-theorem ranked_perm (m : MachineV r e) {α β : Type} (κ : α → m.key.den0) {E items : List α} (hEp : E.Perm items)
+theorem ranked_perm (m : MachineV d e) {α β : Type} (κ : α → m.key.den0) {E items : List α} (hEp : E.Perm items)
     (hks : items.Pairwise fun a b => Ty.cmp m.key (κ a) (κ b) = .lt) (H : α → List β) (n0 : Nat) :
     (E.flatMap fun a => (H a).zipIdx (n0 + (E.map fun b => if Ty.cmp m.key (κ b) (κ a) = .lt then (H b).length
       else 0).sum)).Perm ((items.flatMap H).zipIdx n0) := by
@@ -493,7 +493,7 @@ theorem length_flatMap' {α β : Type} (H : α → List β) (l : List α) : (l.f
 theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
     (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
+    (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (reqss : PerMachine (fun _ => List (Requester × RequestV e)) ms) → StartsRel M L false ms sts reqss →
     (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term .int} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →

@@ -37,7 +37,7 @@ theorem mapM_keys {σ α γ : Type} (key : α → String) (f : α → StateM σ 
     simp only [List.mapM_cons, StateT.run_bind, StateT.run_pure, List.map_cons] at this ⊢
     rw [← hf x s, ← this]; rfl
 
-def machineWire {r e : Ty} (x : (m : MachineV r e) × Instances m) : Show (String × CanonicalWire) := do
+def machineWire {d e : Ty} (x : (m : MachineV d e) × Instances m) : Show (String × CanonicalWire) := do
   let is ← x.2.1.mapM fun i => do
     pure (CanonicalWire.obj [("key", ← wireOf x.1.key i.key), ("state", ← wireOf x.1.state i.state)] (by simp))
   pure (x.1.name, .arr is)

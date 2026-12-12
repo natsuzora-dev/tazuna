@@ -544,23 +544,23 @@ theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x y : OwnRequestV e} :
   ⟨.own, fun h => by cases h; assumption⟩
 
 section Self
-variable (R : ValRen) {r e c : Ty}
+variable (R : ValRen) {d e c : Ty}
 
 /-- Each rule's function relates to itself. -/
 def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
 
-structure CommandV.Self (x : CommandV r e c) : Prop where
+structure CommandV.Self (x : CommandV d e c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
   validates : RuleV.Self R x.validates
   decide : Fun.Rel R x.decide x.decide
   ensures : RuleV.Self R x.ensures
 
-structure QueryV.Self (x : QueryV r c) : Prop where
+structure QueryV.Self (x : QueryV d c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
   validates : RuleV.Self R x.validates
   resolve : Fun.Rel R x.resolve x.resolve
 
-structure MachineV.Self (m : MachineV r e) : Prop where
+structure MachineV.Self (m : MachineV d e) : Prop where
   instances : Fun.Rel R m.instances m.instances
   on : Fun.Rel R m.on m.on
   timer : ∀ t ∈ m.timers, Fun.Rel R t.due t.due
@@ -568,9 +568,9 @@ structure MachineV.Self (m : MachineV r e) : Prop where
   entry : Ty.rel0 R (.tuple m.entry.Γ) m.entry.env m.entry.env
   invariants : RuleV.Self R m.invariants
 
-def ReactionV.Self (x : ReactionV r e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
+def ReactionV.Self (x : ReactionV d e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
 
-structure DeadlineV.Self (x : DeadlineV r e) : Prop where
+structure DeadlineV.Self (x : DeadlineV d e) : Prop where
   after : Fun.Rel R x.after x.after
   then_ : Fun.Rel R x.then_ x.then_
   at_ : Fun.Rel R x.at_ x.at_
@@ -580,7 +580,7 @@ structure DeadlineV.Self (x : DeadlineV r e) : Prop where
 request took from the query's handle value, and `Dsl.relV` relates that value's `holds` (its `.externalQuery` case),
 which `ExternalRequestV.Rel` then keeps related in the pending entry. A declaration itself is read only for its name, owner and
 types (`Declares`, `ExternalRequestV.ownerIn_rel`). -/
-def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
+def DeclaredV.Self {d e c : Ty} : DeclaredV d e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
   | .externalCommand .. | .externalQuery .. | .topic .. => True
@@ -602,7 +602,7 @@ abbrev ServiceV.Self (v : ServiceV) : Prop := ServiceOf.Self R (·.toSubscriptio
 
 end Self
 
-def TimersV.Rel (R : ValRen) {k s r : Ty} (x y : Option (TimersV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
+def TimersV.Rel (R : ValRen) {k s d : Ty} (x y : Option (TimersV k s d)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
 
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
 related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,

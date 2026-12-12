@@ -58,7 +58,7 @@ theorem serviceCode_like {v : ServiceV} {fin : ServiceCode L v} (h : ServiceCode
   obtain ⟨h1, h2⟩ := ServiceCode.of_ok h
   exact ⟨closure_self _ h1, ruleCodes_like _ _ _ h2⟩
 
-structure CommandLike {r e c : Ty} {x : CommandV r e c} (cc : CommandCode L x) : Prop where
+structure CommandLike {d e c : Ty} {x : CommandV d e c} (cc : CommandCode L x) : Prop where
   validates : RulesLike cc.validates
   decide : Like _ cc.decide cc.decide
   ensures : RulesLike cc.ensures
@@ -80,7 +80,7 @@ theorem queryCode_like {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {k : Ter
   cases pure_ok.1 h
   exact ⟨ruleCodes_like _ _ _ h1, closure_self _ h2⟩
 
-theorem reactCode_like {r e : Ty} {m : MachineV r e} {rc : ReactCode L m} {k : Term .bool}
+theorem reactCode_like {d e : Ty} {m : MachineV d e} {rc : ReactCode L m} {k : Term .bool}
     (h : ReactCode.of L m = .ok (rc, k)) :
     Like _ rc.instances rc.instances ∧ Like _ rc.on rc.on ∧ Like _ rc.entry rc.entry := by
   simp only [ReactCode.of] at h
@@ -90,7 +90,7 @@ theorem reactCode_like {r e : Ty} {m : MachineV r e} {rc : ReactCode L m} {k : T
   cases pure_ok.1 h
   exact ⟨closure_self _ h1, closure_self _ h2, closure_self _ h3⟩
 
-theorem timerCode_like {r e : Ty} {m : MachineV r e} {tc : Code L _} {k : Term .bool}
+theorem timerCode_like {d e : Ty} {m : MachineV d e} {tc : Code L _} {k : Term .bool}
     (h : m.timerCode L = .ok (tc, k)) : Like _ tc tc := by
   unfold MachineV.timerCode at h
   split at h
@@ -123,9 +123,9 @@ theorem fwd_encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {d e : Ty}
 
-theorem fwd_hitAt (m : MachineV r e) (hk : m.key.termCoded = true) (kc kc' : Code L m.key) (sl sl' : InstanceSlot L m) :
+theorem fwd_hitAt (m : MachineV d e) (hk : m.key.termCoded = true) (kc kc' : Code L m.key) (sl sl' : InstanceSlot L m) :
     Fwd (fun _ _ => True) (hitAt L m hk kc sl) (hitAt L m hk kc' sl') := by
   obtain ⟨_, _, _⟩ := sl
   obtain ⟨_, _, _⟩ := sl'
@@ -147,10 +147,10 @@ theorem fwd_firstSlots (t : Ty) (ht : t.termCoded = true) : (S S' : List (Slot [
     · exact fwd_bind (fwd_firstSlots t ht S S' (by simpa using h) _ _ (by simp [hp])) fun _ _ hl =>
         fwd_ok (by simp [hl])
 
-theorem fwd_reactAt (m : MachineV r e) (hk : m.key.termCoded = true) {rc : ReactCode L m}
+theorem fwd_reactAt (m : MachineV d e) (hk : m.key.termCoded = true) {rc : ReactCode L m}
     (hon : Like _ rc.on rc.on) (hfx : Like _ rc.entry rc.entry) (N : Found L (Ty.next m.state))
     {So So' : List (InstanceSlot L m)} (hSo : So.length = So'.length) (init dflt : Term (L.sort m.state))
-    (nilT : Term (L.sort (.list (.dsl .request [e])))) {data data' : Term (L.sort r)} {now now' : Term .int}
+    (nilT : Term (L.sort (.list (.dsl .request [e])))) {data data' : Term (L.sort d)} {now now' : Term .int}
     {evc evc' : Code L e} (hev : Like e evc evc') (p p' : Slot [L.sort m.key] × Term .bool) :
     Fwd (fun _ _ => True) (reactAt L m hk rc N So init dflt nilT data now evc p)
       (reactAt L m hk rc N So' init dflt nilT data' now' evc' p') := by
@@ -163,12 +163,12 @@ theorem fwd_reactAt (m : MachineV r e) (hk : m.key.termCoded = true) {rc : React
   exact fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => fwd_bind (hfx _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
-theorem fwd_encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
+theorem fwd_encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV d e) (me : MachineEnv L m)
     {rc : ReactCode L m} (hrc : Like _ rc.instances rc.instances ∧ Like _ rc.on rc.on ∧ Like _ rc.entry rc.entry)
-    (tbl tbl' : Term (L.sort m.table)) (data data' : Term (L.sort r))
+    (tbl tbl' : Term (L.sort m.table)) (data data' : Term (L.sort d))
     (now now' : Term .int) (ev ev' : Term (L.sort e)) :
-    Fwd (fun _ _ => True) (encodeReact L hr he m me rc tbl data now ev)
-      (encodeReact L hr he m me rc tbl' data' now' ev') := by
+    Fwd (fun _ _ => True) (encodeReact L hd he m me rc tbl data now ev)
+      (encodeReact L hd he m me rc tbl' data' now' ev') := by
   unfold encodeReact
   refine fwd_bind_same fun ⟨_, _⟩ => fwd_bind (hrc.1 _ _ ⟨like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind_same fun _ => ?_
@@ -178,30 +178,30 @@ theorem fwd_encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m :
       like_ofSorted a b) (forall2_true (by simp [List.length_zip, slotsOf, hl]))) fun _ _ _ => ?_
   exact fwd_ok trivial
 
-theorem fwd_encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
-    (tbl tbl' : Term (L.sort m.table)) (data data' : Term (L.sort r))
+theorem fwd_encodeMachine (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV d e) (me : MachineEnv L m)
+    (tbl tbl' : Term (L.sort m.table)) (data data' : Term (L.sort d))
     (now now' : Term .int) (ev ev' : Term (L.sort e)) :
-    Fwd (fun _ _ => True) (encodeMachine L hr he m me tbl data now ev)
-      (encodeMachine L hr he m me tbl' data' now' ev') := by
+    Fwd (fun _ _ => True) (encodeMachine L hd he m me tbl data now ev)
+      (encodeMachine L hd he m me tbl' data' now' ev') := by
   unfold encodeMachine
-  exact fwd_bind_eq fun ⟨_, _⟩ h => fwd_bind (fwd_encodeReact hr he m me (reactCode_like h) _ _ _ _ _ _ _ _)
+  exact fwd_bind_eq fun ⟨_, _⟩ h => fwd_bind (fwd_encodeReact hd he m me (reactCode_like h) _ _ _ _ _ _ _ _)
     fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
-    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs xs' : PerMachine (fun m => Term (L.sort m.table)) ms) → (data data' : Term (L.sort r)) →
+theorem fwd_encodeMachines (hd : d.termCoded = true) (he : e.termCoded = true) :
+    (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) →
+    (xs xs' : PerMachine (fun m => Term (L.sort m.table)) ms) → (data data' : Term (L.sort d)) →
     (now now' : Term .int) → (ev ev' : Term (L.sort e)) →
-    Fwd (fun _ _ => True) (encodeMachines L hr he ms mes xs data now ev)
-      (encodeMachines L hr he ms mes xs' data' now' ev')
+    Fwd (fun _ _ => True) (encodeMachines L hd he ms mes xs data now ev)
+      (encodeMachines L hd he ms mes xs' data' now' ev')
   | [], .nil, .nil, .nil, _, _, _, _, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, .cons x xs, .cons x' xs', data, data', now, now', ev, ev' => by
     simp only [encodeMachines]
-    exact fwd_bind (fwd_encodeMachine hr he m me x x' data data' now now' ev ev') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind (fwd_encodeMachines hr he ms mes xs xs' data data' now now' ev ev') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    exact fwd_bind (fwd_encodeMachine hd he m me x x' data data' now now' ev ev') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+      fwd_bind (fwd_encodeMachines hd he ms mes xs xs' data data' now now' ev ev') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
         fwd_ok trivial
 
 theorem fwd_encodeStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
+    (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts sts' : PerMachine (fun m => List (StartSlot L m)) ms) → (n n' q q' : Term .int) →
     Fwd (fun _ _ => True) (encodeStarts L shs os senv ms mes sts n q) (encodeStarts L shs os senv ms mes sts' n' q')
   | [], .nil, .nil, .nil, _, _, _, _ => fwd_ok trivial
@@ -211,8 +211,8 @@ theorem fwd_encodeStarts (shs : List (PendingShape e)) {ds : List (String × Ext
       fwd_bind (fwd_encodeStarts shs os senv ms mes sts sts' _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => fwd_ok trivial
 
 theorem fwd_reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
-    (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext r)) {evc evc' : Code L e} (hev : Like e evc evc') :
-    (xs : List (ReactionV r e)) → (n n' q q' : Term .int) →
+    (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext d)) {evc evc' : Code L e} (hev : Like e evc evc') :
+    (xs : List (ReactionV d e)) → (n n' q q' : Term .int) →
     Fwd (fun _ _ => True) (reactionSlots L shs os senv nl dt dU cx evc xs n q)
       (reactionSlots L shs os senv nl dt dU cx' evc' xs n' q')
   | [], _, _, _, _ => fwd_ok trivial
@@ -223,7 +223,7 @@ theorem fwd_reactionSlots (shs : List (PendingShape e)) {ds : List (String × Ex
       fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeReactions (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
-    (he : e.termCoded = true) (xs : List (ReactionV r e)) (data data' : Term (L.sort r)) (now now' : Term .int)
+    (he : e.termCoded = true) (xs : List (ReactionV d e)) (data data' : Term (L.sort d)) (now now' : Term .int)
     (ev ev' : Term (L.sort e)) (n n' q q' : Term .int) :
     Fwd (fun _ _ => True) (encodeReactions L shs os senv he xs data now ev n q)
       (encodeReactions L shs os senv he xs data' now' ev' n' q') := by
@@ -361,9 +361,9 @@ theorem fwd_encodeSettle (P : List AnySite) (live : Option (List SiteId)) (shs :
     refine fwd_bind (fwd_encodeOwnStep P live shs senv happ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     exact fwd_bind (fwd_encodeSettle P live shs senv happ dflt now now' f (k + 1) _ _ _ _) fun _ _ _ => fwd_ok trivial
 
-theorem fwd_encodeInstInvariants {r e : Ty} (m : MachineV r e) (me : MachineEnv L m)
-    {inv : RulesCode L (Ty.machineContext r m.key m.state)} (hinv : RulesLike inv) (tbl tbl' : Term (L.sort m.table))
-    (data data' : Term (L.sort r)) (now now' : Term .int) :
+theorem fwd_encodeInstInvariants {d e : Ty} (m : MachineV d e) (me : MachineEnv L m)
+    {inv : RulesCode L (Ty.machineContext d m.key m.state)} (hinv : RulesLike inv) (tbl tbl' : Term (L.sort m.table))
+    (data data' : Term (L.sort d)) (now now' : Term .int) :
     Fwd (fun _ _ => True) (encodeInstInvariants L m me inv tbl data now)
       (encodeInstInvariants L m me inv tbl' data' now') := by
   unfold encodeInstInvariants
@@ -375,8 +375,8 @@ theorem fwd_encodeInstInvariants {r e : Ty} (m : MachineV r e) (me : MachineEnv 
   exact fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => fwd_bind (fwd_rulesApply (by exact trivial) hinv) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
-theorem fwd_encodeInstChecks {r e : Ty} : (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs xs' : PerMachine (fun m => Term (L.sort m.table)) ms) → (data data' : Term (L.sort r)) →
+theorem fwd_encodeInstChecks {d e : Ty} : (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) →
+    (xs xs' : PerMachine (fun m => Term (L.sort m.table)) ms) → (data data' : Term (L.sort d)) →
     (now now' : Term .int) →
     Fwd (fun _ _ => True) (encodeInstChecks L ms mes xs data now) (encodeInstChecks L ms mes xs' data' now')
   | [], .nil, .nil, .nil, _, _, _, _ => fwd_ok trivial
@@ -388,14 +388,14 @@ theorem fwd_encodeInstChecks {r e : Ty} : (ms : List (MachineV r e)) → (mes : 
     exact fwd_bind (fwd_encodeInstChecks ms mes xs xs' data data' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_ok trivial
 
-theorem fwd_instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) →
-    (data data' : Term (L.sort r)) →
-    Fwd (fun _ _ => True) (instFitsT L hr ms data) (instFitsT L hr ms data')
+theorem fwd_instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV d e)) →
+    (data data' : Term (L.sort d)) →
+    Fwd (fun _ _ => True) (instFitsT L hd ms data) (instFitsT L hd ms data')
   | [], _, _ => fwd_ok trivial
   | m :: ms, data, data' => by
     simp only [instFitsT]
     exact fwd_bind_eq fun ⟨_, _⟩ hic => fwd_bind (closure_self _ hic _ _ ⟨like_ofSorted, trivial⟩)
-      fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind (fwd_instFitsT hr ms data data') fun _ _ _ => fwd_ok trivial
+      fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind (fwd_instFitsT hd ms data data') fun _ _ _ => fwd_ok trivial
 
 theorem fwd_encodeFinish (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs)
@@ -424,7 +424,7 @@ theorem commandEnv_like {x : CommandV v.data v.event v.caller} {ce : CommandEnv 
   obtain ⟨cc, ks⟩ := ce
   exact commandCode_like (CommandEnv.of_ok h).1
 
-theorem queryEnv_like {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {k : Term .bool}
+theorem queryEnv_like {d c : Ty} {q : QueryV d c} {qe : QueryEnv L q} {k : Term .bool}
     (h : QueryEnv.of L q = .ok (qe, k)) : RulesLike qe.code.validates ∧ Like _ qe.code.resolve qe.code.resolve := by
   simp only [QueryEnv.of] at h
   obtain ⟨⟨qc, cq⟩, h1, h⟩ := bind_ok.1 h
@@ -495,15 +495,15 @@ theorem fwd_encodeEvent (P : List AnySite) (live : Option (List SiteId)) (shs : 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {d e : Ty}
 
-def SameLens {β : MachineV r e → Type} : {ms : List (MachineV r e)} → PerMachine (fun m => List (β m)) ms →
+def SameLens {β : MachineV d e → Type} : {ms : List (MachineV d e)} → PerMachine (fun m => List (β m)) ms →
     PerMachine (fun m => List (β m)) ms → Prop
   | [], .nil, .nil => True
   | _ :: _, .cons a as, .cons b bs => a.length = b.length ∧ SameLens as bs
 
-theorem fwd_encodeTimers (m : MachineV r e) (me : MachineEnv L m) {tc : Code L _} (htc : Like _ tc tc)
-    (tbl tbl' : Term (L.sort m.table)) (data data' : Term (L.sort r)) :
+theorem fwd_encodeTimers (m : MachineV d e) (me : MachineEnv L m) {tc : Code L _} (htc : Like _ tc tc)
+    (tbl tbl' : Term (L.sort m.table)) (data data' : Term (L.sort d)) :
     Fwd (fun a b => a.1.length = b.1.length) (encodeTimers L m me tc tbl data) (encodeTimers L m me tc tbl' data') := by
   unfold encodeTimers
   refine fwd_bind (fwd_mapM (R := fun _ _ => True) (R' := fun _ _ => True) (fun a b _ => ?_)
@@ -514,8 +514,8 @@ theorem fwd_encodeTimers (m : MachineV r e) (me : MachineEnv L m) {tc : Code L _
   exact fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => fwd_bind (htc _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
-theorem fwd_timersAll : (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs xs' : PerMachine (fun m => Term (L.sort m.table)) ms) → (data data' : Term (L.sort r)) →
+theorem fwd_timersAll : (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) →
+    (xs xs' : PerMachine (fun m => Term (L.sort m.table)) ms) → (data data' : Term (L.sort d)) →
     Fwd (fun a b => SameLens a.1 b.1) (timersAll L ms mes xs data) (timersAll L ms mes xs' data')
   | [], .nil, .nil, .nil, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, .cons x xs, .cons x' xs', data, data' => by
@@ -524,9 +524,9 @@ theorem fwd_timersAll : (ms : List (MachineV r e)) → (mes : PerMachine (Machin
     exact fwd_bind (fwd_encodeTimers m me (timerCode_like htc) x x' data data') fun ⟨_, _⟩ ⟨_, _⟩ h1 =>
       fwd_bind (fwd_timersAll ms mes xs xs' data data') fun ⟨_, _⟩ ⟨_, _⟩ h2 => fwd_ok ⟨h1, h2⟩
 
-theorem fwd_encodeFire (m : MachineV r e) (me : MachineEnv L m) {fx : Code L _} (hfx : Like _ fx fx)
+theorem fwd_encodeFire (m : MachineV d e) (me : MachineEnv L m) {fx : Code L _} (hfx : Like _ fx fx)
     {St St' : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))} (hSt : St.length = St'.length)
-    (kc? : Option (Code L m.key)) (data data' : Term (L.sort r)) (now now' : Term .int) :
+    (kc? : Option (Code L m.key)) (data data' : Term (L.sort d)) (now now' : Term .int) :
     Fwd (fun _ _ => True) (encodeFire L m me fx St kc? data now) (encodeFire L m me fx St' kc? data' now') := by
   unfold encodeFire
   refine fwd_bind_same fun ⟨_, _⟩ => fwd_bind (fwd_mapM (R := fun _ _ => True) (R' := fun _ _ => True)
@@ -541,10 +541,10 @@ theorem fwd_encodeFire (m : MachineV r e) (me : MachineEnv L m) {fx : Code L _} 
   · exact fwd_ok trivial
   · exact fwd_bind fwd_eqCode fun _ _ _ => fwd_ok trivial
 
-theorem fwd_encodeFires : (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
+theorem fwd_encodeFires : (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (tmss tmss' : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms) →
     SameLens tmss tmss' → (tm : Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))) →
-    (data data' : Term (L.sort r)) → (now now' : Term .int) →
+    (data data' : Term (L.sort d)) → (now now' : Term .int) →
     Fwd (fun _ _ => True) (encodeFires L ms mes tmss tm data now) (encodeFires L ms mes tmss' tm data' now')
   | [], .nil, .nil, .nil, _, _, _, _, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, .cons St tmss, .cons St' tmss', ⟨hl, hs⟩, tm, data, data', now, now' => by

@@ -38,32 +38,32 @@ def RequestV.Reach {e : Ty} : RequestV e → Prop
 /-- Each rule's function is a record of `P`. -/
 def RuleV.Reach {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
 
-structure CommandV.Reach {r e c : Ty} (x : CommandV r e c) : Prop where
+structure CommandV.Reach {d e c : Ty} (x : CommandV d e c) : Prop where
   validates : RuleV.Reach P x.validates
   decide : x.decide.asSite ∈ P
   ensures : RuleV.Reach P x.ensures
 
-structure QueryV.Reach {r c : Ty} (x : QueryV r c) : Prop where
+structure QueryV.Reach {d c : Ty} (x : QueryV d c) : Prop where
   validates : RuleV.Reach P x.validates
   resolve : x.resolve.asSite ∈ P
 
-def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
+def DeclaredV.Reach {d e c : Ty} : DeclaredV d e c → Prop
   | .command x => x.Reach P
   | .query x => x.Reach P
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
-def TimersV.Reach {k s r : Ty} (x : Option (TimersV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
+def TimersV.Reach {k s d : Ty} (x : Option (TimersV k s d)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 
-structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
+structure MachineV.Reach {d e : Ty} (m : MachineV d e) : Prop where
   entry : m.entry.Reach P
   instances : m.instances.asSite ∈ P
   on : m.on.asSite ∈ P
   timer : TimersV.Reach P m.timers
   invariants : RuleV.Reach P m.invariants
 
-def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P
+def ReactionV.Reach {d e : Ty} (x : ReactionV d e) : Prop := x.react.Reach P
 
-structure DeadlineV.Reach {r e : Ty} (x : DeadlineV r e) : Prop where
+structure DeadlineV.Reach {d e : Ty} (x : DeadlineV d e) : Prop where
   after : x.after.asSite ∈ P
   then_ : x.then_.asSite ∈ P
   at_ : x.at_.asSite ∈ P
@@ -83,11 +83,11 @@ abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s =>
 
 abbrev ServiceV.Reach (v : ServiceV) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
 
-def CollectionV.Reach {r : Ty} : CollectionV r → Prop
+def CollectionV.Reach {d : Ty} : CollectionV d → Prop
   | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
   | .instances .. => True
 
-theorem BoundV.ofField_reach {r : Ty} {most : Int} {place : SpecPlace} : {c : Ty} → {f : Fun (Ty.fn [r] c)} →
+theorem BoundV.ofField_reach {d : Ty} {most : Int} {place : SpecPlace} : {c : Ty} → {f : Fun (Ty.fn [d] c)} →
     f.asSite ∈ P → ∀ b ∈ (BoundV.ofField most place c f).getRight?, b.of.Reach P := by
   intro c f hf b hb
   cases c <;> simp only [BoundV.ofField, Sum.getRight?_inl, Sum.getRight?_inr, Option.mem_def, reduceCtorEq,
@@ -589,11 +589,11 @@ theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (hu
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
     (reach_isStructureFree P (.tuple f.Γ) f.source.hΓ _) _ (reach_isStructureFree P (.tuple ps) f.hps _)
 
-theorem MachineV.reach_entryAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
-    (st : m.state.den0) (data : r.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, req.Reach P :=
+theorem MachineV.reach_entryAt {d e : Ty} (m : MachineV d e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
+    (st : m.state.den0) (data : d.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, req.Reach P :=
   RequestFun.reach_apply P m.entry hm (.inl (data, key, st, now, ()), ())
 
-theorem ReactionV.reach_requestsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (data : r.den0)
+theorem ReactionV.reach_requestsAt {d e : Ty} (x : ReactionV d e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (data : d.den0)
     (now : Int) : ∀ req ∈ x.requestsAt ev data now, req.Reach P :=
   RequestFun.reach_apply P x.react hx ((.inl (data, now, ()), ev, ()))
 

@@ -338,16 +338,16 @@ theorem IdFacts.of {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant
   exact this.1
 
 /-- Every key of the machines' instances holds only ids of `I`. -/
-def KeysIn (I : IdV → Prop) {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → Prop
+def KeysIn (I : IdV → Prop) {d e : Ty} : {ms : List (MachineV d e)} → Machines ms → Prop
   | _, .nil => True
   | _, .cons insts rest => (∀ i ∈ insts.1, ∀ id ∈ leavesIn idLeaf _ i.key, I id) ∧ KeysIn I rest
 
-theorem KeysIn.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {r e : Ty} :
-    {ms : List (MachineV r e)} → {l : Machines ms} → KeysIn I l → KeysIn J l
+theorem KeysIn.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {d e : Ty} :
+    {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn I l → KeysIn J l
   | _, .nil, _ => trivial
   | _, .cons _ _, hk => ⟨fun i hi id hid => h _ (hk.1 i hi id hid), KeysIn.mono h hk.2⟩
 
-theorem KeysIn.get {r e : Ty} : {ms : List (MachineV r e)} → {l : Machines ms} → KeysIn I l → (j : Fin ms.length) →
+theorem KeysIn.get {d e : Ty} : {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn I l → (j : Fin ms.length) →
     ∀ i ∈ l.get j, ∀ id ∈ leavesIn idLeaf _ i.key, I id
   | _ :: _, .cons _ _, hk, ⟨0, _⟩ => hk.1
   | _ :: _, .cons _ _, hk, ⟨j + 1, h⟩ => KeysIn.get hk.2 ⟨j, Nat.lt_of_succ_lt_succ h⟩
@@ -362,10 +362,10 @@ theorem StateIds.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {s : State v} 
   ⟨fun i hi => h _ (hs.data i hi), hs.sources, hs.keys.mono h⟩
 
 /-- The keys a machine's instances function gives at the data. -/
-abbrev instanceKeys {r e : Ty} (m : MachineV r e) (data : r.den0) : List m.key.den0 := m.instances.fn (data, ())
+abbrev instanceKeys {d e : Ty} (m : MachineV d e) (data : d.den0) : List m.key.den0 := m.instances.fn (data, ())
 
-theorem reactMachines_keys {r e : Ty} {data : r.den0} {now : Int} {ev : e.den0} :
-    {ms : List (MachineV r e)} →
+theorem reactMachines_keys {d e : Ty} {data : d.den0} {now : Int} {ev : e.den0} :
+    {ms : List (MachineV d e)} →
     (∀ m ∈ ms, ∀ k ∈ instanceKeys m data, ∀ id ∈ leavesIn idLeaf m.key k, I id) →
     (l : Machines ms) → KeysIn I (reactMachines data now ev l).1
   | [], _, .nil => trivial
@@ -399,14 +399,14 @@ theorem StateIds.congr {s s' : State v} (hs : StateIds I s) (hr : s'.data = s.da
   obtain ⟨h1, h2, h3⟩ := hs
   exact ⟨hr ▸ h1, hr ▸ h2, hm ▸ h3⟩
 
-theorem keys_of_map {r e : Ty} {m : MachineV r e} {P : m.key.den0 → Prop} {l l' : List (Instance m)}
+theorem keys_of_map {d e : Ty} {m : MachineV d e} {P : m.key.den0 → Prop} {l l' : List (Instance m)}
     (h : l'.map (·.key) = l.map (·.key)) (hk : ∀ i ∈ l, P i.key) : ∀ i ∈ l', P i.key := by
   intro i hi
   have : i.key ∈ l.map (·.key) := h ▸ List.mem_map_of_mem hi
   obtain ⟨i', hi', he⟩ := List.mem_map.1 this
   exact he ▸ hk i' hi'
 
-theorem fireAt_keys {r e : Ty} {data : r.den0} {now : Int} : {ms : List (MachineV r e)} → (j : Fin ms.length) →
+theorem fireAt_keys {d e : Ty} {data : d.den0} {now : Int} : {ms : List (MachineV d e)} → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (l : Machines ms) → {x : Machines ms × List (Requester × RequestV e)} →
     fireAt data now j k l = some x → KeysIn I l → KeysIn I x.1
   | _ :: _, ⟨0, _⟩, k, .cons insts rest, x, h, hk => by
@@ -574,8 +574,8 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
     obtain ⟨s', reqs, -, hfire, rfl⟩ := hst
     exact hfin [] _ ((AccIds.init s' (fire_ids hfire hs)).start _ _) rfl (fun _ => rfl) _ hhalt
 
-theorem KeysIn.mono_on {J K : IdV → Prop} {r e : Ty} :
-    {ms : List (MachineV r e)} → {l : Machines ms} → KeysIn J l → (∀ i, J i → i ∈ machineLeaves idLeaf l → K i) →
+theorem KeysIn.mono_on {J K : IdV → Prop} {d e : Ty} :
+    {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn J l → (∀ i, J i → i ∈ machineLeaves idLeaf l → K i) →
     KeysIn K l
   | _, .nil, _, _ => trivial
   | _, .cons insts rest, hk, h => by
@@ -591,7 +591,7 @@ theorem StateIds.mono_on {J K : IdV → Prop} {s : State v} (hs : StateIds J s)
   ⟨fun i hi => h i (hs.data i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.sources,
     hs.keys.mono_on fun i hi hm => h i hi (List.mem_append_left _ (List.mem_append_right _ hm))⟩
 
-theorem keysIn_init {r e : Ty} : (ms : List (MachineV r e)) →
+theorem keysIn_init {d e : Ty} : (ms : List (MachineV d e)) →
     KeysIn I (PerMachine.ofFn (fun m => (⟨[], .nil⟩ : Instances m)) ms)
   | [] => trivial
   | _ :: ms => ⟨fun _ hi => (nomatch hi), keysIn_init ms⟩

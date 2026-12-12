@@ -248,7 +248,7 @@ theorem fireAt_untimed (data : r.den0) (now : Int) : {ms : List (MachineV r e)} 
   | _ :: ms, ⟨j + 1, h⟩, hm, k, .cons insts rest => by
     simp only [fireAt, fireAt_untimed data now ⟨j, Nat.lt_of_succ_lt_succ h⟩ hm k rest, Option.map_none]
 
-def Machines.get {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → (j : Fin ms.length) → List (Instance (ms.get j))
+def Machines.get {d e : Ty} : {ms : List (MachineV d e)} → Machines ms → (j : Fin ms.length) → List (Instance (ms.get j))
   | _, .cons insts _, ⟨0, _⟩ => insts.1
   | _, .cons _ rest, ⟨j + 1, h⟩ => Machines.get rest ⟨j, Nat.lt_of_succ_lt_succ h⟩
 

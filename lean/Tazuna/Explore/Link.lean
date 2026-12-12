@@ -132,8 +132,8 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
   · exact funKey_read hP hR hsh hp.onResponse.1 hq.onResponse.1 hp.onResponse.2 (fun c h => hx c (.inr h))
       (fun c h => hy c (.inr h)) hon
 
-theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV r e)} →
+theorem machines_read {d e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
+    (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV d e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (xs ys : Machines ms) →
     (∀ x ∈ xs.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, A c) →
     (∀ x ∈ ys.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, B c) →

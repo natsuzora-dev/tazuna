@@ -4,31 +4,31 @@ import Tazuna.Semantics.PendingInv
 namespace Tazuna.Ir
 
 section
-variable (T : List TypeDecl) {r e : Ty}
+variable (T : List TypeDecl) {d e : Ty}
 
-theorem instancesOk_iff_keys (m : MachineV r e) (insts : List (Step.Instance m)) :
+theorem instancesOk_iff_keys (m : MachineV d e) (insts : List (Step.Instance m)) :
     InstancesOk m insts ↔ (insts.map (·.key)).Pairwise (fun a b => (Ty.cmp m.key a b).isLE = true) := by
   unfold InstancesOk keyLE
   simp only [List.pairwise_map]
 
-theorem instancesOk_keys (m : MachineV r e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key))
+theorem instancesOk_keys (m : MachineV d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key))
     (hl : InstancesOk m l) : InstancesOk m l' := by
   rw [instancesOk_iff_keys] at hl ⊢; rw [h]; exact hl
 
-theorem instancesOk_of_lt (m : MachineV r e) {insts : List (Step.Instance m)}
+theorem instancesOk_of_lt (m : MachineV d e) {insts : List (Step.Instance m)}
     (h : (insts.map (·.key)).Pairwise fun a b => Ty.cmp m.key a b = .lt) : InstancesOk m insts := by
   rw [instancesOk_iff_keys]
   exact h.imp fun h => by simp [h]
 
-def MachineV.keysAt (m : MachineV r e) (data : r.den0) : List m.key.den0 :=
+def MachineV.keysAt (m : MachineV d e) (data : d.den0) : List m.key.den0 :=
   Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (data, ())))
 
-theorem erls_of_keys (m : MachineV r e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key)) :
+theorem erls_of_keys (m : MachineV d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key)) :
     l'.map (fun i => Ty.erl m.key i.key) = l.map (fun i => Ty.erl m.key i.key) := by
   have := congrArg (List.map (Ty.erl m.key)) h
   simpa [List.map_map, Function.comp_def] using this
 
-theorem machineStep_ok (data : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (ho : m.key.ordered = true)
+theorem machineStep_ok (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV d e) (ho : m.key.ordered = true)
     (insts : Step.Instances m) : InstancesOk m (Step.machineStep data now ev m insts).1.1 := by
   apply instancesOk_of_lt m
   simp only [Step.machineStep, List.map_map]
@@ -37,7 +37,7 @@ theorem machineStep_ok (data : r.den0) (now : Int) (ev : e.den0) (m : MachineV r
   simp only [Function.comp_def, Ty.cmp] at hab ⊢
   rw [Step.reactKey_fst_key, Step.reactKey_fst_key]; exact hab
 
-theorem machineStep_erls (data : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e)
+theorem machineStep_erls (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV d e)
     (insts : Step.Instances m) :
     (Step.machineStep data now ev m insts).1.1.map (fun i => Ty.erl m.key i.key) =
       (m.keysAt data).map (Ty.erl m.key) := by

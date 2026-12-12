@@ -73,7 +73,7 @@ theorem embedFields_of_relFieldVs : (ts : List (Field Ty)) → Ty.embeddableFiel
     simp [embedFields, ha, hb]
 end
 
-theorem instEntries_instOf {r e : Ty} (m : MachineV r e) (l : List (m.key.den0 × m.state.den0)) :
+theorem instEntries_instOf {d e : Ty} (m : MachineV d e) (l : List (m.key.den0 × m.state.den0)) :
     instEntries m (l.map fun (k, x) => instOf m k x) = l := by
   simp only [instEntries, List.map_map]
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)

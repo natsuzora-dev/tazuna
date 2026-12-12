@@ -7,27 +7,27 @@ open Tazuna.Ir
 variable {tb : Nat}
 
 section
-variable (L : Layout) {r e : Ty}
+variable (L : Layout) {d e : Ty}
 
-def bagHasT (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (kc : Code L m.key) :
+def bagHasT (m : MachineV d e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (kc : Code L m.key) :
     Except EncodeGap (Term .bool) := do
   let eqs ← SB.mapM fun (f', x', ()) => do
     pure (Term.and f' (← eqCode L m.key (Code.ofSorted m.key x' hk) kc))
   pure (.not (allT (eqs.map .not)))
 
-def inBagAt (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstanceSlot L m) :
+def inBagAt (m : MachineV d e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstanceSlot L m) :
     Except EncodeGap (Term .bool) := do
   pure (.or (.not sl.flag) (← bagHasT L m hk SB (Code.ofSorted m.key sl.key hk)))
 
-def inTableAt (m : MachineV r e) (hk : m.key.termCoded = true) (So : List (InstanceSlot L m)) (sl : Slot [L.sort m.key]) :
+def inTableAt (m : MachineV d e) (hk : m.key.termCoded = true) (So : List (InstanceSlot L m)) (sl : Slot [L.sort m.key]) :
     Except EncodeGap (Term .bool) := do
   let hits ← So.mapM (hitAt L m hk (Code.ofSorted m.key sl.2.1 hk))
   pure (.or (.not sl.1) (anyT (hits.map fun (f, h, _) => .and f h)))
 
-def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = true) (tbl : Term (L.sort m.table)) (data : Term (L.sort r)) :
+def shapeT (hd : d.termCoded = true) (m : MachineV d e) (hk : m.key.termCoded = true) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) :
     Except EncodeGap (Term .bool) := do
   let (ic, c1) ← m.instances.code L
-  let (bag, c0) ← ic (Code.ofSorted r data hr, ())
+  let (bag, c0) ← ic (Code.ofSorted d data hd, ())
   let (_, nb, dtb) ← collD L (.bag m.key) [m.key]
   let SB := slotsOf (L.dtOf (.bag m.key)) dtb nb [L.sort m.key] bag
   let (_, n, dt) ← collD L m.table [m.key, m.state]
@@ -36,13 +36,13 @@ def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = 
   let inTable ← SB.mapM (inTableAt L m hk So)
   pure (.ite (andT c1 c0) (allT (inBag ++ inTable)) tt)
 
-def shapesT (hr : r.termCoded = true) :
-    (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => Term (L.sort m.table)) ms → Term (L.sort r) →
+def shapesT (hd : d.termCoded = true) :
+    (ms : List (MachineV d e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => Term (L.sort m.table)) ms → Term (L.sort d) →
       Except EncodeGap (Term .bool)
   | [], _, .nil, _ => pure tt
   | m :: ms, hk, .cons x xs, data => do
-    pure (andT (← shapeT L hr m (hk m (by simp)) x data)
-      (← shapesT hr ms (fun m' h => hk m' (by simp [h])) xs data))
+    pure (andT (← shapeT L hd m (hk m (by simp)) x data)
+      (← shapesT hd ms (fun m' h => hk m' (by simp [h])) xs data))
 
 end
 
@@ -241,11 +241,11 @@ theorem shapes_holds {v : ServiceV} (dat : v.data.den0) {data : Term (L.sort v.d
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {d e : Ty}
 
-theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot tb L m) (hc : MachineCodes tb L P ds H m)
-    (tbl : Term (L.sort m.table)) (data : Term (L.sort r)) {hrT : r.termCoded = true} {hkT : m.key.termCoded = true} :
-    Sound tb (fun _ => True) (shapeT L hrT m hkT tbl data) := by
+theorem shapeT_sound (hL : SortedLayout L) {m : MachineV d e} (h : MachineGot tb L m) (hc : MachineCodes tb L P ds H m)
+    (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) {hdT : d.termCoded = true} {hkT : m.key.termCoded = true} :
+    Sound tb (fun _ => True) (shapeT L hdT m hkT tbl data) := by
   have hkey := avail_of_got h.key
   unfold shapeT
   refine sound_bind hc.instances fun ⟨ic, c1⟩ hin => ?_
@@ -264,9 +264,9 @@ theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot tb
     exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey) hkey.within) fun _ _ => trivial
 
 theorem shapesT_sound (hL : SortedLayout L) :
-    (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot tb L m ∧ MachineCodes tb L P ds H m) →
-    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (data : Term (L.sort r)) → {hrT : r.termCoded = true} →
-    {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound tb (fun _ => True) (shapesT L hrT ms hkT xs data)
+    (ms : List (MachineV d e)) → (∀ m ∈ ms, MachineGot tb L m ∧ MachineCodes tb L P ds H m) →
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (data : Term (L.sort d)) → {hdT : d.termCoded = true} →
+    {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound tb (fun _ => True) (shapesT L hdT ms hkT xs data)
   | [], _, .nil, _, _, _ => trivial
   | m :: ms, h, .cons x xs, data, _, _ => by
     simp only [shapesT]

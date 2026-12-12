@@ -125,7 +125,7 @@ theorem brokenT_of_mem {rules : List (String × Term .bool)} {r : String} (h : r
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
 
 theorem mem_instBroken {cs : InstanceChecks} {n : String} (h : n ∈ instBroken M cs) :
     ∃ c ∈ cs.slots, Holds M c.occupied ∧ n ∈ brokenIn M c.rules := by
@@ -144,7 +144,7 @@ theorem instBroken_nil {cs : InstanceChecks} (h : instBroken M cs = []) :
   rw [h] at this
   cases this
 
-theorem instHold_of_nil : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
+theorem instHold_of_nil : (ms : List (MachineV d e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
     checksBroken M ms checks = [] → Holds M (allT (checks.toList.map instHoldT))
   | [], .nil, _ => holds_tt
   | m :: ms, .cons cs rest, h => by
@@ -162,7 +162,7 @@ theorem instHold_of_nil : (ms : List (MachineV r e)) → (checks : PerMachine (f
     · exact .inr (instBroken_nil h.1 c hc ho)
     · exact .inl ho
 
-theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
+theorem nil_of_instHold : (ms : List (MachineV d e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
     Holds M (allT (checks.toList.map instHoldT)) → checksBroken M ms checks = []
   | [], .nil, _ => rfl
   | m :: ms, .cons cs rest, h => by
@@ -178,7 +178,7 @@ theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (f
     · exact hno ho
     · rw [hnil] at hn; cases hn
 
-theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
+theorem instBrokenT_of_mem : (ms : List (MachineV d e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
     {b : InvariantRule} → b ∈ checksBroken M ms checks →
     ∃ mc ∈ checks.toSigma, b.machine = some mc.1.name ∧
       b.rule ∈ ruleNames (mc.2.slots.flatMap (·.rules)) ∧ Holds M (instBrokenT b.rule [mc.2])

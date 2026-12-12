@@ -18,7 +18,7 @@ def Step.optionInt : (Ty.option (.point .ms)).den0 → Option Int
 
 namespace DeadlineV
 
-variable {r e : Ty} (deadline : DeadlineV r e)
+variable {d e : Ty} (deadline : DeadlineV d e)
 
 def opens (ev : e.den0) : Bool := Ty.toBool (deadline.after.fn (ev, ()))
 
@@ -79,7 +79,7 @@ theorem violated_iff : (ms : List (Moment e)) → (deadline.violated ms = true �
         exact .inr ⟨i, j, ev, by omega, by simpa using hj, hev, hp, ht, fun k hk hkj => hm (k + 1) (by omega) (by omega)⟩
 
 /-- The due time the data keeps for the trigger, as `deadline` gives it: none once the trigger waits no more. -/
-def dueTime (data : r.den0) (tr : e.den0) : Option Int := Step.optionInt (deadline.at_.fn (data, tr, ()))
+def dueTime (data : d.den0) (tr : e.den0) : Option Int := Step.optionInt (deadline.at_.fn (data, tr, ()))
 
 end DeadlineV
 

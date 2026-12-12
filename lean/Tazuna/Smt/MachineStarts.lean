@@ -4,11 +4,11 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (dt n : Nat) (s : StartSlot L m) :
+def startItems {L : Layout} {d e : Ty} {m : MachineV d e} (dt n : Nat) (s : StartSlot L m) :
     List (Slot [L.sort (.dsl .request [e])]) :=
   (slotsOf (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).map fun (f, xs) => (Term.share (.and s.flag f), xs)
 
-def rankBase {L : Layout} {r e : Ty} {m : MachineV r e}
+def rankBase {L : Layout} {d e : Ty} {m : MachineV d e}
     (ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool) (n : Term .int)
     (all : List (StartSlot L m × Term .int)) (s : StartSlot L m) : Term .int :=
   Term.share (.add n (sumT (all.map fun (s', c) => .ite (ord s'.key s.key).1 c (.int 0))))

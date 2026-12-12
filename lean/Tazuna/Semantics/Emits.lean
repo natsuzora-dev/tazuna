@@ -1159,15 +1159,15 @@ def stateIndex : (t : Ty) → t.den0 → Option (Nat × Nat)
 /-- For a machine whose state is such a type `j` (`stateIndex`): `j` and the states a step without a clock line can
 enter, its `initial` and those its `on` builds, where `on` returns only states it builds (`ExprAt.pureFn`) and no other
 value its `entry` reads can hold a state. -/
-def MachineV.enters {r e : Ty} (m : MachineV r e) : Option (Nat × List Nat) :=
+def MachineV.enters {d e : Ty} (m : MachineV d e) : Option (Nat × List Nat) :=
   (stateIndex m.state m.initial).bind fun (j, k) =>
     let ns := k :: m.on.evs j
-    if !m.key.mentions j && !r.mentions j && !(Ty.tuple m.entry.Γ).mentions j &&
+    if !m.key.mentions j && !d.mentions j && !(Ty.tuple m.entry.Γ).mentions j &&
         m.on.source.body.pureFn j (fun n => ns.contains n) m.on.source.defs then some (j, ns) else none
 
 /-- The kept functions a machine's `entry` can write in a step: every one at a clock line, where a timer may enter
 any state; else those it writes for the states the step can enter (`MachineV.enters`). -/
-def MachineV.liveSites {r e : Ty} (m : MachineV r e) (clock : Bool) : List AnySite :=
+def MachineV.liveSites {d e : Ty} (m : MachineV d e) (clock : Bool) : List AnySite :=
   match clock, m.enters with
   | false, some (j, ns) => m.entry.liveUses j (fun n => ns.contains n)
   | _, _ => m.entry.uses sitesC
@@ -1188,9 +1188,9 @@ theorem stateIndex_some : {t : Ty} → {x : t.den0} → {j k : Nat} → stateInd
   | .list _, _, _, _, hs | .bag _, _, _, _, hs | .table .., _, _, _, hs | .tuple _, _, _, _, hs
   | .fn .., _, _, _, hs | .dsl .., _, _, _, hs => by cases hs
 
-theorem MachineV.enters_some {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Nat} (h : m.enters = some (j, ns)) :
+theorem MachineV.enters_some {d e : Ty} {m : MachineV d e} {j : Nat} {ns : List Nat} (h : m.enters = some (j, ns)) :
     UserDecl j ∧ (∀ hs : m.state.isStructureFree = true, Ok j (· ∈ ns) m.state (Ty.up _ hs m.initial)) ∧
-      m.key.mentions j = false ∧ r.mentions j = false ∧ (Ty.tuple m.entry.Γ).mentions j = false ∧
+      m.key.mentions j = false ∧ d.mentions j = false ∧ (Ty.tuple m.entry.Γ).mentions j = false ∧
       m.on.source.body.pureFn j (fun n => ns.contains n) m.on.source.defs = true := by
   unfold MachineV.enters at h
   obtain ⟨⟨j', k⟩, hs, h⟩ := Option.bind_eq_some_iff.1 h
@@ -1205,11 +1205,11 @@ theorem MachineV.enters_some {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List 
     exact ⟨hUser, hok _ (List.mem_cons_self ..), hk, hr, hΓ, hp⟩
   · cases h
 
-theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Nat} (hm : m.enters = some (j, ns))
-    (xs : (Ty.tuple [Ty.machineContext r m.key m.state, e]).den0) {s : m.state.den0}
+theorem MachineV.on_enters {d e : Ty} {m : MachineV d e} {j : Nat} {ns : List Nat} (hm : m.enters = some (j, ns))
+    (xs : (Ty.tuple [Ty.machineContext d m.key m.state, e]).den0) {s : m.state.den0}
     (h : m.on.fn xs = .inr (.inl (s, ()))) (hs : m.state.isStructureFree = true) : Ok j (· ∈ ns) m.state (Ty.up _ hs s) := by
   obtain ⟨hUser, -, -, -, -, hp⟩ := MachineV.enters_some hm
-  have hps : (Ty.tuple [Ty.machineContext r m.key m.state, e]).isStructureFree = true := by
+  have hps : (Ty.tuple [Ty.machineContext d m.key m.state, e]).isStructureFree = true := by
     have := m.on.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
   have hr : (Ty.next m.state).isStructureFree = true := by
     have := m.on.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.2
@@ -1225,18 +1225,18 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
     Ty.up_tuple m.state [] hfs hs rfl] at hok
   exact hok.2.1
 
-theorem MachineV.reach_live_entryAt {r e : Ty} (m : MachineV r e) {P' : List AnySite} {j : Nat} {ns : List Nat}
+theorem MachineV.reach_live_entryAt {d e : Ty} (m : MachineV d e) {P' : List AnySite} {j : Nat} {ns : List Nat}
     (he : m.enters = some (j, ns))
     (hP' : ∀ s ∈ m.entry.liveUses j (fun n => ns.contains n), s ∈ P') (key : m.key.den0) (st : m.state.den0)
-    (data : r.den0) (now : Int) (hst : ∀ h : m.state.isStructureFree = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
+    (data : d.den0) (now : Int) (hst : ∀ h : m.state.isStructureFree = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
     ∀ req ∈ m.entryAt key st data now, req.Reach P' := by
   obtain ⟨hUser, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
   have hx := RequestFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     m.entry hP' hΓ (.inl (data, key, st, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
-      have hfs : (Ty.tuple [r, m.key, m.state, .point .ms]).isStructureFree = true := by
+      have hfs : (Ty.tuple [d, m.key, m.state, .point .ms]).isStructureFree = true := by
         simp_all [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, Ty.isStructureFrees]
-      erw [Ty.up_inl 7 _ [⟨_, r⟩, ⟨_, m.key⟩, ⟨_, m.state⟩, ⟨_, .point .ms⟩] [] hc hfs]
+      erw [Ty.up_inl 7 _ [⟨_, d⟩, ⟨_, m.key⟩, ⟨_, m.state⟩, ⟨_, .point .ms⟩] [] hc hfs]
       refine ⟨fun h8 => absurd h8 (by (have := hUser.ge; omega)), ?_⟩
       show OkFields _ _ _ _
       rw [OkFields_iff]; erw [Fields.toDens_ofDens]

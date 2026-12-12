@@ -8,7 +8,7 @@ open Tazuna.Ir
 def dueOf {r e : Ty} {m : MachineV r e} (dat : r.den0) (now : Int) (i : Step.Instance m) : Option Int :=
   (Step.timerOf dat i).bind fun (d, _) => if d ≤ now then some d else none
 
-def dueSlots {L : Layout} {r e : Ty} {m : MachineV r e} (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat)
+def dueSlots {L : Layout} {d e : Ty} {m : MachineV d e} (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat)
     (St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) (now : Term .int) : List (Term .bool) :=
   St.map fun (⟨f, _, _⟩, tm) => .and f (dueT O.d dtm (O.view tm) now)
 
@@ -29,11 +29,11 @@ theorem anyDue_den : {ts : List (Term .bool)} → {os : List (Option Int)} → F
 end
 
 section
-variable {L : Layout} {P : List AnySite} {M : Model} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {M : Model} {d e : Ty}
 
-theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
+theorem dueSlots_rel (m : MachineV d e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
     (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
-    (dat : r.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) :
+    (dat : d.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) :
     {St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))} → {sv : List (Bool × List Val)} → {ys : List (m.key.den × m.state.den)} →
     SlotsDen M (St.map (·.1.slot)) sv → (∀ p ∈ St, TimerOk M L m dat p.1 p.2) →
     Holds2 (ETab L m.key m.state) ys sv →
@@ -77,10 +77,10 @@ theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.stat
 end
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {d e : Ty}
 
-def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
-    (data : Term (L.sort r)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
+def timersAll : (ms : List (MachineV d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
+    (data : Term (L.sort d)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
   | [], .nil, .nil, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, data => do
     let (tc, c0) ← m.timerCode L
@@ -88,7 +88,7 @@ def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → 
     let (rest, cs) ← timersAll ms mes xs data
     pure (.cons tms rest, andT c0 (andT c cs))
 
-def lateAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
+def lateAll : (ms : List (MachineV d e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Term .int → List (Term .bool)
   | [], .nil, .nil, _ => []
   | m :: ms, .cons me mes, .cons St tmss, time => match m.bound with
@@ -102,7 +102,7 @@ end
 section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-def TimersRel (M : Model) (L : Layout) {r e : Ty} (dat : r.den0) : (ms : List (MachineV r e)) →
+def TimersRel (M : Model) (L : Layout) {d e : Ty} (dat : d.den0) : (ms : List (MachineV d e)) →
     PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms → PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms →
       Prop
   | [], .nil, .nil, .nil => True
@@ -110,7 +110,7 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (dat : r.den0) : (ms : List (M
     (St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m dat p.1 p.2) ∧
       TimersRel M L dat ms mes xs tmss
 
-def timersFit (S : Ty → Nat) {r e : Ty} (dat : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
+def timersFit (S : Ty → Nat) {d e : Ty} (dat : d.den0) : {ms : List (MachineV d e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => m.timerFits S ∧
       (∀ i ∈ insts.1, m.timerAppFits S (.inl (dat, i.key, i.state, ()))) ∧ timersFit S dat rest
@@ -229,7 +229,7 @@ theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState L v shs}
 end
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {d e : Ty}
 
 structure RoundStarts (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   news : List (PendingSlot L shs)
@@ -238,7 +238,7 @@ structure RoundStarts (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   ownsCount : Term .int
 
 def roundStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (nid q : Term .int) →
+    (ms : List (MachineV d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (nid q : Term .int) →
     RoundStarts L shs
   | [], .nil, .nil, _, _ => ⟨[], .int 0, [], .int 0⟩
   | m :: ms, .cons me mes, .cons st sts, nid, q =>
@@ -329,18 +329,18 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
 end
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {d e : Ty}
 
 variable {L} in
-def splitTerm {m : MachineV r e} {ms : List (MachineV r e)} :
+def splitTerm {m : MachineV d e} {ms : List (MachineV d e)} :
     Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key)) →
       Option (Term (L.sort m.key)) × Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))
   | none => (none, none)
   | some ⟨⟨0, _⟩, k⟩ => (some k, none)
   | some ⟨⟨j + 1, h⟩, k⟩ => (none, some ⟨⟨j, Nat.lt_of_succ_lt_succ h⟩, k⟩)
 
-def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
-    PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → (data : Term (L.sort r)) →
+def encodeFires : (ms : List (MachineV d e)) → PerMachine (MachineEnv L) ms →
+    PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → (data : Term (L.sort d)) →
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, tm, data, now => do
@@ -350,7 +350,7 @@ def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms �
     pure (.cons o os, andT c1 (andT c cs))
 
 variable {L} in
-def foundT : (ms : List (MachineV r e)) → PerMachine (FireOut L) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Term .bool
+def foundT : (ms : List (MachineV d e)) → PerMachine (FireOut L) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Term .bool
   | [], .nil, _ => tt
   | _ :: ms, .cons o os, tm => match (splitTerm tm).1 with
     | none => foundT ms os (splitTerm tm).2
@@ -408,9 +408,9 @@ theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int
 end
 
 section
-variable (S : Ty → Nat) {r e : Ty}
+variable (S : Ty → Nat) {d e : Ty}
 
-def firesFit (dat : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option (TimerAt ms) → Step.Machines ms → Prop
+def firesFit (dat : d.den0) (now : Int) : {ms : List (MachineV d e)} → Option (TimerAt ms) → Step.Machines ms → Prop
   | _, _, .nil => True
   | m :: _, t, .cons insts rest => (m.entry.fits S).1 ∧
       (∀ i ∈ insts.1, Step.firesOpt m dat now (Step.TimerAt.split t).1 i = true → ∀ dl tg,
@@ -425,7 +425,7 @@ end
 section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem timerDen_cons {r e : Ty} {m : MachineV r e} {ms : List (MachineV r e)} :
+theorem timerDen_cons {d e : Ty} {m : MachineV d e} {ms : List (MachineV d e)} :
     {tm : Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key))} → {t : Option (TimerAt (m :: ms))} → TimerDen M L (m :: ms) tm t →
     Option.Rel (fun kt k => RelV L m.key (Ty.up _ m.key_isStructureFree k) (kt.denote M)) (splitTerm tm).1
       (Step.TimerAt.split t).1 ∧ TimerDen M L ms (splitTerm tm).2 (Step.TimerAt.split t).2

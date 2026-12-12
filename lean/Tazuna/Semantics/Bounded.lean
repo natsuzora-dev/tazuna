@@ -15,7 +15,7 @@ def Written.le : Option Nat → Nat → Bool
   | some n, k => decide (k ≤ n)
   | none, _ => true
 
-def BoundsV.written {r : Ty} (b : BoundsV r) : Written where
+def BoundsV.written {d : Ty} (b : BoundsV d) : Written where
   maxItems := some b.maxItemsNat
   fields := b.except.filterMap fun c => c.of.field?.map (·, c.maxItemsNat)
   machines := b.except.filterMap fun c => match c.of with
@@ -75,7 +75,7 @@ def Written.data (w : Written) : (t : Ty) → t.den0 → Bool
 
 def Written.machine (w : Written) (name : String) : Option Nat := (w.machines.lookup name).orElse fun _ => w.maxItems
 
-def Written.instances (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → Step.Machines ms → Bool
+def Written.instances (w : Written) {d e : Ty} : (ms : List (MachineV d e)) → Step.Machines ms → Bool
   | [], .nil => true
   | m :: _, .cons insts sms => Written.le (w.machine m.name) insts.1.length &&
       insts.1.all (fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state) && w.instances _ sms

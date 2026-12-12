@@ -321,7 +321,7 @@ theorem maxItems_le_count (v : ServiceV) (b : BoundsV v.data) (lits caps : List 
   · simp only [stepSlots, hany, Bool.or_true, ↓reduceIte]; omega
   · exact stepSlots_table_ge v b _ _ k w
 
-theorem atomsMachinesT_isSome {L : Layout} {W : AtomCheck} {r e : Ty} : (ms : List (MachineV r e)) →
+theorem atomsMachinesT_isSome {L : Layout} {W : AtomCheck} {d e : Ty} : (ms : List (MachineV d e)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ (W.keyed = true → m.table.keysKeyable = true)) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (atomsMachinesT L W ms xs).isSome = true
   | [], _, .nil => rfl

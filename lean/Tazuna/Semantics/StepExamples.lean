@@ -27,19 +27,19 @@ private def dataE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .i
   .field (ft := .int) "data" 0 (by simp) x default
 private def payloadE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "payload" 2 (by simp) x default
-private def applyDataE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r :=
-  .field (ft := r) "data" 0 (by simp) x default
+private def applyDataE {Γ : List Ty} {d : Ty} (x : Expr [] Γ (Ty.applyContext d)) : Expr [] Γ d :=
+  .field (ft := d) "data" 0 (by simp) x default
 private def queryDataE {Γ : List Ty} (x : Expr [] Γ (Ty.queryContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
 
 private def iteE {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) a (.cons (.bool false) b .nil))
     ⟨4, rfl⟩ default
-private def mctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 4) (x : Expr [] Γ (Ty.machineContext r k st)) :
-    Expr [] Γ ([r, k, st, .point .ms].get n) :=
+private def mctxE {Γ : List Ty} {k st d : Ty} (label : String) (n : Fin 4) (x : Expr [] Γ (Ty.machineContext d k st)) :
+    Expr [] Γ ([d, k, st, .point .ms].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; rcases n with ⟨_ | _ | _ | _ | n, hn⟩ <;> first | rfl | omega) x default
-private def tctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 3) (x : Expr [] Γ (Ty.timerContext r k st)) :
-    Expr [] Γ ([r, k, st].get n) :=
+private def tctxE {Γ : List Ty} {k st d : Ty} (label : String) (n : Fin 3) (x : Expr [] Γ (Ty.timerContext d k st)) :
+    Expr [] Γ ([d, k, st].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; rcases n with ⟨_ | _ | _ | _ | n, hn⟩ <;> first | rfl | omega) x default
 private def enterE {Γ : List Ty} {st : Ty} (x : Expr [] Γ st) : Expr [] Γ (Ty.next st) :=
   .ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, st⟩]⟩]) ⟨1, by simp⟩ (.cons x .nil) default

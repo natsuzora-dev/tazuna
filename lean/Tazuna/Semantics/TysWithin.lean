@@ -7,7 +7,7 @@ namespace Tazuna.Ir
 section
 variable (Q : Ty → Prop)
 
-def DeclaredV.TysWithin {r e c : Ty} : DeclaredV r e c → Prop
+def DeclaredV.TysWithin {d e c : Ty} : DeclaredV d e c → Prop
   | .command x => Q x.payload ∧ Q x.rejection
   | .query x => Q x.payload ∧ Q x.result
   | .externalCommand _ i o j _ => Q i ∧ Q o ∧ Q j

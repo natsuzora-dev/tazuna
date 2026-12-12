@@ -285,25 +285,25 @@ def Ty.result (a e : Ty) : Ty := .adt 1 [a, e] [⟨"Ok", [⟨none, a⟩]⟩, ⟨
 def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [⟨none, a⟩]⟩, ⟨"None", []⟩]
 def Ty.boolAlts : List (Alt Ty) := [⟨"True", []⟩, ⟨"False", []⟩]
 def Ty.origin (c : Ty) : Ty := .adt 11 [c] [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]
-def Ty.commandContext (r c i : Ty) : Ty := .adt 4 [r, c, i]
-  [⟨"CommandContext", [⟨some "data", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩,
+def Ty.commandContext (d c i : Ty) : Ty := .adt 4 [d, c, i]
+  [⟨"CommandContext", [⟨some "data", d⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩,
     ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
 def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", []⟩, ⟨"Enter", [⟨none, s⟩]⟩]
 def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", s⟩]⟩]
-def Ty.machineContext (r k s : Ty) : Ty := .adt 7 [r, k, s]
-  [⟨"MachineContext", [⟨some "data", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.reactionContext (r : Ty) : Ty := .adt 8 [r] [⟨"ReactionContext", [⟨some "data", r⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.queryContext (r c i : Ty) : Ty := .adt 9 [r, c, i]
-  [⟨"QueryContext", [⟨some "data", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [⟨some "data", r⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.timerContext (r k s : Ty) : Ty := .adt 13 [r, k, s]
-  [⟨"TimerContext", [⟨some "data", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
+def Ty.machineContext (d k s : Ty) : Ty := .adt 7 [d, k, s]
+  [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.reactionContext (d : Ty) : Ty := .adt 8 [d] [⟨"ReactionContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.queryContext (d c i : Ty) : Ty := .adt 9 [d, c, i]
+  [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.applyContext (d : Ty) : Ty := .adt 12 [d] [⟨"ApplyContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.timerContext (d k s : Ty) : Ty := .adt 13 [d, k, s]
+  [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
 def Ty.never : Ty := .adt 10 [] []
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 def Ty.ownAllowed : Ty := .adt 15 [] []
 def Ty.outsideOnly : Ty := .adt 16 [] []
-def Ty.after (r c i : Ty) : Ty := .adt 17 [r, c, i]
-  [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "data", r⟩]⟩]
+def Ty.after (d c i : Ty) : Ty := .adt 17 [d, c, i]
+  [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]
 
 inductive PreludeTy where
   | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
@@ -438,19 +438,19 @@ example : Ty.ofPrelude .nil [] = Ty.nil := rfl
 example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
 example (a : Ty) : Ty.ofPrelude .option [a] = Ty.option a := rfl
 example : Ty.ofPrelude .pickError [] = Ty.pickError := rfl
-example (r i c : Ty) : Ty.ofPrelude .commandContext [r, c, i] = Ty.commandContext r c i := rfl
+example (d i c : Ty) : Ty.ofPrelude .commandContext [d, c, i] = Ty.commandContext d c i := rfl
 example (s : Ty) : Ty.ofPrelude .next [s] = Ty.next s := rfl
 example (s : Ty) : Ty.ofPrelude .timer [s] = Ty.timer s := rfl
-example (k s r : Ty) : Ty.ofPrelude .machineContext [r, k, s] = Ty.machineContext r k s := rfl
-example (r : Ty) : Ty.ofPrelude .reactionContext [r] = Ty.reactionContext r := rfl
-example (r i c : Ty) : Ty.ofPrelude .queryContext [r, c, i] = Ty.queryContext r c i := rfl
+example (k s d : Ty) : Ty.ofPrelude .machineContext [d, k, s] = Ty.machineContext d k s := rfl
+example (d : Ty) : Ty.ofPrelude .reactionContext [d] = Ty.reactionContext d := rfl
+example (d i c : Ty) : Ty.ofPrelude .queryContext [d, c, i] = Ty.queryContext d c i := rfl
 example : Ty.ofPrelude .never [] = Ty.never := rfl
 example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
-example (r : Ty) : Ty.ofPrelude .applyContext [r] = Ty.applyContext r := rfl
-example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r k s := rfl
+example (d : Ty) : Ty.ofPrelude .applyContext [d] = Ty.applyContext d := rfl
+example (k s d : Ty) : Ty.ofPrelude .timerContext [d, k, s] = Ty.timerContext d k s := rfl
 example : Ty.ofPrelude .ownAllowed [] = Ty.ownAllowed := rfl
 example : Ty.ofPrelude .outsideOnly [] = Ty.outsideOnly := rfl
-example (r c i : Ty) : Ty.ofPrelude .after [r, c, i] = Ty.after r c i := rfl
+example (d c i : Ty) : Ty.ofPrelude .after [d, c, i] = Ty.after d c i := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true

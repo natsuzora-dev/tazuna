@@ -104,7 +104,7 @@ def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
 only reach that `request_command` and `request_query` take. So what a machine or reaction sends admits the service. -/
 abbrev CallersV (c reach : Ty) := { callers : List (Ty.origin c).den0 // reach = Ty.ownAllowed → ownIn callers = true }
 
-structure CommandV (r e c : Ty) where
+structure CommandV (d e c : Ty) where
   handle : HandleName
   payload : Ty
   rejection : Ty
@@ -113,11 +113,11 @@ structure CommandV (r e c : Ty) where
   /-- A `OwnAllowed` one admits the service (`CallersV`). -/
   own : reach = Ty.ownAllowed → ownIn callers = true
   validates : List (RuleV payload)
-  decide : Fun (Ty.fn [Ty.commandContext r c payload] (Ty.result (.list e) rejection))
-  ensures : List (RuleV (Ty.after r c payload))
+  decide : Fun (Ty.fn [Ty.commandContext d c payload] (Ty.result (.list e) rejection))
+  ensures : List (RuleV (Ty.after d c payload))
   place : SpecPlace
 
-structure QueryV (r c : Ty) where
+structure QueryV (d c : Ty) where
   handle : HandleName
   payload : Ty
   result : Ty
@@ -126,19 +126,19 @@ structure QueryV (r c : Ty) where
   /-- A `OwnAllowed` one admits the service (`CallersV`). -/
   own : reach = Ty.ownAllowed → ownIn callers = true
   validates : List (RuleV payload)
-  resolve : Fun (Ty.fn [Ty.queryContext r c payload] result)
+  resolve : Fun (Ty.fn [Ty.queryContext d c payload] result)
   place : SpecPlace
 
 /-- The handle's name, as a trace writes it: its function's, without the module. -/
 abbrev ExternalRequestV.name {e : Ty} (x : ExternalRequestV e) : String := x.handle.name
 
-abbrev CommandV.name {r e c : Ty} (x : CommandV r e c) : String := x.handle.name
+abbrev CommandV.name {d e c : Ty} (x : CommandV d e c) : String := x.handle.name
 
-abbrev QueryV.name {r c : Ty} (x : QueryV r c) : String := x.handle.name
+abbrev QueryV.name {d c : Ty} (x : QueryV d c) : String := x.handle.name
 
-abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.payload = i ∧ x.rejection = j }
+abbrev CommandOf (d e c i j : Ty) := { x : CommandV d e c // x.payload = i ∧ x.rejection = j }
 
-abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.payload = i ∧ x.result = o }
+abbrev QueryOf (d c i o : Ty) := { x : QueryV d c // x.payload = i ∧ x.result = o }
 
 inductive OwnRequestV (e : Ty) where
   | command (handle : HandleName) (c payload rejection : Ty) (value : payload.den0)
@@ -164,40 +164,40 @@ inductive LatenessV where
   | unbounded
 deriving DecidableEq
 
-structure TimersV (key state r : Ty) where
-  due : Fun (Ty.fn [Ty.timerContext r key state] (Ty.option (Ty.timer state)))
+structure TimersV (key state d : Ty) where
+  due : Fun (Ty.fn [Ty.timerContext d key state] (Ty.option (Ty.timer state)))
   lateness : LatenessV
 
-structure MachineV (r e : Ty) where
+structure MachineV (d e : Ty) where
   name : String
   key : Ty
   state : Ty
-  instances : Fun (Ty.fn [r] (.bag key))
+  instances : Fun (Ty.fn [d] (.bag key))
   initial : state.den0
-  on : Fun (Ty.fn [Ty.machineContext r key state, e] (Ty.next state))
-  timers : Option (TimersV key state r)
-  entry : RequestFun [Ty.machineContext r key state] (.list (.dsl .request [e]))
-  invariants : List (RuleV (Ty.machineContext r key state))
+  on : Fun (Ty.fn [Ty.machineContext d key state, e] (Ty.next state))
+  timers : Option (TimersV key state d)
+  entry : RequestFun [Ty.machineContext d key state] (.list (.dsl .request [e]))
+  invariants : List (RuleV (Ty.machineContext d key state))
   place : SpecPlace
 
-def MachineV.bound {r e : Ty} (m : MachineV r e) : Option Int :=
+def MachineV.bound {d e : Ty} (m : MachineV d e) : Option Int :=
   match m.timers with
   | some ⟨_, .lateByAtMost b _⟩ => some b
   | _ => none
 
-structure ReactionV (r e : Ty) where
+structure ReactionV (d e : Ty) where
   name : String
-  react : RequestFun [Ty.reactionContext r, e] (.list (.dsl .request [e]))
+  react : RequestFun [Ty.reactionContext d, e] (.list (.dsl .request [e]))
   place : SpecPlace
 
-inductive DeclaredV (r e c : Ty) where
-  | command (x : CommandV r e c)
-  | query (x : QueryV r c)
+inductive DeclaredV (d e c : Ty) where
+  | command (x : CommandV d e c)
+  | query (x : QueryV d c)
   | externalCommand (handle : HandleName) (payload result rejection : Ty) (place : SpecPlace)
   | externalQuery (handle : HandleName) (payload result : Ty) (holds : Fun (Ty.fn [payload, result] .bool)) (place : SpecPlace)
   | topic (handle : HandleName) (event : Ty) (place : SpecPlace)
 
-def DeclaredV.handle {r e c : Ty} : DeclaredV r e c → HandleName
+def DeclaredV.handle {d e c : Ty} : DeclaredV d e c → HandleName
   | .command x => x.handle
   | .query x => x.handle
   | .externalCommand n .. | .externalQuery n .. | .topic n .. => n
@@ -215,7 +215,7 @@ abbrev ExternalDeclaredV := DeclaredV (.dsl .external []) (.dsl .external []) (.
 
 /-- The declaration as an external's. An external's list takes no command or query: either would need `External` as
 its event, which is not structure-free. -/
-def DeclaredV.external? {r e c : Ty} : DeclaredV r e c → Option ExternalDeclaredV
+def DeclaredV.external? {d e c : Ty} : DeclaredV d e c → Option ExternalDeclaredV
   | .externalCommand n i o j pl => some (.externalCommand n i o j pl)
   | .externalQuery n i o holds pl => some (.externalQuery n i o holds pl)
   | .topic n t pl => some (.topic n t pl)
@@ -237,50 +237,50 @@ abbrev SubscriptionDecl.name {e : Ty} (s : SubscriptionDecl e) : String := s.han
 structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
   declaredBy : Option String
 
-inductive CollectionV (r : Ty) where
-  | table (key value : Ty) (field : Fun (Ty.fn [r] (.table key value)))
-  | bag (item : Ty) (field : Fun (Ty.fn [r] (.bag item)))
-  | list (item : Ty) (field : Fun (Ty.fn [r] (.list item)))
+inductive CollectionV (d : Ty) where
+  | table (key value : Ty) (field : Fun (Ty.fn [d] (.table key value)))
+  | bag (item : Ty) (field : Fun (Ty.fn [d] (.bag item)))
+  | list (item : Ty) (field : Fun (Ty.fn [d] (.list item)))
   | instances (machine : String) (key state : Ty)
 
-def CollectionV.ty {r : Ty} : CollectionV r → Ty
+def CollectionV.ty {d : Ty} : CollectionV d → Ty
   | .table k w _ => .table k w
   | .bag a _ => .bag a
   | .list a _ => .list a
   | .instances _ k s => .table k s
 
-structure BoundV (r : Ty) where
-  of : CollectionV r
+structure BoundV (d : Ty) where
+  of : CollectionV d
   maxItems : Int
   place : SpecPlace
 
-structure BoundsV (r : Ty) where
+structure BoundsV (d : Ty) where
   maxItems : Int
-  except : List (BoundV r)
+  except : List (BoundV d)
   maxSteps : Int
 
 /-- The bound `bound(of:, max_items:)` writes: of the field `of` reads where its type is a table, bag or list, and
 otherwise only the place, for `Illegal.boundField`. -/
-def BoundV.ofField {r : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun (Ty.fn [r] c) → SpecPlace ⊕ BoundV r
+def BoundV.ofField {d : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun (Ty.fn [d] c) → SpecPlace ⊕ BoundV d
   | .table k v, f => .inr { of := .table k v f, maxItems := most, place }
   | .bag a, f => .inr { of := .bag a f, maxItems := most, place }
   | .list a, f => .inr { of := .list a f, maxItems := most, place }
   | .int, _ | .str, _ | .bool, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .point _, _ | .span, _ | .id, _
   | .dsl .., _ => .inl place
 
-def BoundV.maxItemsNat {r : Ty} (c : BoundV r) : Nat := c.maxItems.toNat
-def BoundsV.maxItemsNat {r : Ty} (b : BoundsV r) : Nat := b.maxItems.toNat
-def BoundsV.maxStepsNat {r : Ty} (b : BoundsV r) : Nat := b.maxSteps.toNat
+def BoundV.maxItemsNat {d : Ty} (c : BoundV d) : Nat := c.maxItems.toNat
+def BoundsV.maxItemsNat {d : Ty} (b : BoundsV d) : Nat := b.maxItems.toNat
+def BoundsV.maxStepsNat {d : Ty} (b : BoundsV d) : Nat := b.maxSteps.toNat
 
-structure DeadlineV (r e : Ty) where
+structure DeadlineV (d e : Ty) where
   name : String
   after : Fun (Ty.fn [e] Ty.bool)
   then_ : Fun (Ty.fn [e, e] Ty.bool)
   within : Int
-  at_ : Fun (Ty.fn [r, e] (Ty.option (.point .ms)))
+  at_ : Fun (Ty.fn [d, e] (Ty.option (.point .ms)))
   place : SpecPlace
 
-def DeadlineV.withinNat {r e : Ty} (deadline : DeadlineV r e) : Nat := deadline.within.toNat
+def DeadlineV.withinNat {d e : Ty} (deadline : DeadlineV d e) : Nat := deadline.within.toNat
 
 inductive Leaf where
   | int | string | date | id
@@ -355,15 +355,15 @@ structure ServiceOf (Sub : Ty → Type) where
 
 abbrev ServiceDecl := ServiceOf SubscriptionDecl
 
-def DeclaredV.command? {r e c : Ty} : DeclaredV r e c → Option (CommandV r e c)
+def DeclaredV.command? {d e c : Ty} : DeclaredV d e c → Option (CommandV d e c)
   | .command x => some x
   | _ => none
 
-def DeclaredV.query? {r e c : Ty} : DeclaredV r e c → Option (QueryV r c)
+def DeclaredV.query? {d e c : Ty} : DeclaredV d e c → Option (QueryV d c)
   | .query x => some x
   | _ => none
 
-def DeclaredV.topic? {r e c : Ty} : DeclaredV r e c → Option (HandleName × Ty)
+def DeclaredV.topic? {d e c : Ty} : DeclaredV d e c → Option (HandleName × Ty)
   | .topic n t _ => some (n, t)
   | _ => none
 
@@ -415,7 +415,7 @@ structure SpecV where
     x ∈ byNameThen name tie xs ↔ x ∈ xs :=
   List.mem_mergeSort
 
-def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
+def DeclaredV.rank {d e c : Ty} : DeclaredV d e c → Nat
   | .command _ => 0
   | .query _ => 1
   | .externalCommand .. => 2
@@ -645,7 +645,7 @@ theorem Ty.deq_up (t : Ty) (h : t.isStructureFree = true) (a b : t.den0) :
     (Ty.semWith Dsl.val t).2 (Ty.up t h a) (Ty.up t h b) = (Ty.semWith Dsl.base t).2 a b := by
   unfold Ty.up; exact cast_sem _ _ (Ty.semWith_isStructureFree Dsl.val_fresh t h).symm a b
 
-def MachineV.table {r e : Ty} (m : MachineV r e) : Ty := .table m.key m.state
+def MachineV.table {d e : Ty} (m : MachineV d e) : Ty := .table m.key m.state
 
 theorem Fun.args_isStructureFree {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) : (Ty.tuple ps).isStructureFree = true := by
   have := f.ht
@@ -653,40 +653,40 @@ theorem Fun.args_isStructureFree {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) : 
   exact this.1
 
 section
-variable {r e : Ty}
+variable {d e : Ty}
 
-theorem MachineV.key_isStructureFree (m : MachineV r e) : m.key.isStructureFree = true := by
+theorem MachineV.key_isStructureFree (m : MachineV d e) : m.key.isStructureFree = true := by
   have h := m.on.ht
   simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   exact h.1.1.1.2.1
-theorem MachineV.state_isStructureFree (m : MachineV r e) : m.state.isStructureFree = true := by
+theorem MachineV.state_isStructureFree (m : MachineV d e) : m.state.isStructureFree = true := by
   have h := m.on.ht
   simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   exact h.1.1.1.2.2.1
-theorem MachineV.data_isStructureFree (m : MachineV r e) : r.isStructureFree = true := by
+theorem MachineV.data_isStructureFree (m : MachineV d e) : d.isStructureFree = true := by
   have h := m.on.ht
   simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   exact h.1.1.1.1
-theorem MachineV.table_isStructureFree (m : MachineV r e) : m.table.isStructureFree = true := by
+theorem MachineV.table_isStructureFree (m : MachineV d e) : m.table.isStructureFree = true := by
   simp [MachineV.table, Ty.isStructureFree, m.key_isStructureFree, m.state_isStructureFree]
 
-theorem MachineV.ctx_isStructureFree (m : MachineV r e) : (Ty.machineContext r m.key m.state).isStructureFree = true := by
+theorem MachineV.ctx_isStructureFree (m : MachineV d e) : (Ty.machineContext d m.key m.state).isStructureFree = true := by
   have h := m.on.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.1
 
-theorem MachineV.timer_isStructureFree (m : MachineV r e) : (Ty.option (Ty.timer m.state)).isStructureFree = true := by
+theorem MachineV.timer_isStructureFree (m : MachineV d e) : (Ty.option (Ty.timer m.state)).isStructureFree = true := by
   simp [Ty.option, Ty.timer, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.state_isStructureFree]
 
-theorem MachineV.next_isStructureFree (m : MachineV r e) : (Ty.next m.state).isStructureFree = true := by
+theorem MachineV.next_isStructureFree (m : MachineV d e) : (Ty.next m.state).isStructureFree = true := by
   simp [Ty.next, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.state_isStructureFree]
 
-theorem MachineV.event_isStructureFree (m : MachineV r e) : e.isStructureFree = true := by
+theorem MachineV.event_isStructureFree (m : MachineV d e) : e.isStructureFree = true := by
   have h := m.on.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.2.1
 
-theorem MachineV.tctx_isStructureFree (m : MachineV r e) : (Ty.timerContext r m.key m.state).isStructureFree = true := by
+theorem MachineV.tctx_isStructureFree (m : MachineV d e) : (Ty.timerContext d m.key m.state).isStructureFree = true := by
   simp [Ty.timerContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]
 
 theorem ServiceV.data_isStructureFree (v : ServiceV) : v.data.isStructureFree = true := by
@@ -697,10 +697,10 @@ theorem ServiceV.event_isStructureFree (v : ServiceV) : v.event.isStructureFree 
   have h := v.apply.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.2.1
-theorem CommandV.payload_isStructureFree {r e c : Ty} (x : CommandV r e c) : x.payload.isStructureFree = true := by
+theorem CommandV.payload_isStructureFree {d e c : Ty} (x : CommandV d e c) : x.payload.isStructureFree = true := by
   have h := x.decide.ht
   simp_all [Ty.commandContext, Ty.origin, Ty.result, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields]
-theorem QueryV.payload_isStructureFree {r c : Ty} (q : QueryV r c) : q.payload.isStructureFree = true := by
+theorem QueryV.payload_isStructureFree {d c : Ty} (q : QueryV d c) : q.payload.isStructureFree = true := by
   have h := q.resolve.ht
   simp_all [Ty.queryContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields]
 theorem SubscriptionV.event_isStructureFree {e : Ty} (x : SubscriptionV e) : x.event.isStructureFree = true := by

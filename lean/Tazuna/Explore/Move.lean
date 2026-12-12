@@ -108,7 +108,7 @@ variable {v : ServiceV} {R : Renaming} {α : Type} {leaf : (t : Ty) → t.den0 �
   (hleaf : ∀ t x y, Ty.rel0 R.ctr t x y → Multi Q (leaf t x) (leaf t y))
 include hleaf
 
-theorem machineLeaves_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+theorem machineLeaves_rel {d e : Ty} : {ms : List (MachineV d e)} → {l l' : Machines ms} →
     Machines.Renaming R.ctr l l' → Multi Q (machineLeaves leaf l) (machineLeaves leaf l')
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
@@ -484,13 +484,13 @@ theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = tru
   | none => exact ho
   | some j => simp [responseTy, Ty.result, Ty.comparable, Ty.comparabless, Ty.comparableFields, ho, hj j rfl]
 
-theorem machinesGet_ren {r e : Ty} {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+theorem machinesGet_ren {d e : Ty} {R : ValRen} : {ms : List (MachineV d e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
   | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
   | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
-theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
-    (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
+theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+    (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
     (hi : Instance.Rel R i i') : dueAt data now i = dueAt data' now' i' := by
   have ht := timerAt_rel hm hdata hi.1 hi.2
   unfold dueAt timerOf
@@ -638,7 +638,7 @@ theorem Written.data_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.rel0
   | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
   | .dsl .., _, _, h => Ty.maxItemsOk_rel w.maxItems _ h
 
-theorem Written.instances_rel (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → {l l' : Step.Machines ms} →
+theorem Written.instances_rel (w : Written) {d e : Ty} : (ms : List (MachineV d e)) → {l l' : Step.Machines ms} →
     Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
   | [], .nil, .nil, _ => rfl
   | m :: ms, .cons l _, .cons l' _, h => by

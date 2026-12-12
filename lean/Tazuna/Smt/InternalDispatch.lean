@@ -354,7 +354,7 @@ theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v sh
   exact ⟨dat, ms, fr, evs, reqs, os, hr, hab.data ▸ h1, machinesRel_congr _ _ _ _ ht.symm h2, hab.fresh ▸ h3,
     hab.nextId ▸ h4, hab.news _ _ _ h5, hab.queued ▸ h6, hab.owns _ _ h7, hab.events _ h8⟩
 
-theorem pick_tables {r e : Ty} {c : Term .bool} {bc : Bool} (hc : c.denote M = .bool bc) : {ms : List (MachineV r e)} →
+theorem pick_tables {d e : Ty} {c : Term .bool} {bc : Bool} (hc : c.denote M = .bool bc) : {ms : List (MachineV d e)} →
     (A B : PerMachine (fun m => Term (L.sort m.table)) ms) →
     (tableTerms (PerMachine.zipWith (fun x y => Term.share (.ite c x y)) A B)).map (·.2.denote M) =
       (tableTerms (if bc then A else B)).map (·.2.denote M)
@@ -363,7 +363,7 @@ theorem pick_tables {r e : Ty} {c : Term .bool} {bc : Bool} (hc : c.denote M = .
     have ih := pick_tables hc A B
     cases bc <;> simp_all [PerMachine.zipWith, tableTerms, Term.denote, toBool_bool]
 
-theorem pick_tables_false {r e : Ty} {c : Term .bool} (hc : c.denote M = .bool false) {ms : List (MachineV r e)}
+theorem pick_tables_false {d e : Ty} {c : Term .bool} (hc : c.denote M = .bool false) {ms : List (MachineV d e)}
     (A B : PerMachine (fun m => Term (L.sort m.table)) ms) :
     (tableTerms (PerMachine.zipWith (fun x y => Term.share (.ite c x y)) A B)).map (·.2.denote M) = (tableTerms B).map (·.2.denote M) := by
   simpa using pick_tables hc A B

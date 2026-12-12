@@ -6,17 +6,17 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable (L : Layout) {r e : Ty}
+variable (L : Layout) {d e : Ty}
 
-def reactionContextT (data : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext r))) :=
-  ctorOf L (Ty.reactionContext r) 0 [⟨_, data⟩, ⟨_, now⟩]
+def reactionContextT (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext d))) :=
+  ctorOf L (Ty.reactionContext d) 0 [⟨_, data⟩, ⟨_, now⟩]
 
-def applyContextT (data : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext r))) :=
-  ctorOf L (Ty.applyContext r) 0 [⟨_, data⟩, ⟨_, now⟩]
+def applyContextT (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext d))) :=
+  ctorOf L (Ty.applyContext d) 0 [⟨_, data⟩, ⟨_, now⟩]
 
 def reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
-    (nl dt dU : Nat) (cx : Code L (Ty.reactionContext r)) (evc : Code L e) :
-    List (ReactionV r e) → (n q : Term .int) →
+    (nl dt dU : Nat) (cx : Code L (Ty.reactionContext d)) (evc : Code L e) :
+    List (ReactionV d e) → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L shs) × Term .int × List (OwnSlot L e) × Term .int × Term .bool)
   | [], n, q => pure ([], n, [], q, tt)
   | x :: xs, n, q => do
@@ -32,11 +32,11 @@ def reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDe
 
 def encodeReactions (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
     (he : e.termCoded = true) :
-    List (ReactionV r e) → (data : Term (L.sort r)) → (now : Term .int) → (ev : Term (L.sort e)) → (n q : Term .int) →
+    List (ReactionV d e) → (data : Term (L.sort d)) → (now : Term .int) → (ev : Term (L.sort e)) → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L shs) × Term .int × List (OwnSlot L e) × Term .int × Term .bool)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, data, now, ev, n, q => do
-    let cx := Code.ofSorted (Ty.reactionContext r) (← reactionContextT (r := r) L data now)
+    let cx := Code.ofSorted (Ty.reactionContext d) (← reactionContextT (d := d) L data now)
     let evc := Code.ofSorted e ev he
     let (_, nl, dt) ← collD L (.list (.dsl .request [e])) [.dsl .request [e]]
     let (dU, _) ← L.findE (.tuple [])
@@ -75,7 +75,7 @@ abbrev reactionRequests (xs : List (ReactionV r e)) (ev : e.den0) (dat : r.den0)
 theorem react_args (x : ReactionV r e) (dat : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true)
     (hed : e.isStructureFree = true) {data : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} {ctxT : Term (L.sort (Ty.reactionContext r))} (hdata : RelV L r (Ty.up _ hrd dat) (data.denote M))
     (hnow : now.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.denote M))
-    (h2 : reactionContextT (r := r) L data now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
+    (h2 : reactionContextT (d := r) L data now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
     (h3 : Code.ofSorted? _ ctxT = some cx) (h4 : Code.ofSorted? e evT = some evc) :
     Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (dat, tnow, ()), ev, ())) (cx, evc, ()) := by
   have hps := x.react.hps
@@ -90,7 +90,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     (senv : StepEnv L shs) (dat : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true) (hed : e.isStructureFree = true)
     {data : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV L r (Ty.up _ hrd dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term (L.sort (Ty.reactionContext r))}
-    (h2 : reactionContextT (r := r) L data now = .ok ctxT)
+    (h2 : reactionContextT (d := r) L data now = .ok ctxT)
     {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofSorted? _ ctxT = some cx) {evc : Code L e}
     (h4 : Code.ofSorted? e evT = some evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .request [e])) [.dsl .request [e]] = .ok (d, nl, dt)) {dU nU : Nat}

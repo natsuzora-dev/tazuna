@@ -146,15 +146,15 @@ theorem start_inv (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (reqs : List
           exact atShapes_start hP hv hsnd (Option.eq_some_of_isSome _) _
     | own => exact ih _ _ ha he' hf'
 
-theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (data : r.den0) (now : Int)
+theorem enter_reach {d e : Ty} (m : MachineV d e) (hm : m.Reach P) (data : d.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) : RequestsReach P (enter m data now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
   exact MachineV.reach_entryAt P m hm.entry.used key st data now req heff
 
-theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : List (Instance m))
-    (data : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : RequestsReach P (reactKey m insts data now ev k).2 := by
+theorem reactKey_reach {d e : Ty} (m : MachineV d e) (hm : m.Reach P) (insts : List (Instance m))
+    (data : d.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : RequestsReach P (reactKey m insts data now ev k).2 := by
   unfold reactKey
   split
   · split
@@ -162,15 +162,15 @@ theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : L
     · intro x hx; cases hx
   · exact enter_reach m hm _ _ _ _
 
-theorem machineStep_reach {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0)
-    (m : MachineV r e) (insts : Instances m) (hm : m.Reach P) : RequestsReach P (machineStep data now ev m insts).2 := by
+theorem machineStep_reach {d e : Ty} (data : d.den0) (now : Int) (ev : e.den0)
+    (m : MachineV d e) (insts : Instances m) (hm : m.Reach P) : RequestsReach P (machineStep data now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
   exact reactKey_reach m hm insts.1 data now ev k x hx
 
-theorem reactMachines_toSigma {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0) :
-    {ms : List (MachineV r e)} → (xs : Machines ms) →
+theorem reactMachines_toSigma {d e : Ty} (data : d.den0) (now : Int) (ev : e.den0) :
+    {ms : List (MachineV d e)} → (xs : Machines ms) →
     (reactMachines data now ev xs).1.toSigma =
         xs.toSigma.map (fun sm => ⟨sm.1, (machineStep data now ev sm.1 sm.2).1⟩) ∧
       (reactMachines data now ev xs).2 = xs.toSigma.flatMap fun sm => (machineStep data now ev sm.1 sm.2).2
@@ -179,8 +179,8 @@ theorem reactMachines_toSigma {r e : Ty} (data : r.den0) (now : Int) (ev : e.den
     obtain ⟨h1, h2⟩ := reactMachines_toSigma data now ev rest
     simp [reactMachines, h1, h2]
 
-theorem mem_reactMachines_effs {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0)
-    {ms : List (MachineV r e)} (xs : Machines ms) : ∀ x ∈ (reactMachines data now ev xs).2,
+theorem mem_reactMachines_effs {d e : Ty} (data : d.den0) (now : Int) (ev : e.den0)
+    {ms : List (MachineV d e)} (xs : Machines ms) : ∀ x ∈ (reactMachines data now ev xs).2,
     ∃ sm ∈ xs.toSigma, x ∈ (machineStep data now ev sm.1 sm.2).2 := by
   simp [(reactMachines_toSigma data now ev xs).2]
 

@@ -50,24 +50,24 @@ theorem Ty.sortBy_ren {R : ValRen} (hmo : R.Mono) {t : Ty} (hc : t.comparable = 
 namespace Step
 
 section Machine
-variable {r e : Ty} {R : ValRen}
+variable {d e : Ty} {R : ValRen}
 
-abbrev Instances.Renaming (R : ValRen) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
+abbrev Instances.Renaming (R : ValRen) {m : MachineV d e} : List (Instance m) → List (Instance m) → Prop :=
   Forall2 (Instance.Rel R)
 
-def Machines.Renaming (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
+def Machines.Renaming (R : ValRen) : {ms : List (MachineV d e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Instances.Renaming R l.1 l'.1 ∧ Machines.Renaming R rest rest'
 
-theorem reactKey_ren {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
-    (hl : Instances.Renaming R insts insts') {data data' : r.den0} (hdata : Ty.rel0 R r data data')
+theorem reactKey_ren {m : MachineV d e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
+    (hl : Instances.Renaming R insts insts') {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Reacted.Rel R (reactKey m insts data now ev k) (reactKey m insts' data' now' ev' k') :=
   reactKey_of_find hm hdata hnow hev hk (forall2_find? (fun _ _ hab => Ty.rel0_deq m.key hm.key hk hab.1) hl)
 
-theorem machineStep_ren (hmo : R.Mono) {m : MachineV r e} (hm : m.Equivariant) (ho : m.key.ordered = true)
-    {data data' : r.den0} (hdata : Ty.rel0 R r data data') {now now' : Int}
+theorem machineStep_ren (hmo : R.Mono) {m : MachineV d e} (hm : m.Equivariant) (ho : m.key.ordered = true)
+    {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int}
     (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev')
     {insts insts' : Instances m} (hl : Instances.Renaming R insts.1 insts'.1) :
     Instances.Renaming R (machineStep data now ev m insts).1.1 (machineStep data' now' ev' m insts').1.1 ∧
@@ -78,9 +78,9 @@ theorem machineStep_ren (hmo : R.Mono) {m : MachineV r e} (hm : m.Equivariant) (
     (Ty.sortBy_ren hmo hm.key ho hd)
   exact ⟨forall2_map2 (fun _ _ h => h.1) hr, forall2_flatMap2 (fun _ _ h => h.2) hr⟩
 
-theorem reactMachines_ren (hmo : R.Mono) {data data' : r.den0}
-    (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now')
-    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') : {ms : List (MachineV r e)} →
+theorem reactMachines_ren (hmo : R.Mono) {data data' : d.den0}
+    (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
+    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') : {ms : List (MachineV d e)} →
     (∀ m ∈ ms, m.Equivariant ∧ m.key.ordered = true) → {l l' : Machines ms} → Machines.Renaming R l l' →
     Machines.Renaming R (reactMachines data now ev l).1 (reactMachines data' now' ev' l').1 ∧
       Forall2 (Started.Rel R) (reactMachines data now ev l).2
@@ -663,7 +663,7 @@ theorem step_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State 
 section Inverse
 variable {R : Renaming}
 
-theorem machines_ren_inv {r e : Ty} {P : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+theorem machines_ren_inv {d e : Ty} {P : ValRen} : {ms : List (MachineV d e)} → {l l' : Machines ms} →
     Machines.Renaming P l l' → Machines.Renaming P.inv l' l
   | _, .nil, .nil, _ => trivial
   | _, .cons _ _, .cons _ _, h => by

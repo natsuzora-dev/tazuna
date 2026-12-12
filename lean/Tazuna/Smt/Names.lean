@@ -229,14 +229,14 @@ def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {N : Nat} {r e : Ty}
+variable {M : Model} {L : Layout} {T : List TypeDecl} {N : Nat} {d e : Ty}
 
-theorem instance_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
+theorem instance_self {m : MachineV d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     {i j : Step.Instance m} (h : Step.Instance.Rel (PartialBijection.below N) i j) : Step.Instance.Rel (PartialBijection.below N) i i := by
   obtain ⟨h1, h2⟩ := h
   exact ⟨Ty.self_of_below (PartialBijection.below_fixes N) _ hk h1, Ty.self_of_below (PartialBijection.below_fixes N) _ hs h2⟩
 
-theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
+theorem table_self {m : MachineV d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn m tbl) (instancesIn m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
   have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h

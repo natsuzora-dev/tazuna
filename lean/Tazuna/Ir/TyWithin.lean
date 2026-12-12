@@ -247,24 +247,24 @@ theorem Ty.within_next {s : Ty} : (Ty.next s).within n = s.within n := by
   simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.next, hn.lt (show 5 < 18 by decide)]
 theorem Ty.within_timer {s : Ty} : (Ty.timer s).within n = s.within n := by
   simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.timer, hn.lt (show 6 < 18 by decide)]
-theorem Ty.within_applyContext {r : Ty} : (Ty.applyContext r).within n = r.within n := by
+theorem Ty.within_applyContext {d : Ty} : (Ty.applyContext d).within n = d.within n := by
   simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.applyContext, hn.lt (show 12 < 18 by decide)]
-theorem Ty.within_reactionContext {r : Ty} : (Ty.reactionContext r).within n = r.within n := by
+theorem Ty.within_reactionContext {d : Ty} : (Ty.reactionContext d).within n = d.within n := by
   simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.reactionContext, hn.lt (show 8 < 18 by decide)]
-theorem Ty.within_commandContext {r c i : Ty} : (Ty.commandContext r c i).within n = true ↔
-    r.within n = true ∧ c.within n = true ∧ i.within n = true := by
+theorem Ty.within_commandContext {d c i : Ty} : (Ty.commandContext d c i).within n = true ↔
+    d.within n = true ∧ c.within n = true ∧ i.within n = true := by
   simp [Ty.commandContext, Ty.origin, hn.lt (show 4 < 18 by decide), hn.lt (show 11 < 18 by decide), Alt.tys]
-theorem Ty.within_queryContext {r c i : Ty} : (Ty.queryContext r c i).within n = true ↔
-    r.within n = true ∧ c.within n = true ∧ i.within n = true := by
+theorem Ty.within_queryContext {d c i : Ty} : (Ty.queryContext d c i).within n = true ↔
+    d.within n = true ∧ c.within n = true ∧ i.within n = true := by
   simp [Ty.queryContext, Ty.origin, hn.lt (show 9 < 18 by decide), hn.lt (show 11 < 18 by decide), Alt.tys]
-theorem Ty.within_machineContext {r k s : Ty} : (Ty.machineContext r k s).within n = true ↔
-    r.within n = true ∧ k.within n = true ∧ s.within n = true := by
+theorem Ty.within_machineContext {d k s : Ty} : (Ty.machineContext d k s).within n = true ↔
+    d.within n = true ∧ k.within n = true ∧ s.within n = true := by
   simp [Ty.machineContext, hn.lt (show 7 < 18 by decide), Alt.tys]
-theorem Ty.within_timerContext {r k s : Ty} : (Ty.timerContext r k s).within n = true ↔
-    r.within n = true ∧ k.within n = true ∧ s.within n = true := by
+theorem Ty.within_timerContext {d k s : Ty} : (Ty.timerContext d k s).within n = true ↔
+    d.within n = true ∧ k.within n = true ∧ s.within n = true := by
   simp [Ty.timerContext, hn.lt (show 13 < 18 by decide), Alt.tys]
-theorem Ty.within_after {r c i : Ty} : (Ty.after r c i).within n = true ↔
-    r.within n = true ∧ c.within n = true ∧ i.within n = true := by
+theorem Ty.within_after {d c i : Ty} : (Ty.after d c i).within n = true ↔
+    d.within n = true ∧ c.within n = true ∧ i.within n = true := by
   simp [Ty.after, Ty.commandContext, Ty.origin, hn.lt (show 17 < 18 by decide), hn.lt (show 4 < 18 by decide), hn.lt (show 11 < 18 by decide), Alt.tys]
   exact fun h _ _ => h
 

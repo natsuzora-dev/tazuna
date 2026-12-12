@@ -224,7 +224,7 @@ def verifyFault (file : String) (line : Int) : Ir.Fault → LineOf (.verify .fau
       cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
 /-- The written bounds a verdict speaks of. -/
-def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bounds).shape :=
+def bounds {d : Ir.Ty} (b : Ir.BoundsV d) : FieldEl n 3 k (LineField.spec .bounds).shape :=
   obj% (LineField.spec .bounds).shape { maxItems := (b.maxItemsNat : Int), «except» := b.except.map fun c =>
     match c.of with
     | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, maxItems := (c.maxItemsNat : Int) }
@@ -258,7 +258,7 @@ structure ExploreCaps where
   maxStates : Int
   advances : List Int
 
-def exploreScope {r : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV r) : FieldEl n 4 .exploreCoverage scopeShape :=
+def exploreScope {d : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV d) : FieldEl n 4 .exploreCoverage scopeShape :=
   obj% scopeShape { model := caps.model, bounds := bounds b, maxDepth := caps.maxDepth,
     maxStates := caps.maxStates, advances := caps.advances }
 
@@ -272,7 +272,7 @@ def Scoped.kind : Scoped → Kind
   | .unreachable => .target .unreachable
   | .notFound => .target .notFound
 
-def targetScope {r : Ir.Ty} (model : String) (b : Ir.BoundsV r) (e : Scoped) : FieldEl n 4 e.kind scopeShape :=
+def targetScope {d : Ir.Ty} (model : String) (b : Ir.BoundsV d) (e : Scoped) : FieldEl n 4 e.kind scopeShape :=
   obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b }
 
 def stopped (s : Explore.Stopped) : {t // t ∈ Explore.Stopped.Tag.all.map (·.name)} :=
@@ -312,7 +312,7 @@ def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illeg
   line% (.illegal .initialBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
     service := service }
 
-def exploreCoverage {r : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV r)
+def exploreCoverage {d : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV d)
     (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (stepsRun : Nat)
     (covered : List (Ir.InputKind × Ir.InputKind × String × Nat)) (uncovered : List (Ir.InputKind × Ir.InputKind))
     (as : List Assumed) : LineOf .exploreCoverage :=
@@ -412,21 +412,21 @@ def Finder.name : Finder → {t // t ∈ [Cli.Stage.explore.ctorName, Cli.Stage.
   | .explore => ⟨"explore", by decide⟩
   | .search => ⟨"search", by decide⟩
 
-def holds {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (as : List Assumed) : LineOf (.target .holds) :=
+def holds {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV d) (as : List Assumed) : LineOf (.target .holds) :=
   line% (.target .holds) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .holds, assumes := assumes as }
 
-def unreachable {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (as : List Assumed) :
+def unreachable {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV d) (as : List Assumed) :
     LineOf (.target .unreachable) :=
   line% (.target .unreachable) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .unreachable, assumes := assumes as }
 
-def notFound {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (ls : List Looked) :
+def notFound {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV d) (ls : List Looked) :
     LineOf (.target .notFound) :=
   line% (.target .notFound) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .notFound, looked := ls.map looked }
 
-def undecided {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (limit : Int) (os : List Open)
+def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV d) (limit : Int) (os : List Open)
     (ls : List Looked) : LineOf (.target .undecided) :=
   line% (.target .undecided) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .undecided, «open» := os.map (openEntry limit), looked := ls.map looked }

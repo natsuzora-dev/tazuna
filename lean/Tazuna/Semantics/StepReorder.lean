@@ -168,15 +168,15 @@ theorem Multi.mem_left {α β : Type} {r : α → β → Prop} {xs : List α} {y
 namespace Step
 
 section Rel
-variable {r e : Ty}
+variable {d e : Ty}
 
-def Instance.Rel (R : ValRen) {m : MachineV r e} (i j : Instance m) : Prop :=
+def Instance.Rel (R : ValRen) {m : MachineV d e} (i j : Instance m) : Prop :=
   Ty.rel0 R m.key i.key j.key ∧ Ty.rel0 R m.state i.state j.state
 
-def Instances.Rel (R : ValRen) {m : MachineV r e} (l l' : Instances m) : Prop :=
+def Instances.Rel (R : ValRen) {m : MachineV d e} (l l' : Instances m) : Prop :=
   Multi (Instance.Rel R) l.1 l'.1
 
-def Machines.Rel (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
+def Machines.Rel (R : ValRen) : {ms : List (MachineV d e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Instances.Rel R l l' ∧ Machines.Rel R rest rest'
 
@@ -536,9 +536,9 @@ theorem ExternalRequestV.Rel.inv {R : ValRen} {e : Ty} {x y : ExternalRequestV e
     | query h => exact .query (Fun.Rel.inv h)
 
 namespace Step
-variable {r e : Ty}
+variable {d e : Ty}
 
-theorem Instance.Rel.inv {R : ValRen} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
+theorem Instance.Rel.inv {R : ValRen} {m : MachineV d e} {i j : Instance m} (h : Instance.Rel R i j) :
     Instance.Rel R.inv j i := by
   obtain ⟨hk, hs⟩ := h
   exact ⟨Ty.rel0_inv.1 hk, Ty.rel0_inv.1 hs⟩

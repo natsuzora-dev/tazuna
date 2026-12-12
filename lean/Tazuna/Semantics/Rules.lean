@@ -390,15 +390,15 @@ end
 
 def Defs.projections {G : List Ty} (defs : Defs G) : GlobalTable (Option (String × Nat)) G := defs.table (·.projection? ·)
 
-def CollectionV.projects {r : Ty} : CollectionV r → Option (String × Nat)
+def CollectionV.projects {d : Ty} : CollectionV d → Option (String × Nat)
   | .table _ _ f | .bag _ f | .list _ f => f.source.body.projection? f.source.defs.projections
   | .instances .. => none
 
-def CollectionV.reads {r : Ty} (c : CollectionV r) : Option String := c.projects.map (·.1)
+def CollectionV.reads {d : Ty} (c : CollectionV d) : Option String := c.projects.map (·.1)
 
-def CollectionV.field? {r : Ty} (c : CollectionV r) : Option Nat := c.projects.map (·.2)
+def CollectionV.field? {d : Ty} (c : CollectionV d) : Option Nat := c.projects.map (·.2)
 
-def CollectionV.text {r : Ty} : CollectionV r → Option String
+def CollectionV.text {d : Ty} : CollectionV d → Option String
   | .instances m _ _ => some s!"the instances of {m}"
   | c => c.reads.map (s!"the field {·}")
 
@@ -439,14 +439,14 @@ def declaredBy {r e c : Ty} (h : HandleSite) (n : HandleName) (d : DeclaredV r e
 def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
   d.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
 
-theorem names_command {n : HandleName} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
-    (HandleSite.command n r e c i j k).names (.command x) = true ↔
+theorem names_command {n : HandleName} {d e c i j k d' e' c' : Ty} {x : CommandV d' e' c'} :
+    (HandleSite.command n d e c i j k).names (.command x) = true ↔
       x.handle = n ∧ x.payload = i ∧ x.rejection = j ∧ x.reach = k := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.handle, HandleSite.wireTypes]
 
-theorem names_query {n : HandleName} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
-    (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔
+theorem names_query {n : HandleName} {d c i o k d' e' c' : Ty} {x : QueryV d' c'} :
+    (HandleSite.query n d c i o k).names (.query (e := e') x) = true ↔
       x.handle = n ∧ x.payload = i ∧ x.result = o ∧ x.reach = k := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.handle, HandleSite.wireTypes]
@@ -722,7 +722,7 @@ def ServiceV.lineTypesAt (v : ServiceV) : List TypeAt :=
 theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
   simp [ServiceV.lineTypesAt, ServiceV.lineTypes, List.map_flatMap]
 
-def DeclaredV.place {r e c : Ty} : DeclaredV r e c → SpecPlace
+def DeclaredV.place {d e c : Ty} : DeclaredV d e c → SpecPlace
   | .command x => x.place
   | .query x => x.place
   | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .topic _ _ pl => pl

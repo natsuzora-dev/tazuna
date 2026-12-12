@@ -149,7 +149,7 @@ theorem pendingLeaves_multi {R : Renaming} {e : Ty} {p q : Pending e} (h : Pendi
     | command => exact Multi.nil
     | query hf => simpa [Ensures.get?] using funLeaves_multi hf
 
-theorem machineLeaves_multi {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Renaming R l l' →
+theorem machineLeaves_multi {d e : Ty} : {ms : List (MachineV d e)} → {l l' : Machines ms} → Machines.Renaming R l l' →
     Multi R.rel (machineLeaves ctrLeaf l) (machineLeaves ctrLeaf l')
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons a rest, .cons a' rest', hh => by
@@ -257,8 +257,8 @@ theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ 
       | query hf => exact funKey_write hR hsh hf
     simp only [pendingKey, hW _ _ hid, hs, keyBy_write hR hsh _ _ _ hval, he hens, funKey_write hR hsh hon]
 
-theorem machines_write {σ σ' : Nat → Nat} {δ δ' : Int} {r e : Ty} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
-    (hsh : R.ctr.shift = δ - δ') : {ms : List (MachineV r e)} → {xs ys : Machines ms} → Machines.Renaming R.ctr xs ys →
+theorem machines_write {σ σ' : Nat → Nat} {δ δ' : Int} {d e : Ty} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
+    (hsh : R.ctr.shift = δ - δ') : {ms : List (MachineV d e)} → {xs ys : Machines ms} → Machines.Renaming R.ctr xs ys →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
       ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
       (ys.toSigma.map fun ⟨m, insts⟩ =>

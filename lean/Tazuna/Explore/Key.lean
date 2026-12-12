@@ -111,7 +111,7 @@ def pendingLeaves {e : Ty} (p : Pending e) : List α :=
   requesterLeaves leaf p.requester ++ leavesIn leaf p.request.payload p.request.value ++
     (p.request.ensures.get?.toList.flatMap (funLeaves leaf)) ++ funLeaves leaf p.request.onResponse
 
-def machineLeaves {r e : Ty} {ms : List (MachineV r e)} (l : Machines ms) : List α :=
+def machineLeaves {d e : Ty} {ms : List (MachineV d e)} (l : Machines ms) : List α :=
   l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => leavesIn leaf m.key i.key ++ leavesIn leaf m.state i.state
 
 def stateLeaves {v : ServiceV} (s : State v) : List α :=

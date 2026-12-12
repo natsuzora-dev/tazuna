@@ -30,7 +30,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   | [], data, xs, n, q => pure (⟨data, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, data, xs, n, q => do
     let ev := Term.share y
-    let rc := Code.ofSorted (Ty.applyContext v.data) (← applyContextT (r := v.data) L data now)
+    let rc := Code.ofSorted (Ty.applyContext v.data) (← applyContextT (d := v.data) L data now)
     let (r', ca) ← apply (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := Term.share (Code.sorted v.data r' senv.tys.data)
     let (outs, cm) ← encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
@@ -51,7 +51,7 @@ def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {d e : Ty}
 
 theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : StructureFreeSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isStructureFree = true)

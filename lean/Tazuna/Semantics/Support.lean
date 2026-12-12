@@ -120,10 +120,10 @@ theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {reqs : List (Re
   · exact (List.mem_append.1 hx).elim (hoi x) (hqi x)
 
 section Machine
-variable {r e : Ty} {n : Nat}
+variable {d e : Ty} {n : Nat}
 
-theorem machineStep_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
-    (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r data data) (now : Int) {ev : e.den0}
+theorem machineStep_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
+    (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int) {ev : e.den0}
     (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : Instances m}
     (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P insts insts) :
     ∀ x ∈ (machineStep data now ev m insts).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
@@ -139,8 +139,8 @@ theorem machineStep_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
   have hks : Ty.rel0 P m.key k k := Ty.self_of_below hP m.key hm.key hkk
   exact forall2_self (reactKey_rel hm (hl P hP) (hdata P hP) (PartialBijection.point_of_eq rfl) (hev P hP) hks).2 x hx
 
-theorem reactMachines_self {data : r.den0} (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r data data) (now : Int)
-    {ev : e.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV r e)} →
+theorem reactMachines_self {data : d.den0} (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int)
+    {ev : e.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV d e)} →
     (∀ m ∈ ms, m.Equivariant) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
     ∀ x ∈ (reactMachines data now ev l).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x
   | [], _, .nil, _, x, hx => by simp [reactMachines] at hx

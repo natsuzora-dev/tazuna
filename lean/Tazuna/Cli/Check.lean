@@ -230,7 +230,7 @@ theorem boundsFor_reach {P : List AnySite} {sc : ScopeV} {v : ServiceV} (h : ∀
   · intro x hx; cases hx
 
 /-- The labels of the `fresh` calls a command reaches from its `decide` and `ensures`, each call once. -/
-def freshLabelsOf {r e c : Ir.Ty} (x : Ir.CommandV r e c) : List (String × SpecPlace) :=
+def freshLabelsOf {d e c : Ir.Ty} (x : Ir.CommandV d e c) : List (String × SpecPlace) :=
   ((x.decide.any :: Ir.RuleV.anys x.ensures).flatMap fun f =>
     (f.2.uses fun D e => e.primUses D.consts (· == .fresh)).filterMap fun
       | .call _ [_, .lit (.str s)] pl => some (s.1, pl)

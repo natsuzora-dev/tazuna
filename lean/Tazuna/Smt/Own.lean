@@ -39,7 +39,7 @@ def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .request [e]))) (S 
     Term.pickT dflt (S.map fun s => (s.flag, .eq s.place (.int k), s.request)))
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
 
 def EOwn (L : Layout) (e : Ty) : RequestV e × Nat → List Val → Prop :=
   fun x vs => ∃ zx, vs = [.int (x.2 : Int), zx] ∧ RelV L (.dsl .request [e]) x.1 zx
@@ -193,8 +193,8 @@ theorem queueAt_slots (dflt : Term (L.sort (.dsl .request [e]))) {k : Term .int}
     have hand : ∀ h : Term .bool, (Term.and f h).denote M = .bool (b && (h.denote M).toBool) := fun h => by
       show Val.bool ((f.denote M).toBool && (h.denote M).toBool) = _
       rw [hf]; rfl
-    have hpick : ∀ h r rest, (Term.pickT dflt ((f, h, r) :: rest)).denote M =
-        if b && (h.denote M).toBool then r.denote M else (Term.pickT dflt rest).denote M := fun h r rest => by
+    have hpick : ∀ h d rest, (Term.pickT dflt ((f, h, d) :: rest)).denote M =
+        if b && (h.denote M).toBool then d.denote M else (Term.pickT dflt rest).denote M := fun h d rest => by
       show (if ((Term.and f h).denote M).toBool then _ else _) = _
       rw [hand]; rfl
     cases b with

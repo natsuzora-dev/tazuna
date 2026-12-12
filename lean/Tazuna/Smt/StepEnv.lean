@@ -33,7 +33,7 @@ def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Enco
   | _, _, _, none, _ => .error (lacks (.dsl .request [e]))
   | _, _, _, _, none => .error (lacks (pendingEntry shs))
 
-def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) →
+def machineEnvs (L : Layout) {d e : Ty} : (ms : List (MachineV d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
     Except EncodeGap (PerMachine (MachineEnv L) ms)
   | [], _ => pure .nil
   | m :: ms, hk => do

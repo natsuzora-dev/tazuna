@@ -19,7 +19,7 @@ instance : Coe String HandleName := ⟨fun s => ⟨"m", s⟩⟩
 
 abbrev E (t : Ty) := Expr [] [] t
 
-def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "data" 0 (by simp) x default
+def recsE {Γ : List Ty} {d : Ty} (x : Expr [] Γ (Ty.applyContext d)) : Expr [] Γ d := .field (ft := d) "data" 0 (by simp) x default
 
 def aliceOwnE {G Γ : List Ty} : Expr G Γ (.dsl .callers [.str, Ty.ownAllowed]) :=
   .call (.prim .outsideAndOwn [.str] rfl default) (.cons (.str (str! "alice")) (.cons (.list .nil default) .nil))
