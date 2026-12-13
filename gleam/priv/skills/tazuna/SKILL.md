@@ -19,7 +19,7 @@ For what a construct or a line means, read the docs and `explain` instead of gue
 
 1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Keep wording out of every value that a line carries, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#the-spec-writes-every-order) says.
 2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
-3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/`, such as `examples/by-hand/`.
+3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/`, such as `examples/handwritten/`.
 4. The machines, reactions, and deadlines that the examples need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 

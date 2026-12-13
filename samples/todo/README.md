@@ -37,7 +37,7 @@ It prints one line for the service:
 ## Write an example by hand
 
 Before we prove anything, we write down one run that the service must give, and let `verify` compare it with the spec.
-`examples/by-hand/reminder.jsonl` is such an example, a trace in [the trace format](../../docs/traces.md):
+`examples/handwritten/reminder.jsonl` is such an example, a trace in [the trace format](../../docs/traces.md):
 
 ```text
 {"format":1,"service":"todo"}
@@ -57,13 +57,13 @@ We name the new task `milk` and the mail request `mail`. `verify` binds our name
 Verify the example:
 
 ```sh
-gleam run -m tazuna -- verify todo_spec examples/by-hand --model model
+gleam run -m tazuna -- verify todo_spec examples/handwritten --model model
 ```
 
 The example passes:
 
 ```json
-{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"examples/by-hand/reminder.jsonl"}
+{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"examples/handwritten/reminder.jsonl"}
 ```
 
 Keep examples you write in a directory of `examples/` other than `examples/generated/`, which tazuna owns.

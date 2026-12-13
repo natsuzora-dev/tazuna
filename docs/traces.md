@@ -104,7 +104,7 @@ The spec's model of a run asks three things of the implementation, which no trac
 An example is a trace that shows what the service must do: its `in` lines, and the `out` lines the spec must give for each.
 Both kinds of example are traces in this format, and `verify` takes the directory that holds them as `<traces-dir>`.
 
-You write an example by hand in a directory of `examples/` other than `examples/generated/`, such as `examples/by-hand/`.
+You write an example by hand in a directory of `examples/` other than `examples/generated/`, such as `examples/handwritten/`.
 Pass that directory to `verify`, not `examples/`, since `verify` reads every `.jsonl` file below the directory it is given.
 [The todo sample](../samples/todo/README.md#write-an-example-by-hand) shows one.
 
