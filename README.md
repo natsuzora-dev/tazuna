@@ -3,25 +3,10 @@
 # tazuna
 
 tazuna checks a spec of a service against itself and against the service's implementation.
-You write the spec in Gleam: the commands and queries a service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
-Lean 4 defines what a spec means, the Z3 solver proves what holds, and `explain` names the Lean theorems behind each kind of verdict.
-
+You write the spec in Gleam: the commands and queries the service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
+Lean 4 defines what a spec means, and the Z3 solver proves what holds.
 The same spec is the test oracle for the implementation.
-tazuna writes test inputs that aim at every kind of output the spec can give, and `verify` compares the implementation's log of those runs with what the spec says.
-
-## The commands
-
-| Command | Reports |
-| --- | --- |
-| `check` | the structure of the spec |
-| `prove` | what holds in every state within the model's bounds, by induction over one step |
-| `explore` | runs that break what `prove` left open, by a breadth-first search, and test inputs for an implementation |
-| `search` | the same for what `explore` left open, by the solver's search over runs up to a length |
-| `verify` | whether an implementation's log matches the spec |
-| `explain` | what one kind of output line means, what to do next, its exit code and the theorems behind it |
-
-Each command prints JSON lines, one finding per line, and exits with the code of its worst line.
-[Guarantees](docs/guarantees.md) states what a line claims and what it rests on.
+tazuna writes a test input for each kind of output a run of the spec reaches, and `verify` compares the implementation's log of those runs with the spec.
 
 ## Get started
 
@@ -143,7 +128,7 @@ gleam run -m tazuna -- check my_spec
 ```
 
 On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version.
-On every run, the launcher refuses an engine whose SHA-256 differs from the one the package pins, and the engine refuses a z3 that is not one of the official builds it holds the SHA-256 of.
+[Each run checks the engine and z3](docs/guarantees.md#each-run-checks-the-engine-and-z3) says how tazuna makes sure it runs exactly those.
 `check` prints one line for the service:
 
 ```json
@@ -156,7 +141,8 @@ Prove the invariant:
 gleam run -m tazuna -- prove my_spec --model model
 ```
 
-`prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it; `check` already refused initial data that breaks it.
+`prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it.
+`check` already refused initial data that breaks it.
 The run ends with one line per target, here the invariant:
 
 ```json
@@ -167,32 +153,40 @@ The run ends with one line per target, here the invariant:
 The output kinds, such as `counter/outputs/command.add/accepted`, read `Target.notFound`: `prove` alone looks for no run, and `explore` and `search` write runs that reach them.
 <!-- /get-started -->
 
-## Learn tazuna
+## The workflow
 
-1. [The todo sample](samples/todo/README.md) takes one small spec through every command and verifies an implementation's log.
-2. [The shop sample](samples/shop/README.md) is three services and a web app, with what each command found while the spec was written.
-3. [Concepts](docs/concepts.md) explains the model a spec describes and why its rules are what they are.
-4. [Traces](docs/traces.md) is the format an implementation's log must have for `verify`.
+You write the spec and a model, then run the commands in this order.
+Each command prints JSON lines, one finding per line, and exits with the code of its worst line.
 
-The doc comments of `tazuna` and its modules say what each DSL function means.
+| Step | Command | What tazuna checks |
+| --- | --- | --- |
+| 1. Write the spec and a model | | |
+| 2. check | `check <root>` | The spec and its models break no rule. |
+| 3. prove | `prove <root> --model <name>` | Each property holds and each output kind is unreachable, at any run length, by induction over one step. |
+| 4. explore | `explore <root> --model <name>` | For each target `prove` left open, a run that breaks it or reaches it, among the runs `explore` tries breadth first. |
+| 5. search | `search <root> --model <name>` | For each target `explore` found no run for, such a run up to the model's step count. |
+| 6. Run the implementation's tests | your test command | Nothing. The tests feed the inputs that `explore` and `search` wrote to the implementation, and a recorder writes its traces. |
+| 7. verify | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
 
-## What 0.7.0 does not check
+Each command starts with `gleam run -m tazuna --`.
+`explore` runs `prove` first, and `search` runs both.
+After step 2, you can also pass example traces that you wrote by hand to `verify`, to see what the spec does before you prove anything.
+`gleam run -m tazuna -- explain <kind>` says what a kind of line means and what to do next.
 
-0.7.0 checks each service alone.
-It does not check that what one service publishes matches what another service expects.
-[Limits](docs/guarantees.md#limits) lists every limit and what is planned for each.
+## Learn more
+
+1. [The todo sample](samples/todo/README.md) is a tutorial. It takes one small spec through every step.
+2. [The shop sample](samples/shop/README.md) shows how to read four lines that a larger spec and its implementation printed, and how each was fixed.
+3. [The shop's web implementation](samples/shop/web/README.md) shows how to write a recorder for `verify`.
+4. [Concepts](docs/concepts.md) explains the model a spec describes and why its rules are what they are.
+5. [Guarantees](docs/guarantees.md) states what each line claims, what it rests on, and what tazuna does not check.
+6. [Traces](docs/traces.md) is the reference for the log format that `verify` reads and that `explore` and `search` write.
+
+The doc comments of `tazuna` and its modules are the reference for the DSL, and `explain` is the reference for every kind of line.
 
 ## Versions
 
-The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes and the `--only` keys.
+The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes, and the `--only` keys.
 Before 1.0, a minor version may break any of them, and a patch version breaks none.
-The launcher and the engine are one release: the launcher runs only an engine that prints its version, and the engine reads only the IR the launcher wrote for that run.
-The engine runs only the z3 beside it, and only an official build of the Z3 release it was checked with, whose SHA-256 it holds; it refuses any other with a `System.error` line.
-
-A trace has its own format number, the `format` key of its header, because recorders and committed traces outlive a release.
-The number moves only when a trace in the format would read differently, so every trace an earlier release with the same number wrote or verified still verifies.
-A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`.
-
-The answer cache has no version: each answer is keyed by the engine, the Z3 build and the question, so another release's answers are never found.
-0.7.0 rebuilds tazuna on Gleam and Lean.
-The last TypeScript release is 0.6.1, at the tag `v0.6.1`.
+A trace has its own format number, which [Traces](docs/traces.md#a-trace-is-a-header-then-in-and-out-lines) describes.
+[The changelog](gleam/CHANGELOG.md) lists the changes in each version.
