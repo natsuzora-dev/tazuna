@@ -135,7 +135,8 @@ def verifyMalformedFile (file : String) (line : Int) : MalformedFile → LineOf 
   | .notTraceLine (.extraKey k) => line% (.verify .malformed) { trace := file, line := line,
       cause := ⟨Trace.MalformedLine.Tag.extraKey.name, by decide⟩, key := k }
   | .notTraceLine (.keyType k t) => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.MalformedLine.Tag.keyType.name, by decide⟩, key := k, jsonType := t }
+      cause := ⟨Trace.MalformedLine.Tag.keyType.name, by decide⟩, key := k,
+      jsonType := ⟨t.ctorName, by cases t <;> decide⟩ }
   | .notTraceLine (.unknownTag k v) => line% (.verify .malformed) { trace := file, line := line,
       cause := ⟨Trace.MalformedLine.Tag.unknownTag.name, by decide⟩, key := k, held := v }
   | .otherFormat f => line% (.verify .malformed) { trace := file, line := line,

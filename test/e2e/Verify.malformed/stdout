@@ -8,7 +8,7 @@
 {"cause":"keyType","jsonType":"string","key":"machine","kind":"Verify.malformed","line":2,"trace":"traces/key-type.jsonl"}
 {"cause":"extraKey","key":"time","kind":"Verify.malformed","line":2,"trace":"traces/line-time.jsonl"}
 {"cause":"missingKey","key":"key","kind":"Verify.malformed","line":2,"trace":"traces/missing-key.jsonl"}
-{"cause":"keyType","jsonType":"non-negative integer","key":"advance","kind":"Verify.malformed","line":2,"trace":"traces/negative-advance.jsonl"}
+{"cause":"keyType","jsonType":"nonNegativeInteger","key":"advance","kind":"Verify.malformed","line":2,"trace":"traces/negative-advance.jsonl"}
 {"cause":"notObject","kind":"Verify.malformed","line":2,"trace":"traces/not-object.jsonl"}
 {"cause":"notType","handle":"total","kind":"Verify.malformed","line":2,"part":"caller","trace":"traces/not-type-caller.jsonl"}
 {"cause":"notType","handle":"mail.bounces","kind":"Verify.malformed","line":2,"part":"event","trace":"traces/not-type-event.jsonl"}

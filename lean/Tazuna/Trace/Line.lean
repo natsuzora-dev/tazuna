@@ -60,10 +60,20 @@ def Wire.strs? : Wire → Option (List String)
   | .arr ws => ws.mapM Wire.str?
   | _ => none
 
+/-- The JSON type a line's kind gives a key. -/
+inductive JsonType where
+  | string
+  /-- An integer that is not negative. -/
+  | nonNegativeInteger
+  | stringList
+deriving DecidableEq
+
+ctor_names JsonType
+
 inductive MalformedLine where
   | notObject
   | missingKey (key : String)
-  | keyType (key type : String)
+  | keyType (key : String) (type : JsonType)
   | unknownTag (key value : String)
   | extraKey (key : String)
 deriving DecidableEq
@@ -82,19 +92,19 @@ def need (k : String) : Except MalformedLine Wire := match kvs.lookup k with
 
 def str (k : String) : Except MalformedLine String := match kvs.lookup k with
   | some (.str s) => .ok s
-  | some _ => .error (.keyType k "string")
+  | some _ => .error (.keyType k .string)
   | none => .error (.missingKey k)
 
 /-- A count: an integer that is not negative. A clock line's advance is one, so no line moves time back. -/
 def nat (k : String) : Except MalformedLine Nat := match kvs.lookup k with
-  | some (.num n) => if 0 ≤ n then .ok n.toNat else .error (.keyType k "non-negative integer")
-  | some _ => .error (.keyType k "non-negative integer")
+  | some (.num n) => if 0 ≤ n then .ok n.toNat else .error (.keyType k .nonNegativeInteger)
+  | some _ => .error (.keyType k .nonNegativeInteger)
   | none => .error (.missingKey k)
 
 def strs (k : String) : Except MalformedLine (List String) := match kvs.lookup k with
   | some w => match w.strs? with
     | some rs => .ok rs
-    | none => .error (.keyType k "list of strings")
+    | none => .error (.keyType k .stringList)
   | none => .error (.missingKey k)
 
 variable {kvs}

@@ -333,7 +333,7 @@ def LineField.spec : LineField → FieldSpec
   | .format => ⟨"the trace format number the trace's header names", .int⟩
   | .reads => ⟨"the trace format number this tazuna reads", .int⟩
   | .key => ⟨"the key of the trace line that is missing, extra or holds the wrong JSON type", .str⟩
-  | .jsonType => ⟨"the type the line's kind gives the key: string, integer, non-negative integer or list of strings", .str⟩
+  | .jsonType => ⟨"the type the line's kind gives the key: string, nonNegativeInteger (an integer that is not negative) or stringList (a list of strings)", .enum Trace.JsonType.ctorNames⟩
   | .held => ⟨"the string a key that tells the line's kind holds", .str⟩
   | .string => ⟨"a string of the line that holds a code point above U+2FFFF, outside tazuna's strings", .str⟩
   | .idName => ⟨"the trace's name of an id the line holds that no out line before it showed: a fresh id's, {\"fresh\": name}, or the request id a response line's `to` gives", .str⟩
