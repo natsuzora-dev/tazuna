@@ -28,11 +28,11 @@ fails "check-quotes on a doc that quotes nothing" "$repo/scripts/check-quotes" "
 fails "check-quotes on outputs with no line" "$repo/scripts/check-quotes" "$work/quoting.md" "$work/empty"
 fails "check-get-started on a doc with no get-started section" "$repo/scripts/check-get-started" "$work/quoting.md" "$work"
 fails "check-doc-names on an engine that prints nothing" "$repo/scripts/check-doc-names" "$work/silent"
-fails "check-breaks on a doc that shows no break" "$repo/scripts/check-breaks" "$work/quoting.md" "$work/out" true
-printf '<!-- break a.patch -->\n<!-- /break -->\n' >"$work/breaking.md"
+fails "check-breaks on a doc that shows no break" "$repo/scripts/check-breaks" "$work/quoting.md" . 1 "$work/out" true
+printf '<!-- break ./a.patch -->\n<!-- /break -->\n' >"$work/breaking.md"
 printf 'x\n' >"$work/a"
 printf -- '--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\n' >"$work/a.patch"
-fails "check-breaks on a break that claims nothing" "$repo/scripts/check-breaks" "$work/breaking.md" "$work/out" false
+fails "check-breaks on a break that claims nothing" "$repo/scripts/check-breaks" "$work/breaking.md" . 1 "$work/out" false
 fails "check-floor with no executable" "$repo/scripts/check-floor" "glibc 2.39"
 fails "check-floor on an executable that states no floor" "$repo/scripts/check-floor" "glibc 2.39" "$work/empty"
 exit $status

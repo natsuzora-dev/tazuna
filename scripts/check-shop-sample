@@ -1,9 +1,17 @@
 #!/bin/sh
-# Fails when the shop sample's spec no longer converts or its examples/generated/ have fallen behind
-# (scripts/check-sample). Each command's lines are kept in <out directory>, where the README's quotes and breaks are
-# checked later with the implementation's.
+# Fails when the shop sample's spec no longer converts, its examples/generated/ have fallen behind (scripts/check-sample),
+# or a break of the spec its README shows no longer prints what the README quotes: the README's prove, run with each
+# patch in spec/ applied, must exit 2. Each command's lines are kept in <out directory>, where the README's quotes and
+# its implementation's breaks are checked later with the implementation's.
 # Usage: scripts/check-shop-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-"$root/scripts/check-sample" "$root/samples/shop/README.md" "$root/samples/shop/spec" "$1"
+readme=$root/samples/shop/README.md
+"$root/scripts/check-sample" "$readme" "$root/samples/shop/spec" "$1"
+out=$(cd "$1" && pwd)
+prove=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$readme" | sed 's/^ *//' |
+  grep -x 'gleam run -m tazuna -- prove shop_spec .*' || true)
+[ "$(printf '%s\n' "$prove" | grep -c .)" = 1 ] || { echo "$readme runs no single prove"; exit 1; }
+cd "$root/samples/shop/spec"
+"$root/scripts/check-breaks" "$readme" spec 2 "$out" sh -c "$prove"

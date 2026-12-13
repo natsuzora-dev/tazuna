@@ -1,11 +1,12 @@
 # The todo sample
 
-In this sample, we take one small spec through every tazuna command, then compare an implementation's log with it.
-`spec/` holds the spec, a Gleam project, and `web/` holds an implementation of the same service with a script that records its log.
+In this tutorial, we take the spec of a small todo service through every step of the tazuna workflow.
+We check the spec, verify an example we write by hand, prove what holds, write test inputs, and verify an implementation's traces against the spec.
 
 The service keeps a list of open tasks.
 A user adds a task and completes it, and an hour after a task is added, if it is still open, the service mails a reminder.
-`spec/src/todo_spec.gleam` is the whole spec.
+`spec/` holds the spec, a Gleam project, and `spec/src/todo_spec.gleam` is the whole spec.
+`web/` holds an implementation of the same service, with a script that records its traces.
 
 ## Before you start
 
@@ -20,11 +21,47 @@ Run every command below from `spec/`.
 gleam run -m tazuna -- check todo_spec
 ```
 
-`check` converts `src/todo_spec.gleam` and checks the structure of the spec:
+`check` converts `src/todo_spec.gleam` and checks the structure of the spec.
+It prints one line for the service:
 
 ```json
 {"kind":"Check.passed","service":"todo"}
 ```
+
+## Write an example by hand
+
+Before we prove anything, we write down one run that the service must give, and let `verify` compare it with the spec.
+`examples/by-hand/reminder.jsonl` is such an example, a trace in [the trace format](../../docs/traces.md):
+
+```text
+{"format":1,"service":"todo"}
+{"caller":{"User":{}},"id":"a","in":"request","name":"add","payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"a"}
+{"out":"event","value":{"Added":{"task":{"fresh":"milk"},"title":"Buy milk"}}}
+{"advance":3600000,"in":"clock"}
+{"in":"timer","key":{"fresh":"milk"},"machine":"reminder"}
+{"out":"event","value":{"Reminded":{"task":{"fresh":"milk"},"title":"Buy milk"}}}
+{"external":"mailer","id":"mail","name":"send","out":"request","payload":{"Mail":{"subject":"Buy milk"}}}
+```
+
+A user adds the task "Buy milk", and the service accepts it and applies `Added`.
+An hour later, the reminder's timer fires, and the service applies `Reminded` and sends a mail request.
+We name the new task `milk` and the mail request `mail`. `verify` binds our names to the ids the spec makes.
+
+Verify the example:
+
+```sh
+gleam run -m tazuna -- verify todo_spec examples/by-hand --model model
+```
+
+The example passes:
+
+```json
+{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"examples/by-hand/reminder.jsonl"}
+```
+
+Had we written an out line the spec does not give, `verify` would print `Verify.differs`, with the spec's out lines in `expected` and ours in `actual`.
+Keep examples you write in a directory of `examples/` other than `examples/generated/`, which tazuna owns.
 
 ## Prove what holds
 
@@ -41,7 +78,7 @@ The output kinds read `Target.notFound` with an empty `looked`, as `prove` alone
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `lateness: tazuna.late_by_at_most(lateness_bound())`.
 The deadline therefore promises 61 minutes, not an hour.
-To see why, set `within` to `time_to_remind()` and let `deadline` return `option.Some(at)`.
+To see why, set `within` to `time_to_remind()` and let `at` return `option.Some(at)`.
 The deadline then reads `Target.undecided`, and its `open` gives the clock line's counterexample, since a clock line may move time past the hour while the reminder still waits.
 
 The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A deadline's target carries the time it was checked against, `within`, in milliseconds:
@@ -78,7 +115,7 @@ So `explore`'s `looked` entries speak only of the runs it tried.
 It also writes, for each pair of input kinds it covers, a run that takes the second right after the first, to `examples/generated/todo/pairs/`, such as `command.complete/timer.reminder.jsonl`, and lists the pair under the coverage line's `pairsCovered`.
 Here `explore` reaches every output kind, so `search` has nothing left to look for, and the command exits 0.
 
-## Verify an implementation's log
+## Verify an implementation's traces
 
 `web/todo.mjs` is the service as an implementation writes it, with its own names for tasks (`task-1`) and mail requests (`mail-1`).
 `web/replay.mjs` feeds the `in` lines of each trace under a directory to the implementation and writes the implementation's own trace.

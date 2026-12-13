@@ -72,7 +72,7 @@ jobs:
           npm run -s db:generate
           [ -z "$(git status --porcelain -- src/server)" ] ||
             { git status --porcelain -- src/server; echo "A schema changed without its migration. Run: npm run db:generate"; exit 1; }
-          ../../../scripts/check-breaks ../README.md "$RUNNER_TEMP/shop" npm run -s verify
+          ../../../scripts/check-breaks ../README.md web 1 "$RUNNER_TEMP/shop" npm run -s verify
           ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
   # A user resolves the package with any Gleam, OTP and dependencies in the ranges the README and gleam/gleam.toml

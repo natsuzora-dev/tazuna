@@ -1,0 +1,8 @@
+{"format":1,"service":"todo"}
+{"caller":{"User":{}},"id":"a","in":"request","name":"add","payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"a"}
+{"out":"event","value":{"Added":{"task":{"fresh":"milk"},"title":"Buy milk"}}}
+{"advance":3600000,"in":"clock"}
+{"in":"timer","key":{"fresh":"milk"},"machine":"reminder"}
+{"out":"event","value":{"Reminded":{"task":{"fresh":"milk"},"title":"Buy milk"}}}
+{"external":"mailer","id":"mail","name":"send","out":"request","payload":{"Mail":{"subject":"Buy milk"}}}

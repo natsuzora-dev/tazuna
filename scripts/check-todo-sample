@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs the todo sample's README as a user does and fails when its spec, its examples/generated/ or a line its docs quote
-# has fallen behind: check and search (scripts/check-sample), the replay and verify, and the README's break, which
-# verify must fail as the README says. Each command it runs is a line of the README's sh blocks. Each command's lines
-# are kept in <out directory>.
+# has fallen behind: check and search (scripts/check-sample), the verify of the hand-written examples, the replay and
+# the verify of its traces, and the README's break, which verify must fail as the README says. Each command it runs is
+# a line of the README's sh blocks. Each command's lines are kept in <out directory>.
 # Usage: scripts/check-todo-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3), and node.
 set -eu
@@ -13,11 +13,15 @@ cd "$root/samples/todo/spec"
 rm -rf traces
 "$root/scripts/check-sample" ../README.md . "$out"
 commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' ../README.md | sed 's/^ *//')
+examples=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- verify todo_spec examples/[a-z-]* .*' || true)
+[ "$(printf '%s\n' "$examples" | grep -c .)" = 1 ] ||
+  { echo "samples/todo/README.md holds no single verify of hand-written examples"; exit 1; }
+sh -ec "$examples" >"$out/examples.jsonl" || { cat "$out/examples.jsonl"; exit 1; }
 # The README's replay and verify steps, which its break runs again.
-steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^gleam run -m tazuna -- verify ')
+steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^gleam run -m tazuna -- verify todo_spec traces ')
 [ "$(printf '%s\n' "$steps" | grep -c '^node ')" -gt 0 ] && [ "$(printf '%s\n' "$steps" | grep -c ' verify ')" = 1 ] ||
-  { echo "samples/todo/README.md holds no replay and single verify to run"; exit 1; }
+  { echo "samples/todo/README.md holds no replay and single verify of traces to run"; exit 1; }
 sh -ec "$steps" >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
-"$root/scripts/check-breaks" ../README.md "$out" sh -ec "$steps"
+"$root/scripts/check-breaks" ../README.md web 1 "$out" sh -ec "$steps"
 "$root/scripts/check-quotes" ../README.md "$out"/*.jsonl
 "$root/scripts/check-quotes" "$root/docs/traces.md" "examples/generated/todo/pairs/command.complete/response.mailer.send.Ok.jsonl"

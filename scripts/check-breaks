@@ -1,22 +1,25 @@
 #!/bin/sh
-# Runs each break a doc shows and fails when the doc's account of it is wrong, so a rename or a change to verify cannot
+# Runs each break a doc shows and fails when the doc's account of it is wrong, so a rename or a change to tazuna cannot
 # leave the account behind. A break is the lines between `<!-- break <patch> -->` and `<!-- /break -->`, the patch's
-# path relative to the doc. With the patch applied (-p1, in its own directory), <command> must exit 1, and each claim
-# the section makes must hold of the Verify.differs lines it printed: every line its json blocks quote is printed; a
-# line `Only `<trace>` fails` means that trace alone fails; a line `<Number> traces fail` or `<Number> pair traces fail`
-# means that many fail, all of them pair traces for the latter; a line ``<trace>` still passes` means verify printed
-# Verify.passed for it, so a name no trace has cannot hold the claim.
-# A section that makes no claim, or a doc with no break, fails. Each break's lines are kept in
+# path relative to the doc. Only the breaks whose patch is in <patch directory> run, since a doc may break a spec and
+# an implementation, each judged by its own command. With the patch applied (-p1, in its own directory), <command> must
+# exit <exit code>, and each claim the section makes must hold of the lines it printed: every line its json blocks
+# quote is printed; a line `Only `<trace>` fails` means that trace alone fails; a line `<Number> traces fail` or
+# `<Number> pair traces fail` means that many fail, all of them pair traces for the latter; a line ``<trace>` still
+# passes` means verify printed Verify.passed for it, so a name no trace has cannot hold the claim.
+# A section that makes no claim, or a doc with no break in <patch directory>, fails. Each break's lines are kept in
 # <out directory>/<patch name>.jsonl, and the patch is reverted on exit.
-# Usage: scripts/check-breaks <doc.md> <out directory> <command>...
+# Usage: scripts/check-breaks <doc.md> <patch directory> <exit code> <out directory> <command>...
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 doc=$1
-mkdir -p "$2"
-out=$(cd "$2" && pwd)
-shift 2
-patches=$(sed -n 's/^<!-- break \(.*\) -->$/\1/p' "$doc")
-[ -n "$patches" ] || { echo "$doc shows no break"; exit 1; }
+dir=$2
+expected=$3
+mkdir -p "$4"
+out=$(cd "$4" && pwd)
+shift 4
+patches=$(sed -n "s|^<!-- break \($dir/.*\) -->\$|\1|p" "$doc")
+[ -n "$patches" ] || { echo "$doc shows no break in $dir"; exit 1; }
 work=$(mktemp -d)
 applied=
 revert() {
@@ -36,7 +39,7 @@ for patch in $patches; do
   "$@" >"$out/$name.jsonl" || code=$?
   patch -s -R -p1 -d "$(dirname "$file")" <"$file"
   applied=
-  [ "$code" = 1 ] || fail "the command exited $code, not 1"
+  [ "$code" = "$expected" ] || fail "the command exited $code, not $expected"
   traces=$(grep '"kind":"Verify.differs"' "$out/$name.jsonl" | sed 's/.*"trace":"\([^"]*\)".*/\1/' || true)
   failed=$(printf '%s' "$traces" | grep -c . || true)
   claims=0

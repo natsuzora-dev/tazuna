@@ -1,0 +1,18 @@
+--- a/src/shop_spec/orders/machines.gleam
++++ b/src/shop_spec/orders/machines.gleam
+@@ -51,14 +51,7 @@ pub fn payment_window() -> tazuna.Machine(orders.Data, state.Event) {
+         ]
+       }
+     },
+-    invariants: [
+-      tazuna.rule(
+-        "a_passed_payment_window_has_cancelled_its_order",
+-        fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
+-          ctx.state == Running
+-        },
+-      ),
+-    ],
++    invariants: [],
+   )
+ }
+ 
