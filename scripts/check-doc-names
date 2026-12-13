@@ -6,7 +6,7 @@
 # file or heading the repository does not have. A link into this repository on GitHub must name the tag of the package's
 # version, which the release cuts from this tree, so it is checked against the working tree. The changelog's first entry
 # is the package's version, and any other x.y.z in Markdown is that version, the Gleam floor, or one the docs name on
-# purpose: the last TypeScript release and the release limits are planned for.
+# purpose: the last TypeScript release.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
@@ -108,7 +108,7 @@ changelog: its first entry is $first, not $version"
 gleam_floor=$(scripts/toolchain gleam)
 for v in $(git grep -hoE '[0-9]+\.[0-9]+\.[0-9]+' -- '*.md' ':!gleam/CHANGELOG.md' | sort -u); do
   case $v in
-    "$version" | "$gleam_floor" | 0.6.1 | 0.8.0) ;;
+    "$version" | "$gleam_floor" | 0.6.1) ;;
     *) bad="$bad
 version $v: $(git grep -lF "$v" -- '*.md' ':!gleam/CHANGELOG.md' | paste -sd' ' -) name it, but tazuna is $version" ;;
   esac

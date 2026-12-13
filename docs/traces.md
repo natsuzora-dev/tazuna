@@ -1,8 +1,9 @@
 # Traces
 
 A trace is a log of one run of one service, as JSON lines.
-`explore` and `search` write traces as test inputs, `verify` reads an implementation's traces, and a trace you write by hand is an example of what the service must do, which `verify` checks against the spec.
-This page is the format an implementation's recorder writes and the way `verify` compares it with the spec.
+`explore` and `search` write traces as test inputs, an implementation's recorder writes traces of its runs, and a trace you write by hand is an example of what the service must do.
+`verify` compares each of them with the spec.
+This page is the reference for the format and for how `verify` compares a trace with the spec.
 
 ## A trace is a header, then in and out lines
 
@@ -36,7 +37,7 @@ A timer line fires the timer of the instance its `machine` and `key` name, at th
 
 ## Every value is written exactly
 
-- A custom type's value is an object with one key, the variant's name, which holds an object of exactly the variant's fields, as in `{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}`; a variant without fields holds `{}`, as in `{"User":{}}`.
+- A custom type's value is an object with one key, the variant's name, which holds an object of exactly the variant's fields, as in `{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}`. A variant without fields holds `{}`, as in `{"User":{}}`.
 - A bag or a table is an array.
 - A date is its day number, negative before day 0, 1970-01-01. It counts days from the instant JavaScript's `Date.now` counts milliseconds from, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`. A trace's time 0 may be any instant of the recorder's clock, because no outcome depends on where time starts, but day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays. A trace writes no calendar label: printing one is the logging adapter's job, so no calendar sits in the trusted base.
 - A number is an integer of any length. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
@@ -83,7 +84,9 @@ A trace whose last line is a request with no response after it, as `explore` and
 
 `Verify.malformed` is for a line the trace alone shows wrong, such as a name the service does not list, a fresh id no `out` line showed yet, or a response to a request id no `out` line showed, and for a trace with no line after its header, which compares nothing.
 `Verify.differs` is for what only the spec's state shows wrong: a window unlike the spec's `out` lines, or an `in` line the state does not enable, such as a response to a request that is no longer pending or a timer line whose timer is not due, since the implementation did what the spec refuses.
-A header's `format` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`, which names both numbers.
+A header's `format` is the number of the format the trace is in, 1 for the format this page describes.
+A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`, which names both numbers.
+The number moves only when a trace in the format would read differently, so every trace that an earlier release with the same number wrote or verified still verifies.
 
 ## What a recorder must keep
 
@@ -92,3 +95,40 @@ The spec's model of a run asks three things of the implementation, which no trac
 - The implementation finishes an input before the next `in` line, so all of an input's `out` lines come before it. A recorder that takes inputs concurrently lets one input at a time into each service.
 - Time moves only on clock lines, and a timer fires only on its timer line. A recorder writes how far its clock moved since the last clock line, and timers due at one instant fire on separate timer lines.
 - State is durable. A run has no restart. To specify a restart that loses state, write the loss as an event from a declared external.
+
+## Examples are traces you write or tazuna writes
+
+An example is a trace that shows what the service must do: its `in` lines, and the `out` lines the spec must give for each.
+Both kinds of example are traces in this format, and `verify` takes the directory that holds them as `<traces-dir>`.
+
+You write an example by hand in a directory of `examples/` other than `examples/generated/`, such as `examples/by-hand/`.
+Pass that directory to `verify`, not `examples/`, since `verify` reads every `.jsonl` file below the directory it is given.
+[The todo sample](../samples/todo/README.md#write-an-example-by-hand) shows one.
+
+`explore` and `search` write their examples in `examples/generated/` of the Gleam project, which no argument names:
+
+| Example | Path | The line that names it |
+| --- | --- | --- |
+| A run that breaks a property or reaches an output kind | `examples/generated/<target id>.jsonl` | The `trace` of `Target.violated` or `Target.reached`. |
+| A run that takes a pair of input kinds in a row | `examples/generated/<service>/pairs/<first>/<second>.jsonl` | A `trace` in the `pairsCovered` of `Explore.coverage`. |
+
+A target id puts a target's kind under `outputs/` or `properties/`, as in `todo/outputs/command.add/accepted`.
+A path joins a kind and its names by `.` and puts an owner a level above what it owns.
+It holds each name as the spec writes it, since a name has only lower-case letters, digits, and `_`.
+In a pair's path, each input kind is written as `command.<command>`, `query.<query>`, `response.<external>.<name>`, `event.<declaredBy>.<topic>`, `clock`, or `timer.<machine>`, with `.<variant>` added for a kind split by variant.
+For example, `todo/pairs/command.add/response.mailer.send.Ok.jsonl` takes a request for `add` and then an `Ok` response from the mailer.
+No two targets or pairs share a file.
+
+tazuna owns the whole of `examples/generated/`.
+A run without `--only` first removes everything under it, files tazuna did not write included, so afterward it holds exactly the files that the run's lines name.
+With `--only`, a run first removes the file of each target it judges, and of each pair it did not reach in a service it explored, and leaves every other file.
+A file is written right before the line that names it, so a run that stops early, such as on a `System.error`, leaves no file of a line it did not print.
+
+A run that breaks a property other than a deadline ends in a step that faults, so its last `in` line has no `out` lines after it.
+`verify` reads such a trace as follows:
+
+| Example | Line |
+| --- | --- |
+| A run that breaks a property other than a deadline, ending in a request for a command or query | `Verify.fault` |
+| A run that breaks a property other than a deadline, ending in another input | No line is promised. |
+| A run that meets a deadline late | `Verify.passed`, since no step faults and `verify` does not check deadlines. |
