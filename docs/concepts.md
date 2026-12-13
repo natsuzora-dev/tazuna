@@ -9,7 +9,7 @@ A spec is a list of services and the externals they talk to.
 An external is a system outside the spec, known only by the commands, queries, and topics it declares.
 
 A step is one input that reaches a service from outside.
-From its state and the input, the service computes its next state, its out lines, and one outcome.
+From its state and the input, the service computes its next state, its `out` lines, and one outcome.
 The input is one of six kinds:
 
 | Input | What it carries |
@@ -41,7 +41,7 @@ In the initial state, `data` is the spec's `initial`, no machine has an instance
 
 ## Each step ends in one outcome
 
-| Outcome | What happened | Next state | Out lines |
+| Outcome | What happened | Next state | `out` lines |
 | --- | --- | --- | --- |
 | `accepted` | The step ran to its end and broke no property. | Every change the step made. | The events and requests the step made, and for a command, its response. |
 | `resolved` | A query returned its result. | Unchanged. | The response with the result. |
@@ -80,17 +80,17 @@ A service applies one event in these steps:
 1. `apply` folds the event into the data.
 2. Each machine, in the order `machines` lists them, takes the event. Each instance, in the order of the keys, stays or enters a new state, and an entry returns requests.
 3. Each reaction, in the order `reactions` lists them, returns requests for the event.
-4. A request to an external becomes an out line and a pending request. A request to the service itself goes to the end of the cascade's queue.
+4. A request to an external becomes an `out` line and a pending request. A request to the service itself goes to the end of the cascade's queue.
 
 The cascade then runs the queued own commands and own queries one at a time, first in, first out, as an Erlang process reads its mailbox.
-Their responses go to the function the requester passed with the request, and become no out line.
+Their responses go to the function the requester passed with the request, and become no `out` line.
 
 An event comes from one of three places, and where it comes from decides how it is used:
 
 | Use | A `decide` | A response handler | A subscription's `wrap` |
 | --- | --- | --- | --- |
 | Applied to the data, machines, and reactions | Yes | Yes | Yes |
-| Written as an out line, which `verify` compares | Yes | Yes | No |
+| Written as an `out` line, which `verify` compares | Yes | Yes | No |
 | Counted as an output kind that a target can reach | Yes | Yes | No |
 | Seen by a deadline as a trigger or as the event that meets it | Yes | Yes | Yes |
 | Counts as showing the ids it holds | Yes | Yes | No |
@@ -99,13 +99,13 @@ A wrapped event is not written because it follows from the spec and the event in
 
 ## The spec writes every order
 
-For the inputs of any trace, the spec gives exactly one set of out lines.
+For the inputs of any trace, the spec gives exactly one set of `out` lines.
 That makes the spec a test oracle, so `verify` can compare an implementation's trace with it.
 If an outcome depended on an order nobody wrote, the spec and an implementation could disagree for a reason nobody wrote down.
 So a spec cannot read an order it does not own:
 
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
-- The out lines of one input and the pending requests are multisets, and ids compare up to renaming.
+- The `out` lines of one input and the pending requests are multisets, and ids compare up to renaming.
 - The order in which a spec lists declarations, services, or externals, and the order in which a model lists advances, `values_for` entries, or values, mean nothing.
 - A timer line fires one timer, the one it names, so timers due at one instant fire on separate lines in the order the trace writes, as TLA+ makes each timer's firing its own action.
 
@@ -146,8 +146,8 @@ Such a violation is a decision about the spec. Handle the value, or narrow the t
 
 ## Lean alone gives a spec its meaning
 
-You write a spec in Gleam.
-The launcher converts its modules to an IR, and the engine, written and proved in Lean, gives the IR its meaning.
+A spec is written in Gleam, but only Lean defines what it means.
+The launcher, the Gleam program that `gleam run -m tazuna` starts, converts the spec's modules to an IR, and the engine, a program written and proved in Lean, gives the IR its meaning.
 The engine runs the IR for every command that judges a spec, and encodes it as SMT-LIB for `prove` and `search`.
 Gleam never runs a spec, so no second interpreter can disagree with the definitions that the theorems are about.
 Where Gleam's targets differ, Lean follows the Erlang target, so an `Int` has no bound, division truncates, and `x / 0` is 0.
@@ -170,14 +170,11 @@ Gleam's types say what they can.
 A `Machine` carries its data and event types and a `Service` its data type, so a scope whose bounds or `values_for` entries name another service's data or commands does not compile.
 `check` turns what Gleam's types cannot say into `Illegal.*` lines, one kind per rule, each at the spec place that breaks it.
 
-tazuna applies the same rule to itself.
-Every kind of line is a constructor of one Lean type, `explain` covers every kind, and each kind that an input can reach has an end-to-end test, or a unit test where the converter reports it.
-
 ## Meaning and scope live apart
 
 `spec()` holds only what the spec means.
 A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove`, `explore`, and `search` check the spec in, and the most a run may spend.
-A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run names one with `--model <name>`, even when there is only one.
+A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run of `prove`, `explore`, `search`, and `verify` names one with `--model <name>`, even when there is only one.
 No other flag changes the scope. `--only` leaves targets out.
 
 A model never repeats what the spec says.

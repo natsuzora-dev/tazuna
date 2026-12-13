@@ -5,7 +5,7 @@ A trace is a log of one run of one service, as JSON lines.
 `verify` compares each of them with the spec.
 This page is the reference for the format and for how `verify` compares a trace with the spec.
 
-## A trace is a header, then in and out lines
+## A trace is a header, then in and `out` lines
 
 This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/pairs/command.complete/response.mailer.send.Ok.jsonl`:
 
@@ -24,11 +24,14 @@ This is a test input of the todo sample, `samples/todo/spec/examples/generated/t
 {"in":"response","ok":null,"to":"r1"}
 ```
 
-The header names the service.
+The header names the service, and its `format` is the number of the format the trace is in, 1 for the format this page describes.
+A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`, which names both numbers.
+The number moves only when a trace in the format would read differently, so every trace that an earlier release with the same number wrote or verified still verifies.
+
 Each later line is an input of the service (`in`) or an output (`out`).
 The inputs are requests, responses to the service's requests, events of subscribed topics, clock lines and timer lines.
 An event input names the service or external that lists its topic in `declaredBy`, the topic in `name`, and carries the event, as in `{"declaredBy":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}` from the shop sample.
-`declaredBy` is always written, as a request's `external` is and as an event's input kind names it, so a line reads the same however many topics of one name the service subscribes to.
+Every event input writes `declaredBy`, as every request to an external writes `external`, so an event input reads the same however many topics of one name the service subscribes to.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
 The `out` lines after an event input hold the rest of what the service did about it, such as the events its own commands applied and the requests it sent.
 A trace starts at time 0.
@@ -39,7 +42,10 @@ A timer line fires the timer of the instance its `machine` and `key` name, at th
 
 - A custom type's value is an object with one key, the variant's name, which holds an object of exactly the variant's fields, as in `{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}`. A variant without fields holds `{}`, as in `{"User":{}}`.
 - A bag or a table is an array.
-- A date is its day number, negative before day 0, 1970-01-01. It counts days from the instant JavaScript's `Date.now` counts milliseconds from, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`. A trace's time 0 may be any instant of the recorder's clock, because no outcome depends on where time starts, but day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays. A trace writes no calendar label: printing one is the logging adapter's job, so no calendar sits in the trusted base.
+- A date is its day number. Day 0 is 1970-01-01, and a day before it is negative.
+  - Day 0 starts at the instant from which JavaScript's `Date.now` counts milliseconds, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`.
+  - A trace's time 0 may be any instant of the recorder's clock, because no outcome depends on where time starts. Day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays.
+  - A trace writes no calendar label. Printing one is the logging adapter's job, so no calendar sits in the trusted base.
 - A number is an integer of any length. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
 - Each kind of line has exactly the keys the table below lists, and the header has exactly `format` and `service`. No object names a key twice.
 
@@ -84,9 +90,6 @@ A trace whose last line is a request with no response after it, as `explore` and
 
 `Verify.malformed` is for a line the trace alone shows wrong, such as a name the service does not list, a fresh id no `out` line showed yet, or a response to a request id no `out` line showed, and for a trace with no line after its header, which compares nothing.
 `Verify.differs` is for what only the spec's state shows wrong: a window unlike the spec's `out` lines, or an `in` line the state does not enable, such as a response to a request that is no longer pending or a timer line whose timer is not due, since the implementation did what the spec refuses.
-A header's `format` is the number of the format the trace is in, 1 for the format this page describes.
-A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`, which names both numbers.
-The number moves only when a trace in the format would read differently, so every trace that an earlier release with the same number wrote or verified still verifies.
 
 ## What a recorder must keep
 
@@ -114,21 +117,17 @@ Pass that directory to `verify`, not `examples/`, since `verify` reads every `.j
 
 A target id puts a target's kind under `outputs/` or `properties/`, as in `todo/outputs/command.add/accepted`.
 A path joins a kind and its names by `.` and puts an owner a level above what it owns.
-It holds each name as the spec writes it, since a name has only lower-case letters, digits, and `_`.
+It holds each name as the spec writes it. A handle's name has only lower-case letters, digits, and `_`, and a variant's name keeps its case: `check` refuses two variants that differ only by case.
 In a pair's path, each input kind is written as `command.<command>`, `query.<query>`, `response.<external>.<name>`, `event.<declaredBy>.<topic>`, `clock`, or `timer.<machine>`, with `.<variant>` added for a kind split by variant.
 For example, `todo/pairs/command.add/response.mailer.send.Ok.jsonl` takes a request for `add` and then an `Ok` response from the mailer.
 No two targets or pairs share a file.
 
-tazuna owns the whole of `examples/generated/`.
-A run without `--only` first removes everything under it, files tazuna did not write included, so afterward it holds exactly the files that the run's lines name.
-With `--only`, a run first removes the file of each target it judges, and of each pair it did not reach in a service it explored, and leaves every other file.
-A file is written right before the line that names it, so a run that stops early, such as on a `System.error`, leaves no file of a line it did not print.
+tazuna owns the whole of `examples/generated/`, and [tazuna writes only its write targets](guarantees.md#tazuna-writes-only-its-write-targets) says what each run deletes there.
 
-A run that breaks a property other than a deadline ends in a step that faults, so its last `in` line has no `out` lines after it.
-`verify` reads such a trace as follows:
+`verify` reads an example of a run that breaks a property as follows, and [Limits](guarantees.md#limits) lists what `verify` does not check:
 
 | Example | Line |
 | --- | --- |
 | A run that breaks a property other than a deadline, ending in a request for a command or query | `Verify.fault` |
 | A run that breaks a property other than a deadline, ending in another input | No line is promised. |
-| A run that meets a deadline late | `Verify.passed`, since no step faults and `verify` does not check deadlines. |
+| A run that meets a deadline late | `Verify.passed` |
