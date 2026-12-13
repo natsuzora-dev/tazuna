@@ -5,6 +5,10 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ## [0.7.1] - Unreleased
 
+### Fixed
+
+- The package description on Hex names the commands tazuna has. It named a test command, which tazuna does not have.
+
 ## [0.7.0] - 2026-12-13
 
 ### Changed

@@ -1,6 +1,6 @@
 name = "tazuna"
 version = "0.7.1"
-description = "Write service specs in Gleam; check, test, and prove them with Lean and Z3."
+description = "Write service specs in Gleam; check, prove, explore, and search them with Lean and Z3, and verify an implementation's traces against them."
 licences = ["MIT"]
 repository = { type = "github", user = "natsuzora-dev", repo = "tazuna" }
 target = "erlang"
