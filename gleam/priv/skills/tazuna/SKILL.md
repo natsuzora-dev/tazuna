@@ -17,7 +17,7 @@ For what a construct or a line means, read the docs and `explain` instead of gue
 
 ## Write the spec in this order
 
-1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Give a value on a line no wording, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#the-spec-writes-every-order) says.
+1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Keep wording out of every value that a line carries, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#the-spec-writes-every-order) says.
 2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
 3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/`, such as `examples/by-hand/`.
 4. The machines, reactions, and deadlines that the examples need.
@@ -30,12 +30,12 @@ Finish each step before you start the next.
 Every command starts with `gleam run -m tazuna --`, prints JSON lines, and exits with the code of its worst line.
 
 1. `check <root>` after every edit of the spec or the model.
-2. `verify <root> examples/<dir> --model <model>` after an example or the spec changes.
-3. `prove <root> --model <model>` once the examples pass.
-4. `explore <root> --model <model>` to look for runs that `prove` left open, and to write test inputs into `examples/generated/`.
-5. `search <root> --model <model>` when `explore` leaves a target open.
+2. `verify <root> examples/<dir> --model <name>` after an example or the spec changes.
+3. `prove <root> --model <name>` once the examples pass.
+4. `explore <root> --model <name>` to look for runs for the targets that `prove` did not settle, and to write test inputs into `examples/generated/`.
+5. `search <root> --model <name>` when `explore` leaves a target undecided or not found.
 6. Run the implementation's tests, which feed the inputs in `examples/generated/` to the implementation and record its traces.
-7. `verify <root> <traces-dir> --model <model>` on the recorded traces.
+7. `verify <root> <traces-dir> --model <name>` on the recorded traces.
 
 `explore` runs `prove` first, and `search` runs both, so run only the last stage you need.
 `--only <prefix>` reruns some targets while you fix one: a line's `id` is the prefix that keeps it. Run once without it before you stop.
@@ -46,7 +46,7 @@ After each step, take the first row of that step that matches a line printed, an
 | --- | --- | --- |
 | 1 | `Build.failed`, `Restricted.*`, or `Illegal.*` | Fix the spec or the model. |
 | 1 | `Check.passed` | Go to step 2, or to step 3 if you have no examples yet. |
-| 2 | `Verify.differs` | Compare `expected`, the spec's out lines, with `actual`, the example's. Fix the spec or the example. |
+| 2 | `Verify.differs` | Compare `expected`, the spec's `out` lines, with `actual`, the example's. Fix the spec or the example. |
 | 2 | `Verify.fault` | Read `cause`, and fix the spec. |
 | 2 | `Verify.malformed` | Fix how the example is written. |
 | 2 | `Verify.passed` | Go to step 3. |
@@ -153,7 +153,7 @@ Act on each entry by its `checkedBy`:
 
 ## Never do these
 
-- Never weaken an invariant, an `ensures` rule, a deadline, or an example's out lines to silence a line. If the rule is wrong, say why before you change it.
+- Never weaken an invariant, an `ensures` rule, a deadline, or an example's `out` lines to silence a line. If the rule is wrong, say why before you change it.
 - Never delete an example or a target to silence a line.
 - Never add an invariant that no run keeps. `verify` reports a broken invariant as a fault, so such an invariant fails there instead.
-- Never write your own files into `examples/generated/`. A run without `--only` deletes everything there.
+- Never write your own files into `examples/generated/`. A run of `explore` or `search` without `--only` deletes everything there.

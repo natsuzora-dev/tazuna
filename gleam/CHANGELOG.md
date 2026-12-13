@@ -1,7 +1,7 @@
 # Changelog
 
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Before 1.0, a minor version may break the DSL.
+[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/README.md#versions) says what a version may break.
 
 ## [0.7.0] - Unreleased
 
@@ -9,7 +9,7 @@ Before 1.0, a minor version may break the DSL.
 
 - tazuna is rebuilt on Gleam, Lean 4, and Z3. Lean alone defines what a spec means, and Z3 proves what holds.
 - A spec is a Gleam project that depends on the Hex package `tazuna`, and `gleam run -m tazuna -- <command> <root>` runs a command on it.
-- The launcher fetches the engine and z3 for your platform from the GitHub release of the package's version, and checks both against the SHA-256 the release pins.
+- The launcher fetches the engine and z3 for your platform from the GitHub release of the package's version, and checks both, as [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#each-run-checks-the-engine-and-z3) describes.
 
 ### Removed
 

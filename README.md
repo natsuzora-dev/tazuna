@@ -6,7 +6,7 @@ tazuna checks a spec of a service against itself and against the service's imple
 You write the spec in Gleam: the commands and queries the service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
 Lean 4 defines what a spec means, and the Z3 solver proves what holds.
 The same spec is the test oracle for the implementation.
-tazuna writes a test input for each kind of output a run of the spec reaches, and `verify` compares the implementation's log of those runs with the spec.
+tazuna writes a test input for each output kind that a run of the spec reaches, and `verify` compares the implementation's log of those runs with the spec.
 
 ## Get started
 
@@ -119,7 +119,7 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 ```
 
 `spec()` says what the service means: its data, the event `Added` that changes it, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the_count_is_never_negative`.
-`model()` says how far `prove`, `explore`, `search` and `verify` look.
+`model()` says how far `prove`, `explore` and `search` look, and how many tries `verify` makes.
 
 Check the structure of the spec:
 
@@ -127,7 +127,7 @@ Check the structure of the spec:
 gleam run -m tazuna -- check my_spec
 ```
 
-On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version.
+On its first run, tazuna fetches its engine and z3 for your platform from the GitHub release of the package's version.
 [Each run checks the engine and z3](docs/guarantees.md#each-run-checks-the-engine-and-z3) says how tazuna makes sure it runs exactly those.
 `check` prints one line for the service:
 
@@ -143,7 +143,7 @@ gleam run -m tazuna -- prove my_spec --model model
 
 `prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it.
 `check` already refused initial data that breaks it.
-The run ends with one line per target, here the invariant:
+The run prints one line per target. This is the invariant's line:
 
 ```json
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/invariant.the_count_is_never_negative","kind":"Target.holds","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","target":{"rule":"the_count_is_never_negative","tag":"invariant"}}
@@ -160,17 +160,16 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 
 | Step | Command | What tazuna checks |
 | --- | --- | --- |
-| 1. Write the spec and a model | | |
-| 2. check | `check <root>` | The spec and its models break no rule. |
-| 3. prove | `prove <root> --model <name>` | Each property holds and each output kind is unreachable, at any run length, by induction over one step. |
-| 4. explore | `explore <root> --model <name>` | For each target `prove` left open, a run that breaks it or reaches it, among the runs `explore` tries breadth first. |
+| 1. check | `check <root>` | The spec and its models break no rule. |
+| 2. verify the examples | `verify <root> examples/<dir> --model <name>` | Each example that you wrote by hand matches the spec, step by step. You can run it before you prove anything. |
+| 3. prove | `prove <root> --model <name>` | Whether each property holds, and which output kinds no run can show, at any run length, by induction over one step. |
+| 4. explore | `explore <root> --model <name>` | For each target that `prove` did not settle, a run that breaks it or reaches it, among the runs `explore` tries breadth first. |
 | 5. search | `search <root> --model <name>` | For each target `explore` found no run for, such a run up to the model's step count. |
 | 6. Run the implementation's tests | your test command | Nothing. The tests feed the inputs that `explore` and `search` wrote to the implementation, and a recorder writes its traces. |
-| 7. verify | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
+| 7. verify the traces | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
 
 Each command starts with `gleam run -m tazuna --`.
 `explore` runs `prove` first, and `search` runs both.
-After step 2, you can also pass example traces that you wrote by hand to `verify`, to see what the spec does before you prove anything.
 `gleam run -m tazuna -- explain <kind>` says what a kind of line means and what to do next.
 
 ## Learn more
@@ -182,11 +181,12 @@ After step 2, you can also pass example traces that you wrote by hand to `verify
 5. [Guarantees](docs/guarantees.md) states what each line claims, what it rests on, and what tazuna does not check.
 6. [Traces](docs/traces.md) is the reference for the log format that `verify` reads and that `explore` and `search` write.
 
-The doc comments of `tazuna` and its modules are the reference for the DSL, and `explain` is the reference for every kind of line.
+The doc comments of `tazuna` and its modules, on [HexDocs](https://hexdocs.pm/tazuna/), are the reference for the DSL, and `explain` is the reference for every kind of line.
+The package also ships a skill for coding agents, which a spec project holds at `build/packages/tazuna/priv/skills/tazuna/SKILL.md`: copy it into your agent's skills directory, and it tells the agent the order of work and what to do on each line.
 
 ## Versions
 
-The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes, and the `--only` keys.
+The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes, and the target ids that `--only` matches.
 Before 1.0, a minor version may break any of them, and a patch version breaks none.
 A trace has its own format number, which [Traces](docs/traces.md#a-trace-is-a-header-then-in-and-out-lines) describes.
 [The changelog](gleam/CHANGELOG.md) lists the changes in each version.
