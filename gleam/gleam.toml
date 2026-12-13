@@ -1,5 +1,5 @@
 name = "tazuna"
-version = "0.7.0"
+version = "0.7.1"
 description = "Write service specs in Gleam; check, test, and prove them with Lean and Z3."
 licences = ["MIT"]
 repository = { type = "github", user = "natsuzora-dev", repo = "tazuna" }

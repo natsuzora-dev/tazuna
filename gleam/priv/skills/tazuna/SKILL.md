@@ -8,16 +8,16 @@ description: Write a tazuna spec of a service in Gleam, run tazuna's commands on
 This skill is the order of work and what to do on each line.
 For what a construct or a line means, read the docs and `explain` instead of guessing:
 
-- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md): the model a spec describes and why its rules are what they are.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md): what each line claims and what it rests on.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md): the trace format that examples and an implementation's recorder use.
-- [The todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/samples/todo/README.md): one small spec through every step.
+- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/docs/concepts.md): the model a spec describes and why its rules are what they are.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/docs/guarantees.md): what each line claims and what it rests on.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/docs/traces.md): the trace format that examples and an implementation's recorder use.
+- [The todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/samples/todo/README.md): one small spec through every step.
 - The doc comments of `tazuna` and its modules: what each DSL function means.
 - `gleam run -m tazuna -- explain <kind>`: what a kind of line means.
 
 ## Write the spec in this order
 
-1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Keep wording out of every value that a line carries, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#the-spec-writes-every-order) says.
+1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Keep wording out of every value that a line carries, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/docs/concepts.md#the-spec-writes-every-order) says.
 2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
 3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/`, such as `examples/handwritten/`.
 4. The machines, reactions, and deadlines that the examples need.
@@ -149,7 +149,7 @@ Act on each entry by its `checkedBy`:
 - `recorder`: make sure the recorder keeps it. Nothing tazuna runs checks it.
 - `unchecked`: for `stepsWithinBounds`, raise the bounds in the model if they are smaller than the runs you care about.
 
-[The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#the-assumptions-a-line-prints) lists every tag.
+[The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/docs/guarantees.md#the-assumptions-a-line-prints) lists every tag.
 
 ## Never do these
 

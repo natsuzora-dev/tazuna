@@ -15,7 +15,7 @@ in_place() { f=$1; shift; sed "$@" "$f" >"$f.bump" && mv "$f.bump" "$f"; }
 
 in_place gleam/gleam.toml -e "s/^version = \"$o\"$/version = \"$new\"/"
 scripts/toolchain generate --write
-for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
+for f in $(git ls-files '*.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done
 empty=$(mktemp -d)
@@ -30,7 +30,7 @@ if sed -n '/^## \[/{p;q;}' "$log" | grep -q ' - Unreleased$'; then
 else
   in_place "$log" -e "1,/^## \[/s/^## \[/## [$new] - Unreleased\\
 \\
-## [/" -e "1,/^\[[^]]*\]: /s|^\[|[$new]: ${repo}v$new\\
-[|"
+## [/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|[$new]: ${repo}v$new\\
+\1|"
 fi
 echo "bump: $old -> $new. Run scripts/check."

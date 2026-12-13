@@ -15,7 +15,7 @@ You need the Gleam and Erlang/OTP that [the README](../../README.md#get-started)
 The sample's spec depends on the tazuna package of the repository it sits in, so clone the repository at the tag of a release:
 
 ```sh
-git clone --branch v0.7.0 https://github.com/natsuzora-dev/tazuna.git
+git clone --branch v0.7.1 https://github.com/natsuzora-dev/tazuna.git
 cd tazuna/samples/todo/spec
 ```
 
