@@ -5,52 +5,66 @@ description: Write a tazuna spec of a service in Gleam, run tazuna's commands on
 
 # tazuna
 
-This skill is the order of work.
-What a construct or a line means is in the docs and in `explain`, so read those instead of guessing:
+This skill is the order of work and what to do on each line.
+For what a construct or a line means, read the docs and `explain` instead of guessing:
 
-- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md): what a spec is made of and why its rules are what they are.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md): what each command checks and what a line rests on.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md): the log an implementation must write for `verify`.
-- [The todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/samples/todo/README.md): one small spec through every command.
-- The doc comment of each function of `tazuna` and its modules, which say what each DSL function means.
+- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md): the model a spec describes and why its rules are what they are.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md): what each line claims and what it rests on.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md): the trace format that examples and an implementation's recorder use.
+- [The todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/samples/todo/README.md): one small spec through every step.
+- The doc comments of `tazuna` and its modules: what each DSL function means.
+- `gleam run -m tazuna -- explain <kind>`: what a kind of line means.
 
 ## Write the spec in this order
 
-1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection.
-2. The commands and queries, each with `validates`, `decide` and `ensures`, then `apply` and the invariants.
-3. Example traces that show what the service does, one behavior each: the in lines and the out lines the spec must give, written as [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md) says, in `examples/` beside the `examples/generated/` that tazuna owns.
-4. The machines, reactions and deadlines that the examples need.
+1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Give a value on a line no wording, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#the-spec-writes-every-order) says.
+2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
+3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/`, such as `examples/by-hand/`.
+4. The machines, reactions, and deadlines that the examples need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 
-Run `check` after every edit, and finish each step before you start the next.
-
-## Write trace values as kind and values
-
-`verify` compares every value an out line carries.
-So a value that varies by wording, such as mail copy, a log message or a UI string, does not belong in the spec's types.
-Write what the text is about instead, as a tag and the values it shows, such as `Mail(template: OrderCompleted, order, customer)`.
+Finish each step before you start the next.
 
 ## Run the commands in this order
 
-Every command prints JSON lines and exits with the code of its worst line.
-Run the next command only when the one before it exits 0 or 2.
+Every command starts with `gleam run -m tazuna --`, prints JSON lines, and exits with the code of its worst line.
 
-1. `gleam run -m tazuna -- check <root>` after every edit.
-2. `gleam run -m tazuna -- verify <root> examples --model <model>` after an example or the spec changes.
-   `Verify.differs` shows the lines the spec gives beside the example's.
-3. `gleam run -m tazuna -- prove <root> --model <model>` once the examples pass.
-4. `gleam run -m tazuna -- explore <root> --model <model>` when `prove` leaves a target open, and to write test inputs for an implementation into `examples/generated/`.
-5. `gleam run -m tazuna -- search <root> --model <model>` when `explore` leaves a target open.
-6. `gleam run -m tazuna -- verify <root> <traces-dir> --model <model>` once an implementation has replayed the inputs and written its own traces.
+1. `check <root>` after every edit of the spec or the model.
+2. `verify <root> examples/<dir> --model <model>` after an example or the spec changes.
+3. `prove <root> --model <model>` once the examples pass.
+4. `explore <root> --model <model>` to look for runs that `prove` left open, and to write test inputs into `examples/generated/`.
+5. `search <root> --model <model>` when `explore` leaves a target open.
+6. Run the implementation's tests, which feed the inputs in `examples/generated/` to the implementation and record its traces.
+7. `verify <root> <traces-dir> --model <model>` on the recorded traces.
 
-`explore` and `search` run the stages before them, so run only the last one you need.
+`explore` runs `prove` first, and `search` runs both, so run only the last stage you need.
 `--only <prefix>` reruns some targets while you fix one: a line's `id` is the prefix that keeps it. Run once without it before you stop.
-[Three stages answer one question per target](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#three-stages-answer-one-question-per-target) says which stage ends which target.
+
+After each step, take the first row of that step that matches a line printed, and do what it says:
+
+| Step | Line | Next |
+| --- | --- | --- |
+| 1 | `Build.failed`, `Restricted.*`, or `Illegal.*` | Fix the spec or the model. |
+| 1 | `Check.passed` | Go to step 2, or to step 3 if you have no examples yet. |
+| 2 | `Verify.differs` | Compare `expected`, the spec's out lines, with `actual`, the example's. Fix the spec or the example. |
+| 2 | `Verify.fault` | Read `cause`, and fix the spec. |
+| 2 | `Verify.malformed` | Fix how the example is written. |
+| 2 | `Verify.passed` | Go to step 3. |
+| 3 | `Target.*` | Go to step 4. |
+| 4 | `Target.violated` | Fix the spec. |
+| 4 | `Target.undecided` or `Target.notFound` | Go to step 5. |
+| 4 | Any other | Go to step 6. |
+| 5 | `Target.violated` | Fix the spec. |
+| 5 | Any other | Go to step 6. |
+| 7 | `Verify.differs` or `Verify.fault` | Fix the implementation or the spec. |
+| 7 | `Verify.malformed` | Fix the recorder. |
+| 7 | `Verify.undecided` | Raise the model's `try_limit`, or record a shorter trace. |
+| 7 | `Verify.passed` | Done. |
 
 ## Act on each line
 
-A line's `kind` says what happened, and the table below says what to do next.
-`gleam run -m tazuna -- explain <kind>` prints the same `next`, with a short `means`, the full `contract`, the exit code, the fields and the theorems behind the line.
+The table below says what to do on each kind of line.
+`explain <kind>` prints the same `next`, with the full `contract`, the exit code, the fields, and the theorems behind the line.
 
 <!-- gen-dsl: next per kind -->
 | Kind | About | Next |
@@ -125,19 +139,21 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Budget.over` | `run` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
 <!-- gen-dsl: end -->
 
-## Read what a verdict assumes
+## Act on what a verdict assumes
 
 A verdict holds only under its `assumes`.
-Each entry has a `tag` and a `checkedBy`:
+Act on each entry by its `checkedBy`:
 
-- `verify`: the verdict holds for an implementation only where `verify` passes on its traces. So run `verify` on the inputs `explore` wrote.
-- `semantics`: tazuna's own semantics discharges it, and another line judges it.
-- `recorder`: nothing checks it. A `verify` verdict holds only if the recorder that wrote the trace keeps it.
+- `verify`: run `verify` on the traces of an implementation that ran the inputs in `examples/generated/`.
+- `semantics`: nothing. Another line of the run judges it.
+- `recorder`: make sure the recorder keeps it. Nothing tazuna runs checks it.
+- `unchecked`: for `stepsWithinBounds`, raise the bounds in the model if they are smaller than the runs you care about.
 
 [The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#the-assumptions-a-line-prints) lists every tag.
 
 ## Never do these
 
-- Never weaken an invariant, an `ensures` rule, a deadline or an example's out lines to silence a line. If the rule is wrong, say why before you change it.
+- Never weaken an invariant, an `ensures` rule, a deadline, or an example's out lines to silence a line. If the rule is wrong, say why before you change it.
 - Never delete an example or a target to silence a line.
 - Never add an invariant that no run keeps. `verify` reports a broken invariant as a fault, so such an invariant fails there instead.
+- Never write your own files into `examples/generated/`. A run without `--only` deletes everything there.
