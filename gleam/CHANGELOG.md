@@ -3,7 +3,7 @@
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.7.1/README.md#versions) says what a version may break.
 
-## [0.7.1] - Unreleased
+## [0.7.1] - 2026-12-14
 
 ### Fixed
 
