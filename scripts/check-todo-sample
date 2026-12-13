@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs the todo sample's README as a user does and fails when its spec, its examples/generated/ or a line its docs quote
 # has fallen behind: check and search (scripts/check-sample), the prove, the verify of the hand-written examples, the
-# replay and the verify of its traces, and the README's break, which verify must fail as the README says. Each command
-# but the break's must exit 0. Each command it runs is a line of the README's sh blocks, and its lines are kept in
+# replay and the verify of its traces, the README's break, which verify must fail as the README says, and its explain.
+# Each command but the break's must exit 0. Each command it runs is a line of the README's sh blocks, and its lines are kept in
 # <out directory>.
 # Usage: scripts/check-todo-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3), and node.
@@ -27,5 +27,8 @@ steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^glea
   { echo "samples/todo/README.md holds no replay and single verify of traces to run"; exit 1; }
 sh -ec "$steps" >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
 "$root/scripts/check-breaks" ../README.md web 1 "$out" sh -ec "$steps"
+explain=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- explain .*' || true)
+[ "$(printf '%s\n' "$explain" | grep -c .)" = 1 ] || { echo "samples/todo/README.md holds no single explain"; exit 1; }
+sh -ec "$explain" >"$out/explain.jsonl" || { cat "$out/explain.jsonl"; exit 1; }
 "$root/scripts/check-quotes" ../README.md "$out"/*.jsonl
 "$root/scripts/check-quotes" "$root/docs/traces.md" "examples/generated/todo/pairs/command.complete/response.mailer.send.Ok.jsonl"

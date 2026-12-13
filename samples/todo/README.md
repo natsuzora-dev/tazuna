@@ -165,5 +165,10 @@ In this line, the spec gives `Reminded` and a mail request for the timer line, a
 gleam run -m tazuna -- explain Target.holds
 ```
 
-`explain` prints what a kind of line means, its exit code, its fields, and the theorems behind it.
+`explain` prints what a kind of line means, its exit code, its fields, and the theorems behind it:
+
+```json
+{"basis":{"backedBy":[...],"tag":"theorems"},...,"exit":0,"explained":"Target.holds","fields":{...},"kind":"Explain.kind","means":"The property holds in every run on inputs within the model's bounds, at any length, as `assumes` limits.",...}
+```
+
 Run it with no kind to list every kind.
