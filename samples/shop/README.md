@@ -79,14 +79,18 @@ The own command `hold_stock` holds stock for the lines of an `OrderOpened` event
 In an earlier version of the spec, it took the quantities in the event on trust:
 
 ```gleam
-      use <- tazuna.require(
-        table.get(ctx.data.holds, order) == Error(Nil),
-        or: AlreadyHeld,
-      )
-      case
-        bag.all(lines, satisfying: fn(line) {
-          state.wanted(lines, line.sku) <= state.units_of(stock, line.sku)
-        })
+use <- tazuna.require(
+  table.get(ctx.data.holds, order) == Error(Nil),
+  or: AlreadyHeld,
+)
+case
+  bag.all(lines, satisfying: fn(line) {
+    state.wanted(lines, line.sku) <= state.units_of(stock, line.sku)
+  })
+{
+  True -> Ok([state.StockHeld(order:, lines:)])
+  False -> Ok([state.StockHoldFailed(order:)])
+}
 ```
 
 For that version, `prove` leaves the invariant `every_held_quantity_is_positive` undecided:
@@ -111,14 +115,14 @@ Inventory must not depend on what orders sends.
 The fix rejects an order with a quantity that is not positive:
 
 ```gleam
-      use <- tazuna.require(
-        table.get(ctx.data.holds, order) == Error(Nil),
-        or: AlreadyHeld,
-      )
-      use <- tazuna.require(
-        bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
-        or: QuantityNotPositive,
-      )
+use <- tazuna.require(
+  table.get(ctx.data.holds, order) == Error(Nil),
+  or: AlreadyHeld,
+)
+use <- tazuna.require(
+  bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
+  or: QuantityNotPositive,
+)
 ```
 <!-- /break -->
 
@@ -130,7 +134,7 @@ Its timer moves the instance from `Running` to `Passed`, and the entry of `Passe
 In an earlier version of the spec, the machine had no invariants:
 
 ```gleam
-    invariants: [],
+invariants: [],
 ```
 
 For that version, `prove` leaves the deadline undecided:
@@ -152,14 +156,14 @@ It is a fact that the spec did not yet state.
 The fix states the fact as an invariant of the machine:
 
 ```gleam
-    invariants: [
-      tazuna.rule(
-        "a_passed_payment_window_has_cancelled_its_order",
-        fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
-          ctx.state == Running
-        },
-      ),
-    ],
+invariants: [
+  tazuna.rule(
+    "a_passed_payment_window_has_cancelled_its_order",
+    fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
+      ctx.state == Running
+    },
+  ),
+],
 ```
 
 An instance exists only while its order is open, so the invariant says that no open order has a passed payment window.
