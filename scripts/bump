@@ -15,6 +15,10 @@ in_place() { f=$1; shift; sed "$@" "$f" >"$f.bump" && mv "$f.bump" "$f"; }
 
 in_place gleam/gleam.toml -e "s/^version = \"$o\"$/version = \"$new\"/"
 scripts/toolchain generate --write
+# A sample spec depends on gleam/ by path, and gleam refuses a manifest that locks the path's old version.
+for f in $(git ls-files 'samples/*/manifest.toml'); do
+  in_place "$f" -e "s/^\(  { name = \"tazuna\", version = \"\)$o\"/\1$new\"/"
+done
 for f in $(git ls-files '*.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done
