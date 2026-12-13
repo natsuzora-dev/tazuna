@@ -37,7 +37,7 @@ Some parts of the app have no counterpart in the spec, and the mapping leaves th
 
 - Reads that the spec does not model, such as the price list at `GET /api/orders/prices` and sign-in, are not recorded.
 - A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `unparsed` in `mapping.ts` recognizes such a request with the app's own schema.
-- A command that only the service runs, such as `hold_stock` or `confirm_order`, has no route, and no spec trace sends one from outside.
+- An own command, such as `hold_stock` or `confirm_order`, has no route, and no spec trace sends one from outside.
 
 ## Record one trace per service
 
@@ -45,11 +45,11 @@ Some parts of the app have no counterpart in the spec, and the mapping leaves th
 Each input to the service is an `in` line, and its response, the events it publishes, and the requests it sends out are that input's `out` lines.
 [Traces](../../../docs/traces.md) is the reference for the lines.
 
-The recorder keeps the three requirements that every `Verify.passed` line lists in its `assumes`:
+The recorder keeps each of the three assumptions that [What a recorder must keep](../../../docs/traces.md#what-a-recorder-must-keep) lists:
 
-- A trace puts all of an input's out lines before the next `in` line. The app takes inputs concurrently, so the recorder lets one input at a time into each service.
-- Time moves only on clock lines. The recorder writes a clock line with how far the services' `Clock` moved since the last one.
-- State is durable. A recorded shop keeps its in-memory databases for the whole run, with no restart.
+- `inputsOneAtATime`: the app takes inputs concurrently, so the recorder lets one input at a time into each service.
+- `timeOnClockLines`: the recorder writes a clock line with how far the services' `Clock` moved since the last one.
+- `stateDurable`: a recorded shop keeps its in-memory databases for the whole run, with no restart.
 
 The spec's out events come from the outbox, so the recorder reads them there. An outbox event that `mapping.ts` does not name stops the recording.
 

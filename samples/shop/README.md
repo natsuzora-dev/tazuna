@@ -30,13 +30,14 @@ The service's other parts are in the directory of the same name, and the service
 
 ## Run the commands
 
-You need Gleam, Erlang/OTP, and Node 24 or later.
+The commands check the shop's spec, write its test inputs, and verify its implementation against them.
+You need the Gleam and Erlang/OTP that [the README](../../README.md#get-started) lists, and Node 24 or later.
 Run these commands from `spec/`:
 
 ```sh
 gleam run -m tazuna -- check shop_spec
-gleam run -m tazuna -- prove shop_spec --model model --jobs 4
-gleam run -m tazuna -- search shop_spec --model model --jobs 4
+gleam run -m tazuna -- prove shop_spec --model model
+gleam run -m tazuna -- search shop_spec --model model
 ```
 
 `check` passes each service:
@@ -56,11 +57,14 @@ Inventory and payments hold no instant, so a clock line never changes their stat
 Run these commands from `web/`:
 
 ```sh
+npm ci
 npm run verify
+npx playwright install chromium
 npm run e2e
 npm run verify:e2e
 ```
 
+`npm ci` installs the app's packages, and `npx playwright install chromium` installs the browser that the end-to-end tests run in.
 `npm run verify` feeds the `in` lines of each trace in `spec/examples/generated/` to the service that the trace names, records what the service does, and runs `verify` on the recorded traces.
 `npm run e2e` runs the Playwright tests in a browser and records one trace per service for each test, and `npm run verify:e2e` verifies those traces.
 Every trace passes:
@@ -69,16 +73,17 @@ Every trace passes:
 {"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/examples/generated/payments/outputs/event.RefundCompleted.jsonl"}
 ```
 
-The four sections below show the lines that the same commands print for an earlier version of the spec and for two deliberate edits of the implementation.
-Each patch beside this page makes that change, and CI checks that the commands still print the lines quoted here.
+Each of the four sections below applies one patch beside this page, two to the spec and two to the implementation, and shows a line that the same commands then print.
+CI checks that the commands still print the lines quoted here.
 
 <!-- break spec/without-quantity-check.patch -->
 ## Inventory trusted another service's event
 
 The own command `hold_stock` holds stock for the lines of an `OrderOpened` event.
-In an earlier version of the spec, it took the quantities in the event on trust:
+With `spec/without-quantity-check.patch` applied, it takes the quantities in the event on trust:
 
 ```gleam
+...
 use <- tazuna.require(
   table.get(ctx.data.holds, order) == Error(Nil),
   or: AlreadyHeld,
@@ -93,28 +98,29 @@ case
 }
 ```
 
-For that version, `prove` leaves the invariant `every_held_quantity_is_positive` undecided:
+With the patch, `prove` leaves the invariant `every_held_quantity_is_positive` undecided.
+The line, with parts left out as `...`, shows the first of its four `open` entries in full:
 
 ```json
-{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[["zzzzzzzz",[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}]]],"stock":[["zzz",225404]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}],"order":"zzzzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zzz",225404]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{"after":{"data":{"Data":{"holds":[["zzzzzzzz",[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}]]],"stock":[["zzz",225404]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}],"order":"zzzzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"PaymentDue"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zzz",225404]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{"after":{"data":{"Data":{"holds":[["zzzzzzzz",[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}]]],"stock":[["zzz",225404]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}],"order":"zzzzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderPaid"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zzz",225404]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{"after":{"data":{"Data":{"holds":[["zzzzzzzz",[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}]]],"stock":[["zzz",225404]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}],"order":"zzzzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderWithdrawn"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zzz",225404]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
+{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[["zzzzzzzz",[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}]]],"stock":[["zzz",225404]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}],"order":"zzzzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zzz",225404]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
 ```
 
 Read the line from `open`:
 
 - Each entry is a counterexample to induction, `notInductive`: a state in which every invariant holds, and an input whose step breaks the target from that state.
-- All four entries share one `question`, the topic `order_events`, so they show the same counterexample.
+- The four entries, one per input kind of the topic `order_events`, share one `question`, the topic itself, so they show the same counterexample.
 - The `input` is an `OrderOpened` event with the quantities -3941 and -3940. The solver picked these values and the names such as `"zzz"`.
 - The `outcome` is a fault that breaks two invariants: `hold_stock` held the negative quantities.
 
-A counterexample to induction is either a real bug or a state that no run reaches.
-This one is a real bug.
+This counterexample to induction is [a real bug](../../docs/concepts.md#a-counterexample-to-induction-is-a-decision-about-the-spec).
 The state hardly matters. From any state in which the order holds nothing yet, the step holds the negative quantities.
-Orders never sends a quantity below 1, but tazuna checks each service alone, so a subscribed event may hold any value of its type.
+Orders never sends a quantity below 1, but inventory takes the event as [any value of its type](../../docs/concepts.md#what-comes-from-outside-is-any-value).
 Inventory must not depend on what orders sends.
 
 The fix rejects an order with a quantity that is not positive:
 
 ```gleam
+...
 use <- tazuna.require(
   table.get(ctx.data.holds, order) == Error(Nil),
   or: AlreadyHeld,
@@ -123,6 +129,7 @@ use <- tazuna.require(
   bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
   or: QuantityNotPositive,
 )
+...
 ```
 <!-- /break -->
 
@@ -131,16 +138,17 @@ use <- tazuna.require(
 
 The machine `payment_window` keeps one instance for each open order.
 Its timer moves the instance from `Running` to `Passed`, and the entry of `Passed` cancels the order.
-In an earlier version of the spec, the machine had no invariants:
+With `spec/without-window-invariant.patch` applied, the machine has no invariants:
 
 ```gleam
 invariants: [],
 ```
 
-For that version, `prove` leaves the deadline undecided:
+With the patch, `prove` leaves the deadline undecided.
+The line, with the state after the step left out as `...`:
 
 ```json
-{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"orders":[["zzzzzzz",{"Order":{"email":"zzz","lines":[],"pay_by":-47671,"status":{"AwaitingStock":{}},"total":11650}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzzzzz","state":{"Passed":{}}}]},"nextId":0,"now":12330,"pending":[]},"breaks":["passes"],"input":{"advance":12330,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[["zzzzzzz",{"Order":{"email":"zzz","lines":[],"pay_by":-47671,"status":{"AwaitingStock":{}},"total":11650}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzzzzz","state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzzzzz","lines":[],"order":"zzzzzzz","total":42}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
+{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{...},"breaks":["passes"],"input":{"advance":12330,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[["zzzzzzz",{"Order":{"email":"zzz","lines":[],"pay_by":-47671,"status":{"AwaitingStock":{}},"total":11650}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzzzzz","state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzzzzz","lines":[],"order":"zzzzzzz","total":42}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
 ```
 
 Read the line from `open`:
@@ -150,8 +158,7 @@ Read the line from `open`:
 
 No run reaches that state.
 The step that fires the timer also cancels the order, so an instance in `Passed` always belongs to a cancelled order.
-The state is not a bug in the behavior.
-It is a fact that the spec did not yet state.
+So this counterexample to induction is [a state that no run reaches](../../docs/concepts.md#a-counterexample-to-induction-is-a-decision-about-the-spec), not a bug in the behavior.
 
 The fix states the fact as an invariant of the machine:
 
@@ -168,7 +175,6 @@ invariants: [
 
 An instance exists only while its order is open, so the invariant says that no open order has a passed payment window.
 `prove` then shows that the deadline holds, and the new invariant holds too.
-Do not weaken the deadline until the line goes away. That hides the question instead of answering it.
 <!-- /break -->
 
 <!-- break web/kept-charge.patch -->
@@ -178,7 +184,7 @@ This section is a deliberate edit of the implementation.
 In `web/src/server/payments/payments.ts`, the `charge.succeeded` case refunds a charge that the gateway took after the order was cancelled:
 
 ```ts
-            return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: transaction });
+return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: transaction });
 ```
 
 The edit replaces that line with `return;`, so the payment keeps the late charge.
@@ -191,8 +197,8 @@ Three pair traces fail, among them the one that cancels the order while its char
 
 Read the line from `expected` and `actual`:
 
-- `line` 6 is the `in` line whose window differs, and `cause` `window` says that the out lines differ.
-- `expected` holds the out lines the spec gives: the captured charge, the start of a refund, and the refund request to the gateway.
+- `line` 6 is the `in` line whose window differs, and `cause` `window` says that the `out` lines differ.
+- `expected` holds the `out` lines the spec gives: the captured charge, the start of a refund, and the refund request to the gateway.
 - `actual` holds only the captured charge.
 
 The spec refunds a charge taken after the cancellation, and the implementation does not, so the implementation is wrong.
@@ -208,7 +214,7 @@ This section is a deliberate edit of the implementation.
 In `web/src/server/inventory/inventory.ts`, a hold succeeds when the units wanted are at most the units on the shelf:
 
 ```ts
-          return have !== undefined && units <= have;
+return have !== undefined && units <= have;
 ```
 
 The edit changes `units <= have` to `units < have`, so the last units on the shelf are never held.
