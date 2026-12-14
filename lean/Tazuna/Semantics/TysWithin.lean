@@ -331,7 +331,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
       exact hx e he d hd'
 
 section
-variable {G : List Ty} (D : Defs G) (hg : ∀ {t : Ty} (y : Var G t), TysIn Q t (y.get D.eval))
+variable {G : List Ty} (D : Defs G) (hg : ∀ {t : Ty} (y : Var G t), TysIn Q t (D.get y))
 include hg
 set_option linter.unusedSectionVars false
 
@@ -347,7 +347,7 @@ abbrev ArgsWithin (n : Nat) (xs : List Ty) : Prop := ArgsWith (·.within n = tru
 
 mutual
 theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q (e.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval D D.eval ρ)
+    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval D D.get ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.tysIn v ρ hρ
   | .global v, _, _, _ => hg v
@@ -362,11 +362,11 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
     simp only [ExprAt.eval]
     refine Alts.tysIn_inj ⟨0, by simp⟩ _ (PatchAt.tysIn p (fun u hu => ha u (by simp [hu])) ρ hρ _ ?_)
     revert hx
-    generalize ExprAt.eval D D.eval e ρ = x
+    generalize ExprAt.eval D D.get e ρ = x
     match x with
     | .inl y => exact fun h => (tysInFields_iff Q _ _).1 h
   | .call f args, ha, ρ, hρ => by
-    show TysIn Q _ (ExprAt.eval D D.eval f ρ (ExprsAt.eval D D.eval args ρ))
+    show TysIn Q _ (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ))
     exact ExprAt.tysIn f (fun u hu => ha u (by simp [hu])) ρ hρ _
       (ExprsAt.tysIn args (fun u hu => ha u (by simp [hu])) ρ hρ)
   | .lam body, ha, ρ, hρ => fun xs hxs =>
@@ -383,20 +383,20 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
   | .close .., _, _, _ => by simp [TysIn, DslTysWithin]
   | .closeRequest .., _, _, _ => by simp [TysIn, DslTysWithin]
 theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs G Γ ts) → ArgsWith Q (es.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval D D.eval es ρ)
+    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _, _ => trivial
   | .cons e es, ha, ρ, hρ =>
     ⟨ExprAt.tysIn e (fun u hu => ha u (by simp only [ExprsAt.collect]; exact List.mem_append_left _ hu)) ρ hρ,
       ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ⟩
 theorem ItemsAt.tysIn {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → ArgsWith Q (items.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → ∀ x ∈ ItemsAt.eval D D.eval items ρ, TysIn Q t x
+    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → ∀ x ∈ ItemsAt.eval D D.get items ρ, TysIn Q t x
   | .nil, _, _, _, _, hx => by cases hx
   | .cons e es, ha, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.tysIn e (fun u hu => ha u (by simp only [ItemsAt.collect]; exact List.mem_append_left _ hu)) ρ hρ
     | tail _ hx => exact ItemsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ x hx
 theorem PatchAt.tysIn {Γ ts : List Ty} : (p : Patch G Γ ts) → ArgsWith Q (p.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → (xs : Ty.dens ts) → TysIns Q ts xs → TysIns Q ts (PatchAt.eval D D.eval p ρ xs)
+    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → (xs : Ty.dens ts) → TysIns Q ts xs → TysIns Q ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, _, (), _ => trivial
   | .keep rest, ha, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.tysIn rest (fun u hu => ha u (by simp [hu])) ρ hρ xs hx.2⟩
   | .set e rest, ha, ρ, hρ, (_, xs), hx =>
@@ -404,7 +404,7 @@ theorem PatchAt.tysIn {Γ ts : List Ty} : (p : Patch G Γ ts) → ArgsWith Q (p.
       PatchAt.tysIn rest (fun u hu => ha u (by simp [hu])) ρ hρ xs hx.2⟩
 theorem ClausesAt.tysIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     ArgsWith Q (cs.collect primArgsV) → (ρ : Ty.dens Γ) → TysIns Q Γ ρ → (x : t.den) → TysIn Q t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → TysIn Q r (ClausesAt.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → TysIn Q r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ha, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -429,7 +429,7 @@ end
 def primArgsC : Collect Ty := fun _ e => e.collect primArgsV
 
 theorem Defs.tysIn : {G : List Ty} → (D : Defs G) → ArgsWith Q (D.collect primArgsC) → {t : Ty} → (y : Var G t) →
-    TysIn Q t (y.get D.eval)
+    TysIn Q t (D.get y)
   | _ :: _, .snoc defs _ body, ha, _, .here =>
     ExprAt.tysIn defs (fun y => Defs.tysIn defs (fun u hu => ha u (by simp [Defs.collect, hu])) y) body
       (fun u hu => ha u (by simp [Defs.collect, primArgsC, hu])) () trivial

@@ -77,7 +77,7 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args =
       | .none => True, ())
   | p, args, _ => Fitting.dflt (p.ty.inst args)
 
-variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gf : GlobalFits G)
+variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gf : GlobalFits G)
 
 mutual
 def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fittings Γ → Prop × Fitting t
@@ -88,17 +88,17 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fitting
   | .field _ _ _ e _, ρ, φ | .index e _ _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((ExprAt.fits e ρ φ).1, Fitting.dflt _)
   | .update e p _, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, Fitting.dflt _)
   | .call f args, ρ, φ =>
-    let r := (ExprAt.fits f ρ φ).2 (ExprsAt.eval D g args ρ) (ExprsAt.fits args ρ φ).2
+    let r := (ExprAt.fits f ρ φ).2 (ExprsAt.eval D look args ρ) (ExprsAt.fits args ρ φ).2
     ((ExprAt.fits f ρ φ).1 ∧ (ExprsAt.fits args ρ φ).1 ∧ r.1, r.2)
   | .lam body, ρ, φ => (True, fun xs φs => ExprAt.fits body (Dens.append xs ρ) (Fittings.append φs φ))
   | .let_ e body, ρ, φ =>
-    let b := ExprAt.fits body (ExprAt.eval D g e ρ, ρ) ((ExprAt.fits e ρ φ).2, φ)
+    let b := ExprAt.fits body (ExprAt.eval D look e ρ, ρ) ((ExprAt.fits e ρ φ).2, φ)
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
   | .case e cs hc _, ρ, φ =>
-    let x := ExprAt.eval D g e ρ
+    let x := ExprAt.eval D look e ρ
     let b := ClausesAt.fits cs ρ φ x (ExprAt.fits e ρ φ).2 (hc.sound x)
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
-  | @ExprAt.list _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D g items ρ).length ≤ S (.list u), ())
+  | @ExprAt.list _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D look items ρ).length ≤ S (.list u), ())
   | .bin _ l r _, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, Fitting.dflt _)
   | .prim p args h _, _, _ => (True, p.fits S args h)
   | .closeRequest .., _, _ => (True, Fitting.dflt _)
@@ -123,7 +123,7 @@ def ClausesAt.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Cla
     match p.match x with
     | some δ =>
       let pg := (ExprAt.fits guard (Dens.append δ ρ) (Fittings.append (p.fts fx) φ)).1
-      if Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ)) then
+      if Ty.toBool (ExprAt.eval D look guard (Dens.append δ ρ)) then
         let b := ExprAt.fits body (Dens.append δ ρ) (Fittings.append (p.fts fx) φ)
         (pg ∧ b.1, b.2)
       else
@@ -136,10 +136,10 @@ end
 
 def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → GlobalFits G
   | [], .nil => ()
-  | _ :: _, .snoc defs _ body => let gf := defs.fits S; (ExprAt.fits S defs defs.eval gf body () (), gf)
+  | _ :: _, .snoc defs _ body => let gf := defs.fits S; (ExprAt.fits S defs defs.get gf body () (), gf)
 
 def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure t) : Prop × Fitting t :=
-  ExprAt.fits S f.source.defs f.source.defs.eval (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
+  ExprAt.fits S f.source.defs f.source.defs.get (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
     (Fittings.dflt _)
 
 end Tazuna.Smt

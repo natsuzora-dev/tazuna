@@ -495,8 +495,8 @@ theorem BinOp.result_isStructureFree {a b c : Ty} : BinOp a b c → c.isStructur
   | .add | .sub | .mul | .div | .mod | .lt | .le | .gt | .ge | .and | .or | .concat | .eq _ | .ne _ => rfl
 
 section
-variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (v.get g))
+variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den)
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (look v))
 include hg
 
 set_option linter.unusedSectionVars false
@@ -505,7 +505,7 @@ abbrev GlobalsIn (gs : List (AnyVar G)) : Prop := ∀ x ∈ gs, ∀ s ∈ D.uses
 
 mutual
 theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.sites D, s ∈ P) → GlobalsIn P D e.globals →
-    (ρ : Ty.dens Γ) → Reaches P Γ ρ → Reach P t (e.eval D g ρ)
+    (ρ : Ty.dens Γ) → Reaches P Γ ρ → Reach P t (e.eval D look ρ)
   | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
   | .var v, _, _, ρ, hρ => Var.reach P v ρ hρ
   | .global v, _, hu, _, _ => hg v (hu ⟨_, v⟩ (by simp [ExprAt.globals]))
@@ -520,7 +520,7 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
     simp only [ExprAt.eval]
     refine Alts.reach_inj P ⟨0, by simp⟩ _ (PatchAt.reach p (sub_r hs) (sub_r hu) ρ hρ _ ?_)
     revert hx
-    generalize ExprAt.eval D g e ρ = x
+    generalize ExprAt.eval D look e ρ = x
     match x with
     | .inl y => exact (ReachFields_iff P _ y).1
   | .call f args, hs, hu, ρ, hρ =>
@@ -545,13 +545,13 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
       · exact sub_r (sub_r hu) i hi s h⟩
 theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs G Γ ts) → (∀ s ∈ ExprsAt.sites D es, s ∈ P) →
     GlobalsIn P D (ExprsAt.globals es) → (ρ : Ty.dens Γ) → Reaches P Γ ρ →
-    Reaches P ts (ExprsAt.eval D g es ρ)
+    Reaches P ts (ExprsAt.eval D look es ρ)
   | .nil, _, _, _, _ => trivial
   | .cons e es, hs, hu, ρ, hρ =>
     ⟨ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ, ExprsAt.reach es (sub_r hs) (sub_r hu) ρ hρ⟩
 theorem ItemsAt.reach {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ s ∈ ItemsAt.sites D items, s ∈ P) →
     GlobalsIn P D (ItemsAt.globals items) → (ρ : Ty.dens Γ) →
-    Reaches P Γ ρ → ∀ x ∈ ItemsAt.eval D g items ρ, Reach P t x
+    Reaches P Γ ρ → ∀ x ∈ ItemsAt.eval D look items ρ, Reach P t x
   | .nil, _, _, _, _, _, hx => by cases hx
   | .cons e es, hs, hu, ρ, hρ, x, hx => by
     cases hx with
@@ -559,7 +559,7 @@ theorem ItemsAt.reach {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ 
     | tail _ hx => exact ItemsAt.reach es (sub_r hs) (sub_r hu) ρ hρ x hx
 theorem PatchAt.reach {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ s ∈ PatchAt.sites D p, s ∈ P) →
     GlobalsIn P D (PatchAt.globals p) → (ρ : Ty.dens Γ) → Reaches P Γ ρ →
-    (xs : Ty.dens ts) → Reaches P ts xs → Reaches P ts (PatchAt.eval D g p ρ xs)
+    (xs : Ty.dens ts) → Reaches P ts xs → Reaches P ts (PatchAt.eval D look p ρ xs)
   | .nil, _, _, _, _, (), _ => trivial
   | .keep rest, hs, hu, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.reach rest hs hu ρ hρ xs hx.2⟩
   | .set e rest, hs, hu, ρ, hρ, (_, xs), hx =>
@@ -568,7 +568,7 @@ theorem ClausesAt.reach {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} 
     (∀ s ∈ ClausesAt.sites D cs, s ∈ P) → GlobalsIn P D (ClausesAt.globals cs) →
     (ρ : Ty.dens Γ) →
     Reaches P Γ ρ → (x : t.den) → Reach P t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (ClausesAt.eval D g cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (ClausesAt.eval D look cs ρ x h)
   | .nil, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hs, hu, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -590,10 +590,10 @@ end
 end
 
 theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) →
-    (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (v.get D.eval)
+    (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (D.get v)
   | _ :: _, .snoc defs _ body, _, .here, hu => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, sitesC] at hu
-    exact ExprAt.reach P defs defs.eval (fun v h => Defs.reach defs v h) body (sub_l hu)
+    exact ExprAt.reach P defs defs.get (fun v h => Defs.reach defs v h) body (sub_l hu)
       (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_there] at hu
@@ -605,7 +605,7 @@ theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites t p.eval :=
 theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (hu : ∀ s ∈ f.uses sitesC, s ∈ P)
     (xs : (Ty.tuple ps).den0) : Tazuna.Ir.Reach P r (f.apply xs) := by
   simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, sitesC] at hu
-  exact ExprAt.reach P f.source.defs f.source.defs.eval (fun v h => Defs.reach P f.source.defs v h)
+  exact ExprAt.reach P f.source.defs f.source.defs.get (fun v h => Defs.reach P f.source.defs v h)
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
     (reach_isStructureFree P (.tuple f.Γ) f.source.hΓ _) _ (reach_isStructureFree P (.tuple ps) f.hps _)
 

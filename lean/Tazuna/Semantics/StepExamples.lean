@@ -142,8 +142,8 @@ def svc : ServiceV :=
     declared := [("mail", .externalCommand "ping" .str .int .str default)] }
 
 theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) (ρ : Ty.dens Γ) :
-    ExprAt.eval Defs.nil Defs.nil.eval (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.eval a ρ ∨
-      ExprAt.eval Defs.nil Defs.nil.eval (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.eval b ρ := by
+    ExprAt.eval Defs.nil Defs.nil.get (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.get a ρ ∨
+      ExprAt.eval Defs.nil Defs.nil.get (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.get b ρ := by
   simp only [iteE, ExprAt.eval, ClausesAt.eval]
   split
   · exact .inl rfl
@@ -154,7 +154,7 @@ theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr 
       split at h1 <;> split at h2 <;> simp_all
 
 theorem watch_ok {v : ServiceV} (hv : v.event = .int)
-    (hok : ∀ {Γ : List Ty} (ρ : Ty.dens Γ), ReqOk v (hv ▸ ExprAt.eval Defs.nil Defs.nil.eval pingE ρ))
+    (hok : ∀ {Γ : List Ty} (ρ : Ty.dens Γ), ReqOk v (hv ▸ ExprAt.eval Defs.nil Defs.nil.get pingE ρ))
     (key : watch.key.den0) (st : watch.state.den0) (data : Ty.int.den0) (now : Int) :
     ∀ req ∈ watch.entryAt key st data now, ReqOk v (hv ▸ req) := by
   intro req heff
@@ -215,7 +215,7 @@ def again : ReactionV .int .int :=
 def loop : ServiceV := { svc with declarations := [.command add, .query total, .ownCommand grow], reactions := [again] }
 
 private theorem sendE_ok {Γ : List Ty} (n : Int) (ρ : Ty.dens Γ) :
-    ReqOk loop (ExprAt.eval Defs.nil Defs.nil.eval (sendE n) ρ) := by
+    ReqOk loop (ExprAt.eval Defs.nil Defs.nil.get (sendE n) ρ) := by
   simp only [sendE, growE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, OwnOk]
   rfl
 

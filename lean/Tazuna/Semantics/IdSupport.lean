@@ -207,13 +207,13 @@ theorem BinOp.ids {a b c : Ty} (op : BinOp a b c) (x : c.den) : IdsIn I c x := b
   cases op <;> trivial
 
 section
-variable {G : List Ty} (D : Defs G) (hI : ∀ s, I (.named s)) (hg : ∀ {t : Ty} (y : Var G t), IdsIn I t (y.get D.eval))
+variable {G : List Ty} (D : Defs G) (hI : ∀ s, I (.named s)) (hg : ∀ {t : Ty} (y : Var G t), IdsIn I t (D.get y))
 include hI hg
 set_option linter.unusedSectionVars false
 
 mutual
 theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
-    IdsIn I t (e.eval D D.eval ρ)
+    IdsIn I t (e.eval D D.get ρ)
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => trivial
   | .var v, ρ, hρ => Var.ids v ρ hρ
   | .global v, _, _ => hg v
@@ -228,11 +228,11 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
     simp only [ExprAt.eval]
     refine Alts.ids_inj ⟨0, by simp⟩ _ (PatchAt.ids p ρ hρ _ ?_)
     revert hx
-    generalize ExprAt.eval D D.eval e ρ = x
+    generalize ExprAt.eval D D.get e ρ = x
     match x with
     | .inl y => exact fun h => (idsInFields_iff _ _ _).1 h
   | .call f args, ρ, hρ => by
-    show IdsIn I _ (ExprAt.eval D D.eval f ρ (ExprsAt.eval D D.eval args ρ))
+    show IdsIn I _ (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ))
     exact ExprAt.ids f ρ hρ _ (ExprsAt.ids args ρ hρ)
   | .lam body, ρ, hρ => fun xs hxs => ExprAt.ids body _ (Dens.ids_append xs ρ hxs hρ)
   | .let_ e body, ρ, hρ => ExprAt.ids body _ ⟨ExprAt.ids e ρ hρ, hρ⟩
@@ -245,24 +245,24 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
   | .close .., _, _ => by simp [IdsIn]
   | .closeRequest .., _, _ => by simp [IdsIn]
 theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
-    IdsIns I ts (ExprsAt.eval D D.eval es ρ)
+    IdsIns I ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _ => trivial
   | .cons e es, ρ, hρ => ⟨ExprAt.ids e ρ hρ, ExprsAt.ids es ρ hρ⟩
 theorem ItemsAt.ids {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
-    ∀ x ∈ ItemsAt.eval D D.eval items ρ, IdsIn I t x
+    ∀ x ∈ ItemsAt.eval D D.get items ρ, IdsIn I t x
   | .nil, _, _, _, hx => by cases hx
   | .cons e es, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.ids e ρ hρ
     | tail _ hx => exact ItemsAt.ids es ρ hρ x hx
 theorem PatchAt.ids {Γ ts : List Ty} : (p : Patch G Γ ts) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
-    (xs : Ty.dens ts) → IdsIns I ts xs → IdsIns I ts (PatchAt.eval D D.eval p ρ xs)
+    (xs : Ty.dens ts) → IdsIns I ts xs → IdsIns I ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, (), _ => trivial
   | .keep rest, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.ids rest ρ hρ xs hx.2⟩
   | .set e rest, ρ, hρ, (_, xs), hx => ⟨ExprAt.ids e ρ hρ, PatchAt.ids rest ρ hρ xs hx.2⟩
 theorem ClausesAt.ids {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (ρ : Ty.dens Γ) → IdsIns I Γ ρ → (x : t.den) → IdsIn I t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → IdsIn I r (ClausesAt.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → IdsIn I r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -283,7 +283,7 @@ end
 end
 
 theorem Defs.ids (hI : ∀ s, I (.named s)) : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t) →
-    IdsIn I t (y.get D.eval)
+    IdsIn I t (D.get y)
   | _ :: _, .snoc defs _ body, _, .here => ExprAt.ids defs hI (fun y => Defs.ids hI defs y) body () trivial
   | _ :: _, .snoc defs _ _, _, .there v => Defs.ids hI defs v
 

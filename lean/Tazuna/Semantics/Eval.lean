@@ -30,7 +30,7 @@ theorem ClausesAt.skip {t : Ty} {Δ : List Ty} {sh : List Shape} {p : Pat t Δ} 
   | tail _ hs => exact ⟨s, hs, m⟩
 
 section
-variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
+variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den)
 
 mutual
 def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
@@ -38,7 +38,7 @@ def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .str s, _ => s
   | .bool b, _ => Ty.ofBool b
   | .var v, ρ => v.get ρ
-  | .global v, _ => v.get g
+  | .global v, _ => look v
   | .ctor v es _, ρ => Alts.inj v (ExprsAt.eval es ρ)
   | .field _ k hk e _, ρ =>
     let ⟨v, fs⟩ := Alts.view (ExprAt.eval e ρ)
@@ -91,10 +91,12 @@ end
 
 def Defs.eval : {G : List Ty} → Defs G → Ty.dens G
   | [], .nil => ()
-  | _ :: _, .snoc defs _ body => let g := defs.eval; (body.eval defs g (), g)
+  | _ :: _, .snoc defs _ body => let g := defs.eval; (body.eval defs (fun v => v.get g) (), g)
+
+def Defs.get {G : List Ty} (D : Defs G) {t : Ty} (v : Var G t) : t.den := v.get D.eval
 
 def Closure.eval {t : Ty} (f : Closure t) : t.den :=
-  f.source.body.eval f.source.defs f.source.defs.eval (Ty.up _ f.source.hΓ f.env)
+  f.source.body.eval f.source.defs f.source.defs.get (Ty.up _ f.source.hΓ f.env)
 
 def Fun.fn {t : Ty} (f : Fun t) : t.den0 := Ty.down t f.ht f.eval
 
@@ -124,10 +126,10 @@ def rulesAt {t : Ty} (rs : List (RuleV t)) (x : t.den0) : Ty.rules.den0 :=
 def Step.broken (xs : Ty.rules.den0) : List String :=
   xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
 
-def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval
+def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.defs.get p.root
 
 theorem Var.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d)
-    (x : Var G0 t) : (x.liftPre p).get d.eval = x.get d0.eval := by
+    (x : Var G0 t) : d.get (x.liftPre p) = d0.get x := by
   induction p with
   | refl => rfl
   | snoc p _ _ ih => exact ih

@@ -307,11 +307,11 @@ theorem GlobalSent.mono {H H' S : List HandleSite} {y : AnyVar G} (h : GlobalSen
     (hH : ∀ x ∈ D.usesAt handlesC y.2, x ∈ H') (hH' : ∀ x ∈ H', x ∈ H) : GlobalSent D H' S y :=
   ⟨fun x hx => hH x hx, fun w hw x hx => h.2 w hw x (SendSite.handlesIn_mono hH' x hx)⟩
 
-variable (hg : ∀ {t : Ty} (y : Var G t) (H S : List HandleSite), GlobalSent D H S ⟨t, y⟩ → Sent H S t (y.get D.eval))
+variable (hg : ∀ {t : Ty} (y : Var G t) (H S : List HandleSite), GlobalSent D H S ⟨t, y⟩ → Sent H S t (D.get y))
 include hg
 
 theorem globalCall_sent {Γ : List Ty} {t : Ty} (e : Expr G Γ t) {y : AnyVar G} (hy : e.globalCall? = some y)
-    {H S : List HandleSite} (hgy : GlobalSent D H S y) (ρ : Ty.dens Γ) : Sent H S t (e.eval D D.eval ρ) := by
+    {H S : List HandleSite} (hgy : GlobalSent D H S y) (ρ : Ty.dens Γ) : Sent H S t (e.eval D D.get ρ) := by
   unfold ExprAt.globalCall? at hy
   split at hy
   · rename_i v
@@ -321,9 +321,9 @@ theorem globalCall_sent {Γ : List Ty} {t : Ty} (e : Expr G Γ t) {y : AnyVar G}
 
 theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) {w : SendSite}
     {H S : List HandleSite} (hsa : sendAt D f args = some w) (hw : ∀ x ∈ w.handlesIn H, x ∈ S) (ρ : Ty.dens Γ)
-    (hargs : Sents H S ps (ExprsAt.eval D D.eval args ρ))
+    (hargs : Sents H S ps (ExprsAt.eval D D.get args ρ))
     (hglob : ∀ y, args.globalCallAt? 0 = some y → GlobalSent D (D.usesAt handlesC y.2) S y) :
-    Sent H S r (ExprAt.eval D D.eval f ρ (ExprsAt.eval D D.eval args ρ)) := by
+    Sent H S r (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ)) := by
   unfold sendAt at hsa
   split at hsa
   · rename_i hsp
@@ -337,7 +337,7 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
           match ts, Prim.ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
         rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
         simp only [ExprsAt.globalCallAt?, SendSite.handlesIn] at hglob hw
-        have h1 : Sent H S _ (ExprAt.eval D D.eval n ρ) := hargs.1
+        have h1 : Sent H S _ (ExprAt.eval D D.get n ρ) := hargs.1
         simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, List.map, Sent,
           List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at h1 ⊢
         refine ⟨a, hw _ ?_⟩
@@ -353,7 +353,7 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
           match ts, Prim.ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
         rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
         simp only [ExprsAt.globalCallAt?, SendSite.handlesIn] at hglob hw
-        have h1 : Sent H S _ (ExprAt.eval D D.eval n ρ) := hargs.1
+        have h1 : Sent H S _ (ExprAt.eval D D.get n ρ) := hargs.1
         simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, List.map, Sent,
           List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at h1 ⊢
         refine ⟨a, hw _ ?_⟩
@@ -370,7 +370,7 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
 omit hg in
 theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) {h : HandleSite}
     {H S : List HandleSite} (hha : handleAt f args = some h) (hh : h ∈ H) (ρ : Ty.dens Γ) :
-    Sent H S r (ExprAt.eval D D.eval f ρ (ExprsAt.eval D D.eval args ρ)) := by
+    Sent H S r (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ)) := by
   unfold handleAt at hha
   split at hha
   · rename_i p ts hp pl args
@@ -427,7 +427,7 @@ end
 
 section
 variable {G : List Ty} (D : Defs G)
-  (hg : ∀ {t : Ty} (y : Var G t) (H S : List HandleSite), GlobalSent D H S ⟨t, y⟩ → Sent H S t (y.get D.eval))
+  (hg : ∀ {t : Ty} (y : Var G t) (H S : List HandleSite), GlobalSent D H S ⟨t, y⟩ → Sent H S t (D.get y))
   {H S : List HandleSite}
 include hg
 set_option linter.unusedSectionVars false
@@ -448,7 +448,7 @@ mutual
 theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     (∀ x ∈ e.collect handlesV, x ∈ H) → (∀ w ∈ e.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ e.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
-    Sent H S t (e.eval D D.eval ρ)
+    Sent H S t (e.eval D D.get ρ)
   | .int _, _, _, _, _, _ | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => trivial
   | .var v, _, _, _, ρ, hρ => Var.sent v ρ hρ
   | .global v, _, _, hgl, _, _ => hg v H S (hgl ⟨_, v⟩ (by simp))
@@ -469,13 +469,13 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     refine Alts.sent_inj ⟨0, by simp⟩ _ (PatchAt.sent p (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) ρ hρ _ ?_)
     revert hx
-    generalize ExprAt.eval D D.eval e ρ = x
+    generalize ExprAt.eval D D.get e ρ = x
     match x with
     | .inl y => exact fun h => (SentFields_iff _ _ _ _).1 h
   | .call f args, hh, hs, hgl, ρ, hρ => by
     have hargs := ExprsAt.sent args (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) ρ hρ
-    show Sent H S _ (ExprAt.eval D D.eval f ρ (ExprsAt.eval D D.eval args ρ))
+    show Sent H S _ (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ))
     cases hha : handleAt f args with
     | some h => exact handleCall_sent D f args hha (hh h (by simp [hha])) ρ
     | none =>
@@ -510,7 +510,7 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
   | .close .., _, _, _, _, _ => by simp [Sent]
   | .closeRequest _ env hΓ _ _ _ body, hh, hs, hgl, ρ, hρ => by
     intro xs hxs
-    show Sent H S _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))) xs)
+    show Sent H S _ (ExprAt.eval D D.get body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.get env ρ))) xs)
     erw [Ty.up_down]
     exact ExprAt.sent body (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) _ (ExprsAt.sent env (fun x hx => hh x (by simp [hx]))
@@ -518,7 +518,7 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
 theorem ExprsAt.sent {Γ ts : List Ty} : (es : Exprs G Γ ts) →
     (∀ x ∈ es.collect handlesV, x ∈ H) → (∀ w ∈ es.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ es.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
-    Sents H S ts (ExprsAt.eval D D.eval es ρ)
+    Sents H S ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _, _, _, _ => trivial
   | .cons e es, hh, hs, hgl, ρ, hρ =>
     ⟨ExprAt.sent e (fun x hx => hh x (by simp [hx]))
@@ -530,7 +530,7 @@ theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items G Γ t) →
     (∀ x ∈ items.collect handlesV, x ∈ H) →
     (∀ w ∈ items.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ items.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
-    ∀ x ∈ ItemsAt.eval D D.eval items ρ, Sent H S t x
+    ∀ x ∈ ItemsAt.eval D D.get items ρ, Sent H S t x
   | .nil, _, _, _, _, _, _, hx => by cases hx
   | .cons e es, hh, hs, hgl, ρ, hρ, x, hx => by
     cases hx with
@@ -543,7 +543,7 @@ theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items G Γ t) →
 theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch G Γ ts) →
     (∀ x ∈ p.collect handlesV, x ∈ H) → (∀ w ∈ p.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ p.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
-    (xs : Ty.dens ts) → Sents H S ts xs → Sents H S ts (PatchAt.eval D D.eval p ρ xs)
+    (xs : Ty.dens ts) → Sents H S ts xs → Sents H S ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, _, _, _, (), _ => trivial
   | .keep rest, hh, hs, hgl, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.sent rest (fun x hx => hh x (by simp [hx]))
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ xs hx.2⟩
@@ -556,7 +556,7 @@ theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch G Γ ts) →
 theorem ClausesAt.sent {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (∀ x ∈ cs.collect handlesV, x ∈ H) → (∀ w ∈ cs.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ cs.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ → (x : t.den) → Sent H S t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Sent H S r (ClausesAt.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Sent H S r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hh, hs, hgl, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -586,7 +586,7 @@ end
 end
 
 theorem Defs.sent : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t) → (H S : List HandleSite) →
-    GlobalSent D H S ⟨t, y⟩ → Sent H S t (y.get D.eval)
+    GlobalSent D H S ⟨t, y⟩ → Sent H S t (D.get y)
   | _ :: _, .snoc defs _ body, _, .here, H, S, hy => by
     simp only [GlobalSent, Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, handlesC, sendsC,
       List.mem_append, List.mem_flatMap] at hy

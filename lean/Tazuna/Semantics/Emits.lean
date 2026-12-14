@@ -372,10 +372,10 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
 end
 
 section
-variable {i : Nat} {okV : Nat → Prop} {G : List Ty} (D : Defs G) (g : Ty.dens G)
+variable {i : Nat} {okV : Nat → Prop} {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den)
 
 theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (hf : requestPrim f = true)
-    (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (f.eval D g ρ xs) := by
+    (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (f.eval D look ρ xs) := by
   unfold requestPrim at hf
   split at hf
   · rename_i _ _ q targs hq _
@@ -392,13 +392,13 @@ theorem BinOp.free {i : Nat} {a b c : Ty} : BinOp a b c → c.mentions i = false
 
 section
 variable {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {G : List Ty} (D : Defs G)
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (v.get D.eval))
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (D.get v))
 include hi hg
 set_option linter.unusedSectionVars false
 
 mutual
 theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs i (D.evs i), okV k) → (ρ : Ty.dens Γ) →
-    Oks i okV Γ ρ → Ok i okV t (e.eval D D.eval ρ)
+    Oks i okV Γ ρ → Ok i okV t (e.eval D D.get ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.ok v ρ hρ
   | .global v, hs, _, _ => hg v hs
@@ -418,13 +418,13 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.e
     · rw [Alts.index_inj]
       exact hs 0 (List.mem_append_left _ (List.mem_append_left _ (by simp [h])))
     · revert hx
-      generalize ExprAt.eval D D.eval e ρ = x
+      generalize ExprAt.eval D D.get e ρ = x
       match x with
       | .inl y => exact fun h => (OkFields_iff _ _ _ _).1 h.2
   | .call f args, hs, ρ, hρ => by
     simp only [ExprAt.evs] at hs
     split at hs
-    · exact requestPrim_ok D D.eval f (by assumption) ρ _
+    · exact requestPrim_ok D D.get f (by assumption) ρ _
     · exact (ExprAt.ok f (sub_l hs) ρ hρ) _ (ExprsAt.ok args (sub_r hs) ρ hρ)
   | .lam body, hs, ρ, hρ => fun xs hxs => ExprAt.ok body hs _ (Dens.ok_append xs ρ hxs hρ)
   | .let_ e body, hs, ρ, hρ => ExprAt.ok body (sub_r hs) _ ⟨ExprAt.ok e (sub_l hs) ρ hρ, hρ⟩
@@ -436,20 +436,20 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.e
   | .neg _, _, _, _ => trivial
   | .prim p args h pl, _, _, _ => Prim.den_ok hi p pl args h
   | .close site env hΓ hF ht body, hs, ρ, hρ => by
-    show Ok i okV _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))))
+    show Ok i okV _ (ExprAt.eval D D.get body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.get env ρ))))
     erw [Ty.up_down]
     exact ExprAt.ok body (sub_r hs) _ (ExprsAt.ok env (sub_l hs) ρ hρ)
   | .closeRequest _ env hΓ hF _ _ body, hs, ρ, hρ => by
     intro xs hxs
-    show Ok i okV _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))) xs)
+    show Ok i okV _ (ExprAt.eval D D.get body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.get env ρ))) xs)
     erw [Ty.up_down]
     exact ExprAt.ok body (sub_r hs) _ (ExprsAt.ok env (sub_l hs) ρ hρ) xs hxs
 theorem ExprsAt.ok {Γ ts : List Ty} : (es : Exprs G Γ ts) → (∀ k ∈ ExprsAt.evs i (D.evs i) es, okV k) →
-    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → Oks i okV ts (ExprsAt.eval D D.eval es ρ)
+    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → Oks i okV ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _, _ => trivial
   | .cons e es, hs, ρ, hρ => ⟨ExprAt.ok e (sub_l hs) ρ hρ, ExprsAt.ok es (sub_r hs) ρ hρ⟩
 theorem ItemsAt.ok {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ k ∈ ItemsAt.evs i (D.evs i) items, okV k) →
-    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → ∀ x ∈ ItemsAt.eval D D.eval items ρ, Ok i okV t x
+    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → ∀ x ∈ ItemsAt.eval D D.get items ρ, Ok i okV t x
   | .nil, _, _, _, _, hx => by cases hx
   | .cons e es, hs, ρ, hρ, x, hx => by
     cases hx with
@@ -457,13 +457,13 @@ theorem ItemsAt.ok {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ k �
     | tail _ hx => exact ItemsAt.ok es (sub_r hs) ρ hρ x hx
 theorem PatchAt.ok {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ k ∈ PatchAt.evs i (D.evs i) p, okV k) →
     (ρ : Ty.dens Γ) → Oks i okV Γ ρ → (xs : Ty.dens ts) → Oks i okV ts xs →
-    Oks i okV ts (PatchAt.eval D D.eval p ρ xs)
+    Oks i okV ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, _, (), _ => trivial
   | .keep rest, hs, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.ok rest hs ρ hρ xs hx.2⟩
   | .set e rest, hs, ρ, hρ, (_, xs), hx => ⟨ExprAt.ok e (sub_l hs) ρ hρ, PatchAt.ok rest (sub_r hs) ρ hρ xs hx.2⟩
 theorem ClausesAt.ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (∀ k ∈ ClausesAt.evs i (D.evs i) cs, okV k) → (ρ : Ty.dens Γ) → Oks i okV Γ ρ → (x : t.den) → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Ok i okV r (ClausesAt.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Ok i okV r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hs, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -484,7 +484,7 @@ end
 end
 
 theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) : {G : List Ty} → (D : Defs G) → {t : Ty} →
-    (v : Var G t) → (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (v.get D.eval)
+    (v : Var G t) → (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (D.get v)
   | _ :: _, .snoc defs _ body, _, .here, hu => ExprAt.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok hi defs v hu
 
@@ -969,7 +969,7 @@ set_option linter.unusedSectionVars false
 
 mutual
 theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ExprAt.pure i ok D e = true → (ρ : Ty.dens Γ) →
-    Ok i okV t (e.eval D D.eval ρ)
+    Ok i okV t (e.eval D D.get ρ)
   | @ExprAt.ctor _ _ _ j _ _ v es _, h, ρ => by
     simp only [ExprAt.pure, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
     refine ⟨fun e => ?_, Alts.okAlts_inj v _ (ExprsAt.ok_pure es h.2 ρ)⟩
@@ -990,13 +990,13 @@ theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ExprAt.pu
   | .not _, h, _ | .prim .., h, _ | .close .., h, _ | .closeRequest .., h, _ =>
     ok_free _ (by simpa [ExprAt.pure] using h) _
 theorem ExprsAt.ok_pure {Γ ts : List Ty} : (es : Exprs G Γ ts) → ExprsAt.pure i ok D es = true → (ρ : Ty.dens Γ) →
-    Oks i okV ts (ExprsAt.eval D D.eval es ρ)
+    Oks i okV ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _ => trivial
   | .cons e es, h, ρ => by
     simp only [ExprsAt.pure, Bool.and_eq_true] at h
     exact ⟨ExprAt.ok_pure e h.1 ρ, ExprsAt.ok_pure es h.2 ρ⟩
 theorem ItemsAt.ok_pure {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → ItemsAt.pure i ok D items = true →
-    (ρ : Ty.dens Γ) → ∀ x ∈ ItemsAt.eval D D.eval items ρ, Ok i okV t x
+    (ρ : Ty.dens Γ) → ∀ x ∈ ItemsAt.eval D D.get items ρ, Ok i okV t x
   | .nil, _, _, _, hx => by cases hx
   | .cons e es, h, ρ, x, hx => by
     simp only [ItemsAt.pure, Bool.and_eq_true] at h
@@ -1005,7 +1005,7 @@ theorem ItemsAt.ok_pure {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → Ite
     | tail _ hx => exact ItemsAt.ok_pure es h.2 ρ x hx
 theorem ClausesAt.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     ClausesAt.pure i ok D cs = true → (ρ : Ty.dens Γ) → (x : t.den) → (h : ∃ s ∈ sh, Shape.Matches t s x) →
-    Ok i okV r (ClausesAt.eval D D.eval cs ρ x h)
+    Ok i okV r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hp, ρ, x, h => by
     simp only [ClausesAt.pure, Bool.and_eq_true] at hp
@@ -1024,7 +1024,7 @@ theorem ClausesAt.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 end
 
 theorem ExprAt.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr G Γ (.fn ps r)) (h : ExprAt.pureFn i ok D e = true)
-    (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (e.eval D D.eval ρ xs) := by
+    (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (e.eval D D.get ρ xs) := by
   revert h
   unfold ExprAt.pureFn
   split
@@ -1041,25 +1041,25 @@ end
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
   {P : List AnySite} {G : List Ty} {D : Defs G}
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (v.get D.eval))
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (D.get v))
   (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
 include hg hi hok
 
 set_option linter.unusedSectionVars false
 
 theorem ExprAt.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.okIn i ok D = true) (ρ : Ty.dens Γ)
-    (hρ : Oks i okV Γ ρ) : Ok i okV t (e.eval D D.eval ρ) :=
+    (hρ : Oks i okV Γ ρ) : Ok i okV t (e.eval D D.get ρ) :=
   ExprAt.ok hi D (Defs.ok hi D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
 
 theorem ExprAt.reach_uses {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
-    (ρ : Ty.dens Γ) (hρ : Reaches P Γ ρ) : Reach P t (e.eval D D.eval ρ) := by
+    (ρ : Ty.dens Γ) (hρ : Reaches P Γ ρ) : Reach P t (e.eval D D.get ρ) := by
   simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at hs
-  exact ExprAt.reach P D D.eval hg e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) ρ hρ
+  exact ExprAt.reach P D D.get hg e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) ρ hρ
 
 mutual
 theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ ExprAt.liveSites i ok D e, s ∈ P) →
     (ρ : Ty.dens Γ) → Reaches P Γ ρ → Oks i okV Γ ρ →
-    Reach P t (e.eval D D.eval ρ)
+    Reach P t (e.eval D D.get ρ)
   | .let_ e body, hs, ρ, hρ, hoρ => by
     simp only [ExprAt.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
@@ -1089,7 +1089,7 @@ theorem ClausesAt.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
     (cs : Clauses G Γ t r sh ne) → (∀ s ∈ ClausesAt.liveSites i ok D cs, s ∈ P) →
     (ρ : Ty.dens Γ) →
     Reaches P Γ ρ → Oks i okV Γ ρ → (x : t.den) → Reach P t x → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (ClausesAt.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hs, ρ, hρ, hoρ, x, hx, hox, h => by
     simp only [ClausesAt.eval]
@@ -1125,7 +1125,7 @@ theorem RequestFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
     (hΓ : (Ty.tuple f.Γ).mentions i = false) (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) :
     Tazuna.Ir.Reach P' r (f.apply xs) := by
   have hg : ∀ {t : Ty} (v : Var f.source.G t), (∀ s ∈ f.source.defs.usesAt sitesC v, s ∈ P') →
-      Tazuna.Ir.Reach P' t (v.get f.source.defs.eval) := fun v h => Defs.reach P' f.source.defs v h
+      Tazuna.Ir.Reach P' t (f.source.defs.get v) := fun v h => Defs.reach P' f.source.defs v h
   unfold RequestFun.apply Closure.eval
   unfold RequestFun.liveUses at hP'
   revert hP'
@@ -1134,9 +1134,9 @@ theorem RequestFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
   have hρ : Reaches P' f.Γ (Ty.up _ f.source.hΓ f.env) := reach_isStructureFree P' (.tuple f.Γ) f.source.hΓ _
   have hps : Reaches P' ps (Ty.up _ f.hps xs) := reach_isStructureFree P' (.tuple ps) f.hps _
   have hdflt : (∀ s ∈ body.uses sitesC f.source.defs, s ∈ P') → Tazuna.Ir.Reach P' r
-      (body.eval f.source.defs f.source.defs.eval (Ty.up _ f.source.hΓ f.env) (Ty.up _ f.hps xs)) := fun h => by
+      (body.eval f.source.defs f.source.defs.get (Ty.up _ f.source.hΓ f.env) (Ty.up _ f.hps xs)) := fun h => by
     simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at h
-    exact ExprAt.reach P' f.source.defs f.source.defs.eval hg body (sub_l h)
+    exact ExprAt.reach P' f.source.defs f.source.defs.get hg body (sub_l h)
       (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) _ hρ _ hps
   unfold ExprAt.liveUses at hP'
   revert hP' hdflt

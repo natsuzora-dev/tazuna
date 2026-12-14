@@ -238,7 +238,7 @@ private def specOf (j : Trace.Wire) (root : String) : Except Refusal Ir.CheckedS
   | .ok none, .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
     (checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
-      (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)
+      (self_canon fun R => Ir.Defs.get_rel (R := R) p.defs p.root () () trivial rfl)
       (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
 
 structure ModelParts where
@@ -265,7 +265,7 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
     let ⟨c, hc, hP, hm⟩ ← checkedOf p s (m.illegal s) name (reach_canon hs)
-      (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
+      (self_canon fun R => (Ir.Defs.get_rel (R := R) p.defs p.root () () trivial).1 rfl)
       (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial).1)
     let found : ∀ v ∈ c.spec.services, { sc // m.scopeFor v.name v.data = .ok sc } := fun v hv =>
       match hs : m.scopeFor v.name v.data with

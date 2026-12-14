@@ -575,7 +575,7 @@ def exprCheck (solver : Solver) : IO Bool := do
         match ← solver.run script with
         | .sat vs =>
           let same := match (vs.lookup 0).bind (decodeV L t) with
-            | some y => Ty.deq t y (ExprAt.eval (G := []) .nil () e ())
+            | some y => Ty.deq t y (ExprAt.eval (G := []) .nil Defs.nil.get e ())
             | none => false
           if !same then
             IO.println s!"smt-check: {name}: the solver's value differs from eval's"; ok := false
@@ -603,7 +603,7 @@ def freshCheck (solver : Solver) : IO Bool := do
       match ← solver.run script with
       | .sat vs =>
         let back := ((vs.lookup 0).bind (decodeV L .id)).bind (embedV L .id)
-        if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval (G := []) .nil () (step, ()))).map (·.toTerm.print) then
+        if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval (G := []) .nil Defs.nil.get (step, ()))).map (·.toTerm.print) then
           IO.println s!"smt-check: fresh({step}, {index}): the solver's id differs from eval's"; ok := false
       | a => IO.println s!"smt-check: fresh({step}, {index}): {repr a}"; ok := false
     | .error m => IO.println s!"smt-check: fresh({step}, {index}): {m}"; ok := false
