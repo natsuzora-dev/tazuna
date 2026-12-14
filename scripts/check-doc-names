@@ -4,9 +4,9 @@
 # that module does not define, a group of kinds (`Prove.*`) `explain` has no kind of, an exit code `explain` does not
 # give the kind the same line names, any other identifier in backticks that no file but Markdown holds, or a link to a
 # file or heading the repository does not have. A link into this repository on GitHub must name the tag of the package's
-# version, which the release cuts from this tree, so it is checked against the working tree. The changelog's first entry
-# is the package's version, and any other x.y.z in Markdown is that version, the Gleam floor, or one the docs name on
-# purpose: the last TypeScript release.
+# version, which the release cuts from this tree, so it is checked against the working tree. The changelog's first
+# versioned entry, below any [Unreleased], is the package's version, and any other x.y.z in Markdown is that version,
+# the Gleam floor, or one the docs name on purpose: the last TypeScript release.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."

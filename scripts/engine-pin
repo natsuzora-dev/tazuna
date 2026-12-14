@@ -4,8 +4,8 @@
 # tazuna-engine-<platform>.gz, the SHA-256 of the executable it unzips to. The z3-<platform>.gz beside each must unzip
 # to the official z3 build the toolchain file names for the platform, the only one the engine runs, so the pin needs no
 # z3 hash.
-# The release workflow runs it on the assets the check workflow kept; with an empty directory it pins no platform, as
-# the tree does between releases.
+# The release workflow runs it on the assets the check workflow kept. With an empty directory it pins no platform, as
+# the tree does everywhere but in the commit that pins a release on top of its tag.
 # Laid out by gleam format, so gleam must be on PATH.
 # Usage: scripts/engine-pin <assets directory> [<releases URL>]
 set -eu
