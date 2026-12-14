@@ -14,24 +14,26 @@ format=$(format_of <lean/Tazuna/Trace/Run.lean)
 [ -d "test/trace-format/$format" ] ||
   fail "test/trace-format/$format is missing: each trace format keeps traces that a release must verify."
 
-# Between releases the engine pin is empty, so a launcher built from the tree never runs a release's engine on IR this
-# converter writes. Only the commit that pins a release's assets on top of its tag holds one.
+# The tree is in one of three states. Between releases it keeps the released version, whose tag is behind HEAD, and an
+# empty engine pin, so a launcher built from it never runs a release's engine on IR this converter writes. The release
+# commit names the next version, before and after its tag, with the pin still empty, and is compared with the release
+# before it. The pin commit is the tag plus the pin of its release's assets.
 pin=gleam/src/tazuna/internal/engine_pin.gleam
-if ! scripts/engine-pin | cmp -s - "$pin" &&
-  ! { git rev-parse -q --verify "refs/tags/v$version" >/dev/null &&
-    git diff --quiet "v$version" -- gleam lean ":!$pin"; }; then
-  fail "$pin pins a release's engine, but this tree is not the tag v$version plus its pin: the tag is missing, or \
-gleam/ or lean/ changed since it. A launcher built from the tree would run that engine on IR from another converter, \
-so between releases the pin is empty. Run: scripts/engine-pin >$pin"
-fi
-
-# Between releases the tree keeps the released version, whose tag is behind HEAD. The release commit names the next
-# version, before and after its tag, so it is compared with the release before it.
-latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) || exit 0
-if [ "$latest" = "v$version" ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse "$latest^{commit}")" ]; then
+latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) || latest=
+if [ "$latest" != "v$version" ] || [ "$(git rev-parse HEAD)" = "$(git rev-parse "$latest^{commit}")" ]; then
+  state=release
+  scripts/engine-pin | cmp -s - "$pin" || fail "$pin pins a release's engine, but this is the release commit of \
+$version, whose release has no assets yet. Run: scripts/engine-pin >$pin"
+  tag=$(git describe --tags --abbrev=0 --match 'v*' --exclude "v$version" 2>/dev/null) || exit 0
+elif scripts/engine-pin | cmp -s - "$pin"; then
+  state=between
   tag=$latest
 else
-  tag=$(git describe --tags --abbrev=0 --match 'v*' --exclude "v$version" 2>/dev/null) || exit 0
+  state=pinned
+  tag=$latest
+  git diff --quiet "$tag" -- gleam lean ":!$pin" || fail "$pin pins a release's engine, but gleam/ or lean/ changed \
+since $tag. A launcher built from the tree would run that engine on IR from another converter, so between releases \
+the pin is empty. Run: scripts/engine-pin >$pin"
 fi
 changed() {
   for f in "$@"; do
@@ -40,7 +42,7 @@ changed() {
   return 1
 }
 
-if [ "$tag" != "v$version" ]; then
+if [ "$state" = release ]; then
   # Before 1.0 a minor version may break users, after it only a major one.
   parts() { echo "$1" | sed -n 's/^\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2/p'; }
   set -- $(parts "${tag#v}") $(parts "$version")
