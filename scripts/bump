@@ -3,6 +3,8 @@
 # empty pin's, the links to the tag, and a changelog entry for it. The hook then proves no copy was missed. A version in
 # prose is left to the writer, since only they know whether the sentence speaks of the release or of history;
 # scripts/check-doc-names names each stale one.
+# The release commit runs it, since development keeps the released version; the changelog entry is then dated and the
+# commit tagged v<version>.
 # Usage: scripts/bump <version>
 set -eu
 cd "$(dirname "$0")/.."
@@ -26,15 +28,20 @@ empty=$(mktemp -d)
 scripts/engine-pin "$empty" >gleam/src/tazuna/internal/engine_pin.gleam
 rmdir "$empty"
 
-# A dated first entry is released, so the new version gets its own; an unreleased one is renamed.
+# Development notes its changes under [Unreleased], which takes the new version's name; a release dates its entry.
 log=gleam/CHANGELOG.md
 repo=$(sed -n 's|^\[[^]]*\]: \(https://.*/releases/tag/\)v.*|\1|p' "$log" | head -1)
-if sed -n '/^## \[/{p;q;}' "$log" | grep -q ' - Unreleased$'; then
-  in_place "$log" -e "1,/^## \[/s/^## \[$o\] - Unreleased$/## [$new] - Unreleased/" -e "s|^\[$o\]: .*|[$new]: ${repo}v$new|"
-else
-  in_place "$log" -e "1,/^## \[/s/^## \[/## [$new] - Unreleased\\
+link="[$new]: ${repo}v$new"
+case $(sed -n '/^## \[/{p;q;}' "$log") in
+  "## [$old] - Unreleased")
+    in_place "$log" -e "1,/^## \[/s/^## \[$o\] - Unreleased$/## [$new] - Unreleased/" -e "s|^\[$o\]: .*|$link|" ;;
+  "## [Unreleased]")
+    in_place "$log" -e "1,/^## \[/s/^## \[Unreleased\]$/## [$new] - Unreleased/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|$link\\
+\1|" ;;
+  *)
+    in_place "$log" -e "1,/^## \[/s/^## \[/## [$new] - Unreleased\\
 \\
-## [/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|[$new]: ${repo}v$new\\
-\1|"
-fi
+## [/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|$link\\
+\1|" ;;
+esac
 echo "bump: $old -> $new. Run scripts/check."

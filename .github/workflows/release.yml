@@ -1,6 +1,7 @@
 name: release
 
-# The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version and whose changelog dates it.
+# Development keeps the released version, so the release commit alone sets the next one: the owner runs
+# scripts/bump <version>, dates the changelog entry, commits, and pushes the tag v<version> of that commit.
 # This workflow runs the check workflow on that commit, whose platforms job keeps, for each platform of the toolchain
 # file, the engine and z3 its checks ran: every e2e golden, the launcher's fetch, and the shop bench's search byte for
 # byte with Linux's. It drafts the GitHub release with exactly those files gzipped, the third-party notices, and the
