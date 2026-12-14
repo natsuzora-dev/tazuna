@@ -91,7 +91,8 @@ end
 
 /-- Values are not stored in `Defs`: a function's value holds a `Site`, which holds `Defs`, so the types would be
 cyclic (`Ty.den` → `Fun` → `Site`). A global is a function or a constant, so the cost is that each reference rebuilds
-a constant. -/
+a constant. A constant that refers to earlier constants several times rebuilds each per reference, so a chain of such
+constants doubles the time per level. -/
 def Defs.get : {G : List Ty} → Defs G → {t : Ty} → Var G t → t.den
   | _ :: _, .snoc defs _ body, _, .here => body.eval defs defs.get ()
   | _ :: _, .snoc defs _ _, _, .there v => defs.get v
