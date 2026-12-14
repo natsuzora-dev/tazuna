@@ -102,7 +102,6 @@ done
 links: the docs hold none, so no link was checked"
 
 version=${tag#v}
-# [Unreleased] holds the changes since the release until the release commit names their version.
 first=$(sed -n '/^## \[Unreleased\]$/d; s/^## \[\([^]]*\)\].*/\1/p' gleam/CHANGELOG.md | head -1)
 [ "$first" = "$version" ] || bad="$bad
 changelog: its first versioned entry is $first, not $version"

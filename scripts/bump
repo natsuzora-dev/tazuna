@@ -3,8 +3,6 @@
 # empty pin's, the links to the tag, and a changelog entry for it. The hook then proves no copy was missed. A version in
 # prose is left to the writer, since only they know whether the sentence speaks of the release or of history;
 # scripts/check-doc-names names each stale one.
-# The release commit runs it, since development keeps the released version; the changelog entry is then dated and the
-# commit tagged v<version>.
 # Usage: scripts/bump <version>
 set -eu
 cd "$(dirname "$0")/.."
@@ -28,7 +26,6 @@ empty=$(mktemp -d)
 scripts/engine-pin "$empty" >gleam/src/tazuna/internal/engine_pin.gleam
 rmdir "$empty"
 
-# Development notes its changes under [Unreleased], which takes the new version's name; a release dates its entry.
 log=gleam/CHANGELOG.md
 repo=$(sed -n 's|^\[[^]]*\]: \(https://.*/releases/tag/\)v.*|\1|p' "$log" | head -1)
 link="[$new]: ${repo}v$new"

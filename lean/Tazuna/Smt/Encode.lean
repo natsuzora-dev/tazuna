@@ -103,7 +103,6 @@ structure Layout where
   externals : List ExternalKey := []
   owns : List OwnKey := []
   written : Written := {}
-  /-- Each type's place and slots in `types`, so the encoder finds a type without comparing it with every entry. -/
   index : Std.HashMap Ty (Nat × Nat) := {}
   index_eq : ∀ t, index[t]? = Layout.findFrom t types 0 := by intro t; simp [Layout.findFrom]
 

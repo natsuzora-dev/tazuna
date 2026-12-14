@@ -29,7 +29,7 @@ structure CheckedService (c : CheckedSpec) where
   place : Nat
   mem : v ∈ c.spec.services
   b : BoundsV Nat v.data
-  /-- Its layout at `b`, built once with the service so no question builds it again. -/
+  /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
   L_eq : L = Layout.ofService v b
   senv : ServiceEnv L c.P v (shapes v)
