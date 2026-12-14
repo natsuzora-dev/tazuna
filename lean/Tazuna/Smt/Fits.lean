@@ -30,14 +30,6 @@ def _root_.Tazuna.Ir.Var.ft : {Γ : List Ty} → {t : Ty} → Var Γ t → Fitti
   | _ :: _, _, .here, (x, _) => x
   | _ :: _, _, .there v, (_, xs) => v.ft xs
 
-def GlobalFits : List Ty → Type
-  | [] => Unit
-  | t :: ts => (Prop × Fitting t) × GlobalFits ts
-
-def _root_.Tazuna.Ir.Var.gfit : {G : List Ty} → {t : Ty} → Var G t → GlobalFits G → Prop × Fitting t
-  | _ :: _, _, .here, (x, _) => x
-  | _ :: _, _, .there v, (_, xs) => v.gfit xs
-
 def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat t Δ → Fitting t → Fittings Δ
   | _, .bind, x => (x, ())
   | _, .as p, x => Fittings.append (p.fts x) (x, ())
@@ -77,13 +69,13 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args =
       | .none => True, ())
   | p, args, _ => Fitting.dflt (p.ty.inst args)
 
-variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gf : GlobalFits G)
+variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gf : {t : Ty} → Var G t → Prop × Fitting t)
 
 mutual
 def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fittings Γ → Prop × Fitting t
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, Fitting.dflt _)
   | .var v, _, φ => (True, v.ft φ)
-  | .global v, _, _ => v.gfit gf
+  | .global v, _, _ => gf v
   | .ctor _ es _, ρ, φ | .tuple es _, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((ExprsAt.fits es ρ φ).1, Fitting.dflt _)
   | .field _ _ _ e _, ρ, φ | .index e _ _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((ExprAt.fits e ρ φ).1, Fitting.dflt _)
   | .update e p _, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, Fitting.dflt _)
@@ -134,9 +126,9 @@ end
 
 end
 
-def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → GlobalFits G
-  | [], .nil => ()
-  | _ :: _, .snoc defs _ body => let gf := defs.fits S; (ExprAt.fits S defs defs.get gf body () (), gf)
+def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → {t : Ty} → Var G t → Prop × Fitting t
+  | _ :: _, .snoc defs _ body, _, .here => ExprAt.fits S defs defs.get (defs.fits S) body () ()
+  | _ :: _, .snoc defs _ _, _, .there v => defs.fits S v
 
 def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure t) : Prop × Fitting t :=
   ExprAt.fits S f.source.defs f.source.defs.get (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)

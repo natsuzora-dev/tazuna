@@ -716,7 +716,8 @@ theorem listOf_exact {t : Ty} {ts : List (Term (L.sort t))} {r : Term (L.sort (.
   · rename_i hle; cases pure_ok.1 h
     simp only [Holds, Term.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
 
-variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gs : GlobalEncodings L G) (gf : GlobalFits G)
+variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gs : GlobalEncodings L G)
+  (gf : {t : Ty} → Var G t → Prop × Fitting t)
 
 theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
     (ss : List (Code L t)) → (c : Term .bool) → encodeItems L gs items σ = .ok (ss, c) →
@@ -757,9 +758,10 @@ theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 
 end
 
-def GlobalFitsRel (M : SolverModel) (L : Layout) {G : List Ty} (look : {t : Ty} → Var G t → t.den) (gf : GlobalFits G) (gs : GlobalEncodings L G) : Prop :=
+def GlobalFitsRel (M : SolverModel) (L : Layout) {G : List Ty} (look : {t : Ty} → Var G t → t.den)
+    (gf : {t : Ty} → Var G t → Prop × Fitting t) (gs : GlobalEncodings L G) : Prop :=
   ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → (Holds M c → Rel M L t (look v) s) ∧
-    (Holds M c ↔ (v.gfit gf).1) ∧ (Holds M c → FRel M L t (look v) (v.gfit gf).2 s)
+    (Holds M c ↔ (gf v).1) ∧ (Holds M c → FRel M L t (look v) (gf v).2 s)
 
 theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : GlobalEncodings L G} {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses G Γ t r sh ne) → (σ : Codes L Γ) → (s : Code L t) → encodeClauses L gs cs σ s = .ok none → sh = []
@@ -783,7 +785,8 @@ theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : GlobalEncodings L G}
     | some vc => obtain ⟨_, _, h⟩ := bind_ok.1 h; cases h
 
 section
-variable {M : SolverModel} {L : Layout} {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gs : GlobalEncodings L G) (gf : GlobalFits G)
+variable {M : SolverModel} {L : Layout} {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gs : GlobalEncodings L G)
+  (gf : {t : Ty} → Var G t → Prop × Fitting t)
   (hgf : GlobalFitsRel M L look gf gs)
 include hgf
 
