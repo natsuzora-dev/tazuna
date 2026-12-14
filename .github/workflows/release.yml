@@ -1,15 +1,15 @@
 name: release
 
 # Development keeps the released version, so the release commit alone sets the next one: the owner runs
-# scripts/bump <version>, dates the changelog entry, commits, and pushes the tag v<version> of that commit.
+# scripts/bump <version>, which also dates the changelog entry, then commits and pushes the tag v<version> of that commit.
 # This workflow runs the check workflow on that commit, whose platforms job keeps, for each platform of the toolchain
 # file, the engine and z3 its checks ran: every e2e golden, the launcher's fetch, and the shop bench's search byte for
 # byte with Linux's. It drafts the GitHub release with exactly those files gzipped, the third-party notices, and the
 # engine_pin.gleam that pins them, and builds nothing itself, so the release holds only what the checks ran. A release
 # has every platform or does not exist, so the platforms the README lists are the ones every version runs on. It never
 # moves a tag, never publishes the draft and never publishes to Hex: the owner commits engine_pin.gleam, publishes the
-# draft, runs scripts/publish, then commits the empty pin, scripts/engine-pin of an empty directory, since between
-# releases the tree pins no engine.
+# draft, runs scripts/publish, then commits the empty pin, scripts/engine-pin with no argument, since between releases
+# the tree pins no engine.
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
           heading="## [$version] - "
           grep -qxE "$(printf '%s' "$heading" | sed 's/[.[]/\\&/g; s/]/\\]/g')[0-9]{4}-[0-9]{2}-[0-9]{2}" gleam/CHANGELOG.md ||
             { echo "gleam/CHANGELOG.md has no section headed ${heading}YYYY-MM-DD"; exit 1; }
-          ! grep -q '^## \[Unreleased' gleam/CHANGELOG.md ||
+          ! grep -qx '## \[Unreleased\]' gleam/CHANGELOG.md ||
             { echo "gleam/CHANGELOG.md keeps an [Unreleased] section, whose changes the release notes would leave out"; exit 1; }
           mkdir notes
           awk -v h="$heading" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' gleam/CHANGELOG.md >notes/notes.md
@@ -77,5 +77,5 @@ jobs:
           {
             echo "Before publishing the draft: commit its engine_pin.gleam to gleam/src/tazuna/internal/ on top of the tag."
             echo "Then publish the draft, and run scripts/publish, which checks the pin and the package before gleam publish."
-            echo "Then commit the empty pin: d=\$(mktemp -d) && scripts/engine-pin \"\$d\" >gleam/src/tazuna/internal/engine_pin.gleam && rmdir \"\$d\""
+            echo "Then commit the empty pin: scripts/engine-pin >gleam/src/tazuna/internal/engine_pin.gleam"
           } >>"$GITHUB_STEP_SUMMARY"

@@ -4,21 +4,20 @@
 # tazuna-engine-<platform>.gz, the SHA-256 of the executable it unzips to. The z3-<platform>.gz beside each must unzip
 # to the official z3 build the toolchain file names for the platform, the only one the engine runs, so the pin needs no
 # z3 hash.
-# The release workflow runs it on the assets the check workflow kept. With an empty directory it pins no platform, as
-# the tree does everywhere but in the commit that pins a release on top of its tag.
+# The release workflow runs it on the assets the check workflow kept. With no directory it prints the empty pin, which
+# pins no platform, as the tree does everywhere but in the commit that pins a release on top of its tag.
 # Laid out by gleam format, so gleam must be on PATH.
-# Usage: scripts/engine-pin <assets directory> [<releases URL>]
+# Usage: scripts/engine-pin [<assets directory> [<releases URL>]]
 set -eu
-dir=$1
 scripts=$(dirname "$0")
 url=${2:-$("$scripts/toolchain" repository)/releases/download}
 sha256() { "$scripts/toolchain" sha256; }
 pins=
-for engine in "$dir"/tazuna-engine-*.gz; do
+[ $# -eq 0 ] || for engine in "$1"/tazuna-engine-*.gz; do
   [ -f "$engine" ] || continue
   platform=${engine##*/tazuna-engine-}
   platform=${platform%.gz}
-  z3=$dir/z3-$platform.gz
+  z3=$1/z3-$platform.gz
   [ -f "$z3" ] || { echo "engine-pin: $engine has no $z3 beside it" >&2; exit 1; }
   [ "$(gzip -dc "$z3" | sha256)" = "$("$scripts/toolchain" platform "$platform" z3-sha256)" ] ||
     { echo "engine-pin: $z3 is not the official z3 build the toolchain file names for $platform" >&2; exit 1; }

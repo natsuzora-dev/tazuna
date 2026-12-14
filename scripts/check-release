@@ -17,15 +17,12 @@ format=$(format_of <lean/Tazuna/Trace/Run.lean)
 # Between releases the engine pin is empty, so a launcher built from the tree never runs a release's engine on IR this
 # converter writes. Only the commit that pins a release's assets on top of its tag holds one.
 pin=gleam/src/tazuna/internal/engine_pin.gleam
-empty=$(mktemp -d)
-trap 'rmdir "$empty"' EXIT
-if ! scripts/engine-pin "$empty" | cmp -s - "$pin" &&
+if ! scripts/engine-pin | cmp -s - "$pin" &&
   ! { git rev-parse -q --verify "refs/tags/v$version" >/dev/null &&
     git diff --quiet "v$version" -- gleam lean ":!$pin"; }; then
   fail "$pin pins a release's engine, but this tree is not the tag v$version plus its pin: the tag is missing, or \
 gleam/ or lean/ changed since it. A launcher built from the tree would run that engine on IR from another converter, \
-so between releases the pin is empty. Run: \
-d=\$(mktemp -d) && scripts/engine-pin \"\$d\" >$pin && rmdir \"\$d\""
+so between releases the pin is empty. Run: scripts/engine-pin >$pin"
 fi
 
 # Between releases the tree keeps the released version, whose tag is behind HEAD. The release commit names the next

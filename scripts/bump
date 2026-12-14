@@ -1,8 +1,8 @@
 #!/bin/sh
-# Moves the package to another version: gleam.toml, the engine's copy scripts/toolchain generate writes from it, the
-# empty pin's, the links to the tag, and a changelog entry for it. The hook then proves no copy was missed. A version in
-# prose is left to the writer, since only they know whether the sentence speaks of the release or of history;
-# scripts/check-doc-names names each stale one.
+# Moves the package to another version in the release commit: gleam.toml, the engine's copy scripts/toolchain generate
+# writes from it, the links to the tag, and the changelog entry, dated today. The hook then proves no copy was missed.
+# A version in prose is left to the writer, since only they know whether the sentence speaks of the release or of
+# history; scripts/check-doc-names names each stale one.
 # Usage: scripts/bump <version>
 set -eu
 cd "$(dirname "$0")/.."
@@ -22,21 +22,17 @@ done
 for f in $(git ls-files '*.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done
-empty=$(mktemp -d)
-scripts/engine-pin "$empty" >gleam/src/tazuna/internal/engine_pin.gleam
-rmdir "$empty"
 
 log=gleam/CHANGELOG.md
 repo=$(sed -n 's|^\[[^]]*\]: \(https://.*/releases/tag/\)v.*|\1|p' "$log" | head -1)
 link="[$new]: ${repo}v$new"
+heading="## [$new] - $(date +%Y-%m-%d)"
 case $(sed -n '/^## \[/{p;q;}' "$log") in
-  "## [$old] - Unreleased")
-    in_place "$log" -e "1,/^## \[/s/^## \[$o\] - Unreleased$/## [$new] - Unreleased/" -e "s|^\[$o\]: .*|$link|" ;;
   "## [Unreleased]")
-    in_place "$log" -e "1,/^## \[/s/^## \[Unreleased\]$/## [$new] - Unreleased/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|$link\\
+    in_place "$log" -e "1,/^## \[/s/^## \[Unreleased\]$/$heading/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|$link\\
 \1|" ;;
   *)
-    in_place "$log" -e "1,/^## \[/s/^## \[/## [$new] - Unreleased\\
+    in_place "$log" -e "1,/^## \[/s/^## \[/$heading\\
 \\
 ## [/" -e "1,/^\[[^]]*\]: /s|^\(\[[^]]*\]: \)|$link\\
 \1|" ;;
