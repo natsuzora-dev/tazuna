@@ -8,7 +8,8 @@ name: release
 # engine_pin.gleam that pins them, and builds nothing itself, so the release holds only what the checks ran. A release
 # has every platform or does not exist, so the platforms the README lists are the ones every version runs on. It never
 # moves a tag, never publishes the draft and never publishes to Hex: the owner commits engine_pin.gleam, publishes the
-# draft, then runs scripts/publish.
+# draft, runs scripts/publish, then commits the empty pin, scripts/engine-pin of an empty directory, since between
+# releases the tree pins no engine.
 
 on:
   push:
@@ -74,4 +75,5 @@ jobs:
           {
             echo "Before publishing the draft: commit its engine_pin.gleam to gleam/src/tazuna/internal/ on top of the tag."
             echo "Then publish the draft, and run scripts/publish, which checks the pin and the package before gleam publish."
+            echo "Then commit the empty pin: d=\$(mktemp -d) && scripts/engine-pin \"\$d\" >gleam/src/tazuna/internal/engine_pin.gleam && rmdir \"\$d\""
           } >>"$GITHUB_STEP_SUMMARY"

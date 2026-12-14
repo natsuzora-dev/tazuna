@@ -1,8 +1,9 @@
 #!/bin/sh
-# The owner's last step of a release, after committing the draft's engine_pin.gleam on top of the tag and publishing
-# the draft: runs gleam publish only if the package is the tagged tree plus the release's pin. It fails unless the
-# working tree is clean, HEAD differs from the tag v<version> in the pin alone, scripts/check-pin passes, and the
-# tarball gleam would upload holds files git tracks at HEAD, byte for byte, and among them every source file.
+# The owner's step of a release after committing the draft's engine_pin.gleam on top of the tag and publishing the
+# draft, and before emptying the pin again: runs gleam publish only if the package is the tagged tree plus the release's
+# pin. It fails unless the working tree is clean, HEAD differs from the tag v<version> in the pin alone,
+# scripts/check-pin passes, and the tarball gleam would upload holds files git tracks at HEAD, byte for byte, and among
+# them every source file.
 # Usage: scripts/publish
 set -eu
 cd "$(dirname "$0")/.."
