@@ -1,37 +1,39 @@
 #!/bin/sh
-# Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
-# exit code in exit, and the written traces in generated/. After the answers are kept, the script fails (exit 1) when
+# Runs search on a bench spec as a user runs it, in <run directory>, a new spec package that keeps the IR and the prove
+# cache for test/bench/engine-instructions, and keeps its answers in <out directory>: stdout in search.jsonl, the exit
+# code in exit, and the written traces in generated/. After the answers are kept, the script fails (exit 1) when
 # search exits 3 or 4 (it did not run as asked, or hit an engine bug), so a run that judged nothing cannot pass, and
 # as test/bench/check-budgets fails. With --against, it also fails unless the answers are byte for byte those kept in
 # <answers directory>, as another platform's run kept them: a line depends on no platform.
-# Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory> [--against <answers directory>]
+# Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <run directory> <out directory>
+#   [--against <answers directory>]
 # Needs the launcher built (gleam build) and z3 beside the engine (scripts/z3).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 against=
-if [ $# -eq 5 ] && [ "$4" = --against ]; then against=$5; elif [ $# -ne 3 ]; then
-  echo "usage: test/bench/search-answers <spec directory> <engine> <out directory> [--against <answers directory>]"
+if [ $# -eq 6 ] && [ "$5" = --against ]; then against=$6; elif [ $# -ne 4 ]; then
+  echo "usage: test/bench/search-answers <spec directory> <engine> <run directory> <out directory> [--against <answers directory>]"
   exit 3
 fi
 engine=$2
-out=$3
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-"$repo/test/spec-package" "$work"
-cp -R "$here/$1/src" "$work/"
+run=$3
+out=$4
+mkdir "$run"
+"$repo/test/spec-package" "$run"
+cp -R "$here/$1/src" "$run/"
 code=0
-(cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
+(cd "$run" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
   -extra search m --model model --jobs 4 >search.jsonl) || code=$?
-[ -s "$work/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }
+[ -s "$run/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }
 mkdir -p "$out"
 echo "$code" >"$out/exit"
-cp -R "$work/search.jsonl" "$work/examples/generated" "$out/"
+cp -R "$run/search.jsonl" "$run/examples/generated" "$out/"
 case $code in 3 | 4)
-  cat "$work/search.jsonl"
+  cat "$run/search.jsonl"
   echo "search-answers: search exited $code"
   exit 1
   ;;
 esac
 [ -z "$against" ] || "$here/same-answers" "$against" "$out"
-"$here/check-budgets" "$here/$1/src/m.gleam" "$work/search.jsonl" explored
+"$here/check-budgets" "$here/$1/src/m.gleam" "$run/search.jsonl" explored

@@ -1,38 +1,33 @@
 #!/bin/sh
 # Fails (exit 1) when the engine retires more than 10% more or fewer instructions on a bench spec's search than the
 # reference, so a commit that makes the engine slower fails even when it asks the same questions and runs the same
-# steps, which the budgets count, and even though wall time on a shared runner is too noisy to show it. A cold search
-# through the launcher fills the prove cache first. The counted run is the engine's own search from that cache, which
-# starts no z3, so the count is the engine's work alone. The CPU counts its own instructions, so the reference
+# steps, which the budgets count, and even though wall time on a shared runner is too noisy to show it. The counted run
+# is the engine's own search in the run directory test/bench/search-answers left, whose search through the launcher
+# wrote the IR and filled the prove cache. It starts no z3, so the count is the engine's work alone, and must print what
+# that search printed, so it is the same search. The CPU counts its own instructions, so the reference
 # <spec>/instructions is linux-x64's and the script runs nowhere else: a commit that moves the count by more than 10%
 # writes the count this script prints into the reference and says why in its message, a speedup too, so the reference
 # never drifts away from the engine it guards.
-# Usage: test/bench/engine-instructions <spec directory, e.g. shop> <engine>
-# Needs linux-x64, the launcher built (gleam build), z3 beside the engine (scripts/z3), and perf with user counting
-# allowed.
+# Usage: test/bench/engine-instructions <spec directory, e.g. shop> <engine> <run directory>
+# Needs linux-x64 and perf with user counting allowed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
 engine=$2
+run=$3
 reference=$here/$1/instructions
 [ "$(uname -sm)" = "Linux x86_64" ] ||
   { echo "engine-instructions: $reference counts linux-x64's instructions, and this is $(uname -sm)"; exit 3; }
+ir=$(find "$run/build/tazuna" -maxdepth 1 -name '*.ir*')
+[ -n "$ir" ] || { echo "engine-instructions: $run holds no IR, so test/bench/search-answers did not run there"; exit 3; }
+cache=$run/build/tazuna/prove-cache
+answers() { find "$cache" -name '*.answer' | wc -l | tr -d ' '; }
+before=$(answers)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-"$repo/test/spec-package" "$work"
-cp -R "$here/$1/src" "$work/"
-cache=$work/build/tazuna/prove-cache
-answers() { find "$cache" -name '*.answer' | wc -l | tr -d ' '; }
-
-(cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
-  -extra search m --model model --jobs 4 >cold.jsonl) || true
-ir=$(find "$work/build/tazuna" -maxdepth 1 -name '*.ir*')
-[ -n "$ir" ] || { cat "$work/cold.jsonl"; echo "engine-instructions: the cold search wrote no IR"; exit 1; }
-before=$(answers)
 
 code=0
-(cd "$work" && perf stat -x, -e instructions:u -o "$work/count" -- "$engine" --ir "$ir" search m --model model \
-  --jobs 4 >warm.jsonl) || code=$?
+(cd "$run" && perf stat -x, -e instructions:u -o "$work/count" -- "$engine" --ir "$ir" search m --model model \
+  --jobs 4 >"$work/warm.jsonl") || code=$?
 count=$(awk -F, '$3 == "instructions:u" { print $1 }' "$work/count")
 case $code in 3 | 4)
   cat "$work/warm.jsonl"
@@ -41,6 +36,8 @@ case $code in 3 | 4)
   ;;
 esac
 [ "$(answers)" = "$before" ] || { echo "engine-instructions: the counted search asked z3, so its count is not the engine's"; exit 1; }
+cmp -s "$run/search.jsonl" "$work/warm.jsonl" ||
+  { echo "engine-instructions: the counted search printed other lines than the one in $run, so it is another search"; exit 1; }
 case $count in '' | *[!0-9]*)
   cat "$work/count"
   echo "engine-instructions: the counter gave no instruction count"
