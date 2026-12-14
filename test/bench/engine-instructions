@@ -3,16 +3,20 @@
 # reference, so a commit that makes the engine slower fails even when it asks the same questions and runs the same
 # steps, which the budgets count, and even though wall time on a shared runner is too noisy to show it. A cold search
 # through the launcher fills the prove cache first. The counted run is the engine's own search from that cache, which
-# starts no z3, so the count is the engine's work alone. The CPU counts its own instructions, so the reference is
-# linux-x64's: a commit that moves the count by more than 10% writes the count this script prints into the reference
-# file and says why in its message, a speedup too, so the reference never drifts away from the engine it guards.
-# Usage: test/bench/engine-instructions <spec directory, e.g. shop> <engine> [reference file, default <spec>/instructions]
-# Needs the launcher built (gleam build), z3 beside the engine (scripts/z3), and on Linux perf with user counting allowed.
+# starts no z3, so the count is the engine's work alone. The CPU counts its own instructions, so the reference
+# <spec>/instructions is linux-x64's and the script runs nowhere else: a commit that moves the count by more than 10%
+# writes the count this script prints into the reference and says why in its message, a speedup too, so the reference
+# never drifts away from the engine it guards.
+# Usage: test/bench/engine-instructions <spec directory, e.g. shop> <engine>
+# Needs linux-x64, the launcher built (gleam build), z3 beside the engine (scripts/z3), and perf with user counting
+# allowed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 engine=$2
-reference=${3:-$here/$1/instructions}
+reference=$here/$1/instructions
+[ "$(uname -sm)" = "Linux x86_64" ] ||
+  { echo "engine-instructions: $reference counts linux-x64's instructions, and this is $(uname -sm)"; exit 3; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$repo/test/spec-package" "$work"
@@ -27,18 +31,9 @@ ir=$(find "$work/build/tazuna" -maxdepth 1 -name '*.ir*')
 before=$(answers)
 
 code=0
-case $(uname -s) in
-  Linux)
-    (cd "$work" && perf stat -x, -e instructions:u -o "$work/count" -- "$engine" --ir "$ir" search m --model model \
-      --jobs 4 >warm.jsonl) || code=$?
-    count=$(awk -F, '$3 == "instructions:u" { print $1 }' "$work/count")
-    ;;
-  Darwin)
-    (cd "$work" && /usr/bin/time -l "$engine" --ir "$ir" search m --model model --jobs 4 >warm.jsonl 2>count) || code=$?
-    count=$(awk '/instructions retired/ { print $1 }' "$work/count")
-    ;;
-  *) echo "engine-instructions: no instruction counter on $(uname -s)"; exit 3 ;;
-esac
+(cd "$work" && perf stat -x, -e instructions:u -o "$work/count" -- "$engine" --ir "$ir" search m --model model \
+  --jobs 4 >warm.jsonl) || code=$?
+count=$(awk -F, '$3 == "instructions:u" { print $1 }' "$work/count")
 case $code in 3 | 4)
   cat "$work/warm.jsonl"
   echo "engine-instructions: search exited $code"
