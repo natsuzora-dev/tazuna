@@ -29,9 +29,12 @@ structure CheckedService (c : CheckedSpec) where
   place : Nat
   mem : v ∈ c.spec.services
   b : BoundsV Nat v.data
-  senv : ServiceEnv (Layout.ofService v b) c.P v (shapes v)
-  encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.maxSteps
-  init : initFits (Layout.ofService v b) v = true
+  /-- Its layout at `b`, built once with the service so no question builds it again. -/
+  L : Layout
+  L_eq : L = Layout.ofService v b
+  senv : ServiceEnv L c.P v (shapes v)
+  encodes : Encodes L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v mem)) b.maxSteps
+  init : initFits L v = true
 
 instance {c : CheckedSpec} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
@@ -41,10 +44,8 @@ def serviceEnvOf {L : Layout} {P : List AnySite} {v : ServiceV} {tys : TermTys v
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
-abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Layout.ofService s.v s.b
-
 theorem CheckedService.coded {c : CheckedSpec} (s : CheckedService c) : StateCoded s.L s.v :=
-  stateCoded_ofService c.program.defs (c.checked s.v s.mem)
+  s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem)
 
 theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
