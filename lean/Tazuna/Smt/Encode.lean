@@ -4,6 +4,7 @@ import Tazuna.Semantics.OwnKey
 import Tazuna.Semantics.Sites
 import Tazuna.Semantics.Bounded
 import Tazuna.Smt.TyPredicates
+import Std.Data.HashMap
 
 namespace Tazuna.Smt
 
@@ -68,11 +69,43 @@ def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
   | .command _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
   | .query _ _ _ _ a => [.tuple a.Γ]
 
+mutual
+/-- A hash of a type for `Layout.index`: an adt by its index and arguments alone, so equal types hash alike and the
+lookup's one compare settles the rest. -/
+def tyHash : Ty → UInt64
+  | .int => 1
+  | .str => 2
+  | .bool => 3
+  | .list t => mixHash 4 (tyHash t)
+  | .tuple ts => mixHash 5 (tysHash ts)
+  | .fn ps r => mixHash 6 (mixHash (tysHash ps) (tyHash r))
+  | .adt i a _ => mixHash 7 (mixHash (hash i) (tysHash a))
+  | .param k => mixHash 8 (hash k)
+  | .bag t => mixHash 9 (tyHash t)
+  | .table k w => mixHash 10 (mixHash (tyHash k) (tyHash w))
+  | .point u => mixHash 11 (hash u.ctorIdx)
+  | .span => 12
+  | .id => 13
+  | .dsl k a => mixHash 14 (mixHash (hash k.ctorIdx) (tysHash a))
+def tysHash : List Ty → UInt64
+  | [] => 15
+  | t :: ts => mixHash (tyHash t) (tysHash ts)
+end
+
+instance : Hashable Ty := ⟨tyHash⟩
+
+def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
+  | [], _ => none
+  | (u, n) :: ts, d => if (Ty.same u t).isSome then some (d, n) else findFrom t ts (d + 1)
+
 structure Layout where
   types : List (Ty × Nat) := []
   externals : List ExternalKey := []
   owns : List OwnKey := []
   written : Written := {}
+  /-- Each type's place and slots in `types`, so the encoder finds a type without comparing it with every entry. -/
+  index : Std.HashMap Ty (Nat × Nat) := {}
+  index_eq : ∀ t, index[t]? = Layout.findFrom t types 0 := by intro t; simp [Layout.findFrom]
 
 def Layout.externalsOf (L : Layout) (e : Ty) : List ExternalKey := L.externals.filter fun k => (Ty.same k.event e).isSome
 
@@ -81,11 +114,21 @@ def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => 
 def Layout.requestFields (L : Layout) (e : Ty) : List (List Ty) :=
   (L.externalsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
 
-def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
-  | [], _ => none
-  | (u, n) :: ts, d => if (Ty.same u t).isSome then some (d, n) else findFrom t ts (d + 1)
-
 def Layout.find? (L : Layout) (t : Ty) : Option (Nat × Nat) := Layout.findFrom t L.types 0
+
+def Layout.findIndexed (L : Layout) (t : Ty) : Option (Nat × Nat) := L.index[t]?
+
+@[csimp] theorem Layout.find?_eq_findIndexed : @Layout.find? = @Layout.findIndexed :=
+  funext fun L => funext fun t => (L.index_eq t).symm
+
+theorem Layout.findFrom_append (t : Ty) : (xs ys : List (Ty × Nat)) → (d : Nat) →
+    Layout.findFrom t (xs ++ ys) d = (Layout.findFrom t xs d).or (Layout.findFrom t ys (d + xs.length))
+  | [], ys, d => by simp [Layout.findFrom]
+  | (u, n) :: xs, ys, d => by
+    simp only [List.cons_append, Layout.findFrom, List.length_cons]
+    split
+    · rfl
+    · rw [Layout.findFrom_append t xs ys (d + 1)]; congr 2; omega
 
 def Layout.coll? (L : Layout) (c : Ty) (item : List Ty) : Option (Nat × Nat × Nat) :=
   match L.find? c, L.find? (.tuple (Ty.bool :: item)) with
@@ -1146,8 +1189,23 @@ def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → Glo
 
 namespace Layout
 
+theorem index_push (L : Layout) (t : Ty) (n : Nat) (h : ¬(L.find? t).isSome) (u : Ty) :
+    (L.index.insert t (L.types.length, n))[u]? = Layout.findFrom u (L.types ++ [(t, n)]) 0 := by
+  rw [Std.HashMap.getElem?_insert, Layout.findFrom_append, ← L.index_eq u]
+  have h0 : Layout.findFrom t L.types 0 = none := Option.not_isSome_iff_eq_none.1 h
+  by_cases e : t = u
+  · subst e
+    simp [Layout.findFrom, Ty_same_rfl, L.index_eq t, h0]
+  · have hs : (Ty.same t u).isSome = false := by
+      cases hc : Ty.same t u with
+      | none => rfl
+      | some p => exact absurd p.down e
+    simp [Layout.findFrom, hs, e]
+
 def push (L : Layout) (t : Ty) (n : Nat := 0) : Layout :=
-  if (L.find? t).isSome then L else { L with types := L.types ++ [(t, n)] }
+  if h : (L.find? t).isSome then L
+  else { L with types := L.types ++ [(t, n)], index := L.index.insert t (L.types.length, n),
+                index_eq := index_push L t n h }
 
 section
 variable (slots : Ty → Nat) (dsl : Layout → Dsl → List Ty → Layout)

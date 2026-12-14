@@ -81,9 +81,9 @@ theorem datatypesOk_push {L : Layout} (h : DatatypesOk L) (t : Ty) (n : Nat) (ht
   intro p hp
   unfold push at hp ht ⊢
   split at hp
-  · rename_i hs; simp only [hs, ↓reduceIte] at ht ⊢; exact h p hp
+  · rename_i hs; simp only [hs, ↓reduceDIte] at ht ⊢; exact h p hp
   · rename_i hs
-    simp only [hs, Bool.false_eq_true, ↓reduceIte] at ht ⊢
+    simp only [hs, Bool.false_eq_true, ↓reduceDIte] at ht ⊢
     rcases List.mem_append.1 hp with hp | hp
     · exact datatypeCondition_le (push_le L t n |> fun hl => by unfold push at hl; simpa [hs] using hl) _ (h p hp)
     · simp only [List.mem_singleton] at hp; subst hp; exact ht
