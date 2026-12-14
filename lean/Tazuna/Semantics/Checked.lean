@@ -113,7 +113,7 @@ def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV) (h : HandleSite) : Prop :=
 /-- A spec that passed check: its program, whose root is `spec()` or a model function, the spec it gives (a model's
 spec, whose scope stays beside it), and what check established of each of its services and of each handle the program
 makes; and that each service's parts relate to themselves under every renaming, as evaluating the root relates it to
-itself (`Defs.eval_rel`). -/
+itself (`Defs.get_rel`). -/
 structure CheckedSpec where
   root : Ty
   program : Program root

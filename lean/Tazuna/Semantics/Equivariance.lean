@@ -730,13 +730,9 @@ end
 
 end
 
-theorem Defs.eval_rel : {G : List Ty} → (D : Defs G) → Ty.relsV R G D.eval D.eval
-  | [], .nil => trivial
-  | _ :: _, .snoc defs _ body =>
-    ⟨ExprAt.eval_rel defs (fun v => Var.get_rel v (Defs.eval_rel defs)) body trivial, Defs.eval_rel defs⟩
-
-theorem Defs.get_rel {G : List Ty} (D : Defs G) {t : Ty} (v : Var G t) : Ty.relV R t (D.get v) (D.get v) :=
-  Var.get_rel v (Defs.eval_rel D)
+theorem Defs.get_rel : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) → Ty.relV R t (D.get v) (D.get v)
+  | _ :: _, .snoc defs _ body, _, .here => ExprAt.eval_rel defs (Defs.get_rel defs) body trivial
+  | _ :: _, .snoc defs _ _, _, .there v => Defs.get_rel defs v
 
 theorem RequestFun.apply_rel {ps : List Ty} {r : Ty} (f : RequestFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
