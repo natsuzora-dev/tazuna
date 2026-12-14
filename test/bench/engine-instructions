@@ -35,15 +35,15 @@ case $code in 3 | 4)
   exit 1
   ;;
 esac
-[ "$(answers)" = "$before" ] || { echo "engine-instructions: the counted search asked z3, so its count is not the engine's"; exit 1; }
-cmp -s "$run/search.jsonl" "$work/warm.jsonl" ||
-  { echo "engine-instructions: the counted search printed other lines than the one in $run, so it is another search"; exit 1; }
 case $count in '' | *[!0-9]*)
   cat "$work/count"
   echo "engine-instructions: the counter gave no instruction count"
   exit 1
   ;;
 esac
+[ "$(answers)" = "$before" ] || { echo "engine-instructions: the counted search asked z3, so its count is not the engine's"; exit 1; }
+cmp -s "$run/search.jsonl" "$work/warm.jsonl" ||
+  { echo "engine-instructions: the counted search printed other lines than the one in $run, so it is another search"; exit 1; }
 
 echo "engine instructions: $count"
 expected=$(grep -v -e '^#' -e '^$' "$reference")
