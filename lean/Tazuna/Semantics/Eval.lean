@@ -89,22 +89,10 @@ end
 
 end
 
-def Defs.eval : {G : List Ty} → Defs G → Ty.dens G
-  | [], .nil => ()
-  | _ :: _, .snoc defs _ body => let g := defs.eval; (body.eval defs (fun v => v.get g) (), g)
-
 /-- A global's value: its body evaluated under the globals before it, computed where an expression refers to it. -/
 def Defs.get : {G : List Ty} → Defs G → {t : Ty} → Var G t → t.den
   | _ :: _, .snoc defs _ body, _, .here => body.eval defs defs.get ()
   | _ :: _, .snoc defs _ _, _, .there v => defs.get v
-
-theorem Defs.get_eq_eval : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) → D.get v = v.get D.eval
-  | _ :: _, .snoc defs _ body, _, .here => by
-    have h : (fun {t} (v : Var _ t) => defs.get v) = fun {t} (v : Var _ t) => v.get defs.eval := by
-      funext t v; exact Defs.get_eq_eval defs v
-    show body.eval defs (fun v => defs.get v) () = body.eval defs (fun v => v.get defs.eval) ()
-    rw [h]
-  | _ :: _, .snoc defs _ _, _, .there v => Defs.get_eq_eval defs v
 
 def Closure.eval {t : Ty} (f : Closure t) : t.den :=
   f.source.body.eval f.source.defs f.source.defs.get (Ty.up _ f.source.hΓ f.env)
@@ -139,7 +127,7 @@ def Step.broken (xs : Ty.rules.den0) : List String :=
 
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.defs.get p.root
 
-theorem Var.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d)
+theorem Defs.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d)
     (x : Var G0 t) : d.get (x.liftPre p) = d0.get x := by
   induction p with
   | refl => rfl
