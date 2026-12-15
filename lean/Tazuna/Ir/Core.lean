@@ -387,6 +387,11 @@ inductive Defs.Prefix {G0 : List Ty} (d0 : Defs G0) : {G : List Ty} → Defs G �
   | snoc {G : List Ty} {d : Defs G} (p : Defs.Prefix d0 d) (t : Ty) (body : Expr G [] t) :
       Defs.Prefix d0 (.snoc d t body)
 
+def Defs.Prefix.trans {G0 G1 G2 : List Ty} {d0 : Defs G0} {d1 : Defs G1} {d2 : Defs G2} :
+    Defs.Prefix d0 d1 → Defs.Prefix d1 d2 → Defs.Prefix d0 d2
+  | p, .refl => p
+  | p, .snoc q t b => .snoc (p.trans q) t b
+
 def Var.liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} : Defs.Prefix d0 d → Var G0 t → Var G t
   | .refl, x => x
   | .snoc p _ _, x => .there (x.liftPre p)

@@ -121,7 +121,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Trace.dec_parse_print_enc,
     ``Tazuna.Ir.Surface.readProgram_print, ``Tazuna.Ir.Surface.readProgram_unique, ``Tazuna.Cli.irWire_readProgram,
     ``Tazuna.Trace.replayAt_iff, ``Tazuna.Trace.replayAt_fault, ``Tazuna.Trace.replayAt_of_faultReads,
-    ``Tazuna.Ir.Load.SpecLoad.model_spec, ``Tazuna.Cli.gapLines_allGaps,
+    ``Tazuna.Cli.gapLines_allGaps,
     ``Tazuna.Ir.step_settled,
     -- The examples' services, which their `#guard`s step: a step runs only on a `Runnable` service; and the fact their
     -- findings `#guard`s give check that the types they name are within the table.

@@ -301,11 +301,6 @@ def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.Cont
     let some content := Content.reduce fuel (Content.inline older raw) | throw deep
     return (⟨infos, Content.infos_cover h⟩, content)
 
-def _root_.Tazuna.Ir.Defs.Prefix.trans {G0 G1 G2 : List Ty} {d0 : Defs G0} {d1 : Defs G1} {d2 : Defs G2} :
-    Defs.Prefix d0 d1 → Defs.Prefix d1 d2 → Defs.Prefix d0 d2
-  | p, .refl => p
-  | p, .snoc q t b => .snoc (p.trans q) t b
-
 def _root_.Tazuna.Ir.Elab.Resolved.lift {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) : Resolved G0 → Resolved G
   | .prim p => .prim p
   | .global ⟨t, v⟩ => .global ⟨t, v.liftPre pre⟩

@@ -3,6 +3,7 @@ import Tazuna.Ir.Canonical
 import Tazuna.Ir.Content
 import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.Bounds
+import Tazuna.Semantics.UsesTable
 
 /-! The order puts each datatype after the ones its fields use, as SMT-LIB's declarations
 need. -/
@@ -60,9 +61,12 @@ def scopeFuns (v : ServiceV) (b : BoundsV Nat v.data) : List AnyClosure :=
 @[irreducible] def reachCaps (v : ServiceV) : List (Ty × Nat) :=
   (rootFuns v).flatMap fun (r : AnyClosure) => Ty.sizesVs r.2.Γ (Ty.up (.tuple r.2.Γ) r.2.source.hΓ r.2.env)
 
-def eventTys (v : ServiceV) : List Ty :=
+/-- The event types of the service `v` whose functions reach the sites `S`. -/
+abbrev eventTysIn (v : ServiceV) (S : List AnySite) : List Ty :=
   dedupBy (fun a b => (Ty.same a b).isSome)
-    (v.event :: (reachSites v).filterMap fun ⟨_, t, _⟩ => match t with | .fn [_] (.list e) => some e | _ => none)
+    (v.event :: S.filterMap fun ⟨_, t, _⟩ => match t with | .fn [_] (.list e) => some e | _ => none)
+
+def eventTys (v : ServiceV) : List Ty := eventTysIn v (reachSites v)
 
 def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List AnySite) : List AnySite :=
   match w.site with
@@ -93,14 +97,53 @@ def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
     s!"command {n.order} " ++ Canonical.tys ([e, i, j].map Ty.unindexed) "" ++ a.order
   | .query e n i o a => s!"query {n.order} " ++ Canonical.tys ([e, i, o].map Ty.unindexed) "" ++ a.order
 
+/-- The external keys of the service `v` with the event types `es`, whose functions reach the sites `S`. -/
+abbrev Layout.externalKeysIn (v : ServiceV) (es : List Ty) (S : List AnySite) : List ExternalKey :=
+  byName ExternalKey.order (dedupBy (· == ·) ((es.flatMap fun e =>
+    (externalShapesAt v.declared e S).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isStructureFree))
+
+abbrev Layout.externalKeys (v : ServiceV) : List ExternalKey := Layout.externalKeysIn v (eventTys v) (reachSites v)
+
+/-- The own keys of the keys `ks` the service's functions send. -/
+abbrev Layout.ownKeys (ks : List OwnKey) : List OwnKey :=
+  byName OwnKey.order (dedupBy (· == ·) (ks.filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isStructureFree))
+
 def Layout.kindsOf (v : ServiceV) : Layout :=
-  { externals := byName ExternalKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>
-      (externalShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isStructureFree)),
-    owns := byName OwnKey.order (dedupBy (· == ·) (((rootFuns v).flatMap fun r =>
+  { externals := Layout.externalKeys v,
+    owns := Layout.ownKeys ((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
-        (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)).filter
-      fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isStructureFree)) }
+        (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)) }
+
+/-- `reachSites`, each function's sites read from `U`, the tables of definitions that extend the functions' (`h`). -/
+def _root_.Tazuna.Ir.DefsUses.reachSites {G : List Ty} {D : Defs G} (U : DefsUses D) (v : ServiceV)
+    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : List AnySite :=
+  (rootFuns v).attach.flatMap fun r => U.sitesAt r.1.2.source (h r.1 r.2)
+
+theorem _root_.Tazuna.Ir.DefsUses.reachSites_eq {G : List Ty} {D : Defs G} (U : DefsUses D) (v : ServiceV)
+    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : U.reachSites v h = reachSites v := by
+  unfold DefsUses.reachSites reachSites
+  exact flatMap_attach_eq fun r => U.sitesAt_eq _ _
+
+/-- `Layout.kindsOf`, each function's sites, handles and sends read from `U`, the tables of definitions that extend
+the functions' (`h`). -/
+def _root_.Tazuna.Ir.DefsUses.kindsOf {G : List Ty} {D : Defs G} (U : DefsUses D) (v : ServiceV)
+    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : Layout :=
+  let S := U.reachSites v h
+  let es := eventTysIn v S
+  { externals := Layout.externalKeysIn v es S,
+    owns := Layout.ownKeys ((rootFuns v).attach.flatMap fun r =>
+        let ss := U.sitesAt r.1.2.source (h r.1 r.2)
+        let hs := U.handlesAt r.1.2.source (h r.1 r.2)
+        (U.rootSends r.1 (h r.1 r.2)).flatMap (SendSite.keys es ss hs)) }
+
+theorem _root_.Tazuna.Ir.DefsUses.kindsOf_eq {G : List Ty} {D : Defs G} (U : DefsUses D) (v : ServiceV)
+    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : U.kindsOf v h = Layout.kindsOf v := by
+  unfold DefsUses.kindsOf Layout.kindsOf
+  dsimp only
+  rw [U.reachSites_eq, flatMap_attach_eq (g := fun r => (rootSends r).flatMap (SendSite.keys (eventTys v) (r.2.uses sitesC)
+    (r.2.uses handlesC))) fun r => by rw [U.sitesAt_eq, U.handlesAt_eq, U.rootSends_eq]; rfl]
+  rfl
 
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
   [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++
@@ -159,10 +202,18 @@ def stepSlots (v : ServiceV) (b : BoundsV Nat v.data) (held : List Ty) (lits cap
     | t => boundSlots b t
   max bound (written t)
 
-def Layout.ofService (v : ServiceV) (b : BoundsV Nat v.data) : Layout :=
-  let K := Layout.kindsOf v
+/-- `Layout.ofService` with the service's kinds `K`. -/
+def Layout.ofServiceWith (K : Layout) (v : ServiceV) (b : BoundsV Nat v.data) : Layout :=
   Layout.addTys (stepSlots v b (heldColls v) (reachLits v) (reachCaps v)) { K with written := b.written }
     ((stepTys v ++ reachTys v b ++ useTys v K).filter Ty.sortable)
+
+def Layout.ofService (v : ServiceV) (b : BoundsV Nat v.data) : Layout := Layout.ofServiceWith (Layout.kindsOf v) v b
+
+theorem _root_.Tazuna.Ir.DefsUses.ofService_eq {G : List Ty} {D : Defs G} (U : DefsUses D) (v : ServiceV)
+    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) (b : BoundsV Nat v.data) :
+    Layout.ofServiceWith (U.kindsOf v h) v b = Layout.ofService v b := by
+  rw [U.kindsOf_eq]
+  rfl
 
 theorem hasWiths_mem {L : Layout} {D : Dsl → List Ty → Prop} : {ts : List Ty} → Layout.HasWiths L D ts →
     ∀ t ∈ ts, Layout.HasWith L D t

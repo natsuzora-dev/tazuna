@@ -2,6 +2,7 @@ import Tazuna.Cli.Service
 import Tazuna.Ir.Load
 import Tazuna.Ir.SurfaceThm
 import Tazuna.Semantics.Checked
+import Tazuna.Semantics.Load
 import Tazuna.Semantics.SitesUnique
 import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.BehaviorTarget
@@ -93,11 +94,17 @@ structure ServiceAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services
   gaps : List (GapAt L v senv.nT × EncodeGap)
   gaps_eq : gaps = Smt.gapsFast L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps
 
-def ServiceAt.of (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) :
-    ServiceAt c hv b :=
-  let L := Layout.ofService v b
-  let senv := serviceEnvOf (L := L) (serviceEnv_ofService (bnd := b) hv)
-  ⟨L, rfl, senv, Smt.gapsFast L c.P v senv (stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps, rfl⟩
+/-- The service's layout `L` and its gaps at the bounds `b`. -/
+def ServiceAt.ofLayout (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) (L : Layout)
+    (hL : L = Layout.ofService v b) : ServiceAt c hv b :=
+  let senv := serviceEnvOf (L := L) (hL ▸ serviceEnv_ofService (bnd := b) hv)
+  ⟨L, hL, senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps, rfl⟩
+
+/-- The service's layout and gaps at the bounds `b`, its kinds read from `U`, the tables of definitions that extend its
+functions' (`hU`). -/
+def ServiceAt.of (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) {G : List Ty}
+    {D : Defs G} (U : DefsUses D) (hU : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : ServiceAt c hv b :=
+  ServiceAt.ofLayout c hv b (Layout.ofServiceWith (U.kindsOf v hU) v b) (U.ofService_eq v hU b)
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
@@ -345,8 +352,10 @@ def freshLabelRules (s : Ir.UnresolvedSpec) : List Ir.Finding :=
 abbrev Refusal := List AnyLine
 
 /-- check of the spec `s` that `p` evaluates to, with a model function's findings `modelFindings`: the spec it resolves
-(`UnresolvedSpec.resolve`) when neither has a finding. -/
-private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.UnresolvedSpec)
+(`UnresolvedSpec.resolve`) when neither has a finding. `U` holds the tables of definitions that extend those of each
+function of the spec (`hU`). -/
+private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.UnresolvedSpec) {G : List Ir.Ty} {D : Ir.Defs G}
+    (U : Ir.DefsUses D) (hU : ∀ v ∈ s.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix D)
     (modelFindings : List Ir.ModelFinding) (model : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
     (hsQ : s.TysWithin (Ty.Ok p.types true)) :
@@ -356,10 +365,11 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.UnresolvedSpec)
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ p.defs.freshLabels) ++
     (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ freshLabelRules s
-  match h : Ir.UnresolvedSpec.illegal s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceIn.sentHandles, nameFindings,
-      hm : modelFindings with
+  match h : Ir.UnresolvedSpec.illegal s (p.defs.collect handlesAtC) p.defs.sites (fun v hv => U.sentHandles v (hU v hv)),
+      nameFindings, hm : modelFindings with
   | [], [], [] =>
-    .ok ⟨⟨r, p, Ir.UnresolvedSpec.resolveChecked h, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h,
+    .ok ⟨⟨r, p, Ir.UnresolvedSpec.resolveChecked h, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl)
+      (fun v hv => U.sentHandles_eq v (hU v hv)) h,
       fun x hx => by
         have hx : x ∈ (p.defs.collect handlesAtC).map (·.2) := by rw [Defs.handlesAt_snd]; exact hx
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
@@ -381,10 +391,15 @@ def specLoadOf (j : Trace.Wire) (root : String) : Except Refusal Ir.Load.SpecLoa
   | .ok none, .error es => .error (es.map invalidIrLine)
   | .ok none, .ok s => .ok s
 
-private def specOf (s : Ir.Load.SpecLoad) : Except Refusal Ir.CheckedSpec :=
+/-- Each function of the spec of `s` has definitions that the spec program's extend. -/
+theorem _root_.Tazuna.Ir.Load.SpecLoad.rootFuns_prefix (s : Ir.Load.SpecLoad) :
+    ∀ v ∈ (s.program.eval ()).canon.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix s.program.defs :=
+  fun v hv f hf => Ir.Defs.within_of_sites _ _ (Ir.rootFuns_reach (reach_canon (Ir.Program.reach s.program () trivial) v hv) f hf)
+
+private def specOf (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) : Except Refusal Ir.CheckedSpec :=
   let p := s.program
   have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
-  (checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
+  (checkedOf p (p.eval ()).canon U s.rootFuns_prefix [] "" (reach_canon hreach)
     (self_canon fun R => Ir.Defs.get_rel (R := R) p.defs p.root () () trivial rfl)
     (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
 
@@ -398,14 +413,19 @@ structure ModelParts where
   /-- Each service of the spec at its scope's bounds, in the spec's order, as check built it. -/
   services : List (CheckedService checked)
 
-def checkModel (s : Ir.Load.SpecLoad) (name : String) : Except Refusal ModelParts := do
-  match s.model name with
+/-- check of the model function `name` of the spec load `s`, with `U`, the tables of the spec program's definitions:
+the model's program evaluates to the spec of `s` (`SpecLoad.model_spec`), so the spec's functions are the ones the
+tables cover. -/
+def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : String) : Except Refusal ModelParts := do
+  match hp : s.model name with
   | .error es => throw (es.map invalidIrLine)
   | .ok p =>
     let m : Ir.ModelV Int := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
-    let s := (p.eval ()).1.canon
-    let ⟨c, hc, hP, hm⟩ ← checkedOf p s (m.illegal s) name (reach_canon hs)
+    have hU : ∀ v ∈ (p.eval ()).1.canon.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix s.program.defs := by
+      rw [Ir.Load.SpecLoad.model_spec hp]; exact s.rootFuns_prefix
+    let spec := (p.eval ()).1.canon
+    let ⟨c, hc, hP, hm⟩ ← checkedOf p spec U hU (m.illegal spec) name (reach_canon hs)
       (self_canon fun R => (Ir.Defs.get_rel (R := R) p.defs p.root () () trivial).1 rfl)
       (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial).1)
     let found : ∀ v ∈ c.spec.services, { sc // m.scopeFor v.name v.data = .ok sc } := fun v hv =>
@@ -415,11 +435,15 @@ def checkModel (s : Ir.Load.SpecLoad) (name : String) : Except Refusal ModelPart
         obtain ⟨_, he⟩ := hc
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve (he ▸ hv)
         exact Ir.ModelV.scopeFor_ok hm hu hs)
+    have hUc : ∀ v ∈ c.spec.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix s.program.defs := fun v hv f hf => by
+      obtain ⟨_, he⟩ := hc
+      obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve (he ▸ hv)
+      exact hU u hu f (Ir.UnresolvedService.rootFuns_resolve ▸ hf)
     let scope : ∀ v ∈ c.spec.services, { sc : ScopeV Nat // sc.data = v.data } := fun v hv =>
       ⟨(found v hv).1.1.toNat, (found v hv).1.2⟩
     let bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data := fun v hv => (scope v hv).1.boundsAt (scope v hv).2
     let built : List (BuiltService c bounds) :=
-      c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv)⟩
+      c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv) U (hUc v hv)⟩
     if hg : built.all (·.2.gaps.isEmpty) = true then
       if hi : built.all (fun x => initFits x.2.L x.1.1) = true then
         let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
@@ -444,7 +468,7 @@ def checkModel (s : Ir.Load.SpecLoad) (name : String) : Except Refusal ModelPart
 
 structure CheckedModel extends ModelParts where
   /-- Only check builds one: its parts are what check makes of a model function of some IR. -/
-  checkBuilt : ∃ j root s name, specLoadOf j root = .ok s ∧ checkModel s name = .ok toModelParts
+  checkBuilt : ∃ j root s name, specLoadOf j root = .ok s ∧ checkModel s (Ir.DefsUses.of s.program.defs) name = .ok toModelParts
 
 /-- check of the IR text `text` of the root module `root`: the IR as JSON (`irWire`), the spec, and each model
 function of the root module by name, or the lines that refuse them. -/
@@ -454,10 +478,11 @@ def checkRoot (root text : String) :
   match hs : specLoadOf j root with
   | .error lines => throw lines
   | .ok s =>
-  let c ← specOf s
+  let U := Ir.DefsUses.of s.program.defs
+  let c ← specOf s U
   let names ← (Ir.Load.models j root).mapError fun e => [invalidIrLine e]
   let tried : List (Except Refusal (String × CheckedModel)) := names.map fun name =>
-    match h : checkModel s name with
+    match h : checkModel s U name with
     | .ok parts => .ok (name, ⟨parts, j, root, s, name, hs, h⟩)
     | .error lines => .error lines
   let models := tried.filterMap (·.toOption)

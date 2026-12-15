@@ -143,7 +143,7 @@ theorem nil_of_eraseDups {α : Type} [BEq α] {l : List α} (h : l.eraseDups = [
 
 section
 variable {T : List TypeDecl} {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-  {sent : UnresolvedService → List HandleSite}
+  {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite}
 
 theorem spec_nil (h : UnresolvedSpec.illegal s handles P sent = []) {r : SpecFindings → List Finding}
     (hr : r ∈ SpecFindings.rules) : r (s.findings handles P sent) = [] :=
@@ -161,7 +161,7 @@ end
 
 section
 variable {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-  {sent : UnresolvedService → List HandleSite}
+  {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite}
 
 theorem wireTys_of (p : Ty → Bool) (own : ∀ w ∈ s.services, ∀ x ∈ w.lineTypesAt ++ w.topicsAt, p x.ty = true)
     (ext : ∀ x ∈ s.externals, ∀ d ∈ x.declarations, ∀ t ∈ d.wireTypes, p t = true) {v : UnresolvedService} (hv : v ∈ s.services)
@@ -250,7 +250,7 @@ theorem keysKeyabless_map {e : Ty} : (shs : List (PendingShape e)) → (∀ sh �
     exact ⟨h sh List.mem_cons_self, keysKeyabless_map shs fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
 
 theorem pendingEntry_keysKeyable {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : UnresolvedService → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) {v : UnresolvedService}
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) {v : UnresolvedService}
     (hv : v ∈ s.services) (hreach : v.Reach P) : (pendingEntry (shapes v)).keysKeyable = true := by
   have hcap : ∀ x ∈ structureFreeSites P, (Ty.tuple x.1).keysKeyable = true := fun ⟨Γ, t, site⟩ hx =>
     none_of_ite (List.filterMap_eq_nil_iff.1
@@ -321,7 +321,7 @@ theorem wireTys_ok {T : List TypeDecl} {s : UnresolvedSpec} (hQ : s.TysWithin (T
   · exact (hw.decl.machines m hm).1
 
 theorem wireOk_of {T : List TypeDecl} {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : UnresolvedService → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) (hQ : s.TysWithin (Ty.Ok T true)) :
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) (hQ : s.TysWithin (Ty.Ok T true)) :
     ∀ v ∈ s.services, v.wireOk = true := by
   intro v hv
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true]
@@ -346,7 +346,7 @@ theorem holdsFnss_false : (vs : List (Alt Ty)) → (∀ a ∈ vs, ∀ t ∈ a.ty
     exact ⟨hf fs (h _ List.mem_cons_self), holdsFnss_false vs fun a ha => h a (List.mem_cons_of_mem _ ha)⟩
 
 theorem pendingEntry_embeddable {T : List TypeDecl} {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : UnresolvedService → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = [])
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true) {v : UnresolvedService}
     (hv : v ∈ s.services) (hreach : v.Reach P) : (pendingEntry (shapes v)).embeddable = true := by
   have hw := hQ.services v hv
@@ -388,7 +388,7 @@ theorem pendingEntry_embeddable {T : List TypeDecl} {s : UnresolvedSpec} {handle
     exact (hfield sh hsh t (by simpa [PendingShape.alt, Alt.tys, Fields.positional] using ht)).2
 
 theorem loadedTys_of {T : List TypeDecl} {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : UnresolvedService → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = [])
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true)
     (hreach : ∀ v ∈ s.services, v.Reach P) : ∀ v ∈ s.services, v.loadedTys = true := by
   intro v hv
@@ -477,19 +477,20 @@ end resolve
 
 /-- The spec check gives a spec of no findings: each subscription's owner found (`topicsDeclared_of`). -/
 abbrev UnresolvedSpec.resolveChecked {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : UnresolvedService → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) : SpecV :=
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) : SpecV :=
   s.resolve fun _ hv => topicsDeclared_of h hv
 
 theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)}
     (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true)
-    (h : UnresolvedSpec.illegal s handles P ServiceIn.sentHandles = []) :
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (hsentEq : ∀ v hv, sent v hv = v.sentHandles)
+    (h : UnresolvedSpec.illegal s handles P sent = []) :
     ∀ v ∈ (UnresolvedSpec.resolveChecked h).services, Checked P v := by
   have hloaded := loadedTys_of h hQ hsites hreach
   have hok := wireOk_of h hQ
   intro w hw
   obtain ⟨v, hv, rfl⟩ := UnresolvedSpec.mem_resolve hw
-  have hsent : ∀ x (hx : x ∈ v.sentHandles), _ := fun x hx => List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
+  have hsent : ∀ x (hx : x ∈ sent v hv), _ := fun x hx => List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
     (spec_nil h (r := SpecFindings.unlistedSends) (by simp [SpecFindings.rules])) ⟨v, hv⟩ (List.mem_attach _ _))
     ⟨x, hx⟩ (List.mem_attach _ _)
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
@@ -513,7 +514,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : UnresolvedSpec} {ha
   · exact none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
-  · rw [UnresolvedService.sentHandles_resolve] at hx
+  · rw [UnresolvedService.sentHandles_resolve, ← hsentEq v hv] at hx
     show v.lists x = true
     have hu := hsent x hx
     cases hb : v.lists x <;> simp_all
@@ -556,7 +557,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : UnresolvedSpec} {ha
     · cases h
 
 theorem handles_ok {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : UnresolvedService → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) :
+    {sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) :
     ∀ y ∈ handles, y.2.Named (UnresolvedSpec.resolveChecked h) := by
   intro ⟨g, x⟩ hx
   have hu := List.filterMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.unknownHandles) (by simp [SpecFindings.rules])) ⟨(g, x), hx⟩ (List.mem_attach _ _)

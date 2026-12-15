@@ -840,7 +840,7 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
 def UnresolvedSpec.findings (s : UnresolvedSpec) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
-    (sent : UnresolvedService → List HandleSite) : SpecFindings :=
+    (sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite) : SpecFindings :=
   let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
   let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .spec n
   let entries : List (String × HandleKey × SpecPlace) :=
@@ -854,14 +854,14 @@ def UnresolvedSpec.findings (s : UnresolvedSpec) (handles : List (SpecPlace × H
   let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ =>
     if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d then none
     else some (.unknownHandle pl h.kind h.name)
-  let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ =>
+  let unlistedSends := s.services.attach.flatMap fun ⟨v, hv⟩ => (sent v hv).attach.filterMap fun ⟨h, _⟩ =>
     if v.lists h then none else some (.unknownHandle v.place h.kind h.name)
   let capturedKeys := (structureFreeSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).keysKeyable then none else
     some (.tableKey site.site.place .captured site.site.global)
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
 def UnresolvedSpec.illegal (s : UnresolvedSpec) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
-    (sent : UnresolvedService → List HandleSite) : List Finding :=
+    (sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite) : List Finding :=
   (s.findings handles P sent).all.eraseDups
 
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
