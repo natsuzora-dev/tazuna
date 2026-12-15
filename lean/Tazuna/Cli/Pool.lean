@@ -57,52 +57,78 @@ def Firsts.answer : Firsts → Smt.Answer
 /-- A question: its direct cache key, and its script, none where it has none, which counts as unsat. -/
 abbrev Asked := String × Thunk (Option Script)
 
-def cachedAnswer (solver : Solver) (key : String) : IO (Option Smt.Answer) := do
-  let some (a, t) ← solver.cached key | return none
-  solver.count t
-  return some a
+/-- Where taking the cache's answers in order stopped: at what the questions came to; or at the first question the
+cache does not hold and that has a script, with the scripts of the questions after it made. -/
+inductive Recalled where
+  | answered (a : Smt.Answer)
+  | asking (f : Firsts) (key : String) (script : Script) (rest : List (String × Option Script))
 
-/-- The questions' answers the cache holds, taken in order from where `f` stands up to the first question it does not
-hold and that has a script; that question and those after it are left, with their scripts made. -/
-def cachedFirsts (solver : Solver) : List Asked → Firsts → IO (Firsts × List (String × Option Script))
-  | [], f => pure (f, [])
-  | _, .decided a => pure (.decided a, [])
-  | qs@((key, q) :: rest), f => do
-    match ← cachedAnswer solver key with
-    | some a => cachedFirsts solver rest (f.add a)
+def recallFirsts (solver : Solver) : List Asked → Firsts → IO Recalled
+  | [], f => pure (.answered f.answer)
+  | _, .decided a => pure (.answered a)
+  | (key, q) :: rest, f => do
+    match ← solver.recall key with
+    | some a => recallFirsts solver rest (f.add a)
     | none => match q.get with
-      | none => cachedFirsts solver rest f
-      | some _ => pure (f, qs.map fun (k, q) => (k, q.get))
+      | none => recallFirsts solver rest f
+      | some s => pure (.asking f key s (rest.map fun (k, q) => (k, q.get)))
 
 /-- Asks the questions in order from where `f` stands, each from the cache where it holds the answer. -/
 def askFirsts (solver : Solver) : List (String × Option Script) → Firsts → IO Smt.Answer
   | [], f => pure f.answer
   | _, .decided a => pure a
   | (key, s) :: rest, f => do
-    let a? ← match ← cachedAnswer solver key with
-      | some a => pure (some a)
-      | none => s.mapM (solver.ask key)
+    let a? ← match s with
+      | some s => some <$> solver.ask key s
+      | none => solver.recall key
     askFirsts solver rest (a?.elim f f.add)
 
-/-- Lists of questions, each asked in order (`askFirsts`), and what their answers make together. `Asks.run` takes the
-cached answers, makes the scripts and reads the answers on its own thread, so a pool thread gets only keys, scripts and
-answers and reaches no IR value: Lean's runtime marks all that a task reaches as shared between threads, and every
-later reference count change on a marked value takes a slow path, which explore, run after prove on the same IR,
-would pay. -/
+def Recalled.ask (solver : Solver) : Recalled → IO Smt.Answer
+  | .answered a => pure a
+  | .asking f key s rest => do askFirsts solver rest (f.add (← solver.askUncached key s))
+
+/-- The shape of a tree of jobs. -/
+inductive Jobs where
+  | none
+  | one
+  | both (l r : Jobs)
+
+/-- One value per job of a tree of jobs, in that job's place. -/
+inductive Jobs.Each (β : Type) : Jobs → Type where
+  | none : Jobs.Each β .none
+  | one (b : β) : Jobs.Each β .one
+  | both {l r : Jobs} (x : Jobs.Each β l) (y : Jobs.Each β r) : Jobs.Each β (.both l r)
+
+/-- Takes `f` of each value in the jobs' order, left to right. -/
+def Jobs.Each.mapM {β γ : Type} (f : β → IO γ) : {t : Jobs} → Jobs.Each β t → IO (Jobs.Each γ t)
+  | _, .none => pure .none
+  | _, .one b => .one <$> f b
+  | _, .both x y => return .both (← x.mapM f) (← y.mapM f)
+
+def Jobs.Each.allM {β : Type} (p : β → IO Bool) : {t : Jobs} → Jobs.Each β t → IO Bool
+  | _, .none => pure true
+  | _, .one b => p b
+  | _, .both x y => do if ← x.allM p then y.allM p else pure false
+
+/-- Lists of questions, each list a job asked in order (`askFirsts`), and what their answers make together: `read`
+takes a tree of answers of the shape of the tree of questions, so each answer is read in its own job's place.
+`Asks.run` takes the cached answers, makes the scripts and reads the answers on its own thread, so a pool thread gets
+only keys, scripts and answers and reaches no IR value: Lean's runtime marks all that a task reaches as shared between
+threads, and every later reference count change on a marked value takes a slow path, which explore, run after prove on
+the same IR, would pay. -/
 structure Asks (α : Type) where
-  qs : Array (List Asked)
-  read : Vector Smt.Answer qs.size → α
+  jobs : Jobs
+  qs : jobs.Each (List Asked)
+  read : jobs.Each Smt.Answer → α
 
 instance : Applicative Asks where
-  pure a := ⟨#[], fun _ => a⟩
-  map f x := ⟨x.qs, f ∘ x.read⟩
+  pure a := ⟨.none, .none, fun _ => a⟩
+  map f x := ⟨x.jobs, x.qs, f ∘ x.read⟩
   seq f x :=
     let x := x ()
-    ⟨f.qs ++ x.qs, fun v =>
-      f.read ((v.take f.qs.size).cast (by simp only [Array.size_append]; omega))
-        (x.read ((v.drop f.qs.size).cast (by simp only [Array.size_append]; omega)))⟩
+    ⟨.both f.jobs x.jobs, .both f.qs x.qs, fun | .both a b => f.read a (x.read b)⟩
 
-def Asks.one (qs : List Asked) : Asks Smt.Answer := ⟨#[qs], fun v => v[0]⟩
+def Asks.one (qs : List Asked) : Asks Smt.Answer := ⟨.one, .one qs, fun | .one a => a⟩
 
 /-- One `Asks` per item of `xs`, made with the item's place from `start`: their results make a list in the items'
 order, each read as the item it was made for (`g y = k x`), so the list is the items' by type. -/
@@ -117,14 +143,16 @@ def Asks.each {α β γ ε : Type} (g : β → γ) (k : α → γ)
       pure ⟨y :: ys, by simp [hy, hys]⟩) <$> f i x <*> Asks.each g k f xs (i + 1)
 
 /-- Asks the questions on `jobs` workers, and gives what their answers came to; none where a question ran past the
-solver's safety net (`awaitPool`). -/
+solver's safety net (`awaitPool`). A job whose cache read failed fails, as one whose solver run failed does, and the
+error of the first failed job in the jobs' order is thrown once every job finished. -/
 def Asks.run {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (b : Asks α) : CliM (Option α) := do
   let pool : Pool := ⟨← Std.Semaphore.new jobs.1, solver⟩
-  let ts ← (⟨b.qs, rfl⟩ : Vector _ b.qs.size).mapM fun qs => do
-    match ← cachedFirsts solver qs (.open none) with
-    | (f, []) => pure (Task.pure (.ok f.answer))
-    | (f, rest) => pool.start (askFirsts solver rest f)
-  unless ← awaitPool solver (ts.toArray.allM fun t => IO.hasFinished t) do return none
+  let ts ← b.qs.mapM fun qs => do
+    match ← (recallFirsts solver qs (.open none)).toBaseIO with
+    | .ok (.answered a) => pure (Task.pure (.ok a))
+    | .ok r => pool.start (r.ask solver)
+    | .error e => pure (Task.pure (.error e))
+  unless ← awaitPool solver (ts.allM fun t => IO.hasFinished t) do return none
   return some (b.read (← ts.mapM fun t => do IO.ofExcept (← IO.wait t)))
 
 /-- Jobs of the solver pool with what their results make together: starting the batch starts its jobs in order, and
@@ -169,8 +197,8 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := d
 /-- Whether the questions, asked in order, are all unsat. -/
 def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option Script))) :
     IO (Except String Bool) := do
-  let (f, rest) ← cachedFirsts solver (qs.map fun (name, q) => (directKey inputs name, q)) (.open none)
-  return match ← askFirsts solver rest f with
+  let r ← recallFirsts solver (qs.map fun (name, q) => (directKey inputs name, q)) (.open none)
+  return match ← r.ask solver with
     | .failed out => .error (solverFailed out)
     | a => .ok (a matches .unsat)
 

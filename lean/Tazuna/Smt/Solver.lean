@@ -204,10 +204,14 @@ def Solver.cached (s : Solver) (direct : String) : IO (Option (Answer × Nat)) :
       return some ((Answer.parse (← IO.FS.readFile answerFile) shows).named back, t)
   return none
 
-def Solver.ask (s : Solver) (direct : String) (script : Script) : IO Answer := do
-  if let some (a, t) ← s.cached direct then
-    s.count t
-    return a
+/-- The answer the cache keeps under the direct key, its scripts counted as sent. -/
+def Solver.recall (s : Solver) (direct : String) : IO (Option Answer) := do
+  let some (a, t) ← s.cached direct | return none
+  s.count t
+  return some a
+
+/-- Asks z3 the script, without looking in the cache first, and keeps the answer under the direct key. -/
+def Solver.askUncached (s : Solver) (direct : String) (script : Script) : IO Answer := do
   let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place
   let mine ← IO.mkRef 0
   let (a, q) ← { s with scripts := mine }.runCached script
@@ -215,5 +219,9 @@ def Solver.ask (s : Solver) (direct : String) (script : Script) : IO Answer := d
   s.count t
   if a.cacheable then entry.write (entryText q t)
   return a
+
+def Solver.ask (s : Solver) (direct : String) (script : Script) : IO Answer := do
+  if let some a ← s.recall direct then return a
+  s.askUncached direct script
 
 end Tazuna.Smt
