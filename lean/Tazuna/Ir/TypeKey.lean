@@ -66,6 +66,11 @@ theorem size_foldl_push (T : List TypeDecl) : (acc : Array DeclKey) →
 theorem size_declKeys (T : List TypeDecl) : (declKeys T).size = T.length := by
   simpa [declKeys] using size_foldl_push T #[]
 
+/-- A table extended by one declaration has the table's keys and that declaration's key, read by them. -/
+theorem declKeys_append_singleton (T : List TypeDecl) (d : TypeDecl) :
+    declKeys (T ++ [d]) = (declKeys T).push (keyOf (declKeys T) d) := by
+  simp [declKeys, List.foldl_append]
+
 end TypeText
 
 end Tazuna.Ir

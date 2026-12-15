@@ -271,21 +271,21 @@ def Ty.machineContext (d k s : Ty) : Ty := .adt 7 [d, k, s]
 def Ty.reactionContext (d : Ty) : Ty := .adt 8 [d] [⟨"ReactionContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.queryContext (d c i : Ty) : Ty := .adt 9 [d, c, i]
   [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.ownQueryContext (d i : Ty) : Ty := .adt 15 [d, i]
+def Ty.ownQueryContext (d i : Ty) : Ty := .adt 14 [d, i]
   [⟨"OwnQueryContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.applyContext (d : Ty) : Ty := .adt 12 [d] [⟨"ApplyContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.timerContext (d k s : Ty) : Ty := .adt 13 [d, k, s]
   [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
 def Ty.never : Ty := .adt 10 [] []
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
-def Ty.ownAfter (d i : Ty) : Ty := .adt 16 [d, i]
+def Ty.ownAfter (d i : Ty) : Ty := .adt 15 [d, i]
   [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext d i⟩, ⟨some "data", d⟩]⟩]
-def Ty.after (d c i : Ty) : Ty := .adt 17 [d, c, i]
+def Ty.after (d c i : Ty) : Ty := .adt 16 [d, c, i]
   [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]
 
 inductive PreludeTy where
   | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never
-  | ownCommandContext | applyContext | timerContext | pendingEntry | ownQueryContext | ownAfter | after
+  | ownCommandContext | applyContext | timerContext | ownQueryContext | ownAfter | after
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -335,10 +335,6 @@ def decl : PreludeTy → TypeDecl
   | .timerContext =>
     { name := "tazuna.TimerContext", params := ["data", "key", "state"],
         variants := [⟨"TimerContext", [⟨some "data", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
-  -- A service's pending requests: each `Ty.adt` of it carries its variants, one per request shape. No module exports
-  -- it, so no spec names it.
-  | .pendingEntry =>
-    { name := "tazuna/internal.PendingEntry", params := [], variants := [] }
   | .ownQueryContext =>
     { name := "tazuna.OwnQueryContext", params := ["data", "payload"],
         variants := [⟨"OwnQueryContext", [⟨some "data", .param 0⟩, ⟨some "payload", .param 1⟩, ⟨some "now", .point .ms⟩]⟩] }
@@ -364,7 +360,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 18 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 17 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel

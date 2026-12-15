@@ -134,7 +134,7 @@ def PreludeTy.doc : PreludeTy → Option String
   | .timer => some "A timer an instance waits for: a timer line at or after `at` that names the instance fires it, one timer per line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a timer line names its instance."
   | .timerContext => some "What `due` sees of one instance: its key and state and the data, but no time, so a timer it gives cannot move on with the clock."
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
-  | .nil | .result | .option | .next | .pickError | .pendingEntry => none
+  | .nil | .result | .option | .next | .pickError => none
 
 inductive Prim where
   | length

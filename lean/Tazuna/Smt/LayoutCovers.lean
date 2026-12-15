@@ -592,16 +592,16 @@ theorem AnySite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {bnd : Bound
     (hT : ∀ u ∈ s.source.body.uses tysC s.source.defs, u ∈ r.2.uses tysC) (hS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ r.2.uses sitesC)
     (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
     (hfree : s.t.siteAndHandleFree = true) (σ : Codes (Layout.ofService ks v bnd) s.1)
-    (hσ : CodesOk T.length (Layout.ofService ks v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
+    (hσ : CodesOk (T.length + 1) (Layout.ofService ks v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
       (s.source.body.uses handlesC s.source.defs) s.1 σ) :
-    Sound T.length (fun p => CodeOk T.length (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles s.t p.1)
+    Sound (T.length + 1) (fun p => CodeOk (T.length + 1) (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles s.t p.1)
       (s.source.code (Layout.ofService ks v bnd) σ) := by
   have hrS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ reachSites v :=
     fun x hx => by unfold reachSites; exact List.mem_flatMap.2 ⟨r, hr, hS x hx⟩
   have hu := usesOk_of_siteOk (L := Layout.ofService ks v bnd) h
     (fun u hu => avail_scope (root_scope hr) u (List.mem_append_right _ (hT u hu))
-      (site_within c hsP u (List.mem_append_right _ hu)))
-  have hC := covers_uses (ks := ks) (bnd := bnd) v hrS fun x hx => c.tys.sites x (usesSites_of_defsOk h.2.2 h.1 x hx)
+      (Ty.within_mono (Nat.le_succ _) u (site_within c hsP u (List.mem_append_right _ hu))))
+  have hC := covers_uses (ks := ks) (bnd := bnd) v hrS fun x hx => Ty.within_mono (Nat.le_succ _) _ (c.tys.sites x (usesSites_of_defsOk h.2.2 h.1 x hx))
   have hw := sends_covered (ks := ks) (bnd := bnd) v hr hS hH hrS
   exact sound_free hfree (AnySite.code_sound hC s ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ)
@@ -609,7 +609,7 @@ theorem AnySite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {bnd : Bound
 theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
     {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (hs : s.any ∈ c.P)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
-    SiteCodeOk T.length (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles s.any :=
+    SiteCodeOk (T.length + 1) (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles s.any :=
     fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c _ (sites_spec c hv _ hs) hs hr (ExprAt.uses_closed nested_tys hsr)
@@ -620,7 +620,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {b
 theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec T) {v : ServiceV T} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
     (hfree : t.siteAndHandleFree = true) :
-    Sound T.length (fun p => CodeOk T.length (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles t p.1)
+    Sound (T.length + 1) (fun p => CodeOk (T.length + 1) (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService ks v bnd)) := by
   have h := sites_spec c hv _ hf
   unfold Closure.code
@@ -628,15 +628,15 @@ theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec T) {v : Service
     unfold reachCaps; exact List.mem_flatMap.2 ⟨f.any, hr, hp⟩
   exact sound_bind (envCodes_sound (caps_le_ofService v bnd) _ _ _ _
       (fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
-        (site_within c hf u (List.mem_append_left _ hu))) hs) fun σ hσ =>
+        (Ty.within_mono (Nat.le_succ _) u (site_within c hf u (List.mem_append_left _ hu)))) hs) fun σ hσ =>
     AnySite.code_ofService c _ h hf hr
     (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
     (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
-      (site_within c hf u (List.mem_append_left _ hu)))
+      (Ty.within_mono (Nat.le_succ _) u (site_within c hf u (List.mem_append_left _ hu))))
 
 theorem Fun.code_ofService (c : CheckedSpec T) {v : ServiceV T} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
     {t : Ty} (f : Fun T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
-    Sound T.length (fun p => CodeOk T.length (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles t p.1)
+    Sound (T.length + 1) (fun p => CodeOk (T.length + 1) (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService ks v bnd)) :=
   f.toClosure.code_ofService c hv hf hr (siteAndHandleFree_of_isStructureFree t f.ht)
 

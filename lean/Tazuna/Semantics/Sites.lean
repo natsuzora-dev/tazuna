@@ -150,7 +150,14 @@ def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
 theorem allShapes_of_mem {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 
-def pendingEntry {e : Ty} (shs : List (PendingShape T e)) : Ty := .adt PreludeTy.pendingEntry.index [] (shs.map PendingShape.alt)
+/-- The service's pending-request type, one variant per request shape. The engine declares it, one declaration per
+service after the spec's declarations, as rustc declares each closure's type: no spec names it. -/
+def pendingDecl {O N : Type} (v : ServiceIn T O N) : TypeDecl :=
+  { name := s!"{v.name}.PendingEntry", params := [], variants := (shapes v).map PendingShape.alt }
+
+/-- The type of the pending entries `shs`: the declaration at index `T.length`, the service's `pendingDecl` in the table
+its layout reads (`T ++ [pendingDecl v]`, `shs = shapes v`). -/
+def pendingEntry {e : Ty} (shs : List (PendingShape T e)) : Ty := .adt T.length [] (shs.map PendingShape.alt)
 
 theorem pendingEntry_isStructureFree {e : Ty} (shs : List (PendingShape T e)) : (pendingEntry shs).isStructureFree = true := by
   induction shs with

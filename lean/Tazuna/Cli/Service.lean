@@ -33,7 +33,7 @@ structure CheckedService (c : CheckedSpec T) where
   b : BoundsV T Nat v.data
   /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
-  L_eq : L = Layout.ofService c.keys v b
+  L_eq : L = Layout.ofService (c.layoutKeys v) v b
   senv : ServiceEnv L c.P v (shapes v)
   /-- Every encoding of the service that prove and search build has terms at its bounds, so no judging command meets
   a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/

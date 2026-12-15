@@ -472,7 +472,4 @@ structure Program (T : List TypeDecl) (rootTy : Ty) where
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup
 
-theorem Program.keys_size {rootTy : Ty} (p : Program T rootTy) : p.keys.size = T.length := by
-  rw [p.keys_eq, TypeText.size_declKeys]
-
 end Tazuna.Ir
