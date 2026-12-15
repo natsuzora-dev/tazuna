@@ -33,14 +33,21 @@ structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
 section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+/-- The second half of a step, `encodeFinish` at the input's live sites with the service's code. -/
+abbrev stepFinish (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) (live : Option (List SiteId))
+    (fin : ServiceCode L v) : FinishFn L v (shapes v) :=
+  encodeFinish L P live v (shapes v) senv fin.apply fin.invariants
+
+/-- A step with the second half `finish`: `encodeStep` with `stepFinish`. -/
+def encodeStepWith (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+    (finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v))
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
   | .command i caller payload => do
     let x := v.commands.get i
     let (ce, cx) ← CommandEnv.of L v x
-    let ⟨o, c⟩ ← encodeCommand L P live v (shapes v) senv x (List.get_mem _ i) ce fin S caller
+    let ⟨o, c⟩ ← encodeCommandWith L P v (shapes v) senv (finish live fin) x (List.get_mem _ i) ce fin S caller
       payload
     pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v senv, fin⟩
   | .query i caller payload => do
@@ -50,20 +57,24 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shape
       (senv.tys.queries q (List.get_mem _ i)) qe S caller payload
     pure ⟨.query o, c, cq, tt, fin⟩
   | .response k j to value => do
-    let ⟨o, c⟩ ← encodeResponse L P live (shapes v) k (shapes v)[k] (List.getElem_mem _)
-      (senv.tys.shapes _ (List.getElem_mem _)) senv j fin S to value
+    let ⟨o, c⟩ ← encodeResponseWith L P (shapes v) k (shapes v)[k] (List.getElem_mem _)
+      (senv.tys.shapes _ (List.getElem_mem _)) senv (finish live fin) j fin S to value
     pure ⟨.response o, c, fin.fits, ← sitesT L P v senv, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (responseUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
     let (w, cw) ← (v.subscriptions.get i).wrap.code L
-    let ⟨o, c⟩ ← encodeEvent L P live v (shapes v) senv fin w S value
+    let ⟨o, c⟩ ← encodeEventWith L P v (shapes v) senv (finish live fin) fin w S value
     pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v senv, fin⟩
   | .clock advance => do
-    let ⟨o, c⟩ ← encodeClock L P live v (shapes v) senv fin S (.share (.add S.now advance)) none
+    let ⟨o, c⟩ ← encodeClockWith L P v (shapes v) senv (finish live fin) S (.share (.add S.now advance)) none
     pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
   | .timer j key => do
-    let ⟨o, c⟩ ← encodeClock L P live v (shapes v) senv fin S S.now (some ⟨j, key⟩)
+    let ⟨o, c⟩ ← encodeClockWith L P v (shapes v) senv (finish live fin) S S.now (some ⟨j, key⟩)
     pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
+
+def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+    (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
+  encodeStepWith L P v senv (stepFinish L P v senv) S inp
 
 end
 
@@ -125,9 +136,10 @@ end
 section
 variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl}
 
-theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {S : SymState L v (shapes v)}
-    {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L P v senv S inp = .ok t) :
-    ServiceCode.of L v = .ok t.service := by
+theorem encodeStepWith_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+    {finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v)} {S : SymState L v (shapes v)}
+    {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
+    (h : encodeStepWith L P v senv finish S inp = .ok t) : ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
 

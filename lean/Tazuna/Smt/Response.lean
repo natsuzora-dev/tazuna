@@ -213,9 +213,9 @@ theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty)
   | some _ => rfl
   | none => h
 
-def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
+def encodeResponseWith (P : List AnySite) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
-    (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
+    (senv : ServiceEnv L P v shs) (finish : FinishFn L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v shs)) := do
   let PE : Found L (pendingEntry shs) := ⟨senv.dP, senv.nP, senv.hPE⟩
   let de := PE.d
@@ -228,10 +228,15 @@ def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List 
   let (evs, c1, c2) ← encodeOnResponse L senv.events sh.onResponse σa vc
   let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← encodeEvents L v shs senv fin.apply S.now evs S.data S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now S.fresh
-    (slotsTerm (L.dtOf (pendingTable shs)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
+  let ⟨fo, cf⟩ ← finish S.now S.fresh (slotsTerm (L.dtOf (pendingTable shs)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
   pure ⟨⟨hit, holds, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite holds (andT c4 cf) tt)))) tt⟩
+
+def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
+    (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
+    (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
+    Except EncodeGap (Encoded (ResponseOut L v shs)) :=
+  encodeResponseWith L P shs k sh hm hsh senv (encodeFinish L P live v shs senv fin.apply fin.invariants) j fin S to value
 
 end
 
@@ -291,7 +296,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   obtain ⟨apply, ca, inv, ci⟩ := fin
   obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
-  unfold encodeResponse at henc
+  unfold encodeResponse encodeResponseWith at henc
   generalize senv.responseΓs sh hm = A at henc
   obtain ⟨da, dan, h4⟩ := A
   generalize senv.ensuresΓs sh hm = E at henc

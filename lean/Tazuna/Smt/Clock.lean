@@ -363,8 +363,8 @@ structure ClockOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
 
 def ClockOut.taken {v : ServiceV} {shs : List (PendingShape v.event)} (o : ClockOut L v shs) : Term .bool := andT o.timely o.found
 
-def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L P v shs) (fin : ServiceCode L v) (S : SymState L v shs) (time : Term .int)
+def encodeClockWith (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event))
+    (senv : ServiceEnv L P v shs) (finish : FinishFn L v shs) (S : SymState L v shs) (time : Term .int)
     (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v shs)) := do
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.data
   let lates := lateAll L v.machines senv.machines tmss time
@@ -372,9 +372,14 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let ⟨news, n, owns, no⟩ := roundStarts L shs senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts))
     S.nextId (.int 0)
   let found := foundT v.machines os tm
-  let ⟨fo, cfin⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants time S.fresh S.pending
+  let ⟨fo, cfin⟩ ← finish time S.fresh S.pending
     ⟨S.data, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
   pure ⟨⟨timelyT S.now time lates, found, fo⟩, andT ct (andT cf (.ite found cfin tt))⟩
+
+def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
+    (senv : ServiceEnv L P v shs) (fin : ServiceCode L v) (S : SymState L v shs) (time : Term .int)
+    (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v shs)) :=
+  encodeClockWith L P v shs senv (encodeFinish L P live v shs senv fin.apply fin.invariants) S time tm
 
 end
 

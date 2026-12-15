@@ -40,7 +40,8 @@ end
 section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+def encodeCommandWith (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+    (finish : FinishFn L v shs)
     (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
     Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) := do
@@ -49,9 +50,14 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
   let cx := encodeContext L (senv.commandContexts x hx) S.data S.now S.fresh caller payload
   let (dc, cd) ← encodeDecide L v shs senv x ce.code (senv.commandResults x hx) (senv.afters x hx) fin.apply cx S.now S.data
     S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now (.add S.fresh (.int 1))
-    S.pending dc.after
+  let ⟨fo, cf⟩ ← finish S.now (.add S.fresh (.int 1)) S.pending dc.after
   pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt))⟩
+
+def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
+    (S : SymState L v shs) (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
+    Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) :=
+  encodeCommandWith L P v shs senv (encodeFinish L P live v shs senv fin.apply fin.invariants) x hx ce fin S caller payload
 
 end
 

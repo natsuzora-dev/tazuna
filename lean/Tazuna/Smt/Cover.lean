@@ -330,7 +330,7 @@ theorem encodeStep_response_case {k : Fin (shapes v).length} {j : Fin senv.nT} {
   obtain ⟨⟨o, c⟩, hans, h⟩ := bind_ok.1 h
   obtain ⟨_, -, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  unfold encodeResponse at hans
+  unfold encodeResponseWith at hans
   repeat (obtain ⟨_, -, hans⟩ := bind_ok.1 hans)
   cases pure_ok.1 hans
   rfl
@@ -342,7 +342,7 @@ theorem encodeStep_case_tt {inp : SymInput L v (shapes v) senv.nT} {t : EncodedS
   | response k j to w => exact absurd rfl (ha k j to w)
   | unmatched ty to w => exact absurd rfl (hu ty to w)
   | _ =>
-    simp only [encodeStep] at h
+    simp only [encodeStep, encodeStepWith] at h
     repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)
     cases pure_ok.1 h
     rfl

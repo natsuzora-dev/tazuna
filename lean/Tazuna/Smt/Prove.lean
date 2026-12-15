@@ -294,10 +294,11 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
   held : Term .bool
   base : TypedScript
 
-def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap
-    (StepAsk L v inp.stepKind) := do
+/-- `stepAsk` with the second half `finish` (`encodeStepWith`). -/
+def stepAskWith (finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v)) (coded : StateCoded L v)
+    (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (StepAsk L v inp.stepKind) := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
-  let t ← encodeStep L P v senv S inp
+  let t ← encodeStepWith L P v senv finish S inp
   let ctx := stateContext coded
   let iwf ← need (lacksTypes inp.valueTys) (inp.wf L)
   let shape ← shapesT L senv.tys.data v.machines senv.tys.keys S.machines S.data
@@ -309,6 +310,10 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let vars ← tys.mapM fun ty => need (lacks ty) (L.sort? ty)
   pure ⟨t, side, held, ⟨senv.datatypes, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
     asking [boundsT L S.data S.machines, inputT L inp], []⟩⟩
+
+def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap
+    (StepAsk L v inp.stepKind) :=
+  stepAskWith L P v senv (stepFinish L P v senv) coded inp
 
 variable {L} in
 def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List (Term .bool)) : TypedScript :=
@@ -352,7 +357,7 @@ structure StepAskOk (L : Layout) (P : List AnySite) (v : ServiceV) (senv : Servi
 
 theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v senv coded inp a := by
-  simp only [stepAsk] at ha
+  simp only [stepAsk, stepAskWith] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha

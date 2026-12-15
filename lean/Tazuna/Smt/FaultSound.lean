@@ -362,7 +362,7 @@ theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P v) {senv : Servic
   rw [hheld, holds_andT]
   simp only [holds_andT] at hside
   obtain ⟨-, -, hci0, hci, hck⟩ := hside
-  have hinvc := (ServiceCode.of_ok (encodeStep_service ok.step)).2
+  have hinvc := (ServiceCode.of_ok (encodeStepWith_service ok.step)).2
   have hR := decode_state hS
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
   have hb := invariants_rel v.invariants v.data_isStructureFree (RuleV.codes_rel hinvc hci0) s.data hR.data
@@ -398,7 +398,7 @@ theorem stepAsk_step [Runnable v] {P : List AnySite} (chk : Checked P v)
       subst hc'
       exact bound_holds hna
     · obtain ⟨rules, ci, checks, ck, hrules, hchecks, -, hsd⟩ := ok.invariants
-      have hinvc := (ServiceCode.of_ok (encodeStep_service ok.step)).2
+      have hinvc := (ServiceCode.of_ok (encodeStepWith_service ok.step)).2
       have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
       have hcodes := henc.1.2 (codesFit_of_decode hx hcf)
       have hsites := sites_of_decode senv ok.step hx hsf

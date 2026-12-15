@@ -76,6 +76,11 @@ structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   invariants : List (String × Term .bool)
   checks : PerMachine (fun _ => InstanceChecks) v.machines
 
+/-- A step's second half, from the time, the counter before it, the pending table and the first half's events: the
+cascade of own requests, the pending table, the invariants and the instance checks (`encodeFinish`). -/
+abbrev FinishFn (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : Type :=
+  Term .int → Term .int → Term (L.sort (pendingTable shs)) → EventsOut L v shs → Except EncodeGap (Encoded (FinishOut L v shs))
+
 section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 

@@ -137,7 +137,7 @@ theorem ServiceAt.gaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.s
   intro p hp
   simp only [ServiceAt.gaps, Smt.gapsFast_eq, Smt.gaps, List.mem_append, List.mem_flatMap] at hp
   rcases hp with ⟨inp, hinp, hk⟩ | hr
-  · unfold kindGaps at hk
+  · unfold kindGaps kindGapsWith at hk
     split at hk
     · rename_i r hr
       rw [List.mem_singleton] at hk; subst hk

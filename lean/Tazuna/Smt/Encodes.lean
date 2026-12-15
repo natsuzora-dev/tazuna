@@ -27,8 +27,10 @@ structure Encodes : Prop where
     stepAsk L P v senv coded inp = .ok a → ∃ p, deadlineQuestions L senv deadline inp a = .ok p
   run : ∃ B, unrollBase L P v senv (List.replicate steps none) = .ok B ∧ B.gaps = []
 
-def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT × EncodeGap) :=
-  match stepAsk L P v senv coded inp with
+/-- `kindGaps` with the second half `finish` (`stepAskWith`). -/
+def kindGapsWith (finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v))
+    (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT × EncodeGap) :=
+  match stepAskWith L P v senv finish coded inp with
   | .error r => [(.step inp, r)]
   | .ok a =>
     if inp.atFirst then
@@ -36,6 +38,22 @@ def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT �
         | .error r => some (.deadline deadline.name inp, r)
         | .ok _ => none
     else []
+
+def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT × EncodeGap) :=
+  kindGapsWith L P v senv coded (stepFinish L P v senv) inp
+
+/-- The service's second half at stand-in terms: whether it has terms does not depend on them
+(`finishLike_encodeFinish`). -/
+def finishRep : Except EncodeGap (Encoded (FinishOut L v (shapes v))) := do
+  let fin ← ServiceCode.of L v
+  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
+  stepFinish L P v senv none fin S.now S.fresh S.pending ⟨S.data, S.machines, S.nextId, [], [], .int 0, []⟩
+
+/-- A second half that returns `rep` with one event for its events: a deadline's questions then read their codes on
+one event, which tells whether they have terms on the step's real events, however many (`fwd_deadlineQuestions`). -/
+def stepStub (rep : Except EncodeGap (Encoded (FinishOut L v (shapes v)))) :
+    Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v) :=
+  fun _ _ _ _ _ _ => rep.map fun r => ⟨{ r.out with events := [(tt, .var 0, ())] }, r.cond⟩
 
 def runGaps : List (GapAt L v senv.nT × EncodeGap) :=
   match unrollBase L P v senv (List.replicate steps none) with
@@ -58,9 +76,13 @@ def runFree : Bool :=
       ((f 0).validT L (.int 0)).isOk && ((f 0).wf L).isSome && (f 0).tys.all (L.sort? · |>.isSome) &&
         (k.writes || (encodeStep L P v senv (SymState.vars 0) (f 0)).isOk)
 
-/-- `gaps`, without unrolling search's run where `runFree` shows it has no gaps (`gapsFast_eq`). -/
+/-- `gaps`, encoding each input kind's step with the service's second half encoded once (`finishRep`), and without
+unrolling search's run where `runFree` shows it has no gaps; where the stand-in finds a gap, the gaps are computed as
+`gaps` computes them (`gapsFast_eq`). -/
 def gapsFast : List (GapAt L v senv.nT × EncodeGap) :=
-  let ks := (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)).flatMap (kindGaps L P v senv coded)
+  let rep := finishRep L P v senv
+  let ks := (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)).flatMap fun inp =>
+    if (kindGapsWith L P v senv coded (stepStub L v rep) inp).isEmpty then [] else kindGaps L P v senv coded inp
   ks ++ if ks.isEmpty && runFree L P v senv then [] else runGaps L P v senv steps
 
 theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v senv coded steps := by
@@ -68,12 +90,13 @@ theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v s
   obtain ⟨hk, hr⟩ := h
   refine ⟨fun inp hinp => ?_, fun deadline hdeadline inp hinp a ha => ?_, ?_⟩
   · have := hk inp hinp
-    unfold kindGaps at this
+    unfold kindGaps kindGapsWith at this
     split at this
     · cases this
     · exact ⟨_, by assumption⟩
   · have := hk inp (proveInputs_sub hinp)
-    unfold kindGaps at this
+    unfold kindGaps kindGapsWith at this
+    unfold stepAsk at ha
     rw [ha] at this
     simp only [(List.mem_filter.1 hinp).2, ite_true, List.filterMap_eq_nil_iff] at this
     have := this deadline hdeadline
@@ -130,6 +153,255 @@ theorem Encodes.gaps_at (h : Encodes L P v senv coded steps) {d : Nat} (hd : d �
   rw [hB] at hB'
   cases hB'
   exact hg
+
+end
+
+section
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
+
+theorem StepOut.finish?_isSome {shs : List (PendingShape v.event)} {k : StepKind} (o o' : StepOut L v shs k) :
+    o.finish?.isSome = o'.finish?.isSome := by
+  cases o <;> cases o' <;> rfl
+
+/-- What every second half `finish` returns holds of the second half a step's out holds. -/
+theorem encodeStepWith_finish {finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v)}
+    {Q : FinishOut L v (shapes v) → Prop}
+    (hQ : ∀ live fin now fresh pending o r, finish live fin now fresh pending o = .ok r → Q r.out)
+    {S : SymState L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
+    (h : encodeStepWith L P v senv finish S inp = .ok t) : ∀ fo, t.out.finish? = some fo → Q fo := by
+  unfold encodeStepWith at h
+  obtain ⟨fin, -, h⟩ := bind_ok.1 h
+  intro fo hfo
+  cases inp with
+  | command i caller payload =>
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    cases hfo
+    unfold encodeCommandWith at ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
+    cases pure_ok.1 ho
+    exact hQ _ _ _ _ _ _ _ hr
+  | query i caller payload =>
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    cases hfo
+  | response k j to value =>
+    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    cases hfo
+    unfold encodeResponseWith at ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
+    cases pure_ok.1 ho
+    exact hQ _ _ _ _ _ _ _ hr
+  | unmatched => cases pure_ok.1 h; cases hfo
+  | event i value =>
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    cases hfo
+    unfold encodeEventWith at ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
+    cases pure_ok.1 ho
+    exact hQ _ _ _ _ _ _ _ hr
+  | clock advance =>
+    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    cases hfo
+    unfold encodeClockWith at ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
+    cases pure_ok.1 ho
+    exact hQ _ _ _ _ _ _ _ hr
+  | timer j key =>
+    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    cases hfo
+    unfold encodeClockWith at ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
+    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
+    cases pure_ok.1 ho
+    exact hQ _ _ _ _ _ _ _ hr
+
+theorem stepAskWith_t {finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v)}
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
+    (h : stepAskWith L P v senv finish coded inp = .ok a) :
+    encodeStepWith L P v senv finish (SymState.vars 0) inp = .ok a.t := by
+  unfold stepAskWith at h
+  obtain ⟨t, ht, h⟩ := bind_ok.1 h
+  repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)
+  cases pure_ok.1 h
+  exact ht
+
+theorem stepAskWith_fwd {finish finish' : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v)}
+    (hfl : ∀ fin, ServiceCode.of L v = .ok fin → ∀ live live', FinishLike (finish live fin) (finish' live' fin))
+    (inp : SymInput L v (shapes v) senv.nT) :
+    Fwd (fun _ _ => True) (stepAskWith L P v senv finish coded inp) (stepAskWith L P v senv finish' coded inp) := by
+  unfold stepAskWith
+  have hx : Fwd (fun (t t' : EncodedStep L v inp.stepKind) => t.service = t'.service)
+      (encodeStepWith L P v senv finish (SymState.vars 0) inp)
+      (encodeStepWith L P v senv finish' (SymState.vars 0) inp) := by
+    cases h1 : encodeStepWith L P v senv finish (SymState.vars 0) inp with
+    | error => trivial
+    | ok t =>
+      obtain ⟨t', h2, -⟩ := fwd_ok_of (encodeStepWith_like P senv hfl (SymInput.same_refl inp)) h1
+      exact ⟨t', h2, Except.ok.inj ((encodeStepWith_service h1).symm.trans (encodeStepWith_service h2))⟩
+  refine fwd_bind hx fun t t' hs => ?_
+  rw [hs]
+  exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun ⟨_, _⟩ => fwd_bind_same fun ⟨_, _⟩ =>
+    fwd_bind_same fun _ => fwd_ok trivial
+
+theorem slotHitsT_ok {s : SmtSort} {q : Term s → Except EncodeGap (Term .bool × Term .bool)}
+    (hq : ∀ y, ∃ r, q y = .ok r) : (S : List (Slot [s])) → ∃ r, slotHitsT q S = .ok r
+  | [] => ⟨_, rfl⟩
+  | (f, y, ()) :: S => by
+    obtain ⟨⟨t, c⟩, ht⟩ := hq y
+    obtain ⟨⟨h, k⟩, hS⟩ := slotHitsT_ok hq S
+    refine ⟨(.or (andT f t) h, andT (.or (.not f) c) k), ?_⟩
+    simp only [slotHitsT, ht, hS]
+    rfl
+
+theorem fwd_slotHitsT {s : SmtSort} {p q : Term s → Except EncodeGap (Term .bool × Term .bool)}
+    (hp : ∀ x y, Fwd (fun _ _ => True) (p x) (q y)) :
+    (S' S : List (Slot [s])) → S' ≠ [] → Fwd (fun _ _ => True) (slotHitsT p S') (slotHitsT q S)
+  | [], _, h => absurd rfl h
+  | (f, x, ()) :: S', S, _ => by
+    cases hx : slotHitsT p ((f, x, ()) :: S') with
+    | error => trivial
+    | ok r =>
+      rw [slotHitsT] at hx
+      obtain ⟨_, hpx, -⟩ := bind_ok.1 hx
+      obtain ⟨r', hr'⟩ := slotHitsT_ok (fun y => (fwd_ok_of (hp x y) hpx).imp fun _ h => h.1) S
+      exact ⟨r', hr', trivial⟩
+
+theorem fwd_kindHitsT {shs : List (PendingShape v.event)} {k : StepKind}
+    {p q : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)}
+    (hp : ∀ x y, Fwd (fun _ _ => True) (p x) (q y)) {out out' : StepOut L v shs k}
+    (he : ∀ fo, out'.finish? = some fo → fo.events ≠ []) :
+    Fwd (fun _ _ => True) (kindHitsT p out') (kindHitsT q out) := by
+  unfold kindHitsT
+  have hk := StepOut.finish?_isSome out' out
+  cases h' : out'.finish? <;> cases h : out.finish? <;>
+    simp only [h, h', Option.isSome_none, Option.isSome_some, reduceCtorEq] at hk
+  · exact fwd_ok trivial
+  · exact fwd_bind (fwd_slotHitsT hp _ _ (he _ h')) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+
+theorem fwd_predT {e : Ty} (he : e.termCoded = true) {f : Code L (Ty.fn [e] Ty.bool)} (hf : Like _ f f)
+    (x y : Term (L.sort e)) : Fwd (fun _ _ => True) (predT he f x) (predT he f y) := by
+  unfold predT
+  exact fwd_bind (hf _ _ ⟨like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+
+theorem fwd_pred2T {e : Ty} (he : e.termCoded = true) {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : Like _ f f)
+    (tr tr' x y : Term (L.sort e)) : Fwd (fun _ _ => True) (pred2T he f tr x) (pred2T he f tr' y) := by
+  unfold pred2T
+  exact fwd_bind (hf _ _ ⟨like_ofSorted, like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+
+theorem fwd_deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
+    {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfd : Like _ fd fd)
+    (data data' : Term (L.sort v.data)) (tr tr' : Term (L.sort v.event)) :
+    Fwd (fun _ _ => True) (deadlineT L tys O fd data tr) (deadlineT L tys O fd data' tr') := by
+  unfold deadlineT
+  exact fwd_bind (hfd _ _ ⟨like_ofSorted, like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+
+theorem fwd_deadlineGoalT {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)}
+    {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfa : Like _ fa fa) (hfq : Like _ fq fq)
+    (hfd : Like _ fd fd) (within : Int) (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
+    {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) (inp : SymInput L v shs n)
+    {out out' : StepOut L v shs inp.stepKind} (he : ∀ fo, out'.finish? = some fo → fo.events ≠ [])
+    (tr : Term (L.sort v.event)) :
+    Fwd (fun _ _ => True) (deadlineGoalT L fa fq fd within tys O S inp out' tr)
+      (deadlineGoalT L fa fq fd within tys O S inp out tr) := by
+  have hlate : ∀ data data' now now' x y, Fwd (fun _ _ => True)
+      (lateOpenAt L fa fq fd within tys O out' data' now' x) (lateOpenAt L fa fq fd within tys O out data now y) := by
+    intro data data' now now' x y
+    unfold lateOpenAt
+    exact fwd_bind (fwd_predT _ hfa x y) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+      fwd_bind (fwd_kindHitsT (fwd_pred2T _ hfq x y) he) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+        fwd_bind (fwd_deadlineT tys O hfd _ _ x y) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
+  unfold deadlineGoalT
+  have hk := StepOut.finish?_isSome out' out
+  cases h' : out'.finish? <;> cases h : out.finish? <;>
+    simp only [h, h', Option.isSome_none, Option.isSome_some, reduceCtorEq] at hk
+  · exact fwd_ok trivial
+  · refine fwd_bind (fwd_kindHitsT (hlate _ _ _ _) he) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+    refine fwd_bind (fwd_deadlineT tys O hfd _ _ _ _) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
+    refine fwd_bind (fwd_kindHitsT (fwd_pred2T _ hfq tr tr) he) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+    exact fwd_bind (fwd_deadlineT tys O hfd _ _ _ _) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
+
+/-- A deadline's questions have terms at a step's ask wherever they have them at another ask of the step whose events
+are not empty: they read the deadline's codes on the step's events, and the codes have terms on every event or none. -/
+theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV Nat v.data v.event) (inp : SymInput L v (shapes v) n)
+    {a a' : StepAsk L v inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ []) :
+    Fwd (fun _ _ => True) (deadlineQuestions L senv deadline inp a') (deadlineQuestions L senv deadline inp a) := by
+  unfold deadlineQuestions
+  refine fwd_bind_eq fun ⟨fa, _⟩ hfa => ?_
+  refine fwd_bind_eq fun ⟨fq, _⟩ hfq => ?_
+  refine fwd_bind_eq fun ⟨fd, _⟩ hfd => ?_
+  refine fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => ?_
+  refine fwd_bind (fwd_deadlineGoalT (closure_self _ hfa) (closure_self _ hfq) (closure_self _ hfd) _ _ _ _ _ he _)
+    fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
+  exact fwd_bind_same fun _ => fwd_ok trivial
+
+theorem stepStub_like : ∀ fin, ServiceCode.of L v = .ok fin → ∀ live live',
+    FinishLike (stepStub L v (finishRep L P v senv) live fin) (stepFinish L P v senv live' fin) := by
+  intro fin hfin live live' now now' fresh fresh' pending pending' o o'
+  simp only [stepStub]
+  cases hr : finishRep L P v senv with
+  | error => trivial
+  | ok r =>
+    simp only [finishRep] at hr
+    obtain ⟨fin0, hfin0, hr⟩ := bind_ok.1 hr
+    rw [hfin] at hfin0
+    cases hfin0
+    obtain ⟨b, hb, -⟩ := fwd_ok_of (finishLike_encodeFinish P none live' _ senv (serviceCode_like hfin) _ _ _ _ _ _ _ _) hr
+    exact ⟨b, hb, trivial⟩
+
+theorem stepStub_events (rep : Except EncodeGap (Encoded (FinishOut L v (shapes v)))) :
+    ∀ live fin now fresh pending o r, stepStub L v rep live fin now fresh pending o = .ok r → r.out.events ≠ [] := by
+  intro _ _ _ _ _ _ r h
+  simp only [stepStub] at h
+  cases rep with
+  | error => cases h
+  | ok r0 => cases h; simp
+
+theorem kindGapsWith_stub {inp : SymInput L v (shapes v) senv.nT}
+    (h : kindGapsWith L P v senv coded (stepStub L v (finishRep L P v senv)) inp = []) :
+    kindGaps L P v senv coded inp = [] := by
+  unfold kindGapsWith at h
+  split at h
+  · cases h
+  · rename_i a' ha'
+    obtain ⟨a, ha, -⟩ := fwd_ok_of (stepAskWith_fwd stepStub_like inp) ha'
+    have hev := encodeStepWith_finish (Q := fun fo => fo.events ≠ []) (stepStub_events _) (stepAskWith_t ha')
+    unfold kindGaps kindGapsWith
+    rw [ha]
+    simp only
+    split
+    · rename_i hat
+      simp only [hat, ite_true, List.filterMap_eq_nil_iff] at h ⊢
+      intro d hd
+      have hd' := h d hd
+      cases hq : deadlineQuestions L senv d inp a' with
+      | error => rw [hq] at hd'; cases hd'
+      | ok q =>
+        obtain ⟨q', hq', -⟩ := fwd_ok_of (fwd_deadlineQuestions d inp hev) hq
+        rw [hq']
+    · rfl
 
 end
 
@@ -208,7 +480,7 @@ theorem runGaps_nil (hk : (stepInputs (L := L) v (shapes v) senv.nT (stateWidth 
       · have hin : f (stateWidth v) ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v) :=
           List.mem_flatMap.2 ⟨k, List.mem_filter.2 ⟨hkm, hwr⟩, List.mem_map.2 ⟨f, hf, rfl⟩⟩
         have hg := List.flatMap_eq_nil_iff.1 hk _ hin
-        unfold kindGaps at hg
+        unfold kindGaps kindGapsWith at hg
         split at hg
         · cases hg
         · rename_i a ha
@@ -239,8 +511,16 @@ theorem runGaps_nil (hk : (stepInputs (L := L) v (shapes v) senv.nT (stateWidth 
   simp [hf.1, pure, Except.pure]
 
 theorem gapsFast_eq : gapsFast L P v senv coded steps = gaps L P v senv coded steps := by
+  have hk : ∀ inp, (if (kindGapsWith L P v senv coded (stepStub L v (finishRep L P v senv)) inp).isEmpty then []
+      else kindGaps L P v senv coded inp) = kindGaps L P v senv coded inp := by
+    intro inp
+    split
+    · rename_i h
+      exact (kindGapsWith_stub (List.isEmpty_iff.1 h)).symm
+    · rfl
   unfold gapsFast gaps
   dsimp only
+  simp only [hk]
   split
   · rename_i h
     simp only [Bool.and_eq_true, List.isEmpty_iff] at h
