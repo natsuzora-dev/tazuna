@@ -332,13 +332,13 @@ theorem fwd_encodeOwnKind (P : List AnySite) (shs : List (PendingShape v.event))
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L P v shs)
+    (senv : ServiceEnv L P v shs) (K : RequestKeys L v.event)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
     (data data' : Term (L.sort v.data))
     (now now' fresh fresh' n n' q q' : Term .int) (req req' : Term (L.sort (.dsl .request [v.event])))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
-    Fwd (fun _ _ => True) (encodeOwnStep L P live v shs senv apply data now fresh n q req xs)
-      (encodeOwnStep L P live v shs senv apply data' now' fresh' n' q' req' xs') := by
+    Fwd (fun _ _ => True) (encodeOwnStep L P live v shs senv K apply data now fresh n q req xs)
+      (encodeOwnStep L P live v shs senv K apply data' now' fresh' n' q' req' xs') := by
   unfold encodeOwnStep
   refine fwd_bind (fwd_mapM (R := Eq) (R' := fun _ _ => True) (fun k k' hk => ?_) (forall2_refl (fun _ => rfl) _))
     fun _ _ _ => fwd_ok trivial
@@ -357,7 +357,7 @@ theorem fwd_encodeSettle (P : List AnySite) (live : Option (List SiteId)) (shs :
   | 0, _, _, _, _, _ => fwd_ok trivial
   | f + 1, k, S, S', t, t' => by
     simp only [encodeSettle]
-    refine fwd_bind (fwd_encodeOwnStep P live shs senv happ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+    refine fwd_bind (fwd_encodeOwnStep P live shs senv _ happ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     exact fwd_bind (fwd_encodeSettle P live shs senv happ dflt now now' f (k + 1) _ _ _ _) fun _ _ _ => fwd_ok trivial
 
 theorem fwd_encodeInstInvariants {d e : Ty} (m : MachineV d e) (me : MachineEnv L m)

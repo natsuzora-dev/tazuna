@@ -84,14 +84,14 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
 def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.response.site
 
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L P v shs)
+    (senv : ServiceEnv L P v shs) (K : RequestKeys L v.event)
     (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut L v shs)) := do
-  let nR := (L.externalsOf v.event).length
+  let nR := K.externals.length
   let req := Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req)
-  let ks ← (List.finRange (L.ownsOf v.event).length).mapM fun (k : Fin _) => do
-    pure (ownLive live (L.ownsOf v.event)[k], Term.share (.is senv.dE (nR + k) req),
-      ← encodeOwnKind L P v shs senv nR apply data now fresh n q req xs k (L.ownsOf v.event)[k] (List.getElem_mem k.2))
+  let ks ← (List.finRange K.owns.length).mapM fun (k : Fin _) => do
+    pure (ownLive live K.owns[k], Term.share (.is senv.dE (nR + k) req),
+      ← encodeOwnKind L P v shs senv nR apply data now fresh n q req xs k K.owns[k] (K.mem_owns k))
   let ls := (ks.filter (·.1)).map (·.2)
   let base : StepTerms L v shs := ⟨tt, ⟨data, xs, n, [], [], q, []⟩, fresh⟩
   pure ⟨⟨ls.map fun k => (k.1, k.2.out.kind), ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) base⟩,
@@ -512,13 +512,14 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (x : OwnSend v) (hx : RelV L (.dsl .request [v.event]) (RequestV.own x.1) (req.denote M)) (hreach : x.1.Reach P)
     {live : Option (List SiteId)} (hlive : ∀ l, live = some l → x.1.site ∈ l)
     {o : OwnStepOut L v shs} {cond : Term .bool}
-    (henc : encodeOwnStep L P live v shs senv apply data now fresh n q req xs = .ok ⟨o, cond⟩)
+    {K : RequestKeys L v.event} (henc : encodeOwnStep L P live v shs senv K apply data now fresh n q req xs = .ok ⟨o, cond⟩)
     (hfit : ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) :
     (Holds M cond ↔ ownFits L.count a.state x) ∧
     (Holds M cond → o.terms.fault.denote M = .bool (o.fault? M).isSome ∧
     match o.fault? M with
     | some f => Step.runOwn a x = .error f
     | none => AccRel M L shs a o.terms.done o.terms.fresh q0 (Step.runOwn a x)) := by
+  obtain ⟨_, _, _, rfl, _, rfl⟩ := K
   obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hx' : RequestRel L (RequestV.own x.1) (req.denote M) := hx

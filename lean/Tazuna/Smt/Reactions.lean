@@ -24,8 +24,8 @@ def reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDe
     let (l, c1) ← rc (cx, evc, ())
     let js := shapeIdxs shs os ⟨[], .reaction x.name⟩
     let LS := slotsOf (L.dtOf (.list (.dsl .request [e]))) dt nl [L.sort (.dsl .request [e])] l
-    let SP := splitItems L e LS
-    let (S, n') := externalSlots L shs senv.dE senv.dP dU (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js [] SP.1 n
+    let SP := splitItems senv.requests LS
+    let (S, n') := externalSlots L shs senv.requests senv.dE senv.dP dU (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js [] SP.1 n
     let (O, q') := ownSlots SP.2 q
     let (rest, n'', orest, q'', c2) ← reactionSlots shs os senv nl dt dU cx evc xs n' q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
@@ -143,7 +143,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     have hr1 := ReactionV.reach_requestsAt P x (hreach x (by simp)).used ev dat tnow
     have hat1 : ∀ req ∈ x.requestsAt ev dat tnow, ShapedFrom shs ds (.reaction x.name) req := fun req he =>
       hshaped x (by simp) req (ReactionV.reach_requestsAt _ x (fun _ h => h) ev dat tnow req he)
-    obtain ⟨hn1, hnews1, hq1, hown1⟩ := list_parts hP (.reaction x.name) (.reaction x.name) hshs rfl senv.hE senv.hPE
+    obtain ⟨hn1, hnews1, hq1, hown1⟩ := list_parts senv.requests hP (.reaction x.name) (.reaction x.name) hshs rfl senv.hE senv.hPE
       senv.pdflt [] (reqs := x.requestsAt ev dat tnow) hS hh hr1 hat1 (fun _ => ⟨(), rfl, dU, nU, [], h8, rfl, rfl⟩) hn hq
     obtain ⟨hn2, hnews2, hq2, hown2⟩ := IH.2 hn1 hq1 hc2
     have hfl : ∀ a b : List (Requester × RequestV e), Step.externalRequests (a ++ b) = Step.externalRequests a ++ Step.externalRequests b ∧

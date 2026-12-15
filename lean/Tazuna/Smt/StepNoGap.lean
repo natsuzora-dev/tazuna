@@ -593,11 +593,13 @@ theorem sitesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P 
 
 theorem encodeOwnStep_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P ds H v shs)
     (senv : ServiceEnv L P v shs) {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : CodeOk tb L P ds H _ apply)
-    (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
-    Sound tb (fun _ => True) (encodeOwnStep L P live v shs senv apply data now fresh n q req xs) := by
+    (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
+    (K : RequestKeys L v.event) :
+    Sound tb (fun _ => True) (encodeOwnStep L P live v shs senv K apply data now fresh n q req xs) := by
   unfold encodeOwnStep
   refine sound_bind (sound_mapM _ fun k _ => ?_) fun _ _ => trivial
-  exact sound_bind (encodeOwnKind_sound h senv _ happ _ _ _ _ _ _ _ _ (List.getElem_mem k.2)) fun _ _ => trivial
+  exact sound_bind (encodeOwnKind_sound h senv _ happ _ _ _ _ _ _ _ _ (K.mem_owns k))
+    fun _ _ => trivial
 
 end
 
@@ -613,7 +615,7 @@ theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot t
   | 0, _, _, _ => trivial
   | f + 1, k, S, t => by
     simp only [encodeSettle]
-    exact sound_bind (encodeOwnStep_sound h senv happ _ _ _ _ _ _ _) fun _ _ =>
+    exact sound_bind (encodeOwnStep_sound h senv happ _ _ _ _ _ _ _ _) fun _ _ =>
       sound_bind (encodeSettle_sound h senv happ dflt now f (k + 1) _ _) fun _ _ => trivial
 
 theorem instFitsT_sound {d e : Ty} {hdT : d.termCoded = true} :

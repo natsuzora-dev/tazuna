@@ -310,7 +310,7 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
     match a, hks, hD with
     | [e], _, ⟨hfs, hf⟩ =>
       obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-      simp only [requestDefault, hd]
+      simp only [requestDefault, hd, Layout.firstRequestFields_eq]
       cases hh : (L.requestFields e).head? with
       | none => rfl
       | some fs =>

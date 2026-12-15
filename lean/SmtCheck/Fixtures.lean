@@ -341,7 +341,7 @@ def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Ter
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down dispShapes)
   let req : Term (L.sort (.dsl .request [dispSvc.event])) := .var (stateWidth dispSvc)
-  let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc dispShapes senv apply S.data S.now
+  let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc dispShapes senv senv.requests apply S.data S.now
     S.fresh S.nextId (.int 0) req S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
   overState L dispSvc [.dsl .request [.int]] [ca, codes, cond, .eq req (← enc (request L))]

@@ -4,8 +4,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def isOwnT (L : Layout) (e : Ty) (nR nO : Nat) (t : Term (L.sort (.dsl .request [e]))) : Term .bool :=
-  anyT ((List.range nO).map fun k => .is (L.dtOf (.dsl .request [e])) (nR + k) t)
+def isOwnT {L : Layout} {e : Ty} (K : RequestKeys L e) (t : Term (L.sort (.dsl .request [e]))) : Term .bool :=
+  anyT ((List.range K.owns.length).map fun k => .is K.d (K.externals.length + k) (t.cast (by rw [K.hd])))
 
 structure OwnSlot (L : Layout) (e : Ty) where
   flag : Term .bool
@@ -23,15 +23,13 @@ def ownSlots {L : Layout} {e : Ty} : List (Slot [L.sort (.dsl .request [e])]) �
     let rest := ownSlots S (Term.share (.add q (.ite f (.int 1) (.int 0))))
     (⟨f, q, x⟩ :: rest.1, rest.2)
 
-def gateOwn (L : Layout) (e : Ty) (nR nO : Nat) (own : Bool) (S : List (Slot [L.sort (.dsl .request [e])])) :
+def gateOwn {L : Layout} {e : Ty} (K : RequestKeys L e) (own : Bool) (S : List (Slot [L.sort (.dsl .request [e])])) :
     List (Slot [L.sort (.dsl .request [e])]) :=
-  S.map fun (f, x, ()) => let o := isOwnT L e nR nO x; (Term.share (.and f (if own then o else .not o)), x, ())
+  S.map fun (f, x, ()) => let o := isOwnT K x; (Term.share (.and f (if own then o else .not o)), x, ())
 
-def splitItems (L : Layout) (e : Ty) (S : List (Slot [L.sort (.dsl .request [e])])) :
+def splitItems {L : Layout} {e : Ty} (K : RequestKeys L e) (S : List (Slot [L.sort (.dsl .request [e])])) :
     List (Slot [L.sort (.dsl .request [e])]) × List (Slot [L.sort (.dsl .request [e])]) :=
-  let nR := (L.externalsOf e).length
-  let nO := (L.ownsOf e).length
-  if (L.ownsOf e).isEmpty then (S, []) else (gateOwn L e nR nO false S, gateOwn L e nR nO true S)
+  if K.owns.isEmpty then (S, []) else (gateOwn K false S, gateOwn K true S)
 
 def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .request [e]))) (S : List (OwnSlot L e)) (k : Int) :
     Term .bool × Term (L.sort (.dsl .request [e])) :=
@@ -72,9 +70,10 @@ theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (RequestV e)} {q0 : Nat}
   obtain ⟨vs, -, zx, -, hz⟩ := forall2_mem_left hh _ hm
   exact ⟨zx, hz⟩
 
-theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) {x : RequestV e}
+theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) {x : RequestV e}
     {t : Term (L.sort (.dsl .request [e]))} (h : RelV L (.dsl .request [e]) x (t.denote M)) :
-    (isOwnT L e (L.externalsOf e).length (L.ownsOf e).length t).denote M = .bool (!x.isExternal) := by
+    (isOwnT K t).denote M = .bool (!x.isExternal) := by
+  obtain ⟨_, rfl, _, rfl, _, rfl⟩ := K
   obtain ⟨d, n, hd, h⟩ := h
   obtain rfl : dE = d := find_det hE hd
   rw [isOwnT, anyT_denote]
@@ -83,7 +82,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE
   | external =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.externalsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [Term.denote, hz, Val.toBool, RequestV.isExternal, Bool.not_true, Layout.dtOf_eq hE]
+    simp only [Term.denote, Term.denote_cast, hz, Val.toBool, RequestV.isExternal, Bool.not_true, Layout.dtOf_eq hE]
     congr 1
     rw [List.any_eq_false]
     intro j _
@@ -92,7 +91,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE
   | own =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [Term.denote, hz, Val.toBool, RequestV.isExternal, Bool.not_false, Layout.dtOf_eq hE]
+    simp only [Term.denote, Term.denote_cast, hz, Val.toBool, RequestV.isExternal, Bool.not_false, Layout.dtOf_eq hE]
     congr 1
     rw [List.any_eq_true]
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
@@ -106,10 +105,10 @@ theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV e} {z : Val} (h : R
     rw [ho] at hk; cases hk
 
 
-theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) (own : Bool) :
+theorem gateOwn_rel (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) (own : Bool) :
     (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → (reqs : List (RequestV e)) →
     SlotsDen M S sv → Holds2 (EBag L (.dsl .request [e])) reqs sv →
-    ∃ sv', SlotsDen M (gateOwn L e (L.externalsOf e).length (L.ownsOf e).length own S) sv' ∧
+    ∃ sv', SlotsDen M (gateOwn K own S) sv' ∧
       Holds2 (EBag L (.dsl .request [e])) (reqs.filter fun x => own == !x.isExternal) sv'
   | [], [], reqs, _, hh => by
     cases reqs with
@@ -118,15 +117,15 @@ theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, 
   | (f, t, ()) :: S, (b, vs) :: sv, reqs, ⟨hf, hx, hS⟩, hh => by
     cases b with
     | false =>
-      obtain ⟨sv', h1, h2⟩ := gateOwn_rel hE own S sv reqs hS (by simpa [Holds2, occupied] using hh)
+      obtain ⟨sv', h1, h2⟩ := gateOwn_rel K hE own S sv reqs hS (by simpa [Holds2, occupied] using hh)
       refine ⟨(false, vs) :: sv', ⟨by simp [Term.denote, hf, Val.toBool], hx, h1⟩, by simpa [Holds2, occupied] using h2⟩
     | true =>
       match reqs, hh with
       | x :: reqs, ⟨⟨z, hz, hxz⟩, hh⟩ =>
-        obtain ⟨sv', h1, h2⟩ := gateOwn_rel hE own S sv reqs hS hh
+        obtain ⟨sv', h1, h2⟩ := gateOwn_rel K hE own S sv reqs hS hh
         rw [hz] at hx
         have ht : t.denote M = z := by simpa [Term.denotes] using hx
-        have ho := isOwn_den (M := M) hE (t := t) (by rw [ht]; exact hxz)
+        have ho := isOwn_den (M := M) K hE (t := t) (by rw [ht]; exact hxz)
         refine ⟨(own == !x.isExternal, [z]) :: sv', ⟨?_, by simp [ht], h1⟩, ?_⟩
         · cases own <;> simp [Term.denote, hf, ho, Val.toBool]
         · cases hp : (own == !x.isExternal)

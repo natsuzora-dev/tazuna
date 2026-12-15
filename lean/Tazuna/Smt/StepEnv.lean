@@ -20,13 +20,15 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   pdflt : Term (L.sort (pendingEntry shs))
   hpdflt : defaultT L (pendingEntry shs) = some pdflt
   optMs : Found L (Ty.option (.point .ms))
+  requests : RequestKeys L e
 
 def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except EncodeGap (StepEnv L shs) :=
   match hE : L.find? (.dsl .request [e]), hPE : L.find? (pendingEntry shs),
     hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : requestDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
-    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← Found.of L (Ty.option (.point .ms))⟩
+    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← Found.of L (Ty.option (.point .ms)),
+      RequestKeys.of L e⟩
   | none, _, _, _, _ => .error (lacks (.dsl .request [e]))
   | _, none, _, _, _ => .error (lacks (pendingEntry shs))
   | _, _, .error r, _, _ => .error r

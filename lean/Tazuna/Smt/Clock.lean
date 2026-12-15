@@ -243,10 +243,10 @@ def roundStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDecl
   | [], .nil, .nil, _, _ => ⟨[], .int 0, [], .int 0⟩
   | m :: ms, .cons me mes, .cons st sts, nid, q =>
     let SO := startParts L senv me (shapeIdxs shs os ⟨[m.key], .machine m.name m.key⟩) (fun _ => nid) (fun _ => q) st
-    let rest := roundStarts shs os senv ms mes sts (Term.share (.add nid (reqCount L me st)))
-      (Term.share (.add q (ownCount L me st)))
-    ⟨SO.1 ++ rest.news, .add (reqCount L me st) rest.newsCount, SO.2 ++ rest.owns,
-      .add (ownCount L me st) rest.ownsCount⟩
+    let rest := roundStarts shs os senv ms mes sts (Term.share (.add nid (reqCount L senv.requests me st)))
+      (Term.share (.add q (ownCount L senv.requests me st)))
+    ⟨SO.1 ++ rest.news, .add (reqCount L senv.requests me st) rest.newsCount, SO.2 ++ rest.owns,
+      .add (ownCount L senv.requests me st) rest.ownsCount⟩
 
 end
 
@@ -308,10 +308,10 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
       rw [(hEp.map _).sum_nat, ← List.length_map (f := RequestV.own), queuedOf_flatMap, length_flatMap']
       simp
     rw [hlenR] at hsumR; rw [hlenO] at hsumO
-    have hn' : (Term.share (.add nid (reqCount L me st))).denote M =
+    have hn' : (Term.share (.add nid (reqCount L senv.requests me st))).denote M =
         .int ((n0 + (Step.externalRequests (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       simp only [Term.denote_share, Term.denote, hn, hsumR, Val.toInt]; push_cast; rfl
-    have hq' : (Term.share (.add q (ownCount L me st))).denote M =
+    have hq' : (Term.share (.add q (ownCount L senv.requests me st))).denote M =
         .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       simp only [Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
     obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs os senv ms mes sts reqss hrest

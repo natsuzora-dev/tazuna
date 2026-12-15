@@ -28,7 +28,7 @@ def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   | f + 1, k, S, t => do
     let qa := queueAt dflt S k
     let act := Term.share (.and (.not t.fault) qa.1)
-    let ⟨o, c⟩ ← encodeOwnStep L P live v shs senv apply t.done.data now t.fresh t.done.nextId t.done.queued qa.2
+    let ⟨o, c⟩ ← encodeOwnStep L P live v shs senv senv.requests apply t.done.data now t.fresh t.done.nextId t.done.queued qa.2
       t.done.tables
     let t1 := pickTerms act o.terms ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩
     let ⟨rest, c'⟩ ← encodeSettle P live v shs senv apply dflt now f (k + 1) (S ++ t1.done.owns) t1

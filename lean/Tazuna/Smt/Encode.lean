@@ -183,6 +183,33 @@ def Layout.dtOf (L : Layout) (t : Ty) : Nat :=
   | some (d, _) => d
   | none => L.types.length
 
+/-- The request type of the event `e` in a layout: its datatype and its external and own kinds, read once per service
+so that a step does not filter the layout's keys by `e`. -/
+structure RequestKeys (L : Layout) (e : Ty) where
+  d : Nat
+  hd : d = L.dtOf (.dsl .request [e])
+  externals : List ExternalKey
+  hexternals : externals = L.externalsOf e
+  owns : List OwnKey
+  howns : owns = L.ownsOf e
+
+def RequestKeys.of (L : Layout) (e : Ty) : RequestKeys L e := ⟨_, rfl, _, rfl, _, rfl⟩
+
+theorem RequestKeys.mem_owns {L : Layout} {e : Ty} (K : RequestKeys L e) (k : Fin K.owns.length) :
+    K.owns[k] ∈ L.ownsOf e := by
+  rw [← K.howns]; exact List.getElem_mem k.2
+
+/-- The fields of `e`'s first request kind, `(L.requestFields e).head?`, found without filtering every key. -/
+def Layout.firstRequestFields (L : Layout) (e : Ty) : Option (List Ty) :=
+  match L.externals.find? fun k => (Ty.same k.event e).isSome with
+  | some k => some k.fields
+  | none => (L.owns.find? fun k => (Ty.same k.event e).isSome).map (·.fields)
+
+theorem Layout.firstRequestFields_eq (L : Layout) (e : Ty) : L.firstRequestFields e = (L.requestFields e).head? := by
+  unfold Layout.firstRequestFields Layout.requestFields Layout.externalsOf Layout.ownsOf
+  rw [← List.head?_filter, ← List.head?_filter]
+  cases L.externals.filter (fun k => (Ty.same k.event e).isSome) <;> simp [List.head?_map]
+
 @[reducible] def _root_.Tazuna.Ir.Ty.primSort? : Ty → Option SmtSort
   | .int | .point _ | .span | .dsl .fresh _ => some .int
   | .str => some .str
@@ -578,7 +605,7 @@ def freshDefault : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k 
 
 def requestDefault (e : Ty) : Option (Term (L.sort (.dsl .request [e]))) := do
   let _ ← L.find? (.dsl .request [e])
-  match (L.requestFields e).head? with
+  match L.firstRequestFields e with
   | none => pure (.ctor (L.dtOf (.dsl .request [e])) 0 [])
   | some fs => pure (.ctor (L.dtOf (.dsl .request [e])) 0 (← defaultsWith L (freshDefault L) fs))
 
