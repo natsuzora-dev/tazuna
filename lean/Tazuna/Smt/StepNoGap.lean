@@ -860,7 +860,7 @@ theorem avail_stepTy (hw : ∀ t ∈ stepTys v, t.within tb = true) {t : Ty} (ht
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail tb L t) (hs : t.sorted = true) : Got tb L t := ⟨h hs, hs, h.within⟩
 
 theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService v bnd).find? t = some x) :
-    x.2 = Layout.requestSlots (stepSlots v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
+    x.2 = Layout.requestSlots (stepSlots v bnd (heldColls v) (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
   have := ofService_count v bnd (t := t) (by simp [h])
   simpa [Layout.count, h] using this
 
@@ -1339,7 +1339,7 @@ theorem machineGot_ofService {m : MachineV v.data v.event} (hm : m ∈ v.machine
   have hany : v.machines.any (fun m' => (Ty.same m'.table m.table).isSome) = true :=
     List.any_eq_true.2 ⟨m, hm, Ty_same_self _⟩
   simp only [Layout.requestSlots, MachineV.table]
-  exact stepSlots_instances v bnd (reachLits v) (reachCaps v) hany
+  exact stepSlots_instances v bnd (heldColls v) (reachLits v) (reachCaps v) hany
 
 
 theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted = true := by
@@ -1729,7 +1729,7 @@ theorem scopeFuns_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
 
 theorem layout_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
     ∀ p ∈ (Layout.ofService v bnd).types, p.1.within c.T.length = true := by
-  refine (Layout.allWithin_addTys (tb := c.T.length) (stepSlots v bnd (reachLits v) (reachCaps v))
+  refine (Layout.allWithin_addTys (tb := c.T.length) (stepSlots v bnd (heldColls v) (reachLits v) (reachCaps v))
     { Layout.kindsOf v with written := bnd.written } ⟨by simp [Layout.kindsOf], rfl, rfl⟩ ?_ _ ?_).1
   · intro e fs hfs t ht
     simp only [Layout.requestFields, List.mem_append, List.mem_map, Layout.externalsOf, Layout.ownsOf, List.mem_filter]

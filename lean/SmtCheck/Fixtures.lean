@@ -23,7 +23,7 @@ def recsE {Γ : List Ty} {d : Ty} (x : Expr [] Γ (Ty.applyContext d)) : Expr []
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV Nat v.data := ⟨slots, [], 1⟩
   let K := Layout.kindsOf v
-  Layout.addTys (stepSlots v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
+  Layout.addTys (stepSlots v b (heldColls v) (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 
 def siteTys {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) : List Ty := Γ ++ Tazuna.Ir.ExprAt.tys s.body
 

@@ -150,6 +150,9 @@ structure KindAsked where
   index : Nat
   step : InputStep
   place : String
+  /-- The input kind the step takes, held so reading answers per kind does not rebuild the service's shapes. -/
+  kind : Option InputKind
+  kind_eq : kind = inp.unsplitKind
   ask : {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
   qs : {p // questions sv.L c.P sv.v sv.senv sv.coded inp = .ok p}
 
@@ -257,6 +260,8 @@ structure DeadlineAsked (deadline : DeadlineV Nat sv.v.data sv.v.event) where
   index : Nat
   step : InputStep
   place : String
+  kind : Option InputKind
+  kind_eq : kind = inp.unsplitKind
   qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline inp a = .ok p}
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof

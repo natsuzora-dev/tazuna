@@ -292,7 +292,7 @@ end Layout
 
 theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} : ∃ dts, (Layout.ofService v bnd).datatypes? = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
-  have h := Layout.addTys_dts (stepSlots v bnd (reachLits v) (reachCaps v))
+  have h := Layout.addTys_dts (stepSlots v bnd (heldColls v) (reachLits v) (reachCaps v))
     { Layout.kindsOf v with written := bnd.written } rfl (fun e fs hfs t ht => by
       simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
