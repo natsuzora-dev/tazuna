@@ -98,7 +98,7 @@ The spec's model of a run asks four things of the implementation, which no trace
 - The trace has an `in` line for every input the implementation received, none dropped, in the order received. An input dropped with its `out` lines can leave a trace that still replays, so `verify` cannot notice it. A dropped `out` line alone shows as a window unlike the spec's `out` lines, so outputs need no such assumption.
 - The implementation finishes an input before the next `in` line, so all of an input's `out` lines come before it. A recorder that takes inputs concurrently lets one input at a time into each service.
 - Time moves only on clock lines, and a timer fires only on its timer line. A recorder writes how far its clock moved since the last clock line, and timers due at one instant fire on separate timer lines.
-- State is durable. A run has no restart. To specify a restart that loses state, write the loss as an event from a declared external.
+- The run starts in the spec's initial state, and the service holds its state unbroken to the end. The implementation keeps no data from before the trace's first line and does not restart. To specify a restart that loses state, write the loss as an event from a declared external.
 
 ## Examples are traces you write or tazuna writes
 

@@ -119,7 +119,7 @@ The entries are sorted in the order of the table below, timer entries by `machin
 | `inputsAllRecorded` | | `recorder` | The trace has an `in` line for every input the implementation received, none dropped, in the order received. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. |
 | `timeOnClockLines` | | `recorder` | Time moves only on clock lines, and a timer fires only on its timer line. |
-| `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
+| `stateDurable` | | `recorder` | The run starts in the spec's initial state, and the service holds its state unbroken to the end: no data from before the trace, no restart. |
 | `stepsWithinBounds` | `cause` | `unchecked` | No step of the run goes past the model's bounds, which `prove` did not show: a step can (`pastBounds`), or the solver gave no answer (`noAnswer`). The line speaks only of runs within the bounds. |
 
 ## A run exits with the code of its worst line

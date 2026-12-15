@@ -9,6 +9,10 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 - `Verify.passed` and `Verify.differs` lines list `inputsAllRecorded` in `assumes`: the trace records every input the implementation received, none dropped, in the order received.
 
+### Changed
+
+- `stateDurable` says that the run starts in the spec's initial state as well, with no data from before the trace. A verdict always rested on it, and no line said so.
+
 ## [0.7.2] - 2026-12-15
 
 ### Changed

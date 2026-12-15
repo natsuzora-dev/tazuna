@@ -50,7 +50,7 @@ The recorder keeps each of the four assumptions that [What a recorder must keep]
 - `inputsAllRecorded`: the recorder wraps each way an input reaches a service (its mapped routes, the gateway's webhook, the relay's deliveries, and the scheduler's wake-ups and jobs) and writes the input's `in` line before the service takes it.
 - `inputsOneAtATime`: the app takes inputs concurrently, so the recorder lets one input at a time into each service.
 - `timeOnClockLines`: the recorder writes a clock line with how far the services' `Clock` moved since the last one.
-- `stateDurable`: a recorded shop keeps its in-memory databases for the whole run, with no restart.
+- `stateDurable`: each recorded run starts the shop on new in-memory databases and keeps them to the end, with no restart.
 
 The spec's out events come from the outbox, so the recorder reads them there. An outbox event that `mapping.ts` does not name stops the recording.
 
