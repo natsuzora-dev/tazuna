@@ -4,11 +4,12 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- `y` has a value wherever `x` has one, the two related by `R`: the encoders' gaps do not depend on the terms they
-are given (`encode_like`), only on the types and the code. -/
+/-- `y` has a value wherever `x` has one, the two related by `R`, and the gap of `x` wherever `x` has one: the encoders'
+gaps, and whether they have one, do not depend on the terms they are given (`encode_like`), only on the types and the
+code. -/
 def Fwd {ε α β : Type} (R : α → β → Prop) : Except ε α → Except ε β → Prop
   | .ok a, y => ∃ b, y = .ok b ∧ R a b
-  | .error _, _ => True
+  | .error e, y => y = .error e
 
 section
 variable {ε α β γ δ : Type}
@@ -16,7 +17,7 @@ variable {ε α β γ δ : Type}
 theorem fwd_placed {α β : Type} {R : α → β → Prop} {pl : SpecPlace} {x : Except EncodeGap α} {y : Except EncodeGap β}
     (h : Fwd R x y) : Fwd R (placed pl x) (placed pl y) := by
   cases x with
-  | error _ => trivial
+  | error _ => cases h; rfl
   | ok a => obtain ⟨b, rfl, hr⟩ := h; exact ⟨b, rfl, hr⟩
 
 theorem fwd_ok {R : α → β → Prop} {a : α} {b : β} (h : R a b) : Fwd R (.ok a : Except ε α) (.ok b) := ⟨b, rfl, h⟩
@@ -25,12 +26,12 @@ theorem fwd_bind {R : α → β → Prop} {R' : γ → δ → Prop} {x : Except 
     {f : α → Except ε γ} {g : β → Except ε δ} (h : Fwd R x y) (hf : ∀ a b, R a b → Fwd R' (f a) (g b)) :
     Fwd R' (x >>= f) (y >>= g) := by
   cases x with
-  | error _ => trivial
+  | error _ => cases h; rfl
   | ok a => obtain ⟨b, rfl, hab⟩ := h; exact hf a b hab
 
 theorem fwd_same (x : Except ε α) : Fwd Eq x x := by
   cases x with
-  | error _ => trivial
+  | error _ => rfl
   | ok a => exact ⟨a, rfl, rfl⟩
 
 theorem fwd_bind_same {R' : γ → δ → Prop} {x : Except ε α} {f : α → Except ε γ} {g : α → Except ε δ}
@@ -40,14 +41,22 @@ theorem fwd_bind_same {R' : γ → δ → Prop} {x : Except ε α} {f : α → E
 theorem fwd_mono {R R' : α → β → Prop} {x : Except ε α} {y : Except ε β} (h : Fwd R x y)
     (hR : ∀ a b, R a b → R' a b) : Fwd R' x y := by
   cases x with
-  | error _ => trivial
+  | error _ => exact h
   | ok a => obtain ⟨b, rfl, hab⟩ := h; exact ⟨b, rfl, hR a b hab⟩
 
 theorem fwd_need {R : α → β → Prop} {r : EncodeGap} {o : Option α} {o' : Option β}
-    (h : ∀ a, o = some a → ∃ b, o' = some b ∧ R a b) : Fwd R (need r o) (need r o') := by
+    (h : ∀ a, o = some a → ∃ b, o' = some b ∧ R a b) (h' : ∀ b, o' = some b → ∃ a, o = some a) :
+    Fwd R (need r o) (need r o') := by
   cases o with
-  | none => trivial
+  | none =>
+    cases o' with
+    | none => rfl
+    | some b => obtain ⟨_, ⟨⟩⟩ := h' b rfl
   | some a => obtain ⟨b, hb, hab⟩ := h a rfl; subst hb; exact ⟨b, rfl, hab⟩
+
+theorem fwd_error {R : α → β → Prop} {x : Except ε α} {y : Except ε β} {e : ε} (h : Fwd R x y) (hx : x = .error e) :
+    y = .error e := by
+  subst hx; exact h
 
 theorem fwd_ok_of {R : α → β → Prop} {x : Except ε α} {y : Except ε β} (h : Fwd R x y) {a : α} (hx : x = .ok a) :
     ∃ b, y = .ok b ∧ R a b := by
@@ -143,11 +152,12 @@ theorem Code.sorted?_of_some : {t : Ty} → {c : Code L t} → {x : Term (L.sort
 
 theorem fwd_sortedE {t : Ty} {c c' : Code L t} : Fwd (fun _ _ => True) (Code.sortedE t c) (Code.sortedE t c') := by
   simp only [Code.sortedE]
-  exact fwd_need fun _ hx => (Code.sorted?_of_some hx c').imp fun _ h => ⟨h, trivial⟩
+  exact fwd_need (fun _ hx => (Code.sorted?_of_some hx c').imp fun _ h => ⟨h, trivial⟩)
+    fun _ hx => Code.sorted?_of_some hx c
 
 theorem fwd_ofSorted {t : Ty} {r : EncodeGap} {x y : Term (L.sort t)} :
     Fwd (Like t) (need r (Code.ofSorted? t x)) (need r (Code.ofSorted? t y)) :=
-  fwd_need fun _ hc => like_ofSorted? hc y
+  fwd_need (fun _ hc => like_ofSorted? hc y) fun _ hc => (like_ofSorted? hc x).imp fun _ h => h.1
 
 theorem like_of_termCoded : {t : Ty} → t.termCoded = true → (x y : Code L t) → Like t x y
   | .fn .., h, _, _ => by simp [Ty.termCoded] at h
@@ -174,7 +184,7 @@ theorem likes_ofItems? : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} →
 
 theorem fwd_ofItems {ts : List Ty} {r : EncodeGap} {xs ys : SlotItems (ts.map L.sort)} :
     Fwd (Likes ts) (need r (Codes.ofItems? ts xs)) (need r (Codes.ofItems? ts ys)) :=
-  fwd_need fun _ hc => likes_ofItems? hc ys
+  fwd_need (fun _ hc => likes_ofItems? hc ys) fun _ hc => (likes_ofItems? hc xs).imp fun _ h => h.1
 
 theorem codes_sorted?_isSome : {ts : List Ty} → {xs : Codes L ts} → {zs : List (Σ s, Term s)} →
     Codes.sorted? ts xs = some zs → (ys : Codes L ts) → ∃ zs', Codes.sorted? ts ys = some zs'
@@ -189,7 +199,7 @@ theorem codes_sorted?_isSome : {ts : List Ty} → {xs : Codes L ts} → {zs : Li
 
 theorem fwd_codesSorted {ts : List Ty} {r : EncodeGap} {xs ys : Codes L ts} :
     Fwd (fun _ _ => True) (need r (Codes.sorted? ts xs)) (need r (Codes.sorted? ts ys)) :=
-  fwd_need fun _ hz => (codes_sorted?_isSome hz ys).imp fun _ h => ⟨h, trivial⟩
+  fwd_need (fun _ hz => (codes_sorted?_isSome hz ys).imp fun _ h => ⟨h, trivial⟩) fun _ hz => codes_sorted?_isSome hz xs
 
 end
 
@@ -201,11 +211,11 @@ theorem fwd_adtCtor (i : Nat) (args : List Ty) (vs : List (Alt Ty)) (k : Nat) (f
   unfold adtCtor
   split
   · exact fwd_ok trivial
-  · trivial
+  · rfl
 
 theorem fwd_ctorOf (t : Ty) (k : Nat) (fs fs' : List (Σ s, Term s)) :
     Fwd (fun _ _ => True) (ctorOf L t k fs) (ctorOf L t k fs') := by
-  cases t <;> first | exact fwd_adtCtor _ _ _ _ _ _ | trivial
+  cases t <;> first | exact fwd_adtCtor _ _ _ _ _ _ | rfl
 
 mutual
 theorem encodePat_like : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → {s s' : Code L t} → Like t s s' →
@@ -397,7 +407,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
   | .external, _, _, _ | .topic, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareOwnCommand, _, _, _
   | .declareOwnQuery, _, _, _ | .declareTopic, _, _, _ | .declareExternalCommand, _, _, _
   | .declareExternalQuery, _, _, _ | .subscribe, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .bounds, _, _, _ | .values, _, _, _ | .valuesFor, _, _, _ | .explore, _, _, _ | .search, _, _, _
-  | .commandInput, _, _, _ | .queryInput, _, _, _ | .topicInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .bound, _, _, _ | .instancesBound, _, _, _ | .deadline, _, _, _ => trivial
+  | .commandInput, _, _, _ | .queryInput, _, _, _ | .topicInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .bound, _, _, _ | .instancesBound, _, _, _ | .deadline, _, _, _ => rfl
 
 end
 
@@ -425,7 +435,7 @@ theorem like_ite? {r : Ty} {m m' : Term .bool} {a b c : Code L r} (h : Code.ite?
 
 theorem fwd_ite {r : Ty} {e : EncodeGap} {m m' : Term .bool} {a a' b b' : Code L r} :
     Fwd (Like r) (need e (Code.ite? r m a b)) (need e (Code.ite? r m' a' b')) :=
-  fwd_need fun _ hc => like_ite? hc a' b'
+  fwd_need (fun _ hc => like_ite? hc a' b') fun _ hc => (like_ite? hc a b).imp fun _ h => h.1
 
 def OptLike {α β : Type} (R : α → β → Prop) : Option α → Option β → Prop
   | none, none => True
@@ -451,7 +461,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     refine fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     split
     · exact fwd_bind fwd_ofSorted fun _ _ hl => fwd_ok hl
-    · trivial
+    · rfl
   | _, _, .index e k _, _, _, h => by
     simp only [encode]
     refine fwd_placed ?_
@@ -463,7 +473,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     refine fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     split
     · exact fwd_bind (encodePatch_like hg p h _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
-    · trivial
+    · rfl
   | _, _, .call f args, _, _, h => by
     simp only [encode]
     exact fwd_bind (encode_like hg f h) fun ⟨_, _⟩ ⟨_, _⟩ hf => fwd_bind (encodes_like hg args h) fun ⟨_, _⟩ ⟨_, _⟩ ha =>
@@ -511,7 +521,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     refine fwd_placed ?_
     exact fwd_bind (encodes_like hg env h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind fwd_codesSorted fun _ _ _ =>
       fwd_ok rfl
-  | _, _, .closeRequest .., _, _, _ => trivial
+  | _, _, .closeRequest .., _, _, _ => rfl
 theorem encodes_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → {σ σ' : Codes L Γ} →
     Likes Γ σ σ' → Fwd (fun a b => Likes ts a.1 b.1) (encodes L gs es σ) (encodes L gs es σ')
   | _, _, .nil, _, _, _ => fwd_ok trivial

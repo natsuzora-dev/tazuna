@@ -11,7 +11,7 @@ variable {ε α γ δ : Type}
 theorem fwd_bind_eq {R' : γ → δ → Prop} {x : Except ε α} {f : α → Except ε γ} {g : α → Except ε δ}
     (hf : ∀ a, x = .ok a → Fwd R' (f a) (g a)) : Fwd R' (x >>= f) (x >>= g) := by
   cases x with
-  | error _ => trivial
+  | error _ => rfl
   | ok a => exact hf a rfl
 
 end

@@ -82,17 +82,22 @@ theorem self_canon {s : Ir.UnresolvedSpec} (h : ∀ R, ∀ v ∈ s.services, v.S
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Smt
 
-/-- A checked service's layout and step environment at the bounds `b`, built once: check's gaps and every later
+/-- A checked service's layout, step environment and gaps at the bounds `b`, built once: check's gaps and every later
 question of the service read these. -/
 structure ServiceAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) where
   L : Layout
   L_eq : L = Layout.ofService v b
   senv : ServiceEnv L c.P v (shapes v)
+  /-- The encodings of `Encodes` of the service that have no terms, but for some that repeat the gap of one of these
+  (`gapsFast_covers`). -/
+  gaps : List (GapAt L v senv.nT × EncodeGap)
+  gaps_eq : gaps = Smt.gapsFast L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps
 
 def ServiceAt.of (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) :
     ServiceAt c hv b :=
   let L := Layout.ofService v b
-  ⟨L, rfl, serviceEnvOf (L := L) (serviceEnv_ofService (bnd := b) hv)⟩
+  let senv := serviceEnvOf (L := L) (serviceEnv_ofService (bnd := b) hv)
+  ⟨L, rfl, senv, Smt.gapsFast L c.P v senv (stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps, rfl⟩
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
@@ -101,8 +106,13 @@ theorem ServiceAt.coded (s : ServiceAt c hv b) : StateCoded s.L v :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv)
 
 /-- The encodings of `Encodes` of the service that have no terms. -/
-abbrev ServiceAt.gaps (s : ServiceAt c hv b) : List (GapAt s.L v s.senv.nT × EncodeGap) :=
-  Smt.gapsFast s.L c.P v s.senv s.coded b.maxSteps
+abbrev ServiceAt.allGaps (s : ServiceAt c hv b) : List (GapAt s.L v s.senv.nT × EncodeGap) :=
+  Smt.gaps s.L c.P v s.senv s.coded b.maxSteps
+
+theorem ServiceAt.gaps_covers (s : ServiceAt c hv b) :
+    ∃ rest, s.allGaps = s.gaps ++ rest ∧ ∀ x ∈ rest, ∃ y ∈ s.gaps, y.2 = x.2 := by
+  rw [s.gaps_eq]
+  exact gapsFast_covers
 
 end
 
@@ -130,12 +140,12 @@ def gapPlace {v : ServiceV} {L : Layout} {n : Nat} : GapAt L v n → String
   | .deadline r inp => s!"deadline {r} at {inp.text (responseStep (shapes v))}"
   | .run none => "the initial state"
 
-theorem ServiceAt.gaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
-    (s : ServiceAt c hv b) : ∀ p ∈ s.gaps, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
-  obtain ⟨L, hL, senv⟩ := s
+theorem ServiceAt.allGaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
+    (s : ServiceAt c hv b) : ∀ p ∈ s.allGaps, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
+  obtain ⟨L, hL, senv, -, -⟩ := s
   subst hL
   intro p hp
-  simp only [ServiceAt.gaps, Smt.gapsFast_eq, Smt.gaps, List.mem_append, List.mem_flatMap] at hp
+  simp only [ServiceAt.allGaps, Smt.gaps, List.mem_append, List.mem_flatMap] at hp
   rcases hp with ⟨inp, hinp, hk⟩ | hr
   · unfold kindGaps kindGapsWith at hk
     split at hk
@@ -177,20 +187,137 @@ theorem ServiceAt.declared_within {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c
 abbrev BuiltService (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data) : Type :=
   (x : {v // v ∈ c.spec.services}) × ServiceAt c x.2 (bounds x.1 x.2)
 
+theorem ServiceAt.gaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
+    (s : ServiceAt c hv b) : ∀ p ∈ s.gaps, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
+  intro p hp
+  obtain ⟨rest, he, -⟩ := s.gaps_covers
+  exact s.allGaps_reported p (he ▸ List.mem_append_left rest hp)
+
+/-- check's line for each gap of `gs`, gaps of the service `s`, with the gap's text and construct. -/
+def gapLinesOf (c : CheckedSpec) (model : String) {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
+    (s : ServiceAt c hv b) (boundsAt : SpecPlace) (hb : ∀ x ∈ b.except, x.of.Reach c.P)
+    (gs : List (GapAt s.L v s.senv.nT × EncodeGap))
+    (hgs : ∀ p ∈ gs, p.2.isLayout = false ∧ p.2.within c.T.length = true) : List (AnyLine × String × Option SpecPlace) :=
+  gs.pmap (fun (at_, r) hr =>
+    let l := r.reported hr.1
+    let gap := (l.text (typeName c.T s.L.declared)).get
+      (Unencodable.text_isSome (fun _ hi => typeName_isSome (s.declared_within hb) hi) (EncodeGap.reported_within hr))
+    (l.line v model boundsAt r.place? s!"model {model}(): {v.name}: {gapPlace at_}: {gap}", (gap, r.place?))) hgs
+
+/-- Two lines of one kind with one text and construct: check prints the first. -/
+def sameLine (a b : AnyLine × String × Option SpecPlace) : Bool := a.1.1.name == b.1.1.name && a.2 == b.2
+
 /-- check's lines for the gaps of each service at its scope's bounds, one per kind, text and construct, at the first
 step that has it. -/
 def gapLines (c : CheckedSpec) (model : String) {bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data}
     (built : List (BuiltService c bounds)) (boundsAt : ∀ v ∈ c.spec.services, SpecPlace)
     (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) : List AnyLine :=
-  let lines : List (AnyLine × String × Option SpecPlace) := built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
-    s.gaps.attach.map fun ⟨(at_, r), hp⟩ =>
-      have hr := s.gaps_reported _ hp
-      let l := r.reported hr.1
-      let gap := (l.text (typeName c.T s.L.declared)).get
-        (Unencodable.text_isSome (fun _ hi => typeName_isSome (s.declared_within (hb v hv)) hi)
-          (EncodeGap.reported_within hr))
-      (l.line v model (boundsAt v hv) r.place? s!"model {model}(): {v.name}: {gapPlace at_}: {gap}", (gap, r.place?))
-  (lines.eraseDupsBy fun a b => a.1.1.name == b.1.1.name && a.2 == b.2).map (·.1)
+  ((built.flatMap fun ⟨⟨v, hv⟩, s⟩ => gapLinesOf c model s (boundsAt v hv) (hb v hv) s.gaps s.gaps_reported).eraseDupsBy
+    sameLine).map (·.1)
+
+theorem Unencodable.line_fst (v : ServiceV) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
+    (m m' : String) (l : Unencodable) : (l.line v model bounds pl m).1 = (l.line v model bounds pl m').1 := by
+  cases l <;> rfl
+
+/-- What `List.eraseDupsBy` keeps of the elements before, from its kept elements `bs`. -/
+private def keptAfter {α : Type} (r : α → α → Bool) (l : List α) (bs : List α) : List α :=
+  l.foldl (fun bs a => if bs.any (r a) then bs else a :: bs) bs
+
+private theorem loop_append {α : Type} (r : α → α → Bool) :
+    (l X bs : List α) → List.eraseDupsBy.loop r (l ++ X) bs = List.eraseDupsBy.loop r X (keptAfter r l bs)
+  | [], _, _ => rfl
+  | a :: l, X, bs => by
+    simp only [List.cons_append, List.eraseDupsBy.loop, keptAfter, List.foldl_cons]
+    split <;> rename_i h <;> simp only [h, ite_true, ite_false, Bool.false_eq_true] <;> exact loop_append r l X _
+
+private theorem keptAfter_mono {α : Type} (r : α → α → Bool) :
+    (l bs : List α) → ∀ x ∈ bs, x ∈ keptAfter r l bs
+  | [], _, _, h => h
+  | a :: l, bs, x, h => by
+    simp only [keptAfter, List.foldl_cons]
+    refine keptAfter_mono r l _ x ?_
+    split
+    · exact h
+    · exact List.mem_cons_of_mem _ h
+
+private theorem keptAfter_covers {α : Type} (r : α → α → Bool) (hrefl : ∀ a, r a a = true) :
+    (l bs : List α) → ∀ y ∈ l, ∃ b ∈ keptAfter r l bs, r y b = true
+  | [], _, _, h => nomatch h
+  | a :: l, bs, y, h => by
+    simp only [keptAfter, List.foldl_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · split
+      · rename_i ha
+        obtain ⟨b, hb, hr⟩ := List.any_eq_true.1 ha
+        exact ⟨b, keptAfter_mono r l _ b hb, hr⟩
+      · exact ⟨y, keptAfter_mono r l _ y List.mem_cons_self, hrefl y⟩
+    · exact keptAfter_covers r hrefl l _ y h
+
+private theorem keptAfter_dups {α : Type} (r : α → α → Bool) (htrans : ∀ a b c, r a b = true → r b c = true → r a c = true)
+    (hsymm : ∀ a b, r a b = true → r b a = true) :
+    (rest bs : List α) → (∀ x ∈ rest, ∃ b ∈ bs, r b x = true) → keptAfter r rest bs = bs
+  | [], _, _ => rfl
+  | x :: rest, bs, h => by
+    obtain ⟨b, hb, hr⟩ := h x List.mem_cons_self
+    have hx : bs.any (r x) = true := List.any_eq_true.2 ⟨b, hb, hsymm _ _ hr⟩
+    simp only [keptAfter, List.foldl_cons, hx, ite_true]
+    exact keptAfter_dups r htrans hsymm rest bs fun y hy => h y (List.mem_cons_of_mem _ hy)
+
+/-- `List.eraseDupsBy` drops elements that each are, by the equivalence `r`, an element of the same block before. -/
+theorem eraseDupsBy_flatMap_dups {α β : Type} (r : β → β → Bool) (hrefl : ∀ a, r a a = true)
+    (hsymm : ∀ a b, r a b = true → r b a = true) (htrans : ∀ a b c, r a b = true → r b c = true → r a c = true)
+    (f g : α → List β) (h : ∀ a, ∃ rest, g a = f a ++ rest ∧ ∀ x ∈ rest, ∃ y ∈ f a, r y x = true) (as : List α) :
+    (as.flatMap g).eraseDupsBy r = (as.flatMap f).eraseDupsBy r := by
+  suffices ∀ (as : List α) bs, List.eraseDupsBy.loop r (as.flatMap g) bs = List.eraseDupsBy.loop r (as.flatMap f) bs from
+    this as []
+  intro as
+  induction as with
+  | nil => intro _; rfl
+  | cons a as ih =>
+    intro bs
+    obtain ⟨rest, he, hr⟩ := h a
+    simp only [List.flatMap_cons, he, List.append_assoc, loop_append]
+    rw [keptAfter_dups r htrans hsymm rest _ fun x hx => ?_]
+    · exact ih _
+    · obtain ⟨y, hy, hyx⟩ := hr x hx
+      obtain ⟨b, hb, hyb⟩ := keptAfter_covers r hrefl (f a) bs y hy
+      exact ⟨b, hb, htrans _ _ _ (hsymm _ _ hyb) hyx⟩
+
+/-- check prints the lines of every encoding of `Encodes` that has no terms: the gaps `ServiceAt.gaps` leaves out each
+have the line of a gap before them. -/
+theorem gapLines_allGaps (c : CheckedSpec) (model : String) {bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data}
+    (built : List (BuiltService c bounds)) (boundsAt : ∀ v ∈ c.spec.services, SpecPlace)
+    (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) :
+    gapLines c model built boundsAt hb = ((built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
+      gapLinesOf c model s (boundsAt v hv) (hb v hv) s.allGaps s.allGaps_reported).eraseDupsBy sameLine).map (·.1) := by
+  have hrefl : ∀ a, sameLine a a = true := fun _ => by simp [sameLine]
+  have hsymm : ∀ a b, sameLine a b = true → sameLine b a = true := fun _ _ h => by
+    simp only [sameLine, Bool.and_eq_true, beq_iff_eq] at h ⊢; exact ⟨h.1.symm, h.2.symm⟩
+  have htrans : ∀ a b d, sameLine a b = true → sameLine b d = true → sameLine a d = true := fun _ _ _ h h' => by
+    simp only [sameLine, Bool.and_eq_true, beq_iff_eq] at h h' ⊢; exact ⟨h.1.trans h'.1, h.2.trans h'.2⟩
+  unfold gapLines
+  refine congrArg (List.map (·.1)) (eraseDupsBy_flatMap_dups sameLine hrefl hsymm htrans _ _ (fun x => ?_) built).symm
+  obtain ⟨⟨v, hv⟩, s⟩ := x
+  obtain ⟨rest, he, hr⟩ := s.gaps_covers
+  have hrest : ∀ p ∈ rest, p.2.isLayout = false ∧ p.2.within c.T.length = true :=
+    fun p hp => s.allGaps_reported p (he ▸ List.mem_append_right _ hp)
+  refine ⟨gapLinesOf c model s (boundsAt v hv) (hb v hv) rest hrest, ?_, fun x hx => ?_⟩
+  · have key : ∀ (l : List (GapAt s.L v s.senv.nT × EncodeGap))
+        (hl : ∀ p ∈ l, p.2.isLayout = false ∧ p.2.within c.T.length = true), l = s.gaps ++ rest →
+        gapLinesOf c model s (boundsAt v hv) (hb v hv) l hl =
+          gapLinesOf c model s (boundsAt v hv) (hb v hv) s.gaps s.gaps_reported ++
+            gapLinesOf c model s (boundsAt v hv) (hb v hv) rest hrest := by
+      rintro l hl rfl
+      exact List.pmap_append ..
+    exact key _ _ he
+  · obtain ⟨p, hp, rfl⟩ := List.mem_pmap.1 hx
+    obtain ⟨q, hq, hqp⟩ := hr p hp
+    refine ⟨_, List.mem_pmap.2 ⟨q, hq, rfl⟩, ?_⟩
+    obtain ⟨at_q, rq⟩ := q
+    obtain ⟨at_p, rp⟩ := p
+    cases hqp
+    simp only [sameLine, Bool.and_eq_true, beq_iff_eq]
+    exact ⟨congrArg Kind.name (Unencodable.line_fst ..), trivial⟩
 
 theorem boundsAt_reach {P : List AnySite} {sc : ScopeV Int} {d : Ty} (hd : sc.toNat.data = d)
     (h : ∀ x ∈ sc.except, x.of.Reach P) : ∀ x ∈ (sc.toNat.boundsAt hd).except, x.of.Reach P := by
@@ -299,7 +426,7 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
         return ⟨c, m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
           built.attach.zipIdx.map fun (⟨⟨⟨v, hv⟩, s⟩, hx⟩, place) =>
             ⟨v, place, hv, bounds v hv, s.L, s.L_eq, s.senv,
-              encodes_of_gaps _ _ _ _ _ _ (by rw [← gapsFast_eq]; simpa using List.all_eq_true.1 hg _ hx),
+              encodes_of_gaps _ _ _ _ _ _ (gapsFast_nil (s.gaps_eq ▸ by simpa using List.all_eq_true.1 hg _ hx)),
               List.all_eq_true.1 hi _ hx⟩⟩
       else
         throw (built.filterMap fun ⟨⟨v, hv⟩, s⟩ =>
