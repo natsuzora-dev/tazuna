@@ -76,7 +76,7 @@ def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
   | .timerUnbounded m => obj% assumedShape "timerUnbounded" { machine := m, checkedBy := checkedBy a.checkedBy }
   | .invariantTaken m r =>
     obj% assumedShape "invariantTaken" { machine := m, rule := r, checkedBy := checkedBy a.checkedBy }
-  | .inputsAllRecorded => obj% assumedShape "inputsAllRecorded" { checkedBy := checkedBy a.checkedBy }
+  | .traceFaithful => obj% assumedShape "traceFaithful" { checkedBy := checkedBy a.checkedBy }
   | .inputsOneAtATime => obj% assumedShape "inputsOneAtATime" { checkedBy := checkedBy a.checkedBy }
   | .timeOnClockLines => obj% assumedShape "timeOnClockLines" { checkedBy := checkedBy a.checkedBy }
   | .stateDurable => obj% assumedShape "stateDurable" { checkedBy := checkedBy a.checkedBy }

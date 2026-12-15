@@ -116,7 +116,7 @@ The entries are sorted in the order of the table below, timer entries by `machin
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after it is due. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer once it is due, however late. `verify` reports a timer line that names a timer not yet due. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
-| `inputsAllRecorded` | | `recorder` | The trace has an `in` line for every input the implementation received, none dropped, in the order received. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
+| `traceFaithful` | | `recorder` | The trace is true to what crossed the service's boundary: an `in` line for every input the implementation received, none dropped, in the order received, and each line stating in the spec's terms what was received or sent. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. |
 | `timeOnClockLines` | | `recorder` | Time moves only on clock lines, and a timer fires only on its timer line. |
 | `stateDurable` | | `recorder` | The run starts in the spec's initial state, and the service holds its state unbroken to the end: no data from before the trace, no restart. |

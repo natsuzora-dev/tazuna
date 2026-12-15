@@ -47,7 +47,7 @@ Each input to the service is an `in` line, and its response, the events it publi
 
 The recorder keeps each of the four assumptions that [What a recorder must keep](../../../docs/traces.md#what-a-recorder-must-keep) lists:
 
-- `inputsAllRecorded`: the recorder wraps each way an input reaches a service (its mapped routes, the gateway's webhook, the relay's deliveries, and the scheduler's wake-ups and jobs) and writes the input's `in` line before the service takes it.
+- `traceFaithful`: the recorder wraps each way an input reaches a service (its mapped routes, the gateway's webhook, the relay's deliveries, and the scheduler's wake-ups and jobs) and writes the input's `in` line before the service takes it, and the mapping writes each line from the request, response, event or call it records.
 - `inputsOneAtATime`: the app takes inputs concurrently, so the recorder lets one input at a time into each service.
 - `timeOnClockLines`: the recorder writes a clock line with how far the services' `Clock` moved since the last one.
 - `stateDurable`: each recorded run starts the shop on new in-memory databases and keeps them to the end, with no restart.

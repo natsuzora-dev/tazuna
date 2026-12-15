@@ -7,7 +7,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ### Added
 
-- `Verify.passed` and `Verify.differs` lines list `inputsAllRecorded` in `assumes`: the trace records every input the implementation received, none dropped, in the order received.
+- `Verify.passed` and `Verify.differs` lines list `traceFaithful` in `assumes`: the trace holds every input the implementation received, in order, and each line is true to what crossed the service's boundary.
 
 ### Changed
 
