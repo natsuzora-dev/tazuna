@@ -3,6 +3,8 @@ import Tazuna.Ir.TyWithin
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 variable {tb : Nat}
@@ -103,7 +105,7 @@ theorem has_of_find (hL : SortedLayout L) {t : Ty} (ha : Avail tb L t) {x : Nat 
 end
 
 section
-variable (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
+variable (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
 
 def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
 
@@ -152,7 +154,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem codeOk_placed {pl : SpecPlace} : {t : Ty} → {c : Code L t} → CodeOk tb L P ds H t c →
     CodeOk tb L P ds H t (Code.placed pl t c)
@@ -477,26 +479,26 @@ theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List (Term (L.sort 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem sound_need_unencodable {α : Type} {l : Unencodable} {o : Option α} (hw : l.within tb = true) :
     Sound tb (fun a => o = some a) (need (.unencodable l) o) :=
   sound_need (fun _ => rfl) hw
 
 mutual
-theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → (s : Code L t) →
+theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → (p : Pat T t Δ) → (s : Code L t) →
     CodeOk tb L P ds H t s → Sound tb (fun r => CodesOk tb L P ds H Δ r.2) (encodePat L p s)
   | _, _, .wild, _, _ => trivial
   | _, _, .bind, _, h => ⟨h, trivial⟩
   | _, _, .int _, _, _ => trivial
   | _, _, .str lit, _, _ => trivial
   | _, _, .bool _, _, _ => trivial
-  | _, _, @Pat.tuple ts _ ps, s, h => by
+  | _, _, @Pat.tuple _ ts _ ps, s, h => by
     simp only [encodePat]
     refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind (sound_need_unencodable hd.within) fun fs hfs => ?_
     exact encodePats_sound hL ps fs (codesOk_ofItems hfs
       fun t ht => avail_of_got (got_tuple hd t ht))
-  | _, _, @Pat.ctor i args vs _ v ps, s, h => by
+  | _, _, @Pat.ctor _ i args vs _ v ps, s, h => by
     simp only [encodePat]
     refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd =>
       sound_bind (sound_need_unencodable (Ty.within_tuple.2 (Ty.within_get (Ty.within_adt.1 hd.within).2.2 v))) fun fs hfs => ?_
@@ -507,7 +509,7 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
   | _, _, .as p, s, h => by
     simp only [encodePat]
     exact sound_bind (encodePat_sound hL p s h) fun ⟨m, δ⟩ hδ => codesOk_append _ _ hδ ⟨h, trivial⟩
-theorem encodePats_sound (hL : SortedLayout L) : {ts : List Ty} → {Δ : List Ty} → (ps : Pats ts Δ) → (ss : Codes L ts) →
+theorem encodePats_sound (hL : SortedLayout L) : {ts : List Ty} → {Δ : List Ty} → (ps : Pats T ts Δ) → (ss : Codes L ts) →
     CodesOk tb L P ds H ts ss → Sound tb (fun r => CodesOk tb L P ds H Δ r.2) (encodePats L ps ss)
   | _, _, .nil, (), _ => trivial
   | _, _, .cons p ps, (s, ss), ⟨h, hs⟩ => by
@@ -519,7 +521,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem sound_sortedE {t : Ty} {c : Code L t} (hw : t.within tb = true) :
     Sound tb (fun x => Code.sorted? t c = some x) (Code.sortedE t c) :=
@@ -632,17 +634,17 @@ theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x
 
 end
 
-theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × StructureFreeSite Γ t}
+theorem sitesOf_mono {S S' : List (AnySite T)} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ t}
     (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
   mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
 
-structure Covers (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) : Prop where
+structure Covers (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) : Prop where
   sorted : SortedLayout L
   sites : ∀ s ∈ P, (Ty.tuple s.1).within tb = true
   requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds sh.key.fields = true →
     (Ty.tuple sh.key.fields).isStructureFree = true → sh.key ∈ L.externals
 
-def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List AnySite) (H : List HandleSite) (w : SendSite) : Prop :=
+def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite) : Prop :=
   (∀ n r e i j, HandleSite.ownCommand n r e i j ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
       (Ty.tuple [i, .tuple s.1]).isStructureFree = true → OwnKey.command e n i j ⟨s.2.site, s.1⟩ ∈ L.owns) ∧
@@ -650,7 +652,7 @@ def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List AnySite) (H : List 
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
       (Ty.tuple [i, .tuple s.1]).isStructureFree = true → OwnKey.query e n i o ⟨s.2.site, s.1⟩ ∈ L.owns)
 
-theorem sitesIn_mono {w : SendSite} {P P' : List AnySite} (h : ∀ s ∈ P', s ∈ P) : ∀ s ∈ w.sitesIn P', s ∈ w.sitesIn P := by
+theorem sitesIn_mono {w : SendSite} {P P' : List (AnySite T)} (h : ∀ s ∈ P', s ∈ P) : ∀ s ∈ w.sitesIn P', s ∈ w.sitesIn P := by
   intro s hs
   unfold SendSite.sitesIn at hs ⊢
   split at hs <;> simp_all [List.mem_filter]
@@ -661,13 +663,13 @@ theorem handlesIn_mono {w : SendSite} {H H' : List HandleSite} (h : ∀ x ∈ H'
   unfold SendSite.handlesIn at hx ⊢
   split at hx <;> simp_all
 
-theorem sitesIn_sub {w : SendSite} {P : List AnySite} {s : AnySite} (h : s ∈ w.sitesIn P) : s ∈ P := by
+theorem sitesIn_sub {w : SendSite} {P : List (AnySite T)} {s : AnySite T} (h : s ∈ w.sitesIn P) : s ∈ P := by
   unfold SendSite.sitesIn at h
   split at h
   · exact (List.mem_filter.1 h).1
   · exact h
 
-theorem SendSite.Covered.mono {L : Layout} {P P' : List AnySite} {H H' : List HandleSite} {w : SendSite}
+theorem SendSite.Covered.mono {L : Layout} {P P' : List (AnySite T)} {H H' : List HandleSite} {w : SendSite}
     (hw : w.Covered L P H) (hP : ∀ s ∈ P', s ∈ P) (hH : ∀ x ∈ H', x ∈ H) : w.Covered L P' H' :=
   ⟨fun n r e i j hh s hs => hw.1 n r e i j (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs),
     fun n r e i o hh s hs => hw.2 n r e i o (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs)⟩
@@ -753,7 +755,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (payload : Term (L.sort 
 end
 
 section
-variable {P : List AnySite} {ds : List (String × ExternalDeclaredV)}
+variable {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
 
 theorem declared_command {n : HandleName} {i o j : Ty} (hd : Declares ds (.externalCommand n i o j)) :
     ∃ x pl, (x, DeclaredV.externalCommand n i o j pl) ∈ ds := by
@@ -812,7 +814,7 @@ theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {ens oa : Closu
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem closure_within (hC : Covers tb L P ds) {t : Ty} {c : ClosureCode} (h : ClosureOk P t c) :
     (Ty.tuple c.key.Γ).within tb = true := by
@@ -863,7 +865,7 @@ theorem pickCode_sound (hL : SortedLayout L) (lt : Term .int → Term .int → T
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem avail_date {u : TimeUnit} : Avail tb L (.point u) := ⟨rfl, fun _ => trivial⟩
 theorem avail_span : Avail tb L .span := ⟨rfl, fun _ => trivial⟩
@@ -881,7 +883,7 @@ macro "prim_within" : tactic => `(tactic| (
     implies_true, and_true, true_and, Unencodable.within, EncodeGap.within] at hw ⊢
   simp_all))
 
-def HandleOk (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (h : HandleSite) : Prop :=
+def HandleOk (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) (h : HandleSite) : Prop :=
   h ∈ H ∧ (h.kind.isExternal = true → Declares ds h)
 
 theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true)
@@ -1112,10 +1114,10 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
-theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G) (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
-    (args : Exprs G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
+theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G) (σ : Codes L Γ) (f : Expr T G Γ (.fn ps r))
+    (args : Exprs T G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
     (hargs : Sound tb (fun p => CodesOk tb L P ds H ps p.1) (encodes L gs args σ)) :
     Sound tb (fun p => CodeOk tb L P ds H r p.1) (encode L gs (.call f args) σ) := by
   unfold handleAt at hh
@@ -1200,7 +1202,7 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem lacks_of_avail {t : Ty} (ha : Avail tb L t) (hn : L.find? t = none) (hf : L.Has t → (L.find? t).isSome = true) :
     (lacks t).isLayout = false ∧ (lacks t).within tb = true := by
@@ -1209,7 +1211,7 @@ theorem lacks_of_avail {t : Ty} (ha : Avail tb L t) (hn : L.find? t = none) (hf 
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
-theorem ExprsAt.mem_tys {G Γ : List Ty} : {ts : List Ty} → (es : Exprs G Γ ts) → ∀ t ∈ ts, t ∈ ExprsAt.tys es
+theorem ExprsAt.mem_tys {G Γ : List Ty} : {ts : List Ty} → (es : Exprs T G Γ ts) → ∀ t ∈ ts, t ∈ ExprsAt.tys es
   | _, .nil, _, h => nomatch h
   | _, .cons e es, t, h => by
     cases h with
@@ -1228,16 +1230,16 @@ theorem codeOk_ite {r : Ty} {m : Term .bool} {a b c : Code L r} (h : Code.ite? r
       simp only [hx, hy, Option.bind_some] at h
       exact codeOk_ofSorted? h (avail_of_sorted? hx ha)
 
-variable {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G)
+variable {G : List Ty} (D : Defs T G) (gs : GlobalEncodings L G)
 
-def GlobsOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
-    (D : Defs G) (gs : GlobalEncodings L G) (is : List (AnyVar G)) : Prop :=
+def GlobsOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) {G : List Ty}
+    (D : Defs T G) (gs : GlobalEncodings L G) (is : List (AnyVar G)) : Prop :=
   ∀ {u : Ty} (w : Var G u), ⟨u, w⟩ ∈ is →
     (∀ h ∈ D.usesAt handlesC w, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w, x.Covered L P H) ∧
     ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w, h ∈ H') →
       Sound tb (fun p => CodeOk tb L P ds H' u p.1) (w.enc gs)
 
-theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps} {w : SendSite}
+theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T G Γ (.fn ps r)} {args : Exprs T G Γ ps} {w : SendSite}
     (h : sendAt D f args = some w) : sendPrim f = true ∧
       w = ⟨(args.globalCallAt? 0).map fun x => D.usesAt handlesC x.2, args.closeSiteAt? 2⟩ := by
   unfold sendAt at h
@@ -1245,7 +1247,7 @@ theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args 
   · cases h; exact ⟨by assumption, rfl⟩
   · cases h
 
-theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ t) {i : AnyVar G}
+theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr T G Γ t) {i : AnyVar G}
     (hi : n.globalCall? = some i) (hg : GlobsOk tb L P ds H D gs n.globals) (ha : Avail tb L t) :
     Sound tb (fun p => CodeOk tb L P ds (D.usesAt handlesC i.2) t p.1) (encode L gs n σ) := by
   unfold ExprAt.globalCall? at hi
@@ -1258,7 +1260,7 @@ theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ
     exact sound_bind (hf _ trivial ha) fun _ hr => hr
   · cases hi
 
-theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes L Γ) (oa : Expr G Γ (.dsl .closure [u])) {s : SiteId}
+theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes L Γ) (oa : Expr T G Γ (.dsl .closure [u])) {s : SiteId}
     (hs : oa.closeSite? = some s) : ∀ p, encode L gs oa σ = .ok p → (show ClosureCode from p.1).key.site = s := by
   unfold ExprAt.closeSite? at hs
   split at hs
@@ -1277,14 +1279,14 @@ theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes L Γ) (oa : Expr G Γ
       subst hp; rfl
   · cases hs
 
-theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite Γ t} (hx : x ∈ sitesOf P t)
+theorem sitesOf_filter {P : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ t} (hx : x ∈ sitesOf P t)
     (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.source.site == s)) t :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
-theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) : t ∈ ExprAt.tys e := by
+theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : t ∈ ExprAt.tys e := by
   cases e <;> simp [ExprAt.tys]
 
-theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr G Γ t} {es : Exprs G Γ ts} {σ : Codes L Γ}
+theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr T G Γ t} {es : Exprs T G Γ ts} {σ : Codes L Γ}
     {x : Codes L (t :: ts) × Term .bool} (h : encodes L gs (.cons e es) σ = .ok x) :
     ∃ a b, encode L gs e σ = .ok a ∧ encodes L gs es σ = .ok b ∧ x.1 = (a.1, b.1) := by
   simp only [encodes, bind, Except.bind] at h
@@ -1304,8 +1306,8 @@ theorem sound_and_ok {α : Type} {p q : α → Prop} {x : Except EncodeGap α} (
   | error => exact hp
   | ok a => exact ⟨hp, hq a rfl⟩
 
-theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
-    (args : Exprs G Γ ps) {w : SendSite} (hsa : sendAt D f args = some w) (hw : w.Covered L P H)
+theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : Codes L Γ) (f : Expr T G Γ (.fn ps r))
+    (args : Exprs T G Γ ps) {w : SendSite} (hsa : sendAt D f args = some w) (hw : w.Covered L P H)
     (hg : GlobsOk tb L P ds H D gs args.globals) (htys : ∀ u ∈ ExprsAt.tys args, Avail tb L u)
     (hargs : Sound tb (fun p => CodesOk tb L P ds H ps p.1) (encodes L gs args σ)) (hr : Avail tb L r) :
     Sound tb (fun p => CodeOk tb L P ds H r p.1) (encode L gs (.call f args) σ) := by
@@ -1411,25 +1413,25 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
         exact h1
   · cases hsp
 
-structure NodesOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
-    {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G) (c : {α : Type} → Visit G α → List α) : Prop where
+structure NodesOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+    {G : List Ty} (D : Defs T G) (gs : GlobalEncodings L G) (c : {α : Type} → Visit T G α → List α) : Prop where
   tys : ∀ u ∈ c tysV, Avail tb L u
   sites : ∀ s ∈ c (sitesV D), s ∈ P
   handles : ∀ h ∈ c handlesV, HandleOk ds H h
   sends : ∀ x ∈ c (sendsV D), x.Covered L P H
   globs : GlobsOk tb L P ds H D gs (c globalsV)
 
-theorem NodesOk.mono {D : Defs G} {gs : GlobalEncodings L G} {c c' : {α : Type} → Visit G α → List α} (h : NodesOk tb L P ds H D gs c)
-    (hs : ∀ {α : Type} (v : Visit G α), ∀ x ∈ c' v, x ∈ c v) : NodesOk tb L P ds H D gs c' :=
+theorem NodesOk.mono {D : Defs T G} {gs : GlobalEncodings L G} {c c' : {α : Type} → Visit T G α → List α} (h : NodesOk tb L P ds H D gs c)
+    (hs : ∀ {α : Type} (v : Visit T G α), ∀ x ∈ c' v, x ∈ c v) : NodesOk tb L P ds H D gs c' :=
   ⟨fun u hu => h.tys u (hs _ u hu), fun x hx => h.sites x (hs _ x hx), fun x hx => h.handles x (hs _ x hx),
     fun x hx => h.sends x (hs _ x hx), fun w hw => h.globs w (hs _ _ hw)⟩
 
-theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr G Γ t} (h : NodesOk tb L P ds H D gs (ExprAt.collect · e)) :
+theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr T G Γ t} (h : NodesOk tb L P ds H D gs (ExprAt.collect · e)) :
     Avail tb L t :=
   h.tys t (ExprAt.tys_head e)
 
 mutual
-theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ →
+theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr T G Γ t) → (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ →
     NodesOk tb L P ds H D gs (ExprAt.collect · e) → Sound tb (fun p => CodeOk tb L P ds H t p.1) (encode L gs e σ)
   | _, _, .int _, _, _, _ => avail_int
   | _, _, .str s, _, _, _ => avail_str
@@ -1445,7 +1447,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       fun _ _ => sound_bind (sound_need_unencodable
         (Ty.within_tuple.2 (Ty.within_get (Ty.within_adt.1 hU.own.within).2.2 v))) fun _ _ => ?_
     exact sound_bind (adtCtor_sound (hU.tys _ (by simp)) _ _) fun _ _ => hU.tys _ (by simp)
-  | _, _, @ExprAt.field _ _ _ i args vs ft _ k _ e _, σ, hσ, hU => by
+  | _, _, @ExprAt.field _ _ _ _ i args vs ft _ k _ e _, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
@@ -1455,14 +1457,14 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     · exact sound_bind (sound_need_unencodable hU.own.within) fun _ hc =>
         codeOk_ofSorted? (hc) (hU.tys _ (by simp))
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
-  | _, _, @ExprAt.index _ _ _ ts e k _, σ, hσ, hU => by
+  | _, _, @ExprAt.index _ _ _ _ ts e k _, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ =>
       sound_bind (sound_need_unencodable hU.own.within) fun _ hc => codeOk_ofSorted? (hc) (hU.tys _ (by simp))
-  | _, _, @ExprAt.update _ _ _ i args fs e p _, σ, hσ, hU => by
+  | _, _, @ExprAt.update _ _ _ _ i args fs e p _, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
@@ -1544,7 +1546,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       hU.sends _ (by simp [hp'])
     exact sound_bind (primCode_sound hC p pl.lit args hp (fun x hx => hU.handles x (by simp_all)) hany hU.own.within)
       fun _ hc => codeOk_placed hc
-  | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, hU => by
+  | _, _, @ExprAt.close _ _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_
     refine sound_bind (encodes_sound hC env σ hσ (hU.mono fun _ _ hx => by simp [hx]))
@@ -1552,7 +1554,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
         (hU.tys u (by simp [ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_
     exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩
   | _, _, .closeRequest .., _, _, _ => ⟨rfl, rfl⟩
-theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes L Γ) →
+theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs T G Γ ts) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ExprsAt.collect · es) → Sound tb (fun p => CodesOk tb L P ds H ts p.1) (encodes L gs es σ)
   | _, _, .nil, _, _, _ => trivial
   | _, _, .cons e es, σ, hσ, hU => by
@@ -1560,7 +1562,7 @@ theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ h1 => sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ h2 => ⟨h1, h2⟩
-theorem encodeItems_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → (σ : Codes L Γ) →
+theorem encodeItems_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items T G Γ t) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ItemsAt.collect · es) → Sound tb (fun _ => True) (encodeItems L gs es σ)
   | _, _, .nil, _, _, _ => trivial
   | _, _, .cons e es, σ, hσ, hU => by
@@ -1568,7 +1570,7 @@ theorem encodeItems_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} 
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind (encodeItems_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => trivial
-theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes L Γ) →
+theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch T G Γ ts) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (PatchAt.collect · p) → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
     Sound tb (fun _ => True) (encodePatch L gs p σ d x j)
   | _, _, .nil, _, _, _, _, _, _ => trivial
@@ -1583,7 +1585,7 @@ theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : Lis
       fun _ _ => sound_bind (sound_sortedE he.own.within) fun _ _ =>
         sound_bind (encodePatch_sound hC rest σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _)
         fun _ _ => trivial
-theorem encodeClauses_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
+theorem encodeClauses_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses T G Γ t r sh ne) →
     (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ → (s : Code L t) → CodeOk tb L P ds H t s →
     NodesOk tb L P ds H D gs (ClausesAt.collect · cs) → Sound tb (fun o => ∀ p, o = some p → CodeOk tb L P ds H r p.1) (encodeClauses L gs cs σ s)
   | _, _, _, _, _, .nil, _, _, _, _, _ => fun _ h => nomatch h
@@ -1618,9 +1620,9 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
-theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : Defs G) → {t : Ty} → {K : List HandleSite} →
+theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : Defs T G) → {t : Ty} → {K : List HandleSite} →
     (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail tb L u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
     (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) →
     Sound tb (fun p => CodeOk tb L P ds K t p.1) (v.enc (defs.encode L))
@@ -1643,11 +1645,11 @@ theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : De
     simp only [Defs.usesAt, Defs.uses, Var.entry_there] at ht hs hh hw
     exact Defs.encode_sound hC defs v ht hs hh hw
 
-def UsesOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G Γ : List Ty}
-    {t : Ty} (D : Defs G) (e : Expr G Γ t) : Prop :=
+def UsesOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) {G Γ : List Ty}
+    {t : Ty} (D : Defs T G) (e : Expr T G Γ t) : Prop :=
   (∀ u ∈ e.uses tysC D, Avail tb L u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
 
-theorem globs_of_uses (hC : Covers tb L P ds) {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t}
+theorem globs_of_uses (hC : Covers tb L P ds) {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t}
     (hu : UsesOk tb L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) :
     GlobsOk tb L P ds H D (D.encode L) e.globals :=
   fun w hi => ⟨fun h hm => hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),

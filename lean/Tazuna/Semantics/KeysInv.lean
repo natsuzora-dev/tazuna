@@ -3,32 +3,34 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
 
-section
-variable (T : List TypeDecl) {d e : Ty}
+variable {T : List TypeDecl}
 
-theorem instancesOk_iff_keys (m : MachineV d e) (insts : List (Step.Instance m)) :
+section
+variable {d e : Ty}
+
+theorem instancesOk_iff_keys (m : MachineV T d e) (insts : List (Step.Instance m)) :
     InstancesOk m insts ↔ (insts.map (·.key)).Pairwise (fun a b => (Ty.cmp m.key a b).isLE = true) := by
   unfold InstancesOk keyLE
   simp only [List.pairwise_map]
 
-theorem instancesOk_keys (m : MachineV d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key))
+theorem instancesOk_keys (m : MachineV T d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key))
     (hl : InstancesOk m l) : InstancesOk m l' := by
   rw [instancesOk_iff_keys] at hl ⊢; rw [h]; exact hl
 
-theorem instancesOk_of_lt (m : MachineV d e) {insts : List (Step.Instance m)}
+theorem instancesOk_of_lt (m : MachineV T d e) {insts : List (Step.Instance m)}
     (h : (insts.map (·.key)).Pairwise fun a b => Ty.cmp m.key a b = .lt) : InstancesOk m insts := by
   rw [instancesOk_iff_keys]
   exact h.imp fun h => by simp [h]
 
-def MachineV.keysAt (m : MachineV d e) (data : d.den0) : List m.key.den0 :=
+def MachineV.keysAt (m : MachineV T d e) (data : d.den0) : List m.key.den0 :=
   Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (data, ())))
 
-theorem erls_of_keys (m : MachineV d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key)) :
+theorem erls_of_keys (m : MachineV T d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key)) :
     l'.map (fun i => Ty.erl m.key i.key) = l.map (fun i => Ty.erl m.key i.key) := by
   have := congrArg (List.map (Ty.erl m.key)) h
   simpa [List.map_map, Function.comp_def] using this
 
-theorem machineStep_ok (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV d e) (ho : m.key.ordered = true)
+theorem machineStep_ok (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV T d e) (ho : m.key.ordered = true)
     (insts : Step.Instances m) : InstancesOk m (Step.machineStep data now ev m insts).1.1 := by
   apply instancesOk_of_lt m
   simp only [Step.machineStep, List.map_map]
@@ -37,7 +39,7 @@ theorem machineStep_ok (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV d
   simp only [Function.comp_def, Ty.cmp] at hab ⊢
   rw [Step.reactKey_fst_key, Step.reactKey_fst_key]; exact hab
 
-theorem machineStep_erls (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV d e)
+theorem machineStep_erls (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV T d e)
     (insts : Step.Instances m) :
     (Step.machineStep data now ev m insts).1.1.map (fun i => Ty.erl m.key i.key) =
       (m.keysAt data).map (Ty.erl m.key) := by
@@ -47,7 +49,7 @@ end
 
 namespace Step
 
-variable (T : List TypeDecl) {v : ServiceV}
+variable {v : ServiceV T}
 
 def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered = true ∧ InstancesOk sm.1 sm.2.1 ∧
   sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt s.data).map (Ty.erl sm.1.key)
@@ -64,16 +66,16 @@ theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered = true)
   refine ⟨hord m hm, .nil, ?_⟩
   simp [State.init, MachineV.keysAt, hidle m hm, dedupBy, Ty.sortBy]
 
-theorem start_keeps : (a : Acc v) → (reqs : List (Requester × RequestV v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) →
+theorem start_keeps : (a : Acc v) → (reqs : List (Requester × RequestV T v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) →
     (start a reqs hok).state.data = a.state.data ∧ (start a reqs hok).state.machines = a.state.machines
   | _, [], _ => ⟨rfl, rfl⟩
   | a, (_, .external _) :: reqs, _ => start_keeps (a.request _ _ _) reqs _
   | _, (_, .own _) :: reqs, _ => start_keeps _ reqs _
 
-theorem start_data (a : Acc v) (reqs : List (Requester × RequestV v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
+theorem start_data (a : Acc v) (reqs : List (Requester × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
     (start a reqs hok).state.data = a.state.data := (start_keeps a reqs hok).1
 
-theorem start_machines (a : Acc v) (reqs : List (Requester × RequestV v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
+theorem start_machines (a : Acc v) (reqs : List (Requester × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
     (start a reqs hok).state.machines = a.state.machines := (start_keeps a reqs hok).2
 
 theorem react_keys (s : State v) (ev : v.event.den0) (hs : KeysOk s) : KeysOk (react s ev).1 := by
@@ -90,7 +92,7 @@ theorem applyEvents_keys [Runnable v] : (events : List v.event.den0) →
     rw [applyEvents_cons]
     exact applyEvents_keys events _ ((react_keys a.state ev ha).congr (start_machines _ _ _) (start_data _ _ _))
 
-theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) {side : Side} (x : CommandEntry v.data v.event side)
+theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) {side : Side} (x : CommandEntry T v.data v.event side)
     (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : KeysOk a'.state := by
   rcases execCommand_acc a x cx h a' ha' with rfl | ⟨_, rfl⟩
@@ -99,7 +101,7 @@ theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) {side : 
 
 theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (req : OwnSend v) {a' : Acc v}
     (h : runOwn a req = .ok a') : KeysOk a'.state := by
-  have hcmd : ∀ (x : OwnCommandV v.data v.event) payload onResponse {a' : Acc v},
+  have hcmd : ∀ (x : OwnCommandV T v.data v.event) payload onResponse {a' : Acc v},
       runCommand a x payload onResponse = .ok a' → KeysOk a'.state := by
     intro x payload onResponse a' h
     simp only [runCommand, bind, Except.bind] at h
@@ -112,7 +114,7 @@ theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (req : OwnSen
       split at h
       · cases h; exact applyEvents_keys _ _ (hk _ (.inl rfl))
       · cases h; exact applyEvents_keys _ _ (hk _ (.inr ⟨_, rfl⟩))
-  have hqry : ∀ (x : OwnQueryV v.data) payload onResponse {a' : Acc v},
+  have hqry : ∀ (x : OwnQueryV T v.data) payload onResponse {a' : Acc v},
       runQuery a x payload onResponse = .ok a' → KeysOk a'.state := by
     intro x payload onResponse a' h
     simp only [runQuery] at h
@@ -136,7 +138,7 @@ theorem finish_keys [Runnable v] (s0 : State v) (hs : KeysOk s0) (a0 : Acc v) (h
     · exact settle_keeps (fun a => KeysOk a.state)
         (fun a req rest _ ha b h => runOwn_keys { a with own := rest } ha req h) _ a0 ha0 _ ha
 
-theorem fire_keys (s : State v) (hs : KeysOk s) (t : Option (TimerRef v)) {r : State v × List (Requester × RequestV v.event)} :
+theorem fire_keys (s : State v) (hs : KeysOk s) (t : Option (TimerRef v)) {r : State v × List (Requester × RequestV T v.event)} :
     fire s t = some r → KeysOk r.1 := by
   intro h
   match t, h with
@@ -153,7 +155,7 @@ end Step
 
 open Step
 
-theorem Step.begins_keys {v : ServiceV} [Runnable v] {s : State v} (hs : KeysOk s) {x : Input v} {a : Acc v}
+theorem Step.begins_keys {v : ServiceV T} [Runnable v] {s : State v} (hs : KeysOk s) {x : Input v} {a : Acc v}
     (h : begins s x = some a) : KeysOk a.state := by
   have hi := begins_inv h
   cases x with
@@ -173,12 +175,12 @@ theorem Step.begins_keys {v : ServiceV} [Runnable v] {s : State v} (hs : KeysOk 
     exact (fire_keys s hs (some t) hf).congr (start_machines { state := s' } reqs _)
       (start_data { state := s' } reqs _)
 
-theorem step_keys {v : ServiceV} [Runnable v] (s : State v) (hs : KeysOk s) (i : Input v) :
+theorem step_keys {v : ServiceV T} [Runnable v] (s : State v) (hs : KeysOk s) (i : Input v) :
     KeysOk (step v s i).state :=
   step_keeps (KeysOk) hs hs fun s0 e h0 hb =>
     finish_keys s0 h0 e (Step.begins_keys hs (begins_of_cascade hb))
 
-theorem run_keys {v : ServiceV} [Runnable v] :
+theorem run_keys {v : ServiceV T} [Runnable v] :
     (s : State v) → KeysOk s → (is : List (Input v)) → KeysOk (run v s is).1
   | _, hs, [] => hs
   | s, hs, i :: is => run_keys _ (step_keys s hs i) is

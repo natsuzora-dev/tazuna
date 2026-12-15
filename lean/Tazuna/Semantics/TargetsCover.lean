@@ -4,6 +4,8 @@ import Tazuna.Semantics.Emits
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 open Step
 
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`: an origin
@@ -17,7 +19,7 @@ constructor of its rejection type and its invalid targets; per query its resolve
 event per variant a step can write (`writtenVariants`); a request per external command or query some requester can send
 (`shapes`), once however many requesters can. Targets are responses to request lines, so a request only the service
 sends has none. -/
-def targets (P : List AnySite) (v : ServiceV) (rules : RuleNames) : List BehaviorTarget :=
+def targets (P : List (AnySite T)) (v : ServiceV T) (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
     .accepted x.name :: (variantsOf x.rejection).map (.rejected x.name) ++
       invalidTargets rules .command x.name v.caller x.callers.1) ++
@@ -40,7 +42,7 @@ theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : Str
   simp only [invalidTargets]
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
-theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
+theorem classes_covered {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
     (x : Input v) : ∀ c ∈ classes v x (step v s x), c ∈ targets P v rules := by
   intro c hc
@@ -123,7 +125,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
     rw [← hl]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
-theorem targets_cover {P : List AnySite} {v : ServiceV} [Runnable v]
+theorem targets_cover {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     (chk : Ir.Checked P v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
     ∀ c ∈ classes v x (step v s x), c ∈ targets P v (ruleNamesOf v) :=
   classes_covered chk.sites chk.reach (rulesListed_ofIr v) hs x

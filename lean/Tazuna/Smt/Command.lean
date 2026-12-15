@@ -2,21 +2,23 @@ import Tazuna.Smt.RuleCode
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-structure CommandCode (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry d e s) where
+structure CommandCode (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) where
   validates : RulesCode L x.payload
   decide : Code L (Ty.fn [s.commandContext d x.payload] (Ty.result (.list e) x.rejection))
   ensures : RulesCode L (s.after d x.payload)
 
-structure CommandStructureFree {d e : Ty} {s : Side} (x : CommandEntry d e s) : Prop where
+structure CommandStructureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop where
   data : d.isStructureFree = true
   event : e.isStructureFree = true
   payload : x.payload.isStructureFree = true
   rejection : x.rejection.isStructureFree = true
   context : (s.commandContext d x.payload).isStructureFree = true
 
-theorem _root_.Tazuna.Ir.CommandEntry.structureFree {d e : Ty} {s : Side} (x : CommandEntry d e s) :
+theorem _root_.Tazuna.Ir.CommandEntry.structureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) :
     CommandStructureFree x := by
   have h := x.decide.ht
   cases s <;>
@@ -26,14 +28,14 @@ theorem _root_.Tazuna.Ir.CommandEntry.structureFree {d e : Ty} {s : Side} (x : C
   simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.isStructureFree,
     Ty.isStructureFreess, Ty.isStructureFreeFields]
 
-theorem _root_.Tazuna.Ir.CommandEntry.caller_isStructureFree {d e c : Ty} (x : CommandV d e c) :
+theorem _root_.Tazuna.Ir.CommandEntry.caller_isStructureFree {d e c : Ty} (x : CommandV T d e c) :
     c.isStructureFree = true := by
   have h := x.structureFree.context
   simp_all [Side.commandContext, Ty.commandContext, Ty.isStructureFree, Ty.isStructureFreess,
     Ty.isStructureFreeFields]
 
 section
-variable {d e : Ty} {s : Side} {x : CommandEntry d e s} (hd : CommandStructureFree x)
+variable {d e : Ty} {s : Side} {x : CommandEntry T d e s} (hd : CommandStructureFree x)
 include hd
 
 theorem CommandStructureFree.contextArgs : (Ty.tuple [s.commandContext d x.payload]).isStructureFree = true := by
@@ -50,19 +52,19 @@ theorem CommandStructureFree.after : (s.after d x.payload).isStructureFree = tru
 
 end
 
-structure CommandCode.Rel (M : SolverModel) (L : Layout) {d e : Ty} {s : Side} {x : CommandEntry d e s}
+structure CommandCode.Rel (M : SolverModel) (L : Layout) {d e : Ty} {s : Side} {x : CommandEntry T d e s}
     (cc : CommandCode L x) : Prop where
   validates : RulesCode.Rel M L x.validates cc.validates
-  decide : Smt.Rel M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide
+  decide : Smt.Rel (T := T) M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide
   ensures : RulesCode.Rel M L x.ensures cc.ensures
 
-def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry d e s) : Except EncodeGap (CommandCode L x × Term .bool) := do
+def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Except EncodeGap (CommandCode L x × Term .bool) := do
   let (a, c1) ← RuleV.codes L x.validates
   let (dx, c2) ← x.decide.code L
   let (n, c3) ← RuleV.codes L x.ensures
   pure (⟨a, dx, n⟩, andT c1 (andT c2 c3))
 
-theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry d e s}
+theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry T d e s}
     {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -75,7 +77,7 @@ theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} 
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem commandCode_exact {d e : Ty} {s : Side} {x : CommandEntry d e s} {cc : CommandCode L x} {cx : Term .bool}
+theorem commandCode_exact {d e : Ty} {s : Side} {x : CommandEntry T d e s} {cc : CommandCode L x} {cx : Term .bool}
     (h : CommandCode.of L x = .ok (cc, cx)) :
     Holds M cx ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h

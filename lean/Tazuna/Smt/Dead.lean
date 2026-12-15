@@ -4,16 +4,18 @@ import Tazuna.Smt.Cone
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
 
 def SymInput.silent : SymInput L v shs n → Bool
   | .query .. => true
   | _ => false
 
-def mayShow (P : List AnySite) : BehaviorTarget → SymInput L v shs n → Bool
+def mayShow (P : List (AnySite T)) : BehaviorTarget → SymInput L v shs n → Bool
   | .event V, inp => !inp.silent && match eventDecl v with
     | some i => match inp.evs P i, v.event with
       | some ns, .adt _ _ vs => ns.any fun k => variantName vs k == V
@@ -27,15 +29,15 @@ def mayShow (P : List AnySite) : BehaviorTarget → SymInput L v shs n → Bool
 end
 
 section
-variable (L : Layout) {P : List AnySite} {v : ServiceV} (g : BehaviorTarget)
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
 
-def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
+def showsAsk (P : List (AnySite T)) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
   if mayShow P g inp then
     let hit := kindHitT L g inp a.t.out
     if hit.isFalse then none else some (a.ask hit)
   else none
 
-def ShowsObligation (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (F : Prop)
+def ShowsObligation (P : List (AnySite T)) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) :
     Prop :=
   BoundObligation L P v senv coded F inp ∧
@@ -44,7 +46,7 @@ def ShowsObligation (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (cod
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {v : ServiceV} {P : List AnySite}
+variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
 
 theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).payload.den0) :
@@ -66,7 +68,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false)
     cases g <;> simp_all [BehaviorTarget.byQuery]
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : SolverModel} {L : Layout} {P : List AnySite}
+variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
 theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isStructureFree = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
@@ -78,7 +80,7 @@ theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = tr
     rw [hs]; exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 
-theorem mayShow_sound [Runnable v] {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
+theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {inp : SymInput L v shs n}
     (h : mayShow P g inp = false) {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits v g x (step v s x) := by
   have hed : v.event.isStructureFree = true := by

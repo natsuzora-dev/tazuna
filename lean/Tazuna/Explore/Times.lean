@@ -2,10 +2,12 @@ import Tazuna.Semantics.Rules
 
 namespace Tazuna.Ir
 
-def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
+variable {T : List TypeDecl}
+
+def Defs.namedIds {G : List Ty} (defs : Defs T G) : List Str :=
   ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
 
-def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
+def Defs.spans {G : List Ty} (defs : Defs T G) : List Int :=
   (((defs.stepPrimUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
     | .call .durationAdd [.span l, .span r] _ => some (l + r)
     | .call p (.lit (.int n) :: _) _ => p.spanUnit.map (n * ·)

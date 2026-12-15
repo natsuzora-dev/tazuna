@@ -5,6 +5,8 @@ import Tazuna.Semantics.StepSame
 
 namespace Tazuna.Trace
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 section Trees
@@ -397,7 +399,7 @@ theorem PartialBinding.wire_good {ns : PartialBinding} (h : ns.Good) (n : Nat) :
 end PartialBinding
 
 section Out
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
 structure OutNames (b b' : PartialBinding) (K : List Key) : Prop where
   sub : b.Sub b'
@@ -482,7 +484,7 @@ theorem enc_value {ns : PartialBinding} (hg : ns.Good) {t : Ty} (he : t.encodes 
 end Out
 
 section OutLines
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem wireVal_rel_inv {R : ValRen} {t : Ty} {x : t.den0} {w : WireVal} (h : WireVal.Rel R ⟨t, x⟩ w) :
     ∃ y, w = ⟨t, y⟩ ∧ Ty.rel0 R t x y := by
@@ -650,9 +652,9 @@ theorem writeAll_reads {α γ : Type} {p : α → Prop} {f : PartialBinding → 
 end OutLines
 
 section Finish
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
-theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV} {R : Renaming} {now now' : Int} {x x' : Input v}
+theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV T} {R : Renaming} {now now' : Int} {x x' : Input v}
     (h : Input.Renaming R now now' x x') :
     x.wraps = x'.wraps := by
   cases h <;> rfl
@@ -765,7 +767,7 @@ theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx
 end Finish
 
 section InLine
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {input : Input v} {inLine : Line}
     {responseTo : Option String} {hwr : (step v run.state input).Writes responseTo} {w' : Recording v}
@@ -845,15 +847,15 @@ theorem nodup_get_inj {α β : Type} {f : α → β} {xs : List α} (h : (xs.map
 end InLine
 
 section Response
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
-theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P v) {t : Ty}
+theorem wire_ordered {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.ordered = true ∧ t.comparable = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
-theorem inv_out [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
+theorem inv_out [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
@@ -905,7 +907,7 @@ theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} 
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
     exact ⟨y, fun b hb => by simp only [decResponse, hb, hy], hs, ids_iff hw hs⟩
 
-theorem request_types {R : ValRen} {e : Ty} {a b : ExternalRequestV e} (h : ExternalRequestV.Rel R a b) :
+theorem request_types {R : ValRen} {e : Ty} {a b : ExternalRequestV T e} (h : ExternalRequestV.Rel R a b) :
     b.result = a.result ∧ b.rejection = a.rejection := by
   cases h; exact ⟨rfl, rfl⟩
 
@@ -928,7 +930,7 @@ theorem noResponse [Runnable v] (s : State v) (x : Input v) (hc : ∀ i c y, x �
 end Response
 
 section InLineReads
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {v : ServiceV T} {P : List (AnySite T)}
 
 theorem enc_eq {b b1 : PartialBinding} {t : Ty} {he : t.encodes = true} {x : t.den0} {c : Wire}
     (h : b.enc he x = (b1, c)) : b1 = b.bind (idsOf t x) ∧ enc b1.idName t x = some c := by
@@ -1099,9 +1101,9 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
 end InLineReads
 
 section Sim
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {v : ServiceV T} {P : List (AnySite T)}
 
-structure Sim (P : List AnySite) (w : Recording v) (s : State v) (seen : List IdV) : Prop where
+structure Sim (P : List (AnySite T)) (w : Recording v) (s : State v) (seen : List IdV) : Prop where
   good : w.names.Good
   same : StateSame w.state s
   inv : PendingInv P w.state
@@ -1198,9 +1200,8 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Re
 end Sim
 
 section Recording
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {v : ServiceV T} {P : List (AnySite T)}
 
-variable (T) in
 def knownRun [Runnable v] : List IdV → State v → List (Input v) → Bool
   | _, _, [] => true
   | seen, s, x :: xs => (x.ids).all (fun
@@ -1369,19 +1370,19 @@ theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs :
 
 end Recording
 
-theorem replayAt_iff {P : List AnySite} {v : ServiceV} [Runnable v]
+theorem replayAt_iff {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     (chk : Ir.Checked P v) (tryLimit : Nat) (lines : List (Nat × Line)) (h : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :
     replayAt v tryLimit lines = .passed ↔ Reads v (State.init v) {} lines :=
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ tryLimit lines (Reads.responded v) h
 
-theorem replayAt_fault {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Ir.Checked P v) {tryLimit m : Nat} {f : Fault}
+theorem replayAt_fault {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Ir.Checked P v) {tryLimit m : Nat} {f : Fault}
     {lines : List (Nat × Line)} (h : replayAt v tryLimit lines = .fault m f) :
     ∃ pre post, lines = pre ++ post ∧ FaultReads v f (State.init v) {} pre :=
   readFrom_fault_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ h
 
-theorem replayAt_of_faultReads {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Ir.Checked P v) {f : Fault}
+theorem replayAt_of_faultReads {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Ir.Checked P v) {f : Fault}
     {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f (State.init v) {} lines)
     (hn : unresponded lines = some n) (tryLimit : Nat) (ht : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :
     ∃ f', replayAt v tryLimit lines = .fault n f' :=

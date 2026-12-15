@@ -14,21 +14,23 @@ import Tazuna.Smt.Encodes
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
 
 /-- What explore tries of the service in the scope `sc`. -/
-def triesOf (c : CheckedSpec) (sc : ScopeV Nat) (v : ServiceV) : Explore.Tries :=
+def triesOf (c : CheckedSpec T) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
   { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := Explore.kindLimits v }
 
 /-- A checked service at a model's bounds, whose encodings all have terms. -/
-structure CheckedService (c : CheckedSpec) where
-  v : ServiceV
+structure CheckedService (c : CheckedSpec T) where
+  v : ServiceV T
   /-- Its place among the spec's services, which names its questions in the answer cache whatever `--only` keeps. -/
   place : Nat
   mem : v ∈ c.spec.services
-  b : BoundsV Nat v.data
+  b : BoundsV T Nat v.data
   /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
   L_eq : L = Layout.ofService c.keys v b
@@ -39,26 +41,26 @@ structure CheckedService (c : CheckedSpec) where
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L v = true
 
-instance {c : CheckedSpec} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
+instance {c : CheckedSpec T} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
-def serviceEnvOf {L : Layout} {P : List AnySite} {v : ServiceV} {tys : TermTys v}
+def serviceEnvOf {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {tys : TermTys v}
     (h : ∃ senv, ServiceEnv.of L P v tys (shapes v) = .ok senv) : ServiceEnv L P v (shapes v) :=
   match e : ServiceEnv.of L P v tys (shapes v) with
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
-theorem CheckedService.coded {c : CheckedSpec} (s : CheckedService c) : StateCoded s.L s.v :=
+theorem CheckedService.coded {c : CheckedSpec T} (s : CheckedService c) : StateCoded s.L s.v :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem)
 
-theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
+theorem CheckedService.initHolds {c : CheckedSpec T} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
   Step.invariants_init (c.checked s.v s.mem).initHolds
 
-theorem CheckedService.callerStructureFree {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isStructureFree = true :=
+theorem CheckedService.callerStructureFree {c : CheckedSpec T} (s : CheckedService c) : s.v.caller.isStructureFree = true :=
   (c.checked s.v s.mem).callerStructureFree
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
 
 def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
@@ -102,11 +104,11 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
-def responseStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
     InputStep :=
-  let base (sh : PendingShape e) : String × String × String × String :=
+  let base (sh : PendingShape T e) : String × String × String × String :=
     (sh.external, sh.name, requesterText sh.requester, sh.onResponse.site.label)
-  let dig (sh : PendingShape e) : String := sh.onResponse.site.digest
+  let dig (sh : PendingShape T e) : String := sh.onResponse.site.digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
@@ -161,7 +163,7 @@ theorem typeName_isSome {ks : Array DeclKey} {scope : List Nat} (hs : ∀ j ∈ 
   obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (mapM_isSome_of (f := (ks[·]?)) scope fun j hj => by simp [hs j hj])
   simp [typeName, hi, hds]
 
-def foundTrace {P : List AnySite} {v : ServiceV} [Runnable v]
+def foundTrace {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun (State.init v) xs then
     if knownRun [] (State.init v) xs then .ok (traceOf chk xs hnf)
@@ -171,7 +173,7 @@ def foundTrace {P : List AnySite} {v : ServiceV} [Runnable v]
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
-theorem foundTrace_reads {P : List AnySite} {v : ServiceV} [Runnable v]
+theorem foundTrace_reads {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     {chk : Ir.Checked P v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads v (State.init v) {} tr.numbered := by
   unfold foundTrace at h
@@ -190,7 +192,7 @@ def linePath (p : System.FilePath) : String :=
   "/".intercalate p.components
 
 section
-variable (v : ServiceV) (g : BehaviorTarget)
+variable (v : ServiceV T) (g : BehaviorTarget)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
 run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
@@ -201,12 +203,12 @@ def lastHits [Runnable v] (xs : List (Input v)) : Bool :=
   | some x => (classes v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
-def reachTrace [Runnable v] {P : List AnySite} (chk : Checked P v) (xs : List (Input v)) :
+def reachTrace [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
   if lastHits v g xs then .ok tr else .error "misses the target"
 
-theorem reach_trace [Runnable v] {P : List AnySite} {chk : Checked P v} (hv : v.Equivariant)
+theorem reach_trace [Runnable v] {P : List (AnySite T)} {chk : Checked P v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace v g chk xs = .ok tr) :
     Reads v (State.init v) {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits v g x (step v (run v (State.init v) ys).1 x) := by
@@ -231,7 +233,7 @@ theorem reach_trace [Runnable v] {P : List AnySite} {chk : Checked P v} (hv : v.
 end
 
 section
-variable {v : ServiceV} {P : List AnySite} (chk : Ir.Checked P v)
+variable {v : ServiceV T} {P : List (AnySite T)} (chk : Ir.Checked P v)
 
 /-- The run on `ys` and then `x` as a trace, where `x`'s step faults: the lines of `ys`, then `x`'s line. It rests on
 a theorem (`faultTrace_reads`), not on replaying the trace: the run that writes the trace binds its names to the ids,

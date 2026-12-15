@@ -2,6 +2,8 @@ import Tazuna.Smt.EncodeRelThm
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
@@ -154,7 +156,7 @@ theorem pickCode_rel (lt : Term .int → Term .int → Term .bool) (wins : Int �
       (lt ta tb).denote M = .bool (wins a b))
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
-    {a : Ty} {xs : (Ty.bag a).den} {b : Term (L.sort (.bag a))} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den}
+    {a : Ty} {xs : (Ty.bag a).den T} {b : Term (L.sort (.bag a))} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den T}
     {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r : Term (L.sort (Ty.result a Ty.pickError))} {c : Term .bool} (h : pickCode L lt a b sf = .ok (r, c))
     (hc : Holds M c) :
     RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.denote M) := by
@@ -168,7 +170,7 @@ theorem pickCode_rel (lt : Term .int → Term .int → Term .bool) (wins : Int �
   obtain ⟨emI, h7, h⟩ := bind_ok.1 h
   obtain ⟨emT, h8, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  let key : a.den → Int := fun x => f (x, ())
+  let key : a.den T → Int := fun x => f (x, ())
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
   have hk : AlignedV M (EBag L a) (fun y v => v = .int (key y)) _ _ sv ys :=
     slotTerms_aligned (r := .int) hf (fun y => (y, ())) eBag_rels hS hh h2 hc
@@ -272,7 +274,7 @@ theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.payload)} {ans : List (Σ 
   rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
 theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
-    (h : primCode L p pl.lit args hp = .ok s) : Rel M L (p.ty.inst args) (p.den pl args hp) s := by
+    (h : primCode L p pl.lit args hp = .ok s) : Rel M L (p.ty.inst args) (p.den T pl args hp) s := by
   cases p
   case length =>
     simp only [primCode] at h; cases h
@@ -403,10 +405,10 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨terr, h5, hr⟩ := map_ok.1 hr
     cases hr
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
-    change RelV L (Ty.result _ _) (match lookupBy (Ty.deq _) key tb.1 with
+    change RelV L (Ty.result _ _) (match lookupBy (Ty.deq T _) key tb.1 with
       | some v => Ty.ok v
       | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit tok terr).denote M)
-    cases hl : lookupBy (Ty.deq _) key tb.1 with
+    cases hl : lookupBy (Ty.deq T _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
@@ -428,10 +430,10 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨err, h6, hr⟩ := map_ok.1 hr
     cases hr
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
-    change RelV L (Ty.result _ _) (match lookupBy (Ty.deq _) key tb.1 with
+    change RelV L (Ty.result _ _) (match lookupBy (Ty.deq T _) key tb.1 with
       | some v => next (v, ())
       | none => Ty.error rej) ((Term.ite hit v err).denote M)
-    cases hl : lookupBy (Ty.deq _) key tb.1 with
+    cases hl : lookupBy (Ty.deq T _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
@@ -725,7 +727,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨dp, h3, hr⟩ := bind_ok.1 hr
     obtain ⟨S0, h4, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    have heq := eqFn_ok (M := M) _ h2
+    have heq := eqFn_ok (T := T) (M := M) _ h2
     obtain ⟨m, hdp⟩ := tupleD_ok h3
     simp only [emptySlots] at h4
     obtain ⟨dx, -, h4⟩ := bind_ok.1 h4
@@ -745,7 +747,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     cases pure_ok.1 hr
     have hxt := (rel_sorted? (need_ok.1 h3) x).1 hx
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
-    have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map
+    have ha : Aligned M (EBag L _) (fun y => Ty.deq T _ x y) _ _ sv ys := aligned_map
         (fun (xs : SlotItems [L.sort _]) => eq xt xs.1) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs

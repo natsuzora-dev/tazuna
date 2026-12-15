@@ -4,16 +4,18 @@ import Tazuna.Smt.ServiceCode
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable (L : Layout) {P : List AnySite}
+variable (L : Layout) {P : List (AnySite T)}
 
 def encodeInvariants {d : Ty} (hd : d.termCoded = true) (inv : RulesCode L d)
     (data : Term (L.sort d)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
   inv.apply (Code.ofSorted d data hd)
 
-def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV d e)) → (data : Term (L.sort d)) →
+def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)) → (data : Term (L.sort d)) →
     Except EncodeGap (Term .bool)
   | [], _ => pure tt
   | m :: ms, data => do
@@ -23,22 +25,22 @@ def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV d e)) 
 
 end
 
-def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV d e)) (dat : d.den0) : Prop :=
+def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV T d e)) (dat : d.den0) : Prop :=
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (dat, ())
 
 section
-variable {L : Layout} {P : List AnySite} {M : SolverModel}
+variable {L : Layout} {P : List (AnySite T)} {M : SolverModel}
 
-theorem invariants_rel {d : Ty} (rs : List (RuleV d)) (hd : d.isStructureFree = true) {inv : RulesCode L d}
+theorem invariants_rel {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree = true) {inv : RulesCode L d}
     (hinv : RulesCode.Rel M L rs inv) (dat : d.den0) {data : Term (L.sort d)}
-    (hdata : RelV L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
+    (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
     {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (rulesAt rs dat) :=
   RulesCode.apply_broken hd dat ((rel_ofSorted _).2 hdata) hinv henc hc
 
 theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree = true) (dat : d.den0) {data : Term (L.sort d)}
-    (hdata : RelV L d (Ty.up _ hd dat) (data.denote M)) {hdT : d.termCoded = true} :
-    (ms : List (MachineV d e)) → {c : Term .bool} → instFitsT L hdT ms data = .ok c →
+    (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {hdT : d.termCoded = true} :
+    (ms : List (MachineV T d e)) → {c : Term .bool} → instFitsT L hdT ms data = .ok c →
       (Holds M c ↔ instFitsAt L.count ms dat)
   | [], _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
   | m :: ms, _, henc => by
@@ -58,9 +60,9 @@ theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree = true) (dat : d.den0
     · exact (m.instances.app_exact h1 (e1.2 hf1) (by simpa using ofSorted_notFn h2) _ _
         (rels1 hd hargs hrc) h3).2 hf0
 
-theorem invariants_exact {d : Ty} (rs : List (RuleV d)) (hd : d.isStructureFree = true)
+theorem invariants_exact {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree = true)
     {inv : RulesCode L d} {ci : Term .bool} (hf : RuleV.codes L rs = .ok (inv, ci)) (hci : Holds M ci) (dat : d.den0)
-    {data : Term (L.sort d)} (hdata : RelV L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
+    {data : Term (L.sort d)} (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
     {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = .ok (rules, c)) :
     Holds M c ↔ RuleV.appFits L.count rs dat := by
   have h1 : Code.ofSorted? (L := L) d data = some (Code.ofSorted d data hdT) := Code.ofSorted?_some
@@ -68,7 +70,7 @@ theorem invariants_exact {d : Ty} (rs : List (RuleV d)) (hd : d.isStructureFree 
 
 end
 
-structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
+structure FinishOut (L : Layout) (v : ServiceV T) (shs : List (PendingShape T v.event)) where
   settle : SettleOut L v shs
   pending : Term (L.sort (pendingTable shs))
   events : List (Slot [L.sort v.event])
@@ -78,13 +80,13 @@ structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
 
 /-- A step's second half, from the time, the counter before it, the pending table and the first half's events: the
 cascade of own requests, the pending table, the invariants and the instance checks (`encodeFinish`). -/
-abbrev FinishFn (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : Type :=
+abbrev FinishFn (L : Layout) (v : ServiceV T) (shs : List (PendingShape T v.event)) : Type :=
   Term .int → Term .int → Term (L.sort (pendingTable shs)) → EventsOut L v shs → Except EncodeGap (Encoded (FinishOut L v shs))
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
+variable (L : Layout) {P : List (AnySite T)}
 
-def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (inv : RulesCode L v.data)
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L P live v shs senv apply senv.dflt now v.cascadeLimit 0 o.owns
@@ -100,17 +102,17 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
-structure EndVals (v : ServiceV) where
+structure EndVals (v : ServiceV T) where
   data : v.data.den0
   machines : Step.Machines v.machines
   fresh : Nat
   events : List v.event.den0
-  written : List (Step.Pending v.event)
+  written : List (Step.Pending T v.event)
 
-def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
-    (hw : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written) :
+def EndVals.result {v : ServiceV T} (e : EndVals v) (a : Step.Acc v)
+    (hw : ∃ reqs : List (Requester × RequestV T v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written) :
     Stepped v :=
   ⟨{ a.state with data := e.data, machines := e.machines, fresh := e.fresh, pending := a.state.pending ++ e.written,
                   nextId := a.state.nextId + e.written.length,
@@ -120,11 +122,11 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
                     Step.nodup_of_append a.state.pending_nodup a.state.pending_lt (Step.writes_nodup h) (Step.writes_ge h) },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
-structure Ended (M : SolverModel) (L : Layout) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
+structure Ended (M : SolverModel) (L : Layout) (shs : List (PendingShape T v.event)) (fo : FinishOut L v shs)
     (a : Step.Acc v) (r : Stepped v) (e : EndVals v) : Prop where
-  written : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
+  written : ∃ reqs : List (Requester × RequestV T v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
-  data : RelV L v.data (Ty.up _ v.data_isStructureFree e.data) (fo.settle.terms.done.data.denote M)
+  data : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree e.data) (fo.settle.terms.done.data.denote M)
   machines : MachinesRel M L v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
   nextId : fo.settle.terms.done.nextId.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
@@ -136,7 +138,7 @@ structure Ended (M : SolverModel) (L : Layout) (shs : List (PendingShape v.event
   bounded : (L.written.data v.data e.data && L.written.instances v.machines e.machines) = true
 
 def Finished (M : SolverModel) (L : Layout)
-    (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
+    (shs : List (PendingShape T v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
     (r : Stepped v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
@@ -145,7 +147,7 @@ def Finished (M : SolverModel) (L : Layout)
     | b :: bs => r = ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ∃ e, Ended M L shs fo a r e
 
-def finishFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (a1 : Step.Acc v) :
+def finishFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape T v.event)) (a1 : Step.Acc v) :
     Prop :=
   settleFits S v.cascadeLimit 0 a1 ∧
     ∀ a2, Step.settleFrom v.cascadeLimit 0 a1 = .ok a2 →
@@ -153,7 +155,7 @@ def finishFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingS
       instChecksFit S a2.state.data a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.data ∧
       w.state a2.state = true
 
-theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+theorem finish_encode [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {shs : List (PendingShape T v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {inv : RulesCode L v.data} {ci0 : Term .bool} (hinvc : RuleV.codes L v.invariants = .ok (inv, ci0))
@@ -201,7 +203,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     have hS1 : OwnRel M L o.owns (a1.own.map (·.1)) 0 := by rw [← hA]; simpa [hown] using e7
     have hn1 : o.nextId.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
     have hq1' : o.queued.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
-    have e1' : RelV L v.data (Ty.up _ v.data_isStructureFree a1.state.data) (o.data.denote M) := by rw [← hA]; exact e1
+    have e1' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a1.state.data) (o.data.denote M) := by rw [← hA]; exact e1
     have e2' : MachinesRel M L v.machines o.tables a1.state.machines := by rw [← hA]; exact e2
     have e3' : fresh.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
     have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
@@ -327,7 +329,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         · simp [EndVals.result, hl1, hl2]
         · rw [f4]; simp [hl1, hl2, Nat.add_assoc]
 
-theorem applyEvents_ok [Runnable v] {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v)
+theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v)
     (hown : a.own = []) (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
     Step.PendingInv P (Step.applyEvents a evs).state ∧ Step.QueueOk P (Step.applyEvents a evs) :=
   ⟨Step.applyEvents_inv hP hv evs a hinv, Step.applyEvents_queue hP hv evs a hinv (by simp [Step.QueueOk, hown])⟩

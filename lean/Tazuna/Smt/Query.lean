@@ -2,19 +2,21 @@ import Tazuna.Smt.Admit
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-structure QueryCode (L : Layout) {d : Ty} {s : Side} (q : QueryEntry d s) where
+structure QueryCode (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) where
   validates : RulesCode L q.payload
   resolve : Code L (Ty.fn [s.queryContext d q.payload] q.result)
 
-structure QueryStructureFree {d : Ty} {s : Side} (q : QueryEntry d s) : Prop where
+structure QueryStructureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : Prop where
   data : d.isStructureFree = true
   payload : q.payload.isStructureFree = true
   result : q.result.isStructureFree = true
   context : (s.queryContext d q.payload).isStructureFree = true
 
-theorem _root_.Tazuna.Ir.QueryEntry.structureFree {d : Ty} {s : Side} (q : QueryEntry d s) : QueryStructureFree q := by
+theorem _root_.Tazuna.Ir.QueryEntry.structureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : QueryStructureFree q := by
   have h := q.resolve.ht
   cases s <;>
   simp only [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree, Ty.isStructureFrees,
@@ -23,13 +25,13 @@ theorem _root_.Tazuna.Ir.QueryEntry.structureFree {d : Ty} {s : Side} (q : Query
   simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree,
     Ty.isStructureFreess, Ty.isStructureFreeFields]
 
-theorem _root_.Tazuna.Ir.QueryEntry.caller_isStructureFree {d c : Ty} (q : QueryV d c) : c.isStructureFree = true := by
+theorem _root_.Tazuna.Ir.QueryEntry.caller_isStructureFree {d c : Ty} (q : QueryV T d c) : c.isStructureFree = true := by
   have h := q.structureFree.context
   simp_all [Side.queryContext, Ty.queryContext, Ty.isStructureFree, Ty.isStructureFreess,
     Ty.isStructureFreeFields]
 
 section
-variable {d : Ty} {s : Side} {q : QueryEntry d s} (hd : QueryStructureFree q)
+variable {d : Ty} {s : Side} {q : QueryEntry T d s} (hd : QueryStructureFree q)
 include hd
 
 theorem QueryStructureFree.resolve : (Ty.fn [s.queryContext d q.payload] q.result).isStructureFree = true := by
@@ -39,17 +41,17 @@ theorem QueryStructureFree.contextArgs : (Ty.tuple [s.queryContext d q.payload])
 
 end
 
-structure QueryCode.Rel (M : SolverModel) (L : Layout) {d : Ty} {s : Side} {q : QueryEntry d s} (qc : QueryCode L q) :
+structure QueryCode.Rel (M : SolverModel) (L : Layout) {d : Ty} {s : Side} {q : QueryEntry T d s} (qc : QueryCode L q) :
     Prop where
   validates : RulesCode.Rel M L q.validates qc.validates
-  resolve : Smt.Rel M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve
+  resolve : Smt.Rel (T := T) M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve
 
-def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry d s) : Except EncodeGap (QueryCode L q × Term .bool) := do
+def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) : Except EncodeGap (QueryCode L q × Term .bool) := do
   let (a, c1) ← RuleV.codes L q.validates
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
 
-theorem QueryCode.rel_of {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry d s} {qc : QueryCode L q}
+theorem QueryCode.rel_of {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} {qc : QueryCode L q}
     {cq : Term .bool} (h : QueryCode.of L q = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -57,7 +59,7 @@ theorem QueryCode.rel_of {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q :
   have hc := (holds_andT _ _).1 hc
   exact ⟨RuleV.codes_rel h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
-theorem queryCode_exact {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry d s} {qc : QueryCode L q} {cq : Term .bool}
+theorem queryCode_exact {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} {qc : QueryCode L q} {cq : Term .bool}
     (h : QueryCode.of L q = .ok (qc, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -65,24 +67,24 @@ theorem queryCode_exact {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : 
   cases pure_ok.1 h
   rw [holds_andT, RuleV.codes_exact h1, (q.resolve.code_exact (M := M) h2).1]
 
-structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV d c) where
+structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV T d c) where
   code : QueryCode L q
   callers : List (Term (L.sort c))
 
-def QueryEnv.of (L : Layout) {d c : Ty} (q : QueryV d c) : Except EncodeGap (QueryEnv L q × Term .bool) := do
+def QueryEnv.of (L : Layout) {d c : Ty} (q : QueryV T d c) : Except EncodeGap (QueryEnv L q × Term .bool) := do
   let (qc, cq) ← QueryCode.of L q
-  let ks ← need (.unencodable (.slots c)) (callerTerms L q.caller_isStructureFree q.callers)
+  let ks ← need (.unencodable (.slots c)) (callerTerms (T := T) L q.caller_isStructureFree q.callers)
   pure (⟨qc, ks⟩, cq)
 
-theorem QueryEnv.of_ok {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {ks : List (Term (L.sort c))} {cq : Term .bool}
+theorem QueryEnv.of_ok {L : Layout} {d c : Ty} {q : QueryV T d c} {qc : QueryCode L q} {ks : List (Term (L.sort c))} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (⟨qc, ks⟩, cq)) :
-    QueryCode.of L q = .ok (qc, cq) ∧ callerTerms L q.caller_isStructureFree q.callers = some ks := by
+    QueryCode.of L q = .ok (qc, cq) ∧ callerTerms (T := T) L q.caller_isStructureFree q.callers = some ks := by
   obtain ⟨⟨qc', cq'⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨ks', h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact ⟨h1, need_ok.1 h2⟩
 
-theorem queryEnv_exact {M : SolverModel} {L : Layout} {d c : Ty} {q : QueryV d c} {qe : QueryEnv L q} {cq : Term .bool}
+theorem queryEnv_exact {M : SolverModel} {L : Layout} {d c : Ty} {q : QueryV T d c} {qe : QueryEnv L q} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (qe, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨qc, ks⟩ := qe
@@ -94,9 +96,9 @@ structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
 section
 variable (L : Layout)
 
-def encodeQuery {c : Ty} {v : ServiceV} (hct : c.termCoded = true) (q : QueryV v.data c)
+def encodeQuery {c : Ty} {v : ServiceV T} (hct : c.termCoded = true) (q : QueryV T v.data c)
     (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
+    (qe : QueryEnv L q) {shs : List (PendingShape T v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
   let (a, c1) ← encodeAdmit (c := c) L hq.1 hct qe.code.validates qe.callers caller payload
   let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.data S.now caller payload, ())
   pure (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
@@ -106,32 +108,32 @@ end
 def QueryOut.Rel (M : SolverModel) (L : Layout) {result : Ty} (hout : result.isStructureFree = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
   | .halted (.invalid w) => o.invalid M = some w
   | .halted (.resolved ⟨t, y⟩) =>
-    o.invalid M = none ∧ ∃ h : t = result, RelV L result (Ty.up _ hout (h ▸ y)) (o.result.denote M)
+    o.invalid M = none ∧ ∃ h : t = result, RelV (T := T) L result (Ty.up _ hout (h ▸ y)) (o.result.denote M)
   | _ => False
 
 section
-variable {M : SolverModel} {L : Layout} {T : List TypeDecl}
+variable {M : SolverModel} {L : Layout}
 
-def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.data v.caller) (caller : v.caller.den0)
+def queryFits (S : Ty → Nat) {v : ServiceV T} (s : State v) (q : QueryV T v.data v.caller) (caller : v.caller.den0)
     (payload : q.payload.den0) : Prop :=
   q.callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
     RuleV.appFits S q.validates payload ∧
       (Step.broken (rulesAt q.validates payload) = [] →
         q.resolve.appFits S (Step.queryContext s s.data caller payload, ()))
 
-theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
+theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (payload : (v.queries.get i).payload.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
-    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v shs}
+    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape T v.event)} {S : SymState L v shs}
     (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
-    (hsc : RelV L v.caller (Ty.up _ (v.queries.get i).caller_isStructureFree caller) (sc.denote M))
-    (hsi : RelV L (v.queries.get i).payload (Ty.up _ ((v.queries.get i).structureFree).payload payload) (si.denote M))
+    (hsc : RelV (T := T) L v.caller (Ty.up _ (v.queries.get i).caller_isStructureFree caller) (sc.denote M))
+    (hsi : RelV (T := T) L (v.queries.get i).payload (Ty.up _ ((v.queries.get i).structureFree).payload payload) (si.denote M))
     {o : QueryOut L (v.queries.get i).result} {cond : Term .bool} {hct : v.caller.termCoded = true}
     {C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)}
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true}
     (henc : encodeQuery L hct (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller payload) ∧
     (Holds M cond → (step v s (.query i caller payload)).state = s ∧
-      o.Rel M L ((v.queries.get i).structureFree).result (step v s (.query i caller payload)).outcome) := by
+      o.Rel (T := T) M L ((v.queries.get i).structureFree).result (step v s (.query i caller payload)).outcome) := by
   obtain ⟨qc, ks⟩ := qe
   obtain ⟨hqc, hks⟩ := QueryEnv.of_ok hqe
   have hq := QueryCode.rel_of hqc hcq

@@ -4,14 +4,16 @@ import Tazuna.Explore.Witness
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 section
-variable {P : List AnySite} {v : ServiceV} [Runnable v]
+variable {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
 
 /-- A run explore met a target by, whose steps all take place and whose inputs name only ids an earlier line of its
 trace wrote, so its trace is written without a check; `Claim` holds of it. -/
-structure Witness (v : ServiceV) [Runnable v] (Claim : List (Input v) → Prop) where
+structure Witness (v : ServiceV T) [Runnable v] (Claim : List (Input v) → Prop) where
   run : List (Input v)
   taken : TakenRun (State.init v) run
   known : knownRun [] (State.init v) run = true
@@ -25,22 +27,22 @@ theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked 
     Reads v (State.init v) {} (m.trace chk).numbered ∧ Claim m.run :=
   ⟨traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ m.taken m.known, m.claim⟩
 
-def Reaches (v : ServiceV) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
+def Reaches (v : ServiceV T) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
   ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
 
-def Violates (deadline : DeadlineV Nat v.data v.event) (xs : List (Input v)) : Prop :=
+def Violates (deadline : DeadlineV T Nat v.data v.event) (xs : List (Input v)) : Prop :=
   deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)
 
 /-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
 node (no chain of renamings relates the nodes before and after it), and then one of the second. -/
-def TakesPair (v : ServiceV) [Runnable v] (P : List AnySite) (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
+def TakesPair (v : ServiceV T) [Runnable v] (P : List (AnySite T)) (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
   ∃ ys x y, xs = ys ++ [x, y] ∧ inputKind v (run v (State.init v) ys).1 x = some a ∧
     (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧ ChangesNode P w ys x ∧
     inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
 
 /-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
 covers, and every input names only ids an earlier line wrote. -/
-structure Broken (v : ServiceV) [Runnable v] (g : FaultTarget) where
+structure Broken (v : ServiceV T) [Runnable v] (g : FaultTarget) where
   ys : List (Input v)
   x : Input v
   f : Fault
@@ -73,9 +75,9 @@ def Built.of {β α : Type} (build : β → Except String α) (b : β) : Except 
 
 /-- explore's search on a service: what `bfs` found on its written bounds and tries, which every explore line on the
 service reads. -/
-structure BfsRun (v : ServiceV) [Runnable v] where
+structure BfsRun (v : ServiceV T) [Runnable v] where
   w : Written
-  sc : Tries
+  sc : Tries T
   depth : Nat
   cap : Nat
   found : Found v
@@ -94,7 +96,7 @@ def exploreAssumes (firing : List Assumed) (pair : Bool) : List Assumed :=
 namespace BfsRun
 
 section
-variable {P : List AnySite} {v : ServiceV} [Runnable v] (e : BfsRun v)
+variable {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (e : BfsRun v)
 
 def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.coverage.stopped = .exhausted
 
@@ -129,7 +131,7 @@ theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTa
   exact h _ hh
 
 theorem deadlineNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat}
-    {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlines[j]? = some deadline)
+    {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadlines[j]? = some deadline)
     (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
       (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) xs) →
@@ -188,7 +190,7 @@ def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.fa
     rw [← hw.state]; exact hf
   covers := hc
 
-def violated {j : Nat} {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
+def violated {j : Nat} {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
     (hm : (j, h) ∈ e.found.deadlines) : Witness v (Violates deadline) where
   run := h.run
   taken := by
@@ -224,7 +226,7 @@ theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarge
   obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
 
-theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {deadline : DeadlineV Nat v.data v.event}
+theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {deadline : DeadlineV T Nat v.data v.event}
     (hr : v.deadlines[j]? = some deadline) {h : Hit v} (hm : (j, h) ∈ e.found.deadlines) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}
@@ -248,15 +250,17 @@ end Tazuna.Cli
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-def exploreCaps (name : String) (tries : Tries) : LineOf.ExploreCaps :=
+def exploreCaps (name : String) (tries : Tries T) : LineOf.ExploreCaps :=
   let sc := tries.scope
   { model := name, maxDepth := sc.maxDepth, maxStates := sc.maxStates,
     advances := (sc.advances.mergeSort (· ≤ ·)).eraseDups }
 
-def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
+def exploreCoverage {k : Kind} (v : ServiceV T) (tries : Tries T) (c : Coverage) (uses : List TimeUse) :
     FieldEl 4 4 k coverageShape :=
   LineOf.coverage ((kindValues tries v).filterMap fun (i, fs, ids) =>
       let fs := fs.filter (!·.empty)
@@ -267,7 +271,7 @@ structure ExploreSpent where
   states : Nat
   stepsRun : Nat
 
-structure Explored (c : CheckedSpec) where
+structure Explored (c : CheckedSpec T) where
   services : List (ServiceTargets c)
   spent : ExploreSpent
 
@@ -291,7 +295,7 @@ def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Me
   | .met m steps => (.met .explore path steps (fault m), some (trace m))
   | .unmet _ => (.looked looked, none)
 
-theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
+theorem explored_faults_targeted {c : CheckedSpec T} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
   rw [e.eq] at hq
@@ -367,7 +371,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
                 rw [he]; simp)) h.depth
             | none => .unmet fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
           l.later path (·.trace chk) (fun _ => ()) looked
-      let flow : Flow t := match met, r.stages with
+      let flow : Flow r.T t := match met, r.stages with
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later
       judged := judged.push { toAimed := ⟨t, objects⟩, flow, testInput := met.map (file, ·) }

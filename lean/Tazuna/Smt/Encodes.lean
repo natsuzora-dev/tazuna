@@ -4,18 +4,20 @@ import Tazuna.Smt.Cube
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 /-- Where an encoding that prove or search builds has no terms: an input kind's step, a deadline's questions at an
 input kind, or search's run of the scope's steps (at an input kind, or from the
 initial state). -/
-inductive GapAt (L : Layout) (v : ServiceV) (n : Nat) where
+inductive GapAt (L : Layout) (v : ServiceV T) (n : Nat) where
   | step (inp : SymInput L v (shapes v) n)
   | deadline (deadline : String) (inp : SymInput L v (shapes v) n)
   | run (inp : Option (SymInput L v (shapes v) n))
 
 section
-variable (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v)
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v)
   (steps : Nat)
 
 /-- Every encoding of the service that prove and search build has terms: each input kind's step (prove's questions,
@@ -131,7 +133,7 @@ def okOf {ε α : Type} (x : Except ε α) (h : ∃ a, x = .ok a) : {a // x = .o
   | .error _, h => absurd h (by rintro ⟨_, ⟨⟩⟩)
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
   {steps : Nat}
 
 theorem unrollBase_prefix {fs1 fs2 : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
@@ -172,9 +174,9 @@ theorem Encodes.gaps_at (h : Encodes L P v senv coded steps) {d : Nat} (hd : d �
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
 
-theorem StepOut.finish?_isSome {shs : List (PendingShape v.event)} {k : StepKind} (o o' : StepOut L v shs k) :
+theorem StepOut.finish?_isSome {shs : List (PendingShape T v.event)} {k : StepKind} (o o' : StepOut L v shs k) :
     o.finish?.isSome = o'.finish?.isSome := by
   cases o <;> cases o' <;> rfl
 
@@ -320,7 +322,7 @@ theorem fwd_slotHitsT {s : SmtSort} {p q : Term s → Except EncodeGap (Term .bo
       rw [h1, h2]
       exact fwd_ok trivial
 
-theorem fwd_kindHitsT {shs : List (PendingShape v.event)} {k : StepKind}
+theorem fwd_kindHitsT {shs : List (PendingShape T v.event)} {k : StepKind}
     {p q : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)}
     (hp : ∀ x y, Fwd (fun _ _ => True) (p x) (q y)) {out out' : StepOut L v shs k}
     (he : ∀ fo, out'.finish? = some fo → fo.events ≠ []) (he' : ∀ fo, out.finish? = some fo → fo.events ≠ []) :
@@ -352,7 +354,7 @@ theorem fwd_deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
 theorem fwd_deadlineGoalT {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)}
     {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfa : Like _ fa fa) (hfq : Like _ fq fq)
     (hfd : Like _ fd fd) (within : Int) (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-    {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) (inp : SymInput L v shs n)
+    {shs : List (PendingShape T v.event)} {n : Nat} (S : SymState L v (shapes v)) (inp : SymInput L v shs n)
     {out out' : StepOut L v shs inp.stepKind} (he : ∀ fo, out'.finish? = some fo → fo.events ≠ [])
     (he' : ∀ fo, out.finish? = some fo → fo.events ≠ []) (tr : Term (L.sort v.event)) :
     Fwd (fun _ _ => True) (deadlineGoalT L fa fq fd within tys O S inp out' tr)
@@ -376,7 +378,7 @@ theorem fwd_deadlineGoalT {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (
 
 /-- A deadline's questions at two asks of a step whose events are not empty have terms, or the same gap, at both: they
 read the deadline's codes on the step's events, and the codes have terms on every event or none. -/
-theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV Nat v.data v.event) (inp : SymInput L v (shapes v) n)
+theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v (shapes v) n)
     {a a' : StepAsk L v inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ [])
     (he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ []) :
     Fwd (fun _ _ => True) (deadlineQuestions L senv deadline inp a') (deadlineQuestions L senv deadline inp a) := by
@@ -389,7 +391,7 @@ theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV Nat v.data v.event
     fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
   exact fwd_bind_same fun _ => fwd_ok trivial
 
-theorem kindHitsT_nil {shs : List (PendingShape v.event)} {k : StepKind}
+theorem kindHitsT_nil {shs : List (PendingShape T v.event)} {k : StepKind}
     (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {out : StepOut L v shs k}
     (hn : ∀ fo, out.finish? = some fo → fo.events = []) : ∃ r, kindHitsT pred out = .ok r := by
   unfold kindHitsT
@@ -399,7 +401,7 @@ theorem kindHitsT_nil {shs : List (PendingShape v.event)} {k : StepKind}
 
 theorem deadlineGoalT_ok_nil {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)}
     {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfd : Like _ fd fd) (within : Int)
-    (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
+    (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape T v.event)} {n : Nat}
     (S : SymState L v (shapes v)) (inp : SymInput L v shs n) {out out' : StepOut L v shs inp.stepKind}
     (hn : ∀ fo, out.finish? = some fo → fo.events = []) (tr : Term (L.sort v.event))
     (h : ∃ r, deadlineGoalT L fa fq fd within tys O S inp out' tr = .ok r) :
@@ -423,7 +425,7 @@ theorem deadlineGoalT_ok_nil {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code 
 
 /-- A deadline's questions have terms at a step's ask wherever they have them at another ask of the step whose events
 are not empty; where the first ask's events are empty, the codes read on them are read on none. -/
-theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV Nat v.data v.event) (inp : SymInput L v (shapes v) n)
+theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v (shapes v) n)
     {a a' : StepAsk L v inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ [])
     (h : ∃ p, deadlineQuestions L senv deadline inp a' = .ok p) : ∃ p, deadlineQuestions L senv deadline inp a = .ok p := by
   by_cases hn : ∀ fo, a.t.out.finish? = some fo → fo.events = []
@@ -448,7 +450,7 @@ theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV Nat v.data v.event)
     exact ⟨p', hp'⟩
 
 /-- The events of one slot with the gap `e` have it with more slots after the first. -/
-theorem encodeEvents_cons_error (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+theorem encodeEvents_cons_error (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (now : Term .int) (s : Slot [L.sort v.event])
     (S : List (Slot [L.sort v.event])) (data : Term (L.sort v.data))
     (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) {e : EncodeGap}
@@ -459,7 +461,7 @@ theorem encodeEvents_cons_error (shs : List (PendingShape v.event)) (senv : Serv
   repeat' split at h
   all_goals simp_all
 
-theorem fwd_encodeEvents_cons (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+theorem fwd_encodeEvents_cons (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply) (now now' : Term .int)
     (s s' : Slot [L.sort v.event]) (S : List (Slot [L.sort v.event]))
     (hS : ∀ data xs n q, ∃ r, encodeEvents L v shs senv apply now' S data xs n q = .ok r)
@@ -480,7 +482,7 @@ theorem fwd_encodeEvents_cons (shs : List (PendingShape v.event)) (senv : Servic
   exact fwd_ok trivial
 
 /-- The events of a step have terms for any events, as many as they are, wherever they have them for one. -/
-theorem encodeEvents_ok_one (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+theorem encodeEvents_ok_one (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply) {now : Term .int}
     {x : Slot [L.sort v.event]} {data : Term (L.sort v.data)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
     {n q : Term .int} (h : ∃ r, encodeEvents L v shs senv apply now [x] data xs n q = .ok r) (now' : Term .int) :
@@ -595,7 +597,7 @@ theorem kindGapsFast_eq (inp : SymInput L v (shapes v) senv.nT) :
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
   {steps : Nat}
 
 theorem mapM_need_ok {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} :
@@ -610,7 +612,7 @@ theorem mapM_need_ok {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} :
 
 /-- Every input kind's step of a run, from any state with its terms at any constants, has terms or a gap that `Q`
 holds of. -/
-private abbrev KindsIn (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+private abbrev KindsIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
     (Q : EncodeGap → Prop) : Prop :=
   ∀ k ∈ PickKind.all v, ∀ f ∈ k.inputs (L := L) (shapes v) senv.nT true, ∀ b S, ∀ goal shown sel,
     (∀ x, unrollKind L P v senv goal S shown sel (f b) = .error x → Q x.2) ∧ ∀ t ∈ (f b).tys, (L.sort? t).isSome

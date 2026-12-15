@@ -2,6 +2,8 @@ import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.FaultTarget
 
 namespace Tazuna.Cli
+
+variable {T : List Ir.TypeDecl}
 open Tazuna.Ir
 
 /-- A target: a property, which a fault or a late event breaks, or an output kind, which a run reaches. -/
@@ -259,7 +261,7 @@ theorem ExampleOf.file_inj {s s' : String} {t t' : ExampleOf} (hs : SeparatorFre
   exact ⟨this.1, ExampleOf.levels_inj this.2⟩
 
 /-- A target's id, by which a line names it. -/
-def targetId (v : ServiceV) (t : Target) : String := String.ofList (t.exampleOf.id v.name)
+def targetId (v : ServiceV T) (t : Target) : String := String.ofList (t.exampleOf.id v.name)
 
 /-- A target's id below its service, which names the target among the service's. -/
 def Target.idInService (t : Target) : String := String.ofList (idChars t.exampleOf.levels)
@@ -271,9 +273,9 @@ def ExampleOf.breakable : ExampleOf → Bool
 def Target.breakable (t : Target) : Bool := t.exampleOf.breakable
 
 /-- An example's file below examples/generated: its id with `.jsonl`. -/
-def traceFile (v : ServiceV) (t : ExampleOf) : String := t.file v.name
+def traceFile (v : ServiceV T) (t : ExampleOf) : String := t.file v.name
 
-theorem traceFile_inj {v v' : ServiceV} {t t' : ExampleOf} (hv : SeparatorFree v.name.toList) (hv' : SeparatorFree v'.name.toList)
+theorem traceFile_inj {v v' : ServiceV T} {t t' : ExampleOf} (hv : SeparatorFree v.name.toList) (hv' : SeparatorFree v'.name.toList)
     (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : traceFile v t = traceFile v' t') : v.name = v'.name ∧ t = t' :=
   ExampleOf.file_inj hv hv' ht ht' h

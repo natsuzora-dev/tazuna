@@ -2,19 +2,21 @@ import Tazuna.Smt.MachineReact
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-def startItems {L : Layout} {d e : Ty} {m : MachineV d e} (dt n : Nat) (s : StartSlot L m) :
+def startItems {L : Layout} {d e : Ty} {m : MachineV T d e} (dt n : Nat) (s : StartSlot L m) :
     List (Slot [L.sort (.dsl .request [e])]) :=
   (slotsOf (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).map fun (f, xs) => (Term.share (.and s.flag f), xs)
 
-def rankBase {L : Layout} {d e : Ty} {m : MachineV d e}
+def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e}
     (ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool) (n : Term .int)
     (all : List (StartSlot L m × Term .int)) (s : StartSlot L m) : Term .int :=
   Term.share (.add n (sumT (all.map fun (s', c) => .ite (ord s'.key s.key).1 c (.int 0))))
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 theorem sum_map_zero {α : Type} (f : α → Nat) : (l : List α) → (∀ a ∈ l, f a = 0) → (l.map f).sum = 0
   | [], _ => rfl
@@ -71,7 +73,7 @@ theorem gated_on {ss : List SmtSort} {g : Term .bool} (hg : g.denote M = .bool t
     ⟨by simp [Term.denote_share, Term.denote, hg, hf, Val.toBool], hx, gated_on hg h⟩
 
 theorem startItems_view {dx nl dt : Nat} (hc : collD L (.list (.dsl .request [e])) [.dsl .request [e]] = .ok (dx, nl, dt))
-    {m : MachineV d e} (w : StartSlot L m) {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (RequestV e)}
+    {m : MachineV T d e} (w : StartSlot L m) {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (RequestV T e)}
     (hx : b = true → RelV L (.list (.dsl .request [e])) xs (w.requests.denote M)) :
     ∃ sv, SlotsDen M (startItems dt nl w) sv ∧ Holds2 (EBag L (.dsl .request [e])) (if b then xs else []) sv := by
   cases b with
@@ -88,11 +90,11 @@ theorem startItems_view {dx nl dt : Nat} (hc : collD L (.list (.dsl .request [e]
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 
-abbrev sentList (m : MachineV d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e)) (a : α) :
-    List (Requester × RequestV e) :=
+abbrev sentList (m : MachineV T d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV T e)) (a : α) :
+    List (Requester × RequestV T e) :=
   (F a).map (.machine m.name ⟨m.key, κ a⟩, ·)
 
-theorem machineStep_requests (m : MachineV d e) (hpl : m.key.isKeyable = true) (insts : Step.Instances m)
+theorem machineStep_requests (m : MachineV T d e) (hpl : m.key.isKeyable = true) (insts : Step.Instances m)
     (dat : d.den0) (tnow : Int) (ev : e.den0) :
     (Step.machineStep dat tnow ev m insts).2 =
       (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (dat, ())))).flatMap
@@ -100,13 +102,13 @@ theorem machineStep_requests (m : MachineV d e) (hpl : m.key.isKeyable = true) (
   simp only [Step.machineStep, List.flatMap_map]
   congr 1; funext k; rw [reactKey_requests m hpl]
 
-def CountOk (M : SolverModel) (L : Layout) (m : MachineV d e) {α : Type} (κ : α → m.key.den0)
-    (F : α → List (RequestV e)) (W : α → Nat) (w : StartSlot L m) (c : Term .int) : Prop :=
+def CountOk (M : SolverModel) (L : Layout) (m : MachineV T d e) {α : Type} (κ : α → m.key.den0)
+    (F : α → List (RequestV T e)) (W : α → Nat) (w : StartSlot L m) (c : Term .int) : Prop :=
   (w.flag.denote M = .bool false → c.denote M = .int 0) ∧
     ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) →
       c.denote M = .int (W a)
 
-theorem count_sum (m : MachineV d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
+theorem count_sum (m : MachineV T d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV T e))
     (W : α → Nat) (cnt : StartSlot L m → Term .int) :
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
@@ -132,10 +134,10 @@ theorem count_sum (m : MachineV d e) {α : Type} (κ : α → m.key.den0) (F : �
         simp
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
 
-theorem rank_sum (m : MachineV d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
+theorem rank_sum (m : MachineV T d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV T e))
     (W : α → Nat) (cnt : StartSlot L m → Term .int)
     {ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool} (hord : ordOf? L m.key = some ord)
-    {key0 : Term (L.sort m.key)} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_isStructureFree k0) (key0.denote M)) :
+    {key0 : Term (L.sort m.key)} {k0 : m.key.den0} (hk0 : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (key0.denote M)) :
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) →

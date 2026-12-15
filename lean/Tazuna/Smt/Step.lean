@@ -6,9 +6,11 @@ import Tazuna.Smt.Clock
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-inductive StepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : StepKind → Type where
+inductive StepOut (L : Layout) (v : ServiceV T) (shs : List (PendingShape T v.event)) : StepKind → Type where
   | command {rej : Ty} (o : CommandOut L v shs rej) : StepOut L v shs (.command rej)
   | query {out : Ty} (o : QueryOut L out) : StepOut L v shs (.query out)
   | response (o : ResponseOut L v shs) : StepOut L v shs .response
@@ -18,12 +20,12 @@ inductive StepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)
 
 /-- The case a script asks about, which its theorems assume: for a response, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOut.case {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
+def StepOut.case {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
   | .response o => o.hit
   | .unmatched u => u
   | _ => tt
 
-structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
+structure EncodedStep (L : Layout) (v : ServiceV T) (k : StepKind) where
   out : StepOut L v (shapes v) k
   cond : Term .bool
   codes : Term .bool
@@ -31,21 +33,21 @@ structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
   service : ServiceCode L v
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
+variable (L : Layout) {P : List (AnySite T)}
 
 /-- What a step's encoding is given, from the service's code: what the step makes of its events, and its second half
 at the input's live sites. -/
-structure StepParts (L : Layout) (v : ServiceV) where
+structure StepParts (L : Layout) (v : ServiceV T) where
   events : ServiceCode L v → EventsFn L v (shapes v)
   finish : Option (List SiteId) → ServiceCode L v → FinishFn L v (shapes v)
 
 /-- A step's parts as `encodeStep` encodes them: `encodeEvents` and `encodeFinish`. -/
-abbrev stepParts (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) : StepParts L v :=
+abbrev stepParts (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v)) : StepParts L v :=
   ⟨fun fin => encodeEvents L v (shapes v) senv fin.apply,
     fun live fin => encodeFinish L P live v (shapes v) senv fin.apply fin.invariants⟩
 
 /-- A step with the parts `parts`: `encodeStep` with `stepParts`. -/
-def encodeStepWith (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) (parts : StepParts L v)
+def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v)) (parts : StepParts L v)
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
@@ -77,14 +79,14 @@ def encodeStepWith (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (s
     let ⟨o, c⟩ ← encodeClockWith L P v (shapes v) senv (parts.finish live fin) S S.now (some ⟨j, key⟩)
     pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
 
-def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+def encodeStep (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   encodeStepWith L P v senv (stepParts L P v senv) S inp
 
 end
 
 section
-variable (S : Ty → Nat) (w : Written) (T : List TypeDecl) {v : ServiceV}
+variable (S : Ty → Nat) (w : Written) {v : ServiceV T}
 
 def kindCodesFit : PickKind v → Prop
   | .command i =>
@@ -94,16 +96,16 @@ def kindCodesFit : PickKind v → Prop
   | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
   | .response | .clock | .timer _ => (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
 
-def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Prop
+def codesFit {L : Layout} {shs : List (PendingShape T v.event)} {n : Nat} : SymInput L v shs n → Prop
   | .unmatched .. => True
   | inp => kindCodesFit S inp.kind
 
-def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (time : Int) (t : Option (TimerRef v)) : Prop :=
+def tickFits [Runnable v] (shs : List (PendingShape T v.event)) (s : State v) (time : Int) (t : Option (TimerRef v)) : Prop :=
   clockFit S { s with now := time } t ∧
     ∀ s' reqs, Step.fire { s with now := time } t = some (s', reqs) →
       ∀ hok, finishFits S w shs (Step.start { state := s' } reqs hok)
 
-def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
+def stepFits [Runnable v] (shs : List (PendingShape T v.event)) (s : State v) : Input v → Prop
   | .command i caller payload =>
     let x := v.commands.get i
     let ctx := Step.ctx s s.data caller payload
@@ -123,12 +125,12 @@ def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : In
 end
 
 section
-variable (M : SolverModel) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
+variable (M : SolverModel) (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
-def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
+def StepOut.Rel (shs : List (PendingShape T v.event)) (s : State v) {k : StepKind} :
     StepOut L v shs k → Input v → Stepped v → Prop
   | .command o, .command i _ _, r => o.Rel M L shs s i r
-  | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).structureFree).result r.outcome
+  | .query o, .query i _ _, r => r.state = s ∧ o.Rel (T := T) M L ((v.queries.get i).structureFree).result r.outcome
   | .response o, .response to _, r => o.Rel M L shs s to r
   | .unmatched _, .response .., r => r = ⟨s, .halted (.notEnabled .unmatched), [], []⟩
   | .event o, .event .., r => (∃ y rest, o.events = (.bool true, y, ()) :: rest) ∧ Finished M L shs o s { state := s } r
@@ -139,16 +141,16 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind}
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
-theorem encodeStepWith_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+theorem encodeStepWith_service {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
     {parts : StepParts L v} {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
     (h : encodeStepWith L P v senv parts S inp = .ok t) : ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
 
-theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (shapes v)) (S : SymState L v (shapes v))
+theorem step_sites {P : List (AnySite T)} {v : ServiceV T} (senv : ServiceEnv L P v (shapes v)) (S : SymState L v (shapes v))
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
@@ -171,7 +173,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (s
     cases pure_ok.1 henc
     exact sitesT_exact hsit
 
-theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checked P v)
+theorem step_encode {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v))
     {S : SymState L v (shapes v)} {s : State v} (hR : StateRel M L (shapes v) S s) (hinv : Step.PendingInv P s)
     {inp : SymInput L v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)

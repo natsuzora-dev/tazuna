@@ -2,6 +2,8 @@ import Tazuna.Smt.Decode
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 mutual
@@ -24,8 +26,8 @@ theorem Val.denotes_terms (M : SolverModel) : (ws : List Val) → ((Val.terms ws
   | w :: ws => by simp only [Val.terms, List.map_cons, Val.denote_term M w, Val.denotes_terms M ws]
 end
 
-theorem embedV_sort {L : Layout} {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
-  have alts : ∀ {d k : Nat} {vs : List (Alt Ty)} {y : Ty.alts vs}, embedAlts L d k vs y = some w → w.sort = .dt d := by
+theorem embedV_sort {L : Layout} {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
+  have alts : ∀ {d k : Nat} {vs : List (Alt Ty)} {y : Ty.alts T vs}, embedAlts L d k vs y = some w → w.sort = .dt d := by
     intro d k vs y hy
     induction vs generalizing k with
     | nil => cases y
@@ -64,18 +66,18 @@ theorem embedV_sort {L : Layout} {t : Ty} {x : t.den} {w : Val} (h : embedV L t 
     · cases h
   | _ => simp [embedV] at h
 
-def embedT (L : Layout) (t : Ty) (x : t.den) : Option (Term (L.sort t)) :=
+def embedT (L : Layout) (t : Ty) (x : t.den T) : Option (Term (L.sort t)) :=
   match h : embedV L t x with
   | some w => some (w.term.cast (embedV_sort h))
   | none => none
 
-theorem embedT_eq_none {L : Layout} {t : Ty} {x : t.den} : embedT L t x = none ↔ embedV L t x = none := by
+theorem embedT_eq_none {L : Layout} {t : Ty} {x : t.den T} : embedT L t x = none ↔ embedV L t x = none := by
   unfold embedT; split <;> simp_all
 
-theorem embedT_isSome {L : Layout} {t : Ty} {x : t.den} : (embedT L t x).isSome = (embedV L t x).isSome := by
+theorem embedT_isSome {L : Layout} {t : Ty} {x : t.den T} : (embedT L t x).isSome = (embedV L t x).isSome := by
   unfold embedT; split <;> simp_all
 
-theorem embedT_denote {L : Layout} {t : Ty} {x : t.den} {y : Term (L.sort t)} (h : embedT L t x = some y)
+theorem embedT_denote {L : Layout} {t : Ty} {x : t.den T} {y : Term (L.sort t)} (h : embedT L t x = some y)
     (M : SolverModel) : ∃ w, embedV L t x = some w ∧ y.denote M = w := by
   unfold embedT at h
   split at h
@@ -253,7 +255,7 @@ theorem pair_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {a b : Val} (h : 
 
 mutual
 theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → atomsT L .wf t x = some c → Sorted L t (x.denote M) →
-    (Holds M c ↔ (decodeV L t (x.denote M)).isSome = true)
+    (Holds M c ↔ (decodeV (T := T) L t (x.denote M)).isSome = true)
   | .int, x, c, h, ⟨n, hn⟩ | .point _, x, c, h, ⟨n, hn⟩ | .span, x, c, h, ⟨n, hn⟩ => by
     simp only [atomsT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hn, decodeV]; rfl
   | .str, x, c, h, ⟨s, hs⟩ => by
@@ -292,8 +294,8 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
-    have hdec : (decodeV L (.bag t) (x.denote M)).isSome =
-        ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
+    have hdec : (decodeV (T := T) L (.bag t) (x.denote M)).isSome =
+        ((occupied sv).mapM fun | [z] => decodeV (T := T) L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
     refine slots_all (g := fun xs : SlotItems [L.sort t] => atomsT L .wf t xs.1) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
@@ -316,8 +318,8 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
-    have hdec : (decodeV L (.list t) (x.denote M)).isSome =
-        ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
+    have hdec : (decodeV (T := T) L (.list t) (x.denote M)).isSome =
+        ((occupied sv).mapM fun | [z] => decodeV (T := T) L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
     refine slots_all (g := fun xs : SlotItems [L.sort t] => atomsT L .wf t xs.1) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
@@ -347,7 +349,7 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
         have hl := hw p hp
         match p, hl with
         | (b, [zk, zv]), _ => exact ⟨zk, zv, rfl, hQ _ hp hb zk zv rfl⟩
-      let f2 : List Val → Option (k.den × w.den) := fun
+      let f2 : List Val → Option (k.den T × w.den T) := fun
         | [zk, zv] => (decodeV L k zk).bind fun a => (decodeV L w zv).map fun b => (a, b)
         | _ => none
       have hall := slots_all (g := fun xs : SlotItems [L.sort k, L.sort w] => (atomsT L .wf k xs.1).bind fun ck =>
@@ -367,8 +369,8 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
         cases decodeV L k zk <;> cases decodeV L w zv <;> simp
       · exact hcs
       rw [holds_and, hall, distinctT_den _ sv hS]
-      have hdec : (decodeV L (.table k w) (x.denote M)).isSome =
-          (((occupied sv).mapM f2).bind (uniqueKeys (Ty.semWith Dsl.val k).2)).isSome := by
+      have hdec : (decodeV (T := T) L (.table k w) (x.denote M)).isSome =
+          (((occupied sv).mapM f2).bind (uniqueKeys (Ty.semWith (Dsl.val T) k).2)).isSome := by
         simp only [decodeV, hco, hsv]; rfl
       rw [hdec]
       cases hm : (occupied sv).mapM f2 with
@@ -390,17 +392,17 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
               obtain ⟨a, ha, he⟩ := Option.bind_eq_some_iff.1 he
               obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 he
               exact ⟨zk, zv, rfl, ha, hb⟩) (mapM_forall2 (f := f2) hm))
-        rw [← pairwise_forall2 (p := fun (a b : k.den × w.den) => (Ty.semWith Dsl.val k).2 a.1 b.1 = false ∧
-          (Ty.semWith Dsl.val k).2 b.1 a.1 = false) (fun e vs e' vs' ⟨zk, zv, h1, h2, _⟩ ⟨zk', zv', h1', h2', _⟩ => by
+        rw [← pairwise_forall2 (p := fun (a b : k.den T × w.den T) => (Ty.semWith (Dsl.val T) k).2 a.1 b.1 = false ∧
+          (Ty.semWith (Dsl.val T) k).2 b.1 a.1 = false) (fun e vs e' vs' ⟨zk, zv, h1, h2, _⟩ ⟨zk', zv', h1', h2', _⟩ => by
           subst h1 h1'
           simp only [List.head?_cons, Option.mem_def, Option.some.injEq, forall_eq']
-          rw [show (zk == zk') = Ty.deq k e.1 e'.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2) (decode_rel _ _ _ h2'),
-            show (zk' == zk) = Ty.deq k e'.1 e.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2') (decode_rel _ _ _ h2)]) h2]
+          rw [show (zk == zk') = Ty.deq T k e.1 e'.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2) (decode_rel _ _ _ h2'),
+            show (zk' == zk) = Ty.deq T k e'.1 e.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2') (decode_rel _ _ _ h2)]) h2]
         split <;> simp_all
     · cases h
 theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs →
     (j : Nat) → (c : Term .bool) → atomsFields L .wf d k ts x j = some c → SortedVs L ts (vs.drop j) →
-    (Holds M c ↔ (decodeVs L ts (vs.drop j)).isSome = true)
+    (Holds M c ↔ (decodeVs (T := T) L ts (vs.drop j)).isSome = true)
   | [], x, vs, hx, j, c, h, hs => by
     simp only [atomsFields, Option.some.injEq] at h; subst h
     cases hd : vs.drop j with
@@ -426,7 +428,7 @@ theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vs
       cases decodeV L t w <;> cases decodeVs L ts ws <;> simp <;> rfl
 theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term (.dt d)) → (c : Term .bool) →
     atomsAlts L .wf d k vs x = some c → SortedAlts L d k vs (x.denote M) →
-    (Holds M c ↔ (decodeAlts L d k vs (x.denote M)).isSome = true)
+    (Holds M c ↔ (decodeAlts (T := T) L d k vs (x.denote M)).isSome = true)
   | _, [], _, c, h, _ => by
     simp only [atomsAlts, AtomCheck.wf, Option.some.injEq] at h
     subst h
@@ -448,7 +450,7 @@ theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term 
       erw [isSome_map]
 theorem wfVariant_iff (d k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs →
     (j : Nat) → (c : Term .bool) → atomsVariant L .wf d k ts x j = some c → SortedFields L ts (vs.drop j) →
-    (Holds M c ↔ (decodeFields L ts (vs.drop j)).isSome = true)
+    (Holds M c ↔ (decodeFields (T := T) L ts (vs.drop j)).isSome = true)
   | [], x, vs, hx, j, c, h, hs => by
     simp only [atomsVariant, Option.some.injEq] at h; subst h
     cases hd : vs.drop j with
@@ -486,7 +488,7 @@ theorem mapM_mem {α β : Type} {f : α → Option β} {xs : List α} {ys : List
   exact Option.isSome_iff_exists.1 hx'
 
 mutual
-theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = some x → Sorted L t v
+theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den T) → decodeV L t v = some x → Sorted L t v
   | .int, .int n, _, _ | .point _, .int n, _, _ | .dsl .fresh _, .int n, _, _ | .span, .int n, _, _ => ⟨n, rfl⟩
   | .str, .str s, _, _ => ⟨s, rfl⟩
   | .id, .ctor d' k args, x, h => by
@@ -558,7 +560,7 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v
       obtain ⟨y2, h2, _⟩ := map_some.1 hy
       exact ⟨decode_sorted k zk y1 h1, decode_sorted w zv y2 h2⟩
     · cases h
-theorem decodeVs_sorted : (ts : List Ty) → (vals : List Val) → (x : Ty.dens ts) → decodeVs L ts vals = some x →
+theorem decodeVs_sorted : (ts : List Ty) → (vals : List Val) → (x : Ty.dens T ts) → decodeVs L ts vals = some x →
     SortedVs L ts vals
   | [], [], _, _ => trivial
   | t :: ts, v :: vs, x, h => by
@@ -566,7 +568,7 @@ theorem decodeVs_sorted : (ts : List Ty) → (vals : List Val) → (x : Ty.dens 
     obtain ⟨ys, hys, _⟩ := map_some.1 h
     exact ⟨decode_sorted t v y hy, decodeVs_sorted ts vs ys hys⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => by simp [decodeVs] at h
-theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts vs) →
+theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts T vs) →
     decodeAlts L d k vs v = some x → SortedAlts L d k vs v
   | _, [], _, _, h => by simp [decodeAlts] at h
   | k, ⟨_, fs⟩ :: vs, .ctor d' k' vals, x, h => by
@@ -585,7 +587,7 @@ theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v 
       subst hd
       exact ⟨k', vals, rfl, .inr ⟨fun h => hc ⟨rfl, h⟩, hs⟩⟩
   | _, _ :: _, .int _, _, h | _, _ :: _, .bool _, _, h | _, _ :: _, .str _, _, h => by simp [decodeAlts] at h
-theorem decodeFields_sorted : (ts : List (Field Ty)) → (vals : List Val) → (x : Ty.fdens ts) → decodeFields L ts vals = some x →
+theorem decodeFields_sorted : (ts : List (Field Ty)) → (vals : List Val) → (x : Ty.fdens T ts) → decodeFields L ts vals = some x →
     SortedFields L ts vals
   | [], [], _, _ => trivial
   | ⟨_, t⟩ :: ts, v :: vs, x, h => by

@@ -2,6 +2,8 @@ import Tazuna.Semantics.StepShift
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 def ValRen.shifted (d : Int) : ValRen := { ValRen.refl with shift := d }
 
 theorem ValRen.shifted_rel {d : Int} {a b : Nat} (h : (ValRen.shifted d).rel a b) : a = b := h
@@ -20,17 +22,17 @@ namespace Step
 section Machine
 variable {d e : Ty}
 
-abbrev Instances.Shift (shift : Int) {m : MachineV d e} : List (Instance m) → List (Instance m) → Prop :=
+abbrev Instances.Shift (shift : Int) {m : MachineV T d e} : List (Instance m) → List (Instance m) → Prop :=
   Instances.Renaming (ValRen.shifted shift)
 
-abbrev Machines.Shift (shift : Int) {ms : List (MachineV d e)} : Machines ms → Machines ms → Prop :=
+abbrev Machines.Shift (shift : Int) {ms : List (MachineV T d e)} : Machines ms → Machines ms → Prop :=
   Machines.Renaming (ValRen.shifted shift)
 
-abbrev Machines.Same {ms : List (MachineV d e)} : Machines ms → Machines ms → Prop := Machines.Shift 0
+abbrev Machines.Same {ms : List (MachineV T d e)} : Machines ms → Machines ms → Prop := Machines.Shift 0
 
 end Machine
 
-variable {v : ServiceV} {d : Int} {T : List TypeDecl}
+variable {v : ServiceV T} {d : Int}
 
 def StateShift (d : Int) (s s' : State v) : Prop :=
   Ty.rel0 (ValRen.shifted d) v.data s.data s'.data ∧ Machines.Shift d s.machines s'.machines ∧

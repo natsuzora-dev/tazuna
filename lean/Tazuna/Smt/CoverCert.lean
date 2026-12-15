@@ -2,6 +2,8 @@ import Tazuna.Smt.Break
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 inductive CoverCert where
@@ -10,33 +12,33 @@ inductive CoverCert where
   | split (cs : List CoverCert)
 
 mutual
-def CoverCert.check (v : ServiceV) (d : Nat) (settled asked : List (PickKind v) → Bool) :
+def CoverCert.check (v : ServiceV T) (d : Nat) (settled asked : List (PickKind v) → Bool) :
     CoverCert → List (PickKind v) → Bool
   | .unsat, ps => decide (ps.length ≤ d) && asked ps
   | .settled, ps => decide (ps.length ≤ d) && settled ps
   | .split cs, ps => decide (ps.length < d) && cs.length == (PickKind.all v).length &&
     CoverCert.checkAll v d settled asked cs (PickKind.all v) ps
 
-def CoverCert.checkAll (v : ServiceV) (d : Nat) (settled asked : List (PickKind v) → Bool) :
+def CoverCert.checkAll (v : ServiceV T) (d : Nat) (settled asked : List (PickKind v) → Bool) :
     List CoverCert → List (PickKind v) → List (PickKind v) → Bool
   | c :: cs, k :: ks, ps => c.check v d settled asked (k :: ps) && CoverCert.checkAll v d settled asked cs ks ps
   | _, _, _ => true
 end
 
 mutual
-def CoverCert.unsats (v : ServiceV) : CoverCert → List (PickKind v) → List (List (PickKind v))
+def CoverCert.unsats (v : ServiceV T) : CoverCert → List (PickKind v) → List (List (PickKind v))
   | .unsat, ps => [ps]
   | .settled, _ => []
   | .split cs, ps => CoverCert.unsatsAll v cs (PickKind.all v) ps
 
-def CoverCert.unsatsAll (v : ServiceV) : List CoverCert → List (PickKind v) → List (PickKind v) →
+def CoverCert.unsatsAll (v : ServiceV T) : List CoverCert → List (PickKind v) → List (PickKind v) →
     List (List (PickKind v))
   | c :: cs, k :: ks, ps => c.unsats v (k :: ps) ++ CoverCert.unsatsAll v cs ks ps
   | _, _, _ => []
 end
 
 section
-variable {v : ServiceV} {d : Nat} {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop}
+variable {v : ServiceV T} {d : Nat} {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop}
   {settled asked : List (PickKind v) → Bool} {Answered : List (PickKind v) → Prop}
 
 mutual
@@ -73,19 +75,19 @@ end
 
 end
 
-structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
+structure CubeRun (L : Layout) (v : ServiceV T) (n : Nat) where
   steps : List (UnrollStep L v n)
   goal : Option (Term .bool)
 
 /-- Search's run of each length it built, with no gap: each cube of that length then has none (`reachCube_gaps`,
 `breakCube_gaps`). -/
-abbrev DepthBases (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) :=
+abbrev DepthBases (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v)) :=
   (j : Nat) → Option {B : UnrollBase L v senv.nT // unrollBase L P v senv (List.replicate j none) = .ok B ∧ B.gaps = []}
 
-abbrev CubeFn (L : Layout) (v : ServiceV) (n : Nat) := UnrollBase L v n → List (PickKind v) → Option (Except EncodeGap (CubeRun L v n))
+abbrev CubeFn (L : Layout) (v : ServiceV T) (n : Nat) := UnrollBase L v n → List (PickKind v) → Option (Except EncodeGap (CubeRun L v n))
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
 
 inductive CubeLeaf where
   | missing
@@ -186,7 +188,7 @@ theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKin
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v)
 
 def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (Term .bool) :=
@@ -218,12 +220,12 @@ def kindAsks : Option (List (KindAsk L P v senv coded)) :=
     | .ok a => some ⟨inp, a, h⟩
     | .error _ => none
 
-variable {L T P v senv coded}
+variable {L P v senv coded}
 
 def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L P v senv coded) (any brk : Bool) : Bool :=
   !any && !(breakT g e.inp e.ask.t.out).isFalse && !brk
 
-abbrev KindAnswers (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+abbrev KindAnswers (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) :=
   Option ({xs : List (KindAsk L P v senv coded) // kindAsks L P v senv coded = some xs} × List Bool × List Bool)
 
@@ -273,7 +275,7 @@ theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem reachCube_encodes {senv : ServiceEnv L P v (shapes v)} {g : BehaviorTarget} {j : Nat} {ps : List (PickKind v)}
     {Bj : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)

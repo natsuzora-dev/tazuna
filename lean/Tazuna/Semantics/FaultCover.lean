@@ -3,12 +3,14 @@ import Tazuna.Semantics.StepReorder
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 open Step
 
 /-- Every target a fault of the service can break, in a fixed order, each once: each rule name of its invariants
 and of its machines' invariants, each rule name of each command's and own command's `ensures`, the
 cascade limit, and each own command and own query. -/
-def faultTargetsOf (v : ServiceV) : List FaultTarget :=
+def faultTargetsOf (v : ServiceV T) : List FaultTarget :=
   dedupBy (· == ·) <|
     ((RuleV.names v.invariants).map (.invariant none ·)) ++
     (v.machines.flatMap fun m => (RuleV.names m.invariants).map (.invariant (some m.name) ·)) ++
@@ -17,18 +19,18 @@ def faultTargetsOf (v : ServiceV) : List FaultTarget :=
     v.ownCommands.map (.ownRequest ·.name) ++ v.ownQueries.map (.ownRequest ·.name)
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-def AtomFrom (v : ServiceV) : FaultTarget → Prop
+def AtomFrom (v : ServiceV T) : FaultTarget → Prop
   | .invariant none r => ∃ x, r ∈ broken (rulesAt v.invariants x)
   | .invariant (some m) r => ∃ mm ∈ v.machines, mm.name = m ∧ ∃ x, r ∈ broken (rulesAt mm.invariants x)
   | .ensures c r => (∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (rulesAt x.ensures y)) ∨
       ∃ x ∈ v.ownCommands, x.name = c ∧ ∃ y, r ∈ broken (rulesAt x.ensures y)
   | .cascade | .ownRequest _ => True
 
-def FaultFrom (v : ServiceV) (f : Fault) : Prop := ∀ a ∈ f.atoms, AtomFrom v a
+def FaultFrom (v : ServiceV T) (f : Fault) : Prop := ∀ a ∈ f.atoms, AtomFrom v a
 
-def ErrFrom (v : ServiceV) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → FaultFrom v f
+def ErrFrom (v : ServiceV T) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → FaultFrom v f
 
 theorem errFrom_ok {α : Type} (a : α) : ErrFrom v (.ok a : Except Fault α) := fun _ h => nomatch h
 
@@ -50,9 +52,7 @@ theorem ownRequest_from (n : String) (rs : List String) : FaultFrom v (.invalidO
   subst ha
   simp [AtomFrom]
 
-variable (T : List TypeDecl)
-
-theorem execCommand_from [Runnable v] {side : Side} (a : Step.Acc v) (x : CommandEntry v.data v.event side)
+theorem execCommand_from [Runnable v] {side : Side} (a : Step.Acc v) (x : CommandEntry T v.data v.event side)
     (hx : ∀ r y, r ∈ broken (rulesAt x.ensures y) → AtomFrom v (.ensures x.name r))
     (cx : (side.commandContext v.data x.payload).den0) :
     ErrFrom v (Step.execCommand a x cx) := by
@@ -70,8 +70,8 @@ theorem execCommand_from [Runnable v] {side : Side} (a : Step.Acc v) (x : Comman
     · exact errFrom_ok _
   · exact errFrom_ok _
 
-theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : OwnQueryV v.data)
-    (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
+theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : OwnQueryV T v.data)
+    (payload : x.payload.den0) (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) :
     ErrFrom v (Step.runQuery a x payload onResponse) := by
   unfold Step.runQuery
   split
@@ -157,7 +157,7 @@ theorem step_from [Runnable v] (s : State v) (x : Input v) :
     | clock | timer => obtain ⟨-, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
 end
 
-theorem faultTargets_cover {v : ServiceV} [Runnable v] (s : State v)
+theorem faultTargets_cover {v : ServiceV T} [Runnable v] (s : State v)
     (x : Input v) (f : Fault) (hf : (step v s x).outcome = .halted (.fault f)) :
     ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .ownRequest n := by
   intro a ha

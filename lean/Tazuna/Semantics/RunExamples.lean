@@ -7,15 +7,15 @@ namespace Tazuna.Ir.RunExamples
 
 open StepExamples
 
-def noDeadline : Fun (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
+def noDeadline : Fun T (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
   .closed (.lam (.ctor (vs := [⟨"Some", [⟨none, .point .ms⟩]⟩, ⟨"None", []⟩]) ⟨1, by simp⟩ .nil default))
 
-def deadline (a b : Int) : DeadlineV Nat .int .int :=
+def deadline (a b : Int) : DeadlineV T Nat .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.int a) default)),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.int b) default)), within := 10,
     at_ := noDeadline, place := default }
 
-def deadlineNext : DeadlineV Nat .int .int :=
+def deadlineNext : DeadlineV T Nat .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.var .here) default)),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1) default) default)), within := 10,
     at_ := noDeadline, place := default }
@@ -43,7 +43,7 @@ def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
 #guard summary overdue ring == "accepted"
 #guard summary overdue (wait 1) == "notEnabled timerLate"
 #guard summary (after overdue [ring]) (wait 10) == "accepted"
-def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with lateness := .unbounded }) }] }
+def lax : ServiceV T := { svc with machines := [{ watch with timers := watch.timers.map ({ · with lateness := .unbounded }) }] }
 instance runnable_lax : Runnable lax := Runnable.of_requests (by
     intro m hm key st data now req heff
     obtain rfl := List.mem_singleton.1 hm

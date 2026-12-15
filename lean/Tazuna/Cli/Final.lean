@@ -2,6 +2,8 @@ import Tazuna.Cli.Search
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
@@ -40,7 +42,7 @@ def firstRun {t : Target} : List (Later t) → Option (TargetEnd t)
 
 /-- What explore's and search's ends and prove's verdict come to: a run a later stage found, else prove's proof,
 else neither. -/
-def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → TargetEnd t
+def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd T t) → TargetEnd t
   | p =>
     let opened := later.filterMap (·.opened?)
     let looked := later.filterMap (·.looked?)
@@ -53,7 +55,7 @@ def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) →
       | some ⟨.unproved _ os, _⟩ | some ⟨.undecided os, _⟩ => .neither (os.1 ++ opened) looked
       | some ⟨.notUnreachable _, _⟩ | none => .neither opened looked
 
-def Flow.result {t : Target} (f : Flow t) : TargetEnd t := TargetEnd.of f.later f.prove?
+def Flow.result {t : Target} (f : Flow T t) : TargetEnd t := TargetEnd.of f.later f.prove?
 
 theorem firstRun_met {t : Target} (ls : List (Later t)) (h : ∃ b tr st fl, Later.met b tr st fl ∈ ls) :
     ∃ b tr st fl, firstRun ls = some (.run b tr st fl) := by
@@ -79,14 +81,14 @@ theorem firstRun_none {t : Target} (ls : List (Later t)) (h : ∀ b tr st fl, La
     | looked _ => simp only [firstRun]; exact ih fun b tr st fl hm => h b tr st fl (by simp [hm])
     | opened _ => simp only [firstRun]; exact ih fun b tr st fl hm => h b tr st fl (by simp [hm])
 
-theorem Flow.result_met {t : Target} {f : Flow t} (h : ∃ b tr st fl, Later.met b tr st fl ∈ f.later) :
+theorem Flow.result_met {t : Target} {f : Flow T t} (h : ∃ b tr st fl, Later.met b tr st fl ∈ f.later) :
     f.result.settled = .run := by
   obtain ⟨b, tr, st, fl, hr⟩ := firstRun_met _ h
   unfold Flow.result TargetEnd.of
   rw [hr]
   rfl
 
-theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.prove? = some p)
+theorem Flow.result_proof {t : Target} {f : Flow T t} {p : ProveEnd T t} (hp : f.prove? = some p)
     (hv : p.verdict.open = false ∨ p.verdict matches .withinBounds .. ∨ p.verdict matches .unreachableWithinBounds ..)
     (h : ∀ b tr st fl, Later.met b tr st fl ∉ f.later) : f.result.settled = .proof := by
   unfold Flow.result TargetEnd.of
@@ -96,7 +98,7 @@ theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.pro
 
 /-- The line of a target with the end `r`: its type says the line is of the kind `TargetKind.of` gives, the
 spec's table of verdicts. -/
-def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat rt) (limit : Int) :
+def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV T Nat rt) (limit : Int) :
     (r : TargetEnd a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
   | .proof as =>
     match a.target.breakable with
@@ -110,14 +112,14 @@ def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat 
     | true, _ | false, false => LineOf.undecided a model b limit os ls
 
 /-- A target's one line, if `--only` keeps it. -/
-def targetLine {c : CheckedSpec} (rm : SessionModel) (sv : CheckedService c) (t : JudgedTarget sv.v) : Option AnyLine :=
+def targetLine {c : CheckedSpec T} (rm : SessionModel T) (sv : CheckedService c) (t : JudgedTarget sv.v) : Option AnyLine :=
   match t.flow with
   | .omitted => none
   | f =>
     let key := targetId sv.v t.target
     some ⟨_, TargetEnd.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
 
-def printBudgets (name : String) (m : ModelV Nat) (scripts : Nat) (explored : Option ExploreSpent) :
+def printBudgets (name : String) (m : ModelV T Nat) (scripts : Nat) (explored : Option ExploreSpent) :
     CliM Unit := do
   for measure in Measure.all do
     let some b := m.budgets.find? (·.measure == measure) | continue
@@ -132,7 +134,7 @@ def printBudgets (name : String) (m : ModelV Nat) (scripts : Nat) (explored : Op
 def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Session) := do
   let some cm ← c.model name | return none
   let solver ← Solver.find
-  return some { cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
+  return some { T := c.T, cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.cm.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent

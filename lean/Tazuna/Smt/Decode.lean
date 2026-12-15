@@ -2,6 +2,8 @@ import Tazuna.Smt.EncodePrim
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
@@ -27,7 +29,7 @@ def decodeId : Nat → List Val → Option IdV
   | _, _ => none
 
 mutual
-def decodeV : (t : Ty) → Val → Option t.den
+def decodeV : (t : Ty) → Val → Option (t.den T)
   | .int, .int n | .span, .int n => some n
   | .str, .str s => some s
   | .point _, .int n => some n
@@ -58,19 +60,19 @@ def decodeV : (t : Ty) → Val → Option t.den
     | some (d, n, dt) => (collView d dt n 2 v).bind fun sv =>
       ((occupied sv).mapM fun
         | [zk, zv] => (decodeV k zk).bind fun a => (decodeV w zv).map fun b => (a, b)
-        | _ => none).bind (uniqueKeys (Ty.semWith Dsl.val k).2)
+        | _ => none).bind (uniqueKeys (Ty.semWith (Dsl.val T) k).2)
     | none => none
   | _, _ => none
-def decodeVs : (ts : List Ty) → List Val → Option (Ty.dens ts)
+def decodeVs : (ts : List Ty) → List Val → Option (Ty.dens T ts)
   | [], [] => some ()
   | t :: ts, v :: vs => (decodeV t v).bind fun a => (decodeVs ts vs).map fun b => (a, b)
   | _, _ => none
-def decodeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Val → Option (Ty.alts vs)
+def decodeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Val → Option (Ty.alts T vs)
   | _, [], _ => none
   | k, ⟨_, fs⟩ :: vs, v => match v with
     | .ctor d' k' vals => if d' = d ∧ k' = k then (decodeFields fs vals).map .inl else (decodeAlts d (k + 1) vs v).map .inr
     | _ => none
-def decodeFields : (ts : List (Field Ty)) → List Val → Option (Ty.fdens ts)
+def decodeFields : (ts : List (Field Ty)) → List Val → Option (Ty.fdens T ts)
   | [], [] => some ()
   | ⟨_, t⟩ :: ts, v :: vs => (decodeV t v).bind fun a => (decodeFields ts vs).map fun b => (a, b)
   | _, _ => none
@@ -142,7 +144,7 @@ def fillSlots (n : Nat) (item : List Val) (zs : List (List Val)) : Option (List 
   if zs.length ≤ n then some (zs.map (true, ·) ++ List.replicate (n - zs.length) (false, item)) else none
 
 mutual
-def embedV : (t : Ty) → t.den → Option Val
+def embedV : (t : Ty) → t.den T → Option Val
   | .int, n | .span, n => some (.int n)
   | .str, s => some (.str (s : Str))
   | .point _, n => some (.int n)
@@ -169,18 +171,18 @@ def embedV : (t : Ty) → t.den → Option Val
         (fillSlots n [intoSort L k default, intoSort L w default])).map (slotsVal d dt)
     | none => none
   | _, _ => none
-def embedVs : (ts : List Ty) → Ty.dens ts → Option (List Val)
+def embedVs : (ts : List Ty) → Ty.dens T ts → Option (List Val)
   | [], _ => some []
   | t :: ts, (x, xs) => (embedV t x).bind fun a => (embedVs ts xs).map (a :: ·)
-def embedAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts vs → Option Val
+def embedAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs → Option Val
   | k, ⟨_, fs⟩ :: _, .inl x => (embedFields fs x).map (.ctor d k)
   | k, _ :: vs, .inr y => embedAlts d (k + 1) vs y
-def embedFields : (ts : List (Field Ty)) → Ty.fdens ts → Option (List Val)
+def embedFields : (ts : List (Field Ty)) → Ty.fdens T ts → Option (List Val)
   | [], _ => some []
   | ⟨_, t⟩ :: ts, (x, xs) => (embedV t x).bind fun a => (embedFields ts xs).map (a :: ·)
 end
 
-theorem embedFields_toDens : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+theorem embedFields_toDens : (fs : List (Field Ty)) → (x : Ty.fdens T fs) →
     embedFields L fs x = embedVs L (fs.map Field.ty) (Fields.toDens x)
   | [], _ => rfl
   | ⟨_, _⟩ :: fs, (_, xs) => by simp only [embedFields]; rw [embedFields_toDens fs xs]; rfl
@@ -278,7 +280,7 @@ theorem decodeId_val (d : Nat) {k : Nat} {args : List Val} {x : IdV} (h : decode
   · cases h
 
 mutual
-theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = some x → RelV L t x v
+theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den T) → decodeV L t v = some x → RelV L t x v
   | .int, .int n, x, h | .point _, .int n, x, h | .span, .int n, x, h => by cases h; rfl
   | .str, .str s, x, h => by cases h; rfl
   | .dsl .fresh _, .int n, x, h => by
@@ -351,7 +353,7 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
           exact ⟨zk, zv, rfl, decode_rel k zk y1 h1, decode_rel w zv y2 h2⟩
       · cases h
     · cases h
-theorem decodeVs_rel : (ts : List Ty) → (vals : List Val) → (x : Ty.dens ts) → decodeVs L ts vals = some x →
+theorem decodeVs_rel : (ts : List Ty) → (vals : List Val) → (x : Ty.dens T ts) → decodeVs L ts vals = some x →
     RelVs L ts x vals
   | [], [], _, _ => rfl
   | t :: ts, v :: vs, x, h => by
@@ -359,7 +361,7 @@ theorem decodeVs_rel : (ts : List Ty) → (vals : List Val) → (x : Ty.dens ts)
     obtain ⟨ys, hys, rfl⟩ := map_some.1 h
     exact ⟨v, vs, rfl, decode_rel t v y hy, decodeVs_rel ts vs ys hys⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => by simp [decodeVs] at h
-theorem decodeAlts_rel (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts vs) →
+theorem decodeAlts_rel (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts T vs) →
     decodeAlts L d k vs v = some x → RelAlts L d k vs x v
   | _, [], _, _, h => by simp [decodeAlts] at h
   | k, ⟨_, fs⟩ :: vs, .ctor d' k' vals, x, h => by
@@ -371,7 +373,7 @@ theorem decodeAlts_rel (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : V
     · obtain ⟨y, hy, rfl⟩ := map_some.1 h
       exact decodeAlts_rel d (k + 1) vs _ y hy
   | _, _ :: _, .int _, _, h | _, _ :: _, .bool _, _, h | _, _ :: _, .str _, _, h => by simp [decodeAlts] at h
-theorem decodeFields_rel : (ts : List (Field Ty)) → (vals : List Val) → (x : Ty.fdens ts) → decodeFields L ts vals = some x →
+theorem decodeFields_rel : (ts : List (Field Ty)) → (vals : List Val) → (x : Ty.fdens T ts) → decodeFields L ts vals = some x →
     RelFieldsV L ts x vals
   | [], [], _, _ => rfl
   | ⟨_, t⟩ :: ts, v :: vs, x, h => by
@@ -404,7 +406,7 @@ theorem mapM_lengths {α : Type} {f : α → Option (List Val)} {w : Nat} (hf : 
     · exact mapM_lengths hf as bs' hbs z hz
 
 mutual
-theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x = some v → decodeV L t v = some x
+theorem decode_embed : (t : Ty) → (x : t.den T) → (v : Val) → embedV L t x = some v → decodeV L t v = some x
   | .int, x, v, h | .point _, x, v, h | .span, x, v, h => by cases h; rfl
   | .str, x, v, h => by cases h; rfl
   | .dsl .fresh _, x, v, h => by
@@ -487,18 +489,18 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
       simp only [decodeV, hco, hc]
       show ((occupied sv).mapM (fun
           | [zk, zv] => (decodeV L k zk).bind fun a => (decodeV L w zv).map fun b => (a, b)
-          | _ => none)).bind (uniqueKeys (Ty.semWith Dsl.val k).2) = some x
+          | _ => none)).bind (uniqueKeys (Ty.semWith (Dsl.val T) k).2) = some x
       rw [hocc]; erw [hx]
       exact dite_eq_left x.2
     · cases h
-theorem decodeVs_embed : (ts : List Ty) → (x : Ty.dens ts) → (vals : List Val) → embedVs L ts x = some vals →
+theorem decodeVs_embed : (ts : List Ty) → (x : Ty.dens T ts) → (vals : List Val) → embedVs L ts x = some vals →
     decodeVs L ts vals = some x
   | [], (), vals, h => by cases h; rfl
   | t :: ts, (x, xs), vals, h => by
     obtain ⟨v, hv, h⟩ := bind_some.1 h
     obtain ⟨vs, hvs, rfl⟩ := map_some.1 h
     simp [decodeVs, decode_embed t x v hv, decodeVs_embed ts xs vs hvs]; rfl
-theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts vs) → (v : Val) →
+theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts T vs) → (v : Val) →
     embedAlts L d k vs x = some v → decodeAlts L d k vs v = some x
   | k, ⟨_, fs⟩ :: _, .inl x, v, h => by
     obtain ⟨vals, hv, rfl⟩ := map_some.1 h
@@ -509,7 +511,7 @@ theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x :
     obtain ⟨d', k', vals, rfl, hk⟩ := embedAlts_ctor d (k + 1) vs y _ h'
     have hne : ¬(d' = d ∧ k' = k) := fun ⟨_, h⟩ => by omega
     simp [decodeAlts, hne, hy]; rfl
-theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts vs) → (v : Val) →
+theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts T vs) → (v : Val) →
     embedAlts L d k vs x = some v → ∃ d' k' vals, v = .ctor d' k' vals ∧ k ≤ k'
   | k, ⟨_, fs⟩ :: _, .inl x, v, h => by
     obtain ⟨vals, _, rfl⟩ := map_some.1 h
@@ -517,7 +519,7 @@ theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : T
   | k, _ :: vs, .inr y, v, h => by
     obtain ⟨d', k', vals, rfl, hk⟩ := embedAlts_ctor d (k + 1) vs y v h
     exact ⟨d', k', vals, rfl, by omega⟩
-theorem decodeFields_embed : (ts : List (Field Ty)) → (x : Ty.fdens ts) → (vals : List Val) → embedFields L ts x = some vals →
+theorem decodeFields_embed : (ts : List (Field Ty)) → (x : Ty.fdens T ts) → (vals : List Val) → embedFields L ts x = some vals →
     decodeFields L ts vals = some x
   | [], (), vals, h => by cases h; rfl
   | ⟨_, t⟩ :: ts, (x, xs), vals, h => by
@@ -526,7 +528,7 @@ theorem decodeFields_embed : (ts : List (Field Ty)) → (x : Ty.fdens ts) → (v
     simp [decodeFields, decode_embed t x v hv, decodeFields_embed ts xs vs hvs]; rfl
 end
 
-theorem embed_rel (t : Ty) (x : t.den) (v : Val) (h : embedV L t x = some v) : RelV L t x v :=
+theorem embed_rel (t : Ty) (x : t.den T) (v : Val) (h : embedV L t x = some v) : RelV L t x v :=
   decode_rel t v x (decode_embed t x v h)
 
 end

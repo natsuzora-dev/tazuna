@@ -3,10 +3,12 @@ import Tazuna.Smt.Unroll
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
 
 theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds (L := L) v shs n ans, ∀ c, (p.2 c).tys.length = p.1 ∧
@@ -77,7 +79,7 @@ end
 
 
 section
-variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (shapes v))
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} (senv : ServiceEnv L P v (shapes v))
 
 
 theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (p : Option (PickKind v)) :
@@ -109,7 +111,7 @@ theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState L v (shapes v)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem unrollSteps_isStructureFree {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isStructureFree = true) :
     (fs : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →

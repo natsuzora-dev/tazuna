@@ -9,16 +9,18 @@ import Tazuna.Trace.Run
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-structure Node (v : ServiceV) where
+structure Node (v : ServiceV T) where
   state : State v
   shown : List IdV
   watch : List (List (v.event.den0 × Int))
 
-def Node.init (v : ServiceV) : Node v := ⟨State.init v, [], v.deadlines.map fun _ => []⟩
+def Node.init (v : ServiceV T) : Node v := ⟨State.init v, [], v.deadlines.map fun _ => []⟩
 
 def IdV.le : IdV → IdV → Bool
   | .fresh c i, .fresh c' i' => c < c' || (c == c' && decide (i.1 ≤ i'.1))
@@ -28,13 +30,13 @@ def IdV.le : IdV → IdV → Bool
 
 def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
-structure Tries where
-  scope : ScopeV Nat
+structure Tries (T : List TypeDecl) where
+  scope : ScopeV T Nat
   named : List Str
   spans : List Int
   limits : List (DeclKind × String × List (Place × Limit))
 
-def valuesOf (v : ServiceV) (sc : ScopeV Nat) (kind : DeclKind) (owner : Option String) (name : String) : ValuesV Nat :=
+def valuesOf (v : ServiceV T) (sc : ScopeV T Nat) (kind : DeclKind) (owner : Option String) (name : String) : ValuesV Nat :=
   match sc.valuesExcept.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name with
   | some vs => vs.values
   | none => sc.values
@@ -50,7 +52,7 @@ def anonNames (named : List Str) (count : Nat) : List Str :=
       if named.contains (Ir.nameStr k) then go fuel (n + 1) (k + 1) else Ir.nameStr k :: go fuel n (k + 1)
   go (count + named.length) count 0
 
-def Node.ids (sc : Tries) (n : Node v) (count : Nat) : List IdV :=
+def Node.ids (sc : Tries T) (n : Node v) (count : Nat) : List IdV :=
   n.shown ++ sortIds ((stateLeaves idLeaf n.state).filter IdV.isNamed ++ (sc.named ++ anonNames sc.named count).map .named)
 
 def Node.held (n : Node v) : List Int :=
@@ -147,20 +149,20 @@ theorem around_cover {points : List Int} (hne : points ≠ []) (x : Int) :
     · have : q ≠ x := fun e => hx (e ▸ hq)
       omega
 
-def Tries.lengths (sc : Tries) : List Int := sc.spans ++ sc.scope.advances
+def Tries.lengths (sc : Tries T) : List Int := sc.spans ++ sc.scope.advances
 
-def Node.times (sc : Tries) (n : Node v) : List Int := around (spread sc.lengths (n.state.now :: n.held))
+def Node.times (sc : Tries T) (n : Node v) : List Int := around (spread sc.lengths (n.state.now :: n.held))
 
-def Node.clockTimes (sc : Tries) (n : Node v) : List Int :=
+def Node.clockTimes (sc : Tries T) (n : Node v) : List Int :=
   let now := n.state.now
   (((around (now :: sc.scope.advances.map (now + ·) ++ spread sc.lengths n.held)).map (max now)).mergeSort
     (· ≤ ·)).eraseDups
 
-theorem times_cover (sc : Tries) (n : Node v) (x : Int) :
+theorem times_cover (sc : Tries T) (n : Node v) (x : Int) :
     ∃ c ∈ n.times sc, ∀ q ∈ spread sc.lengths (n.state.now :: n.held), (x < q ↔ c < q) ∧ (q < x ↔ q < c) :=
   around_cover (by simp [spread]) x
 
-theorem clockTimes_cover (sc : Tries) (n : Node v) {x : Int} (hx : n.state.now ≤ x) :
+theorem clockTimes_cover (sc : Tries T) (n : Node v) {x : Int} (hx : n.state.now ≤ x) :
     ∃ c ∈ n.clockTimes sc, ∀ q ∈ n.state.now :: sc.scope.advances.map (n.state.now + ·) ++ spread sc.lengths n.held,
       (x < q ↔ c < q) ∧ (q < x ↔ q < c) := by
   obtain ⟨c, hc, h⟩ := around_cover (List.cons_ne_nil _ _) x
@@ -188,7 +190,7 @@ def ValuePool.of {α : Type} [BEq α] (le : α → α → Bool) (b m : List α) 
 
 def strLe (a b : Str) : Bool := decide (a.1 ≤ b.1)
 
-def Tries.limitsOf (sc : Tries) (kind : DeclKind) (name : String) : List (Place × Limit) :=
+def Tries.limitsOf (sc : Tries T) (kind : DeclKind) (name : String) : List (Place × Limit) :=
   match sc.limits.find? fun (k, n, _) => k == kind && n == name with
   | some (_, _, ls) => ls
   | none => []
@@ -201,7 +203,7 @@ def strPool (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : ValueP
 
 def datePool (vs : ValuesV Nat) : ValuePool Int := ValuePool.of (· ≤ ·) [] vs.dates
 
-def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
+def domainOf (sc : Tries T) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
     Domain :=
   let vs := valuesOf v sc.scope kind owner name
   let ls := sc.limitsOf kind name
@@ -284,7 +286,7 @@ def instantsFieldsSum : List (Field Ty) → Instants
   | ⟨_, t⟩ :: fs => (instants t).add (instantsFieldsSum fs)
 end
 
-def inputTys (v : ServiceV) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
+def inputTys (v : ServiceV T) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
   v.commands.map (fun x =>
       (.command, none, x.name, .command x.name none, [(.caller, v.caller), (.payload, x.payload)])) ++
     v.queries.map (fun q =>
@@ -311,7 +313,7 @@ def FieldValues.empty : FieldValues → Bool
   | .ints _ s | .dates _ s => (s.all (· ≤ ·)).isEmpty
   | .strs _ s => (s.all strLe).isEmpty
 
-def kindValues (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues × Nat) :=
+def kindValues (sc : Tries T) (v : ServiceV T) : List (InputKind × List FieldValues × Nat) :=
   let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let fields := fieldsOf roots
@@ -319,7 +321,7 @@ def kindValues (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues
     (kind.named owner name, k, fields.filterMap (fieldValues vs (sc.limitsOf kind name)), ids)
   (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
-def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
+def untried (sc : Tries T) (v : ServiceV T) : List (InputKind × List (String × Leaf)) :=
   (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
@@ -330,27 +332,27 @@ def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Lea
     | [] => none
     | ms => some (k, ms)
 
-def exploreFuns (v : ServiceV) : List AnyClosure :=
+def exploreFuns (v : ServiceV T) : List (AnyClosure T) :=
   rootFuns { v with deadlines := [] } ++
-    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV Nat v.data v.event) =>
+    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV T Nat v.data v.event) =>
       [after.any, then_.any]
 
-def keptTys (v : ServiceV) : List Ty :=
+def keptTys (v : ServiceV T) : List Ty :=
   v.data :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
     if v.deadlines.isEmpty then [] else [v.event]
 
-def timeUses (v : ServiceV) : List Ir.TimeUse :=
+def timeUses (v : ServiceV T) : List Ir.TimeUse :=
   TimeUse.ofUses ((exploreFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
-def requestKind {e : Ty} (r : ExternalRequestV e) : DeclKind := requestKindOf r.rejection
+def requestKind {e : Ty} (r : ExternalRequestV T e) : DeclKind := requestKindOf r.rejection
 
 def timerLines (n : Node v) : List (Input v) :=
   (List.finRange v.machines.length).flatMap fun j =>
     ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
-def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
+def inputsOf (sc : Tries T) (n : Node v) : List (Input v) :=
   let s := n.state
   let ts := n.times sc
   let commands := (List.finRange v.commands.length).flatMap fun i =>
@@ -372,14 +374,14 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
 section
 variable (w : Written)
 
-def watchStep (deadline : DeadlineV Nat v.data v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
+def watchStep (deadline : DeadlineV T Nat v.data v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
     Bool × List (v.event.den0 × Int) :=
   let late := trs.any fun (_, t) => decide (m.time > t + (deadline.within : Int))
   let kept := trs.filter fun (ev, t) => !decide (m.time > t + (deadline.within : Int)) && !deadline.meets ev m
   let opened := (m.events.filter fun ev => deadline.opens ev && !deadline.meets ev m).map (·, m.time)
   (late, kept ++ opened)
 
-structure Move (v : ServiceV) where
+structure Move (v : ServiceV T) where
   result : Stepped v
   broken : List Nat
   next : Option (Node v)
@@ -434,20 +436,20 @@ def ErlangTerm.hash : ErlangTerm → UInt64
 
 instance : Hashable ErlangTerm := ⟨ErlangTerm.hash⟩
 
-structure Hit (v : ServiceV) where
+structure Hit (v : ServiceV T) where
   depth : Nat
   /-- The inputs reaching the node the input was taken at, last first. -/
   path : List (Input v)
   input : Input v
 
 /-- A step the search ran from the node at index `node`, with `Hit`'s `path` and `input`. -/
-structure NodeStep (v : ServiceV) where
+structure NodeStep (v : ServiceV T) where
   node : Nat
   path : List (Input v)
   input : Input v
 
 /-- A step of the input kind `kind` that the service accepted into a node of another key. -/
-structure KindStep (v : ServiceV) where
+structure KindStep (v : ServiceV T) where
   kind : InputKind
   step : NodeStep v
 
@@ -468,7 +470,7 @@ structure Coverage where
   levels : List Nat
   stepsRun : Nat
 
-structure Found (v : ServiceV) where
+structure Found (v : ServiceV T) where
   classes : List (BehaviorTarget × Hit v)
   faults : List (Fault × Hit v)
   deadlines : List (Nat × Hit v)
@@ -477,11 +479,11 @@ structure Found (v : ServiceV) where
 
 def Hit.run (h : Hit v) : List (Input v) := h.path.reverse ++ [h.input]
 
-abbrev Hits (κ : Type) (v : ServiceV) := Array (κ × Hit v)
+abbrev Hits (κ : Type) (v : ServiceV T) := Array (κ × Hit v)
 
 def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·.1 == c)
 
-structure BfsState (v : ServiceV) where
+structure BfsState (v : ServiceV T) where
   nodes : Array (Node v × List (Input v))
   seen : Std.HashSet ErlangTerm
   classes : Hits BehaviorTarget v
@@ -533,20 +535,20 @@ def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : 
         if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
 
-def level [Runnable v] (w : Written) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
+def level [Runnable v] (w : Written) (sc : Tries T) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, ps) =>
       let nk := n.key
       (inputsOf sc n).foldl (visit w cap k i ps n nk) st
     | none => st) st
 
-structure Levels (v : ServiceV) where
+structure Levels (v : ServiceV T) where
   st : BfsState v
   sizes : Array Nat
   covered : Nat
   stopped : Stopped
 
-def levels [Runnable v] (w : Written) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+def levels [Runnable v] (w : Written) (sc : Tries T) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
@@ -559,7 +561,7 @@ def levels [Runnable v] (w : Written) (sc : Tries) (depth cap k : Nat) (st : Bfs
 termination_by depth - k
 
 /-- The search's start: the initial state alone, which check keeps within the written bounds. -/
-def BfsState.init (v : ServiceV) : BfsState v :=
+def BfsState.init (v : ServiceV T) : BfsState v :=
   { nodes := #[(Node.init v, [])], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
     faults := #[], deadlines := #[], full := false, stepsRun := 0, pairIn := {},
     pairOut := {} }
@@ -573,7 +575,7 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (NodeStep
         | none => acc.insert (e.kind, b) e.step) acc) acc
     | none => acc) {}
 
-def bfs (v : ServiceV) [Runnable v] (w : Written) (sc : Tries) (depth cap : Nat) :
+def bfs (v : ServiceV T) [Runnable v] (w : Written) (sc : Tries T) (depth cap : Nat) :
     Found v :=
   let st0 := BfsState.init v
   let ⟨st, sizes, covered, stopped⟩ := levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]

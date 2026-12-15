@@ -3,6 +3,8 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def invalidT (callerOk : Term .bool) (rules : List (String × Term .bool)) (r : String) : Term .bool := andT callerOk (brokenT r rules)
@@ -17,7 +19,7 @@ def variantT (L : Layout) : (t : Ty) → (V : Option String) → Term (L.sort t)
   | _, V, _ => .bool (V == none)
 
 section
-variable {v : ServiceV} {n : Nat}
+variable {v : ServiceV T} {n : Nat}
 
 def UnrollStep.pickedT {L : Layout} (st : UnrollStep L v n) (dflt : Term .bool) :
     List ((KindStep L v n) × Term .bool) → Term .bool
@@ -28,7 +30,7 @@ def UnrollStep.takenT {L : Layout} (st : UnrollStep L v n) (h : KindStep L v n �
   st.pickedT ff (st.kinds.map fun k => (k, h k))
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite} (st : UnrollStep L v n)
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} (st : UnrollStep L v n)
 
 theorem holds_takenT (h : KindStep L v n → Term .bool) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
@@ -43,24 +45,24 @@ end
 
 end
 
-def eventsHitT (L : Layout) (v : ServiceV) (S : List (Slot [L.sort v.event])) (V : Option String) :
+def eventsHitT (L : Layout) (v : ServiceV T) (S : List (Slot [L.sort v.event])) (V : Option String) :
     Term .bool :=
   anyT (S.map fun sl => andT sl.1 (variantT L v.event V sl.2.1))
 
-def shapeIsT (L : Layout) (v : ServiceV) (e n : String) (x : Term (L.sort (pendingEntry (shapes v)))) : Term .bool :=
+def shapeIsT (L : Layout) (v : ServiceV T) (e n : String) (x : Term (L.sort (pendingEntry (shapes v)))) : Term .bool :=
   match L.find? (pendingEntry (shapes v)) with
   | some (_, _) => anyT ((List.range (shapes v).length).filterMap fun k => match (shapes v)[k]? with
     | some sh => if sh.external == e && sh.name == n then some (.is (L.dtOf (pendingEntry (shapes v))) k x) else none
     | none => none)
   | none => ff
 
-def requestHitT (L : Layout) (v : ServiceV) (news : List (PendingSlot L (shapes v))) (e n : String) : Term .bool :=
+def requestHitT (L : Layout) (v : ServiceV T) (news : List (PendingSlot L (shapes v))) (e n : String) : Term .bool :=
   anyT ((news.map PendingSlot.slot).map fun sl => andT sl.1 (shapeIsT L v e n sl.2.2.1))
 
 section
-variable (L : Layout) {P : List AnySite} {v : ServiceV} (g : BehaviorTarget)
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
 
-def responseHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
+def responseHitT {shs : List (PendingShape T v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
   | .command i _ _, .command o =>
     let x := v.commands.get i
     let admitted := o.admitted
@@ -84,14 +86,14 @@ def responseHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput
 variable {L} in
 /-- The event slots of a step's end whose events are out lines: all but the first of an event line's step, which holds
 the event its `wrap` makes, as `Input.shownEvents` drops it. -/
-def StepOut.shown {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) (fo : FinishOut L v shs) :
+def StepOut.shown {shs : List (PendingShape T v.event)} {k : StepKind} (out : StepOut L v shs k) (fo : FinishOut L v shs) :
     List (Slot [L.sort v.event]) :=
   match out with
   | .event _ => fo.events.drop 1
   | _ => fo.events
 
 variable {L} in
-def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) (hit : FinishOut L v shs → Term .bool) : Term .bool :=
+def endHitT {shs : List (PendingShape T v.event)} {k : StepKind} (out : StepOut L v shs k) (hit : FinishOut L v shs → Term .bool) : Term .bool :=
   match out.finish? with
   | some fo => andT out.reached (hit fo)
   | none => ff
@@ -111,11 +113,11 @@ end
 
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     (h : (Ty.adt i a vs).isStructureFree = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
-    RelAlts L d k0 vs (Ty.up _ h x) w → ∃ vals, w = .ctor d (k0 + altIndex vs x) vals
+    RelAlts (T := T) L d k0 vs (Ty.up _ h x) w → ∃ vals, w = .ctor d (k0 + altIndex vs x) vals
   | _, _, _, [], _, x, _, _ => nomatch x
   | k0, i, a, ⟨_, fs⟩ :: vs, h, .inl x, w, hr => by
     have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
@@ -130,7 +132,7 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → 
     obtain ⟨vals, hv⟩ := altIndex_rel (k0 + 1) i a vs hvs y hr
     exact ⟨vals, by rw [hv]; simp [altIndex]; omega⟩
 
-theorem variantT_holds (t : Ty) (h : t.isStructureFree = true) (y : t.den0) {x : Term (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
+theorem variantT_holds (t : Ty) (h : t.isStructureFree = true) (y : t.den0) {x : Term (L.sort t)} (hr : RelV (T := T) L t (Ty.up _ h y) (x.denote M)) :
     Holds M (variantT L t (variantOf t y) x) := by
   match t, h, y, x, hr with
   | .adt i a vs, h, y, x, hr =>
@@ -154,10 +156,10 @@ theorem invalidT_holds {callerOk : Term .bool} {rules : List (String × Term .bo
     (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
   (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
-def ResponseHits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
+def ResponseHits (v : ServiceV T) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ responseClasses v x r.outcome, g = c
 
-def Hits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
+def Hits (v : ServiceV T) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ classes v x r, g = c
 
 theorem hits_response {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
@@ -196,7 +198,7 @@ theorem hits_request {e n : String} {x : Input v} {r : Stepped v} :
   · rintro ⟨o, ho, rfl, rfl⟩
     exact ⟨_, .inr ⟨o, ho, rfl⟩, rfl⟩
 
-theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
+theorem finished_outcome {shs : List (PendingShape T v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {r : Stepped v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     r.outcome = .accepted := by
   obtain ⟨-, hm⟩ := hf
@@ -508,7 +510,7 @@ theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {i
           · subst hrel; cases hacc
         · subst hrel; cases hacc
 
-theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
+theorem finished_events {shs : List (PendingShape T v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {r : Stepped v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ evs, r.events = a.events ++ evs ∧ EventsRel M L fo.events evs := by
   obtain ⟨-, hm⟩ := hf
@@ -519,7 +521,7 @@ theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v 
     · obtain ⟨e, h⟩ := hm
       exact ⟨e.events, by rw [h.result]; rfl, h.events⟩
 
-theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
+theorem finished_out {shs : List (PendingShape T v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {r : Stepped v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ ps reqs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news reqs a.state.nextId ∧
       Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) ps := by
@@ -532,12 +534,12 @@ theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut L v shs
       obtain ⟨reqs, hN, hW⟩ := h.news
       exact ⟨e.written, reqs, by rw [h.result]; rfl, hN, hW⟩
 
-theorem writes_det {ds : List (String × ExternalDeclaredV)} {e : Ty} {x : (Requester × RequestV e) × Nat} {p q : Step.Pending e}
+theorem writes_det {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {x : (Requester × RequestV T e) × Nat} {p q : Step.Pending T e}
     (hp : Step.Writes ds x p) (hq : Step.Writes ds x q) : p = q := by
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this
 
-theorem entry_shape {z : (Ty.dsl .fresh []).den × (pendingEntry (shapes v)).den} {zv : Val}
+theorem entry_shape {z : (Ty.dsl .fresh []).den T × (pendingEntry (shapes v)).den T} {zv : Val}
     (hz : RelV L (pendingEntry (shapes v)) z.2 zv) :
     ∃ dP nP j sh fx vals, L.find? (pendingEntry (shapes v)) = some (dP, nP) ∧ (shapes v)[j]? = some sh ∧
       zv = .ctor dP j vals ∧ pendingOf (shapes v) z.1 z.2 = sh.pending z.1 fx := by
@@ -545,9 +547,9 @@ theorem entry_shape {z : (Ty.dsl .fresh []).den × (pendingEntry (shapes v)).den
   obtain ⟨j, sh, fx, vals, hj, hzv, -, hpo⟩ := relAlts_pending (L := L) z.1 (shapes v) 0 z.2 zv hra
   exact ⟨d, n, j, sh, fx, vals, hf, hj, by simpa using hzv, hpo⟩
 
-theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {reqs : List (Requester × RequestV v.event)} {n0 : Nat}
-    {ps : List (Step.Pending v.event)} (hN : NewsRel M L (shapes v) v.declared news reqs n0)
-    (hW : Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps) {p : Step.Pending v.event} (hpm : p ∈ ps) :
+theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {reqs : List (Requester × RequestV T v.event)} {n0 : Nat}
+    {ps : List (Step.Pending T v.event)} (hN : NewsRel M L (shapes v) v.declared news reqs n0)
+    (hW : Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps) {p : Step.Pending T v.event} (hpm : p ∈ ps) :
     Holds M (requestHitT L v news p.external p.request.name) := by
   obtain ⟨sv, zs, hS, -, h2, xs, hp, hq⟩ := hN
   obtain ⟨x, hx, hwx⟩ := forall2_mem_right hW p hpm
@@ -634,7 +636,7 @@ theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)}
 
 theorem unrollRun_last [Runnable v] {M : SolverModel} {hc : v.caller.isStructureFree = true} {n : Nat} (x : Input v) :
     (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep L v n)) →

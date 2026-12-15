@@ -40,27 +40,27 @@ def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (s
 def b3 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil))) default) .nil)
 def bagOp (p : Prim) (r : Ty) (h : p.ok [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
-    (b : E (.bag .int)) (body : Expr [] [.int] Ty.bool) : E r :=
+    (b : E (.bag .int)) (body : Expr T [] [.int] Ty.bool) : E r :=
   .call (hty ▸ (ExprAt.prim p [.int] h default : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
     (.cons b (.cons (ExprAt.lam (ps := [.int]) body) .nil))
-def bagSum (b : E (.bag .int)) (body : Expr [] [.int] .int) : E .int :=
+def bagSum (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E .int :=
   .call (.prim .bagSum [.int] rfl default) (.cons b (.cons (.lam body) .nil))
-def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok [.int, r] = true) (body : Expr [] [.int] r) : E (.bag r) :=
+def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok [.int, r] = true) (body : Expr T [] [.int] r) : E (.bag r) :=
   .call (.prim .bagMap [.int, r] h default) (.cons b (.cons (.lam body) .nil))
 def bagContains (t : Ty) (h : Prim.bagContains.ok [t] = true) (b : E (.bag t)) (x : E t) : E Ty.bool :=
   .call (.prim .bagContains [t] h default) (.cons b (.cons x .nil))
 def bagSize (t : Ty) (h : Prim.bagSize.ok [t] = true) (b : E (.bag t)) : E .int := .call (.prim .bagSize [t] h default) (.cons b .nil)
-def minBy (b : E (.bag .int)) (body : Expr [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
+def minBy (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
   .call (.prim .bagMinBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
-def maxBy (b : E (.bag .int)) (body : Expr [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
+def maxBy (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
   .call (.prim .bagMaxBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
 def b0 : E (.bag .int) := .call (.prim .bagFromList [.int] rfl default) (.cons (.list .nil default) .nil)
 def bagOf (xs : List Int) : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil) default) .nil)
-def isTwo : Expr [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2) default
-def bigger : Expr [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1) default
+def isTwo : Expr T [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2) default
+def bigger : Expr T [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1) default
 def t2 : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.list (.cons (pair 1 (str! "a")) (.cons (pair 1 (str! "c")) .nil)) default) .nil)
 def tableAnyV (t : E (.table .int .str)) (v : Str) : E Ty.bool :=
@@ -85,7 +85,7 @@ def inserts : Nat → E (.table .int .str)
   | 0 => .call (.prim .tableNew [.int, .str] rfl default) .nil
   | n + 1 => .call (.prim .tableInsert [.int, .str] rfl default)
     (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str ⟨s!"v{n}", vDigits n⟩) .nil)))
-def doubling : Nat → (Γ : List Ty) → Expr [] Γ .int
+def doubling : Nat → (Γ : List Ty) → Expr T [] Γ .int
   | 0, _ => .int 1
   | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here) default)
 
@@ -98,7 +98,7 @@ def b2 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil)) default) .nil)
 
 def tableOf (kvs : List (Int × Str)) : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil) default) .nil)
 def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
   .call (.prim .tableGet [.int, .str] rfl default) (.cons t (.cons (.int k) .nil))
@@ -117,7 +117,7 @@ def okList (o : E optI) : E (Ty.result (.list .int) .str) :=
   .ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (twoOrNone o) .nil) default
 
 def tableOfCase (o : E optI) : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.case o
       (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .wild .nil))
@@ -334,7 +334,7 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
+def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
@@ -346,7 +346,7 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-def unsentSvc : ServiceV :=
+def unsentSvc : ServiceV T :=
   { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "put" }, .ownCommand twiceOwnC] }
 
 def ownKindsCheck : IO Bool := do
@@ -357,29 +357,29 @@ def ownKindsCheck : IO Bool := do
 
 def cmdHandleTy : Ty := .dsl .ownCommand [dataT, .int, .int, .str]
 
-def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
+def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr T G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, n⟩)
     (.cons (.list .nil default)
       (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
         (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
-          Expr G [] (.fn [octxT] (Ty.result (.list .int) .str))))
+          Expr T G [] (.fn [octxT] (Ty.result (.list .int) .str))))
         (.cons (.list .nil default) .nil))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 
-def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE "dbl" 30)) _ (namedHandleE "inc" 31)
+def bothDefs : Defs T bothG := .snoc (.snoc .nil _ (namedHandleE "dbl" 30)) _ (namedHandleE "inc" 31)
 
 def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
-    Expr bothG [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
+    Expr T bothG [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
   .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
       (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
-        Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
+        Expr T bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
-def bothE : Expr bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
+def bothE : Expr T bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
   .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)) default)
 
-def bothSvc : ServiceV :=
+def bothSvc : ServiceV T :=
   { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "dbl" }, .ownCommand { twiceOwnC with handle := "inc" }],
                    reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
@@ -544,7 +544,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let inp : SymInput L v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
   let ⟨coded⟩ ← codedOf L v
   let (_, qs) ← (questions L [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
-  let ov : ServiceV := { eventSvc with name := "open", invariants := [] }
+  let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
   let oL := svcLayout ov 3
   let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL ov
@@ -575,7 +575,7 @@ def exprCheck (solver : Solver) : IO Bool := do
         match ← solver.run script with
         | .sat vs =>
           let same := match (vs.lookup 0).bind (decodeV L t) with
-            | some y => Ty.deq t y (ExprAt.eval (G := []) .nil Defs.nil.get e ())
+            | some y => Ty.deq T t y (ExprAt.eval (G := []) .nil Defs.nil.get e ())
             | none => false
           if !same then
             IO.println s!"smt-check: {name}: the solver's value differs from eval's"; ok := false
@@ -602,7 +602,7 @@ def freshCheck (solver : Solver) : IO Bool := do
     | .ok (L, script) =>
       match ← solver.run script with
       | .sat vs =>
-        let back := ((vs.lookup 0).bind (decodeV L .id)).bind (embedV L .id)
+        let back := ((vs.lookup 0).bind (decodeV (T := T) L .id)).bind (embedV L .id)
         if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval (G := []) .nil Defs.nil.get (step, ()))).map (·.toTerm.print) then
           IO.println s!"smt-check: fresh({step}, {index}): the solver's id differs from eval's"; ok := false
       | a => IO.println s!"smt-check: fresh({step}, {index}): {repr a}"; ok := false

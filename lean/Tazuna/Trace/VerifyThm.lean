@@ -2,9 +2,11 @@ import Tazuna.Trace.Verify
 
 namespace Tazuna.Trace
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 mutual
 theorem Wire.freshNames_strs : (w : Wire) → ∀ s ∈ w.freshNames, s ∈ w.strs
@@ -160,7 +162,7 @@ theorem unreadable_congr {b b' : PartialBinding} {t : Ty} {w : Wire} (h : ∀ x 
   rw [find?_congr_mem (p := fun s => (b.ids.keyOf s).isNone) (q := fun s => (b'.ids.keyOf s).isNone) w.freshNames
     fun s hs => by rw [h s (Wire.freshNames_strs w s hs)]]
 
-theorem readIn_congr (v : ServiceV) {s : State v} {b b' : PartialBinding} {l : Line}
+theorem readIn_congr (v : ServiceV T) {s : State v} {b b' : PartialBinding} {l : Line}
     (hid : ∀ x, Name.id x ∈ l.inNames → b.ids.keyOf x = b'.ids.keyOf x)
     (hw : ∀ to, Name.wire to ∈ l.inNames → b.wires.keyOf to = b'.wires.keyOf to) : readIn v s b l = readIn v s b' l := by
   have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec b.ids.keyOf t w = dec b'.ids.keyOf t w :=
@@ -352,7 +354,7 @@ theorem same_atoms {α : Type} [Leaf α] {H H' : List ErlangTerm} (h : Tree.Same
     true_and, and_true] at h
   exact map_inj_of (fun a b e => by simpa [Tree.erl] using e) h
 
-theorem tree_heads {v : ServiceV} {β : Key → Name} {e : Expect v} {l : Line}
+theorem tree_heads {v : ServiceV T} {β : Key → Name} {e : Expect v} {l : Line}
     {te : Tree Key} {tl : Tree Name} {ty : Option Ty} (he : e.tree v = some te) (hl : lineTree ty l = some tl)
     (hs : Tree.Same (te.map β) tl) : l.head = some (e.head v) := by
   simp only [Expect.tree, Option.map_eq_some_iff] at he
@@ -371,7 +373,7 @@ theorem tree_heads {v : ServiceV} {β : Key → Name} {e : Expect v} {l : Line}
   rw [hh, this]
 
 section
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem Tree.map_atoms {α γ : Type} (f : α → γ) (hs : List ErlangTerm) :
     Tree.map f (.seq (hs.map Tree.atom)) = .seq (hs.map Tree.atom) := by
@@ -676,7 +678,7 @@ theorem bindOf_agrees : Agrees (bindOf β C) β C := ⟨SpaceCandidates.bindOf_a
 end Candidates
 
 section
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem leavess_ets {es : List (Expect v)} {ets : List (Tree Key)} (h : expTrees v es = some ets) :
     Tree.leavess ets = es.flatMap (Expect.keys v) := by
@@ -738,7 +740,7 @@ theorem same_bag_map {β : Key → Name} {ets : List (Tree Key)} {R : List (Tree
   simp only [Tree.map, Tree.maps_eq, Tree.same_bag, multi_map_left_iff]
 
 section
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 def OutReadable (r : Stepped v) : Prop :=
   v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.resolved w) → w.1.comparable = true) ∧
@@ -897,7 +899,7 @@ theorem window_split : (more pre post : List (Nat × Line)) → afterWindow more
       · simpa [window, List.takeWhile_cons, hy'] using h2
       · simpa [afterWindow, List.dropWhile_cons, hy'] using h3
 
-variable {T v} [Runnable v] {stop : Option Nat} {I : State v → Prop} (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x))
+variable {v} [Runnable v] {stop : Option Nat} {I : State v → Prop} (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x))
 include hI
 
 section
@@ -1054,7 +1056,7 @@ theorem PartialBinding.binds_mono {b b' : PartialBinding} (hi : ∀ p ∈ b.ids,
   | wire n => obtain ⟨t, ht⟩ := h; exact ⟨t, hw _ ht⟩
 
 section
-variable (v : ServiceV) {stop : Option Nat}
+variable (v : ServiceV T) {stop : Option Nat}
 
 theorem windowFrom_complete [Runnable v] {fail : Verdict} {n : Nat} {s : State v} {b' : PartialBinding} {rest : List (Nat × Line)}
     {ets : List (Tree Key)} {R : List (Tree Name)}

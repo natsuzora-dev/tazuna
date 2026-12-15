@@ -3,6 +3,8 @@ import Tazuna.Smt.Fits
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def Layout.count (L : Layout) (t : Ty) : Nat :=
@@ -125,9 +127,9 @@ theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop
     simp [guardsT, allT, Holds, Term.denote, hf, Val.toBool]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
-theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
-    {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
-    (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den) (kt : Term (L.sort k))
+theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) {t0 : (Ty.table k w).den T}
+    {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den T × w.den T)} (hS : SlotsDen M S sv)
+    (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den T) (val : w.den T) (kt : Term (L.sort k))
     (vt : Term (L.sort w)) (hkt : RelV L k key (kt.denote M)) :
     Holds M (putSlots eq S kt vt).2 ↔ (Builtin.tableInsert key val t0).1.length ≤ sv.length := by
   have ha := keep_aligned hk key kt hkt hS hh
@@ -136,17 +138,17 @@ theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (T
   have hins := insert_exact (x := (kt, vt, ())) hS' (p := .bool true) rfl
   simp only [putSlots]
   rw [hins, ← holds2_length hh', hl']
-  have hlen : (ys.filter fun e => !(k.deq key e.1 || k.deq e.1 key)).length =
+  have hlen : (ys.filter fun e => !(k.deq T key e.1 || k.deq T e.1 key)).length =
       (Builtin.tableRemove key t0).1.length := (hperm.filter _).length_eq
   simp only [Builtin.tableInsert, List.length_append, List.length_singleton]
   rw [← hlen]
   omega
 
-theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt dp : Nat)
+theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) (d dt dp : Nat)
     (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
     {P : List (Slot [.dt dp])} → {lv : List (Bool × List Val)} → SlotsDen M P lv →
-    {pairs : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
-    {t0 : (Ty.table k w).den} → {S : List (Slot [L.sort k, L.sort w])} → {sv : List (Bool × List Val)} → {ys : List (k.den × w.den)} →
+    {pairs : List ((Ty.tuple [k, w]).den T)} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
+    {t0 : (Ty.table k w).den T} → {S : List (Slot [L.sort k, L.sort w])} → {sv : List (Bool × List Val)} → {ys : List (k.den T × w.den T)} →
     SlotsDen M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 → Holds2 (ETab L k w) ys sv →
     (Holds M (putFrom eq d dt dp S P).2 ↔ insertsFit sv.length pairs t0)
   | [], [], _, pairs, hpr, t0, S, sv, ys, hS, hw, hp, hh => by
@@ -157,10 +159,10 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
     obtain ⟨x0, ⟨⟩⟩ := xs
     simp only [putFrom]
     rw [holds_andT]
-    have hT : ∀ {sv1 : List (Bool × List Val)} {ys1 : List (k.den × w.den)} {t1 : (Ty.table k w).den},
+    have hT : ∀ {sv1 : List (Bool × List Val)} {ys1 : List (k.den T × w.den T)} {t1 : (Ty.table k w).den T},
         SlotsDen M (iteSlots f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S) sv1 →
         sv1.length = sv.length → (∀ p ∈ sv1, p.2.length = 2) → ys1.Perm t1.1 → Holds2 (ETab L k w) ys1 sv1 →
-        {pairs' : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs' lv →
+        {pairs' : List ((Ty.tuple [k, w]).den T)} → Holds2 (EBag L (.tuple [k, w])) pairs' lv →
         (Holds M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S).length [L.sort k, L.sort w] (slotsTerm d dt (iteSlots f (putSlots eq S
             (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S))) P).2 ↔
@@ -220,12 +222,12 @@ section
 variable (M : SolverModel) (L : Layout)
 
 mutual
-def FRel : (t : Ty) → t.den → Fitting t → Code L t → Prop
+def FRel : (t : Ty) → t.den T → Fitting T t → Code L t → Prop
   | .fn ps r, f, φ, sf => ∀ xs φs ss, Rels M L ps xs ss → FRels ps xs φs ss → ∀ s c, sf ss = .ok (s, c) →
       (Holds M c ↔ (φ xs φs).1) ∧ (Holds M c → FRel r (f xs) (φ xs φs).2 s)
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
   | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => True
-def FRels : (ts : List Ty) → Ty.dens ts → Fittings ts → Codes L ts → Prop
+def FRels : (ts : List Ty) → Ty.dens T ts → Fittings T ts → Codes L ts → Prop
   | [], _, _, _ => True
   | t :: ts, (x, xs), (φ, φs), (s, ss) => FRel t x φ s ∧ FRels ts xs φs ss
 end
@@ -235,19 +237,19 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den) → (φ : Fitting t) → (s : Code L t) → FRel M L t x φ s
+theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den T) → (φ : Fitting T t) → (s : Code L t) → FRel M L t x φ s
   | .fn .., h, _, _, _ => nomatch h
   | .dsl _ _, _, _, _, _ | .list _, _, _, _, _ | .int, _, _, _, _ | .str, _, _, _, _ | .tuple _, _, _, _, _
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
   | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
-theorem frel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den} → {φ : Fitting t} → {c : Code L t} → FRel M L t x φ c →
+theorem frel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den T} → {φ : Fitting T t} → {c : Code L t} → FRel M L t x φ c →
     FRel M L t x φ (Code.placed pl t c)
   | .fn _ _, _, _, _, h => fun xs φs ss hs hf s c he => h xs φs ss hs hf s c (placed_eq_ok.1 he)
   | .dsl _ _, _, _, _, h | .list _, _, _, _, h | .int, _, _, _, h | .str, _, _, _, h | .tuple _, _, _, _, h | .adt .., _, _, _, h
   | .param _, _, _, _, h | .bag _, _, _, _, h | .table .., _, _, _, h | .point _, _, _, _, h | .id, _, _, _, h | .span, _, _, _, h | .bool, _, _, _, h => h
 
-theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (xs : Ty.dens ts) → (φs : Fittings ts) →
+theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (xs : Ty.dens T ts) → (φs : Fittings T ts) →
     (ss : Codes L ts) → FRels M L ts xs φs ss
   | [], _, _, _, _ => trivial
   | _ :: _, h, (x, xs), (φ, φs), (s, ss) =>
@@ -274,42 +276,42 @@ theorem ofItems_notFn : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → 
         · exact ofSorted_notFn h1
         · exact ofItems_notFn h2 u hu
 
-theorem frel_share : {t : Ty} → {x : t.den} → {φ : Fitting t} → {s : Code L t} → FRel M L t x φ s →
+theorem frel_share : {t : Ty} → {x : t.den T} → {φ : Fitting T t} → {s : Code L t} → FRel M L t x φ s →
     FRel M L t x φ (Code.share t s)
   | .fn .., _, _, _, h => h
   | .dsl _ _, _, _, _, _ | .list _, _, _, _, _ | .int, _, _, _, _ | .str, _, _, _, _ | .tuple _, _, _, _, _
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
   | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
-theorem frels_share : {ts : List Ty} → {xs : Ty.dens ts} → {φs : Fittings ts} → {ss : Codes L ts} → FRels M L ts xs φs ss →
+theorem frels_share : {ts : List Ty} → {xs : Ty.dens T ts} → {φs : Fittings T ts} → {ss : Codes L ts} → FRels M L ts xs φs ss →
     FRels M L ts xs φs (Codes.share ts ss)
   | [], _, _, _, _ => trivial
   | _ :: _, _, _, _, ⟨h, hs⟩ => ⟨frel_share h, frels_share hs⟩
 
-theorem var_frel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (φ : Fittings Γ) → (σ : Codes L Γ) →
+theorem var_frel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → (φ : Fittings T Γ) → (σ : Codes L Γ) →
     FRels M L Γ ρ φ σ → FRel M L t (v.get ρ) (v.ft φ) (v.code σ)
   | _ :: _, _, .here, (_, _), (_, _), (_, _), ⟨h, _⟩ => h
   | _ :: _, _, .there v, (_, _), (_, _), (_, _), ⟨_, h⟩ => var_frel v _ _ _ h
 
-theorem frels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) → (φ : Fittings a) → (ψ : Fittings b) →
+theorem frels_append : {a b : List Ty} → (x : Ty.dens T a) → (y : Ty.dens T b) → (φ : Fittings T a) → (ψ : Fittings T b) →
     (s : Codes L a) → (t : Codes L b) → FRels M L a x φ s → FRels M L b y ψ t →
     FRels M L (a ++ b) (Dens.append x y) (Fittings.append φ ψ) (Codes.append s t)
   | [], _, _, _, _, _, _, _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, (_, _), _, ⟨h1, h2⟩, h => ⟨h1, frels_append _ _ _ _ _ _ h2 h⟩
 
 mutual
-theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = false → (s : Code L t) → (m : Term .bool) →
+theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → t.isFn = false → (s : Code L t) → (m : Term .bool) →
     (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
   | .wild, _, _, _, _, _ => by simp
   | .bind, ht, _, _, _, _ => by simpa using ht
   | .int _, _, _, _, _, _ => by simp
   | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => by simp
-  | @Pat.tuple ts _ ps, _, s, m, δs, h => by
+  | @Pat.tuple _ ts _ ps, _, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨d, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     exact encodePats_notFn ps (ofItems_notFn (need_ok.1 h2)) fs m δs h
-  | @Pat.ctor _ _ vs _ v ps, _, s, m, δs, h => by
+  | @Pat.ctor _ _ _ vs _ v ps, _, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨F, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
@@ -324,7 +326,7 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
     rcases List.mem_append.1 hu with hu | hu
     · exact encodePat_notFn p ht s m1 δ h1 u hu
     · simp at hu; subst hu; exact ht
-theorem encodePats_notFn {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (∀ t ∈ ts, t.isFn = false) →
+theorem encodePats_notFn {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → (∀ t ∈ ts, t.isFn = false) →
     (ss : Codes L ts) → (m : Term .bool) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
   | .nil, _, _, _, _, _ => by simp
   | .cons p ps, hts, (s, ss), m, δs, h => by
@@ -338,16 +340,16 @@ theorem encodePats_notFn {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (
     · exact encodePats_notFn ps (fun t ht => hts t (by simp [ht])) ss m2 δ2 h2 u hu
 end
 
-theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (φ : Fitting t) → (s : Code L t) →
+theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → (x : t.den T) → (φ : Fitting T t) → (s : Code L t) →
     FRel M L t x φ s → (m : Term .bool) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ δ, p.match x = some δ →
     FRels M L Δ δ (p.fts φ) δs
   | .wild, _, _, _, _, _, _, _, _, _ => trivial
   | .bind, _, _, _, hx, _, _, h, δ, hδ => by cases h; cases hδ; exact ⟨hx, trivial⟩
   | .int _, _, _, _, _, _, _, _, _, _ => trivial
   | .str _, _, _, _, _, _, _, _, _, _ | .bool _, _, _, _, _, _, _, _, _, _ => trivial
-  | @Pat.tuple ts _ ps, x, φ, s, _, m, δs, h, δ, _ =>
+  | @Pat.tuple _ ts _ ps, x, φ, s, _, m, δs, h, δ, _ =>
     frels_of_notFn (encodePat_notFn (.tuple ps) rfl s m δs h) _ _ _
-  | @Pat.ctor _ _ vs _ v ps, x, φ, s, _, m, δs, h, δ, _ =>
+  | @Pat.ctor _ _ _ vs _ v ps, x, φ, s, _, m, δs, h, δ, _ =>
     frels_of_notFn (encodePat_notFn (.ctor v ps) rfl s m δs h) _ _ _
   | .as p, x, φ, s, hx, m, δs, h, δ, hδ => by
     simp only [encodePat] at h
@@ -366,7 +368,7 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem frel_tt {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den} {sf : Code L (.fn ps r)}
+theorem frel_tt {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den T} {sf : Code L (.fn ps r)}
     (htt : ∀ ss s c, sf ss = .ok (s, c) → c = tt) : FRel M L (.fn ps r) f (Fitting.dflt _) sf := by
   intro xs φs ss _ _ s c h
   cases htt ss s c h
@@ -376,8 +378,8 @@ theorem allFit_perm {α : Type} {P : α → Prop} {ys xs : List α} (hp : ys.Per
     (∀ y ∈ ys, P y) ↔ allFit xs P :=
   ⟨fun h x hx => h x (hp.mem_iff.2 hx), fun h y hy => h y (hp.mem_iff.1 hy)⟩
 
-theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : Fitting (.fn ps r)} {sf : Code L (.fn ps r)}
-    (hf : FRel M L (.fn ps r) f φ sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps) (toF : Fittings ps)
+theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)} {sf : Code L (.fn ps r)}
+    (hf : FRel M L (.fn ps r) f φ sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens T ps) (toF : Fittings T ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {ss : List SmtSort} {S : List (Slot ss)} {hss : ps.map L.sort = ss}
     {sv : List (Bool × List Val)} {ys : List α}
     {R : List (Term (L.sort r) × Term .bool)} (hS : SlotsDen M S sv) (hy : Holds2 E ys sv) (hR : slotTerms sf S hss = .ok R) :
@@ -393,7 +395,7 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : Fi
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
 theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
-    (h : primCode L p pl.lit args hp = .ok s) : FRel M L (p.ty.inst args) (p.den pl args hp) (p.fits L.count args hp) s := by
+    (h : primCode L p pl.lit args hp = .ok s) : FRel M L (p.ty.inst args) (p.den T pl args hp) (p.fits L.count args hp) s := by
   cases p
   case length =>
     simp only [primCode] at h; cases h
@@ -448,11 +450,11 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok ar
     cases hr
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
     refine ⟨?_, fun _ => trivial⟩
-    show Holds M (.ite hit c1 tt) ↔ (match lookupBy (Ty.deq _) key tb.1 with
+    show Holds M (.ite hit c1 tt) ↔ (match lookupBy (Ty.deq T _) key tb.1 with
       | .some v => (φn (v, ()) (Fitting.dflt _, ())).1
       | .none => True)
     rw [holds_ite]
-    cases hl : lookupBy (Ty.deq _) key tb.1 with
+    cases hl : lookupBy (Ty.deq T _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [hhit, Val.toBool, Bool.false_eq_true, ite_false]
@@ -650,7 +652,7 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok ar
     obtain ⟨dp, h3, hr⟩ := bind_ok.1 hr
     obtain ⟨S0, h4, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    have heq := eqFn_ok (M := M) _ h2
+    have heq := eqFn_ok (T := T) (M := M) _ h2
     obtain ⟨m, hdp⟩ := tupleD_ok h3
     simp only [emptySlots] at h4
     obtain ⟨dx, -, h4⟩ := bind_ok.1 h4
@@ -716,10 +718,10 @@ theorem listOf_exact {t : Ty} {ts : List (Term (L.sort t))} {r : Term (L.sort (.
   · rename_i hle; cases pure_ok.1 h
     simp only [Holds, Term.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
 
-variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gs : GlobalEncodings L G)
-  (gf : {t : Ty} → Var G t → Prop × Fitting t)
+variable {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T) (gs : GlobalEncodings L G)
+  (gf : {t : Ty} → Var G t → Prop × Fitting T t)
 
-theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens T Γ) →
     (ss : List (Code L t)) → (c : Term .bool) → encodeItems L gs items σ = .ok (ss, c) →
     ss.length = (ItemsAt.eval D look items ρ).length
   | .nil, _, _, ss, c, h => by cases h; rfl
@@ -730,27 +732,27 @@ theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → 
     cases pure_ok.1 h
     simp [ItemsAt.eval, encodeItems_length es σ ρ xs c2 h2]
 
-theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
-    (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
-    {δ : Ty.dens Δ} (hm : p.match x = some δ) :
+theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ) (body : Expr T G (Δ ++ Γ) r)
+    (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (x : t.den T) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
+    {δ : Ty.dens T Δ} (hm : p.match x = some δ) :
     ClausesAt.eval D look (.cons p body rest) ρ x h = ExprAt.eval D look body (Dens.append δ ρ) := by
   simp only [ClausesAt.eval]; split <;> simp_all
 
-theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
-    (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
+theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ) (body : Expr T G (Δ ++ Γ) r)
+    (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (x : t.den T) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     (hm : p.match x = none) :
     ClausesAt.eval D look (.cons p body rest) ρ x h = ClausesAt.eval D look rest ρ x (ClausesAt.skip hm h) := by
   simp only [ClausesAt.eval]; split <;> simp_all
 
-theorem clauses_fits_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ)
-    (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (φ : Fittings Γ) (x : t.den) (fx : Fitting t)
-    (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) {δ : Ty.dens Δ} (hm : p.match x = some δ) :
+theorem clauses_fits_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ)
+    (body : Expr T G (Δ ++ Γ) r) (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (φ : Fittings T Γ) (x : t.den T) (fx : Fitting T t)
+    (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) {δ : Ty.dens T Δ} (hm : p.match x = some δ) :
     ClausesAt.fits L.count D look gf (.cons p body rest) ρ φ x fx h =
       ExprAt.fits L.count D look gf body (Dens.append δ ρ) (Fittings.append (p.fts fx) φ) := by
   simp only [ClausesAt.fits]; split <;> simp_all
 
-theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ)
-    (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (φ : Fittings Γ) (x : t.den) (fx : Fitting t)
+theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ)
+    (body : Expr T G (Δ ++ Γ) r) (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (φ : Fittings T Γ) (x : t.den T) (fx : Fitting T t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) (hm : p.match x = none) :
     ClausesAt.fits L.count D look gf (.cons p body rest) ρ φ x fx h =
       ClausesAt.fits L.count D look gf rest ρ φ x fx (ClausesAt.skip hm h) := by
@@ -758,13 +760,13 @@ theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 
 end
 
-def GlobalFitsRel (M : SolverModel) (L : Layout) {G : List Ty} (look : {t : Ty} → Var G t → t.den)
-    (gf : {t : Ty} → Var G t → Prop × Fitting t) (gs : GlobalEncodings L G) : Prop :=
+def GlobalFitsRel (M : SolverModel) (L : Layout) {G : List Ty} (look : {t : Ty} → Var G t → t.den T)
+    (gf : {t : Ty} → Var G t → Prop × Fitting T t) (gs : GlobalEncodings L G) : Prop :=
   ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → (Holds M c → Rel M L t (look v) s) ∧
     (Holds M c ↔ (gf v).1) ∧ (Holds M c → FRel M L t (look v) (gf v).2 s)
 
 theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : GlobalEncodings L G} {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses G Γ t r sh ne) → (σ : Codes L Γ) → (s : Code L t) → encodeClauses L gs cs σ s = .ok none → sh = []
+    (cs : Clauses T G Γ t r sh ne) → (σ : Codes L Γ) → (s : Code L t) → encodeClauses L gs cs σ s = .ok none → sh = []
   | .nil, _, _, _ => rfl
   | .cons p body rest, σ, s, h => by
     unfold encodeClauses at h
@@ -785,17 +787,17 @@ theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : GlobalEncodings L G}
     | some vc => obtain ⟨_, _, h⟩ := bind_ok.1 h; cases h
 
 section
-variable {M : SolverModel} {L : Layout} {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gs : GlobalEncodings L G)
-  (gf : {t : Ty} → Var G t → Prop × Fitting t)
+variable {M : SolverModel} {L : Layout} {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T) (gs : GlobalEncodings L G)
+  (gf : {t : Ty} → Var G t → Prop × Fitting T t)
   (hgf : GlobalFitsRel M L look gf gs)
 include hgf
 
 set_option linter.unusedSectionVars false
 
 mutual
-theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens T Γ) →
     Rels M L Γ ρ σ → (s : Code L t) → (c : Term .bool) → encode L gs e σ = .ok (s, c) →
-    (Holds M c → Rel M L t (e.eval D look ρ) s) ∧ ∀ φ : Fittings Γ, FRels M L Γ ρ φ σ →
+    (Holds M c → Rel M L t (e.eval D look ρ) s) ∧ ∀ φ : Fittings T Γ, FRels M L Γ ρ φ σ →
       (Holds M c ↔ (ExprAt.fits L.count D look gf e ρ φ).1) ∧
         (Holds M c → FRel M L t (e.eval D look ρ) (ExprAt.fits L.count D look gf e ρ φ).2 s)
   | .int n, _, _, _, s, c, h => by
@@ -814,7 +816,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     cases h
     exact ⟨fun _ => var_rel v ρ σ hσ, fun φ hφ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => var_frel v ρ φ σ hφ⟩⟩
   | .global v, _, _, _, s, c, h => ⟨(hgf _ v s c h).1, fun _ _ => (hgf _ v s c h).2⟩
-  | @ExprAt.ctor _ _ _ i args vs v es _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.ctor _ _ _ _ i args vs v es _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
@@ -823,7 +825,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     have he := encodes_exact es σ ρ hσ ss c1 h1
     exact ⟨fun hc => adtCtor_rel v fs _ h3 _ (rels_sorted (need_ok.1 h2) _ (he.1 hc)),
       fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
-  | @ExprAt.field _ _ _ i args vs ft _ k hk e _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.field _ _ _ _ i args vs ft _ k hk e _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
@@ -842,7 +844,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
       rw [fieldT_denote d k _ _ vals (by simpa [Found.view, Term.denote_cast, Term.denote_cast] using ev) hw 0 (vs.length - 1) (by omega) (by omega)]
       exact hrel
     · cases h
-  | @ExprAt.index _ _ _ ts e k _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.index _ _ _ _ ts e k _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
@@ -857,7 +859,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨w, hw, hrel⟩ := relVs_get _ _ hv k
     obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw
     rw [SolverModel.sel_self _ hl]; exact hrel
-  | @ExprAt.update _ _ _ i args fs e p _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.update _ _ _ _ i args fs e p _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
@@ -955,7 +957,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     constructor
     · rintro ⟨hc1, hc2⟩; exact ⟨he1.1 hc1, (hb' hc1).1.1 hc2⟩
     · rintro ⟨p1, p2⟩; have hc1 := he1.2 p1; exact ⟨hc1, (hb' hc1).1.2 p2⟩
-  | @ExprAt.list _ _ _ t items _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.list _ _ _ _ t items _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
@@ -968,7 +970,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     · rw [holds_andT, hi.2 φ hφ, listOf_exact h3, ← forall2_length (mapM_ok _ ss ts h2),
         encodeItems_length D look gs items σ ρ ss c1 h1]
       rfl
-  | @ExprAt.tuple _ _ _ ts es _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.tuple _ _ _ _ ts es _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
@@ -1014,7 +1016,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     cases pure_ok.1 h
     exact ⟨fun _ => rel_placed (primCode_agrees p pl args hp _ h1),
       fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => frel_placed (primCode_exact p pl args hp _ h1)⟩⟩
-  | @ExprAt.close _ _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.close _ _ _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
@@ -1024,9 +1026,9 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     have hv := rels_sorted (need_ok.1 h2) _ (he.1 hc)
     exact ⟨rfl, rfl, relVs_up Γ' hΓ _ _ (by erw [Ty.up_down]; exact hv)⟩
   | .closeRequest .., _, _, _, _, _, h => by simp only [encode] at h; cases h
-theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens T Γ) →
     Rels M L Γ ρ σ → (ss : Codes L ts) → (c : Term .bool) → encodes L gs es σ = .ok (ss, c) →
-    (Holds M c → Rels M L ts (ExprsAt.eval D look es ρ) ss) ∧ ∀ φ : Fittings Γ, FRels M L Γ ρ φ σ →
+    (Holds M c → Rels M L ts (ExprsAt.eval D look es ρ) ss) ∧ ∀ φ : Fittings T Γ, FRels M L Γ ρ φ σ →
       (Holds M c ↔ (ExprsAt.fits L.count D look gf es ρ φ).1) ∧
         (Holds M c → FRels M L ts (ExprsAt.eval D look es ρ) (ExprsAt.fits L.count D look gf es ρ φ).2 ss)
   | .nil, _, _, _, _, _, h => by
@@ -1042,10 +1044,10 @@ theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (
       fun hc => ⟨(he.2 φ hφ).2 ((holds_andT _ _).1 hc).1, (hes.2 φ hφ).2 ((holds_andT _ _).1 hc).2⟩⟩⟩
     rw [holds_andT, (he.2 φ hφ).1, (hes.2 φ hφ).1]
     rfl
-theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens T Γ) →
     Rels M L Γ ρ σ → (ss : List (Code L t)) → (c : Term .bool) → encodeItems L gs items σ = .ok (ss, c) →
     (Holds M c → Forall2 (Rel M L t) (ItemsAt.eval D look items ρ) ss) ∧
-      ∀ φ : Fittings Γ, FRels M L Γ ρ φ σ → (Holds M c ↔ ItemsAt.fits L.count D look gf items ρ φ)
+      ∀ φ : Fittings T Γ, FRels M L Γ ρ φ σ → (Holds M c ↔ ItemsAt.fits L.count D look gf items ρ φ)
   | .nil, _, _, _, ss, c, h => by cases h; exact ⟨fun _ => trivial, fun _ _ => ⟨fun _ => trivial, fun _ => holds_tt⟩⟩
   | .cons e es, σ, ρ, hσ, ss, c, h => by
     simp only [encodeItems] at h
@@ -1057,12 +1059,12 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (
     refine ⟨fun hc => ⟨he.1 ((holds_andT _ _).1 hc).1, hes.1 ((holds_andT _ _).1 hc).2⟩, fun φ hφ => ?_⟩
     rw [holds_andT, (he.2 φ hφ).1, hes.2 φ hφ]
     rfl
-theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens T Γ) →
     Rels M L Γ ρ σ → (d : Nat) → (x : Term (.dt d)) → (j : Nat) → (ys : List (Σ s, Term s)) → (c : Term .bool) →
     encodePatch L gs p σ d x j = .ok (ys, c) →
-    (Holds M c → ∀ xs : Ty.dens ts, RelVs L ts xs (SlotItems.denotes M (selItems (L := L) d 0 x ts j)) →
+    (Holds M c → ∀ xs : Ty.dens T ts, RelVs L ts xs (SlotItems.denotes M (selItems (L := L) d 0 x ts j)) →
       RelVs L ts (PatchAt.eval D look p ρ xs) (ys.map (·.2.denote M))) ∧
-      ∀ φ : Fittings Γ, FRels M L Γ ρ φ σ → (Holds M c ↔ PatchAt.fits L.count D look gf p ρ φ)
+      ∀ φ : Fittings T Γ, FRels M L Γ ρ φ σ → (Holds M c ↔ PatchAt.fits L.count D look gf p ρ φ)
   | .nil, _, _, _, _, _, _, ys, c, h => by
     cases h; exact ⟨fun _ _ _ => rfl, fun _ _ => ⟨fun _ => trivial, fun _ => holds_tt⟩⟩
   | .keep rest, σ, ρ, hσ, d, x, j, ys, c, h => by
@@ -1091,11 +1093,11 @@ theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
       exact ⟨_, _, rfl, (rel_sorted? (need_ok.1 h2) _).1 (he.1 hc1), hr.1 hc2 xs hvs⟩
     · rw [holds_andT, (he.2 φ hφ).1, hr.2 φ hφ]
       rfl
-theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    (σ : Codes L Γ) → (ρ : Ty.dens Γ) → Rels M L Γ ρ σ → (s : Code L t) → (x : t.den) → Rel M L t x s →
+theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+    (σ : Codes L Γ) → (ρ : Ty.dens T Γ) → Rels M L Γ ρ σ → (s : Code L t) → (x : t.den T) → Rel M L t x s →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (v : Code L r) → (c : Term .bool) →
     encodeClauses L gs cs σ s = .ok (some (v, c)) →
-    (Holds M c → Rel M L r (ClausesAt.eval D look cs ρ x hx) v) ∧ ∀ (φ : Fittings Γ) (fx : Fitting t), FRels M L Γ ρ φ σ →
+    (Holds M c → Rel M L r (ClausesAt.eval D look cs ρ x hx) v) ∧ ∀ (φ : Fittings T Γ) (fx : Fitting T t), FRels M L Γ ρ φ σ →
       FRel M L t x fx s → (Holds M c ↔ (ClausesAt.fits L.count D look gf cs ρ φ x fx hx).1) ∧
         (Holds M c → FRel M L r (ClausesAt.eval D look cs ρ x hx) (ClausesAt.fits L.count D look gf cs ρ φ x fx hx).2 v)
   | .nil, _, _, _, _, _, _, _, _, _, h => by cases h
@@ -1235,7 +1237,7 @@ end
 
 end
 
-theorem Defs.encode_exact (M : SolverModel) (L : Layout) : {G : List Ty} → (defs : Defs G) →
+theorem Defs.encode_exact (M : SolverModel) (L : Layout) : {G : List Ty} → (defs : Defs T G) →
     GlobalFitsRel M L defs.get (defs.fits L.count) (defs.encode L)
   | [], .nil => fun _ v => nomatch v
   | _ :: _, .snoc defs u body => by
@@ -1247,73 +1249,73 @@ theorem Defs.encode_exact (M : SolverModel) (L : Layout) : {G : List Ty} → (de
       exact ⟨he.1, he.2 () trivial⟩
     | there v => exact Defs.encode_exact M L defs t v s c h
 
-theorem _root_.Tazuna.Ir.Site.code_rel {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site Γ t)
-    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) {o : Code L t} {c : Term .bool}
+theorem _root_.Tazuna.Ir.Site.code_rel {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site T Γ t)
+    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) {o : Code L t} {c : Term .bool}
     (h : st.code L σ = .ok (o, c)) (hc : Holds M c) : Rel M L t (Closure.eval ⟨Γ, st, env⟩) o :=
   (encode_exact st.defs st.defs.get (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ o c h).1 hc
 
-theorem _root_.Tazuna.Ir.Site.code_exact {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site Γ t)
-    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
+theorem _root_.Tazuna.Ir.Site.code_exact {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site T Γ t)
+    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
     {s : Code L t} {c : Term .bool} (h : st.code L σ = .ok (s, c)) :
     (Holds M c ↔ (Closure.fits L.count ⟨Γ, st, env⟩).1) ∧
       (Holds M c → FRel M L t (Closure.eval ⟨Γ, st, env⟩) (Closure.fits L.count ⟨Γ, st, env⟩).2 s) :=
   (encode_exact st.defs st.defs.get (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ s c h).2 _ (frels_of_notFn hnf _ _ _)
 
-theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool}
+theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : Ty} (f : Closure T t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
 
-def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))
+def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
     (xs : (Ty.tuple ps).den0) : Prop :=
   ((f.fits S).2 (Ty.up _ f.args_isStructureFree xs) (Fittings.dflt ps)).1
 
-def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : RequestFun ps r)
+def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : RequestFun T ps r)
     (xs : (Ty.tuple ps).den0) : Prop :=
   ((f.fits S).2 (Ty.up _ f.hps xs) (Fittings.dflt ps)).1
 
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
-    (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
-    Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
+theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
+    (hσ : Rels (T := T) M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
+    Rel (T := T) M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSite.code_rel hσ h hc
 
-theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool} (h : f.code L = .ok (s, c))
+theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure T t) {s : Code L t} {c : Term .bool} (h : f.code L = .ok (s, c))
     (hc : Holds M c) : Smt.Rel M L t f.eval s := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h hc
 
-theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code L t} {c : Term .bool}
-    (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel M L t (Ty.up t f.ht f.fn) s := by
+theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun T t) {s : Code L t} {c : Term .bool}
+    (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel (T := T) M L t (Ty.up t f.ht f.fn) s := by
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
-theorem _root_.Tazuna.Ir.RequestFun.code_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) {s : Code L (.fn ps r)}
+theorem _root_.Tazuna.Ir.RequestFun.code_apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
-    (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
+    (hxs : Rels (T := T) M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
     Smt.Rel M L r (f.apply xs) o :=
   f.code_rel h hc _ _ hxs o c' ho hc'
 
-theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) {s : Code L (.fn ps r)} {c : Term .bool}
+theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) {s : Code L (.fn ps r)} {c : Term .bool}
     (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
-    (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.args_isStructureFree xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
+    (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ f.args_isStructureFree xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-theorem _root_.Tazuna.Ir.StructureFreeSite.app_exact {Γ ps : List Ty} {r : Ty} (st : StructureFreeSite Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
-    {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code L (.fn ps r)}
+theorem _root_.Tazuna.Ir.StructureFreeSite.app_exact {Γ ps : List Ty} {r : Ty} (st : StructureFreeSite T Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
+    {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : st.code L σ = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false)
-    (xs : (Ty.tuple ps).den0) (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ (st.fn env).args_isStructureFree xs) cs) {o : Code L r}
+    (xs : (Ty.tuple ps).den0) (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ (st.fn env).args_isStructureFree xs) cs) {o : Code L r}
     {c' : Term .bool} (ho : s cs = .ok (o, c')) : Holds M c' ↔ (st.fn env).appFits L.count xs :=
   ((st.code_exact hσ hΓf h).2 hc _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-theorem _root_.Tazuna.Ir.RequestFun.app_exact {ps : List Ty} {r : Ty} (f : RequestFun ps r) {s : Code L (.fn ps r)}
+theorem _root_.Tazuna.Ir.RequestFun.app_exact {ps : List Ty} {r : Ty} (f : RequestFun T ps r) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
-    (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
+    (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1

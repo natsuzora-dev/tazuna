@@ -2,6 +2,8 @@ import Tazuna.Semantics.StepReorder
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 def PartialBijection.Fixes (P : PartialBijection) (n : Nat) : Prop := ∀ c < n, P.rel c c
 
 def PartialBijection.below (n : Nat) : PartialBijection where
@@ -84,14 +86,14 @@ end Self
 
 namespace Step
 
-variable {v : ServiceV} (T : List TypeDecl)
+variable {v : ServiceV T}
 
 structure Acc.Self (P : ValRen) (a : Acc v) : Prop where
   rel : Acc.Rel ⟨P, PartialBijection.refl⟩ a a
   pending : ∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
   own : ∀ x ∈ a.own, OwnRequestV.Rel P x.1 x.1
 
-theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {reqs : List (Requester × RequestV v.event)}
+theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {reqs : List (Requester × RequestV T v.event)}
     (he : ∀ x ∈ reqs, Started.Rel P x x) (hok : ∀ x ∈ reqs, ReqOk v x.2) : Acc.Self P (start a reqs hok) := by
   obtain ⟨ps, hps⟩ := writes_of_declared v.declared (externalRequests reqs) a.state.nextId fun x hx => by
     obtain ⟨hm, hr⟩ := List.mem_filter.1 hx
@@ -122,7 +124,7 @@ theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {reqs : List (Re
 section Machine
 variable {d e : Ty} {n : Nat}
 
-theorem machineStep_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
+theorem machineStep_self {m : MachineV T d e} (hm : m.Equivariant) {data : d.den0}
     (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int) {ev : e.den0}
     (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : Instances m}
     (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P insts insts) :
@@ -140,7 +142,7 @@ theorem machineStep_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
   exact forall2_self (reactKey_rel hm (hl P hP) (hdata P hP) (PartialBijection.point_of_eq rfl) (hev P hP) hks).2 x hx
 
 theorem reactMachines_self {data : d.den0} (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int)
-    {ev : e.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV d e)} →
+    {ev : e.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV T d e)} →
     (∀ m ∈ ms, m.Equivariant) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
     ∀ x ∈ (reactMachines data now ev l).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x
   | [], _, .nil, _, x, hx => by simp [reactMachines] at hx
@@ -154,7 +156,7 @@ theorem reactMachines_self {data : d.den0} (hdata : ∀ P : PartialBijection, P.
 
 end Machine
 
-variable {v : ServiceV} {n : Nat}
+variable {v : ServiceV T} {n : Nat}
 
 theorem react_self (hv : v.Equivariant) {s : State v}
     (hs : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.data s.data s.data ∧ Machines.Rel P s.machines s.machines)
@@ -201,10 +203,10 @@ theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List 
     fun x hx => hoi x (hxs x hx)⟩
 
 theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
-    (ha : Below Acc.Self (a.state.fresh + 1) a) {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands)
+    (ha : Below Acc.Self (a.state.fresh + 1) a) {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands)
     {i : x.payload.den0}
     (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.payload i i)
-    {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
+    {f : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
     ∀ b, runCommand a x i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
@@ -252,10 +254,10 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
       exact applyEvents_self hv _ _ _ ha1 hans
 
 theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
-    {n : Nat} (ha : Below Acc.Self n a) {x : OwnQueryV v.data} (hx : x ∈ v.ownQueries)
+    {n : Nat} (ha : Below Acc.Self n a) {x : OwnQueryV T v.data} (hx : x ∈ v.ownQueries)
     {i : x.payload.den0}
     (hi : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P x.payload i i)
-    {f : Fun (Ty.fn [x.result] (.list v.event))} (hf : ∀ P : PartialBijection, P.Fixes n → Fun.Rel P f f) :
+    {f : Fun T (Ty.fn [x.result] (.list v.event))} (hf : ∀ P : PartialBijection, P.Fixes n → Fun.Rel P f f) :
     ∀ b, runQuery a x i f = .ok b → Below Acc.Self n b := by
   intro b h
   unfold runQuery at h
@@ -272,7 +274,7 @@ theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     cases h
     exact applyEvents_self hv _ _ a ha hans
 
-theorem start_fresh : (reqs : List (Requester × RequestV v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) →
+theorem start_fresh : (reqs : List (Requester × RequestV T v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) →
     (start a reqs hok).state.fresh = a.state.fresh
   | [], _, _ => rfl
   | (_, .external _) :: reqs, _, a => start_fresh reqs _ (a.request _ _ _)
@@ -283,8 +285,8 @@ theorem applyEvents_fresh [Runnable v] : (evs : List v.event.den0) → (a : Acc 
   | [], _ => rfl
   | _ :: evs, _ => by rw [applyEvents_cons, applyEvents_fresh evs, start_fresh]; rfl
 
-theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : OwnCommandV v.data v.event}
-    {i : x.payload.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
+theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : OwnCommandV T v.data v.event}
+    {i : x.payload.den0} {f : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (h : runCommand a x i f = .ok b) : b.state.fresh = a.state.fresh + 1 := by
   unfold runCommand execCommand at h
   cases had : rulesBroken x.validates i with
@@ -309,21 +311,21 @@ theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : OwnCommandV v.data v.ev
       cases h
       exact applyEvents_fresh _ _
 
-theorem runQuery_fresh [Runnable v] {a b : Acc v} {x : OwnQueryV v.data} {i : x.payload.den0}
-    {f : Fun (Ty.fn [x.result] (.list v.event))} (h : runQuery a x i f = .ok b) : b.state.fresh = a.state.fresh := by
+theorem runQuery_fresh [Runnable v] {a b : Acc v} {x : OwnQueryV T v.data} {i : x.payload.den0}
+    {f : Fun T (Ty.fn [x.result] (.list v.event))} (h : runQuery a x i f = .ok b) : b.state.fresh = a.state.fresh := by
   unfold runQuery at h
   split at h
   · cases h
   · cases h; exact applyEvents_fresh _ _
 
 theorem OwnRequestV.rel_command_inv {P : ValRen} {e : Ty} {n : HandleName} {i j : Ty} {x x' : i.den0}
-    {f f' : Fun (Ty.fn [Ty.result Ty.nil j] (.list e))}
+    {f f' : Fun T (Ty.fn [Ty.result Ty.nil j] (.list e))}
     (h : OwnRequestV.Rel P (.command n i j x f) (.command n i j x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
 theorem OwnRequestV.rel_query_inv {P : ValRen} {e : Ty} {n : HandleName} {i o : Ty} {x x' : i.den0}
-    {f f' : Fun (Ty.fn [o] (.list e))}
+    {f f' : Fun T (Ty.fn [o] (.list e))}
     (h : OwnRequestV.Rel P (.query n i o x f) (.query n i o x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩

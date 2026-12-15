@@ -2,10 +2,12 @@ import Tazuna.Smt.Unsat
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 theorem instBrokenT_mono {g : String} {cs cs' : List InstanceChecks} (hsub : ∀ c ∈ cs, c ∈ cs')
     (h : Holds M (instBrokenT g cs)) : Holds M (instBrokenT g cs') := by
@@ -30,7 +32,7 @@ theorem breaksAll_ownRequest {name : String} {rs : List String} {gs : List Fault
   subst ha
   exact ⟨_, hmem, rfl, hb⟩
 
-theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
+theorem kind_breaks {shs : List (PendingShape T v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
     BreaksAll f k.targets fun g => Holds M (k.breaks g)
   | .command name o, h => by
     simp only [OwnKindOut.fault?] at h
@@ -62,10 +64,10 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       exact .inr (by simp)
     · cases h
 
-theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
+theorem kind_breaks_ne {shs : List (PendingShape T v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
   refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
 
-theorem settle_breaks {shs : List (PendingShape v.event)} {f : Fault} (o : SettleOut L v shs) (h : o.fault? M = some f) :
+theorem settle_breaks {shs : List (PendingShape T v.event)} {f : Fault} (o : SettleOut L v shs) (h : o.fault? M = some f) :
     BreaksAll f o.targets fun g => Holds M (o.breaks g) := by
   unfold SettleOut.fault? at h
   split at h
@@ -95,7 +97,7 @@ theorem settle_breaks {shs : List (PendingShape v.event)} {f : Fault} (o : Settl
       exact ⟨.cascade, by simp [SettleOut.targets], rfl, hover⟩
     · cases h
 
-theorem settle_targets_ne {shs : List (PendingShape v.event)} {o : SettleOut L v shs} {g : FaultTarget} (h : g ∈ o.targets) : ∀ m r, g ≠ .invariant m r := by
+theorem settle_targets_ne {shs : List (PendingShape T v.event)} {o : SettleOut L v shs} {g : FaultTarget} (h : g ∈ o.targets) : ∀ m r, g ≠ .invariant m r := by
   intro m r hg
   subst hg
   simp only [SettleOut.targets, List.mem_append, List.mem_flatMap, List.mem_singleton] at h
@@ -103,7 +105,7 @@ theorem settle_targets_ne {shs : List (PendingShape v.event)} {o : SettleOut L v
   · cases hk' : k.2 <;> simp [hk', OwnKindOut.targets] at hk
   · cases h
 
-theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
+theorem finished_faults {shs : List (PendingShape T v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {res : Stepped v} {f : Fault} (hf : Finished M L shs fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
     (BreaksAll f fo.settle.targets fun g => Holds M (fo.settle.breaks g)) ∨
@@ -148,7 +150,7 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v 
       rw [h.result] at ho
       cases ho
 
-theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o : StepOut L v shs k} {cmd : Option String} {fo : FinishOut L v shs} (hfo : o.finish? = some fo)
+theorem breaks_of_finished {shs : List (PendingShape T v.event)} {k : StepKind} {o : StepOut L v shs k} {cmd : Option String} {fo : FinishOut L v shs} (hfo : o.finish? = some fo)
     (hreach : Holds M o.reached) {s0 : State v} {a : Step.Acc v} {res : Stepped v}
     {f : Fault} (hf : Finished M L shs fo s0 a res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
@@ -164,7 +166,7 @@ theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o
     simp only [StepOut.breaks, hfo]
     exact (holds_andT _ _).2 ⟨hreach, (holds_andT _ _).2 ⟨(holds_not _).2 hF, hb⟩⟩
 
-theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Stepped v}
+theorem rel_faults {shs : List (PendingShape T v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Stepped v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
     (hrel : o.Rel M L shs s x res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
@@ -245,7 +247,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 theorem bound_holds {side held cond : Term .bool} (h : ¬ Holds M (.or (.not side) (andT held (.not cond)))) :
     Holds M side ∧ (Holds M held → Holds M cond) := by
@@ -253,7 +255,7 @@ theorem bound_holds {side held cond : Term .bool} (h : ¬ Holds M (.or (.not sid
   exact ⟨Classical.byContradiction fun h' => h (.inl h'),
     fun hh => Classical.byContradiction fun h' => h (.inr ⟨hh, h'⟩)⟩
 
-theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
+theorem command?_of_decode {shs : List (PendingShape T v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v shs n} {x : Input v} (hx : inp.decode M L hc = some x) :
     ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name := by
   intro i c y hxc
@@ -271,19 +273,19 @@ theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
 
 end
 
-def inputSitesFit (L : Layout) (P : List AnySite) {v : ServiceV} : Input v → Prop
+def inputSitesFit (L : Layout) (P : List (AnySite T)) {v : ServiceV T} : Input v → Prop
   | .query .. => True
   | _ => SitesFit L P v
 
-def StepFits (L : Layout) (P : List AnySite) (v : ServiceV) [Runnable v] (s : State v) (x : Input v) : Prop :=
+def StepFits (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (s : State v) (x : Input v) : Prop :=
   kindCodesFit L.count x.kind ∧ inputSitesFit L P x ∧
     RuleV.fits L.count v.invariants ∧ RuleV.appFits L.count v.invariants s.data ∧
     instChecksFit L.count s.data s.now s.machines ∧ stepFits L.count L.written (shapes v) s x
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T} {coded : StateCoded L v}
 
-theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
+theorem codesFit_of_decode {shs : List (PendingShape T v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v shs n} {x : Input v} (hx : inp.decode M L hc = some x) (h : kindCodesFit L.count x.kind) :
     codesFit L.count inp := by
   cases inp with
@@ -295,7 +297,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact h
 
-theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L P v (shapes v)) {S : SymState L v (shapes v)}
+theorem sites_of_decode {P : List (AnySite T)} (senv : ServiceEnv L P v (shapes v)) {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L P v senv S inp = .ok t)
     {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x) (h : inputSitesFit L P x) :
     Holds M t.sites := by
@@ -309,7 +311,7 @@ theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L P v (shapes v)) 
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hs.2 h
 
-theorem stepAsk_context {P : List AnySite} (chk : Checked P v)
+theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
@@ -345,7 +347,7 @@ theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (Term .bool)}
   · exact (hna (hctx c hc')).elim
   · exact ⟨c, hc', hna⟩
 
-theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L P v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
+theorem stepAsk_side {P : List (AnySite T)} {senv : ServiceEnv L P v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
     {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a) (h : Holds M a.side) :
     Holds M a.t.codes ∧ Holds M a.t.sites := by
   obtain ⟨_, _, _, _, -, -, -, hsd⟩ := (stepAsk_ok ha).invariants
@@ -353,7 +355,7 @@ theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L P v (shapes v)} {in
   simp only [holds_andT] at h
   exact ⟨h.1, h.2.1⟩
 
-theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P v) {senv : ServiceEnv L P v (shapes v)}
+theorem StepAskOk.held_iff {P : List (AnySite T)} (chk : Checked P v) {senv : ServiceEnv L P v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ok : StepAskOk L P v senv coded inp a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) (hside : Holds M a.side) :
     Holds M a.held ↔ Step.invariants s = [] := by
@@ -375,7 +377,7 @@ theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P v) {senv : Servic
   exact ⟨fun h => ⟨(holds_allT_rules _).1 h.1, nil_of_instHold _ _ h.2⟩,
     fun h => ⟨(holds_allT_rules _).2 h.1, instHold_of_nil _ _ h.2⟩⟩
 
-theorem stepAsk_step [Runnable v] {P : List AnySite} (chk : Checked P v)
+theorem stepAsk_step [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
@@ -415,7 +417,7 @@ theorem stepAsk_step [Runnable v] {P : List AnySite} (chk : Checked P v)
   have hcond := hcondOf hheldH
   exact ⟨hside, hheldH, hcond, ((henc.2 hparts.1 hparts.2 hhit).2.1) hcond⟩
 
-theorem stepAsk_goal {P : List AnySite} (chk : Checked P v)
+theorem stepAsk_goal {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
@@ -434,12 +436,12 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P v)
   · exact hna hcond
   · exact hna hg
 
-def BoundObligation (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+def BoundObligation (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a, stepAsk L P v senv coded inp = .ok a ∧ (Unsat L a.bound ∨ F)
 
-theorem questions_bound {P : List AnySite} {senv : ServiceEnv L P v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
+theorem questions_bound {P : List (AnySite T)} {senv : ServiceEnv L P v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
     ∃ a, stepAsk L P v senv coded inp = .ok a ∧ ∃ q ∈ qs, q.target = none ∧ q.ask = a.bound := by
   simp only [questions] at hq
@@ -447,7 +449,7 @@ theorem questions_bound {P : List AnySite} {senv : ServiceEnv L P v (shapes v)} 
   cases pure_ok.1 hq
   exact ⟨a, ha, _, List.mem_cons_self .., rfl, rfl⟩
 
-theorem question_fault [Runnable v] {P : List AnySite} (chk : Checked P v)
+theorem question_fault [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v)) (inp : SymInput L v (shapes v) senv.nT)
     {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok
     (gs, qs))
@@ -469,7 +471,7 @@ theorem question_fault [Runnable v] {P : List AnySite} (chk : Checked P v)
   exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hun ⟨inp, some g, _, _⟩
     (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
 
-theorem bound_cond [Runnable v] {P : List AnySite} (chk : Checked P v)
+theorem bound_cond [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v)) (inp : SymInput L v (shapes v) senv.nT)
     {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)

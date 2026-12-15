@@ -5,6 +5,8 @@ import Tazuna.Trace.PartialBinding
 
 namespace Tazuna.Trace
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 def PartialBinding.idName (b : PartialBinding) (x : IdV) : Option String := b.ids.lookup x
@@ -108,7 +110,7 @@ inductive LinePart where
 ctor_names LinePart
 
 section
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 def writeAll {α : Type} {p : α → Prop} (f : PartialBinding → (a : α) → p a → PartialBinding × Line) :
     PartialBinding → (as : List α) → (∀ a ∈ as, p a) → PartialBinding × List Line

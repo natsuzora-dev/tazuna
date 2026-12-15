@@ -2,19 +2,21 @@ import Tazuna.Smt.MachineInvariants
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-theorem lookup_slots (m : MachineV d e) {hkT : m.key.termCoded = true} {kc : Code L m.key} {k : m.key.den}
+theorem lookup_slots (m : MachineV T d e) {hkT : m.key.termCoded = true} {kc : Code L m.key} {k : m.key.den T}
     (hk : Smt.Rel M L m.key k kc) (dflt : Term (L.sort m.state)) :
     (So : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) →
     (hits : List (Term .bool × Term .bool × Term (L.sort m.state))) →
-    (ys : List (m.key.den × m.state.den)) → SlotsDen M (So.map InstanceSlot.slot) sv →
+    (ys : List (m.key.den T × m.state.den T)) → SlotsDen M (So.map InstanceSlot.slot) sv →
     Forall2 (fun sl h => hitAt L m hkT kc sl = .ok h) So hits → Forall2 (ETab L m.key m.state) ys (occupied sv) →
-    (anyT (hits.map fun (g, h, _) => .and g h)).denote M = .bool (ys.any fun y => Ty.deq m.key y.1 k) ∧
-      ∀ y, ys.find? (fun y => Ty.deq m.key y.1 k) = some y →
+    (anyT (hits.map fun (g, h, _) => .and g h)).denote M = .bool (ys.any fun y => Ty.deq T m.key y.1 k) ∧
+      ∀ y, ys.find? (fun y => Ty.deq T m.key y.1 k) = some y →
         RelV L m.state y.2 ((Term.pickT dflt hits).denote M)
   | [], [], [], ys, _, _, hy => by
     cases ys with
@@ -45,7 +47,7 @@ theorem lookup_slots (m : MachineV d e) {hkT : m.key.termCoded = true} {kc : Cod
           simp only [List.map_cons, anyT, Term.denote, hg, hq, ih1, Val.toBool, Bool.true_and, List.any_cons]
         · simp only [Term.pickT, Term.denote, hg, hq, Val.toBool, Bool.true_and]
           simp only [List.find?_cons] at hy'
-          cases hd : Ty.deq m.key y.1 k with
+          cases hd : Ty.deq T m.key y.1 k with
           | true =>
             rw [hd] at hy'; cases hy'
             simp only [ite_true]; rw [hte]; exact hye
@@ -59,18 +61,18 @@ theorem beq_symm_isKeyable {t : Ty} (h : t.isKeyable = true) (a b : t.den0) :
     (Ty.semWith Dsl.base t).2 a b = (Ty.semWith Dsl.base t).2 b a := by
   rw [Bool.eq_iff_iff, Ty.beq_isKeyable t h, Ty.beq_isKeyable t h]; exact eq_comm
 
-theorem lookup_eq (m : MachineV d e) (hpl : m.key.isKeyable = true) (tbl : m.table.den0)
-    {ys : List (m.key.den × m.state.den)} (hp : ys.Perm (Ty.up _ m.table_isStructureFree tbl).1) (k : m.key.den0) :
-    ys.find? (fun y => Ty.deq m.key y.1 (Ty.up _ m.key_isStructureFree k)) =
+theorem lookup_eq (m : MachineV T d e) (hpl : m.key.isKeyable = true) (tbl : m.table.den0)
+    {ys : List (m.key.den T × m.state.den T)} (hp : ys.Perm (Ty.up _ m.table_isStructureFree tbl).1) (k : m.key.den0) :
+    ys.find? (fun y => Ty.deq T m.key y.1 (Ty.up _ m.key_isStructureFree k)) =
       ((instancesOf m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key)).map fun i =>
         (Ty.up _ m.key_isStructureFree i.key, Ty.up _ m.state_isStructureFree i.state) := by
-  let U : m.key.den0 × m.state.den0 → m.key.den × m.state.den :=
+  let U : m.key.den0 × m.state.den0 → m.key.den T × m.state.den T :=
     fun p => (Ty.up _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2)
   have hup : (Ty.up _ m.table_isStructureFree tbl).1 = tbl.1.map U :=
     Ty.up_table m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree tbl
   rw [hup] at hp
-  have hbeq : ∀ a, Ty.deq m.key (Ty.up _ m.key_isStructureFree a) (Ty.up _ m.key_isStructureFree k) = (Ty.semWith Dsl.base m.key).2 k a := by
-    intro a; show (Ty.semWith Dsl.val m.key).2 _ _ = _; rw [Ty.deq_up, beq_symm_isKeyable hpl]
+  have hbeq : ∀ a, Ty.deq T m.key (Ty.up _ m.key_isStructureFree a) (Ty.up _ m.key_isStructureFree k) = (Ty.semWith Dsl.base m.key).2 k a := by
+    intro a; show (Ty.semWith (Dsl.val T) m.key).2 _ _ = _; rw [Ty.deq_up, beq_symm_isKeyable hpl]
   have huniq : ∀ a ∈ tbl.1, ∀ b ∈ tbl.1, (Ty.semWith Dsl.base m.key).2 k a.1 = true →
       (Ty.semWith Dsl.base m.key).2 k b.1 = true → a = b := by
     intro a ha b hb hka hkb
@@ -88,18 +90,18 @@ theorem lookup_eq (m : MachineV d e) (hpl : m.key.isKeyable = true) (tbl : m.tab
     obtain ⟨a0, ha0, rfl⟩ := List.mem_map.1 (hms.mem_iff.1 ha)
     obtain ⟨b0, hb0, rfl⟩ := List.mem_map.1 (hms.mem_iff.1 hb)
     rw [huniq a0 ha0 b0 hb0 h1 h2]), List.find?_map, Option.map_map]
-  have hf : (fun y => Ty.deq m.key y.1 (Ty.up _ m.key_isStructureFree k)) ∘ U = fun p => (Ty.semWith Dsl.base m.key).2 k p.1 := by
+  have hf : (fun y => Ty.deq T m.key y.1 (Ty.up _ m.key_isStructureFree k)) ∘ U = fun p => (Ty.semWith Dsl.base m.key).2 k p.1 := by
     funext p; simp only [Function.comp_apply, U, hbeq]
   rw [hf]
   rfl
 
-theorem timer_view (m : MachineV d e) {dopt n1 dtm n2 : Nat}
+theorem timer_view (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
-    (a : (Ty.option (Ty.timer m.state)).den0) {tm : Term (.dt dopt)} (ha : RelV L _ (Ty.up _ m.timer_isStructureFree a) (tm.denote M)) :
+    (a : (Ty.option (Ty.timer m.state)).den0) {tm : Term (.dt dopt)} (ha : RelV (T := T) L _ (Ty.up _ m.timer_isStructureFree a) (tm.denote M)) :
     (Term.is dopt 0 tm).denote M = .bool (Step.timerVal a).isSome ∧
       ∀ dl tg, Step.timerVal a = some (dl, tg) →
         (Term.sel (s := .int) dtm 0 0 (Term.sel (s := .dt dtm) dopt 0 0 tm)).denote M = .int dl ∧
-        RelV L m.state (Ty.up _ m.state_isStructureFree tg)
+        RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree tg)
           ((Term.sel (s := L.sort m.state) dtm 0 1 (Term.sel (s := .dt dtm) dopt 0 0 tm)).denote M) := by
   have hs := m.state_isStructureFree
   have htm1 : (Ty.tuple [Ty.timer m.state]).isStructureFree = true := by simp [Ty.timer, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, hs]
@@ -137,10 +139,10 @@ theorem timer_view (m : MachineV d e) {dopt n1 dtm n2 : Nat}
 theorem any_find? {α : Type} (p : α → Bool) (l : List α) : l.any p = (l.find? p).isSome := by
   rw [Bool.eq_iff_iff, List.any_eq_true, List.find?_isSome]
 
-theorem next_rel (m : MachineV d e) {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
-    (x : (Ty.next m.state).den0) (w : Val) (h : RelV L _ (Ty.up _ m.next_isStructureFree x) w) :
+theorem next_rel (m : MachineV T d e) {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
+    (x : (Ty.next m.state).den0) (w : Val) (h : RelV (T := T) L _ (Ty.up _ m.next_isStructureFree x) w) :
     match x with
-    | .inr (.inl (s, ())) => ∃ v, w = .ctor dn 1 [v] ∧ RelV L m.state (Ty.up _ m.state_isStructureFree s) v
+    | .inr (.inl (s, ())) => ∃ v, w = .ctor dn 1 [v] ∧ RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree s) v
     | _ => w = .ctor dn 0 [] := by
   have hs := m.state_isStructureFree
   obtain ⟨d', n', hf, hr⟩ := h
@@ -160,22 +162,22 @@ theorem next_rel (m : MachineV d e) {dn nn : Nat} (hdn : L.find? (Ty.next m.stat
     exact ⟨v, hv, hvr⟩
   | .inr (.inr x) => nomatch x
 
-theorem ctx_rel (m : MachineV d e) {key : Term (L.sort m.key)} {st : Term (L.sort m.state)} {data : Term (L.sort d)} {now : Term .int} {k : m.key.den0} {sv : m.state.den0} {dat : d.den0}
-    {tnow : Int} (hk : RelV L m.key (Ty.up _ m.key_isStructureFree k) (key.denote M))
-    (hs : RelV L m.state (Ty.up _ m.state_isStructureFree sv) (st.denote M))
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+theorem ctx_rel (m : MachineV T d e) {key : Term (L.sort m.key)} {st : Term (L.sort m.state)} {data : Term (L.sort d)} {now : Term .int} {k : m.key.den0} {sv : m.state.den0} {dat : d.den0}
+    {tnow : Int} (hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (key.denote M))
+    (hs : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree sv) (st.denote M))
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     {cx : Code L (Ty.machineContext d m.key m.state)} (h : instContextT L m key st data now = .ok cx) :
-    Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree (.inl (dat, k, sv, tnow, ()))) cx := by
+    Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree (.inl (dat, k, sv, tnow, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree sv, tnow, ())
     ⟨_, _, rfl, hdata, _, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_isStructureFree] at hctx
   exact hctx
 
-theorem up_tctx (m : MachineV d e) (k : m.key.den0) (st : m.state.den0) (dat : d.den0) :
-    Ty.up _ m.tctx_isStructureFree (.inl (dat, k, st, ()) : (Ty.timerContext d m.key m.state).den0) =
-      Alts.inj (vs := [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩
-        (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree st, ()) := by
+theorem up_tctx (m : MachineV T d e) (k : m.key.den0) (st : m.state.den0) (dat : d.den0) :
+    Ty.up (T := T) _ m.tctx_isStructureFree (.inl (dat, k, st, ()) : (Ty.timerContext d m.key m.state).den0) =
+      Alts.inj (T := T) (vs := [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩
+        (Ty.up (T := T) _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree st, ()) := by
   refine (Ty.up_inl 13 [d, m.key, m.state] [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩] []
     m.tctx_isStructureFree (by simp [Ty.isStructureFree, Ty.isStructureFrees, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]) _).trans ?_
   show Sum.inl _ = Sum.inl _
@@ -186,42 +188,42 @@ theorem up_tctx (m : MachineV d e) (k : m.key.den0) (st : m.state.den0) (dat : d
   refine (Ty.up_tuple _ _ _ m.key_isStructureFree (by simp [Ty.isStructureFree, Ty.isStructureFrees, m.state_isStructureFree]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ m.state_isStructureFree rfl _)
 
-theorem tctx_rel (m : MachineV d e) {key : Term (L.sort m.key)} {st : Term (L.sort m.state)} {data : Term (L.sort d)} {k : m.key.den0} {sv : m.state.den0} {dat : d.den0}
-    (hk : RelV L m.key (Ty.up _ m.key_isStructureFree k) (key.denote M))
-    (hs : RelV L m.state (Ty.up _ m.state_isStructureFree sv) (st.denote M))
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
+theorem tctx_rel (m : MachineV T d e) {key : Term (L.sort m.key)} {st : Term (L.sort m.state)} {data : Term (L.sort d)} {k : m.key.den0} {sv : m.state.den0} {dat : d.den0}
+    (hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (key.denote M))
+    (hs : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree sv) (st.denote M))
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
     {cx : Code L (Ty.timerContext d m.key m.state)} (h : timerContextT L m key st data = .ok cx) :
-    Smt.Rel M L _ (Ty.up _ m.tctx_isStructureFree (.inl (dat, k, sv, ()))) cx := by
+    Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree (.inl (dat, k, sv, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree sv, ())
     ⟨_, _, rfl, hdata, _, _, rfl, hk, _, _, rfl, hs, rfl⟩
   rw [← up_tctx m] at hctx
   exact hctx
 
-theorem tctx_rels (m : MachineV d e) {x : (Ty.timerContext d m.key m.state).den0} {cx : Code L _}
-    (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_isStructureFree x) cx) (h : (Ty.tuple [Ty.timerContext d m.key m.state]).isStructureFree = true) :
-    Smt.Rels M L [Ty.timerContext d m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
+theorem tctx_rels (m : MachineV T d e) {x : (Ty.timerContext d m.key m.state).den0} {cx : Code L _}
+    (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) (h : (Ty.tuple [Ty.timerContext d m.key m.state]).isStructureFree = true) :
+    Smt.Rels (T := T) M L [Ty.timerContext d m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.timerContext d m.key m.state]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.tctx_isStructureFree rfl]; exact ⟨hcx, trivial⟩
 
-theorem due_app (m : MachineV d e) (t : TimersV m.key m.state d)
+theorem due_app (m : MachineV T d e) (t : TimersV T m.key m.state d)
     {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))}
-    (htc : Smt.Rel M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerContext d m.key m.state).den0}
-    {cx : Code L _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool}
-    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_isStructureFree (t.due.fn (x, ()))) a := by
+    (htc : Smt.Rel (T := T) M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerContext d m.key m.state).den0}
+    {cx : Code L _} (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool}
+    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel (T := T) M L _ (Ty.up _ m.timer_isStructureFree (t.due.fn (x, ()))) a := by
   have hargs : (Ty.tuple [Ty.timerContext d m.key m.state]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.tctx_isStructureFree]
   have := htc _ _ (tctx_rels m hcx hargs) a c h hc
   erw [Ty.up_fn _ _ _ hargs m.timer_isStructureFree] at this
   exact this
 
-theorem on_app (m : MachineV d e) {oc : Code L (Ty.fn [Ty.machineContext d m.key m.state, e] (Ty.next m.state))}
-    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) oc) {x : (Ty.machineContext d m.key m.state).den0} {ev : e.den0}
-    {cx : Code L _} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx) {evc : Code L e}
-    (hev : Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) evc) {o : Code L _} {c : Term .bool}
-    (h : oc (cx, evc, ()) = .ok (o, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.next_isStructureFree (m.on.fn (x, ev, ()))) o := by
+theorem on_app (m : MachineV T d e) {oc : Code L (Ty.fn [Ty.machineContext d m.key m.state, e] (Ty.next m.state))}
+    (hon : Smt.Rel (T := T) M L _ (Ty.up _ m.on.ht m.on.fn) oc) {x : (Ty.machineContext d m.key m.state).den0} {ev : e.den0}
+    {cx : Code L _} (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx) {evc : Code L e}
+    (hev : Smt.Rel (T := T) M L e (Ty.up _ m.event_isStructureFree ev) evc) {o : Code L _} {c : Term .bool}
+    (h : oc (cx, evc, ()) = .ok (o, c)) (hc : Holds M c) : Smt.Rel (T := T) M L _ (Ty.up _ m.next_isStructureFree (m.on.fn (x, ev, ()))) o := by
   have hargs : (Ty.tuple [Ty.machineContext d m.key m.state, e]).isStructureFree = true := by
     simp [Ty.isStructureFree, Ty.isStructureFrees, m.ctx_isStructureFree, m.event_isStructureFree]
-  have hrels : Smt.Rels M L [Ty.machineContext d m.key m.state, e] (Ty.up (.tuple [_, _]) hargs (x, ev, ())) (cx, evc, ()) := by
+  have hrels : Smt.Rels (T := T) M L [Ty.machineContext d m.key m.state, e] (Ty.up (.tuple [_, _]) hargs (x, ev, ())) (cx, evc, ()) := by
     show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext d m.key m.state, e]) hargs (x, ev, ())).1 cx ∧
       Smt.Rels M L [e] (Ty.up (.tuple [Ty.machineContext d m.key m.state, e]) hargs (x, ev, ())).2 (evc, ())
     erw [Ty.up_tuple _ _ _ m.ctx_isStructureFree (by simp [Ty.isStructureFree, Ty.isStructureFrees, m.event_isStructureFree])]
@@ -232,15 +234,15 @@ theorem on_app (m : MachineV d e) {oc : Code L (Ty.fn [Ty.machineContext d m.key
   erw [Ty.up_fn _ _ _ hargs m.next_isStructureFree] at this
   exact this
 
-def startedOf (m : MachineV d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int) (ev : e.den0)
-    (k : m.key.den0) : List (RequestV e) :=
+def startedOf (m : MachineV T d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int) (ev : e.den0)
+    (k : m.key.den0) : List (RequestV T e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
   | some i => match m.on.fn (.inl (dat, i.key, i.state, tnow, ()), ev, ()) with
     | .inr (.inl (s, ())) => m.entry.apply (.inl (dat, i.key, s, tnow, ()), ())
     | _ => []
   | none => m.entry.apply (.inl (dat, k, m.initial, tnow, ()), ())
 
-theorem reactKey_requests (m : MachineV d e) (hpl : m.key.isKeyable = true) (insts : List (Step.Instance m)) (dat : d.den0)
+theorem reactKey_requests (m : MachineV T d e) (hpl : m.key.isKeyable = true) (insts : List (Step.Instance m)) (dat : d.den0)
     (tnow : Int) (ev : e.den0) (k : m.key.den0) :
     (Step.reactKey m insts dat tnow ev k).2 =
       (startedOf m insts dat tnow ev k).map (.machine m.name ⟨m.key, k⟩, ·) := by
@@ -259,22 +261,22 @@ theorem reactKey_requests (m : MachineV d e) (hpl : m.key.isKeyable = true) (ins
       | .inl (s, ()) => rfl
       | .inr y => nomatch y
 
-def EntryCodeRel (m : MachineV d e) (xc : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))))
+def EntryCodeRel (m : MachineV T d e) (xc : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))))
     : Prop :=
-  ∀ (x : (Ty.machineContext d m.key m.state).den0) (cx : Code L _), Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx →
+  ∀ (x : (Ty.machineContext d m.key m.state).den0) (cx : Code L _), Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx →
     ∀ o c, xc (cx, ()) = .ok (o, c) → Holds M c → Smt.Rel M L _ (m.entry.apply (x, ())) o
 
-theorem entry_codeRel (m : MachineV d e) {xc : Code L _} {c : Term .bool} (h : m.entry.code L = .ok (xc, c)) (hc : Holds M c) :
+theorem entry_codeRel (m : MachineV T d e) {xc : Code L _} {c : Term .bool} (h : m.entry.code L = .ok (xc, c)) (hc : Holds M c) :
     EntryCodeRel (M := M) (L := L) m xc := by
   intro x cx hcx o c' ho hc'
   have hargs : (Ty.tuple [Ty.machineContext d m.key m.state]).isStructureFree = true := m.entry.hps
-  have hrels : Smt.Rels M L [Ty.machineContext d m.key m.state] (Ty.up (.tuple [_]) m.entry.hps (x, ())) (cx, ()) := by
+  have hrels : Smt.Rels (T := T) M L [Ty.machineContext d m.key m.state] (Ty.up (.tuple [_]) m.entry.hps (x, ())) (cx, ()) := by
     show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext d m.key m.state]) hargs (x, ())).1 cx ∧ True
     erw [Ty.up_tuple _ _ _ m.ctx_isStructureFree rfl]; exact ⟨hcx, trivial⟩
   exact m.entry.code_apply h hc (x, ()) (cx, ()) hrels ho hc'
 
 theorem nil_rel {nilT : Term (L.sort (.list (.dsl .request [e])))} {c : Term .bool}
-    (h : listOf L (.dsl .request [e]) [] = .ok (nilT, c)) : RelV L (.list (.dsl .request [e])) [] (nilT.denote M) := by
+    (h : listOf L (.dsl .request [e]) [] = .ok (nilT, c)) : RelV (T := T) L (.list (.dsl .request [e])) [] (nilT.denote M) := by
   have hc : Holds M c := by
     obtain ⟨_, -, h'⟩ := bind_ok.1 h
     obtain ⟨_, -, h'⟩ := bind_ok.1 h'
@@ -283,13 +285,13 @@ theorem nil_rel {nilT : Term (L.sort (.list (.dsl .request [e])))} {c : Term .bo
     exact holds_tt
   exact listOf_rel (xs := []) (ts := []) trivial h hc
 
-theorem initial_rel (m : MachineV d e) {init : Term (L.sort m.state)}
-    (h : embedT L m.state (Ty.up _ m.state_isStructureFree m.initial) = some init) :
-    RelV L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M) := by
+theorem initial_rel (m : MachineV T d e) {init : Term (L.sort m.state)}
+    (h : embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) = some init) :
+    RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M) := by
   obtain ⟨w, hw, hiw⟩ := embedT_denote h M
   rw [hiw]; exact embed_rel _ _ _ hw
 
-def keyFits (S : Ty → Nat) (m : MachineV d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int)
+def keyFits (S : Ty → Nat) (m : MachineV T d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int)
     (ev : e.den0) (k : m.key.den0) : Prop :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
   | some i => m.on.appFits S (.inl (dat, i.key, i.state, tnow, ()), ev, ()) ∧
@@ -298,35 +300,35 @@ def keyFits (S : Ty → Nat) (m : MachineV d e) (insts : List (Step.Instance m))
     | _ => True
   | none => m.entry.appFits S (.inl (dat, k, m.initial, tnow, ()), ())
 
-structure ReactExact (m : MachineV d e) (rc : ReactCode L m) : Prop where
+structure ReactExact (m : MachineV T d e) (rc : ReactCode L m) : Prop where
   on : ∀ (x : (Ty.machineContext d m.key m.state).den0) (ev : e.den0) cx evc,
-    Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx → Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) evc →
+    Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx → Smt.Rel (T := T) M L e (Ty.up _ m.event_isStructureFree ev) evc →
     ∀ o c, rc.on (cx, evc, ()) = .ok (o, c) → (Holds M c ↔ m.on.appFits L.count (x, ev, ()))
-  entry : ∀ (x : (Ty.machineContext d m.key m.state).den0) cx, Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx →
+  entry : ∀ (x : (Ty.machineContext d m.key m.state).den0) cx, Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx →
     ∀ o c, rc.entry (cx, ()) = .ok (o, c) → (Holds M c ↔ m.entry.appFits L.count (x, ()))
 
-theorem react_at (m : MachineV d e) (hpl : m.key.isKeyable = true) (rc : ReactCode L m)
-    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on)
+theorem react_at (m : MachineV T d e) (hpl : m.key.isKeyable = true) (rc : ReactCode L m)
+    (hon : Smt.Rel (T := T) M L _ (Ty.up _ m.on.ht m.on.fn) rc.on)
     (dat : d.den0) (tnow : Int) (ev : e.den0) {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
-    {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) evc)
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    {evc : Code L e} (hev : Smt.Rel (T := T) M L e (Ty.up _ m.event_isStructureFree ev) evc)
     (tbl : m.table.den0) {So : List (InstanceSlot L m)} {sv : List (Bool × List Val)}
-    {ys : List (m.key.den × m.state.den)}
+    {ys : List (m.key.den T × m.state.den T)}
     (hS : SlotsDen M (So.map InstanceSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_isStructureFree tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv) (N : Found L (Ty.next m.state))
-    {init : Term (L.sort m.state)} (hinit : RelV L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M))
+    {init : Term (L.sort m.state)} (hinit : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M))
     (dflt : Term (L.sort m.state))
     (hfx : EntryCodeRel (M := M) (L := L) m rc.entry) {nilT : Term (L.sort (.list (.dsl .request [e])))}
-    (hnil : RelV L (.list (.dsl .request [e])) [] (nilT.denote M))
+    (hnil : RelV (T := T) L (.list (.dsl .request [e])) [] (nilT.denote M))
     {f first : Term .bool} {kt : Term (L.sort m.key)} {zk : Val} (hf : f.denote M = .bool true)
     (hxs : [kt.denote M] = [zk])
-    (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_isStructureFree k) zk)
+    (k : m.key.den0) (hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) zk)
     {sl : InstanceSlot L m} {fx : Term (L.sort (.list (.dsl .request [e])))} {cj : Term .bool}
     {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt nilT data now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     (Holds M cj → ∃ et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
-      RelV L m.state
-        (Ty.up _ m.state_isStructureFree (Step.reactKey m (instancesOf m tbl) dat tnow ev k).1.state) (et.denote M) ∧
+      RelV (T := T) L m.state
+        (Ty.up (T := T) _ m.state_isStructureFree (Step.reactKey m (instancesOf m tbl) dat tnow ev k).1.state) (et.denote M) ∧
       (Step.reactKey m (instancesOf m tbl) dat tnow ev k).1.key = k ∧
       RelV L (.list (.dsl .request [e])) (startedOf m (instancesOf m tbl) dat tnow ev k) (fx.denote M)) ∧
     (ReactExact (M := M) (L := L) m rc → (Holds M cj ↔ keyFits L.count m (instancesOf m tbl) dat tnow ev k)) := by
@@ -339,11 +341,11 @@ theorem react_at (m : MachineV d e) (hpl : m.key.isKeyable = true) (rc : ReactCo
   cases pure_ok.1 hg
   generalize hfn : anyT (hits.map fun (g, h, _) => Term.and g h) = found at *
   generalize hold' : Term.pickT dflt hits = old at *
-  have hot0 : ∀ v, Smt.Rel M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
-    erw [Found.denote_view]; exact rel_sorted (h := rfl) v
+  have hot0 : ∀ v, Smt.Rel (T := T) M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
+    erw [Found.denote_view]; exact rel_sorted (T := T) (h := rfl) v
   generalize N.view o = ot at *
   have hkr : RelV L m.key (Ty.up _ m.key_isStructureFree k) (kt.denote M) := hxs ▸ hk
-  have hkc : Smt.Rel M L m.key (Ty.up _ m.key_isStructureFree k) (Code.ofSorted m.key kt hkT) := by
+  have hkc : Smt.Rel (T := T) M L m.key (Ty.up _ m.key_isStructureFree k) (Code.ofSorted m.key kt hkT) := by
     exact (rel_ofSorted _).2 hkr
   obtain ⟨hfound, hpick⟩ := lookup_slots m hkc dflt So sv hits ys hS (mapM_ok _ _ _ h2) hh
   rw [hfn, hold'] at *
@@ -412,7 +414,7 @@ theorem react_at (m : MachineV d e) (hpl : m.key.isKeyable = true) (rc : ReactCo
       match x with
       | .inl (s', ()) =>
         have hent : ∀ hc1 : Holds M c1, ∃ vs, ot.denote M = .ctor N.d 1 [vs] ∧
-            RelV L m.state (Ty.up _ m.state_isStructureFree s') vs ∧
+            RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree s') vs ∧
             (Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3) ∧
             (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = vs := fun hc1 => by
           have h := hot hc1; rw [hon'] at h
@@ -437,7 +439,7 @@ theorem react_at (m : MachineV d e) (hpl : m.key.isKeyable = true) (rc : ReactCo
           exact ⟨hc1, e2.2 ((hx.entry _ _ hcx xo c3 h12).2 hp.2)⟩
       | .inr y => nomatch y
 
-theorem reactAt_shape (m : MachineV d e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
+theorem reactAt_shape (m : MachineV T d e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
     {So : List (InstanceSlot L m)} {init dflt : Term (L.sort m.state)}
     {noneT : Term (L.sort (.list (.dsl .request [e])))} {data : Term (L.sort d)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
     {kt : Term (L.sort m.key)} {sl : InstanceSlot L m}
@@ -454,14 +456,14 @@ theorem dedupBy_append_one {α : Type} {eq : α → α → Bool} (hsymm : ∀ a 
   simp only [dedupBy, List.foldl_append, List.foldl_cons, List.foldl_nil, dedupStep, e]
   split <;> rename_i h <;> simp [h]
 
-theorem prev_eqs (m : MachineV d e) (hkT : m.key.termCoded = true) {kc : Code L m.key} {k : m.key.den}
+theorem prev_eqs (m : MachineV T d e) (hkT : m.key.termCoded = true) {kc : Code L m.key} {k : m.key.den T}
     (hk : Smt.Rel M L m.key k kc) :
-    (prevS : List (Slot [L.sort m.key])) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
+    (prevS : List (Slot [L.sort m.key])) → (svP : List (Bool × List Val)) → (ysP : List (m.key.den T)) →
     SlotsDen M prevS svP → Holds2 (EBag L m.key) ysP svP → {eqs : List (Term .bool)} →
     prevS.mapM (fun (f', x', ()) => do
       pure (Term.and f' (← eqCode L m.key (Code.ofSorted m.key x' hkT) kc)))
       = .ok eqs →
-    (allT (eqs.map .not)).denote M = .bool !(ysP.any fun y => Ty.deq m.key y k)
+    (allT (eqs.map .not)).denote M = .bool !(ysP.any fun y => Ty.deq T m.key y k)
   | [], [], ysP, _, hy, eqs, h => by
     cases ysP with
     | nil => simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h; subst h; rfl
@@ -489,11 +491,11 @@ theorem prev_eqs (m : MachineV d e) (hkT : m.key.termCoded = true) {kc : Code L 
         have he := eqCode_rel hkt hk h4
         simp only [List.map_cons, allT, Term.denote, hf, he, Val.toBool, Bool.true_and, List.any_cons]
         rw [ih]
-        cases Ty.deq m.key y k <;> rfl
+        cases Ty.deq T m.key y k <;> rfl
   | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim
 
-theorem deq_down (m : MachineV d e) (a b : m.key.den) :
-    Ty.deq m.key a b = (Ty.semWith Dsl.base m.key).2 (Ty.down _ m.key_isStructureFree a) (Ty.down _ m.key_isStructureFree b) := by
+theorem deq_down (m : MachineV T d e) (a b : m.key.den T) :
+    Ty.deq T m.key a b = (Ty.semWith Dsl.base m.key).2 (Ty.down _ m.key_isStructureFree a) (Ty.down _ m.key_isStructureFree b) := by
   rw [← Ty.deq_up m.key m.key_isStructureFree, Ty.up_down, Ty.up_down]
 
 theorem holds2_append_unoccupied {α : Type} {E : α → List Val → Prop} {ys : List α} {sv : List (Bool × List Val)}
@@ -506,32 +508,32 @@ theorem holds2_append_occupied {α : Type} {E : α → List Val → Prop} {ys : 
   rw [show occupied (sv ++ [(true, vs)]) = occupied sv ++ [vs] by simp [occupied, List.filterMap_append]]
   exact forall2_append_one hy h
 
-def entryUp (m : MachineV d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int) (ev : e.den0)
-    (k : m.key.den0) : m.key.den × m.state.den :=
+def entryUp (m : MachineV T d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int) (ev : e.den0)
+    (k : m.key.den0) : m.key.den T × m.state.den T :=
   (Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree (Step.reactKey m insts dat tnow ev k).1.state)
 
-def EList (m : MachineV d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e)) :
-    α → List Val → Prop := fun a vs => ∃ zk z, vs = [zk, z] ∧ RelV L m.key (Ty.up _ m.key_isStructureFree (κ a)) zk ∧
+def EList (m : MachineV T d e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV T e)) :
+    α → List Val → Prop := fun a vs => ∃ zk z, vs = [zk, z] ∧ RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree (κ a)) zk ∧
       RelV L (.list (.dsl .request [e])) (F a) z
 
-abbrev EStart (m : MachineV d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int) (ev : e.den0) :
+abbrev EStart (m : MachineV T d e) (insts : List (Step.Instance m)) (dat : d.den0) (tnow : Int) (ev : e.den0) :
     m.key.den0 → List Val → Prop := EList (L := L) m id (startedOf m insts dat tnow ev)
 
-theorem assemble (m : MachineV d e) (hpl : m.key.isKeyable = true) {hkT : m.key.termCoded = true} (rc : ReactCode L m)
-    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
+theorem assemble (m : MachineV T d e) (hpl : m.key.isKeyable = true) {hkT : m.key.termCoded = true} (rc : ReactCode L m)
+    (hon : Smt.Rel (T := T) M L _ (Ty.up _ m.on.ht m.on.fn) rc.on)
     (dat : d.den0) (tnow : Int) (ev : e.den0) {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
-    {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) evc)
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    {evc : Code L e} (hev : Smt.Rel (T := T) M L e (Ty.up _ m.event_isStructureFree ev) evc)
     (tbl : m.table.den0) {So : List (InstanceSlot L m)} {sv : List (Bool × List Val)}
-    {ys : List (m.key.den × m.state.den)}
+    {ys : List (m.key.den T × m.state.den T)}
     (hS : SlotsDen M (So.map InstanceSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_isStructureFree tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv) (N : Found L (Ty.next m.state))
-    {init : Term (L.sort m.state)} (hinit : RelV L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M))
+    {init : Term (L.sort m.state)} (hinit : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M))
     (dflt : Term (L.sort m.state))
     (hfx : EntryCodeRel (M := M) (L := L) m rc.entry) {nilT : Term (L.sort (.list (.dsl .request [e])))}
-    (hnil : RelV L (.list (.dsl .request [e])) [] (nilT.denote M)) :
-    (SB : List (Slot [L.sort m.key])) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) →
-    (prevS : List (Slot [L.sort m.key])) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
+    (hnil : RelV (T := T) L (.list (.dsl .request [e])) [] (nilT.denote M)) :
+    (SB : List (Slot [L.sort m.key])) → (svB : List (Bool × List Val)) → (ysB : List (m.key.den T)) →
+    (prevS : List (Slot [L.sort m.key])) → (svP : List (Bool × List Val)) → (ysP : List (m.key.den T)) →
     {firsts : List (Term .bool)} →
     {outs : List ((InstanceSlot L m × Term (L.sort (.list (.dsl .request [e])))) × Term .bool)} →
     SlotsDen M SB svB → Holds2 (EBag L m.key) ysB svB →
@@ -595,7 +597,7 @@ theorem assemble (m : MachineV d e) (hpl : m.key.isKeyable = true) {hkT : m.key.
         hp hh N hinit dflt hfx hnil SB svB ysB _ _ (ysP ++ [y]) hSB hys hSP'
         (holds2_append_occupied hyP ⟨z, rfl, hyz⟩) h3 hos hc'
       have hany : (dedupBy (Ty.semWith Dsl.base m.key).2 (ysP.map (Ty.down _ m.key_isStructureFree))).any
-          ((Ty.semWith Dsl.base m.key).2 (Ty.down _ m.key_isStructureFree y)) = ysP.any fun y' => Ty.deq m.key y' y := by
+          ((Ty.semWith Dsl.base m.key).2 (Ty.down _ m.key_isStructureFree y)) = ysP.any fun y' => Ty.deq T m.key y' y := by
         rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
         constructor
         · rintro ⟨a, ha, hya⟩
@@ -608,9 +610,9 @@ theorem assemble (m : MachineV d e) (hpl : m.key.isKeyable = true) {hkT : m.key.
           ((ysP ++ [y]) ++ ysB).map (Ty.down _ m.key_isStructureFree) := by simp
       rw [hsplit, hE, List.map_append, List.map_singleton, dedupBy_append_one (beq_symm_isKeyable hpl), hany]
       have hfirst : (Term.share (.and f (allT (eqs.map .not)))).denote M =
-          .bool !(ysP.any fun y' => Ty.deq m.key y' y) := by
+          .bool !(ysP.any fun y' => Ty.deq T m.key y' y) := by
         simp only [Term.denote_share, Term.denote, hf, hprev, Val.toBool, Bool.true_and]
-      cases hb : ysP.any fun y' => Ty.deq m.key y' y with
+      cases hb : ysP.any fun y' => Ty.deq T m.key y' y with
       | true =>
         have hf0 : (Term.share (.and f (allT (eqs.map .not)))).denote M = .bool false := by
           rw [hfirst, hb]; rfl
@@ -621,7 +623,7 @@ theorem assemble (m : MachineV d e) (hpl : m.key.isKeyable = true) {hkT : m.key.
           · exact hwN p hp
         · simpa [Holds2, occupied] using hhN
       | false =>
-        have hk : RelV L m.key (Ty.up _ m.key_isStructureFree (Ty.down _ m.key_isStructureFree y)) z := by rw [Ty.up_down]; exact hyz
+        have hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree (Ty.down _ m.key_isStructureFree y)) z := by rw [Ty.up_down]; exact hyz
         obtain ⟨et', hsl, hkt, het, -, hfxr⟩ := (react_at m hpl rc hon dat tnow ev hdata hnow hev tbl hS
           hp hh N hinit dflt hfx hnil hf (by simp [hxs]) _ hk ho1).1
           (hc ((⟨Term.share (.and f (allT (eqs.map .not))), kt, et⟩, fx), cj) (by simp))
@@ -645,15 +647,15 @@ theorem slotsDen_replicate {ss : List SmtSort} (b : Bool) (ts : SlotItems ss)
   | 0 => trivial
   | j + 1 => ⟨hb, rfl, slotsDen_replicate b ts hb j⟩
 
-theorem react_step (m : MachineV d e) (hor : m.key.orderable = true) {rc : ReactCode L m}
+theorem react_step (m : MachineV T d e) (hor : m.key.orderable = true) {rc : ReactCode L m}
     {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (dat : d.den0) (tnow : Int) (ev : e.den0)
-    {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
-    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
-    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
+    (hnow : now.denote M = .int tnow) (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
+    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hdT heT m me rc x data now evT = .ok (o, cond))
     (hc : Holds M cond) :
-    (∃ tbl', RelV L m.table (Ty.up _ m.table_isStructureFree tbl') (o.table.denote M) ∧
+    (∃ tbl', RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl') (o.table.denote M) ∧
       instancesIn m tbl' = (Step.machineStep dat tnow ev m (instancesIn m tbl)).1) ∧
     ∃ svX E, SlotsDen M (o.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf m tbl) dat tnow ev) E svX ∧
@@ -683,8 +685,8 @@ theorem react_step (m : MachineV d e) (hor : m.key.orderable = true) {rc : React
   have hevc : Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) (Code.ofSorted e evT heT) := (rel_ofSorted _).2 hevT
   have hargs : (Ty.tuple [d]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.data_isStructureFree]
   have hbagT : (Ty.bag m.key).isStructureFree = true := by simp [Ty.isStructureFree, hkd]
-  have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag := by
-    have hrels : Smt.Rels M L [d] (Ty.up (.tuple [d]) hargs (dat, ())) (dcd, ()) := by
+  have hbag : Smt.Rel (T := T) M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag := by
+    have hrels : Smt.Rels (T := T) M L [d] (Ty.up (.tuple [d]) hargs (dat, ())) (dcd, ()) := by
       show Smt.Rel M L _ (Ty.up (.tuple [d]) hargs (dat, ())).1 dcd ∧ True
       erw [Ty.up_tuple _ _ _ m.data_isStructureFree rfl]; exact ⟨hrcd, trivial⟩
     have := hi _ _ hrels bag c0 h6 hc0
@@ -748,9 +750,9 @@ theorem react_step (m : MachineV d e) (hor : m.key.orderable = true) {rc : React
     · exact hwN p hp
     · obtain ⟨-, rfl⟩ := List.mem_replicate.1 hp; rfl
   ·
-    have hup : (Ty.up _ m.table_isStructureFree (m.tableOf S)).1 =
-        (instEntries m S.1).map fun p => (Ty.up _ hkd p.1, Ty.up _ m.state_isStructureFree p.2) :=
-      Ty.up_table m.key m.state m.table_isStructureFree hkd m.state_isStructureFree (m.tableOf S)
+    have hup : (Ty.up (T := T) _ m.table_isStructureFree (m.tableOf S)).1 =
+        (instEntries m S.1).map fun p => (Ty.up (T := T) _ hkd p.1, Ty.up _ m.state_isStructureFree p.2) :=
+      Ty.up_table (T := T) m.key m.state m.table_isStructureFree hkd m.state_isStructureFree (m.tableOf S)
     rw [hup, hO, hentries, List.map_map]
     exact hEp.map _
   · have hocc : occupied (svN ++ List.replicate (me.table.n - me.instances.n)

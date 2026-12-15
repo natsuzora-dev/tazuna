@@ -15,6 +15,8 @@ means the script has no model. -/
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Smt
 
 /-- The bound status of a kind's bound questions: unsat when every one is, else the first that is not. -/
@@ -55,19 +57,19 @@ def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns
 notViolated. -/
 def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
 
-theorem targetAssumes_shown {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
+theorem targetAssumes_shown {v : ServiceV T} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ targetAssumes firing unproved g, a.Holds s xs) :
     Step.ShownRun [] s xs := by
   have hm : Assumed.run .idsShownBeforeUse ∈ targetAssumes firing unproved g := by
     unfold targetAssumes; split <;> simp [Step.Assumption.ofSteps]
   exact h _ hm
 
-theorem targetAssumes_valid {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
+theorem targetAssumes_valid {v : ServiceV T} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ targetAssumes firing unproved g, a.Holds s xs) :
     Step.ValidRun s xs :=
   (targetAssumes_shown h).valid
 
-theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is : List (Input v)} {x : Input v}
+theorem deadAssumes_run {v : ServiceV T} [Runnable v] {firing : List Assumed} {is : List (Input v)} {x : Input v}
     (h : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init v) (is ++ [x])) :
     Step.ValidRun (Step.State.init v) is ∧
       ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
@@ -78,7 +80,7 @@ theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is 
   exact ⟨eachStep_prefix is [x] _ hs.valid, Outcome.taken_fault (eachStep_last is _ ht).2⟩
 
 section
-variable {c : CheckedSpec} (sv : CheckedService c)
+variable {c : CheckedSpec T} (sv : CheckedService c)
 
 /-- What `--only` keeps of one service: the targets whose id starts with its prefix. -/
 structure Only where
@@ -138,7 +140,7 @@ step lets go where it is waiting, and the parts it breaks. -/
 abbrev DeadlineShown : Type := LineOf.Cex × Option Trace.CanonicalWire × List DeadlineV.Part
 
 /-- Whether prove asks a solver the question: not one about a target whose goal is false, which is unsat as asked. -/
-def solverAsks {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} (q : Question L v shs n) :
+def solverAsks {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} (q : Question L v shs n) :
     Bool :=
   q.target.isNone || !q.goalFalse
 
@@ -254,7 +256,7 @@ theorem KindRead.faultObligation {kr : KindRead sv o} (ht : kr.Trusted) {g : Fau
 end
 
 /-- One deadline's questions at one input kind. -/
-structure DeadlineAsked (deadline : DeadlineV Nat sv.v.data sv.v.event) where
+structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT
   /-- The step's place among `proveInputs`. -/
   index : Nat
@@ -266,34 +268,34 @@ structure DeadlineAsked (deadline : DeadlineV Nat sv.v.data sv.v.event) where
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof
 on it rests on every step's (`DeadlineKindsRead.left`). -/
-def DeadlineAsked.kept (o : Only) {deadline : DeadlineV Nat sv.v.data sv.v.event} (_ra : DeadlineAsked deadline) : Bool :=
+def DeadlineAsked.kept (o : Only) {deadline : DeadlineV T Nat sv.v.data sv.v.event} (_ra : DeadlineAsked deadline) : Bool :=
   o.keeps (.deadline deadline.name)
 
 variable (sv) in
 /-- One deadline's questions at one input kind with their answers, a bound one and a target one, where prove asks
 them. -/
-structure DeadlineRead (o : Only) (deadline : DeadlineV Nat sv.v.data sv.v.event) extends DeadlineAsked deadline where
+structure DeadlineRead (o : Only) (deadline : DeadlineV T Nat sv.v.data sv.v.event) extends DeadlineAsked deadline where
   cell : Kept (toDeadlineAsked.kept o) (QuestionAnswer Unit × QuestionAnswer DeadlineShown)
 
 section
 variable {o : Only}
 
-def DeadlineRead.status {deadline : DeadlineV Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : DeadlineStatus :=
+def DeadlineRead.status {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : DeadlineStatus :=
   match Kept.get? rr.cell with
   | some (b, t) => ⟨b.status, t.status⟩
   | none => ⟨.skipped, .skipped⟩
 
-def DeadlineRead.Trusted {deadline : DeadlineV Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : Prop :=
+def DeadlineRead.Trusted {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : Prop :=
   (rr.status.bound = .unsat → Unsat sv.L rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L rr.qs.1.2)
 
-theorem DeadlineRead.reads {deadline : DeadlineV Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
+theorem DeadlineRead.reads {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
     rr.status.Reads sv.L c.P sv.senv sv.coded deadline rr.inp := by
   unfold DeadlineRead.Trusted at ht
   rcases e : rr.qs with ⟨⟨bq, tq⟩, a, ha, hq⟩
   rw [e] at ht
   exact ⟨fun h => ⟨a, bq, tq, ha, hq, ht.2 h⟩, fun h => ⟨a, bq, tq, ha, hq, ht.1 h⟩⟩
 
-theorem deadlineStatusesRead {deadline : DeadlineV Nat sv.v.data sv.v.event} {rrs : List (DeadlineRead sv o deadline)}
+theorem deadlineStatusesRead {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rrs : List (DeadlineRead sv o deadline)}
     (hk : rrs.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v))
     (ht : ∀ rr ∈ rrs, rr.Trusted) :
     DeadlineStatusesRead sv.L c.P sv.v sv.senv sv.coded deadline (rrs.map fun rr => (rr.inp, rr.status)) := by
@@ -305,14 +307,14 @@ end
 
 /-- One deadline's questions at every input kind, in the kinds' order. -/
 structure DeadlineKinds (sv : CheckedService c) where
-  deadline : DeadlineV Nat sv.v.data sv.v.event
+  deadline : DeadlineV T Nat sv.v.data sv.v.event
   asks : List (DeadlineAsked deadline)
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
 variable (sv) in
 /-- One deadline's questions at every input kind with their answers, in the kinds' order. -/
 structure DeadlineKindsRead (o : Only) where
-  deadline : DeadlineV Nat sv.v.data sv.v.event
+  deadline : DeadlineV T Nat sv.v.data sv.v.event
   asks : List (DeadlineRead sv o deadline)
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
@@ -439,14 +441,14 @@ end
 
 end
 
-structure Answered where
-  {c : CheckedSpec}
+structure Answered (T : List Ir.TypeDecl) where
+  {c : CheckedSpec T}
   sv : CheckedService c
   o : Only
   read : ServiceRead sv o
 
 namespace Answered
-variable (r : Answered)
+variable (r : Answered T)
 
 def Trusted : Prop := r.read.Trusted
 

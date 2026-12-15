@@ -3,21 +3,23 @@ import Tazuna.Smt.EncodeExact
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-theorem ctx_rels (m : MachineV d e) {x : (Ty.machineContext d m.key m.state).den0} {cx : Code L _}
-    (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx) (h : (Ty.tuple [Ty.machineContext d m.key m.state]).isStructureFree = true) :
-    Smt.Rels M L [Ty.machineContext d m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
+theorem ctx_rels (m : MachineV T d e) {x : (Ty.machineContext d m.key m.state).den0} {cx : Code L _}
+    (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx) (h : (Ty.tuple [Ty.machineContext d m.key m.state]).isStructureFree = true) :
+    Smt.Rels (T := T) M L [Ty.machineContext d m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext d m.key m.state]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.ctx_isStructureFree rfl]; exact ⟨hcx, trivial⟩
 
-theorem ctx_ev_rels (m : MachineV d e) {x : (Ty.machineContext d m.key m.state).den0} {ev : e.den0} {cx : Code L _}
-    {evc : Code L e} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx) (hev : Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) evc)
+theorem ctx_ev_rels (m : MachineV T d e) {x : (Ty.machineContext d m.key m.state).den0} {ev : e.den0} {cx : Code L _}
+    {evc : Code L e} (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx) (hev : Smt.Rel (T := T) M L e (Ty.up _ m.event_isStructureFree ev) evc)
     (h : (Ty.tuple [Ty.machineContext d m.key m.state, e]).isStructureFree = true) :
-    Smt.Rels M L [Ty.machineContext d m.key m.state, e] (Ty.up (.tuple [_, _]) h (x, ev, ())) (cx, evc, ()) := by
+    Smt.Rels (T := T) M L [Ty.machineContext d m.key m.state, e] (Ty.up (.tuple [_, _]) h (x, ev, ())) (cx, evc, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext d m.key m.state, e]) h (x, ev, ())).1 cx ∧
     Smt.Rels M L [e] (Ty.up (.tuple [Ty.machineContext d m.key m.state, e]) h (x, ev, ())).2 (evc, ())
   erw [Ty.up_tuple _ _ _ m.ctx_isStructureFree (by simp [Ty.isStructureFree, Ty.isStructureFrees, m.event_isStructureFree])]
@@ -25,7 +27,7 @@ theorem ctx_ev_rels (m : MachineV d e) {x : (Ty.machineContext d m.key m.state).
   show Smt.Rel M L _ (Ty.up (.tuple [e]) (by simp [Ty.isStructureFree, Ty.isStructureFrees, m.event_isStructureFree]) (ev, ())).1 evc ∧ True
   erw [Ty.up_tuple _ _ _ m.event_isStructureFree rfl]; exact ⟨hev, trivial⟩
 
-theorem reactExact_of (m : MachineV d e) (he : e.isFn = false) {rc : ReactCode L m} {crc : Term .bool}
+theorem reactExact_of (m : MachineV T d e) (he : e.isFn = false) {rc : ReactCode L m} {crc : Term .bool}
     (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) : ReactExact (M := M) (L := L) m rc := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
@@ -42,7 +44,7 @@ theorem reactExact_of (m : MachineV d e) (he : e.isFn = false) {rc : ReactCode L
     · exact he
   · exact m.entry.app_exact g4 hc4 hctx _ _ (ctx_rels m hcx _) h
 
-theorem reactCode_exact (m : MachineV d e) {rc : ReactCode L m} {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) :
+theorem reactCode_exact (m : MachineV T d e) {rc : ReactCode L m} {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) :
     Holds M crc ↔ (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1 := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
@@ -82,7 +84,7 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
     rw [← ih, ← hy, show allT (c :: cs) = .and c (allT cs) from rfl, holds_and]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
-theorem reactAt_cond (m : MachineV d e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
+theorem reactAt_cond (m : MachineV T d e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
     {So : List (InstanceSlot L m)} {init dflt : Term (L.sort m.state)}
     {nilT : Term (L.sort (.list (.dsl .request [e])))} {data : Term (L.sort d)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
     {kt : Term (L.sort m.key)} {sl : InstanceSlot L m}
@@ -93,11 +95,11 @@ theorem reactAt_cond (m : MachineV d e) {rc : ReactCode L m} {N : Found L (Ty.ne
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
 
-theorem react_exact (m : MachineV d e) (hpl : m.key.isKeyable = true) {rc : ReactCode L m}
+theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable = true) {rc : ReactCode L m}
     {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (dat : d.den0) (tnow : Int) (ev : e.den0)
-    {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
-    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
-    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
+    (hnow : now.denote M = .int tnow) (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
+    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hdT heT m me rc x data now evT = .ok (o, cond)) :
     Holds M cond ↔ m.instances.appFits L.count (dat, ()) ∧
@@ -125,7 +127,7 @@ theorem react_exact (m : MachineV d e) (hpl : m.key.isKeyable = true) {rc : Reac
   have hrcd : Smt.Rel M L d (Ty.up _ m.data_isStructureFree dat) dcd := hrcd' ▸ (rel_ofSorted _).2 hdata
   have hevc : Smt.Rel M L e (Ty.up _ m.event_isStructureFree ev) (Code.ofSorted e evT heT) := (rel_ofSorted _).2 hevT
   have hargs : (Ty.tuple [d]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.data_isStructureFree]
-  have hrels : Smt.Rels M L [d] (Ty.up (.tuple [d]) hargs (dat, ())) (dcd, ()) := by
+  have hrels : Smt.Rels (T := T) M L [d] (Ty.up (.tuple [d]) hargs (dat, ())) (dcd, ()) := by
     show Smt.Rel M L _ (Ty.up (.tuple [d]) hargs (dat, ())).1 dcd ∧ True
     erw [Ty.up_tuple _ _ _ m.data_isStructureFree rfl]; exact ⟨hrcd, trivial⟩
   have hc0x : Holds M c0 ↔ m.instances.appFits L.count (dat, ()) :=
@@ -134,7 +136,7 @@ theorem react_exact (m : MachineV d e) (hpl : m.key.isKeyable = true) {rc : Reac
   refine and_congr_right fun hfit => ?_
   have hc0 := hc0x.2 hfit
   have hbagT : (Ty.bag m.key).isStructureFree = true := by simp [Ty.isStructureFree, hkd]
-  have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag := by
+  have hbag : Smt.Rel (T := T) M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag := by
     have := hi _ _ hrels bag c0 h6 hc0
     erw [Ty.up_fn _ _ _ hargs hbagT] at this
     exact this
@@ -163,7 +165,7 @@ theorem react_exact (m : MachineV d e) (hpl : m.key.isKeyable = true) {rc : Reac
     · simp only at hf
       rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, hzk, hzr⟩ := hey
-      have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
+      have hzr' : RelV (T := T) L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
       exact (react_at m hpl _ hon dat tnow ev hdata hnow hevc tbl hS hp hh me.next
         (initial_rel m (need_ok.1 h9)) me.stateDefault.term (entry_codeRel m g4 hc4) (nil_rel h3') hf hzk
         (Ty.down _ hkd y) hzr' hg).2 hx

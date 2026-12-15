@@ -3,22 +3,24 @@ import Tazuna.Smt.UnrollLike
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term .bool) : Term .bool :=
+def cubeGoal {L : Layout} {v : ServiceV T} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term .bool) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
-def cubePrefix {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) : TypedScript :=
+def cubePrefix {L : Layout} {v : ServiceV T} {n : Nat} (Bj Bd : UnrollBase L v n) : TypedScript :=
   ⟨Bd.datatypes, Bd.tys, Bd.vars, Bj.asserts, []⟩
 
-def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term .bool) : TypedScript :=
+def cubeAsk {L : Layout} {v : ServiceV T} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term .bool) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
-def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
+def cubeFilters {v : ServiceV T} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
   List.replicate (d - ps.length) none ++ ps.map some
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
 
 theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
     (fs : List (Option (PickKind v))) → (unrollSteps L P v senv S shown i b fs).steps.length = fs.length
@@ -43,7 +45,7 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     congr 1
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
-def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollPart L v n) : UnrollPart L v n :=
+def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV T} {n : Nat} (r r' : UnrollPart L v n) : UnrollPart L v n :=
   ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
 theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) →
@@ -174,7 +176,7 @@ theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v s
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)}
 
 theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
     Step.EachStep p s (ys ++ [x]) → Step.EachStep p s ys ∧ p (run v s ys).1 x
@@ -221,7 +223,7 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
       (step_keys s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
-theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : SolverModel}
+theorem SymInput.kind_of_decode {shs : List (PendingShape T v.event)} {n : Nat} {M : SolverModel}
     {hc : v.caller.isStructureFree = true} {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     inp.kind = x.kind := by
   cases inp with
@@ -233,7 +235,7 @@ theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock h; rfl
   | timer j k => obtain ⟨t, rfl, hj, -⟩ := decode_timer h; subst hj; rfl
 
-inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
+inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
     List (PickKind v) → Prop
   | leaf {ps : List (PickKind v)} : ps.length ≤ d → Leaf ps → Cover v d Leaf Dead ps
   | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps

@@ -2,6 +2,8 @@ import Tazuna.Semantics.Reach
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 section
 variable (I : IdV → Prop)
 
@@ -9,7 +11,7 @@ mutual
 /-- Every id the value holds, or a function returns at arguments for which this holds, is one of `I`, and the value
 holds no fresh source. Evaluation keeps it: no expression makes an id but `fresh`, which needs a source, and
 `outside_id`, which makes a named one (`ExprAt.ids`). -/
-def IdsIn : (t : Ty) → t.den → Prop
+def IdsIn : (t : Ty) → t.den T → Prop
   | .id, x => I x
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, IdsIn t x
@@ -20,19 +22,19 @@ def IdsIn : (t : Ty) → t.den → Prop
   | .fn ps r, f => ∀ xs, IdsIns ps xs → IdsIn r (f xs)
   | .dsl .fresh _, _ => False
   | .dsl _ _, _ => True
-def IdsIns : (ts : List Ty) → Ty.dens ts → Prop
+def IdsIns : (ts : List Ty) → Ty.dens T ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => IdsIn t x ∧ IdsIns ts xs
-def IdsInAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
+def IdsInAlts : (vs : List (Alt Ty)) → Ty.alts T vs → Prop
   | [], e => nomatch e
   | ⟨_, fs⟩ :: _, .inl x => IdsInFields fs x
   | _ :: vs, .inr y => IdsInAlts vs y
-def IdsInFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+def IdsInFields : (ts : List (Field Ty)) → Ty.fdens T ts → Prop
   | [], _ => True
   | ⟨_, t⟩ :: ts, (x, xs) => IdsIn t x ∧ IdsInFields ts xs
 end
 
-theorem idsInFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+theorem idsInFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens T fs) →
     (IdsInFields I fs x ↔ IdsIns I (fs.map Field.ty) (Fields.toDens x))
   | [], _ => Iff.rfl
   | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (idsInFields_iff fs xs)
@@ -41,21 +43,21 @@ end
 
 variable {I : IdV → Prop}
 
-theorem Var.ids : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ → IdsIn I t (v.get ρ)
+theorem Var.ids : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ → IdsIn I t (v.get ρ)
   | _ :: _, _, .here, (_, _), h => h.1
   | _ :: _, _, .there v, (_, _), h => Var.ids v _ h.2
 
-theorem Dens.ids_append : {a b : List Ty} → (xs : Ty.dens a) → (ys : Ty.dens b) → IdsIns I a xs → IdsIns I b ys →
+theorem Dens.ids_append : {a b : List Ty} → (xs : Ty.dens T a) → (ys : Ty.dens T b) → IdsIns I a xs → IdsIns I b ys →
     IdsIns I (a ++ b) (Dens.append xs ys)
   | [], _, (), _, _, h => h
   | _ :: _, _, (_, xs), ys, h, h' => ⟨h.1, Dens.ids_append xs ys h.2 h'⟩
 
-theorem Dens.ids_get : {ts : List Ty} → (xs : Ty.dens ts) → (k : Fin ts.length) → IdsIns I ts xs →
+theorem Dens.ids_get : {ts : List Ty} → (xs : Ty.dens T ts) → (k : Fin ts.length) → IdsIns I ts xs →
     IdsIn I (ts.get k) (Dens.get xs k)
   | _ :: _, (_, _), ⟨0, _⟩, h => h.1
   | _ :: _, (_, xs), ⟨k + 1, hk⟩, h => Dens.ids_get xs ⟨k, Nat.lt_of_succ_lt_succ hk⟩ h.2
 
-theorem Dens.ids_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (k : Nat) → (hk : ts[k]? = some t) →
+theorem Dens.ids_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens T ts) → (k : Nat) → (hk : ts[k]? = some t) →
     IdsIns I ts xs → IdsIn I t (Dens.field xs k hk)
   | [], _, _, _, hk, _ => nomatch hk
   | u :: _, t, (x, _), 0, hk, h => by
@@ -63,20 +65,20 @@ theorem Dens.ids_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.ids_field xs k _ h.2
 
-theorem Alts.ids_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) →
+theorem Alts.ids_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens T (vs.get v).tys) →
     IdsIns I (vs.get v).tys x → IdsInAlts I vs (Alts.inj v x)
   | ⟨_, fs⟩ :: _, ⟨0, _⟩, x, h => by
     show IdsInFields I fs _
     rw [idsInFields_iff]; erw [Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.ids_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.ids_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → IdsInAlts I vs x →
+theorem Alts.ids_view : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → IdsInAlts I vs x →
     IdsIns I (vs.get (Alts.view x).1).tys (Alts.view x).2
   | [], e, _ => nomatch e
   | _ :: _, .inl _, h => (idsInFields_iff _ _ _).1 h
   | _ :: _, .inr y, h => Alts.ids_view y h
 
-theorem Alts.ids_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).tys} →
+theorem Alts.ids_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : Fin vs.length) → {y : Ty.dens T (vs.get v).tys} →
     Alts.proj x v = some y → IdsInAlts I vs x → IdsIns I (vs.get v).tys y
   | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by
     simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact (idsInFields_iff _ _ _).1 h
@@ -85,7 +87,7 @@ theorem Alts.ids_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin v
   | _ :: _, .inr _, ⟨0, _⟩, _, hp, _ => by cases hp
 
 mutual
-theorem Pat.ids_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → {δ : Ty.dens Δ} → p.match x = some δ →
+theorem Pat.ids_match {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → (x : t.den T) → {δ : Ty.dens T Δ} → p.match x = some δ →
     IdsIn I t x → IdsIns I Δ δ
   | .wild, _, _, _, _ => trivial
   | .bind, _, _, hm, h => by cases hm; exact ⟨h, trivial⟩
@@ -99,7 +101,7 @@ theorem Pat.ids_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) �
     simp only [Pat.match, Option.map_eq_some_iff] at hm
     obtain ⟨δ, hδ, rfl⟩ := hm
     exact Dens.ids_append (b := [t]) δ (x, ()) (Pat.ids_match p x hδ h) ⟨h, trivial⟩
-theorem Pats.ids_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → {δ : Ty.dens Δ} →
+theorem Pats.ids_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → (xs : Ty.dens T ts) → {δ : Ty.dens T Δ} →
     Pats.match ps xs = some δ → IdsIns I ts xs → IdsIns I Δ δ
   | .nil, (), _, _, _ => trivial
   | .cons p ps, (x, xs), _, hm, h => by
@@ -108,7 +110,7 @@ theorem Pats.ids_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs
     exact Dens.ids_append a b (Pat.ids_match p x ha h.1) (Pats.ids_match ps xs hb h.2)
 end
 
-theorem ids_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den) (hk : IdsIn I k key)
+theorem ids_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : IdsIn I k key)
     (hv : IdsIn I v val) (ht : ∀ e ∈ Ty.entries t, IdsIn I k e.1 ∧ IdsIn I v e.2) :
     ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), IdsIn I k e.1 ∧ IdsIn I v e.2 := by
   intro e he
@@ -119,7 +121,7 @@ theorem ids_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).de
   · exact ⟨hk, hv⟩
 
 theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
-    IdsIn I (p.ty.inst args) (p.den pl args h) := by
+    IdsIn I (p.ty.inst args) (p.den T pl args h) := by
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
@@ -163,9 +165,9 @@ theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : L
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    change IdsInAlts I _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change IdsInAlts I _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
@@ -196,23 +198,23 @@ theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : L
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    change IdsIn I _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change IdsIn I _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
 
-theorem BinOp.ids {a b c : Ty} (op : BinOp a b c) (x : c.den) : IdsIn I c x := by
+theorem BinOp.ids {a b c : Ty} (op : BinOp a b c) (x : c.den T) : IdsIn I c x := by
   cases op <;> trivial
 
 section
-variable {G : List Ty} (D : Defs G) (hI : ∀ s, I (.named s)) (hg : ∀ {t : Ty} (y : Var G t), IdsIn I t (D.get y))
+variable {G : List Ty} (D : Defs T G) (hI : ∀ s, I (.named s)) (hg : ∀ {t : Ty} (y : Var G t), IdsIn I t (D.get y))
 include hI hg
 set_option linter.unusedSectionVars false
 
 mutual
-theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
+theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
     IdsIn I t (e.eval D D.get ρ)
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => trivial
   | .var v, ρ, hρ => Var.ids v ρ hρ
@@ -244,24 +246,24 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
   | .prim p args h pl, _, _ => Prim.ids hI p pl args h
   | .close .., _, _ => by simp [IdsIn]
   | .closeRequest .., _, _ => by simp [IdsIn]
-theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
+theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs T G Γ ts) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
     IdsIns I ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _ => trivial
   | .cons e es, ρ, hρ => ⟨ExprAt.ids e ρ hρ, ExprsAt.ids es ρ hρ⟩
-theorem ItemsAt.ids {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
+theorem ItemsAt.ids {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
     ∀ x ∈ ItemsAt.eval D D.get items ρ, IdsIn I t x
   | .nil, _, _, _, hx => by cases hx
   | .cons e es, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.ids e ρ hρ
     | tail _ hx => exact ItemsAt.ids es ρ hρ x hx
-theorem PatchAt.ids {Γ ts : List Ty} : (p : Patch G Γ ts) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
-    (xs : Ty.dens ts) → IdsIns I ts xs → IdsIns I ts (PatchAt.eval D D.get p ρ xs)
+theorem PatchAt.ids {Γ ts : List Ty} : (p : Patch T G Γ ts) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
+    (xs : Ty.dens T ts) → IdsIns I ts xs → IdsIns I ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, (), _ => trivial
   | .keep rest, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.ids rest ρ hρ xs hx.2⟩
   | .set e rest, ρ, hρ, (_, xs), hx => ⟨ExprAt.ids e ρ hρ, PatchAt.ids rest ρ hρ xs hx.2⟩
-theorem ClausesAt.ids {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    (ρ : Ty.dens Γ) → IdsIns I Γ ρ → (x : t.den) → IdsIn I t x →
+theorem ClausesAt.ids {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+    (ρ : Ty.dens T Γ) → IdsIns I Γ ρ → (x : t.den T) → IdsIn I t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → IdsIn I r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, hρ, x, hx, h => by
@@ -282,13 +284,13 @@ end
 
 end
 
-theorem Defs.ids (hI : ∀ s, I (.named s)) : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t) →
+theorem Defs.ids (hI : ∀ s, I (.named s)) : {G : List Ty} → (D : Defs T G) → {t : Ty} → (y : Var G t) →
     IdsIn I t (D.get y)
   | _ :: _, .snoc defs _ body, _, .here => ExprAt.ids defs hI (fun y => Defs.ids hI defs y) body () trivial
   | _ :: _, .snoc defs _ _, _, .there v => Defs.ids hI defs v
 
-theorem Closure.ids (hI : ∀ s, I (.named s)) {t : Ty} (f : Closure t)
-    (henv : IdsIns I f.Γ (Ty.up _ f.source.hΓ f.env)) : IdsIn I t f.eval :=
+theorem Closure.ids (hI : ∀ s, I (.named s)) {t : Ty} (f : Closure T t)
+    (henv : IdsIns (T := T) I f.Γ (Ty.up _ f.source.hΓ f.env)) : IdsIn I t f.eval :=
   ExprAt.ids f.source.defs hI (fun y => Defs.ids hI f.source.defs y) f.source.body _ henv
 
 end Tazuna.Ir

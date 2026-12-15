@@ -3,9 +3,11 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 namespace Step
 
-variable (T : List TypeDecl) {v : ServiceV}
+variable {v : ServiceV T}
 
 def State.Self (P : ValRen) (s : State v) : Prop :=
   Ty.rel0 P v.data s.data s.data ∧ Machines.Rel P s.machines s.machines ∧
@@ -34,13 +36,13 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
   | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value
   | .clock _ | .timer _ => True
 
-theorem ExternalRequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : ExternalRequestV e} (h : ExternalRequestV.Rel R x x) :
+theorem ExternalRequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : ExternalRequestV T e} (h : ExternalRequestV.Rel R x x) :
     Fun.Rel R x.onResponse x.onResponse := by
   obtain ⟨name, payload, result, rejection, value, holds, onResponse⟩ := x
   cases h; assumption
 
 theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
-    {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) {c : v.caller.den0} {i : x.payload.den0}
+    {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) {c : v.caller.den0} {i : x.payload.den0}
     (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P v.caller c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.payload i i)
     {a : Acc v} (h : execCommand { state := s } x (ctx s s.data c i) = .ok (.accepted a)) : BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
@@ -69,7 +71,7 @@ theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Stat
   · cases h
 
 theorem response_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
-    {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
+    {p : Pending T v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
     (h : t = responseTy p.request.result p.request.rejection) {a : Acc v}
     (happ : applyEvents { state := s.filterPending (·.id != to) }
@@ -101,19 +103,19 @@ theorem event_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateB
 section Fire
 variable {d e : Ty} {n : Nat}
 
-theorem insts_self {m : MachineV d e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
+theorem insts_self {m : MachineV T d e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
     {l : Instances m} (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l) :
     ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
   intro i hi P hP
   obtain ⟨j, -, hk', hs'⟩ := (hl _ (PartialBijection.below_fixes n)).mem_left hi
   exact ⟨Ty.self_of_below hP _ hk hk', Ty.self_of_below hP _ hst hs'⟩
 
-theorem insts_rel {m : MachineV d e} {l : Instances m}
+theorem insts_rel {m : MachineV T d e} {l : Instances m}
     (h : ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
     ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l :=
   fun P hP => Multi.of_forall2 (forall2_refl_of fun i hi => h i hi P hP)
 
-theorem fired_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
+theorem fired_self {m : MachineV T d e} (hm : m.Equivariant) {data : d.den0}
     (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int) {i : Instance m}
     (hi : ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
     (∀ P : PartialBijection, P.Fixes n → Instance.Rel P (fired m data now i).1 (fired m data now i).1) ∧
@@ -130,7 +132,7 @@ theorem fired_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
       fun x hx P hP => forall2_self (enter_rel hm (hdata P hP) (PartialBijection.point_of_eq (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
   · exact ⟨hi, fun _ hx => nomatch hx⟩
 
-theorem fireKey_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
+theorem fireKey_self {m : MachineV T d e} (hm : m.Equivariant) {data : d.den0}
     (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int) (k : m.key.den0) :
     (l : List (Instance m)) → (∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) →
     ∀ {x}, fireKey m data now k l = some x →
@@ -163,7 +165,7 @@ theorem fireKey_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
       · exact ih.1 j hj
 
 theorem fireAt_self {data : d.den0} (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data)
-    (now : Int) : {ms : List (MachineV d e)} → (∀ m ∈ ms, m.Equivariant ∧ m.state.comparable = true) → (j : Fin ms.length) →
+    (now : Int) : {ms : List (MachineV T d e)} → (∀ m ∈ ms, m.Equivariant ∧ m.state.comparable = true) → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
     ∀ {x}, fireAt data now j k l = some x →
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y
@@ -183,10 +185,10 @@ theorem fireAt_self {data : d.den0} (hdata : ∀ P : PartialBijection, P.Fixes n
       (fun P hP => (hl P hP).2) hb
     exact ⟨fun P hP => ⟨(hl P hP).1, ih.1 P hP⟩, ih.2⟩
 
-theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equivariant ∧ m.state.comparable = true) (t : Option (TimerRef v))
+theorem fire_self {v : ServiceV T} (hms : ∀ m ∈ v.machines, m.Equivariant ∧ m.state.comparable = true) (t : Option (TimerRef v))
     (s : State v) (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.data s.data s.data)
     (hl : ∀ P : PartialBijection, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
-    {reqs : List (Requester × RequestV v.event)} (h : fire s t = some (s', reqs)) :
+    {reqs : List (Requester × RequestV T v.event)} (h : fire s t = some (s', reqs)) :
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
       (∀ x ∈ reqs, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x) ∧ s'.data = s.data ∧ s'.pending = s.pending ∧
       s'.fresh = s.fresh ∧ s'.nextId = s.nextId := by
@@ -204,7 +206,7 @@ end Fire
 
 theorem clock_begin (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) (time : Int) {t : Option (TimerRef v)} {s' : State v}
-    {reqs : List (Requester × RequestV v.event)} (hf : fire { s with now := time } t = some (s', reqs))
+    {reqs : List (Requester × RequestV T v.event)} (hf : fire { s with now := time } t = some (s', reqs))
     (hok : ∀ x ∈ reqs, ReqOk v x.2) : BelowCounter (start { state := s' } reqs hok) := by
   obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) t
     { s with now := time } (fun P hP => (hs P hP).1) (fun P hP => (hs P hP).2.1) hf
@@ -232,7 +234,7 @@ theorem step_untimely [Runnable v] {s : State v} {x : Input v} (h : timelyAt s x
   | clock advance => exact ⟨_, step_timerLate h⟩
   | _ => simp [timelyAt] at h
 
-theorem machines_empty (P : ValRen) : (ms : List (MachineV v.data v.event)) →
+theorem machines_empty (P : ValRen) : (ms : List (MachineV T v.data v.event)) →
     Machines.Rel P (PerMachine.ofFn (fun _ => (⟨[], .nil⟩ : Instances _)) ms : Machines ms)
       (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [] => trivial

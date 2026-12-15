@@ -3,44 +3,46 @@ import Tazuna.Semantics.TyPredicates
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 variable {R : ValRen}
 
 section Lemmas
 
-theorem Ty.rel0_down {t : Ty} (h : t.isStructureFree = true) {x y : t.den} (hxy : Ty.relV R t x y) :
+theorem Ty.rel0_down {t : Ty} (h : t.isStructureFree = true) {x y : t.den T} (hxy : Ty.relV R t x y) :
     Ty.rel0 R t (Ty.down t h x) (Ty.down t h y) :=
   (Ty.relV_up t h _ _).1 (by rw [Ty.up_down, Ty.up_down]; exact hxy)
 
 theorem Ty.relV_up_of {t : Ty} (h : t.isStructureFree = true) {x y : t.den0} (hxy : Ty.rel0 R t x y) :
-    Ty.relV R t (Ty.up t h x) (Ty.up t h y) :=
+    Ty.relV (T := T) R t (Ty.up t h x) (Ty.up t h y) :=
   (Ty.relV_up t h _ _).2 hxy
 
-theorem Ty.deq_down {t : Ty} (h : t.isStructureFree = true) (x y : t.den) : Ty.deq t x y = Ty.deq0 t (Ty.down t h x) (Ty.down t h y) := by
+theorem Ty.deq_down {t : Ty} (h : t.isStructureFree = true) (x y : t.den T) : Ty.deq T t x y = Ty.deq0 t (Ty.down t h x) (Ty.down t h y) := by
   conv => lhs; rw [← Ty.up_down t h x, ← Ty.up_down t h y]
   exact Ty.deq_up t h _ _
 
-theorem Ty.relV_deq {t : Ty} (hc : t.comparable = true) {x y x' y' : t.den} (h : Ty.relV R t x y)
-    (h' : Ty.relV R t x' y') : Ty.deq t x x' = Ty.deq t y y' := by
+theorem Ty.relV_deq {t : Ty} (hc : t.comparable = true) {x y x' y' : t.den T} (h : Ty.relV R t x y)
+    (h' : Ty.relV R t x' y') : Ty.deq T t x x' = Ty.deq T t y y' := by
   have hd := Ty.isStructureFree_of_comparable t hc
   rw [Ty.deq_down hd, Ty.deq_down hd]
   exact Ty.rel0_deq t hc (Ty.rel0_down hd h) (Ty.rel0_down hd h')
 
-theorem Ty.deq_symm {t : Ty} (hc : t.comparable = true) {x y : t.den} (e : Ty.deq t x y = true) : Ty.deq t y x = true := by
+theorem Ty.deq_symm {t : Ty} (hc : t.comparable = true) {x y : t.den T} (e : Ty.deq T t x y = true) : Ty.deq T t y x = true := by
   have hd := Ty.isStructureFree_of_comparable t hc
   rw [Ty.deq_down hd] at e ⊢
   exact Ty.deq0_symm hc e
 
-theorem Ty.deq_trans {t : Ty} (hc : t.comparable = true) {x y z : t.den} (e : Ty.deq t x y = true)
-    (e' : Ty.deq t y z = true) : Ty.deq t x z = true := by
+theorem Ty.deq_trans {t : Ty} (hc : t.comparable = true) {x y z : t.den T} (e : Ty.deq T t x y = true)
+    (e' : Ty.deq T t y z = true) : Ty.deq T t x z = true := by
   have hd := Ty.isStructureFree_of_comparable t hc
   rw [Ty.deq_down hd] at e e' ⊢
   exact Ty.deq0_trans hc e e'
 
-theorem Ty.relV_bool {a b : Ty.bool.den} (h : Ty.relV R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
+theorem Ty.relV_bool {a b : Ty.bool.den T} (h : Ty.relV R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
 
-theorem Ty.relV_ofBool (x : Bool) : Ty.relV R Ty.bool (Ty.ofBool x) (Ty.ofBool x) := rfl
+theorem Ty.relV_ofBool (x : Bool) : Ty.relV (T := T) R Ty.bool (Ty.ofBool x) (Ty.ofBool x) := rfl
 
-theorem Ty.relV_ofBool_eq {x y : Bool} (h : x = y) : Ty.relV R Ty.bool (Ty.ofBool x) (Ty.ofBool y) :=
+theorem Ty.relV_ofBool_eq {x y : Bool} (h : x = y) : Ty.relV (T := T) R Ty.bool (Ty.ofBool x) (Ty.ofBool y) :=
   h ▸ Ty.relV_ofBool x
 
 theorem Multi.eq_perm {α : Type} {xs ys : List α} : Multi (· = ·) xs ys → xs.Perm ys
@@ -133,7 +135,7 @@ theorem pick_multi {α β : Type} {r : α → β → Prop} {wins : Int → Int �
     | [], _ :: _ :: _ | _ :: _ :: _, [] => exact absurd hf.length_eq (by simp)
     | _ :: _ :: _, _ :: _ :: _ => exact .inl ⟨.tie, rfl, rfl⟩
 
-theorem ofPick_rel {a : Ty} {x y : Except Builtin.PickFailure a.den}
+theorem ofPick_rel {a : Ty} {x y : Except Builtin.PickFailure (a.den T)}
     (h : (∃ e, x = .error e ∧ y = .error e) ∨ ∃ u v, x = .ok u ∧ y = .ok v ∧ Ty.relV R a u v) :
     Ty.relV R (Ty.result a .pickError) (Ty.ofPick x) (Ty.ofPick y) := by
   rcases h with ⟨e, rfl, rfl⟩ | ⟨u, v, rfl, rfl, huv⟩
@@ -145,30 +147,30 @@ end Pick
 section Table
 variable {K V : Ty}
 
-theorem tableInsert_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den} {k k' : K.den} {v v' : V.den}
+theorem tableInsert_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den T} {k k' : K.den T} {v v' : V.den T}
     (ht : Ty.relV R (.table K V) t t') (hk : Ty.relV R K k k') (hv : Ty.relV R V v v') :
     Ty.relV R (.table K V) (Builtin.tableInsert k v t) (Builtin.tableInsert k' v' t') := by
   show Multi _ ((Builtin.tableRemove k t).1 ++ [(k, v)]) ((Builtin.tableRemove k' t').1 ++ [(k', v')])
   refine Multi.append (Multi.filter (fun a b hab => ?_) ht) (Multi.cons ⟨hk, hv⟩ Multi.nil)
   simp only [Builtin.sameKey, Ty.relV_deq hK hk hab.1, Ty.relV_deq hK hab.1 hk]
 
-theorem tableRemove_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den} {k k' : K.den}
+theorem tableRemove_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den T} {k k' : K.den T}
     (ht : Ty.relV R (.table K V) t t') (hk : Ty.relV R K k k') :
     Ty.relV R (.table K V) (Builtin.tableRemove k t) (Builtin.tableRemove k' t') :=
   Multi.filter (fun a b hab => by simp only [Builtin.sameKey, Ty.relV_deq hK hk hab.1, Ty.relV_deq hK hab.1 hk]) ht
 
-theorem lookup_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den} {k k' : K.den}
+theorem lookup_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den T} {k k' : K.den T}
     (ht : Ty.relV R (.table K V) t t') (hk : Ty.relV R K k k') :
-    Option.Rel (Ty.relV R V) (lookupBy (Ty.deq K) k t.1) (lookupBy (Ty.deq K) k' t'.1) := by
+    Option.Rel (Ty.relV R V) (lookupBy (Ty.deq T K) k t.1) (lookupBy (Ty.deq T K) k' t'.1) := by
   obtain ⟨zs, h, hz⟩ := ht
-  have := lookupBy_forall2 (fk := Ty.deq K) (gk := Ty.deq K) (rv := Ty.relV R V)
+  have := lookupBy_forall2 (fk := Ty.deq T K) (gk := Ty.deq T K) (rv := Ty.relV R V)
     (fun _ _ _ _ => Ty.relV_deq hK) hk h
-  rwa [lookupBy_perm (fk := Ty.deq K) (fun _ _ => Ty.deq_symm hK) (fun _ _ _ => Ty.deq_trans hK) (keysUnique_perm hz.symm t'.2) hz]
+  rwa [lookupBy_perm (fk := Ty.deq T K) (fun _ _ => Ty.deq_symm hK) (fun _ _ _ => Ty.deq_trans hK) (keysUnique_perm hz.symm t'.2) hz]
     at this
 
 end Table
 
-theorem Self.commands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
+theorem Self.commands_of {d e c : Ty} {ds : List (DeclaredV T d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
     ∀ x ∈ ds.filterMap DeclaredV.command?, CommandEntry.Self R x := by
   intro x hx
   obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
@@ -177,7 +179,7 @@ theorem Self.commands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ dec
   | .query _, h, _ | .ownCommand _, h, _ | .ownQuery _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
   | .topic .., h, _ => cases h
 
-theorem Self.queries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
+theorem Self.queries_of {d e c : Ty} {ds : List (DeclaredV T d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
     ∀ x ∈ ds.filterMap DeclaredV.query?, QueryEntry.Self R x := by
   intro x hx
   obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
@@ -186,7 +188,7 @@ theorem Self.queries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl
   | .command _, h, _ | .ownCommand _, h, _ | .ownQuery _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
   | .topic .., h, _ => cases h
 
-theorem Self.ownCommands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
+theorem Self.ownCommands_of {d e c : Ty} {ds : List (DeclaredV T d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
     ∀ x ∈ ds.filterMap DeclaredV.ownCommand?, CommandEntry.Self R x := by
   intro x hx
   obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
@@ -195,7 +197,7 @@ theorem Self.ownCommands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ 
   | .command _, h, _ | .query _, h, _ | .ownQuery _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
   | .topic .., h, _ => cases h
 
-theorem Self.ownQueries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
+theorem Self.ownQueries_of {d e c : Ty} {ds : List (DeclaredV T d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
     ∀ x ∈ ds.filterMap DeclaredV.ownQuery?, QueryEntry.Self R x := by
   intro x hx
   obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
@@ -205,7 +207,7 @@ theorem Self.ownQueries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ d
   | .topic .., h, _ => cases h
 
 theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
-    Ty.relV R (p.ty.inst args) (p.den pl args h) (p.den pl args h) := by
+    Ty.relV R (p.ty.inst args) (p.den T pl args h) (p.den T pl args h) := by
   cases p with
   | length => rintro ⟨s, ⟨⟩⟩ ⟨s', ⟨⟩⟩ ⟨hs, -⟩; exact congrArg (Gleam.length ∘ Subtype.val) hs
   | bagFromList => rintro ⟨xs, ⟨⟩⟩ ⟨ys, ⟨⟩⟩ ⟨hxs, -⟩; exact Multi.of_forall2 hxs
@@ -260,13 +262,13 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rintro ⟨t, k, ⟨⟩⟩ ⟨t', k', ⟨⟩⟩ ⟨ht, hk, -⟩
     have hc : ((Ty.param 0).inst args).comparable = true := Prim.comparableOf h rfl
     have := lookup_rel hc ht hk
-    show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    show Ty.relV R _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
         | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
-      (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with
+      (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k' t'.1 with
         | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
     revert this
-    cases lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 <;>
-      cases lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 <;> intro hr <;> cases hr
+    cases lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 <;>
+      cases lookupBy (Ty.deq T ((Ty.param 0).inst args)) k' t'.1 <;> intro hr <;> cases hr
     · exact ⟨⟨⟩, trivial⟩
     · exact ⟨by assumption, trivial⟩
   | tableSize => rintro ⟨t, ⟨⟩⟩ ⟨t', ⟨⟩⟩ ⟨ht, -⟩; exact congrArg (fun n : Nat => (n : Int)) (Multi.length_eq ht)
@@ -348,12 +350,12 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rintro ⟨t, k, j, f, ⟨⟩⟩ ⟨t', k', j', g, ⟨⟩⟩ ⟨ht, hk, hj, hf, -⟩
     have hc : ((Ty.param 0).inst args).comparable = true := Prim.comparableOf h rfl
     have := lookup_rel hc ht hk
-    show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    show Ty.relV R _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
         | .some v => f (v, ()) | .none => Ty.error j)
-      (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with | .some v => g (v, ()) | .none => Ty.error j')
+      (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k' t'.1 with | .some v => g (v, ()) | .none => Ty.error j')
     revert this
-    cases lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 <;>
-      cases lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 <;> intro hr <;> cases hr
+    cases lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 <;>
+      cases lookupBy (Ty.deq T ((Ty.param 0).inst args)) k' t'.1 <;> intro hr <;> cases hr
     · exact ⟨hj, trivial⟩
     · exact hf _ _ ⟨by assumption, trivial⟩
   | fresh =>
@@ -447,7 +449,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
     have hm : vs = vs' := (ServiceDecl.decls_resolve _ _ _).symm.trans
-      ((congrArg (fun s : UnresolvedSpec => s.services.map UnresolvedService.decl) h).trans (ServiceDecl.decls_resolve _ _ _))
+      ((congrArg (fun s : UnresolvedSpec T => s.services.map UnresolvedService.decl) h).trans (ServiceDecl.decls_resolve _ _ _))
     subst hm
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
@@ -509,26 +511,26 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | lateByAtMost | unbounded | external | scope | values | budgets | bounds | bound | instancesBound
     => intro _ _ _; trivial
 
-abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts
+abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens T ts → Ty.dens T ts → Prop := Ty.relsWith (Dsl.val T) (Dsl.relV R) R ts
 
 section Access
 
-theorem Var.get_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' →
+theorem Var.get_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → {ρ ρ' : Ty.dens T Γ} → Ty.relsV R Γ ρ ρ' →
     Ty.relV R t (v.get ρ) (v.get ρ')
   | _ :: _, _, .here, _, _, h => h.1
   | _ :: _, _, .there v, _, _, h => Var.get_rel v h.2
 
-theorem Dens.append_rel : {a b : List Ty} → {x x' : Ty.dens a} → {y y' : Ty.dens b} → Ty.relsV R a x x' →
+theorem Dens.append_rel : {a b : List Ty} → {x x' : Ty.dens T a} → {y y' : Ty.dens T b} → Ty.relsV R a x x' →
     Ty.relsV R b y y' → Ty.relsV R (a ++ b) (Dens.append x y) (Dens.append x' y')
   | [], _, _, _, _, _, _, h => h
   | _ :: _, _, _, _, _, _, ⟨h1, h⟩, h' => ⟨h1, Dens.append_rel h h'⟩
 
-theorem Dens.get_rel : {ts : List Ty} → {x y : Ty.dens ts} → Ty.relsV R ts x y → (k : Fin ts.length) →
+theorem Dens.get_rel : {ts : List Ty} → {x y : Ty.dens T ts} → Ty.relsV R ts x y → (k : Fin ts.length) →
     Ty.relV R (ts.get k) (Dens.get x k) (Dens.get y k)
   | _ :: _, _, _, h, ⟨0, _⟩ => h.1
   | _ :: _, _, _, h, ⟨k + 1, hk⟩ => Dens.get_rel h.2 ⟨k, Nat.lt_of_succ_lt_succ hk⟩
 
-theorem Dens.field_rel : {ts : List Ty} → {t : Ty} → {x y : Ty.dens ts} → Ty.relsV R ts x y → (k : Nat) →
+theorem Dens.field_rel : {ts : List Ty} → {t : Ty} → {x y : Ty.dens T ts} → Ty.relsV R ts x y → (k : Nat) →
     (h : ts[k]? = some t) → Ty.relV R t (Dens.field x k h) (Dens.field y k h)
   | [], _, _, _, _, _, h => nomatch h
   | t0 :: _, t, _, _, hxy, 0, h => by
@@ -537,14 +539,14 @@ theorem Dens.field_rel : {ts : List Ty} → {t : Ty} → {x y : Ty.dens ts} → 
     exact hxy.1
   | _ :: _, _, _, _, hxy, k + 1, h => Dens.field_rel hxy.2 k (by simpa using h)
 
-theorem Alts.inj_rel : {vs : List (Alt Ty)} → (v : Fin vs.length) → {x y : Ty.dens (vs.get v).tys} →
-    Ty.relsV R (vs.get v).tys x y → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Alts.inj v x) (Alts.inj v y)
+theorem Alts.inj_rel : {vs : List (Alt Ty)} → (v : Fin vs.length) → {x y : Ty.dens T (vs.get v).tys} →
+    Ty.relsV R (vs.get v).tys x y → Ty.relAltsWith (Dsl.val T) (Dsl.relV R) R vs (Alts.inj v x) (Alts.inj v y)
   | ⟨_, fs⟩ :: _, ⟨0, _⟩, _, _, h => by
     show Ty.relFieldsWith _ _ _ fs _ _
     rw [Ty.relFieldsWith_iff]; erw [Fields.toDens_ofDens, Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, _, _, h => Alts.inj_rel (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ h
 
-theorem Alts.proj_rel : {vs : List (Alt Ty)} → {x y : Ty.alts vs} → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs x y →
+theorem Alts.proj_rel : {vs : List (Alt Ty)} → {x y : Ty.alts T vs} → Ty.relAltsWith (Dsl.val T) (Dsl.relV R) R vs x y →
     (v : Fin vs.length) → Option.Rel (Ty.relsV R (vs.get v).tys) (Alts.proj x v) (Alts.proj y v)
   | [], x, _, _, _ => nomatch x
   | _ :: _, .inl _, .inl _, h, ⟨0, _⟩ => .some ((Ty.relFieldsWith_iff _ _ _ _ _ _).1 h)
@@ -553,13 +555,13 @@ theorem Alts.proj_rel : {vs : List (Alt Ty)} → {x y : Ty.alts vs} → Ty.relAl
   | _ :: vs, .inr _, .inr _, h, ⟨k + 1, hk⟩ => Alts.proj_rel (vs := vs) h ⟨k, by simp at hk; omega⟩
   | _ :: _, .inl _, .inr _, h, _ | _ :: _, .inr _, .inl _, h, _ => h.elim
 
-theorem Alts.only_rel {a : Alt Ty} {x y : Ty.alts [a]} (h : Ty.relAltsWith Dsl.val (Dsl.relV R) R [a] x y) :
+theorem Alts.only_rel {a : Alt Ty} {x y : Ty.alts T [a]} (h : Ty.relAltsWith (Dsl.val T) (Dsl.relV R) R [a] x y) :
     Ty.relsV R a.tys (Alts.only x) (Alts.only y) := by
   match x, y, h with
   | .inl _, .inl _, h => exact (Ty.relFieldsWith_iff _ _ _ _ _ _).1 h
 
 theorem Alts.field_rel {ft : Ty} (k : Nat) : {vs : List (Alt Ty)} → (hk : ∀ a ∈ vs, a.tys[k]? = some ft) →
-    {x y : Ty.alts vs} → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs x y →
+    {x y : Ty.alts T vs} → Ty.relAltsWith (Dsl.val T) (Dsl.relV R) R vs x y →
     Ty.relV R ft (Dens.field (Alts.view x).2 k (hk _ (List.get_mem _ (Alts.view x).1)))
       (Dens.field (Alts.view y).2 k (hk _ (List.get_mem _ (Alts.view y).1)))
   | [], _, x, _, _ => nomatch x
@@ -585,7 +587,7 @@ theorem optionRel_map {α β γ δ : Type} {r : α → β → Prop} {s : γ → 
   | some hxy => exact .some (hfg _ _ hxy)
 
 mutual
-theorem Pat.match_rel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → {x y : t.den} → Ty.relV R t x y →
+theorem Pat.match_rel {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → {x y : t.den T} → Ty.relV R t x y →
     Option.Rel (Ty.relsV R Δ) (p.match x) (p.match y)
   | .wild, _, _, _ => .some trivial
   | .bind, _, _, h => .some ⟨h, trivial⟩
@@ -617,14 +619,14 @@ theorem Pat.match_rel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → {x y : t.den}
   | .as p, x, y, h =>
     show Option.Rel _ ((Pat.match p x).map _) ((Pat.match p y).map _) from
     optionRel_map (Pat.match_rel p h) fun _ _ hd => Dens.append_rel hd ⟨h, trivial⟩
-theorem Pats.match_rel {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → {x y : Ty.dens ts} → Ty.relsV R ts x y →
+theorem Pats.match_rel {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → {x y : Ty.dens T ts} → Ty.relsV R ts x y →
     Option.Rel (Ty.relsV R Δ) (ps.match x) (ps.match y)
   | .nil, _, _, _ => .some trivial
   | .cons p ps, _, _, ⟨h1, h⟩ =>
     optionRel_bind (Pat.match_rel p h1) fun _ _ ha => optionRel_map (Pats.match_rel ps h) fun _ _ hb => Dens.append_rel ha hb
 end
 
-theorem BinOp.eval_rel {a b c : Ty} (op : BinOp a b c) {x x' : a.den} {y y' : b.den} (hx : Ty.relV R a x x')
+theorem BinOp.eval_rel {a b c : Ty} (op : BinOp a b c) {x x' : a.den T} {y y' : b.den T} (hx : Ty.relV R a x x')
     (hy : Ty.relV R b y y') : Ty.relV R c (op.eval x y) (op.eval x' y') := by
   cases op with
   | add | sub | mul | div | mod | concat =>
@@ -643,10 +645,10 @@ theorem BinOp.eval_rel {a b c : Ty} (op : BinOp a b c) {x x' : a.den} {y y' : b.
   | ne h => exact congrArg (fun b => Ty.ofBool (!b)) (Ty.relV_deq h hx hy)
 
 section
-variable {G : List Ty} (D : Defs G)
+variable {G : List Ty} (D : Defs T G)
 
 mutual
-theorem ExprAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' →
+theorem ExprAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → {ρ ρ' : Ty.dens T Γ} → Ty.relsV R Γ ρ ρ' →
     Ty.relV R t (e.eval D D.get ρ) (e.eval D D.get ρ')
   | .int _, _, _, _ => rfl
   | .str _, _, _, _ => rfl
@@ -677,22 +679,22 @@ theorem ExprAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) 
     have hr := Ty.rel0_down hΓ (ExprsAt.eval_rel hD env h)
     rw [← eq_of_heq he] at hr
     exact hr
-theorem ExprsAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → {ρ ρ' : Ty.dens Γ} →
+theorem ExprsAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) → {ρ ρ' : Ty.dens T Γ} →
     Ty.relsV R Γ ρ ρ' → Ty.relsV R ts (ExprsAt.eval D D.get es ρ) (ExprsAt.eval D D.get es ρ')
   | .nil, _, _, _ => trivial
   | .cons e es, _, _, h => ⟨ExprAt.eval_rel hD e h, ExprsAt.eval_rel hD es h⟩
-theorem ItemsAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → {ρ ρ' : Ty.dens Γ} →
+theorem ItemsAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → {ρ ρ' : Ty.dens T Γ} →
     Ty.relsV R Γ ρ ρ' → Forall2 (Ty.relV R t) (ItemsAt.eval D D.get items ρ) (ItemsAt.eval D D.get items ρ')
   | .nil, _, _, _ => trivial
   | .cons e es, _, _, h => ⟨ExprAt.eval_rel hD e h, ItemsAt.eval_rel hD es h⟩
-theorem PatchAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → {ρ ρ' : Ty.dens Γ} →
-    Ty.relsV R Γ ρ ρ' → {x x' : Ty.dens ts} → Ty.relsV R ts x x' →
+theorem PatchAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) → {ρ ρ' : Ty.dens T Γ} →
+    Ty.relsV R Γ ρ ρ' → {x x' : Ty.dens T ts} → Ty.relsV R ts x x' →
     Ty.relsV R ts (PatchAt.eval D D.get p ρ x) (PatchAt.eval D D.get p ρ' x')
   | .nil, _, _, _, _, _, _ => trivial
   | .keep rest, _, _, h, _, _, ⟨h1, hx⟩ => ⟨h1, PatchAt.eval_rel hD rest h hx⟩
   | .set e rest, _, _, h, _, _, ⟨_, hx⟩ => ⟨ExprAt.eval_rel hD e h, PatchAt.eval_rel hD rest h hx⟩
-theorem ClausesAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' → {x y : t.den} → Ty.relV R t x y →
+theorem ClausesAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+    {ρ ρ' : Ty.dens T Γ} → Ty.relsV R Γ ρ ρ' → {x y : t.den T} → Ty.relV R t x y →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (hy : ∃ s ∈ sh, Shape.Matches t s y) →
     Ty.relV R r (ClausesAt.eval D D.get cs ρ x hx) (ClausesAt.eval D D.get cs ρ' y hy)
   | .nil, _, _, _, _, _, _, hx, _ => False.elim (by simp at hx)
@@ -730,11 +732,11 @@ end
 
 end
 
-theorem Defs.get_rel : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) → Ty.relV R t (D.get v) (D.get v)
+theorem Defs.get_rel : {G : List Ty} → (D : Defs T G) → {t : Ty} → (v : Var G t) → Ty.relV R t (D.get v) (D.get v)
   | _ :: _, .snoc defs _ body, _, .here => ExprAt.eval_rel defs (Defs.get_rel defs) body trivial
   | _ :: _, .snoc defs _ _, _, .there v => Defs.get_rel defs v
 
-theorem RequestFun.apply_rel {ps : List Ty} {r : Ty} (f : RequestFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
+theorem RequestFun.apply_rel {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
   ExprAt.eval_rel f.source.defs (Defs.get_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env f.env).2 h) _ _
     ((Ty.relsV_up ps f.hps xs ys).2 hxy)
@@ -743,9 +745,11 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 variable {R : ValRen}
 
-theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
+theorem Fun.Rel.fn {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
   obtain ⟨env', rfl, he⟩ := h
   exact Ty.rel0_down f.ht (ExprAt.eval_rel f.source.defs (Defs.get_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env env').2 he))
 

@@ -2,11 +2,13 @@ import Tazuna.Cli.Check
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace
 
-def readTrace (spec : SpecV) (text : String) :
-    Except (Nat × MalformedFile) ({ v : ServiceV // v ∈ spec.services } × List (Nat × Line)) := do
+def readTrace (spec : SpecV T) (text : String) :
+    Except (Nat × MalformedFile) ({ v : ServiceV T // v ∈ spec.services } × List (Nat × Line)) := do
   -- The text after the last newline is no line; an empty line anywhere else is one, and it reads as no JSON.
   let split := text.splitOn "\n"
   let raw := (if split.getLast? == some "" then split.dropLast else split).zipIdx.map fun (l, k) => (k + 1, l)

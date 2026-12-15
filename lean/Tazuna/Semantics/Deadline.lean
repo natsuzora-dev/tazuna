@@ -6,11 +6,13 @@ the semantics' canonical one and a verdict resting on it would rest on an order 
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 structure Moment (e : Ty) where
   time : Int
   events : List e.den0
 
-def Stepped.moment {v : ServiceV} (r : Stepped v) : Moment v.event := ⟨r.state.now, r.events⟩
+def Stepped.moment {v : ServiceV T} (r : Stepped v) : Moment v.event := ⟨r.state.now, r.events⟩
 
 def Step.optionInt : (Ty.option (.point .ms)).den0 → Option Int
   | .inl (d, ()) => some (show Int from d)
@@ -18,7 +20,7 @@ def Step.optionInt : (Ty.option (.point .ms)).den0 → Option Int
 
 namespace DeadlineV
 
-variable {d e : Ty} (deadline : DeadlineV Nat d e)
+variable {d e : Ty} (deadline : DeadlineV T Nat d e)
 
 def opens (ev : e.den0) : Bool := Ty.toBool (deadline.after.fn (ev, ()))
 
@@ -84,7 +86,7 @@ def dueTime (data : d.den0) (tr : e.den0) : Option Int := Step.optionInt (deadli
 end DeadlineV
 
 section
-variable {v : ServiceV} (T : List TypeDecl) (deadline : DeadlineV Nat v.data v.event) (F : v.data.den0 → Prop)
+variable {v : ServiceV T} (deadline : DeadlineV T Nat v.data v.event) (F : v.data.den0 → Prop)
   (G : v.event.den0 → Prop)
 
 inductive DeadlineV.Part where
@@ -128,14 +130,14 @@ structure DeadlineV.Keeps [Runnable v] (s : State v) (x : Input v) : Prop where
   breaks : ∀ tr, G tr → ∀ p ∈ deadline.breaks s x tr, p.waiting = true ∧ ¬ F s.data
   fits : F s.data ∨ (step v s x).events ≠ [] → F (step v s x).state.data
 
-variable {T deadline F G} in
+variable {deadline F G} in
 theorem DeadlineV.Keeps.unbroken [Runnable v] {s : State v} {x : Input v} (hk : deadline.Keeps F G s x) {tr : v.event.den0}
     (hG : G tr) (hF : F s.data) (p : DeadlineV.Part) : deadline.broken s x tr p = false := by
   cases h : deadline.broken s x tr p
   · rfl
   · exact absurd hF (hk.breaks tr hG p (by simp [DeadlineV.breaks, h]; cases p <;> simp)).2
 
-variable {T deadline F G} in
+variable {deadline F G} in
 theorem DeadlineV.Keeps.opens [Runnable v] {s : State v} {x : Input v} (hk : deadline.Keeps F G s x) {ev : v.event.den0}
     (hev : ev ∈ (step v s x).events) : deadline.broken s x ev .opensLate = false := by
   cases h : deadline.broken s x ev .opensLate
@@ -191,7 +193,7 @@ theorem not_violated [Runnable v] : (xs : List (Input v)) → (s : State v) → 
 
 end
 
-def DeadlineV.violatedBy {v : ServiceV} [Runnable v] (deadline : DeadlineV Nat v.data v.event) (s : State v)
+def DeadlineV.violatedBy {v : ServiceV T} [Runnable v] (deadline : DeadlineV T Nat v.data v.event) (s : State v)
     (xs : List (Input v)) : Bool :=
   deadline.violated ((run v s xs).2.map Stepped.moment)
 

@@ -2,9 +2,11 @@ import Tazuna.Semantics.Valid
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 namespace Step
 
-variable (T : List TypeDecl) {v : ServiceV}
+variable {v : ServiceV T}
 
 def EachStep [Runnable v] (p : State v → Input v → Prop) : State v → List (Input v) → Prop
   | _, [] => True
@@ -86,7 +88,7 @@ def Assumption.ofSteps : List Assumption := [.idsShownBeforeUse]
 
 def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]
 
-theorem run_supp [Runnable v] (hv : v.Equivariant) {P : List AnySite}
+theorem run_supp [Runnable v] (hv : v.Equivariant) {P : List (AnySite T)}
     (hP : SitesUnique P) (hr : v.Reach P) : (s : State v) → PendingInv P s → StateBelowCounter s → (xs : List (Input v)) →
     ValidRun s xs → StateBelowCounter (run v s xs).1
   | _, _, hs, [], _ => hs

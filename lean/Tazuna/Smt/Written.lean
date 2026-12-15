@@ -2,6 +2,8 @@ import Tazuna.Smt.State
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def andAll : List (Term .bool) → Term .bool
@@ -92,17 +94,17 @@ def dataT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
     | none => tt
   | t, x => capT L w.maxItems t x
 
-def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV d e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
+def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
       | some (_, k, dt) => slotsCapT (w.machine m.name) k (slotsOf (L.dtOf m.table) dt k [L.sort m.key, L.sort m.state] x) fun ys =>
           andT (capT L w.maxItems m.key ys.1) (capT L w.maxItems m.state ys.2.1)
       | none => tt) (instancesT w ms xs)
 
-def boundsT {v : ServiceV} (data : Term (L.sort v.data)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
+def boundsT {v : ServiceV T} (data : Term (L.sort v.data)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
   andT (dataT L L.written v.data data) (instancesT L L.written v.machines tables)
 
-def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term .bool
+def inputT {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} : SymInput L v shs n → Term .bool
   | .command i caller payload => andT (capT L L.written.maxItems v.caller caller)
       (capT L L.written.maxItems (v.commands.get i).payload payload)
   | .query i caller payload => andT (capT L L.written.maxItems v.caller caller)
@@ -355,7 +357,7 @@ theorem dataT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.
   | .point _, x, y, h | .span, x, y, h | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h
   | .param _, x, y, h => capT_iff w.maxItems _ x y h
 
-theorem instancesOf_all {d e : Ty} (m : MachineV d e) (tbl : m.table.den0)
+theorem instancesOf_all {d e : Ty} (m : MachineV T d e) (tbl : m.table.den0)
     (Q : m.key.den0 → m.state.den0 → Bool) :
     (instancesOf m tbl).length = tbl.1.length ∧
       ((instancesOf m tbl).all (fun i => Q i.key i.state) = true ↔ ∀ e ∈ tbl.1, Q e.1 e.2 = true) := by
@@ -369,7 +371,7 @@ theorem instancesOf_all {d e : Ty} (m : MachineV d e) (tbl : m.table.den0)
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 (hp.mem_iff.1 hi)
     exact h e he
 
-theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.data v.event)) →
+theorem instancesT_iff (w : Written) {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms →
     (Holds M (instancesT L w ms xs) ↔ w.instances ms sms = true)
@@ -394,17 +396,17 @@ theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.dat
     exact and_congr_left fun _ => and_congr_right fun _ => ⟨fun h e he => h e (hp.mem_iff.2 he),
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
-theorem boundsT_iff {v : ServiceV} {data : Term (L.sort v.data)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.data.den0} {sms : Step.Machines v.machines}
-    (hr : RelV L v.data (Ty.up _ v.data_isStructureFree r) (data.denote M)) (hm : MachinesRel M L v.machines tables sms) :
+theorem boundsT_iff {v : ServiceV T} {data : Term (L.sort v.data)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.data.den0} {sms : Step.Machines v.machines}
+    (hr : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree r) (data.denote M)) (hm : MachinesRel M L v.machines tables sms) :
     Holds M (boundsT L data tables) ↔ (L.written.data v.data r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, dataT_iff _ _ _ _ (relV_up _ v.data_isStructureFree r _ hr),
     instancesT_iff _ _ _ _ hm]
 
-theorem boundsT_state {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) :
+theorem boundsT_state {v : ServiceV T} {shs : List (PendingShape T v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) :
     Holds M (boundsT L S.data S.machines) ↔ L.written.state s = true :=
   boundsT_iff hS.data hS.machines
 
-theorem inputT_iff {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
+theorem inputT_iff {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     Holds M (inputT L inp) ↔ L.written.input x = true := by
   cases inp with

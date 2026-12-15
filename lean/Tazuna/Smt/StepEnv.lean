@@ -2,9 +2,11 @@ import Tazuna.Smt.PendingEntry
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
+structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape T e)) where
   dE : Nat
   nE : Nat
   hE : L.find? (.dsl .request [e]) = some (dE, nE)
@@ -22,7 +24,7 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   optMs : Found L (Ty.option (.point .ms))
   requests : RequestKeys L e
 
-def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except EncodeGap (StepEnv L shs) :=
+def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape T e)) : Except EncodeGap (StepEnv L shs) :=
   match hE : L.find? (.dsl .request [e]), hPE : L.find? (pendingEntry shs),
     hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : requestDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
@@ -35,13 +37,13 @@ def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Enco
   | _, _, _, none, _ => .error (lacks (.dsl .request [e]))
   | _, _, _, _, none => .error (lacks (pendingEntry shs))
 
-def machineEnvs (L : Layout) {d e : Ty} : (ms : List (MachineV d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
+def machineEnvs (L : Layout) {d e : Ty} : (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
     Except EncodeGap (PerMachine (MachineEnv L) ms)
   | [], _ => pure .nil
   | m :: ms, hk => do
     pure (.cons (← MachineEnv.of L m (hk m (by simp))) (← machineEnvs L ms fun m' h => hk m' (by simp [h])))
 
-structure TermTys (v : ServiceV) : Prop where
+structure TermTys (v : ServiceV T) : Prop where
   data : v.data.termCoded = true
   event : v.event.termCoded = true
   caller : v.caller.termCoded = true
@@ -53,24 +55,24 @@ structure TermTys (v : ServiceV) : Prop where
   subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
   shapes : ∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true
 
-def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite Γ t) :=
+def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite T Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
-theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : StructureFreeSite Γ t}
+theorem siteFor_spec {P : List (AnySite T)} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : StructureFreeSite T Γ t}
     (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
   have hm := List.mem_of_find?_eq_some h
   have hs := List.find?_some h
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
   exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
 
-inductive OwnShape (v : ServiceV) (key : OwnKey) where
-  | command (x : OwnCommandV v.data v.event) (hx : x ∈ v.ownCommands) (Γ : List Ty)
-      (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
+inductive OwnShape (v : ServiceV T) (key : OwnKey) where
+  | command (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) (Γ : List Ty)
+      (site : StructureFreeSite T Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
       (htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ])
-  | query (x : OwnQueryV v.data) (hx : x ∈ v.ownQueries) (Γ : List Ty)
-      (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
+  | query (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) (Γ : List Ty)
+      (site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
 
-def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
+def ownShape (v : ServiceV T) (P : List (AnySite T)) : (key : OwnKey) → Option (OwnShape v key)
   | .command _ name i j a =>
     match Step.ownCommand (v := v) name i j with
     | some ⟨x, hx, _, hj⟩ =>
@@ -86,7 +88,7 @@ def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnS
       | none => none
     | none => none
 
-structure ServiceEnv (L : Layout) (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
+structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (shs : List (PendingShape T v.event)) extends StepEnv L shs where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
   events : FoundColl L (.list v.event) [v.event]
@@ -106,7 +108,7 @@ structure ServiceEnv (L : Layout) (P : List AnySite) (v : ServiceV) (shs : List 
   owners : Owners L v.event v.declared
   owns : ∀ key ∈ L.ownsOf v.event, {sh : OwnShape v key // ownShape v P key = some sh}
 
-def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
+def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (shs : List (PendingShape T v.event)) :
     Except EncodeGap (ServiceEnv L P v shs) := do
   let s ← StepEnv.of L shs
   let ms ← machineEnvs L v.machines tys.keys
@@ -127,7 +129,7 @@ def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys 
     ← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShape v P) (L.ownsOf v.event)⟩
   | none => .error (.layout (.type v.data))
 
-def ServiceEnv.own {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs)
+def ServiceEnv.own {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {shs : List (PendingShape T v.event)} (senv : ServiceEnv L P v shs)
     {key : OwnKey} (hk : key ∈ L.ownsOf v.event) {t : Ty} (ht : t ∈ key.stepTys) : Found L t :=
   senv.ownTys t (List.mem_flatMap.2 ⟨key, hk, ht⟩)
 

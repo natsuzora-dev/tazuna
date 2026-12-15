@@ -4,6 +4,8 @@ import Tazuna.Trace.Write
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 theorem perm_flatMap_congr {α β : Type} {f g : α → List β} :
@@ -104,11 +106,11 @@ theorem idsOf_rel {t : Ty} {x y : t.den0} (h : Ty.rel0 R t x y) :
 end Ids
 
 section StateLeaves
-variable {v : ServiceV} {R : Renaming} {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
+variable {v : ServiceV T} {R : Renaming} {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
   (hleaf : ∀ t x y, Ty.rel0 R.ctr t x y → Multi Q (leaf t x) (leaf t y))
 include hleaf
 
-theorem machineLeaves_rel {d e : Ty} : {ms : List (MachineV d e)} → {l l' : Machines ms} →
+theorem machineLeaves_rel {d e : Ty} : {ms : List (MachineV T d e)} → {l l' : Machines ms} →
     Machines.Renaming R.ctr l l' → Multi Q (machineLeaves leaf l) (machineLeaves leaf l')
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
@@ -116,12 +118,12 @@ theorem machineLeaves_rel {d e : Ty} : {ms : List (MachineV d e)} → {l l' : Ma
     exact (Multi.flatMap (fun _ _ hab => (leavesIn_rel hleaf _ _ _ hab.1).append (leavesIn_rel hleaf _ _ _ hab.2))
       (Multi.of_forall2 h.1)).append (machineLeaves_rel h.2)
 
-theorem pendingLeaves_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
+theorem pendingLeaves_rel {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) :
     Multi Q (pendingLeaves leaf p) (pendingLeaves leaf q) := by
   obtain ⟨id, snd, ext, xr⟩ := p
   obtain ⟨id', snd', ext', xr'⟩ := q
   obtain ⟨-, hs, -, hr⟩ := h
-  have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g → Multi Q (funLeaves leaf f) (funLeaves leaf g) := by
+  have hfun : ∀ {t : Ty} {f g : Fun T t}, Fun.Rel R.ctr f g → Multi Q (funLeaves leaf f) (funLeaves leaf g) := by
     intro t f g hf
     obtain ⟨env', rfl, he⟩ := hf
     exact leavesIn_rel hleaf _ _ _ he
@@ -266,7 +268,7 @@ theorem pairsOf_rel {κ κ' ν ν' : Type} {rk : κ → κ' → Prop} {rv : ν �
 end Lists
 
 section Domain
-variable {v : ServiceV} {R : ValRen} {d d' : Domain}
+variable {v : ServiceV T} {R : ValRen} {d d' : Domain}
 
 structure DomRel (R : ValRen) (d d' : Domain) : Prop where
   ints : d.ints = d'.ints
@@ -343,9 +345,9 @@ end
 end Domain
 
 section Nodes
-variable {v : ServiceV} {R : Renaming}
+variable {v : ServiceV T} {R : Renaming}
 
-theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) (count : Nat) :
+theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries T) (count : Nat) :
     Forall2 (IdV.Rel R.ctr) (a.ids sc count) (b.ids sc count) := by
   have hc : ∀ x ∈ (sc.named ++ anonNames sc.named count).map IdV.named, IdV.Rel R.ctr x x := fun x hx => by
     obtain ⟨s, -, rfl⟩ := List.mem_map.1 hx
@@ -358,13 +360,13 @@ theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Trie
 theorem point_add {P : ValRen} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
   ValRen.point_ms_of (by rw [ValRen.point_ms_eq h]; omega)
 
-theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) {ts ts' : List Int}
+theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries T) {ts ts' : List Int}
     (ht : Forall2 (R.ctr.point .ms) ts ts') (kind : DeclKind) (owner : Option String) (name : String) :
     DomRel R.ctr (domainOf sc a ts kind owner name) (domainOf sc b ts' kind owner name) :=
   ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
 
 theorem timers_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data data') :
-    {ms : List (MachineV v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+    {ms : List (MachineV T v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf data i).map (·.1))
       (l'.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf data' i).map (·.1))
@@ -384,7 +386,7 @@ theorem timers_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data
     | some hxy => exact .some hxy.1
 
 theorem bounds_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data data') :
-    {ms : List (MachineV v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+    {ms : List (MachineV T v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
         | some b => insts.1.filterMap fun i => (timerOf data i).map (·.1 + b)
@@ -458,11 +460,11 @@ theorem around_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l')
     (fun x y hxy => Multi.of_forall2
       ⟨by simpa [Int.sub_eq_add_neg] using point_add hxy (-1), hxy, point_add hxy 1, trivial⟩) h)
 
-theorem times_rel (ho : Ordered v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
+theorem times_rel (ho : Ordered v) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.times sc) (b.times sc) :=
   around_rel (spread_rel _ (Multi.cons h.state.2.2.2.1 (held_rel ho h)))
 
-theorem clockTimes_rel (ho : Ordered v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
+theorem clockTimes_rel (ho : Ordered v) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.clockTimes sc) (b.clockTimes sc) := by
   have hnow := h.state.2.2.2.1
   unfold Node.clockTimes
@@ -476,7 +478,7 @@ theorem clockTimes_rel (ho : Ordered v) (sc : Tries) {a b : Node v} (h : NodeRen
 end Nodes
 
 section Inputs
-variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
+variable {v : ServiceV T} {R : Renaming}
 
 theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
     (hj : ∀ j, rj = some j → j.comparable = true) : (responseTy o rj).comparable = true := by
@@ -484,12 +486,12 @@ theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = tru
   | none => exact ho
   | some j => simp [responseTy, Ty.result, Ty.comparable, Ty.comparabless, Ty.comparableFields, ho, hj j rfl]
 
-theorem machinesGet_ren {d e : Ty} {R : ValRen} : {ms : List (MachineV d e)} → {l l' : Machines ms} →
+theorem machinesGet_ren {d e : Ty} {R : ValRen} : {ms : List (MachineV T d e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
   | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
   | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
-theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0}
     (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
     (hi : Instance.Rel R i i') : dueAt data now i = dueAt data' now' i' := by
   have ht := timerAt_rel hm hdata hi.1 hi.2
@@ -522,8 +524,8 @@ theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht :
     rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
     exact ht
 
-theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
-    (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
+theorem inputsOf_rel {P : List (AnySite T)} (chk : Ir.Checked P v) (ho : Ordered v)
+    (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
   have hcaller := hw _ Trace.caller_wire
@@ -636,7 +638,7 @@ theorem Written.data_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.rel0
   | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
   | .dsl .., _, _, h => Ty.maxItemsOk_rel w.maxItems _ h
 
-theorem Written.instances_rel (w : Written) {d e : Ty} : (ms : List (MachineV d e)) → {l l' : Step.Machines ms} →
+theorem Written.instances_rel (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → {l l' : Step.Machines ms} →
     Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
   | [], .nil, .nil, _ => rfl
   | m :: ms, .cons l _, .cons l' _, h => by
@@ -645,14 +647,14 @@ theorem Written.instances_rel (w : Written) {d e : Ty} : (ms : List (MachineV d 
       forall2_all_eq (fun _ _ hi => by rw [Ty.maxItemsOk_rel w.maxItems m.key hi.1, Ty.maxItemsOk_rel w.maxItems m.state hi.2]) h.1
     simp only [Written.instances, forall2_length h.1, Written.instances_rel w ms h.2, ha]
 
-theorem Written.state_ren (w : Written) {v : ServiceV} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :
+theorem Written.state_ren (w : Written) {v : ServiceV T} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :
     w.state s = w.state s' := by
   simp only [Written.state, Written.data_rel w _ h.1, Written.instances_rel w _ h.2.1]
 
 end Written
 
 section Moves
-variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
+variable {v : ServiceV T} {R : Renaming}
 
 theorem altIndex_rel {P : ValRen} : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → altIndex vs x = altIndex vs y
@@ -667,7 +669,7 @@ theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
   | .bool, _, _, h => by obtain rfl : _ = _ := h; rfl
 
-theorem _root_.Tazuna.Ir.ExternalRequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : ExternalRequestV e} (h : ExternalRequestV.Rel P r r') : r.name = r'.name := by
+theorem _root_.Tazuna.Ir.ExternalRequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : ExternalRequestV T e} (h : ExternalRequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl
 
 theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R s.now s'.now x x') :
@@ -715,7 +717,7 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
-theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV Nat v.data v.event} (hdeadline : deadline ∈ v.deadlines)
+theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV T Nat v.data v.event} (hdeadline : deadline ∈ v.deadlines)
     {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
     {trs trs' : List (v.event.den0 × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
     (watchStep deadline m trs).1 = (watchStep deadline m' trs').1 ∧
@@ -842,8 +844,8 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-theorem link_move [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v) (w : Written)
-    (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
+theorem link_move [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) (ho : Ordered v) (w : Written)
+    (sc : Tries T) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
       (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next ∧

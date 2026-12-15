@@ -2,6 +2,8 @@ import Tazuna.Smt.Encode
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
@@ -64,10 +66,10 @@ abbrev RelStructureFreeFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl
 abbrev RelStructureFreeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
-def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
+def CapRel {t : Ty} (f : Fun T t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelStructureFrees L f.Γ f.env vals
 
-def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (vals : List Val) : Prop :=
+def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV T e) (vals : List Val) : Prop :=
   r.handle = key.name ∧ r.payload = key.payload ∧ r.result = key.result ∧
     r.rejection = key.rejection ∧ r.onResponse.source.site = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelStructureFree L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
@@ -76,7 +78,7 @@ def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (val
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
-def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV e → List Val → Prop
+def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV T e → List Val → Prop
   | .command _ name i j a, .command name' i' j' value onResponse, vals =>
       name' = name ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
@@ -85,29 +87,29 @@ def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV e → List V
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
-def RequestRel {e : Ty} (req : RequestV e) (v : Val) : Prop :=
+def RequestRel {e : Ty} (req : RequestV T e) (v : Val) : Prop :=
   ∃ d n, L.find? (.dsl .request [e]) = some (d, n) ∧
     match req with
     | .external r => ∃ k key vals, (L.externalsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L r vals
     | .own o => ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.externalsOf e).length + k) vals ∧
         key.Holds L o vals
 
-def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop
+def RelDsl.val : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
   | .request, [_], x, v => RequestRel L x v
   | .rule, _, _, _ => True
   | _, _, _, _ => False
 
-abbrev RelV : (t : Ty) → t.den → Val → Prop := RelWith L Dsl.val (RelDsl.val L)
-abbrev RelVs : (ts : List Ty) → Ty.dens ts → List Val → Prop := RelWiths L Dsl.val (RelDsl.val L)
-abbrev RelFieldsV : (fs : List (Field Ty)) → Ty.fdens fs → List Val → Prop := RelWithFields L Dsl.val (RelDsl.val L)
-abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts vs → Val → Prop :=
-  RelWithAlts L Dsl.val (RelDsl.val L) d
+abbrev RelV : (t : Ty) → t.den T → Val → Prop := RelWith L (Dsl.val T) (RelDsl.val L)
+abbrev RelVs : (ts : List Ty) → Ty.dens T ts → List Val → Prop := RelWiths L (Dsl.val T) (RelDsl.val L)
+abbrev RelFieldsV : (fs : List (Field Ty)) → Ty.fdens T fs → List Val → Prop := RelWithFields L (Dsl.val T) (RelDsl.val L)
+abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs → Val → Prop :=
+  RelWithAlts L (Dsl.val T) (RelDsl.val L) d
 
-def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
+def ClosureRel {t : Ty} (f : Fun T t) (c : ClosureCode) : Prop :=
   f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env ((c.env).map (·.2.denote M))
 
-def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a → Prop
+def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel M L f c
   | .externalCommand, [_, _, _], n, c => n = c
   | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
@@ -141,10 +143,10 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | _, _, _, _ => False
 
 mutual
-def Rel : (t : Ty) → t.den → Code L t → Prop
+def Rel : (t : Ty) → t.den T → Code L t → Prop
   | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
   | .list t, x, s => RelV L (.list t) x (Term.denote M s)
-  | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s)
+  | .int, x, s | .span, x, s => RelV (T := T) L .int x (Term.denote M s)
   | .str, x, s => RelV L .str x (Term.denote M s)
   | .bool, x, s => RelV L .bool x (Term.denote M s)
   | .tuple ts, x, s => RelV L (.tuple ts) x (Term.denote M s)
@@ -155,7 +157,7 @@ def Rel : (t : Ty) → t.den → Code L t → Prop
   | .point u, x, s => RelV L (.point u) x (Term.denote M s)
   | .id, x, s => RelV L .id x (Term.denote M s)
   | .dsl k a, x, s => DslRel M L k a x s
-def Rels : (ts : List Ty) → Ty.dens ts → Codes L ts → Prop
+def Rels : (ts : List Ty) → Ty.dens T ts → Codes L ts → Prop
   | [], _, _ => True
   | t :: ts, (x, xs), (s, ss) => Rel t x s ∧ Rels ts xs ss
 end
@@ -165,18 +167,18 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem rel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den} → {c : Code L t} → Rel M L t x c →
+theorem rel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den T} → {c : Code L t} → Rel M L t x c →
     Rel M L t x (Code.placed pl t c)
   | .fn _ _, _, _, h => fun xs ss hs s c he => h xs ss hs s c (placed_eq_ok.1 he)
   | .dsl _ _, _, _, h | .list _, _, _, h | .int, _, _, h | .str, _, _, h | .tuple _, _, _, h | .adt .., _, _, h
   | .param _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .point _, _, _, h | .id, _, _, h | .span, _, _, h | .bool, _, _, h => h
 
 theorem map_down_up (t : Ty) (ht : t.isStructureFree = true) (xs : List t.den0) :
-    (xs.map (Ty.up t ht)).map (Ty.down t ht) = xs := by
+    (xs.map (Ty.up (T := T) t ht)).map (Ty.down t ht) = xs := by
   simp [List.map_map, Function.comp_def, Ty.down_up]
 
 mutual
-theorem relV_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) → (v : Val) → RelV L t (Ty.up t h y) v →
+theorem relV_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) → (v : Val) → RelV (T := T) L t (Ty.up t h y) v →
     RelStructureFree L t y v
   | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
   | .bool, _, _, _, hv => hv
@@ -205,7 +207,7 @@ theorem relV_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) �
     have hk : k.isStructureFree = true := h'.1
     have hw : w.isStructureFree = true := h'.2
     rw [Ty.up_table k w h hk hw] at hp
-    let dn : k.den × w.den → k.den0 × w.den0 := fun p => (Ty.down k hk p.1, Ty.down w hw p.2)
+    let dn : k.den T × w.den T → k.den0 × w.den0 := fun p => (Ty.down k hk p.1, Ty.down w hw p.2)
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map dn, ?_, ?_⟩
     · have := hp.map dn
       rwa [List.map_map, show dn ∘ (fun p : k.den0 × w.den0 => (Ty.up k hk p.1, Ty.up w hw p.2)) = id from
@@ -223,7 +225,7 @@ theorem relV_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) �
   | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv
 termination_by t => sizeOf t
 theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (y : (Ty.semsWith Dsl.base ts).1) →
-    (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelStructureFrees L ts y vals
+    (vals : List Val) → RelVs (T := T) L ts (Ty.up (.tuple ts) h y) vals → RelStructureFrees L ts y vals
   | [], _, _, _, hv => hv
   | t :: ts, h, y, vals, hv => by
     have h' := h
@@ -235,7 +237,7 @@ theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true)
     exact ⟨v, vs, e, relV_up t ht y.1 v h1, relVs_up ts hts y.2 vs h2⟩
 termination_by ts => sizeOf ts
 theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isStructureFree = true) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelAlts L d k vs (Ty.up (.adt i a vs) h y) v →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelAlts (T := T) L d k vs (Ty.up (.adt i a vs) h y) v →
     RelStructureFreeAlts L d k vs y v
   | _, [], _, y, _, _ => nomatch y
   | k, ⟨_, fs⟩ :: vs, h, .inl x, v, hv => by
@@ -261,7 +263,7 @@ decreasing_by all_goals first
   | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
-theorem rel_sorted? : {t : Ty} → {s : Code L t} → {x : Term (L.sort t)} → Code.sorted? t s = some x → (v : t.den) →
+theorem rel_sorted? : {t : Ty} → {s : Code L t} → {x : Term (L.sort t)} → Code.sorted? t s = some x → (v : t.den T) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
@@ -270,11 +272,11 @@ theorem rel_sorted? : {t : Ty} → {s : Code L t} → {x : Term (L.sort t)} → 
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
-theorem rel_sorted {t : Ty} {s : Code L t} {h : t.termCoded = true} (v : t.den) :
+theorem rel_sorted {t : Ty} {s : Code L t} {h : t.termCoded = true} (v : t.den T) :
     Rel M L t v s ↔ RelV L t v ((Code.sorted t s h).denote M) :=
   rel_sorted? Code.sorted?_eq v
 
-theorem rel_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den) →
+theorem rel_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den T) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
@@ -284,11 +286,11 @@ theorem rel_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {s : Code L t} �
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
-theorem rel_ofSorted {t : Ty} {x : Term (L.sort t)} {h : t.termCoded = true} (v : t.den) :
+theorem rel_ofSorted {t : Ty} {x : Term (L.sort t)} {h : t.termCoded = true} (v : t.den T) :
     Rel M L t v (Code.ofSorted t x h) ↔ RelV L t v (x.denote M) := by
   exact rel_ofSorted? Code.ofSorted?_some v
 
-theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
+theorem rel_share : {t : Ty} → {v : t.den T} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h
   | .list _, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
   | .table .., _, s, h | .id, _, s, h
@@ -300,13 +302,13 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v 
       | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel] at h ⊢
          exact (Term.denote_share M s).symm ▸ h)
 
-theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} → Rels M L ts vs ss →
+theorem rels_share : {ts : List Ty} → {vs : Ty.dens T ts} → {ss : Codes L ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)
   | [], _, _, _ => trivial
   | _ :: _, _, _, ⟨h, hs⟩ => ⟨rel_share h, rels_share hs⟩
 
 theorem rels_sorted : {ts : List Ty} → {ss : Codes L ts} → {xs : List (Σ s, Term s)} → Codes.sorted? ts ss = some xs →
-    (vs : Ty.dens ts) → Rels M L ts vs ss → RelVs L ts vs (xs.map (·.2.denote M))
+    (vs : Ty.dens T ts) → Rels M L ts vs ss → RelVs L ts vs (xs.map (·.2.denote M))
   | [], (), _, h, _, _ => by cases h; rfl
   | t :: ts, (s, ss), xs, h, (v, vs), ⟨h1, h2⟩ => by
     cases hx : Code.sorted? t s with
@@ -320,7 +322,7 @@ theorem rels_sorted : {ts : List Ty} → {ss : Codes L ts} → {xs : List (Σ s,
         exact ⟨_, _, rfl, (rel_sorted? hx v).1 h1, rels_sorted hy vs h2⟩
 
 theorem rels_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {ss : Codes L ts} →
-    Codes.ofItems? ts xs = some ss → (vs : Ty.dens ts) → RelVs L ts vs (SlotItems.denotes M xs) → Rels M L ts vs ss
+    Codes.ofItems? ts xs = some ss → (vs : Ty.dens T ts) → RelVs L ts vs (SlotItems.denotes M xs) → Rels M L ts vs ss
   | [], (), _, _, _, _ => trivial
   | t :: ts, (x, xs), ss, h, (v, vs), hr => by
     cases hx : Code.ofSorted? t x with
@@ -336,12 +338,12 @@ theorem rels_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {
         obtain ⟨rfl, rfl⟩ := e
         exact ⟨(rel_ofSorted? hx v).2 h1, rels_ofItems hy vs h2⟩
 
-theorem var_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (σ : Codes L Γ) → Rels M L Γ ρ σ →
+theorem var_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → (σ : Codes L Γ) → Rels M L Γ ρ σ →
     Rel M L t (v.get ρ) (v.code σ)
   | _ :: _, _, .here, (_, _), (_, _), h => h.1
   | _ :: _, _, .there v, (_, _), (_, _), h => var_rel v _ _ h.2
 
-theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) → (s : Codes L a) → (t : Codes L b) →
+theorem rels_append : {a b : List Ty} → (x : Ty.dens T a) → (y : Ty.dens T b) → (s : Codes L a) → (t : Codes L b) →
     Rels M L a x s → Rels M L b y t → Rels M L (a ++ b) (Dens.append x y) (Codes.append s t)
   | [], _, (), _, (), _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, h1, h2 => ⟨h1.1, rels_append _ _ _ _ h1.2 h2⟩
@@ -363,7 +365,7 @@ theorem denote_andT (a b : Term .bool) (x y : Bool) (ha : a.denote M = .bool x) 
   unfold andT
   split <;> simp_all [Term.denote, Val.toBool]
 
-theorem rel_ite? {t : Ty} {c : Term .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
+theorem rel_ite? {t : Ty} {c : Term .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den T)
     (hx : Rel M L t x (if (c.denote M).toBool then a else b)) : Rel M L t x r := by
   unfold Code.ite? at h
   cases hta : Code.sorted? t a with

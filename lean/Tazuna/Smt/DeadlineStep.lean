@@ -6,12 +6,14 @@ import Tazuna.Semantics.Deadline
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {v : ServiceV} {n : Nat}
+variable {v : ServiceV T} {n : Nat}
 
-variable {L : Layout} {P : List AnySite} in
+variable {L : Layout} {P : List (AnySite T)} in
 def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (ev : Term (L.sort e)) :
     Except EncodeGap (Term .bool × Term .bool) := do
   let (b, c) ← f (Code.ofSorted e ev he, ())
@@ -24,7 +26,7 @@ def slotHitsT {s : SmtSort} (pred : Term s → Except EncodeGap (Term .bool × T
     let (h, k) ← slotHitsT pred S
     pure (.or (andT f t) h, andT (.or (.not f) c) k)
 
-def kindHitsT {L : Layout} {shs : List (PendingShape v.event)} (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {k : StepKind} (out : StepOut L v shs k) : Except EncodeGap (Term .bool × Term .bool) :=
+def kindHitsT {L : Layout} {shs : List (PendingShape T v.event)} (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {k : StepKind} (out : StepOut L v shs k) : Except EncodeGap (Term .bool × Term .bool) :=
   match out.finish? with
   | some fo => do
     let (h, c) ← slotHitsT pred fo.events
@@ -32,7 +34,7 @@ def kindHitsT {L : Layout} {shs : List (PendingShape v.event)} (pred : Term (L.s
   | none => pure (ff, tt)
 
 section
-variable (L : Layout) {P : List AnySite}
+variable (L : Layout) {P : List (AnySite T)}
 
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
     SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
@@ -44,7 +46,7 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (
 
 end
 
-variable {L : Layout} {P : List AnySite} in
+variable {L : Layout} {P : List (AnySite T)} in
 def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)) (tr ev : Term (L.sort e)) :
     Except EncodeGap (Term .bool × Term .bool) := do
   let (b, c) ← f (Code.ofSorted e tr he, Code.ofSorted e ev he, ())
@@ -54,7 +56,7 @@ end
 
 
 section
-variable (L : Layout) {P : List AnySite} {v : ServiceV}
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
     (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (data : Term (L.sort v.data))
@@ -64,13 +66,13 @@ def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
 variable {L} in
-def acceptedT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) : Term .bool :=
+def acceptedT {shs : List (PendingShape T v.event)} {k : StepKind} (out : StepOut L v shs k) : Term .bool :=
   match out.finish? with
   | some fo => andT out.reached (andT (.not fo.settle.faultT)
       (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT))))
   | none => ff
 
-def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput L v shs n → Term .int
+def SymInput.nowAfter {L : Layout} {shs : List (PendingShape T v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput L v shs n → Term .int
   | .clock advance => .share (.add S.now advance)
   | _ => S.now
 
@@ -78,14 +80,14 @@ section
 variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
   (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (within : Int)
 
-def lateOpenAt {shs : List (PendingShape v.event)} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v shs k)
+def lateOpenAt {shs : List (PendingShape T v.event)} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v shs k)
     (data : Term (L.sort v.data)) (now : Term .int) (ev : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool) := do
   let (o, co) ← predT tys.event fa ev
   let (an, can) ← kindHitsT (pred2T tys.event fq ev) out
   let (has, dl, cd) ← deadlineT L tys O fd data ev
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
-def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
+def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape T v.event)} {n : Nat}
     (S : SymState L v (shapes v)) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind)
     (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool × Term .bool) := do
   match out.finish? with
@@ -106,13 +108,13 @@ def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs 
 
 end
 
-def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : SymInput L v shs n) : Nat :=
+def trigVar {L : Layout} {shs : List (PendingShape T v.event)} {n : Nat} (inp : SymInput L v shs n) : Nat :=
   stateWidth v + inp.tys.length
 
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV Nat v.data v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← deadline.after.code L
   let (fq, cq) ← deadline.then_.code L

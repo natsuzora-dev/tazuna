@@ -7,7 +7,7 @@ open Tazuna.Ir
 variable {T : List Ir.TypeDecl}
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
 theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → (j : Nat) →
     {f : Term .bool} → {xs : SlotItems ss} → S[j]? = some (f, xs) → ∃ b, (b, SlotItems.denotes M xs) ∈ sv ∧ f.denote M = .bool b
@@ -21,8 +21,8 @@ theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool 
     exact ⟨b, by simp [hb], hf⟩
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
 
-theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape e)) → (k0 : Nat) →
-    (x : Ty.alts (shs.map PendingShape.alt)) → (w : Val) → RelAlts L d k0 (shs.map PendingShape.alt) x w →
+theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape T e)) → (k0 : Nat) →
+    (x : Ty.alts T (shs.map PendingShape.alt)) → (w : Val) → RelAlts L d k0 (shs.map PendingShape.alt) x w →
     ∃ j sh fx vals, shs[j]? = some sh ∧ w = .ctor d (k0 + j) vals ∧ RelVs L sh.fields fx vals ∧
       pendingOf shs id x = sh.pending id fx
   | sh :: _, k0, .inl fx, _, ⟨vals, e, h⟩ => ⟨0, sh, fx, vals, rfl, by simpa using e, h, rfl⟩
@@ -30,7 +30,7 @@ theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShap
     obtain ⟨j, sh, fx, vals, hj, e, h, hp⟩ := relAlts_pending id shs (k0 + 1) y w h
     exact ⟨j + 1, sh, fx, vals, by simpa using hj, by rw [e]; congr 1; omega, h, hp⟩
 
-theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (hnd : (l.map (·.id)).Nodup)
+theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending T e)} (h : l.Perm l') (hnd : (l.map (·.id)).Nodup)
     (to : Nat) : l'.find? (·.id == to) = l.find? (·.id == to) := by
   cases hf : l.find? (·.id == to) with
   | none => exact List.find?_eq_none.2 fun x hx => List.find?_eq_none.1 hf x (h.mem_iff.2 hx)
@@ -45,8 +45,8 @@ theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (
       simp only [beq_iff_eq] at hpa hpb
       exact congrArg some (nodup_map_inj hnd hb ha (hpb.trans hpa.symm))
 
-theorem find_pending {e : Ty} (shs : List (PendingShape e)) :
-    (tbl : List (Nat × Ty.alts (shs.map PendingShape.alt))) →
+theorem find_pending {e : Ty} (shs : List (PendingShape T e)) :
+    (tbl : List (Nat × Ty.alts T (shs.map PendingShape.alt))) →
     tbl.Pairwise (fun a b => (a.1 == b.1) = false ∧ (b.1 == a.1) = false) → (a : Nat × _) → a ∈ tbl →
     (tbl.map fun x => pendingOf shs x.1 x.2).find? (·.id == a.1) = some (pendingOf shs a.1 a.2)
   | [], _, _, h => by simp at h
@@ -59,9 +59,9 @@ theorem find_pending {e : Ty} (shs : List (PendingShape e)) :
       exact find_pending shs tbl hu.2 a ha
 
 theorem down_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isStructureFree = true) (ht : t.isStructureFree = true)
-    (hts : (Ty.tuple ts).isStructureFree = true) (x : Ty.dens (t :: ts)) :
+    (hts : (Ty.tuple ts).isStructureFree = true) (x : Ty.dens T (t :: ts)) :
     Ty.down (.tuple (t :: ts)) h x = (Ty.down t ht x.1, Ty.down (.tuple ts) hts x.2) := by
-  have hu := Ty.up_tuple t ts h ht hts (Ty.down (.tuple (t :: ts)) h x)
+  have hu := Ty.up_tuple (T := T) t ts h ht hts (Ty.down (.tuple (t :: ts)) h x)
   erw [Ty.up_down] at hu
   have e1 : x.1 = Ty.up t ht (Ty.down (.tuple (t :: ts)) h x).1 := congrArg Prod.fst hu
   have e2 : x.2 = Ty.up (.tuple ts) hts (Ty.down (.tuple (t :: ts)) h x).2 := congrArg Prod.snd hu
@@ -70,9 +70,9 @@ theorem down_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isStructure
 end
 
 section
-variable (L : Layout) {P : List AnySite} {v : ServiceV}
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
-def ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCoded = true)
+def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
     (vc : Code L (responseTy sh.result sh.rejection)) : Except EncodeGap (Term .bool × Term .bool) :=
   match sh.ensures.get? with
@@ -84,7 +84,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCoded = true
     let (b, c') ← oe (ic, vc, ())
     pure (b, andT c c')
 
-def responseUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term (L.sort (pendingTable shs))) (to : Term .int) : Term .bool :=
+def responseUnmatchedT {shs : List (PendingShape T v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term (L.sort (pendingTable shs))) (to : Term .int) : Term .bool :=
   let typed := (List.range shs.length).filter fun k => match shs[k]? with
     | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
     | none => false
@@ -94,10 +94,10 @@ def responseUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-theorem filter_pendingList (shs : List (PendingShape v.event)) (to : Nat)
-    (xs : List (Nat × Ty.alts (shs.map PendingShape.alt))) :
+theorem filter_pendingList (shs : List (PendingShape T v.event)) (to : Nat)
+    (xs : List (Nat × Ty.alts T (shs.map PendingShape.alt))) :
     (xs.filter fun e => !((to == e.1) || (e.1 == to))).map (fun x => pendingOf shs x.1 x.2) =
       (xs.map fun x => pendingOf shs x.1 x.2).filter (·.id != to) := by
   rw [List.filter_map]
@@ -118,9 +118,9 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
     · obtain ⟨q, hq, h⟩ := slot_mem hS p hp; exact ⟨q, by simp [hq], h⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty)
+theorem unmatched_types (s : State v) {shs : List (PendingShape T v.event)} (to : Nat) (t : Ty)
     {pending : Term (L.sort (pendingTable shs))} {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
-    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (responseUnmatchedT L senv t pending toT)) (p : Step.Pending v.event) (hf : s.pending.find? (·.id == to) = some p) :
+    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (responseUnmatchedT L senv t pending toT)) (p : Step.Pending T v.event) (hf : s.pending.find? (·.id == to) = some p) :
     Ty.same t (responseTy p.request.result p.request.rejection) = none := by
   match shs, pending, hpend, senv, hu with
   | [], _, ⟨tbl, _, hlist⟩, _, _ =>
@@ -184,7 +184,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
     rw [hX'] at hs'
     simp [Val.toBool] at hs'
 
-theorem response_unmatched [Runnable v] (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
+theorem response_unmatched [Runnable v] (s : State v) {shs : List (PendingShape T v.event)} (to : Nat) (t : Ty) (value : t.den0)
     {pending : Term (L.sort (pendingTable shs))} {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (responseUnmatchedT L senv t pending toT)) :
     step v s (.response to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
@@ -193,27 +193,27 @@ theorem response_unmatched [Runnable v] (s : State v) {shs : List (PendingShape 
 end
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Prop
+def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun T (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Prop
   | none, _, _ => True
   | some f, x, y => (f.fits S).1 ∧ f.appFits S (x, y, ())
 
 end
 
-structure ResponseOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
+structure ResponseOut (L : Layout) (v : ServiceV T) (shs : List (PendingShape T v.event)) where
   hit : Term .bool
   holds : Term .bool
   finish : FinishOut L v shs
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
 theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) → (responseTy o j).termCoded = true
   | some _ => rfl
   | none => h
 
-def encodeResponseWith (P : List AnySite) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
+def encodeResponseWith (P : List (AnySite T)) (shs : List (PendingShape T v.event)) (k : Nat) (sh : PendingShape T v.event)
     (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
     (senv : ServiceEnv L P v shs) (events : EventsFn L v shs) (finish : FinishFn L v shs) (j : Fin senv.nT) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v shs)) := do
@@ -232,7 +232,7 @@ def encodeResponseWith (P : List AnySite) (shs : List (PendingShape v.event)) (k
   pure ⟨⟨hit, holds, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite holds (andT c4 cf) tt)))) tt⟩
 
-def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
+def encodeResponse (P : List (AnySite T)) (live : Option (List SiteId)) (shs : List (PendingShape T v.event)) (k : Nat) (sh : PendingShape T v.event)
     (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v shs)) :=
@@ -242,10 +242,10 @@ def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List 
 end
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-def responseFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (s : State v)
-    (p : Step.Pending v.event) (to : Nat) (a : (t : Ty) × t.den0) : Prop :=
+def responseFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape T v.event)) (s : State v)
+    (p : Step.Pending T v.event) (to : Nat) (a : (t : Ty) × t.den0) : Prop :=
   match Ty.same a.1 (responseTy p.request.result p.request.rejection) with
   | none => True
   | some ⟨h⟩ =>
@@ -259,23 +259,23 @@ def responseFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (Pendin
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-def ResponseOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
+def ResponseOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV T} (shs : List (PendingShape T v.event))
     (s : State v) (to : Nat) (o : ResponseOut L v shs) (r : Stepped v) : Prop :=
   if (o.holds.denote M).toBool then Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
   else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩
 
-theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
-    {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+theorem response_encode [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
+    {shs : List (PendingShape T v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
-    {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
+    {k : Nat} {sh : PendingShape T v.event} (hk : shs[k]? = some sh)
     (to : Nat) (value : (responseTy sh.result sh.rejection).den0)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {toT : Term .int} {valT : Term (L.sort _)} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (responseTy sh.result sh.rejection).isStructureFree = true)
-    (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
+    (hval : RelV (T := T) L _ (Ty.up _ hans value) (valT.denote M))
     {o : ResponseOut L v shs} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
@@ -421,11 +421,11 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       have g3 : Code.ofSorted? (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) = some ic := hicE ▸ Code.ofSorted?_some
       have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
         tupleCodes_rels Γ _ _ [] vals2 f2 (by rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
-      have hσe' : Rels M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
+      have hσe' : Rels (T := T) M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
         have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
         rw [e]; exact hσe
       have hΓe := notFn_of_holdsFns es.hF
-      have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
+      have hic : Smt.Rel (T := T) M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
         rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
       have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree = true := by
         simp [Ty.isStructureFree, Ty.isStructureFrees, hd1, hans]
@@ -457,9 +457,9 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       have : p.2 ∈ sv.map (·.2) := hsnd ▸ List.mem_map_of_mem hp'
       obtain ⟨q, hq, e⟩ := List.mem_map.1 this
       rw [← e]; exact hw q hq
-    let Q := fun (e : (Ty.dsl .fresh []).den × (pendingEntry (sh0 :: rest)).den) =>
-      !((Ty.dsl .fresh []).deq (to : Nat) e.1 || (Ty.dsl .fresh []).deq e.1 (to : Nat))
-    let tbl' : (pendingTable (sh0 :: rest)).den := ⟨tbl.1.filter Q, tbl.2.filter Q⟩
+    let Q := fun (e : (Ty.dsl .fresh []).den T × (pendingEntry (sh0 :: rest)).den T) =>
+      !((Ty.dsl .fresh []).deq T (to : Nat) e.1 || (Ty.dsl .fresh []).deq T e.1 (to : Nat))
+    let tbl' : (pendingTable (sh0 :: rest)).den T := ⟨tbl.1.filter Q, tbl.2.filter Q⟩
     have hrel := table_mk (x := tbl') h1 hS' hl' hw' (hperm.filter _) hh'
     refine ⟨tbl', hrel, ?_⟩
     exact (List.Perm.of_eq (filter_pendingList (sh0 :: rest) to tbl.1)).trans (hlist.filter _)

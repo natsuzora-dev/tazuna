@@ -2,6 +2,8 @@ import Tazuna.Explore.Inputs
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 mutual
@@ -50,7 +52,7 @@ def ctrLeaf : (t : Ty) → t.den0 → List Nat
 
 def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
 
-def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun t) : ErlangTerm :=
+def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun T t) : ErlangTerm :=
   .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
 def labelKey : Option String → ErlangTerm
@@ -88,11 +90,11 @@ def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → ErlangTerm
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]
   | .reaction n => .bin n
 
-def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → ErlangTerm
+def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → Ensures (Fun T) i o j → ErlangTerm
   | _, .command => .atom ""
   | _, .query f => funKey σ δ f
 
-def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : ErlangTerm :=
+def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending T e) : ErlangTerm :=
   .tuple [.int (ω p.id), requesterKey σ δ p.requester, .bin p.external, .bin p.request.handle.module, .bin p.request.handle.name,
     .tuple [tyKey p.request.payload, tyKey p.request.result, .list (p.request.rejection.toList.map tyKey)],
     Ty.canonBy σ δ p.request.payload p.request.value, ensuresKey σ δ p.request.ensures,
@@ -105,16 +107,16 @@ def requesterLeaves : Requester → List α
   | .machine _ ⟨t, k⟩ => leavesIn leaf t k
   | .reaction _ => []
 
-def funLeaves {t : Ty} (f : Fun t) : List α := leavesIn leaf (.tuple f.Γ) f.env
+def funLeaves {t : Ty} (f : Fun T t) : List α := leavesIn leaf (.tuple f.Γ) f.env
 
-def pendingLeaves {e : Ty} (p : Pending e) : List α :=
+def pendingLeaves {e : Ty} (p : Pending T e) : List α :=
   requesterLeaves leaf p.requester ++ leavesIn leaf p.request.payload p.request.value ++
     (p.request.ensures.get?.toList.flatMap (funLeaves leaf)) ++ funLeaves leaf p.request.onResponse
 
-def machineLeaves {d e : Ty} {ms : List (MachineV d e)} (l : Machines ms) : List α :=
+def machineLeaves {d e : Ty} {ms : List (MachineV T d e)} (l : Machines ms) : List α :=
   l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => leavesIn leaf m.key i.key ++ leavesIn leaf m.state i.state
 
-def stateLeaves {v : ServiceV} (s : State v) : List α :=
+def stateLeaves {v : ServiceV T} (s : State v) : List α :=
   leavesIn leaf v.data s.data ++ machineLeaves leaf s.machines ++ s.pending.flatMap (pendingLeaves leaf)
 
 end Leaves

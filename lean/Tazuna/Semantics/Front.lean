@@ -2,19 +2,21 @@ import Tazuna.Semantics.Run
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 namespace Step
 
-variable (T : List TypeDecl) {v : ServiceV}
+variable {v : ServiceV T}
 
 /-- The pending requests with the one a response names first, the others in their order. Any other input leaves them
 as they are. -/
-def _root_.Tazuna.Ir.State.frontPending (s : State v) : Input v → List (Pending v.event)
+def _root_.Tazuna.Ir.State.frontPending (s : State v) : Input v → List (Pending T v.event)
   | .response to _ => match s.pending.find? (·.id == to) with
     | some p => p :: s.pending.filter (·.id != to)
     | none => s.pending
   | _ => s.pending
 
-theorem frontPending_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ s.frontPending x) :
+theorem frontPending_mem {s : State v} {x : Input v} {q : Pending T v.event} (h : q ∈ s.frontPending x) :
     q ∈ s.pending := by
   unfold State.frontPending at h
   split at h
@@ -42,16 +44,15 @@ def _root_.Tazuna.Ir.State.front (s : State v) (x : Input v) : State v :=
   { s with pending := s.frontPending x, pending_lt := fun q hq => s.pending_lt q (frontPending_mem hq),
            pending_nodup := frontPending_nodup s x }
 
-variable {T}
 
 theorem front_fields (s : State v) (x : Input v) : (s.front x).data = s.data ∧ (s.front x).machines = s.machines ∧
     (s.front x).now = s.now ∧ (s.front x).fresh = s.fresh ∧ (s.front x).nextId = s.nextId :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-theorem front_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ (s.front x).pending) : q ∈ s.pending :=
+theorem front_mem {s : State v} {x : Input v} {q : Pending T v.event} (h : q ∈ (s.front x).pending) : q ∈ s.pending :=
   frontPending_mem h
 
-theorem front_find {s : State v} {to : Nat} {a} {p : Pending v.event} (hf : s.pending.find? (·.id == to) = some p) :
+theorem front_find {s : State v} {to : Nat} {a} {p : Pending T v.event} (hf : s.pending.find? (·.id == to) = some p) :
     (s.front (.response to a)).pending.find? (·.id == to) = some p ∧
       (s.front (.response to a)).pending.filter (·.id != to) = s.pending.filter (·.id != to) := by
   have hpid : p.id = to := by simpa using List.find?_some hf
@@ -127,7 +128,7 @@ theorem begins_front [Runnable v] {s : State v} {x : Input v} : begins (s.front 
       simp only [begins, begin, hf, hf', hs]
   | _ => rfl
 
-theorem front_inv {P : List AnySite} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
+theorem front_inv {P : List (AnySite T)} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
   exact ⟨fun q hq => h.reach q (front_mem hq), fun q hq => h.shaped q (front_mem hq)⟩
 
 theorem front_supp {s : State v} (h : StateBelowCounter s) (x : Input v) : StateBelowCounter (s.front x) := by

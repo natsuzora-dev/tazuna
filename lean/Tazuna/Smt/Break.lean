@@ -2,10 +2,12 @@ import Tazuna.Smt.Cube
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
 
 def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
@@ -30,21 +32,21 @@ theorem breakAnyT_holds {L : Layout} {M : SolverModel} {g : FaultTarget} {inp : 
 
 end
 
-def StepGoal.breaks {L : Layout} {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal L v n := fun _ inp out => breakT g inp out
+def StepGoal.breaks {L : Layout} {v : ServiceV T} {n : Nat} (g : FaultTarget) : StepGoal L v n := fun _ inp out => breakT g inp out
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
 
 def breakAfter (B : UnrollBase L v senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart L v senv.nT :=
   unrollOne L P v senv (.breaks g) B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length (some k)
 
 end
 
-def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (Term .bool)) : Term .bool :=
+def breakGoal {L : Layout} {v : ServiceV T} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (Term .bool)) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 def BreakLeaf (senv : ServiceEnv L P v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧

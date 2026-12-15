@@ -13,10 +13,12 @@ import Tazuna.Smt.LayoutCovers
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite}
+variable {L : Layout} {P : List (AnySite T)}
 
 theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t : Ty} {x : Nat × Nat}
     (h : L.find? t = some x) : (L.datatype? (t, x.2)).isSome = true := by
@@ -170,7 +172,7 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
     simp only [h, dite_true]
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
-theorem questions_sorts (hL : SortedLayout L) {P : List AnySite} {v : ServiceV}
+theorem questions_sorts (hL : SortedLayout L) {P : List (AnySite T)} {v : ServiceV T}
     {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {r}
     (hq : questions L P v senv coded inp = .ok r) (hc : v.caller.isStructureFree = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :

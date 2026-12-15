@@ -2,7 +2,9 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
 
-variable {v : ServiceV}
+variable {T : List TypeDecl}
+
+variable {v : ServiceV T}
 
 namespace Step
 
@@ -17,7 +19,7 @@ def Ran.map {j : Ty} (f : Acc v → Acc v) : Ran v j → Ran v j
 def Acc.ownFront (xs : List (OwnSend v)) (a : Acc v) : Acc v := { a with own := xs ++ a.own }
 
 theorem start_own (xs : List (OwnSend v)) :
-    (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) →
+    (reqs : List (Requester × RequestV T v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) →
     start (a.ownFront xs) reqs h = (start a reqs h).ownFront xs
   | [], _, _ => rfl
   | (_, .external _) :: reqs, _, a => start_own xs reqs _ (a.request _ _ _)
@@ -34,7 +36,7 @@ theorem applyEvents_own [Runnable v] (xs : List (OwnSend v)) :
     rfl
 
 theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    {side : Side} (x : CommandEntry v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) :
+    {side : Side} (x : CommandEntry T v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) :
     execCommand (a.ownFront xs) x cx = (execCommand a x cx).map (Ran.map (Acc.ownFront xs)) := by
   unfold execCommand
   simp only
@@ -47,8 +49,8 @@ theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   · rfl
 
 theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    (x : OwnCommandV v.data v.event) (payload : x.payload.den0)
-    (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
+    (x : OwnCommandV T v.data v.event) (payload : x.payload.den0)
+    (onResponse : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     runCommand (a.ownFront xs) x payload onResponse =
       (runCommand a x payload onResponse).map (Acc.ownFront xs) := by
   unfold runCommand
@@ -60,8 +62,8 @@ theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   | accepted a1 => exact congrArg Except.ok (applyEvents_own xs _ a1)
   | rejected a1 j => exact congrArg Except.ok (applyEvents_own xs _ a1)
 
-theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : OwnQueryV v.data)
-    (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
+theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : OwnQueryV T v.data)
+    (payload : x.payload.den0) (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) :
     runQuery (a.ownFront xs) x payload onResponse = (runQuery a x payload onResponse).map (Acc.ownFront xs) := by
   unfold runQuery
   split
@@ -82,8 +84,6 @@ theorem runOwn_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (req : OwnSe
     generalize (ownQuery (v := v) name i o).get he = y
     obtain ⟨x, -, hi, ho⟩ := y
     exact runQuery_own xs a x _ _
-
-variable (T : List TypeDecl)
 
 def settleFrom [Runnable v] : Nat → Nat → Acc v → Except Fault (Acc v)
   | fuel, k, a => match a.own[k]?, fuel with

@@ -3,23 +3,25 @@ import Tazuna.Smt.RuleCode
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-structure ServiceCode (L : Layout) (v : ServiceV) where
+structure ServiceCode (L : Layout) (v : ServiceV T) where
   apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)
   applyFits : Term .bool
   invariants : RulesCode L v.data
   invariantsFits : Term .bool
 
-def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L v) := do
+def ServiceCode.of (L : Layout) (v : ServiceV T) : Except EncodeGap (ServiceCode L v) := do
   let (apply, ca) ← v.apply.code L
   let (inv, ci) ← RuleV.codes L v.invariants
   pure ⟨apply, ca, inv, ci⟩
 
-abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : Term .bool := andT fin.applyFits fin.invariantsFits
+abbrev ServiceCode.fits {L : Layout} {v : ServiceV T} (fin : ServiceCode L v) : Term .bool := andT fin.applyFits fin.invariantsFits
 
 section
-variable {L : Layout} {v : ServiceV}
+variable {L : Layout} {v : ServiceV T}
 
 theorem ServiceCode.of_ok {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok fin) :
     v.apply.code L = .ok (fin.apply, fin.applyFits) ∧ RuleV.codes L v.invariants = .ok (fin.invariants, fin.invariantsFits) := by

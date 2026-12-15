@@ -3,6 +3,8 @@ import Tazuna.Semantics.Sites
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
@@ -24,18 +26,18 @@ theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t 
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
 
-def envCodes : (Γ : List Ty) → Ty.isStructureFrees Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes L Γ)
+def envCodes : (Γ : List Ty) → Ty.isStructureFrees Γ = true → Ty.holdsFns Γ = false → Ty.dens T Γ → Except EncodeGap (Codes L Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
     let y ← need (lacks t) (embedT L t x)
     pure (Code.ofSorted t y (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1),
       ← envCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs)
 
-def _root_.Tazuna.Ir.Site.code {Γ : List Ty} {t : Ty} (s : Site Γ t) (σ : Codes L Γ) : Enc (Code L t) :=
+def _root_.Tazuna.Ir.Site.code {Γ : List Ty} {t : Ty} (s : Site T Γ t) (σ : Codes L Γ) : Enc (Code L t) :=
   encode L (s.defs.encode L) s.body σ
 
-def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure t) : Enc (Code L t) := do
-  let σ ← envCodes L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
+def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure T t) : Enc (Code L t) := do
+  let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
   f.source.code L σ
 
 end
@@ -44,7 +46,7 @@ section
 variable {M : SolverModel} {L : Layout}
 
 theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
-    {x : t.den} {xs : Ty.dens Γ} {c : Code L t} {cs : Codes L Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
+    {x : t.den T} {xs : Ty.dens T Γ} {c : Code L t} {cs : Codes L Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
     ∃ y, embedT L t x = some y ∧ Code.ofSorted? t y = some c ∧
       envCodes L Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs = .ok cs := by
   obtain ⟨w, hw, h⟩ := bind_ok.1 h
@@ -52,7 +54,7 @@ theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees (t :: Γ
   cases pure_ok.1 h
   exact ⟨w, need_ok.1 hw, Code.ofSorted?_some, hcs⟩
 
-theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens T Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
   | [], _, _, (), (), _ => trivial
   | _ :: Γ, _, _, (x, xs), (_, cs), h => by
@@ -77,7 +79,7 @@ section
 variable {M : SolverModel} {L : Layout}
 
 theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) →
-    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
+    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens T Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
     RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by

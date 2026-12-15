@@ -2,6 +2,8 @@ import Tazuna.Smt.Machines
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
@@ -27,13 +29,13 @@ theorem eq_of_keysUnique {κ ν : Type} (f : κ → κ → Bool) (g : κ × ν �
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-theorem up_mctx (m : MachineV d e) (h : (Ty.machineContext d m.key m.state).isStructureFree = true) (k : m.key.den0)
+theorem up_mctx (m : MachineV T d e) (h : (Ty.machineContext d m.key m.state).isStructureFree = true) (k : m.key.den0)
     (st : m.state.den0) (dat : d.den0) (now : Int) :
-    Ty.up _ h (.inl (dat, k, st, now, ()) : (Ty.machineContext d m.key m.state).den0) =
-      Alts.inj (vs := [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
-        (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree st, now, ()) := by
+    Ty.up (T := T) _ h (.inl (dat, k, st, now, ()) : (Ty.machineContext d m.key m.state).den0) =
+      Alts.inj (T := T) (vs := [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
+        (Ty.up (T := T) _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree st, now, ()) := by
   refine (Ty.up_inl 7 [d, m.key, m.state] [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩,
     ⟨some "now", .point .ms⟩] [] h
     (by simp [Ty.isStructureFree, Ty.isStructureFrees, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]) _).trans ?_
@@ -46,13 +48,13 @@ theorem up_mctx (m : MachineV d e) (h : (Ty.machineContext d m.key m.state).isSt
   refine (Ty.up_tuple _ _ _ m.state_isStructureFree (by simp [Ty.isStructureFree, Ty.isStructureFrees]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-theorem inst_check (m : MachineV d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
+theorem inst_check (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     (hinv : RulesCode.Rel M L m.invariants inv) (dat : d.den0) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     {f : Term .bool} {tk : Term (L.sort m.key)} {te : Term (L.sort m.state)} {zk zv : Val}
     (hf : f.denote M = .bool true) (hxs : [tk.denote M, te.denote M] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
-    (hk : RelV L m.key (Ty.up _ m.key_isStructureFree k0) zk) (he : RelV L m.state (Ty.up _ m.state_isStructureFree e0) zv)
+    (hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) zk) (he : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0) zv)
     {c : InstanceCheck (L.sort m.key)} {cj : Term .bool} (hg : instCheckAt L m inv data now ⟨f, tk, te⟩ = .ok (c, cj))
     (hcj : Holds M cj) :
     c.occupied = f ∧ c.key.denote M = zk ∧
@@ -72,7 +74,7 @@ theorem inst_check (m : MachineV d e) {inv : RulesCode L (Ty.machineContext d m.
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree (.inl (dat, k0, e0, tnow, ()))) cx := hctx
   exact RulesCode.apply_broken m.ctx_isStructureFree _ hcx hinv h3 hc1
 
-theorem instCheckAt_occupied (m : MachineV d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
+theorem instCheckAt_occupied (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     {data : Term (L.sort d)} {now : Term .int} {sl : InstanceSlot L m} {c : InstanceCheck (L.sort m.key)} {cj : Term .bool}
     (hg : instCheckAt L m inv data now sl = .ok (c, cj)) : c.occupied = sl.flag := by
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -80,11 +82,11 @@ theorem instCheckAt_occupied (m : MachineV d e) {inv : RulesCode L (Ty.machineCo
   cases pure_ok.1 hg
   rfl
 
-theorem occupied_checks (m : MachineV d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
+theorem occupied_checks (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     (hinv : RulesCode.Rel M L m.invariants inv) (dat : d.den0) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow) :
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow) :
     (S : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) →
-    (cs : List (InstanceCheck (L.sort m.key) × Term .bool)) → (ys : List (m.key.den × m.state.den)) → SlotsDen M (S.map InstanceSlot.slot) sv →
+    (cs : List (InstanceCheck (L.sort m.key) × Term .bool)) → (ys : List (m.key.den T × m.state.den T)) → SlotsDen M (S.map InstanceSlot.slot) sv →
     Forall2 (fun sl y => instCheckAt L m inv data now sl = .ok y) S cs → (∀ y ∈ cs, Holds M y.2) →
     Forall2 (ETab L m.key m.state) ys (occupied sv) →
     Forall2 (fun c y => RelV L m.key y.1 (c.key.denote M) ∧ brokenIn M c.rules =
@@ -113,11 +115,11 @@ theorem occupied_checks (m : MachineV d e) {inv : RulesCode L (Ty.machineContext
   | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => h.elim
   | [], [], _ :: _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
-theorem instBroken_eq (m : MachineV d e) (hko : m.key.ordered = true)
+theorem instBroken_eq (m : MachineV T d e) (hko : m.key.ordered = true)
     {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     (hinv : RulesCode.Rel M L m.invariants inv) (dat : d.den0) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
-    {x : Term (L.sort m.table)} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    {x : Term (L.sort m.table)} (tbl : m.table.den0) (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstanceChecks} {cond : Term .bool}
     (henc : encodeInstInvariants L m me inv x data now = .ok (checks, cond)) (hc : Holds M cond) :
     instBroken M checks =
@@ -130,7 +132,7 @@ theorem instBroken_eq (m : MachineV d e) (hko : m.key.ordered = true)
   erw [← instSlotsOf_slot] at hS
   have hQ := occupied_checks m hinv dat tnow hdata hnow _ sv cs ys hS (mapM_ok _ _ _ h3)
     (fun y hy => (holds_allT _).1 hc y.2 (List.mem_map.2 ⟨y, hy, rfl⟩)) hh
-  let inst : m.key.den × m.state.den → Step.Instance m :=
+  let inst : m.key.den T × m.state.den T → Step.Instance m :=
     fun y => instOf m (Ty.down _ m.key_isStructureFree y.1) (Ty.down _ m.state_isStructureFree y.2)
   have hQ' := forall2_map_right inst (R' := fun c (i : Step.Instance m) =>
       RelV L m.key (Ty.up _ m.key_isStructureFree i.key) (c.key.denote M) ∧

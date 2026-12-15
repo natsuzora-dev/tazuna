@@ -4,72 +4,74 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 /-- No two sites share a global instance and an ordinal there, the id's parts that name it (its digest is its
 content). The elaborator names each site by the global instance that holds it and its rank there, and `check` refuses
 a program where two coincide. -/
-def SitesUnique (P : List AnySite) : Prop := (P.map fun a => (a.source.site.global, a.source.site.ordinal)).Nodup
+def SitesUnique (P : List (AnySite T)) : Prop := (P.map fun a => (a.source.site.global, a.source.site.ordinal)).Nodup
 
-instance (P : List AnySite) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
+instance (P : List (AnySite T)) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
 
-theorem site_eq_named {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
+theorem site_eq_named {P : List (AnySite T)} (hP : SitesUnique P) {a b : AnySite T} (ha : a ∈ P) (hb : b ∈ P)
     (hg : a.source.site.global = b.source.site.global) (ho : a.source.site.ordinal = b.source.site.ordinal) : a = b :=
   nodup_map_inj hP ha hb (by rw [hg, ho])
 
-theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
+theorem site_eq {P : List (AnySite T)} (hP : SitesUnique P) {a b : AnySite T} (ha : a ∈ P) (hb : b ∈ P)
     (h : a.source.site = b.source.site) : a = b :=
   site_eq_named hP ha hb (by rw [h]) (by rw [h])
 
 section
-variable (P : List AnySite)
+variable (P : List (AnySite T))
 
-structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun ps r) : Prop where
+structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : Prop where
   site : f.asSite ∈ P
   used : ∀ s ∈ f.uses sitesC, s ∈ P
 
 /-- An own request's `on_response` is a record of `P`, and its payload is comparable, so the order terms that tell two
 queues apart read it whole. -/
-def OwnRequestV.Reach {e : Ty} : OwnRequestV e → Prop
+def OwnRequestV.Reach {e : Ty} : OwnRequestV T e → Prop
   | .command _ payload _ _ onResponse | .query _ payload _ _ onResponse => onResponse.asSite ∈ P ∧ payload.comparable = true
 
-def RequestV.Reach {e : Ty} : RequestV e → Prop
+def RequestV.Reach {e : Ty} : RequestV T e → Prop
   | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isStructureFree = true
   | .own o => o.Reach P
 
-def RuleV.Reach {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
+def RuleV.Reach {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
 
-structure CommandEntry.Reach {d e : Ty} {s : Side} (x : CommandEntry d e s) : Prop where
+structure CommandEntry.Reach {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop where
   validates : RuleV.Reach P x.validates
   decide : x.decide.asSite ∈ P
   ensures : RuleV.Reach P x.ensures
 
-structure QueryEntry.Reach {d : Ty} {s : Side} (x : QueryEntry d s) : Prop where
+structure QueryEntry.Reach {d : Ty} {s : Side} (x : QueryEntry T d s) : Prop where
   validates : RuleV.Reach P x.validates
   resolve : x.resolve.asSite ∈ P
 
-def DeclaredV.Reach {d e c : Ty} : DeclaredV d e c → Prop
+def DeclaredV.Reach {d e c : Ty} : DeclaredV T d e c → Prop
   | .command x => x.Reach P
   | .query x => x.Reach P
   | .ownCommand x => x.Reach P
   | .ownQuery x => x.Reach P
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
-def TimersV.Reach {k s d : Ty} (x : Option (TimersV k s d)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
+def TimersV.Reach {k s d : Ty} (x : Option (TimersV T k s d)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 
-structure MachineV.Reach {d e : Ty} (m : MachineV d e) : Prop where
+structure MachineV.Reach {d e : Ty} (m : MachineV T d e) : Prop where
   entry : m.entry.Reach P
   instances : m.instances.asSite ∈ P
   on : m.on.asSite ∈ P
   timer : TimersV.Reach P m.timers
   invariants : RuleV.Reach P m.invariants
 
-def ReactionV.Reach {d e : Ty} (x : ReactionV d e) : Prop := x.react.Reach P
+def ReactionV.Reach {d e : Ty} (x : ReactionV T d e) : Prop := x.react.Reach P
 
-structure DeadlineV.Reach {N : Type} {d e : Ty} (x : DeadlineV N d e) : Prop where
+structure DeadlineV.Reach {N : Type} {d e : Ty} (x : DeadlineV T N d e) : Prop where
   after : x.after.asSite ∈ P
   then_ : x.then_.asSite ∈ P
   at_ : x.at_.asSite ∈ P
 
-structure ServiceOf.Reach {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub N) :
+structure ServiceOf.Reach {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) :
     Prop where
   machines : ∀ m ∈ v.machines, m.Reach P
   reactions : ∀ x ∈ v.reactions, x.Reach P
@@ -82,31 +84,31 @@ structure ServiceOf.Reach {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Su
   subscriptions : ∀ x ∈ v.subscriptions, (sub x).wrap.asSite ∈ P
   deadlines : ∀ r ∈ v.deadlines, r.Reach P
 
-abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s => s) v
+abbrev ServiceDecl.Reach (v : ServiceDecl T) : Prop := ServiceOf.Reach P (fun s => s) v
 
-abbrev ServiceIn.Reach {O N : Type} (v : ServiceIn O N) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
+abbrev ServiceIn.Reach {O N : Type} (v : ServiceIn T O N) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
 
-def CollectionV.Reach {d : Ty} : CollectionV d → Prop
+def CollectionV.Reach {d : Ty} : CollectionV T d → Prop
   | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
   | .instances .. => True
 
-theorem BoundV.ofField_reach {d : Ty} {most : Int} {place : SpecPlace} : {c : Ty} → {f : Fun (Ty.fn [d] c)} →
+theorem BoundV.ofField_reach {d : Ty} {most : Int} {place : SpecPlace} : {c : Ty} → {f : Fun T (Ty.fn [d] c)} →
     f.asSite ∈ P → ∀ b ∈ (BoundV.ofField most place c f).getRight?, b.of.Reach P := by
   intro c f hf b hb
   cases c <;> simp only [BoundV.ofField, Sum.getRight?_inl, Sum.getRight?_inr, Option.mem_def, reduceCtorEq,
     Option.some.injEq] at hb <;> subst hb <;> exact hf
 
-def Ty.listItems {t : Ty} (xs : (Ty.list t).den) : List t.den := xs
-def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den) : List t.den := xs
+def Ty.listItems {t : Ty} (xs : (Ty.list t).den T) : List (t.den T) := xs
+def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den T) : List (t.den T) := xs
 
-def Ty.entries {k v : Ty} (x : (Ty.table k v).den) : List (k.den × v.den) := x.1
+def Ty.entries {k v : Ty} (x : (Ty.table k v).den T) : List (k.den T × v.den T) := x.1
 
 /-- `Reach` of a value of a `tazuna` type: the records of `P` its kept functions name. Apart from `Reach`, as no
 case walks a value of another type. -/
-def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
-  | .closure, [t], f => (f : Fun t).asSite ∈ P
+def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
+  | .closure, [t], f => (f : Fun T t).asSite ∈ P
   | .externalQuery, [_, _], x => x.2.asSite ∈ P
-  | .rule, [_], x => (x : RuleV _).holds.asSite ∈ P
+  | .rule, [_], x => (x : RuleV T _).holds.asSite ∈ P
   | .request, [_], x => RequestV.Reach P x
   | .requestClosure, [.fn _ _], f => RequestFun.Reach P f
   | .command, [_, _, _, _, _], x => CommandEntry.Reach P x.1
@@ -114,24 +116,24 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .ownCommand, [_, _, _, _], x => CommandEntry.Reach P x.1
   | .ownQuery, [_, _, _], x => QueryEntry.Reach P x.1
   | .declared, [_, _, _], d => DeclaredV.Reach P d
-  | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
+  | .subscription, [_], x => (x : SubscriptionDecl T _).wrap.asSite ∈ P
   | .deadline, [_, _], r => DeadlineV.Reach P r
-  | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV Int _).getRight?, c.of.Reach P
-  | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV Int _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
-  | .scope, _, sc => ∀ x ∈ (sc : ScopeV Int).except, x.of.Reach P
-  | .model, _, m => ∀ sc ∈ (m : ModelV Int).scopes, ∀ x ∈ sc.except, x.of.Reach P
+  | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV T Int _).getRight?, c.of.Reach P
+  | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV T Int _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
+  | .scope, _, sc => ∀ x ∈ (sc : ScopeV T Int).except, x.of.Reach P
+  | .model, _, m => ∀ sc ∈ (m : ModelV T Int).scopes, ∀ x ∈ sc.except, x.of.Reach P
   | .machine, [_, _], m => MachineV.Reach P m
   | .timers, [_, _, _], x => TimersV.Reach P x
   | .reaction, [_, _], x => ReactionV.Reach P x
   | .service, [_], v => ServiceDecl.Reach P v.1
   | .anyService, _, v => ServiceDecl.Reach P v
-  | .spec, _, s => ∀ v ∈ (s : UnresolvedSpec).services, ServiceIn.Reach P v
+  | .spec, _, s => ∀ v ∈ (s : UnresolvedSpec T).services, ServiceIn.Reach P v
   | _, _, _ => True
 
 mutual
 /-- Every kept function the value holds, or a function returns at arguments that reach only `P`, is a record of
 `P`. -/
-def Reach : (t : Ty) → t.den → Prop
+def Reach : (t : Ty) → t.den T → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Reach t x
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, Reach t x
@@ -140,26 +142,26 @@ def Reach : (t : Ty) → t.den → Prop
   | .adt _ _ vs, x => ReachAlts vs x
   | .fn ps r, f => ∀ xs, Reaches ps xs → Reach r (f xs)
   | .dsl k a, x => DslReach P k a x
-def Reaches : (ts : List Ty) → Ty.dens ts → Prop
+def Reaches : (ts : List Ty) → Ty.dens T ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => Reach t x ∧ Reaches ts xs
-def ReachAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
+def ReachAlts : (vs : List (Alt Ty)) → Ty.alts T vs → Prop
   | [], e => nomatch e
   | ⟨_, fs⟩ :: _, .inl x => ReachFields fs x
   | _ :: vs, .inr y => ReachAlts vs y
-def ReachFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+def ReachFields : (ts : List (Field Ty)) → Ty.fdens T ts → Prop
   | [], _ => True
   | ⟨_, t⟩ :: ts, (x, xs) => Reach t x ∧ ReachFields ts xs
 end
 
-theorem ReachFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+theorem ReachFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens T fs) →
     (ReachFields P fs x ↔ Reaches P (fs.map Field.ty) (Fields.toDens x))
   | [], _ => Iff.rfl
   | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (ReachFields_iff fs xs)
 
 
 mutual
-theorem reach_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den) → Reach P t x
+theorem reach_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den T) → Reach P t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, xs => fun x _ => reach_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
   | .bag t, h, xs => fun x _ => reach_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
@@ -175,12 +177,12 @@ theorem reach_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t
     simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h
     simp [Reach, DslReach]
-theorem reaches_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens ts) → Reaches P ts xs
+theorem reaches_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens T ts) → Reaches P ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
     simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
     exact ⟨reach_isStructureFree t h.1 x, reaches_isStructureFree ts h.2 xs⟩
-theorem reachAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts vs) → ReachAlts P vs x
+theorem reachAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts T vs) → ReachAlts P vs x
   | [], _, e => nomatch e
   | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
@@ -188,7 +190,7 @@ theorem reachAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFrees
   | _ :: vs, h, .inr y => by
     simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
     exact reachAlts_isStructureFree vs h.2 y
-theorem reachFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens fs) → ReachFields P fs xs
+theorem reachFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens T fs) → ReachFields P fs xs
   | [], _, _ => trivial
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
     simp only [Ty.isStructureFreeFields, Bool.and_eq_true] at h
@@ -196,21 +198,21 @@ theorem reachFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureF
 end
 
 
-theorem Var.reach : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → Reaches P Γ ρ → Reach P t (v.get ρ)
+theorem Var.reach : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → Reaches P Γ ρ → Reach P t (v.get ρ)
   | _ :: _, _, .here, (_, _), h => h.1
   | _ :: _, _, .there v, (_, _), h => Var.reach v _ h.2
 
-theorem Dens.reach_append : {a b : List Ty} → (xs : Ty.dens a) → (ys : Ty.dens b) → Reaches P a xs → Reaches P b ys →
+theorem Dens.reach_append : {a b : List Ty} → (xs : Ty.dens T a) → (ys : Ty.dens T b) → Reaches P a xs → Reaches P b ys →
     Reaches P (a ++ b) (Dens.append xs ys)
   | [], _, (), _, _, h => h
   | _ :: _, _, (_, xs), ys, h, h' => ⟨h.1, Dens.reach_append xs ys h.2 h'⟩
 
-theorem Dens.reach_get : {ts : List Ty} → (xs : Ty.dens ts) → (k : Fin ts.length) → Reaches P ts xs →
+theorem Dens.reach_get : {ts : List Ty} → (xs : Ty.dens T ts) → (k : Fin ts.length) → Reaches P ts xs →
     Reach P (ts.get k) (Dens.get xs k)
   | _ :: _, (_, _), ⟨0, _⟩, h => h.1
   | _ :: _, (_, xs), ⟨k + 1, hk⟩, h => Dens.reach_get xs ⟨k, Nat.lt_of_succ_lt_succ hk⟩ h.2
 
-theorem Dens.reach_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (k : Nat) → (hk : ts[k]? = some t) →
+theorem Dens.reach_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens T ts) → (k : Nat) → (hk : ts[k]? = some t) →
     Reaches P ts xs → Reach P t (Dens.field xs k hk)
   | [], _, _, _, hk, _ => nomatch hk
   | u :: _, t, (x, _), 0, hk, h => by
@@ -218,20 +220,20 @@ theorem Dens.reach_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) →
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.reach_field xs k _ h.2
 
-theorem Alts.reach_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) →
+theorem Alts.reach_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens T (vs.get v).tys) →
     Reaches P (vs.get v).tys x → ReachAlts P vs (Alts.inj v x)
   | ⟨_, fs⟩ :: _, ⟨0, _⟩, x, h => by
     show ReachFields P fs _
     rw [ReachFields_iff]; erw [Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.reach_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.reach_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → ReachAlts P vs x →
+theorem Alts.reach_view : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → ReachAlts P vs x →
     Reaches P (vs.get (Alts.view x).1).tys (Alts.view x).2
   | [], e, _ => nomatch e
   | _ :: _, .inl _, h => (ReachFields_iff P _ _).1 h
   | _ :: _, .inr y, h => Alts.reach_view y h
 
-theorem Alts.reach_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).tys} →
+theorem Alts.reach_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : Fin vs.length) → {y : Ty.dens T (vs.get v).tys} →
     Alts.proj x v = some y → ReachAlts P vs x → Reaches P (vs.get v).tys y
   | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by
     simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact (ReachFields_iff P _ _).1 h
@@ -240,7 +242,7 @@ theorem Alts.reach_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin
   | _ :: _, .inr _, ⟨0, _⟩, _, hp, _ => by cases hp
 
 mutual
-theorem Pat.reach_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → {δ : Ty.dens Δ} → p.match x = some δ →
+theorem Pat.reach_match {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → (x : t.den T) → {δ : Ty.dens T Δ} → p.match x = some δ →
     Reach P t x → Reaches P Δ δ
   | .wild, _, _, _, _ => trivial
   | .bind, _, _, hm, h => by cases hm; exact ⟨h, trivial⟩
@@ -254,7 +256,7 @@ theorem Pat.reach_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den)
     simp only [Pat.match, Option.map_eq_some_iff] at hm
     obtain ⟨δ, hδ, rfl⟩ := hm
     exact Dens.reach_append P (b := [t]) δ (x, ()) (Pat.reach_match p x hδ h) ⟨h, trivial⟩
-theorem Pats.reach_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → {δ : Ty.dens Δ} →
+theorem Pats.reach_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → (xs : Ty.dens T ts) → {δ : Ty.dens T Δ} →
     Pats.match ps xs = some δ → Reaches P ts xs → Reaches P Δ δ
   | .nil, (), _, _, _ => trivial
   | .cons p ps, (x, xs), _, hm, h => by
@@ -263,7 +265,7 @@ theorem Pats.reach_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (
     exact Dens.reach_append P a b (Pat.reach_match p x ha h.1) (Pats.reach_match ps xs hb h.2)
 end
 
-theorem reach_fn_isStructureFree {ps : List Ty} {r : Ty} (hr : r.isStructureFree = true) (f : (Ty.fn ps r).den) : Reach P (.fn ps r) f :=
+theorem reach_fn_isStructureFree {ps : List Ty} {r : Ty} (hr : r.isStructureFree = true) (f : (Ty.fn ps r).den T) : Reach P (.fn ps r) f :=
   fun xs _ => reach_isStructureFree P r hr (f xs)
 
 theorem lookupBy_mem {κ ν : Type} (f : κ → κ → Bool) (k : κ) : (xs : List (κ × ν)) → {v : ν} → lookupBy f k xs = some v →
@@ -288,7 +290,7 @@ theorem pick_mem {α : Type} (wins : Int → Int → Bool) (key : α → Int) (x
       exact (List.mem_filter.1 hm).1
     · cases h
 
-theorem reach_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den) (hk : Reach P k key)
+theorem reach_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : Reach P k key)
     (hv : Reach P v val) (ht : ∀ e ∈ Ty.entries t, Reach P k e.1 ∧ Reach P v e.2) :
     ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), Reach P k e.1 ∧ Reach P v e.2 := by
   intro e he
@@ -304,7 +306,7 @@ theorem foldl_inv {α β : Type} (Q : β → Prop) (R : α → Prop) (f : β →
   | a :: xs, b, hx, hb => foldl_inv Q R f hf xs (f b a) (fun a' h => hx a' (List.mem_cons_of_mem _ h))
       (hf b a hb (hx a List.mem_cons_self))
 
-theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den pl args h) := by
+theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den T pl args h) := by
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
@@ -347,9 +349,9 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    change ReachAlts P _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change ReachAlts P _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
@@ -380,8 +382,8 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    change ReachAlts P _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change ReachAlts P _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
@@ -495,7 +497,7 @@ theorem BinOp.result_isStructureFree {a b c : Ty} : BinOp a b c → c.isStructur
   | .add | .sub | .mul | .div | .mod | .lt | .le | .gt | .ge | .and | .or | .concat | .eq _ | .ne _ => rfl
 
 section
-variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den)
+variable {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T)
   (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (look v))
 include hg
 
@@ -504,8 +506,8 @@ set_option linter.unusedSectionVars false
 abbrev GlobalsIn (gs : List (AnyVar G)) : Prop := ∀ x ∈ gs, ∀ s ∈ D.usesAt sitesC x.2, s ∈ P
 
 mutual
-theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.sites D, s ∈ P) → GlobalsIn P D e.globals →
-    (ρ : Ty.dens Γ) → Reaches P Γ ρ → Reach P t (e.eval D look ρ)
+theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (∀ s ∈ e.sites D, s ∈ P) → GlobalsIn P D e.globals →
+    (ρ : Ty.dens T Γ) → Reaches P Γ ρ → Reach P t (e.eval D look ρ)
   | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
   | .var v, _, _, ρ, hρ => Var.reach P v ρ hρ
   | .global v, _, hu, _, _ => hg v (hu ⟨_, v⟩ (by simp [ExprAt.globals]))
@@ -543,31 +545,31 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
       rcases h with h | ⟨i, hi, h⟩
       · exact sub_r (sub_r hs) s h
       · exact sub_r (sub_r hu) i hi s h⟩
-theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs G Γ ts) → (∀ s ∈ ExprsAt.sites D es, s ∈ P) →
-    GlobalsIn P D (ExprsAt.globals es) → (ρ : Ty.dens Γ) → Reaches P Γ ρ →
+theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs T G Γ ts) → (∀ s ∈ ExprsAt.sites D es, s ∈ P) →
+    GlobalsIn P D (ExprsAt.globals es) → (ρ : Ty.dens T Γ) → Reaches P Γ ρ →
     Reaches P ts (ExprsAt.eval D look es ρ)
   | .nil, _, _, _, _ => trivial
   | .cons e es, hs, hu, ρ, hρ =>
     ⟨ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ, ExprsAt.reach es (sub_r hs) (sub_r hu) ρ hρ⟩
-theorem ItemsAt.reach {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ s ∈ ItemsAt.sites D items, s ∈ P) →
-    GlobalsIn P D (ItemsAt.globals items) → (ρ : Ty.dens Γ) →
+theorem ItemsAt.reach {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (∀ s ∈ ItemsAt.sites D items, s ∈ P) →
+    GlobalsIn P D (ItemsAt.globals items) → (ρ : Ty.dens T Γ) →
     Reaches P Γ ρ → ∀ x ∈ ItemsAt.eval D look items ρ, Reach P t x
   | .nil, _, _, _, _, _, hx => by cases hx
   | .cons e es, hs, hu, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ
     | tail _ hx => exact ItemsAt.reach es (sub_r hs) (sub_r hu) ρ hρ x hx
-theorem PatchAt.reach {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ s ∈ PatchAt.sites D p, s ∈ P) →
-    GlobalsIn P D (PatchAt.globals p) → (ρ : Ty.dens Γ) → Reaches P Γ ρ →
-    (xs : Ty.dens ts) → Reaches P ts xs → Reaches P ts (PatchAt.eval D look p ρ xs)
+theorem PatchAt.reach {Γ ts : List Ty} : (p : Patch T G Γ ts) → (∀ s ∈ PatchAt.sites D p, s ∈ P) →
+    GlobalsIn P D (PatchAt.globals p) → (ρ : Ty.dens T Γ) → Reaches P Γ ρ →
+    (xs : Ty.dens T ts) → Reaches P ts xs → Reaches P ts (PatchAt.eval D look p ρ xs)
   | .nil, _, _, _, _, (), _ => trivial
   | .keep rest, hs, hu, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.reach rest hs hu ρ hρ xs hx.2⟩
   | .set e rest, hs, hu, ρ, hρ, (_, xs), hx =>
     ⟨ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ, PatchAt.reach rest (sub_r hs) (sub_r hu) ρ hρ xs hx.2⟩
-theorem ClausesAt.reach {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
+theorem ClausesAt.reach {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
     (∀ s ∈ ClausesAt.sites D cs, s ∈ P) → GlobalsIn P D (ClausesAt.globals cs) →
-    (ρ : Ty.dens Γ) →
-    Reaches P Γ ρ → (x : t.den) → Reach P t x →
+    (ρ : Ty.dens T Γ) →
+    Reaches P Γ ρ → (x : t.den T) → Reach P t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (ClausesAt.eval D look cs ρ x h)
   | .nil, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hs, hu, ρ, hρ, x, hx, h => by
@@ -589,7 +591,7 @@ end
 
 end
 
-theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) →
+theorem Defs.reach : {G : List Ty} → (D : Defs T G) → {t : Ty} → (v : Var G t) →
     (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (D.get v)
   | _ :: _, .snoc defs _ body, _, .here, hu => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, sitesC] at hu
@@ -599,27 +601,27 @@ theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G 
     simp only [Defs.usesAt, Defs.uses, Var.entry_there] at hu
     exact Defs.reach defs v hu
 
-theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites t p.eval :=
+theorem Program.reach {t : Ty} (p : Program T t) : Reach p.defs.sites t p.eval :=
   Defs.reach _ p.defs p.root fun s h => Defs.uses_sub sitesC p.defs _ s h
 
-theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (hu : ∀ s ∈ f.uses sitesC, s ∈ P)
+theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (hu : ∀ s ∈ f.uses sitesC, s ∈ P)
     (xs : (Ty.tuple ps).den0) : Tazuna.Ir.Reach P r (f.apply xs) := by
   simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, sitesC] at hu
   exact ExprAt.reach P f.source.defs f.source.defs.get (fun v h => Defs.reach P f.source.defs v h)
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
     (reach_isStructureFree P (.tuple f.Γ) f.source.hΓ _) _ (reach_isStructureFree P (.tuple ps) f.hps _)
 
-theorem MachineV.reach_entryAt {d e : Ty} (m : MachineV d e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
+theorem MachineV.reach_entryAt {d e : Ty} (m : MachineV T d e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
     (st : m.state.den0) (data : d.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, req.Reach P :=
   RequestFun.reach_apply P m.entry hm (.inl (data, key, st, now, ()), ())
 
-theorem ReactionV.reach_requestsAt {d e : Ty} (x : ReactionV d e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (data : d.den0)
+theorem ReactionV.reach_requestsAt {d e : Ty} (x : ReactionV T d e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (data : d.den0)
     (now : Int) : ∀ req ∈ x.requestsAt ev data now, req.Reach P :=
   RequestFun.reach_apply P x.react hx ((.inl (data, now, ()), ev, ()))
 
 end
 
-theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : StructureFreeSite Γ t)
+theorem Fun.eq_siteFn {P : List (AnySite T)} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun T t) (s : StructureFreeSite T Γ t)
     (hf : f.asSite ∈ P) (hs : s.any ∈ P) (h : f.source.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
   have he := site_eq hP hf hs h
   obtain ⟨⟨Γf, source, env⟩, ht⟩ := f
@@ -629,8 +631,8 @@ theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t 
   subst he
   exact ⟨rfl, rfl⟩
 
-theorem allShapes_inSites {O N : Type} {v : ServiceIn O N} {P : List AnySite} (hv : v.Reach P)
-    {sh : PendingShape v.event} (h : sh ∈ allShapes v) : sh.InSites P := by
+theorem allShapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} (hv : v.Reach P)
+    {sh : PendingShape T v.event} (h : sh ∈ allShapes v) : sh.InSites P := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
   have hSP : ∀ s ∈ S, s ∈ P := by
     simp only [requesterShapes, List.mem_append, List.mem_map] at hS
@@ -639,7 +641,7 @@ theorem allShapes_inSites {O N : Type} {v : ServiceIn O N} {P : List AnySite} (h
     · exact (hv.reactions x hx).used
   exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
 
-theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : PendingShape e} (ha : a.InSites P)
+theorem shape_eq {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {a b : PendingShape T e} (ha : a.InSites P)
     (hb : b.InSites P) (h : a.key = b.key) : a = b := by
   obtain ⟨⟨x, n, i, o, j, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ := a
   obtain ⟨⟨x', n', i', o', j', ens', aΓ', ans', hf'⟩, ks', rq', hks'⟩ := b
@@ -650,7 +652,7 @@ theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : Pending
       and_false] at hr <;> obtain ⟨rfl, hr⟩ := hr <;> (try subst hr) <;> exact ⟨rfl, HEq.rfl⟩
   obtain ⟨rfl, hrq⟩ := hrq
   cases eq_of_heq hrq
-  have hsite : ∀ {Γ : List Ty} {t : Ty} {s s' : StructureFreeSite Γ t}, s.any ∈ P → s'.any ∈ P → s.site = s'.site → s = s' := by
+  have hsite : ∀ {Γ : List Ty} {t : Ty} {s s' : StructureFreeSite T Γ t}, s.any ∈ P → s'.any ∈ P → s.site = s'.site → s = s' := by
     intro Γ t s s' h1 h2 h3
     have := site_eq hP h1 h2 h3
     simp only [AnySite.mk.injEq, heq_eq_eq, true_and] at this
@@ -668,9 +670,9 @@ theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : Pending
       cases hsite (s := s) (s' := s') (ha.2 ⟨Γ, s⟩ rfl) (hb.2 ⟨Γ, s'⟩ rfl) hs
       rfl
 
-theorem mem_shapes {O N : Type} {v : ServiceIn O N} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape v.event}
+theorem mem_shapes {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape T v.event}
     (h : sh ∈ allShapes v) : sh ∈ shapes v := by
-  obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape v.event => decide (a.key = b.key))
+  obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape T v.event => decide (a.key = b.key))
     (fun _ => decide_eq_true rfl) (fun _ _ e => decide_eq_true (of_decide_eq_true e).symm) h
   rw [shape_eq hP (allShapes_inSites hv h) (allShapes_inSites hv (allShapes_of_mem hy)) (of_decide_eq_true hk)]
   exact hy

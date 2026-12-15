@@ -5,10 +5,12 @@ import Tazuna.Semantics.Fire
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 open Step
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem ownCommand_isSome {n : HandleName} {i j : Ty}
     (h : ∃ x ∈ v.ownCommands, x.handle = n ∧ x.payload = i ∧ x.rejection = j) :
@@ -33,11 +35,11 @@ theorem ownQuery_isSome {n : HandleName} {i o : Ty}
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
 /-- The own request targets a fault breaks are the service's. -/
-def ReqAtomsIn (v : ServiceV) (f : Fault) : Prop :=
+def ReqAtomsIn (v : ServiceV T) (f : Fault) : Prop :=
   ∀ n, FaultTarget.ownRequest n ∈ f.atoms → FaultTarget.ownRequest n ∈ faultTargetsOf v
 
 /-- A part of a step that ends, when it faults, with a fault breaking only own request targets the service has. -/
-def ErrsIn (v : ServiceV) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → ReqAtomsIn v f
+def ErrsIn (v : ServiceV T) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → ReqAtomsIn v f
 
 theorem reqAtoms_ensures (c : String) (rs : List String) : ReqAtomsIn v (.ensures c rs) := by
   intro n hn
@@ -57,13 +59,13 @@ theorem reqAtoms_ownRequest {n : String} {rs : List String} (h : FaultTarget.own
   simp only [Fault.atoms, List.mem_singleton, FaultTarget.ownRequest.injEq] at hm
   exact hm ▸ h
 
-theorem ownRequest_command {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands) :
+theorem ownRequest_command {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_map]
     exact .inl (.inr ⟨x, hx, rfl⟩))
 
-theorem ownRequest_query {x : OwnQueryV v.data} (hx : x ∈ v.ownQueries) :
+theorem ownRequest_query {x : OwnQueryV T v.data} (hx : x ∈ v.ownQueries) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_map]
@@ -77,7 +79,7 @@ theorem errsIn_bind {α β : Type} {x : Except Fault α} {k : α → Except Faul
 
 variable [Runnable v]
 
-theorem execCommand_runs {side : Side} (a : Acc v) (x : CommandEntry v.data v.event side)
+theorem execCommand_runs {side : Side} (a : Acc v) (x : CommandEntry T v.data v.event side)
     (cx : (side.commandContext v.data x.payload).den0) : ErrsIn v (execCommand a x cx) := by
   intro f hf
   unfold execCommand at hf
@@ -88,9 +90,9 @@ theorem execCommand_runs {side : Side} (a : Acc v) (x : CommandEntry v.data v.ev
     · cases hf
   · cases hf
 
-theorem runCommand_runs (a : Acc v) {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands)
+theorem runCommand_runs (a : Acc v) {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands)
     (payload : x.payload.den0)
-    (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
+    (onResponse : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     ErrsIn v (runCommand a x payload onResponse) := by
   unfold runCommand
   split
@@ -100,9 +102,9 @@ theorem runCommand_runs (a : Acc v) {x : OwnCommandV v.data v.event} (hx : x ∈
   | accepted => intro f hf; cases hf
   | rejected => intro f hf; cases hf
 
-theorem runQuery_runs (a : Acc v) {x : OwnQueryV v.data} (hx : x ∈ v.ownQueries)
+theorem runQuery_runs (a : Acc v) {x : OwnQueryV T v.data} (hx : x ∈ v.ownQueries)
     (payload : x.payload.den0)
-    (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : ErrsIn v (runQuery a x payload onResponse) := by
+    (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) : ErrsIn v (runQuery a x payload onResponse) := by
   unfold runQuery
   split
   · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_query hx)
@@ -177,12 +179,12 @@ theorem faultTargets_cover_runnable (s : State v) (x : Input v) (f : Fault)
 end
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
   (hm : ∀ m ∈ v.machines, ∀ key st data now, ∀ req ∈ m.entryAt key st data now, ReqOk v req)
   (hr : ∀ x ∈ v.reactions, ∀ ev data now, ∀ req ∈ x.requestsAt ev data now, ReqOk v req)
 
 include hm in
-theorem enter_effOk {m : MachineV v.data v.event} (hmv : m ∈ v.machines) (data : v.data.den0) (now : Int)
+theorem enter_effOk {m : MachineV T v.data v.event} (hmv : m ∈ v.machines) (data : v.data.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m data now key st).2, ReqOk v x.2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
@@ -215,11 +217,11 @@ theorem Runnable.of_requests : Runnable v := by
 end
 
 section
-variable {s : SpecV} {P : List AnySite} {v : ServiceV} (chk : Checked P v) (hv : v ∈ s.services)
+variable {s : SpecV T} {P : List (AnySite T)} {v : ServiceV T} (chk : Checked P v) (hv : v ∈ s.services)
   (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Named s)
 
 include chk hv in
-theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV v.event)
+theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV T v.event)
     (h : Sent H v.sentHandles (.dsl .request [v.event]) req) : ReqOk v req := by
   cases req with
   | external r =>
@@ -252,13 +254,13 @@ theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req :
       obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownQuery.1 hnm
       exact ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩
 
-theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses handlesC) v.sentHandles r.1 r.2.eval :=
+theorem root_sent {r : AnyClosure T} (hr : r ∈ rootFuns v) : Sent (r.2.uses handlesC) v.sentHandles r.1 r.2.eval :=
   Closure.sent r.2 (fun _ hx => hx)
     (fun w hw _ hx => List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, List.mem_append_left _ hw, hx⟩⟩)
 
 include chk hv hnamed
 
-theorem machine_effOk {m : MachineV v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
+theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
     (data : v.data.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, ReqOk v req := by
   intro req heff
   have hr : m.entry.any ∈ rootFuns v :=
@@ -268,7 +270,7 @@ theorem machine_effOk {m : MachineV v.data v.event} (hm : m ∈ v.machines) (key
     (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using m.entry.hps) _)
   exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
-theorem reaction_effOk {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
+theorem reaction_effOk {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
     (data : v.data.den0) (now : Int) : ∀ req ∈ x.requestsAt ev data now, ReqOk v req := by
   intro req heff
   have hr : x.react.any ∈ rootFuns v :=

@@ -2,6 +2,8 @@ import Tazuna.Semantics.Step
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 /-- The written bounds by position, apart from the types they bound: `bounds`' `max_items` (none: no bound beyond the
 slots, for a layout no scope gave), the `max_items` of each named field of the data by its index, and of each named
 machine's table of instances by its name. -/
@@ -15,7 +17,7 @@ def Written.le : Option Nat → Nat → Bool
   | some n, k => decide (k ≤ n)
   | none, _ => true
 
-def BoundsV.written {d : Ty} (b : BoundsV Nat d) : Written where
+def BoundsV.written {d : Ty} (b : BoundsV T Nat d) : Written where
   maxItems := some b.maxItems
   fields := b.except.filterMap fun c => c.of.field?.map (·, c.maxItems)
   machines := b.except.filterMap fun c => match c.of with
@@ -75,15 +77,15 @@ def Written.data (w : Written) : (t : Ty) → t.den0 → Bool
 
 def Written.machine (w : Written) (name : String) : Option Nat := (w.machines.lookup name).orElse fun _ => w.maxItems
 
-def Written.instances (w : Written) {d e : Ty} : (ms : List (MachineV d e)) → Step.Machines ms → Bool
+def Written.instances (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → Step.Machines ms → Bool
   | [], .nil => true
   | m :: _, .cons insts sms => Written.le (w.machine m.name) insts.1.length &&
       insts.1.all (fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state) && w.instances _ sms
 
-def Written.state (w : Written) {v : ServiceV} (s : State v) : Bool :=
+def Written.state (w : Written) {v : ServiceV T} (s : State v) : Bool :=
   w.data v.data s.data && w.instances v.machines s.machines
 
-def Written.input (w : Written) {v : ServiceV} : Input v → Bool
+def Written.input (w : Written) {v : ServiceV T} : Input v → Bool
   | .command _ caller payload | .query _ caller payload => Ty.maxItemsOk w.maxItems _ caller && Ty.maxItemsOk w.maxItems _ payload
   | .response _ ⟨t, value⟩ => Ty.maxItemsOk w.maxItems t value
   | .event _ value => Ty.maxItemsOk w.maxItems _ value

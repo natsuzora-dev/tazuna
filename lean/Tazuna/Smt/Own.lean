@@ -2,6 +2,8 @@ import Tazuna.Smt.MachineStarts
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def isOwnT {L : Layout} {e : Ty} (K : RequestKeys L e) (t : Term (L.sort (.dsl .request [e]))) : Term .bool :=
@@ -37,20 +39,20 @@ def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .request [e]))) (S 
     Term.pickT dflt (S.map fun s => (s.flag, .eq s.place (.int k), s.request)))
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-def EOwn (L : Layout) (e : Ty) : RequestV e × Nat → List Val → Prop :=
+def EOwn (L : Layout) (e : Ty) : RequestV T e × Nat → List Val → Prop :=
   fun x vs => ∃ zx, vs = [.int (x.2 : Int), zx] ∧ RelV L (.dsl .request [e]) x.1 zx
 
-def OwnAt (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (xs : List (RequestV e × Nat)) : Prop :=
+def OwnAt (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (xs : List (RequestV T e × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm xs
 
-theorem ownAt_perm {S : List (OwnSlot L e)} {xs xs' : List (RequestV e × Nat)} (h : OwnAt M L S xs) (hp : xs.Perm xs') :
+theorem ownAt_perm {S : List (OwnSlot L e)} {xs xs' : List (RequestV T e × Nat)} (h : OwnAt M L S xs) (hp : xs.Perm xs') :
     OwnAt M L S xs' := by
   obtain ⟨sv, zs, hS, hw, hh, hz⟩ := h
   exact ⟨sv, zs, hS, hw, hh, hz.trans hp⟩
 
-theorem ownAt_append {S S' : List (OwnSlot L e)} {xs xs' : List (RequestV e × Nat)} (h : OwnAt M L S xs)
+theorem ownAt_append {S S' : List (OwnSlot L e)} {xs xs' : List (RequestV T e × Nat)} (h : OwnAt M L S xs)
     (h' : OwnAt M L S' xs') : OwnAt M L (S ++ S') (xs ++ xs') := by
   obtain ⟨sv, zs, hS, hw, hh, hp⟩ := h
   obtain ⟨sv', zs', hS', hw', hh', hp'⟩ := h'
@@ -60,7 +62,7 @@ theorem ownAt_append {S S' : List (OwnSlot L e)} {xs xs' : List (RequestV e × N
     · exact hw' p hp
   · unfold Holds2 at *; rw [occupied_append]; exact forall2_append hh hh'
 
-theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (RequestV e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0)) :
+theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (RequestV T e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0)) :
     ∀ y ∈ os, ∃ z, RelV L (.dsl .request [e]) y z := by
   intro y hy
   obtain ⟨sv, zs, -, -, hh, hp⟩ := h
@@ -70,7 +72,7 @@ theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (RequestV e)} {q0 : Nat}
   obtain ⟨vs, -, zx, -, hz⟩ := forall2_mem_left hh _ hm
   exact ⟨zx, hz⟩
 
-theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) {x : RequestV e}
+theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) {x : RequestV T e}
     {t : Term (L.sort (.dsl .request [e]))} (h : RelV L (.dsl .request [e]) x (t.denote M)) :
     (isOwnT K t).denote M = .bool (!x.isExternal) := by
   obtain ⟨_, rfl, _, rfl, _, rfl⟩ := K
@@ -96,7 +98,7 @@ theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .reque
     rw [List.any_eq_true]
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
 
-theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
+theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV T e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
     x.isExternal = true := by
   cases x with
   | external => rfl
@@ -106,7 +108,7 @@ theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV e} {z : Val} (h : R
 
 
 theorem gateOwn_rel (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) (own : Bool) :
-    (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → (reqs : List (RequestV e)) →
+    (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → (reqs : List (RequestV T e)) →
     SlotsDen M S sv → Holds2 (EBag L (.dsl .request [e])) reqs sv →
     ∃ sv', SlotsDen M (gateOwn K own S) sv' ∧
       Holds2 (EBag L (.dsl .request [e])) (reqs.filter fun x => own == !x.isExternal) sv'
@@ -142,7 +144,7 @@ theorem gateOwn_rel (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .req
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
 theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) →
-    (os : List (RequestV e)) → SlotsDen M S sv →
+    (os : List (RequestV T e)) → SlotsDen M S sv →
     Holds2 (EBag L (.dsl .request [e])) os sv → {q : Term .int} → {q0 : Nat} → q.denote M = .int q0 →
     (ownSlots S q).2.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnAt M L (ownSlots S q).1 (os.zipIdx q0)
   | [], [], os, _, hh, q, q0, hq => by
@@ -176,7 +178,7 @@ theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : L
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
 theorem queueAt_slots (dflt : Term (L.sort (.dsl .request [e]))) {k : Term .int} {K : Int} (hk : k.denote M = .int K) :
-    (S : List (OwnSlot L e)) → (sv : List (Bool × List Val)) → (zs : List (RequestV e × Nat)) →
+    (S : List (OwnSlot L e)) → (sv : List (Bool × List Val)) → (zs : List (RequestV T e × Nat)) →
     SlotsDen M (S.map OwnSlot.slot) sv → Holds2 (EOwn L e) zs sv →
     ((S.map fun s => Term.and s.flag (.eq s.place k)).any fun t => (t.denote M).toBool) =
         (zs.any fun z => (z.2 : Int) == K) ∧
@@ -228,7 +230,7 @@ theorem queueAt_slots (dflt : Term (L.sort (.dsl .request [e]))) {k : Term .int}
             exact hzx
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
-theorem queueAt_at (dflt : Term (L.sort (.dsl .request [e]))) {S : List (OwnSlot L e)} {os : List (RequestV e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0))
+theorem queueAt_at (dflt : Term (L.sort (.dsl .request [e]))) {S : List (OwnSlot L e)} {os : List (RequestV T e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0))
     {k : Int} (i : Nat) (hk : k = ((q0 + i : Nat) : Int)) :
     (queueAt dflt S k).1.denote M = .bool (decide (i < os.length)) ∧
       ∀ hi : i < os.length, RelV L (.dsl .request [e]) os[i] ((queueAt dflt S k).2.denote M) := by
@@ -266,29 +268,29 @@ theorem queueAt_at (dflt : Term (L.sort (.dsl .request [e]))) {S : List (OwnSlot
     rw [hzeq] at this
     exact this
 
-abbrev OwnRel (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (os : List (OwnRequestV e)) (q0 : Nat) : Prop :=
+abbrev OwnRel (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (os : List (OwnRequestV T e)) (q0 : Nat) : Prop :=
   OwnAt M L S ((os.map RequestV.own).zipIdx q0)
 
-theorem ownRel_coded {S : List (OwnSlot L e)} {os : List (OwnRequestV e)} {q0 : Nat} (h : OwnRel M L S os q0) :
+theorem ownRel_coded {S : List (OwnSlot L e)} {os : List (OwnRequestV T e)} {q0 : Nat} (h : OwnRel M L S os q0) :
     ∀ y ∈ os, ∃ z, RelV L (.dsl .request [e]) (RequestV.own y) z :=
   fun _ hy => ownAt_coded h _ (List.mem_map_of_mem hy)
 
-theorem ownRel_nil (q0 : Nat) : OwnRel M L [] ([] : List (OwnRequestV e)) q0 :=
+theorem ownRel_nil (q0 : Nat) : OwnRel M L [] ([] : List (OwnRequestV T e)) q0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], by simp⟩
 
-theorem ownRel_append {S S' : List (OwnSlot L e)} {os os' : List (OwnRequestV e)} {q0 : Nat} (h : OwnRel M L S os q0)
+theorem ownRel_append {S S' : List (OwnSlot L e)} {os os' : List (OwnRequestV T e)} {q0 : Nat} (h : OwnRel M L S os q0)
     (h' : OwnRel M L S' os' (q0 + os.length)) : OwnRel M L (S ++ S') (os ++ os') q0 := by
   unfold OwnRel; rw [List.map_append, List.zipIdx_append]; exact ownAt_append h (by simpa using h')
 
 theorem ownSlots_rel (S : List (Slot [L.sort (.dsl .request [e])])) (sv : List (Bool × List Val))
-    (os : List (OwnRequestV e)) (hS : SlotsDen M S sv)
+    (os : List (OwnRequestV T e)) (hS : SlotsDen M S sv)
     (hh : Holds2 (EBag L (.dsl .request [e])) (os.map RequestV.own) sv) {q : Term .int} {q0 : Nat}
     (hq : q.denote M = .int q0) :
     (ownSlots S q).2.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L (ownSlots S q).1 os q0 := by
   obtain ⟨h1, h2⟩ := ownSlots_at S sv _ hS hh hq
   exact ⟨by rw [h1]; congr 3; exact List.length_map (as := os) RequestV.own, h2⟩
 
-theorem queueAt_rel (dflt : Term (L.sort (.dsl .request [e]))) {S : List (OwnSlot L e)} {os : List (OwnRequestV e)} {q0 : Nat} (h : OwnRel M L S os q0)
+theorem queueAt_rel (dflt : Term (L.sort (.dsl .request [e]))) {S : List (OwnSlot L e)} {os : List (OwnRequestV T e)} {q0 : Nat} (h : OwnRel M L S os q0)
     {k : Int} (i : Nat) (hk : k = ((q0 + i : Nat) : Int)) :
     (queueAt dflt S k).1.denote M = .bool (decide (i < os.length)) ∧
       ∀ hi : i < os.length, RelV L (.dsl .request [e]) (RequestV.own os[i]) ((queueAt dflt S k).2.denote M) := by

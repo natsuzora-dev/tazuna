@@ -6,7 +6,9 @@ body's sites are named by its owner and distinct ranks, and no two bodies share 
 
 namespace Tazuna.Ir
 
-theorem ExprAt.sites_site {G : List Ty} (D : Defs G) {Γ : List Ty} {t : Ty} (e : Expr G Γ t) :
+variable {T : List TypeDecl}
+
+theorem ExprAt.sites_site {G : List Ty} (D : Defs T G) {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) :
     (e.sites D).map (·.source.site) = e.siteList := by
   revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => (e.sites D).map (·.source.site) = e.siteList)
@@ -16,7 +18,7 @@ theorem ExprAt.sites_site {G : List Ty} (D : Defs G) {Γ : List Ty} {t : Ty} (e 
     (motive_5 := fun _ _ _ _ _ cs => (cs.sites D).map (·.source.site) = cs.siteList)
   all_goals walk_eq ExprAt.siteList ExprsAt.siteList ItemsAt.siteList PatchAt.siteList ClausesAt.siteList
 
-theorem Defs.sites_names : {G : List Ty} → (D : Defs G) → D.sites.map (·.source.site.toSiteName) = D.siteNames
+theorem Defs.sites_names : {G : List Ty} → (D : Defs T G) → D.sites.map (·.source.site.toSiteName) = D.siteNames
   | _, .nil => rfl
   | _, .snoc defs _ body => by
     have h := congrArg (List.map SiteId.toSiteName) (ExprAt.sites_site defs body)
@@ -25,7 +27,7 @@ theorem Defs.sites_names : {G : List Ty} → (D : Defs G) → D.sites.map (·.so
     rw [Defs.sites_names defs]
     simpa [sitesC, Function.comp_def] using h
 
-theorem Program.sitesUnique {r : Ty} (p : Program r) : SitesUnique p.defs.sites := by
+theorem Program.sitesUnique {r : Ty} (p : Program T r) : SitesUnique p.defs.sites := by
   have h := p.sites
   rw [← Defs.sites_names] at h
   unfold SitesUnique

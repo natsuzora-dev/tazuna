@@ -3,10 +3,12 @@ import Tazuna.Smt.StepLike
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite} {W W' : AtomCheck}
+variable {L : Layout} {P : List (AnySite T)} {W W' : AtomCheck}
 
 theorem mapM_slots_isSome {s : SmtSort} {ss : List SmtSort} {d dt n : Nat} {x x' : Term (.dt d)} {β : Type}
     {f g : Slot (s :: ss) → Option β} (hfg : ∀ a b, (f a).isSome → (g b).isSome)
@@ -103,7 +105,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
 
 theorem validT_like {n : Nat} {inp inp' : SymInput L v (shapes v) n} (hs : inp.Same inp') (f f' : Term .int)
     {t : Term .bool} (h : inp.validT L f = .ok t) : ∃ t', inp'.validT L f' = .ok t' := by
@@ -135,7 +137,7 @@ theorem validT_like {n : Nat} {inp inp' : SymInput L v (shapes v) n} (hs : inp.S
     exact ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
 
-theorem wf_like {shs : List (PendingShape v.event)} {n : Nat} {inp inp' : SymInput L v shs n} (hs : inp.Same inp')
+theorem wf_like {shs : List (PendingShape T v.event)} {n : Nat} {inp inp' : SymInput L v shs n} (hs : inp.Same inp')
     (h : (inp.wf L).isSome) : (inp'.wf L).isSome := by
   have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)), (atomsT L .wf ty x).isSome → (atomsT L .wf ty x').isSome :=
     fun ty x x' => atomsT_like (W := .wf) (W' := .wf) rfl ty x x'
@@ -164,14 +166,14 @@ theorem wf_like {shs : List (PendingShape v.event)} {n : Nat} {inp inp' : SymInp
   case clock.clock => rfl
   case timer.timer => subst hs; exact at_ok _ _ _ h
 
-theorem SymInput.tys_same {shs : List (PendingShape v.event)} {n : Nat} {inp inp' : SymInput L v shs n}
+theorem SymInput.tys_same {shs : List (PendingShape T v.event)} {n : Nat} {inp inp' : SymInput L v shs n}
     (hs : inp.Same inp') : inp.tys = inp'.tys := by
   cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
   case response.response => obtain ⟨rfl, rfl⟩ := hs; rfl
   case clock.clock => rfl
   all_goals subst hs; rfl
 
-theorem PickKind.inputs_same {shs : List (PendingShape v.event)} {n : Nat} {r : Bool} {k : PickKind v}
+theorem PickKind.inputs_same {shs : List (PendingShape T v.event)} {n : Nat} {r : Bool} {k : PickKind v}
     {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n r) (b b' : Nat) : (f b).Same (f b') := by
   cases k <;> simp only [PickKind.inputs, List.mem_singleton] at hf
   case response =>
@@ -186,7 +188,7 @@ theorem PickKind.inputs_same {shs : List (PendingShape v.event)} {n : Nat} {r : 
     · cases hf
   all_goals subst hf; first | exact rfl | trivial
 
-theorem PickKind.inputs_mono {shs : List (PendingShape v.event)} {n : Nat} {r : Bool} {k : PickKind v}
+theorem PickKind.inputs_mono {shs : List (PendingShape T v.event)} {n : Nat} {r : Bool} {k : PickKind v}
     {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n r) : f ∈ k.inputs shs n true := by
   cases k <;> simp only [PickKind.inputs] at hf ⊢
   case response =>
@@ -215,7 +217,7 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
 
 theorem unrollOne_gaps {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
     {shown shown' : List (Term .bool × Term (L.sort .id))} {i b : Nat}

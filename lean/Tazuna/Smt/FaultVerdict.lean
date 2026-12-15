@@ -2,6 +2,8 @@ import Tazuna.Smt.Reached
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 inductive Status where
@@ -35,7 +37,7 @@ def faultVerdict (g : FaultTarget) (fits : Bool) (ks : List KindStatus) : FaultV
   else .withinBounds
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
 
 def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v shs n)) : Prop :=
   (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L q.ask) ∧
@@ -43,13 +45,13 @@ def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v shs 
 
 end
 
-def StatusesRead (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+def StatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) (ks : List (SymInput L v (shapes v) senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∃ gs qs, questions L P v senv coded p.1 = .ok (gs, qs) ∧ p.2.Reads L qs
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
   {coded : StateCoded L v}
 
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}

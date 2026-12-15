@@ -3,6 +3,8 @@ import Tazuna.Smt.Unsat
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def guardIds {L : Layout} (g : Term .bool) (ps : List (Term .bool × Term (L.sort .id))) : List (Term .bool × Term (L.sort .id)) := ps.map fun p => (andT g p.1, p.2)
@@ -51,7 +53,7 @@ def knownT (shown : List (Term .bool × Term (L.sort .id))) (t : Ty) (x : Term (
 end
 
 mutual
-def idsV : (t : Ty) → t.den → List IdV
+def idsV : (t : Ty) → t.den T → List IdV
   | .id, x => [x]
   | .list t, xs => xs.flatMap (idsV t)
   | .bag t, xs => xs.flatMap (idsV t)
@@ -59,34 +61,34 @@ def idsV : (t : Ty) → t.den → List IdV
   | .tuple ts, x => idsVs ts x
   | .adt _ _ vs, x => idsAltsV vs x
   | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => []
-def idsVs : (ts : List Ty) → Ty.dens ts → List IdV
+def idsVs : (ts : List Ty) → Ty.dens T ts → List IdV
   | [], _ => []
   | t :: ts, (x, xs) => idsV t x ++ idsVs ts xs
-def idsAltsV : (vs : List (Alt Ty)) → Ty.alts vs → List IdV
+def idsAltsV : (vs : List (Alt Ty)) → Ty.alts T vs → List IdV
   | [], x => nomatch x
   | ⟨_, fs⟩ :: _, .inl x => idsFieldVs fs x
   | _ :: vs, .inr y => idsAltsV vs y
-def idsFieldVs : (ts : List (Field Ty)) → Ty.fdens ts → List IdV
+def idsFieldVs : (ts : List (Field Ty)) → Ty.fdens T ts → List IdV
   | [], _ => []
   | ⟨_, t⟩ :: ts, (x, xs) => idsV t x ++ idsFieldVs ts xs
 end
 
-theorem idsFieldVs_toDens : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+theorem idsFieldVs_toDens : (fs : List (Field Ty)) → (x : Ty.fdens T fs) →
     idsFieldVs fs x = idsVs (fs.map Field.ty) (Fields.toDens x)
   | [], _ => rfl
   | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (idsFieldVs_toDens fs xs)
 
 def IdsExact (M : SolverModel) (L : Layout) (ps : List (Term .bool × Term (L.sort .id))) (l : List IdV) : Prop :=
-  (∀ p ∈ ps, Holds M p.1 → ∃ i ∈ l, RelV L .id i (p.2.denote M)) ∧
-    ∀ i ∈ l, ∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)
+  (∀ p ∈ ps, Holds M p.1 → ∃ i ∈ l, RelV (T := T) L .id i (p.2.denote M)) ∧
+    ∀ i ∈ l, ∃ p ∈ ps, Holds M p.1 ∧ RelV (T := T) L .id i (p.2.denote M)
 
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem IdsExact.nil : IdsExact M L [] [] := ⟨nofun, nofun⟩
+theorem IdsExact.nil : IdsExact (T := T) M L [] [] := ⟨nofun, nofun⟩
 
-theorem IdsExact.append {ps qs : List (Term .bool × Term (L.sort .id))} {l m : List IdV} (h : IdsExact M L ps l) (h' : IdsExact M L qs m) :
-    IdsExact M L (ps ++ qs) (l ++ m) := by
+theorem IdsExact.append {ps qs : List (Term .bool × Term (L.sort .id))} {l m : List IdV} (h : IdsExact (T := T) M L ps l) (h' : IdsExact (T := T) M L qs m) :
+    IdsExact (T := T) M L (ps ++ qs) (l ++ m) := by
   refine ⟨fun p hp hc => ?_, fun i hi => ?_⟩
   · rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨i, hi, e⟩ := h.1 p hp hc; exact ⟨i, List.mem_append_left _ hi, e⟩
@@ -95,12 +97,12 @@ theorem IdsExact.append {ps qs : List (Term .bool × Term (L.sort .id))} {l m : 
     · obtain ⟨p, hp, e⟩ := h.2 i hi; exact ⟨p, List.mem_append_left _ hp, e⟩
     · obtain ⟨p, hp, e⟩ := h'.2 i hi; exact ⟨p, List.mem_append_right _ hp, e⟩
 
-theorem IdsExact.congr {ps : List (Term .bool × Term (L.sort .id))} {l m : List IdV} (h : IdsExact M L ps l) (e : ∀ i, i ∈ l ↔ i ∈ m) :
-    IdsExact M L ps m :=
+theorem IdsExact.congr {ps : List (Term .bool × Term (L.sort .id))} {l m : List IdV} (h : IdsExact (T := T) M L ps l) (e : ∀ i, i ∈ l ↔ i ∈ m) :
+    IdsExact (T := T) M L ps m :=
   ⟨fun p hp hc => let ⟨i, hi, h1⟩ := h.1 p hp hc; ⟨i, (e i).1 hi, h1⟩, fun i hi => h.2 i ((e i).2 hi)⟩
 
-theorem IdsExact.guard {g : Term .bool} {ps : List (Term .bool × Term (L.sort .id))} {l : List IdV} (hg : Holds M g) (h : IdsExact M L ps l) :
-    IdsExact M L (guardIds g ps) l := by
+theorem IdsExact.guard {g : Term .bool} {ps : List (Term .bool × Term (L.sort .id))} {l : List IdV} (hg : Holds M g) (h : IdsExact (T := T) M L ps l) :
+    IdsExact (T := T) M L (guardIds g ps) l := by
   refine ⟨fun p hp hc => ?_, fun i hi => ?_⟩
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
     exact h.1 q hq ((holds_andT _ _).1 hc).2
@@ -108,25 +110,25 @@ theorem IdsExact.guard {g : Term .bool} {ps : List (Term .bool × Term (L.sort .
     exact ⟨_, List.mem_map_of_mem hq, (holds_andT _ _).2 ⟨hg, hc⟩, e⟩
 
 theorem IdsExact.guard_neg {g : Term .bool} (hg : ¬ Holds M g) (ps : List (Term .bool × Term (L.sort .id))) :
-    IdsExact M L (guardIds g ps) [] := by
+    IdsExact (T := T) M L (guardIds g ps) [] := by
   refine ⟨fun p hp hc => ?_, nofun⟩
   obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp
   exact absurd ((holds_andT _ _).1 hc).1 hg
 
-theorem relV_id_inj {i j : IdV} {w : Val} (h : RelV L .id i w) (h' : RelV L .id j w) : i = j := by
+theorem relV_id_inj {i j : IdV} {w : Val} (h : RelV (T := T) L .id i w) (h' : RelV (T := T) L .id j w) : i = j := by
   obtain ⟨d, n, hf, e⟩ := h
   obtain ⟨d', n', hf', e'⟩ := h'
   obtain ⟨rfl, -⟩ : d = d' ∧ n = n' := by simpa using hf.symm.trans hf'
   exact idVal_inj (e.symm.trans e')
 
-theorem IdsExact.held {ps : List (Term .bool × Term (L.sort .id))} {l : List IdV} (h : IdsExact M L ps l) (i : IdV) :
-    (∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)) ↔ i ∈ l :=
+theorem IdsExact.held {ps : List (Term .bool × Term (L.sort .id))} {l : List IdV} (h : IdsExact (T := T) M L ps l) (i : IdV) :
+    (∃ p ∈ ps, Holds M p.1 ∧ RelV (T := T) L .id i (p.2.denote M)) ↔ i ∈ l :=
   ⟨fun ⟨p, hp, hc, e⟩ => let ⟨_, hj, e'⟩ := h.1 p hp hc; relV_id_inj e e' ▸ hj, h.2 i⟩
 
 theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Term .bool × Term (L.sort .id))} {E : α → List Val → Prop}
-    {f : α → List IdV} (hg : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → IdsExact M L (g xs) (f y)) :
+    {f : α → List IdV} (hg : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → IdsExact (T := T) M L (g xs) (f y)) :
     (S : List (Slot ss)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
-    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (g sl.2)) (ys.flatMap f)
+    IdsExact (T := T) M L (S.flatMap fun sl => guardIds sl.1 (g sl.2)) (ys.flatMap f)
   | [], [], _, ys, hy => by
     cases ys with
     | nil => exact .nil
@@ -147,7 +149,7 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Te
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 theorem idsAlts_none {d' j : Nat} {x : Term (.dt d')} {vals : List Val} (hx : x.denote M = .ctor d' j vals) :
-    (k : Nat) → j < k → (vs : List (Alt Ty)) → IdsExact M L (idsAlts L d' k vs x) []
+    (k : Nat) → j < k → (vs : List (Alt Ty)) → IdsExact (T := T) M L (idsAlts L d' k vs x) []
   | _, _, [] => .nil
   | k, hk, ⟨_, fs⟩ :: vs => by
     have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k x)
@@ -165,8 +167,8 @@ theorem mem_flatMap_map {α β γ : Type} {g : α → List γ} {h : β → List 
   exact ⟨fun ⟨a, ha, hc⟩ => ⟨f a, ⟨a, ha, rfl⟩, (e a).1 hc⟩, fun ⟨_, ⟨a, ha, rfl⟩, hc⟩ => ⟨a, ha, (e a).2 hc⟩⟩
 
 mutual
-theorem ids_exact : (t : Ty) → (x : Term (L.sort t)) → {v : t.den} → RelV L t v (x.denote M) →
-    IdsExact M L (idsT L t x) (idsV t v)
+theorem ids_exact : (t : Ty) → (x : Term (L.sort t)) → {v : t.den T} → RelV L t v (x.denote M) →
+    IdsExact (T := T) M L (idsT L t x) (idsV t v)
   | .id, x, v, hx => by
     refine ⟨fun p hp _ => ?_, fun i hi => ?_⟩
     · simp only [idsT, List.mem_singleton] at hp; subst hp
@@ -213,8 +215,8 @@ theorem ids_exact : (t : Ty) → (x : Term (L.sort t)) → {v : t.den} → RelV 
       (slotsOf_den _ dt [L.sort k, L.sort w] x sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
   | .fn .., _, _, hx | .param _, _, _, hx => hx.elim
 theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : Term (.dt d')) →
-    (vs : List Val) → x.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.dens ts} → RelVs L ts v (vs.drop j) →
-    IdsExact M L (idsFields L d' k ts x j) (idsVs ts v)
+    (vs : List Val) → x.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.dens T ts} → RelVs L ts v (vs.drop j) →
+    IdsExact (T := T) M L (idsFields L d' k ts x j) (idsVs ts v)
   | [], _, _, _, _, _, _ => by simpa [idsFields, idsVs] using IdsExact.nil
   | t :: ts, x, vs, hx, j, (v, vr), ⟨w, ws, hdr, hw, hws⟩ => by
     have hj : vs[j]? = some w := by
@@ -224,7 +226,7 @@ theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : Term (.dt d')) �
     simp only [idsFields, idsVs]
     exact (ids_exact t _ (hsel ▸ hw)).append (idsFields_exact d' k ts x vs hx (j + 1) (hj1 ▸ hws))
 theorem idsAlts_exact (d' : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
-    (x : Term (.dt d')) → {v : Ty.alts vs} → RelAlts L d' k vs v (x.denote M) → IdsExact M L (idsAlts L d' k vs x) (idsAltsV vs v)
+    (x : Term (.dt d')) → {v : Ty.alts T vs} → RelAlts L d' k vs v (x.denote M) → IdsExact (T := T) M L (idsAlts L d' k vs x) (idsAltsV vs v)
   | k, ⟨_, fs⟩ :: vs, x, .inl v, ⟨vals, hx, hvs⟩ => by
     have h := (IdsExact.guard (g := Term.is d' k x) (by simp [Holds, Term.denote, hx, Val.toBool])
       (idsVariant_exact d' k fs x vals hx 0 (by simpa using hvs))).append
@@ -237,8 +239,8 @@ theorem idsAlts_exact (d' : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
       (idsAlts_exact d' (k + 1) vs x hv)
     simpa [idsAlts, idsAltsV] using h
 theorem idsVariant_exact (d' k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d')) →
-    (vs : List Val) → x.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.fdens ts} → RelFieldsV L ts v (vs.drop j) →
-    IdsExact M L (idsVariant L d' k ts x j) (idsFieldVs ts v)
+    (vs : List Val) → x.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.fdens T ts} → RelFieldsV L ts v (vs.drop j) →
+    IdsExact (T := T) M L (idsVariant L d' k ts x j) (idsFieldVs ts v)
   | [], _, _, _, _, _, _ => by simpa [idsVariant, idsFieldVs] using IdsExact.nil
   | ⟨_, t⟩ :: ts, x, vs, hx, j, (v, vr), ⟨w, ws, hdr, hw, hws⟩ => by
     have hj : vs[j]? = some w := by
@@ -252,10 +254,8 @@ end
 end
 
 section
-variable (T : List TypeDecl)
-
 mutual
-theorem idsOf_up : (t : Ty) → (h : t.isStructureFree = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf t x ↔ i ∈ idsV t (Ty.up t h x))
+theorem idsOf_up : (t : Ty) → (h : t.isStructureFree = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf t x ↔ i ∈ idsV (T := T) t (Ty.up t h x))
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, i => by
     have ht : t.isStructureFree = true := h
@@ -278,7 +278,7 @@ theorem idsOf_up : (t : Ty) → (h : t.isStructureFree = true) → (x : t.den0) 
   | .fn .., _, _, _ | .dsl .., _, _, _ => by simp [Ir.idsOf, idsV]
 termination_by t => sizeOf t
 theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (x : (Ty.tuple ts).den0) →
-    ∀ i, (i ∈ Ir.idsOfs ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
+    ∀ i, (i ∈ Ir.idsOfs ts x ↔ i ∈ idsVs (T := T) ts (Ty.up (.tuple ts) h x))
   | [], _, (), _ => by simp [Ir.idsOfs, idsVs]
   | t :: ts, h, x, i => by
     have ht : t.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
@@ -289,7 +289,7 @@ theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true
     exact or_congr (idsOf_up t ht a i) (idsOfs_up ts hts b i)
 termination_by ts => sizeOf ts
 theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isStructureFree = true) →
-    (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
+    (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts vs x ↔ i ∈ idsAltsV (T := T) vs (Ty.up _ h x))
   | [], _, x, _ => nomatch x
   | ⟨_, fs⟩ :: vs, h, .inl x, i => by
     have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
@@ -308,7 +308,7 @@ decreasing_by all_goals first
   | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
-theorem idsOf_down {t : Ty} (h : t.isStructureFree = true) (x : t.den) (i : IdV) :
+theorem idsOf_down {t : Ty} (h : t.isStructureFree = true) (x : t.den T) (i : IdV) :
     i ∈ Ir.idsOf t (Ty.down t h x) ↔ i ∈ idsV t x := by
   rw [idsOf_up t h, Ty.up_down]
 
@@ -317,16 +317,16 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem knownT_iff {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen) {t : Ty}
-    {x : Term (L.sort t)} {v : t.den} (hv : RelV L t v (x.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
+theorem knownT_iff {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact (T := T) M L shown seen) {t : Ty}
+    {x : Term (L.sort t)} {v : t.den T} (hv : RelV L t v (x.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
   have hx := ids_exact t x hv
   unfold knownT
   split
   · rename_i d nd hd
-    have hid : ∀ i w, RelV L .id i w → w = idVal d i := fun i w ⟨d', n', hf, e⟩ => by
+    have hid : ∀ i w, RelV (T := T) L .id i w → w = idVal d i := fun i w ⟨d', n', hf, e⟩ => by
       obtain ⟨rfl, -⟩ : d = d' ∧ nd = n' := by simpa using hd.symm.trans hf
       exact e
-    have his : ∀ i : IdV, ∀ y : Term (L.sort .id), RelV L .id i (y.denote M) → (Holds M (.is (L.dtOf .id) 0 y) ↔ ∃ c n, i = .fresh c n) :=
+    have his : ∀ i : IdV, ∀ y : Term (L.sort .id), RelV (T := T) L .id i (y.denote M) → (Holds M (.is (L.dtOf .id) 0 y) ↔ ∃ c n, i = .fresh c n) :=
       fun i y hy => by cases i <;> simp [Holds, Term.denote, hid _ _ hy, idVal, Val.toBool, Layout.dtOf_eq hd]
     have hany : ∀ y : Term (L.sort .id), Holds M (anyT (shown.map fun q => andT q.1 (.eq q.2 y))) ↔
         ∃ q ∈ shown, Holds M q.1 ∧ q.2.denote M = y.denote M := fun y => by

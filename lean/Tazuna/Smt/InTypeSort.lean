@@ -2,6 +2,8 @@ import Tazuna.Smt.Wf
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def InTypeSort (L : Layout) (t : Ty) (w : Val) : Prop :=
@@ -238,7 +240,7 @@ theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (
   · cases h
 
 mutual
-theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isStructureFree = true → (x : t.den) → (w : Val) →
+theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isStructureFree = true → (x : t.den T) → (w : Val) →
     embedV L t x = some w → (σ : SmtSort) → L.sort? t = some σ → Val.InSort dts σ w
   | .int, _, x, w, h, σ, hs | .point _, _, x, w, h, σ, hs | .span, _, x, w, h, σ, hs => by
     simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
@@ -342,7 +344,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isStructur
       exact ⟨embedV_inSort hd k hx.1 _ a ha sk hsk, embedV_inSort hd v hx.2 _ b hb sv' hsv', trivial⟩
     · rw [hz]; exact ⟨intoSort_inSort hd k hx.1 _ sk hsk, intoSort_inSort hd v hx.2 _ sv' hsv', trivial⟩
   | .fn .., _, _, w, h, _, _ | .param _, _, _, w, h, _, _ => by simp [embedV] at h
-theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isStructureFrees ts = true → (x : Ty.dens ts) →
+theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isStructureFrees ts = true → (x : Ty.dens T ts) →
     (vals : List Val) → embedVs L ts x = some vals → (ss : List SmtSort) → ts.mapM L.sort? = some ss →
     Val.InSorts dts ss vals
   | [], _, _, vals, h, ss, hs => by
@@ -358,7 +360,7 @@ theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.i
     obtain ⟨as, has, rfl⟩ := map_some.1 h
     exact ⟨embedV_inSort hd t hx.1 x a ha s hs1, embedVs_inSorts hd ts hx.2 xs as has ss' hss⟩
 theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
-    Ty.isStructureFreess vs = true → (x : Ty.alts vs) → (w : Val) → embedAlts L d k vs x = some w →
+    Ty.isStructureFreess vs = true → (x : Ty.alts T vs) → (w : Val) → embedAlts L d k vs x = some w →
     (fss : List (List SmtSort)) → vs.mapM (·.tys.mapM L.sort?) = some fss →
     ∃ j vals ss, w = .ctor d (k + j) vals ∧ fss[j]? = some ss ∧ Val.InSorts dts ss vals
   | k, ⟨_, fs⟩ :: _, hx, .inl x, w, h, fss, hf => by
@@ -377,7 +379,7 @@ theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) �
     simp only [embedAlts] at h
     obtain ⟨j, vals, ss, rfl, hss, hin⟩ := embedAlts_inSort hd d (k + 1) vs hx.2 y w h fss' hfss
     exact ⟨j + 1, vals, ss, by rw [Nat.add_assoc, Nat.add_comm 1 j], hss, hin⟩
-theorem embedFields_inSorts (hd : L.datatypes? = some dts) : (ts : List (Field Ty)) → Ty.isStructureFreeFields ts = true → (x : Ty.fdens ts) →
+theorem embedFields_inSorts (hd : L.datatypes? = some dts) : (ts : List (Field Ty)) → Ty.isStructureFreeFields ts = true → (x : Ty.fdens T ts) →
     (vals : List Val) → embedFields L ts x = some vals → (ss : List SmtSort) → (ts.map Field.ty).mapM L.sort? = some ss →
     Val.InSorts dts ss vals
   | [], _, _, vals, h, ss, hs => by
@@ -394,7 +396,7 @@ theorem embedFields_inSorts (hd : L.datatypes? = some dts) : (ts : List (Field T
     exact ⟨embedV_inSort hd t hx.1 x a ha s hs1, embedFields_inSorts hd ts hx.2 xs as has ss' hss⟩
 end
 
-theorem embedV_inTypeSort {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : InTypeSort L t w :=
+theorem embedV_inTypeSort {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : InTypeSort L t w :=
   fun hx _ σ hd hs => embedV_inSort hd t hx x w h σ hs
 
 theorem fixSlots_map (fix : List Val → List Val) (dt : Nat) : (sv : List (Bool × List Val)) →

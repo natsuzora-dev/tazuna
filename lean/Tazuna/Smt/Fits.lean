@@ -2,35 +2,37 @@ import Tazuna.Semantics.Eval
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 mutual
-def Fitting : Ty → Type
-  | .fn ps r => Ty.dens ps → Fittings ps → Prop × Fitting r
+def Fitting (T : List Ir.TypeDecl) : Ty → Type
+  | .fn ps r => Ty.dens T ps → Fittings T ps → Prop × Fitting T r
   | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Unit
-def Fittings : List Ty → Type
+def Fittings (T : List Ir.TypeDecl) : List Ty → Type
   | [] => Unit
-  | t :: ts => Fitting t × Fittings ts
+  | t :: ts => Fitting T t × Fittings T ts
 end
 
 mutual
-def Fitting.dflt : (t : Ty) → Fitting t
+def Fitting.dflt : (t : Ty) → Fitting T t
   | .fn _ r => fun _ _ => (True, Fitting.dflt r)
   | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => ()
-def Fittings.dflt : (ts : List Ty) → Fittings ts
+def Fittings.dflt : (ts : List Ty) → Fittings T ts
   | [] => ()
   | t :: ts => (Fitting.dflt t, Fittings.dflt ts)
 end
 
-def Fittings.append : {a b : List Ty} → Fittings a → Fittings b → Fittings (a ++ b)
+def Fittings.append : {a b : List Ty} → Fittings T a → Fittings T b → Fittings T (a ++ b)
   | [], _, (), ys => ys
   | _ :: _, _, (x, xs), ys => (x, Fittings.append xs ys)
 
-def _root_.Tazuna.Ir.Var.ft : {Γ : List Ty} → {t : Ty} → Var Γ t → Fittings Γ → Fitting t
+def _root_.Tazuna.Ir.Var.ft : {Γ : List Ty} → {t : Ty} → Var Γ t → Fittings T Γ → Fitting T t
   | _ :: _, _, .here, (x, _) => x
   | _ :: _, _, .there v, (_, xs) => v.ft xs
 
-def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat t Δ → Fitting t → Fittings Δ
+def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat T t Δ → Fitting T t → Fittings T Δ
   | _, .bind, x => (x, ())
   | _, .as p, x => Fittings.append (p.fts x) (x, ())
   | Δ, _, _ => Fittings.dflt Δ
@@ -44,7 +46,7 @@ def insertsFit {k v : Carrier} (n : Nat) : List (k.1 × v.1 × Unit) → (Carrie
 section
 variable (S : Ty → Nat)
 
-def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args = true → Fitting (p.ty.inst args)
+def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args = true → Fitting T (p.ty.inst args)
   | .bagFromList, args, _ => fun (xs, ()) _ => (xs.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagInsert, args, _ => fun (xs, _, ()) _ => (xs.length + 1 ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagFilter, _, _ | .bagCount, _, _ | .bagSum, _, _ | .bagAny, _, _ | .bagAll, _, _ | .bagMinBy, _, _
@@ -64,15 +66,15 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args =
     (insertsFit (S (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs Builtin.tableEmpty, ())
   | .require, _, _ => fun (holds, _, _, ()) (_, _, fn, ()) => (if Ty.toBool holds then (fn () ()).1 else True, ())
   | .tableLookup, args, _ => fun (t, k, _, _, ()) (_, _, _, fn, ()) =>
-    (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
       | .some v => (fn (v, ()) (Fitting.dflt _, ())).1
       | .none => True, ())
   | p, args, _ => Fitting.dflt (p.ty.inst args)
 
-variable {G : List Ty} (D : Defs G) (look : {t : Ty} → Var G t → t.den) (gf : {t : Ty} → Var G t → Prop × Fitting t)
+variable {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T) (gf : {t : Ty} → Var G t → Prop × Fitting T t)
 
 mutual
-def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fittings Γ → Prop × Fitting t
+def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr T G Γ t → Ty.dens T Γ → Fittings T Γ → Prop × Fitting T t
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, Fitting.dflt _)
   | .var v, _, φ => (True, v.ft φ)
   | .global v, _, _ => gf v
@@ -90,22 +92,22 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fitting
     let x := ExprAt.eval D look e ρ
     let b := ClausesAt.fits cs ρ φ x (ExprAt.fits e ρ φ).2 (hc.sound x)
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
-  | @ExprAt.list _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D look items ρ).length ≤ S (.list u), ())
+  | @ExprAt.list _ _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D look items ρ).length ≤ S (.list u), ())
   | .bin _ l r _, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, Fitting.dflt _)
   | .prim p args h _, _, _ => (True, p.fits S args h)
   | .closeRequest .., _, _ => (True, Fitting.dflt _)
-def ExprsAt.fits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Fittings Γ → Prop × Fittings ts
+def ExprsAt.fits {Γ : List Ty} {ts : List Ty} : Exprs T G Γ ts → Ty.dens T Γ → Fittings T Γ → Prop × Fittings T ts
   | .nil, _, _ => (True, ())
   | .cons e es, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ (ExprsAt.fits es ρ φ).1, ((ExprAt.fits e ρ φ).2, (ExprsAt.fits es ρ φ).2))
-def ItemsAt.fits {Γ : List Ty} {t : Ty} : Items G Γ t → Ty.dens Γ → Fittings Γ → Prop
+def ItemsAt.fits {Γ : List Ty} {t : Ty} : Items T G Γ t → Ty.dens T Γ → Fittings T Γ → Prop
   | .nil, _, _ => True
   | .cons e es, ρ, φ => (ExprAt.fits e ρ φ).1 ∧ ItemsAt.fits es ρ φ
-def PatchAt.fits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → Fittings Γ → Prop
+def PatchAt.fits {Γ : List Ty} {ts : List Ty} : Patch T G Γ ts → Ty.dens T Γ → Fittings T Γ → Prop
   | .nil, _, _ => True
   | .keep rest, ρ, φ => PatchAt.fits rest ρ φ
   | .set e rest, ρ, φ => (ExprAt.fits e ρ φ).1 ∧ PatchAt.fits rest ρ φ
-def ClausesAt.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → Fittings Γ → (x : t.den) →
-    Fitting t → (∃ s ∈ sh, Shape.Matches t s x) → Prop × Fitting r
+def ClausesAt.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → Ty.dens T Γ → Fittings T Γ → (x : t.den T) →
+    Fitting T t → (∃ s ∈ sh, Shape.Matches t s x) → Prop × Fitting T r
   | .nil, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, φ, x, fx, h =>
     match hm : p.match x with
@@ -126,11 +128,11 @@ end
 
 end
 
-def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → {t : Ty} → Var G t → Prop × Fitting t
+def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs T G → {t : Ty} → Var G t → Prop × Fitting T t
   | _ :: _, .snoc defs _ body, _, .here => ExprAt.fits S defs defs.get (defs.fits S) body () ()
   | _ :: _, .snoc defs _ _, _, .there v => defs.fits S v
 
-def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure t) : Prop × Fitting t :=
+def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure T t) : Prop × Fitting T t :=
   ExprAt.fits S f.source.defs f.source.defs.get (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
     (Fittings.dflt _)
 

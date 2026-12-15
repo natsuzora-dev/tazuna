@@ -4,6 +4,8 @@ import Tazuna.Semantics.Value
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 namespace Builtin
 
 inductive PickFailure where
@@ -53,12 +55,12 @@ end Builtin
 
 open Builtin
 
-def Ty.ok {a e : Ty} (x : a.den) : (Ty.result a e).den := .inl (x, ())
-def Ty.error {a e : Ty} (x : e.den) : (Ty.result a e).den := .inr (.inl (x, ()))
-def Ty.some {a : Ty} (x : a.den) : (Ty.option a).den := .inl (x, ())
-def Ty.none {a : Ty} : (Ty.option a).den := .inr (.inl ())
+def Ty.ok {a e : Ty} (x : a.den T) : (Ty.result a e).den T := .inl (x, ())
+def Ty.error {a e : Ty} (x : e.den T) : (Ty.result a e).den T := .inr (.inl (x, ()))
+def Ty.some {a : Ty} (x : a.den T) : (Ty.option a).den T := .inl (x, ())
+def Ty.none {a : Ty} : (Ty.option a).den T := .inr (.inl ())
 
-def Ty.ofPick {a : Ty} : Except PickFailure a.den → (Ty.result a .pickError).den
+def Ty.ofPick {a : Ty} : Except PickFailure (a.den T) → (Ty.result a .pickError).den T
   | .ok x => Ty.ok x
   | .error .empty => Ty.error (e := .pickError) (.inl ())
   | .error .tie => Ty.error (e := .pickError) (.inr (.inl ()))
@@ -110,14 +112,14 @@ theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k 
   simpa [Ty.inst, List.getElem?_eq_getElem hk] using hc k (by simp [hp])
 
 abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) (t : Ty) (ht : t.isStructureFree = true := by rfl)
-    (x : (t.inst args).den) : (t.inst args).den0 :=
+    (x : (t.inst args).den T) : (t.inst args).den0 :=
   Ty.down _ (Ty.isStructureFree_inst h t ht) x
 
 abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) (k : Nat) (x : ((Ty.param k).inst args).den0) :
-    ((Ty.param k).inst args).den :=
+    ((Ty.param k).inst args).den T :=
   Ty.up _ (Ty.isStructureFree_inst h (.param k) rfl) x
 
-def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
+def Ty.toOption {t : Ty} : (Ty.option t).den T → Option (t.den T)
   | .inl (x, ()) => Option.some x
   | .inr _ => Option.none
 
@@ -134,8 +136,8 @@ theorem topicOwner_mem {topics : List (String × HandleName × Ty)} {name : Hand
   obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 hs
   exact List.mem_of_find?_eq_some hf
 
-theorem resolve_topicsDeclared (services : List ServiceDecl) (externals : List ExternalV)
-    (declared : List (String × ExternalDeclaredV)) :
+theorem resolve_topicsDeclared (services : List (ServiceDecl T)) (externals : List (ExternalV T))
+    (declared : List (String × (ExternalDeclaredV T))) :
     let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
     let vs := services.map (·.resolve declared (topicOwner topics))
     ∀ v ∈ vs, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
@@ -148,7 +150,7 @@ theorem resolve_topicsDeclared (services : List ServiceDecl) (externals : List E
   rw [hvs]
   exact topicOwner_mem ho
 
-def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true → (p.ty.inst args).den
+def Prim.den (T : List TypeDecl) : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true → (p.ty.inst args).den T
   | .length, _, _, _ => fun (s, ()) => Gleam.length s.1
   | .bagFromList, _, _, _ => fun (xs, ()) => xs
   | .bagInsert, _, _, _ => fun (xs, x, ()) => x :: xs
@@ -159,14 +161,14 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .bagSum, _, _, _ => fun (xs, f, ()) => sumBy (fun x => f (x, ())) xs
   | .bagAny, _, _, _ => fun (xs, f, ()) => Ty.ofBool (xs.any fun x => Ty.toBool (f (x, ())))
   | .bagAll, _, _, _ => fun (xs, f, ()) => Ty.ofBool (xs.all fun x => Ty.toBool (f (x, ())))
-  | .bagContains, _, args, _ => fun (xs, x, ()) => Ty.ofBool (xs.any (Ty.deq ((Ty.param 0).inst args) x))
+  | .bagContains, _, args, _ => fun (xs, x, ()) => Ty.ofBool (xs.any (Ty.deq T ((Ty.param 0).inst args) x))
   | .bagMinBy, _, _, _ => fun (xs, f, ()) => Ty.ofPick (pick (· < ·) (fun x => f (x, ())) xs)
   | .bagMaxBy, _, _, _ => fun (xs, f, ()) => Ty.ofPick (pick (· > ·) (fun x => f (x, ())) xs)
   | .tableNew, _, _, _ => fun () => Builtin.tableEmpty
   | .tableFromList, _, _, _ => fun (pairs, ()) => pairs.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) tableEmpty
   | .tableInsert, _, _, _ => fun (t, k, v, ()) => Builtin.tableInsert k v t
   | .tableRemove, _, _, _ => fun (t, k, ()) => Builtin.tableRemove k t
-  | .tableGet, _, args, _ => fun (t, k, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+  | .tableGet, _, args, _ => fun (t, k, ()) => match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | .some v => Ty.ok v
     | .none => Ty.error (e := Ty.nil) (.inl ())
   | .tableSize, _, _, _ => fun (t, ()) => (t.1.length : Int)
@@ -192,8 +194,8 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .require, _, _, _ => fun (holds, rejection, next, ()) => if Ty.toBool holds then next () else Ty.error rejection
   | .rule, ⟨pl, _⟩, _, _ => fun (name, holds, ()) => { name, holds, place := pl }
   | .spec, _, _, _ => fun (services, externals, ()) =>
-    let services : List ServiceDecl := services
-    let externals : List ExternalV := externals
+    let services : List (ServiceDecl T) := services
+    let externals : List (ExternalV T) := externals
     let declared := externals.flatMap fun x => x.declarations.map (x.name, ·)
     let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
     ⟨services.map (·.resolve declared (topicOwner topics)), externals, resolve_topicsDeclared services externals declared,
@@ -203,35 +205,35 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
-    let declarations : List (DeclaredV R E C) := declarations
-    let v : ServiceDecl :=
+    let declarations : List (DeclaredV T R E C) := declarations
+    let v : ServiceDecl T :=
       { name := name.1, data := R, event := E, caller := C,
         initial := Prim.dn d (.param 0) rfl initial, apply,
         declarations, subscriptions, machines, reactions,
         invariants, deadlines, cascadeLimit, place := pl }
-    Subtype.mk (p := fun (v : ServiceDecl) => v.data = R) v rfl
+    Subtype.mk (p := fun (v : ServiceDecl T) => v.data = R) v rfl
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
     fun (callers, validates, decide, ensures, ()) =>
-    Subtype.mk (p := fun (x : CommandV _ _ _) => x.payload = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
+    Subtype.mk (p := fun (x : CommandV T _ _ _) => x.payload = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
     { handle := name, payload := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
       callers, validates, decide, ensures, place := pl }
     ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
     fun (callers, validates, resolve, ()) =>
-    Subtype.mk (p := fun (x : QueryV _ _) => x.payload = (Ty.param 2).inst args ∧ x.result = (Ty.param 3).inst args)
+    Subtype.mk (p := fun (x : QueryV T _ _) => x.payload = (Ty.param 2).inst args ∧ x.result = (Ty.param 3).inst args)
     { handle := name, payload := (Ty.param 2).inst args, result := (Ty.param 3).inst args,
       callers, validates, resolve, place := pl }
     ⟨rfl, rfl⟩
   | .ownCommand, ⟨pl, name⟩, args, _ =>
     fun (validates, decide, ensures, ()) =>
-    Subtype.mk (p := fun (x : OwnCommandV _ _) => x.payload = (Ty.param 2).inst args ∧ x.rejection = (Ty.param 3).inst args)
+    Subtype.mk (p := fun (x : OwnCommandV T _ _) => x.payload = (Ty.param 2).inst args ∧ x.rejection = (Ty.param 3).inst args)
     { handle := name, payload := (Ty.param 2).inst args, rejection := (Ty.param 3).inst args,
       callers := (), validates, decide, ensures, place := pl }
     ⟨rfl, rfl⟩
   | .ownQuery, ⟨pl, name⟩, args, _ =>
     fun (validates, resolve, ()) =>
-    Subtype.mk (p := fun (x : OwnQueryV _) => x.payload = (Ty.param 1).inst args ∧ x.result = (Ty.param 2).inst args)
+    Subtype.mk (p := fun (x : OwnQueryV T _) => x.payload = (Ty.param 1).inst args ∧ x.result = (Ty.param 2).inst args)
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
       callers := (), validates, resolve, place := pl }
     ⟨rfl, rfl⟩
@@ -272,20 +274,20 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
       value := Prim.dn d (.param 1) rfl payload, ensures := .query ensures, onResponse }
   | .requestCommand, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (c, payload, onResponse, ()) =>
-    let c : OwnCommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
+    let c : OwnCommandOf T ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
       ((Ty.param 3).inst args) := c
     .own (.command c.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
   | .requestQuery, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (q, payload, onResponse, ()) =>
-    let q : OwnQueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) := q
+    let q : OwnQueryOf T ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) := q
     .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
-    let v : { v : ServiceDecl // v.data = (Ty.param 0).inst args } := v
-    let b : Int × List (SpecPlace ⊕ BoundV Int ((Ty.param 0).inst args)) × SpecPlace := b
-    let ex : ExploreV Int := ex
+    let v : { v : ServiceDecl T // v.data = (Ty.param 0).inst args } := v
+    let b : Int × List (SpecPlace ⊕ BoundV T Int ((Ty.param 0).inst args)) × SpecPlace := b
+    let ex : ExploreV T Int := ex
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
       maxDepth := ex.maxDepth, maxStates := ex.maxStates, advances := ex.advances,
@@ -304,7 +306,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .externalQueryInput, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds pl⟩
   | .budgets, ⟨pl, _⟩, _, _ => fun (questions, states, stepsRun, ()) =>
-    let limit (m : Measure) (n : (Ty.option .int).den) : List (BudgetV Int) := (Ty.toOption n).toList.map (⟨m, ·, pl⟩)
+    let limit (m : Measure) (n : (Ty.option .int).den T) : List (BudgetV Int) := (Ty.toOption n).toList.map (⟨m, ·, pl⟩)
     limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
@@ -312,7 +314,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .deadline, ⟨pl, name⟩, _, _ => fun (after, then_, within, at_, ()) => { name := name.name, after, then_, within, at_, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name
-  | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+  | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | .some v => next (v, ())
     | .none => Ty.error rejection
 
@@ -320,57 +322,57 @@ section Examples
 open Ty (ofBool toBool)
 
 private def I (x : Int) : Int := x
-private def pos (x : Int) : Ty.bool.den := ofBool (decide (0 < x))
-private def isOk {a e : Ty} : (Ty.result a e).den → Option a.den
+private def pos (x : Int) : Ty.bool.den T := ofBool (decide (0 < x))
+private def isOk {a e : Ty} : (Ty.result a e).den T → Option (a.den T)
   | .inl (x, ()) => .some x
   | .inr _ => .none
-private def pickFailure {a : Ty} : (Ty.result a .pickError).den → Option Bool
+private def pickFailure {a : Ty} : (Ty.result a .pickError).den T → Option Bool
   | .inr (.inl (.inl (), ())) => .some false
   | .inr (.inl (.inr _, ())) => .some true
   | .inl _ => .none
-private def table : (Ty.table .int .str).den := ⟨[((1 : Int), (str! "a")), ((2 : Int), (str! "bb"))], by simp [KeysUnique, Ty.semWith]⟩
+private def table : (Ty.table .int .str).den T := ⟨[((1 : Int), (str! "a")), ((2 : Int), (str! "bb"))], by simp [KeysUnique, Ty.semWith]⟩
 
-example : Prim.length.den default [] rfl (str! "e\u0301", ()) = (2 : Int) := rfl
-example : Prim.bagFromList.den default [.int] rfl (([1, 1, 2] : List Int), ()) = ([1, 1, 2] : List Int) := rfl
-example : Prim.bagInsert.den default [.int] rfl (([1] : List Int), (1 : Int), ()) = ([1, 1] : List Int) := rfl
-example : Prim.bagSize.den default [.int] rfl (([1, 1, 2] : List Int), ()) = (3 : Int) := rfl
-example : Prim.bagFilter.den default [.int] rfl (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = ([2, 3] : List Int) := rfl
-example : Prim.bagMap.den default [.int, .int] rfl (([1, 2] : List Int), fun (x, ()) => I x * 10, ()) = ([10, 20] : List Int) := rfl
-example : Prim.bagCount.den default [.int] rfl (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = (2 : Int) := rfl
-example : Prim.bagSum.den default [.int] rfl (([1, 2, 3] : List Int), fun (x, ()) => I x * 10, ()) = (60 : Int) := rfl
-example : toBool (Prim.bagAny.den default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = true := rfl
-example : toBool (Prim.bagAll.den default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = false := rfl
-example : toBool (Prim.bagContains.den default [.int] rfl (([1, 2] : List Int), (2 : Int), ())) = true := rfl
-example : isOk (Prim.bagMinBy.den default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "a") := rfl
-example : pickFailure (Prim.bagMinBy.den default [.str] rfl (([] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some false := rfl
-example : pickFailure (Prim.bagMinBy.den default [.str] rfl (([(str! "a"), (str! "b")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some true := rfl
-example : isOk (Prim.bagMaxBy.den default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "bb") := rfl
-example : (Prim.tableNew.den default [.int, .str] rfl ()).1 = ([] : List (Int × Str)) := rfl
-example : (Prim.tableFromList.den default [.int, .str] rfl (([((1 : Int), (str! "a"), ()), ((1 : Int), (str! "b"), ())] : List (Int × Str × Unit)), ())).1 = ([(1, (str! "b"))] : List (Int × Str)) := rfl
-example : (Prim.tableInsert.den default [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := rfl
-example : (Prim.tableInsert.den default [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := rfl
-example : (Prim.tableRemove.den default [.int, .str] rfl (table, (1 : Int), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
-example : Prim.tableGet.den default [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := rfl
-example : Prim.tableGet.den default [.int, .str] rfl (table, (3 : Int), ()) = Ty.error (a := .str) (e := Ty.nil) (.inl ()) := rfl
-example : Prim.tableSize.den default [.int, .str] rfl (table, ()) = (2 : Int) := rfl
-example : Prim.tableKeys.den default [.int, .str] rfl (table, ()) = ([1, 2] : List Int) := rfl
-example : Prim.tableValues.den default [.int, .str] rfl (table, ()) = [(str! "a"), (str! "bb")] := rfl
-example : (Prim.tableFilter.den default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
-example : (Prim.tableMap.den default [.int, .str, .int] rfl (table, fun (_, v, ()) => (v.1.length : Int), ())).1 =
+example : Prim.length.den (T := prelude) default [] rfl (str! "e\u0301", ()) = (2 : Int) := rfl
+example : Prim.bagFromList.den (T := prelude) default [.int] rfl (([1, 1, 2] : List Int), ()) = ([1, 1, 2] : List Int) := rfl
+example : Prim.bagInsert.den (T := prelude) default [.int] rfl (([1] : List Int), (1 : Int), ()) = ([1, 1] : List Int) := rfl
+example : Prim.bagSize.den (T := prelude) default [.int] rfl (([1, 1, 2] : List Int), ()) = (3 : Int) := rfl
+example : Prim.bagFilter.den (T := prelude) default [.int] rfl (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = ([2, 3] : List Int) := rfl
+example : Prim.bagMap.den (T := prelude) default [.int, .int] rfl (([1, 2] : List Int), fun (x, ()) => I x * 10, ()) = ([10, 20] : List Int) := rfl
+example : Prim.bagCount.den (T := prelude) default [.int] rfl (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = (2 : Int) := rfl
+example : Prim.bagSum.den (T := prelude) default [.int] rfl (([1, 2, 3] : List Int), fun (x, ()) => I x * 10, ()) = (60 : Int) := rfl
+example : toBool (Prim.bagAny.den (T := prelude) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = true := rfl
+example : toBool (Prim.bagAll.den (T := prelude) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = false := rfl
+example : toBool (Prim.bagContains.den (T := prelude) default [.int] rfl (([1, 2] : List Int), (2 : Int), ())) = true := rfl
+example : isOk (Prim.bagMinBy.den (T := prelude) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "a") := rfl
+example : pickFailure (Prim.bagMinBy.den (T := prelude) default [.str] rfl (([] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some false := rfl
+example : pickFailure (Prim.bagMinBy.den (T := prelude) default [.str] rfl (([(str! "a"), (str! "b")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some true := rfl
+example : isOk (Prim.bagMaxBy.den (T := prelude) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "bb") := rfl
+example : (Prim.tableNew.den (T := prelude) default [.int, .str] rfl ()).1 = ([] : List (Int × Str)) := rfl
+example : (Prim.tableFromList.den (T := prelude) default [.int, .str] rfl (([((1 : Int), (str! "a"), ()), ((1 : Int), (str! "b"), ())] : List (Int × Str × Unit)), ())).1 = ([(1, (str! "b"))] : List (Int × Str)) := rfl
+example : (Prim.tableInsert.den (T := prelude) default [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := rfl
+example : (Prim.tableInsert.den (T := prelude) default [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := rfl
+example : (Prim.tableRemove.den (T := prelude) default [.int, .str] rfl (table, (1 : Int), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
+example : Prim.tableGet.den (T := prelude) default [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := rfl
+example : Prim.tableGet.den (T := prelude) default [.int, .str] rfl (table, (3 : Int), ()) = Ty.error (a := .str) (e := Ty.nil) (.inl ()) := rfl
+example : Prim.tableSize.den (T := prelude) default [.int, .str] rfl (table, ()) = (2 : Int) := rfl
+example : Prim.tableKeys.den (T := prelude) default [.int, .str] rfl (table, ()) = ([1, 2] : List Int) := rfl
+example : Prim.tableValues.den (T := prelude) default [.int, .str] rfl (table, ()) = [(str! "a"), (str! "bb")] := rfl
+example : (Prim.tableFilter.den (T := prelude) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
+example : (Prim.tableMap.den (T := prelude) default [.int, .str, .int] rfl (table, fun (_, v, ()) => (v.1.length : Int), ())).1 =
   ([(1, 1), (2, 2)] : List (Int × Int)) := rfl
-example : Prim.tableCount.den default [.int, .str] rfl (table, fun (k, _, ()) => pos k, ()) = (2 : Int) := rfl
-example : toBool (Prim.tableAny.den default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = true := rfl
-example : toBool (Prim.tableAll.den default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = false := rfl
-example : Prim.dateFromEpochDay.den default [] rfl ((-1 : Int), ()) = (-1 : Int) := rfl
-example : Prim.dateAddDays.den default [] rfl ((100 : Int), (-3 : Int), ()) = (97 : Int) := rfl
-example : Prim.dateDaysBetween.den default [] rfl ((100 : Int), (97 : Int), ()) = (-3 : Int) := rfl
-example : isOk (Prim.require.den default [.int, .str] rfl (ofBool true, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()))
+example : Prim.tableCount.den (T := prelude) default [.int, .str] rfl (table, fun (k, _, ()) => pos k, ()) = (2 : Int) := rfl
+example : toBool (Prim.tableAny.den (T := prelude) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = true := rfl
+example : toBool (Prim.tableAll.den (T := prelude) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = false := rfl
+example : Prim.dateFromEpochDay.den (T := prelude) default [] rfl ((-1 : Int), ()) = (-1 : Int) := rfl
+example : Prim.dateAddDays.den (T := prelude) default [] rfl ((100 : Int), (-3 : Int), ()) = (97 : Int) := rfl
+example : Prim.dateDaysBetween.den (T := prelude) default [] rfl ((100 : Int), (97 : Int), ()) = (-3 : Int) := rfl
+example : isOk (Prim.require.den (T := prelude) default [.int, .str] rfl (ofBool true, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()))
   = .some (1 : Int) := rfl
-example : Prim.require.den default [.int, .str] rfl (ofBool false, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()) =
+example : Prim.require.den (T := prelude) default [.int, .str] rfl (ofBool false, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()) =
   Ty.error (a := .int) (e := .str) (str! "r") := rfl
-example : isOk (Prim.tableLookup.den default [.int, .str, .str, .str] rfl (table, (2 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()))
+example : isOk (Prim.tableLookup.den (T := prelude) default [.int, .str, .str, .str] rfl (table, (2 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()))
   = .some (str! "bb") := rfl
-example : Prim.tableLookup.den default [.int, .str, .str, .str] rfl (table, (3 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()) =
+example : Prim.tableLookup.den (T := prelude) default [.int, .str, .str, .str] rfl (table, (3 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()) =
   Ty.error (a := .str) (e := .str) (str! "r") := rfl
 
 end Examples

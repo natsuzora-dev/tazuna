@@ -2,6 +2,8 @@ import Tazuna.Ir.Core
 
 namespace Tazuna.Ir.Canonical
 
+variable {T : List TypeDecl}
+
 def atom (s : String) (out : String) : String := out ++ s ++ " "
 
 def str (s : String) (out : String) : String := out ++ s!"{s.length}:{s} "
@@ -27,7 +29,7 @@ def binOp (ks : Array DeclKey) {a b c : Ty} : BinOp a b c → String → String
   | @BinOp.ne t _, out => ty ks t (atom "!=" out)
 
 mutual
-def pat {t : Ty} {Δ : List Ty} : Pat t Δ → String → String
+def pat {t : Ty} {Δ : List Ty} : Pat T t Δ → String → String
   | .wild, out => atom "_" out
   | .bind, out => atom "bind" out
   | .int n, out => atom (toString n) (atom "int" out)
@@ -36,7 +38,7 @@ def pat {t : Ty} {Δ : List Ty} : Pat t Δ → String → String
   | .tuple ps, out => pats ps (atom "tuple" out)
   | .ctor v ps, out => pats ps (atom (toString v.val) (atom "ctor" out))
   | .as p, out => pat p (atom "as" out)
-def pats {ts Δ : List Ty} : Pats ts Δ → String → String
+def pats {ts Δ : List Ty} : Pats T ts Δ → String → String
   | .nil, out => atom "." out
   | .cons p ps, out => pats ps (pat p (atom "," out))
 end

@@ -3,6 +3,8 @@ import Tazuna.Smt.DeadlineStepThm
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 structure DeadlineStatus where
@@ -26,17 +28,17 @@ def deadlineVerdict (rs : List DeadlineStatus) (fits : Bool) (ks : List KindStat
   else .withinBounds
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
-  {deadline : DeadlineV Nat v.data v.event} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
+  {deadline : DeadlineV T Nat v.data v.event} {coded : StateCoded L v}
 
-def DeadlineStatus.Reads (L : Layout) (P : List AnySite) (senv : ServiceEnv L P v (shapes v))
+def DeadlineStatus.Reads (L : Layout) (P : List (AnySite T)) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v)
-    (deadline : DeadlineV Nat v.data v.event) (inp : SymInput L v (shapes v) senv.nT) (r : DeadlineStatus) : Prop :=
+    (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v (shapes v) senv.nT) (r : DeadlineStatus) : Prop :=
   (r.target = .unsat → DeadlineObligation L P senv coded deadline inp) ∧
     (r.bound = .unsat → DeadlineBoundUnsat L P senv coded deadline inp)
 
-def DeadlineStatusesRead (L : Layout) (P : List AnySite) (v : ServiceV)
-    (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (deadline : DeadlineV Nat v.data v.event)
+def DeadlineStatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T)
+    (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (deadline : DeadlineV T Nat v.data v.event)
     (rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)) : Prop :=
   rs.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded deadline p.1
 
@@ -98,7 +100,7 @@ theorem deadlineVerdict_proved_obligations {rs : List (SymInput L v (shapes v) s
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)
     exact (hr.2 _ hp).2 hbu
 
-theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV Nat v.data v.event}
+theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : DeadlineStatusesRead L P v senv coded deadline rs)
@@ -109,7 +111,7 @@ theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivari
   obtain ⟨hfits, hb, hrb⟩ := deadlineVerdict_proved_obligations hk hr h
   exact deadline_holds chk he senv (deadlineVerdict_obligations hr (.inl h)) hrb hb hinit h0 hfits xs hvalid hib
 
-theorem deadlineVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV Nat v.data v.event}
+theorem deadlineVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)} {fits : Bool} {ks : List KindStatus}
     (hr : DeadlineStatusesRead L P v senv coded deadline rs)
     (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds)

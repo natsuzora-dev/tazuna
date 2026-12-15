@@ -4,12 +4,14 @@ import Tazuna.Semantics.Fire
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV d e) :
+def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV T d e) :
     Enc (Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) :=
   match m.timers with
   | some t => t.due.code L
@@ -17,18 +19,18 @@ def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV d e) :
     let F ← Found.of L (Ty.option (Ty.timer m.state))
     pure (fun _ => pure (F.term (.ctor F.d 1 []), tt), tt)
 
-def _root_.Tazuna.Ir.MachineV.timerFits (S : Ty → Nat) (m : MachineV d e) : Prop :=
+def _root_.Tazuna.Ir.MachineV.timerFits (S : Ty → Nat) (m : MachineV T d e) : Prop :=
   match m.timers with
   | some t => (t.due.fits S).1
   | none => True
 
-def _root_.Tazuna.Ir.MachineV.timerAppFits (S : Ty → Nat) (m : MachineV d e)
+def _root_.Tazuna.Ir.MachineV.timerAppFits (S : Ty → Nat) (m : MachineV T d e)
     (x : (Ty.timerContext d m.key m.state).den0) : Prop :=
   match m.timers with
   | some t => t.due.appFits S (x, ())
   | none => True
 
-theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV d e)
+theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV T d e)
     {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
     (h : m.timerCode L = .ok (tc, c0)) : Holds M c0 ↔ m.timerFits L.count := by
   unfold MachineV.timerCode at h
@@ -41,10 +43,10 @@ theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV d e)
     cases pure_ok.1 h
     exact ⟨fun _ => trivial, fun _ => holds_tt⟩
 
-theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV d e)
+theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV T d e)
     {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
     (h : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (x : (Ty.timerContext d m.key m.state).den0) {cx : Code L _}
-    (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool} (ho : tc (cx, ()) = .ok (a, c)) :
+    (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool} (ho : tc (cx, ()) = .ok (a, c)) :
     Holds M c ↔ m.timerAppFits L.count x := by
   unfold MachineV.timerCode at h
   unfold MachineV.timerAppFits
@@ -58,11 +60,11 @@ theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV d e)
     cases pure_ok.1 ho
     exact ⟨fun _ => trivial, fun _ => holds_tt⟩
 
-theorem timer_app (m : MachineV d e)
+theorem timer_app (m : MachineV T d e)
     {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
     (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) {x : (Ty.timerContext d m.key m.state).den0}
-    {cx : Code L _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool}
-    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (x, ()))) a := by
+    {cx : Code L _} (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool}
+    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel (T := T) M L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (x, ()))) a := by
   unfold MachineV.timerCode at htc
   unfold MachineV.timerFn
   split at htc
@@ -88,14 +90,14 @@ def dueT (dopt dtm : Nat) (tm : Term (.dt dopt)) (now : Term .int) : Term .bool 
   .and (.is dopt 0 tm) (.le (.sel dtm 0 0 (.sel (s := .dt dtm) dopt 0 0 tm)) now)
 def targetT {s : SmtSort} (dopt dtm : Nat) (tm : Term (.dt dopt)) : Term s := .sel dtm 0 1 (.sel (s := .dt dtm) dopt 0 0 tm)
 
-theorem timer_terms (m : MachineV d e) {dopt n1 dtm n2 : Nat}
+theorem timer_terms (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (dat : d.den0) (i : Step.Instance m) {tm : Term (.dt dopt)} {now : Term .int} {tnow : Int}
     (hnow : now.denote M = .int tnow)
-    (ht : RelV L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (.inl (dat, i.key, i.state, ()), ()))) (tm.denote M)) :
+    (ht : RelV (T := T) L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (.inl (dat, i.key, i.state, ()), ()))) (tm.denote M)) :
     (dueT dopt dtm tm now).denote M = .bool (Step.dueAt dat tnow i) ∧
       ∀ dl tg, Step.timerOf dat i = some (dl, tg) →
-        RelV L m.state (Ty.up _ m.state_isStructureFree tg) ((targetT (s := L.sort m.state) dopt dtm tm).denote M) := by
+        RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree tg) ((targetT (s := L.sort m.state) dopt dtm tm).denote M) := by
   obtain ⟨his, hsel⟩ := timer_view m h1 h2 _ ht
   refine ⟨?_, fun dl tg h => (hsel dl tg h).2⟩
   have hden : (dueT dopt dtm tm now).denote M = .bool (((Term.is dopt 0 tm).denote M).toBool &&
@@ -113,22 +115,22 @@ theorem timer_terms (m : MachineV d e) {dopt n1 dtm n2 : Nat}
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) {d e : Ty}
+variable (L : Layout) {d e : Ty}
 
-def timerSlot (m : MachineV d e) (tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))))
+def timerSlot (m : MachineV T d e) (tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))))
     (data : Term (L.sort d)) : InstanceSlot L m → Except EncodeGap ((InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))) × Term .bool)
   | ⟨f, key, st⟩ => do
     let cx ← timerContextT L m key st data
     let (a, c) ← tc (cx, ())
     pure ((⟨f, key, st⟩, Term.share a), .ite f c tt)
 
-def encodeTimers (m : MachineV d e) (me : MachineEnv L m)
+def encodeTimers (m : MachineV T d e) (me : MachineEnv L m)
     (tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) :
     Except EncodeGap (List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))) × Term .bool) := do
   let outs ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM (timerSlot L m tc data)
   pure (outs.map (·.1), allT (outs.map (·.2)))
 
-def firesT (m : MachineV d e) (hk : m.key.termCoded = true) (dopt dtm : Nat) (kc? : Option (Code L m.key))
+def firesT (m : MachineV T d e) (hk : m.key.termCoded = true) (dopt dtm : Nat) (kc? : Option (Code L m.key))
     (key : Term (L.sort m.key)) (tm : Term (.dt dopt)) (now : Term .int) : Except EncodeGap (Term .bool) :=
   match kc? with
   | none => pure (.bool false)
@@ -136,13 +138,13 @@ def firesT (m : MachineV d e) (hk : m.key.termCoded = true) (dopt dtm : Nat) (kc
     let eq ← eqCode L m.key (Code.ofSorted m.key key hk) kc
     pure (Term.share (.and eq (dueT dopt dtm tm now)))
 
-structure FireSlot (L : Layout) {d e : Ty} (m : MachineV d e) where
+structure FireSlot (L : Layout) {d e : Ty} (m : MachineV T d e) where
   entry : Term (L.sort m.state)
   requests : Term (L.sort (.list (.dsl .request [e])))
   cond : Term .bool
   fires : Term .bool
 
-def fireAt (m : MachineV d e) (hk : m.key.termCoded = true)
+def fireAt (m : MachineV T d e) (hk : m.key.termCoded = true)
     (fx : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))))
     (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat) (kc? : Option (Code L m.key)) (data : Term (L.sort d))
     (now : Term .int) (nilT : Term (L.sort (.list (.dsl .request [e])))) :
@@ -154,12 +156,12 @@ def fireAt (m : MachineV d e) (hk : m.key.termCoded = true)
     let (x, cx) ← fx (nctx, ())
     pure ⟨.ite fires tg entry, .ite fires x nilT, .ite fires cx tt, fires⟩
 
-structure FireOut (L : Layout) {d e : Ty} (m : MachineV d e) where
+structure FireOut (L : Layout) {d e : Ty} (m : MachineV T d e) where
   table : Term (L.sort m.table)
   hit : Term .bool
   starts : List (StartSlot L m)
 
-def encodeFire (m : MachineV d e) (me : MachineEnv L m)
+def encodeFire (m : MachineV T d e) (me : MachineEnv L m)
     (fx : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))))
     (St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) (kc? : Option (Code L m.key))
     (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (FireOut L m × Term .bool) := do
@@ -174,26 +176,26 @@ def encodeFire (m : MachineV d e) (me : MachineEnv L m)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-def instOfD (m : MachineV d e) (y : m.key.den × m.state.den) : Step.Instance m :=
+def instOfD (m : MachineV T d e) (y : m.key.den T × m.state.den T) : Step.Instance m :=
   instOf m (Ty.down _ m.key_isStructureFree y.1) (Ty.down _ m.state_isStructureFree y.2)
 
-def TimerOk (M : SolverModel) (L : Layout) (m : MachineV d e) (dat : d.den0) (sl : InstanceSlot L m) (tm : Term (L.sort (Ty.option (Ty.timer m.state)))) : Prop :=
+def TimerOk (M : SolverModel) (L : Layout) (m : MachineV T d e) (dat : d.den0) (sl : InstanceSlot L m) (tm : Term (L.sort (Ty.option (Ty.timer m.state)))) : Prop :=
   sl.flag.denote M = .bool true → ∀ y, ETab L m.key m.state y (SlotItems.denotes M sl.slot.2) →
-    RelV L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (.inl (dat, (instOfD m y).key, (instOfD m y).state, ()), ())))
+    RelV (T := T) L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (.inl (dat, (instOfD m y).key, (instOfD m y).state, ()), ())))
       (tm.denote M)
 
-theorem instancesOf_perm (m : MachineV d e) (tbl : m.table.den0) {ys : List (m.key.den × m.state.den)}
+theorem instancesOf_perm (m : MachineV T d e) (tbl : m.table.den0) {ys : List (m.key.den T × m.state.den T)}
     (hp : ys.Perm (Ty.up _ m.table_isStructureFree tbl).1) : (ys.map (instOfD m)).Perm (instancesOf m tbl) := by
-  have hup : (Ty.up _ m.table_isStructureFree tbl).1 = tbl.1.map fun p => (Ty.up _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
-    Ty.up_table m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree tbl
+  have hup : (Ty.up (T := T) _ m.table_isStructureFree tbl).1 = tbl.1.map fun p => (Ty.up _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
+    Ty.up_table (T := T) m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree tbl
   rw [hup] at hp
   refine ((hp.map (instOfD m)).trans ?_).trans (List.mergeSort_perm _ _).symm
   rw [List.map_map]
   exact .of_eq (List.map_congr_left fun p _ => by simp [instOfD, Ty.down_up])
 
-theorem instancesOf_ok (m : MachineV d e) (tbl : m.table.den0) : InstancesOk m (instancesOf m tbl) := by
+theorem instancesOf_ok (m : MachineV T d e) (tbl : m.table.den0) : InstancesOk m (instancesOf m tbl) := by
   have trans : ∀ a b c : Step.Instance m, keyLE m a b = true → keyLE m b c = true → keyLE m a c = true :=
     fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp m.key) h1 h2
   have total : ∀ a b : Step.Instance m, (keyLE m a b || keyLE m b a) = true := by
@@ -203,20 +205,20 @@ theorem instancesOf_ok (m : MachineV d e) (tbl : m.table.den0) : InstancesOk m (
     cases Ty.cmp m.key b.key a.key <;> rfl
   exact List.pairwise_mergeSort trans total _
 
-theorem instancesOk_map (m : MachineV d e) {l : List (Step.Instance m)} (h : InstancesOk m l)
+theorem instancesOk_map (m : MachineV T d e) {l : List (Step.Instance m)} (h : InstancesOk m l)
     (F : Step.Instance m → Step.Instance m) (hF : ∀ i, (F i).key = i.key) : InstancesOk m (l.map F) := by
   rw [InstancesOk, List.pairwise_map]; exact h.imp fun {a b} hab => by simpa [keyLE, hF] using hab
 
-theorem fire_item (m : MachineV d e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
+theorem fire_item (m : MachineV T d e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
     (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
-    (dat : d.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) (y : m.key.den × m.state.den)
+    (dat : d.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) (y : m.key.den T × m.state.den T)
     (sl : InstanceSlot L m) (tm : Term (L.sort (Ty.option (Ty.timer m.state)))) (hfl : sl.flag.denote M = .bool true) (h : ETab L m.key m.state y (SlotItems.denotes M sl.slot.2))
     (ht : TimerOk M L m dat sl tm) :
-    RelV L m.key (Ty.up _ m.key_isStructureFree (instOfD m y).key) (sl.key.denote M) ∧
+    RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree (instOfD m y).key) (sl.key.denote M) ∧
       (dueT O.d dtm (O.view tm) now).denote M = .bool (Step.dueAt dat tnow (instOfD m y)) ∧
-      RelV L m.state (Ty.up _ m.state_isStructureFree (instOfD m y).state) (sl.entry.denote M) ∧
+      RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree (instOfD m y).state) (sl.entry.denote M) ∧
       ∀ dl tg, Step.timerOf dat (instOfD m y) = some (dl, tg) →
-        RelV L m.state (Ty.up _ m.state_isStructureFree tg) ((targetT (s := L.sort m.state) O.d dtm (O.view tm)).denote M) := by
+        RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree tg) ((targetT (s := L.sort m.state) O.d dtm (O.view tm)).denote M) := by
   have htm := ht hfl y h
   obtain ⟨zk, zv, hvs, hk, hv⟩ := h
   obtain ⟨f, xk, xe⟩ := sl
@@ -229,7 +231,7 @@ theorem fire_item (m : MachineV d e) (O : Found L (Ty.option (Ty.timer m.state))
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 theorem perm_any {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) : l.any p = l'.any p := by
   rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
@@ -239,15 +241,15 @@ theorem keyEq_comm {t : Ty} (ho : t.ordered = true) (a b : t.den0) :
     (Ty.semWith Dsl.base t).2 a b = (Ty.semWith Dsl.base t).2 b a := by
   rw [Bool.eq_iff_iff, Ty.erl_iff t ho, Ty.erl_iff t ho]; exact eq_comm
 
-def KeyCodeRel (M : SolverModel) (L : Layout) (m : MachineV d e) : Option (Code L m.key) → Option m.key.den0 → Prop
+def KeyCodeRel (M : SolverModel) (L : Layout) (m : MachineV T d e) : Option (Code L m.key) → Option m.key.den0 → Prop
   | none, none => True
-  | some kc, some k => Smt.Rel M L m.key (Ty.up _ m.key_isStructureFree k) kc
+  | some kc, some k => Smt.Rel (T := T) M L m.key (Ty.up _ m.key_isStructureFree k) kc
   | _, _ => False
 
-theorem firesT_den (m : MachineV d e) (ho : m.key.ordered = true) {dopt dtm : Nat} (dat : d.den0)
+theorem firesT_den (m : MachineV T d e) (ho : m.key.ordered = true) {dopt dtm : Nat} (dat : d.den0)
     {now : Term .int} {tnow : Int} {kc? : Option (Code L m.key)} {k? : Option m.key.den0} (hkc : KeyCodeRel M L m kc? k?)
     {i : Step.Instance m} {key : Term (L.sort m.key)} {tm : Term (.dt dopt)}
-    (hki : RelV L m.key (Ty.up _ m.key_isStructureFree i.key) (key.denote M))
+    (hki : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree i.key) (key.denote M))
     (hdue : (dueT dopt dtm tm now).denote M = .bool (Step.dueAt dat tnow i)) {f : Term .bool}
     {hkT : m.key.termCoded = true} (hf : firesT L m hkT dopt dtm kc? key tm now = .ok f) :
     f.denote M = .bool (Step.firesOpt m dat tnow k? i) := by
@@ -256,24 +258,24 @@ theorem firesT_den (m : MachineV d e) (ho : m.key.ordered = true) {dopt dtm : Na
   | some kc, some k, hk =>
     obtain ⟨eq, g1, hf⟩ := bind_ok.1 hf
     cases pure_ok.1 hf
-    have hkt : Smt.Rel M L m.key (Ty.up _ m.key_isStructureFree i.key) (Code.ofSorted m.key key hkT) := by
+    have hkt : Smt.Rel (T := T) M L m.key (Ty.up _ m.key_isStructureFree i.key) (Code.ofSorted m.key key hkT) := by
       exact (rel_ofSorted _).2 hki
     have heq := eqCode_rel hkt hk g1
-    have hd : Ty.deq m.key (Ty.up _ m.key_isStructureFree i.key) (Ty.up _ m.key_isStructureFree k) =
+    have hd : Ty.deq T m.key (Ty.up _ m.key_isStructureFree i.key) (Ty.up _ m.key_isStructureFree k) =
         (Ty.semWith Dsl.base m.key).2 k i.key := by
-      show (Ty.semWith Dsl.val m.key).2 _ _ = _; rw [Ty.deq_up, keyEq_comm ho]
+      show (Ty.semWith (Dsl.val T) m.key).2 _ _ = _; rw [Ty.deq_up, keyEq_comm ho]
     show (Term.and eq (dueT dopt dtm tm now)).share.denote M = _
     rw [Term.denote_share]
     simp only [Term.denote, heq, hdue, hd, Val.toBool]
     rfl
 
-theorem fires_den (m : MachineV d e) (ho : m.key.ordered = true) (O : Found L (Ty.option (Ty.timer m.state)))
+theorem fires_den (m : MachineV T d e) (ho : m.key.ordered = true) (O : Found L (Ty.option (Ty.timer m.state)))
     {dtm n2 : Nat} (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (dat : d.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) {kc? : Option (Code L m.key)}
     {k? : Option m.key.den0} (hkc : KeyCodeRel M L m kc? k?)
     {fx : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))} {data : Term (L.sort d)}
     {nilT : Term (L.sort (.list (.dsl .request [e])))}
-    {y : m.key.den × m.state.den} {sl : InstanceSlot L m} {tm : Term (L.sort (Ty.option (Ty.timer m.state)))} (ht : TimerOk M L m dat sl tm)
+    {y : m.key.den T × m.state.den T} {sl : InstanceSlot L m} {tm : Term (L.sort (Ty.option (Ty.timer m.state)))} (ht : TimerOk M L m dat sl tm)
     (hfl : sl.flag.denote M = .bool true) (hE : ETab L m.key m.state y (SlotItems.denotes M sl.slot.2))
     {q : Term (L.sort m.state)} {x : Term (L.sort (.list (.dsl .request [e])))} {c : Term .bool} {f : Term .bool} {hkT : m.key.termCoded = true}
     (hg : fireAt L m hkT fx O dtm kc? data now nilT (sl, tm) = .ok ⟨q, x, c, f⟩) :
@@ -285,28 +287,28 @@ theorem fires_den (m : MachineV d e) (ho : m.key.ordered = true) (O : Found L (T
   obtain ⟨hki, hdue, -, -⟩ := fire_item m O h2 dat hnow y sl tm hfl hE ht
   exact firesT_den m ho dat hkc hki hdue gf
 
-def firedList (m : MachineV d e) (dat : d.den0) (tnow : Int) (fires : Bool) (i : Step.Instance m) : List (RequestV e) :=
+def firedList (m : MachineV T d e) (dat : d.den0) (tnow : Int) (fires : Bool) (i : Step.Instance m) : List (RequestV T e) :=
   match fires, Step.timerOf dat i with
   | true, some (_, tg) => m.entry.apply (.inl (dat, i.key, tg, tnow, ()), ())
   | _, _ => []
 
-theorem fireAt_rel (m : MachineV d e)
+theorem fireAt_rel (m : MachineV T d e)
     {fx : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))}
     (hfx : EntryCodeRel (M := M) (L := L) m fx)
     (dat : d.den0) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (O : Found L (Ty.option (Ty.timer m.state)))
     {dtm n2 : Nat} (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
-    {nilT : Term (L.sort (.list (.dsl .request [e])))} (hnil : RelV L (.list (.dsl .request [e])) [] (nilT.denote M))
+    {nilT : Term (L.sort (.list (.dsl .request [e])))} (hnil : RelV (T := T) L (.list (.dsl .request [e])) [] (nilT.denote M))
     {kc? : Option (Code L m.key)} {fb : Bool}
-    {sl : InstanceSlot L m} {tm : Term (L.sort (Ty.option (Ty.timer m.state)))} (htm : TimerOk M L m dat sl tm) (y : m.key.den × m.state.den)
+    {sl : InstanceSlot L m} {tm : Term (L.sort (Ty.option (Ty.timer m.state)))} (htm : TimerOk M L m dat sl tm) (y : m.key.den T × m.state.den T)
     (hfl : sl.flag.denote M = .bool true) (hE : ETab L m.key m.state y (SlotItems.denotes M sl.slot.2))
     (hhit : fb = true → Step.dueAt dat tnow (instOfD m y) = true)
     {q : Term (L.sort m.state)} {x : Term (L.sort (.list (.dsl .request [e])))} {c : Term .bool} {f : Term .bool} {hkT : m.key.termCoded = true}
     (hg : fireAt L m hkT fx O dtm kc? data now nilT (sl, tm) = .ok ⟨q, x, c, f⟩)
     (hfy : f.denote M = .bool fb) (hc : Holds M c) :
-    RelV L m.state
-      (Ty.up _ m.state_isStructureFree (if fb then (Step.fired m dat tnow (instOfD m y)).1 else instOfD m y).state) (q.denote M) ∧
+    RelV (T := T) L m.state
+      (Ty.up (T := T) _ m.state_isStructureFree (if fb then (Step.fired m dat tnow (instOfD m y)).1 else instOfD m y).state) (q.denote M) ∧
     RelV L (.list (.dsl .request [e])) (firedList m dat tnow fb (instOfD m y)) (x.denote M) := by
   obtain ⟨fires, -, hg⟩ := bind_ok.1 hg
   obtain ⟨ctxT, g1, hg⟩ := bind_ok.1 hg
@@ -339,7 +341,7 @@ theorem fireAt_rel (m : MachineV d e)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 theorem forall2_guards {γ : Type} {ss : List SmtSort} (π : γ → Term .bool) {G : Slot ss → γ → Prop} : {S : List (Slot ss)} →
     {os : List γ} →
@@ -349,12 +351,12 @@ theorem forall2_guards {γ : Type} {ss : List SmtSort} (π : γ → Term .bool) 
   | _ :: _, q :: _, ⟨h, hs⟩ => ⟨⟨q, h, rfl⟩, forall2_guards π hs⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
+theorem fire_encode (m : MachineV T d e) (ho : m.key.ordered = true)
     {fx : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))}
     {c1 : Term .bool} (hfxc : m.entry.code L = .ok (fx, c1)) (hc1 : Holds M c1) (dat : d.den0) (tnow : Int)
     {data : Term (L.sort d)} {now : Term .int}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
-    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))} (hslots : St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x)
     (hT : ∀ p ∈ St, TimerOk M L m dat p.1 p.2)
     {kc? : Option (Code L m.key)} {k? : Option m.key.den0} (hkc : KeyCodeRel M L m kc? k?)
@@ -362,7 +364,7 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
     (Holds M c ↔ ∀ i ∈ instancesOf m tbl, Step.firesOpt m dat tnow k? i = true →
       ∀ dl tg, Step.timerOf dat i = some (dl, tg) → m.entry.appFits L.count (.inl (dat, i.key, tg, tnow, ()), ())) ∧
     (Holds M c →
-      (∃ tbl', RelV L m.table (Ty.up _ m.table_isStructureFree tbl') (o.table.denote M) ∧
+      (∃ tbl', RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl') (o.table.denote M) ∧
         instancesOf m tbl' = (instancesOf m tbl).map fun i =>
           if Step.firesOpt m dat tnow k? i then (Step.fired m dat tnow i).1 else i) ∧
       o.hit.denote M = .bool ((instancesOf m tbl).any (Step.firesOpt m dat tnow k?)) ∧
@@ -373,7 +375,7 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
   obtain ⟨⟨nilT, cnil⟩, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨outs, h7, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  replace h5 := nil_rel (M := M) h5
+  replace h5 := nil_rel (T := T) (M := M) h5
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS0, hl, -, hp, hh⟩ := table_view htbl' me.table.h
@@ -447,17 +449,17 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
   · have hfx := entry_codeRel (M := M) m hfxc hc1
     let F : Step.Instance m → Step.Instance m := fun i =>
       if Step.firesOpt m dat tnow k? i then (Step.fired m dat tnow i).1 else i
-    let Fo : Step.Instance m → List (RequestV e) := fun i =>
+    let Fo : Step.Instance m → List (RequestV T e) := fun i =>
       firedList m dat tnow (Step.firesOpt m dat tnow k? i) i
     have hguard : ∀ {s : SmtSort} (p : FireSlot L m → Term s),
         ((guardsT (St.map (·.1.slot)) ((outs.map fun o => (p o, o.cond)).map (·.2))).denote M).toBool = true := by
       intro _ p; rw [List.map_map]; exact hc
-    have hslot : ∀ (sl : InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))) (fs : FireSlot L m) (y : m.key.den × m.state.den),
+    have hslot : ∀ (sl : InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))) (fs : FireSlot L m) (y : m.key.den T × m.state.den T),
         TimerOk M L m dat sl.1 sl.2 →
         fireAt L m me.key fx me.timerOption me.timer.d kc? data now nilT sl = .ok fs →
         sl.1.flag.denote M = .bool true →
         ETab L m.key m.state y (SlotItems.denotes M sl.1.slot.2) → Holds M fs.cond →
-        RelV L m.state (Ty.up _ m.state_isStructureFree (F (instOfD m y)).state) (fs.entry.denote M) ∧
+        RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree (F (instOfD m y)).state) (fs.entry.denote M) ∧
         RelV L (.list (.dsl .request [e])) (Fo (instOfD m y)) (fs.requests.denote M) := by
       rintro ⟨sl, tmi⟩ ⟨q, xo, cq, fq⟩ y hti hG hfl hE hcq
       exact fireAt_rel m hfx dat tnow hdata hnow me.timerOption me.timer.h h5 hti y hfl hE Step.firesOpt_due hG
@@ -478,7 +480,7 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
         .bool ((instancesOf m tbl).any (Step.firesOpt m dat tnow k?)) := by
       rw [anySlotT_den hhits, ← perm_any hperm, List.any_map]; rfl
     have hal : AlignedV M (ETab L m.key m.state)
-        (fun y v => RelV L m.state (Ty.up _ m.state_isStructureFree (F (instOfD m y)).state) v) (St.map (·.1.slot))
+        (fun y v => RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree (F (instOfD m y)).state) v) (St.map (·.1.slot))
         (outs.map (·.entry)) sv ys := by
       have := aligned_of (fun sl fs => ∃ s : InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))), TimerOk M L m dat s.1 s.2 ∧ s.1.slot = sl ∧ ∃ o,
         fireAt L m me.key fx me.timerOption me.timer.d kc? data now nilT s = .ok o ∧ fs = (o.entry, o.cond))
@@ -501,13 +503,13 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
         (forall2_map (·.1.slot) (fun s fs h => ⟨s, h.1, rfl, h.2⟩)
           (forall2_and_left (forall2_mapM_map _ _ h7) hT)) (hguard _)
       rwa [List.map_map] at this
-    have hkeyrel : ∀ y (s : InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))), ETab L m.key m.state y (SlotItems.denotes M s.1.slot.2) →
-        RelV L m.key y.1 (s.1.key.denote M) := by
+    have hkeyrel : ∀ y (s : InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))), ETab (T := T) L m.key m.state y (SlotItems.denotes M s.1.slot.2) →
+        RelV (T := T) L m.key y.1 (s.1.key.denote M) := by
       rintro y ⟨⟨f, xk, xe⟩, tmi⟩ ⟨zk, zv, hvs, hk, -⟩
       simp only [InstanceSlot.slot, SlotItems.denotes, List.cons.injEq, and_true] at hvs
       exact hvs.1 ▸ hk
     refine ⟨?_, hany, ?_⟩
-    · let g : m.key.den × m.state.den → m.key.den × m.state.den :=
+    · let g : m.key.den T × m.state.den T → m.key.den T × m.state.den T :=
         fun y => (y.1, Ty.up _ m.state_isStructureFree (F (instOfD m y)).state)
       obtain ⟨sv', hS', hl', hw', hh'⟩ := zipView_den (E' := ETab L m.key m.state) g (·.1.slot)
         InstanceSlot.slot (fun s q => { s.1 with entry := q }) (fun _ _ => rfl)
@@ -521,10 +523,10 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
         Step.keysUnique_of_keys (by simp [Function.comp_def, hkey]) (instancesOf_unique m tbl)⟩
       refine ⟨m.tableOf S, ?_, congrArg Subtype.val (instancesOf_entries m S hOk)⟩
       refine table_mk me.table.h hS' (hl'.trans hl) hw' ?_ hh'
-      · have hup : (Ty.up _ m.table_isStructureFree (m.tableOf S)).1 =
+      · have hup : (Ty.up (T := T) _ m.table_isStructureFree (m.tableOf S)).1 =
             (instEntries m ((instancesOf m tbl).map F)).map
-              fun p => (Ty.up _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
-          Ty.up_table m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree _
+              fun p => (Ty.up (T := T) _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
+          Ty.up_table (T := T) m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree _
         rw [hup]
         have hg : ys.map g = (ys.map (instOfD m)).map fun i =>
             (Ty.up _ m.key_isStructureFree (F i).key, Ty.up _ m.state_isStructureFree (F i).state) := by
@@ -543,13 +545,13 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-theorem timers_encode (m : MachineV d e)
+theorem timers_encode (m : MachineV T d e)
     {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
     (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (dat : d.den0) {data : Term (L.sort d)}
-    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
-    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
+    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))} {c : Term .bool}
     (henc : encodeTimers L m me tc x data = .ok (St, c)) :
     (Holds M c ↔ ∀ i ∈ instancesOf m tbl, m.timerAppFits L.count (.inl (dat, i.key, i.state, ()))) ∧
@@ -568,9 +570,9 @@ theorem timers_encode (m : MachineV d e)
     obtain ⟨_, _, hq⟩ := bind_ok.1 hq
     cases pure_ok.1 hq
     rfl
-  have hslot : ∀ (sl : InstanceSlot L m) (q : (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))) × Term .bool) (y : m.key.den × m.state.den),
+  have hslot : ∀ (sl : InstanceSlot L m) (q : (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state)))) × Term .bool) (y : m.key.den T × m.state.den T),
       timerSlot L m tc data sl = .ok q → ETab L m.key m.state y (SlotItems.denotes M sl.slot.2) →
-      ∃ (cx : Code L _) (a : Code L (Ty.option (Ty.timer m.state))) (c1 : Term .bool), Smt.Rel M L _ (Ty.up _ m.tctx_isStructureFree (.inl (dat, (instOfD m y).key, (instOfD m y).state, ())))
+      ∃ (cx : Code L _) (a : Code L (Ty.option (Ty.timer m.state))) (c1 : Term .bool), Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree (.inl (dat, (instOfD m y).key, (instOfD m y).state, ())))
         cx ∧ tc (cx, ()) = .ok (a, c1) ∧
         q = ((sl, Term.share a), Term.ite sl.flag c1 tt) := by
     rintro ⟨f, key, st⟩ q y hq ⟨zk, zv, hvs, hk, hv⟩
@@ -632,9 +634,9 @@ theorem timers_encode (m : MachineV d e)
 end
 
 section
-variable {T : List TypeDecl} {d e : Ty}
+variable {d e : Ty}
 
-theorem instancesOk_lt (m : MachineV d e) (ho : m.key.ordered = true) {insts : Step.Instances m}
+theorem instancesOk_lt (m : MachineV T d e) (ho : m.key.ordered = true) {insts : Step.Instances m}
     (h : InstancesOk m insts.1) : insts.1.Pairwise fun a b => Ty.cmp m.key a.key b.key = .lt := by
   refine (h.and insts.distinct).imp fun ⟨h1, h2⟩ => ?_
   cases e : Ty.cmp m.key _ _ with
@@ -642,10 +644,10 @@ theorem instancesOk_lt (m : MachineV d e) (ho : m.key.ordered = true) {insts : S
   | eq => rw [(Ty.cmp_eq_iff ho _ _).1 e] at h2; cases h2
   | gt => simp [keyLE, e] at h1
 
-theorem firedList_false (m : MachineV d e) (dat : d.den0) (now : Int) (i : Step.Instance m) :
+theorem firedList_false (m : MachineV T d e) (dat : d.den0) (now : Int) (i : Step.Instance m) :
     firedList m dat now false i = [] := rfl
 
-theorem fired_once (m : MachineV d e) (ho : m.key.ordered = true) (dat : d.den0) (now : Int)
+theorem fired_once (m : MachineV T d e) (ho : m.key.ordered = true) (dat : d.den0) (now : Int)
     (k? : Option m.key.den0) (insts : Step.Instances m) :
     insts.1.Pairwise fun a b => firedList m dat now (Step.firesOpt m dat now k? a) a = [] ∨
       firedList m dat now (Step.firesOpt m dat now k? b) b = [] := by
@@ -663,7 +665,7 @@ theorem fired_once (m : MachineV d e) (ho : m.key.ordered = true) (dat : d.den0)
         have := Step.keyEq_trans ho ha.1 hab
         rw [this] at hb; cases hb.1
 
-theorem fireOne_val (m : MachineV d e) (ho : m.key.ordered = true) (dat : d.den0) (now : Int)
+theorem fireOne_val (m : MachineV T d e) (ho : m.key.ordered = true) (dat : d.den0) (now : Int)
     (k? : Option m.key.den0) (insts : Step.Instances m) :
     (Step.fireOne m dat now k? insts).map (fun x => (x.1.1, x.2)) =
       if k?.isNone || insts.1.any (Step.firesOpt m dat now k?) then
@@ -693,14 +695,14 @@ theorem fireOne_val (m : MachineV d e) (ho : m.key.ordered = true) (dat : d.den0
         rfl
   · rfl
 
-theorem fireMap_keys (m : MachineV d e) (dat : d.den0) (now : Int) (k? : Option m.key.den0)
+theorem fireMap_keys (m : MachineV T d e) (dat : d.den0) (now : Int) (k? : Option m.key.den0)
     (insts : List (Step.Instance m)) :
     (insts.map fun i => if Step.firesOpt m dat now k? i then (Step.fired m dat now i).1 else i).map (·.key) =
       insts.map (·.key) := by
   simp only [List.map_map]
   exact List.map_congr_left fun i _ => by simp only [Function.comp_apply]; split <;> simp [Step.fired_key]
 
-theorem fireOne_cons (m : MachineV d e) (ho : m.key.ordered = true) (dat : d.den0) (now : Int)
+theorem fireOne_cons (m : MachineV T d e) (ho : m.key.ordered = true) (dat : d.den0) (now : Int)
     (k? : Option m.key.den0) (insts : Step.Instances m) :
     Step.fireOne m dat now k? insts =
       if k?.isNone || insts.1.any (Step.firesOpt m dat now k?) then

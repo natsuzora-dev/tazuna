@@ -4,6 +4,8 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 structure PartialBijection where
   rel : Nat → Nat → Prop
   func : ∀ {a b b'}, rel a b → rel a b' → b = b'
@@ -502,7 +504,7 @@ end
 
 /-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
 their environment. -/
-def Fun.Rel (R : ValRen) {t : Ty} (f g : Fun t) : Prop :=
+def Fun.Rel (R : ValRen) {t : Ty} (f g : Fun T t) : Prop :=
   ∃ env', g = { f with env := env' } ∧ Ty.rel0 R (.tuple f.Γ) f.env env'
 
 inductive WireVal.Rel (R : ValRen) : WireVal → WireVal → Prop
@@ -512,59 +514,59 @@ inductive Requester.Rel (R : ValRen) : Requester → Requester → Prop
   | machine (name : String) {k k' : WireVal} : WireVal.Rel R k k' → Requester.Rel R (.machine name k) (.machine name k')
   | reaction (name : String) : Requester.Rel R (.reaction name) (.reaction name)
 
-inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
+inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures (Fun T) i o j → Ensures (Fun T) i o j → Prop
   | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
-  | query {f g : Fun (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
+  | query {f g : Fun T (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
 
-inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV e → ExternalRequestV e → Prop
+inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV T e → ExternalRequestV T e → Prop
   | mk (name : HandleName) (payload result : Ty) (rejection : Option Ty) {value value' : payload.den0}
-      {holds holds' : Ensures Fun payload result rejection}
-      {onResponse onResponse' : Fun (Ty.fn [responseTy result rejection] (.list e))} :
+      {holds holds' : Ensures (Fun T) payload result rejection}
+      {onResponse onResponse' : Fun T (Ty.fn [responseTy result rejection] (.list e))} :
       Ty.rel0 R payload value value' → Ensures.Rel R holds holds' → Fun.Rel R onResponse onResponse' →
       ExternalRequestV.Rel R ⟨name, payload, result, rejection, value, holds, onResponse⟩
         ⟨name, payload, result, rejection, value', holds', onResponse'⟩
 
-inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV e → OwnRequestV e → Prop
+inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV T e → OwnRequestV T e → Prop
   | command (name : HandleName) (payload rejection : Ty) {value value' : payload.den0}
-      {onResponse onResponse' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
+      {onResponse onResponse' : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
       OwnRequestV.Rel R (.command name payload rejection value onResponse)
         (.command name payload rejection value' onResponse')
   | query (name : HandleName) (payload result : Ty) {value value' : payload.den0}
-      {onResponse onResponse' : Fun (Ty.fn [result] (.list e))} :
+      {onResponse onResponse' : Fun T (Ty.fn [result] (.list e))} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
       OwnRequestV.Rel R (.query name payload result value onResponse) (.query name payload result value' onResponse')
 
-inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
-  | external {x y : ExternalRequestV e} : ExternalRequestV.Rel R x y → RequestV.Rel R (.external x) (.external y)
-  | own {x y : OwnRequestV e} : OwnRequestV.Rel R x y → RequestV.Rel R (.own x) (.own y)
+inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV T e → RequestV T e → Prop
+  | external {x y : ExternalRequestV T e} : ExternalRequestV.Rel R x y → RequestV.Rel R (.external x) (.external y)
+  | own {x y : OwnRequestV T e} : OwnRequestV.Rel R x y → RequestV.Rel R (.own x) (.own y)
 
-theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x y : OwnRequestV e} :
+theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x y : OwnRequestV T e} :
     OwnRequestV.Rel R x y ↔ RequestV.Rel R (.own x) (.own y) :=
   ⟨.own, fun h => by cases h; assumption⟩
 
 section Self
 variable (R : ValRen) {d e c : Ty}
 
-def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
+def RuleV.Self {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
 
 /-- Callers relate to themselves: an outside list by its values, the service itself trivially. -/
 def Side.CallersSelf : (s : Side) → s.Callers → Prop
   | .outside c, xs => Ty.rel0 R (.list c) xs.1 xs.1
   | .own, _ => True
 
-structure CommandEntry.Self {s : Side} (x : CommandEntry d e s) : Prop where
+structure CommandEntry.Self {s : Side} (x : CommandEntry T d e s) : Prop where
   callers : s.CallersSelf R x.callers
   validates : RuleV.Self R x.validates
   decide : Fun.Rel R x.decide x.decide
   ensures : RuleV.Self R x.ensures
 
-structure QueryEntry.Self {s : Side} (x : QueryEntry d s) : Prop where
+structure QueryEntry.Self {s : Side} (x : QueryEntry T d s) : Prop where
   callers : s.CallersSelf R x.callers
   validates : RuleV.Self R x.validates
   resolve : Fun.Rel R x.resolve x.resolve
 
-structure MachineV.Self (m : MachineV d e) : Prop where
+structure MachineV.Self (m : MachineV T d e) : Prop where
   instances : Fun.Rel R m.instances m.instances
   on : Fun.Rel R m.on m.on
   timer : ∀ t ∈ m.timers, Fun.Rel R t.due t.due
@@ -572,9 +574,9 @@ structure MachineV.Self (m : MachineV d e) : Prop where
   entry : Ty.rel0 R (.tuple m.entry.Γ) m.entry.env m.entry.env
   invariants : RuleV.Self R m.invariants
 
-def ReactionV.Self (x : ReactionV d e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
+def ReactionV.Self (x : ReactionV T d e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
 
-structure DeadlineV.Self {N : Type} (x : DeadlineV N d e) : Prop where
+structure DeadlineV.Self {N : Type} (x : DeadlineV T N d e) : Prop where
   after : Fun.Rel R x.after x.after
   then_ : Fun.Rel R x.then_ x.then_
   at_ : Fun.Rel R x.at_ x.at_
@@ -584,14 +586,14 @@ structure DeadlineV.Self {N : Type} (x : DeadlineV N d e) : Prop where
 request took from the query's handle value, and `Dsl.relV` relates that value's `holds` (its `.externalQuery` case),
 which `ExternalRequestV.Rel` then keeps related in the pending entry. A declaration itself is read only for its name, owner and
 types (`Declares`, `ExternalRequestV.ownerIn_rel`). -/
-def DeclaredV.Self {d e c : Ty} : DeclaredV d e c → Prop
+def DeclaredV.Self {d e c : Ty} : DeclaredV T d e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
   | .ownCommand x => x.Self R
   | .ownQuery x => x.Self R
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
-structure ServiceOf.Self {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub N) : Prop where
+structure ServiceOf.Self {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) : Prop where
   initial : Ty.rel0 R v.data v.initial v.initial
   apply : Fun.Rel R v.apply v.apply
   subscriptions : ∀ s ∈ v.subscriptions, Fun.Rel R (sub s).wrap (sub s).wrap
@@ -604,25 +606,25 @@ structure ServiceOf.Self {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub
   deadlines : ∀ x ∈ v.deadlines, x.Self R
   invariants : RuleV.Self R v.invariants
 
-abbrev ServiceDecl.Self (v : ServiceDecl) : Prop := ServiceOf.Self R (fun s => s) v
+abbrev ServiceDecl.Self (v : ServiceDecl T) : Prop := ServiceOf.Self R (fun s => s) v
 
-abbrev ServiceIn.Self {O N : Type} (v : ServiceIn O N) : Prop := ServiceOf.Self R (·.toSubscriptionDecl) v.toServiceOf
+abbrev ServiceIn.Self {O N : Type} (v : ServiceIn T O N) : Prop := ServiceOf.Self R (·.toSubscriptionDecl) v.toServiceOf
 
 end Self
 
-def TimersV.Rel (R : ValRen) {k s d : Ty} (x y : Option (TimersV k s d)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
+def TimersV.Rel (R : ValRen) {k s d : Ty} (x y : Option (TimersV T k s d)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
 
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
 related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,
 which is all a closed program's spec gives, since evaluating it relates it to itself. The other values a spec is built
 from hold no name a step makes, so they relate trivially. -/
-def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (Dsl.val k a).1 → Prop
+def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → ((Dsl.val T) k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
   | .request, [_], x, y => RequestV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
   | .requestClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
   | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
-  | .spec, _, s, s' => s = s' → ∀ v ∈ (s : UnresolvedSpec).services, v.Self R
+  | .spec, _, s, s' => s = s' → ∀ v ∈ (s : UnresolvedSpec T).services, v.Self R
   | .service, [_], v, w => v = w → v.1.Self R
   | .anyService, _, v, w => v = w → ServiceDecl.Self R v
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
@@ -641,7 +643,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
   | _, _, _, _ => True
 
-abbrev Ty.relV (R : ValRen) (t : Ty) : t.den → t.den → Prop := Ty.relWith Dsl.val (Dsl.relV R) R t
+abbrev Ty.relV (R : ValRen) (t : Ty) : t.den T → t.den T → Prop := Ty.relWith (Dsl.val T) (Dsl.relV R) R t
 
 section Up
 variable {α β : Type} {r : α → α → Prop}
@@ -677,7 +679,7 @@ theorem Multi.congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a
 
 mutual
 theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree = true) → (x y : t.den0) →
-    (Ty.relV R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
+    (Ty.relV (T := T) R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, ys => by
     have ht : t.isStructureFree = true := h
@@ -713,7 +715,7 @@ theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree = true) �
   | .dsl k _, h, _, _ => by cases k <;> simp [Ty.isStructureFree] at h; exact Iff.rfl
 termination_by t => sizeOf t
 theorem Ty.relsV_up {R : ValRen} : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (x y : (Ty.tuple ts).den0) →
-    (Ty.relsWith Dsl.val (Dsl.relV R) R ts (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h y) ↔
+    (Ty.relsWith (Dsl.val T) (Dsl.relV R) R ts (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h y) ↔
       Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y)
   | [], _, _, _ => Iff.rfl
   | t :: ts, h, x, y => by
@@ -724,7 +726,7 @@ theorem Ty.relsV_up {R : ValRen} : (ts : List Ty) → (h : (Ty.tuple ts).isStruc
 termination_by ts => sizeOf ts
 theorem Ty.relAltsV_up {R : ValRen} (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) →
     (h : (Ty.adt k a vs).isStructureFree = true) → (x y : (Ty.adt k a vs).den0) →
-    (Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Ty.up _ h x) (Ty.up _ h y) ↔
+    (Ty.relAltsWith (Dsl.val T) (Dsl.relV R) R vs (Ty.up _ h x) (Ty.up _ h y) ↔
       Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y)
   | [], _, x, _ => nomatch x
   | ⟨_, fs⟩ :: vs, h, .inl x, .inl y => by

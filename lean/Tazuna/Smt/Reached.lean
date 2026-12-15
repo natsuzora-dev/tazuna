@@ -3,13 +3,15 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite}
+variable {L : Layout} {P : List (AnySite T)}
 
 mutual
-theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z : Val) → RelV L t x z →
+theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den T) → (z : Val) → RelV L t x z →
     (embedV L t x).isSome
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by simp [embedV]
   | .dsl k a, he, _, _, _ => by
@@ -44,7 +46,7 @@ theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z 
       simp [ha, hb]
     · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
   | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable, Ty.sorted] at he
-theorem embedVs_of_relVs : (ts : List Ty) → Ty.embeddables ts = true → (x : Ty.dens ts) → (vals : List Val) →
+theorem embedVs_of_relVs : (ts : List Ty) → Ty.embeddables ts = true → (x : Ty.dens T ts) → (vals : List Val) →
     RelVs L ts x vals → (embedVs L ts x).isSome
   | [], _, _, _, _ => by simp [embedVs]
   | t :: ts, he, (x, xs), _, ⟨w, ws, _, hw, hws⟩ => by
@@ -53,7 +55,7 @@ theorem embedVs_of_relVs : (ts : List Ty) → Ty.embeddables ts = true → (x : 
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_relVs ts he.2 xs ws hws)
     simp [embedVs, ha, hb]
 theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.embeddabless vs = true →
-    (x : Ty.alts vs) → (z : Val) → RelAlts L d k vs x z → (embedAlts L d k vs x).isSome
+    (x : Ty.alts T vs) → (z : Val) → RelAlts L d k vs x z → (embedAlts L d k vs x).isSome
   | _, [], _, x, _, _ => nomatch x
   | _, ⟨_, fs⟩ :: _, he, .inl x, _, ⟨vals, _, hr⟩ => by
     simp only [Ty.embeddabless_cons, Bool.and_eq_true] at he
@@ -63,7 +65,7 @@ theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → 
     simp only [Ty.embeddabless_cons, Bool.and_eq_true] at he
     simp only [embedAlts]
     exact embedAlts_of_relAlts d (k + 1) vs he.2 y z hr
-theorem embedFields_of_relFieldVs : (ts : List (Field Ty)) → Ty.embeddableFields ts = true → (x : Ty.fdens ts) → (vals : List Val) →
+theorem embedFields_of_relFieldVs : (ts : List (Field Ty)) → Ty.embeddableFields ts = true → (x : Ty.fdens T ts) → (vals : List Val) →
     RelFieldsV L ts x vals → (embedFields L ts x).isSome
   | [], _, _, _, _ => by simp [embedFields]
   | ⟨_, t⟩ :: ts, he, (x, xs), _, ⟨w, ws, _, hw, hws⟩ => by
@@ -73,26 +75,26 @@ theorem embedFields_of_relFieldVs : (ts : List (Field Ty)) → Ty.embeddableFiel
     simp [embedFields, ha, hb]
 end
 
-theorem instEntries_instOf {d e : Ty} (m : MachineV d e) (l : List (m.key.den0 × m.state.den0)) :
+theorem instEntries_instOf {d e : Ty} (m : MachineV T d e) (l : List (m.key.den0 × m.state.den0)) :
     instEntries m (l.map fun (k, x) => instOf m k x) = l := by
   simp only [instEntries, List.map_map]
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)
 
-theorem embedMachines_of_rel {M : SolverModel} {v : ServiceV} :
-    {ms : List (MachineV v.data v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
+theorem embedMachines_of_rel {M : SolverModel} {v : ServiceV T} :
+    {ms : List (MachineV T v.data v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     (∀ m ∈ ms, m.table.embeddable = true) → MachinesRel M L ms xs sms → (embedMachines L sms).isSome
   | [], .nil, .nil, _, _ => rfl
   | m :: _, .cons _ xs, .cons _ sms, he, h => by
     simp only [MachinesRel] at h
     obtain ⟨⟨tbl, hr, rfl⟩, hrest⟩ := h
     simp only [embedMachines]
-    have e1 : (Ty.up _ m.table_isStructureFree tbl).1 =
-        tbl.1.map fun p => (Ty.up _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
-      Ty.up_table m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree tbl
-    have e2 : (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl))).1 =
-        (m.tableOf (instancesIn m tbl)).1.map fun p => (Ty.up _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
-      Ty.up_table m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree _
-    have h1 : (embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl)))).isSome := by
+    have e1 : (Ty.up (T := T) _ m.table_isStructureFree tbl).1 =
+        tbl.1.map fun p => (Ty.up (T := T) _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
+      Ty.up_table (T := T) m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree tbl
+    have e2 : (Ty.up (T := T) _ m.table_isStructureFree (m.tableOf (instancesIn m tbl))).1 =
+        (m.tableOf (instancesIn m tbl)).1.map fun p => (Ty.up (T := T) _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
+      Ty.up_table (T := T) m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree _
+    have h1 : (embedV (T := T) L m.table (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl)))).isSome := by
       refine embed_table_perm (k := m.key) (w := m.state) ?_ (embed_of_relV _ (he m (by simp)) _ _ hr)
       rw [e1, e2]
       refine List.Perm.map _ ?_
@@ -107,9 +109,9 @@ theorem embedMachines_of_rel {M : SolverModel} {v : ServiceV} :
     cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl))) <;>
       cases embedMachines L sms <;> simp
 
-variable {v : ServiceV} {T : List TypeDecl} {M : SolverModel}
+variable {v : ServiceV T} {M : SolverModel}
 
-theorem within_congr {shs : List (PendingShape v.event)} {s s' : State v} (h : Within L shs s)
+theorem within_congr {shs : List (PendingShape T v.event)} {s s' : State v} (h : Within L shs s)
     (hr : s'.data = s.data) (hp : s'.pending = s.pending) (hm : s'.machines = s.machines) : Within L shs s' := by
   obtain ⟨⟨pv, hpv, hsome⟩, hb⟩ := h
   refine ⟨⟨pv, hpv.trans hp.symm, ?_⟩, by simpa [Written.state, hr, hm] using hb⟩
@@ -118,19 +120,19 @@ theorem within_congr {shs : List (PendingShape v.event)} {s s' : State v} (h : W
   cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;> cases embedPending L shs pv <;>
     cases embedMachines L s.machines <;> simp
 
-structure Embeddable (v : ServiceV) (shs : List (PendingShape v.event)) : Prop where
+structure Embeddable (v : ServiceV T) (shs : List (PendingShape T v.event)) : Prop where
   data : v.data.embeddable = true
   pending : (pendingTable shs).embeddable = true
   machines : ∀ m ∈ v.machines, m.table.embeddable = true
 
-theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P v) :
+theorem _root_.Tazuna.Ir.Checked.embeddable {P : List (AnySite T)} (chk : Checked P v) :
     Embeddable v (shapes v) := by
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending hep, fun m hm => (hms m hm).1⟩
 
-theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
+theorem within_of_rel {shs : List (PendingShape T v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
-    (hr : RelV L v.data (Ty.up _ v.data_isStructureFree s.data) wr) (hp : PendingRel L shs wp s.pending)
+    (hr : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) wr) (hp : PendingRel L shs wp s.pending)
     (hm : MachinesRel M L v.machines xs s.machines) (hb : L.written.state s = true) : Within L shs s := by
   obtain ⟨tbl, htbl, hperm⟩ := hp
   obtain ⟨l', hl', heq⟩ := perm_map_inv hperm.symm (l := tbl.1) rfl
@@ -144,7 +146,7 @@ theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs
   cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
     cases embedPending L shs ⟨l', keysUnique_perm hl'.symm tbl.2⟩ <;> cases embedMachines L s.machines <;> simp
 
-theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v shs) {fo : FinishOut L v shs} {s0 : State v}
+theorem within_finished {shs : List (PendingShape T v.event)} (he : Embeddable v shs) {fo : FinishOut L v shs} {s0 : State v}
     {a : Step.Acc v} {r : Stepped v} (h : Finished M L shs fo s0 a r) (h0 : Within L shs s0) :
     Within L shs r.state := by
   obtain ⟨-, h⟩ := h
@@ -156,7 +158,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
       rw [he'.result]
       exact within_of_rel he he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
-theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut L v shs k} {s : State v}
+theorem within_stepRel {shs : List (PendingShape T v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut L v shs k} {s : State v}
     {x : Input v} {r : Stepped v} (h : out.Rel M L shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
   cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h
@@ -186,15 +188,15 @@ theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v sh
       · subst h; exact hs
     · subst h; exact hs
 
-theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
-    (y : Ty.alts (shs.map PendingShape.alt)) → ∃ sh ∈ shs,
+theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) →
+    (y : Ty.alts T (shs.map PendingShape.alt)) → ∃ sh ∈ shs,
       (pendingOf shs id y).request.result = sh.result ∧ (pendingOf shs id y).request.rejection = sh.rejection
   | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self .., rfl, rfl⟩
   | _ :: shs, id, .inr y =>
     let ⟨sh, h, ho, hr⟩ := pendingOf_shape shs id y
     ⟨sh, List.mem_cons_of_mem _ h, ho, hr⟩
 
-theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Within L shs s) {p : Step.Pending v.event}
+theorem pending_shape {shs : List (PendingShape T v.event)} {s : State v} (hW : Within L shs s) {p : Step.Pending T v.event}
     (hp : p ∈ s.pending) : ∃ sh ∈ shs, p.request.result = sh.result ∧ p.request.rejection = sh.rejection := by
   obtain ⟨⟨pv, hpv, -⟩, -⟩ := hW
   rw [← hpv] at hp
@@ -203,7 +205,7 @@ theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Wi
 
 end
 
-def inputTys (v : ServiceV) : List Ty :=
+def inputTys (v : ServiceV T) : List Ty :=
   v.caller :: v.commands.map (·.payload) ++ (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
@@ -241,7 +243,7 @@ theorem fitFields_iff (L : Layout) (n : Option Nat) : (fs : List (Field Ty)) →
   | ⟨_, _⟩ :: fs => by simp [fitFields, fitsAlls, fitFields_iff L n fs]
 
 section
-variable {L : Layout} {P : List AnySite}
+variable {L : Layout} {P : List (AnySite T)}
 
 theorem collAtLeast_some {u : Ty} {items : List Ty} {n : Option Nat} (h : collAtLeast L u items n = true) :
     ∃ m d k dt, n = some m ∧ L.coll? u items = some (d, k, dt) ∧ m ≤ k := by
@@ -260,7 +262,7 @@ theorem fill_of_items {α : Type} {g : α → Option (List Val)} {xs : List α} 
 
 mutual
 theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true → (h : t.isStructureFree = true) → (y : t.den0) →
-    Ty.maxItemsOk n t y = true → (embedV L t (Ty.up t h y)).isSome
+    Ty.maxItemsOk n t y = true → (embedV (T := T) L t (Ty.up t h y)).isSome
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by
     simp [embedV]
   | .id, hf, _, _, _ => by
@@ -315,7 +317,7 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true �
 termination_by t => sizeOf t
 theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n ts = true →
     (h : (Ty.tuple ts).isStructureFree = true) → (y : (Ty.tuple ts).den0) → Ty.maxItemsOks n ts y = true →
-    (embedVs L ts (Ty.up (.tuple ts) h y)).isSome
+    (embedVs (T := T) L ts (Ty.up (.tuple ts) h y)).isSome
   | [], _, _, _, _ => by simp [embedVs]
   | t :: ts, hf, h, (x, xs), hy => by
     simp only [fitsAlls, Bool.and_eq_true] at hf
@@ -329,7 +331,7 @@ theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n t
 termination_by ts => sizeOf ts
 theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     fitsAllss L n vs = true → (h : (Ty.adt i a vs).isStructureFree = true) → (y : (Ty.adt i a vs).den0) →
-    Ty.maxItemsOkAlts n vs y = true → (embedAlts L d k vs (Ty.up (.adt i a vs) h y)).isSome
+    Ty.maxItemsOkAlts n vs y = true → (embedAlts (T := T) L d k vs (Ty.up (.adt i a vs) h y)).isSome
   | _, _, _, [], _, _, y, _ => nomatch y
   | k, i, a, ⟨_, fs⟩ :: vs, hf, h, .inl x, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
@@ -353,15 +355,15 @@ end
 
 end
 
-def inputsFit (L : Layout) (v : ServiceV) : Bool := (inputTys v).all fun t => t.isStructureFree && fitsAll L L.written.maxItems t
+def inputsFit (L : Layout) (v : ServiceV T) : Bool := (inputTys v).all fun t => t.isStructureFree && fitsAll L L.written.maxItems t
 
-def noPending {e : Ty} (shs : List (PendingShape e)) : PendingVal shs := ⟨[], List.Pairwise.nil⟩
+def noPending {e : Ty} (shs : List (PendingShape T e)) : PendingVal shs := ⟨[], List.Pairwise.nil⟩
 
-def initFits (L : Layout) (v : ServiceV) : Bool :=
+def initFits (L : Layout) (v : ServiceV T) : Bool :=
   (embedState L (Step.State.init v) (noPending (shapes v))).isSome && L.written.state (Step.State.init v)
 
 section
-variable {L : Layout} {v : ServiceV} {T : List TypeDecl} {P : List AnySite} {coded : StateCoded L v}
+variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)} {coded : StateCoded L v}
 
 theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.init v) := by
   simp only [initFits, Bool.and_eq_true] at h
@@ -373,8 +375,8 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true)
   have hall : ∀ t ∈ inputTys v, t.isStructureFree = true ∧ fitsAll L L.written.maxItems t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
   have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isStructureFree = true) (y : t.den0), Ty.maxItemsOk L.written.maxItems t y = true →
-      (embedV L t (Ty.up t h y)).isSome :=
-    fun t ht h y hy => embed_of_fitsAll _ t (hall t ht).2 h y hy
+      (embedV (T := T) L t (Ty.up t h y)).isSome :=
+    fun t ht h y hy => embed_of_fitsAll (T := T) _ t (hall t ht).2 h y hy
   cases x with
   | command i caller payload =>
     left

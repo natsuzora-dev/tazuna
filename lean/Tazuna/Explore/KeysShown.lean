@@ -3,6 +3,8 @@ import Tazuna.Explore.Move
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 def freshLeaf : (t : Ty) → t.den0 → List Nat
@@ -49,7 +51,7 @@ theorem leaveFieldsIn_toDens {α : Type} (leaf : (t : Ty) → t.den0 → List α
 
 mutual
 theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = false → (x : t.den0) →
-    (IdsIn I t (Ty.up t h x) ↔ (∀ i ∈ leavesIn idLeaf t x, I i) ∧ leavesIn freshLeaf t x = [])
+    (IdsIn (T := T) I t (Ty.up t h x) ↔ (∀ i ∈ leavesIn idLeaf t x, I i) ∧ leavesIn freshLeaf t x = [])
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by
     simp [IdsIn, leavesIn, idLeaf, freshLeaf]
   | .id, _, _, x => by
@@ -73,7 +75,7 @@ theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = f
     have hfw : w.holdsFn = false := by simp only [Ty.holdsFn, Bool.or_eq_false_iff] at hf; exact hf.2
     show (∀ e ∈ Ty.entries (Ty.up (.table k w) h x), IdsIn I k e.1 ∧ IdsIn I w e.2) ↔ _
     simp only [Ty.entries, Ty.up_table k w h hk hw, leavesIn]
-    exact map_iff (P := fun (e : k.den × w.den) => IdsIn I k e.1 ∧ IdsIn I w e.2) <| flatMap_iff fun e _ => append_iff (idsIn_up k hk hfk e.1) (idsIn_up w hw hfw e.2)
+    exact map_iff (P := fun (e : k.den T × w.den T) => IdsIn I k e.1 ∧ IdsIn I w e.2) <| flatMap_iff fun e _ => append_iff (idsIn_up k hk hfk e.1) (idsIn_up w hw hfw e.2)
   | .tuple ts, h, hf, x => idsIns_up ts h hf x
   | .adt k a vs, h, hf, x => idsInAlts_up k a vs h hf x
   | .fn _ _, _, hf, _ => by simp [Ty.holdsFn] at hf
@@ -83,7 +85,7 @@ theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = f
 termination_by t => sizeOf t
 theorem idsIns_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → Ty.holdsFns ts = false →
     (x : (Ty.tuple ts).den0) →
-    (IdsIns I ts (Ty.up (.tuple ts) h x) ↔ (∀ i ∈ leavessIn idLeaf ts x, I i) ∧ leavessIn freshLeaf ts x = [])
+    (IdsIns (T := T) I ts (Ty.up (.tuple ts) h x) ↔ (∀ i ∈ leavessIn idLeaf ts x, I i) ∧ leavessIn freshLeaf ts x = [])
   | [], _, _, () => by simp [IdsIns, leavessIn]
   | t :: ts, h, hf, x => by
     have ht : t.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
@@ -95,7 +97,7 @@ theorem idsIns_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true
 termination_by ts => sizeOf ts
 theorem idsInAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isStructureFree = true) →
     Ty.holdsFnss vs = false → (x : (Ty.adt k a vs).den0) →
-    (IdsInAlts I vs (Ty.up _ h x) ↔ (∀ i ∈ leavesAltsIn idLeaf vs x, I i) ∧ leavesAltsIn freshLeaf vs x = [])
+    (IdsInAlts (T := T) I vs (Ty.up _ h x) ↔ (∀ i ∈ leavesAltsIn idLeaf vs x, I i) ∧ leavesAltsIn freshLeaf vs x = [])
   | [], _, _, x => nomatch x
   | ⟨_, fs⟩ :: vs, h, hf, .inl x => by
     have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
@@ -182,7 +184,7 @@ theorem freshLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel 
   | .dsl .search _, _, _, _ | .dsl .rule _, _, _, _ => Multi.nil
 
 theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h : t.isStructureFree = true)
-    (hf : t.holdsFn = false) {x : t.den0} (hx : ∀ R, Ty.rel0 R t x x) : IdsIn I t (Ty.up t h x) := by
+    (hf : t.holdsFn = false) {x : t.den0} (hx : ∀ R, Ty.rel0 R t x x) : IdsIn (T := T) I t (Ty.up t h x) := by
   refine (idsIn_up t h hf x).2 ⟨fun i hi => ?_, ?_⟩
   · obtain ⟨j, hj⟩ := multi_left (leavesIn_rel idLeaf_rel t x x (hx emptyRen)) i hi
     rcases hj with ⟨s, rfl, -⟩ | ⟨c, c', l, hc, -, -⟩
@@ -194,8 +196,8 @@ theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h 
       obtain ⟨d, hd⟩ := multi_left (leavesIn_rel freshLeaf_rel t x x (hx emptyRen)) c (by rw [hl]; exact List.mem_cons_self)
       exact hd.elim
 
-theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun t} (hf : ∀ R, Fun.Rel R f f) :
-    IdsIns I f.Γ (Ty.up _ f.source.hΓ f.env) := by
+theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun T t} (hf : ∀ R, Fun.Rel R f f) :
+    IdsIns (T := T) I f.Γ (Ty.up _ f.source.hΓ f.env) := by
   obtain ⟨⟨Γ, src, env⟩, ht⟩ := f
   refine idsIn_of_self hI src.hΓ src.hF fun R => ?_
   obtain ⟨env', he, hr⟩ := hf R
@@ -293,9 +295,9 @@ end
 end Types
 
 section State
-variable {I : IdV → Prop} {v : ServiceV}
+variable {I : IdV → Prop} {v : ServiceV T}
 
-theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hf : ∀ R, Fun.Rel R f f)
+theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) (hf : ∀ R, Fun.Rel R f f)
     (hps : Ty.holdsFns ps = false) (hr : r.holdsFn = false) (xs : (Ty.tuple ps).den0)
     (hxs : ∀ i ∈ leavessIn idLeaf ps xs, I i) (hxs' : leavessIn freshLeaf ps xs = []) :
     (∀ i ∈ leavesIn idLeaf r (f.fn xs), I i) ∧ leavesIn freshLeaf r (f.fn xs) = [] := by
@@ -304,11 +306,11 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (
   have hdr : r.isStructureFree = true := by simp only [Ty.isStructureFree, Bool.and_eq_true] at hd; exact hd.2
   have hg := Closure.ids hI f.toClosure (envIds hI hf) _ ((idsIns_up ps hdp hps xs).2 ⟨hxs, hxs'⟩)
   have e : f.eval (Ty.up _ hdp xs) = Ty.up r hdr (f.fn xs) := by
-    have := Ty.up_fn ps r f.ht hdp hdr f.fn xs
+    have := Ty.up_fn (T := T) ps r f.ht hdp hdr f.fn xs
     rwa [show Ty.up _ f.ht f.fn = f.eval from Ty.up_down _ _ _] at this
   exact (idsIn_up r hdr hr _).1 (e ▸ hg)
 
-structure IdFacts (v : ServiceV) : Prop where
+structure IdFacts (v : ServiceV T) : Prop where
   self : ∀ R, v.Self R
   dataStructureFree : v.data.isStructureFree = true
   data : v.data.holdsFn = false
@@ -316,7 +318,7 @@ structure IdFacts (v : ServiceV) : Prop where
   event : v.event.encodes = true
   inputs : ∀ i : Fin v.subscriptions.length, (v.subscriptions.get i).event.encodes = true
 
-theorem IdFacts.of {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) : IdFacts v := by
+theorem IdFacts.of {P : List (AnySite T)} (chk : Ir.Checked P v) (hv : v.Equivariant) : IdFacts v := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   refine ⟨hv.self, isStructureFree_of_embeddable _ hty.1.1, holdsFn_of_sorted _ (sorted_of_embeddable _ hty.1.1),
     fun m hm => ?_,
@@ -326,16 +328,16 @@ theorem IdFacts.of {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant
   simp only [MachineV.table, Ty.holdsFn, Bool.or_eq_false_iff] at this
   exact this.1
 
-def KeysIn (I : IdV → Prop) {d e : Ty} : {ms : List (MachineV d e)} → Machines ms → Prop
+def KeysIn (I : IdV → Prop) {d e : Ty} : {ms : List (MachineV T d e)} → Machines ms → Prop
   | _, .nil => True
   | _, .cons insts rest => (∀ i ∈ insts.1, ∀ id ∈ leavesIn idLeaf _ i.key, I id) ∧ KeysIn I rest
 
 theorem KeysIn.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {d e : Ty} :
-    {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn I l → KeysIn J l
+    {ms : List (MachineV T d e)} → {l : Machines ms} → KeysIn I l → KeysIn J l
   | _, .nil, _ => trivial
   | _, .cons _ _, hk => ⟨fun i hi id hid => h _ (hk.1 i hi id hid), KeysIn.mono h hk.2⟩
 
-theorem KeysIn.get {d e : Ty} : {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn I l → (j : Fin ms.length) →
+theorem KeysIn.get {d e : Ty} : {ms : List (MachineV T d e)} → {l : Machines ms} → KeysIn I l → (j : Fin ms.length) →
     ∀ i ∈ l.get j, ∀ id ∈ leavesIn idLeaf _ i.key, I id
   | _ :: _, .cons _ _, hk, ⟨0, _⟩ => hk.1
   | _ :: _, .cons _ _, hk, ⟨j + 1, h⟩ => KeysIn.get hk.2 ⟨j, Nat.lt_of_succ_lt_succ h⟩
@@ -348,10 +350,10 @@ structure StateIds (I : IdV → Prop) (s : State v) : Prop where
 theorem StateIds.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {s : State v} (hs : StateIds I s) : StateIds J s :=
   ⟨fun i hi => h _ (hs.data i hi), hs.noFresh, hs.keys.mono h⟩
 
-abbrev instanceKeys {d e : Ty} (m : MachineV d e) (data : d.den0) : List m.key.den0 := m.instances.fn (data, ())
+abbrev instanceKeys {d e : Ty} (m : MachineV T d e) (data : d.den0) : List m.key.den0 := m.instances.fn (data, ())
 
 theorem reactMachines_keys {d e : Ty} {data : d.den0} {now : Int} {ev : e.den0} :
-    {ms : List (MachineV d e)} →
+    {ms : List (MachineV T d e)} →
     (∀ m ∈ ms, ∀ k ∈ instanceKeys m data, ∀ id ∈ leavesIn idLeaf m.key k, I id) →
     (l : Machines ms) → KeysIn I (reactMachines data now ev l).1
   | [], _, .nil => trivial
@@ -385,15 +387,15 @@ theorem StateIds.congr {s s' : State v} (hs : StateIds I s) (hr : s'.data = s.da
   obtain ⟨h1, h2, h3⟩ := hs
   exact ⟨hr ▸ h1, hr ▸ h2, hm ▸ h3⟩
 
-theorem keys_of_map {d e : Ty} {m : MachineV d e} {P : m.key.den0 → Prop} {l l' : List (Instance m)}
+theorem keys_of_map {d e : Ty} {m : MachineV T d e} {P : m.key.den0 → Prop} {l l' : List (Instance m)}
     (h : l'.map (·.key) = l.map (·.key)) (hk : ∀ i ∈ l, P i.key) : ∀ i ∈ l', P i.key := by
   intro i hi
   have : i.key ∈ l.map (·.key) := h ▸ List.mem_map_of_mem hi
   obtain ⟨i', hi', he⟩ := List.mem_map.1 this
   exact he ▸ hk i' hi'
 
-theorem fireAt_keys {d e : Ty} {data : d.den0} {now : Int} : {ms : List (MachineV d e)} → (j : Fin ms.length) →
-    (k : (ms.get j).key.den0) → (l : Machines ms) → {x : Machines ms × List (Requester × RequestV e)} →
+theorem fireAt_keys {d e : Ty} {data : d.den0} {now : Int} : {ms : List (MachineV T d e)} → (j : Fin ms.length) →
+    (k : (ms.get j).key.den0) → (l : Machines ms) → {x : Machines ms × List (Requester × RequestV T e)} →
     fireAt data now j k l = some x → KeysIn I l → KeysIn I x.1
   | _ :: _, ⟨0, _⟩, k, .cons insts rest, x, h, hk => by
     simp only [fireAt, fireIn, Option.map_eq_some_iff] at h
@@ -405,7 +407,7 @@ theorem fireAt_keys {d e : Ty} {data : d.den0} {now : Int} : {ms : List (Machine
     obtain ⟨y, hy, rfl⟩ := h
     exact ⟨hk.1, fireAt_keys ⟨j, Nat.lt_of_succ_lt_succ hj⟩ k rest hy hk.2⟩
 
-theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (Requester × RequestV v.event)}
+theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (Requester × RequestV T v.event)}
     (h : fire s t = some x) (hs : StateIds I s) : StateIds I x.1 := by
   cases t with
   | none => cases h; exact hs
@@ -414,7 +416,7 @@ theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (R
     obtain ⟨y, hy, rfl⟩ := h
     exact ⟨hs.data, hs.noFresh, fireAt_keys t.machine t.key s.machines hy hs.keys⟩
 
-theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
+theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV T v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
     (start a reqs h).state.data = a.state.data ∧ (start a reqs h).state.machines = a.state.machines ∧
       (start a reqs h).events = a.events
   | [], _ => ⟨rfl, rfl, rfl⟩
@@ -428,7 +430,7 @@ theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) 
 def AccIds (I : IdV → Prop) (e0 : List v.event.den0) (a : Acc v) : Prop :=
   ∃ rest, a.events = e0 ++ rest ∧ StateIds (fun i => I i ∨ i ∈ rest.flatMap (leavesIn idLeaf v.event)) a.state
 
-theorem AccIds.start {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) (reqs : List (Requester × RequestV v.event))
+theorem AccIds.start {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) (reqs : List (Requester × RequestV T v.event))
     (h : ∀ x ∈ reqs, ReqOk v x.2) : AccIds I e0 (start a reqs h) := by
   obtain ⟨hr, hm, he⟩ := start_keeps a reqs h
   obtain ⟨rest, hre, hs⟩ := ha
@@ -456,7 +458,7 @@ theorem AccIds.fresh {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) :
   ⟨rest, hre, hs.congr rfl rfl⟩
 
 theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
-    {a : Acc v} (ha : AccIds I e0 a) {side : Side} {x : CommandEntry v.data v.event side}
+    {a : Acc v} (ha : AccIds I e0 a) {side : Side} {x : CommandEntry T v.data v.event side}
     {cx : (side.commandContext v.data x.payload).den0} {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) :
     match r with
     | .accepted b => AccIds I e0 b
@@ -556,7 +558,7 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
     exact hfin [] _ ((AccIds.init s' (fire_ids hfire hs)).start _ _) rfl (fun _ => rfl) _ hs
 
 theorem KeysIn.mono_on {J K : IdV → Prop} {d e : Ty} :
-    {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn J l → (∀ i, J i → i ∈ machineLeaves idLeaf l → K i) →
+    {ms : List (MachineV T d e)} → {l : Machines ms} → KeysIn J l → (∀ i, J i → i ∈ machineLeaves idLeaf l → K i) →
     KeysIn K l
   | _, .nil, _, _ => trivial
   | _, .cons insts rest, hk, h => by
@@ -571,13 +573,13 @@ theorem StateIds.mono_on {J K : IdV → Prop} {s : State v} (hs : StateIds J s)
   ⟨fun i hi => h i (hs.data i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.noFresh,
     hs.keys.mono_on fun i hi hm => h i hi (List.mem_append_left _ (List.mem_append_right _ hm))⟩
 
-theorem keysIn_init {d e : Ty} : (ms : List (MachineV d e)) →
+theorem keysIn_init {d e : Ty} : (ms : List (MachineV T d e)) →
     KeysIn I (PerMachine.ofFn (fun m => (⟨[], .nil⟩ : Instances m)) ms)
   | [] => trivial
   | _ :: ms => ⟨fun _ hi => (nomatch hi), keysIn_init ms⟩
 
 theorem stateIds_init (hf : IdFacts v) (hI : ∀ s, I (.named s)) : StateIds I (State.init v) := by
-  have h := idsIn_of_self hI hf.dataStructureFree hf.data (x := v.initial) fun R => (hf.self R).initial
+  have h := idsIn_of_self (T := T) hI hf.dataStructureFree hf.data (x := v.initial) fun R => (hf.self R).initial
   obtain ⟨h1, h2⟩ := (idsIn_up _ _ hf.data _).1 h
   exact ⟨h1, h2, keysIn_init _⟩
 

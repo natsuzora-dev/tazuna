@@ -2,6 +2,8 @@ import Tazuna.Smt.Kept
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 /-- `y` has a value wherever `x` has one, the two related by `R`, and the gap of `x` wherever `x` has one: the encoders'
@@ -218,7 +220,7 @@ theorem fwd_ctorOf (t : Ty) (k : Nat) (fs fs' : List (Σ s, Term s)) :
   cases t <;> first | exact fwd_adtCtor _ _ _ _ _ _ | rfl
 
 mutual
-theorem encodePat_like : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → {s s' : Code L t} → Like t s s' →
+theorem encodePat_like : {t : Ty} → {Δ : List Ty} → (p : Pat T t Δ) → {s s' : Code L t} → Like t s s' →
     Fwd (fun a b => Likes Δ a.2 b.2) (encodePat L p s) (encodePat L p s')
   | _, _, .wild, _, _, _ => fwd_ok trivial
   | _, _, .bind, _, _, h => fwd_ok ⟨h, trivial⟩
@@ -236,7 +238,7 @@ theorem encodePat_like : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → {s s
   | _, _, .as p, s, s', h => by
     simp only [encodePat]
     exact fwd_bind (encodePat_like p h) fun ⟨_, _⟩ ⟨_, _⟩ h' => fwd_ok (likes_append h' ⟨h, trivial⟩)
-theorem encodePats_like : {ts : List Ty} → {Δ : List Ty} → (ps : Pats ts Δ) → {ss ss' : Codes L ts} → Likes ts ss ss' →
+theorem encodePats_like : {ts : List Ty} → {Δ : List Ty} → (ps : Pats T ts Δ) → {ss ss' : Codes L ts} → Likes ts ss ss' →
     Fwd (fun a b => Likes Δ a.2 b.2) (encodePats L ps ss) (encodePats L ps ss')
   | _, _, .nil, (), (), _ => fwd_ok trivial
   | _, _, .cons p ps, (_, _), (_, _), ⟨h, hs⟩ => by
@@ -443,7 +445,7 @@ def OptLike {α β : Type} (R : α → β → Prop) : Option α → Option β �
   | _, _ => False
 
 mutual
-theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → {σ σ' : Codes L Γ} →
+theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : Expr T G Γ t) → {σ σ' : Codes L Γ} →
     Likes Γ σ σ' → Fwd (EncLike t) (encode L gs e σ) (encode L gs e σ')
   | _, _, .int _, _, _, _ => fwd_ok trivial
   | _, _, .str _, _, _, _ => fwd_ok trivial
@@ -522,21 +524,21 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     exact fwd_bind (encodes_like hg env h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind fwd_codesSorted fun _ _ _ =>
       fwd_ok rfl
   | _, _, .closeRequest .., _, _, _ => rfl
-theorem encodes_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → {σ σ' : Codes L Γ} →
+theorem encodes_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs T G Γ ts) → {σ σ' : Codes L Γ} →
     Likes Γ σ σ' → Fwd (fun a b => Likes ts a.1 b.1) (encodes L gs es σ) (encodes L gs es σ')
   | _, _, .nil, _, _, _ => fwd_ok trivial
   | _, _, .cons e es, _, _, h => by
     simp only [encodes]
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ h1 =>
       fwd_bind (encodes_like hg es h) fun ⟨_, _⟩ ⟨_, _⟩ h2 => fwd_ok ⟨h1, h2⟩
-theorem encodeItems_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → {σ σ' : Codes L Γ} →
+theorem encodeItems_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (es : Items T G Γ t) → {σ σ' : Codes L Γ} →
     Likes Γ σ σ' → Fwd (fun a b => Forall2 (Like t) a.1 b.1) (encodeItems L gs es σ) (encodeItems L gs es σ')
   | _, _, .nil, _, _, _ => fwd_ok trivial
   | _, _, .cons e es, _, _, h => by
     simp only [encodeItems]
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ h1 =>
       fwd_bind (encodeItems_like hg es h) fun ⟨_, _⟩ ⟨_, _⟩ h2 => fwd_ok ⟨h1, h2⟩
-theorem encodePatch_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) →
+theorem encodePatch_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty} → (p : Patch T G Γ ts) →
     {σ σ' : Codes L Γ} → Likes Γ σ σ' → (d : Nat) → (x x' : Term (.dt d)) → (j : Nat) →
     Fwd (fun _ _ => True) (encodePatch L gs p σ d x j) (encodePatch L gs p σ' d x' j)
   | _, _, .nil, _, _, _, _, _, _, _ => fwd_ok trivial
@@ -548,7 +550,7 @@ theorem encodePatch_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty}
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind fwd_sortedE fun _ _ _ =>
       fwd_bind (encodePatch_like hg rest h d x x' _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 theorem encodeClauses_like (hg : GlobsLike gs) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} →
-    (cs : Clauses G Γ t r sh ne) → {σ σ' : Codes L Γ} → Likes Γ σ σ' → {s s' : Code L t} → Like t s s' →
+    (cs : Clauses T G Γ t r sh ne) → {σ σ' : Codes L Γ} → Likes Γ σ σ' → {s s' : Code L t} → Like t s s' →
     Fwd (OptLike fun p q => Like r p.1 q.1) (encodeClauses L gs cs σ s) (encodeClauses L gs cs σ' s')
   | _, _, _, _, _, .nil, _, _, _, _, _, _ => fwd_ok trivial
   | _, _, _, _, _, .cons p body rest, _, _, h, _, _, hs => by
@@ -569,7 +571,7 @@ theorem encodeClauses_like (hg : GlobsLike gs) : {Γ : List Ty} → {t r : Ty} �
     · exact fwd_ok hb
     · exact fwd_bind fwd_ite fun _ _ hc => fwd_ok hc
 theorem encodeCase_like (hg : GlobsLike gs) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} →
-    (cs : Clauses G Γ t r sh ne) → (hne : ne = true) → {σ σ' : Codes L Γ} → Likes Γ σ σ' → {s s' : Code L t} →
+    (cs : Clauses T G Γ t r sh ne) → (hne : ne = true) → {σ σ' : Codes L Γ} → Likes Γ σ σ' → {s s' : Code L t} →
     Like t s s' → Fwd (EncLike r) (encodeCase L gs cs hne σ s) (encodeCase L gs cs hne σ' s')
   | _, _, _, _, _, .nil, hne, _, _, _, _, _, _ => nomatch hne
   | _, _, _, _, _, .cons p body rest, _, _, _, h, _, _, hs => by
@@ -596,17 +598,17 @@ end
 section
 variable {L : Layout}
 
-theorem globsLike_encode : {G : List Ty} → (defs : Defs G) → GlobsLike (defs.encode L)
+theorem globsLike_encode : {G : List Ty} → (defs : Defs T G) → GlobsLike (defs.encode L)
   | _ :: _, .snoc defs _ body, _, .here => by
     show Fwd _ (encode L (defs.encode L) body ()) (encode L (defs.encode L) body ())
     exact encode_like (globsLike_encode defs) body (show Likes [] () () from trivial)
   | _ :: _, .snoc defs _ _, _, .there v => globsLike_encode defs v
 
-theorem Site.code_like {Γ : List Ty} {t : Ty} (s : Site Γ t) {σ σ' : Codes L Γ} (h : Likes Γ σ σ') :
+theorem Site.code_like {Γ : List Ty} {t : Ty} (s : Site T Γ t) {σ σ' : Codes L Γ} (h : Likes Γ σ σ') :
     Fwd (EncLike t) (s.code L σ) (s.code L σ') :=
   encode_like (globsLike_encode s.defs) s.body h
 
-theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens T Γ) →
     Fwd (fun a b => a = b ∧ Likes Γ a b) (envCodes L Γ hd hf ρ) (envCodes L Γ hd hf ρ)
   | [], _, _, () => fwd_ok ⟨rfl, trivial⟩
   | _ :: Γ, _, _, (_, xs) => by
@@ -615,7 +617,7 @@ theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true)
       fwd_ok ⟨by rw [e], like_of_termCoded (Ty.termCoded_of_isStructureFree (isStructureFrees_cons ‹_›).1 (holdsFns_cons ‹_›).1) _ _,
         e ▸ hl⟩
 
-theorem Closure.code_like {t : Ty} (f : Closure t) : Fwd (EncLike t) (f.code L) (f.code L) := by
+theorem Closure.code_like {t : Ty} (f : Closure T t) : Fwd (EncLike t) (f.code L) (f.code L) := by
   unfold Closure.code
   exact fwd_bind (likes_envCodes _ _ _ _) fun _ _ ⟨e, hl⟩ => e ▸ Site.code_like f.source (e ▸ hl)
 

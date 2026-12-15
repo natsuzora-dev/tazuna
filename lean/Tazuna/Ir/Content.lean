@@ -3,6 +3,8 @@ import Tazuna.Sha256
 
 namespace Tazuna.Ir.Content
 
+variable {T : List TypeDecl}
+
 inductive Head where
   | int (n : Int)
   | str (s : String)
@@ -69,18 +71,18 @@ section
 variable {G : List Ty} {L : Type} (key : L → SiteName) (ks : Array DeclKey)
 
 mutual
-def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
+def ofExpr {Γ : List Ty} {t : Ty} : ExprAt T L G Γ t → ContentTerm (AnyVar G)
   | .int n => .node (.int n) []
   | .str s => .node (.str s.1) []
   | .bool b => .node (.bool b) []
   | .var v => .var v.idx
   | .global v => .gref ⟨_, v⟩
-  | @ExprAt.ctor _ _ _ _ _ vs v es _ => .node (.ctor (vs.get v).name) (ofExprs es)
+  | @ExprAt.ctor _ _ _ _ _ _ vs v es _ => .node (.ctor (vs.get v).name) (ofExprs es)
   | .field label k _ e _ => .node (.field label k) [ofExpr e]
   | .index e k _ => .node (.index k.val) [ofExpr e]
   | .update e p _ => .node .update (ofExpr e :: ofPatch p)
   | .call f args => .node .call (ofExpr f :: ofExprs args)
-  | @ExprAt.lam _ _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
+  | @ExprAt.lam _ _ _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
   | .let_ e body => .node .let_ [ofExpr e, .bind 1 (ofExpr body)]
   | .case e cs _ _ => .node .case_ (ofExpr e :: ofClauses cs)
   | .list items _ => .node .list (ofItems items)
@@ -89,25 +91,25 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .not e => .node .not [ofExpr e]
   | .neg e => .node .neg [ofExpr e]
   | .prim p args _ pl => .node (.prim p (args.map (tyText ks)) (p.litText? pl.lit)) []
-  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body =>
+  | @ExprAt.close _ _ _ _ Γ' _ site env _ _ _ body =>
     .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText ks ·))}" (ofExprs env) (ofExpr body)
-  | @ExprAt.closeRequest _ _ _ Γ' _ _ site env _ _ _ _ body =>
+  | @ExprAt.closeRequest _ _ _ _ Γ' _ _ site env _ _ _ _ body =>
     .close (key site) s!"closeEffect{String.join (Γ'.map (" " ++ tyText ks ·))}" (ofExprs env) (ofExpr body)
-def ofExprs {Γ ts : List Ty} : ExprsAt L G Γ ts → List (ContentTerm (AnyVar G))
+def ofExprs {Γ ts : List Ty} : ExprsAt T L G Γ ts → List (ContentTerm (AnyVar G))
   | .nil => []
   | .cons e es => ofExpr e :: ofExprs es
-def ofItems {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → List (ContentTerm (AnyVar G))
+def ofItems {Γ : List Ty} {t : Ty} : ItemsAt T L G Γ t → List (ContentTerm (AnyVar G))
   | .nil => []
   | .cons e es => ofExpr e :: ofItems es
-def ofPatch {Γ ts : List Ty} : PatchAt L G Γ ts → List (ContentTerm (AnyVar G))
+def ofPatch {Γ ts : List Ty} : PatchAt T L G Γ ts → List (ContentTerm (AnyVar G))
   | .nil => []
   | .keep rest => .node .keep [] :: ofPatch rest
   | .set e rest => .node .set [ofExpr e] :: ofPatch rest
-def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → List (ContentTerm (AnyVar G))
+def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T L G Γ t r sh ne → List (ContentTerm (AnyVar G))
   | .nil => []
-  | @ClausesAt.cons _ _ _ _ _ _ _ Δ p body rest =>
+  | @ClausesAt.cons _ _ _ _ _ _ _ _ Δ p body rest =>
     .node (.clause (Canonical.pat p "")) [.bind Δ.length (ofExpr body)] :: ofClauses rest
-  | @ClausesAt.guarded _ _ _ _ _ _ _ Δ p g body rest =>
+  | @ClausesAt.guarded _ _ _ _ _ _ _ _ Δ p g body rest =>
     .node (.guarded (Canonical.pat p "")) [.bind Δ.length (ofExpr g), .bind Δ.length (ofExpr body)] ::
       ofClauses rest
 end
@@ -271,7 +273,7 @@ variable {G : List Ty} {L : Type} (key : L → SiteName) (ks : Array DeclKey)
 
 mutual
 theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
-    (e : ExprAt L G Γ t) → ∀ s ∈ e.siteList, key s ∈ (ofExpr key ks e).closeSites
+    (e : ExprAt T L G Γ t) → ∀ s ∈ e.siteList, key s ∈ (ofExpr key ks e).closeSites
   | .int _, _, h | .str _, _, h | .bool _, _, h | .var _, _, h | .global _, _, h | .prim .., _, h => by
     simp [ExprAt.siteList] at h
   | .ctor _ es _, s, h | .tuple es _, s, h => by
@@ -334,7 +336,7 @@ theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
       exact Or.inr (Or.inl ⟨a, ha, hs⟩)
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr b s h]
 theorem closeSites_ofExprs {Γ ts : List Ty} :
-    (es : ExprsAt L G Γ ts) → ∀ s ∈ es.siteList, key s ∈ (ofExprs key ks es).flatMap ContentTerm.closeSites
+    (es : ExprsAt T L G Γ ts) → ∀ s ∈ es.siteList, key s ∈ (ofExprs key ks es).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [ExprsAt.siteList] at h
   | .cons e es, s, h => by
     simp only [ExprsAt.siteList, List.mem_append] at h
@@ -343,7 +345,7 @@ theorem closeSites_ofExprs {Γ ts : List Ty} :
     · exact Or.inl (closeSites_ofExpr e s h)
     · exact Or.inr (closeSites_ofExprs es s h)
 theorem closeSites_ofItems {Γ : List Ty} {t : Ty} :
-    (es : ItemsAt L G Γ t) → ∀ s ∈ es.siteList, key s ∈ (ofItems key ks es).flatMap ContentTerm.closeSites
+    (es : ItemsAt T L G Γ t) → ∀ s ∈ es.siteList, key s ∈ (ofItems key ks es).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [ItemsAt.siteList] at h
   | .cons e es, s, h => by
     simp only [ItemsAt.siteList, List.mem_append] at h
@@ -352,7 +354,7 @@ theorem closeSites_ofItems {Γ : List Ty} {t : Ty} :
     · exact Or.inl (closeSites_ofExpr e s h)
     · exact Or.inr (closeSites_ofItems es s h)
 theorem closeSites_ofPatch {Γ ts : List Ty} :
-    (p : PatchAt L G Γ ts) → ∀ s ∈ p.siteList, key s ∈ (ofPatch key ks p).flatMap ContentTerm.closeSites
+    (p : PatchAt T L G Γ ts) → ∀ s ∈ p.siteList, key s ∈ (ofPatch key ks p).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [PatchAt.siteList] at h
   | .keep rest, s, h => by
     simp only [PatchAt.siteList] at h
@@ -364,7 +366,7 @@ theorem closeSites_ofPatch {Γ ts : List Ty} :
     · exact Or.inl (by simp [ContentTerm.closeSites, closeSites_ofExpr e s h])
     · exact Or.inr (closeSites_ofPatch rest s h)
 theorem closeSites_ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : ClausesAt L G Γ t r sh ne) → ∀ s ∈ cs.siteList, key s ∈ (ofClauses key ks cs).flatMap ContentTerm.closeSites
+    (cs : ClausesAt T L G Γ t r sh ne) → ∀ s ∈ cs.siteList, key s ∈ (ofClauses key ks cs).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [ClausesAt.siteList] at h
   | .cons _ body rest, s, h => by
     simp only [ClausesAt.siteList, List.mem_append] at h

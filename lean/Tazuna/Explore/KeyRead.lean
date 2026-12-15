@@ -5,6 +5,8 @@ import Tazuna.Semantics.ShiftOrder
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 section Lists
@@ -312,8 +314,8 @@ theorem keyRen_mono {σ σ' : Nat → Nat} {D D' : Nat → Prop} (hσ : ∀ a b,
 section Funs
 variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : ValRen}
 
-theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
-    (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
+theorem funKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
+    (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun T t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
     (hc : (Ty.tuple f.Γ).comparable = true) (hx : ∀ c ∈ funLeaves ctrLeaf f, A c) (hy : ∀ c ∈ funLeaves ctrLeaf g, B c)
     (h : funKey σ δ f = funKey σ' δ' g) : Fun.Rel R f g := by
   simp only [funKey, siteKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq, Int.ofNat_inj,

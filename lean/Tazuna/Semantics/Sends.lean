@@ -3,8 +3,10 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 /-- The handle a request names: an external command's when it has a rejection, else an external query's. -/
-def ExternalRequestV.site {e : Ty} (r : ExternalRequestV e) : HandleSite :=
+def ExternalRequestV.site {e : Ty} (r : ExternalRequestV T e) : HandleSite :=
   match r.rejection with
   | some j => .externalCommand r.handle r.payload r.result j
   | none => .externalQuery r.handle r.payload r.result
@@ -15,7 +17,7 @@ variable (H S : List HandleSite)
 mutual
 /-- Every handle the value holds, or a function returns at arguments for which this holds, is one of `H`, and every own
 request it holds sends an own command's or own query's handle of `S`. A kept function returns a structure-free value, which holds neither. -/
-def Sent : (t : Ty) → t.den → Prop
+def Sent : (t : Ty) → t.den T → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Sent t x
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, Sent t x
@@ -23,32 +25,32 @@ def Sent : (t : Ty) → t.den → Prop
   | .tuple ts, x => Sents ts x
   | .adt _ _ vs, x => SentAlts vs x
   | .fn ps r, f => ∀ xs, Sents ps xs → Sent r (f xs)
-  | .dsl .command [r, e, c, i, j], x => .command (x : CommandOf r e c i j).1.handle r e c i j ∈ H
-  | .dsl .query [r, c, i, o], x => .query (x : QueryOf r c i o).1.handle r c i o ∈ H
-  | .dsl .ownCommand [r, e, i, j], x => .ownCommand (x : OwnCommandOf r e i j).1.handle r e i j ∈ H
-  | .dsl .ownQuery [r, i, o], x => .ownQuery (x : OwnQueryOf r i o).1.handle r i o ∈ H
+  | .dsl .command [r, e, c, i, j], x => .command (x : CommandOf T r e c i j).1.handle r e c i j ∈ H
+  | .dsl .query [r, c, i, o], x => .query (x : QueryOf T r c i o).1.handle r c i o ∈ H
+  | .dsl .ownCommand [r, e, i, j], x => .ownCommand (x : OwnCommandOf T r e i j).1.handle r e i j ∈ H
+  | .dsl .ownQuery [r, i, o], x => .ownQuery (x : OwnQueryOf T r i o).1.handle r i o ∈ H
   | .dsl .externalCommand [i, o, j], x => .externalCommand (x : HandleName) i o j ∈ H
-  | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
-  | .dsl .request [e], x => match (x : RequestV e) with
+  | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun T (Ty.fn [i, o] .bool)).1 i o ∈ H
+  | .dsl .request [e], x => match (x : RequestV T e) with
     | .external r => r.site ∈ H
     | .own (.command n i j _ _) => ∃ rr, .ownCommand n rr e i j ∈ S
     | .own (.query n i o _ _) => ∃ rr, .ownQuery n rr i o ∈ S
   | .dsl .requestClosure [.fn ps r], f =>
     ∀ xs, Sents ps xs → Sent r (Closure.eval (RequestFun.toClosure (ps := ps) (r := r) f) xs)
   | .dsl _ _, _ => True
-def Sents : (ts : List Ty) → Ty.dens ts → Prop
+def Sents : (ts : List Ty) → Ty.dens T ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => Sent t x ∧ Sents ts xs
-def SentAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
+def SentAlts : (vs : List (Alt Ty)) → Ty.alts T vs → Prop
   | [], e => nomatch e
   | ⟨_, fs⟩ :: _, .inl x => SentFields fs x
   | _ :: vs, .inr y => SentAlts vs y
-def SentFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+def SentFields : (ts : List (Field Ty)) → Ty.fdens T ts → Prop
   | [], _ => True
   | ⟨_, t⟩ :: ts, (x, xs) => Sent t x ∧ SentFields ts xs
 end
 
-theorem SentFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+theorem SentFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens T fs) →
     (SentFields H S fs x ↔ Sents H S (fs.map Field.ty) (Fields.toDens x))
   | [], _ => Iff.rfl
   | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (SentFields_iff fs xs)
@@ -56,7 +58,7 @@ theorem SentFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
 variable {H S}
 
 mutual
-theorem sent_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den) → Sent H S t x
+theorem sent_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den T) → Sent H S t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, _ => fun x _ => sent_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
   | .bag t, h, _ => fun x _ => sent_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
@@ -72,12 +74,12 @@ theorem sent_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.
     simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h
     simp [Sent]
-theorem sents_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens ts) → Sents H S ts xs
+theorem sents_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens T ts) → Sents H S ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
     simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
     exact ⟨sent_isStructureFree t h.1 x, sents_isStructureFree ts h.2 xs⟩
-theorem sentAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts vs) → SentAlts H S vs x
+theorem sentAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts T vs) → SentAlts H S vs x
   | [], _, e => nomatch e
   | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
@@ -85,7 +87,7 @@ theorem sentAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess
   | _ :: vs, h, .inr y => by
     simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
     exact sentAlts_isStructureFree vs h.2 y
-theorem sentFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens fs) →
+theorem sentFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens T fs) →
     SentFields H S fs xs
   | [], _, _ => trivial
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
@@ -93,21 +95,21 @@ theorem sentFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFr
     exact ⟨sent_isStructureFree t h.1 x, sentFields_isStructureFree fs h.2 xs⟩
 end
 
-theorem Var.sent : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → Sents H S Γ ρ → Sent H S t (v.get ρ)
+theorem Var.sent : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ → Sent H S t (v.get ρ)
   | _ :: _, _, .here, (_, _), h => h.1
   | _ :: _, _, .there v, (_, _), h => Var.sent v _ h.2
 
-theorem Dens.sent_append : {a b : List Ty} → (xs : Ty.dens a) → (ys : Ty.dens b) → Sents H S a xs → Sents H S b ys →
+theorem Dens.sent_append : {a b : List Ty} → (xs : Ty.dens T a) → (ys : Ty.dens T b) → Sents H S a xs → Sents H S b ys →
     Sents H S (a ++ b) (Dens.append xs ys)
   | [], _, (), _, _, h => h
   | _ :: _, _, (_, xs), ys, h, h' => ⟨h.1, Dens.sent_append xs ys h.2 h'⟩
 
-theorem Dens.sent_get : {ts : List Ty} → (xs : Ty.dens ts) → (k : Fin ts.length) → Sents H S ts xs →
+theorem Dens.sent_get : {ts : List Ty} → (xs : Ty.dens T ts) → (k : Fin ts.length) → Sents H S ts xs →
     Sent H S (ts.get k) (Dens.get xs k)
   | _ :: _, (_, _), ⟨0, _⟩, h => h.1
   | _ :: _, (_, xs), ⟨k + 1, hk⟩, h => Dens.sent_get xs ⟨k, Nat.lt_of_succ_lt_succ hk⟩ h.2
 
-theorem Dens.sent_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (k : Nat) → (hk : ts[k]? = some t) →
+theorem Dens.sent_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens T ts) → (k : Nat) → (hk : ts[k]? = some t) →
     Sents H S ts xs → Sent H S t (Dens.field xs k hk)
   | [], _, _, _, hk, _ => nomatch hk
   | u :: _, t, (x, _), 0, hk, h => by
@@ -115,20 +117,20 @@ theorem Dens.sent_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → 
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.sent_field xs k _ h.2
 
-theorem Alts.sent_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) →
+theorem Alts.sent_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens T (vs.get v).tys) →
     Sents H S (vs.get v).tys x → SentAlts H S vs (Alts.inj v x)
   | ⟨_, fs⟩ :: _, ⟨0, _⟩, x, h => by
     show SentFields H S fs _
     rw [SentFields_iff]; erw [Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.sent_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.sent_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → SentAlts H S vs x →
+theorem Alts.sent_view : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → SentAlts H S vs x →
     Sents H S (vs.get (Alts.view x).1).tys (Alts.view x).2
   | [], e, _ => nomatch e
   | _ :: _, .inl _, h => (SentFields_iff _ _ _ _).1 h
   | _ :: _, .inr y, h => Alts.sent_view y h
 
-theorem Alts.sent_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).tys} →
+theorem Alts.sent_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : Fin vs.length) → {y : Ty.dens T (vs.get v).tys} →
     Alts.proj x v = some y → SentAlts H S vs x → Sents H S (vs.get v).tys y
   | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by
     simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact (SentFields_iff _ _ _ _).1 h
@@ -137,7 +139,7 @@ theorem Alts.sent_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin 
   | _ :: _, .inr _, ⟨0, _⟩, _, hp, _ => by cases hp
 
 mutual
-theorem Pat.sent_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → {δ : Ty.dens Δ} → p.match x = some δ →
+theorem Pat.sent_match {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → (x : t.den T) → {δ : Ty.dens T Δ} → p.match x = some δ →
     Sent H S t x → Sents H S Δ δ
   | .wild, _, _, _, _ => trivial
   | .bind, _, _, hm, h => by cases hm; exact ⟨h, trivial⟩
@@ -151,7 +153,7 @@ theorem Pat.sent_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) 
     simp only [Pat.match, Option.map_eq_some_iff] at hm
     obtain ⟨δ, hδ, rfl⟩ := hm
     exact Dens.sent_append (b := [t]) δ (x, ()) (Pat.sent_match p x hδ h) ⟨h, trivial⟩
-theorem Pats.sent_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → {δ : Ty.dens Δ} →
+theorem Pats.sent_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → (xs : Ty.dens T ts) → {δ : Ty.dens T Δ} →
     Pats.match ps xs = some δ → Sents H S ts xs → Sents H S Δ δ
   | .nil, (), _, _, _ => trivial
   | .cons p ps, (x, xs), _, hm, h => by
@@ -160,7 +162,7 @@ theorem Pats.sent_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (x
     exact Dens.sent_append a b (Pat.sent_match p x ha h.1) (Pats.sent_match ps xs hb h.2)
 end
 
-theorem sent_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den) (hk : Sent H S k key)
+theorem sent_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : Sent H S k key)
     (hv : Sent H S v val) (ht : ∀ e ∈ Ty.entries t, Sent H S k e.1 ∧ Sent H S v e.2) :
     ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), Sent H S k e.1 ∧ Sent H S v e.2 := by
   intro e he
@@ -175,7 +177,7 @@ theorem Prim.ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args
 
 theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true)
     (hh : ∀ x ∈ handleOf p args pl.lit, x ∈ H) (hs : p.sends = true → ∀ x ∈ H, x ∈ S) :
-    Sent H S (p.ty.inst args) (p.den pl args h) := by
+    Sent H S (p.ty.inst args) (p.den T pl args h) := by
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
@@ -235,9 +237,9 @@ theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = t
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    change SentAlts H S _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change SentAlts H S _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
@@ -268,8 +270,8 @@ theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = t
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    change Sent H S _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change Sent H S _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
@@ -296,7 +298,7 @@ theorem SendSite.handlesIn_mono {w : SendSite} {H H' : List HandleSite} (h : ∀
   split at hx <;> simp_all
 
 section
-variable {G : List Ty} (D : Defs G)
+variable {G : List Ty} (D : Defs T G)
 
 /-- What a global's value needs to be `Sent` at `H` and `S`: the handles its body uses, through the globals it calls
 too, are of `H`, and each send there sends a handle of `S`. -/
@@ -310,8 +312,8 @@ theorem GlobalSent.mono {H H' S : List HandleSite} {y : AnyVar G} (h : GlobalSen
 variable (hg : ∀ {t : Ty} (y : Var G t) (H S : List HandleSite), GlobalSent D H S ⟨t, y⟩ → Sent H S t (D.get y))
 include hg
 
-theorem globalCall_sent {Γ : List Ty} {t : Ty} (e : Expr G Γ t) {y : AnyVar G} (hy : e.globalCall? = some y)
-    {H S : List HandleSite} (hgy : GlobalSent D H S y) (ρ : Ty.dens Γ) : Sent H S t (e.eval D D.get ρ) := by
+theorem globalCall_sent {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) {y : AnyVar G} (hy : e.globalCall? = some y)
+    {H S : List HandleSite} (hgy : GlobalSent D H S y) (ρ : Ty.dens T Γ) : Sent H S t (e.eval D D.get ρ) := by
   unfold ExprAt.globalCall? at hy
   split at hy
   · rename_i v
@@ -319,8 +321,8 @@ theorem globalCall_sent {Γ : List Ty} {t : Ty} (e : Expr G Γ t) {y : AnyVar G}
     exact hg v H S hgy () trivial
   · cases hy
 
-theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) {w : SendSite}
-    {H S : List HandleSite} (hsa : sendAt D f args = some w) (hw : ∀ x ∈ w.handlesIn H, x ∈ S) (ρ : Ty.dens Γ)
+theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (args : Exprs T G Γ ps) {w : SendSite}
+    {H S : List HandleSite} (hsa : sendAt D f args = some w) (hw : ∀ x ∈ w.handlesIn H, x ∈ S) (ρ : Ty.dens T Γ)
     (hargs : Sents H S ps (ExprsAt.eval D D.get args ρ))
     (hglob : ∀ y, args.globalCallAt? 0 = some y → GlobalSent D (D.usesAt handlesC y.2) S y) :
     Sent H S r (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ)) := by
@@ -368,8 +370,8 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
   · cases hsa
 
 omit hg in
-theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) {h : HandleSite}
-    {H S : List HandleSite} (hha : handleAt f args = some h) (hh : h ∈ H) (ρ : Ty.dens Γ) :
+theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (args : Exprs T G Γ ps) {h : HandleSite}
+    {H S : List HandleSite} (hha : handleAt f args = some h) (hh : h ∈ H) (ρ : Ty.dens T Γ) :
     Sent H S r (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ)) := by
   unfold handleAt at hha
   split at hha
@@ -426,14 +428,14 @@ theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (a
 end
 
 section
-variable {G : List Ty} (D : Defs G)
+variable {G : List Ty} (D : Defs T G)
   (hg : ∀ {t : Ty} (y : Var G t) (H S : List HandleSite), GlobalSent D H S ⟨t, y⟩ → Sent H S t (D.get y))
   {H S : List HandleSite}
 include hg
 set_option linter.unusedSectionVars false
 
 omit hg in
-theorem globalCallAt_mem {Γ ts : List Ty} {args : Exprs G Γ ts} {y : AnyVar G} (hy : args.globalCallAt? 0 = some y) :
+theorem globalCallAt_mem {Γ ts : List Ty} {args : Exprs T G Γ ts} {y : AnyVar G} (hy : args.globalCallAt? 0 = some y) :
     y ∈ args.collect globalsV := by
   cases args with
   | nil => cases hy
@@ -445,9 +447,9 @@ theorem globalCallAt_mem {Γ ts : List Ty} {args : Exprs G Γ ts} {y : AnyVar G}
     · cases hy
 
 mutual
-theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
+theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) →
     (∀ x ∈ e.collect handlesV, x ∈ H) → (∀ w ∈ e.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
-    (∀ y ∈ e.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
+    (∀ y ∈ e.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     Sent H S t (e.eval D D.get ρ)
   | .int _, _, _, _, _, _ | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => trivial
   | .var v, _, _, _, ρ, hρ => Var.sent v ρ hρ
@@ -515,9 +517,9 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     exact ExprAt.sent body (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) _ (ExprsAt.sent env (fun x hx => hh x (by simp [hx]))
         (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ) xs hxs
-theorem ExprsAt.sent {Γ ts : List Ty} : (es : Exprs G Γ ts) →
+theorem ExprsAt.sent {Γ ts : List Ty} : (es : Exprs T G Γ ts) →
     (∀ x ∈ es.collect handlesV, x ∈ H) → (∀ w ∈ es.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
-    (∀ y ∈ es.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
+    (∀ y ∈ es.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     Sents H S ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _, _, _, _ => trivial
   | .cons e es, hh, hs, hgl, ρ, hρ =>
@@ -526,10 +528,10 @@ theorem ExprsAt.sent {Γ ts : List Ty} : (es : Exprs G Γ ts) →
         (fun y hy => hgl y (by simp [hy])) ρ hρ,
       ExprsAt.sent es (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
         (fun y hy => hgl y (by simp [hy])) ρ hρ⟩
-theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items G Γ t) →
+theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) →
     (∀ x ∈ items.collect handlesV, x ∈ H) →
     (∀ w ∈ items.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
-    (∀ y ∈ items.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
+    (∀ y ∈ items.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     ∀ x ∈ ItemsAt.eval D D.get items ρ, Sent H S t x
   | .nil, _, _, _, _, _, _, hx => by cases hx
   | .cons e es, hh, hs, hgl, ρ, hρ, x, hx => by
@@ -540,10 +542,10 @@ theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items G Γ t) →
     | tail _ hx =>
       exact ItemsAt.sent es (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
         (fun y hy => hgl y (by simp [hy])) ρ hρ x hx
-theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch G Γ ts) →
+theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch T G Γ ts) →
     (∀ x ∈ p.collect handlesV, x ∈ H) → (∀ w ∈ p.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
-    (∀ y ∈ p.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
-    (xs : Ty.dens ts) → Sents H S ts xs → Sents H S ts (PatchAt.eval D D.get p ρ xs)
+    (∀ y ∈ p.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
+    (xs : Ty.dens T ts) → Sents H S ts xs → Sents H S ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, _, _, _, (), _ => trivial
   | .keep rest, hh, hs, hgl, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.sent rest (fun x hx => hh x (by simp [hx]))
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ xs hx.2⟩
@@ -553,9 +555,9 @@ theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch G Γ ts) →
         (fun y hy => hgl y (by simp [hy])) ρ hρ,
       PatchAt.sent rest (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
         (fun y hy => hgl y (by simp [hy])) ρ hρ xs hx.2⟩
-theorem ClausesAt.sent {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
+theorem ClausesAt.sent {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
     (∀ x ∈ cs.collect handlesV, x ∈ H) → (∀ w ∈ cs.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
-    (∀ y ∈ cs.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ → (x : t.den) → Sent H S t x →
+    (∀ y ∈ cs.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ → (x : t.den T) → Sent H S t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Sent H S r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hh, hs, hgl, ρ, hρ, x, hx, h => by
@@ -585,7 +587,7 @@ end
 
 end
 
-theorem Defs.sent : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t) → (H S : List HandleSite) →
+theorem Defs.sent : {G : List Ty} → (D : Defs T G) → {t : Ty} → (y : Var G t) → (H S : List HandleSite) →
     GlobalSent D H S ⟨t, y⟩ → Sent H S t (D.get y)
   | _ :: _, .snoc defs _ body, _, .here, H, S, hy => by
     simp only [GlobalSent, Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, handlesC, sendsC,
@@ -596,7 +598,7 @@ theorem Defs.sent : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t
   | _ :: _, .snoc defs _ _, _, .there v, H, S, hy =>
     Defs.sent defs v H S (by simpa [GlobalSent, Defs.usesAt, Defs.uses, Var.entry_there] using hy)
 
-theorem Closure.sent {t : Ty} (f : Closure t) {H S : List HandleSite}
+theorem Closure.sent {t : Ty} (f : Closure T t) {H S : List HandleSite}
     (hh : ∀ x ∈ f.uses handlesC, x ∈ H) (hs : ∀ w ∈ f.uses sendsC, ∀ x ∈ w.handlesIn H, x ∈ S) :
     Sent H S t f.eval := by
   simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, handlesC, sendsC, List.mem_append, List.mem_flatMap] at hh hs

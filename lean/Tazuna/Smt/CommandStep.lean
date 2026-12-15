@@ -2,34 +2,36 @@ import Tazuna.Smt.Finish
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
-structure CommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (rej : Ty) extends AdmitOut where
+structure CommandOut (L : Layout) (v : ServiceV T) (shs : List (PendingShape T v.event)) (rej : Ty) extends AdmitOut where
   decided : DecideOut L v shs rej
   finish : FinishOut L v shs
 
-structure CommandEnv (L : Layout) (v : ServiceV) (x : CommandV v.data v.event v.caller) where
+structure CommandEnv (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) where
   code : CommandCode L x
   callers : List (Term (L.sort v.caller))
 
-def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.data v.event v.caller) :
+def CommandEnv.of (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) :
     Except EncodeGap (CommandEnv L v x × Term .bool) := do
   let (cc, cx) ← CommandCode.of L x
-  let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.caller_isStructureFree x.callers)
+  let ks ← need (.unencodable (.slots v.caller)) (callerTerms (T := T) L x.caller_isStructureFree x.callers)
   pure (⟨cc, ks⟩, cx)
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-theorem CommandEnv.of_ok {x : CommandV v.data v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort v.caller))} {c : Term .bool}
+theorem CommandEnv.of_ok {x : CommandV T v.data v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort v.caller))} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
-    CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.caller_isStructureFree x.callers = some ks := by
+    CommandCode.of L x = .ok (cc, c) ∧ callerTerms (T := T) L x.caller_isStructureFree x.callers = some ks := by
   obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨ks', h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact ⟨h1, need_ok.1 h2⟩
 
-theorem commandEnv_exact {M : SolverModel} {x : CommandV v.data v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
+theorem commandEnv_exact {M : SolverModel} {x : CommandV T v.data v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (ce, c)) :
     Holds M c ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨cc, ks⟩ := ce
@@ -38,11 +40,11 @@ theorem commandEnv_exact {M : SolverModel} {x : CommandV v.data v.event v.caller
 end
 
 section
-variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
+variable (L : Layout) {P : List (AnySite T)}
 
-def encodeCommandWith (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
+def encodeCommandWith (P : List (AnySite T)) (v : ServiceV T) (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
     (events : EventsFn L v shs) (finish : FinishFn L v shs)
-    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x)
+    (x : CommandV T v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x)
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
     Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) := do
   let (a, c1) ← encodeAdmit (c := v.caller) L (senv.tys.commands x hx) senv.tys.caller ce.code.validates ce.callers
@@ -53,8 +55,8 @@ def encodeCommandWith (P : List AnySite) (v : ServiceV) (shs : List (PendingShap
   let ⟨fo, cf⟩ ← finish S.now (.add S.fresh (.int 1)) S.pending dc.after
   pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt))⟩
 
-def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
+def encodeCommand (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
+    (x : CommandV T v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
     Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) :=
   encodeCommandWith L P v shs senv (encodeEvents L v shs senv fin.apply)
@@ -63,10 +65,10 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
 end
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-def decidedFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (s : State v)
-    (x : CommandV v.data v.event v.caller) (ctx : (Ty.commandContext v.data v.caller x.payload).den0) :
+def decidedFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape T v.event)) (s : State v)
+    (x : CommandV T v.data v.event v.caller) (ctx : (Ty.commandContext v.data v.caller x.payload).den0) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S s x ctx (.inl (events, ())) ∧
@@ -76,7 +78,7 @@ def decidedFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (Pending
 
 end
 
-def CommandOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
+def CommandOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV T} (shs : List (PendingShape T v.event))
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Stepped v) : Prop :=
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
@@ -88,22 +90,22 @@ def CommandOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (Pe
         | [] => Finished M L shs o.finish s { state := { s with fresh := s.fresh + 1 } } r
       else r.state = { s with fresh := s.fresh + 1 } ∧
         ∃ j, r.outcome = .halted (.rejected ⟨(v.commands.get i).rejection, j⟩) ∧
-        RelV L _ (Ty.up _ ((v.commands.get i).structureFree).rejection j) (o.decided.rejection.denote M)
+        RelV (T := T) L _ (Ty.up _ ((v.commands.get i).structureFree).rejection j) (o.decided.rejection.denote M)
   else r = ⟨s, .halted (.invalid .callers), [], []⟩
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
-theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checked P v)
-    {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+theorem command_encode {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Checked P v)
+    {shs : List (PendingShape T v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (payload : (v.commands.get i).payload.den0)
     {ce : CommandEnv L v (v.commands.get i)} {cx : Term .bool} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v shs)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
-    (hsc : RelV L v.caller (Ty.up _ (v.commands.get i).caller_isStructureFree caller) (sc.denote M))
-    (hsi : RelV L (v.commands.get i).payload (Ty.up _ ((v.commands.get i).structureFree).payload payload) (si.denote M))
+    (hsc : RelV (T := T) L v.caller (Ty.up _ (v.commands.get i).caller_isStructureFree caller) (sc.denote M))
+    (hsi : RelV (T := T) L (v.commands.get i).payload (Ty.up _ ((v.commands.get i).structureFree).payload payload) (si.denote M))
     {o : CommandOut L v shs (v.commands.get i).rejection} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

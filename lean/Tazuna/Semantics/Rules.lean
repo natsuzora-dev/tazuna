@@ -6,6 +6,8 @@ import Tazuna.Ir.TextBy
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 inductive Illegal where
   /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; all
   that one service declares, of any kind (its commands, queries, topics, machines, reactions and deadlines), or one
@@ -321,7 +323,7 @@ def DeclKind.isExternal : DeclKind → Bool
   | .externalCommand | .externalQuery => true
   | .command | .query | .ownCommand | .ownQuery | .topic => false
 
-def DeclaredV.kind : DeclaredV d e c → DeclKind
+def DeclaredV.kind : DeclaredV T d e c → DeclKind
   | .command .. => .command
   | .query .. => .query
   | .ownCommand .. => .ownCommand
@@ -330,7 +332,7 @@ def DeclaredV.kind : DeclaredV d e c → DeclKind
   | .externalQuery .. => .externalQuery
   | .topic .. => .topic
 
-def DeclaredV.types : DeclaredV d e c → List Ty
+def DeclaredV.types : DeclaredV T d e c → List Ty
   | .command x => [d, e, c, x.payload, x.rejection]
   | .query x => [d, c, x.payload, x.result]
   | .ownCommand x => [d, e, x.payload, x.rejection]
@@ -339,7 +341,7 @@ def DeclaredV.types : DeclaredV d e c → List Ty
   | .externalQuery _ i o _ _ => [i, o]
   | .topic _ t _ => [t]
 
-def DeclaredV.wireTypes : DeclaredV d e c → List Ty
+def DeclaredV.wireTypes : DeclaredV T d e c → List Ty
   | .command x | .ownCommand x => [x.payload, x.rejection]
   | .query x | .ownQuery x => [x.payload, x.result]
   | decl => decl.types
@@ -362,10 +364,10 @@ theorem HandleKey.same_iff {a b : HandleKey} :
   · rintro ⟨hk, hn, ht⟩
     exact ⟨⟨hk, hn⟩, ht ▸ Ty_sames_self _⟩
 
-def DeclaredV.key (decl : DeclaredV d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.types⟩
+def DeclaredV.key (decl : DeclaredV T d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.types⟩
 
 /-- What a sent handle is found by (`HandleSite.names`): its kind, name and wire types. -/
-def DeclaredV.wireKey (decl : DeclaredV d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.wireTypes⟩
+def DeclaredV.wireKey (decl : DeclaredV T d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.wireTypes⟩
 
 end
 
@@ -387,28 +389,28 @@ def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
 section
 variable {G : List Ty}
 
-def ExprAt.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
+def ExprAt.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr T G Γ t → Option (String × Nat)
   | .field label k _ (.var x) _ => if x.isHere then some (label, k) else none
   | _ => none
 
-def ExprAt.projection? (tbl : GlobalTable (Option (String × Nat)) G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
+def ExprAt.projection? (tbl : GlobalTable (Option (String × Nat)) G) {Γ : List Ty} {t : Ty} : Expr T G Γ t → Option (String × Nat)
   | .lam body => body.fieldOfHere?
   | .global v => v.entry tbl
   | _ => none
 
 end
 
-def Defs.projections {G : List Ty} (defs : Defs G) : GlobalTable (Option (String × Nat)) G := defs.table (·.projection? ·)
+def Defs.projections {G : List Ty} (defs : Defs T G) : GlobalTable (Option (String × Nat)) G := defs.table (·.projection? ·)
 
-def CollectionV.projects {d : Ty} : CollectionV d → Option (String × Nat)
+def CollectionV.projects {d : Ty} : CollectionV T d → Option (String × Nat)
   | .table _ _ f | .bag _ f | .list _ f => f.source.body.projection? f.source.defs.projections
   | .instances .. => none
 
-def CollectionV.reads {d : Ty} (c : CollectionV d) : Option String := c.projects.map (·.1)
+def CollectionV.reads {d : Ty} (c : CollectionV T d) : Option String := c.projects.map (·.1)
 
-def CollectionV.field? {d : Ty} (c : CollectionV d) : Option Nat := c.projects.map (·.2)
+def CollectionV.field? {d : Ty} (c : CollectionV T d) : Option Nat := c.projects.map (·.2)
 
-def CollectionV.text {d : Ty} : CollectionV d → Option String
+def CollectionV.text {d : Ty} : CollectionV T d → Option String
   | .instances m _ _ => some s!"the instances of {m}"
   | c => c.reads.map (s!"the field {·}")
 
@@ -448,19 +450,19 @@ def wireTypes : HandleSite → List Ty
   | .query _ _ _ i o | .ownQuery _ _ i o => [i, o]
   | h => h.types
 
-def declaredBy {d e c : Ty} (h : HandleSite) (n : HandleName) (decl : DeclaredV d e c) : Bool :=
+def declaredBy {d e c : Ty} (h : HandleSite) (n : HandleName) (decl : DeclaredV T d e c) : Bool :=
   decl.key.same ⟨h.kind, n, h.types⟩
 
-def names {d e c : Ty} (h : HandleSite) (decl : DeclaredV d e c) : Bool :=
+def names {d e c : Ty} (h : HandleSite) (decl : DeclaredV T d e c) : Bool :=
   decl.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
 
-theorem names_ownCommand {n : HandleName} {d e i j d' e' c' : Ty} {x : OwnCommandV d' e'} :
+theorem names_ownCommand {n : HandleName} {d e i j d' e' c' : Ty} {x : OwnCommandV T d' e'} :
     (HandleSite.ownCommand n d e i j).names (.ownCommand (c := c') x) = true ↔
       x.handle = n ∧ x.payload = i ∧ x.rejection = j := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.handle, HandleSite.wireTypes, DeclaredV.wireTypes]
 
-theorem names_ownQuery {n : HandleName} {d i o d' e' c' : Ty} {x : OwnQueryV d'} :
+theorem names_ownQuery {n : HandleName} {d i o d' e' c' : Ty} {x : OwnQueryV T d'} :
     (HandleSite.ownQuery n d i o).names (.ownQuery (e := e') (c := c') x) = true ↔
       x.handle = n ∧ x.payload = i ∧ x.result = o := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
@@ -478,19 +480,19 @@ def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
   | .ownQuery, [r, i, o], n => some (.ownQuery n r i o)
   | _, _, _ => none
 
-def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (_args : Exprs G Γ ps) : Option HandleSite :=
+def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (_args : Exprs T G Γ ps) : Option HandleSite :=
   match f with
   | .prim p ts _ pl => handleOf p ts pl.lit
   | _ => none
 
 /-- `handleAt`, with the place of the built-in that makes the handle. -/
-def handleAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (_args : Exprs G Γ ps) :
+def handleAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (_args : Exprs T G Γ ps) :
     Option (SpecPlace × HandleSite) :=
   match f with
   | .prim p ts _ pl => (handleOf p ts pl.lit).map (pl.place, ·)
   | _ => none
 
-theorem handleAtPlaced_snd {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+theorem handleAtPlaced_snd {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (args : Exprs T G Γ ps) :
     (handleAtPlaced f args).map (·.2) = handleAt f args := by
   unfold handleAtPlaced handleAt
   split <;> simp [Function.comp_def]
@@ -515,14 +517,14 @@ inductive Arg where
   | span (ms : Int)
   | other
 
-def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option (AnyVar G) :=
+def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (args : Exprs T G Γ ps) : Option (AnyVar G) :=
   match f with
   | .global v => match args with
     | .nil => some ⟨_, v⟩
     | .cons .. => none
   | _ => none
 
-def constOf (tbl : GlobalTable Arg G) {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Arg :=
+def constOf (tbl : GlobalTable Arg G) {Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (args : Exprs T G Γ ps) : Option Arg :=
   (constCall? f args).map (·.2.entry tbl)
 
 def globalConst? (tbl : GlobalTable Arg G) {t : Ty} (v : Var G t) : Option Arg :=
@@ -530,7 +532,7 @@ def globalConst? (tbl : GlobalTable Arg G) {t : Ty} (v : Var G t) : Option Arg :
   | .fn _ _ => none
   | _ => some (v.entry tbl)
 
-def ExprAt.intConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+def ExprAt.intConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr T G Γ t → Option Int
   | .int n => some n
   | .neg e => (e.intConst tbl).map (- ·)
   | .bin .add l r _ => return (← l.intConst tbl) + (← r.intConst tbl)
@@ -544,7 +546,7 @@ def ExprAt.intConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G �
     | _ => none
   | _ => none
 
-def ExprAt.litArg? (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
+def ExprAt.litArg? (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr T G Γ t → Option Lit
   | .str s => some (.str s)
   | e@(.call f args) => match constOf tbl f args with
     | some (.lit l) => some l
@@ -555,20 +557,20 @@ def ExprAt.litArg? (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ
   | e => (e.intConst tbl).map .int
 
 mutual
-def ExprAt.spanConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+def ExprAt.spanConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr T G Γ t → Option Int
   | .call f args => match constOf tbl f args with
     | some (.span ms) => some ms
     | _ => match f, args with
       | .prim p _ _ _, args => ExprsAt.primSpan tbl p args
       | _, _ => none
   | _ => none
-def ExprsAt.primSpan (tbl : GlobalTable Arg G) (p : Prim) {Γ ps : List Ty} : Exprs G Γ ps → Option Int
+def ExprsAt.primSpan (tbl : GlobalTable Arg G) (p : Prim) {Γ ps : List Ty} : Exprs T G Γ ps → Option Int
   | .cons n .nil => return (← p.spanUnit) * (← n.intConst tbl)
   | .cons l (.cons r .nil) => if p == .durationAdd then return (← l.spanConst tbl) + (← r.spanConst tbl) else none
   | _ => none
 end
 
-def ExprAt.arg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
+def ExprAt.arg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : Arg :=
   match e.litArg? tbl, e.spanConst tbl with
   | some l, _ => .lit l
   | none, some ms => .span ms
@@ -576,17 +578,17 @@ def ExprAt.arg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} (e : Expr G Γ 
     | .field (i := i) _ k _ _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
     | _ => .other
 
-def ExprsAt.args (tbl : GlobalTable Arg G) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
+def ExprsAt.args (tbl : GlobalTable Arg G) {Γ ps : List Ty} : Exprs T G Γ ps → List Arg
   | .cons e es => e.arg tbl :: es.args tbl
   | .nil => []
 
-def ExprAt.constArg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Arg
+def ExprAt.constArg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr T G Γ t → Arg
   | .lam body => match body.arg tbl with
     | .now => .other
     | a => a
   | e => e.arg tbl
 
-def Defs.consts {G : List Ty} (defs : Defs G) : GlobalTable Arg G := defs.table (·.constArg ·)
+def Defs.consts {G : List Ty} (defs : Defs T G) : GlobalTable Arg G := defs.table (·.constArg ·)
 
 /-- A built-in the program names, at its place: called with these arguments, or as a value. -/
 inductive PrimUse where
@@ -599,14 +601,14 @@ def PrimUse.prim : PrimUse → Prim
 def PrimUse.place : PrimUse → SpecPlace
   | .call _ _ pl | .value _ pl => pl
 
-def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
-    (args : Exprs G Γ ps) : Option PrimUse :=
+def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r))
+    (args : Exprs T G Γ ps) : Option PrimUse :=
   match f with
   | .prim p _ _ pl => if want p then some (.call p (args.args tbl) pl.place) else none
   | _ => none
 
 mutual
-def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
+def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr T G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
   | .prim p _ _ pl => if want p then [.value p pl.place] else []
   | .ctor _ es _ | .tuple es _ => ExprsAt.primUses tbl want es
@@ -619,18 +621,18 @@ def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List 
   | .case e cs _ _ => ExprAt.primUses tbl want e ++ ClausesAt.primUses tbl want cs
   | .list items _ => ItemsAt.primUses tbl want items
   | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.primUses tbl want env ++ ExprAt.primUses tbl want body
-def ExprsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
+def ExprsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Exprs T G Γ ts → List PrimUse
   | .nil => []
   | .cons e es => ExprAt.primUses tbl want e ++ ExprsAt.primUses tbl want es
-def ItemsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List PrimUse
+def ItemsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items T G Γ t → List PrimUse
   | .nil => []
   | .cons e es => ExprAt.primUses tbl want e ++ ItemsAt.primUses tbl want es
-def PatchAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List PrimUse
+def PatchAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Patch T G Γ ts → List PrimUse
   | .nil => []
   | .keep rest => PatchAt.primUses tbl want rest
   | .set e rest => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want rest
 def ClausesAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    Clauses G Γ t r sh ne → List PrimUse
+    Clauses T G Γ t r sh ne → List PrimUse
   | .nil => []
   | .cons _ body rest => ExprAt.primUses tbl want body ++ ClausesAt.primUses tbl want rest
   | .guarded _ g body rest => ExprAt.primUses tbl want g ++ ExprAt.primUses tbl want body ++ ClausesAt.primUses tbl want rest
@@ -638,48 +640,48 @@ end
 
 end
 
-def Defs.stepPrimUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
+def Defs.stepPrimUses (want : Prim → Bool) : {G : List Ty} → Defs T G → List PrimUse
   | [], .nil => []
   | _ :: _, .snoc defs t body => defs.stepPrimUses want ++ if t.ofModel then [] else body.primUses defs.consts want
 
-def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
+def Defs.outsideNames {G : List Ty} (defs : Defs T G) : List (Option Str) :=
   (defs.stepPrimUses (· == .outsideId)).map fun
     | .call _ (.lit (.str s) :: _) _ => some s
     | _ => none
 
-def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
+def Defs.outsideNameRules {G : List Ty} (defs : Defs T G) : List Finding :=
   (defs.stepPrimUses (· == .outsideId)).filterMap fun
     | .call _ (.lit (.str _) :: _) _ => none
     | u => some (.nameNotLiteral u.place .outsideId)
 
-def Defs.primUsesAll (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
+def Defs.primUsesAll (want : Prim → Bool) : {G : List Ty} → Defs T G → List PrimUse
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.primUsesAll want ++ body.primUses defs.consts want
 
-def Defs.freshNames {G : List Ty} (defs : Defs G) : List (Option String) :=
+def Defs.freshNames {G : List Ty} (defs : Defs T G) : List (Option String) :=
   (defs.primUsesAll (· == .fresh)).map fun
     | .call _ [_, .lit (.str s)] _ => some s.1
     | _ => none
 
-def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
+def Defs.freshNameRules {G : List Ty} (defs : Defs T G) : List Finding :=
   (defs.primUsesAll (· == .fresh)).filterMap fun
     | .call _ [_, .lit (.str _)] _ => none
     | u => some (.nameNotLiteral u.place .fresh)
 
 /-- A subscription's topic as `<declaring side>.<name>`, which a trace's event line names by its `declaredBy` and `name`. -/
-def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV String v.event) : String := sub.declaredBy ++ "." ++ sub.name
+def ServiceV.eventName (v : ServiceV T) (sub : SubscriptionV T String v.event) : String := sub.declaredBy ++ "." ++ sub.name
 
-def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName
+def ServiceV.eventNames (v : ServiceV T) : List String := v.subscriptions.map v.eventName
 
 /-- `ServiceV.eventName` before check, where a subscription to an undeclared topic keeps its name. -/
-def UnresolvedService.eventName (v : UnresolvedService) (sub : SubscriptionV (Option String) v.event) : String :=
+def UnresolvedService.eventName (v : UnresolvedService T) (sub : SubscriptionV T (Option String) v.event) : String :=
   match sub.declaredBy with
   | some o => o ++ "." ++ sub.name
   | none => sub.name
 
-def UnresolvedService.eventNames (v : UnresolvedService) : List String := v.subscriptions.map v.eventName
+def UnresolvedService.eventNames (v : UnresolvedService T) : List String := v.subscriptions.map v.eventName
 
-def ServiceIn.lists {O N : Type} (v : ServiceIn O N) (h : HandleSite) : Bool :=
+def ServiceIn.lists {O N : Type} (v : ServiceIn T O N) (h : HandleSite) : Bool :=
   match h with
   | .ownCommand .. => v.ownCommands.any fun x => h.names (.ownCommand (c := v.caller) x)
   | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
@@ -694,7 +696,7 @@ theorem Least.floors_of_below {rows : List Least} (h : Least.below rows = []) : 
   simp only [ite_eq_right_iff, reduceCtorEq, imp_false] at this
   omega
 
-def UnresolvedService.leasts (v : UnresolvedService) : List Least :=
+def UnresolvedService.leasts (v : UnresolvedService T) : List Least :=
   ⟨v.place, "cascade_limit", v.cascadeLimit, .zero⟩ ::
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
@@ -719,7 +721,7 @@ def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
-def ServiceIn.lineTypes {O N : Type} (v : ServiceIn O N) : List (String × Ty) :=
+def ServiceIn.lineTypes {O N : Type} (v : ServiceIn T O N) : List (String × Ty) :=
   [("caller", v.caller), ("event", v.event)] ++
     v.commands.flatMap (fun c => [(c.name ++ " payload", c.payload), (c.name ++ " rejection", c.rejection)]) ++
     v.queries.flatMap (fun q => [(q.name ++ " payload", q.payload), (q.name ++ " result", q.result)]) ++
@@ -737,17 +739,17 @@ structure TypeAt where
   name : String
 
 /-- The service's line types (`lineTypes`), each at the place that writes it. -/
-def ServiceIn.lineTypesAt {O N : Type} (v : ServiceIn O N) : List TypeAt :=
+def ServiceIn.lineTypesAt {O N : Type} (v : ServiceIn T O N) : List TypeAt :=
   [⟨v.caller, v.place, .caller, v.name⟩, ⟨v.event, v.place, .event, v.name⟩] ++
     v.commands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
     v.queries.flatMap (fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]) ++
     v.ownCommands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
     v.ownQueries.flatMap fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]
 
-theorem ServiceIn.lineTypesAt_tys {O N : Type} (v : ServiceIn O N) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
+theorem ServiceIn.lineTypesAt_tys {O N : Type} (v : ServiceIn T O N) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
   simp [ServiceIn.lineTypesAt, ServiceIn.lineTypes, List.map_flatMap]
 
-def DeclaredV.place {d e c : Ty} : DeclaredV d e c → SpecPlace
+def DeclaredV.place {d e c : Ty} : DeclaredV T d e c → SpecPlace
   | .command x => x.place
   | .query x => x.place
   | .ownCommand x => x.place
@@ -755,29 +757,29 @@ def DeclaredV.place {d e c : Ty} : DeclaredV d e c → SpecPlace
   | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .topic _ _ pl => pl
 
 /-- The event type of each topic the service declares, at its declaration. -/
-def ServiceIn.topicsAt {O N : Type} (v : ServiceIn O N) : List TypeAt :=
+def ServiceIn.topicsAt {O N : Type} (v : ServiceIn T O N) : List TypeAt :=
   v.declarations.filterMap fun d => d.topic?.map fun (n, t) => ⟨t, d.place, .event, n.name⟩
 
-theorem ServiceIn.topicsAt_tys {O N : Type} (v : ServiceIn O N) : v.topicsAt.map (·.ty) = v.topics.map (·.2) := by
+theorem ServiceIn.topicsAt_tys {O N : Type} (v : ServiceIn T O N) : v.topicsAt.map (·.ty) = v.topics.map (·.2) := by
   simp only [ServiceIn.topicsAt, ServiceOf.topics, List.map_filterMap]
   congr 1; funext d; cases d <;> rfl
 
-def ServiceIn.stateTypesAt {O N : Type} (v : ServiceIn O N) : List TypeAt :=
+def ServiceIn.stateTypesAt {O N : Type} (v : ServiceIn T O N) : List TypeAt :=
   ⟨v.data, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
 
 /-- The names of a service's commands and queries, each at its declaration. -/
-def ServiceIn.requestNames {O N : Type} (v : ServiceIn O N) : List (String × SpecPlace) :=
+def ServiceIn.requestNames {O N : Type} (v : ServiceIn T O N) : List (String × SpecPlace) :=
   v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map (fun q => (q.name, q.place)) ++
     v.ownCommands.map (fun c => (c.name, c.place)) ++ v.ownQueries.map fun q => (q.name, q.place)
 
 /-- Every name a service declares, of any kind, at the place that declares it: its commands and queries, its
 machines, its topics, its reactions and its deadlines. -/
-def ServiceIn.declaredNames {O N : Type} (v : ServiceIn O N) : List (String × SpecPlace) :=
+def ServiceIn.declaredNames {O N : Type} (v : ServiceIn T O N) : List (String × SpecPlace) :=
   v.requestNames ++ (v.machines.map (fun m => (m.name, m.place)) ++
     ((v.declarations.filterMap fun d => d.topic?.map fun (n, _) => (n.name, d.place)) ++
       v.reactions.map (fun x => (x.name, x.place)) ++ v.deadlines.map fun r => (r.name, r.place)))
 
-def UnresolvedService.findings (v : UnresolvedService) : ServiceFindings :=
+def UnresolvedService.findings (v : UnresolvedService T) : ServiceFindings :=
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
     some (.initialInstances m.place v.name m.name)
   let initialInvariants := match Step.broken (rulesAt v.invariants v.initial) with
@@ -813,7 +815,7 @@ def ExternalFindings.rules : List (ExternalFindings → List Finding) :=
 
 def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindings.rules.flatMap (· f)
 
-def ExternalV.findings (x : ExternalV) : ExternalFindings :=
+def ExternalV.findings (x : ExternalV T) : ExternalFindings :=
   let all := x.declarations
   let wireNames := (laterDups (·.name) all).map fun d => .duplicateName d.place .external d.name
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.isPlain).map fun d =>
@@ -839,8 +841,8 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-def UnresolvedSpec.findings (s : UnresolvedSpec) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
-    (sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite) : SpecFindings :=
+def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (SpecPlace × HandleSite)) (P : List (AnySite T))
+    (sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite) : SpecFindings :=
   let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
   let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .spec n
   let entries : List (String × HandleKey × SpecPlace) :=
@@ -860,15 +862,15 @@ def UnresolvedSpec.findings (s : UnresolvedSpec) (handles : List (SpecPlace × H
     some (.tableKey site.site.place .captured site.site.global)
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-def UnresolvedSpec.illegal (s : UnresolvedSpec) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
-    (sent : (v : UnresolvedService) → v ∈ s.services → List HandleSite) : List Finding :=
+def UnresolvedSpec.illegal (s : UnresolvedSpec T) (handles : List (SpecPlace × HandleSite)) (P : List (AnySite T))
+    (sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite) : List Finding :=
   (s.findings handles P sent).all.eraseDups
 
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
     (hr : r ∈ rules) : r f = [] :=
   List.flatMap_eq_nil_iff.1 h r hr
 
-def UnresolvedService.inputKind {d e c : Ty} (v : UnresolvedService) : DeclaredV d e c → Bool
+def UnresolvedService.inputKind {d e c : Ty} (v : UnresolvedService T) : DeclaredV T d e c → Bool
   | .topic n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
   | decl@(.command _) | decl@(.query _) => v.declarations.any (·.key.same decl.key)
   | decl => v.declared.any fun (_, decl') => decl'.key.same decl.key
@@ -880,17 +882,17 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
 /-- The owner of the input kind a `values_for` names, read from the service's subscriptions (each owner by `own`) or
 the externals' declarations it may request; none for a command or query of the service's own, or a kind it does not
 take. -/
-def ValuesForV.ownerBy {O M N : Type} (v : ServiceIn O M) (own : O → Option String) (vs : ValuesForV N) : Option String :=
+def ValuesForV.ownerBy {O M N : Type} (v : ServiceIn T O M) (own : O → Option String) (vs : ValuesForV T N) : Option String :=
   match vs.input with
   | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (own ·.declaredBy)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
-def ValuesForV.owner {N : Type} (v : ServiceV) (vs : ValuesForV N) : Option String := vs.ownerBy v some
+def ValuesForV.owner {N : Type} (v : ServiceV T) (vs : ValuesForV T N) : Option String := vs.ownerBy v some
 
-def ValuesForV.text {N : Type} (v : UnresolvedService) (vs : ValuesForV N) : String :=
+def ValuesForV.text {N : Type} (v : UnresolvedService T) (vs : ValuesForV T N) : String :=
   vs.input.kind.named (vs.ownerBy v id) vs.input.name
 
-def ModelV.leasts (m : ModelV Int) : List Least :=
+def ModelV.leasts (m : ModelV T Int) : List Least :=
   ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tryLimit, .one⟩ ::
     m.budgets.map (fun b => ⟨b.place, b.measure.dslName, b.limit, .zero⟩) ++
     m.scopes.flatMap fun sc =>
@@ -902,7 +904,7 @@ def ModelV.leasts (m : ModelV Int) : List Least :=
       [⟨sc.searchPlace, "max_steps", sc.maxSteps, .one⟩]
 
 /-- The one scope the model gives the service named `service`, of its data type `data`, or why there is none. -/
-def ModelV.scopeFor (m : ModelV Int) (service : String) (data : Ty) : Except ModelFinding { sc : ScopeV Int // sc.data = data } :=
+def ModelV.scopeFor (m : ModelV T Int) (service : String) (data : Ty) : Except ModelFinding { sc : ScopeV T Int // sc.data = data } :=
   match m.scopes.filter (·.service == service) with
   | [] => .error (.scopePerService m.place service .none)
   | [sc] => match Ty.same sc.data data with
@@ -910,7 +912,7 @@ def ModelV.scopeFor (m : ModelV Int) (service : String) (data : Ty) : Except Mod
     | none => .error (.scopePerService sc.place service .unknown)
   | _ :: sc :: _ => .error (.scopePerService sc.place service .several)
 
-theorem ModelV.scopeFor_mem {m : ModelV Int} {service : String} {data : Ty} {sc : { sc : ScopeV Int // sc.data = data }}
+theorem ModelV.scopeFor_mem {m : ModelV T Int} {service : String} {data : Ty} {sc : { sc : ScopeV T Int // sc.data = data }}
     (h : m.scopeFor service data = .ok sc) : sc.1 ∈ m.scopes := by
   unfold ModelV.scopeFor at h
   split at h
@@ -922,12 +924,12 @@ theorem ModelV.scopeFor_mem {m : ModelV Int} {service : String} {data : Ty} {sc 
     · cases h
   · cases h
 
-def ModelV.illegal (spec : UnresolvedSpec) (m : ModelV Int) : List ModelFinding :=
+def ModelV.illegal (spec : UnresolvedSpec T) (m : ModelV T Int) : List ModelFinding :=
   let services := spec.services.map (·.name)
   let limit := (Least.below m.leasts).map .minimum
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     .scopePerService sc.place sc.service .unknown
-  let perService := spec.services.flatMap fun (v : UnresolvedService) =>
+  let perService := spec.services.flatMap fun (v : UnresolvedService T) =>
     match m.scopeFor v.name v.data with
     | .error f => [f]
     | .ok ⟨sc, hd⟩ =>
@@ -948,29 +950,29 @@ def ModelV.illegal (spec : UnresolvedSpec) (m : ModelV Int) : List ModelFinding 
       values ++ boundFindings
   limit ++ unknown ++ perService
 
-theorem ModelV.floors_of_illegal {spec : UnresolvedSpec} {m : ModelV Int} (h : m.illegal spec = []) :
+theorem ModelV.floors_of_illegal {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.illegal spec = []) :
     ∀ r ∈ m.leasts, r.least ≤ r.value := by
   simp only [ModelV.illegal] at h
   exact Least.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
 
-theorem ModelV.resourceLimit_pos {m : ModelV Int} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) :
+theorem ModelV.resourceLimit_pos {m : ModelV T Int} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) :
     0 < m.toNat.resourceLimit := by
   have := hf _ List.mem_cons_self
   simp only [Least.least, Floor.int] at this
   simp only [ModelV.toNat]
   omega
 
-theorem ModelV.scopeFor_ok {spec : UnresolvedSpec} {m : ModelV Int} (h : m.illegal spec = []) {v : UnresolvedService}
+theorem ModelV.scopeFor_ok {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.illegal spec = []) {v : UnresolvedService T}
     (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v.name v.data = .error f) : False := by
   simp only [ModelV.illegal] at h
   have hv' := List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).2 v hv
   rw [hf] at hv'
   cases hv'
 
-def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.1)
+def RuleV.names {t : Ty} (rs : List (RuleV T t)) : List String := rs.map (·.name.1)
 
-def UnresolvedService.ruleNameRules (v : UnresolvedService) : List Finding :=
-  let check {t : Ty} (rs : List (RuleV t)) : List Finding :=
+def UnresolvedService.ruleNameRules (v : UnresolvedService T) : List Finding :=
+  let check {t : Ty} (rs : List (RuleV T t)) : List Finding :=
     (laterDups (·.name.1) rs).map fun r => .duplicateName r.place .ruleList r.name.1
   check v.invariants ++ v.machines.flatMap (fun m => check m.invariants) ++
     v.commands.flatMap (fun c => check c.validates ++ check c.ensures) ++ v.queries.flatMap (fun q => check q.validates) ++
@@ -994,8 +996,8 @@ def nameOk (s : String) : Bool :=
   | [] => false
 
 /-- Every name the spec gives as a string, at the place that gives it; a handle's name is its function's. -/
-def UnresolvedSpec.givenNames (s : UnresolvedSpec) : List (String × SpecPlace) :=
-  let rules {t : Ty} (rs : List (RuleV t)) : List (String × SpecPlace) := rs.map fun r => (r.name.1, r.place)
+def UnresolvedSpec.givenNames (s : UnresolvedSpec T) : List (String × SpecPlace) :=
+  let rules {t : Ty} (rs : List (RuleV T t)) : List (String × SpecPlace) := rs.map fun r => (r.name.1, r.place)
   s.services.flatMap (fun v =>
     (v.name, v.place) :: v.machines.map (fun m => (m.name, m.place)) ++ v.reactions.map (fun x => (x.name, x.place)) ++
       v.deadlines.map (fun r => (r.name, r.place)) ++
@@ -1007,7 +1009,7 @@ def nameCharacterRules (names : List (String × SpecPlace)) : List Finding :=
   names.filterMap fun (n, pl) => if nameOk n then none else some (.nameCharacters pl n)
 
 /-- The labels of the program's `fresh` calls that are string literals, each at its call. -/
-def Defs.freshLabels {G : List Ty} (defs : Defs G) : List (String × SpecPlace) :=
+def Defs.freshLabels {G : List Ty} (defs : Defs T G) : List (String × SpecPlace) :=
   (defs.primUsesAll (· == .fresh)).filterMap fun
     | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
     | _ => none

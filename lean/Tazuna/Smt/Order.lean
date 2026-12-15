@@ -106,6 +106,8 @@ theorem ordVariant?_eq (d : Nat) : (fs : List (Field Ty)) → (j : Nat) →
 end
 
 section
+
+variable {T : List Ir.TypeDecl}
 variable {M : SolverModel}
 
 def OrdDen (M : SolverModel) (p : Term .bool × Term .bool) (o : Ordering) : Prop :=
@@ -168,11 +170,11 @@ theorem enumOrd_den {s : SmtSort} {isK : Nat → Term s → Term .bool} {x y : T
 
 theorem enum_rel (L : Layout) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (Alt Ty)) →
     vs.all (·.fields.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isStructureFree = true) →
-    (v : Val) → RelAlts L d k0 vs (Ty.up (.adt i a vs) h x) v →
+    (v : Val) → RelAlts (T := T) L d k0 vs (Ty.up (.adt i a vs) h x) v →
     ∃ k, ∃ hk : k < vs.length, v = .ctor d (k0 + k) [] ∧ Ty.erlAlts vs x = .atom (atomName vs[k].name)
   | _, [], _, x, _, _, _ => nomatch x
   | k0, ⟨_, []⟩ :: vs, he, .inl u, h, v, hv => by
-    have e := Ty.up_inl i a [] vs h rfl u
+    have e := Ty.up_inl (T := T) i a [] vs h rfl u
     erw [e] at hv
     obtain ⟨vals, rfl, hvals⟩ := hv
     simp only [RelWithFields] at hvals; subst hvals
@@ -235,7 +237,7 @@ mutual
 theorem ordOf_rel (L : Layout) : (t : Ty) → (x y : Term (L.sort t)) →
     (f : Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool) →
     ordOf? L t = some f → (ht : t.isStructureFree = true) → (a b : t.den0) →
-    RelV L t (Ty.up t ht a) (x.denote M) → RelV L t (Ty.up t ht b) (y.denote M) → OrdDen M (f x y) (Ty.cmp t a b)
+    RelV (T := T) L t (Ty.up t ht a) (x.denote M) → RelV (T := T) L t (Ty.up t ht b) (y.denote M) → OrdDen M (f x y) (Ty.cmp t a b)
   | .int, x, y, p, h, _, a, b, ha, hb | .span, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
     change x.denote M = .int a at ha; change y.denote M = .int b at hb
@@ -345,7 +347,7 @@ decreasing_by all_goals first
 theorem ordFields_rel (L : Layout) (d : Nat) : (ts : List Ty) → (x y : Term (.dt d)) → (j : Nat) →
     (f : Term (.dt d) → Term (.dt d) → Term .bool × Term .bool) → ordFields? L d ts j = some f →
     (hts : (Ty.tuple ts).isStructureFree = true) →
-    (a b : (Ty.tuple ts).den0) → (xv yv : List Val) → RelVs L ts (Ty.up _ hts a) xv → RelVs L ts (Ty.up _ hts b) yv →
+    (a b : (Ty.tuple ts).den0) → (xv yv : List Val) → RelVs (T := T) L ts (Ty.up _ hts a) xv → RelVs (T := T) L ts (Ty.up _ hts b) yv →
     (∀ i (hi : i < xv.length) {s : SmtSort}, (Term.sel (s := s) d 0 (j + i) x).denote M = xv[i]) →
     (∀ i (hi : i < yv.length) {s : SmtSort}, (Term.sel (s := s) d 0 (j + i) y).denote M = yv[i]) →
     OrdDen M (f x y) (ErlangTerm.cmps (Ty.erls ts a) (Ty.erls ts b))

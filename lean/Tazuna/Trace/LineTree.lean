@@ -3,6 +3,8 @@ import Tazuna.Trace.Candidates
 
 namespace Tazuna.Trace
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 def freshKeys (xs : List IdV) : List Key := xs.filterMap fun
@@ -91,7 +93,7 @@ theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (v
       if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag vs else none :=
   ite_eq_right hi
 
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 inductive Expect where
   | responded (to : String) (outcome : Outcome)
@@ -180,7 +182,7 @@ def Line.body (ty : Option Ty) : Line → Option (List (Tree Name))
 def lineTree (ty : Option Ty) (l : Line) : Option (Tree Name) := do
   pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body ty)])
 
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 def TreeW (β : Key → Name) (e : Expect v) (l : Line) : Prop :=
   ∃ te tl, e.tree v = some te ∧ lineTree (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl

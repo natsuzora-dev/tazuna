@@ -2,9 +2,11 @@ import Tazuna.Explore.Sound
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem multi_map_perm {α β γ : Type} {r : α → β → Prop} {f : α → γ} {g : β → γ} (h : ∀ a b, r a b → f a = g b)
     {xs : List α} {ys : List β} (hm : Multi r xs ys) : (xs.map f).Perm (ys.map g) := by
@@ -121,7 +123,7 @@ theorem leaveFields_multi : (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith 
   | ⟨_, t⟩ :: ts, (x, xs), (y, ys), h => (leaves_multi t x y h.1).append (leaveFields_multi ts xs ys h.2)
 end
 
-theorem funLeaves_multi {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) :
+theorem funLeaves_multi {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) :
     Multi R.rel (funLeaves ctrLeaf f) (funLeaves ctrLeaf g) := by
   obtain ⟨env', rfl, h⟩ := h
   exact leaves_multi _ _ _ h
@@ -132,7 +134,7 @@ theorem requesterLeaves_multi {a b : Requester} (h : Requester.Rel R a b) :
   | machine n hk => cases hk with | mk h => exact leaves_multi _ _ _ h
   | reaction n => exact Multi.nil
 
-theorem pendingLeaves_multi {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
+theorem pendingLeaves_multi {R : Renaming} {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) :
     Multi R.ctr.rel (pendingLeaves ctrLeaf p) (pendingLeaves ctrLeaf q) := by
   obtain ⟨id, snd, ext, xr⟩ := p
   obtain ⟨id', snd', ext', xr'⟩ := q
@@ -144,7 +146,7 @@ theorem pendingLeaves_multi {R : Renaming} {e : Ty} {p q : Pending e} (h : Pendi
     | command => exact Multi.nil
     | query hf => simpa [Ensures.get?] using funLeaves_multi hf
 
-theorem machineLeaves_multi {d e : Ty} : {ms : List (MachineV d e)} → {l l' : Machines ms} → Machines.Renaming R l l' →
+theorem machineLeaves_multi {d e : Ty} : {ms : List (MachineV T d e)} → {l l' : Machines ms} → Machines.Renaming R l l' →
     Multi R.rel (machineLeaves ctrLeaf l) (machineLeaves ctrLeaf l')
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons a rest, .cons a' rest', hh => by
@@ -226,12 +228,12 @@ theorem ctrs_multi {a b : Node v} (h : NodeRen R a b) : Multi R.ctr.rel a.ctrs b
   · exact Multi.flatMap (fun x y h => leaves_multi .id x y h) (Multi.of_forall2 hshown)
 
 theorem funKey_write {σ σ' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
-    (hsh : R.ctr.shift = δ - δ') {t : Ty} {f g : Fun t} (h : Fun.Rel R.ctr f g) : funKey σ δ f = funKey σ' δ' g := by
+    (hsh : R.ctr.shift = δ - δ') {t : Ty} {f g : Fun T t} (h : Fun.Rel R.ctr f g) : funKey σ δ f = funKey σ' δ' g := by
   obtain ⟨env', rfl, h⟩ := h
   simp only [funKey, keyBy_write hR hsh _ _ _ h]
 
 theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
-    (hW : ∀ w w', R.wire.rel w w' → ω w = ω' w') (hsh : R.ctr.shift = δ - δ') {e : Ty} {p q : Pending e}
+    (hW : ∀ w w', R.wire.rel w w' → ω w = ω' w') (hsh : R.ctr.shift = δ - δ') {e : Ty} {p q : Pending T e}
     (h : Pending.Rel R p q) : pendingKey σ ω δ p = pendingKey σ' ω' δ' q := by
   obtain ⟨id, snd, ext, xr⟩ := p
   obtain ⟨id', snd', ext', xr'⟩ := q
@@ -242,7 +244,7 @@ theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ 
       cases hsnd with
       | machine n hk => cases hk with | mk h => simp only [requesterKey, keyBy_write hR hsh _ _ _ h]
       | reaction n => rfl
-    have he : ∀ {j : Option Ty} {a b : Ensures Fun payload result j}, Ensures.Rel R.ctr a b →
+    have he : ∀ {j : Option Ty} {a b : Ensures (Fun T) payload result j}, Ensures.Rel R.ctr a b →
         ensuresKey σ δ a = ensuresKey σ' δ' b := by
       intro j a b h
       cases h with
@@ -251,7 +253,7 @@ theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ 
     simp only [pendingKey, hW _ _ hid, hs, keyBy_write hR hsh _ _ _ hval, he hens, funKey_write hR hsh hon]
 
 theorem machines_write {σ σ' : Nat → Nat} {δ δ' : Int} {d e : Ty} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
-    (hsh : R.ctr.shift = δ - δ') : {ms : List (MachineV d e)} → {xs ys : Machines ms} → Machines.Renaming R.ctr xs ys →
+    (hsh : R.ctr.shift = δ - δ') : {ms : List (MachineV T d e)} → {xs ys : Machines ms} → Machines.Renaming R.ctr xs ys →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
       ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
       (ys.toSigma.map fun ⟨m, insts⟩ =>
@@ -297,7 +299,7 @@ theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
 
 end Node
 
-theorem Sim.key {P : List AnySite} {a b : Node v} (h : Sim P a b) : a.key = b.key := by
+theorem Sim.key {P : List (AnySite T)} {a b : Node v} (h : Sim P a b) : a.key = b.key := by
   induction h with
   | refl => rfl
   | tail _ hl ih => exact ih.trans (link_key hl.1)

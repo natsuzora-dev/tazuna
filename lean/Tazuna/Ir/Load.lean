@@ -7,6 +7,8 @@ import Tazuna.Ir.SiteList
 
 namespace Tazuna.Ir.Load
 
+variable {T : List TypeDecl}
+
 open Surface (SurfaceTy At)
 open Elab
 
@@ -56,7 +58,6 @@ inductive Globals (T : List TypeDecl) : Nat → Type
   | snoc {k : Nat} (gs : Globals T k) (g : Global T k) : Globals T (k + 1)
 
 section
-variable {T : List TypeDecl}
 
 def Globals.get : {n : Nat} → Globals T n → (i : Nat) → i < n → Global T i
   | _, .snoc (k := k) gs g, i, h => if he : i = k then he ▸ g else gs.get i (by omega)
@@ -221,9 +222,9 @@ structure Loaded where
   pos : Nat
   ty : Ty
 
-structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List Ty} (base : Defs G0) where
+structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List Ty} (base : Defs T G0) where
   G : List Ty
-  defs : Defs G
+  defs : Defs T G
   pre : Defs.Prefix base defs
   done : List Loaded
   content : GlobalTable (Content.ContentTerm Empty) G
@@ -235,7 +236,7 @@ structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List 
   sitesOwned : g = true → ∀ s ∈ defs.siteNames, ∃ e ∈ done, c.OwnerOf T e.applied s.global
   doneBuilt : g = true → ∀ e ∈ done, ∀ a ∈ e.applied.args, a.Built T
 
-def LoadState.glob {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0}
+def LoadState.glob {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs T G0}
     (st : LoadState c T g base) (n : Nat) (args : List Ty) :
     Option ((t : Ty) × Var st.G t × PLift (c.TypeAt T n args t)) :=
   match h : st.done.find? fun e => e.applied.global == n && (Ty.sames e.applied.args args).isSome with
@@ -275,7 +276,7 @@ theorem lookup_zip_isSome {α β : Type} [BEq α] [LawfulBEq α] : {xs : List α
       exact lookup_zip_isSome (by simpa using hl) ((List.mem_cons.1 h).resolve_left hx)
   | _ :: _, [], hl, _, _ => nomatch hl
 
-def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) : ExprAt SiteName G [] t :=
+def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt T At G [] t) : ExprAt T SiteName G [] t :=
   body.relabelFrom (fun i => ⟨owner, (siteRanks body.siteList).idxOf i + 1⟩) 0
 
 theorem siteRanks_perm (ps : List At) : (siteRanks ps).Perm (List.range (siteRanks ps).length) := by
@@ -285,7 +286,7 @@ theorem siteRanks_perm (ps : List At) : (siteRanks ps).Perm (List.range (siteRan
   refine ((List.mergeSort_perm _ _).map _).trans ?_
   rw [List.zipIdx_map_snd, List.length_map]
 
-theorem nameSites_siteList {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) :
+theorem nameSites_siteList {G : List Ty} {t : Ty} (owner : String) (body : ExprAt T At G [] t) :
     (nameSites owner body).siteList.Nodup ∧ ∀ s ∈ (nameSites owner body).siteList, s.global = owner := by
   unfold nameSites
   rw [ExprAt.siteList_relabelFrom]
@@ -305,11 +306,11 @@ def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.Cont
     let some content := Content.reduce fuel (Content.inline older raw) | throw deep
     return (⟨infos, Content.infos_cover h⟩, content)
 
-def _root_.Tazuna.Ir.Elab.Resolved.lift {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) : Resolved G0 → Resolved G
+def _root_.Tazuna.Ir.Elab.Resolved.lift {G0 G : List Ty} {d0 : Defs T G0} {d : Defs T G} (pre : Defs.Prefix d0 d) : Resolved G0 → Resolved G
   | .prim p => .prim p
   | .global ⟨t, v⟩ => .global ⟨t, v.liftPre pre⟩
 
-structure Grown {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0} (bound : Nat)
+structure Grown {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs T G0} (bound : Nat)
     (s : LoadState c T g base) (F : List Ty → Type) where
   st : LoadState c T g base
   pre : Defs.Prefix s.defs st.defs
@@ -331,7 +332,7 @@ def RefsOk {k : Nat} {G : List Ty} (P : Fin k → List SurfaceTy → Ty → Prop
     (gs : List ((Elab.Ref k × Resolved G) × At × List SurfaceTy)) : Prop :=
   ∀ x ∈ gs, Paired P x.1 x.2.2
 
-def liftPair {k : Nat} {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) :
+def liftPair {k : Nat} {G0 G : List Ty} {d0 : Defs T G0} {d : Defs T G} (pre : Defs.Prefix d0 d) :
     Elab.Ref k × Resolved G0 → Elab.Ref k × Resolved G := fun x => (x.1, x.2.lift pre)
 
 section
@@ -340,17 +341,17 @@ variable {k : Nat} {P : Fin k → List SurfaceTy → Ty → Prop}
 theorem RefsOk.append {G : List Ty} {a b : List ((Elab.Ref k × Resolved G) × At × List SurfaceTy)} (ha : RefsOk P a)
     (hb : RefsOk P b) : RefsOk P (a ++ b) := fun x hx => (List.mem_append.1 hx).elim (ha x) (hb x)
 
-theorem RefsOk.lift {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d)
+theorem RefsOk.lift {G0 G : List Ty} {d0 : Defs T G0} {d : Defs T G} (pre : Defs.Prefix d0 d)
     {gs : List ((Elab.Ref k × Resolved G0) × At × List SurfaceTy)} (h : RefsOk P gs) :
     RefsOk P (gs.map fun x => (liftPair pre x.1, x.2)) := fun x hx => by
   obtain ⟨⟨⟨r, r'⟩, pos, targs⟩, hy, rfl⟩ := List.mem_map.1 hx
   have := h _ hy
   cases r <;> cases r' <;> exact this
 
-theorem fst_liftPair {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) :
+theorem fst_liftPair {G0 G : List Ty} {d0 : Defs T G0} {d : Defs T G} (pre : Defs.Prefix d0 d) :
     Prod.fst ∘ (liftPair (k := k) pre) = Prod.fst := rfl
 
-theorem fst_liftPair_comp {α : Type} {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d)
+theorem fst_liftPair_comp {α : Type} {G0 G : List Ty} {d0 : Defs T G0} {d : Defs T G} (pre : Defs.Prefix d0 d)
     (h : α → Elab.Ref k × Resolved G0) : Prod.fst ∘ (liftPair pre ∘ h) = Prod.fst ∘ h := rfl
 
 end
@@ -365,7 +366,7 @@ theorem RefsR.right {k : Nat} {R : Fin k → List SurfaceTy → Prop} {a b : Lis
     (h : RefsR R (a ++ b)) : RefsR R b := fun x hx => h x (List.mem_append_right _ hx)
 
 section Resolve
-variable {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0} {k : Nat}
+variable {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs T G0} {k : Nat}
   {P : Fin k → List SurfaceTy → Ty → Prop} {R : Fin k → List SurfaceTy → Prop}
   (dem : (j : Fin k) → (targs : List SurfaceTy) → R j targs → At → (s : LoadState c T g base) →
     Except LoadError (Grown k s fun G => {v : AnyVar G // P j targs v.1}))
@@ -511,7 +512,7 @@ end
 
 end Resolve
 
-theorem LoadState.glob_none {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0}
+theorem LoadState.glob_none {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs T G0}
     {st : LoadState c T g base} {i : Nat} {args : List Ty} (h : st.glob i args = none) : ∀ e ∈ st.done, e.applied ≠ ⟨i, args⟩ := by
   intro e he hk
   unfold LoadState.glob at h
@@ -558,7 +559,7 @@ theorem scFits_written {T : List TypeDecl} {σ : List (String × Ty)} : {ps : Li
     obtain ⟨u, us, hu, hus, rfl⟩ := List.mapM_except_cons.1 h
     exact ⟨hnm.symm, by rw [hs (toTy_holeFree ty hu)]; exact Fits.of_toTy hu, scFits_written hus hw⟩
 
-def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT : TableOk T) (hp : prelude <+: T)
+def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : TableOk T) (hp : prelude <+: T)
     (c : LoadContext) (hcT : c.types = T) (i : Nat) (hi : i < c.n) (args : List Ty)
     (hargs : ∀ a ∈ args, Ty.OkD T gr a) (hfree : ∀ a ∈ args, a.keptFree = true)
     (hcanon : gr = true → ∀ a ∈ args, a.Built T) (hlen : args.length = (c.globals.get i hi).sig.tvars.length)
@@ -1436,7 +1437,7 @@ def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared
   return ⟨T, hT, List.prefix_append _ _, c, rfl, user.zip places,
     by rw [List.map_fst_zip (by omega)]⟩
 
-def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.c pr.T true base) (name : String) (rootTy : Ty)
+def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs pr.T G0} (st : LoadState pr.c pr.T true base) (name : String) (rootTy : Ty)
     (hroot : rootTy.within prelude.length = true) : Except LoadError ((st' : LoadState pr.c pr.T true base) × Var st'.G rootTy) := do
   let some i := pr.c.globals.find name | throw (.bug s!"root {name} is not defined")
   let root := pr.c.globals.get i i.isLt
@@ -1458,14 +1459,15 @@ def globalPlace (pr : Prepared) (name : String) : Except LoadError SpecPlace := 
   pure ⟨g.file, g.pos.line, g.pos.col⟩
 
 def loadRoot (rootTy : Ty) (p : Definitions) (root : String)
-    (hroot : rootTy.within prelude.length = true := by decide) : Except (List LoadError) (Program rootTy) := do
+    (hroot : rootTy.within prelude.length = true := by decide) :
+    Except (List LoadError) ((T : List TypeDecl) × Program T rootTy) := do
   let pr ← prepare p root
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty root rootTy hroot
-  let prog : Program rootTy :=
-    { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.prelude.length_le,
+  let prog : Program pr.T rootTy :=
+    { globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.prelude.length_le,
       declared := pr.declared, declaredIn := pr.declaredIn, ordered := pr.table.ordered,
       keys := pr.c.keys, keys_eq := pr.types ▸ pr.c.keys_eq, ok := Defs.all_mono (fun _ h => h.1) _ st.ok, sites := st.sitesNodup rfl }
-  return prog
+  return ⟨pr.T, prog⟩
 
 structure SpecLoad where
   pr : Prepared
@@ -1473,8 +1475,8 @@ structure SpecLoad where
   root : Var st.G (.fn [] Ty.spec)
   module : String
 
-def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
-  { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root, preludeIn := s.pr.prelude.length_le,
+def SpecLoad.program (s : SpecLoad) : Program s.pr.T (.fn [] Ty.spec) :=
+  { globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root, preludeIn := s.pr.prelude.length_le,
     declared := s.pr.declared, declaredIn := s.pr.declaredIn, ordered := s.pr.table.ordered,
     keys := s.pr.c.keys, keys_eq := s.pr.types ▸ s.pr.c.keys_eq, ok := Defs.all_mono (fun _ h => h.1) _ s.st.ok, sites := s.st.sitesNodup rfl }
 
@@ -1487,13 +1489,13 @@ def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLo
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
 def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl .model []))) (pl : SpecPlace) :
-    Expr G [] modelRoot :=
+    Expr T G [] modelRoot :=
   .lam (.tuple (.cons (.call (.global s) .nil) (.cons (.call (.global m) .nil) .nil)) pl)
 
-def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
-    (hd : d.All (Ty.Ok p.types true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model [])))
-    (pl : SpecPlace) : Program modelRoot :=
-  { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
+def withModel (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre : Defs.Prefix p.defs d)
+    (hd : d.All (Ty.Ok T true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model [])))
+    (pl : SpecPlace) : Program T modelRoot :=
+  { globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
     root := .here, preludeIn := p.preludeIn, declared := p.declared, declaredIn := p.declaredIn, ordered := p.ordered,
     keys := p.keys, keys_eq := p.keys_eq,
@@ -1502,7 +1504,7 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
 
 /-- The model function `name` of the spec's module, elaborated on top of the spec's elaboration `s`, paired with the
 spec. -/
-def SpecLoad.model (s : SpecLoad) (name : String) : Except (List LoadError) (Program modelRoot) := do
+def SpecLoad.model (s : SpecLoad) (name : String) : Except (List LoadError) (Program s.pr.T modelRoot) := do
   let st0 : LoadState s.pr.c s.pr.T true s.st.defs :=
     { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names, doneAt := s.st.doneAt,
       doneTy := s.st.doneTy, sitesNodup := s.st.sitesNodup, sitesOwned := s.st.sitesOwned, doneBuilt := s.st.doneBuilt,

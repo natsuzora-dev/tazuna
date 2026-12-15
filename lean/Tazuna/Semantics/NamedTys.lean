@@ -2,7 +2,9 @@ import Tazuna.Semantics.TysWithin
 
 namespace Tazuna.Ir
 
-theorem rootFuns_reach {O N : Type} {P : List AnySite} {v : ServiceIn O N} (hr : v.Reach P) : ∀ r ∈ rootFuns v, r.2.asSite ∈ P := by
+variable {T : List TypeDecl}
+
+theorem rootFuns_reach {O N : Type} {P : List (AnySite T)} {v : ServiceIn T O N} (hr : v.Reach P) : ∀ r ∈ rootFuns v, r.2.asSite ∈ P := by
   intro r hrm
   simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
     or_false, or_assoc] at hrm

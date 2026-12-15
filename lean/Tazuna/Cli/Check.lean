@@ -10,6 +10,8 @@ import Tazuna.Trace.Line
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Trace (Wire)
 
 def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
@@ -57,7 +59,7 @@ theorem irWire_readProgram {text : String} {w : Trace.Wire} {p : Ir.Surface.Prog
     (h : irWire text = .ok w) (hp : Ir.Surface.readProgram w = .ok p) : p.toWire.print = text :=
   Ir.Surface.toWire_of_readProgram hp ▸ irWire_print h
 
-theorem reach_canon {P : List Ir.AnySite} {s : Ir.UnresolvedSpec}
+theorem reach_canon {P : List (Ir.AnySite T)} {s : Ir.UnresolvedSpec T}
     (h : ∀ v ∈ s.services, v.Reach P) : ∀ v ∈ s.canon.services, v.Reach P := by
   intro v hv
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
@@ -69,7 +71,7 @@ theorem reach_canon {P : List Ir.AnySite} {s : Ir.UnresolvedSpec}
     fun x hx => h.ownQueries x (Ir.ServiceOf.mem_ownQueries_canon.1 hx),
     fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun r hr => h.deadlines r (Ir.mem_byName.1 hr)⟩
 
-theorem self_canon {s : Ir.UnresolvedSpec} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : ∀ R, ∀ v ∈ s.canon.services, v.Self R := by
+theorem self_canon {s : Ir.UnresolvedSpec T} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : ∀ R, ∀ v ∈ s.canon.services, v.Self R := by
   intro R v hv
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
   have h := h R w hw
@@ -85,7 +87,7 @@ open Tazuna.Ir Tazuna.Smt
 
 /-- A checked service's layout, step environment and gaps at the bounds `b`, built once: check's gaps and every later
 question of the service read these. -/
-structure ServiceAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) where
+structure ServiceAt (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) where
   L : Layout
   L_eq : L = Layout.ofService c.keys v b
   senv : ServiceEnv L c.P v (shapes v)
@@ -95,19 +97,19 @@ structure ServiceAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services
   gaps_eq : gaps = Smt.gapsFast L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps
 
 /-- The service's layout `L` and its gaps at the bounds `b`. -/
-def ServiceAt.ofLayout (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) (L : Layout)
+def ServiceAt.ofLayout (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) (L : Layout)
     (hL : L = Layout.ofService c.keys v b) : ServiceAt c hv b :=
   let senv := serviceEnvOf (L := L) (hL ▸ serviceEnv_ofService (bnd := b) hv)
   ⟨L, hL, senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps, rfl⟩
 
 /-- The service's layout and gaps at the bounds `b`, its kinds read from `U`, the tables of definitions that extend its
 functions' (`hU`). -/
-def ServiceAt.of (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) {G : List Ty}
-    {D : Defs G} (U : DefsUses D) (hU : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : ServiceAt c hv b :=
+def ServiceAt.of (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) {G : List Ty}
+    {D : Defs T G} (U : DefsUses D) (hU : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : ServiceAt c hv b :=
   ServiceAt.ofLayout c hv b (Layout.ofServiceWith (U.kindsOf c.keys v hU) v b) (U.ofService_eq c.keys v hU b)
 
 section
-variable {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
+variable {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
 
 theorem ServiceAt.coded (s : ServiceAt c hv b) : StateCoded s.L v :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv)
@@ -127,7 +129,7 @@ end
 named in `message`, at the place of the construct the encoding meets it in (`pl`; the service's where it meets it in a
 step's own types, not in the spec's code), or the rule of the model's bounds (at `bounds`, the scope's) or of the
 spec's structure that the spec breaks. -/
-def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
+def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV T) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
     (message : String) : Unencodable → AnyLine
   | .function _ => ⟨_, LineOf.restricted .functionChoice at_ message⟩
   | .equality _ => ⟨_, LineOf.restricted .incomparable at_ message⟩
@@ -142,13 +144,13 @@ where
 
 /-- Where a gap is, as a line names it: the input kind's step, the deadline at it, or search's run from the initial
 state. -/
-def gapPlace {v : ServiceV} {L : Layout} {n : Nat} : GapAt L v n → String
+def gapPlace {v : ServiceV T} {L : Layout} {n : Nat} : GapAt L v n → String
   | .step inp | .run (some inp) => inp.text (responseStep (shapes v))
   | .deadline r inp => s!"deadline {r} at {inp.text (responseStep (shapes v))}"
   | .run none => "the initial state"
 
-theorem ServiceAt.allGaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
-    (s : ServiceAt c hv b) : ∀ p ∈ s.allGaps, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
+theorem ServiceAt.allGaps_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
+    (s : ServiceAt c hv b) : ∀ p ∈ s.allGaps, p.2.isLayout = false ∧ p.2.within T.length = true := by
   obtain ⟨L, hL, senv, -, -⟩ := s
   subst hL
   intro p hp
@@ -180,8 +182,8 @@ theorem EncodeGap.reported_within {tb : Nat} {r : EncodeGap} (h : r.isLayout = f
   | unencodable l _ => exact h.2
   | layout _ => simp [EncodeGap.isLayout] at h
 
-theorem ServiceAt.declared_within {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
-    (s : ServiceAt c hv b) (hb : ∀ x ∈ b.except, x.of.Reach c.P) : ∀ j ∈ s.L.declared, j < c.T.length := by
+theorem ServiceAt.declared_within {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
+    (s : ServiceAt c hv b) (hb : ∀ x ∈ b.except, x.of.Reach c.P) : ∀ j ∈ s.L.declared, j < T.length := by
   rw [s.L_eq]
   intro j hj
   obtain ⟨⟨t, n⟩, ht, hj⟩ := List.mem_filterMap.1 hj
@@ -191,20 +193,20 @@ theorem ServiceAt.declared_within {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c
   exact (Ty.within_adt.1 hw).1
 
 /-- A service of the spec with its layout and environment at its scope's bounds. -/
-abbrev BuiltService (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data) : Type :=
+abbrev BuiltService (c : CheckedSpec T) (bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data) : Type :=
   (x : {v // v ∈ c.spec.services}) × ServiceAt c x.2 (bounds x.1 x.2)
 
-theorem ServiceAt.gaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
-    (s : ServiceAt c hv b) : ∀ p ∈ s.gaps, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
+theorem ServiceAt.gaps_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
+    (s : ServiceAt c hv b) : ∀ p ∈ s.gaps, p.2.isLayout = false ∧ p.2.within T.length = true := by
   intro p hp
   obtain ⟨rest, he, -⟩ := s.gaps_covers
   exact s.allGaps_reported p (he ▸ List.mem_append_left rest hp)
 
 /-- check's line for each gap of `gs`, gaps of the service `s`, with the gap's text and construct. -/
-def gapLinesOf (c : CheckedSpec) (model : String) {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
+def gapLinesOf (c : CheckedSpec T) (model : String) {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
     (s : ServiceAt c hv b) (boundsAt : SpecPlace) (hb : ∀ x ∈ b.except, x.of.Reach c.P)
     (gs : List (GapAt s.L v s.senv.nT × EncodeGap))
-    (hgs : ∀ p ∈ gs, p.2.isLayout = false ∧ p.2.within c.T.length = true) : List (AnyLine × String × Option SpecPlace) :=
+    (hgs : ∀ p ∈ gs, p.2.isLayout = false ∧ p.2.within T.length = true) : List (AnyLine × String × Option SpecPlace) :=
   gs.pmap (fun (at_, r) hr =>
     let l := r.reported hr.1
     let gap := (l.text (typeName c.keys s.L.declared)).get
@@ -217,13 +219,13 @@ def sameLine (a b : AnyLine × String × Option SpecPlace) : Bool := a.1.1.name 
 
 /-- check's lines for the gaps of each service at its scope's bounds, one per kind, text and construct, at the first
 step that has it. -/
-def gapLines (c : CheckedSpec) (model : String) {bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data}
+def gapLines (c : CheckedSpec T) (model : String) {bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data}
     (built : List (BuiltService c bounds)) (boundsAt : ∀ v ∈ c.spec.services, SpecPlace)
     (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) : List AnyLine :=
   ((built.flatMap fun ⟨⟨v, hv⟩, s⟩ => gapLinesOf c model s (boundsAt v hv) (hb v hv) s.gaps s.gaps_reported).eraseDupsBy
     sameLine).map (·.1)
 
-theorem Unencodable.line_fst (v : ServiceV) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
+theorem Unencodable.line_fst (v : ServiceV T) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
     (m m' : String) (l : Unencodable) : (l.line v model bounds pl m).1 = (l.line v model bounds pl m').1 := by
   cases l <;> rfl
 
@@ -293,7 +295,7 @@ theorem eraseDupsBy_flatMap_dups {α β : Type} (r : β → β → Bool) (hrefl 
 
 /-- check prints the lines of every encoding of `Encodes` that has no terms: the gaps `ServiceAt.gaps` leaves out each
 have the line of a gap before them. -/
-theorem gapLines_allGaps (c : CheckedSpec) (model : String) {bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data}
+theorem gapLines_allGaps (c : CheckedSpec T) (model : String) {bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data}
     (built : List (BuiltService c bounds)) (boundsAt : ∀ v ∈ c.spec.services, SpecPlace)
     (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) :
     gapLines c model built boundsAt hb = ((built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
@@ -307,11 +309,11 @@ theorem gapLines_allGaps (c : CheckedSpec) (model : String) {bounds : ∀ v ∈ 
   refine congrArg (List.map (·.1)) (eraseDupsBy_flatMap_dups sameLine hrefl hsymm htrans _ _ (fun x => ?_) built).symm
   obtain ⟨⟨v, hv⟩, s⟩ := x
   obtain ⟨rest, he, hr⟩ := s.gaps_covers
-  have hrest : ∀ p ∈ rest, p.2.isLayout = false ∧ p.2.within c.T.length = true :=
+  have hrest : ∀ p ∈ rest, p.2.isLayout = false ∧ p.2.within T.length = true :=
     fun p hp => s.allGaps_reported p (he ▸ List.mem_append_right _ hp)
   refine ⟨gapLinesOf c model s (boundsAt v hv) (hb v hv) rest hrest, ?_, fun x hx => ?_⟩
   · have key : ∀ (l : List (GapAt s.L v s.senv.nT × EncodeGap))
-        (hl : ∀ p ∈ l, p.2.isLayout = false ∧ p.2.within c.T.length = true), l = s.gaps ++ rest →
+        (hl : ∀ p ∈ l, p.2.isLayout = false ∧ p.2.within T.length = true), l = s.gaps ++ rest →
         gapLinesOf c model s (boundsAt v hv) (hb v hv) l hl =
           gapLinesOf c model s (boundsAt v hv) (hb v hv) s.gaps s.gaps_reported ++
             gapLinesOf c model s (boundsAt v hv) (hb v hv) rest hrest := by
@@ -327,7 +329,7 @@ theorem gapLines_allGaps (c : CheckedSpec) (model : String) {bounds : ∀ v ∈ 
     simp only [sameLine, Bool.and_eq_true, beq_iff_eq]
     exact ⟨congrArg Kind.name (Unencodable.line_fst ..), trivial⟩
 
-theorem boundsAt_reach {P : List AnySite} {sc : ScopeV Int} {d : Ty} (hd : sc.toNat.data = d)
+theorem boundsAt_reach {P : List (AnySite T)} {sc : ScopeV T Int} {d : Ty} (hd : sc.toNat.data = d)
     (h : ∀ x ∈ sc.except, x.of.Reach P) : ∀ x ∈ (sc.toNat.boundsAt hd).except, x.of.Reach P := by
   obtain ⟨_, data, _, except, _, _, _, _, _, _, _, _, _, _⟩ := sc
   subst hd
@@ -337,7 +339,7 @@ theorem boundsAt_reach {P : List AnySite} {sc : ScopeV Int} {d : Ty} (hd : sc.to
 
 /-- The labels of the `fresh` calls a command or an own command reaches from its `decide` and `ensures`, each call
 once. -/
-def freshLabelsOf {d e : Ir.Ty} {side : Ir.Side} (x : Ir.CommandEntry d e side) : List (String × SpecPlace) :=
+def freshLabelsOf {d e : Ir.Ty} {side : Ir.Side} (x : Ir.CommandEntry T d e side) : List (String × SpecPlace) :=
   ((x.decide.any :: Ir.RuleV.anys x.ensures).flatMap fun f =>
     (f.2.uses fun D e => e.primUses D.consts (· == .fresh)).filterMap fun
       | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
@@ -345,8 +347,8 @@ def freshLabelsOf {d e : Ir.Ty} {side : Ir.Side} (x : Ir.CommandEntry d e side) 
 
 /-- A command or an own command that reaches two `fresh` calls of one label: a label is one id of the command's run,
 so one call writes it. Two commands may each write the label. -/
-def freshLabelRules (s : Ir.UnresolvedSpec) : List Ir.Finding :=
-  let dups {side : Ir.Side} {d e : Ir.Ty} (x : Ir.CommandEntry d e side) : List Ir.Finding :=
+def freshLabelRules (s : Ir.UnresolvedSpec T) : List Ir.Finding :=
+  let dups {side : Ir.Side} {d e : Ir.Ty} (x : Ir.CommandEntry T d e side) : List Ir.Finding :=
     (Ir.laterDups (·.1) (freshLabelsOf x)).map fun (n, pl) => .duplicateName pl .command n
   (s.services.flatMap fun v => v.commands.flatMap dups ++ v.ownCommands.flatMap dups).eraseDups
 
@@ -355,14 +357,14 @@ abbrev Refusal := List AnyLine
 /-- check of the spec `s` that `p` evaluates to, with a model function's findings `modelFindings`: the spec it resolves
 (`UnresolvedSpec.resolve`) when neither has a finding. `U` holds the tables of definitions that extend those of each
 function of the spec (`hU`). -/
-private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.UnresolvedSpec) {G : List Ir.Ty} {D : Ir.Defs G}
+private def checkedOf {r : Ir.Ty} (p : Ir.Program T r) (s : Ir.UnresolvedSpec T) {G : List Ir.Ty} {D : Ir.Defs T G}
     (U : Ir.DefsUses D) (hU : ∀ v ∈ s.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix D)
     (modelFindings : List Ir.ModelFinding) (model : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
-    (hsQ : s.TysWithin (Ty.Ok p.types true)) :
-    Except Refusal { c : Ir.CheckedSpec // (∃ h, c.spec = s.resolve h) ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
+    (hsQ : s.TysWithin (Ty.Ok T true)) :
+    Except Refusal { c : Ir.CheckedSpec T // (∃ h, c.spec = s.resolve h) ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
   have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
-  have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
+  have hsw : s.TysWithin (·.within T.length = true) := hsQ.mono fun _ h => h.1
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ p.defs.freshLabels) ++
     (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ freshLabelRules s
@@ -397,18 +399,18 @@ theorem _root_.Tazuna.Ir.Load.SpecLoad.rootFuns_prefix (s : Ir.Load.SpecLoad) :
     ∀ v ∈ (s.program.eval ()).canon.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix s.program.defs :=
   fun v hv f hf => Ir.Defs.within_of_sites _ _ (Ir.rootFuns_reach (reach_canon (Ir.Program.reach s.program () trivial) v hv) f hf)
 
-private def specOf (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) : Except Refusal Ir.CheckedSpec :=
+private def specOf (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) : Except Refusal (Ir.CheckedSpec s.pr.T) :=
   let p := s.program
   have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
   (checkedOf p (p.eval ()).canon U s.rootFuns_prefix [] "" (reach_canon hreach)
     (self_canon fun R => Ir.Defs.get_rel (R := R) p.defs p.root () () trivial rfl)
     (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
 
-structure ModelParts where
-  checked : Ir.CheckedSpec
-  model : Ir.ModelV Nat
+structure ModelParts (T : List Ir.TypeDecl) where
+  checked : Ir.CheckedSpec T
+  model : Ir.ModelV T Nat
   /-- Each service's one scope, of its data type. -/
-  scope : ∀ v ∈ checked.spec.services, { sc : Ir.ScopeV Nat // sc.data = v.data }
+  scope : ∀ v ∈ checked.spec.services, { sc : Ir.ScopeV T Nat // sc.data = v.data }
   /-- The solver's limit is positive: check found the model's `resource_limit` at least its floor, 1. -/
   resourceLimitPos : 0 < model.resourceLimit
   /-- Each service of the spec at its scope's bounds, in the spec's order, as check built it. -/
@@ -417,11 +419,11 @@ structure ModelParts where
 /-- check of the model function `name` of the spec load `s`, with `U`, the tables of the spec program's definitions:
 the model's program evaluates to the spec of `s` (`SpecLoad.model_spec`), so the spec's functions are the ones the
 tables cover. -/
-def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : String) : Except Refusal ModelParts := do
+def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : String) : Except Refusal (ModelParts s.pr.T) := do
   match hp : s.model name with
   | .error es => throw (es.map invalidIrLine)
   | .ok p =>
-    let m : Ir.ModelV Int := (p.eval ()).2.1
+    let m : Ir.ModelV s.pr.T Int := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     have hU : ∀ v ∈ (p.eval ()).1.canon.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix s.program.defs := by
       rw [Ir.Load.SpecLoad.model_spec hp]; exact s.rootFuns_prefix
@@ -440,9 +442,9 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
       obtain ⟨_, he⟩ := hc
       obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve (he ▸ hv)
       exact hU u hu f (Ir.UnresolvedService.rootFuns_resolve ▸ hf)
-    let scope : ∀ v ∈ c.spec.services, { sc : ScopeV Nat // sc.data = v.data } := fun v hv =>
+    let scope : ∀ v ∈ c.spec.services, { sc : ScopeV s.pr.T Nat // sc.data = v.data } := fun v hv =>
       ⟨(found v hv).1.1.toNat, (found v hv).1.2⟩
-    let bounds : ∀ v ∈ c.spec.services, BoundsV Nat v.data := fun v hv => (scope v hv).1.boundsAt (scope v hv).2
+    let bounds : ∀ v ∈ c.spec.services, BoundsV s.pr.T Nat v.data := fun v hv => (scope v hv).1.boundsAt (scope v hv).2
     let built : List (BuiltService c bounds) :=
       c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv) U (hUc v hv)⟩
     if hg : built.all (·.2.gaps.isEmpty) = true then
@@ -467,14 +469,15 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
       throw (gapLines c name built (fun v hv => (scope v hv).1.boundsPlace) fun v hv => boundsAt_reach (scope v hv).2
         (hmr _ (Ir.ModelV.scopeFor_mem (found v hv).2)))
 
-structure CheckedModel extends ModelParts where
-  /-- Only check builds one: its parts are what check makes of a model function of some IR. -/
-  checkBuilt : ∃ j root s name, specLoadOf j root = .ok s ∧ checkModel s (Ir.DefsUses.of s.program.defs) name = .ok toModelParts
+structure CheckedModel (T : List Ir.TypeDecl) extends ModelParts T where
+  /-- Only check builds one: its parts are what check makes of a model function of some IR, whose table is `T`. -/
+  checkBuilt : ∃ j root name, ∃ s : Ir.Load.SpecLoad, ∃ hT : s.pr.T = T, specLoadOf j root = .ok s ∧
+    checkModel s (Ir.DefsUses.of s.program.defs) name = .ok (hT ▸ toModelParts)
 
-/-- check of the IR text `text` of the root module `root`: the IR as JSON (`irWire`), the spec, and each model
-function of the root module by name, or the lines that refuse them. -/
+/-- check of the IR text `text` of the root module `root`: the IR as JSON (`irWire`), the spec's type table, the spec,
+and each model function of the root module by name, or the lines that refuse them. -/
 def checkRoot (root text : String) :
-    Except Refusal (Trace.Wire × Ir.CheckedSpec × List (String × CheckedModel)) := do
+    Except Refusal (Trace.Wire × (T : List Ir.TypeDecl) × Ir.CheckedSpec T × List (String × CheckedModel T)) := do
   let j ← (irWire text).mapError fun e => [invalidIrLine e]
   match hs : specLoadOf j root with
   | .error lines => throw lines
@@ -482,32 +485,33 @@ def checkRoot (root text : String) :
   let U := Ir.DefsUses.of s.program.defs
   let c ← specOf s U
   let names ← (Ir.Load.models j root).mapError fun e => [invalidIrLine e]
-  let tried : List (Except Refusal (String × CheckedModel)) := names.map fun name =>
+  let tried : List (Except Refusal (String × CheckedModel s.pr.T)) := names.map fun name =>
     match h : checkModel s U name with
-    | .ok parts => .ok (name, ⟨parts, j, root, s, name, hs, h⟩)
+    | .ok parts => .ok (name, ⟨parts, j, root, name, s, rfl, hs, h⟩)
     | .error lines => .error lines
   let models := tried.filterMap (·.toOption)
-  if models.length = names.length then return (j, c, models)
+  if models.length = names.length then return (j, ⟨s.pr.T, c, models⟩)
   else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
 
-/-- A spec check passed: the root module, the IR it read, the spec, and each model function of the root module by
-name. Every subcommand runs on one (`CheckedRoot.run`). -/
+/-- A spec check passed: the root module, the IR it read, the spec's type table, the spec, and each model function of
+the root module by name. Every subcommand runs on one (`CheckedRoot.run`). -/
 structure CheckedRoot where
   root : String
   ir : Trace.Wire
-  checked : Ir.CheckedSpec
-  models : List (String × CheckedModel)
-  /-- Only check builds one: its IR, spec and models are what check makes of some IR text. -/
-  checkBuilt : ∃ text, checkRoot root text = .ok (ir, checked, models)
+  T : List Ir.TypeDecl
+  checked : Ir.CheckedSpec T
+  models : List (String × CheckedModel T)
+  /-- Only check builds one: its IR, table, spec and models are what check makes of some IR text. -/
+  checkBuilt : ∃ text, checkRoot root text = .ok (ir, ⟨T, checked, models⟩)
 
 /-- Runs a subcommand on the spec at `path` once check passes it: the one way a subcommand gets a spec. -/
 def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do
   let text ← IO.FS.readFile path
   match h : checkRoot root text with
-  | .ok (j, c, models) => command ⟨root, j, c, models, text, h⟩
+  | .ok (j, ⟨T, c, models⟩) => command ⟨root, j, T, c, models, text, h⟩
   | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
-def CheckedRoot.model (c : CheckedRoot) (name : String) : CliM (Option CheckedModel) := do
+def CheckedRoot.model (c : CheckedRoot) (name : String) : CliM (Option (CheckedModel c.T)) := do
   match c.models.lookup name with
   | some cm => return some cm
   | none =>

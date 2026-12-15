@@ -4,10 +4,12 @@ import Tazuna.Ir.ExprWithin
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 section
 variable (Q : Ty → Prop)
 
-def DeclaredV.TysWithin {d e c : Ty} : DeclaredV d e c → Prop
+def DeclaredV.TysWithin {d e c : Ty} : DeclaredV T d e c → Prop
   | .command x => Q x.payload ∧ Q x.rejection
   | .query x => Q x.payload ∧ Q x.result
   | .ownCommand x => Q x.payload ∧ Q x.rejection
@@ -18,7 +20,7 @@ def DeclaredV.TysWithin {d e c : Ty} : DeclaredV d e c → Prop
 
 /-- Every type a service's structure names has `Q`: its data, event and caller, its machines' keys and
 states, its declarations' types and its subscriptions' events. -/
-structure ServiceOf.TysWithin {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub N) :
+structure ServiceOf.TysWithin {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) :
     Prop where
   data : Q v.data
   event : Q v.event
@@ -27,35 +29,35 @@ structure ServiceOf.TysWithin {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}
   declarations : ∀ d ∈ v.declarations, d.TysWithin Q
   subscriptions : ∀ s ∈ v.subscriptions, Q (sub s).event
 
-abbrev ServiceDecl.TysWithin (v : ServiceDecl) : Prop := ServiceOf.TysWithin Q (fun s => s) v
+abbrev ServiceDecl.TysWithin (v : ServiceDecl T) : Prop := ServiceOf.TysWithin Q (fun s => s) v
 
-structure ServiceIn.TysWithin {O N : Type} (v : ServiceIn O N) : Prop where
+structure ServiceIn.TysWithin {O N : Type} (v : ServiceIn T O N) : Prop where
   decl : ServiceOf.TysWithin Q (·.toSubscriptionDecl) v.toServiceOf
   declared : ∀ x ∈ v.declared, x.2.TysWithin Q
 
-def ExternalV.TysWithin (x : ExternalV) : Prop := ∀ d ∈ x.declarations, d.TysWithin Q
+def ExternalV.TysWithin (x : ExternalV T) : Prop := ∀ d ∈ x.declarations, d.TysWithin Q
 
-structure UnresolvedSpec.TysWithin (s : UnresolvedSpec) : Prop where
+structure UnresolvedSpec.TysWithin (s : UnresolvedSpec T) : Prop where
   services : ∀ v ∈ s.services, v.TysWithin Q
   externals : ∀ x ∈ s.externals, x.TysWithin Q
 
 /-- `TysWithin` of a value of a `tazuna` type: the types its structure names. Apart from `TysWithin`, as no case walks a
 value of another type. -/
-def DslTysWithin : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
+def DslTysWithin : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
   | .spec, _, s => UnresolvedSpec.TysWithin Q s
   | .service, [_], v => ServiceDecl.TysWithin Q v.1
   | .anyService, _, v => ServiceDecl.TysWithin Q v
-  | .machine, [_, _], m => Q (m : MachineV _ _).key ∧ Q m.state
+  | .machine, [_, _], m => Q (m : MachineV T _ _).key ∧ Q m.state
   | .declared, [_, _, _], d => DeclaredV.TysWithin Q d
   | .external, _, x => ExternalV.TysWithin Q x
-  | .subscription, [_], x => Q (x : SubscriptionDecl _).event
+  | .subscription, [_], x => Q (x : SubscriptionDecl T _).event
   | _, _, _ => True
 
 mutual
 /-- Every type the value's structure names, or a function's result at arguments for which this holds, has `Q`.
 Evaluation keeps it where every primitive's type arguments have it (`ExprAt.tysIn`): no value names a type but one a
 primitive's type arguments give. -/
-def TysIn : (t : Ty) → t.den → Prop
+def TysIn : (t : Ty) → t.den T → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, TysIn t x
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, TysIn t x
@@ -64,25 +66,25 @@ def TysIn : (t : Ty) → t.den → Prop
   | .adt _ _ vs, x => TysInAlts vs x
   | .fn ps r, f => ∀ xs, TysIns ps xs → TysIn r (f xs)
   | .dsl k a, x => DslTysWithin Q k a x
-def TysIns : (ts : List Ty) → Ty.dens ts → Prop
+def TysIns : (ts : List Ty) → Ty.dens T ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => TysIn t x ∧ TysIns ts xs
-def TysInAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
+def TysInAlts : (vs : List (Alt Ty)) → Ty.alts T vs → Prop
   | [], e => nomatch e
   | ⟨_, fs⟩ :: _, .inl x => TysInFields fs x
   | _ :: vs, .inr y => TysInAlts vs y
-def TysInFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+def TysInFields : (ts : List (Field Ty)) → Ty.fdens T ts → Prop
   | [], _ => True
   | ⟨_, t⟩ :: ts, (x, xs) => TysIn t x ∧ TysInFields ts xs
 end
 
-theorem tysInFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+theorem tysInFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens T fs) →
     (TysInFields Q fs x ↔ TysIns Q (fs.map Field.ty) (Fields.toDens x))
   | [], _ => Iff.rfl
   | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (tysInFields_iff fs xs)
 
 mutual
-theorem tysIn_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den) → TysIn Q t x
+theorem tysIn_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den T) → TysIn Q t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, _ => fun x _ => tysIn_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
   | .bag t, h, _ => fun x _ => tysIn_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
@@ -98,12 +100,12 @@ theorem tysIn_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t
     simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h
     simp [TysIn, DslTysWithin]
-theorem tysIns_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens ts) → TysIns Q ts xs
+theorem tysIns_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens T ts) → TysIns Q ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
     simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
     exact ⟨tysIn_isStructureFree t h.1 x, tysIns_isStructureFree ts h.2 xs⟩
-theorem tysInAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts vs) → TysInAlts Q vs x
+theorem tysInAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts T vs) → TysInAlts Q vs x
   | [], _, e => nomatch e
   | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
@@ -111,7 +113,7 @@ theorem tysInAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFrees
   | _ :: vs, h, .inr y => by
     simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
     exact tysInAlts_isStructureFree vs h.2 y
-theorem tysInFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens fs) →
+theorem tysInFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens T fs) →
     TysInFields Q fs xs
   | [], _, _ => trivial
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
@@ -123,21 +125,21 @@ end
 
 variable {Q : Ty → Prop}
 
-theorem Var.tysIn : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIn Q t (v.get ρ)
+theorem Var.tysIn : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIn Q t (v.get ρ)
   | _ :: _, _, .here, (_, _), h => h.1
   | _ :: _, _, .there v, (_, _), h => Var.tysIn v _ h.2
 
-theorem Dens.tysIn_append : {a b : List Ty} → (xs : Ty.dens a) → (ys : Ty.dens b) → TysIns Q a xs → TysIns Q b ys →
+theorem Dens.tysIn_append : {a b : List Ty} → (xs : Ty.dens T a) → (ys : Ty.dens T b) → TysIns Q a xs → TysIns Q b ys →
     TysIns Q (a ++ b) (Dens.append xs ys)
   | [], _, (), _, _, h => h
   | _ :: _, _, (_, xs), ys, h, h' => ⟨h.1, Dens.tysIn_append xs ys h.2 h'⟩
 
-theorem Dens.tysIn_get : {ts : List Ty} → (xs : Ty.dens ts) → (k : Fin ts.length) → TysIns Q ts xs →
+theorem Dens.tysIn_get : {ts : List Ty} → (xs : Ty.dens T ts) → (k : Fin ts.length) → TysIns Q ts xs →
     TysIn Q (ts.get k) (Dens.get xs k)
   | _ :: _, (_, _), ⟨0, _⟩, h => h.1
   | _ :: _, (_, xs), ⟨k + 1, hk⟩, h => Dens.tysIn_get xs ⟨k, Nat.lt_of_succ_lt_succ hk⟩ h.2
 
-theorem Dens.tysIn_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (k : Nat) → (hk : ts[k]? = some t) →
+theorem Dens.tysIn_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens T ts) → (k : Nat) → (hk : ts[k]? = some t) →
     TysIns Q ts xs → TysIn Q t (Dens.field xs k hk)
   | [], _, _, _, hk, _ => nomatch hk
   | u :: _, t, (x, _), 0, hk, h => by
@@ -145,20 +147,20 @@ theorem Dens.tysIn_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) →
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.tysIn_field xs k _ h.2
 
-theorem Alts.tysIn_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) →
+theorem Alts.tysIn_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens T (vs.get v).tys) →
     TysIns Q (vs.get v).tys x → TysInAlts Q vs (Alts.inj v x)
   | ⟨_, fs⟩ :: _, ⟨0, _⟩, x, h => by
     show TysInFields Q fs _
     rw [tysInFields_iff]; erw [Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.tysIn_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.tysIn_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → TysInAlts Q vs x →
+theorem Alts.tysIn_view : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → TysInAlts Q vs x →
     TysIns Q (vs.get (Alts.view x).1).tys (Alts.view x).2
   | [], e, _ => nomatch e
   | _ :: _, .inl _, h => (tysInFields_iff Q _ _).1 h
   | _ :: _, .inr y, h => Alts.tysIn_view y h
 
-theorem Alts.tysIn_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).tys} →
+theorem Alts.tysIn_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : Fin vs.length) → {y : Ty.dens T (vs.get v).tys} →
     Alts.proj x v = some y → TysInAlts Q vs x → TysIns Q (vs.get v).tys y
   | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by
     simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact (tysInFields_iff Q _ _).1 h
@@ -167,7 +169,7 @@ theorem Alts.tysIn_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin
   | _ :: _, .inr _, ⟨0, _⟩, _, hp, _ => by cases hp
 
 mutual
-theorem Pat.tysIn_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → {δ : Ty.dens Δ} → p.match x = some δ →
+theorem Pat.tysIn_match {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → (x : t.den T) → {δ : Ty.dens T Δ} → p.match x = some δ →
     TysIn Q t x → TysIns Q Δ δ
   | .wild, _, _, _, _ => trivial
   | .bind, _, _, hm, h => by cases hm; exact ⟨h, trivial⟩
@@ -181,7 +183,7 @@ theorem Pat.tysIn_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den)
     simp only [Pat.match, Option.map_eq_some_iff] at hm
     obtain ⟨δ, hδ, rfl⟩ := hm
     exact Dens.tysIn_append (b := [t]) δ (x, ()) (Pat.tysIn_match p x hδ h) ⟨h, trivial⟩
-theorem Pats.tysIn_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → {δ : Ty.dens Δ} →
+theorem Pats.tysIn_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → (xs : Ty.dens T ts) → {δ : Ty.dens T Δ} →
     Pats.match ps xs = some δ → TysIns Q ts xs → TysIns Q Δ δ
   | .nil, (), _, _, _ => trivial
   | .cons p ps, (x, xs), _, hm, h => by
@@ -190,7 +192,7 @@ theorem Pats.tysIn_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (
     exact Dens.tysIn_append a b (Pat.tysIn_match p x ha h.1) (Pats.tysIn_match ps xs hb h.2)
 end
 
-theorem tysIn_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den) (hk : TysIn Q k key)
+theorem tysIn_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : TysIn Q k key)
     (hv : TysIn Q v val) (ht : ∀ e ∈ Ty.entries t, TysIn Q k e.1 ∧ TysIn Q v e.2) :
     ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), TysIn Q k e.1 ∧ TysIn Q v e.2 := by
   intro e he
@@ -200,10 +202,10 @@ theorem tysIn_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den) : TysIn Q c x := tysIn_isStructureFree Q c op.result_isStructureFree x
+theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den T) : TysIn Q c x := tysIn_isStructureFree Q c op.result_isStructureFree x
 
 theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) (ha : ∀ a ∈ args, Q a) :
-    TysIn Q (p.ty.inst args) (p.den pl args h) := by
+    TysIn Q (p.ty.inst args) (p.den T pl args h) := by
   have hl := (Prim.ok_iff.1 h).1
   have hp : ∀ k, k < p.sig.tvars.length → Q ((Ty.param k).inst args) := fun k hk => by
     simp only [Ty.inst, List.getElem?_eq_getElem (hl ▸ hk : k < args.length), Option.getD_some]
@@ -250,9 +252,9 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    change TysInAlts Q _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change TysInAlts Q _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
@@ -283,8 +285,8 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    change TysIn Q _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+    change TysIn Q _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
+    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
@@ -331,12 +333,12 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
       exact hx e he d hd'
 
 section
-variable {G : List Ty} (D : Defs G) (hg : ∀ {t : Ty} (y : Var G t), TysIn Q t (D.get y))
+variable {G : List Ty} (D : Defs T G) (hg : ∀ {t : Ty} (y : Var G t), TysIn Q t (D.get y))
 include hg
 set_option linter.unusedSectionVars false
 
 /-- The type arguments of each primitive an expression names. -/
-abbrev primArgsV : Visit G Ty where
+abbrev primArgsV : Visit T G Ty where
   own e := match e with
     | .prim _ args _ _ => args
     | _ => []
@@ -346,8 +348,8 @@ abbrev ArgsWith (Q : Ty → Prop) (xs : List Ty) : Prop := ∀ u ∈ xs, Q u
 abbrev ArgsWithin (n : Nat) (xs : List Ty) : Prop := ArgsWith (·.within n = true) xs
 
 mutual
-theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q (e.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval D D.get ρ)
+theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → ArgsWith Q (e.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval D D.get ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.tysIn v ρ hρ
   | .global v, _, _, _ => hg v
@@ -382,28 +384,28 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
   | .prim p args h pl, ha, _, _ => Prim.tysIn p pl args h fun u hu => ha u (by simp [hu])
   | .close .., _, _, _ => by simp [TysIn, DslTysWithin]
   | .closeRequest .., _, _, _ => by simp [TysIn, DslTysWithin]
-theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs G Γ ts) → ArgsWith Q (es.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval D D.get es ρ)
+theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs T G Γ ts) → ArgsWith Q (es.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval D D.get es ρ)
   | .nil, _, _, _ => trivial
   | .cons e es, ha, ρ, hρ =>
     ⟨ExprAt.tysIn e (fun u hu => ha u (by simp only [ExprsAt.collect]; exact List.mem_append_left _ hu)) ρ hρ,
       ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ⟩
-theorem ItemsAt.tysIn {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → ArgsWith Q (items.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → ∀ x ∈ ItemsAt.eval D D.get items ρ, TysIn Q t x
+theorem ItemsAt.tysIn {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → ArgsWith Q (items.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → ∀ x ∈ ItemsAt.eval D D.get items ρ, TysIn Q t x
   | .nil, _, _, _, _, hx => by cases hx
   | .cons e es, ha, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.tysIn e (fun u hu => ha u (by simp only [ItemsAt.collect]; exact List.mem_append_left _ hu)) ρ hρ
     | tail _ hx => exact ItemsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ x hx
-theorem PatchAt.tysIn {Γ ts : List Ty} : (p : Patch G Γ ts) → ArgsWith Q (p.collect primArgsV) →
-    (ρ : Ty.dens Γ) → TysIns Q Γ ρ → (xs : Ty.dens ts) → TysIns Q ts xs → TysIns Q ts (PatchAt.eval D D.get p ρ xs)
+theorem PatchAt.tysIn {Γ ts : List Ty} : (p : Patch T G Γ ts) → ArgsWith Q (p.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → (xs : Ty.dens T ts) → TysIns Q ts xs → TysIns Q ts (PatchAt.eval D D.get p ρ xs)
   | .nil, _, _, _, (), _ => trivial
   | .keep rest, ha, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.tysIn rest (fun u hu => ha u (by simp [hu])) ρ hρ xs hx.2⟩
   | .set e rest, ha, ρ, hρ, (_, xs), hx =>
     ⟨ExprAt.tysIn e (fun u hu => ha u (by simp only [PatchAt.collect]; exact List.mem_append_left _ hu)) ρ hρ,
       PatchAt.tysIn rest (fun u hu => ha u (by simp [hu])) ρ hρ xs hx.2⟩
-theorem ClausesAt.tysIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    ArgsWith Q (cs.collect primArgsV) → (ρ : Ty.dens Γ) → TysIns Q Γ ρ → (x : t.den) → TysIn Q t x →
+theorem ClausesAt.tysIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+    ArgsWith Q (cs.collect primArgsV) → (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → (x : t.den T) → TysIn Q t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → TysIn Q r (ClausesAt.eval D D.get cs ρ x h)
   | .nil, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ha, ρ, hρ, x, hx, h => by
@@ -426,72 +428,72 @@ end
 
 end
 
-def primArgsC : Collect Ty := fun _ e => e.collect primArgsV
+def primArgsC : Collect T Ty := fun _ e => e.collect primArgsV
 
-theorem Defs.tysIn : {G : List Ty} → (D : Defs G) → ArgsWith Q (D.collect primArgsC) → {t : Ty} → (y : Var G t) →
+theorem Defs.tysIn : {G : List Ty} → (D : Defs T G) → ArgsWith Q (D.collect primArgsC) → {t : Ty} → (y : Var G t) →
     TysIn Q t (D.get y)
   | _ :: _, .snoc defs _ body, ha, _, .here =>
     ExprAt.tysIn defs (fun y => Defs.tysIn defs (fun u hu => ha u (by simp [Defs.collect, hu])) y) body
       (fun u hu => ha u (by simp [Defs.collect, primArgsC, hu])) () trivial
   | _ :: _, .snoc defs _ _, ha, _, .there v => Defs.tysIn defs (fun u hu => ha u (by simp [Defs.collect, hu])) v
 
-theorem Program.tysIn {t : Ty} (p : Program t) (ha : ArgsWith Q (p.defs.collect primArgsC)) : TysIn Q t p.eval :=
+theorem Program.tysIn {t : Ty} (p : Program T t) (ha : ArgsWith Q (p.defs.collect primArgsC)) : TysIn Q t p.eval :=
   Defs.tysIn p.defs ha p.root
 
-theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV d e c} (h : decl.TysWithin Q) :
+theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV T d e c} (h : decl.TysWithin Q) :
     ∀ t ∈ decl.wireTypes, Q t := by
   cases decl <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
 
-theorem ServiceIn.TysWithin.command {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : CommandV v.data v.event v.caller}
+theorem ServiceIn.TysWithin.command {O N : Type} {v : ServiceIn T O N} (h : v.TysWithin Q) {x : CommandV T v.data v.event v.caller}
     (hx : x ∈ v.commands) : Q x.payload ∧ Q x.rejection := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.command?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceIn.TysWithin.query {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : QueryV v.data v.caller}
+theorem ServiceIn.TysWithin.query {O N : Type} {v : ServiceIn T O N} (h : v.TysWithin Q) {x : QueryV T v.data v.caller}
     (hx : x ∈ v.queries) : Q x.payload ∧ Q x.result := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.query?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceIn.TysWithin.ownCommand {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : OwnCommandV v.data v.event}
+theorem ServiceIn.TysWithin.ownCommand {O N : Type} {v : ServiceIn T O N} (h : v.TysWithin Q) {x : OwnCommandV T v.data v.event}
     (hx : x ∈ v.ownCommands) : Q x.payload ∧ Q x.rejection := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.ownCommand?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceIn.TysWithin.ownQuery {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : OwnQueryV v.data}
+theorem ServiceIn.TysWithin.ownQuery {O N : Type} {v : ServiceIn T O N} (h : v.TysWithin Q) {x : OwnQueryV T v.data}
     (hx : x ∈ v.ownQueries) : Q x.payload ∧ Q x.result := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.ownQuery?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem UnresolvedService.tysWithin_canon {v : UnresolvedService} (h : v.TysWithin Q) : v.canon.TysWithin Q :=
+theorem UnresolvedService.tysWithin_canon {v : UnresolvedService T} (h : v.TysWithin Q) : v.canon.TysWithin Q :=
   ⟨⟨h.decl.data, h.decl.event, h.decl.caller, h.decl.machines,
     fun d hd => h.decl.declarations d (mem_byNameThen.1 hd), fun s hs => h.decl.subscriptions s (mem_byNameThen.1 hs)⟩,
     fun x hx => h.declared x (mem_byNameThen.1 hx)⟩
 
-theorem ServiceIn.TysWithin.mono {O N : Type} {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {v : ServiceIn O N} (h : v.TysWithin Q) :
+theorem ServiceIn.TysWithin.mono {O N : Type} {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {v : ServiceIn T O N} (h : v.TysWithin Q) :
     v.TysWithin Q' := by
-  have hd : ∀ {r e c : Ty} (d : DeclaredV r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
+  have hd : ∀ {r e c : Ty} (d : DeclaredV T r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
     cases d <;> simp_all [DeclaredV.TysWithin]
   exact ⟨⟨hQ _ h.decl.data, hQ _ h.decl.event, hQ _ h.decl.caller,
     fun m hm => ⟨hQ _ (h.decl.machines m hm).1, hQ _ (h.decl.machines m hm).2⟩,
     fun d hm => hd d (h.decl.declarations d hm), fun s hs => hQ _ (h.decl.subscriptions s hs)⟩,
     fun x hx => hd x.2 (h.declared x hx)⟩
 
-theorem UnresolvedSpec.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {s : UnresolvedSpec} (h : s.TysWithin Q) :
+theorem UnresolvedSpec.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {s : UnresolvedSpec T} (h : s.TysWithin Q) :
     s.TysWithin Q' := by
-  have hd : ∀ {r e c : Ty} (d : DeclaredV r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
+  have hd : ∀ {r e c : Ty} (d : DeclaredV T r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
     cases d <;> simp_all [DeclaredV.TysWithin]
   exact ⟨fun v hv => (h.services v hv).mono hQ,
     fun x hx d hm => hd d (h.externals x hx d hm)⟩
 
-theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
+theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec T} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
   refine ⟨fun v hv => ?_, fun x hx => ?_⟩
   · obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
     exact UnresolvedService.tysWithin_canon (h.services w hw)
@@ -499,16 +501,16 @@ theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec} (h : s.TysWithin Q) 
     exact fun d hd => h.externals y hy d (mem_byNameThen.1 hd)
 
 section
-variable {G : List Ty} {P : Ty → Prop} {α : Type} (v : Visit G α) (Q : α → Prop)
-  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr G Γ t), e.All P → ∀ x ∈ v.own e, Q x)
+variable {G : List Ty} {P : Ty → Prop} {α : Type} (v : Visit T G α) (Q : α → Prop)
+  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr T G Γ t), e.All P → ∀ x ∈ v.own e, Q x)
 include hown
 
-theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hparts : e.Parts P → ∀ x ∈ e.parts v, Q x)
+theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) (hparts : e.Parts P → ∀ x ∈ e.parts v, Q x)
     (h : P t ∧ e.Parts P) : ∀ x ∈ v.own e ++ e.parts v, Q x := fun x hx =>
   (List.mem_append.1 hx).elim (hown e h x) (hparts h.2 x)
 
 mutual
-theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Parts P → ∀ x ∈ e.parts v, Q x
+theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → e.Parts P → ∀ x ∈ e.parts v, Q x
   | .int _, _, _, hx | .str _, _, _, hx | .bool _, _, _, hx | .var _, _, _, hx | .global _, _, _, hx
   | .prim .., _, _, hx => by simp [ExprAt.parts] at hx
   | .ctor _ es _, h, x, hx | .tuple es _, h, x, hx => ExprsAt.collect_within es h x (by simpa [ExprAt.parts] using hx)
@@ -547,7 +549,7 @@ theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Pa
     · exact ExprsAt.collect_within env h.2.1 x hx
     · exact hown b h.2.2 x hx
     · exact ExprAt.parts_within b h.2.2.2 x hx
-theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs G Γ ts) → es.All P → ∀ x ∈ es.collect v, Q x
+theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs T G Γ ts) → es.All P → ∀ x ∈ es.collect v, Q x
   | .nil, _, _, hx => by simp [ExprsAt.collect] at hx
   | .cons e es, h, x, hx => by
     simp only [ExprsAt.collect, List.mem_append] at hx
@@ -555,7 +557,7 @@ theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs G Γ ts) → es.A
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ExprsAt.collect_within es h.2 x hx
-theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items G Γ t) → es.All P → ∀ x ∈ es.collect v, Q x
+theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items T G Γ t) → es.All P → ∀ x ∈ es.collect v, Q x
   | .nil, _, _, hx => by simp [ItemsAt.collect] at hx
   | .cons e es, h, x, hx => by
     simp only [ItemsAt.collect, List.mem_append] at hx
@@ -563,7 +565,7 @@ theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items G Γ t) →
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ItemsAt.collect_within es h.2 x hx
-theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch G Γ ts) → p.All P → ∀ x ∈ p.collect v, Q x
+theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch T G Γ ts) → p.All P → ∀ x ∈ p.collect v, Q x
   | .nil, _, _, hx => by simp [PatchAt.collect] at hx
   | .keep rest, h, x, hx => PatchAt.collect_within rest h x (by simpa [PatchAt.collect] using hx)
   | .set e rest, h, x, hx => by
@@ -573,7 +575,7 @@ theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch G Γ ts) → p.All
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact PatchAt.collect_within rest h.2 x hx
 theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses G Γ t r sh ne) → cs.All P → ∀ x ∈ cs.collect v, Q x
+    (cs : Clauses T G Γ t r sh ne) → cs.All P → ∀ x ∈ cs.collect v, Q x
   | .nil, _, _, hx => by simp [ClausesAt.collect] at hx
   | .cons _ body rest, h, x, hx => by
     simp only [ClausesAt.collect, List.mem_append] at hx
@@ -591,14 +593,14 @@ theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne
     · exact ClausesAt.collect_within rest h.2.2 x hx
 end
 
-theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.All P) : ∀ x ∈ e.collect v, Q x :=
+theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) (h : e.All P) : ∀ x ∈ e.collect v, Q x :=
   ExprAt.child_within v Q hown e (ExprAt.parts_within v Q hown e) h
 
 end
 
-theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect α) (Q : α → Prop)
-    (hf : ∀ {G : List Ty} {t : Ty} (D : Defs G) (body : Expr G [] t), body.All P → ∀ x ∈ f D body, Q x) :
-    {G : List Ty} → (D : Defs G) → D.All P → ∀ x ∈ D.collect f, Q x
+theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect T α) (Q : α → Prop)
+    (hf : ∀ {G : List Ty} {t : Ty} (D : Defs T G) (body : Expr T G [] t), body.All P → ∀ x ∈ f D body, Q x) :
+    {G : List Ty} → (D : Defs T G) → D.All P → ∀ x ∈ D.collect f, Q x
   | [], .nil, _, _, hx => by cases hx
   | _ :: _, .snoc defs _ body, h, x, hx => by
     rcases List.mem_append.1 hx with hx | hx
@@ -608,13 +610,13 @@ theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect α) (Q
 /-- Every type the program's expressions are at (`tysC`), every type argument of a primitive they name, and every type a
 function they write captures is within its type table, which starts with the prelude: so a line can name each declared
 type the engine meets. -/
-structure Program.TysWithin {r : Ty} (p : Program r) : Prop where
-  prelude : PreludeIn p.types.length
-  nodes : ArgsWithin p.types.length (p.defs.collect tysC)
-  args : ArgsWithin p.types.length (p.defs.collect primArgsC)
-  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within p.types.length = true
+structure Program.TysWithin {r : Ty} (p : Program T r) : Prop where
+  prelude : PreludeIn T.length
+  nodes : ArgsWithin T.length (p.defs.collect tysC)
+  args : ArgsWithin T.length (p.defs.collect primArgsC)
+  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.length = true
 
-theorem Program.tysWithin {r : Ty} (p : Program r) : p.TysWithin where
+theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
   prelude := p.preludeIn
   nodes := Defs.collect_of_within tysC _ (fun _ body hb => ExprAt.collect_of_within tysV _ (fun e h u hu => by
       cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
@@ -628,13 +630,13 @@ theorem Program.tysWithin {r : Ty} (p : Program r) : p.TysWithin where
       cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)
     p.defs p.within
 
-theorem Program.argsOk {r : Ty} (p : Program r) : ArgsWith (Ty.Ok p.types true) (p.defs.collect primArgsC) :=
+theorem Program.argsOk {r : Ty} (p : Program T r) : ArgsWith (Ty.Ok T true) (p.defs.collect primArgsC) :=
   Defs.collect_of_within primArgsC _ (fun _ body hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
       cases e <;> simp only [List.not_mem_nil] at hu
       exact h.2 u hu) body hb)
     p.defs p.ok
 
-theorem Program.sitesOk {r : Ty} (p : Program r) : ∀ s ∈ p.defs.sites, Ty.Ok p.types true (Ty.tuple s.1) :=
+theorem Program.sitesOk {r : Ty} (p : Program T r) : ∀ s ∈ p.defs.sites, Ty.Ok T true (Ty.tuple s.1) :=
   Defs.collect_of_within sitesC _ (fun D body hb => ExprAt.collect_of_within (sitesV D) _ (fun e h s hs => by
       cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)
     p.defs p.ok

@@ -3,6 +3,8 @@ import Tazuna.Semantics.Run
 
 namespace Tazuna.Cli
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 inductive CheckedBy where
@@ -61,7 +63,7 @@ a timer's firing and a taken invariant ask nothing of a valid run beyond its val
 clock line past a timer's bound is no valid input, and a step that breaks a rule halts and leaves the state as it
 was. Staying within the bounds asks nothing here either: a verdict within the bounds takes each step's fit as a
 hypothesis of its own (`Answered.within_fault`). -/
-def Assumed.Holds {v : ServiceV} [Runnable v] : Assumed → State v → List (Input v) → Prop
+def Assumed.Holds {v : ServiceV T} [Runnable v] : Assumed → State v → List (Input v) → Prop
   | .run a => a.Holds
   | .timerLate .. | .timerUnbounded _ | .invariantTaken .. => fun _ _ => True
   | .traceFaithful | .inputsOneAtATime | .timeOnClockLines | .stateDurable | .stepsWithinBounds _ =>
@@ -72,7 +74,7 @@ the implementation's run. No theorem takes them, as Lean has no model of the imp
 the trace alone. -/
 def verifyAssumes : List Assumed := [.traceFaithful, .inputsOneAtATime, .timeOnClockLines, .stateDurable]
 
-def _root_.Tazuna.Ir.ServiceV.timerAssumptions (v : ServiceV) : List Assumed :=
+def _root_.Tazuna.Ir.ServiceV.timerAssumptions (v : ServiceV T) : List Assumed :=
   v.machines.filterMap fun m => m.timers.map fun t => match t.lateness with
     | .lateByAtMost b _ => .timerLate m.name b
     | .unbounded => .timerUnbounded m.name

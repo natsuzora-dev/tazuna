@@ -19,7 +19,7 @@ def caseLists : List CaseList := [⟨"ints", .int, rfl, rfl⟩, ⟨"strings", .s
 
 def lines (p : Load.Definitions) (module : String) (l : CaseList) : Except String (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
-  let prog ← (Load.loadRoot rootTy p s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
+  let ⟨_, prog⟩ ← (Load.loadRoot rootTy p s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
     "\n".intercalate (es.map (·.message))
   let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ l.structureFree (prog.eval ()))
     | throw s!"{l.name}: a value has no JSON form"

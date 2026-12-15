@@ -2,7 +2,9 @@ import Tazuna.Semantics.Sites
 
 namespace Tazuna.Ir.Step
 
-variable (T : List TypeDecl) {v : ServiceV}
+variable {T : List TypeDecl}
+
+variable {v : ServiceV T}
 
 /-- What a step's events and internal steps leave before the invariant check, or none when the step ends before
 it: Invalid, rejected, a fault, a query, a clock line past a timer's bound, a timer not due. -/
@@ -21,7 +23,9 @@ theorem step_of_begins [Runnable v] {s : State v} {x : Input v} {a : Acc v} (h :
 
 end Step
 
-theorem step_settled {v : ServiceV} [Runnable v] (s : State v) (x : Input v) {a : Step.Acc v}
+variable {T : List TypeDecl}
+
+theorem step_settled {v : ServiceV T} [Runnable v] (s : State v) (x : Input v) {a : Step.Acc v}
     (h : Step.settled s x = some a) :
     step v s x = match Step.invariants a.state with
       | b :: bs => ⟨(step v s x).state, .halted (.fault (.invariant (b :: bs))), [], []⟩
@@ -38,7 +42,7 @@ theorem step_settled {v : ServiceV} [Runnable v] (s : State v) (x : Input v) {a 
     simp only [hs']
     cases Step.invariants b.state <;> rfl
 
-theorem step_invariants {v : ServiceV} [Runnable v] (s : State v) (x : Input v) (h : Step.invariants s = []) :
+theorem step_invariants {v : ServiceV T} [Runnable v] (s : State v) (x : Input v) (h : Step.invariants s = []) :
     Step.invariants (step v s x).state = [] := by
   refine Step.step_keeps (fun s => Step.invariants s = []) h h fun s0 r h0 _ => ?_
   unfold Step.finish Step.ended
@@ -48,7 +52,7 @@ theorem step_invariants {v : ServiceV} [Runnable v] (s : State v) (x : Input v) 
     · exact h0
     · assumption
 
-theorem run_invariants {v : ServiceV} [Runnable v] : (s : State v) → (is : List (Input v)) →
+theorem run_invariants {v : ServiceV T} [Runnable v] : (s : State v) → (is : List (Input v)) →
     Step.invariants s = [] → Step.invariants (run v s is).1 = []
   | _, [], h => h
   | s, x :: is, h => run_invariants (step v s x).state is (step_invariants s x h)
@@ -57,14 +61,16 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir.Step
 
-variable {v : ServiceV}
+variable {T : List TypeDecl}
+
+variable {v : ServiceV T}
 
 /-- Only the invariant check after a step's internal steps breaks with `.invariant`; a fault before it never does. -/
 def _root_.Tazuna.Ir.Fault.isInvariant : Fault → Bool
   | .invariant _ => true
   | _ => false
 
-theorem execCommand_error [Runnable v] {side : Side} {a : Acc v} {x : CommandEntry v.data v.event side}
+theorem execCommand_error [Runnable v] {side : Side} {a : Acc v} {x : CommandEntry T v.data v.event side}
     {cx : (side.commandContext v.data x.payload).den0} {f : Fault} (h : execCommand a x cx = .error f) :
     f.isInvariant = false := by
   unfold execCommand at h
@@ -74,7 +80,7 @@ theorem execCommand_error [Runnable v] {side : Side} {a : Acc v} {x : CommandEnt
   · split <;> intro h <;> cases h; rfl
   · intro h; cases h
 
-theorem runCommand_error [Runnable v] {a : Acc v} {x : OwnCommandV v.data v.event}
+theorem runCommand_error [Runnable v] {a : Acc v} {x : OwnCommandV T v.data v.event}
     {payload : x.payload.den0} {onResponse} {f : Fault} (h : runCommand a x payload onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runCommand, bind, Except.bind] at h
@@ -84,7 +90,7 @@ theorem runCommand_error [Runnable v] {a : Acc v} {x : OwnCommandV v.data v.even
     · cases h; exact execCommand_error ‹_›
     · split at h <;> cases h
 
-theorem runQuery_error [Runnable v] {a : Acc v} {x : OwnQueryV v.data}
+theorem runQuery_error [Runnable v] {a : Acc v} {x : OwnQueryV T v.data}
     {payload : x.payload.den0} {onResponse} {f : Fault} (h : runQuery a x payload onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runQuery] at h
@@ -136,7 +142,9 @@ theorem begin_error [Runnable v] {s : State v} {x : Input v} {f : Fault}
 
 end Step
 
-theorem settled_of_settles {v : ServiceV} [Runnable v] (s : State v) (x : Input v) (h : (step v s x).outcome.settles = true) :
+variable {T : List TypeDecl}
+
+theorem settled_of_settles {v : ServiceV T} [Runnable v] (s : State v) (x : Input v) (h : (step v s x).outcome.settles = true) :
     (Step.settled s x).isSome = true := by
   revert h
   refine Step.step_cases (motive := fun r => r.outcome.settles = true → (Step.settled s x).isSome = true) ?_ ?_

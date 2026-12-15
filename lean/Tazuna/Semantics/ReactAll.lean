@@ -2,20 +2,22 @@ import Tazuna.Semantics.Start
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 namespace Step
 
-variable {v : ServiceV} (T : List TypeDecl)
+variable {v : ServiceV T}
 
-def reactAll (s : State v) : List v.event.den0 → State v × List (Requester × RequestV v.event)
+def reactAll (s : State v) : List v.event.den0 → State v × List (Requester × RequestV T v.event)
   | [] => (s, [])
   | ev :: evs => ((reactAll (react s ev).1 evs).1, (react s ev).2 ++ (reactAll (react s ev).1 evs).2)
 
-theorem react_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
+theorem react_with (s : State v) (ps : Bag (Pending T v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
     (hnd : (ps.map (·.id)).Nodup) (ev : v.event.den0) :
     react { s with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd } ev =
       ({ (react s ev).1 with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd }, (react s ev).2) := rfl
 
-theorem reactAll_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
+theorem reactAll_with (s : State v) (ps : Bag (Pending T v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
     (hnd : (ps.map (·.id)).Nodup) : (evs : List v.event.den0) →
     reactAll { s with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd } evs =
       ({ (reactAll s evs).1 with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd }, (reactAll s evs).2)
@@ -53,7 +55,7 @@ def Acc.reacted (a : Acc v) (evs : List v.event.den0) : Acc v :=
   { a with state := (reactAll a.state evs).1, events := a.events ++ evs,
            out_lt := fun o ho => (reactAll_nextId a.state evs).symm ▸ a.out_lt o ho }
 
-theorem applyEvents_requests [Runnable v] : (evs : List v.event.den0) → (a : Acc v) → (ps : List (Pending v.event)) →
+theorem applyEvents_requests [Runnable v] : (evs : List v.event.den0) → (a : Acc v) → (ps : List (Pending T v.event)) →
     (hps : Tazuna.Ir.Forall2 (Writes v.declared) ((externalRequests (reactAll a.state evs).2).zipIdx a.state.nextId) ps) →
     applyEvents a evs = ((a.reacted evs).wrote ps (a.state.nextId + (externalRequests (reactAll a.state evs).2).length)
       (Nat.le_trans (Nat.le_of_eq (reactAll_nextId a.state evs)) (Nat.le_add_right _ _)) (writes_lt hps)

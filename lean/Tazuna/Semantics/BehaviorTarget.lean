@@ -3,6 +3,8 @@ import Tazuna.Semantics.Start
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 open Step
 
 section Variants
@@ -36,7 +38,7 @@ theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf t x ∈ variants
   | .point _, _ | .id, _ | .dsl _ _, _ | .span, _ => List.mem_singleton.2 rfl
 
 theorem view_up (i : Nat) (as : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt i as vs).isStructureFree = true) →
-    (j : (Ty.adt i as vs).den0) → (Alts.view (Ty.up (.adt i as vs) h j)).1.val = altIndex vs j
+    (j : (Ty.adt i as vs).den0) → (Alts.view (T := T) (Ty.up (.adt i as vs) h j)).1.val = altIndex vs j
   | [], _, j => nomatch j
   | ⟨_, fs⟩ :: _, h, .inl x => by
     have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by simp_all [← Ty.isStructureFreeFields_iff, Ty.isStructureFree, Ty.isStructureFreess]
@@ -112,7 +114,7 @@ deriving DecidableEq, Repr, Hashable
 abbrev RuleNames := String → List String
 
 section
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 /-- The class of the response to a command or query with the outcome; none for a fault, which a log never shows, nor
 for other inputs, which get no response line. -/
@@ -133,24 +135,24 @@ def classes (x : Input v) (r : Stepped v) : List BehaviorTarget :=
 
 end
 
-def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
+def RulesListed (v : ServiceV T) (rules : RuleNames) : Prop :=
   (∀ i : Fin v.commands.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.commands.get i).validates payload),
     n ∈ rules (v.commands.get i).name) ∧
   (∀ i : Fin v.queries.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.queries.get i).validates payload),
     n ∈ rules (v.queries.get i).name)
 
-theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree = true)
+theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree = true)
     (hr : r.isStructureFree = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
-  have := Ty.up_fn ps r f.ht hps hr f.fn xs
+  have := Ty.up_fn (T := T) ps r f.ht hps hr f.fn xs
   rw [Fun.fn, Ty.up_down] at this
   rw [this, Ty.down_up]
   rfl
 
-def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
+def ruleNamesOf (v : ServiceV T) : RuleNames := fun name =>
   dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (RuleV.names ·.validates) ++
     (v.queries.filter (·.name == name)).flatMap (RuleV.names ·.validates))
 
-theorem rulesListed_ofIr (v : ServiceV) : RulesListed v (ruleNamesOf v) := by
+theorem rulesListed_ofIr (v : ServiceV T) : RulesListed v (ruleNamesOf v) := by
   refine ⟨fun i payload n hn => ?_, fun i payload n hn => ?_⟩
   · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_left _
       (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩, broken_rulesAt _ payload n hn⟩))
@@ -159,13 +161,13 @@ theorem rulesListed_ofIr (v : ServiceV) : RulesListed v (ruleNamesOf v) := by
 
 namespace Step
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-def Sent (base : List (Pending v.event)) (outs : List OutLine) (a : Acc v) : Prop :=
+def Sent (base : List (Pending T v.event)) (outs : List OutLine) (a : Acc v) : Prop :=
   ∃ ps, a.state.pending = base ++ ps ∧ a.out = outs ++ ps.map Pending.line
 
-theorem start_sent {base : List (Pending v.event)} {outs : List OutLine} :
-    (reqs : List (Requester × RequestV v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) → Sent base outs a →
+theorem start_sent {base : List (Pending T v.event)} {outs : List OutLine} :
+    (reqs : List (Requester × RequestV T v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) → Sent base outs a →
     Sent base outs (start a reqs hok)
   | [], _, _, h => h
   | (snd, .external r) :: reqs, hok, a, h => start_sent reqs _ _ (by
@@ -174,13 +176,13 @@ theorem start_sent {base : List (Pending v.event)} {outs : List OutLine} :
         by simp [Acc.request, hp], by simp [Acc.request, hout, Pending.line]⟩)
   | (_, .own _) :: reqs, _, _, h => start_sent reqs _ _ h
 
-theorem applyEvents_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} : (evs : List v.event.den0) →
+theorem applyEvents_sent [Runnable v] {base : List (Pending T v.event)} {outs : List OutLine} : (evs : List v.event.den0) →
     (a : Acc v) → Sent base outs a → Sent base outs (applyEvents a evs)
   | [], _, h => h
   | _ :: evs, _, h => by rw [applyEvents_cons]; exact applyEvents_sent evs _ (start_sent _ _ _ h)
 
-theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {side : Side} (a : Acc v)
-    (x : CommandEntry v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) (h : Sent base outs a) :
+theorem execCommand_sent [Runnable v] {base : List (Pending T v.event)} {outs : List OutLine} {side : Side} (a : Acc v)
+    (x : CommandEntry T v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) (h : Sent base outs a) :
     (∀ b, execCommand a x cx = .ok (.accepted b) → Sent base outs b) ∧
     (∀ b j, execCommand a x cx = .ok (.rejected b j) → Sent base outs b) := by
   have ha : Sent base outs ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
@@ -199,8 +201,8 @@ theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : Li
       exact hb ▸ applyEvents_sent _ _ ha
   | .inr (.inl (j, ())) => exact ⟨fun _ hb => (by cases hb), fun b j hb => (by cases hb; exact ha)⟩
 
-theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : OwnCommandV v.data v.event}
-    {i : x.payload.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
+theorem runCommand_sent [Runnable v] {base : List (Pending T v.event)} {outs : List OutLine} {a b : Acc v} {x : OwnCommandV T v.data v.event}
+    {i : x.payload.den0} {f : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (h : Sent base outs a) (hb : runCommand a x i f = .ok b) : Sent base outs b := by
   unfold runCommand at hb
   simp only [bind, Except.bind] at hb
@@ -213,7 +215,7 @@ theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : Lis
     | accepted a1 => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ h).1 a1 hr)
     | rejected a1 j => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ h).2 a1 j hr)
 
-theorem runOwn_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnSend v)
+theorem runOwn_sent [Runnable v] {base : List (Pending T v.event)} {outs : List OutLine} (a : Acc v) (e : OwnSend v)
     (h : Sent base outs a) : ∀ b, runOwn a e = .ok b → Sent base outs b := by
   intro b hb
   obtain ⟨e, _⟩ := e
@@ -225,7 +227,7 @@ theorem runOwn_sent [Runnable v] {base : List (Pending v.event)} {outs : List Ou
     · cases hb
     · cases hb; exact applyEvents_sent _ _ h
 
-theorem finish_sent [Runnable v] (s0 : State v) (r : Acc v) {base : List (Pending v.event)}
+theorem finish_sent [Runnable v] (s0 : State v) (r : Acc v) {base : List (Pending T v.event)}
     (h0 : base.Sublist s0.pending) (hr : Sent base [] r) :
     ∃ base' ps, base'.Sublist s0.pending ∧ (finish s0 r).state.pending = base' ++ ps ∧
       (finish s0 r).out = ps.map Pending.line := by
@@ -278,8 +280,8 @@ theorem step_outsWait [Runnable v] (s : State v) (x : Input v) :
 
 end Step
 
-theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
-    (x : Ty.alts (shs.map PendingShape.alt)) →
+theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) →
+    (x : Ty.alts T (shs.map PendingShape.alt)) →
     ∃ sh ∈ shs, sh.external = (pendingOf shs id x).external ∧ sh.name = (pendingOf shs id x).request.name
   | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self, rfl, rfl⟩
   | _ :: shs, id, .inr y => by
@@ -287,9 +289,9 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
     exact ⟨sh, List.mem_cons_of_mem _ hm, h⟩
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-theorem execCommand_rejected [Runnable v] {side : Side} {a b : Acc v} {x : CommandEntry v.data v.event side}
+theorem execCommand_rejected [Runnable v] {side : Side} {a b : Acc v} {x : CommandEntry T v.data v.event side}
     {cx : (side.commandContext v.data x.payload).den0} {j : x.rejection.den0} (h : execCommand a x cx = .ok (.rejected b j)) :
     ∃ cx, x.decide.fn (cx, ()) = .inr (.inl (j, ())) := by
   unfold execCommand at h
@@ -328,7 +330,7 @@ theorem step_query_outcome [Runnable v] (s : State v) (i : Fin v.queries.length)
   · cases he
 
 
-theorem admit_callers {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }} {validates : List (RuleV i)}
+theorem admit_callers {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }} {validates : List (RuleV T i)}
     {caller : v.caller.den0} {payload : i.den0} (h : admit callers validates caller payload = some .callers) :
     callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = false := by
   unfold admit at h
@@ -336,7 +338,7 @@ theorem admit_callers {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ []
   · split at h <;> cases h
   · rename_i ha; simpa using ha
 
-theorem admit_rules {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }} {validates : List (RuleV i)}
+theorem admit_rules {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }} {validates : List (RuleV T i)}
     {caller : v.caller.den0} {payload : i.den0} {rs : List String}
     (h : admit callers validates caller payload = some (.rules rs)) :
     callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true ∧ rs = broken (rulesAt validates payload) := by

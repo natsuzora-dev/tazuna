@@ -2,6 +2,8 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 open Step
 
 inductive InputKind where
@@ -51,7 +53,7 @@ def responseKindVariants (result : Ty) (rejection : Option Ty) : List (Option St
   if rejection == some Ty.never then (kindVariants (responseTy result rejection)).filter (· != some "Error")
   else kindVariants (responseTy result rejection)
 
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 /-- The kind of the input at the state; none for a response that names no pending request, which the step refuses as
 unmatched. -/

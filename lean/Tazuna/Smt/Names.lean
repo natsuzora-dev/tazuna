@@ -4,6 +4,8 @@ import Tazuna.Semantics.Run
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 def AtomCheck.names (n : Term .int) : AtomCheck := ⟨(Term.lt · n), tt, false⟩
@@ -16,11 +18,11 @@ theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b
   ⟨fun ⟨_, h, _⟩ y hy => let ⟨_, _, hz⟩ := forall2_mem_left h y hy; hs _ _ hz,
     fun h => Multi.of_forall2 (forall2_refl_of h)⟩
 
-theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : Ty.relV (PartialBijection.below N) t x y) :
+theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den T} (h : Ty.relV (PartialBijection.below N) t x y) :
     Ty.relV (PartialBijection.below N) t x x := by
   have hd := Ty.isStructureFree_of_comparable t hc
   have h0 := Ty.self_of_below (PartialBijection.below_fixes N) t hc (Ty.rel0_down hd h)
-  have h1 := Ty.relV_up_of hd h0
+  have h1 := Ty.relV_up_of (T := T) hd h0
   rwa [Ty.up_down] at h1
 
 theorem slots_names {α : Type} {ss : List SmtSort} {g : SlotItems ss → Option (Term .bool)} {E : α → List Val → Prop}
@@ -60,7 +62,7 @@ theorem holds_lt (hn : n.denote M = .int (N : Int)) {x : Term .int} {a : Nat} (h
 
 mutual
 theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable = true → (x : Term (L.sort t)) →
-    (c : Term .bool) → atomsT L (.names n) t x = some c → {v : t.den} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
+    (c : Term .bool) → atomsT L (.names n) t x = some c → {v : t.den T} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
   | .int, _, _, c, h, _, _ | .str, _, _, c, h, _, _ | .span, _, _, c, h, _, _ | .bool, _, _, c, h, _, _ => by
     simp only [atomsT, Option.some.injEq] at h
     subst h
@@ -147,15 +149,15 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
         rw [holds_and, names_iff hn k hc.1 x0 ck hck (hx0 ▸ hk), names_iff hn w hc.2 x1 cw hcw (hx1 ▸ hv)])
       _ sv hS ys hh cs hcs]
     refine Iff.trans ?_ (multi_self_iff
-      (r := fun (e e' : k.den × w.den) => Ty.relV (PartialBijection.below N) k e.1 e'.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e'.2)
+      (r := fun (e e' : k.den T × w.den T) => Ty.relV (PartialBijection.below N) k e.1 e'.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e'.2)
       (fun _ _ h => ⟨relV_self_below (t := k) hc.1 h.1, relV_self_below (t := w) hc.2 h.2⟩)
       (xs := v.1)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
   | .fn .., hc, _, _, _, _, _ | .param _, _, _, _, _, _, hx => by first | simp [Ty.comparable] at hc | exact hx.elim
 theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List Ty) →
     Ty.comparables ts = true → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) →
-    (c : Term .bool) → atomsFields L (.names n) d k ts x j = some c → {v : Ty.dens ts} → RelVs L ts v (vs.drop j) →
-    (Holds M c ↔ Ty.relsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
+    (c : Term .bool) → atomsFields L (.names n) d k ts x j = some c → {v : Ty.dens T ts} → RelVs L ts v (vs.drop j) →
+    (Holds M c ↔ Ty.relsWith (Dsl.val T) (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
   | [], _, x, vs, hx, j, c, h, _, _ => by
     simp only [atomsFields, Option.some.injEq] at h
     subst h
@@ -173,8 +175,8 @@ theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : L
     rfl
 theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     Ty.comparabless vs = true → (x : Term (.dt d)) → (c : Term .bool) → atomsAlts L (.names n) d k vs x = some c →
-    {v : Ty.alts vs} → RelAlts L d k vs v (x.denote M) →
-    (Holds M c ↔ Ty.relAltsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) vs v v)
+    {v : Ty.alts T vs} → RelAlts L d k vs v (x.denote M) →
+    (Holds M c ↔ Ty.relAltsWith (Dsl.val T) (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) vs v v)
   | k, ⟨_, fs⟩ :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
@@ -193,8 +195,8 @@ theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) �
     exact namesAlts_iff hn d (k + 1) vs hc.2 x c2 h2 hv
 theorem namesVariant_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List (Field Ty)) →
     Ty.comparableFields ts = true → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) →
-    (c : Term .bool) → atomsVariant L (.names n) d k ts x j = some c → {v : Ty.fdens ts} → RelFieldsV L ts v (vs.drop j) →
-    (Holds M c ↔ Ty.relFieldsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
+    (c : Term .bool) → atomsVariant L (.names n) d k ts x j = some c → {v : Ty.fdens T ts} → RelFieldsV L ts v (vs.drop j) →
+    (Holds M c ↔ Ty.relFieldsWith (Dsl.val T) (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
   | [], _, x, vs, hx, j, c, h, _, _ => by
     simp only [atomsVariant, Option.some.injEq] at h
     subst h
@@ -214,7 +216,7 @@ end
 
 theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable = true) {x : Term (L.sort t)}
     {c : Term .bool} (h : atomsT L (.names n) t x = some c) {v : t.den0}
-    (hv : RelV L t (Ty.up t (Ty.isStructureFree_of_comparable t hc) v) (x.denote M)) :
+    (hv : RelV (T := T) L t (Ty.up t (Ty.isStructureFree_of_comparable t hc) v) (x.denote M)) :
     Holds M c ↔ Ty.rel0 (PartialBijection.below N) t v v :=
   (names_iff hn t hc x c h hv).trans (Ty.relV_up t _ v v)
 
@@ -223,20 +225,20 @@ end
 section
 variable (L : Layout) (n : Term .int)
 
-def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (Term .bool) :=
+def namesStateT {v : ServiceV T} {shs : List (PendingShape T v.event)} (S : SymState L v shs) : Option (Term .bool) :=
   (atomsT L (.names S.fresh) v.data S.data).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
 
 end
 
 section
-variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {N : Nat} {d e : Ty}
+variable {M : SolverModel} {L : Layout} {N : Nat} {d e : Ty}
 
-theorem instance_self {m : MachineV d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
+theorem instance_self {m : MachineV T d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     {i j : Step.Instance m} (h : Step.Instance.Rel (PartialBijection.below N) i j) : Step.Instance.Rel (PartialBijection.below N) i i := by
   obtain ⟨h1, h2⟩ := h
   exact ⟨Ty.self_of_below (PartialBijection.below_fixes N) _ hk h1, Ty.self_of_below (PartialBijection.below_fixes N) _ hs h2⟩
 
-theorem table_self {m : MachineV d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
+theorem table_self {m : MachineV T d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn m tbl) (instancesIn m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
   have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h
@@ -244,10 +246,10 @@ theorem table_self {m : MachineV d e} (hk : m.key.comparable = true) (hs : m.sta
   obtain ⟨h1, h2⟩ := hi (instOf m e.1 e.2) (List.mem_mergeSort.2 (List.mem_map_of_mem he))
   exact ⟨h1, h2⟩
 
-variable {n : Term .int} {v : ServiceV} (hn : n.denote M = .int (N : Int))
+variable {n : Term .int} {v : ServiceV T} (hn : n.denote M = .int (N : Int))
 include hn
 
-theorem machines_names : (ms : List (MachineV v.data v.event)) →
+theorem machines_names : (ms : List (MachineV T v.data v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
     Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c
@@ -269,7 +271,7 @@ theorem machines_names : (ms : List (MachineV v.data v.event)) →
 
 end
 
-theorem stateBelowCounter_names {M : SolverModel} {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
+theorem stateBelowCounter_names {M : SolverModel} {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)}
     {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) (hs : Step.StateBelowCounter s)
     (hrc : v.data.comparable = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)

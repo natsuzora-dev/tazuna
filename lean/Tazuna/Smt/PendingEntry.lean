@@ -3,6 +3,8 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
@@ -10,7 +12,7 @@ variable {L : Layout}
 
 mutual
 theorem relStructureFree_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) → (v : Val) → RelStructureFree L t y v →
-    RelV L t (Ty.up t h y) v
+    RelV (T := T) L t (Ty.up t h y) v
   | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
   | .bool, _, _, _, hv => hv
   | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relDAlts_up d i a 0 vs h y v hr⟩
@@ -30,7 +32,7 @@ theorem relStructureFree_up : (t : Ty) → (h : t.isStructureFree = true) → (y
     simp only [Ty.isStructureFree, Bool.and_eq_true] at h'
     have hk : k.isStructureFree = true := h'.1
     have hw : w.isStructureFree = true := h'.2
-    let up : k.den0 × w.den0 → k.den × w.den := fun p => (Ty.up k hk p.1, Ty.up w hw p.2)
+    let up : k.den0 × w.den0 → k.den T × w.den T := fun p => (Ty.up k hk p.1, Ty.up w hw p.2)
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map up, ?_, ?_⟩
     · rw [Ty.up_table k w h hk hw]; exact hp.map _
     · exact forall2_map up (fun e vs ⟨zk, zv, hz, h1, h2⟩ =>
@@ -45,7 +47,7 @@ theorem relStructureFree_up : (t : Ty) → (h : t.isStructureFree = true) → (y
   | .dsl .closure _, _, _, _, hv | .dsl .requestClosure _, _, _, _, hv => by simp [RelStructureFree, RelWith, RelDsl.base] at hv
 termination_by t => sizeOf t
 theorem relStructureFrees_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (y : (Ty.semsWith Dsl.base ts).1) →
-    (vals : List Val) → RelStructureFrees L ts y vals → RelVs L ts (Ty.up (.tuple ts) h y) vals
+    (vals : List Val) → RelStructureFrees L ts y vals → RelVs (T := T) L ts (Ty.up (.tuple ts) h y) vals
   | [], _, _, _, hv => hv
   | t :: ts, h, y, vals, hv => by
     have h' := h
@@ -58,7 +60,7 @@ theorem relStructureFrees_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructure
 termination_by ts => sizeOf ts
 theorem relDAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isStructureFree = true) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelStructureFreeAlts L d k vs y v →
-    RelAlts L d k vs (Ty.up (.adt i a vs) h y) v
+    RelAlts (T := T) L d k vs (Ty.up (.adt i a vs) h y) v
   | _, [], _, y, _, _ => nomatch y
   | k, ⟨_, fs⟩ :: vs, h, .inl x, v, hv => by
     have h' := h
@@ -93,7 +95,7 @@ theorem eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b :
 section
 variable {e : Ty} {L : Layout}
 
-def siteMatch {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) (k : SiteKey) : Bool :=
+def siteMatch {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (k : SiteKey) : Bool :=
   s.site == k.site && (Ty.sames Γ k.Γ).isSome
 
 def requesterSame {ks ks' : List Ty} : RequesterShape ks → RequesterShape ks' → Bool
@@ -114,7 +116,7 @@ theorem requesterSame_eq : {ks ks' : List Ty} → (a : RequesterShape ks) → (b
     rfl
   | _, _, .machine _ _, .reaction _, h | _, _, .reaction _, .machine _ _, h => by simp [requesterSame] at h
 
-def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List Ty) × RequesterShape ks) (key : ExternalKey)
+def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape T e) (snd : (ks : List Ty) × RequesterShape ks) (key : ExternalKey)
     (x : String) : Bool :=
   requesterSame sh.requester snd.2 &&
   sh.external == x && sh.handle == key.name && (Ty.same sh.payload key.payload).isSome &&
@@ -125,29 +127,29 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
     | _, _ => false) &&
   siteMatch sh.onResponse key.response
 
-abbrev _root_.Tazuna.Smt.ExternalKey.owner (key : ExternalKey) : List (String × ExternalDeclaredV) → Option String :=
+abbrev _root_.Tazuna.Smt.ExternalKey.owner (key : ExternalKey) : List (String × (ExternalDeclaredV T)) → Option String :=
   Step.requestOwner key.name key.payload key.result key.rejection
 
-theorem owner_eq {key : ExternalKey} {r : ExternalRequestV e} {vals : List Val} (h : key.Holds L r vals)
-    (ds : List (String × ExternalDeclaredV)) : r.ownerIn ds = key.owner ds := by
+theorem owner_eq {key : ExternalKey} {r : ExternalRequestV T e} {vals : List Val} (h : key.Holds L r vals)
+    (ds : List (String × (ExternalDeclaredV T))) : r.ownerIn ds = key.owner ds := by
   obtain ⟨name, payload, result, rej, value, ens, onA⟩ := r
   obtain ⟨h1, h2, h3, h4, -⟩ := h
   dsimp only at h1 h2 h3 h4
   subst h1 h2 h3 h4
   rfl
 
-theorem machineKey_rel {d e : Ty} (m : MachineV d e) (k : m.key.den0) {zk : Val}
-    (hzk : RelV L m.key (Ty.up _ m.key_isStructureFree k) zk) {dk nk : Nat} (hdk : L.find? (.tuple [m.key]) = some (dk, nk)) :
+theorem machineKey_rel {d e : Ty} (m : MachineV T d e) (k : m.key.den0) {zk : Val}
+    (hzk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) zk) {dk nk : Nat} (hdk : L.find? (.tuple [m.key]) = some (dk, nk)) :
     RelStructureFree L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
   ⟨dk, nk, [zk], hdk, rfl, zk, [], rfl, relV_up _ _ _ _ hzk, rfl⟩
 
-theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : PendingShape e}
+theorem fits_pending {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {sh : PendingShape T e}
     (hsh : sh.InSites P) {ks : List Ty} {sd : RequesterShape ks} {key : ExternalKey} {x : String}
     (hfit : sh.fits ⟨ks, sd⟩ key x = true)
-    {xr : ExternalRequestV e} (hreach : (RequestV.external xr).Reach P) {vals : List Val}
+    {xr : ExternalRequestV T e} (hreach : (RequestV.external xr).Reach P) {vals : List Val}
     (hh : key.Holds L xr vals) (kv : (Ty.tuple ks).den0) {zkv : Val}
     (hK : RelStructureFree L (.tuple ks) kv zkv) (id : Nat) :
-    ∃ fx : Ty.dens sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
+    ∃ fx : Ty.dens T sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
       sh.pending id fx = ⟨id, sd.requester kv, x, xr⟩ := by
   obtain ⟨⟨ext, name, payload, result, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
   obtain ⟨rname, rpayload, rresult, rrej, rvalue, rens, ronA⟩ := xr
@@ -208,8 +210,8 @@ end
 section
 variable {e : Ty} {L : Layout}
 
-theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape e)) → (k j : Nat) → {sh : PendingShape e} →
-    (h : shs[j]? = some sh) → (fx : Ty.dens sh.fields) → {vals : List Val} → RelVs L sh.fields fx vals →
+theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape T e)) → (k j : Nat) → {sh : PendingShape T e} →
+    (h : shs[j]? = some sh) → (fx : Ty.dens T sh.fields) → {vals : List Val} → RelVs L sh.fields fx vals →
     RelAlts L d k (shs.map PendingShape.alt) (pendingInj shs j h fx) (.ctor d (k + j) vals)
   | s :: _, k, 0, sh, h, fx, vals, hr => by
     obtain rfl : s = sh := Option.some.inj h
@@ -222,18 +224,18 @@ theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape e)) → (k j : 
 
 variable (L) in
 /-- The owner among `ds` of each request key the layout codes for events `e`. -/
-abbrev Owners (e : Ty) (ds : List (String × ExternalDeclaredV)) : Type :=
+abbrev Owners (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Type :=
   ∀ key ∈ L.externalsOf e, {x : String // key.owner ds = some x}
 
 variable (L) in
-def Owners.of (e : Ty) (ds : List (String × ExternalDeclaredV)) : Except EncodeGap (Owners L e ds) :=
+def Owners.of (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Except EncodeGap (Owners L e ds) :=
   needAll (fun key => .layout (.externalKind key.name.name)) (fun key => key.owner ds) (L.externalsOf e)
 
-def shapeIdxs (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
+def shapeIdxs (shs : List (PendingShape T e)) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L e ds)
     (snd : (ks : List Ty) × RequesterShape ks) : List (Option Nat) :=
   (L.externalsOf e).attach.map fun ⟨key, hk⟩ => shs.findIdx? (·.fits snd key (os key hk).1)
 
-theorem shapeIdxs_getElem? {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
+theorem shapeIdxs_getElem? {shs : List (PendingShape T e)} {ds : List (String × (ExternalDeclaredV T))} (os : Owners L e ds)
     (snd : (ks : List Ty) × RequesterShape ks) {i : Nat} {key : ExternalKey} (hki : (L.externalsOf e)[i]? = some key) :
     ∃ hk, (shapeIdxs shs os snd)[i]? = some (shs.findIdx? (·.fits snd key (os key hk).1)) := by
   obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 hki
@@ -279,7 +281,7 @@ theorem entryT_den {M : SolverModel} (dE dP dk : Nat) (dflt : Term (.dt dP)) (ke
     rw [hne]
     rfl
 
-def ShapedFrom (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : Requester) (req : RequestV e) :
+def ShapedFrom (shs : List (PendingShape T e)) (ds : List (String × (ExternalDeclaredV T))) (snd : Requester) (req : RequestV T e) :
     Prop :=
   ∀ xr x, req = .external xr → xr.ownerIn ds = some x → ∀ id, AtShapes shs ⟨id, snd, x, xr⟩
 
@@ -296,8 +298,8 @@ theorem requesterSame_of_requester : {ks ks' : List Ty} → (a : RequesterShape 
   | _, _, .machine _ _, .reaction _, (_, ()), (), h | _, _, .reaction _, .machine _ _, (), (_, ()), h => by
     simp [RequesterShape.requester] at h
 
-theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : RequesterShape ks}
-    {kv : (Ty.tuple ks).den0} {x : String} {xr : ExternalRequestV e} {id : Nat} (hat : AtShapes shs ⟨id, sd.requester kv, x, xr⟩)
+theorem fits_of_atShapes {shs : List (PendingShape T e)} {ks : List Ty} {sd : RequesterShape ks}
+    {kv : (Ty.tuple ks).den0} {x : String} {xr : ExternalRequestV T e} {id : Nat} (hat : AtShapes shs ⟨id, sd.requester kv, x, xr⟩)
     {key : ExternalKey} {vals : List Val} (hh : key.Holds L xr vals) :
     (shs.findIdx? (·.fits ⟨ks, sd⟩ key x)).isSome = true := by
   obtain ⟨y, hy⟩ := hat
@@ -330,24 +332,24 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Requ
   · have h : aΓ = kans.Γ := h6
     rw [← h]; exact Ty_sames_self _
 
-def ShapesHold {v : ServiceV} (shs : List (PendingShape v.event)) (ds : List (String × ExternalDeclaredV)) : Prop :=
+def ShapesHold {v : ServiceV T} (shs : List (PendingShape T v.event)) (ds : List (String × (ExternalDeclaredV T))) : Prop :=
   ∀ x, Tazuna.Ir.FromRequester v x → ShapedFrom shs ds x.1 x.2
 
-theorem shapesHold_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) :
+theorem shapesHold_shapes {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) (hv : v.Reach P) :
     ShapesHold (shapes v) v.declared := by
   intro ⟨snd, req⟩ hf xr x h hx id
   dsimp only at h hf
   subst h
   exact atShapes_start hP hv hf hx id
 
-theorem entry_rel {M : SolverModel} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : RequesterShape ks)
-    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
+theorem entry_rel {M : SolverModel} {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : RequesterShape ks)
+    {shs : List (PendingShape T e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))}
     {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
     (kv : (Ty.tuple ks).den0) {keyT : List (Σ s, Term s)}
     (hK : RelStructureFree L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
-    {req : RequestV e} (hr : req.Reach P) (hat : ShapedFrom shs ds (sd.requester kv) req) (hreq : req.isExternal = true)
+    {req : RequestV T e} (hr : req.Reach P) (hat : ShapedFrom shs ds (sd.requester kv) req) (hreq : req.isExternal = true)
     {reqT : Term (.dt dE)}
     (heff : RelV L (.dsl .request [e]) req (reqT.denote M)) (id : Nat) (dflt : Term (.dt dP)) :
     ∃ xr x, req = .external xr ∧ xr.ownerIn ds = some x ∧ ∃ y,

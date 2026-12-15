@@ -5,6 +5,8 @@ import Tazuna.Semantics.Settle
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 variable {R : ValRen}
 
 section Lists
@@ -170,19 +172,19 @@ namespace Step
 section Rel
 variable {d e : Ty}
 
-def Instance.Rel (R : ValRen) {m : MachineV d e} (i j : Instance m) : Prop :=
+def Instance.Rel (R : ValRen) {m : MachineV T d e} (i j : Instance m) : Prop :=
   Ty.rel0 R m.key i.key j.key ∧ Ty.rel0 R m.state i.state j.state
 
-def Instances.Rel (R : ValRen) {m : MachineV d e} (l l' : Instances m) : Prop :=
+def Instances.Rel (R : ValRen) {m : MachineV T d e} (l l' : Instances m) : Prop :=
   Multi (Instance.Rel R) l.1 l'.1
 
-def Machines.Rel (R : ValRen) : {ms : List (MachineV d e)} → Machines ms → Machines ms → Prop
+def Machines.Rel (R : ValRen) : {ms : List (MachineV T d e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Instances.Rel R l l' ∧ Machines.Rel R rest rest'
 
-def Started.Rel (R : ValRen) (x y : Requester × RequestV e) : Prop := Requester.Rel R x.1 y.1 ∧ RequestV.Rel R x.2 y.2
+def Started.Rel (R : ValRen) (x y : Requester × RequestV T e) : Prop := Requester.Rel R x.1 y.1 ∧ RequestV.Rel R x.2 y.2
 
-def Pending.Rel (R : Renaming) (p q : Pending e) : Prop :=
+def Pending.Rel (R : Renaming) (p q : Pending T e) : Prop :=
   R.wire.rel p.id q.id ∧ Requester.Rel R.ctr p.requester q.requester ∧ p.external = q.external ∧
     ExternalRequestV.Rel R.ctr p.request q.request
 
@@ -191,7 +193,7 @@ end Rel
 def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
   R.wire.rel o.id o'.id ∧ o.external = o'.external ∧ o.name = o'.name ∧ WireVal.Rel R.ctr o.payload o'.payload
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
 def StateRel (R : Renaming) (s s' : State v) : Prop :=
   Ty.rel0 R.ctr v.data s.data s'.data ∧ Machines.Rel R.ctr s.machines s'.machines ∧
@@ -203,7 +205,7 @@ def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Requester × RequestV e)) → (N : Nat) →
+theorem writes_of_declared (ds : List (String × (ExternalDeclaredV T))) {e : Ty} : (l : List (Requester × RequestV T e)) → (N : Nat) →
     (∀ x ∈ l, ∃ r, x.2 = .external r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
   | (snd, req) :: l, N, h => by
@@ -214,7 +216,7 @@ theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : 
     subst he
     exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
 
-theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
+theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := p
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := q
   obtain ⟨hid, _, hx, hr⟩ := h
@@ -283,11 +285,11 @@ namespace Step
 section Machine
 variable {d e : Ty}
 
-structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV d e) : Prop where
+structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV T d e) : Prop where
   key : m.key.comparable = true
   self : ∀ R, m.Self R
 
-theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV d e} (hm : m.Equivariant) (R : ValRen) {xs ys}
+theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV T d e} (hm : m.Equivariant) (R : ValRen) {xs ys}
     (h : Ty.rel0 R (.tuple [Ty.machineContext d m.key m.state]) xs ys) :
     Ty.relV R (.list (.dsl .request [e])) (m.entry.apply xs) (m.entry.apply ys) :=
   RequestFun.apply_rel m.entry (hm.self R).entry h
@@ -307,12 +309,12 @@ theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → br
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem rulesAt_rel {t : Ty} {x x' : t.den0} (hx : Ty.rel0 R t x x') :
-    {rs : List (RuleV t)} → RuleV.Self R rs → Ty.rel0 R Ty.rules (rulesAt rs x) (rulesAt rs x')
+    {rs : List (RuleV T t)} → RuleV.Self R rs → Ty.rel0 R Ty.rules (rulesAt rs x) (rulesAt rs x')
   | [], _ => trivial
   | d :: _, h => ⟨⟨rfl, (h d List.mem_cons_self).fn (x, ()) (x', ()) ⟨hx, trivial⟩, trivial⟩,
       rulesAt_rel hx (fun y hy => h y (List.mem_cons_of_mem _ hy))⟩
 
-theorem broken_rulesAt_rel {t : Ty} {rs : List (RuleV t)} (h : RuleV.Self R rs) {x x' : t.den0}
+theorem broken_rulesAt_rel {t : Ty} {rs : List (RuleV T t)} (h : RuleV.Self R rs) {x x' : t.den0}
     (hx : Ty.rel0 R t x x') : broken (rulesAt rs x) = broken (rulesAt rs x') :=
   broken_rel (rulesAt_rel hx h)
 
@@ -324,7 +326,7 @@ theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
     exact .some ⟨hd, ht⟩
   | .inr _, .inr _, _ => exact .none
 
-theorem timerAt_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
+theorem timerAt_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt data k st)
       (m.timerAt data' k' st') := by
@@ -334,7 +336,7 @@ theorem timerAt_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0
   | none => exact .none
   | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hdata, hk, hst, trivial⟩, trivial⟩)
 
-theorem enter_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
+theorem enter_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Instance.Rel R (enter m data now k st).1 (enter m data' now' k' st').1 ∧
@@ -344,7 +346,7 @@ theorem enter_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0} 
   refine ⟨⟨hk, hst⟩, ?_⟩
   exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.entry R hctx)
 
-theorem find_rel {m : MachineV d e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
+theorem find_rel {m : MachineV T d e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Option.Rel (Instance.Rel R) (l.1.find? (m.key.deq0 k ·.key)) (l'.1.find? (m.key.deq0 k' ·.key)) := by
   obtain ⟨zs, h, hz⟩ := hl
@@ -361,10 +363,10 @@ theorem find_rel {m : MachineV d e} (hm : m.Equivariant) {l l' : Instances m} (h
   exact pairwise_eq_of hdz ha hb (fun h => by rw [h] at hab; cases hab)
     (fun h => by rw [Ty.deq0_symm hm.key hab] at h; cases h)
 
-def Reacted.Rel (R : ValRen) {m : MachineV d e} (p q : Instance m × List (Requester × RequestV e)) : Prop :=
+def Reacted.Rel (R : ValRen) {m : MachineV T d e} (p q : Instance m × List (Requester × RequestV T e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
-theorem reactKey_of_find {m : MachineV d e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
+theorem reactKey_of_find {m : MachineV T d e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
     {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     (hf : Option.Rel (Instance.Rel R) (insts.find? (m.key.deq0 k ·.key)) (insts'.find? (m.key.deq0 k' ·.key))) :
@@ -388,13 +390,13 @@ theorem reactKey_of_find {m : MachineV d e} (hm : m.Equivariant) {insts insts' :
     | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hdata hnow hk hs
     | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
 
-theorem reactKey_rel {m : MachineV d e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
+theorem reactKey_rel {m : MachineV T d e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
     {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Reacted.Rel R (reactKey m insts.1 data now ev k) (reactKey m insts'.1 data' now' ev' k') :=
   reactKey_of_find hm hdata hnow hev hk (find_rel hm hl hk)
 
-theorem instanceKeys_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+theorem instanceKeys_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0}
     (hdata : Ty.rel0 R d data data') :
     Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (data, ())))
       (dedupBy m.key.deq0 (m.instances.fn (data', ()))) := by
@@ -403,7 +405,7 @@ theorem instanceKeys_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d
     (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
     (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
 
-theorem machineStep_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+theorem machineStep_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0}
     (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Instances.Rel R insts insts') :
     Instances.Rel R (machineStep data now ev m insts).1 (machineStep data' now' ev' m insts').1 ∧
@@ -417,7 +419,7 @@ theorem machineStep_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.
 
 theorem reactMachines_rel {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') :
-    {ms : List (MachineV d e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
+    {ms : List (MachineV T d e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
     Machines.Rel R (reactMachines data now ev l).1 (reactMachines data' now' ev' l').1 ∧
       Multi (Started.Rel R) (reactMachines data now ev l).2 (reactMachines data' now' ev' l').2
   | [], _, .nil, .nil, _ => ⟨trivial, Multi.nil⟩
@@ -430,9 +432,9 @@ theorem reactMachines_rel {data data' : d.den0} (hdata : Ty.rel0 R d data data')
 
 end Machine
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
-structure _root_.Tazuna.Ir.ServiceV.Equivariant (v : ServiceV) : Prop where
+structure _root_.Tazuna.Ir.ServiceV.Equivariant (v : ServiceV T) : Prop where
   caller : v.caller.comparable = true
   keys : ∀ m ∈ v.machines, m.key.comparable = true
   states : ∀ m ∈ v.machines, m.state.comparable = true
@@ -468,7 +470,7 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
 theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }}
-    (hcl : Ty.rel0 R (.list v.caller) callers.1 callers.1) {validates : List (RuleV i)}
+    (hcl : Ty.rel0 R (.list v.caller) callers.1 callers.1) {validates : List (RuleV T i)}
     (hacc : RuleV.Self R validates) {c c' : v.caller.den0} (hc : Ty.rel0 R v.caller c c') {x x' : i.den0}
     (hx : Ty.rel0 R i x x') : admit callers validates c x = admit callers validates c' x' := by
   unfold admit
@@ -479,10 +481,10 @@ theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil o
 
 theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
     (hcmd : ∀ x ∈ v.ownCommands, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
-      ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
+      ∀ f f' : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
       Q (runCommand a x i f) (runCommand a' x i' f'))
     (hqry : ∀ x ∈ v.ownQueries, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
-      ∀ f f' : Fun (Ty.fn [x.result] (.list v.event)), Fun.Rel P f f' →
+      ∀ f f' : Fun T (Ty.fn [x.result] (.list v.event)), Fun.Rel P f f' →
       Q (runQuery a x i f) (runQuery a' x i' f'))
     {req req' : OwnSend v} (he : OwnRequestV.Rel P req.1 req'.1) : Q (runOwn a req) (runOwn a' req') := by
   obtain ⟨req, h⟩ := req
@@ -505,7 +507,7 @@ end Step
 
 section Inverse
 
-theorem Fun.Rel.inv {R : ValRen} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
+theorem Fun.Rel.inv {R : ValRen} {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
   obtain ⟨env', rfl, he⟩ := h
   exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
 
@@ -517,7 +519,7 @@ theorem Requester.Rel.inv {R : ValRen} {x y : Requester} (h : Requester.Rel R x 
   | machine _ h => exact .machine _ (WireVal.Rel.inv h)
   | reaction _ => exact .reaction _
 
-theorem ExternalRequestV.Rel.inv {R : ValRen} {e : Ty} {x y : ExternalRequestV e} (h : ExternalRequestV.Rel R x y) : ExternalRequestV.Rel R.inv y x := by
+theorem ExternalRequestV.Rel.inv {R : ValRen} {e : Ty} {x y : ExternalRequestV T e} (h : ExternalRequestV.Rel R x y) : ExternalRequestV.Rel R.inv y x := by
   cases h with
   | mk _ _ _ _ hv hh ho =>
     refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.Rel.inv ho)
@@ -528,25 +530,25 @@ theorem ExternalRequestV.Rel.inv {R : ValRen} {e : Ty} {x y : ExternalRequestV e
 namespace Step
 variable {d e : Ty}
 
-theorem Instance.Rel.inv {R : ValRen} {m : MachineV d e} {i j : Instance m} (h : Instance.Rel R i j) :
+theorem Instance.Rel.inv {R : ValRen} {m : MachineV T d e} {i j : Instance m} (h : Instance.Rel R i j) :
     Instance.Rel R.inv j i := by
   obtain ⟨hk, hs⟩ := h
   exact ⟨Ty.rel0_inv.1 hk, Ty.rel0_inv.1 hs⟩
 
-theorem Pending.Rel.inv {R : Renaming} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
+theorem Pending.Rel.inv {R : Renaming} {p q : Pending T e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
   ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
 end Step
 
 end Inverse
 
-theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) {env env' : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 
-theorem CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v.Equivariant := by
+theorem CheckedSpec.equivariant (c : CheckedSpec T) : ∀ v ∈ c.spec.services, v.Equivariant := by
   intro v hv
   have hk := c.checked v hv
   refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩

@@ -5,9 +5,11 @@ import Tazuna.Semantics.StepShift
 
 namespace Tazuna.Explore
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
 def WatchRel (R : ValRen) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
   Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2)
@@ -32,7 +34,7 @@ theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
 
 end Inverse
 
-structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop where
+structure PendingKeyable (P : List (AnySite T)) {e : Ty} (p : Pending T e) : Prop where
   requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable = true
   payload : p.request.payload.comparable = true
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
@@ -55,13 +57,13 @@ theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : Lis
     simpa [Ty.comparable, Ty.comparables] using hc
   | _, .reaction _, (), _, h => by simp [RequesterShape.requester] at h
 
-theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j) →
+theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0) → (Ty.tuple k.capturedΓ).comparable = true →
     ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable = true
   | .command, _, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, hc, _, hf => by cases hf; exact hc
 
-theorem keyable {P : List AnySite} (chk : Ir.Checked P v)
+theorem keyable {P : List (AnySite T)} (chk : Ir.Checked P v)
     {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
@@ -98,9 +100,9 @@ theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.c
     exact .reaction n
   | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [requesterKey] at h
 
-theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
+theorem pendingKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = (δ - δ')) {e : Ty}
-    {p q : Pending e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
+    {p q : Pending T e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
     (hy : ∀ c ∈ pendingLeaves ctrLeaf q, B c) (hpw : W p.id) (hqw : W' q.id)
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
   obtain ⟨id, snd, ext, ⟨md, name⟩, payload, result, rej, value, ens, onA⟩ := p
@@ -133,7 +135,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
       (fun c h => hy c (.inr h)) hon
 
 theorem machines_read {d e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV d e)} →
+    (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV T d e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (xs ys : Machines ms) →
     (∀ x ∈ xs.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, A c) →
     (∀ x ∈ ys.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, B c) →
@@ -165,12 +167,12 @@ variable {n : Node v} {c : Nat}
 theorem ctrs_data (h : c ∈ leavesIn ctrLeaf v.data n.state.data) : c ∈ n.ctrs := by
   simp [Node.ctrs, stateLeaves, machineLeaves, h]
 
-theorem ctrs_inst {x : (m : MachineV v.data v.event) × Instances m} (hx : x ∈ n.state.machines.toSigma)
+theorem ctrs_inst {x : (m : MachineV T v.data v.event) × Instances m} (hx : x ∈ n.state.machines.toSigma)
     {i : Instance x.1} (hi : i ∈ x.2.1) (h : c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state) : c ∈ n.ctrs := by
   simp only [Node.ctrs, stateLeaves, machineLeaves, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inl (.inr ⟨x, hx, i, hi, List.mem_append.1 h⟩)))
 
-theorem ctrs_pending {p : Pending v.event} (hp : p ∈ n.state.pending) (h : c ∈ pendingLeaves ctrLeaf p) : c ∈ n.ctrs := by
+theorem ctrs_pending {p : Pending T v.event} (hp : p ∈ n.state.pending) (h : c ∈ pendingLeaves ctrLeaf p) : c ∈ n.ctrs := by
   simp only [Node.ctrs, stateLeaves, machineLeaves, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inr ⟨p, hp, h⟩))
 
@@ -185,7 +187,7 @@ theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {
 
 end Ctrs
 
-theorem comparable_data {P : List AnySite} 
+theorem comparable_data {P : List (AnySite T)}
     (chk : Ir.Checked P v) : v.data.comparable = true ∧ v.event.comparable = true := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.2.1.1⟩
@@ -195,7 +197,7 @@ theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow c
   rw [ite_eq_right_iff.2 (fun h => absurd h (by omega))]
   omega
 
-theorem key_link {P : List AnySite} (chk : Ir.Checked P v)
+theorem key_link {P : List (AnySite T)} (chk : Ir.Checked P v)
     (hv : v.Equivariant) {a b : Node v} (ha : PendingInv P a.state) (hb : PendingInv P b.state) (h : a.key = b.key) : Link a b := by
   have hca := belowOf_sorted a.ctrs a.state.fresh
   have hcb := belowOf_sorted b.ctrs b.state.fresh

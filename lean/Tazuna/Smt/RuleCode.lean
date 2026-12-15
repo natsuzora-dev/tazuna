@@ -2,12 +2,14 @@ import Tazuna.Smt.EncodeExact
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 /-- Each rule's name and the code of its function. -/
 abbrev RulesCode (L : Layout) (t : Ty) := List (String × Code L (Ty.fn [t] .bool))
 
-def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {t : Ty} : List (RuleV t) → Except EncodeGap (RulesCode L t × Term .bool)
+def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {t : Ty} : List (RuleV T t) → Except EncodeGap (RulesCode L t × Term .bool)
   | [] => .ok ([], tt)
   | r :: rs => do
     let (f, c1) ← r.holds.code L
@@ -25,23 +27,23 @@ def RulesCode.apply {L : Layout} {t : Ty} (x : Code L t) :
 def brokenIn (M : SolverModel) (rules : List (String × Term .bool)) : List String :=
   rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
 
-def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1
+def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1
 
-def _root_.Tazuna.Ir.RuleV.appFits (S : Ty → Nat) {t : Ty} (rs : List (RuleV t)) (x : t.den0) : Prop :=
+def _root_.Tazuna.Ir.RuleV.appFits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) (x : t.den0) : Prop :=
   ∀ r ∈ rs, r.holds.appFits S (x, ())
 
-def RulesCode.Rel (M : SolverModel) (L : Layout) {t : Ty} (rs : List (RuleV t)) (fs : RulesCode L t) : Prop :=
-  Forall2 (fun r f => r.name.1 = f.1 ∧ Smt.Rel M L _ (Ty.up _ r.holds.ht r.holds.fn) f.2) rs fs
+def RulesCode.Rel (M : SolverModel) (L : Layout) {t : Ty} (rs : List (RuleV T t)) (fs : RulesCode L t) : Prop :=
+  Forall2 (fun r f => r.name.1 = f.1 ∧ Smt.Rel (T := T) M L _ (Ty.up _ r.holds.ht r.holds.fn) f.2) rs fs
 
 section
 variable {M : SolverModel} {L : Layout}
 
 theorem rels1 {a : Ty} (ha : a.isStructureFree = true) (h : (Ty.tuple [a]).isStructureFree = true) {x : a.den0} {cx : Code L a}
-    (hx : Smt.Rel M L a (Ty.up a ha x) cx) : Smt.Rels M L [a] (Ty.up (.tuple [a]) h (x, ())) (cx, ()) := by
+    (hx : Smt.Rel (T := T) M L a (Ty.up a ha x) cx) : Smt.Rels (T := T) M L [a] (Ty.up (.tuple [a]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [a]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ ha rfl]; exact ⟨hx, trivial⟩
 
-theorem RuleV.codes_rel {t : Ty} : {rs : List (RuleV t)} → {fs : RulesCode L t} → {c : Term .bool} →
+theorem RuleV.codes_rel {t : Ty} : {rs : List (RuleV T t)} → {fs : RulesCode L t} → {c : Term .bool} →
     RuleV.codes L rs = .ok (fs, c) → Holds M c → RulesCode.Rel M L rs fs
   | [], _, _, h, _ => by cases h; trivial
   | r :: rs, _, _, h, hc => by
@@ -51,7 +53,7 @@ theorem RuleV.codes_rel {t : Ty} : {rs : List (RuleV t)} → {fs : RulesCode L t
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     exact ⟨⟨rfl, r.holds.code_fn h1 hc1⟩, RuleV.codes_rel h2 hc2⟩
 
-theorem RuleV.codes_exact {t : Ty} : {rs : List (RuleV t)} → {fs : RulesCode L t} → {c : Term .bool} →
+theorem RuleV.codes_exact {t : Ty} : {rs : List (RuleV T t)} → {fs : RulesCode L t} → {c : Term .bool} →
     RuleV.codes L rs = .ok (fs, c) → (Holds M c ↔ RuleV.fits L.count rs)
   | [], _, _, h => by cases h; exact iff_of_true holds_tt (fun _ h => nomatch h)
   | r :: rs, _, _, h => by
@@ -66,7 +68,7 @@ theorem brokenIn_cons (n : String) (b : Term .bool) (rest : List (String × Term
   cases h : (b.denote M).toBool <;> simp [brokenIn, h]
 
 theorem RulesCode.apply_broken {t : Ty} (ht : t.isStructureFree = true) (x : t.den0) {xc : Code L t}
-    (hx : Smt.Rel M L t (Ty.up t ht x) xc) : {rs : List (RuleV t)} → {fs : RulesCode L t} → RulesCode.Rel M L rs fs →
+    (hx : Smt.Rel (T := T) M L t (Ty.up t ht x) xc) : {rs : List (RuleV T t)} → {fs : RulesCode L t} → RulesCode.Rel M L rs fs →
     {out : List (String × Term .bool)} → {c : Term .bool} → RulesCode.apply xc fs = .ok (out, c) → Holds M c →
     brokenIn M out = Step.broken (rulesAt rs x)
   | [], [], _, _, _, h, _ => by cases h; rfl
@@ -87,7 +89,7 @@ theorem RulesCode.apply_broken {t : Ty} (ht : t.isStructureFree = true) (x : t.d
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
 
 theorem RulesCode.apply_exact {t : Ty} (ht : t.isStructureFree = true) (hnf : t.isFn = false) (x : t.den0) {xc : Code L t}
-    (hx : Smt.Rel M L t (Ty.up t ht x) xc) : {rs : List (RuleV t)} → {fs : RulesCode L t} → {c0 : Term .bool} →
+    (hx : Smt.Rel (T := T) M L t (Ty.up t ht x) xc) : {rs : List (RuleV T t)} → {fs : RulesCode L t} → {c0 : Term .bool} →
     RuleV.codes L rs = .ok (fs, c0) → Holds M c0 →
     {out : List (String × Term .bool)} → {c : Term .bool} → RulesCode.apply xc fs = .ok (out, c) →
     (Holds M c ↔ RuleV.appFits L.count rs x)

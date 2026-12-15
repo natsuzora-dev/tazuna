@@ -2,13 +2,15 @@ import Tazuna.Smt.Sorts
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
-variable {M : SolverModel} {L : Layout} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
 theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : atomsT L .wf t x = some c) (hs : Sorted L t (x.denote M))
-    (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
+    (h : Holds M c) : ∃ y, decodeV (T := T) L t (x.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
 theorem sorted_of_varSorted {t : Ty} {w : Val} (ht : t.isStructureFree = true) (h : VarSorted L t w) : Sorted L t w := by
@@ -50,7 +52,7 @@ theorem forall2_vars : (tys : List Ty) → (ts : List (Σ s, Term s)) → (b : N
     have := h (n + 1) (by simp; omega)
     simpa [Nat.add_assoc, Nat.add_comm 1 n] using this
 
-theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.data v.event)) → (k : Nat) →
+theorem machinesSorted_vars {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) → (k : Nat) →
     (∀ i (h : i < ms.length), Sorted L ms[i].table (M.vars (k + i))) → MachinesSorted M L ms (machineVars ms k)
   | [], _, _ => trivial
   | m :: ms, k, h => by
@@ -61,7 +63,7 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.data v.event
     simp only [List.getElem_cons_succ] at this
     simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
 
-theorem vars_decode (b : Nat) {v : ServiceV} (shs : List (PendingShape v.event)) {c : Term .bool} {cb : Term .bool}
+theorem vars_decode (b : Nat) {v : ServiceV T} (shs : List (PendingShape T v.event)) {c : Term .bool} {cb : Term .bool}
     (hw : (SymState.vars (L := L) (v := v) (shs := shs) b).wf L = some c) (hH : Holds M c)
     (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending (SymState.vars (L := L) (v := v) (shs := shs) b).nextId = .ok cb)
     (hbH : Holds M cb)
@@ -89,7 +91,7 @@ theorem vars_decode (b : Nat) {v : ServiceV} (shs : List (PendingShape v.event))
     (by simpa [SymState.vars, Term.denote] using h2) (by simpa [SymState.vars, Term.denote] using h3)
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 
-theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+theorem SymInput.decode_total {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
     (hc : v.caller.isStructureFree = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isStructureFree = true) {c : Term .bool}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (x.2.denote M)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
@@ -98,7 +100,7 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
-    obtain ⟨y, hy⟩ := decode_of_wf hcv hv hH.2
+    obtain ⟨y, hy⟩ := decode_of_wf (T := T) hcv hv hH.2
     obtain ⟨k, hk⟩ := hto
     have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
     exact Option.isSome_iff_exists.1 (by simp [decodeResponse, ht, natOf, hk, h0, hy])
@@ -107,14 +109,14 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
-    obtain ⟨y1, h1⟩ := decode_of_wf hc1 hs.1 hH.1
-    obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
+    obtain ⟨y1, h1⟩ := decode_of_wf (T := T) hc1 hs.1 hH.1
+    obtain ⟨y2, h2⟩ := decode_of_wf (T := T) hc2 hs.2.1 hH.2
     simp only [List.get_eq_getElem] at h2
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
   | response k j to value => exact response (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
   | unmatched t to value => exact response (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
   | event i value =>
-    obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
+    obtain ⟨y, h⟩ := decode_of_wf (T := T) hw hs.1 hH
     simp only [List.get_eq_getElem] at h
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
   | clock advance =>
@@ -123,14 +125,14 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, natOf, hk, h0])
   | timer j key =>
-    obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
+    obtain ⟨y, h⟩ := decode_of_wf (T := T) hw hs.1 hH
     simp only [List.get_eq_getElem] at h
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n b : Nat}
 
 theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v shs n b) :
     inp.terms.map (·.2.varNum?) = (List.range inp.tys.length).map fun i => some (b + i) := by
@@ -141,7 +143,7 @@ theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v sh
 end
 
 section
-variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem questions_decode (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
     (shapes v) senv.nT}

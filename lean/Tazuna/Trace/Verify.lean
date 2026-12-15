@@ -3,6 +3,8 @@ import Tazuna.Trace.PartialBinding
 
 namespace Tazuna.Trace
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 /-- The names `b` binds, and `β`'s for the keys `b` leaves unbound. -/
@@ -47,7 +49,7 @@ def Verdict.further (x x' : Verdict) : Verdict :=
     if x.line < x'.line then x' else x
   | _, .fault .. => if x.line ≤ x'.line then x' else x
 
-variable (v : ServiceV)
+variable (v : ServiceV T)
 
 mutual
 def Wire.strs : Wire → List String

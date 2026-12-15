@@ -4,25 +4,27 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Trace
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir Tazuna.Ir.Step
 
 section
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV T}
 
-theorem wire_encodes {P : List AnySite} (chk : Ir.Checked P v) {t : Ty}
+theorem wire_encodes {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact (h t ht).1.1
 
-theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) →
+theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) → (x : Ty.alts T (shs.map PendingShape.alt)) →
     ∃ sh ∈ shs, ∃ y, pendingOf shs id x = sh.pending id y
   | sh :: _, _, .inl x => ⟨sh, List.mem_cons_self, x, rfl⟩
   | _ :: shs, id, .inr y => by
     obtain ⟨sh, hsh, z, hz⟩ := pendingOf_mem shs id y
     exact ⟨sh, List.mem_cons_of_mem _ hsh, z, hz⟩
 
-theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p) : ∃ d, (p.external, d) ∈ v.declared ∧
+theorem atShapes_declared {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) : ∃ d, (p.external, d) ∈ v.declared ∧
     d.name = p.request.name ∧ d.types = p.request.payload :: p.request.result :: p.request.rejection.toList := by
   obtain ⟨x, hx⟩ := h
   obtain ⟨sh, hsh, y, hy⟩ := pendingOf_mem _ _ x
@@ -51,7 +53,7 @@ theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p)
     | command | query | ownCommand | ownQuery | topic => simp at hr
   · simp at hsh
 
-theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
+theorem atShapes_tys {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) :
     p.request.payload ∈ v.wireTys ∧ p.request.result ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
   obtain ⟨d, hd, -, hts⟩ := atShapes_declared h
   have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
@@ -71,7 +73,7 @@ theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
 end
 
 section
-variable {v : ServiceV}
+variable {v : ServiceV T}
 
 theorem finish_responds [Runnable v] {s0 : State v} {r : Acc v} {w : WireVal} :
     (finish s0 r).outcome ≠ .halted (.resolved w) ∧ (finish s0 r).outcome ≠ .halted (.rejected w) := by
@@ -108,7 +110,7 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
 end
 
 section
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {v : ServiceV T} {P : List (AnySite T)}
 
 theorem caller_wire : v.caller ∈ v.wireTys := ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes])
 

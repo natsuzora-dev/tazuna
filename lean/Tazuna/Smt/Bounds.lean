@@ -2,30 +2,32 @@ import Tazuna.Semantics.Sites
 
 namespace Tazuna.Smt
 
+variable {T : List Ir.TypeDecl}
+
 open Tazuna.Ir
 
 section
 variable {d : Ty}
 
-def _root_.Tazuna.Ir.CollectionV.fn? : CollectionV d → Option AnyClosure
+def _root_.Tazuna.Ir.CollectionV.fn? : CollectionV T d → Option (AnyClosure T)
   | .table _ _ f => some f.any
   | .bag _ f => some f.any
   | .list _ f => some f.any
   | .instances .. => none
 
-def _root_.Tazuna.Ir.BoundV.bounds (c : BoundV Nat d) (t : Ty) : Bool := (Ty.same c.of.ty t).isSome
+def _root_.Tazuna.Ir.BoundV.bounds (c : BoundV T Nat d) (t : Ty) : Bool := (Ty.same c.of.ty t).isSome
 
-def writtenSlots (b : BoundsV Nat d) (t : Ty) : Nat :=
+def writtenSlots (b : BoundsV T Nat d) (t : Ty) : Nat :=
   b.except.foldl (fun m c => if c.bounds t then max c.maxItems m else m) b.maxItems
 
-def boundSlots (b : BoundsV Nat d) : Ty → Nat
+def boundSlots (b : BoundsV T Nat d) : Ty → Nat
   | .table k v => writtenSlots b (.table k v)
   | .bag a => writtenSlots b (.bag a)
   | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .point _ | .span | .id | .dsl .. => 0
 
 end
 
-theorem writtenSlots_ge {d : Ty} (t : Ty) : (cs : List (BoundV Nat d)) → (m : Nat) →
+theorem writtenSlots_ge {d : Ty} (t : Ty) : (cs : List (BoundV T Nat d)) → (m : Nat) →
     m ≤ cs.foldl (fun m c => if c.bounds t then max c.maxItems m else m) m ∧
       ∀ c ∈ cs, c.bounds t = true → c.maxItems ≤ cs.foldl (fun m c => if c.bounds t then max c.maxItems m else m) m
   | [], m => ⟨Nat.le_refl _, by simp⟩
@@ -45,7 +47,7 @@ theorem writtenSlots_ge {d : Ty} (t : Ty) : (cs : List (BoundV Nat d)) → (m : 
       · exact absurd ht hc
       · exact h2 c' hc' ht
 
-theorem maxItems_le_slots {d : Ty} (b : BoundsV Nat d) (c : BoundV Nat d) (hc : c ∈ b.except) :
+theorem maxItems_le_slots {d : Ty} (b : BoundsV T Nat d) (c : BoundV T Nat d) (hc : c ∈ b.except) :
     c.maxItems ≤ writtenSlots b c.of.ty :=
   (writtenSlots_ge c.of.ty b.except _).2 c hc (by simp [BoundV.bounds, Ty_same_self])
 
