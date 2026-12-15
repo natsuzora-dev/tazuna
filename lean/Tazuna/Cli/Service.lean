@@ -31,7 +31,7 @@ structure CheckedService (c : CheckedSpec) where
   b : BoundsV Nat v.data
   /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
-  L_eq : L = Layout.ofService v b
+  L_eq : L = Layout.ofService c.keys v b
   senv : ServiceEnv L c.P v (shapes v)
   /-- Every encoding of the service that prove and search build has terms at its bounds, so no judging command meets
   a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/
@@ -111,14 +111,14 @@ def responseStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
-/-- A declared type's name in a line: its short name, followed by the shortest prefix of its digest that tells it apart
-where another type in `scope` shares the short name. None where `i` or an index in `scope` is past the type table. -/
-def typeName (T : List TypeDecl) (scope : List Nat) (i : Nat) : Option String := do
-  let d ← T[i]?
-  let digest (d : TypeDecl) : String := Sha256.hex (Content.declText d).toUTF8
-  let namesakes := (← scope.mapM (T[·]?)).filter (shortName ·.name == shortName d.name)
-  let others := (namesakes.map digest).filter (· != digest d)
-  return if others.isEmpty then shortName d.name else s!"{shortName d.name}~{abbrevDigest (digest d) others}"
+/-- A declared type's name in a line: its short name, followed by the shortest prefix of its fingerprint that tells it
+apart where another type in `scope` shares the short name. None where `i` or an index in `scope` is past the
+declarations' keys `ks`. -/
+def typeName (ks : Array DeclKey) (scope : List Nat) (i : Nat) : Option String := do
+  let k ← ks[i]?
+  let namesakes := (← scope.mapM (ks[·]?)).filter (shortName ·.name == shortName k.name)
+  let others := (namesakes.map (·.fingerprint)).filter (· != k.fingerprint)
+  return if others.isEmpty then shortName k.name else s!"{shortName k.name}~{abbrevDigest k.fingerprint others}"
 
 def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
   L.types.filterMap fun (t, _) => match t with
@@ -128,12 +128,14 @@ def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
 section
 private def eventOf (module ctor : String) : TypeDecl := ⟨s!"{module}.Event", [], [⟨ctor, [⟨none, .int⟩]⟩]⟩
 private def events (b : String) : List TypeDecl := [eventOf "a" "Added", eventOf "b" b]
-private def named (b : String) (scope : List Nat) (i : Nat) : Option String := typeName (events b) scope i
+private def named (b : String) (scope : List Nat) (i : Nat) : Option String :=
+  typeName (TypeText.declKeys (events b)) scope i
 
 #guard named "Removed" [0] 0 == some "Event"
 #guard ((named "Removed" [0, 1] 0).map (·.startsWith "Event~")) == some true
 #guard named "Removed" [0, 1] 0 != named "Removed" [0, 1] 1
-#guard named "Added" [0, 1] 0 == some "Event"
+-- The fingerprint holds the module, so namesakes alike in their variants still differ.
+#guard named "Added" [0, 1] 0 != named "Added" [0, 1] 1
 #guard named "Added" [0, 2] 0 == none
 end
 
@@ -154,9 +156,9 @@ theorem _root_.Tazuna.Smt.Unencodable.text_isSome {name : Nat → Option String}
     | rfl
     | (obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (ht _ h); simp [Unencodable.text, hx])
 
-theorem typeName_isSome {T : List TypeDecl} {scope : List Nat} (hs : ∀ j ∈ scope, j < T.length) {i : Nat}
-    (hi : i < T.length) : (typeName T scope i).isSome = true := by
-  obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (mapM_isSome_of (f := (T[·]?)) scope fun j hj => by simp [hs j hj])
+theorem typeName_isSome {ks : Array DeclKey} {scope : List Nat} (hs : ∀ j ∈ scope, j < ks.size) {i : Nat}
+    (hi : i < ks.size) : (typeName ks scope i).isSome = true := by
+  obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (mapM_isSome_of (f := (ks[·]?)) scope fun j hj => by simp [hs j hj])
   simp [typeName, hi, hds]
 
 def foundTrace {P : List AnySite} {v : ServiceV} [Runnable v]

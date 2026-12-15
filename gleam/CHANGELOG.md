@@ -12,6 +12,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 ### Changed
 
 - `stateDurable` says that the run starts in the spec's initial state as well, with no data from before the trace. A verdict always rested on it, and no line said so.
+- The `~` digest that tells apart types of one name, and the digest that tells apart responses of one name, read a declared type by its module, name and declaration, so namesakes in different modules always print apart.
 
 ## [0.7.2] - 2026-12-15
 

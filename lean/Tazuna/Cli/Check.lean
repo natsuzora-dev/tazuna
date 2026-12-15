@@ -87,7 +87,7 @@ open Tazuna.Ir Tazuna.Smt
 question of the service read these. -/
 structure ServiceAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) where
   L : Layout
-  L_eq : L = Layout.ofService v b
+  L_eq : L = Layout.ofService c.keys v b
   senv : ServiceEnv L c.P v (shapes v)
   /-- The encodings of `Encodes` of the service that have no terms, but for some that repeat the gap of one of these
   (`gapsFast_covers`). -/
@@ -96,7 +96,7 @@ structure ServiceAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services
 
 /-- The service's layout `L` and its gaps at the bounds `b`. -/
 def ServiceAt.ofLayout (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) (L : Layout)
-    (hL : L = Layout.ofService v b) : ServiceAt c hv b :=
+    (hL : L = Layout.ofService c.keys v b) : ServiceAt c hv b :=
   let senv := serviceEnvOf (L := L) (hL ▸ serviceEnv_ofService (bnd := b) hv)
   ⟨L, hL, senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv)) b.maxSteps, rfl⟩
 
@@ -104,7 +104,7 @@ def ServiceAt.ofLayout (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.servi
 functions' (`hU`). -/
 def ServiceAt.of (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) {G : List Ty}
     {D : Defs G} (U : DefsUses D) (hU : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : ServiceAt c hv b :=
-  ServiceAt.ofLayout c hv b (Layout.ofServiceWith (U.kindsOf v hU) v b) (U.ofService_eq v hU b)
+  ServiceAt.ofLayout c hv b (Layout.ofServiceWith (U.kindsOf c.keys v hU) v b) (U.ofService_eq c.keys v hU b)
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.spec.services} {b : BoundsV Nat v.data}
@@ -207,8 +207,9 @@ def gapLinesOf (c : CheckedSpec) (model : String) {v : ServiceV} {hv : v ∈ c.s
     (hgs : ∀ p ∈ gs, p.2.isLayout = false ∧ p.2.within c.T.length = true) : List (AnyLine × String × Option SpecPlace) :=
   gs.pmap (fun (at_, r) hr =>
     let l := r.reported hr.1
-    let gap := (l.text (typeName c.T s.L.declared)).get
-      (Unencodable.text_isSome (fun _ hi => typeName_isSome (s.declared_within hb) hi) (EncodeGap.reported_within hr))
+    let gap := (l.text (typeName c.keys s.L.declared)).get
+      (Unencodable.text_isSome (fun _ hi => typeName_isSome (by rw [c.program.keys_size]; exact s.declared_within hb)
+        (by rw [c.program.keys_size]; exact hi)) (EncodeGap.reported_within hr))
     (l.line v model boundsAt r.place? s!"model {model}(): {v.name}: {gapPlace at_}: {gap}", (gap, r.place?))) hgs
 
 /-- Two lines of one kind with one text and construct: check prints the first. -/

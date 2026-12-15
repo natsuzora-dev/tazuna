@@ -3,6 +3,8 @@ import Tazuna.Smt.LayoutCovers
 
 namespace Tazuna.Smt
 
+variable {ks : Array Ir.DeclKey}
+
 open Tazuna.Ir
 
 namespace Layout
@@ -290,10 +292,10 @@ theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
 
 end Layout
 
-theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} : ∃ dts, (Layout.ofService v bnd).datatypes? = some dts := by
+theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} : ∃ dts, (Layout.ofService ks v bnd).datatypes? = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
   have h := Layout.addTys_dts (stepSlots v bnd (heldColls v) (reachLits v) (reachCaps v))
-    { Layout.kindsOf v with written := bnd.written } rfl (fun e fs hfs t ht => by
+    { Layout.kindsOf ks v with written := bnd.written } rfl (fun e fs hfs t ht => by
       simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
       have hStructureFree : ∀ {fs : List Ty}, Ty.sorteds fs = true ∧ (Ty.tuple fs).isStructureFree = true → t ∈ fs →
@@ -302,7 +304,7 @@ theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} : ∃ dts,
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
       · exact hStructureFree (hK k hk) ht
       · exact hStructureFree (hO k hk) ht)
-    ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf v)).filter Ty.sortable) (fun t ht => (List.mem_filter.1 ht).2)
+    ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf ks v)).filter Ty.sortable) (fun t ht => (List.mem_filter.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (Layout.datatype_isSome_iff _ q.1 q.2).2 (h q hq))
 
 end Tazuna.Smt

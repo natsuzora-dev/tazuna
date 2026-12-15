@@ -3,6 +3,8 @@ import Tazuna.Smt.Embed
 
 namespace Tazuna.Smt
 
+variable {ks : Array Ir.DeclKey}
+
 open Tazuna.Ir
 
 
@@ -32,7 +34,7 @@ end
 section
 variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV Nat v.data}
 
-theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
+theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.ofService ks v bnd).Has t := by
   obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hsort : ∀ t ∈ stepTys v, t.sortable = true := by
     intro t ht
@@ -58,7 +60,7 @@ structure StateCoded (L : Layout) (v : ServiceV) : Prop where
 instance {L : Layout} {v : ServiceV} : Decidable (StateCoded L v) :=
   decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has t) ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
-theorem stateCoded_ofService (hk : Checked defs.sites v) : StateCoded (Layout.ofService v bnd) v :=
+theorem stateCoded_ofService (hk : Checked defs.sites v) : StateCoded (Layout.ofService ks v bnd) v :=
   ⟨hk.stateTysOk, stepTys_has defs hk⟩
 
 theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shapes v)) : (S.wf L).isSome = true := by
@@ -73,11 +75,11 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
   simp only [SymState.wf, wfPending, hc, hcp, hcm, Option.bind_some, Option.isSome_map, Option.isSome_some]
 
 theorem embedState_ofService (hk : Checked defs.sites v) (s : State v) (pv : PendingVal (shapes v)) :
-    (embedState (Layout.ofService v bnd) s pv).isSome ↔
-      FitsV (Layout.ofService v bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
-        FitsV (Layout.ofService v bnd) (pendingTable (shapes v)) pv ∧
-        MachinesFit (Layout.ofService v bnd) s.machines := by
-  have hs := stepTys_has (bnd := bnd) defs hk
+    (embedState (Layout.ofService ks v bnd) s pv).isSome ↔
+      FitsV (Layout.ofService ks v bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
+        FitsV (Layout.ofService ks v bnd) (pendingTable (shapes v)) pv ∧
+        MachinesFit (Layout.ofService ks v bnd) s.machines := by
+  have hs := stepTys_has (ks := ks) (bnd := bnd) defs hk
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   exact embedState_iff s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩)

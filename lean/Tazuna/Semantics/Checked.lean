@@ -127,6 +127,8 @@ structure CheckedSpec where
 
 abbrev CheckedSpec.T (c : CheckedSpec) : List TypeDecl := c.program.types
 
+abbrev CheckedSpec.keys (c : CheckedSpec) : Array DeclKey := c.program.keys
+
 theorem CheckedSpec.tys (c : CheckedSpec) : c.program.TysWithin := c.program.tysWithin
 abbrev CheckedSpec.P (c : CheckedSpec) : List AnySite := c.program.defs.sites
 

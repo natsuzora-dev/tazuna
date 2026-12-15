@@ -160,7 +160,7 @@ The Z3 version counts because the model that Z3 returns for a question decides w
 No line depends on `--jobs`, on the machine's speed, or on the cache. The doc comment of `budgets` says why the cache changes no measure.
 So with the Z3 version that the release pins, a run over a budget fails the same way on every machine.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
-It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
+It names a declared type without its module, adding `~` and a short digest of its declaration, module included, only where another type of the service has the same name.
 
 No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
 A solver still running after ten minutes on one question ends the run in a `System.error` line, so no run hangs and no verdict rests on wall time.

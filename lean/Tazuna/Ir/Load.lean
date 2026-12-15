@@ -1,5 +1,6 @@
 import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
+import Tazuna.Ir.TypeTextInj
 import Tazuna.Ir.InferExpr
 import Tazuna.Ir.ShowInj
 import Tazuna.Ir.SiteList
@@ -164,6 +165,9 @@ structure LoadContext where
   names : globals.names.Nodup
   qualified : ∀ x ∈ globals.names, qualifiedName x = true
   aligned : ∀ i (hi : i < n) (j : Fin i), (globals.get i hi).sigAt j = some (globals.get j (by omega)).sig
+  /-- Each declaration's key for type text, built once per run. -/
+  keys : Array DeclKey
+  keys_eq : keys = TypeText.declKeys types
 
 /-- A global applied to type arguments. -/
 structure Applied where
@@ -686,14 +690,14 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
   let body := nameSites owner body0
   have hbody : body.All (Ty.OkD T gr) := ExprAt.all_relabelFrom _ 0 body0 hbody
   have hnames := nameSites_siteList owner body0
-  let raw := Content.ofExpr id body
+  let raw := Content.ofExpr id c.keys body
   let older (r : AnyVar st'.G) : Content.ContentTerm Empty := r.2.entry st'.content
   let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
   let written := body.siteList.zip body0.siteList
   have hwritten : body.siteList.length = body0.siteList.length := by
     simp [body, nameSites, ExprAt.siteList_relabelFrom]
   let f := fun s hs =>
-    let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id body s hs))
+    let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id c.keys body s hs))
     let at_ := (written.lookup s).get (lookup_zip_isSome hwritten hs)
     { s with digest := i.digest, label := i.label, place := ⟨file, at_.line, at_.col⟩ }
   have hbody := ExprAt.all_mapSitesIn body f hbody
@@ -1426,7 +1430,7 @@ def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared
     exact hq g (hord.2 g hg)
   let c : LoadContext :=
     { n := n, types := T, globals := globals, names := hn, qualified := hqual,
-      aligned := globals.aligned_get haligned }
+      aligned := globals.aligned_get haligned, keys := TypeText.declKeys T, keys_eq := rfl }
   unless (globals.find root).isSome do throw [.bug s!"root {root} is not defined"]
   checkGlobals T hT (List.prefix_append _ _) c rfl
   return ⟨T, hT, List.prefix_append _ _, c, rfl, user.zip places,
@@ -1460,7 +1464,7 @@ def loadRoot (rootTy : Ty) (p : Definitions) (root : String)
   let prog : Program rootTy :=
     { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.prelude.length_le,
       declared := pr.declared, declaredIn := pr.declaredIn, ordered := pr.table.ordered,
-      ok := Defs.all_mono (fun _ h => h.1) _ st.ok, sites := st.sitesNodup rfl }
+      keys := pr.c.keys, keys_eq := pr.types ▸ pr.c.keys_eq, ok := Defs.all_mono (fun _ h => h.1) _ st.ok, sites := st.sitesNodup rfl }
   return prog
 
 structure SpecLoad where
@@ -1472,7 +1476,7 @@ structure SpecLoad where
 def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
   { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root, preludeIn := s.pr.prelude.length_le,
     declared := s.pr.declared, declaredIn := s.pr.declaredIn, ordered := s.pr.table.ordered,
-    ok := Defs.all_mono (fun _ h => h.1) _ s.st.ok, sites := s.st.sitesNodup rfl }
+    keys := s.pr.c.keys, keys_eq := s.pr.types ▸ s.pr.c.keys_eq, ok := Defs.all_mono (fun _ h => h.1) _ s.st.ok, sites := s.st.sitesNodup rfl }
 
 def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
@@ -1492,6 +1496,7 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
     root := .here, preludeIn := p.preludeIn, declared := p.declared, declaredIn := p.declaredIn, ordered := p.ordered,
+    keys := p.keys, keys_eq := p.keys_eq,
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 

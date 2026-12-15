@@ -6,46 +6,11 @@ def atom (s : String) (out : String) : String := out ++ s ++ " "
 
 def str (s : String) (out : String) : String := out ++ s!"{s.length}:{s} "
 
-def list {α : Type} (f : α → String → String) : List α → String → String
-  | [], out => atom "." out
-  | x :: xs, out => list f xs (f x (atom "," out))
+def ty (ks : Array DeclKey) (t : Ty) (out : String) : String := TypeText.render (TypeText.words ks t) out
 
-mutual
-def ty : Ty → String → String
-  | .int, out => atom "int" out
-  | .str, out => atom "str" out
-  | .bool, out => atom "bool" out
-  | .list t, out => ty t (atom "list" out)
-  | .tuple ts, out => tys ts (atom "tuple" out)
-  | .fn ps r, out => ty r (tys ps (atom "fn" out))
-  | .adt i args vs, out => tyss vs (tys args (atom (toString i) (atom "adt" out)))
-  | .param k, out => atom (toString k) (atom "param" out)
-  | .bag t, out => ty t (atom "bag" out)
-  | .table k v, out => ty v (ty k (atom "table" out))
-  | .point u, out => atom (reprStr u) (atom "point" out)
-  | .span, out => atom "span" out
-  | .id, out => atom "id" out
-  | .dsl k args, out => tys args (atom (reprStr k) (atom "dsl" out))
-def tys : List Ty → String → String
-  | [], out => atom "." out
-  | t :: ts, out => tys ts (ty t (atom "," out))
-def tyss : List (Alt Ty) → String → String
-  | [], out => atom "." out
-  | ⟨_, fs⟩ :: vs, out => tyss vs (tyFields fs (atom "," out))
-def tyFields : List (Field Ty) → String → String
-  | [], out => atom "." out
-  | ⟨_, t⟩ :: fs, out => tyFields fs (ty t (atom "," out))
-end
+def tys (ks : Array DeclKey) (ts : List Ty) (out : String) : String := TypeText.render (TypeText.wordsAll ks ts) out
 
-def typeDecl (d : TypeDecl) (out : String) : String :=
-  let field (f : Field Ty) (out : String) : String :=
-    ty f.ty (match f.label with
-      | some l => str l (atom "label" out)
-      | none => atom "nolabel" out)
-  list (fun (v : Alt Ty) out => list field v.fields (str v.name out)) d.variants
-    (atom (toString d.params.length) (str d.name out))
-
-def binOp {a b c : Ty} : BinOp a b c → String → String
+def binOp (ks : Array DeclKey) {a b c : Ty} : BinOp a b c → String → String
   | .add, out => atom "+" out
   | .sub, out => atom "-" out
   | .mul, out => atom "*" out
@@ -58,8 +23,8 @@ def binOp {a b c : Ty} : BinOp a b c → String → String
   | .and, out => atom "&&" out
   | .or, out => atom "||" out
   | .concat, out => atom "<>" out
-  | @BinOp.eq t _, out => ty t (atom "==" out)
-  | @BinOp.ne t _, out => ty t (atom "!=" out)
+  | @BinOp.eq t _, out => ty ks t (atom "==" out)
+  | @BinOp.ne t _, out => ty ks t (atom "!=" out)
 
 mutual
 def pat {t : Ty} {Δ : List Ty} : Pat t Δ → String → String
@@ -77,61 +42,6 @@ def pats {ts Δ : List Ty} : Pats ts Δ → String → String
 end
 
 def siteId (s : SiteId) (out : String) : String := atom (toString s.ordinal) out
-
-section
-variable {G : List Ty}
-
-mutual
-def expr {Γ : List Ty} {t : Ty} : Expr G Γ t → String → String
-  | .int n, out => atom (toString n) (atom "int" out)
-  | .str s, out => str s.1 (atom "str" out)
-  | .bool b, out => atom (toString b) (atom "bool" out)
-  | .var v, out => atom (toString v.idx) (atom "var" out)
-  | .global v, out => atom (toString v.idx) (atom "global" out)
-  | .ctor v es _, out => exprs es (atom (toString v.val) (atom "ctor" out))
-  | @ExprAt.field _ _ _ i args vs _ label k _ e _, out =>
-    expr e (ty (.adt i args vs) (atom (toString k) (str label (atom "field" out))))
-  | @ExprAt.index _ _ _ ts e k _, out => expr e (atom (toString k.val) (ty (.tuple ts) (atom "index" out)))
-  | .update e p _, out => patch p (expr e (atom "update" out))
-  | @ExprAt.call _ _ _ ps _ f args, out => exprs args (expr f (tys ps (atom "call" out)))
-  | .lam body, out => expr body (atom "lam" out)
-  | @ExprAt.let_ _ _ _ t' _ e body, out => expr body (expr e (ty t' (atom "let" out)))
-  | @ExprAt.case _ _ _ t' _ _ e cs _ _, out => clauses cs (expr e (ty t' (atom "case" out)))
-  | .list items _, out => itemsText items (atom "list" out)
-  | .tuple es _, out => exprs es (atom "tuple" out)
-  | .bin op l r _, out => expr r (expr l (binOp op (atom "bin" out)))
-  | .not e, out => expr e (atom "not" out)
-  | .neg e, out => expr e (atom "neg" out)
-  | .prim p args _ pl, out =>
-    let named := match p.litText? pl.lit with
-      | some n => str n (atom "named" out)
-      | none => out
-    tys args (atom (reprStr p) (atom "prim" named))
-  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body, out =>
-    expr body (exprs env (tys Γ' (siteId site (atom "close" out))))
-  | @ExprAt.closeRequest _ _ _ Γ' _ _ site env _ _ _ _ body, out =>
-    expr body (exprs env (tys Γ' (siteId site (atom "closeEffect" out))))
-def exprs {Γ ts : List Ty} : Exprs G Γ ts → String → String
-  | .nil, out => atom "." out
-  | .cons e es, out => exprs es (expr e (atom "," out))
-def itemsText {Γ : List Ty} {t : Ty} : Items G Γ t → String → String
-  | .nil, out => atom "." out
-  | .cons e es, out => itemsText es (expr e (atom "," out))
-def patch {Γ ts : List Ty} : Patch G Γ ts → String → String
-  | .nil, out => atom "." out
-  | .keep rest, out => patch rest (atom "keep" out)
-  | .set e rest, out => patch rest (expr e (atom "set" out))
-def clauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → String → String
-  | .nil, out => atom "." out
-  | .cons p body rest, out => clauses rest (expr body (pat p (atom "clause" out)))
-  | .guarded p g body rest, out => clauses rest (expr body (expr g (pat p (atom "guarded" out))))
-end
-
-end
-
-def defs : {G : List Ty} → Defs G → String → String
-  | [], .nil, out => out
-  | _ :: _, .snoc ds t body, out => expr body (ty t (atom "def" (defs ds out)))
 
 end Tazuna.Ir.Canonical
 

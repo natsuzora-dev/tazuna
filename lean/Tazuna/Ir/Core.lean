@@ -1,6 +1,7 @@
 import Tazuna.Ir.Builtin
 import Tazuna.Ir.TyWithin
 import Tazuna.Ir.TyAdts
+import Tazuna.Ir.TypeKey
 
 namespace Tazuna.Ir
 
@@ -464,7 +465,13 @@ structure Program (rootTy : Ty) where
   declared : List (TypeDecl × SpecPlace)
   declaredIn : types = prelude ++ declared.map (·.1)
   ordered : TypeDecl.Ordered types
+  /-- Each declaration's key for type text, built once per run. -/
+  keys : Array DeclKey
+  keys_eq : keys = TypeText.declKeys types
   ok : defs.All (Ty.Ok types true)
   sites : defs.siteNames.Nodup
+
+theorem Program.keys_size {rootTy : Ty} (p : Program rootTy) : p.keys.size = p.types.length := by
+  rw [p.keys_eq, TypeText.size_declKeys]
 
 end Tazuna.Ir

@@ -3,6 +3,8 @@ import Tazuna.Smt.DecodeTotal
 
 namespace Tazuna.Smt
 
+variable {ks : Array Ir.DeclKey}
+
 open Tazuna.Ir
 
 variable {tb : Nat}
@@ -957,14 +959,14 @@ end
 
 theorem deadlineQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services)
     {deadline : DeadlineV Nat v.data v.event} (hr : deadline ∈ v.deadlines)
-    (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v)) {n : Nat}
-    (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) :
-    Sound c.T.length (fun _ => True) (deadlineQuestions (Layout.ofService v bnd) senv deadline inp a) := by
-  have h := serviceGot_ofService (bnd := bnd) hv
+    (senv : ServiceEnv (Layout.ofService ks v bnd) c.P v (shapes v)) {n : Nat}
+    (inp : SymInput (Layout.ofService ks v bnd) v (shapes v) n) (a : StepAsk (Layout.ofService ks v bnd) v inp.stepKind) :
+    Sound c.T.length (fun _ => True) (deadlineQuestions (Layout.ofService ks v bnd) senv deadline inp a) := by
+  have h := serviceGot_ofService (ks := ks) (bnd := bnd) hv
   have chk := c.checked v hv
   have hev := avail_of_got h.event
   have hdata := avail_of_got h.data
-  have hopt : Avail c.T.length (Layout.ofService v bnd) (Ty.option (.point .ms)) :=
+  have hopt : Avail c.T.length (Layout.ofService ks v bnd) (Ty.option (.point .ms)) :=
     avail_use v (useTys_within hv) (by simp [useTys])
   obtain ⟨-, -, -, -, ⟨hee, hep⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hreach := chk.reach.deadlines deadline hr

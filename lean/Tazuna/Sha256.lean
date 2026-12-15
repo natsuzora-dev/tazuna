@@ -57,9 +57,9 @@ def tail (b : ByteArray) (off : Nat) : ByteArray := Id.run do
     t := t.push (UInt8.ofNat (bits >>> (8 * (7 - i))))
   return t
 
-def hexDigit (n : UInt32) : Char := Char.ofNat (if n < 10 then 48 + n.toNat else 87 + n.toNat)
+def hexDigits : Vector Char 16 := #v['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
 
-def hex (b : ByteArray) : String := Id.run do
+def digest (b : ByteArray) : Vector UInt32 8 := Id.run do
   let full := b.size / 64
   let mut h := init
   for hi : i in [0:full] do
@@ -69,11 +69,20 @@ def hex (b : ByteArray) : String := Id.run do
   for hi : i in [0:t.size / 64] do
     have : i < t.size / 64 := hi.upper
     h := compress h t (64 * i) (by omega)
-  let mut s := ""
-  for x in h.toArray do
-    for i in [0:8] do
-      s := s.push (hexDigit ((x >>> (4 * (7 - i).toUInt32)) &&& 0xf))
-  return s
+  return h
+
+/-- A word's 8 hex digits, the most significant first. -/
+def wordHex (x : UInt32) : List Char :=
+  (List.range 8).map fun i => hexDigits[(x >>> (4 * (7 - i).toUInt32)).toNat % 16]'(Nat.mod_lt _ (by decide))
+
+def hex (b : ByteArray) : String := String.ofList ((digest b).toList.flatMap wordHex)
+
+/-- A digest's text has no space, so a text can take it as one word. -/
+theorem space_not_mem_hex (b : ByteArray) : ' ' ∉ (hex b).toList := by
+  simp only [hex, String.toList_ofList, List.mem_flatMap, wordHex, List.mem_map, not_exists, not_and]
+  intro _ _ _ _ h
+  have hd : ∀ i : Fin 16, hexDigits[i] ≠ ' ' := by decide
+  exact hd ⟨_, Nat.mod_lt _ (by decide)⟩ h
 
 -- The FIPS 180-4 examples; the 56-byte one makes the padding take a block of its own. Then messages of several
 -- blocks: one block exactly, whose padding is a block of its own; 112 bytes, two blocks before the padding's; and the
