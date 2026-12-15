@@ -477,7 +477,7 @@ theorem encodeDecide_sound {shs : List (PendingShape v.event)} (h : ServiceGot t
     {ctx : Code L (side.commandContext v.data x.payload)} (hctx : CodeOk tb L P ds H _ ctx) (data : Term (L.sort v.data)) (now : Term .int)
     (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) :
     Sound tb (fun _ => True) (encodeDecide L v shs senv x cc D A apply ctx now data xs n q) := by
-  unfold encodeDecide
+  unfold encodeDecide encodeDecideWith
   refine sound_bind (apply_sound hdec ⟨hctx, trivial⟩
     (avail_result h.prelude (avail_of_got h.events) hx.rejection D)) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h senv happ _ _ _ _ _ _) fun _ _ => ?_

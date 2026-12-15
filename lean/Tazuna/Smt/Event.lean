@@ -59,18 +59,19 @@ section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
 def encodeEventWith (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (finish : FinishFn L v shs)
-    (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
+    (events : EventsFn L v shs) (finish : FinishFn L v shs)
+    {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
     (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← encodeEvents L v shs senv fin.apply S.now [(.bool true, et, ())] S.data S.machines S.nextId (.int 0)
+  let (o, c) ← events S.now [(.bool true, et, ())] S.data S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← finish S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
 def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
     (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) :=
-  encodeEventWith L P v shs senv (encodeFinish L P live v shs senv fin.apply fin.invariants) fin w S value
+  encodeEventWith L P v shs senv (encodeEvents L v shs senv fin.apply)
+    (encodeFinish L P live v shs senv fin.apply fin.invariants) w S value
 
 end
 

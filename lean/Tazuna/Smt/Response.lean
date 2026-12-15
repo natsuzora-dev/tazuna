@@ -215,7 +215,7 @@ theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty)
 
 def encodeResponseWith (P : List AnySite) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
-    (senv : ServiceEnv L P v shs) (finish : FinishFn L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
+    (senv : ServiceEnv L P v shs) (events : EventsFn L v shs) (finish : FinishFn L v shs) (j : Fin senv.nT) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v shs)) := do
   let PE : Found L (pendingEntry shs) := ⟨senv.dP, senv.nP, senv.hPE⟩
   let de := PE.d
@@ -227,7 +227,7 @@ def encodeResponseWith (P : List AnySite) (shs : List (PendingShape v.event)) (k
   let vc := Code.ofSorted (responseTy sh.result sh.rejection) value (responseTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnResponse L senv.events sh.onResponse σa vc
   let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
-  let (o, c4) ← encodeEvents L v shs senv fin.apply S.now evs S.data S.machines S.nextId (.int 0)
+  let (o, c4) ← events S.now evs S.data S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← finish S.now S.fresh (slotsTerm (L.dtOf (pendingTable shs)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
   pure ⟨⟨hit, holds, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite holds (andT c4 cf) tt)))) tt⟩
@@ -236,7 +236,8 @@ def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List 
     (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v shs)) :=
-  encodeResponseWith L P shs k sh hm hsh senv (encodeFinish L P live v shs senv fin.apply fin.invariants) j fin S to value
+  encodeResponseWith L P shs k sh hm hsh senv (encodeEvents L v shs senv fin.apply)
+    (encodeFinish L P live v shs senv fin.apply fin.invariants) j S to value
 
 end
 

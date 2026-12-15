@@ -42,6 +42,12 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     pure (⟨o.data, o.tables, o.nextId, gatePending f (news ++ rnews) ++ o.news, gateOwns f (oS ++ rown) ++ o.owns,
       o.queued, (f, y, ()) :: o.events⟩, andT (.ite f (andT ca (andT cm cr)) tt) c)
 
+/-- What a step makes of its events, slot by slot from the data, tables, next id and queue before them
+(`encodeEvents`). -/
+abbrev EventsFn (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : Type :=
+  Term .int → List (Slot [L.sort v.event]) → Term (L.sort v.data) → PerMachine (fun m => Term (L.sort m.table)) v.machines →
+    Term .int → Term .int → Except EncodeGap (EventsOut L v shs × Term .bool)
+
 def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : StructureFreeSite Γ (Ty.fn [t] (.list e)))
     (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Slot [L.sort e]) × Term .bool × Term .bool) := do
   let (oa, c1) ← site.code L σ
