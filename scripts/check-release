@@ -62,10 +62,11 @@ tag_format=$(git show "$tag:lean/Tazuna/Trace/Run.lean" 2>/dev/null | format_of 
 [ -n "$tag_format" ] || exit 0
 [ "$format" -ge "$tag_format" ] || fail "formatVersion is $format, less than $tag's $tag_format."
 if [ "$format" = "$tag_format" ]; then
-  # Only the table is the format; the prose around it may change.
+  # Only the table is the format; the prose around it may change. The cases' stdout is verify's lines, whose shape the
+  # line surface already holds; the cases' exit keeps every one passing.
   table() { sed -n '/^<!-- gen-dsl: line kinds -->$/,/^<!-- gen-dsl: end -->$/p'; }
   [ "$(git show "$tag:docs/traces.md" | table)" = "$(table <docs/traces.md)" ] &&
     { ! git cat-file -e "$tag:test/trace-format/$format" 2>/dev/null ||
-      git diff --quiet "$tag" -- "test/trace-format/$format"; } ||
+      git diff --quiet "$tag" -- "test/trace-format/$format" ":!test/trace-format/$format/stdout"; } ||
     fail "the trace table or test/trace-format/$format changed since $tag, so formatVersion must be more than $format."
 fi
