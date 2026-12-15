@@ -32,6 +32,7 @@ inductive Assumed where
   | timerLate (machine : String) (ms : Int)
   | timerUnbounded (machine : String)
   | invariantTaken (machine : Option String) (rule : String)
+  | inputsAllRecorded
   | inputsOneAtATime
   | timeOnClockLines
   | stateDurable
@@ -42,7 +43,7 @@ deriving DecidableEq
 def Assumed.checkedBy : Assumed → CheckedBy
   | .run .idsShownBeforeUse | .timerLate .. | .timerUnbounded _ => .verify
   | .run .stepsTaken | .run .stepsBeforeLastTaken | .run .lastStepTaken | .invariantTaken .. => .semantics
-  | .inputsOneAtATime | .timeOnClockLines | .stateDurable => .recorder
+  | .inputsAllRecorded | .inputsOneAtATime | .timeOnClockLines | .stateDurable => .recorder
   | .stepsWithinBounds _ => .unchecked
 
 ctor_tags Assumed
@@ -52,7 +53,7 @@ def Assumed.key : Assumed → Nat × Nat × String × String
   | .timerLate m _ | .timerUnbounded m => (1, 0, m, "")
   | .invariantTaken none r => (2, 0, "", r)
   | .invariantTaken (some m) r => (2, 0, m, r)
-  | a@.inputsOneAtATime | a@.timeOnClockLines | a@.stateDurable => (3, a.ctorIdx, "", "")
+  | a@.inputsAllRecorded | a@.inputsOneAtATime | a@.timeOnClockLines | a@.stateDurable => (3, a.ctorIdx, "", "")
   | .stepsWithinBounds _ => (4, 0, "", "")
 
 /-- What the assumption asks of a run from `s` on `xs`, as a verdict's theorem takes it. A run assumption asks its own;
@@ -63,12 +64,13 @@ hypothesis of its own (`Answered.within_fault`). -/
 def Assumed.Holds {v : ServiceV} [Runnable v] : Assumed → State v → List (Input v) → Prop
   | .run a => a.Holds
   | .timerLate .. | .timerUnbounded _ | .invariantTaken .. => fun _ _ => True
-  | .inputsOneAtATime | .timeOnClockLines | .stateDurable | .stepsWithinBounds _ => fun _ _ => True
+  | .inputsAllRecorded | .inputsOneAtATime | .timeOnClockLines | .stateDurable | .stepsWithinBounds _ =>
+    fun _ _ => True
 
 /-- What a verify line on the implementation's trace assumes: the recorder's duties (docs/traces.md), which make the trace
 the implementation's run. No theorem takes them, as Lean has no model of the implementation; `replayAt_iff` speaks of
 the trace alone. -/
-def verifyAssumes : List Assumed := [.inputsOneAtATime, .timeOnClockLines, .stateDurable]
+def verifyAssumes : List Assumed := [.inputsAllRecorded, .inputsOneAtATime, .timeOnClockLines, .stateDurable]
 
 def _root_.Tazuna.Ir.ServiceV.timerAssumptions (v : ServiceV) : List Assumed :=
   v.machines.filterMap fun m => m.timers.map fun t => match t.lateness with

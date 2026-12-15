@@ -3,6 +3,12 @@
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.7.2/README.md#versions) says what a version may break.
 
+## [Unreleased]
+
+### Added
+
+- `Verify.passed` and `Verify.differs` lines list `inputsAllRecorded` in `assumes`: the trace records every input the implementation received, none dropped, in the order received.
+
 ## [0.7.2] - 2026-12-15
 
 ### Changed

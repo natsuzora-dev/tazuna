@@ -63,7 +63,7 @@ gleam run -m tazuna -- verify todo_spec examples/handwritten --model model
 The example passes:
 
 ```json
-{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"examples/handwritten/reminder.jsonl"}
+{"assumes":[{"checkedBy":"recorder","tag":"inputsAllRecorded"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"examples/handwritten/reminder.jsonl"}
 ```
 
 Keep examples you write in a directory of `examples/` other than `examples/generated/`, which tazuna owns.
@@ -145,7 +145,7 @@ The command exits 0, so no target is violated or undecided.
    Every trace passes:
 
    ```json
-   {"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"traces/outputs/command.add/accepted.jsonl"}
+   {"assumes":[{"checkedBy":"recorder","tag":"inputsAllRecorded"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"traces/outputs/command.add/accepted.jsonl"}
    ```
 
 <!-- scripts/check-breaks applies the break's patch and holds the text between these comments to what verify prints. -->
@@ -155,7 +155,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 In this line, the spec gives `Reminded` and a mail request for the timer line, and the implementation wrote nothing:
 
 ```json
-{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"Buy milk\"}}}"],"kind":"Verify.differs","line":6,"trace":"traces/outputs/request.mailer.send.jsonl"}
+{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsAllRecorded"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"Buy milk\"}}}"],"kind":"Verify.differs","line":6,"trace":"traces/outputs/request.mailer.send.jsonl"}
 ```
 <!-- /break -->
 

@@ -116,7 +116,8 @@ The entries are sorted in the order of the table below, timer entries by `machin
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after it is due. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer once it is due, however late. `verify` reports a timer line that names a timer not yet due. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
-| `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
+| `inputsAllRecorded` | | `recorder` | The trace has an `in` line for every input the implementation received, none dropped, in the order received. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
+| `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. |
 | `timeOnClockLines` | | `recorder` | Time moves only on clock lines, and a timer fires only on its timer line. |
 | `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
 | `stepsWithinBounds` | `cause` | `unchecked` | No step of the run goes past the model's bounds, which `prove` did not show: a step can (`pastBounds`), or the solver gave no answer (`noAnswer`). The line speaks only of runs within the bounds. |

@@ -45,8 +45,9 @@ Some parts of the app have no counterpart in the spec, and the mapping leaves th
 Each input to the service is an `in` line, and its response, the events it publishes, and the requests it sends out are that input's `out` lines.
 [Traces](../../../docs/traces.md) is the reference for the lines.
 
-The recorder keeps each of the three assumptions that [What a recorder must keep](../../../docs/traces.md#what-a-recorder-must-keep) lists:
+The recorder keeps each of the four assumptions that [What a recorder must keep](../../../docs/traces.md#what-a-recorder-must-keep) lists:
 
+- `inputsAllRecorded`: the recorder wraps each way an input reaches a service (its mapped routes, the gateway's webhook, the relay's deliveries, and the scheduler's wake-ups and jobs) and writes the input's `in` line before the service takes it.
 - `inputsOneAtATime`: the app takes inputs concurrently, so the recorder lets one input at a time into each service.
 - `timeOnClockLines`: the recorder writes a clock line with how far the services' `Clock` moved since the last one.
 - `stateDurable`: a recorded shop keeps its in-memory databases for the whole run, with no restart.

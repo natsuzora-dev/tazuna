@@ -70,7 +70,7 @@ npm run verify:e2e
 Every trace passes:
 
 ```json
-{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/examples/generated/payments/outputs/event.RefundCompleted.jsonl"}
+{"assumes":[{"checkedBy":"recorder","tag":"inputsAllRecorded"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/examples/generated/payments/outputs/event.RefundCompleted.jsonl"}
 ```
 
 Each of the four sections below applies one patch beside this page, two to the spec and two to the implementation, and shows a line that the same commands then print.
@@ -192,7 +192,7 @@ The edit replaces that line with `return;`, so the payment keeps the late charge
 Three pair traces fail, among them the one that cancels the order while its charge is at the gateway:
 
 ```json
-{"actual":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}","{\"out\":\"event\",\"value\":{\"RefundStarted\":{\"amount\":1,\"order\":\"0\",\"transaction\":\"\"}}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"Refund\":{\"amount\":1,\"transaction\":\"\"}}}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsAllRecorded"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}","{\"out\":\"event\",\"value\":{\"RefundStarted\":{\"amount\":1,\"order\":\"0\",\"transaction\":\"\"}}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"Refund\":{\"amount\":1,\"transaction\":\"\"}}}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl"}
 ```
 
 Read the line from `expected` and `actual`:
@@ -222,7 +222,7 @@ Only `examples/generated/inventory/pairs/command.restock_product/event.orders.or
 `verify` prints this line for it:
 
 ```json
-{"actual":["{\"out\":\"event\",\"value\":{\"StockHoldFailed\":{\"order\":\"0\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"StockHeld\":{\"lines\":[{\"Line\":{\"quantity\":1,\"sku\":\"MUG\"}}],\"order\":\"0\"}}}"],"kind":"Verify.differs","line":5,"trace":"../web/traces/examples/generated/inventory/pairs/command.restock_product/event.orders.order_events.OrderOpened.jsonl"}
+{"actual":["{\"out\":\"event\",\"value\":{\"StockHoldFailed\":{\"order\":\"0\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsAllRecorded"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"StockHeld\":{\"lines\":[{\"Line\":{\"quantity\":1,\"sku\":\"MUG\"}}],\"order\":\"0\"}}}"],"kind":"Verify.differs","line":5,"trace":"../web/traces/examples/generated/inventory/pairs/command.restock_product/event.orders.order_events.OrderOpened.jsonl"}
 ```
 
 Read the line from `expected` and `actual`:
