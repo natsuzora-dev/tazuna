@@ -431,7 +431,10 @@ def Acc.applied (a : Acc v) (ev : v.event.den0) : Acc v :=
   { a with state := (react a.state ev).1, events := a.events ++ [ev] }
 
 def applyEvents [Runnable v] (a : Acc v) (events : List v.event.den0) : Acc v :=
-  events.foldl (fun a ev => start (a.applied ev) (react a.state ev).2 (Runnable.react a.state ev)) a
+  events.foldl (fun a ev =>
+    -- `a.applied ev` written out, so the compiled step reacts once and takes both the state and the requests from it.
+    let r := react a.state ev
+    start { a with state := r.1, events := a.events ++ [ev] } r.2 (Runnable.react a.state ev)) a
 
 @[simp] theorem applyEvents_nil [Runnable v] (a : Acc v) : applyEvents a [] = a := rfl
 
