@@ -17,10 +17,11 @@ format=$(format_of <lean/Tazuna/Trace/Run.lean)
 # The tree is in one of three states. Between releases it keeps the released version, whose tag is behind HEAD, and an
 # empty engine pin, so a launcher built from it never runs a release's engine on IR this converter writes. The release
 # commit names the next version, before and after its tag, with the pin still empty, and is compared with the release
-# before it. The pin commit is the tag plus the pin of its release's assets.
+# before it. The pin commit is the tag plus the pin of its release's assets. The state is read from the tree, not from
+# HEAD: while the pin commit is being made, HEAD is still the tag.
 pin=gleam/src/tazuna/internal/engine_pin.gleam
 latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) || latest=
-if [ "$latest" != "v$version" ] || [ "$(git rev-parse HEAD)" = "$(git rev-parse "$latest^{commit}")" ]; then
+if [ "$latest" != "v$version" ] || { scripts/engine-pin | cmp -s - "$pin" && git diff --quiet "$latest" --; }; then
   state=release
   scripts/engine-pin | cmp -s - "$pin" || fail "$pin pins a release's engine, but this is the release commit of \
 $version, whose release has no assets yet. Run: scripts/engine-pin >$pin"

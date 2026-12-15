@@ -1,7 +1,8 @@
 #!/bin/sh
 # The owner's step of a release after committing the draft's engine_pin.gleam on top of the tag and publishing the
 # draft, and before emptying the pin again: runs gleam publish only if the package is the tagged tree plus the release's
-# pin. It fails unless the working tree is clean, HEAD differs from the tag v<version> in the pin alone,
+# pin. It fails unless the working tree is clean, HEAD differs from the tag v<version> under gleam/ and lean/, which
+# the package and the engine are built from, in the pin alone,
 # scripts/check-pin passes, and the tarball gleam would upload holds files git tracks at HEAD, byte for byte, and among
 # them every source file.
 # Usage: scripts/publish
@@ -11,8 +12,9 @@ version=$(scripts/toolchain version)
 tag=v$version
 pin=gleam/src/tazuna/internal/engine_pin.gleam
 [ -z "$(git status --porcelain)" ] || { echo "publish: the working tree has changes; commit or remove them"; exit 1; }
-changed=$(git diff --name-only "$tag" HEAD)
-[ "$changed" = "$pin" ] || { echo "publish: HEAD must differ from $tag in $pin alone, but differs in: ${changed:-nothing}"; exit 1; }
+changed=$(git diff --name-only "$tag" HEAD -- gleam lean)
+[ "$changed" = "$pin" ] ||
+  { echo "publish: under gleam/ and lean/, HEAD must differ from $tag in $pin alone, but differs in: ${changed:-nothing}"; exit 1; }
 scripts/check-pin
 
 work=$(mktemp -d)
