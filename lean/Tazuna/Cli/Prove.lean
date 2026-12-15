@@ -1123,48 +1123,49 @@ theorem QName.words_inj {a b : QName} (h : a.words = b.words) : a = b := by
   rcases a with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;>
     rcases b with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;> simp_all [QName.words]
 
-def askBatch {α : Type} (solver : Solver) (inputs : List String) (name : QName) (script : Script)
-    (read : Smt.Answer → Except String α) : Batch (Except String α) :=
-  Batch.one (do return read (← solver.ask (directKey inputs name.words) script))
+def askOne {α : Type} (inputs : List String) (name : QName) (script : Script)
+    (read : Smt.Answer → Except String α) : Asks (Except String α) :=
+  read <$> Asks.one [(directKey inputs name.words, Thunk.pure (some script))]
 
-/-- The jobs that ask the service's questions, at its place, and what their answers make together. -/
-def readService (solver : Solver) (inputs : List String) {c : CheckedSpec} (sv : CheckedService c)
+/-- The service's questions, at its place, and what their answers make together. -/
+def readService (inputs : List String) {c : CheckedSpec} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
-    Batch (Except String (ServiceRead sv sc.o)) :=
+    Asks (Except String (ServiceRead sv sc.o)) :=
   let si := sv.place
   let o := sc.o
   let sa := sc.asked
   let chk := c.checked sv.v sv.mem
   let cell (ka : KindAsked sv) (i : Nat) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) :
-      Batch (Except String {p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q' // p.1 = id q}) :=
+      Asks (Except String {p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q' // p.1 = id q}) :=
     if hk : ka.kept o q then
       if solverAsks q then
-        (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askBatch solver inputs (.kind si ka.index i) q.script
+        (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askOne inputs (.kind si ka.index i) q.script
           (stepAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree ka.step q)
       else pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
     else pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
-  let kinds := Batch.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka =>
+  let kinds := Asks.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka =>
     (fun e => e.map fun ⟨cs, h⟩ => ⟨{ toKindAsked := ka, cells := cs, aligned := by simpa using h }, rfl⟩) <$>
-      Batch.each (fun (p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q') => p.1) id
+      Asks.each (fun (p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q') => p.1) id
         (cell ka) ka.qs.1.2) sa.kinds
-  let deadlines := Batch.each (fun (rk : DeadlineKindsRead sv o) => rk.deadline) (fun (rk : DeadlineKinds sv) => rk.deadline) (fun j rk =>
-    let asks := Batch.each (fun (rr : DeadlineRead sv o rk.deadline) => rr.inp) (fun (ra : DeadlineAsked rk.deadline) => ra.inp)
+  let deadlines := Asks.each (fun (rk : DeadlineKindsRead sv o) => rk.deadline) (fun (rk : DeadlineKinds sv) => rk.deadline) (fun j rk =>
+    let asks := Asks.each (fun (rr : DeadlineRead sv o rk.deadline) => rr.inp) (fun (ra : DeadlineAsked rk.deadline) => ra.inp)
       (fun _ ra =>
       if hk : ra.kept o then
-        let b := askBatch solver inputs (.deadline si j ra.index false) ra.qs.1.1.script (questionAnswerOf fun _ => .ok (.model ()))
-        let t := askBatch solver inputs (.deadline si j ra.index true) ra.qs.1.2.script
+        let b := askOne inputs (.deadline si j ra.index false) ra.qs.1.1.script (questionAnswerOf fun _ => .ok (.model ()))
+        let t := askOne inputs (.deadline si j ra.index true) ra.qs.1.2.script
           (deadlineAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree rk.deadline ra.step ra.inp)
         (fun b t => do pure ⟨{ toDeadlineAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
       else pure (.ok ⟨{ toDeadlineAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
     (fun e => e.map fun ⟨as, h⟩ => ⟨{ deadline := rk.deadline, asks := as, inputs := h.trans rk.inputs }, rfl⟩) <$>
       asks) sa.deadlines
-  let behaviors := Batch.each (fun (br : BehaviorRead sv) => br.ask) id (fun b ba => match ba with
+  let behaviors := Asks.each (fun (br : BehaviorRead sv) => br.ask) id (fun b ba => match ba with
     | .unasked g => pure (.ok ⟨⟨.unasked g, ()⟩, rfl⟩)
     | .asked sh =>
       let asks := sh.asks.zipIdx.map fun (⟨inp, _, a⟩, k) =>
-        ((QName.shows si b k).words, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)
-      (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> Batch.one (do
-        return (← answerAll solver inputs asks).bind (questionAnswerOf fun _ => .ok (.model ())))) sa.behaviors
+        (directKey inputs (QName.shows si b k).words,
+          Thunk.mk fun _ => (showsAsk sv.L sh.target c.P inp a.1).map (·.script))
+      (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> (questionAnswerOf fun _ => .ok (.model ())) <$>
+        Asks.one asks) sa.behaviors
   (fun ks rs bs => do
     let ⟨ks, hk⟩ ← ks
     let ⟨rs, hr⟩ ← rs
@@ -1197,12 +1198,12 @@ def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
         nothing: a key reads as <service>/<target>, as a line's `id` prints it{such}")
       return none
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.root, r.name]
-  -- Each service's questions as jobs, each keeping its answer in the place of its question, keyed by that place.
-  let mut asked : Batch (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
+  -- Each service's questions, each keeping its answer in the place of its question, keyed by that place.
+  let mut asked : Asks (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (ServiceRead s.1 s.2.o))) := pure #[]
   for ⟨sv, sc⟩ in scopes do
-    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService solver inputs sv sc
-  let some results ← runAll solver opts.jobs asked | return none
+    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService inputs sv sc
+  let some results ← asked.run solver opts.jobs | return none
   let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) × ServiceRead s.1 s.2.o) := #[]
   for ⟨scope, rd⟩ in results do
     match rd with

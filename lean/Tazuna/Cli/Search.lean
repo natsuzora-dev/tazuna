@@ -247,7 +247,7 @@ def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceE
     IO (Except String (List Bool)) := do
   let ts ← xs.zipIdx.mapM fun (e, k) => IO.asTask (prio := .dedicated) do
     allUnsat solver inputs
-      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
+      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)).script)]
   return (← waitAll ts).mapM id
 
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
@@ -334,7 +334,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
                 if a || goal.isFalse then return none
                 some <$> IO.asTask (prio := .dedicated) do
                   allUnsat solver inputs
-                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal))]
+                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal).script)]
               let mut brk : Array Bool := #[]
               for t in ts do
                 match t with

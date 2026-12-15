@@ -25,8 +25,110 @@ def Pool.start {α : Type} (p : Pool) (run : IO α) : BaseIO (Task (Except IO.Er
       run
     finally p.permits.release) permit.result!
 
+/-- Waits until `done` holds, and says whether it did. Where a question ran past the solver's safety net it is false:
+then no job starts after it, and the `System.error` line that says so is printed. -/
+def awaitPool (solver : Solver) (done : IO Bool) : CliM Bool := do
+  while !(← done) && !(← solver.overran.get) do
+    IO.sleep 20
+  if ← solver.overran.get then
+    solver.drain
+    emit (LineOf.systemError overranMessage)
+    return false
+  return true
+
+/-- Questions asked in order, as they stand: decided by the first that has a model or does not read, with no question
+after it asked; else open, with the first that has no answer (unknown, or a model Lean cannot read). -/
+inductive Firsts where
+  | decided (a : Smt.Answer)
+  | open (first? : Option Smt.Answer)
+
+def Firsts.add : Firsts → Smt.Answer → Firsts
+  | .decided a, _ => .decided a
+  | .open o, .unsat => .open o
+  | .open _, .sat vs => .decided (.sat vs)
+  | .open _, .failed out => .decided (.failed out)
+  | .open o, a => .open (o <|> some a)
+
+/-- What the questions came to together: the answer that decided; else the first with no answer; else unsat. -/
+def Firsts.answer : Firsts → Smt.Answer
+  | .decided a | .open (some a) => a
+  | .open none => .unsat
+
+/-- A question: its direct cache key, and its script, none where it has none, which counts as unsat. -/
+abbrev Asked := String × Thunk (Option Script)
+
+def cachedAnswer (solver : Solver) (key : String) : IO (Option Smt.Answer) := do
+  let some (a, t) ← solver.cached key | return none
+  solver.count t
+  return some a
+
+/-- The questions' answers the cache holds, taken in order from where `f` stands up to the first question it does not
+hold and that has a script; that question and those after it are left, with their scripts made. -/
+def cachedFirsts (solver : Solver) : List Asked → Firsts → IO (Firsts × List (String × Option Script))
+  | [], f => pure (f, [])
+  | _, .decided a => pure (.decided a, [])
+  | qs@((key, q) :: rest), f => do
+    match ← cachedAnswer solver key with
+    | some a => cachedFirsts solver rest (f.add a)
+    | none => match q.get with
+      | none => cachedFirsts solver rest f
+      | some _ => pure (f, qs.map fun (k, q) => (k, q.get))
+
+/-- Asks the questions in order from where `f` stands, each from the cache where it holds the answer. -/
+def askFirsts (solver : Solver) : List (String × Option Script) → Firsts → IO Smt.Answer
+  | [], f => pure f.answer
+  | _, .decided a => pure a
+  | (key, s) :: rest, f => do
+    let a? ← match ← cachedAnswer solver key with
+      | some a => pure (some a)
+      | none => s.mapM (solver.ask key)
+    askFirsts solver rest (a?.elim f f.add)
+
+/-- Lists of questions, each asked in order (`askFirsts`), and what their answers make together. `Asks.run` takes the
+cached answers, makes the scripts and reads the answers on its own thread, so a pool thread gets only keys, scripts and
+answers and reaches no IR value: Lean's runtime marks all that a task reaches as shared between threads, and every
+later reference count change on a marked value takes a slow path, which explore, run after prove on the same IR,
+would pay. -/
+structure Asks (α : Type) where
+  qs : Array (List Asked)
+  read : Vector Smt.Answer qs.size → α
+
+instance : Applicative Asks where
+  pure a := ⟨#[], fun _ => a⟩
+  map f x := ⟨x.qs, f ∘ x.read⟩
+  seq f x :=
+    let x := x ()
+    ⟨f.qs ++ x.qs, fun v =>
+      f.read ((v.take f.qs.size).cast (by simp only [Array.size_append]; omega))
+        (x.read ((v.drop f.qs.size).cast (by simp only [Array.size_append]; omega)))⟩
+
+def Asks.one (qs : List Asked) : Asks Smt.Answer := ⟨#[qs], fun v => v[0]⟩
+
+/-- One `Asks` per item of `xs`, made with the item's place from `start`: their results make a list in the items'
+order, each read as the item it was made for (`g y = k x`), so the list is the items' by type. -/
+def Asks.each {α β γ ε : Type} (g : β → γ) (k : α → γ)
+    (f : Nat → (x : α) → Asks (Except ε {y : β // g y = k x})) :
+    (xs : List α) → (start : Nat := 0) → Asks (Except ε {ys : List β // ys.map g = xs.map k})
+  | [], _ => pure (.ok ⟨[], rfl⟩)
+  | x :: xs, i =>
+    (fun e es => do
+      let ⟨y, hy⟩ ← e
+      let ⟨ys, hys⟩ ← es
+      pure ⟨y :: ys, by simp [hy, hys]⟩) <$> f i x <*> Asks.each g k f xs (i + 1)
+
+/-- Asks the questions on `jobs` workers, and gives what their answers came to; none where a question ran past the
+solver's safety net (`awaitPool`). -/
+def Asks.run {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (b : Asks α) : CliM (Option α) := do
+  let pool : Pool := ⟨← Std.Semaphore.new jobs.1, solver⟩
+  let ts ← (⟨b.qs, rfl⟩ : Vector _ b.qs.size).mapM fun qs => do
+    match ← cachedFirsts solver qs (.open none) with
+    | (f, []) => pure (Task.pure (.ok f.answer))
+    | (f, rest) => pool.start (askFirsts solver rest f)
+  unless ← awaitPool solver (ts.toArray.allM fun t => IO.hasFinished t) do return none
+  return some (b.read (← ts.mapM fun t => do IO.ofExcept (← IO.wait t)))
+
 /-- Jobs of the solver pool with what their results make together: starting the batch starts its jobs in order, and
-its task holds their results, each job's by type. -/
+its task holds their results, each job's by type. Search's jobs reach the IR (`Asks`), but search runs after explore. -/
 structure Batch (α : Type) where
   start : Pool → BaseIO (Task (Except IO.Error α))
 
@@ -45,28 +147,11 @@ that array. -/
 def Batch.all {α : Type} (js : Array (IO α)) : Batch (Array α) :=
   List.toArray <$> js.foldr (fun j b => List.cons <$> Batch.one j <*> b) (pure [])
 
-/-- One batch per item of `xs`, made with the item's place from `start`: their results make a list in the items'
-order, each read as the item it was made for (`g y = k x`), so the list is the items' by type. -/
-def Batch.each {α β γ ε : Type} (g : β → γ) (k : α → γ)
-    (f : Nat → (x : α) → Batch (Except ε {y : β // g y = k x})) :
-    (xs : List α) → (start : Nat := 0) → Batch (Except ε {ys : List β // ys.map g = xs.map k})
-  | [], _ => pure (.ok ⟨[], rfl⟩)
-  | x :: xs, i =>
-    (fun e es => do
-      let ⟨y, hy⟩ ← e
-      let ⟨ys, hys⟩ ← es
-      pure ⟨y :: ys, by simp [hy, hys]⟩) <$> f i x <*> Batch.each g k f xs (i + 1)
-
-/-- Runs the batch's jobs on `jobs` workers, and gives what they came to. None where a question ran past the solver's
-safety net: then no job starts after it, and the `System.error` line that says so is printed. -/
+/-- Runs the batch's jobs on `jobs` workers, and gives what they came to; none where a question ran past the solver's
+safety net (`awaitPool`). -/
 def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (b : Batch α) : CliM (Option α) := do
   let t ← b.start ⟨← Std.Semaphore.new jobs.1, solver⟩
-  while !(← IO.hasFinished t) && !(← solver.overran.get) do
-    IO.sleep 20
-  if ← solver.overran.get then
-    solver.drain
-    emit (LineOf.systemError overranMessage)
-    return none
+  unless ← awaitPool solver (IO.hasFinished t) do return none
   return some (← IO.ofExcept (← IO.wait t))
 
 def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
@@ -81,32 +166,12 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := d
   pool.release
   return a
 
-/-- What the questions come to together: the first that has a model, with no question after it asked; else the first
-that has no answer (unknown, or a model Lean cannot read); else unsat. A question with no script is unsat. -/
-def answerAll (solver : Solver) (inputs : List String)
-    (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Smt.Answer) :=
-  go qs none
-where
-  go : List (List String × Thunk (Option TypedScript)) → Option Smt.Answer → IO (Except String Smt.Answer)
-  | [], none => pure (.ok .unsat)
-  | [], some a => pure (.ok a)
-  | (name, q) :: rest, open? => do
-    let key := directKey inputs name
-    let answer ← match ← solver.cached key with
-      | some (a, t) =>
-        solver.count t
-        pure (some a)
-      | none => match q.get with
-        | some q => some <$> solver.ask key q.script
-        | none => pure none
-    match answer with
-    | none | some .unsat => go rest open?
-    | some (.failed out) => pure (.error (solverFailed out))
-    | some (.sat vs) => pure (.ok (.sat vs))
-    | some a => go rest (open? <|> some a)
-
-def allUnsat (solver : Solver) (inputs : List String)
-    (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Bool) :=
-  return (← answerAll solver inputs qs).map (· matches .unsat)
+/-- Whether the questions, asked in order, are all unsat. -/
+def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option Script))) :
+    IO (Except String Bool) := do
+  let (f, rest) ← cachedFirsts solver (qs.map fun (name, q) => (directKey inputs name, q)) (.open none)
+  return match ← askFirsts solver rest f with
+    | .failed out => .error (solverFailed out)
+    | a => .ok (a matches .unsat)
 
 end Tazuna.Cli
