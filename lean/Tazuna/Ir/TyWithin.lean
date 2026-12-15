@@ -273,4 +273,8 @@ theorem Ty.within_ownAfter {d i : Ty} : (Ty.ownAfter d i).within n = true ↔ d.
 
 end
 
+/-- Each declaration's fields name only declarations before it, so the declarations' meanings build in table order. -/
+def TypeDecl.Ordered (T : List TypeDecl) : Prop :=
+  ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within i = true
+
 end Tazuna.Ir

@@ -1034,7 +1034,7 @@ def appendTypes (err : TypeFiled → String → LoadError) :
     have hnd' : ((prelude ++ (user ++ [d])).map (·.name) ++ rest.map (·.name)).Nodup := by
       simpa [d, List.map_append, List.append_assoc] using hnd
     have hT' : TableOk (prelude ++ (user ++ [d])) := by
-      refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, ?_, ?_, fun d' hd' => ?_⟩
+      refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, ?_, ?_, fun d' hd' => ?_, fun j d' hj => ?_⟩
       · intro v hv f hf
         rcases hmem d' hd' with hd' | rfl
         · obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hT.fields d' hd' v hv f hf
@@ -1052,6 +1052,18 @@ def appendTypes (err : TypeFiled → String → LoadError) :
       · rcases hmem d' hd' with hd' | rfl
         · exact hT.named d' hd'
         · exact .inr (hnamed t List.mem_cons_self)
+      · rw [← List.append_assoc] at hj
+        by_cases hlt : j < (prelude ++ user).length
+        · rw [List.getElem?_append_left hlt] at hj
+          exact hT.ordered j d' hj
+        · rw [List.getElem?_append_right (by omega)] at hj
+          have hj0 : j - (prelude ++ user).length = 0 := by
+            have := (List.getElem?_eq_some_iff.1 hj).1; simp only [List.length_singleton] at this; omega
+          rw [hj0] at hj
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+          subst hj
+          obtain rfl : j = (prelude ++ user).length := by omega
+          exact fun v hv f hf => ((hvs v hv).1 f hf).1.1
     appendTypes err (user ++ [d]) hT' rest (fun t' ht' => hnamed t' (List.mem_cons_of_mem _ ht')) hnd'
 
 def userTypes (types : List TypeFiled) :
@@ -1447,7 +1459,7 @@ def loadRoot (rootTy : Ty) (p : Definitions) (root : String)
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty root rootTy hroot
   let prog : Program rootTy :=
     { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.prelude.length_le,
-      declared := pr.declared, declaredIn := pr.declaredIn,
+      declared := pr.declared, declaredIn := pr.declaredIn, ordered := pr.table.ordered,
       ok := Defs.all_mono (fun _ h => h.1) _ st.ok, sites := st.sitesNodup rfl }
   return prog
 
@@ -1459,7 +1471,7 @@ structure SpecLoad where
 
 def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
   { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root, preludeIn := s.pr.prelude.length_le,
-    declared := s.pr.declared, declaredIn := s.pr.declaredIn,
+    declared := s.pr.declared, declaredIn := s.pr.declaredIn, ordered := s.pr.table.ordered,
     ok := Defs.all_mono (fun _ h => h.1) _ s.st.ok, sites := s.st.sitesNodup rfl }
 
 def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLoad := do
@@ -1479,7 +1491,7 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
     (pl : SpecPlace) : Program modelRoot :=
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
-    root := .here, preludeIn := p.preludeIn, declared := p.declared, declaredIn := p.declaredIn,
+    root := .here, preludeIn := p.preludeIn, declared := p.declared, declaredIn := p.declaredIn, ordered := p.ordered,
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 

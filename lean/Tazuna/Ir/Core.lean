@@ -463,6 +463,7 @@ structure Program (rootTy : Ty) where
   preludeIn : PreludeIn types.length
   declared : List (TypeDecl × SpecPlace)
   declaredIn : types = prelude ++ declared.map (·.1)
+  ordered : TypeDecl.Ordered types
   ok : defs.All (Ty.Ok types true)
   sites : defs.siteNames.Nodup
 

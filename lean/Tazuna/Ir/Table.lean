@@ -25,6 +25,7 @@ structure TableOk (T : List TypeDecl) : Prop where
   names : (T.map (·.name)).Nodup
   named : ∀ d ∈ T, d ∈ prelude ∨
     (Elab.qualifiedName d.name = true ∧ Elab.ownedByTazuna d.name = false ∧ Elab.builtinName d.name = false)
+  ordered : TypeDecl.Ordered T
 
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
@@ -32,8 +33,16 @@ theorem prelude_table : TableOk prelude := by
         (f.ty.adtsOk (labelIn prelude) && (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree)))))) = true := by decide
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
+  have hb : (List.range prelude.length).all (fun i => match prelude[i]? with
+      | some d => d.variants.all fun v => v.fields.all fun f => f.ty.within i
+      | none => true) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
-  exact ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, rfl, by decide, fun d hd => .inl hd⟩
+  refine ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, rfl, by decide, fun d hd => .inl hd, ?_⟩
+  intro i d hi v hv f hf
+  have hlt : i < prelude.length := (List.getElem?_eq_some_iff.1 hi).1
+  have := List.all_eq_true.1 hb i (List.mem_range.2 hlt)
+  simp only [hi, List.all_eq_true] at this
+  exact this v hv f hf
 
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
     p.ty.requestsOk = true ∧ p.ty.adtsOk (labelIn prelude) = true ∧ p.ty.declOk prelude = true := by
