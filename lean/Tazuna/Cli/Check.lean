@@ -373,16 +373,20 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.UnresolvedSpec)
   | findings, names, models =>
     .error ((findings ++ names).map findingLine ++ models.map (modelFindingLine model))
 
-private def specOf (j : Trace.Wire) (root : String) : Except Refusal Ir.CheckedSpec :=
-  match Ir.Load.noSpec j root, Ir.Load.load j root with
+/-- The spec of the root module, elaborated once: check of the spec and of each model function read it. -/
+def specLoadOf (j : Trace.Wire) (root : String) : Except Refusal Ir.Load.SpecLoad :=
+  match Ir.Load.noSpec j root, Ir.Load.loadSpec j root with
   | .error e, _ => .error [invalidIrLine e]
   | .ok (some message), _ => .error [⟨_, LineOf.usageArguments message⟩]
   | .ok none, .error es => .error (es.map invalidIrLine)
-  | .ok none, .ok p =>
-    have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
-    (checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
-      (self_canon fun R => Ir.Defs.get_rel (R := R) p.defs p.root () () trivial rfl)
-      (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
+  | .ok none, .ok s => .ok s
+
+private def specOf (s : Ir.Load.SpecLoad) : Except Refusal Ir.CheckedSpec :=
+  let p := s.program
+  have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
+  (checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
+    (self_canon fun R => Ir.Defs.get_rel (R := R) p.defs p.root () () trivial rfl)
+    (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
 
 structure ModelParts where
   checked : Ir.CheckedSpec
@@ -394,10 +398,10 @@ structure ModelParts where
   /-- Each service of the spec at its scope's bounds, in the spec's order, as check built it. -/
   services : List (CheckedService checked)
 
-def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts := do
-  match Ir.Load.loadModel j root name with
+def checkModel (s : Ir.Load.SpecLoad) (name : String) : Except Refusal ModelParts := do
+  match s.model name with
   | .error es => throw (es.map invalidIrLine)
-  | .ok (_, p) =>
+  | .ok p =>
     let m : Ir.ModelV Int := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
@@ -440,18 +444,21 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
 
 structure CheckedModel extends ModelParts where
   /-- Only check builds one: its parts are what check makes of a model function of some IR. -/
-  checkBuilt : ∃ j root name, checkModel j root name = .ok toModelParts
+  checkBuilt : ∃ j root s name, specLoadOf j root = .ok s ∧ checkModel s name = .ok toModelParts
 
 /-- check of the IR text `text` of the root module `root`: the IR as JSON (`irWire`), the spec, and each model
 function of the root module by name, or the lines that refuse them. -/
 def checkRoot (root text : String) :
     Except Refusal (Trace.Wire × Ir.CheckedSpec × List (String × CheckedModel)) := do
   let j ← (irWire text).mapError fun e => [invalidIrLine e]
-  let c ← specOf j root
+  match hs : specLoadOf j root with
+  | .error lines => throw lines
+  | .ok s =>
+  let c ← specOf s
   let names ← (Ir.Load.models j root).mapError fun e => [invalidIrLine e]
   let tried : List (Except Refusal (String × CheckedModel)) := names.map fun name =>
-    match h : checkModel j root name with
-    | .ok parts => .ok (name, ⟨parts, j, root, name, h⟩)
+    match h : checkModel s name with
+    | .ok parts => .ok (name, ⟨parts, j, root, s, name, hs, h⟩)
     | .error lines => .error lines
   let models := tried.filterMap (·.toOption)
   if models.length = names.length then return (j, c, models)

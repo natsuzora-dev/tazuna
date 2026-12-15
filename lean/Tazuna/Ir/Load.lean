@@ -1473,9 +1473,6 @@ def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLo
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _ (by decide)
   return ⟨pr, st, v, module⟩
 
-def load (j : Trace.Wire) (module : String) : Except (List LoadError) (Program (.fn [] Ty.spec)) :=
-  (loadSpec j module).map (·.program)
-
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
 def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl .model []))) (pl : SpecPlace) :
@@ -1491,9 +1488,9 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 
-def loadModel (j : Trace.Wire) (module name : String) :
-    Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
-  let s ← loadSpec j module
+/-- The model function `name` of the spec's module, elaborated on top of the spec's elaboration `s`, paired with the
+spec. -/
+def SpecLoad.model (s : SpecLoad) (name : String) : Except (List LoadError) (Program modelRoot) := do
   let st0 : LoadState s.pr.c s.pr.T true s.st.defs :=
     { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names, doneAt := s.st.doneAt,
       doneTy := s.st.doneTy, sitesNodup := s.st.sitesNodup, sitesOwned := s.st.sitesOwned, doneBuilt := s.st.doneBuilt,
@@ -1501,6 +1498,6 @@ def loadModel (j : Trace.Wire) (module name : String) :
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)
   let pl ← one <| globalPlace s.pr (s.module ++ "." ++ name)
-  return (s.program, withModel s.program st.pre (Defs.all_mono (fun _ h => h.1) _ st.ok) (st.sitesNodup rfl) st.names m pl)
+  return withModel s.program st.pre (Defs.all_mono (fun _ h => h.1) _ st.ok) (st.sitesNodup rfl) st.names m pl
 
 end Tazuna.Ir.Load
