@@ -331,14 +331,14 @@ theorem fwd_encodeOwnKind (P : List AnySite) (shs : List (PendingShape v.event))
       (likes_tupleCodes _ _ _ _ _ _ _) happ data data' _ _ _ _ _ _ _ _ xs xs')
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
+theorem fwd_encodeOwnStep (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs) (K : RequestKeys L v.event)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
     (data data' : Term (L.sort v.data))
     (now now' fresh fresh' n n' q q' : Term .int) (req req' : Term (L.sort (.dsl .request [v.event])))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Fwd (fun _ _ => True) (encodeOwnStep L P live v shs senv K apply data now fresh n q req xs)
-      (encodeOwnStep L P live v shs senv K apply data' now' fresh' n' q' req' xs') := by
+      (encodeOwnStep L P live' v shs senv K apply data' now' fresh' n' q' req' xs') := by
   unfold encodeOwnStep
   refine fwd_bind (fwd_mapM (R := Eq) (R' := fun _ _ => True) (fun k k' hk => ?_) (forall2_refl (fun _ => rfl) _))
     fun _ _ _ => fwd_ok trivial
@@ -346,19 +346,19 @@ theorem fwd_encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (shs 
   exact fwd_bind (fwd_encodeOwnKind P shs senv _ happ data data' _ _ _ _ _ _ _ _ _ _ xs xs' _ _ _) fun _ _ _ =>
     fwd_ok trivial
 
-theorem fwd_encodeSettle (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
+theorem fwd_encodeSettle (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
     (dflt : Term (L.sort (.dsl .request [v.event]))) (now now' : Term .int) :
     (fuel k : Nat) → (S S' : List (OwnSlot L v.event)) → (t t' : StepTerms L v shs) →
     Fwd (fun _ _ => True)
       (encodeSettle L P live v shs senv apply dflt now fuel k S t)
-      (encodeSettle L P live v shs senv apply dflt now' fuel k S' t')
+      (encodeSettle L P live' v shs senv apply dflt now' fuel k S' t')
   | 0, _, _, _, _, _ => fwd_ok trivial
   | f + 1, k, S, S', t, t' => by
     simp only [encodeSettle]
-    refine fwd_bind (fwd_encodeOwnStep P live shs senv _ happ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-    exact fwd_bind (fwd_encodeSettle P live shs senv happ dflt now now' f (k + 1) _ _ _ _) fun _ _ _ => fwd_ok trivial
+    refine fwd_bind (fwd_encodeOwnStep P live live' shs senv _ happ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+    exact fwd_bind (fwd_encodeSettle P live live' shs senv happ dflt now now' f (k + 1) _ _ _ _) fun _ _ _ => fwd_ok trivial
 
 theorem fwd_encodeInstInvariants {d e : Ty} (m : MachineV d e) (me : MachineEnv L m)
     {inv : RulesCode L (Ty.machineContext d m.key m.state)} (hinv : RulesLike inv) (tbl tbl' : Term (L.sort m.table))
@@ -396,15 +396,15 @@ theorem fwd_instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (Machine
     exact fwd_bind_eq fun ⟨_, _⟩ hic => fwd_bind (closure_self _ hic _ _ ⟨like_ofSorted, trivial⟩)
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind (fwd_instFitsT hd ms data data') fun _ _ _ => fwd_ok trivial
 
-theorem fwd_encodeFinish (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
+theorem fwd_encodeFinish (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
     {inv : RulesCode L v.data} (hinv : RulesLike inv) (now now' fresh fresh' : Term .int)
     (pending pending' : Term (L.sort (pendingTable shs))) (o o' : EventsOut L v shs) :
     Fwd (fun _ _ => True) (encodeFinish L P live v shs senv apply inv now fresh pending o)
-      (encodeFinish L P live v shs senv apply inv now' fresh' pending' o') := by
+      (encodeFinish L P live' v shs senv apply inv now' fresh' pending' o') := by
   unfold encodeFinish
-  refine fwd_bind (fwd_encodeSettle P live shs senv happ _ now now' _ _ _ _ ⟨.bool false, o, fresh⟩
+  refine fwd_bind (fwd_encodeSettle P live live' shs senv happ _ now now' _ _ _ _ ⟨.bool false, o, fresh⟩
     ⟨.bool false, o', fresh'⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (R := fun _ _ => True) (by unfold encodePending; exact fwd_bind_same fun _ => fwd_ok trivial)
     fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
@@ -431,27 +431,39 @@ theorem queryEnv_like {d c : Ty} {q : QueryV d c} {qe : QueryEnv L q} {k : Term 
   cases pure_ok.1 h
   exact queryCode_like h1
 
-theorem fwd_encodeCommand (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
+theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true) {validates : RulesCode L i}
+    (ha : RulesLike validates) (callers : List (Term (L.sort c))) (caller caller' : Term (L.sort c))
+    (payload payload' : Term (L.sort i)) :
+    Fwd (fun _ _ => True) (encodeAdmit L hi hc validates callers caller payload)
+      (encodeAdmit L hi hc validates callers caller' payload') := by
+  unfold encodeAdmit
+  exact fwd_bind (fwd_mapM (R := Eq) (R' := fun _ _ => True) (fun _ _ hk => hk ▸ fwd_eqCode)
+    (forall2_refl (fun _ => rfl) _)) fun _ _ _ =>
+    fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+
+theorem fwd_encodeCommand (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs) (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands)
     {ce : CommandEnv L v x} (hcc : CommandLike ce.code) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
-    (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
+    (caller caller' : Term (L.sort v.caller)) (payload payload' : Term (L.sort x.payload)) :
     Fwd (fun _ _ => True) (encodeCommand L P live v shs senv x hx ce fin S caller payload)
-      (encodeCommand L P live v shs senv x hx ce fin S' caller payload) := by
+      (encodeCommand L P live' v shs senv x hx ce fin S' caller' payload') := by
   unfold encodeCommand
-  refine fwd_bind_same fun ⟨_, _⟩ => ?_
+  refine fwd_bind (fwd_encodeAdmit _ _ hcc.validates _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeDecide shs senv x hcc _ _ hfin.1 trivial _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  exact fwd_bind (fwd_encodeFinish P live shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  exact fwd_bind (fwd_encodeFinish P live live' shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
 theorem fwd_encodeQuery {c : Ty} (hct : c.termCoded = true) (q : QueryV v.data c)
     (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
     {qe : QueryEnv L q} (hqe : RulesLike qe.code.validates ∧ Like _ qe.code.resolve qe.code.resolve)
-    {shs : List (PendingShape v.event)} (S S' : SymState L v shs) (caller : Term (L.sort c))
-    (payload : Term (L.sort q.payload)) :
-    Fwd (fun _ _ => True) (encodeQuery L hct q C hq qe S caller payload) (encodeQuery L hct q C hq qe S' caller payload) := by
+    {shs : List (PendingShape v.event)} (S S' : SymState L v shs) (caller caller' : Term (L.sort c))
+    (payload payload' : Term (L.sort q.payload)) :
+    Fwd (fun _ _ => True) (encodeQuery L hct q C hq qe S caller payload)
+      (encodeQuery L hct q C hq qe S' caller' payload') := by
   unfold encodeQuery
-  exact fwd_bind_same fun ⟨_, _⟩ => fwd_bind (hqe.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+  exact fwd_bind (fwd_encodeAdmit _ _ hqe.1 _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    fwd_bind (hqe.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry entry' : Term (.dt de))
@@ -463,32 +475,34 @@ theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCode
   · exact fwd_bind (Site.code_like _ (likes_tupleCodes _ _ _ _ _ _ _)) fun ⟨_, _⟩ ⟨_, _⟩ ho =>
       fwd_bind (ho _ _ ⟨like_ofSorted, hvc, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat)
+theorem fwd_encodeResponse (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat)
     (sh : PendingShape v.event) (hm : sh ∈ shs) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
-    (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
+    (to to' : Term .int) (value value' : Term (L.sort (responseTy sh.result sh.rejection))) :
     Fwd (fun _ _ => True) (encodeResponse L P live shs k sh hm hsh senv j fin S to value)
-      (encodeResponse L P live shs k sh hm hsh senv j fin S' to value) := by
+      (encodeResponse L P live' shs k sh hm hsh senv j fin S' to' value') := by
   unfold encodeResponse
   refine fwd_bind (fwd_encodeOnResponse _ _ (likes_tupleCodes _ _ _ _ _ _ _) like_ofSorted)
     fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
   refine fwd_bind (fwd_ensuresTerm _ _ _ _ _ _ _ like_ofSorted) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeEvents shs senv hfin.1 _ _ _ _ hev _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  exact fwd_bind (fwd_encodeFinish P live shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  exact fwd_bind (fwd_encodeFinish P live live' shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
-theorem fwd_encodeEvent (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
+theorem fwd_encodeEvent (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {i : Fin v.subscriptions.length}
-    (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)) {S S' : SymState L v shs}
-    (value : Term (L.sort (v.subscriptions.get i).event)) :
-    Fwd (fun _ _ => True) (encodeEvent L P live v shs senv fin w S value) (encodeEvent L P live v shs senv fin w S' value) := by
-  unfold encodeEvent
-  refine fwd_bind_same fun ⟨_, _⟩ => ?_
-  refine fwd_bind (fwd_encodeEvents shs senv hfin.1 _ _ [(.bool true, _, ())] [(.bool true, _, ())]
+    {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} (hw : Like _ w w) {S S' : SymState L v shs}
+    (value value' : Term (L.sort (v.subscriptions.get i).event)) :
+    Fwd (fun _ _ => True) (encodeEvent L P live v shs senv fin w S value)
+      (encodeEvent L P live' v shs senv fin w S' value') := by
+  unfold encodeEvent encodeWrap
+  refine fwd_bind (R := fun _ _ => True)
+    (fwd_bind (hw _ _ ⟨like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial) fun ⟨e, _⟩ ⟨e', _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeEvents shs senv hfin.1 _ _ [(.bool true, e, ())] [(.bool true, e', ())]
     rfl _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  exact fwd_bind (fwd_encodeFinish P live shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  exact fwd_bind (fwd_encodeFinish P live live' shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
 end
@@ -525,8 +539,9 @@ theorem fwd_timersAll : (ms : List (MachineV d e)) → (mes : PerMachine (Machin
 
 theorem fwd_encodeFire (m : MachineV d e) (me : MachineEnv L m) {fx : Code L _} (hfx : Like _ fx fx)
     {St St' : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))} (hSt : St.length = St'.length)
-    (kc? : Option (Code L m.key)) (data data' : Term (L.sort d)) (now now' : Term .int) :
-    Fwd (fun _ _ => True) (encodeFire L m me fx St kc? data now) (encodeFire L m me fx St' kc? data' now') := by
+    (kc? kc?' : Option (Code L m.key)) (hkc : kc?.isSome = kc?'.isSome) (data data' : Term (L.sort d))
+    (now now' : Term .int) :
+    Fwd (fun _ _ => True) (encodeFire L m me fx St kc? data now) (encodeFire L m me fx St' kc?' data' now') := by
   unfold encodeFire
   refine fwd_bind_same fun ⟨_, _⟩ => fwd_bind (fwd_mapM (R := fun _ _ => True) (R' := fun _ _ => True)
     (fun a b _ => ?_) (forall2_true hSt)) fun _ _ _ => fwd_ok trivial
@@ -536,21 +551,30 @@ theorem fwd_encodeFire (m : MachineV d e) (me : MachineEnv L m) {fx : Code L _} 
   refine fwd_bind (R := fun _ _ => True) ?_ fun _ _ _ => fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ =>
     fwd_bind (hfx _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   unfold firesT
-  split
+  cases kc? <;> cases kc?' <;> simp only [Option.isSome_none, Option.isSome_some, reduceCtorEq] at hkc
   · exact fwd_ok trivial
   · exact fwd_bind fwd_eqCode fun _ _ _ => fwd_ok trivial
 
+theorem splitTerm_same {m : MachineV d e} {ms : List (MachineV d e)}
+    {tm tm' : Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key))}
+    (h : tm.map (·.1) = tm'.map (·.1)) :
+    (splitTerm tm).1.isSome = (splitTerm tm').1.isSome ∧ (splitTerm tm).2.map (·.1) = (splitTerm tm').2.map (·.1) := by
+  rcases tm with _ | ⟨⟨_ | j, hj⟩, k⟩ <;> rcases tm' with _ | ⟨⟨_ | j', hj'⟩, k'⟩ <;>
+    simp_all [splitTerm]
+
 theorem fwd_encodeFires : (ms : List (MachineV d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (tmss tmss' : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms) →
-    SameLens tmss tmss' → (tm : Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))) →
-    (data data' : Term (L.sort d)) → (now now' : Term .int) →
-    Fwd (fun _ _ => True) (encodeFires L ms mes tmss tm data now) (encodeFires L ms mes tmss' tm data' now')
-  | [], .nil, .nil, .nil, _, _, _, _, _, _ => fwd_ok trivial
-  | m :: ms, .cons me mes, .cons St tmss, .cons St' tmss', ⟨hl, hs⟩, tm, data, data', now, now' => by
+    SameLens tmss tmss' → (tm tm' : Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))) →
+    tm.map (·.1) = tm'.map (·.1) → (data data' : Term (L.sort d)) → (now now' : Term .int) →
+    Fwd (fun _ _ => True) (encodeFires L ms mes tmss tm data now) (encodeFires L ms mes tmss' tm' data' now')
+  | [], .nil, .nil, .nil, _, _, _, _, _, _, _, _ => fwd_ok trivial
+  | m :: ms, .cons me mes, .cons St tmss, .cons St' tmss', ⟨hl, hs⟩, tm, tm', htm, data, data', now, now' => by
     simp only [encodeFires]
+    have hsp := splitTerm_same htm
     refine fwd_bind_eq fun ⟨_, _⟩ hfx => ?_
-    exact fwd_bind (fwd_encodeFire m me (closure_self _ hfx) hl _ data data' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind (fwd_encodeFires ms mes tmss tmss' hs _ data data' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    exact fwd_bind (fwd_encodeFire m me (closure_self _ hfx) hl _ _ (by simpa using hsp.1) data data' now now')
+      fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+      fwd_bind (fwd_encodeFires ms mes tmss tmss' hs _ _ hsp.2 data data' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
         fwd_ok trivial
 
 end
@@ -558,46 +582,67 @@ end
 section
 variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
-theorem fwd_encodeClock (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
+theorem fwd_encodeClock (P : List AnySite) (live live' : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
     (time time' : Term .int)
-    (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) :
-    Fwd (fun _ _ => True) (encodeClock L P live v shs senv fin S time tm) (encodeClock L P live v shs senv fin S' time' tm) := by
+    (tm tm' : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key)))
+    (htm : tm.map (·.1) = tm'.map (·.1)) :
+    Fwd (fun _ _ => True) (encodeClock L P live v shs senv fin S time tm)
+      (encodeClock L P live' v shs senv fin S' time' tm') := by
   unfold encodeClock
   refine fwd_bind (fwd_timersAll _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ hl => ?_
-  refine fwd_bind (fwd_encodeFires _ _ _ _ hl _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeFires _ _ _ _ hl _ _ htm _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   exact fwd_bind (fwd_encodeFinish (o := ⟨S.data, _, _, _, _, _, _⟩) (o' := ⟨S'.data, _, _, _, _, _, _⟩)
-    P live shs senv hfin.1 hfin.2 _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+    P live live' shs senv hfin.1 hfin.2 _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+
+/-- The two inputs are of one input kind, at the same pending slot, and differ at most in their terms. -/
+def SymInput.Same {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → SymInput L v shs n → Prop
+  | .command i .., .command i' .. => i = i'
+  | .query i .., .query i' .. => i = i'
+  | .event i _, .event i' _ => i = i'
+  | .response k j .., .response k' j' .. => k = k' ∧ j = j'
+  | .unmatched t .., .unmatched t' .. => t = t'
+  | .clock _, .clock _ => True
+  | .timer j _, .timer j' _ => j = j'
+  | _, _ => False
+
+theorem SymInput.same_refl {shs : List (PendingShape v.event)} {n : Nat} (inp : SymInput L v shs n) : inp.Same inp := by
+  cases inp <;> simp [SymInput.Same]
 
 theorem encodeStep_like (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) {S S' : SymState L v (shapes v)}
-    (inp : SymInput L v (shapes v) senv.nT) :
-    Fwd (fun _ _ => True) (encodeStep L P v senv S inp) (encodeStep L P v senv S' inp) := by
+    {inp inp' : SymInput L v (shapes v) senv.nT} (hs : inp.Same inp') :
+    Fwd (fun _ _ => True) (encodeStep L P v senv S inp) (encodeStep L P v senv S' inp') := by
   unfold encodeStep
   refine fwd_bind_eq fun fin hfin => ?_
   have hf := serviceCode_like hfin
-  cases inp with
-  | command i caller payload =>
+  cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
+  case command.command i caller payload i' caller' payload' =>
+    obtain rfl : i = i' := hs
     refine fwd_bind_eq fun ⟨_, _⟩ hce => ?_
-    exact fwd_bind (fwd_encodeCommand P _ _ senv _ _ (commandEnv_like hce) hf caller payload) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    exact fwd_bind (fwd_encodeCommand P _ _ _ senv _ _ (commandEnv_like hce) hf _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | query i caller payload =>
+  case query.query i caller payload i' caller' payload' =>
+    obtain rfl : i = i' := hs
     refine fwd_bind_eq fun ⟨_, _⟩ hqe => ?_
-    exact fwd_bind (fwd_encodeQuery _ _ _ _ (queryEnv_like hqe) S S' caller payload) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    exact fwd_bind (fwd_encodeQuery _ _ _ _ (queryEnv_like hqe) S S' _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_ok trivial
-  | response k j to value =>
-    exact fwd_bind (fwd_encodeResponse P _ _ _ _ _ _ senv j hf to value) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  case response.response k j to value k' j' to' value' =>
+    obtain ⟨rfl, rfl⟩ := hs
+    exact fwd_bind (fwd_encodeResponse P _ _ _ _ _ _ _ senv j hf _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | unmatched t to value => exact fwd_ok trivial
-  | event i value =>
-    refine fwd_bind_same fun ⟨_, _⟩ => ?_
-    exact fwd_bind (fwd_encodeEvent P _ _ senv hf _ value) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  case unmatched.unmatched => subst hs; exact fwd_ok trivial
+  case event.event i value i' value' =>
+    obtain rfl : i = i' := hs
+    refine fwd_bind_eq fun ⟨_, _⟩ hw => ?_
+    exact fwd_bind (fwd_encodeEvent P _ _ _ senv hf (closure_self _ hw) _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | clock advance =>
-    exact fwd_bind (fwd_encodeClock P _ _ senv hf _ _ none) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  case clock.clock =>
+    exact fwd_bind (fwd_encodeClock P _ _ _ senv hf _ _ none none rfl) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | timer j key =>
-    exact fwd_bind (fwd_encodeClock P _ _ senv hf _ _ (some ⟨j, key⟩)) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  case timer.timer j key j' key' =>
+    subst hs
+    exact fwd_bind (fwd_encodeClock P _ _ _ senv hf _ _ (some ⟨j, key⟩) (some ⟨j, key'⟩) rfl) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
 
 end

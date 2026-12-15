@@ -105,31 +105,95 @@ end
 section
 variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
 
-theorem validT_like {n : Nat} (inp : SymInput L v (shapes v) n) (f f' : Term .int) {t : Term .bool}
-    (h : inp.validT L f = .ok t) : ∃ t', inp.validT L f' = .ok t' := by
-  have at_ok : ∀ (ty : Ty) (x : Term (L.sort ty)) (c : Term .bool), atomsT L (.names f) ty x = some c →
-      ∃ c', atomsT L (.names f') ty x = some c' :=
-    fun ty x c hc => Option.isSome_iff_exists.1 (atomsT_like (W := .names f) (W' := .names f') rfl ty x x (by rw [hc]; rfl))
-  cases inp
-  case command i caller payload =>
+theorem validT_like {n : Nat} {inp inp' : SymInput L v (shapes v) n} (hs : inp.Same inp') (f f' : Term .int)
+    {t : Term .bool} (h : inp.validT L f = .ok t) : ∃ t', inp'.validT L f' = .ok t' := by
+  have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)) (c : Term .bool), atomsT L (.names f) ty x = some c →
+      ∃ c', atomsT L (.names f') ty x' = some c' :=
+    fun ty x x' c hc =>
+      Option.isSome_iff_exists.1 (atomsT_like (W := .names f) (W' := .names f') rfl ty x x' (by rw [hc]; rfl))
+  cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
+  case command.command i caller payload i' caller' payload' =>
+    subst hs
     simp only [SymInput.validT] at h ⊢
     obtain ⟨c, hc, h⟩ := bind_ok.1 h
     obtain ⟨x, hx, -⟩ := bind_ok.1 h
-    obtain ⟨c', hc'⟩ := at_ok _ _ _ (need_ok.1 hc)
-    obtain ⟨x', hx'⟩ := at_ok _ _ _ (need_ok.1 hx)
+    obtain ⟨c', hc'⟩ := at_ok _ _ caller' _ (need_ok.1 hc)
+    obtain ⟨x', hx'⟩ := at_ok _ _ payload' _ (need_ok.1 hx)
     rw [hc', hx']
     exact ⟨_, rfl⟩
-  case response k j to value =>
+  case response.response k j to value k' j' to' value' =>
+    obtain ⟨rfl, rfl⟩ := hs
     simp only [SymInput.validT] at h ⊢
-    obtain ⟨c', hc'⟩ := at_ok _ _ _ (need_ok.1 h)
+    obtain ⟨c', hc'⟩ := at_ok _ _ value' _ (need_ok.1 h)
     rw [hc']
     exact ⟨_, rfl⟩
-  case event i value =>
+  case event.event i value i' value' =>
+    subst hs
     simp only [SymInput.validT] at h ⊢
-    obtain ⟨c', hc'⟩ := at_ok _ _ _ (need_ok.1 h)
+    obtain ⟨c', hc'⟩ := at_ok _ _ value' _ (need_ok.1 h)
     rw [hc']
     exact ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
+
+theorem wf_like {shs : List (PendingShape v.event)} {n : Nat} {inp inp' : SymInput L v shs n} (hs : inp.Same inp')
+    (h : (inp.wf L).isSome) : (inp'.wf L).isSome := by
+  have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)), (atomsT L .wf ty x).isSome → (atomsT L .wf ty x').isSome :=
+    fun ty x x' => atomsT_like (W := .wf) (W' := .wf) rfl ty x x'
+  cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
+  case command.command i caller payload i' caller' payload' =>
+    subst hs
+    simp only [SymInput.wf, Option.isSome_bind, Option.any_eq_true, Option.isSome_map] at h ⊢
+    obtain ⟨c, hc, hx⟩ := h
+    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 (at_ok _ caller caller' (by rw [hc]; rfl))
+    exact ⟨c', hc', at_ok _ payload payload' hx⟩
+  case query.query i caller payload i' caller' payload' =>
+    subst hs
+    simp only [SymInput.wf, Option.isSome_bind, Option.any_eq_true, Option.isSome_map] at h ⊢
+    obtain ⟨c, hc, hx⟩ := h
+    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 (at_ok _ caller caller' (by rw [hc]; rfl))
+    exact ⟨c', hc', at_ok _ payload payload' hx⟩
+  case response.response =>
+    obtain ⟨rfl, rfl⟩ := hs
+    simp only [SymInput.wf, Option.isSome_map] at h ⊢
+    exact at_ok _ _ _ h
+  case unmatched.unmatched =>
+    subst hs
+    simp only [SymInput.wf, Option.isSome_map] at h ⊢
+    exact at_ok _ _ _ h
+  case event.event => subst hs; exact at_ok _ _ _ h
+  case clock.clock => rfl
+  case timer.timer => subst hs; exact at_ok _ _ _ h
+
+theorem SymInput.tys_same {shs : List (PendingShape v.event)} {n : Nat} {inp inp' : SymInput L v shs n}
+    (hs : inp.Same inp') : inp.tys = inp'.tys := by
+  cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
+  case response.response => obtain ⟨rfl, rfl⟩ := hs; rfl
+  case clock.clock => rfl
+  all_goals subst hs; rfl
+
+theorem PickKind.inputs_same {shs : List (PendingShape v.event)} {n : Nat} {r : Bool} {k : PickKind v}
+    {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n r) (b b' : Nat) : (f b).Same (f b') := by
+  cases k <;> simp only [PickKind.inputs, List.mem_singleton] at hf
+  case response =>
+    split at hf
+    · obtain ⟨_, -, hf⟩ := List.mem_flatMap.1 hf
+      obtain ⟨_, -, rfl⟩ := List.mem_map.1 hf
+      exact ⟨rfl, rfl⟩
+    · cases hf
+  case timer =>
+    split at hf
+    · rw [List.mem_singleton] at hf; subst hf; exact rfl
+    · cases hf
+  all_goals subst hf; first | exact rfl | trivial
+
+theorem PickKind.inputs_mono {shs : List (PendingShape v.event)} {n : Nat} {r : Bool} {k : PickKind v}
+    {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n r) : f ∈ k.inputs shs n true := by
+  cases k <;> simp only [PickKind.inputs] at hf ⊢
+  case response =>
+    split at hf
+    · simpa using hf
+    · cases hf
+  all_goals exact hf
 
 theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
     {shown shown' : List (Term .bool × Term (L.sort .id))} {sel sel' : Term .int}
@@ -143,8 +207,8 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
   · simp at h
   rcases hw : need (lacksTypes inp.valueTys) (inp.wf L) with _ | wf <;> rw [hw] at h
   · simp at h
-  obtain ⟨t', ht', -⟩ := fwd_ok_of (encodeStep_like P senv inp) ht
-  obtain ⟨valid', hv'⟩ := validT_like inp S.fresh S'.fresh hv
+  obtain ⟨t', ht', -⟩ := fwd_ok_of (encodeStep_like P senv (SymInput.same_refl inp)) ht
+  obtain ⟨valid', hv'⟩ := validT_like (SymInput.same_refl inp) S.fresh S'.fresh hv
   rw [ht', hv']
   exact ⟨_, rfl⟩
 

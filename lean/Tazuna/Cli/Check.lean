@@ -102,7 +102,7 @@ theorem ServiceAt.coded (s : ServiceAt c hv b) : StateCoded s.L v :=
 
 /-- The encodings of `Encodes` of the service that have no terms. -/
 abbrev ServiceAt.gaps (s : ServiceAt c hv b) : List (GapAt s.L v s.senv.nT × EncodeGap) :=
-  Smt.gaps s.L c.P v s.senv s.coded b.maxSteps
+  Smt.gapsFast s.L c.P v s.senv s.coded b.maxSteps
 
 end
 
@@ -135,7 +135,7 @@ theorem ServiceAt.gaps_reported {c : CheckedSpec} {v : ServiceV} {hv : v ∈ c.s
   obtain ⟨L, hL, senv⟩ := s
   subst hL
   intro p hp
-  simp only [ServiceAt.gaps, Smt.gaps, List.mem_append, List.mem_flatMap] at hp
+  simp only [ServiceAt.gaps, Smt.gapsFast_eq, Smt.gaps, List.mem_append, List.mem_flatMap] at hp
   rcases hp with ⟨inp, hinp, hk⟩ | hr
   · unfold kindGaps at hk
     split at hk
@@ -299,7 +299,7 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
         return ⟨c, m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
           built.attach.zipIdx.map fun (⟨⟨⟨v, hv⟩, s⟩, hx⟩, place) =>
             ⟨v, place, hv, bounds v hv, s.L, s.L_eq, s.senv,
-              encodes_of_gaps _ _ _ _ _ _ (by simpa using List.all_eq_true.1 hg _ hx),
+              encodes_of_gaps _ _ _ _ _ _ (by rw [← gapsFast_eq]; simpa using List.all_eq_true.1 hg _ hx),
               List.all_eq_true.1 hi _ hx⟩⟩
       else
         throw (built.filterMap fun ⟨⟨v, hv⟩, s⟩ =>
