@@ -511,7 +511,7 @@ A type within `T` means the same carrier under `T.push d` (`Ty.semWith_push`); `
 `relWith_pull` says the encoding relation does not see the cast. -/
 
 section push
-variable {L : Layout} {D : Dsl → List Ty → Carrier} (d : CheckedDecl)
+variable {L : Layout} {D : Dsl → List Ty → Carrier} (d : CheckedDecl T.size)
 
 /-- A value read under `T` as the same value read under `T.push d`. -/
 def Ty.pullV {t : Ty} (h : t.within T.size = true) (y : (Ty.semWith D T t).1) : (Ty.semWith D (T.push d) t).1 :=

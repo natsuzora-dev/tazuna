@@ -9,7 +9,7 @@ namespace Tazuna.Ir
 
 def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
-    f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.requestsOk = true ∧
+    f.ty.paramsBelow d.params.length = true ∧ f.ty.requestsOk = true ∧
       f.ty.declOk T = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
 
 /-- What loading checks of a spec's table beyond what every table holds (`TypeTable`): each field type is well formed,
@@ -23,8 +23,8 @@ structure TableOk (T : TypeTable) : Prop where
 
 theorem prelude_table : TableOk TypeTable.ofPrelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
-      f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.requestsOk &&
-        (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree))))) = true := by decide
+      f.ty.paramsBelow d.params.length && (f.ty.requestsOk &&
+        (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree)))) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨h, by decide, fun d hd => .inl hd⟩
 
@@ -345,11 +345,11 @@ theorem ok_closed (T : TypeTable) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
     fun hg => (below_closed T 0).tuple ts fun x hx => (h x hx).2.2.2 hg⟩
 
 theorem TableOk.paramsOk {T : TypeTable} (hT : TableOk T) : Ty.ParamsOk T.toList :=
-  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1
+  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).1
 
 theorem TableOk.declFields {T : TypeTable} (hT : TableOk T) :
     ∀ (i : Nat) (d : TypeDecl), T.toList[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T.toList = true :=
-  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.1
+  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.1
 
 theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
     (ha : ∀ a ∈ args, a.surfOk = true) : t.surfOk = true := by

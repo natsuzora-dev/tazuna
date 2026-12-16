@@ -101,7 +101,7 @@ theorem Ty.semAltsWith_cons (D : Dsl → List Ty → Carrier) (T : TypeTable) (a
     Ty.semAltsWith D T (a :: vs) = Carrier.sum (Ty.semsWith D T a.tys) (Ty.semAltsWith D T vs) := rfl
 
 section push
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : CheckedDecl)
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : CheckedDecl T.size)
 
 /-- A type within `T` means the same carrier under `T.push d`: an extension of the table adds a declaration and
 changes none before it. -/
@@ -350,13 +350,8 @@ theorem TyAlg.decls_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .f
         rw [e] at hf hh
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hf hh
         subst hf hh
-        simp only [entry, hS.1] at hp ⊢
-        split
-        · rename_i hn
-          simp only [hn, ↓reduceIte] at hp
-          simp only [interpAlts, Ty.structureFreeAlg] at hp ⊢
-          exact congrArg Carrier.alts (interpVariants_agree hD hS he _ hp)
-        · rfl
+        simp only [entry, interpAlts, Ty.structureFreeAlg] at hp ⊢
+        exact congrArg Carrier.alts (interpVariants_agree hD hS he _ hp)
 
 theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (t : Ty) (h : t.isStructureFree T = true) :

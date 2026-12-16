@@ -22,12 +22,13 @@ structure LayoutFacts (v : ServiceV T) where
   shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.size = true) ∧
     (responseTy sh.result sh.rejection).within T.size = true
   table : TypeTable
-  table_eq : table = T.push (pendingDecl v.name shapes)
+  table_eq : table = T.push (pendingDecl v.name shapes fun sh h => (shapesWithin sh h).1)
 
 namespace LayoutFacts
 
 /-- The service's pending declaration, the last of its layout table. -/
-abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl := pendingDecl v.name lf.shapes
+abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.size :=
+  pendingDecl v.name lf.shapes fun sh h => (lf.shapesWithin sh h).1
 
 theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.event} (h : sh ∈ lf.shapes) :
     sh ∈ Ir.shapes v :=
@@ -116,11 +117,7 @@ theorem structureFree_spec : Ty.isStructureFreess T (pendingAlts 0 lf.shapes) = 
     simp [ih, pendingAlts, Fields.positional, Function.comp_def, h, Alt.tys]
 
 theorem altsAt : TypeDecl.altsAt lf.table T.size [] = pendingAlts 0 lf.shapes := by
-  have hn : lf.decl.decl.namesBelow T.size = true := by
-    simp only [TypeDecl.namesBelow, List.all_eq_true]
-    intro a ha f hf
-    exact lf.fields_within a (by simpa [LayoutFacts.decl, pendingDecl, pendingDeclOf] using ha) f hf
-  rw [lf.table_eq, TypeDecl.altsAt_push_last, ite_eq_left_iff.2 (fun h => absurd hn h), TypeDecl.alts_nil]
+  rw [lf.table_eq, TypeDecl.altsAt_push_last, TypeDecl.alts_nil]
   simp [pendingDecl, pendingDeclOf]
 
 include lf in

@@ -127,8 +127,8 @@ end Ty
 /-- A declaration read at no arguments has its own variants. -/
 theorem TypeDecl.alts_nil (d : TypeDecl) : d.alts [] = d.variants := Ty.instss_nil d.variants
 
-/-- A declared type within `n` has its fields within `n`: the table reads a declaration only when its fields name
-earlier declarations (`TypeDecl.altsIn`). -/
+/-- A declared type within `n` has its fields within `n`: each declaration names only earlier ones
+(`TypeTable.ordered`). -/
 theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h : (Ty.adt i args).within n = true) :
     ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.within n = true := by
   simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -137,13 +137,10 @@ theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h :
   cases hd : T.toList[i]? with
   | none => rw [hd] at hm; cases hm
   | some d =>
-    rw [hd, TypeDecl.altsOf_some] at hm
-    split at hm
-    · rename_i hb
-      obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
-      exact Ty.within_inst (Ty.withins_iff.1 h.2) _
-        (Ty.within_mono (Nat.le_of_lt h.1) _ (TypeDecl.namesBelow_iff.1 hb v hv f hf))
-    · cases hm
+    rw [hd] at hm
+    obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
+    exact Ty.within_inst (Ty.withins_iff.1 h.2) _
+      (Ty.within_mono (Nat.le_of_lt h.1) _ (T.ordered i d hd v hv f hf))
 
 /-- A type the elaborator writes: every declared type it names is in the table at its arity, a kept request function
 keeps one, and a ground type names no parameter. -/

@@ -476,7 +476,7 @@ structure SortedLayout (T : TypeTable) : Prop where
 
 
 /-- Restriction: a layout sorted under a pushed table is sorted under the table before. -/
-theorem SortedLayout.pull {T : TypeTable} {d : CheckedDecl} (h : SortedLayout L (T.push d)) : SortedLayout L T where
+theorem SortedLayout.pull {T : TypeTable} {d : CheckedDecl T.size} (h : SortedLayout L (T.push d)) : SortedLayout L T where
   types p hp := Ty.sorted_pull d _ (h.types p hp)
   externals k hk := ⟨Ty.sorteds_pull d (h.externals k hk).1, Ty.isStructureFree_pull d _ (h.externals k hk).2⟩
   owns k hk := ⟨Ty.sorteds_pull d (h.owns k hk).1, Ty.isStructureFree_pull d _ (h.owns k hk).2⟩

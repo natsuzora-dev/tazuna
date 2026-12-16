@@ -871,7 +871,7 @@ theorem avail_stepTy {lf : LayoutFacts v} {t : Ty} (ht : t ∈ stepTys v) (hw : 
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail tb L T t) (hs : t.sorted T = true) : Got tb L T t := ⟨h hs, hs, h.within⟩
 
 /-- A layout fact under the table with a pushed declaration holds under the table before it. -/
-theorem Got.pull {L : Layout} {d : CheckedDecl} {t : Ty} (h : Got tb L (T.push d) t) : Got tb L T t :=
+theorem Got.pull {L : Layout} {d : CheckedDecl T.size} {t : Ty} (h : Got tb L (T.push d) t) : Got tb L T t :=
   ⟨Layout.Has_pull d h.has, Ty.sorted_pull d t h.sorted, h.within⟩
 
 theorem LayoutFacts.got_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} {t : Ty}
@@ -1246,7 +1246,8 @@ def LayoutFacts.ofService : LayoutFacts v :=
   let shs := Ir.shapes v
   have hs : shs = Ir.shapes v := rfl
   { shapes := shs, shapes_eq := hs, tys := (c.within v hv).decl, shapesWithin := fun _ hsh => shape_within hv (hs ▸ hsh),
-    table := T.push (pendingDecl v.name shs), table_eq := rfl }
+    table := T.push (pendingDecl v.name shs fun _ h => (shape_within hv (hs ▸ h)).1),
+    table_eq := rfl }
 
 /-- The step's own types are within the table the layout reads: the spec's types and the service's pending type. -/
 theorem stepTys_within : ∀ t ∈ stepTys v, t.within (T.size + 1) = true := by

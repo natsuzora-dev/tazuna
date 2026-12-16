@@ -564,7 +564,7 @@ theorem site_within (c : CheckedSpec T) {s : AnySite T} (hs : s ∈ c.P) :
 
 /-- Restriction of `Avail` to the table before a push, for a type within it: the two tables sort it alike
 (`Ty.sorted_push`) and the layout's holding restricts (`Layout.Has_pull`). -/
-theorem Avail.pull {tb : Nat} {L : Layout} (d : CheckedDecl) {u : Ty} (h : Avail tb L (T.push d) u)
+theorem Avail.pull {tb : Nat} {L : Layout} (d : CheckedDecl T.size) {u : Ty} (h : Avail tb L (T.push d) u)
     (hw : u.within T.size = true) : Avail tb L T u :=
   ⟨h.within, fun hs => Layout.Has_pull d (h.has ((Ty.sorted_push d hw).trans hs))⟩
 

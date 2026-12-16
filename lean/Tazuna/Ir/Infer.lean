@@ -372,8 +372,15 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
   | some v =>
     let f := freshMany d.params.length s
     let ok := hd v (List.mem_of_find?_eq_some hv)
+    have hw : ∀ fd ∈ v.fields, fd.ty.within cx.T.size = true := by
+      rcases hfound with ⟨_, rfl⟩ | ⟨_, hfd⟩
+      · intro fd hf
+        have := List.mem_of_find?_eq_some hv
+        simp only [Elab.boolDecl, List.mem_cons, List.not_mem_nil, or_false] at this
+        rcases this with rfl | rfl <;> cases hf
+      · exact fun fd hf => cx.T.field_within (TypeTable.mem_of_lookup hfd) (List.mem_of_find?_eq_some hv) hf
     have hfs : ∀ fd ∈ v.fields, fd.ty.within cx.T.size = true ∧ fd.ty.paramsBelow f.val.1.length = true :=
-      fun fd hf => ⟨(ok fd hf).1, by rw [f.val.2]; exact (ok fd hf).2.1⟩
+      fun fd hf => ⟨hw fd hf, by rw [f.val.2]; exact (ok fd hf).1⟩
     let fields : List (Option String × ITy) :=
       v.fields.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy cx.T f.val.1 fd.ty (hfs fd hf).1 (hfs fd hf).2)
     have typed : ∀ σ, surfOfs? cx.T (f.val.1.map (Sg σ)) v.tys = some (fields.map fun x => Sg σ x.2) := fun σ => by
@@ -399,7 +406,7 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
           exact Elab.conArity_decl cx.table hdi) (wfs_freshMany _ s)
     have fieldswf : ∀ x ∈ fields, x.2.Wf cx.P := fun x hx => by
       obtain ⟨⟨fd, hf⟩, -, rfl⟩ := List.mem_map.1 hx
-      exact wf_ofTy cx.table (wfs_freshMany _ s) fd.ty _ _ (ok fd hf).2.2.2.1 (ok fd hf).2.2.2.2.1
+      exact wf_ofTy cx.table (wfs_freshMany _ s) fd.ty _ _ (ok fd hf).2.2.1 (ok fd hf).2.2.2.1
     pure ⟨f.st, f.ext, ⟨con d.name f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
       tywf, fieldswf⟩⟩
 

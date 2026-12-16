@@ -176,7 +176,7 @@ end
 pushed declaration's index is not one such a type names). Restriction: a predicate that asks something of every
 variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
 section push
-variable (d : CheckedDecl)
+variable (d : CheckedDecl T.size)
 
 theorem Ty.sorted_push {t : Ty} (h : t.within T.size = true) : Ty.sorted (T.push d) t = Ty.sorted T t :=
   TyAlg.foldBy_push d _ _ h
@@ -317,7 +317,7 @@ theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true �
     Ty.isStructureFrees_iff]
   exact ⟨fun h t ht => ⟨h.1 t ht, h.2 t ht⟩, fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩⟩
 
-theorem Ty.embeddable_push (d : CheckedDecl) {t : Ty} (h : t.within T.size = true) :
+theorem Ty.embeddable_push (d : CheckedDecl T.size) {t : Ty} (h : t.within T.size = true) :
     Ty.embeddable (T.push d) t = Ty.embeddable T t := by
   rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d h, Ty.isStructureFree_eq_fold, Ty.isStructureFree_eq_fold,
     Ty.structureFreeAlg.fold_push d h]

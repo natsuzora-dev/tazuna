@@ -189,6 +189,16 @@ theorem exists_pendingAlts {k : Nat} {shs : List (PendingShape T e)} {sh : Pendi
     · obtain ⟨a, ha, e⟩ := ih (k := k + 1) h
       exact ⟨a, List.mem_cons_of_mem _ ha, e⟩
 
+theorem pendingDeclOf_below (name : String) {shs : List (PendingShape T e)} {n : Nat}
+    (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.within n = true) : (pendingDeclOf name shs).namesBelow n = true := by
+  simp only [TypeDecl.namesBelow, List.all_eq_true]
+  intro a ha f hf
+  obtain ⟨sh, hsh, he⟩ := mem_pendingAlts (by simpa [pendingDeclOf] using ha)
+  rw [he] at hf
+  simp only [Fields.positional, List.mem_map] at hf
+  obtain ⟨t, ht, rfl⟩ := hf
+  exact h sh hsh t ht
+
 theorem pendingDeclOf_distinct (name : String) (shs : List (PendingShape T e)) : (pendingDeclOf name shs).Distinct := by
   refine ⟨?_, ?_, fun a ha => ?_⟩
   · rw [pendingDeclOf, pendingAlts_eq, map_mapIdx']
@@ -205,8 +215,9 @@ end
 
 /-- The service's pending-request type, one variant per request shape. The engine declares it, one declaration per
 service after the spec's declarations, as rustc declares each closure's type: no spec names it. -/
-def pendingDecl {e : Ty} (name : String) (shs : List (PendingShape T e)) : CheckedDecl :=
-  ⟨pendingDeclOf name shs, pendingDeclOf_distinct _ _⟩
+def pendingDecl {e : Ty} {n : Nat} (name : String) (shs : List (PendingShape T e))
+    (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.within n = true) : CheckedDecl n :=
+  ⟨pendingDeclOf name shs, pendingDeclOf_distinct _ _, pendingDeclOf_below name h⟩
 
 /-- The type of a service's pending entries: the declaration at index `T.size`, the service's `pendingDecl` in the
 table its layout reads. Its meaning is read there; the semantics reads the entries' variants

@@ -76,6 +76,13 @@ theorem length_toList (T : TypeTable) : T.toList.length = T.size := Array.length
 theorem mem_toList {T : TypeTable} {i : Nat} {d : TypeDecl} (h : T.decls[i]? = some d) : d ∈ T.toList :=
   Array.mem_toList_iff.2 (Array.mem_of_getElem? h)
 
+/-- Each declaration's field types are within the table: each names only declarations before it (`ordered`). -/
+theorem field_within (T : TypeTable) {d : TypeDecl} (hd : d ∈ T.toList) {v : Alt Ty} (hv : v ∈ d.variants)
+    {f : Field Ty} (hf : f ∈ v.fields) : f.ty.within T.size = true := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hd
+  have hlt : i < T.size := T.length_toList ▸ (List.getElem?_eq_some_iff.1 hi).1
+  exact Ty.within_mono (Nat.le_of_lt hlt) _ (T.ordered i d hi v hv f hf)
+
 theorem preludeIn (T : TypeTable) : PreludeIn T.size := T.length_toList ▸ T.preludeFirst.length_le
 
 /-- A prelude type's declaration is the prelude's, whatever the table. -/
@@ -122,34 +129,35 @@ def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) (hd
 def ofPrelude : TypeTable :=
   ofList prelude (TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_refl _) (by decide)
 
-/-- The table with `d` declared after its declarations; a `d` that names itself or a later declaration is pushed
-without variants, as the meaning reads it (`TypeDecl.clip`), so the push is checked once and not at every read. -/
-def push (T : TypeTable) (d : CheckedDecl) : TypeTable :=
-  ⟨T.decls.push (TypeDecl.clip T.size d.decl),
-    by rw [Array.toList_push, ← length_toList]; exact TypeDecl.ordered_append_clip T.ordered d.decl,
+/-- The table with `d` declared after its declarations. -/
+def push (T : TypeTable) (d : CheckedDecl T.size) : TypeTable :=
+  ⟨T.decls.push d.decl,
+    by rw [Array.toList_push]; exact TypeDecl.ordered_append T.ordered (by rw [Array.length_toList]; exact d.below),
     by rw [Array.toList_push]; exact T.preludeFirst.trans (List.prefix_append _ _),
     by
       rw [Array.toList_push]; intro e he
       rcases List.mem_append.1 he with he | he
       · exact T.distinct e he
-      · rw [List.mem_singleton.1 he]; exact TypeDecl.distinct_clip _ d.distinct,
-    T.noParams.push (TypeDecl.clip T.size d.decl).noParam, by rw [T.noParams_eq, Array.map_push],
-    T.names.insertIfNew (TypeDecl.clip T.size d.decl).name T.size, by
+      · rw [List.mem_singleton.1 he]; exact d.distinct,
+    T.noParams.push d.decl.noParam, by rw [T.noParams_eq, Array.map_push],
+    T.names.insertIfNew d.decl.name T.size, by
       intro n; rw [Array.toList_push, ← TypeDecl.names_push T.names_eq _ n, length_toList],
-    T.keys.push (TypeText.keyOf T.keys (TypeDecl.clip T.size d.decl)), by
+    T.keys.push (TypeText.keyOf T.keys d.decl), by
       rw [Array.toList_push, TypeText.declKeys_append_singleton, T.keys_eq],
-    Array.toList_push ▸ T.structureFree.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.comparable.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.holdsFn.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.plain.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.encodes.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.orderable.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.keyable.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.sorted.push (TypeDecl.clip T.size d.decl)⟩
+    Array.toList_push ▸ T.structureFree.push d.decl,
+    Array.toList_push ▸ T.comparable.push d.decl,
+    Array.toList_push ▸ T.holdsFn.push d.decl,
+    Array.toList_push ▸ T.plain.push d.decl,
+    Array.toList_push ▸ T.encodes.push d.decl,
+    Array.toList_push ▸ T.orderable.push d.decl,
+    Array.toList_push ▸ T.keyable.push d.decl,
+    Array.toList_push ▸ T.sorted.push d.decl⟩
 
-theorem size_push (T : TypeTable) (d : CheckedDecl) : (T.push d).size = T.size + 1 := Array.size_push _
+variable {T : TypeTable} {d : CheckedDecl T.size}
 
-theorem toList_push (T : TypeTable) (d : CheckedDecl) : (T.push d).toList = T.toList ++ [TypeDecl.clip T.size d.decl] :=
+theorem size_push : (T.push d).size = T.size + 1 := Array.size_push _
+
+theorem toList_push : (T.push d).toList = T.toList ++ [d.decl] :=
   Array.toList_push
 
 end TypeTable
@@ -171,26 +179,25 @@ theorem TypeDecl.altsAt_eq_altsIn (T : TypeTable) (i : Nat) (args : List Ty) :
   unfold TypeDecl.altsAt
   split
   · rename_i h
-    have hb : ∀ (j : Nat) (h : j < prelude.length), (prelude[j]'h).namesBelow j = true := by decide
-    simp [altsIn, T.getElem?_prelude h, List.getElem?_eq_getElem h, hb i h]
+    simp [altsIn, T.getElem?_prelude h, List.getElem?_eq_getElem h]
   split
   · rename_i hi
     have hd : T.toList[i]? = some T.decls[i] := by simp [hi]
     have hn : T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) = T.decls[i].noParam := by
       simp only [T.noParams_eq, Array.getElem_map]
-    simp only [altsIn, hd, altsOf_some, namesBelow_iff.2 (T.ordered i _ hd), ↓reduceIte, hn]
+    simp only [altsIn, hd, hn]
     split
     · rename_i e
       exact (instss_noParam args (by simpa [TypeDecl.noParam] using e)).symm
     · rfl
   · rename_i hi
-    rw [altsIn, List.getElem?_eq_none (by simpa using Nat.le_of_not_lt hi)]; rfl
+    rw [altsIn, List.getElem?_eq_none (by simpa using Nat.le_of_not_lt hi)]
 
 /-- A declared type's variants are its declaration's at its arguments. -/
 theorem TypeDecl.altsAt_of_mem (T : TypeTable) {i : Nat} {d : TypeDecl}
     (hd : T.decls[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args := by
   rw [← Array.getElem?_toList] at hd
-  simp [altsAt_eq_altsIn, altsIn, hd, namesBelow_iff.2 (T.ordered i d hd)]
+  simp [altsAt_eq_altsIn, altsIn, hd]
 
 /-- The variants of a declared type have distinct atoms: the table holds it of each declaration, and instantiating
 renames no variant. -/
@@ -209,36 +216,35 @@ theorem TypeTable.length_le_wired (T : TypeTable) : T.size ≤ (TypeDecl.wired T
   T.length_toList ▸ TypeDecl.length_le_wired
 
 /-- A pushed declaration changes no earlier declaration's variants. -/
-theorem TypeDecl.altsAt_push {T : TypeTable} (d : CheckedDecl) {i : Nat} (hi : i < T.size)
+theorem TypeDecl.altsAt_push {T : TypeTable} (d : CheckedDecl T.size) {i : Nat} (hi : i < T.size)
     (args : List Ty) : TypeDecl.altsAt (T.push d) i args = TypeDecl.altsAt T i args := by
   simp only [altsAt_eq_altsIn, TypeTable.toList_push]
   exact altsIn_append _ (T.length_toList ▸ hi) args
 
 /-- Restriction: a declared type's variants before a push are those after it, or none (the pushed index and the
 indices past it name no declaration before it). -/
-theorem TypeDecl.altsAt_pull {T : TypeTable} (d : CheckedDecl) (i : Nat) (args : List Ty) :
-    TypeDecl.altsAt T i args = TypeDecl.altsAt (T.push d) i args ∨ TypeDecl.altsAt T i args = [] := by
+theorem TypeDecl.altsAt_pull {T : TypeTable} (d : CheckedDecl T.size) (i : Nat)
+    (args : List Ty) : TypeDecl.altsAt T i args = TypeDecl.altsAt (T.push d) i args ∨ TypeDecl.altsAt T i args = [] := by
   by_cases hi : i < T.size
   · exact .inl (altsAt_push d hi args).symm
-  · exact .inr (by rw [altsAt_eq_altsIn, altsIn, List.getElem?_eq_none (by rw [TypeTable.length_toList]; omega)]; rfl)
+  · exact .inr (by rw [altsAt_eq_altsIn, altsIn, List.getElem?_eq_none (by rw [TypeTable.length_toList]; omega)])
 
-theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : CheckedDecl) {i : Nat} {args : List Ty}
-    {a : Alt Ty} (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T.push d) i args := by
-  rcases altsAt_pull d  i args with e | e
+theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : CheckedDecl T.size) {i : Nat}
+    {args : List Ty} {a : Alt Ty} (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T.push d) i args := by
+  rcases altsAt_pull d i args with e | e
   · exact e ▸ h
   · rw [e] at h; cases h
 
 /-- The pushed declaration's variants, read against the table before it. -/
-theorem TypeDecl.altsAt_push_last {T : TypeTable} (d : CheckedDecl) (args : List Ty) :
-    TypeDecl.altsAt (T.push d) T.size args = if d.decl.namesBelow T.size then d.decl.alts args else [] := by
+theorem TypeDecl.altsAt_push_last {T : TypeTable} (d : CheckedDecl T.size)
+    (args : List Ty) : TypeDecl.altsAt (T.push d) T.size args = d.decl.alts args := by
   rw [altsAt_eq_altsIn, TypeTable.toList_push, altsIn, List.getElem?_append_right (by simp),
-    show T.size - T.toList.length = 0 by simp, List.getElem?_cons_zero, altsOf_clip, altsOf_some]
+    show T.size - T.toList.length = 0 by simp, List.getElem?_cons_zero]
 
 /-- A prelude type's variants are the prelude's, whatever the table. -/
 theorem TypeDecl.altsAt_prelude (T : TypeTable) {i : Nat} (hi : i < prelude.length) (args : List Ty) :
     TypeDecl.altsAt T i args = (prelude[i]'hi).alts args := by
-  have hb : ∀ (j : Nat) (h : j < prelude.length), (prelude[j]'h).namesBelow j = true := by decide
-  simp [altsAt_eq_altsIn, altsIn, T.getElem?_prelude hi, List.getElem?_eq_getElem hi, hb i hi]
+  simp [altsAt_eq_altsIn, altsIn, T.getElem?_prelude hi, List.getElem?_eq_getElem hi]
 
 /-! Each prelude type's variants at its arguments, whatever the table: the meaning wires the prelude in. -/
 
@@ -308,17 +314,13 @@ theorem fold_adt (T : TypeTable) (i : Nat) (args : List Ty) :
   | some d =>
     obtain ⟨P, R, e, hP⟩ := A.declsFrom_getElem? hd
     have hi : (A.declsFrom [] T.toList)[i]? = some (A.entry P d) := by rw [e, ← hP]; simp
-    simp only [hi, Option.getD_some, entry, hP, TypeDecl.altsOf_some]
-    split
-    · rename_i hn
-      have hw := TypeDecl.namesBelow_iff.1 hn
-      simp only [interpAlts]
-      rw [← interpVariants_append (S := P) (A.entry P d :: R) _ _ (hP ▸ hw), ← e, interpVariants_inst]
-      rfl
-    · simp [interpAlts, interpVariants]
+    simp only [hi, Option.getD_some, entry, interpAlts]
+    rw [← interpVariants_append (S := P) (A.entry P d :: R) _ _ (hP ▸ T.ordered i d hd), ← e, interpVariants_inst]
+    rfl
 
-theorem decls_push (T : TypeTable) (d : CheckedDecl) : ∃ R, A.decls (T.push d) = A.decls T ++ R := by
-  obtain ⟨R, e⟩ := TypeDecl.wired_push T.toList (TypeDecl.clip T.size d.decl)
+theorem decls_push (T : TypeTable) (d : CheckedDecl T.size) :
+    ∃ R, A.decls (T.push d) = A.decls T ++ R := by
+  obtain ⟨R, e⟩ := TypeDecl.wired_push T.toList d.decl
   simp only [decls, TypeTable.toList_push, e, declsFrom_append]; exact declsFrom_prefix _ _
 
 /-- The meaning of `t` read from the table's memo `M`: `fold` (`foldBy_eq`). -/
@@ -345,20 +347,20 @@ theorem length_le_decls (T : TypeTable) : T.size ≤ (A.decls T).length := by
   rw [decls, length_declsFrom_nil]; exact T.length_le_wired
 
 /-- A pushed declaration changes the meaning of no type that names only earlier ones. -/
-theorem fold_push {T : TypeTable} (d : CheckedDecl) {t : Ty} (ht : t.within T.size = true) :
-    A.fold (T.push d) t = A.fold T t := by
-  obtain ⟨R, e⟩ := A.decls_push T d 
+theorem fold_push {T : TypeTable} (d : CheckedDecl T.size) {t : Ty}
+    (ht : t.within T.size = true) : A.fold (T.push d) t = A.fold T t := by
+  obtain ⟨R, e⟩ := A.decls_push T d
   simp only [fold, e]; exact interp_append R none t (Ty.within_mono (A.length_le_decls T) t ht)
 
-theorem foldAlts_push {T : TypeTable} (d : CheckedDecl) {vs : List (Alt Ty)}
+theorem foldAlts_push {T : TypeTable} (d : CheckedDecl T.size) {vs : List (Alt Ty)}
     (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) : A.foldAlts (T.push d) vs = A.foldAlts T vs := by
-  obtain ⟨R, e⟩ := A.decls_push T d 
+  obtain ⟨R, e⟩ := A.decls_push T d
   simp only [foldAlts, interpAlts, e]
   rw [interpVariants_append R none vs fun v hv f hf => Ty.within_mono (A.length_le_decls T) _ (h v hv f hf)]
 
 /-- Pushing a declaration changes the memo's meaning of no type within the table before it. -/
-theorem foldBy_push {T : TypeTable} (d : CheckedDecl) (M : A.Memo T.toList) (M' : A.Memo (T.push d).toList) {t : Ty}
-    (ht : t.within T.size = true) : A.foldBy M' t = A.foldBy M t := by
+theorem foldBy_push {T : TypeTable} (d : CheckedDecl T.size) (M : A.Memo T.toList)
+    (M' : A.Memo (T.push d).toList) {t : Ty} (ht : t.within T.size = true) : A.foldBy M' t = A.foldBy M t := by
   rw [foldBy_eq, foldBy_eq, fold_push d ht]
 
 section
@@ -421,7 +423,7 @@ theorem isStructureFreess_eq_foldAlts (vs : List (Alt Ty)) :
     exact congrArg (· && _) (congrArg a.tys.all (funext isStructureFree_eq_fold))
 
 /-- A pushed declaration changes no variant list's structure-freedom whose fields name only earlier declarations. -/
-theorem isStructureFreess_push (d : CheckedDecl) {vs : List (Alt Ty)}
+theorem isStructureFreess_push (d : CheckedDecl T.size) {vs : List (Alt Ty)}
     (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) :
     isStructureFreess (T.push d) vs = isStructureFreess T vs := by
   rw [isStructureFreess_eq_foldAlts, isStructureFreess_eq_foldAlts, structureFreeAlg.foldAlts_push d h]

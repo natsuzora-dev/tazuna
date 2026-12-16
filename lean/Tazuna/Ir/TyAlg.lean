@@ -85,10 +85,9 @@ def interpVariants (S : Decls α) (env : Env α) : List (Alt Ty) → List (Varia
 
 abbrev interpAlts (S : Decls α) (env : Env α) (vs : List (Alt Ty)) : α := A.alts (A.interpVariants S env vs)
 
-/-- A declaration's meaning against the declarations before it: one that names a later declaration has no variants,
-as `TypeDecl.altsAt` reads it. -/
+/-- A declaration's meaning against the declarations before it. -/
 def entry (S : Decls α) (d : TypeDecl) : List (Ty × α) → α :=
-  fun env => if d.namesBelow S.length then A.interpAlts S (some env) d.variants else A.alts []
+  fun env => A.interpAlts S (some env) d.variants
 
 /-- The meanings of `ds` after the declarations `S`, each against those before it. Built front first, so a
 declaration's meaning unfolds without the declarations after it: the prelude's meanings compute whatever the table. -/
@@ -301,10 +300,10 @@ def ConstsOk (S : Decls α) (C : Consts α) : Prop :=
   ∀ (i : Nat) (r : α), C[i]? = some (some r) → ∀ args, (S[i]?.getD fun _ => A.alts []) args = r
 
 variable (A) in
-/-- A declaration's constant against the declarations `S` before it: one that names a later declaration has no
-variants, and one whose fields name no parameter reads no argument. -/
+/-- A declaration's constant against the declarations `S` before it: one whose fields name no parameter reads no
+argument. -/
 def constOf (S : Decls α) (d : TypeDecl) : Option α :=
-  if d.namesBelow S.length then (if d.noParam then some (A.interpAlts S none d.variants) else none) else some (A.alts [])
+  if d.noParam then some (A.interpAlts S none d.variants) else none
 
 variable (A) in
 def constsAfter (S : Decls α) : List TypeDecl → Consts α
@@ -336,13 +335,9 @@ theorem constsOk_declsFrom : (S : Decls α) → (C : Consts α) → A.ConstsOk S
         rw [e] at hc
         simp only [List.getElem?_cons_zero, Option.some.injEq, Option.getD_some] at hc ⊢
         simp only [entry, constOf] at hc ⊢
-        split
-        · rename_i hn
-          simp only [hn, ↓reduceIte] at hc
-          split at hc
-          · rename_i hp; cases hc; simp only [interpAlts]; rw [interpVariants_noParam (some args) none hp]
-          · cases hc
-        · rename_i hn; simp only [hn] at hc; cases hc; rfl
+        split at hc
+        · rename_i hp; cases hc; simp only [interpAlts]; rw [interpVariants_noParam (some args) none hp]
+        · cases hc
 
 /-- The meanings in `A` of the declarations `l`, built once per table (in-run memoization): the entries, each with
 the equation that defines it, and the constant of every declaration whose meaning reads no argument. A fold reads a
@@ -494,14 +489,11 @@ theorem sndOnly_declsFrom {S : Decls α} (hS : SndOnly S) : (ds : List TypeDecl)
     · exact hS f hf a b hab
     · simp only [List.mem_singleton] at hf
       subst hf
-      simp only [entry]
-      split
-      · simp only [interpAlts]
-        congr 1
-        refine interpVariants_env hdsl hS (fun k => ?_) _
-        simp only [envAt, List.getElem?_map.symm]
-        rw [hab]
-      · rfl
+      simp only [entry, interpAlts]
+      congr 1
+      refine interpVariants_env hdsl hS (fun k => ?_) _
+      simp only [envAt, List.getElem?_map.symm]
+      rw [hab]
 
 end
 

@@ -321,21 +321,11 @@ theorem TypeDecl.instss_noParam {vs : List (Alt Ty)} (args : List Ty)
           ihf fun g hg => hf g (List.mem_cons_of_mem _ hg)]
     simp only [Ty.instss, hfs, ih fun w hw => h w (List.mem_cons_of_mem _ hw)]
 
-/-- The variants of the declaration `o` read at index `i` at the arguments `args`: one that names a declaration at or
-after `i` has none, and no declaration has none. -/
-def TypeDecl.altsOf (i : Nat) (args : List Ty) : Option TypeDecl → List (Alt Ty)
-  | some d => if d.namesBelow i then d.alts args else []
-  | none => []
-
-@[simp] theorem TypeDecl.altsOf_some (i : Nat) (args : List Ty) (d : TypeDecl) :
-    TypeDecl.altsOf i args (some d) = if d.namesBelow i then d.alts args else [] := rfl
-
-@[simp] theorem TypeDecl.altsOf_none (i : Nat) (args : List Ty) : TypeDecl.altsOf i args none = [] := rfl
-
-/-- The variants of the `i`-th declaration of `W` at the arguments `args`, the declaration read against the
-declarations before it: one that names a later declaration has none, and an index out of `W` has none. -/
+/-- The variants of the `i`-th declaration of `W` at the arguments `args`; an index out of `W` has none. -/
 def TypeDecl.altsIn (W : List TypeDecl) (i : Nat) (args : List Ty) : List (Alt Ty) :=
-  TypeDecl.altsOf i args W[i]?
+  match W[i]? with
+  | some d => d.alts args
+  | none => []
 
 theorem TypeDecl.length_le_wired {T : List TypeDecl} : T.length ≤ (TypeDecl.wired T).length := by
   simp [wired]; omega
@@ -352,22 +342,8 @@ theorem TypeDecl.altsIn_append {W : List TypeDecl} (R : List TypeDecl) {i : Nat}
     TypeDecl.altsIn (W ++ R) i args = TypeDecl.altsIn W i args := by
   simp [altsIn, List.getElem?_append_left hi]
 
-/-- A declaration that names itself or a later one, stripped of its variants: what the meaning reads of it at index
-`n` (`altsOf`). -/
-def TypeDecl.clip (n : Nat) (d : TypeDecl) : TypeDecl := if d.namesBelow n then d else { d with variants := [] }
-
-theorem TypeDecl.namesBelow_clip (n : Nat) (d : TypeDecl) : (TypeDecl.clip n d).namesBelow n = true := by
-  unfold clip; split
-  · assumption
-  · simp [namesBelow]
-
-theorem TypeDecl.altsOf_clip (n : Nat) (args : List Ty) (d : TypeDecl) :
-    TypeDecl.altsOf n args (some (TypeDecl.clip n d)) = TypeDecl.altsOf n args (some d) := by
-  simp only [altsOf_some, clip]
-  split <;> simp_all [TypeDecl.alts, Ty.instss]
-
-theorem TypeDecl.ordered_append_clip {T : List TypeDecl} (hT : TypeDecl.Ordered T) (d : TypeDecl) :
-    TypeDecl.Ordered (T ++ [TypeDecl.clip T.length d]) := by
+theorem TypeDecl.ordered_append {T : List TypeDecl} (hT : TypeDecl.Ordered T) {d : TypeDecl}
+    (h : d.namesBelow T.length = true) : TypeDecl.Ordered (T ++ [d]) := by
   intro i e he
   rcases Nat.lt_or_ge i T.length with hi | hi
   · rw [List.getElem?_append_left hi] at he; exact hT i e he
@@ -375,7 +351,7 @@ theorem TypeDecl.ordered_append_clip {T : List TypeDecl} (hT : TypeDecl.Ordered 
     obtain rfl : i = T.length := by
       have := (List.getElem?_eq_some_iff.1 he).1; simp at this; omega
     simp at he; subst he
-    exact namesBelow_iff.1 (namesBelow_clip _ d)
+    exact namesBelow_iff.1 h
 
 /-- Whether each declaration names only the ones before it, as one check (`ordered_of_allBelow`). -/
 def TypeDecl.allBelow (l : List TypeDecl) : Bool := (List.range l.length).all fun i => l[i]?.all (·.namesBelow i)
@@ -405,19 +381,13 @@ def TypeDecl.Distinct (d : TypeDecl) : Prop :=
 
 instance (d : TypeDecl) : Decidable d.Distinct := by unfold TypeDecl.Distinct; infer_instance
 
-/-- A declaration with what every table holds of each declaration on its own (`TypeDecl.Distinct`), checked once when
-it is made: what a table is extended by (`TypeTable.push`), as Lean's kernel and rustc check a declaration when they add
-it. -/
-structure CheckedDecl where
+/-- A declaration to sit at index `n` of a table, with what the table holds of each declaration (`TypeDecl.Distinct`,
+`TypeDecl.namesBelow`), checked once when it is made: what a table of `n` declarations is extended by
+(`TypeTable.push`), as Lean's kernel and rustc check a declaration against what is declared before they add it. -/
+structure CheckedDecl (n : Nat) where
   decl : TypeDecl
   distinct : decl.Distinct
-
-instance : Coe CheckedDecl TypeDecl := ⟨CheckedDecl.decl⟩
-
-theorem TypeDecl.distinct_clip (n : Nat) {d : TypeDecl} (h : d.Distinct) : (TypeDecl.clip n d).Distinct := by
-  unfold clip; split
-  · exact h
-  · simp [Distinct]
+  below : decl.namesBelow n = true
 
 /-! Names distinct by an index, for declarations the engine makes (the pending declaration's variants). -/
 

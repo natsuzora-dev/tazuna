@@ -1026,30 +1026,27 @@ def appendTypes (err : TypeFiled → String → LoadError) :
       have := congrArg (List.map (atomName ·)) hnames
       simp only [List.map_map, Function.comp_def] at this
       simpa [d, this] using ha
-    have hlist : (T.push ⟨d, hdist⟩).toList = T.toList ++ [d] := by
-      have hb : d.namesBelow T.size = true :=
-        TypeDecl.namesBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.1
-      rw [TypeTable.toList_push]; simp [TypeDecl.clip, hb]
+    have hb : d.namesBelow T.size = true := TypeDecl.namesBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.1
+    have hlist : (T.push ⟨d, hdist, hb⟩).toList = T.toList ++ [d] := TypeTable.toList_push
     have hpre : T.toList <+: T.toList ++ [d] := List.prefix_append _ _
-    have hlen : T.size ≤ (T.toList ++ [d]).length := T.length_toList ▸ hpre.length_le
     have hmem : ∀ d' ∈ T.toList ++ [d], d' ∈ T.toList ∨ d' = d := fun d' hd' =>
       (List.mem_append.1 hd').imp id List.mem_singleton.1
     have hnd' : ((T.toList ++ [d]).map (·.name) ++ rest.map (·.name)).Nodup := by
       simpa [d, List.map_append, List.append_assoc] using hnd
-    have hT' : TableOk (T.push ⟨d, hdist⟩) := by
+    have hT' : TableOk (T.push ⟨d, hdist, hb⟩) := by
       refine ⟨?_, ?_, ?_⟩ <;> rw [hlist]
       · intro d' hd' v hv f hf
         rcases hmem d' hd' with hd' | rfl
-        · obtain ⟨h1, h2, h3, h5, h6, h7⟩ := hT.fields d' hd' v hv f hf
-          exact ⟨Ty.within_mono (T.length_toList ▸ hlen) _ h1, h2, h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
-        · obtain ⟨⟨h1, h2⟩, h3, h5, h6, h7⟩ := (hvs v hv).1 f hf
-          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
+        · obtain ⟨h2, h3, h5, h6, h7⟩ := hT.fields d' hd' v hv f hf
+          exact ⟨h2, h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
+        · obtain ⟨⟨-, h2⟩, h3, h5, h6, h7⟩ := (hvs v hv).1 f hf
+          exact ⟨h2, h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
       · exact (List.nodup_append.1 hnd').1
       · intro d' hd'
         rcases hmem d' hd' with hd' | rfl
         · exact hT.named d' hd'
         · exact .inr (hnamed t List.mem_cons_self)
-    appendTypes err (T.push ⟨d, hdist⟩) (user ++ [d]) hT' (by rw [hlist, hu, List.append_assoc]) rest
+    appendTypes err (T.push ⟨d, hdist, hb⟩) (user ++ [d]) hT' (by rw [hlist, hu, List.append_assoc]) rest
       (fun t' ht' => hnamed t' (List.mem_cons_of_mem _ ht')) (by rw [hlist]; exact hnd')
 
 def userTypes (types : List TypeFiled) :
