@@ -32,8 +32,8 @@ theorem applyEvents_own [Runnable v] (xs : List (OwnSend v)) :
     (events : List (v.event.den0 T)) → (a : Acc v) → applyEvents (a.ownFront xs) events = (applyEvents a events).ownFront xs
   | [], _ => rfl
   | ev :: events, a => by
-    rw [applyEvents_cons, applyEvents_cons, ← applyEvents_own xs events, ← start_own]
-    rfl
+    rw [applyEvents_cons, applyEvents_cons, ← applyEvents_own xs events]
+    exact congrArg (applyEvents · events) (start_own xs _ _ (a.applied ev).1)
 
 theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
     {side : Side} (x : CommandEntry T v.data v.event side) (cx : (side.commandContext v.data x.payload).den0 T) :

@@ -68,7 +68,7 @@ theorem applyEvents_requests [Runnable v] : (evs : List (v.event.den0 T)) → (a
     have hps' := hps
     simp only [reactAll, externalRequests, List.filter_append, List.zipIdx_append] at hps'
     obtain ⟨ps1, ps2, rfl, h1, h2⟩ := Tazuna.Ir.forall2_split _ _ hps'
-    rw [applyEvents_cons, start_requests (a.applied ev) _ _ ps1 h1]
+    rw [applyEvents_cons, start_requests (a.applied ev).1 _ _ ps1 h1]
     rw [applyEvents_requests evs _ ps2 (by simp only [Acc.wrote, Acc.queued, Acc.applied, reactAll_with]; exact h2)]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp only [Acc.applied, Acc.reacted, Acc.wrote, Acc.queued, reactAll_with, reactAll, reactAll_pending, reactAll_now,

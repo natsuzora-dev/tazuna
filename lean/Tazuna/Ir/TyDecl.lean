@@ -97,10 +97,6 @@ theorem getElem?_insts {args : List Ty} : {ts : List Ty} → {k : Nat} → (inst
   | _ :: _, 0 => rfl
   | _ :: ts, k + 1 => by simp only [insts, List.getElem?_cons_succ]; exact getElem?_insts (ts := ts)
 
-abbrev ParamsOk (T : List TypeDecl) : Prop :=
-  ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields,
-    f.ty.paramsBelow d.params.length = true
-
 theorem mem_instss_tys {args : List Ty} : {vs : List (Alt Ty)} → ∀ w ∈ instss args vs, ∀ u ∈ w.tys,
     ∃ v ∈ vs, ∃ f ∈ v.fields, u = inst args f.ty
   | [], _, hw, _, _ => by cases hw
@@ -140,9 +136,38 @@ theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h :
       (Ty.within_mono (Nat.le_of_lt h.1) _ (T.ordered i d hd v hv f hf))
   · rw [ha] at hm; cases hm
 
-/-- A type the elaborator writes: every declared type it names is in the table at its arity, a kept request function
-keeps one, and a ground type names no parameter. -/
-abbrev Ty.Ok (T : TypeTable) (ground : Bool) (t : Ty) : Prop :=
-  t.within T.size = true ∧ t.requestsOk = true ∧ t.declOk T.toList = true ∧ (ground = true → t.paramsBelow 0 = true)
+mutual
+/-- A type that names each declared type at its arity names only declarations of the table. -/
+theorem Ty.within_of_declOk {T : List TypeDecl} : (t : Ty) → t.declOk T = true → t.within T.length = true
+  | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .span, _ | .id, _ => rfl
+  | .list t, h | .bag t, h => by simp only [Ty.declOk, Ty.within] at h ⊢; exact Ty.within_of_declOk t h
+  | .tuple ts, h | .dsl _ ts, h => by simp only [Ty.declOk, Ty.within] at h ⊢; exact Ty.withins_of_declOks ts h
+  | .fn ps r, h => by
+    simp only [Ty.declOk, Ty.within, Bool.and_eq_true] at h ⊢
+    exact ⟨Ty.withins_of_declOks ps h.1, Ty.within_of_declOk r h.2⟩
+  | .table k v, h => by
+    simp only [Ty.declOk, Ty.within, Bool.and_eq_true] at h ⊢
+    exact ⟨Ty.within_of_declOk k h.1, Ty.within_of_declOk v h.2⟩
+  | .adt i a, h => by
+    obtain ⟨⟨d, hd, -⟩, ha⟩ := Ty.declOk_adt.1 h
+    simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq, Ty.withins_iff]
+    exact ⟨(List.getElem?_eq_some_iff.1 hd).1, fun u hu => Ty.within_of_declOk u (ha u hu)⟩
+theorem Ty.withins_of_declOks {T : List TypeDecl} : (ts : List Ty) → Ty.declOks T ts = true →
+    Ty.withins T.length ts = true
+  | [], _ => rfl
+  | t :: ts, h => by
+    simp only [Ty.declOks, Ty.withins, Bool.and_eq_true] at h ⊢
+    exact ⟨Ty.within_of_declOk t h.1, Ty.withins_of_declOks ts h.2⟩
+end
+
+/-- A type the elaborator writes: every declared type it names is in the table at its arity (so the type is within the
+table, `Ty.Ok.within`), a kept request function keeps one, and a ground type names no parameter. -/
+structure Ty.Ok (T : TypeTable) (ground : Bool) (t : Ty) : Prop where
+  requests : t.requestsOk = true
+  decl : t.declOk T.toList = true
+  below : ground = true → t.paramsBelow 0 = true
+
+theorem Ty.Ok.within {T : TypeTable} {g : Bool} {t : Ty} (h : Ty.Ok T g t) : t.within T.size = true :=
+  T.length_toList ▸ Ty.within_of_declOk t h.decl
 
 end Tazuna.Ir

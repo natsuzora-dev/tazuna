@@ -596,8 +596,8 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
       cases hsig
       obtain ⟨_, hty⟩ := hv
       exact Fits.of_toTy (toTy_instOf hmap _ hinst hty)⟩
-  let owner := applied name (args.attach.map fun ⟨a, ha⟩ => showTy T a (hargs a ha).1)
-  have hown : c.OwnerOf T ⟨i, args⟩ owner := ⟨hi, fun a ha => (hargs a ha).1, rfl⟩
+  let owner := applied name (args.attach.map fun ⟨a, ha⟩ => showTy T a (hargs a ha).within)
+  have hown : c.OwnerOf T ⟨i, args⟩ owner := ⟨hi, fun a ha => (hargs a ha).within, rfl⟩
   have htyped : g.body.Typed T g.sigAt := hcT ▸ g.typed
   have hwf : g.body.Wf T g.sig.tvars := hcT ▸ g.wf
   have hsigTy := g.sigTy
@@ -995,7 +995,7 @@ where
       (by simpa using hp)
 
 /-- The declarations `rest` writes pushed onto the table `T` in order, each read against the table before it, so each
-field type names only declarations already final and keeps their variants (`Ty.declOk`). A definition naming one not
+field type names only declarations already in the table, each at its arity (`Ty.declOk`). A definition naming one not
 yet pushed fails as naming an unknown type. `user` lists the declarations pushed so far. -/
 def appendTypes (err : TypeFiled → String → LoadError) :
     (T : TypeTable) → (user : List TypeDecl) → TableOk T → (rest : List TypeFiled) →
@@ -1374,7 +1374,7 @@ def checkGlobals (T : TypeTable) (hT : TableOk T) (c : LoadContext) (hcT : c.typ
     fun (st, errors) i =>
       let g := c.globals.get i i.isLt
       match demand (gr := false) hT c hcT i i.isLt (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k)
-        (fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; exact ⟨rfl, rfl, rfl, fun h => nomatch h⟩)
+        (fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; exact ⟨rfl, rfl, fun h => nomatch h⟩)
         (fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; rfl)
         (fun h => nomatch h) (by simp; rfl) st with
       | .ok ⟨st', _, _, _⟩ => (st', errors)
@@ -1420,7 +1420,7 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs pr.T G0} (st : LoadStat
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none =>
-    let got := showTy pr.T t (st.ok.globals t v.mem).1
+    let got := showTy pr.T t (st.ok.globals t v.mem).within
     let want := showTy pr.T rootTy (Ty.within_mono pr.T.preludeIn rootTy hroot)
     throw (.bugAt root.file root.pos s!"root {root.name} has type {got}; it must be {want}")
 
@@ -1469,7 +1469,7 @@ def withModel (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre
   { globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
     root := .here, declared := p.declared, table := p.table,
-    ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
+    ok := ⟨hd, ⟨rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 
 /-- The model function `name` of the spec's module, elaborated on top of the spec's elaboration `s`, paired with the

@@ -181,7 +181,7 @@ theorem applyEvents_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) : {evs 
     rw [applyEvents_cons, applyEvents_cons]
     have hr := react_ren ho hmo ha.1 hev
     obtain ⟨_, hevs, hout, hown⟩ := ha
-    exact applyEvents_ren ho hmo h (start_ren hr.2 _ _ (a := a.applied ev) (a' := a'.applied ev')
+    exact applyEvents_ren ho hmo h (start_ren hr.2 _ _ (a := (a.applied ev).1) (a' := (a'.applied ev').1)
       ⟨hr.1, forall2_append hevs ⟨hev, trivial⟩, hout, hown⟩)
   | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
 

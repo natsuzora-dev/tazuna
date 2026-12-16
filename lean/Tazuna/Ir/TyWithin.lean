@@ -359,9 +359,11 @@ theorem Ty.instss_labels (args : List Ty) : (vs : List (Alt Ty)) →
       | cons f fs ih => obtain ⟨_, _⟩ := f; simp [Ty.instFields, ih]
     simp [Ty.instss, Alt.labels, hf, Ty.instss_labels args vs]
 
-set_option linter.tazuna.silentDefault false in
+/-- The wire keys of a variant's fields: a labelled field's label, a positional field's place. -/
 def labelKeys (ls : List (Option String)) : List String :=
-  ls.zipIdx.map fun (l, k) => l.getD (toString k)
+  ls.zipIdx.map fun
+    | (some l, _) => l
+    | (none, k) => toString k
 
 /-- A declaration's variants have distinct names and distinct atoms, and each variant's fields distinct labels: a
 value's wire form and the canonical order of its values rest on it. A table holds it of each declaration

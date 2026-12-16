@@ -1240,7 +1240,7 @@ theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
     exact (Ty.within_fn.1 this).1 _ (by simp)
 
 theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true :=
-  shapes_ground (c.ok v hv) (fun x hx => (c.program.sitesOk x hx).2.2.2 rfl) (c.checked v hv).reach
+  shapes_ground (c.ok v hv) (fun x hx => (c.program.sitesOk x hx).below rfl) (c.checked v hv).reach
 
 /-- The service's record, built once per service: its pending shapes and its layout table. -/
 def LayoutFacts.ofService : LayoutFacts v :=

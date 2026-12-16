@@ -23,43 +23,52 @@ section
 variable {T : TypeTable} {g : Bool}
 
 theorem _root_.Tazuna.Ir.Ty.ok_tuple {ts : List Ty} : Ty.Ok T g (.tuple ts) ↔ ∀ u ∈ ts, Ty.Ok T g u := by
-  simp only [Ty.Ok, Ty.within_tuple, Ty.requestsOk, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff, Ty.paramsBelow,
-    Ty.paramsBelows_iff]
-  exact ⟨fun h u hu => ⟨h.1 u hu, h.2.1 u hu, h.2.2.1 u hu, fun hg => h.2.2.2 hg u hu⟩,
-    fun h => ⟨fun u hu => (h u hu).1, fun u hu => (h u hu).2.1, fun u hu => (h u hu).2.2.1,
-      fun hg u hu => (h u hu).2.2.2 hg⟩⟩
+  constructor
+  · intro ⟨hr, hd, hb⟩ u hu
+    simp only [Ty.requestsOk, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff, Ty.paramsBelow, Ty.paramsBelows_iff] at hr hd hb
+    exact ⟨hr u hu, hd u hu, fun hg => hb hg u hu⟩
+  · intro h
+    refine ⟨?_, ?_, fun hg => ?_⟩ <;>
+      simp only [Ty.requestsOk, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff, Ty.paramsBelow, Ty.paramsBelows_iff]
+    · exact fun u hu => (h u hu).requests
+    · exact fun u hu => (h u hu).decl
+    · exact fun u hu => (h u hu).below hg
 
 theorem _root_.Tazuna.Ir.Ty.ok_fn {ps : List Ty} {r : Ty} :
     Ty.Ok T g (.fn ps r) ↔ (∀ u ∈ ps, Ty.Ok T g u) ∧ Ty.Ok T g r := by
-  simp only [Ty.Ok, Ty.within_fn, Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff,
-    Ty.paramsBelow, Ty.paramsBelows_iff]
-  exact ⟨fun h => ⟨fun u hu => ⟨h.1.1 u hu, h.2.1.1 u hu, h.2.2.1.1 u hu, fun hg => (h.2.2.2 hg).1 u hu⟩,
-      h.1.2, h.2.1.2, h.2.2.1.2, fun hg => (h.2.2.2 hg).2⟩,
-    fun h => ⟨⟨fun u hu => (h.1 u hu).1, h.2.1⟩, ⟨fun u hu => (h.1 u hu).2.1, h.2.2.1⟩,
-      ⟨fun u hu => (h.1 u hu).2.2.1, h.2.2.2.1⟩, fun hg => ⟨fun u hu => (h.1 u hu).2.2.2 hg, h.2.2.2.2 hg⟩⟩⟩
+  constructor
+  · intro ⟨hr, hd, hb⟩
+    simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff, Ty.paramsBelow,
+      Ty.paramsBelows_iff] at hr hd hb
+    exact ⟨fun u hu => ⟨hr.1 u hu, hd.1 u hu, fun hg => (hb hg).1 u hu⟩, ⟨hr.2, hd.2, fun hg => (hb hg).2⟩⟩
+  · intro ⟨hp, hq⟩
+    refine ⟨?_, ?_, fun hg => ?_⟩ <;>
+      simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff, Ty.paramsBelow,
+        Ty.paramsBelows_iff]
+    · exact ⟨fun u hu => (hp u hu).requests, hq.requests⟩
+    · exact ⟨fun u hu => (hp u hu).decl, hq.decl⟩
+    · exact ⟨fun u hu => (hp u hu).below hg, hq.below hg⟩
 
-theorem _root_.Tazuna.Ir.Ty.ok_list {t : Ty} : Ty.Ok T g (.list t) ↔ Ty.Ok T g t := by
-  simp [Ty.Ok, Ty.requestsOk, Ty.declOk, Ty.paramsBelow]
+theorem _root_.Tazuna.Ir.Ty.ok_list {t : Ty} : Ty.Ok T g (.list t) ↔ Ty.Ok T g t :=
+  ⟨fun ⟨hr, hd, hb⟩ => ⟨hr, hd, hb⟩, fun ⟨hr, hd, hb⟩ => ⟨hr, hd, hb⟩⟩
 
 theorem _root_.Tazuna.Ir.Ty.ok_adt {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts)) :
     (∃ d, T.decls[i]? = some d ∧ ts.length = d.params.length) ∧ ∀ u ∈ ts, Ty.Ok T g u := by
-  have hw := Ty.within_adt.1 h.1
-  have he := h.2.1
-  have hd := Ty.declOk_adt.1 h.2.2.1
+  have he := h.requests
+  have hd := Ty.declOk_adt.1 h.decl
   simp only [Ty.requestsOk, Ty.requestsOks_iff] at he
-  exact ⟨by simpa only [Array.getElem?_toList] using hd.1, fun u hu => ⟨hw.2 u hu, he u hu, hd.2 u hu, fun hg => by
-    have := h.2.2.2 hg
+  exact ⟨by simpa only [Array.getElem?_toList] using hd.1, fun u hu => ⟨he u hu, hd.2 u hu, fun hg => by
+    have := h.below hg
     simp only [Ty.paramsBelow, Ty.paramsBelows_iff] at this
     exact this u hu⟩⟩
 
 theorem _root_.Tazuna.Ir.Ty.ok_dsl {k : Dsl} {ts : List Ty} (h : Ty.Ok T g (.dsl k ts)) : ∀ u ∈ ts, Ty.Ok T g u := by
-  have hw := Ty.within_dsl.1 h.1
-  have he := h.2.1
-  have ha := h.2.2.1
+  have he := h.requests
+  have ha := h.decl
   simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff] at he
   simp only [Ty.declOk, Ty.declOks_iff] at ha
-  exact fun u hu => ⟨hw u hu, he.2 u hu, ha u hu, fun hg => by
-    have := h.2.2.2 hg
+  exact fun u hu => ⟨he.2 u hu, ha u hu, fun hg => by
+    have := h.below hg
     simp only [Ty.paramsBelow, Ty.paramsBelows_iff] at this
     exact this u hu⟩
 
@@ -71,9 +80,9 @@ theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T) {i : Nat} {ts : List Ty} (h 
   intro a ha u hu
   obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a ha u hu
   obtain ⟨h3, h4, -⟩ := hT.fields d (TypeTable.mem_toList hd) v hv f hf
-  exact ⟨Ty.within_inst (fun a h => (hts a h).1) _ (T.field_within (TypeTable.mem_toList hd) hv hf), Ty.requestsOk_inst (fun a h => (hts a h).2.1) _ h3,
-    Ty.declOk_inst (fun a h => (hts a h).2.2.1) _ h4,
-    fun hg => Ty.paramsBelow_inst (fun a h => (hts a h).2.2.2 hg) _
+  exact ⟨Ty.requestsOk_inst (fun a h => (hts a h).requests) _ h3,
+    Ty.declOk_inst (fun a h => (hts a h).decl) _ h4,
+    fun hg => Ty.paramsBelow_inst (fun a h => (hts a h).below hg) _
       (hl ▸ TypeDecl.paramsBelow_iff.1 (T.params d (TypeTable.mem_toList hd)) v hv f hf)⟩
 
 theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts))
@@ -82,13 +91,13 @@ theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T) {i : Nat} {ts : List Ty} (h 
 
 theorem _root_.Tazuna.Ir.Ty.requestClosure_result {ps : List Ty} {r : Ty} (h : Ty.Ok T g (.dsl .requestClosure [.fn ps r])) :
     r.isStructureFree T = false := by
-  have he := h.2.1
+  have he := h.requests
   simp only [Ty.requestsOk, Bool.and_eq_true, Bool.or_eq_true] at he
   exact Ty.isStructureFree_of_neverStructureFree (by simpa [Ty.requestArgs] using he.1)
 
 
 theorem _root_.Tazuna.Ir.Ty.requestClosure_fn {u : Ty} (h : Ty.Ok T g (.dsl .requestClosure [u])) : u.fn?.isSome = true := by
-  have he := h.2.1
+  have he := h.requests
   simp only [Ty.requestsOk, Bool.and_eq_true, Bool.or_eq_true] at he
   cases u <;> simp_all [Ty.requestArgs, Ty.fn?]
 
@@ -192,7 +201,7 @@ theorem accessor_alts {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d
     have := congrArg List.length he
     simp only [TypeDecl.alts, length_instss, List.length_nil, List.length_eq_zero_iff] at this
     exact hne this
-abbrev showOk (T : TypeTable) {g : Bool} (t : Ty) (h : Ty.Ok T g t) : String := showTy T t h.1
+abbrev showOk (T : TypeTable) {g : Bool} (t : Ty) (h : Ty.Ok T g t) : String := showTy T t h.within
 
 def ctx (sc : Locals) : List Ty := sc.map Prod.snd
 
@@ -657,9 +666,9 @@ def toTysAt : (ss : List SurfaceTy) → (∀ s ∈ ss, Conv cx s) →
       · exact hu
       · exact hus x hx, List.mapM_except_cons.2 ⟨u, us, hs, hss, rfl⟩⟩
 
-theorem ok_int : Ty.Ok T g .int := ⟨rfl, rfl, rfl, fun _ => rfl⟩
-theorem ok_str : Ty.Ok T g .str := ⟨rfl, rfl, rfl, fun _ => rfl⟩
-theorem ok_bool : Ty.Ok T g .bool := ⟨rfl, rfl, rfl, fun _ => rfl⟩
+theorem ok_int : Ty.Ok T g .int := ⟨rfl, rfl, fun _ => rfl⟩
+theorem ok_str : Ty.Ok T g .str := ⟨rfl, rfl, fun _ => rfl⟩
+theorem ok_bool : Ty.Ok T g .bool := ⟨rfl, rfl, fun _ => rfl⟩
 
 def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt T At G Γ a) (hl : l.All (Ty.Ok T g)) (b : Ty)
     (r : ExprAt T At G Γ b) (hr : r.All (Ty.Ok T g)) (hab : ∃ aS tS, Fits T cx.σ a aS ∧ Fits T cx.σ b aS ∧ Typed.BinTy op aS tS) :
@@ -723,10 +732,9 @@ def elabPrim (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit :
       exact toTy_closed (keptFree_closed T) cx.σFree x hx
     if h : p.ok T args = true then
       return ⟨_, .prim p args h ⟨placeAt cx pos, lit⟩,
-        ⟨⟨Ty.within_inst (fun a h => (ha a h).1) p.ty (Ty.within_mono T.preludeFirst.length_le p.ty (Prim.ty_ok p).1),
-          Ty.requestsOk_inst (fun a h => (ha a h).2.1) p.ty (Prim.ty_ok p).2.2.1,
-          Ty.declOk_inst (fun a h => (ha a h).2.2.1) p.ty (Ty.declOk_mono T.preludeFirst p.ty (Prim.ty_ok p).2.2.2),
-          fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).2.2.2 hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩, ha⟩,
+        ⟨⟨Ty.requestsOk_inst (fun a h => (ha a h).requests) p.ty (Prim.ty_ok p).2.2.1,
+          Ty.declOk_inst (fun a h => (ha a h).decl) p.ty (Ty.declOk_mono T.preludeFirst p.ty (Prim.ty_ok p).2.2.2),
+          fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).below hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩, ha⟩,
         fun s hs => by
           obtain ⟨u, hu, he⟩ := surfFits_lt cx.table cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
             (Ty.within_mono T.preludeFirst.length_le p.ty (Prim.ty_ok p).1)
@@ -864,7 +872,7 @@ def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
       | some (j, as) =>
         have hre' := Ty.eq_of_adt? hv
         have hok : Ty.Ok T g (.adt j as) := hre' ▸ hre.1
-        have hj : j < T.size := (Ty.within_adt.1 hok.1).1
+        have hj : j < T.size := (Ty.within_adt.1 hok.within).1
         have hsome' : (T.decls[j]'hj).accessor label ≠ none := by
           obtain ⟨scS, _, hf, _, _, _, _, _, hr', hd, hacc', _⟩ := he
           obtain ⟨_, hTj, -⟩ := field_fits cx.table cx.clean (hre' ▸ hrp scS _ hf hr') hd

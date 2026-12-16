@@ -378,7 +378,7 @@ theorem AccIds.start {e0 : List (v.event.den0 T)} {a : Acc v} (ha : AccIds I e0 
   exact ⟨rest, he.trans hre, hs.congr hr hm⟩
 
 theorem AccIds.applied (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List (v.event.den0 T)} {a : Acc v}
-    (ha : AccIds I e0 a) (ev : v.event.den0 T) : AccIds I e0 (a.applied ev) := by
+    (ha : AccIds I e0 a) (ev : v.event.den0 T) : AccIds I e0 (a.applied ev).1 := by
   obtain ⟨rest, hre, hs⟩ := ha
   refine ⟨rest ++ [ev], by simp [Acc.applied, hre], ?_⟩
   refine react_ids hf (fun s => .inl (hI s)) (hs.mono fun i hi => ?_) fun i hi => .inr ?_

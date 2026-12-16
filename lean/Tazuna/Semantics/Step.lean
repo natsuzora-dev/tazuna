@@ -427,19 +427,19 @@ def start (a : Acc v) : (reqs : List (Requester T × RequestV T v.event)) → (�
   | (_, .own o) :: reqs, h =>
     start { a with own := a.own ++ [⟨o, h _ List.mem_cons_self⟩] } reqs fun y hy => h y (List.mem_cons_of_mem _ hy)
 
-/-- `a` with the event `ev` applied: the data and machines it moves to, and the event among the step's. -/
-def Acc.applied (a : Acc v) (ev : v.event.den0 T) : Acc v :=
-  { a with state := (react a.state ev).1, events := a.events ++ [ev] }
+/-- `a` with the event `ev` applied, and the requests its reaction starts: the data and machines it moves to, and the
+event among the step's. -/
+def Acc.applied (a : Acc v) (ev : v.event.den0 T) : Acc v × List (Requester T × RequestV T v.event) :=
+  let r := react a.state ev
+  ({ a with state := r.1, events := a.events ++ [ev] }, r.2)
 
 def applyEvents [Runnable v] (a : Acc v) (events : List (v.event.den0 T)) : Acc v :=
-  events.foldl (fun a ev =>
-    let r := react a.state ev
-    start { a with state := r.1, events := a.events ++ [ev] } r.2 (Runnable.react a.state ev)) a
+  events.foldl (fun a ev => let r := a.applied ev; start r.1 r.2 (Runnable.react a.state ev)) a
 
 @[simp] theorem applyEvents_nil [Runnable v] (a : Acc v) : applyEvents a [] = a := rfl
 
 theorem applyEvents_cons [Runnable v] (a : Acc v) (ev : v.event.den0 T) (evs : List (v.event.den0 T)) :
-    applyEvents a (ev :: evs) = applyEvents (start (a.applied ev) (react a.state ev).2 (Runnable.react a.state ev)) evs :=
+    applyEvents a (ev :: evs) = applyEvents (start (a.applied ev).1 (react a.state ev).2 (Runnable.react a.state ev)) evs :=
   rfl
 
 def ctx {d i c : Ty} (s : State v) (data : d.den0 T) (caller : c.den0 T) (payload : i.den0 T) :

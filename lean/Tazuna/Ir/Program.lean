@@ -16,6 +16,6 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   sites : defs.siteNames.Nodup
 
 theorem Program.within {T : TypeTable} {r : Ty} (p : Program T r) : p.defs.Within T.size :=
-  Defs.all_mono (fun _ h => h.1) _ p.ok
+  Defs.all_mono (fun _ h => h.within) _ p.ok
 
 end Tazuna.Ir

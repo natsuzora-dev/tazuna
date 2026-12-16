@@ -175,7 +175,7 @@ theorem applyEvents_self [Runnable v] (hv : v.Equivariant) (n : Nat) :
     obtain ⟨hA, hp, ho⟩ := ha P hP
     have hr := react_rel hv (R := ⟨P, PartialBijection.refl⟩) hA.1 (hev1 P hP)
     obtain ⟨_, hevs, hout, hown⟩ := hA
-    exact start_self (a := a.applied ev) ⟨⟨hr.1, hevs.append (Multi.cons (hev1 P hP) Multi.nil), hout, hown⟩,
+    exact start_self (a := (a.applied ev).1) ⟨⟨hr.1, hevs.append (Multi.cons (hev1 P hP) Multi.nil), hout, hown⟩,
       fun p hp' => hp p (by simpa [Acc.applied, react] using hp'), ho⟩
       (react_self hv (s := a.state) (fun P hP => ⟨(ha P hP).1.1.1, (ha P hP).1.1.2.1⟩) hev1 · · P hP) _
 

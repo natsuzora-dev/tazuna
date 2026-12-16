@@ -86,20 +86,6 @@ theorem opaqueTy_written {n m : Nat} {name : String} {args : List Ty} {t : Ty} (
       exact ⟨Ty.within_dsl.2 fun a h => (ha a h).1, by simpa [Ty.paramsBelow] using fun a h => (ha a h).2⟩
     · cases hm
 
-theorem opaqueTy_within {n : Nat} {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
-    (ha : ∀ a ∈ args, a.within n = true) : t.within n = true := by
-  unfold opaqueTy? at h
-  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
-  have hmem := List.mem_of_find?_eq_some ho
-  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
-  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, -, rfl⟩
-  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.within]
-  · simp only at hm
-    split at hm
-    · cases hm
-      exact Ty.within_dsl.2 ha
-    · cases hm
-
 theorem opaqueTy_requestsOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
     (ha : ∀ a ∈ args, a.requestsOk = true) : t.requestsOk = true := by
   unfold opaqueTy? at h
@@ -218,16 +204,6 @@ theorem toTy_closed {T : TypeTable} {P : Ty → Prop} (hP : ToTyClosed T P) {σ 
     rw [Elab.toTy] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
-theorem within_closed (T : TypeTable) : ToTyClosed T (·.within T.size = true) where
-  int := rfl
-  str := rfl
-  bool := rfl
-  list _ h := by simpa using h
-  opaqueTy _ _ _ hu hw := opaqueTy_within hu hw
-  adt _ i _ _ hi _ _ hw := Ty.within_adt.2 ⟨TypeTable.index_lt hi, hw⟩
-  fn _ _ hp hr := Ty.within_fn.2 ⟨hp, hr⟩
-  tuple _ h := Ty.within_tuple.2 h
-
 theorem requestsOk_closed (T : TypeTable) : ToTyClosed T (·.requestsOk = true) where
   int := rfl
   str := rfl
@@ -302,34 +278,23 @@ theorem decl_closed (T : TypeTable) : ToTyClosed T (·.declOk T.toList = true) w
   tuple _ h := by simpa [Ty.declOk] using h
 
 theorem ok_closed (T : TypeTable) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
-  int := ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  str := ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  bool := ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  list t h := ⟨(within_closed T).list t h.1, (requestsOk_closed T).list t h.2.1, (decl_closed T).list t h.2.2.1,
-    fun hg => (below_closed T 0).list t (h.2.2.2 hg)⟩
-  opaqueTy n a t hu hw := ⟨(within_closed T).opaqueTy n a t hu fun x hx => (hw x hx).1,
-    (requestsOk_closed T).opaqueTy n a t hu fun x hx => (hw x hx).2.1,
-    (decl_closed T).opaqueTy n a t hu fun x hx => (hw x hx).2.2.1,
-    fun hg => (below_closed T 0).opaqueTy n a t hu fun x hx => (hw x hx).2.2.2 hg⟩
-  adt n i d a hi hd hl hw := ⟨(within_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).1,
-    (requestsOk_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).2.1,
-    (decl_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).2.2.1,
-    fun hg => (below_closed T 0).adt n i d a hi hd hl fun x hx => (hw x hx).2.2.2 hg⟩
-  fn ps r hp hr := ⟨(within_closed T).fn ps r (fun x hx => (hp x hx).1) hr.1,
-    (requestsOk_closed T).fn ps r (fun x hx => (hp x hx).2.1) hr.2.1,
-    (decl_closed T).fn ps r (fun x hx => (hp x hx).2.2.1) hr.2.2.1,
-    fun hg => (below_closed T 0).fn ps r (fun x hx => (hp x hx).2.2.2 hg) (hr.2.2.2 hg)⟩
-  tuple ts h := ⟨(within_closed T).tuple ts fun x hx => (h x hx).1,
-    (requestsOk_closed T).tuple ts fun x hx => (h x hx).2.1,
-    (decl_closed T).tuple ts fun x hx => (h x hx).2.2.1,
-    fun hg => (below_closed T 0).tuple ts fun x hx => (h x hx).2.2.2 hg⟩
-
-theorem TypeTable.paramsOk (T : TypeTable) : Ty.ParamsOk T.toList :=
-  fun _ d hd v hv f hf => TypeDecl.paramsBelow_iff.1 (T.params d (List.mem_of_getElem? hd)) v hv f hf
-
-theorem TableOk.declFields {T : TypeTable} (hT : TableOk T) :
-    ∀ (i : Nat) (d : TypeDecl), T.toList[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T.toList = true :=
-  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1
+  int := ⟨rfl, rfl, fun _ => rfl⟩
+  str := ⟨rfl, rfl, fun _ => rfl⟩
+  bool := ⟨rfl, rfl, fun _ => rfl⟩
+  list t h := ⟨(requestsOk_closed T).list t h.requests, (decl_closed T).list t h.decl,
+    fun hg => (below_closed T 0).list t (h.below hg)⟩
+  opaqueTy n a t hu hw := ⟨(requestsOk_closed T).opaqueTy n a t hu fun x hx => (hw x hx).requests,
+    (decl_closed T).opaqueTy n a t hu fun x hx => (hw x hx).decl,
+    fun hg => (below_closed T 0).opaqueTy n a t hu fun x hx => (hw x hx).below hg⟩
+  adt n i d a hi hd hl hw := ⟨(requestsOk_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).requests,
+    (decl_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).decl,
+    fun hg => (below_closed T 0).adt n i d a hi hd hl fun x hx => (hw x hx).below hg⟩
+  fn ps r hp hr := ⟨(requestsOk_closed T).fn ps r (fun x hx => (hp x hx).requests) hr.requests,
+    (decl_closed T).fn ps r (fun x hx => (hp x hx).decl) hr.decl,
+    fun hg => (below_closed T 0).fn ps r (fun x hx => (hp x hx).below hg) (hr.below hg)⟩
+  tuple ts h := ⟨(requestsOk_closed T).tuple ts fun x hx => (h x hx).requests,
+    (decl_closed T).tuple ts fun x hx => (h x hx).decl,
+    fun hg => (below_closed T 0).tuple ts fun x hx => (h x hx).below hg⟩
 
 theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
     (ha : ∀ a ∈ args, a.surfOk = true) : t.surfOk = true := by

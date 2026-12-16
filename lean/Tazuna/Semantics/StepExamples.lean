@@ -265,9 +265,8 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
       declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
   ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
 #guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
-set_option linter.tazuna.silentDefault false in
-def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : String :=
-  (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
+def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
+  ((run v (State.init v) is).2.getLast?).map (·.outcome.summary)
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
 #guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ _ => [])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
@@ -306,8 +305,8 @@ instance runnable_asking : Runnable asking := Runnable.of_requests (by
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
     .clock 10, .timer ⟨⟨0, by decide⟩, (0 : Int)⟩]
-#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
-#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == "accepted"
+#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == some "notEnabled responseBreaks"
+#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == some "accepted"
 def specWith (xs : List (ExternalV T)) : UnresolvedSpec T :=
   let d : ServiceDecl T :=
     { svc.toServiceOf with
