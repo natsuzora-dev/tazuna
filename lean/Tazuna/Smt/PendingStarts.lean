@@ -372,7 +372,7 @@ theorem machines_starts {v : ServiceV T} (dat : v.data.den0 T) (tnow : Int) (ev 
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
-    {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true ∧ m.key.ordered T = true) →
+    {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true) →
     encodeMachines L hrT heT ms mes xs data now evT = .ok (outs, c) → Holds M c →
     ∃ reqss, StartsRel M L false ms (outs.map (·.starts)) reqss ∧
       reqss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep dat tnow ev sm.1 sm.2).2).flatten
@@ -385,14 +385,14 @@ theorem machines_starts {v : ServiceV T} (dat : v.data.den0 T) (tnow : Int) (ev 
     obtain ⟨⟨as, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-    obtain ⟨ho, hko⟩ := hor m (by simp)
+    have ho := hor m (by simp)
     subst hsm
     obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts m ho dat tnow ev hdata hnow hevT tbl htbl h1 hc1
     obtain ⟨reqss, hst, hfl⟩ :=
       machines_starts dat tnow ev hdata hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
     refine ⟨.cons (Step.machineStep dat tnow ev m (instancesIn m tbl)).2 reqss, ⟨⟨m.key.den0 T, id,
       startedOf m (instancesOf m tbl) dat tnow ev, E, _, svX, hX, hh, hEp,
-      sortBy_dedup_lt hko (m.instances.fn (dat, ())), (fun h => by cases h),
+      sortBy_dedup_lt (comparable_of_orderable _ ho) (m.instances.fn (dat, ())), (fun h => by cases h),
       machineStep_requests m (Ty.isKeyable_of_orderable _ ho) (instancesIn m tbl) dat tnow ev⟩, hst⟩, ?_⟩
     simp [hfl]
 

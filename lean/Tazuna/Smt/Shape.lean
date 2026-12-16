@@ -56,11 +56,11 @@ theorem deq_iff (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (a b : m.k
   rw [deq_down m, Ty.beq_isKeyable _ hpl]
   exact ⟨fun h => by rw [← Ty.up_down _ m.key_isStructureFree a, h, Ty.up_down], fun h => h ▸ rfl⟩
 
-theorem keys_of_erls (m : MachineV T d e) (hor : m.key.orderable T = true) (ho : m.key.ordered T = true)
+theorem keys_of_erls (m : MachineV T d e) (hor : m.key.orderable T = true)
     {l : List (Step.Instance m)} {ks : List (m.key.den0 T)}
     (h : l.map (fun i => Ty.erl m.key i.key) = ks.map (Ty.erl m.key)) : l.map (·.key) = ks := by
   have hinj : Function.Injective (Ty.erl m.key) := fun a b hab =>
-    (Ty.beq_isKeyable _ (Ty.isKeyable_of_orderable _ hor) a b).1 ((Ty.erl_iff m.key ho a b).2 hab)
+    (Ty.beq_isKeyable _ (Ty.isKeyable_of_orderable _ hor) a b).1 ((Ty.erl_iff m.key (comparable_of_orderable _ hor) a b).2 hab)
   induction l generalizing ks with
   | nil => cases ks <;> simp_all
   | cons i l ih =>
@@ -222,7 +222,7 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat :
 theorem shapes_holds {v : ServiceV T} (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) :
     (ms : List (MachineV T v.data v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true ∧ m.key.ordered T = true) →
+    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt dat).map (Ty.erl sm.1.key)) →
     {c : Term .bool} → {hdT : v.data.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
     shapesT L hdT ms hkT xs data = .ok c → Holds M c
@@ -235,8 +235,8 @@ theorem shapes_holds {v : ServiceV T} (dat : v.data.den0 T) {data : Term (L.sort
     subst hsm
     have hm := hk m (List.mem_cons_self ..)
     rw [holds_andT]
-    refine ⟨shape_holds m hm.1 dat hdata tbl htbl
-      (keys_of_erls m hm.1 hm.2 (hsh ⟨m, instancesIn m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
+    refine ⟨shape_holds m hm dat hdata tbl htbl
+      (keys_of_erls m hm (hsh ⟨m, instancesIn m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
       shapes_holds dat hdata ms xs sms hrest (fun m' h' => hk m' (List.mem_cons_of_mem _ h'))
         (fun sm h' => hsh sm (by simp [PerMachine.toSigma_cons, h'])) h2⟩
 

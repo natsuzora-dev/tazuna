@@ -70,7 +70,7 @@ theorem fireKey_some {m : MachineV T d e} {data : d.den0 T} {now : Int} {k : m.k
         · exact .inr ⟨j', List.mem_cons_of_mem _ hj', he⟩
 
 section
-theorem keyEq_trans {t : Ty} (ho : t.ordered T = true) {x y z : t.den0 T} (h1 : (Ty.semWith Dsl.base T t).2 x y = true)
+theorem keyEq_trans {t : Ty} (ho : t.comparable T = true) {x y z : t.den0 T} (h1 : (Ty.semWith Dsl.base T t).2 x y = true)
     (h2 : (Ty.semWith Dsl.base T t).2 y z = false) : (Ty.semWith Dsl.base T t).2 x z = false := by
   rw [Ty.erl_iff t ho] at h1
   cases h : (Ty.semWith Dsl.base T t).2 x z
@@ -78,7 +78,7 @@ theorem keyEq_trans {t : Ty} (ho : t.ordered T = true) {x y z : t.den0 T} (h1 : 
   · rw [Ty.erl_iff t ho, h1, ← Ty.erl_iff t ho] at h
     rw [h] at h2; cases h2
 
-theorem fireKey_eq (m : MachineV T d e) (ho : m.key.ordered T = true) (data : d.den0 T) (now : Int) (k : m.key.den0 T) :
+theorem fireKey_eq (m : MachineV T d e) (ho : m.key.comparable T = true) (data : d.den0 T) (now : Int) (k : m.key.den0 T) :
     (insts : List (Instance m)) → insts.Pairwise (fun a b => (Ty.semWith Dsl.base T m.key).2 a.key b.key = false) →
     fireKey m data now k insts =
       if insts.any (hitsKey m data now k) then
@@ -180,7 +180,7 @@ theorem firesOpt_due {m : MachineV T d e} {data : d.den0 T} {now : Int} {k? : Op
     simp only [firesOpt, hitsKey, Bool.and_eq_true] at h
     exact h.2
 
-theorem fireOne_eq (m : MachineV T d e) (ho : m.key.ordered T = true) (data : d.den0 T) (now : Int)
+theorem fireOne_eq (m : MachineV T d e) (ho : m.key.comparable T = true) (data : d.den0 T) (now : Int)
     (k? : Option (m.key.den0 T)) (insts : Instances m)
     (hu : insts.1.Pairwise (fun a b => (Ty.semWith Dsl.base T m.key).2 a.key b.key = false)) :
     (fireOne m data now k? insts).map (fun x => (x.1.1, x.2)) =

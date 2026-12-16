@@ -366,7 +366,7 @@ theorem StepAskOk.held_iff {P : List (AnySite T)} (chk : Checked P v) {senv : Se
   obtain ⟨-, -, hci0, hci, hck⟩ := hside
   have hinvc := (ServiceCode.of_ok (encodeStepWith_service ok.step)).2
   have hR := decode_state hS
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   have hb := invariants_rel v.invariants v.data_isStructureFree (RuleV.codes_rel hinvc hci0) s.data hR.data
     hrules hci
   have hbs := (instChecks_encode s.data s.now hR.data hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
@@ -401,7 +401,7 @@ theorem stepAsk_step [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
       exact bound_holds hna
     · obtain ⟨rules, ci, checks, ck, hrules, hchecks, -, hsd⟩ := ok.invariants
       have hinvc := (ServiceCode.of_ok (encodeStepWith_service ok.step)).2
-      have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+      have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
       have hcodes := henc.1.2 (codesFit_of_decode hx hcf)
       have hsites := sites_of_decode senv ok.step hx hsf
       have hci0 := (RuleV.codes_exact (M := M) hinvc).2 hif

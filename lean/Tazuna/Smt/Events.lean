@@ -231,7 +231,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
   | (f, yT, ()) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, evs, hev, s, hnow, dataT, hdata, xs, hms, nI, qI, o, c, henc => by
     change f.denote M = .bool b at hf
     change [yT.denote M] = vs at hys
-    have hor : ∀ m ∈ v.machines, m.key.orderable T = true := fun m hm => (chk.keys m hm).1
+    have hor : ∀ m ∈ v.machines, m.key.orderable T = true := fun m hm => chk.keys m hm
     have happ := v.apply.code_fn hap hca0
     have hcd : (Ty.applyContext v.data).isStructureFree T = true := by
       have h := v.apply.ht
@@ -353,7 +353,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
           have hrt : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat') (rtT.share.denote M) := by
             rw [Term.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have hrel := (machines_encode dat' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
-            (fun m hm => (chk.keys m hm).1) h5).2 hcm
+            (fun m hm => chk.keys m hm) h5).2 hcm
           obtain ⟨reqss, hstarts, hfls⟩ := machines_starts dat' s.now ev hrt hnow hevT v.machines senv.machines xs
             s.machines outs hms chk.keys h5 hcm
           have hreach : ∀ x ∈ reqss.toList.flatten, x.2.Reach P := by

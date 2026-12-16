@@ -757,7 +757,7 @@ def UnresolvedService.findings (v : UnresolvedService T) : ServiceFindings :=
   let rejections := (v.commands.filterMap fun c => if c.rejection.rejectable then none else
     some (.rejectionType c.place .command c.name)) ++ v.ownCommands.filterMap fun c => if c.rejection.rejectable then none else
     some (.rejectionType c.place .ownCommand c.name)
-  let keys := v.machines.filterMap fun m => if m.key.orderable T && m.key.ordered T then none else
+  let keys := v.machines.filterMap fun m => if m.key.orderable T then none else
     some (.machineKey m.place v.name m.name)
   let minimums := (Least.below v.leasts).map .minimum
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)).filterMap

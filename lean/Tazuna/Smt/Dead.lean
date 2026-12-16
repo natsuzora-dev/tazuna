@@ -176,7 +176,7 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys _ (Step.init_keys hord chk.idle) is
   rcases reached_kind chk senv (run_inv chk.sites chk.reach _ Step.init_inv is) hsupp

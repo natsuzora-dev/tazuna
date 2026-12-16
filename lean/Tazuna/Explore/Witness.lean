@@ -620,7 +620,7 @@ theorem bfs_pairs [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) (hv
   have hl := key_link chk hv (Reach.inv chk.sites chk.reach hrm) (Reach.inv chk.sites chk.reach hrn')
     (hmkey.trans hkey.symm)
   obtain ⟨y', hy', -, -, -, -, -, hk', ht'⟩ :=
-    link_move chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ w sc hl (Reach.inv chk.sites chk.reach hrm) hy
+    link_move chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ w sc hl (Reach.inv chk.sites chk.reach hrm) hy
   exact ⟨n, n', hw, hx, hka, hacc, hn, hkey ▸ hne, y', hy', hk' ▸ hkb, ht' ▸ hty⟩
 
 end Witnessed

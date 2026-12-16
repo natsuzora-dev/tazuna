@@ -183,7 +183,7 @@ include hid
 
 attribute [local instance] lexOrd
 
-theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0 T) → (w : Wire) → enc name t x = some w →
+theorem dec_enc : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w : Wire) → enc name t x = some w →
     ∃ y : t.den0 T, dec lookup t w = some y ∧ Ty.erl t y = Ty.erl t x
   | .int, _, x, w, h | .span, _, x, w, h | .point _, _, x, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, by rw [dec.eq_def], rfl⟩
@@ -191,13 +191,11 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0 T) → (w : Wi
   | .str, _, x, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, by rw [dec.eq_def]; exact Str.of?_val x, rfl⟩
   | .list t, ho, xs, w, h => by
-    rw [Ty.ordered] at ho
     simp only [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
     obtain ⟨ys, hys, he⟩ := mapM_rel (dec_enc t ho) xs ws hws
     exact ⟨ys, by rw [dec_list]; exact hys, erl_list_congr he⟩
   | .bag t, ho, xs, w, h => by
-    rw [Ty.ordered] at ho
     simp only [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
     obtain ⟨ys, hys, he⟩ := mapM_rel (dec_enc t ho) _ ws hws
@@ -208,7 +206,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0 T) → (w : Wi
     rw [enc_tuple, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
     obtain ⟨y, hy, he⟩ := decsBy_encsBy (g := fun t _ w => dec lookup t w) (e := fun t _ z => Ty.erl t z)
-      (fun t m x w hw => dec_enc t (Ty.ordered_tuple ho t m) x w hw) x ws hws
+      (fun t m x w hw => dec_enc t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ ho) t m) x w hw) x ws hws
     exact ⟨y, by rw [dec_tuple]; exact hy, erl_tuple_congr he⟩
   | .adt i args, ho, x, w, h => by
     by_cases hi : i = PreludeTy.nil.index
@@ -216,7 +214,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0 T) → (w : Wi
       rw [enc_nil] at h
       refine ⟨x, ?_, rfl⟩
       rw [dec_nil, decNil_encNil _ _ w h, Option.map_some, Adt.ofAlts_toAlts]
-    obtain ⟨-, hfo⟩ := Ty.ordered_adt ho
+    have hfo := Ty.comparable_adt_iff.1 ho
     rw [enc_adt name hi] at h
     split at h
     case isFalse => cases h
@@ -238,8 +236,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0 T) → (w : Wi
       rw [Adt.toAlts_ofAlts, hv]
       exact congrArg _ ez
   | .table k v, ho, x, w, h => by
-    rw [Ty.ordered] at ho
-    simp only [Bool.and_eq_true] at ho
+    simp only [Ty.comparable_table, Bool.and_eq_true] at ho
     rw [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
     let P : k.den0 T × v.den0 T → ErlangTerm × ErlangTerm := fun e => (Ty.erl k e.1, Ty.erl v e.2)
@@ -406,7 +403,7 @@ theorem enc_canonical : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name 
 termination_by t => t.size T
 
 theorem dec_parse_print_enc (lookup : String → Option IdV)
-    (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b)) {t : Ty} (ho : t.ordered T = true)
+    (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b)) {t : Ty} (ho : t.comparable T = true)
     {x : t.den0 T} {w : Wire} (h : enc name t x = some w) :
     Wire.parse w.print = .ok w ∧ ∃ y : t.den0 T, dec lookup t w = some y ∧ Ty.erl t y = Ty.erl t x :=
   ⟨Wire.parse_print w (enc_canonical name t x w h), dec_enc name lookup hid t ho x w h⟩

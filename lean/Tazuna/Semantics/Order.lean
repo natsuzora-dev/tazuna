@@ -403,29 +403,6 @@ def Ty.erl : (t : Ty) → t.den0 T → ErlangTerm
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom "nil"
 termination_by t => t.size T
 
-/-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`; the variants
-of each declared type it reaches have distinct atoms, as every table holds of each declaration (`TypeTable.distinct`). -/
-def Ty.ordered (T : TypeTable) : Ty → Bool
-  | .int | .str | .bool | .point _ | .id | .param _ | .span => true
-  | .dsl k _ => k == .fresh
-  | .list t | .bag t => Ty.ordered T t
-  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.ordered T t
-  | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.ordered T t
-  | .table k v => Ty.ordered T k && Ty.ordered T v
-  | .fn .. => false
-termination_by t => t.size T
-
-theorem Ty.ordered_tuple {ts : List Ty} (h : Ty.ordered T (.tuple ts) = true) : ∀ t ∈ ts, Ty.ordered T t = true := by
-  simp only [Ty.ordered] at h
-  simpa [List.all_eq_true] using h
-
-theorem Ty.ordered_adt {i : Nat} {args : List Ty} (h : Ty.ordered T (.adt i args) = true) :
-    ((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup ∧
-      ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.ordered T t = true := by
-  simp only [Ty.ordered] at h
-  simp only [List.all_eq_true] at h
-  exact ⟨T.atoms_nodup i args, fun a ha t ht => h ⟨a, ha⟩ (List.mem_attach _ _) ⟨t, ht⟩ (List.mem_attach _ _)⟩
-
 def Ty.cmp (t : Ty) (x y : t.den0 T) : Ordering := compare (Ty.erl t x) (Ty.erl t y)
 
 section Lemmas
@@ -588,7 +565,9 @@ theorem List.nodup_map_get {α β : Type} {f : α → β} {l : List α} (h : (l.
     (by simpa using e)
   exact Fin.ext this
 
-theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0 T) →
+/-- On a `comparable` type the canonical order is total with `==` as its equality: each declared type's variants have
+distinct atoms, as every table holds of each declaration (`TypeTable.atoms_nodup`). -/
+theorem Ty.erl_iff : (t : Ty) → t.comparable T = true → (x y : t.den0 T) →
     ((Ty.semWith Dsl.base T t).2 x y = true ↔ t.erl x = t.erl y)
   | .int, _, x, y | .span, _, x, y | .point _, _, x, y => by
     simp only [Ty.erl]
@@ -601,50 +580,47 @@ theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0 T) →
   | .id, _, x, y => (@decide_eq_true_iff (@Eq IdV x y) (instDecidableEqIdV x y)).trans (by
     cases x <;> cases y <;> simp [Ty.erl, Subtype.ext_iff]; omega)
   | .list t, h, xs, ys => by
-    simp only [Ty.ordered] at h
     show listBeq _ xs ys = true ↔ _
     simp only [Ty.erl, ErlangTerm.list.injEq]
     exact listBeq_iff (g := fun x => Ty.erl t x) (Ty.erl_iff t h) xs ys
   | .bag t, h, xs, ys => by
-    simp only [Ty.ordered] at h
     show bagBeq _ xs ys = true ↔ _
     simp only [Ty.erl, ErlangTerm.list.injEq, ErlangTerm.sort_eq_iff]
     exact bagBeq_iff (g := fun x => Ty.erl t x) (Ty.erl_iff t h) xs ys
   | .tuple ts, h, x, y => by
     simp only [Ty.erl, ErlangTerm.tuple.injEq]
-    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.erl_iff t (Ty.ordered_tuple h t m) x y) x y
+    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.erl_iff t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ h) t m) x y) x y
   | .adt i args, h, x, y => by
-    have ho := Ty.ordered_adt h
+    have ho := Ty.comparable_adt_iff.1 h
     rw [Adt.beq_toAlts]
     simp only [Ty.erl]
     exact Alts.beq_iff_view
       (g := fun v ys => ErlangTerm.variant (atomName ((TypeDecl.altsAt T i args).get v).name)
         (Dens.mapMem _ ys fun t _ z => Ty.erl t z))
-      (fun v w _ _ e => List.nodup_map_get ho.1 (Option.some.inj
+      (fun v w _ _ e => List.nodup_map_get (T.atoms_nodup i args) (Option.some.inj
         ((ErlangTerm.tag_variant _ _).symm.trans ((congrArg ErlangTerm.tag e).trans (ErlangTerm.tag_variant _ _)))))
       (fun v x y => (Dens.beq_iff_mapMem _ _
-        (fun t m x y => Ty.erl_iff t (ho.2 _ (List.get_mem _ _) t m) x y) x y).trans
+        (fun t m x y => Ty.erl_iff t (ho _ (List.get_mem _ _) t m) x y) x y).trans
           ⟨congrArg _, ErlangTerm.variant_inj⟩) _ _
   | .table k v, h, x, y => by
-    simp only [Ty.ordered] at h
-    simp only [Bool.and_eq_true] at h
+    simp only [Ty.comparable_table, Bool.and_eq_true] at h
     show tableBeq _ _ x.1 y.1 = true ↔ _
     simp only [Ty.erl, ErlangTerm.map.injEq, map_fst_snd_iff, ErlangTerm.sort_eq_iff]
     exact tableBeq_iff (gk := fun a => Ty.erl k a) (gv := fun b => Ty.erl v b) (Ty.erl_iff k h.1) (Ty.erl_iff v h.2)
       x.2 y.2
   | .dsl k _, h, x, y => by
-    cases k <;> simp [Ty.ordered] at h
+    cases k <;> simp at h
     simp only [Ty.erl]
     exact (beq_iff_eq (α := Nat) (a := x) (b := y)).trans
       ⟨fun e => congrArg (fun n : Nat => ErlangTerm.int n) e, fun e => Int.ofNat_inj.1 (ErlangTerm.int.inj e)⟩
-  | .fn .., h, _, _ => by simp [Ty.ordered] at h
+  | .fn .., h, _, _ => by simp at h
 termination_by t => t.size T
 
 instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp (T := T) t) where
   eq_swap := Std.OrientedCmp.eq_swap (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
   isLE_trans := Std.TransCmp.isLE_trans (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
 
-theorem Ty.cmp_eq_iff {t : Ty} (h : t.ordered T = true) (x y : t.den0 T) :
+theorem Ty.cmp_eq_iff {t : Ty} (h : t.comparable T = true) (x y : t.den0 T) :
     Ty.cmp t x y = .eq ↔ (Ty.semWith Dsl.base T t).2 x y = true := by
   rw [Ty.erl_iff t h, Ty.cmp]
   exact Std.LawfulEqCmp.compare_eq_iff_eq
@@ -783,7 +759,7 @@ end
 
 end
 
-theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered T = true) (xs : List (t.den0 T)) :
+theorem sortBy_dedup_lt {t : Ty} (ht : t.comparable T = true) (xs : List (t.den0 T)) :
     (Ty.sortBy t (dedupBy (Ty.semWith Dsl.base T t).2 xs)).Pairwise fun a b => Ty.cmp t a b = .lt := by
   have hnd : (dedupBy (Ty.semWith Dsl.base T t).2 xs).Pairwise fun a b => Ty.cmp t a b ≠ .eq :=
     (dedupBy_pairwise _ xs).imp fun h e => by

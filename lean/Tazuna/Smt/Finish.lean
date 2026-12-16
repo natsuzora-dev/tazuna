@@ -243,7 +243,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
         obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := hnews
         have ep := pending_exact hpend hS hw hh hp hq hpe
         have ei := invariants_exact v.invariants v.data_isStructureFree hinvc hci0 dat2 f1 hi
-        have ek := (instChecks_encode dat2 _ f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).1
+        have ek := (instChecks_encode dat2 _ f1 hnow v.machines _ _ _ f2 (fun m hm => chk.keyComparable m hm) hck).1
         have hall : ∀ a2, Step.settleFrom v.cascadeLimit 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
           rw [hr2 ps2 hps2]; exact ⟨fun h => by cases h; rfl, fun h => by rw [h]⟩
         have ef := instFitsT_exact v.data_isStructureFree dat2 f1 v.machines hcf
@@ -302,7 +302,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       obtain rfl := writes_unique hps1 hps1'
       obtain rfl := writes_unique hps2 (by simpa [hl1] using hps2')
       have hb := invariants_rel v.invariants v.data_isStructureFree hinvR dat2 f1 hi hci
-      have hbs := (instChecks_encode dat2 a.state.now f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).2 hck'
+      have hbs := (instChecks_encode dat2 a.state.now f1 hnow v.machines _ _ _ f2 (fun m hm => chk.keyComparable m hm) hck).2 hck'
       have hinvs : Step.invariants ({ a.state with data := dat2, machines := ms2, fresh := fr2,
                                                    pending := a.state.pending ++ ps1 ++ ps2,
                                                    nextId := a.state.nextId + ps1.length + ps2.length,

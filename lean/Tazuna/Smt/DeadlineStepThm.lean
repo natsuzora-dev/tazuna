@@ -909,7 +909,7 @@ theorem deadline_scoped {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (h
     (hvalid : Step.ValidRun (Step.State.init v) xs)
     (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerStructureFree deadline) (Step.State.init v) xs) :
     ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   exact not_violated deadline _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys hord chk.idle) hvalid hscope)
 
@@ -938,7 +938,7 @@ theorem deadline_holds {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
     (xs : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
     ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   exact not_violated deadline _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys hord chk.idle) hvalid (scope_of_bounds chk he senv hin hb hrb xs _ Step.init_inv
       (Step.init_supp he) hinit (Step.init_keys hord chk.idle) (within_init h0) hvalid hib))

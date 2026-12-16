@@ -444,7 +444,7 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.ordered T = true) →
+    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.comparable T = true) →
     {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → TimersRel M L dat ms mes xs tmss →
     {tm : Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))} → {t : Option (TimerAt ms)} → TimerDen M L ms tm t →
     {os : PerMachine (FireOut L) ms} → {c : Term .bool} → encodeFires L ms mes tmss tm data now = .ok (os, c) →
@@ -467,7 +467,7 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
     cases pure_ok.1 henc
     subst hsm
     have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
-    have hord' : ∀ m' ∈ ms, m'.key.ordered T = true := fun m' hm => hord m' (by simp [hm])
+    have hord' : ∀ m' ∈ ms, m'.key.comparable T = true := fun m' hm => hord m' (by simp [hm])
     have ho := hord m (by simp)
     obtain ⟨hk1, hsr⟩ := timerDen_cons hsel
     have IH := fires_encode dat tnow hdata hnow ms mes xs sms hrest hord' htr hsr h4
@@ -547,7 +547,7 @@ theorem clock_parts {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v)
             ⟨S.data, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
             S.fresh 0 (.ok (Step.start { state := s' } reqs hok))) ∧
           Step.PendingInv P s' ∧ Step.RequestsReach P reqs ∧ Step.RequestsFrom v reqs := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   have ET := timersAll_encode s.data hR.data v.machines senv.machines S.machines s.machines hR.machines h0
   obtain ⟨fb, hfb, hm⟩ := (fires_encode s.data time hR.data hst v.machines senv.machines S.machines s.machines
     hR.machines hord (ET.2 hct) htm h1).2 hcf
@@ -620,7 +620,7 @@ theorem clock_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
   obtain ⟨news, n, owns, no⟩ := R
   obtain ⟨⟨fo, cfin⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   have ET := timersAll_encode s.data hR.data v.machines senv.machines S.machines s.machines hR.machines h0
   let s0 : State v := { s with now := time }
   have hinv0 : Step.PendingInv P s0 := hinv.congr rfl

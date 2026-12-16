@@ -25,7 +25,7 @@ def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (m : 
 theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (m : Witness v Claim) :
     Reads v (State.init v) {} (m.trace chk).numbered ∧ Claim m.run :=
-  ⟨traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ m.taken m.known, m.claim⟩
+  ⟨traceOf_reads chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ m.taken m.known, m.claim⟩
 
 def Reaches (v : ServiceV T) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
   ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)

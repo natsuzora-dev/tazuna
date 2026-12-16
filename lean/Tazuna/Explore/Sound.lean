@@ -381,7 +381,7 @@ theorem sim_step [Runnable v] (chk : Ir.Checked P v) (hv : v.Equivariant) {st : 
     {m0 m : Node v} (hs : Sim P m0 (st.nodes[i]).1) {x : Input v}
     (hx : x ∈ inputsOf sc m0) (hn : (move w m0 x).next = some m) :
     ∃ i' : Nat, ∃ h : i' < st.nodes.size, Sim P m (st.nodes[i']).1 := by
-  have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
+  have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
   obtain ⟨x', hx', -, -, -, hrel, -⟩ := sim_move chk ho hs hx
   rw [hn] at hrel
   revert hrel
@@ -618,7 +618,7 @@ theorem explore_covers [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v
     (∀ c ∈ classes v x (move w m x).result, ∃ h, (c, h) ∈ (bfs v w sc depth cap).classes) ∧
       (∀ f, (move w m x).result.outcome = .halted (.fault f) → ∃ h, (f, h) ∈ (bfs v w sc depth cap).faults) ∧
       (∀ r ∈ (move w m x).broken, ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines) := by
-  have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
+  have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
   obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -⟩ := bfs_covers (P := P) chk hv sc depth cap hm.initWithin
   rw [hcl, hf, hrs]
   obtain ⟨e, -, hs, hdata⟩ := hc2 j m hm hcov
@@ -870,7 +870,7 @@ theorem explore_pairs_sound [Runnable v] {P : List (AnySite T)} (chk : Ir.Checke
     (hch : ¬ Sim P m m') {y : Input v} (hy : y ∈ inputsOf sc m') {b : InputKind}
     (hb : inputKind v m'.state y = some b) (htk : (move w m' y).result.outcome.taken = true) :
     (bfs v w sc depth cap).pairs.contains (a, b) = true := by
-  have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
+  have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
   obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, hp⟩ := bfs_covers (P := P) chk hv sc depth cap hm.initWithin
   rw [hp]
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov

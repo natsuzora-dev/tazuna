@@ -34,7 +34,7 @@ theorem forall2_flatMap2 {α β γ δ : Type} {r : α → β → Prop} {r' : γ 
     simp only [List.flatMap_cons]; exact forall2_append (hfg _ _ h) (forall2_flatMap2 hfg hs)
 
 theorem Ty.sortBy_ren {R : ValRen} (hmo : R.Mono) {t : Ty} (hc : t.comparable T = true)
-    (ho : t.ordered T = true) {xs ys : List (t.den0 T)} (h : Multi (Ty.rel0 R t) xs ys) :
+    (ho : t.comparable T = true) {xs ys : List (t.den0 T)} (h : Multi (Ty.rel0 R t) xs ys) :
     Forall2 (Ty.rel0 R t) (Ty.sortBy t xs) (Ty.sortBy t ys) := by
   obtain ⟨zs, hz, hp⟩ := h
   have h1 : Forall2 (Ty.rel0 R t) (Ty.sortBy t xs) (Ty.sortBy t zs) :=
@@ -68,7 +68,7 @@ theorem reactKey_ren {m : MachineV T d e} (hm : m.Equivariant) {insts insts' : L
     Reacted.Rel R (reactKey m insts data now ev k) (reactKey m insts' data' now' ev' k') :=
   reactKey_of_find hm hdata hnow hev hk (forall2_find? (fun _ _ hab => Ty.rel0_deq m.key hm.key hk hab.1) hl)
 
-theorem machineStep_ren (hmo : R.Mono) {m : MachineV T d e} (hm : m.Equivariant) (ho : m.key.ordered T = true)
+theorem machineStep_ren (hmo : R.Mono) {m : MachineV T d e} (hm : m.Equivariant) (ho : m.key.comparable T = true)
     {data data' : d.den0 T} (hdata : Ty.rel0 R d data data') {now now' : Int}
     (hnow : R.point .ms now now') {ev ev' : e.den0 T} (hev : Ty.rel0 R e ev ev')
     {insts insts' : Instances m} (hl : Instances.Renaming R insts.1 insts'.1) :
@@ -84,7 +84,7 @@ theorem machineStep_ren (hmo : R.Mono) {m : MachineV T d e} (hm : m.Equivariant)
 theorem reactMachines_ren (hmo : R.Mono) {data data' : d.den0 T}
     (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0 T} (hev : Ty.rel0 R e ev ev') : {ms : List (MachineV T d e)} →
-    (∀ m ∈ ms, m.Equivariant ∧ m.key.ordered T = true) → {l l' : Machines ms} → Machines.Renaming R l l' →
+    (∀ m ∈ ms, m.Equivariant ∧ m.key.comparable T = true) → {l l' : Machines ms} → Machines.Renaming R l l' →
     Machines.Renaming R (reactMachines data now ev l).1 (reactMachines data' now' ev' l').1 ∧
       Forall2 (Started.Rel R) (reactMachines data now ev l).2
         (reactMachines data' now' ev' l').2
@@ -121,7 +121,7 @@ theorem AccRen.ofState {s s' : State v} (h : StateRen R s s') :
 
 structure Ordered (v : ServiceV T) : Prop where
   equi : v.Equivariant
-  keys : ∀ m ∈ v.machines, m.key.ordered T = true
+  keys : ∀ m ∈ v.machines, m.key.comparable T = true
 
 theorem react_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {ev ev' : v.event.den0 T}
     (hev : Ty.rel0 R.ctr v.event ev ev') :

@@ -1341,7 +1341,7 @@ theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machi
     got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) (by simp [Ty.next, Alt.tys, hst]),
     got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)))
       (by simp [Ty.option, Ty.timer, Alt.tys, hst]),
-    got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) (by simp [hkey]), (chk.keys m hm).1, ?_,
+    got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) (by simp [hkey]), chk.keys m hm, ?_,
     avail_stepTy v (by simp [stepTys]) hw.decl.data, avail_stepTy v (by simp [stepTys]) hw.decl.event,
     got_of_avail (avail_stepTy v (requests_mem_stepTys hm) (by simp [hw.decl.event])) (by simp [sorted_of_embeddable _ hee]),
     got_of_avail (avail_stepTy v (keyTuple_mem_stepTys hm) (by simp [(hw.decl.machines m hm).1])) (by simp [Ty.sorteds, hkey])⟩
@@ -1356,7 +1356,7 @@ theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machi
 theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted T = true := by
   have he := (c.checked v hv).wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at he
-  exact sorted_of_encodes _ (he _ (ServiceIn.wire_of_line h)).1.1
+  exact sorted_of_encodes _ (he _ (ServiceIn.wire_of_line h)).1
 
 theorem commandTys_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) :
     Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.commandContext v.data v.caller x.payload) ∧

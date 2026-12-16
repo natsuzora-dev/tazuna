@@ -818,12 +818,12 @@ theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {in
   obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hx hrs hans (hwr := hwr) rfl
   exact ⟨_, rfl, rfl, rfl, o1, lw1, in1, g1, g2⟩
 
-theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable T = true) {name : IdV → Option String}
+theorem dec_same {t : Ty} (hc : t.comparable T = true) {name : IdV → Option String}
     {lookup : String → Option IdV} (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b))
     {x : t.den0 T} {w : Wire}
     (h : enc name t x = some w) : ∃ y, dec lookup t w = some y ∧ Ty.Same t x y := by
-  obtain ⟨y, hy, he⟩ := dec_enc name lookup hid t ho x w h
-  exact ⟨y, hy, Ty.same_of_deq hc ((Ty.erl_iff t ho x y).2 he.symm)⟩
+  obtain ⟨y, hy, he⟩ := dec_enc name lookup hid t hc x w h
+  exact ⟨y, hy, Ty.same_of_deq hc ((Ty.erl_iff t hc x y).2 he.symm)⟩
 
 theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0 T} {w : Wire} (h : enc name t x = some w)
     (hs : Ty.Same t x x') (a : Nat) (b : Str) : IdV.fresh a b ∈ idsOf t x ↔ IdV.fresh a b ∈ idsOf t x' := by
@@ -879,15 +879,15 @@ end InLine
 section Response
 variable {v : ServiceV T}
 
-theorem wire_ordered {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
-    (ht : t ∈ v.wireTys) : t.ordered T = true ∧ t.comparable T = true := by
+theorem wire_comparable {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
+    (ht : t ∈ v.wireTys) : t.comparable T = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
-  exact ⟨(h t ht).1.2, (h t ht).2⟩
+  exact (h t ht).2
 
 theorem inv_out [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
-  have hc : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => (wire_ordered chk ht).2
+  have hc : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => wire_comparable chk ht
   refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
     fun w hw => hc _ ((step_outcome_tys s x).1 w hw), fun w hw => hc _ ((step_outcome_tys s x).2 w hw),
     fun o ho => ?_, fun o ho o' ho' hx hn => ?_⟩
@@ -919,9 +919,9 @@ theorem responseWire_names (b : PartialBinding) (o : Ty) (he : o.encodes T = tru
     simp only [PartialBinding.responseWire, PartialBinding.enc, responseTy]; exact congrArg b.bind (idsOf_error x).symm
   | none, _, x => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy]
 
-theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} {o : Ty} (ho : o.ordered T = true)
-    (hoc : o.comparable T = true) (he : o.encodes T = true) : (rj : Option Ty) →
-    (∀ j, rj = some j → j.ordered T = true ∧ j.comparable T = true) → (hj : ∀ j, rj = some j → j.encodes T = true) →
+theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} {o : Ty} (ho : o.comparable T = true)
+    (he : o.encodes T = true) : (rj : Option Ty) →
+    (∀ j, rj = some j → j.comparable T = true) → (hj : ∀ j, rj = some j → j.encodes T = true) →
     (x : (responseTy o rj).den0 T) →
     (∀ a b s, (ns.responseWire o he rj hj x).1.idName (.fresh a b) = some s → lookup s = some (.fresh a b)) →
     ∃ x', (∀ b : PartialBinding, b.ids.keyOf = lookup → decResponse b o rj (ns.responseWire o he rj hj x).2 = some x') ∧
@@ -930,7 +930,7 @@ theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} 
   | some j, hjo, hj, .inl (x, ()), hid => by
     have hw := (PartialBinding.enc_wire ns he x).2
     simp only [PartialBinding.responseWire] at hid ⊢
-    obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
+    obtain ⟨y, hy, hs⟩ := dec_same ho hid hw
     refine ⟨.inl (y, ()), fun b hb => by simp only [decResponse, hb, hy]; rfl, Ty.relWith_adt.2 ⟨hs, trivial⟩,
       fun a' b' => ?_⟩
     show _ ∈ idsOf (Ty.result o j) (.inl (x, ())) ↔ _ ∈ idsOf (Ty.result o j) (.inl (y, ()))
@@ -939,7 +939,7 @@ theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} 
   | some j, hjo, hj, .inr (.inl (x, ())), hid => by
     have hw := (PartialBinding.enc_wire ns (hj j rfl) x).2
     simp only [PartialBinding.responseWire] at hid ⊢
-    obtain ⟨y, hy, hs⟩ := dec_same (hjo j rfl).1 (hjo j rfl).2 hid hw
+    obtain ⟨y, hy, hs⟩ := dec_same (hjo j rfl) hid hw
     refine ⟨.inr (.inl (y, ())), fun b hb => by simp only [decResponse, hb, hy]; rfl, Ty.relWith_adt.2 ⟨hs, trivial⟩,
       fun a' b' => ?_⟩
     show _ ∈ idsOf (Ty.result o j) (.inr (.inl (x, ()))) ↔ _ ∈ idsOf (Ty.result o j) (.inr (.inl (y, ())))
@@ -948,7 +948,7 @@ theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} 
   | none, _, _, x, hid => by
     have hw := (PartialBinding.enc_wire ns he x).2
     simp only [PartialBinding.responseWire] at hid ⊢
-    obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
+    obtain ⟨y, hy, hs⟩ := dec_same ho hid hw
     exact ⟨y, fun b hb => by simp only [decResponse, hb, hy], hs, ids_iff hw hs⟩
 
 theorem request_types {R : ValRen} {e : Ty} {a b : ExternalRequestV T e} (h : ExternalRequestV.Rel R a b) :
@@ -1011,10 +1011,9 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
     have hn2 : w.names.bind (Input.ids (.command i caller payload)) = ns2 := by
       simp only [Input.ids, PartialBinding.bind_append, ← e1, e2]
     have hs12 : ns1.Sub ns2 := e2 ▸ (PartialBinding.bind_good (idsOf _ payload) (e1 ▸ (PartialBinding.bind_good _ hg).1)).2.1
-    obtain ⟨caller', hdc, hsc⟩ := dec_same (wire_ordered chk caller_wire).1 (wire_ordered chk caller_wire).2
+    obtain ⟨caller', hdc, hsc⟩ := dec_same (wire_comparable chk caller_wire)
       (named hn2 hs12) hc
-    obtain ⟨payload', hdi, hsi⟩ := dec_same (wire_ordered chk (command_wire i)).1
-      (wire_ordered chk (command_wire i)).2 (named hn2 (.refl _)) hi
+    obtain ⟨payload', hdi, hsi⟩ := dec_same (wire_comparable chk (command_wire i)) (named hn2 (.refl _)) hi
     have hfin : finIdx v.commands (·.name == (v.commands.get i).name) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj hreq.1 (by simpa using hj)
     refine ⟨.command i caller' payload', hn2.symm, rfl, ?_, .command i hsc hsi, nofun, fun a' b' => ?_⟩
@@ -1033,10 +1032,9 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
     have hn2 : w.names.bind (Input.ids (.query i caller payload)) = ns2 := by
       simp only [Input.ids, PartialBinding.bind_append, ← e1, e2]
     have hs12 : ns1.Sub ns2 := e2 ▸ (PartialBinding.bind_good (idsOf _ payload) (e1 ▸ (PartialBinding.bind_good _ hg).1)).2.1
-    obtain ⟨caller', hdc, hsc⟩ := dec_same (wire_ordered chk caller_wire).1 (wire_ordered chk caller_wire).2
+    obtain ⟨caller', hdc, hsc⟩ := dec_same (wire_comparable chk caller_wire)
       (named hn2 hs12) hc
-    obtain ⟨payload', hdi, hsi⟩ := dec_same (wire_ordered chk (query_wire i)).1
-      (wire_ordered chk (query_wire i)).2 (named hn2 (.refl _)) hi
+    obtain ⟨payload', hdi, hsi⟩ := dec_same (wire_comparable chk (query_wire i)) (named hn2 (.refl _)) hi
     have hfin : finIdx v.queries (·.name == (v.queries.get i).name) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj hreq.2.1 (by simpa using hj)
     have hnc : finIdx v.commands (·.name == (v.queries.get i).name) = none := finIdx_none fun j => by
@@ -1077,8 +1075,8 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
       simp only [Input.ids]
       exact this.symm
     obtain ⟨x', hdec, hsx, hids⟩ := responseWire_dec (ns := w.names) (lookup := w.names.ids.keyOf)
-      (wire_ordered chk hso).1 (wire_ordered chk hso).2 (wire_encodes chk hso) p.request.rejection
-      (fun j hj => wire_ordered chk (hsj j hj)) (fun j hj => wire_encodes chk (hsj j hj)) value
+      (wire_comparable chk hso) (wire_encodes chk hso) p.request.rejection
+      (fun j hj => wire_comparable chk (hsj j hj)) (fun j hj => wire_encodes chk (hsj j hj)) value
       (by rw [ha]; exact named hn1 (.refl _))
     rw [ha] at hdec
     have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to)) (fun a b h => by
@@ -1107,8 +1105,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
     obtain ⟨e1, he⟩ := enc_eq h1
     have hn1 : w.names.bind (Input.ids (.event i value)) = ns1 := by simp only [Input.ids, e1]
-    obtain ⟨value', hde, hse⟩ := dec_same (wire_ordered chk (subscribe_wire i)).1
-      (wire_ordered chk (subscribe_wire i)).2 (named hn1 (.refl _)) he
+    obtain ⟨value', hde, hse⟩ := dec_same (wire_comparable chk (subscribe_wire i)) (named hn1 (.refl _)) he
     have hfin : finIdx v.subscriptions (fun sub => v.eventName sub == v.eventName (v.subscriptions.get i)) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj (f := v.eventName) chk.subscriptions (by simpa using hj)
     refine ⟨.event i value', hn1.symm, rfl, ?_, .event i hse,
@@ -1131,8 +1128,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
       obtain ⟨rfl, rfl, -, rfl⟩ := hw
       obtain ⟨e1, he⟩ := enc_eq h1
       have hn1 : w.names.bind (Input.ids (.timer ⟨j, key⟩)) = ns1 := by simp only [Input.ids, e1]
-      obtain ⟨key', hde, hse⟩ := dec_same (wire_ordered chk (key_wire j)).1
-        (wire_ordered chk (key_wire j)).2 (named hn1 (.refl _)) he
+      obtain ⟨key', hde, hse⟩ := dec_same (wire_comparable chk (key_wire j)) (named hn1 (.refl _)) he
       have hfin : finIdx v.machines (·.name == (v.machines.get j).name) = some j :=
         finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
       refine ⟨.timer ⟨j, key'⟩, hn1.symm, rfl, ?_, .timer (.some j hse),

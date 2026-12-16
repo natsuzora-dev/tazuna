@@ -234,7 +234,7 @@ theorem perm_any {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) 
   rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
   exact ⟨fun ⟨x, hx, h'⟩ => ⟨x, h.mem_iff.1 hx, h'⟩, fun ⟨x, hx, h'⟩ => ⟨x, h.mem_iff.2 hx, h'⟩⟩
 
-theorem keyEq_comm {t : Ty} (ho : t.ordered T = true) (a b : t.den0 T) :
+theorem keyEq_comm {t : Ty} (ho : t.comparable T = true) (a b : t.den0 T) :
     (Ty.semWith Dsl.base T t).2 a b = (Ty.semWith Dsl.base T t).2 b a := by
   rw [Bool.eq_iff_iff, Ty.erl_iff t ho, Ty.erl_iff t ho]; exact eq_comm
 
@@ -243,7 +243,7 @@ def KeyCodeRel (M : SolverModel) (L : Layout) (m : MachineV T d e) : Option (Cod
   | some kc, some k => Smt.Rel (T := T) M L m.key (Ty.up _ m.key_isStructureFree k) kc
   | _, _ => False
 
-theorem firesT_den (m : MachineV T d e) (ho : m.key.ordered T = true) {dopt dtm : Nat} (dat : d.den0 T)
+theorem firesT_den (m : MachineV T d e) (ho : m.key.comparable T = true) {dopt dtm : Nat} (dat : d.den0 T)
     {now : Term .int} {tnow : Int} {kc? : Option (Code L m.key)} {k? : Option (m.key.den0 T)} (hkc : KeyCodeRel M L m kc? k?)
     {i : Step.Instance m} {key : Term (L.sort m.key)} {tm : Term (.dt dopt)}
     (hki : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree i.key) (key.denote M))
@@ -265,7 +265,7 @@ theorem firesT_den (m : MachineV T d e) (ho : m.key.ordered T = true) {dopt dtm 
     rw [Term.denote_share]
     simp only [Term.denote, heq, hdue, hd, Val.toBool, Step.firesOpt, Step.hitsKey, Ty.eqWith_eq]
 
-theorem fires_den (m : MachineV T d e) (ho : m.key.ordered T = true) (O : Found L (Ty.option (Ty.timer m.state)))
+theorem fires_den (m : MachineV T d e) (ho : m.key.comparable T = true) (O : Found L (Ty.option (Ty.timer m.state)))
     {dtm n2 : Nat} (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (dat : d.den0 T) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) {kc? : Option (Code L m.key)}
     {k? : Option (m.key.den0 T)} (hkc : KeyCodeRel M L m kc? k?)
@@ -347,7 +347,7 @@ theorem forall2_guards {γ : Type} {ss : List SmtSort} (π : γ → Term .bool) 
   | _ :: _, q :: _, ⟨h, hs⟩ => ⟨⟨q, h, rfl⟩, forall2_guards π hs⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem fire_encode (m : MachineV T d e) (ho : m.key.ordered T = true)
+theorem fire_encode (m : MachineV T d e) (ho : m.key.comparable T = true)
     {fx : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))}
     {c1 : Term .bool} (hfxc : m.entry.code L = .ok (fx, c1)) (hc1 : Holds M c1) (dat : d.den0 T) (tnow : Int)
     {data : Term (L.sort d)} {now : Term .int}
@@ -632,7 +632,7 @@ end
 section
 variable {d e : Ty}
 
-theorem instancesOk_lt (m : MachineV T d e) (ho : m.key.ordered T = true) {insts : Step.Instances m}
+theorem instancesOk_lt (m : MachineV T d e) (ho : m.key.comparable T = true) {insts : Step.Instances m}
     (h : InstancesOk m insts.1) : insts.1.Pairwise fun a b => Ty.cmp m.key a.key b.key = .lt := by
   refine (h.and insts.distinct).imp fun ⟨h1, h2⟩ => ?_
   cases e : Ty.cmp m.key _ _ with
@@ -643,7 +643,7 @@ theorem instancesOk_lt (m : MachineV T d e) (ho : m.key.ordered T = true) {insts
 theorem firedList_false (m : MachineV T d e) (dat : d.den0 T) (now : Int) (i : Step.Instance m) :
     firedList m dat now false i = [] := rfl
 
-theorem fired_once (m : MachineV T d e) (ho : m.key.ordered T = true) (dat : d.den0 T) (now : Int)
+theorem fired_once (m : MachineV T d e) (ho : m.key.comparable T = true) (dat : d.den0 T) (now : Int)
     (k? : Option (m.key.den0 T)) (insts : Step.Instances m) :
     insts.1.Pairwise fun a b => firedList m dat now (Step.firesOpt m dat now k? a) a = [] ∨
       firedList m dat now (Step.firesOpt m dat now k? b) b = [] := by
@@ -661,7 +661,7 @@ theorem fired_once (m : MachineV T d e) (ho : m.key.ordered T = true) (dat : d.d
         have := Step.keyEq_trans ho ha.1 hab
         rw [this] at hb; cases hb.1
 
-theorem fireOne_val (m : MachineV T d e) (ho : m.key.ordered T = true) (dat : d.den0 T) (now : Int)
+theorem fireOne_val (m : MachineV T d e) (ho : m.key.comparable T = true) (dat : d.den0 T) (now : Int)
     (k? : Option (m.key.den0 T)) (insts : Step.Instances m) :
     (Step.fireOne m dat now k? insts).map (fun x => (x.1.1, x.2)) =
       if k?.isNone || insts.1.any (Step.firesOpt m dat now k?) then
@@ -698,7 +698,7 @@ theorem fireMap_keys (m : MachineV T d e) (dat : d.den0 T) (now : Int) (k? : Opt
   simp only [List.map_map]
   exact List.map_congr_left fun i _ => by simp only [Function.comp_apply]; split <;> simp [Step.fired_key]
 
-theorem fireOne_cons (m : MachineV T d e) (ho : m.key.ordered T = true) (dat : d.den0 T) (now : Int)
+theorem fireOne_cons (m : MachineV T d e) (ho : m.key.comparable T = true) (dat : d.den0 T) (now : Int)
     (k? : Option (m.key.den0 T)) (insts : Step.Instances m) :
     Step.fireOne m dat now k? insts =
       if k?.isNone || insts.1.any (Step.firesOpt m dat now k?) then

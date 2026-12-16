@@ -221,7 +221,7 @@ theorem cmp_nat_mono (hR : R.Mono) {a b a' b' : Nat} (h : R.rel a b) (h' : R.rel
     ErlangTerm.cmp (.int a) (.int a') = ErlangTerm.cmp (.int b) (.int b') := by
   rw [ErlangTerm.cmp_int, ErlangTerm.cmp_int, ErlangTerm.compare_int_nat, ErlangTerm.compare_int_nat, hR h h']
 
-theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y y' : t.den0 T} → Ty.rel0 R t x x' →
+theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x x' y y' : t.den0 T} → Ty.rel0 R t x x' →
     Ty.rel0 R t y y' → ErlangTerm.cmp (t.erl x) (t.erl y) = ErlangTerm.cmp (t.erl x') (t.erl y')
   | .int, _, _, _, _, _, hx, hy => by rw [Ty.relWith_int.1 hx, Ty.relWith_int.1 hy]
   | .str, _, _, _, _, _, hx, hy => by rw [Ty.relWith_str.1 hx, Ty.relWith_str.1 hy]
@@ -245,12 +245,11 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
       rw [ErlangTerm.cmp_pair, ErlangTerm.cmp_pair, cmp_nat_mono hR hc he]
   | .param _, _, _, _, _, _, _, _ => rfl
   | .dsl k _, h, x, x', y, y', hx, hy => by
-    cases k <;> simp [Ty.ordered] at h
+    cases k <;> simp at h
     simp only [Ty.erl]
     exact cmp_nat_mono hR (Ty.relWith_dsl.1 hx) (Ty.relWith_dsl.1 hy)
-  | .fn .., h, _, _, _, _, _, _ => by simp [Ty.ordered] at h
+  | .fn .., h, _, _, _, _, _, _ => by simp at h
   | .list t, h, xs, xs', ys, ys', hx, hy => by
-    rw [Ty.ordered] at h
     have hE : ∀ a a' b b', ErlRel T R t a a' → ErlRel T R t b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
       exact Ty.cmp_shift hR t h ha hb
@@ -259,7 +258,6 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
     simp only [Ty.erl]
     exact ErlangTerm.cmp_list_congr hE (rel (Ty.relWith_list.1 hx)) (rel (Ty.relWith_list.1 hy))
   | .bag t, h, xs, xs', ys, ys', hx, hy => by
-    rw [Ty.ordered] at h
     have hE : ∀ a a' b b', ErlRel T R t a a' → ErlRel T R t b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
       exact Ty.cmp_shift hR t h ha hb
@@ -271,8 +269,7 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
     simp only [Ty.erl]
     exact ErlangTerm.cmp_list_congr hE (rel (Ty.relWith_bag.1 hx)) (rel (Ty.relWith_bag.1 hy))
   | .table k v, h, x, x', y, y', hx, hy => by
-    rw [Ty.ordered] at h
-    simp only [Bool.and_eq_true] at h
+    simp only [Ty.comparable_table, Bool.and_eq_true] at h
     let P (e e' : ErlangTerm × ErlangTerm) : Prop := ErlRel T R k e.1 e'.1 ∧ ErlRel T R v e.2 e'.2
     have hEk : ∀ a a' b b', ErlRel T R k a a' → ErlRel T R k b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
@@ -305,10 +302,11 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
     rw [ErlangTerm.cmp_tuple, ErlangTerm.cmp_tuple,
       ite_eq_left_of_eq_true _ _ (eq_true ((Dens.length_mapMem ts x _).trans (Dens.length_mapMem ts y _).symm)),
       ite_eq_left_of_eq_true _ _ (eq_true ((Dens.length_mapMem ts x' _).trans (Dens.length_mapMem ts y' _).symm))]
-    exact cmps_mapMem_shift (fun t m _ _ _ _ ha hb => Ty.cmp_shift hR t (Ty.ordered_tuple h t m) ha hb)
+    exact cmps_mapMem_shift (fun t m _ _ _ _ ha hb => Ty.cmp_shift hR t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ h) t m) ha hb)
       (Ty.relWith_tuple.1 hx) (Ty.relWith_tuple.1 hy)
-  | .adt _ _, h, x, x', y, y', hx, hy => by
-    obtain ⟨hd, ho⟩ := Ty.ordered_adt h
+  | .adt i args, h, x, x', y, y', hx, hy => by
+    have hd := T.atoms_nodup i args
+    have ho := Ty.comparable_adt_iff.1 h
     rw [erl_adt x, erl_adt x', erl_adt y, erl_adt y']
     exact altErl_shift hd (fun _ _ _ _ _ ha hb => cmps_mapMem_shift
       (fun t m _ _ _ _ h1 h2 => Ty.cmp_shift hR t (ho _ (List.get_mem _ _) t m) h1 h2) ha hb)

@@ -30,7 +30,7 @@ theorem erls_of_keys (m : MachineV T d e) {l l' : List (Step.Instance m)} (h : l
   have := congrArg (List.map (Ty.erl m.key)) h
   simpa [List.map_map, Function.comp_def] using this
 
-theorem machineStep_ok (data : d.den0 T) (now : Int) (ev : e.den0 T) (m : MachineV T d e) (ho : m.key.ordered T = true)
+theorem machineStep_ok (data : d.den0 T) (now : Int) (ev : e.den0 T) (m : MachineV T d e) (ho : m.key.comparable T = true)
     (insts : Step.Instances m) : InstancesOk m (Step.machineStep data now ev m insts).1.1 := by
   apply instancesOk_of_lt m
   simp only [Step.machineStep, List.map_map, Ty.eqWith_eq]
@@ -51,14 +51,14 @@ namespace Step
 
 variable {v : ServiceV T}
 
-def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered T = true ∧ InstancesOk sm.1 sm.2.1 ∧
+def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.comparable T = true ∧ InstancesOk sm.1 sm.2.1 ∧
   sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt s.data).map (Ty.erl sm.1.key)
 
 theorem KeysOk.congr {s s' : State v} (h : KeysOk s) (hm : s'.machines = s.machines) (hr : s'.data = s.data) :
     KeysOk s' :=
   fun sm hsm => hr ▸ h sm (hm ▸ hsm)
 
-theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
+theorem init_keys (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) : KeysOk (State.init v) := by
   intro sm h
   simp only [State.init, PerMachine.toSigma_ofFn, List.mem_map] at h

@@ -15,7 +15,7 @@ theorem wire_encodes {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes T = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
-  exact (h t ht).1.1
+  exact (h t ht).1
 
 theorem pendingOf_mem {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) → (x : Ty.alts T (pendingAlts k shs)) →
     ∃ sh ∈ shs, ∃ y, pendingOf shs id x = sh.pending id y

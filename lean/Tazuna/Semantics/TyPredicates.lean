@@ -268,6 +268,10 @@ theorem comparable_of_isKeyable : (t : Ty) → t.isKeyable T = true → t.compar
   | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp at h
 termination_by t => t.size T
 
+/-- A machine key's check (`orderable`) gives the canonical order on it. -/
+theorem comparable_of_orderable (t : Ty) (h : t.orderable T = true) : t.comparable T = true :=
+  comparable_of_isKeyable t (Ty.isKeyable_of_orderable t h)
+
 theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted T = true → t.isStructureFree T = true → t.comparable T = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .fn .., h, _ => by simp at h

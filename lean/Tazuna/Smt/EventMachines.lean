@@ -242,7 +242,7 @@ theorem instChecks_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sor
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
-    (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstanceChecks) ms} → {c : Term .bool} →
+    (∀ m ∈ ms, m.key.comparable T = true) → {checks : PerMachine (fun _ => InstanceChecks) ms} → {c : Term .bool} →
     encodeInstChecks L ms mes xs data now = .ok (checks, c) →
     (Holds M c ↔ instChecksFit L.count dat tnow sms) ∧
     (Holds M c → checksBroken M ms checks = instancesBroken dat tnow sms)

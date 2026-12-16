@@ -124,27 +124,6 @@ termination_by t => t.size T
 theorem Ty.embeddable_of_isPlain (hT : TableOk T) {t : Ty} (hw : t.isPlain T = true) (hp : t.paramsBelow 0 = true)
     (hd : t.declOk T.toList = true) : t.embeddable T = true :=
   Ty.embeddable_of_ground hT (Ty.isStructureFree_of_isPlain t hw).1 (Ty.isStructureFree_of_isPlain t hw).2 hp hd
-/-- A plain type has the canonical order. -/
-theorem Ty.ordered_of_isPlain : (t : Ty) → t.isPlain T = true → t.ordered T = true
-  | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ | .param _, _ => by simp [Ty.ordered]
-  | .fn .., h | .dsl .., h => by simp at h
-  | .list t, h => by rw [Ty.isPlain_list] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
-  | .bag t, h => by rw [Ty.isPlain_bag] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
-  | .table k v, h => by
-    rw [Ty.isPlain_table, Bool.and_eq_true] at h
-    rw [Ty.ordered]
-    simp [Ty.ordered_of_isPlain k h.1, Ty.ordered_of_isPlain v h.2]
-  | .tuple ts, h => by
-    simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h
-    rw [Ty.ordered]
-    simpa [List.all_eq_true] using fun t ht => Ty.ordered_of_isPlain t (h t ht)
-  | .adt i args, h => by
-    simp only [Ty.isPlain_adt, List.all_eq_true] at h
-    rw [Ty.ordered]
-    simp only [List.all_eq_true]
-    exact fun ⟨a, ha⟩ _ ⟨t, ht⟩ _ => Ty.ordered_of_isPlain t (h a ha t ht)
-termination_by t => t.size T
-
 theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?.isSome = true := by
   simp [Alt.keys?, hk]
 

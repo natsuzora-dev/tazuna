@@ -115,7 +115,7 @@ theorem occupied_checks (m : MachineV T d e) {inv : RulesCode L (Ty.machineConte
   | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => h.elim
   | [], [], _ :: _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
-theorem instBroken_eq (m : MachineV T d e) (hko : m.key.ordered T = true)
+theorem instBroken_eq (m : MachineV T d e) (hko : m.key.comparable T = true)
     {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     (hinv : RulesCode.Rel M L m.invariants inv) (dat : d.den0 T) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
