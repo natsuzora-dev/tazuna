@@ -61,8 +61,8 @@ theorem Term.scodeAsserts_append : (as bs : List (Term .bool)) → (c : SCodeCac
     cases x <;> rfl
   | a :: as, bs, c => by
     simp only [List.cons_append, Term.scodeAsserts, Term.scodeAsserts_append as bs]
-    cases (a.scodeC dts vars lit c).1 <;> cases (Term.scodeAsserts dts vars lit as (a.scodeC dts vars lit c).2).1 <;>
-      cases (Term.scodeAsserts dts vars lit bs (Term.scodeAsserts dts vars lit as (a.scodeC dts vars lit c).2).2).1 <;> rfl
+    cases (a.scodeC dts vars lit [] c).1 <;> cases (Term.scodeAsserts dts vars lit as (a.scodeC dts vars lit [] c).2).1 <;>
+      cases (Term.scodeAsserts dts vars lit bs (Term.scodeAsserts dts vars lit as (a.scodeC dts vars lit [] c).2).2).1 <;> rfl
 
 end
 

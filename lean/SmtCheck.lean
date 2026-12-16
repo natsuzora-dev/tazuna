@@ -265,7 +265,8 @@ partial def kindsIn {s : SmtSort} (t : Term s) : List String :=
     | .ite c a b => kindsIn c ++ kindsIn a ++ kindsIn b
     | .ctor _ _ args => args.flatMap fun a => kindsIn a.2
     | .app _ args => kindsInArgs args
-    | .var _ | .int _ | .str _ | .bool _ => []
+    | .call b args => kindsIn b ++ args.flatMap fun a => kindsIn a.2
+    | .var _ | .int _ | .str _ | .bool _ | .param _ => []
 partial def kindsInArgs {n : Nat} : IntArgs n → List String
   | .nil => []
   | .cons a as => kindsIn a ++ kindsInArgs as
@@ -280,6 +281,10 @@ def topStr : Str := ⟨String.singleton (Char.ofNat 0x2FFFF), by decide⟩
 
 def termRows : List (String × Σ s, Term s) :=
   let A (n : Int) (s : Str) : Term (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str s⟩]
+  let sq : Term .int := (Term.mul (.param 1) (.param 1)).share
+  let f : Term .int := .add (.add (.param 0) sq) sq
+  let g : Term .str := .ite (.is 0 0 (.param 0)) (.sel 0 0 1 (.param 0)) (.str (str! "none"))
+  let h : Term .int := .call f [⟨.int, .param 0⟩, ⟨.int, .int 1⟩]
   [ ("a negative literal", ⟨.int, .int (-3)⟩),
     ("add, sub, mul", ⟨.int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))⟩),
     ("div of a negative is Euclidean", ⟨.int, .div (.int (-7)) (.int 2)⟩),
@@ -301,7 +306,11 @@ def termRows : List (String × Σ s, Term s) :=
     ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 (str! "x"))) (.int 0) (.sel 0 0 0 (A 4 (str! "x")))⟩),
     ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [⟨_, tenT⟩, ⟨_, tenT⟩]⟩),
     ("a shared term", ⟨.int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share⟩),
-    ("an uninterpreted function", ⟨.int, .add (Term.app .len (.cons (.int 1) .nil)) (.int 1)⟩) ]
+    ("an uninterpreted function", ⟨.int, .add (Term.app .len (.cons (.int 1) .nil)) (.int 1)⟩),
+    ("a defined function called twice, a let in its body", ⟨.int,
+      .add (.call f [⟨.int, .int 3⟩, ⟨.int, .int 4⟩]) (.call f [⟨.int, .int (-1)⟩, ⟨.int, .int 2⟩])⟩),
+    ("a defined function over a datatype", ⟨.str, .cat (.call g [⟨.dt 0, A 1 (str! "x")⟩]) (.call g [⟨.dt 0, .ctor 0 1 []⟩])⟩),
+    ("a defined function calling another", ⟨.int, .call h [⟨.int, .int 5⟩]⟩) ]
 
 def rowModel : SolverModel := { modelOf [] with funs := fun _ _ => 7 }
 

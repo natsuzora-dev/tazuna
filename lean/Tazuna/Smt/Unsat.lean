@@ -42,10 +42,11 @@ def NoModel (s : Script) (P : SolverModel → Prop) : Prop :=
     ∃ a ∈ s.asserts, ¬ Holds M a
 
 theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (M : SolverModel)
-    (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ Holds M a := by
-  obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
-  obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
-  exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a] using hh)⟩
+    (hP : ∀ f g l, P { M with defs := f, calls := g, lets := l }) (hS : WellSorted s.datatypes s.vars M) :
+    ∃ a ∈ s.asserts, ¬ Holds M a := by
+  obtain ⟨f, g, l, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
+  obtain ⟨a, ha, hna⟩ := h _ (hP f g l) hS hf
+  exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_fields M f g l a] using hh)⟩
 
 structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
@@ -72,10 +73,10 @@ theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : Solv
   refine Classical.byContradiction fun hno => ?_
   have hall : ∀ a ∈ q.script.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
   rcases h.answered with hn | ⟨_, s, hs, hn⟩
-  · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ => hM) hS
+  · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ _ _ => hM) hS
     exact hna (hall a ha)
   · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
-    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
+    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
 theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)

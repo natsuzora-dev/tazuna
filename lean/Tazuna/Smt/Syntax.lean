@@ -20,6 +20,9 @@ inductive Name where
   | sel (d k j : Nat)
   | def_ (i : Nat)
   | fn (f : Nat)
+  | param (i : Nat)
+  | fun_ (k : Nat)
+  | local_ (i : Nat)
 deriving DecidableEq, Repr
 
 def Name.chars : Name → List Char
@@ -28,6 +31,9 @@ def Name.chars : Name → List Char
   | .sel d k j => 'D' :: decChars d ++ '_' :: decChars k ++ '_' :: decChars j
   | .def_ i => 's' :: decChars i
   | .fn f => 'u' :: decChars f
+  | .param i => 'p' :: decChars i
+  | .fun_ k => 'f' :: decChars k
+  | .local_ i => 'l' :: decChars i
 
 def Name.text (n : Name) : String := String.ofList n.chars
 
@@ -40,6 +46,15 @@ def Name.read : List Char → Option Name
     | _ => none
   | 'u' :: cs => match readNat cs with
     | some (f, []) => some (.fn f)
+    | _ => none
+  | 'p' :: cs => match readNat cs with
+    | some (i, []) => some (.param i)
+    | _ => none
+  | 'f' :: cs => match readNat cs with
+    | some (k, []) => some (.fun_ k)
+    | _ => none
+  | 'l' :: cs => match readNat cs with
+    | some (i, []) => some (.local_ i)
     | _ => none
   | 'D' :: cs => match readNat cs with
     | some (d, '_' :: cs) => match readNat cs with
@@ -124,6 +139,10 @@ def STerm.toSExp : STerm → SExp
   | .is d k a => .list [.list [.sym "_", .sym "is", .sym (Name.ctor d k).text], a.toSExp]
   | .sel d k j a => .list [.sym (Name.sel d k j).text, a.toSExp]
   | .ref i => .sym (Name.def_ i).text
+  | .param i => .sym (Name.param i).text
+  | .call k [] => .sym (Name.fun_ k).text
+  | .call k (a :: as) => .list (.sym (Name.fun_ k).text :: STerm.toSExps (a :: as))
+  | .lref i => .sym (Name.local_ i).text
 def STerm.toSExps : List STerm → List SExp
   | [] => []
   | t :: ts => t.toSExp :: STerm.toSExps ts
@@ -139,6 +158,9 @@ def STerm.ofSExp : SExp → Option STerm
     | .name (.def_ i) => some (.ref i)
     | .name (.ctor d k) => some (.ctor d k [])
     | .name (.fn f) => some (.app f [])
+    | .name (.param i) => some (.param i)
+    | .name (.fun_ k) => some (.call k [])
+    | .name (.local_ i) => some (.lref i)
     | _ => none
   | .list [.sym f, a] => match classify f with
     | .op1 o => (STerm.ofSExp a).map o.mk
@@ -148,6 +170,7 @@ def STerm.ofSExp : SExp → Option STerm
     | .name (.sel d k j) => (STerm.ofSExp a).map (.sel d k j)
     | .name (.ctor d k) => (STerm.ofSExp a).map fun t => .ctor d k [t]
     | .name (.fn f) => (STerm.ofSExp a).map fun t => .app f [t]
+    | .name (.fun_ k) => (STerm.ofSExp a).map fun t => .call k [t]
     | _ => none
   | .list [.list [.sym u, .sym i, .sym c], a] =>
     match classify u, classify i, classify c with
@@ -157,15 +180,18 @@ def STerm.ofSExp : SExp → Option STerm
     | .op2 o => do pure (o.mk (← STerm.ofSExp a) (← STerm.ofSExp b))
     | .name (.ctor d k) => do pure (.ctor d k [← STerm.ofSExp a, ← STerm.ofSExp b])
     | .name (.fn f) => do pure (.app f [← STerm.ofSExp a, ← STerm.ofSExp b])
+    | .name (.fun_ k) => do pure (.call k [← STerm.ofSExp a, ← STerm.ofSExp b])
     | _ => none
   | .list [.sym f, c, a, b] => match classify f with
     | .ite => do pure (.ite (← STerm.ofSExp c) (← STerm.ofSExp a) (← STerm.ofSExp b))
     | .name (.ctor d k) => do pure (.ctor d k [← STerm.ofSExp c, ← STerm.ofSExp a, ← STerm.ofSExp b])
     | .name (.fn f) => do pure (.app f [← STerm.ofSExp c, ← STerm.ofSExp a, ← STerm.ofSExp b])
+    | .name (.fun_ k) => do pure (.call k [← STerm.ofSExp c, ← STerm.ofSExp a, ← STerm.ofSExp b])
     | _ => none
   | .list (.sym f :: args) => match classify f with
     | .name (.ctor d k) => (STerm.ofSExps args).map (.ctor d k)
     | .name (.fn f) => (STerm.ofSExps args).map (.app f)
+    | .name (.fun_ k) => (STerm.ofSExps args).map (.call k)
     | _ => none
   | .list _ => none
 def STerm.ofSExps : List SExp → Option (List STerm)
@@ -211,6 +237,12 @@ theorem Name.read_chars (nm : Name) : Name.read nm.chars = some nm := by
       readNat_dec i [] (by simp)]
   | fn f => simp only [Name.chars, Name.read]; rw [show decChars f = decChars f ++ [] from by simp,
       readNat_dec f [] (by simp)]
+  | param i => simp only [Name.chars, Name.read]; rw [show decChars i = decChars i ++ [] from by simp,
+      readNat_dec i [] (by simp)]
+  | fun_ k => simp only [Name.chars, Name.read]; rw [show decChars k = decChars k ++ [] from by simp,
+      readNat_dec k [] (by simp)]
+  | local_ i => simp only [Name.chars, Name.read]; rw [show decChars i = decChars i ++ [] from by simp,
+      readNat_dec i [] (by simp)]
   | ctor d k =>
     simp only [Name.chars, List.cons_append, Name.read]
     rw [readNat_dec d _ (by simp [underscore_not_digit])]
@@ -239,6 +271,20 @@ mutual
 theorem STerm.ofSExp_toSExp : (t : STerm) → STerm.ofSExp t.toSExp = some t
   | .var n => by simp [STerm.toSExp, STerm.ofSExp, classify_name]
   | .ref i => by simp [STerm.toSExp, STerm.ofSExp, classify_name]
+  | .param i => by simp [STerm.toSExp, STerm.ofSExp, classify_name]
+  | .lref i => by simp [STerm.toSExp, STerm.ofSExp, classify_name]
+  | .call f [] => by simp [STerm.toSExp, STerm.ofSExp, classify_name]
+  | .call f [a] => by
+    simp [STerm.toSExp, STerm.toSExps, STerm.ofSExp, classify_name, STerm.ofSExp_toSExp a]
+  | .call f [a, b] => by
+    simp [STerm.toSExp, STerm.toSExps, STerm.ofSExp, classify_name, STerm.ofSExp_toSExp a, STerm.ofSExp_toSExp b]
+  | .call f [a, b, c] => by
+    simp [STerm.toSExp, STerm.toSExps, STerm.ofSExp, classify_name, STerm.ofSExp_toSExp a, STerm.ofSExp_toSExp b,
+      STerm.ofSExp_toSExp c]
+  | .call f (a :: b :: c :: e :: rest) => by
+    have := STerm.ofSExps_toSExps (a :: b :: c :: e :: rest)
+    simp only [STerm.toSExp, STerm.toSExps] at this ⊢
+    simp [STerm.ofSExp, classify_name, this]
   | .int n => by
     by_cases h : 0 ≤ n
     · simp [STerm.toSExp, STerm.ofSExp, h]; omega
@@ -351,7 +397,10 @@ theorem simpleSym_name (nm : Name) : simpleSym nm.text = true := by
       show isDigit 'v' = false from by decide, show isSymChar 'v' = true from by decide,
       show isDigit 'D' = false from by decide, show isSymChar 'D' = true from by decide,
       show isDigit 's' = false from by decide, show isSymChar 's' = true from by decide,
-      show isDigit 'u' = false from by decide, show isSymChar 'u' = true from by decide] <;>
+      show isDigit 'u' = false from by decide, show isSymChar 'u' = true from by decide,
+      show isDigit 'p' = false from by decide, show isSymChar 'p' = true from by decide,
+      show isDigit 'f' = false from by decide, show isSymChar 'f' = true from by decide,
+      show isDigit 'l' = false from by decide, show isSymChar 'l' = true from by decide] <;>
     first | exact ⟨hd _, hd _, hd _⟩ | exact ⟨hd _, hd _⟩ | exact hd _
 
 theorem simpleSym_op1 (o : Op1) : simpleSym o.text := by cases o <;> decide
@@ -364,7 +413,12 @@ theorem simpleSym_fixed : simpleSym "ite" ∧ simpleSym "true" ∧ simpleSym "fa
 mutual
 theorem STerm.toSExp_ok : (t : STerm) → t.toSExp.ok = true
   | .var n => by simp [STerm.toSExp, SExp.ok, simpleSym_name]
-  | .ref i => by simp [STerm.toSExp, SExp.ok, simpleSym_name]
+  | .ref i | .param i | .lref i => by simp [STerm.toSExp, SExp.ok, simpleSym_name]
+  | .call f [] => by simp [STerm.toSExp, SExp.ok, simpleSym_name]
+  | .call f (a :: as) => by
+    have := STerm.toSExps_oks (a :: as)
+    simp only [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_name, Bool.true_and]
+    exact this
   | .int n => by
     by_cases h : 0 ≤ n <;> simp [STerm.toSExp, SExp.ok, SExp.oks, h, simpleSym_op2]
   | .str s => by simpa [STerm.toSExp, SExp.ok] using s.2

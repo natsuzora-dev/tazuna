@@ -124,7 +124,8 @@ where
 set_option linter.tazuna.silentDefault false in
 def modelOf (vs : List (Nat × Val)) : SolverModel :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
-    selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
+    selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0, params := fun _ => default,
+    calls := fun _ _ => default, lets := fun _ => default }
 
 def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
   s.count 1

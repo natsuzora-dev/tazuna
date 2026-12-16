@@ -41,7 +41,7 @@ def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → Data
   | nm, .ite c a b => ((nm.reach dts c).reach dts a).reach dts b
   | nm, .ctor d _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) (nm.reachSort dts (.dt d))
   | nm, .is d _ a | nm, .sel d _ _ a => (nm.reachSort dts (.dt d)).reach dts a
-  | nm, .app _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) nm
+  | nm, .app _ args | nm, .call _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) nm
   | nm, _ => nm
 
 def DatatypeNames.of (dts : List Datatype) (vars : List SmtSort) : DatatypeNames :=
@@ -78,6 +78,7 @@ def STerm.rename (f : Nat → Nat) : STerm → STerm
   | .is d k a => .is (f d) k (a.rename f)
   | .sel d k j a => .sel (f d) k j (a.rename f)
   | .app g args => .app g (STerm.renames f args)
+  | .call k args => .call k (STerm.renames f args)
   | t => t
 def STerm.renames (f : Nat → Nat) : List STerm → List STerm
   | [] => []
@@ -112,6 +113,28 @@ def defineLines (dts : List Datatype) : DatatypeNames → Nat → List ((Σ s, T
       (b.rename nm'.name).toSExp]).print
     let (rest, nm'') := defineLines dts nm' (i + 1) ds
     (nm'.linesFrom dts nm.back.size ++ line :: rest, nm'')
+
+/-- The datatypes the function's text reads: its parameters', its result's, and those its `let`s and body reach. -/
+def FunEntry.reach (dts : List Datatype) (nm : DatatypeNames) (e : FunEntry) : DatatypeNames :=
+  let nm := (e.params.foldl (DatatypeNames.reachSort dts) nm).reachSort dts e.body.1
+  (e.locals.foldl (fun nm (_, b) => nm.reach dts b) nm).reach dts e.text
+
+/-- `(define-fun f<k> ((p0 S0) ...) R (let ((l0 b0)) (let ((l1 b1)) ... body)))`: the function's shared terms bound
+in order, each reading only those before it. -/
+def FunEntry.sexp (nm : DatatypeNames) (k : Nat) (e : FunEntry) : SExp :=
+  let body := e.lets.zipIdx.foldr (fun (b, i) acc =>
+    .list [.sym "let", .list [.list [.sym (Name.local_ i).text, (b.rename nm.name).toSExp]], acc])
+    (e.text.localize.rename nm.name).toSExp
+  .list [.sym "define-fun", .sym (Name.fun_ k).text,
+    .list (e.params.zipIdx.map fun (srt, i) => .list [.sym (Name.param i).text, (srt.rename nm.name).sexp]),
+    (e.body.1.rename nm.name).sexp, body]
+
+def funLines (dts : List Datatype) : DatatypeNames → Nat → List FunEntry → List String × DatatypeNames
+  | nm, _, [] => ([], nm)
+  | nm, k, e :: es =>
+    let nm' := e.reach dts nm
+    let (rest, nm'') := funLines dts nm' (k + 1) es
+    (nm'.linesFrom dts nm.back.size ++ (e.sexp nm' k).print :: rest, nm'')
 
 structure TextParts where
   head : String
@@ -149,9 +172,10 @@ def ScriptPrefix.add (p : ScriptPrefix) (goal : Term .bool) : ScriptPrefix :=
   let (g, D) := goal.extract p.defs
   let n := p.defs.entries.size
   let dts := p.script.datatypes
-  let (lines, nm) := defineLines dts p.names n (D.entries.toList.drop n)
+  let (flines, nm) := funLines dts p.names p.defs.funs.size (D.funs.toList.drop p.defs.funs.size)
+  let (lines, nm) := defineLines dts nm n (D.entries.toList.drop n)
   let nm' := nm.reach dts g
-  let defs := linesText (lines ++ nm'.linesFrom dts nm.back.size)
+  let defs := linesText (flines ++ lines ++ nm'.linesFrom dts nm.back.size)
   let asserts := s!"(assert {(g.rename nm'.name).print})\n"
   ⟨{ p.script with asserts := p.script.asserts ++ [goal] }, nm', D,
     ⟨p.parts.head ++ defs, p.parts.body ++ asserts, p.parts.tail⟩, Sha256.hex (frame [p.digest, defs, asserts]).toUTF8⟩

@@ -39,7 +39,8 @@ noncomputable def layoutField (L : Layout) (T : TypeTable) (d k j : Nat) : Val :
 set_option linter.tazuna.silentDefault false in
 noncomputable def coverModel (L : Layout) (T : TypeTable) (ws : List Val) : SolverModel :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
-    selOther := fun d k j _ => layoutField L T d k j, defs := fun _ => .bool false, funs := fun _ _ => 0 }
+    selOther := fun d k j _ => layoutField L T d k j, defs := fun _ => .bool false, funs := fun _ _ => 0,
+    params := fun _ => .bool false, calls := fun _ _ => .bool false, lets := fun _ => .bool false }
 
 theorem LayoutFacts.inTypeSort_push {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} {t : Ty}
     (hw : t.within T.size = true) {w : Val} (h : InTypeSort (T := T) L t w) : InTypeSort (T := lf.table) L t w :=

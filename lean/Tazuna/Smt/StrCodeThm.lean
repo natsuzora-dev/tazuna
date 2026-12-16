@@ -49,41 +49,63 @@ theorem denote_sel (M : SolverModel) {s : SmtSort} (e k j : Nat) (a : Term (.dt 
   simp only [Term.denote]
 
 abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
-  SharedMap.Ok (fun t r => ∀ x, r = some x → (t.2.scode dts vars lit).map (⟨t.1, ·⟩) = some x) c
+  SharedMap.Ok (fun t r => ∀ x, r.2 = some x → (t.2.scode dts vars lit r.1).map (⟨t.1, ·⟩) = some x) c
 
 section
 variable {dts : List Datatype} {vars : List SmtSort} {lit : String → Option Nat}
 
 mutual
-theorem Term.scodeC_ok {s : SmtSort} : (t : Term s) → (c : SCodeCache) → c.Ok dts vars lit →
-    (∀ x, (t.scodeC dts vars lit c).1 = some x → t.scode dts vars lit = some x) ∧
-      (t.scodeC dts vars lit c).2.Ok dts vars lit
+theorem Term.scodeC_ok {pars : List SmtSort} {s : SmtSort} : (t : Term s) → (c : SCodeCache) → c.Ok dts vars lit →
+    (∀ x, (t.scodeC dts vars lit pars c).1 = some x → t.scode dts vars lit pars = some x) ∧
+      (t.scodeC dts vars lit pars c).2.Ok dts vars lit
   | @Term.shared s h t, c, hc => by
     unfold Term.scodeC
     split
     · rename_i r hf
       refine ⟨fun x hx => ?_, hc⟩
-      have hr := SharedMap.find?_ok hc hf
-      cases r with
-      | none => cases hx
-      | some y =>
-        obtain ⟨s', y⟩ := y
-        simp only [Option.bind_some] at hx
-        split at hx
-        · rename_i e
-          subst e
-          cases hx
-          obtain ⟨z, hz, e⟩ := Option.map_eq_some_iff.1 (hr _ rfl)
-          obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e
-          exact hz
-        · cases hx
-    · have ih := Term.scodeC_ok t c hc
+      rcases hfc : SharedMap.find? c h (Term.shared h t) with _ | ⟨ps, r'⟩
+      · rw [hfc] at hf; cases hf
+      rw [hfc] at hf
+      simp only [Option.bind_some] at hf
+      by_cases hps : (ps == pars) = true
+      · simp only [hps, ite_true] at hf
+        cases hf
+        have hps : ps = pars := by simpa using hps
+        subst hps
+        have hr := SharedMap.find?_ok hc hfc
+        cases r with
+        | none => cases hx
+        | some y =>
+          obtain ⟨s', y⟩ := y
+          simp only [Option.bind_some] at hx
+          split at hx
+          · rename_i e
+            subst e
+            cases hx
+            obtain ⟨z, hz, e⟩ := Option.map_eq_some_iff.1 (hr _ rfl)
+            obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e
+            exact hz
+          · cases hx
+      · simp only [hps] at hf; cases hf
+    · have ih := Term.scodeC_ok (pars := pars) t c hc
       refine ⟨fun x hx => ?_, SharedMap.add_ok ih.2 h fun x hx => ?_⟩
       · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
         simp [Term.scode, ih.1 y hy]
       · simp only [Option.map_map, Option.map_eq_some_iff, Function.comp_def] at hx
         obtain ⟨y, hy, rfl⟩ := hx
         simp [Term.scode, ih.1 y hy]
+  | .param _, c, hc => by
+    simp only [Term.scodeC]
+    refine ⟨fun x hx => ?_, hc⟩
+    simpa [Term.scode] using hx
+  | .call b args, c, hc => by
+    have ha := Term.scodesC_ok (pars := pars) args c hc
+    have hb := Term.scodeC_ok (pars := args.map (·.1)) b _ ha.2
+    simp only [Term.scodeC]
+    refine ⟨fun x hx => ?_, hb.2⟩
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+    obtain ⟨y, hy, ys, hys, rfl⟩ := hx
+    simp [Term.scode, ha.1 ys hys, hb.1 y hy]
   | .var n, c, hc => by
     simp only [Term.scodeC]
     refine ⟨fun x hx => ?_, hc⟩
@@ -95,13 +117,13 @@ theorem Term.scodeC_ok {s : SmtSort} : (t : Term s) → (c : SCodeCache) → c.O
     simpa [Term.scode] using hx
   | .app .., c, hc => ⟨fun x hx => (by cases hx), hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc => by
-    have ih := Term.scodeC_ok a c hc
+    have ih := Term.scodeC_ok (pars := pars) a c hc
     simp only [Term.scodeC]
     refine ⟨fun x hx => ?_, ih.2⟩
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
     simp [Term.scode, ih.1 y hy]
   | @Term.sel s e k j a, c, hc => by
-    have ih := Term.scodeC_ok a c hc
+    have ih := Term.scodeC_ok (pars := pars) a c hc
     simp only [Term.scodeC]
     refine ⟨fun x hx => ?_, ih.2⟩
     obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.1 hx
@@ -109,36 +131,36 @@ theorem Term.scodeC_ok {s : SmtSort} : (t : Term s) → (c : SCodeCache) → c.O
     exact hx
   | .and a b, c, hc | .or a b, c, hc | .lt a b, c, hc | .le a b, c, hc | .add a b, c, hc | .sub a b, c, hc
   | .mul a b, c, hc | .div a b, c, hc | .mod a b, c, hc | .cat a b, c, hc | .slt a b, c, hc | .eq a b, c, hc => by
-    have ha := Term.scodeC_ok a c hc
-    have hb := Term.scodeC_ok b _ ha.2
+    have ha := Term.scodeC_ok (pars := pars) a c hc
+    have hb := Term.scodeC_ok (pars := pars) b _ ha.2
     simp only [Term.scodeC]
     refine ⟨fun x hx => ?_, hb.2⟩
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨y, hy, z, hz, rfl⟩ := hx
     simp [Term.scode, ha.1 y hy, hb.1 z hz]
   | .ite x a b, c, hc => by
-    have hx := Term.scodeC_ok x c hc
-    have ha := Term.scodeC_ok a _ hx.2
-    have hb := Term.scodeC_ok b _ ha.2
+    have hx := Term.scodeC_ok (pars := pars) x c hc
+    have ha := Term.scodeC_ok (pars := pars) a _ hx.2
+    have hb := Term.scodeC_ok (pars := pars) b _ ha.2
     simp only [Term.scodeC]
     refine ⟨fun r hr => ?_, hb.2⟩
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hr
     obtain ⟨y, hy, z, hz, w, hw, rfl⟩ := hr
     simp [Term.scode, hx.1 y hy, ha.1 z hz, hb.1 w hw]
   | .ctor e k args, c, hc => by
-    have ih := Term.scodesC_ok args c hc
+    have ih := Term.scodesC_ok (pars := pars) args c hc
     simp only [Term.scodeC]
     refine ⟨fun x hx => ?_, ih.2⟩
     obtain ⟨ys, hy, hx⟩ := Option.bind_eq_some_iff.1 hx
     simp only [Term.scode, ih.1 ys hy, Option.bind_some]
     exact hx
-theorem Term.scodesC_ok : (ts : List (Σ s, Term s)) → (c : SCodeCache) → c.Ok dts vars lit →
-    (∀ ys, (Term.scodesC dts vars lit ts c).1 = some ys → Term.scodes dts vars lit ts = some ys) ∧
-      (Term.scodesC dts vars lit ts c).2.Ok dts vars lit
+theorem Term.scodesC_ok {pars : List SmtSort} : (ts : List (Σ s, Term s)) → (c : SCodeCache) → c.Ok dts vars lit →
+    (∀ ys, (Term.scodesC dts vars lit pars ts c).1 = some ys → Term.scodes dts vars lit pars ts = some ys) ∧
+      (Term.scodesC dts vars lit pars ts c).2.Ok dts vars lit
   | [], c, hc => ⟨fun ys h => by cases h; rfl, hc⟩
   | ⟨s, t⟩ :: ts, c, hc => by
-    have ht := Term.scodeC_ok t c hc
-    have hs := Term.scodesC_ok ts _ ht.2
+    have ht := Term.scodeC_ok (pars := pars) t c hc
+    have hs := Term.scodesC_ok (pars := pars) ts _ ht.2
     simp only [Term.scodesC]
     refine ⟨fun ys hy => ?_, hs.2⟩
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hy
@@ -147,11 +169,11 @@ theorem Term.scodesC_ok : (ts : List (Σ s, Term s)) → (c : SCodeCache) → c.
 end
 
 theorem Term.scodeAsserts_ok : (ts : List (Term .bool)) → (c : SCodeCache) → c.Ok dts vars lit →
-    (∀ ys, (Term.scodeAsserts dts vars lit ts c).1 = some ys → ∀ y ∈ ys, ∃ t ∈ ts, t.scode dts vars lit = some y) ∧
+    (∀ ys, (Term.scodeAsserts dts vars lit ts c).1 = some ys → ∀ y ∈ ys, ∃ t ∈ ts, t.scode dts vars lit [] = some y) ∧
       (Term.scodeAsserts dts vars lit ts c).2.Ok dts vars lit
   | [], c, hc => ⟨fun ys h => by cases h; simp, hc⟩
   | t :: ts, c, hc => by
-    have ht := Term.scodeC_ok t c hc
+    have ht := Term.scodeC_ok (pars := []) t c hc
     have hs := Term.scodeAsserts_ok ts _ ht.2
     simp only [Term.scodeAsserts]
     refine ⟨fun ys hy => ?_, hs.2⟩
@@ -276,7 +298,8 @@ def Term.sltStrs (M : SolverModel) {s : SmtSort} : Term s → List String
   | .ite c a b => c.sltStrs M ++ a.sltStrs M ++ b.sltStrs M
   | .ctor _ _ args => Term.sltStrss M args
   | .app _ args => args.sltStrss M
-  | .var _ | .int _ | .str _ | .bool _ => []
+  | .call b args => b.sltStrs (M.at (Term.denotes M args)) ++ Term.sltStrss M args
+  | .var _ | .int _ | .str _ | .bool _ | .param _ => []
 def Term.sltStrss (M : SolverModel) : List (Σ s, Term s) → List String
   | [] => []
   | ⟨_, t⟩ :: ts => t.sltStrs M ++ Term.sltStrss M ts
@@ -287,6 +310,7 @@ end
 
 section
 variable (dts : List Datatype) (vars : List SmtSort) (litAt : Nat → Option String) (S : List String)
+  (pars : List SmtSort)
 
 noncomputable def uncodeD (w : Val) : Val := by
   classical exact if h : ∃ v, scodeV dts (codeOf S) (.dt 0) v = w then Classical.choose h else w
@@ -306,17 +330,24 @@ noncomputable def scodedModel (M : SolverModel) : SolverModel where
     | 0, [x, y] => codeOf S (decOf S x ++ decOf S y)
     | 1, [x] => (decOf S x).length
     | _, _ => 0
+  -- M's parameter, coded at the sort the body reads it at. One past the body's parameters keeps M's value.
+  params i := match pars[i]? with
+    | some f => scodeV dts (codeOf S) f (M.params i)
+    | none => M.params i
+  calls _ _ := .int 0
+  lets _ := .int 0
 
 end
 
 section
-variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String} {M : SolverModel}
+variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String} {pars : List SmtSort}
+  {M : SolverModel}
 
-@[simp] theorem scodedModel_divZero : (scodedModel dts vars litAt S M).divZero = M.divZero := rfl
-@[simp] theorem scodedModel_modZero : (scodedModel dts vars litAt S M).modZero = M.modZero := rfl
+@[simp] theorem scodedModel_divZero : (scodedModel dts vars litAt S pars M).divZero = M.divZero := rfl
+@[simp] theorem scodedModel_modZero : (scodedModel dts vars litAt S pars M).modZero = M.modZero := rfl
 theorem scodedModel_cat (x y : Int) :
-    (scodedModel dts vars litAt S M).funs 0 [x, y] = codeOf S (decOf S x ++ decOf S y) := rfl
-theorem scodedModel_len (x : Int) : (scodedModel dts vars litAt S M).funs 1 [x] = (decOf S x).length := rfl
+    (scodedModel dts vars litAt S pars M).funs 0 [x, y] = codeOf S (decOf S x ++ decOf S y) := rfl
+theorem scodedModel_len (x : Int) : (scodedModel dts vars litAt S pars M).funs 1 [x] = (decOf S x).length := rfl
 
 theorem uncodeD_scodeV (i : Nat) (v : Val) : uncodeD dts S (scodeV dts (codeOf S) (.dt i) v) = v := by
   have h : ∃ v', scodeV dts (codeOf S) (.dt 0) v' = scodeV dts (codeOf S) (.dt i) v := ⟨v, scodeV_dt 0 i v⟩
@@ -337,9 +368,9 @@ theorem scodeVs_getElem? : (fs : List SmtSort) → (vs : List Val) → (j : Nat)
   | _ :: _, [], _, _, _ => rfl
 
 theorem sel_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some f) (v : Val) :
-    (scodedModel dts vars litAt S M).sel e k j (scodeV dts (codeOf S) (.dt e) v) =
+    (scodedModel dts vars litAt S pars M).sel e k j (scodeV dts (codeOf S) (.dt e) v) =
       scodeV dts (codeOf S) f (M.sel e k j v) := by
-  have other : ∀ w, (scodedModel dts vars litAt S M).selOther e k j (scodeV dts (codeOf S) (.dt e) w) =
+  have other : ∀ w, (scodedModel dts vars litAt S pars M).selOther e k j (scodeV dts (codeOf S) (.dt e) w) =
       scodeV dts (codeOf S) f (M.selOther e k j w) := by
     intro w; simp only [scodedModel, hf, uncodeD_scodeV]
   cases v with
@@ -362,16 +393,16 @@ theorem sel_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some
       · have hjv' : ¬ j < (scodeVs dts (codeOf S) fs vs).length := by omega
         have h1 : M.sel e' k' j (.ctor e' k' vs) = M.selOther e' k' j (.ctor e' k' vs) := by
           simp only [SolverModel.sel, hjv, and_false, dite_false]
-        have h2 : (scodedModel dts vars litAt S M).sel e' k' j (.ctor e' k' (scodeVs dts (codeOf S) fs vs)) =
-            (scodedModel dts vars litAt S M).selOther e' k' j (.ctor e' k' (scodeVs dts (codeOf S) fs vs)) := by
+        have h2 : (scodedModel dts vars litAt S pars M).sel e' k' j (.ctor e' k' (scodeVs dts (codeOf S) fs vs)) =
+            (scodedModel dts vars litAt S pars M).selOther e' k' j (.ctor e' k' (scodeVs dts (codeOf S) fs vs)) := by
           simp only [SolverModel.sel, hjv', and_false, dite_false]
         rw [hws, h2, ← hws, h1]; exact other _
     · have h1 : M.sel e k j (.ctor e' k' vs) = M.selOther e k j (.ctor e' k' vs) := by
         simp only [SolverModel.sel]; split
         · rename_i h; exact absurd ⟨h.1, h.2.1⟩ hm
         · rfl
-      have h2 : (scodedModel dts vars litAt S M).sel e k j (.ctor e' k' ws) =
-          (scodedModel dts vars litAt S M).selOther e k j (.ctor e' k' ws) := by
+      have h2 : (scodedModel dts vars litAt S pars M).sel e k j (.ctor e' k' ws) =
+          (scodedModel dts vars litAt S pars M).selOther e k j (.ctor e' k' ws) := by
         simp only [SolverModel.sel]; split
         · rename_i h; exact absurd ⟨h.1, h.2.1⟩ hm
         · rfl
@@ -385,6 +416,30 @@ theorem scodeV_is (e e' k : Nat) (v : Val) :
   | ctor d' k' vs => obtain ⟨ws, hw⟩ := scodeV_ctor_tags (dts := dts) (c := codeOf S) e' d' k' vs; rw [hw]
   | _ => rfl
 
+theorem scodedModel_at (ps : List SmtSort) (vs : List Val) (hl : ps.length = vs.length) :
+    (scodedModel dts vars litAt S pars M).at (scodeVs dts (codeOf S) ps vs) = scodedModel dts vars litAt S ps (M.at vs) := by
+  simp only [SolverModel.at, scodedModel]
+  congr 1
+  funext i
+  by_cases hi : i < ps.length
+  · obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (by simp [hi] : ps[i]?.isSome)
+    have hv : i < vs.length := hl ▸ hi
+    have hg := scodeVs_getElem? (dts := dts) (S := S) ps vs i f hf
+    rw [List.getElem?_eq_getElem hv] at hg
+    simp only [hf, List.getD_eq_getElem?_getD, hg, List.getElem?_eq_getElem hv, Option.map_some, Option.getD_some]
+  · have hn : ps[i]? = none := List.getElem?_eq_none (by omega)
+    have hlen := scodeVs_length (dts := dts) (c := codeOf S) ps vs
+    simp only [hn, List.getD_eq_getElem?_getD, List.getElem?_eq_none (show vs.length ≤ i by omega),
+      List.getElem?_eq_none (show (scodeVs dts (codeOf S) ps vs).length ≤ i by omega)]
+
+theorem scodes_sorts {lit : String → Option Nat} : (ts : List (Σ s, Term s)) → (ys : List (Σ s : SmtSort, Term s.code)) →
+    Term.scodes dts vars lit pars ts = some ys → ys.map (·.1) = ts.map (·.1)
+  | [], ys, h => by simp only [Term.scodes, Option.some.injEq] at h; subst h; rfl
+  | ⟨_, t⟩ :: ts, ys, h => by
+    simp only [Term.scodes, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨y, -, zs, hz, rfl⟩ := h
+    simp [scodes_sorts ts zs hz]
+
 theorem sub_l {xs ys : List String} (h : ∀ s ∈ xs ++ ys, s ∈ S) : ∀ s ∈ xs, s ∈ S :=
   fun s hm => h s (List.mem_append_left _ hm)
 
@@ -395,50 +450,51 @@ variable {lit : String → Option Nat}
 
 mutual
 theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]? = none ∧ litAt i = some x) {s : SmtSort} :
-    (t : Term s) → (x : Term s.code) → t.scode dts vars lit = some x → (∀ w ∈ t.sltStrs M, w ∈ S) →
-    x.denote (scodedModel dts vars litAt S M) = scodeV dts (codeOf S) s (t.denote M)
-  | .var n, x, h, _ => by
+    (pars : List SmtSort) → (M : SolverModel) → (t : Term s) → (x : Term s.code) → t.scode dts vars lit pars = some x →
+    (∀ w ∈ t.sltStrs M, w ∈ S) → x.denote (scodedModel dts vars litAt S pars M) = scodeV dts (codeOf S) s (t.denote M)
+  | pars, M, .var n, x, h, _ => by
     simp only [Term.scode] at h
     split at h
     · rename_i hs; cases h; simp [Term.denote, scodedModel, hs]
     · cases h
-  | .int n, x, h, _ | .bool n, x, h, _ => by
+  | pars, M, .int n, x, h, _ | pars, M, .bool n, x, h, _ => by
     simp only [Term.scode, Option.some.injEq] at h; subst h; rfl
-  | .str y, x, h, _ => by
+  | pars, M, .str y, x, h, _ => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨i, hi, rfl⟩ := h
     obtain ⟨hv, hl⟩ := hlit y i hi
     simp [Term.denote, scodedModel, hv, hl, scodeV]
-  | .app .., _, h, _ => by simp [Term.scode] at h
-  | .shared _ a, x, h, hs => by
+  | pars, M, .app .., _, h, _ => by simp [Term.scode] at h
+  | pars, M, .shared _ a, x, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨a', ha, rfl⟩ := h
-    simpa [Term.denote] using scode_denote h0 hlit a a' ha hs
-  | .not a, x, h, hs => by
+    simpa [Term.denote] using scode_denote h0 hlit pars M a a' ha hs
+  | pars, M, .not a, x, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨a', ha, rfl⟩ := h
-    simp only [Term.denote, scode_denote h0 hlit a a' ha hs, scodeV_bool]
-  | .len a, x, h, hs => by
+    simp only [Term.denote, scode_denote h0 hlit pars M a a' ha hs, scodeV_bool]
+  | pars, M, .len a, x, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨a', ha, rfl⟩ := h
-    simp only [Term.denote, IntArgs.denotes, scode_denote h0 hlit a a' ha hs, List.map, UFn.num, scodedModel_len, scodeV_str_toInt h0, decOf_codeOf, scodeV_int]
-  | .and a b, x, h, hs | .or a b, x, h, hs => by
+    simp only [Term.denote, IntArgs.denotes, scode_denote h0 hlit pars M a a' ha hs, List.map, UFn.num, scodedModel_len, scodeV_str_toInt h0, decOf_codeOf, scodeV_int]
+  | pars, M, .and a b, x, h, hs | pars, M, .or a b, x, h, hs => by
     simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨a', ha, b', hb, rfl⟩ := h
     simp only [Term.sltStrs] at hs
-    simp only [Term.denote, scode_denote h0 hlit a a' ha (sub_l hs), scode_denote h0 hlit b b' hb (sub_r hs), scodeV_bool]
-  | .lt a b, x, h, hs | .le a b, x, h, hs | .add a b, x, h, hs | .sub a b, x, h, hs | .mul a b, x, h, hs
-  | .div a b, x, h, hs | .mod a b, x, h, hs => by
+    simp only [Term.denote, scode_denote h0 hlit pars M a a' ha (sub_l hs), scode_denote h0 hlit pars M b b' hb (sub_r hs), scodeV_bool]
+  | pars, M, .lt a b, x, h, hs | pars, M, .le a b, x, h, hs | pars, M, .add a b, x, h, hs | pars, M, .sub a b, x, h, hs
+  | pars, M, .mul a b, x, h, hs
+  | pars, M, .div a b, x, h, hs | pars, M, .mod a b, x, h, hs => by
     simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨a', ha, b', hb, rfl⟩ := h
     simp only [Term.sltStrs] at hs
-    simp only [Term.denote, scode_denote h0 hlit a a' ha (sub_l hs), scode_denote h0 hlit b b' hb (sub_r hs), scodeV_int, scodeV_bool, scodedModel_divZero, scodedModel_modZero]
-  | .cat a b, x, h, hs => by
+    simp only [Term.denote, scode_denote h0 hlit pars M a a' ha (sub_l hs), scode_denote h0 hlit pars M b b' hb (sub_r hs), scodeV_int, scodeV_bool, scodedModel_divZero, scodedModel_modZero]
+  | pars, M, .cat a b, x, h, hs => by
     simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨a', ha, b', hb, rfl⟩ := h
     simp only [Term.sltStrs] at hs
-    simp only [Term.denote, IntArgs.denotes, scode_denote h0 hlit a a' ha (sub_l hs), scode_denote h0 hlit b b' hb (sub_r hs), List.map, UFn.num, scodedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV, Str.append_val]
-  | .slt a b, x, h, hs => by
+    simp only [Term.denote, IntArgs.denotes, scode_denote h0 hlit pars M a a' ha (sub_l hs), scode_denote h0 hlit pars M b b' hb (sub_r hs), List.map, UFn.num, scodedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV, Str.append_val]
+  | pars, M, .slt a b, x, h, hs => by
     simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨a', ha, b', hb, rfl⟩ := h
     simp only [Term.sltStrs] at hs
@@ -448,56 +504,73 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
       rcases List.mem_append.1 hm with hm | hm
       · exact hs s (List.mem_append_left _ (List.mem_append_right _ hm))
       · exact hs s (List.mem_append_right _ hm)
-    simp only [Term.denote, scode_denote h0 hlit a a' ha (sub_l hs'), scode_denote h0 hlit b b' hb (sub_r hs'), scodeV_bool, scodeV_str_toInt h0, codeOf, hx, hy, ite_true]
+    simp only [Term.denote, scode_denote h0 hlit pars M a a' ha (sub_l hs'), scode_denote h0 hlit pars M b b' hb (sub_r hs'), scodeV_bool, scodeV_str_toInt h0, codeOf, hx, hy, ite_true]
     exact congrArg Val.bool (decide_eq_decide.2 (rank_lt_iff hx hy))
-  | .eq a b, x, h, hs => by
+  | pars, M, .eq a b, x, h, hs => by
     simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨a', ha, b', hb, rfl⟩ := h
     simp only [Term.sltStrs] at hs
-    simp only [Term.denote, scode_denote h0 hlit a a' ha (sub_l hs), scode_denote h0 hlit b b' hb (sub_r hs), scodeV_bool, beq_scodeV (fun _ _ => codeOf_inj)]
-  | .ite c a b, x, h, hs => by
+    simp only [Term.denote, scode_denote h0 hlit pars M a a' ha (sub_l hs), scode_denote h0 hlit pars M b b' hb (sub_r hs), scodeV_bool, beq_scodeV (fun _ _ => codeOf_inj)]
+  | pars, M, .ite c a b, x, h, hs => by
     simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨c', hc, a', ha, b', hb, rfl⟩ := h
     simp only [Term.sltStrs] at hs
-    simp only [Term.denote, scode_denote h0 hlit c c' hc (sub_l (sub_l hs)), scodeV_bool]
+    simp only [Term.denote, scode_denote h0 hlit pars M c c' hc (sub_l (sub_l hs)), scodeV_bool]
     split
-    · exact scode_denote h0 hlit a a' ha (sub_r (sub_l hs))
-    · exact scode_denote h0 hlit b b' hb (sub_r hs)
-  | .ctor e k args, x, h, hs => by
+    · exact scode_denote h0 hlit pars M a a' ha (sub_r (sub_l hs))
+    · exact scode_denote h0 hlit pars M b b' hb (sub_r hs)
+  | pars, M, .ctor e k args, x, h, hs => by
     simp only [Term.scode] at h
     obtain ⟨ys, hys, h⟩ := Option.bind_eq_some_iff.1 h
     split at h
     · rename_i hf
       cases h
       simp only [Term.sltStrs] at hs
-      have hd := scodes_denote h0 hlit args ys hys hs
+      have hd := scodes_denote h0 hlit pars M args ys hys hs
       simp only [Term.denote, Term.denotes_eq_map, List.map_map, Function.comp_def, hd, scodeV, hf]
     · cases h
-  | .is e k a, x, h, hs => by
+  | pars, M, .is e k a, x, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨a', ha, rfl⟩ := h
-    simp only [Term.denote, scode_denote h0 hlit a a' ha hs, scodeV_bool]
+    simp only [Term.denote, scode_denote h0 hlit pars M a a' ha hs, scodeV_bool]
     exact congrArg Val.bool (scodeV_is e e k _)
-  | .sel e k j a, x, h, hs => by
+  | pars, M, .param i, x, h, _ => by
+    simp only [Term.scode] at h
+    split at h
+    · rename_i hp; cases h; simp [Term.denote, scodedModel, hp]
+    · cases h
+  | pars, M, .call b args, x, h, hs => by
+    simp only [Term.scode, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨ys, hys, b', hb, rfl⟩ := h
+    simp only [Term.sltStrs] at hs
+    have hd := scodes_denote h0 hlit pars M args ys hys (sub_r hs)
+    have hso := scodes_sorts (dts := dts) (vars := vars) (pars := pars) args ys hys
+    have hl : (args.map (·.1)).length = (args.map (·.2.denote M)).length := by simp
+    simp only [Term.denote, Term.denotes_eq_map, List.map_map, Function.comp_def]
+    rw [hd, hso, scodedModel_at _ _ hl]
+    have := scode_denote h0 hlit (args.map (·.1)) (M.at (args.map (·.2.denote M))) b b' hb
+      (by simpa only [Term.denotes_eq_map] using sub_l hs)
+    exact this
+  | pars, M, .sel e k j a, x, h, hs => by
     simp only [Term.scode] at h
     obtain ⟨a', ha, h⟩ := Option.bind_eq_some_iff.1 h
     split at h
     · rename_i hf
       cases h
-      rw [denote_sel, denote_sel, scode_denote h0 hlit a a' ha hs]
+      rw [denote_sel, denote_sel, scode_denote h0 hlit pars M a a' ha hs]
       exact sel_scodeV hf _
     · cases h
 theorem scodes_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]? = none ∧ litAt i = some x) :
-    (ts : List (Σ s, Term s)) → (ys : List (Σ s : SmtSort, Term s.code)) → Term.scodes dts vars lit ts = some ys →
-    (∀ w ∈ Term.sltStrss M ts, w ∈ S) →
-    ys.map (fun y => y.2.denote (scodedModel dts vars litAt S M)) =
+    (pars : List SmtSort) → (M : SolverModel) → (ts : List (Σ s, Term s)) → (ys : List (Σ s : SmtSort, Term s.code)) →
+    Term.scodes dts vars lit pars ts = some ys → (∀ w ∈ Term.sltStrss M ts, w ∈ S) →
+    ys.map (fun y => y.2.denote (scodedModel dts vars litAt S pars M)) =
       scodeVs dts (codeOf S) (ys.map (·.1)) (ts.map (·.2.denote M))
-  | [], ys, h, _ => by simp only [Term.scodes, Option.some.injEq] at h; subst h; rfl
-  | ⟨_, t⟩ :: ts, ys, h, hs => by
+  | _, _, [], ys, h, _ => by simp only [Term.scodes, Option.some.injEq] at h; subst h; rfl
+  | pars, M, ⟨_, t⟩ :: ts, ys, h, hs => by
     simp only [Term.scodes, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨y, hy, zs, hz, rfl⟩ := h
     simp only [Term.sltStrss] at hs
-    simp only [List.map, scodeVs, scode_denote h0 hlit t y hy (sub_l hs), scodes_denote h0 hlit ts zs hz (sub_r hs)]
+    simp only [List.map, scodeVs, scode_denote h0 hlit pars M t y hy (sub_l hs), scodes_denote h0 hlit pars M ts zs hz (sub_r hs)]
 end
 
 end
@@ -571,7 +644,7 @@ section
 variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String}
 
 theorem selectorSorted_scoded {M : SolverModel} (hM : SelectorSorted dts M) :
-    SelectorSorted (dts.map Datatype.code) (scodedModel dts vars litAt S M) := by
+    SelectorSorted (dts.map Datatype.code) (scodedModel dts vars litAt S [] M) := by
   intro e k j s v hf hinh
   rw [fieldSort_code] at hf
   obtain ⟨f, hf', rfl⟩ := Option.map_eq_some_iff.1 hf
@@ -622,11 +695,11 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
   have hlits : ∀ x ∈ lits, x ∈ S := fun x hx => List.mem_cons_of_mem _ (List.mem_append_left _ hx)
   have hslt : ∀ a ∈ s.asserts, ∀ x ∈ a.sltStrs M, x ∈ S := fun a ha x hx =>
     List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨a, ha, hx⟩))
-  have hv : ∀ n σ, s.vars[n]? = some σ → (scodedModel s.datatypes s.vars litAt S M).vars n =
+  have hv : ∀ n σ, s.vars[n]? = some σ → (scodedModel s.datatypes s.vars litAt S [] M).vars n =
       scodeV s.datatypes (codeOf S) σ (M.vars n) := fun n σ hn => by simp [scodedModel, hn]
-  have hi : ∀ n, s.vars.length ≤ n → ∃ i, (scodedModel s.datatypes s.vars litAt S M).vars n = .int i :=
+  have hi : ∀ n, s.vars.length ≤ n → ∃ i, (scodedModel s.datatypes s.vars litAt S [] M).vars n = .int i :=
     fun n hn => by simp [scodedModel, List.getElem?_eq_none hn]
-  refine ⟨scodedModel s.datatypes s.vars litAt S M, codeOf S, hv, hi, ⟨fun n σ hn => ?_, selectorSorted_scoded hS.2⟩, ?_⟩
+  refine ⟨scodedModel s.datatypes s.vars litAt S [] M, codeOf S, hv, hi, ⟨fun n σ hn => ?_, selectorSorted_scoded hS.2⟩, ?_⟩
   · by_cases hlt : n < s.vars.length
     · rw [List.getElem?_append_left (by simpa using hlt), List.getElem?_map] at hn
       obtain ⟨σ₀, h₀, rfl⟩ := Option.map_eq_some_iff.1 hn
@@ -640,7 +713,7 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
   rcases List.mem_append.1 ha with ha | ha
   ·
     obtain ⟨t, ht, e⟩ := hps a ha
-    rw [scode_denote h0 hlit t a e (hslt t ht), scodeV_bool]
+    rw [scode_denote h0 hlit [] M t a e (hslt t ht), scodeV_bool]
     exact hM t ht
   ·
     obtain ⟨⟨x, y⟩, _, hxy⟩ := List.mem_filterMap.1 ha
@@ -652,8 +725,8 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
     obtain ⟨hv', hl'⟩ := hlit y i' hi'
     have hx : x ∈ S := hlits x (by have := litVar_some hi; exact List.mem_of_getElem? this.2)
     have hy : y ∈ S := hlits y (by have := litVar_some hi'; exact List.mem_of_getElem? this.2)
-    have e1 : (scodedModel s.datatypes s.vars litAt S M).vars i = .int (codeOf S x) := by simp [scodedModel, hv, hl]
-    have e2 : (scodedModel s.datatypes s.vars litAt S M).vars i' = .int (codeOf S y) := by
+    have e1 : (scodedModel s.datatypes s.vars litAt S [] M).vars i = .int (codeOf S x) := by simp [scodedModel, hv, hl]
+    have e2 : (scodedModel s.datatypes s.vars litAt S [] M).vars i' = .int (codeOf S y) := by
       simp [scodedModel, hv', hl']
     simp only [Term.denote, e1, e2, Val.toInt, Val.toBool, decide_eq_true_eq, codeOf, hx, hy, ite_true]
     exact rank_lt hx hlt

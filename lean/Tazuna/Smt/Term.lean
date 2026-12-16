@@ -63,6 +63,17 @@ structure SolverModel where
   selOther : Nat → Nat → Nat → Val → Val
   defs : Nat → Val
   funs : Nat → List Int → Int
+  /-- The arguments of the call whose body is read. -/
+  params : Nat → Val
+  /-- The `k`-th function a script defines, at its arguments. -/
+  calls : Nat → List Val → Val
+  /-- The values a function's text binds with `let`. -/
+  lets : Nat → Val
+
+-- A body reads no parameter past its call's arguments: the solver rejects a call of another arity.
+set_option linter.tazuna.silentDefault false in
+/-- The model a call's body is read in: its parameters are the call's arguments. -/
+def SolverModel.at (M : SolverModel) (vs : List Val) : SolverModel := { M with params := fun i => vs.getD i default }
 
 /-- The value a selector gives: the field of a value built by its constructor, and the model's choice otherwise, as
 SMT-LIB 2.6 leaves a selector applied to another constructor (Definition 8 and Remark 11). -/
@@ -129,6 +140,9 @@ inductive STerm where
   | sel (d k j : Nat) (a : STerm)
   | ref (i : Nat)
   | app (f : Nat) (args : List STerm)
+  | param (i : Nat)
+  | call (k : Nat) (args : List STerm)
+  | lref (i : Nat)
 deriving Inhabited
 
 mutual
@@ -165,6 +179,9 @@ def STerm.denote (M : SolverModel) : STerm → Val
   | .sel d k j a => M.sel d k j (a.denote M)
   | .ref i => M.defs i
   | .app f args => .int (M.funs f ((STerm.denotes M args).map Val.toInt))
+  | .param i => M.params i
+  | .call k args => M.calls k (STerm.denotes M args)
+  | .lref i => M.lets i
 def STerm.denotes (M : SolverModel) : List STerm → List Val
   | [] => []
   | t :: ts => t.denote M :: STerm.denotes M ts
@@ -210,6 +227,11 @@ inductive Term : SmtSort → Type where
   /-- `t`, which a script defines once however often it occurs (`Term.share` builds it), at its sort. `h` is a hash
   of `t` that finds repeats quickly; it never decides one. -/
   | shared {s : SmtSort} (h : UInt64) (t : Term s) : Term s
+  /-- The `i`-th argument of the call whose body the term is part of. -/
+  | param {s : SmtSort} (i : Nat) : Term s
+  /-- `body` read at `args`, which a script defines once however often it is called (`define-fun` with
+  parameters): its `param i` is the `i`-th argument. -/
+  | call {s : SmtSort} (body : Term s) (args : List (Σ s, Term s)) : Term s
 inductive IntArgs : Nat → Type where
   | nil : IntArgs 0
   | cons {n : Nat} (a : Term .int) (as : IntArgs n) : IntArgs (n + 1)
@@ -252,6 +274,8 @@ def denote (M : SolverModel) {s : SmtSort} : Term s → Val
   | .sel d k j a => M.sel d k j (a.denote M)
   | .shared _ t => t.denote M
   | .app f args => .int (M.funs f.num ((args.denotes M).map Val.toInt))
+  | .param i => M.params i
+  | .call b args => b.denote (M.at (Term.denotes M args))
 def denotes (M : SolverModel) : List (Σ s, Term s) → List Val
   | [] => []
   | ⟨_, t⟩ :: ts => t.denote M :: Term.denotes M ts
@@ -312,6 +336,8 @@ def hash0 {s : SmtSort} : Term s → UInt64
   | .sel d k j a => mixHash 21 (mixHash (hash (d, k, j)) a.hash0)
   | .shared h _ => h
   | .app f args => mixHash 24 (mixHash (hash f.num) args.hash0s)
+  | .param i => mixHash 25 (hash i)
+  | .call b args => mixHash 26 (mixHash b.hash0 (Term.hash0s args))
 def hash0s : List (Σ s, Term s) → UInt64
   | [] => 23
   | ⟨_, t⟩ :: ts => mixHash t.hash0 (Term.hash0s ts)
@@ -326,6 +352,7 @@ def share {s : SmtSort} : Term s → Term s
   | .str x => .str x
   | .bool b => .bool b
   | .shared h t => .shared h t
+  | .param i => .param i
   | t => .shared t.hash0 t
 
 @[simp] theorem denote_share (M : SolverModel) {s : SmtSort} (t : Term s) : t.share.denote M = t.denote M := by
@@ -351,6 +378,8 @@ def beq {s s' : SmtSort} : Term s → Term s' → Bool
   | .is d k a, .is d' k' b => d == d' && k == k' && a.beq b
   | @Term.sel s d k j a, @Term.sel s' d' k' j' b => s == s' && d == d' && k == k' && j == j' && a.beq b
   | @Term.shared s h a, @Term.shared s' h' b => s == s' && h == h' && a.beq b
+  | @Term.param s i, @Term.param s' j => s == s' && i == j
+  | .call a as, .call b bs => a.beq b && Term.beqs as bs
   | _, _ => false
 def beqs : List (Σ s, Term s) → List (Σ s, Term s) → Bool
   | [], [] => true
@@ -372,6 +401,8 @@ theorem beq_refl {s : SmtSort} : (t : Term s) → t.beq t = true
   | .ctor _ _ as => by simp [Term.beq, beqs_refl as]
   | .app _ as => by simp [Term.beq, IntArgs.beqs_refl as]
   | .is _ _ a | .sel _ _ _ a | .shared _ a => by simp [Term.beq, beq_refl a]
+  | .param _ => by simp [Term.beq]
+  | .call a as => by simp [Term.beq, beq_refl a, beqs_refl as]
 theorem beqs_refl : (ts : List (Σ s, Term s)) → Term.beqs ts ts = true
   | [] => rfl
   | ⟨_, t⟩ :: ts => by simp [Term.beqs, beq_refl t, beqs_refl ts]
@@ -439,6 +470,16 @@ theorem eq_of_beq {s s' : SmtSort} : (a : Term s) → (b : Term s') → a.beq b 
     have e := eq_of_beq a _ h.2
     obtain ⟨⟨rfl, rfl⟩, -⟩ := h
     obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e; rfl
+  | .param _, b, h => by
+    cases b <;> try (simp [Term.beq] at h; done)
+    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, rfl⟩ := h; rfl
+  | .call a as, b, h => by
+    cases b <;> try (simp [Term.beq] at h; done)
+    simp only [Term.beq, Bool.and_eq_true] at h
+    have e := eq_of_beq a _ h.1
+    rw [eq_of_beqs as _ h.2]
+    obtain ⟨⟨⟩, ⟨⟩⟩ := Sigma.mk.inj e; rfl
 theorem eq_of_beqs : (as bs : List (Σ s, Term s)) → Term.beqs as bs = true → as = bs
   | [], [], _ => rfl
   | ⟨_, a⟩ :: as, ⟨_, b⟩ :: bs, h => by
@@ -480,6 +521,9 @@ def beqS {s s' : SmtSort} : (a : Term s) → (b : Term s') → {r : Bool // r = 
   | .ctor d k as, .ctor d' k' bs => ⟨d == d' && k == k' && (beqsS as bs).1, by simp [Term.beq, (beqsS as bs).2]⟩
   | .app f as, .app f' bs => ⟨f.num == f'.num && (as.beqsS bs).1, by simp [Term.beq, (as.beqsS bs).2]⟩
   | .is d k a, .is d' k' b => ⟨d == d' && k == k' && (beqS a b).1, by simp [Term.beq, (beqS a b).2]⟩
+  | @Term.call s a as, @Term.call s' b bs => ⟨(if e : s = s' then withPtrEq (e ▸ a) b (fun _ => (beqS a b).1)
+        (fun p => by subst e; subst p; rw [(beqS a a).2]; exact beq_refl a) else (beqS a b).1) && (beqsS as bs).1,
+    by by_cases e : s = s' <;> simp [Term.beq, withPtrEq, (beqS a b).2, (beqsS as bs).2, e]⟩
   | @Term.sel s d k j a, @Term.sel s' d' k' j' b => ⟨s == s' && d == d' && k == k' && j == j' && (beqS a b).1,
     by simp [Term.beq, (beqS a b).2]⟩
   | a, b => ⟨a.beq b, rfl⟩
@@ -598,6 +642,9 @@ def evalC (M : SolverModel) {s : SmtSort} : Term s → EvalCache → Val × Eval
   | .ite a b e, c => let (x, c) := a.evalC M c; if x.toBool then b.evalC M c else e.evalC M c
   | .ctor d k args, c => let (xs, c) := Term.evalsC M args c; (.ctor d k xs, c)
   | .app f args, c => let (xs, c) := args.evalsC M c; (.int (M.funs f.num (xs.map Val.toInt)), c)
+  | .param i, c => (M.params i, c)
+  | .call b args, c => let (xs, c) := Term.evalsC M args c
+    ((b.evalC (M.at xs) {}).1, c)
 def evalsC (M : SolverModel) : List (Σ s, Term s) → EvalCache → List Val × EvalCache
   | [], c => ([], c)
   | ⟨_, t⟩ :: ts, c => let (x, c) := t.evalC M c; let (xs, c) := Term.evalsC M ts c; (x :: xs, c)
@@ -644,6 +691,13 @@ theorem evalC_ok (M : SolverModel) {s : SmtSort} : (t : Term s) → (c : EvalCac
     have h := IntArgs.evalsC_ok M args c hc
     simp only [Term.evalC, Term.denote, h.1]
     exact ⟨by first | rfl | trivial, h.2⟩
+  | .param _, c, hc => ⟨rfl, hc⟩
+  | .call b args, c, hc => by
+    have h := evalsC_ok M args c hc
+    have hb := evalC_ok (M.at (Term.evalsC M args c).1) b {} SharedMap.ok_empty
+    simp only [Term.evalC, Term.denote]
+    rw [hb.1, h.1]
+    exact ⟨rfl, h.2⟩
 theorem evalsC_ok (M : SolverModel) : (ts : List (Σ s, Term s)) → (c : EvalCache) → c.Ok M →
     (Term.evalsC M ts c).1 = Term.denotes M ts ∧ (Term.evalsC M ts c).2.Ok M
   | [], c, hc => ⟨rfl, hc⟩

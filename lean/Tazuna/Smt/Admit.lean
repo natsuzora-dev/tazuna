@@ -59,7 +59,7 @@ theorem field_denote (M : SolverModel) (d k j : Nat) {s : SmtSort} : (a : Term s
   | .var _, _, h | .int _, _, h | .str _, _, h | .bool _, _, h | .not _, _, h | .and _ _, _, h | .or _ _, _, h
   | .ite _ _ _, _, h | .eq _ _, _, h | .lt _ _, _, h | .le _ _, _, h | .add _ _, _, h | .sub _ _, _, h
   | .mul _ _, _, h | .div _ _, _, h | .mod _ _, _, h | .len _, _, h | .cat _ _, _, h | .slt _ _, _, h
-  | .is _ _ _, _, h | .app _ _, _, h => by simp [field] at h
+  | .is _ _ _, _, h | .app _ _, _, h | .param _, _, h | .call _ _, _, h => by simp [field] at h
 termination_by a => sizeOf a
 decreasing_by
   all_goals
@@ -94,7 +94,7 @@ def const? {s : SmtSort} : Term s → Option Val
     | none => none
   | .shared _ a => a.const?
   | .var _ | .eq _ _ | .lt _ _ | .le _ _ | .add _ _ | .sub _ _ | .mul _ _ | .div _ _ | .mod _ _ | .len _ | .cat _ _
-  | .slt _ _ | .is _ _ _ | .app _ _ => none
+  | .slt _ _ | .is _ _ _ | .app _ _ | .param _ | .call _ _ => none
 termination_by t => sizeOf t
 decreasing_by
   all_goals
@@ -173,7 +173,7 @@ theorem const?_denote (M : SolverModel) {s : SmtSort} : (t : Term s) → {w : Va
   | .shared _ a, _, h => by simp only [const?] at h; simp [Term.denote, const?_denote M a h]
   | .var _, _, h | .eq _ _, _, h | .lt _ _, _, h | .le _ _, _, h | .add _ _, _, h | .sub _ _, _, h | .mul _ _, _, h
   | .div _ _, _, h | .mod _ _, _, h | .len _, _, h | .cat _ _, _, h | .slt _ _, _, h | .is _ _ _, _, h
-  | .app _ _, _, h => by simp [const?] at h
+  | .app _ _, _, h | .param _, _, h | .call _ _, _, h => by simp [const?] at h
 termination_by t => sizeOf t
 decreasing_by
   all_goals
@@ -235,7 +235,8 @@ def constC {s : SmtSort} : Term s → ConstCache → Option Val × ConstCache
     | some x => x.1.2.constC c
     | none => (none, c)
   | .var _, c | .eq _ _, c | .lt _ _, c | .le _ _, c | .add _ _, c | .sub _ _, c | .mul _ _, c | .div _ _, c
-  | .mod _ _, c | .len _, c | .cat _ _, c | .slt _ _, c | .is _ _ _, c | .app _ _, c => (none, c)
+  | .mod _ _, c | .len _, c | .cat _ _, c | .slt _ _, c | .is _ _ _, c | .app _ _, c | .param _, c | .call _ _, c =>
+    (none, c)
 termination_by t => sizeOf t
 decreasing_by
   all_goals
@@ -299,7 +300,7 @@ theorem constC_ok {s : SmtSort} : (t : Term s) → (c : ConstCache) → c.Ok →
     | some x => exact constC_ok x.1.2 c hc
   | .var _, c, hc | .eq _ _, c, hc | .lt _ _, c, hc | .le _ _, c, hc | .add _ _, c, hc | .sub _ _, c, hc
   | .mul _ _, c, hc | .div _ _, c, hc | .mod _ _, c, hc | .len _, c, hc | .cat _ _, c, hc | .slt _ _, c, hc
-  | .is _ _ _, c, hc | .app _ _, c, hc => by simp [Term.constC, const?, hc]
+  | .is _ _ _, c, hc | .app _ _, c, hc | .param _, c, hc | .call _ _, c, hc => by simp [Term.constC, const?, hc]
 termination_by t => sizeOf t
 decreasing_by
   all_goals

@@ -13,7 +13,8 @@ def Datatype.code (d : Datatype) : Datatype := ⟨d.ctors.map (·.map SmtSort.co
 
 def fieldsOf (dts : List Datatype) (d k : Nat) : Option (List SmtSort) := dts[d]?.bind (·.ctors[k]?)
 
-abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, Term s.code))
+/-- Each shared term's code, with the parameters' sorts it was coded at. -/
+abbrev SCodeCache := SharedMap (List SmtSort × Option (Σ s : SmtSort, Term s.code))
 
 namespace Term
 
@@ -24,88 +25,98 @@ mutual
 /-- The term with strings as codes: a literal `s` is the variable `lit s`, `str.<` is `<`, `str.++` is `u0` and
 `str.len` is `u1`. None where a variable is used at a sort other than its declaration's, a constructor's arguments or a
 selector's result have sorts other than the datatype's declaration, a literal has no variable, or a function occurs. -/
-def scode {s : SmtSort} : Term s → Option (Term s.code)
-  | .shared h t => t.scode.map (Term.shared h)
+def scode (pars : List SmtSort) {s : SmtSort} : Term s → Option (Term s.code)
+  | .shared h t => t.scode pars |>.map (Term.shared h)
   | .var n => if vars[n]? = some s then some (.var n) else none
   | .int n => some (.int n)
   | .bool b => some (.bool b)
   | .str x => (lit x).map fun i => .var i
   | .app .. => none
-  | .not a => a.scode.map .not
-  | .len a => a.scode.map fun x => .app .len (.cons x .nil)
-  | .and a b => do pure (.and (← a.scode) (← b.scode))
-  | .or a b => do pure (.or (← a.scode) (← b.scode))
-  | .lt a b => do pure (.lt (← a.scode) (← b.scode))
-  | .le a b => do pure (.le (← a.scode) (← b.scode))
-  | .add a b => do pure (.add (← a.scode) (← b.scode))
-  | .sub a b => do pure (.sub (← a.scode) (← b.scode))
-  | .mul a b => do pure (.mul (← a.scode) (← b.scode))
-  | .div a b => do pure (.div (← a.scode) (← b.scode))
-  | .mod a b => do pure (.mod (← a.scode) (← b.scode))
-  | .cat a b => do pure (.app .cat (.cons (← a.scode) (.cons (← b.scode) .nil)))
-  | .slt a b => do pure (.lt (← a.scode) (← b.scode))
-  | .eq a b => do pure (.eq (← a.scode) (← b.scode))
-  | .ite x a b => do pure (.ite (← x.scode) (← a.scode) (← b.scode))
-  | .ctor e k args => (scodes args).bind fun ys =>
+  | .not a => a.scode pars |>.map .not
+  | .len a => a.scode pars |>.map fun x => .app .len (.cons x .nil)
+  | .and a b => do pure (.and (← a.scode pars) (← b.scode pars))
+  | .or a b => do pure (.or (← a.scode pars) (← b.scode pars))
+  | .lt a b => do pure (.lt (← a.scode pars) (← b.scode pars))
+  | .le a b => do pure (.le (← a.scode pars) (← b.scode pars))
+  | .add a b => do pure (.add (← a.scode pars) (← b.scode pars))
+  | .sub a b => do pure (.sub (← a.scode pars) (← b.scode pars))
+  | .mul a b => do pure (.mul (← a.scode pars) (← b.scode pars))
+  | .div a b => do pure (.div (← a.scode pars) (← b.scode pars))
+  | .mod a b => do pure (.mod (← a.scode pars) (← b.scode pars))
+  | .cat a b => do pure (.app .cat (.cons (← a.scode pars) (.cons (← b.scode pars) .nil)))
+  | .slt a b => do pure (.lt (← a.scode pars) (← b.scode pars))
+  | .eq a b => do pure (.eq (← a.scode pars) (← b.scode pars))
+  | .ite x a b => do pure (.ite (← x.scode pars) (← a.scode pars) (← b.scode pars))
+  | .ctor e k args => (scodes pars args).bind fun ys =>
     if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩)) else none
-  | .is e k a => a.scode.map (.is e k)
-  | @Term.sel s e k j a => a.scode.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none
-def scodes : List (Σ s, Term s) → Option (List (Σ s : SmtSort, Term s.code))
+  | .is e k a => a.scode pars |>.map (.is e k)
+  | @Term.sel s e k j a => a.scode pars |>.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none
+  | .param i => if pars[i]? = some s then some (.param i) else none
+  | .call b args => do
+    let ys ← scodes pars args
+    pure (.call (← b.scode (args.map (·.1))) (ys.map fun y => ⟨y.1.code, y.2⟩))
+def scodes (pars : List SmtSort) : List (Σ s, Term s) → Option (List (Σ s : SmtSort, Term s.code))
   | [] => some []
-  | ⟨s, t⟩ :: ts => do pure (⟨s, ← t.scode⟩ :: (← scodes ts))
+  | ⟨s, t⟩ :: ts => do pure (⟨s, ← t.scode pars⟩ :: (← scodes pars ts))
 end
 
 mutual
-def scodeC {s : SmtSort} : Term s → SCodeCache → Option (Term s.code) × SCodeCache
-  | @Term.shared s h t, c => match c.find? h (Term.shared h t) with
+def scodeC (pars : List SmtSort) {s : SmtSort} : Term s → SCodeCache → Option (Term s.code) × SCodeCache
+  | @Term.shared s h t, c =>
+    match (c.find? h (Term.shared h t)).bind fun (ps, r) => if ps == pars then some r else none with
     | some r => (r.bind fun x => if e : x.1 = s then some (e ▸ x.2) else none, c)
     | none =>
-      let r := t.scodeC c
+      let r := t.scodeC pars c
       let y := r.1.map (Term.shared h)
-      (y, r.2.add h (Term.shared h t) (y.map fun x => ⟨s, x⟩))
+      (y, r.2.add h (Term.shared h t) (pars, y.map fun x => ⟨s, x⟩))
   | .var n, c => (if vars[n]? = some s then some (.var n) else none, c)
   | .int n, c => (some (.int n), c)
   | .bool b, c => (some (.bool b), c)
   | .str x, c => ((lit x).map fun i => .var i, c)
   | .app .., c => (none, c)
-  | .not a, c => let r := a.scodeC c; (r.1.map .not, r.2)
-  | .len a, c => let r := a.scodeC c; (r.1.map fun x => .app .len (.cons x .nil), r.2)
-  | .and a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.and (← r.1) (← q.1)), q.2)
-  | .or a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.or (← r.1) (← q.1)), q.2)
-  | .lt a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.lt (← r.1) (← q.1)), q.2)
-  | .le a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.le (← r.1) (← q.1)), q.2)
-  | .add a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.add (← r.1) (← q.1)), q.2)
-  | .sub a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.sub (← r.1) (← q.1)), q.2)
-  | .mul a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.mul (← r.1) (← q.1)), q.2)
-  | .div a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.div (← r.1) (← q.1)), q.2)
-  | .mod a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.mod (← r.1) (← q.1)), q.2)
-  | .cat a b, c => let r := a.scodeC c; let q := b.scodeC r.2
+  | .not a, c => let r := a.scodeC pars c; (r.1.map .not, r.2)
+  | .len a, c => let r := a.scodeC pars c; (r.1.map fun x => .app .len (.cons x .nil), r.2)
+  | .and a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.and (← r.1) (← q.1)), q.2)
+  | .or a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.or (← r.1) (← q.1)), q.2)
+  | .lt a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.lt (← r.1) (← q.1)), q.2)
+  | .le a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.le (← r.1) (← q.1)), q.2)
+  | .add a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.add (← r.1) (← q.1)), q.2)
+  | .sub a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.sub (← r.1) (← q.1)), q.2)
+  | .mul a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.mul (← r.1) (← q.1)), q.2)
+  | .div a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.div (← r.1) (← q.1)), q.2)
+  | .mod a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.mod (← r.1) (← q.1)), q.2)
+  | .cat a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2
     (do pure (.app .cat (.cons (← r.1) (.cons (← q.1) .nil))), q.2)
-  | .slt a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.lt (← r.1) (← q.1)), q.2)
-  | .eq a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.eq (← r.1) (← q.1)), q.2)
+  | .slt a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.lt (← r.1) (← q.1)), q.2)
+  | .eq a b, c => let r := a.scodeC pars c; let q := b.scodeC pars r.2; (do pure (.eq (← r.1) (← q.1)), q.2)
   | .ite x a b, c =>
-    let r := x.scodeC c
-    let q := a.scodeC r.2
-    let u := b.scodeC q.2
+    let r := x.scodeC pars c
+    let q := a.scodeC pars r.2
+    let u := b.scodeC pars q.2
     (do pure (.ite (← r.1) (← q.1) (← u.1)), u.2)
-  | .ctor e k args, c => let r := Term.scodesC args c
+  | .ctor e k args, c => let r := Term.scodesC pars args c
     (r.1.bind fun ys => if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩))
       else none, r.2)
-  | .is e k a, c => let r := a.scodeC c; (r.1.map (.is e k), r.2)
-  | @Term.sel s e k j a, c => let r := a.scodeC c
+  | .is e k a, c => let r := a.scodeC pars c; (r.1.map (.is e k), r.2)
+  | @Term.sel s e k j a, c => let r := a.scodeC pars c
     (r.1.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none, r.2)
-def scodesC : List (Σ s, Term s) → SCodeCache → Option (List (Σ s : SmtSort, Term s.code)) × SCodeCache
+  | .param i, c => (if pars[i]? = some s then some (.param i) else none, c)
+  | .call b args, c =>
+    let r := Term.scodesC pars args c
+    let q := b.scodeC (args.map (·.1)) r.2
+    (do pure (.call (← q.1) ((← r.1).map fun y => ⟨y.1.code, y.2⟩)), q.2)
+def scodesC (pars : List SmtSort) : List (Σ s, Term s) → SCodeCache → Option (List (Σ s : SmtSort, Term s.code)) × SCodeCache
   | [], c => (some [], c)
   | ⟨s, t⟩ :: ts, c =>
-    let r := t.scodeC c
-    let q := Term.scodesC ts r.2
+    let r := t.scodeC pars c
+    let q := Term.scodesC pars ts r.2
     (do pure (⟨s, ← r.1⟩ :: (← q.1)), q.2)
 end
 
 def scodeAsserts : List (Term .bool) → SCodeCache → Option (List (Term .bool)) × SCodeCache
   | [], c => (some [], c)
   | t :: ts, c =>
-    let r := t.scodeC dts vars lit c
+    let r := t.scodeC dts vars lit [] c
     let q := scodeAsserts ts r.2
     (do pure ((← r.1) :: (← q.1)), q.2)
 
@@ -122,7 +133,8 @@ def litsInto {s : SmtSort} : Term s → Std.HashSet UInt64 × Std.HashSet String
   | .ite c a b, st => b.litsInto (a.litsInto (c.litsInto st))
   | .ctor _ _ args, st => Term.litsIntos args st
   | .app _ args, st => args.litsIntos st
-  | .var _, st | .int _, st | .bool _, st => st
+  | .call b args, st => Term.litsIntos args (b.litsInto st)
+  | .var _, st | .int _, st | .bool _, st | .param _, st => st
 def litsIntos : List (Σ s, Term s) → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | [], st => st
   | ⟨_, t⟩ :: ts, st => Term.litsIntos ts (t.litsInto st)
