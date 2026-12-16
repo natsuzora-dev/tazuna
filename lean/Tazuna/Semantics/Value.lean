@@ -43,8 +43,7 @@ def mapMem {β : Type} (ts : List Ty) (x : (Ty.semsWith D T ts).1) (f : (t : Ty)
     List β :=
   go ts (fun _ h => h) x
 where
-  /-- The walk over a suffix `us` of `ts`: `f` passes down unchanged and only the membership proof shrinks, so reading
-  the `k`-th value is one call to `f`, not `k` nested ones. -/
+  /-- The walk over a suffix `us` of `ts`. -/
   go : (us : List Ty) → (∀ t ∈ us, t ∈ ts) → (Ty.semsWith D T us).1 → List β
     | [], _, () => []
     | u :: us, h, (x, xs) => f u (h u List.mem_cons_self) x :: go us (fun t m => h t (List.mem_cons_of_mem _ m)) xs

@@ -27,7 +27,6 @@ abbrev Show := StateM PartialBinding
 -- A request id by the name the entry's out lines give it, r1 for the first the entry shows (`PartialBinding.wire`).
 def requestIdWire (n : Nat) : Show CanonicalWire := modifyGet fun b => let (b, w) := b.wire n; (.str w, b)
 
--- A report shows a value without a wire form (an outside id whose name another id has) as null.
 def wireOf (t : Ty) (x : t.den0 T) : Show CanonicalWire := do
   let ns := (← get).bind (idsOf t x)
   set ns
@@ -1191,7 +1190,6 @@ def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
   let all : List ((sv : CheckedService c) × ServiceItems c sv) :=
     cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v)⟩
   let judged (s : ServiceV r.T) (t : Target) : Bool := opts.keeps s t
-  -- A service `--only` keeps no target of asks nothing: no line of another service rests on its answers.
   let scopes := all.filter fun ⟨sv, sc⟩ => opts.only.isNone || sc.targets.any (judged sv.v ·.target)
   if let some kept := opts.only then
     if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v ·.target) then

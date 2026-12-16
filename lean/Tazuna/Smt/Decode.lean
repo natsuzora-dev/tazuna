@@ -96,7 +96,6 @@ def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × 
     | .ctor _ _ (.bool b :: zs) => (b, fix zs)
     | _ => (false, fix [])) :: fixSlots fix n vals.tail
 
--- `intoSort` maps every value into its sort, so a field or slot the value lacks is mapped from `default`.
 set_option linter.tazuna.silentDefault false in
 /-- Each item of a tuple mapped into its sort by `f`, which gets each item's membership. -/
 def intoSortsMem : (ts : List Ty) → List Val → ((t : Ty) → t ∈ ts → Val → Val) → List Val
@@ -111,7 +110,6 @@ def intoSortAltsMem : (vs : List (Alt Ty)) → Nat → List Val →
   | a :: _, 0, vals, f => intoSortsMem a.tys vals (f a List.mem_cons_self)
   | _ :: vs, k + 1, vals, f => intoSortAltsMem vs k vals fun b h => f b (List.mem_cons_of_mem _ h)
 
--- A slot the value lacks is mapped from `default`, as in `fixSlots`.
 set_option linter.tazuna.silentDefault false in
 def intoSort (T : TypeTable) : Ty → Val → Val
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => match w with

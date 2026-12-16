@@ -162,7 +162,7 @@ def Ty.eqAltsMem : (vs : List (Alt Ty)) → (Ty.semAltsWith D T vs).1 → (Ty.se
 
 /-- `==` on a type's values, by one recursion on the type that reads a declared type's variants (`altsAt`) where it
 meets one: what evaluation runs. `Ty.semWith`'s own `==` (`eqWith_eq`) is the meaning; it reads a declared type through
-the table's meanings, which a run would rebuild at every comparison. -/
+the table's meanings. -/
 def Ty.eqWith : (t : Ty) → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Bool
   | .int, x, y => @BEq.beq Int _ x y
   | .str, x, y => @BEq.beq Str _ x y
@@ -225,7 +225,6 @@ abbrev Ty.den0 (T : TypeTable) (t : Ty) : Type := (Ty.semWith Dsl.base T t).1
 
 namespace TyAlg
 
--- A parameter no argument binds is structure-free, as `structureFreeAlg.param` says.
 set_option linter.tazuna.silentDefault false in
 /-- The parameters read the same with `D` and `D'` wherever a structure-free reading says the parameter is
 structure-free. -/

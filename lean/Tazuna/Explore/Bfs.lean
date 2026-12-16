@@ -404,8 +404,7 @@ def Node.counterRen (n : Node v) : Nat → Nat := renameBelow (belowOf n.ctrs n.
 def Node.wireRen (n : Node v) : Nat → Nat :=
   renameBelow (belowOf (n.state.pending.map (·.id)) n.state.nextId) n.state.nextId
 
-/-- The node's key. The counters and wire ids below the fresh marks are sorted once here: the renamings close over
-the sorted arrays, where `n.counterRen` passed as a function would sort again at every counter it renames. -/
+/-- The node's key. -/
 def Node.key (n : Node v) : ErlangTerm :=
   let s := n.state
   let cs := belowOf n.ctrs s.fresh

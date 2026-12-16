@@ -33,8 +33,6 @@ theorem words_eq (t : Ty) : words ks t = match t.head with
 
 end
 
-/-! Words as text: each word followed by a space, so text holds its words back where none holds a space. -/
-
 theorem render_eq (ws : List String) (out : String) : render ws out = out ++ String.join (ws.map (· ++ " ")) := by
   induction ws generalizing out with
   | nil => simp [render]
@@ -72,8 +70,6 @@ theorem render_inj {xs ys : List String} (hx : ∀ w ∈ xs, ' ' ∉ w.toList) (
   refine spaced_inj hx hy ?_
   simpa [List.flatMap, Function.comp_def] using hc
 
-/-! The table's keys: one per declaration, under the declaration's name, with a fingerprint that is a digest's text. -/
-
 theorem foldl_keys (T : List TypeDecl) : (acc : Array DeclKey) →
     (T.foldl (fun ks d => ks.push (keyOf ks d)) acc).toList.map (·.name) = acc.toList.map (·.name) ++ T.map (·.name) ∧
       ∀ k ∈ (T.foldl (fun ks d => ks.push (keyOf ks d)) acc).toList, k ∈ acc.toList ∨ ∃ b, k.fingerprint = Sha256.hex b := by
@@ -110,8 +106,6 @@ theorem keyWords_of {T : TypeTable} {i : Nat} (hi : i < T.size) :
   | some k =>
     rw [hk] at h
     exact ⟨k, rfl, Option.some.inj h, by simp [keyWords, hk], Array.mem_toList_iff.2 (Array.mem_of_getElem? hk)⟩
-
-/-! Words name a type: on a checked table, a type's words are a prefix of another's only where the types are the same. -/
 
 section
 variable {T : TypeTable} (hT : TableOk T)
@@ -203,13 +197,11 @@ theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N 
     split at h <;> rename_i ht' <;> split at h <;> rename_i hu' <;>
       simp only [List.cons_append, List.append_assoc, List.cons.injEq] at h <;>
       (try exact absurd h.1 (by decide))
-    · -- named, named
-      obtain ⟨-, rfl, h⟩ := h
+    · obtain ⟨-, rfl, h⟩ := h
       obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
         (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
       exact ⟨by rw [← fromNamed_head ht', ← fromNamed_head hu'], rfl⟩
-    · -- decl, decl
-      have e1 := adt_of_head ht'
+    · have e1 := adt_of_head ht'
       have e2 := adt_of_head hu'
       subst e1 e2
       obtain ⟨⟨d, hd, -⟩, -⟩ := declOk_adt.1 ht
@@ -226,13 +218,11 @@ theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N 
       obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
         (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
       exact ⟨rfl, rfl⟩
-    · -- tuple, tuple
-      obtain ⟨-, h⟩ := h
+    · obtain ⟨-, h⟩ := h
       obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
         (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
       exact ⟨by rw [tuple_of_head ht', tuple_of_head hu'], rfl⟩
-    · -- fn, fn
-      obtain ⟨-, h⟩ := h
+    · obtain ⟨-, h⟩ := h
       have e1 := fn_of_head ht'
       have e2 := fn_of_head hu'
       subst e1 e2
@@ -242,8 +232,7 @@ theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N 
       obtain ⟨rfl, rfl⟩ := ih _ (by rw [ht']; exact List.mem_cons_self) _ r r' (hpt _ (by rw [ht']; exact List.mem_cons_self))
         (hpu _ (by rw [hu']; exact List.mem_cons_self)) (by simpa using h2)
       exact ⟨rfl, rfl⟩
-    · -- param, param
-      obtain ⟨-, hk, rfl⟩ := h
+    · obtain ⟨-, hk, rfl⟩ := h
       exact ⟨by rw [param_of_head ht', param_of_head hu', toString_inj hk], rfl⟩
 
 include hT in

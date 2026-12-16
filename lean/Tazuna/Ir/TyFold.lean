@@ -40,8 +40,7 @@ theorem TypeDecl.nameIndex_eq (l : List TypeDecl) (n : String) : (TypeDecl.nameI
     have := ih (pre ++ [d]) _ (names_push hm d)
     simpa [List.foldl_cons, List.length_append] using this n
 
-/-- The declaration table, checked once, as CompCert's global environment carries its invariants as fields and Lean's
-kernel checks a declaration when it is added: the prelude's declarations come first (`preludeFirst`), each declaration
+/-- The declaration table, checked once: the prelude's declarations come first (`preludeFirst`), each declaration
 names only the ones before it (`ordered`), has distinct variant names, atoms and labels (`distinct`) and names only
 its own parameters (`params`), and what the
 engine reads of each declaration is stored with its defining equation: whether it names a parameter, its index by name
@@ -253,8 +252,6 @@ theorem TypeDecl.altsAt_push_last {T : TypeTable} (d : CheckedDecl T.size)
 theorem TypeDecl.altsAt_prelude (T : TypeTable) {i : Nat} (hi : i < prelude.length) (args : List Ty) :
     TypeDecl.altsAt T i args = (prelude[i]'hi).alts args := by
   simp [altsAt_eq_altsIn, altsIn, T.getElem?_prelude hi, List.getElem?_eq_getElem hi]
-
-/-! Each prelude type's variants at its arguments, whatever the table: the meaning wires the prelude in. -/
 
 section
 variable (T : TypeTable) (a e d c i k : Ty)
@@ -529,7 +526,6 @@ theorem size_le_sizes {ts : List Ty} (h : t ∈ ts) : size T t ≤ sizes T ts :=
     · simp
     · have := ih h; simp; omega
 
-/-! Each part of a type is smaller than the type: the steps of recursion through types and declared types' values. -/
 theorem size_lt_list : size T t < size T (.list t) := by simp
 theorem size_lt_table_key : size T k < size T (.table k v) := by simp; omega
 theorem size_lt_table_value : size T v < size T (.table k v) := by simp; omega

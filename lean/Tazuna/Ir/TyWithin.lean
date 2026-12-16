@@ -253,8 +253,8 @@ theorem TypeDecl.paramsBelow_iff {d : TypeDecl} :
     d.paramsBelow = true ↔ ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.paramsBelow d.params.length = true := by
   simp [paramsBelow]
 
-/-- The table as types mean it: the prelude's declarations are wired in at their indices (GHC's wired-in types,
-OCaml's `Predef`). A table starts with them (`TypeTable.preludeFirst`, `wired_of_prefix`); the meaning reads them from
+/-- The table as types mean it: the prelude's declarations are wired in at their indices. A table starts with them
+(`TypeTable.preludeFirst`, `wired_of_prefix`); the meaning reads them from
 the constant so that a prelude type's carrier reduces by definition at any table: `Ty.ok x : (Ty.result a e).den T`
 is the term `.inl (x, ())` for every `T`. -/
 def TypeDecl.wired (T : List TypeDecl) : List TypeDecl := prelude ++ T.drop prelude.length
@@ -367,14 +367,13 @@ theorem Ty.instss_names (args : List Ty) : (vs : List (Alt Ty)) → (Ty.instss a
   | [] => rfl
   | ⟨_, _⟩ :: vs => by simp only [Ty.instss, List.map_cons, Ty.instss_names args vs]
 
--- A field without a label is keyed by its position, as Gleam writes it.
 set_option linter.tazuna.silentDefault false in
 def labelKeys (ls : List (Option String)) : List String :=
   ls.zipIdx.map fun (l, k) => l.getD (toString k)
 
 /-- A declaration's variants have distinct names and distinct atoms, and each variant's fields distinct labels: a
-value's wire form and the canonical order of its values rest on it. Gleam's naming rules give it to every declaration
-a spec writes; a table holds it of each declaration (`TypeTable.distinct`), checked once when the declaration is added. -/
+value's wire form and the canonical order of its values rest on it. A table holds it of each declaration
+(`TypeTable.distinct`), checked once when the declaration is added. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
   (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
     ∀ v ∈ d.variants, (labelKeys v.labels).Nodup
@@ -383,14 +382,12 @@ instance (d : TypeDecl) : Decidable d.Distinct := by unfold TypeDecl.Distinct; i
 
 /-- A declaration to sit at index `n` of a table, with what the table holds of each declaration (`TypeDecl.Distinct`,
 `TypeDecl.paramsBelow`, `TypeDecl.namesBelow`), checked once when it is made: what a table of `n` declarations is extended by
-(`TypeTable.push`), as Lean's kernel and rustc check a declaration against what is declared before they add it. -/
+(`TypeTable.push`). -/
 structure CheckedDecl (n : Nat) where
   decl : TypeDecl
   distinct : decl.Distinct
   params : decl.paramsBelow = true
   below : decl.namesBelow n = true
-
-/-! Names distinct by an index, for declarations the engine makes (the pending declaration's variants). -/
 
 theorem Char.isUpper_of_isDigit {c : Char} (h : c.isDigit = true) : c.isUpper = false := by
   simp only [Char.isDigit, Char.isUpper, Bool.and_eq_true, decide_eq_true_eq] at *

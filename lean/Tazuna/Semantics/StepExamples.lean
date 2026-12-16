@@ -265,7 +265,6 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
       declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
   ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
 #guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
--- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""

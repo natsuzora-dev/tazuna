@@ -32,7 +32,6 @@ def StepOut.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : (inp : SymI
     guardIds (o.admitted) (idsT L T (v.queries.get i).result o.result)
   | .response .., .response o => guardIds o.holds (o.finish.shownT L lf o.finish.events)
   | .unmatched .., .unmatched _ => []
-  -- The first event slot holds the event `wrap` makes, which no out line shows (`Input.shownEvents`).
   | .event .., .event o => o.shownT L lf (o.events.drop 1)
   | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L lf o.finish.events)
 

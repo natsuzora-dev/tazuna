@@ -42,7 +42,6 @@ theorem keys_lookup {a : Alt Ty} {keys : List String} (h : a.keys? = some keys) 
   rw [lookup_sortKeys (by rw [List.map_fst_zip (Nat.le_of_eq hlen)]; exact hnd)]
   exact lookup_zip _ ws hnd k w hm
 
--- `encNil` has overlapping patterns, so each case unfolds it by definition.
 theorem decNil_encNil (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base T vs).1) (w : Wire)
     (h : encNil vs x = some w) : decNil vs w = some x := by
   match vs, x with
@@ -150,8 +149,6 @@ variable {t : Ty}
 
 attribute [local instance] lexOrd
 
-/- `Ty.erl` unfolds only on values typed by its own carrier, so these take the images under the carrier's
-list or tuple type. -/
 theorem erl_list_congr {xs ys : (Ty.list t).den0 T}
     (h : (show List (t.den0 T) from xs).map (Ty.erl t) = (show List (t.den0 T) from ys).map (Ty.erl t)) :
     Ty.erl (.list t) xs = Ty.erl (.list t) ys := by

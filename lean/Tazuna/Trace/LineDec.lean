@@ -179,7 +179,6 @@ theorem head_name {α γ : Type} [Leaf γ] {f : α → γ} {a b : String} {ts : 
   simp only [Tree.map, Tree.maps, Tree.same_seq] at h
   simpa [Tree.map, Tree.same_atom] using h.1
 
-/- `valTree` unfolds only on values typed by its own carrier, so these take a scalar typed so. -/
 theorem valTree_int (n : Ty.den0 T .int) : valTree .int n = some (.atom (.int n)) := by rw [valTree]
 theorem valTree_span (n : Ty.den0 T .span) : valTree .span n = some (.atom (.int n)) := by rw [valTree]
 theorem valTree_point (u : TimeUnit) (n : Ty.den0 T (.point u)) : valTree (.point u) n = some (.atom (.int n)) := by

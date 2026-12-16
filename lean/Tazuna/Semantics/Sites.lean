@@ -224,7 +224,7 @@ theorem pendingDeclOf_distinct (name : String) (shs : List (PendingShape T e)) :
 end
 
 /-- The service's pending-request type, one variant per request shape. The engine declares it, one declaration per
-service after the spec's declarations, as rustc declares each closure's type: no spec names it. -/
+service after the spec's declarations: no spec names it. -/
 def pendingDecl {e : Ty} {n : Nat} (name : String) (shs : List (PendingShape T e))
     (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.within n = true) (hg : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) :
     CheckedDecl n :=

@@ -1008,7 +1008,6 @@ def appendTypes (err : TypeFiled → String → LoadError) :
     let ⟨hn⟩ ← match h : nodup (t.variants.map (·.1)) with
       | some v => throw (err t s!"variant {v} is declared twice")
       | none => pure (PLift.up (nodup_none h))
-    -- Gleam's naming rules give each variant its own atom; the canonical order (`Ty.erl_iff`) rests on it.
     let ⟨ha⟩ ← match h : nodup (t.variants.map (atomName ·.1)) with
       | some a => throw (err t s!"two variants have the Erlang atom {a}")
       | none => pure (PLift.up (nodup_none h))
@@ -1203,7 +1202,6 @@ def checkSig (T : TypeTable) (pos : At) (ps : List SurfaceTy) (ret : SurfaceTy) 
 def inferStep (T : TypeTable) (hT : TableOk T)
     (acc : Inferred T) (g : Written) : Inferred T :=
   let fail (f : Failure) : LoadError := f.inGlobal g.file g.name
-  -- A constant that failed has no type, so a global naming it is not inferred: its failure would follow from that one.
   let untyped := acc.prior.filterMap fun (n, s) => if s.isNone then some n else none
   if g.refs.any (untyped.contains ·.1) then
     { prior := (g.name, none) :: acc.prior, result := .inr (match acc.result with | .inl _ => [] | .inr es => es),

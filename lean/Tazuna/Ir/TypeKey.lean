@@ -3,8 +3,7 @@ import Tazuna.Sha256
 
 /-! Type text, as content digests and order keys read a type: a declared type by its qualified name and its declaration's
 fingerprint, never by its place in the table. The fingerprint hashes the declaration's text, which names the declared
-types its fields use by their own names and fingerprints, so it changes with anything the declaration means: rustc's
-`DefPathHash` and stable hashes, GHC's interface fingerprints. -/
+types its fields use by their own names and fingerprints, so it changes with anything the declaration means. -/
 
 namespace Tazuna.Ir
 

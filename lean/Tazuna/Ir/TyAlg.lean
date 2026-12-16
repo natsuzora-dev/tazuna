@@ -50,8 +50,6 @@ def Env.tys : Env α → List Ty → List Ty
 /-- The declarations' meanings, each a function of its arguments. -/
 abbrev Decls (α : Type u) := List (List (Ty × α) → α)
 
--- A declared type out of the table has no variants, and a parameter no argument binds means `param`: the meaning of
--- an index or a parameter that nothing gives.
 set_option linter.tazuna.silentDefault false in
 mutual
 def interp (S : Decls α) (env : Env α) : Ty → α
@@ -292,7 +290,6 @@ end
 fold reads in place of the declaration's entry. -/
 abbrev Consts (α : Type u) := List (Option α)
 
--- An index out of the table means a type with no variants, as in `interp`.
 set_option linter.tazuna.silentDefault false in
 variable (A) in
 /-- Each constant of `C` is what the entry at its index means at every argument. -/
@@ -339,9 +336,9 @@ theorem constsOk_declsFrom : (S : Decls α) → (C : Consts α) → A.ConstsOk S
         · rename_i hp; cases hc; simp only [interpAlts]; rw [interpVariants_noParam (some args) none hp]
         · cases hc
 
-/-- The meanings in `A` of the declarations `l`, built once per table (in-run memoization): the entries, each with
+/-- The meanings in `A` of the declarations `l`, built once per table: the entries, each with
 the equation that defines it, and the constant of every declaration whose meaning reads no argument. A fold reads a
-declared type from them by index, as a compiler reads a declaration's facts by name. -/
+declared type from them by index. -/
 structure Memo (A : TyAlg α) (l : List TypeDecl) where
   decls : Decls α
   decls_eq : decls = A.declsFrom [] l
@@ -354,7 +351,6 @@ def Memo.of (l : List TypeDecl) : A.Memo l :=
   ⟨A.declsFrom [] l, rfl, A.constsAfter [] l, by rw [length_constsAfter, length_declsFrom_nil],
     by simpa using A.constsOk_declsFrom [] [] (fun _ _ h => by simp at h) rfl l⟩
 
--- As in `interp`: an index out of the table means a type with no variants, an unbound parameter means `param`.
 set_option linter.tazuna.silentDefault false in
 variable (A) in
 mutual
@@ -432,7 +428,6 @@ def Memo.push {l : List TypeDecl} (M : A.Memo l) (d : TypeDecl) : A.Memo (l ++ [
 every parameter the same meaning give every type the same meaning. With every argument meaning `param`, a type means
 at the arguments what it means alone (`fold_inst`). -/
 
--- A parameter no argument binds means `param`, as in `interp`.
 set_option linter.tazuna.silentDefault false in
 /-- The meaning an environment gives the `k`-th parameter. -/
 def envAt (env : Env α) (k : Nat) : α := match env with

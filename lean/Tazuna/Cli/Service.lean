@@ -31,9 +31,8 @@ structure CheckedService (c : CheckedSpec T) where
   place : Nat
   mem : v ∈ c.spec.services
   b : BoundsV T Nat v.data
-  /-- Built once with the service, as `L` is: it holds the service's pending shapes and layout table. -/
+  /-- Holds the service's pending shapes and layout table. -/
   lf : LayoutFacts v
-  /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
   L_eq : L = Layout.ofService lf b
   senv : ServiceEnv L c.P v lf
@@ -141,7 +140,6 @@ private def named (b : String) (scope : List Nat) (i : Nat) : Option String :=
 #guard named "Removed" [0] 0 == some "Event"
 #guard ((named "Removed" [0, 1] 0).map (·.startsWith "Event~")) == some true
 #guard named "Removed" [0, 1] 0 != named "Removed" [0, 1] 1
--- The fingerprint holds the module, so namesakes alike in their variants still differ.
 #guard named "Added" [0, 1] 0 != named "Added" [0, 1] 1
 #guard named "Added" [0, 2] 0 == none
 end

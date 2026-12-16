@@ -427,7 +427,6 @@ theorem intoSort_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (
     slotsVal d dt (fixSlots fix n (slotsVal d dt sv).args) = slotsVal d dt (sv.map fun p => (p.1, fix p.2)) := by
   subst hn; simp only [slotsVal, Val.args]; rw [fixSlots_map]
 
--- As `intoSort` reads them: a slot's items from its fields, one the slot lacks from `default`.
 set_option linter.tazuna.silentDefault false in
 
 theorem collView_fix {fix : List Val → List Val} {d dt n w : Nat} {v : Val} {sv : List (Bool × List Val)}
@@ -490,7 +489,6 @@ theorem adt_sorted (d : Nat) (vs : List (Alt Ty)) (f : (a : Alt Ty) → a ∈ vs
     simp only [hk, ite_true]
     simpa using h'
 
--- As `intoSort` reads them: a slot's items from its fields, one the slot lacks from `default`.
 set_option linter.tazuna.silentDefault false in
 theorem intoSort_sorted : (t : Ty) → (w : Val) → Sorted L T t w → Sorted L T t (intoSort L T t w)
   | .int, _, h | .point _, _, h | .span, _, h => by

@@ -508,7 +508,7 @@ def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a
   | none => .error r
 
-/-- `need` whose gap is built only when the value is missing: a gap that reads the table is not built per step. -/
+/-- `need` whose gap is built only when the value is missing. -/
 def needLazy {α : Type} (r : Unit → EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a
   | none => .error (r ())

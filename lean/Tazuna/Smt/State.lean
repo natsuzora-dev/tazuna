@@ -13,9 +13,7 @@ open Tazuna.Ir
 (`shapes_eq`) and its layout table (`table_eq`), the spec's declarations then the service's pending declaration at
 index `T.size`; and the invariant the layout table needs, that the service's types and its shapes' fields and responses
 are within the spec's table, so the layout table reads each of them as the spec's table does, and that the shapes'
-fields are ground, as the pending declaration has no parameters. The invariant is the
-record's own, not a reference to the checked spec: the encoder is also run on services that no checked spec holds
-(the solver check's fixtures). -/
+fields are ground, as the pending declaration has no parameters. -/
 structure LayoutFacts (v : ServiceV T) where
   shapes : List (PendingShape T v.event)
   shapes_eq : shapes = Ir.shapes v
@@ -36,9 +34,6 @@ theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.
     sh ∈ Ir.shapes v :=
   lf.shapes_eq ▸ h
 variable {v : ServiceV T} (lf : LayoutFacts v)
-
-/-! The layout table reads a type within the spec's table as the spec's table does: the push lemmas, read at the
-record's table through `table_eq`. -/
 
 theorem Sorted_push {L : Layout} (t : Ty) (h : t.within T.size = true) (w : Val) :
     Sorted L lf.table t w ↔ Sorted L T t w :=

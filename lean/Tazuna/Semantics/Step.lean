@@ -433,7 +433,6 @@ def Acc.applied (a : Acc v) (ev : v.event.den0 T) : Acc v :=
 
 def applyEvents [Runnable v] (a : Acc v) (events : List (v.event.den0 T)) : Acc v :=
   events.foldl (fun a ev =>
-    -- `a.applied ev` written out, so the compiled step reacts once and takes both the state and the requests from it.
     let r := react a.state ev
     start { a with state := r.1, events := a.events ++ [ev] } r.2 (Runnable.react a.state ev)) a
 

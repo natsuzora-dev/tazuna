@@ -201,7 +201,6 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
         | .error why => return .ok ⟨ps, rejected why⟩
     let splits (ps : List (PickKind s.v)) (h : ps.length < d) : List {ps : Cube s.v // ps.1.length ≤ d} :=
       (PickKind.all s.v).map fun k => ⟨⟨k :: ps, List.cons_ne_nil _ _⟩, by simp only [List.length_cons]; omega⟩
-    -- Up to cubeChunk cubes from the front of the queue, asked together; a dead pick's cube is no cube.
     let nextChunk (todo : List {ps : Cube s.v // ps.1.length ≤ d}) :
         List (Cube s.v × List (UnrollStep s.L s.v s.lf s.senv.nT) × Term .bool) × List {ps : Cube s.v // ps.1.length ≤ d} :=
       Id.run do
