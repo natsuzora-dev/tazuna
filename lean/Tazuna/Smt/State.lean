@@ -9,6 +9,9 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
+/-- The size of a service's layout table: the spec's declarations and the service's pending declaration. -/
+abbrev _root_.Tazuna.Ir.TypeTable.layoutSize (T : TypeTable) : Nat := T.size + 1
+
 /-- What the layout of the service `v` reads, built once per service (`LayoutFacts.ofService`): its request shapes
 (`shapes_eq`) and its layout table (`table_eq`), the spec's declarations then the service's pending declaration at
 index `T.size`; and the invariant the layout table needs, that the service's types and its shapes' fields and responses
@@ -26,6 +29,16 @@ structure LayoutFacts (v : ServiceV T) where
 
 namespace LayoutFacts
 
+/-- The layout facts of `v` from what its layout needs: its pending shapes, and the spec's table with their
+declaration pushed. -/
+def build {v : ServiceV T} (tys : ServiceOf.TysWithin (·.within T.size = true) (·.toSubscriptionDecl) v.toServiceOf)
+    (hs : ∀ sh ∈ Ir.shapes v, (∀ t ∈ sh.fields, t.within T.size = true) ∧
+      (responseTy sh.result sh.rejection).within T.size = true)
+    (hg : ∀ sh ∈ Ir.shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) : LayoutFacts v :=
+  let shs := Ir.shapes v
+  { shapes := shs, shapes_eq := rfl, tys, shapesWithin := hs, shapesGround := hg,
+    table := T.push (pendingDecl v.name shs (fun sh h => (hs sh h).1) hg), table_eq := rfl }
+
 /-- The service's pending declaration, the last of its layout table. -/
 abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.size :=
   pendingDecl v.name lf.shapes (fun sh h => (lf.shapesWithin sh h).1) lf.shapesGround
@@ -35,25 +48,33 @@ theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.
   lf.shapes_eq ▸ h
 variable {v : ServiceV T} (lf : LayoutFacts v)
 
+/-- What holds of the spec's table with the service's pending declaration pushed holds of the layout table. -/
+@[elab_as_elim] theorem ofPush {motive : TypeTable → Prop} (h : motive (T.push lf.decl)) : motive lf.table :=
+  lf.table_eq ▸ h
+
+/-- What holds of the layout table holds of the spec's table with the service's pending declaration pushed. -/
+@[elab_as_elim] theorem toPush {motive : TypeTable → Prop} (h : motive lf.table) : motive (T.push lf.decl) :=
+  lf.table_eq ▸ h
+
 theorem Sorted_push {L : Layout} (t : Ty) (h : t.within T.size = true) (w : Val) :
     Sorted L lf.table t w ↔ Sorted L T t w :=
-  lf.table_eq ▸ Smt.Sorted_push lf.decl t h w
+  lf.ofPush (Smt.Sorted_push lf.decl t h w)
 
 theorem isStructureFree_push {t : Ty} (hw : t.within T.size = true) (h : Ty.isStructureFree T t = true) :
     Ty.isStructureFree lf.table t = true :=
-  lf.table_eq ▸ Ty.isStructureFree_push (d := lf.decl) hw h
+  lf.ofPush (Ty.isStructureFree_push (d := lf.decl) hw h)
 
 theorem isStructureFreess_push {vs : List (Alt Ty)} (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) :
     Ty.isStructureFreess lf.table vs = Ty.isStructureFreess T vs :=
-  lf.table_eq ▸ Ty.isStructureFreess_push lf.decl h
+  lf.ofPush (Ty.isStructureFreess_push lf.decl h)
 
 theorem keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.size = true)
     (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
     Ty.sorteds lf.table fs = true ∧ (Ty.tuple fs).isStructureFree lf.table = true :=
-  lf.table_eq ▸ Ty.keyFields_push (d := lf.decl) hw h
+  lf.ofPush (Ty.keyFields_push (d := lf.decl) hw h)
 
 theorem sorted_pull (t : Ty) (h : Ty.sorted lf.table t = true) : Ty.sorted T t = true :=
-  Ty.sorted_pull lf.decl t (lf.table_eq ▸ h)
+  Ty.sorted_pull lf.decl t (lf.toPush h)
 
 include lf in
 theorem pending_within {t : Ty} (ht : t ∈ pendingTys v) : t.within T.size = true := by

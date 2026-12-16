@@ -442,7 +442,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
         exact congrArg Val.toBool ((RelWith_bool L).1 hrs)
   have hrem : PendingRel L lf ((slotsTerm (L.dtOf (pendingTable T)) dt (filterSlots (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] S.pending)
       (keepQs .eq toT (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
-    have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry T) (eqOk_eq (by simp [Ty.eqable])) (to : Nat) toT ((RelWith_dsl L).2 hto) hS hh
+    have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry T) (eqOk_eq (by simp)) (to : Nat) toT ((RelWith_dsl L).2 hto) hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by

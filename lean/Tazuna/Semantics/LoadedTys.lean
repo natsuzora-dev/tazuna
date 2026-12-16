@@ -8,19 +8,9 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-/-- A Bool fold whose declared types hold when some variant's field does. -/
-theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·.any _root_.id)) (vs : List (Alt Ty)) :
-    A.foldAlts T vs = false ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = false := by
-  simp only [TyAlg.foldAlts, TyAlg.interpAlts, hA]
-  induction vs with
-  | nil => simp [TyAlg.interpVariants]
-  | cons v vs ih =>
-    simp only [TyAlg.interpVariants, List.any_cons, Bool.or_eq_false_iff, ih]
-    simp [TyAlg.interps_eq_map]
-
 theorem Ty.holdsFn_adt_false {i : Nat} {args : List Ty} :
     Ty.holdsFn T (.adt i args) = false ↔ ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.holdsFn T t = false := by
-  rw [Ty.holdsFn_adt]; simp only [Ty.holdsFn_eq_fold]; exact TyAlg.foldAlts_any (fun _ => rfl) _
+  simp
 
 /-- In a checked table a field of a declared type applied at its arity to ground arguments is ground and names
 declarations at their arity. -/

@@ -334,10 +334,10 @@ theorem relV_beq : (t : Ty) → t.eqable T = true → (x y : t.den T) → (vx vy
       subst hx hy
       change (Int.ofNat x == Int.ofNat y) = (Dsl.base .fresh a).2 x y
       exact ofNat_beq x y
-    all_goals (simp [Ty.eqable] at he)
+    all_goals (simp at he)
   | .list _, he, _, _, _, _, _, _ | .fn _ _, he, _, _, _, _, _, _ | .param _, he, _, _, _, _, _, _
   | .bag _, he, _, _, _, _, _, _ | .table _ _, he, _, _, _, _, _, _ => by
-    simp [Ty.eqable] at he
+    simp at he
   | .id, _, x, y, _, _, hx, hy => by
     obtain ⟨d, n, hf, ex⟩ := (RelWith_id L).1 hx
     obtain ⟨d', n', hf', ey⟩ := (RelWith_id L).1 hy
@@ -1151,7 +1151,7 @@ theorem listEqT_den {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk T M L a eq) {d n 
 
 theorem eqable_comparable : (t : Ty) → t.eqable T = true → t.comparable T = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .dsl k _, h => by cases k <;> first | rfl | exact absurd h (by simp [Ty.eqable])
+  | .dsl k _, h => by cases k <;> first | rfl | exact absurd h (by simp)
   | .tuple ts, h => by
     simp only [Ty.eqable_tuple, Ty.eqables_iff] at h
     rw [Ty.comparable_tuple, Ty.comparables_iff]
@@ -1159,7 +1159,7 @@ theorem eqable_comparable : (t : Ty) → t.eqable T = true → t.comparable T = 
   | .adt i a, h => by
     simp only [Ty.eqable_adt, List.all_eq_true] at h
     exact Ty.comparable_adt_iff.2 fun v hv t ht => eqable_comparable t (h v hv t ht)
-  | .list _, h | .fn .., h | .param _, h | .bag _, h | .table .., h => by simp [Ty.eqable] at h
+  | .list _, h | .fn .., h | .param _, h | .bag _, h | .table .., h => by simp at h
 termination_by t => t.size T
 
 theorem EqFns.build_ok {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGap (EqT (L.sort t))} {fs : EqFns L ts}
@@ -1261,11 +1261,11 @@ termination_by t => t.size T
 
 theorem eqFn_ok : (t : Ty) → {f : EqT (L.sort t)} → eqFn L T t = .ok f → EqOk T M L t f
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => by
-    rw [eqFn] at h; cases h; exact eqOk_eq (by simp [Ty.eqable])
+    rw [eqFn] at h; cases h; exact eqOk_eq (by simp)
   | .dsl k a, _, h => by
     rw [eqFn] at h
     split at h
-    · rename_i hk; simp only [beq_iff_eq] at hk; subst hk; cases h; exact eqOk_eq (by simp [Ty.eqable])
+    · rename_i hk; simp only [beq_iff_eq] at hk; subst hk; cases h; exact eqOk_eq (by simp)
     · cases h
   | .tuple ts, _, h => by
     rw [eqFn] at h

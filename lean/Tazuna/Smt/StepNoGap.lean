@@ -861,11 +861,11 @@ section
 variable (v : ServiceV T) {bnd : BoundsV T Nat v.data}
 
 theorem avail_use {lf : LayoutFacts v} (hw : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.size = true) {t : Ty}
-    (ht : t ∈ useTys lf (Layout.kindsOf lf)) : Avail (T.size + 1) (Layout.ofService lf bnd) T t :=
+    (ht : t ∈ useTys lf (Layout.kindsOf lf)) : Avail T.layoutSize (Layout.ofService lf bnd) T t :=
   avail_ofService lf bnd (List.mem_append_right _ ht) (hw t ht)
 
 theorem avail_stepTy {lf : LayoutFacts v} {t : Ty} (ht : t ∈ stepTys v) (hw : t.within T.size = true) :
-    Avail (T.size + 1) (Layout.ofService lf bnd) T t :=
+    Avail T.layoutSize (Layout.ofService lf bnd) T t :=
   avail_ofService lf bnd (List.mem_append_left _ (List.mem_append_left _ ht)) hw
 
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail tb L T t) (hs : t.sorted T = true) : Got tb L T t := ⟨h hs, hs, h.within⟩
@@ -876,7 +876,7 @@ theorem Got.pull {L : Layout} {d : CheckedDecl T.size} {t : Ty} (h : Got tb L (T
 
 theorem LayoutFacts.got_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} {t : Ty}
     (h : Got tb L lf.table t) : Got tb L T t :=
-  Got.pull (lf.table_eq ▸ h : Got tb L (T.push lf.decl) t)
+  Got.pull (lf.toPush h)
 
 theorem count_ofService {lf : LayoutFacts v} {t : Ty} {x : Nat × Nat} (h : (Layout.ofService lf bnd).find? t = some x) :
     x.2 = Layout.requestSlots (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v)) (Layout.kindsOf lf) t := by
@@ -1077,7 +1077,7 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List (AnySite T)} {v : ServiceV T}
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
   · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsub)))
 
-theorem pendingTable_within : (pendingTable T).within (T.size + 1) = true := by
+theorem pendingTable_within : (pendingTable T).within T.layoutSize = true := by
   simp [pendingTable, pendingEntry]
 
 section
@@ -1244,17 +1244,12 @@ theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0
 
 /-- The service's record, built once per service: its pending shapes and its layout table. -/
 def LayoutFacts.ofService : LayoutFacts v :=
-  let shs := Ir.shapes v
-  have hs : shs = Ir.shapes v := rfl
-  { shapes := shs, shapes_eq := hs, tys := (c.within v hv).decl, shapesWithin := fun _ hsh => shape_within hv (hs ▸ hsh),
-    shapesGround := fun _ hsh => shape_ground hv _ (hs ▸ hsh),
-    table := T.push (pendingDecl v.name shs (fun _ h => (shape_within hv (hs ▸ h)).1) fun _ h => shape_ground hv _ (hs ▸ h)),
-    table_eq := rfl }
+  LayoutFacts.build (c.within v hv).decl (fun _ hsh => shape_within hv hsh) (shape_ground hv)
 
 /-- The step's own types are within the table the layout reads: the spec's types and the service's pending type. -/
-theorem stepTys_within : ∀ t ∈ stepTys v, t.within (T.size + 1) = true := by
+theorem stepTys_within : ∀ t ∈ stepTys v, t.within T.layoutSize = true := by
   have hw := c.within v hv
-  have up {t : Ty} (h : t.within T.size = true) : t.within (T.size + 1) = true := Ty.within_mono (Nat.le_succ _) t h
+  have up {t : Ty} (h : t.within T.size = true) : t.within T.layoutSize = true := Ty.within_mono (Nat.le_succ _) t h
   intro t ht
   simp only [stepTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at ht
   rcases ht with (((rfl | rfl | rfl | rfl | rfl | rfl) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩
@@ -1317,11 +1312,11 @@ theorem useTys_within_spec : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T
       subst ht
       exact ownKey_response hv hk
 
-theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within (T.size + 1) = true :=
+theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.layoutSize = true :=
   fun t ht => Ty.within_mono (Nat.le_succ _) t (useTys_within_spec (lf := lf) hv t ht)
 
 theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
-    MachineGot (T.size + 1) (Layout.ofService lf bnd) m := by
+    MachineGot T.layoutSize (Layout.ofService lf bnd) m := by
   have chk := c.checked v hv
   have hw := c.within v hv
   obtain ⟨⟨her, -⟩, hms, -, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
@@ -1357,9 +1352,9 @@ theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) 
   exact sorted_of_encodes _ (he _ (ServiceIn.wire_of_line h)).1
 
 theorem commandTys_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) :
-    Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.commandContext v.data v.caller x.payload) ∧
-      Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.result (.list v.event) x.rejection) ∧
-      Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.after v.data v.caller x.payload) := by
+    Got T.layoutSize (Layout.ofService lf bnd) T (Ty.commandContext v.data v.caller x.payload) ∧
+      Got T.layoutSize (Layout.ofService lf bnd) T (Ty.result (.list v.event) x.rejection) ∧
+      Got T.layoutSize (Layout.ofService lf bnd) T (Ty.after v.data v.caller x.payload) := by
   obtain ⟨⟨her, -⟩, -, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   have hl : ∀ what t, (what, t) ∈ [(x.name ++ " payload", x.payload), (x.name ++ " rejection", x.rejection)] →
       t.sorted T = true := fun what t ht => sorted_of_line hv (what := what) (by
@@ -1376,9 +1371,9 @@ theorem commandTys_ofService {x : CommandV T v.data v.event v.caller} (hx : x �
       simp [Ty.after, Ty.commandContext, Alt.tys, sorted_of_embeddable _ her, sorted_of_embeddable _ hec, hl (x.name ++ " payload") x.payload (by simp)])⟩
 
 theorem ownCommandTys_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands) :
-    Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.ownCommandContext v.data x.payload) ∧
-      Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.result (.list v.event) x.rejection) ∧
-      Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.ownAfter v.data x.payload) := by
+    Got T.layoutSize (Layout.ofService lf bnd) T (Ty.ownCommandContext v.data x.payload) ∧
+      Got T.layoutSize (Layout.ofService lf bnd) T (Ty.result (.list v.event) x.rejection) ∧
+      Got T.layoutSize (Layout.ofService lf bnd) T (Ty.ownAfter v.data x.payload) := by
   obtain ⟨⟨her, -⟩, -, -, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   have hl : ∀ what t, (what, t) ∈ [(x.name ++ " payload", x.payload), (x.name ++ " rejection", x.rejection)] →
       t.sorted T = true := fun what t ht => sorted_of_line hv (what := what) (by
@@ -1395,7 +1390,7 @@ theorem ownCommandTys_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v
       simp [Ty.ownAfter, Ty.ownCommandContext, Alt.tys, sorted_of_embeddable _ her, hl (x.name ++ " payload") x.payload (by simp)])⟩
 
 theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) :
-    CommandOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v x := by
+    CommandOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v x := by
   have chk := c.checked v hv
   have hr := chk.reach.commands x hx
   have hx' := root_command hx
@@ -1406,7 +1401,7 @@ theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈
     ⟨Ty.within_mono (Nat.le_succ _) _ ((c.within v hv).command hx).2, fun _ => (got_adt (commandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩⟩
 
 theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands) :
-    CommandOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v x := by
+    CommandOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v x := by
   have chk := c.checked v hv
   have hr := chk.reach.ownCommands x hx
   have hx' := root_ownCommand hx
@@ -1417,7 +1412,7 @@ theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.
     ⟨Ty.within_mono (Nat.le_succ _) _ ((c.within v hv).ownCommand hx).2, fun _ => (got_adt (ownCommandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩⟩
 
 theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
-    QueryOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v q := by
+    QueryOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v q := by
   have chk := c.checked v hv
   have hu : ∀ t ∈ [Ty.queryContext v.data v.caller q.payload, q.result, q.payload],
       t ∈ useTys lf (Layout.kindsOf lf) := fun t ht => by
@@ -1430,7 +1425,7 @@ theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) 
     avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)), avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))⟩
 
 theorem ownQueryOk_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) :
-    QueryOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v q := by
+    QueryOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v q := by
   have chk := c.checked v hv
   have hu : ∀ t ∈ [Ty.ownQueryContext v.data q.payload, q.result, q.payload],
       t ∈ useTys lf (Layout.kindsOf lf) := fun t ht => by
@@ -1443,7 +1438,7 @@ theorem ownQueryOk_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) 
     avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)), avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))⟩
 
 theorem queryContext_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
-    Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.queryContext v.data v.caller q.payload) := by
+    Got T.layoutSize (Layout.ofService lf bnd) T (Ty.queryContext v.data v.caller q.payload) := by
   obtain ⟨⟨her, -⟩, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   refine got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) ?_) ?_
   · simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1452,7 +1447,7 @@ theorem queryContext_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.quer
         simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩)))]
 
 theorem ownQueryContext_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) :
-    Got (T.size + 1) (Layout.ofService lf bnd) T (Ty.ownQueryContext v.data q.payload) := by
+    Got T.layoutSize (Layout.ofService lf bnd) T (Ty.ownQueryContext v.data q.payload) := by
   obtain ⟨⟨her, -⟩, -, -, -, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   refine got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) ?_) ?_
   · simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1482,17 +1477,17 @@ theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).
     rcases ht with rfl | rfl | rfl
     · exact has_find (avail_use v (useTys_within_spec (lf := lf) hv) hut (by simp [Ty.nil, Alt.tys]))
     · exact has_find (avail_use v (useTys_within_spec (lf := lf) hv) hut (by simp [Ty.result, Ty.nil, Alt.tys, hrj]))
-    · exact has_find_tuple (avail_use v (useTys_within_spec (lf := lf) hv) hut (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)))
+    · exact has_find_tuple (avail_use v (useTys_within_spec (lf := lf) hv) hut (lf.sorted_pull _ hf.2))
   | query e n i o a =>
     simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     intro t ht
     have hut := hu t ht
     simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
     subst ht
-    exact has_find_tuple (avail_use v (useTys_within_spec (lf := lf) hv) hut (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)))
+    exact has_find_tuple (avail_use v (useTys_within_spec (lf := lf) hv) hut (lf.sorted_pull _ hf.2))
 
 theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).ownsOf v.event) :
-    OwnOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v key := by
+    OwnOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v key := by
   have hkK : key ∈ (Layout.kindsOf lf).owns := by
     rw [← (allSorted_ofService lf).2.2]; exact (List.mem_filter.1 hk).1
   have hf := ((kindsOf_fields lf).2 key hkK).1
@@ -1504,12 +1499,12 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).o
   · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
     simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
-    exact ⟨ownCommandOk_ofService hv hx, got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)),
+    exact ⟨ownCommandOk_ofService hv hx, got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (lf.sorted_pull _ hf.2),
       StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
     simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
-    exact ⟨ownQueryOk_ofService hv hx, got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)),
+    exact ⟨ownQueryOk_ofService hv hx, got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (lf.sorted_pull _ hf.2),
       StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · rename_i hsh
     exact ownShape_some hv hkK (List.mem_filter.1 hk).2 hsh
@@ -1524,19 +1519,19 @@ theorem shapes_root {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
   · exact ⟨_, root_reaction hx, hin⟩
 
 /-- The pending table is in the layout under the service's layout table, where its entry type is declared. -/
-theorem table_ofService (lf : LayoutFacts v) : Got (T.size + 1) (Layout.ofService lf bnd) lf.table (pendingTable T) := by
+theorem table_ofService (lf : LayoutFacts v) : Got T.layoutSize (Layout.ofService lf bnd) lf.table (pendingTable T) := by
   have chk := c.checked v hv
   obtain ⟨-, -, hep, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨stepTys_has c.program.defs chk lf _ (by simp [stepTys]),
     sorted_of_embeddable _ (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1)), pendingTable_within⟩
 
-theorem entry_ofService (lf : LayoutFacts v) : Got (T.size + 1) (Layout.ofService lf bnd) lf.table (pendingEntry T) :=
+theorem entry_ofService (lf : LayoutFacts v) : Got T.layoutSize (Layout.ofService lf bnd) lf.table (pendingEntry T) :=
   (got_table (table_ofService hv lf)).2.1
 
 theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} (hsh : sh ∈ lf.shapes) :
-    ResponseOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles sh := by
+    ResponseOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles sh := by
   obtain ⟨a, ha, hat⟩ := exists_pendingAlts (k := 0) hsh
-  have hf : ∀ t ∈ sh.fields, Got (T.size + 1) (Layout.ofService lf bnd) T t := fun t ht =>
+  have hf : ∀ t ∈ sh.fields, Got T.layoutSize (Layout.ofService lf bnd) T t := fun t ht =>
     lf.got_pull (got_adt (entry_ofService (bnd := bnd) hv lf) a (by rw [lf.altsAt]; exact ha) t (by rw [hat]; exact ht))
   simp only [PendingShape.fields, ExternalShape.fields] at hf
   have hs := lf.mem_shapes hsh
@@ -1548,7 +1543,7 @@ theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} 
     fun s hs => StructureFreeSite.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
 
 theorem timerCode_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
-    Sound (T.size + 1) (fun p => CodeOk (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles _ p.1)
+    Sound T.layoutSize (fun p => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles _ p.1)
       (m.timerCode (Layout.ofService lf bnd)) := by
   have hr := (c.checked v hv).reach.machines m hm
   unfold MachineV.timerCode
@@ -1559,7 +1554,7 @@ theorem timerCode_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machin
       fun _ _ _ _ hr' => hr'
 
 theorem serviceGot_ofService (lf : LayoutFacts v) :
-    ServiceGot (T.size + 1) (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles lf := by
+    ServiceGot T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles lf := by
   have chk := c.checked v hv
   have hw := c.within v hv
   obtain ⟨⟨her, -⟩, hms, hep, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
@@ -1702,8 +1697,8 @@ theorem scopeFuns_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
     | instances => intro hf; cases hf
 
 theorem layout_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
-    ∀ p ∈ (Layout.ofService lf bnd).types, p.1.within (T.size + 1) = true := by
-  refine (Layout.allWithin_addTys (tb := (T.size + 1)) (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v))
+    ∀ p ∈ (Layout.ofService lf bnd).types, p.1.within T.layoutSize = true := by
+  refine (Layout.allWithin_addTys (tb := T.layoutSize) (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v))
     { Layout.kindsOf lf with written := bnd.written } ⟨by simp [Layout.kindsOf], rfl, rfl⟩ ?_ _ ?_).1
   · intro e fs hfs t ht
     simp only [Layout.requestFields, List.mem_append, List.mem_map, Layout.externalsOf, Layout.ownsOf, List.mem_filter]
@@ -1723,7 +1718,7 @@ theorem layout_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
 
 theorem encodeStep_ofService {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)
     (S : SymState (Layout.ofService lf bnd) v) (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT) :
-    Sound (T.size + 1) (fun _ => True) (encodeStep (Layout.ofService lf bnd) c.P v senv S inp) :=
+    Sound T.layoutSize (fun _ => True) (encodeStep (Layout.ofService lf bnd) c.P v senv S inp) :=
   encodeStep_sound (serviceGot_ofService hv lf) (fun _ hsh => responseOk_ofService hv lf hsh) senv S inp
 
 end

@@ -961,12 +961,12 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
     {deadline : DeadlineV T Nat v.data v.event} (hr : deadline ∈ v.deadlines)
     (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf) {n : Nat}
     (inp : SymInput (Layout.ofService lf bnd) v lf n) (a : StepAsk (Layout.ofService lf bnd) v lf inp.stepKind) :
-    Sound (T.size + 1) (fun _ => True) (deadlineQuestions (Layout.ofService lf bnd) senv deadline inp a) := by
+    Sound T.layoutSize (fun _ => True) (deadlineQuestions (Layout.ofService lf bnd) senv deadline inp a) := by
   have h := serviceGot_ofService (bnd := bnd) hv lf
   have chk := c.checked v hv
   have hev := avail_of_got h.event
   have hdata := avail_of_got h.data
-  have hopt : Avail (T.size + 1) (Layout.ofService lf bnd) T (Ty.option (.point .ms)) :=
+  have hopt : Avail T.layoutSize (Layout.ofService lf bnd) T (Ty.option (.point .ms)) :=
     avail_use v (useTys_within_spec hv) (by simp [useTys])
   obtain ⟨-, -, -, ⟨hee, hep⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hreach := chk.reach.deadlines deadline hr

@@ -66,6 +66,7 @@ structure TypeTable where
   orderable : Ty.orderableAlg.Memo decls.toList
   keyable : Ty.keyableAlg.Memo decls.toList
   sorted : Ty.sortedAlg.Memo decls.toList
+  eqable : Ty.eqableAlg.Memo decls.toList
 
 namespace TypeTable
 
@@ -122,7 +123,7 @@ def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) (hd
     (hb : ∀ d ∈ l, d.paramsBelow = true) : TypeTable :=
   ⟨l.toArray, h, hp, by simpa using hd, by simpa using hb, (l.map TypeDecl.noParam).toArray, by simp, TypeDecl.nameIndex l,
     TypeDecl.nameIndex_eq l, TypeText.declKeys l, by simp, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l,
-    TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
+    TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
 
 @[simp] theorem toList_ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l)
     (hd : ∀ d ∈ l, d.Distinct) (hb : ∀ d ∈ l, d.paramsBelow = true) : (ofList l h hp hd hb).toList = l := rfl
@@ -158,7 +159,8 @@ def push (T : TypeTable) (d : CheckedDecl T.size) : TypeTable :=
     Array.toList_push ▸ T.encodes.push d.decl,
     Array.toList_push ▸ T.orderable.push d.decl,
     Array.toList_push ▸ T.keyable.push d.decl,
-    Array.toList_push ▸ T.sorted.push d.decl⟩
+    Array.toList_push ▸ T.sorted.push d.decl,
+    Array.toList_push ▸ T.eqable.push d.decl⟩
 
 variable {T : TypeTable} {d : CheckedDecl T.size}
 
@@ -442,9 +444,7 @@ namespace Ty
 
 variable {T}
 
-theorem comparable_eq_fold (t : Ty) : comparable T t = comparableAlg.fold T t := TyAlg.foldBy_eq _ t
 theorem isStructureFree_eq_fold (t : Ty) : isStructureFree T t = structureFreeAlg.fold T t := TyAlg.foldBy_eq _ t
-theorem holdsFn_eq_fold (t : Ty) : holdsFn T t = holdsFnAlg.fold T t := TyAlg.foldBy_eq _ t
 
 theorem isStructureFreess_eq_foldAlts (vs : List (Alt Ty)) :
     isStructureFreess T vs = structureFreeAlg.foldAlts T vs := by
@@ -477,8 +477,9 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem comparable_dsl : comparable T (.dsl d ts) = (d == .fresh) := rfl
 @[simp] theorem comparables_nil : comparables T [] = true := rfl
 @[simp] theorem comparables_cons : comparables T (t :: ts) = (comparable T t && comparables T ts) := rfl
-@[simp] theorem comparable_adt : comparable T (.adt i ts) = comparableAlg.foldAlts T (TypeDecl.altsAt T i ts) := by
-  rw [comparable_eq_fold]; exact TyAlg.fold_adt T i ts
+@[simp] theorem comparable_adt :
+    comparable T (.adt i ts) = (TypeDecl.altsAt T i ts).all fun a => a.tys.all (comparable T) := by
+  simp only [comparable]; rw [TyAlg.foldBy_adt T.comparable i ts]; simp [comparableAlg, Function.comp_def, comparable]
 
 @[simp] theorem isStructureFree_int : isStructureFree T .int = true := rfl
 @[simp] theorem isStructureFree_str : isStructureFree T .str = true := rfl
@@ -516,8 +517,9 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem holdsFn_dsl : holdsFn T (.dsl d ts) = false := rfl
 @[simp] theorem holdsFns_nil : holdsFns T [] = false := rfl
 @[simp] theorem holdsFns_cons : holdsFns T (t :: ts) = (holdsFn T t || holdsFns T ts) := rfl
-@[simp] theorem holdsFn_adt : holdsFn T (.adt i ts) = holdsFnAlg.foldAlts T (TypeDecl.altsAt T i ts) := by
-  rw [holdsFn_eq_fold]; exact TyAlg.fold_adt T i ts
+@[simp] theorem holdsFn_adt :
+    holdsFn T (.adt i ts) = (TypeDecl.altsAt T i ts).any fun a => a.tys.any (holdsFn T) := by
+  simp only [holdsFn]; rw [TyAlg.foldBy_adt T.holdsFn i ts]; simp [holdsFnAlg, Function.comp_def, holdsFn]
 
 @[simp] theorem sizes_nil : sizes T [] = 0 := rfl
 @[simp] theorem sizes_cons : sizes T (t :: ts) = size T t + sizes T ts := rfl
@@ -607,19 +609,9 @@ theorem holdsFns_eq_false {ts : List Ty} : holdsFns T ts = false ↔ ∀ t ∈ t
   | nil => simp
   | cons t ts ih => simp [ih]
 
-/-- A Bool fold whose declared types hold when every variant's fields do. -/
-theorem _root_.Tazuna.Ir.TyAlg.foldAlts_all {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.all (·.all _root_.id))
-    (vs : List (Alt Ty)) : A.foldAlts T vs = true ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = true := by
-  simp only [TyAlg.foldAlts, TyAlg.interpAlts, hA]
-  induction vs with
-  | nil => simp [TyAlg.interpVariants]
-  | cons v vs ih =>
-    simp only [TyAlg.interpVariants, List.all_cons, Bool.and_eq_true, ih]
-    simp [TyAlg.interps_eq_map]
-
 theorem comparable_adt_iff {i : Nat} {ts : List Ty} :
     comparable T (.adt i ts) = true ↔ ∀ a ∈ TypeDecl.altsAt T i ts, ∀ t ∈ a.tys, comparable T t = true := by
-  rw [comparable_adt]; simp only [comparable_eq_fold]; exact TyAlg.foldAlts_all (fun _ => rfl) _
+  simp
 
 theorem isStructureFree_adt_iff {i : Nat} {ts : List Ty} :
     isStructureFree T (.adt i ts) = true ↔ ∀ a ∈ TypeDecl.altsAt T i ts, ∀ t ∈ a.tys, isStructureFree T t = true := by

@@ -510,6 +510,25 @@ def Ty.comparableAlg : TyAlg Bool where
   dsl k _ _ := k == .fresh
   alts vs := vs.all (·.all _root_.id)
 
+/-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
+can hold the same items in another order), no list (whose free slots can sit anywhere and hold anything) and nothing
+without a term. -/
+def Ty.eqableAlg : TyAlg Bool where
+  int := true
+  str := true
+  bool := true
+  list _ := false
+  tuple ts := ts.all _root_.id
+  fn _ _ := false
+  param := false
+  bag _ := false
+  table _ _ := false
+  point _ := true
+  span := true
+  id := true
+  dsl k _ _ := k == .fresh
+  alts vs := vs.all (·.all _root_.id)
+
 /-- Whether no value of the type is a structure value: the type holds no `tazuna` type but `Fresh`. A function type
 is structure-free when its parameters and its result are. -/
 def Ty.structureFreeAlg : TyAlg Bool where

@@ -43,7 +43,7 @@ noncomputable def coverModel (L : Layout) (T : TypeTable) (ws : List Val) : Solv
 
 theorem LayoutFacts.inTypeSort_push {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} {t : Ty}
     (hw : t.within T.size = true) {w : Val} (h : InTypeSort (T := T) L t w) : InTypeSort (T := lf.table) L t w :=
-  lf.table_eq ▸ Smt.inTypeSort_push lf.decl hw h
+  lf.ofPush (Smt.inTypeSort_push lf.decl hw h)
 
 theorem selectorSorted_coverModel (L : Layout) (T : TypeTable) (ws : List Val) {dts : List Datatype}
     (hd : L.datatypes? T = some dts) : SelectorSorted dts (coverModel L T ws) := by

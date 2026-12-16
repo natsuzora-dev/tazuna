@@ -16,34 +16,34 @@ include lf in
 theorem entry_embeddable (he : ∀ t ∈ pendingTys v, t.embeddable T = true) :
     (pendingEntry T).embeddable lf.table = true := by
   rw [pendingEntry]
-  exact Ty.embeddable_adt.2 fun a ha t ht => (lf.table_eq ▸ Ty.embeddable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
-    (he t (lf.mem_pendingTys ha ht))
+  exact Ty.embeddable_adt.2 fun a ha t ht => lf.ofPush ((Ty.embeddable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
+    (he t (lf.mem_pendingTys ha ht)))
 
 include lf in
 theorem entry_keysKeyable (hk : ∀ t ∈ pendingTys v, t.keysKeyable T = true) :
     (pendingEntry T).keysKeyable lf.table = true := by
   simp only [pendingEntry, Ty.keysKeyable_adt, List.all_eq_true]
-  exact fun a ha t ht => (lf.table_eq ▸ Ty.keysKeyable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
-    (hk t (lf.mem_pendingTys ha ht))
+  exact fun a ha t ht => lf.ofPush ((Ty.keysKeyable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
+    (hk t (lf.mem_pendingTys ha ht)))
 
 include lf in
 /-- The layout table reads a state type the spec's table embeds as sorted. -/
 theorem sorted_state {t : Ty} (ht : t ∈ v.stateTys) (he : t.embeddable T = true) : t.sorted lf.table = true :=
-  (lf.table_eq ▸ Ty.sorted_push _ (lf.within t ht)).trans (sorted_of_embeddable t he)
+  lf.ofPush ((Ty.sorted_push _ (lf.within t ht)).trans (sorted_of_embeddable t he))
 
 include lf in
 /-- What the layout holds of a state type under its table, it holds under the spec's table. -/
 theorem has_state {L : Layout} {D : Dsl → List Ty → Prop} {t : Ty} (ht : t ∈ v.stateTys)
     (h : Layout.HasWith L D lf.table t) : Layout.HasWith L D T t :=
-  (Layout.HasWith_push lf.decl t (lf.within t ht)).1 (lf.table_eq ▸ h)
+  (Layout.HasWith_push lf.decl t (lf.within t ht)).1 (lf.toPush h)
 
 /-- What the layout holds under its layout table, it holds under the spec's table. -/
 theorem has_pull {L : Layout} {t : Ty} (h : L.Has lf.table t) : L.Has T t :=
-  Layout.Has_pull lf.decl (lf.table_eq ▸ h)
+  Layout.Has_pull lf.decl (lf.toPush h)
 
 /-- A layout sorted under the layout table is sorted under the spec's table. -/
 theorem sortedLayout_pull {L : Layout} (h : SortedLayout L lf.table) : SortedLayout L T :=
-  (lf.table_eq ▸ h : SortedLayout L (T.push lf.decl)).pull
+  (lf.toPush (motive := SortedLayout L) h).pull
 
 end LayoutFacts
 
@@ -68,7 +68,7 @@ theorem wf_pending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table
     (atomsT L .wf lf.table (.table (.dsl .fresh []) (pendingEntry T)) x).isSome = true
   intro x
   simp only [atomsT, Layout.coll?_of hd hdt]
-  simp only [Ty.eqable, Bool.true_or, ↓reduceIte, Option.isSome_map]
+  simp only [Ty.eqable_dsl, beq_self_eq_true, Bool.true_or, ↓reduceIte, Option.isSome_map]
   refine (mapM_isSome_iff _ _).2 fun sl _ => ?_
   rw [Option.isSome_map]
   obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) _ hw he (fun _ => hk) sl.2.2.1)

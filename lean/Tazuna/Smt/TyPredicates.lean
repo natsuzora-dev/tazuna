@@ -13,24 +13,36 @@ def Ty.sortables (T : TypeTable) : List Ty → Bool
   | t :: ts => Ty.sortable T t && Ty.sortables T ts
 end
 
-/-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
-can hold the same items in another order), no list (whose free slots can sit anywhere and hold anything) and nothing
-without a term. -/
-def Ty.eqable (T : TypeTable) : Ty → Bool
-  | .int | .str | .point _ | .id | .dsl .fresh _ | .span | .bool => true
-  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.eqable T t
-  | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.eqable T t
-  | .list _ | .fn .. | .param _ | .bag _ | .table .. | .dsl _ _ => false
-termination_by t => t.size T
+/-- Whether SMT-LIB's `=` on codes is Gleam's `==` (`Ty.eqableAlg`). -/
+def Ty.eqable (T : TypeTable) (t : Ty) : Bool := Ty.eqableAlg.foldBy T.eqable t
 
 def Ty.eqables (T : TypeTable) (ts : List Ty) : Bool := Ty.eqable T (.tuple ts)
 
-@[simp] theorem Ty.eqable_tuple {ts : List Ty} : Ty.eqable T (.tuple ts) = Ty.eqables T ts := rfl
-theorem Ty.eqables_iff {ts : List Ty} : Ty.eqables T ts = true ↔ ∀ t ∈ ts, Ty.eqable T t = true := by
-  rw [Ty.eqables, Ty.eqable]; simp
+section
+variable {t k v r : Ty} {ts ps : List Ty} {n : Nat} {u : TimeUnit} {d : Dsl}
+@[simp] theorem Ty.eqable_int : Ty.eqable T .int = true := rfl
+@[simp] theorem Ty.eqable_str : Ty.eqable T .str = true := rfl
+@[simp] theorem Ty.eqable_bool : Ty.eqable T .bool = true := rfl
+@[simp] theorem Ty.eqable_point : Ty.eqable T (.point u) = true := rfl
+@[simp] theorem Ty.eqable_span : Ty.eqable T .span = true := rfl
+@[simp] theorem Ty.eqable_id : Ty.eqable T .id = true := rfl
+@[simp] theorem Ty.eqable_list : Ty.eqable T (.list t) = false := rfl
+@[simp] theorem Ty.eqable_bag : Ty.eqable T (.bag t) = false := rfl
+@[simp] theorem Ty.eqable_table : Ty.eqable T (.table k v) = false := rfl
+@[simp] theorem Ty.eqable_fn : Ty.eqable T (.fn ps r) = false := rfl
+@[simp] theorem Ty.eqable_param : Ty.eqable T (.param n) = false := rfl
+@[simp] theorem Ty.eqable_dsl : Ty.eqable T (.dsl d ts) = (d == .fresh) := rfl
+@[simp] theorem Ty.eqable_tuple : Ty.eqable T (.tuple ts) = Ty.eqables T ts := rfl
+@[simp] theorem Ty.eqables_nil : Ty.eqables T [] = true := rfl
+@[simp] theorem Ty.eqables_cons : Ty.eqables T (t :: ts) = (Ty.eqable T t && Ty.eqables T ts) := rfl
+theorem Ty.eqables_iff : Ty.eqables T ts = true ↔ ∀ t ∈ ts, Ty.eqable T t = true := by
+  induction ts with
+  | nil => simp
+  | cons t ts ih => simp [ih]
 @[simp] theorem Ty.eqable_adt {i : Nat} {args : List Ty} :
     Ty.eqable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.eqable T) := by
-  rw [Ty.eqable]; simp
+  simp only [Ty.eqable]; rw [TyAlg.foldBy_adt T.eqable i args]; simp [Ty.eqableAlg, Function.comp_def, Ty.eqable]
+end
 
 theorem sortable_of_sorted : (t : Ty) → t.sorted T = true → t.sortable T = true
   | .fn .., h | .param _, h => by simp at h
@@ -38,7 +50,7 @@ theorem sortable_of_sorted : (t : Ty) → t.sorted T = true → t.sortable T = t
   | .table .., h | .dsl .., h | .span, h | .bool, h => by unfold Ty.sortable; exact h
 
 theorem eqable_of_isKeyable : (t : Ty) → t.embeddable T = true → t.isKeyable T = true → t.eqable T = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => by simp [Ty.eqable]
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .tuple ts, he, hp => by
     simp only [Ty.embeddable, Ty.sorted_tuple, Ty.sorteds_iff, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff,
       Bool.and_eq_true, List.all_eq_true, Ty.isKeyable_tuple, Ty.eqable_tuple, Ty.eqables_iff] at he hp ⊢
