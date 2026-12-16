@@ -974,11 +974,11 @@ theorem altsEqT_den (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {fss : Eq
     EqssOk T M L vs fss → (x y : Ty.alts T vs) → (a b : Term (.dt d)) → RelAlts L d k vs x (a.denote M) →
     RelAlts L d k vs y (b.denote M) → (altsEqT L d k vs fss a b).denote M = .bool ((Ty.semAltsWith (Dsl.val T) T vs).2 x y)
   | k, ⟨_, fs⟩ :: vs, (_, fss), ⟨hfs, _⟩, .inl x, .inl y, a, b, ⟨va, ea, hx⟩, ⟨vb, eb, hy⟩ => by
-    have e1 := fieldsEqT_den d k _ hfs 0 (Fields.toDens x) (Fields.toDens y) a b [] [] va vb ea eb rfl rfl
+    have e1 := fieldsEqT_den d k _ hfs 0 x y a b [] [] va vb ea eb rfl rfl
       (hx) (hy)
     have e2 := altsEqT_early d (k + 1) vs fss a b (.inl ⟨k, va, ea, by omega⟩)
     rw [show (Ty.semAltsWith (Dsl.val T) T (⟨_, fs⟩ :: vs)).2 (.inl x) (.inl y) =
-      (Ty.semsWith (Dsl.val T) T (fs.map Field.ty)).2 (Fields.toDens x) (Fields.toDens y) from rfl]
+      (Ty.semsWith (Dsl.val T) T (fs.map Field.ty)).2 x y from rfl]
     simp only [altsEqT, Term.denote, ea, eb, e1, e2, Val.toBool]
     simp
   | k, _ :: vs, (_, fss), ⟨_, hfss⟩, .inr x, .inr y, a, b, hx, hy => by

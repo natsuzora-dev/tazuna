@@ -43,13 +43,6 @@ abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ
 
 def structureFreeSites (sites : List (AnySite T)) : List ((Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t) :=
   sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isStructureFree T then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
-
-/-- `structureFreeSites`, each type read by `p`, which is `Ty.isStructureFree T` (`Ty.isStructureFreeBy` reads it
-from the table's facts). -/
-def structureFreeSitesWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (sites : List (AnySite T)) :
-    List ((Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t) :=
-  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : p t then some ⟨Γ, t, ⟨s, hp ▸ ht⟩⟩ else none
-
 theorem mem_structureFreeSites {sites : List (AnySite T)} {x : (Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t} :
     x ∈ structureFreeSites sites ↔ x.2.2.any ∈ sites := by
   obtain ⟨Γ, t, ⟨s, ht⟩⟩ := x

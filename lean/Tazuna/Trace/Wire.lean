@@ -140,7 +140,7 @@ def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) 
   | ⟨n, fs⟩ :: vs, f =>
     if n = tag then do
       let keys ← Alt.keys? ⟨n, fs⟩
-      if kvs.length == keys.length then pure (.inl (Fields.ofDens (← f ⟨0, by simp⟩ keys))) else none
+      if kvs.length == keys.length then pure (.inl ((← f ⟨0, by simp⟩ keys))) else none
     else (decAlts kvs tag vs fun v => f v.succ).map .inr
 
 def dec : (t : Ty) → Wire → Option (t.den0 T)
@@ -219,6 +219,6 @@ theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wi
 
 end
 
-#guard enc (T := TypeTable.empty) (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
+#guard enc (T := TypeTable.ofPrelude) (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
 
 end Tazuna.Trace

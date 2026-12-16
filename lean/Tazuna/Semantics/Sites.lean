@@ -6,24 +6,6 @@ variable {T : TypeTable}
 
 def sitesOf (sites : List (AnySite T)) (t : Ty) : List ((Γ : List Ty) × StructureFreeSite T Γ t) :=
   byName (·.2.site.digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
-
-/-- `sitesOf`, each type read by `p` (`structureFreeSitesWith`). -/
-def sitesOfWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (sites : List (AnySite T)) (t : Ty) :
-    List ((Γ : List Ty) × StructureFreeSite T Γ t) :=
-  byName (·.2.site.digest) ((structureFreeSitesWith p hp sites).filterMap fun ⟨Γ, u, s⟩ =>
-    (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
-
-theorem sitesOfWith_eq {p : Ty → Bool} (hp : p = Ty.isStructureFree T) (sites : List (AnySite T)) (t : Ty) :
-    sitesOfWith p hp sites t = sitesOf sites t := by
-  subst hp; rfl
-
-/-- `sitesOf`, each type read from the table's facts `F`. -/
-abbrev sitesOfBy (F : DeclFacts T) : List (AnySite T) → (t : Ty) → List ((Γ : List Ty) × StructureFreeSite T Γ t) :=
-  sitesOfWith (Ty.isStructureFreeBy F) (Ty.isStructureFreeBy_funext F)
-
-theorem sitesOfBy_eq (F : DeclFacts T) (sites : List (AnySite T)) (t : Ty) : sitesOfBy F sites t = sitesOf sites t :=
-  sitesOfWith_eq _ sites t
-
 theorem mem_sitesOf {sites : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ t} :
     x ∈ sitesOf sites t ↔ x.2.any ∈ sites := by
   obtain ⟨Γ, s⟩ := x
@@ -135,35 +117,6 @@ def externalShapesAt (declared : List (String × (ExternalDeclaredV T))) (e : Ty
     | .externalCommand n i o j _ => mk n i o (some j) .command
     | .externalQuery n i o _ _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
     | _ => []
-
-/-- `externalShapesAt`, each type read by `p` (`structureFreeSitesWith`). -/
-def externalShapesAtWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (declared : List (String × (ExternalDeclaredV T))) (e : Ty) (sites : List (AnySite T)) :
-    List (ExternalShape T e) :=
-  declared.flatMap fun (x, d) =>
-    let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) :
-        List (ExternalShape T e) :=
-      (sitesOfWith p hp sites (Ty.fn [responseTy o j] (.list e))).filterMap fun ⟨aΓ, a⟩ =>
-        if h : p (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]) = true then
-          some ⟨x, name, i, o, j, ens, aΓ, a, hp ▸ h⟩
-        else none
-    match d with
-    | .externalCommand n i o j _ => mk n i o (some j) .command
-    | .externalQuery n i o _ _ => (sitesOfWith p hp sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
-    | _ => []
-
-theorem externalShapesAtWith_eq {p : Ty → Bool} (hp : p = Ty.isStructureFree T)
-    (declared : List (String × (ExternalDeclaredV T))) (e : Ty) (sites : List (AnySite T)) :
-    externalShapesAtWith p hp declared e sites = externalShapesAt declared e sites := by
-  subst hp; rfl
-
-abbrev externalShapesAtBy (F : DeclFacts T) :
-    List (String × (ExternalDeclaredV T)) → (e : Ty) → List (AnySite T) → List (ExternalShape T e) :=
-  externalShapesAtWith (Ty.isStructureFreeBy F) (Ty.isStructureFreeBy_funext F)
-
-theorem externalShapesAtBy_eq (F : DeclFacts T) (declared : List (String × (ExternalDeclaredV T))) (e : Ty)
-    (sites : List (AnySite T)) : externalShapesAtBy F declared e sites = externalShapesAt declared e sites :=
-  externalShapesAtWith_eq _ declared e sites
-
 def externalShapes {O N : Type} (v : ServiceIn T O N) (sites : List (AnySite T)) : List (ExternalShape T v.event) :=
   externalShapesAt v.declared v.event sites
 
@@ -171,19 +124,6 @@ def allShapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event)
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isStructureFree T = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
-
-/-- `allShapes`, each type read by `p` (`structureFreeSitesWith`). -/
-def allShapesWith {O N : Type} (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (v : ServiceIn T O N) :
-    List (PendingShape T v.event) :=
-  (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
-    if h : p (Ty.tuple ks) = true then
-      (externalShapesAtWith p hp v.declared v.event sites).map fun r => { r with ks, requester := snd, hks := hp ▸ h }
-    else []
-
-theorem allShapesWith_eq {O N : Type} {p : Ty → Bool} (hp : p = Ty.isStructureFree T) (v : ServiceIn T O N) :
-    allShapesWith p hp v = allShapes v := by
-  subst hp; rfl
-
 def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
   | _, .machine n k => (n, some k)
   | _, .reaction n => (n, none)
@@ -205,14 +145,6 @@ def PendingShape.key {e : Ty} (sh : PendingShape T e) : ShapeKey :=
 
 def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
   dedupBy (fun a b => decide (a.key = b.key)) (allShapes v)
-
-/-- `shapes`, each type read from the table's facts `F`. -/
-def shapesBy {O N : Type} (F : DeclFacts T) (v : ServiceIn T O N) : List (PendingShape T v.event) :=
-  dedupBy (fun a b => decide (a.key = b.key)) (allShapesWith (Ty.isStructureFreeBy F) (Ty.isStructureFreeBy_funext F) v)
-
-theorem shapesBy_eq {O N : Type} (F : DeclFacts T) (v : ServiceIn T O N) : shapesBy F v = shapes v := by
-  rw [shapesBy, allShapesWith_eq]; rfl
-
 theorem allShapes_of_mem {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 

@@ -449,14 +449,11 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
   names : GlobalTable String globals
   root : Var globals rootTy
-  preludeIn : PreludeIn T.size
   declared : List (TypeDecl × SpecPlace)
   declaredIn : T.toList = prelude ++ declared.map (·.1)
   /-- Each declaration's key for type text, built once per run. -/
   keys : Array DeclKey
   keys_eq : keys = TypeText.declKeys T.toList
-  /-- Each declaration's meaning in the Bool folds, built once per run. -/
-  facts : DeclFacts T
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup
 

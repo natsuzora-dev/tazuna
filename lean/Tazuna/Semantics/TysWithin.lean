@@ -640,7 +640,7 @@ structure Program.TysWithin {r : Ty} (p : Program T r) : Prop where
   sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.size = true
 
 theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
-  prelude := p.preludeIn
+  prelude := TypeTable.preludeIn T
   nodes := Defs.collect_of_within tysC _ (fun _ body hb => ExprAt.collect_of_within tysV _ (fun e h u hu => by
       cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
         first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1)) body hb)

@@ -298,7 +298,7 @@ theorem qualified_nameOk {n : String} (h : Elab.qualifiedName n = true) : NameOk
     fun he => by simp [he] at hd⟩
   all_goals have := hc _ hp; simp at this
 
-theorem TableOk.nameOk {T : TypeTable} (hT : TableOk T.toList) {i : Nat} (hi : i < T.size) : NameOk T.decls[i].name := by
+theorem TableOk.nameOk {T : TypeTable} (hT : TableOk T) {i : Nat} (hi : i < T.size) : NameOk T.decls[i].name := by
   rcases hT.named _ (List.getElem_mem hi) with hd | ⟨hq, -, -⟩
   · have : ∀ d ∈ prelude, NameOk d.name := by
       intro d hd
@@ -308,7 +308,7 @@ theorem TableOk.nameOk {T : TypeTable} (hT : TableOk T.toList) {i : Nat} (hi : i
     exact this _ hd
   · exact qualified_nameOk hq
 
-theorem TableOk.named_ne {T : TypeTable} (hT : TableOk T.toList) {t : Ty} {n : String} {args : List Ty}
+theorem TableOk.named_ne {T : TypeTable} (hT : TableOk T) {t : Ty} {n : String} {args : List Ty}
     (h : t.head = .named n args) {i : Nat} (hi : i < T.size) : T.decls[i].name ≠ n := by
   intro he
   have hn := named_mem h
@@ -350,7 +350,7 @@ theorem item_arrow {a r : List Char} (ha : Item a) (hr : Item r) : Item (a ++ ['
       simp at this) (by rw [ha.1.1]; exact Int.le_refl 0)
   exact ⟨bal_append hm hr.1, by simp [ha.2.1], comma_append hmc hr.2.2 (by rw [hm.1]; exact Int.le_refl 0)⟩
 
-theorem showTy_item {T : TypeTable} (hT : TableOk T.toList) : ∀ (N : Nat) (t : Ty) (h : t.within T.size = true),
+theorem showTy_item {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t : Ty) (h : t.within T.size = true),
     sizeOf t < N → t.Built T → Item (Elab.showTy T t h).toList
   | 0, _, _, hN, _ => absurd hN (Nat.not_lt_zero _)
   | N + 1, t, h, hN, hc => by
@@ -482,13 +482,13 @@ theorem showsAll_inj {T : TypeTable} (P : List Ty)
   | [], _ :: _, [], _, _, _, _, h | _ :: _, [], [], _, _, _, h, _ | [], _, _ :: _, _, _, _, h, _
   | _ :: _, _, [], _, _, _, h, _ | _, [], _ :: _, _, _, _, _, h => absurd h (by simp [ShowsAll])
 
-theorem TableOk.name_inj {T : TypeTable} (hT : TableOk T.toList) {i j : Nat} (hi : i < T.size) (hj : j < T.size)
+theorem TableOk.name_inj {T : TypeTable} (hT : TableOk T) {i j : Nat} (hi : i < T.size) (hj : j < T.size)
     (h : T.decls[i].name = T.decls[j].name) : i = j := by
   have := (List.Nodup.getElem_inj hT.names (i := i) (j := j) (hi := by simpa using hi) (hj := by simpa using hj)).1
   exact this (by simpa using h)
 
 set_option linter.unusedSimpArgs false in
-theorem showTy_inj {T : TypeTable} (hT : TableOk T.toList) : ∀ (N : Nat) (t u : Ty) (ht : t.within T.size = true)
+theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (ht : t.within T.size = true)
     (hu : u.within T.size = true), sizeOf t < N → t.Built T → u.Built T →
     Elab.showTy T t ht = Elab.showTy T u hu → t = u
   | 0, _, _, _, _, hN, _, _, _ => absurd hN (Nat.not_lt_zero _)

@@ -52,7 +52,7 @@ def tupleChoices {D : Dsl → List Ty → Carrier} : (ts : List Ty) →
 def altChoices {D : Dsl → List Ty → Carrier} : (vs : List (Alt Ty)) →
     ((v : Fin vs.length) → List (Ty.semsWith D T (vs.get v).tys).1) → List (Ty.semAltsWith D T vs).1
   | [], _ => []
-  | _ :: vs, f => (f ⟨0, by simp⟩).map (.inl ∘ Fields.ofDens) ++ (altChoices vs fun v => f v.succ).map .inr
+  | _ :: vs, f => (f ⟨0, by simp⟩).map .inl ++ (altChoices vs fun v => f v.succ).map .inr
 
 def cands (d : Domain) (p : Place) : (t : Ty) → List (t.den0 T)
   | .int | .span => d.ints p

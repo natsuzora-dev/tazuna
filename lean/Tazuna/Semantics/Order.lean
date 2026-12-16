@@ -404,13 +404,14 @@ def Ty.erl : (t : Ty) → t.den0 T → ErlangTerm
 termination_by t => t.size T
 
 /-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`, and the
-variants of each declared type it reaches have distinct atoms, which Gleam's naming rules give and loading checks. -/
+variants of each declared type it reaches have distinct atoms, as the table stores for each declaration when it enters
+(`TypeTable.atomsDistinct`; Gleam's naming rules give it, and loading checks it). -/
 def Ty.ordered (T : TypeTable) : Ty → Bool
   | .int | .str | .bool | .point _ | .id | .param _ | .span => true
   | .dsl k _ => k == .fresh
   | .list t | .bag t => Ty.ordered T t
   | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.ordered T t
-  | .adt i args => decide (((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup) &&
+  | .adt i args => T.atomsDistinctAt i &&
       (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.ordered T t
   | .table k v => Ty.ordered T k && Ty.ordered T v
   | .fn .. => false
@@ -424,8 +425,8 @@ theorem Ty.ordered_adt {i : Nat} {args : List Ty} (h : Ty.ordered T (.adt i args
     ((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup ∧
       ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.ordered T t = true := by
   simp only [Ty.ordered] at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  exact ⟨h.1, fun a ha t ht => h.2 ⟨a, ha⟩ (List.mem_attach _ _) ⟨t, ht⟩ (List.mem_attach _ _)⟩
+  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  exact ⟨T.atoms_nodup h.1 args, fun a ha t ht => h.2 ⟨a, ha⟩ (List.mem_attach _ _) ⟨t, ht⟩ (List.mem_attach _ _)⟩
 
 def Ty.cmp (t : Ty) (x y : t.den0 T) : Ordering := compare (Ty.erl t x) (Ty.erl t y)
 
@@ -812,8 +813,8 @@ theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered T = true) (xs : List (t.den0 T)
     .atom "none", .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1], .tuple [.atom "some", .int 1],
     .tuple [.atom "a", .int 1, .int 2], .map [.int 1] [.int 2], .list [], .list [.int 1], .bin "a", .bin "z",
     .bin "\u00e9"]
-#guard Ty.cmp (T := TypeTable.empty) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
-#guard Ty.cmp (T := TypeTable.empty) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
+#guard Ty.cmp (T := TypeTable.ofPrelude) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
+#guard Ty.cmp (T := TypeTable.ofPrelude) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
 
 /-- The ids a value holds, in the order its wire form writes them. -/
 def idsOf : (t : Ty) → t.den0 T → List IdV

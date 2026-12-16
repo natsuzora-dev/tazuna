@@ -134,7 +134,7 @@ theorem wf_con {T : TypeTable} {rg : List String} {n : String} {ts : List ITy}
   ⟨hn, (Unify.ITy.wfs_iff ts).2 hs⟩
 
 mutual
-theorem wf_ofTy {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args : List ITy}
+theorem wf_ofTy {T : TypeTable} {rg : List String} (hT : TableOk T) {args : List ITy}
     (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → (hw : t.within T.size = true) →
     (hp : t.paramsBelow args.length = true) → t.declOk T.toList = true → t.surfOk = true →
     (ofTy T args t hw hp).Wf (Wp T rg)
@@ -197,7 +197,7 @@ theorem wf_ofTy {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args
     exact ha _ (List.getElem_mem _)
 termination_by t => sizeOf t
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
-theorem wf_ofTys {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args : List ITy}
+theorem wf_ofTys {T : TypeTable} {rg : List String} (hT : TableOk T) {args : List ITy}
     (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.size = true) →
     (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (∀ t ∈ ts, t.declOk T.toList = true) →
     (∀ t ∈ ts, t.surfOk = true) → ∀ u ∈ ofTys T args ts hw hp, u.Wf (Wp T rg)
@@ -210,7 +210,7 @@ theorem wf_ofTys {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {arg
         (fun x hx => hs x (List.mem_cons_of_mem _ hx)) u hu
 termination_by ts => sizeOf ts
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
-theorem wf_ofTysP {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args : List ITy}
+theorem wf_ofTysP {T : TypeTable} {rg : List String} (hT : TableOk T) {args : List ITy}
     (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) → (hw : ∀ t ∈ ps, t.within T.size = true) →
     (hp : ∀ t ∈ ps, t.paramsBelow args.length = true) → (∀ t ∈ ps, t.declOk T.toList = true) →
     Ty.paramsSurfOk ps = true → ∀ u ∈ ofTys T args ps hw hp, u.Wf (Wp T rg)
@@ -233,8 +233,7 @@ end
 
 structure Cx (k : Nat) where
   T : TypeTable
-  table : TableOk T.toList
-  prelude : prelude <+: T.toList
+  table : TableOk T
   sigs : String → Option (Fin k × Sig)
   /-- The signature of each global before this one, by position; `none` where a constant failed. -/
   sigAt : Fin k → Option Sig
@@ -291,12 +290,12 @@ structure GlobalRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
 def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
-    have hw := Ty.within_mono cx.prelude.length_le _ (Prim.ty_ok p).1
+    have hw := Ty.within_mono cx.T.preludeFirst.length_le _ (Prim.ty_ok p).1
     have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).2.1
     pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp,
       fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩,
       wf_ofTy cx.table (wfs_freshMany _ s) p.ty hw hp
-        (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p),
+        (Ty.declOk_mono cx.T.preludeFirst p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p),
         wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
@@ -322,9 +321,9 @@ def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) 
           rw [hty]; rfl
         · rw [List.length_cons, length_ofSurfaces, hl]⟩⟩
 
-def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.toList ∧ cx.T.decls.find? (·.name == n) = some d} :=
-  if h : (cx.T.decls.find? (·.name == n)).isSome then
-    some ⟨(cx.T.decls.find? (·.name == n)).get h, cx.table.fields _ (TypeTable.mem_of_find? (Option.some_get h).symm),
+def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.toList ∧ cx.T.lookup n = some d} :=
+  if h : (cx.T.lookup n).isSome then
+    some ⟨(cx.T.lookup n).get h, cx.table.fields _ (TypeTable.mem_of_lookup (Option.some_get h).symm),
       (Option.some_get h).symm⟩
   else none
 
@@ -364,9 +363,9 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
   let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolDecl.name then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
     else
-      match h : cx.T.decls.find? (·.name == type) with
+      match h : cx.T.lookup type with
       | none => fail pos s!"unknown type {type}"
-      | some d => pure ⟨d, cx.table.fields d (TypeTable.mem_of_find? h), .inr ⟨hb, h⟩⟩ :
+      | some d => pure ⟨d, cx.table.fields d (TypeTable.mem_of_lookup h), .inr ⟨hb, h⟩⟩ :
     Except Failure {d : TypeDecl // d.FieldsOk cx.T.toList ∧ Typed.Found cx.T type d})
   match hv : d.variants.find? (·.name == variant) with
   | none => fail pos s!"{d.name} has no variant {variant}"
@@ -396,7 +395,7 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
         rw [f.val.2]
         rcases hfound with ⟨_, rfl⟩ | ⟨_, hfd⟩
         · simp [Elab.conArity, Elab.boolDecl]
-        · obtain ⟨i, -, hdi⟩ := TypeTable.index_of_find hfd
+        · obtain ⟨i, -, hdi⟩ := TypeTable.index_of_lookup hfd
           exact Elab.conArity_decl cx.table hdi) (wfs_freshMany _ s)
     have fieldswf : ∀ x ∈ fields, x.2.Wf cx.P := fun x hx => by
       obtain ⟨⟨fd, hf⟩, -, rfl⟩ := List.mem_map.1 hx

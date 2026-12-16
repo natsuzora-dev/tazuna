@@ -331,7 +331,7 @@ theorem wireTys_ok {T : TypeTable} {s : UnresolvedSpec T} (hQ : s.TysWithin (Ty.
   · exact (hw.decl.machines m hm).1
 
 theorem wireOk_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
-    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T.toList) (h : UnresolvedSpec.illegal s handles P sent = [])
+    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) : ∀ v ∈ s.services, v.wireOk = true := by
   intro v hv
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true]
@@ -342,7 +342,7 @@ theorem wireOk_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPl
     comparable_of_embeddable t (Ty.embeddable_of_isPlain hT hw (hp rfl) ha)⟩
 
 theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
-    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T.toList) (h : UnresolvedSpec.illegal s handles P sent = [])
+    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true) {v : UnresolvedService T}
     (hv : v ∈ s.services) (hreach : v.Reach P) : ∀ t ∈ pendingTys v, t.embeddable T = true := by
   have hw := hQ.services v hv
@@ -385,7 +385,7 @@ theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : 
   exact Ty.embeddable_of_ground hT hs hf hp hd
 
 theorem loadedTys_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
-    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T.toList) (h : UnresolvedSpec.illegal s handles P sent = [])
+    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true)
     (hreach : ∀ v ∈ s.services, v.Reach P) : ∀ v ∈ s.services, v.loadedTys = true := by
   intro v hv
@@ -482,7 +482,7 @@ abbrev UnresolvedSpec.resolveChecked {s : UnresolvedSpec T} {handles : List (Spe
   s.resolve fun _ hv => topicsDeclared_of h hv
 
 theorem check_ok {T : TypeTable} {P : List (AnySite T)} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)}
-    (hT : TableOk T.toList) (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
+    (hT : TableOk T) (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true)
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hsentEq : ∀ v hv, sent v hv = v.sentHandles)
     (h : UnresolvedSpec.illegal s handles P sent = []) :

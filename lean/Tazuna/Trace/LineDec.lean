@@ -62,7 +62,7 @@ theorem encNil_rel : {vs : List (Alt Ty)} →
 theorem valAlts_inl {a : Alt Ty} {vs : List (Alt Ty)}
     {F : (v : Fin (a :: vs).length) → (Ty.semsWith Dsl.base T ((a :: vs).get v).tys).1 → Option (List (Tree Key))}
     (x : (Ty.semsWith Dsl.base T a.tys).1) :
-    valAlts (a :: vs) (.inl (Fields.ofDens x)) F =
+    valAlts (a :: vs) (.inl x) F =
       (do let _ ← a.keys?; let ts ← F ⟨0, by simp⟩ x; pure (.seq (.atom (.bin a.name) :: ts))) := rfl
 
 /-- `encsBy` on related tuples, given that each value's image relates. -/
@@ -88,8 +88,8 @@ theorem valAlts_same : {vs : List (Alt Ty)} →
     ∃ te', valAlts vs y F = some te' ∧ Tree.Same te te'
   | [], _, _, _, x, _, _, _, _ => nomatch x
   | a :: vs, _, F, hf, .inl x, .inl y, h, te, hx => by
-    rw [← Fields.ofDens_toDens x, valAlts_inl] at hx
-    rw [← Fields.ofDens_toDens y, valAlts_inl]
+    rw [valAlts_inl] at hx
+    rw [valAlts_inl]
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨keys, hk, ts, hts, rfl⟩ := hx
     obtain ⟨ts', hts', hs⟩ := hf _ _ _ h ts hts
@@ -336,7 +336,7 @@ theorem decAlts_of_trees (tag : String) (kvs : List (String × Wire)) : {vs : Li
     ∃ y, decAlts kvs tag vs H = some y ∧ Alts.Rel2 r x y
   | [], _, _, _, _, _, _, x, _, _, _, _, _, _ => nomatch x
   | ⟨n, fs⟩ :: vs, _, _, F, G, H, hf, .inl x, te, tl, hx, hw, hs, hu => by
-    rw [← Fields.ofDens_toDens x, valAlts_inl] at hx
+    rw [valAlts_inl] at hx
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨keys0, hk0, ts, hts, rfl⟩ := hx
     by_cases hn : n = tag
@@ -350,7 +350,7 @@ theorem decAlts_of_trees (tag : String) (kvs : List (String × Wire)) : {vs : Li
         rw [Tree.maps_eq] at hs
         obtain ⟨y, hy, hr⟩ := hf _ _ _ ts tls hts htls (forall2_map_left_iff.1 hs.2)
           (hu.mono fun _ hk => by simp [Tree.leaves, Tree.leavess, hk])
-        refine ⟨.inl (Fields.ofDens y), ?_, hr⟩
+        refine ⟨.inl y, ?_, hr⟩
         rw [decAlts, ite_eq_left rfl, hk0]
         simp only [Option.bind_eq_bind, Option.bind_some, hlen, beq_self_eq_true, ↓reduceIte, hy, Option.pure_def]
       · cases hw

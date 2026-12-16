@@ -18,7 +18,7 @@ def caseDecls : List Tazuna.Ir.TypeDecl :=
 
 /-- The fixtures' declaration table: the prelude, then `caseDecls`. -/
 abbrev T : Tazuna.Ir.TypeTable :=
-  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide))
+  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_append _ _)
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
@@ -73,16 +73,13 @@ theorem allTys_iff {T : TypeTable} {q : Ty → Bool} {Sub : Ty → Type} {N : Ty
   simp only [allTys, Bool.and_eq_true, List.all_eq_true]
   exact ⟨fun ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, hds⟩, hs⟩ => ⟨hd, he, hc, hm, fun d hd => declaredTys_iff.2 (hds d hd), hs⟩,
     fun ⟨hd, he, hc, hm, hds, hs⟩ => ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, fun d hd => declaredTys_iff.1 (hds d hd)⟩, hs⟩⟩
-
-theorem preludeFirst : prelude <+: T.toList := List.prefix_append _ _
-
 /-- The layout facts of a fixture service, its within facts checked here. -/
-def lfOf {T : TypeTable} (v : ServiceV T) (hp : prelude <+: T.toList) : Except String (LayoutFacts v) :=
+def lfOf {T : TypeTable} (v : ServiceV T) : Except String (LayoutFacts v) :=
   if h : allTys (·.within T.size) (·.toSubscriptionDecl) v.toServiceOf = true then
     if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.size = true) ∧
         (responseTy sh.result sh.rejection).within T.size = true then
-      .ok { shapes := shapes v, shapes_eq := rfl, table := layoutTable v, table_eq := rfl, specFacts := DeclFacts.of T,
-            facts := (DeclFacts.of T).push (pendingDecl v), preludeFirst := hp, tys := allTys_iff.1 h, shapesWithin := hs }
+      .ok { shapes := shapes v, shapes_eq := rfl, table := layoutTable v, table_eq := rfl,
+            tys := allTys_iff.1 h, shapesWithin := hs }
     else .error s!"{v.name}: a pending shape's type is not within the table"
   else .error s!"{v.name}: a service type is not within the table"
 
@@ -91,7 +88,7 @@ def codedOf (L : Layout) (v : ServiceV T) : Except String (PLift (StateCoded L v
 
 def boundScript (L : Layout) (P : List (AnySite T)) (v : ServiceV T)
     (inp : (lf : LayoutFacts v) → (slots : Nat) → Except String (SymInput L v lf slots)) : Except String Script := do
-  let lf ← lfOf v preludeFirst
+  let lf ← lfOf v
   let senv ← enc (ServiceEnv.of L P v (← termTysOf v).down lf)
   let ⟨coded⟩ ← codedOf L v
   pure (← enc (stepAsk L P v senv coded (← inp lf senv.nT))).bound.script
@@ -283,7 +280,7 @@ def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots [] [(.list .
 def eventsScript (slots : Nat) : Except String Script := do
   let L := eventsLayout slots
   let S := SymState.vars (L := L) (v := writeSvc) 0
-  let lf ← lfOf writeSvc preludeFirst
+  let lf ← lfOf writeSvc
   let (apply, ca) ← enc (writeSvc.apply.code L)
   let (_, nl, dlt) ← enc (collD L (layoutTable writeSvc) (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down lf)
@@ -336,7 +333,7 @@ def responseFive : StructureFreeSite T [.int] (.fn [Ty.result Ty.nil .str] (.lis
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout ownSvc slots (siteTys responseFive)
   let S := SymState.vars (L := L) (v := ownSvc) 0
-  let lf ← lfOf ownSvc preludeFirst
+  let lf ← lfOf ownSvc
   let (cc, cx) ← enc (CommandCode.of L twiceOwnC)
   let (apply, ca) ← enc (ownSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down lf)
@@ -373,7 +370,7 @@ def dispLayoutOf (slots : Nat) : Layout :=
 def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event])))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
-  let lf ← lfOf dispSvc preludeFirst
+  let lf ← lfOf dispSvc
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let req : Term (L.sort (.dsl .request [dispSvc.event])) := .var (stateWidth dispSvc)
@@ -385,7 +382,7 @@ def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Ter
 def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
-  let lf ← lfOf dispSvc preludeFirst
+  let lf ← lfOf dispSvc
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let reqs : List (Term (L.sort (.dsl .request [dispSvc.event]))) := ← requests.mapM fun f => enc (f L)

@@ -285,7 +285,7 @@ theorem altChoices_rel : {vs : List (Alt Ty)} →
   | _ :: _, _, _, _, h => by
     simp only [altChoices]
     exact forall2_append
-      (forall2_map2 (f := Sum.inl ∘ Fields.ofDens) (g := Sum.inl ∘ Fields.ofDens) (fun _ _ h' => h') (h ⟨0, by simp⟩))
+      (forall2_map2 (f := Sum.inl) (g := Sum.inl) (fun _ _ h' => h') (h ⟨0, by simp⟩))
       (forall2_map2 (f := Sum.inr) (g := Sum.inr) (fun _ _ h' => h') (altChoices_rel fun v => h v.succ))
 
 theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable T = true →

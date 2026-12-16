@@ -64,10 +64,10 @@ theorem _root_.Tazuna.Ir.Ty.ok_dsl {k : Dsl} {ts : List Ty} (h : Ty.Ok T g (.dsl
     exact this u hu⟩
 
 /-- A field of a declared type the elaborator writes is one too: the table's declarations hold such fields. -/
-theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T.toList) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts)) :
+theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts)) :
     ∀ a ∈ TypeDecl.altsAt T i ts, ∀ u ∈ a.tys, Ty.Ok T g u := by
   obtain ⟨⟨d, hd, hl⟩, hts⟩ := Ty.ok_adt h
-  rw [hT.altsAt hd]
+  rw [TypeDecl.altsAt_of_mem _ hd]
   intro a ha u hu
   obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a ha u hu
   obtain ⟨h1, h2, h3, h4, -⟩ := hT.fields d (TypeTable.mem_toList hd) v hv f hf
@@ -75,7 +75,7 @@ theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T.toList) {i : Nat} {ts : List 
     Ty.declOk_inst (fun a h => (hts a h).2.2.1) _ h4,
     fun hg => Ty.paramsBelow_inst (fun a h => (hts a h).2.2.2 hg) _ (hl ▸ h2)⟩
 
-theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T.toList) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts))
+theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts))
     (v : Fin (TypeDecl.altsAt T i ts).length) : ∀ u ∈ ((TypeDecl.altsAt T i ts).get v).tys, Ty.Ok T g u :=
   Ty.ok_mem hT h _ (List.get_mem _ _)
 
@@ -137,10 +137,10 @@ theorem alts_variant {d : TypeDecl} {x : String} {v : Alt Ty} (hv : d.variants.f
   exact ⟨i, by unfold TypeDecl.alts; rw [findIdx?_name_instss]; exact hidx, fun hk =>
     getElem_instss_tys as d.variants i hk hi⟩
 
-theorem find_index {T : TypeTable} {n : String} {d : TypeDecl} (h : T.decls.find? (·.name == n) = some d) :
+theorem find_index {T : TypeTable} {n : String} {d : TypeDecl} (h : T.lookup n = some d) :
     ∃ i : Nat, T.decls[i]? = some d ∧ d.name = n := by
-  obtain ⟨hp, i, hi, rfl, -⟩ := List.find?_eq_some_iff_getElem.1 (by rw [Array.find?_toList]; exact h)
-  exact ⟨i, by rw [← Array.getElem?_toList]; exact List.getElem?_eq_getElem hi, by simpa using hp⟩
+  obtain ⟨i, -, hd⟩ := TypeTable.index_of_lookup h
+  exact ⟨i, hd, TypeTable.name_of_lookup h⟩
 
 theorem found_index {T : TypeTable} {type : String} {d : TypeDecl} (hf : Typed.Found T type d)
     (hb : type ≠ boolDecl.name) : ∃ i : Nat, T.decls[i]? = some d ∧ d.name = type := by
@@ -359,7 +359,7 @@ theorem Fitss.tuple {ts : List Ty} {ss : List SurfaceTy} (h : Fits T σ (.tuple 
   obtain ⟨ts', he, h⟩ := Fits.tuple h
   cases he; exact h
 
-theorem fields_fit (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i : Nat} {d : TypeDecl}
+theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i : Nat} {d : TypeDecl}
     (hd : T.decls[i]? = some d) {v : Alt Ty} (hv : v ∈ d.variants) {targs : List SurfaceTy} {as : List Ty}
     (has : targs.mapM (toTy T σ) = .ok as) {fs : List SurfaceTy} (hfs : Typed.surfOfs? T targs v.tys = some fs) :
     Fitss T σ (Ty.insts as v.tys) fs := by
@@ -369,7 +369,7 @@ theorem fields_fit (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = t
   obtain ⟨h1, -, -, h5, h6, h7⟩ := hf f hfm
   exact ⟨h1, h5, h6, h7⟩
 
-theorem variant_fits (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
+theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
     {as : List Ty} {type variant : String} {targs fs : List SurfaceTy} {tS : SurfaceTy}
     (hb : type ≠ boolDecl.name) (hf : Fits T σ (.adt j as) tS) (hvo : Typed.VariantOf T type variant targs tS fs) :
     ∃ k, (TypeDecl.altsAt T j as).findIdx? (·.name == variant) = some k ∧
@@ -378,13 +378,13 @@ theorem variant_fits (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree =
   obtain ⟨i, hdi, -⟩ := found_index hfd hb
   obtain ⟨us, he, hus⟩ := Fits.decl hT hdi hf
   cases he
-  rw [hT.altsAt hdi]
+  rw [TypeDecl.altsAt_of_mem _ hdi]
   obtain ⟨k, hk, htys⟩ := alts_variant hv as
   exact ⟨k, hk, fun hkl => htys hkl ▸ fields_fit hT hσ hdi (List.mem_of_find?_eq_some hv) hus hfs⟩
 
-theorem field_fits (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
+theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
     {as : List Ty} {n : String} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as) (.con n targs))
-    {d : TypeDecl} (hd : T.decls.find? (·.name == n) = some d) : ∃ hj : j < T.size, T.decls[j] = d ∧ ∀ {label k ft s},
+    {d : TypeDecl} (hd : T.lookup n = some d) : ∃ hj : j < T.size, T.decls[j] = d ∧ ∀ {label k ft s},
       d.accessor label = some (k, ft) → Typed.surfOf? T targs ft = some s → Fits T σ (Ty.inst as ft) s := by
   obtain ⟨i, hdi, rfl⟩ := find_index hd
   obtain ⟨us, he, hus⟩ := Fits.decl hT hdi hf
@@ -431,7 +431,7 @@ theorem record_index {type variant : String} {targs fs : List SurfaceTy} {t : Su
 
 end FitsBuild
 section Patterns
-variable (T : TypeTable) (hT : TableOk T.toList) (σ : List (String × Ty))
+variable (T : TypeTable) (hT : TableOk T) (σ : List (String × Ty))
   (hσ : ∀ p ∈ σ, p.2.keptFree = true) {g : Bool}
 
 structure PatOut (g : Bool) (t : Ty) (p : Typed.Pat) where
@@ -597,13 +597,10 @@ def Resolved.Typed (T : TypeTable) (σ : List (String × Ty)) {G : List Ty} :
 structure ElabContext (T : TypeTable) (g : Bool) (G : List Ty) where
   file : String
   σ : List (String × Ty)
-  table : TableOk T.toList
-  prelude : prelude <+: T.toList
+  table : TableOk T
   σOk : ∀ p ∈ σ, Ty.Ok T g p.2
   σFree : ∀ p ∈ σ, p.2.keptFree = true
   globals : ∀ t ∈ G, Ty.Ok T g t
-  /-- The table's declaration facts, built once per run. -/
-  facts : DeclFacts T
 
 theorem ElabContext.clean {T : TypeTable} {g : Bool} {G : List Ty} (cx : ElabContext T g G) :
     ∀ p ∈ cx.σ, p.2.keptFree = true := cx.σFree
@@ -705,8 +702,7 @@ def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt T 
       (ExprAt.all_castTy hb r).2 hr⟩, fun aS s h => by
       rw [hop] at h; exact (show s = .con "String" [] from h.2) ▸ fits_str⟩
   | .eq | .ne =>
-    if h : a.comparableBy cx.facts = true then
-      have h : a.comparable T = true := Ty.comparableBy_eq cx.facts a ▸ h
+    if h : a.comparable T = true then
       have hb : b = a := by obtain ⟨aS, -, hfa, hfb, -⟩ := hab; exact hfb.eq hfa
       return ⟨.bool, ExprAt.bin (if op = .eq then .eq h else .ne h) l (r.castTy hb) (placeAt cx pos),
         ⟨ok_bool, hl, (ExprAt.all_castTy hb r).2 hr⟩, fun aS s hs => by
@@ -726,17 +722,16 @@ def elabPrim (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit :
     have hfree : ∀ a ∈ args, a.keptFree = true := fun a h => by
       obtain ⟨x, -, hx⟩ := mapM_except_mem targs hargs a h
       exact toTy_closed (keptFree_closed T) cx.σFree x hx
-    if h : p.okBy cx.facts args = true then
-      have h : p.ok T args = true := Prim.okBy_eq p cx.facts args ▸ h
+    if h : p.ok T args = true then
       return ⟨_, .prim p args h ⟨placeAt cx pos, lit⟩,
-        ⟨⟨Ty.within_inst (fun a h => (ha a h).1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
+        ⟨⟨Ty.within_inst (fun a h => (ha a h).1) p.ty (Ty.within_mono T.preludeFirst.length_le p.ty (Prim.ty_ok p).1),
           Ty.requestsOk_inst (fun a h => (ha a h).2.1) p.ty (Prim.ty_ok p).2.2.1,
-          Ty.declOk_inst (fun a h => (ha a h).2.2.1) p.ty (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2),
+          Ty.declOk_inst (fun a h => (ha a h).2.2.1) p.ty (Ty.declOk_mono T.preludeFirst p.ty (Prim.ty_ok p).2.2.2),
           fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).2.2.2 hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩, ha⟩,
         fun s hs => by
           obtain ⟨u, hu, he⟩ := surfFits_lt cx.table cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
-            (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1)
-            (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p) s hs.2
+            (Ty.within_mono T.preludeFirst.length_le p.ty (Prim.ty_ok p).1)
+            (Ty.declOk_mono T.preludeFirst p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p) s hs.2
           exact ⟨u, hu, he, Ty.headFree_inst hfree p.ty (Prim.ty_headFree p)⟩,
         fun hk => Ty.keptFree_inst hfree p.ty hk⟩ else
     let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
@@ -756,7 +751,7 @@ def elabPrim (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit :
       have h1 := List.find?_eq_none.1 hk
       have h2 := List.find?_eq_none.1 ht
       absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk,
-        fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) (Prim.okBy_eq p cx.facts args ▸ h)
+        fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) h
 
 /-- A built-in written where no function names what it makes: one a function names (`Prim.namedByFunction`) is
 refused, since only the function whose whole body it is gives the name (`elabBody`), and any other is `elabPrim`'s. -/
@@ -879,7 +874,7 @@ def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
         | none => absurd hacc hsome'
         | some (k, ft) =>
           have hvs : TypeDecl.altsAt T j as = (T.decls[j]'hj).alts as :=
-            cx.table.altsAt (Array.getElem?_eq_getElem hj) as
+            TypeDecl.altsAt_of_mem _ (Array.getElem?_eq_getElem hj) as
           have hk : ∀ a ∈ (TypeDecl.altsAt T j as), a.tys[k]? = some (Ty.inst as ft) := hvs ▸ (accessor_alts hacc as).1
           have hft : Ty.Ok T g (Ty.inst as ft) := by
             obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil (TypeDecl.altsAt T j as) (hvs ▸ (accessor_alts hacc as).2)
@@ -923,7 +918,7 @@ def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
         obtain ⟨scS, s, hf, ⟨targs, fs, hro, ho⟩, hr'⟩ := he
         obtain ⟨i, d, v, hdi, hv, rfl, hfs⟩ := record_index hro
         obtain ⟨us, hrt, hus⟩ := Fits.decl cx.table hdi (hrp scS _ hf hr')
-        exact ⟨i, v, us, hrt, by simp [cx.table.altsAt hdi, TypeDecl.alts, hv, Ty.instss],
+        exact ⟨i, v, us, hrt, by simp [TypeDecl.altsAt_of_mem _ hdi, TypeDecl.alts, hv, Ty.instss],
           scS, fs, hf, ho, fields_fit cx.table cx.clean hdi (by rw [hv]; exact List.mem_singleton_self _) hus hfs⟩
       match hv : rt.adt? with
       | none => absurd hv (by obtain ⟨_, _, _, hrt, _⟩ := hdata; rw [hrt]; simp [Ty.adt?])
@@ -1136,15 +1131,15 @@ def elabKept {r : Ty} (sc : Locals) (hsc : ScopeWithin T g sc) (u : Ty) (src : R
   let env : ExprsAt T At G (ctx sc) (ctx sc') := hc ▸ varsAt bs hbs
   have henv : env.All (Ty.Ok T g) :=
     (ExprsAt.all_cast hc _).2 (varsAt_all bs hbs fun b hb => hsc _ (hbs' b hb))
-  if hF : (Ty.tuple (ctx sc')).holdsFnBy cx.facts = true then
+  if hF : (Ty.tuple (ctx sc')).holdsFn T = true then
     if let .mk _ (.var x) := src then
       refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as a \
         constant: define it at the top level and pass it by name"
     let n := firstHoldingFn (T := T) sc' (by simpa using hF)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as a \
       constant: define the function at the top level and call it by name"
-  else if hΓ : (Ty.tuple (ctx sc')).isStructureFreeBy cx.facts = true then
-    close pos env henv (Ty.ok_tuple.2 hsc') (Ty.isStructureFreeBy_eq cx.facts _ ▸ hΓ) (by simpa using hF) body hbody
+  else if hΓ : (Ty.tuple (ctx sc')).isStructureFree T = true then
+    close pos env henv (Ty.ok_tuple.2 hsc') hΓ (by simpa using hF) body hbody
   else
     let ⟨(n, t), ht⟩ := firstNonStructureFree sc' (Bool.eq_false_iff.2 (by simpa using hΓ))
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showOk T t (hsc' t ht)}, a \
@@ -1177,8 +1172,7 @@ def elabSlot (sc : Locals) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.Ok T g t
       have ht' : Ty.Ok T g (.dsl .closure [u]) := htk ▸ ht
       have hu : Ty.Ok T g u := Ty.ok_dsl ht' u List.mem_cons_self
       elabKept sc hsc u src ⟨hsrcc, hsrc'⟩ fun site env henv hΓw hΓ hF body hbody =>
-        if hd : u.isStructureFreeBy cx.facts = true then
-          have hd : u.isStructureFree T = true := Ty.isStructureFreeBy_eq cx.facts u ▸ hd
+        if hd : u.isStructureFree T = true then
           pure ⟨ExprAt.castTy htk.symm (.close site env hΓ hF hd body),
             (ExprAt.all_castTy htk.symm _).2 ⟨ht', hΓw, henv, hbody⟩⟩
         else refuse .structureValue pos s!"a function the spec keeps has the type {showOk T u hu}, which holds a \
@@ -1192,8 +1186,7 @@ def elabSlot (sc : Locals) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.Ok T g t
         have ht' : Ty.Ok T g (.dsl .requestClosure [.fn ps r]) := htk ▸ ht
         have hu : Ty.Ok T g (Ty.fn ps r) := Ty.ok_dsl ht' _ List.mem_cons_self
         elabKept sc hsc (.fn ps r) src ⟨hsrcc, hfn ▸ hsrc'⟩ fun site env henv hΓw hΓ hF body hbody =>
-          if hps : (Ty.tuple ps).isStructureFreeBy cx.facts = true then
-            have hps : (Ty.tuple ps).isStructureFree T = true := Ty.isStructureFreeBy_eq cx.facts _ ▸ hps
+          if hps : (Ty.tuple ps).isStructureFree T = true then
             pure ⟨ExprAt.castTy htk.symm (.closeRequest site env hΓ hF hps (Ty.requestClosure_result ht') body),
               (ExprAt.all_castTy htk.symm _).2 ⟨ht', hΓw, henv, hbody⟩⟩
           else refuse .structureValue pos s!"a function the spec keeps takes \

@@ -66,7 +66,7 @@ def Written.fieldsFrom (w : Written) : Nat → (ts : List Ty) → (Ty.semsWith D
 
 def Written.alts (w : Written) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base T vs).1 → Bool
   | [], _ => true
-  | ⟨_, fs⟩ :: _, .inl x => w.fieldsFrom 0 (fs.map Field.ty) (Fields.toDens x)
+  | ⟨_, fs⟩ :: _, .inl x => w.fieldsFrom 0 (fs.map Field.ty) x
   | _ :: vs, .inr y => w.alts vs y
 
 def Written.data (w : Written) : (t : Ty) → t.den0 T → Bool

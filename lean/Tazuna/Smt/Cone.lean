@@ -18,16 +18,16 @@ def SymInput.isClock : SymInput L v lf n → Bool
   | .clock .. | .timer .. => true
   | _ => false
 
-def responseEvs (F : DeclFacts T) (P : List (AnySite T)) (v : ServiceV T) (i : Nat) (t : Ty) : Option (List Nat) :=
-  let ss := sitesOfBy F P (.fn [t] (.list v.event))
+def responseEvs (P : List (AnySite T)) (v : ServiceV T) (i : Nat) (t : Ty) : Option (List Nat) :=
+  let ss := sitesOf P (.fn [t] (.list v.event))
   if v.quiet i && !t.mentions T i && ss.all (fun s => !(Ty.tuple s.1).mentions T i) then
     some (ss.flatMap (fun s => s.2.body.evs i (s.2.defs.evs i)) ++ v.cascadeEvs i)
   else none
 
 def SymInput.evs (P : List (AnySite T)) (i : Nat) : SymInput L v lf n → Option (List Nat)
   | .command k _ _ => if v.quiet i then some ((v.commands.get k).decide.evs i ++ v.cascadeEvs i) else none
-  | .response k _ _ _ => responseEvs lf.specFacts P v i (responseTy lf.shapes[k].result lf.shapes[k].rejection)
-  | .unmatched t _ _ => responseEvs lf.specFacts P v i t
+  | .response k _ _ _ => responseEvs P v i (responseTy lf.shapes[k].result lf.shapes[k].rejection)
+  | .unmatched t _ _ => responseEvs P v i t
   | .event k _ => if v.quiet i then some ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i) else none
   | .clock .. | .timer .. => if v.quiet i then some (v.cascadeEvs i) else none
   | .query .. => none
@@ -55,13 +55,12 @@ theorem decodeResponse_some {t : Ty} {to : Term .int} {value : Term (L.sort _)} 
     exact ⟨m, _, rfl⟩
   · cases h
 
-theorem responseEvs_some {F : DeclFacts T} {P : List (AnySite T)} {i : Nat} {t : Ty} {ns : List Nat}
-    (h : responseEvs F P v i t = some ns) :
+theorem responseEvs_some {P : List (AnySite T)} {i : Nat} {t : Ty} {ns : List Nat}
+    (h : responseEvs P v i t = some ns) :
     v.quiet i = true ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ t.mentions T i = false ∧
       ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
         (Ty.tuple s.1).mentions T i = false ∧ ∀ k ∈ s.2.body.evs i (s.2.defs.evs i), k ∈ ns := by
   unfold responseEvs at h
-  rw [sitesOfBy_eq] at h
   dsimp only at h
   split at h
   · rename_i hq
@@ -232,7 +231,7 @@ theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.lengt
   · cases hns
 
 theorem liveJ_onResponse [Runnable v] (hv : v.Reach P) {inp : SymInput L v lf n} {t : Ty}
-    (hevs : ∀ i ns, inp.evs P i = some ns → responseEvs lf.specFacts P v i t = some ns)
+    (hevs : ∀ i ns, inp.evs P i = some ns → responseEvs P v i t = some ns)
     (f : Fun T (.fn [t] (.list v.event))) (hf : f.asSite ∈ P) (s : State v) (value : t.den0 T) {a : Step.Acc v}
     (h : Step.applyEvents { state := s } (f.fn (value, ())) = a) : inp.LiveJ P a := by
   refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h

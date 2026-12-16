@@ -1247,14 +1247,13 @@ theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
     exact (Ty.within_fn.1 this).1 _ (by simp)
 
 /-- The facts the service's layout reads of its table, built once per service: its pending shapes (computed here, so
-no question recomputes them), the prelude's place, and that its types are within the spec's table. -/
+no question recomputes them), the layout table, and that its types are within the spec's table. -/
 def LayoutFacts.ofService : LayoutFacts v :=
-  let shs := shapesBy c.program.facts v
+  let shs := Ir.shapes v
   let d := pendingDeclOf v.name shs
-  have hs : shs = Ir.shapes v := shapesBy_eq _ v
+  have hs : shs = Ir.shapes v := rfl
   have hd : T.push d = layoutTable v := by rw [layoutTable, pendingDecl, ← hs]
-  { shapes := shs, shapes_eq := hs, table := T.push d, table_eq := hd, specFacts := c.program.facts,
-    facts := hd ▸ c.program.facts.push d, preludeFirst := ⟨_, c.program.declaredIn.symm⟩,
+  { shapes := shs, shapes_eq := hs, table := T.push d, table_eq := hd,
     tys := (c.within v hv).decl, shapesWithin := fun _ hsh => shape_within hv (hs ▸ hsh) }
 
 /-- The step's own types are within the table the layout reads: the spec's types and the service's pending type. -/
@@ -1660,13 +1659,12 @@ theorem serviceEnv_ofService {lf : LayoutFacts v} :
   obtain ⟨ow, how⟩ := needAll_of (g := fun key : ExternalKey => .layout (.externalKind key.name.name))
     (f := fun key : ExternalKey => key.owner v.declared) (ownersOk_ofService v (bnd := bnd))
   obtain ⟨sh, hsh⟩ := needAll_of (g := fun key : OwnKey => .layout (.externalKind key.name.name))
-    (f := ownShapeBy lf.specFacts v c.P) (xs := (Layout.ofService ks v bnd).ownsOf v.event) fun key hk => by
-      rw [ownShapeBy_eq]
+    (f := ownShape v c.P) (xs := (Layout.ofService ks v bnd).ownsOf v.event) fun key hk => by
       have hkK : key ∈ (Layout.kindsOf ks v).owns := by
         rw [← (allSorted_ofService v).2.2]; exact (List.mem_filter.1 hk).1
       exact Option.isSome_iff_ne_none.2 (ownShape_some hv hkK (List.mem_filter.1 hk).2)
   exact ⟨⟨s, tys, mes, ⟨de, ne, dte, he⟩, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hdts, ow,
-    ownShapeBy_eq lf.specFacts v c.P ▸ sh⟩, by
+    sh⟩, by
     rw [ServiceEnv.of, StepEnv.ofIn_eq, hs, hmes, FoundColl.of_eq he, hcs, hafs, hrs, hqs, hocs, hoafs, hors, hoqs, hos,
       has, hns]
     simp only [bind, Except.bind, pure, Except.pure]

@@ -58,8 +58,7 @@ theorem sorted_of_embed {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = som
 
 theorem LayoutFacts.entry_isStructureFree (lf : LayoutFacts v) :
     (pendingEntry T).isStructureFree (layoutTable v) = true := by
-  rw [pendingEntry, Ty.isStructureFree_adt, lf.altsAt, Ty.isStructureFreess,
-    Ty.structureFreeAlg.foldAlts_push (pendingDecl v) lf.fields_within]
+  rw [pendingEntry, Ty.isStructureFree_adt, lf.altsAt, Ty.isStructureFreess_push (pendingDecl v) lf.fields_within]
   exact lf.structureFree_spec
 
 theorem embedMachines_sorted : {ms : List (MachineV T v.data v.event)} → (sms : Step.Machines ms) → (ws : List Val) →

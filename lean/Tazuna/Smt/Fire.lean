@@ -76,7 +76,7 @@ theorem timer_app (m : MachineV T d e)
     obtain ⟨⟨dopt, nopt, hf⟩, -, htc⟩ := bind_ok.1 htc
     cases pure_ok.1 htc
     cases pure_ok.1 h
-    show RelV L _ (Ty.up _ m.timer_isStructureFree (.inr (.inl (() : (Ty.semFieldsWith Dsl.base T []).1)))) (Term.denote M _)
+    show RelV L _ (Ty.up _ m.timer_isStructureFree (.inr (.inl (() : (Ty.semsWith Dsl.base T ([].map Field.ty)).1)))) (Term.denote M _)
     erw [Found.denote_term]
     refine (RelWith_adt L).2 ⟨dopt, nopt, hf, ?_⟩
     erw [Ty.up_adt, Adt.toAlts_ofAlts, Ty.upAlts_inr ⟨"Some", [⟨none, Ty.timer m.state⟩]⟩ [⟨"None", []⟩] _ (by simp),

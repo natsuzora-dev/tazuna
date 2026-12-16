@@ -317,32 +317,13 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
+/-- A user declaration's index as a numeral, for `omega` against the prelude's fixed indices. -/
 theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 17 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
   | .dsl k _ => k == .model || k == .scope || k == .values || k == .budgets
   | _ => false
-
-def Ty.ofPrelude (p : PreludeTy) (args : List Ty) : Ty := .adt p.index args
-
-example : Ty.ofPrelude .nil [] = Ty.nil := rfl
-example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
-example (a : Ty) : Ty.ofPrelude .option [a] = Ty.option a := rfl
-example : Ty.ofPrelude .pickError [] = Ty.pickError := rfl
-example (d i c : Ty) : Ty.ofPrelude .commandContext [d, c, i] = Ty.commandContext d c i := rfl
-example (s : Ty) : Ty.ofPrelude .next [s] = Ty.next s := rfl
-example (s : Ty) : Ty.ofPrelude .timer [s] = Ty.timer s := rfl
-example (k s d : Ty) : Ty.ofPrelude .machineContext [d, k, s] = Ty.machineContext d k s := rfl
-example (d : Ty) : Ty.ofPrelude .reactionContext [d] = Ty.reactionContext d := rfl
-example (d i c : Ty) : Ty.ofPrelude .queryContext [d, c, i] = Ty.queryContext d c i := rfl
-example : Ty.ofPrelude .never [] = Ty.never := rfl
-example (d i : Ty) : Ty.ofPrelude .ownCommandContext [d, i] = Ty.ownCommandContext d i := rfl
-example (d : Ty) : Ty.ofPrelude .applyContext [d] = Ty.applyContext d := rfl
-example (k s d : Ty) : Ty.ofPrelude .timerContext [d, k, s] = Ty.timerContext d k s := rfl
-example (d i : Ty) : Ty.ofPrelude .ownQueryContext [d, i] = Ty.ownQueryContext d i := rfl
-example (d i : Ty) : Ty.ofPrelude .ownAfter [d, i] = Ty.ownAfter d i := rfl
-example (d c i : Ty) : Ty.ofPrelude .after [d, c, i] = Ty.after d c i := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true

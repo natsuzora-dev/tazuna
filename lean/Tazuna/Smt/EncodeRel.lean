@@ -63,10 +63,6 @@ abbrev RelWithAlts (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : L
     (vs : List (Alt Ty)) (x : (Ty.semAltsWith D T vs).1) (v : Val) : Prop :=
   AltsRelMem d k vs x v fun _ _ t _ => RelWith L D dsl t
 
-abbrev RelWithFields (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop)
-    (fs : List (Field Ty)) (x : (Ty.semFieldsWith D T fs).1) (vals : List Val) : Prop :=
-  RelWiths L D dsl (fs.map Field.ty) x vals
-
 section
 variable {D : Dsl → List Ty → Carrier} {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop}
 
@@ -118,8 +114,6 @@ def RelDsl.base : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → Val → P
 
 abbrev RelStructureFree : (t : Ty) → t.den0 T → Val → Prop := RelWith L Dsl.base RelDsl.base
 abbrev RelStructureFrees : (ts : List Ty) → (Ty.semsWith Dsl.base T ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
-abbrev RelStructureFreeFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base T fs).1 → List Val → Prop :=
-  RelWithFields L Dsl.base RelDsl.base
 abbrev RelStructureFreeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base T vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
@@ -159,7 +153,6 @@ def RelDsl.val : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → Val →
 
 abbrev RelV : (t : Ty) → t.den T → Val → Prop := RelWith L (Dsl.val T) (RelDsl.val L)
 abbrev RelVs : (ts : List Ty) → Ty.dens T ts → List Val → Prop := RelWiths L (Dsl.val T) (RelDsl.val L)
-abbrev RelFieldsV : (fs : List (Field Ty)) → Ty.fdens T fs → List Val → Prop := RelWithFields L (Dsl.val T) (RelDsl.val L)
 abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs → Val → Prop :=
   RelWithAlts L (Dsl.val T) (RelDsl.val L) d
 

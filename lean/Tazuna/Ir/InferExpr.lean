@@ -483,8 +483,8 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
             else fail pos s!"{d.name} has no field labelled {label}"
           | some (kk, ft) =>
             have hl : targs.length = d.params.length := by
-              obtain ⟨i, -, hdi⟩ := TypeTable.index_of_find hfind
-              have hn : d.name = n := beq_iff_eq.1 (List.find?_some (p := fun x : TypeDecl => x.name == n) (by rw [Array.find?_toList]; exact hfind))
+              obtain ⟨i, -, hdi⟩ := TypeTable.index_of_lookup hfind
+              have hn : d.name = n := TypeTable.name_of_lookup hfind
               have h1 := Elab.conArity_decl cx.table hdi
               rw [hn, hw.1] at h1
               exact Option.some.inj h1

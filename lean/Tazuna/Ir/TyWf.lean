@@ -146,12 +146,6 @@ theorem opaque_make {o : OpaqueType} (ho : o ∈ opaqueTypes) {args : List Ty} (
   · cases x <;> rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;> simp_all [Opaque.type]
   · exact ⟨.dsl k args, by simp [hl]⟩
 
-theorem index_of_find {α : Type} {p : α → Bool} {l : List α} {a : α} (h : l.find? p = some a) :
-    ∃ i, l.findIdx? p = some i ∧ l[i]? = some a := by
-  rw [List.find?_eq_bind_findIdx?_getElem?] at h
-  obtain ⟨i, hi, he⟩ := Option.bind_eq_some_iff.1 h
-  exact ⟨i, hi, he⟩
-
 theorem conArity_opaque {n : String} (hb : builtinName n = false) {m : Nat}
     (h : (opaqueTypes.find? (·.qualified == n)).map (·.params.length) = some m) : conArity T n = some m := by
   simp only [builtinName, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at hb
@@ -164,7 +158,7 @@ theorem conArity_opaque {n : String} (hb : builtinName n = false) {m : Nat}
   | none => rw [ho] at h; cases h
   | some o => rw [ho] at h; exact h
 
-theorem conArity_decl (hT : TableOk T.toList) {i : Nat} {d : TypeDecl} (hd : T.decls[i]? = some d) :
+theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T.decls[i]? = some d) :
     conArity T d.name = some d.params.length := by
   obtain ⟨hi, hb, ho⟩ := hT.name_decl hd
   have hfind : opaqueTypes.find? (·.qualified == d.name) = none := by
@@ -177,12 +171,10 @@ theorem conArity_decl (hT : TableOk T.toList) {i : Nat} {d : TypeDecl} (hd : T.d
       simp [opaqueTy?, h, ht] at this
   simp only [builtinName, Bool.or_eq_false_iff] at hb
   simp only [conArity, hb.1.1.1, hb.1.1.2, hb.1.2, hb.2, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hfind]
-  rw [← Array.find?_toList, List.find?_eq_bind_findIdx?_getElem?]
-  simp only [typeIndex, TypeTable.findIdx?_decls] at hi
-  simp [hi, hd]
+  simp [TypeTable.lookup, hi, hd]
 
-theorem conArity_nil (hT : TableOk T.toList) : conArity T "Nil" = some 0 :=
-  conArity_decl hT (by rw [← Array.getElem?_toList]; exact hT.nil)
+theorem conArity_nil (hT : TableOk T) : conArity T "Nil" = some 0 :=
+  conArity_decl hT (by rw [← Array.getElem?_toList]; exact T.nil)
 
 theorem opaque_dsl_arity : Dsl.all.all (fun k => k.kept ||
     (opaqueTypes.find? (·.qualified == DslModule.tazuna.name ++ "." ++ k.name)).map (·.params.length) ==
@@ -239,12 +231,11 @@ theorem toTy_ok (hV : ∀ n, V n → ∃ u, σ.lookup n = some u) : (s : Surface
       exact ⟨t, by simp [bind, Except.bind, conTy, hop, pure, Except.pure]⟩
     · rename_i ho
       obtain ⟨d, hd, hdl⟩ := Option.map_eq_some_iff.1 ha'
-      obtain ⟨i, hi, hdi⟩ := index_of_find (by rw [Array.find?_toList]; exact hd)
-      rw [Array.getElem?_toList] at hdi; rw [← TypeTable.findIdx?_decls] at hi
+      obtain ⟨i, hi, hdi⟩ := TypeTable.index_of_lookup hd
       have hop : opaqueTy? n us = none := by simp [opaqueTy?, ho]
       have hb : builtinName n = false := by simp [builtinName, hInt, hStr, hBool, hList]
       exact ⟨.adt i us, by
-        simp [bind, Except.bind, conTy, hop, typeIndex, hi, hdi, hb, hdl, hlen, pure, Except.pure]⟩
+        simp [bind, Except.bind, conTy, hop, hi, hdi, hb, hdl, hlen, pure, Except.pure]⟩
   | .fn ps r, ⟨hp, hr⟩ => by
     obtain ⟨us, hus⟩ := toTys_ok hV ps hp
     obtain ⟨u, hu⟩ := toTy_ok hV r hr

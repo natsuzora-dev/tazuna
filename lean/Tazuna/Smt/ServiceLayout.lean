@@ -33,17 +33,6 @@ def ownKeys (es : List Ty) (P : List (AnySite T)) (h : HandleSite) : List OwnKey
   | .ownQuery n _ i o => es.flatMap fun e =>
     (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.site, s.1⟩
   | _ => []
-
-/-- `ownKeys`, each type read by `p` (`structureFreeSitesWith`). -/
-def ownKeysWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (es : List Ty) (P : List (AnySite T)) (h : HandleSite) :
-    List OwnKey :=
-  match h with
-  | .ownCommand n _ e i j =>
-    (sitesOfWith p hp P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n i j ⟨s.2.site, s.1⟩
-  | .ownQuery n _ i o => es.flatMap fun e =>
-    (sitesOfWith p hp P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.site, s.1⟩
-  | _ => []
-
 def stepTys (v : ServiceV T) : List Ty :=
   [v.data, v.event, v.caller, .dsl .request [v.event], pendingTable T, .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key]) ++
@@ -89,16 +78,6 @@ def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List (AnySite T)) : Li
 
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
-
-/-- `SendSite.keys`, each type read by `p` (`structureFreeSitesWith`). -/
-def _root_.Tazuna.Ir.SendSite.keysWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (es : List Ty)
-    (P : List (AnySite T)) (H : List HandleSite) (w : SendSite) : List OwnKey :=
-  (w.handlesIn H).flatMap (ownKeysWith p hp es (w.sitesIn P))
-
-theorem _root_.Tazuna.Ir.SendSite.keysWith_eq {p : Ty → Bool} (hp : p = Ty.isStructureFree T) (es : List Ty)
-    (P : List (AnySite T)) (H : List HandleSite) : SendSite.keysWith p hp es P H = SendSite.keys es P H := by
-  subst hp; rfl
-
 def _root_.Tazuna.Ir.SiteKey.order (ks : Array DeclKey) (a : SiteKey) : String :=
   Canonical.tys ks a.Γ (Canonical.siteId a.site "") ++ a.site.digest ++ " "
 
@@ -141,21 +120,12 @@ abbrev Layout.ownKeys (T : TypeTable) (ks : Array DeclKey) (keys : List OwnKey) 
 abbrev Layout.externalKeysInBy {v : ServiceV T} (lf : LayoutFacts v) (ks : Array DeclKey) (es : List Ty)
     (S : List (AnySite T)) : List ExternalKey :=
   byName (ExternalKey.order ks) (dedupBy (· == ·) ((es.flatMap fun e =>
-    (externalShapesAtBy lf.specFacts v.declared e S).map (·.key)).filter fun k =>
-      Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFreeBy lf.facts))
+    (externalShapesAt v.declared e S).map (·.key)).filter fun k =>
+      Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
 
 theorem Layout.externalKeysInBy_eq {v : ServiceV T} (lf : LayoutFacts v) (ks : Array DeclKey) (es : List Ty)
     (S : List (AnySite T)) : Layout.externalKeysInBy lf ks es S = Layout.externalKeysIn ks v es S := by
-  simp only [Layout.externalKeysInBy, Layout.externalKeysIn, externalShapesAtBy_eq, Ty.isStructureFreeBy_eq, lf.table_eq]
-
-/-- `Layout.ownKeys` with the table `lt` and its facts `F`. -/
-abbrev Layout.ownKeysBy {T' : TypeTable} (lt : TypeTable) (F : DeclFacts T') (ks : Array DeclKey)
-    (keys : List OwnKey) : List OwnKey :=
-  byName (OwnKey.order ks) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds lt k.fields && (Ty.tuple k.fields).isStructureFreeBy F))
-
-theorem Layout.ownKeysBy_eq {T' lt : TypeTable} (F : DeclFacts T') (h : lt = T') (ks : Array DeclKey)
-    (keys : List OwnKey) : Layout.ownKeysBy lt F ks keys = Layout.ownKeys T' ks keys := by
-  subst h; simp only [Layout.ownKeysBy, Layout.ownKeys, Ty.isStructureFreeBy_eq]
+  simp only [Layout.externalKeysInBy, Layout.externalKeysIn, lf.table_eq]
 
 def Layout.kindsOf (ks : Array DeclKey) (v : ServiceV T) : Layout :=
   { externals := Layout.externalKeys ks v,
@@ -200,17 +170,16 @@ def _root_.Tazuna.Ir.DefsUses.kindsOfBy {G : List Ty} {D : Defs T G} (U : DefsUs
   let S := U.reachSites v h
   let es := eventTysIn v S
   { externals := Layout.externalKeysInBy lf ks es S,
-    owns := Layout.ownKeysBy lf.table lf.facts ks ((rootFuns v).attach.flatMap fun r =>
+    owns := Layout.ownKeys lf.table ks ((rootFuns v).attach.flatMap fun r =>
         let ss := U.sitesAt r.1.2.source (h r.1 r.2)
         let hs := U.handlesAt r.1.2.source (h r.1 r.2)
-        (U.rootSends r.1 (h r.1 r.2)).flatMap
-          (SendSite.keysWith (Ty.isStructureFreeBy lf.specFacts) (Ty.isStructureFreeBy_funext _) es ss hs)) }
+        (U.rootSends r.1 (h r.1 r.2)).flatMap (SendSite.keys es ss hs)) }
 
 theorem _root_.Tazuna.Ir.DefsUses.kindsOfBy_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) {v : ServiceV T}
     (lf : LayoutFacts v) (ks : Array DeclKey) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) :
     U.kindsOfBy lf ks h = U.kindsOf ks v h := by
   unfold DefsUses.kindsOfBy DefsUses.kindsOf
-  simp only [Layout.externalKeysInBy_eq, Layout.ownKeysBy_eq lf.facts lf.table_eq, SendSite.keysWith_eq]
+  simp only [Layout.externalKeysInBy_eq, lf.table_eq]
 
 def useTys (v : ServiceV T) (K : Layout) : List Ty :=
   [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++

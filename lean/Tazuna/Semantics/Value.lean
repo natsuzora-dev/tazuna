@@ -9,7 +9,6 @@ abbrev Ty.sem (T : TypeTable) (t : Ty) : Carrier := Ty.semWith (Dsl.val T) T t
 abbrev Ty.den (T : TypeTable) (t : Ty) : Type := (t.sem T).1
 abbrev Ty.dens (T : TypeTable) (ts : List Ty) : Type := (Ty.semsWith (Dsl.val T) T ts).1
 abbrev Ty.alts (T : TypeTable) (vs : List (Alt Ty)) : Type := (Ty.semAltsWith (Dsl.val T) T vs).1
-abbrev Ty.fdens (T : TypeTable) (fs : List (Field Ty)) : Type := (Ty.semFieldsWith (Dsl.val T) T fs).1
 abbrev Ty.deq (T : TypeTable) (t : Ty) : t.den T → t.den T → Bool := (t.sem T).2
 /-- `==` as evaluation runs it (`Ty.eqWith`), equal to `Ty.deq` (`eqV_eq`). -/
 abbrev Ty.eqV (T : TypeTable) (t : Ty) : t.den T → t.den T → Bool := Ty.eqWith (Dsl.val T) T t
@@ -216,21 +215,21 @@ end Dens
 namespace Alts
 
 def inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semAltsWith D T vs).1
-  | _ :: _, ⟨0, _⟩, x => .inl (Fields.ofDens x)
+  | _ :: _, ⟨0, _⟩, x => .inl x
   | _ :: _, ⟨k + 1, h⟩, x => .inr (inj ⟨k, Nat.lt_of_succ_lt_succ h⟩ x)
 
 def view : {vs : List (Alt Ty)} → (Ty.semAltsWith D T vs).1 → (v : Fin vs.length) × (Ty.semsWith D T (vs.get v).tys).1
   | [], e => nomatch e
-  | _ :: _, .inl x => ⟨⟨0, by simp⟩, Fields.toDens x⟩
+  | _ :: _, .inl x => ⟨⟨0, by simp⟩, x⟩
   | _ :: _, .inr y => ⟨(view y).1.succ, (view y).2⟩
 
 def proj : {vs : List (Alt Ty)} → (Ty.semAltsWith D T vs).1 → (v : Fin vs.length) → Option ((Ty.semsWith D T (vs.get v).tys).1)
-  | _ :: _, .inl x, ⟨0, _⟩ => some (Fields.toDens x)
+  | _ :: _, .inl x, ⟨0, _⟩ => some x
   | _ :: _, .inr y, ⟨k + 1, h⟩ => proj y ⟨k, Nat.lt_of_succ_lt_succ h⟩
   | _ :: _, .inl _, ⟨_ + 1, _⟩ | _ :: _, .inr _, ⟨0, _⟩ => none
 
 def only {a : Alt Ty} : (Ty.semAltsWith D T [a]).1 → (Ty.semsWith D T a.tys).1
-  | .inl x => Fields.toDens x
+  | .inl x => x
 
 /-- A value's variant reads back its fields. -/
 theorem proj_view : {vs : List (Alt Ty)} → (x : (Ty.semAltsWith D T vs).1) → proj x (view x).1 = some (view x).2
@@ -279,7 +278,7 @@ def Rel2 : {vs : List (Alt Ty)} →
     ((v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 → Prop) →
     (Ty.semAltsWith D T vs).1 → (Ty.semAltsWith D T vs).1 → Prop
   | [], _, x, _ => nomatch x
-  | _ :: _, r, .inl x, .inl y => r ⟨0, by simp⟩ (Fields.toDens x) (Fields.toDens y)
+  | _ :: _, r, .inl x, .inl y => r ⟨0, by simp⟩ x y
   | _ :: _, r, .inr x, .inr y => Rel2 (fun v => r v.succ) x y
   | _ :: _, _, .inl _, .inr _ | _ :: _, _, .inr _, .inl _ => False
 
@@ -287,7 +286,7 @@ def Rel2 : {vs : List (Alt Ty)} →
 def All : {vs : List (Alt Ty)} → ((v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → Prop) →
     (Ty.semAltsWith D T vs).1 → Prop
   | [], _, x => nomatch x
-  | _ :: _, p, .inl x => p ⟨0, by simp⟩ (Fields.toDens x)
+  | _ :: _, p, .inl x => p ⟨0, by simp⟩ x
   | _ :: _, p, .inr y => All (fun v => p v.succ) y
 
 /-- `All` reads the property at the value's variant. -/

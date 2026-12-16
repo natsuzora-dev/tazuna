@@ -14,7 +14,7 @@ open Tazuna.Ir
 abbrev layoutTable (v : ServiceV T) : TypeTable := T.push (pendingDecl v)
 
 /-- What the encoding reads of the service's layout table (`layoutTable v`), built once per service from the checked
-spec: the request shapes, computed once (`shapes_eq`), the table itself and its declarations' facts, and the facts by which the layout table reads each type a step
+spec: the request shapes, computed once (`shapes_eq`), the table itself, and the facts by which the layout table reads each type a step
 names as the spec's table does (every such type is within `T`: `tys` for the service's declared types, `shapesWithin`
 for each request shape's fields and response; then the push lemmas apply) and its pending entry type
 (`pendingEntry T`) as the semantics' variants `Ty.alts T ((shapes v).map PendingShape.alt)`. -/
@@ -24,10 +24,6 @@ structure LayoutFacts (v : ServiceV T) where
   /-- The layout table, built once from `shapes`: no run-time path rebuilds it. -/
   table : TypeTable
   table_eq : table = layoutTable v
-  /-- The spec table's declaration facts, and the layout table's: the spec's with the pending entry's pushed. -/
-  specFacts : DeclFacts T
-  facts : DeclFacts (layoutTable v)
-  preludeFirst : prelude <+: T.toList
   tys : ServiceOf.TysWithin (·.within T.size = true) (·.toSubscriptionDecl) v.toServiceOf
   shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.size = true) ∧
     (responseTy sh.result sh.rejection).within T.size = true
@@ -100,7 +96,7 @@ theorem altsAt : TypeDecl.altsAt (layoutTable v) T.size [] = lf.shapes.map Pendi
     simp only [TypeDecl.namesBelow, List.all_eq_true]
     intro a ha f hf
     exact lf.fields_within a (by simpa [pendingDecl, pendingDeclOf, lf.shapes_eq] using ha) f hf
-  rw [TypeDecl.altsAt_push_last lf.preludeFirst, ite_eq_left_iff.2 (fun h => absurd hn h), TypeDecl.alts_nil]
+  rw [TypeDecl.altsAt_push_last, ite_eq_left_iff.2 (fun h => absurd hn h), TypeDecl.alts_nil]
   simp [pendingDecl, pendingDeclOf, lf.shapes_eq]
 
 include lf in
@@ -120,7 +116,7 @@ theorem sem_eq : (pendingEntry T).sem (layoutTable v) = Ty.semAltsWith (Dsl.val 
       Ty.semAltsWith Dsl.base T (lf.shapes.map PendingShape.alt) :=
     congrFun (Ty.semAlg.foldAlts_push (pendingDecl v) lf.fields_within) Dsl.base
   have hT' : Ty.isStructureFreess (layoutTable v) (lf.shapes.map PendingShape.alt) = true := by
-    rw [Ty.isStructureFreess, Ty.structureFreeAlg.foldAlts_push (pendingDecl v) lf.fields_within]; exact hT
+    rw [Ty.isStructureFreess_push (pendingDecl v) lf.fields_within]; exact hT
   rw [Ty.sem, pendingEntry, Ty.semWith_adt, lf.altsAt,
     Ty.semAltsWith_isStructureFree (D := Dsl.val (layoutTable v)) (fun _ => rfl) _ hT', hfold,
     Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hT]

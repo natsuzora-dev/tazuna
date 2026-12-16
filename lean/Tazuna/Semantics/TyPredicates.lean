@@ -341,7 +341,7 @@ theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true â
 
 theorem Ty.embeddable_push (d : TypeDecl) {t : Ty} (h : t.within T.size = true) :
     Ty.embeddable (T.push d) t = Ty.embeddable T t := by
-  rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d t h, Ty.isStructureFree, Ty.isStructureFree,
+  rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d t h, Ty.isStructureFree_eq_fold, Ty.isStructureFree_eq_fold,
     Ty.structureFreeAlg.fold_push d h]
 
 theorem comparable_of_embeddable (t : Ty) (h : t.embeddable T = true) : t.comparable T = true :=

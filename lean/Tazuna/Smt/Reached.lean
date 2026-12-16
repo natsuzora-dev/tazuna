@@ -360,14 +360,14 @@ end
 
 def inputsFit (L : Layout) (v : ServiceV T) : Bool := (inputTys v).all fun t => t.isStructureFree T && fitsAll L T L.written.maxItems t
 
-/-- `inputsFit`, the service's pending shapes and each type's facts read from `lf`. -/
+/-- `inputsFit`, the service's pending shapes read from `lf`. -/
 def inputsFitIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Bool :=
   (v.caller :: v.commands.map (·.payload) ++ lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)).all fun t =>
-      t.isStructureFreeBy lf.specFacts && fitsAll L T L.written.maxItems t
+      t.isStructureFree T && fitsAll L T L.written.maxItems t
 
 theorem inputsFitIn_eq (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : inputsFitIn L v lf = inputsFit L v := by
-  simp only [inputsFitIn, inputsFit, inputTys, lf.shapes_eq, Ty.isStructureFreeBy_eq]
+  simp only [inputsFitIn, inputsFit, inputTys, lf.shapes_eq]
 
 def noPending (v : ServiceV T) : PendingVal v := ⟨[], List.Pairwise.nil⟩
 

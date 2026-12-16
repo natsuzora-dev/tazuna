@@ -88,9 +88,6 @@ abbrev Ty.semsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (ts : List 
   Carrier.prod ((Ty.semAlg.folds T ts).map (· D))
 abbrev Ty.semAltsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (vs : List (Alt Ty)) : Carrier :=
   Ty.semAlg.foldAlts T vs D
-/-- One variant's fields: the same carrier as their types' tuple. -/
-abbrev Ty.semFieldsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (fs : List (Field Ty)) : Carrier :=
-  Ty.semsWith D T (fs.map Field.ty)
 
 /-- A declared type means its variants at its arguments. -/
 theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (i : Nat) (args : List Ty) :
@@ -364,13 +361,13 @@ theorem TyAlg.decls_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .f
 theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (t : Ty) (h : t.isStructureFree T = true) :
     Ty.semWith D T t = Ty.semWith Dsl.base T t :=
-  TyAlg.interp_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial t h
+  TyAlg.interp_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial t ((Ty.isStructureFree_eq_fold t).symm.trans h)
 
 theorem Ty.semsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (ts : List Ty) (h : Ty.isStructureFrees T ts = true) :
     Ty.semsWith D T ts = Ty.semsWith Dsl.base T ts := by
   simp only [Ty.semsWith, TyAlg.folds]
-  rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts h]
+  rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts ((Ty.isStructureFrees_eq_folds ts).symm.trans h)]
 
 theorem Ty.semAltsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isStructureFreess T vs = true →
@@ -385,24 +382,13 @@ namespace Fields
 
 variable {D : Dsl → List Ty → Carrier} {T : TypeTable}
 
-/-- A variant's field values as values of its fields' types: the same carrier. -/
-def toDens {fs : List (Field Ty)} (x : (Ty.semFieldsWith D T fs).1) : (Ty.semsWith D T (fs.map Field.ty)).1 := x
-
-def ofDens {fs : List (Field Ty)} (x : (Ty.semsWith D T (fs.map Field.ty)).1) : (Ty.semFieldsWith D T fs).1 := x
-
-@[simp] theorem toDens_ofDens {fs : List (Field Ty)} (x : (Ty.semsWith D T (fs.map Field.ty)).1) :
-    toDens (D := D) (ofDens x) = x := rfl
-
-@[simp] theorem ofDens_toDens {fs : List (Field Ty)} (x : (Ty.semFieldsWith D T fs).1) :
-    ofDens (D := D) (toDens x) = x := rfl
-
 def positional (ts : List Ty) : List (Field Ty) := ts.map (⟨none, ·⟩)
 
-def ofPositional : {ts : List Ty} → (Ty.semsWith D T ts).1 → (Ty.semFieldsWith D T (positional ts)).1
+def ofPositional : {ts : List Ty} → (Ty.semsWith D T ts).1 → (Ty.semsWith D T ((positional ts).map Field.ty)).1
   | [], () => ()
   | _ :: _, (x, xs) => (x, ofPositional xs)
 
-def toPositional : {ts : List Ty} → (Ty.semFieldsWith D T (positional ts)).1 → (Ty.semsWith D T ts).1
+def toPositional : {ts : List Ty} → (Ty.semsWith D T ((positional ts).map Field.ty)).1 → (Ty.semsWith D T ts).1
   | [], () => ()
   | _ :: _, (x, xs) => (x, toPositional xs)
 
@@ -413,12 +399,5 @@ def toPositional : {ts : List Ty} → (Ty.semFieldsWith D T (positional ts)).1 �
 
 end Fields
 
-section
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable}
-
-theorem Fields.beq_toDens (fs : List (Field Ty)) (x y : (Ty.semFieldsWith D T fs).1) :
-    (Ty.semFieldsWith D T fs).2 x y = (Ty.semsWith D T (fs.map Field.ty)).2 (Fields.toDens x) (Fields.toDens y) := rfl
-
-end
 
 end Tazuna.Ir

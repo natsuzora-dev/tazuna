@@ -128,8 +128,8 @@ theorem decAlts_view (kvs : List (String × Wire)) : {vs : List (Alt Ty)} → (v
   | ⟨n, fs⟩ :: _, _, .inl _, G, keys, hk, hlen, z, hz => by
     have hk' : Alt.keys? ⟨n, fs⟩ = some keys := hk
     have hz' : G ⟨0, by simp⟩ keys = some z := hz
-    refine ⟨.inl (Fields.ofDens z), ?_, rfl⟩
-    show decAlts kvs n (⟨n, fs⟩ :: _) G = some (.inl (Fields.ofDens z))
+    refine ⟨.inl z, ?_, rfl⟩
+    show decAlts kvs n (⟨n, fs⟩ :: _) G = some (.inl z)
     rw [decAlts, ite_eq_left rfl, hk']
     simp only [Option.bind_eq_bind, Option.bind_some, hlen, beq_self_eq_true, ↓reduceIte, hz', Option.pure_def]
     rfl

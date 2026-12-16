@@ -108,46 +108,6 @@ def ownShape (v : ServiceV T) (P : List (AnySite T)) : (key : OwnKey) → Option
       | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
       | none => none
     | none => none
-
-/-- `siteFor` and `ownShape`, each type read by `p` (`structureFreeSitesWith`). -/
-def siteForWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (P : List (AnySite T)) (t : Ty) (k : SiteKey) :
-    Option ((Γ : List Ty) × StructureFreeSite T Γ t) :=
-  (sitesOfWith p hp P t).find? fun s => siteMatch s.2 k
-
-theorem siteForWith_eq {p : Ty → Bool} (hp : p = Ty.isStructureFree T) (P : List (AnySite T)) (t : Ty) (k : SiteKey) :
-    siteForWith p hp P t k = siteFor P t k := by
-  subst hp; rfl
-
-def ownShapeWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (v : ServiceV T) (P : List (AnySite T)) :
-    (key : OwnKey) → Option (OwnShape v key)
-  | .command _ name i j a =>
-    match Step.ownCommand (v := v) name i j with
-    | some ⟨x, hx, _, hj⟩ =>
-      match hs : siteForWith p hp P (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)) a with
-      | some ⟨Γ, s⟩ => some (.command x hx Γ s (by
-          simp only [OwnKey.stepTys, hj, (siteFor_spec ((siteForWith_eq hp _ _ _).symm.trans hs)).2.2]))
-      | none => none
-    | none => none
-  | .query _ name i o a =>
-    match Step.ownQuery (v := v) name i o with
-    | some ⟨x, hx, _⟩ =>
-      match hs : siteForWith p hp P (Ty.fn [x.result] (.list v.event)) a with
-      | some ⟨Γ, s⟩ => some (.query x hx Γ s (by
-          simp only [OwnKey.stepTys, (siteFor_spec ((siteForWith_eq hp _ _ _).symm.trans hs)).2.2]))
-      | none => none
-    | none => none
-
-theorem ownShapeWith_eq {p : Ty → Bool} (hp : p = Ty.isStructureFree T) (v : ServiceV T) (P : List (AnySite T)) :
-    ownShapeWith p hp v P = ownShape v P := by
-  subst hp; rfl
-
-/-- `ownShape`, each type read from the table's facts `F`. -/
-abbrev ownShapeBy (F : DeclFacts T) (v : ServiceV T) (P : List (AnySite T)) : (key : OwnKey) → Option (OwnShape v key) :=
-  ownShapeWith (Ty.isStructureFreeBy F) (Ty.isStructureFreeBy_funext F) v P
-
-theorem ownShapeBy_eq (F : DeclFacts T) (v : ServiceV T) (P : List (AnySite T)) : ownShapeBy F v P = ownShape v P :=
-  ownShapeWith_eq _ v P
-
 structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L v where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -186,8 +146,7 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   let ns ← Found.all L T (fun sh => .tuple sh.ensuresΓ) lf.shapes
   match hd : L.datatypes? lf.table with
   | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, lf.table_eq ▸ hd, ← Owners.of L v.event v.declared,
-    ownShapeBy_eq lf.specFacts v P ▸
-      (← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShapeBy lf.specFacts v P) (L.ownsOf v.event))⟩
+      (← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShape v P) (L.ownsOf v.event))⟩
   | none => .error (.layout (.type v.data))
 
 def ServiceEnv.own {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)

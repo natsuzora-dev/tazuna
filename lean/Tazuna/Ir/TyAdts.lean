@@ -54,10 +54,4 @@ theorem altsOk_shape {i : Nat} {vs ws : List (Alt Ty)}
   simp only [altsOk, hn, ha, hlen, hall]
 
 end Ty
-
-theorem labelIn_of_prefix {T T' : List TypeDecl} (h : T <+: T') {l : String} (hl : labelIn T l = true) :
-    labelIn T' l = true := by
-  obtain ⟨d, hd, hv⟩ := List.any_eq_true.1 hl
-  exact List.any_eq_true.2 ⟨d, h.subset hd, hv⟩
-
 end Tazuna.Ir

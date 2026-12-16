@@ -16,43 +16,42 @@ def TypeDecl.Distinct (d : TypeDecl) : Prop :=
   (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
     ∀ v ∈ d.variants, (labelKeys v.labels).Nodup
 
-structure TableOk (T : List TypeDecl) : Prop where
-  fields : ∀ d ∈ T, d.FieldsOk T
-  distinct : ∀ d ∈ T, d.Distinct
-  /-- The prelude's declarations come first, where the meaning wires them in (`TypeDecl.wired`). -/
-  preludeFirst : prelude <+: T
-  /-- A type's text names its declaration: the names are distinct, and each but the prelude's is a qualified Gleam
-  name neither built in nor owned by tazuna. -/
-  names : (T.map (·.name)).Nodup
-  named : ∀ d ∈ T, d ∈ prelude ∨
+/-- What loading checks of a spec's table beyond what every table holds (`TypeTable`): each field type is well formed,
+each declaration's variants and labels are distinct, and a type's text names its declaration: the names are distinct,
+and each but the prelude's is a qualified Gleam name neither built in nor owned by tazuna. -/
+structure TableOk (T : TypeTable) : Prop where
+  fields : ∀ d ∈ T.toList, d.FieldsOk T.toList
+  distinct : ∀ d ∈ T.toList, d.Distinct
+  names : (T.toList.map (·.name)).Nodup
+  named : ∀ d ∈ T.toList, d ∈ prelude ∨
     (Elab.qualifiedName d.name = true ∧ Elab.ownedByTazuna d.name = false ∧ Elab.builtinName d.name = false)
-  ordered : TypeDecl.Ordered T
 
-theorem prelude_table : TableOk prelude := by
+theorem prelude_table : TableOk TypeTable.ofPrelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
       f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.requestsOk &&
         (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree))))) = true := by decide
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
-  have hb : (List.range prelude.length).all (fun i => match prelude[i]? with
-      | some d => d.variants.all fun v => v.fields.all fun f => f.ty.within i
-      | none => true) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
-  refine ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, List.prefix_refl _, by decide, fun d hd => .inl hd, ?_⟩
-  intro i d hi v hv f hf
-  have hlt : i < prelude.length := (List.getElem?_eq_some_iff.1 hi).1
-  have := List.all_eq_true.1 hb i (List.mem_range.2 hlt)
-  simp only [hi, List.all_eq_true] at this
-  exact this v hv f hf
+  exact ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, by decide, fun d hd => .inl hd⟩
 
-theorem TableOk.nil {T : List TypeDecl} (hT : TableOk T) : T[0]? = some PreludeTy.nil.decl := by
-  obtain ⟨R, rfl⟩ := hT.preludeFirst
-  rfl
+theorem TypeTable.nil (T : TypeTable) : T.toList[0]? = some PreludeTy.nil.decl := by
+  obtain ⟨R, e⟩ := T.preludeFirst
+  show T.decls.toList[0]? = _
+  rw [← e]; rfl
 
-/-- In a checked table a declared type's variants are its declaration's. -/
-theorem TableOk.altsAt {T : TypeTable} (hT : TableOk T.toList) {i : Nat} {d : TypeDecl}
-    (hd : T.decls[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args :=
-  TypeDecl.altsAt_of_ordered T hT.preludeFirst (by rw [Array.getElem?_toList]; exact hd) args
+theorem TypeTable.index_lt {T : TypeTable} {name : String} {i : Nat} (h : T.index name = some i) : i < T.size := by
+  rw [T.index_eq] at h
+  exact T.length_toList ▸ (List.findIdx?_eq_some_iff_getElem.1 h).1
+
+/-- Loading checks each declaration's atoms, so the flag the table stores of each is set. -/
+theorem TableOk.atomsDistinctAt {T : TypeTable} (hT : TableOk T) (i : Nat) : T.atomsDistinctAt i = true := by
+  unfold TypeTable.atomsDistinctAt
+  split
+  · rename_i hi
+    simp only [T.atomsDistinct_eq, Array.getElem_map, TypeDecl.atomsDistinct, decide_eq_true_eq]
+    exact (hT.distinct _ (Array.getElem_mem_toList hi)).2.1
+  · rfl
 
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
     p.ty.requestsOk = true ∧ p.ty.declOk prelude = true := by
@@ -136,10 +135,6 @@ theorem opaqueTy_requestsOk {name : String} {args : List Ty} {t : Ty} (h : opaqu
       exact ⟨Or.inl (by simpa using hne), ha⟩
     · cases hm
 
-theorem typeIndex_lt {T : TypeTable} {name : String} {i : Nat} (h : Elab.typeIndex T name = some i) :
-    i < T.size := by
-  unfold Elab.typeIndex at h
-  exact (Array.findIdx?_eq_some_iff_getElem.1 h).1
 
 theorem mem_of_lookup {β : Type} {n : String} {u : β} : {σ : List (String × β)} → σ.lookup n = some u → (n, u) ∈ σ
   | [], h => by simp at h
@@ -155,7 +150,7 @@ structure ToTyClosed (T : TypeTable) (P : Ty → Prop) : Prop where
   bool : P .bool
   list : ∀ t, P t → P (.list t)
   opaqueTy : ∀ name args t, opaqueTy? name args = some t → (∀ a ∈ args, P a) → P t
-  adt : ∀ n i d args, Elab.typeIndex T n = some i → T.decls[i]? = some d → args.length = d.params.length → (∀ a ∈ args, P a) →
+  adt : ∀ n i d args, T.index n = some i → T.decls[i]? = some d → args.length = d.params.length → (∀ a ∈ args, P a) →
     P (.adt i args)
   fn : ∀ ps r, (∀ p ∈ ps, P p) → P r → P (.fn ps r)
   tuple : ∀ ts, (∀ t ∈ ts, P t) → P (.tuple ts)
@@ -188,7 +183,7 @@ theorem toTy_closed {T : TypeTable} {P : Ty → Prop} (hP : ToTyClosed T P) {σ 
       split at h
       · rename_i u hu
         simp [pure, Except.pure] at h; subst h; exact hP.opaqueTy _ _ _ hu hw
-      · cases hi : Elab.typeIndex T n with
+      · cases hi : T.index n with
         | none => simp [hi, throw, throwThe, MonadExceptOf.throw] at h
         | some i =>
           simp only [hi] at h
@@ -248,7 +243,7 @@ theorem within_closed (T : TypeTable) : ToTyClosed T (·.within T.size = true) w
   bool := rfl
   list _ h := by simpa using h
   opaqueTy _ _ _ hu hw := opaqueTy_within hu hw
-  adt _ i _ _ hi _ _ hw := Ty.within_adt.2 ⟨typeIndex_lt hi, hw⟩
+  adt _ i _ _ hi _ _ hw := Ty.within_adt.2 ⟨TypeTable.index_lt hi, hw⟩
   fn _ _ hp hr := Ty.within_fn.2 ⟨hp, hr⟩
   tuple _ h := Ty.within_tuple.2 h
 
@@ -269,7 +264,7 @@ theorem toTy_written {T : TypeTable} {σ : List (String × Ty)} {m : Nat}
     int := ⟨rfl, rfl⟩, str := ⟨rfl, rfl⟩, bool := ⟨rfl, rfl⟩
     list := fun _ h => by simpa [Ty.Written, Ty.paramsBelow] using h
     opaqueTy := fun _ _ _ hu hw => opaqueTy_written hu hw
-    adt := fun _ i _ _ hi _ _ hw => ⟨Ty.within_adt.2 ⟨typeIndex_lt hi, fun a ha => (hw a ha).1⟩,
+    adt := fun _ i _ _ hi _ _ hw => ⟨Ty.within_adt.2 ⟨TypeTable.index_lt hi, fun a ha => (hw a ha).1⟩,
       by simpa [Ty.paramsBelow] using fun a ha => (hw a ha).2⟩
     fn := fun _ _ hp hr => ⟨Ty.within_fn.2 ⟨fun a ha => (hp a ha).1, hr.1⟩,
       by simpa [Ty.paramsBelow] using ⟨fun a ha => (hp a ha).2, hr.2⟩⟩
@@ -290,8 +285,8 @@ theorem opaqueTy_paramsBelow {m : Nat} {name : String} {args : List Ty} {t : Ty}
       simpa [Ty.paramsBelow] using ha
     · cases hm
 
-theorem TableOk.altsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
-    (args : List Ty) : Ty.altsOk (labelIn T) i (d.alts args) = true := by
+theorem TableOk.altsOk {T : TypeTable} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T.toList[i]? = some d)
+    (args : List Ty) : Ty.altsOk (labelIn T.toList) i (d.alts args) = true := by
   rw [TypeDecl.alts, Ty.altsOk_shape (Ty.instss_shape args d.variants)]
   have hm := List.mem_of_getElem? hd
   obtain ⟨hn, ha, hk⟩ := hT.distinct d hm
@@ -299,7 +294,7 @@ theorem TableOk.altsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeD
   refine ⟨⟨⟨?_, hn⟩, ha⟩, fun v hv => ⟨hk v hv, fun l hl x hx => ?_⟩⟩
   · by_cases hi : i = PreludeTy.nil.index
     · subst hi
-      rw [show PreludeTy.nil.index = 0 from rfl, hT.nil] at hd
+      rw [show PreludeTy.nil.index = 0 from rfl, T.nil] at hd
       cases hd
       decide
     · simp [hi]
@@ -365,11 +360,11 @@ theorem ok_closed (T : TypeTable) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
     (decl_closed T).tuple ts fun x hx => (h x hx).2.2.1,
     fun hg => (below_closed T 0).tuple ts fun x hx => (h x hx).2.2.2 hg⟩
 
-theorem TableOk.paramsOk {T : List TypeDecl} (hT : TableOk T) : Ty.ParamsOk T :=
+theorem TableOk.paramsOk {T : TypeTable} (hT : TableOk T) : Ty.ParamsOk T.toList :=
   fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1
 
-theorem TableOk.declFields {T : List TypeDecl} (hT : TableOk T) :
-    ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T = true :=
+theorem TableOk.declFields {T : TypeTable} (hT : TableOk T) :
+    ∀ (i : Nat) (d : TypeDecl), T.toList[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T.toList = true :=
   fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.1
 
 theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)

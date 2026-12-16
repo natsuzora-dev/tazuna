@@ -150,7 +150,7 @@ theorem altErl_sameHead : {vs : List (Alt Ty)} →
     {x x' : (Ty.semAltsWith Dsl.base T vs).1} → Alts.Rel2 r x x' → ErlangTerm.SameHead (altErl vs x) (altErl vs x')
   | [], _, x, _, _ => nomatch x
   | _ :: _, _, .inl x, .inl x', _ => ErlangTerm.sameHead_variant _
-      ((Dens.length_mapMem _ (Fields.toDens x) _).trans (Dens.length_mapMem _ (Fields.toDens x') _).symm)
+      ((Dens.length_mapMem _ x _).trans (Dens.length_mapMem _ x' _).symm)
   | _ :: _, r, .inr _, .inr _, h => altErl_sameHead (r := fun v => r v.succ) h
   | _ :: _, _, .inl _, .inr _, h | _ :: _, _, .inr _, .inl _, h => h.elim
 
@@ -177,9 +177,9 @@ theorem altErl_shift : {vs : List (Alt Ty)} → (vs.map (atomName ·.name)).Nodu
   | [], _, _, _, x, _, _, _, _, _ => nomatch x
   | _ :: _, _, _, hf, .inl x, .inl x', .inl y, .inl y', hx, hy =>
     ErlangTerm.cmp_variant_congr _
-      ((Dens.length_mapMem _ (Fields.toDens x) _).trans (Dens.length_mapMem _ (Fields.toDens y) _).symm)
-      ((Dens.length_mapMem _ (Fields.toDens x') _).trans (Dens.length_mapMem _ (Fields.toDens y') _).symm)
-      ((Dens.length_mapMem _ (Fields.toDens x) _).trans (Dens.length_mapMem _ (Fields.toDens x') _).symm)
+      ((Dens.length_mapMem _ x _).trans (Dens.length_mapMem _ y _).symm)
+      ((Dens.length_mapMem _ x' _).trans (Dens.length_mapMem _ y' _).symm)
+      ((Dens.length_mapMem _ x _).trans (Dens.length_mapMem _ x' _).symm)
       (hf ⟨0, by simp⟩ _ _ _ _ hx hy)
   | _ :: _, hd, r, hf, .inr _, .inr _, .inr _, .inr _, hx, hy => by
     rw [List.map_cons, List.nodup_cons] at hd

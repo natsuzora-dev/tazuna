@@ -21,7 +21,7 @@ def nodes (s : Script) : Except String Nat := do
 def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
-  let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down (← lfOf v (List.prefix_refl _))).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down (← lfOf v)).mapError fun r => s!"no step environment: {repr r}"
   let u ← (unroll L (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.script
 

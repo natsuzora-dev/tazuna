@@ -114,7 +114,7 @@ theorem keyWords_of {T : TypeTable} {i : Nat} (hi : i < T.size) :
 /-! Words name a type: on a checked table, a type's words are a prefix of another's only where the types are the same. -/
 
 section
-variable {T : TypeTable} (hT : TableOk T.toList)
+variable {T : TypeTable} (hT : TableOk T)
 
 theorem declOk_parts {t : Ty} (h : declOk T.toList t = true) : ∀ u ∈ t.head.parts, declOk T.toList u = true := by
   intro u hu
