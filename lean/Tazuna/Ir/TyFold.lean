@@ -1,16 +1,10 @@
 import Tazuna.Ir.TyAlg
+import Tazuna.Ir.TypeKey
 import Std.Data.HashMap
 
 namespace Tazuna.Ir
 
 universe u
-
-
-/-- The prelude as an array: a prelude type's declaration read by index. -/
-def TypeDecl.preludeArr : Array TypeDecl := prelude.toArray
-
-/-- Whether each prelude declaration names no parameter, computed once as a table's are (`TypeTable.noParams`). -/
-def TypeDecl.preludeNoParams : Array Bool := (prelude.map TypeDecl.noParam).toArray
 
 /-- The first index at which `l` declares the name `n`. -/
 def TypeDecl.indexOf (l : List TypeDecl) (n : String) : Option Nat := l.findIdx? (·.name == n)
@@ -48,21 +42,21 @@ theorem TypeDecl.nameIndex_eq (l : List TypeDecl) (n : String) : (TypeDecl.nameI
 
 /-- The declaration table, checked once, as CompCert's global environment carries its invariants as fields and Lean's
 kernel checks a declaration when it is added: the prelude's declarations come first (`preludeFirst`), each declaration
-names only the ones before it (`ordered`), and what the engine reads of each declaration is stored with its defining
-equation: whether it names a parameter, whether its variants' atoms are distinct, its index by name (a symbol table),
-and its meaning in each Bool fold the engine evaluates (`TyAlg.Memo`). Reading a declared type or a fact of it is then
-one read: no guard and no walk (`TypeDecl.altsAt`). -/
+names only the ones before it (`ordered`) and has distinct variant names, atoms and labels (`distinct`), and what the
+engine reads of each declaration is stored with its defining equation: whether it names a parameter, its index by name
+(a symbol table), its key as type text names it, and its meaning in each Bool fold the engine evaluates
+(`TyAlg.Memo`). Reading a declared type or a fact of it is then one read: no guard and no walk (`TypeDecl.altsAt`). -/
 structure TypeTable where
   decls : Array TypeDecl
   ordered : TypeDecl.Ordered decls.toList
-  /-- The prelude's declarations come first, where the meaning wires them in (`TypeDecl.wired`). -/
   preludeFirst : prelude <+: decls.toList
+  distinct : ∀ d ∈ decls.toList, d.Distinct
   noParams : Array Bool
   noParams_eq : noParams = decls.map TypeDecl.noParam
-  atomsDistinct : Array Bool
-  atomsDistinct_eq : atomsDistinct = decls.map TypeDecl.atomsDistinct
   names : Std.HashMap String Nat
   names_eq : ∀ n, names[n]? = TypeDecl.indexOf decls.toList n
+  keys : Array DeclKey
+  keys_eq : keys = TypeText.declKeys decls.toList
   structureFree : Ty.structureFreeAlg.Memo decls.toList
   comparable : Ty.comparableAlg.Memo decls.toList
   holdsFn : Ty.holdsFnAlg.Memo decls.toList
@@ -78,6 +72,15 @@ theorem mem_toList {T : TypeTable} {i : Nat} {d : TypeDecl} (h : T.decls[i]? = s
   Array.mem_toList_iff.2 (Array.mem_of_getElem? h)
 
 theorem preludeIn (T : TypeTable) : PreludeIn T.size := T.length_toList ▸ T.preludeFirst.length_le
+
+/-- A prelude type's declaration is the prelude's, whatever the table. -/
+theorem getElem?_prelude (T : TypeTable) {i : Nat} (hi : i < prelude.length) : T.toList[i]? = prelude[i]? := by
+  obtain ⟨R, e⟩ := T.preludeFirst
+  show T.decls.toList[i]? = _
+  rw [← e, List.getElem?_append_left hi]
+
+theorem size_keys (T : TypeTable) : T.keys.size = T.size := by
+  rw [T.keys_eq, TypeText.size_declKeys, length_toList]
 
 /-- The index of the declaration named `n`, read from the name index. -/
 def index (T : TypeTable) (n : String) : Option Nat := T.names[n]?
@@ -100,157 +103,138 @@ theorem mem_of_lookup {T : TypeTable} {n : String} {d : TypeDecl} (h : T.lookup 
 theorem name_of_lookup {T : TypeTable} {n : String} {d : TypeDecl} (h : T.lookup n = some d) : d.name = n := by
   rw [lookup_eq] at h; simpa using List.find?_some h
 
-/-- The table of the declarations `l`, which start with the prelude's and each name only the ones before it. -/
-def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) : TypeTable :=
-  ⟨l.toArray, h, hp, (l.map TypeDecl.noParam).toArray, by simp, (l.map TypeDecl.atomsDistinct).toArray, by simp,
-    TypeDecl.nameIndex l, TypeDecl.nameIndex_eq l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
+/-- The table of the declarations `l`, which start with the prelude's, each name only the ones before it and each have
+distinct variant names, atoms and labels. -/
+def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) (hd : ∀ d ∈ l, d.Distinct) : TypeTable :=
+  ⟨l.toArray, h, hp, by simpa using hd, (l.map TypeDecl.noParam).toArray, by simp, TypeDecl.nameIndex l,
+    TypeDecl.nameIndex_eq l, TypeText.declKeys l, by simp, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
 
-@[simp] theorem toList_ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) :
-    (ofList l h hp).toList = l := rfl
+@[simp] theorem toList_ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l)
+    (hd : ∀ d ∈ l, d.Distinct) : (ofList l h hp hd).toList = l := rfl
 
 /-- The table of the prelude's declarations alone. -/
-def ofPrelude : TypeTable := ofList prelude (TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_refl _)
+def ofPrelude : TypeTable :=
+  ofList prelude (TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_refl _) (by decide)
 
 /-- The table with `d` declared after its declarations; a `d` that names itself or a later declaration is pushed
 without variants, as the meaning reads it (`TypeDecl.clip`), so the push is checked once and not at every read. -/
-def push (T : TypeTable) (d : TypeDecl) : TypeTable :=
-  ⟨T.decls.push (TypeDecl.clip T.size d),
-    by rw [Array.toList_push, ← length_toList]; exact TypeDecl.ordered_append_clip T.ordered d,
+def push (T : TypeTable) (d : CheckedDecl) : TypeTable :=
+  ⟨T.decls.push (TypeDecl.clip T.size d.decl),
+    by rw [Array.toList_push, ← length_toList]; exact TypeDecl.ordered_append_clip T.ordered d.decl,
     by rw [Array.toList_push]; exact T.preludeFirst.trans (List.prefix_append _ _),
-    T.noParams.push (TypeDecl.clip T.size d).noParam, by rw [T.noParams_eq, Array.map_push],
-    T.atomsDistinct.push (TypeDecl.clip T.size d).atomsDistinct, by rw [T.atomsDistinct_eq, Array.map_push],
-    T.names.insertIfNew (TypeDecl.clip T.size d).name T.size, by
+    by
+      rw [Array.toList_push]; intro e he
+      rcases List.mem_append.1 he with he | he
+      · exact T.distinct e he
+      · rw [List.mem_singleton.1 he]; exact TypeDecl.distinct_clip _ d.distinct,
+    T.noParams.push (TypeDecl.clip T.size d.decl).noParam, by rw [T.noParams_eq, Array.map_push],
+    T.names.insertIfNew (TypeDecl.clip T.size d.decl).name T.size, by
       intro n; rw [Array.toList_push, ← TypeDecl.names_push T.names_eq _ n, length_toList],
-    Array.toList_push ▸ T.structureFree.push (TypeDecl.clip T.size d),
-    Array.toList_push ▸ T.comparable.push (TypeDecl.clip T.size d),
-    Array.toList_push ▸ T.holdsFn.push (TypeDecl.clip T.size d)⟩
+    T.keys.push (TypeText.keyOf T.keys (TypeDecl.clip T.size d.decl)), by
+      rw [Array.toList_push, TypeText.declKeys_append_singleton, T.keys_eq],
+    Array.toList_push ▸ T.structureFree.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.comparable.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.holdsFn.push (TypeDecl.clip T.size d.decl)⟩
 
-theorem toList_push (T : TypeTable) (d : TypeDecl) : (T.push d).toList = T.toList ++ [TypeDecl.clip T.size d] :=
+theorem size_push (T : TypeTable) (d : CheckedDecl) : (T.push d).size = T.size + 1 := Array.size_push _
+
+theorem toList_push (T : TypeTable) (d : CheckedDecl) : (T.push d).toList = T.toList ++ [TypeDecl.clip T.size d.decl] :=
   Array.toList_push
-
-/-- Whether the `i`-th declaration's variants have distinct atoms; an index out of the table has none. -/
-def atomsDistinctAt (T : TypeTable) (i : Nat) : Bool :=
-  if h : i < T.size then T.atomsDistinct[i]'(by rw [T.atomsDistinct_eq, Array.size_map]; exact h) else true
 
 end TypeTable
 
-/-- The variants of the `i`-th declared type at the arguments `args`: a prelude type's from the prelude, wired in at
-its index (`TypeDecl.wired`), any other's from the table. In a checked table that is what the meaning reads
-(`altsAt_eq_altsIn`). -/
+/-- The variants of the `i`-th declared type at the arguments `args`: a prelude type's from the prelude, which the
+table starts with (`TypeTable.preludeFirst`), any other's from the table; an index out of the table has none. In a
+checked table that is what the meaning reads (`altsAt_eq_altsIn`). The prelude branch reads the constant so that a
+prelude type's variants reduce by definition at any table: what evaluation and the relational semantics do with a
+`Result` or an `Option` value (`Ty.relWith`, `Pat.match`, `enc`) then unfolds in proofs about an abstract table. -/
 def TypeDecl.altsAt (T : TypeTable) (i : Nat) (args : List Ty) : List (Alt Ty) :=
-  if h : i < TypeDecl.preludeArr.size then
-    if TypeDecl.preludeNoParams[i]'(by simpa [TypeDecl.preludeNoParams, TypeDecl.preludeArr] using h) then
-      TypeDecl.preludeArr[i].variants
-    else TypeDecl.preludeArr[i].alts args
+  if h : i < prelude.length then (prelude[i]'h).alts args
   else if hi : i < T.decls.size then
     if T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) then T.decls[i].variants
     else T.decls[i].alts args
   else []
 
-theorem TypeDecl.preludeArr_size : TypeDecl.preludeArr.size = prelude.length := rfl
-
 theorem TypeDecl.altsAt_eq_altsIn (T : TypeTable) (i : Nat) (args : List Ty) :
-    TypeDecl.altsAt T i args = TypeDecl.altsIn (TypeDecl.wired T.toList) i args := by
+    TypeDecl.altsAt T i args = TypeDecl.altsIn T.toList i args := by
   unfold TypeDecl.altsAt
   split
   · rename_i h
     have hb : ∀ (j : Nat) (h : j < prelude.length), (prelude[j]'h).namesBelow j = true := by decide
-    have hn : TypeDecl.preludeNoParams[i]'(by simpa [TypeDecl.preludeNoParams, TypeDecl.preludeArr] using h) =
-        TypeDecl.preludeArr[i].noParam := by
-      simp [TypeDecl.preludeNoParams, TypeDecl.preludeArr]
-    rw [preludeArr_size] at h
-    simp only [altsIn, wired_lt h, List.getElem?_eq_getElem h, altsOf_some, hb i h, ↓reduceIte, hn]
+    simp [altsIn, T.getElem?_prelude h, List.getElem?_eq_getElem h, hb i h]
+  split
+  · rename_i hi
+    have hd : T.toList[i]? = some T.decls[i] := by simp [hi]
+    have hn : T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) = T.decls[i].noParam := by
+      simp only [T.noParams_eq, Array.getElem_map]
+    simp only [altsIn, hd, altsOf_some, namesBelow_iff.2 (T.ordered i _ hd), ↓reduceIte, hn]
     split
     · rename_i e
       exact (instss_noParam args (by simpa [TypeDecl.noParam] using e)).symm
     · rfl
-  · rename_i h
-    rw [preludeArr_size, Nat.not_lt] at h
-    rw [altsIn, wired_getElem?_ge h]
-    split
-    · rename_i hi
-      have hd : T.toList[i]? = some T.decls[i] := by simp [hi]
-      have hn : T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) = T.decls[i].noParam := by
-        simp only [T.noParams_eq, Array.getElem_map]
-      simp only [hd, altsOf_some, namesBelow_iff.2 (T.ordered i _ hd), ↓reduceIte, hn]
-      split
-      · rename_i e
-        exact (instss_noParam args (by simpa [TypeDecl.noParam] using e)).symm
-      · rfl
-    · rename_i hi
-      rw [List.getElem?_eq_none (by simpa using Nat.le_of_not_lt hi)]; rfl
+  · rename_i hi
+    rw [altsIn, List.getElem?_eq_none (by simpa using Nat.le_of_not_lt hi)]; rfl
 
 /-- A declared type's variants are its declaration's at its arguments. -/
 theorem TypeDecl.altsAt_of_mem (T : TypeTable) {i : Nat} {d : TypeDecl}
     (hd : T.decls[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args := by
   rw [← Array.getElem?_toList] at hd
-  simp [altsAt_eq_altsIn, altsIn, wired_of_prefix T.preludeFirst, hd, namesBelow_iff.2 (T.ordered i d hd)]
+  simp [altsAt_eq_altsIn, altsIn, hd, namesBelow_iff.2 (T.ordered i d hd)]
 
-/-- The variants of a declared type have distinct atoms where its declaration's flag says so: the flag is stored once
-per declaration, and instantiating renames no variant. -/
-theorem TypeTable.atoms_nodup (T : TypeTable) {i : Nat} (h : T.atomsDistinctAt i = true) (args : List Ty) :
+/-- The variants of a declared type have distinct atoms: the table holds it of each declaration, and instantiating
+renames no variant. -/
+theorem TypeTable.atoms_nodup (T : TypeTable) (i : Nat) (args : List Ty) :
     ((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup := by
-  unfold atomsDistinctAt at h
-  split at h
-  · rename_i hi
-    have hd : T.decls[i]? = some T.decls[i] := by simp [hi]
-    have hf : T.atomsDistinct[i]'(by rw [T.atomsDistinct_eq, Array.size_map]; exact hi) = T.decls[i].atomsDistinct := by
-      simp only [T.atomsDistinct_eq, Array.getElem_map]
-    rw [hf, TypeDecl.atomsDistinct, decide_eq_true_eq] at h
+  by_cases hi : i < T.size
+  · have hd : T.decls[i]? = some T.decls[i] := by simp [hi]
     rw [TypeDecl.altsAt_of_mem T hd, TypeDecl.alts]
     have := congrArg (List.map atomName) (Ty.instss_names args T.decls[i].variants)
     simp only [List.map_map, Function.comp_def] at this
-    rw [this]; exact h
-  · rename_i hi
-    rw [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, TypeDecl.wired_of_prefix T.preludeFirst,
-      List.getElem?_eq_none (by rw [length_toList]; omega)]
+    rw [this]; exact (T.distinct _ (mem_toList hd)).2.1
+  · rw [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, List.getElem?_eq_none (by rw [length_toList]; omega)]
     exact List.nodup_nil
 
 theorem TypeTable.length_le_wired (T : TypeTable) : T.size ≤ (TypeDecl.wired T.toList).length :=
   T.length_toList ▸ TypeDecl.length_le_wired
 
 /-- A pushed declaration changes no earlier declaration's variants. -/
-theorem TypeDecl.altsAt_push {T : TypeTable} (d : TypeDecl) {i : Nat} (hi : i < T.size) (args : List Ty) :
-    TypeDecl.altsAt (T.push d) i args = TypeDecl.altsAt T i args := by
-  obtain ⟨R, e⟩ := wired_push T.toList (clip T.size d)
-  simp only [altsAt_eq_altsIn, TypeTable.toList_push, e]
-  exact altsIn_append R (Nat.lt_of_lt_of_le hi T.length_le_wired) args
+theorem TypeDecl.altsAt_push {T : TypeTable} (d : CheckedDecl) {i : Nat} (hi : i < T.size)
+    (args : List Ty) : TypeDecl.altsAt (T.push d) i args = TypeDecl.altsAt T i args := by
+  simp only [altsAt_eq_altsIn, TypeTable.toList_push]
+  exact altsIn_append _ (T.length_toList ▸ hi) args
 
 /-- Restriction: a declared type's variants before a push are those after it, or none (the pushed index and the
 indices past it name no declaration before it). -/
-theorem TypeDecl.altsAt_pull {T : TypeTable} (d : TypeDecl) (i : Nat) (args : List Ty) :
+theorem TypeDecl.altsAt_pull {T : TypeTable} (d : CheckedDecl) (i : Nat) (args : List Ty) :
     TypeDecl.altsAt T i args = TypeDecl.altsAt (T.push d) i args ∨ TypeDecl.altsAt T i args = [] := by
-  obtain ⟨R, e⟩ := wired_push T.toList (clip T.size d)
-  simp only [altsAt_eq_altsIn, TypeTable.toList_push, e]
-  by_cases hi : i < (wired T.toList).length
-  · exact .inl (altsIn_append R hi args).symm
-  · exact .inr (by simp [altsIn, List.getElem?_eq_none (Nat.le_of_not_lt hi)])
+  by_cases hi : i < T.size
+  · exact .inl (altsAt_push d hi args).symm
+  · exact .inr (by rw [altsAt_eq_altsIn, altsIn, List.getElem?_eq_none (by rw [TypeTable.length_toList]; omega)]; rfl)
 
-theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : TypeDecl) {i : Nat} {args : List Ty} {a : Alt Ty}
-    (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T.push d) i args := by
-  rcases altsAt_pull d i args with e | e
+theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : CheckedDecl) {i : Nat} {args : List Ty}
+    {a : Alt Ty} (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T.push d) i args := by
+  rcases altsAt_pull d  i args with e | e
   · exact e ▸ h
   · rw [e] at h; cases h
 
 /-- The pushed declaration's variants, read against the table before it. -/
-theorem TypeDecl.altsAt_push_last {T : TypeTable} (d : TypeDecl) (args : List Ty) :
-    TypeDecl.altsAt (T.push d) T.size args = if d.namesBelow T.size then d.alts args else [] := by
-  rw [altsAt_eq_altsIn, TypeTable.toList_push, wired_of_prefix (T.preludeFirst.trans (List.prefix_append _ _)), altsIn,
-    List.getElem?_append_right (by simp), show T.size - T.toList.length = 0 by simp, List.getElem?_cons_zero,
-    altsOf_clip, altsOf_some]
+theorem TypeDecl.altsAt_push_last {T : TypeTable} (d : CheckedDecl) (args : List Ty) :
+    TypeDecl.altsAt (T.push d) T.size args = if d.decl.namesBelow T.size then d.decl.alts args else [] := by
+  rw [altsAt_eq_altsIn, TypeTable.toList_push, altsIn, List.getElem?_append_right (by simp),
+    show T.size - T.toList.length = 0 by simp, List.getElem?_cons_zero, altsOf_clip, altsOf_some]
 
 /-- A prelude type's variants are the prelude's, whatever the table. -/
 theorem TypeDecl.altsAt_prelude (T : TypeTable) {i : Nat} (hi : i < prelude.length) (args : List Ty) :
     TypeDecl.altsAt T i args = (prelude[i]'hi).alts args := by
   have hb : ∀ (j : Nat) (h : j < prelude.length), (prelude[j]'h).namesBelow j = true := by decide
-  simp [altsAt_eq_altsIn, altsIn, wired_lt hi, List.getElem?_eq_getElem hi, hb i hi]
+  simp [altsAt_eq_altsIn, altsIn, T.getElem?_prelude hi, List.getElem?_eq_getElem hi, hb i hi]
 
 /-! Each prelude type's variants at its arguments, whatever the table: the meaning wires the prelude in. -/
 
 section
 variable (T : TypeTable) (a e d c i k : Ty)
 
-@[simp] theorem TypeDecl.altsAt_nil : TypeDecl.altsAt T 0 [] = [⟨"Nil", []⟩] := by
+@[simp] theorem TypeDecl.altsAt_nil (args : List Ty) : TypeDecl.altsAt T 0 args = [⟨"Nil", []⟩] := by
   rw [TypeDecl.altsAt_prelude T (by decide)]; rfl
 @[simp] theorem TypeDecl.altsAt_result : TypeDecl.altsAt T 1 [a, e] = [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, e⟩]⟩] := by
   rw [TypeDecl.altsAt_prelude T (by decide)]; rfl
@@ -303,15 +287,16 @@ variable {A}
 /-- A declared type means its variants at its arguments, for every algebra. -/
 theorem fold_adt (T : TypeTable) (i : Nat) (args : List Ty) :
     A.fold T (.adt i args) = A.foldAlts T (TypeDecl.altsAt T i args) := by
-  simp only [fold, foldAlts, interp, TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, decls]
-  cases hd : (TypeDecl.wired T.toList)[i]? with
+  simp only [fold, foldAlts, interp, TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, decls,
+    TypeDecl.wired_of_prefix T.preludeFirst]
+  cases hd : T.toList[i]? with
   | none =>
-    have : (A.declsFrom [] (TypeDecl.wired T.toList))[i]? = none :=
+    have : (A.declsFrom [] T.toList)[i]? = none :=
       List.getElem?_eq_none (by rw [length_declsFrom_nil]; exact List.getElem?_eq_none_iff.1 hd)
     simp [this, interpAlts, interpVariants]
   | some d =>
     obtain ⟨P, R, e, hP⟩ := A.declsFrom_getElem? hd
-    have hi : (A.declsFrom [] (TypeDecl.wired T.toList))[i]? = some (A.entry P d) := by rw [e, ← hP]; simp
+    have hi : (A.declsFrom [] T.toList)[i]? = some (A.entry P d) := by rw [e, ← hP]; simp
     simp only [hi, Option.getD_some, entry, hP, TypeDecl.altsOf_some]
     split
     · rename_i hn
@@ -321,33 +306,28 @@ theorem fold_adt (T : TypeTable) (i : Nat) (args : List Ty) :
       rfl
     · simp [interpAlts, interpVariants]
 
-theorem decls_push (T : TypeTable) (d : TypeDecl) : ∃ R, A.decls (T.push d) = A.decls T ++ R := by
-  obtain ⟨R, e⟩ := TypeDecl.wired_push T.toList (TypeDecl.clip T.size d)
+theorem decls_push (T : TypeTable) (d : CheckedDecl) : ∃ R, A.decls (T.push d) = A.decls T ++ R := by
+  obtain ⟨R, e⟩ := TypeDecl.wired_push T.toList (TypeDecl.clip T.size d.decl)
   simp only [decls, TypeTable.toList_push, e, declsFrom_append]; exact declsFrom_prefix _ _
-/-- The memos `P` of the prelude and `M` of a table agree on the prelude's entries. -/
-theorem Memo.prelude_agree {T : TypeTable} (P : A.Memo []) (M : A.Memo T.toList) :
-    ∀ i, i < prelude.length → M.decls[i]? = P.decls[i]? :=
-  fun i hi => (M.prelude_prefix i hi).trans (P.prelude_prefix i hi).symm
 
-/-- The meaning of `t` read from the prelude's memo `P` and the table's memo `M`: `fold` (`foldBy_eq`). -/
-def foldBy {T : TypeTable} (P : A.Memo []) (M : A.Memo T.toList) (t : Ty) : α := A.interpBy P M.decls M.consts none t
+/-- The meaning of `t` read from the table's memo `M`: `fold` (`foldBy_eq`). -/
+def foldBy {T : TypeTable} (M : A.Memo T.toList) (t : Ty) : α := A.interpBy M.decls M.consts none t
 
-theorem foldBy_eq {T : TypeTable} (P : A.Memo []) (M : A.Memo T.toList) (t : Ty) : A.foldBy P M t = A.fold T t := by
-  rw [foldBy, interpBy_eq M.consts_ok (P.prelude_agree M), M.decls_eq]; rfl
-
+theorem foldBy_eq {T : TypeTable} (M : A.Memo T.toList) (t : Ty) : A.foldBy M t = A.fold T t := by
+  rw [foldBy, interpBy_eq M.consts_ok, M.decls_eq, fold, decls, TypeDecl.wired_of_prefix T.preludeFirst]
 
 theorem length_le_decls (T : TypeTable) : T.size ≤ (A.decls T).length := by
   rw [decls, length_declsFrom_nil]; exact T.length_le_wired
 
 /-- A pushed declaration changes the meaning of no type that names only earlier ones. -/
-theorem fold_push {T : TypeTable} (d : TypeDecl) {t : Ty} (ht : t.within T.size = true) :
+theorem fold_push {T : TypeTable} (d : CheckedDecl) {t : Ty} (ht : t.within T.size = true) :
     A.fold (T.push d) t = A.fold T t := by
-  obtain ⟨R, e⟩ := A.decls_push T d
+  obtain ⟨R, e⟩ := A.decls_push T d 
   simp only [fold, e]; exact interp_append R none t (Ty.within_mono (A.length_le_decls T) t ht)
 
-theorem foldAlts_push {T : TypeTable} (d : TypeDecl) {vs : List (Alt Ty)}
+theorem foldAlts_push {T : TypeTable} (d : CheckedDecl) {vs : List (Alt Ty)}
     (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) : A.foldAlts (T.push d) vs = A.foldAlts T vs := by
-  obtain ⟨R, e⟩ := A.decls_push T d
+  obtain ⟨R, e⟩ := A.decls_push T d 
   simp only [foldAlts, interpAlts, e]
   rw [interpVariants_append R none vs fun v hv f hf => Ty.within_mono (A.length_le_decls T) _ (h v hv f hf)]
 
@@ -378,23 +358,15 @@ namespace Ty
 
 variable (T : TypeTable)
 
-/-! Each Bool fold reads a prelude type from the prelude's memo (`structureFreePrelude` and the others), a closed
-value built once per run, and a declared type from the table's memo (`TypeTable.structureFree` and the others); it
-equals the fold (`isStructureFree_eq_fold` and the others). -/
-def comparablePrelude : comparableAlg.Memo [] := .of _ []
-def structureFreePrelude : structureFreeAlg.Memo [] := .of _ []
-def holdsFnPrelude : holdsFnAlg.Memo [] := .of _ []
-
-def comparable (t : Ty) : Bool := comparableAlg.foldBy comparablePrelude T.comparable t
-def comparables (ts : List Ty) : Bool :=
-  (comparableAlg.interpsBy comparablePrelude T.comparable.decls T.comparable.consts none ts).all _root_.id
-def isStructureFree (t : Ty) : Bool := structureFreeAlg.foldBy structureFreePrelude T.structureFree t
-def isStructureFrees (ts : List Ty) : Bool :=
-  (structureFreeAlg.interpsBy structureFreePrelude T.structureFree.decls T.structureFree.consts none ts).all _root_.id
-def isStructureFreeFields (fs : List (Field Ty)) : Bool := isStructureFrees T (fs.map Field.ty)
+/-! Each Bool fold reads a declared type from the table's memo (`TypeTable.structureFree` and the others) and equals
+the fold (`isStructureFree_eq_fold` and the others); a plural holds of each element. -/
+def comparable (t : Ty) : Bool := comparableAlg.foldBy T.comparable t
+def comparables (ts : List Ty) : Bool := ts.all (comparable T)
+def isStructureFree (t : Ty) : Bool := structureFreeAlg.foldBy T.structureFree t
+def isStructureFrees (ts : List Ty) : Bool := ts.all (isStructureFree T)
 def isStructureFreess (vs : List (Alt Ty)) : Bool := vs.all fun a => isStructureFrees T a.tys
-def holdsFn (t : Ty) : Bool := holdsFnAlg.foldBy holdsFnPrelude T.holdsFn t
-def holdsFns (ts : List Ty) : Bool := (holdsFnAlg.interpsBy holdsFnPrelude T.holdsFn.decls T.holdsFn.consts none ts).any _root_.id
+def holdsFn (t : Ty) : Bool := holdsFnAlg.foldBy T.holdsFn t
+def holdsFns (ts : List Ty) : Bool := ts.any (holdsFn T)
 def size (t : Ty) : Nat := sizeAlg.fold T t
 def sizes (ts : List Ty) : Nat := (sizeAlg.folds T ts).sum
 
@@ -404,22 +376,24 @@ namespace Ty
 
 variable {T}
 
-theorem comparable_eq_fold (t : Ty) : comparable T t = comparableAlg.fold T t := TyAlg.foldBy_eq _ _ t
-theorem isStructureFree_eq_fold (t : Ty) : isStructureFree T t = structureFreeAlg.fold T t := TyAlg.foldBy_eq _ _ t
-theorem holdsFn_eq_fold (t : Ty) : holdsFn T t = holdsFnAlg.fold T t := TyAlg.foldBy_eq _ _ t
-theorem isStructureFrees_eq_folds (ts : List Ty) :
-    isStructureFrees T ts = (structureFreeAlg.folds T ts).all _root_.id := by
-  rw [isStructureFrees, TyAlg.interpsBy_eq T.structureFree.consts_ok (structureFreePrelude.prelude_agree T.structureFree), T.structureFree.decls_eq]; rfl
+theorem comparable_eq_fold (t : Ty) : comparable T t = comparableAlg.fold T t := TyAlg.foldBy_eq _ t
+theorem isStructureFree_eq_fold (t : Ty) : isStructureFree T t = structureFreeAlg.fold T t := TyAlg.foldBy_eq _ t
+theorem holdsFn_eq_fold (t : Ty) : holdsFn T t = holdsFnAlg.fold T t := TyAlg.foldBy_eq _ t
+
 theorem isStructureFreess_eq_foldAlts (vs : List (Alt Ty)) :
     isStructureFreess T vs = structureFreeAlg.foldAlts T vs := by
   induction vs with
   | nil => rfl
   | cons a vs ih =>
-    simp only [isStructureFreess, List.all_cons] at ih ⊢
-    rw [ih, isStructureFrees_eq_folds]; rfl
+    show (isStructureFrees T a.tys && isStructureFreess T vs) =
+      ((TyAlg.interps structureFreeAlg (structureFreeAlg.decls T) none a.tys).all _root_.id && structureFreeAlg.foldAlts T vs)
+    rw [ih, TyAlg.interps_eq_map, List.all_map, isStructureFrees]
+    exact congrArg (· && _) (congrArg a.tys.all (funext isStructureFree_eq_fold))
+
 /-- A pushed declaration changes no variant list's structure-freedom whose fields name only earlier declarations. -/
-theorem isStructureFreess_push (d : TypeDecl) {vs : List (Alt Ty)}
-    (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) : isStructureFreess (T.push d) vs = isStructureFreess T vs := by
+theorem isStructureFreess_push (d : CheckedDecl) {vs : List (Alt Ty)}
+    (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) :
+    isStructureFreess (T.push d) vs = isStructureFreess T vs := by
   rw [isStructureFreess_eq_foldAlts, isStructureFreess_eq_foldAlts, structureFreeAlg.foldAlts_push d h]
 section
 variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
@@ -434,7 +408,8 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem comparable_list : comparable T (.list t) = comparable T t := rfl
 @[simp] theorem comparable_bag : comparable T (.bag t) = comparable T t := rfl
 @[simp] theorem comparable_table : comparable T (.table k v) = (comparable T k && comparable T v) := rfl
-@[simp] theorem comparable_tuple : comparable T (.tuple ts) = comparables T ts := rfl
+@[simp] theorem comparable_tuple : comparable T (.tuple ts) = comparables T ts := by
+  change (TyAlg.interpsBy _ _ _ _ ts).all _root_.id = _; rw [TyAlg.interpsBy_eq_map, List.all_map]; rfl
 @[simp] theorem comparable_fn : comparable T (.fn ps r) = false := rfl
 @[simp] theorem comparable_dsl : comparable T (.dsl d ts) = (d == .fresh) := rfl
 @[simp] theorem comparables_nil : comparables T [] = true := rfl
@@ -452,8 +427,10 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem isStructureFree_list : isStructureFree T (.list t) = isStructureFree T t := rfl
 @[simp] theorem isStructureFree_bag : isStructureFree T (.bag t) = isStructureFree T t := rfl
 @[simp] theorem isStructureFree_table : isStructureFree T (.table k v) = (isStructureFree T k && isStructureFree T v) := rfl
-@[simp] theorem isStructureFree_tuple : isStructureFree T (.tuple ts) = isStructureFrees T ts := rfl
-@[simp] theorem isStructureFree_fn : isStructureFree T (.fn ps r) = (isStructureFrees T ps && isStructureFree T r) := rfl
+@[simp] theorem isStructureFree_tuple : isStructureFree T (.tuple ts) = isStructureFrees T ts := by
+  change (TyAlg.interpsBy _ _ _ _ ts).all _root_.id = _; rw [TyAlg.interpsBy_eq_map, List.all_map]; rfl
+@[simp] theorem isStructureFree_fn : isStructureFree T (.fn ps r) = (isStructureFrees T ps && isStructureFree T r) := by
+  change ((TyAlg.interpsBy _ _ _ _ ps).all _root_.id && _) = _; rw [TyAlg.interpsBy_eq_map, List.all_map]; rfl
 @[simp] theorem isStructureFree_dsl : isStructureFree T (.dsl d ts) = (d == .fresh) := rfl
 @[simp] theorem isStructureFrees_nil : isStructureFrees T [] = true := rfl
 @[simp] theorem isStructureFrees_cons : isStructureFrees T (t :: ts) = (isStructureFree T t && isStructureFrees T ts) := rfl
@@ -473,7 +450,8 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem holdsFn_list : holdsFn T (.list t) = holdsFn T t := rfl
 @[simp] theorem holdsFn_bag : holdsFn T (.bag t) = holdsFn T t := rfl
 @[simp] theorem holdsFn_table : holdsFn T (.table k v) = (holdsFn T k || holdsFn T v) := rfl
-@[simp] theorem holdsFn_tuple : holdsFn T (.tuple ts) = holdsFns T ts := rfl
+@[simp] theorem holdsFn_tuple : holdsFn T (.tuple ts) = holdsFns T ts := by
+  change (TyAlg.interpsBy _ _ _ _ ts).any _root_.id = _; rw [TyAlg.interpsBy_eq_map, List.any_map]; rfl
 @[simp] theorem holdsFn_fn : holdsFn T (.fn ps r) = true := rfl
 @[simp] theorem holdsFn_dsl : holdsFn T (.dsl d ts) = false := rfl
 @[simp] theorem holdsFns_nil : holdsFns T [] = false := rfl
@@ -554,9 +532,6 @@ macro_rules | `(tactic| decreasing_trivial) => `(tactic| first
   | exact Nat.lt_of_lt_of_eq (Tazuna.Ir.Ty.size_lt_adt (List.get_mem _ _) ‹_›) Tazuna.Ir.Ty.size_adt
   | exact Nat.lt_of_lt_of_eq (Tazuna.Ir.Ty.size_lt_adt ‹_› ‹_›) Tazuna.Ir.Ty.size_adt
   | exact Tazuna.Ir.Ty.size_lt_dsl (List.mem_singleton_self _))
-
-theorem isStructureFreeFields_iff (fs : List (Field Ty)) :
-    isStructureFreeFields T fs = isStructureFrees T (fs.map Field.ty) := rfl
 
 theorem isStructureFrees_iff {ts : List Ty} : isStructureFrees T ts = true ↔ ∀ t ∈ ts, isStructureFree T t = true := by
   induction ts with

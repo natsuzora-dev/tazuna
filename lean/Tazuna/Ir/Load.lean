@@ -166,9 +166,6 @@ structure LoadContext where
   names : globals.names.Nodup
   qualified : ∀ x ∈ globals.names, qualifiedName x = true
   aligned : ∀ i (hi : i < n) (j : Fin i), (globals.get i hi).sigAt j = some (globals.get j (by omega)).sig
-  /-- Each declaration's key for type text, built once per run. -/
-  keys : Array DeclKey
-  keys_eq : keys = TypeText.declKeys types.toList
 
 /-- A global applied to type arguments. -/
 structure Applied where
@@ -691,14 +688,14 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
   let body := nameSites owner body0
   have hbody : body.All (Ty.Ok T gr) := ExprAt.all_relabelFrom _ 0 body0 hbody
   have hnames := nameSites_siteList owner body0
-  let raw := Content.ofExpr id c.keys body
+  let raw := Content.ofExpr id c.types.keys body
   let older (r : AnyVar st'.G) : Content.ContentTerm Empty := r.2.entry st'.content
   let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
   let written := body.siteList.zip body0.siteList
   have hwritten : body.siteList.length = body0.siteList.length := by
     simp [body, nameSites, ExprAt.siteList_relabelFrom]
   let f := fun s hs =>
-    let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id c.keys body s hs))
+    let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id c.types.keys body s hs))
     let at_ := (written.lookup s).get (lookup_zip_isSome hwritten hs)
     { s with digest := i.digest, label := i.label, place := ⟨file, at_.line, at_.col⟩ }
   have hbody := ExprAt.all_mapSitesIn body f hbody
@@ -1024,7 +1021,12 @@ def appendTypes (err : TypeFiled → String → LoadError) :
     let d : TypeDecl := { name := t.name, params := t.params, variants := vs }
     have hnames : vs.map (·.name) = t.variants.map (·.1) := by
       have := congrArg (List.map Prod.fst) hshape; simpa [List.map_map, Function.comp_def] using this
-    have hlist : (T.push d).toList = T.toList ++ [d] := by
+    have hdist : d.Distinct := by
+      refine ⟨by simpa [d, hnames] using hn, ?_, fun v hv => (hvs v hv).2⟩
+      have := congrArg (List.map (atomName ·)) hnames
+      simp only [List.map_map, Function.comp_def] at this
+      simpa [d, this] using ha
+    have hlist : (T.push ⟨d, hdist⟩).toList = T.toList ++ [d] := by
       have hb : d.namesBelow T.size = true :=
         TypeDecl.namesBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.1
       rw [TypeTable.toList_push]; simp [TypeDecl.clip, hb]
@@ -1034,27 +1036,20 @@ def appendTypes (err : TypeFiled → String → LoadError) :
       (List.mem_append.1 hd').imp id List.mem_singleton.1
     have hnd' : ((T.toList ++ [d]).map (·.name) ++ rest.map (·.name)).Nodup := by
       simpa [d, List.map_append, List.append_assoc] using hnd
-    have hT' : TableOk (T.push d) := by
-      refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [hlist]
+    have hT' : TableOk (T.push ⟨d, hdist⟩) := by
+      refine ⟨?_, ?_, ?_⟩ <;> rw [hlist]
       · intro d' hd' v hv f hf
         rcases hmem d' hd' with hd' | rfl
         · obtain ⟨h1, h2, h3, h5, h6, h7⟩ := hT.fields d' hd' v hv f hf
           exact ⟨Ty.within_mono (T.length_toList ▸ hlen) _ h1, h2, h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
         · obtain ⟨⟨h1, h2⟩, h3, h5, h6, h7⟩ := (hvs v hv).1 f hf
           exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
-      · intro d' hd'
-        rcases hmem d' hd' with hd' | rfl
-        · exact hT.distinct d' hd'
-        · refine ⟨by simpa [d, hnames] using hn, ?_, fun v hv => (hvs v hv).2⟩
-          have := congrArg (List.map (atomName ·)) hnames
-          simp only [List.map_map, Function.comp_def] at this
-          simpa [d, this] using ha
       · exact (List.nodup_append.1 hnd').1
       · intro d' hd'
         rcases hmem d' hd' with hd' | rfl
         · exact hT.named d' hd'
         · exact .inr (hnamed t List.mem_cons_self)
-    appendTypes err (T.push d) (user ++ [d]) hT' (by rw [hlist, hu, List.append_assoc]) rest
+    appendTypes err (T.push ⟨d, hdist⟩) (user ++ [d]) hT' (by rw [hlist, hu, List.append_assoc]) rest
       (fun t' ht' => hnamed t' (List.mem_cons_of_mem _ ht')) (by rw [hlist]; exact hnd')
 
 def userTypes (types : List TypeFiled) :
@@ -1415,7 +1410,7 @@ def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared
     exact hq g (hord.2 g hg)
   let c : LoadContext :=
     { n := n, types := T, globals := globals, names := hn, qualified := hqual,
-      aligned := globals.aligned_get haligned, keys := TypeText.declKeys T.toList, keys_eq := rfl }
+      aligned := globals.aligned_get haligned }
   unless (globals.find root).isSome do throw [.bug s!"root {root} is not defined"]
   checkGlobals T hT c rfl
   return ⟨T, hT, c, rfl, user.zip places, by rw [hu, List.map_fst_zip (by omega)]⟩
@@ -1449,7 +1444,7 @@ def loadRoot (rootTy : Ty) (p : Definitions) (root : String)
   let prog : Program pr.T rootTy :=
     { globals := st.G, defs := st.defs, names := st.names, root := v,
       declared := pr.declared, declaredIn := pr.declaredIn,
-      keys := pr.c.keys, keys_eq := pr.types ▸ pr.c.keys_eq, ok := st.ok, sites := st.sitesNodup rfl }
+      ok := st.ok, sites := st.sitesNodup rfl }
   return ⟨pr.T, prog⟩
 
 structure SpecLoad where
@@ -1461,7 +1456,7 @@ structure SpecLoad where
 def SpecLoad.program (s : SpecLoad) : Program s.pr.T (.fn [] Ty.spec) :=
   { globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root,
     declared := s.pr.declared, declaredIn := s.pr.declaredIn,
-    keys := s.pr.c.keys, keys_eq := s.pr.types ▸ s.pr.c.keys_eq, ok := s.st.ok, sites := s.st.sitesNodup rfl }
+    ok := s.st.ok, sites := s.st.sitesNodup rfl }
 
 def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
@@ -1481,7 +1476,6 @@ def withModel (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre
   { globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
     root := .here, declared := p.declared, declaredIn := p.declaredIn,
-    keys := p.keys, keys_eq := p.keys_eq,
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 

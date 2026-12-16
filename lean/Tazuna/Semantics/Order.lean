@@ -403,16 +403,14 @@ def Ty.erl : (t : Ty) → t.den0 T → ErlangTerm
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom "nil"
 termination_by t => t.size T
 
-/-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`, and the
-variants of each declared type it reaches have distinct atoms, as the table stores for each declaration when it enters
-(`TypeTable.atomsDistinct`; Gleam's naming rules give it, and loading checks it). -/
+/-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`; the variants
+of each declared type it reaches have distinct atoms, as every table holds of each declaration (`TypeTable.distinct`). -/
 def Ty.ordered (T : TypeTable) : Ty → Bool
   | .int | .str | .bool | .point _ | .id | .param _ | .span => true
   | .dsl k _ => k == .fresh
   | .list t | .bag t => Ty.ordered T t
   | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.ordered T t
-  | .adt i args => T.atomsDistinctAt i &&
-      (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.ordered T t
+  | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.ordered T t
   | .table k v => Ty.ordered T k && Ty.ordered T v
   | .fn .. => false
 termination_by t => t.size T
@@ -425,8 +423,8 @@ theorem Ty.ordered_adt {i : Nat} {args : List Ty} (h : Ty.ordered T (.adt i args
     ((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup ∧
       ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.ordered T t = true := by
   simp only [Ty.ordered] at h
-  simp only [Bool.and_eq_true, List.all_eq_true] at h
-  exact ⟨T.atoms_nodup h.1 args, fun a ha t ht => h.2 ⟨a, ha⟩ (List.mem_attach _ _) ⟨t, ht⟩ (List.mem_attach _ _)⟩
+  simp only [List.all_eq_true] at h
+  exact ⟨T.atoms_nodup i args, fun a ha t ht => h ⟨a, ha⟩ (List.mem_attach _ _) ⟨t, ht⟩ (List.mem_attach _ _)⟩
 
 def Ty.cmp (t : Ty) (x y : t.den0 T) : Ordering := compare (Ty.erl t x) (Ty.erl t y)
 

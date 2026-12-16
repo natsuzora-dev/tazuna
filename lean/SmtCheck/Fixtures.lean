@@ -18,7 +18,7 @@ def caseDecls : List Tazuna.Ir.TypeDecl :=
 
 /-- The fixtures' declaration table: the prelude, then `caseDecls`. -/
 abbrev T : Tazuna.Ir.TypeTable :=
-  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_append _ _)
+  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_append _ _) (by decide)
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
@@ -34,7 +34,7 @@ def recsE {Γ : List Ty} {d : Ty} (x : Expr T [] Γ (Ty.applyContext d)) : Expr 
 def svcLayout {T : TypeTable} (v : ServiceV T) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
   let lt := layoutTable v
-  let K := Layout.kindsOf (TypeText.declKeys (T.toList ++ [pendingDecl v])) v
+  let K := Layout.kindsOf lt.keys v
   Layout.addTys (stepSlots v b (heldColls v) (reachLits v ++ lits) (reachCaps v)) lt K
     ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter (Ty.sortable lt))
 

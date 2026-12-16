@@ -26,15 +26,15 @@ theorem Ty.holdsFn_adt_false {i : Nat} {args : List Ty} :
     Ty.holdsFn T (.adt i args) = false ↔ ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.holdsFn T t = false := by
   rw [Ty.holdsFn_adt]; simp only [Ty.holdsFn_eq_fold]; exact TyAlg.foldAlts_any (fun _ => rfl) _
 
-/-- In a checked table every declared type's variants are told apart, whatever its index and arguments. -/
-theorem TableOk.altsOk_at (hT : TableOk T) (i : Nat) (args : List Ty) :
+/-- Every declared type's variants are told apart, whatever its index and arguments. -/
+theorem TypeTable.altsOk_at (T : TypeTable) (i : Nat) (args : List Ty) :
     Ty.altsOk (labelIn T.toList) i (TypeDecl.altsAt T i args) = true := by
   cases hd : T.toList[i]? with
-  | some d => rw [TypeDecl.altsAt_of_mem _ (by rw [← Array.getElem?_toList]; exact hd)]; exact hT.altsOk hd args
+  | some d => rw [TypeDecl.altsAt_of_mem _ (by rw [← Array.getElem?_toList]; exact hd)]; exact T.altsOk hd args
   | none =>
     have hi : i ≠ PreludeTy.nil.index := by
       rintro rfl; rw [show PreludeTy.nil.index = 0 from rfl, T.nil] at hd; cases hd
-    simp [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, TypeDecl.wired_of_prefix T.preludeFirst, hd, Ty.altsOk, hi]
+    simp [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, hd, Ty.altsOk, hi]
 
 /-- In a checked table a field of a declared type applied at its arity to ground arguments is ground and names
 declarations at their arity. -/
@@ -111,8 +111,8 @@ theorem Ty.isStructureFree_of_isPlain : (t : Ty) → t.isPlain T = true → t.is
     simp [hk.1, hk.2, hv.1, hv.2]
   | .tuple ts, h => by
     simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h
-    exact ⟨Ty.isStructureFrees_iff.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).1,
-      Ty.holdsFns_false.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).2⟩
+    exact ⟨Ty.isStructureFree_tuple ▸ Ty.isStructureFrees_iff.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).1,
+      Ty.holdsFn_tuple ▸ Ty.holdsFns_false.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).2⟩
   | .adt i args, h => by
     simp only [Ty.isPlain_adt, List.all_eq_true] at h
     exact ⟨Ty.isStructureFree_adt_iff.2 fun a ha t ht => (Ty.isStructureFree_of_isPlain t (h a ha t ht)).1,
@@ -122,26 +122,25 @@ termination_by t => t.size T
 theorem Ty.embeddable_of_isPlain (hT : TableOk T) {t : Ty} (hw : t.isPlain T = true) (hp : t.paramsBelow 0 = true)
     (hd : t.declOk T.toList = true) : t.embeddable T = true :=
   Ty.embeddable_of_ground hT (Ty.isStructureFree_of_isPlain t hw).1 (Ty.isStructureFree_of_isPlain t hw).2 hp hd
-/-- In a checked table a plain type has the canonical order. -/
-theorem Ty.ordered_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true → t.ordered T = true
+/-- A plain type has the canonical order. -/
+theorem Ty.ordered_of_isPlain : (t : Ty) → t.isPlain T = true → t.ordered T = true
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ | .param _, _ => by simp [Ty.ordered]
   | .fn .., h | .dsl .., h => by simp [Ty.isPlain] at h
-  | .list t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain hT t h
-  | .bag t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain hT t h
+  | .list t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
+  | .bag t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
   | .table k v, h => by
     rw [Ty.isPlain, Bool.and_eq_true] at h
     rw [Ty.ordered]
-    simp [Ty.ordered_of_isPlain hT k h.1, Ty.ordered_of_isPlain hT v h.2]
+    simp [Ty.ordered_of_isPlain k h.1, Ty.ordered_of_isPlain v h.2]
   | .tuple ts, h => by
     simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h
     rw [Ty.ordered]
-    simpa [List.all_eq_true] using fun t ht => Ty.ordered_of_isPlain hT t (h t ht)
+    simpa [List.all_eq_true] using fun t ht => Ty.ordered_of_isPlain t (h t ht)
   | .adt i args, h => by
     simp only [Ty.isPlain_adt, List.all_eq_true] at h
     rw [Ty.ordered]
-    simp only [Bool.and_eq_true, List.all_eq_true]
-    refine ⟨hT.atomsDistinctAt i, fun ⟨a, ha⟩ _ ⟨t, ht⟩ _ => ?_⟩
-    exact Ty.ordered_of_isPlain hT t (h a ha t ht)
+    simp only [List.all_eq_true]
+    exact fun ⟨a, ha⟩ _ ⟨t, ht⟩ _ => Ty.ordered_of_isPlain t (h a ha t ht)
 termination_by t => t.size T
 
 theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?.isSome = true := by
@@ -173,7 +172,7 @@ theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true
   | .adt i args, h, hp, hd => by
     simp only [Ty.isPlain_adt, List.all_eq_true] at h
     have hg := hT.alts_ground hd hp
-    have halts := hT.altsOk_at i args
+    have halts := T.altsOk_at i args
     simp only [Ty.altsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq,
       beq_iff_eq] at halts
     obtain ⟨⟨⟨hnil, hn⟩, -⟩, hks⟩ := halts

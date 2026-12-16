@@ -1,4 +1,4 @@
-import Tazuna.Ir.Builtin
+import Tazuna.Ir.TyHead
 import Tazuna.Sha256
 
 /-! Type text, as content digests and order keys read a type: a declared type by its qualified name and its declaration's

@@ -1270,7 +1270,7 @@ theorem _root_.Tazuna.Ir.Site.code_exact {M : SolverModel} {L : Layout} {Γ : Li
 theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : Ty} (f : Closure T t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
+  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns (Ty.holdsFn_tuple ▸ f.source.hF)) h
 
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
     (xs : (Ty.tuple ps).den0 T) : Prop :=

@@ -127,20 +127,6 @@ structure CheckedSpec (T : TypeTable) where
   (`Program.tysIn`). -/
   within : ∀ v ∈ spec.services, v.TysWithin (·.within T.size = true)
 
-abbrev CheckedSpec.keys (c : CheckedSpec T) : Array DeclKey := c.program.keys
-
-/-- The declarations' keys of the table the layout of the service `v` reads: the spec's, then `pendingDecl v`'s. -/
-def CheckedSpec.layoutKeys {O N : Type} (c : CheckedSpec T) (v : ServiceIn T O N) : Array DeclKey :=
-  c.keys.push (TypeText.keyOf c.keys (pendingDecl v))
-
-theorem CheckedSpec.layoutKeys_eq {O N : Type} (c : CheckedSpec T) (v : ServiceIn T O N) :
-    c.layoutKeys v = TypeText.declKeys (T.toList ++ [pendingDecl v]) := by
-  rw [TypeText.declKeys_append_singleton, layoutKeys, keys, c.program.keys_eq]
-
-theorem CheckedSpec.layoutKeys_size {O N : Type} (c : CheckedSpec T) (v : ServiceIn T O N) :
-    (c.layoutKeys v).size = T.size + 1 := by
-  rw [c.layoutKeys_eq, TypeText.size_declKeys, List.length_append, List.length_singleton, T.length_toList]
-
 theorem CheckedSpec.tys (c : CheckedSpec T) : c.program.TysWithin := c.program.tysWithin
 abbrev CheckedSpec.P (c : CheckedSpec T) : List (AnySite T) := c.program.defs.sites
 
@@ -338,7 +324,7 @@ theorem wireOk_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPl
   intro t ht
   have hw := wireTys_isPlain h v hv t ht
   obtain ⟨-, -, ha, hp⟩ := wireTys_ok hQ v hv t ht
-  exact ⟨⟨Ty.encodes_of_isPlain hT t hw (hp rfl) ha, Ty.ordered_of_isPlain hT t hw⟩,
+  exact ⟨⟨Ty.encodes_of_isPlain hT t hw (hp rfl) ha, Ty.ordered_of_isPlain t hw⟩,
     comparable_of_embeddable t (Ty.embeddable_of_isPlain hT hw (hp rfl) ha)⟩
 
 theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}

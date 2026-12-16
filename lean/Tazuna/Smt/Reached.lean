@@ -192,11 +192,11 @@ theorem within_stepRel {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v 
       · subst h; exact hs
     · subst h; exact hs
 
-theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) →
-    (y : Ty.alts T (shs.map PendingShape.alt)) → ∃ sh ∈ shs,
+theorem pendingOf_shape {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) →
+    (y : Ty.alts T (pendingAlts k shs)) → ∃ sh ∈ shs,
       (pendingOf shs id y).request.result = sh.result ∧ (pendingOf shs id y).request.rejection = sh.rejection
-  | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self .., rfl, rfl⟩
-  | _ :: shs, id, .inr y =>
+  | _, sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self .., rfl, rfl⟩
+  | _, _ :: shs, id, .inr y =>
     let ⟨sh, h, ho, hr⟩ := pendingOf_shape shs id y
     ⟨sh, List.mem_cons_of_mem _ h, ho, hr⟩
 
@@ -284,7 +284,7 @@ theorem embedAltsMem_of_fits {n : Option Nat} (d : Nat) : (k : Nat) → (vs : Li
   | _, [], _, y, _, _, _ => nomatch y
   | k, a :: vs, h, .inl x, f, hf, hy => by
     have ha : (Ty.tuple a.tys).isStructureFree T = true := by
-      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact h.1
+      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact Ty.isStructureFree_tuple ▸ h.1
     rw [Ty.upAlts_inl a vs h ha x]
     simp only [embedAltsMem, Option.isSome_map]
     exact embedsMem_of_fits a.tys ha x _ (hf a List.mem_cons_self) hy

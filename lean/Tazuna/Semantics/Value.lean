@@ -387,6 +387,8 @@ end
 
 def Ty.ofBool (b : Bool) : Ty.bool.den T := b
 
+/-- A `Bool` carrier value read as a `Bool`: the term is the value itself, but its type is `Bool`, so `==`, `if` and
+Bool lemmas elaborate on it, which they do not on `Ty.bool.den T` (instances are found up to reducible unfolding only). -/
 def Ty.toBool (b : Bool) : Bool := b
 
 theorem bagBeq_perm {α : Type} (f : α → α → Bool) {xs xs' ys ys' : List α} (hx : xs.Perm xs') (hy : ys.Perm ys') :

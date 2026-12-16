@@ -317,8 +317,8 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-/-- A user declaration's index as a numeral, for `omega` against the prelude's fixed indices. -/
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 17 ≤ i := h
+/-- The prelude's size as a numeral, for `omega` against the prelude's fixed indices. -/
+theorem prelude_length : prelude.length = 17 := rfl
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel

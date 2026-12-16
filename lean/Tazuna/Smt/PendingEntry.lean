@@ -13,15 +13,15 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
     (y : (pendingEntry T).den (layoutTable v)) (w : Val) :
     RelV (T := layoutTable v) L (pendingEntry T) y w ↔
       ∃ dd n, L.find? (pendingEntry T) = some (dd, n) ∧
-        RelAlts (T := T) L dd 0 (lf.shapes.map PendingShape.alt) (lf.entry y) w := by
+        RelAlts (T := T) L dd 0 (pendingAlts 0 lf.shapes) (lf.entry y) w := by
   have hsf := lf.structureFree_spec
-  have hw : ∀ a ∈ lf.shapes.map PendingShape.alt, ∀ u ∈ a.tys, u.within T.size = true := by
+  have hw : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ u ∈ a.tys, u.within T.size = true := by
     intro a ha u hu
     obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
     exact lf.fields_within a ha f hf
-  have hsf' : Ty.isStructureFreess (layoutTable v) (lf.shapes.map PendingShape.alt) = true := by
+  have hsf' : Ty.isStructureFreess (layoutTable v) (pendingAlts 0 lf.shapes) = true := by
     rw [Ty.isStructureFreess_push (pendingDecl v) lf.fields_within]; exact hsf
-  have e : (pendingEntry T).den (layoutTable v) = (Ty.semAltsWith Dsl.base T (lf.shapes.map PendingShape.alt)).1 :=
+  have e : (pendingEntry T).den (layoutTable v) = (Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes)).1 :=
     congrArg Sigma.fst (lf.sem_eq.trans (Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hsf))
   have hy : Adt.toAlts (i := T.size) (args := []) y =
       cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val (layoutTable v)) (layoutTable v) vs).1) lf.altsAt.symm)
@@ -166,7 +166,7 @@ variable {e : Ty} {L : Layout}
 
 theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape T e)) → (k j : Nat) → {sh : PendingShape T e} →
     (h : shs[j]? = some sh) → (fx : Ty.dens T sh.fields) → {vals : List Val} → RelVs L sh.fields fx vals →
-    RelAlts L d k (shs.map PendingShape.alt) (pendingInj shs j h fx) (.ctor d (k + j) vals)
+    RelAlts L d k (pendingAlts k shs) (pendingInj shs j h fx) (.ctor d (k + j) vals)
   | s :: _, k, 0, sh, h, fx, vals, hr => by
     obtain rfl : s = sh := Option.some.inj h
     exact ⟨vals, rfl, hr⟩

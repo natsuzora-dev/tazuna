@@ -266,11 +266,11 @@ theorem step_outsWait [Runnable v] (s : State v) (x : Input v) :
 
 end Step
 
-theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) →
-    (x : Ty.alts T (shs.map PendingShape.alt)) →
+theorem pendingOf_shape {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) →
+    (x : Ty.alts T (pendingAlts k shs)) →
     ∃ sh ∈ shs, sh.external = (pendingOf shs id x).external ∧ sh.name = (pendingOf shs id x).request.name
-  | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self, rfl, rfl⟩
-  | _ :: shs, id, .inr y => by
+  | _, sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self, rfl, rfl⟩
+  | _, _ :: shs, id, .inr y => by
     obtain ⟨sh, hm, h⟩ := pendingOf_shape shs id y
     exact ⟨sh, List.mem_cons_of_mem _ hm, h⟩
 

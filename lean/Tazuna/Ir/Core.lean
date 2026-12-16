@@ -451,9 +451,6 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   root : Var globals rootTy
   declared : List (TypeDecl × SpecPlace)
   declaredIn : T.toList = prelude ++ declared.map (·.1)
-  /-- Each declaration's key for type text, built once per run. -/
-  keys : Array DeclKey
-  keys_eq : keys = TypeText.declKeys T.toList
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup
 

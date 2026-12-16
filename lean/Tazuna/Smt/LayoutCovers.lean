@@ -568,7 +568,7 @@ theorem site_within (c : CheckedSpec T) {s : AnySite T} (hs : s ∈ c.P) :
 
 /-- Restriction of `Avail` to the table before a push, for a type within it: the two tables sort it alike
 (`Ty.sorted_push`) and the layout's holding restricts (`Layout.Has_pull`). -/
-theorem Avail.pull {tb : Nat} {L : Layout} (d : TypeDecl) {u : Ty} (h : Avail tb L (T.push d) u)
+theorem Avail.pull {tb : Nat} {L : Layout} (d : CheckedDecl) {u : Ty} (h : Avail tb L (T.push d) u)
     (hw : u.within T.size = true) : Avail tb L T u :=
   ⟨h.within, fun hs => Layout.Has_pull d (h.has ((Ty.sorted_push d u hw).trans hs))⟩
 
@@ -701,7 +701,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {b
   exact AnySite.code_ofService c hv _ (sites_spec c hv _ hs) hs hr (ExprAt.uses_closed nested_tys hsr)
     (ExprAt.uses_closed nested_sites hsr)
     (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 hsr, hx⟩))
-    (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.hΓ) σ).1 hσ)
+    (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ (Ty.isStructureFree_tuple ▸ s.hΓ)) σ).1 hσ)
 
 theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec T) {v : ServiceV T} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)

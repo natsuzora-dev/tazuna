@@ -205,7 +205,7 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) 
     have hps : (Ty.tuple [Ty.commandContext v.data v.caller (v.commands.get k).payload]).isStructureFree T = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (Ok_fn.1 hf _ (oks_free _ (by
-      simp [Ty.commandContext, Alt.tys, hin, hq.data, hq.caller]; have := hUser.ge; omega) _)) hdec
+      simp [Ty.commandContext, Alt.tys, hin, hq.data, hq.caller]; have := prelude_length; unfold UserDecl at hUser; omega) _)) hdec
   · cases hns
 
 theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)

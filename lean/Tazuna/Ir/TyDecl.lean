@@ -134,7 +134,7 @@ theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h :
   simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq] at h
   intro a hm u hu
   rw [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn] at hm
-  cases hd : (TypeDecl.wired T.toList)[i]? with
+  cases hd : T.toList[i]? with
   | none => rw [hd] at hm; cases hm
   | some d =>
     rw [hd, TypeDecl.altsOf_some] at hm

@@ -12,16 +12,11 @@ def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
     f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.requestsOk = true ∧
       f.ty.declOk T = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
 
-def TypeDecl.Distinct (d : TypeDecl) : Prop :=
-  (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
-    ∀ v ∈ d.variants, (labelKeys v.labels).Nodup
-
 /-- What loading checks of a spec's table beyond what every table holds (`TypeTable`): each field type is well formed,
-each declaration's variants and labels are distinct, and a type's text names its declaration: the names are distinct,
-and each but the prelude's is a qualified Gleam name neither built in nor owned by tazuna. -/
+and a type's text names its declaration: the names are distinct, and each but the prelude's is a qualified Gleam name
+neither built in nor owned by tazuna. -/
 structure TableOk (T : TypeTable) : Prop where
   fields : ∀ d ∈ T.toList, d.FieldsOk T.toList
-  distinct : ∀ d ∈ T.toList, d.Distinct
   names : (T.toList.map (·.name)).Nodup
   named : ∀ d ∈ T.toList, d ∈ prelude ∨
     (Elab.qualifiedName d.name = true ∧ Elab.ownedByTazuna d.name = false ∧ Elab.builtinName d.name = false)
@@ -30,10 +25,8 @@ theorem prelude_table : TableOk TypeTable.ofPrelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
       f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.requestsOk &&
         (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree))))) = true := by decide
-  have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
-      d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
-  simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
-  exact ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, by decide, fun d hd => .inl hd⟩
+  simp only [List.all_eq_true, Bool.and_eq_true] at h
+  exact ⟨h, by decide, fun d hd => .inl hd⟩
 
 theorem TypeTable.nil (T : TypeTable) : T.toList[0]? = some PreludeTy.nil.decl := by
   obtain ⟨R, e⟩ := T.preludeFirst
@@ -43,15 +36,6 @@ theorem TypeTable.nil (T : TypeTable) : T.toList[0]? = some PreludeTy.nil.decl :
 theorem TypeTable.index_lt {T : TypeTable} {name : String} {i : Nat} (h : T.index name = some i) : i < T.size := by
   rw [T.index_eq] at h
   exact T.length_toList ▸ (List.findIdx?_eq_some_iff_getElem.1 h).1
-
-/-- Loading checks each declaration's atoms, so the flag the table stores of each is set. -/
-theorem TableOk.atomsDistinctAt {T : TypeTable} (hT : TableOk T) (i : Nat) : T.atomsDistinctAt i = true := by
-  unfold TypeTable.atomsDistinctAt
-  split
-  · rename_i hi
-    simp only [T.atomsDistinct_eq, Array.getElem_map, TypeDecl.atomsDistinct, decide_eq_true_eq]
-    exact (hT.distinct _ (Array.getElem_mem_toList hi)).2.1
-  · rfl
 
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
     p.ty.requestsOk = true ∧ p.ty.declOk prelude = true := by
@@ -285,11 +269,11 @@ theorem opaqueTy_paramsBelow {m : Nat} {name : String} {args : List Ty} {t : Ty}
       simpa [Ty.paramsBelow] using ha
     · cases hm
 
-theorem TableOk.altsOk {T : TypeTable} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T.toList[i]? = some d)
+theorem TypeTable.altsOk (T : TypeTable) {i : Nat} {d : TypeDecl} (hd : T.toList[i]? = some d)
     (args : List Ty) : Ty.altsOk (labelIn T.toList) i (d.alts args) = true := by
   rw [TypeDecl.alts, Ty.altsOk_shape (Ty.instss_shape args d.variants)]
   have hm := List.mem_of_getElem? hd
-  obtain ⟨hn, ha, hk⟩ := hT.distinct d hm
+  obtain ⟨hn, ha, hk⟩ := T.distinct d hm
   simp only [Ty.altsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Option.all_eq_true]
   refine ⟨⟨⟨?_, hn⟩, ha⟩, fun v hv => ⟨hk v hv, fun l hl x hx => ?_⟩⟩
   · by_cases hi : i = PreludeTy.nil.index

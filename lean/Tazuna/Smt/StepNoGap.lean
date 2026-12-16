@@ -873,7 +873,7 @@ theorem avail_stepTy {t : Ty} (ht : t ∈ stepTys v) (hw : t.within T.size = tru
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail tb L T t) (hs : t.sorted T = true) : Got tb L T t := ⟨h hs, hs, h.within⟩
 
 /-- A layout fact under the table with a pushed declaration holds under the table before it. -/
-theorem Got.pull {L : Layout} {d : TypeDecl} {t : Ty} (h : Got tb L (T.push d) t) : Got tb L T t :=
+theorem Got.pull {L : Layout} {d : CheckedDecl} {t : Ty} (h : Got tb L (T.push d) t) : Got tb L T t :=
   ⟨Layout.Has_pull d h.has, Ty.sorted_pull d t h.sorted, h.within⟩
 
 theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService ks v bnd).find? t = some x) :
@@ -1250,9 +1250,9 @@ theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
 no question recomputes them), the layout table, and that its types are within the spec's table. -/
 def LayoutFacts.ofService : LayoutFacts v :=
   let shs := Ir.shapes v
-  let d := pendingDeclOf v.name shs
+  let d : CheckedDecl := ⟨pendingDeclOf v.name shs, pendingDeclOf_distinct _ _⟩
   have hs : shs = Ir.shapes v := rfl
-  have hd : T.push d = layoutTable v := by rw [layoutTable, pendingDecl, ← hs]
+  have hd : T.push d = layoutTable v := rfl
   { shapes := shs, shapes_eq := hs, table := T.push d, table_eq := hd,
     tys := (c.within v hv).decl, shapesWithin := fun _ hsh => shape_within hv (hs ▸ hsh) }
 
@@ -1546,11 +1546,10 @@ theorem entry_ofService (lf : LayoutFacts v) : Got (T.size + 1) (Layout.ofServic
 
 theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} (hsh : sh ∈ lf.shapes) :
     ResponseOk (T.size + 1) (Layout.ofService ks v bnd) c.P v.declared c.program.defs.handles sh := by
-  have hf : ∀ t ∈ sh.alt.tys, Got (T.size + 1) (Layout.ofService ks v bnd) T t := fun t ht =>
-    (got_adt (entry_ofService (ks := ks) (bnd := bnd) hv lf) sh.alt
-      (by rw [lf.altsAt]; exact List.mem_map_of_mem hsh) t ht).pull
-  simp only [PendingShape.alt, Fields.positional, List.map_cons, List.map_nil, Alt.tys, PendingShape.fields,
-    ExternalShape.fields] at hf
+  obtain ⟨a, ha, hat⟩ := exists_pendingAlts (k := 0) hsh
+  have hf : ∀ t ∈ sh.fields, Got (T.size + 1) (Layout.ofService ks v bnd) T t := fun t ht =>
+    (got_adt (entry_ofService (ks := ks) (bnd := bnd) hv lf) a (by rw [lf.altsAt]; exact ha) t (by rw [hat]; exact ht)).pull
+  simp only [PendingShape.fields, ExternalShape.fields] at hf
   have hs := lf.mem_shapes hsh
   have hin := shapes_inSites (c.checked v hv).reach hs
   obtain ⟨r, hr, hr1⟩ := shapes_root hs

@@ -130,7 +130,7 @@ end
 pushed declaration's index is not one such a type names). Restriction: a predicate that asks something of every
 variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
 section push
-variable (d : TypeDecl)
+variable (d : CheckedDecl)
 
 theorem Ty.sorted_push : (t : Ty) → t.within T.size = true → Ty.sorted (T.push d) t = Ty.sorted T t
   | .tuple ts, h => by
@@ -286,7 +286,7 @@ theorem comparable_of_isKeyable : (t : Ty) → t.isKeyable T = true → t.compar
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .tuple ts, h => by
     simp only [Ty.isKeyable_tuple, List.all_eq_true] at h
-    exact Ty.comparables_iff.2 fun t ht => comparable_of_isKeyable t (h t ht)
+    exact Ty.comparable_tuple ▸ Ty.comparables_iff.2 fun t ht => comparable_of_isKeyable t (h t ht)
   | .adt i args, h => by
     simp only [Ty.isKeyable_adt, List.all_eq_true] at h
     exact Ty.comparable_adt_iff.2 fun a ha t ht => comparable_of_isKeyable t (h a ha t ht)
@@ -303,7 +303,7 @@ theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted T = true → t.isStructu
     simp [Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
   | .tuple ts, h, hd => by
     simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h hd
-    exact Ty.comparables_iff.2 fun t ht => Ty.comparable_of_sorted t (h t ht) (hd t ht)
+    exact Ty.comparable_tuple ▸ Ty.comparables_iff.2 fun t ht => Ty.comparable_of_sorted t (h t ht) (hd t ht)
   | .adt i args, h, hd => by
     simp only [Ty.sorted_adt, List.all_eq_true] at h
     have hd := Ty.isStructureFree_adt_iff.1 hd
@@ -339,7 +339,7 @@ theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true �
     Ty.isStructureFrees_iff]
   exact ⟨fun h t ht => ⟨h.1 t ht, h.2 t ht⟩, fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩⟩
 
-theorem Ty.embeddable_push (d : TypeDecl) {t : Ty} (h : t.within T.size = true) :
+theorem Ty.embeddable_push (d : CheckedDecl) {t : Ty} (h : t.within T.size = true) :
     Ty.embeddable (T.push d) t = Ty.embeddable T t := by
   rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d t h, Ty.isStructureFree_eq_fold, Ty.isStructureFree_eq_fold,
     Ty.structureFreeAlg.fold_push d h]

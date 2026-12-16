@@ -17,7 +17,7 @@ abbrev layoutTable (v : ServiceV T) : TypeTable := T.push (pendingDecl v)
 spec: the request shapes, computed once (`shapes_eq`), the table itself, and the facts by which the layout table reads each type a step
 names as the spec's table does (every such type is within `T`: `tys` for the service's declared types, `shapesWithin`
 for each request shape's fields and response; then the push lemmas apply) and its pending entry type
-(`pendingEntry T`) as the semantics' variants `Ty.alts T ((shapes v).map PendingShape.alt)`. -/
+(`pendingEntry T`) as the semantics' variants `Ty.alts T (pendingAlts 0 (shapes v))`. -/
 structure LayoutFacts (v : ServiceV T) where
   shapes : List (PendingShape T v.event)
   shapes_eq : shapes = Ir.shapes v
@@ -75,24 +75,26 @@ theorem query_within {x : QueryV T v.data v.caller}
   cases dcl <;> simp only [DeclaredV.query?, reduceCtorEq, Option.some.injEq] at he
   subst he; exact h.1
 
-theorem fields_within : ∀ a ∈ lf.shapes.map PendingShape.alt, ∀ f ∈ a.fields, f.ty.within T.size = true := by
+theorem fields_within : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ f ∈ a.fields, f.ty.within T.size = true := by
   intro a ha f hf
-  obtain ⟨sh, hsh, rfl⟩ := List.mem_map.1 ha
-  simp only [PendingShape.alt, Fields.positional, List.mem_map] at hf
+  obtain ⟨sh, hsh, e⟩ := mem_pendingAlts ha
+  rw [e] at hf
+  simp only [Fields.positional, List.mem_map] at hf
   obtain ⟨t, ht, rfl⟩ := hf
   exact (lf.shapesWithin sh hsh).1 t ht
 
-theorem structureFree_spec : Ty.isStructureFreess T (lf.shapes.map PendingShape.alt) = true := by
-  suffices ∀ shs : List (PendingShape T v.event), Ty.isStructureFreess T (shs.map PendingShape.alt) = true from this _
-  intro shs; induction shs with
+theorem structureFree_spec : Ty.isStructureFreess T (pendingAlts 0 lf.shapes) = true := by
+  suffices ∀ (k : Nat) (shs : List (PendingShape T v.event)), Ty.isStructureFreess T (pendingAlts k shs) = true from
+    this 0 _
+  intro k shs; induction shs generalizing k with
   | nil => rfl
   | cons sh shs ih =>
     have h := sh.hStructureFree
     simp only [Ty.isStructureFree_tuple] at h
-    simp [ih, PendingShape.alt, Fields.positional, Function.comp_def, h]
+    simp [ih, pendingAlts, Fields.positional, Function.comp_def, h, Alt.tys]
 
-theorem altsAt : TypeDecl.altsAt (layoutTable v) T.size [] = lf.shapes.map PendingShape.alt := by
-  have hn : (pendingDecl v).namesBelow T.size = true := by
+theorem altsAt : TypeDecl.altsAt (layoutTable v) T.size [] = pendingAlts 0 lf.shapes := by
+  have hn : (pendingDecl v).decl.namesBelow T.size = true := by
     simp only [TypeDecl.namesBelow, List.all_eq_true]
     intro a ha f hf
     exact lf.fields_within a (by simpa [pendingDecl, pendingDeclOf, lf.shapes_eq] using ha) f hf
@@ -104,32 +106,31 @@ include lf in
 theorem mem_pendingTys {a : Alt Ty} (ha : a ∈ TypeDecl.altsAt (layoutTable v) T.size []) {t : Ty} (ht : t ∈ a.tys) :
     t ∈ pendingTys v := by
   rw [lf.altsAt] at ha
-  obtain ⟨sh, hsh, rfl⟩ := List.mem_map.1 ha
-  simp only [PendingShape.alt, Fields.positional, Alt.tys, List.map_map, List.mem_map] at ht
-  obtain ⟨u, hu, rfl⟩ := ht
-  exact List.mem_flatMap.2 ⟨sh, lf.shapes_eq ▸ hsh, hu⟩
+  obtain ⟨sh, hsh, e⟩ := mem_pendingAlts_tys ha
+  rw [e] at ht
+  exact List.mem_flatMap.2 ⟨sh, lf.shapes_eq ▸ hsh, ht⟩
 
 /-- The layout's pending entry type means the semantics' pending variants. -/
-theorem sem_eq : (pendingEntry T).sem (layoutTable v) = Ty.semAltsWith (Dsl.val T) T (lf.shapes.map PendingShape.alt) := by
+theorem sem_eq : (pendingEntry T).sem (layoutTable v) = Ty.semAltsWith (Dsl.val T) T (pendingAlts 0 lf.shapes) := by
   have hT := lf.structureFree_spec
-  have hfold : Ty.semAltsWith Dsl.base (layoutTable v) (lf.shapes.map PendingShape.alt) =
-      Ty.semAltsWith Dsl.base T (lf.shapes.map PendingShape.alt) :=
+  have hfold : Ty.semAltsWith Dsl.base (layoutTable v) (pendingAlts 0 lf.shapes) =
+      Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes) :=
     congrFun (Ty.semAlg.foldAlts_push (pendingDecl v) lf.fields_within) Dsl.base
-  have hT' : Ty.isStructureFreess (layoutTable v) (lf.shapes.map PendingShape.alt) = true := by
+  have hT' : Ty.isStructureFreess (layoutTable v) (pendingAlts 0 lf.shapes) = true := by
     rw [Ty.isStructureFreess_push (pendingDecl v) lf.fields_within]; exact hT
   rw [Ty.sem, pendingEntry, Ty.semWith_adt, lf.altsAt,
     Ty.semAltsWith_isStructureFree (D := Dsl.val (layoutTable v)) (fun _ => rfl) _ hT', hfold,
     Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hT]
 
 /-- A pending entry the layout reads, as the semantics' variants. -/
-def entry (x : (pendingEntry T).den (layoutTable v)) : Ty.alts T (lf.shapes.map PendingShape.alt) :=
+def entry (x : (pendingEntry T).den (layoutTable v)) : Ty.alts T (pendingAlts 0 lf.shapes) :=
   cast (congrArg (·.1) lf.sem_eq) x
 
 /-- The semantics' variants as a pending entry the layout reads. -/
-def unentry (x : Ty.alts T (lf.shapes.map PendingShape.alt)) : (pendingEntry T).den (layoutTable v) :=
+def unentry (x : Ty.alts T (pendingAlts 0 lf.shapes)) : (pendingEntry T).den (layoutTable v) :=
   cast (congrArg (·.1) lf.sem_eq).symm x
 
-@[simp] theorem entry_unentry (x : Ty.alts T (lf.shapes.map PendingShape.alt)) : lf.entry (lf.unentry x) = x := by
+@[simp] theorem entry_unentry (x : Ty.alts T (pendingAlts 0 lf.shapes)) : lf.entry (lf.unentry x) = x := by
   simp [entry, unentry]
 
 end LayoutFacts

@@ -25,10 +25,10 @@ theorem shape_reach {P : List (AnySite T)} (hv : v.Reach P) {sh : PendingShape T
   rw [e]
   exact hin.2 s hs
 
-theorem pendingOf_reach {P : List (AnySite T)} (hv : v.Reach P) : (shs : List (PendingShape T v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
-    (id : Nat) → (x : Ty.alts T (shs.map PendingShape.alt)) → (RequestV.external (pendingOf shs id x).request).Reach P
-  | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
-  | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
+theorem pendingOf_reach {P : List (AnySite T)} (hv : v.Reach P) : {k : Nat} → (shs : List (PendingShape T v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
+    (id : Nat) → (x : Ty.alts T (pendingAlts k shs)) → (RequestV.external (pendingOf shs id x).request).Reach P
+  | _, sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
+  | _, _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {coded : StateCoded L v}
 
@@ -41,7 +41,7 @@ theorem decode_inv {lf : LayoutFacts v} {P : List (AnySite T)} (hv : v.Reach P) 
     exact pendingOf_reach hv _ (fun _ h => lf.mem_shapes h) id _
   · replace hp := htbl.mem_iff.2 hp
     obtain ⟨⟨id, x⟩, -, rfl⟩ := List.mem_map.1 hp
-    have key : ∀ shs : List (PendingShape T v.event), shs = shapes v → ∀ y : Ty.alts T (shs.map PendingShape.alt),
+    have key : ∀ shs : List (PendingShape T v.event), shs = shapes v → ∀ y : Ty.alts T (pendingAlts 0 shs),
         AtShapes (shapes v) (pendingOf shs id y) := by
       rintro _ rfl y; exact ⟨y, congrArg (fun n => pendingOf (shapes v) n y) (pendingOf_id (shapes v) id y)⟩
     exact key _ lf.shapes_eq _

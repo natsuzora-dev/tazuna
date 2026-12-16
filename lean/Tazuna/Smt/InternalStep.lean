@@ -66,12 +66,12 @@ theorem up_nil (h : Ty.nil.isStructureFree T = true) :
 theorem up_okNil {j : Ty} (h : (Ty.result Ty.nil j).isStructureFree T = true) :
     Ty.up (T := T) _ h (Step.okNil : (Ty.result Ty.nil j).den0 T) =
       Adt.ofAlts (D := Dsl.val T) (i := 1) (args := [Ty.nil, j])
-        (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up Ty.nil rfl (.inl ()), ())) := by
+        (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
   refine (Ty.upAlts_inl _ _ _ (by simp [Ty.instFields, Ty.inst, Ty.nil]) _).trans ?_
   show Sum.inl _ = Sum.inl _
-  exact congrArg _ (Ty.up_tuple _ _ _ rfl rfl _)
+  exact congrArg _ (Ty.up_tuple _ _ _ (by simp [Ty.inst, Ty.nil, Alt.tys]) (by simp [Ty.instFields]) _)
 
 theorem up_err {j : Ty} (h : (Ty.result Ty.nil j).isStructureFree T = true) (hj : j.isStructureFree T = true) (y : j.den0 T) :
     Ty.up (T := T) _ h (.inr (.inl (y, ())) : (Ty.result Ty.nil j).den0 T) =
@@ -195,10 +195,10 @@ theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (
     exact (rel_ofSorted? (T := T) h19 _).2 (by simp only [Found.term, Term.ofFound, Term.denote_share, Term.denote, hokf, toBool_bool, Term.denote_cast, Term.denotes_eq_map]; exact herr)
   have hacA : dc.ok.denote M = .bool true → Smt.Rel M L _ (Ty.up _ hrn Step.okNil) ac := fun hokt => by
     have hnil := ctorOf_rel (T := T) (L := L) (M := M) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
-    rw [← up_nil rfl] at hnil
+    rw [← up_nil (by simp [Ty.nil, Alt.tys])] at hnil
     erw [Found.denote_term] at hnil
     have hokn := ctorOf_rel (L := L) (M := M) ⟨0, by simp⟩ _ _ h17
-      (Ty.up Ty.nil rfl (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
+      (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
     erw [← up_okNil hrn] at hokn
     erw [Found.denote_term] at hokn
     exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, Term.ofFound, Term.denote_share, Term.denote, hokt, toBool_bool, Term.denote_cast, Term.denotes_eq_map]; exact hokn)

@@ -86,8 +86,6 @@ structure PendingShape (T : TypeTable) (e : Ty) extends ExternalShape T e where
 
 def PendingShape.fields {e : Ty} (sh : PendingShape T e) : List Ty := .tuple sh.ks :: sh.toExternalShape.fields
 
-def PendingShape.alt {e : Ty} (sh : PendingShape T e) : Alt Ty := ⟨sh.name, Fields.positional sh.fields⟩
-
 theorem PendingShape.hStructureFree {e : Ty} (sh : PendingShape T e) : (Ty.tuple sh.fields).isStructureFree T = true := by
   have h1 := sh.hks; have h2 := sh.hfields
   simp only [PendingShape.fields, ExternalShape.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons,
@@ -148,17 +146,70 @@ def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
 theorem allShapes_of_mem {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 
+/-- The pending declaration's variants from index `k` on: one per request shape, its fields the shape's, named by its
+index and handle (`indexedName`), so that the names and atoms are distinct as every declaration's are
+(`TypeDecl.Distinct`). The semantics reads a pending entry as a value of these variants (`pendingOf`), the SMT layout as
+a constructor of the same index. -/
+def pendingAlts {e : Ty} (k : Nat) : List (PendingShape T e) → List (Alt Ty)
+  | [] => []
+  | sh :: shs => ⟨indexedName k sh.name, Fields.positional sh.fields⟩ :: pendingAlts (k + 1) shs
+
 /-- The pending-request type of the service named `name` with the request shapes `shs`. -/
 def pendingDeclOf {e : Ty} (name : String) (shs : List (PendingShape T e)) : TypeDecl :=
-  { name := s!"{name}.PendingEntry", params := [], variants := shs.map PendingShape.alt }
+  { name := s!"{name}.PendingEntry", params := [], variants := pendingAlts 0 shs }
+
+section
+variable {e : Ty}
+
+theorem pendingAlts_eq (k : Nat) (shs : List (PendingShape T e)) :
+    pendingAlts k shs = shs.mapIdx fun i sh => ⟨indexedName (k + i) sh.name, Fields.positional sh.fields⟩ := by
+  induction shs generalizing k with
+  | nil => rfl
+  | cons sh shs ih => simp only [pendingAlts, ih, List.mapIdx_cons, Nat.add_zero]; congr 2; funext i sh; congr 2; omega
+
+theorem mem_pendingAlts {k : Nat} {shs : List (PendingShape T e)} {a : Alt Ty} (h : a ∈ pendingAlts k shs) :
+    ∃ sh ∈ shs, a = ⟨a.name, Fields.positional sh.fields⟩ := by
+  rw [pendingAlts_eq] at h
+  obtain ⟨_, sh, hsh, rfl⟩ := mem_mapIdx' h
+  exact ⟨sh, hsh, rfl⟩
+
+theorem mem_pendingAlts_tys {k : Nat} {shs : List (PendingShape T e)} {a : Alt Ty} (h : a ∈ pendingAlts k shs) :
+    ∃ sh ∈ shs, a.tys = sh.fields := by
+  obtain ⟨sh, hsh, e⟩ := mem_pendingAlts h
+  refine ⟨sh, hsh, ?_⟩
+  rw [e]; simp [Alt.tys, Fields.positional, Function.comp_def]
+
+theorem exists_pendingAlts {k : Nat} {shs : List (PendingShape T e)} {sh : PendingShape T e} (h : sh ∈ shs) :
+    ∃ a ∈ pendingAlts k shs, a.tys = sh.fields := by
+  induction shs generalizing k with
+  | nil => cases h
+  | cons s shs ih =>
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨_, List.mem_cons_self, by simp [Alt.tys, Fields.positional, Function.comp_def]⟩
+    · obtain ⟨a, ha, e⟩ := ih (k := k + 1) h
+      exact ⟨a, List.mem_cons_of_mem _ ha, e⟩
+
+theorem pendingDeclOf_distinct (name : String) (shs : List (PendingShape T e)) : (pendingDeclOf name shs).Distinct := by
+  refine ⟨?_, ?_, fun a ha => ?_⟩
+  · rw [pendingDeclOf, pendingAlts_eq, map_mapIdx']
+    exact nodup_mapIdx (fun _ _ _ _ h => by have := indexedName_inj h; omega) _
+  · rw [pendingDeclOf, pendingAlts_eq, map_mapIdx']
+    exact nodup_mapIdx (fun _ _ _ _ h => by have := atom_indexedName_inj h; omega) _
+  · obtain ⟨sh, -, hf⟩ := mem_pendingAlts ha
+    have : a.labels = List.replicate sh.fields.length none := by
+      rw [hf]; simp [Alt.labels, Fields.positional, Function.comp_def, List.map_const']
+    rw [this, labelKeys_none]
+    exact List.Pairwise.map _ (fun _ _ hab he => hab (toString_inj he)) List.nodup_range
+
+end
 
 /-- The service's pending-request type, one variant per request shape. The engine declares it, one declaration per
 service after the spec's declarations, as rustc declares each closure's type: no spec names it. -/
-def pendingDecl {O N : Type} (v : ServiceIn T O N) : TypeDecl := pendingDeclOf v.name (shapes v)
+def pendingDecl {O N : Type} (v : ServiceIn T O N) : CheckedDecl := ⟨pendingDeclOf v.name (shapes v), pendingDeclOf_distinct _ _⟩
 
 /-- The type of a service's pending entries: the declaration at index `T.size`, the service's `pendingDecl` in the
 table its layout reads (`T.push (pendingDecl v)`). Its meaning is read there; the semantics reads the entries' variants
-as `Ty.alts T ((shapes v).map PendingShape.alt)` (`pendingOf`). -/
+as `Ty.alts T (pendingAlts 0 (shapes v))` (`pendingOf`). -/
 def pendingEntry (T : TypeTable) : Ty := .adt T.size []
 
 def pendingTable (T : TypeTable) : Ty := .table (.dsl .fresh []) (pendingEntry T)
@@ -166,39 +217,43 @@ def pendingTable (T : TypeTable) : Ty := .table (.dsl .fresh []) (pendingEntry T
 /-- The types the service's pending entries hold: each request shape's fields. -/
 def pendingTys {O N : Type} (v : ServiceIn T O N) : List Ty := (shapes v).flatMap PendingShape.fields
 
-def pendingOf {e : Ty} : (shs : List (PendingShape T e)) → Nat → Ty.alts T (shs.map PendingShape.alt) → Step.Pending T e
-  | sh :: _, id, .inl x => sh.pending id (Fields.toPositional x)
-  | _ :: shs, id, .inr y => pendingOf shs id y
+def pendingOf {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → Nat → Ty.alts T (pendingAlts k shs) →
+    Step.Pending T e
+  | _, sh :: _, id, .inl x => sh.pending id (Fields.toPositional x)
+  | _, _ :: shs, id, .inr y => pendingOf shs id y
 
-theorem pendingOf_id {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) → (x : Ty.alts T (shs.map PendingShape.alt)) →
+theorem pendingOf_id {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) →
+    (x : Ty.alts T (pendingAlts k shs)) →
     (pendingOf shs id x).id = id
-  | _ :: _, _, .inl _ => rfl
-  | _ :: shs, id, .inr y => pendingOf_id shs id y
+  | _, _ :: _, _, .inl _ => rfl
+  | _, _ :: shs, id, .inr y => pendingOf_id shs id y
 
 section
 variable {e : Ty}
 
-def pendingInj : (shs : List (PendingShape T e)) → (j : Nat) → {sh : PendingShape T e} → shs[j]? = some sh →
-    Ty.dens T sh.fields → Ty.alts T (shs.map PendingShape.alt)
-  | _ :: _, 0, _, h, fx => .inl (Fields.ofPositional ((Option.some.inj h).symm ▸ fx))
-  | _ :: shs, j + 1, _, h, fx => .inr (pendingInj shs j h fx)
+def pendingInj : {k : Nat} → (shs : List (PendingShape T e)) → (j : Nat) → {sh : PendingShape T e} → shs[j]? = some sh →
+    Ty.dens T sh.fields → Ty.alts T (pendingAlts k shs)
+  | _, _ :: _, 0, _, h, fx => .inl (Fields.ofPositional ((Option.some.inj h).symm ▸ fx))
+  | _, _ :: shs, j + 1, _, h, fx => .inr (pendingInj shs j h fx)
 
-theorem pendingOf_inj (id : Nat) : (shs : List (PendingShape T e)) → (j : Nat) → {sh : PendingShape T e} →
-    (h : shs[j]? = some sh) → (fx : Ty.dens T sh.fields) → pendingOf shs id (pendingInj shs j h fx) = sh.pending id fx
-  | s :: _, 0, sh, h, fx => by
+theorem pendingOf_inj (id : Nat) : {k : Nat} → (shs : List (PendingShape T e)) → (j : Nat) → {sh : PendingShape T e} →
+    (h : shs[j]? = some sh) → (fx : Ty.dens T sh.fields) →
+    pendingOf shs id (pendingInj (k := k) shs j h fx) = sh.pending id fx
+  | _, s :: _, 0, sh, h, fx => by
     obtain rfl : s = sh := Option.some.inj h
     simp [pendingOf, pendingInj]
-  | _ :: shs, j + 1, _, h, fx => pendingOf_inj id shs j h fx
+  | _, _ :: shs, j + 1, _, h, fx => pendingOf_inj id shs j h fx
 
 end
 
 def AtShapes {e : Ty} (shs : List (PendingShape T e)) (p : Step.Pending T e) : Prop :=
-  ∃ x, pendingOf shs p.id x = p
+  ∃ x : Ty.alts T (pendingAlts 0 shs), pendingOf shs p.id x = p
 
-theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape T e)) → (id : Nat) → (y : Ty.alts T (shs.map PendingShape.alt)) →
+theorem pendingOf_mem {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) →
+    (y : Ty.alts T (pendingAlts k shs)) →
     ∃ sh ∈ shs, ∃ fx, pendingOf shs id y = sh.pending id fx
-  | sh :: _, id, .inl fx => ⟨sh, List.mem_cons_self, fx, rfl⟩
-  | _ :: shs, id, .inr y => by
+  | _, sh :: _, id, .inl fx => ⟨sh, List.mem_cons_self, fx, rfl⟩
+  | _, _ :: shs, id, .inr y => by
     obtain ⟨sh, hm, fx, h⟩ := pendingOf_mem shs id y
     exact ⟨sh, List.mem_cons_of_mem _ hm, fx, h⟩
 

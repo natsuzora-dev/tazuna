@@ -254,7 +254,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args 
     change TysInAlts Q _ (Adt.toAlts (Ty.ofPick (Builtin.pick _ (fun x => f (x, ())) xs)))
     cases hq : Builtin.pick _ (fun x => f (x, ())) xs with
     | ok w => exact ⟨TysIn_bag.1 hb w (pick_mem _ _ _ hq), trivial⟩
-    | error b => cases b <;> exact ⟨tysIn_isStructureFree Q _ rfl _, trivial⟩
+    | error b => cases b <;> exact ⟨tysIn_isStructureFree Q _ (by simp [Ty.inst, Ty.pickError, Alt.tys]) _, trivial⟩
   case tableNew => intro _ _; exact TysIn_table.2 fun e he => by cases he
   case tableFromList =>
     rintro ⟨pairs, ⟨⟩⟩ ⟨hq, -⟩
@@ -280,7 +280,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args 
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(TysIn_table.1 ht e he).2, trivial⟩
-    | none => exact ⟨tysIn_isStructureFree Q _ rfl _, trivial⟩
+    | none => exact ⟨tysIn_isStructureFree Q _ (by simp [Ty.inst, Ty.nil, Alt.tys]) _, trivial⟩
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩
     refine TysIn_bag.2 fun y hy => ?_

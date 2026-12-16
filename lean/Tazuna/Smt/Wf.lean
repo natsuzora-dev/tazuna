@@ -215,7 +215,7 @@ theorem SortedAltsMem_congr (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (
       (and_congr_right' (SortedAltsMem_congr d (k + 1) vs w fun b hb => h b _)))
 
 /-- Weakening: pushing a declaration keeps `Sorted` of a type within the table before it. -/
-theorem Sorted_push (d : TypeDecl) : (t : Ty) → t.within T.size = true → (w : Val) →
+theorem Sorted_push (d : CheckedDecl) : (t : Ty) → t.within T.size = true → (w : Val) →
     (Sorted L (T.push d) t w ↔ Sorted L T t w)
   | .tuple ts, h, w => by
     have hw := Ty.within_tuple.1 h

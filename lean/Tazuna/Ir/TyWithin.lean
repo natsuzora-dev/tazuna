@@ -176,45 +176,45 @@ section
 variable {n : Nat} (hn : PreludeIn n)
 include hn
 
-theorem PreludeIn.lt {i : Nat} (hi : i < 17) : i < n := Nat.lt_of_lt_of_le hi hn
+theorem PreludeIn.lt {i : Nat} (hi : i < prelude.length) : i < n := Nat.lt_of_lt_of_le hi hn
 
-theorem Ty.within_nil : Ty.nil.within n = true := by simp [Ty.nil, hn.lt (show 0 < 17 by decide)]
+theorem Ty.within_nil : Ty.nil.within n = true := by simp [Ty.nil, hn.lt (show 0 < prelude.length by decide)]
 
 theorem Ty.within_result {a e : Ty} : (Ty.result a e).within n = true ↔ a.within n = true ∧ e.within n = true := by
-  simp [Ty.result, hn.lt (show 1 < 17 by decide)]
+  simp [Ty.result, hn.lt (show 1 < prelude.length by decide)]
 theorem Ty.within_option {a : Ty} : (Ty.option a).within n = a.within n := by
-  simp [Ty.within, Ty.withins, Ty.option, hn.lt (show 2 < 17 by decide)]
+  simp [Ty.within, Ty.withins, Ty.option, hn.lt (show 2 < prelude.length by decide)]
 theorem Ty.within_next {s : Ty} : (Ty.next s).within n = s.within n := by
-  simp [Ty.within, Ty.withins, Ty.next, hn.lt (show 5 < 17 by decide)]
+  simp [Ty.within, Ty.withins, Ty.next, hn.lt (show 5 < prelude.length by decide)]
 theorem Ty.within_timer {s : Ty} : (Ty.timer s).within n = s.within n := by
-  simp [Ty.within, Ty.withins, Ty.timer, hn.lt (show 6 < 17 by decide)]
+  simp [Ty.within, Ty.withins, Ty.timer, hn.lt (show 6 < prelude.length by decide)]
 theorem Ty.within_applyContext {d : Ty} : (Ty.applyContext d).within n = d.within n := by
-  simp [Ty.within, Ty.withins, Ty.applyContext, hn.lt (show 12 < 17 by decide)]
+  simp [Ty.within, Ty.withins, Ty.applyContext, hn.lt (show 12 < prelude.length by decide)]
 theorem Ty.within_reactionContext {d : Ty} : (Ty.reactionContext d).within n = d.within n := by
-  simp [Ty.within, Ty.withins, Ty.reactionContext, hn.lt (show 8 < 17 by decide)]
+  simp [Ty.within, Ty.withins, Ty.reactionContext, hn.lt (show 8 < prelude.length by decide)]
 theorem Ty.within_commandContext {d c i : Ty} : (Ty.commandContext d c i).within n = true ↔
     d.within n = true ∧ c.within n = true ∧ i.within n = true := by
-  simp [Ty.commandContext, hn.lt (show 4 < 17 by decide)]
+  simp [Ty.commandContext, hn.lt (show 4 < prelude.length by decide)]
 theorem Ty.within_queryContext {d c i : Ty} : (Ty.queryContext d c i).within n = true ↔
     d.within n = true ∧ c.within n = true ∧ i.within n = true := by
-  simp [Ty.queryContext, hn.lt (show 9 < 17 by decide)]
+  simp [Ty.queryContext, hn.lt (show 9 < prelude.length by decide)]
 theorem Ty.within_ownCommandContext {d i : Ty} : (Ty.ownCommandContext d i).within n = true ↔
     d.within n = true ∧ i.within n = true := by
-  simp [Ty.ownCommandContext, hn.lt (show 11 < 17 by decide)]
+  simp [Ty.ownCommandContext, hn.lt (show 11 < prelude.length by decide)]
 theorem Ty.within_ownQueryContext {d i : Ty} : (Ty.ownQueryContext d i).within n = true ↔
     d.within n = true ∧ i.within n = true := by
-  simp [Ty.ownQueryContext, hn.lt (show 14 < 17 by decide)]
+  simp [Ty.ownQueryContext, hn.lt (show 14 < prelude.length by decide)]
 theorem Ty.within_machineContext {d k s : Ty} : (Ty.machineContext d k s).within n = true ↔
     d.within n = true ∧ k.within n = true ∧ s.within n = true := by
-  simp [Ty.machineContext, hn.lt (show 7 < 17 by decide)]
+  simp [Ty.machineContext, hn.lt (show 7 < prelude.length by decide)]
 theorem Ty.within_timerContext {d k s : Ty} : (Ty.timerContext d k s).within n = true ↔
     d.within n = true ∧ k.within n = true ∧ s.within n = true := by
-  simp [Ty.timerContext, hn.lt (show 13 < 17 by decide)]
+  simp [Ty.timerContext, hn.lt (show 13 < prelude.length by decide)]
 theorem Ty.within_after {d c i : Ty} : (Ty.after d c i).within n = true ↔
     d.within n = true ∧ c.within n = true ∧ i.within n = true := by
-  simp [Ty.after, hn.lt (show 16 < 17 by decide)]
+  simp [Ty.after, hn.lt (show 16 < prelude.length by decide)]
 theorem Ty.within_ownAfter {d i : Ty} : (Ty.ownAfter d i).within n = true ↔ d.within n = true ∧ i.within n = true := by
-  simp [Ty.ownAfter, hn.lt (show 15 < 17 by decide)]
+  simp [Ty.ownAfter, hn.lt (show 15 < prelude.length by decide)]
 
 end
 
@@ -254,16 +254,14 @@ theorem TypeDecl.namesBelow_iff {d : TypeDecl} {i : Nat} :
   simp [namesBelow]
 
 /-- The table as types mean it: the prelude's declarations are wired in at their indices (GHC's wired-in types,
-OCaml's `Predef`), so what a prelude type means needs no fact about the table; a checked table starts with them
-(`wired_of_prefix`). -/
+OCaml's `Predef`). A table starts with them (`TypeTable.preludeFirst`, `wired_of_prefix`); the meaning reads them from
+the constant so that a prelude type's carrier reduces by definition at any table: `Ty.ok x : (Ty.result a e).den T`
+is the term `.inl (x, ())` for every `T`. -/
 def TypeDecl.wired (T : List TypeDecl) : List TypeDecl := prelude ++ T.drop prelude.length
 
 theorem TypeDecl.wired_of_prefix {T : List TypeDecl} (h : prelude <+: T) : TypeDecl.wired T = T := by
   obtain ⟨R, rfl⟩ := h
   simp [wired]
-
-theorem TypeDecl.wired_lt {T : List TypeDecl} {i : Nat} (hi : i < prelude.length) : (TypeDecl.wired T)[i]? = prelude[i]? :=
-  List.getElem?_append_left hi
 
 namespace Ty
 
@@ -354,11 +352,6 @@ theorem TypeDecl.altsIn_append {W : List TypeDecl} (R : List TypeDecl) {i : Nat}
     TypeDecl.altsIn (W ++ R) i args = TypeDecl.altsIn W i args := by
   simp [altsIn, List.getElem?_append_left hi]
 
-theorem TypeDecl.wired_getElem?_ge {T : List TypeDecl} {i : Nat} (hi : prelude.length ≤ i) :
-    (TypeDecl.wired T)[i]? = T[i]? := by
-  rw [wired, List.getElem?_append_right hi, List.getElem?_drop]
-  congr 1; omega
-
 /-- A declaration that names itself or a later one, stripped of its variants: what the meaning reads of it at index
 `n` (`altsOf`). -/
 def TypeDecl.clip (n : Nat) (d : TypeDecl) : TypeDecl := if d.namesBelow n then d else { d with variants := [] }
@@ -398,8 +391,120 @@ theorem Ty.instss_names (args : List Ty) : (vs : List (Alt Ty)) → (Ty.instss a
   | [] => rfl
   | ⟨_, _⟩ :: vs => by simp only [Ty.instss, List.map_cons, Ty.instss_names args vs]
 
-/-- Whether the declaration's variants have distinct atoms, which the canonical order of its values rests on.
-Gleam's naming rules give it, and loading checks it for every declaration a spec writes. -/
-def TypeDecl.atomsDistinct (d : TypeDecl) : Bool := decide ((d.variants.map (atomName ·.name)).Nodup)
+-- A field without a label is keyed by its position, as Gleam writes it.
+set_option linter.tazuna.silentDefault false in
+def labelKeys (ls : List (Option String)) : List String :=
+  ls.zipIdx.map fun (l, k) => l.getD (toString k)
+
+/-- A declaration's variants have distinct names and distinct atoms, and each variant's fields distinct labels: a
+value's wire form and the canonical order of its values rest on it. Gleam's naming rules give it to every declaration
+a spec writes; a table holds it of each declaration (`TypeTable.distinct`), checked once when the declaration is added. -/
+def TypeDecl.Distinct (d : TypeDecl) : Prop :=
+  (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
+    ∀ v ∈ d.variants, (labelKeys v.labels).Nodup
+
+instance (d : TypeDecl) : Decidable d.Distinct := by unfold TypeDecl.Distinct; infer_instance
+
+/-- A declaration with what every table holds of each declaration on its own (`TypeDecl.Distinct`), checked once when
+it is made: what a table is extended by (`TypeTable.push`), as Lean's kernel and rustc check a declaration when they add
+it. -/
+structure CheckedDecl where
+  decl : TypeDecl
+  distinct : decl.Distinct
+
+instance : Coe CheckedDecl TypeDecl := ⟨CheckedDecl.decl⟩
+
+theorem TypeDecl.distinct_clip (n : Nat) {d : TypeDecl} (h : d.Distinct) : (TypeDecl.clip n d).Distinct := by
+  unfold clip; split
+  · exact h
+  · simp [Distinct]
+
+/-! Names distinct by an index, for declarations the engine makes (the pending declaration's variants). -/
+
+theorem Char.isUpper_of_isDigit {c : Char} (h : c.isDigit = true) : c.isUpper = false := by
+  simp only [Char.isDigit, Char.isUpper, Bool.and_eq_true, decide_eq_true_eq] at *
+  rw [Bool.eq_false_iff]; intro h2; simp only [decide_eq_true_eq] at h2
+  rcases h with ⟨h1, h3⟩; rcases h2 with ⟨h4, h5⟩
+  revert h1 h3 h4 h5; simp only [UInt32.le_iff_toNat_le]; simp; omega
+
+theorem toString_inj {a b : Nat} (h : toString a = toString b) : a = b := by
+  have h := congrArg String.toList h
+  simp only [Nat.toString_eq_repr, Nat.toList_repr] at h
+  rw [← Nat.ofDigitChars_ten_toDigits (n := a), h, Nat.ofDigitChars_ten_toDigits]
+
+theorem digits_isDigit (k : Nat) : ∀ c ∈ (toString k).toList, c.isDigit = true := by
+  intro c hc
+  simp only [Nat.toString_eq_repr, Nat.toList_repr] at hc
+  exact Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc
+
+theorem atomName_go_lower : (b : Bool) → (l r : List Char) → (∀ c ∈ l, c.isUpper = false) →
+    atomName.go b (l ++ r) = l ++ atomName.go (b && l.isEmpty) r
+  | b, [], r, _ => by simp
+  | b, c :: l, r, h => by
+    simp only [List.cons_append, atomName.go, h c List.mem_cons_self, Bool.false_eq_true, ↓reduceIte,
+      List.isEmpty_cons, Bool.and_false]
+    rw [atomName_go_lower false l r (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+    simp
+
+/-- Two lists that agree from a character on agree before it, where neither holds it before. -/
+theorem append_sep {c : Char} : (l l' r r' : List Char) → c ∉ l → c ∉ l' → l ++ c :: r = l' ++ c :: r' → l = l'
+  | [], [], _, _, _, _, _ => rfl
+  | [], x :: l', _, _, _, h', h => by simp at h; exact absurd (h.1 ▸ List.mem_cons_self) h'
+  | x :: l, [], _, _, h, _, e => by simp at e; exact absurd (e.1 ▸ List.mem_cons_self) h
+  | x :: l, y :: l', r, r', h, h', e => by
+    simp only [List.cons_append, List.cons.injEq] at e
+    rw [e.1, append_sep l l' r r' (fun hm => h (List.mem_cons_of_mem _ hm)) (fun hm => h' (List.mem_cons_of_mem _ hm)) e.2]
+
+theorem under_not_digit (k : Nat) : '_' ∉ (toString k).toList := fun h => by
+  have := digits_isDigit k _ h; revert this; decide
+
+/-- The name `P<k>_<n>`: distinct for distinct `k` (`indexedName_inj`), and so is its atom (`atomName_indexedName_inj`),
+whatever `n` is. -/
+def indexedName (k : Nat) (n : String) : String := "P" ++ toString k ++ "_" ++ n
+
+theorem indexedName_toList (k : Nat) (n : String) : (indexedName k n).toList = 'P' :: (toString k).toList ++ '_' :: n.toList := by
+  simp [indexedName, String.toList_append]
+
+theorem indexedName_inj {k k' : Nat} {n n' : String} (h : indexedName k n = indexedName k' n') : k = k' := by
+  have h := congrArg String.toList h
+  rw [indexedName_toList, indexedName_toList, List.cons_append, List.cons_append, List.cons.injEq] at h
+  exact toString_inj (String.toList_inj.1 (append_sep _ _ _ _ (under_not_digit k) (under_not_digit k') h.2))
+
+theorem atom_indexedName (k : Nat) (n : String) :
+    atomName (indexedName k n) = String.ofList ('p' :: (toString k).toList ++ '_' :: atomName.go false n.toList) := by
+  rw [atomName, indexedName_toList, List.cons_append]
+  congr 1
+  simp only [atomName.go, show 'P'.isUpper = true by decide, ↓reduceIte]
+  rw [atomName_go_lower false _ _ (fun c hc => Char.isUpper_of_isDigit (digits_isDigit k c hc))]
+  simp [atomName.go, show '_'.isUpper = false by decide, show 'P'.toLower = 'p' by decide]
+
+theorem atom_indexedName_inj {k k' : Nat} {n n' : String} (h : atomName (indexedName k n) = atomName (indexedName k' n')) : k = k' := by
+  rw [atom_indexedName, atom_indexedName] at h
+  have h := congrArg String.toList h
+  simp only [String.toList_ofList, List.cons_append, List.cons.injEq, true_and] at h
+  exact toString_inj (String.toList_inj.1 (append_sep _ _ _ _ (under_not_digit k) (under_not_digit k') h))
+
+theorem mem_mapIdx' {α β : Type} {g : Nat → α → β} {l : List α} {b : β} (h : b ∈ l.mapIdx g) :
+    ∃ i a, a ∈ l ∧ b = g i a := by
+  rw [List.mem_mapIdx] at h
+  obtain ⟨i, hi, rfl⟩ := h
+  exact ⟨i, l[i], List.getElem_mem hi, rfl⟩
+
+theorem nodup_mapIdx {α β : Type} : {g : Nat → α → β} → (∀ i j a b, g i a = g j b → i = j) → (l : List α) →
+    (l.mapIdx g).Nodup
+  | _, _, [] => List.nodup_nil
+  | g, hg, a :: l => by
+    rw [List.mapIdx_cons, List.nodup_cons]
+    refine ⟨fun hm => ?_, nodup_mapIdx (fun i j a b h => by have := hg _ _ _ _ h; omega) l⟩
+    obtain ⟨i, b, -, e⟩ := mem_mapIdx' hm
+    have := hg _ _ _ _ e; omega
+
+theorem map_mapIdx' {α β γ : Type} (g : Nat → α → β) (f : β → γ) : (l : List α) →
+    (l.mapIdx g).map f = l.mapIdx fun i a => f (g i a)
+  | [] => rfl
+  | a :: l => by simp [List.mapIdx_cons, map_mapIdx' _ f l]
+
+theorem labelKeys_none (n : Nat) : labelKeys (List.replicate n none) = (List.range n).map toString := by
+  apply List.ext_getElem <;> simp [labelKeys]
 
 end Tazuna.Ir

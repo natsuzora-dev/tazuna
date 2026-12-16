@@ -89,7 +89,7 @@ open Tazuna.Ir Tazuna.Smt
 question of the service read these. -/
 structure ServiceAt (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) where
   L : Layout
-  L_eq : L = Layout.ofService (c.layoutKeys v) v b
+  L_eq : L = Layout.ofService ((layoutTable v).keys) v b
   lf : LayoutFacts v
   senv : ServiceEnv L c.P v lf
   /-- The encodings of `Encodes` of the service that have no terms, but for some that repeat the gap of one of these
@@ -97,17 +97,9 @@ structure ServiceAt (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.serv
   gaps : List (GapAt L v lf senv.nT × EncodeGap)
   gaps_eq : gaps = Smt.gapsFast L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv) lf) b.maxSteps
 
-/-- `c.layoutKeys v`, the pending entry's key read from the shapes `lf` holds. -/
-def _root_.Tazuna.Ir.CheckedSpec.layoutKeysBy (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFacts v) : Array DeclKey :=
-  c.keys.push (TypeText.keyOf c.keys (pendingDeclOf v.name lf.shapes))
-
-theorem _root_.Tazuna.Ir.CheckedSpec.layoutKeysBy_eq (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFacts v) :
-    c.layoutKeysBy lf = c.layoutKeys v := by
-  rw [CheckedSpec.layoutKeysBy, CheckedSpec.layoutKeys, pendingDecl, lf.shapes_eq]
-
 /-- The service's layout `L` and its gaps at the bounds `b`, its table read from `lf`. -/
 def ServiceAt.ofLayout (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
-    (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService (c.layoutKeys v) v b) : ServiceAt c hv b :=
+    (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService ((layoutTable v).keys) v b) : ServiceAt c hv b :=
   let senv := serviceEnvOf (L := L) (hL ▸ serviceEnv_ofService (bnd := b) (lf := lf) hv)
   ⟨L, hL, lf, senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv) lf) b.maxSteps, rfl⟩
 
@@ -116,8 +108,8 @@ functions' (`hU`). -/
 def ServiceAt.of (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) {G : List Ty}
     {D : Defs T G} (U : DefsUses D) (hU : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : ServiceAt c hv b :=
   let lf := LayoutFacts.ofService hv
-  ServiceAt.ofLayout c hv b lf (Layout.ofServiceBy (U.kindsOfBy lf (c.layoutKeysBy lf) hU) lf b) (by
-    rw [Layout.ofServiceBy_eq, DefsUses.kindsOfBy_eq, CheckedSpec.layoutKeysBy_eq]; exact U.ofService_eq _ v hU b)
+  ServiceAt.ofLayout c hv b lf (Layout.ofServiceBy (U.kindsOfBy lf lf.table.keys hU) lf b) (by
+    rw [Layout.ofServiceBy_eq, DefsUses.kindsOfBy_eq, lf.table_eq]; exact U.ofService_eq _ v hU b)
 
 section
 variable {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
@@ -220,10 +212,10 @@ def gapLinesOf (c : CheckedSpec T) (model : String) {v : ServiceV T} {hv : v ∈
     (hgs : ∀ p ∈ gs, p.2.isLayout = false ∧ p.2.within (T.size + 1) = true) : List (AnyLine × String × Option SpecPlace) :=
   gs.pmap (fun (at_, r) hr =>
     let l := r.reported hr.1
-    let gap := (l.text (typeName (c.layoutKeysBy s.lf) s.L.declared)).get
+    let gap := (l.text (typeName (s.lf.table.keys) s.L.declared)).get
       (Unencodable.text_isSome (fun _ hi => typeName_isSome
-        (by rw [c.layoutKeysBy_eq, c.layoutKeys_size]; exact s.declared_within hb)
-        (by rw [c.layoutKeysBy_eq, c.layoutKeys_size]; exact hi)) (EncodeGap.reported_within hr))
+        (by rw [s.lf.table_eq, TypeTable.size_keys, TypeTable.size_push]; exact s.declared_within hb)
+        (by rw [s.lf.table_eq, TypeTable.size_keys, TypeTable.size_push]; exact hi)) (EncodeGap.reported_within hr))
     (l.line v model boundsAt r.place? s!"model {model}(): {v.name}: {gapPlace at_}: {gap}", (gap, r.place?))) hgs
 
 /-- Two lines of one kind with one text and construct: check prints the first. -/

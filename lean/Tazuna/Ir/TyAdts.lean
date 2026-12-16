@@ -6,11 +6,6 @@ and instantiation keeps them, so a value's wire form and canonical order need no
 
 namespace Tazuna.Ir
 
--- A field without a label is keyed by its position, as Gleam writes it.
-set_option linter.tazuna.silentDefault false in
-def labelKeys (ls : List (Option String)) : List String :=
-  ls.zipIdx.map fun (l, k) => l.getD (toString k)
-
 def labelIn (T : List TypeDecl) (l : String) : Bool :=
   T.any fun d => d.variants.any fun v => v.fields.any (·.label == some l)
 

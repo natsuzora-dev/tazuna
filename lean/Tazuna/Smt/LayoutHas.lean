@@ -123,7 +123,7 @@ instance decHasWith {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decida
 termination_by t => t.size T
 
 /-- Weakening: pushing a declaration keeps `HasWith` of a type within the table before it. -/
-theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : TypeDecl) :
+theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl) :
     (t : Ty) → t.within T.size = true → (HasWith L D (T.push d) t ↔ HasWith L D T t)
   | .tuple ts, h => by
     have hw := Ty.within_tuple.1 h
@@ -150,7 +150,7 @@ theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
 termination_by t => t.size T
 
 /-- Restriction: `HasWith` of any type after a push holds before it (the pushed index has no variants before it). -/
-theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : TypeDecl) :
+theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl) :
     (t : Ty) → HasWith L D (T.push d) t → HasWith L D T t
   | .tuple ts, h => by
     obtain ⟨h1, h2⟩ := HasWith_tuple.1 h
@@ -182,7 +182,7 @@ instance decHasDsl (L : Layout) (T : TypeTable) : (k : Dsl) → (a : List Ty) �
 
 abbrev Has (L : Layout) (T : TypeTable) (t : Ty) : Prop := HasWith L (HasDsl L T) T t
 
-theorem HasDsl_pull {L : Layout} {T : TypeTable} (d : TypeDecl) :
+theorem HasDsl_pull {L : Layout} {T : TypeTable} (d : CheckedDecl) :
     (k : Dsl) → (a : List Ty) → HasDsl L (T.push d) k a → HasDsl L T k a
   | .request, [_], h => ⟨fun fs hfs t ht => HasWith_pull d t (h.1 fs hfs t ht), h.2⟩
   | .request, [], _ | .request, _ :: _ :: _, _ => trivial
@@ -222,7 +222,7 @@ theorem HasWith.mono {T : TypeTable} {L L' : Layout} (h : Le L L') {D D' : Dsl �
 termination_by t => t.size T
 
 /-- Restriction of `Has`: what the layout holds of a type under a pushed table, it holds under the table before. -/
-theorem Has_pull {L : Layout} {T : TypeTable} (d : TypeDecl) {t : Ty} (h : L.Has (T.push d) t) : L.Has T t :=
+theorem Has_pull {L : Layout} {T : TypeTable} (d : CheckedDecl) {t : Ty} (h : L.Has (T.push d) t) : L.Has T t :=
   HasWith.mono (Le.refl L) (HasDsl_pull d) t (HasWith_pull d t h)
 
 theorem HasWiths.mono {T : TypeTable} {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop}

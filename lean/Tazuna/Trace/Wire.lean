@@ -94,6 +94,14 @@ theorem enc_nil (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
     enc name (.adt PreludeTy.nil.index a) x = encNil _ (Adt.toAlts x) := by
   rw [enc, ite_eq_left rfl]
 
+theorem enc_nil_null (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
+    enc name (.adt PreludeTy.nil.index a) x = some .null := by
+  rw [enc_nil]
+  generalize Adt.toAlts x = y
+  revert y
+  rw [show PreludeTy.nil.index = 0 from rfl, TypeDecl.altsAt_nil]
+  intro y; match y with | .inl () => rfl
+
 theorem enc_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (x : (Ty.adt i a).den0 T) :
     enc name (.adt i a) x = if ((TypeDecl.altsAt T i a).map (·.name)).Nodup then
       encAlts _ (Adt.toAlts x) (fun _ y => encs name _ y) else none := by

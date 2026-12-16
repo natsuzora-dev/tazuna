@@ -51,7 +51,7 @@ theorem Ty.self_of_below (hP : P.Fixes n) : (t : Ty) → t.comparable T = true �
       ⟨Ty.self_of_below hP k hw.1 hab.1, Ty.self_of_below hP v hw.2 hab.2⟩) (Ty.relWith_table.1 h))
   | .tuple ts, hw, _, _, h => Ty.relWith_tuple.2 (Dens.rel2_self_of
       (r := fun t _ x y => Ty.rel0 (PartialBijection.below n) t x y)
-      (fun t m _ _ h => Ty.self_of_below hP t (Ty.comparables_iff.1 hw t m) h) (Ty.relWith_tuple.1 h))
+      (fun t m _ _ h => Ty.self_of_below hP t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hw) t m) h) (Ty.relWith_tuple.1 h))
   | .adt _ _, hw, _, _, h => by
     have ho := Ty.comparable_adt_iff.1 hw
     exact Ty.relWith_adt.2 (Alts.rel2_self_of

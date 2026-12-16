@@ -102,7 +102,7 @@ theorem idsIn_up : (t : Ty) → (h : t.isStructureFree T = true) → t.holdsFn T
   | .tuple ts, h, hf, x => by
     rw [IdsIn_tuple]
     simp only [leavesIn]
-    exact idsIns_up_of h (fun t m ht y => idsIn_up t ht (Ty.holdsFns_false.1 hf t m) y) x
+    exact idsIns_up_of h (fun t m ht y => idsIn_up t ht (Ty.holdsFns_false.1 (Ty.holdsFn_tuple ▸ hf) t m) y) x
   | .adt i a, h, hf, x => by
     rw [IdsIn_adt, Ty.up_adt, Adt.toAlts_ofAlts]
     simp only [leavesIn]
@@ -125,7 +125,7 @@ theorem holdsFn_of_sorted : (t : Ty) → t.sorted T = true → t.holdsFn T = fal
   | .bag t, h => by rw [Ty.sorted] at h; simpa using holdsFn_of_sorted t h
   | .tuple ts, h => by
     simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true] at h
-    exact Ty.holdsFns_false.2 fun t ht => holdsFn_of_sorted t (h t ht)
+    exact Ty.holdsFn_tuple ▸ Ty.holdsFns_false.2 fun t ht => holdsFn_of_sorted t (h t ht)
   | .adt i a, h => by
     simp only [Ty.sorted_adt, List.all_eq_true] at h
     exact Ty.holdsFn_adt_false.2 fun v hv t ht => holdsFn_of_sorted t (h v hv t ht)
@@ -241,7 +241,7 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun T
   have hd : (Ty.fn ps r).isStructureFree T = true := f.ht
   have hdp : (Ty.tuple ps).isStructureFree T = true := Fun.args_isStructureFree f
   have hdr : r.isStructureFree T = true := by simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at hd; exact hd.2
-  have hg := IdsIn_fn.1 (Closure.ids hI f.toClosure (envIds hI hf)) _ (IdsIn_tuple.1 ((idsIn_up (.tuple ps) hdp hps xs).2 ⟨hxs, hxs'⟩))
+  have hg := IdsIn_fn.1 (Closure.ids hI f.toClosure (envIds hI hf)) _ (IdsIn_tuple.1 ((idsIn_up (.tuple ps) hdp (Ty.holdsFn_tuple ▸ hps) xs).2 ⟨hxs, hxs'⟩))
   have e : f.eval (Ty.up _ hdp xs) = Ty.up r hdr (f.fn xs) := by
     have := Ty.up_fn (T := T) ps r f.ht hdp hdr f.fn xs
     rwa [show Ty.up _ f.ht f.fn = f.eval from Ty.up_down _ _ _] at this

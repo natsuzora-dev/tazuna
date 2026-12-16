@@ -140,11 +140,6 @@ theorem words_first (ks : Array DeclKey) (t : Ty) : ∃ w rest, words ks t = w :
   rw [words_eq]
   split <;> exact ⟨_, _, rfl, by decide⟩
 
-theorem toString_inj {a b : Nat} (h : toString a = toString b) : a = b := by
-  have h := congrArg String.toList h
-  simp only [Nat.toString_eq_repr, Nat.toList_repr] at h
-  rw [← Nat.ofDigitChars_ten_toDigits (n := a), h, Nat.ofDigitChars_ten_toDigits]
-
 theorem words_list (P : List Ty)
     (ih : ∀ x ∈ P, ∀ y r r', declOk T.toList x = true → declOk T.toList y = true →
       words (declKeys T.toList) x ++ r = words (declKeys T.toList) y ++ r' → x = y ∧ r = r') :

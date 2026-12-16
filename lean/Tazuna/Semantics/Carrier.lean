@@ -101,7 +101,7 @@ theorem Ty.semAltsWith_cons (D : Dsl → List Ty → Carrier) (T : TypeTable) (a
     Ty.semAltsWith D T (a :: vs) = Carrier.sum (Ty.semsWith D T a.tys) (Ty.semAltsWith D T vs) := rfl
 
 section push
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : TypeDecl)
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : CheckedDecl)
 
 /-- A type within `T` means the same carrier under `T.push d`: an extension of the table adds a declaration and
 changes none before it. -/
@@ -366,8 +366,11 @@ theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTa
 theorem Ty.semsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (ts : List Ty) (h : Ty.isStructureFrees T ts = true) :
     Ty.semsWith D T ts = Ty.semsWith Dsl.base T ts := by
+  have h' : (Ty.structureFreeAlg.folds T ts).all _root_.id = true := by
+    simpa [TyAlg.folds, TyAlg.interps_eq_map, List.all_map, Function.comp_def, Ty.isStructureFrees,
+      Ty.isStructureFree_eq_fold] using h
   simp only [Ty.semsWith, TyAlg.folds]
-  rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts ((Ty.isStructureFrees_eq_folds ts).symm.trans h)]
+  rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts h']
 
 theorem Ty.semAltsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isStructureFreess T vs = true →

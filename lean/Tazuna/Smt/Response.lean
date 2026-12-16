@@ -22,7 +22,7 @@ theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool 
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
 
 theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape T e)) → (k0 : Nat) →
-    (x : Ty.alts T (shs.map PendingShape.alt)) → (w : Val) → RelAlts L d k0 (shs.map PendingShape.alt) x w →
+    (x : Ty.alts T (pendingAlts k0 shs)) → (w : Val) → RelAlts L d k0 (pendingAlts k0 shs) x w →
     ∃ j sh fx vals, shs[j]? = some sh ∧ w = .ctor d (k0 + j) vals ∧ RelVs L sh.fields fx vals ∧
       pendingOf shs id x = sh.pending id fx
   | sh :: _, k0, .inl fx, _, ⟨vals, hw, h⟩ => ⟨0, sh, fx, vals, rfl, by simpa using hw, h, rfl⟩
@@ -78,7 +78,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
   match sh.ensures.get? with
   | none => pure (tt, tt)
   | some ⟨Γ, es⟩ => do
-    let σe := tupleCodes E.d Γ es.hΓ es.hF (.sel de k 2 entry) 0
+    let σe := tupleCodes E.d Γ (Ty.isStructureFree_tuple ▸ es.hΓ) (Ty.holdsFn_tuple ▸ es.hF) (.sel de k 2 entry) 0
     let ic := Code.ofSorted sh.payload (.sel de k 1 entry) hi
     let (oe, c) ← es.code L σe
     let (b, c') ← oe (ic, vc, ())
@@ -218,7 +218,7 @@ def encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts
   let sl := pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending
   let entry := PE.view sl.entry
   let hit := Term.and sl.flag (.and (.eq sl.id to) (.is de k entry))
-  let σa := tupleCodes (senv.responseΓs sh hm).d sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (.sel de k 3 entry) 0
+  let σa := tupleCodes (senv.responseΓs sh hm).d sh.responseΓ (Ty.isStructureFree_tuple ▸ sh.onResponse.hΓ) (Ty.holdsFn_tuple ▸ sh.onResponse.hF) (.sel de k 3 entry) 0
   let vc := Code.ofSorted (responseTy sh.result sh.rejection) value (responseTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnResponse L senv.events sh.onResponse σa vc
   let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
@@ -356,8 +356,8 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
     Bool.and_true] at hStructureFree
   obtain ⟨hd1, hd2, hd3⟩ := hStructureFree
-  replace hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true := hd2
-  replace hd3 : (Ty.tuple sh.responseΓ).isStructureFree T = true := hd3
+  replace hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd2
+  replace hd3 : (Ty.tuple sh.responseΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd3
   have hdown : Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ()) =
       (Ty.down _ hd0 f0, Ty.down _ hd1 f1, Ty.down _ hd2 f2, Ty.down _ hd3 f3, ()) := by
     simp only [PendingShape.fields, ExternalShape.fields]
@@ -374,7 +374,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   have hY3 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by rw [hdown]
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := (RelWith_tuple L).1 hv3
   obtain rfl := find_det hfa h4
-  have hσa : Rels M L sh.responseΓ f3 (tupleCodes da' sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (Term.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
+  have hσa : Rels M L sh.responseΓ f3 (tupleCodes da' sh.responseΓ (Ty.isStructureFree_tuple ▸ sh.onResponse.hΓ) (Ty.holdsFn_tuple ▸ sh.onResponse.hF) (Term.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
     tupleCodes_rels sh.responseΓ _ _ [] vals3 f3 (by rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
   generalize hvcE : Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT (responseTy_termCoded hsh.2 _) = vc at h7 h9
   have h6 : Code.ofSorted? (L := L) _ valT = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
@@ -382,7 +382,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
     show sh.onResponse.fn _ = _; rw [hY3]
   have OA := onResponse_slots senv.events sh.onResponse (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
-    (notFn_of_holdsFns sh.onResponse.hF) v.event_isStructureFree hans (ofSorted_notFn h6) hvc h7
+    (notFn_of_holdsFns (Ty.holdsFn_tuple ▸ sh.onResponse.hF)) v.event_isStructureFree hans (ofSorted_notFn h6) hvc h7
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
     show Ensures.fn _ _ = _; rw [hY2]
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
@@ -411,12 +411,12 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
       dsimp only [Found.view] at g5
       generalize hicE : Code.ofSorted (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) hsi = ic at g5
       have g3 : Code.ofSorted? (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) = some ic := hicE ▸ Code.ofSorted?_some
-      have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
+      have hσe : Rels M L Γ f2 (tupleCodes dn' Γ (Ty.isStructureFree_tuple ▸ es.hΓ) (Ty.holdsFn_tuple ▸ es.hF) (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
         tupleCodes_rels Γ _ _ [] vals2 f2 (by rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
-      have hσe' : Rels (T := T) M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
+      have hσe' : Rels (T := T) M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ (Ty.isStructureFree_tuple ▸ es.hΓ) (Ty.holdsFn_tuple ▸ es.hF) (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
         have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
         rw [e]; exact hσe
-      have hΓe := notFn_of_holdsFns es.hF
+      have hΓe := notFn_of_holdsFns (Ty.holdsFn_tuple ▸ es.hF)
       have hic : Smt.Rel (T := T) M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
         rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
       have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree T = true := by

@@ -91,8 +91,8 @@ theorem pending_ids {sh : PendingShape T e} (id : Nat) (fx : Ty.dens T sh.fields
   exact idsOf_down hin _ i
 
 theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
-    (shs : List (PendingShape T e)) → (k0 : Nat) → (x : Ty.alts T (shs.map PendingShape.alt)) →
-    RelAlts L d' k0 (shs.map PendingShape.alt) x (entry.denote M) →
+    (shs : List (PendingShape T e)) → (k0 : Nat) → (x : Ty.alts T (pendingAlts k0 shs)) →
+    RelAlts L d' k0 (pendingAlts k0 shs) x (entry.denote M) →
     IdsExact (T := T) M L (entryIds L d' entry shs k0)
       (Ir.idsOf (pendingOf shs id x).request.payload (pendingOf shs id x).request.value)
   | sh :: shs, k0, .inl fx, ⟨vals, hx, hvs⟩ => by

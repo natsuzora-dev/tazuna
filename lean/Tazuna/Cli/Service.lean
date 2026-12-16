@@ -33,7 +33,7 @@ structure CheckedService (c : CheckedSpec T) where
   b : BoundsV T Nat v.data
   /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
-  L_eq : L = Layout.ofService (c.layoutKeys v) v b
+  L_eq : L = Layout.ofService ((layoutTable v).keys) v b
   /-- Built once with the service, as `L` is: it holds the service's pending shapes. -/
   lf : LayoutFacts v
   senv : ServiceEnv L c.P v lf

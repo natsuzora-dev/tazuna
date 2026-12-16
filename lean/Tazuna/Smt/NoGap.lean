@@ -697,7 +697,7 @@ theorem lacksKind_gap {name : String} {fields : List Ty} (h : (lacksKind T name 
   split at h
   · cases h
   · split at h
-    · rename_i h1 h2; simp at h1; exact ⟨h2, h1⟩
+    · rename_i h1 h2; simp at h1; exact ⟨h2, Ty.isStructureFree_tuple ▸ h1⟩
     · cases h
 
 theorem within_lacksKind {name : String} {fields : List Ty} (h : (Ty.tuple fields).within tb = true) :

@@ -320,9 +320,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
   | .adt i args, he, x, h => by
     by_cases hi : i = PreludeTy.nil.index
     · subst hi
-      rw [enc_nil]
-      match x with
-      | .inl () => rfl
+      rw [enc_nil_null]; rfl
     rw [Ty.encodes_adt hi] at he
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at he
     rw [enc_adt name hi, ite_eq_left he.1]
@@ -377,9 +375,8 @@ theorem enc_canonical : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name 
   | .adt i _, x, w, h => by
     by_cases hi : i = PreludeTy.nil.index
     · subst hi
-      rw [enc_nil] at h
-      match x, h with
-      | .inl (), h => have h : some Wire.null = some w := h; cases h; trivial
+      rw [enc_nil_null] at h
+      cases h; trivial
     rw [enc_adt name hi] at h
     split at h
     · simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h

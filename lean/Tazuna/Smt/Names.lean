@@ -161,7 +161,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
     subst e
     rw [Ty.relV, Ty.relWith_tuple]
     exact namesFields_iff hn _ 0 ts x vals hx 0 c h (by simpa using hvs)
-      fun t ht y c' _ h' hw => names_iff hn t (Ty.comparables_iff.1 hc t ht) y c' h' hw
+      fun t ht y c' _ h' hw => names_iff hn t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hc) t ht) y c' h' hw
   | .bag t, hc, x, c, h, v, hx => by
     obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := (RelWith_bag L).1 hx
     simp only [Ty.comparable_bag] at hc
