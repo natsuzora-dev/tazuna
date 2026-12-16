@@ -35,7 +35,7 @@ variable {slots : Ty → Nat} {dsl : Layout → Dsl → List Ty → Layout} {K :
 theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).sortable T = true → AllSorted K (dsl L k a) T) :
     (L : Layout) → AllSorted K L T → (t : Ty) → t.sortable T = true → AllSorted K (addTyWith slots dsl T L t) T
   | L, h, .tuple ts, ht => by
-    have hs : Ty.sorteds T ts = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : Ty.sorteds T ts = true := by simpa [Ty.sortable] using ht
     have hm : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sorteds] using hs
     rw [addTyWith_tuple]
     exact allSorted_push (foldlMem_inv (P := (AllSorted K · T)) ts L _
@@ -47,23 +47,23 @@ theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).so
     exact allSorted_push (foldlMem_inv (P := (AllSorted K · T)) _ L _ (fun v hv L h =>
       foldlMem_inv (P := (AllSorted K · T)) v.tys L _
         (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm v hv u hu))) h) h) hs _
-  | L, h, .id, _ => by rw [addTyWith]; exact allSorted_push h (by simp [Ty.sorted]) _
+  | L, h, .id, _ => by rw [addTyWith]; exact allSorted_push h (by simp) _
   | L, h, .list t, ht => by
-    have hs : t.sorted T = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd L h t (sortable_of_sorted t hs))
-      (by simp [Ty.sorted, Ty.sorteds, hs]) _) (by simpa [Ty.sorted] using hs) _
+      (by simp [Ty.sorteds, hs]) _) (by simpa using hs) _
   | L, h, .bag t, ht => by
-    have hs : t.sorted T = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd L h t (sortable_of_sorted t hs))
-      (by simp [Ty.sorted, Ty.sorteds, hs]) _) (by simpa [Ty.sorted] using hs) _
+      (by simp [Ty.sorteds, hs]) _) (by simpa using hs) _
   | L, h, .table k v, ht => by
-    have hs : k.sorted T = true ∧ v.sorted T = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : k.sorted T = true ∧ v.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd _ (allSorted_addTyWith hd L h k
       (sortable_of_sorted k hs.1)) v (sortable_of_sorted v hs.2))
-      (by simp [Ty.sorted, Ty.sorteds, hs]) _) (by simp [Ty.sorted, hs]) _
+      (by simp [Ty.sorteds, hs]) _) (by simp [hs]) _
   | L, h, .fn ps r, ht => by
     simp only [Ty.sortable, Bool.and_eq_true] at ht
     rw [addTyWith_fn]
@@ -99,7 +99,7 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L T
     show AllSorted L (addRequest _ T L' e) T
     have hf : L'.requestFields e = L.requestFields e := by
       simp [requestFields, externalsOf, ownsOf, h'.2.1, h'.2.2]
-    exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable, Ty.sorted] using hka) _
+    exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable] using hka) _
   · exact h'
 
 def AllWithin (tb : Nat) (K L : Layout) : Prop := (∀ p ∈ L.types, p.1.within tb = true) ∧ L.externals = K.externals ∧ L.owns = K.owns
@@ -257,13 +257,13 @@ theorem stepEnv_ofService {G : List Ty} (defs : Defs T G) {v : ServiceV T} {bnd 
   obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
   obtain ⟨⟨her, -⟩, -, hep, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hd := defaultT_isSome (t := .dsl .request [v.event]) hL.pull (Layout.Has_pull _ hoh)
-    (by simpa [Ty.sorted] using sorted_of_embeddable _ hee)
+    (by simpa using sorted_of_embeddable _ hee)
   rw [defaultT, defaultWith] at hd
   obtain ⟨dflt, hdflt⟩ := Option.isSome_iff_exists.1 hd
   obtain ⟨pdflt, hpdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := pendingEntry T) hL hpt.2.1
     (sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)))
   obtain ⟨⟨dO, nO⟩, hO⟩ := Option.isSome_iff_exists.1 (Layout.HasWith_adt.1 (ofService_has v bnd (Ty.option (.point .ms))
-    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option, Ty.sorted]⟩))).2
+    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option]⟩))).2
   unfold StepEnv.of
   split
   · rw [Found.of_eq (t := Ty.option (.point .ms)) hO]; exact ⟨_, rfl⟩
@@ -570,7 +570,7 @@ theorem site_within (c : CheckedSpec T) {s : AnySite T} (hs : s ∈ c.P) :
 (`Ty.sorted_push`) and the layout's holding restricts (`Layout.Has_pull`). -/
 theorem Avail.pull {tb : Nat} {L : Layout} (d : CheckedDecl) {u : Ty} (h : Avail tb L (T.push d) u)
     (hw : u.within T.size = true) : Avail tb L T u :=
-  ⟨h.within, fun hs => Layout.Has_pull d (h.has ((Ty.sorted_push d u hw).trans hs))⟩
+  ⟨h.within, fun hs => Layout.Has_pull d (h.has ((Ty.sorted_push d hw).trans hs))⟩
 
 /-- A type of the service's step is available in its layout under the table the layout is built in. -/
 theorem avail_layout {tb : Nat} (v : ServiceV T) (bnd : BoundsV T Nat v.data) {u : Ty}

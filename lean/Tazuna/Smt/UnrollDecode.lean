@@ -17,8 +17,8 @@ theorem sorted_of_sort? (hL : SortedLayout L T) {t : Ty} (hs : (L.sort? t).isSom
   split at hs
   · rename_i hp
     cases t
-    case dsl k _ => cases k <;> first | (simp [Ty.sorted]; done) | cases hp
-    all_goals first | (rw [Ty.sorted]; done) | (simp [Ty.sorted]; done) | cases hp
+    case dsl k _ => cases k <;> first | (simp; done) | cases hp
+    all_goals first | rfl | (simp; done) | cases hp
   · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (by simpa using hs)
     exact sorted_of_find hL hx
 

@@ -182,7 +182,7 @@ theorem cube_sorts {lf : LayoutFacts v} (hL : SortedLayout L (layoutTable v)) {s
     {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     SortsInhabited L (layoutTable v) B.tys :=
   sorts_inhabited hL (unrollBase_dts L P v senv hB) (unrollBase_vars L P v senv hB) fun t ht => .inl
-    (Ty.isStructureFree_push _ t (unrollBase_within hB t ht)
+    (Ty.isStructureFree_push _ (unrollBase_within hB t ht)
       (unrollBase_tys_all (Q := fun t => t.isStructureFree T = true) rfl
         (fun _ _ hp c => unrollKinds_isStructureFree hc hp c) hB t ht))
 

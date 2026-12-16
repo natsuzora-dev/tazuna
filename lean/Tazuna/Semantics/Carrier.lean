@@ -81,7 +81,7 @@ def Ty.semAlg : TyAlg Sem where
   span _ := ⟨Int, fun x y => @BEq.beq Int _ x y⟩
   id _ := ⟨IdV, fun x y => decide (x = y)⟩
   dsl k ts _ D := D k ts
-  alts css D := Carrier.alts (css.map (·.map (· D)))
+  alts vs D := Carrier.alts (vs.map (·.2.map (· D)))
 
 abbrev Ty.semWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (t : Ty) : Carrier := Ty.semAlg.fold T t D
 abbrev Ty.semsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (ts : List Ty) : Carrier :=
@@ -312,9 +312,9 @@ end
 omit hD hS in
 theorem interpVariants_agree (hD : ∀ a, D .fresh a = D' .fresh a) (hS : DeclsAgree D D' S SP)
     {a : List (Ty × Sem)} {p : List (Ty × Bool)} (he : EnvAgree D D' (some a) (some p)) :
-    (vs : List (Alt Ty)) → ((Ty.structureFreeAlg.interpVariants SP (some p) vs).all fun ts => ts.all _root_.id) = true →
-    (Ty.semAlg.interpVariants S (some a) vs).map (·.map (· D)) =
-      (Ty.semAlg.interpVariants S (some a) vs).map (·.map (· D'))
+    (vs : List (Alt Ty)) → ((Ty.structureFreeAlg.interpVariants SP (some p) vs).all fun v => v.2.all _root_.id) = true →
+    (Ty.semAlg.interpVariants S (some a) vs).map (·.2.map (· D)) =
+      (Ty.semAlg.interpVariants S (some a) vs).map (·.2.map (· D'))
   | [], _ => rfl
   | v :: vs, h => by
     simp only [interpVariants, List.all_cons, Bool.and_eq_true, List.map_cons] at h ⊢

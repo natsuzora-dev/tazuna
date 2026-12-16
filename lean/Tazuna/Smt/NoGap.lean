@@ -278,18 +278,18 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1
-      (defaultWith_isSome hd t hv (by simpa [Ty.sorted] using hs) (by simpa using hx))
+      (defaultWith_isSome hd t hv (by simpa using hs) (by simpa using hx))
     simp [defaultWith, Layout.coll?_of hd' hdt, hx']
   | .list t, hh, hs, hx => by
     obtain ⟨hv, ht, hf⟩ := Layout.HasWith_list.1 hh
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1
-      (defaultWith_isSome hd t hv (by simpa [Ty.sorted] using hs) (by simpa using hx))
+      (defaultWith_isSome hd t hv (by simpa using hs) (by simpa using hx))
     simp [defaultWith, Layout.coll?_of hd' hdt, hx']
   | .table k w, hh, hs, hx => by
     obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
-    simp only [Ty.sorted, Bool.and_eq_true] at hs
+    simp only [Ty.sorted_table, Bool.and_eq_true] at hs
     have hx2 : fx = false → k.isStructureFree T = true ∧ w.isStructureFree T = true := fun h => by simpa using hx h
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
@@ -297,7 +297,7 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd w hw hs.2 fun h => (hx2 h).2)
     simp [defaultWith, Layout.coll?_of hd' hdt, hx', hy]
   | .dsl k a, hD, hs, hx => by rw [defaultWith]; exact hd k a hs hx (Layout.HasWith_dsl.1 hD)
-  | .fn .., _, hs, _ | .param _, _, hs, _ => by simp [Ty.sorted] at hs
+  | .fn .., _, hs, _ | .param _, _, hs, _ => by simp at hs
 termination_by t => t.size T
 
 theorem defaultsWith_isSome (hd : DslDefaults L T D dsl fx) (ts : List Ty) (hh : Layout.HasWiths L D T ts)
@@ -325,25 +325,23 @@ theorem sorted_dsl_isStructureFree {k : Dsl} {a : List Ty} (h : (Ty.dsl k a).isS
 theorem defaultT_isSome (hL : SortedLayout L T) {t : Ty} (h : L.Has T t) (hs : t.sorted T = true) : (defaultT L T t).isSome = true := by
   refine defaultWith_isSome (fx := true) ?_ t h hs (by simp)
   intro k a hks _ hD
-  cases k <;> try (simp [Ty.sorted] at hks; done)
-  case fresh => rfl
-  case rule => rfl
-  case request =>
-    match a, hks, hD with
-    | [e], _, ⟨hfs, hf⟩ =>
-      obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-      simp only [requestDefault, hd, Layout.firstRequestFields_eq]
-      cases hh : (L.requestFields e).head? with
-      | none => rfl
-      | some fs =>
-        obtain ⟨hso, hda⟩ := requestFields_sorted hL (List.mem_of_mem_head? hh)
-        have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
-          (dsl := freshDefault L) (fun k a _ hx _ => by
-            obtain rfl := sorted_dsl_isStructureFree (hx rfl); rfl) fs (hfs fs (List.mem_of_mem_head? hh)) hso
-            (fun _ => by simpa using hda)
-        obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 hd'
-        simp [hys]
-    | [], hks, _ | _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
+  by_cases hk : ∃ e, k = .request ∧ a = [e]
+  · obtain ⟨e, rfl, rfl⟩ := hk
+    obtain ⟨hfs, hf⟩ := hD
+    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
+    simp only [requestDefault, hd, Layout.firstRequestFields_eq]
+    cases hh : (L.requestFields e).head? with
+    | none => rfl
+    | some fs =>
+      obtain ⟨hso, hda⟩ := requestFields_sorted hL (List.mem_of_mem_head? hh)
+      have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
+        (dsl := freshDefault L) (fun k a _ hx _ => by
+          obtain rfl := sorted_dsl_isStructureFree (hx rfl); rfl) fs (hfs fs (List.mem_of_mem_head? hh)) hso
+          (fun _ => by simpa using hda)
+      obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 hd'
+      simp [hys]
+  · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩] at hks
+    cases k <;> first | rfl | simp at hks
 
 end
 
@@ -441,19 +439,19 @@ theorem emptySlots_ok (hL : SortedLayout L T) {item : List Ty} (h : ∀ t ∈ it
 theorem got_bag {a : Ty} (h : Got tb L T (.bag a)) : Got tb L T a ∧ (L.find? (.bag a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
   have hh := Layout.HasWith_bag.1 h.1
-  ⟨⟨hh.1, by simpa [Ty.sorted] using h.2, by simpa using h.within⟩, hh.2.2, hh.2.1⟩
+  ⟨⟨hh.1, by simpa using h.2, by simpa using h.within⟩, hh.2.2, hh.2.1⟩
 
 theorem got_list {a : Ty} (h : Got tb L T (.list a)) : Got tb L T a ∧ (L.find? (.list a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
   have hh := Layout.HasWith_list.1 h.1
-  ⟨⟨hh.1, by simpa [Ty.sorted] using h.2, by simpa using h.within⟩, hh.2.2, hh.2.1⟩
+  ⟨⟨hh.1, by simpa using h.2, by simpa using h.within⟩, hh.2.2, hh.2.1⟩
 
 theorem got_table {k w : Ty} (h : Got tb L T (.table k w)) : Got tb L T k ∧ Got tb L T w ∧ (L.find? (.table k w)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, k, w])).isSome = true := by
   have hs := h.2
   have hw := Ty.within_table.1 h.within
   have hh := Layout.HasWith_table.1 h.1
-  simp only [Ty.sorted, Bool.and_eq_true] at hs
+  simp only [Ty.sorted_table, Bool.and_eq_true] at hs
   exact ⟨⟨hh.1, hs.1, hw.1⟩, ⟨hh.2.1, hs.2, hw.2⟩, hh.2.2.2, hh.2.2.1⟩
 
 theorem got_mems {ts : List Ty} (h : Layout.HasWiths L (Layout.HasDsl L T) T ts)
@@ -944,7 +942,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
     refine sound_bind (collD_bag hL hb) fun _ hc => ?_
     have hr' : Avail tb L T (.bag ((Ty.param 1).inst args)) := hr
-    have hrb : Avail tb L T ((Ty.param 1).inst args) := ⟨by prim_within, fun hs => (Layout.HasWith_bag.1 (hr' (by simpa [Ty.sorted] using hs))).1⟩
+    have hrb : Avail tb L T ((Ty.param 1).inst args) := ⟨by prim_within, fun hs => (Layout.HasWith_bag.1 (hr' (by simpa using hs))).1⟩
     exact sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 hrb _) fun _ _ =>
       sound_bind (collOf_sound hL _ hr has_bag_coll fun h => by simpa using (got_bag h).1) fun _ _ => hr
   | .bagAny, args, _, _ =>
@@ -989,7 +987,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     refine sound_bind (collD_table hL ht) fun _ hc => ?_
     have hk := (got_table hc.2).1
     have hr' : Avail tb L T (.table ((Ty.param 0).inst args) ((Ty.param 2).inst args)) := hr
-    have hrw : Avail tb L T ((Ty.param 2).inst args) := ⟨by prim_within, fun hs => (Layout.HasWith_table.1 (hr' (by simp [Ty.sorted, hk.2, hs]))).2.1⟩
+    have hrw : Avail tb L T ((Ty.param 2).inst args) := ⟨by prim_within, fun hs => (Layout.HasWith_table.1 (hr' (by simp [hk.2, hs]))).2.1⟩
     exact sound_bind (slotTerms_sound2 hf hk (got_table hc.2).2.1 hrw _) fun _ _ =>
       sound_bind (collOf_sound hL _ hr has_table_coll
         fun h => by have := got_table h; simp [this.1, this.2.1]) fun _ _ => hr

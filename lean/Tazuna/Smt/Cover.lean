@@ -208,7 +208,7 @@ theorem stateTys_isStructureFree {v : ServiceV T} (lf : LayoutFacts v) :
     · exact lf.table_within (List.mem_map_of_mem hm)
   by_cases hp : t = pendingTable T
   · subst hp; simp [pendingTable, lf.entry_isStructureFree]
-  · refine Ty.isStructureFree_push _ t (hw ht hp) ?_
+  · refine Ty.isStructureFree_push _ (hw ht hp) ?_
     simp only [stateTys, List.mem_append, List.mem_map] at ht
     rcases ht with ⟨f, -, rfl⟩ | ⟨m, -, rfl⟩
     · cases f
@@ -574,8 +574,8 @@ theorem covered_with {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   have hStructureFree : ∀ inp ∈ stepInputs (L := L) v lf senv.nT (stateWidth v), ∀ t ∈ stateTys v ++ inp.tys ++ etys,
       t.isStructureFree (layoutTable v) = true := fun inp hin t ht => (List.mem_append.1 ht).elim
         (fun ht => (List.mem_append.1 ht).elim (stateTys_isStructureFree lf t) fun ht =>
-          Ty.isStructureFree_push _ t (stepInputs_within hin t ht) (stepInputs_isStructureFree (L := L) hc hin t ht))
-        fun ht => Ty.isStructureFree_push _ t (hew t ht) (hed t ht)
+          Ty.isStructureFree_push _ (stepInputs_within hin t ht) (stepInputs_isStructureFree (L := L) hc hin t ht))
+        fun ht => Ty.isStructureFree_push _ (hew t ht) (hed t ht)
   have hws' := forall2_imp_mem (fun t ht w _ h => (Sorted_push (pendingDecl v) t (hew t ht) w).2 h) hws
   have hwv' := forall2_imp_mem (fun t ht w _ h => inTypeSort_push (pendingDecl v) (hew t ht) h) hwv
   have hinS : ∀ inp ∈ stepInputs (L := L) v lf senv.nT (stateWidth v), Forall2 (Sorted L T) inp.tys ivs →

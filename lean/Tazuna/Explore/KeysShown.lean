@@ -120,9 +120,9 @@ section Types
 
 theorem holdsFn_of_sorted : (t : Ty) → t.sorted T = true → t.holdsFn T = false
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .dsl _ _, _ => by simp
-  | .param _, h | .fn .., h => by simp [Ty.sorted] at h
-  | .list t, h => by rw [Ty.sorted] at h; simpa using holdsFn_of_sorted t h
-  | .bag t, h => by rw [Ty.sorted] at h; simpa using holdsFn_of_sorted t h
+  | .param _, h | .fn .., h => by simp at h
+  | .list t, h => by rw [Ty.sorted_list] at h; simpa using holdsFn_of_sorted t h
+  | .bag t, h => by rw [Ty.sorted_bag] at h; simpa using holdsFn_of_sorted t h
   | .tuple ts, h => by
     simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true] at h
     exact Ty.holdsFn_tuple ▸ Ty.holdsFns_false.2 fun t ht => holdsFn_of_sorted t (h t ht)
@@ -130,7 +130,7 @@ theorem holdsFn_of_sorted : (t : Ty) → t.sorted T = true → t.holdsFn T = fal
     simp only [Ty.sorted_adt, List.all_eq_true] at h
     exact Ty.holdsFn_adt_false.2 fun v hv t ht => holdsFn_of_sorted t (h v hv t ht)
   | .table k v, h => by
-    rw [Ty.sorted, Bool.and_eq_true] at h
+    rw [Ty.sorted_table, Bool.and_eq_true] at h
     simp [holdsFn_of_sorted k h.1, holdsFn_of_sorted v h.2]
 termination_by t => t.size T
 
@@ -193,13 +193,13 @@ theorem encodes_up (t : Ty) (h : t.encodes T = true) : t.isStructureFree T = tru
 
 theorem encodes_noFresh : (t : Ty) → t.encodes T = true → (x : t.den0 T) → leavesIn freshLeaf t x = []
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => by simp [leavesIn, freshLeaf]
-  | .param _, h, _ | .fn .., h, _ | .dsl .., h, _ => by simp [Ty.encodes] at h
+  | .param _, h, _ | .fn .., h, _ | .dsl .., h, _ => by simp at h
   | .list t, h, xs => by
-    rw [Ty.encodes] at h
+    rw [Ty.encodes_list] at h
     simp only [leavesIn]
     exact List.flatMap_eq_nil_iff.2 fun a _ => encodes_noFresh t h a
   | .bag t, h, xs => by
-    rw [Ty.encodes] at h
+    rw [Ty.encodes_bag] at h
     simp only [leavesIn]
     exact List.flatMap_eq_nil_iff.2 fun a _ => encodes_noFresh t h a
   | .tuple ts, h, x => by
@@ -208,22 +208,11 @@ theorem encodes_noFresh : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
     exact Dens.flatten_mapMem_nil (fun t m y => encodes_noFresh t (h t m) y) x
   | .adt i args, h, x => by
     simp only [leavesIn]
-    by_cases hi : i = PreludeTy.nil.index
-    · have hv : ∀ a ∈ TypeDecl.altsAt T i args, a.tys = [] := by
-        rw [Ty.encodes] at h
-        simp only [hi, ite_true] at h
-        rw [hi]
-        generalize TypeDecl.altsAt T PreludeTy.nil.index args = vs at h
-        intro a ha
-        match vs, h, ha with
-        | [⟨_, []⟩], _, ha => obtain rfl := List.mem_singleton.1 ha; rfl
-      exact Dens.flatten_mapMem_nil
-        (fun t m _ => absurd ((hv _ (List.get_mem _ _)) ▸ m) List.not_mem_nil) _
-    · rw [Ty.encodes_adt hi] at h
-      simp only [Bool.and_eq_true, List.all_eq_true] at h
-      exact Dens.flatten_mapMem_nil (fun t m y => encodes_noFresh t ((h.2 _ (List.get_mem _ _)).2 t m) y) _
+    rw [Ty.encodes_adt] at h
+    simp only [Bool.and_eq_true, List.all_eq_true] at h
+    exact Dens.flatten_mapMem_nil (fun t m y => encodes_noFresh t ((h.2 _ (List.get_mem _ _)).2 t m) y) _
   | .table k v, h, x => by
-    rw [Ty.encodes, Bool.and_eq_true] at h
+    rw [Ty.encodes_table, Bool.and_eq_true] at h
     simp only [leavesIn]
     exact List.flatMap_eq_nil_iff.2 fun e _ =>
       List.append_eq_nil_iff.2 ⟨encodes_noFresh k h.1 e.1, encodes_noFresh v h.2 e.2⟩

@@ -199,14 +199,14 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     have hwi := unrollBase_within hBd
     have hsorted := forall2_sorted_of hall fun t ht => by
       obtain ⟨w, hw⟩ := sorted_exists (unrollBase_dts L P v senv hBd) t (hsrtBd t ht)
-        (Ty.isStructureFree_push _ t (hwi t ht) (hStructureFree t ht))
+        (Ty.isStructureFree_push _ (hwi t ht) (hStructureFree t ht))
       exact ⟨w, (Sorted_push (pendingDecl v) t (hwi t ht) w).1 hw⟩
     have hM : ∀ n (h : n < Bd.tys.length), VarSorted L (layoutTable v) Bd.tys[n] (M.vars n) :=
       fun n h => varSorted_of_sorted ((Sorted_push (pendingDecl v) _ (hwi _ (List.getElem_mem h)) _).2
         (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h))
     have hS : LayoutSorted L (layoutTable v) Bd.tys M :=
       layoutSorted_coverModel (forall2_imp_mem (fun t ht w _ h => inTypeSort_push (pendingDecl v) (hwi t ht) h.2) hsorted)
-        (fun t ht => Ty.isStructureFree_push _ t (hwi t ht) (hStructureFree t ht))
+        (fun t ht => Ty.isStructureFree_push _ (hwi t ht) (hStructureFree t ht))
     have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by

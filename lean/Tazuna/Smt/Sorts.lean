@@ -193,7 +193,7 @@ theorem questions_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFact
   rw [ok.tys] at ht
   rcases List.mem_append.1 ht with ht | ht
   · exact stateTys_isStructureFree lf t ht
-  · exact Ty.isStructureFree_push _ t (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
+  · exact Ty.isStructureFree_push _ (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
 
 end
 

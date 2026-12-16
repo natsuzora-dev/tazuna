@@ -98,6 +98,12 @@ abbrev Alt.tys {α : Type} (a : Alt α) : List α := a.fields.map Field.ty
 
 abbrev Alt.labels {α : Type} (a : Alt α) : List (Option String) := a.fields.map Field.label
 
+/-- What a variant is apart from its fields' types: its name and its fields' labels. Instantiating a declaration's
+parameters keeps it. -/
+abbrev VariantShape := String × List (Option String)
+
+abbrev Alt.shape {α : Type} (a : Alt α) : VariantShape := (a.name, a.labels)
+
 inductive Ty where
   | int
   | str

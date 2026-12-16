@@ -703,8 +703,8 @@ theorem deadline_sorts {lf : LayoutFacts v} (hL : SortedLayout L (layoutTable v)
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ht
   rcases ht with (ht | ht) | rfl
   · exact stateTys_isStructureFree lf t ht
-  · exact Ty.isStructureFree_push _ t (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
-  · exact Ty.isStructureFree_push _ _ lf.tys.event v.event_isStructureFree
+  · exact Ty.isStructureFree_push _ (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
+  · exact Ty.isStructureFree_push _ lf.tys.event v.event_isStructureFree
 
 theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys ++ more).mapM L.sort? = some vs)
     (h : LayoutSorted L (layoutTable v) (tys ++ more) M) : LayoutSorted L (layoutTable v) tys M :=
@@ -1021,7 +1021,7 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
       have h' : n < (stateTys v ++ inp.tys ++ [v.event]).length := by simp at h ⊢; omega
       have := hM n h'
       rwa [List.getElem_append_left h] at this)
-    fun t ht => Ty.isStructureFree_push _ t (stepInputs_within hmem t ht) (hin t ht)
+    fun t ht => Ty.isStructureFree_push _ (stepInputs_within hmem t ht) (hin t ht)
   have hip : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
     (Sorted_push (pendingDecl v) _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip0 n h)
   have hctx' : ∀ c ∈ (a.script []).context, Holds M c := fun c hc' => hctx c (by
@@ -1033,7 +1033,7 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
   obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
     (forall2_vars inp.tys inp.terms (stateTys v).length (stepInputs_terms hmem) hip)
   have hev : v.event.isStructureFree (layoutTable v) = true :=
-    Ty.isStructureFree_push _ _ lf.tys.event v.event_isStructureFree
+    Ty.isStructureFree_push _ lf.tys.event v.event_isStructureFree
   have hsrt : Sorted L T v.event (M.vars (trigVar inp)) := by
     have hlt : trigVar inp < (stateTys v ++ inp.tys ++ [v.event]).length := by simp [trigVar, stateWidth]
     have heq : (stateTys v ++ inp.tys ++ [v.event])[trigVar inp] = v.event := by

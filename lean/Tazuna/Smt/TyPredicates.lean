@@ -32,9 +32,9 @@ def Ty.eqables (T : TypeTable) (ts : List Ty) : Bool := ts.all (Ty.eqable T)
   rw [Ty.eqable]; simp
 
 theorem sortable_of_sorted : (t : Ty) → t.sorted T = true → t.sortable T = true
-  | .fn .., h => by simp [Ty.sorted] at h
-  | .int, h | .str, h | .point _, h | .id, h | .param _, h | .list _, h | .bag _, h | .tuple _, h | .adt .., h
-  | .table .., h | .dsl .., h | .span, h | .bool, h => by simpa [Ty.sortable] using h
+  | .fn .., h | .param _, h => by simp at h
+  | .int, h | .str, h | .point _, h | .id, h | .list _, h | .bag _, h | .tuple _, h | .adt .., h
+  | .table .., h | .dsl .., h | .span, h | .bool, h => by unfold Ty.sortable; exact h
 
 theorem eqable_of_isKeyable : (t : Ty) → t.embeddable T = true → t.isKeyable T = true → t.eqable T = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => by simp [Ty.eqable]
@@ -47,7 +47,7 @@ theorem eqable_of_isKeyable : (t : Ty) → t.embeddable T = true → t.isKeyable
     simp only [Ty.isKeyable_adt, Ty.eqable_adt, List.all_eq_true] at hp ⊢
     exact fun a ha t ht => eqable_of_isKeyable t (he a ha t ht) (hp a ha t ht)
   | .list _, _, hp | .bag _, _, hp | .table .., _, hp | .fn .., _, hp | .param _, _, hp | .dsl .., _, hp => by
-    simp [Ty.isKeyable] at hp
+    simp at hp
 termination_by t => t.size T
 
 mutual

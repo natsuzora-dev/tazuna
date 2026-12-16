@@ -263,7 +263,7 @@ theorem Ty.beq_isKeyable : (t : Ty) → t.isKeyable T = true → (x y : t.den0 T
     simp only [Ty.isKeyable_adt, List.all_eq_true] at h
     exact Adt.beq_iff_eq (fun a ha => Dens.beq_iff_eq _ fun t ht => Ty.beq_isKeyable t (h a ha t ht)) x y
   | .list _, h, _, _ | .bag _, h, _, _ | .table .., h, _, _ | .fn .., h, _, _ | .param _, h, _, _
-  | .dsl .., h, _, _ => by simp [Ty.isKeyable] at h
+  | .dsl .., h, _, _ => by simp at h
 termination_by t => t.size T
 
 section

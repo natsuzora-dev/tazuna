@@ -161,7 +161,7 @@ theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {code
   rw [htys] at hM
   have hin := stepInputs_isStructureFree hc hmem
   have hst := sorted_append_left hM (stateTys_isStructureFree lf)
-  have hip := sorted_append_right hM fun t ht => Ty.isStructureFree_push _ t (stepInputs_within hmem t ht) (hin t ht)
+  have hip := sorted_append_right hM fun t ht => Ty.isStructureFree_push _ (stepInputs_within hmem t ht) (hin t ht)
   have hip' : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
     (Sorted_push (pendingDecl v) _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
   simp only [questions] at hq

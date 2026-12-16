@@ -51,7 +51,7 @@ theorem embed_of_relV : (t : Ty) → t.embeddable T = true → (x : t.den T) →
     exact embedsMem_of_rel ts x vals _ (fun t ht y w hw => embed_of_relV t (Ty.embeddable_tuple.1 he t ht) y w hw) hr
   | .list t, he, xs, _, h => by
     obtain ⟨d, n, dt, sv, hl, hn, _, _, h2⟩ := (RelWith_list L).1 h
-    have he' : t.embeddable T = true := by simpa [Ty.embeddable, Ty.sorted] using he
+    have he' : t.embeddable T = true := by simpa [Ty.embeddable] using he
     simp only [embedV, hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).2 ⟨fun x hx => ?_, ?_⟩
     · obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 x hx
@@ -59,7 +59,7 @@ theorem embed_of_relV : (t : Ty) → t.embeddable T = true → (x : t.den T) →
     · have := forall2_length h2; have := occupied_length_le sv; omega
   | .bag t, he, xs, _, h => by
     obtain ⟨d, n, dt, sv, hl, hn, _, _, ys, hys, h2⟩ := (RelWith_bag L).1 h
-    have he' : t.embeddable T = true := by simpa [Ty.embeddable, Ty.sorted] using he
+    have he' : t.embeddable T = true := by simpa [Ty.embeddable] using he
     simp only [embedV, hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).2 ⟨fun x hx => ?_, ?_⟩
     · obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 x (hys.mem_iff.2 hx)
@@ -76,7 +76,7 @@ theorem embed_of_relV : (t : Ty) → t.embeddable T = true → (x : t.den T) →
       obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embed_of_relV w he.2 e.2 zv hzv)
       simp [ha, hb]
     · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
-  | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable, Ty.sorted] at he
+  | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable] at he
 termination_by t => t.size T
 
 theorem instEntries_instOf {d e : Ty} (m : MachineV T d e) (l : List (m.key.den0 T × m.state.den0 T)) :

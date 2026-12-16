@@ -931,7 +931,7 @@ theorem runs_covered [Runnable v] (hL : SortedLayout L (layoutTable v)) {fs : Li
       (fun _ _ hp c => unrollKinds_within hp c) fs B0.last [] 0 0
     rw [hr] at h; exact h
   have hsorted := forall2_sorted_of hv.1 fun t ht => by
-    obtain ⟨w, hw⟩ := sorted_exists hdts t (hsrt t ht) (Ty.isStructureFree_push _ t (hwi t ht) (hv.2 t ht))
+    obtain ⟨w, hw⟩ := sorted_exists hdts t (hsrt t ht) (Ty.isStructureFree_push _ (hwi t ht) (hv.2 t ht))
     exact ⟨w, (Sorted_push (pendingDecl v) t (hwi t ht) w).1 hw⟩
   have hc := hcov hsrt hnr hfits fun q h => by
     rw [Nat.zero_add]
@@ -939,7 +939,7 @@ theorem runs_covered [Runnable v] (hL : SortedLayout L (layoutTable v)) {fs : Li
   exact ⟨_, fun n h => varSorted_of_sorted ((Sorted_push (pendingDecl v) _ (hwi _ (List.getElem_mem h)) _).2
       (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h)),
     layoutSorted_coverModel (forall2_imp_mem (fun t ht w _ h => inTypeSort_push (pendingDecl v) (hwi t ht) h.2) hsorted)
-      (fun t ht => Ty.isStructureFree_push _ t (hwi t ht) (hv.2 t ht)), hc.2.1, hc.1⟩
+      (fun t ht => Ty.isStructureFree_push _ (hwi t ht) (hv.2 t ht)), hc.2.1, hc.1⟩
 
 end
 

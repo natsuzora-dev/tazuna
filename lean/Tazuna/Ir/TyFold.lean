@@ -60,6 +60,11 @@ structure TypeTable where
   structureFree : Ty.structureFreeAlg.Memo decls.toList
   comparable : Ty.comparableAlg.Memo decls.toList
   holdsFn : Ty.holdsFnAlg.Memo decls.toList
+  plain : Ty.plainAlg.Memo decls.toList
+  encodes : Ty.encodesAlg.Memo decls.toList
+  orderable : Ty.orderableAlg.Memo decls.toList
+  keyable : Ty.keyableAlg.Memo decls.toList
+  sorted : Ty.sortedAlg.Memo decls.toList
 
 namespace TypeTable
 
@@ -107,7 +112,8 @@ theorem name_of_lookup {T : TypeTable} {n : String} {d : TypeDecl} (h : T.lookup
 distinct variant names, atoms and labels. -/
 def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) (hd : ∀ d ∈ l, d.Distinct) : TypeTable :=
   ⟨l.toArray, h, hp, by simpa using hd, (l.map TypeDecl.noParam).toArray, by simp, TypeDecl.nameIndex l,
-    TypeDecl.nameIndex_eq l, TypeText.declKeys l, by simp, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
+    TypeDecl.nameIndex_eq l, TypeText.declKeys l, by simp, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l,
+    TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
 
 @[simp] theorem toList_ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l)
     (hd : ∀ d ∈ l, d.Distinct) : (ofList l h hp hd).toList = l := rfl
@@ -134,7 +140,12 @@ def push (T : TypeTable) (d : CheckedDecl) : TypeTable :=
       rw [Array.toList_push, TypeText.declKeys_append_singleton, T.keys_eq],
     Array.toList_push ▸ T.structureFree.push (TypeDecl.clip T.size d.decl),
     Array.toList_push ▸ T.comparable.push (TypeDecl.clip T.size d.decl),
-    Array.toList_push ▸ T.holdsFn.push (TypeDecl.clip T.size d.decl)⟩
+    Array.toList_push ▸ T.holdsFn.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.plain.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.encodes.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.orderable.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.keyable.push (TypeDecl.clip T.size d.decl),
+    Array.toList_push ▸ T.sorted.push (TypeDecl.clip T.size d.decl)⟩
 
 theorem size_push (T : TypeTable) (d : CheckedDecl) : (T.push d).size = T.size + 1 := Array.size_push _
 
@@ -316,6 +327,20 @@ def foldBy {T : TypeTable} (M : A.Memo T.toList) (t : Ty) : α := A.interpBy M.d
 theorem foldBy_eq {T : TypeTable} (M : A.Memo T.toList) (t : Ty) : A.foldBy M t = A.fold T t := by
   rw [foldBy, interpBy_eq M.consts_ok, M.decls_eq, fold, decls, TypeDecl.wired_of_prefix T.preludeFirst]
 
+theorem foldBy_tuple {T : TypeTable} (M : A.Memo T.toList) (ts : List Ty) :
+    A.foldBy M (.tuple ts) = A.tuple (ts.map (A.foldBy M)) := by
+  change A.tuple (A.interpsBy _ _ _ ts) = _; rw [interpsBy_eq_map]; rfl
+
+theorem foldBy_dsl {T : TypeTable} (M : A.Memo T.toList) (k : Dsl) (ts : List Ty) :
+    A.foldBy M (.dsl k ts) = A.dsl k ts (ts.map (A.foldBy M)) := by
+  change A.dsl k ts (A.interpsBy _ _ _ ts) = _; rw [interpsBy_eq_map]; rfl
+
+/-- A declared type means its variants at its arguments, read through the memo. -/
+theorem foldBy_adt {T : TypeTable} (M : A.Memo T.toList) (i : Nat) (args : List Ty) :
+    A.foldBy M (.adt i args) = A.alts ((TypeDecl.altsAt T i args).map fun a => (a.shape, a.tys.map (A.foldBy M))) := by
+  rw [foldBy_eq, fold_adt, foldAlts, interpAlts, interpVariants_eq_map]
+  congr; funext a; congr; funext t; exact (foldBy_eq M t).symm
+
 theorem length_le_decls (T : TypeTable) : T.size ≤ (A.decls T).length := by
   rw [decls, length_declsFrom_nil]; exact T.length_le_wired
 
@@ -330,6 +355,11 @@ theorem foldAlts_push {T : TypeTable} (d : CheckedDecl) {vs : List (Alt Ty)}
   obtain ⟨R, e⟩ := A.decls_push T d 
   simp only [foldAlts, interpAlts, e]
   rw [interpVariants_append R none vs fun v hv f hf => Ty.within_mono (A.length_le_decls T) _ (h v hv f hf)]
+
+/-- Pushing a declaration changes the memo's meaning of no type within the table before it. -/
+theorem foldBy_push {T : TypeTable} (d : CheckedDecl) (M : A.Memo T.toList) (M' : A.Memo (T.push d).toList) {t : Ty}
+    (ht : t.within T.size = true) : A.foldBy M' t = A.foldBy M t := by
+  rw [foldBy_eq, foldBy_eq, fold_push d ht]
 
 section
 variable (hdsl : ∀ k ts ts' xs, A.dsl k ts xs = A.dsl k ts' xs)
@@ -544,12 +574,14 @@ theorem comparables_iff {ts : List Ty} : comparables T ts = true ↔ ∀ t ∈ t
   | cons t ts ih => simp [ih]
 
 /-- A Bool fold whose declared types hold when every variant's fields do. -/
-theorem _root_.Tazuna.Ir.TyAlg.foldAlts_all {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.all (·.all _root_.id))
+theorem _root_.Tazuna.Ir.TyAlg.foldAlts_all {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.all (·.2.all _root_.id))
     (vs : List (Alt Ty)) : A.foldAlts T vs = true ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = true := by
   simp only [TyAlg.foldAlts, TyAlg.interpAlts, hA]
   induction vs with
   | nil => simp [TyAlg.interpVariants]
-  | cons v vs ih => simp [TyAlg.interpVariants, ih, TyAlg.interps_eq_map]
+  | cons v vs ih =>
+    simp only [TyAlg.interpVariants, List.all_cons, Bool.and_eq_true, ih]
+    simp [TyAlg.interps_eq_map]
 
 theorem comparable_adt_iff {i : Nat} {ts : List Ty} :
     comparable T (.adt i ts) = true ↔ ∀ a ∈ TypeDecl.altsAt T i ts, ∀ t ∈ a.tys, comparable T t = true := by

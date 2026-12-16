@@ -169,7 +169,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D T t → t.embeddable T = tru
     exact embedVs_iff ts x fun t ht y => embed_iff t (hs t ht) (he' t ht) y
   | .list t, hh, he, xs => by
     obtain ⟨ht, hp, hl⟩ := Layout.HasWith_list.1 hh
-    have he : t.embeddable T = true := by rw [Ty.embeddable, Ty.sorted] at he; simpa [Ty.embeddable] using he
+    have he : t.embeddable T = true := by simpa [Ty.embeddable] using he
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
     rw [embedV, FitsV_list]
@@ -180,7 +180,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D T t → t.embeddable T = tru
     · simpa using (embed_iff t ht he x).2 (b x hx)
   | .bag t, hh, he, xs => by
     obtain ⟨ht, hp, hl⟩ := Layout.HasWith_bag.1 hh
-    have he : t.embeddable T = true := by rw [Ty.embeddable, Ty.sorted] at he; simpa [Ty.embeddable] using he
+    have he : t.embeddable T = true := by simpa [Ty.embeddable] using he
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
     rw [embedV, FitsV_bag]
@@ -204,7 +204,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D T t → t.embeddable T = tru
       rw [← embed_iff k hk he.1 e.1, ← embed_iff w hw he.2 e.2]
       cases embedV L k e.1 <;> cases embedV L w e.2 <;> simp
     refine ⟨fun ⟨a, b⟩ => ⟨b, fun e he' => (hpair e).1 (a e he')⟩, fun ⟨a, b⟩ => ⟨fun e he' => (hpair e).2 (b e he'), a⟩⟩
-  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable, Ty.sorted] at he
+  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
 termination_by t => t.size T
 
 end

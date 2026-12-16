@@ -304,12 +304,12 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
   | .id, _, .fresh a b, h => by simpa [enc] using h a b ((idsOf_id (IdV.fresh a b)).symm ▸ List.mem_singleton_self _)
   | .id, _, .named _, _ => by simp [enc]
   | .list t, he, xs, h => by
-    rw [Ty.encodes] at he
+    rw [Ty.encodes_list] at he
     simp only [enc, Option.isSome_map]
     exact (mapM_isSome_iff _ xs).2 fun x hx => enc_isSome t he x fun a b hi =>
       h a b (by rw [idsOf]; exact List.mem_flatMap.2 ⟨x, hx, hi⟩)
   | .bag t, he, xs, h => by
-    rw [Ty.encodes] at he
+    rw [Ty.encodes_bag] at he
     simp only [enc, Option.isSome_map]
     exact (mapM_isSome_iff _ _).2 fun x hx => enc_isSome t he x fun a b hi =>
       h a b (by rw [idsOf]; exact List.mem_flatMap.2 ⟨x, hx, hi⟩)
@@ -321,7 +321,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
     by_cases hi : i = PreludeTy.nil.index
     · subst hi
       rw [enc_nil_null]; rfl
-    rw [Ty.encodes_adt hi] at he
+    rw [Ty.encodes_adt] at he
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at he
     rw [enc_adt name hi, ite_eq_left he.1]
     obtain ⟨hk, hts⟩ := he.2 _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
@@ -330,7 +330,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
       (fun t m y hy => enc_isSome t (hts t m) y hy) _ fun a b hab => h a b (by rw [idsOf]; exact hab))
     simp only [encAlts, Option.bind_eq_bind, hkeys, Option.bind_some, hws, Option.pure_def, Option.isSome_some]
   | .table k v, he, x, h => by
-    rw [Ty.encodes] at he
+    rw [Ty.encodes_table] at he
     simp only [Bool.and_eq_true] at he
     simp only [enc, Option.isSome_map]
     refine (mapM_isSome_iff _ _).2 fun e he' => ?_
@@ -341,7 +341,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 hk
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hv
     simp [ha, hb]
-  | .fn .., he, _, _ | .param _, he, _, _ | .dsl .., he, _, _ => by simp [Ty.encodes] at he
+  | .fn .., he, _, _ | .param _, he, _, _ | .dsl .., he, _, _ => by simp at he
 termination_by t => t.size T
 
 end

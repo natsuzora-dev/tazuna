@@ -15,12 +15,14 @@ theorem Ty.holdsFns_false {ts : List Ty} : Ty.holdsFns T ts = false ↔ ∀ t �
   | cons t ts ih => simp [ih]
 
 /-- A Bool fold whose declared types hold when some variant's field does. -/
-theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·.any _root_.id)) (vs : List (Alt Ty)) :
+theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·.2.any _root_.id)) (vs : List (Alt Ty)) :
     A.foldAlts T vs = false ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = false := by
   simp only [TyAlg.foldAlts, TyAlg.interpAlts, hA]
   induction vs with
   | nil => simp [TyAlg.interpVariants]
-  | cons v vs ih => simp [TyAlg.interpVariants, ih, TyAlg.interps_eq_map]
+  | cons v vs ih =>
+    simp only [TyAlg.interpVariants, List.any_cons, Bool.or_eq_false_iff, ih]
+    simp [TyAlg.interps_eq_map]
 
 theorem Ty.holdsFn_adt_false {i : Nat} {args : List Ty} :
     Ty.holdsFn T (.adt i args) = false ↔ ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.holdsFn T t = false := by
@@ -57,21 +59,21 @@ include hT
 theorem Ty.sorted_of_ground : (t : Ty) → t.isStructureFree T = true → t.holdsFn T = false → t.paramsBelow 0 = true →
     t.declOk T.toList = true → t.sorted T = true
   | .int, _, _, _, _ | .str, _, _, _, _ | .bool, _, _, _, _ | .point _, _, _, _, _ | .id, _, _, _, _
-  | .span, _, _, _, _ => by simp [Ty.sorted]
+  | .span, _, _, _, _ => by simp
   | .param _, _, _, hp, _ => by simp [Ty.paramsBelow] at hp
   | .fn .., _, hf, _, _ => by simp at hf
   | .list t, hs, hf, hp, hd => by
-    rw [Ty.sorted]
+    rw [Ty.sorted_list]
     exact Ty.sorted_of_ground t (by simpa using hs) (by simpa using hf) (by simpa [Ty.paramsBelow] using hp)
       (by simpa [Ty.declOk] using hd)
   | .bag t, hs, hf, hp, hd => by
-    rw [Ty.sorted]
+    rw [Ty.sorted_bag]
     exact Ty.sorted_of_ground t (by simpa using hs) (by simpa using hf) (by simpa [Ty.paramsBelow] using hp)
       (by simpa [Ty.declOk] using hd)
   | .table k v, hs, hf, hp, hd => by
     simp only [Ty.isStructureFree_table, Ty.holdsFn_table, Ty.paramsBelow, Ty.declOk, Bool.and_eq_true,
       Bool.or_eq_false_iff] at hs hf hp hd
-    rw [Ty.sorted]
+    rw [Ty.sorted_table]
     simp [Ty.sorted_of_ground k hs.1 hf.1 hp.1 hd.1, Ty.sorted_of_ground v hs.2 hf.2 hp.2 hd.2]
   | .tuple ts, hs, hf, hp, hd => by
     have hs := Ty.isStructureFrees_iff.1 (by simpa using hs)
@@ -88,7 +90,7 @@ theorem Ty.sorted_of_ground : (t : Ty) → t.isStructureFree T = true → t.hold
   | .dsl k _, hs, _, _, _ => by
     simp only [Ty.isStructureFree_dsl, beq_iff_eq] at hs
     subst hs
-    simp [Ty.sorted]
+    rfl
 termination_by t => t.size T
 
 theorem Ty.embeddable_of_ground {t : Ty} (hs : t.isStructureFree T = true) (hf : t.holdsFn T = false)
@@ -99,13 +101,13 @@ end
 
 theorem Ty.isStructureFree_of_isPlain : (t : Ty) → t.isPlain T = true → t.isStructureFree T = true ∧ t.holdsFn T = false
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ | .param _, _ => ⟨rfl, rfl⟩
-  | .fn .., h | .dsl .., h => by simp [Ty.isPlain] at h
+  | .fn .., h | .dsl .., h => by simp at h
   | .list t, h => by
-    rw [Ty.isPlain] at h; simpa using Ty.isStructureFree_of_isPlain t h
+    rw [Ty.isPlain_list] at h; simpa using Ty.isStructureFree_of_isPlain t h
   | .bag t, h => by
-    rw [Ty.isPlain] at h; simpa using Ty.isStructureFree_of_isPlain t h
+    rw [Ty.isPlain_bag] at h; simpa using Ty.isStructureFree_of_isPlain t h
   | .table k v, h => by
-    rw [Ty.isPlain, Bool.and_eq_true] at h
+    rw [Ty.isPlain_table, Bool.and_eq_true] at h
     have hk := Ty.isStructureFree_of_isPlain k h.1
     have hv := Ty.isStructureFree_of_isPlain v h.2
     simp [hk.1, hk.2, hv.1, hv.2]
@@ -125,11 +127,11 @@ theorem Ty.embeddable_of_isPlain (hT : TableOk T) {t : Ty} (hw : t.isPlain T = t
 /-- A plain type has the canonical order. -/
 theorem Ty.ordered_of_isPlain : (t : Ty) → t.isPlain T = true → t.ordered T = true
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ | .param _, _ => by simp [Ty.ordered]
-  | .fn .., h | .dsl .., h => by simp [Ty.isPlain] at h
-  | .list t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
-  | .bag t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
+  | .fn .., h | .dsl .., h => by simp at h
+  | .list t, h => by rw [Ty.isPlain_list] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
+  | .bag t, h => by rw [Ty.isPlain_bag] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain t h
   | .table k v, h => by
-    rw [Ty.isPlain, Bool.and_eq_true] at h
+    rw [Ty.isPlain_table, Bool.and_eq_true] at h
     rw [Ty.ordered]
     simp [Ty.ordered_of_isPlain k h.1, Ty.ordered_of_isPlain v h.2]
   | .tuple ts, h => by
@@ -150,19 +152,19 @@ theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?
 theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true → t.paramsBelow 0 = true →
     t.declOk T.toList = true → t.encodes T = true
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ => by
-    simp [Ty.encodes]
+    simp
   | .param _, _, hp, _ => by simp [Ty.paramsBelow] at hp
-  | .fn .., h, _, _ | .dsl .., h, _, _ => by simp [Ty.isPlain] at h
+  | .fn .., h, _, _ | .dsl .., h, _, _ => by simp at h
   | .list t, h, hp, hd => by
-    rw [Ty.isPlain] at h; rw [Ty.encodes]
+    rw [Ty.isPlain_list] at h; rw [Ty.encodes_list]
     exact Ty.encodes_of_isPlain hT t h (by simpa [Ty.paramsBelow] using hp) (by simpa [Ty.declOk] using hd)
   | .bag t, h, hp, hd => by
-    rw [Ty.isPlain] at h; rw [Ty.encodes]
+    rw [Ty.isPlain_bag] at h; rw [Ty.encodes_bag]
     exact Ty.encodes_of_isPlain hT t h (by simpa [Ty.paramsBelow] using hp) (by simpa [Ty.declOk] using hd)
   | .table k v, h, hp, hd => by
-    rw [Ty.isPlain, Bool.and_eq_true] at h
+    rw [Ty.isPlain_table, Bool.and_eq_true] at h
     simp only [Ty.paramsBelow, Ty.declOk, Bool.and_eq_true] at hp hd
-    rw [Ty.encodes]
+    rw [Ty.encodes_table]
     simp [Ty.encodes_of_isPlain hT k h.1 hp.1 hd.1, Ty.encodes_of_isPlain hT v h.2 hp.2 hd.2]
   | .tuple ts, h, hp, hd => by
     simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h
@@ -175,32 +177,21 @@ theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true
     have halts := T.altsOk_at i args
     simp only [Ty.altsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq,
       beq_iff_eq] at halts
-    obtain ⟨⟨⟨hnil, hn⟩, -⟩, hks⟩ := halts
-    by_cases hi : i = PreludeTy.nil.index
-    · rw [Ty.encodes]
-      simp only [hi, ite_true]
-      rcases hnil with hnil | hnil
-      · exact absurd hi hnil
-      · subst hi
-        revert hnil
-        generalize TypeDecl.altsAt T PreludeTy.nil.index args = vs
-        intro hnil
-        match vs, hnil with
-        | [⟨_, []⟩], _ => rfl
-    · rw [Ty.encodes_adt hi]
-      simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-      exact ⟨hn, fun a ha => ⟨Alt.keys_isSome (hks a ha).1,
-        fun t ht => Ty.encodes_of_isPlain hT t (h a ha t ht) (hg a ha t ht).1 (hg a ha t ht).2⟩⟩
+    obtain ⟨⟨⟨-, hn⟩, -⟩, hks⟩ := halts
+    rw [Ty.encodes_adt]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+    exact ⟨hn, fun a ha => ⟨Alt.keys_isSome (hks a ha).1,
+      fun t ht => Ty.encodes_of_isPlain hT t (h a ha t ht) (hg a ha t ht).1 (hg a ha t ht).2⟩⟩
 termination_by t => t.size T
 
 theorem Ty.isPlain_of_encodes : (t : Ty) → t.encodes T = true → t.isPlain T = true
-  | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ => by simp [Ty.isPlain]
-  | .param _, h | .fn .., h | .dsl .., h => by simp [Ty.encodes] at h
-  | .list t, h => by rw [Ty.encodes] at h; rw [Ty.isPlain]; exact Ty.isPlain_of_encodes t h
-  | .bag t, h => by rw [Ty.encodes] at h; rw [Ty.isPlain]; exact Ty.isPlain_of_encodes t h
+  | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ => by simp
+  | .param _, h | .fn .., h | .dsl .., h => by simp at h
+  | .list t, h => by rw [Ty.encodes_list] at h; rw [Ty.isPlain_list]; exact Ty.isPlain_of_encodes t h
+  | .bag t, h => by rw [Ty.encodes_bag] at h; rw [Ty.isPlain_bag]; exact Ty.isPlain_of_encodes t h
   | .table k v, h => by
-    rw [Ty.encodes, Bool.and_eq_true] at h
-    rw [Ty.isPlain]
+    rw [Ty.encodes_table, Bool.and_eq_true] at h
+    rw [Ty.isPlain_table]
     simp [Ty.isPlain_of_encodes k h.1, Ty.isPlain_of_encodes v h.2]
   | .tuple ts, h => by
     simp only [Ty.encodes_tuple, List.all_eq_true] at h
@@ -209,19 +200,9 @@ theorem Ty.isPlain_of_encodes : (t : Ty) → t.encodes T = true → t.isPlain T 
   | .adt i args, h => by
     simp only [Ty.isPlain_adt, List.all_eq_true]
     intro a ha t ht
-    by_cases hi : i = PreludeTy.nil.index
-    · rw [Ty.encodes] at h
-      simp only [hi, ite_true] at h
-      subst hi
-      revert ha h
-      generalize TypeDecl.altsAt T PreludeTy.nil.index args = vs
-      intro h ha
-      match vs, h, ha with
-      | [⟨_, []⟩], _, ha =>
-        obtain rfl := List.mem_singleton.1 ha; cases ht
-    · rw [Ty.encodes_adt hi] at h
-      simp only [Bool.and_eq_true, List.all_eq_true] at h
-      exact Ty.isPlain_of_encodes t ((h.2 a ha).2 t ht)
+    rw [Ty.encodes_adt] at h
+    simp only [Bool.and_eq_true, List.all_eq_true] at h
+    exact Ty.isPlain_of_encodes t ((h.2 a ha).2 t ht)
 termination_by t => t.size T
 
 end Tazuna.Ir

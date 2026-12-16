@@ -79,7 +79,7 @@ theorem Checked.stateTysOk {P : List (AnySite T)} {v : ServiceV T}
   simp only [List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
   rcases ht with ((rfl | ⟨m, hmm, rfl⟩) | ht) | rfl | rfl
   · exact hr
-  · simp only [MachineV.table]; rw [Ty.keysKeyable]; simp only [Bool.and_eq_true]
+  · simp only [MachineV.table, Ty.keysKeyable_table, Bool.and_eq_true]
     exact ⟨Ty.isKeyable_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
   · exact hpk t ht
   · exact hk.wireKeysKeyable _ (ServiceIn.wire_of_line (what := "event") (by simp [ServiceIn.lineTypes]))

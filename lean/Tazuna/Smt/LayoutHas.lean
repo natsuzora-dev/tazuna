@@ -439,7 +439,7 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
     obtain ⟨ht, hf1, hf2⟩ := Layout.HasWith_bag.1 hh
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Ty.sorted, Ty.isStructureFree_bag, Ty.keysKeyable] at he hk
+    simp only [Ty.embeddable, Ty.sorted_bag, Ty.isStructureFree_bag, Ty.keysKeyable_bag] at he hk
     simp only [atomsT, Layout.coll?_of hd hdt, Option.isSome_map]
     exact (mapM_isSome_iff _ _).2 fun sl _ => by
       rw [Option.isSome_map]; exact atomsT_isSome t ht (by simpa [Ty.embeddable] using he) hk _
@@ -447,7 +447,7 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
     obtain ⟨ht, hf1, hf2⟩ := Layout.HasWith_list.1 hh
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Ty.sorted, Ty.isStructureFree_list, Ty.keysKeyable] at he hk
+    simp only [Ty.embeddable, Ty.sorted_list, Ty.isStructureFree_list, Ty.keysKeyable_list] at he hk
     simp only [atomsT, Layout.coll?_of hd hdt, Option.isSome_map]
     exact (mapM_isSome_iff _ _).2 fun sl _ => by
       rw [Option.isSome_map]; exact atomsT_isSome t ht (by simpa [Ty.embeddable] using he) hk _
@@ -456,7 +456,7 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable_table, Bool.and_eq_true] at he
-    simp only [Ty.keysKeyable, Bool.and_eq_true] at hk
+    simp only [Ty.keysKeyable_table, Bool.and_eq_true] at hk
     have hq : (k.eqable T || !W.keyed) = true := by
       cases hW : W.keyed
       · simp
@@ -468,7 +468,7 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
       (atomsT_isSome k hk' he.1 (fun h => keysKeyable_of_isKeyable k (hk h).1) sl.2.1)
     obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome w hw he.2 (fun h => (hk h).2) sl.2.2.1)
     simp [hck, hcw]
-  | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable, Ty.sorted] at he
+  | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable] at he
 termination_by t => t.size T
 
 end

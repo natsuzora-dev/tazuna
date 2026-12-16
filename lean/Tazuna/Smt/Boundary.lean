@@ -28,16 +28,14 @@ theorem sort?_of_has : (t : Ty) → L.Has T t → t.sorted T = true → (L.sort?
   | .bag _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_bag.1 h).2.2
   | .table _ _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_table.1 h).2.2.2
   | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .fn _ _, _, hs | .param _, _, hs => by simp [Ty.sorted] at hs
+  | .fn _ _, _, hs | .param _, _, hs => by simp at hs
   | .dsl k a, hh, hs => by
     replace hh := Layout.HasWith_dsl.1 hh
-    cases k <;> try (simp [Ty.sorted] at hs; done)
-    case fresh => rfl
-    case rule => rfl
-    case request =>
-      match a, hh with
-      | [e], hh => exact Layout.sort?_of_find _ hs hh.2
-      | [], _ | _ :: _ :: _, _ => simp [Ty.sorted] at hs
+    by_cases hk : ∃ e, k = .request ∧ a = [e]
+    · obtain ⟨e, rfl, rfl⟩ := hk
+      exact Layout.sort?_of_find _ hs hh.2
+    · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩] at hs
+      cases k <;> first | rfl | simp at hs
 
 theorem sound_lacks_sorted {α : Type} {t : Ty} {o : Option α} (ha : Avail tb L T t)
     (hf : t.sorted T = true → L.Has T t → o.isSome = true) : Sound tb (fun a => o = some a) (need (lacks T t) o) :=
@@ -114,7 +112,7 @@ theorem tablesOf_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event
     obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have hst : m.key.sorted T = true ∧ m.state.sorted T = true := by
-      simpa [MachineV.table, Ty.sorted] using hs
+      simpa [MachineV.table] using hs
     obtain ⟨t, htt⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) (hs := rfl) hd ht
       (by simp [hk, hw, hst]) (by simp))
     obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome ms fun m' hm' => h m' (by simp [hm']))
@@ -138,7 +136,7 @@ theorem initState_ofService (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFac
     (fun u hu => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
       rcases hu with rfl | rfl
-      · exact ⟨Layout.HasWith_dsl.2 trivial, by simp [Ty.sorted]⟩
+      · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
       · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩) (by simp))
   obtain ⟨tb, htb⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome hL.pull v.machines fun m hm =>
     ⟨Layout.Has_pull (pendingDecl v) (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)

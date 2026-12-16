@@ -117,15 +117,13 @@ theorem addTyWith_sort?
   | adt => rw [addTyWith_adt]; exact sort?_of_find _ ht (find?_push _ _ _)
   | id | list | bag | table => rw [addTyWith]; exact sort?_of_find _ ht (find?_push _ _ _)
   | dsl k a =>
-    cases k <;> try (simp [Ty.sorted] at ht; done)
-    case fresh => rfl
-    case rule => rfl
-    case request =>
-      match a with
-      | [e] => rw [addTyWith]; exact sort?_of_find _ ht (hdsl L e hok)
-      | [] | _ :: _ :: _ => simp [Ty.sorted] at ht
+    by_cases hk : ∃ e, k = .request ∧ a = [e]
+    · obtain ⟨e, rfl, rfl⟩ := hk
+      rw [addTyWith]; exact sort?_of_find _ ht (hdsl L e hok)
+    · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩] at ht
+      cases k <;> first | rfl | simp at ht
   | int | span | str | bool | point _ => rfl
-  | fn | param => simp [Ty.sorted] at ht
+  | fn | param => simp at ht
 
 /-- Each of the types `ts` added in turn has a sort in the result. -/
 theorem foldlMem_sort? (hd : ∀ L k a, Le L (dsl L k a))
@@ -145,11 +143,11 @@ structure OkClosed (T : TypeTable) : Prop where
   fn : ∀ ps r, ok (.fn ps r) → (∀ p ∈ ps, ok p) ∧ ok r
 
 theorem sorted_slot {t : Ty} (ht : t.sorted T = true) : (Ty.tuple [Ty.bool, t]).sorted T = true := by
-  simp [Ty.sorted, Ty.sorteds, ht]
+  simp [Ty.sorteds, ht]
 
 theorem sorted_slot2 {k w : Ty} (hk : k.sorted T = true) (hw : w.sorted T = true) :
     (Ty.tuple [Ty.bool, k, w]).sorted T = true := by
-  simp [Ty.sorted, Ty.sorteds, hk, hw]
+  simp [Ty.sorteds, hk, hw]
 
 variable (hc : OkClosed ok T) (hd : ∀ L k a, Le L (dsl L k a))
   (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true)
@@ -179,7 +177,7 @@ theorem addTyWith_dts : (L : Layout) → Le K L ∧ DatatypesOk L T → (t : Ty)
       (fun v _ L => foldlMem_sort? ok hd hdsl L v.tys) L v hv u hu (hc.adt i a hok v hv u hu) (hs v hv u hu)
   | L, h, .id, _, _ => by rw [addTyWith]; exact ⟨h.1.trans (push_le _ _ _), datatypesOk_push h.2 _ _ trivial⟩
   | L, h, .list t, hok, ht => by
-    have hs : t.sorted T = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     have h1 := addTyWith_dts L h t (hc.list t hok) (sortable_of_sorted t hs)
     rw [addTyWith]
     refine ⟨(h1.1.trans (push_le _ _ _)).trans (push_le _ _ _), datatypesOk_push (datatypesOk_push h1.2 _ _ ?_) _ _
@@ -190,7 +188,7 @@ theorem addTyWith_dts : (L : Layout) → Le K L ∧ DatatypesOk L T → (t : Ty)
     · exact sort?_bool _
     · exact sort?_isSome_le (push_le _ _ _) _ (addTyWith_sort? ok hdsl L u (hc.list u hok) hs)
   | L, h, .bag t, hok, ht => by
-    have hs : t.sorted T = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     have h1 := addTyWith_dts L h t (hc.bag t hok) (sortable_of_sorted t hs)
     rw [addTyWith]
     refine ⟨(h1.1.trans (push_le _ _ _)).trans (push_le _ _ _), datatypesOk_push (datatypesOk_push h1.2 _ _ ?_) _ _
@@ -201,7 +199,7 @@ theorem addTyWith_dts : (L : Layout) → Le K L ∧ DatatypesOk L T → (t : Ty)
     · exact sort?_bool _
     · exact sort?_isSome_le (push_le _ _ _) _ (addTyWith_sort? ok hdsl L u (hc.bag u hok) hs)
   | L, h, .table k w, hok, ht => by
-    have hs : k.sorted T = true ∧ w.sorted T = true := by simpa [Ty.sortable, Ty.sorted] using ht
+    have hs : k.sorted T = true ∧ w.sorted T = true := by simpa [Ty.sortable] using ht
     have hk1 := addTyWith_dts L h k (hc.table k w hok).1 (sortable_of_sorted k hs.1)
     have hw1 := addTyWith_dts _ hk1 w (hc.table k w hok).2 (sortable_of_sorted w hs.2)
     rw [addTyWith]

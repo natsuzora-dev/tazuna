@@ -25,13 +25,13 @@ include lf in
 theorem entry_keysKeyable (hk : ∀ t ∈ pendingTys v, t.keysKeyable T = true) :
     (pendingEntry T).keysKeyable (layoutTable v) = true := by
   simp only [pendingEntry, Ty.keysKeyable_adt, List.all_eq_true]
-  exact fun a ha t ht => (Ty.keysKeyable_push _ t (lf.pending_within (lf.mem_pendingTys ha ht))).trans
+  exact fun a ha t ht => (Ty.keysKeyable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
     (hk t (lf.mem_pendingTys ha ht))
 
 include lf in
 /-- The layout table reads a state type the spec's table embeds as sorted. -/
 theorem sorted_state {t : Ty} (ht : t ∈ v.stateTys) (he : t.embeddable T = true) : t.sorted (layoutTable v) = true :=
-  (Ty.sorted_push _ t (lf.within t ht)).trans (sorted_of_embeddable t he)
+  (Ty.sorted_push _ (lf.within t ht)).trans (sorted_of_embeddable t he)
 
 include lf in
 /-- What the layout holds of a state type under its table, it holds under the spec's table. -/
@@ -89,14 +89,14 @@ theorem stepTys_has (hk : Checked defs.sites v) (lf : LayoutFacts v) :
     · exact lf.sorted_state data_mem_stateTys her
     · exact hev
     · exact lf.sorted_state (by simp [ServiceIn.stateTys]) hec
-    · simp [Ty.sorted, hev]
+    · simp [hev]
     · exact sorted_of_embeddable _ (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1))
     · simp [Ty.sorteds]
     · exact lf.sorted_state (table_mem_stateTys hm) (hms m hm).1
     · have h := lf.sorted_state (table_mem_stateTys hm) (hms m hm).1
-      simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at h
+      simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at h
       simp [Ty.sorteds, h.1]
-    · simp [Ty.sorted, hev]
+    · simp [hev]
   exact fun t ht => ofService_has v bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
 /-- The layout `L` codes the service's state: its types have SMT values (`ok`) and `L` holds each step type under
