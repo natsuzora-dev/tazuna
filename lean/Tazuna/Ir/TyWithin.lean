@@ -124,14 +124,6 @@ def paramsBelows (n : Nat) : List Ty → Bool
   | t :: ts => paramsBelow n t && paramsBelows n ts
 end
 
-def paramsBelowFields (n : Nat) : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => paramsBelow n t && paramsBelowFields n fs
-
-def paramsBelowss (n : Nat) : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => paramsBelowFields n fs && paramsBelowss n vs
-
 @[simp] theorem paramsBelows_iff : {ts : List Ty} → paramsBelows n ts = true ↔ ∀ t ∈ ts, paramsBelow n t = true
   | [] => by simp [paramsBelows]
   | t :: ts => by simp [paramsBelows, paramsBelows_iff]
@@ -252,6 +244,14 @@ def TypeDecl.Ordered (T : List TypeDecl) : Prop :=
 theorem TypeDecl.namesBelow_iff {d : TypeDecl} {i : Nat} :
     d.namesBelow i = true ↔ ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within i = true := by
   simp [namesBelow]
+
+/-- Each field names only the declaration's own parameters. -/
+def TypeDecl.paramsBelow (d : TypeDecl) : Bool :=
+  d.variants.all fun v => v.fields.all (·.ty.paramsBelow d.params.length)
+
+theorem TypeDecl.paramsBelow_iff {d : TypeDecl} :
+    d.paramsBelow = true ↔ ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.paramsBelow d.params.length = true := by
+  simp [paramsBelow]
 
 /-- The table as types mean it: the prelude's declarations are wired in at their indices (GHC's wired-in types,
 OCaml's `Predef`). A table starts with them (`TypeTable.preludeFirst`, `wired_of_prefix`); the meaning reads them from
@@ -382,11 +382,12 @@ def TypeDecl.Distinct (d : TypeDecl) : Prop :=
 instance (d : TypeDecl) : Decidable d.Distinct := by unfold TypeDecl.Distinct; infer_instance
 
 /-- A declaration to sit at index `n` of a table, with what the table holds of each declaration (`TypeDecl.Distinct`,
-`TypeDecl.namesBelow`), checked once when it is made: what a table of `n` declarations is extended by
+`TypeDecl.paramsBelow`, `TypeDecl.namesBelow`), checked once when it is made: what a table of `n` declarations is extended by
 (`TypeTable.push`), as Lean's kernel and rustc check a declaration against what is declared before they add it. -/
 structure CheckedDecl (n : Nat) where
   decl : TypeDecl
   distinct : decl.Distinct
+  params : decl.paramsBelow = true
   below : decl.namesBelow n = true
 
 /-! Names distinct by an index, for declarations the engine makes (the pending declaration's variants). -/

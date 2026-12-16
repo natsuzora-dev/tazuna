@@ -18,7 +18,7 @@ def caseDecls : List Tazuna.Ir.TypeDecl :=
 
 /-- The fixtures' declaration table: the prelude, then `caseDecls`. -/
 abbrev T : Tazuna.Ir.TypeTable :=
-  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_append _ _) (by decide)
+  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_append _ _) (by decide) (by decide)
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
@@ -78,8 +78,10 @@ def lfOf {T : TypeTable} (v : ServiceV T) : Except String (LayoutFacts v) :=
   if h : allTys (·.within T.size) (·.toSubscriptionDecl) v.toServiceOf = true then
     if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.size = true) ∧
         (responseTy sh.result sh.rejection).within T.size = true then
-      .ok { shapes := shapes v, shapes_eq := rfl, tys := allTys_iff.1 h, shapesWithin := hs,
-            table := T.push (pendingDecl v.name (shapes v) fun sh h => (hs sh h).1), table_eq := rfl }
+      if hg : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true then
+        .ok { shapes := shapes v, shapes_eq := rfl, tys := allTys_iff.1 h, shapesWithin := hs, shapesGround := hg,
+              table := T.push (pendingDecl v.name (shapes v) (fun sh h => (hs sh h).1) hg), table_eq := rfl }
+      else .error s!"{v.name}: a pending shape's field is not ground"
     else .error s!"{v.name}: a pending shape's type is not within the table"
   else .error s!"{v.name}: a service type is not within the table"
 

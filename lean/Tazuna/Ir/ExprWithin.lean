@@ -184,6 +184,4 @@ theorem Defs.all_mono : {G : List Ty} → (D : Defs T G) → D.All P → D.All Q
 
 end
 
-theorem Program.within {r : Ty} (p : Program T r) : p.defs.Within T.size := Defs.all_mono (fun _ h => h.1) _ p.ok
-
 end Tazuna.Ir

@@ -12,7 +12,8 @@ open Tazuna.Ir
 /-- What the layout of the service `v` reads, built once per service (`LayoutFacts.ofService`): its request shapes
 (`shapes_eq`) and its layout table (`table_eq`), the spec's declarations then the service's pending declaration at
 index `T.size`; and the invariant the layout table needs, that the service's types and its shapes' fields and responses
-are within the spec's table, so the layout table reads each of them as the spec's table does. The invariant is the
+are within the spec's table, so the layout table reads each of them as the spec's table does, and that the shapes'
+fields are ground, as the pending declaration has no parameters. The invariant is the
 record's own, not a reference to the checked spec: the encoder is also run on services that no checked spec holds
 (the solver check's fixtures). -/
 structure LayoutFacts (v : ServiceV T) where
@@ -21,14 +22,15 @@ structure LayoutFacts (v : ServiceV T) where
   tys : ServiceOf.TysWithin (·.within T.size = true) (·.toSubscriptionDecl) v.toServiceOf
   shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.size = true) ∧
     (responseTy sh.result sh.rejection).within T.size = true
+  shapesGround : ∀ sh ∈ shapes, ∀ t ∈ sh.fields, t.paramsBelow 0 = true
   table : TypeTable
-  table_eq : table = T.push (pendingDecl v.name shapes fun sh h => (shapesWithin sh h).1)
+  table_eq : table = T.push (pendingDecl v.name shapes (fun sh h => (shapesWithin sh h).1) shapesGround)
 
 namespace LayoutFacts
 
 /-- The service's pending declaration, the last of its layout table. -/
 abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.size :=
-  pendingDecl v.name lf.shapes fun sh h => (lf.shapesWithin sh h).1
+  pendingDecl v.name lf.shapes (fun sh h => (lf.shapesWithin sh h).1) lf.shapesGround
 
 theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.event} (h : sh ∈ lf.shapes) :
     sh ∈ Ir.shapes v :=

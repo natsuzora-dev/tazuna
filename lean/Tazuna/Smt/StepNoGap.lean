@@ -1240,13 +1240,17 @@ theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
   · have := site_within c hin.1 _ (List.mem_append_right _ (List.mem_append_left _ (ExprAt.tys_head _)))
     exact (Ty.within_fn.1 this).1 _ (by simp)
 
+theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true :=
+  shapes_ground (c.ok v hv) (fun x hx => (c.program.sitesOk x hx).2.2.2 rfl) (c.checked v hv).reach
+
 /-- The service's record, built once per service: its pending shapes (computed here, so no question recomputes
 them) and its layout table. -/
 def LayoutFacts.ofService : LayoutFacts v :=
   let shs := Ir.shapes v
   have hs : shs = Ir.shapes v := rfl
   { shapes := shs, shapes_eq := hs, tys := (c.within v hv).decl, shapesWithin := fun _ hsh => shape_within hv (hs ▸ hsh),
-    table := T.push (pendingDecl v.name shs fun _ h => (shape_within hv (hs ▸ h)).1),
+    shapesGround := fun _ hsh => shape_ground hv _ (hs ▸ hsh),
+    table := T.push (pendingDecl v.name shs (fun _ h => (shape_within hv (hs ▸ h)).1) fun _ h => shape_ground hv _ (hs ▸ h)),
     table_eq := rfl }
 
 /-- The step's own types are within the table the layout reads: the spec's types and the service's pending type. -/

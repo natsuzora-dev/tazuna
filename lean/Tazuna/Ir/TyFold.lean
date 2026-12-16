@@ -42,7 +42,8 @@ theorem TypeDecl.nameIndex_eq (l : List TypeDecl) (n : String) : (TypeDecl.nameI
 
 /-- The declaration table, checked once, as CompCert's global environment carries its invariants as fields and Lean's
 kernel checks a declaration when it is added: the prelude's declarations come first (`preludeFirst`), each declaration
-names only the ones before it (`ordered`) and has distinct variant names, atoms and labels (`distinct`), and what the
+names only the ones before it (`ordered`), has distinct variant names, atoms and labels (`distinct`) and names only
+its own parameters (`params`), and what the
 engine reads of each declaration is stored with its defining equation: whether it names a parameter, its index by name
 (a symbol table), its key as type text names it, and its meaning in each Bool fold the engine evaluates
 (`TyAlg.Memo`). Reading a declared type or a fact of it is then one read: no guard and no walk (`TypeDecl.altsAt`). -/
@@ -51,6 +52,7 @@ structure TypeTable where
   ordered : TypeDecl.Ordered decls.toList
   preludeFirst : prelude <+: decls.toList
   distinct : ∀ d ∈ decls.toList, d.Distinct
+  params : ∀ d ∈ decls.toList, d.paramsBelow = true
   noParams : Array Bool
   noParams_eq : noParams = decls.map TypeDecl.noParam
   names : Std.HashMap String Nat
@@ -115,19 +117,20 @@ theorem mem_of_lookup {T : TypeTable} {n : String} {d : TypeDecl} (h : T.lookup 
 theorem name_of_lookup {T : TypeTable} {n : String} {d : TypeDecl} (h : T.lookup n = some d) : d.name = n := by
   rw [lookup_eq] at h; simpa using List.find?_some h
 
-/-- The table of the declarations `l`, which start with the prelude's, each name only the ones before it and each have
-distinct variant names, atoms and labels. -/
-def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) (hd : ∀ d ∈ l, d.Distinct) : TypeTable :=
-  ⟨l.toArray, h, hp, by simpa using hd, (l.map TypeDecl.noParam).toArray, by simp, TypeDecl.nameIndex l,
+/-- The table of the declarations `l`, which start with the prelude's, each name only the ones before it and their own
+parameters, and each have distinct variant names, atoms and labels. -/
+def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l) (hd : ∀ d ∈ l, d.Distinct)
+    (hb : ∀ d ∈ l, d.paramsBelow = true) : TypeTable :=
+  ⟨l.toArray, h, hp, by simpa using hd, by simpa using hb, (l.map TypeDecl.noParam).toArray, by simp, TypeDecl.nameIndex l,
     TypeDecl.nameIndex_eq l, TypeText.declKeys l, by simp, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l,
     TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l, TyAlg.Memo.of _ l⟩
 
 @[simp] theorem toList_ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) (hp : prelude <+: l)
-    (hd : ∀ d ∈ l, d.Distinct) : (ofList l h hp hd).toList = l := rfl
+    (hd : ∀ d ∈ l, d.Distinct) (hb : ∀ d ∈ l, d.paramsBelow = true) : (ofList l h hp hd hb).toList = l := rfl
 
 /-- The table of the prelude's declarations alone. -/
 def ofPrelude : TypeTable :=
-  ofList prelude (TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_refl _) (by decide)
+  ofList prelude (TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_refl _) (by decide) (by decide)
 
 /-- The table with `d` declared after its declarations. -/
 def push (T : TypeTable) (d : CheckedDecl T.size) : TypeTable :=
@@ -139,6 +142,11 @@ def push (T : TypeTable) (d : CheckedDecl T.size) : TypeTable :=
       rcases List.mem_append.1 he with he | he
       · exact T.distinct e he
       · rw [List.mem_singleton.1 he]; exact d.distinct,
+    by
+      rw [Array.toList_push]; intro e he
+      rcases List.mem_append.1 he with he | he
+      · exact T.params e he
+      · rw [List.mem_singleton.1 he]; exact d.params,
     T.noParams.push d.decl.noParam, by rw [T.noParams_eq, Array.map_push],
     T.names.insertIfNew d.decl.name T.size, by
       intro n; rw [Array.toList_push, ← TypeDecl.names_push T.names_eq _ n, length_toList],

@@ -1,4 +1,5 @@
 import Tazuna.Semantics.Builtin
+import Tazuna.Ir.Program
 import Tazuna.Semantics.Match
 
 namespace Tazuna.Ir

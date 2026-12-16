@@ -14,8 +14,8 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
     RelV (T := lf.table) L (pendingEntry T) y w ↔
       ∃ dd n, L.find? (pendingEntry T) = some (dd, n) ∧
         RelAlts (T := T) L dd 0 (pendingAlts 0 lf.shapes) (lf.entry y) w := by
-  obtain ⟨shs, hs, ht, hsw, _, rfl⟩ := lf
-  let lf : LayoutFacts v := ⟨shs, hs, ht, hsw, _, rfl⟩
+  obtain ⟨shs, hs, ht, hsw, hsg, _, rfl⟩ := lf
+  let lf : LayoutFacts v := ⟨shs, hs, ht, hsw, hsg, _, rfl⟩
   have hsf := lf.structureFree_spec
   have hw : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ u ∈ a.tys, u.within T.size = true := by
     intro a ha u hu

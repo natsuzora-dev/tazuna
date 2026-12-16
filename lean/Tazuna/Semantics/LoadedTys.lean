@@ -48,7 +48,7 @@ theorem TableOk.alts_ground (hT : TableOk T) {i : Nat} {args : List Ty} (hd : Ty
   rw [TypeDecl.altsAt_of_mem _ (by rw [← Array.getElem?_toList]; exact hdi)]
   intro a hm u hu
   obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
-  exact ⟨Ty.paramsBelow_inst hp' _ (hl ▸ hT.paramsOk i d hdi v hv f hf),
+  exact ⟨Ty.paramsBelow_inst hp' _ (hl ▸ T.paramsOk i d hdi v hv f hf),
     Ty.declOk_inst ha _ (hT.declFields i d hdi v hv f hf)⟩
 
 section

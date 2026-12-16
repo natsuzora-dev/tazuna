@@ -70,10 +70,11 @@ theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T) {i : Nat} {ts : List Ty} (h 
   rw [TypeDecl.altsAt_of_mem _ hd]
   intro a ha u hu
   obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a ha u hu
-  obtain ⟨h2, h3, h4, -⟩ := hT.fields d (TypeTable.mem_toList hd) v hv f hf
+  obtain ⟨h3, h4, -⟩ := hT.fields d (TypeTable.mem_toList hd) v hv f hf
   exact ⟨Ty.within_inst (fun a h => (hts a h).1) _ (T.field_within (TypeTable.mem_toList hd) hv hf), Ty.requestsOk_inst (fun a h => (hts a h).2.1) _ h3,
     Ty.declOk_inst (fun a h => (hts a h).2.2.1) _ h4,
-    fun hg => Ty.paramsBelow_inst (fun a h => (hts a h).2.2.2 hg) _ (hl ▸ h2)⟩
+    fun hg => Ty.paramsBelow_inst (fun a h => (hts a h).2.2.2 hg) _
+      (hl ▸ TypeDecl.paramsBelow_iff.1 (T.params d (TypeTable.mem_toList hd)) v hv f hf)⟩
 
 theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts))
     (v : Fin (TypeDecl.altsAt T i ts).length) : ∀ u ∈ ((TypeDecl.altsAt T i ts).get v).tys, Ty.Ok T g u :=
@@ -366,7 +367,7 @@ theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i
   have hf := hT.fields d (TypeTable.mem_toList hd) v hv
   refine surfFitss_eq hT hσ has (fun t ht => ?_) hfs
   obtain ⟨f, hfm, rfl⟩ := List.mem_map.1 ht
-  obtain ⟨-, -, h5, h6, h7⟩ := hf f hfm
+  obtain ⟨-, h5, h6, h7⟩ := hf f hfm
   exact ⟨T.field_within (TypeTable.mem_toList hd) hv hfm, h5, h6, h7⟩
 
 theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
@@ -391,7 +392,7 @@ theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j
   cases he
   refine ⟨(Array.getElem?_eq_some_iff.1 hdi).1, (Array.getElem?_eq_some_iff.1 hdi).2, fun {label k ft s} hacc hs => ?_⟩
   obtain ⟨v, hv, fd, hfd, rfl⟩ := TypeDecl.accessor_mem hacc
-  obtain ⟨-, -, h5, h6, h7⟩ := hT.fields d (TypeTable.mem_toList hdi) v hv fd hfd
+  obtain ⟨-, h5, h6, h7⟩ := hT.fields d (TypeTable.mem_toList hdi) v hv fd hfd
   exact surfFits_eq hT hσ hus (T.field_within (TypeTable.mem_toList hdi) hv hfd) h5 h6 h7 hs
 
 end Fits

@@ -360,22 +360,19 @@ abbrev Refusal := List AnyLine
 /-- check of the spec `s` that `p` evaluates to, with a model function's findings `modelFindings`: the spec it resolves
 (`UnresolvedSpec.resolve`) when neither has a finding. `U` holds the tables of definitions that extend those of each
 function of the spec (`hU`). -/
-private def checkedOf {r : Ir.Ty} (hT : Ir.TableOk T) (p : Ir.Program T r) (s : Ir.UnresolvedSpec T) {G : List Ir.Ty} {D : Ir.Defs T G}
+private def checkedOf {r : Ir.Ty} (p : Ir.Program T r) (s : Ir.UnresolvedSpec T) {G : List Ir.Ty} {D : Ir.Defs T G}
     (U : Ir.DefsUses D) (hU : ∀ v ∈ s.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix D)
     (modelFindings : List Ir.ModelFinding) (model : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
     (hsQ : s.TysWithin (Ty.Ok T true)) :
     Except Refusal { c : Ir.CheckedSpec T // (∃ h, c.spec = s.resolve h) ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
-  have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
-  have hsw : s.TysWithin (·.within T.size = true) := hsQ.mono fun _ h => h.1
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ p.defs.freshLabels) ++
     (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ freshLabelRules s
   match h : Ir.UnresolvedSpec.illegal s (p.defs.collect handlesAtC) p.defs.sites (fun v hv => U.sentHandles v (hU v hv)),
       nameFindings, hm : modelFindings with
   | [], [], [] =>
-    .ok ⟨⟨r, p, Ir.UnresolvedSpec.resolveChecked h, Ir.check_ok hT hP hreach hsQ (fun x hx => ⟨(p.sitesOk x hx).2.2.2 rfl, (p.sitesOk x hx).2.2.1⟩)
-      (fun v hv => U.sentHandles_eq v (hU v hv)) h,
+    .ok ⟨⟨r, p, Ir.UnresolvedSpec.resolveChecked h, Ir.check_ok p hreach hsQ (fun v hv => U.sentHandles_eq v (hU v hv)) h,
       fun x hx => by
         have hx : x ∈ (p.defs.collect handlesAtC).map (·.2) := by rw [Defs.handlesAt_snd]; exact hx
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
@@ -385,7 +382,7 @@ private def checkedOf {r : Ir.Ty} (hT : Ir.TableOk T) (p : Ir.Program T r) (s : 
         exact Ir.UnresolvedService.self_resolve (hself R u hu),
       fun v hv => by
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
-        exact Ir.UnresolvedService.tysWithin_resolve (hsw.services u hu)⟩, ⟨_, rfl⟩, rfl, rfl⟩
+        exact Ir.UnresolvedService.tysWithin_resolve (hsQ.services u hu)⟩, ⟨_, rfl⟩, rfl, rfl⟩
   | findings, names, models =>
     .error ((findings ++ names).map findingLine ++ models.map (modelFindingLine model))
 
@@ -405,7 +402,7 @@ theorem _root_.Tazuna.Ir.Load.SpecLoad.rootFuns_prefix (s : Ir.Load.SpecLoad) :
 private def specOf (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) : Except Refusal (Ir.CheckedSpec s.pr.T) :=
   let p := s.program
   have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Reach_dsl.1 (Ir.Reach_fn.1 (Ir.Program.reach p) () trivial)
-  (checkedOf s.pr.table p (p.eval ()).canon U s.rootFuns_prefix [] "" (reach_canon hreach)
+  (checkedOf p (p.eval ()).canon U s.rootFuns_prefix [] "" (reach_canon hreach)
     (self_canon fun R => Ir.Ty.relWith_dsl.1 (Ir.Ty.relWith_fn.1 (Ir.Defs.get_rel (R := R) p.defs p.root) () () trivial) rfl)
     (Ir.UnresolvedSpec.tysWithin_canon (Ir.TysIn_dsl.1 (Ir.TysIn_fn.1 (Ir.Program.tysIn p p.argsOk) () trivial)))).map (·.1)
 
@@ -431,7 +428,7 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
     have hU : ∀ v ∈ (p.eval ()).1.canon.services, ∀ f ∈ Ir.rootFuns v, f.2.source.defs.IsPrefix s.program.defs := by
       rw [Ir.Load.SpecLoad.model_spec hp]; exact s.rootFuns_prefix
     let spec := (p.eval ()).1.canon
-    let ⟨c, hc, hP, hm⟩ ← checkedOf s.pr.table p spec U hU (m.illegal spec) name (reach_canon (Ir.Reach_dsl.1 hs))
+    let ⟨c, hc, hP, hm⟩ ← checkedOf p spec U hU (m.illegal spec) name (reach_canon (Ir.Reach_dsl.1 hs))
       (self_canon fun R => Ir.Ty.relWith_dsl.1 (Ir.Ty.relWith_tuple.1 (Ir.Ty.relWith_fn.1 (Ir.Defs.get_rel (R := R) p.defs p.root) () () trivial)).1 rfl)
       (Ir.UnresolvedSpec.tysWithin_canon (Ir.TysIn_dsl.1 (Ir.TysIn_tuple.1 (Ir.TysIn_fn.1 (Ir.Program.tysIn p p.argsOk) () trivial)).1))
     let found : ∀ v ∈ c.spec.services, { sc // m.scopeFor v.name v.data = .ok sc } := fun v hv =>
