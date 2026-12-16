@@ -540,8 +540,8 @@ theorem writes_det {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {x : (
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this
 
-theorem entry_shape {lf : LayoutFacts v} {z : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v)} {zv : Val}
-    (hz : RelV (T := layoutTable v) L (pendingEntry T) z.2 zv) :
+theorem entry_shape {lf : LayoutFacts v} {z : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table} {zv : Val}
+    (hz : RelV (T := lf.table) L (pendingEntry T) z.2 zv) :
     ∃ dP nP j sh fx vals, L.find? (pendingEntry T) = some (dP, nP) ∧ lf.shapes[j]? = some sh ∧
       zv = .ctor dP j vals ∧ pendingOf lf.shapes z.1 (lf.entry z.2) = sh.pending z.1 fx := by
   obtain ⟨d, n, hf, hra⟩ := (lf.relV_entry _ _).1 hz
@@ -653,10 +653,10 @@ theorem unrollRun_last [Runnable v] {M : SolverModel} {hc : v.caller.isStructure
     | nil => cases ys <;> exact h.elim
     | cons a l => simpa [List.getLast?_cons_cons] using hl
 
-theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L (layoutTable v))
+theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L lf.table)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
-    (hun : ∀ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L (layoutTable v) B.tys[n] (M.vars n)) → LayoutSorted L (layoutTable v) B.tys M →
+    (hun : ∀ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L lf.table B.tys[n] (M.vars n)) → LayoutSorted L lf.table B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))

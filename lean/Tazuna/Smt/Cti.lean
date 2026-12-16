@@ -30,9 +30,9 @@ theorem pendingOf_reach {P : List (AnySite T)} (hv : v.Reach P) : {k : Nat} → 
   | _, sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _, _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {coded : StateCoded L v}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {lf : LayoutFacts v} {coded : StateCoded L lf}
 
-theorem decode_inv {lf : LayoutFacts v} {P : List (AnySite T)} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s) :
+theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s) :
     Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
   refine ⟨fun p hp => ?_, fun p hp => ?_⟩
@@ -46,7 +46,7 @@ theorem decode_inv {lf : LayoutFacts v} {P : List (AnySite T)} (hv : v.Reach P) 
       rintro _ rfl y; exact ⟨y, congrArg (fun n => pendingOf (shapes v) n y) (pendingOf_id (shapes v) id y)⟩
     exact key _ lf.shapes_eq _
 
-theorem ask_sound {lf : LayoutFacts v} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a) {goal : Term .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
@@ -65,7 +65,7 @@ theorem ask_sound {lf : LayoutFacts v} [Runnable v] {P : List (AnySite T)} (chk 
   exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
-theorem cti_sound {lf : LayoutFacts v} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (inp : SymInput L v lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv coded inp = .ok (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)

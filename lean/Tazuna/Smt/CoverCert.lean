@@ -122,13 +122,13 @@ def certOk (cube : CubeFn L v lf senv.nT) (dead : PickKind v → Bool) (base : D
 
 def CubeAnswered (cube : CubeFn L v lf senv.nT) (base : DepthBases L P v senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
-    cube Bj.1 ps = some (.ok C) → C.goal = some q → Unsat L (layoutTable v) (cubeAsk Bj.1 Bd.1 q)
+    cube Bj.1 ps = some (.ok C) → C.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)
 
 theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn L v lf senv.nT} {dead : PickKind v → Bool}
     {base : DepthBases L P v senv} {d : Nat}
     (hleaf : ∀ ps Bj Bd C, ps.length ≤ d →
       base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) →
-      (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (layoutTable v) (cubeAsk Bj.1 Bd.1 q)) → Leaf ps)
+      (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) → Leaf ps)
     (hdead : ∀ k, dead k = true → Dead k) {c : CoverCert} (hok : depthOk cube dead base d c = true)
     (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d Leaf Dead [] := by
   unfold depthOk at hok
@@ -170,7 +170,7 @@ theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKin
     {dead : PickKind v → Bool} {base : DepthBases L P v senv}
     (hleaf : ∀ d ps Bj Bd C, ps.length ≤ d →
       base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) →
-      (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (layoutTable v) (cubeAsk Bj.1 Bd.1 q)) → Leaf d ps)
+      (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) → Leaf d ps)
     (hdead : ∀ k, dead k = true → Dead k) :
     (d : Nat) → (cs : List CoverCert) → certOk cube dead base d cs = true →
     (∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered cube base (d + i) ps) →
@@ -190,7 +190,7 @@ end
 
 section
 variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (coded : StateCoded L v)
+    (coded : StateCoded L lf)
 
 def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v lf senv.nT) : Option (Term .bool) :=
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.1 then none
@@ -227,7 +227,7 @@ def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L P v senv coded) (any brk :
   !any && !(breakT g e.inp e.ask.t.out).isFalse && !brk
 
 abbrev KindAnswers (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (coded : StateCoded L v) :=
+    (coded : StateCoded L lf) :=
   Option ({xs : List (KindAsk L P v senv coded) // kindAsks L P v senv coded = some xs} × List Bool × List Bool)
 
 def breakDead (g : FaultTarget) : KindAnswers L P v senv coded → PickKind v → Bool
@@ -237,8 +237,8 @@ def breakDead (g : FaultTarget) : KindAnswers L P v senv coded → PickKind v �
 
 def KindsAnswered (g : FaultTarget) : KindAnswers L P v senv coded → Prop
   | some (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
-    (a = true → Unsat L (layoutTable v) (e.ask.ask (breakAnyT e.inp e.ask.t.out))) ∧
-      (b = true → Unsat L (layoutTable v) (e.ask.ask (breakT g e.inp e.ask.t.out)))
+    (a = true → Unsat L lf.table (e.ask.ask (breakAnyT e.inp e.ask.t.out))) ∧
+      (b = true → Unsat L lf.table (e.ask.ask (breakT g e.inp e.ask.t.out)))
   | none => True
 
 theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} (ha : a ∈ xs)
@@ -247,7 +247,7 @@ theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} 
   exact ⟨ys[i]'(hl ▸ hi), List.mem_iff_getElem.2 ⟨i, by simp [hi, ← hl], by simp⟩⟩
 
 theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L v = true) {g : FaultTarget} {asks : KindAnswers L P v senv coded}
+    (h0 : initFits L lf = true) {g : FaultTarget} {asks : KindAnswers L P v senv coded}
     (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) : BreakDead (P := P) senv coded g k := by
   match asks, hans, h with
   | some (⟨xs, hxs⟩, any, brk), hans, h =>
@@ -316,7 +316,7 @@ theorem reachCube_leaf {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : Be
     (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B ∧ B.gaps = []})
     (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = []}) (C : CubeRun L v lf senv.nT)
     (hC : reachCube L P v senv g Bj.1 ps = some (.ok C))
-    (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (layoutTable v) (cubeAsk Bj.1 Bd.1 q)) :
+    (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) :
     ReachLeaf (P := P) senv g d ps := by
   simp only [reachCube, Option.some.injEq] at hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
@@ -345,7 +345,7 @@ theorem breakCube_leaf {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : Fa
     (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B ∧ B.gaps = []})
     (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = []}) (C : CubeRun L v lf senv.nT)
     (hC : breakCube L P v senv g Bj.1 ps = some (.ok C))
-    (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (layoutTable v) (cubeAsk Bj.1 Bd.1 q)) :
+    (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) :
     BreakLeaf (P := P) senv g d ps := by
   simp only [breakCube, Option.map_eq_some_iff] at hC
   obtain ⟨k, hk, hC⟩ := hC
@@ -365,7 +365,7 @@ theorem breakCube_leaf {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : Fa
     · cases hq
       exact .inl hu
 
-theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L (layoutTable v))
+theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L lf.table)
     {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
@@ -381,9 +381,9 @@ theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this
 
-theorem breakCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
-    (hL : SortedLayout L (layoutTable v))
-    (hv : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) {g : FaultTarget}
+theorem breakCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+    (hL : SortedLayout L lf.table)
+    (hv : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) {g : FaultTarget}
     {base : DepthBases L P v senv} {asks : KindAnswers L P v senv coded}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
     (hok : certOk (breakCube L P v senv g) (breakDead g asks) base 1 cs = true)

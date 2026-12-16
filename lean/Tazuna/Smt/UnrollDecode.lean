@@ -24,16 +24,16 @@ theorem sorted_of_sort? (hL : SortedLayout L T) {t : Ty} (hs : (L.sort? t).isSom
 
 /-- A sortable type is comparable under the table a layout of a pushed table is sorted under, where it is
 structure-free. -/
-theorem comparable_of_sort? {d : CheckedDecl} (hL : SortedLayout L (T.push d)) {t : Ty} (hs : (L.sort? t).isSome = true)
+theorem comparable_of_sort? {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {t : Ty} (hs : (L.sort? t).isSome = true)
     (hd : t.isStructureFree T = true) : t.comparable T = true :=
-  Ty.comparable_of_sorted t (Ty.sorted_pull _ t (sorted_of_sort? hL hs)) hd
+  Ty.comparable_of_sorted t (lf.sorted_pull t (sorted_of_sort? hL hs)) hd
 
 theorem relV_up_down {t : Ty} (h h' : t.isStructureFree T = true) {x : t.den T} {w : Val} (hx : RelV L t x w) :
     RelV (T := T) L t (Ty.up t h' (Ty.down t h x)) w := by
   have e : Ty.up t h' (Ty.down t h x) = x := Ty.up_down t h x
   rw [e]; exact hx
 
-theorem names_valid {d : CheckedDecl} (hL : SortedLayout L (T.push d)) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
+theorem names_valid {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
     (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree T = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) T t x = some c)
     (hc : Holds M c) {y : t.den T} (hy : decodeV L t (x.denote M) = some y) :
     ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
@@ -45,7 +45,7 @@ theorem known_ids {shown : List (Term .bool × Term (L.sort .id))} {seen : List 
     (hy : decodeV L t (x.denote M) = some y) : ∀ i ∈ Ir.idsOf t (Ty.down t hd y), i.Known seen := fun i hi =>
   (knownT_iff hs (decode_rel t _ y hy)).1 hk i ((idsOf_down hd y i).1 hi)
 
-theorem input_shown {lf : LayoutFacts v} (hL : SortedLayout L (layoutTable v)) {hc : v.caller.isStructureFree T = true} {n : Nat}
+theorem input_shown {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {hc : v.caller.isStructureFree T = true} {n : Nat}
     {inp : SymInput L v lf n} {fresh : Term .int} {valid : Term .bool} {s : State v} {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
     (hK : Holds M (inp.knownT L shown)) (hs : IdsExact (T := T) M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.sort? t).isSome = true)
@@ -222,7 +222,7 @@ theorem finished_after {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v} {
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hdata, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
-theorem after_rel_matched {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
+theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L lf S s) {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L lf s x (step v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
@@ -375,7 +375,7 @@ theorem after_rel_matched {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.ca
         exact notEnabled _ (fun h => hti h.1) hrel
 
 
-theorem after_rel {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
+theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L lf S s) {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L lf s x (step v s x)) :
     (Holds M (out.after S inp).1 ↔ (step v s x).outcome.taken = true) ∧
@@ -490,7 +490,7 @@ def UnrollRun {lf : LayoutFacts v} [Runnable v] (M : SolverModel) (hc : v.caller
 
 variable (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
 
-theorem unrollOne_at [Runnable v] (hL : SortedLayout L (layoutTable v)) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
+theorem unrollOne_at [Runnable v] (hL : SortedLayout L lf.table) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L lf S s) (hinv : Step.PendingInv P s) (hs : IdsExact (T := T) M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L P v senv .taken S shown i b f).tys, (L.sort? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
@@ -568,7 +568,7 @@ section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem initTables_rel : (ms : List (MachineV T v.data v.event)) → {xs : PerMachine (fun m => Term (L.sort m.table)) ms} →
-    initState.tablesOf L v ms = some xs → MachinesRel M L ms xs (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
+    initState.tablesOf L ms = some xs → MachinesRel M L ms xs (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [], _, h => by cases h; trivial
   | m :: ms, _, h => by
     unfold initState.tablesOf at h
@@ -580,7 +580,7 @@ theorem initTables_rel : (ms : List (MachineV T v.data v.event)) → {xs : PerMa
       exact List.eq_nil_of_length_eq_zero this
     exact collT_nil_rel hnil ht
 
-theorem init_rel {lf : LayoutFacts v} {S0 : SymState L v} (h : initState L v = some S0) : StateRel M L lf S0 (Step.State.init v) := by
+theorem init_rel {lf : LayoutFacts v} {S0 : SymState L v} (h : initState L lf = some S0) : StateRel M L lf S0 (Step.State.init v) := by
   simp only [initState] at h
   obtain ⟨r, hr, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h

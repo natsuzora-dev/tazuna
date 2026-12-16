@@ -12,8 +12,6 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-variable {ks : Array Ir.DeclKey}
-
 open Tazuna.Ir
 
 def _root_.Tazuna.Ir.AnySite.tys (s : AnySite T) : List Ty := s.1 ++ ExprAt.tys s.source.body
@@ -102,34 +100,24 @@ def _root_.Tazuna.Ir.OwnKey.order (ks : Array DeclKey) : OwnKey → String
   | .query e n i o a => s!"query {n.order} " ++ Canonical.tys ks [e, i, o] "" ++ a.order ks
 
 /-- The external keys of the service `v` with the event types `es`, whose functions reach the sites `S`, in the order
-of their order keys under the declarations' keys `ks`; their fields read under the service's layout table, as every
-type of its layout. -/
-abbrev Layout.externalKeysIn (ks : Array DeclKey) (v : ServiceV T) (es : List Ty) (S : List (AnySite T)) : List ExternalKey :=
-  byName (ExternalKey.order ks) (dedupBy (· == ·) ((es.flatMap fun e =>
+of their order keys under its layout table's declaration keys; their fields read under that table, as every type of
+its layout. -/
+abbrev Layout.externalKeysIn {v : ServiceV T} (lf : LayoutFacts v) (es : List Ty)
+    (S : List (AnySite T)) : List ExternalKey :=
+  byName (ExternalKey.order lf.table.keys) (dedupBy (· == ·) ((es.flatMap fun e =>
     (externalShapesAt v.declared e S).map (·.key)).filter fun k =>
-      Ty.sorteds (layoutTable v) k.fields && (Ty.tuple k.fields).isStructureFree (layoutTable v)))
+      Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
 
-abbrev Layout.externalKeys (ks : Array DeclKey) (v : ServiceV T) : List ExternalKey :=
-  Layout.externalKeysIn ks v (eventTys v) (reachSites v)
+abbrev Layout.externalKeys {v : ServiceV T} (lf : LayoutFacts v) : List ExternalKey :=
+  Layout.externalKeysIn lf (eventTys v) (reachSites v)
 
 /-- The own keys of the keys `keys` the service's functions send. -/
 abbrev Layout.ownKeys (T : TypeTable) (ks : Array DeclKey) (keys : List OwnKey) : List OwnKey :=
   byName (OwnKey.order ks) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds T k.fields && (Ty.tuple k.fields).isStructureFree T))
 
-/-- `Layout.externalKeysIn` read from the service's layout facts `lf`. -/
-abbrev Layout.externalKeysInBy {v : ServiceV T} (lf : LayoutFacts v) (ks : Array DeclKey) (es : List Ty)
-    (S : List (AnySite T)) : List ExternalKey :=
-  byName (ExternalKey.order ks) (dedupBy (· == ·) ((es.flatMap fun e =>
-    (externalShapesAt v.declared e S).map (·.key)).filter fun k =>
-      Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
-
-theorem Layout.externalKeysInBy_eq {v : ServiceV T} (lf : LayoutFacts v) (ks : Array DeclKey) (es : List Ty)
-    (S : List (AnySite T)) : Layout.externalKeysInBy lf ks es S = Layout.externalKeysIn ks v es S := by
-  simp only [Layout.externalKeysInBy, Layout.externalKeysIn, lf.table_eq]
-
-def Layout.kindsOf (ks : Array DeclKey) (v : ServiceV T) : Layout :=
-  { externals := Layout.externalKeys ks v,
-    owns := Layout.ownKeys (layoutTable v) ks ((rootFuns v).flatMap fun r =>
+def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout :=
+  { externals := Layout.externalKeys lf,
+    owns := Layout.ownKeys lf.table lf.table.keys ((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
         (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)) }
@@ -146,58 +134,26 @@ theorem _root_.Tazuna.Ir.DefsUses.reachSites_eq {G : List Ty} {D : Defs T G} (U 
 
 /-- `Layout.kindsOf`, each function's sites, handles and sends read from `U`, the tables of definitions that extend
 the functions' (`h`). -/
-def _root_.Tazuna.Ir.DefsUses.kindsOf {G : List Ty} {D : Defs T G} (U : DefsUses D) (ks : Array DeclKey) (v : ServiceV T)
-    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : Layout :=
+def _root_.Tazuna.Ir.DefsUses.kindsOf {G : List Ty} {D : Defs T G} (U : DefsUses D) {v : ServiceV T}
+    (lf : LayoutFacts v) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : Layout :=
   let S := U.reachSites v h
   let es := eventTysIn v S
-  { externals := Layout.externalKeysIn ks v es S,
-    owns := Layout.ownKeys (layoutTable v) ks ((rootFuns v).attach.flatMap fun r =>
+  { externals := Layout.externalKeysIn lf es S,
+    owns := Layout.ownKeys lf.table lf.table.keys ((rootFuns v).attach.flatMap fun r =>
         let ss := U.sitesAt r.1.2.source (h r.1 r.2)
         let hs := U.handlesAt r.1.2.source (h r.1 r.2)
         (U.rootSends r.1 (h r.1 r.2)).flatMap (SendSite.keys es ss hs)) }
 
-theorem _root_.Tazuna.Ir.DefsUses.kindsOf_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) (ks : Array DeclKey) (v : ServiceV T)
-    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : U.kindsOf ks v h = Layout.kindsOf ks v := by
+theorem _root_.Tazuna.Ir.DefsUses.kindsOf_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) 
+    {v : ServiceV T} (lf : LayoutFacts v) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) :
+    U.kindsOf lf h = Layout.kindsOf lf := by
   unfold DefsUses.kindsOf Layout.kindsOf
   dsimp only
   rw [U.reachSites_eq, flatMap_attach_eq (g := fun r => (rootSends r).flatMap (SendSite.keys (eventTys v) (r.2.uses sitesC)
     (r.2.uses handlesC))) fun r => by rw [U.sitesAt_eq, U.handlesAt_eq, U.rootSends_eq]; rfl]
   rfl
 
-/-- `DefsUses.kindsOf` read from the service's layout facts `lf`. -/
-def _root_.Tazuna.Ir.DefsUses.kindsOfBy {G : List Ty} {D : Defs T G} (U : DefsUses D) {v : ServiceV T} (lf : LayoutFacts v)
-    (ks : Array DeclKey) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : Layout :=
-  let S := U.reachSites v h
-  let es := eventTysIn v S
-  { externals := Layout.externalKeysInBy lf ks es S,
-    owns := Layout.ownKeys lf.table ks ((rootFuns v).attach.flatMap fun r =>
-        let ss := U.sitesAt r.1.2.source (h r.1 r.2)
-        let hs := U.handlesAt r.1.2.source (h r.1 r.2)
-        (U.rootSends r.1 (h r.1 r.2)).flatMap (SendSite.keys es ss hs)) }
-
-theorem _root_.Tazuna.Ir.DefsUses.kindsOfBy_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) {v : ServiceV T}
-    (lf : LayoutFacts v) (ks : Array DeclKey) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) :
-    U.kindsOfBy lf ks h = U.kindsOf ks v h := by
-  unfold DefsUses.kindsOfBy DefsUses.kindsOf
-  simp only [Layout.externalKeysInBy_eq, lf.table_eq]
-
-def useTys (v : ServiceV T) (K : Layout) : List Ty :=
-  [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++
-    v.reactions.flatMap (fun _ => [Ty.reactionContext v.data, .list (.dsl .request [v.event])]) ++
-    v.machines.flatMap (fun m => [Ty.machineContext v.data m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
-      .bag m.key, Ty.timerContext v.data m.key m.state]) ++
-    v.commands.flatMap (fun x => [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
-      Ty.after v.data v.caller x.payload]) ++
-    v.queries.flatMap (fun q => [Ty.queryContext v.data v.caller q.payload, q.result, q.payload]) ++
-    v.ownCommands.flatMap (fun x => [Ty.ownCommandContext v.data x.payload, Ty.result (.list v.event) x.rejection, x.payload,
-      Ty.ownAfter v.data x.payload]) ++
-    v.ownQueries.flatMap (fun q => [Ty.ownQueryContext v.data q.payload, q.result, q.payload]) ++
-    v.subscriptions.map (·.event) ++
-    (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++
-    K.owns.flatMap OwnKey.stepTys
-
-/-- `useTys` with the service's shapes read from its layout facts `lf`. -/
-def useTysBy {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : List Ty :=
+def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : List Ty :=
   [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++
     v.reactions.flatMap (fun _ => [Ty.reactionContext v.data, .list (.dsl .request [v.event])]) ++
     v.machines.flatMap (fun m => [Ty.machineContext v.data m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
@@ -212,9 +168,6 @@ def useTysBy {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : List Ty :=
     lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
     K.owns.flatMap OwnKey.stepTys
 
-theorem useTysBy_eq {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : useTysBy lf K = useTys v K := by
-  rw [useTysBy, useTys, lf.shapes_eq]
-
 /-- The collection types a value of the type holds, the type's own first. -/
 def Ty.collections (T : TypeTable) : Ty → List Ty
   | .list a => .list a :: Ty.collections T a
@@ -225,22 +178,13 @@ def Ty.collections (T : TypeTable) : Ty → List Ty
   | .int | .str | .bool | .fn .. | .param _ | .point _ | .span | .id | .dsl .. => []
 termination_by t => t.size T
 
-def heldTys (v : ServiceV T) : List Ty :=
+def heldTys {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
   v.data :: v.caller :: v.commands.map (·.payload) ++ v.queries.map (·.payload) ++
-    (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event) ++
+    lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event) ++
     v.machines.flatMap fun m => [m.key, m.state]
 
 /-- The collection types a service's state, inputs and responses hold. -/
-def heldColls (v : ServiceV T) : List Ty := (heldTys v).flatMap (Ty.collections T)
-
-/-- `heldColls` with the service's shapes read from its layout facts `lf`. -/
-def heldCollsBy {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
-  (v.data :: v.caller :: v.commands.map (·.payload) ++ v.queries.map (·.payload) ++
-    lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event) ++
-    v.machines.flatMap fun m => [m.key, m.state]).flatMap (Ty.collections T)
-
-theorem heldCollsBy_eq {v : ServiceV T} (lf : LayoutFacts v) : heldCollsBy lf = heldColls v := by
-  rw [heldCollsBy, heldColls, heldTys, lf.shapes_eq]
+def heldColls {v : ServiceV T} (lf : LayoutFacts v) : List Ty := (heldTys lf).flatMap (Ty.collections T)
 
 def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits caps : List (Ty × Nat)) (t : Ty) : Nat :=
   let written (t : Ty) : Nat := max (longestLit lits t) (longestCap caps t)
@@ -259,33 +203,24 @@ def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits
 
 /-- `Layout.ofService` with the service's kinds `K`. The types are read under the service's layout table, so the
 pending entry's variants are the service's pending shapes. -/
-def Layout.ofServiceWith (K : Layout) (v : ServiceV T) (b : BoundsV T Nat v.data) : Layout :=
-  let lt := layoutTable v
-  Layout.addTys (stepSlots v b (heldColls v) (reachLits v) (reachCaps v)) lt { K with written := b.written }
-    ((stepTys v ++ reachTys v b ++ useTys v K).filter (Ty.sortable lt))
+def Layout.ofServiceWith (K : Layout) {v : ServiceV T} (lf : LayoutFacts v)
+    (b : BoundsV T Nat v.data) : Layout :=
+  Layout.addTys (stepSlots v b (heldColls lf) (reachLits v) (reachCaps v)) lf.table { K with written := b.written }
+    ((stepTys v ++ reachTys v b ++ useTys lf K).filter (Ty.sortable lf.table))
 
-/-- `Layout.ofServiceWith` read from the service's layout facts `lf`: its table and shapes built once. -/
-def Layout.ofServiceBy (K : Layout) {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout :=
-  Layout.addTys (stepSlots v b (heldCollsBy lf) (reachLits v) (reachCaps v)) lf.table { K with written := b.written }
-    ((stepTys v ++ reachTys v b ++ useTysBy lf K).filter (Ty.sortable lf.table))
+/-- The layout of the service `v` in the bounds `b`, its kinds ordered by its layout table's declaration keys. -/
+def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout :=
+  Layout.ofServiceWith (Layout.kindsOf lf) lf b
 
-theorem Layout.ofServiceBy_eq (K : Layout) {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) :
-    Layout.ofServiceBy K lf b = Layout.ofServiceWith K v b := by
-  rw [Layout.ofServiceBy, Layout.ofServiceWith, heldCollsBy_eq, useTysBy_eq, lf.table_eq]
-
-/-- The layout of the service `v` in the bounds `b`, its kinds ordered by the declarations' keys `ks`. -/
-def Layout.ofService (ks : Array DeclKey) (v : ServiceV T) (b : BoundsV T Nat v.data) : Layout :=
-  Layout.ofServiceWith (Layout.kindsOf ks v) v b
-
-theorem _root_.Tazuna.Ir.DefsUses.ofService_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) (ks : Array DeclKey) (v : ServiceV T)
-    (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) (b : BoundsV T Nat v.data) :
-    Layout.ofServiceWith (U.kindsOf ks v h) v b = Layout.ofService ks v b := by
+theorem _root_.Tazuna.Ir.DefsUses.ofService_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) 
+    {v : ServiceV T} (lf : LayoutFacts v) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) (b : BoundsV T Nat v.data) :
+    Layout.ofServiceWith (U.kindsOf lf h) lf b = Layout.ofService lf b := by
   rw [U.kindsOf_eq]
   rfl
 
-theorem ofService_has {ks : Array DeclKey} (v : ServiceV T) (b : BoundsV T Nat v.data) :
-    ∀ t ∈ (stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf ks v)).filter (Ty.sortable (layoutTable v)),
-      (Layout.ofService ks v b).Has (layoutTable v) t :=
+theorem ofService_has {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) :
+    ∀ t ∈ (stepTys v ++ reachTys v b ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table),
+      (Layout.ofService lf b).Has lf.table t :=
   Layout.addTys_has _ _ _ _
 
 theorem collD_of_has_list {L : Layout} {t : Ty} (h : L.Has T (.list t)) : ∃ x, collD L T (.list t) [t] = .ok x := by
@@ -399,28 +334,28 @@ theorem stepSlots_noCollection (v : ServiceV T) (b : BoundsV T Nat v.data) (held
   | bag a => exact absurd rfl (hb a)
   | _ => rfl
 
-theorem ofService_count (v : ServiceV T) (b : BoundsV T Nat v.data) {t : Ty}
-    (hf : ((Layout.ofService ks v b).find? t).isSome = true) :
-    (Layout.ofService ks v b).count t =
-      Layout.requestSlots (stepSlots v b (heldColls v) (reachLits v) (reachCaps v)) (Layout.kindsOf ks v) t := by
-  have hS : NoSlots (Layout.requestSlots (stepSlots v b (heldColls v) (reachLits v) (reachCaps v))
-      { Layout.kindsOf ks v with written := b.written }) := by
+theorem ofService_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) {t : Ty}
+    (hf : ((Layout.ofService lf b).find? t).isSome = true) :
+    (Layout.ofService lf b).count t =
+      Layout.requestSlots (stepSlots v b (heldColls lf) (reachLits v) (reachCaps v)) (Layout.kindsOf lf) t := by
+  have hS : NoSlots (Layout.requestSlots (stepSlots v b (heldColls lf) (reachLits v) (reachCaps v))
+      { Layout.kindsOf lf with written := b.written }) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)
     | list u => exact absurd rfl (hl u)
     | table k w => exact absurd rfl (ht k w)
-    | _ => simp [Layout.requestSlots, stepSlots_noCollection v b (heldColls v) (reachLits v) (reachCaps v) ht hl hb]
+    | _ => simp [Layout.requestSlots, stepSlots_noCollection v b (heldColls lf) (reachLits v) (reachCaps v) ht hl hb]
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
 theorem stepSlots_cap_ge (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits caps : List (Ty × Nat)) (t : Ty) :
     longestCap caps t ≤ stepSlots v b held lits caps t := by
   simp only [stepSlots]; omega
 
-theorem caps_le_ofService (v : ServiceV T) (b : BoundsV T Nat v.data) (u : Ty) (hd : u.isStructureFree T = true)
-    (hf : ((Layout.ofService ks v b).find? u).isSome = true) :
-    longestCap (reachCaps v) u ≤ (Layout.ofService ks v b).count u := by
-  rw [ofService_count v b hf]
+theorem caps_le_ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) (u : Ty) (hd : u.isStructureFree T = true)
+    (hf : ((Layout.ofService lf b).find? u).isSome = true) :
+    longestCap (reachCaps v) u ≤ (Layout.ofService lf b).count u := by
+  rw [ofService_count lf b hf]
   unfold Layout.requestSlots
   split
   · simp at hd

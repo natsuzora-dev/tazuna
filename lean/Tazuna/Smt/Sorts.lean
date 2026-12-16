@@ -180,11 +180,11 @@ theorem sorts_inhabited (hL : SortedLayout L T) (hd : L.datatypes? T = some dts)
     simp only [h, dite_true]
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
-theorem questions_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L (layoutTable v))
-    {senv : ServiceEnv L P v lf} {coded : StateCoded L v} {inp : SymInput L v lf senv.nT} {r}
+theorem questions_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table)
+    {senv : ServiceEnv L P v lf} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {r}
     (hq : questions L P v senv coded inp = .ok r) (hc : v.caller.isStructureFree T = true)
     (hin : inp ∈ stepInputs v lf senv.nT (stateWidth v)) :
-    SortsInhabited L (layoutTable v) (stateTys v ++ inp.tys) := by
+    SortsInhabited L lf.table (stateTys v ++ inp.tys) := by
   simp only [questions] at hq
   obtain ⟨a, ha, -⟩ := bind_ok.1 hq
   have ok := stepAsk_ok ha
@@ -193,7 +193,7 @@ theorem questions_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFact
   rw [ok.tys] at ht
   rcases List.mem_append.1 ht with ht | ht
   · exact stateTys_isStructureFree lf t ht
-  · exact Ty.isStructureFree_push _ (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
+  · exact lf.isStructureFree_push (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
 
 end
 

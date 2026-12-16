@@ -7,8 +7,8 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 /-- What one step's encoding reads of the layout for the service `v`: the request and pending entry datatypes, the
-pending table, and their defaults. The pending entry type is read under `layoutTable v`. -/
-structure StepEnv (L : Layout) (v : ServiceV T) where
+pending table, and their defaults. The pending entry type is read under the service's layout table `lf.table`. -/
+structure StepEnv (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) where
   dE : Nat
   nE : Nat
   hE : L.find? (.dsl .request [v.event]) = some (dE, nE)
@@ -18,45 +18,26 @@ structure StepEnv (L : Layout) (v : ServiceV T) where
   dT : Nat
   nT : Nat
   dtT : Nat
-  hT : collD L (layoutTable v) (pendingTable T) [.dsl .fresh [], pendingEntry T] = .ok (dT, nT, dtT)
+  hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] = .ok (dT, nT, dtT)
   dflt : Term (L.sort (.dsl .request [v.event]))
   hdflt : requestDefault L T v.event = some dflt
   pdflt : Term (L.sort (pendingEntry T))
-  hpdflt : defaultT L (layoutTable v) (pendingEntry T) = some pdflt
+  hpdflt : defaultT L lf.table (pendingEntry T) = some pdflt
   optMs : Found L (Ty.option (.point .ms))
   requests : RequestKeys L v.event
 
-def StepEnv.of (L : Layout) (v : ServiceV T) : Except EncodeGap (StepEnv L v) :=
+def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except EncodeGap (StepEnv L lf) :=
   match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
-    hT : collD L (layoutTable v) (pendingTable T) [.dsl .fresh [], pendingEntry T], hdflt : requestDefault L T v.event,
-    hpdflt : defaultT L (layoutTable v) (pendingEntry T) with
+    hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T], hdflt : requestDefault L T v.event,
+    hpdflt : defaultT L lf.table (pendingEntry T) with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
     pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← Found.of L T (Ty.option (.point .ms)),
       RequestKeys.of L v.event⟩
   | none, _, _, _, _ => .error (lacks T (.dsl .request [v.event]))
-  | _, none, _, _, _ => .error (lacks (layoutTable v) (pendingEntry T))
+  | _, none, _, _, _ => .error (lacks lf.table (pendingEntry T))
   | _, _, .error r, _, _ => .error r
   | _, _, _, none, _ => .error (lacks T (.dsl .request [v.event]))
-  | _, _, _, _, none => .error (lacks (layoutTable v) (pendingEntry T))
-
-/-- `StepEnv.of` with the service's layout table `lt` built once. -/
-def StepEnv.ofIn (L : Layout) (v : ServiceV T) (lt : TypeTable) (h : lt = layoutTable v) :
-    Except EncodeGap (StepEnv L v) :=
-  match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
-    hT : collD L lt (pendingTable T) [.dsl .fresh [], pendingEntry T], hdflt : requestDefault L T v.event,
-    hpdflt : defaultT L lt (pendingEntry T) with
-  | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
-    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, h ▸ hT, dflt, hdflt, pdflt, h ▸ hpdflt,
-      ← Found.of L T (Ty.option (.point .ms)), RequestKeys.of L v.event⟩
-  | none, _, _, _, _ => .error (lacks T (.dsl .request [v.event]))
-  | _, none, _, _, _ => .error (lacks lt (pendingEntry T))
-  | _, _, .error r, _, _ => .error r
-  | _, _, _, none, _ => .error (lacks T (.dsl .request [v.event]))
-  | _, _, _, _, none => .error (lacks lt (pendingEntry T))
-
-theorem StepEnv.ofIn_eq (L : Layout) (v : ServiceV T) {lt : TypeTable} (h : lt = layoutTable v) :
-    StepEnv.ofIn L v lt h = StepEnv.of L v := by
-  subst h; rfl
+  | _, _, _, _, none => .error (lacks lf.table (pendingEntry T))
 
 def machineEnvs (L : Layout) {d e : Ty} : (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
     Except EncodeGap (PerMachine (MachineEnv L) ms)
@@ -108,7 +89,7 @@ def ownShape (v : ServiceV T) (P : List (AnySite T)) : (key : OwnKey) → Option
       | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
       | none => none
     | none => none
-structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L v where
+structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L lf where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
   events : FoundColl L T (.list v.event) [v.event]
@@ -124,13 +105,13 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
   responseΓs : ∀ sh ∈ lf.shapes, Found L (.tuple sh.responseΓ)
   ensuresΓs : ∀ sh ∈ lf.shapes, Found L (.tuple sh.ensuresΓ)
   datatypes : List Datatype
-  hdatatypes : L.datatypes? (layoutTable v) = some datatypes
+  hdatatypes : L.datatypes? lf.table = some datatypes
   owners : Owners L v.event v.declared
   owns : ∀ key ∈ L.ownsOf v.event, {sh : OwnShape v key // ownShape v P key = some sh}
 
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except EncodeGap (ServiceEnv L P v lf) := do
-  let s ← StepEnv.ofIn L v lf.table lf.table_eq
+  let s ← StepEnv.of L lf
   let ms ← machineEnvs L v.machines tys.keys
   let es ← FoundColl.of L T (.list v.event) [v.event]
   let cs ← Found.all L T (fun x => Ty.commandContext v.data v.caller x.payload) v.commands
@@ -145,7 +126,7 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   let as ← Found.all L T (fun sh => .tuple sh.responseΓ) lf.shapes
   let ns ← Found.all L T (fun sh => .tuple sh.ensuresΓ) lf.shapes
   match hd : L.datatypes? lf.table with
-  | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, lf.table_eq ▸ hd, ← Owners.of L v.event v.declared,
+  | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
       (← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShape v P) (L.ownsOf v.event))⟩
   | none => .error (.layout (.type v.data))
 

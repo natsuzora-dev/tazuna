@@ -88,9 +88,9 @@ open Tazuna.Ir Tazuna.Smt
 /-- A checked service's layout, step environment and gaps at the bounds `b`, built once: check's gaps and every later
 question of the service read these. -/
 structure ServiceAt (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) where
-  L : Layout
-  L_eq : L = Layout.ofService ((layoutTable v).keys) v b
   lf : LayoutFacts v
+  L : Layout
+  L_eq : L = Layout.ofService lf b
   senv : ServiceEnv L c.P v lf
   /-- The encodings of `Encodes` of the service that have no terms, but for some that repeat the gap of one of these
   (`gapsFast_covers`). -/
@@ -99,22 +99,21 @@ structure ServiceAt (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.serv
 
 /-- The service's layout `L` and its gaps at the bounds `b`, its table read from `lf`. -/
 def ServiceAt.ofLayout (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
-    (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService ((layoutTable v).keys) v b) : ServiceAt c hv b :=
+    (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService lf b) : ServiceAt c hv b :=
   let senv := serviceEnvOf (L := L) (hL ▸ serviceEnv_ofService (bnd := b) (lf := lf) hv)
-  ⟨L, hL, lf, senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv) lf) b.maxSteps, rfl⟩
+  ⟨lf, L, hL, senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv) lf) b.maxSteps, rfl⟩
 
 /-- The service's layout and gaps at the bounds `b`, its kinds read from `U`, the tables of definitions that extend its
 functions' (`hU`). -/
 def ServiceAt.of (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) {G : List Ty}
     {D : Defs T G} (U : DefsUses D) (hU : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) : ServiceAt c hv b :=
   let lf := LayoutFacts.ofService hv
-  ServiceAt.ofLayout c hv b lf (Layout.ofServiceBy (U.kindsOfBy lf lf.table.keys hU) lf b) (by
-    rw [Layout.ofServiceBy_eq, DefsUses.kindsOfBy_eq, lf.table_eq]; exact U.ofService_eq _ v hU b)
+  ServiceAt.ofLayout c hv b lf (Layout.ofServiceWith (U.kindsOf lf hU) lf b) (U.ofService_eq lf hU b)
 
 section
 variable {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
 
-theorem ServiceAt.coded (s : ServiceAt c hv b) : StateCoded s.L v :=
+theorem ServiceAt.coded (s : ServiceAt c hv b) : StateCoded s.L s.lf :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked v hv) s.lf
 
 /-- The encodings of `Encodes` of the service that have no terms. -/
@@ -452,7 +451,7 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
     let built : List (BuiltService c bounds) :=
       c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv) U (hUc v hv)⟩
     if hg : built.all (·.2.gaps.isEmpty) = true then
-      if hi : built.all (fun x => initFitsIn x.2.L x.1.1 x.2.lf.table x.2.lf.table_eq) = true then
+      if hi : built.all (fun x => initFits x.2.L x.2.lf) = true then
         let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
           (Explore.untried (triesOf c (scope v hv).1 v) v).map fun (k, fs) =>
             (⟨_, LineOf.valuesMissing (scope v hv).1.explorePlace name v.name k
@@ -460,13 +459,12 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
         unless missing.isEmpty do throw missing
         return ⟨c, m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
           built.attach.zipIdx.map fun (⟨⟨⟨v, hv⟩, s⟩, hx⟩, place) =>
-            ⟨v, place, hv, bounds v hv, s.L, s.L_eq, s.lf, s.senv,
+            ⟨v, place, hv, bounds v hv, s.lf, s.L, s.L_eq, s.senv,
               encodes_of_gaps _ _ _ _ _ _ (gapsFast_nil (s.gaps_eq ▸ by simpa using List.all_eq_true.1 hg _ hx)),
-              initFitsIn_eq _ _ s.lf.table_eq ▸ List.all_eq_true.1 hi _ hx, inputsFitIn s.L v s.lf,
-              inputsFitIn_eq s.L v s.lf⟩⟩
+              List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
       else
         throw (built.filterMap fun ⟨⟨v, hv⟩, s⟩ =>
-          if initFitsIn s.L v s.lf.table s.lf.table_eq then none
+          if initFits s.L s.lf then none
           else some ⟨_, LineOf.initialBounds (scope v hv).1.boundsPlace name v.name⟩)
     else
       have hmr : ∀ sc ∈ m.scopes, ∀ x ∈ sc.except, x.of.Reach c.P :=

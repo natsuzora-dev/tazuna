@@ -182,9 +182,9 @@ def collT (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.
       (xs.map (Term.bool true, ·) ++ List.replicate (n - xs.length) (Term.bool false, dflt))).cast hs.symm)
   else none
 
-def initState (v : ServiceV T) : Option (SymState L v) := do
+def initState {v : ServiceV T} (lf : LayoutFacts v) : Option (SymState L v) := do
   let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
-  let p ← collT L (layoutTable v) (pendingTable T) [.dsl .fresh [], pendingEntry T] []
+  let p ← collT L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] []
   let tables ← tablesOf v.machines
   pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
 where
@@ -192,16 +192,6 @@ where
     | [] => some .nil
     | m :: ms => (collT L T m.table [m.key, m.state] []).bind fun t => (tablesOf ms).map (.cons t)
 
-/-- `initState` with the service's layout table `lt` built once. -/
-def initStateIn (v : ServiceV T) (lt : TypeTable) : Option (SymState L v) := do
-  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
-  let p ← collT L lt (pendingTable T) [.dsl .fresh [], pendingEntry T] []
-  let tables ← initState.tablesOf L v v.machines
-  pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
-
-theorem initStateIn_eq (v : ServiceV T) {lt : TypeTable} (h : lt = layoutTable v) :
-    initStateIn L v lt = initState L v := by
-  subst h; rfl
 
 end
 
@@ -286,7 +276,7 @@ def initGap : EncodeGap :=
   else .unencodable (.slots v.data)
 
 def initBase : Except EncodeGap (UnrollBase L v lf senv.nT) := do
-  let S0 ← need (initGap L v) (initStateIn L v lf.table)
+  let S0 ← need (initGap L v) (initState L lf)
   pure ⟨senv.datatypes, [], [], [], [], [], S0⟩
 
 def extendBase (B : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v lf senv.nT) := do
@@ -299,12 +289,12 @@ def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase 
   extendBase L P v senv (← initBase L P v senv) fs
 
 theorem initBase_ok {B : UnrollBase L v lf senv.nT} (hB : initBase L P v senv = .ok B) :
-    initState L v = some B.last ∧ L.datatypes? (layoutTable v) = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
+    initState L lf = some B.last ∧ L.datatypes? lf.table = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
       B.steps = [] ∧ B.gaps = [] := by
   simp only [initBase] at hB
   obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  exact ⟨initStateIn_eq L v lf.table_eq ▸ need_ok.1 hS0, senv.hdatatypes, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨need_ok.1 hS0, senv.hdatatypes, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     B.tys.mapM L.sort? = some B.vars := by
@@ -317,7 +307,7 @@ theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v lf
   simpa [ht, hv] using mapM_need hvars
 
 theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
-    L.datatypes? (layoutTable v) = some B.datatypes := by
+    L.datatypes? lf.table = some B.datatypes := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
   obtain ⟨-, hd, -⟩ := initBase_ok L P v senv h0

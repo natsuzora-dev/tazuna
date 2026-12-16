@@ -45,7 +45,7 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     congr 1
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
-def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (r r' : UnrollPart L v lf n) : UnrollPart L v lf n :=
+def _root_.Tazuna.Smt.UnrollPart.append {n : Nat} (r r' : UnrollPart L v lf n) : UnrollPart L v lf n :=
   ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
 theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term .bool × Term (L.sort .id))) →
@@ -189,7 +189,7 @@ theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} 
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
-theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
+theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L lf s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
@@ -204,9 +204,9 @@ theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf
   · rw [h.2.2.1]; exact hW
 
 theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
-    {coded : StateCoded L v}
+    {coded : StateCoded L lf}
     (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
-    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
+    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (ys : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) ys) :
     Within L lf (run v (Step.State.init v) ys).1 := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
@@ -223,7 +223,7 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
       (step_keys s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
-theorem SymInput.kind_of_decode {lf : LayoutFacts v} {n : Nat} {M : SolverModel}
+theorem SymInput.kind_of_decode {n : Nat} {M : SolverModel}
     {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {x : Input v} (h : inp.decode M L hc = some x) :
     inp.kind = x.kind := by
   cases inp with
@@ -241,17 +241,17 @@ inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (
   | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
-def ReachLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def ReachLeaf (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
-    (Unsat L (layoutTable v) (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
+    (Unsat L lf.table (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
       (cubeGoal Bj B (searchGoal L g B.steps)).isFalse = true)) ∨
   ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P g k.1 = false
 
-abbrev CubesCover {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
+abbrev CubesCover (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
@@ -272,7 +272,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   rw [cubeFilters, ← hl]
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
-theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L (layoutTable v))
+theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L lf.table)
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
@@ -340,7 +340,7 @@ theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
-theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L (layoutTable v))
+theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L lf.table)
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) xs)

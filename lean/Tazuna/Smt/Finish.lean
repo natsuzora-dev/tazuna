@@ -91,7 +91,7 @@ def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : Servi
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable T))) (o : EventsOut L v lf) : Except EncodeGap (Encoded (FinishOut L v lf)) := do
   let ⟨so, cs⟩ ← encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns
     ⟨.bool false, o, fresh⟩
-  let (pT, cp) ← encodePendingIn L lf.table pending (o.news ++ so.terms.done.news)
+  let (pT, cp) ← encodePending L lf pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L senv.tys.data inv so.terms.done.data
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
   let cf ← instFitsT L senv.tys.data v.machines so.terms.done.data
@@ -241,7 +241,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
         have hnews : NewsRel M L lf v.declared (o.news ++ so.terms.done.news) (reqs1 ++ reqs2) a.state.nextId :=
           newsRel_append e5 (by simpa [hl1] using f5)
         obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := hnews
-        have ep := pending_exact hpend hS hw hh hp hq ((encodePendingIn_eq L lf.table_eq _ _).symm.trans hpe)
+        have ep := pending_exact hpend hS hw hh hp hq hpe
         have ei := invariants_exact v.invariants v.data_isStructureFree hinvc hci0 dat2 f1 hi
         have ek := (instChecks_encode dat2 _ f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).1
         have hall : ∀ a2, Step.settleFrom v.cascadeLimit 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
@@ -295,7 +295,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
         newsRel_append e5 (by simpa [hl1] using f5)
       have hnews' := hnews
       obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := hnews
-      obtain ⟨ps, hps, ps', hperm, hrelP⟩ := pending_rel hpend a.state.pending_lt a.state.pending_nodup hS hw hh hp hq ((encodePendingIn_eq L lf.table_eq _ _).symm.trans hpe) hcp
+      obtain ⟨ps, hps, ps', hperm, hrelP⟩ := pending_rel hpend a.state.pending_lt a.state.pending_nodup hS hw hh hp hq hpe hcp
       have hps0 := hps
       rw [List.zipIdx_append] at hps
       obtain ⟨ps1', ps2', rfl, hps1', hps2'⟩ := forall2_split _ _ hps

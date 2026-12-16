@@ -200,10 +200,10 @@ def KindRead.kindStatus (kr : KindRead sv o) : KindStatus :=
 /-- The answers read for the step's questions are Z3's: each unsat one a solver gave means its question's script has
 no model. -/
 def KindRead.Trusted (kr : KindRead sv o) : Prop :=
-  ∀ p ∈ kr.cells, solverAsks p.1 = true → Kept.status p.2 = .unsat → Unsat sv.L (layoutTable sv.v) p.1.ask
+  ∀ p ∈ kr.cells, solverAsks p.1 = true → Kept.status p.2 = .unsat → Unsat sv.L sv.lf.table p.1.ask
 
 theorem KindRead.status_unsat {kr : KindRead sv o} (ht : kr.Trusted) {p} (hp : p ∈ kr.cells)
-    (h : Kept.status p.2 = .unsat) : Unsat sv.L (layoutTable sv.v) p.1.ask ∨ p.1.goalFalse = true := by
+    (h : Kept.status p.2 = .unsat) : Unsat sv.L sv.lf.table p.1.ask ∨ p.1.goalFalse = true := by
   cases e : p.1.goalFalse
   · exact .inl (ht p hp (by simp [solverAsks, e]) h)
   · exact .inr rfl
@@ -286,7 +286,7 @@ def DeadlineRead.status {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : 
   | none => ⟨.skipped, .skipped⟩
 
 def DeadlineRead.Trusted {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : Prop :=
-  (rr.status.bound = .unsat → Unsat sv.L (layoutTable sv.v) rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L (layoutTable sv.v) rr.qs.1.2)
+  (rr.status.bound = .unsat → Unsat sv.L sv.lf.table rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L sv.lf.table rr.qs.1.2)
 
 theorem DeadlineRead.reads {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
     rr.status.Reads sv.L c.P sv.senv sv.coded deadline rr.inp := by
@@ -329,7 +329,7 @@ structure ShowsAsked (sv : CheckedService c) where
 
 /-- The answer read for the target's dead questions together is Z3's: unsat where each was unsat. -/
 def ShowsAsked.Trusted (sh : ShowsAsked sv) (a : QuestionAnswer Unit) : Prop :=
-  a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L (layoutTable sv.v) q
+  a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L sv.lf.table q
 
 theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
     {F : Prop} (hb : ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
@@ -482,7 +482,7 @@ def ProvesWithin : Target → Prop
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
   | .behavior g => g.byQuery = false ∧
-    inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsObligation r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
+    inputsFit r.sv.L r.sv.lf = true ∧ ∀ inp ∈ r.Kinds, ShowsObligation r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
   | .fault _ | .deadline _ => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each

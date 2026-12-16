@@ -163,14 +163,14 @@ theorem wf_like {n : Nat} {inp inp' : SymInput L v lf n} (hs : inp.Same inp')
   case clock.clock => rfl
   case timer.timer => subst hs; exact at_ok _ _ _ h
 
-theorem SymInput.tys_same {lf : LayoutFacts v} {n : Nat} {inp inp' : SymInput L v lf n}
+theorem SymInput.tys_same {n : Nat} {inp inp' : SymInput L v lf n}
     (hs : inp.Same inp') : inp.tys = inp'.tys := by
   cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
   case response.response => obtain ⟨rfl, rfl⟩ := hs; rfl
   case clock.clock => rfl
   all_goals subst hs; rfl
 
-theorem PickKind.inputs_same {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {r : Bool} {k : PickKind v}
+theorem PickKind.inputs_same {n : Nat} {r : Bool} {k : PickKind v}
     {f : Nat → SymInput L v lf n} (hf : f ∈ k.inputs lf n r) (b b' : Nat) : (f b).Same (f b') := by
   cases k <;> simp only [PickKind.inputs, List.mem_singleton] at hf
   case response =>
@@ -185,7 +185,7 @@ theorem PickKind.inputs_same {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {r 
     · cases hf
   all_goals subst hf; first | exact rfl | trivial
 
-theorem PickKind.inputs_mono {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {r : Bool} {k : PickKind v}
+theorem PickKind.inputs_mono {n : Nat} {r : Bool} {k : PickKind v}
     {f : Nat → SymInput L v lf n} (hf : f ∈ k.inputs lf n r) : f ∈ k.inputs lf n true := by
   cases k <;> simp only [PickKind.inputs] at hf ⊢
   case response =>

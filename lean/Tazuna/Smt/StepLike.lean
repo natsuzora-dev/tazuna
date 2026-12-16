@@ -200,7 +200,7 @@ theorem fwd_encodeMachines (hd : d.termCoded = true) (he : e.termCoded = true) :
       fwd_bind (fwd_encodeMachines hd he ms mes xs xs' data data' now now' ev ev') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
         fwd_ok trivial
 
-theorem fwd_encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v) :
+theorem fwd_encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts sts' : PerMachine (fun m => List (StartSlot L m)) ms) → (n n' q q' : Term .int) →
     Fwd (fun _ _ => True) (encodeStarts L lf os senv ms mes sts n q) (encodeStarts L lf os senv ms mes sts' n' q')
@@ -210,7 +210,7 @@ theorem fwd_encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (Strin
     exact fwd_bind_same fun _ =>
       fwd_bind (fwd_encodeStarts lf os senv ms mes sts sts' _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => fwd_ok trivial
 
-theorem fwd_reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v)
+theorem fwd_reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
     (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext d)) {evc evc' : Code L v.event} (hev : Like v.event evc evc') :
     (xs : List (ReactionV T d v.event)) → (n n' q q' : Term .int) →
     Fwd (fun _ _ => True) (reactionSlots L lf os senv nl dt dU cx evc xs n q)
@@ -222,7 +222,7 @@ theorem fwd_reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (Stri
     exact fwd_bind (fwd_reactionSlots lf os senv nl dt dU cx cx' hev xs _ _ _ _)
       fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v)
+theorem fwd_encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
     (he : v.event.termCoded = true) (xs : List (ReactionV T d v.event)) (data data' : Term (L.sort d)) (now now' : Term .int)
     (ev ev' : Term (L.sort v.event)) (n n' q q' : Term .int) :
     Fwd (fun _ _ => True) (encodeReactions L lf os senv he xs data now ev n q)
@@ -419,7 +419,7 @@ theorem fwd_encodeFinish {v : ServiceV T} (P : List (AnySite T)) (live live' : O
   unfold encodeFinish
   refine fwd_bind (fwd_encodeSettle P live live' lf senv happ _ now now' _ _ _ _ ⟨.bool false, o, fresh⟩
     ⟨.bool false, o', fresh'⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  refine fwd_bind (R := fun _ _ => True) (by unfold encodePendingIn; exact fwd_bind_same fun _ => fwd_ok trivial)
+  refine fwd_bind (R := fun _ _ => True) (by unfold encodePending; exact fwd_bind_same fun _ => fwd_ok trivial)
     fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (R := fun _ _ => True) (by unfold encodeInvariants; exact fwd_rulesApply like_ofSorted hinv)
     fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_

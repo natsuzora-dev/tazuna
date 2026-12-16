@@ -29,16 +29,16 @@ def deadlineVerdict (rs : List DeadlineStatus) (fits : Bool) (ks : List KindStat
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-  {deadline : DeadlineV T Nat v.data v.event} {coded : StateCoded L v}
+  {deadline : DeadlineV T Nat v.data v.event} {coded : StateCoded L lf}
 
 def DeadlineStatus.Reads (L : Layout) (P : List (AnySite T)) (senv : ServiceEnv L P v lf)
-    (coded : StateCoded L v)
+    (coded : StateCoded L lf)
     (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf senv.nT) (r : DeadlineStatus) : Prop :=
   (r.target = .unsat → DeadlineObligation L P senv coded deadline inp) ∧
     (r.bound = .unsat → DeadlineBoundUnsat L P senv coded deadline inp)
 
 def DeadlineStatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v}
-    (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (deadline : DeadlineV T Nat v.data v.event)
     (rs : List (SymInput L v lf senv.nT × DeadlineStatus)) : Prop :=
   rs.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded deadline p.1
 
@@ -104,7 +104,7 @@ theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivari
     {rs : List (SymInput L v lf senv.nT × DeadlineStatus)}
     {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : DeadlineStatusesRead L P v senv coded deadline rs)
-    (h0 : initFits L v = true) (h : deadlineVerdict (rs.map (·.2)) (inputsFit L v) (ks.map (·.2)) = .proved)
+    (h0 : initFits L lf = true) (h : deadlineVerdict (rs.map (·.2)) (inputsFit L lf) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
     ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) := by

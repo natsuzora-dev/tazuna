@@ -206,16 +206,16 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts
     (here : InputStep) : (q : Question L v lf senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown (T := T) q.target))
   | ⟨inp, none, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
-    match (SymState.vars (L := L) (v := v) 0).decodeIn M L lf lf.table lf.table_eq, inp.decode M L hc with
+    match (SymState.vars (L := L) (v := v) 0).decode M L lf, inp.decode M L hc with
     | some _, some _ => .ok (.model ())
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {here.text} does not decode"
   | ⟨inp, some g, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (L := L) (v := v) 0).decodeIn M L lf lf.table lf.table_eq, inp.decode M L hc with
+    match hS : (SymState.vars (L := L) (v := v) 0).decode M L lf, inp.decode M L hc with
     | some s, some x => match hr : ctiRejected v g s x with
       | some why => .ok (rejectedModel why)
-      | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach ((SymState.decodeIn_eq M L lf lf.table_eq _).symm.trans hS)) x (ctiRejected_matched v hr)).run' {}))
+      | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
     | _, _ => .error s!"a model of {here.text} does not decode"
 
 def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L c.P v lf) (hc : v.caller.isStructureFree T = true)
@@ -223,7 +223,7 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutF
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
   questionAnswerOf fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (L := L) (v := v) 0).decodeIn M L lf lf.table lf.table_eq, inp.decode M L hc,
+    match hS : (SymState.vars (L := L) (v := v) 0).decode M L lf, inp.decode M L hc,
         decodeV (T := T) L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_isStructureFree tr
@@ -233,7 +233,7 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutF
         let hm := fun h => nomatch hb.symm.trans (deadline.breaks_quiet tr (step_unmatched_quiet v h).1
           (by rw [(step_unmatched_quiet v h).2]) (by rw [(step_unmatched_quiet v h).2]))
         let shown : Show ((LineOf.Cex T) × CanonicalWire) := do
-          let cex ← stepCex c v chk s (decode_inv chk.reach ((SymState.decodeIn_eq M L lf lf.table_eq _).symm.trans hS)) x hm
+          let cex ← stepCex c v chk s (decode_inv chk.reach hS) x hm
           let trw ← wireOf v.event tr
           pure (cex, trw)
         let (cex, trigger) := shown.run' {}
@@ -330,12 +330,12 @@ inductive KindHolds where
 /-- The facts the theorem of an input kind's proof on a target rests on: its verdict at every step that takes
 inputs of the kind (`Answered.Takes`). -/
 def Answered.KindBacked (r : Answered T) (K : InputKind) : KindQuestion r.sv.v → KindHolds → Prop
-  | .fault g, .proved => inputsFit r.sv.L r.sv.v = true ∧
+  | .fault g, .proved => inputsFit r.sv.L r.sv.lf = true ∧
     (∀ i ∈ r.Kinds, BoundObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧
     ∀ inp, r.Takes K inp → FaultObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g False inp
   | .fault g, .withinBounds =>
     ∀ F, F → ∀ inp, r.Takes K inp → FaultObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g F inp
-  | .deadline j, .proved => inputsFit r.sv.L r.sv.v = true ∧
+  | .deadline j, .proved => inputsFit r.sv.L r.sv.lf = true ∧
     (∀ i ∈ r.Kinds, BoundObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧
     ∀ inp, r.Takes K inp → DeadlineObligation r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp ∧
       DeadlineBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp

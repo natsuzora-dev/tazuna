@@ -64,12 +64,12 @@ theorem machinesSorted_vars {v : ServiceV T} : (ms : List (MachineV T v.data v.e
     simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
 
 theorem vars_decode (b : Nat) {v : ServiceV T} (lf : LayoutFacts v) {c : Term .bool} {cb : Term .bool}
-    (hw : (SymState.vars (L := L) (v := v) b).wf L = some c) (hH : Holds M c)
-    (hb : pendingBelowT L v (SymState.vars (L := L) (v := v) b).pending (SymState.vars (L := L) (v := v) b).nextId = .ok cb)
+    (hw : (SymState.vars (L := L) (v := v) b).wf L lf = some c) (hH : Holds M c)
+    (hb : pendingBelowT L lf (SymState.vars (L := L) (v := v) b).pending (SymState.vars (L := L) (v := v) b).nextId = .ok cb)
     (hbH : Holds M cb)
-    (hs : ∀ n (h : n < (stateTys v).length), Sorted L (layoutTable v) (stateTys v)[n] (M.vars (b + n))) :
+    (hs : ∀ n (h : n < (stateTys v).length), Sorted L lf.table (stateTys v)[n] (M.vars (b + n))) :
     ∃ s, (SymState.vars (L := L) (v := v) b).decode M L lf = some s := by
-  have hf : ∀ f : StateField, Sorted L (layoutTable v) (f.ty v) (M.vars (b + f.index)) := fun f => by
+  have hf : ∀ f : StateField, Sorted L lf.table (f.ty v) (M.vars (b + f.index)) := fun f => by
     have e := StateField.getElem?_index (StateField.ty v) (v.machines.map (·.table)) f
     obtain ⟨h, he⟩ := List.getElem?_eq_some_iff.1 e
     simpa [stateTys, he] using hs f.index (by simpa [stateTys] using h)
@@ -78,9 +78,9 @@ theorem vars_decode (b : Nat) {v : ServiceV T} (lf : LayoutFacts v) {c : Term .b
       have e := StateField.getElem?_rest (StateField.ty v) (v.machines.map (·.table)) i
       rw [List.getElem?_map, List.getElem?_eq_getElem h] at e
       obtain ⟨h', he⟩ := List.getElem?_eq_some_iff.1 e
-      refine (Sorted_push (pendingDecl v) _ (lf.table_within (List.mem_map_of_mem (List.getElem_mem h))) _).1 ?_
+      refine (lf.Sorted_push _ (lf.table_within (List.mem_map_of_mem (List.getElem_mem h))) _).1 ?_
       simpa [stateTys, he, Nat.add_assoc] using hs (StateField.all.length + i) (by simpa [stateTys] using h')
-  have h0 := (Sorted_push (pendingDecl v) _ (lf.within _ (by simp [ServiceIn.stateTys, StateField.ty])) _).1 (hf .data)
+  have h0 := (lf.Sorted_push _ (lf.within _ (by simp [ServiceIn.stateTys, StateField.ty])) _).1 (hf .data)
   have h1 := hf .now
   have h2 := hf .fresh
   have h3 := hf .nextId
@@ -150,20 +150,20 @@ end
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded : StateCoded L v} {inp : SymInput L v
+theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded : StateCoded L lf} {inp : SymInput L v
     lf senv.nT}
     (hmem : inp ∈ stepInputs v lf senv.nT (stateWidth v)) (hc : v.caller.isStructureFree T = true) {gs : List FaultTarget}
     {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs))
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
-    (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L (layoutTable v) q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
+    (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
     ∃ s x, (SymState.vars (L := L) (v := v) 0).decode M L lf = some s ∧ inp.decode M L hc = some x := by
   have htys := questions_tys L P v senv hq q hqm
   rw [htys] at hM
   have hin := stepInputs_isStructureFree hc hmem
   have hst := sorted_append_left hM (stateTys_isStructureFree lf)
-  have hip := sorted_append_right hM fun t ht => Ty.isStructureFree_push _ (stepInputs_within hmem t ht) (hin t ht)
+  have hip := sorted_append_right hM fun t ht => lf.isStructureFree_push (stepInputs_within hmem t ht) (hin t ht)
   have hip' : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
-    (Sorted_push (pendingDecl v) _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
+    (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq

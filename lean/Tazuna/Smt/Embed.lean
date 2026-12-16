@@ -226,11 +226,11 @@ theorem embedMachines_iff : {ms : List (MachineV T v.data v.event)} → (sms : S
     rw [← e, ← ih]
     cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
 
-theorem embedState_iff {v : ServiceV T} (s : State v) (pv : PendingVal v)
-    (hr : Layout.HasWith L D T v.data) (her : v.data.embeddable T = true) (hp : Layout.HasWith L D (layoutTable v) (pendingTable T))
-    (hep : (pendingTable T).embeddable (layoutTable v) = true) (hm : ∀ m ∈ v.machines, Layout.HasWith L D T m.table ∧ m.table.embeddable T = true) :
+theorem embedState_iff {v : ServiceV T} {lf : LayoutFacts v} (s : State v) (pv : PendingVal lf)
+    (hr : Layout.HasWith L D T v.data) (her : v.data.embeddable T = true) (hp : Layout.HasWith L D lf.table (pendingTable T))
+    (hep : (pendingTable T).embeddable lf.table = true) (hm : ∀ m ∈ v.machines, Layout.HasWith L D T m.table ∧ m.table.embeddable T = true) :
     (embedState L s pv).isSome ↔
-      FitsV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) ∧ FitsV (T := layoutTable v) L (pendingTable T) pv ∧ MachinesFit L s.machines := by
+      FitsV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) ∧ FitsV (T := lf.table) L (pendingTable T) pv ∧ MachinesFit L s.machines := by
   have e1 := embed_iff (T := T) v.data hr her (Ty.up _ v.data_isStructureFree s.data)
   have e2 := embed_iff (pendingTable T) hp hep pv
   have e3 := embedMachines_iff s.machines hm

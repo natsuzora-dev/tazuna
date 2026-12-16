@@ -46,7 +46,7 @@ theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending T e)} (h : l.Perm l')
       exact congrArg some (nodup_map_inj hnd hb ha (hpb.trans hpa.symm))
 
 theorem find_pending {v : ServiceV T} (lf : LayoutFacts v) :
-    (tbl : List (Nat × (pendingEntry T).den (layoutTable v))) →
+    (tbl : List (Nat × (pendingEntry T).den lf.table)) →
     tbl.Pairwise (fun a b => (a.1 == b.1) = false ∧ (b.1 == a.1) = false) → (a : Nat × _) → a ∈ tbl →
     (tbl.map fun x => pendingOf lf.shapes x.1 (lf.entry x.2)).find? (·.id == a.1) = some (pendingOf lf.shapes a.1 (lf.entry a.2))
   | [], _, _, h => by simp at h
@@ -84,7 +84,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
     let (b, c') ← oe (ic, vc, ())
     pure (b, andT c c')
 
-def responseUnmatchedT {v : ServiceV T} (lf : LayoutFacts v) (senv : StepEnv L v) (t : Ty) (pending : Term (L.sort (pendingTable T))) (to : Term .int) : Term .bool :=
+def responseUnmatchedT {v : ServiceV T} (lf : LayoutFacts v) (senv : StepEnv L lf) (t : Ty) (pending : Term (L.sort (pendingTable T))) (to : Term .int) : Term .bool :=
   let typed := (List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
     | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
     | none => false
@@ -97,7 +97,7 @@ section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem filter_pendingList {v : ServiceV T} (lf : LayoutFacts v) (to : Nat)
-    (xs : List (Nat × (pendingEntry T).den (layoutTable v))) :
+    (xs : List (Nat × (pendingEntry T).den lf.table)) :
     (xs.filter fun e => !((to == e.1) || (e.1 == to))).map (fun x => pendingOf lf.shapes x.1 (lf.entry x.2)) =
       (xs.map fun x => pendingOf lf.shapes x.1 (lf.entry x.2)).filter (·.id != to) := by
   rw [List.filter_map]
@@ -120,7 +120,7 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
 
 theorem unmatched_types {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : Nat) (t : Ty)
     {pending : Term (L.sort (pendingTable T))} {toT : Term .int} (hpend : PendingRel L lf (pending.denote M) s.pending)
-    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L v) (hu : Holds M (responseUnmatchedT L lf senv t pending toT)) (p : Step.Pending T v.event) (hf : s.pending.find? (·.id == to) = some p) :
+    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L lf) (hu : Holds M (responseUnmatchedT L lf senv t pending toT)) (p : Step.Pending T v.event) (hf : s.pending.find? (·.id == to) = some p) :
     Ty.same t (responseTy p.request.result p.request.rejection) = none := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   have hp := List.mem_of_find?_eq_some hf
@@ -181,7 +181,7 @@ theorem unmatched_types {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to 
 
 theorem response_unmatched {v : ServiceV T} [Runnable v] (s : State v) {lf : LayoutFacts v} (to : Nat) (t : Ty) (value : t.den0 T)
     {pending : Term (L.sort (pendingTable T))} {toT : Term .int} (hpend : PendingRel L lf (pending.denote M) s.pending)
-    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L v) (hu : Holds M (responseUnmatchedT L lf senv t pending toT)) :
+    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L lf) (hu : Holds M (responseUnmatchedT L lf senv t pending toT)) :
     step v s (.response to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   exact Step.step_unmatched fun p hf => unmatched_types s to t hpend hto senv hu p hf
 
@@ -449,9 +449,9 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
       have : p.2 ∈ sv.map (·.2) := hsnd ▸ List.mem_map_of_mem hp'
       obtain ⟨q, hq, e⟩ := List.mem_map.1 this
       rw [← e]; exact hw q hq
-    let Q := fun (e : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v)) =>
-      !((Ty.dsl .fresh []).deq (layoutTable v) (to : Nat) e.1 || (Ty.dsl .fresh []).deq (layoutTable v) e.1 (to : Nat))
-    let tbl' : PendingVal v := ⟨tbl.1.filter Q, tbl.2.filter Q⟩
+    let Q := fun (e : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table) =>
+      !((Ty.dsl .fresh []).deq lf.table (to : Nat) e.1 || (Ty.dsl .fresh []).deq lf.table e.1 (to : Nat))
+    let tbl' : PendingVal lf := ⟨tbl.1.filter Q, tbl.2.filter Q⟩
     have hrel := table_mk (x := tbl') h1 hS' hl' hw' (hperm.filter _) hh'
     refine ⟨tbl', hrel, ?_⟩
     exact (List.Perm.of_eq (filter_pendingList lf to tbl.1)).trans (hlist.filter _)

@@ -105,7 +105,7 @@ section
 variable {c : CheckedSpec T} {s : CheckedService c}
 
 theorem NoModel.reach_sound {g : BehaviorTarget} (nm : NoModel s (reachCube s.L c.P s.v s.senv g) (fun _ => false))
-    (hL : SortedLayout s.L (layoutTable s.v)) (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
+    (hL : SortedLayout s.L s.lf.table) (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
     (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) xs) (firing : List Assumed)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init s.v) xs)
     {ys zs : List (Input s.v)} {x : Input s.v} (he : xs = ys ++ x :: zs) :
@@ -114,7 +114,7 @@ theorem NoModel.reach_sound {g : BehaviorTarget} (nm : NoModel s (reachCube s.L 
     (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
 
 theorem NoModel.break_sound {g : FaultTarget} {asks : KindAnswers s.L c.P s.v s.senv s.coded}
-    (nm : NoModel s (breakCube s.L c.P s.v s.senv g) (breakDead g asks)) (hL : SortedLayout s.L (layoutTable s.v))
+    (nm : NoModel s (breakCube s.L c.P s.v s.senv g) (breakDead g asks)) (hL : SortedLayout s.L s.lf.table)
     (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
     (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
@@ -244,7 +244,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 end
 
 def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    {coded : StateCoded L v}
+    {coded : StateCoded L lf}
     (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v senv coded)) :
     IO (Except String (List Bool)) := do
   let ts ← xs.zipIdx.mapM fun (e, k) => IO.asTask (prio := .dedicated) do

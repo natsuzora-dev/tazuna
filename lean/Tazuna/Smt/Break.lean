@@ -53,16 +53,16 @@ def BreakLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : FaultTarget
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
     (breakAfter L P v senv B k g).gaps = [] ∧
-    (Unsat L (layoutTable v) (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
+    (Unsat L lf.table (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
       (breakGoal Bj B (breakAfter L P v senv B k g).asserts).isFalse = true)
 
-def BreakDead {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
-  v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
+def BreakDead {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (g : FaultTarget) (k : PickKind v) : Prop :=
+  v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L lf = true ∧
     ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a ∧
-      (inp.kind = k → Unsat L (layoutTable v) (a.ask (breakT g inp a.t.out)) ∨ Unsat L (layoutTable v) (a.ask (breakAnyT inp a.t.out)) ∨
+      (inp.kind = k → Unsat L lf.table (a.ask (breakT g inp a.t.out)) ∨ Unsat L lf.table (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).isFalse = true)
 
-abbrev BreakCover {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
+abbrev BreakCover {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (g : FaultTarget) (d : Nat) : List
     (PickKind v) → Prop :=
   Cover v d (BreakLeaf (P := P) senv g d) (BreakDead (P := P) senv coded g)
 
@@ -95,8 +95,8 @@ theorem unrollBase_tys_succ {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {f
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
-    (hL : SortedLayout L (layoutTable v))
+theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+    (hL : SortedLayout L lf.table)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
@@ -151,7 +151,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     simp only [breakAfter] at hnr' hun
     dsimp only at htys hnr hnr' hun
     have hc := chk.callerStructureFree
-    let M := coverModel L (layoutTable v) (runVals L v lf hc senv.nT 0 0 ys ++
+    let M := coverModel L lf.table (runVals L v lf hc senv.nT 0 0 ys ++
       stepVals L v lf hc senv.nT ys.length tys.length x)
     have hv := unrollSteps_vals chk senv ys _ hflen B0.last [] 0 0
     rw [hr] at hv
@@ -199,14 +199,14 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     have hwi := unrollBase_within hBd
     have hsorted := forall2_sorted_of hall fun t ht => by
       obtain ⟨w, hw⟩ := sorted_exists (unrollBase_dts L P v senv hBd) t (hsrtBd t ht)
-        (Ty.isStructureFree_push _ (hwi t ht) (hStructureFree t ht))
-      exact ⟨w, (Sorted_push (pendingDecl v) t (hwi t ht) w).1 hw⟩
-    have hM : ∀ n (h : n < Bd.tys.length), VarSorted L (layoutTable v) Bd.tys[n] (M.vars n) :=
-      fun n h => varSorted_of_sorted ((Sorted_push (pendingDecl v) _ (hwi _ (List.getElem_mem h)) _).2
+        (lf.isStructureFree_push (hwi t ht) (hStructureFree t ht))
+      exact ⟨w, (lf.Sorted_push t (hwi t ht) w).1 hw⟩
+    have hM : ∀ n (h : n < Bd.tys.length), VarSorted L lf.table Bd.tys[n] (M.vars n) :=
+      fun n h => varSorted_of_sorted ((lf.Sorted_push _ (hwi _ (List.getElem_mem h)) _).2
         (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h))
-    have hS : LayoutSorted L (layoutTable v) Bd.tys M :=
-      layoutSorted_coverModel (forall2_imp_mem (fun t ht w _ h => inTypeSort_push (pendingDecl v) (hwi t ht) h.2) hsorted)
-        (fun t ht => Ty.isStructureFree_push _ (hwi t ht) (hStructureFree t ht))
+    have hS : LayoutSorted L lf.table Bd.tys M :=
+      layoutSorted_coverModel (forall2_imp_mem (fun t ht w _ h => lf.inTypeSort_push (hwi t ht) h.2) hsorted)
+        (fun t ht => lf.isStructureFree_push (hwi t ht) (hStructureFree t ht))
     have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by
@@ -253,7 +253,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       obtain ⟨hside, hheld, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinvs hsupp hkeys
         (Tazuna.Ir.run_invariants _ ys hinit) hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
       have hbrk := breakT_holds (command?_of_decode hxd) hrel hf hg
-      have hnone : ∀ goal, Unsat L (layoutTable v) (a.ask goal) → ¬ Holds M goal := fun goal hu =>
+      have hnone : ∀ goal, Unsat L lf.table (a.ask goal) → ¬ Holds M goal := fun goal hu =>
         stepAsk_goal chk senv ha hS hsupp hkeys hxd hcase hW.2 hinX.2.1 hside hheld hcond
           (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
             ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
@@ -270,8 +270,8 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-theorem noModel_breaks_upto {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
-    (hL : SortedLayout L (layoutTable v))
+theorem noModel_breaks_upto {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+    (hL : SortedLayout L lf.table)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))

@@ -178,11 +178,11 @@ theorem unrollBase_within {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {fs 
     {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) : ∀ t ∈ B.tys, t.within T.size = true :=
   unrollBase_tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) hB
 
-theorem cube_sorts {lf : LayoutFacts v} (hL : SortedLayout L (layoutTable v)) {senv : ServiceEnv L P v lf} (hc : v.caller.isStructureFree T = true)
+theorem cube_sorts {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (hc : v.caller.isStructureFree T = true)
     {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
-    SortsInhabited L (layoutTable v) B.tys :=
+    SortsInhabited L lf.table B.tys :=
   sorts_inhabited hL (unrollBase_dts L P v senv hB) (unrollBase_vars L P v senv hB) fun t ht => .inl
-    (Ty.isStructureFree_push _ (unrollBase_within hB t ht)
+    (lf.isStructureFree_push (unrollBase_within hB t ht)
       (unrollBase_tys_all (Q := fun t => t.isStructureFree T = true) rfl
         (fun _ _ hp c => unrollKinds_isStructureFree hc hp c) hB t ht))
 

@@ -350,7 +350,8 @@ def unsentSvc : ServiceV T :=
   { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "put" }, .ownCommand twiceOwnC] }
 
 def ownKindsCheck : IO Bool := do
-  let owns := (svcLayout unsentSvc 2).owns
+  let .ok lf := lfOf unsentSvc | IO.println "smt-check: own kinds: no layout facts"; return false
+  let owns := (svcLayout lf 2).owns
   if owns.length == 1 && owns.all (· == onceKey) then return true
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
@@ -384,7 +385,8 @@ def bothSvc : ServiceV T :=
                    reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
 def perSendCheck : IO Bool := do
-  let owns := (svcLayout bothSvc 2).owns
+  let .ok lf := lfOf bothSvc | IO.println "smt-check: per send: no layout facts"; return false
+  let owns := (svcLayout lf 2).owns
   let dbl : OwnKey := .command .int "dbl" .int .str ⟨⟨⟨"m.f34", 1⟩, "", "", default⟩, []⟩
   let inc : OwnKey := .command .int "inc" .int .str ⟨⟨⟨"m.f35", 1⟩, "", "", default⟩, []⟩
   if owns.length == 2 && owns.any (· == dbl) && owns.any (· == inc) then return true
@@ -539,16 +541,17 @@ def writeCheck : IO Bool := inTempDir fun _ => do
 
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
-  let L := svcLayout v 3
   let lf ← lfOf v
+  let L := svcLayout lf 3
   let senv ← (ServiceEnv.of L [] v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
   let inp : SymInput L v lf senv.nT := .event evMI (.var (stateWidth v))
-  let ⟨coded⟩ ← codedOf L v
+  let ⟨coded⟩ ← codedOf L lf
   let (_, qs) ← (questions L [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
   let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
-  let oL := svcLayout ov 3
-  let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down (← lfOf ov)).mapError fun r => s!"no step environment: {repr r}"
-  let ⟨ocoded⟩ ← codedOf oL ov
+  let olf ← lfOf ov
+  let oL := svcLayout olf 3
+  let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down olf).mapError fun r => s!"no step environment: {repr r}"
+  let ⟨ocoded⟩ ← codedOf oL olf
   let (_, oqs) ← (questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"

@@ -17,7 +17,7 @@ inductive GapAt (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) whe
   | run (inp : Option (SymInput L v lf n))
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L v)
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
   (steps : Nat)
 
 /-- Every encoding of the service that prove and search build has terms: each input kind's step (prove's questions,
@@ -81,7 +81,7 @@ an input kind's step as that kind's question does, from another state with its t
 its gap as it is (`encodeStep_like`), so the run adds a gap only at the initial state, the selector's sort, each kind's
 input checks and sorts, and the steps of queries, which ask no question. -/
 def runFree : Bool :=
-  (initStateIn L v lf.table).isSome && (L.sort? .int).isSome && (PickKind.all v).all fun k =>
+  (initState L lf).isSome && (L.sort? .int).isSome && (PickKind.all v).all fun k =>
     (k.inputs (L := L) lf senv.nT true).all fun f =>
       ((f 0).validT L (.int 0)).isOk && ((f 0).wf L).isSome && (f 0).tys.all (L.sort? · |>.isSome) &&
         (k.writes || (encodeStep L P v senv (SymState.vars 0) (f 0)).isOk)
@@ -133,7 +133,7 @@ def okOf {ε α : Type} (x : Except ε α) (h : ∃ a, x = .ok a) : {a // x = .o
   | .error _, h => absurd h (by rintro ⟨_, ⟨⟩⟩)
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
   {steps : Nat}
 
 theorem unrollBase_prefix {fs1 fs2 : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
@@ -174,7 +174,7 @@ theorem Encodes.gaps_at (h : Encodes L P v senv coded steps) {d : Nat} (hd : d �
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
 
 theorem StepOut.finish?_isSome {k : StepKind} (o o' : StepOut L v lf k) :
     o.finish?.isSome = o'.finish?.isSome := by
@@ -597,7 +597,7 @@ theorem kindGapsFast_eq (inp : SymInput L v lf senv.nT) :
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L v}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
   {steps : Nat}
 
 theorem mapM_need_ok {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} :

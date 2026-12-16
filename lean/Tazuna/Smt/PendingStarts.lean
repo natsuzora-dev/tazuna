@@ -73,7 +73,7 @@ abbrev startSplit (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L 
   splitItems K
     (startItems me.requests.dt me.requests.n s)
 
-def startParts {v : ServiceV T} (senv : StepEnv L v) {m : MachineV T d v.event} (me : MachineEnv L m)
+def startParts {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event} (me : MachineEnv L m)
     (js : List (Option Nat)) (nb qb : StartSlot L m → Term .int) (st : List (StartSlot L m)) :
     List (PendingSlot L T) × List (OwnSlot L v.event) :=
   (st.flatMap fun s => (externalSlots L T senv.requests senv.dE senv.dP me.keyTuple.d (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js
@@ -89,7 +89,7 @@ def ownCount (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m)
   if K.owns.isEmpty then .int 0 else sumT (st.map fun s => Term.share (sizeT (startSplit L K me s).2))
 
 def encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L v) :
+    (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L T) × Term .int × List (OwnSlot L v.event) × Term .int)
   | [], .nil, .nil, n, q => pure ([], n, [], q)
@@ -103,23 +103,12 @@ def encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ex
     let (rest, n', orest, q'') ← encodeStarts lf os senv ms mes sts (.add n (reqCount L senv.requests me st)) q'
     pure (SO.1 ++ rest, n', SO.2 ++ orest, q'')
 
-def encodePending (v : ServiceV T) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
+def encodePending {v : ServiceV T} (lf : LayoutFacts v) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
     Except EncodeGap (Term (L.sort (pendingTable T)) × Term .bool) := do
-  let (dx, n, dt) ← collD L (layoutTable v) (pendingTable T) [.dsl .fresh [], pendingEntry T]
+  let (dx, n, dt) ← collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T]
   let (S, c) := moveAll dx dt (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending) (news.map PendingSlot.slot)
   pure (slotsTerm (L.dtOf (pendingTable T)) dt S, c)
 
-/-- `encodePending` with the service's layout table `lt` built once. -/
-def encodePendingIn (lt : TypeTable) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
-    Except EncodeGap (Term (L.sort (pendingTable T)) × Term .bool) := do
-  let (dx, n, dt) ← collD L lt (pendingTable T) [.dsl .fresh [], pendingEntry T]
-  let (S, c) := moveAll dx dt (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending) (news.map PendingSlot.slot)
-  pure (slotsTerm (L.dtOf (pendingTable T)) dt S, c)
-
-theorem encodePendingIn_eq {v : ServiceV T} {lt : TypeTable} (h : lt = layoutTable v)
-    (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
-    encodePendingIn L lt pending news = encodePending L v pending news := by
-  subst h; rfl
 
 end
 
@@ -128,7 +117,7 @@ variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 def WritesEntry {v : ServiceV T} (lf : LayoutFacts v) (ds : List (String × (ExternalDeclaredV T)))
     (x : (Requester T × RequestV T v.event) × Nat)
-    (y : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v)) : Prop :=
+    (y : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table) : Prop :=
   y.1 = x.2 ∧ Step.Writes ds x (pendingOf lf.shapes y.1 (lf.entry y.2))
 
 end
@@ -145,7 +134,7 @@ theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List �
 def NewsAt (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (ds : List (String × (ExternalDeclaredV T)))
     (news : List (PendingSlot L T)) (xs : List ((Requester T × RequestV T v.event) × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧
-    Holds2 (ETab (T := layoutTable v) L (.dsl .fresh []) (pendingEntry T)) zs sv ∧
+    Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv ∧
     ∃ ys, ys.Perm xs ∧ Forall2 (WritesEntry lf ds) ys zs
 
 abbrev NewsRel (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (ds : List (String × (ExternalDeclaredV T)))
@@ -332,7 +321,7 @@ theorem list_parts {v : ServiceV T} {lf : LayoutFacts v} (K : RequestKeys L v.ev
     ((congrArg (fun l : List (RequestV T v.event) => Holds2 (EBag L (.dsl .request [v.event])) l sv2) hqd).mpr hh2) hq
   exact ⟨by simpa using r1, r2, o1, o2⟩
 
-theorem start_counts {v : ServiceV T} (senv : StepEnv L v) (m : MachineV T d v.event) (me : MachineEnv L m)
+theorem start_counts {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (m : MachineV T d v.event) (me : MachineEnv L m)
     {α : Type}
     (κ : α → m.key.den0 T) (F : α → List (RequestV T v.event)) (w : StartSlot L m) :
     CountOk M L m κ F (fun a => (Step.externalRequests (sentList m κ F a)).length) w (Term.share (sizeT (startSplit L senv.requests me w).1)) ∧
@@ -409,7 +398,7 @@ theorem machines_starts {v : ServiceV T} (dat : v.data.den0 T) (tnow : Int) (ev 
 
 section
 variable {P : List (AnySite T)} (hP : SitesUnique P) {v : ServiceV T} {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
-  {ds : List (String × (ExternalDeclaredV T))} (senv : StepEnv L v) (m : MachineV T d v.event) {os : Owners L v.event ds} {js : List (Option Nat)}
+  {ds : List (String × (ExternalDeclaredV T))} (senv : StepEnv L lf) (m : MachineV T d v.event) {os : Owners L v.event ds} {js : List (Option Nat)}
   (hjs : shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩ = js) (me : MachineEnv L m)
   {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T v.event))
 include hP hshs hjs
@@ -467,7 +456,7 @@ theorem sumT_zero : (ts : List (Term .int)) → (∀ t ∈ ts, t.denote M = .int
     simp only [sumT, Term.denote, h t List.mem_cons_self, sumT_zero ts fun u hu => h u (List.mem_cons_of_mem _ hu), Val.toInt]
     rfl
 
-theorem counts_den {v : ServiceV T} (senv : StepEnv L v) (m : MachineV T d v.event) (me : MachineEnv L m)
+theorem counts_den {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (m : MachineV T d v.event) (me : MachineEnv L m)
     {α : Type}
     (κ : α → m.key.den0 T) (F : α → List (RequestV T v.event)) {st : List (StartSlot L m)} {svX : List (Bool × List Val)} {E : List α}
     (hX : SlotsDen M (st.map StartSlot.slot) svX) (hh : Holds2 (EList (L := L) m κ F) E svX) :
@@ -513,7 +502,7 @@ theorem length_flatMap' {α β : Type} (H : α → List β) (l : List α) : (l.f
 
 theorem starts_rel {P : List (AnySite T)} (hP : SitesUnique P) {v : ServiceV T} {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L v) :
+    (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms) → StartsRel M L false ms sts reqss →
     (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes ds x.1 x.2) →
@@ -616,10 +605,10 @@ theorem pending_rel {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × 
     {pending : Term (L.sort (pendingTable T))} {ps0 : List (Step.Pending T v.event)} (hpend : PendingRel L lf (pending.denote M) ps0)
     {n0 : Nat} (hbelow : ∀ p ∈ ps0, p.id < n0) (hnd : (ps0.map (·.id)).Nodup)
     {reqs : List (Requester T × RequestV T v.event)} {news : List (PendingSlot L T)} {sv : List (Bool × List Val)}
-    {zs : List ((Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v))} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
-    (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab (T := layoutTable v) L (.dsl .fresh []) (pendingEntry T)) zs sv)
+    {zs : List ((Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
+    (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv)
     {xs : List ((Requester T × RequestV T v.event) × Nat)} (hxs : xs.Perm (reqs.zipIdx n0)) (hq : Forall2 (WritesEntry lf ds) xs zs)
-    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} (henc : encodePending L v pending news = .ok (pT, c)) (hc : Holds M c) :
+    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} (henc : encodePending L lf pending news = .ok (pT, c)) (hc : Holds M c) :
     ∃ ps, Forall2 (Step.Writes ds) (reqs.zipIdx n0) ps ∧
       PendingRel L lf (pT.denote M) (ps0 ++ ps) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
@@ -634,12 +623,12 @@ theorem pending_rel {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × 
   obtain ⟨zs'', hzp, hq'⟩ := forall2_perm hxs (forall2_flip hq)
   have hq'' := forall2_flip hq'
   refine ⟨zs''.map fun y => pendingOf lf.shapes y.1 (lf.entry y.2), forall2_map_right (R := fun a y => Step.Writes ds a (pendingOf lf.shapes y.1 (lf.entry y.2))) _ (fun _ _ h => h) (forall2_imp (fun _ _ h => h.2) hq''), ?_⟩
-  let key : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v) → Nat := fun y => y.1
+  let key : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table → Nat := fun y => y.1
   have hkeysNew : zs.map key = xs.map (·.2) := (forall2_map_eq (·.2) key (fun _ _ h => h.1.symm) hq).symm
   have hkeysOld : (ys0.map key).Perm (ps0.map (·.id)) := by
     refine List.Perm.trans ?_ (hlist.map _)
     simp only [pendingList, List.map_map]
-    have : ((·.id) ∘ fun y : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v) =>
+    have : ((·.id) ∘ fun y : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table =>
       pendingOf lf.shapes y.1 (lf.entry y.2)) = key := funext fun y => pendingOf_id _ _ _
     rw [this]
     exact hp0.map _
@@ -655,7 +644,7 @@ theorem pending_rel {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × 
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hkeysOld.mem_iff.1 hb)
     have := hbelow p hp
     omega
-  let tbl' : PendingVal v := ⟨zs', by
+  let tbl' : PendingVal lf := ⟨zs', by
     refine List.Pairwise.imp ?_ (List.pairwise_map.1 hkeys)
     intro a b hab
     have h1 : ¬ (a.1 : Nat) = b.1 := hab
@@ -679,11 +668,11 @@ variable {L : Layout} {M : SolverModel}
 theorem pending_exact {v : ServiceV T} {lf : LayoutFacts v}
     {pending : Term (L.sort (pendingTable T))} {ps0 : List (Step.Pending T v.event)} (hpend : PendingRel L lf (pending.denote M) ps0)
     {reqs : List (Requester T × RequestV T v.event)} {news : List (PendingSlot L T)} {sv : List (Bool × List Val)}
-    {zs : List ((Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v))} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
-    (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab (T := layoutTable v) L (.dsl .fresh []) (pendingEntry T)) zs sv)
+    {zs : List ((Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
+    (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv)
     {xs : List ((Requester T × RequestV T v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (reqs.zipIdx n0))
     {ds : List (String × (ExternalDeclaredV T))} (hq : Forall2 (WritesEntry lf ds) xs zs)
-    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} (henc : encodePending L v pending news = .ok (pT, c)) :
+    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} (henc : encodePending L lf pending news = .ok (pT, c)) :
     Holds M c ↔ ps0.length + reqs.length ≤ L.count (pendingTable T) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -707,19 +696,10 @@ variable (L : Layout) {e : Ty}
 def belowT {L : Layout} (S : List (PendingSlot L T)) (n : Term .int) : Term .bool :=
   allT (S.map fun s => .or (.not s.flag) (.lt s.id n))
 
-def pendingBelowT (v : ServiceV T) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) : Except EncodeGap (Term .bool) := do
-  let (_, n, dt) ← collD L (layoutTable v) (pendingTable T) [.dsl .fresh [], pendingEntry T]
+def pendingBelowT {v : ServiceV T} (lf : LayoutFacts v) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) : Except EncodeGap (Term .bool) := do
+  let (_, n, dt) ← collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T]
   pure (belowT (pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId)
 
-/-- `pendingBelowT` with the service's layout table `lt` built once. -/
-def pendingBelowTIn (lt : TypeTable) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) :
-    Except EncodeGap (Term .bool) := do
-  let (_, n, dt) ← collD L lt (pendingTable T) [.dsl .fresh [], pendingEntry T]
-  pure (belowT (pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId)
-
-theorem pendingBelowTIn_eq {v : ServiceV T} {lt : TypeTable} (h : lt = layoutTable v) (pending : Term (L.sort (pendingTable T)))
-    (nextId : Term .int) : pendingBelowTIn L lt pending nextId = pendingBelowT L v pending nextId := by
-  subst h; rfl
 
 end
 
@@ -759,7 +739,7 @@ theorem belowT_iff {T' : TypeTable} {w : Ty} {n : Term .int} {n0 : Nat} (hn : n.
 
 theorem pendingBelow_iff {v : ServiceV T} {lf : LayoutFacts v}
     {pending : Term (L.sort (pendingTable T))} {nextId : Term .int} {ps0 : List (Step.Pending T v.event)} (hpend : PendingRel L lf (pending.denote M) ps0)
-    {n0 : Nat} (hn : nextId.denote M = .int (n0 : Int)) {t : Term .bool} (henc : pendingBelowT L v pending nextId = .ok t) :
+    {n0 : Nat} (hn : nextId.denote M = .int (n0 : Int)) {t : Term .bool} (henc : pendingBelowT L lf pending nextId = .ok t) :
     Holds M t ↔ ∀ p ∈ ps0, p.id < n0 := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc

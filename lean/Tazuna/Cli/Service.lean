@@ -31,20 +31,20 @@ structure CheckedService (c : CheckedSpec T) where
   place : Nat
   mem : v ∈ c.spec.services
   b : BoundsV T Nat v.data
+  /-- Built once with the service, as `L` is: it holds the service's pending shapes and layout table. -/
+  lf : LayoutFacts v
   /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
-  L_eq : L = Layout.ofService ((layoutTable v).keys) v b
-  /-- Built once with the service, as `L` is: it holds the service's pending shapes. -/
-  lf : LayoutFacts v
+  L_eq : L = Layout.ofService lf b
   senv : ServiceEnv L c.P v lf
   /-- Every encoding of the service that prove and search build has terms at its bounds, so no judging command meets
   a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/
   encodes : Encodes L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v mem) lf) b.maxSteps
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
-  init : initFits L v = true
+  init : initFits L lf = true
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
   fits : Bool
-  fits_eq : fits = inputsFit L v
+  fits_eq : fits = inputsFit L lf
 
 instance {c : CheckedSpec T} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
@@ -54,7 +54,7 @@ def serviceEnvOf {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {tys : Ter
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
-theorem CheckedService.coded {c : CheckedSpec T} (s : CheckedService c) : StateCoded s.L s.v :=
+theorem CheckedService.coded {c : CheckedSpec T} (s : CheckedService c) : StateCoded s.L s.lf :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem) s.lf
 
 theorem CheckedService.initHolds {c : CheckedSpec T} (s : CheckedService c) :

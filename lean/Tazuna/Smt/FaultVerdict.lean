@@ -40,19 +40,19 @@ section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v lf n)) : Prop :=
-  (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L (layoutTable v) q.ask) ∧
-    ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L (layoutTable v) q.ask ∨ q.goalFalse = true)
+  (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L lf.table q.ask) ∧
+    ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L lf.table q.ask ∨ q.goalFalse = true)
 
 end
 
 def StatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (coded : StateCoded L v) (ks : List (SymInput L v lf senv.nT × KindStatus)) : Prop :=
+    (coded : StateCoded L lf) (ks : List (SymInput L v lf senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∃ gs qs, questions L P v senv coded p.1 = .ok (gs, qs) ∧ p.2.Reads L qs
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-  {coded : StateCoded L v}
+  {coded : StateCoded L lf}
 
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
     (h : faultVerdict g fits ks = .proved ∨ faultVerdict g fits ks = .withinBounds) :
@@ -79,7 +79,7 @@ theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ k gs qs, (inp, k) ∈ ks ∧
       questions L P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
-      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L (layoutTable v) q.ask ∨ q.goalFalse = true := by
+      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true := by
   have hall := faultVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
@@ -118,8 +118,8 @@ theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
 
 theorem faultVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput L v lf senv.nT × KindStatus)}
-    (hr : StatusesRead L P v senv coded ks) (h0 : initFits L v = true)
-    (h : faultVerdict g (inputsFit L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
+    (hr : StatusesRead L P v senv coded ks) (h0 : initFits L lf = true)
+    (h : faultVerdict g (inputsFit L lf) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
     (hxb : L.written.input x = true) :

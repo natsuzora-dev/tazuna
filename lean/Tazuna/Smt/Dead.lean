@@ -37,11 +37,11 @@ def showsAsk {lf : LayoutFacts v} (P : List (AnySite T)) {n : Nat} (inp : SymInp
     if hit.isFalse then none else some (a.ask hit)
   else none
 
-def ShowsObligation {lf : LayoutFacts v} (P : List (AnySite T)) (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (F : Prop)
+def ShowsObligation {lf : LayoutFacts v} (P : List (AnySite T)) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (F : Prop)
     (inp : SymInput L v lf senv.nT) :
     Prop :=
   BoundObligation L P v senv coded F inp ∧
-    ∀ a, stepAsk L P v senv coded inp = .ok a → ∀ q, showsAsk L g P inp a = some q → Unsat L (layoutTable v) q
+    ∀ a, stepAsk L P v senv coded inp = .ok a → ∀ q, showsAsk L g P inp a = some q → Unsat L lf.table q
 
 end
 
@@ -137,7 +137,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
 
 end
 
-theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
+theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {g : BehaviorTarget}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
@@ -165,7 +165,7 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
   simp only [Hits, classes, ho, hev, hout]
 
 theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
-    {coded : StateCoded L v} 
+    {coded : StateCoded L lf} 
     {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
@@ -205,7 +205,7 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
 theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
-    {coded : StateCoded L v} 
+    {coded : StateCoded L lf} 
     {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
@@ -218,10 +218,10 @@ theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he
   unshown_at chk he senv hg hinit is hvalid x id hl hs hx hxb hno
 
 theorem unshown_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
-    {coded : StateCoded L v} 
+    {coded : StateCoded L lf} 
     {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L v = true) (hin : inputsFit L v = true)
+    (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
     (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ShowsObligation L g P senv coded False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true)

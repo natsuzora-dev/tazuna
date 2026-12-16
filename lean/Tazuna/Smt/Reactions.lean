@@ -16,7 +16,7 @@ def reactionContextT (T : TypeTable) (data : Term (L.sort d)) (now : Term .int) 
 def applyContextT (T : TypeTable) (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext d))) :=
   ctorOf L T (Ty.applyContext d) 0 [⟨_, data⟩, ⟨_, now⟩]
 
-def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v)
+def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
     (nl dt dU : Nat) (cx : Code L (Ty.reactionContext d)) (evc : Code L v.event) :
     List (ReactionV T d v.event) → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L T) × Term .int × List (OwnSlot L v.event) × Term .int × Term .bool)
@@ -32,7 +32,7 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     let (rest, n'', orest, q'', c2) ← reactionSlots lf os senv nl dt dU cx evc xs n' q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
 
-def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v)
+def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
     (he : v.event.termCoded = true) :
     List (ReactionV T d v.event) → (data : Term (L.sort d)) → (now : Term .int) → (ev : Term (L.sort v.event)) → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L T) × Term .int × List (OwnSlot L v.event) × Term .int × Term .bool)
@@ -112,7 +112,7 @@ theorem react_args (x : ReactionV T d e) (dat : d.den0 T) (tnow : Int) (ev : e.d
 
 theorem reactionSlots_encode {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L v) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) (hrd : d.isStructureFree T = true) (hed : v.event.isStructureFree T = true)
+    (senv : StepEnv L lf) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) (hrd : d.isStructureFree T = true) (hed : v.event.isStructureFree T = true)
     {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort v.event)} (hdata : RelV (T := T) L d (Ty.up _ hrd dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV (T := T) L v.event (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term (L.sort (Ty.reactionContext d))}
     (h2 : reactionContextT (d := d) L T data now = .ok ctxT)
@@ -182,7 +182,7 @@ theorem reactionSlots_encode {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
 
 theorem reactions_encode {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L v) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) (hrd : d.isStructureFree T = true) (hed : v.event.isStructureFree T = true)
+    (senv : StepEnv L lf) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) (hrd : d.isStructureFree T = true) (hed : v.event.isStructureFree T = true)
     {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort v.event)} (hdata : RelV (T := T) L d (Ty.up _ hrd dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV (T := T) L v.event (Ty.up _ hed ev) (evT.denote M)) {heT : v.event.termCoded = true} :
     (xs : List (ReactionV T d v.event)) → (∀ x ∈ xs, x.Reach P) →

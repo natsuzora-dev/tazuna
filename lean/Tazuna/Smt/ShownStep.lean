@@ -125,7 +125,7 @@ theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (
     (hn : NewsRel M L lf ds news reqs n0) (hw : Forall2 (Step.Writes ds) (reqs.zipIdx n0) written) :
     IdsExact (T := T) M L (newsIdsT L lf news) (linesIds written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
-  let f := fun z : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v) =>
+  let f := fun z : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table =>
     Ir.idsOf (pendingOf lf.shapes z.1 (lf.entry z.2)).request.payload (pendingOf lf.shapes z.1 (lf.entry z.2)).request.value
   have hex : IdsExact (T := T) M L (newsIdsT L lf news) (zs.flatMap f) := by
     unfold newsIdsT
@@ -137,7 +137,7 @@ theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (
       have := slots_ids (M := M) (L := L)
         (g := fun xs : SlotItems [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] =>
           entryIds L (L.dtOf (pendingEntry T)) xs.2.1 lf.shapes 0)
-        (E := ETab (T := layoutTable v) L (.dsl .fresh []) (pendingEntry T)) (f := f)
+        (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) (f := f)
         (fun xs z ⟨zk, zv, hz, _, hv⟩ => by
           obtain ⟨x0, x1, ⟨⟩⟩ := xs
           have hx1 : x1.denote M = zv := by

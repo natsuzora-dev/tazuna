@@ -205,10 +205,11 @@ end
 
 /-- The service's pending-request type, one variant per request shape. The engine declares it, one declaration per
 service after the spec's declarations, as rustc declares each closure's type: no spec names it. -/
-def pendingDecl {O N : Type} (v : ServiceIn T O N) : CheckedDecl := ⟨pendingDeclOf v.name (shapes v), pendingDeclOf_distinct _ _⟩
+def pendingDecl {e : Ty} (name : String) (shs : List (PendingShape T e)) : CheckedDecl :=
+  ⟨pendingDeclOf name shs, pendingDeclOf_distinct _ _⟩
 
 /-- The type of a service's pending entries: the declaration at index `T.size`, the service's `pendingDecl` in the
-table its layout reads (`T.push (pendingDecl v)`). Its meaning is read there; the semantics reads the entries' variants
+table its layout reads. Its meaning is read there; the semantics reads the entries' variants
 as `Ty.alts T (pendingAlts 0 (shapes v))` (`pendingOf`). -/
 def pendingEntry (T : TypeTable) : Ty := .adt T.size []
 

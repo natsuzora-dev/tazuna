@@ -126,7 +126,7 @@ theorem within_congr {v : ServiceV T} {lf : LayoutFacts v} {s s' : State v} (h :
 
 structure Embeddable (v : ServiceV T) (lf : LayoutFacts v) : Prop where
   data : v.data.embeddable T = true
-  pending : (pendingTable T).embeddable (layoutTable v) = true
+  pending : (pendingTable T).embeddable lf.table = true
   machines : ∀ m ∈ v.machines, m.table.embeddable T = true
 
 theorem _root_.Tazuna.Ir.Checked.embeddable {lf : LayoutFacts v} {P : List (AnySite T)} (chk : Checked P v) :
@@ -143,7 +143,7 @@ theorem within_of_rel {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v l
   refine ⟨⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩, hb⟩
   have h1 := embed_of_relV _ he.data _ _ hr
   have h2 : (embedPending L ⟨l', keysUnique_perm hl'.symm tbl.2⟩).isSome :=
-    embed_table_perm (k := .dsl .fresh []) (w := pendingEntry T) hl'.symm (embed_of_relV (T := layoutTable v) _ he.pending _ _ htbl)
+    embed_table_perm (k := .dsl .fresh []) (w := pendingEntry T) hl'.symm (embed_of_relV (T := lf.table) _ he.pending _ _ htbl)
   have h3 := embedMachines_of_rel xs s.machines he.machines hm
   revert h1 h2 h3
   simp only [embedState]
@@ -209,8 +209,8 @@ theorem pending_shape {v : ServiceV T} {lf : LayoutFacts v} {s : State v} (hW : 
 
 end
 
-def inputTys (v : ServiceV T) : List Ty :=
-  v.caller :: v.commands.map (·.payload) ++ (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++
+def inputTys {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
+  v.caller :: v.commands.map (·.payload) ++ lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
 def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
@@ -358,48 +358,27 @@ termination_by t => t.size T
 
 end
 
-def inputsFit (L : Layout) (v : ServiceV T) : Bool := (inputTys v).all fun t => t.isStructureFree T && fitsAll L T L.written.maxItems t
+def inputsFit (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
+  (inputTys lf).all fun t => t.isStructureFree T && fitsAll L T L.written.maxItems t
 
-/-- `inputsFit`, the service's pending shapes read from `lf`. -/
-def inputsFitIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Bool :=
-  (v.caller :: v.commands.map (·.payload) ++ lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
-    v.subscriptions.map (·.event) ++ v.machines.map (·.key)).all fun t =>
-      t.isStructureFree T && fitsAll L T L.written.maxItems t
+def noPending {v : ServiceV T} (lf : LayoutFacts v) : PendingVal lf := ⟨[], List.Pairwise.nil⟩
 
-theorem inputsFitIn_eq (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : inputsFitIn L v lf = inputsFit L v := by
-  simp only [inputsFitIn, inputsFit, inputTys, lf.shapes_eq]
-
-def noPending (v : ServiceV T) : PendingVal v := ⟨[], List.Pairwise.nil⟩
-
-def initFits (L : Layout) (v : ServiceV T) : Bool :=
-  (embedState L (Step.State.init v) (noPending v)).isSome && L.written.state (Step.State.init v)
-
-/-- `initFits` with the service's layout table `lt` built once. -/
-def initFitsIn (L : Layout) (v : ServiceV T) (lt : TypeTable) (h : lt = layoutTable v) : Bool :=
-  (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.State.init v).data)).isSome &&
-    (embedV (T := lt) L (pendingTable T) (h ▸ noPending v)).isSome &&
-    (embedMachines L (Step.State.init v).machines).isSome && L.written.state (Step.State.init v)
-
-theorem initFitsIn_eq (L : Layout) (v : ServiceV T) {lt : TypeTable} (h : lt = layoutTable v) :
-    initFitsIn L v lt h = initFits L v := by
-  subst h; simp only [initFitsIn, initFits, embedState, embedPending]
-  cases embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.State.init v).data) <;>
-    cases embedV (T := layoutTable v) L (pendingTable T) (noPending v) <;>
-    cases embedMachines L (Step.State.init v).machines <;> simp
+def initFits (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
+  (embedState L (Step.State.init v) (noPending lf)).isSome && L.written.state (Step.State.init v)
 
 section
-variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)} {coded : StateCoded L v}
+variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFacts v} {coded : StateCoded L lf}
 
-theorem within_init {lf : LayoutFacts v} (h : initFits L v = true) : Within L lf (Step.State.init v) := by
+theorem within_init (h : initFits L lf = true) : Within L lf (Step.State.init v) := by
   simp only [initFits, Bool.and_eq_true] at h
   exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
 
-theorem inputs_fit {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true) {s : State v}
+theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L lf = true) {s : State v}
     (hW : Within L lf s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerStructureFree x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
-  have hall : ∀ t ∈ inputTys v, t.isStructureFree T = true ∧ fitsAll L T L.written.maxItems t = true := fun t ht => by
+  have hall : ∀ t ∈ inputTys lf, t.isStructureFree T = true ∧ fitsAll L T L.written.maxItems t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
-  have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isStructureFree T = true) (y : t.den0 T), Ty.maxItemsOk L.written.maxItems t y = true →
+  have hfit : ∀ t ∈ inputTys lf, ∀ (h : t.isStructureFree T = true) (y : t.den0 T), Ty.maxItemsOk L.written.maxItems t y = true →
       (embedV (T := T) L t (Ty.up t h y)).isSome :=
     fun t ht h y hy => embed_of_fitsAll (T := T) _ t (hall t ht).2 h y hy
   cases x with
@@ -424,7 +403,7 @@ theorem inputs_fit {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (hin : 
         left
         obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hW (List.mem_of_find?_eq_some hf)
         subst he
-        have ht : responseTy p.request.result p.request.rejection ∈ inputTys v := by
+        have ht : responseTy p.request.result p.request.rejection ∈ inputTys lf := by
           rw [ho, hr]
           exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (lf.shapes_eq ▸ hsh))))
         obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value hxb)
@@ -443,8 +422,8 @@ theorem inputs_fit {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (hin : 
       (v.machines.get t.machine).key_isStructureFree t.key hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
-theorem within_step {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
-    (hin : inputsFit L v = true)
+theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
+    (hin : inputsFit L lf = true)
     (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L lf s) (x : Input v) (hxb : L.written.input x = true) :
@@ -463,10 +442,10 @@ theorem within_step {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv 
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-theorem run_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
-    (hin : inputsFit L v = true)
+theorem run_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+    (hin : inputsFit L lf = true)
     (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp)
-    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
+    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L lf (run v (Step.State.init v) is).1 := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
@@ -483,9 +462,9 @@ theorem run_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-theorem proved_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem proved_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L v = true) (hin : inputsFit L v = true)
+    (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
     (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), FaultObligation L P v senv coded g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true) :

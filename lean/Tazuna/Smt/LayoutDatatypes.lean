@@ -5,8 +5,6 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-variable {ks : Array Ir.DeclKey}
-
 open Tazuna.Ir
 
 namespace Layout
@@ -292,22 +290,22 @@ theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
 end Layout
 
 /-- The service's layout declares every datatype under its layout table, which the step's script declares. -/
-theorem datatypes_ofService (v : ServiceV T) {bnd : BoundsV T Nat v.data} :
-    ∃ dts, (Layout.ofService ks v bnd).datatypes? (layoutTable v) = some dts := by
-  obtain ⟨hK, hO⟩ := kindsOf_fields (ks := ks) v
-  have h := Layout.addTys_dts (stepSlots v bnd (heldColls v) (reachLits v) (reachCaps v))
-    { Layout.kindsOf ks v with written := bnd.written } rfl (fun e fs hfs t ht => by
+theorem datatypes_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} :
+    ∃ dts, (Layout.ofService lf bnd).datatypes? lf.table = some dts := by
+  obtain ⟨hK, hO⟩ := kindsOf_fields lf
+  have h := Layout.addTys_dts (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v))
+    { Layout.kindsOf lf with written := bnd.written } rfl (fun e fs hfs t ht => by
       simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
-      have hStructureFree : ∀ {fs : List Ty}, Ty.sorteds (layoutTable v) fs = true ∧
-          (Ty.tuple fs).isStructureFree (layoutTable v) = true → t ∈ fs →
-          t.isStructureFree (layoutTable v) = true ∧ t.sorted (layoutTable v) = true := fun hf ht' =>
+      have hStructureFree : ∀ {fs : List Ty}, Ty.sorteds lf.table fs = true ∧
+          (Ty.tuple fs).isStructureFree lf.table = true → t ∈ fs →
+          t.isStructureFree lf.table = true ∧ t.sorted lf.table = true := fun hf ht' =>
         ⟨Layout.isStructureFree_of_mem (by simpa using hf.2) t ht', by
           have h1 := hf.1; simp only [Ty.sorteds, List.all_eq_true] at h1; exact h1 t ht'⟩
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
       · exact hStructureFree (hK k hk) ht
       · exact hStructureFree (hO k hk) ht)
-    ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf ks v)).filter (Ty.sortable (layoutTable v)))
+    ((stepTys v ++ reachTys v bnd ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table))
     (fun t ht => (List.mem_filter.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (Layout.datatype_isSome_iff _ q.1 q.2).2 (h q hq))
 

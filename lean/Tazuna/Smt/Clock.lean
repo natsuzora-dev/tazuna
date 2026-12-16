@@ -239,7 +239,7 @@ structure RoundStarts {v : ServiceV T} (L : Layout) (lf : LayoutFacts v) where
   owns : List (OwnSlot L v.event)
   ownsCount : Term .int
 
-def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v) :
+def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (nid q : Term .int) →
     RoundStarts L lf
   | [], .nil, .nil, _, _ => ⟨[], .int 0, [], .int 0⟩
@@ -257,7 +257,7 @@ variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 theorem roundStarts_rel {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L v) :
+    (senv : StepEnv L lf) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms) → StartsRel M L true ms sts reqss →
