@@ -46,6 +46,9 @@ structure Checked (P : List (AnySite T)) (v : ServiceV T) : Prop where
   outputs : ∀ x ∈ v.queries, x.result.isFn = false
   ownOutputs : ∀ x ∈ v.ownQueries, x.result.isFn = false
   stored : v.data.isPlain T = true ∧ ∀ m ∈ v.machines, m.state.isPlain T = true
+  /-- Not a rule of check's: a stored type is plain and loaded from the table, so it has a wire form
+  (`Ty.encodes_of_isPlain`). -/
+  storedWire : v.data.encodes T = true ∧ ∀ m ∈ v.machines, m.state.encodes T = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
   from ground instances (`loadedTys_of`). -/
@@ -514,7 +517,7 @@ theorem check_ok {T : TypeTable} {r : Ty} (p : Program T r) {s : UnresolvedSpec 
   have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
   refine ⟨hP, UnresolvedService.reach_resolve (hreach v hv), fun m hm => ?_, fun q hq => ?_, fun q hq => ?_,
-    ⟨?_, fun m hm => ?_⟩, fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, pendingEntry_keysKeyable h hv (hreach v hv)⟩,
+    ⟨?_, fun m hm => ?_⟩, ⟨?_, fun m hm => ?_⟩, fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, pendingEntry_keysKeyable h hv (hreach v hv)⟩,
     UnresolvedService.wireTys_resolve ▸ wireTys_keysKeyable h v hv, ?_, ?_, ?_, ?_,
     ?_, fun m hm => ?_, ?_⟩
   · exact none_of_ite (hkeys m hm)
@@ -526,6 +529,13 @@ theorem check_ok {T : TypeTable} {r : Ty} (p : Program T r) {s : UnresolvedSpec 
   · exact none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
+  · exact Ty.encodes_of_isPlain p.table _
+      (none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt])))
+      ((hQ.services v hv).decl.data.below rfl) (hQ.services v hv).decl.data.decl
+  · exact Ty.encodes_of_isPlain p.table _
+      (none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
+        (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm))))
+      (((hQ.services v hv).decl.machines m hm).2.below rfl) ((hQ.services v hv).decl.machines m hm).2.decl
   · rw [UnresolvedService.sentHandles_resolve, ← hsentEq v hv] at hx
     show v.lists x = true
     have hu := hsent x hx

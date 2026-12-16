@@ -29,6 +29,11 @@ def toSigma {β : MachineV T d e → Type} : {ms : List (MachineV T d e)} → Pe
   | _, .nil => rfl
   | _, .cons _ xs => by simp [toSigma_fst xs]
 
+theorem mem_toSigma {β : MachineV T d e → Type} {ms : List (MachineV T d e)} (xs : PerMachine β ms)
+    {x : (m : MachineV T d e) × β m} (h : x ∈ xs.toSigma) : x.1 ∈ ms := by
+  have := List.mem_map_of_mem (f := (·.1)) h
+  rwa [toSigma_fst] at this
+
 @[simp] theorem toSigma_ofFn {β : MachineV T d e → Type} (f : (m : MachineV T d e) → β m) :
     (ms : List (MachineV T d e)) → (ofFn f ms).toSigma = ms.map fun m => ⟨m, f m⟩
   | [] => rfl

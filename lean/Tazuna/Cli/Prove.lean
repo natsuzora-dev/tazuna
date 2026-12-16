@@ -27,12 +27,8 @@ abbrev Show := StateM PartialBinding
 -- A request id by the name the entry's out lines give it, r1 for the first the entry shows (`PartialBinding.wire`).
 def requestIdWire (n : Nat) : Show CanonicalWire := modifyGet fun b => let (b, w) := b.wire n; (.str w, b)
 
-def wireOf (t : Ty) (x : t.den0 T) : Show CanonicalWire := do
-  let ns := (← get).bind (idsOf t x)
-  set ns
-  pure (match h : Trace.enc ns.idName t x with
-    | some w => ⟨w, enc_canonical ns.idName t x w h⟩
-    | none => .null)
+def wireOf (t : Ty) (he : t.encodes T = true) (x : t.den0 T) : Show CanonicalWire :=
+  modifyGet fun b => (⟨(b.enc he x).2, enc_canonical _ t x _ (b.enc_wire he x).2⟩, (b.enc he x).1)
 
 theorem mapM_keys {σ α γ : Type} (key : α → String) (f : α → StateM σ (String × γ))
     (hf : ∀ a s, ((f a).run s).1.1 = key a) : ∀ (xs : List α) (s : σ), ((xs.mapM f).run s).1.map (·.1) = xs.map key
@@ -42,29 +38,40 @@ theorem mapM_keys {σ α γ : Type} (key : α → String) (f : α → StateM σ 
     simp only [List.mapM_cons, StateT.run_bind, StateT.run_pure, List.map_cons] at this ⊢
     rw [← hf x s, ← this]; rfl
 
-def machineWire {d e : Ty} (x : (m : MachineV T d e) × Instances m) : Show (String × CanonicalWire) := do
+def machineWire {d e : Ty} (x : (m : MachineV T d e) × Instances m)
+    (he : x.1.key.encodes T = true ∧ x.1.state.encodes T = true) : Show (String × CanonicalWire) := do
   let is ← x.2.1.mapM fun i => do
-    pure (CanonicalWire.obj [("key", ← wireOf x.1.key i.key), ("state", ← wireOf x.1.state i.state)] (by simp))
+    pure (CanonicalWire.obj [("key", ← wireOf x.1.key he.1 i.key), ("state", ← wireOf x.1.state he.2 i.state)]
+      (by simp))
   pure (x.1.name, .arr is)
 
 /-- The machines' instances keyed by machine, whose names the service gives once each (`Checked.machineNames`). -/
-def machinesWire {v : ServiceV T} (hm : (v.machines.map (·.name)).Nodup) (ms : Machines v.machines) : Show CanonicalWire :=
-  fun st => match h : (ms.toSigma.mapM machineWire).run st with
+def machinesWire {v : ServiceV T} (hm : (v.machines.map (·.name)).Nodup)
+    (he : ∀ m ∈ v.machines, m.key.encodes T = true ∧ m.state.encodes T = true) (ms : Machines v.machines) :
+    Show CanonicalWire :=
+  let f (x : {x // x ∈ ms.toSigma}) := machineWire x.1 (he x.1.1 (ms.mem_toSigma x.2))
+  fun st => match h : (ms.toSigma.attach.mapM f).run st with
     | (kvs, st') => (CanonicalWire.obj kvs (by
-        have := mapM_keys (fun x => x.1.name) machineWire (fun _ _ => rfl) ms.toSigma st
+        have := mapM_keys (fun x => x.1.1.name) f (fun _ _ => rfl) ms.toSigma.attach st
         rw [h] at this
         rw [this]
         have := congrArg (List.map (·.name)) (PerMachine.toSigma_fst ms)
         simp only [List.map_map, Function.comp_def] at this
-        rw [this]
+        simp only [List.map_attach_eq_pmap, List.pmap_eq_map, this]
         exact hm), st')
 
-def stateWire {v : ServiceV T} (hm : (v.machines.map (·.name)).Nodup) (s : State v) : Show CanonicalWire := do
-  let data ← wireOf v.data s.data
-  let machines ← machinesWire hm s.machines
-  let pending ← s.pending.mapM fun p => do
+/-- The state `s` as prove writes it: each value has a wire form, the state types' by the checked service, the pending
+requests' payloads by their shapes. -/
+def stateWire {P : List (AnySite T)} {v : ServiceV T} (chk : Checked P v) (s : State v) (hinv : PendingInv P s) :
+    Show CanonicalWire := do
+  let data ← wireOf v.data chk.storedWire.1 s.data
+  let machines ← machinesWire chk.machineNames (fun m hm => ⟨wire_encodes chk (by
+      simp only [ServiceIn.wireTys]; exact List.mem_append_right _ (List.mem_map_of_mem hm)),
+    chk.storedWire.2 m hm⟩) s.machines
+  let pending ← s.pending.attach.mapM fun ⟨p, hp⟩ => do
     pure (CanonicalWire.obj [("id", ← requestIdWire p.id), ("external", .str p.external), ("name", .str p.request.name),
-      ("payload", ← wireOf p.request.payload p.request.value)] (by simp))
+      ("payload", ← wireOf p.request.payload (wire_encodes chk (atShapes_tys (hinv.shaped p hp)).1) p.request.value)]
+      (by simp))
   pure (CanonicalWire.obj [("data", data), ("machines", machines), ("pending", .arr pending),
     ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
 
@@ -155,17 +162,27 @@ def questionAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (Que
   | .ok (.undecided (.unreadModel g)) => g == s!"a solver model {noLeanValue}"
   | _ => false
 
+/-- What a step leaves before its invariant check keeps the pending invariant. -/
+theorem settled_inv {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (hP : SitesUnique P) (hv : v.Reach P)
+    {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v} (h : Step.settled s x = some a) :
+    PendingInv P a.state := by
+  obtain ⟨a0, hb, hset⟩ := Option.bind_eq_some_iff.1 h
+  exact settle_keeps (fun a => PendingInv P a.state)
+    (fun a req rest _ ha b h => runOwn_inv hP hv { a with own := rest } ha req h) v.cascadeLimit a0
+    (Step.begins_stepInv hP hv hs hb) a (by
+      revert hset; cases settle v.cascadeLimit a0 <;> simp [Except.toOption])
+
 /-- A step's counterexample, its input as the trace's in line of the step writes it (`Recording.inLine`). -/
 def stepCex [Runnable v] (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v)
     (hm : (step v s x).outcome ≠ .halted (.notEnabled .unmatched)) : Show (LineOf.Cex T) := do
   let r := step v s x
-  let st ← stateWire chk.machineNames s
+  let st ← stateWire chk s hinv
   let rec0 : Recording v := { state := s, names := ← get }
   let i := rec0.inLine chk hinv x hm
   set i.names
   let inp : CanonicalWire := ⟨i.line.toWire, i.line.toWire_canonical (Recording.inLine_canonical chk rec0 hinv x hm)⟩
   let aft : r.outcome.settles = true → CanonicalWire ← match hs : Step.settled s x with
-    | some a => (fun w _ => w) <$> stateWire chk.machineNames a.state
+    | some a => (fun w _ => w) <$> stateWire chk a.state (settled_inv chk.sites chk.reach hinv hs)
     | none => pure fun h => absurd (settled_of_settles s x h) (by simp [hs])
   let o := outLines v (← get) x none r (step_writes chk hinv x none nofun)
   set o.1
@@ -233,7 +250,8 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutF
           (by rw [(step_unmatched_quiet v h).2]) (by rw [(step_unmatched_quiet v h).2]))
         let shown : Show ((LineOf.Cex T) × CanonicalWire) := do
           let cex ← stepCex c v chk s (decode_inv chk.reach hS) x hm
-          let trw ← wireOf v.event tr
+          let trw ← wireOf v.event (wire_encodes chk (ServiceIn.wire_of_line (what := "event")
+            (by simp [ServiceIn.lineTypes]))) tr
           pure (cex, trw)
         let (cex, trigger) := shown.run' {}
         .ok (.model (cex, if (b :: bs).any (·.waiting) then some trigger else none, b :: bs))
