@@ -90,22 +90,22 @@ theorem foldl_keys (T : List TypeDecl) : (acc : Array DeclKey) →
       · exact .inr ⟨_, rfl⟩
     · exact .inr hk
 
-theorem declKeys_name (T : List TypeDecl) (i : Nat) : (declKeys T)[i]?.map (·.name) = T[i]?.map (·.name) := by
-  have h := congrArg (·[i]?) (foldl_keys T #[]).1
+theorem declKeys_name (T : TypeTable) (i : Nat) : (declKeys T.toList)[i]?.map (·.name) = T.decls[i]?.map (·.name) := by
+  have h := congrArg (·[i]?) (foldl_keys T.toList #[]).1
   simpa [declKeys] using h
 
-theorem declKeys_fingerprint {T : List TypeDecl} {k : DeclKey} (hk : k ∈ (declKeys T).toList) :
+theorem declKeys_fingerprint {T : TypeTable} {k : DeclKey} (hk : k ∈ (declKeys T.toList).toList) :
     ' ' ∉ k.fingerprint.toList := by
-  rcases (foldl_keys T #[]).2 k hk with hk | ⟨b, hb⟩
+  rcases (foldl_keys T.toList #[]).2 k hk with hk | ⟨b, hb⟩
   · simp at hk
   · rw [hb]; exact Sha256.space_not_mem_hex b
 
-theorem keyWords_of {T : List TypeDecl} {i : Nat} (hi : i < T.length) :
-    ∃ k, (declKeys T)[i]? = some k ∧ k.name = T[i].name ∧ keyWords (declKeys T) i = [k.name, k.fingerprint] ∧
-      k ∈ (declKeys T).toList := by
+theorem keyWords_of {T : TypeTable} {i : Nat} (hi : i < T.size) :
+    ∃ k, (declKeys T.toList)[i]? = some k ∧ k.name = T.decls[i].name ∧ keyWords (declKeys T.toList) i = [k.name, k.fingerprint] ∧
+      k ∈ (declKeys T.toList).toList := by
   have h := declKeys_name T i
-  rw [List.getElem?_eq_getElem hi] at h
-  cases hk : (declKeys T)[i]? with
+  rw [Array.getElem?_eq_getElem hi] at h
+  cases hk : (declKeys T.toList)[i]? with
   | none => rw [hk] at h; cases h
   | some k =>
     rw [hk] at h
@@ -114,9 +114,9 @@ theorem keyWords_of {T : List TypeDecl} {i : Nat} (hi : i < T.length) :
 /-! Words name a type: on a checked table, a type's words are a prefix of another's only where the types are the same. -/
 
 section
-variable {T : List TypeDecl} (hT : TableOk T)
+variable {T : TypeTable} (hT : TableOk T.toList)
 
-theorem declOk_parts {t : Ty} (h : declOk T t = true) : ∀ u ∈ t.head.parts, declOk T u = true := by
+theorem declOk_parts {t : Ty} (h : declOk T.toList t = true) : ∀ u ∈ t.head.parts, declOk T.toList u = true := by
   intro u hu
   match t with
   | .point .day | .point .ms | .int | .str | .bool | .span | .id | .param _ => simp [Ty.head, TyHead.parts] at hu
@@ -146,19 +146,19 @@ theorem toString_inj {a b : Nat} (h : toString a = toString b) : a = b := by
   rw [← Nat.ofDigitChars_ten_toDigits (n := a), h, Nat.ofDigitChars_ten_toDigits]
 
 theorem words_list (P : List Ty)
-    (ih : ∀ x ∈ P, ∀ y r r', declOk T x = true → declOk T y = true →
-      words (declKeys T) x ++ r = words (declKeys T) y ++ r' → x = y ∧ r = r') :
-    ∀ (a b : List Ty) (r r' : List String), (∀ x ∈ a, x ∈ P) → (∀ x ∈ a, declOk T x = true) →
-      (∀ y ∈ b, declOk T y = true) →
-      a.flatMap (words (declKeys T)) ++ "." :: r = b.flatMap (words (declKeys T)) ++ "." :: r' → a = b ∧ r = r'
+    (ih : ∀ x ∈ P, ∀ y r r', declOk T.toList x = true → declOk T.toList y = true →
+      words (declKeys T.toList) x ++ r = words (declKeys T.toList) y ++ r' → x = y ∧ r = r') :
+    ∀ (a b : List Ty) (r r' : List String), (∀ x ∈ a, x ∈ P) → (∀ x ∈ a, declOk T.toList x = true) →
+      (∀ y ∈ b, declOk T.toList y = true) →
+      a.flatMap (words (declKeys T.toList)) ++ "." :: r = b.flatMap (words (declKeys T.toList)) ++ "." :: r' → a = b ∧ r = r'
   | [], [], _, _, _, _, _, h => by simpa using h
   | [], y :: b, _, _, _, _, _, h => by
-    obtain ⟨w, rest, hw, hne⟩ := words_first (declKeys T) y
+    obtain ⟨w, rest, hw, hne⟩ := words_first (declKeys T.toList) y
     simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, hw, List.cons_append, List.append_assoc,
       List.cons.injEq] at h
     exact absurd h.1.symm hne
   | x :: a, [], _, _, _, _, _, h => by
-    obtain ⟨w, rest, hw, hne⟩ := words_first (declKeys T) x
+    obtain ⟨w, rest, hw, hne⟩ := words_first (declKeys T.toList) x
     simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, hw, List.cons_append, List.append_assoc,
       List.cons.injEq] at h
     exact absurd h.1 hne
@@ -195,12 +195,12 @@ theorem param_of_head {t : Ty} {k : Nat} (h : t.head = .param k) : t = .param k 
 
 include hT in
 /-- A type's words followed by more words fix the type and the rest. -/
-theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N → declOk T t = true →
-    declOk T u = true → words (declKeys T) t ++ r = words (declKeys T) u ++ r' → t = u ∧ r = r'
+theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N → declOk T.toList t = true →
+    declOk T.toList u = true → words (declKeys T.toList) t ++ r = words (declKeys T.toList) u ++ r' → t = u ∧ r = r'
   | 0, _, _, _, _, hN, _, _, _ => absurd hN (Nat.not_lt_zero _)
   | N + 1, t, u, r, r', hN, ht, hu, h => by
-    have ih : ∀ x ∈ t.head.parts, ∀ y r r', declOk T x = true → declOk T y = true →
-        words (declKeys T) x ++ r = words (declKeys T) y ++ r' → x = y ∧ r = r' :=
+    have ih : ∀ x ∈ t.head.parts, ∀ y r r', declOk T.toList x = true → declOk T.toList y = true →
+        words (declKeys T.toList) x ++ r = words (declKeys T.toList) y ++ r' → x = y ∧ r = r' :=
       fun x hx y r r' hx' hy' h => words_inj N x y r r' (by have := Ty.sizeOf_head t x hx; omega) hx' hy' h
     have hpt := declOk_parts ht
     have hpu := declOk_parts hu
@@ -252,14 +252,14 @@ theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N 
       exact ⟨by rw [param_of_head ht', param_of_head hu', toString_inj hk], rfl⟩
 
 include hT in
-theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T t = true →
-    ∀ w ∈ words (declKeys T) t, ' ' ∉ w.toList
+theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T.toList t = true →
+    ∀ w ∈ words (declKeys T.toList) t, ' ' ∉ w.toList
   | 0, _, hN, _ => absurd hN (Nat.not_lt_zero _)
   | N + 1, t, hN, ht => by
-    have ih : ∀ x ∈ t.head.parts, ∀ w ∈ words (declKeys T) x, ' ' ∉ w.toList :=
+    have ih : ∀ x ∈ t.head.parts, ∀ w ∈ words (declKeys T.toList) x, ' ' ∉ w.toList :=
       fun x hx => words_space N x (by have := Ty.sizeOf_head t x hx; omega) (declOk_parts ht x hx)
     have hs : ∀ (a : List Ty), (∀ x ∈ a, x ∈ t.head.parts) → ∀ w,
-        (w ∈ a.flatMap (words (declKeys T)) ∨ w = ".") → ' ' ∉ w.toList := fun a ha w hw => by
+        (w ∈ a.flatMap (words (declKeys T.toList)) ∨ w = ".") → ' ' ∉ w.toList := fun a ha w hw => by
       rcases hw with hw | rfl
       · obtain ⟨x, hx, hw⟩ := List.mem_flatMap.1 hw
         exact ih x (ha x hx) w hw
@@ -276,7 +276,7 @@ theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T t = true
       have e1 := adt_of_head hh
       subst e1
       obtain ⟨⟨d, hd, -⟩, -⟩ := declOk_adt.1 ht
-      have hi : i < T.length := (List.getElem?_eq_some_iff.1 hd).1
+      have hi : i < T.size := (List.getElem?_eq_some_iff.1 hd).1
       obtain ⟨k, -, hkn, hkw, hkm⟩ := keyWords_of hi
       rw [hkw] at hw
       simp only [List.mem_cons, List.not_mem_nil, or_false, or_assoc] at hw
@@ -315,8 +315,8 @@ theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T t = true
 
 include hT in
 /-- Type text names a type: on a checked table, two types whose text is the same are the same type. -/
-theorem ty_inj {t u : Ty} (ht : declOk T t = true) (hu : declOk T u = true)
-    (h : Canonical.ty (declKeys T) t "" = Canonical.ty (declKeys T) u "") : t = u := by
+theorem ty_inj {t u : Ty} (ht : declOk T.toList t = true) (hu : declOk T.toList u = true)
+    (h : Canonical.ty (declKeys T.toList) t "" = Canonical.ty (declKeys T.toList) u "") : t = u := by
   have hw := render_inj (words_space hT _ t (Nat.lt_succ_self _) ht) (words_space hT _ u (Nat.lt_succ_self _) hu) h
   exact (words_inj hT _ t u [] [] (Nat.lt_succ_self _) ht hu (by simpa using hw)).1
 

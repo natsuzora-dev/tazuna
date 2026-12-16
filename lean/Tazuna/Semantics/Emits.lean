@@ -4,10 +4,10 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 /-- Whether a value of the type can hold a value of the type declaration `i`. -/
-def Ty.mentions (T : List TypeDecl) (i : Nat) : Ty → Bool
+def Ty.mentions (T : TypeTable) (i : Nat) : Ty → Bool
   | .adt j a => j == i ||
       (TypeDecl.altsAt T j a).attach.any fun ⟨v, _⟩ => v.tys.attach.any fun ⟨t, _⟩ => Ty.mentions T i t
   | .list t | .bag t => Ty.mentions T i t
@@ -19,7 +19,7 @@ def Ty.mentions (T : List TypeDecl) (i : Nat) : Ty → Bool
 termination_by t => t.size T
 
 /-- `Ty.mentions` of some type of the list. -/
-def Ty.mentionsL (T : List TypeDecl) (i : Nat) (ts : List Ty) : Bool := ts.any (Ty.mentions T i)
+def Ty.mentionsL (T : TypeTable) (i : Nat) (ts : List Ty) : Bool := ts.any (Ty.mentions T i)
 
 section
 variable {i : Nat} {ts : List Ty}
@@ -340,9 +340,10 @@ def Closure.evs {t : Ty} (i : Nat) (f : Closure T t) : List Nat := f.source.body
 section
 variable {i : Nat} {okV : Nat → Prop}
 
-theorem ok_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : Ok i okV k key)
+theorem ok_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T)
+    (hk : Ok i okV k key)
     (hv : Ok i okV v val) (ht : ∀ e ∈ Ty.entries t, Ok i okV k e.1 ∧ Ok i okV v e.2) :
-    ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), Ok i okV k e.1 ∧ Ok i okV v e.2 := by
+    ∀ e ∈ Ty.entries (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t), Ok i okV k e.1 ∧ Ok i okV v e.2 := by
   intro e he
   simp only [Ty.entries, Builtin.tableInsert, Builtin.tableRemove, List.mem_append, List.mem_filter,
     List.mem_singleton] at he
@@ -1525,7 +1526,7 @@ def AnySite.quiet (i : Nat) (s : AnySite T) : Bool :=
     | _ => true
 
 /-- The variants of `t` whose index `keep` keeps, in their order; every variant of a type that is no custom type. -/
-def variantsWhere (T : List TypeDecl) (keep : Nat → Bool) : Ty → List (Option String)
+def variantsWhere (T : TypeTable) (keep : Nat → Bool) : Ty → List (Option String)
   | .adt i a => ((List.range (TypeDecl.altsAt T i a).length).filter keep).map (variantName (TypeDecl.altsAt T i a))
   | t => variantsOf T t
 

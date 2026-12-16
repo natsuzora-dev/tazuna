@@ -17,7 +17,8 @@ def caseDecls : List Tazuna.Ir.TypeDecl :=
    { name := "fixtures.Rec", params := [], variants := [⟨"Rec", [⟨some "rows", .table .int .str⟩, ⟨some "count", .int⟩]⟩] }]
 
 /-- The fixtures' declaration table: the prelude, then `caseDecls`. -/
-abbrev T : List Tazuna.Ir.TypeDecl := Tazuna.Ir.prelude ++ caseDecls
+abbrev T : Tazuna.Ir.TypeTable :=
+  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide))
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
@@ -30,10 +31,10 @@ abbrev E (t : Ty) := Expr T [] [] t
 
 def recsE {Γ : List Ty} {d : Ty} (x : Expr T [] Γ (Ty.applyContext d)) : Expr T [] Γ d := .field (ft := d) "data" 0 (by simp) x default
 
-def svcLayout {T : List TypeDecl} (v : ServiceV T) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
+def svcLayout {T : TypeTable} (v : ServiceV T) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
   let lt := layoutTable v
-  let K := Layout.kindsOf (TypeText.declKeys lt) v
+  let K := Layout.kindsOf (TypeText.declKeys (T.toList ++ [pendingDecl v])) v
   Layout.addTys (stepSlots v b (heldColls v) (reachLits v ++ lits) (reachCaps v)) lt K
     ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter (Ty.sortable lt))
 
@@ -44,7 +45,7 @@ def qctxT : Ty := Ty.queryContext dataT .str .int
 
 def enc {α : Type} (x : Except EncodeGap α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
-def termTysOf {T : List TypeDecl} (v : ServiceV T) : Except String (PLift (TermTys v)) :=
+def termTysOf {T : TypeTable} (v : ServiceV T) : Except String (PLift (TermTys v)) :=
   if h : v.data.termCoded = true ∧ v.event.termCoded = true ∧ v.caller.termCoded = true ∧
       (∀ m ∈ v.machines, m.key.termCoded = true) ∧ (∀ x ∈ v.commands, x.payload.termCoded = true) ∧
       (∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true) ∧
@@ -56,30 +57,30 @@ def termTysOf {T : List TypeDecl} (v : ServiceV T) : Except String (PLift (TermT
     else .error s!"{v.name}: an own request's type is not coded by terms"
   else .error s!"{v.name}: a state or wire type is not coded by terms"
 
-theorem declaredTys_iff {T : List TypeDecl} {Q : Ty → Prop} {d e c : Ty} {decl : DeclaredV T d e c} :
+theorem declaredTys_iff {T : TypeTable} {Q : Ty → Prop} {d e c : Ty} {decl : DeclaredV T d e c} :
     decl.TysWithin Q ↔ ∀ t ∈ decl.wireTypes, Q t := by
   cases decl <;> simp [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
 
 /-- `ServiceOf.TysWithin` of a Boolean test, as one check (`allTys_iff`). -/
-def allTys {T : List TypeDecl} (q : Ty → Bool) {Sub : Ty → Type} {N : Type}
+def allTys {T : TypeTable} (q : Ty → Bool) {Sub : Ty → Type} {N : Type}
     (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) : Bool :=
   q v.data && q v.event && q v.caller && v.machines.all (fun m => q m.key && q m.state) &&
     v.declarations.all (·.wireTypes.all q) && v.subscriptions.all (fun s => q (sub s).event)
 
-theorem allTys_iff {T : List TypeDecl} {q : Ty → Bool} {Sub : Ty → Type} {N : Type}
+theorem allTys_iff {T : TypeTable} {q : Ty → Bool} {Sub : Ty → Type} {N : Type}
     {sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e} {v : ServiceOf T Sub N} :
     allTys q sub v = true ↔ ServiceOf.TysWithin (q · = true) sub v := by
   simp only [allTys, Bool.and_eq_true, List.all_eq_true]
   exact ⟨fun ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, hds⟩, hs⟩ => ⟨hd, he, hc, hm, fun d hd => declaredTys_iff.2 (hds d hd), hs⟩,
     fun ⟨hd, he, hc, hm, hds, hs⟩ => ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, fun d hd => declaredTys_iff.1 (hds d hd)⟩, hs⟩⟩
 
-theorem preludeFirst : prelude <+: T := List.prefix_append _ _
+theorem preludeFirst : prelude <+: T.toList := List.prefix_append _ _
 
 /-- The layout facts of a fixture service, its within facts checked here. -/
-def lfOf {T : List TypeDecl} (v : ServiceV T) (hp : prelude <+: T) : Except String (LayoutFacts v) :=
-  if h : allTys (·.within T.length) (·.toSubscriptionDecl) v.toServiceOf = true then
-    if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.length = true) ∧
-        (responseTy sh.result sh.rejection).within T.length = true then
+def lfOf {T : TypeTable} (v : ServiceV T) (hp : prelude <+: T.toList) : Except String (LayoutFacts v) :=
+  if h : allTys (·.within T.size) (·.toSubscriptionDecl) v.toServiceOf = true then
+    if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.size = true) ∧
+        (responseTy sh.result sh.rejection).within T.size = true then
       .ok { shapes := shapes v, shapes_eq := rfl, table := layoutTable v, table_eq := rfl, specFacts := DeclFacts.of T,
             facts := (DeclFacts.of T).push (pendingDecl v), preludeFirst := hp, tys := allTys_iff.1 h, shapesWithin := hs }
     else .error s!"{v.name}: a pending shape's type is not within the table"

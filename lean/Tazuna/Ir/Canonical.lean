@@ -2,7 +2,7 @@ import Tazuna.Ir.Core
 
 namespace Tazuna.Ir.Canonical
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 def atom (s : String) (out : String) : String := out ++ s ++ " "
 
@@ -12,7 +12,7 @@ def ty (ks : Array DeclKey) (t : Ty) (out : String) : String := TypeText.render 
 
 def tys (ks : Array DeclKey) (ts : List Ty) (out : String) : String := TypeText.render (TypeText.wordsAll ks ts) out
 
-def binOp (ks : Array DeclKey) {T : List TypeDecl} {a b c : Ty} : BinOp T a b c → String → String
+def binOp (ks : Array DeclKey) {T : TypeTable} {a b c : Ty} : BinOp T a b c → String → String
   | .add, out => atom "+" out
   | .sub, out => atom "-" out
   | .mul, out => atom "*" out

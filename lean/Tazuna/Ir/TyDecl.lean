@@ -129,12 +129,12 @@ theorem TypeDecl.alts_nil (d : TypeDecl) : d.alts [] = d.variants := Ty.instss_n
 
 /-- A declared type within `n` has its fields within `n`: the table reads a declaration only when its fields name
 earlier declarations (`TypeDecl.altsIn`). -/
-theorem TypeDecl.altsAt_within {T : List TypeDecl} {n i : Nat} {args : List Ty} (h : (Ty.adt i args).within n = true) :
+theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h : (Ty.adt i args).within n = true) :
     ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.within n = true := by
   simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq] at h
   intro a hm u hu
   rw [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn] at hm
-  cases hd : (TypeDecl.wired T)[i]? with
+  cases hd : (TypeDecl.wired T.toList)[i]? with
   | none => rw [hd] at hm; cases hm
   | some d =>
     rw [hd, TypeDecl.altsOf_some] at hm
@@ -147,7 +147,7 @@ theorem TypeDecl.altsAt_within {T : List TypeDecl} {n i : Nat} {args : List Ty} 
 
 /-- A type the elaborator writes: every declared type it names is in the table at its arity, a kept request function
 keeps one, and a ground type names no parameter. -/
-abbrev Ty.Ok (T : List TypeDecl) (ground : Bool) (t : Ty) : Prop :=
-  t.within T.length = true ∧ t.requestsOk = true ∧ t.declOk T = true ∧ (ground = true → t.paramsBelow 0 = true)
+abbrev Ty.Ok (T : TypeTable) (ground : Bool) (t : Ty) : Prop :=
+  t.within T.size = true ∧ t.requestsOk = true ∧ t.declOk T.toList = true ∧ (ground = true → t.paramsBelow 0 = true)
 
 end Tazuna.Ir

@@ -2,7 +2,7 @@ import Tazuna.Smt.ShownStep
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -173,7 +173,7 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
 they do not fit. -/
-def collT (T : List TypeDecl) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
+def collT (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
     (hs : L.sort c = .dt (L.dtOf c) := by rfl) : Option (Term (L.sort c)) := do
   let (_, n, dt) ← L.coll? c item
   let dflt ← (defaultItems L T item).toOption
@@ -193,13 +193,13 @@ where
     | m :: ms => (collT L T m.table [m.key, m.state] []).bind fun t => (tablesOf ms).map (.cons t)
 
 /-- `initState` with the service's layout table `lt` built once. -/
-def initStateIn (v : ServiceV T) (lt : List TypeDecl) : Option (SymState L v) := do
+def initStateIn (v : ServiceV T) (lt : TypeTable) : Option (SymState L v) := do
   let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
   let p ← collT L lt (pendingTable T) [.dsl .fresh [], pendingEntry T] []
   let tables ← initState.tablesOf L v v.machines
   pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
 
-theorem initStateIn_eq (v : ServiceV T) {lt : List TypeDecl} (h : lt = layoutTable v) :
+theorem initStateIn_eq (v : ServiceV T) {lt : TypeTable} (h : lt = layoutTable v) :
     initStateIn L v lt = initState L v := by
   subst h; rfl
 

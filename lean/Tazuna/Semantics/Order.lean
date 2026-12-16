@@ -8,7 +8,7 @@ binaries by code points. -/
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 /-- A map holds its keys in ascending order and its values in key order. -/
 inductive ErlangTerm where
@@ -405,7 +405,7 @@ termination_by t => t.size T
 
 /-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`, and the
 variants of each declared type it reaches have distinct atoms, which Gleam's naming rules give and loading checks. -/
-def Ty.ordered (T : List TypeDecl) : Ty → Bool
+def Ty.ordered (T : TypeTable) : Ty → Bool
   | .int | .str | .bool | .point _ | .id | .param _ | .span => true
   | .dsl k _ => k == .fresh
   | .list t | .bag t => Ty.ordered T t
@@ -812,8 +812,8 @@ theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered T = true) (xs : List (t.den0 T)
     .atom "none", .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1], .tuple [.atom "some", .int 1],
     .tuple [.atom "a", .int 1, .int 2], .map [.int 1] [.int 2], .list [], .list [.int 1], .bin "a", .bin "z",
     .bin "\u00e9"]
-#guard Ty.cmp (T := []) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
-#guard Ty.cmp (T := []) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
+#guard Ty.cmp (T := TypeTable.empty) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
+#guard Ty.cmp (T := TypeTable.empty) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
 
 /-- The ids a value holds, in the order its wire form writes them. -/
 def idsOf : (t : Ty) → t.den0 T → List IdV

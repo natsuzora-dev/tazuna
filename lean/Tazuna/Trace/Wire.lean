@@ -5,7 +5,7 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 
 def encNil : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base T vs).1 → Option Wire
@@ -107,7 +107,7 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 section
 variable (lookup : String → Option IdV)
@@ -219,6 +219,6 @@ theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wi
 
 end
 
-#guard enc (T := []) (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
+#guard enc (T := TypeTable.empty) (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
 
 end Tazuna.Trace

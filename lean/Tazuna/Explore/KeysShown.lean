@@ -3,7 +3,7 @@ import Tazuna.Explore.Move
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -48,11 +48,11 @@ theorem idsIns_up_of : {ts : List Ty} → (h : (Ty.tuple ts).isStructureFree T =
     (IdsIns (T := T) I ts (Ty.up (.tuple ts) h x) ↔
       (∀ i ∈ (Dens.mapMem ts x fun t _ y => leavesIn idLeaf t y).flatten, I i) ∧
         (Dens.mapMem ts x fun t _ y => leavesIn freshLeaf t y).flatten = [])
-  | [], _, _, () => iff_of_true trivial (by simp [Dens.mapMem])
+  | [], _, _, () => iff_of_true trivial (by simp [Dens.mapMem_nil])
   | t :: ts, h, ih, (x, xs) => by
     have h' : t.isStructureFree T = true ∧ (Ty.tuple ts).isStructureFree T = true := by simpa using h
     rw [Ty.up_tuple t ts h h'.1 h'.2 (x, xs)]
-    simp only [Dens.mapMem, List.flatten_cons]
+    simp only [Dens.mapMem_cons, List.flatten_cons]
     exact append_iff (ih t List.mem_cons_self h'.1 x)
       (idsIns_up_of h'.2 (fun t' m => ih t' (List.mem_cons_of_mem _ m)) xs)
 
@@ -317,7 +317,7 @@ theorem react_ids (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : State v} (hs 
     (by
       simp only [Ty.holdsFns_cons, Ty.holdsFns_nil, Ty.applyContext, (encodes_up _ hf.event).2, Bool.or_false]
       exact Ty.holdsFn_adt_false.2 fun a ha t ht => by
-        simp [TypeDecl.altsAt] at ha
+        simp [TypeDecl.altsAt_applyContext] at ha
         subst ha
         simp [Alt.tys] at ht
         rcases ht with rfl | rfl

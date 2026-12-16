@@ -5,7 +5,7 @@ import Tazuna.Trace.PartialBinding
 
 namespace Tazuna.Trace
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 

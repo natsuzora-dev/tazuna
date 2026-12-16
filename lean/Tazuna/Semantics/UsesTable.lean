@@ -2,7 +2,7 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 /-! Each global's uses (`Defs.uses`) of a program's definitions, built once for the program. A site of the program
 holds definitions the program's extend (`Defs.within_of_sites`), and their table is the program's with the later

@@ -2,7 +2,7 @@ import Tazuna.Semantics.Reach
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 section
 variable (I : IdV → Prop)
@@ -133,9 +133,10 @@ theorem Pats.ids_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → (
     exact Dens.ids_append a b (Pat.ids_match p x ha h.1) (Pats.ids_match ps xs hb h.2)
 end
 
-theorem ids_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : IdsIn I k key)
+theorem ids_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T)
+    (hk : IdsIn I k key)
     (hv : IdsIn I v val) (ht : ∀ e ∈ Ty.entries t, IdsIn I k e.1 ∧ IdsIn I v e.2) :
-    ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), IdsIn I k e.1 ∧ IdsIn I v e.2 := by
+    ∀ e ∈ Ty.entries (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t), IdsIn I k e.1 ∧ IdsIn I v e.2 := by
   intro e he
   simp only [Ty.entries, Builtin.tableInsert, Builtin.tableRemove, List.mem_append, List.mem_filter,
     List.mem_singleton] at he

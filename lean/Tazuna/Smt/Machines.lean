@@ -4,7 +4,7 @@ import Tazuna.Smt.EncodeExact
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -100,7 +100,7 @@ def ReactCode.of (m : MachineV T d e) : Except EncodeGap (ReactCode L m × Term 
   let (x, c3) ← m.entry.code L
   pure (⟨i, o, x⟩, andT c1 (andT c2 c3))
 
-def firstSlots (T : List TypeDecl) (t : Ty) (ht : t.termCoded = true) :
+def firstSlots (T : TypeTable) (t : Ty) (ht : t.termCoded = true) :
     List (Slot [L.sort t]) → List (Slot [L.sort t]) → Except EncodeGap (List (Term .bool))
   | _, [] => pure []
   | prev, (f, x, ()) :: rest => do

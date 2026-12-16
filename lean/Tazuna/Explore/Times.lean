@@ -2,7 +2,7 @@ import Tazuna.Semantics.Rules
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 def Defs.namedIds {G : List Ty} (defs : Defs T G) : List Str :=
   ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups

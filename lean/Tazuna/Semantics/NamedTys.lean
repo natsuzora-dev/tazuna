@@ -2,7 +2,7 @@ import Tazuna.Semantics.TysWithin
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 theorem rootFuns_reach {O N : Type} {P : List (AnySite T)} {v : ServiceIn T O N} (hr : v.Reach P) : ∀ r ∈ rootFuns v, r.2.asSite ∈ P := by
   intro r hrm

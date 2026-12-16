@@ -3,7 +3,7 @@ import Tazuna.Semantics.Eval
 
 namespace Tazuna.Ir.Load
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 theorem withModel_spec (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre : Defs.Prefix p.defs d)
     (hd : d.All (Ty.Ok T true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model [])))

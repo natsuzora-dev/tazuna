@@ -26,13 +26,13 @@ open Surface (SurfaceTy)
 mutual
 /-- A type of the table as inference writes it, its parameters replaced by `args`: a kept function is its function.
 `none` when it names a parameter `args` lacks or a declaration `T` lacks. -/
-def surfOf? (T : List TypeDecl) (args : List SurfaceTy) : Ty → Option SurfaceTy
+def surfOf? (T : TypeTable) (args : List SurfaceTy) : Ty → Option SurfaceTy
   | .int => some (.con "Int" [])
   | .str => some (.con "String" [])
   | .bool => some (.con "Bool" [])
   | .list t => return .con "List" [← surfOf? T args t]
   | .adt i as => do
-    let d ← T[i]?
+    let d ← T.decls[i]?
     return .con d.name (← surfOfs? T args as)
   | .dsl .closure [u] => surfOf? T args u
   | .dsl .requestClosure [u] => surfOf? T args u
@@ -46,7 +46,7 @@ def surfOf? (T : List TypeDecl) (args : List SurfaceTy) : Ty → Option SurfaceT
   | .tuple ts => return .tuple (← surfOfs? T args ts)
   | .fn ps r => return .fn (← surfOfs? T args ps) (← surfOf? T args r)
   | .param k => args[k]?
-def surfOfs? (T : List TypeDecl) (args : List SurfaceTy) : List Ty → Option (List SurfaceTy)
+def surfOfs? (T : TypeTable) (args : List SurfaceTy) : List Ty → Option (List SurfaceTy)
   | [] => some []
   | t :: ts => return (← surfOf? T args t) :: (← surfOfs? T args ts)
 end
@@ -71,11 +71,11 @@ def InstOfs (by_ : List (String × SurfaceTy)) : List SurfaceTy → List Surface
 end
 
 section
-variable (T : List TypeDecl)
+variable (T : TypeTable)
 
 /-- The declaration a constructor names: `Bool`, which the table does not hold, or the table's by name. -/
 def Found (type : String) (d : TypeDecl) : Prop :=
-  (type = Elab.boolDecl.name ∧ d = Elab.boolDecl) ∨ (type ≠ Elab.boolDecl.name ∧ T.find? (·.name == type) = some d)
+  (type = Elab.boolDecl.name ∧ d = Elab.boolDecl) ∨ (type ≠ Elab.boolDecl.name ∧ T.decls.find? (·.name == type) = some d)
 
 def VariantOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (fields : List SurfaceTy) : Prop :=
   ∃ d v, Found T type d ∧ d.variants.find? (·.name == variant) = some v ∧ targs.length = d.params.length ∧
@@ -138,7 +138,7 @@ def NodeTy : Sc → Node γ SurfaceTy → SurfaceTy → Prop
   | sc, .var n, t => sc.lookup n = some t
   | _, .global r targs, t => refTy r targs t
   | sc, .ctor type variant ty args, t => t = ty ∧ ∃ targs fs, VariantOf T type variant targs ty fs ∧ HasTys sc args fs
-  | sc, .field r label, t => ∃ n targs d k ft, HasTy sc r (.con n targs) ∧ T.find? (·.name == n) = some d ∧
+  | sc, .field r label, t => ∃ n targs d k ft, HasTy sc r (.con n targs) ∧ T.decls.find? (·.name == n) = some d ∧
       d.accessor label = some (k, ft) ∧ targs.length = d.params.length ∧ surfOf? T targs ft = some t
   | sc, .index e k, t => ∃ ts, HasTy sc e (.tuple ts) ∧ ts[k]? = some t
   | sc, .update type variant r fs, t =>
@@ -179,7 +179,7 @@ end
 end
 
 section Refs
-variable {T : List TypeDecl} {γ δ : Type} (f : γ → δ)
+variable {T : TypeTable} {γ δ : Type} (f : γ → δ)
 
 mutual
 theorem Expr.globals_mapRefs : (e : Expr γ SurfaceTy) → (e.mapRefs f).globals = e.globals.map fun x => (f x.1, x.2)
@@ -371,7 +371,7 @@ end Mono
 end Refs
 
 section Refs
-variable {T : List TypeDecl} {γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
+variable {T : TypeTable} {γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
 
 def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × Surface.At × List SurfaceTy)) : Prop :=
   ∀ x ∈ gs, ∃ s, refTy x.1 x.2.2 s

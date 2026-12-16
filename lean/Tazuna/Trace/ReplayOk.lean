@@ -5,7 +5,7 @@ import Tazuna.Semantics.StepSame
 
 namespace Tazuna.Trace
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -233,11 +233,11 @@ theorem encsBy_leaves : {ts : List Ty} → {g : (t : Ty) → t ∈ ts → t.den0
     (x : (Ty.semsWith Dsl.base T ts).1) → (tes : List (Tree Key)) → encsBy ts x g = some tes →
     (Tree.leavess tes).Perm (freshKeys (Dens.mapMem ts x e).flatten)
   | [], _, _, _, (), tes, hx => by
-    simp only [encsBy, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, Dens.mapMem, freshKeys]
+    simp only [encsBy, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, Dens.mapMem_nil, freshKeys]
   | _ :: _, _, _, hg, (x, xs), tes, hx => by
     simp only [encsBy, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
-    simp only [Tree.leavess, Dens.mapMem, List.flatten_cons, freshKeys_append]
+    simp only [Tree.leavess, Dens.mapMem_cons, List.flatten_cons, freshKeys_append]
     exact (hg _ _ x te h1).append (encsBy_leaves (fun t' m => hg t' (List.mem_cons_of_mem _ m)) xs tes0 h2)
 
 theorem valTree_leaves : (t : Ty) → (x : t.den0 T) → (te : Tree Key) → valTree t x = some te →
@@ -904,11 +904,11 @@ theorem inv_out [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) {s : 
 
 theorem idsOf_ok {o j : Ty} (x : o.den0 T) : idsOf (Ty.result o j) (.inl (x, ())) = idsOf o x := by
   refine (idsOf.eq_def (T := T) _ _).trans ?_
-  show (Dens.mapMem [o] (x, ()) fun t _ z => idsOf t z).flatten = _; simp [Dens.mapMem]
+  show (Dens.mapMem [o] (x, ()) fun t _ z => idsOf t z).flatten = _; erw [Dens.mapMem_cons]; simp
 
 theorem idsOf_error {o j : Ty} (x : j.den0 T) : idsOf (Ty.result o j) (.inr (.inl (x, ()))) = idsOf j x := by
   refine (idsOf.eq_def (T := T) _ _).trans ?_
-  show (Dens.mapMem [j] (x, ()) fun t _ z => idsOf t z).flatten = _; simp [Dens.mapMem]
+  show (Dens.mapMem [j] (x, ()) fun t _ z => idsOf t z).flatten = _; erw [Dens.mapMem_cons]; simp
 
 theorem responseWire_names (b : PartialBinding) (o : Ty) (he : o.encodes T = true) : (rj : Option Ty) →
     (hj : ∀ j, rj = some j → j.encodes T = true) → (x : (responseTy o rj).den0 T) →

@@ -6,7 +6,7 @@ import Tazuna.Ir.TypeKey
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 structure SpecPlace where
   file : String
@@ -48,7 +48,7 @@ abbrev AnyVar (Γ : List Ty) := (t : Ty) × Var Γ t
 
 /-- Int arithmetic follows Gleam on Erlang: unbounded, `/` and `%`
 truncate, and dividing by zero gives zero. -/
-inductive BinOp (T : List TypeDecl) : Ty → Ty → Ty → Type
+inductive BinOp (T : TypeTable) : Ty → Ty → Ty → Type
   | add : BinOp T .int .int .int
   | sub : BinOp T .int .int .int
   | mul : BinOp T .int .int .int
@@ -65,7 +65,7 @@ inductive BinOp (T : List TypeDecl) : Ty → Ty → Ty → Type
   | ne {t} (h : t.comparable T = true) : BinOp T t t .bool
 
 mutual
-inductive Pat (T : List TypeDecl) : Ty → List Ty → Type
+inductive Pat (T : TypeTable) : Ty → List Ty → Type
   | wild {t} : Pat T t []
   | bind {t} : Pat T t [t]
   | int (n : Int) : Pat T .int []
@@ -75,7 +75,7 @@ inductive Pat (T : List TypeDecl) : Ty → List Ty → Type
   | ctor {i args Δ} (v : Fin (TypeDecl.altsAt T i args).length) (ps : Pats T ((TypeDecl.altsAt T i args).get v).tys Δ) :
       Pat T (.adt i args) Δ
   | as {t Δ} (p : Pat T t Δ) : Pat T t (Δ ++ [t])
-inductive Pats (T : List TypeDecl) : List Ty → List Ty → Type
+inductive Pats (T : TypeTable) : List Ty → List Ty → Type
   | nil : Pats T [] []
   | cons {t ts Δ Δ'} (p : Pat T t Δ) (ps : Pats T ts Δ') : Pats T (t :: ts) (Δ ++ Δ')
 end
@@ -119,7 +119,7 @@ def eachVariant (c : List (List Shape) → List Ty → Bool) (rows : List (List 
   | [] => true
   | a :: vs => c (specialize k a.tys.length rows) (a.tys ++ ts) && eachVariant c rows ts (k + 1) vs
 
-def covers (T : List TypeDecl) : (fuel : Nat) → List (List Shape) → List Ty → Bool
+def covers (T : TypeTable) : (fuel : Nat) → List (List Shape) → List Ty → Bool
   | _, rows, [] => rows.any (·.isEmpty)
   | 0, _, _ :: _ => false
   | n + 1, rows, .adt i args :: ts => eachVariant (covers T n) rows ts 0 (TypeDecl.altsAt T i args)
@@ -129,10 +129,10 @@ def covers (T : List TypeDecl) : (fuel : Nat) → List (List Shape) → List Ty 
 
 end Shape
 
-def Exhaustive (T : List TypeDecl) (t : Ty) (sh : List Shape) : Prop :=
+def Exhaustive (T : TypeTable) (t : Ty) (sh : List Shape) : Prop :=
   ∃ fuel, Shape.covers T fuel (sh.map fun s => [s]) [t] = true
 
-def exhaustive? (T : List TypeDecl) (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive T t sh)) :=
+def exhaustive? (T : TypeTable) (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive T t sh)) :=
   if h : Shape.covers T (t.size T + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
 structure PrimAt (p : Prim) where
@@ -143,7 +143,7 @@ instance {p : Prim} : Inhabited (PrimAt p) := ⟨⟨default, default⟩⟩
 
 mutual
 /-- A construct the solver may have no terms for carries the place the spec writes it, which check's line names. -/
-inductive ExprAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → Ty → Type
+inductive ExprAt (T : TypeTable) (L : Type) (G : List Ty) : List Ty → Ty → Type
   | int {Γ} (n : Int) : ExprAt T L G Γ .int
   | str {Γ} (s : Str) : ExprAt T L G Γ .str
   | bool {Γ} (b : Bool) : ExprAt T L G Γ .bool
@@ -175,17 +175,17 @@ inductive ExprAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → Ty �
       (hF : (Ty.tuple Γ').holdsFn T = false)
       (hps : (Ty.tuple ps).isStructureFree T = true) (hr : r.isStructureFree T = false) (body : ExprAt T L G Γ' (.fn ps r)) :
       ExprAt T L G Γ (.dsl .requestClosure [.fn ps r])
-inductive ExprsAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → List Ty → Type
+inductive ExprsAt (T : TypeTable) (L : Type) (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : ExprsAt T L G Γ []
   | cons {Γ t ts} (e : ExprAt T L G Γ t) (es : ExprsAt T L G Γ ts) : ExprsAt T L G Γ (t :: ts)
-inductive ItemsAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → Ty → Type
+inductive ItemsAt (T : TypeTable) (L : Type) (G : List Ty) : List Ty → Ty → Type
   | nil {Γ t} : ItemsAt T L G Γ t
   | cons {Γ t} (e : ExprAt T L G Γ t) (es : ItemsAt T L G Γ t) : ItemsAt T L G Γ t
-inductive PatchAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → List Ty → Type
+inductive PatchAt (T : TypeTable) (L : Type) (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : PatchAt T L G Γ []
   | keep {Γ t ts} (rest : PatchAt T L G Γ ts) : PatchAt T L G Γ (t :: ts)
   | set {Γ t ts} (e : ExprAt T L G Γ t) (rest : PatchAt T L G Γ ts) : PatchAt T L G Γ (t :: ts)
-inductive ClausesAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → Ty → Ty → List Shape → Bool → Type
+inductive ClausesAt (T : TypeTable) (L : Type) (G : List Ty) : List Ty → Ty → Ty → List Shape → Bool → Type
   | nil {Γ t r} : ClausesAt T L G Γ t r [] false
   | cons {Γ t r sh ne} {Δ : List Ty} (p : Pat T t Δ) (body : ExprAt T L G (Δ ++ Γ) r) (rest : ClausesAt T L G Γ t r sh ne) :
       ClausesAt T L G Γ t r (p.shape :: sh) true
@@ -193,11 +193,11 @@ inductive ClausesAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → T
       (rest : ClausesAt T L G Γ t r sh ne) : ClausesAt T L G Γ t r sh true
 end
 
-abbrev Expr (T : List TypeDecl) := ExprAt T SiteId
-abbrev Exprs (T : List TypeDecl) := ExprsAt T SiteId
-abbrev Items (T : List TypeDecl) := ItemsAt T SiteId
-abbrev Patch (T : List TypeDecl) := PatchAt T SiteId
-abbrev Clauses (T : List TypeDecl) := ClausesAt T SiteId
+abbrev Expr (T : TypeTable) := ExprAt T SiteId
+abbrev Exprs (T : TypeTable) := ExprsAt T SiteId
+abbrev Items (T : TypeTable) := ItemsAt T SiteId
+abbrev Patch (T : TypeTable) := PatchAt T SiteId
+abbrev Clauses (T : TypeTable) := ClausesAt T SiteId
 
 
 section
@@ -336,7 +336,7 @@ end
 
 end
 
-inductive Defs (T : List TypeDecl) : List Ty → Type
+inductive Defs (T : TypeTable) : List Ty → Type
   | nil : Defs T []
   | snoc {G} (defs : Defs T G) (t : Ty) (body : Expr T G [] t) : Defs T (t :: G)
 
@@ -443,19 +443,18 @@ def Defs.siteNames : {G : List Ty} → Defs T G → List SiteName
   | _, .nil => []
   | _, .snoc defs _ body => defs.siteNames ++ body.siteList.map (·.toSiteName)
 
-structure Program (T : List TypeDecl) (rootTy : Ty) where
+structure Program (T : TypeTable) (rootTy : Ty) where
   globals : List Ty
   defs : Defs T globals
   /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
   names : GlobalTable String globals
   root : Var globals rootTy
-  preludeIn : PreludeIn T.length
+  preludeIn : PreludeIn T.size
   declared : List (TypeDecl × SpecPlace)
-  declaredIn : T = prelude ++ declared.map (·.1)
-  ordered : TypeDecl.Ordered T
+  declaredIn : T.toList = prelude ++ declared.map (·.1)
   /-- Each declaration's key for type text, built once per run. -/
   keys : Array DeclKey
-  keys_eq : keys = TypeText.declKeys T
+  keys_eq : keys = TypeText.declKeys T.toList
   /-- Each declaration's meaning in the Bool folds, built once per run. -/
   facts : DeclFacts T
   ok : defs.All (Ty.Ok T true)

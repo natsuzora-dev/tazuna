@@ -3,7 +3,7 @@ import Tazuna.Smt.Embed
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 variable {ks : Array Ir.DeclKey}
 
@@ -68,7 +68,7 @@ theorem wf_pending_isSome (hh : Layout.HasWith L D (layoutTable v) (pendingTable
   obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) _ hw he (fun _ => hk) sl.2.2.1)
   simp [hcw]
 
-theorem embeddable_pending {T' : List TypeDecl} (he : (pendingEntry T).embeddable T' = true) :
+theorem embeddable_pending {T' : TypeTable} (he : (pendingEntry T).embeddable T' = true) :
     (pendingTable T).embeddable T' = true := by
   simp only [pendingTable, Ty.embeddable_table, Bool.and_eq_true]; exact ⟨by simp [Ty.embeddable_dsl], he⟩
 

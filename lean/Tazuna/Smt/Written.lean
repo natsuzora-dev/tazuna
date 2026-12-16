@@ -2,7 +2,7 @@ import Tazuna.Smt.State
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -48,7 +48,7 @@ def capAltsWith (d : Nat) : Nat → (vs : List (Alt Ty)) →
   | k, a :: vs, f, x => iteT (Term.is d k x) (capFieldsWith L d k a.tys (f a List.mem_cons_self) x 0)
       (capAltsWith d (k + 1) vs (fun b h => f b (List.mem_cons_of_mem _ h)) x)
 
-def capT (T : List TypeDecl) (n : Option Nat) : (t : Ty) → Term (L.sort t) → Term .bool
+def capT (T : TypeTable) (n : Option Nat) : (t : Ty) → Term (L.sort t) → Term .bool
   | .list t, x => match L.coll? (.list t) [t] with
     | some (_, k, dt) => slotsCapT n k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT T n t xs.1
     | none => tt
@@ -68,7 +68,7 @@ def capT (T : List TypeDecl) (n : Option Nat) : (t : Ty) → Term (L.sort t) →
   | _, _ => tt
 termination_by t => t.size T
 
-def namedT (T : List TypeDecl) (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .bool
+def namedT (T : TypeTable) (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .bool
   | .list t, x => match L.coll? (.list t) [t] with
     | some (_, k, dt) => slotsCapT (some m) k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT L T n t xs.1
     | none => tt
@@ -80,20 +80,20 @@ def namedT (T : List TypeDecl) (n : Option Nat) (m : Nat) : (t : Ty) → Term (L
     | none => tt
   | t, x => capT L T n t x
 
-def fieldBoundT (T : List TypeDecl) (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
+def fieldBoundT (T : TypeTable) (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
   match w.fields.lookup j with
   | some m => namedT L T w.maxItems m t x
   | none => capT L T w.maxItems t x
 
-def fieldsRT (T : List TypeDecl) (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
+def fieldsRT (T : TypeTable) (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
   | [], _, _ => tt
   | t :: ts, x, j => andT (fieldBoundT L T w j t (.sel d k j x)) (fieldsRT T w d k ts x (j + 1))
 
-def altsRT (T : List TypeDecl) (w : Written) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
+def altsRT (T : TypeTable) (w : Written) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
   | _, [], _ => tt
   | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (fieldsRT L T w d k (fs.map Field.ty) x 0) (altsRT T w d (k + 1) vs x)
 
-def dataT (T : List TypeDecl) (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
+def dataT (T : TypeTable) (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
   | .adt i a, x => match L.find? (.adt i a) with
     | some _ => altsRT L T w (L.dtOf (.adt i a)) 0 (TypeDecl.altsAt T i a) x
     | none => tt

@@ -5,7 +5,7 @@ import Tazuna.Semantics.ShiftOrder
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 

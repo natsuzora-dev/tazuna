@@ -3,7 +3,7 @@ import Tazuna.Semantics.FaultTarget
 
 namespace Tazuna.Cli
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 /-- A target: a property, which a fault or a late event breaks, or an output kind, which a run reaches. -/

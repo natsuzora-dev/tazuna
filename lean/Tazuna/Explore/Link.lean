@@ -5,7 +5,7 @@ import Tazuna.Semantics.StepShift
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -214,7 +214,7 @@ theorem key_link {P : List (AnySite T)} (chk : Ir.Checked P v)
   have hA : ∀ c ∈ a.ctrs, InRename (belowOf a.ctrs a.state.fresh) a.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
   have hB : ∀ c ∈ b.ctrs, InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
   have hcmp := comparable_data chk
-  unfold Node.key at h
+  rw [Node.key_eq, Node.key_eq] at h
   simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hcs, hws, hdata, hmach, hpend, hshown, hwatch⟩ := h
   refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb),

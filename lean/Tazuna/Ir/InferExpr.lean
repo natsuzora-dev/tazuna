@@ -304,7 +304,7 @@ structure AltsRes (cx : Cx k) (subjects : List ITy) (s : St cx.P) where
   typed : Holds s.sub fun σ => Typed.AltsTy cx.T (subjects.map (Sg σ)) alts (scS σ bound)
   boundwf : ScWf cx bound
 
-theorem altsTy_all {T : List TypeDecl} {ts : List SurfaceTy} : {alts : List (List Typed.Pat)} → {Δ : Sc} →
+theorem altsTy_all {T : TypeTable} {ts : List SurfaceTy} : {alts : List (List Typed.Pat)} → {Δ : Sc} →
     Typed.AltsTy T ts alts Δ → ∀ alt ∈ alts, ∃ Δ', Typed.PatsTy T ts alt Δ'
   | [], _, _, _, h => nomatch h
   | _ :: _, Δ, h, alt, ha => by
@@ -483,17 +483,17 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
             else fail pos s!"{d.name} has no field labelled {label}"
           | some (kk, ft) =>
             have hl : targs.length = d.params.length := by
-              obtain ⟨i, -, hdi⟩ := Elab.index_of_find hfind
-              have hn : d.name = n := by simpa using List.find?_some hfind
+              obtain ⟨i, -, hdi⟩ := TypeTable.index_of_find hfind
+              have hn : d.name = n := beq_iff_eq.1 (List.find?_some (p := fun x : TypeDecl => x.name == n) (by rw [Array.find?_toList]; exact hfind))
               have h1 := Elab.conArity_decl cx.table hdi
               rw [hn, hw.1] at h1
               exact Option.some.inj h1
-            have hfo : ft.within cx.T.length = true ∧ ft.paramsBelow d.params.length = true ∧
-                ft.declOk cx.T = true ∧ ft.surfOk = true := by
+            have hfo : ft.within cx.T.size = true ∧ ft.paramsBelow d.params.length = true ∧
+                ft.declOk cx.T.toList = true ∧ ft.surfOk = true := by
               obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
               exact ⟨(hdok v hv f hf).1, (hdok v hv f hf).2.1, (hdok v hv f hf).2.2.2.1,
                 (hdok v hv f hf).2.2.2.2.1⟩
-            have ok : ft.within cx.T.length = true ∧ ft.paramsBelow targs.length = true := ⟨hfo.1, hl ▸ hfo.2.1⟩
+            have ok : ft.within cx.T.size = true ∧ ft.paramsBelow targs.length = true := ⟨hfo.1, hl ▸ hfo.2.1⟩
             pure ⟨s1, e1, ⟨.mk pos (.field rr.x label), ofTy cx.T targs ft ok.1 ok.2, fun s' e =>
               ⟨n, targs.map (Sg s'.pairs), d, kk, ft, by
                 have h2 := holds_prune s1.sub rr.t s' e

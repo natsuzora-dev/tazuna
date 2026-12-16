@@ -90,7 +90,7 @@ def ordAltsBy (d : Nat) : (vs : List (Alt Ty)) →
   | [v], o => ordFieldsBy L d v.tys (o v List.mem_cons_self) 0
   | vs, _ => if vs.all (·.fields.isEmpty) then some (enumOrd (Term.is d) (vs.map (atomName ·.name))) else none
 
-def ordOf? (T : List TypeDecl) : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool)
+def ordOf? (T : TypeTable) : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool)
   | .int | .point _ | .span => some fun x y => (.lt x y, .le x y)
   | .str => some fun x y => (.slt x y, .or (.slt x y) (.eq x y))
   | .id => (L.find? .id).map fun _ => idOrd (L.dtOf .id)
@@ -105,7 +105,7 @@ end
 
 section
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 variable {M : SolverModel}
 
 def OrdDen (M : SolverModel) (p : Term .bool × Term .bool) (o : Ordering) : Prop :=
@@ -269,6 +269,7 @@ theorem ordFieldsBy_rel (L : Layout) (d : Nat) : (ts : List Ty) →
     have r2 := ordFieldsBy_rel L d ts _ (fun u hu => ih u (List.mem_cons_of_mem _ hu)) x y (j + 1) p2 h2 hts' as bs vs ws has hbs
       (fun i hi => by intro s; have := @hx (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
       (fun i hi => by intro s; have := @hy (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
+    rw [Dens.mapMem_cons, Dens.mapMem_cons]
     exact lexT_den r1 r2
 
 theorem ordAltsBy_rel (L : Layout) (d : Nat) (vs : List (Alt Ty))

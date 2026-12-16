@@ -3,16 +3,16 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
-abbrev Ty.sem (T : List TypeDecl) (t : Ty) : Carrier := Ty.semWith (Dsl.val T) T t
-abbrev Ty.den (T : List TypeDecl) (t : Ty) : Type := (t.sem T).1
-abbrev Ty.dens (T : List TypeDecl) (ts : List Ty) : Type := (Ty.semsWith (Dsl.val T) T ts).1
-abbrev Ty.alts (T : List TypeDecl) (vs : List (Alt Ty)) : Type := (Ty.semAltsWith (Dsl.val T) T vs).1
-abbrev Ty.fdens (T : List TypeDecl) (fs : List (Field Ty)) : Type := (Ty.semFieldsWith (Dsl.val T) T fs).1
-abbrev Ty.deq (T : List TypeDecl) (t : Ty) : t.den T → t.den T → Bool := (t.sem T).2
+abbrev Ty.sem (T : TypeTable) (t : Ty) : Carrier := Ty.semWith (Dsl.val T) T t
+abbrev Ty.den (T : TypeTable) (t : Ty) : Type := (t.sem T).1
+abbrev Ty.dens (T : TypeTable) (ts : List Ty) : Type := (Ty.semsWith (Dsl.val T) T ts).1
+abbrev Ty.alts (T : TypeTable) (vs : List (Alt Ty)) : Type := (Ty.semAltsWith (Dsl.val T) T vs).1
+abbrev Ty.fdens (T : TypeTable) (fs : List (Field Ty)) : Type := (Ty.semFieldsWith (Dsl.val T) T fs).1
+abbrev Ty.deq (T : TypeTable) (t : Ty) : t.den T → t.den T → Bool := (t.sem T).2
 /-- `==` as evaluation runs it (`Ty.eqWith`), equal to `Ty.deq` (`eqV_eq`). -/
-abbrev Ty.eqV (T : List TypeDecl) (t : Ty) : t.den T → t.den T → Bool := Ty.eqWith (Dsl.val T) T t
+abbrev Ty.eqV (T : TypeTable) (t : Ty) : t.den T → t.den T → Bool := Ty.eqWith (Dsl.val T) T t
 
 theorem Ty.eqV_eq (t : Ty) : Ty.eqV T t = Ty.deq T t := Ty.eqWith_eq _ T t
 
@@ -40,24 +40,46 @@ def field : {ts : List Ty} → {t : Ty} → (Ty.semsWith D T ts).1 → (k : Nat)
 
 /-- Each value read with the proof that its type is among `ts`, in order, as `List.attach` gives a list's items: a
 function recursing on types reaches the values of a tuple or a variant's fields through it. -/
-def mapMem {β : Type} : (ts : List Ty) → (Ty.semsWith D T ts).1 → ((t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → β) →
-    List β
-  | [], (), _ => []
-  | t :: ts, (x, xs), f => f t List.mem_cons_self x :: mapMem ts xs fun t' h => f t' (List.mem_cons_of_mem _ h)
+def mapMem {β : Type} (ts : List Ty) (x : (Ty.semsWith D T ts).1) (f : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → β) :
+    List β :=
+  go ts (fun _ h => h) x
+where
+  /-- The walk over a suffix `us` of `ts`: `f` passes down unchanged and only the membership proof shrinks, so reading
+  the `k`-th value is one call to `f`, not `k` nested ones. -/
+  go : (us : List Ty) → (∀ t ∈ us, t ∈ ts) → (Ty.semsWith D T us).1 → List β
+    | [], _, () => []
+    | u :: us, h, (x, xs) => f u (h u List.mem_cons_self) x :: go us (fun t m => h t (List.mem_cons_of_mem _ m)) xs
+
+theorem mapMem_go_eq {β : Type} {ts : List Ty} (f : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → β) :
+    (us : List Ty) → (h : ∀ t ∈ us, t ∈ ts) → (x : (Ty.semsWith D T us).1) →
+    mapMem.go ts f us h x = mapMem us x fun t m => f t (h t m)
+  | [], _, () => rfl
+  | u :: us, h, (x, xs) => by
+    show f u _ x :: mapMem.go ts f us _ xs = f u _ x :: mapMem.go (u :: us) (fun t m => f t (h t m)) us _ xs
+    rw [mapMem_go_eq f us _ xs, mapMem_go_eq _ us _ xs]
+
+@[simp] theorem mapMem_nil {β : Type} (f : (t : Ty) → t ∈ ([] : List Ty) → (Ty.semWith D T t).1 → β) :
+    mapMem [] () f = [] := rfl
+
+@[simp] theorem mapMem_cons {β : Type} {t : Ty} {ts : List Ty} (x : (Ty.semWith D T t).1) (xs : (Ty.semsWith D T ts).1)
+    (f : (u : Ty) → u ∈ t :: ts → (Ty.semWith D T u).1 → β) :
+    mapMem (t :: ts) (x, xs) f = f t List.mem_cons_self x :: mapMem ts xs fun u h => f u (List.mem_cons_of_mem _ h) := by
+  show f t _ x :: mapMem.go (t :: ts) f ts _ xs = _
+  rw [mapMem_go_eq f ts _ xs]
 
 theorem length_mapMem {β : Type} : (ts : List Ty) → (x : (Ty.semsWith D T ts).1) →
     (f : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → β) → (mapMem ts x f).length = ts.length
   | [], (), _ => rfl
-  | _ :: ts, (_, xs), _ => congrArg (· + 1) (length_mapMem ts xs _)
+  | _ :: ts, (_, xs), _ => by rw [mapMem_cons, List.length_cons, length_mapMem ts xs, List.length_cons]
 
 /-- `==` on a tuple is equality of what a function reads its values as, when it is so on each type. -/
 theorem beq_iff_mapMem {β : Type} : (ts : List Ty) → (f : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → β) →
     (∀ t (m : t ∈ ts) x y, (Ty.semWith D T t).2 x y = true ↔ f t m x = f t m y) →
     (x y : (Ty.semsWith D T ts).1) → ((Ty.semsWith D T ts).2 x y = true ↔ mapMem ts x f = mapMem ts y f)
-  | [], _, _, (), () => by simp [mapMem]; rfl
+  | [], _, _, (), () => by simp [mapMem_nil]; rfl
   | t :: ts, f, h, (x, xs), (y, ys) => by
     show ((Ty.semWith D T t).2 x y && (Ty.semsWith D T ts).2 xs ys) = true ↔ _
-    simp only [Bool.and_eq_true, mapMem, List.cons.injEq, h t List.mem_cons_self x y,
+    simp only [Bool.and_eq_true, mapMem_cons, List.cons.injEq, h t List.mem_cons_self x y,
       beq_iff_mapMem ts _ (fun t' m => h t' (List.mem_cons_of_mem _ m)) xs ys]
 
 /-- `==` on a tuple is equality when it is so on each type. -/
@@ -139,7 +161,7 @@ theorem rel2_of_mapMem {β γ : Type} {P Q : γ → Prop} : {ts : List Ty} →
     (∀ c ∈ (Dens.mapMem ts y lg).flatten, Q c) → Dens.mapMem ts x f = Dens.mapMem ts y g → Dens.Rel2 ts r x y
   | [], _, _, _, _, _, _, (), (), _, _, _ => trivial
   | _ :: _, _, _, _, _, _, h, (x, xs), (y, ys), hx, hy, e => by
-    simp only [Dens.mapMem, List.flatten_cons, List.mem_append, List.cons.injEq] at hx hy e
+    simp only [Dens.mapMem_cons, List.flatten_cons, List.mem_append, List.cons.injEq] at hx hy e
     exact ⟨h _ _ x y (fun c m => hx c (.inl m)) (fun c m => hy c (.inl m)) e.1,
       rel2_of_mapMem (fun t m => h t (List.mem_cons_of_mem _ m)) xs ys (fun c m => hx c (.inr m))
         (fun c m => hy c (.inr m)) e.2⟩
@@ -150,7 +172,7 @@ theorem flatten_mapMem_perm {β : Type} : {ts : List Ty} → {f g : (t : Ty) →
     (Dens.mapMem ts x f).flatten.Perm (Dens.mapMem ts x g).flatten
   | [], _, _, _, () => .refl _
   | _ :: _, _, _, h, (x, xs) => by
-    simp only [Dens.mapMem, List.flatten_cons]
+    simp only [Dens.mapMem_cons, List.flatten_cons]
     exact (h _ _ x).append (flatten_mapMem_perm (fun t m => h t (List.mem_cons_of_mem _ m)) xs)
 
 /-- Related tuples read to lists that `Multi Q` relates, when each pair of related values does. -/
@@ -160,7 +182,7 @@ theorem flatten_mapMem_multi {β : Type} {Q : β → β → Prop} : {ts : List T
     Dens.Rel2 ts r x y → Multi Q (Dens.mapMem ts x f).flatten (Dens.mapMem ts y g).flatten
   | [], _, _, _, _, (), (), _ => Multi.nil
   | _ :: _, _, _, _, h, (x, xs), (y, ys), hr => by
-    simp only [Dens.mapMem, List.flatten_cons]
+    simp only [Dens.mapMem_cons, List.flatten_cons]
     exact (h _ _ x y hr.1).append (flatten_mapMem_multi (fun t m => h t (List.mem_cons_of_mem _ m)) xs ys hr.2)
 
 /-- A test over a tuple's values reads related tuples alike when it reads each pair of related values alike. -/
@@ -178,7 +200,7 @@ theorem mapMem_rel2 {β : Type} : {ts : List Ty} → {f g : (t : Ty) → t ∈ t
     {x y : (Ty.semsWith D T ts).1} → Dens.Rel2 ts r x y → Dens.mapMem ts x f = Dens.mapMem ts y g
   | [], _, _, _, _, (), (), _ => rfl
   | _ :: _, _, _, _, h, (x, xs), (y, ys), hr => by
-    simp only [Dens.mapMem]
+    simp only [Dens.mapMem_cons]
     rw [h _ _ x y hr.1, mapMem_rel2 (fun t m => h t (List.mem_cons_of_mem _ m)) hr.2]
 
 /-- A tuple read by a reader that reads every value to the empty list reads to the empty list. -/
@@ -186,7 +208,7 @@ theorem flatten_mapMem_nil {β : Type} : {ts : List Ty} → {f : (t : Ty) → t 
     (∀ t m y, f t m y = []) → (x : (Ty.semsWith D T ts).1) → (Dens.mapMem ts x f).flatten = []
   | [], _, _, () => rfl
   | _ :: _, _, h, (x, xs) => by
-    simp only [Dens.mapMem, List.flatten_cons, h _ _ x, List.nil_append]
+    simp only [Dens.mapMem_cons, List.flatten_cons, h _ _ x, List.nil_append]
     exact flatten_mapMem_nil (fun t m => h t (List.mem_cons_of_mem _ m)) xs
 
 end Dens

@@ -3,7 +3,7 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 section
 variable {d e : Ty}

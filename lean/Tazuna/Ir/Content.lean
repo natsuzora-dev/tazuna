@@ -3,7 +3,7 @@ import Tazuna.Sha256
 
 namespace Tazuna.Ir.Content
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 inductive Head where
   | int (n : Int)

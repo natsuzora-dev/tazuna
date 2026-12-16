@@ -17,7 +17,7 @@ import Tazuna.Cli.ProveRead
 
 namespace Tazuna.Cli
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
@@ -662,7 +662,7 @@ abbrev Opens := {os : List (LineOf.Open T) // os ≠ []}
 carries what prove read and the facts that theorem rests on, given that the answers it read are Z3's. A verdict within
 the bounds says why prove did not show that every step stays within them, and one that leaves the target open says
 why. -/
-inductive ProveVerdict (T : List Ir.TypeDecl) (t : Target) where
+inductive ProveVerdict (T : Ir.TypeTable) (t : Target) where
   | proved (h : t.stepped = true) (r : Answered T) (backed : r.Trusted → r.Proves t)
   | withinBounds (h : t.stepped = true) (r : Answered T) (backed : r.Trusted → r.ProvesWithin t) (gap : BoundsGap)
   | unproved (h : t.stepped = true) (opens : Opens (T := T))
@@ -715,7 +715,7 @@ theorem Target.route_search {t : Target} {v : Option (ProveVerdict T t)} (h : t.
 
 /-- prove's verdict on `t` with the assumptions its verdict at any depth or within the bounds rests on: a property's
 the invariants it took and the timers' firing, an output kind's the runs that fault nowhere. -/
-structure ProveEnd (T : List Ir.TypeDecl) (t : Target) where
+structure ProveEnd (T : Ir.TypeTable) (t : Target) where
   verdict : ProveVerdict T t
   assumes : List Assumed
 
@@ -739,7 +739,7 @@ def Later.opened? {t : Target} : Later (T := T) t → Option (LineOf.Open T)
 
 /-- Where a target is in the stage flow of docs/guarantees.md ("Three stages answer one question per target"): the
 stage that ended it or the one that judges it next, with what the stages before gave it. -/
-inductive Flow (T : List Ir.TypeDecl) (t : Target) where
+inductive Flow (T : Ir.TypeTable) (t : Target) where
   /-- `--only` leaves the target out, so no stage judges it. -/
   | omitted
   /-- prove's verdict settles the target. -/
@@ -779,7 +779,7 @@ structure ServiceTargets (c : CheckedSpec T) where
 
 structure Session where
   /-- The spec's type table. -/
-  T : List Ir.TypeDecl
+  T : Ir.TypeTable
   cm : CheckedModel T
   name : String
   /-- The root module, which with the IR's text names the spec and so keys the answer cache. -/

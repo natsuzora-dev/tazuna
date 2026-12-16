@@ -6,7 +6,7 @@ import Tazuna.Ir.TextBy
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 inductive Illegal where
   /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; all
@@ -335,7 +335,7 @@ def Ty.rejectable : Ty → Bool
   | .adt i _ => i == PreludeTy.never.index || decide (UserDecl i)
   | _ => false
 
-def collectionFields (T : List TypeDecl) : Ty → List String
+def collectionFields (T : TypeTable) : Ty → List String
   | .adt i args => (TypeDecl.altsAt T i args).flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
     | .table .. | .bag _ | .list _ => some key
     | _ => none

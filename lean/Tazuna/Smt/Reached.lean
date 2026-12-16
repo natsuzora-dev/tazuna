@@ -3,7 +3,7 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -219,7 +219,7 @@ def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
     | none => false
   | none => false
 
-def fitsAll (L : Layout) (T : List TypeDecl) (n : Option Nat) : Ty → Bool
+def fitsAll (L : Layout) (T : TypeTable) (n : Option Nat) : Ty → Bool
   | .int | .str | .point _ | .span | .bool => true
   | .id => (L.find? .id).isSome
   | .dsl k _ => k == .fresh
@@ -375,12 +375,12 @@ def initFits (L : Layout) (v : ServiceV T) : Bool :=
   (embedState L (Step.State.init v) (noPending v)).isSome && L.written.state (Step.State.init v)
 
 /-- `initFits` with the service's layout table `lt` built once. -/
-def initFitsIn (L : Layout) (v : ServiceV T) (lt : List TypeDecl) (h : lt = layoutTable v) : Bool :=
+def initFitsIn (L : Layout) (v : ServiceV T) (lt : TypeTable) (h : lt = layoutTable v) : Bool :=
   (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.State.init v).data)).isSome &&
     (embedV (T := lt) L (pendingTable T) (h ▸ noPending v)).isSome &&
     (embedMachines L (Step.State.init v).machines).isSome && L.written.state (Step.State.init v)
 
-theorem initFitsIn_eq (L : Layout) (v : ServiceV T) {lt : List TypeDecl} (h : lt = layoutTable v) :
+theorem initFitsIn_eq (L : Layout) (v : ServiceV T) {lt : TypeTable} (h : lt = layoutTable v) :
     initFitsIn L v lt h = initFits L v := by
   subst h; simp only [initFitsIn, initFits, embedState, embedPending]
   cases embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.State.init v).data) <;>

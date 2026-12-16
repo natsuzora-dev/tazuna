@@ -3,7 +3,7 @@ import Tazuna.Smt.CoverCert
 
 namespace Tazuna.Cli
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace

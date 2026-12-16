@@ -2,15 +2,15 @@ import Tazuna.Semantics.Eval
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
 mutual
-def Fitting (T : List Ir.TypeDecl) : Ty → Type
+def Fitting (T : Ir.TypeTable) : Ty → Type
   | .fn ps r => Ty.dens T ps → Fittings T ps → Prop × Fitting T r
   | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Unit
-def Fittings (T : List Ir.TypeDecl) : List Ty → Type
+def Fittings (T : Ir.TypeTable) : List Ty → Type
   | [] => Unit
   | t :: ts => Fitting T t × Fittings T ts
 end
@@ -39,9 +39,11 @@ def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat T t Δ → Fittin
 
 def allFit {α : Type} (xs : List α) (P : α → Prop) : Prop := ∀ x ∈ xs, P x
 
-def insertsFit {k v : Carrier} (n : Nat) : List (k.1 × v.1 × Unit) → (Carrier.table k v).1 → Prop
+def insertsFit {k v : Carrier} (eq : k.1 → k.1 → Bool) (heq : eq = k.2) (n : Nat) :
+    List (k.1 × v.1 × Unit) → (Carrier.table k v).1 → Prop
   | [], _ => True
-  | (key, val, ()) :: ps, t => (Builtin.tableInsert key val t).1.length ≤ n ∧ insertsFit n ps (Builtin.tableInsert key val t)
+  | (key, val, ()) :: ps, t =>
+    (Builtin.tableInsert eq heq key val t).1.length ≤ n ∧ insertsFit eq heq n ps (Builtin.tableInsert eq heq key val t)
 
 section
 variable (S : Ty → Nat)
@@ -61,9 +63,9 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok T args
   | .tableKeys, args, _ => fun (t, ()) _ => (t.1.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .tableValues, args, _ => fun (t, ()) _ => (t.1.length ≤ S (.bag ((Ty.param 1).inst args)), ())
   | .tableInsert, args, _ => fun (t, k, v, ()) _ =>
-    ((Builtin.tableInsert k v t).1.length ≤ S (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args)), ())
+    ((Builtin.tableInsert (Ty.eqV T _) (Ty.eqV_eq ((Ty.param 0).inst args)) k v t).1.length ≤ S (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args)), ())
   | .tableFromList, args, _ => fun (pairs, ()) _ =>
-    (insertsFit (S (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs Builtin.tableEmpty, ())
+    (insertsFit (Ty.eqV T _) (Ty.eqV_eq ((Ty.param 0).inst args)) (S (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs Builtin.tableEmpty, ())
   | .require, _, _ => fun (holds, _, _, ()) (_, _, fn, ()) => (if Ty.toBool holds then (fn () ()).1 else True, ())
   | .tableLookup, args, _ => fun (t, k, _, _, ()) (_, _, _, fn, ()) =>
     (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with

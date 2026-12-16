@@ -5,7 +5,7 @@ import Tazuna.Semantics.PerMachine
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 namespace Step
 
@@ -35,7 +35,7 @@ def _root_.Tazuna.Ir.instEntries {d e : Ty} (m : MachineV T d e) (insts : List (
 abbrev Instances {d e : Ty} (m : MachineV T d e) :=
   { insts : List (Instance m) // KeysUnique (Ty.semWith Dsl.base T m.key).2 (instEntries m insts) }
 
-abbrev MachineState (T : List TypeDecl) (d e : Ty) := (m : MachineV T d e) × Instances m
+abbrev MachineState (T : TypeTable) (d e : Ty) := (m : MachineV T d e) × Instances m
 
 abbrev Machines {d e : Ty} (ms : List (MachineV T d e)) := PerMachine (fun m => Instances m) ms
 
@@ -54,7 +54,7 @@ theorem keysUnique_of_keys {d e : Ty} {m : MachineV T d e} {l l' : List (Instanc
     simp only [KeysUnique, instEntries, List.pairwise_map]
   rw [e] at hl ⊢; rw [h]; exact hl
 
-structure OutLine (T : List TypeDecl) where
+structure OutLine (T : TypeTable) where
   id : Nat
   external : String
   name : String
@@ -62,7 +62,7 @@ structure OutLine (T : List TypeDecl) where
 
 abbrev Bag (α : Type) := List α
 
-structure Pending (T : List TypeDecl) (e : Ty) where
+structure Pending (T : TypeTable) (e : Ty) where
   id : Nat
   requester : Requester T
   external : String
@@ -132,7 +132,7 @@ inductive Fault where
   | invalidOwnRequest (name : String) (rules : List String)
 deriving DecidableEq, Hashable
 
-inductive Halt (T : List TypeDecl) where
+inductive Halt (T : TypeTable) where
   | resolved (result : WireVal T)
   | rejected (rejection : WireVal T)
   | invalid (why : Inadmissible)
@@ -156,7 +156,7 @@ def Halt.summary : Halt T → String
   | .fault .cascadeLimit => "fault cascadeLimit"
   | .fault (.invalidOwnRequest n rs) => s!"fault invalidOwnRequest {n} rules {rs}"
 
-inductive Outcome (T : List TypeDecl) where
+inductive Outcome (T : TypeTable) where
   | accepted
   | halted (h : Halt T)
 

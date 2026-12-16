@@ -3,7 +3,7 @@ import Tazuna.Semantics.StepReorder
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 open Step
 

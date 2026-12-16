@@ -3,7 +3,7 @@ import Tazuna.Semantics.Start
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 open Step
 
@@ -26,7 +26,7 @@ def variantOf : (t : Ty) → t.den0 T → Option String
   | .bool, b => variantName Ty.boolAlts (cond b 0 1)
   | _, _ => none
 
-def variantsOf (T : List TypeDecl) : Ty → List (Option String)
+def variantsOf (T : TypeTable) : Ty → List (Option String)
   | .adt i args => (List.range (TypeDecl.altsAt T i args).length).map (variantName (TypeDecl.altsAt T i args))
   | .bool => (List.range 2).map (variantName Ty.boolAlts)
   | _ => [none]

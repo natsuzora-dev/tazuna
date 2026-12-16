@@ -13,14 +13,14 @@ so each node here elaborates from its parts:
 
 namespace Tazuna.Ir.Elab
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 open Surface (SurfaceTy At)
 
 abbrev Locals := List (String × Ty)
 
 section
-variable {T : List TypeDecl} {g : Bool}
+variable {T : TypeTable} {g : Bool}
 
 theorem _root_.Tazuna.Ir.Ty.ok_tuple {ts : List Ty} : Ty.Ok T g (.tuple ts) ↔ ∀ u ∈ ts, Ty.Ok T g u := by
   simp only [Ty.Ok, Ty.within_tuple, Ty.requestsOk, Ty.requestsOks_iff, Ty.declOk, Ty.declOks_iff, Ty.paramsBelow,
@@ -42,12 +42,12 @@ theorem _root_.Tazuna.Ir.Ty.ok_list {t : Ty} : Ty.Ok T g (.list t) ↔ Ty.Ok T g
   simp [Ty.Ok, Ty.requestsOk, Ty.declOk, Ty.paramsBelow]
 
 theorem _root_.Tazuna.Ir.Ty.ok_adt {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts)) :
-    (∃ d, T[i]? = some d ∧ ts.length = d.params.length) ∧ ∀ u ∈ ts, Ty.Ok T g u := by
+    (∃ d, T.decls[i]? = some d ∧ ts.length = d.params.length) ∧ ∀ u ∈ ts, Ty.Ok T g u := by
   have hw := Ty.within_adt.1 h.1
   have he := h.2.1
   have hd := Ty.declOk_adt.1 h.2.2.1
   simp only [Ty.requestsOk, Ty.requestsOks_iff] at he
-  exact ⟨hd.1, fun u hu => ⟨hw.2 u hu, he u hu, hd.2 u hu, fun hg => by
+  exact ⟨by simpa only [Array.getElem?_toList] using hd.1, fun u hu => ⟨hw.2 u hu, he u hu, hd.2 u hu, fun hg => by
     have := h.2.2.2 hg
     simp only [Ty.paramsBelow, Ty.paramsBelows_iff] at this
     exact this u hu⟩⟩
@@ -64,18 +64,18 @@ theorem _root_.Tazuna.Ir.Ty.ok_dsl {k : Dsl} {ts : List Ty} (h : Ty.Ok T g (.dsl
     exact this u hu⟩
 
 /-- A field of a declared type the elaborator writes is one too: the table's declarations hold such fields. -/
-theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts)) :
+theorem _root_.Tazuna.Ir.Ty.ok_mem (hT : TableOk T.toList) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts)) :
     ∀ a ∈ TypeDecl.altsAt T i ts, ∀ u ∈ a.tys, Ty.Ok T g u := by
   obtain ⟨⟨d, hd, hl⟩, hts⟩ := Ty.ok_adt h
   rw [hT.altsAt hd]
   intro a ha u hu
   obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a ha u hu
-  obtain ⟨h1, h2, h3, h4, -⟩ := hT.fields d (List.mem_of_getElem? hd) v hv f hf
+  obtain ⟨h1, h2, h3, h4, -⟩ := hT.fields d (TypeTable.mem_toList hd) v hv f hf
   exact ⟨Ty.within_inst (fun a h => (hts a h).1) _ h1, Ty.requestsOk_inst (fun a h => (hts a h).2.1) _ h3,
     Ty.declOk_inst (fun a h => (hts a h).2.2.1) _ h4,
     fun hg => Ty.paramsBelow_inst (fun a h => (hts a h).2.2.2 hg) _ (hl ▸ h2)⟩
 
-theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts))
+theorem _root_.Tazuna.Ir.Ty.ok_get (hT : TableOk T.toList) {i : Nat} {ts : List Ty} (h : Ty.Ok T g (.adt i ts))
     (v : Fin (TypeDecl.altsAt T i ts).length) : ∀ u ∈ ((TypeDecl.altsAt T i ts).get v).tys, Ty.Ok T g u :=
   Ty.ok_mem hT h _ (List.get_mem _ _)
 
@@ -137,18 +137,18 @@ theorem alts_variant {d : TypeDecl} {x : String} {v : Alt Ty} (hv : d.variants.f
   exact ⟨i, by unfold TypeDecl.alts; rw [findIdx?_name_instss]; exact hidx, fun hk =>
     getElem_instss_tys as d.variants i hk hi⟩
 
-theorem find_index {T : List TypeDecl} {n : String} {d : TypeDecl} (h : T.find? (·.name == n) = some d) :
-    ∃ i : Nat, T[i]? = some d ∧ d.name = n := by
-  obtain ⟨hp, i, hi, rfl, -⟩ := List.find?_eq_some_iff_getElem.1 h
-  exact ⟨i, List.getElem?_eq_getElem hi, by simpa using hp⟩
+theorem find_index {T : TypeTable} {n : String} {d : TypeDecl} (h : T.decls.find? (·.name == n) = some d) :
+    ∃ i : Nat, T.decls[i]? = some d ∧ d.name = n := by
+  obtain ⟨hp, i, hi, rfl, -⟩ := List.find?_eq_some_iff_getElem.1 (by rw [Array.find?_toList]; exact h)
+  exact ⟨i, by rw [← Array.getElem?_toList]; exact List.getElem?_eq_getElem hi, by simpa using hp⟩
 
-theorem found_index {T : List TypeDecl} {type : String} {d : TypeDecl} (hf : Typed.Found T type d)
-    (hb : type ≠ boolDecl.name) : ∃ i : Nat, T[i]? = some d ∧ d.name = type := by
+theorem found_index {T : TypeTable} {type : String} {d : TypeDecl} (hf : Typed.Found T type d)
+    (hb : type ≠ boolDecl.name) : ∃ i : Nat, T.decls[i]? = some d ∧ d.name = type := by
   rcases hf with ⟨h, -⟩ | ⟨-, h⟩
   · exact absurd h hb
   · exact find_index h
 
-theorem bool_variant {T : List TypeDecl} {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
+theorem bool_variant {T : TypeTable} {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
     (h : Typed.VariantOf T type variant targs t fs) (hb : type = boolDecl.name) : t = .con "Bool" [] ∧ fs = [] := by
   obtain ⟨d, v, hf, hv, hl, rfl, hfs⟩ := h
   rcases hf with ⟨-, rfl⟩ | ⟨hne, -⟩
@@ -193,7 +193,7 @@ theorem accessor_alts {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d
     have := congrArg List.length he
     simp only [TypeDecl.alts, length_instss, List.length_nil, List.length_eq_zero_iff] at this
     exact hne this
-abbrev showOk (T : List TypeDecl) {g : Bool} (t : Ty) (h : Ty.Ok T g t) : String := showTy T t h.1
+abbrev showOk (T : TypeTable) {g : Bool} (t : Ty) (h : Ty.Ok T g t) : String := showTy T t h.1
 
 def ctx (sc : Locals) : List Ty := sc.map Prod.snd
 
@@ -223,16 +223,16 @@ def mapMLen {α β : Type} (f : α → E β) : (xs : List α) → E {ys : List �
     let ⟨ys, h⟩ ← mapMLen f xs
     pure ⟨y :: ys, by simp [h]⟩
 
-abbrev ScopeWithin (T : List TypeDecl) (g : Bool) (sc : Locals) : Prop := ∀ u ∈ ctx sc, Ty.Ok T g u
+abbrev ScopeWithin (T : TypeTable) (g : Bool) (sc : Locals) : Prop := ∀ u ∈ ctx sc, Ty.Ok T g u
 
-theorem ScopeWithin.append {T : List TypeDecl} {g : Bool} {a b : Locals} (ha : ScopeWithin T g a) (hb : ScopeWithin T g b) :
+theorem ScopeWithin.append {T : TypeTable} {g : Bool} {a b : Locals} (ha : ScopeWithin T g a) (hb : ScopeWithin T g b) :
     ScopeWithin T g (a ++ b) := fun u hu => by
   rw [ctx_append] at hu
   rcases List.mem_append.1 hu with hu | hu
   · exact ha u hu
   · exact hb u hu
 
-theorem ScopeWithin.cons {T : List TypeDecl} {g : Bool} {x : String} {t : Ty} {sc : Locals} (ht : Ty.Ok T g t)
+theorem ScopeWithin.cons {T : TypeTable} {g : Bool} {x : String} {t : Ty} {sc : Locals} (ht : Ty.Ok T g t)
     (hsc : ScopeWithin T g sc) : ScopeWithin T g ((x, t) :: sc) := fun u hu => by
   simp only [ctx, List.map_cons, List.mem_cons] at hu
   rcases hu with rfl | hu
@@ -276,13 +276,13 @@ theorem lookupVar_lookup : (sc : Locals) → {x : String} → {t : Ty} → {v : 
       exact lookupVar_lookup sc h'
 
 section Fits
-variable {T : List TypeDecl} {σ : List (String × Ty)}
+variable {T : TypeTable} {σ : List (String × Ty)}
 
-def ScopeFits (T : List TypeDecl) (σ : List (String × Ty)) (sc : Locals) (scS : Typed.Sc) : Prop :=
+def ScopeFits (T : TypeTable) (σ : List (String × Ty)) (sc : Locals) (scS : Typed.Sc) : Prop :=
   (∀ n t tS, sc.lookup n = some t → scS.lookup n = some tS → Fits T σ t tS) ∧
     ∀ n tS, scS.lookup n = some tS → ∃ t, sc.lookup n = some t
 
-def ScFits (T : List TypeDecl) (σ : List (String × Ty)) : Locals → Typed.Sc → Prop
+def ScFits (T : TypeTable) (σ : List (String × Ty)) : Locals → Typed.Sc → Prop
   | [], [] => True
   | (n, t) :: sc, (m, s) :: scS => n = m ∧ Fits T σ t s ∧ ScFits T σ sc scS
   | [], _ :: _ | _ :: _, [] => False
@@ -359,17 +359,17 @@ theorem Fitss.tuple {ts : List Ty} {ss : List SurfaceTy} (h : Fits T σ (.tuple 
   obtain ⟨ts', he, h⟩ := Fits.tuple h
   cases he; exact h
 
-theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i : Nat} {d : TypeDecl}
-    (hd : T[i]? = some d) {v : Alt Ty} (hv : v ∈ d.variants) {targs : List SurfaceTy} {as : List Ty}
+theorem fields_fit (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i : Nat} {d : TypeDecl}
+    (hd : T.decls[i]? = some d) {v : Alt Ty} (hv : v ∈ d.variants) {targs : List SurfaceTy} {as : List Ty}
     (has : targs.mapM (toTy T σ) = .ok as) {fs : List SurfaceTy} (hfs : Typed.surfOfs? T targs v.tys = some fs) :
     Fitss T σ (Ty.insts as v.tys) fs := by
-  have hf := hT.fields d (List.mem_of_getElem? hd) v hv
+  have hf := hT.fields d (TypeTable.mem_toList hd) v hv
   refine surfFitss_eq hT hσ has (fun t ht => ?_) hfs
   obtain ⟨f, hfm, rfl⟩ := List.mem_map.1 ht
   obtain ⟨h1, -, -, h5, h6, h7⟩ := hf f hfm
   exact ⟨h1, h5, h6, h7⟩
 
-theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
+theorem variant_fits (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
     {as : List Ty} {type variant : String} {targs fs : List SurfaceTy} {tS : SurfaceTy}
     (hb : type ≠ boolDecl.name) (hf : Fits T σ (.adt j as) tS) (hvo : Typed.VariantOf T type variant targs tS fs) :
     ∃ k, (TypeDecl.altsAt T j as).findIdx? (·.name == variant) = some k ∧
@@ -382,22 +382,22 @@ theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) 
   obtain ⟨k, hk, htys⟩ := alts_variant hv as
   exact ⟨k, hk, fun hkl => htys hkl ▸ fields_fit hT hσ hdi (List.mem_of_find?_eq_some hv) hus hfs⟩
 
-theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
+theorem field_fits (hT : TableOk T.toList) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat}
     {as : List Ty} {n : String} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as) (.con n targs))
-    {d : TypeDecl} (hd : T.find? (·.name == n) = some d) : ∃ hj : j < T.length, T[j] = d ∧ ∀ {label k ft s},
+    {d : TypeDecl} (hd : T.decls.find? (·.name == n) = some d) : ∃ hj : j < T.size, T.decls[j] = d ∧ ∀ {label k ft s},
       d.accessor label = some (k, ft) → Typed.surfOf? T targs ft = some s → Fits T σ (Ty.inst as ft) s := by
   obtain ⟨i, hdi, rfl⟩ := find_index hd
   obtain ⟨us, he, hus⟩ := Fits.decl hT hdi hf
   cases he
-  refine ⟨(List.getElem?_eq_some_iff.1 hdi).1, (List.getElem?_eq_some_iff.1 hdi).2, fun {label k ft s} hacc hs => ?_⟩
+  refine ⟨(Array.getElem?_eq_some_iff.1 hdi).1, (Array.getElem?_eq_some_iff.1 hdi).2, fun {label k ft s} hacc hs => ?_⟩
   obtain ⟨v, hv, fd, hfd, rfl⟩ := TypeDecl.accessor_mem hacc
-  obtain ⟨h1, -, -, h5, h6, h7⟩ := hT.fields d (List.mem_of_getElem? hdi) v hv fd hfd
+  obtain ⟨h1, -, -, h5, h6, h7⟩ := hT.fields d (TypeTable.mem_toList hdi) v hv fd hfd
   exact surfFits_eq hT hσ hus h1 h5 h6 h7 hs
 
 end Fits
 
 section FitsBuild
-variable {T : List TypeDecl} {σ : List (String × Ty)}
+variable {T : TypeTable} {σ : List (String × Ty)}
 
 theorem fits_int : Fits T σ .int (.con "Int" []) := Fits.of_toTy (toTy.eq_1 T σ)
 theorem fits_str : Fits T σ .str (.con "String" []) := Fits.of_toTy (toTy.eq_2 T σ)
@@ -421,7 +421,7 @@ theorem scFits_zip : {ps : List (String × SurfaceTy)} → {tys : List Ty} → (
     exact ⟨rfl, Fits.of_toTy hu, scFits_zip hus⟩
 
 theorem record_index {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
-    (h : Typed.RecordOf T type variant targs t fs) : ∃ (i : Nat) (d : TypeDecl) (v : Alt Ty), T[i]? = some d ∧
+    (h : Typed.RecordOf T type variant targs t fs) : ∃ (i : Nat) (d : TypeDecl) (v : Alt Ty), T.decls[i]? = some d ∧
       d.variants = [v] ∧ t = .con d.name targs ∧ Typed.surfOfs? T targs v.tys = some fs := by
   obtain ⟨d, v, hf, hv, -, -, rfl, hfs⟩ := h
   rcases hf with ⟨-, rfl⟩ | ⟨-, h⟩
@@ -431,7 +431,7 @@ theorem record_index {type variant : String} {targs fs : List SurfaceTy} {t : Su
 
 end FitsBuild
 section Patterns
-variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty))
+variable (T : TypeTable) (hT : TableOk T.toList) (σ : List (String × Ty))
   (hσ : ∀ p ∈ σ, p.2.keptFree = true) {g : Bool}
 
 structure PatOut (g : Bool) (t : Ty) (p : Typed.Pat) where
@@ -589,38 +589,38 @@ inductive Resolved (G : List Ty) where
 
 abbrev RExpr (G : List Ty) := Typed.Expr (Resolved G) SurfaceTy
 
-def Resolved.Typed (T : List TypeDecl) (σ : List (String × Ty)) {G : List Ty} :
+def Resolved.Typed (T : TypeTable) (σ : List (String × Ty)) {G : List Ty} :
     Resolved G → List SurfaceTy → SurfaceTy → Prop
   | .prim p, targs, s => targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.ty = some s
   | .global ⟨t, _⟩, _, s => Fits T σ t s
 
-structure ElabContext (T : List TypeDecl) (g : Bool) (G : List Ty) where
+structure ElabContext (T : TypeTable) (g : Bool) (G : List Ty) where
   file : String
   σ : List (String × Ty)
-  table : TableOk T
-  prelude : prelude <+: T
+  table : TableOk T.toList
+  prelude : prelude <+: T.toList
   σOk : ∀ p ∈ σ, Ty.Ok T g p.2
   σFree : ∀ p ∈ σ, p.2.keptFree = true
   globals : ∀ t ∈ G, Ty.Ok T g t
   /-- The table's declaration facts, built once per run. -/
   facts : DeclFacts T
 
-theorem ElabContext.clean {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G) :
+theorem ElabContext.clean {T : TypeTable} {g : Bool} {G : List Ty} (cx : ElabContext T g G) :
     ∀ p ∈ cx.σ, p.2.keptFree = true := cx.σFree
 
-structure Out (T : List TypeDecl) (g : Bool) (G Γ : List Ty) (Q : Ty → Prop) where
+structure Out (T : TypeTable) (g : Bool) (G Γ : List Ty) (Q : Ty → Prop) where
   t : Ty
   e : ExprAt T At G Γ t
   ok : e.All (Ty.Ok T g)
   post : Q t
 
-structure Outs (T : List TypeDecl) (g : Bool) (G Γ : List Ty) (Q : List Ty → Prop) where
+structure Outs (T : TypeTable) (g : Bool) (G Γ : List Ty) (Q : List Ty → Prop) where
   ts : List Ty
   es : ExprsAt T At G Γ ts
   ok : es.All (Ty.Ok T g)
   post : Q ts
 
-structure AltOut (T : List TypeDecl) (σ : List (String × Ty)) (g : Bool) (st : Ty) (sts : List Ty)
+structure AltOut (T : TypeTable) (σ : List (String × Ty)) (g : Bool) (st : Ty) (sts : List Ty)
     (alt : List Typed.Pat) where
   Δ : Locals
   pat : Pat T st (ctx Δ)
@@ -628,7 +628,7 @@ structure AltOut (T : List TypeDecl) (σ : List (String × Ty)) (g : Bool) (st :
   fits : ∀ tsS ΔS, Fitss T σ sts tsS → Typed.PatsTy T tsS alt ΔS → ScFits T σ Δ ΔS
 
 section Exprs
-variable {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G)
+variable {T : TypeTable} {g : Bool} {G : List Ty} (cx : ElabContext T g G)
 
 def placeAt (pos : At) : SpecPlace := ⟨cx.file, pos.line, pos.col⟩
 
@@ -870,16 +870,16 @@ def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
       | some (j, as) =>
         have hre' := Ty.eq_of_adt? hv
         have hok : Ty.Ok T g (.adt j as) := hre' ▸ hre.1
-        have hj : j < T.length := (Ty.within_adt.1 hok.1).1
-        have hsome' : (T[j]'hj).accessor label ≠ none := by
+        have hj : j < T.size := (Ty.within_adt.1 hok.1).1
+        have hsome' : (T.decls[j]'hj).accessor label ≠ none := by
           obtain ⟨scS, _, hf, _, _, _, _, _, hr', hd, hacc', _⟩ := he
           obtain ⟨_, hTj, -⟩ := field_fits cx.table cx.clean (hre' ▸ hrp scS _ hf hr') hd
           rw [hTj, hacc']; simp
-        match hacc : (T[j]'hj).accessor label with
+        match hacc : (T.decls[j]'hj).accessor label with
         | none => absurd hacc hsome'
         | some (k, ft) =>
-          have hvs : TypeDecl.altsAt T j as = (T[j]'hj).alts as :=
-            cx.table.altsAt (List.getElem?_eq_getElem hj) as
+          have hvs : TypeDecl.altsAt T j as = (T.decls[j]'hj).alts as :=
+            cx.table.altsAt (Array.getElem?_eq_getElem hj) as
           have hk : ∀ a ∈ (TypeDecl.altsAt T j as), a.tys[k]? = some (Ty.inst as ft) := hvs ▸ (accessor_alts hacc as).1
           have hft : Ty.Ok T g (Ty.inst as ft) := by
             obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil (TypeDecl.altsAt T j as) (hvs ▸ (accessor_alts hacc as).2)

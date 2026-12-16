@@ -6,7 +6,7 @@ body's sites are named by its owner and distinct ranks, and no two bodies share 
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 theorem ExprAt.sites_site {G : List Ty} (D : Defs T G) {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) :
     (e.sites D).map (·.source.site) = e.siteList := by

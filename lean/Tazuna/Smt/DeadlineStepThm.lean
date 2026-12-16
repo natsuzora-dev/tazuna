@@ -3,7 +3,7 @@ import Tazuna.Smt.DecodeTotal
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 variable {ks : Array Ir.DeclKey}
 
@@ -963,12 +963,12 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
     {deadline : DeadlineV T Nat v.data v.event} (hr : deadline ∈ v.deadlines)
     (senv : ServiceEnv (Layout.ofService ks v bnd) c.P v lf) {n : Nat}
     (inp : SymInput (Layout.ofService ks v bnd) v lf n) (a : StepAsk (Layout.ofService ks v bnd) v lf inp.stepKind) :
-    Sound (T.length + 1) (fun _ => True) (deadlineQuestions (Layout.ofService ks v bnd) senv deadline inp a) := by
+    Sound (T.size + 1) (fun _ => True) (deadlineQuestions (Layout.ofService ks v bnd) senv deadline inp a) := by
   have h := serviceGot_ofService (ks := ks) (bnd := bnd) hv lf
   have chk := c.checked v hv
   have hev := avail_of_got h.event
   have hdata := avail_of_got h.data
-  have hopt : Avail (T.length + 1) (Layout.ofService ks v bnd) T (Ty.option (.point .ms)) :=
+  have hopt : Avail (T.size + 1) (Layout.ofService ks v bnd) T (Ty.option (.point .ms)) :=
     avail_use v (useTys_within_spec hv) (by simp [useTys])
   obtain ⟨-, -, -, ⟨hee, hep⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hreach := chk.reach.deadlines deadline hr

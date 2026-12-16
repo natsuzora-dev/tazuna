@@ -116,16 +116,16 @@ def qualifiedName (n : String) : Bool :=
 def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => (m.name ++ ".").toList.isPrefixOf n.toList
 
 section
-variable (T : List TypeDecl)
+variable (T : TypeTable)
 
-def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
+def typeIndex (name : String) : Option Nat := T.decls.findIdx? (·.name == name)
 
-def showTy (t : Ty) (h : t.within T.length = true) : String :=
+def showTy (t : Ty) (h : t.within T.size = true) : String :=
   match t, h with
   | .dsl .closure [u], h | .dsl .requestClosure [u], h => showTy u (Ty.within_dsl.1 h u (by simp))
   | t, h => match hh : t.head with
     | .named n args => applied n (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
-    | .decl i args => applied (T[i]'(decl_lt hh h)).name
+    | .decl i args => applied (T.decls[i]'(decl_lt hh h)).name
       (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
     | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
       ++ ")"
@@ -139,7 +139,7 @@ decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by sim
 def conTy (n : String) (args : List Ty) : Except String Ty := do
   if let some t := opaqueTy? n args then return t
   let some i := typeIndex T n | throw s!"unknown type {n}"
-  let some d := T[i]? | throw s!"unknown type {n}"
+  let some d := T.decls[i]? | throw s!"unknown type {n}"
   if builtinName n || d.params.length != args.length then
     throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
   return .adt i args
@@ -149,7 +149,7 @@ def conArity (n : String) : Option Nat :=
   else if n == "List" then some 1
   else match opaqueTypes.find? (·.qualified == n) with
     | some o => some o.params.length
-    | none => (T.find? (·.name == n)).map (·.params.length)
+    | none => (T.decls.find? (·.name == n)).map (·.params.length)
 
 def writtenTyError (holes : Bool) : SurfaceTy → Option String
   | .con n args => match conArity T n with

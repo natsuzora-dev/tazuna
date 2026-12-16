@@ -14,7 +14,7 @@ import Tazuna.Smt.Encodes
 
 namespace Tazuna.Cli
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 

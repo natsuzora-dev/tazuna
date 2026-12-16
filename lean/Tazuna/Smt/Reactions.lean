@@ -3,17 +3,17 @@ import Tazuna.Smt.MachineReactExact
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
 section
 variable (L : Layout) {d e : Ty}
 
-def reactionContextT (T : List TypeDecl) (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext d))) :=
+def reactionContextT (T : TypeTable) (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext d))) :=
   ctorOf L T (Ty.reactionContext d) 0 [⟨_, data⟩, ⟨_, now⟩]
 
-def applyContextT (T : List TypeDecl) (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext d))) :=
+def applyContextT (T : TypeTable) (data : Term (L.sort d)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext d))) :=
   ctorOf L T (Ty.applyContext d) 0 [⟨_, data⟩, ⟨_, now⟩]
 
 def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L v)

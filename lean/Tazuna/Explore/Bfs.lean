@@ -9,7 +9,7 @@ import Tazuna.Trace.Run
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -30,7 +30,7 @@ def IdV.le : IdV → IdV → Bool
 
 def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
-structure Tries (T : List TypeDecl) where
+structure Tries (T : TypeTable) where
   scope : ScopeV T Nat
   named : List Str
   spans : List Int
@@ -228,7 +228,7 @@ def leafPathsIn (path : List String) (p : Place) (decl : Option Nat) : (names : 
   | names, k, t :: ts, f => f t List.mem_cons_self (path ++ names.take 1) (p.item decl k) ++
     leafPathsIn path p decl names.tail (k + 1) ts fun t' h => f t' (List.mem_cons_of_mem _ h)
 
-def leafPaths (T : List TypeDecl) (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
+def leafPaths (T : TypeTable) (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
   | .int | .span => [(path, p, .int)]
   | .str => [(path, p, .string)]
   | .point .day => [(path, p, .date)]
@@ -244,7 +244,7 @@ def leafPaths (T : List TypeDecl) (path : List String) (p : Place) : Ty → List
   | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
 termination_by t => t.size T
 
-def fieldsOf (T : List TypeDecl) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
+def fieldsOf (T : TypeTable) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
   (roots.flatMap fun (p, t) =>
     (leafPaths T [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
 
@@ -264,7 +264,7 @@ def Instants.max : Instants → Instants → Instants
   | .many, .many => .many
 
 /-- How many instants a value of the type holds. -/
-def instants (T : List TypeDecl) : Ty → Instants
+def instants (T : TypeTable) : Ty → Instants
   | .point .ms => .one
   | .list t | .bag t => if instants T t == .zero then .zero else .many
   | .table k w => if (instants T k).add (instants T w) == .zero then .zero else .many
@@ -275,7 +275,7 @@ def instants (T : List TypeDecl) : Ty → Instants
 termination_by t => t.size T
 
 /-- How many instants values of the types hold together. -/
-def instantsSum (T : List TypeDecl) (ts : List Ty) : Instants := ts.foldr (fun t n => (instants T t).add n) .zero
+def instantsSum (T : TypeTable) (ts : List Ty) : Instants := ts.foldr (fun t n => (instants T t).add n) .zero
 
 def inputTys (v : ServiceV T) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
   v.commands.map (fun x =>
@@ -404,18 +404,37 @@ def Node.counterRen (n : Node v) : Nat → Nat := renameBelow (belowOf n.ctrs n.
 def Node.wireRen (n : Node v) : Nat → Nat :=
   renameBelow (belowOf (n.state.pending.map (·.id)) n.state.nextId) n.state.nextId
 
+/-- The node's key. The counters and wire ids below the fresh marks are sorted once here: the renamings close over
+the sorted arrays, where `n.counterRen` passed as a function would sort again at every counter it renames. -/
 def Node.key (n : Node v) : ErlangTerm :=
   let s := n.state
-  let σ := n.counterRen
-  let ω := n.wireRen
+  let cs := belowOf n.ctrs s.fresh
+  let ws := belowOf (s.pending.map (·.id)) s.nextId
+  let σ := renameBelow cs s.fresh
+  let ω := renameBelow ws s.nextId
   let δ := -s.now
-  .tuple [.int (belowOf n.ctrs s.fresh).size, .int (belowOf (s.pending.map (·.id)) s.nextId).size,
+  .tuple [.int cs.size, .int ws.size,
     Ty.canonBy σ δ v.data s.data,
     .list (s.machines.toSigma.map fun ⟨m, insts⟩ =>
       .list (insts.1.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
     .list (s.pending.map (pendingKey σ ω δ)),
     .list (n.shown.map (Ty.canonBy (T := T) σ δ .id)),
     .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]
+
+/-- The key with the renamings named, as the proofs read it. -/
+theorem Node.key_eq (n : Node v) : n.key =
+    let s := n.state
+    let σ := n.counterRen
+    let ω := n.wireRen
+    let δ := -s.now
+    .tuple [.int (belowOf n.ctrs s.fresh).size, .int (belowOf (s.pending.map (·.id)) s.nextId).size,
+      Ty.canonBy σ δ v.data s.data,
+      .list (s.machines.toSigma.map fun ⟨m, insts⟩ =>
+        .list (insts.1.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
+      .list (s.pending.map (pendingKey σ ω δ)),
+      .list (n.shown.map (Ty.canonBy (T := T) σ δ .id)),
+      .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))] :=
+  rfl
 
 def ErlangTerm.hash : ErlangTerm → UInt64
   | .int n => mixHash 1 (Hashable.hash n)

@@ -3,7 +3,7 @@ import Tazuna.Semantics.TyPredicates
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 variable {R : ValRen}
 
@@ -151,16 +151,18 @@ variable {K V : Ty}
 
 theorem tableInsert_rel (hK : K.comparable T = true) {t t' : (Ty.table K V).den T} {k k' : K.den T} {v v' : V.den T}
     (ht : Ty.relV R (.table K V) t t') (hk : Ty.relV R K k k') (hv : Ty.relV R V v v') :
-    Ty.relV R (.table K V) (Builtin.tableInsert k v t) (Builtin.tableInsert k' v' t') := by
-  refine Ty.relWith_table.2 (show Multi _ ((Builtin.tableRemove k t).1 ++ [(k, v)]) ((Builtin.tableRemove k' t').1 ++ [(k', v')]) from ?_)
+    Ty.relV R (.table K V) (Builtin.tableInsert (Ty.eqV T K) (Ty.eqV_eq K) k v t)
+      (Builtin.tableInsert (Ty.eqV T K) (Ty.eqV_eq K) k' v' t') := by
+  refine Ty.relWith_table.2 (show Multi _ ((Builtin.tableRemove (Ty.eqV T K) k t).1 ++ [(k, v)])
+    ((Builtin.tableRemove (Ty.eqV T K) k' t').1 ++ [(k', v')]) from ?_)
   refine Multi.append (Multi.filter (fun a b hab => ?_) (Ty.relWith_table.1 ht)) (Multi.cons ⟨hk, hv⟩ Multi.nil)
-  simp only [Builtin.sameKey, Ty.relV_deq hK hk hab.1, Ty.relV_deq hK hab.1 hk]
+  simp only [Builtin.sameKey, Ty.eqV_eq, Ty.relV_deq hK hk hab.1, Ty.relV_deq hK hab.1 hk]
 
 theorem tableRemove_rel (hK : K.comparable T = true) {t t' : (Ty.table K V).den T} {k k' : K.den T}
     (ht : Ty.relV R (.table K V) t t') (hk : Ty.relV R K k k') :
-    Ty.relV R (.table K V) (Builtin.tableRemove k t) (Builtin.tableRemove k' t') :=
+    Ty.relV R (.table K V) (Builtin.tableRemove (Ty.eqV T K) k t) (Builtin.tableRemove (Ty.eqV T K) k' t') :=
   Ty.relWith_table.2 (Multi.filter (fun a b hab => by
-    simp only [Builtin.sameKey, Ty.relV_deq hK hk hab.1, Ty.relV_deq hK hab.1 hk]) (Ty.relWith_table.1 ht))
+    simp only [Builtin.sameKey, Ty.eqV_eq, Ty.relV_deq hK hk hab.1, Ty.relV_deq hK hab.1 hk]) (Ty.relWith_table.1 ht))
 
 theorem lookup_rel (hK : K.comparable T = true) {t t' : (Ty.table K V).den T} {k k' : K.den T}
     (ht : Ty.relV R (.table K V) t t') (hk : Ty.relV R K k k') :
@@ -790,7 +792,7 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 variable {R : ValRen}
 

@@ -2,7 +2,7 @@ import Tazuna.Smt.PendingEntry
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -40,7 +40,7 @@ def StepEnv.of (L : Layout) (v : ServiceV T) : Except EncodeGap (StepEnv L v) :=
   | _, _, _, _, none => .error (lacks (layoutTable v) (pendingEntry T))
 
 /-- `StepEnv.of` with the service's layout table `lt` built once. -/
-def StepEnv.ofIn (L : Layout) (v : ServiceV T) (lt : List TypeDecl) (h : lt = layoutTable v) :
+def StepEnv.ofIn (L : Layout) (v : ServiceV T) (lt : TypeTable) (h : lt = layoutTable v) :
     Except EncodeGap (StepEnv L v) :=
   match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
     hT : collD L lt (pendingTable T) [.dsl .fresh [], pendingEntry T], hdflt : requestDefault L T v.event,
@@ -54,7 +54,7 @@ def StepEnv.ofIn (L : Layout) (v : ServiceV T) (lt : List TypeDecl) (h : lt = la
   | _, _, _, none, _ => .error (lacks T (.dsl .request [v.event]))
   | _, _, _, _, none => .error (lacks lt (pendingEntry T))
 
-theorem StepEnv.ofIn_eq (L : Layout) (v : ServiceV T) {lt : List TypeDecl} (h : lt = layoutTable v) :
+theorem StepEnv.ofIn_eq (L : Layout) (v : ServiceV T) {lt : TypeTable} (h : lt = layoutTable v) :
     StepEnv.ofIn L v lt h = StepEnv.of L v := by
   subst h; rfl
 

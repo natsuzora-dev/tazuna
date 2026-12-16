@@ -7,7 +7,7 @@ canonical order. -/
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 theorem Ty.holdsFns_false {ts : List Ty} : Ty.holdsFns T ts = false ↔ ∀ t ∈ ts, Ty.holdsFn T t = false := by
   induction ts with
@@ -27,10 +27,10 @@ theorem Ty.holdsFn_adt_false {i : Nat} {args : List Ty} :
   rw [Ty.holdsFn_adt]; exact TyAlg.foldAlts_any (fun _ => rfl) _
 
 /-- In a checked table every declared type's variants are told apart, whatever its index and arguments. -/
-theorem TableOk.altsOk_at (hT : TableOk T) (i : Nat) (args : List Ty) :
-    Ty.altsOk (labelIn T) i (TypeDecl.altsAt T i args) = true := by
-  cases hd : T[i]? with
-  | some d => rw [hT.altsAt hd]; exact hT.altsOk hd args
+theorem TableOk.altsOk_at (hT : TableOk T.toList) (i : Nat) (args : List Ty) :
+    Ty.altsOk (labelIn T.toList) i (TypeDecl.altsAt T i args) = true := by
+  cases hd : T.toList[i]? with
+  | some d => rw [hT.altsAt (by rw [← Array.getElem?_toList]; exact hd)]; exact hT.altsOk hd args
   | none =>
     have hi : i ≠ PreludeTy.nil.index := by
       rintro rfl; rw [show PreludeTy.nil.index = 0 from rfl, hT.nil] at hd; cases hd
@@ -38,24 +38,24 @@ theorem TableOk.altsOk_at (hT : TableOk T) (i : Nat) (args : List Ty) :
 
 /-- In a checked table a field of a declared type applied at its arity to ground arguments is ground and names
 declarations at their arity. -/
-theorem TableOk.alts_ground (hT : TableOk T) {i : Nat} {args : List Ty} (hd : Ty.declOk T (.adt i args) = true)
+theorem TableOk.alts_ground (hT : TableOk T.toList) {i : Nat} {args : List Ty} (hd : Ty.declOk T.toList (.adt i args) = true)
     (hp : Ty.paramsBelow 0 (.adt i args) = true) :
-    ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.paramsBelow 0 = true ∧ u.declOk T = true := by
+    ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.paramsBelow 0 = true ∧ u.declOk T.toList = true := by
   obtain ⟨⟨d, hdi, hl⟩, ha⟩ := Ty.declOk_adt.1 hd
   have hp' : ∀ a ∈ args, Ty.paramsBelow 0 a = true := Ty.paramsBelows_iff.1 (by simpa [Ty.paramsBelow] using hp)
-  rw [hT.altsAt hdi]
+  rw [hT.altsAt (by rw [← Array.getElem?_toList]; exact hdi)]
   intro a hm u hu
   obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
   exact ⟨Ty.paramsBelow_inst hp' _ (hl ▸ hT.paramsOk i d hdi v hv f hf),
     Ty.declOk_inst ha _ (hT.declFields i d hdi v hv f hf)⟩
 
 section
-variable (hT : TableOk T)
+variable (hT : TableOk T.toList)
 include hT
 
 /-- A ground structure-free type that holds no function has an SMT sort. -/
 theorem Ty.sorted_of_ground : (t : Ty) → t.isStructureFree T = true → t.holdsFn T = false → t.paramsBelow 0 = true →
-    t.declOk T = true → t.sorted T = true
+    t.declOk T.toList = true → t.sorted T = true
   | .int, _, _, _, _ | .str, _, _, _, _ | .bool, _, _, _, _ | .point _, _, _, _, _ | .id, _, _, _, _
   | .span, _, _, _, _ => by simp [Ty.sorted]
   | .param _, _, _, hp, _ => by simp [Ty.paramsBelow] at hp
@@ -92,7 +92,7 @@ theorem Ty.sorted_of_ground : (t : Ty) → t.isStructureFree T = true → t.hold
 termination_by t => t.size T
 
 theorem Ty.embeddable_of_ground {t : Ty} (hs : t.isStructureFree T = true) (hf : t.holdsFn T = false)
-    (hp : t.paramsBelow 0 = true) (hd : t.declOk T = true) : t.embeddable T = true :=
+    (hp : t.paramsBelow 0 = true) (hd : t.declOk T.toList = true) : t.embeddable T = true :=
   embeddable_of_sorted t (Ty.sorted_of_ground hT t hs hf hp hd) hs
 
 end
@@ -119,8 +119,8 @@ theorem Ty.isStructureFree_of_isPlain : (t : Ty) → t.isPlain T = true → t.is
       Ty.holdsFn_adt_false.2 fun a ha t ht => (Ty.isStructureFree_of_isPlain t (h a ha t ht)).2⟩
 termination_by t => t.size T
 
-theorem Ty.embeddable_of_isPlain (hT : TableOk T) {t : Ty} (hw : t.isPlain T = true) (hp : t.paramsBelow 0 = true)
-    (hd : t.declOk T = true) : t.embeddable T = true :=
+theorem Ty.embeddable_of_isPlain (hT : TableOk T.toList) {t : Ty} (hw : t.isPlain T = true) (hp : t.paramsBelow 0 = true)
+    (hd : t.declOk T.toList = true) : t.embeddable T = true :=
   Ty.embeddable_of_ground hT (Ty.isStructureFree_of_isPlain t hw).1 (Ty.isStructureFree_of_isPlain t hw).2 hp hd
 
 theorem Ty.atoms_of_altsOk {L : String → Bool} {i : Nat} {vs : List (Alt Ty)} (h : Ty.altsOk L i vs = true) :
@@ -128,7 +128,7 @@ theorem Ty.atoms_of_altsOk {L : String → Bool} {i : Nat} {vs : List (Alt Ty)} 
   simp only [Ty.altsOk, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.1.2
 
 /-- In a checked table a plain type has the canonical order. -/
-theorem Ty.ordered_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true → t.ordered T = true
+theorem Ty.ordered_of_isPlain (hT : TableOk T.toList) : (t : Ty) → t.isPlain T = true → t.ordered T = true
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ | .param _, _ => by simp [Ty.ordered]
   | .fn .., h | .dsl .., h => by simp [Ty.isPlain] at h
   | .list t, h => by rw [Ty.isPlain] at h; rw [Ty.ordered]; exact Ty.ordered_of_isPlain hT t h
@@ -153,8 +153,8 @@ theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?
   simp [Alt.keys?, hk]
 
 /-- In a checked table a ground plain type that names declarations at their arity has a wire form. -/
-theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true → t.paramsBelow 0 = true →
-    t.declOk T = true → t.encodes T = true
+theorem Ty.encodes_of_isPlain (hT : TableOk T.toList) : (t : Ty) → t.isPlain T = true → t.paramsBelow 0 = true →
+    t.declOk T.toList = true → t.encodes T = true
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ => by
     simp [Ty.encodes]
   | .param _, _, hp, _ => by simp [Ty.paramsBelow] at hp

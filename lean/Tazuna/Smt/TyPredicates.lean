@@ -2,13 +2,13 @@ import Tazuna.Semantics.TyPredicates
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 mutual
-def Ty.sortable (T : List TypeDecl) : Ty → Bool
+def Ty.sortable (T : TypeTable) : Ty → Bool
   | .fn ps r => Ty.sortables T ps && Ty.sortable T r
   | t => t.sorted T
-def Ty.sortables (T : List TypeDecl) : List Ty → Bool
+def Ty.sortables (T : TypeTable) : List Ty → Bool
   | [] => true
   | t :: ts => Ty.sortable T t && Ty.sortables T ts
 end
@@ -16,14 +16,14 @@ end
 /-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
 can hold the same items in another order), no list (whose free slots can sit anywhere and hold anything) and nothing
 without a term. -/
-def Ty.eqable (T : List TypeDecl) : Ty → Bool
+def Ty.eqable (T : TypeTable) : Ty → Bool
   | .int | .str | .point _ | .id | .dsl .fresh _ | .span | .bool => true
   | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.eqable T t
   | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.eqable T t
   | .list _ | .fn .. | .param _ | .bag _ | .table .. | .dsl _ _ => false
 termination_by t => t.size T
 
-def Ty.eqables (T : List TypeDecl) (ts : List Ty) : Bool := ts.all (Ty.eqable T)
+def Ty.eqables (T : TypeTable) (ts : List Ty) : Bool := ts.all (Ty.eqable T)
 
 @[simp] theorem Ty.eqable_tuple {ts : List Ty} : Ty.eqable T (.tuple ts) = Ty.eqables T ts := by
   rw [Ty.eqable]; simp [Ty.eqables]

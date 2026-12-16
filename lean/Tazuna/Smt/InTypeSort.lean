@@ -2,7 +2,7 @@ import Tazuna.Smt.Wf
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -597,15 +597,15 @@ theorem inTypeSort_int {t : Ty} {n : Int} (h : Sorted L T t (.int n)) : InTypeSo
 Pushing a declaration changes only the datatype of a type that names it (`datatype?_push`), so a value in the sort of a
 type within the table before the push is in it after (`inSort_push`). -/
 
-theorem datatype?_push (d : TypeDecl) {t : Ty} (h : t.within T.length = true) (n : Nat) :
-    L.datatype? (T ++ [d]) (t, n) = L.datatype? T (t, n) := by
+theorem datatype?_push (d : TypeDecl) {t : Ty} (h : t.within T.size = true) (n : Nat) :
+    L.datatype? (T.push d) (t, n) = L.datatype? T (t, n) := by
   cases t with
   | adt i a => simp only [Layout.datatype?, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
   | dsl k args => cases k <;> (try rcases args with _ | ⟨e, _ | _⟩) <;> rfl
   | _ => rfl
 
 theorem datatype?_pull (d : TypeDecl) (t : Ty) (n : Nat) :
-    (L.datatype? (T ++ [d]) (t, n)).isSome = true → (L.datatype? T (t, n)).isSome = true := by
+    (L.datatype? (T.push d) (t, n)).isSome = true → (L.datatype? T (t, n)).isSome = true := by
   cases t with
   | adt i a =>
     rcases TypeDecl.altsAt_pull (T := T) d i a with e | e
@@ -614,10 +614,10 @@ theorem datatype?_pull (d : TypeDecl) (t : Ty) (n : Nat) :
   | dsl k args => cases k <;> (try rcases args with _ | ⟨e, _ | _⟩) <;> exact id
   | _ => exact id
 
-theorem datatypes?_pull (d : TypeDecl) {dts' : List Datatype} (h : L.datatypes? (T ++ [d]) = some dts') :
+theorem datatypes?_pull (d : TypeDecl) {dts' : List Datatype} (h : L.datatypes? (T.push d) = some dts') :
     ∃ dts, L.datatypes? T = some dts := by
-  have hall := mapM_isSome (L.datatype? (T ++ [d])) L.types
-  rw [show L.types.mapM (L.datatype? (T ++ [d])) = L.datatypes? (T ++ [d]) from rfl, h] at hall
+  have hall := mapM_isSome (L.datatype? (T.push d)) L.types
+  rw [show L.types.mapM (L.datatype? (T.push d)) = L.datatypes? (T.push d) from rfl, h] at hall
   have hs : (L.datatypes? T).isSome = true := by
     rw [show L.datatypes? T = L.types.mapM (L.datatype? T) from rfl, mapM_isSome, List.all_eq_true]
     intro x hx
@@ -649,7 +649,7 @@ theorem inSort_dt_congr {dts' : List Datatype} {i : Nat} {D : Datatype} (hD : dt
   | _ => simp [Val.InSort] at h
 
 theorem find_datatype_push (d : TypeDecl) {dts' : List Datatype} (hd : L.datatypes? T = some dts)
-    (hd' : L.datatypes? (T ++ [d]) = some dts') {t : Ty} (hw : t.within T.length = true) {i n : Nat}
+    (hd' : L.datatypes? (T.push d) = some dts') {t : Ty} (hw : t.within T.size = true) {i n : Nat}
     (hf : L.find? t = some (i, n)) : ∃ D, L.datatype? T (t, n) = some D ∧ dts[i]? = some D ∧ dts'[i]? = some D := by
   obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
   obtain ⟨D', hD1', hD2'⟩ := find_datatype hd' hf
@@ -662,7 +662,7 @@ theorem mem_mapM_sort {ts : List Ty} {ss : List SmtSort} (h : ts.mapM L.sort? = 
   forall2_mem_right (mapM_forall2 h) s hs
 
 theorem inSort_push (d : TypeDecl) {dts' : List Datatype} (hd : L.datatypes? T = some dts)
-    (hd' : L.datatypes? (T ++ [d]) = some dts') : (t : Ty) → t.within T.length = true → t.isStructureFree T = true →
+    (hd' : L.datatypes? (T.push d) = some dts') : (t : Ty) → t.within T.size = true → t.isStructureFree T = true →
     (σ : SmtSort) → L.sort? t = some σ → (w : Val) → Val.InSort dts σ w → Val.InSort dts' σ w
   | .int, _, _, σ, hs, _, h | .point _, _, _, σ, hs, _, h | .span, _, _, σ, hs, _, h
   | .bool, _, _, σ, hs, _, h | .str, _, _, σ, hs, _, h => by
@@ -700,13 +700,13 @@ theorem inSort_push (d : TypeDecl) {dts' : List Datatype} (hd : L.datatypes? T =
         (Ty.isStructureFree_adt_iff.1 hx v hv t ht) s hst w hin
   | .bag t, hw, hx, σ, hs, _, h | .list t, hw, hx, σ, hs, _, h => by
     obtain ⟨e, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-    have hdt := fun (T' : List TypeDecl) (dts : List Datatype) (hd : L.datatypes? T' = some dts) =>
+    have hdt := fun (T' : TypeTable) (dts : List Datatype) (hd : L.datatypes? T' = some dts) =>
       coll_dts (T := T') (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := hdt T dts hd
-    obtain ⟨dt', m', ss', hft', hss', hD', hT'⟩ := hdt (T ++ [d]) dts' hd'
+    obtain ⟨dt', m', ss', hft', hss', hD', hT'⟩ := hdt (T.push d) dts' hd'
     rw [hft] at hft'; cases hft'; rw [hss] at hss'; cases hss'
     refine inSort_dt_congr hD hD' (fun k fs hk s hs w hin => ?_) h
     cases k <;> simp at hk; subst hk
@@ -720,13 +720,13 @@ theorem inSort_push (d : TypeDecl) {dts' : List Datatype} (hd : L.datatypes? T =
       exact inSort_push d hd hd' u (by simpa using hw) (by simpa using hx) s hsu w hin
   | .table k v, hw, hx, σ, hs, _, h => by
     obtain ⟨e, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-    have hdt := fun (T' : List TypeDecl) (dts : List Datatype) (hd : L.datatypes? T' = some dts) =>
+    have hdt := fun (T' : TypeTable) (dts : List Datatype) (hd : L.datatypes? T' = some dts) =>
       coll_dts (T := T') (item := [k, v]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := hdt T dts hd
-    obtain ⟨dt', m', ss', hft', hss', hD', hT'⟩ := hdt (T ++ [d]) dts' hd'
+    obtain ⟨dt', m', ss', hft', hss', hD', hT'⟩ := hdt (T.push d) dts' hd'
     rw [hft] at hft'; cases hft'; rw [hss] at hss'; cases hss'
     have hw' := Ty.within_table.1 hw
     simp only [Ty.isStructureFree_table, Bool.and_eq_true] at hx
@@ -748,9 +748,9 @@ theorem inSort_push (d : TypeDecl) {dts' : List Datatype} (hd : L.datatypes? T =
     simp [Layout.datatype?] at hD1
 termination_by t => t.size T
 
-/-- `InTypeSort` of a type within `T` holds under `T ++ [d]`. -/
-theorem inTypeSort_push (d : TypeDecl) {t : Ty} (hw : t.within T.length = true) {w : Val}
-    (h : InTypeSort (T := T) L t w) : InTypeSort (T := T ++ [d]) L t w := by
+/-- `InTypeSort` of a type within `T` holds under `T.push d`. -/
+theorem inTypeSort_push (d : TypeDecl) {t : Ty} (hw : t.within T.size = true) {w : Val}
+    (h : InTypeSort (T := T) L t w) : InTypeSort (T := T.push d) L t w := by
   intro hx dts' σ hd' hs
   obtain ⟨dts, hd⟩ := datatypes?_pull d hd'
   have hx' : t.isStructureFree T = true := Ty.isStructureFree_pull (d := d) t hx

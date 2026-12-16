@@ -2,7 +2,7 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 def sitesOf (sites : List (AnySite T)) (t : Ty) : List ((Γ : List Ty) × StructureFreeSite T Γ t) :=
   byName (·.2.site.digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
@@ -62,7 +62,7 @@ def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : Lis
   | _, .command, _ => .command
   | _, .query ⟨_, s⟩, env => .query (s.fn env)
 
-structure ExternalShape (T : List TypeDecl) (e : Ty) where
+structure ExternalShape (T : TypeTable) (e : Ty) where
   external : String
   handle : HandleName
   payload : Ty
@@ -97,7 +97,7 @@ abbrev ExternalShape.ensuresΓ {e : Ty} (sh : ExternalShape T e) : List Ty := sh
 
 def ExternalShape.fields {e : Ty} (sh : ExternalShape T e) : List Ty := [sh.payload, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
 
-structure PendingShape (T : List TypeDecl) (e : Ty) extends ExternalShape T e where
+structure PendingShape (T : TypeTable) (e : Ty) extends ExternalShape T e where
   ks : List Ty
   requester : RequesterShape ks
   hks : (Ty.tuple ks).isStructureFree T = true
@@ -224,12 +224,12 @@ def pendingDeclOf {e : Ty} (name : String) (shs : List (PendingShape T e)) : Typ
 service after the spec's declarations, as rustc declares each closure's type: no spec names it. -/
 def pendingDecl {O N : Type} (v : ServiceIn T O N) : TypeDecl := pendingDeclOf v.name (shapes v)
 
-/-- The type of a service's pending entries: the declaration at index `T.length`, the service's `pendingDecl` in the
-table its layout reads (`T ++ [pendingDecl v]`). Its meaning is read there; the semantics reads the entries' variants
+/-- The type of a service's pending entries: the declaration at index `T.size`, the service's `pendingDecl` in the
+table its layout reads (`T.push (pendingDecl v)`). Its meaning is read there; the semantics reads the entries' variants
 as `Ty.alts T ((shapes v).map PendingShape.alt)` (`pendingOf`). -/
-def pendingEntry (T : List TypeDecl) : Ty := .adt T.length []
+def pendingEntry (T : TypeTable) : Ty := .adt T.size []
 
-def pendingTable (T : List TypeDecl) : Ty := .table (.dsl .fresh []) (pendingEntry T)
+def pendingTable (T : TypeTable) : Ty := .table (.dsl .fresh []) (pendingEntry T)
 
 /-- The types the service's pending entries hold: each request shape's fields. -/
 def pendingTys {O N : Type} (v : ServiceIn T O N) : List Ty := (shapes v).flatMap PendingShape.fields

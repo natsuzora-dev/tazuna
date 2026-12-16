@@ -5,7 +5,7 @@ import Tazuna.Semantics.Settle
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 variable {R : ValRen}
 

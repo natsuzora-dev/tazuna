@@ -4,7 +4,7 @@ import Tazuna.Ir.ExprWithin
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 section
 variable (Q : Ty → Prop)
@@ -207,9 +207,10 @@ theorem Pats.tysIn_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) →
     exact Dens.tysIn_append a b (Pat.tysIn_match p x ha h.1) (Pats.tysIn_match ps xs hb h.2)
 end
 
-theorem tysIn_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : TysIn Q k key)
+theorem tysIn_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T)
+    (hk : TysIn Q k key)
     (hv : TysIn Q v val) (ht : ∀ e ∈ Ty.entries t, TysIn Q k e.1 ∧ TysIn Q v e.2) :
-    ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), TysIn Q k e.1 ∧ TysIn Q v e.2 := by
+    ∀ e ∈ Ty.entries (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t), TysIn Q k e.1 ∧ TysIn Q v e.2 := by
   intro e he
   simp only [Ty.entries, Builtin.tableInsert, Builtin.tableRemove, List.mem_append, List.mem_filter,
     List.mem_singleton] at he
@@ -633,10 +634,10 @@ theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect T α) 
 function they write captures is within its type table, which starts with the prelude: so a line can name each declared
 type the engine meets. -/
 structure Program.TysWithin {r : Ty} (p : Program T r) : Prop where
-  prelude : PreludeIn T.length
-  nodes : ArgsWithin T.length (p.defs.collect tysC)
-  args : ArgsWithin T.length (p.defs.collect primArgsC)
-  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.length = true
+  prelude : PreludeIn T.size
+  nodes : ArgsWithin T.size (p.defs.collect tysC)
+  args : ArgsWithin T.size (p.defs.collect primArgsC)
+  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.size = true
 
 theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
   prelude := p.preludeIn

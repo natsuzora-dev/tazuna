@@ -3,7 +3,7 @@ import Tazuna.Smt.Fits
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -143,7 +143,7 @@ theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) {t0 : 
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den T × w.den T)} (hS : SlotsDen M S sv)
     (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den T) (val : w.den T) (kt : Term (L.sort k))
     (vt : Term (L.sort w)) (hkt : RelV L k key (kt.denote M)) :
-    Holds M (putSlots eq S kt vt).2 ↔ (Builtin.tableInsert key val t0).1.length ≤ sv.length := by
+    Holds M (putSlots eq S kt vt).2 ↔ (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t0).1.length ≤ sv.length := by
   have ha := keep_aligned hk key kt hkt hS hh
   obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
   have hl' : sv'.length = sv.length := by simpa using congrArg List.length hsnd
@@ -151,8 +151,8 @@ theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) {t0 : 
   simp only [putSlots]
   rw [hins, ← holds2_length hh', hl']
   have hlen : (ys.filter fun e => !(k.deq T key e.1 || k.deq T e.1 key)).length =
-      (Builtin.tableRemove key t0).1.length := (hperm.filter _).length_eq
-  simp only [Builtin.tableInsert, List.length_append, List.length_singleton]
+      (Builtin.tableRemove (Ty.deq T k) key t0).1.length := (hperm.filter _).length_eq
+  simp only [Builtin.tableInsert, Ty.eqV_eq, List.length_append, List.length_singleton]
   rw [← hlen]
   omega
 
@@ -162,7 +162,7 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) (d
     {pairs : List ((Ty.tuple [k, w]).den T)} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
     {t0 : (Ty.table k w).den T} → {S : List (Slot [L.sort k, L.sort w])} → {sv : List (Bool × List Val)} → {ys : List (k.den T × w.den T)} →
     SlotsDen M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 → Holds2 (ETab L k w) ys sv →
-    (Holds M (putFrom eq d dt dp S P).2 ↔ insertsFit sv.length pairs t0)
+    (Holds M (putFrom eq d dt dp S P).2 ↔ insertsFit (Ty.eqV T k) (Ty.eqV_eq k) sv.length pairs t0)
   | [], [], _, pairs, hpr, t0, S, sv, ys, hS, hw, hp, hh => by
     have : pairs = [] := by cases pairs <;> simp_all [Holds2, occupied, Forall2]
     subst this
@@ -178,7 +178,7 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) (d
         (Holds M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S).length [L.sort k, L.sort w] (slotsTerm d dt (iteSlots f (putSlots eq S
             (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S))) P).2 ↔
-          insertsFit sv.length pairs' t1) := by
+          insertsFit (Ty.eqV T k) (Ty.eqV_eq k) sv.length pairs' t1) := by
       intro sv1 ys1 t1 hS1 hl1 hw1 hp1 hh1 pairs' hpr'
       have hlen := slotsDen_length hS1
       have hS1' := slotsOf_den d dt [L.sort k, L.sort w] _ sv1 (slotsTerm_den d dt hS1) hw1
@@ -674,7 +674,7 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok T 
     rw [putFrom_exact heq d dt dp ⟨m, hdp⟩ hP hlh (t0 := Builtin.tableEmpty) (empty_den dx n)
       (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, SlotItems.length_denotes]; rfl)
       (ys := []) (List.Perm.refl _) (by simp [Holds2, occupied_empty, Forall2]), List.length_replicate]
-    show _ ↔ insertsFit (L.count (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs _
+    show _ ↔ insertsFit _ _ (L.count (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs _
     rw [collD_count h1]
   case externalCommand =>
     simp only [primCode] at h; cases h

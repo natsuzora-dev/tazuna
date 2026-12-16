@@ -15,7 +15,7 @@ means the script has no model. -/
 
 namespace Tazuna.Cli
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Smt
 
@@ -137,7 +137,7 @@ abbrev StepShown : Option FaultTarget → Type
 
 /-- What a model of a deadline's target question shows: the step's counterexample, the trigger whose due time the
 step lets go where it is waiting, and the parts it breaks. -/
-abbrev DeadlineShown (T : List TypeDecl) : Type := LineOf.Cex T × Option Trace.CanonicalWire × List DeadlineV.Part
+abbrev DeadlineShown (T : TypeTable) : Type := LineOf.Cex T × Option Trace.CanonicalWire × List DeadlineV.Part
 
 /-- Whether prove asks a solver the question: not one about a target whose goal is false, which is unsat as asked. -/
 def solverAsks {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) :
@@ -441,7 +441,7 @@ end
 
 end
 
-structure Answered (T : List Ir.TypeDecl) where
+structure Answered (T : Ir.TypeTable) where
   {c : CheckedSpec T}
   sv : CheckedService c
   o : Only

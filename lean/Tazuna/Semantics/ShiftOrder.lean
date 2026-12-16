@@ -2,7 +2,7 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 namespace ErlangTerm
 
@@ -134,7 +134,7 @@ section
 variable {R : ValRen}
 attribute [local instance] lexOrd
 
-def ErlRel (T : List TypeDecl) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
+def ErlRel (T : TypeTable) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
   ∃ a a' : t.den0 T, Ty.rel0 R t a a' ∧ e = t.erl a ∧ e' = t.erl a'
 
 /-- The Erlang term of a value of variants (`Ty.erl` of a declared type, read on its variants). -/
@@ -163,7 +163,7 @@ theorem cmps_mapMem_shift : {ts : List Ty} →
       ErlangTerm.cmps (Dens.mapMem ts x' fun t _ z => Ty.erl t z) (Dens.mapMem ts y' fun t _ z => Ty.erl t z)
   | [], _, _, (), (), (), (), _, _ => rfl
   | _ :: _, _, h, (_, _), (_, _), (_, _), (_, _), ⟨hx, hxs⟩, ⟨hy, hys⟩ => by
-    simp only [Dens.mapMem, ErlangTerm.cmps]
+    simp only [Dens.mapMem_cons, ErlangTerm.cmps]
     rw [h _ _ _ _ _ _ hx hy, cmps_mapMem_shift (fun t' m => h t' (List.mem_cons_of_mem _ m)) hxs hys]
 
 /-- Values of variants related pairwise compare alike, given that related fields do. -/

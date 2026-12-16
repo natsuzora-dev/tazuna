@@ -5,7 +5,7 @@ namespace Tazuna.Ir.Elab
 open Surface (SurfaceTy)
 
 section
-variable (T : List TypeDecl)
+variable (T : TypeTable)
 
 mutual
 def WfTy (V : String → Prop) (holes : Bool) : SurfaceTy → Prop
@@ -21,7 +21,7 @@ end
 
 end
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 theorem wfTys_iff {V : String → Prop} {holes : Bool} : (ts : List SurfaceTy) →
     WfTys T V holes ts ↔ ∀ t ∈ ts, WfTy T V holes t
@@ -164,7 +164,7 @@ theorem conArity_opaque {n : String} (hb : builtinName n = false) {m : Nat}
   | none => rw [ho] at h; cases h
   | some o => rw [ho] at h; exact h
 
-theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) :
+theorem conArity_decl (hT : TableOk T.toList) {i : Nat} {d : TypeDecl} (hd : T.decls[i]? = some d) :
     conArity T d.name = some d.params.length := by
   obtain ⟨hi, hb, ho⟩ := hT.name_decl hd
   have hfind : opaqueTypes.find? (·.qualified == d.name) = none := by
@@ -177,11 +177,12 @@ theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = so
       simp [opaqueTy?, h, ht] at this
   simp only [builtinName, Bool.or_eq_false_iff] at hb
   simp only [conArity, hb.1.1.1, hb.1.1.2, hb.1.2, hb.2, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hfind]
-  rw [List.find?_eq_bind_findIdx?_getElem?]
-  simp only [typeIndex] at hi
+  rw [← Array.find?_toList, List.find?_eq_bind_findIdx?_getElem?]
+  simp only [typeIndex, TypeTable.findIdx?_decls] at hi
   simp [hi, hd]
 
-theorem conArity_nil (hT : TableOk T) : conArity T "Nil" = some 0 := conArity_decl hT hT.nil
+theorem conArity_nil (hT : TableOk T.toList) : conArity T "Nil" = some 0 :=
+  conArity_decl hT (by rw [← Array.getElem?_toList]; exact hT.nil)
 
 theorem opaque_dsl_arity : Dsl.all.all (fun k => k.kept ||
     (opaqueTypes.find? (·.qualified == DslModule.tazuna.name ++ "." ++ k.name)).map (·.params.length) ==
@@ -238,7 +239,8 @@ theorem toTy_ok (hV : ∀ n, V n → ∃ u, σ.lookup n = some u) : (s : Surface
       exact ⟨t, by simp [bind, Except.bind, conTy, hop, pure, Except.pure]⟩
     · rename_i ho
       obtain ⟨d, hd, hdl⟩ := Option.map_eq_some_iff.1 ha'
-      obtain ⟨i, hi, hdi⟩ := index_of_find hd
+      obtain ⟨i, hi, hdi⟩ := index_of_find (by rw [Array.find?_toList]; exact hd)
+      rw [Array.getElem?_toList] at hdi; rw [← TypeTable.findIdx?_decls] at hi
       have hop : opaqueTy? n us = none := by simp [opaqueTy?, ho]
       have hb : builtinName n = false := by simp [builtinName, hInt, hStr, hBool, hList]
       exact ⟨.adt i us, by

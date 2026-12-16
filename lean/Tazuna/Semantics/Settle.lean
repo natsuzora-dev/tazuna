@@ -2,7 +2,7 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 variable {v : ServiceV T}
 

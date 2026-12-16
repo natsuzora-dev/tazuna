@@ -2,7 +2,7 @@ import Tazuna.Smt.EncodeRelThm
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -695,7 +695,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok T
       have : p.2 ∈ sv.map (·.2) := hsnd ▸ List.mem_map_of_mem hp'
       obtain ⟨q, hq, e⟩ := List.mem_map.1 this
       rw [← e]; exact hw q hq
-    exact table_mk h1 hS' hl' hw' (hperm.filter _) hh'
+    exact table_mk h1 hS' hl' hw' (hperm.filter _) (by simpa only [Builtin.sameKey, Ty.eqV_eq] using hh')
   case tableInsert =>
     simp only [primCode] at h; cases h
     intro ⟨x, key, val, ()⟩ ⟨b, sk, sv0, ()⟩ ⟨hb, hk, hv, _⟩ r c hr hc

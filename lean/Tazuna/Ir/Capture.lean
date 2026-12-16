@@ -2,7 +2,7 @@ import Tazuna.Ir.ExprWithin
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 section
 variable {L : Type} {G : List Ty}

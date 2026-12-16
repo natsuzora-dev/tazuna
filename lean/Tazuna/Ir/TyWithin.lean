@@ -262,18 +262,6 @@ theorem TypeDecl.wired_of_prefix {T : List TypeDecl} (h : prelude <+: T) : TypeD
   obtain ⟨R, rfl⟩ := h
   simp [wired]
 
-/-- The `i`-th declaration of `wired T` (`wiredGet_eq`), read without building it. -/
-def TypeDecl.wiredGet (T : List TypeDecl) (i : Nat) : Option TypeDecl :=
-  if i < prelude.length then prelude[i]? else T[i]?
-
-theorem TypeDecl.wiredGet_eq (T : List TypeDecl) (i : Nat) : TypeDecl.wiredGet T i = (TypeDecl.wired T)[i]? := by
-  unfold wiredGet wired
-  split
-  · rename_i h; exact (List.getElem?_append_left h).symm
-  · rename_i h
-    rw [List.getElem?_append_right (Nat.le_of_not_lt h), List.getElem?_drop]
-    congr 1; omega
-
 theorem TypeDecl.wired_lt {T : List TypeDecl} {i : Nat} (hi : i < prelude.length) : (TypeDecl.wired T)[i]? = prelude[i]? :=
   List.getElem?_append_left hi
 
@@ -314,13 +302,9 @@ theorem noParams_iff : {ts : List Ty} → noParams ts = true ↔ ∀ t ∈ ts, t
 
 end Ty
 
-/-- Whether no field of the declaration names a parameter: its meaning reads no argument. -/
+/-- Whether no field of the declaration names a parameter: its variants are the same at every argument
+(`instss_noParam`), so a run reads them without instantiating. -/
 def TypeDecl.noParam (d : TypeDecl) : Bool := d.variants.all fun v => v.fields.all (·.ty.noParam)
-
-/-- A declaration's variants at `args`, as `alts`, but the declaration's own when it names no parameter: a run reads a
-declared type's variants at every value it walks, and most declarations have no parameters. -/
-def TypeDecl.altsRun (d : TypeDecl) (args : List Ty) : List (Alt Ty) :=
-  if d.noParam then d.variants else d.alts args
 
 theorem TypeDecl.instss_noParam {vs : List (Alt Ty)} (args : List Ty)
     (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.noParam = true) : Ty.instss args vs = vs := by
@@ -339,22 +323,14 @@ theorem TypeDecl.instss_noParam {vs : List (Alt Ty)} (args : List Ty)
           ihf fun g hg => hf g (List.mem_cons_of_mem _ hg)]
     simp only [Ty.instss, hfs, ih fun w hw => h w (List.mem_cons_of_mem _ hw)]
 
-theorem TypeDecl.altsRun_eq (d : TypeDecl) (args : List Ty) : d.altsRun args = d.alts args := by
-  unfold altsRun
-  split
-  · rename_i h
-    exact (instss_noParam args (by simpa [TypeDecl.noParam] using h)).symm
-  · rfl
-
 /-- The variants of the declaration `o` read at index `i` at the arguments `args`: one that names a declaration at or
 after `i` has none, and no declaration has none. -/
 def TypeDecl.altsOf (i : Nat) (args : List Ty) : Option TypeDecl → List (Alt Ty)
-  | some d => if d.namesBelow i then d.altsRun args else []
+  | some d => if d.namesBelow i then d.alts args else []
   | none => []
 
 @[simp] theorem TypeDecl.altsOf_some (i : Nat) (args : List Ty) (d : TypeDecl) :
-    TypeDecl.altsOf i args (some d) = if d.namesBelow i then d.alts args else [] := by
-  simp only [altsOf, altsRun_eq]
+    TypeDecl.altsOf i args (some d) = if d.namesBelow i then d.alts args else [] := rfl
 
 @[simp] theorem TypeDecl.altsOf_none (i : Nat) (args : List Ty) : TypeDecl.altsOf i args none = [] := rfl
 
@@ -362,20 +338,6 @@ def TypeDecl.altsOf (i : Nat) (args : List Ty) : Option TypeDecl → List (Alt T
 declarations before it: one that names a later declaration has none, and an index out of `W` has none. -/
 def TypeDecl.altsIn (W : List TypeDecl) (i : Nat) (args : List Ty) : List (Alt Ty) :=
   TypeDecl.altsOf i args W[i]?
-
-/-- The variants of the `i`-th declared type at the arguments `args`, as the table's meaning reads them
-(`TypeDecl.wired`, `TypeDecl.altsIn`). In a checked table that is every declaration's own variants
-(`altsAt_of_ordered`). -/
-abbrev TypeDecl.altsAt (T : List TypeDecl) (i : Nat) (args : List Ty) : List (Alt Ty) :=
-  TypeDecl.altsOf i args (TypeDecl.wiredGet T i)
-
-theorem TypeDecl.altsAt_eq_altsIn (T : List TypeDecl) (i : Nat) (args : List Ty) :
-    TypeDecl.altsAt T i args = TypeDecl.altsIn (TypeDecl.wired T) i args := by
-  rw [altsAt, altsIn, wiredGet_eq]
-
-theorem TypeDecl.altsAt_of_ordered {T : List TypeDecl} (hT : TypeDecl.Ordered T) (hp : prelude <+: T) {i : Nat}
-    {d : TypeDecl} (hd : T[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args := by
-  simp [altsAt_eq_altsIn, altsIn, wired_of_prefix hp, hd, namesBelow_iff.2 (hT i d hd)]
 
 theorem TypeDecl.length_le_wired {T : List TypeDecl} : T.length ≤ (TypeDecl.wired T).length := by
   simp [wired]; omega
@@ -392,35 +354,193 @@ theorem TypeDecl.altsIn_append {W : List TypeDecl} (R : List TypeDecl) {i : Nat}
     TypeDecl.altsIn (W ++ R) i args = TypeDecl.altsIn W i args := by
   simp [altsIn, List.getElem?_append_left hi]
 
+theorem TypeDecl.wired_getElem?_ge {T : List TypeDecl} {i : Nat} (hi : prelude.length ≤ i) :
+    (TypeDecl.wired T)[i]? = T[i]? := by
+  rw [wired, List.getElem?_append_right hi, List.getElem?_drop]
+  congr 1; omega
+
+/-- A declaration that names itself or a later one, stripped of its variants: what the meaning reads of it at index
+`n` (`altsOf`). -/
+def TypeDecl.clip (n : Nat) (d : TypeDecl) : TypeDecl := if d.namesBelow n then d else { d with variants := [] }
+
+theorem TypeDecl.namesBelow_clip (n : Nat) (d : TypeDecl) : (TypeDecl.clip n d).namesBelow n = true := by
+  unfold clip; split
+  · assumption
+  · simp [namesBelow]
+
+theorem TypeDecl.altsOf_clip (n : Nat) (args : List Ty) (d : TypeDecl) :
+    TypeDecl.altsOf n args (some (TypeDecl.clip n d)) = TypeDecl.altsOf n args (some d) := by
+  simp only [altsOf_some, clip]
+  split <;> simp_all [TypeDecl.alts, Ty.instss]
+
+theorem TypeDecl.ordered_append_clip {T : List TypeDecl} (hT : TypeDecl.Ordered T) (d : TypeDecl) :
+    TypeDecl.Ordered (T ++ [TypeDecl.clip T.length d]) := by
+  intro i e he
+  rcases Nat.lt_or_ge i T.length with hi | hi
+  · rw [List.getElem?_append_left hi] at he; exact hT i e he
+  · rw [List.getElem?_append_right hi] at he
+    obtain rfl : i = T.length := by
+      have := (List.getElem?_eq_some_iff.1 he).1; simp at this; omega
+    simp at he; subst he
+    exact namesBelow_iff.1 (namesBelow_clip _ d)
+
+/-- Whether each declaration names only the ones before it, as one check (`ordered_of_allBelow`). -/
+def TypeDecl.allBelow (l : List TypeDecl) : Bool := (List.range l.length).all fun i => l[i]?.all (·.namesBelow i)
+
+theorem TypeDecl.ordered_of_allBelow {l : List TypeDecl} (h : TypeDecl.allBelow l = true) : TypeDecl.Ordered l := by
+  intro i d hd v hv f hf
+  have hi := (List.getElem?_eq_some_iff.1 hd).1
+  have := List.all_eq_true.1 h i (List.mem_range.2 hi)
+  simp only [hd, Option.all_some] at this
+  exact namesBelow_iff.1 this v hv f hf
+
+/-- The prelude as an array: a prelude type's declaration read by index. -/
+def TypeDecl.preludeArr : Array TypeDecl := prelude.toArray
+
+/-- Whether each prelude declaration names no parameter, computed once as a table's are (`TypeTable.noParams`). -/
+def TypeDecl.preludeNoParams : Array Bool := (prelude.map TypeDecl.noParam).toArray
+
+/-- The declaration table, checked once, as CompCert's global environment carries its invariants as fields and Lean's
+kernel checks a declaration when it is added: each declaration names only the ones before it (`ordered`), and whether
+it names a parameter is stored with its defining equation. Reading a declared type is then one array read: no guard
+and no walk (`TypeDecl.altsAt`). -/
+structure TypeTable where
+  decls : Array TypeDecl
+  ordered : TypeDecl.Ordered decls.toList
+  noParams : Array Bool
+  noParams_eq : noParams = decls.map TypeDecl.noParam
+
+namespace TypeTable
+
+abbrev toList (T : TypeTable) : List TypeDecl := T.decls.toList
+abbrev size (T : TypeTable) : Nat := T.decls.size
+
+theorem length_toList (T : TypeTable) : T.toList.length = T.size := Array.length_toList
+
+theorem mem_toList {T : TypeTable} {i : Nat} {d : TypeDecl} (h : T.decls[i]? = some d) : d ∈ T.toList :=
+  Array.mem_toList_iff.2 (Array.mem_of_getElem? h)
+
+theorem findIdx?_decls (T : TypeTable) (p : TypeDecl → Bool) : T.decls.findIdx? p = T.toList.findIdx? p := by
+  rcases T with ⟨⟨l⟩, _, _, _⟩; simp
+
+theorem mem_of_find? {T : TypeTable} {p : TypeDecl → Bool} {d : TypeDecl} (h : T.decls.find? p = some d) :
+    d ∈ T.toList :=
+  List.mem_of_find?_eq_some (by rw [Array.find?_toList]; exact h)
+
+theorem index_of_find {T : TypeTable} {p : TypeDecl → Bool} {d : TypeDecl} (h : T.decls.find? p = some d) :
+    ∃ i, T.decls.findIdx? p = some i ∧ T.decls[i]? = some d := by
+  rw [← Array.find?_toList, List.find?_eq_bind_findIdx?_getElem?] at h
+  obtain ⟨i, hi, he⟩ := Option.bind_eq_some_iff.1 h
+  exact ⟨i, by rw [findIdx?_decls]; exact hi, by rw [← Array.getElem?_toList]; exact he⟩
+
+def ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) : TypeTable :=
+  ⟨l.toArray, h, (l.map TypeDecl.noParam).toArray, by simp⟩
+
+@[simp] theorem toList_ofList (l : List TypeDecl) (h : TypeDecl.Ordered l) : (ofList l h).toList = l := rfl
+
+/-- The table of no declaration. -/
+def empty : TypeTable := ofList [] fun _ _ h => by simp at h
+
+/-- The table of the prelude's declarations alone. -/
+def ofPrelude : TypeTable := ofList prelude (TypeDecl.ordered_of_allBelow (by decide))
+
+/-- The table with `d` declared after its declarations; a `d` that names itself or a later declaration is pushed
+without variants, as the meaning reads it (`TypeDecl.clip`), so the push is checked once and not at every read. -/
+def push (T : TypeTable) (d : TypeDecl) : TypeTable :=
+  ⟨T.decls.push (TypeDecl.clip T.size d),
+    by rw [Array.toList_push, ← length_toList]; exact TypeDecl.ordered_append_clip T.ordered d,
+    T.noParams.push (TypeDecl.clip T.size d).noParam, by rw [T.noParams_eq, Array.map_push]⟩
+
+theorem toList_push (T : TypeTable) (d : TypeDecl) : (T.push d).toList = T.toList ++ [TypeDecl.clip T.size d] :=
+  Array.toList_push
+
+end TypeTable
+
+/-- The variants of the `i`-th declared type at the arguments `args`: a prelude type's from the prelude, wired in at
+its index (`TypeDecl.wired`), any other's from the table. In a checked table that is what the meaning reads
+(`altsAt_eq_altsIn`). -/
+def TypeDecl.altsAt (T : TypeTable) (i : Nat) (args : List Ty) : List (Alt Ty) :=
+  if h : i < TypeDecl.preludeArr.size then
+    if TypeDecl.preludeNoParams[i]'(by simpa [TypeDecl.preludeNoParams, TypeDecl.preludeArr] using h) then
+      TypeDecl.preludeArr[i].variants
+    else TypeDecl.preludeArr[i].alts args
+  else if hi : i < T.decls.size then
+    if T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) then T.decls[i].variants
+    else T.decls[i].alts args
+  else []
+
+theorem TypeDecl.preludeArr_size : TypeDecl.preludeArr.size = prelude.length := rfl
+
+theorem TypeDecl.altsAt_eq_altsIn (T : TypeTable) (i : Nat) (args : List Ty) :
+    TypeDecl.altsAt T i args = TypeDecl.altsIn (TypeDecl.wired T.toList) i args := by
+  unfold TypeDecl.altsAt
+  split
+  · rename_i h
+    have hb : ∀ (j : Nat) (h : j < prelude.length), (prelude[j]'h).namesBelow j = true := by decide
+    have hn : TypeDecl.preludeNoParams[i]'(by simpa [TypeDecl.preludeNoParams, TypeDecl.preludeArr] using h) =
+        TypeDecl.preludeArr[i].noParam := by
+      simp [TypeDecl.preludeNoParams, TypeDecl.preludeArr]
+    rw [preludeArr_size] at h
+    simp only [altsIn, wired_lt h, List.getElem?_eq_getElem h, altsOf_some, hb i h, ↓reduceIte, hn]
+    split
+    · rename_i e
+      exact (instss_noParam args (by simpa [TypeDecl.noParam] using e)).symm
+    · rfl
+  · rename_i h
+    rw [preludeArr_size, Nat.not_lt] at h
+    rw [altsIn, wired_getElem?_ge h]
+    split
+    · rename_i hi
+      have hd : T.toList[i]? = some T.decls[i] := by simp [hi]
+      have hn : T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) = T.decls[i].noParam := by
+        simp only [T.noParams_eq, Array.getElem_map]
+      simp only [hd, altsOf_some, namesBelow_iff.2 (T.ordered i _ hd), ↓reduceIte, hn]
+      split
+      · rename_i e
+        exact (instss_noParam args (by simpa [TypeDecl.noParam] using e)).symm
+      · rfl
+    · rename_i hi
+      rw [List.getElem?_eq_none (by simpa using Nat.le_of_not_lt hi)]; rfl
+
+theorem TypeDecl.altsAt_of_ordered (T : TypeTable) (hp : prelude <+: T.toList) {i : Nat} {d : TypeDecl}
+    (hd : T.toList[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args := by
+  simp [altsAt_eq_altsIn, altsIn, wired_of_prefix hp, hd, namesBelow_iff.2 (T.ordered i d hd)]
+
+theorem TypeTable.length_le_wired (T : TypeTable) : T.size ≤ (TypeDecl.wired T.toList).length :=
+  T.length_toList ▸ TypeDecl.length_le_wired
+
 /-- A pushed declaration changes no earlier declaration's variants. -/
-theorem TypeDecl.altsAt_push {T : List TypeDecl} (d : TypeDecl) {i : Nat} (hi : i < T.length) (args : List Ty) :
-    TypeDecl.altsAt (T ++ [d]) i args = TypeDecl.altsAt T i args := by
-  obtain ⟨R, e⟩ := wired_push T d
-  simp only [altsAt_eq_altsIn, e]; exact altsIn_append R (Nat.lt_of_lt_of_le hi length_le_wired) args
+theorem TypeDecl.altsAt_push {T : TypeTable} (d : TypeDecl) {i : Nat} (hi : i < T.size) (args : List Ty) :
+    TypeDecl.altsAt (T.push d) i args = TypeDecl.altsAt T i args := by
+  obtain ⟨R, e⟩ := wired_push T.toList (clip T.size d)
+  simp only [altsAt_eq_altsIn, TypeTable.toList_push, e]
+  exact altsIn_append R (Nat.lt_of_lt_of_le hi T.length_le_wired) args
 
 /-- Restriction: a declared type's variants before a push are those after it, or none (the pushed index and the
 indices past it name no declaration before it). -/
-theorem TypeDecl.altsAt_pull {T : List TypeDecl} (d : TypeDecl) (i : Nat) (args : List Ty) :
-    TypeDecl.altsAt T i args = TypeDecl.altsAt (T ++ [d]) i args ∨ TypeDecl.altsAt T i args = [] := by
-  obtain ⟨R, e⟩ := wired_push T d
-  simp only [altsAt_eq_altsIn, e]
-  by_cases hi : i < (wired T).length
+theorem TypeDecl.altsAt_pull {T : TypeTable} (d : TypeDecl) (i : Nat) (args : List Ty) :
+    TypeDecl.altsAt T i args = TypeDecl.altsAt (T.push d) i args ∨ TypeDecl.altsAt T i args = [] := by
+  obtain ⟨R, e⟩ := wired_push T.toList (clip T.size d)
+  simp only [altsAt_eq_altsIn, TypeTable.toList_push, e]
+  by_cases hi : i < (wired T.toList).length
   · exact .inl (altsIn_append R hi args).symm
   · exact .inr (by simp [altsIn, List.getElem?_eq_none (Nat.le_of_not_lt hi)])
 
-theorem TypeDecl.mem_altsAt_pull {T : List TypeDecl} (d : TypeDecl) {i : Nat} {args : List Ty} {a : Alt Ty}
-    (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T ++ [d]) i args := by
+theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : TypeDecl) {i : Nat} {args : List Ty} {a : Alt Ty}
+    (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T.push d) i args := by
   rcases altsAt_pull d i args with e | e
   · exact e ▸ h
   · rw [e] at h; cases h
 
 /-- The pushed declaration's variants, read against the table before it. -/
-theorem TypeDecl.altsAt_push_last {T : List TypeDecl} (hp : prelude <+: T) (d : TypeDecl) (args : List Ty) :
-    TypeDecl.altsAt (T ++ [d]) T.length args = if d.namesBelow T.length then d.alts args else [] := by
-  rw [altsAt_eq_altsIn, wired_of_prefix (hp.trans (List.prefix_append _ _))]; simp [altsIn]
+theorem TypeDecl.altsAt_push_last {T : TypeTable} (hp : prelude <+: T.toList) (d : TypeDecl) (args : List Ty) :
+    TypeDecl.altsAt (T.push d) T.size args = if d.namesBelow T.size then d.alts args else [] := by
+  rw [altsAt_eq_altsIn, TypeTable.toList_push, wired_of_prefix (hp.trans (List.prefix_append _ _)), altsIn,
+    List.getElem?_append_right (by simp), show T.size - T.toList.length = 0 by simp, List.getElem?_cons_zero,
+    altsOf_clip, altsOf_some]
 
 /-- A prelude type's variants are the prelude's, whatever the table. -/
-theorem TypeDecl.altsAt_prelude (T : List TypeDecl) {i : Nat} (hi : i < prelude.length) (args : List Ty) :
+theorem TypeDecl.altsAt_prelude (T : TypeTable) {i : Nat} (hi : i < prelude.length) (args : List Ty) :
     TypeDecl.altsAt T i args = (prelude[i]'hi).alts args := by
   have hb : ∀ (j : Nat) (h : j < prelude.length), (prelude[j]'h).namesBelow j = true := by decide
   simp [altsAt_eq_altsIn, altsIn, wired_lt hi, List.getElem?_eq_getElem hi, hb i hi]
@@ -428,7 +548,7 @@ theorem TypeDecl.altsAt_prelude (T : List TypeDecl) {i : Nat} (hi : i < prelude.
 /-! Each prelude type's variants at its arguments, whatever the table: the meaning wires the prelude in. -/
 
 section
-variable (T : List TypeDecl) (a e d c i k : Ty)
+variable (T : TypeTable) (a e d c i k : Ty)
 
 @[simp] theorem TypeDecl.altsAt_nil : TypeDecl.altsAt T 0 [] = [⟨"Nil", []⟩] := by
   rw [TypeDecl.altsAt_prelude T (by decide)]; rfl

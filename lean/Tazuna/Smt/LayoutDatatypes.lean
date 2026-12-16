@@ -3,7 +3,7 @@ import Tazuna.Smt.LayoutCovers
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 variable {ks : Array Ir.DeclKey}
 
@@ -20,7 +20,7 @@ theorem sort?_isSome_le {L L' : Layout} (h : Le L L') : (t : Ty) → (L.sort? t)
     cases k <;> first | rfl | (simp only [sort?, Option.isSome_map] at hs ⊢; exact isSome_le h hs)
 
 /-- What `datatype?` needs of the layout `L` to declare `t`'s datatype under the table `T`: a sort for each field. -/
-def DatatypeCondition (L : Layout) (T : List TypeDecl) : Ty → Prop
+def DatatypeCondition (L : Layout) (T : TypeTable) : Ty → Prop
   | .tuple ts => ∀ u ∈ ts, (L.sort? u).isSome = true
   | .adt i a => ∀ fs ∈ TypeDecl.altsAt T i a, ∀ u ∈ fs.tys, (L.sort? u).isSome = true
   | .id => True
@@ -81,7 +81,7 @@ theorem sort?_of_find {L : Layout} : (t : Ty) → t.sorted T = true → (L.find?
 
 theorem sort?_bool (L : Layout) : (L.sort? Ty.bool).isSome = true := rfl
 
-def DatatypesOk (L : Layout) (T : List TypeDecl) : Prop := ∀ p ∈ L.types, L.DatatypeCondition T p.1
+def DatatypesOk (L : Layout) (T : TypeTable) : Prop := ∀ p ∈ L.types, L.DatatypeCondition T p.1
 
 theorem datatypesOk_push {L : Layout} (h : DatatypesOk L T) (t : Ty) (n : Nat) (ht : (L.push t n).DatatypeCondition T t) :
     DatatypesOk (L.push t n) T := by
@@ -136,7 +136,7 @@ theorem foldlMem_sort? (hd : ∀ L k a, Le L (dsl L k a))
     (fun _ _ _ h hp ho hs => sort?_isSome_le h _ (hp ho hs)) ts _ (fun u _ L => addTyWith_le hd L u)
     (fun u _ L => addTyWith_sort? ok hdsl L u) L
 
-structure OkClosed (T : List TypeDecl) : Prop where
+structure OkClosed (T : TypeTable) : Prop where
   tuple : ∀ ts, ok (.tuple ts) → ∀ t ∈ ts, ok t
   adt : ∀ i a, ok (.adt i a) → ∀ fs ∈ TypeDecl.altsAt T i a, ∀ t ∈ fs.tys, ok t
   list : ∀ t, ok (.list t) → ok t

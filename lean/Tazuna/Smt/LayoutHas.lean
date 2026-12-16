@@ -46,7 +46,7 @@ theorem find?_push (L : Layout) (t : Ty) (n : Nat) : (L.push t n |>.find? t).isS
     simp [List.zipIdx, Ty_same_self]
 
 section
-variable (L : Layout) (D : Dsl → List Ty → Prop) (T : List TypeDecl)
+variable (L : Layout) (D : Dsl → List Ty → Prop) (T : TypeTable)
 
 /-- Every compound type a value of the type holds has a datatype in `L`, and every `tazuna` type passes `D`. -/
 def HasWith : Ty → Prop
@@ -71,7 +71,7 @@ end
 
 /-! One step of `HasWith` per former (it is well-founded, so it unfolds only by its equations). -/
 section HasStep
-variable {L : Layout} {D : Dsl → List Ty → Prop} {T : List TypeDecl}
+variable {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
 theorem HasWith_tuple {ts : List Ty} :
     HasWith L D T (.tuple ts) ↔ HasWiths L D T ts ∧ (L.find? (.tuple ts)).isSome := by simp only [HasWith]
 theorem HasWith_adt {i : Nat} {a : List Ty} :
@@ -98,7 +98,7 @@ def decAllMem {α : Type} {p : α → Prop} : (l : List α) → (∀ x ∈ l, De
     have := decAllMem l fun y hy => h y (List.mem_cons_of_mem _ hy)
     decidable_of_iff (p x ∧ ∀ y ∈ l, p y) List.forall_mem_cons.symm
 
-instance decHasWith {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decidable (D k a)] {T : List TypeDecl} :
+instance decHasWith {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decidable (D k a)] {T : TypeTable} :
     (t : Ty) → Decidable (HasWith L D T t)
   | .tuple ts =>
     have := decAllMem (p := HasWith L D T) ts fun t _ => decHasWith (L := L) (D := D) (T := T) t
@@ -123,8 +123,8 @@ instance decHasWith {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decida
 termination_by t => t.size T
 
 /-- Weakening: pushing a declaration keeps `HasWith` of a type within the table before it. -/
-theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : List TypeDecl} (d : TypeDecl) :
-    (t : Ty) → t.within T.length = true → (HasWith L D (T ++ [d]) t ↔ HasWith L D T t)
+theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : TypeDecl) :
+    (t : Ty) → t.within T.size = true → (HasWith L D (T.push d) t ↔ HasWith L D T t)
   | .tuple ts, h => by
     have hw := Ty.within_tuple.1 h
     rw [HasWith_tuple, HasWith_tuple]
@@ -150,8 +150,8 @@ theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : List TypeD
 termination_by t => t.size T
 
 /-- Restriction: `HasWith` of any type after a push holds before it (the pushed index has no variants before it). -/
-theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : List TypeDecl} (d : TypeDecl) :
-    (t : Ty) → HasWith L D (T ++ [d]) t → HasWith L D T t
+theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : TypeDecl) :
+    (t : Ty) → HasWith L D (T.push d) t → HasWith L D T t
   | .tuple ts, h => by
     obtain ⟨h1, h2⟩ := HasWith_tuple.1 h
     exact HasWith_tuple.2 ⟨fun t ht => HasWith_pull d t (h1 t ht), h2⟩
@@ -172,18 +172,18 @@ theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : List TypeD
   | .int, _ | .str, _ | .point _, _ | .param _, _ | .span, _ | .bool, _ => by simp only [HasWith]
 termination_by t => t.size T
 
-def HasDsl (L : Layout) (T : List TypeDecl) : Dsl → List Ty → Prop
+def HasDsl (L : Layout) (T : TypeTable) : Dsl → List Ty → Prop
   | .request, [e] => (∀ fs ∈ L.requestFields e, HasWiths L (fun _ _ => True) T fs) ∧ (L.find? (.dsl .request [e])).isSome
   | _, _ => True
 
-instance decHasDsl (L : Layout) (T : List TypeDecl) : (k : Dsl) → (a : List Ty) → Decidable (HasDsl L T k a)
+instance decHasDsl (L : Layout) (T : TypeTable) : (k : Dsl) → (a : List Ty) → Decidable (HasDsl L T k a)
   | .request, [e] => by unfold HasDsl; infer_instance
   | k, a => by unfold HasDsl; split <;> infer_instance
 
-abbrev Has (L : Layout) (T : List TypeDecl) (t : Ty) : Prop := HasWith L (HasDsl L T) T t
+abbrev Has (L : Layout) (T : TypeTable) (t : Ty) : Prop := HasWith L (HasDsl L T) T t
 
-theorem HasDsl_pull {L : Layout} {T : List TypeDecl} (d : TypeDecl) :
-    (k : Dsl) → (a : List Ty) → HasDsl L (T ++ [d]) k a → HasDsl L T k a
+theorem HasDsl_pull {L : Layout} {T : TypeTable} (d : TypeDecl) :
+    (k : Dsl) → (a : List Ty) → HasDsl L (T.push d) k a → HasDsl L T k a
   | .request, [_], h => ⟨fun fs hfs t ht => HasWith_pull d t (h.1 fs hfs t ht), h.2⟩
   | .request, [], _ | .request, _ :: _ :: _, _ => trivial
   | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .ownCommand, _, _ | .ownQuery, _, _
@@ -196,7 +196,7 @@ theorem HasDsl_pull {L : Layout} {T : List TypeDecl} (d : TypeDecl) :
 theorem isSome_le {L L' : Layout} (h : Le L L') {t : Ty} (hf : (L.find? t).isSome = true) : (L'.find? t).isSome = true := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf; simp [find?_le h hx]
 
-theorem HasWith.mono {T : List TypeDecl} {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop}
+theorem HasWith.mono {T : TypeTable} {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop}
     (hD : ∀ k a, D k a → D' k a) : (t : Ty) → HasWith L D T t → HasWith L' D' T t
   | .tuple ts, hh => by
     obtain ⟨a, b⟩ := HasWith_tuple.1 hh
@@ -222,14 +222,14 @@ theorem HasWith.mono {T : List TypeDecl} {L L' : Layout} (h : Le L L') {D D' : D
 termination_by t => t.size T
 
 /-- Restriction of `Has`: what the layout holds of a type under a pushed table, it holds under the table before. -/
-theorem Has_pull {L : Layout} {T : List TypeDecl} (d : TypeDecl) {t : Ty} (h : L.Has (T ++ [d]) t) : L.Has T t :=
+theorem Has_pull {L : Layout} {T : TypeTable} (d : TypeDecl) {t : Ty} (h : L.Has (T.push d) t) : L.Has T t :=
   HasWith.mono (Le.refl L) (HasDsl_pull d) t (HasWith_pull d t h)
 
-theorem HasWiths.mono {T : List TypeDecl} {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop}
+theorem HasWiths.mono {T : TypeTable} {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop}
     (hD : ∀ k a, D k a → D' k a) (ts : List Ty) (hh : HasWiths L D T ts) : HasWiths L' D' T ts :=
   fun t ht => HasWith.mono h hD t (hh t ht)
 
-theorem HasDsl.mono {T : List TypeDecl} {L L' : Layout} (h : Le L L') (k : Dsl) (a : List Ty) (hk : HasDsl L T k a) :
+theorem HasDsl.mono {T : TypeTable} {L L' : Layout} (h : Le L L') (k : Dsl) (a : List Ty) (hk : HasDsl L T k a) :
     HasDsl L' T k a := by
   unfold HasDsl at hk ⊢
   split at hk
@@ -244,7 +244,7 @@ theorem foldlMem_le {α : Type} : (xs : List α) → (f : (x : α) → x ∈ xs 
   | _ :: xs, _, hf, L => (hf _ _ L).trans (foldlMem_le xs _ (fun y _ L => hf y _ L) _)
 
 section
-variable {slots : Ty → Nat} {dsl : Layout → Dsl → List Ty → Layout} {T : List TypeDecl}
+variable {slots : Ty → Nat} {dsl : Layout → Dsl → List Ty → Layout} {T : TypeTable}
 
 theorem addTyWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : Layout) → (t : Ty) → Le L (addTyWith slots dsl T L t)
   | L, .tuple ts => by
@@ -350,12 +350,12 @@ theorem addTysWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L 
 
 end
 
-theorem fold_le (slots : Ty → Nat) (T : List TypeDecl) : (fss : List (List Ty)) → (L : Layout) →
+theorem fold_le (slots : Ty → Nat) (T : TypeTable) : (fss : List (List Ty)) → (L : Layout) →
     Le L (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L)
   | [], L => Le.refl L
   | fs :: fss, L => (addTysWith_le (fun L _ _ => Le.refl L) L fs).trans (fold_le slots T fss _)
 
-theorem fold_has (slots : Ty → Nat) (T : List TypeDecl) : (fss : List (List Ty)) → (L : Layout) →
+theorem fold_has (slots : Ty → Nat) (T : TypeTable) : (fss : List (List Ty)) → (L : Layout) →
     ∀ fs ∈ fss, HasWiths (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L) (fun _ _ => True) T fs
   | [], _, _, h => nomatch h
   | fs :: fss, L, fs', h => by
@@ -365,17 +365,17 @@ theorem fold_has (slots : Ty → Nat) (T : List TypeDecl) : (fss : List (List Ty
           (fun _ _ _ => trivial) L fs')
     · exact fold_has slots T fss _ fs' h
 
-theorem addRequest_le (slots : Ty → Nat) (T : List TypeDecl) (L : Layout) (e : Ty) : Le L (addRequest slots T L e) :=
+theorem addRequest_le (slots : Ty → Nat) (T : TypeTable) (L : Layout) (e : Ty) : Le L (addRequest slots T L e) :=
   (fold_le slots T _ L).trans (push_le _ _ _)
 
-theorem addRequest_has (slots : Ty → Nat) (T : List TypeDecl) (L : Layout) (e : Ty) :
+theorem addRequest_has (slots : Ty → Nat) (T : TypeTable) (L : Layout) (e : Ty) :
     HasDsl (addRequest slots T L e) T .request [e] := by
   refine ⟨?_, find?_push _ _ _⟩
   rw [requestFields_le (addRequest_le slots T L e)]
   exact fun fs h =>
     HasWiths.mono (push_le _ _ _) (fun _ _ _ => trivial) fs (fold_has slots T _ L fs h)
 
-theorem addTys_has (slots : Ty → Nat) (T : List TypeDecl) (L : Layout) (ts : List Ty) :
+theorem addTys_has (slots : Ty → Nat) (T : TypeTable) (L : Layout) (ts : List Ty) :
     HasWiths (addTys slots T L ts) (HasDsl (addTys slots T L ts) T) T ts := by
   unfold addTys
   refine addTysWith_has (D := fun L => HasDsl L T) ?_ (fun _ _ h => HasDsl.mono h) ?_ L ts
@@ -392,7 +392,7 @@ end Layout
 
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck} {T : List TypeDecl}
+variable {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck} {T : TypeTable}
 
 theorem atomsFieldsMem_isSome (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (j : Nat) →
     (f : (t : Ty) → t ∈ ts → Term (L.sort t) → Option (Term .bool)) →

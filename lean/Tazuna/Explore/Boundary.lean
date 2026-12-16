@@ -4,7 +4,7 @@ import Tazuna.Semantics.Rules
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -76,7 +76,7 @@ end Tazuna.Explore
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 open Tazuna.Explore
 
@@ -185,7 +185,7 @@ end Tazuna.Ir
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 

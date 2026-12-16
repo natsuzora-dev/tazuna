@@ -3,7 +3,7 @@ import Tazuna.Smt.Unsat
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -29,7 +29,7 @@ def idsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → Term (.dt d) →
   | k, a :: vs, x, f => guardIds (Term.is d k x) (idsFieldsMem L d k a.tys x 0 (f a List.mem_cons_self)) ++
       idsAltsMem d (k + 1) vs x fun b h => f b (List.mem_cons_of_mem _ h)
 
-def idsT (T : List TypeDecl) : (t : Ty) → Term (L.sort t) → List (Term .bool × Term (L.sort .id))
+def idsT (T : TypeTable) : (t : Ty) → Term (L.sort t) → List (Term .bool × Term (L.sort .id))
   | .id, x => [(tt, x)]
   | .adt i a, x => match L.find? (.adt i a) with
     | some _ => idsAltsMem L (L.dtOf (.adt i a)) 0 (TypeDecl.altsAt T i a) x fun _ _ t _ y => idsT T t y
@@ -51,7 +51,7 @@ def idsT (T : List TypeDecl) : (t : Ty) → Term (L.sort t) → List (Term .bool
   | _, _ => []
 termination_by t => t.size T
 
-def knownT (T : List TypeDecl) (shown : List (Term .bool × Term (L.sort .id))) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
+def knownT (T : TypeTable) (shown : List (Term .bool × Term (L.sort .id))) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
   match L.find? .id with
   | some (_, _) => allT ((idsT L T t x).map fun p =>
       .or (.not p.1) (.or (.not (.is (L.dtOf .id) 0 p.2)) (anyT (shown.map fun q => andT q.1 (.eq q.2 p.2)))))
@@ -272,13 +272,13 @@ theorem idsOfVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree T = t
     (f : (t : Ty) → t ∈ ts → t.den0 T → List IdV) → (g : (t : Ty) → t ∈ ts → t.den T → List IdV) →
     (∀ t (m : t ∈ ts) (ht : t.isStructureFree T = true) y i, i ∈ f t m y ↔ i ∈ g t m (Ty.up t ht y)) →
     ∀ i, (i ∈ (Dens.mapMem ts x f).flatten ↔ i ∈ idsVsMem ts (Ty.up (.tuple ts) h x) g)
-  | [], _, (), _, _, _, _ => by simp [Dens.mapMem, idsVsMem]
+  | [], _, (), _, _, _, _ => by simp [Dens.mapMem_nil, idsVsMem]
   | t :: ts, h, x, f, g, hfg, i => by
     have ht : t.isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).1
     have hts : (Ty.tuple ts).isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_tuple t ts h ht hts x]
     obtain ⟨a, b⟩ := x
-    simp only [Dens.mapMem, List.flatten_cons, idsVsMem, List.mem_append]
+    simp only [Dens.mapMem_cons, List.flatten_cons, idsVsMem, List.mem_append]
     exact or_congr (hfg t List.mem_cons_self ht a i)
       (idsOfVs_up ts hts b _ _ (fun u m => hfg u (List.mem_cons_of_mem _ m)) i)
 

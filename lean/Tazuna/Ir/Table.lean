@@ -50,9 +50,9 @@ theorem TableOk.nil {T : List TypeDecl} (hT : TableOk T) : T[0]? = some PreludeT
   rfl
 
 /-- In a checked table a declared type's variants are its declaration's. -/
-theorem TableOk.altsAt {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
-    (args : List Ty) : TypeDecl.altsAt T i args = d.alts args :=
-  TypeDecl.altsAt_of_ordered hT.ordered hT.preludeFirst hd args
+theorem TableOk.altsAt {T : TypeTable} (hT : TableOk T.toList) {i : Nat} {d : TypeDecl}
+    (hd : T.decls[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args :=
+  TypeDecl.altsAt_of_ordered T hT.preludeFirst (by rw [Array.getElem?_toList]; exact hd) args
 
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
     p.ty.requestsOk = true ∧ p.ty.declOk prelude = true := by
@@ -136,10 +136,10 @@ theorem opaqueTy_requestsOk {name : String} {args : List Ty} {t : Ty} (h : opaqu
       exact ⟨Or.inl (by simpa using hne), ha⟩
     · cases hm
 
-theorem typeIndex_lt {T : List TypeDecl} {name : String} {i : Nat} (h : Elab.typeIndex T name = some i) :
-    i < T.length := by
+theorem typeIndex_lt {T : TypeTable} {name : String} {i : Nat} (h : Elab.typeIndex T name = some i) :
+    i < T.size := by
   unfold Elab.typeIndex at h
-  exact (List.findIdx?_eq_some_iff_getElem.1 h).1
+  exact (Array.findIdx?_eq_some_iff_getElem.1 h).1
 
 theorem mem_of_lookup {β : Type} {n : String} {u : β} : {σ : List (String × β)} → σ.lookup n = some u → (n, u) ∈ σ
   | [], h => by simp at h
@@ -149,18 +149,18 @@ theorem mem_of_lookup {β : Type} {n : String} {u : β} : {σ : List (String × 
     · simp [List.lookup, show (n == k) = false from by simpa using hk] at h
       exact List.mem_cons_of_mem _ (mem_of_lookup h)
 
-structure ToTyClosed (T : List TypeDecl) (P : Ty → Prop) : Prop where
+structure ToTyClosed (T : TypeTable) (P : Ty → Prop) : Prop where
   int : P .int
   str : P .str
   bool : P .bool
   list : ∀ t, P t → P (.list t)
   opaqueTy : ∀ name args t, opaqueTy? name args = some t → (∀ a ∈ args, P a) → P t
-  adt : ∀ n i d args, Elab.typeIndex T n = some i → T[i]? = some d → args.length = d.params.length → (∀ a ∈ args, P a) →
+  adt : ∀ n i d args, Elab.typeIndex T n = some i → T.decls[i]? = some d → args.length = d.params.length → (∀ a ∈ args, P a) →
     P (.adt i args)
   fn : ∀ ps r, (∀ p ∈ ps, P p) → P r → P (.fn ps r)
   tuple : ∀ ts, (∀ t ∈ ts, P t) → P (.tuple ts)
 
-theorem toTy_closed {T : List TypeDecl} {P : Ty → Prop} (hP : ToTyClosed T P) {σ : List (String × Ty)}
+theorem toTy_closed {T : TypeTable} {P : Ty → Prop} (hP : ToTyClosed T P) {σ : List (String × Ty)}
     (hσ : ∀ p ∈ σ, P p.2) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t → P t := by
   intro s
   induction s using Elab.toTy.induct σ with
@@ -192,7 +192,7 @@ theorem toTy_closed {T : List TypeDecl} {P : Ty → Prop} (hP : ToTyClosed T P) 
         | none => simp [hi, throw, throwThe, MonadExceptOf.throw] at h
         | some i =>
           simp only [hi] at h
-          cases hd : T[i]? with
+          cases hd : T.decls[i]? with
           | none => simp [hd, throw, throwThe, MonadExceptOf.throw] at h
           | some d =>
             simp only [hd] at h
@@ -242,7 +242,7 @@ theorem toTy_closed {T : List TypeDecl} {P : Ty → Prop} (hP : ToTyClosed T P) 
     rw [Elab.toTy] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
-theorem within_closed (T : List TypeDecl) : ToTyClosed T (·.within T.length = true) where
+theorem within_closed (T : TypeTable) : ToTyClosed T (·.within T.size = true) where
   int := rfl
   str := rfl
   bool := rfl
@@ -252,7 +252,7 @@ theorem within_closed (T : List TypeDecl) : ToTyClosed T (·.within T.length = t
   fn _ _ hp hr := Ty.within_fn.2 ⟨hp, hr⟩
   tuple _ h := Ty.within_tuple.2 h
 
-theorem requestsOk_closed (T : List TypeDecl) : ToTyClosed T (·.requestsOk = true) where
+theorem requestsOk_closed (T : TypeTable) : ToTyClosed T (·.requestsOk = true) where
   int := rfl
   str := rfl
   bool := rfl
@@ -262,10 +262,10 @@ theorem requestsOk_closed (T : List TypeDecl) : ToTyClosed T (·.requestsOk = tr
   fn _ _ hp hr := by simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.requestsOk] using h
 
-theorem toTy_written {T : List TypeDecl} {σ : List (String × Ty)} {m : Nat}
-    (hσ : ∀ p ∈ σ, p.2.Written T.length m) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t →
-    t.Written T.length m :=
-  toTy_closed (P := Ty.Written T.length m) {
+theorem toTy_written {T : TypeTable} {σ : List (String × Ty)} {m : Nat}
+    (hσ : ∀ p ∈ σ, p.2.Written T.size m) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t →
+    t.Written T.size m :=
+  toTy_closed (P := Ty.Written T.size m) {
     int := ⟨rfl, rfl⟩, str := ⟨rfl, rfl⟩, bool := ⟨rfl, rfl⟩
     list := fun _ h => by simpa [Ty.Written, Ty.paramsBelow] using h
     opaqueTy := fun _ _ _ hu hw => opaqueTy_written hu hw
@@ -307,7 +307,7 @@ theorem TableOk.altsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeD
     obtain ⟨f, hf, he⟩ := List.mem_map.1 hl
     exact List.any_eq_true.2 ⟨d, hm, List.any_eq_true.2 ⟨v, hv, List.any_eq_true.2 ⟨f, hf, by simp [he]⟩⟩⟩
 
-theorem below_closed (T : List TypeDecl) (m : Nat) :
+theorem below_closed (T : TypeTable) (m : Nat) :
     ToTyClosed T (·.paramsBelow m = true) where
   int := rfl
   str := rfl
@@ -332,17 +332,17 @@ theorem opaqueTy_declOk {T : List TypeDecl} {name : String} {args : List Ty} {t 
       simpa [Ty.declOk] using ha
     · cases hm
 
-theorem decl_closed (T : List TypeDecl) : ToTyClosed T (·.declOk T = true) where
+theorem decl_closed (T : TypeTable) : ToTyClosed T (·.declOk T.toList = true) where
   int := rfl
   str := rfl
   bool := rfl
   list _ h := by simpa [Ty.declOk] using h
   opaqueTy _ _ _ hu hw := opaqueTy_declOk hu hw
-  adt _ _ d _ _ hd hl hw := Ty.declOk_adt.2 ⟨⟨d, hd, hl⟩, hw⟩
+  adt _ _ d _ _ hd hl hw := Ty.declOk_adt.2 ⟨⟨d, by rw [Array.getElem?_toList]; exact hd, hl⟩, hw⟩
   fn _ _ hp hr := by simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.declOk] using h
 
-theorem ok_closed (T : List TypeDecl) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
+theorem ok_closed (T : TypeTable) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
   int := ⟨rfl, rfl, rfl, fun _ => rfl⟩
   str := ⟨rfl, rfl, rfl, fun _ => rfl⟩
   bool := ⟨rfl, rfl, rfl, fun _ => rfl⟩
@@ -389,7 +389,7 @@ theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy?
       simpa [Ty.surfOk, hk, hl] using ha
     · cases hm
 
-theorem surfOk_closed (T : List TypeDecl) : ToTyClosed T (·.surfOk = true) where
+theorem surfOk_closed (T : TypeTable) : ToTyClosed T (·.surfOk = true) where
   int := rfl
   str := rfl
   bool := rfl

@@ -6,7 +6,7 @@ import Tazuna.Semantics.FaultTarget
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -236,10 +236,10 @@ def stateWidth (v : ServiceV T) : Nat := (stateTys v).length
 theorem stateWidth_eq (v : ServiceV T) : stateWidth v = StateField.all.length + v.machines.length := by
   simp [stateWidth, stateTys]
 
-def lacksType (T : List TypeDecl) (t : Ty) : EncodeGap :=
+def lacksType (T : TypeTable) (t : Ty) : EncodeGap :=
   if !t.embeddable T then .unencodable (.unsortable t) else .layout (.type t)
 
-def lacksTypes (T : List TypeDecl) (ts : List Ty) : EncodeGap :=
+def lacksTypes (T : TypeTable) (ts : List Ty) : EncodeGap :=
   match ts.find? fun t => !t.embeddable T with
   | some t => lacksType T t
   | none => .layout (.type (.tuple ts))

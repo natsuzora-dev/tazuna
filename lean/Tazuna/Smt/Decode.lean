@@ -2,7 +2,7 @@ import Tazuna.Smt.EncodePrim
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -113,7 +113,7 @@ def intoSortAltsMem : (vs : List (Alt Ty)) → Nat → List Val →
 
 -- A slot the value lacks is mapped from `default`, as in `fixSlots`.
 set_option linter.tazuna.silentDefault false in
-def intoSort (T : List TypeDecl) : Ty → Val → Val
+def intoSort (T : TypeTable) : Ty → Val → Val
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => match w with
     | .int n => .int n
     | _ => .int 0
@@ -152,9 +152,9 @@ def intoSort (T : List TypeDecl) : Ty → Val → Val
   | _, w => w
 termination_by t => t.size T
 
-abbrev intoSorts (T : List TypeDecl) (ts : List Ty) (vals : List Val) : List Val :=
+abbrev intoSorts (T : TypeTable) (ts : List Ty) (vals : List Val) : List Val :=
   intoSortsMem ts vals fun t _ => intoSort L T t
-abbrev intoSortAlts (T : List TypeDecl) (vs : List (Alt Ty)) (k : Nat) (vals : List Val) : List Val :=
+abbrev intoSortAlts (T : TypeTable) (vs : List (Alt Ty)) (k : Nat) (vals : List Val) : List Val :=
   intoSortAltsMem vs k vals fun _ _ t _ => intoSort L T t
 
 def fillSlots (n : Nat) (item : List Val) (zs : List (List Val)) : Option (List (Bool × List Val)) :=

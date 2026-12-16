@@ -2,7 +2,7 @@ import Tazuna.Smt.UnrollDecode
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -44,7 +44,7 @@ def unrollVals (hc : v.caller.isStructureFree T = true) : Input v → Option (Li
     (embedV (T := T) L _ (Ty.up _ (v.queries.get i).payload_isStructureFree payload)).map fun x => [c, x]
   | x => inputVals L hc x
 
-noncomputable def someVal (T : List TypeDecl) (t : Ty) : Val :=
+noncomputable def someVal (T : TypeTable) (t : Ty) : Val :=
   open Classical in if h : ∃ w, Sorted L T t w then intoSort L T t h.choose else .bool false
 
 /-- The values a kind's constants take in the model of a run whose step takes the input `x`: the input's where the
@@ -318,7 +318,7 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
 
-def SortedIf (L : Layout) (T : List TypeDecl) (t : Ty) (w : Val) : Prop :=
+def SortedIf (L : Layout) (T : TypeTable) (t : Ty) (w : Val) : Prop :=
   (∃ w', Sorted L T t w') → Sorted L T t w ∧ InTypeSort (T := T) L t w
 
 theorem someVal_sorted (t : Ty) : SortedIf L T t (someVal L T t) := fun h => by
@@ -397,7 +397,7 @@ end
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
 
-theorem names_holds {d : TypeDecl} (hL : SortedLayout L (T ++ [d])) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
+theorem names_holds {d : TypeDecl} (hL : SortedLayout L (T.push d)) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
     (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree T = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) T t x = some c) {y : t.den0 T}
     {w : Val} (hw : embedV (T := T) L t (Ty.up t hd y) = some w) (hx : x.denote M = w)
     (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
@@ -926,8 +926,8 @@ theorem runs_covered [Runnable v] (hL : SortedLayout L (layoutTable v)) {fs : Li
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   have hsrt : ∀ t ∈ tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [mapM_need hvars]; rfl)
-  have hwi : ∀ t ∈ tys, t.within T.length = true := by
-    have h := unrollSteps_tys_all (senv := senv) (Q := fun t => t.within T.length = true) rfl
+  have hwi : ∀ t ∈ tys, t.within T.size = true := by
+    have h := unrollSteps_tys_all (senv := senv) (Q := fun t => t.within T.size = true) rfl
       (fun _ _ hp c => unrollKinds_within hp c) fs B0.last [] 0 0
     rw [hr] at h; exact h
   have hsorted := forall2_sorted_of hv.1 fun t ht => by

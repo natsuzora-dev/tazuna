@@ -9,7 +9,7 @@ def reshared (depth : Nat) : Script :=
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
-def unroll {T : List TypeDecl} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (d : Nat)
+def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (d : Nat)
     (goal : List (UnrollStep L v lf senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
   let B ← unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))

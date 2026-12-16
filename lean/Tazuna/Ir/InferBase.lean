@@ -15,7 +15,7 @@ open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc)
 
-def Wp (T : List TypeDecl) (rigid : List String) : Head → Nat → Prop
+def Wp (T : TypeTable) (rigid : List String) : Head → Nat → Prop
   | .con n, k => Elab.conArity T n = some k
   | .var n, _ => n ∈ rigid
   | .fn, _ | .tuple, _ => True
@@ -159,7 +159,7 @@ def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St P) → O
     ⟨s2, e1.trans e2, t :: ts⟩
 end
 
-def checkWritten (T : List TypeDecl) (holes : Bool) (pos : At) (a : SurfaceTy) :
+def checkWritten (T : TypeTable) (holes : Bool) (pos : At) (a : SurfaceTy) :
     Except Failure (PLift (Elab.writtenTyError T holes a = none)) :=
   match Elab.writtenTyError T holes a with
   | some m => fail pos m
@@ -250,7 +250,7 @@ theorem wfs_freshMany {Q : Head → Nat → Prop} : (n : Nat) → (s : St P) →
     · exact wfs_freshMany n _ t ht
 
 section Wf
-variable {T : List TypeDecl} {rg : List String}
+variable {T : TypeTable} {rg : List String}
 
 theorem wf_rigid {n : String} (h : n ∈ rg) : (rigid n).Wf (Wp T rg) := ⟨h, trivial⟩
 
@@ -302,20 +302,20 @@ theorem wf_instantiate {tvars : List String} {ts : List ITy} (hl : tvars.length 
     subst ht; exact hts u hu) ty s h
 
 mutual
-theorem settled_wf (hT : TableOk T) : (t : ITy) → t.Wf (Wp T rg) → Elab.WfTy T (· ∈ rg) false (settled t)
+theorem settled_wf (hT : TableOk T.toList) : (t : ITy) → t.Wf (Wp T rg) → Elab.WfTy T (· ∈ rg) false (settled t)
   | .mvar _, _ => ⟨Elab.conArity_nil hT, trivial⟩
   | .app (.con _) args, ⟨ha, hs⟩ => ⟨by rw [settleds_eq, List.length_map]; exact ha, settleds_wf hT args hs⟩
   | .app .fn (r :: ps), ⟨_, hr, hs⟩ => ⟨settleds_wf hT ps hs, settled_wf hT r hr⟩
   | .app .fn [], _ => trivial
   | .app .tuple ts, ⟨_, hs⟩ => settleds_wf hT ts hs
   | .app (.var _) _, ⟨hn, _⟩ => hn
-theorem settleds_wf (hT : TableOk T) : (ts : List ITy) → ITy.Wfs (Wp T rg) ts →
+theorem settleds_wf (hT : TableOk T.toList) : (ts : List ITy) → ITy.Wfs (Wp T rg) ts →
     Elab.WfTys T (· ∈ rg) false (settleds ts)
   | [], _ => trivial
   | t :: ts, ⟨h, hs⟩ => ⟨settled_wf hT t h, settleds_wf hT ts hs⟩
 end
 
-theorem wf_Sg (hT : TableOk T) {σ : List (Nat × ITy)} (hσ : ∀ p ∈ σ, p.2.Wf (Wp T rg)) {t : ITy}
+theorem wf_Sg (hT : TableOk T.toList) {σ : List (Nat × ITy)} (hσ : ∀ p ∈ σ, p.2.Wf (Wp T rg)) {t : ITy}
     (ht : t.Wf (Wp T rg)) : Elab.WfTy T (· ∈ rg) false (Sg σ t) :=
   settled_wf hT _ (Unify.wf_apply hσ t ht)
 

@@ -7,7 +7,7 @@ import Tazuna.Semantics.InputKind
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -30,18 +30,18 @@ def inputVals (hc : v.caller.isStructureFree T = true) : Input v → Option (Lis
 end
 
 -- SMT-LIB keeps a selector's value only in its field's sort; where that sort holds no value, any value does.
-noncomputable def layoutField (L : Layout) (T : List TypeDecl) (d k j : Nat) : Val := by
+noncomputable def layoutField (L : Layout) (T : TypeTable) (d k j : Nat) : Val := by
   classical exact match L.datatypes? T with
   | some dts => if h : ∃ s w, fieldSort? dts d k j = some s ∧ Val.InSort dts s w then h.choose_spec.choose else .bool false
   | none => .bool false
 
 -- A model values every variable; one the script does not declare is unconstrained, so any value models it.
 set_option linter.tazuna.silentDefault false in
-noncomputable def coverModel (L : Layout) (T : List TypeDecl) (ws : List Val) : SolverModel :=
+noncomputable def coverModel (L : Layout) (T : TypeTable) (ws : List Val) : SolverModel :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun d k j _ => layoutField L T d k j, defs := fun _ => .bool false, funs := fun _ _ => 0 }
 
-theorem selectorSorted_coverModel (L : Layout) (T : List TypeDecl) (ws : List Val) {dts : List Datatype}
+theorem selectorSorted_coverModel (L : Layout) (T : TypeTable) (ws : List Val) {dts : List Datatype}
     (hd : L.datatypes? T = some dts) : SelectorSorted dts (coverModel L T ws) := by
   intro e k j s v hf hinh
   have h : ∃ s w, fieldSort? dts e k j = some s ∧ Val.InSort dts s w := ⟨s, hinh.choose, hf, hinh.choose_spec⟩
@@ -83,7 +83,7 @@ theorem embedState_sorted {v : ServiceV T} (lf : LayoutFacts v) {s : State v} {p
   exact ⟨(Sorted_push _ _ (lf.within _ (by simp [ServiceIn.stateTys, StateField.ty])) _).2 (sorted_of_embed hdata), Sorted_int _,
     Sorted_int _, Sorted_int _, sorted_of_embed hp, hm⟩
 
-theorem coverModel_vars {T' : List TypeDecl} {ws : List Val} {j : Nat} {w : Val} (h : ws[j]? = some w) :
+theorem coverModel_vars {T' : TypeTable} {ws : List Val} {j : Nat} {w : Val} (h : ws[j]? = some w) :
     (coverModel L T' ws).vars j = w := by
   simp [coverModel, h]
 
@@ -197,7 +197,7 @@ theorem within_front {v : ServiceV T} {lf : LayoutFacts v} {s : State v} (h : Wi
 theorem stateTys_isStructureFree {v : ServiceV T} (lf : LayoutFacts v) :
     ∀ t ∈ stateTys v, t.isStructureFree (layoutTable v) = true := by
   intro t ht
-  have hw : t ∈ stateTys v → t ≠ pendingTable T → t.within T.length = true := fun ht hne => by
+  have hw : t ∈ stateTys v → t ≠ pendingTable T → t.within T.size = true := fun ht hne => by
     simp only [stateTys, List.mem_append, List.mem_map] at ht
     rcases ht with ⟨f, -, rfl⟩ | ⟨m, hm, rfl⟩
     · cases f
@@ -238,7 +238,7 @@ theorem stepInputs_isStructureFree {v : ServiceV T} {lf : LayoutFacts v} {n b : 
 
 /-- Every type a step input names is within `T`. -/
 theorem stepInputs_within {v : ServiceV T} {lf : LayoutFacts v} {n b : Nat} {inp : SymInput L v lf n}
-    (h : inp ∈ stepInputs (L := L) v lf n b) : ∀ t ∈ inp.tys, t.within T.length = true := by
+    (h : inp ∈ stepInputs (L := L) v lf n b) : ∀ t ∈ inp.tys, t.within T.size = true := by
   rw [mem_stepInputs] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, hk, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;>
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
@@ -252,7 +252,7 @@ theorem stepInputs_within {v : ServiceV T} {lf : LayoutFacts v} {n b : Nat} {inp
   · rintro t rfl; rfl
   · rintro t rfl; exact (lf.tys.machines _ (List.get_mem _ _)).1
 
-theorem forall2_sorted_vars {T' : List TypeDecl} {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted L T) tys ws) :
+theorem forall2_sorted_vars {T' : TypeTable} {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted L T) tys ws) :
     ∀ j (hj : j < tys.length), Sorted L T tys[j] ((coverModel L T' ws).vars j) := by
   intro j hj
   obtain ⟨w, hw, hs⟩ := forall2_getElem? h (List.getElem?_eq_getElem hj)
@@ -305,7 +305,7 @@ theorem response_hit {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : N
     · rw [Nat.zero_add] at hzv'
       simp [Holds, Found.view, Term.denote, hte, hzv', Val.toBool]
 
-theorem embedV_table {T' : List TypeDecl} {k w : Ty} (x : (Ty.table k w).den T') :
+theorem embedV_table {T' : TypeTable} {k w : Ty} (x : (Ty.table k w).den T') :
     embedV (T := T') L (.table k w) x = match L.coll? (.table k w) [k, w] with
       | some (d, n, dt) =>
         ((x.1.mapM fun e => (embedV (T := T') L k e.1).bind fun a => (embedV (T := T') L w e.2).map fun b => [a, b]).bind
@@ -544,7 +544,7 @@ theorem covered_with {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
-    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.length = true) :
+    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.size = true) :
     (∃ inp ∈ stepInputs (L := L) v lf senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
       inp.OfKind s x ∧ CoveredWith L P v senv etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
@@ -775,7 +775,7 @@ theorem covered_front_with {lf : LayoutFacts v} [Runnable v] (chk : Checked P v)
     {s : State v} (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
-    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.length = true) :
+    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.size = true) :
     (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
       CoveredWith L P v senv etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧

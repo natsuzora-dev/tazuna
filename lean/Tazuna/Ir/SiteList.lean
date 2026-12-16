@@ -2,7 +2,7 @@ import Tazuna.Ir.Core
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 variable {L L' : Type} {G : List Ty}
 

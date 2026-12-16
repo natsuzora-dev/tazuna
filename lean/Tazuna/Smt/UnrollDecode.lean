@@ -4,7 +4,7 @@ import Tazuna.Smt.Cover
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -24,7 +24,7 @@ theorem sorted_of_sort? (hL : SortedLayout L T) {t : Ty} (hs : (L.sort? t).isSom
 
 /-- A sortable type is comparable under the table a layout of a pushed table is sorted under, where it is
 structure-free. -/
-theorem comparable_of_sort? {d : TypeDecl} (hL : SortedLayout L (T ++ [d])) {t : Ty} (hs : (L.sort? t).isSome = true)
+theorem comparable_of_sort? {d : TypeDecl} (hL : SortedLayout L (T.push d)) {t : Ty} (hs : (L.sort? t).isSome = true)
     (hd : t.isStructureFree T = true) : t.comparable T = true :=
   Ty.comparable_of_sorted t (Ty.sorted_pull _ t (sorted_of_sort? hL hs)) hd
 
@@ -33,7 +33,7 @@ theorem relV_up_down {t : Ty} (h h' : t.isStructureFree T = true) {x : t.den T} 
   have e : Ty.up t h' (Ty.down t h x) = x := Ty.up_down t h x
   rw [e]; exact hx
 
-theorem names_valid {d : TypeDecl} (hL : SortedLayout L (T ++ [d])) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
+theorem names_valid {d : TypeDecl} (hL : SortedLayout L (T.push d)) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
     (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree T = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) T t x = some c)
     (hc : Holds M c) {y : t.den T} (hy : decodeV L t (x.denote M) = some y) :
     ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
@@ -396,7 +396,7 @@ end
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
-theorem collT_some {T' : List TypeDecl} {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))}
+theorem collT_some {T' : TypeTable} {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))}
     {hs : L.sort c = .dt (L.dtOf c)} {a : Term (L.sort c)} (h : collT L T' c item xs hs = some a) :
     ∃ d n dt sv, L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧
       a.denote M = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = item.length) ∧
@@ -426,7 +426,7 @@ theorem collT_some {T' : List TypeDecl} {c : Ty} {item : List Ty} {xs : List (Sl
         · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
       · cases h
 
-theorem collT_nil_rel {T' : List TypeDecl} {k w : Ty} {x : (Ty.table k w).den T} (hx : x.1 = []) {hs : L.sort (.table k w) = _}
+theorem collT_nil_rel {T' : TypeTable} {k w : Ty} {x : (Ty.table k w).den T} (hx : x.1 = []) {hs : L.sort (.table k w) = _}
     {a : Term (L.sort (.table k w))} (h : collT L T' (.table k w) [k, w] [] hs = some a) :
     RelV L (.table k w) x (a.denote M) := by
   obtain ⟨d, n, dt, sv, hco, hl, hv, hw, hocc⟩ := collT_some (M := M) h

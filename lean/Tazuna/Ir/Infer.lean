@@ -23,14 +23,14 @@ open Typed (Sc surfOf? surfOfs?)
 
 mutual
 /-- A type of the table as Gleam sees it, its parameters replaced by `args`: a kept function is its function type. -/
-def ofTy (T : List TypeDecl) (args : List ITy) : (t : Ty) → t.within T.length = true →
+def ofTy (T : TypeTable) (args : List ITy) : (t : Ty) → t.within T.size = true →
     t.paramsBelow args.length = true → ITy
   | .int, _, _ => intT
   | .str, _, _ => strT
   | .bool, _, _ => boolT
   | .list t, hw, hp => con "List" [ofTy T args t (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)]
   | .adt i as, hw, hp =>
-    con (T[i]'(Ty.within_adt.1 hw).1).name (ofTys T args as (Ty.within_adt.1 hw).2
+    con (T.decls[i]'(Ty.within_adt.1 hw).1).name (ofTys T args as (Ty.within_adt.1 hw).2
       (by simp only [Ty.paramsBelow] at hp; exact Ty.paramsBelows_iff.1 hp))
   | .dsl .closure [u], hw, hp => ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
   | .dsl .requestClosure [u], hw, hp =>
@@ -52,7 +52,7 @@ def ofTy (T : List TypeDecl) (args : List ITy) : (t : Ty) → t.within T.length 
         simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact Ty.paramsBelows_iff.1 hp.1))
       (ofTy T args r (Ty.within_fn.1 hw).2 (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.2))
   | .param k, _, hp => args[k]'(by simpa [Ty.paramsBelow] using hp)
-def ofTys (T : List TypeDecl) (args : List ITy) : (ts : List Ty) → (∀ t ∈ ts, t.within T.length = true) →
+def ofTys (T : TypeTable) (args : List ITy) : (ts : List Ty) → (∀ t ∈ ts, t.within T.size = true) →
     (∀ t ∈ ts, t.paramsBelow args.length = true) → List ITy
   | [], _, _ => []
   | t :: ts, hw, hp => ofTy T args t (hw t List.mem_cons_self) (hp t List.mem_cons_self) ::
@@ -60,8 +60,8 @@ def ofTys (T : List TypeDecl) (args : List ITy) : (ts : List Ty) → (∀ t ∈ 
 end
 
 mutual
-theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy)) : (t : Ty) →
-    (hw : t.within T.length = true) → (hp : t.paramsBelow args.length = true) →
+theorem surfOf_ofTy (T : TypeTable) (args : List ITy) (σ : List (Nat × ITy)) : (t : Ty) →
+    (hw : t.within T.size = true) → (hp : t.paramsBelow args.length = true) →
     surfOf? T (args.map (Sg σ)) t = some (Sg σ (ofTy T args t hw hp))
   | .int, _, _ | .str, _, _ | .bool, _, _ | .point .day, _, _ | .point .ms, _, _ | .span, _, _ | .id, _, _ => by
     simp [surfOf?, ofTy, intT, strT, boolT]
@@ -80,7 +80,7 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
     have hp' := hp
     simp only [Ty.paramsBelow] at hp'
     have h := surfOfs_ofTys T args σ as (Ty.within_adt.1 hw).2 (Ty.paramsBelows_iff.1 hp')
-    simp [surfOf?, ofTy, List.getElem?_eq_getElem (Ty.within_adt.1 hw).1, h]
+    simp [surfOf?, ofTy, Array.getElem?_eq_getElem (Ty.within_adt.1 hw).1, h]
   | .dsl .closure [u], hw, hp => by
     simp only [surfOf?, ofTy]; exact surfOf_ofTy T args σ u _ _
   | .dsl .requestClosure [u], hw, hp => by
@@ -113,8 +113,8 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
   | .param k, hw, hp => by
     have hk : k < args.length := by simpa [Ty.paramsBelow] using hp
     simp [surfOf?, ofTy, List.getElem?_eq_getElem hk]
-theorem surfOfs_ofTys (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy)) : (ts : List Ty) →
-    (hw : ∀ t ∈ ts, t.within T.length = true) → (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) →
+theorem surfOfs_ofTys (T : TypeTable) (args : List ITy) (σ : List (Nat × ITy)) : (ts : List Ty) →
+    (hw : ∀ t ∈ ts, t.within T.size = true) → (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) →
     surfOfs? T (args.map (Sg σ)) ts = some ((ofTys T args ts hw hp).map (Sg σ))
   | [], _, _ => rfl
   | t :: ts, hw, hp => by
@@ -124,19 +124,19 @@ theorem surfOfs_ofTys (T : List TypeDecl) (args : List ITy) (σ : List (Nat × I
     simp [surfOfs?, ofTys, h1, h2]
 end
 
-theorem length_ofTys (T : List TypeDecl) (args : List ITy) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.length = true) →
+theorem length_ofTys (T : TypeTable) (args : List ITy) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.size = true) →
     (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (ofTys T args ts hw hp).length = ts.length
   | [], _, _ => rfl
   | _ :: ts, _, _ => by simp [ofTys, length_ofTys T args ts]
 
-theorem wf_con {T : List TypeDecl} {rg : List String} {n : String} {ts : List ITy}
+theorem wf_con {T : TypeTable} {rg : List String} {n : String} {ts : List ITy}
     (hn : Elab.conArity T n = some ts.length) (hs : ∀ t ∈ ts, t.Wf (Wp T rg)) : (con n ts).Wf (Wp T rg) :=
   ⟨hn, (Unify.ITy.wfs_iff ts).2 hs⟩
 
 mutual
-theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → (hw : t.within T.length = true) →
-    (hp : t.paramsBelow args.length = true) → t.declOk T = true → t.surfOk = true →
+theorem wf_ofTy {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args : List ITy}
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → (hw : t.within T.size = true) →
+    (hp : t.paramsBelow args.length = true) → t.declOk T.toList = true → t.surfOk = true →
     (ofTy T args t hw hp).Wf (Wp T rg)
   | .int, _, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
   | .str, _, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
@@ -165,8 +165,9 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
     obtain ⟨⟨d, hdi, hl⟩, hds⟩ := Ty.declOk_adt.1 hd
     simp only [ofTy]
     have hi := (Ty.within_adt.1 hw).1
-    have hTi : T[i] = d := by rw [List.getElem?_eq_getElem hi] at hdi; exact Option.some.inj hdi
-    exact wf_con (by rw [length_ofTys, hTi, hl]; exact Elab.conArity_decl hT (hTi ▸ List.getElem?_eq_getElem hi))
+    rw [Array.getElem?_toList] at hdi
+    have hTi : T.decls[i] = d := by rw [Array.getElem?_eq_getElem hi] at hdi; exact Option.some.inj hdi
+    exact wf_con (by rw [length_ofTys, hTi, hl]; exact Elab.conArity_decl hT (hTi ▸ Array.getElem?_eq_getElem hi))
       (wf_ofTys hT ha as _ _ hds (by simpa [Ty.surfOk] using hs))
   | .dsl .closure _, _, _, _, hs | .dsl .requestClosure _, _, _, _, hs => by simp [Ty.surfOk, Dsl.kept] at hs
   | .dsl .spec as, hw, hp, hd, hs | .dsl .service as, hw, hp, hd, hs | .dsl .command as, hw, hp, hd, hs | .dsl .query as, hw, hp, hd, hs
@@ -196,9 +197,9 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
     exact ha _ (List.getElem_mem _)
 termination_by t => sizeOf t
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
-theorem wf_ofTys {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.length = true) →
-    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (∀ t ∈ ts, t.declOk T = true) →
+theorem wf_ofTys {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args : List ITy}
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.size = true) →
+    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (∀ t ∈ ts, t.declOk T.toList = true) →
     (∀ t ∈ ts, t.surfOk = true) → ∀ u ∈ ofTys T args ts hw hp, u.Wf (Wp T rg)
   | [], _, _, _, _ => fun _ h => nomatch h
   | t :: ts, hw, hp, hd, hs => fun u hu => by
@@ -209,9 +210,9 @@ theorem wf_ofTys {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args :
         (fun x hx => hs x (List.mem_cons_of_mem _ hx)) u hu
 termination_by ts => sizeOf ts
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
-theorem wf_ofTysP {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) → (hw : ∀ t ∈ ps, t.within T.length = true) →
-    (hp : ∀ t ∈ ps, t.paramsBelow args.length = true) → (∀ t ∈ ps, t.declOk T = true) →
+theorem wf_ofTysP {T : TypeTable} {rg : List String} (hT : TableOk T.toList) {args : List ITy}
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) → (hw : ∀ t ∈ ps, t.within T.size = true) →
+    (hp : ∀ t ∈ ps, t.paramsBelow args.length = true) → (∀ t ∈ ps, t.declOk T.toList = true) →
     Ty.paramsSurfOk ps = true → ∀ u ∈ ofTys T args ps hw hp, u.Wf (Wp T rg)
   | [], _, _, _, _ => fun _ h => nomatch h
   | p :: ps, hw, hp, hd, hs => fun u hu => by
@@ -220,7 +221,7 @@ theorem wf_ofTysP {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args 
     rcases hu with rfl | hu
     · rcases hs' p List.mem_cons_self with h | ⟨k, w, hpk, hk, hw'⟩
       · exact wf_ofTy hT ha p _ _ (hd p List.mem_cons_self) h
-      · have hdw : w.declOk T = true := by simpa [hpk, Ty.declOk] using hd _ List.mem_cons_self
+      · have hdw : w.declOk T.toList = true := by simpa [hpk, Ty.declOk] using hd _ List.mem_cons_self
         subst hpk
         cases k <;> simp only [Dsl.kept, Bool.false_eq_true] at hk <;> simp only [ofTy] <;>
           exact wf_ofTy hT ha w _ _ hdw hw'
@@ -231,9 +232,9 @@ decreasing_by all_goals first | omega | (simp; done) | (simp; omega) | (subst_va
 end
 
 structure Cx (k : Nat) where
-  T : List TypeDecl
-  table : TableOk T
-  prelude : prelude <+: T
+  T : TypeTable
+  table : TableOk T.toList
+  prelude : prelude <+: T.toList
   sigs : String → Option (Fin k × Sig)
   /-- The signature of each global before this one, by position; `none` where a constant failed. -/
   sigAt : Fin k → Option Sig
@@ -321,13 +322,13 @@ def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) 
           rw [hty]; rfl
         · rw [List.length_cons, length_ofSurfaces, hl]⟩⟩
 
-def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T ∧ cx.T.find? (·.name == n) = some d} :=
-  if h : (cx.T.find? (·.name == n)).isSome then
-    some ⟨(cx.T.find? (·.name == n)).get h, cx.table.fields _ (List.mem_of_find?_eq_some (Option.some_get h).symm),
+def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.toList ∧ cx.T.decls.find? (·.name == n) = some d} :=
+  if h : (cx.T.decls.find? (·.name == n)).isSome then
+    some ⟨(cx.T.decls.find? (·.name == n)).get h, cx.table.fields _ (TypeTable.mem_of_find? (Option.some_get h).symm),
       (Option.some_get h).symm⟩
   else none
 
-theorem boolDecl_fieldsOk (T : List TypeDecl) : Elab.boolDecl.FieldsOk T := by
+theorem boolDecl_fieldsOk (T : TypeTable) : Elab.boolDecl.FieldsOk T.toList := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
 structure VariantAt (cx : Cx k) (type variant : String) where
@@ -363,21 +364,21 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
   let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolDecl.name then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
     else
-      match h : cx.T.find? (·.name == type) with
+      match h : cx.T.decls.find? (·.name == type) with
       | none => fail pos s!"unknown type {type}"
-      | some d => pure ⟨d, cx.table.fields d (List.mem_of_find?_eq_some h), .inr ⟨hb, h⟩⟩ :
-    Except Failure {d : TypeDecl // d.FieldsOk cx.T ∧ Typed.Found cx.T type d})
+      | some d => pure ⟨d, cx.table.fields d (TypeTable.mem_of_find? h), .inr ⟨hb, h⟩⟩ :
+    Except Failure {d : TypeDecl // d.FieldsOk cx.T.toList ∧ Typed.Found cx.T type d})
   match hv : d.variants.find? (·.name == variant) with
   | none => fail pos s!"{d.name} has no variant {variant}"
   | some v =>
     let f := freshMany d.params.length s
     let ok := hd v (List.mem_of_find?_eq_some hv)
-    have hfs : ∀ fd ∈ v.fields, fd.ty.within cx.T.length = true ∧ fd.ty.paramsBelow f.val.1.length = true :=
+    have hfs : ∀ fd ∈ v.fields, fd.ty.within cx.T.size = true ∧ fd.ty.paramsBelow f.val.1.length = true :=
       fun fd hf => ⟨(ok fd hf).1, by rw [f.val.2]; exact (ok fd hf).2.1⟩
     let fields : List (Option String × ITy) :=
       v.fields.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy cx.T f.val.1 fd.ty (hfs fd hf).1 (hfs fd hf).2)
     have typed : ∀ σ, surfOfs? cx.T (f.val.1.map (Sg σ)) v.tys = some (fields.map fun x => Sg σ x.2) := fun σ => by
-      have key : ∀ (fs : List (Field Ty)) (hfs : ∀ fd ∈ fs, fd.ty.within cx.T.length = true ∧
+      have key : ∀ (fs : List (Field Ty)) (hfs : ∀ fd ∈ fs, fd.ty.within cx.T.size = true ∧
           fd.ty.paramsBelow f.val.1.length = true),
           surfOfs? cx.T (f.val.1.map (Sg σ)) (fs.map Field.ty) =
             some ((fs.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy cx.T f.val.1 fd.ty (hfs fd hf).1
@@ -395,7 +396,7 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
         rw [f.val.2]
         rcases hfound with ⟨_, rfl⟩ | ⟨_, hfd⟩
         · simp [Elab.conArity, Elab.boolDecl]
-        · obtain ⟨i, -, hdi⟩ := Elab.index_of_find hfd
+        · obtain ⟨i, -, hdi⟩ := TypeTable.index_of_find hfd
           exact Elab.conArity_decl cx.table hdi) (wfs_freshMany _ s)
     have fieldswf : ∀ x ∈ fields, x.2.Wf cx.P := fun x hx => by
       obtain ⟨⟨fd, hf⟩, -, rfl⟩ := List.mem_map.1 hx

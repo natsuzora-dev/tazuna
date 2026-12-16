@@ -2,7 +2,7 @@ import Tazuna.Semantics.Structure
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 inductive PerMachine {d e : Ty} (β : MachineV T d e → Type) : List (MachineV T d e) → Type where
   | nil : PerMachine β []

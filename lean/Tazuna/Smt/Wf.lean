@@ -2,7 +2,7 @@ import Tazuna.Smt.Decode
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -124,7 +124,7 @@ def atomsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → Term (.dt d) →
 
 /-- What `W` asks of the value `x` of type `t`; none for a type without a code, or, where `W` is keyed, a table whose
 keys' `==` is not SMT-LIB's `=`. -/
-def atomsT (T : List TypeDecl) : (t : Ty) → Term (L.sort t) → Option (Term .bool)
+def atomsT (T : TypeTable) : (t : Ty) → Term (L.sort t) → Option (Term .bool)
   | .int, _ | .str, _ | .point _, _ | .span, _ | .bool, _ => some tt
   | .dsl .fresh _, x => some (W.atom x)
   | .id, x => (L.find? .id).map fun _ =>
@@ -153,9 +153,9 @@ def atomsT (T : List TypeDecl) : (t : Ty) → Term (L.sort t) → Option (Term .
   | _, _ => none
 termination_by t => t.size T
 
-abbrev atomsFields (T : List TypeDecl) (d k : Nat) (ts : List Ty) (x : Term (.dt d)) (j : Nat) : Option (Term .bool) :=
+abbrev atomsFields (T : TypeTable) (d k : Nat) (ts : List Ty) (x : Term (.dt d)) (j : Nat) : Option (Term .bool) :=
   atomsFieldsMem L d k ts x j fun t _ => atomsT L W T t
-abbrev atomsAlts (T : List TypeDecl) (d k : Nat) (vs : List (Alt Ty)) (x : Term (.dt d)) : Option (Term .bool) :=
+abbrev atomsAlts (T : TypeTable) (d k : Nat) (vs : List (Alt Ty)) (x : Term (.dt d)) : Option (Term .bool) :=
   atomsAltsMem L W d k vs x fun _ _ t _ => atomsT L W T t
 
 /-- Values `ws` each in its sort by `r`, which gets each type's membership. -/
@@ -171,7 +171,7 @@ def SortedAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → Val →
   | k, a :: vs, w, r => ∃ k' vals, w = .ctor d k' vals ∧ ((k' = k ∧ SortedVsMem a.tys vals (r a List.mem_cons_self)) ∨
       (k' ≠ k ∧ SortedAltsMem d (k + 1) vs w fun b h => r b (List.mem_cons_of_mem _ h)))
 
-def Sorted (T : List TypeDecl) : Ty → Val → Prop
+def Sorted (T : TypeTable) : Ty → Val → Prop
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => ∃ n, w = .int n
   | .str, w => ∃ s, w = .str s
   | .id, w => ∃ d n, L.find? .id = some (d, n) ∧
@@ -188,8 +188,8 @@ def Sorted (T : List TypeDecl) : Ty → Val → Prop
   | _, _ => False
 termination_by t => t.size T
 
-abbrev SortedVs (T : List TypeDecl) (ts : List Ty) (ws : List Val) : Prop := SortedVsMem ts ws fun t _ => Sorted L T t
-abbrev SortedAlts (T : List TypeDecl) (d k : Nat) (vs : List (Alt Ty)) (w : Val) : Prop :=
+abbrev SortedVs (T : TypeTable) (ts : List Ty) (ws : List Val) : Prop := SortedVsMem ts ws fun t _ => Sorted L T t
+abbrev SortedAlts (T : TypeTable) (d k : Nat) (vs : List (Alt Ty)) (w : Val) : Prop :=
   SortedAltsMem d k vs w fun _ _ t _ => Sorted L T t
 
 end
@@ -215,8 +215,8 @@ theorem SortedAltsMem_congr (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (
       (and_congr_right' (SortedAltsMem_congr d (k + 1) vs w fun b hb => h b _)))
 
 /-- Weakening: pushing a declaration keeps `Sorted` of a type within the table before it. -/
-theorem Sorted_push (d : TypeDecl) : (t : Ty) → t.within T.length = true → (w : Val) →
-    (Sorted L (T ++ [d]) t w ↔ Sorted L T t w)
+theorem Sorted_push (d : TypeDecl) : (t : Ty) → t.within T.size = true → (w : Val) →
+    (Sorted L (T.push d) t w ↔ Sorted L T t w)
   | .tuple ts, h, w => by
     have hw := Ty.within_tuple.1 h
     simp only [Sorted]

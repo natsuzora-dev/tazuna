@@ -5,7 +5,7 @@ import Tazuna.Semantics.Start
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -18,7 +18,7 @@ abbrev startedBy (s : State v) (data : v.data.den0 T) (ev : v.event.den0 T) :
 
 end
 
-structure PendingSlot (L : Layout) (T : List TypeDecl) where
+structure PendingSlot (L : Layout) (T : TypeTable) where
   flag : Term .bool
   id : Term .int
   entry : Term (L.sort (pendingEntry T))
@@ -30,22 +30,22 @@ def gatePending {L : Layout} (f : Term .bool) (S : List (PendingSlot L T)) :
     List (PendingSlot L T) :=
   S.map fun s => { s with flag := Term.share (.and f s.flag) }
 
-def pendingSlotAt (L : Layout) (T : List TypeDecl) (d dt i : Nat) (s : Term (.dt d)) :
+def pendingSlotAt (L : Layout) (T : TypeTable) (d dt i : Nat) (s : Term (.dt d)) :
     PendingSlot L T :=
   let x : Term (.dt dt) := .sel d 0 i s.share
   ⟨.sel dt 0 0 x, .sel dt 0 1 x, .sel dt 0 2 x⟩
 
-def pendingSlotsOf (L : Layout) (T : List TypeDecl) (d dt n : Nat) (s : Term (.dt d)) :
+def pendingSlotsOf (L : Layout) (T : TypeTable) (d dt n : Nat) (s : Term (.dt d)) :
     List (PendingSlot L T) :=
   (List.range n).map fun i => pendingSlotAt L T d dt i s
 
-theorem pendingSlotsOf_slot (L : Layout) (T : List TypeDecl) (d dt n : Nat) (s : Term (.dt d)) :
+theorem pendingSlotsOf_slot (L : Layout) (T : TypeTable) (d dt n : Nat) (s : Term (.dt d)) :
     (pendingSlotsOf L T d dt n s).map PendingSlot.slot =
       slotsOf d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] s := by
   simp only [pendingSlotsOf, slotsOf, List.map_map]
   exact List.map_congr_left fun i _ => by simp [pendingSlotAt, PendingSlot.slot, SlotItems.sels]
 
-theorem pendingSlot_at (L : Layout) (T : List TypeDecl) {d dt n i : Nat} (hi : i < n)
+theorem pendingSlot_at (L : Layout) (T : TypeTable) {d dt n i : Nat} (hi : i < n)
     (s : Term (.dt d)) :
     (slotsOf d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] s)[i]? = some (pendingSlotAt L T d dt i s).slot := by
   rw [← pendingSlotsOf_slot, List.getElem?_map]; simp [pendingSlotsOf, hi]
@@ -53,14 +53,14 @@ theorem pendingSlot_at (L : Layout) (T : List TypeDecl) {d dt n i : Nat} (hi : i
 section
 variable (L : Layout) {d e : Ty}
 
-def pendingSlot (T : List TypeDecl) (K : RequestKeys L e) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
+def pendingSlot (T : TypeTable) (K : RequestKeys L e) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
     (hP : L.dtOf (pendingEntry T) = dP) (dflt : Term (L.sort (pendingEntry T))) (js : List (Option Nat))
     (keyT : List (Σ s, Term s)) (f : Term .bool) (id : Term .int) (req : Term (L.sort (.dsl .request [e]))) :
     PendingSlot L T :=
   ⟨f, Term.share id, (Term.share (entryT L dE dP dk (dflt.cast (by subst hP; rfl)) keyT
     ((Term.share req).cast (by subst hE; rfl)) 0 (K.externals.zip js))).cast (by subst hP; rfl)⟩
 
-def externalSlots (T : List TypeDecl) (K : RequestKeys L e) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
+def externalSlots (T : TypeTable) (K : RequestKeys L e) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
     (hP : L.dtOf (pendingEntry T) = dP) (dflt : Term (L.sort (pendingEntry T))) (js : List (Option Nat))
     (keyT : List (Σ s, Term s)) : List (Slot [L.sort (.dsl .request [e])]) → Term .int → List (PendingSlot L T) × Term .int
   | [], n => ([], n)
@@ -110,13 +110,13 @@ def encodePending (v : ServiceV T) (pending : Term (L.sort (pendingTable T))) (n
   pure (slotsTerm (L.dtOf (pendingTable T)) dt S, c)
 
 /-- `encodePending` with the service's layout table `lt` built once. -/
-def encodePendingIn (lt : List TypeDecl) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
+def encodePendingIn (lt : TypeTable) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
     Except EncodeGap (Term (L.sort (pendingTable T)) × Term .bool) := do
   let (dx, n, dt) ← collD L lt (pendingTable T) [.dsl .fresh [], pendingEntry T]
   let (S, c) := moveAll dx dt (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending) (news.map PendingSlot.slot)
   pure (slotsTerm (L.dtOf (pendingTable T)) dt S, c)
 
-theorem encodePendingIn_eq {v : ServiceV T} {lt : List TypeDecl} (h : lt = layoutTable v)
+theorem encodePendingIn_eq {v : ServiceV T} {lt : TypeTable} (h : lt = layoutTable v)
     (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
     encodePendingIn L lt pending news = encodePending L v pending news := by
   subst h; rfl
@@ -712,12 +712,12 @@ def pendingBelowT (v : ServiceV T) (pending : Term (L.sort (pendingTable T))) (n
   pure (belowT (pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId)
 
 /-- `pendingBelowT` with the service's layout table `lt` built once. -/
-def pendingBelowTIn (lt : List TypeDecl) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) :
+def pendingBelowTIn (lt : TypeTable) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) :
     Except EncodeGap (Term .bool) := do
   let (_, n, dt) ← collD L lt (pendingTable T) [.dsl .fresh [], pendingEntry T]
   pure (belowT (pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId)
 
-theorem pendingBelowTIn_eq {v : ServiceV T} {lt : List TypeDecl} (h : lt = layoutTable v) (pending : Term (L.sort (pendingTable T)))
+theorem pendingBelowTIn_eq {v : ServiceV T} {lt : TypeTable} (h : lt = layoutTable v) (pending : Term (L.sort (pendingTable T)))
     (nextId : Term .int) : pendingBelowTIn L lt pending nextId = pendingBelowT L v pending nextId := by
   subst h; rfl
 
@@ -726,7 +726,7 @@ end
 section
 variable {L : Layout} {M : SolverModel}
 
-theorem belowT_iff {T' : List TypeDecl} {w : Ty} {n : Term .int} {n0 : Nat} (hn : n.denote M = .int (n0 : Int)) :
+theorem belowT_iff {T' : TypeTable} {w : Ty} {n : Term .int} {n0 : Nat} (hn : n.denote M = .int (n0 : Int)) :
     {S : List (PendingSlot L T)} → {sv : List (Bool × List Val)} → {ys : List ((Ty.dsl .fresh []).den T' × w.den T')} →
     SlotsDen M (S.map PendingSlot.slot) sv → Holds2 (ETab (T := T') L (.dsl .fresh []) w) ys sv →
     (Holds M (belowT S n) ↔ ∀ y ∈ ys, (show Nat from y.1) < n0)

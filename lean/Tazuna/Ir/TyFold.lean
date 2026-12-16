@@ -104,12 +104,12 @@ theorem declsFrom_cons (S : Decls α) (d : TypeDecl) (ds : List TypeDecl) :
     A.declsFrom S (d :: ds) = A.declsFrom (S ++ [A.entry S d]) ds := by simp [declsFrom, declsAfter]
 
 /-- The table's meanings, built in table order, the prelude's wired in (`TypeDecl.wired`). -/
-def decls (T : List TypeDecl) : Decls α := A.declsFrom [] (TypeDecl.wired T)
+def decls (T : TypeTable) : Decls α := A.declsFrom [] (TypeDecl.wired T.toList)
 
 /-- The meaning of `t` with the table `T`. -/
-abbrev fold (T : List TypeDecl) (t : Ty) : α := A.interp (A.decls T) none t
-abbrev folds (T : List TypeDecl) (ts : List Ty) : List α := A.interps (A.decls T) none ts
-abbrev foldAlts (T : List TypeDecl) (vs : List (Alt Ty)) : α := A.interpAlts (A.decls T) none vs
+abbrev fold (T : TypeTable) (t : Ty) : α := A.interp (A.decls T) none t
+abbrev folds (T : TypeTable) (ts : List Ty) : List α := A.interps (A.decls T) none ts
+abbrev foldAlts (T : TypeTable) (vs : List (Alt Ty)) : α := A.interpAlts (A.decls T) none vs
 
 variable {A}
 
@@ -233,17 +233,17 @@ theorem declsFrom_getElem? {T : List TypeDecl} {i : Nat} {d : TypeDecl} (hd : T[
   rw [e', e]; simp
 
 /-- A declared type means its variants at its arguments, for every algebra. -/
-theorem fold_adt (T : List TypeDecl) (i : Nat) (args : List Ty) :
+theorem fold_adt (T : TypeTable) (i : Nat) (args : List Ty) :
     A.fold T (.adt i args) = A.foldAlts T (TypeDecl.altsAt T i args) := by
   simp only [fold, foldAlts, interp, TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, decls]
-  cases hd : (TypeDecl.wired T)[i]? with
+  cases hd : (TypeDecl.wired T.toList)[i]? with
   | none =>
-    have : (A.declsFrom [] (TypeDecl.wired T))[i]? = none :=
+    have : (A.declsFrom [] (TypeDecl.wired T.toList))[i]? = none :=
       List.getElem?_eq_none (by rw [length_declsFrom_nil]; exact List.getElem?_eq_none_iff.1 hd)
     simp [this, interpAlts, interpVariants]
   | some d =>
     obtain ⟨P, R, e, hP⟩ := A.declsFrom_getElem? hd
-    have hi : (A.declsFrom [] (TypeDecl.wired T))[i]? = some (A.entry P d) := by rw [e, ← hP]; simp
+    have hi : (A.declsFrom [] (TypeDecl.wired T.toList))[i]? = some (A.entry P d) := by rw [e, ← hP]; simp
     simp only [hi, Option.getD_some, entry, hP, TypeDecl.altsOf_some]
     split
     · rename_i hn
@@ -253,9 +253,9 @@ theorem fold_adt (T : List TypeDecl) (i : Nat) (args : List Ty) :
       rfl
     · simp [interpAlts, interpVariants]
 
-theorem decls_push (T : List TypeDecl) (d : TypeDecl) : ∃ R, A.decls (T ++ [d]) = A.decls T ++ R := by
-  obtain ⟨R, e⟩ := TypeDecl.wired_push T d
-  simp only [decls, e, declsFrom_append]; exact declsFrom_prefix _ _
+theorem decls_push (T : TypeTable) (d : TypeDecl) : ∃ R, A.decls (T.push d) = A.decls T ++ R := by
+  obtain ⟨R, e⟩ := TypeDecl.wired_push T.toList (TypeDecl.clip T.size d)
+  simp only [decls, TypeTable.toList_push, e, declsFrom_append]; exact declsFrom_prefix _ _
 
 section
 variable {S : Decls α}
@@ -431,7 +431,7 @@ end
 /-- The table's meanings in `A`, built once per run (in-run memoization): the entries, each with the equation that
 defines it, and the constant of every declaration whose meaning reads no argument. A fold reads a declared type from
 them by index, as a compiler reads a declaration's facts by name. -/
-structure Memo (A : TyAlg α) (T : List TypeDecl) where
+structure Memo (A : TyAlg α) (T : TypeTable) where
   decls : Decls α
   decls_eq : decls = A.decls T
   consts : Consts α
@@ -439,37 +439,38 @@ structure Memo (A : TyAlg α) (T : List TypeDecl) where
   consts_ok : A.ConstsOk decls consts
 
 variable (A) in
-def Memo.of (T : List TypeDecl) : A.Memo T :=
-  ⟨A.decls T, rfl, A.constsAfter [] (TypeDecl.wired T),
+def Memo.of (T : TypeTable) : A.Memo T :=
+  ⟨A.decls T, rfl, A.constsAfter [] (TypeDecl.wired T.toList),
     by rw [length_constsAfter, TyAlg.decls, length_declsFrom_nil],
-    by simpa [TyAlg.decls] using A.constsOk_declsFrom [] [] (fun _ _ h => by simp at h) rfl (TypeDecl.wired T)⟩
+    by simpa [TyAlg.decls] using A.constsOk_declsFrom [] [] (fun _ _ h => by simp at h) rfl (TypeDecl.wired T.toList)⟩
 
 /-- The memo of the table with `d` pushed: the table's entries and constants kept, the pushed declaration's built
 against them. -/
-def Memo.push {T : List TypeDecl} (M : A.Memo T) (d : TypeDecl) : A.Memo (T ++ [d]) :=
-  ⟨A.declsFrom M.decls ([d].drop (prelude.length - T.length)), by
-    rw [M.decls_eq]; simp only [TyAlg.decls, TypeDecl.wired_append_singleton, declsFrom_append],
-    M.consts ++ A.constsAfter M.decls ([d].drop (prelude.length - T.length)),
+def Memo.push {T : TypeTable} (M : A.Memo T) (d : TypeDecl) : A.Memo (T.push d) :=
+  ⟨A.declsFrom M.decls ([TypeDecl.clip T.size d].drop (prelude.length - T.size)), by
+    rw [M.decls_eq]
+    simp only [TyAlg.decls, TypeTable.toList_push, TypeDecl.wired_append_singleton, declsFrom_append, T.length_toList],
+    M.consts ++ A.constsAfter M.decls ([TypeDecl.clip T.size d].drop (prelude.length - T.size)),
     by simp only [List.length_append, length_constsAfter, length_declsFrom, M.consts_length],
     A.constsOk_declsFrom _ _ M.consts_ok M.consts_length _⟩
 
 /-- The meaning of `t` read from the memo `M`: `fold` (`foldBy_eq`). -/
-def foldBy {T : List TypeDecl} (M : A.Memo T) (t : Ty) : α := A.interpBy M.decls M.consts none t
+def foldBy {T : TypeTable} (M : A.Memo T) (t : Ty) : α := A.interpBy M.decls M.consts none t
 
-theorem foldBy_eq {T : List TypeDecl} (M : A.Memo T) (t : Ty) : A.foldBy M t = A.fold T t := by
+theorem foldBy_eq {T : TypeTable} (M : A.Memo T) (t : Ty) : A.foldBy M t = A.fold T t := by
   rw [foldBy, interpBy_eq M.consts_ok, M.decls_eq]
 
-theorem length_le_decls (T : List TypeDecl) : T.length ≤ (A.decls T).length := by
-  rw [decls, length_declsFrom_nil]; exact TypeDecl.length_le_wired
+theorem length_le_decls (T : TypeTable) : T.size ≤ (A.decls T).length := by
+  rw [decls, length_declsFrom_nil]; exact T.length_le_wired
 
 /-- A pushed declaration changes the meaning of no type that names only earlier ones. -/
-theorem fold_push {T : List TypeDecl} (d : TypeDecl) {t : Ty} (ht : t.within T.length = true) :
-    A.fold (T ++ [d]) t = A.fold T t := by
+theorem fold_push {T : TypeTable} (d : TypeDecl) {t : Ty} (ht : t.within T.size = true) :
+    A.fold (T.push d) t = A.fold T t := by
   obtain ⟨R, e⟩ := A.decls_push T d
   simp only [fold, e]; exact interp_append R none t (Ty.within_mono (A.length_le_decls T) t ht)
 
-theorem foldAlts_push {T : List TypeDecl} (d : TypeDecl) {vs : List (Alt Ty)}
-    (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.length = true) : A.foldAlts (T ++ [d]) vs = A.foldAlts T vs := by
+theorem foldAlts_push {T : TypeTable} (d : TypeDecl) {vs : List (Alt Ty)}
+    (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) : A.foldAlts (T.push d) vs = A.foldAlts T vs := by
   obtain ⟨R, e⟩ := A.decls_push T d
   simp only [foldAlts, interpAlts, e]
   rw [interpVariants_append R none vs fun v hv f hf => Ty.within_mono (A.length_le_decls T) _ (h v hv f hf)]
@@ -544,11 +545,11 @@ theorem sndOnly_declsFrom {S : Decls α} (hS : SndOnly S) : (ds : List TypeDecl)
         rw [hab]
       · rfl
 
-theorem sndOnly_decls (T : List TypeDecl) : SndOnly (A.decls T) :=
+theorem sndOnly_decls (T : TypeTable) : SndOnly (A.decls T) :=
   A.sndOnly_declsFrom hdsl (fun _ h => by simp at h) _
 
 /-- At arguments that all mean `param`, a type means what it means alone. -/
-theorem fold_inst (T : List TypeDecl) {args : List Ty} (h : ∀ a ∈ args, A.fold T a = A.param) (t : Ty) :
+theorem fold_inst (T : TypeTable) {args : List Ty} (h : ∀ a ∈ args, A.fold T a = A.param) (t : Ty) :
     A.fold T (t.inst args) = A.fold T t := by
   simp only [fold]
   rw [← interp_inst]
@@ -639,7 +640,7 @@ def Ty.sizeAlg : TyAlg Nat where
 
 namespace Ty
 
-variable (T : List TypeDecl)
+variable (T : TypeTable)
 
 def comparable (t : Ty) : Bool := comparableAlg.fold T t
 def comparables (ts : List Ty) : Bool := (comparableAlg.folds T ts).all _root_.id
@@ -655,16 +656,16 @@ def sizes (ts : List Ty) : Nat := (sizeAlg.folds T ts).sum
 end Ty
 
 /-- Each declaration's meaning in each Bool fold the engine evaluates, built once per table (`TyAlg.Memo`). -/
-structure DeclFacts (T : List TypeDecl) where
+structure DeclFacts (T : TypeTable) where
   structureFree : Ty.structureFreeAlg.Memo T
   comparable : Ty.comparableAlg.Memo T
   holdsFn : Ty.holdsFnAlg.Memo T
 
-def DeclFacts.of (T : List TypeDecl) : DeclFacts T :=
+def DeclFacts.of (T : TypeTable) : DeclFacts T :=
   ⟨TyAlg.Memo.of _ T, TyAlg.Memo.of _ T, TyAlg.Memo.of _ T⟩
 
 /-- The facts of the table with `d` pushed, the table's own kept. -/
-def DeclFacts.push {T : List TypeDecl} (F : DeclFacts T) (d : TypeDecl) : DeclFacts (T ++ [d]) :=
+def DeclFacts.push {T : TypeTable} (F : DeclFacts T) (d : TypeDecl) : DeclFacts (T.push d) :=
   ⟨F.structureFree.push d, F.comparable.push d, F.holdsFn.push d⟩
 
 namespace Ty

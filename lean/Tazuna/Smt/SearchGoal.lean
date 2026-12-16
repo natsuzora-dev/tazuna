@@ -3,13 +3,13 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
 def invalidT (callerOk : Term .bool) (rules : List (String × Term .bool)) (r : String) : Term .bool := andT callerOk (brokenT r rules)
 
-def variantT (L : Layout) (T : List TypeDecl) : (t : Ty) → (V : Option String) → Term (L.sort t) → Term .bool
+def variantT (L : Layout) (T : TypeTable) : (t : Ty) → (V : Option String) → Term (L.sort t) → Term .bool
   | .bool, V, x => anyT ((List.range 2).filterMap fun k =>
       if variantName Ty.boolAlts k == V then some (.eq x (.bool (k == 0))) else none)
   | .adt i a, V, x => match L.find? (.adt i a) with

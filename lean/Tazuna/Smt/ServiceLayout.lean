@@ -10,7 +10,7 @@ need. -/
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 variable {ks : Array Ir.DeclKey}
 
@@ -134,7 +134,7 @@ abbrev Layout.externalKeys (ks : Array DeclKey) (v : ServiceV T) : List External
   Layout.externalKeysIn ks v (eventTys v) (reachSites v)
 
 /-- The own keys of the keys `keys` the service's functions send. -/
-abbrev Layout.ownKeys (T : List TypeDecl) (ks : Array DeclKey) (keys : List OwnKey) : List OwnKey :=
+abbrev Layout.ownKeys (T : TypeTable) (ks : Array DeclKey) (keys : List OwnKey) : List OwnKey :=
   byName (OwnKey.order ks) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds T k.fields && (Ty.tuple k.fields).isStructureFree T))
 
 /-- `Layout.externalKeysIn` read from the service's layout facts `lf`. -/
@@ -149,11 +149,11 @@ theorem Layout.externalKeysInBy_eq {v : ServiceV T} (lf : LayoutFacts v) (ks : A
   simp only [Layout.externalKeysInBy, Layout.externalKeysIn, externalShapesAtBy_eq, Ty.isStructureFreeBy_eq, lf.table_eq]
 
 /-- `Layout.ownKeys` with the table `lt` and its facts `F`. -/
-abbrev Layout.ownKeysBy {T' : List TypeDecl} (lt : List TypeDecl) (F : DeclFacts T') (ks : Array DeclKey)
+abbrev Layout.ownKeysBy {T' : TypeTable} (lt : TypeTable) (F : DeclFacts T') (ks : Array DeclKey)
     (keys : List OwnKey) : List OwnKey :=
   byName (OwnKey.order ks) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds lt k.fields && (Ty.tuple k.fields).isStructureFreeBy F))
 
-theorem Layout.ownKeysBy_eq {T' lt : List TypeDecl} (F : DeclFacts T') (h : lt = T') (ks : Array DeclKey)
+theorem Layout.ownKeysBy_eq {T' lt : TypeTable} (F : DeclFacts T') (h : lt = T') (ks : Array DeclKey)
     (keys : List OwnKey) : Layout.ownKeysBy lt F ks keys = Layout.ownKeys T' ks keys := by
   subst h; simp only [Layout.ownKeysBy, Layout.ownKeys, Ty.isStructureFreeBy_eq]
 
@@ -247,7 +247,7 @@ theorem useTysBy_eq {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : useTysB
   rw [useTysBy, useTys, lf.shapes_eq]
 
 /-- The collection types a value of the type holds, the type's own first. -/
-def Ty.collections (T : List TypeDecl) : Ty → List Ty
+def Ty.collections (T : TypeTable) : Ty → List Ty
   | .list a => .list a :: Ty.collections T a
   | .bag a => .bag a :: Ty.collections T a
   | .table k w => .table k w :: Ty.collections T k ++ Ty.collections T w
@@ -345,7 +345,7 @@ theorem slotted_push {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) (t : Ty
     · simp only [List.mem_singleton] at hp; subst hp; exact hn
 
 section
-variable {S : Ty → Nat} {K : Layout} {dsl : Layout → Dsl → List Ty → Layout} {T : List TypeDecl}
+variable {S : Ty → Nat} {K : Layout} {dsl : Layout → Dsl → List Ty → Layout} {T : TypeTable}
 
 theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
     (L : Layout) → Slotted S K L → (t : Ty) → Slotted S K (Layout.addTyWith S dsl T L t)
@@ -383,7 +383,7 @@ theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → S
 
 end
 
-theorem slotted_fold {S : Ty → Nat} {K : Layout} {T : List TypeDecl} (hS : NoSlots S) : (fss : List (List Ty)) →
+theorem slotted_fold {S : Ty → Nat} {K : Layout} {T : TypeTable} (hS : NoSlots S) : (fss : List (List Ty)) →
     (L : Layout) → Slotted S K L → Slotted S K (fss.foldl (fun L fs => Layout.addTysWith S (fun L _ _ => L) T L fs) L)
   | [], _, h => h
   | fs :: fss, L, h => slotted_fold hS fss _ (slotted_addTysWith hS (fun _ _ _ h => h) L h fs)
@@ -396,7 +396,7 @@ theorem requestSlots_kinds (S : Ty → Nat) {K L : Layout} (he : L.externals = K
   unfold Layout.requestSlots
   split <;> simp [this]
 
-theorem slotted_addTys {S : Ty → Nat} {L : Layout} {T : List TypeDecl} (hS : NoSlots (Layout.requestSlots S L))
+theorem slotted_addTys {S : Ty → Nat} {L : Layout} {T : TypeTable} (hS : NoSlots (Layout.requestSlots S L))
     (h : Slotted (Layout.requestSlots S L) L L) (ts : List Ty) :
     Slotted (Layout.requestSlots S L) L (Layout.addTys S T L ts) := by
   unfold Layout.addTys

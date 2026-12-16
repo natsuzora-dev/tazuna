@@ -3,7 +3,7 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -15,7 +15,7 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
       ∃ dd n, L.find? (pendingEntry T) = some (dd, n) ∧
         RelAlts (T := T) L dd 0 (lf.shapes.map PendingShape.alt) (lf.entry y) w := by
   have hsf := lf.structureFree_spec
-  have hw : ∀ a ∈ lf.shapes.map PendingShape.alt, ∀ u ∈ a.tys, u.within T.length = true := by
+  have hw : ∀ a ∈ lf.shapes.map PendingShape.alt, ∀ u ∈ a.tys, u.within T.size = true := by
     intro a ha u hu
     obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
     exact lf.fields_within a ha f hf
@@ -23,14 +23,14 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
     rw [Ty.isStructureFreess, Ty.structureFreeAlg.foldAlts_push (pendingDecl v) lf.fields_within]; exact hsf
   have e : (pendingEntry T).den (layoutTable v) = (Ty.semAltsWith Dsl.base T (lf.shapes.map PendingShape.alt)).1 :=
     congrArg Sigma.fst (lf.sem_eq.trans (Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hsf))
-  have hy : Adt.toAlts (i := T.length) (args := []) y =
+  have hy : Adt.toAlts (i := T.size) (args := []) y =
       cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val (layoutTable v)) (layoutTable v) vs).1) lf.altsAt.symm)
         (Ty.upAlts (T := layoutTable v) _ hsf' (Ty.pullAlts (pendingDecl v) hw (cast e y))) := by
     simp only [Adt.toAlts, Ty.upAlts, Ty.pullAlts, cast_cast]
     rfl
   have hent : lf.entry y = Ty.upAlts (T := T) _ hsf (cast e y) := by
     simp only [LayoutFacts.entry, Ty.upAlts, cast_cast]
-  refine (RelWith_adt (i := T.length) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
+  refine (RelWith_adt (i := T.size) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
     and_congr_right fun _ => ?_)
   rw [hy, hent]
   refine (altsRelMem_cast dd 0 lf.altsAt.symm _ w).trans ?_

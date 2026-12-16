@@ -5,15 +5,15 @@ import Tazuna.Smt.Sent
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-def RequestSorted (L : Layout) (T : List TypeDecl) (e : Ty) (w : Val) : Prop :=
+def RequestSorted (L : Layout) (T : TypeTable) (e : Ty) (w : Val) : Prop :=
   ∃ d n k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ w = .ctor d k vals ∧
     ((∃ fs, (L.requestFields e)[k]? = some fs ∧ SortedVs L T fs vals) ∨ (L.requestFields e = [] ∧ k = 0 ∧ vals = []))
 
-def VarSorted (L : Layout) (T : List TypeDecl) : Ty → Val → Prop
+def VarSorted (L : Layout) (T : TypeTable) : Ty → Val → Prop
   | .dsl .request [e], w => RequestSorted L T e w
   | t, w => Sorted L T t w
 
@@ -23,16 +23,16 @@ theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L T t w)
   · simp [Sorted] at h
   · exact h
 
-def LayoutSorted (L : Layout) (T : List TypeDecl) (tys : List Ty) (M : SolverModel) : Prop :=
+def LayoutSorted (L : Layout) (T : TypeTable) (tys : List Ty) (M : SolverModel) : Prop :=
   ∀ dts vars, L.datatypes? T = some dts → tys.mapM L.sort? = some vars → WellSorted dts vars M
 
-def SortsInhabited (L : Layout) (T : List TypeDecl) (tys : List Ty) : Prop :=
+def SortsInhabited (L : Layout) (T : TypeTable) (tys : List Ty) : Prop :=
   ∃ M : SolverModel, (∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) ∧ LayoutSorted L T tys M
 
-def VarsSorted (L : Layout) (T : List TypeDecl) (q : TypedScript) (M : SolverModel) : Prop :=
+def VarsSorted (L : Layout) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
   ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)
 
-def AbstractSorted (L : Layout) (T : List TypeDecl) (q : TypedScript) (M : SolverModel) : Prop :=
+def AbstractSorted (L : Layout) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
   ∃ M₀ c, VarsSorted L T q M₀ ∧
     (∀ n σ, q.script.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.script.datatypes c σ (M₀.vars n)) ∧
     ∀ n, q.script.vars.length ≤ n → ∃ i, M.vars n = .int i
@@ -47,7 +47,7 @@ theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a] using hh)⟩
 
-structure Unsat (L : Layout) (T : List TypeDecl) (q : TypedScript) : Prop where
+structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
   answered : NoModel q.script (VarsSorted L T q) ∨
     ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbstractSorted L T q)

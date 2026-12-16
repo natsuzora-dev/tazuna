@@ -42,7 +42,7 @@ def requestsOkss : List (Alt Ty) → Bool
   | [] => by simp [requestsOks]
   | t :: ts => by simp [requestsOks, requestsOks_iff]
 
-theorem isStructureFree_of_neverStructureFree {T : List TypeDecl} : {r : Ty} → r.neverStructureFree = true →
+theorem isStructureFree_of_neverStructureFree {T : TypeTable} : {r : Ty} → r.neverStructureFree = true →
     r.isStructureFree T = false
   | .list t, h | .bag t, h => by
     simp only [neverStructureFree, isStructureFree_list, isStructureFree_bag] at h ⊢

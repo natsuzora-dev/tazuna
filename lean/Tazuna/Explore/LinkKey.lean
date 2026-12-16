@@ -2,7 +2,7 @@ import Tazuna.Explore.Sound
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -246,7 +246,7 @@ theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
     renameBelow_rel hwo hwires hnext h
   have hf0 : R.ctr.rel a.state.fresh b.state.fresh := by simpa using hfresh 0
   have hn0 : R.wire.rel a.state.nextId b.state.nextId := by simpa using hnext 0
-  unfold Node.key
+  rw [Node.key_eq, Node.key_eq]
   dsimp only
   rw [belowOf_size_rel hmo hctrs hf0, belowOf_size_rel hwo hwires hn0, keyBy_write hR hsh _ _ _ hdata,
     machines_write hR hsh hms]

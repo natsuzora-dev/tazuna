@@ -5,13 +5,13 @@ import Tazuna.Semantics.Checked
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
 /-- The table the layout of the service `v` reads: the spec's declarations, then the service's pending entry
-(`pendingDecl v`) at index `T.length`. -/
-abbrev layoutTable (v : ServiceV T) : List TypeDecl := T ++ [pendingDecl v]
+(`pendingDecl v`) at index `T.size`. -/
+abbrev layoutTable (v : ServiceV T) : TypeTable := T.push (pendingDecl v)
 
 /-- What the encoding reads of the service's layout table (`layoutTable v`), built once per service from the checked
 spec: the request shapes, computed once (`shapes_eq`), the table itself and its declarations' facts, and the facts by which the layout table reads each type a step
@@ -22,15 +22,15 @@ structure LayoutFacts (v : ServiceV T) where
   shapes : List (PendingShape T v.event)
   shapes_eq : shapes = Ir.shapes v
   /-- The layout table, built once from `shapes`: no run-time path rebuilds it. -/
-  table : List TypeDecl
+  table : TypeTable
   table_eq : table = layoutTable v
   /-- The spec table's declaration facts, and the layout table's: the spec's with the pending entry's pushed. -/
   specFacts : DeclFacts T
   facts : DeclFacts (layoutTable v)
-  preludeFirst : prelude <+: T
-  tys : ServiceOf.TysWithin (·.within T.length = true) (·.toSubscriptionDecl) v.toServiceOf
-  shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.length = true) ∧
-    (responseTy sh.result sh.rejection).within T.length = true
+  preludeFirst : prelude <+: T.toList
+  tys : ServiceOf.TysWithin (·.within T.size = true) (·.toSubscriptionDecl) v.toServiceOf
+  shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.size = true) ∧
+    (responseTy sh.result sh.rejection).within T.size = true
 
 namespace LayoutFacts
 
@@ -40,13 +40,13 @@ theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.
 variable {v : ServiceV T} (lf : LayoutFacts v)
 
 include lf in
-theorem pending_within {t : Ty} (ht : t ∈ pendingTys v) : t.within T.length = true := by
+theorem pending_within {t : Ty} (ht : t ∈ pendingTys v) : t.within T.size = true := by
   obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
   exact (lf.shapesWithin sh (lf.shapes_eq ▸ hsh)).1 t ht
 
 include lf in
 /-- Every state type is within the spec's table. -/
-theorem within : ∀ t ∈ v.stateTys, t.within T.length = true := by
+theorem within : ∀ t ∈ v.stateTys, t.within T.size = true := by
   intro t ht
   simp only [ServiceIn.stateTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
   rcases ht with ((rfl | ⟨m, hm, rfl⟩) | ht) | rfl | rfl
@@ -60,12 +60,12 @@ theorem within : ∀ t ∈ v.stateTys, t.within T.length = true := by
 include lf in
 /-- A machine's table is one of the service's state types, so within `T`. -/
 theorem table_within {t : Ty} (ht : t ∈ v.machines.map (·.table)) :
-    t.within T.length = true :=
+    t.within T.size = true :=
   lf.within t (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ ht)))
 
 include lf in
 theorem command_within {x : CommandV T v.data v.event v.caller}
-    (hx : x ∈ v.commands) : x.payload.within T.length = true := by
+    (hx : x ∈ v.commands) : x.payload.within T.size = true := by
   obtain ⟨dcl, hd, he⟩ := List.mem_filterMap.1 hx
   have h := lf.tys.declarations dcl hd
   cases dcl <;> simp only [DeclaredV.command?, reduceCtorEq, Option.some.injEq] at he
@@ -73,13 +73,13 @@ theorem command_within {x : CommandV T v.data v.event v.caller}
 
 include lf in
 theorem query_within {x : QueryV T v.data v.caller}
-    (hx : x ∈ v.queries) : x.payload.within T.length = true := by
+    (hx : x ∈ v.queries) : x.payload.within T.size = true := by
   obtain ⟨dcl, hd, he⟩ := List.mem_filterMap.1 hx
   have h := lf.tys.declarations dcl hd
   cases dcl <;> simp only [DeclaredV.query?, reduceCtorEq, Option.some.injEq] at he
   subst he; exact h.1
 
-theorem fields_within : ∀ a ∈ lf.shapes.map PendingShape.alt, ∀ f ∈ a.fields, f.ty.within T.length = true := by
+theorem fields_within : ∀ a ∈ lf.shapes.map PendingShape.alt, ∀ f ∈ a.fields, f.ty.within T.size = true := by
   intro a ha f hf
   obtain ⟨sh, hsh, rfl⟩ := List.mem_map.1 ha
   simp only [PendingShape.alt, Fields.positional, List.mem_map] at hf
@@ -95,8 +95,8 @@ theorem structureFree_spec : Ty.isStructureFreess T (lf.shapes.map PendingShape.
     simp only [Ty.isStructureFree_tuple] at h
     simp [ih, PendingShape.alt, Fields.positional, Function.comp_def, h]
 
-theorem altsAt : TypeDecl.altsAt (layoutTable v) T.length [] = lf.shapes.map PendingShape.alt := by
-  have hn : (pendingDecl v).namesBelow T.length = true := by
+theorem altsAt : TypeDecl.altsAt (layoutTable v) T.size [] = lf.shapes.map PendingShape.alt := by
+  have hn : (pendingDecl v).namesBelow T.size = true := by
     simp only [TypeDecl.namesBelow, List.all_eq_true]
     intro a ha f hf
     exact lf.fields_within a (by simpa [pendingDecl, pendingDeclOf, lf.shapes_eq] using ha) f hf
@@ -105,7 +105,7 @@ theorem altsAt : TypeDecl.altsAt (layoutTable v) T.length [] = lf.shapes.map Pen
 
 include lf in
 /-- Each field type of the layout's pending entry is one of the service's pending types. -/
-theorem mem_pendingTys {a : Alt Ty} (ha : a ∈ TypeDecl.altsAt (layoutTable v) T.length []) {t : Ty} (ht : t ∈ a.tys) :
+theorem mem_pendingTys {a : Alt Ty} (ha : a ∈ TypeDecl.altsAt (layoutTable v) T.size []) {t : Ty} (ht : t ∈ a.tys) :
     t ∈ pendingTys v := by
   rw [lf.altsAt] at ha
   obtain ⟨sh, hsh, rfl⟩ := List.mem_map.1 ha
@@ -279,7 +279,7 @@ def SymState.decode (lf : LayoutFacts v) (S : SymState L v) : Option (State v) :
   else none
 
 /-- `SymState.decode` with the service's layout table `lt` built once. -/
-def SymState.decodeIn (lf : LayoutFacts v) (lt : List TypeDecl) (hlt : lt = layoutTable v) (S : SymState L v) :
+def SymState.decodeIn (lf : LayoutFacts v) (lt : TypeTable) (hlt : lt = layoutTable v) (S : SymState L v) :
     Option (State v) :=
   (decodeV (T := T) L v.data (S.data.denote M)).bind fun r =>
   (intOf (S.now.denote M)).bind fun now =>
@@ -293,7 +293,7 @@ def SymState.decodeIn (lf : LayoutFacts v) (lt : List TypeDecl) (hlt : lt = layo
            pending_lt := h, pending_nodup := pendingList_nodup lf tbl }
   else none
 
-theorem SymState.decodeIn_eq (lf : LayoutFacts v) {lt : List TypeDecl} (hlt : lt = layoutTable v) (S : SymState L v) :
+theorem SymState.decodeIn_eq (lf : LayoutFacts v) {lt : TypeTable} (hlt : lt = layoutTable v) (S : SymState L v) :
     S.decodeIn M L lf lt hlt = S.decode M L lf := by
   subst hlt; rfl
 
@@ -303,12 +303,12 @@ def SymState.wf (S : SymState L v) : Option (Term .bool) :=
     .and c (.and (.and (.le (.int 0) S.fresh) (.le (.int 0) S.nextId)) (.and cp cm))
 
 /-- `SymState.wf` with the service's layout table `lt` built once. -/
-def SymState.wfIn (lt : List TypeDecl) (S : SymState L v) : Option (Term .bool) :=
+def SymState.wfIn (lt : TypeTable) (S : SymState L v) : Option (Term .bool) :=
   (atomsT L .wf T v.data S.data).bind fun c => (atomsT L .wf lt (pendingTable T) S.pending).bind fun cp =>
     (atomsMachinesT L .wf v.machines S.machines).map fun cm =>
     .and c (.and (.and (.le (.int 0) S.fresh) (.le (.int 0) S.nextId)) (.and cp cm))
 
-theorem SymState.wfIn_eq {lt : List TypeDecl} (h : lt = layoutTable v) (S : SymState L v) : S.wfIn L lt = S.wf L := by
+theorem SymState.wfIn_eq {lt : TypeTable} (h : lt = layoutTable v) (S : SymState L v) : S.wfIn L lt = S.wf L := by
   subst h; rfl
 
 def StateField.val (s : State v) (r p : Val) : StateField → Val

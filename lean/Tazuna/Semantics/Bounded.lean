@@ -2,7 +2,7 @@ import Tazuna.Semantics.Step
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 /-- The written bounds by position, apart from the types they bound: `bounds`' `max_items` (none: no bound beyond the
 slots, for a layout no scope gave), the `max_items` of each named field of the data by its index, and of each named

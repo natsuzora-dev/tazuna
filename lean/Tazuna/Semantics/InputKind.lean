@@ -2,7 +2,7 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 open Step
 
@@ -44,12 +44,12 @@ section
 def kindVariant (t : Ty) (x : t.den0 T) : Option String :=
   if (variantsOf T t).length ≥ 2 then variantOf t x else none
 
-def kindVariants (T : List TypeDecl) (t : Ty) : List (Option String) :=
+def kindVariants (T : TypeTable) (t : Ty) : List (Option String) :=
   if (variantsOf T t).length ≥ 2 then variantsOf T t else [none]
 
 /-- The kinds of a response to a request whose response is `result` and whose rejection is `rejection`: per constructor of
 the response, but no `Error` where the rejection is Never, which has no value, so no such response can come. -/
-def responseKindVariants (T : List TypeDecl) (result : Ty) (rejection : Option Ty) : List (Option String) :=
+def responseKindVariants (T : TypeTable) (result : Ty) (rejection : Option Ty) : List (Option String) :=
   if rejection == some Ty.never then (kindVariants T (responseTy result rejection)).filter (· != some "Error")
   else kindVariants T (responseTy result rejection)
 

@@ -3,7 +3,7 @@ import Tazuna.Trace.Candidates
 
 namespace Tazuna.Trace
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -231,7 +231,7 @@ def Line.head : Line → Option (List ErlangTerm)
 
 section
 
-def Line.body (T : List TypeDecl) (ty : Option Ty) : Line → Option (List (Tree Name))
+def Line.body (T : TypeTable) (ty : Option Ty) : Line → Option (List (Tree Name))
   | .responded _ .accepted => some []
   | .responded _ (.resolved w) | .responded _ (.rejected w) | .applied w =>
     ty.bind fun t => (wireTree (T := T) t w).map ([·])
@@ -240,7 +240,7 @@ def Line.body (T : List TypeDecl) (ty : Option Ty) : Line → Option (List (Tree
   | .sent id _ _ w => ty.bind fun t => (wireTree (T := T) t w).map fun tr => [.leaf (.wire id), tr]
   | _ => none
 
-def lineTree (T : List TypeDecl) (ty : Option Ty) (l : Line) : Option (Tree Name) := do
+def lineTree (T : TypeTable) (ty : Option Ty) (l : Line) : Option (Tree Name) := do
   pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body T ty)])
 
 variable (v : ServiceV T)

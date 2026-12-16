@@ -6,7 +6,7 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 theorem mapM_rel {α β γ : Type} {f : α → Option β} {g : β → Option α} {e : α → γ}
     (h : ∀ x w, f x = some w → ∃ y, g w = some y ∧ e y = e x) :
@@ -73,7 +73,7 @@ theorem decsBy_encsBy {β : Type} : {ts : List Ty} → {f : (t : Ty) → t ∈ t
     obtain ⟨w, hw, ws', hws', rfl⟩ := h
     obtain ⟨y, hy, e1⟩ := hfg _ List.mem_cons_self x w hw
     obtain ⟨ys, hys, es⟩ := decsBy_encsBy (fun t' m => hfg t' (List.mem_cons_of_mem _ m)) xs ws' hws'
-    exact ⟨(y, ys), by simp [decsBy, hy, hys], by simp [Dens.mapMem, e1, es]⟩
+    exact ⟨(y, ys), by simp [decsBy, hy, hys], by simp [Dens.mapMem_cons, e1, es]⟩
 
 /-- `decsBy_encsBy` for values read from an object by keys. -/
 theorem decFieldsBy_encsBy {β : Type} : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → t.den0 T → Option Wire} →
@@ -101,7 +101,7 @@ theorem decFieldsBy_encsBy {β : Type} : {ts : List Ty} → {f : (t : Ty) → t 
       obtain ⟨y, hy, e1⟩ := hfg _ List.mem_cons_self x w hw
       obtain ⟨ys, hys, es⟩ :=
         decFieldsBy_encsBy (fun t' m => hfg t' (List.mem_cons_of_mem _ m)) xs ws' hws' keys kvs hlen hrest
-      exact ⟨(y, ys), by simp [decFieldsBy, hhead, hy, hys], by simp [Dens.mapMem, e1, es]⟩
+      exact ⟨(y, ys), by simp [decFieldsBy, hhead, hy, hys], by simp [Dens.mapMem_cons, e1, es]⟩
 
 theorem encsBy_canonical : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → t.den0 T → Option Wire} →
     (∀ t m x w, f t m x = some w → w.Canonical) →
@@ -294,7 +294,8 @@ theorem encsBy_isSome : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → t.den0
   | _ :: _, _, hf, (x, xs), h => by
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hf _ List.mem_cons_self x fun a b hi => h a b (List.mem_append_left _ hi))
     obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1
-      (encsBy_isSome (fun t' m => hf t' (List.mem_cons_of_mem _ m)) xs fun a b hi => h a b (List.mem_append_right _ hi))
+      (encsBy_isSome (fun t' m => hf t' (List.mem_cons_of_mem _ m)) xs fun a b hi =>
+        h a b (by rw [Dens.mapMem_cons, List.flatten_cons]; exact List.mem_append_right _ hi))
     simp [encsBy, hw, hws]
 
 theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →

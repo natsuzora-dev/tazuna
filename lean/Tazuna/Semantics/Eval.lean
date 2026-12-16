@@ -3,7 +3,7 @@ import Tazuna.Semantics.Match
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 def intLt (a b : Int) : Bool := decide (a < b)
 def intLe (a b : Int) : Bool := decide (a ≤ b)

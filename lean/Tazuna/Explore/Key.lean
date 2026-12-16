@@ -2,7 +2,7 @@ import Tazuna.Explore.Inputs
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -34,7 +34,9 @@ theorem leavesIn_tuple_cons {t : Ty} {ts : List Ty} (z : (Ty.tuple (t :: ts)).de
   have h : ∀ w : (Ty.tuple ts).den0 T,
       leavesIn leaf (.tuple ts) w = (Dens.mapMem ts w fun t _ y => leavesIn leaf t y).flatten := by
     intro w; simp only [leavesIn]
-  rw [h z.2]; simp only [leavesIn]; rfl
+  rw [h z.2]; simp only [leavesIn]
+  obtain ⟨x, xs⟩ := z
+  rw [Dens.mapMem_cons, List.flatten_cons]
 theorem leavesIn_single {t : Ty} (w : t.den0 T) :
     leavesIn leaf (.tuple [t]) ((w, ()) : (Ty.tuple [t]).den0 T) = leavesIn leaf t w :=
   (leavesIn_tuple_cons _).trans ((congrArg _ (leavesIn_tuple_nil _)).trans (List.append_nil _))

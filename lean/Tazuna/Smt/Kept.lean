@@ -3,7 +3,7 @@ import Tazuna.Semantics.Sites
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 

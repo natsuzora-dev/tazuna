@@ -3,7 +3,7 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 /-- The handle a request names: an external command's when it has a rejection, else an external query's. -/
 def ExternalRequestV.site {e : Ty} (r : ExternalRequestV T e) : HandleSite :=
@@ -214,9 +214,10 @@ theorem Pats.sent_match {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → 
     exact Dens.sent_append a b (Pat.sent_match p x ha h.1) (Pats.sent_match ps xs hb h.2)
 end
 
-theorem sent_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : Sent H S k key)
+theorem sent_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T)
+    (hk : Sent H S k key)
     (hv : Sent H S v val) (ht : ∀ e ∈ Ty.entries t, Sent H S k e.1 ∧ Sent H S v e.2) :
-    ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), Sent H S k e.1 ∧ Sent H S v e.2 := by
+    ∀ e ∈ Ty.entries (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t), Sent H S k e.1 ∧ Sent H S v e.2 := by
   intro e he
   simp only [Ty.entries, Builtin.tableInsert, Builtin.tableRemove, List.mem_append, List.mem_filter,
     List.mem_singleton] at he

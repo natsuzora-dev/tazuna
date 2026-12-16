@@ -3,7 +3,7 @@ import Tazuna.Ir.TyWithin
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -67,7 +67,7 @@ theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout 
 end
 
 /-- A type an encoding may meet: within `tb`, and in the layout where the solver has a sort for it. -/
-structure Avail (tb : Nat) (L : Layout) (T : List TypeDecl) (t : Ty) : Prop where
+structure Avail (tb : Nat) (L : Layout) (T : TypeTable) (t : Ty) : Prop where
   within : t.within tb = true
   has : t.sorted T = true → L.Has T t
 
@@ -217,7 +217,7 @@ theorem avail_str : Avail tb L T .str := ⟨rfl, fun _ => by simp only [Layout.H
 
 end
 
-def DslDefaults (L : Layout) (T : List TypeDecl) (D : Dsl → List Ty → Prop) (dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a))))
+def DslDefaults (L : Layout) (T : TypeTable) (D : Dsl → List Ty → Prop) (dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a))))
     (fx : Bool) : Prop :=
   ∀ k a, (Ty.dsl k a).sorted T = true → (fx = false → (Ty.dsl k a).isStructureFree T = true) → D k a → (dsl k a).isSome = true
 
@@ -350,7 +350,7 @@ end
 section
 variable {L : Layout}
 
-structure Got (tb : Nat) (L : Layout) (T : List TypeDecl) (t : Ty) : Prop where
+structure Got (tb : Nat) (L : Layout) (T : TypeTable) (t : Ty) : Prop where
   has : L.Has T t
   sorted : t.sorted T = true
   within : t.within tb = true

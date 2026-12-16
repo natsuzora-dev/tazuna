@@ -569,23 +569,23 @@ def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)
 
-def ok (p : Prim) (T : List TypeDecl) (args : List Ty) : Bool :=
+def ok (p : Prim) (T : TypeTable) (args : List Ty) : Bool :=
   if h : args.length = p.sig.tvars.length then
     p.sig.needsEq.all (fun k => (args[k.val]'(by have := k.isLt; omega)).comparable T) &&
       (!p.sig.structureFreeArgs || args.all (Ty.isStructureFree T))
   else false
 
 /-- `ok`, each type read from the table's facts `F`. -/
-def okBy (p : Prim) {T : List TypeDecl} (F : DeclFacts T) (args : List Ty) : Bool :=
+def okBy (p : Prim) {T : TypeTable} (F : DeclFacts T) (args : List Ty) : Bool :=
   if h : args.length = p.sig.tvars.length then
     p.sig.needsEq.all (fun k => (args[k.val]'(by have := k.isLt; omega)).comparableBy F) &&
       (!p.sig.structureFreeArgs || args.all (Ty.isStructureFreeBy F))
   else false
 
-theorem okBy_eq (p : Prim) {T : List TypeDecl} (F : DeclFacts T) (args : List Ty) : p.okBy F args = p.ok T args := by
+theorem okBy_eq (p : Prim) {T : TypeTable} (F : DeclFacts T) (args : List Ty) : p.okBy F args = p.ok T args := by
   simp only [okBy, ok, Ty.comparableBy_eq, Ty.isStructureFreeBy_funext]
 
-theorem ok_iff {p : Prim} {T : List TypeDecl} {args : List Ty} : p.ok T args = true ↔
+theorem ok_iff {p : Prim} {T : TypeTable} {args : List Ty} : p.ok T args = true ↔
     ∃ hl : args.length = p.sig.tvars.length,
       (∀ k ∈ p.sig.needsEq, (args[k.val]'(by have := k.isLt; omega)).comparable T = true) ∧
       (p.sig.structureFreeArgs = true → ∀ t ∈ args, t.isStructureFree T = true) := by

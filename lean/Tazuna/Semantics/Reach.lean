@@ -4,7 +4,7 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 /-- No two sites share a global instance and an ordinal there, the id's parts that name it (its digest is its
 content). The elaborator names each site by the global instance that holds it and its rank there, and `check` refuses
@@ -304,9 +304,10 @@ theorem pick_mem {α : Type} (wins : Int → Int → Bool) (key : α → Int) (x
       exact (List.mem_filter.1 hm).1
     · cases h
 
-theorem reach_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T) (hk : Reach P k key)
+theorem reach_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T)
+    (hk : Reach P k key)
     (hv : Reach P v val) (ht : ∀ e ∈ Ty.entries t, Reach P k e.1 ∧ Reach P v e.2) :
-    ∀ e ∈ Ty.entries (Builtin.tableInsert key val t), Reach P k e.1 ∧ Reach P v e.2 := by
+    ∀ e ∈ Ty.entries (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t), Reach P k e.1 ∧ Reach P v e.2 := by
   intro e he
   simp only [Ty.entries, Builtin.tableInsert, Builtin.tableRemove, List.mem_append, List.mem_filter,
     List.mem_singleton] at he

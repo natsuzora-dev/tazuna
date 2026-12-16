@@ -3,7 +3,7 @@ import Tazuna.Explore.KeysShown
 
 namespace Tazuna.Explore
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace
 
@@ -93,12 +93,12 @@ theorem mem_pairsOf {κ ν : Type} {vs : List ν} : (ks : List κ) → {es : Lis
 theorem mem_tupleChoices {β : Type} {P : β → Prop} : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → Nat → List (t.den0 T)} →
     {g : (t : Ty) → t ∈ ts → t.den0 T → List β} → (∀ t m k, ∀ z ∈ f t m k, ∀ b ∈ g t m z, P b) → (k0 : Nat) →
     ∀ y ∈ tupleChoices ts f k0, ∀ b ∈ (Dens.mapMem ts y g).flatten, P b
-  | [], _, _, _, _, (), _, b, hb => by simp [Dens.mapMem] at hb
+  | [], _, _, _, _, (), _, b, hb => by simp [Dens.mapMem_nil] at hb
   | _ :: _, _, _, h, k, y, hy, b, hb => by
     simp only [tupleChoices] at hy
     obtain ⟨x, hx, hy⟩ := List.mem_flatMap.1 hy
     obtain ⟨zs, hzs, rfl⟩ := List.mem_map.1 hy
-    simp only [Dens.mapMem, List.flatten_cons, List.mem_append] at hb
+    simp only [Dens.mapMem_cons, List.flatten_cons, List.mem_append] at hb
     rcases hb with hb | hb
     · exact h _ _ k x hx b hb
     · exact mem_tupleChoices (fun t m => h t (List.mem_cons_of_mem _ m)) (k + 1) zs hzs b hb

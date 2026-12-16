@@ -3,7 +3,7 @@ import Tazuna.Smt.State
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -341,22 +341,22 @@ theorem not_holds_of_isFalse (M : SolverModel) {t : Term .bool} (h : t.isFalse =
 
 end Term
 
-structure FoundColl (L : Layout) (T : List TypeDecl) (t : Ty) (items : List Ty) where
+structure FoundColl (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) where
   d : Nat
   n : Nat
   dt : Nat
   h : collD L T t items = .ok (d, n, dt)
 
-def FoundColl.of (L : Layout) (T : List TypeDecl) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L T t items) :=
+def FoundColl.of (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L T t items) :=
   match h : collD L T t items with
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r
 
-structure FoundDefault (L : Layout) (T : List TypeDecl) (t : Ty) where
+structure FoundDefault (L : Layout) (T : TypeTable) (t : Ty) where
   term : Term (L.sort t)
   h : defaultS L T t = some term
 
-def FoundDefault.of (L : Layout) (T : List TypeDecl) (t : Ty) : Except EncodeGap (FoundDefault L T t) :=
+def FoundDefault.of (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGap (FoundDefault L T t) :=
   match h : defaultS L T t with
   | some x => .ok ⟨x, h⟩
   | none => .error (lacks T t)
@@ -366,7 +366,7 @@ def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L
   | some (d, n), _ => ⟨d, n, e⟩
   | none, h => absurd h (by simp)
 
-def Found.all (L : Layout) (T : List TypeDecl) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGap (∀ x ∈ xs, Found L (t x)) :=
+def Found.all (L : Layout) (T : TypeTable) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGap (∀ x ∈ xs, Found L (t x)) :=
   match h : xs.find? fun x => (L.find? (t x)).isNone with
   | some x => .error (lacks T (t x))
   | none => .ok fun x hx => Found.ofSome (Option.isSome_iff_ne_none.2 (by simpa using List.find?_eq_none.1 h x hx))
@@ -420,7 +420,7 @@ abbrev AdmitOut.inadmissible (a : AdmitOut) : Term .bool := .or (.not a.callerOk
 abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
   .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
 
-def encodeAdmit (T : List TypeDecl) {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true)
+def encodeAdmit (T : TypeTable) {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true)
     (validates : RulesCode L i) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
     Except EncodeGap (AdmitOut × Term .bool) := do
   let cc := Code.ofSorted c caller hc

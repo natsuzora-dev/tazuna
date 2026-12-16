@@ -3,7 +3,7 @@ import Tazuna.Semantics.Fire
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 def FromRequester (v : ServiceV T) (x : Requester T × RequestV T v.event) : Prop :=
   ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes v ∧ (Ty.tuple ks).isStructureFree T = true ∧ (∃ kv, x.1 = sd.requester kv) ∧ x.2.Reach S

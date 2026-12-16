@@ -83,36 +83,36 @@ def Ty.semAlg : TyAlg Sem where
   dsl k ts _ D := D k ts
   alts css D := Carrier.alts (css.map (·.map (· D)))
 
-abbrev Ty.semWith (D : Dsl → List Ty → Carrier) (T : List TypeDecl) (t : Ty) : Carrier := Ty.semAlg.fold T t D
-abbrev Ty.semsWith (D : Dsl → List Ty → Carrier) (T : List TypeDecl) (ts : List Ty) : Carrier :=
+abbrev Ty.semWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (t : Ty) : Carrier := Ty.semAlg.fold T t D
+abbrev Ty.semsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (ts : List Ty) : Carrier :=
   Carrier.prod ((Ty.semAlg.folds T ts).map (· D))
-abbrev Ty.semAltsWith (D : Dsl → List Ty → Carrier) (T : List TypeDecl) (vs : List (Alt Ty)) : Carrier :=
+abbrev Ty.semAltsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (vs : List (Alt Ty)) : Carrier :=
   Ty.semAlg.foldAlts T vs D
 /-- One variant's fields: the same carrier as their types' tuple. -/
-abbrev Ty.semFieldsWith (D : Dsl → List Ty → Carrier) (T : List TypeDecl) (fs : List (Field Ty)) : Carrier :=
+abbrev Ty.semFieldsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (fs : List (Field Ty)) : Carrier :=
   Ty.semsWith D T (fs.map Field.ty)
 
 /-- A declared type means its variants at its arguments. -/
-theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : List TypeDecl) (i : Nat) (args : List Ty) :
+theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (i : Nat) (args : List Ty) :
     Ty.semWith D T (.adt i args) = Ty.semAltsWith D T (TypeDecl.altsAt T i args) :=
   congrFun (TyAlg.fold_adt T i args) D
 
-@[simp] theorem Ty.semAltsWith_nil (D : Dsl → List Ty → Carrier) (T : List TypeDecl) :
+@[simp] theorem Ty.semAltsWith_nil (D : Dsl → List Ty → Carrier) (T : TypeTable) :
     Ty.semAltsWith D T [] = ⟨Empty, fun _ _ => false⟩ := rfl
 
-theorem Ty.semAltsWith_cons (D : Dsl → List Ty → Carrier) (T : List TypeDecl) (a : Alt Ty) (vs : List (Alt Ty)) :
+theorem Ty.semAltsWith_cons (D : Dsl → List Ty → Carrier) (T : TypeTable) (a : Alt Ty) (vs : List (Alt Ty)) :
     Ty.semAltsWith D T (a :: vs) = Carrier.sum (Ty.semsWith D T a.tys) (Ty.semAltsWith D T vs) := rfl
 
 section push
-variable {D : Dsl → List Ty → Carrier} {T : List TypeDecl} (d : TypeDecl)
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : TypeDecl)
 
-/-- A type within `T` means the same carrier under `T ++ [d]`: an extension of the table adds a declaration and
+/-- A type within `T` means the same carrier under `T.push d`: an extension of the table adds a declaration and
 changes none before it. -/
-theorem Ty.semWith_push {t : Ty} (h : t.within T.length = true) : Ty.semWith D (T ++ [d]) t = Ty.semWith D T t :=
+theorem Ty.semWith_push {t : Ty} (h : t.within T.size = true) : Ty.semWith D (T.push d) t = Ty.semWith D T t :=
   congrFun (Ty.semAlg.fold_push d h) D
 
-theorem Ty.semAltsWith_push {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.length = true) :
-    Ty.semAltsWith D (T ++ [d]) vs = Ty.semAltsWith D T vs :=
+theorem Ty.semAltsWith_push {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.size = true) :
+    Ty.semAltsWith D (T.push d) vs = Ty.semAltsWith D T vs :=
   congrFun (Ty.semAlg.foldAlts_push d fun a ha f hf => h a ha f.ty (List.mem_map_of_mem hf)) D
 
 end push
@@ -122,16 +122,16 @@ theorem Carrier.beq_cast (S S' : Carrier) (e : S = S') (a b : S.1) :
     S'.2 (cast (congrArg Sigma.fst e) a) (cast (congrArg Sigma.fst e) b) = S.2 a b := by subst e; rfl
 
 /-- A value of a declared type as a value of its variants at its arguments (`Ty.semWith_adt`), and back. -/
-def Adt.toAlts {D : Dsl → List Ty → Carrier} {T : List TypeDecl} {i : Nat} {args : List Ty}
+def Adt.toAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : Nat} {args : List Ty}
     (x : (Ty.semWith D T (.adt i args)).1) : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_adt D T i args)) x
 
-def Adt.ofAlts {D : Dsl → List Ty → Carrier} {T : List TypeDecl} {i : Nat} {args : List Ty}
+def Adt.ofAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : Nat} {args : List Ty}
     (y : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1) : (Ty.semWith D T (.adt i args)).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_adt D T i args)).symm y
 
 section
-variable {D : Dsl → List Ty → Carrier} {T : List TypeDecl} {i : Nat} {args : List Ty}
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : Nat} {args : List Ty}
 
 @[simp] theorem Adt.toAlts_ofAlts (y : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1) :
     Adt.toAlts (Adt.ofAlts (D := D) y) = y := by simp [Adt.toAlts, Adt.ofAlts]
@@ -147,7 +147,7 @@ theorem Adt.beq_toAlts (x y : (Ty.semWith D T (.adt i args)).1) :
 end
 
 section eqWith
-variable (D : Dsl → List Ty → Carrier) (T : List TypeDecl)
+variable (D : Dsl → List Ty → Carrier) (T : TypeTable)
 
 /-- `==` on two tuples of `ts`, each pair of items compared by `f`, which gets the item's type's membership. -/
 def Ty.eqsMem : (ts : List Ty) → (Ty.semsWith D T ts).1 → (Ty.semsWith D T ts).1 →
@@ -224,7 +224,7 @@ def Dsl.base : Dsl → List Ty → Carrier
   | .fresh, _ => ⟨Nat, fun x y => @BEq.beq Nat _ x y⟩
   | _, _ => ⟨Unit, fun _ _ => false⟩
 
-abbrev Ty.den0 (T : List TypeDecl) (t : Ty) : Type := (Ty.semWith Dsl.base T t).1
+abbrev Ty.den0 (T : TypeTable) (t : Ty) : Type := (Ty.semWith Dsl.base T t).1
 
 namespace TyAlg
 
@@ -326,13 +326,13 @@ theorem interpVariants_agree (hD : ∀ a, D .fresh a = D' .fresh a) (hS : DeclsA
 end TyAlg
 
 open TyAlg in
-theorem TyAlg.decls_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .fresh a = D' .fresh a) (T : List TypeDecl) :
+theorem TyAlg.decls_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .fresh a = D' .fresh a) (T : TypeTable) :
     DeclsAgree D D' (Ty.semAlg.decls T) (Ty.structureFreeAlg.decls T) := by
-  suffices ∀ (T : List TypeDecl) S SP, DeclsAgree D D' S SP →
-      DeclsAgree D D' (Ty.semAlg.declsFrom S T) (Ty.structureFreeAlg.declsFrom SP T) from
-    this (TypeDecl.wired T) [] [] ⟨rfl, fun _ _ _ h => by simp at h⟩
-  intro T
-  induction T with
+  suffices ∀ (W : List TypeDecl) S SP, DeclsAgree D D' S SP →
+      DeclsAgree D D' (Ty.semAlg.declsFrom S W) (Ty.structureFreeAlg.declsFrom SP W) from
+    this (TypeDecl.wired T.toList) [] [] ⟨rfl, fun _ _ _ h => by simp at h⟩
+  intro W
+  induction W with
   | nil => exact fun _ _ h => by simpa using h
   | cons d ds ih =>
     intro S SP hS
@@ -361,18 +361,18 @@ theorem TyAlg.decls_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .f
           exact congrArg Carrier.alts (interpVariants_agree hD hS he _ hp)
         · rfl
 
-theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : List TypeDecl}
+theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (t : Ty) (h : t.isStructureFree T = true) :
     Ty.semWith D T t = Ty.semWith Dsl.base T t :=
   TyAlg.interp_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial t h
 
-theorem Ty.semsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : List TypeDecl}
+theorem Ty.semsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (ts : List Ty) (h : Ty.isStructureFrees T ts = true) :
     Ty.semsWith D T ts = Ty.semsWith Dsl.base T ts := by
   simp only [Ty.semsWith, TyAlg.folds]
   rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts h]
 
-theorem Ty.semAltsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : List TypeDecl}
+theorem Ty.semAltsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isStructureFreess T vs = true →
     Ty.semAltsWith D T vs = Ty.semAltsWith Dsl.base T vs
   | [], _ => rfl
@@ -383,7 +383,7 @@ theorem Ty.semAltsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : Li
 
 namespace Fields
 
-variable {D : Dsl → List Ty → Carrier} {T : List TypeDecl}
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable}
 
 /-- A variant's field values as values of its fields' types: the same carrier. -/
 def toDens {fs : List (Field Ty)} (x : (Ty.semFieldsWith D T fs).1) : (Ty.semsWith D T (fs.map Field.ty)).1 := x
@@ -414,7 +414,7 @@ def toPositional : {ts : List Ty} → (Ty.semFieldsWith D T (positional ts)).1 �
 end Fields
 
 section
-variable {D : Dsl → List Ty → Carrier} {T : List TypeDecl}
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable}
 
 theorem Fields.beq_toDens (fs : List (Field Ty)) (x y : (Ty.semFieldsWith D T fs).1) :
     (Ty.semFieldsWith D T fs).2 x y = (Ty.semsWith D T (fs.map Field.ty)).2 (Fields.toDens x) (Fields.toDens y) := rfl

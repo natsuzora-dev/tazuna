@@ -2,7 +2,7 @@ import Tazuna.Semantics.Start
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 namespace Step
 

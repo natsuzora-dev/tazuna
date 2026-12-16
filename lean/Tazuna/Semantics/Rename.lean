@@ -4,7 +4,7 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 structure PartialBijection where
   rel : Nat → Nat → Prop

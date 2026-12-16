@@ -2,9 +2,9 @@ import Tazuna.Semantics.Step
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
-structure Visit (T : List TypeDecl) (G : List Ty) (α : Type) where
+structure Visit (T : TypeTable) (G : List Ty) (α : Type) where
   own : {Γ : List Ty} → {t : Ty} → Expr T G Γ t → List α
   head : {Γ ps : List Ty} → {r : Ty} → Expr T G Γ (.fn ps r) → Exprs T G Γ ps → Bool := fun _ _ => true
 
@@ -284,7 +284,7 @@ end
 
 end
 
-abbrev Collect (T : List TypeDecl) (α : Type) := {G Γ : List Ty} → {t : Ty} → Defs T G → Expr T G Γ t → List α
+abbrev Collect (T : TypeTable) (α : Type) := {G Γ : List Ty} → {t : Ty} → Defs T G → Expr T G Γ t → List α
 
 def ExprAt.usesWith {α : Type} (f : Collect T α) {G Γ : List Ty} {t : Ty} (D : Defs T G) (tbl : GlobalTable (List α) G)
     (e : Expr T G Γ t) : List α :=
@@ -632,7 +632,7 @@ theorem ExprAt.uses_closed {α : Type} {f : Collect T α} (hf : Nested f) {G Γ 
     · exact .inr ⟨k, hk k hk', hy⟩
   · exact .inr ⟨w, hw, Defs.usesAt_closed hf D w.2 s hs y hy⟩
 
-abbrev AnyClosure (T : List TypeDecl) := (t : Ty) × Closure T t
+abbrev AnyClosure (T : TypeTable) := (t : Ty) × Closure T t
 
 abbrev Closure.any {t : Ty} (f : Closure T t) : AnyClosure T := ⟨t, f⟩
 

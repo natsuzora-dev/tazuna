@@ -4,7 +4,7 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}

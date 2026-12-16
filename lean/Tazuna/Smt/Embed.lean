@@ -4,7 +4,7 @@ import Tazuna.Semantics.Checked
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -71,7 +71,7 @@ theorem fitsVs_of_sizes : (ts : List Ty) → (x : Ty.dens T ts) →
     (∀ p ∈ (Dens.mapMem ts x fun t _ z => Ty.sizes t z).flatten, p ∈ caps) → FitsVs L ts x
   | [], _, _, _ => trivial
   | t :: ts, (x, xs), ih, hs => by
-    simp only [Dens.mapMem, List.flatten_cons, List.mem_append] at hs
+    simp only [Dens.mapMem_cons, List.flatten_cons, List.mem_append] at hs
     exact ⟨ih t List.mem_cons_self x fun p hp => hs p (.inl hp),
       fitsVs_of_sizes ts xs (fun u hu => ih u (List.mem_cons_of_mem _ hu)) fun p hp => hs p (.inr hp)⟩
 

@@ -3,7 +3,7 @@ import Tazuna.Semantics.Equivariance
 
 namespace Tazuna.Smt
 
-variable {T : List Ir.TypeDecl}
+variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
@@ -595,7 +595,7 @@ theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : L
   obtain ⟨sv', ys', h3, h4, h5, h6, h7⟩ := resize_rel d dt n dflt hS (by simpa using hw) hy hc
   exact ⟨d, n, dt, _, sv', ys', h1, rfl, h3, h4, by simpa using h5, h6, h7⟩
 
-def EqOk (T : List Ir.TypeDecl) (M : SolverModel) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
+def EqOk (T : Ir.TypeTable) (M : SolverModel) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
   ∀ (x y : t.den T) (a b : Term (L.sort t)), RelV L t x (a.denote M) → RelV L t y (b.denote M) →
     (eq a b).denote M = .bool (Ty.deq T t x y)
 
@@ -622,7 +622,7 @@ theorem put_den {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) {t0 : (T
     (kt : Term (L.sort k)) (vt : Term (L.sort w)) (hkt : RelV L k key (kt.denote M))
     (hvt : RelV L w val (vt.denote M)) (hc : Holds M (putSlots eq S kt vt).2) :
     ∃ sv' ys', SlotsDen M (putSlots eq S kt vt).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
-      ys'.Perm (Builtin.tableInsert key val t0).1 ∧ Holds2 (ETab L k w) ys' sv' := by
+      ys'.Perm (Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key val t0).1 ∧ Holds2 (ETab L k w) ys' sv' := by
   have ha := keep_aligned hk key kt hkt hS hh
   obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
   have hl' : sv'.length = sv.length := by simpa using congrArg List.length hsnd
@@ -633,6 +633,7 @@ theorem put_den {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) {t0 : (T
   obtain ⟨sv'', ys'', hS'', hl'', hw'', hperm'', hh''⟩ :=
     insert_rel hS' hw' hh' (kt, vt, ()) (key, val) ⟨_, _, rfl, hkt, hvt⟩ rfl hc
   refine ⟨sv'', ys'', hS'', hl''.trans hl', hw'', hperm''.trans ?_, hh''⟩
+  simp only [Builtin.tableInsert, Ty.eqV_eq]
   exact ((hperm.filter _).cons _).trans (List.perm_append_singleton _ _).symm
 
 theorem iteSlots_den {f : Term .bool} {b : Bool} (hf : f.denote M = .bool b) {ss : List SmtSort} : {T S : List (Slot ss)} →
@@ -686,7 +687,7 @@ theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) (d d
     SlotsDen M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 → Holds2 (ETab L k w) ys sv →
     Holds M (putFrom eq d dt dp S P).2 →
     ∃ sv' ys', SlotsDen M (putFrom eq d dt dp S P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
-      ys'.Perm (pairs.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) t0).1 ∧ Holds2 (ETab L k w) ys' sv'
+      ys'.Perm (pairs.foldl (fun t (key, v, ()) => Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key v t) t0).1 ∧ Holds2 (ETab L k w) ys' sv'
   | [], [], _, pairs, hpr, t0, S, sv, ys, hS, hw, hp, hh, _ => by
     have : pairs = [] := by cases pairs <;> simp_all [Holds2, occupied, Forall2]
     subst this
@@ -702,7 +703,7 @@ theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) (d d
         ∃ sv' ys', SlotsDen M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S).length [L.sort k, L.sort w] (slotsTerm d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S))) P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
-          ys'.Perm (pairs'.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) t1).1 ∧ Holds2 (ETab L k w) ys' sv' := by
+          ys'.Perm (pairs'.foldl (fun t (key, v, ()) => Builtin.tableInsert (Ty.eqV T k) (Ty.eqV_eq k) key v t) t1).1 ∧ Holds2 (ETab L k w) ys' sv' := by
       intro sv1 ys1 t1 hS1 hl1 hw1 hp1 hh1 pairs' hpr'
       have hlen := slotsDen_length hS1
       have hS1' := slotsOf_den d dt [L.sort k, L.sort w] _ sv1 (slotsTerm_den d dt hS1) hw1
@@ -921,11 +922,11 @@ theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den T} {t : Term (L.sort (.ta
 theorem natCast_beq (m n : Nat) : ((m : Int) == (n : Int)) = (m == n) := by
   rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]; omega
 
-def EqsOk (T : List Ir.TypeDecl) (M : SolverModel) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
+def EqsOk (T : Ir.TypeTable) (M : SolverModel) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
   | [], _ => True
   | t :: ts, (f, fs) => EqOk T M L t f ∧ EqsOk T M L ts fs
 
-def EqssOk (T : List Ir.TypeDecl) (M : SolverModel) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
+def EqssOk (T : Ir.TypeTable) (M : SolverModel) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
   | [], _ => True
   | a :: vs, (fs, fss) => EqsOk T M L a.tys fs ∧ EqssOk T M L vs fss
 

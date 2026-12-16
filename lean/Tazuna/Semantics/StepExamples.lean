@@ -4,7 +4,7 @@ import Tazuna.Semantics.FaultSends
 
 namespace Tazuna.Ir
 
-variable {T : List TypeDecl}
+variable {T : TypeTable}
 
 def Fun.closed {t : Ty} (body : Expr T [] [] t) (ht : t.isStructureFree T = true := by rfl) : Fun T t := ⟨⟨[], ⟨⟨⟨"", 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
 
@@ -17,7 +17,7 @@ end Tazuna.Ir
 namespace Tazuna.Ir.StepExamples
 
 /-- The examples' declaration table: the prelude alone. -/
-abbrev T : List TypeDecl := prelude
+abbrev T : TypeTable := TypeTable.ofPrelude
 
 local instance : Coe String HandleName := ⟨fun s => ⟨"examples", s⟩⟩
 
