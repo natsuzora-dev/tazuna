@@ -206,7 +206,7 @@ theorem dec_enc : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w :
     rw [enc_tuple, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
     obtain ⟨y, hy, he⟩ := decsBy_encsBy (g := fun t _ w => dec lookup t w) (e := fun t _ z => Ty.erl t z)
-      (fun t m x w hw => dec_enc t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ ho) t m) x w hw) x ws hws
+      (fun t m x w hw => dec_enc t (Ty.comparables_iff.1 ho t m) x w hw) x ws hws
     exact ⟨y, by rw [dec_tuple]; exact hy, erl_tuple_congr he⟩
   | .adt i args, ho, x, w, h => by
     by_cases hi : i = PreludeTy.nil.index
@@ -312,8 +312,8 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
       h a b (by rw [idsOf]; exact List.mem_flatMap.2 ⟨x, hx, hi⟩)
   | .tuple ts, he, x, h => by
     rw [enc_tuple, Option.isSome_map]
-    have he' := List.all_eq_true.1 (Ty.encodes_tuple ▸ he)
-    exact encsBy_isSome name (fun t m y hy => enc_isSome t (he' t m) y hy) x fun a b hi => h a b (by rw [idsOf]; exact hi)
+    rw [Ty.encodes_tuple, List.all_eq_true] at he
+    exact encsBy_isSome name (fun t m y hy => enc_isSome t (he t m) y hy) x fun a b hi => h a b (by rw [idsOf]; exact hi)
   | .adt i args, he, x, h => by
     by_cases hi : i = PreludeTy.nil.index
     · subst hi

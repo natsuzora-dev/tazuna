@@ -268,7 +268,7 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     have hk : Avail (T.size + 1) (Layout.ofService lf bnd) lf.table (v.machines.get j).key :=
       ⟨Ty.within_tuple.1 ht.2.within _ (List.mem_singleton_self _), fun hs => by
         have hs' : (Ty.tuple [(v.machines.get j).key]).sorted lf.table = true := by
-          simp only [Ty.sorted_tuple, Ty.sorteds, List.all_cons, List.all_nil, Bool.and_true]; exact hs
+          simp only [Ty.sorted_tuple, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true]; exact hs
         exact (got_tuple ⟨ht.2 hs', hs', ht.2.within⟩ _ (List.mem_singleton_self _)).1⟩
     intro t ht
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht

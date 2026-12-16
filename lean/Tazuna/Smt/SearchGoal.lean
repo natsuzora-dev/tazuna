@@ -121,7 +121,7 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (vs : List (Alt Ty)) →
   | _, [], _, x, _, _ => nomatch x
   | k0, a :: vs, h, .inl x, w, hr => by
     have ha : (Ty.tuple a.tys).isStructureFree T = true := by
-      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact Ty.isStructureFree_tuple ▸ h.1
+      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact h.1
     rw [Ty.upAlts_inl a vs h ha x] at hr
     obtain ⟨vals, rfl, -⟩ := hr
     exact ⟨vals, by simp [altIndex]⟩

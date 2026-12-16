@@ -399,14 +399,14 @@ namespace Ty
 variable (T : TypeTable)
 
 /-! Each Bool fold reads a declared type from the table's memo (`TypeTable.structureFree` and the others) and equals
-the fold (`isStructureFree_eq_fold` and the others); a plural holds of each element. -/
+the fold (`isStructureFree_eq_fold` and the others); a plural is the predicate of the tuple of its elements. -/
 def comparable (t : Ty) : Bool := comparableAlg.foldBy T.comparable t
-def comparables (ts : List Ty) : Bool := ts.all (comparable T)
+def comparables (ts : List Ty) : Bool := comparable T (.tuple ts)
 def isStructureFree (t : Ty) : Bool := structureFreeAlg.foldBy T.structureFree t
-def isStructureFrees (ts : List Ty) : Bool := ts.all (isStructureFree T)
+def isStructureFrees (ts : List Ty) : Bool := isStructureFree T (.tuple ts)
 def isStructureFreess (vs : List (Alt Ty)) : Bool := vs.all fun a => isStructureFrees T a.tys
 def holdsFn (t : Ty) : Bool := holdsFnAlg.foldBy T.holdsFn t
-def holdsFns (ts : List Ty) : Bool := ts.any (holdsFn T)
+def holdsFns (ts : List Ty) : Bool := holdsFn T (.tuple ts)
 def size (t : Ty) : Nat := sizeAlg.fold T t
 def sizes (ts : List Ty) : Nat := (sizeAlg.folds T ts).sum
 
@@ -425,10 +425,8 @@ theorem isStructureFreess_eq_foldAlts (vs : List (Alt Ty)) :
   induction vs with
   | nil => rfl
   | cons a vs ih =>
-    show (isStructureFrees T a.tys && isStructureFreess T vs) =
-      ((TyAlg.interps structureFreeAlg (structureFreeAlg.decls T) none a.tys).all _root_.id && structureFreeAlg.foldAlts T vs)
-    rw [ih, TyAlg.interps_eq_map, List.all_map, isStructureFrees]
-    exact congrArg (· && _) (congrArg a.tys.all (funext isStructureFree_eq_fold))
+    show (isStructureFree T (.tuple a.tys) && isStructureFreess T vs) = (structureFreeAlg.fold T (.tuple a.tys) && _)
+    rw [ih, isStructureFree_eq_fold]; rfl
 
 /-- A pushed declaration changes no variant list's structure-freedom whose fields name only earlier declarations. -/
 theorem isStructureFreess_push (d : CheckedDecl T.size) {vs : List (Alt Ty)}
@@ -448,8 +446,7 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem comparable_list : comparable T (.list t) = comparable T t := rfl
 @[simp] theorem comparable_bag : comparable T (.bag t) = comparable T t := rfl
 @[simp] theorem comparable_table : comparable T (.table k v) = (comparable T k && comparable T v) := rfl
-@[simp] theorem comparable_tuple : comparable T (.tuple ts) = comparables T ts := by
-  change (TyAlg.interpsBy _ _ _ _ ts).all _root_.id = _; rw [TyAlg.interpsBy_eq_map, List.all_map]; rfl
+@[simp] theorem comparable_tuple : comparable T (.tuple ts) = comparables T ts := rfl
 @[simp] theorem comparable_fn : comparable T (.fn ps r) = false := rfl
 @[simp] theorem comparable_dsl : comparable T (.dsl d ts) = (d == .fresh) := rfl
 @[simp] theorem comparables_nil : comparables T [] = true := rfl
@@ -467,10 +464,8 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem isStructureFree_list : isStructureFree T (.list t) = isStructureFree T t := rfl
 @[simp] theorem isStructureFree_bag : isStructureFree T (.bag t) = isStructureFree T t := rfl
 @[simp] theorem isStructureFree_table : isStructureFree T (.table k v) = (isStructureFree T k && isStructureFree T v) := rfl
-@[simp] theorem isStructureFree_tuple : isStructureFree T (.tuple ts) = isStructureFrees T ts := by
-  change (TyAlg.interpsBy _ _ _ _ ts).all _root_.id = _; rw [TyAlg.interpsBy_eq_map, List.all_map]; rfl
-@[simp] theorem isStructureFree_fn : isStructureFree T (.fn ps r) = (isStructureFrees T ps && isStructureFree T r) := by
-  change ((TyAlg.interpsBy _ _ _ _ ps).all _root_.id && _) = _; rw [TyAlg.interpsBy_eq_map, List.all_map]; rfl
+@[simp] theorem isStructureFree_tuple : isStructureFree T (.tuple ts) = isStructureFrees T ts := rfl
+@[simp] theorem isStructureFree_fn : isStructureFree T (.fn ps r) = (isStructureFrees T ps && isStructureFree T r) := rfl
 @[simp] theorem isStructureFree_dsl : isStructureFree T (.dsl d ts) = (d == .fresh) := rfl
 @[simp] theorem isStructureFrees_nil : isStructureFrees T [] = true := rfl
 @[simp] theorem isStructureFrees_cons : isStructureFrees T (t :: ts) = (isStructureFree T t && isStructureFrees T ts) := rfl
@@ -490,8 +485,7 @@ variable {t k v r : Ty} {ts ps : List Ty} {i : Nat} {u : TimeUnit} {d : Dsl}
 @[simp] theorem holdsFn_list : holdsFn T (.list t) = holdsFn T t := rfl
 @[simp] theorem holdsFn_bag : holdsFn T (.bag t) = holdsFn T t := rfl
 @[simp] theorem holdsFn_table : holdsFn T (.table k v) = (holdsFn T k || holdsFn T v) := rfl
-@[simp] theorem holdsFn_tuple : holdsFn T (.tuple ts) = holdsFns T ts := by
-  change (TyAlg.interpsBy _ _ _ _ ts).any _root_.id = _; rw [TyAlg.interpsBy_eq_map, List.any_map]; rfl
+@[simp] theorem holdsFn_tuple : holdsFn T (.tuple ts) = holdsFns T ts := rfl
 @[simp] theorem holdsFn_fn : holdsFn T (.fn ps r) = true := rfl
 @[simp] theorem holdsFn_dsl : holdsFn T (.dsl d ts) = false := rfl
 @[simp] theorem holdsFns_nil : holdsFns T [] = false := rfl
@@ -579,6 +573,11 @@ theorem isStructureFrees_iff {ts : List Ty} : isStructureFrees T ts = true ↔ �
   | cons t ts ih => simp [ih]
 
 theorem comparables_iff {ts : List Ty} : comparables T ts = true ↔ ∀ t ∈ ts, comparable T t = true := by
+  induction ts with
+  | nil => simp
+  | cons t ts ih => simp [ih]
+
+theorem holdsFns_eq_false {ts : List Ty} : holdsFns T ts = false ↔ ∀ t ∈ ts, holdsFn T t = false := by
   induction ts with
   | nil => simp
   | cons t ts ih => simp [ih]

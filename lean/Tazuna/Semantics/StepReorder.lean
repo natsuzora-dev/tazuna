@@ -115,7 +115,7 @@ theorem Ty.rel0_deq_left : (t : Ty) → t.comparable T = true → {x x1 y : t.de
       exact ⟨Ty.rel0_deq_left k hc.1 ((Ty.canon_iff k hc.1 _ _).2 hab.1) hbc.1,
         Ty.rel0_deq_left v hc.2 ((Ty.canon_iff v hc.2 _ _).2 hab.2) hbc.2⟩)
   | .tuple ts, hc, _, _, _, e, h => Ty.relWith_tuple.2 (Dens.beq_rel2_left (r := fun t _ x y => Ty.rel0 R t x y)
-      (fun t m _ _ _ e h => Ty.rel0_deq_left t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hc) t m) e h) e (Ty.relWith_tuple.1 h))
+      (fun t m _ _ _ e h => Ty.rel0_deq_left t (Ty.comparables_iff.1 hc t m) e h) e (Ty.relWith_tuple.1 h))
   | .adt i args, hc, _, _, _, e, h => by
     have ho := Ty.comparable_adt_iff.1 hc
     replace e := (Adt.beq_toAlts (D := Dsl.base) _ _).symm.trans e
@@ -217,7 +217,7 @@ theorem Ty.rel0_refl : (t : Ty) → t.comparable T = true → (x : t.den0 T) →
   | .table k w, h, _ => by
     simp only [Ty.comparable_table, Bool.and_eq_true] at h
     exact Ty.relWith_table.2 (Multi.of_forall2 (forall2_refl_of fun e _ => ⟨Ty.rel0_refl k h.1 e.1, Ty.rel0_refl w h.2 e.2⟩))
-  | .tuple ts, h, x => Ty.relWith_tuple.2 (Dens.rel2_refl (fun t m a => Ty.rel0_refl t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ h) t m) a) x)
+  | .tuple ts, h, x => Ty.relWith_tuple.2 (Dens.rel2_refl (fun t m a => Ty.rel0_refl t (Ty.comparables_iff.1 h t m) a) x)
   | .adt i args, h, x => Ty.relWith_adt.2 (Alts.rel2_refl (fun _ a => Dens.rel2_refl
       (fun t m b => Ty.rel0_refl t (Ty.comparable_adt_iff.1 h _ (List.get_mem _ _) t m) b) a) _)
   | .fn .., h, _ => by simp at h

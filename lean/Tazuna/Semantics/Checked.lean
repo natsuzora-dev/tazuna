@@ -267,7 +267,7 @@ theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (SpecPla
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
   intro t ht
   obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
-  refine List.all_eq_true.1 (?_ : Ty.keysKeyables T sh.fields = true) t ht
+  refine Ty.keysKeyables_iff.1 (?_ : Ty.keysKeyables T sh.fields = true) t ht
   obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
   have hin := shapes_inSites hreach hsh
   have hk : (Ty.tuple sh.ks).keysKeyable T = true := by
@@ -275,15 +275,15 @@ theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (SpecPla
     simp only [requesterShapes, List.mem_append, List.mem_map] at hS
     rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
     · have hm := none_of_ite (hkeys m hm)
-      simp [Ty.keysKeyables, keysKeyable_of_isKeyable _ (Ty.isKeyable_of_orderable _ hm)]
-    · simp [Ty.keysKeyables]
+      simp [keysKeyable_of_isKeyable _ (Ty.isKeyable_of_orderable _ hm)]
+    · simp
   have hens : (Ty.tuple sh.ensuresΓ).keysKeyable T = true := by
     show (Ty.tuple sh.ensures.capturedΓ).keysKeyable T = true
     rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
-    · rw [he]; simp [Ty.keysKeyables]
+    · rw [he]; simp
     · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_structureFreeSites.2 (hin.2 es hes))
   have hans := hcap ⟨sh.responseΓ, _, sh.onResponse⟩ (mem_structureFreeSites.2 hin.1)
-  simp only [PendingShape.fields, ExternalShape.fields, Ty.keysKeyables, List.all_cons, List.all_nil, Bool.and_true,
+  simp only [PendingShape.fields, ExternalShape.fields, Ty.keysKeyables_cons, Ty.keysKeyables_nil, Bool.and_true,
     Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans⟩
 

@@ -97,11 +97,11 @@ theorem stepTys_has (hk : Checked defs.sites v) (lf : LayoutFacts v) :
     · exact lf.sorted_state (by simp [ServiceIn.stateTys]) hec
     · simp [hev]
     · exact sorted_of_embeddable _ (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1))
-    · simp [Ty.sorteds]
+    · simp
     · exact lf.sorted_state (table_mem_stateTys hm) (hms m hm).1
     · have h := lf.sorted_state (table_mem_stateTys hm) (hms m hm).1
       simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at h
-      simp [Ty.sorteds, h.1]
+      simp [h.1]
     · simp [hev]
   exact fun t ht => ofService_has lf bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 

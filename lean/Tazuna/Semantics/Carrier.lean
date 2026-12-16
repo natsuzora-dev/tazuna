@@ -361,9 +361,7 @@ theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTa
 theorem Ty.semsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (ts : List Ty) (h : Ty.isStructureFrees T ts = true) :
     Ty.semsWith D T ts = Ty.semsWith Dsl.base T ts := by
-  have h' : (Ty.structureFreeAlg.folds T ts).all _root_.id = true := by
-    simpa [TyAlg.folds, TyAlg.interps_eq_map, List.all_map, Function.comp_def, Ty.isStructureFrees,
-      Ty.isStructureFree_eq_fold] using h
+  have h' : (Ty.structureFreeAlg.folds T ts).all _root_.id = true := (Ty.isStructureFree_eq_fold (.tuple ts)).symm.trans h
   simp only [Ty.semsWith, TyAlg.folds]
   rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts h']
 

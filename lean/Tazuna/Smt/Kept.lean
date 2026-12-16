@@ -37,7 +37,7 @@ def _root_.Tazuna.Ir.Site.code {Γ : List Ty} {t : Ty} (s : Site T Γ t) (σ : C
   encode L (s.defs.encode L) s.body σ
 
 def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure T t) : Enc (Code L t) := do
-  let σ ← envCodes (T := T) L f.Γ (Ty.isStructureFree_tuple ▸ f.source.hΓ) (Ty.holdsFn_tuple ▸ f.source.hF) (Ty.up _ f.source.hΓ f.env)
+  let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
   f.source.code L σ
 
 end

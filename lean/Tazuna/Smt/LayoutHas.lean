@@ -432,7 +432,7 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
     obtain ⟨hts, hf⟩ := Layout.HasWith_tuple.1 hh
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have he := Ty.embeddable_tuple.1 he
-    simp only [Ty.keysKeyable_tuple, Ty.keysKeyables, List.all_eq_true] at hk
+    simp only [Ty.keysKeyable_tuple, Ty.keysKeyables_iff] at hk
     simp only [atomsT, hd, Option.bind_some]
     exact atomsFieldsMem_isSome _ 0 ts x 0 _ fun t ht y => atomsT_isSome t (hts t ht) (he t ht) (fun h => hk h t ht) y
   | .bag t, hh, he, hk, x => by

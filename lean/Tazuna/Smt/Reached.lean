@@ -284,7 +284,7 @@ theorem embedAltsMem_of_fits {n : Option Nat} (d : Nat) : (k : Nat) → (vs : Li
   | _, [], _, y, _, _, _ => nomatch y
   | k, a :: vs, h, .inl x, f, hf, hy => by
     have ha : (Ty.tuple a.tys).isStructureFree T = true := by
-      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact Ty.isStructureFree_tuple ▸ h.1
+      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact h.1
     rw [Ty.upAlts_inl a vs h ha x]
     simp only [embedAltsMem, Option.isSome_map]
     exact embedsMem_of_fits a.tys ha x _ (hf a List.mem_cons_self) hy

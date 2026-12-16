@@ -277,7 +277,7 @@ theorem Ty.canon_iff : (t : Ty) → t.comparable T = true → (x y : t.den0 T) �
     exact bagBeq_iff (g := fun x => Ty.canon t x) (Ty.canon_iff t h) xs ys
   | .tuple ts, h, x, y => by
     simp only [Ty.canon, Ty.canonBy, ErlangTerm.tuple.injEq]
-    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.canon_iff t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ h) t m) x y) x y
+    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.canon_iff t (Ty.comparables_iff.1 h t m) x y) x y
   | .adt i args, h, x, y => by
     have ho := Ty.comparable_adt_iff.1 h
     rw [Adt.beq_toAlts]
@@ -432,7 +432,7 @@ theorem Ty.rel0_deq {R : ValRen} : (t : Ty) → t.comparable T = true → {x y x
       bagBeq_multi (r := Ty.rel0 R t) (fun _ _ _ _ => Ty.rel0_deq t hc) h h'
   | .tuple ts, hc, _, _, _, _, h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'
-    exact Dens.beq_rel2 (fun t m _ _ _ _ => Ty.rel0_deq t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hc) t m)) h h'
+    exact Dens.beq_rel2 (fun t m _ _ _ _ => Ty.rel0_deq t (Ty.comparables_iff.1 hc t m)) h h'
   | .adt i args, hc, x, y, x', y', h, h' => by
     have ho := Ty.comparable_adt_iff.1 hc
     simp only [Ty.rel0, Ty.relWith] at h h'
@@ -649,7 +649,7 @@ theorem Ty.rels2_up : {ts : List Ty} → {rV : (t : Ty) → t ∈ ts → t.den T
   | t :: ts, _, _, hr, h, x, y => by
     have h' := h
     simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at h'
-    have hts : (Ty.tuple ts).isStructureFree T = true := Ty.isStructureFree_tuple ▸ h'.2
+    have hts : (Ty.tuple ts).isStructureFree T = true := h'.2
     rw [Ty.up_tuple t ts h h'.1 hts x, Ty.up_tuple t ts h h'.1 hts y]
     exact and_congr (hr t _ h'.1 x.1 y.1) (Ty.rels2_up (fun t' m => hr t' (List.mem_cons_of_mem _ m)) hts x.2 y.2)
 
@@ -665,7 +665,7 @@ theorem Ty.relAlts2_up : {vs : List (Alt Ty)} →
   | a :: vs, _, _, hr, h, x, y => by
     have h' := h
     simp only [Ty.isStructureFreess_cons, Bool.and_eq_true] at h'
-    have ha : (Ty.tuple a.tys).isStructureFree T = true := Ty.isStructureFree_tuple ▸ h'.1
+    have ha : (Ty.tuple a.tys).isStructureFree T = true := h'.1
     match x, y with
     | .inl x, .inl y =>
       erw [Ty.upAlts_inl a vs h ha x, Ty.upAlts_inl a vs h ha y]; exact hr ⟨0, by simp⟩ ha x y
@@ -708,7 +708,7 @@ theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree T = true) 
   | .fn ps r, h, f, g => by
     have h' := h
     simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at h'
-    have hps : (Ty.tuple ps).isStructureFree T = true := Ty.isStructureFree_tuple ▸ h'.1
+    have hps : (Ty.tuple ps).isStructureFree T = true := h'.1
     have hr : r.isStructureFree T = true := h'.2
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
     constructor

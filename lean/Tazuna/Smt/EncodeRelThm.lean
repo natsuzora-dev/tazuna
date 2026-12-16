@@ -365,7 +365,7 @@ theorem relV_beq : (t : Ty) → t.eqable T = true → (x y : t.den T) → (vx vy
     obtain rfl := find_det hf hf'
     subst ex ey
     simp only [Val.beq, BEq.rfl, Bool.true_and]
-    simp only [Ty.eqable_tuple, Ty.eqables, List.all_eq_true] at he
+    simp only [Ty.eqable_tuple, Ty.eqables_iff] at he
     exact relsMem_beq ts _ (fun t ht x' y' vx' vy' hx' hy' => relV_beq t (he t ht) x' y' vx' vy' hx' hy') x y _ _ hxs hys
 termination_by t => t.size T
 
@@ -1153,7 +1153,7 @@ theorem eqable_comparable : (t : Ty) → t.eqable T = true → t.comparable T = 
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .dsl k _, h => by cases k <;> first | rfl | exact absurd h (by simp [Ty.eqable])
   | .tuple ts, h => by
-    simp only [Ty.eqable_tuple, Ty.eqables, List.all_eq_true] at h
+    simp only [Ty.eqable_tuple, Ty.eqables_iff] at h
     rw [Ty.comparable_tuple, Ty.comparables_iff]
     exact fun t ht => eqable_comparable t (h t ht)
   | .adt i a, h => by

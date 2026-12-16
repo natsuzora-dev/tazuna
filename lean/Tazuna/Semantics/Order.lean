@@ -589,7 +589,7 @@ theorem Ty.erl_iff : (t : Ty) → t.comparable T = true → (x y : t.den0 T) →
     exact bagBeq_iff (g := fun x => Ty.erl t x) (Ty.erl_iff t h) xs ys
   | .tuple ts, h, x, y => by
     simp only [Ty.erl, ErlangTerm.tuple.injEq]
-    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.erl_iff t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ h) t m) x y) x y
+    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.erl_iff t (Ty.comparables_iff.1 h t m) x y) x y
   | .adt i args, h, x, y => by
     have ho := Ty.comparable_adt_iff.1 h
     rw [Adt.beq_toAlts]

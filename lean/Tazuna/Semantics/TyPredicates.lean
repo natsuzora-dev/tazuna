@@ -43,9 +43,9 @@ def Ty.keysKeyable (T : TypeTable) (t : Ty) : Bool := (Ty.keyableAlg.foldBy T.ke
 /-- Whether the type has an SMT sort. -/
 def Ty.sorted (T : TypeTable) (t : Ty) : Bool := Ty.sortedAlg.foldBy T.sorted t
 
-def Ty.isPlains (T : TypeTable) (ts : List Ty) : Bool := ts.all (Ty.isPlain T)
-def Ty.sorteds (T : TypeTable) (ts : List Ty) : Bool := ts.all (Ty.sorted T)
-def Ty.keysKeyables (T : TypeTable) (ts : List Ty) : Bool := ts.all (Ty.keysKeyable T)
+def Ty.isPlains (T : TypeTable) (ts : List Ty) : Bool := Ty.isPlain T (.tuple ts)
+def Ty.sorteds (T : TypeTable) (ts : List Ty) : Bool := Ty.sorted T (.tuple ts)
+def Ty.keysKeyables (T : TypeTable) (ts : List Ty) : Bool := Ty.keysKeyable T (.tuple ts)
 
 section
 variable {ts : List Ty} {i : Nat} {args : List Ty} {t k v r : Ty} {ps : List Ty} {n : Nat} {u : TimeUnit} {d : Dsl}
@@ -137,8 +137,13 @@ theorem Ty.sorted_dsl (h : ∀ e, d = .request → ts ≠ [e]) : Ty.sorted T (.d
   · rename_i e he; simp only [List.map_eq_singleton_iff] at he; obtain ⟨e', rfl, -⟩ := he; exact absurd rfl (h e' rfl)
   · rfl
 
-@[simp] theorem Ty.isPlain_tuple : Ty.isPlain T (.tuple ts) = Ty.isPlains T ts := by
-  simp only [Ty.isPlain]; rw [TyAlg.foldBy_tuple T.plain ts]; simp [Ty.plainAlg, Ty.isPlains, Function.comp_def]; rfl
+@[simp] theorem Ty.isPlain_tuple : Ty.isPlain T (.tuple ts) = Ty.isPlains T ts := rfl
+@[simp] theorem Ty.isPlains_nil : Ty.isPlains T [] = true := rfl
+@[simp] theorem Ty.isPlains_cons : Ty.isPlains T (t :: ts) = (Ty.isPlain T t && Ty.isPlains T ts) := rfl
+theorem Ty.isPlains_iff : Ty.isPlains T ts = true ↔ ∀ t ∈ ts, Ty.isPlain T t = true := by
+  induction ts with
+  | nil => simp
+  | cons t ts ih => simp [ih]
 @[simp] theorem Ty.isPlain_adt :
     Ty.isPlain T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.isPlain T) := by
   simp only [Ty.isPlain]; rw [TyAlg.foldBy_adt T.plain i args]; simp [Ty.plainAlg, Function.comp_def, Ty.isPlain]
@@ -159,13 +164,23 @@ theorem Ty.orderable_adt : Ty.orderable T (.adt i args) =
 @[simp] theorem Ty.isKeyable_adt :
     Ty.isKeyable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.isKeyable T) := by
   simp only [Ty.isKeyable]; rw [TyAlg.foldBy_adt T.keyable i args]; simp [Ty.keyableAlg, Function.comp_def, Ty.isKeyable]
-@[simp] theorem Ty.keysKeyable_tuple : Ty.keysKeyable T (.tuple ts) = Ty.keysKeyables T ts := by
-  simp only [Ty.keysKeyable]; rw [TyAlg.foldBy_tuple T.keyable ts]; simp [Ty.keyableAlg, Ty.keysKeyables, Function.comp_def]; rfl
+@[simp] theorem Ty.keysKeyable_tuple : Ty.keysKeyable T (.tuple ts) = Ty.keysKeyables T ts := rfl
+@[simp] theorem Ty.keysKeyables_nil : Ty.keysKeyables T [] = true := rfl
+@[simp] theorem Ty.keysKeyables_cons : Ty.keysKeyables T (t :: ts) = (Ty.keysKeyable T t && Ty.keysKeyables T ts) := rfl
+theorem Ty.keysKeyables_iff : Ty.keysKeyables T ts = true ↔ ∀ t ∈ ts, Ty.keysKeyable T t = true := by
+  induction ts with
+  | nil => simp
+  | cons t ts ih => simp [ih]
 @[simp] theorem Ty.keysKeyable_adt :
     Ty.keysKeyable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.keysKeyable T) := by
   simp only [Ty.keysKeyable]; rw [TyAlg.foldBy_adt T.keyable i args]; simp [Ty.keyableAlg, Function.comp_def, Ty.keysKeyable]
-@[simp] theorem Ty.sorted_tuple : Ty.sorted T (.tuple ts) = Ty.sorteds T ts := by
-  simp only [Ty.sorted]; rw [TyAlg.foldBy_tuple T.sorted ts]; simp [Ty.sortedAlg, Ty.sorteds, Function.comp_def]; rfl
+@[simp] theorem Ty.sorted_tuple : Ty.sorted T (.tuple ts) = Ty.sorteds T ts := rfl
+@[simp] theorem Ty.sorteds_nil : Ty.sorteds T [] = true := rfl
+@[simp] theorem Ty.sorteds_cons : Ty.sorteds T (t :: ts) = (Ty.sorted T t && Ty.sorteds T ts) := rfl
+theorem Ty.sorteds_iff : Ty.sorteds T ts = true ↔ ∀ t ∈ ts, Ty.sorted T t = true := by
+  induction ts with
+  | nil => simp
+  | cons t ts ih => simp [ih]
 @[simp] theorem Ty.sorted_adt :
     Ty.sorted T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.sorted T) := by
   simp only [Ty.sorted]; rw [TyAlg.foldBy_adt T.sorted i args]; simp [Ty.sortedAlg, Function.comp_def, Ty.sorted]
@@ -186,7 +201,7 @@ theorem Ty.keysKeyable_push {t : Ty} (h : t.within T.size = true) : Ty.keysKeyab
 
 theorem Ty.sorted_pull : (t : Ty) → Ty.sorted (T.push d) t = true → Ty.sorted T t = true
   | .tuple ts, h => by
-    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true] at h ⊢
+    simp only [Ty.sorted_tuple, Ty.sorteds_iff] at h ⊢
     exact fun t ht => Ty.sorted_pull t (h t ht)
   | .adt i a, h => by
     simp only [Ty.sorted_adt, List.all_eq_true] at h ⊢
@@ -203,8 +218,8 @@ theorem Ty.sorted_pull : (t : Ty) → Ty.sorted (T.push d) t = true → Ty.sorte
   | .param _, h | .fn .., h => by simp at h
 termination_by t => t.size T
 
-theorem Ty.sorteds_pull {ts : List Ty} (h : Ty.sorteds (T.push d) ts = true) : Ty.sorteds T ts = true := by
-  simp only [Ty.sorteds, List.all_eq_true] at h ⊢; exact fun t ht => Ty.sorted_pull d t (h t ht)
+theorem Ty.sorteds_pull {ts : List Ty} (h : Ty.sorteds (T.push d) ts = true) : Ty.sorteds T ts = true :=
+  Ty.sorted_pull d (.tuple ts) h
 
 theorem Ty.isStructureFree_pull : (t : Ty) → Ty.isStructureFree (T.push d) t = true → Ty.isStructureFree T t = true
   | .tuple ts, h => by
@@ -231,11 +246,8 @@ theorem Ty.isStructureFree_push {t : Ty} (hw : t.within T.size = true) (h : Ty.i
 /-- A key's fields within the table before a push are sorted and structure-free after it when they are before it. -/
 theorem Ty.keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.size = true)
     (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
-    Ty.sorteds (T.push d) fs = true ∧ (Ty.tuple fs).isStructureFree (T.push d) = true := by
-  refine ⟨?_, Ty.isStructureFree_push d (Ty.within_tuple.2 hw) h.2⟩
-  have h1 := h.1
-  simp only [Ty.sorteds, List.all_eq_true] at h1 ⊢
-  exact fun t ht => (Ty.sorted_push d (hw t ht)).trans (h1 t ht)
+    Ty.sorteds (T.push d) fs = true ∧ (Ty.tuple fs).isStructureFree (T.push d) = true :=
+  ⟨(Ty.sorted_push d (Ty.within_tuple.2 hw)).trans h.1, Ty.isStructureFree_push d (Ty.within_tuple.2 hw) h.2⟩
 
 end push
 
@@ -261,7 +273,7 @@ theorem comparable_of_isKeyable : (t : Ty) → t.isKeyable T = true → t.compar
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .tuple ts, h => by
     simp only [Ty.isKeyable_tuple, List.all_eq_true] at h
-    exact Ty.comparable_tuple ▸ Ty.comparables_iff.2 fun t ht => comparable_of_isKeyable t (h t ht)
+    exact Ty.comparables_iff.2 fun t ht => comparable_of_isKeyable t (h t ht)
   | .adt i args, h => by
     simp only [Ty.isKeyable_adt, List.all_eq_true] at h
     exact Ty.comparable_adt_iff.2 fun a ha t ht => comparable_of_isKeyable t (h a ha t ht)
@@ -281,8 +293,8 @@ theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted T = true → t.isStructu
     simp only [Ty.sorted_table, Bool.and_eq_true, Ty.isStructureFree_table] at h hd
     simp [Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
   | .tuple ts, h, hd => by
-    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h hd
-    exact Ty.comparable_tuple ▸ Ty.comparables_iff.2 fun t ht => Ty.comparable_of_sorted t (h t ht) (hd t ht)
+    simp only [Ty.sorted_tuple, Ty.sorteds_iff, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h hd
+    exact Ty.comparables_iff.2 fun t ht => Ty.comparable_of_sorted t (h t ht) (hd t ht)
   | .adt i args, h, hd => by
     simp only [Ty.sorted_adt, List.all_eq_true] at h
     have hd := Ty.isStructureFree_adt_iff.1 hd
@@ -292,7 +304,6 @@ termination_by t => t.size T
 
 /-- Whether a value of the type has an SMT value: the type has a sort and is structure-free. -/
 def Ty.embeddable (T : TypeTable) (t : Ty) : Bool := t.sorted T && t.isStructureFree T
-def Ty.embeddables (T : TypeTable) (ts : List Ty) : Bool := Ty.sorteds T ts && Ty.isStructureFrees T ts
 
 theorem sorted_of_embeddable (t : Ty) (h : t.embeddable T = true) : t.sorted T = true := by
   simp only [Ty.embeddable, Bool.and_eq_true] at h; exact h.1
@@ -317,7 +328,7 @@ theorem Ty.embeddable_adt {i : Nat} {args : List Ty} : (Ty.adt i args).embeddabl
     fun h => ⟨fun a ha t ht => (h a ha t ht).1, fun a ha t ht => (h a ha t ht).2⟩⟩
 
 theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true ↔ ∀ t ∈ ts, t.embeddable T = true := by
-  simp only [Ty.embeddable, Bool.and_eq_true, Ty.sorted_tuple, Ty.sorteds, List.all_eq_true, Ty.isStructureFree_tuple,
+  simp only [Ty.embeddable, Bool.and_eq_true, Ty.sorted_tuple, Ty.sorteds_iff, Ty.isStructureFree_tuple,
     Ty.isStructureFrees_iff]
   exact ⟨fun h t ht => ⟨h.1 t ht, h.2 t ht⟩, fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩⟩
 
@@ -337,7 +348,7 @@ theorem isFn_of_isPlain : (t : Ty) → t.isPlain T = true → t.isFn = false
 theorem isPlain_of_orderable : (t : Ty) → t.orderable T = true → t.isPlain T = true
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => by simp
   | .tuple ts, h => by
-    simp only [Ty.orderable_tuple, Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h ⊢
+    simp only [Ty.orderable_tuple, Ty.isPlain_tuple, Ty.isPlains_iff, List.all_eq_true] at h ⊢
     exact fun t ht => isPlain_of_orderable t (h t ht)
   | .adt i args, h => by
     rw [Ty.orderable_adt] at h
@@ -355,7 +366,7 @@ termination_by t => t.size T
 theorem keysKeyable_of_isKeyable : (t : Ty) → t.isKeyable T = true → t.keysKeyable T = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => by simp
   | .tuple ts, hp => by
-    simp only [Ty.isKeyable_tuple, Ty.keysKeyable_tuple, Ty.keysKeyables, List.all_eq_true] at hp ⊢
+    simp only [Ty.isKeyable_tuple, Ty.keysKeyable_tuple, Ty.keysKeyables_iff, List.all_eq_true] at hp ⊢
     exact fun t ht => keysKeyable_of_isKeyable t (hp t ht)
   | .adt i args, hp => by
     simp only [Ty.isKeyable_adt, Ty.keysKeyable_adt, List.all_eq_true] at hp ⊢

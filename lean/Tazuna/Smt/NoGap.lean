@@ -263,7 +263,7 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
   | .tuple ts, hh, hs, hx => by
     obtain ⟨hv, hf⟩ := Layout.HasWith_tuple.1 hh
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true] at hs
+    simp only [Ty.sorted_tuple, Ty.sorteds_iff] at hs
     have hx' : fx = false → ∀ t ∈ ts, t.isStructureFree T = true :=
       fun h => Ty.isStructureFrees_iff.1 (by simpa using hx h)
     obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1
@@ -303,7 +303,7 @@ termination_by t => t.size T
 theorem defaultsWith_isSome (hd : DslDefaults L T D dsl fx) (ts : List Ty) (hh : Layout.HasWiths L D T ts)
     (hs : Ty.sorteds T ts = true) (hx : fx = false → Ty.isStructureFrees T ts = true) :
     (defaultsWith L dsl T ts).isSome = true := by
-  simp only [Ty.sorteds, List.all_eq_true] at hs
+  simp only [Ty.sorteds_iff] at hs
   exact defaultsWith_isSome_of fun t ht =>
     defaultWith_isSome hd t (hh t ht) (hs t ht) fun h => Ty.isStructureFrees_iff.1 (hx h) t ht
 
@@ -459,7 +459,7 @@ theorem got_mems {ts : List Ty} (h : Layout.HasWiths L (Layout.HasDsl L T) T ts)
   fun t ht => ⟨h t ht, hs t ht, hw t ht⟩
 
 theorem got_tuple {ts : List Ty} (h : Got tb L T (.tuple ts)) : ∀ t ∈ ts, Got tb L T t :=
-  got_mems (Layout.HasWith_tuple.1 h.1).1 (by simpa [Ty.sorteds] using h.2) (Ty.within_tuple.1 h.within)
+  got_mems (Layout.HasWith_tuple.1 h.1).1 (by simpa [Ty.sorteds_iff] using h.2) (Ty.within_tuple.1 h.within)
 
 theorem got_adt {i : Nat} {a : List Ty} (h : Got tb L T (.adt i a)) :
     ∀ v ∈ TypeDecl.altsAt T i a, ∀ t ∈ v.tys, Got tb L T t := by
@@ -695,7 +695,7 @@ theorem lacksKind_gap {name : String} {fields : List Ty} (h : (lacksKind T name 
   split at h
   · cases h
   · split at h
-    · rename_i h1 h2; simp at h1; exact ⟨h2, Ty.isStructureFree_tuple ▸ h1⟩
+    · rename_i h1 h2; simp at h1; exact ⟨h2, h1⟩
     · cases h
 
 theorem within_lacksKind {name : String} {fields : List Ty} (h : (Ty.tuple fields).within tb = true) :

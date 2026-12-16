@@ -34,7 +34,7 @@ theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).so
     (L : Layout) → AllSorted K L T → (t : Ty) → t.sortable T = true → AllSorted K (addTyWith slots dsl T L t) T
   | L, h, .tuple ts, ht => by
     have hs : Ty.sorteds T ts = true := by simpa [Ty.sortable] using ht
-    have hm : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sorteds] using hs
+    have hm : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sorteds_iff] using hs
     rw [addTyWith_tuple]
     exact allSorted_push (foldlMem_inv (P := (AllSorted K · T)) ts L _
       (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm u hu))) h) (by simpa using hs) _
@@ -50,18 +50,18 @@ theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).so
     have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd L h t (sortable_of_sorted t hs))
-      (by simp [Ty.sorteds, hs]) _) (by simpa using hs) _
+      (by simp [hs]) _) (by simpa using hs) _
   | L, h, .bag t, ht => by
     have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd L h t (sortable_of_sorted t hs))
-      (by simp [Ty.sorteds, hs]) _) (by simpa using hs) _
+      (by simp [hs]) _) (by simpa using hs) _
   | L, h, .table k v, ht => by
     have hs : k.sorted T = true ∧ v.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd _ (allSorted_addTyWith hd L h k
       (sortable_of_sorted k hs.1)) v (sortable_of_sorted v hs.2))
-      (by simp [Ty.sorteds, hs]) _) (by simp [hs]) _
+      (by simp [hs]) _) (by simp [hs]) _
   | L, h, .fn ps r, ht => by
     simp only [Ty.sortable, Bool.and_eq_true] at ht
     rw [addTyWith_fn]
@@ -84,7 +84,7 @@ theorem allSorted_fold {K : Layout} (slots : Ty → Nat) : (fss : List (List Ty)
   | [], _, _, h => h
   | fs :: fss, hf, L, h => allSorted_fold slots fss (fun fs' h' => hf fs' (by simp [h'])) _
       (allSorted_addTysWith (fun _ _ _ h _ => h) L h fs fun t ht =>
-        sortable_of_sorted t (by have := hf fs (by simp); simp only [Ty.sorteds, List.all_eq_true] at this; exact this t ht))
+        sortable_of_sorted t (by have := hf fs (by simp); simp only [Ty.sorteds_iff] at this; exact this t ht))
 
 theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L T)
     (hk : ∀ e, ∀ fs ∈ L.requestFields e, Ty.sorteds T fs = true) (ts : List Ty) (hts : ∀ t ∈ ts, t.sortable T = true) :
@@ -701,7 +701,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {l
   exact AnySite.code_ofService c hv _ (sites_spec c hv _ hs) hs hr (ExprAt.uses_closed nested_tys hsr)
     (ExprAt.uses_closed nested_sites hsr)
     (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 hsr, hx⟩))
-    (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ (Ty.isStructureFree_tuple ▸ s.hΓ)) σ).1 hσ)
+    (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.hΓ) σ).1 hσ)
 
 theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)

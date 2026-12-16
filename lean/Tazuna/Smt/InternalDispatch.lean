@@ -69,7 +69,7 @@ def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    let σ := tupleCodes D.d Γ (Ty.isStructureFree_tuple ▸ site.hΓ) (Ty.holdsFn_tuple ▸ site.hF) (.sel senv.dE (nR + j) 1 req) 0
+    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnCommand L v lf senv x hx cc (senv.own hk (by simp [htys]))
       (senv.own hk (by simp [htys])) site σ apply data now fresh n q (.sel senv.dE (nR + j) 0 req) xs
     let fault : Term .bool := .or (.not o.callerOk)
@@ -79,7 +79,7 @@ def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (
   | .query x hx Γ site htys =>
     let (qc, _) ← QueryCode.of L x
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    let σ := tupleCodes D.d Γ (Ty.isStructureFree_tuple ▸ site.hΓ) (Ty.holdsFn_tuple ▸ site.hF) (.sel senv.dE (nR + j) 1 req) 0
+    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnQuery L v lf senv x hx qc site σ apply data now n q (.sel senv.dE (nR + j) 0 req) xs
     pure ⟨⟨.query x.name o, ⟨o.inadmissible, o.responded, fresh⟩⟩, c⟩
 
@@ -226,14 +226,14 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσ' : Rels (T := T) M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ (Ty.isStructureFree_tuple ▸ s.hΓ) (Ty.holdsFn_tuple ▸ s.hF) (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
+    have hσ' : Rels (T := T) M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
       tupleCodes_rels (T := T) _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relStructureFrees_up _ s.hΓ oenv vals' hrds)
     have hsi : RelV (T := T) L x.payload (Ty.up _ hd.payload value)
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
-      (notFn_of_holdsFns (Ty.holdsFn_tuple ▸ s.hF)) senv hdata hnow hfresh hn hq hms hsi hoe
+      (notFn_of_holdsFns s.hF) senv hdata hnow hfresh hn hq hms hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun T _) = s.fn oenv from hA]
     refine ⟨E.2.1, fun hc => ?_⟩
@@ -289,14 +289,14 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσ' : Rels (T := T) M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ (Ty.isStructureFree_tuple ▸ s.hΓ) (Ty.holdsFn_tuple ▸ s.hF) (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
+    have hσ' : Rels (T := T) M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
       tupleCodes_rels (T := T) _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relStructureFrees_up _ s.hΓ oenv vals' hrds)
     have hsi : RelV (T := T) L x.payload (Ty.up _ hd.payload value)
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
-      (notFn_of_holdsFns (Ty.holdsFn_tuple ▸ s.hF)) (chk.ownOutputs x hmem) senv
+      (notFn_of_holdsFns s.hF) (chk.ownOutputs x hmem) senv
       hdata hnow hfresh hn hq hms hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun T _) = s.fn oenv from hA]

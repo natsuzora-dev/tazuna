@@ -327,7 +327,7 @@ theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable T
   | .tuple ts, hc => by
     simp only [cands]
     exact forall2_imp (fun _ _ h => Ty.relWith_tuple.2 h)
-      (tupleChoices_rel (fun t m k => cands_rel hd _ t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hc) t m)) 0)
+      (tupleChoices_rel (fun t m k => cands_rel hd _ t (Ty.comparables_iff.1 hc t m)) 0)
   | .adt i a, hc => by
     have ho := Ty.comparable_adt_iff.1 hc
     simp only [cands]

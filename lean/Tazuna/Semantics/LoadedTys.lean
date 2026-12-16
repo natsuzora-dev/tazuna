@@ -9,11 +9,6 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-theorem Ty.holdsFns_false {ts : List Ty} : Ty.holdsFns T ts = false ↔ ∀ t ∈ ts, Ty.holdsFn T t = false := by
-  induction ts with
-  | nil => simp
-  | cons t ts ih => simp [ih]
-
 /-- A Bool fold whose declared types hold when some variant's field does. -/
 theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·.2.any _root_.id)) (vs : List (Alt Ty)) :
     A.foldAlts T vs = false ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = false := by
@@ -77,9 +72,9 @@ theorem Ty.sorted_of_ground : (t : Ty) → t.isStructureFree T = true → t.hold
     simp [Ty.sorted_of_ground k hs.1 hf.1 hp.1 hd.1, Ty.sorted_of_ground v hs.2 hf.2 hp.2 hd.2]
   | .tuple ts, hs, hf, hp, hd => by
     have hs := Ty.isStructureFrees_iff.1 (by simpa using hs)
-    have hf := Ty.holdsFns_false.1 (by simpa using hf)
+    have hf := Ty.holdsFns_eq_false.1 (by simpa using hf)
     simp only [Ty.paramsBelow, Ty.paramsBelows_iff, Ty.declOk, Ty.declOks_iff] at hp hd
-    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true]
+    simp only [Ty.sorted_tuple, Ty.sorteds_iff]
     exact fun t ht => Ty.sorted_of_ground t (hs t ht) (hf t ht) (hp t ht) (hd t ht)
   | .adt i args, hs, hf, hp, hd => by
     have hs := Ty.isStructureFree_adt_iff.1 hs
@@ -112,9 +107,9 @@ theorem Ty.isStructureFree_of_isPlain : (t : Ty) → t.isPlain T = true → t.is
     have hv := Ty.isStructureFree_of_isPlain v h.2
     simp [hk.1, hk.2, hv.1, hv.2]
   | .tuple ts, h => by
-    simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h
-    exact ⟨Ty.isStructureFree_tuple ▸ Ty.isStructureFrees_iff.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).1,
-      Ty.holdsFn_tuple ▸ Ty.holdsFns_false.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).2⟩
+    simp only [Ty.isPlain_tuple, Ty.isPlains_iff] at h
+    exact ⟨Ty.isStructureFrees_iff.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).1,
+      Ty.holdsFns_eq_false.2 fun t ht => (Ty.isStructureFree_of_isPlain t (h t ht)).2⟩
   | .adt i args, h => by
     simp only [Ty.isPlain_adt, List.all_eq_true] at h
     exact ⟨Ty.isStructureFree_adt_iff.2 fun a ha t ht => (Ty.isStructureFree_of_isPlain t (h a ha t ht)).1,
@@ -146,7 +141,7 @@ theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true
     rw [Ty.encodes_table]
     simp [Ty.encodes_of_isPlain hT k h.1 hp.1 hd.1, Ty.encodes_of_isPlain hT v h.2 hp.2 hd.2]
   | .tuple ts, h, hp, hd => by
-    simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h
+    simp only [Ty.isPlain_tuple, Ty.isPlains_iff] at h
     simp only [Ty.paramsBelow, Ty.paramsBelows_iff, Ty.declOk, Ty.declOks_iff] at hp hd
     simp only [Ty.encodes_tuple, List.all_eq_true]
     exact fun t ht => Ty.encodes_of_isPlain hT t (h t ht) (hp t ht) (hd t ht)
@@ -174,7 +169,7 @@ theorem Ty.isPlain_of_encodes : (t : Ty) → t.encodes T = true → t.isPlain T 
     simp [Ty.isPlain_of_encodes k h.1, Ty.isPlain_of_encodes v h.2]
   | .tuple ts, h => by
     simp only [Ty.encodes_tuple, List.all_eq_true] at h
-    simp only [Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true]
+    simp only [Ty.isPlain_tuple, Ty.isPlains_iff]
     exact fun t ht => Ty.isPlain_of_encodes t (h t ht)
   | .adt i args, h => by
     simp only [Ty.isPlain_adt, List.all_eq_true]

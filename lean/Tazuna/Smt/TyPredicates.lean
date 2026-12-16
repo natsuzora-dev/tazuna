@@ -23,10 +23,11 @@ def Ty.eqable (T : TypeTable) : Ty → Bool
   | .list _ | .fn .. | .param _ | .bag _ | .table .. | .dsl _ _ => false
 termination_by t => t.size T
 
-def Ty.eqables (T : TypeTable) (ts : List Ty) : Bool := ts.all (Ty.eqable T)
+def Ty.eqables (T : TypeTable) (ts : List Ty) : Bool := Ty.eqable T (.tuple ts)
 
-@[simp] theorem Ty.eqable_tuple {ts : List Ty} : Ty.eqable T (.tuple ts) = Ty.eqables T ts := by
-  rw [Ty.eqable]; simp [Ty.eqables]
+@[simp] theorem Ty.eqable_tuple {ts : List Ty} : Ty.eqable T (.tuple ts) = Ty.eqables T ts := rfl
+theorem Ty.eqables_iff {ts : List Ty} : Ty.eqables T ts = true ↔ ∀ t ∈ ts, Ty.eqable T t = true := by
+  rw [Ty.eqables, Ty.eqable]; simp
 @[simp] theorem Ty.eqable_adt {i : Nat} {args : List Ty} :
     Ty.eqable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.eqable T) := by
   rw [Ty.eqable]; simp
@@ -39,8 +40,8 @@ theorem sortable_of_sorted : (t : Ty) → t.sorted T = true → t.sortable T = t
 theorem eqable_of_isKeyable : (t : Ty) → t.embeddable T = true → t.isKeyable T = true → t.eqable T = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => by simp [Ty.eqable]
   | .tuple ts, he, hp => by
-    simp only [Ty.embeddable, Ty.sorted_tuple, Ty.sorteds, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff,
-      Bool.and_eq_true, List.all_eq_true, Ty.isKeyable_tuple, Ty.eqable_tuple, Ty.eqables] at he hp ⊢
+    simp only [Ty.embeddable, Ty.sorted_tuple, Ty.sorteds_iff, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff,
+      Bool.and_eq_true, List.all_eq_true, Ty.isKeyable_tuple, Ty.eqable_tuple, Ty.eqables_iff] at he hp ⊢
     exact fun t ht => eqable_of_isKeyable t (embeddable_of_sorted t (he.1 t ht) (he.2 t ht)) (hp t ht)
   | .adt i args, he, hp => by
     have he := Ty.embeddable_adt.1 he

@@ -92,7 +92,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
     simp only [Ty.canonBy, ErlangTerm.tuple.injEq] at h
     simp only [leavesIn] at hx hy
     exact Ty.relWith_tuple.2 (Dens.rel2_of_mapMem
-      (fun t m a b ha hb e => keyBy_read hR hsh t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hc) t m) a b ha hb e) x y hx hy h)
+      (fun t m a b ha hb e => keyBy_read hR hsh t (Ty.comparables_iff.1 hc t m) a b ha hb e) x y hx hy h)
   | .adt i a, hc, x, y, hx, hy, h => by
     have ho := Ty.comparable_adt_iff.1 hc
     simp only [Ty.canonBy] at h

@@ -1042,7 +1042,7 @@ theorem sorted_of_encodes : (t : Ty) → t.encodes T = true → t.sorted T = tru
   | .bag t, he => by rw [Ty.encodes_bag] at he; rw [Ty.sorted_bag]; exact sorted_of_encodes t he
   | .tuple ts, he => by
     simp only [Ty.encodes_tuple, List.all_eq_true] at he
-    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true]
+    simp only [Ty.sorted_tuple, Ty.sorteds_iff]
     exact fun t ht => sorted_of_encodes t (he t ht)
   | .adt i a, he => by
     simp only [Ty.sorted_adt, List.all_eq_true]
@@ -1344,7 +1344,7 @@ theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machi
     got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) (by simp [hkey]), chk.keys m hm, ?_,
     avail_stepTy v (by simp [stepTys]) hw.decl.data, avail_stepTy v (by simp [stepTys]) hw.decl.event,
     got_of_avail (avail_stepTy v (requests_mem_stepTys hm) (by simp [hw.decl.event])) (by simp [sorted_of_embeddable _ hee]),
-    got_of_avail (avail_stepTy v (keyTuple_mem_stepTys hm) (by simp [(hw.decl.machines m hm).1])) (by simp [Ty.sorteds, hkey])⟩
+    got_of_avail (avail_stepTy v (keyTuple_mem_stepTys hm) (by simp [(hw.decl.machines m hm).1])) (by simp [hkey])⟩
   intro x y hx hy
   rw [count_ofService v hx, count_ofService v hy]
   have hany : v.machines.any (fun m' => (Ty.same m'.table m.table).isSome) = true :=
@@ -1477,7 +1477,7 @@ theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).
       have := (ownCommandTys_ofService (bnd := bnd) (lf := lf) hv hx).2.1.2
       simp [Ty.result, Alt.tys] at this
       exact this.2
-    simp only [OwnKey.fields, Ty.sorteds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     intro t ht
     have hut := hu t ht
     simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -1486,7 +1486,7 @@ theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).
     · exact has_find (avail_use v (useTys_within_spec (lf := lf) hv) hut (by simp [Ty.result, Ty.nil, Alt.tys, hrj]))
     · exact has_find_tuple (avail_use v (useTys_within_spec (lf := lf) hv) hut (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)))
   | query e n i o a =>
-    simp only [OwnKey.fields, Ty.sorteds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     intro t ht
     have hut := hu t ht
     simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -1505,12 +1505,12 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).o
   split
   · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
-    simp only [OwnKey.fields, Ty.sorteds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     exact ⟨ownCommandOk_ofService hv hx, got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)),
       StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
-    simp only [OwnKey.fields, Ty.sorteds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     exact ⟨ownQueryOk_ofService hv hx, got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (Ty.sorted_pull lf.decl _ (lf.table_eq ▸ hf.2)),
       StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · rename_i hsh
@@ -1570,7 +1570,7 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
     got_of_avail (avail_stepTy v (by simp [stepTys]) hw.decl.event) hev,
     got_of_avail (avail_stepTy v (by simp [stepTys]) hw.decl.caller) (sorted_of_embeddable _ hec),
     got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (by simp [useTys])) (by simpa using hev),
-    got_of_avail (avail_stepTy v (by simp [stepTys]) (by simp)) (by simp [Ty.sorteds]),
+    got_of_avail (avail_stepTy v (by simp [stepTys]) (by simp)) (by simp),
     table_ofService hv lf,
     Fun.code_ofService c hv _ chk.reach.apply root_apply, avail_use v (useTys_within_spec (lf := lf) hv) (by simp [useTys]),
     ruleCodes_sound fun r h => Fun.code_ofService c hv _ (chk.reach.invariants r h) (root_invariants r h),

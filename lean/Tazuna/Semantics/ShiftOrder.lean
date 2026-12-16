@@ -302,7 +302,7 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x x
     rw [ErlangTerm.cmp_tuple, ErlangTerm.cmp_tuple,
       ite_eq_left_of_eq_true _ _ (eq_true ((Dens.length_mapMem ts x _).trans (Dens.length_mapMem ts y _).symm)),
       ite_eq_left_of_eq_true _ _ (eq_true ((Dens.length_mapMem ts x' _).trans (Dens.length_mapMem ts y' _).symm))]
-    exact cmps_mapMem_shift (fun t m _ _ _ _ ha hb => Ty.cmp_shift hR t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ h) t m) ha hb)
+    exact cmps_mapMem_shift (fun t m _ _ _ _ ha hb => Ty.cmp_shift hR t (Ty.comparables_iff.1 h t m) ha hb)
       (Ty.relWith_tuple.1 hx) (Ty.relWith_tuple.1 hy)
   | .adt i args, h, x, x', y, y', hx, hy => by
     have hd := T.atoms_nodup i args

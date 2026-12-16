@@ -141,11 +141,11 @@ structure OkClosed (T : TypeTable) : Prop where
   fn : ∀ ps r, ok (.fn ps r) → (∀ p ∈ ps, ok p) ∧ ok r
 
 theorem sorted_slot {t : Ty} (ht : t.sorted T = true) : (Ty.tuple [Ty.bool, t]).sorted T = true := by
-  simp [Ty.sorteds, ht]
+  simp [ht]
 
 theorem sorted_slot2 {k w : Ty} (hk : k.sorted T = true) (hw : w.sorted T = true) :
     (Ty.tuple [Ty.bool, k, w]).sorted T = true := by
-  simp [Ty.sorteds, hk, hw]
+  simp [hk, hw]
 
 variable (hc : OkClosed ok T) (hd : ∀ L k a, Le L (dsl L k a))
   (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true)
@@ -156,7 +156,7 @@ include hc hd hdsl hds
 theorem addTyWith_dts : (L : Layout) → Le K L ∧ DatatypesOk L T → (t : Ty) → ok t → t.sortable T = true →
     Le K (addTyWith slots dsl T L t) ∧ DatatypesOk (addTyWith slots dsl T L t) T
   | L, h, .tuple ts, hok, ht => by
-    have hs : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sortable, Ty.sorteds] using ht
+    have hs : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sortable, Ty.sorteds_iff] using ht
     rw [addTyWith_tuple]
     have hf := foldlMem_inv (P := fun L => Le K L ∧ DatatypesOk L T) ts L _
       (fun u hu L h => addTyWith_dts L h u (hc.tuple ts hok u hu) (sortable_of_sorted u (hs u hu))) h
@@ -301,7 +301,7 @@ theorem datatypes_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV
           (Ty.tuple fs).isStructureFree lf.table = true → t ∈ fs →
           t.isStructureFree lf.table = true ∧ t.sorted lf.table = true := fun hf ht' =>
         ⟨Layout.isStructureFree_of_mem (by simpa using hf.2) t ht', by
-          have h1 := hf.1; simp only [Ty.sorteds, List.all_eq_true] at h1; exact h1 t ht'⟩
+          have h1 := hf.1; simp only [Ty.sorteds_iff] at h1; exact h1 t ht'⟩
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
       · exact hStructureFree (hK k hk) ht
       · exact hStructureFree (hO k hk) ht)

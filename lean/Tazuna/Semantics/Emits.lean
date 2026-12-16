@@ -19,22 +19,21 @@ def Ty.mentions (T : TypeTable) (i : Nat) : Ty → Bool
 termination_by t => t.size T
 
 /-- `Ty.mentions` of some type of the list. -/
-def Ty.mentionsL (T : TypeTable) (i : Nat) (ts : List Ty) : Bool := ts.any (Ty.mentions T i)
+def Ty.mentionsL (T : TypeTable) (i : Nat) (ts : List Ty) : Bool := Ty.mentions T i (.tuple ts)
 
 section
 variable {i : Nat} {ts : List Ty}
-@[simp] theorem Ty.mentionsL_nil : Ty.mentionsL T i [] = false := rfl
-@[simp] theorem Ty.mentionsL_cons {t : Ty} : Ty.mentionsL T i (t :: ts) = (Ty.mentions T i t || Ty.mentionsL T i ts) :=
-  rfl
-@[simp] theorem Ty.mentions_tuple : Ty.mentions T i (.tuple ts) = Ty.mentionsL T i ts := by
-  rw [Ty.mentions]; simp [Ty.mentionsL]
+@[simp] theorem Ty.mentions_tuple : Ty.mentions T i (.tuple ts) = Ty.mentionsL T i ts := rfl
+@[simp] theorem Ty.mentionsL_nil : Ty.mentionsL T i [] = false := by rw [Ty.mentionsL, Ty.mentions]; rfl
+@[simp] theorem Ty.mentionsL_cons {t : Ty} : Ty.mentionsL T i (t :: ts) = (Ty.mentions T i t || Ty.mentionsL T i ts) := by
+  rw [Ty.mentionsL, Ty.mentionsL, Ty.mentions, Ty.mentions]; simp
 @[simp] theorem Ty.mentions_adt {j : Nat} {a : List Ty} :
     Ty.mentions T i (.adt j a) = (j == i || (TypeDecl.altsAt T j a).any fun v => Ty.mentionsL T i v.tys) := by
-  rw [Ty.mentions]; simp [Ty.mentionsL]
+  rw [Ty.mentions]; simp [Ty.mentionsL, Ty.mentions, -Ty.mentions_tuple]
 @[simp] theorem Ty.mentions_fn {r : Ty} : Ty.mentions T i (.fn ts r) = (Ty.mentionsL T i ts || Ty.mentions T i r) := by
-  rw [Ty.mentions]; simp [Ty.mentionsL]
+  rw [Ty.mentions, Ty.mentionsL, Ty.mentions]
 @[simp] theorem Ty.mentions_dsl {k : Dsl} : Ty.mentions T i (.dsl k ts) = Ty.mentionsL T i ts := by
-  rw [Ty.mentions]; simp [Ty.mentionsL]
+  rw [Ty.mentions, Ty.mentionsL, Ty.mentions]
 @[simp] theorem Ty.mentions_list {t : Ty} : Ty.mentions T i (.list t) = Ty.mentions T i t := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_bag {t : Ty} : Ty.mentions T i (.bag t) = Ty.mentions T i t := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_table {k w : Ty} :
@@ -46,7 +45,9 @@ variable {i : Nat} {ts : List Ty}
 @[simp] theorem Ty.mentions_span : Ty.mentions T i .span = false := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_point {u : TimeUnit} : Ty.mentions T i (.point u) = false := by rw [Ty.mentions]
 theorem Ty.mentionsL_eq_false {i : Nat} {ts : List Ty} : Ty.mentionsL T i ts = false ↔ ∀ t ∈ ts, Ty.mentions T i t = false := by
-  simp [Ty.mentionsL]
+  induction ts with
+  | nil => simp
+  | cons t ts ih => simp [ih]
 end
 
 def Alts.index {vs : List (Alt Ty)} (x : Ty.alts T vs) : Nat := (Alts.view x).1.val
@@ -660,7 +661,7 @@ theorem oks_up_cons {t : Ty} {ts : List Ty} (h : (Ty.tuple (t :: ts)).isStructur
     Oks (T := T) i okV (t :: ts) (Ty.up (.tuple (t :: ts)) h (x, xs)) := by
   have h' := h
   simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at h'
-  have hts : (Ty.tuple ts).isStructureFree T = true := Ty.isStructureFree_tuple ▸ h'.2
+  have hts : (Ty.tuple ts).isStructureFree T = true := h'.2
   erw [Ty.up_tuple t ts h h'.1 hts]
   exact ⟨hx h'.1, hxs hts⟩
 
@@ -1588,7 +1589,7 @@ include hi
 theorem fn_eventsOk {ps : List Ty} {e : Ty} (f : Fun T (.fn ps (.list e))) (hs : SiteOk i okV f.asSite)
     (xs : (Ty.tuple ps).den0 T) : ∀ ev ∈ @id (List (e.den0 T)) (f.fn xs), ∀ h : e.isStructureFree T = true, Ok (T := T) i okV e (Ty.up e h ev) := by
   have hps : (Ty.tuple ps).isStructureFree T = true := by
-    have := f.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact Ty.isStructureFree_tuple ▸ this.1
+    have := f.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
   exact fn_events f hps xs (Ok_list.1 (Ok_fn.1 (f.ok_eval hi hs.evs (oks_free _ (by rw [← Ty.mentions_tuple]; exact hs.env) _)) _
     (oks_free _ (hs.params ps _ rfl) _)))
 

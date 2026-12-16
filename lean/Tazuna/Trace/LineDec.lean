@@ -443,7 +443,7 @@ theorem tree_dec : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w 
     obtain ⟨ws, tls, rfl, htls, rfl⟩ := wireTree_tuple_inv hw
     simp only [Tree.map, Tree.maps_eq, Tree.same_seq, forall2_map_left_iff] at hs
     obtain ⟨y, hy, hr⟩ := decsBy_of_trees (d := fun t _ w => dec lookup t w)
-      (fun t m x w te tl h1 h2 h3 h4 => tree_dec t (Ty.comparables_iff.1 (Ty.comparable_tuple ▸ hc) t m) x w te tl h1 h2 h3 h4)
+      (fun t m x w te tl h1 h2 h3 h4 => tree_dec t (Ty.comparables_iff.1 hc t m) x w te tl h1 h2 h3 h4)
       x ws tes tls htes htls hs hu
     exact ⟨y, by rw [dec_tuple]; exact hy, Ty.relWith_tuple.2 hr⟩
   | .bool, _, x, w, te, tl, hx, hw, hs, _ => by
