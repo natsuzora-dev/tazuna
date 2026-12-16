@@ -716,10 +716,10 @@ theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec T) {v : Service
   exact sound_bind (envCodes_sound (caps_le_ofService lf bnd) _ _ _ _
       (fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
         (site_within c hf u (List.mem_append_left _ hu))) hs) fun σ hσ =>
-    AnySite.code_ofService c hv _ h hf hr
-    (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
-    (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
-      (site_within c hf u (List.mem_append_left _ hu)))
+    sound_bind (AnySite.code_ofService c hv _ h hf hr
+      (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
+      (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
+        (site_within c hf u (List.mem_append_left _ hu)))) fun _ hs => codeOk_define hs
 
 theorem Fun.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
     {t : Ty} (f : Fun T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :

@@ -36,9 +36,45 @@ def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFn
 def _root_.Tazuna.Ir.Site.code {Γ : List Ty} {t : Ty} (s : Site T Γ t) (σ : Codes L Γ) : Enc (Code L t) :=
   encode L (s.defs.encode L) s.body σ
 
+theorem all_termCoded_cons {t : Ty} {ts : List Ty} (h : (t :: ts).all Ty.termCoded = true) :
+    t.termCoded = true ∧ ts.all Ty.termCoded = true := by
+  simpa using h
+
+variable {L} in
+/-- The codes of a definition's parameters: the `i`-th is `.param i`. -/
+def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → Nat → Codes L ps
+  | [], _, _ => ()
+  | t :: ts, h, i => (Code.ofSorted t (.param i) (all_termCoded_cons h).1, paramCodes ts (all_termCoded_cons h).2 (i + 1))
+
+variable {L} in
+/-- The arguments of a call: each code as the one term of its sort. -/
+def Codes.sorted : (ps : List Ty) → ps.all Ty.termCoded = true → Codes L ps → List (Σ s, Term s)
+  | [], _, () => []
+  | t :: ts, h, (c, cs) => ⟨L.sort t, Code.sorted t c (all_termCoded_cons h).1⟩ :: Codes.sorted ts (all_termCoded_cons h).2 cs
+
+/-- The condition a call fits the bounds under: a constant stays a constant. -/
+def callFits (c : Term .bool) (args : List (Σ s, Term s)) : Term .bool :=
+  match c with
+  | .bool b => .bool b
+  | c => .call c args
+
+variable {L} in
+/-- A function whose parameters and result are each one term, encoded once at its parameters and called at each use: the
+script defines its body and its fitting condition once, however often the question applies it. -/
+def Code.define : (t : Ty) → Code L t → Code L t
+  | .fn ps r, s =>
+    if h : r.termCoded = true ∧ ps.all Ty.termCoded = true then
+      let body := s (paramCodes ps h.2 0)
+      fun xs => body.map fun (o, c) =>
+        let args := Codes.sorted ps h.2 xs
+        (Code.ofSorted r (.call (Code.sorted r o h.1).unshared args) h.1, callFits c args)
+    else s
+  | _, s => s
+
 def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure T t) : Enc (Code L t) := do
   let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
-  f.source.code L σ
+  let (s, c) ← f.source.code L σ
+  pure (Code.define t s, c)
 
 end
 

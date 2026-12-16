@@ -617,9 +617,30 @@ theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = tru
       fwd_ok ⟨by rw [e], like_of_termCoded (Ty.termCoded_of_isStructureFree (isStructureFrees_cons ‹_›).1 (holdsFns_cons ‹_›).1) _ _,
         e ▸ hl⟩
 
+theorem likes_of_termCoded : {ts : List Ty} → ts.all Ty.termCoded = true → (xs ys : Codes L ts) → Likes ts xs ys
+  | [], _, _, _ => trivial
+  | _ :: _, h, (x, xs), (y, ys) =>
+    ⟨like_of_termCoded (all_termCoded_cons h).1 x y, likes_of_termCoded (all_termCoded_cons h).2 xs ys⟩
+
+theorem like_define {t : Ty} {s s' : Code L t} (h : Like t s s') : Like t (Code.define t s) (Code.define t s') := by
+  cases t with
+  | fn ps r =>
+    by_cases hc : r.termCoded = true ∧ ps.all Ty.termCoded = true
+    · simp only [Code.define, hc, and_self, ↓reduceDIte]
+      intro xs ys _
+      have hb := h _ _ (likes_of_termCoded hc.2 (paramCodes ps hc.2 0) (paramCodes ps hc.2 0))
+      rcases hx : s (paramCodes ps hc.2 0) with e | ⟨o, co⟩
+      · rw [hx] at hb; rw [show s' (paramCodes ps hc.2 0) = .error e from hb]; rfl
+      · obtain ⟨⟨o', co'⟩, hy, -⟩ := fwd_ok_of hb hx
+        rw [hy]
+        exact fwd_ok (like_of_termCoded hc.1 _ _)
+    · simp only [Code.define, hc, ↓reduceDIte]; exact h
+  | _ => exact h
+
 theorem Closure.code_like {t : Ty} (f : Closure T t) : Fwd (EncLike t) (f.code L) (f.code L) := by
   unfold Closure.code
-  exact fwd_bind (likes_envCodes _ _ _ _) fun _ _ ⟨e, hl⟩ => e ▸ Site.code_like f.source (e ▸ hl)
+  exact fwd_bind (likes_envCodes _ _ _ _) fun _ _ ⟨e, hl⟩ => fwd_bind (e ▸ Site.code_like f.source (e ▸ hl))
+    fun _ _ hl => fwd_ok (like_define hl)
 
 end
 

@@ -1267,10 +1267,81 @@ theorem _root_.Tazuna.Ir.Site.code_exact {M : SolverModel} {L : Layout} {Γ : Li
   (encode_exact st.defs st.defs.get (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ s c h).2 _ (frels_of_notFn hnf _ _ _)
 
+section
+variable {L : Layout}
+
+theorem isFn_of_termCoded {t : Ty} (h : t.termCoded = true) : t.isFn = false := by
+  cases t <;> simp_all [Ty.termCoded, Ty.isFn]
+
+theorem holds_callFits (M : SolverModel) (c : Term .bool) (args : List (Σ s, Term s)) :
+    Holds M (callFits c args) ↔ Holds (M.at (Term.denotes M args)) c := by
+  unfold callFits; split <;> simp only [Holds, Term.denote]
+
+/-- The parameters' codes relate, in a model whose parameters are the arguments' values, to what the arguments
+relate to. -/
+theorem rels_paramCodes {M : SolverModel} : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (xs : Ty.dens T ps) →
+    (ss : Codes L ps) → (i : Nat) → (M' : SolverModel) →
+    (∀ j (x : Σ s, Term s), (Codes.sorted ps h ss)[j]? = some x → M'.params (i + j) = x.2.denote M) →
+    Rels M L ps xs ss → Rels M' L ps xs (paramCodes ps h i)
+  | [], _, _, _, _, _, _, _ => trivial
+  | _ :: ts, h, (x, xs), (_, ss), i, M', hp, ⟨h1, h2⟩ =>
+    ⟨(rel_ofSorted x).2 (by
+        show RelV L _ x (M'.params i)
+        rw [show i = i + 0 from rfl, hp 0 _ rfl]; exact (rel_sorted (h := (all_termCoded_cons h).1) x).1 h1),
+      rels_paramCodes ts _ xs ss (i + 1) M' (fun j y hy => by
+        rw [show i + 1 + j = i + (j + 1) by omega]; exact hp (j + 1) y (by simpa [Codes.sorted] using hy)) h2⟩
+
+theorem rels_paramCodes_at {M : SolverModel} {ps : List Ty} (h : ps.all Ty.termCoded = true) {xs : Ty.dens T ps}
+    {ss : Codes L ps} (hr : Rels M L ps xs ss) :
+    Rels (M.at (Term.denotes M (Codes.sorted ps h ss))) L ps xs (paramCodes ps h 0) :=
+  rels_paramCodes ps h xs ss 0 _ (fun j x hx => by
+    rw [Nat.zero_add]; exact SolverModel.at_params M (by simp [Term.denotes_eq_map, hx])) hr
+
+theorem frel_define {M : SolverModel} {t : Ty} {g : t.den T} {φ : Fitting T t} {s : Code L t}
+    (hs : ∀ M', FRel M' L t g φ s) : FRel M L t g φ (Code.define t s) := by
+  cases t with
+  | fn ps r =>
+    by_cases h : r.termCoded = true ∧ ps.all Ty.termCoded = true
+    · simp only [Code.define, h, and_self, ↓reduceDIte]
+      intro xs φs ss hr _ o' c' he
+      rcases hb : s (paramCodes ps h.2 0) with e | ⟨o, co⟩
+      · simp only [hb, Except.map] at he; cases he
+      simp only [hb, Except.map, Except.ok.injEq, Prod.mk.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      have hnf : ∀ t ∈ ps, t.isFn = false := fun t ht => isFn_of_termCoded (List.all_eq_true.1 h.2 t ht)
+      have := hs _ xs φs _ (rels_paramCodes_at h.2 hr) (frels_of_notFn hnf xs φs _) o co hb
+      exact ⟨(holds_callFits M co _).trans this.1, fun _ => frel_of_notFn (isFn_of_termCoded h.1) _ _ _⟩
+    · simp only [Code.define, h, ↓reduceDIte]; exact hs M
+  | _ => exact hs M
+
+theorem rel_define {M : SolverModel} {t : Ty} {g : t.den T} {s : Code L t}
+    (hs : ∀ M', Rel M' L t g s) : Rel M L t g (Code.define t s) := by
+  cases t with
+  | fn ps r =>
+    by_cases h : r.termCoded = true ∧ ps.all Ty.termCoded = true
+    · simp only [Code.define, h, and_self, ↓reduceDIte]
+      intro xs ss hr o' c' he hc
+      rcases hb : s (paramCodes ps h.2 0) with e | ⟨o, co⟩
+      · simp only [hb, Except.map] at he; cases he
+      simp only [hb, Except.map, Except.ok.injEq, Prod.mk.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      have := hs _ xs _ (rels_paramCodes_at h.2 hr) o co hb ((holds_callFits M co _).1 hc)
+      rw [rel_ofSorted]
+      simp only [Term.denote, Term.denote_unshared]
+      exact (rel_sorted _).1 this
+    · simp only [Code.define, h, ↓reduceDIte]; exact hs M
+  | _ => exact hs M
+
+end
+
 theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : Ty} (f : Closure T t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
+  obtain ⟨⟨s0, c0⟩, h0, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  have hx := fun M' => f.source.code_exact (M := M') (env := f.env) (envCodes_rels _ _ _ _ σ hσ)
+    (notFn_of_holdsFns f.source.hF) h0
+  exact ⟨(hx M).1, fun hc => frel_define fun M' => (hx M').2 ((hx M').1.2 ((hx M).1.1 hc))⟩
 
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
     (xs : (Ty.tuple ps).den0 T) : Prop :=
@@ -1291,7 +1362,11 @@ theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s :
 theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure T t) {s : Code L t} {c : Term .bool} (h : f.code L = .ok (s, c))
     (hc : Holds M c) : Smt.Rel M L t f.eval s := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h hc
+  obtain ⟨⟨s0, c0⟩, h0, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  have hx := fun M' => f.source.code_exact (M := M') (env := f.env) (envCodes_rels _ _ _ _ σ hσ)
+    (notFn_of_holdsFns f.source.hF) h0
+  exact rel_define fun M' => f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h0 ((hx M').1.2 ((hx M).1.1 hc))
 
 theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun T t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel (T := T) M L t (Ty.up t f.ht f.fn) s := by

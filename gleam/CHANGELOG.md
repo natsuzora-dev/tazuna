@@ -11,6 +11,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ### Changed
 
+- `prove`, `explore` and `search` write a handler of a service once in a question, as a function the question calls, instead of writing its body out at each use. The questions' text changes, so the answers an earlier version kept are asked again, and where the solver shows a state that is not inductive (`open`) or counts its questions (`spent`), it may give a different one. Verdicts are unchanged.
 - `stateDurable` says that the run starts in the spec's initial state as well, with no data from before the trace. A verdict always rested on it, and no line said so.
 - The `~` digest that tells apart types of one name, and the digest that tells apart responses of one name, read a declared type by its module, name and declaration, so namesakes in different modules always print apart.
 

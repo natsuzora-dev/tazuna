@@ -75,6 +75,10 @@ set_option linter.tazuna.silentDefault false in
 /-- The model a call's body is read in: its parameters are the call's arguments. -/
 def SolverModel.at (M : SolverModel) (vs : List Val) : SolverModel := { M with params := fun i => vs.getD i default }
 
+theorem SolverModel.at_params {vs : List Val} {j : Nat} {v : Val} (M : SolverModel) (h : vs[j]? = some v) :
+    (M.at vs).params j = v := by
+  simp [SolverModel.at, List.getD_eq_getElem?_getD, h]
+
 /-- The value a selector gives: the field of a value built by its constructor, and the model's choice otherwise, as
 SMT-LIB 2.6 leaves a selector applied to another constructor (Definition 8 and Remark 11). -/
 def SolverModel.sel (M : SolverModel) (d k j : Nat) (v : Val) : Val :=
@@ -357,6 +361,14 @@ def share {s : SmtSort} : Term s → Term s
 
 @[simp] theorem denote_share (M : SolverModel) {s : SmtSort} (t : Term s) : t.share.denote M = t.denote M := by
   cases t <;> simp only [share, Term.denote]
+
+/-- The term without its outermost sharing: a function's body is its definition's text, not a `let` of it. -/
+def unshared {s : SmtSort} : Term s → Term s
+  | .shared _ t => t
+  | t => t
+
+@[simp] theorem denote_unshared (M : SolverModel) {s : SmtSort} (t : Term s) : t.unshared.denote M = t.denote M := by
+  cases t <;> simp only [unshared, Term.denote]
 
 
 mutual

@@ -92,6 +92,17 @@ def FunEntry.lets (e : FunEntry) : List STerm := e.locals.toList.map (·.2.local
 
 namespace Term
 
+/-- The call of `b` at the arguments `as`, defining `b` as the next function where no function so far has its body:
+`body` gives the text of `b` from a table of no shared terms and the functions so far. -/
+def _root_.Tazuna.Smt.Defs.call {s : SmtSort} (D : Defs) (b : Term s) (ps : List SmtSort) (as : List STerm)
+    (body : Defs → STerm × Defs) : STerm × Defs :=
+  let h := b.hash0
+  match D.findFun? h b ps with
+  | some k => (.call k as, D)
+  | none =>
+    let (t, D1) := body ⟨#[], {}, D.funs, D.funIndex⟩
+    (.call D1.funs.size as, Defs.addFun ⟨D.entries, D.index, D1.funs, D1.funIndex⟩ h ⟨⟨_, b⟩, ps, D1.entries, t⟩)
+
 mutual
 /-- The term with each shared term replaced by a reference to its definition, and the definitions extended with the
 shared terms seen for the first time, inner ones first. -/
@@ -119,15 +130,7 @@ def extract {s : SmtSort} : Term s → Defs → STerm × Defs
     let (c, D) := c.extract D; let (a, D) := a.extract D; let (b, D) := b.extract D; (.ite c a b, D)
   | .ctor d k args, D => let (args, D) := Term.extracts args D; (.ctor d k args, D)
   | .app f args, D => let (args, D) := args.extracts D; (.app f.num args, D)
-  | .call b args, D =>
-    let (as, D) := Term.extracts args D
-    let ps := args.map (·.1)
-    let h := b.hash0
-    match D.findFun? h b ps with
-    | some k => (.call k as, D)
-    | none =>
-      let (t, D1) := b.extract ⟨#[], {}, D.funs, D.funIndex⟩
-      (.call D1.funs.size as, Defs.addFun ⟨D.entries, D.index, D1.funs, D1.funIndex⟩ h ⟨⟨_, b⟩, ps, D1.entries, t⟩)
+  | .call b args, D => let (as, D) := Term.extracts args D; D.call b (args.map (·.1)) as b.extract
   | .param i, D => (.param i, D)
   | .var n, D => (.var n, D)
   | .int n, D => (.int n, D)
@@ -303,6 +306,51 @@ theorem extract_two {a b : SolverModel → Val} {D : Defs} {r : STerm × Defs} {
   ⟨hb.1, Defs.le_trans ha.2.1 hb.2.1, fun M hM =>
     hg M _ _ (ha.2.2 M (Defs.agree_of_le hb.2.1 hM)) (hb.2.2 M hM)⟩
 
+theorem Defs.call_ok {s : SmtSort} {b : Term s} {args : List (Σ s, Term s)} {D : Defs} {r : List STerm × Defs}
+    {body : Defs → STerm × Defs} (ha : ExtractsOk (Term.denotes · args) D r)
+    (hb : ∀ E : Defs, E.Wf → ExtractOk b.denote E (body E)) :
+    ExtractOk (Term.call b args).denote D (r.2.call b (args.map (·.1)) r.1 body) := by
+  rcases r with ⟨as, D2⟩
+  rcases hk : D2.findFun? b.hash0 b (args.map (·.1)) with _ | k
+  rotate_left
+  · simp only [Defs.call, hk]
+    obtain ⟨⟨body, ps, ls, tx⟩, he, hb⟩ := Defs.findFun?_some hk
+    subst hb
+    refine ⟨ha.1, ha.2.1, fun M hM => ?_⟩
+    simp only [STerm.denote, Term.denote, ha.2.2 M hM]
+    exact hM.2 k _ he _
+  · have hw0 : (⟨#[], {}, D2.funs, D2.funIndex⟩ : Defs).Wf := ⟨fun i o b h => by simp at h, ha.1.2⟩
+    have hb := hb _ hw0
+    rcases hy : body ⟨#[], {}, D2.funs, D2.funIndex⟩ with ⟨t, D1⟩
+    rw [hy] at hb
+    simp only [Defs.call, hk, hy]
+    have hpre : ∀ (k : Nat) (e : FunEntry), D1.funs[k]? = some e → (D1.funs.push ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩)[k]? = some e :=
+      fun k e he => by
+        have : k < D1.funs.size := (Array.getElem?_eq_some_iff.1 he).1
+        simp [Array.getElem?_push, Nat.ne_of_lt this, he]
+    have hle : D2.Le (Defs.addFun ⟨D2.entries, D2.index, D1.funs, D1.funIndex⟩ b.hash0
+        ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩) := by
+      refine ⟨fun i e he => by simpa [Defs.addFun_entries] using he, fun k e he => ?_⟩
+      rw [Defs.addFun_funs]
+      exact hpre k e (hb.2.1.2 k e he)
+    have hagree1 : ∀ M, (∀ j e', j < D1.funs.size →
+        (D1.funs.push ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩)[j]? = some e' → e'.Agree M j) → D1.FunsAgree M :=
+      fun M hM j e' hj => hM j e' (Array.getElem?_eq_some_iff.1 hj).1 (hpre j e' hj)
+    refine ⟨⟨fun i o b' he M hF hj => ?_, fun k e he => ?_⟩, Defs.le_trans ha.2.1 hle, fun M hM => ?_⟩
+    · rw [Defs.addFun_entries] at he
+      exact ha.1.1 i o b' he M (Defs.funsAgree_of_le hle hF) hj
+    · rw [Defs.addFun_funs, Array.getElem?_push] at he
+      split at he
+      · cases he; subst_vars
+        intro M hM
+        exact ⟨fun i o b' he hj => hb.1.1 i o b' he M (hagree1 M hM) hj,
+          fun hl => hb.2.2 M ⟨hl, hagree1 M hM⟩⟩
+      · exact FunEntry.wf_of_le hpre (hb.1.2 k e he)
+    · dsimp only at hM
+      have e1 := hM.2 D1.funs.size ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩ (by rw [Defs.addFun_funs]; simp)
+      simp only [STerm.denote, Term.denote, ha.2.2 M (Defs.agree_of_le hle hM)]
+      exact e1 _
+
 namespace Term
 
 mutual
@@ -344,48 +392,9 @@ theorem extract_ok {s : SmtSort} : (t : Term s) → (D : Defs) → D.Wf → Extr
     exact ⟨h.1, h.2.1, fun M hM => by simp [Term.extract, Term.denote, STerm.denote, h.2.2 M hM]⟩
   | .var _, D, hw | .int _, D, hw | .str _, D, hw | .bool _, D, hw | .param _, D, hw =>
     ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
-  | .call b args, D, hw => by
-    have ha := extracts_ok args D hw
-    rcases hx : Term.extracts args D with ⟨as, D2⟩
-    rw [hx] at ha
-    simp only [Term.extract, hx]
-    split
-    · rename_i k hk
-      obtain ⟨⟨body, ps, ls, tx⟩, he, hb⟩ := Defs.findFun?_some hk
-      subst hb
-      refine ⟨ha.1, ha.2.1, fun M hM => ?_⟩
-      simp only [STerm.denote, Term.denote, ha.2.2 M hM]
-      exact hM.2 k _ he _
-    · have hw0 : (⟨#[], {}, D2.funs, D2.funIndex⟩ : Defs).Wf := ⟨fun i o b h => by simp at h, ha.1.2⟩
-      have hb := extract_ok b _ hw0
-      rcases hy : b.extract ⟨#[], {}, D2.funs, D2.funIndex⟩ with ⟨t, D1⟩
-      rw [hy] at hb
-      have hpre : ∀ (k : Nat) (e : FunEntry), D1.funs[k]? = some e → (D1.funs.push ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩)[k]? = some e :=
-        fun k e he => by
-          have : k < D1.funs.size := (Array.getElem?_eq_some_iff.1 he).1
-          simp [Array.getElem?_push, Nat.ne_of_lt this, he]
-      have hle : D2.Le (Defs.addFun ⟨D2.entries, D2.index, D1.funs, D1.funIndex⟩ b.hash0
-          ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩) := by
-        refine ⟨fun i e he => by simpa [Defs.addFun_entries] using he, fun k e he => ?_⟩
-        rw [Defs.addFun_funs]
-        exact hpre k e (hb.2.1.2 k e he)
-      have hagree1 : ∀ M, (∀ j e', j < D1.funs.size →
-          (D1.funs.push ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩)[j]? = some e' → e'.Agree M j) → D1.FunsAgree M :=
-        fun M hM j e' hj => hM j e' (Array.getElem?_eq_some_iff.1 hj).1 (hpre j e' hj)
-      refine ⟨⟨fun i o b' he M hF hj => ?_, fun k e he => ?_⟩, Defs.le_trans ha.2.1 hle, fun M hM => ?_⟩
-      · rw [Defs.addFun_entries] at he
-        exact ha.1.1 i o b' he M (Defs.funsAgree_of_le hle hF) hj
-      · rw [Defs.addFun_funs, Array.getElem?_push] at he
-        split at he
-        · cases he; subst_vars
-          intro M hM
-          exact ⟨fun i o b' he hj => hb.1.1 i o b' he M (hagree1 M hM) hj,
-            fun hl => hb.2.2 M ⟨hl, hagree1 M hM⟩⟩
-        · exact FunEntry.wf_of_le hpre (hb.1.2 k e he)
-      · dsimp only at hM
-        have e1 := hM.2 D1.funs.size ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩ (by rw [Defs.addFun_funs]; simp)
-        simp only [STerm.denote, Term.denote, ha.2.2 M (Defs.agree_of_le hle hM)]
-        exact e1 _
+  | .call b args, D, hw =>
+    have hb : ∀ E : Defs, E.Wf → ExtractOk b.denote E (b.extract E) := fun E hE => extract_ok b E hE
+    by simp only [Term.extract]; exact Defs.call_ok (extracts_ok args D hw) hb
 theorem extracts_ok : (ts : List (Σ s, Term s)) → (D : Defs) → D.Wf →
     ExtractsOk (Term.denotes · ts) D (Term.extracts ts D)
   | [], D, hw => ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩

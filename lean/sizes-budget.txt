@@ -1,14 +1,14 @@
-event: 1604/4677/15805/57988
-event list: 2510/15382/106800/792219
-command: 2946/8627/29253/107569
-response: 1729/4839/16040/58370
-clock: 2365/5827/16756/54622
-own command step: 2639/7249/23608/84914
-own request step (2 kinds): 3677/10100/32834/117895
-cascade of 2: 10528/30618/102526/373277
-cascade at 3 slots (bound, not slots): 19251/45566/99809/214664
-event with a cascade of 1: 8144/23090/76446/277015
-event with a cascade at 3 slots (bound, not slots): 26011/49502/99469/211351
-clock whose timers queue own commands (bound 2): 13517/39624/132267/479267
+event: 1564/4691/16333/61169
+event list: 2101/13244/97102/748994
+command: 2579/8028/28562/108174
+response: 1678/4841/16555/61535
+clock: 848/1981/5891/20287
+own command step: 2068/6445/23107/88063
+own request step (2 kinds): 2798/8807/31781/121553
+cascade of 2: 8222/26747/97217/371837
+cascade at 3 slots (bound, not slots): 16092/37964/83436/181292
+event with a cascade of 1: 6676/20193/70447/263835
+event with a cascade at 3 slots (bound, not slots): 21812/40982/81242/169442
+clock whose timers queue own commands (bound 2): 10937/35386/127208/482548
 re-shared chain (levels, not slots): 13/19/31/55
-unrolled run of sum (depth, not slots): 27610/66100/143080/297040
+unrolled run of sum (depth, not slots): 19499/47723/104171/217067

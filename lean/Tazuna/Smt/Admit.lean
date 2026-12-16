@@ -68,119 +68,137 @@ decreasing_by
     omega
 
 mutual
-def const? {s : SmtSort} : Term s → Option Val
+def const? (ps : List (Option Val)) {s : SmtSort} : Term s → Option Val
   | .int n => some (.int n)
   | .str x => some (.str x)
   | .bool b => some (.bool b)
-  | .not a => a.const?.map fun w => .bool !w.toBool
-  | .and a b => match a.const?, b.const? with
+  | .not a => (a.const? ps).map fun w => .bool !w.toBool
+  | .and a b => match a.const? ps, b.const? ps with
     | some x, some y => some (.bool (x.toBool && y.toBool))
     | some x, none => if x.toBool then none else some (.bool false)
     | none, some y => if y.toBool then none else some (.bool false)
     | none, none => none
-  | .or a b => match a.const?, b.const? with
+  | .or a b => match a.const? ps, b.const? ps with
     | some x, some y => some (.bool (x.toBool || y.toBool))
     | some x, none => if x.toBool then some (.bool true) else none
     | none, some y => if y.toBool then some (.bool true) else none
     | none, none => none
-  | .ite c a b => match c.const? with
-    | some w => if w.toBool then a.const? else b.const?
-    | none => match a.const?, b.const? with
+  | .ite c a b => match c.const? ps with
+    | some w => if w.toBool then a.const? ps else b.const? ps
+    | none => match a.const? ps, b.const? ps with
       | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
       | _, _ => none
-  | .ctor d k args => (consts? args).map (.ctor d k)
+  | .ctor d k args => (consts? ps args).map (.ctor d k)
   | .sel d k j a => match a.field d k j with
-    | some x => x.1.2.const?
+    | some x => x.1.2.const? ps
     | none => none
-  | .shared _ a => a.const?
+  | .shared _ a => a.const? ps
+  | .param i => (ps[i]?).join
+  | .call b args => b.const? (constsOpt ps args)
   | .var _ | .eq _ _ | .lt _ _ | .le _ _ | .add _ _ | .sub _ _ | .mul _ _ | .div _ _ | .mod _ _ | .len _ | .cat _ _
-  | .slt _ _ | .is _ _ _ | .app _ _ | .param _ | .call _ _ => none
+  | .slt _ _ | .is _ _ _ | .app _ _ => none
 termination_by t => sizeOf t
 decreasing_by
   all_goals
-    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec, Term.call.sizeOf_spec]
     try have := x.2
     omega
-def consts? : List (Σ s, Term s) → Option (List Val)
+def consts? (ps : List (Option Val)) : List (Σ s, Term s) → Option (List Val)
   | [] => some []
-  | ⟨_, t⟩ :: ts => match t.const? with
-    | some w => (consts? ts).map (w :: ·)
+  | ⟨_, t⟩ :: ts => match t.const? ps with
+    | some w => (consts? ps ts).map (w :: ·)
     | none => none
+termination_by ts => sizeOf ts
+decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
+/-- The arguments' values where they are constants: what a call's body reads at its parameters. -/
+def constsOpt (ps : List (Option Val)) : List (Σ s, Term s) → List (Option Val)
+  | [] => []
+  | ⟨_, t⟩ :: ts => t.const? ps :: constsOpt ps ts
 termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
 
 mutual
-theorem const?_denote (M : SolverModel) {s : SmtSort} : (t : Term s) → {w : Val} → t.const? = some w → t.denote M = w
+theorem const?_denote (M : SolverModel) (ps : List (Option Val)) (hps : ∀ i v, ps[i]? = some (some v) → M.params i = v)
+    {s : SmtSort} : (t : Term s) → {w : Val} → t.const? ps = some w → t.denote M = w
   | .int _, _, h | .str _, _, h | .bool _, _, h => by simp only [const?, Option.some.injEq] at h; subst h; rfl
   | .not a, _, h => by
     simp only [const?] at h
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
-    simp [Term.denote, const?_denote M a hx]
+    simp [Term.denote, const?_denote M ps hps a hx]
   | .and a b, _, h => by
     simp only [const?] at h
     split at h
     · rename_i x y hx hy
-      cases h; simp [Term.denote, const?_denote M a hx, const?_denote M b hy]
+      cases h; simp [Term.denote, const?_denote M ps hps a hx, const?_denote M ps hps b hy]
     · rename_i x hx _
       split at h
       · cases h
-      · cases h; simp_all [Term.denote, const?_denote M a hx]
+      · cases h; simp_all [Term.denote, const?_denote M ps hps a hx]
     · rename_i y _ hy
       split at h
       · cases h
-      · cases h; simp_all [Term.denote, const?_denote M b hy]
+      · cases h; simp_all [Term.denote, const?_denote M ps hps b hy]
     · cases h
   | .or a b, _, h => by
     simp only [const?] at h
     split at h
     · rename_i x y hx hy
-      cases h; simp [Term.denote, const?_denote M a hx, const?_denote M b hy]
+      cases h; simp [Term.denote, const?_denote M ps hps a hx, const?_denote M ps hps b hy]
     · rename_i x hx _
       split at h
-      · cases h; simp_all [Term.denote, const?_denote M a hx]
+      · cases h; simp_all [Term.denote, const?_denote M ps hps a hx]
       · cases h
     · rename_i y _ hy
       split at h
-      · cases h; simp_all [Term.denote, const?_denote M b hy]
+      · cases h; simp_all [Term.denote, const?_denote M ps hps b hy]
       · cases h
     · cases h
   | .ite c a b, _, h => by
     simp only [const?] at h
     split at h
     · rename_i x hx
-      simp only [Term.denote, const?_denote M c hx]
+      simp only [Term.denote, const?_denote M ps hps c hx]
       split at h
-      · simp_all [const?_denote M a h]
-      · simp_all [const?_denote M b h]
+      · simp_all [const?_denote M ps hps a h]
+      · simp_all [const?_denote M ps hps b h]
     · split at h
       · rename_i x y hx hy
         split at h
-        · cases h; simp only [Term.denote, const?_denote M a hx, const?_denote M b hy]; split <;> simp_all
+        · cases h; simp only [Term.denote, const?_denote M ps hps a hx, const?_denote M ps hps b hy]; split <;> simp_all
         · cases h
       · cases h
   | .ctor d k args, _, h => by
     simp only [const?] at h
     obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.1 h
-    simp [Term.denote, consts?_denote M args hws]
+    simp [Term.denote, consts?_denote M ps hps args hws]
   | .sel d k j a, _, h => by
     simp only [const?] at h
     split at h
     · rename_i x hx
       obtain ⟨vs, e1, e2⟩ := field_denote M d k j a hx
-      simp [Term.denote, e1, e2, const?_denote M x.1.2 h]
+      simp [Term.denote, e1, e2, const?_denote M ps hps x.1.2 h]
     · cases h
-  | .shared _ a, _, h => by simp only [const?] at h; simp [Term.denote, const?_denote M a h]
+  | .shared _ a, _, h => by simp only [const?] at h; simp [Term.denote, const?_denote M ps hps a h]
   | .var _, _, h | .eq _ _, _, h | .lt _ _, _, h | .le _ _, _, h | .add _ _, _, h | .sub _ _, _, h | .mul _ _, _, h
   | .div _ _, _, h | .mod _ _, _, h | .len _, _, h | .cat _ _, _, h | .slt _ _, _, h | .is _ _ _, _, h
-  | .app _ _, _, h | .param _, _, h | .call _ _, _, h => by simp [const?] at h
+  | .app _ _, _, h => by simp [const?] at h
+  | .param i, _, h => by
+    simp only [const?, Option.join_eq_some_iff] at h
+    exact hps i _ h
+  | .call b args, _, h => by
+    simp only [const?] at h
+    simp only [Term.denote]
+    exact const?_denote (M.at (Term.denotes M args)) (constsOpt ps args)
+      (fun i v hv => SolverModel.at_params M (constsOpt_denote M ps hps args i v hv)) b h
 termination_by t => sizeOf t
 decreasing_by
   all_goals
-    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec, Term.call.sizeOf_spec]
     try have := x.2
     omega
-theorem consts?_denote (M : SolverModel) : (ts : List (Σ s, Term s)) → {ws : List Val} → consts? ts = some ws →
+theorem consts?_denote (M : SolverModel) (ps : List (Option Val)) (hps : ∀ i v, ps[i]? = some (some v) → M.params i = v) :
+    (ts : List (Σ s, Term s)) → {ws : List Val} → consts? ps ts = some ws →
     ts.map (·.2.denote M) = ws
   | [], _, h => by simp only [consts?, Option.some.injEq] at h; subst h; rfl
   | ⟨_, t⟩ :: ts, _, h => by
@@ -188,8 +206,19 @@ theorem consts?_denote (M : SolverModel) : (ts : List (Σ s, Term s)) → {ws : 
     split at h
     · rename_i w hw
       obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp [const?_denote M t hw, consts?_denote M ts hws]
+      simp [const?_denote M ps hps t hw, consts?_denote M ps hps ts hws]
     · cases h
+termination_by ts => sizeOf ts
+decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
+theorem constsOpt_denote (M : SolverModel) (ps : List (Option Val)) (hps : ∀ i v, ps[i]? = some (some v) → M.params i = v) :
+    (ts : List (Σ s, Term s)) → (i : Nat) → (v : Val) → (constsOpt ps ts)[i]? = some (some v) → (Term.denotes M ts)[i]? = some v
+  | [], _, _, h => by simp [constsOpt] at h
+  | ⟨_, t⟩ :: _, 0, _, h => by
+    simp only [constsOpt, List.getElem?_cons_zero, Option.some.injEq] at h
+    simp [Term.denotes, const?_denote M ps hps t h]
+  | ⟨_, _⟩ :: ts, i + 1, v, h => by
+    simp only [constsOpt, List.getElem?_cons_succ] at h
+    simpa [Term.denotes] using constsOpt_denote M ps hps ts i v h
 termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
@@ -198,66 +227,73 @@ end Term
 
 abbrev ConstCache := SharedMap (Option Val)
 
-abbrev ConstCache.Ok (c : ConstCache) : Prop := SharedMap.Ok (fun t v => v = t.2.const?) c
+/-- The cache holds each shared term's constant with the parameters' constants `ps`. -/
+abbrev ConstCache.Ok (ps : List (Option Val)) (c : ConstCache) : Prop := SharedMap.Ok (fun t v => v = t.2.const? ps) c
 
 namespace Term
 
 mutual
-def constC {s : SmtSort} : Term s → ConstCache → Option Val × ConstCache
+def constC (ps : List (Option Val)) {s : SmtSort} : Term s → ConstCache → Option Val × ConstCache
   | .shared h a, c => match c.find? h a with
     | some v => (v, c)
-    | none => let r := a.constC c; (r.1, r.2.add h a r.1)
+    | none => let r := a.constC ps c; (r.1, r.2.add h a r.1)
   | .int n, c => (some (.int n), c)
   | .str s, c => (some (.str s), c)
   | .bool b, c => (some (.bool b), c)
-  | .not a, c => let r := a.constC c; (r.1.map fun w => .bool !w.toBool, r.2)
-  | .and a b, c => let r := a.constC c; let s := b.constC r.2
+  | .not a, c => let r := a.constC ps c; (r.1.map fun w => .bool !w.toBool, r.2)
+  | .and a b, c => let r := a.constC ps c; let s := b.constC ps r.2
     (match r.1, s.1 with
       | some x, some y => some (.bool (x.toBool && y.toBool))
       | some x, none => if x.toBool then none else some (.bool false)
       | none, some y => if y.toBool then none else some (.bool false)
       | none, none => none, s.2)
-  | .or a b, c => let r := a.constC c; let s := b.constC r.2
+  | .or a b, c => let r := a.constC ps c; let s := b.constC ps r.2
     (match r.1, s.1 with
       | some x, some y => some (.bool (x.toBool || y.toBool))
       | some x, none => if x.toBool then some (.bool true) else none
       | none, some y => if y.toBool then some (.bool true) else none
       | none, none => none, s.2)
-  | .ite b x y, c => let r := b.constC c
+  | .ite b x y, c => let r := b.constC ps c
     match r.1 with
-    | some w => if w.toBool then x.constC r.2 else y.constC r.2
-    | none => let p := x.constC r.2; let q := y.constC p.2
+    | some w => if w.toBool then x.constC ps r.2 else y.constC ps r.2
+    | none => let p := x.constC ps r.2; let q := y.constC ps p.2
       (match p.1, q.1 with
         | some (.bool u), some (.bool w) => if u = w then some (.bool u) else none
         | _, _ => none, q.2)
-  | .ctor d k args, c => let r := constsC args c; (r.1.map (.ctor d k), r.2)
+  | .ctor d k args, c => let r := constsC ps args c; (r.1.map (.ctor d k), r.2)
   | .sel d k j a, c => match a.field d k j with
-    | some x => x.1.2.constC c
+    | some x => x.1.2.constC ps c
     | none => (none, c)
+  | .param i, c => ((ps[i]?).join, c)
+  | .call b args, c => let r := constsOptC ps args c; ((b.constC r.1 {}).1, r.2)
   | .var _, c | .eq _ _, c | .lt _ _, c | .le _ _, c | .add _ _, c | .sub _ _, c | .mul _ _, c | .div _ _, c
-  | .mod _ _, c | .len _, c | .cat _ _, c | .slt _ _, c | .is _ _ _, c | .app _ _, c | .param _, c | .call _ _, c =>
-    (none, c)
+  | .mod _ _, c | .len _, c | .cat _ _, c | .slt _ _, c | .is _ _ _, c | .app _ _, c => (none, c)
 termination_by t => sizeOf t
 decreasing_by
   all_goals
-    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec, Term.call.sizeOf_spec]
     try have := x.2
     omega
-def constsC : List (Σ s, Term s) → ConstCache → Option (List Val) × ConstCache
+def constsC (ps : List (Option Val)) : List (Σ s, Term s) → ConstCache → Option (List Val) × ConstCache
   | [], c => (some [], c)
-  | ⟨_, t⟩ :: ts, c => let r := t.constC c
+  | ⟨_, t⟩ :: ts, c => let r := t.constC ps c
     match r.1 with
-    | some w => let s := constsC ts r.2; (s.1.map (w :: ·), s.2)
+    | some w => let s := constsC ps ts r.2; (s.1.map (w :: ·), s.2)
     | none => (none, r.2)
+termination_by ts => sizeOf ts
+decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
+def constsOptC (ps : List (Option Val)) : List (Σ s, Term s) → ConstCache → List (Option Val) × ConstCache
+  | [], c => ([], c)
+  | ⟨_, t⟩ :: ts, c => let r := t.constC ps c; let q := constsOptC ps ts r.2; (r.1 :: q.1, q.2)
 termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
 
 mutual
-theorem constC_ok {s : SmtSort} : (t : Term s) → (c : ConstCache) → c.Ok →
-    (t.constC c).1 = t.const? ∧ (t.constC c).2.Ok
+theorem constC_ok (ps : List (Option Val)) {s : SmtSort} : (t : Term s) → (c : ConstCache) → c.Ok ps →
+    (t.constC ps c).1 = t.const? ps ∧ (t.constC ps c).2.Ok ps
   | .shared h a, c, hc => by
-    have ih := constC_ok a c hc
+    have ih := constC_ok ps a c hc
     unfold Term.constC
     split
     · rename_i v hf
@@ -267,78 +303,95 @@ theorem constC_ok {s : SmtSort} : (t : Term s) → (c : ConstCache) → c.Ok →
       exact SharedMap.add_ok ih.2 h ih.1
   | .int _, c, hc | .str _, c, hc | .bool _, c, hc => by simp [Term.constC, const?, hc]
   | .not a, c, hc => by
-    have ih := constC_ok a c hc
+    have ih := constC_ok ps a c hc
     simp only [Term.constC, const?, ih.1]
     exact ⟨trivial, ih.2⟩
   | .and a b, c, hc | .or a b, c, hc => by
-    have ha := constC_ok a c hc
-    have hb := constC_ok b _ ha.2
+    have ha := constC_ok ps a c hc
+    have hb := constC_ok ps b _ ha.2
     simp only [Term.constC, const?, ha.1, hb.1]
     exact ⟨trivial, hb.2⟩
   | .ite b x y, c, hc => by
-    have hb := constC_ok b c hc
+    have hb := constC_ok ps b c hc
     simp only [Term.constC, const?, hb.1]
-    cases b.const? with
+    cases b.const? ps with
     | none =>
-      have hx := constC_ok x _ hb.2
-      have hy := constC_ok y _ hx.2
+      have hx := constC_ok ps x _ hb.2
+      have hy := constC_ok ps y _ hx.2
       simp only [hx.1, hy.1]
       exact ⟨trivial, hy.2⟩
     | some w =>
       simp only
       split
-      · exact constC_ok x _ hb.2
-      · exact constC_ok y _ hb.2
+      · exact constC_ok ps x _ hb.2
+      · exact constC_ok ps y _ hb.2
   | .ctor d k args, c, hc => by
-    have h := constsC_ok args c hc
+    have h := constsC_ok ps args c hc
     simp only [Term.constC, const?, h.1]
     exact ⟨trivial, h.2⟩
   | .sel d k j a, c, hc => by
     simp only [Term.constC, const?]
     cases a.field d k j with
     | none => exact ⟨rfl, hc⟩
-    | some x => exact constC_ok x.1.2 c hc
+    | some x => exact constC_ok ps x.1.2 c hc
   | .var _, c, hc | .eq _ _, c, hc | .lt _ _, c, hc | .le _ _, c, hc | .add _ _, c, hc | .sub _ _, c, hc
   | .mul _ _, c, hc | .div _ _, c, hc | .mod _ _, c, hc | .len _, c, hc | .cat _ _, c, hc | .slt _ _, c, hc
-  | .is _ _ _, c, hc | .app _ _, c, hc | .param _, c, hc | .call _ _, c, hc => by simp [Term.constC, const?, hc]
+  | .is _ _ _, c, hc | .app _ _, c, hc => by simp [Term.constC, const?, hc]
+  | .param _, c, hc => by simp [Term.constC, const?, hc]
+  | .call b args, c, hc => by
+    have ha := constsOptC_ok ps args c hc
+    have hb := constC_ok (constsOpt ps args) b {} SharedMap.ok_empty
+    simp only [Term.constC, const?, ha.1, hb.1]
+    exact ⟨trivial, ha.2⟩
 termination_by t => sizeOf t
 decreasing_by
   all_goals
-    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec, Term.call.sizeOf_spec]
     try have := x.2
     omega
-theorem constsC_ok : (ts : List (Σ s, Term s)) → (c : ConstCache) → c.Ok →
-    (constsC ts c).1 = consts? ts ∧ (constsC ts c).2.Ok
+theorem constsC_ok (ps : List (Option Val)) : (ts : List (Σ s, Term s)) → (c : ConstCache) → c.Ok ps →
+    (constsC ps ts c).1 = consts? ps ts ∧ (constsC ps ts c).2.Ok ps
   | [], c, hc => by simp [constsC, consts?, hc]
   | ⟨_, t⟩ :: ts, c, hc => by
-    have ht := constC_ok t c hc
+    have ht := constC_ok ps t c hc
     simp only [constsC, consts?, ht.1]
-    cases t.const? with
+    cases t.const? ps with
     | none => exact ⟨rfl, ht.2⟩
     | some w =>
-      have hs := constsC_ok ts _ ht.2
+      have hs := constsC_ok ps ts _ ht.2
       simp only [hs.1]
       exact ⟨trivial, hs.2⟩
+termination_by ts => sizeOf ts
+decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
+theorem constsOptC_ok (ps : List (Option Val)) : (ts : List (Σ s, Term s)) → (c : ConstCache) → c.Ok ps →
+    (constsOptC ps ts c).1 = constsOpt ps ts ∧ (constsOptC ps ts c).2.Ok ps
+  | [], c, hc => by simp [constsOptC, constsOpt, hc]
+  | ⟨_, t⟩ :: ts, c, hc => by
+    have ht := constC_ok ps t c hc
+    have hs := constsOptC_ok ps ts _ ht.2
+    simp only [constsOptC, constsOpt, ht.1, hs.1]
+    exact ⟨trivial, hs.2⟩
 termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
 
 /-- Equal terms built apart are merged first: the cache finds a merged term by its pointer, and would compare two
 copies as trees, twice as long with each level that holds two. -/
-def constFast {s : SmtSort} (t : Term s) : Option Val := ((ShareCommon.shareCommon' t).constC {}).1
+def constFast (ps : List (Option Val)) {s : SmtSort} (t : Term s) : Option Val :=
+  ((ShareCommon.shareCommon' t).constC ps {}).1
 
 @[csimp] theorem const?_eq_constFast : @Term.const? = @Term.constFast := by
-  funext s t
-  exact (constC_ok t {} SharedMap.ok_empty).1.symm
+  funext ps s t
+  exact (constC_ok ps t {} SharedMap.ok_empty).1.symm
 
 /-- It sits after `const?_eq_constFast` so its compiled code reads shared terms once. -/
-def isFalse (t : Term .bool) : Bool := t.const?.map Val.toBool == some false
+def isFalse (t : Term .bool) : Bool := (t.const? []).map Val.toBool == some false
 
 theorem not_holds_of_isFalse (M : SolverModel) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
   unfold isFalse at h
-  cases hw : t.const? with
+  cases hw : t.const? [] with
   | none => simp [hw] at h
-  | some w => simp_all [const?_denote M t hw]
+  | some w => simp_all [const?_denote M [] (fun _ _ h => by simp at h) t hw]
 
 end Term
 
