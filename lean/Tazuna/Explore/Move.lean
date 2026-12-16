@@ -18,60 +18,55 @@ theorem perm_flatMap_congr {α β : Type} {f g : α → List β} :
 section Ids
 variable {R : ValRen}
 
-variable {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
+variable {α : Type} {leaf : (t : Ty) → t.den0 T → List α} {Q : α → α → Prop}
 
-mutual
 theorem leavesIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
-    (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Multi Q (leavesIn leaf t x) (leavesIn leaf t y)
-  | .list t, _, _, h => Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) (Multi.of_forall2 h)
-  | .bag t, _, _, h => Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) h
-  | .table k v, _, _, h =>
-    Multi.flatMap (fun _ _ hab => (leavesIn_rel hleaf k _ _ hab.1).append (leavesIn_rel hleaf v _ _ hab.2)) h
-  | .tuple ts, x, y, h => leavessIn_rel hleaf ts x y h
-  | .adt _ _ vs, x, y, h => leavesAltsIn_rel hleaf vs x y h
-  | .int, x, y, h => hleaf .int x y h
-  | .str, x, y, h => hleaf .str x y h
-  | .bool, x, y, h => hleaf .bool x y h
-  | .fn ps r, x, y, h => hleaf (.fn ps r) x y h
-  | .param k, x, y, h => hleaf (.param k) x y h
-  | .point u, x, y, h => hleaf (.point u) x y h
-  | .span, x, y, h => hleaf .span x y h
-  | .id, x, y, h => hleaf .id x y h
-  | .dsl k a, x, y, h => hleaf (.dsl k a) x y h
-theorem leavessIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
-    (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi Q (leavessIn leaf ts x) (leavessIn leaf ts y)
-  | [], (), (), _ => Multi.nil
-  | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (leavesIn_rel hleaf t x y h).append (leavessIn_rel hleaf ts xs ys hs)
-theorem leavesAltsIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
-    (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi Q (leavesAltsIn leaf vs x) (leavesAltsIn leaf vs y)
-  | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x, .inl y, h => leaveFieldsIn_rel hleaf fs x y h
-  | _ :: vs, .inr x, .inr y, h => leavesAltsIn_rel hleaf vs x y h
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-theorem leaveFieldsIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
-    (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi Q (leaveFieldsIn leaf ts x) (leaveFieldsIn leaf ts y)
-  | [], (), (), _ => Multi.nil
-  | ⟨_, t⟩ :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (leavesIn_rel hleaf t x y h).append (leaveFieldsIn_rel hleaf ts xs ys hs)
-end
+    (t : Ty) → (x y : t.den0 T) → Ty.rel0 R t x y → Multi Q (leavesIn leaf t x) (leavesIn leaf t y)
+  | .list t, _, _, h => by
+    simp only [leavesIn]
+    exact Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) (Multi.of_forall2 (Ty.relWith_list.1 h))
+  | .bag t, _, _, h => by
+    simp only [leavesIn]
+    exact Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) (Ty.relWith_bag.1 h)
+  | .table k v, _, _, h => by
+    simp only [leavesIn]
+    exact Multi.flatMap (fun _ _ hab => (leavesIn_rel hleaf k _ _ hab.1).append (leavesIn_rel hleaf v _ _ hab.2))
+      (Ty.relWith_table.1 h)
+  | .tuple ts, x, y, h => by
+    simp only [leavesIn]
+    exact Dens.flatten_mapMem_multi (fun t _ a b hab => leavesIn_rel hleaf t a b hab) x y (Ty.relWith_tuple.1 h)
+  | .adt i a, x, y, h => by
+    simp only [leavesIn]
+    exact Alts.rel2_view (S := fun l l' => Multi Q l l')
+      (F := fun _ z => (Dens.mapMem _ z fun t _ w => leavesIn leaf t w).flatten)
+      (G := fun _ z => (Dens.mapMem _ z fun t _ w => leavesIn leaf t w).flatten)
+      (fun v a b hab => Dens.flatten_mapMem_multi (fun t _ a b hab => leavesIn_rel hleaf t a b hab) a b hab)
+      _ _ (Ty.relWith_adt.1 h)
+  | .int, x, y, h => by simp only [leavesIn]; exact hleaf .int x y h
+  | .str, x, y, h => by simp only [leavesIn]; exact hleaf .str x y h
+  | .bool, x, y, h => by simp only [leavesIn]; exact hleaf .bool x y h
+  | .fn ps r, x, y, h => by simp only [leavesIn]; exact hleaf (.fn ps r) x y h
+  | .param k, x, y, h => by simp only [leavesIn]; exact hleaf (.param k) x y h
+  | .point u, x, y, h => by simp only [leavesIn]; exact hleaf (.point u) x y h
+  | .span, x, y, h => by simp only [leavesIn]; exact hleaf .span x y h
+  | .id, x, y, h => by simp only [leavesIn]; exact hleaf .id x y h
+  | .dsl k a, x, y, h => by simp only [leavesIn]; exact hleaf (.dsl k a) x y h
+termination_by t => t.size T
 
-theorem idLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (IdV.Rel R) (idLeaf t x) (idLeaf t y)
-  | .id, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
+theorem idLeaf_rel : ∀ t (x y : t.den0 T), Ty.rel0 R t x y → Multi (IdV.Rel R) (idLeaf t x) (idLeaf t y)
+  | .id, _, _, h => Multi.of_forall2 ⟨Ty.relWith_id.1 h, trivial⟩
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _
   | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _
   | .dsl .., _, _, _ => Multi.nil
 
-theorem instantLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (R.point .ms) (instantLeaf t x) (instantLeaf t y)
-  | .point .ms, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
+theorem instantLeaf_rel : ∀ t (x y : t.den0 T), Ty.rel0 R t x y → Multi (R.point .ms) (instantLeaf t x) (instantLeaf t y)
+  | .point .ms, _, _, h => Multi.of_forall2 ⟨Ty.relWith_point.1 h, trivial⟩
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _
   | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point .day, _, _, _
   | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => Multi.nil
 
 
-mutual
-theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf t x).Perm (leavesIn idLeaf t x)
+theorem idsOf_perm : (t : Ty) → (x : t.den0 T) → (Ir.idsOf t x).Perm (leavesIn idLeaf t x)
   | .list t, xs => by
     simp only [Ir.idsOf, leavesIn]
     exact perm_flatMap_congr xs fun a _ => idsOf_perm t a
@@ -82,31 +77,25 @@ theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf t x).Perm (leavesIn
     simp only [Ir.idsOf, leavesIn]
     exact ((List.mergeSort_perm _ _).flatMap_right _).trans
       (perm_flatMap_congr x.1 fun a _ => (idsOf_perm k a.1).append (idsOf_perm v a.2))
-  | .tuple ts, x => idsOfs_perm ts x
-  | .adt _ _ vs, x => idsOfAlts_perm vs x
-  | .id, _ => .refl _
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => .refl _
-theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs ts x).Perm (leavessIn idLeaf ts x)
-  | [], () => .refl _
-  | t :: ts, (x, xs) => (idsOf_perm t x).append (idsOfs_perm ts xs)
-theorem idsOfAlts_perm : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (Ir.idsOfAlts vs x).Perm (leavesAltsIn idLeaf vs x)
-  | [], x => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x => idsOfFields_perm fs x
-  | _ :: vs, .inr y => idsOfAlts_perm vs y
-theorem idsOfFields_perm : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base ts).1) → (Ir.idsOfFields ts x).Perm (leaveFieldsIn idLeaf ts x)
-  | [], () => .refl _
-  | ⟨_, t⟩ :: ts, (x, xs) => (idsOf_perm t x).append (idsOfFields_perm ts xs)
-end
+  | .tuple ts, x => by
+    simp only [Ir.idsOf, leavesIn]
+    exact Dens.flatten_mapMem_perm (fun t _ a => idsOf_perm t a) x
+  | .adt i a, x => by
+    simp only [Ir.idsOf, leavesIn]
+    exact Dens.flatten_mapMem_perm (fun t _ a => idsOf_perm t a) _
+  | .id, _ => by simp only [Ir.idsOf, leavesIn, idLeaf]; exact .refl _
+  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => by
+    simp only [Ir.idsOf, leavesIn, idLeaf]; exact .refl _
+termination_by t => t.size T
 
-theorem idsOf_rel {t : Ty} {x y : t.den0} (h : Ty.rel0 R t x y) :
+theorem idsOf_rel {t : Ty} {x y : t.den0 T} (h : Ty.rel0 R t x y) :
     Multi (IdV.Rel R) (Ir.idsOf t x) (Ir.idsOf t y) :=
   ((leavesIn_rel idLeaf_rel _ _ _ h).perm_left (idsOf_perm t x).symm).perm_right (idsOf_perm t y).symm
 
 end Ids
 
 section StateLeaves
-variable {v : ServiceV T} {R : Renaming} {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
+variable {v : ServiceV T} {R : Renaming} {α : Type} {leaf : (t : Ty) → t.den0 T → List α} {Q : α → α → Prop}
   (hleaf : ∀ t x y, Ty.rel0 R.ctr t x y → Multi Q (leaf t x) (leaf t y))
 include hleaf
 
@@ -278,69 +267,76 @@ structure DomRel (R : ValRen) (d d' : Domain) : Prop where
   instants : Forall2 (R.point .ms) d.instants d'.instants
   items : d.items = d'.items
 
-mutual
-theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable = true →
-    Forall2 (Ty.rel0 R t) (cands d p t) (cands d' p t)
-  | .int, _ | .span, _ => by simp only [cands, hd.ints]; exact forall2_refl_of fun _ _ => rfl
-  | .bool, _ => by simp only [cands]; exact forall2_refl_of fun _ _ => rfl
-  | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of fun _ _ => rfl
-  | .point .ms, _ => hd.instants
-  | .point .day, _ => by simp only [cands, hd.dates]; exact forall2_refl_of fun _ _ => rfl
-  | .id, _ => hd.ids
-  | .list t, hc => by simp only [cands, hd.items]; exact seqs_rel (cands_rel hd p t hc) _
-  | .bag t, hc => by
+theorem tupleChoices_rel : {ts : List Ty} → {r : (t : Ty) → t ∈ ts → t.den0 T → t.den0 T → Prop} →
+    {f g : (t : Ty) → t ∈ ts → Nat → List (t.den0 T)} → (∀ t m k, Forall2 (r t m) (f t m k) (g t m k)) →
+    (k0 : Nat) → Forall2 (Dens.Rel2 ts r) (tupleChoices ts f k0) (tupleChoices ts g k0)
+  | [], _, _, _, _, _ => ⟨trivial, trivial⟩
+  | _ :: _, _, _, _, h, k => by
+    simp only [tupleChoices]
+    exact forall2_flatMap2 (fun a b hab => forall2_map2 (fun _ _ h' => ⟨hab, h'⟩)
+      (tupleChoices_rel (fun t m => h t (List.mem_cons_of_mem _ m)) (k + 1))) (h _ _ k)
+
+theorem altChoices_rel : {vs : List (Alt Ty)} →
+    {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T (vs.get v).tys).1 →
+      Prop} →
+    {f g : (v : Fin vs.length) → List (Ty.semsWith Dsl.base T (vs.get v).tys).1} → (∀ v, Forall2 (r v) (f v) (g v)) →
+    Forall2 (Alts.Rel2 r) (altChoices vs f) (altChoices vs g)
+  | [], _, _, _, _ => trivial
+  | _ :: _, _, _, _, h => by
+    simp only [altChoices]
+    exact forall2_append
+      (forall2_map2 (f := Sum.inl ∘ Fields.ofDens) (g := Sum.inl ∘ Fields.ofDens) (fun _ _ h' => h') (h ⟨0, by simp⟩))
+      (forall2_map2 (f := Sum.inr) (g := Sum.inr) (fun _ _ h' => h') (altChoices_rel fun v => h v.succ))
+
+theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable T = true →
+    Forall2 (Ty.rel0 R t) (cands (T := T) d p t) (cands (T := T) d' p t)
+  | .int, _ => by
+    simp only [cands, hd.ints]; exact forall2_refl_of fun _ _ => Ty.relWith_int.2 rfl
+  | .span, _ => by
+    simp only [cands, hd.ints]; exact forall2_refl_of fun _ _ => Ty.relWith_span.2 rfl
+  | .bool, _ => by simp only [cands]; exact forall2_refl_of fun _ _ => Ty.relWith_bool.2 rfl
+  | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of fun _ _ => Ty.relWith_str.2 rfl
+  | .point .ms, _ => by simp only [cands]; exact forall2_imp (fun _ _ h => Ty.relWith_point.2 h) hd.instants
+  | .point .day, _ => by
+    simp only [cands, hd.dates]; exact forall2_refl_of fun _ _ => Ty.relWith_point.2 rfl
+  | .id, _ => by simp only [cands]; exact forall2_imp (fun _ _ h => Ty.relWith_id.2 h) hd.ids
+  | .list t, hc => by
+    simp only [Ty.comparable_list] at hc
     simp only [cands, hd.items]
-    exact forall2_imp (fun _ _ h => Multi.of_forall2 h) (picks_rel false _ _ (cands_rel hd p t hc) _)
+    exact forall2_imp (fun _ _ h => Ty.relWith_list.2 h) (seqs_rel (cands_rel hd p t hc) _)
+  | .bag t, hc => by
+    simp only [Ty.comparable_bag] at hc
+    simp only [cands, hd.items]
+    exact forall2_imp (fun _ _ h => Ty.relWith_bag.2 (Multi.of_forall2 h)) (picks_rel false _ _ (cands_rel hd p t hc) _)
   | .table k v, hc => by
-    simp only [Ty.comparable, Bool.and_eq_true] at hc
+    simp only [Ty.comparable_table, Bool.and_eq_true] at hc
     simp only [cands, hd.items]
     refine forall2_flatMap2 (fun ks ks' hks => forall2_filterMap (fun xs ys hxy => ?_)
       (pairsOf_rel (cands_rel hd p v hc.2) hks)) (picks_rel true _ _ (cands_rel hd p k hc.1) _)
-    have hu : KeysUnique (Ty.semWith Dsl.base k).2 xs ↔ KeysUnique (Ty.semWith Dsl.base k).2 ys :=
+    have hu : KeysUnique (Ty.semWith Dsl.base T k).2 xs ↔ KeysUnique (Ty.semWith Dsl.base T k).2 ys :=
       pairwise_forall2 (fun a b a' b' hab hab' => by
         have e1 : Ty.deq0 k a.1 a'.1 = Ty.deq0 k b.1 b'.1 := Ty.rel0_deq k hc.1 hab.1 hab'.1
         have e2 : Ty.deq0 k a'.1 a.1 = Ty.deq0 k b'.1 b.1 := Ty.rel0_deq k hc.1 hab'.1 hab.1
         unfold Ty.deq0 at e1 e2
         rw [e1, e2]) hxy
-    by_cases h : KeysUnique (Ty.semWith Dsl.base k).2 xs
+    by_cases h : KeysUnique (Ty.semWith Dsl.base T k).2 xs
     · simp only [h, hu.1 h, ↓reduceDIte]
-      exact .some (Multi.of_forall2 hxy)
+      exact .some (Ty.relWith_table.2 (Multi.of_forall2 hxy))
     · simp only [h, mt hu.2 h, ↓reduceDIte]
       exact .none
-  | .tuple ts, hc => candss_rel hd p none 0 ts hc
-  | .adt i _ vs, hc => candAlts_rel hd p i vs hc
-  | .fn .., hc => by simp [Ty.comparable] at hc
-  | .param _, _ | .dsl .., _ => trivial
-theorem candss_rel (hd : DomRel R d d') (p : Place) (decl : Option Nat) : (k : Nat) → (ts : List Ty) →
-    Ty.comparables ts = true →
-    Forall2 (Ty.relsWith Dsl.base (Dsl.rel0 R) R ts) (candss d p decl k ts) (candss d' p decl k ts)
-  | _, [], _ => ⟨trivial, trivial⟩
-  | k, t :: ts, hc => by
-    simp only [Ty.comparables, Bool.and_eq_true] at hc
-    simp only [candss]
-    exact forall2_flatMap2
-      (fun a b hab => forall2_map2 (fun _ _ h => ⟨hab, h⟩) (candss_rel hd p decl (k + 1) ts hc.2))
-      (cands_rel hd _ t hc.1)
-theorem candAlts_rel (hd : DomRel R d d') (p : Place) (i : Nat) : (vs : List (Alt Ty)) →
-    Ty.comparabless vs = true → Forall2 (Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs) (candAlts d p i vs) (candAlts d' p i vs)
-  | [], _ => trivial
-  | ⟨_, fs⟩ :: vs, hc => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    simp only [candAlts]
-    exact forall2_append
-      (forall2_map2 (f := Sum.inl) (g := Sum.inl) (fun _ _ h => h) (candFields_rel hd p (some i) 0 fs hc.1))
-      (forall2_map2 (f := Sum.inr) (g := Sum.inr) (fun _ _ h => h) (candAlts_rel hd p i vs hc.2))
-theorem candFields_rel (hd : DomRel R d d') (p : Place) (decl : Option Nat) : (k : Nat) → (ts : List (Field Ty)) →
-    Ty.comparableFields ts = true →
-    Forall2 (Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts) (candFields d p decl k ts) (candFields d' p decl k ts)
-  | _, [], _ => ⟨trivial, trivial⟩
-  | k, ⟨_, t⟩ :: ts, hc => by
-    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
-    simp only [candFields]
-    exact forall2_flatMap2
-      (fun a b hab => forall2_map2 (fun _ _ h => ⟨hab, h⟩) (candFields_rel hd p decl (k + 1) ts hc.2))
-      (cands_rel hd _ t hc.1)
-end
+  | .tuple ts, hc => by
+    simp only [cands]
+    exact forall2_imp (fun _ _ h => Ty.relWith_tuple.2 h)
+      (tupleChoices_rel (fun t m k => cands_rel hd _ t (Ty.comparables_iff.1 hc t m)) 0)
+  | .adt i a, hc => by
+    have ho := Ty.comparable_adt_iff.1 hc
+    simp only [cands]
+    exact forall2_map2 (fun _ _ h => Ty.relWith_adt.2 (by simpa only [Adt.toAlts_ofAlts] using h))
+      (altChoices_rel fun v => tupleChoices_rel
+        (fun t m k => cands_rel hd _ t (ho _ (List.get_mem _ _) t m)) 0)
+  | .fn .., hc => by simp at hc
+  | .param _, _ | .dsl .., _ => by simp only [cands]; trivial
+termination_by t => t.size T
 
 end Domain
 
@@ -365,7 +361,7 @@ theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc :
     DomRel R.ctr (domainOf sc a ts kind owner name) (domainOf sc b ts' kind owner name) :=
   ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
 
-theorem timers_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data data') :
+theorem timers_rel {data data' : v.data.den0 T} (hdata : Ty.rel0 R.ctr v.data data data') :
     {ms : List (MachineV T v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf data i).map (·.1))
@@ -385,7 +381,7 @@ theorem timers_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data
     | none => exact .none
     | some hxy => exact .some hxy.1
 
-theorem bounds_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data data') :
+theorem bounds_rel {data data' : v.data.den0 T} (hdata : Ty.rel0 R.ctr v.data data data') :
     {ms : List (MachineV T v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
@@ -480,18 +476,20 @@ end Nodes
 section Inputs
 variable {v : ServiceV T} {R : Renaming}
 
-theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
-    (hj : ∀ j, rj = some j → j.comparable = true) : (responseTy o rj).comparable = true := by
+theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable T = true)
+    (hj : ∀ j, rj = some j → j.comparable T = true) : (responseTy o rj).comparable T = true := by
   cases rj with
   | none => exact ho
-  | some j => simp [responseTy, Ty.result, Ty.comparable, Ty.comparabless, Ty.comparableFields, ho, hj j rfl]
+  | some j =>
+    simp only [responseTy, Ty.result, Ty.comparable_adt_iff]
+    simp [Alt.tys, ho, hj j rfl]
 
 theorem machinesGet_ren {d e : Ty} {R : ValRen} : {ms : List (MachineV T d e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
   | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
   | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
-theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0}
+theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0 T}
     (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
     (hi : Instance.Rel R i i') : dueAt data now i = dueAt data' now' i' := by
   have ht := timerAt_rel hm hdata hi.1 hi.2
@@ -527,7 +525,7 @@ theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht :
 theorem inputsOf_rel {P : List (AnySite T)} (chk : Ir.Checked P v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
-  have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
+  have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => (Trace.wire_ordered chk ht).2
   have hcaller := hw _ Trace.caller_wire
   have hts := times_rel ho sc h
   unfold inputsOf
@@ -563,49 +561,39 @@ variable {P : ValRen} (n : Option Nat)
 
 theorem and_eq_and {a b c d : Bool} (h1 : a = b) (h2 : c = d) : (a && c) = (b && d) := by rw [h1, h2]
 
-mutual
-theorem Ty.maxItemsOk_rel : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.maxItemsOk n t x = Ty.maxItemsOk n t y
+theorem Ty.maxItemsOk_rel : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x y → Ty.maxItemsOk n t x = Ty.maxItemsOk n t y
   | .list t, xs, ys, h => by
-    have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    have h' : Forall2 (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_list.1 h
     simp only [Ty.maxItemsOk, forall2_length h', forall2_all_eq (fun _ _ he => Ty.maxItemsOk_rel t he) h']
   | .bag t, xs, ys, h => by
-    have h' : Multi (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    have h' : Multi (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_bag.1 h
     simp only [Ty.maxItemsOk, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.maxItemsOk_rel t he) h']
   | .table k w, x, y, h => by
-    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := h
+    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := Ty.relWith_table.1 h
     have ha : (x.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) =
         y.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2 :=
       Multi.all_eq (fun _ _ he => by rw [Ty.maxItemsOk_rel k he.1, Ty.maxItemsOk_rel w he.2]) h'
     simp only [Ty.maxItemsOk, Multi.length_eq h', ha]
-  | .tuple ts, _, _, h => Ty.maxItemsOks_rel ts h
-  | .adt _ _ vs, _, _, h => Ty.maxItemsOkAlts_rel vs h
+  | .tuple ts, _, _, h => by
+    rw [Ty.maxItemsOk_tuple, Ty.maxItemsOk_tuple]
+    exact Dens.all_rel2 (fun t _ a b hab => Ty.maxItemsOk_rel t hab) (Ty.relWith_tuple.1 h)
+  | .adt i a, _, _, h => by
+    rw [Ty.maxItemsOk_adt, Ty.maxItemsOk_adt]
+    exact Alts.rel2_view (S := Eq) (F := fun _ z => Ty.maxItemsOks n _ z) (G := fun _ z => Ty.maxItemsOks n _ z)
+      (fun v a b hab => Dens.all_rel2 (fun t _ a b hab => Ty.maxItemsOk_rel t hab) hab) _ _ (Ty.relWith_adt.1 h)
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .span, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
-  | .point _, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
-theorem Ty.maxItemsOks_rel : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
-    Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.maxItemsOks n ts x = Ty.maxItemsOks n ts y
-  | [], _, _, _ => rfl
-  | t :: ts, _, _, h => and_eq_and (Ty.maxItemsOk_rel t h.1) (Ty.maxItemsOks_rel ts h.2)
-theorem Ty.maxItemsOkAlts_rel : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → Ty.maxItemsOkAlts n vs x = Ty.maxItemsOkAlts n vs y
-  | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl _, .inl _, h => Ty.maxItemsOkFields_rel fs h
-  | _ :: vs, .inr _, .inr _, h => Ty.maxItemsOkAlts_rel vs h
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-theorem Ty.maxItemsOkFields_rel : (ts : List (Field Ty)) → {x y : (Ty.semFieldsWith Dsl.base ts).1} →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.maxItemsOkFields n ts x = Ty.maxItemsOkFields n ts y
-  | [], _, _, _ => rfl
-  | ⟨_, t⟩ :: ts, _, _, h => and_eq_and (Ty.maxItemsOk_rel t h.1) (Ty.maxItemsOkFields_rel ts h.2)
-end
+  | .point _, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => by simp only [Ty.maxItemsOk]
+termination_by t => t.size T
 
-theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.named n m t x = Ty.named n m t y
+theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x y → Ty.named n m t x = Ty.named n m t y
   | .list t, xs, ys, h => by
-    have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    have h' : Forall2 (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_list.1 h
     simp only [Ty.named, forall2_length h', forall2_all_eq (fun _ _ he => Ty.maxItemsOk_rel n t he) h']
   | .bag t, xs, ys, h => by
-    have h' : Multi (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    have h' : Multi (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_bag.1 h
     simp only [Ty.named, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.maxItemsOk_rel n t he) h']
   | .table k w, x, y, h => by
-    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := h
+    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := Ty.relWith_table.1 h
     have ha : (x.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) =
         y.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2 :=
       Multi.all_eq (fun _ _ he => by rw [Ty.maxItemsOk_rel n k he.1, Ty.maxItemsOk_rel n w he.2]) h'
@@ -613,7 +601,7 @@ theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y
   | .tuple _, _, _, h | .adt .., _, _, h | .int, _, _, h | .str, _, _, h | .bool, _, _, h | .span, _, _, h
   | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h | .dsl .., _, _, h => Ty.maxItemsOk_rel n _ h
 
-theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
+theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → {x y : (Ty.semsWith Dsl.base T ts).1} →
     Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → w.fieldsFrom j ts x = w.fieldsFrom j ts y
   | _, [], _, _, _ => rfl
   | j, t :: ts, x, y, h => by
@@ -624,16 +612,16 @@ theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → 
       · exact Ty.maxItemsOk_rel _ t h.1
     exact and_eq_and hf (Written.fieldsFrom_rel w (j + 1) ts h.2)
 
-theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → w.alts vs x = w.alts vs y
+theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base T vs).1} →
+    Alts.Rel2 (fun _ a b => Ty.relsWith Dsl.base (Dsl.rel0 P) P _ a b) x y → w.alts vs x = w.alts vs y
   | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 _ ((Ty.relFieldsWith_iff _ _ _ fs _ _).1 h)
+  | _ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 _ h
   | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 
-theorem Written.data_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y →
+theorem Written.data_rel (w : Written) : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x y →
     w.data t x = w.data t y
-  | .adt _ _ vs, _, _, h => Written.alts_rel w vs h
+  | .adt _ _, _, _, h => Written.alts_rel w _ (Ty.relWith_adt.1 h)
   | .list _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .tuple _, _, _, h | .int, _, _, h | .str, _, _, h
   | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
   | .dsl .., _, _, h => Ty.maxItemsOk_rel w.maxItems _ h
@@ -656,18 +644,19 @@ end Written
 section Moves
 variable {v : ServiceV T} {R : Renaming}
 
-theorem altIndex_rel {P : ValRen} : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → altIndex vs x = altIndex vs y
-  | [], x, _, _ => nomatch x
-  | _ :: _, .inl _, .inl _, _ => rfl
-  | _ :: vs, .inr _, .inr _, h => by simp only [altIndex, altIndex_rel vs h]
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+theorem altIndex_rel : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base T vs).1} →
+    {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T (vs.get v).tys).1 →
+      Prop} → Alts.Rel2 r x y → altIndex vs x = altIndex vs y
+  | [], x, _, _, _ => nomatch x
+  | _ :: _, .inl _, .inl _, _, _ => rfl
+  | _ :: vs, .inr _, .inr _, _, h => by simp only [altIndex, altIndex_rel vs h]
+  | _ :: _, .inl _, .inr _, _, h | _ :: _, .inr _, .inl _, _, h => h.elim
 
-theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x y → variantOf t x = variantOf t y
-  | .adt _ _ vs, _, _, h => by simp only [variantOf, altIndex_rel vs h]
+theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0 T} → Ty.rel0 P t x y → variantOf t x = variantOf t y
+  | .adt _ _, _, _, h => by simp only [variantOf, altIndex_rel _ (Ty.relWith_adt.1 h)]
   | .int, _, _, _ | .str, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
-  | .bool, _, _, h => by obtain rfl : _ = _ := h; rfl
+  | .bool, _, _, h => by obtain rfl : _ = _ := Ty.relWith_bool.1 h; rfl
 
 theorem _root_.Tazuna.Ir.ExternalRequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : ExternalRequestV T e} (h : ExternalRequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl
@@ -715,19 +704,19 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
     | (cases ‹Inadmissible› <;> rfl)
     | (rename_i h _ _ _ _ _ _ _; simp only [responseClasses, variantOf_rel h])
 
-abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
+abbrev TrigRel (R : ValRen) (a b : v.event.den0 T × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
 theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV T Nat v.data v.event} (hdeadline : deadline ∈ v.deadlines)
-    {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
-    {trs trs' : List (v.event.den0 × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
+    {m m' : Moment T v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
+    {trs trs' : List (v.event.den0 T × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
     (watchStep deadline m trs).1 = (watchStep deadline m' trs').1 ∧
       Forall2 (TrigRel R.ctr) (watchStep deadline m trs).2 (watchStep deadline m' trs').2 := by
   have hself := (ho.equi.self R.ctr).deadlines deadline hdeadline
   have hans : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.meets a m = deadline.meets a' m' := fun a a' ha =>
-    forall2_any (fun e e' he => toBool_rel (hself.then_.fn (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
+    forall2_any (fun e e' he => toBool_rel (hself.then_.app (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
   have hop : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.opens a = deadline.opens a' := fun a a' ha =>
-    toBool_rel (hself.after.fn (a, ()) (a', ()) ⟨ha, trivial⟩)
-  have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (deadline.within : Int)) =
+    toBool_rel (hself.after.app (a, ()) (a', ()) ⟨ha, trivial⟩)
+  have hlate : ∀ a b : v.event.den0 T × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (deadline.within : Int)) =
       decide (m'.time > b.2 + (deadline.within : Int)) := fun a b hab => by
     have e1 := ValRen.point_ms_eq ht
     have e2 := ValRen.point_ms_eq hab.2

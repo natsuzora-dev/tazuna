@@ -34,86 +34,91 @@ def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) (S : List (Slot s
 section
 variable (L : Layout)
 
-mutual
-def capT (n : Option Nat) : (t : Ty) → Term (L.sort t) → Term .bool
+/-- The bound of each field `j, j + 1, …` of constructor `k` of `x`, by `f`. -/
+def capFieldsWith (d k : Nat) : (ts : List Ty) → ((t : Ty) → t ∈ ts → Term (L.sort t) → Term .bool) →
+    Term (.dt d) → Nat → Term .bool
+  | [], _, _, _ => tt
+  | t :: ts, f, x, j => andT (f t List.mem_cons_self (.sel d k j x))
+      (capFieldsWith d k ts (fun u h => f u (List.mem_cons_of_mem _ h)) x (j + 1))
+
+/-- The bound of the fields of whichever constructor `k, k + 1, …` `x` is, by `f`. -/
+def capAltsWith (d : Nat) : Nat → (vs : List (Alt Ty)) →
+    ((a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Term (L.sort t) → Term .bool) → Term (.dt d) → Term .bool
+  | _, [], _, _ => tt
+  | k, a :: vs, f, x => iteT (Term.is d k x) (capFieldsWith L d k a.tys (f a List.mem_cons_self) x 0)
+      (capAltsWith d (k + 1) vs (fun b h => f b (List.mem_cons_of_mem _ h)) x)
+
+def capT (T : List TypeDecl) (n : Option Nat) : (t : Ty) → Term (L.sort t) → Term .bool
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (_, k, dt) => slotsCapT n k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT n t xs.1
+    | some (_, k, dt) => slotsCapT n k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT T n t xs.1
     | none => tt
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (_, k, dt) => slotsCapT n k (slotsOf (L.dtOf (.bag t)) dt k [L.sort t] x) fun xs => capT n t xs.1
+    | some (_, k, dt) => slotsCapT n k (slotsOf (L.dtOf (.bag t)) dt k [L.sort t] x) fun xs => capT T n t xs.1
     | none => tt
   | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (_, m, dt) => slotsCapT n m (slotsOf (L.dtOf (.table k w)) dt m [L.sort k, L.sort w] x) fun xs => andT (capT n k xs.1) (capT n w xs.2.1)
+    | some (_, m, dt) => slotsCapT n m (slotsOf (L.dtOf (.table k w)) dt m [L.sort k, L.sort w] x) fun xs =>
+        andT (capT T n k xs.1) (capT T n w xs.2.1)
     | none => tt
   | .tuple ts, x => match L.find? (.tuple ts) with
-    | some _ => capFields n (L.dtOf (.tuple ts)) 0 ts x 0
+    | some _ => capFieldsWith L (L.dtOf (.tuple ts)) 0 ts (fun t _ y => capT T n t y) x 0
     | none => tt
-  | .adt i a vs, x => match L.find? (.adt i a vs) with
-    | some _ => capAlts n (L.dtOf (.adt i a vs)) 0 vs x
+  | .adt i a, x => match L.find? (.adt i a) with
+    | some _ => capAltsWith L (L.dtOf (.adt i a)) 0 (TypeDecl.altsAt T i a) (fun _ _ t _ y => capT T n t y) x
     | none => tt
   | _, _ => tt
-def capFields (n : Option Nat) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
-  | [], _, _ => tt
-  | t :: ts, x, j => andT (capT n t (.sel d k j x)) (capFields n d k ts x (j + 1))
-def capAlts (n : Option Nat) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
-  | _, [], _ => tt
-  | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (capVariant n d k fs x 0) (capAlts n d (k + 1) vs x)
-def capVariant (n : Option Nat) (d k : Nat) : List (Field Ty) → Term (.dt d) → Nat → Term .bool
-  | [], _, _ => tt
-  | ⟨_, t⟩ :: ts, x, j => andT (capT n t (.sel d k j x)) (capVariant n d k ts x (j + 1))
-end
+termination_by t => t.size T
 
-def namedT (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .bool
+def namedT (T : List TypeDecl) (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .bool
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (_, k, dt) => slotsCapT (some m) k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT L n t xs.1
+    | some (_, k, dt) => slotsCapT (some m) k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT L T n t xs.1
     | none => tt
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (_, k, dt) => slotsCapT (some m) k (slotsOf (L.dtOf (.bag t)) dt k [L.sort t] x) fun xs => capT L n t xs.1
+    | some (_, k, dt) => slotsCapT (some m) k (slotsOf (L.dtOf (.bag t)) dt k [L.sort t] x) fun xs => capT L T n t xs.1
     | none => tt
   | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (_, m', dt) => slotsCapT (some m) m' (slotsOf (L.dtOf (.table k w)) dt m' [L.sort k, L.sort w] x) fun xs => andT (capT L n k xs.1) (capT L n w xs.2.1)
+    | some (_, m', dt) => slotsCapT (some m) m' (slotsOf (L.dtOf (.table k w)) dt m' [L.sort k, L.sort w] x) fun xs => andT (capT L T n k xs.1) (capT L T n w xs.2.1)
     | none => tt
-  | t, x => capT L n t x
+  | t, x => capT L T n t x
 
-def fieldBoundT (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
+def fieldBoundT (T : List TypeDecl) (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
   match w.fields.lookup j with
-  | some m => namedT L w.maxItems m t x
-  | none => capT L w.maxItems t x
+  | some m => namedT L T w.maxItems m t x
+  | none => capT L T w.maxItems t x
 
-def fieldsRT (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
+def fieldsRT (T : List TypeDecl) (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
   | [], _, _ => tt
-  | t :: ts, x, j => andT (fieldBoundT L w j t (.sel d k j x)) (fieldsRT w d k ts x (j + 1))
+  | t :: ts, x, j => andT (fieldBoundT L T w j t (.sel d k j x)) (fieldsRT T w d k ts x (j + 1))
 
-def altsRT (w : Written) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
+def altsRT (T : List TypeDecl) (w : Written) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
   | _, [], _ => tt
-  | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (fieldsRT L w d k (fs.map Field.ty) x 0) (altsRT w d (k + 1) vs x)
+  | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (fieldsRT L T w d k (fs.map Field.ty) x 0) (altsRT T w d (k + 1) vs x)
 
-def dataT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
-  | .adt i a vs, x => match L.find? (.adt i a vs) with
-    | some _ => altsRT L w (L.dtOf (.adt i a vs)) 0 vs x
+def dataT (T : List TypeDecl) (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
+  | .adt i a, x => match L.find? (.adt i a) with
+    | some _ => altsRT L T w (L.dtOf (.adt i a)) 0 (TypeDecl.altsAt T i a) x
     | none => tt
-  | t, x => capT L w.maxItems t x
+  | t, x => capT L T w.maxItems t x
 
 def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
       | some (_, k, dt) => slotsCapT (w.machine m.name) k (slotsOf (L.dtOf m.table) dt k [L.sort m.key, L.sort m.state] x) fun ys =>
-          andT (capT L w.maxItems m.key ys.1) (capT L w.maxItems m.state ys.2.1)
+          andT (capT L T w.maxItems m.key ys.1) (capT L T w.maxItems m.state ys.2.1)
       | none => tt) (instancesT w ms xs)
 
 def boundsT {v : ServiceV T} (data : Term (L.sort v.data)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
-  andT (dataT L L.written v.data data) (instancesT L L.written v.machines tables)
+  andT (dataT L T L.written v.data data) (instancesT L L.written v.machines tables)
 
-def inputT {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} : SymInput L v shs n → Term .bool
-  | .command i caller payload => andT (capT L L.written.maxItems v.caller caller)
-      (capT L L.written.maxItems (v.commands.get i).payload payload)
-  | .query i caller payload => andT (capT L L.written.maxItems v.caller caller)
-      (capT L L.written.maxItems (v.queries.get i).payload payload)
-  | .response k _ _ value => capT L L.written.maxItems (responseTy shs[k].result shs[k].rejection) value
-  | .unmatched t _ value => capT L L.written.maxItems t value
-  | .event i value => capT L L.written.maxItems (v.subscriptions.get i).event value
+def inputT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n → Term .bool
+  | .command i caller payload => andT (capT L T L.written.maxItems v.caller caller)
+      (capT L T L.written.maxItems (v.commands.get i).payload payload)
+  | .query i caller payload => andT (capT L T L.written.maxItems v.caller caller)
+      (capT L T L.written.maxItems (v.queries.get i).payload payload)
+  | .response k _ _ value => capT L T L.written.maxItems (responseTy lf.shapes[k].result lf.shapes[k].rejection) value
+  | .unmatched t _ value => capT L T L.written.maxItems t value
+  | .event i value => capT L T L.written.maxItems (v.subscriptions.get i).event value
   | .clock _ => tt
-  | .timer j k => capT L L.written.maxItems (v.machines.get j).key k
+  | .timer j k => capT L T L.written.maxItems (v.machines.get j).key k
 
 end
 
@@ -186,7 +191,7 @@ theorem two_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {zk zv : Val} (h :
   obtain ⟨a, b, ⟨⟩⟩ := xs
   simpa [Term.denotes] using h
 
-theorem relDAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) →
+theorem relDAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (y : (Ty.semAltsWith Dsl.base T vs).1) → (v : Val) →
     RelStructureFreeAlts L d k vs y v → ∃ k' vals, k ≤ k' ∧ v = .ctor d k' vals
   | k, _ :: _, .inl _, _, ⟨vals, hv, _⟩ => ⟨k, vals, Nat.le_refl k, hv⟩
   | k, _ :: vs, .inr y, v, h => by
@@ -198,10 +203,44 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
   rw [List.all_eq_true]
   exact ⟨fun hy x hx => hy x (h.mem_iff.2 hx), fun hx y hy => hx y (h.mem_iff.1 hy)⟩
 
-mutual
-theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelStructureFree L t y (x.denote M) →
-    (Holds M (capT L n t x) ↔ Ty.maxItemsOk n t y = true)
-  | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
+theorem capFieldsWith_iff {P : (t : Ty) → t.den0 T → Bool} (d k : Nat) : (ts : List Ty) →
+    (f : (t : Ty) → t ∈ ts → Term (L.sort t) → Term .bool) →
+    (∀ t (h : t ∈ ts) (x : Term (L.sort t)) (y : t.den0 T), RelStructureFree L t y (x.denote M) →
+      (Holds M (f t h x) ↔ P t y = true)) →
+    (x : Term (.dt d)) → (vals : List Val) → x.denote M = .ctor d k vals → (j : Nat) →
+    (y : (Ty.semsWith Dsl.base T ts).1) → RelStructureFrees L ts y (vals.drop j) →
+    (Holds M (capFieldsWith L d k ts f x j) ↔ Dens.all ts y (fun t _ z => P t z) = true)
+  | [], _, _, _, _, _, _, (), _ => by simp [capFieldsWith, Dens.all, holds_tt]
+  | t :: ts, f, hf, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
+    have hj : vals[j]? = some w := by
+      have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
+    have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
+    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+    simp only [capFieldsWith, Dens.all, holds_andT, Bool.and_eq_true]
+    rw [hf t _ _ y (hsel ▸ hw), capFieldsWith_iff d k ts _ (fun u h => hf u (List.mem_cons_of_mem _ h)) x vals hx
+      (j + 1) ys (hj1 ▸ hws)]
+
+theorem capAltsWith_iff {P : (t : Ty) → t.den0 T → Bool} (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
+    (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Term (L.sort t) → Term .bool) →
+    (∀ a (ha : a ∈ vs) t (h : t ∈ a.tys) (x : Term (L.sort t)) (y : t.den0 T), RelStructureFree L t y (x.denote M) →
+      (Holds M (f a ha t h x) ↔ P t y = true)) →
+    (x : Term (.dt d)) → (y : (Ty.semAltsWith Dsl.base T vs).1) → RelStructureFreeAlts L d k vs y (x.denote M) →
+    (Holds M (capAltsWith L d k vs f x) ↔ Dens.all _ (Alts.view y).2 (fun t _ z => P t z) = true)
+  | _, [], _, _, _, y, _ => nomatch y
+  | k, a :: vs, f, hf, x, .inl y, ⟨vals, hv, hr⟩ => by
+    have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
+    simp only [capAltsWith, holds_iteT, hc]
+    exact capFieldsWith_iff d k a.tys _ (hf a List.mem_cons_self) x vals hv 0 y (by simpa using hr)
+  | k, a :: vs, f, hf, x, .inr y, hr => by
+    obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
+    have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
+    simp only [capAltsWith, holds_iteT, hc]
+    exact capAltsWith_iff d (k + 1) vs _ (fun b h => hf b (List.mem_cons_of_mem _ h)) x y hr
+
+theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0 T) → RelStructureFree L t y (x.denote M) →
+    (Holds M (capT L T n t x) ↔ Ty.maxItemsOk n t y = true)
+  | .list t, x, xs, h => by
+    obtain ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ := (RelWith_list L).1 h
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
@@ -209,8 +248,9 @@ theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : 
     simp only [capT, hc, Ty.maxItemsOk, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh n k hl]
-    exact and_congr_right fun _ => all_perm (List.Perm.refl (show List t.den0 from xs))
-  | .bag t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
+    exact and_congr_right fun _ => all_perm (List.Perm.refl (show List (t.den0 T) from xs))
+  | .bag t, x, xs, h => by
+    obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := (RelWith_bag L).1 h
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
@@ -218,7 +258,8 @@ theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : 
     simp only [capT, hc, Ty.maxItemsOk, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh n k hl, all_perm hp, hp.length_eq]
-  | .table k w, x, tb, ⟨d, m, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
+  | .table k w, x, tb, h => by
+    obtain ⟨d, m, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := (RelWith_table L).1 h
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort k, L.sort w] x sv hv hw
@@ -229,58 +270,26 @@ theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : 
         obtain ⟨h0, h1⟩ := two_terms hz
         rw [holds_andT, capT_iff n k xs.1 e.1 (h0 ▸ hk), capT_iff n w xs.2.1 e.2 (h1 ▸ hv), Bool.and_eq_true])
       hS hh n m hl, all_perm hp, hp.length_eq]
-  | .tuple ts, x, y, ⟨d, k, vals, hf, hv, hr⟩ => by
-    simp only [capT, hf, Ty.maxItemsOk]
+  | .tuple ts, x, y, h => by
+    obtain ⟨d, k, vals, hf, hv, hr⟩ := (RelWith_tuple L).1 h
+    simp only [capT, hf, Ty.maxItemsOk_tuple]
     have e := Layout.dtOf_eq hf
     subst e
-    exact capFields_iff n _ 0 ts x vals hv 0 y (by simpa using hr)
-  | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
-    simp only [capT, hf, Ty.maxItemsOk]
+    exact capFieldsWith_iff _ 0 ts _ (fun t _ x y h => capT_iff n t x y h) x vals hv 0 y (by simpa using hr)
+  | .adt i a, x, y, h => by
+    obtain ⟨d, k, hf, hr⟩ := (RelWith_adt L).1 h
+    simp only [capT, hf, Ty.maxItemsOk_adt]
     have e := Layout.dtOf_eq hf
     subst e
-    exact capAlts_iff n _ 0 vs x y hr
+    exact capAltsWith_iff _ 0 _ _ (fun _ _ t _ x y h => capT_iff n t x y h) x (Adt.toAlts y) hr
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .id, _, _, _
   | .dsl .., _, _, _ | .fn .., _, _, _ | .param _, _, _, _ => by simp [capT, Ty.maxItemsOk, holds_tt]
-theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelStructureFrees L ts y (vals.drop j) →
-    (Holds M (capFields L n d k ts x j) ↔ Ty.maxItemsOks n ts y = true)
-  | [], _, _, _, _, _, _ => by simp [capFields, Ty.maxItemsOks, holds_tt]
-  | t :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
-    have hj : vals[j]? = some w := by
-      have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
-    have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
-    simp only [capFields, Ty.maxItemsOks, holds_andT, Bool.and_eq_true]
-    rw [capT_iff n t _ y (hsel ▸ hw), capFields_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
-theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term (.dt d)) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelStructureFreeAlts L d k vs y (x.denote M) →
-    (Holds M (capAlts L n d k vs x) ↔ Ty.maxItemsOkAlts n vs y = true)
-  | _, [], _, y, _ => nomatch y
-  | k, ⟨_, fs⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
-    have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
-    simp only [capAlts, Ty.maxItemsOkAlts, holds_iteT, hc]
-    exact capVariant_iff n d k fs x vals hv 0 y (by simpa using hr)
-  | k, ⟨_, fs⟩ :: vs, x, .inr y, hr => by
-    obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
-    have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
-    simp only [capAlts, Ty.maxItemsOkAlts, holds_iteT, hc]
-    exact capAlts_iff n d (k + 1) vs x y hr
-theorem capVariant_iff (n : Option Nat) (d k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d)) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semFieldsWith Dsl.base ts).1) → RelStructureFreeFields L ts y (vals.drop j) →
-    (Holds M (capVariant L n d k ts x j) ↔ Ty.maxItemsOkFields n ts y = true)
-  | [], _, _, _, _, _, _ => by simp [capVariant, Ty.maxItemsOkFields, holds_tt]
-  | ⟨_, t⟩ :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
-    have hj : vals[j]? = some w := by
-      have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
-    have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
-    simp only [capVariant, Ty.maxItemsOkFields, holds_andT, Bool.and_eq_true]
-    rw [capT_iff n t _ y (hsel ▸ hw), capVariant_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
-end
+termination_by t => t.size T
 
-theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelStructureFree L t y (x.denote M) →
-    (Holds M (namedT L n m t x) ↔ Ty.named n m t y = true)
-  | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
+theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0 T) → RelStructureFree L t y (x.denote M) →
+    (Holds M (namedT L T n m t x) ↔ Ty.named n m t y = true)
+  | .list t, x, xs, h => by
+    obtain ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ := (RelWith_list L).1 h
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
@@ -288,8 +297,9 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl]
-    exact and_congr_right fun _ => all_perm (List.Perm.refl (show List t.den0 from xs))
-  | .bag t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
+    exact and_congr_right fun _ => all_perm (List.Perm.refl (show List (t.den0 T) from xs))
+  | .bag t, x, xs, h => by
+    obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := (RelWith_bag L).1 h
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
@@ -298,7 +308,8 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
     rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl, all_perm hp, hp.length_eq]
     rfl
-  | .table k w, x, tb, ⟨d, m', dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
+  | .table k w, x, tb, h => by
+    obtain ⟨d, m', dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := (RelWith_table L).1 h
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort k, L.sort w] x sv hv hw
@@ -313,16 +324,16 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
   | .tuple _, x, y, h | .adt .., x, y, h | .int, x, y, h | .str, x, y, h | .point _, x, y, h | .span, x, y, h
   | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h | .param _, x, y, h => capT_iff n _ x y h
 
-theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) (y : t.den0) (h : RelStructureFree L t y (x.denote M)) :
-    Holds M (fieldBoundT L w j t x) ↔ w.field j t y = true := by
+theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) (y : t.den0 T) (h : RelStructureFree L t y (x.denote M)) :
+    Holds M (fieldBoundT L T w j t x) ↔ w.field j t y = true := by
   unfold fieldBoundT Written.field
   cases w.fields.lookup j with
   | some m => exact namedT_iff w.maxItems m t x y h
   | none => exact capT_iff w.maxItems t x y h
 
 theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelStructureFrees L ts y (vals.drop j) →
-    (Holds M (fieldsRT L w d k ts x j) ↔ w.fieldsFrom j ts y = true)
+    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base T ts).1) → RelStructureFrees L ts y (vals.drop j) →
+    (Holds M (fieldsRT L T w d k ts x j) ↔ w.fieldsFrom j ts y = true)
   | [], _, _, _, _, _, _ => by simp [fieldsRT, Written.fieldsFrom, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨v, vs, hd, hv, hvs⟩ => by
     have hj : vals[j]? = some v := by
@@ -333,32 +344,33 @@ theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : Term (.
     rw [fieldBoundT_iff w j t _ y (hsel ▸ hv), fieldsRT_iff w d k ts x vals hx (j + 1) ys (hj1 ▸ hvs)]
 
 theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term (.dt d)) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelStructureFreeAlts L d k vs y (x.denote M) →
-    (Holds M (altsRT L w d k vs x) ↔ w.alts vs y = true)
+    (y : (Ty.semAltsWith Dsl.base T vs).1) → RelStructureFreeAlts L d k vs y (x.denote M) →
+    (Holds M (altsRT L T w d k vs x) ↔ w.alts vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, ⟨_, fs⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
     have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
     simp only [altsRT, Written.alts, holds_iteT, hc]
-    exact fieldsRT_iff w d k _ x vals hv 0 _ (by simpa using (RelWithFields_iff _ _ _ _ _ _).1 hr)
+    exact fieldsRT_iff w d k _ x vals hv 0 _ hr
   | k, ⟨_, fs⟩ :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
     have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact altsRT_iff w d (k + 1) vs x y hr
 
-theorem dataT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelStructureFree L t y (x.denote M) →
-    (Holds M (dataT L w t x) ↔ w.data t y = true)
-  | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
+theorem dataT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0 T) → RelStructureFree L t y (x.denote M) →
+    (Holds M (dataT L T w t x) ↔ w.data t y = true)
+  | .adt i a, x, y, h => by
+    obtain ⟨d, k, hf, hr⟩ := (RelWith_adt L).1 h
     simp only [dataT, hf, Written.data]
     have e := Layout.dtOf_eq hf
     subst e
-    exact altsRT_iff w _ 0 vs x y hr
+    exact altsRT_iff w _ 0 _ x (Adt.toAlts y) hr
   | .tuple _, x, y, h | .list _, x, y, h | .bag _, x, y, h | .table .., x, y, h | .int, x, y, h | .str, x, y, h
   | .point _, x, y, h | .span, x, y, h | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h
   | .param _, x, y, h => capT_iff w.maxItems _ x y h
 
-theorem instancesOf_all {d e : Ty} (m : MachineV T d e) (tbl : m.table.den0)
-    (Q : m.key.den0 → m.state.den0 → Bool) :
+theorem instancesOf_all {d e : Ty} (m : MachineV T d e) (tbl : m.table.den0 T)
+    (Q : m.key.den0 T → m.state.den0 T → Bool) :
     (instancesOf m tbl).length = tbl.1.length ∧
       ((instancesOf m tbl).all (fun i => Q i.key i.state) = true ↔ ∀ e ∈ tbl.1, Q e.1 e.2 = true) := by
   have hp := List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE m)
@@ -379,7 +391,7 @@ theorem instancesT_iff (w : Written) {v : ServiceV T} : (ms : List (MachineV T v
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
     subst hi
     have hD : RelStructureFree L (.table m.key m.state) tbl (x.denote M) := relV_up _ m.table_isStructureFree tbl _ hrel
-    obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := hD
+    obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := (RelWith_table L).1 hD
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den (L.dtOf (.table m.key m.state)) dt [L.sort m.key, L.sort m.state] x sv hv hw
@@ -396,18 +408,18 @@ theorem instancesT_iff (w : Written) {v : ServiceV T} : (ms : List (MachineV T v
     exact and_congr_left fun _ => and_congr_right fun _ => ⟨fun h e he => h e (hp.mem_iff.2 he),
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
-theorem boundsT_iff {v : ServiceV T} {data : Term (L.sort v.data)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.data.den0} {sms : Step.Machines v.machines}
+theorem boundsT_iff {v : ServiceV T} {data : Term (L.sort v.data)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.data.den0 T} {sms : Step.Machines v.machines}
     (hr : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree r) (data.denote M)) (hm : MachinesRel M L v.machines tables sms) :
     Holds M (boundsT L data tables) ↔ (L.written.data v.data r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, dataT_iff _ _ _ _ (relV_up _ v.data_isStructureFree r _ hr),
     instancesT_iff _ _ _ _ hm]
 
-theorem boundsT_state {v : ServiceV T} {shs : List (PendingShape T v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) :
+theorem boundsT_state {v : ServiceV T} {lf : LayoutFacts v} {S : SymState L v} {s : State v} (hS : StateRel M L lf S s) :
     Holds M (boundsT L S.data S.machines) ↔ L.written.state s = true :=
   boundsT_iff hS.data hS.machines
 
-theorem inputT_iff {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
-    {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
+theorem inputT_iff {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
+    {inp : SymInput L v lf n} {x : Input v} (h : inp.decode M L hc = some x) :
     Holds M (inputT L inp) ↔ L.written.input x = true := by
   cases inp with
   | command i sc si =>

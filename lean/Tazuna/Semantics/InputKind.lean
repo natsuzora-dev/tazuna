@@ -41,17 +41,17 @@ def InputKind.unsplit : InputKind → InputKind
 
 section
 
-def kindVariant (t : Ty) (x : t.den0) : Option String :=
-  if (variantsOf t).length ≥ 2 then variantOf t x else none
+def kindVariant (t : Ty) (x : t.den0 T) : Option String :=
+  if (variantsOf T t).length ≥ 2 then variantOf t x else none
 
-def kindVariants (t : Ty) : List (Option String) :=
-  if (variantsOf t).length ≥ 2 then variantsOf t else [none]
+def kindVariants (T : List TypeDecl) (t : Ty) : List (Option String) :=
+  if (variantsOf T t).length ≥ 2 then variantsOf T t else [none]
 
 /-- The kinds of a response to a request whose response is `result` and whose rejection is `rejection`: per constructor of
 the response, but no `Error` where the rejection is Never, which has no value, so no such response can come. -/
-def responseKindVariants (result : Ty) (rejection : Option Ty) : List (Option String) :=
-  if rejection == some Ty.never then (kindVariants (responseTy result rejection)).filter (· != some "Error")
-  else kindVariants (responseTy result rejection)
+def responseKindVariants (T : List TypeDecl) (result : Ty) (rejection : Option Ty) : List (Option String) :=
+  if rejection == some Ty.never then (kindVariants T (responseTy result rejection)).filter (· != some "Error")
+  else kindVariants T (responseTy result rejection)
 
 variable (v : ServiceV T)
 
@@ -70,11 +70,11 @@ constructor of its payload; a response to each external command or query some re
 response that has a value; each declared topic's events a subscription takes, per constructor; a clock line; and a timer line
 per machine with a timer. -/
 def inputKinds : List InputKind :=
-  (v.commands.flatMap fun x => (kindVariants x.payload).map (.command x.name)) ++
-  (v.queries.flatMap fun q => (kindVariants q.payload).map (.query q.name)) ++
+  (v.commands.flatMap fun x => (kindVariants T x.payload).map (.command x.name)) ++
+  (v.queries.flatMap fun q => (kindVariants T q.payload).map (.query q.name)) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
-    (responseKindVariants sh.result sh.rejection).map (.response sh.external sh.name)) ++
-  (v.subscriptions.flatMap fun sb => (kindVariants sb.event).map (.event sb.declaredBy sb.name)) ++
+    (responseKindVariants T sh.result sh.rejection).map (.response sh.external sh.name)) ++
+  (v.subscriptions.flatMap fun sb => (kindVariants T sb.event).map (.event sb.declaredBy sb.name)) ++
   .clock :: v.timed.map fun j => .timer (v.machines.get j).name
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not

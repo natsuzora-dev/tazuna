@@ -27,30 +27,30 @@ def invariantTargets {v : ServiceV T} (rules : List (String × Term .bool)) (che
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 inductive SlotRole where
   | int | value
 deriving DecidableEq
 
-def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
+def SymInput.slots : SymInput L v lf n → List (Ty × SlotRole)
   | .command i .. => [(v.caller, .value), ((v.commands.get i).payload, .value)]
   | .query i .. => [(v.caller, .value), ((v.queries.get i).payload, .value)]
-  | .response k .. => [(.int, .int), (responseTy shs[k].result shs[k].rejection, .value)]
+  | .response k .. => [(.int, .int), (responseTy lf.shapes[k].result lf.shapes[k].rejection, .value)]
   | .unmatched t .. => [(.int, .int), (t, .value)]
   | .event i _ => [((v.subscriptions.get i).event, .value)]
   | .clock _ => [(.int, .int)]
   | .timer j _ => [((v.machines.get j).key, .value)]
 
-def SymInput.tys (inp : SymInput L v shs n) : List Ty := inp.slots.map (·.1)
+def SymInput.tys (inp : SymInput L v lf n) : List Ty := inp.slots.map (·.1)
 
-def SymInput.valueTys (inp : SymInput L v shs n) : List Ty := (inp.slots.filter (·.2 == .value)).map (·.1)
+def SymInput.valueTys (inp : SymInput L v lf n) : List Ty := (inp.slots.filter (·.2 == .value)).map (·.1)
 
-theorem SymInput.mem_tys_of_valueTys {inp : SymInput L v shs n} {t : Ty} (h : t ∈ inp.valueTys) : t ∈ inp.tys := by
+theorem SymInput.mem_tys_of_valueTys {inp : SymInput L v lf n} {t : Ty} (h : t ∈ inp.valueTys) : t ∈ inp.tys := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
   exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
-def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
+def SymInput.terms : SymInput L v lf n → List (Σ s, Term s)
   | .command _ caller payload | .query _ caller payload => [⟨_, caller⟩, ⟨_, payload⟩]
   | .response _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
   | .event _ value => [⟨_, value⟩]
@@ -64,11 +64,11 @@ def PickKind.all (v : ServiceV T) : List (PickKind v) :=
 theorem PickKind.mem_all {v : ServiceV T} (k : PickKind v) : k ∈ PickKind.all v := by
   cases k <;> simp [PickKind.all]
 
-def PickKind.inputs {L : Layout} {v : ServiceV T} (shs : List (PendingShape T v.event)) (n : Nat) (responses : Bool) :
-    PickKind v → List (Nat → SymInput L v shs n)
+def PickKind.inputs {L : Layout} {v : ServiceV T} (lf : LayoutFacts v) (n : Nat) (responses : Bool) :
+    PickKind v → List (Nat → SymInput L v lf n)
   | .command i => [fun b => .command i (.var b) (.var (b + 1))]
   | .query i => [fun b => .query i (.var b) (.var (b + 1))]
-  | .response => if responses then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
+  | .response => if responses then (List.finRange lf.shapes.length).flatMap fun k => (List.finRange n).map fun j =>
       fun b => .response k j (.var b) (.var (b + 1)) else []
   | .event i => [fun b => .event i (.var b)]
   | .clock => [fun b => .clock (.var b)]
@@ -78,21 +78,21 @@ def PickKind.writes {v : ServiceV T} : PickKind v → Bool
   | .query _ => false
   | .command _ | .response | .event _ | .clock | .timer _ => true
 
-def stepInputs (v : ServiceV T) (shs : List (PendingShape T v.event)) (n b : Nat) : List (SymInput L v shs n) :=
-  ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs shs n true).map (· b)
+def stepInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput L v lf n) :=
+  ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs lf n true).map (· b)
 
-theorem mem_stepInputs {v : ServiceV T} {shs : List (PendingShape T v.event)} {n b : Nat} {inp : SymInput L v shs n} :
-    inp ∈ stepInputs v shs n b ↔
+theorem mem_stepInputs {v : ServiceV T} {lf : LayoutFacts v} {n b : Nat} {inp : SymInput L v lf n} :
+    inp ∈ stepInputs v lf n b ↔
       (((∃ i, i ∈ List.finRange v.commands.length ∧ .command i (.var b) (.var (b + 1)) = inp) ∨
-          ∃ k, k ∈ List.finRange shs.length ∧ ∃ j, j ∈ List.finRange n ∧ .response k j (.var b) (.var (b + 1)) = inp) ∨
+          ∃ k, k ∈ List.finRange lf.shapes.length ∧ ∃ j, j ∈ List.finRange n ∧ .response k j (.var b) (.var (b + 1)) = inp) ∨
         ∃ i, i ∈ List.finRange v.subscriptions.length ∧ .event i (.var b) = inp) ∨
         inp = .clock (.var b) ∨ ∃ j, j ∈ v.timed ∧ .timer j (.var b) = inp := by
-  have mem (k : PickKind v) (f : Nat → SymInput L v shs n) (hw : k.writes = true) (hf : f ∈ k.inputs shs n true) :
-      f b ∈ stepInputs v shs n b :=
+  have mem (k : PickKind v) (f : Nat → SymInput L v lf n) (hw : k.writes = true) (hf : f ∈ k.inputs lf n true) :
+      f b ∈ stepInputs v lf n b :=
     List.mem_flatMap.2 ⟨k, List.mem_filter.2 ⟨k.mem_all, hw⟩, List.mem_map.2 ⟨f, hf, rfl⟩⟩
   constructor
   · intro h
-    obtain ⟨k, hk, f, hf, rfl⟩ : ∃ k ∈ (PickKind.all v).filter PickKind.writes, ∃ f ∈ k.inputs shs n true, f b = inp := by
+    obtain ⟨k, hk, f, hf, rfl⟩ : ∃ k ∈ (PickKind.all v).filter PickKind.writes, ∃ f ∈ k.inputs lf n true, f b = inp := by
       simpa [stepInputs] using h
     cases k <;> simp [PickKind.inputs, PickKind.writes, ServiceV.timed] at hf hk ⊢
     · subst hf; exact .inl (.inl (.inl ⟨_, rfl⟩))
@@ -108,31 +108,31 @@ theorem mem_stepInputs {v : ServiceV T} {shs : List (PendingShape T v.event)} {n
     · exact mem .clock (fun b => .clock (.var b)) rfl (List.mem_singleton_self _)
     · exact mem (.timer j) (fun b => .timer j (.var b)) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
 
-def SymInput.atFirst : SymInput L v shs n → Bool
+def SymInput.atFirst : SymInput L v lf n → Bool
   | .response _ j _ _ => j.1 == 0
   | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
 
 /-- The steps prove asks about: one per input, a response's at the first pending slot. -/
-def proveInputs (v : ServiceV T) (shs : List (PendingShape T v.event)) (n b : Nat) : List (SymInput L v shs n) :=
-  (stepInputs v shs n b).filter (·.atFirst)
+def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput L v lf n) :=
+  (stepInputs v lf n b).filter (·.atFirst)
 
-theorem proveInputs_sub {v : ServiceV T} {shs : List (PendingShape T v.event)} {n b : Nat} {inp : SymInput L v shs n}
-    (h : inp ∈ proveInputs v shs n b) : inp ∈ stepInputs v shs n b :=
+theorem proveInputs_sub {v : ServiceV T} {lf : LayoutFacts v} {n b : Nat} {inp : SymInput L v lf n}
+    (h : inp ∈ proveInputs v lf n b) : inp ∈ stepInputs v lf n b :=
   (List.mem_filter.1 h).1
 
 end
 
-def StepOut.reached {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
+def StepOut.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} : StepOut L v lf k → Term .bool
   | .command o => o.admittedAnd (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))
   | .response o => o.holds
   | .clock o => o.taken
   | _ => tt
 
-abbrev AdmitOut.ensuresBroken {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {rej : Ty} (a : AdmitOut)
-    (d : DecideOut L v shs rej) (rule : String) : Term .bool :=
+abbrev AdmitOut.ensuresBroken {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (a : AdmitOut)
+    (d : DecideOut L v lf rej) (rule : String) : Term .bool :=
   a.admittedAnd (andT d.ok (brokenT rule d.ensures))
 
-def StepOut.finish? {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {k : StepKind} : StepOut L v shs k → Option (FinishOut L v shs)
+def StepOut.finish? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} : StepOut L v lf k → Option (FinishOut L v lf)
   | .command o => some o.finish
   | .response o => some o.finish
   | .event o => some o
@@ -143,12 +143,12 @@ def machineChecks {v : ServiceV T} (name : String) (checks : PerMachine (fun _ =
     List InstanceChecks :=
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
-def FinishOut.broken {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} (fo : FinishOut L v shs) (mach : Option String) (rule : String) : Term .bool :=
+def FinishOut.broken {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : FinishOut L v lf) (mach : Option String) (rule : String) : Term .bool :=
   match mach with
   | none => brokenT rule fo.invariants
   | some m => instBrokenT rule (machineChecks m fo.checks)
 
-def StepOut.invTargets {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {k : StepKind} (o : StepOut L v shs k) : List FaultTarget :=
+def StepOut.invTargets {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
   | none => []
@@ -156,11 +156,11 @@ def StepOut.invTargets {L : Layout} {v : ServiceV T} {shs : List (PendingShape T
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-def OwnKindOut.targets {L : Layout} {shs : List (PendingShape T v.event)} : OwnKindOut L v shs → List FaultTarget
+def OwnKindOut.targets {L : Layout} {lf : LayoutFacts v} : OwnKindOut L v lf → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.ownRequest name]
   | .query name _ => [.ownRequest name]
 
-def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape T v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
+def OwnKindOut.breaks {L : Layout} {lf : LayoutFacts v} : OwnKindOut L v lf → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
     if name = c then andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures))
     else .bool false
@@ -168,19 +168,19 @@ def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape T v.event)} : OwnKi
   | .query name o, .ownRequest c => if name = c then o.inadmissible else .bool false
   | _, _ => .bool false
 
-def SettleOut.targets {L : Layout} {shs : List (PendingShape T v.event)} (o : SettleOut L v shs) : List FaultTarget :=
+def SettleOut.targets {L : Layout} {lf : LayoutFacts v} (o : SettleOut L v lf) : List FaultTarget :=
   o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
-def SettleOut.breaks {L : Layout} {shs : List (PendingShape T v.event)} (o : SettleOut L v shs) : FaultTarget → Term .bool
+def SettleOut.breaks {L : Layout} {lf : LayoutFacts v} (o : SettleOut L v lf) : FaultTarget → Term .bool
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
 
-def StepOut.topTargets {L : Layout} {shs : List (PendingShape T v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : List FaultTarget :=
+def StepOut.topTargets {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) (cmd : Option String) : List FaultTarget :=
   match o, cmd with
   | .command co, some c => (ruleNames co.decided.ensures).map (.ensures c)
   | _, _ => []
 
-def StepOut.topBreaks {L : Layout} {shs : List (PendingShape T v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → List (Term .bool)
+def StepOut.topBreaks {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) (cmd : Option String) : FaultTarget → List (Term .bool)
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
         [co.ensuresBroken co.decided rule]
@@ -188,12 +188,12 @@ def StepOut.topBreaks {L : Layout} {shs : List (PendingShape T v.event)} {k : St
     | _ => []
   | _ => []
 
-def StepOut.targets {L : Layout} {shs : List (PendingShape T v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : List FaultTarget :=
+def StepOut.targets {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) (cmd : Option String) : List FaultTarget :=
   o.invTargets ++ o.topTargets cmd ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
 
-def StepOut.breaks {L : Layout} {shs : List (PendingShape T v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → Term .bool
+def StepOut.breaks {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) (cmd : Option String) : FaultTarget → Term .bool
   | .invariant mach rule => match o.finish? with
     | some fo => andT o.reached (andT (.not fo.settle.faultT) (fo.broken mach rule))
     | none => .bool false
@@ -203,7 +203,7 @@ def StepOut.breaks {L : Layout} {shs : List (PendingShape T v.event)} {k : StepK
 
 end
 
-def SymInput.command? {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} : SymInput L v shs n → Option String
+def SymInput.command? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n → Option String
   | .command i .. => some (v.commands.get i).name
   | _ => none
 
@@ -219,29 +219,29 @@ def TypedScript.script (q : TypedScript) : Script :=
 
 def TypedScript.contextScript (q : TypedScript) : Script := { q.script with asserts := q.context }
 
-structure Question (L : Layout) (v : ServiceV T) (shs : List (PendingShape T v.event)) (n : Nat) where
-  input : SymInput L v shs n
+structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+  input : SymInput L v lf n
   target : Option FaultTarget
   ask : TypedScript
   goalFalse : Bool
 
-abbrev Question.script {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} (q : Question L v shs n) : Script :=
+abbrev Question.script {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) : Script :=
   q.ask.script
 
-def stateTys (v : ServiceV T) (shs : List (PendingShape T v.event)) : List Ty :=
-  StateField.all.map (StateField.ty v shs) ++ v.machines.map (·.table)
+def stateTys (v : ServiceV T) : List Ty :=
+  StateField.all.map (StateField.ty v) ++ v.machines.map (·.table)
 
-def stateWidth (v : ServiceV T) : Nat := (stateTys v (shapes v)).length
+def stateWidth (v : ServiceV T) : Nat := (stateTys v).length
 
 theorem stateWidth_eq (v : ServiceV T) : stateWidth v = StateField.all.length + v.machines.length := by
   simp [stateWidth, stateTys]
 
-def lacksType (t : Ty) : EncodeGap :=
-  if !t.embeddable then .unencodable (.unsortable t) else .layout (.type t)
+def lacksType (T : List TypeDecl) (t : Ty) : EncodeGap :=
+  if !t.embeddable T then .unencodable (.unsortable t) else .layout (.type t)
 
-def lacksTypes (ts : List Ty) : EncodeGap :=
-  match ts.find? fun t => !t.embeddable with
-  | some t => lacksType t
+def lacksTypes (T : List TypeDecl) (ts : List Ty) : EncodeGap :=
+  match ts.find? fun t => !t.embeddable T with
+  | some t => lacksType T t
   | none => .layout (.type (.tuple ts))
 
 structure StateContext where
@@ -252,34 +252,38 @@ structure StateContext where
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)) : (namesStateT L S).isSome = true := by
+theorem namesStateT_isSome (lf : LayoutFacts v) (coded : StateCoded L v) (S : SymState L v) :
+    (namesStateT L S).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
-  obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
-    (atomsT_isSome (W := .names S.fresh) v.data (coded.has _ (by simp [stepTys])) her nofun S.data)
+  obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .names S.fresh) v.data
+    (lf.has_state data_mem_stateTys (coded.has _ (by simp [stepTys]))) her nofun S.data)
   obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .names S.fresh) v.machines
-    (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1, nofun⟩) S.machines)
+    (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (coded.has _ (table_mem_stepTys hm)), (hms m hm).1, nofun⟩)
+    S.machines)
   simp [namesStateT, h1, h2]
 
-def stateContext (coded : StateCoded L v) : StateContext :=
-  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
-  ⟨(S.wf L).get (wf_isSome coded S),
-    (pendingBelowT L (shapes v) S.pending S.nextId).toOption.get (pendingBelowT_isSome coded _ _),
-    (namesStateT L S).get (namesStateT_isSome coded S)⟩
+def stateContext (lf : LayoutFacts v) (coded : StateCoded L v) : StateContext :=
+  let S : SymState L v := SymState.vars (L := L) 0
+  ⟨(S.wfIn L lf.table).get (by rw [SymState.wfIn_eq L lf.table_eq]; exact wf_isSome lf coded S),
+    (pendingBelowTIn L lf.table S.pending S.nextId).toOption.get
+      (by rw [pendingBelowTIn_eq L lf.table_eq]; exact pendingBelowT_isSome coded _ _),
+    (namesStateT L S).get (namesStateT_isSome lf coded S)⟩
 
-theorem stateContext_ok (coded : StateCoded L v) :
-    (SymState.vars (L := L) 0 : SymState L v (shapes v)).wf L = some (stateContext coded).wf ∧
-      pendingBelowT L (shapes v) (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending (SymState.vars (L := L) (v := v) (shs := shapes v) 0).nextId =
-        .ok (stateContext coded).below ∧
-      namesStateT L (SymState.vars (L := L) 0 : SymState L v (shapes v)) = some (stateContext coded).names := by
+theorem stateContext_ok {lf : LayoutFacts v} (coded : StateCoded L v) :
+    (SymState.vars (L := L) 0 : SymState L v).wf L = some (stateContext lf coded).wf ∧
+      pendingBelowT L v (SymState.vars (L := L) (v := v) 0).pending (SymState.vars (L := L) (v := v) 0).nextId =
+        .ok (stateContext lf coded).below ∧
+      namesStateT L (SymState.vars (L := L) 0 : SymState L v) = some (stateContext lf coded).names := by
+  rw [← SymState.wfIn_eq L lf.table_eq, ← pendingBelowTIn_eq L lf.table_eq]
   refine ⟨by simp [stateContext], ?_, by simp [stateContext]⟩
   have get : ∀ (x : Except EncodeGap (Term .bool)) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
     | .ok _, _ => rfl
   exact get _ _
 
-theorem stateContext_holds {M : SolverModel} {P : List (AnySite T)}
+theorem stateContext_holds {M : SolverModel} {P : List (AnySite T)} {lf : LayoutFacts v}
     (chk : Checked P v) (coded : StateCoded L v) {s : State v}
-    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) (hsupp : Step.StateBelowCounter s) :
-    Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
+    (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s) (hsupp : Step.StateBelowCounter s) :
+    Holds M (stateContext lf coded).wf ∧ Holds M (stateContext lf coded).below ∧ Holds M (stateContext lf coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
   exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 s.pending_lt,
@@ -288,43 +292,43 @@ theorem stateContext_holds {M : SolverModel} {P : List (AnySite T)}
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
 
-structure StepAsk (v : ServiceV T) (k : StepKind) where
-  t : EncodedStep L v k
+structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
+  t : EncodedStep L v lf k
   side : Term .bool
   held : Term .bool
   base : TypedScript
 
 /-- `stepAsk` with the step's parts `parts` (`encodeStepWith`). -/
-def stepAskWith (parts : StepParts L v) (coded : StateCoded L v)
-    (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (StepAsk L v inp.stepKind) := do
-  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
+def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L v)
+    (inp : SymInput L v lf senv.nT) : Except EncodeGap (StepAsk L v lf inp.stepKind) := do
+  let S : SymState L v := SymState.vars (L := L) 0
   let t ← encodeStepWith L P v senv parts S inp
-  let ctx := stateContext coded
-  let iwf ← need (lacksTypes inp.valueTys) (inp.wf L)
+  let ctx := stateContext lf coded
+  let iwf ← need (lacksTypes T inp.valueTys) (inp.wf L)
   let shape ← shapesT L senv.tys.data v.machines senv.tys.keys S.machines S.data
   let (rules, ci) ← encodeInvariants L senv.tys.data t.service.invariants S.data
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.data S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
-  let tys := stateTys v (shapes v) ++ inp.tys
-  let vars ← tys.mapM fun ty => need (lacks ty) (L.sort? ty)
+  let tys := stateTys v ++ inp.tys
+  let vars ← tys.mapM fun ty => need (lacks lf.table ty) (L.sort? ty)
   pure ⟨t, side, held, ⟨senv.datatypes, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
     asking [boundsT L S.data S.machines, inputT L inp], []⟩⟩
 
-def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap
-    (StepAsk L v inp.stepKind) :=
+def stepAsk (coded : StateCoded L v) (inp : SymInput L v lf senv.nT) : Except EncodeGap
+    (StepAsk L v lf inp.stepKind) :=
   stepAskWith L P v senv (stepParts L P v senv) coded inp
 
 variable {L} in
-def StepAsk.script {w : ServiceV T} {k : StepKind} (a : StepAsk L w k) (asserts : List (Term .bool)) : TypedScript :=
+def StepAsk.script {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) (asserts : List (Term .bool)) : TypedScript :=
   { a.base with asserts }
 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
   {coded : StateCoded L v}
 
 theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
@@ -337,28 +341,28 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
     cases pure_ok.1 h
     simp [need_ok.1 hx, mapM_need hys]
 
-structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
-    (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
+structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
+    (coded : StateCoded L v) (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) : Prop where
   step : encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok a.t
-  tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
-  dts : L.datatypes? = some a.base.datatypes
+  tys : a.base.tys = stateTys v ++ inp.tys
+  dts : L.datatypes? (layoutTable v) = some a.base.datatypes
   vars : a.base.tys.mapM L.sort? = some a.base.vars
   context : ∃ iwf shape, inp.wf L = some iwf ∧
-    shapesT L senv.tys.data v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
-      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data = .ok shape ∧
-    a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
-      (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
+    shapesT L senv.tys.data v.machines senv.tys.keys (SymState.vars (L := L) (v := v) 0).machines
+      (SymState.vars (L := L) (v := v) 0).data = .ok shape ∧
+    a.base.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below,
+      (stateContext lf coded).names, a.t.out.case, shape] ++
+      asking [boundsT L (SymState.vars (L := L) (v := v) 0).data (SymState.vars (L := L) (v := v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
-    encodeInvariants L senv.tys.data a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data =
+    encodeInvariants L senv.tys.data a.t.service.invariants (SymState.vars (L := L) (v := v) 0).data =
       .ok (rules, ci) ∧
-    encodeInstChecks L v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data
-      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now = .ok (checks, ck) ∧
+    encodeInstChecks L v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines (SymState.vars (L := L) (v := v) 0).data
+      (SymState.vars (L := L) (v := v) 0).now = .ok (checks, ck) ∧
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
-theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
-    (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v senv coded inp a := by
+theorem stepAsk_ok {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
+    (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v lf senv coded inp a := by
   simp only [stepAsk, stepAskWith] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
@@ -373,24 +377,24 @@ theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
 
 variable {L} in
-def StepAsk.bound {w : ServiceV T} {k : StepKind} (a : StepAsk L w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
+def StepAsk.bound {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
 
 variable {L} in
-def StepAsk.ask {w : ServiceV T} {k : StepKind} (a : StepAsk L w k) (goal : Term .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
+def StepAsk.ask {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) (goal : Term .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
-def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
-    Except EncodeGap (List FaultTarget × List (Question L v (shapes v) senv.nT)) := do
+def questions (coded : StateCoded L v) (inp : SymInput L v lf senv.nT) :
+    Except EncodeGap (List FaultTarget × List (Question L v lf senv.nT)) := do
   let a ← stepAsk L P v senv coded inp
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).isFalse⟩)
 
-theorem questions_goalFalse {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
+theorem questions_goalFalse {coded : StateCoded L v} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.goalFalse = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -404,8 +408,8 @@ theorem questions_goalFalse {coded : StateCoded L v} {inp : SymInput L v (shapes
     simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
     exact .inr (by simp)
 
-theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
-    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
+theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
+    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? (layoutTable v) = some q.ask.datatypes := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -415,8 +419,8 @@ theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) se
   · exact (stepAsk_ok ha).dts
   · exact (stepAsk_ok ha).dts
 
-theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
+theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -427,9 +431,8 @@ theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v (shapes v) s
   · exact (stepAsk_ok ha).vars
   · exact (stepAsk_ok ha).vars
 
-theorem questions_tys {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
-    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v
-    (shapes v) ++ inp.tys := by
+theorem questions_tys {coded : StateCoded L v} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
+    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq

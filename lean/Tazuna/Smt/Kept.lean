@@ -10,26 +10,26 @@ open Tazuna.Ir
 section
 variable (L : Layout)
 
-theorem isStructureFrees_cons {t : Ty} {ts : List Ty} (h : Ty.isStructureFrees (t :: ts) = true) : t.isStructureFree = true ∧ Ty.isStructureFrees ts = true :=
-  by simpa [Ty.isStructureFrees] using h
+theorem isStructureFrees_cons {t : Ty} {ts : List Ty} (h : Ty.isStructureFrees T (t :: ts) = true) : t.isStructureFree T = true ∧ Ty.isStructureFrees T ts = true :=
+  by simpa using h
 
-theorem holdsFns_cons {t : Ty} {ts : List Ty} (h : Ty.holdsFns (t :: ts) = false) :
-    t.holdsFn = false ∧ Ty.holdsFns ts = false := by
-  simpa [Ty.holdsFns] using h
+theorem holdsFns_cons {t : Ty} {ts : List Ty} (h : Ty.holdsFns T (t :: ts) = false) :
+    t.holdsFn T = false ∧ Ty.holdsFns T ts = false := by
+  simpa using h
 
-theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t ∈ Γ, t.isFn = false
+theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns T Γ = false → ∀ t ∈ Γ, t.isFn = false
   | [], _ => by simp
   | t :: Γ, h => by
     intro u hu
     rcases List.mem_cons.1 hu with rfl | hu
-    · cases u <;> simp_all [Ty.holdsFns, Ty.holdsFn, Ty.isFn]
+    · cases u <;> simp_all [Ty.isFn]
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
 
-def envCodes : (Γ : List Ty) → Ty.isStructureFrees Γ = true → Ty.holdsFns Γ = false → Ty.dens T Γ → Except EncodeGap (Codes L Γ)
+def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → Ty.dens T Γ → Except EncodeGap (Codes L Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
-    let y ← need (lacks t) (embedT L t x)
+    let y ← need (lacks T t) (embedT L t x)
     pure (Code.ofSorted t y (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1),
       ← envCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs)
 
@@ -45,7 +45,7 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
+theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees T (t :: Γ) = true} {hf : Ty.holdsFns T (t :: Γ) = false}
     {x : t.den T} {xs : Ty.dens T Γ} {c : Code L t} {cs : Codes L Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
     ∃ y, embedT L t x = some y ∧ Code.ofSorted? t y = some c ∧
       envCodes L Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs = .ok cs := by
@@ -54,7 +54,7 @@ theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees (t :: Γ
   cases pure_ok.1 h
   exact ⟨w, need_ok.1 hw, Code.ofSorted?_some, hcs⟩
 
-theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens T Γ) →
+theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) → (hf : Ty.holdsFns T Γ = false) → (ρ : Ty.dens T Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
   | [], _, _, (), (), _ => trivial
   | _ :: Γ, _, _, (x, xs), (_, cs), h => by
@@ -68,7 +68,7 @@ section
 variable (L : Layout)
 
 variable {L} in
-def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isStructureFrees Γ = true → Ty.holdsFns Γ = false → Term (.dt d) → Nat → Codes L Γ
+def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → Term (.dt d) → Nat → Codes L Γ
   | [], _, _, _, _ => ()
   | t :: Γ, hd, hf, x, i => (Code.ofSorted t (.sel d 0 i x) (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1),
     tupleCodes d Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
@@ -78,8 +78,8 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) →
-    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens T Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
+theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) →
+    (hf : Ty.holdsFns T Γ = false) → (pre vals : List Val) → (ρ : Ty.dens T Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
     RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by

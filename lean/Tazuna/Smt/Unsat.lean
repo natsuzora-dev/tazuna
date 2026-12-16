@@ -9,31 +9,31 @@ variable {T : List Ir.TypeDecl}
 
 open Tazuna.Ir
 
-def RequestSorted (L : Layout) (e : Ty) (w : Val) : Prop :=
+def RequestSorted (L : Layout) (T : List TypeDecl) (e : Ty) (w : Val) : Prop :=
   ∃ d n k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ w = .ctor d k vals ∧
-    ((∃ fs, (L.requestFields e)[k]? = some fs ∧ SortedVs L fs vals) ∨ (L.requestFields e = [] ∧ k = 0 ∧ vals = []))
+    ((∃ fs, (L.requestFields e)[k]? = some fs ∧ SortedVs L T fs vals) ∨ (L.requestFields e = [] ∧ k = 0 ∧ vals = []))
 
-def VarSorted (L : Layout) : Ty → Val → Prop
-  | .dsl .request [e], w => RequestSorted L e w
-  | t, w => Sorted L t w
+def VarSorted (L : Layout) (T : List TypeDecl) : Ty → Val → Prop
+  | .dsl .request [e], w => RequestSorted L T e w
+  | t, w => Sorted L T t w
 
-theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L t w) : VarSorted L t w := by
+theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L T t w) : VarSorted L T t w := by
   unfold VarSorted
   split
   · simp [Sorted] at h
   · exact h
 
-def LayoutSorted (L : Layout) (tys : List Ty) (M : SolverModel) : Prop :=
-  ∀ dts vars, L.datatypes? = some dts → tys.mapM L.sort? = some vars → WellSorted dts vars M
+def LayoutSorted (L : Layout) (T : List TypeDecl) (tys : List Ty) (M : SolverModel) : Prop :=
+  ∀ dts vars, L.datatypes? T = some dts → tys.mapM L.sort? = some vars → WellSorted dts vars M
 
-def SortsInhabited (L : Layout) (tys : List Ty) : Prop :=
-  ∃ M : SolverModel, (∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) ∧ LayoutSorted L tys M
+def SortsInhabited (L : Layout) (T : List TypeDecl) (tys : List Ty) : Prop :=
+  ∃ M : SolverModel, (∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) ∧ LayoutSorted L T tys M
 
-def VarsSorted (L : Layout) (q : TypedScript) (M : SolverModel) : Prop :=
-  ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)
+def VarsSorted (L : Layout) (T : List TypeDecl) (q : TypedScript) (M : SolverModel) : Prop :=
+  ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)
 
-def AbstractSorted (L : Layout) (q : TypedScript) (M : SolverModel) : Prop :=
-  ∃ M₀ c, VarsSorted L q M₀ ∧
+def AbstractSorted (L : Layout) (T : List TypeDecl) (q : TypedScript) (M : SolverModel) : Prop :=
+  ∃ M₀ c, VarsSorted L T q M₀ ∧
     (∀ n σ, q.script.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.script.datatypes c σ (M₀.vars n)) ∧
     ∀ n, q.script.vars.length ≤ n → ∃ i, M.vars n = .int i
 
@@ -47,10 +47,10 @@ theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a] using hh)⟩
 
-structure Unsat (L : Layout) (q : TypedScript) : Prop where
-  sorts : SortsInhabited L q.tys
-  answered : NoModel q.script (VarsSorted L q) ∨
-    ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbstractSorted L q)
+structure Unsat (L : Layout) (T : List TypeDecl) (q : TypedScript) : Prop where
+  sorts : SortsInhabited L T q.tys
+  answered : NoModel q.script (VarsSorted L T q) ∨
+    ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbstractSorted L T q)
 
 theorem TypedScript.script_split (q : TypedScript) :
     q.script = { q.contextScript with asserts := q.contextScript.asserts ++ q.asserts } := rfl
@@ -66,8 +66,8 @@ theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : 
   rw [TypedScript.script_split]
   exact Tazuna.Smt.abs_text h
 
-theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : SolverModel)
-    (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
+theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : SolverModel)
+    (hM : ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
     ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   refine Classical.byContradiction fun hno => ?_
   have hall : ∀ a ∈ q.script.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
@@ -78,9 +78,9 @@ theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : Solver
     obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
-theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L q) {tys : List Ty} (ht : q.tys = tys)
-    (hd : L.datatypes? = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
-    (hM : ∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) (hS : LayoutSorted L tys M) :
+theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)
+    (hd : L.datatypes? T = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
+    (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) :
     ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   subst ht; exact h.noModel M hM (hS _ _ hd hv)
 

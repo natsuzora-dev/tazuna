@@ -65,59 +65,25 @@ def Ty.ofPick {a : Ty} : Except PickFailure (a.den T) → (Ty.result a .pickErro
   | .error .empty => Ty.error (e := .pickError) (.inl ())
   | .error .tie => Ty.error (e := .pickError) (.inr (.inl ()))
 
-mutual
-theorem Ty.isStructureFree_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
-    (t : Ty) → t.isStructureFree = true → (t.inst args).isStructureFree = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .param k, _ => by
-    simp only [Ty.inst]
-    cases e : args[k]? with
-    | none => rfl
-    | some u => exact h u (List.mem_of_getElem? e)
-  | .list t, ht | .bag t, ht => by simp only [Ty.isStructureFree] at ht ⊢; exact Ty.isStructureFree_inst h t ht
-  | .tuple ts, ht => by simp only [Ty.isStructureFree] at ht ⊢; exact Ty.isStructureFrees_inst h ts ht
-  | .fn ps r, ht => by
-    simp only [Ty.isStructureFree, Ty.inst, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFrees_inst h ps ht.1, Ty.isStructureFree_inst h r ht.2⟩
-  | .adt _ _ vs, ht => by simp only [Ty.isStructureFree] at ht ⊢; exact Ty.isStructureFreess_inst h vs ht
-  | .table k v, ht => by
-    simp only [Ty.isStructureFree, Ty.inst, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFree_inst h k ht.1, Ty.isStructureFree_inst h v ht.2⟩
-  | .dsl _ _, ht => by simpa [Ty.isStructureFree, Ty.inst] using ht
-theorem Ty.isStructureFrees_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
-    (ts : List Ty) → Ty.isStructureFrees ts = true → Ty.isStructureFrees (Ty.insts args ts) = true
-  | [], _ => rfl
-  | t :: ts, ht => by
-    simp only [Ty.isStructureFrees, Ty.insts, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFree_inst h t ht.1, Ty.isStructureFrees_inst h ts ht.2⟩
-theorem Ty.isStructureFreess_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
-    (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → Ty.isStructureFreess (Ty.instss args vs) = true
-  | [], _ => rfl
-  | ⟨_, ts⟩ :: vs, ht => by
-    simp only [Ty.isStructureFreess, Ty.instss, Bool.and_eq_true] at ht ⊢
-    exact ⟨Ty.isStructureFreeFields_inst h ts ht.1, Ty.isStructureFreess_inst h vs ht.2⟩
-theorem Ty.isStructureFreeFields_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
-    (ts : List (Field Ty)) → Ty.isStructureFreeFields ts = true → Ty.isStructureFreeFields (Ty.instFields args ts) = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: ts, ht => by
-    simp only [Ty.isStructureFreeFields, Ty.instFields, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFree_inst h t ht.1, Ty.isStructureFreeFields_inst h ts ht.2⟩
-end
 
-theorem Prim.structureFreeOf {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.sig.structureFreeArgs = true) :
-    ∀ t ∈ args, t.isStructureFree = true := by
+theorem Prim.structureFreeOf {p : Prim} {args : List Ty} (h : p.ok T args = true) (hp : p.sig.structureFreeArgs = true) :
+    ∀ t ∈ args, t.isStructureFree T = true := by
   exact (Prim.ok_iff.1 h).2.2 hp
 
-theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k : Fin p.sig.tvars.length}
+theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok T args = true) {k : Fin p.sig.tvars.length}
     {ks : List (Fin p.sig.tvars.length)} (hp : p.sig.needsEq = k :: ks) :
-    ((Ty.param k.val).inst args).comparable = true := by
+    ((Ty.param k.val).inst args).comparable T = true := by
   obtain ⟨hl, hc, -⟩ := Prim.ok_iff.1 h
   have hk : k.val < args.length := by have := k.isLt; omega
   simpa [Ty.inst, List.getElem?_eq_getElem hk] using hc k (by simp [hp])
 
-abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) (t : Ty) (ht : t.isStructureFree = true := by rfl)
-    (x : (t.inst args).den T) : (t.inst args).den0 :=
-  Ty.down _ (Ty.isStructureFree_inst h t ht) x
+abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree T = true) (t : Ty) (ht : t.isStructureFree T = true := by rfl)
+    (x : (t.inst args).den T) : (t.inst args).den0 T :=
+  Ty.down _ ((Ty.isStructureFree_inst h t).trans ht) x
 
-abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) (k : Nat) (x : ((Ty.param k).inst args).den0) :
+abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree T = true) (k : Nat) (x : ((Ty.param k).inst args).den0 T) :
     ((Ty.param k).inst args).den T :=
-  Ty.up _ (Ty.isStructureFree_inst h (.param k) rfl) x
+  Ty.up _ ((Ty.isStructureFree_inst h (.param k)).trans rfl) x
 
 def Ty.toOption {t : Ty} : (Ty.option t).den T → Option (t.den T)
   | .inl (x, ()) => Option.some x
@@ -150,7 +116,7 @@ theorem resolve_topicsDeclared (services : List (ServiceDecl T)) (externals : Li
   rw [hvs]
   exact topicOwner_mem ho
 
-def Prim.den (T : List TypeDecl) : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true → (p.ty.inst args).den T
+def Prim.den (T : List TypeDecl) : (p : Prim) → PrimAt p → (args : List Ty) → p.ok T args = true → (p.ty.inst args).den T
   | .length, _, _, _ => fun (s, ()) => Gleam.length s.1
   | .bagFromList, _, _, _ => fun (xs, ()) => xs
   | .bagInsert, _, _, _ => fun (xs, x, ()) => x :: xs
@@ -161,14 +127,14 @@ def Prim.den (T : List TypeDecl) : (p : Prim) → PrimAt p → (args : List Ty) 
   | .bagSum, _, _, _ => fun (xs, f, ()) => sumBy (fun x => f (x, ())) xs
   | .bagAny, _, _, _ => fun (xs, f, ()) => Ty.ofBool (xs.any fun x => Ty.toBool (f (x, ())))
   | .bagAll, _, _, _ => fun (xs, f, ()) => Ty.ofBool (xs.all fun x => Ty.toBool (f (x, ())))
-  | .bagContains, _, args, _ => fun (xs, x, ()) => Ty.ofBool (xs.any (Ty.deq T ((Ty.param 0).inst args) x))
+  | .bagContains, _, args, _ => fun (xs, x, ()) => Ty.ofBool (xs.any (Ty.eqV T ((Ty.param 0).inst args) x))
   | .bagMinBy, _, _, _ => fun (xs, f, ()) => Ty.ofPick (pick (· < ·) (fun x => f (x, ())) xs)
   | .bagMaxBy, _, _, _ => fun (xs, f, ()) => Ty.ofPick (pick (· > ·) (fun x => f (x, ())) xs)
   | .tableNew, _, _, _ => fun () => Builtin.tableEmpty
   | .tableFromList, _, _, _ => fun (pairs, ()) => pairs.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) tableEmpty
   | .tableInsert, _, _, _ => fun (t, k, v, ()) => Builtin.tableInsert k v t
   | .tableRemove, _, _, _ => fun (t, k, ()) => Builtin.tableRemove k t
-  | .tableGet, _, args, _ => fun (t, k, ()) => match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
+  | .tableGet, _, args, _ => fun (t, k, ()) => match lookupBy (Ty.eqV T ((Ty.param 0).inst args)) k t.1 with
     | .some v => Ty.ok v
     | .none => Ty.error (e := Ty.nil) (.inl ())
   | .tableSize, _, _, _ => fun (t, ()) => (t.1.length : Int)
@@ -314,7 +280,7 @@ def Prim.den (T : List TypeDecl) : (p : Prim) → PrimAt p → (args : List Ty) 
   | .deadline, ⟨pl, name⟩, _, _ => fun (after, then_, within, at_, ()) => { name := name.name, after, then_, within, at_, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name
-  | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
+  | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.eqV T ((Ty.param 0).inst args)) k t.1 with
     | .some v => next (v, ())
     | .none => Ty.error rejection
 
@@ -330,7 +296,7 @@ private def pickFailure {a : Ty} : (Ty.result a .pickError).den T → Option Boo
   | .inr (.inl (.inl (), ())) => .some false
   | .inr (.inl (.inr _, ())) => .some true
   | .inl _ => .none
-private def table : (Ty.table .int .str).den T := ⟨[((1 : Int), (str! "a")), ((2 : Int), (str! "bb"))], by simp [KeysUnique, Ty.semWith]⟩
+private def table : (Ty.table .int .str).den T := ⟨[((1 : Int), (str! "a")), ((2 : Int), (str! "bb"))], by simp [KeysUnique]; exact ⟨rfl, rfl⟩⟩
 
 example : Prim.length.den (T := prelude) default [] rfl (str! "e\u0301", ()) = (2 : Int) := rfl
 example : Prim.bagFromList.den (T := prelude) default [.int] rfl (([1, 1, 2] : List Int), ()) = ([1, 1, 2] : List Int) := rfl
@@ -342,7 +308,7 @@ example : Prim.bagCount.den (T := prelude) default [.int] rfl (([-1, 2, 3] : Lis
 example : Prim.bagSum.den (T := prelude) default [.int] rfl (([1, 2, 3] : List Int), fun (x, ()) => I x * 10, ()) = (60 : Int) := rfl
 example : toBool (Prim.bagAny.den (T := prelude) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = true := rfl
 example : toBool (Prim.bagAll.den (T := prelude) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = false := rfl
-example : toBool (Prim.bagContains.den (T := prelude) default [.int] rfl (([1, 2] : List Int), (2 : Int), ())) = true := rfl
+example : toBool (Prim.bagContains.den (T := prelude) default [.int] rfl (([1, 2] : List Int), (2 : Int), ())) = true := by simp only [Prim.den, Ty.eqV_eq]; rfl
 example : isOk (Prim.bagMinBy.den (T := prelude) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "a") := rfl
 example : pickFailure (Prim.bagMinBy.den (T := prelude) default [.str] rfl (([] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some false := rfl
 example : pickFailure (Prim.bagMinBy.den (T := prelude) default [.str] rfl (([(str! "a"), (str! "b")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some true := rfl
@@ -352,8 +318,8 @@ example : (Prim.tableFromList.den (T := prelude) default [.int, .str] rfl (([((1
 example : (Prim.tableInsert.den (T := prelude) default [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := rfl
 example : (Prim.tableInsert.den (T := prelude) default [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := rfl
 example : (Prim.tableRemove.den (T := prelude) default [.int, .str] rfl (table, (1 : Int), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
-example : Prim.tableGet.den (T := prelude) default [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := rfl
-example : Prim.tableGet.den (T := prelude) default [.int, .str] rfl (table, (3 : Int), ()) = Ty.error (a := .str) (e := Ty.nil) (.inl ()) := rfl
+example : Prim.tableGet.den (T := prelude) default [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := by simp only [Prim.den, Ty.eqV_eq]; rfl
+example : Prim.tableGet.den (T := prelude) default [.int, .str] rfl (table, (3 : Int), ()) = Ty.error (a := .str) (e := Ty.nil) (.inl ()) := by simp only [Prim.den, Ty.eqV_eq]; rfl
 example : Prim.tableSize.den (T := prelude) default [.int, .str] rfl (table, ()) = (2 : Int) := rfl
 example : Prim.tableKeys.den (T := prelude) default [.int, .str] rfl (table, ()) = ([1, 2] : List Int) := rfl
 example : Prim.tableValues.den (T := prelude) default [.int, .str] rfl (table, ()) = [(str! "a"), (str! "bb")] := rfl
@@ -371,9 +337,9 @@ example : isOk (Prim.require.den (T := prelude) default [.int, .str] rfl (ofBool
 example : Prim.require.den (T := prelude) default [.int, .str] rfl (ofBool false, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()) =
   Ty.error (a := .int) (e := .str) (str! "r") := rfl
 example : isOk (Prim.tableLookup.den (T := prelude) default [.int, .str, .str, .str] rfl (table, (2 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()))
-  = .some (str! "bb") := rfl
+  = .some (str! "bb") := by simp only [Prim.den, Ty.eqV_eq]; rfl
 example : Prim.tableLookup.den (T := prelude) default [.int, .str, .str, .str] rfl (table, (3 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()) =
-  Ty.error (a := .str) (e := .str) (str! "r") := rfl
+  Ty.error (a := .str) (e := .str) (str! "r") := by simp only [Prim.den, Ty.eqV_eq]; rfl
 
 end Examples
 

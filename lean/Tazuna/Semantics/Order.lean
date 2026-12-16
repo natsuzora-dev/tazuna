@@ -8,6 +8,8 @@ binaries by code points. -/
 
 namespace Tazuna.Ir
 
+variable {T : List TypeDecl}
+
 /-- A map holds its keys in ascending order and its values in key order. -/
 inductive ErlangTerm where
   | int (n : Int)
@@ -365,18 +367,32 @@ def ErlangTerm.tag : ErlangTerm → Option String
 
 attribute [local instance] lexOrd
 
-mutual
+/-- The term Gleam makes for a variant: its atom alone when it has no fields, else a tuple of the atom and the
+fields. -/
+def ErlangTerm.variant (atom : String) (fields : List ErlangTerm) : ErlangTerm :=
+  if fields.isEmpty then .atom atom else .tuple (.atom atom :: fields)
+
+theorem ErlangTerm.tag_variant (a : String) (fs : List ErlangTerm) : (variant a fs).tag = some a := by
+  unfold variant; split <;> rfl
+
+theorem ErlangTerm.variant_inj {a : String} {fs gs : List ErlangTerm} (h : variant a fs = variant a gs) : fs = gs := by
+  unfold variant at h
+  cases fs <;> cases gs <;> simp_all
+
 /-- The Erlang term Gleam's Erlang target represents a value by. A bag, which has no Erlang form of its own, is the
 list of its items in ascending order. -/
-def Ty.erl : (t : Ty) → t.den0 → ErlangTerm
+def Ty.erl : (t : Ty) → t.den0 T → ErlangTerm
   | .int, n | .span, n => .int n
   | .str, s => .bin s.1
   | .bool, true => .atom "true"
   | .bool, false => .atom "false"
-  | .list t, xs => .list (xs.map (Ty.erl t))
-  | .bag t, xs => .list (ErlangTerm.sort (xs.map (Ty.erl t)))
-  | .tuple ts, x => .tuple (Ty.erls ts x)
-  | .adt _ _ vs, x => Ty.erlAlts vs x
+  | .list t, xs => .list (xs.map fun x => Ty.erl t x)
+  | .bag t, xs => .list (ErlangTerm.sort (xs.map fun x => Ty.erl t x))
+  | .tuple ts, x => .tuple (Dens.mapMem ts x fun t _ y => Ty.erl t y)
+  | .adt i args, x =>
+    let y := Alts.view (Adt.toAlts x)
+    ErlangTerm.variant (atomName ((TypeDecl.altsAt T i args).get y.1).name)
+      (Dens.mapMem _ y.2 fun t _ z => Ty.erl t z)
   | .table k v, x =>
     let ps := ErlangTerm.sort (x.1.map fun e => (Ty.erl k e.1, Ty.erl v e.2))
     .map (ps.map (·.1)) (ps.map (·.2))
@@ -385,44 +401,33 @@ def Ty.erl : (t : Ty) → t.den0 → ErlangTerm
   | .id, .named s => .bin s.1
   | .dsl .fresh _, n => .int (show Nat from n)
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom "nil"
-def Ty.erls : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List ErlangTerm
-  | [], () => []
-  | t :: ts, (x, xs) => Ty.erl t x :: Ty.erls ts xs
-/-- A value of the variants `vs`: its variant's atom alone for a variant without fields, else a tuple of the atom
-and the fields. -/
-def Ty.erlAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
-  | [], x => nomatch x
-  | ⟨n, []⟩ :: _, .inl () => .atom (atomName n)
-  | ⟨n, f :: fs⟩ :: _, .inl x => .tuple (.atom (atomName n) :: Ty.erlFields (f :: fs) x)
-  | _ :: vs, .inr y => Ty.erlAlts vs y
-def Ty.erlFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base fs).1 → List ErlangTerm
-  | [], () => []
-  | ⟨_, t⟩ :: fs, (x, xs) => Ty.erl t x :: Ty.erlFields fs xs
-end
+termination_by t => t.size T
 
-mutual
 /-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`, and the
-variants of each custom type have distinct atoms, which Gleam's naming rules give and loading checks. -/
-def Ty.ordered : Ty → Bool
+variants of each declared type it reaches have distinct atoms, which Gleam's naming rules give and loading checks. -/
+def Ty.ordered (T : List TypeDecl) : Ty → Bool
   | .int | .str | .bool | .point _ | .id | .param _ | .span => true
   | .dsl k _ => k == .fresh
-  | .list t | .bag t => Ty.ordered t
-  | .tuple ts => Ty.ordereds ts
-  | .adt _ _ vs => decide ((vs.map (atomName ·.name)).Nodup) && Ty.orderedss vs
-  | .table k v => Ty.ordered k && Ty.ordered v
+  | .list t | .bag t => Ty.ordered T t
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.ordered T t
+  | .adt i args => decide (((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup) &&
+      (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.ordered T t
+  | .table k v => Ty.ordered T k && Ty.ordered T v
   | .fn .. => false
-def Ty.ordereds : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.ordered t && Ty.ordereds ts
-def Ty.orderedss : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => Ty.orderedFields fs && Ty.orderedss vs
-def Ty.orderedFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => Ty.ordered t && Ty.orderedFields fs
-end
+termination_by t => t.size T
 
-def Ty.cmp (t : Ty) (x y : t.den0) : Ordering := compare (Ty.erl t x) (Ty.erl t y)
+theorem Ty.ordered_tuple {ts : List Ty} (h : Ty.ordered T (.tuple ts) = true) : ∀ t ∈ ts, Ty.ordered T t = true := by
+  simp only [Ty.ordered] at h
+  simpa [List.all_eq_true] using h
+
+theorem Ty.ordered_adt {i : Nat} {args : List Ty} (h : Ty.ordered T (.adt i args) = true) :
+    ((TypeDecl.altsAt T i args).map (atomName ·.name)).Nodup ∧
+      ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.ordered T t = true := by
+  simp only [Ty.ordered] at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  exact ⟨h.1, fun a ha t ht => h.2 ⟨a, ha⟩ (List.mem_attach _ _) ⟨t, ht⟩ (List.mem_attach _ _)⟩
+
+def Ty.cmp (t : Ty) (x y : t.den0 T) : Ordering := compare (Ty.erl t x) (Ty.erl t y)
 
 section Lemmas
 
@@ -578,122 +583,76 @@ theorem find?_perm_unique {α : Type} {p : α → Bool} {l₁ l₂ : List α} (h
 
 end Lemmas
 
-theorem Ty.erlAlts_tag :
-    ∀ (vs : List (Alt Ty)) (y : (Ty.semAltsWith Dsl.base vs).1), ∃ a ∈ vs, (Ty.erlAlts vs y).tag = some (atomName a.name)
-  | [], y => nomatch y
-  | ⟨_, []⟩ :: _, .inl () => ⟨_, List.mem_cons_self, rfl⟩
-  | ⟨_, _ :: _⟩ :: _, .inl _ => ⟨_, List.mem_cons_self, rfl⟩
-  | ⟨_, []⟩ :: vs, .inr y | ⟨_, _ :: _⟩ :: vs, .inr y => by
-    obtain ⟨a, ha, h⟩ := Ty.erlAlts_tag vs y
-    exact ⟨a, List.mem_cons_of_mem _ ha, h⟩
+theorem List.nodup_map_get {α β : Type} {f : α → β} {l : List α} (h : (l.map f).Nodup) {v w : Fin l.length}
+    (e : f (l.get v) = f (l.get w)) : v = w := by
+  have := (List.Nodup.getElem_inj h (i := v.val) (j := w.val) (hi := by simp) (hj := by simp)).1
+    (by simpa using e)
+  exact Fin.ext this
 
-theorem Ty.erlAlts_tag_inl {n : String} (fs : List (Field Ty)) (vs : List (Alt Ty))
-    (x : (Ty.semFieldsWith Dsl.base fs).1) : (Ty.erlAlts (⟨n, fs⟩ :: vs) (.inl x)).tag = some (atomName n) := by
-  cases fs with
-  | nil => cases x; rfl
-  | cons => rfl
-
-mutual
-theorem Ty.erl_iff : (t : Ty) → t.ordered = true → (x y : t.den0) →
-    ((Ty.semWith Dsl.base t).2 x y = true ↔ t.erl x = t.erl y)
-  | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
-  | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (ErlangTerm.bin.inj h)⟩
-  | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
-  | .param _, _, x, y => by simp [Ty.semWith, Ty.erl]
-  | .bool, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.erl]
-  | .id, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.erl, Subtype.ext_iff]; omega
+theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0 T) →
+    ((Ty.semWith Dsl.base T t).2 x y = true ↔ t.erl x = t.erl y)
+  | .int, _, x, y | .span, _, x, y | .point _, _, x, y => by
+    simp only [Ty.erl]
+    exact (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
+  | .str, _, x, y => by
+    simp only [Ty.erl]
+    exact (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (ErlangTerm.bin.inj h)⟩
+  | .param _, _, x, y => by simp only [Ty.erl, iff_true]; rfl
+  | .bool, _, x, y => (beq_iff_eq (α := Bool) (a := x) (b := y)).trans (by cases x <;> cases y <;> simp [Ty.erl])
+  | .id, _, x, y => (@decide_eq_true_iff (@Eq IdV x y) (instDecidableEqIdV x y)).trans (by
+    cases x <;> cases y <;> simp [Ty.erl, Subtype.ext_iff]; omega)
   | .list t, h, xs, ys => by
-    show listBeq _ xs ys = true ↔ ErlangTerm.list _ = ErlangTerm.list _
-    rw [ErlangTerm.list.injEq]
-    exact listBeq_iff (Ty.erl_iff t h) xs ys
+    simp only [Ty.ordered] at h
+    show listBeq _ xs ys = true ↔ _
+    simp only [Ty.erl, ErlangTerm.list.injEq]
+    exact listBeq_iff (g := fun x => Ty.erl t x) (Ty.erl_iff t h) xs ys
   | .bag t, h, xs, ys => by
-    show bagBeq _ xs ys = true ↔ ErlangTerm.list _ = ErlangTerm.list _
-    rw [ErlangTerm.list.injEq, ErlangTerm.sort_eq_iff]
-    exact bagBeq_iff (Ty.erl_iff t h) xs ys
+    simp only [Ty.ordered] at h
+    show bagBeq _ xs ys = true ↔ _
+    simp only [Ty.erl, ErlangTerm.list.injEq, ErlangTerm.sort_eq_iff]
+    exact bagBeq_iff (g := fun x => Ty.erl t x) (Ty.erl_iff t h) xs ys
   | .tuple ts, h, x, y => by
-    show _ ↔ ErlangTerm.tuple _ = ErlangTerm.tuple _
-    rw [ErlangTerm.tuple.injEq]
-    exact Ty.erls_iff ts h x y
-  | .adt _ _ vs, h, x, y => by
-    simp only [Ty.ordered, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact Ty.erlAlts_iff vs h.2 h.1 x y
+    simp only [Ty.erl, ErlangTerm.tuple.injEq]
+    exact Dens.beq_iff_mapMem ts _ (fun t m x y => Ty.erl_iff t (Ty.ordered_tuple h t m) x y) x y
+  | .adt i args, h, x, y => by
+    have ho := Ty.ordered_adt h
+    rw [Adt.beq_toAlts]
+    simp only [Ty.erl]
+    exact Alts.beq_iff_view
+      (g := fun v ys => ErlangTerm.variant (atomName ((TypeDecl.altsAt T i args).get v).name)
+        (Dens.mapMem _ ys fun t _ z => Ty.erl t z))
+      (fun v w _ _ e => List.nodup_map_get ho.1 (Option.some.inj
+        ((ErlangTerm.tag_variant _ _).symm.trans ((congrArg ErlangTerm.tag e).trans (ErlangTerm.tag_variant _ _)))))
+      (fun v x y => (Dens.beq_iff_mapMem _ _
+        (fun t m x y => Ty.erl_iff t (ho.2 _ (List.get_mem _ _) t m) x y) x y).trans
+          ⟨congrArg _, ErlangTerm.variant_inj⟩) _ _
   | .table k v, h, x, y => by
-    simp only [Ty.ordered, Bool.and_eq_true] at h
-    show tableBeq _ _ x.1 y.1 = true ↔ ErlangTerm.map _ _ = ErlangTerm.map _ _
-    rw [ErlangTerm.map.injEq, map_fst_snd_iff, ErlangTerm.sort_eq_iff]
-    exact tableBeq_iff (Ty.erl_iff k h.1) (Ty.erl_iff v h.2) x.2 y.2
+    simp only [Ty.ordered] at h
+    simp only [Bool.and_eq_true] at h
+    show tableBeq _ _ x.1 y.1 = true ↔ _
+    simp only [Ty.erl, ErlangTerm.map.injEq, map_fst_snd_iff, ErlangTerm.sort_eq_iff]
+    exact tableBeq_iff (gk := fun a => Ty.erl k a) (gv := fun b => Ty.erl v b) (Ty.erl_iff k h.1) (Ty.erl_iff v h.2)
+      x.2 y.2
   | .dsl k _, h, x, y => by
     cases k <;> simp [Ty.ordered] at h
+    simp only [Ty.erl]
     exact (beq_iff_eq (α := Nat) (a := x) (b := y)).trans
       ⟨fun e => congrArg (fun n : Nat => ErlangTerm.int n) e, fun e => Int.ofNat_inj.1 (ErlangTerm.int.inj e)⟩
   | .fn .., h, _, _ => by simp [Ty.ordered] at h
-theorem Ty.erls_iff : (ts : List Ty) → Ty.ordereds ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
-    ((Ty.semsWith Dsl.base ts).2 x y = true ↔ Ty.erls ts x = Ty.erls ts y)
-  | [], _, (), () => by simp [Ty.semsWith, Ty.erls]
-  | t :: ts, h, (x, xs), (y, ys) => by
-    simp only [Ty.ordereds, Bool.and_eq_true] at h
-    show ((Ty.semWith Dsl.base t).2 x y && (Ty.semsWith Dsl.base ts).2 xs ys) = true ↔ _
-    simp only [Bool.and_eq_true, Ty.erls, List.cons.injEq, Ty.erl_iff t h.1 x y, Ty.erls_iff ts h.2 xs ys]
-theorem Ty.erlAlts_iff : (vs : List (Alt Ty)) → Ty.orderedss vs = true → (vs.map (atomName ·.name)).Nodup →
-    (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ Ty.erlAlts vs x = Ty.erlAlts vs y)
-  | [], _, _, x, _ => nomatch x
-  | ⟨_, []⟩ :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Ty.semFieldsWith, Carrier.sum, Ty.semFieldsWith, Ty.erlAlts]
-  | ⟨_, f :: fs⟩ :: vs, h, _, .inl x, .inl y => by
-    simp only [Ty.orderedss, Bool.and_eq_true] at h
-    show (Ty.semFieldsWith Dsl.base (f :: fs)).2 x y = true ↔ _
-    simp only [Ty.erlAlts, ErlangTerm.tuple.injEq, List.cons.injEq, true_and]
-    exact Ty.erlFields_iff (f :: fs) h.1 x y
-  | ⟨_, fs⟩ :: vs, h, hd, .inr x, .inr y => by
-    simp only [Ty.orderedss, Bool.and_eq_true] at h
-    rw [List.map_cons, List.nodup_cons] at hd
-    cases fs <;> (simp only [Ty.semAltsWith, Ty.semFieldsWith, Carrier.sum, Ty.erlAlts]; exact Ty.erlAlts_iff vs h.2 hd.2 x y)
-  | ⟨n, fs⟩ :: vs, _, hd, .inl x, .inr y => by
-    simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
-    intro heq
-    rw [List.map_cons, List.nodup_cons] at hd
-    obtain ⟨a, ha, ht⟩ := Ty.erlAlts_tag vs y
-    have := Ty.erlAlts_tag_inl (n := n) fs vs x
-    rw [heq] at this
-    cases fs <;>
-      (simp only [Ty.erlAlts] at this; rw [ht, Option.some.injEq] at this
-       exact hd.1 (List.mem_map.2 ⟨a, ha, this⟩))
-  | ⟨n, fs⟩ :: vs, _, hd, .inr x, .inl y => by
-    simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
-    intro heq
-    rw [List.map_cons, List.nodup_cons] at hd
-    obtain ⟨a, ha, ht⟩ := Ty.erlAlts_tag vs x
-    have := Ty.erlAlts_tag_inl (n := n) fs vs y
-    rw [← heq] at this
-    cases fs <;>
-      (simp only [Ty.erlAlts] at this; rw [ht, Option.some.injEq] at this
-       exact hd.1 (List.mem_map.2 ⟨a, ha, this⟩))
-theorem Ty.erlFields_iff : (fs : List (Field Ty)) → Ty.orderedFields fs = true → (x y : (Ty.semFieldsWith Dsl.base fs).1) →
-    ((Ty.semFieldsWith Dsl.base fs).2 x y = true ↔ Ty.erlFields fs x = Ty.erlFields fs y)
-  | [], _, (), () => by simp [Ty.semFieldsWith, Ty.erlFields]
-  | ⟨_, t⟩ :: fs, h, (x, xs), (y, ys) => by
-    simp only [Ty.orderedFields, Bool.and_eq_true] at h
-    show ((Ty.semWith Dsl.base t).2 x y && (Ty.semFieldsWith Dsl.base fs).2 xs ys) = true ↔ _
-    simp only [Bool.and_eq_true, Ty.erlFields, List.cons.injEq, Ty.erl_iff t h.1 x y, Ty.erlFields_iff fs h.2 xs ys]
-end
+termination_by t => t.size T
 
-theorem Ty.erlFields_toDens : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
-    Ty.erlFields fs x = Ty.erls (fs.map Field.ty) (Fields.toDens x)
-  | [], () => rfl
-  | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (Ty.erlFields_toDens fs xs)
-
-instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp t) where
+instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp (T := T) t) where
   eq_swap := Std.OrientedCmp.eq_swap (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
   isLE_trans := Std.TransCmp.isLE_trans (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
 
-theorem Ty.cmp_eq_iff {t : Ty} (h : t.ordered = true) (x y : t.den0) :
-    Ty.cmp t x y = .eq ↔ (Ty.semWith Dsl.base t).2 x y = true := by
+theorem Ty.cmp_eq_iff {t : Ty} (h : t.ordered T = true) (x y : t.den0 T) :
+    Ty.cmp t x y = .eq ↔ (Ty.semWith Dsl.base T t).2 x y = true := by
   rw [Ty.erl_iff t h, Ty.cmp]
   exact Std.LawfulEqCmp.compare_eq_iff_eq
 
-def Ty.sortBy (t : Ty) (xs : List t.den0) : List t.den0 := xs.mergeSort fun a b => (Ty.cmp t a b).isLE
+def Ty.sortBy (t : Ty) (xs : List (t.den0 T)) : List (t.den0 T) := xs.mergeSort fun a b => (Ty.cmp t a b).isLE
 
-def Ty.sortKeys (k v : Ty) (xs : List (k.den0 × v.den0)) : List (k.den0 × v.den0) :=
+def Ty.sortKeys (k v : Ty) (xs : List (k.den0 T × v.den0 T)) : List (k.den0 T × v.den0 T) :=
   xs.mergeSort fun a b => (Ty.cmp k a.1 b.1).isLE
 
 theorem keysUnique_iff {κ ν : Type} {fk : κ → κ → Bool} {gk : κ → ErlangTerm} (hk : ∀ a b, fk a b = true ↔ gk a = gk b)
@@ -825,18 +784,18 @@ end
 
 end
 
-theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered = true) (xs : List t.den0) :
-    (Ty.sortBy t (dedupBy (Ty.semWith Dsl.base t).2 xs)).Pairwise fun a b => Ty.cmp t a b = .lt := by
-  have hnd : (dedupBy (Ty.semWith Dsl.base t).2 xs).Pairwise fun a b => Ty.cmp t a b ≠ .eq :=
+theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered T = true) (xs : List (t.den0 T)) :
+    (Ty.sortBy t (dedupBy (Ty.semWith Dsl.base T t).2 xs)).Pairwise fun a b => Ty.cmp t a b = .lt := by
+  have hnd : (dedupBy (Ty.semWith Dsl.base T t).2 xs).Pairwise fun a b => Ty.cmp t a b ≠ .eq :=
     (dedupBy_pairwise _ xs).imp fun h e => by
       rw [(Ty.cmp_eq_iff ht _ _).1 (Std.OrientedCmp.eq_symm e)] at h; cases h
-  have hp := List.mergeSort_perm (dedupBy (Ty.semWith Dsl.base t).2 xs) (fun a b => (Ty.cmp t a b).isLE)
+  have hp := List.mergeSort_perm (dedupBy (Ty.semWith Dsl.base T t).2 xs) (fun a b => (Ty.cmp t a b).isLE)
   have hle := List.pairwise_mergeSort (le := fun a b => (Ty.cmp t a b).isLE)
     (fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans h1 h2)
     (fun a b => by
       cases h : Ty.cmp t a b with
       | gt => have := Std.OrientedCmp.gt_iff_lt.1 h; simp [this]
-      | _ => simp) (dedupBy (Ty.semWith Dsl.base t).2 xs)
+      | _ => simp) (dedupBy (Ty.semWith Dsl.base T t).2 xs)
   have hne := hnd.perm hp.symm (fun h e => h (Std.OrientedCmp.eq_symm e))
   unfold Ty.sortBy
   exact (hle.and hne).imp fun ⟨h1, h2⟩ => by cases e : Ty.cmp t _ _ <;> simp_all
@@ -853,34 +812,20 @@ theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered = true) (xs : List t.den0) :
     .atom "none", .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1], .tuple [.atom "some", .int 1],
     .tuple [.atom "a", .int 1, .int 2], .map [.int 1] [.int 2], .list [], .list [.int 1], .bin "a", .bin "z",
     .bin "\u00e9"]
-#guard Ty.cmp (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
-#guard Ty.cmp (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
+#guard Ty.cmp (T := []) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
+#guard Ty.cmp (T := []) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
 
-mutual
 /-- The ids a value holds, in the order its wire form writes them. -/
-def idsOf : (t : Ty) → t.den0 → List IdV
-  | .list t, xs => xs.flatMap (idsOf t)
-  | .bag t, xs => (Ty.sortBy t xs).flatMap (idsOf t)
-  | .tuple ts, x => idsOfs ts x
-  | .adt _ _ vs, x => idsOfAlts vs x
+def idsOf : (t : Ty) → t.den0 T → List IdV
+  | .list t, xs => xs.flatMap fun x => idsOf t x
+  | .bag t, xs => (Ty.sortBy t xs).flatMap fun x => idsOf t x
+  | .tuple ts, x => (Dens.mapMem ts x fun t _ y => idsOf t y).flatten
+  | .adt i args, x =>
+    let y := Alts.view (Adt.toAlts x)
+    (Dens.mapMem _ y.2 fun t _ z => idsOf t z).flatten
   | .table k v, x => (Ty.sortKeys k v x.1).flatMap fun (a, b) => idsOf k a ++ idsOf v b
   | .id, n => [n]
   | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => []
-def idsOfs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
-  | [], () => []
-  | t :: ts, (x, xs) => idsOf t x ++ idsOfs ts xs
-def idsOfAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List IdV
-  | [], x => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x => idsOfFields fs x
-  | _ :: vs, .inr y => idsOfAlts vs y
-def idsOfFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base fs).1 → List IdV
-  | [], () => []
-  | ⟨_, t⟩ :: fs, (x, xs) => idsOf t x ++ idsOfFields fs xs
-end
-
-theorem idsOfFields_toDens : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
-    idsOfFields fs x = idsOfs (fs.map Field.ty) (Fields.toDens x)
-  | [], () => rfl
-  | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (idsOfFields_toDens fs xs)
+termination_by t => t.size T
 
 end Tazuna.Ir

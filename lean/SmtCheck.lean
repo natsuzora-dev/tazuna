@@ -16,22 +16,22 @@ def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
   | .error a => return a
 
 def optI : Ty := Ty.option .int
-def shape : Ty := .adt 8 [] [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]
+def shape : Ty := .adt prelude.length []
 
 /-- A value holding it twice is one z3 prints with a `let` unless its header says otherwise. -/
 def ten : Ty := .tuple [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int]
 def tenE : E ten := .tuple (.cons (.int 1) (.cons (.int 2) (.cons (.int 3) (.cons (.int 4) (.cons (.int 5)
   (.cons (.int 6) (.cons (.int 7) (.cons (.int 8) (.cons (.int 9) (.cons (.int 10) .nil)))))))))) default
 def tru : E Ty.bool := .bool true
-def some5 : E optI := .ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (.int 5) .nil) default
-def none' : E optI := .ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default
+def some5 : E optI := .ctor ⟨0, by decide⟩ (.cons (.int 5) .nil) default
+def none' : E optI := .ctor ⟨1, by decide⟩ .nil default
 
 def guarded (o : E optI) : E .int :=
   .case o
-    (.guarded (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil)) (.bin .gt (.var .here) (.int 3) default)
+    (.guarded (.ctor ⟨0, by decide⟩ (.cons .bind .nil)) (.bin .gt (.var .here) (.int 3) default)
       (.bin .mul (.var .here) (.int 2) default)
-      (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil)) (.var .here)
-        (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.int 0) .nil)))
+      (.cons (.ctor ⟨0, by decide⟩ (.cons .bind .nil)) (.var .here)
+        (.cons (.ctor ⟨1, by decide⟩ .nil) (.int 0) .nil)))
     ⟨10, rfl⟩ default
 
 def circle : E shape := .ctor ⟨1, by decide⟩ (.cons (.int 7) .nil) default
@@ -39,17 +39,17 @@ def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (s
 
 def b3 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil))) default) .nil)
-def bagOp (p : Prim) (r : Ty) (h : p.ok [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
+def bagOp (p : Prim) (r : Ty) (h : p.ok T [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
     (b : E (.bag .int)) (body : Expr T [] [.int] Ty.bool) : E r :=
   .call (hty ▸ (ExprAt.prim p [.int] h default : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
     (.cons b (.cons (ExprAt.lam (ps := [.int]) body) .nil))
 def bagSum (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E .int :=
   .call (.prim .bagSum [.int] rfl default) (.cons b (.cons (.lam body) .nil))
-def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok [.int, r] = true) (body : Expr T [] [.int] r) : E (.bag r) :=
+def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok T [.int, r] = true) (body : Expr T [] [.int] r) : E (.bag r) :=
   .call (.prim .bagMap [.int, r] h default) (.cons b (.cons (.lam body) .nil))
-def bagContains (t : Ty) (h : Prim.bagContains.ok [t] = true) (b : E (.bag t)) (x : E t) : E Ty.bool :=
+def bagContains (t : Ty) (h : Prim.bagContains.ok T [t] = true) (b : E (.bag t)) (x : E t) : E Ty.bool :=
   .call (.prim .bagContains [t] h default) (.cons b (.cons x .nil))
-def bagSize (t : Ty) (h : Prim.bagSize.ok [t] = true) (b : E (.bag t)) : E .int := .call (.prim .bagSize [t] h default) (.cons b .nil)
+def bagSize (t : Ty) (h : Prim.bagSize.ok T [t] = true) (b : E (.bag t)) : E .int := .call (.prim .bagSize [t] h default) (.cons b .nil)
 def minBy (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
   .call (.prim .bagMinBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
 def maxBy (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
@@ -104,31 +104,31 @@ def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
   .call (.prim .tableGet [.int, .str] rfl default) (.cons t (.cons (.int k) .nil))
 def refOk (t : E (.table .int .str)) (k : Int) : E (Ty.result .str .str) :=
   .call (.prim .tableLookup [.int, .str, .str, .str] rfl default) (.cons t (.cons (.int k) (.cons (.str (str! "no"))
-    (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .str⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.var .here) .nil) default)) .nil))))
+    (.cons (.lam (.ctor ⟨0, by decide⟩ (.cons (.var .here) .nil) default)) .nil))))
 
 def twoOrNone (o : E optI) : E (.list .int) :=
   .case o
-    (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil))
+    (.cons (.ctor ⟨0, by decide⟩ (.cons .bind .nil))
       (.list (.cons (.var .here) (.cons (.bin .add (.var .here) (.int 1) default) .nil)) default)
-      (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.list .nil default) .nil))
+      (.cons (.ctor ⟨1, by decide⟩ .nil) (.list .nil default) .nil))
     ⟨10, rfl⟩ default
 
 def okList (o : E optI) : E (Ty.result (.list .int) .str) :=
-  .ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (twoOrNone o) .nil) default
+  .ctor ⟨0, by decide⟩ (.cons (twoOrNone o) .nil) default
 
 def tableOfCase (o : E optI) : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.case o
-      (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .wild .nil))
+      (.cons (.ctor ⟨0, by decide⟩ (.cons .wild .nil))
         (.list (.cons (pair 1 (str! "a")) (.cons (pair 2 (str! "b")) (.cons (pair 1 (str! "c")) .nil))) default)
-        (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.list (.cons (pair 4 (str! "d")) .nil) default) .nil))
+        (.cons (.ctor ⟨1, by decide⟩ .nil) (.list (.cons (pair 4 (str! "d")) .nil) default) .nil))
       ⟨10, rfl⟩ default) .nil)
 
-def recT : Ty := .adt prelude.length [] [⟨"Rec", [⟨some "rows", .table .int .str⟩, ⟨some "count", .int⟩]⟩]
+def recT : Ty := .adt (prelude.length + 2) []
 def recOf (t : E (.table .int .str)) (n : Int) : E recT := .ctor ⟨0, by decide⟩ (.cons t (.cons (.int n) .nil)) default
-def someBag (b : E (.bag .int)) : E (Ty.option (.bag .int)) := .ctor (vs := [⟨"Some", [⟨none, .bag .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons b .nil) default
-def noBag : E (Ty.option (.bag .int)) := .ctor (vs := [⟨"Some", [⟨none, .bag .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default
+def someBag (b : E (.bag .int)) : E (Ty.option (.bag .int)) := .ctor ⟨0, by decide⟩ (.cons b .nil) default
+def noBag : E (Ty.option (.bag .int)) := .ctor ⟨1, by decide⟩ .nil default
 
 def eqCases : List (String × (t : Ty) × E t) :=
   [ ("== on records ignores table order", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
@@ -171,23 +171,23 @@ def cases : List (String × (t : Ty) × E t) :=
     ("Option constructor", ⟨optI, some5⟩),
     ("== on Options", ⟨Ty.bool, .bin (.eq rfl) some5 none' default⟩),
     ("guard taken", ⟨.int, guarded some5⟩),
-    ("guard not taken", ⟨.int, guarded (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (.int 2) .nil) default)⟩),
+    ("guard not taken", ⟨.int, guarded (.ctor ⟨0, by decide⟩ (.cons (.int 2) .nil) default)⟩),
     ("no clause binds", ⟨.int, guarded none'⟩),
-    ("shared field of another variant", ⟨.int, .field "id" 0 (fun fs h => by simp at h; rcases h with rfl | rfl <;> rfl) circle default⟩),
+    ("shared field of another variant", ⟨.int, .field "id" 0 (by decide) circle default⟩),
     ("tuple index", ⟨.str, .index (.tuple (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) ⟨1, by decide⟩ default⟩),
     ("tuple value", ⟨.tuple [.int, Ty.bool], .tuple (.cons (.int 1) (.cons tru .nil)) default⟩),
     ("a value that repeats a large part", ⟨.tuple [ten, ten], .tuple (.cons tenE (.cons tenE .nil)) default⟩),
-    ("record update", ⟨.adt 9 [] [⟨"Pair", [⟨some "n", .int⟩, ⟨some "s", .str⟩]⟩],
-      .update (.ctor ⟨0, by decide⟩ (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) (.keep (.set (.str (str! "b")) .nil)) default⟩),
+    ("record update", ⟨.adt (prelude.length + 1) [],
+      .update rfl (.ctor ⟨0, by decide⟩ (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) (.keep (.set (.str (str! "b")) .nil)) default⟩),
     ("lambda call", ⟨.int, .call (.lam (.bin .add (.var .here) (.var (.there .here)) default)) (.cons (.int 2) (.cons (.int 40) .nil))⟩),
     ("case on a record", ⟨.str, .case square
-      (.cons (.ctor (vs := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]) ⟨0, by decide⟩ (.cons .wild (.cons .bind .nil))) (.var .here)
-        (.cons (.ctor (vs := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]) ⟨1, by decide⟩ (.cons .wild .nil)) (.str (str! "circle")) .nil))
+      (.cons (.ctor ⟨0, by decide⟩ (.cons .wild (.cons .bind .nil))) (.var .here)
+        (.cons (.ctor ⟨1, by decide⟩ (.cons .wild .nil)) (.str (str! "circle")) .nil))
       ⟨10, rfl⟩ default⟩),
     ("length counts code points", ⟨.int, .call (.prim .length [] rfl default) (.cons (.str (str! "e\u0301😀a")) .nil)⟩),
     ("require rejects", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
       (.cons (.bin .lt (.int 2) (.int 1) default) (.cons (.str (str! "no"))
-        (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil) default)) .nil)))⟩),
+        (.cons (.lam (.ctor ⟨0, by decide⟩ (.cons (.int 1) .nil) default)) .nil)))⟩),
     ("bag size counts occurrences", ⟨.int, .call (.prim .bagSize [.int] rfl default) (.cons b3 .nil)⟩),
     ("bag count", ⟨.int, bagOp .bagCount .int rfl rfl b3 isTwo⟩),
     ("bag filter", ⟨.int, .call (.prim .bagSize [.int] rfl default) (.cons (bagOp .bagFilter (.bag .int) rfl rfl b3 bigger) .nil)⟩),
@@ -226,7 +226,7 @@ def cases : List (String × (t : Ty) × E t) :=
     ("forty lets share their values", ⟨.int, doubling 40 []⟩),
     ("require passes", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
       (.cons (.bin .lt (.int 1) (.int 2) default) (.cons (.str (str! "no"))
-        (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil) default)) .nil)))⟩) ]
+        (.cons (.lam (.ctor ⟨0, by decide⟩ (.cons (.int 1) .nil) default)) .nil)))⟩) ]
 
 def reslots : Ty → Nat
   | .bag .bool => 2
@@ -326,8 +326,8 @@ def bagsAndTables (n : Nat) : Ty → Nat
   | _ => n
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
-  let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Ir.ExprAt.tys e)
-  match encode L (G := []) () e (), L.sort? t, L.datatypes? with
+  let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
+  match encode L (G := []) () e (), L.sort? t, L.datatypes? T with
   | .ok (code, cond), some srt, some dts =>
     let some term := Code.sorted? t code | throw "no term"
     pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond], shows := [0] })
@@ -338,8 +338,8 @@ def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
-  let L := Layout.addTys (fun _ => 3) {} [.id]
-  match encode L (G := []) () (freshOf index) (.var 1, ()), L.sort? .id, L.datatypes? with
+  let L := Layout.addTys (fun _ => 3) T {} [.id]
+  match encode L (G := []) () (freshOf index) (.var 1, ()), L.sort? .id, L.datatypes? T with
   | .ok (code, cond), some srt, some dts =>
     pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) code, .eq (.var 1) (.int step), cond],
                shows := [0] })
@@ -361,7 +361,7 @@ def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr T G [] (.fn 
   .lam (.call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, n⟩)
     (.cons (.list .nil default)
       (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
-        (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
+        (.lam (.ctor ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
           Expr T G [] (.fn [octxT] (Ty.result (.list .int) .str))))
         (.cons (.list .nil default) .nil))))
 
@@ -540,13 +540,14 @@ def writeCheck : IO Bool := inTempDir fun _ => do
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
-  let senv ← (ServiceEnv.of L [] v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
-  let inp : SymInput L v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
+  let lf ← lfOf v preludeFirst
+  let senv ← (ServiceEnv.of L [] v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
+  let inp : SymInput L v lf senv.nT := .event evMI (.var (stateWidth v))
   let ⟨coded⟩ ← codedOf L v
   let (_, qs) ← (questions L [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
   let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
   let oL := svcLayout ov 3
-  let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
+  let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down (← lfOf ov preludeFirst)).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL ov
   let (_, oqs) ← (questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"

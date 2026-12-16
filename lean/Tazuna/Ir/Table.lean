@@ -10,7 +10,7 @@ namespace Tazuna.Ir
 def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.requestsOk = true ∧
-      f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
+      f.ty.declOk T = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
 
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
   (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
@@ -19,7 +19,8 @@ def TypeDecl.Distinct (d : TypeDecl) : Prop :=
 structure TableOk (T : List TypeDecl) : Prop where
   fields : ∀ d ∈ T, d.FieldsOk T
   distinct : ∀ d ∈ T, d.Distinct
-  nil : T[0]? = some PreludeTy.nil.decl
+  /-- The prelude's declarations come first, where the meaning wires them in (`TypeDecl.wired`). -/
+  preludeFirst : prelude <+: T
   /-- A type's text names its declaration: the names are distinct, and each but the prelude's is a qualified Gleam
   name neither built in nor owned by tazuna. -/
   names : (T.map (·.name)).Nodup
@@ -30,22 +31,31 @@ structure TableOk (T : List TypeDecl) : Prop where
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
       f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.requestsOk &&
-        (f.ty.adtsOk (labelIn prelude) && (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree)))))) = true := by decide
+        (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree))))) = true := by decide
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
   have hb : (List.range prelude.length).all (fun i => match prelude[i]? with
       | some d => d.variants.all fun v => v.fields.all fun f => f.ty.within i
       | none => true) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
-  refine ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, rfl, by decide, fun d hd => .inl hd, ?_⟩
+  refine ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, List.prefix_refl _, by decide, fun d hd => .inl hd, ?_⟩
   intro i d hi v hv f hf
   have hlt : i < prelude.length := (List.getElem?_eq_some_iff.1 hi).1
   have := List.all_eq_true.1 hb i (List.mem_range.2 hlt)
   simp only [hi, List.all_eq_true] at this
   exact this v hv f hf
 
+theorem TableOk.nil {T : List TypeDecl} (hT : TableOk T) : T[0]? = some PreludeTy.nil.decl := by
+  obtain ⟨R, rfl⟩ := hT.preludeFirst
+  rfl
+
+/-- In a checked table a declared type's variants are its declaration's. -/
+theorem TableOk.altsAt {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
+    (args : List Ty) : TypeDecl.altsAt T i args = d.alts args :=
+  TypeDecl.altsAt_of_ordered hT.ordered hT.preludeFirst hd args
+
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
-    p.ty.requestsOk = true ∧ p.ty.adtsOk (labelIn prelude) = true ∧ p.ty.declOk prelude = true := by
+    p.ty.requestsOk = true ∧ p.ty.declOk prelude = true := by
   cases p <;> decide
 
 theorem TypeDecl.accessor_mem {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :
@@ -146,7 +156,7 @@ structure ToTyClosed (T : List TypeDecl) (P : Ty → Prop) : Prop where
   list : ∀ t, P t → P (.list t)
   opaqueTy : ∀ name args t, opaqueTy? name args = some t → (∀ a ∈ args, P a) → P t
   adt : ∀ n i d args, Elab.typeIndex T n = some i → T[i]? = some d → args.length = d.params.length → (∀ a ∈ args, P a) →
-    P (.adt i args (d.alts args))
+    P (.adt i args)
   fn : ∀ ps r, (∀ p ∈ ps, P p) → P r → P (.fn ps r)
   tuple : ∀ ts, (∀ t ∈ ts, P t) → P (.tuple ts)
 
@@ -232,78 +242,39 @@ theorem toTy_closed {T : List TypeDecl} {P : Ty → Prop} (hP : ToTyClosed T P) 
     rw [Elab.toTy] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
-theorem TableOk.alts_within {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
-    {args : List Ty} (ha : ∀ a ∈ args, a.within T.length = true) :
-    ∀ v ∈ d.alts args, ∀ u ∈ v.tys, u.within T.length = true := by
-  have hvs : Ty.withinss T.length d.variants = true := Ty.withinss_iff.2 fun v hv u hu => by
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
-    exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).1
-  exact Ty.withinss_iff.1 (Ty.withinss_inst ha d.variants hvs)
-
-theorem TableOk.within_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.within T.length = true) where
+theorem within_closed (T : List TypeDecl) : ToTyClosed T (·.within T.length = true) where
   int := rfl
   str := rfl
   bool := rfl
   list _ h := by simpa using h
   opaqueTy _ _ _ hu hw := opaqueTy_within hu hw
-  adt _ i _ _ hi hd _ hw := Ty.within_adt.2 ⟨typeIndex_lt hi, hw, hT.alts_within hd hw⟩
+  adt _ i _ _ hi _ _ hw := Ty.within_adt.2 ⟨typeIndex_lt hi, hw⟩
   fn _ _ hp hr := Ty.within_fn.2 ⟨hp, hr⟩
   tuple _ h := Ty.within_tuple.2 h
 
-
-theorem TableOk.alts_requestsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
-    {args : List Ty} (ha : ∀ a ∈ args, a.requestsOk = true) :
-    ∀ v ∈ d.alts args, ∀ u ∈ v.tys, u.requestsOk = true := by
-  have hvs : Ty.requestsOkss d.variants = true := Ty.requestsOkss_iff.2 fun v hv u hu => by
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
-    exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.1
-  exact Ty.requestsOkss_iff.1 (Ty.requestsOkss_inst ha d.variants hvs)
-
-theorem TableOk.requestsOk_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.requestsOk = true) where
+theorem requestsOk_closed (T : List TypeDecl) : ToTyClosed T (·.requestsOk = true) where
   int := rfl
   str := rfl
   bool := rfl
   list _ h := by simpa [Ty.requestsOk] using h
   opaqueTy _ _ _ hu hw := opaqueTy_requestsOk hu hw
-  adt _ _ _ _ _ hd _ hw := by
-    simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff, Ty.requestsOkss_iff]
-    exact ⟨hw, hT.alts_requestsOk hd hw⟩
+  adt _ _ _ _ _ _ _ hw := by simpa [Ty.requestsOk] using hw
   fn _ _ hp hr := by simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.requestsOk] using h
 
-theorem toTy_written {T : List TypeDecl} (hT : TableOk T) {σ : List (String × Ty)} {m : Nat}
+theorem toTy_written {T : List TypeDecl} {σ : List (String × Ty)} {m : Nat}
     (hσ : ∀ p ∈ σ, p.2.Written T.length m) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t →
     t.Written T.length m :=
   toTy_closed (P := Ty.Written T.length m) {
     int := ⟨rfl, rfl⟩, str := ⟨rfl, rfl⟩, bool := ⟨rfl, rfl⟩
     list := fun _ h => by simpa [Ty.Written, Ty.paramsBelow] using h
     opaqueTy := fun _ _ _ hu hw => opaqueTy_written hu hw
-    adt := fun _ i d _ hi hd hl hw => ⟨Ty.within_adt.2 ⟨typeIndex_lt hi, fun a ha => (hw a ha).1,
-        hT.alts_within hd fun a ha => (hw a ha).1⟩, by
-      simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff]
-      refine ⟨fun a ha => (hw a ha).2, Ty.paramsBelowss_inst (fun a ha => (hw a ha).2) _ ?_⟩
-      rw [hl, Ty.paramsBelowss_iff]
-      intro v hv u hu
-      obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
-      exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1⟩
+    adt := fun _ i _ _ hi _ _ hw => ⟨Ty.within_adt.2 ⟨typeIndex_lt hi, fun a ha => (hw a ha).1⟩,
+      by simpa [Ty.paramsBelow] using fun a ha => (hw a ha).2⟩
     fn := fun _ _ hp hr => ⟨Ty.within_fn.2 ⟨fun a ha => (hp a ha).1, hr.1⟩,
       by simpa [Ty.paramsBelow] using ⟨fun a ha => (hp a ha).2, hr.2⟩⟩
     tuple := fun _ h => ⟨Ty.within_tuple.2 fun a ha => (h a ha).1, by simpa [Ty.paramsBelow] using fun a ha => (h a ha).2⟩ }
     hσ
-
-theorem opaqueTy_adtsOk {L : String → Bool} {name : String} {args : List Ty} {t : Ty}
-    (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.adtsOk L = true) : t.adtsOk L = true := by
-  unfold opaqueTy? at h
-  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
-  have hmem := List.mem_of_find?_eq_some ho
-  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
-  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, -, rfl⟩
-  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.adtsOk]
-  · simp only at hm
-    split at hm
-    · cases hm
-      simpa [Ty.adtsOk] using ha
-    · cases hm
 
 theorem opaqueTy_paramsBelow {m : Nat} {name : String} {args : List Ty} {t : Ty}
     (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.paramsBelow m = true) : t.paramsBelow m = true := by
@@ -336,66 +307,70 @@ theorem TableOk.altsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeD
     obtain ⟨f, hf, he⟩ := List.mem_map.1 hl
     exact List.any_eq_true.2 ⟨d, hm, List.any_eq_true.2 ⟨v, hv, List.any_eq_true.2 ⟨f, hf, by simp [he]⟩⟩⟩
 
-theorem TableOk.adts_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.adtsOk (labelIn T) = true) where
-  int := rfl
-  str := rfl
-  bool := rfl
-  list _ h := by simpa [Ty.adtsOk] using h
-  opaqueTy _ _ _ hu hw := opaqueTy_adtsOk hu hw
-  adt _ _ d args _ hd _ hw := by
-    refine Ty.adtsOk_adt.2 ⟨hT.altsOk hd args, hw, Ty.adtsOkss_iff.1 (Ty.adtsOkss_inst hw _ (Ty.adtsOkss_iff.2 ?_))⟩
-    intro v hv u hu
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
-    exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.1
-  fn _ _ hp hr := by simp only [Ty.adtsOk, Bool.and_eq_true, Ty.adtsOks_iff]; exact ⟨hp, hr⟩
-  tuple _ h := by simpa [Ty.adtsOk] using h
-
-theorem TableOk.below_closed {T : List TypeDecl} (hT : TableOk T) (m : Nat) :
+theorem below_closed (T : List TypeDecl) (m : Nat) :
     ToTyClosed T (·.paramsBelow m = true) where
   int := rfl
   str := rfl
   bool := rfl
   list _ h := by simpa [Ty.paramsBelow] using h
   opaqueTy _ _ _ hu hw := opaqueTy_paramsBelow hu hw
-  adt _ _ d _ _ hd hl hw := by
-    simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff]
-    refine ⟨hw, Ty.paramsBelowss_inst hw _ ?_⟩
-    rw [hl, Ty.paramsBelowss_iff]
-    intro v hv u hu
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
-    exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1
+  adt _ _ _ _ _ _ _ hw := by simpa [Ty.paramsBelow] using hw
   fn _ _ hp hr := by simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.paramsBelow] using h
 
-theorem TableOk.ok_closed {T : List TypeDecl} (hT : TableOk T) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
+theorem opaqueTy_declOk {T : List TypeDecl} {name : String} {args : List Ty} {t : Ty}
+    (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.declOk T = true) : t.declOk T = true := by
+  unfold opaqueTy? at h
+  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
+  have hmem := List.mem_of_find?_eq_some ho
+  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
+  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, -, rfl⟩
+  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.declOk]
+  · simp only at hm
+    split at hm
+    · cases hm
+      simpa [Ty.declOk] using ha
+    · cases hm
+
+theorem decl_closed (T : List TypeDecl) : ToTyClosed T (·.declOk T = true) where
+  int := rfl
+  str := rfl
+  bool := rfl
+  list _ h := by simpa [Ty.declOk] using h
+  opaqueTy _ _ _ hu hw := opaqueTy_declOk hu hw
+  adt _ _ d _ _ hd hl hw := Ty.declOk_adt.2 ⟨⟨d, hd, hl⟩, hw⟩
+  fn _ _ hp hr := by simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff]; exact ⟨hp, hr⟩
+  tuple _ h := by simpa [Ty.declOk] using h
+
+theorem ok_closed (T : List TypeDecl) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
   int := ⟨rfl, rfl, rfl, fun _ => rfl⟩
   str := ⟨rfl, rfl, rfl, fun _ => rfl⟩
   bool := ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  list t h := ⟨hT.within_closed.list t h.1, hT.requestsOk_closed.list t h.2.1, hT.adts_closed.list t h.2.2.1,
-    fun hg => (hT.below_closed 0).list t (h.2.2.2 hg)⟩
-  opaqueTy n a t hu hw := ⟨hT.within_closed.opaqueTy n a t hu fun x hx => (hw x hx).1,
-    hT.requestsOk_closed.opaqueTy n a t hu fun x hx => (hw x hx).2.1,
-    hT.adts_closed.opaqueTy n a t hu fun x hx => (hw x hx).2.2.1,
-    fun hg => (hT.below_closed 0).opaqueTy n a t hu fun x hx => (hw x hx).2.2.2 hg⟩
-  adt n i d a hi hd hl hw := ⟨hT.within_closed.adt n i d a hi hd hl fun x hx => (hw x hx).1,
-    hT.requestsOk_closed.adt n i d a hi hd hl fun x hx => (hw x hx).2.1,
-    hT.adts_closed.adt n i d a hi hd hl fun x hx => (hw x hx).2.2.1,
-    fun hg => (hT.below_closed 0).adt n i d a hi hd hl fun x hx => (hw x hx).2.2.2 hg⟩
-  fn ps r hp hr := ⟨hT.within_closed.fn ps r (fun x hx => (hp x hx).1) hr.1,
-    hT.requestsOk_closed.fn ps r (fun x hx => (hp x hx).2.1) hr.2.1,
-    hT.adts_closed.fn ps r (fun x hx => (hp x hx).2.2.1) hr.2.2.1,
-    fun hg => (hT.below_closed 0).fn ps r (fun x hx => (hp x hx).2.2.2 hg) (hr.2.2.2 hg)⟩
-  tuple ts h := ⟨hT.within_closed.tuple ts fun x hx => (h x hx).1,
-    hT.requestsOk_closed.tuple ts fun x hx => (h x hx).2.1,
-    hT.adts_closed.tuple ts fun x hx => (h x hx).2.2.1,
-    fun hg => (hT.below_closed 0).tuple ts fun x hx => (h x hx).2.2.2 hg⟩
+  list t h := ⟨(within_closed T).list t h.1, (requestsOk_closed T).list t h.2.1, (decl_closed T).list t h.2.2.1,
+    fun hg => (below_closed T 0).list t (h.2.2.2 hg)⟩
+  opaqueTy n a t hu hw := ⟨(within_closed T).opaqueTy n a t hu fun x hx => (hw x hx).1,
+    (requestsOk_closed T).opaqueTy n a t hu fun x hx => (hw x hx).2.1,
+    (decl_closed T).opaqueTy n a t hu fun x hx => (hw x hx).2.2.1,
+    fun hg => (below_closed T 0).opaqueTy n a t hu fun x hx => (hw x hx).2.2.2 hg⟩
+  adt n i d a hi hd hl hw := ⟨(within_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).1,
+    (requestsOk_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).2.1,
+    (decl_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).2.2.1,
+    fun hg => (below_closed T 0).adt n i d a hi hd hl fun x hx => (hw x hx).2.2.2 hg⟩
+  fn ps r hp hr := ⟨(within_closed T).fn ps r (fun x hx => (hp x hx).1) hr.1,
+    (requestsOk_closed T).fn ps r (fun x hx => (hp x hx).2.1) hr.2.1,
+    (decl_closed T).fn ps r (fun x hx => (hp x hx).2.2.1) hr.2.2.1,
+    fun hg => (below_closed T 0).fn ps r (fun x hx => (hp x hx).2.2.2 hg) (hr.2.2.2 hg)⟩
+  tuple ts h := ⟨(within_closed T).tuple ts fun x hx => (h x hx).1,
+    (requestsOk_closed T).tuple ts fun x hx => (h x hx).2.1,
+    (decl_closed T).tuple ts fun x hx => (h x hx).2.2.1,
+    fun hg => (below_closed T 0).tuple ts fun x hx => (h x hx).2.2.2 hg⟩
 
 theorem TableOk.paramsOk {T : List TypeDecl} (hT : TableOk T) : Ty.ParamsOk T :=
   fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1
 
 theorem TableOk.declFields {T : List TypeDecl} (hT : TableOk T) :
     ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T = true :=
-  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.2.1
+  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.1
 
 theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
     (ha : ∀ a ∈ args, a.surfOk = true) : t.surfOk = true := by
@@ -425,44 +400,5 @@ theorem surfOk_closed (T : List TypeDecl) : ToTyClosed T (·.surfOk = true) wher
     simp only [Ty.surfOk, Bool.and_eq_true, Ty.paramsSurfOk_iff]
     exact ⟨fun p hpm => .inl (hp p hpm), hr⟩
   tuple _ h := by simpa [Ty.surfOk] using h
-
-theorem opaqueTy_declOk {T : List TypeDecl} {name : String} {args : List Ty} {t : Ty}
-    (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.declOk T = true) : t.declOk T = true := by
-  unfold opaqueTy? at h
-  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
-  have hmem := List.mem_of_find?_eq_some ho
-  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
-  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, -, rfl⟩
-  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.declOk]
-  · simp only at hm
-    split at hm
-    · cases hm
-      simpa [Ty.declOk] using ha
-    · cases hm
-
-theorem decl_closed (T : List TypeDecl) : ToTyClosed T (·.declOk T = true) where
-  int := rfl
-  str := rfl
-  bool := rfl
-  list _ h := by simpa [Ty.declOk] using h
-  opaqueTy _ _ _ hu hw := opaqueTy_declOk hu hw
-  adt _ _ d _ _ hd hl hw := Ty.declOk_adt.2 ⟨⟨d, hd, hl, rfl⟩, hw⟩
-  fn _ _ hp hr := by simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff]; exact ⟨hp, hr⟩
-  tuple _ h := by simpa [Ty.declOk] using h
-
-abbrev Ty.OkD (T : List TypeDecl) (ground : Bool) (t : Ty) : Prop := Ty.Ok T ground t ∧ t.declOk T = true
-
-theorem TableOk.okD_closed {T : List TypeDecl} (hT : TableOk T) (g : Bool) : ToTyClosed T (Ty.OkD T g) where
-  int := ⟨(hT.ok_closed g).int, rfl⟩
-  str := ⟨(hT.ok_closed g).str, rfl⟩
-  bool := ⟨(hT.ok_closed g).bool, rfl⟩
-  list t h := ⟨(hT.ok_closed g).list t h.1, (decl_closed T).list t h.2⟩
-  opaqueTy n a t hu hw := ⟨(hT.ok_closed g).opaqueTy n a t hu fun x hx => (hw x hx).1,
-    (decl_closed T).opaqueTy n a t hu fun x hx => (hw x hx).2⟩
-  adt n i d a hi hd hl hw := ⟨(hT.ok_closed g).adt n i d a hi hd hl fun x hx => (hw x hx).1,
-    (decl_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).2⟩
-  fn ps r hp hr := ⟨(hT.ok_closed g).fn ps r (fun x hx => (hp x hx).1) hr.1,
-    (decl_closed T).fn ps r (fun x hx => (hp x hx).2) hr.2⟩
-  tuple ts h := ⟨(hT.ok_closed g).tuple ts fun x hx => (h x hx).1, (decl_closed T).tuple ts fun x hx => (h x hx).2⟩
 
 end Tazuna.Ir

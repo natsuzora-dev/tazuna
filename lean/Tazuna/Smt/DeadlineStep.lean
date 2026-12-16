@@ -26,7 +26,7 @@ def slotHitsT {s : SmtSort} (pred : Term s → Except EncodeGap (Term .bool × T
     let (h, k) ← slotHitsT pred S
     pure (.or (andT f t) h, andT (.or (.not f) c) k)
 
-def kindHitsT {L : Layout} {shs : List (PendingShape T v.event)} (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {k : StepKind} (out : StepOut L v shs k) : Except EncodeGap (Term .bool × Term .bool) :=
+def kindHitsT {L : Layout} {lf : LayoutFacts v} (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {k : StepKind} (out : StepOut L v lf k) : Except EncodeGap (Term .bool × Term .bool) :=
   match out.finish? with
   | some fo => do
     let (h, c) ← slotHitsT pred fo.events
@@ -36,8 +36,8 @@ def kindHitsT {L : Layout} {shs : List (PendingShape T v.event)} (pred : Term (L
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
-    SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
+def kindTimelyT {lf : LayoutFacts v} (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v) :
+    SymInput L v lf n → Except EncodeGap (Term .bool)
   | .clock advance => do
     let (tmss, ct) ← timersAll L v.machines mes S.machines S.data
     let time := Term.share (.add S.now advance)
@@ -66,13 +66,13 @@ def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
 variable {L} in
-def acceptedT {shs : List (PendingShape T v.event)} {k : StepKind} (out : StepOut L v shs k) : Term .bool :=
+def acceptedT {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v lf k) : Term .bool :=
   match out.finish? with
   | some fo => andT out.reached (andT (.not fo.settle.faultT)
       (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT))))
   | none => ff
 
-def SymInput.nowAfter {L : Layout} {shs : List (PendingShape T v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput L v shs n → Term .int
+def SymInput.nowAfter {L : Layout} {lf : LayoutFacts v} {n : Nat} (S : SymState L v) : SymInput L v lf n → Term .int
   | .clock advance => .share (.add S.now advance)
   | _ => S.now
 
@@ -80,15 +80,15 @@ section
 variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
   (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (within : Int)
 
-def lateOpenAt {shs : List (PendingShape T v.event)} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v shs k)
+def lateOpenAt {lf : LayoutFacts v} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v lf k)
     (data : Term (L.sort v.data)) (now : Term .int) (ev : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool) := do
   let (o, co) ← predT tys.event fa ev
   let (an, can) ← kindHitsT (pred2T tys.event fq ev) out
   let (has, dl, cd) ← deadlineT L tys O fd data ev
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
-def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape T v.event)} {n : Nat}
-    (S : SymState L v (shapes v)) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind)
+def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {lf : LayoutFacts v} {n : Nat}
+    (S : SymState L v) (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind)
     (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool × Term .bool) := do
   match out.finish? with
   | none => pure (ff, ff, tt)
@@ -108,21 +108,21 @@ def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs 
 
 end
 
-def trigVar {L : Layout} {shs : List (PendingShape T v.event)} {n : Nat} (inp : SymInput L v shs n) : Nat :=
+def trigVar {L : Layout} {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n) : Nat :=
   stateWidth v + inp.tys.length
 
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← deadline.after.code L
   let (fq, cq) ← deadline.then_.code L
   let (fd, cd) ← deadline.at_.code L
   let tr : Term (L.sort v.event) := .var (trigVar inp)
-  let twf ← need (lacksType v.event) (atomsT L .wf v.event tr)
-  let srt ← need (lacks v.event) (L.sort? v.event)
-  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
+  let twf ← need (lacksType T v.event) (atomsT L .wf T v.event tr)
+  let srt ← need (lacks T v.event) (L.sort? v.event)
+  let S : SymState L v := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.within : Int) senv.tys senv.optMs S inp a.t.out tr
   let fits ← instFitsT L senv.tys.data v.machines S.data

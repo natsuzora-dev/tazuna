@@ -18,7 +18,7 @@ theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b
   ⟨fun ⟨_, h, _⟩ y hy => let ⟨_, _, hz⟩ := forall2_mem_left h y hy; hs _ _ hz,
     fun h => Multi.of_forall2 (forall2_refl_of h)⟩
 
-theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den T} (h : Ty.relV (PartialBijection.below N) t x y) :
+theorem relV_self_below {t : Ty} (hc : t.comparable T = true) {x y : t.den T} (h : Ty.relV (PartialBijection.below N) t x y) :
     Ty.relV (PartialBijection.below N) t x x := by
   have hd := Ty.isStructureFree_of_comparable t hc
   have h0 := Ty.self_of_below (PartialBijection.below_fixes N) t hc (Ty.rel0_down hd h)
@@ -60,27 +60,76 @@ theorem holds_lt (hn : n.denote M = .int (N : Int)) {x : Term .int} {a : Nat} (h
     Holds M (.lt x n) ↔ a < N := by
   simp [Holds, Term.denote, hx, hn, Val.toBool, Val.toInt]
 
-mutual
-theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable = true → (x : Term (L.sort t)) →
-    (c : Term .bool) → atomsT L (.names n) t x = some c → {v : t.den T} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
-  | .int, _, _, c, h, _, _ | .str, _, _, c, h, _, _ | .span, _, _, c, h, _, _ | .bool, _, _, c, h, _, _ => by
-    simp only [atomsT, Option.some.injEq] at h
+theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) →
+    (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) → (c : Term .bool) →
+    atomsFields L (.names n) T d k ts x j = some c → {v : Ty.dens T ts} → RelVs L ts v (vs.drop j) →
+    (∀ t (_ : t ∈ ts) (y : Term (L.sort t)) c {w : t.den T}, atomsT L (.names n) T t y = some c →
+      RelV L t w (y.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t w w)) →
+    (Holds M c ↔ Ty.relsV (PartialBijection.below N) ts v v)
+  | [], x, vs, hx, j, c, h, _, _, _ => by
+    simp only [atomsFields, atomsFieldsMem, Option.some.injEq] at h
     subst h
-    exact iff_of_true holds_tt rfl
+    exact iff_of_true holds_tt trivial
+  | t :: ts, x, vs, hx, j, c, h, (v, vr), ⟨w, ws, hd, hw, hws⟩, ih => by
+    have hj : vs[j]? = some w := by
+      have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
+    have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
+    obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
+    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+    rw [holds_and, ih t List.mem_cons_self _ c1 h1 (hsel ▸ hw),
+      namesFields_iff hn d k ts x vs hx (j + 1) c2 h2 (hj1 ▸ hws) fun u hu => ih u (List.mem_cons_of_mem _ hu)]
+    rfl
+
+theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
+    (x : Term (.dt d)) → (c : Term .bool) → atomsAlts L (.names n) T d k vs x = some c → {v : Ty.alts T vs} →
+    RelAlts L d k vs v (x.denote M) →
+    (∀ a (_ : a ∈ vs) t (_ : t ∈ a.tys) (y : Term (L.sort t)) c {w : t.den T}, atomsT L (.names n) T t y = some c →
+      RelV L t w (y.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t w w)) →
+    (Holds M c ↔ Alts.Rel2 (fun _ x y => Ty.relsV (PartialBijection.below N) _ x y) v v)
+  | k, a :: vs, x, c, h, .inl v, ⟨vals, hx, hvs⟩, ih => by
+    obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
+    have hl : Holds M (.ite (Term.is d k x) c1 c2) ↔ Holds M c1 := by simp [Holds, Term.denote, hx, Val.toBool]
+    rw [hl]
+    exact namesFields_iff hn d k a.tys x vals hx 0 c1 h1 (by rw [List.drop_zero]; exact hvs) (ih a List.mem_cons_self)
+  | k, _ :: vs, x, c, h, .inr v, hv, ih => by
+    obtain ⟨c1, -, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
+    obtain ⟨j, _, hx, hj⟩ := relAlts_index d (k + 1) vs v _ hv
+    have hl : Holds M (.ite (Term.is d k x) c1 c2) ↔ Holds M c2 := by
+      simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]
+    rw [hl]
+    exact namesAlts_iff hn d (k + 1) vs x c2 h2 hv fun b hb => ih b (List.mem_cons_of_mem _ hb)
+
+theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable T = true → (x : Term (L.sort t)) →
+    (c : Term .bool) → atomsT L (.names n) T t x = some c → {v : t.den T} → RelV L t v (x.denote M) →
+    (Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
+  | .int, _, _, c, h, _, _ => by
+    simp only [atomsT, Option.some.injEq] at h; subst h; exact iff_of_true holds_tt (Ty.relWith_int.2 rfl)
+  | .str, _, _, c, h, _, _ => by
+    simp only [atomsT, Option.some.injEq] at h; subst h; exact iff_of_true holds_tt (Ty.relWith_str.2 rfl)
+  | .span, _, _, c, h, _, _ => by
+    simp only [atomsT, Option.some.injEq] at h; subst h; exact iff_of_true holds_tt (Ty.relWith_span.2 rfl)
+  | .bool, _, _, c, h, _, _ => by
+    simp only [atomsT, Option.some.injEq] at h; subst h; exact iff_of_true holds_tt (Ty.relWith_bool.2 rfl)
   | .point _, _, _, c, h, _, _ => by
     simp only [atomsT, Option.some.injEq] at h
     subst h
-    exact iff_of_true holds_tt (PartialBijection.point_of_eq rfl)
+    exact iff_of_true holds_tt (Ty.relWith_point.2 (PartialBijection.point_of_eq rfl))
   | .dsl k _, hc, x, c, h, v, hx => by
-    cases k <;> simp [Ty.comparable] at hc
+    cases k <;> simp at hc
     simp only [atomsT, AtomCheck.names, Option.some.injEq] at h
     subst h
+    have hx := (RelWith_dsl L).1 hx
     change _ = Val.int (Int.ofNat v) at hx
-    rw [holds_lt hn (a := v) hx]
+    rw [holds_lt hn (a := v) hx, Ty.relV, Ty.relWith_dsl]
     exact ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩
-  | .id, _, x, c, h, v, ⟨d, _, hf, hx⟩ => by
+  | .id, _, x, c, h, v, hx => by
+    obtain ⟨d, _, hf, hx⟩ := (RelWith_id L).1 hx
     simp only [atomsT, AtomCheck.names, hf, Option.map_some, Option.some.injEq] at h
     subst h
+    rw [Ty.relV, Ty.relWith_id]
     cases v with
     | named s =>
       refine iff_of_true ?_ (.inl ⟨s, rfl, rfl⟩)
@@ -97,50 +146,64 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
       · rintro (⟨_, h, -⟩ | ⟨c', c'', i', ⟨rfl, h⟩, e, -⟩)
         · cases h
         · cases e; exact h
-  | .adt _ _ vs, hc, x, c, h, v, ⟨d, _, hf, hx⟩ => by
-    simp only [atomsT, AtomCheck.names, hf, Option.bind_some] at h
+  | .adt i a, hc, x, c, h, v, hx => by
+    obtain ⟨d, _, hf, hx⟩ := (RelWith_adt L).1 hx
+    rw [atomsT] at h; simp only [AtomCheck.names, hf, Option.bind_some] at h
     have e := Layout.dtOf_eq hf
     subst e
-    exact namesAlts_iff hn _ 0 vs hc x c h hx
-  | .tuple ts, hc, x, c, h, v, ⟨d, _, vals, hf, hx, hvs⟩ => by
-    simp only [atomsT, AtomCheck.names, hf, Option.bind_some] at h
+    have ho := Ty.comparable_adt_iff.1 hc
+    rw [Ty.relV, Ty.relWith_adt]
+    exact namesAlts_iff hn _ 0 _ x c h hx fun a ha t ht y c' _ h' hw => names_iff hn t (ho a ha t ht) y c' h' hw
+  | .tuple ts, hc, x, c, h, v, hx => by
+    obtain ⟨d, _, vals, hf, hx, hvs⟩ := (RelWith_tuple L).1 hx
+    rw [atomsT] at h; simp only [AtomCheck.names, hf, Option.bind_some] at h
     have e := Layout.dtOf_eq hf
     subst e
-    exact namesFields_iff hn _ 0 ts hc x vals hx 0 c h (by simpa using hvs)
-  | .bag t, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
+    rw [Ty.relV, Ty.relWith_tuple]
+    exact namesFields_iff hn _ 0 ts x vals hx 0 c h (by simpa using hvs)
+      fun t ht y c' _ h' hw => names_iff hn t (Ty.comparables_iff.1 hc t ht) y c' h' hw
+  | .bag t, hc, x, c, h, v, hx => by
+    obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := (RelWith_bag L).1 hx
+    simp only [Ty.comparable_bag] at hc
     simp only [atomsT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
-    rw [slots_names (g := fun xs : SlotItems [L.sort t] => atomsT L (.names n) t xs.1) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
+    rw [Ty.relV, Ty.relWith_bag]
+    rw [slots_names (g := fun xs : SlotItems [L.sort t] => atomsT L (.names n) T t xs.1) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
         exact names_iff hn t hc x0 c' hc' (hx0 ▸ hyz)) _ sv hS ys hh cs hcs]
     refine Iff.trans ?_ (multi_self_iff (r := Ty.relV (PartialBijection.below N) t) (fun _ _ h => relV_self_below (t := t) hc h)
       (xs := v)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
-  | .list t, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, hh⟩ => by
+  | .list t, hc, x, c, h, v, hx => by
+    obtain ⟨d, m, dt, sv, hco, hm, hx, hw, hh⟩ := (RelWith_list L).1 hx
+    simp only [Ty.comparable_list] at hc
     simp only [atomsT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
-    rw [slots_names (g := fun xs : SlotItems [L.sort t] => atomsT L (.names n) t xs.1) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
+    rw [Ty.relV, Ty.relWith_list]
+    rw [slots_names (g := fun xs : SlotItems [L.sort t] => atomsT L (.names n) T t xs.1) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
         exact names_iff hn t hc x0 c' hc' (hx0 ▸ hyz)) _ sv hS v hh cs hcs]
     exact ⟨forall2_refl_of, forall2_self⟩
-  | .table k w, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
-    simp only [Ty.comparable, Bool.and_eq_true] at hc
+  | .table k w, hc, x, c, h, v, hx => by
+    obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := (RelWith_table L).1 hx
+    simp only [Ty.comparable_table, Bool.and_eq_true] at hc
     simp only [atomsT, AtomCheck.names, hco, Bool.not_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort k, L.sort w] x sv hx hw
-    rw [slots_names (g := fun xs : SlotItems [L.sort k, L.sort w] => (atomsT L (.names n) k xs.1).bind fun ck =>
-        (atomsT L (.names n) w xs.2.1).map fun cw => Term.and ck cw)
+    rw [Ty.relV, Ty.relWith_table]
+    rw [slots_names (g := fun xs : SlotItems [L.sort k, L.sort w] => (atomsT L (.names n) T k xs.1).bind fun ck =>
+        (atomsT L (.names n) T w xs.2.1).map fun cw => Term.and ck cw)
       (R := fun e => Ty.relV (PartialBijection.below N) k e.1 e.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e.2)
       (fun xs c' e hc' ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨x0, x1, rfl, hx0, hx1⟩ := pair_terms hz
@@ -153,69 +216,12 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
       (fun _ _ h => ⟨relV_self_below (t := k) hc.1 h.1, relV_self_below (t := w) hc.2 h.2⟩)
       (xs := v.1)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
-  | .fn .., hc, _, _, _, _, _ | .param _, _, _, _, _, _, hx => by first | simp [Ty.comparable] at hc | exact hx.elim
-theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List Ty) →
-    Ty.comparables ts = true → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) →
-    (c : Term .bool) → atomsFields L (.names n) d k ts x j = some c → {v : Ty.dens T ts} → RelVs L ts v (vs.drop j) →
-    (Holds M c ↔ Ty.relsWith (Dsl.val T) (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
-  | [], _, x, vs, hx, j, c, h, _, _ => by
-    simp only [atomsFields, Option.some.injEq] at h
-    subst h
-    exact iff_of_true holds_tt trivial
-  | t :: ts, hc, x, vs, hx, j, c, h, (v, vr), ⟨w, ws, hd, hw, hws⟩ => by
-    simp only [Ty.comparables, Bool.and_eq_true] at hc
-    have hj : vs[j]? = some w := by
-      have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
-    have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
-    rw [holds_and, names_iff hn t hc.1 _ c1 h1 (hsel ▸ hw),
-      namesFields_iff hn d k ts hc.2 x vs hx (j + 1) c2 h2 (hj1 ▸ hws)]
-    rfl
-theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
-    Ty.comparabless vs = true → (x : Term (.dt d)) → (c : Term .bool) → atomsAlts L (.names n) d k vs x = some c →
-    {v : Ty.alts T vs} → RelAlts L d k vs v (x.denote M) →
-    (Holds M c ↔ Ty.relAltsWith (Dsl.val T) (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) vs v v)
-  | k, ⟨_, fs⟩ :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-    have hl : Holds M (.ite (Term.is d k x) c1 c2) ↔ Holds M c1 := by simp [Holds, Term.denote, hx, Val.toBool]
-    rw [hl]
-    exact namesVariant_iff hn d k fs hc.1 x vals hx 0 c1 h1 (by simpa using hvs)
-  | k, _ :: vs, hc, x, c, h, .inr v, hv => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    obtain ⟨c1, -, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-    obtain ⟨j, _, hx, hj⟩ := relAlts_index d (k + 1) vs v _ hv
-    have hl : Holds M (.ite (Term.is d k x) c1 c2) ↔ Holds M c2 := by
-      simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]
-    rw [hl]
-    exact namesAlts_iff hn d (k + 1) vs hc.2 x c2 h2 hv
-theorem namesVariant_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List (Field Ty)) →
-    Ty.comparableFields ts = true → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) →
-    (c : Term .bool) → atomsVariant L (.names n) d k ts x j = some c → {v : Ty.fdens T ts} → RelFieldsV L ts v (vs.drop j) →
-    (Holds M c ↔ Ty.relFieldsWith (Dsl.val T) (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
-  | [], _, x, vs, hx, j, c, h, _, _ => by
-    simp only [atomsVariant, Option.some.injEq] at h
-    subst h
-    exact iff_of_true holds_tt trivial
-  | ⟨_, t⟩ :: ts, hc, x, vs, hx, j, c, h, (v, vr), ⟨w, ws, hd, hw, hws⟩ => by
-    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
-    have hj : vs[j]? = some w := by
-      have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
-    have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
-    rw [holds_and, names_iff hn t hc.1 _ c1 h1 (hsel ▸ hw),
-      namesVariant_iff hn d k ts hc.2 x vs hx (j + 1) c2 h2 (hj1 ▸ hws)]
-    rfl
-end
+  | .fn .., hc, _, _, _, _, _ => by simp at hc
+  | .param _, _, _, _, h, _, _ => by simp [atomsT] at h
+termination_by t => t.size T
 
-theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable = true) {x : Term (L.sort t)}
-    {c : Term .bool} (h : atomsT L (.names n) t x = some c) {v : t.den0}
+theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable T = true) {x : Term (L.sort t)}
+    {c : Term .bool} (h : atomsT L (.names n) T t x = some c) {v : t.den0 T}
     (hv : RelV (T := T) L t (Ty.up t (Ty.isStructureFree_of_comparable t hc) v) (x.denote M)) :
     Holds M c ↔ Ty.rel0 (PartialBijection.below N) t v v :=
   (names_iff hn t hc x c h hv).trans (Ty.relV_up t _ v v)
@@ -225,24 +231,24 @@ end
 section
 variable (L : Layout) (n : Term .int)
 
-def namesStateT {v : ServiceV T} {shs : List (PendingShape T v.event)} (S : SymState L v shs) : Option (Term .bool) :=
-  (atomsT L (.names S.fresh) v.data S.data).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
+def namesStateT {v : ServiceV T} (S : SymState L v) : Option (Term .bool) :=
+  (atomsT L (.names S.fresh) T v.data S.data).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
 
 end
 
 section
 variable {M : SolverModel} {L : Layout} {N : Nat} {d e : Ty}
 
-theorem instance_self {m : MachineV T d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
+theorem instance_self {m : MachineV T d e} (hk : m.key.comparable T = true) (hs : m.state.comparable T = true)
     {i j : Step.Instance m} (h : Step.Instance.Rel (PartialBijection.below N) i j) : Step.Instance.Rel (PartialBijection.below N) i i := by
   obtain ⟨h1, h2⟩ := h
   exact ⟨Ty.self_of_below (PartialBijection.below_fixes N) _ hk h1, Ty.self_of_below (PartialBijection.below_fixes N) _ hs h2⟩
 
-theorem table_self {m : MachineV T d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn m tbl) (instancesIn m tbl)) :
+theorem table_self {m : MachineV T d e} (hk : m.key.comparable T = true) (hs : m.state.comparable T = true)
+    (tbl : m.table.den0 T) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn m tbl) (instancesIn m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
   have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h
-  refine Multi.of_forall2 (forall2_refl_of fun e he => ?_)
+  refine Ty.relWith_table.2 (Multi.of_forall2 (forall2_refl_of fun e he => ?_))
   obtain ⟨h1, h2⟩ := hi (instOf m e.1 e.2) (List.mem_mergeSort.2 (List.mem_map_of_mem he))
   exact ⟨h1, h2⟩
 
@@ -250,7 +256,7 @@ variable {n : Term .int} {v : ServiceV T} (hn : n.denote M = .int (N : Int))
 include hn
 
 theorem machines_names : (ms : List (MachineV T v.data v.event)) →
-    (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
+    (∀ m ∈ ms, m.key.comparable T = true ∧ m.state.comparable T = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
     Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c
   | [], _, .nil, .nil, _, _, c, h => by
@@ -261,8 +267,8 @@ theorem machines_names : (ms : List (MachineV T v.data v.event)) →
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
     have hm := hc m (List.mem_cons_self ..)
-    have htc : m.table.comparable = true := by
-      simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
+    have htc : m.table.comparable T = true := by
+      simp only [MachineV.table, Ty.comparable_table, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
     subst hi
     rw [holds_and]
@@ -271,10 +277,10 @@ theorem machines_names : (ms : List (MachineV T v.data v.event)) →
 
 end
 
-theorem stateBelowCounter_names {M : SolverModel} {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)}
-    {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) (hs : Step.StateBelowCounter s)
-    (hrc : v.data.comparable = true)
-    (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)
+theorem stateBelowCounter_names {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+    {S : SymState L v} {s : State v} (hS : StateRel M L lf S s) (hs : Step.StateBelowCounter s)
+    (hrc : v.data.comparable T = true)
+    (hms : ∀ m ∈ v.machines, m.key.comparable T = true ∧ m.state.comparable T = true)
     {c : Term .bool} (h : namesStateT L S = some c) : Holds M c := by
   obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h

@@ -22,7 +22,7 @@ theorem within_head {n : Nat} : {t : Ty} → t.within n = true → ∀ u ∈ t.h
     · exact (Ty.within_table.1 h).2
   | .tuple _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact Ty.within_tuple.1 h u hu
   | .dsl _ _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact Ty.within_dsl.1 h u hu
-  | .adt _ _ _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact (Ty.within_adt.1 h).2.1 u hu
+  | .adt _ _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact (Ty.within_adt.1 h).2 u hu
   | .fn _ _, h, u, hu => by
     simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
     rcases hu with rfl | hu
@@ -30,7 +30,7 @@ theorem within_head {n : Nat} : {t : Ty} → t.within n = true → ∀ u ∈ t.h
     · exact (Ty.within_fn.1 h).1 u hu
 
 theorem decl_lt {n i : Nat} {args : List Ty} : {t : Ty} → t.head = .decl i args → t.within n = true → i < n
-  | .adt _ _ _, hh, h => by simp only [Ty.head, TyHead.decl.injEq] at hh; obtain ⟨rfl, -⟩ := hh; exact (Ty.within_adt.1 h).1
+  | .adt _ _, hh, h => by simp only [Ty.head, TyHead.decl.injEq] at hh; obtain ⟨rfl, -⟩ := hh; exact (Ty.within_adt.1 h).1
   | .point .day, hh, _ | .point .ms, hh, _ | .int, hh, _ | .str, hh, _ | .bool, hh, _ | .span, hh, _ | .id, hh, _
   | .param _, hh, _ | .list _, hh, _ | .bag _, hh, _ | .table _ _, hh, _ | .tuple _, hh, _ | .dsl _ _, hh, _
   | .fn _ _, hh, _ => by simp [Ty.head] at hh

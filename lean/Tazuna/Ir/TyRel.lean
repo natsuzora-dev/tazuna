@@ -99,7 +99,7 @@ theorem TableOk.name_decl {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : Ty
 theorem TableOk.toTy_decl {T : List TypeDecl} (hT : TableOk T) {σ : List (String × Ty)} {i : Nat} {d : TypeDecl}
     (hd : T[i]? = some d) (ss : List SurfaceTy) {w : Ty} :
     Elab.toTy T σ (.con d.name ss) = .ok w ↔
-      ∃ us, ss.mapM (Elab.toTy T σ) = .ok us ∧ us.length = d.params.length ∧ w = .adt i us (d.alts us) := by
+      ∃ us, ss.mapM (Elab.toTy T σ) = .ok us ∧ us.length = d.params.length ∧ w = .adt i us := by
   obtain ⟨hi, hb, ho⟩ := hT.name_decl hd
   rw [Elab.toTy_con hb, Except.bind_ok]
   refine exists_congr fun us => and_congr_right fun _ => ?_
@@ -191,60 +191,52 @@ theorem erases_keptFree_params {ps : List Ty} (h : ∀ p ∈ ps, keptFree p = tr
   exact List.map_congr_left fun p hp => eraseParam_of_keptFree (h p hp)
 
 mutual
-theorem eq_of_erase : {t u : Ty} → declOk T t = true → declOk T u = true → keptFree t = true → keptFree u = true →
-    erase t = erase u → t = u
-  | .int, u, _, _, _, _, h | .str, u, _, _, _, _, h | .bool, u, _, _, _, _, h | .span, u, _, _, _, _, h
-  | .id, u, _, _, _, _, h | .param _, u, _, _, _, _, h | .point _, u, _, _, _, _, h => by
+theorem eq_of_erase : {t u : Ty} → keptFree t = true → keptFree u = true → erase t = erase u → t = u
+  | .int, u, _, _, h | .str, u, _, _, h | .bool, u, _, _, h | .span, u, _, _, h
+  | .id, u, _, _, h | .param _, u, _, _, h | .point _, u, _, _, h => by
     cases u <;> simp_all [erase]
-  | .list a, u, ht, hu, kt, ku, h => by
+  | .list a, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    rename_i b
-    simp only [list.injEq, declOk, keptFree] at h ht hu kt ku
-    rw [eq_of_erase ht hu kt ku h]
-  | .bag a, u, ht, hu, kt, ku, h => by
+    simp only [list.injEq, keptFree] at h kt ku
+    rw [eq_of_erase kt ku h]
+  | .bag a, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    simp only [bag.injEq, declOk, keptFree] at h ht hu kt ku
-    rw [eq_of_erase ht hu kt ku h]
-  | .table a c, u, ht, hu, kt, ku, h => by
+    simp only [bag.injEq, keptFree] at h kt ku
+    rw [eq_of_erase kt ku h]
+  | .table a c, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    simp only [table.injEq, declOk, keptFree, Bool.and_eq_true] at h ht hu kt ku
-    rw [eq_of_erase ht.1 hu.1 kt.1 ku.1 h.1, eq_of_erase ht.2 hu.2 kt.2 ku.2 h.2]
-  | .tuple as, u, ht, hu, kt, ku, h => by
+    simp only [table.injEq, keptFree, Bool.and_eq_true] at h kt ku
+    rw [eq_of_erase kt.1 ku.1 h.1, eq_of_erase kt.2 ku.2 h.2]
+  | .tuple as, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    simp only [tuple.injEq, declOk, keptFree] at h ht hu kt ku
-    rw [erases_eq_of ht hu kt ku h]
-  | .dsl k as, u, ht, hu, kt, ku, h => by
+    simp only [tuple.injEq, keptFree] at h kt ku
+    rw [erases_eq_of kt ku h]
+  | .dsl k as, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    simp only [dsl.injEq, declOk, keptFree, Bool.and_eq_true] at h ht hu kt ku
-    rw [h.1, erases_eq_of ht hu kt.2 ku.2 h.2]
-  | .fn ps r, u, ht, hu, kt, ku, h => by
+    simp only [dsl.injEq, keptFree, Bool.and_eq_true] at h kt ku
+    rw [h.1, erases_eq_of kt.2 ku.2 h.2]
+  | .fn ps r, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    simp only [fn.injEq, declOk, keptFree, Bool.and_eq_true] at h ht hu kt ku
+    simp only [fn.injEq, keptFree, Bool.and_eq_true] at h kt ku
     rw [erases_keptFree_params (keptFrees_iff.1 kt.1), erases_keptFree_params (keptFrees_iff.1 ku.1)] at h
-    rw [erases_eq_of ht.1 hu.1 kt.1 ku.1 h.1, eq_of_erase ht.2 hu.2 kt.2 ku.2 h.2]
-  | .adt i as vs, u, ht, hu, kt, ku, h => by
+    rw [erases_eq_of kt.1 ku.1 h.1, eq_of_erase kt.2 ku.2 h.2]
+  | .adt i as, u, kt, ku, h => by
     cases u <;> simp only [erase, reduceCtorEq] at h
-    rename_i j bs ws
     simp only [adt.injEq, keptFree] at h kt ku
-    obtain ⟨rfl, h, -⟩ := h
-    obtain ⟨⟨d, hd, -, rfl⟩, ha⟩ := declOk_adt.1 ht
-    obtain ⟨⟨d', hd', -, rfl⟩, hb⟩ := declOk_adt.1 hu
-    rw [hd] at hd'; cases hd'
-    rw [erases_eq_of (declOks_iff.2 ha) (declOks_iff.2 hb) kt ku h]
-theorem erases_eq_of : {ts us : List Ty} → declOks T ts = true → declOks T us = true → keptFrees ts = true →
-    keptFrees us = true → erases ts = erases us → ts = us
-  | [], [], _, _, _, _, _ => rfl
-  | t :: ts, u :: us, ht, hu, kt, ku, h => by
-    simp only [erases, List.cons.injEq, declOks, keptFrees, Bool.and_eq_true] at h ht hu kt ku
-    rw [eq_of_erase ht.1 hu.1 kt.1 ku.1 h.1, erases_eq_of ht.2 hu.2 kt.2 ku.2 h.2]
-  | [], _ :: _, _, _, _, _, h | _ :: _, [], _, _, _, _, h => by simp [erases] at h
+    obtain ⟨rfl, h⟩ := h
+    rw [erases_eq_of kt ku h]
+theorem erases_eq_of : {ts us : List Ty} → keptFrees ts = true → keptFrees us = true → erases ts = erases us → ts = us
+  | [], [], _, _, _ => rfl
+  | t :: ts, u :: us, kt, ku, h => by
+    simp only [erases, List.cons.injEq, keptFrees, Bool.and_eq_true] at h kt ku
+    rw [eq_of_erase kt.1 ku.1 h.1, erases_eq_of kt.2 ku.2 h.2]
+  | [], _ :: _, _, _, h | _ :: _, [], _, _, h => by simp [erases] at h
 end
-
 end Ty
 
-theorem toTy_clean {T : List TypeDecl} {σ : List (String × Ty)} (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true)
-    {s : SurfaceTy} {u : Ty} (h : Elab.toTy T σ s = .ok u) : u.declOk T = true ∧ u.keptFree = true :=
-  ⟨toTy_closed (decl_closed T) (fun p hp => (hσ p hp).1) s h, toTy_closed (keptFree_closed T) (fun p hp => (hσ p hp).2) s h⟩
+theorem toTy_clean {T : List TypeDecl} {σ : List (String × Ty)} (hσ : ∀ p ∈ σ, p.2.keptFree = true)
+    {s : SurfaceTy} {u : Ty} (h : Elab.toTy T σ s = .ok u) : u.keptFree = true :=
+  toTy_closed (keptFree_closed T) hσ s h
 
 namespace Elab
 
@@ -311,25 +303,23 @@ theorem Fits.tuple {t : Ty} {ss : List SurfaceTy} (h : Fits T σ t (.tuple ss)) 
   | ok us => rw [hus] at h; cases h; exact ⟨us, rfl, fitss_of hus⟩
 
 theorem Fits.decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) {t : Ty} {ss : List SurfaceTy}
-    (h : Fits T σ t (.con d.name ss)) : ∃ us, t = .adt i us (d.alts us) ∧ ss.mapM (toTy T σ) = .ok us := by
+    (h : Fits T σ t (.con d.name ss)) : ∃ us, t = .adt i us ∧ ss.mapM (toTy T σ) = .ok us := by
   obtain ⟨us, hus, -, rfl⟩ := (hT.toTy_decl hd ss).1 h
   exact ⟨us, rfl, hus⟩
 
 section Head
-variable (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true)
+variable (hσ : ∀ p ∈ σ, p.2.keptFree = true)
 include hσ
 
-theorem HeadFits.fits {t : Ty} {s : SurfaceTy} (h : HeadFits T σ t s) (hd : t.declOk T = true)
-    (hk : t.keptFree = true) : Fits T σ t s := by
+theorem HeadFits.fits {t : Ty} {s : SurfaceTy} (h : HeadFits T σ t s) (hk : t.keptFree = true) : Fits T σ t s := by
   obtain ⟨u, hu, he, -⟩ := h
-  have hc := toTy_clean hσ hu
-  rw [Ty.eq_of_erase hd hc.1 hk hc.2 he.symm]
+  rw [Ty.eq_of_erase hk (toTy_clean hσ hu) he.symm]
   exact hu
 
 theorem Fits.head {t : Ty} {s : SurfaceTy} (h : Fits T σ t s) : HeadFits T σ t s :=
-  ⟨t, h, rfl, Ty.headFree_of_keptFree (toTy_clean hσ h).2⟩
+  ⟨t, h, rfl, Ty.headFree_of_keptFree (toTy_clean hσ h)⟩
 
-theorem HeadFits.fn {t : Ty} {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ t (.fn ss s)) (hd : t.declOk T = true) :
+theorem HeadFits.fn {t : Ty} {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ t (.fn ss s)) :
     ∃ ps r, t = .fn ps r ∧ ps.length = ss.length ∧ Fits T σ r s := by
   obtain ⟨u, hu, he, hf⟩ := h
   rw [toTy_fn] at hu
@@ -337,9 +327,8 @@ theorem HeadFits.fn {t : Ty} {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits
   obtain ⟨ur, hur, hu⟩ := Except.bind_ok.1 hu
   cases hu
   obtain ⟨ps, r, rfl, hps, hr⟩ := Ty.erase_eq_fn he.symm
-  simp only [Ty.headFree, Bool.and_eq_true, Ty.declOk] at hf hd
-  have hc := toTy_clean hσ hur
-  refine ⟨ps, r, rfl, ?_, by rw [Ty.eq_of_erase hd.2 hc.1 hf.2 hc.2 hr]; exact hur⟩
+  simp only [Ty.headFree, Bool.and_eq_true] at hf
+  refine ⟨ps, r, rfl, ?_, by rw [Ty.eq_of_erase hf.2 (toTy_clean hσ hur) hr]; exact hur⟩
   have := congrArg List.length hps
   simp only [Ty.eraseParams_eq, List.length_map] at this
   rw [this, List.mapM_except_length ss hus]
@@ -348,8 +337,7 @@ end Head
 
 end Elab
 
-theorem Ty.slot_of_eraseParam {T : List TypeDecl} {w p : Ty} (hwd : w.declOk T = true) (hwk : w.keptFree = true)
-    (hpd : p.declOk T = true) (hp : p.paramFree = true) (h : Ty.eraseParam w = Ty.eraseParam p) :
+theorem Ty.slot_of_eraseParam {w p : Ty} (hwk : w.keptFree = true) (hp : p.paramFree = true) (h : Ty.eraseParam w = Ty.eraseParam p) :
     p = w ∨ ∃ k, k.kept = true ∧ p = .dsl k [w] := by
   rw [Ty.eraseParam_of_keptFree hwk] at h
   match p with
@@ -357,14 +345,13 @@ theorem Ty.slot_of_eraseParam {T : List TypeDecl} {w p : Ty} (hwd : w.declOk T =
     simp only [Ty.paramFree, Ty.eraseParam] at hp h
     by_cases hk : k.kept = true
     · simp only [hk, ite_true] at hp h
-      have hud : u.declOk T = true := by simpa [Ty.declOk, Ty.declOks] using hpd
-      exact .inr ⟨k, hk, by rw [Ty.eq_of_erase hud hwd hp hwk h.symm]⟩
+      exact .inr ⟨k, hk, by rw [Ty.eq_of_erase hp hwk h.symm]⟩
     · simp only [hk, Bool.false_eq_true, ite_false] at hp h
-      exact .inl (Ty.eq_of_erase hpd hwd hp hwk h.symm)
+      exact .inl (Ty.eq_of_erase hp hwk h.symm)
   | .int | .str | .bool | .point _ | .span | .id | .param _ | .list _ | .bag _ | .table _ _ | .tuple _ | .adt .. | .fn _ _
   | .dsl _ [] | .dsl _ (_ :: _ :: _) =>
     simp only [Ty.paramFree, Ty.eraseParam] at hp h
-    exact .inl (Ty.eq_of_erase hpd hwd hp hwk h.symm)
+    exact .inl (Ty.eq_of_erase hp hwk h.symm)
 
 namespace Elab
 variable {T : List TypeDecl} {σ : List (String × Ty)}
@@ -381,25 +368,23 @@ theorem Fitss.slots : {ts : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts
   | [], [], _ => trivial
   | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨_, h, .inl rfl⟩, Fitss.slots hs⟩
 
-theorem slots_of_eraseParams (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) :
+theorem slots_of_eraseParams (hσ : ∀ p ∈ σ, p.2.keptFree = true) :
     {ps : List Ty} → {ss : List SurfaceTy} → {us : List Ty} → ss.mapM (toTy T σ) = .ok us →
-    (∀ p ∈ ps, p.paramFree = true) → (∀ p ∈ ps, p.declOk T = true) →
+    (∀ p ∈ ps, p.paramFree = true) →
     us.map Ty.eraseParam = ps.map Ty.eraseParam → SlotsFit T σ ps ss
-  | [], [], _, _, _, _, _ => trivial
-  | p :: _, _ :: _, _, hus, hf, hd, hp => by
+  | [], [], _, _, _, _ => trivial
+  | p :: _, _ :: _, _, hus, hf, hp => by
     obtain ⟨w, ws, hw, hws, rfl⟩ := List.mapM_except_cons.1 hus
     simp only [List.map_cons, List.cons.injEq] at hp
-    have hc := toTy_clean hσ hw
-    exact ⟨⟨w, hw, Ty.slot_of_eraseParam hc.1 hc.2 (hd p List.mem_cons_self) (hf p List.mem_cons_self) hp.1⟩,
-      slots_of_eraseParams hσ hws (fun q hq => hf q (List.mem_cons_of_mem _ hq))
-        (fun q hq => hd q (List.mem_cons_of_mem _ hq)) hp.2⟩
-  | [], _ :: _, _, hus, _, _, hp => by
+    exact ⟨⟨w, hw, Ty.slot_of_eraseParam (toTy_clean hσ hw) (hf p List.mem_cons_self) hp.1⟩,
+      slots_of_eraseParams hσ hws (fun q hq => hf q (List.mem_cons_of_mem _ hq)) hp.2⟩
+  | [], _ :: _, _, hus, _, hp => by
     obtain ⟨w, ws, -, -, rfl⟩ := List.mapM_except_cons.1 hus; simp at hp
-  | _ :: _, [], _, hus, _, _, hp => by
+  | _ :: _, [], _, hus, _, hp => by
     simp [pure, Except.pure] at hus; subst hus; simp at hp
 
-theorem HeadFits.slots (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {ps : List Ty} {r : Ty}
-    {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ (.fn ps r) (.fn ss s)) (hd : (Ty.fn ps r).declOk T = true) :
+theorem HeadFits.slots (hσ : ∀ p ∈ σ, p.2.keptFree = true) {ps : List Ty} {r : Ty}
+    {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ (.fn ps r) (.fn ss s)) :
     SlotsFit T σ ps ss := by
   obtain ⟨u, hu, he, hf⟩ := h
   rw [toTy_fn] at hu
@@ -408,10 +393,9 @@ theorem HeadFits.slots (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree
   cases hu
   simp only [Ty.erase, Ty.fn.injEq] at he
   simp only [Ty.headFree, Bool.and_eq_true, List.all_eq_true] at hf
-  simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff] at hd
   have hp := he.1
   rw [Ty.eraseParams_eq, Ty.eraseParams_eq] at hp
-  exact slots_of_eraseParams hσ hus hf.1 hd.1 hp
+  exact slots_of_eraseParams hσ hus hf.1 hp
 
 end Elab
 
@@ -534,15 +518,15 @@ theorem surfFits_lt (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {
           exact ih w (by have := List.sizeOf_lt_of_mem hp; simp at hn this; omega)
             (by simpa [Ty.within] using hpw) (by simpa [Ty.declOk] using hpd) hok⟩) hs.1 ss hss
       exact ⟨.fn us u, by rw [toTy_fn, hus, hu]; rfl, by simp [Ty.erase, Ty.inst, he, hes]⟩
-    | adt i as0 vs =>
+    | adt i as0 =>
       simp only [Typed.surfOf?, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
       obtain ⟨d, hdi, ss, hss, rfl⟩ := h
-      obtain ⟨⟨d', hd', hl, -⟩, hda⟩ := Ty.declOk_adt.1 hd
+      obtain ⟨⟨d', hd', hl⟩, hda⟩ := Ty.declOk_adt.1 hd
       rw [hdi] at hd'; cases hd'
       have hw' := Ty.within_adt.1 hw
       have hs' := Ty.surfOks_iff.1 (by simpa [Ty.surfOk] using hs)
       obtain ⟨us, hus, he⟩ := surfFits_list (fun t ht => ih t (by have := List.sizeOf_lt_of_mem ht; simp at hn; omega)
-        (hw'.2.1 t ht) (hda t ht) (hs' t ht)) ss hss
+        (hw'.2 t ht) (hda t ht) (hs' t ht)) ss hss
       refine ⟨_, (hT.toTy_decl hdi ss).2 ⟨us, hus, ?_, rfl⟩, by simp [Ty.erase, Ty.inst, he]⟩
       rw [List.mapM_except_length ss hus, surfOfs?_length hss, hl]
     | param k =>
@@ -593,20 +577,18 @@ theorem surfFits_lt (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {
       refine ⟨.dsl k us, toTy_opaque hbk hus (opaqueTy_dsl hs.1.1 ?_), by simp [Ty.erase, Ty.inst, he]⟩
       rw [List.mapM_except_length ss hus, surfOfs?_length hss, hs.1.2]
 
-theorem surfFits_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {args : List Ty}
+theorem surfFits_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {args : List Ty}
     (hargs : targs.mapM (toTy T σ) = .ok args) {t : Ty} (hw : t.within T.length = true) (hd : t.declOk T = true)
     (hs : t.surfOk = true) (hk : t.keptFree = true) {s : SurfaceTy} (h : Typed.surfOf? T targs t = some s) :
     toTy T σ s = .ok (Ty.inst args t) := by
-  obtain ⟨u, hu, he⟩ := surfFits_lt hT (fun p hp => (hσ p hp).2) hargs rfl _ t (Nat.lt_succ_self _) hw hd hs s h
-  have hc := toTy_clean hσ hu
-  have ha : ∀ a ∈ args, a.declOk T = true ∧ a.keptFree = true := fun a ha => by
+  obtain ⟨u, hu, he⟩ := surfFits_lt hT hσ hargs rfl _ t (Nat.lt_succ_self _) hw hd hs s h
+  have ha : ∀ a ∈ args, a.keptFree = true := fun a ha => by
     obtain ⟨x, -, hx⟩ := mapM_except_mem targs hargs a ha
     exact toTy_clean hσ hx
-  rw [Ty.eq_of_erase (Ty.declOk_inst hT.paramsOk (fun a h => (ha a h).1) t hd) hc.1
-    (Ty.keptFree_inst (fun a h => (ha a h).2) t hk) hc.2 he.symm]
+  rw [Ty.eq_of_erase (Ty.keptFree_inst ha t hk) (toTy_clean hσ hu) he.symm]
   exact hu
 
-theorem surfFitss_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {args : List Ty}
+theorem surfFitss_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {args : List Ty}
     (hargs : targs.mapM (toTy T σ) = .ok args) : {ts : List Ty} → (∀ t ∈ ts, t.within T.length = true ∧
       t.declOk T = true ∧ t.surfOk = true ∧ t.keptFree = true) → {ss : List SurfaceTy} →
     Typed.surfOfs? T targs ts = some ss → Fitss T σ (Ty.insts args ts) ss

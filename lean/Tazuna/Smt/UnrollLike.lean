@@ -19,26 +19,52 @@ theorem mapM_slots_isSome {s : SmtSort} {ss : List SmtSort} {d dt n : Nat} {x x'
   | zero => simp [slotsOf] at hb
   | succ n => exact hfg _ b (h _ (List.mem_map.2 ⟨0, by simp, rfl⟩))
 
-mutual
+theorem atomsFieldsMem_like (d k : Nat) : (ts : List Ty) → (x x' : Term (.dt d)) → (j : Nat) →
+    (f f' : (t : Ty) → t ∈ ts → Term (L.sort t) → Option (Term .bool)) →
+    (∀ t h y y', (f t h y).isSome → (f' t h y').isSome) →
+    (atomsFieldsMem L d k ts x j f).isSome → (atomsFieldsMem L d k ts x' j f').isSome
+  | [], _, _, _, _, _, _, _ => rfl
+  | t :: ts, x, x', j, f, f', hf, h => by
+    simp only [atomsFieldsMem] at h ⊢
+    obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 (Option.isSome_iff_exists.1 h).choose_spec
+    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 (hf t _ _ (.sel d k j x') (by rw [hc]; rfl))
+    obtain ⟨_, hr, -⟩ := Option.map_eq_some_iff.1 h
+    simp only [hc', Option.bind_some, Option.isSome_map]
+    exact atomsFieldsMem_like d k ts x x' (j + 1) _ _ (fun u m => hf u (List.mem_cons_of_mem _ m)) (by rw [hr]; rfl)
+
+theorem atomsAltsMem_like (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x x' : Term (.dt d)) →
+    (f f' : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Term (L.sort t) → Option (Term .bool)) →
+    (∀ a ha t h y y', (f a ha t h y).isSome → (f' a ha t h y').isSome) →
+    (atomsAltsMem L W d k vs x f).isSome → (atomsAltsMem L W' d k vs x' f').isSome
+  | _, [], _, _, _, _, _, _ => rfl
+  | k, a :: vs, x, x', f, f', hf, h => by
+    simp only [atomsAltsMem] at h ⊢
+    obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 (Option.isSome_iff_exists.1 h).choose_spec
+    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1
+      (atomsFieldsMem_like d k a.tys x x' 0 _ _ (hf a List.mem_cons_self) (by rw [hc]; rfl))
+    obtain ⟨_, hr, -⟩ := Option.map_eq_some_iff.1 h
+    simp only [hc', Option.bind_some, Option.isSome_map]
+    exact atomsAltsMem_like d (k + 1) vs x x' _ _ (fun b hb => hf b (List.mem_cons_of_mem _ hb)) (by rw [hr]; rfl)
+
 theorem atomsT_like (hW : W.keyed = W'.keyed) : (t : Ty) → (x x' : Term (L.sort t)) →
-    (atomsT L W t x).isSome → (atomsT L W' t x').isSome
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
+    (atomsT L W T t x).isSome → (atomsT L W' T t x').isSome
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simp [atomsT]
   | .id, _, _, h => by simpa only [atomsT, Option.isSome_map] using h
-  | .dsl k a, _, _, h => by cases k <;> first | rfl | simp [atomsT] at h
-  | .adt i a vs, x, x', h => by
+  | .dsl k a, _, _, h => by cases k <;> first | (simp [atomsT]; done) | simp [atomsT] at h
+  | .adt i a, x, x', h => by
     simp only [atomsT] at h ⊢
-    cases hf : L.find? (.adt i a vs) with
+    cases hf : L.find? (.adt i a) with
     | none => simp [hf] at h
     | some _ =>
       simp only [hf, Option.bind_some] at h ⊢
-      exact atomsAlts_like hW _ 0 vs x x' h
+      exact atomsAltsMem_like _ 0 _ x x' _ _ (fun _ _ t _ y y' => atomsT_like hW t y y') h
   | .tuple ts, x, x', h => by
     simp only [atomsT] at h ⊢
     cases hf : L.find? (.tuple ts) with
     | none => simp [hf] at h
     | some _ =>
       simp only [hf, Option.bind_some] at h ⊢
-      exact atomsFields_like hW _ 0 ts x x' 0 h
+      exact atomsFieldsMem_like _ 0 ts x x' 0 _ _ (fun t _ y y' => atomsT_like hW t y y') h
   | .bag t, x, x', h => by
     simp only [atomsT] at h ⊢
     split at h
@@ -70,47 +96,18 @@ theorem atomsT_like (hW : W.keyed = W'.keyed) : (t : Ty) → (x x' : Term (L.sor
       · cases h
     · cases h
   | .fn .., _, _, h | .param _, _, _, h => by simp [atomsT] at h
-theorem atomsFields_like (hW : W.keyed = W'.keyed) (d k : Nat) : (ts : List Ty) → (x x' : Term (.dt d)) → (j : Nat) →
-    (atomsFields L W d k ts x j).isSome → (atomsFields L W' d k ts x' j).isSome
-  | [], _, _, _, _ => rfl
-  | t :: ts, x, x', j, h => by
-    simp only [atomsFields] at h ⊢
-    obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 (Option.isSome_iff_exists.1 h).choose_spec
-    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 (atomsT_like hW t _ (.sel d k j x') (by rw [hc]; rfl))
-    obtain ⟨_, hr, -⟩ := Option.map_eq_some_iff.1 h
-    simp only [hc', Option.bind_some, Option.isSome_map]
-    exact atomsFields_like hW d k ts x x' (j + 1) (by rw [hr]; rfl)
-theorem atomsAlts_like (hW : W.keyed = W'.keyed) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x x' : Term (.dt d)) →
-    (atomsAlts L W d k vs x).isSome → (atomsAlts L W' d k vs x').isSome
-  | _, [], _, _, _ => rfl
-  | k, ⟨_, fs⟩ :: vs, x, x', h => by
-    simp only [atomsAlts] at h ⊢
-    obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 (Option.isSome_iff_exists.1 h).choose_spec
-    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 (atomsVariant_like hW d k fs x x' 0 (by rw [hc]; rfl))
-    obtain ⟨_, hr, -⟩ := Option.map_eq_some_iff.1 h
-    simp only [hc', Option.bind_some, Option.isSome_map]
-    exact atomsAlts_like hW d (k + 1) vs x x' (by rw [hr]; rfl)
-theorem atomsVariant_like (hW : W.keyed = W'.keyed) (d k : Nat) : (fs : List (Field Ty)) → (x x' : Term (.dt d)) →
-    (j : Nat) → (atomsVariant L W d k fs x j).isSome → (atomsVariant L W' d k fs x' j).isSome
-  | [], _, _, _, _ => rfl
-  | ⟨_, t⟩ :: fs, x, x', j, h => by
-    simp only [atomsVariant] at h ⊢
-    obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 (Option.isSome_iff_exists.1 h).choose_spec
-    obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 (atomsT_like hW t _ (.sel d k j x') (by rw [hc]; rfl))
-    obtain ⟨_, hr, -⟩ := Option.map_eq_some_iff.1 h
-    simp only [hc', Option.bind_some, Option.isSome_map]
-    exact atomsVariant_like hW d k fs x x' (j + 1) (by rw [hr]; rfl)
-end
+termination_by t => t.size T
+
 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
 
-theorem validT_like {n : Nat} {inp inp' : SymInput L v (shapes v) n} (hs : inp.Same inp') (f f' : Term .int)
+theorem validT_like {n : Nat} {inp inp' : SymInput L v lf n} (hs : inp.Same inp') (f f' : Term .int)
     {t : Term .bool} (h : inp.validT L f = .ok t) : ∃ t', inp'.validT L f' = .ok t' := by
-  have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)) (c : Term .bool), atomsT L (.names f) ty x = some c →
-      ∃ c', atomsT L (.names f') ty x' = some c' :=
+  have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)) (c : Term .bool), atomsT L (.names f) T ty x = some c →
+      ∃ c', atomsT L (.names f') T ty x' = some c' :=
     fun ty x x' c hc =>
       Option.isSome_iff_exists.1 (atomsT_like (W := .names f) (W' := .names f') rfl ty x x' (by rw [hc]; rfl))
   cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
@@ -137,9 +134,9 @@ theorem validT_like {n : Nat} {inp inp' : SymInput L v (shapes v) n} (hs : inp.S
     exact ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
 
-theorem wf_like {shs : List (PendingShape T v.event)} {n : Nat} {inp inp' : SymInput L v shs n} (hs : inp.Same inp')
+theorem wf_like {n : Nat} {inp inp' : SymInput L v lf n} (hs : inp.Same inp')
     (h : (inp.wf L).isSome) : (inp'.wf L).isSome := by
-  have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)), (atomsT L .wf ty x).isSome → (atomsT L .wf ty x').isSome :=
+  have at_ok : ∀ (ty : Ty) (x x' : Term (L.sort ty)), (atomsT L .wf T ty x).isSome → (atomsT L .wf T ty x').isSome :=
     fun ty x x' => atomsT_like (W := .wf) (W' := .wf) rfl ty x x'
   cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
   case command.command i caller payload i' caller' payload' =>
@@ -166,15 +163,15 @@ theorem wf_like {shs : List (PendingShape T v.event)} {n : Nat} {inp inp' : SymI
   case clock.clock => rfl
   case timer.timer => subst hs; exact at_ok _ _ _ h
 
-theorem SymInput.tys_same {shs : List (PendingShape T v.event)} {n : Nat} {inp inp' : SymInput L v shs n}
+theorem SymInput.tys_same {lf : LayoutFacts v} {n : Nat} {inp inp' : SymInput L v lf n}
     (hs : inp.Same inp') : inp.tys = inp'.tys := by
   cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
   case response.response => obtain ⟨rfl, rfl⟩ := hs; rfl
   case clock.clock => rfl
   all_goals subst hs; rfl
 
-theorem PickKind.inputs_same {shs : List (PendingShape T v.event)} {n : Nat} {r : Bool} {k : PickKind v}
-    {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n r) (b b' : Nat) : (f b).Same (f b') := by
+theorem PickKind.inputs_same {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {r : Bool} {k : PickKind v}
+    {f : Nat → SymInput L v lf n} (hf : f ∈ k.inputs lf n r) (b b' : Nat) : (f b).Same (f b') := by
   cases k <;> simp only [PickKind.inputs, List.mem_singleton] at hf
   case response =>
     split at hf
@@ -188,8 +185,8 @@ theorem PickKind.inputs_same {shs : List (PendingShape T v.event)} {n : Nat} {r 
     · cases hf
   all_goals subst hf; first | exact rfl | trivial
 
-theorem PickKind.inputs_mono {shs : List (PendingShape T v.event)} {n : Nat} {r : Bool} {k : PickKind v}
-    {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n r) : f ∈ k.inputs shs n true := by
+theorem PickKind.inputs_mono {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {r : Bool} {k : PickKind v}
+    {f : Nat → SymInput L v lf n} (hf : f ∈ k.inputs lf n r) : f ∈ k.inputs lf n true := by
   cases k <;> simp only [PickKind.inputs] at hf ⊢
   case response =>
     split at hf
@@ -197,9 +194,9 @@ theorem PickKind.inputs_mono {shs : List (PendingShape T v.event)} {n : Nat} {r 
     · cases hf
   all_goals exact hf
 
-theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
+theorem unrollKind_like {goal goal' : StepGoal L v lf senv.nT} {S S' : SymState L v}
     {shown shown' : List (Term .bool × Term (L.sort .id))} {sel sel' : Term .int}
-    {inp : SymInput L v (shapes v) senv.nT} {x : KindPart L v senv.nT}
+    {inp : SymInput L v lf senv.nT} {x : KindPart L v lf senv.nT}
     (h : unrollKind L P v senv goal S shown sel inp = .ok x) :
     ∃ y, unrollKind L P v senv goal' S' shown' sel' inp = .ok y := by
   unfold unrollKind at h ⊢
@@ -207,7 +204,7 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
   · simp at h
   rcases hv : inp.validT L S.fresh with _ | valid <;> rw [hv] at h
   · simp at h
-  rcases hw : need (lacksTypes inp.valueTys) (inp.wf L) with _ | wf <;> rw [hw] at h
+  rcases hw : need (lacksTypes T inp.valueTys) (inp.wf L) with _ | wf <;> rw [hw] at h
   · simp at h
   obtain ⟨t', ht', -⟩ := fwd_ok_of (encodeStep_like P senv (SymInput.same_refl inp)) ht
   obtain ⟨valid', hv'⟩ := validT_like (SymInput.same_refl inp) S.fresh S'.fresh hv
@@ -217,9 +214,9 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
 
-theorem unrollOne_gaps {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
+theorem unrollOne_gaps {goal goal' : StepGoal L v lf senv.nT} {S S' : SymState L v}
     {shown shown' : List (Term .bool × Term (L.sort .id))} {i b : Nat}
     {p : Option (PickKind v)} (h : (unrollOne L P v senv goal S shown i b none).gaps = []) :
     (unrollOne L P v senv goal' S' shown' i b p).gaps = [] := by
@@ -233,7 +230,7 @@ theorem unrollOne_gaps {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v 
   obtain ⟨y, hy⟩ := unrollKind_like (goal' := goal') (shown' := shown') (sel' := Term.var b) hx
   rw [hy]
 
-theorem unrollSteps_like : (fs : List (Option (PickKind v))) → (S S' : SymState L v (shapes v)) →
+theorem unrollSteps_like : (fs : List (Option (PickKind v))) → (S S' : SymState L v) →
     (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     (unrollSteps L P v senv S shown i b (List.replicate fs.length none)).gaps = [] →
     (unrollSteps L P v senv S' shown' i b fs).gaps = []

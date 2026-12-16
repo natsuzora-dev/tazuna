@@ -6,11 +6,13 @@ variable {T : List Ir.TypeDecl}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-mutual
-def leavesIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (t : Ty) → t.den0 → List α
+/-- The leaves of a value, left to right, each read by `leaf`. -/
+def leavesIn {α : Type} (leaf : (t : Ty) → t.den0 T → List α) : (t : Ty) → t.den0 T → List α
   | .list t, xs | .bag t, xs => xs.flatMap (leavesIn leaf t)
-  | .tuple ts, x => leavessIn leaf ts x
-  | .adt _ _ vs, x => leavesAltsIn leaf vs x
+  | .tuple ts, x => (Dens.mapMem ts x fun t _ y => leavesIn leaf t y).flatten
+  | .adt _ _, x =>
+    let y := Alts.view (Adt.toAlts x)
+    (Dens.mapMem _ y.2 fun t _ z => leavesIn leaf t z).flatten
   | .table k v, x => x.1.flatMap fun e => leavesIn leaf k e.1 ++ leavesIn leaf v e.2
   | .int, x => leaf .int x
   | .str, x => leaf .str x
@@ -21,30 +23,42 @@ def leavesIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (t : Ty) →
   | .span, x => leaf .span x
   | .id, x => leaf .id x
   | .dsl k a, x => leaf (.dsl k a) x
-def leavessIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List α
-  | [], () => []
-  | t :: ts, (x, xs) => leavesIn leaf t x ++ leavessIn leaf ts xs
-def leavesAltsIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) :
-    (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List α
-  | [], x => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x => leaveFieldsIn leaf fs x
-  | _ :: vs, .inr y => leavesAltsIn leaf vs y
-def leaveFieldsIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → List α
-  | [], () => []
-  | ⟨_, t⟩ :: ts, (x, xs) => leavesIn leaf t x ++ leaveFieldsIn leaf ts xs
+termination_by t => t.size T
+
+section
+variable {α : Type} {leaf : (t : Ty) → t.den0 T → List α}
+theorem leavesIn_tuple_nil (z : (Ty.tuple []).den0 T) : leavesIn leaf (.tuple []) z = [] := by
+  simp only [leavesIn]; rfl
+theorem leavesIn_tuple_cons {t : Ty} {ts : List Ty} (z : (Ty.tuple (t :: ts)).den0 T) :
+    leavesIn leaf (.tuple (t :: ts)) z = leavesIn leaf t z.1 ++ leavesIn leaf (.tuple ts) z.2 := by
+  have h : ∀ w : (Ty.tuple ts).den0 T,
+      leavesIn leaf (.tuple ts) w = (Dens.mapMem ts w fun t _ y => leavesIn leaf t y).flatten := by
+    intro w; simp only [leavesIn]
+  rw [h z.2]; simp only [leavesIn]; rfl
+theorem leavesIn_single {t : Ty} (w : t.den0 T) :
+    leavesIn leaf (.tuple [t]) ((w, ()) : (Ty.tuple [t]).den0 T) = leavesIn leaf t w :=
+  (leavesIn_tuple_cons _).trans ((congrArg _ (leavesIn_tuple_nil _)).trans (List.append_nil _))
+theorem leavesIn_point {u : TimeUnit} (w : (Ty.point u).den0 T) : leavesIn leaf (.point u) w = leaf (.point u) w := by
+  simp only [leavesIn]
+theorem leavesIn_adt {i : Nat} {a : List Ty} (z : (Ty.adt i a).den0 T) :
+    leavesIn leaf (.adt i a) z =
+      (Dens.mapMem _ (Alts.view (Adt.toAlts z)).2 fun t _ y => leavesIn leaf t y).flatten := by
+  simp only [leavesIn]
+theorem leavesIn_bag {t : Ty} (xs : (Ty.bag t).den0 T) : leavesIn leaf (.bag t) xs = xs.flatMap (leavesIn leaf t) := by
+  simp only [leavesIn]
 end
 
-def idLeaf : (t : Ty) → t.den0 → List IdV
+def idLeaf : (t : Ty) → t.den0 T → List IdV
   | .id, n => [n]
   | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .bag _, _
   | .table .., _ | .point _, _ | .span, _ | .dsl .., _ => []
 
-def instantLeaf : (t : Ty) → t.den0 → List Int
+def instantLeaf : (t : Ty) → t.den0 T → List Int
   | .point .ms, d => [d]
   | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .bag _, _
   | .table .., _ | .point .day, _ | .span, _ | .id, _ | .dsl .., _ => []
 
-def ctrLeaf : (t : Ty) → t.den0 → List Nat
+def ctrLeaf : (t : Ty) → t.den0 T → List Nat
   | .id, .fresh c _ => [c]
   | .dsl .fresh _, n => [show Nat from n]
   | .id, .named _ | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
@@ -55,10 +69,6 @@ def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
 def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun T t) : ErlangTerm :=
   .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
-def labelKey : Option String → ErlangTerm
-  | none => .list []
-  | some s => .list [.bin s]
-
 mutual
 def tyKey : Ty → ErlangTerm
   | .int => .int 0
@@ -66,7 +76,7 @@ def tyKey : Ty → ErlangTerm
   | .list t => .tuple [.int 2, tyKey t]
   | .tuple ts => .tuple [.int 3, .list (tysKey ts)]
   | .fn ps r => .tuple [.int 4, .list (tysKey ps), tyKey r]
-  | .adt i a vs => .tuple [.int 5, .int i, .list (tysKey a), .list (tyssKey vs)]
+  | .adt i a => .tuple [.int 5, .int i, .list (tysKey a)]
   | .param k => .tuple [.int 6, .int k]
   | .bag t => .tuple [.int 7, tyKey t]
   | .table k v => .tuple [.int 8, tyKey k, tyKey v]
@@ -78,15 +88,9 @@ def tyKey : Ty → ErlangTerm
 def tysKey : List Ty → List ErlangTerm
   | [] => []
   | t :: ts => tyKey t :: tysKey ts
-def tyssKey : List (Alt Ty) → List ErlangTerm
-  | [] => []
-  | ⟨n, ts⟩ :: vs => .tuple [.list (fieldsKey ts), .bin n, .list ((ts.map Field.label).map labelKey)] :: tyssKey vs
-def fieldsKey : List (Field Ty) → List ErlangTerm
-  | [] => []
-  | ⟨_, t⟩ :: ts => tyKey t :: fieldsKey ts
 end
 
-def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → ErlangTerm
+def requesterKey (σ : Nat → Nat) (δ : Int) : Requester T → ErlangTerm
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]
   | .reaction n => .bin n
 
@@ -101,9 +105,9 @@ def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pe
     funKey σ δ p.request.onResponse]
 
 section Leaves
-variable {α : Type} (leaf : (t : Ty) → t.den0 → List α)
+variable {α : Type} (leaf : (t : Ty) → t.den0 T → List α)
 
-def requesterLeaves : Requester → List α
+def requesterLeaves : Requester T → List α
   | .machine _ ⟨t, k⟩ => leavesIn leaf t k
   | .reaction _ => []
 

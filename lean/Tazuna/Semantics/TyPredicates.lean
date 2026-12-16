@@ -1,27 +1,22 @@
 import Tazuna.Semantics.Order
 
+/-! Predicates on types that read declared types through their variants (`TypeDecl.altsAt`). Each is one function
+recursing on `Ty.size`; `_tuple` and `_adt` lemmas state a tuple's and a declared type's case through `List.all`. -/
+
 namespace Tazuna.Ir
 
-mutual
+variable {T : List TypeDecl}
+
 /-- Whether each value of the type is a plain value: the type holds no function and no `tazuna` type, `Fresh`
 included. -/
-def Ty.isPlain : Ty → Bool
+def Ty.isPlain (T : List TypeDecl) : Ty → Bool
   | .int | .str | .param _ | .point _ | .id | .span | .bool => true
-  | .list t | .bag t => Ty.isPlain t
-  | .tuple ts => Ty.isPlains ts
+  | .list t | .bag t => Ty.isPlain T t
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.isPlain T t
   | .fn .. | .dsl .. => false
-  | .adt _ _ vs => Ty.isPlainss vs
-  | .table k v => Ty.isPlain k && Ty.isPlain v
-def Ty.isPlains : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.isPlain t && Ty.isPlains ts
-def Ty.isPlainss : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, ts⟩ :: vs => Ty.isPlainFields ts && Ty.isPlainss vs
-def Ty.isPlainFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: ts => Ty.isPlain t && Ty.isPlainFields ts
-end
+  | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.isPlain T t
+  | .table k v => Ty.isPlain T k && Ty.isPlain T v
+termination_by t => t.size T
 
 /-- A variant's wire keys, one per field. None when two fields share a key. -/
 def Alt.keys? (a : Alt Ty) : Option (List String) :=
@@ -39,318 +34,367 @@ theorem Alt.keys?_eq {a : Alt Ty} {keys : List String} :
     · rintro ⟨rfl, -⟩; rfl
   · rename_i h; simp only [reduceCtorEq, false_iff]; rintro ⟨rfl, -, h'⟩; exact h h'
 
-mutual
-def Ty.encodes : Ty → Bool
+def Ty.encodes (T : List TypeDecl) : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
-  | .list t | .bag t => Ty.encodes t
-  | .tuple ts => Ty.encodess ts
-  | .adt i _ vs =>
-    if i = PreludeTy.nil.index then (match vs with
+  | .list t | .bag t => Ty.encodes T t
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.encodes T t
+  | .adt i args =>
+    if i = PreludeTy.nil.index then (match TypeDecl.altsAt T i args with
       | [⟨_, []⟩] => true
       | _ => false)
-    else decide (vs.map (·.name)).Nodup && Ty.encodesAlts vs
-  | .table k v => Ty.encodes k && Ty.encodes v
+    else decide ((TypeDecl.altsAt T i args).map (·.name)).Nodup &&
+      (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.keys?.isSome && a.tys.attach.all fun ⟨t, _⟩ => Ty.encodes T t
+  | .table k v => Ty.encodes T k && Ty.encodes T v
   | .fn .. | .param _ | .dsl .. => false
-def Ty.encodess : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.encodes t && Ty.encodess ts
-def Ty.encodesAlts : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨n, fs⟩ :: vs => (Alt.keys? ⟨n, fs⟩).isSome && Ty.encodeFields fs && Ty.encodesAlts vs
-def Ty.encodeFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: ts => Ty.encodes t && Ty.encodeFields ts
-end
+termination_by t => t.size T
 
-mutual
-def Ty.orderable : Ty → Bool
+/-- Whether values of the type order by their SMT encoding: a declared type has one variant, or no variant with
+fields. -/
+def Ty.orderable (T : List TypeDecl) : Ty → Bool
   | .int | .point _ | .str | .id | .span | .bool => true
-  | .tuple ts => Ty.orderables ts
-  | .adt _ _ [⟨_, fs⟩] => Ty.orderableFields fs
-  | .adt _ _ vs => vs.all (·.fields.isEmpty)
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.orderable T t
+  | .adt i args =>
+    if (TypeDecl.altsAt T i args).length = 1 then
+      (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.orderable T t
+    else (TypeDecl.altsAt T i args).all (·.fields.isEmpty)
   | _ => false
-def Ty.orderables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.orderable t && Ty.orderables ts
-def Ty.orderableFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => Ty.orderable t && Ty.orderableFields fs
-end
+termination_by t => t.size T
 
-theorem Ty.orderableFields_iff : (fs : List (Field Ty)) → Ty.orderableFields fs = Ty.orderables (fs.map Field.ty)
-  | [] => rfl
-  | ⟨_, _⟩ :: fs => by simp [Ty.orderableFields, Ty.orderables, Ty.orderableFields_iff fs]
-
-mutual
 /-- Whether a table's key may have the type: it holds no list, bag, table, function, type parameter or `tazuna` type. -/
-def Ty.isKeyable : Ty → Bool
+def Ty.isKeyable (T : List TypeDecl) : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
-  | .tuple ts => Ty.isKeyables ts
-  | .adt _ _ vs => Ty.isKeyabless vs
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.isKeyable T t
+  | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.isKeyable T t
   | _ => false
-def Ty.isKeyables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.isKeyable t && Ty.isKeyables ts
-def Ty.isKeyabless : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, ts⟩ :: vs => Ty.isKeyableFields ts && Ty.isKeyabless vs
-def Ty.isKeyableFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: ts => Ty.isKeyable t && Ty.isKeyableFields ts
-end
+termination_by t => t.size T
 
-mutual
-def Ty.keysKeyable : Ty → Bool
-  | .list t | .bag t => Ty.keysKeyable t
-  | .tuple ts => Ty.keysKeyables ts
-  | .adt _ _ vs => Ty.keysKeyabless vs
-  | .table k v => Ty.isKeyable k && Ty.keysKeyable v
+def Ty.keysKeyable (T : List TypeDecl) : Ty → Bool
+  | .list t | .bag t => Ty.keysKeyable T t
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.keysKeyable T t
+  | .adt i args =>
+    (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.keysKeyable T t
+  | .table k v => Ty.isKeyable T k && Ty.keysKeyable T v
   | .int | .str | .bool | .fn .. | .param _ | .point _ | .span | .id | .dsl .. => true
-def Ty.keysKeyables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.keysKeyable t && Ty.keysKeyables ts
-def Ty.keysKeyabless : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, ts⟩ :: vs => Ty.keysKeyableFields ts && Ty.keysKeyabless vs
-def Ty.keysKeyableFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: ts => Ty.keysKeyable t && Ty.keysKeyableFields ts
-end
+termination_by t => t.size T
 
-mutual
-theorem Ty.isKeyable_of_orderable : (t : Ty) → t.orderable = true → t.isKeyable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .tuple ts, h => Ty.isKeyables_of_orderables ts h
-  | .adt _ _ vs, h => by
-    rcases vs with _ | ⟨⟨_, fs⟩, _ | ⟨⟨_, gs⟩, ws⟩⟩
-    · rfl
-    · simp only [Ty.orderable] at h
-      simp [Ty.isKeyable, Ty.isKeyabless, Ty.isKeyableFields_of_orderableFields fs h]
-    · simp only [Ty.orderable, List.all_cons, Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true] at h
-      obtain ⟨rfl, rfl, hw⟩ := h
-      simp only [Ty.isKeyable, Ty.isKeyabless, Ty.isKeyableFields, Bool.true_and]
-      induction ws with
-      | nil => rfl
-      | cons w ws ih =>
-        obtain ⟨_, wf⟩ := w
-        obtain rfl : wf = [] := hw _ List.mem_cons_self
-        exact ih fun x hx => hw x (by simp [hx])
-  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
-theorem Ty.isKeyables_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.isKeyables ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.orderables, Bool.and_eq_true] at h
-    simp [Ty.isKeyables, Ty.isKeyable_of_orderable t h.1, Ty.isKeyables_of_orderables ts h.2]
-theorem Ty.isKeyableFields_of_orderableFields : (fs : List (Field Ty)) → Ty.orderableFields fs = true →
-    Ty.isKeyableFields fs = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: fs, h => by
-    simp only [Ty.orderableFields, Bool.and_eq_true] at h
-    simp [Ty.isKeyableFields, Ty.isKeyable_of_orderable t h.1, Ty.isKeyableFields_of_orderableFields fs h.2]
-end
-
-mutual
-theorem comparable_of_isKeyable : (t : Ty) → t.isKeyable = true → t.comparable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .tuple ts, h => comparables_of_isKeyables ts h
-  | .adt _ _ vs, h => comparabless_of_isKeyabless vs h
-  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.isKeyable] at h
-theorem comparables_of_isKeyables : (ts : List Ty) → Ty.isKeyables ts = true → Ty.comparables ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.isKeyables, Bool.and_eq_true] at h
-    simp [Ty.comparables, comparable_of_isKeyable t h.1, comparables_of_isKeyables ts h.2]
-theorem comparabless_of_isKeyabless : (vs : List (Alt Ty)) → Ty.isKeyabless vs = true → Ty.comparabless vs = true
-  | [], _ => rfl
-  | ⟨_, ts⟩ :: vs, h => by
-    simp only [Ty.isKeyabless, Bool.and_eq_true] at h
-    simp [Ty.comparabless, comparableFields_of_isKeyableFields ts h.1, comparabless_of_isKeyabless vs h.2]
-theorem comparableFields_of_isKeyableFields : (ts : List (Field Ty)) → Ty.isKeyableFields ts = true → Ty.comparableFields ts = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: ts, h => by
-    simp only [Ty.isKeyableFields, Bool.and_eq_true] at h
-    simp [Ty.comparableFields, comparable_of_isKeyable t h.1, comparableFields_of_isKeyableFields ts h.2]
-end
-
-mutual
-def Ty.sorted : Ty → Bool
+/-- Whether the type has an SMT sort. -/
+def Ty.sorted (T : List TypeDecl) : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
   | .param _ | .fn .. => false
-  | .list t | .bag t => Ty.sorted t
-  | .tuple ts => Ty.sorteds ts
-  | .adt _ _ vs => Ty.sortedss vs
-  | .table k v => Ty.sorted k && Ty.sorted v
-  | .dsl .request [e] => Ty.sorted e
+  | .list t | .bag t => Ty.sorted T t
+  | .tuple ts => ts.attach.all fun ⟨t, _⟩ => Ty.sorted T t
+  | .adt i args => (TypeDecl.altsAt T i args).attach.all fun ⟨a, _⟩ => a.tys.attach.all fun ⟨t, _⟩ => Ty.sorted T t
+  | .table k v => Ty.sorted T k && Ty.sorted T v
+  | .dsl .request [e] => Ty.sorted T e
   | .dsl k _ => k == .fresh || k == .rule
-def Ty.sorteds : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.sorted t && Ty.sorteds ts
-def Ty.sortedss : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, ts⟩ :: vs => Ty.sortedFields ts && Ty.sortedss vs
-def Ty.sortedFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: ts => Ty.sorted t && Ty.sortedFields ts
+termination_by t => t.size T
+
+def Ty.isPlains (T : List TypeDecl) (ts : List Ty) : Bool := ts.all (Ty.isPlain T)
+def Ty.sorteds (T : List TypeDecl) (ts : List Ty) : Bool := ts.all (Ty.sorted T)
+def Ty.keysKeyables (T : List TypeDecl) (ts : List Ty) : Bool := ts.all (Ty.keysKeyable T)
+
+section
+variable {ts : List Ty} {i : Nat} {args : List Ty}
+
+@[simp] theorem Ty.isPlain_tuple : Ty.isPlain T (.tuple ts) = Ty.isPlains T ts := by rw [Ty.isPlain]; simp [Ty.isPlains]
+@[simp] theorem Ty.isPlain_adt :
+    Ty.isPlain T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.isPlain T) := by
+  rw [Ty.isPlain]; simp
+@[simp] theorem Ty.encodes_tuple : Ty.encodes T (.tuple ts) = ts.all (Ty.encodes T) := by rw [Ty.encodes]; simp
+theorem Ty.encodes_adt (hi : i ≠ PreludeTy.nil.index) :
+    Ty.encodes T (.adt i args) = (decide ((TypeDecl.altsAt T i args).map (·.name)).Nodup &&
+      (TypeDecl.altsAt T i args).all fun a => a.keys?.isSome && a.tys.all (Ty.encodes T)) := by
+  rw [Ty.encodes]; simp [hi]
+@[simp] theorem Ty.orderable_tuple : Ty.orderable T (.tuple ts) = ts.all (Ty.orderable T) := by rw [Ty.orderable]; simp
+theorem Ty.orderable_adt : Ty.orderable T (.adt i args) =
+    if (TypeDecl.altsAt T i args).length = 1 then (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.orderable T)
+    else (TypeDecl.altsAt T i args).all (·.fields.isEmpty) := by
+  rw [Ty.orderable]; simp
+@[simp] theorem Ty.isKeyable_tuple : Ty.isKeyable T (.tuple ts) = ts.all (Ty.isKeyable T) := by rw [Ty.isKeyable]; simp
+@[simp] theorem Ty.isKeyable_adt :
+    Ty.isKeyable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.isKeyable T) := by
+  rw [Ty.isKeyable]; simp
+@[simp] theorem Ty.keysKeyable_tuple : Ty.keysKeyable T (.tuple ts) = Ty.keysKeyables T ts := by
+  rw [Ty.keysKeyable]; simp [Ty.keysKeyables]
+@[simp] theorem Ty.keysKeyable_adt :
+    Ty.keysKeyable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.keysKeyable T) := by
+  rw [Ty.keysKeyable]; simp
+@[simp] theorem Ty.sorted_tuple : Ty.sorted T (.tuple ts) = Ty.sorteds T ts := by rw [Ty.sorted]; simp [Ty.sorteds]
+@[simp] theorem Ty.sorted_adt :
+    Ty.sorted T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.sorted T) := by
+  rw [Ty.sorted]; simp
+
 end
 
-theorem Ty.sortedFields_iff : (fs : List (Field Ty)) → Ty.sortedFields fs = Ty.sorteds (fs.map Field.ty)
-  | [] => rfl
-  | ⟨_, _⟩ :: fs => by simp [Ty.sortedFields, Ty.sorteds, Ty.sortedFields_iff fs]
+/-! Weakening: pushing a declaration keeps each predicate of a type within the table before it (`altsAt_push`; the
+pushed declaration's index is not one such a type names). Restriction: a predicate that asks something of every
+variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
+section push
+variable (d : TypeDecl)
 
-mutual
-theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isStructureFree = true → t.comparable = true
+theorem Ty.sorted_push : (t : Ty) → t.within T.length = true → Ty.sorted (T ++ [d]) t = Ty.sorted T t
+  | .tuple ts, h => by
+    have hw := Ty.within_tuple.1 h
+    simp only [Ty.sorted_tuple, Ty.sorteds]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    exact forall₂_congr fun t ht => by rw [Ty.sorted_push t (hw t ht)]
+  | .adt i a, h => by
+    simp only [Ty.sorted_adt, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    exact forall₂_congr fun v hv => forall₂_congr fun t ht => by
+      rw [Ty.sorted_push t (TypeDecl.altsAt_within h v hv t ht)]
+  | .list t, h | .bag t, h => by
+    rw [Ty.sorted, Ty.sorted, Ty.sorted_push t (by simpa using h)]
+  | .table k v, h => by
+    have hw := Ty.within_table.1 h
+    rw [Ty.sorted, Ty.sorted, Ty.sorted_push k hw.1, Ty.sorted_push v hw.2]
+  | .dsl k a, h => by
+    cases k <;> (try cases a) <;> (try rename_i t ts; cases ts) <;> simp only [Ty.sorted]
+    exact Ty.sorted_push _ (by simpa [Ty.within] using h)
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .param _, _ | .fn .., _ => by
+    simp only [Ty.sorted]
+termination_by t => t.size T
+
+theorem Ty.isKeyable_push : (t : Ty) → t.within T.length = true → Ty.isKeyable (T ++ [d]) t = Ty.isKeyable T t
+  | .tuple ts, h => by
+    have hw := Ty.within_tuple.1 h
+    simp only [Ty.isKeyable_tuple]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    exact forall₂_congr fun t ht => by rw [Ty.isKeyable_push t (hw t ht)]
+  | .adt i a, h => by
+    simp only [Ty.isKeyable_adt, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    exact forall₂_congr fun v hv => forall₂_congr fun t ht => by
+      rw [Ty.isKeyable_push t (TypeDecl.altsAt_within h v hv t ht)]
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .param _, _ | .fn .., _ | .list _, _ | .bag _, _
+  | .table .., _ | .dsl .., _ => by simp only [Ty.isKeyable]
+termination_by t => t.size T
+
+theorem Ty.keysKeyable_push : (t : Ty) → t.within T.length = true → Ty.keysKeyable (T ++ [d]) t = Ty.keysKeyable T t
+  | .tuple ts, h => by
+    have hw := Ty.within_tuple.1 h
+    simp only [Ty.keysKeyable_tuple, Ty.keysKeyables]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    exact forall₂_congr fun t ht => by rw [Ty.keysKeyable_push t (hw t ht)]
+  | .adt i a, h => by
+    simp only [Ty.keysKeyable_adt, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    exact forall₂_congr fun v hv => forall₂_congr fun t ht => by
+      rw [Ty.keysKeyable_push t (TypeDecl.altsAt_within h v hv t ht)]
+  | .list t, h | .bag t, h => by
+    rw [Ty.keysKeyable, Ty.keysKeyable, Ty.keysKeyable_push t (by simpa using h)]
+  | .table k v, h => by
+    have hw := Ty.within_table.1 h
+    rw [Ty.keysKeyable, Ty.keysKeyable, Ty.isKeyable_push d k hw.1, Ty.keysKeyable_push v hw.2]
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .param _, _ | .fn .., _ | .dsl .., _ => by
+    simp only [Ty.keysKeyable]
+termination_by t => t.size T
+
+theorem Ty.sorted_pull : (t : Ty) → Ty.sorted (T ++ [d]) t = true → Ty.sorted T t = true
+  | .tuple ts, h => by
+    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true] at h ⊢
+    exact fun t ht => Ty.sorted_pull t (h t ht)
+  | .adt i a, h => by
+    simp only [Ty.sorted_adt, List.all_eq_true] at h ⊢
+    exact fun v hv t ht => Ty.sorted_pull t (h v (TypeDecl.mem_altsAt_pull d hv) t ht)
+  | .list t, h | .bag t, h => by rw [Ty.sorted] at h ⊢; exact Ty.sorted_pull t h
+  | .table k v, h => by
+    rw [Ty.sorted, Bool.and_eq_true] at h ⊢; exact ⟨Ty.sorted_pull k h.1, Ty.sorted_pull v h.2⟩
+  | .dsl k a, h => by
+    cases k <;> (try cases a) <;> (try rename_i t ts; cases ts) <;> simp only [Ty.sorted] at h ⊢ <;> try exact h
+    exact Ty.sorted_pull _ h
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => by simp only [Ty.sorted]
+  | .param _, h | .fn .., h => by simp [Ty.sorted] at h
+termination_by t => t.size T
+
+theorem Ty.sorteds_pull {ts : List Ty} (h : Ty.sorteds (T ++ [d]) ts = true) : Ty.sorteds T ts = true := by
+  simp only [Ty.sorteds, List.all_eq_true] at h ⊢; exact fun t ht => Ty.sorted_pull d t (h t ht)
+
+theorem Ty.isStructureFree_pull : (t : Ty) → Ty.isStructureFree (T ++ [d]) t = true → Ty.isStructureFree T t = true
+  | .tuple ts, h => by
+    simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h ⊢
+    exact fun t ht => Ty.isStructureFree_pull t (h t ht)
+  | .adt i a, h => by
+    have h := Ty.isStructureFree_adt_iff.1 h
+    exact Ty.isStructureFree_adt_iff.2 fun v hv t ht => Ty.isStructureFree_pull t (h v (TypeDecl.mem_altsAt_pull d hv) t ht)
+  | .list t, h | .bag t, h => by simp only [Ty.isStructureFree_list, Ty.isStructureFree_bag] at h ⊢; exact Ty.isStructureFree_pull t h
+  | .table k v, h => by
+    simp only [Ty.isStructureFree_table, Bool.and_eq_true] at h ⊢
+    exact ⟨Ty.isStructureFree_pull k h.1, Ty.isStructureFree_pull v h.2⟩
+  | .fn ps r, h => by
+    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_iff, Bool.and_eq_true] at h ⊢
+    exact ⟨fun t ht => Ty.isStructureFree_pull t (h.1 t ht), Ty.isStructureFree_pull r h.2⟩
+  | .dsl k a, h => by simpa using h
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .param _, _ => rfl
+termination_by t => t.size T
+
+theorem Ty.isStructureFree_push : (t : Ty) → t.within T.length = true → Ty.isStructureFree T t = true →
+    Ty.isStructureFree (T ++ [d]) t = true
+  | .tuple ts, hw, h => by
+    simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h ⊢
+    exact fun t ht => Ty.isStructureFree_push t (Ty.within_tuple.1 hw t ht) (h t ht)
+  | .adt i a, hw, h => by
+    have h := Ty.isStructureFree_adt_iff.1 h
+    refine Ty.isStructureFree_adt_iff.2 fun v hv t ht => ?_
+    have hv : v ∈ TypeDecl.altsAt T i a := (TypeDecl.altsAt_push d (Ty.within_adt.1 hw).1 a) ▸ hv
+    exact Ty.isStructureFree_push t (TypeDecl.altsAt_within hw v hv t ht) (h v hv t ht)
+  | .list t, hw, h | .bag t, hw, h => by
+    simp only [Ty.isStructureFree_list, Ty.isStructureFree_bag] at h ⊢
+    exact Ty.isStructureFree_push t (by simpa using hw) h
+  | .table k v, hw, h => by
+    have hw := Ty.within_table.1 hw
+    simp only [Ty.isStructureFree_table, Bool.and_eq_true] at h ⊢
+    exact ⟨Ty.isStructureFree_push k hw.1 h.1, Ty.isStructureFree_push v hw.2 h.2⟩
+  | .fn ps r, hw, h => by
+    have hw := Ty.within_fn.1 hw
+    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_iff, Bool.and_eq_true] at h ⊢
+    exact ⟨fun t ht => Ty.isStructureFree_push t (hw.1 t ht) (h.1 t ht), Ty.isStructureFree_push r hw.2 h.2⟩
+  | .dsl k a, _, h => by simpa using h
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ | .param _, _, _ => rfl
+termination_by t => t.size T
+
+/-- A key's fields within the table before a push are sorted and structure-free after it when they are before it. -/
+theorem Ty.keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.length = true)
+    (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
+    Ty.sorteds (T ++ [d]) fs = true ∧ (Ty.tuple fs).isStructureFree (T ++ [d]) = true := by
+  refine ⟨?_, Ty.isStructureFree_push d _ (Ty.within_tuple.2 hw) h.2⟩
+  have h1 := h.1
+  simp only [Ty.sorteds, List.all_eq_true] at h1 ⊢
+  exact fun t ht => (Ty.sorted_push d t (hw t ht)).trans (h1 t ht)
+
+end push
+
+theorem Ty.isKeyable_of_orderable : (t : Ty) → t.orderable T = true → t.isKeyable T = true
+  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => by simp [Ty.isKeyable]
+  | .tuple ts, h => by
+    simp only [Ty.orderable_tuple, Ty.isKeyable_tuple, List.all_eq_true] at h ⊢
+    exact fun t ht => Ty.isKeyable_of_orderable t (h t ht)
+  | .adt i args, h => by
+    rw [Ty.orderable_adt] at h
+    simp only [Ty.isKeyable_adt, List.all_eq_true]
+    intro a ha t ht
+    split at h
+    · simp only [List.all_eq_true] at h
+      exact Ty.isKeyable_of_orderable t (h a ha t ht)
+    · simp only [List.all_eq_true, List.isEmpty_iff] at h
+      have : a.tys = [] := by simp [Alt.tys, h a ha]
+      simp [this] at ht
+  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
+termination_by t => t.size T
+
+theorem comparable_of_isKeyable : (t : Ty) → t.isKeyable T = true → t.comparable T = true
+  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
+  | .tuple ts, h => by
+    simp only [Ty.isKeyable_tuple, List.all_eq_true] at h
+    exact Ty.comparables_iff.2 fun t ht => comparable_of_isKeyable t (h t ht)
+  | .adt i args, h => by
+    simp only [Ty.isKeyable_adt, List.all_eq_true] at h
+    exact Ty.comparable_adt_iff.2 fun a ha t ht => comparable_of_isKeyable t (h a ha t ht)
+  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.isKeyable] at h
+termination_by t => t.size T
+
+theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted T = true → t.isStructureFree T = true → t.comparable T = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .fn .., h, _ => by simp [Ty.sorted] at h
   | .list t, h, hd | .bag t, h, hd =>
-    Ty.comparable_of_sorted t (by simpa [Ty.sorted] using h) (by simpa [Ty.isStructureFree] using hd)
+    Ty.comparable_of_sorted t (by simpa [Ty.sorted] using h) (by simpa using hd)
   | .table k v, h, hd => by
-    simp only [Ty.sorted, Ty.isStructureFree, Bool.and_eq_true] at h hd
-    simp [Ty.comparable, Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
-  | .tuple ts, h, hd => Ty.comparables_of_sorteds ts h hd
-  | .adt _ _ vs, h, hd => Ty.comparabless_of_sortedss vs h hd
-  | .dsl k _, _, hd => by simpa [Ty.comparable, Ty.isStructureFree] using hd
-theorem Ty.comparables_of_sorteds : (ts : List Ty) → Ty.sorteds ts = true → Ty.isStructureFrees ts = true →
-    Ty.comparables ts = true
-  | [], _, _ => rfl
-  | t :: ts, h, hd => by
-    simp only [Ty.sorteds, Ty.isStructureFrees, Bool.and_eq_true] at h hd
-    simp [Ty.comparables, Ty.comparable_of_sorted t h.1 hd.1, Ty.comparables_of_sorteds ts h.2 hd.2]
-theorem Ty.comparabless_of_sortedss : (vs : List (Alt Ty)) → Ty.sortedss vs = true → Ty.isStructureFreess vs = true →
-    Ty.comparabless vs = true
-  | [], _, _ => rfl
-  | ⟨_, ts⟩ :: vs, h, hd => by
-    simp only [Ty.sortedss, Ty.isStructureFreess, Bool.and_eq_true] at h hd
-    simp [Ty.comparabless, Ty.comparableFields_of_sortedFields ts h.1 hd.1, Ty.comparabless_of_sortedss vs h.2 hd.2]
-theorem Ty.comparableFields_of_sortedFields : (ts : List (Field Ty)) → Ty.sortedFields ts = true → Ty.isStructureFreeFields ts = true →
-    Ty.comparableFields ts = true
-  | [], _, _ => rfl
-  | ⟨_, t⟩ :: ts, h, hd => by
-    simp only [Ty.sortedFields, Ty.isStructureFreeFields, Bool.and_eq_true] at h hd
-    simp [Ty.comparableFields, Ty.comparable_of_sorted t h.1 hd.1, Ty.comparableFields_of_sortedFields ts h.2 hd.2]
-end
+    simp only [Ty.sorted, Bool.and_eq_true, Ty.isStructureFree_table] at h hd
+    simp [Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
+  | .tuple ts, h, hd => by
+    simp only [Ty.sorted_tuple, Ty.sorteds, List.all_eq_true, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h hd
+    exact Ty.comparables_iff.2 fun t ht => Ty.comparable_of_sorted t (h t ht) (hd t ht)
+  | .adt i args, h, hd => by
+    simp only [Ty.sorted_adt, List.all_eq_true] at h
+    have hd := Ty.isStructureFree_adt_iff.1 hd
+    exact Ty.comparable_adt_iff.2 fun a ha t ht => Ty.comparable_of_sorted t (h a ha t ht) (hd a ha t ht)
+  | .dsl k _, _, hd => by simpa using hd
+termination_by t => t.size T
 
 /-- Whether a value of the type has an SMT value: the type has a sort and is structure-free. -/
-def Ty.embeddable (t : Ty) : Bool := t.sorted && t.isStructureFree
-def Ty.embeddables (ts : List Ty) : Bool := Ty.sorteds ts && Ty.isStructureFrees ts
-def Ty.embeddabless (vs : List (Alt Ty)) : Bool := Ty.sortedss vs && Ty.isStructureFreess vs
-def Ty.embeddableFields (ts : List (Field Ty)) : Bool := Ty.sortedFields ts && Ty.isStructureFreeFields ts
+def Ty.embeddable (T : List TypeDecl) (t : Ty) : Bool := t.sorted T && t.isStructureFree T
+def Ty.embeddables (T : List TypeDecl) (ts : List Ty) : Bool := Ty.sorteds T ts && Ty.isStructureFrees T ts
 
-theorem sorted_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sorted = true := by
+theorem sorted_of_embeddable (t : Ty) (h : t.embeddable T = true) : t.sorted T = true := by
   simp only [Ty.embeddable, Bool.and_eq_true] at h; exact h.1
-theorem isStructureFree_of_embeddable (t : Ty) (h : t.embeddable = true) : t.isStructureFree = true := by
+theorem isStructureFree_of_embeddable (t : Ty) (h : t.embeddable T = true) : t.isStructureFree T = true := by
   simp only [Ty.embeddable, Bool.and_eq_true] at h; exact h.2
-theorem embeddable_of_sorted (t : Ty) (hs : t.sorted = true) (hd : t.isStructureFree = true) : t.embeddable = true := by
+theorem embeddable_of_sorted (t : Ty) (hs : t.sorted T = true) (hd : t.isStructureFree T = true) :
+    t.embeddable T = true := by
   simp [Ty.embeddable, hs, hd]
 
-theorem Ty.embeddable_table {k v : Ty} : (Ty.table k v).embeddable = (k.embeddable && v.embeddable) := by
-  simp only [Ty.embeddable, Ty.sorted, Ty.isStructureFree]; cases k.sorted <;> cases v.sorted <;> simp
-theorem Ty.embeddable_dsl {k : Dsl} {ts : List Ty} : (Ty.dsl k ts).embeddable = (k == .fresh) := by
-  cases k <;> (try cases ts) <;> (try rename_i t ts; cases ts) <;> simp [Ty.embeddable, Ty.sorted, Ty.isStructureFree]
-theorem Ty.embeddables_cons {t : Ty} {ts : List Ty} :
-    Ty.embeddables (t :: ts) = (t.embeddable && Ty.embeddables ts) := by
-  simp only [Ty.embeddables, Ty.embeddable, Ty.sorteds, Ty.isStructureFrees]; cases t.sorted <;> cases Ty.sorteds ts <;> simp
-theorem Ty.embeddabless_cons {a : Alt Ty} {vs : List (Alt Ty)} :
-    Ty.embeddabless (a :: vs) = (Ty.embeddableFields a.fields && Ty.embeddabless vs) := by
-  obtain ⟨_, fs⟩ := a
-  simp only [Ty.embeddabless, Ty.embeddableFields, Ty.sortedss, Ty.isStructureFreess]
-  cases Ty.sortedFields fs <;> cases Ty.sortedss vs <;> simp
-theorem Ty.embeddableFields_cons {l : Option String} {t : Ty} {ts : List (Field Ty)} :
-    Ty.embeddableFields (⟨l, t⟩ :: ts) = (t.embeddable && Ty.embeddableFields ts) := by
-  simp only [Ty.embeddableFields, Ty.embeddable, Ty.sortedFields, Ty.isStructureFreeFields]
-  cases t.sorted <;> cases Ty.sortedFields ts <;> simp
+theorem Ty.embeddable_table {k v : Ty} : (Ty.table k v).embeddable T = (k.embeddable T && v.embeddable T) := by
+  simp only [Ty.embeddable, Ty.sorted, Ty.isStructureFree_table]
+  cases k.sorted T <;> cases v.sorted T <;> simp
+theorem Ty.embeddable_dsl {k : Dsl} {ts : List Ty} : (Ty.dsl k ts).embeddable T = (k == .fresh) := by
+  cases k <;> (try cases ts) <;> (try rename_i t ts; cases ts) <;> simp [Ty.embeddable, Ty.sorted]
+theorem Ty.embeddable_adt {i : Nat} {args : List Ty} : (Ty.adt i args).embeddable T = true ↔
+    ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, t.embeddable T = true := by
+  simp only [Ty.embeddable, Bool.and_eq_true, Ty.sorted_adt, List.all_eq_true, Ty.isStructureFree_adt_iff]
+  exact ⟨fun h a ha t ht => ⟨h.1 a ha t ht, h.2 a ha t ht⟩,
+    fun h => ⟨fun a ha t ht => (h a ha t ht).1, fun a ha t ht => (h a ha t ht).2⟩⟩
 
-theorem comparable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.comparable = true :=
+theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true ↔ ∀ t ∈ ts, t.embeddable T = true := by
+  simp only [Ty.embeddable, Bool.and_eq_true, Ty.sorted_tuple, Ty.sorteds, List.all_eq_true, Ty.isStructureFree_tuple,
+    Ty.isStructureFrees_iff]
+  exact ⟨fun h t ht => ⟨h.1 t ht, h.2 t ht⟩, fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩⟩
+
+theorem Ty.embeddable_push (d : TypeDecl) {t : Ty} (h : t.within T.length = true) :
+    Ty.embeddable (T ++ [d]) t = Ty.embeddable T t := by
+  rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d t h, Ty.isStructureFree, Ty.isStructureFree,
+    Ty.structureFreeAlg.fold_push d h]
+
+theorem comparable_of_embeddable (t : Ty) (h : t.embeddable T = true) : t.comparable T = true :=
   Ty.comparable_of_sorted t (sorted_of_embeddable t h) (isStructureFree_of_embeddable t h)
-theorem comparableFields_of_embeddableFields (ts : List (Field Ty)) (h : Ty.embeddableFields ts = true) :
-    Ty.comparableFields ts = true := by
-  simp only [Ty.embeddableFields, Bool.and_eq_true] at h; exact Ty.comparableFields_of_sortedFields ts h.1 h.2
 
-theorem isFn_of_isPlain : (t : Ty) → t.isPlain = true → t.isFn = false
+theorem isFn_of_isPlain : (t : Ty) → t.isPlain T = true → t.isFn = false
   | .fn .., h => by simp [Ty.isPlain] at h
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .list _, _ | .bag _, _ | .tuple _, _ | .adt .., _
   | .table .., _ | .dsl .., _ | .span, _ | .bool, _ => rfl
 
-theorem isPlainss_of_empty : (vs : List (Alt Ty)) → vs.all (·.fields.isEmpty) = true → Ty.isPlainss vs = true
-  | [], _ => rfl
-  | ⟨_, []⟩ :: vs, h => by simp only [List.all_cons, List.isEmpty_nil, Bool.true_and] at h; simp [Ty.isPlainss, Ty.isPlainFields, isPlainss_of_empty vs h]
-  | ⟨_, _ :: _⟩ :: _, h => by simp at h
-
-mutual
-theorem isPlain_of_orderable : (t : Ty) → t.orderable = true → t.isPlain = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
-  | .tuple ts, h => isPlains_of_orderables ts h
-  | .bool, _ => rfl
-  | .adt _ _ [⟨_, fs⟩], h => by
-    simp only [Ty.isPlain, Ty.isPlainss, isPlainFields_of_orderableFields fs h, Bool.and_true]
-  | .adt _ _ [], _ => rfl
-  | .adt _ _ (f :: g :: vs), h => isPlainss_of_empty _ h
+theorem isPlain_of_orderable : (t : Ty) → t.orderable T = true → t.isPlain T = true
+  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => by simp [Ty.isPlain]
+  | .tuple ts, h => by
+    simp only [Ty.orderable_tuple, Ty.isPlain_tuple, Ty.isPlains, List.all_eq_true] at h ⊢
+    exact fun t ht => isPlain_of_orderable t (h t ht)
+  | .adt i args, h => by
+    rw [Ty.orderable_adt] at h
+    simp only [Ty.isPlain_adt, List.all_eq_true]
+    intro a ha t ht
+    split at h
+    · simp only [List.all_eq_true] at h
+      exact isPlain_of_orderable t (h a ha t ht)
+    · simp only [List.all_eq_true, List.isEmpty_iff] at h
+      have : a.tys = [] := by simp [Alt.tys, h a ha]
+      simp [this] at ht
   | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
-theorem isPlains_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.isPlains ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.orderables, Bool.and_eq_true] at h
-    simp [Ty.isPlains, isPlain_of_orderable t h.1, isPlains_of_orderables ts h.2]
-theorem isPlainFields_of_orderableFields : (fs : List (Field Ty)) → Ty.orderableFields fs = true → Ty.isPlainFields fs = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: fs, h => by
-    simp only [Ty.orderableFields, Bool.and_eq_true] at h
-    simp [Ty.isPlainFields, isPlain_of_orderable t h.1, isPlainFields_of_orderableFields fs h.2]
-end
+termination_by t => t.size T
 
-mutual
-theorem keysKeyable_of_isKeyable : (t : Ty) → t.isKeyable = true → t.keysKeyable = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .tuple ts, hp => by simp only [Ty.isKeyable, Ty.keysKeyable] at hp ⊢; exact keysKeyables_of_isKeyables ts hp
-  | .adt _ _ vs, hp => by simp only [Ty.isKeyable, Ty.keysKeyable] at hp ⊢; exact keysKeyabless_of_isKeyabless vs hp
+theorem keysKeyable_of_isKeyable : (t : Ty) → t.isKeyable T = true → t.keysKeyable T = true
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => by simp [Ty.keysKeyable]
+  | .tuple ts, hp => by
+    simp only [Ty.isKeyable_tuple, Ty.keysKeyable_tuple, Ty.keysKeyables, List.all_eq_true] at hp ⊢
+    exact fun t ht => keysKeyable_of_isKeyable t (hp t ht)
+  | .adt i args, hp => by
+    simp only [Ty.isKeyable_adt, Ty.keysKeyable_adt, List.all_eq_true] at hp ⊢
+    exact fun a ha t ht => keysKeyable_of_isKeyable t (hp a ha t ht)
   | .list _, hp | .bag _, hp | .table .., hp | .fn .., hp | .param _, hp | .dsl .., hp => by simp [Ty.isKeyable] at hp
-theorem keysKeyables_of_isKeyables : (ts : List Ty) → Ty.isKeyables ts = true → Ty.keysKeyables ts = true
-  | [], _ => rfl
-  | t :: ts, hp => by
-    simp only [Ty.isKeyables, Ty.keysKeyables, Bool.and_eq_true] at hp ⊢
-    exact ⟨keysKeyable_of_isKeyable t hp.1, keysKeyables_of_isKeyables ts hp.2⟩
-theorem keysKeyabless_of_isKeyabless : (vs : List (Alt Ty)) → Ty.isKeyabless vs = true → Ty.keysKeyabless vs = true
-  | [], _ => rfl
-  | ⟨_, ts⟩ :: vs, hp => by
-    simp only [Ty.isKeyabless, Ty.keysKeyabless, Bool.and_eq_true] at hp ⊢
-    exact ⟨keysKeyableFields_of_isKeyableFields ts hp.1, keysKeyabless_of_isKeyabless vs hp.2⟩
-theorem keysKeyableFields_of_isKeyableFields : (ts : List (Field Ty)) → Ty.isKeyableFields ts = true → Ty.keysKeyableFields ts = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: ts, hp => by
-    simp only [Ty.isKeyableFields, Ty.keysKeyableFields, Bool.and_eq_true] at hp ⊢
-    exact ⟨keysKeyable_of_isKeyable t hp.1, keysKeyableFields_of_isKeyableFields ts hp.2⟩
-end
+termination_by t => t.size T
 
-mutual
-theorem Ty.isStructureFree_of_comparable : (t : Ty) → t.comparable = true → t.isStructureFree = true
+theorem Ty.isStructureFree_of_comparable : (t : Ty) → t.comparable T = true → t.isStructureFree T = true
   | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => rfl
   | .list t, h | .bag t, h => Ty.isStructureFree_of_comparable t h
   | .table k v, h => by
-    simp only [Ty.comparable, Bool.and_eq_true] at h
-    simp only [Ty.isStructureFree, Bool.and_eq_true]
+    simp only [Ty.comparable_table, Ty.isStructureFree_table, Bool.and_eq_true] at h ⊢
     exact ⟨Ty.isStructureFree_of_comparable k h.1, Ty.isStructureFree_of_comparable v h.2⟩
-  | .tuple ts, h => Ty.isStructureFrees_of_comparables ts h
-  | .adt _ _ vs, h => Ty.isStructureFreess_of_comparabless vs h
-  | .fn .., h => by simp [Ty.comparable] at h
+  | .tuple ts, h => by
+    simp only [Ty.comparable_tuple, Ty.comparables_iff, Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at h ⊢
+    exact fun t ht => Ty.isStructureFree_of_comparable t (h t ht)
+  | .adt i args, h => by
+    have h := Ty.comparable_adt_iff.1 h
+    exact Ty.isStructureFree_adt_iff.2 fun a ha t ht => Ty.isStructureFree_of_comparable t (h a ha t ht)
+  | .fn .., h => by simp at h
   | .dsl _ _, h => h
-theorem Ty.isStructureFrees_of_comparables : (ts : List Ty) → Ty.comparables ts = true → Ty.isStructureFrees ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.comparables, Bool.and_eq_true] at h
-    simp only [Ty.isStructureFrees, Bool.and_eq_true]
-    exact ⟨Ty.isStructureFree_of_comparable t h.1, Ty.isStructureFrees_of_comparables ts h.2⟩
-theorem Ty.isStructureFreess_of_comparabless : (vs : List (Alt Ty)) → Ty.comparabless vs = true → Ty.isStructureFreess vs = true
-  | [], _ => rfl
-  | ⟨_, ts⟩ :: vs, h => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at h
-    simp only [Ty.isStructureFreess, Bool.and_eq_true]
-    exact ⟨Ty.isStructureFreeFields_of_comparableFields ts h.1, Ty.isStructureFreess_of_comparabless vs h.2⟩
-theorem Ty.isStructureFreeFields_of_comparableFields : (ts : List (Field Ty)) → Ty.comparableFields ts = true → Ty.isStructureFreeFields ts = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: ts, h => by
-    simp only [Ty.comparableFields, Bool.and_eq_true] at h
-    simp only [Ty.isStructureFreeFields, Bool.and_eq_true]
-    exact ⟨Ty.isStructureFree_of_comparable t h.1, Ty.isStructureFreeFields_of_comparableFields ts h.2⟩
-end
-
+termination_by t => t.size T
 
 end Tazuna.Ir

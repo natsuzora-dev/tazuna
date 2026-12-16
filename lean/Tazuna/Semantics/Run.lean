@@ -19,11 +19,11 @@ instance EachStep.decidable [Runnable v] {p : State v → Input v → Prop} [hp 
 
 abbrev ValidRun [Runnable v] : State v → List (Input v) → Prop := EachStep fun s x => x.Valid s
 
-def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
+def _root_.Tazuna.Ir.Outcome.taken : Outcome T → Bool
   | .halted (.notEnabled _) | .halted (.fault _) => false
   | .accepted | .halted (.resolved _) | .halted (.rejected _) | .halted (.invalid _) => true
 
-theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) :
+theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome T} (h : o.taken = true) (f : Fault) :
     o ≠ .halted (.fault f) := by
   rintro rfl; cases h
 

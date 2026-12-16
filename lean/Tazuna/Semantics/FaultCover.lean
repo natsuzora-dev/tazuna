@@ -54,7 +54,7 @@ theorem ownRequest_from (n : String) (rs : List String) : FaultFrom v (.invalidO
 
 theorem execCommand_from [Runnable v] {side : Side} (a : Step.Acc v) (x : CommandEntry T v.data v.event side)
     (hx : ∀ r y, r ∈ broken (rulesAt x.ensures y) → AtomFrom v (.ensures x.name r))
-    (cx : (side.commandContext v.data x.payload).den0) :
+    (cx : (side.commandContext v.data x.payload).den0 T) :
     ErrFrom v (Step.execCommand a x cx) := by
   unfold Step.execCommand
   dsimp only
@@ -71,7 +71,7 @@ theorem execCommand_from [Runnable v] {side : Side} (a : Step.Acc v) (x : Comman
   · exact errFrom_ok _
 
 theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : OwnQueryV T v.data)
-    (payload : x.payload.den0) (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) :
+    (payload : x.payload.den0 T) (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) :
     ErrFrom v (Step.runQuery a x payload onResponse) := by
   unfold Step.runQuery
   split

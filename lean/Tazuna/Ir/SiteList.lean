@@ -42,7 +42,7 @@ theorem ExprAt.siteList_mapSitesIn {Î“ : List Ty} {t : Ty} : (e : ExprAt T L G Î
   | .list items _, _, hf => ItemsAt.siteList_mapSitesIn items _ fun _ _ => hf _ _
   | .field _ _ _ e _, _, hf | .index e _ _, _, hf | .lam e, _, hf | .not e, _, hf | .neg e, _, hf =>
     ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _
-  | .update e p _, _, hf =>
+  | .update _ e p _, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (PatchAt.siteList_mapSitesIn p _ fun _ _ => hf _ _))
   | .call g args, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn g _ fun _ _ => hf _ _) (ExprsAt.siteList_mapSitesIn args _ fun _ _ => hf _ _))

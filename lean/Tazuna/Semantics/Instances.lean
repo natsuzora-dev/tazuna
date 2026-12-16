@@ -7,25 +7,25 @@ variable {T : List TypeDecl}
 section
 variable {d e : Ty}
 
-def instOf (m : MachineV T d e) (k : m.key.den0) (x : m.state.den0) : Step.Instance m := ⟨k, x⟩
+def instOf (m : MachineV T d e) (k : m.key.den0 T) (x : m.state.den0 T) : Step.Instance m := ⟨k, x⟩
 
-def MachineV.tableOf (m : MachineV T d e) (insts : Step.Instances m) : m.table.den0 := ⟨instEntries m insts.1, insts.2⟩
+def MachineV.tableOf (m : MachineV T d e) (insts : Step.Instances m) : m.table.den0 T := ⟨instEntries m insts.1, insts.2⟩
 
 def keyLE (m : MachineV T d e) (a b : Step.Instance m) : Bool := (Ty.cmp m.key a.key b.key).isLE
 
-def instancesOf (m : MachineV T d e) (tbl : m.table.den0) : List (Step.Instance m) :=
+def instancesOf (m : MachineV T d e) (tbl : m.table.den0 T) : List (Step.Instance m) :=
   (tbl.1.map fun (k, x) => instOf m k x).mergeSort (keyLE m)
 
-theorem instancesOf_unique (m : MachineV T d e) (tbl : m.table.den0) :
-    KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m (instancesOf m tbl)) := by
+theorem instancesOf_unique (m : MachineV T d e) (tbl : m.table.den0 T) :
+    KeysUnique (Ty.semWith Dsl.base T m.key).2 (instEntries m (instancesOf m tbl)) := by
   have hp : (instEntries m (instancesOf m tbl)).Perm tbl.1 := by
     have := (List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE m)).map fun i => (i.key, i.state)
     simpa [instEntries, instancesOf, List.map_map, Function.comp_def, instOf] using this
   exact tbl.2.perm hp.symm fun h => ⟨h.2, h.1⟩
 
-def instancesIn (m : MachineV T d e) (tbl : m.table.den0) : Step.Instances m := ⟨instancesOf m tbl, instancesOf_unique m tbl⟩
+def instancesIn (m : MachineV T d e) (tbl : m.table.den0 T) : Step.Instances m := ⟨instancesOf m tbl, instancesOf_unique m tbl⟩
 
-@[simp] theorem instancesIn_val (m : MachineV T d e) (tbl : m.table.den0) : (instancesIn m tbl).1 = instancesOf m tbl :=
+@[simp] theorem instancesIn_val (m : MachineV T d e) (tbl : m.table.den0 T) : (instancesIn m tbl).1 = instancesOf m tbl :=
   rfl
 
 def InstancesOk (m : MachineV T d e) (insts : List (Step.Instance m)) : Prop :=

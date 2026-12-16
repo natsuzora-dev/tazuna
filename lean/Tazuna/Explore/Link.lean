@@ -11,7 +11,7 @@ open Tazuna.Ir Tazuna.Ir.Step
 
 variable {v : ServiceV T}
 
-def WatchRel (R : ValRen) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
+def WatchRel (R : ValRen) : List (List (v.event.den0 T × Int)) → List (List (v.event.den0 T × Int)) → Prop :=
   Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2)
 
 structure NodeRen (R : Renaming) (a b : Node v) : Prop where
@@ -35,31 +35,24 @@ theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
 end Inverse
 
 structure PendingKeyable (P : List (AnySite T)) {e : Ty} (p : Pending T e) : Prop where
-  requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable = true
-  payload : p.request.payload.comparable = true
-  ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
-  onResponse : p.request.onResponse.asSite ∈ P ∧ (Ty.tuple p.request.onResponse.Γ).comparable = true
+  requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable T = true
+  payload : p.request.payload.comparable T = true
+  ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable T = true
+  onResponse : p.request.onResponse.asSite ∈ P ∧ (Ty.tuple p.request.onResponse.Γ).comparable T = true
 
-theorem embeddables_of_mem : {vs : List (Alt Ty)} → Ty.embeddabless vs = true → ∀ a ∈ vs, Ty.embeddableFields a.fields = true
-  | _ :: vs, h, fs, hm => by
-    simp only [Ty.embeddabless_cons, Bool.and_eq_true] at h
-    rcases List.mem_cons.1 hm with rfl | hm
-    · exact h.1
-    · exact embeddables_of_mem h.2 fs hm
-
-theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : List Ty} → (sd : RequesterShape ks) →
-    (y : (Ty.tuple ks).den0) → (Ty.tuple ks).comparable = true → sd.requester y = .machine n ⟨t, k⟩ →
-    t.comparable = true
+theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0 T} : {ks : List Ty} → (sd : RequesterShape ks) →
+    (y : (Ty.tuple ks).den0 T) → (Ty.tuple ks).comparable T = true → sd.requester y = .machine n ⟨t, k⟩ →
+    t.comparable T = true
   | _, .machine _ key, (_, ()), hc, h => by
     simp only [RequesterShape.requester, Requester.machine.injEq] at h
     obtain ⟨-, h⟩ := h
     cases h
-    simpa [Ty.comparable, Ty.comparables] using hc
+    simpa using hc
   | _, .reaction _, (), _, h => by simp [RequesterShape.requester] at h
 
 theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) →
-    (env : (Ty.tuple k.capturedΓ).den0) → (Ty.tuple k.capturedΓ).comparable = true →
-    ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable = true
+    (env : (Ty.tuple k.capturedΓ).den0 T) → (Ty.tuple k.capturedΓ).comparable T = true →
+    ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable T = true
   | .command, _, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, hc, _, hf => by cases hf; exact hc
 
@@ -67,17 +60,18 @@ theorem keyable {P : List (AnySite T)} (chk : Ir.Checked P v)
     {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
-  have hemb : Ty.embeddabless ((shapes v).map PendingShape.alt) = true := by
-    have := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
-    exact this
+  have hemb := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
   obtain ⟨x, hx⟩ := hs.shaped p hp
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e
   rw [e] at hreach ⊢
   obtain ⟨hon, hens, -⟩ := hreach
-  have hc := Ir.comparableFields_of_embeddableFields _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
-  simp only [PendingShape.alt, Fields.positional, List.map_cons, PendingShape.fields, ExternalShape.fields, Ty.comparableFields, Bool.and_eq_true] at hc
-  obtain ⟨hks, hin, hens', hans, -⟩ := hc
+  have hc : ∀ t ∈ sh.fields, t.comparable T = true := fun t ht =>
+    Ir.comparable_of_embeddable _ (hemb t (List.mem_flatMap.2 ⟨sh, hsh, ht⟩)).1
+  have hks := hc (.tuple sh.ks) (by simp [PendingShape.fields])
+  have hin := hc sh.payload (by simp [PendingShape.fields, ExternalShape.fields])
+  have hens' := hc (.tuple sh.ensuresΓ) (by simp [PendingShape.fields, ExternalShape.fields])
+  have hans := hc (.tuple sh.responseΓ) (by simp [PendingShape.fields, ExternalShape.fields])
   exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩
 
@@ -85,8 +79,8 @@ section Read
 variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} {R : Renaming}
 
 theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hsh : R.ctr.shift = (δ - δ')) {a b : Requester}
-    (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (hx : ∀ c ∈ requesterLeaves ctrLeaf a, A c)
+    (hsh : R.ctr.shift = (δ - δ')) {a b : Requester T}
+    (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable T = true) (hx : ∀ c ∈ requesterLeaves ctrLeaf a, A c)
     (hy : ∀ c ∈ requesterLeaves ctrLeaf b, B c) (h : requesterKey σ δ a = requesterKey σ' δ' b) : Requester.Rel R.ctr a b := by
   match a, b, h with
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩, h =>
@@ -136,7 +130,7 @@ theorem pendingKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c 
 
 theorem machines_read {d e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV T d e)} →
-    (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (xs ys : Machines ms) →
+    (∀ m ∈ ms, m.key.comparable T = true ∧ m.state.comparable T = true) → (xs ys : Machines ms) →
     (∀ x ∈ xs.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, A c) →
     (∀ x ∈ ys.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, B c) →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
@@ -176,11 +170,11 @@ theorem ctrs_pending {p : Pending T v.event} (hp : p ∈ n.state.pending) (h : c
   simp only [Node.ctrs, stateLeaves, machineLeaves, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inr ⟨p, hp, h⟩))
 
-theorem ctrs_shown {x : IdV} (hx : x ∈ n.shown) (h : c ∈ leavesIn ctrLeaf .id x) : c ∈ n.ctrs := by
+theorem ctrs_shown {x : IdV} (hx : x ∈ n.shown) (h : c ∈ leavesIn (T := T) ctrLeaf .id x) : c ∈ n.ctrs := by
   simp only [Node.ctrs, List.mem_append]
   exact .inr (List.mem_flatMap.2 ⟨x, hx, h⟩)
 
-theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {e : v.event.den0 × Int} (he : e ∈ trs)
+theorem ctrs_watch {trs : List (v.event.den0 T × Int)} (htrs : trs ∈ n.watch) {e : v.event.den0 T × Int} (he : e ∈ trs)
     (h : c ∈ leavesIn ctrLeaf v.event e.1) : c ∈ n.ctrs := by
   simp only [Node.ctrs, List.mem_append, List.mem_flatMap]
   exact .inl (.inr ⟨trs, htrs, e, he, h⟩)
@@ -188,9 +182,9 @@ theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {
 end Ctrs
 
 theorem comparable_data {P : List (AnySite T)}
-    (chk : Ir.Checked P v) : v.data.comparable = true ∧ v.event.comparable = true := by
+    (chk : Ir.Checked P v) : v.data.comparable T = true ∧ v.event.comparable T = true := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
-  exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.2.1.1⟩
+  exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.1.1⟩
 
 theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow cs base (base + k) = cs.size + k := by
   unfold renameBelow
@@ -243,7 +237,7 @@ theorem key_link {P : List (AnySite T)} (chk : Ir.Checked P v)
     show renameBelow _ _ _ = renameBelow _ _ _
     rw [renameBelow_from, renameBelow_from, hws]
   · exact forall2_of_map_eq2 hshown fun x hx y hy e =>
-      keyBy_read hR hsh .id rfl x y (fun c h => hA c (ctrs_shown hx h)) (fun c h => hB c (ctrs_shown hy h)) e
+      Ty.relWith_id.1 (keyBy_read hR hsh .id rfl x y (fun c h => hA c (ctrs_shown hx h)) (fun c h => hB c (ctrs_shown hy h)) e)
   · refine forall2_of_map_eq2 hwatch fun trs htrs trs' htrs' e => forall2_of_map_eq2 (ErlangTerm.list.inj e)
       fun x hx y hy e' => ?_
     simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, and_true] at e'

@@ -18,7 +18,7 @@ variable {v : ServiceV T}
 structure Node (v : ServiceV T) where
   state : State v
   shown : List IdV
-  watch : List (List (v.event.den0 × Int))
+  watch : List (List (v.event.den0 T × Int))
 
 def Node.init (v : ServiceV T) : Node v := ⟨State.init v, [], v.deadlines.map fun _ => []⟩
 
@@ -219,38 +219,34 @@ def Place.root : Place → String
   | .caller => "caller"
   | .payload | .field .. => "payload"
 
-mutual
-def leafPaths (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
+/-- The leaf paths of the types `ts` in turn, the `k`-th (counting from `k`) under `path` extended by the head of
+`names` (each later type takes the rest), at the place `p.item decl k`, each type's paths by `f`. -/
+def leafPathsIn (path : List String) (p : Place) (decl : Option Nat) : (names : List String) → (k : Nat) →
+    (ts : List Ty) → ((t : Ty) → t ∈ ts → List String → Place → List (List String × Place × Leaf)) →
+    List (List String × Place × Leaf)
+  | _, _, [], _ => []
+  | names, k, t :: ts, f => f t List.mem_cons_self (path ++ names.take 1) (p.item decl k) ++
+    leafPathsIn path p decl names.tail (k + 1) ts fun t' h => f t' (List.mem_cons_of_mem _ h)
+
+def leafPaths (T : List TypeDecl) (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
   | .int | .span => [(path, p, .int)]
   | .str => [(path, p, .string)]
   | .point .day => [(path, p, .date)]
   | .id => [(path, p, .id)]
-  | .list t | .bag t => leafPaths path p t
-  | .table k w => leafPaths path p k ++ leafPaths path p w
-  | .tuple ts => leafPathss path p none [] 0 ts
-  | .adt i _ vs => leafPathsAlts path p i (vs.length > 1) vs
-  | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
-def leafPathss (path : List String) (p : Place) (decl : Option Nat) (names : List String) (k : Nat) :
-    List Ty → List (List String × Place × Leaf)
-  | [] => []
-  | t :: ts => leafPaths (path ++ names.take 1) (p.item decl k) t ++ leafPathss path p decl names.tail (k + 1) ts
-def leafPathsAlts (path : List String) (p : Place) (i : Nat) (multi : Bool) :
-    List (Alt Ty) → List (List String × Place × Leaf)
-  | [] => []
-  | ⟨n, fs⟩ :: vs =>
+  | .list t | .bag t => leafPaths T path p t
+  | .table k w => leafPaths T path p k ++ leafPaths T path p w
+  | .tuple ts => leafPathsIn path p none [] 0 ts fun t _ path q => leafPaths T path q t
+  | .adt i args => (TypeDecl.altsAt T i args).attach.flatMap fun ⟨a, _⟩ =>
     let names := if i < PreludeTy.all.length then [] else
-      (labelKeys (fs.map Field.label)).map fun key => if multi then n ++ "." ++ key else key
-    leafPathFields path p i names 0 fs ++ leafPathsAlts path p i multi vs
-def leafPathFields (path : List String) (p : Place) (decl : Nat) (names : List String) (k : Nat) :
-    List (Field Ty) → List (List String × Place × Leaf)
-  | [] => []
-  | ⟨_, t⟩ :: fs =>
-    leafPaths (path ++ names.take 1) (p.item (some decl) k) t ++ leafPathFields path p decl names.tail (k + 1) fs
-end
+      (labelKeys a.labels).map fun key =>
+        if (TypeDecl.altsAt T i args).length > 1 then a.name ++ "." ++ key else key
+    leafPathsIn path p (some i) names 0 a.tys fun t _ path q => leafPaths T path q t
+  | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
+termination_by t => t.size T
 
-def fieldsOf (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
+def fieldsOf (T : List TypeDecl) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
   (roots.flatMap fun (p, t) =>
-    (leafPaths [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
+    (leafPaths T [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
 
 inductive Instants where
   | zero
@@ -267,24 +263,19 @@ def Instants.max : Instants → Instants → Instants
   | .one, n | n, .one => n
   | .many, .many => .many
 
-mutual
-def instants : Ty → Instants
+/-- How many instants a value of the type holds. -/
+def instants (T : List TypeDecl) : Ty → Instants
   | .point .ms => .one
-  | .list t | .bag t => if instants t == .zero then .zero else .many
-  | .table k w => if (instants k).add (instants w) == .zero then .zero else .many
-  | .tuple ts => instantsSum ts
-  | .adt _ _ vs => instantsMaxAlt vs
+  | .list t | .bag t => if instants T t == .zero then .zero else .many
+  | .table k w => if (instants T k).add (instants T w) == .zero then .zero else .many
+  | .tuple ts => ts.attach.foldr (fun (⟨t, _⟩ : Subtype (· ∈ ts)) n => (instants T t).add n) Instants.zero
+  | .adt i args => (TypeDecl.altsAt T i args).attach.foldr (fun (⟨a, _⟩ : Subtype (· ∈ TypeDecl.altsAt T i args)) n =>
+      (a.tys.attach.foldr (fun (⟨t, _⟩ : Subtype (· ∈ a.tys)) m => (instants T t).add m) Instants.zero).max n) Instants.zero
   | .int | .span | .str | .point .day | .id | .bool | .fn .. | .param _ | .dsl .. => .zero
-def instantsSum : List Ty → Instants
-  | [] => .zero
-  | t :: ts => (instants t).add (instantsSum ts)
-def instantsMaxAlt : List (Alt Ty) → Instants
-  | [] => .zero
-  | ⟨_, fs⟩ :: vs => (instantsFieldsSum fs).max (instantsMaxAlt vs)
-def instantsFieldsSum : List (Field Ty) → Instants
-  | [] => .zero
-  | ⟨_, t⟩ :: fs => (instants t).add (instantsFieldsSum fs)
-end
+termination_by t => t.size T
+
+/-- How many instants values of the types hold together. -/
+def instantsSum (T : List TypeDecl) (ts : List Ty) : Instants := ts.foldr (fun t n => (instants T t).add n) .zero
 
 def inputTys (v : ServiceV T) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
   v.commands.map (fun x =>
@@ -316,7 +307,7 @@ def FieldValues.empty : FieldValues → Bool
 def kindValues (sc : Tries T) (v : ServiceV T) : List (InputKind × List FieldValues × Nat) :=
   let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
-    let fields := fieldsOf roots
+    let fields := fieldsOf T roots
     let ids := if fields.any (fun f => match f.2.2 with | .id => true | _ => false) then vs.outsideIds else 0
     (kind.named owner name, k, fields.filterMap (fieldValues vs (sc.limitsOf kind name)), ids)
   (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
@@ -326,7 +317,7 @@ def untried (sc : Tries T) (v : ServiceV T) : List (InputKind × List (String ×
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
     let anon := vs.outsideIds > 0
-    match (fieldsOf roots).filterMap fun f => match f, fieldValues vs ls f with
+    match (fieldsOf T roots).filterMap fun f => match f, fieldValues vs ls f with
       | (path, _, l), some fv => if fv.empty then some (path, l) else none
       | (path, _, l), none => if anon then none else some (path, l) with
     | [] => none
@@ -338,13 +329,13 @@ def exploreFuns (v : ServiceV T) : List (AnyClosure T) :=
       [after.any, then_.any]
 
 def keptTys (v : ServiceV T) : List Ty :=
-  v.data :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
+  v.data :: pendingTys v ++ v.machines.flatMap (fun m => [m.key, m.state]) ++
     if v.deadlines.isEmpty then [] else [v.event]
 
 def timeUses (v : ServiceV T) : List Ir.TimeUse :=
   TimeUse.ofUses ((exploreFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
-    (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
-    if instantsSum (keptTys v) != .zero then [.keptTimes] else []
+    (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum T (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
+    if instantsSum T (keptTys v) != .zero then [.keptTimes] else []
 
 def requestKind {e : Ty} (r : ExternalRequestV T e) : DeclKind := requestKindOf r.rejection
 
@@ -374,8 +365,8 @@ def inputsOf (sc : Tries T) (n : Node v) : List (Input v) :=
 section
 variable (w : Written)
 
-def watchStep (deadline : DeadlineV T Nat v.data v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
-    Bool × List (v.event.den0 × Int) :=
+def watchStep (deadline : DeadlineV T Nat v.data v.event) (m : Moment T v.event) (trs : List (v.event.den0 T × Int)) :
+    Bool × List (v.event.den0 T × Int) :=
   let late := trs.any fun (_, t) => decide (m.time > t + (deadline.within : Int))
   let kept := trs.filter fun (ev, t) => !decide (m.time > t + (deadline.within : Int)) && !deadline.meets ev m
   let opened := (m.events.filter fun ev => deadline.opens ev && !deadline.meets ev m).map (·, m.time)
@@ -386,7 +377,7 @@ structure Move (v : ServiceV T) where
   broken : List Nat
   next : Option (Node v)
 
-def watchNext (n : Node v) (r : Stepped v) : List Nat × List (List (v.event.den0 × Int)) :=
+def watchNext (n : Node v) (r : Stepped v) : List Nat × List (List (v.event.den0 T × Int)) :=
   let steps := (v.deadlines.zip n.watch).map fun (deadline, trs) => watchStep deadline r.moment trs
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
@@ -406,7 +397,7 @@ end
 
 def Node.ctrs (n : Node v) : List Nat :=
   stateLeaves ctrLeaf n.state ++ n.watch.flatMap (fun trs => trs.flatMap fun (ev, _) => leavesIn ctrLeaf v.event ev) ++
-    n.shown.flatMap (leavesIn ctrLeaf .id)
+    n.shown.flatMap (leavesIn (T := T) ctrLeaf .id)
 
 def Node.counterRen (n : Node v) : Nat → Nat := renameBelow (belowOf n.ctrs n.state.fresh) n.state.fresh
 
@@ -423,7 +414,7 @@ def Node.key (n : Node v) : ErlangTerm :=
     .list (s.machines.toSigma.map fun ⟨m, insts⟩ =>
       .list (insts.1.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
     .list (s.pending.map (pendingKey σ ω δ)),
-    .list (n.shown.map (Ty.canonBy σ δ .id)),
+    .list (n.shown.map (Ty.canonBy (T := T) σ δ .id)),
     .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]
 
 def ErlangTerm.hash : ErlangTerm → UInt64

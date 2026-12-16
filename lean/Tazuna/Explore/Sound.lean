@@ -643,11 +643,11 @@ theorem explore_sound [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v)
 section Watch
 variable (deadline : DeadlineV T Nat v.data v.event)
 
-def watchBreaks : List (v.event.den0 × Int) → List (Moment v.event) → Bool
+def watchBreaks : List (v.event.den0 T × Int) → List (Moment T v.event) → Bool
   | _, [] => false
   | trs, m :: ms => (watchStep deadline m trs).1 || watchBreaks (watchStep deadline m trs).2 ms
 
-theorem watchBreaks_mono : (ms : List (Moment v.event)) → (trs trs' : List (v.event.den0 × Int)) →
+theorem watchBreaks_mono : (ms : List (Moment T v.event)) → (trs trs' : List (v.event.den0 T × Int)) →
     (∀ p ∈ trs, p ∈ trs') → watchBreaks deadline trs ms = true → watchBreaks deadline trs' ms = true
   | [], _, _, _, h => h
   | m :: ms, trs, trs', hsub, h => by
@@ -663,11 +663,11 @@ theorem watchBreaks_mono : (ms : List (Moment v.event)) → (trs trs' : List (v.
       simp only [watchStep, List.mem_append, List.mem_filter] at hp ⊢
       exact hp.imp_left fun hp => ⟨hsub p hp.1, hp.2⟩
 
-def LateFrom (trs : List (v.event.den0 × Int)) (ms : List (Moment v.event)) : Prop :=
+def LateFrom (trs : List (v.event.den0 T × Int)) (ms : List (Moment T v.event)) : Prop :=
   ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (deadline.within : Int) ∧
     ∀ l (hl : l < j), deadline.meets p.1 ms[l] = false
 
-theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.den0 × Int)) →
+theorem watchBreaks_of : (ms : List (Moment T v.event)) → (trs : List (v.event.den0 T × Int)) →
     deadline.Violated ms ∨ LateFrom deadline trs ms → watchBreaks deadline trs ms = true
   | [], _, h => by
     rcases h with ⟨_, _, _, _, hj, _⟩ | ⟨_, _, _, hj, _⟩ <;> simp at hj
@@ -730,7 +730,7 @@ theorem tried_breaks [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) 
     (hr : v.deadlines[r]? = some deadline) : {n n' : Node v} → {xs : List (Input v)} → Tried w sc n xs n' → {k : Nat} →
     Reach w sc k n → (k + xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨
       (bfs v w sc depth cap).coverage.stopped = .exhausted) →
-    n.watch.length = v.deadlines.length → {trs : List (v.event.den0 × Int)} → n.watch[r]? = some trs →
+    n.watch.length = v.deadlines.length → {trs : List (v.event.den0 T × Int)} → n.watch[r]? = some trs →
     watchBreaks deadline trs ((run v n.state xs).2.map Stepped.moment) = true →
     ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines
   | _, _, [], .nil _, _, _, _, _, _, _, hb => by simp [run, watchBreaks] at hb

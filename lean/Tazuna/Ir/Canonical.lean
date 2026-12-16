@@ -12,7 +12,7 @@ def ty (ks : Array DeclKey) (t : Ty) (out : String) : String := TypeText.render 
 
 def tys (ks : Array DeclKey) (ts : List Ty) (out : String) : String := TypeText.render (TypeText.wordsAll ks ts) out
 
-def binOp (ks : Array DeclKey) {a b c : Ty} : BinOp a b c → String → String
+def binOp (ks : Array DeclKey) {T : List TypeDecl} {a b c : Ty} : BinOp T a b c → String → String
   | .add, out => atom "+" out
   | .sub, out => atom "-" out
   | .mul, out => atom "*" out
@@ -25,8 +25,8 @@ def binOp (ks : Array DeclKey) {a b c : Ty} : BinOp a b c → String → String
   | .and, out => atom "&&" out
   | .or, out => atom "||" out
   | .concat, out => atom "<>" out
-  | @BinOp.eq t _, out => ty ks t (atom "==" out)
-  | @BinOp.ne t _, out => ty ks t (atom "!=" out)
+  | @BinOp.eq _ t _, out => ty ks t (atom "==" out)
+  | @BinOp.ne _ t _, out => ty ks t (atom "!=" out)
 
 mutual
 def pat {t : Ty} {Δ : List Ty} : Pat T t Δ → String → String

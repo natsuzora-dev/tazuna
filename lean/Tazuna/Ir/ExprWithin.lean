@@ -56,7 +56,7 @@ theorem ExprAt.parts_relabelFrom {Γ : List Ty} {t : Ty} (k : Nat) :
   | .ctor _ es _, h | .tuple es _, h => ExprsAt.all_relabelFrom k es h
   | .field _ _ _ e _, h | .index e _ _, h | .lam e, h | .not e, h | .neg e, h =>
     ⟨h.1, ExprAt.parts_relabelFrom k e h.2⟩
-  | .update e p _, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, PatchAt.all_relabelFrom _ p h.2⟩
+  | .update _ e p _, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, PatchAt.all_relabelFrom _ p h.2⟩
   | .call g args, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k g h.1.2⟩, ExprsAt.all_relabelFrom _ args h.2⟩
   | .let_ e b, h | .bin _ e b _, h =>
     ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, ⟨h.2.1, ExprAt.parts_relabelFrom _ b h.2.2⟩⟩
@@ -103,7 +103,7 @@ theorem ExprAt.parts_mapSitesIn {Γ : List Ty} {t : Ty} :
   | .ctor _ es _, _, h | .tuple es _, _, h => ExprsAt.all_mapSitesIn es _ h
   | .field _ _ _ e _, _, h | .index e _ _, _, h | .lam e, _, h | .not e, _, h | .neg e, _, h =>
     ⟨h.1, ExprAt.parts_mapSitesIn e _ h.2⟩
-  | .update e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, PatchAt.all_mapSitesIn p _ h.2⟩
+  | .update _ e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, PatchAt.all_mapSitesIn p _ h.2⟩
   | .call g args, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn g _ h.1.2⟩, ExprsAt.all_mapSitesIn args _ h.2⟩
   | .let_ e b, _, h | .bin _ e b _, _, h =>
     ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, ⟨h.2.1, ExprAt.parts_mapSitesIn b _ h.2.2⟩⟩
@@ -151,7 +151,7 @@ theorem ExprAt.parts_mono {Γ : List Ty} {t : Ty} : (e : ExprAt T L G Γ t) → 
   | .prim .., h => fun a ha => hPQ a (h a ha)
   | .ctor _ es _, h | .tuple es _, h => ExprsAt.all_mono es h
   | .field _ _ _ e _, h | .index e _ _, h | .lam e, h | .not e, h | .neg e, h => ⟨hPQ _ h.1, ExprAt.parts_mono e h.2⟩
-  | .update e p _, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, PatchAt.all_mono p h.2⟩
+  | .update _ e p _, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, PatchAt.all_mono p h.2⟩
   | .call g args, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono g h.1.2⟩, ExprsAt.all_mono args h.2⟩
   | .let_ e b, h | .bin _ e b _, h =>
     ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, ⟨hPQ _ h.2.1, ExprAt.parts_mono b h.2.2⟩⟩

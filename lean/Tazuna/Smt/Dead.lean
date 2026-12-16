@@ -9,16 +9,16 @@ variable {T : List Ir.TypeDecl}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-def SymInput.silent : SymInput L v shs n → Bool
+def SymInput.silent : SymInput L v lf n → Bool
   | .query .. => true
   | _ => false
 
-def mayShow (P : List (AnySite T)) : BehaviorTarget → SymInput L v shs n → Bool
+def mayShow (P : List (AnySite T)) : BehaviorTarget → SymInput L v lf n → Bool
   | .event V, inp => !inp.silent && match eventDecl v with
     | some i => match inp.evs P i, v.event with
-      | some ns, .adt _ _ vs => ns.any fun k => variantName vs k == V
+      | some ns, .adt i a => ns.any fun k => variantName (TypeDecl.altsAt T i a) k == V
       | _, _ => true
     | none => true
   | .request _ _, inp => !inp.silent && (inp.isClock || match eventDecl v with
@@ -31,17 +31,17 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
 
-def showsAsk (P : List (AnySite T)) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
+def showsAsk {lf : LayoutFacts v} (P : List (AnySite T)) {n : Nat} (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Option TypedScript :=
   if mayShow P g inp then
     let hit := kindHitT L g inp a.t.out
     if hit.isFalse then none else some (a.ask hit)
   else none
 
-def ShowsObligation (P : List (AnySite T)) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (F : Prop)
-    (inp : SymInput L v (shapes v) senv.nT) :
+def ShowsObligation {lf : LayoutFacts v} (P : List (AnySite T)) (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (F : Prop)
+    (inp : SymInput L v lf senv.nT) :
     Prop :=
   BoundObligation L P v senv coded F inp ∧
-    ∀ a, stepAsk L P v senv coded inp = .ok a → ∀ q, showsAsk L g P inp a = some q → Unsat L q
+    ∀ a, stepAsk L P v senv coded inp = .ok a → ∀ q, showsAsk L g P inp a = some q → Unsat L (layoutTable v) q
 
 end
 
@@ -49,7 +49,7 @@ section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
 
 theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) (s : State v)
-    (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).payload.den0) :
+    (i : Fin v.queries.length) (c : v.caller.den0 T) (y : (v.queries.get i).payload.den0 T) :
     ¬ Hits v g (.query i c y) (step v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
   obtain ⟨hl, hb, hs⟩ := Step.query_done s i c y
@@ -68,9 +68,9 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false)
     cases g <;> simp_all [BehaviorTarget.byQuery]
 
 section
-variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} {M : SolverModel} {L : Layout} {P : List (AnySite T)}
+variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
-theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isStructureFree = true} {x : Input v}
+theorem silent_step [Runnable v] {inp : SymInput L v lf n} (h : inp.silent = true) {hc : v.caller.isStructureFree T = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
   cases inp with
   | query k caller payload =>
@@ -80,14 +80,16 @@ theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = tr
     rw [hs]; exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 
-theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {inp : SymInput L v shs n}
-    (h : mayShow P g inp = false) {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x)
+theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {inp : SymInput L v lf n}
+    (h : mayShow P g inp = false) {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits v g x (step v s x) := by
-  have hed : v.event.isStructureFree = true := by
-    have := v.apply.ht; simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at this; exact this.1.2.1
+  have hed : v.event.isStructureFree T = true := by
+    have := v.apply.ht
+    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_true, Bool.and_eq_true] at this
+    exact this.1.2
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step v s x).events = [] := by
     intro i hi hns
-    obtain ⟨hUser, a, vs, hev⟩ := eventDecl_some hi
+    obtain ⟨hUser, a, hev⟩ := eventDecl_some hi
     obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
     have hst := Step.step_events hUser hq hcas s hs x hent
     cases he : (step v s x).events with
@@ -107,7 +109,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
       · rename_i i hi
         split at hm
         · rename_i ns _ _ _ hns hevt'
-          obtain ⟨hUser, a, vs, hevt⟩ := eventDecl_some hi
+          obtain ⟨hUser, a, hevt⟩ := eventDecl_some hi
           rw [hevt] at hevt'
           cases hevt'
           obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
@@ -124,7 +126,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
     · split at hm
       · rename_i i hi
         have hns : inp.evs P i = some [] := by simpa using hm
-        obtain ⟨hUser, -, -, -⟩ := eventDecl_some hi
+        obtain ⟨hUser, -, -⟩ := eventDecl_some hi
         obtain ⟨hq, hcas, hent, hclk⟩ := evs_entry hns hx
         have hout := (Step.step_events hUser hq hcas s hs x hent).2 (by rw [hclk, hcl])
         rcases hout with hout | hout
@@ -135,13 +137,13 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
 
 end
 
-theorem step_unshown [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
+theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
     {g : BehaviorTarget}
-    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
+    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
-    {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x)
+    {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x)
@@ -162,19 +164,19 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front s x
   simp only [Hits, classes, ho, hev, hout]
 
-theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
+theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L P v (run v (Step.State.init v) is).1 x)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsObligation L g P senv coded F inp)
-    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
+    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ShowsObligation L g P senv coded F inp)
+    (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys _ (Step.init_keys hord chk.idle) is
   rcases reached_kind chk senv (run_inv chk.sites chk.reach _ Step.init_inv is) hsupp
@@ -202,30 +204,30 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
   · obtain ⟨w, hf⟩ := hf
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
-theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
+theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
+    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v),
       ShowsObligation L g P senv coded (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
-    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
+    (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv hg hinit is hvalid x id hl hs hx hxb hno
 
-theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
+theorem unshown_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsObligation L g P senv coded False inp)
+    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ShowsObligation L g P senv coded False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) := by
-  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundObligation L P v senv coded False inp :=
+  have hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp :=
     fun inp hm => (hl inp hm).1
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu

@@ -54,93 +54,89 @@ theorem mapM_congr_strs {β : Type} {F G : Wire → Option β} : (ws : List Wire
     rw [hF w (by simp) fun s hs => h s (by simp [Wire.strss, hs]),
       mapM_congr_strs ws (fun w' hw' => hF w' (by simp [hw'])) fun s hs => h s (by simp [Wire.strss, hs])]
 
-mutual
-theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec f t w = dec g t w
-  | .int, .num _, _ | .str, .str _, _ | .point _, .num _, _ | .span, .num _, _ => rfl
-  | .bool, w, _ => by cases w <;> rfl
+/-- `decsBy` reads alike under two readers that agree on every value whose names agree. -/
+theorem decsBy_congr : (ts : List Ty) → (ws : List Wire) → {F G : (t : Ty) → t ∈ ts → Wire → Option (t.den0 T)} →
+    (∀ t ht w, (∀ s ∈ w.strs, f s = g s) → F t ht w = G t ht w) → (∀ s ∈ Wire.strss ws, f s = g s) →
+    decsBy ts ws F = decsBy ts ws G
+  | [], [], _, _, _, _ => rfl
+  | t :: ts, w :: ws, F, G, hFG, h => by
+    simp only [decsBy]
+    rw [hFG t _ w fun s hs => h s (by simp [Wire.strss, hs]),
+      decsBy_congr ts ws (fun t' ht' w' hw' => hFG t' _ w' hw') fun s hs => h s (by simp [Wire.strss, hs])]
+  | [], _ :: _, _, _, _, _ | _ :: _, [], _, _, _, _ => rfl
+
+/-- `decFieldsBy` reads alike from an object whose names agree, under two readers that agree as in `decsBy_congr`. -/
+theorem decFieldsBy_congr (kvs : List (String × Wire)) (h : ∀ s ∈ Wire.strsKvs kvs, f s = g s) :
+    (ts : List Ty) → (keys : List String) → {F G : (t : Ty) → t ∈ ts → Wire → Option (t.den0 T)} →
+    (∀ t ht w, (∀ s ∈ w.strs, f s = g s) → F t ht w = G t ht w) → decFieldsBy kvs ts keys F = decFieldsBy kvs ts keys G
+  | [], [], _, _, _ => rfl
+  | t :: ts, key :: keys, F, G, hFG => by
+    simp only [decFieldsBy]
+    cases hk : kvs.lookup key with
+    | none => rfl
+    | some w =>
+      simp only [Option.bind_eq_bind, Option.bind_some, hFG t _ w (fun s hs => h s (lookup_strs hk s hs)),
+        decFieldsBy_congr kvs h ts keys (fun t' ht' w' hw' => hFG t' _ w' hw')]
+  | [], _ :: _, _, _, _ | _ :: _, [], _, _, _ => rfl
+
+theorem decAlts_congr (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) →
+    {F G : (v : Fin vs.length) → List String → Option (Ty.semsWith Dsl.base T (vs.get v).tys).1} →
+    (∀ v keys, F v keys = G v keys) → decAlts kvs tag vs F = decAlts kvs tag vs G
+  | [], _, _, _ => rfl
+  | ⟨_, _⟩ :: vs, F, G, hFG => by
+    simp only [decAlts, hFG, decAlts_congr kvs tag vs (fun v keys => hFG v.succ keys)]
+
+theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec f t w (T := T) = dec g t w
   | .list t, .arr ws, h => by
-    show ws.mapM (dec f t) = ws.mapM (dec g t)
+    rw [dec_list, dec_list]
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
   | .bag t, .arr ws, h => by
-    show ws.mapM (dec f t) = ws.mapM (dec g t)
+    rw [dec_bag, dec_bag]
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
   | .tuple ts, .arr ws, h => by
-    show decs f ts ws = decs g ts ws; exact decs_congr ts ws (by simpa [Wire.strs] using h)
-  | .adt i _ vs, w, h => by
+    rw [dec_tuple, dec_tuple]
+    exact decsBy_congr ts ws (fun t _ w hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
+  | .adt i a, w, h => by
     by_cases hi : i = PreludeTy.nil.index
-    · subst hi; rfl
+    · subst hi; rw [dec_nil, dec_nil]
     rw [dec_adt f hi, dec_adt g hi]
-    cases hv : variantOf? w with
-    | none => rfl
-    | some p =>
-      obtain ⟨tag, kvs⟩ := p
-      obtain rfl := variantOf?_eq hv
-      simp only [Wire.strs, Wire.strsKvs, List.append_nil] at h
-      simp only [Option.bind_some, decAlts_congr kvs tag vs h]
-      rfl
+    split
+    · cases hv : variantOf? w with
+      | none => rfl
+      | some p =>
+        obtain ⟨tag, kvs⟩ := p
+        obtain rfl := variantOf?_eq hv
+        simp only [Wire.strs, Wire.strsKvs, List.append_nil] at h
+        simp only [Option.bind_some]
+        rw [decAlts_congr kvs tag _ fun _ keys => decFieldsBy_congr kvs h _ keys fun t _ w hw => dec_congr t w hw]
+    · rfl
   | .table k v, .arr ws, h => by
-    have e : ∀ f' : String → Option IdV, dec f' (.table k v) (.arr ws) = (do
-        let pairs ← ws.mapM fun (w : Wire) => match w with
-          | .arr [a, b] => do pure (← dec f' k a, ← dec f' v b)
-          | _ => none
-        if h : KeysUnique (Ty.semWith Dsl.base k).2 pairs then some ⟨pairs, h⟩ else none) := fun _ => rfl
-    rw [e f, e g]
+    rw [dec_table, dec_table]
     simp only [Wire.strs] at h
     rw [mapM_congr_strs ws (fun w _ hw => ?_) h]
     match w with
     | .arr [a, b] =>
-      simp only
+      simp only [pairOf]
       rw [dec_congr k a fun s hs => hw s (by simp [Wire.strs, Wire.strss, hs]),
         dec_congr v b fun s hs => hw s (by simp [Wire.strs, Wire.strss, hs])]
     | .null | .bool _ | .num _ | .str _ | .obj _ | .arr [] | .arr [_] | .arr (_ :: _ :: _ :: _) => rfl
-  | .id, .str _, _ => rfl
   | .id, .obj kvs, h => by
+    rw [dec.eq_def, dec.eq_def]
     show (freshName? kvs).bind (fun s => freshOf (f s)) = (freshName? kvs).bind (fun s => freshOf (g s))
     cases hk : freshName? kvs with
     | none => rfl
     | some s =>
       rw [freshName?_eq.1 hk] at h
       simp only [Option.bind_some, h s (by simp [Wire.strs, Wire.strsKvs])]
-  | .int, .null, _ | .int, .bool _, _ | .int, .str _, _ | .int, .arr _, _ | .int, .obj _, _ => rfl
-  | .span, .null, _ | .span, .bool _, _ | .span, .str _, _ | .span, .arr _, _ | .span, .obj _, _ => rfl
-  | .str, .null, _ | .str, .bool _, _ | .str, .num _, _ | .str, .arr _, _ | .str, .obj _, _ => rfl
-  | .point _, .null, _ | .point _, .bool _, _ | .point _, .str _, _ | .point _, .arr _, _ | .point _, .obj _, _ => rfl
-  | .id, .null, _ | .id, .bool _, _ | .id, .num _, _ | .id, .arr _, _ => rfl
-  | .list _, .null, _ | .list _, .bool _, _ | .list _, .num _, _ | .list _, .str _, _ | .list _, .obj _, _ => rfl
-  | .bag _, .null, _ | .bag _, .bool _, _ | .bag _, .num _, _ | .bag _, .str _, _ | .bag _, .obj _, _ => rfl
-  | .tuple _, .null, _ | .tuple _, .bool _, _ | .tuple _, .num _, _ | .tuple _, .str _, _ | .tuple _, .obj _, _ => rfl
+  | .int, w, _ | .span, w, _ | .str, w, _ | .bool, w, _ | .point _, w, _ => by rw [dec.eq_def, dec.eq_def]
+  | .id, .null, _ | .id, .bool _, _ | .id, .num _, _ | .id, .str _, _ | .id, .arr _, _ => by rw [dec.eq_def, dec.eq_def]
+  | .list _, .null, _ | .list _, .bool _, _ | .list _, .num _, _ | .list _, .str _, _ | .list _, .obj _, _
+  | .bag _, .null, _ | .bag _, .bool _, _ | .bag _, .num _, _ | .bag _, .str _, _ | .bag _, .obj _, _
+  | .tuple _, .null, _ | .tuple _, .bool _, _ | .tuple _, .num _, _ | .tuple _, .str _, _ | .tuple _, .obj _, _
   | .table .., .null, _ | .table .., .bool _, _ | .table .., .num _, _ | .table .., .str _, _
-  | .table .., .obj _, _ => rfl
-  | .fn .., _, _ | .param _, _, _ | .dsl .., _, _ => rfl
-theorem decs_congr : (ts : List Ty) → (ws : List Wire) → (∀ s ∈ Wire.strss ws, f s = g s) →
-    decs f ts ws = decs g ts ws
-  | [], [], _ => rfl
-  | t :: ts, w :: ws, h => by
-    simp only [decs]
-    rw [dec_congr t w fun s hs => h s (by simp [Wire.strss, hs]),
-      decs_congr ts ws fun s hs => h s (by simp [Wire.strss, hs])]
-  | [], _ :: _, _ | _ :: _, [], _ => rfl
-theorem decFields_congr (kvs : List (String × Wire)) (h : ∀ s ∈ Wire.strsKvs kvs, f s = g s) :
-    (fs : List (Field Ty)) → (keys : List String) → decFields f kvs fs keys = decFields g kvs fs keys
-  | [], [] => rfl
-  | ⟨l, f'⟩ :: fs, key :: keys => by
-    show ((do pure (← dec f f' (← kvs.lookup key), ← decFields f kvs fs keys)) :
-      Option (Ty.semFieldsWith Dsl.base (⟨l, f'⟩ :: fs)).1) = (do pure (← dec g f' (← kvs.lookup key), ← decFields g kvs fs keys))
-    cases hk : kvs.lookup key with
-    | none => rfl
-    | some w =>
-      simp only [Option.bind_eq_bind, Option.bind_some, dec_congr f' w (fun s hs => h s (lookup_strs hk s hs)),
-        decFields_congr kvs h fs keys]
-  | [], _ :: _ | _ :: _, [] => rfl
-theorem decAlts_congr (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) →
-    (∀ s ∈ Wire.strsKvs kvs, f s = g s) → decAlts f kvs tag vs = decAlts g kvs tag vs
-  | [], _ => rfl
-  | ⟨_, fs⟩ :: vs, h => by
-    simp only [decAlts]
-    split
-    · simp only [decFields_congr kvs h fs]
-    · rw [decAlts_congr kvs tag vs h]
-end
+  | .table .., .obj _, _ | .fn .., _, _ | .param _, _, _ | .dsl .., _, _ => by rw [dec.eq_def, dec.eq_def]
+termination_by t => t.size T
+
 
 end
 
@@ -156,7 +152,7 @@ theorem find?_congr_mem {α : Type} {p q : α → Bool} : (l : List α) → (∀
     · exact find?_congr_mem l fun x hx => h x (List.mem_cons_of_mem _ hx)
 
 theorem unreadable_congr {b b' : PartialBinding} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.ids.keyOf x = b'.ids.keyOf x) :
-    unreadable b t w = unreadable b' t w := by
+    unreadable T b t w = unreadable T b' t w := by
   funext what name
   unfold unreadable
   rw [find?_congr_mem (p := fun s => (b.ids.keyOf s).isNone) (q := fun s => (b'.ids.keyOf s).isNone) w.freshNames
@@ -165,9 +161,9 @@ theorem unreadable_congr {b b' : PartialBinding} {t : Ty} {w : Wire} (h : ∀ x 
 theorem readIn_congr (v : ServiceV T) {s : State v} {b b' : PartialBinding} {l : Line}
     (hid : ∀ x, Name.id x ∈ l.inNames → b.ids.keyOf x = b'.ids.keyOf x)
     (hw : ∀ to, Name.wire to ∈ l.inNames → b.wires.keyOf to = b'.wires.keyOf to) : readIn v s b l = readIn v s b' l := by
-  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec b.ids.keyOf t w = dec b'.ids.keyOf t w :=
-    fun hs t => dec_congr t _ fun x hx => hid x (hs x hx)
-  have uc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, unreadable b t w = unreadable b' t w :=
+  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec (T := T) b.ids.keyOf t w = dec b'.ids.keyOf t w :=
+    fun hs t => dec_congr (T := T) t _ fun x hx => hid x (hs x hx)
+  have uc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, unreadable T b t w = unreadable T b' t w :=
     fun hs _ => unreadable_congr fun x hx => hid x (hs x hx)
   cases l with
   | clock n => rfl
@@ -183,9 +179,9 @@ theorem readIn_congr (v : ServiceV T) {s : State v} {b b' : PartialBinding} {l :
     simp only [readIn, h1, h2, u1, u2]
   | response to res =>
     have hto := hw to (by cases res <;> simp [Line.inNames])
-    have hu : ∀ w, (res = .ok w ∨ res = .error w) → ∀ t, unreadable b t w = unreadable b' t w := fun w hr =>
+    have hu : ∀ w, (res = .ok w ∨ res = .error w) → ∀ t, unreadable T b t w = unreadable T b' t w := fun w hr =>
       uc fun x hx => by rcases hr with rfl | rfl <;> simp [Line.inNames, hx]
-    have hda : ∀ o rj, decResponse b o rj res = decResponse b' o rj res := by
+    have hda : ∀ o rj, decResponse (T := T) b o rj res = decResponse b' o rj res := by
       intro o rj
       cases res with
       | ok w =>
@@ -355,7 +351,7 @@ theorem same_atoms {α : Type} [Leaf α] {H H' : List ErlangTerm} (h : Tree.Same
   exact map_inj_of (fun a b e => by simpa [Tree.erl] using e) h
 
 theorem tree_heads {v : ServiceV T} {β : Key → Name} {e : Expect v} {l : Line}
-    {te : Tree Key} {tl : Tree Name} {ty : Option Ty} (he : e.tree v = some te) (hl : lineTree ty l = some tl)
+    {te : Tree Key} {tl : Tree Name} {ty : Option Ty} (he : e.tree v = some te) (hl : lineTree T ty l = some tl)
     (hs : Tree.Same (te.map β) tl) : l.head = some (e.head v) := by
   simp only [Expect.tree, Option.map_eq_some_iff] at he
   obtain ⟨b, -, rfl⟩ := he
@@ -389,7 +385,7 @@ theorem keys_of {e : Expect v} {b : List (Tree Key)} (hb : e.body v = some b) :
   simp [Expect.keys, Expect.tree, hb, Tree.leaves, Tree.leavess, leavess_atoms]
 
 theorem treeW_of {β : Key → Name} {e : Expect v} {l : Line} {b : List (Tree Key)} {bl : List (Tree Name)}
-    (hb : e.body v = some b) (hh : l.head = some (e.head v)) (hl : l.body (Expect.ty v e) = some bl)
+    (hb : e.body v = some b) (hh : l.head = some (e.head v)) (hl : l.body T (Expect.ty v e) = some bl)
     (hs : Forall2 Tree.Same (b.map (Tree.map β)) bl) : TreeW v β e l := by
   refine ⟨.seq [.seq ((e.head v).map .atom), .seq b], .seq [.seq ((e.head v).map .atom), .seq bl],
     by simp [Expect.tree, hb], by simp [lineTree, hh, hl], ?_⟩
@@ -399,7 +395,7 @@ theorem treeW_of {β : Key → Name} {e : Expect v} {l : Line} {b : List (Tree K
   rfl
 
 theorem treeW_body {β : Key → Name} {e : Expect v} {l : Line} (h : TreeW v β e l) :
-    l.head = some (e.head v) ∧ ∃ b bl, e.body v = some b ∧ l.body (Expect.ty v e) = some bl ∧
+    l.head = some (e.head v) ∧ ∃ b bl, e.body v = some b ∧ l.body T (Expect.ty v e) = some bl ∧
       Forall2 Tree.Same (b.map (Tree.map β)) bl := by
   obtain ⟨te, tl, he, hl, hs⟩ := h
   refine ⟨tree_heads he hl hs, ?_⟩
@@ -424,13 +420,13 @@ theorem PartialBinding.undoes {b : PartialBinding} {β : Binding} (hone : b.OneT
   subst hts
   exact hone.ids.keyOf_of_mem ht
 
-theorem writes_of_tree {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
-    {te : Tree Key} {tl : Tree Name} (h1 : valTree t x = some te) (h2 : wireTree t w = some tl)
+theorem writes_of_tree {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {t : Ty} (hc : t.comparable T = true) {x : t.den0 T} {w : Wire}
+    {te : Tree Key} {tl : Tree Name} (h1 : valTree t x = some te) (h2 : wireTree (T := T) t w = some tl)
     (h3 : Tree.Same (te.map (b.name β)) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes t x w :=
   tree_dec b.ids.keyOf (b.name β) t hc x w te tl h1 h2 h3 (PartialBinding.undoes hone hk)
 
-theorem tree_of_writes {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes t x w) :
-    ∃ te tl, valTree t x = some te ∧ wireTree t w = some tl ∧ Tree.Same (te.map (b.name β)) tl := by
+theorem tree_of_writes {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0 T} {w : Wire} (h : b.Writes t x w) :
+    ∃ te tl, valTree t x = some te ∧ wireTree (T := T) t w = some tl ∧ Tree.Same (te.map (b.name β)) tl := by
   obtain ⟨y, hy, hs⟩ := h
   obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree b.ids.keyOf (b.name β) (fun _ _ h => PartialBinding.name_id hone (PartialBinding1.keyOf_mem h)) t w y hy
   obtain ⟨te', h1', hs'⟩ := valTree_same t y x (Ty.same_symm hs) te h1
@@ -451,7 +447,7 @@ theorem same_rules {rs rs' : List String} {f : Key → Name} :
   · intro h; exact h.map _
 
 theorem lineW_of_treeW {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {e : Expect v} {l : Line}
-    (hk : ∀ k ∈ Expect.keys v e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable = true)
+    (hk : ∀ k ∈ Expect.keys v e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable T = true)
     (h : TreeW v (b.name β) e l) : LineW v b e l := by
   obtain ⟨hh, bs, bl, hb, hl, hs⟩ := treeW_body h
   rw [keys_of hb] at hk
@@ -558,7 +554,7 @@ theorem treeW_of_lineW {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {
 
 theorem mem_reading {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
     (h : reading v es ls = some R) : Forall2 (fun l r => ∃ e ∈ es, l.head = some (e.head v) ∧
-      lineTree (Expect.ty v e) l = some r) ls R :=
+      lineTree T (Expect.ty v e) l = some r) ls R :=
   forall2_imp (fun l r h => by
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨e, hf, h⟩ := h
@@ -590,7 +586,7 @@ theorem reading_complete {β : Key → Name} {es : List (Expect v)} {ls : List L
   have build : ∀ (es' : List (Expect v)) (ls'' : List Line), (∀ e ∈ es', e ∈ es) → Forall2 (TreeW v β) es' ls'' →
       ∃ ets R', Forall2 (fun e t => e.tree v = some t) es' ets ∧
         Forall2 (fun a b => Tree.Same (a.map β) b) ets R' ∧
-        Forall2 (fun l r => (do lineTree (Expect.ty v (← es.find? fun e => some (e.head v) == l.head)) l) = some r)
+        Forall2 (fun l r => (do lineTree T (Expect.ty v (← es.find? fun e => some (e.head v) == l.head)) l) = some r)
           ls'' R' := by
     intro es' ls''
     induction es' generalizing ls'' with
@@ -743,12 +739,12 @@ section
 variable (v : ServiceV T)
 
 def OutReadable (r : Stepped v) : Prop :=
-  v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.resolved w) → w.1.comparable = true) ∧
-    (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.payload.1.comparable = true) ∧
+  v.event.comparable T = true ∧ (∀ w, r.outcome = .halted (.resolved w) → w.1.comparable T = true) ∧
+    (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable T = true) ∧ (∀ o ∈ r.out, o.payload.1.comparable T = true) ∧
     ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.payload.1 = o'.payload.1
 
 theorem expects_comparable {r : Stepped v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
-    ∀ e ∈ expects v x a r, ∀ t, Expect.ty v e = some t → t.comparable = true := by
+    ∀ e ∈ expects v x a r, ∀ t, Expect.ty v e = some t → t.comparable T = true := by
   intro e he t ht
   simp only [expects, List.mem_append, List.mem_map] at he
   rcases he with (he | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
@@ -798,7 +794,7 @@ theorem stepIn_ok [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l :
 theorem readIn_request {s : State v} {b : PartialBinding} {id name : String} {c i : Wire} {x : Input v}
     {a : Option String} (h : readIn v s b (.request id name c i) = .ok (x, a)) : a = some id := by
   simp only [readIn] at h
-  cases hc : dec b.ids.keyOf v.caller c <;> cases h1 : finIdx v.commands (·.name == name) <;>
+  cases hc : dec (T := T) b.ids.keyOf v.caller c <;> cases h1 : finIdx v.commands (·.name == name) <;>
     cases h2 : finIdx v.queries (·.name == name) <;>
     simp_all [Option.elim, bind, Except.bind]
   all_goals (split at h <;> simp_all)

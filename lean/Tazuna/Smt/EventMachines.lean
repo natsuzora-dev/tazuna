@@ -44,10 +44,10 @@ end
 section
 variable {v : ServiceV T}
 
-abbrev reactedBy (s : State v) (data : v.data.den0) (ev : v.event.den0) : List (Requester × RequestV T v.event) :=
+abbrev reactedBy (s : State v) (data : v.data.den0 T) (ev : v.event.den0 T) : List (Requester T × RequestV T v.event) :=
   v.reactions.flatMap fun x => (x.requestsAt ev data s.now).map (.reaction x.name, ·)
 
-theorem react_eq (s : State v) (ev : v.event.den0) :
+theorem react_eq (s : State v) (ev : v.event.den0 T) :
     Step.react s ev =
       ({ s with data := v.apply.fn (.inl (s.data, s.now, ()), ev, ()),
                 machines := (Step.reactMachines (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) s.now ev s.machines).1 },
@@ -60,16 +60,16 @@ end
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-theorem machine_starts (m : MachineV T d e) (hor : m.key.orderable = true)
-    (dat : d.den0) (tnow : Int) (ev : e.den0) {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)}
+theorem machine_starts (m : MachineV T d e) (hor : m.key.orderable T = true)
+    (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
-    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hdT heT m me x data now evT = .ok (mo, c)) (hc : Holds M c) :
     ∃ svX E, SlotsDen M (mo.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf m tbl) dat tnow ev) E svX ∧
-      E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (dat, ())))) := by
+      E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base T m.key).2 (m.instances.fn (dat, ())))) := by
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -81,7 +81,7 @@ end
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T}
 
-def instancesBroken (dat : v.data.den0) (tnow : Int) {ms : List (MachineV T v.data v.event)} (sms : Step.Machines ms) :
+def instancesBroken (dat : v.data.den0 T) (tnow : Int) {ms : List (MachineV T v.data v.event)} (sms : Step.Machines ms) :
     List InvariantRule :=
   sms.toSigma.flatMap fun ⟨m, insts⟩ =>
     (insts.1.flatMap fun i => Step.broken (rulesAt m.invariants (.inl (dat, i.key, i.state, tnow, ())))).map
@@ -100,11 +100,11 @@ theorem instCheckAt_cond (m : MachineV T d e) {inv : RulesCode L (Ty.machineCont
   exact ⟨_, rfl⟩
 
 theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)} {ci : Term .bool}
-    (hci : RuleV.codes L m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
+    (hci : RuleV.codes L m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     {f : Term .bool} {tk : Term (L.sort m.key)} {te : Term (L.sort m.state)} {zk zv : Val}
     (hf : f.denote M = .bool true) (hxs : [tk.denote M, te.denote M] = [zk, zv])
-    (k0 : m.key.den0) (e0 : m.state.den0)
+    (k0 : m.key.den0 T) (e0 : m.state.den0 T)
     (hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) zk)
     (he : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0) zv)
     {c : InstanceCheck (L.sort m.key)} {cj : Term .bool} (hg : instCheckAt L m inv data now ⟨f, tk, te⟩ = .ok (c, cj)) :
@@ -114,9 +114,9 @@ theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineConte
   obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h1
+  have hctx := ctorOf_rel (L := L) (M := M) ⟨0, by simp⟩ _ _ h1
     (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k0, Ty.up _ m.state_isStructureFree e0, tnow, ())
-    ⟨_, _, rfl, hdata, _, _, rfl, by simp only [htk]; exact hk, _, _, rfl, by simp only [hte]; exact he, _, _, rfl, hnow, rfl⟩
+    ⟨_, _, rfl, hdata, _, _, rfl, by simp only [htk]; exact hk, _, _, rfl, by simp only [hte]; exact he, _, _, rfl, (RelWith_point L).2 hnow, rfl⟩
   rw [← up_mctx m m.ctx_isStructureFree] at hctx
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree (.inl (dat, k0, e0, tnow, ()))) ctx := hctx
   have hite : Holds M (.ite f c1 tt) ↔ Holds M c1 := by simp [holds_ite, hf, Val.toBool]
@@ -124,9 +124,9 @@ theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineConte
   exact RulesCode.apply_exact m.ctx_isStructureFree (by simp [Ty.machineContext, Ty.isFn]) _ hcx hci hcic h3
 
 theorem instInvariants_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
-    {ci : Term .bool} (hci : RuleV.codes L m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0) (tnow : Int)
+    {ci : Term .bool} (hci : RuleV.codes L m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int)
     {data : Term (L.sort d)} {now : Term .int} (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
-    (hnow : now.denote M = .int tnow) {x : Term (L.sort m.table)} (tbl : m.table.den0)
+    (hnow : now.denote M = .int tnow) {x : Term (L.sort m.table)} (tbl : m.table.den0 T)
     (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstanceChecks} {cond : Term .bool}
     (henc : encodeInstInvariants L m me inv x data now = .ok (checks, cond)) :
@@ -170,15 +170,15 @@ end
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-def machineFits (S : Ty → Nat) (sm : Step.MachineState T d e) (dat : d.den0) (tnow : Int) (ev : e.den0) : Prop :=
+def machineFits (S : Ty → Nat) (sm : Step.MachineState T d e) (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) : Prop :=
   ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.entry.fits S).1) ∧
     (sm.1.instances.appFits S (dat, ()) ∧ allFit (sm.1.instances.fn (dat, ())) (keyFits S sm.1 sm.2.1 dat tnow ev))
 
-theorem machine_encode (m : MachineV T d e) (hor : m.key.orderable = true)
-    (dat : d.den0) (tnow : Int) (ev : e.den0) {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)}
+theorem machine_encode (m : MachineV T d e) (hor : m.key.orderable T = true)
+    (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
-    (tbl : m.table.den0) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
+    (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hdT heT m me x data now evT = .ok (mo, c)) :
     (Holds M c ↔ machineFits L.count ⟨m, instancesIn m tbl⟩ dat tnow ev) ∧
@@ -200,7 +200,7 @@ end
 section
 variable {d e : Ty}
 
-def instChecksFit (S : Ty → Nat) (dat : d.den0) (now : Int) : {ms : List (MachineV T d e)} → Step.Machines ms → Prop
+def instChecksFit (S : Ty → Nat) (dat : d.den0 T) (now : Int) : {ms : List (MachineV T d e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => RuleV.fits S m.invariants ∧
       (∀ i ∈ insts.1, RuleV.appFits S m.invariants (.inl (dat, i.key, i.state, now, ()))) ∧ instChecksFit S dat now rest
@@ -210,13 +210,13 @@ end
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T}
 
-theorem machines_encode (dat : v.data.den0) (tnow : Int) (ev : v.event.den0) {data : Term (L.sort v.data)} {now : Term .int} {evT : Term (L.sort v.event)}
+theorem machines_encode (dat : v.data.den0 T) (tnow : Int) (ev : v.event.den0 T) {data : Term (L.sort v.data)} {now : Term .int} {evT : Term (L.sort v.event)}
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hevT : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ev) (evT.denote M)) {hrT : v.data.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
-    {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true) →
+    {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true) →
     encodeMachines L hrT heT ms mes xs data now evT = .ok (outs, c) →
     (Holds M c ↔ ∀ sm ∈ sms.toSigma, machineFits L.count sm dat tnow ev) ∧
     (Holds M c → MachinesRel M L ms (outs.map (·.table)) (Step.reactMachines dat tnow ev sms).1)
@@ -238,11 +238,11 @@ theorem machines_encode (dat : v.data.den0) (tnow : Int) (ev : v.event.den0) {da
       obtain ⟨tbl', ht', hi'⟩ := E.2 hc1
       exact ⟨⟨tbl', ht', hi'.symm⟩, IH.2 hc2⟩
 
-theorem instChecks_encode (dat : v.data.den0) (tnow : Int) {data : Term (L.sort v.data)} {now : Term .int}
+theorem instChecks_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.data)} {now : Term .int}
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
-    (∀ m ∈ ms, m.key.ordered = true) → {checks : PerMachine (fun _ => InstanceChecks) ms} → {c : Term .bool} →
+    (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstanceChecks) ms} → {c : Term .bool} →
     encodeInstChecks L ms mes xs data now = .ok (checks, c) →
     (Holds M c ↔ instChecksFit L.count dat tnow sms) ∧
     (Holds M c → checksBroken M ms checks = instancesBroken dat tnow sms)

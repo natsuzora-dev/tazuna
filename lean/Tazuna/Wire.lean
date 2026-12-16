@@ -95,9 +95,6 @@ theorem sortKeys_ascend {α : Type} {kvs : List (String × α)} (h : (kvs.map Pr
   simp only [decide_eq_true_eq] at hab
   exact Decidable.byContradiction fun hlt => hn (String.le_antisymm hab (String.not_lt.1 hlt))
 
-@[simp] theorem length_sortKeys {α : Type} (kvs : List (String × α)) : (sortKeys kvs).length = kvs.length :=
-  List.length_mergeSort _
-
 theorem lookup_iff_mem {α : Type} {kvs : List (String × α)} (h : (kvs.map Prod.fst).Nodup) (k : String) (v : α) :
     kvs.lookup k = some v ↔ (k, v) ∈ kvs := by
   induction kvs with

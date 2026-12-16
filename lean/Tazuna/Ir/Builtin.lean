@@ -1,5 +1,5 @@
 import Tazuna.Ir.Surface
-import Tazuna.Ir.Ty
+import Tazuna.Ir.TyFold
 
 namespace Tazuna.Ir
 
@@ -70,7 +70,7 @@ def Ty.head : Ty → TyHead
   | .str => .named "String" []
   | .bool => .named "Bool" []
   | .list t => .named "List" [t]
-  | .adt i args _ => .decl i args
+  | .adt i args => .decl i args
   | .dsl k args => .named (DslModule.tazuna.name ++ "." ++ k.name) args
   | .bag a => .named Opaque.bag.type.qualified [a]
   | .table k v => .named Opaque.table.type.qualified [k, v]
@@ -94,7 +94,7 @@ theorem Ty.sizeOf_head (t : Ty) : ∀ u ∈ t.head.parts, sizeOf u < sizeOf t :=
     simp [Ty.head, TyHead.parts] at hu
   | .list a | .bag a => simp [Ty.head, TyHead.parts] at hu; subst hu; simp
   | .table k v => simp [Ty.head, TyHead.parts] at hu; rcases hu with rfl | rfl <;> simp <;> omega
-  | .tuple ts | .adt _ ts _ | .dsl _ ts =>
+  | .tuple ts | .adt _ ts | .dsl _ ts =>
     simp only [Ty.head, TyHead.parts] at hu; have := List.sizeOf_lt_of_mem hu; simp; omega
   | .fn ps r =>
     simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
@@ -569,16 +569,26 @@ def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)
 
-def ok (p : Prim) (args : List Ty) : Bool :=
+def ok (p : Prim) (T : List TypeDecl) (args : List Ty) : Bool :=
   if h : args.length = p.sig.tvars.length then
-    p.sig.needsEq.all (fun k => (args[k.val]'(by have := k.isLt; omega)).comparable) &&
-      (!p.sig.structureFreeArgs || args.all Ty.isStructureFree)
+    p.sig.needsEq.all (fun k => (args[k.val]'(by have := k.isLt; omega)).comparable T) &&
+      (!p.sig.structureFreeArgs || args.all (Ty.isStructureFree T))
   else false
 
-theorem ok_iff {p : Prim} {args : List Ty} : p.ok args = true ↔
+/-- `ok`, each type read from the table's facts `F`. -/
+def okBy (p : Prim) {T : List TypeDecl} (F : DeclFacts T) (args : List Ty) : Bool :=
+  if h : args.length = p.sig.tvars.length then
+    p.sig.needsEq.all (fun k => (args[k.val]'(by have := k.isLt; omega)).comparableBy F) &&
+      (!p.sig.structureFreeArgs || args.all (Ty.isStructureFreeBy F))
+  else false
+
+theorem okBy_eq (p : Prim) {T : List TypeDecl} (F : DeclFacts T) (args : List Ty) : p.okBy F args = p.ok T args := by
+  simp only [okBy, ok, Ty.comparableBy_eq, Ty.isStructureFreeBy_funext]
+
+theorem ok_iff {p : Prim} {T : List TypeDecl} {args : List Ty} : p.ok T args = true ↔
     ∃ hl : args.length = p.sig.tvars.length,
-      (∀ k ∈ p.sig.needsEq, (args[k.val]'(by have := k.isLt; omega)).comparable = true) ∧
-      (p.sig.structureFreeArgs = true → ∀ t ∈ args, t.isStructureFree = true) := by
+      (∀ k ∈ p.sig.needsEq, (args[k.val]'(by have := k.isLt; omega)).comparable T = true) ∧
+      (p.sig.structureFreeArgs = true → ∀ t ∈ args, t.isStructureFree T = true) := by
   unfold ok
   split
   · rename_i hl

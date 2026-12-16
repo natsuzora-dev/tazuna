@@ -8,13 +8,13 @@ namespace Tazuna.Ir
 
 variable {T : List TypeDecl}
 
-structure Moment (e : Ty) where
+structure Moment (T : List TypeDecl) (e : Ty) where
   time : Int
-  events : List e.den0
+  events : List (e.den0 T)
 
-def Stepped.moment {v : ServiceV T} (r : Stepped v) : Moment v.event := ⟨r.state.now, r.events⟩
+def Stepped.moment {v : ServiceV T} (r : Stepped v) : Moment T v.event := ⟨r.state.now, r.events⟩
 
-def Step.optionInt : (Ty.option (.point .ms)).den0 → Option Int
+def Step.optionInt : (Ty.option (.point .ms)).den0 T → Option Int
   | .inl (d, ()) => some (show Int from d)
   | .inr _ => none
 
@@ -22,23 +22,23 @@ namespace DeadlineV
 
 variable {d e : Ty} (deadline : DeadlineV T Nat d e)
 
-def opens (ev : e.den0) : Bool := Ty.toBool (deadline.after.fn (ev, ()))
+def opens (ev : e.den0 T) : Bool := Ty.toBool (deadline.after.fn (ev, ()))
 
-def meets (trigger : e.den0) (m : Moment e) : Bool := m.events.any fun ev => Ty.toBool (deadline.then_.fn (trigger, ev, ()))
+def meets (trigger : e.den0 T) (m : Moment T e) : Bool := m.events.any fun ev => Ty.toBool (deadline.then_.fn (trigger, ev, ()))
 
-def Violated (ms : List (Moment e)) : Prop :=
+def Violated (ms : List (Moment T e)) : Prop :=
   ∃ i j trigger, ∃ (hij : i < j) (hj : j < ms.length), trigger ∈ ms[i].events ∧ deadline.opens trigger = true ∧
     ms[j].time > ms[i].time + (deadline.within : Int) ∧ ∀ m (_ : i ≤ m) (hm : m < j), deadline.meets trigger ms[m] = false
 
-def late (trigger : e.den0) (t0 : Int) : List (Moment e) → Bool
+def late (trigger : e.den0 T) (t0 : Int) : List (Moment T e) → Bool
   | [] => false
   | m :: ms => decide (m.time > t0 + (deadline.within : Int)) || (!deadline.meets trigger m && late trigger t0 ms)
 
-def violated : List (Moment e) → Bool
+def violated : List (Moment T e) → Bool
   | [] => false
   | m :: ms => m.events.any (fun ev => deadline.opens ev && !deadline.meets ev m && deadline.late ev m.time ms) || violated ms
 
-theorem late_iff (trigger : e.den0) (t0 : Int) : (ms : List (Moment e)) → (deadline.late trigger t0 ms = true ↔
+theorem late_iff (trigger : e.den0 T) (t0 : Int) : (ms : List (Moment T e)) → (deadline.late trigger t0 ms = true ↔
     ∃ j, ∃ (hj : j < ms.length), ms[j].time > t0 + (deadline.within : Int) ∧
       ∀ m (hm : m < j), deadline.meets trigger ms[m] = false)
   | [] => by simp [late]
@@ -56,7 +56,7 @@ theorem late_iff (trigger : e.den0) (t0 : Int) : (ms : List (Moment e)) → (dea
       | zero => exact .inl ht
       | succ j => exact .inr ⟨hm 0 (by omega), j, by simpa using hj, ht, fun k hk => hm (k + 1) (by omega)⟩
 
-theorem violated_iff : (ms : List (Moment e)) → (deadline.violated ms = true ↔ deadline.Violated ms)
+theorem violated_iff : (ms : List (Moment T e)) → (deadline.violated ms = true ↔ deadline.Violated ms)
   | [] => by simp [violated, Violated]
   | m :: ms => by
     simp only [violated, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, Bool.not_eq_true', violated_iff ms,
@@ -81,13 +81,13 @@ theorem violated_iff : (ms : List (Moment e)) → (deadline.violated ms = true �
         exact .inr ⟨i, j, ev, by omega, by simpa using hj, hev, hp, ht, fun k hk hkj => hm (k + 1) (by omega) (by omega)⟩
 
 /-- The due time the data keeps for the trigger, as `deadline` gives it: none once the trigger waits no more. -/
-def dueTime (data : d.den0) (tr : e.den0) : Option Int := Step.optionInt (deadline.at_.fn (data, tr, ()))
+def dueTime (data : d.den0 T) (tr : e.den0 T) : Option Int := Step.optionInt (deadline.at_.fn (data, tr, ()))
 
 end DeadlineV
 
 section
-variable {v : ServiceV T} (deadline : DeadlineV T Nat v.data v.event) (F : v.data.den0 → Prop)
-  (G : v.event.den0 → Prop)
+variable {v : ServiceV T} (deadline : DeadlineV T Nat v.data v.event) (F : v.data.den0 T → Prop)
+  (G : v.event.den0 T → Prop)
 
 inductive DeadlineV.Part where
   | opensLate
@@ -99,7 +99,7 @@ def DeadlineV.Part.waiting : DeadlineV.Part → Bool
   | .opensLate => false
   | .movesLater | .passes => true
 
-def DeadlineV.broken [Runnable v] (s : State v) (x : Input v) (tr : v.event.den0) : DeadlineV.Part → Bool
+def DeadlineV.broken [Runnable v] (s : State v) (x : Input v) (tr : v.event.den0 T) : DeadlineV.Part → Bool
   | .opensLate => (step v s x).events.any fun ev => deadline.opens ev && !deadline.meets ev (step v s x).moment &&
       match deadline.dueTime (step v s x).state.data ev with
       | some d => decide (d > (step v s x).state.now + (deadline.within : Int))
@@ -114,10 +114,10 @@ def DeadlineV.broken [Runnable v] (s : State v) (x : Input v) (tr : v.event.den0
       | some d => !decide (Step.Stays s.now (step v s x).state.now d)
       | none => false
 
-def DeadlineV.breaks [Runnable v] (s : State v) (x : Input v) (tr : v.event.den0) : List DeadlineV.Part :=
+def DeadlineV.breaks [Runnable v] (s : State v) (x : Input v) (tr : v.event.den0 T) : List DeadlineV.Part :=
   [.opensLate, .movesLater, .passes].filter (deadline.broken s x tr)
 
-theorem DeadlineV.breaks_quiet [Runnable v] {s : State v} {x : Input v} (tr : v.event.den0) (he : (step v s x).events = [])
+theorem DeadlineV.breaks_quiet [Runnable v] {s : State v} {x : Input v} (tr : v.event.den0 T) (he : (step v s x).events = [])
     (hr : (step v s x).state.data = s.data) (hn : (step v s x).state.now = s.now) :
     deadline.breaks s x tr = [] := by
   simp only [DeadlineV.breaks, List.filter_eq_nil_iff, List.mem_cons, List.not_mem_nil, or_false]
@@ -131,14 +131,14 @@ structure DeadlineV.Keeps [Runnable v] (s : State v) (x : Input v) : Prop where
   fits : F s.data ∨ (step v s x).events ≠ [] → F (step v s x).state.data
 
 variable {deadline F G} in
-theorem DeadlineV.Keeps.unbroken [Runnable v] {s : State v} {x : Input v} (hk : deadline.Keeps F G s x) {tr : v.event.den0}
+theorem DeadlineV.Keeps.unbroken [Runnable v] {s : State v} {x : Input v} (hk : deadline.Keeps F G s x) {tr : v.event.den0 T}
     (hG : G tr) (hF : F s.data) (p : DeadlineV.Part) : deadline.broken s x tr p = false := by
   cases h : deadline.broken s x tr p
   · rfl
   · exact absurd hF (hk.breaks tr hG p (by simp [DeadlineV.breaks, h]; cases p <;> simp)).2
 
 variable {deadline F G} in
-theorem DeadlineV.Keeps.opens [Runnable v] {s : State v} {x : Input v} (hk : deadline.Keeps F G s x) {ev : v.event.den0}
+theorem DeadlineV.Keeps.opens [Runnable v] {s : State v} {x : Input v} (hk : deadline.Keeps F G s x) {ev : v.event.den0 T}
     (hev : ev ∈ (step v s x).events) : deadline.broken s x ev .opensLate = false := by
   cases h : deadline.broken s x ev .opensLate
   · rfl
@@ -148,7 +148,7 @@ theorem moments_cons [Runnable v] (s : State v) (x : Input v) (xs : List (Input 
     (run v s (x :: xs)).2.map Stepped.moment =
       (step v s x).moment :: (run v (step v s x).state xs).2.map Stepped.moment := rfl
 
-theorem late_false [Runnable v] (tr : v.event.den0) (hG : G tr) (t0 : Int) : (xs : List (Input v)) → (s : State v) →
+theorem late_false [Runnable v] (tr : v.event.den0 T) (hG : G tr) (t0 : Int) : (xs : List (Input v)) → (s : State v) →
     Step.EachStep (deadline.Keeps F G) s xs → F s.data → ∀ d, deadline.dueTime s.data tr = some d →
     d ≤ t0 + (deadline.within : Int) → s.now ≤ t0 + (deadline.within : Int) →
     deadline.late tr t0 ((run v s xs).2.map Stepped.moment) = false

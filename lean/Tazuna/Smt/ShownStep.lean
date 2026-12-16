@@ -11,30 +11,30 @@ variable (L : Layout) {e : Ty}
 
 def entryIds (d : Nat) (entry : Term (.dt d)) : List (PendingShape T e) → Nat → List (Term .bool × Term (L.sort .id))
   | [], _ => []
-  | sh :: shs, k => guardIds (Term.is d k entry) (idsT L sh.payload (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
+  | sh :: shs, k => guardIds (Term.is d k entry) (idsT L T sh.payload (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
 
-def newsIdsT (shs : List (PendingShape T e)) (news : List (PendingSlot L shs)) : List (Term .bool × Term (L.sort .id)) :=
-  match L.find? (pendingEntry shs) with
-  | some _ => news.flatMap fun ps => guardIds ps.flag (entryIds L (L.dtOf (pendingEntry shs)) ps.entry shs 0)
+def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) (news : List (PendingSlot L T)) : List (Term .bool × Term (L.sort .id)) :=
+  match L.find? (pendingEntry T) with
+  | some _ => news.flatMap fun ps => guardIds ps.flag (entryIds L (L.dtOf (pendingEntry T)) ps.entry lf.shapes 0)
   | none => []
 
 /-- The ids a step's end shows: those of the event slots `S` that are out lines, and of the requests it sends. -/
-def FinishOut.shownT {v : ServiceV T} (shs : List (PendingShape T v.event)) (S : List (Slot [L.sort v.event]))
-    (fo : FinishOut L v shs) : List (Term .bool × Term (L.sort .id)) :=
-  S.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) ++ newsIdsT L shs fo.news
+def FinishOut.shownT {v : ServiceV T} (lf : LayoutFacts v) (S : List (Slot [L.sort v.event]))
+    (fo : FinishOut L v lf) : List (Term .bool × Term (L.sort .id)) :=
+  S.flatMap (fun sl => guardIds sl.1 (idsT L T v.event sl.2.1)) ++ newsIdsT L lf fo.news
 
-def StepOut.shownT {v : ServiceV T} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term .bool × Term (L.sort .id))
+def StepOut.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : (inp : SymInput L v lf n) → StepOut L v lf inp.stepKind → List (Term .bool × Term (L.sort .id))
   | .command i _ _, .command o =>
     let admitted := o.admitted
-    guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
-      guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v) o.finish.events)
+    guardIds (andT admitted (.not o.decided.ok)) (idsT L T (v.commands.get i).rejection o.decided.rejection) ++
+      guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L lf o.finish.events)
   | .query i _ _, .query o =>
-    guardIds (o.admitted) (idsT L (v.queries.get i).result o.result)
-  | .response .., .response o => guardIds o.holds (o.finish.shownT L (shapes v) o.finish.events)
+    guardIds (o.admitted) (idsT L T (v.queries.get i).result o.result)
+  | .response .., .response o => guardIds o.holds (o.finish.shownT L lf o.finish.events)
   | .unmatched .., .unmatched _ => []
   -- The first event slot holds the event `wrap` makes, which no out line shows (`Input.shownEvents`).
-  | .event .., .event o => o.shownT L (shapes v) (o.events.drop 1)
-  | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v) o.finish.events)
+  | .event .., .event o => o.shownT L lf (o.events.drop 1)
+  | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L lf o.finish.events)
 
 end
 
@@ -56,7 +56,7 @@ theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : �
       · exact .inl ((hu _ _ _ hr h1).1 hc)
       · exact .inr ⟨a', ha', b', hr, hc⟩
 
-theorem writes_one {ds : List (String × (ExternalDeclaredV T))} {x : (Requester × RequestV T e) × Nat} {p p' : Step.Pending T e}
+theorem writes_one {ds : List (String × (ExternalDeclaredV T))} {x : (Requester T × RequestV T e) × Nat} {p p' : Step.Pending T e}
     (h : Step.Writes ds x p) (h' : Step.Writes ds x p') : p = p' := by
   obtain ⟨r, o, h1, h2, rfl⟩ := h
   obtain ⟨r', o', h1', h2', rfl⟩ := h'
@@ -69,11 +69,11 @@ theorem writes_one {ds : List (String × (ExternalDeclaredV T))} {x : (Requester
 abbrev linesIds (ps : List (Step.Pending T e)) : List IdV :=
   ps.flatMap fun p => Ir.idsOf p.request.payload p.request.value
 
-theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)).isStructureFree = true)
-    (hb : b.isStructureFree = true) (x : Ty.dens T (a :: b :: rest)) : (Ty.down _ h x).2.1 = Ty.down b hb x.2.1 := by
-  have ha : a.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
-  have hbr : (Ty.tuple (b :: rest)).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
-  have hr : (Ty.tuple rest).isStructureFree = true := (Bool.and_eq_true _ _ ▸ hbr).2
+theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)).isStructureFree T = true)
+    (hb : b.isStructureFree T = true) (x : Ty.dens T (a :: b :: rest)) : (Ty.down _ h x).2.1 = Ty.down b hb x.2.1 := by
+  have ha : a.isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).1
+  have hbr : (Ty.tuple (b :: rest)).isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).2
+  have hr : (Ty.tuple rest).isStructureFree T = true := (Bool.and_eq_true _ _ ▸ hbr).2
   have e1 := congrArg (fun p => p.2.1) (Ty.up_tuple (T := T) a (b :: rest) h ha hbr (Ty.down _ h x))
   have e2 := congrArg (fun p => p.1) (Ty.up_tuple (T := T) b rest hbr hb hr (Ty.down _ h x).2)
   have h0 : (Ty.up _ h (Ty.down _ h x)).2.1 = x.2.1 := congrArg (fun p => p.2.1) (Ty.up_down _ h x)
@@ -82,9 +82,9 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
 
 theorem pending_ids {sh : PendingShape T e} (id : Nat) (fx : Ty.dens T sh.fields) (i : IdV) :
     i ∈ Ir.idsOf (sh.pending id fx).request.payload (sh.pending id fx).request.value ↔ i ∈ idsV sh.payload fx.2.1 := by
-  have hr : (Ty.tuple sh.toExternalShape.fields).isStructureFree = true := sh.hfields
-  have hin : sh.payload.isStructureFree = true := by
-    simp only [ExternalShape.fields, Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at hr; exact hr.1
+  have hr : (Ty.tuple sh.toExternalShape.fields).isStructureFree T = true := sh.hfields
+  have hin : sh.payload.isStructureFree T = true := by
+    simp only [ExternalShape.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hr; exact hr.1
   show i ∈ Ir.idsOf sh.payload (Ty.down (.tuple (.tuple sh.ks :: sh.payload :: [.tuple sh.ensuresΓ,
     .tuple sh.responseΓ])) sh.hStructureFree fx).2.1 ↔ _
   rw [down_snd_fst sh.hStructureFree hin fx]
@@ -107,7 +107,7 @@ theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
   | sh :: shs, k0, .inr y, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k0 + 1) _ y _ hv
     have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k0 entry)
-      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k0 by omega]) (idsT L sh.payload (.sel d' k0 1 entry))).append
+      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k0 by omega]) (idsT L T sh.payload (.sel d' k0 1 entry))).append
       (entryIds_exact id shs (k0 + 1) y hv)
     simpa [entryIds, pendingOf] using h
 where
@@ -117,17 +117,17 @@ where
     | k, hk, sh :: shs => by
       have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k entry)
         (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega])
-        (idsT L sh.payload (.sel d' k 1 entry))).append (entryIds_none hx (k + 1) (by omega) shs)
+        (idsT L T sh.payload (.sel d' k 1 entry))).append (entryIds_none hx (k + 1) (by omega) shs)
       simpa [entryIds] using h
 
-theorem news_exact {shs : List (PendingShape T e)} {ds : List (String × (ExternalDeclaredV T))}
-    {news : List (PendingSlot L shs)} {reqs : List (Requester × RequestV T e)} {n0 : Nat} {written : List (Step.Pending T e)}
-    (hn : NewsRel M L shs ds news reqs n0) (hw : Forall2 (Step.Writes ds) (reqs.zipIdx n0) written) :
-    IdsExact (T := T) M L (newsIdsT L shs news) (linesIds written) := by
+theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))}
+    {news : List (PendingSlot L T)} {reqs : List (Requester T × RequestV T v.event)} {n0 : Nat} {written : List (Step.Pending T v.event)}
+    (hn : NewsRel M L lf ds news reqs n0) (hw : Forall2 (Step.Writes ds) (reqs.zipIdx n0) written) :
+    IdsExact (T := T) M L (newsIdsT L lf news) (linesIds written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
-  let f := fun z : (Ty.dsl .fresh []).den T × (pendingEntry shs).den T =>
-    Ir.idsOf (pendingOf shs z.1 z.2).request.payload (pendingOf shs z.1 z.2).request.value
-  have hex : IdsExact (T := T) M L (newsIdsT L shs news) (zs.flatMap f) := by
+  let f := fun z : (Ty.dsl .fresh []).den (layoutTable v) × (pendingEntry T).den (layoutTable v) =>
+    Ir.idsOf (pendingOf lf.shapes z.1 (lf.entry z.2)).request.payload (pendingOf lf.shapes z.1 (lf.entry z.2)).request.value
+  have hex : IdsExact (T := T) M L (newsIdsT L lf news) (zs.flatMap f) := by
     unfold newsIdsT
     split
     · rename_i pr hf
@@ -135,16 +135,16 @@ theorem news_exact {shs : List (PendingShape T e)} {ds : List (String × (Extern
       have e := Layout.dtOf_eq hf
       subst e
       have := slots_ids (M := M) (L := L)
-        (g := fun xs : SlotItems [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] =>
-          entryIds L (L.dtOf (pendingEntry shs)) xs.2.1 shs 0)
-        (E := ETab L (.dsl .fresh []) (pendingEntry shs)) (f := f)
+        (g := fun xs : SlotItems [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] =>
+          entryIds L (L.dtOf (pendingEntry T)) xs.2.1 lf.shapes 0)
+        (E := ETab (T := layoutTable v) L (.dsl .fresh []) (pendingEntry T)) (f := f)
         (fun xs z ⟨zk, zv, hz, _, hv⟩ => by
           obtain ⟨x0, x1, ⟨⟩⟩ := xs
           have hx1 : x1.denote M = zv := by
             simp only [SlotItems.denotes, List.cons.injEq] at hz; exact hz.2.1
-          obtain ⟨dP', nP', hf', hra⟩ := hv
-          obtain ⟨rfl, -⟩ : L.dtOf (pendingEntry shs) = dP' ∧ _ := by simpa using hf.symm.trans hf'
-          simpa using entryIds_exact z.1 shs 0 z.2 (hx1 ▸ hra)) (news.map PendingSlot.slot) sv hS zs hh
+          obtain ⟨dP', nP', hf', hra⟩ := (lf.relV_entry _ _).1 hv
+          obtain ⟨rfl, -⟩ : L.dtOf (pendingEntry T) = dP' ∧ _ := by simpa using hf.symm.trans hf'
+          simpa using entryIds_exact z.1 lf.shapes 0 (lf.entry z.2) (hx1 ▸ hra)) (news.map PendingSlot.slot) sv hS zs hh
       simpa [List.flatMap_map, PendingSlot.slot] using this
     · rename_i hf
       cases zs with
@@ -153,12 +153,14 @@ theorem news_exact {shs : List (PendingShape T e)} {ds : List (String × (Extern
         exfalso
         unfold Holds2 at hh
         match h : occupied sv, hh with
-        | o :: os, ⟨⟨zk, zv, _, _, dP, nP, hf', _⟩, _⟩ => exact absurd (hf.symm.trans hf') (by simp)
+        | o :: os, ⟨⟨zk, zv, _, _, hr⟩, _⟩ =>
+          obtain ⟨dP, nP, hf', _⟩ := (lf.relV_entry _ _).1 hr
+          exact absurd (hf.symm.trans hf') (by simp)
   refine hex.congr fun i => ?_
-  have hu : ∀ (x : (Requester × RequestV T e) × Nat) (p p' : Step.Pending T e), Step.Writes ds x p → Step.Writes ds x p' →
+  have hu : ∀ (x : (Requester T × RequestV T v.event) × Nat) (p p' : Step.Pending T v.event), Step.Writes ds x p → Step.Writes ds x p' →
       (i ∈ Ir.idsOf p.request.payload p.request.value ↔ i ∈ Ir.idsOf p'.request.payload p'.request.value) :=
     fun x p p' h h' => by rw [writes_one h h']
-  rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf shs z.1 z.2))
+  rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf lf.shapes z.1 (lf.entry z.2)))
       (fun x z z' h h' => hu x _ _ h h') (forall2_imp (fun _ _ h => h.2) hq),
     mem_flatMap_of_forall2 (R := Step.Writes ds) (fun x p p' h h' => hu x p p' h h') hw]
   have hq' := forall2_imp (fun _ _ h => h.2) hq
@@ -170,11 +172,11 @@ theorem news_exact {shs : List (PendingShape T e)} {ds : List (String × (Extern
     obtain ⟨z, -, hz⟩ := forall2_mem_left hq' x (hp.mem_iff.2 hx)
     exact ⟨x, hp.mem_iff.2 hx, z, hz, (hu x _ _ hpw hz).1 hi⟩
 
-theorem events_exact {v : ServiceV T} {S : List (Slot [L.sort v.event])} {evs : List v.event.den0}
+theorem events_exact {v : ServiceV T} {S : List (Slot [L.sort v.event])} {evs : List (v.event.den0 T)}
     (h : EventsRel M L S evs) :
-    IdsExact (T := T) M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) (evs.flatMap (Ir.idsOf v.event)) := by
+    IdsExact (T := T) M L (S.flatMap fun sl => guardIds sl.1 (idsT L T v.event sl.2.1)) (evs.flatMap (Ir.idsOf v.event)) := by
   obtain ⟨sv, hS, hh⟩ := h
-  refine (slots_ids (g := fun xs : SlotItems [L.sort v.event] => idsT L v.event xs.1) (f := idsV v.event)
+  refine (slots_ids (g := fun xs : SlotItems [L.sort v.event] => idsT L T v.event xs.1) (f := idsV v.event)
     (fun xs y ⟨z, hz, hyz⟩ => by
       obtain ⟨x0, ⟨⟩⟩ := xs
       have hx0 : x0.denote M = z := by simpa [SlotItems.denotes, Term.denotes] using hz
@@ -182,8 +184,8 @@ theorem events_exact {v : ServiceV T} {S : List (Slot [L.sort v.event])} {evs : 
   exact (mem_flatMap_map (Ty.up v.event v.event_isStructureFree) (fun y => idsOf_up v.event v.event_isStructureFree y i) evs).symm
 
 /-- An event line's step's first event slot, which always holds, holds the event its `wrap` makes. -/
-theorem eventsRel_wrapped {v : ServiceV T} {i : Fin v.subscriptions.length} {value : (v.subscriptions.get i).event.den0}
-    {y : SlotItems [L.sort v.event]} {rest : List (Slot [L.sort v.event])} {evs : List v.event.den0}
+theorem eventsRel_wrapped {v : ServiceV T} {i : Fin v.subscriptions.length} {value : (v.subscriptions.get i).event.den0 T}
+    {y : SlotItems [L.sort v.event]} {rest : List (Slot [L.sort v.event])} {evs : List (v.event.den0 T)}
     (h : EventsRel M L ((.bool true, y) :: rest) evs) :
     EventsRel M L (((.bool true, y) :: rest).drop 1) ((Input.event i value).shownEvents evs) := by
   obtain ⟨sv, hS, hh⟩ := h
@@ -199,11 +201,11 @@ theorem eventsRel_wrapped {v : ServiceV T} {i : Fin v.subscriptions.length} {val
     simp [Holds2, occupied, Forall2] at hh
 
 /-- The ids a step's end shows, of the event slots `S` that hold the events the input `x` writes. -/
-theorem finish_exact {v : ServiceV T} {shs : List (PendingShape T v.event)}
-    {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Stepped v} (hF : Finished M L shs fo s0 a r)
+theorem finish_exact {v : ServiceV T} {lf : LayoutFacts v}
+    {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v} {r : Stepped v} (hF : Finished M L lf fo s0 a r)
     (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) {x : Input v}
     {S : List (Slot [L.sort v.event])} (hS : ∀ evs, EventsRel M L fo.events evs → EventsRel M L S (x.shownEvents evs)) :
-    IdsExact (T := T) M L (fo.shownT L shs S) (r.shownIds x) := by
+    IdsExact (T := T) M L (fo.shownT L lf S) (r.shownIds x) := by
   obtain ⟨-, hF⟩ := hF
   split at hF
   · subst hF; exact absurd rfl (hnf _)
@@ -215,9 +217,9 @@ theorem finish_exact {v : ServiceV T} {shs : List (PendingShape T v.event)}
       refine ((events_exact (hS _ hE.events)).append (news_exact hn hw)).congr fun i => ?_
       simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
-theorem shown_exact {v : ServiceV T} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true}
-    {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
-    (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L (shapes v) s x (step v s x))
+theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
+    {inp : SymInput L v lf n} {o : StepOut L v lf inp.stepKind} {x : Input v} {s : State v}
+    (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L lf s x (step v s x))
     (hnf : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
     IdsExact (T := T) M L (o.shownT L inp) ((step v s x).shownIds x) := by
   have neg := fun (g : Term .bool) (h : ¬ Holds M g) (ps : List (Term .bool × Term (L.sort .id))) => IdsExact.guard_neg (T := T) (M := M) (L := L) h ps

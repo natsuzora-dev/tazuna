@@ -10,7 +10,7 @@ open Step
 
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`: an origin
 it does not list unless every outside caller is listed (`coversOutside`), then each rule name. -/
-def invalidTargets (rules : RuleNames) (of : RequestKind) (request : String) (c : Ty) (callers : List c.den0) :
+def invalidTargets (rules : RuleNames) (of : RequestKind) (request : String) (c : Ty) (callers : List (c.den0 T)) :
     List BehaviorTarget :=
   (if coversOutside c callers then [] else [.invalidCallers of request]) ++ (rules request).map (.invalidRules of request)
 
@@ -21,14 +21,14 @@ event per variant a step can write (`writtenVariants`); a request per external c
 sends has none. -/
 def targets (P : List (AnySite T)) (v : ServiceV T) (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
-    .accepted x.name :: (variantsOf x.rejection).map (.rejected x.name) ++
+    .accepted x.name :: (variantsOf T x.rejection).map (.rejected x.name) ++
       invalidTargets rules .command x.name v.caller x.callers.1) ++
   (v.queries.flatMap fun q => .resolved q.name :: invalidTargets rules .query q.name v.caller q.callers.1) ++
   (writtenVariants P v).map .event ++
   dedupBy (· == ·) ((shapes v).map fun sh => .request sh.external sh.name)
 
-theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : String} {c : Ty} {callers : List c.den0}
-    {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base c).2 x) = false) :
+theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : String} {c : Ty} {callers : List (c.den0 T)}
+    {x : c.den0 T} (hany : callers.any ((Ty.semWith Dsl.base T c).2 x) = false) :
     .invalidCallers of name ∈ invalidTargets rules of name c callers := by
   have hc : coversOutside c callers = false := by
     cases hcv : coversOutside c callers
@@ -36,7 +36,7 @@ theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : Str
     · rw [coversOutside_sound c hcv x] at hany; cases hany
   simp [invalidTargets, hc]
 
-theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : String} {c : Ty} {callers : List c.den0}
+theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : String} {c : Ty} {callers : List (c.den0 T)}
     (hn : n ∈ rules name) :
     .invalidRules of name n ∈ invalidTargets rules of name c callers := by
   simp only [invalidTargets]
@@ -52,7 +52,7 @@ theorem classes_covered {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     | command i caller payload =>
       obtain ⟨hinv, hrej⟩ := step_command_outcome s i caller payload
       have inCmd : ∀ g, g ∈ (BehaviorTarget.accepted (v.commands.get i).name ::
-            (variantsOf (v.commands.get i).rejection).map (.rejected (v.commands.get i).name)) ++
+            (variantsOf T (v.commands.get i).rejection).map (.rejected (v.commands.get i).name)) ++
           invalidTargets rules .command (v.commands.get i).name v.caller (v.commands.get i).callers.1 → g ∈ targets P v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))

@@ -29,103 +29,96 @@ variable {σ σ' : Nat → Nat} {δ δ' : Int}
 variable {A B : Nat → Prop} {R : ValRen}
 
 attribute [local instance] lexOrd in
-mutual
+/-- Two comparable values with equal keys, their fresh counters in `A` and `B`, are the same up to `R`. -/
 theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
-    (t : Ty) → t.comparable = true → (x y : t.den0) → (∀ c ∈ leavesIn ctrLeaf t x, A c) → (∀ c ∈ leavesIn ctrLeaf t y, B c) →
-    Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y → Ty.rel0 R t x y
-  | .int, _, x, y, _, _, h | .span, _, x, y, _, _, h => ErlangTerm.int.inj h
-  | .bool, _, x, y, _, _, h => by cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
-  | .str, _, x, y, _, _, h => Subtype.ext (ErlangTerm.bin.inj h)
+    (t : Ty) → t.comparable T = true → (x y : t.den0 T) → (∀ c ∈ leavesIn ctrLeaf t x, A c) →
+    (∀ c ∈ leavesIn ctrLeaf t y, B c) → Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y → Ty.rel0 R t x y
+  | .int, _, x, y, _, _, h => by
+    simp only [Ty.canonBy] at h; exact Ty.relWith_int.2 (ErlangTerm.int.inj h)
+  | .span, _, x, y, _, _, h => by
+    simp only [Ty.canonBy] at h; exact Ty.relWith_span.2 (ErlangTerm.int.inj h)
+  | .bool, _, x, y, _, _, h => by
+    refine Ty.relWith_bool.2 ?_
+    cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
+  | .str, _, x, y, _, _, h => by
+    simp only [Ty.canonBy] at h; exact Ty.relWith_str.2 (Subtype.ext (ErlangTerm.bin.inj h))
   | .point .ms, _, x, y, _, _, h => by
+    simp only [Ty.canonBy] at h
     have e := ErlangTerm.int.inj h
+    refine Ty.relWith_point.2 ?_
     show R.point .ms x y
     simp only [ValRen.point, hsh]
-    dsimp only at e
-    omega
-  | .point .day, _, x, y, _, _, h => ErlangTerm.int.inj h
-  | .id, _, .fresh c i, .fresh c' i', hx, hy, h => by
-    simp only [Ty.canonBy, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, and_true] at h
-    exact .inr ⟨c, c', i, hR c c' (hx c (List.mem_singleton_self _)) (hy c' (List.mem_singleton_self _)) h.1, rfl,
-      by rw [Subtype.ext (ErlangTerm.bin.inj h.2)]⟩
-  | .id, _, .named s, .named s', _, _, h => .inl ⟨s, rfl, by rw [Subtype.ext (ErlangTerm.bin.inj h)]⟩
-  | .id, _, .fresh .., .named _, _, _, h | .id, _, .named _, .fresh .., _, _, h => by simp [Ty.canonBy] at h
-  | .list t, hc, xs, ys, hx, hy, h =>
-    forall2_of_map_eq2 (ErlangTerm.list.inj h) fun a ha b hb e =>
+    exact (by omega : ∀ a b : Int, a + δ = b + δ' → b = a + (δ - δ')) _ _ e
+  | .point .day, _, x, y, _, _, h => by
+    simp only [Ty.canonBy] at h; exact Ty.relWith_point.2 (ErlangTerm.int.inj h)
+  | .id, _, x, y, hx, hy, h => by
+    simp only [leavesIn] at hx hy
+    refine Ty.relWith_id.2 ?_
+    match x, y, hx, hy, h with
+    | .fresh c i, .fresh c' i', hx, hy, h =>
+      simp only [Ty.canonBy, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, and_true] at h
+      exact .inr ⟨c, c', i, hR c c' (hx c (List.mem_singleton_self _)) (hy c' (List.mem_singleton_self _)) h.1, rfl,
+        by rw [Subtype.ext (ErlangTerm.bin.inj h.2)]⟩
+    | .named s, .named s', _, _, h =>
+      simp only [Ty.canonBy] at h
+      exact .inl ⟨s, rfl, by rw [Subtype.ext (ErlangTerm.bin.inj h)]⟩
+    | .fresh .., .named _, _, _, h | .named _, .fresh .., _, _, h => simp [Ty.canonBy] at h
+  | .list t, hc, xs, ys, hx, hy, h => by
+    simp only [Ty.comparable_list] at hc
+    simp only [Ty.canonBy] at h
+    simp only [leavesIn] at hx hy
+    exact Ty.relWith_list.2 (forall2_of_map_eq2 (ErlangTerm.list.inj h) fun a ha b hb e =>
       keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
-        (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
-  | .bag t, hc, xs, ys, hx, hy, h =>
-    (Ir.multi_of_perm_map _ _ ((ErlangTerm.sort_eq_iff _ _).1 (ErlangTerm.list.inj h))).imp_mem fun a ha b hb e =>
-      keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
-        (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
+        (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e)
+  | .bag t, hc, xs, ys, hx, hy, h => by
+    simp only [Ty.comparable_bag] at hc
+    simp only [Ty.canonBy] at h
+    simp only [leavesIn] at hx hy
+    exact Ty.relWith_bag.2 ((Ir.multi_of_perm_map _ _ ((ErlangTerm.sort_eq_iff _ _).1 (ErlangTerm.list.inj h))).imp_mem
+      fun a ha b hb e => keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
+        (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e)
   | .table k v, hc, x, y, hx, hy, h => by
-    simp only [Ty.comparable, Bool.and_eq_true] at hc
+    simp only [Ty.comparable_table, Bool.and_eq_true] at hc
     simp only [Ty.canonBy, ErlangTerm.map.injEq] at h
+    simp only [leavesIn] at hx hy
     have hp := (ErlangTerm.sort_eq_iff _ _).1 ((map_fst_snd_iff _ _).1 h)
-    refine (Ir.multi_of_perm_map _ _ hp).imp_mem fun a ha b hb e => ?_
+    refine Ty.relWith_table.2 ((Ir.multi_of_perm_map _ _ hp).imp_mem fun a ha b hb e => ?_)
     simp only [Prod.mk.injEq] at e
-    have hxa : ∀ c ∈ leavesIn ctrLeaf k a.1 ++ leavesIn ctrLeaf v a.2, A c := fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩)
-    have hyb : ∀ c ∈ leavesIn ctrLeaf k b.1 ++ leavesIn ctrLeaf v b.2, B c := fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)
-    exact ⟨keyBy_read hR hsh k hc.1 a.1 b.1 (fun c h' => hxa c (List.mem_append_left _ h'))
-        (fun c h' => hyb c (List.mem_append_left _ h')) e.1,
-      keyBy_read hR hsh v hc.2 a.2 b.2 (fun c h' => hxa c (List.mem_append_right _ h'))
-        (fun c h' => hyb c (List.mem_append_right _ h')) e.2⟩
-  | .tuple ts, hc, x, y, hx, hy, h => keysBy_read hR hsh ts hc x y hx hy (ErlangTerm.tuple.inj h)
-  | .adt _ _ vs, hc, x, y, hx, hy, h => keyAltsBy_read hR hsh 0 vs hc x y hx hy h
-  | .param _, _, _, _, _, _, _ => trivial
-  | .fn .., hc, _, _, _, _, _ => by simp [Ty.comparable] at hc
+    exact ⟨keyBy_read hR hsh k hc.1 a.1 b.1 (fun c h' => hx c (List.mem_flatMap.2 ⟨a, ha, List.mem_append_left _ h'⟩))
+        (fun c h' => hy c (List.mem_flatMap.2 ⟨b, hb, List.mem_append_left _ h'⟩)) e.1,
+      keyBy_read hR hsh v hc.2 a.2 b.2 (fun c h' => hx c (List.mem_flatMap.2 ⟨a, ha, List.mem_append_right _ h'⟩))
+        (fun c h' => hy c (List.mem_flatMap.2 ⟨b, hb, List.mem_append_right _ h'⟩)) e.2⟩
+  | .tuple ts, hc, x, y, hx, hy, h => by
+    simp only [Ty.canonBy, ErlangTerm.tuple.injEq] at h
+    simp only [leavesIn] at hx hy
+    exact Ty.relWith_tuple.2 (Dens.rel2_of_mapMem
+      (fun t m a b ha hb e => keyBy_read hR hsh t (Ty.comparables_iff.1 hc t m) a b ha hb e) x y hx hy h)
+  | .adt i a, hc, x, y, hx, hy, h => by
+    have ho := Ty.comparable_adt_iff.1 hc
+    simp only [Ty.canonBy] at h
+    simp only [leavesIn] at hx hy
+    refine Ty.relWith_adt.2 (Alts.rel2_of_view
+      (g := fun v ys => ErlangTerm.tuple (.int (v.val : Nat) :: Dens.mapMem _ ys fun t _ z => Ty.canonBy σ δ t z))
+      (g' := fun v ys => ErlangTerm.tuple (.int (v.val : Nat) :: Dens.mapMem _ ys fun t _ z => Ty.canonBy σ' δ' t z))
+      (p := fun v ys => ∀ c ∈ (Dens.mapMem _ ys fun t _ z => leavesIn ctrLeaf t z).flatten, A c)
+      (q := fun v ys => ∀ c ∈ (Dens.mapMem _ ys fun t _ z => leavesIn ctrLeaf t z).flatten, B c)
+      (fun v w _ _ e => by
+        simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at e
+        exact Fin.ext e.1)
+      (fun v xs ys hxs hys e => by
+        simp only [ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at e
+        exact Dens.rel2_of_mapMem (fun t m a b ha hb e' =>
+          keyBy_read hR hsh t (ho _ (List.get_mem _ _) t m) a b ha hb e') xs ys hxs hys e)
+      _ _ hx hy h)
+  | .param _, _, _, _, _, _, _ => by simp only [Ty.rel0, Ty.relWith]
+  | .fn .., hc, _, _, _, _, _ => by simp at hc
   | .dsl k _, hc, x, y, hx, hy, h => by
-    cases k <;> simp [Ty.comparable] at hc
-    revert x y
-    show ∀ x y : Nat, (∀ c ∈ leavesIn ctrLeaf (.dsl .fresh _) x, A c) → (∀ c ∈ leavesIn ctrLeaf (.dsl .fresh _) y, B c) →
-      Ty.canonBy σ δ (.dsl .fresh _) x = Ty.canonBy σ' δ' (.dsl .fresh _) y → R.rel x y
-    intro x y hx hy h
+    cases k <;> simp at hc
+    refine Ty.relWith_dsl.2 ?_
     simp only [Ty.canonBy, ErlangTerm.int.injEq, Int.ofNat_inj] at h
+    simp only [leavesIn, ctrLeaf] at hx hy
     exact hR x y (hx x (List.mem_singleton_self _)) (hy y (List.mem_singleton_self _)) h
-theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
-    (ts : List Ty) → Ty.comparables ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
-    (∀ c ∈ leavessIn ctrLeaf ts x, A c) → (∀ c ∈ leavessIn ctrLeaf ts y, B c) → Ty.canonsBy σ δ ts x = Ty.canonsBy σ' δ' ts y →
-    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y
-  | [], _, (), (), _, _, _ => trivial
-  | t :: ts, hc, (x, xs), (y, ys), hx, hy, h => by
-    simp only [Ty.comparables, Bool.and_eq_true] at hc
-    simp only [Ty.canonsBy, List.cons.injEq] at h
-    exact ⟨keyBy_read hR hsh t hc.1 x y (fun c h' => hx c (List.mem_append_left _ h'))
-        (fun c h' => hy c (List.mem_append_left _ h')) h.1,
-      keysBy_read hR hsh ts hc.2 xs ys (fun c h' => hx c (List.mem_append_right _ h'))
-        (fun c h' => hy c (List.mem_append_right _ h')) h.2⟩
-theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ'))
-    (k : Nat) : (vs : List (Alt Ty)) → Ty.comparabless vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    (∀ c ∈ leavesAltsIn ctrLeaf vs x, A c) → (∀ c ∈ leavesAltsIn ctrLeaf vs y, B c) → Ty.canonAltsBy σ δ k vs x = Ty.canonAltsBy σ' δ' k vs y →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
-  | [], _, x, _, _, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, hc, .inl x, .inl y, hx, hy, h => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    simp only [Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at h
-    exact keyFieldsBy_read hR hsh fs hc.1 x y hx hy h
-  | _ :: vs, hc, .inr x, .inr y, hx, hy, h => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    exact keyAltsBy_read hR hsh (k + 1) vs hc.2 x y hx hy h
-  | _ :: vs, _, .inl x, .inr y, _, _, h => by
-    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ' δ' (k + 1) vs y
-    simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
-    omega
-  | _ :: vs, _, .inr x, .inl y, _, _, h => by
-    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ δ (k + 1) vs x
-    simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
-    omega
-theorem keyFieldsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
-    (ts : List (Field Ty)) → Ty.comparableFields ts = true → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
-    (∀ c ∈ leaveFieldsIn ctrLeaf ts x, A c) → (∀ c ∈ leaveFieldsIn ctrLeaf ts y, B c) → Ty.canonFieldsBy σ δ ts x = Ty.canonFieldsBy σ' δ' ts y →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y
-  | [], _, (), (), _, _, _ => trivial
-  | ⟨_, t⟩ :: ts, hc, (x, xs), (y, ys), hx, hy, h => by
-    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
-    simp only [Ty.canonFieldsBy, List.cons.injEq] at h
-    exact ⟨keyBy_read hR hsh t hc.1 x y (fun c h' => hx c (List.mem_append_left _ h'))
-        (fun c h' => hy c (List.mem_append_left _ h')) h.1,
-      keyFieldsBy_read hR hsh ts hc.2 xs ys (fun c h' => hx c (List.mem_append_right _ h'))
-        (fun c h' => hy c (List.mem_append_right _ h')) h.2⟩
-end
+termination_by t => t.size T
 
 end Read
 
@@ -133,14 +126,6 @@ theorem Dsl.ctorIdx_inj {a b : Dsl} (h : a.ctorIdx = b.ctorIdx) : a = b := by
   cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 local macro "mismatch" : tactic => `(tactic| first | (simp [tyKey] at *; done) | skip)
-
-theorem labelsKey_inj : (a b : List (Option String)) → a.map labelKey = b.map labelKey → a = b
-  | [], [], _ => rfl
-  | x :: xs, y :: ys, h => by
-    simp only [List.map_cons, List.cons.injEq] at h
-    rw [labelsKey_inj _ _ h.2]
-    cases x <;> cases y <;> simp_all [labelKey]
-  | [], _ :: _, h | _ :: _, [], h => by simp at h
 
 mutual
 theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
@@ -167,11 +152,11 @@ theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
     cases b <;> mismatch
     simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, true_and, and_true] at h
     rw [tysKey_inj _ _ h.1, tyKey_inj _ _ h.2]
-  | .adt i a vs, b, h => by
+  | .adt i a, b, h => by
     cases b <;> mismatch
     simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and,
       and_true] at h
-    rw [h.1, tysKey_inj _ _ h.2.1, tyssKey_inj _ _ h.2.2]
+    rw [h.1, tysKey_inj _ _ h.2]
   | .param k, b, h => by
     cases b <;> mismatch
     simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and, and_true] at h
@@ -191,20 +176,6 @@ theorem tysKey_inj : (a b : List Ty) → tysKey a = tysKey b → a = b
     simp only [tysKey, List.cons.injEq] at h
     rw [tyKey_inj _ _ h.1, tysKey_inj _ _ h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [tysKey] at h
-theorem tyssKey_inj : (a b : List (Alt Ty)) → tyssKey a = tyssKey b → a = b
-  | [], [], _ => rfl
-  | ⟨n, ts⟩ :: vs, ⟨n', ts'⟩ :: vs', h => by
-    simp only [tyssKey, List.cons.injEq, ErlangTerm.tuple.injEq, ErlangTerm.list.injEq, ErlangTerm.bin.injEq,
-      and_true] at h
-    rw [Field.ext_map ts ts' (labelsKey_inj _ _ (by simpa using h.1.2.2)) (fieldsKey_inj _ _ h.1.1), h.1.2.1,
-      tyssKey_inj _ _ h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp [tyssKey] at h
-theorem fieldsKey_inj : (a b : List (Field Ty)) → fieldsKey a = fieldsKey b → a.map Field.ty = b.map Field.ty
-  | [], [], _ => rfl
-  | ⟨_, t⟩ :: ts, ⟨_, u⟩ :: us, h => by
-    simp only [fieldsKey, List.cons.injEq] at h
-    simp only [List.map_cons, tyKey_inj _ _ h.1, fieldsKey_inj _ _ h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp [fieldsKey] at h
 end
 
 section Rank
@@ -316,7 +287,7 @@ variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : ValRen}
 
 theorem funKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
     (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun T t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
-    (hc : (Ty.tuple f.Γ).comparable = true) (hx : ∀ c ∈ funLeaves ctrLeaf f, A c) (hy : ∀ c ∈ funLeaves ctrLeaf g, B c)
+    (hc : (Ty.tuple f.Γ).comparable T = true) (hx : ∀ c ∈ funLeaves ctrLeaf f, A c) (hy : ∀ c ∈ funLeaves ctrLeaf g, B c)
     (h : funKey σ δ f = funKey σ' δ' g) : Fun.Rel R f g := by
   simp only [funKey, siteKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq, Int.ofNat_inj,
     and_true] at h

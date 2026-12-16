@@ -77,10 +77,10 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt T L G Γ t → ContentTerm (AnyVar G
   | .bool b => .node (.bool b) []
   | .var v => .var v.idx
   | .global v => .gref ⟨_, v⟩
-  | @ExprAt.ctor _ _ _ _ _ _ vs v es _ => .node (.ctor (vs.get v).name) (ofExprs es)
+  | @ExprAt.ctor _ _ _ _ i args v es _ => .node (.ctor ((TypeDecl.altsAt T i args).get v).name) (ofExprs es)
   | .field label k _ e _ => .node (.field label k) [ofExpr e]
   | .index e k _ => .node (.index k.val) [ofExpr e]
-  | .update e p _ => .node .update (ofExpr e :: ofPatch p)
+  | .update _ e p _ => .node .update (ofExpr e :: ofPatch p)
   | .call f args => .node .call (ofExpr f :: ofExprs args)
   | @ExprAt.lam _ _ _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
   | .let_ e body => .node .let_ [ofExpr e, .bind 1 (ofExpr body)]
@@ -288,7 +288,7 @@ theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
   | .lam e, s, h => by
     simp only [ExprAt.siteList] at h
     simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExpr e s h
-  | .update e p _, s, h => by
+  | .update _ e p _, s, h => by
     simp only [ExprAt.siteList, List.mem_append] at h
     rcases h with h | h
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]

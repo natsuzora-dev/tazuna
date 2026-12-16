@@ -208,16 +208,16 @@ end
 section
 variable {L : Layout}
 
-theorem fwd_adtCtor (i : Nat) (args : List Ty) (vs : List (Alt Ty)) (k : Nat) (fs fs' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (adtCtor L i args vs k fs) (adtCtor L i args vs k fs') := by
+theorem fwd_adtCtor (i : Nat) (args : List Ty) (k : Nat) (fs fs' : List (Σ s, Term s)) :
+    Fwd (fun _ _ => True) (adtCtor L T i args k fs) (adtCtor L T i args k fs') := by
   unfold adtCtor
   split
   · exact fwd_ok trivial
   · rfl
 
 theorem fwd_ctorOf (t : Ty) (k : Nat) (fs fs' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (ctorOf L t k fs) (ctorOf L t k fs') := by
-  cases t <;> first | exact fwd_adtCtor _ _ _ _ _ _ | rfl
+    Fwd (fun _ _ => True) (ctorOf L T t k fs) (ctorOf L T t k fs') := by
+  cases t <;> first | exact fwd_adtCtor _ _ _ _ _ | rfl
 
 mutual
 theorem encodePat_like : {t : Ty} → {Δ : List Ty} → (p : Pat T t Δ) → {s s' : Code L t} → Like t s s' →
@@ -247,22 +247,22 @@ theorem encodePats_like : {ts : List Ty} → {Δ : List Ty} → (ps : Pats T ts 
       fwd_bind (encodePats_like ps hs) fun ⟨_, _⟩ ⟨_, _⟩ h2 => fwd_ok (likes_append h1 h2)
 end
 
-theorem fwd_eqCode {t : Ty} {x x' y y' : Code L t} : Fwd (fun _ _ => True) (eqCode L t x y) (eqCode L t x' y') := by
+theorem fwd_eqCode {t : Ty} {x x' y y' : Code L t} : Fwd (fun _ _ => True) (eqCode L T t x y) (eqCode L T t x' y') := by
   unfold eqCode
   exact fwd_bind_same fun _ => fwd_bind fwd_sortedE fun _ _ _ => fwd_bind fwd_sortedE fun _ _ _ => fwd_ok trivial
 
-theorem fwd_encodeBin {a b c : Ty} (op : BinOp a b c) {x x' : Code L a} {y y' : Code L b} :
+theorem fwd_encodeBin {a b c : Ty} (op : BinOp T a b c) {x x' : Code L a} {y y' : Code L b} :
     Fwd (Like c) (encodeBin L op x y) (encodeBin L op x' y') := by
   cases op <;> simp only [encodeBin] <;>
     first | exact fwd_ok trivial | exact fwd_bind fwd_eqCode fun _ _ _ => fwd_ok trivial
 
 theorem fwd_collOf (c : Ty) (item : List Ty) (S S' : List (Slot (item.map L.sort))) (hs : L.sort c = .dt (L.dtOf c)) :
-    Fwd (fun _ _ => True) (collOf L c item S hs) (collOf L c item S' hs) := by
+    Fwd (fun _ _ => True) (collOf L T c item S hs) (collOf L T c item S' hs) := by
   unfold collOf
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
 theorem fwd_listOf (t : Ty) {ts ts' : List (Term (L.sort t))} (h : ts.length = ts'.length) :
-    Fwd (fun _ _ => True) (listOf L t ts) (listOf L t ts') := by
+    Fwd (fun _ _ => True) (listOf L T t ts) (listOf L T t ts') := by
   unfold listOf
   refine fwd_bind_same fun _ => fwd_bind_same fun _ => ?_
   rw [h]
@@ -286,29 +286,29 @@ theorem slotsOf_length (d dt n : Nat) (ss : List SmtSort) (x y : Term (.dt d)) :
   simp [slotsOf]
 
 theorem fwd_lookupCode (k v : Ty) {t t' : Term (L.sort (.table k v))} {key key' : Term (L.sort k)} :
-    Fwd (fun _ _ => True) (lookupCode L k v t key) (lookupCode L k v t' key') := by
+    Fwd (fun _ _ => True) (lookupCode L T k v t key) (lookupCode L T k v t' key') := by
   unfold lookupCode
   exact fwd_bind_same fun ⟨_, n, dt⟩ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
 theorem fwd_externalT (key : ExternalKey) (payload payload' : Term (L.sort key.payload)) (ens ens' response response' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (externalT L key payload ens response) (externalT L key payload' ens' response') := by
+    Fwd (fun _ _ => True) (externalT L T key payload ens response) (externalT L T key payload' ens' response') := by
   unfold externalT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
 theorem fwd_ownT (key : OwnKey) (payload payload' : Term (L.sort key.payload)) (response response' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (ownT L key payload response) (ownT L key payload' response') := by
+    Fwd (fun _ _ => True) (ownT L T key payload response) (ownT L T key payload' response') := by
   unfold ownT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
 theorem fwd_pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) {b b' : Term (L.sort (.bag a))}
     {f g : Code L (.fn [a] .int)} (hf : Like (.fn [a] .int) f g) :
-    Fwd (fun _ _ => True) (pickCode L lt a b f) (pickCode L lt a b' g) := by
+    Fwd (fun _ _ => True) (pickCode L T lt a b f) (pickCode L T lt a b' g) := by
   unfold pickCode
   refine fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind (fwd_slotTerms hf (slotsOf_length _ _ _ _ _ _) rfl) fun _ _ _ => ?_
   refine fwd_bind_same fun _ => ?_
   repeat (first | exact fwd_ok trivial | refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_)
 
-theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) :
+theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) :
     Fwd (Like (p.ty.inst args)) (primCode L p lit args h) (primCode L p lit args h) := by
   match p, lit, args, h with
   | .length, _, _, _ | .dateFromEpochDay, _, _, _ | .dateAddDays, _, _, _ | .dateDaysBetween, _, _, _
@@ -456,7 +456,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     simp only [encode]
     refine fwd_placed ?_
     exact fwd_bind (encodes_like hg es h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind fwd_codesSorted fun _ _ _ =>
-      fwd_bind (fwd_adtCtor _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
+      fwd_bind (fwd_adtCtor _ _ _ _ _) fun _ _ _ => fwd_ok trivial
   | _, _, .field _ k _ e _, _, _, h => by
     simp only [encode]
     refine fwd_placed ?_
@@ -469,7 +469,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     refine fwd_placed ?_
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind_same fun _ =>
       fwd_bind fwd_ofSorted fun _ _ hl => fwd_ok hl
-  | _, _, .update e p _, _, _, h => by
+  | _, _, .update _ e p _, _, _, h => by
     simp only [encode]
     refine fwd_placed ?_
     refine fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
@@ -608,7 +608,7 @@ theorem Site.code_like {Γ : List Ty} {t : Ty} (s : Site T Γ t) {σ σ' : Codes
     Fwd (EncLike t) (s.code L σ) (s.code L σ') :=
   encode_like (globsLike_encode s.defs) s.body h
 
-theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens T Γ) →
+theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) → (hf : Ty.holdsFns T Γ = false) → (ρ : Ty.dens T Γ) →
     Fwd (fun a b => a = b ∧ Likes Γ a b) (envCodes L Γ hd hf ρ) (envCodes L Γ hd hf ρ)
   | [], _, _, () => fwd_ok ⟨rfl, trivial⟩
   | _ :: Γ, _, _, (_, xs) => by

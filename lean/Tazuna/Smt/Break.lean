@@ -7,24 +7,24 @@ variable {T : List Ir.TypeDecl}
 open Tazuna.Ir
 
 section
-variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
+variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
+def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind) : Term .bool :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 theorem breakT_holds [Runnable v] {M : SolverModel} {L : Layout} {s : State v}
-    {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
+    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
-    (hrel : out.Rel M L shs s x (step v s x)) (ho : (step v s x).outcome = .halted (.fault f))
+    (hrel : out.Rel M L lf s x (step v s x)) (ho : (step v s x).outcome = .halted (.fault f))
     (hg : g.covers f = true) :
     Holds M (breakT g inp out) := by
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho g (List.contains_iff_mem.1 hg)
   exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
 
-def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
+def breakAnyT {L : Layout} (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind) : Term .bool :=
   anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
-theorem breakAnyT_holds {L : Layout} {M : SolverModel} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
+theorem breakAnyT_holds {L : Layout} {M : SolverModel} {g : FaultTarget} {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind}
     (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
   obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht
@@ -32,37 +32,37 @@ theorem breakAnyT_holds {L : Layout} {M : SolverModel} {g : FaultTarget} {inp : 
 
 end
 
-def StepGoal.breaks {L : Layout} {v : ServiceV T} {n : Nat} (g : FaultTarget) : StepGoal L v n := fun _ inp out => breakT g inp out
+def StepGoal.breaks {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (g : FaultTarget) : StepGoal L v lf n := fun _ inp out => breakT g inp out
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v))
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
 
-def breakAfter (B : UnrollBase L v senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart L v senv.nT :=
+def breakAfter (B : UnrollBase L v lf senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart L v lf senv.nT :=
   unrollOne L P v senv (.breaks g) B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length (some k)
 
 end
 
-def breakGoal {L : Layout} {v : ServiceV T} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (Term .bool)) : Term .bool :=
+def breakGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj B : UnrollBase L v lf n) (brk : List (Term .bool)) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-def BreakLeaf (senv : ServiceEnv L P v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def BreakLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
     (breakAfter L P v senv B k g).gaps = [] ∧
-    (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
+    (Unsat L (layoutTable v) (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
       (breakGoal Bj B (breakAfter L P v senv B k g).asserts).isFalse = true)
 
-def BreakDead (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
+def BreakDead {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
-    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a ∧
-      (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
+    ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a ∧
+      (inp.kind = k → Unsat L (layoutTable v) (a.ask (breakT g inp a.t.out)) ∨ Unsat L (layoutTable v) (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).isFalse = true)
 
-abbrev BreakCover (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
+abbrev BreakCover {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
     (PickKind v) → Prop :=
   Cover v d (BreakLeaf (P := P) senv g d) (BreakDead (P := P) senv coded g)
 
@@ -74,9 +74,9 @@ theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (se
     have ih := shownRun_last ys _ _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
-theorem unrollBase_tys_succ (senv : ServiceEnv L P v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
+theorem unrollBase_tys_succ {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hBd : unrollBase L P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
-    (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
+    (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -95,8 +95,8 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L P v (shapes v)) {fs : List (Opt
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
-    (hL : SortedLayout L)
+theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
+    (hL : SortedLayout L (layoutTable v))
     {g : FaultTarget} {d : Nat} (hc : BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
@@ -151,12 +151,12 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     simp only [breakAfter] at hnr' hun
     dsimp only at htys hnr hnr' hun
     have hc := chk.callerStructureFree
-    let M := coverModel L (runVals L v hc senv.nT 0 0 ys ++
-      stepVals L v hc senv.nT ys.length tys.length x)
+    let M := coverModel L (layoutTable v) (runVals L v lf hc senv.nT 0 0 ys ++
+      stepVals L v lf hc senv.nT ys.length tys.length x)
     have hv := unrollSteps_vals chk senv ys _ hflen B0.last [] 0 0
     rw [hr] at hv
     dsimp only at hv
-    have hvl : (runVals L v hc senv.nT 0 0 ys).length = tys.length := (forall2_length hv.1).symm
+    have hvl : (runVals L v lf hc senv.nT 0 0 ys).length = tys.length := (forall2_length hv.1).symm
     have hsl : steps.length = ys.length := by
       have := unrollSteps_length (L := L) (P := P) (senv := senv) B0.last [] 0 0
         (List.replicate (d - ps.length) none ++ ps.dropLast.map some)
@@ -184,23 +184,29 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd (by exact hsrtB) (by exact hnr') hinX.1 hinX.2.1 hinX.2.2 hshX
       (fun _ => by rw [hf]; intro h; cases h) (fun _ _ hdec _ hrel => breakT_holds (command?_of_decode hdec) hrel hf hg)
       (by simp [hsplit.2]) fun q h => coverModel_vars (by
-        rw [List.getElem?_append_right (by omega), show tys.length + q - (runVals L v hc senv.nT 0 0 ys).length = q
+        rw [List.getElem?_append_right (by omega), show tys.length + q - (runVals L v lf hc senv.nT 0 0 ys).length = q
           by omega]
         exact List.getElem?_eq_getElem h)
     have hvb := (unrollOne_vals chk senv (.breaks g) last
       (steps.flatMap (·.shows)) ys.length tys.length (some k) x)
-    have hall : Forall2 (SortedIf L) Bd.tys (runVals L v hc senv.nT 0 0 ys ++ stepVals L v hc senv.nT ys.length tys.length x) := by
+    have hall : Forall2 (SortedIf L T) Bd.tys (runVals L v lf hc senv.nT 0 0 ys ++ stepVals L v lf hc senv.nT ys.length tys.length x) := by
       rw [htys]; exact forall2_append hv.1 hvb.1
-    have hStructureFree : ∀ t ∈ Bd.tys, t.isStructureFree = true := fun t ht => by
+    have hStructureFree : ∀ t ∈ Bd.tys, t.isStructureFree T = true := fun t ht => by
       rw [htys] at ht
       rcases List.mem_append.1 ht with ht | ht
       · exact hv.2 t ht
       · exact hvb.2 t ht
-    have hsorted := forall2_sorted_of hall fun t ht => sorted_exists (unrollBase_dts L P v senv hBd) t (hsrtBd t ht)
-      (hStructureFree t ht)
-    have hM : ∀ n (h : n < Bd.tys.length), VarSorted L Bd.tys[n] (M.vars n) :=
-      fun n h => varSorted_of_sorted (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h)
-    have hS : LayoutSorted L Bd.tys M := layoutSorted_coverModel (forall2_imp (fun _ _ h => h.2) hsorted) hStructureFree
+    have hwi := unrollBase_within hBd
+    have hsorted := forall2_sorted_of hall fun t ht => by
+      obtain ⟨w, hw⟩ := sorted_exists (unrollBase_dts L P v senv hBd) t (hsrtBd t ht)
+        (Ty.isStructureFree_push _ t (hwi t ht) (hStructureFree t ht))
+      exact ⟨w, (Sorted_push (pendingDecl v) t (hwi t ht) w).1 hw⟩
+    have hM : ∀ n (h : n < Bd.tys.length), VarSorted L (layoutTable v) Bd.tys[n] (M.vars n) :=
+      fun n h => varSorted_of_sorted ((Sorted_push (pendingDecl v) _ (hwi _ (List.getElem_mem h)) _).2
+        (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h))
+    have hS : LayoutSorted L (layoutTable v) Bd.tys M :=
+      layoutSorted_coverModel (forall2_imp_mem (fun t ht w _ h => inTypeSort_push (pendingDecl v) (hwi t ht) h.2) hsorted)
+        (fun t ht => Ty.isStructureFree_push _ t (hwi t ht) (hStructureFree t ht))
     have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by
@@ -235,7 +241,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       · simp at h1
       · simpa using h1
     have hW := within_runIn chk he senv (fun inp hm => (hasks inp hm).imp fun _ h => h.1) hinit h0 ys hshYs.valid hinYs
-    have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
+    have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
     have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
     have hkeys := run_keys _ (Step.init_keys hord chk.idle) ys
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
@@ -247,7 +253,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       obtain ⟨hside, hheld, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinvs hsupp hkeys
         (Tazuna.Ir.run_invariants _ ys hinit) hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
       have hbrk := breakT_holds (command?_of_decode hxd) hrel hf hg
-      have hnone : ∀ goal, Unsat L (a.ask goal) → ¬ Holds M goal := fun goal hu =>
+      have hnone : ∀ goal, Unsat L (layoutTable v) (a.ask goal) → ¬ Holds M goal := fun goal hu =>
         stepAsk_goal chk senv ha hS hsupp hkeys hxd hcase hW.2 hinX.2.1 hside hheld hcond
           (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
             ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
@@ -264,8 +270,8 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-theorem noModel_breaks_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
-    (hL : SortedLayout L)
+theorem noModel_breaks_upto {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
+    (hL : SortedLayout L (layoutTable v))
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))

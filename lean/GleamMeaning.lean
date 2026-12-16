@@ -12,16 +12,16 @@ open Tazuna Tazuna.Ir Tazuna.Trace
 structure CaseList where
   name : String
   t : Ty
-  structureFree : (Ty.list (.tuple [.str, t])).isStructureFree = true
+  structureFree : ∀ T, (Ty.list (.tuple [.str, t])).isStructureFree T = true
   within : t.within prelude.length = true
 
-def caseLists : List CaseList := [⟨"ints", .int, rfl, rfl⟩, ⟨"strings", .str, rfl, rfl⟩, ⟨"bools", .bool, rfl, rfl⟩]
+def caseLists : List CaseList := [⟨"ints", .int, fun _ => rfl, rfl⟩, ⟨"strings", .str, fun _ => rfl, rfl⟩, ⟨"bools", .bool, fun _ => rfl, rfl⟩]
 
 def lines (p : Load.Definitions) (module : String) (l : CaseList) : Except String (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
   let ⟨_, prog⟩ ← (Load.loadRoot rootTy p s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
     "\n".intercalate (es.map (·.message))
-  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ l.structureFree (prog.eval ()))
+  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (prog.eval ()))
     | throw s!"{l.name}: a value has no JSON form"
   cases.mapM fun
     | .arr [c, v] => pure (Wire.obj [("case", c), ("list", .str l.name), ("value", v)]).print

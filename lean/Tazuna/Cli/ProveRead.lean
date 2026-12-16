@@ -132,22 +132,22 @@ theorem Kept.status_skipped {α : Type} : {b : Bool} → {k : Kept b (QuestionAn
 
 /-- What a model of a step's question shows: a counterexample for a fault target's, nothing for the bound one. -/
 abbrev StepShown : Option FaultTarget → Type
-  | some _ => LineOf.Cex
+  | some _ => (LineOf.Cex T)
   | none => Unit
 
 /-- What a model of a deadline's target question shows: the step's counterexample, the trigger whose due time the
 step lets go where it is waiting, and the parts it breaks. -/
-abbrev DeadlineShown : Type := LineOf.Cex × Option Trace.CanonicalWire × List DeadlineV.Part
+abbrev DeadlineShown (T : List TypeDecl) : Type := LineOf.Cex T × Option Trace.CanonicalWire × List DeadlineV.Part
 
 /-- Whether prove asks a solver the question: not one about a target whose goal is false, which is unsat as asked. -/
-def solverAsks {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat} (q : Question L v shs n) :
+def solverAsks {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) :
     Bool :=
   q.target.isNone || !q.goalFalse
 
 /-- One input kind's step and its fault questions, as prove asks them. -/
 structure KindAsked where
-  inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT
-  mem : inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
+  inp : SymInput sv.L sv.v sv.lf sv.senv.nT
+  mem : inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
   /-- The step's place among `proveInputs`. -/
   index : Nat
   step : InputStep
@@ -161,33 +161,33 @@ structure KindAsked where
 variable {sv}
 
 /-- The input kinds whose inputs a step takes (`SymInput.unsplitKind`), in `inputKinds`' order. -/
-def stepKinds (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) : List InputKind :=
+def stepKinds (inp : SymInput sv.L sv.v sv.lf sv.senv.nT) : List InputKind :=
   (inputKinds sv.v).filter (some ·.unsplit == inp.unsplitKind)
 
-theorem mem_stepKinds {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT} {K : InputKind} :
+theorem mem_stepKinds {inp : SymInput sv.L sv.v sv.lf sv.senv.nT} {K : InputKind} :
     K ∈ stepKinds inp ↔ K ∈ inputKinds sv.v ∧ inp.unsplitKind = some K.unsplit := by
   simp only [stepKinds, List.mem_filter, beq_iff_eq]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b.symm⟩, fun ⟨a, b⟩ => ⟨a, b.symm⟩⟩
 
-theorem stepKinds_listed {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT}
-    (h : inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : ∃ K, K ∈ stepKinds inp := by
+theorem stepKinds_listed {inp : SymInput sv.L sv.v sv.lf sv.senv.nT}
+    (h : inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) : ∃ K, K ∈ stepKinds inp := by
   obtain ⟨K, hK, he⟩ := proveInputs_kinds h
   exact ⟨K, mem_stepKinds.2 ⟨hK, he⟩⟩
 
 /-- Whether prove asks the question at the step: a bound question and an invariant's always, as every line rests on
 the bounds and on each invariant it did not prove (`targetAssumes`); another target's where `--only` keeps it. -/
-def KindAsked.kept (o : Only) (_ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Bool :=
+def KindAsked.kept (o : Only) (_ka : KindAsked sv) (q : Question sv.L sv.v sv.lf sv.senv.nT) : Bool :=
   match q.target with
   | some g => (g matches .invariant ..) || o.keeps (.fault g)
   | none => true
 
-abbrev KindAsked.Cell (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Type :=
-  Kept (ka.kept o q) (QuestionAnswer (StepShown q.target))
+abbrev KindAsked.Cell (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v sv.lf sv.senv.nT) : Type :=
+  Kept (ka.kept o q) (QuestionAnswer (StepShown (T := T) q.target))
 
 variable (sv) in
 /-- One input kind's step with what each of its questions came to, in the questions' order. -/
 structure KindRead (o : Only) extends KindAsked sv where
-  cells : List ((q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × toKindAsked.Cell o q)
+  cells : List ((q : Question sv.L sv.v sv.lf sv.senv.nT) × toKindAsked.Cell o q)
   aligned : cells.map (·.1) = qs.1.2
 
 section
@@ -200,10 +200,10 @@ def KindRead.kindStatus (kr : KindRead sv o) : KindStatus :=
 /-- The answers read for the step's questions are Z3's: each unsat one a solver gave means its question's script has
 no model. -/
 def KindRead.Trusted (kr : KindRead sv o) : Prop :=
-  ∀ p ∈ kr.cells, solverAsks p.1 = true → Kept.status p.2 = .unsat → Unsat sv.L p.1.ask
+  ∀ p ∈ kr.cells, solverAsks p.1 = true → Kept.status p.2 = .unsat → Unsat sv.L (layoutTable sv.v) p.1.ask
 
 theorem KindRead.status_unsat {kr : KindRead sv o} (ht : kr.Trusted) {p} (hp : p ∈ kr.cells)
-    (h : Kept.status p.2 = .unsat) : Unsat sv.L p.1.ask ∨ p.1.goalFalse = true := by
+    (h : Kept.status p.2 = .unsat) : Unsat sv.L (layoutTable sv.v) p.1.ask ∨ p.1.goalFalse = true := by
   cases e : p.1.goalFalse
   · exact .inl (ht p hp (by simp [solverAsks, e]) h)
   · exact .inr rfl
@@ -257,7 +257,7 @@ end
 
 /-- One deadline's questions at one input kind. -/
 structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
-  inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT
+  inp : SymInput sv.L sv.v sv.lf sv.senv.nT
   /-- The step's place among `proveInputs`. -/
   index : Nat
   step : InputStep
@@ -275,7 +275,7 @@ variable (sv) in
 /-- One deadline's questions at one input kind with their answers, a bound one and a target one, where prove asks
 them. -/
 structure DeadlineRead (o : Only) (deadline : DeadlineV T Nat sv.v.data sv.v.event) extends DeadlineAsked deadline where
-  cell : Kept (toDeadlineAsked.kept o) (QuestionAnswer Unit × QuestionAnswer DeadlineShown)
+  cell : Kept (toDeadlineAsked.kept o) (QuestionAnswer Unit × QuestionAnswer (DeadlineShown T))
 
 section
 variable {o : Only}
@@ -286,7 +286,7 @@ def DeadlineRead.status {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : 
   | none => ⟨.skipped, .skipped⟩
 
 def DeadlineRead.Trusted {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : Prop :=
-  (rr.status.bound = .unsat → Unsat sv.L rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L rr.qs.1.2)
+  (rr.status.bound = .unsat → Unsat sv.L (layoutTable sv.v) rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L (layoutTable sv.v) rr.qs.1.2)
 
 theorem DeadlineRead.reads {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
     rr.status.Reads sv.L c.P sv.senv sv.coded deadline rr.inp := by
@@ -296,7 +296,7 @@ theorem DeadlineRead.reads {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr
   exact ⟨fun h => ⟨a, bq, tq, ha, hq, ht.2 h⟩, fun h => ⟨a, bq, tq, ha, hq, ht.1 h⟩⟩
 
 theorem deadlineStatusesRead {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rrs : List (DeadlineRead sv o deadline)}
-    (hk : rrs.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v))
+    (hk : rrs.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v))
     (ht : ∀ rr ∈ rrs, rr.Trusted) :
     DeadlineStatusesRead sv.L c.P sv.v sv.senv sv.coded deadline (rrs.map fun rr => (rr.inp, rr.status)) := by
   refine ⟨by rw [List.map_map]; exact hk, fun p hp => ?_⟩
@@ -309,32 +309,32 @@ end
 structure DeadlineKinds (sv : CheckedService c) where
   deadline : DeadlineV T Nat sv.v.data sv.v.event
   asks : List (DeadlineAsked deadline)
-  inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
+  inputs : asks.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
 variable (sv) in
 /-- One deadline's questions at every input kind with their answers, in the kinds' order. -/
 structure DeadlineKindsRead (o : Only) where
   deadline : DeadlineV T Nat sv.v.data sv.v.event
   asks : List (DeadlineRead sv o deadline)
-  inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
+  inputs : asks.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
 /-- One behavior target's dead questions, one per input kind in the kinds' order. A dead question rests on every
 kind's step, so the target has them only where every kind's step encodes. -/
 structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
   byQuery : target.byQuery = false
-  asks : List ((inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String ×
+  asks : List ((inp : SymInput sv.L sv.v sv.lf sv.senv.nT) × String ×
     {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a})
-  inputs : asks.map (·.1) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
+  inputs : asks.map (·.1) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
 /-- The answer read for the target's dead questions together is Z3's: unsat where each was unsat. -/
 def ShowsAsked.Trusted (sh : ShowsAsked sv) (a : QuestionAnswer Unit) : Prop :=
-  a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L q
+  a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L (layoutTable sv.v) q
 
 theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
-    {F : Prop} (hb : ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
+    {F : Prop} (hb : ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
       BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp) :
-    ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
+    ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
       ShowsObligation sv.L sh.target c.P sv.senv sv.coded F inp := by
   intro inp hinp
   refine ⟨hb inp hinp, fun a ha q hq => ?_⟩
@@ -345,7 +345,7 @@ theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit
   exact ht hd _ hp q hq
 
 theorem ShowsAsked.boundFits (sh : ShowsAsked sv) {F : Prop} (hF : F) :
-    ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
+    ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
       BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp := by
   intro inp hinp
   rw [← sh.inputs] at hinp
@@ -375,7 +375,7 @@ structure BehaviorRead where
 /-- Every question prove asks of the service, each kind's in the kinds' order. -/
 structure ServiceAsked (sv : CheckedService c) where
   kinds : List (KindAsked sv)
-  inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
+  inputs : kinds.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
   deadlines : List (DeadlineKinds sv)
   /-- One deadline's questions per deadline, in the deadlines' order. -/
   deadlines_deadline : deadlines.map (·.deadline) = sv.v.deadlines
@@ -387,7 +387,7 @@ variable (sv) in
 line both read. -/
 structure ServiceRead (o : Only) where
   kinds : List (KindRead sv o)
-  inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
+  inputs : kinds.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
   deadlines : List (DeadlineKindsRead sv o)
   /-- One deadline's questions per deadline, in the deadlines' order. -/
   deadlines_deadline : deadlines.map (·.deadline) = sv.v.deadlines
@@ -411,7 +411,7 @@ def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
       | ⟨.asked sh, a⟩ => sh.Trusted a
       | ⟨.unasked _, _⟩ => True
 
-def ServiceRead.statuses (sr : ServiceRead sv o) : List (SymInput sv.L sv.v (shapes sv.v) sv.senv.nT × KindStatus) :=
+def ServiceRead.statuses (sr : ServiceRead sv o) : List (SymInput sv.L sv.v sv.lf sv.senv.nT × KindStatus) :=
   sr.kinds.map fun kr => (kr.inp, kr.kindStatus)
 
 theorem ServiceRead.read {sr : ServiceRead sv o} (ht : sr.Trusted) :
@@ -425,7 +425,7 @@ def ServiceRead.boundsUnsat (sr : ServiceRead sv o) : Bool :=
   sr.kinds.all fun kr => kr.kindStatus.bound == .unsat
 
 theorem ServiceRead.boundObligations {sr : ServiceRead sv o} (ht : sr.Trusted) (hb : sr.boundsUnsat = true) (F : Prop) :
-    ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
+    ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
       BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp := by
   intro inp hinp
   rw [← sr.inputs] at hinp
@@ -452,10 +452,10 @@ variable (r : Answered T)
 
 def Trusted : Prop := r.read.Trusted
 
-abbrev fits : Bool := inputsFit r.sv.L r.sv.v
+abbrev fits : Bool := r.sv.fits
 
-abbrev Kinds : List (SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT) :=
-  proveInputs r.sv.v (shapes r.sv.v) r.sv.senv.nT (stateWidth r.sv.v)
+abbrev Kinds : List (SymInput r.sv.L r.sv.v r.sv.lf r.sv.senv.nT) :=
+  proveInputs r.sv.v r.sv.lf r.sv.senv.nT (stateWidth r.sv.v)
 
 /-- The facts that `faultVerdict_proved` and `deadlineVerdict_proved` rest on, for prove's proved verdict on the
 target. -/
@@ -500,7 +500,7 @@ theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨_, hr, hv⟩ := h
-  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf r.sv.initHolds is
+  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init (r.sv.fits_eq ▸ hv) f hf r.sv.initHolds is
     (targetAssumes_valid has) hib x hxb
 
 theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List Assumed) (unproved : List Target) :
@@ -510,7 +510,7 @@ theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List
       ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
   let ⟨deadline, hm, hn, _, _, hk, hrs, hv⟩ := h
   ⟨deadline, hm, hn, fun xs has hib =>
-    deadlineVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv r.sv.initHolds xs
+    deadlineVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init (r.sv.fits_eq ▸ hv) r.sv.initHolds xs
       (targetAssumes_valid has) hib⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
@@ -527,7 +527,7 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
     (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
     (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
-    (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
+    (hs : Within r.sv.L r.sv.lf (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
@@ -551,7 +551,7 @@ theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (
     (is : List (Input r.sv.v)) (x : Input r.sv.v)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
-    (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
+    (hs : Within r.sv.L r.sv.lf (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=

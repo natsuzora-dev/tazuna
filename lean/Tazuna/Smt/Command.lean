@@ -12,43 +12,39 @@ structure CommandCode (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e
   ensures : RulesCode L (s.after d x.payload)
 
 structure CommandStructureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop where
-  data : d.isStructureFree = true
-  event : e.isStructureFree = true
-  payload : x.payload.isStructureFree = true
-  rejection : x.rejection.isStructureFree = true
-  context : (s.commandContext d x.payload).isStructureFree = true
+  data : d.isStructureFree T = true
+  event : e.isStructureFree T = true
+  payload : x.payload.isStructureFree T = true
+  rejection : x.rejection.isStructureFree T = true
+  context : (s.commandContext d x.payload).isStructureFree T = true
 
 theorem _root_.Tazuna.Ir.CommandEntry.structureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) :
     CommandStructureFree x := by
   have h := x.decide.ht
   cases s <;>
-  simp only [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.result, Ty.isStructureFree,
-    Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h <;>
+  simp only [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.result] at h <;>
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
-  simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.isStructureFree,
-    Ty.isStructureFreess, Ty.isStructureFreeFields]
+  simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext]
 
 theorem _root_.Tazuna.Ir.CommandEntry.caller_isStructureFree {d e c : Ty} (x : CommandV T d e c) :
-    c.isStructureFree = true := by
+    c.isStructureFree T = true := by
   have h := x.structureFree.context
-  simp_all [Side.commandContext, Ty.commandContext, Ty.isStructureFree, Ty.isStructureFreess,
-    Ty.isStructureFreeFields]
+  simp_all [Side.commandContext, Ty.commandContext]
 
 section
 variable {d e : Ty} {s : Side} {x : CommandEntry T d e s} (hd : CommandStructureFree x)
 include hd
 
-theorem CommandStructureFree.contextArgs : (Ty.tuple [s.commandContext d x.payload]).isStructureFree = true := by
-  simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context]
-theorem CommandStructureFree.events : (Ty.list e).isStructureFree = true := by simp [Ty.isStructureFree, hd.event]
-theorem CommandStructureFree.result : (Ty.result (.list e) x.rejection).isStructureFree = true := by
-  simp [Ty.result, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.event, hd.rejection]
-theorem CommandStructureFree.decide : (Ty.fn [s.commandContext d x.payload] (Ty.result (.list e) x.rejection)).isStructureFree = true := by
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, hd.context, hd.result, Bool.and_self]
-theorem CommandStructureFree.after : (s.after d x.payload).isStructureFree = true := by
+theorem CommandStructureFree.contextArgs : (Ty.tuple [s.commandContext d x.payload]).isStructureFree T = true := by
+  simp [hd.context]
+theorem CommandStructureFree.events : (Ty.list e).isStructureFree T = true := by simp [hd.event]
+theorem CommandStructureFree.result : (Ty.result (.list e) x.rejection).isStructureFree T = true := by
+  simp [Ty.result, hd.event, hd.rejection]
+theorem CommandStructureFree.decide : (Ty.fn [s.commandContext d x.payload] (Ty.result (.list e) x.rejection)).isStructureFree T = true := by
+  simp [hd.context, hd.result]
+theorem CommandStructureFree.after : (s.after d x.payload).isStructureFree T = true := by
   have h := hd.context
-  cases s <;> simp_all [Side.after, Side.commandContext, Ty.after, Ty.ownAfter, Ty.isStructureFree,
-    Ty.isStructureFreess, Ty.isStructureFreeFields, hd.data]
+  cases s <;> simp_all [Side.after, Side.commandContext, Ty.after, Ty.ownAfter, hd.data]
 
 end
 

@@ -9,28 +9,28 @@ structure Site (T : List TypeDecl) (Γ : List Ty) (t : Ty) where
   site : SiteId
   G : List Ty
   defs : Defs T G
-  hΓ : (Ty.tuple Γ).isStructureFree = true
-  hF : (Ty.tuple Γ).holdsFn = false
+  hΓ : (Ty.tuple Γ).isStructureFree T = true
+  hF : (Ty.tuple Γ).holdsFn T = false
   body : Expr T G Γ t
 
 structure StructureFreeSite (T : List TypeDecl) (Γ : List Ty) (t : Ty) extends Site T Γ t where
-  ht : t.isStructureFree = true
+  ht : t.isStructureFree T = true
 
 structure Closure (T : List TypeDecl) (t : Ty) where
   Γ : List Ty
   source : Site T Γ t
-  env : (Ty.tuple Γ).den0
+  env : (Ty.tuple Γ).den0 T
 
 structure Fun (T : List TypeDecl) (t : Ty) extends Closure T t where
-  ht : t.isStructureFree = true
+  ht : t.isStructureFree T = true
 
 structure RequestFun (T : List TypeDecl) (ps : List Ty) (r : Ty) extends Closure T (.fn ps r) where
-  hps : (Ty.tuple ps).isStructureFree = true
-  hr : r.isStructureFree = false
+  hps : (Ty.tuple ps).isStructureFree T = true
+  hr : r.isStructureFree T = false
 
 abbrev Fun.toStructureFreeSite {t : Ty} (f : Fun T t) : StructureFreeSite T f.Γ t := ⟨f.source, f.ht⟩
 
-def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (env : (Ty.tuple Γ).den0) : Fun T t := ⟨⟨Γ, s.toSite, env⟩, s.ht⟩
+def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (env : (Ty.tuple Γ).den0 T) : Fun T t := ⟨⟨Γ, s.toSite, env⟩, s.ht⟩
 
 structure AnySite (T : List TypeDecl) where
   Γ : List Ty
@@ -42,7 +42,13 @@ def Closure.asSite {t : Ty} (f : Closure T t) : AnySite T := ⟨f.Γ, t, f.sourc
 abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : AnySite T := ⟨Γ, t, s.toSite⟩
 
 def structureFreeSites (sites : List (AnySite T)) : List ((Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t) :=
-  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isStructureFree then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
+  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isStructureFree T then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
+
+/-- `structureFreeSites`, each type read by `p`, which is `Ty.isStructureFree T` (`Ty.isStructureFreeBy` reads it
+from the table's facts). -/
+def structureFreeSitesWith (p : Ty → Bool) (hp : p = Ty.isStructureFree T) (sites : List (AnySite T)) :
+    List ((Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t) :=
+  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : p t then some ⟨Γ, t, ⟨s, hp ▸ ht⟩⟩ else none
 
 theorem mem_structureFreeSites {sites : List (AnySite T)} {x : (Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t} :
     x ∈ structureFreeSites sites ↔ x.2.2.any ∈ sites := by
@@ -61,10 +67,10 @@ theorem mem_structureFreeSites {sites : List (AnySite T)} {x : (Γ : List Ty) ×
   · intro h
     exact ⟨_, h, by simp [ht]⟩
 
-abbrev WireVal := (t : Ty) × t.den0
+abbrev WireVal (T : List TypeDecl) := (t : Ty) × t.den0 T
 
-inductive Requester where
-  | machine (name : String) (key : WireVal)
+inductive Requester (T : List TypeDecl) where
+  | machine (name : String) (key : WireVal T)
   | reaction (name : String)
 
 /-- A named rule of a subject of type `t`: `holds` gives whether it holds. The name is a value of the structure, so it
@@ -92,7 +98,7 @@ structure ExternalRequestV (T : List TypeDecl) (e : Ty) where
   payload : Ty
   result : Ty
   rejection : Option Ty
-  value : payload.den0
+  value : payload.den0 T
   ensures : Ensures (Fun T) payload result rejection
   onResponse : Fun T (Ty.fn [responseTy result rejection] (.list e))
 
@@ -104,8 +110,8 @@ inductive Side where
 
 /-- Whom a command or query of the side admits: its outside callers, at least one as `outside(first, others)` gives,
 or none to list for the service itself. -/
-@[reducible] def Side.Callers : Side → Type
-  | .outside c => { xs : List c.den0 // xs ≠ [] }
+@[reducible] def Side.Callers (T : List TypeDecl) : Side → Type
+  | .outside c => { xs : List (c.den0 T) // xs ≠ [] }
   | .own => Unit
 
 /-- What a command's `decide` sees, by its side. -/
@@ -127,7 +133,7 @@ structure CommandEntry (T : List TypeDecl) (d e : Ty) (side : Side) where
   handle : HandleName
   payload : Ty
   rejection : Ty
-  callers : side.Callers
+  callers : side.Callers T
   validates : List (RuleV T payload)
   decide : Fun T (Ty.fn [side.commandContext d payload] (Ty.result (.list e) rejection))
   ensures : List (RuleV T (side.after d payload))
@@ -137,7 +143,7 @@ structure QueryEntry (T : List TypeDecl) (d : Ty) (side : Side) where
   handle : HandleName
   payload : Ty
   result : Ty
-  callers : side.Callers
+  callers : side.Callers T
   validates : List (RuleV T payload)
   resolve : Fun T (Ty.fn [side.queryContext d payload] result)
   place : SpecPlace
@@ -166,9 +172,9 @@ abbrev OwnCommandOf (T : List TypeDecl) (d e i j : Ty) := { x : OwnCommandV T d 
 abbrev OwnQueryOf (T : List TypeDecl) (d i o : Ty) := { x : OwnQueryV T d // x.payload = i ∧ x.result = o }
 
 inductive OwnRequestV (T : List TypeDecl) (e : Ty) where
-  | command (handle : HandleName) (payload rejection : Ty) (value : payload.den0)
+  | command (handle : HandleName) (payload rejection : Ty) (value : payload.den0 T)
       (onResponse : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
-  | query (handle : HandleName) (payload result : Ty) (value : payload.den0)
+  | query (handle : HandleName) (payload result : Ty) (value : payload.den0 T)
       (onResponse : Fun T (Ty.fn [result] (.list e)))
 
 inductive RequestV (T : List TypeDecl) (e : Ty) where
@@ -198,7 +204,7 @@ structure MachineV (T : List TypeDecl) (d e : Ty) where
   key : Ty
   state : Ty
   instances : Fun T (Ty.fn [d] (.bag key))
-  initial : state.den0
+  initial : state.den0 T
   on : Fun T (Ty.fn [Ty.machineContext d key state, e] (Ty.next state))
   timers : Option (TimersV T key state d)
   entry : RequestFun T [Ty.machineContext d key state] (.list (.dsl .request [e]))
@@ -378,7 +384,7 @@ structure ServiceOf (T : List TypeDecl) (Sub : Ty → Type) (N : Type) where
   data : Ty
   event : Ty
   caller : Ty
-  initial : data.den0
+  initial : data.den0 T
   apply : Fun T (Ty.fn [Ty.applyContext data, event] data)
   declarations : List (DeclaredV T data event caller)
   subscriptions : List (Sub event)
@@ -622,7 +628,7 @@ def Dsl.val (T : List TypeDecl) : Dsl → List Ty → Carrier
       | .query, [r, c, i, o] => QueryOf T r c i o
       | .ownCommand, [r, e, i, j] => OwnCommandOf T r e i j
       | .ownQuery, [r, i, o] => OwnQueryOf T r i o
-      | .callers, [c] => { xs : List c.den0 // xs ≠ [] }
+      | .callers, [c] => { xs : List (c.den0 T) // xs ≠ [] }
       | .machine, [r, e] => MachineV T r e
       | .lateness, _ => LatenessV
       | .timers, [r, k, s] => Option (TimersV T k s r)
@@ -653,16 +659,16 @@ def Dsl.val (T : List TypeDecl) : Dsl → List Ty → Carrier
 
 theorem Dsl.val_fresh (a : List Ty) : Dsl.val T .fresh a = Dsl.base .fresh a := rfl
 
-def Ty.up (t : Ty) (h : t.isStructureFree = true) (x : t.den0) : (Ty.semWith (Dsl.val T) t).1 :=
+def Ty.up (t : Ty) (h : t.isStructureFree T = true) (x : t.den0 T) : (Ty.semWith (Dsl.val T) T t).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_isStructureFree Dsl.val_fresh t h)).symm x
 
-def Ty.down (t : Ty) (h : t.isStructureFree = true) (x : (Ty.semWith (Dsl.val T) t).1) : t.den0 :=
+def Ty.down (t : Ty) (h : t.isStructureFree T = true) (x : (Ty.semWith (Dsl.val T) T t).1) : t.den0 T :=
   cast (congrArg Sigma.fst (Ty.semWith_isStructureFree Dsl.val_fresh t h)) x
 
-theorem Ty.up_down (t : Ty) (h : t.isStructureFree = true) (x : (Ty.semWith (Dsl.val T) t).1) : Ty.up t h (Ty.down t h x) = x := by
+theorem Ty.up_down (t : Ty) (h : t.isStructureFree T = true) (x : (Ty.semWith (Dsl.val T) T t).1) : Ty.up t h (Ty.down t h x) = x := by
   simp [Ty.up, Ty.down]
 
-theorem Ty.down_up (t : Ty) (h : t.isStructureFree = true) (x : t.den0) : Ty.down (T := T) t h (Ty.up t h x) = x := by
+theorem Ty.down_up (t : Ty) (h : t.isStructureFree T = true) (x : t.den0 T) : Ty.down (T := T) t h (Ty.up t h x) = x := by
   simp [Ty.up, Ty.down]
 
 theorem cast_fn {A A' B B' : Type} (eA : A = A') (eB : B = B') (e : (A → B) = (A' → B')) (f : A → B) (x : A) :
@@ -686,44 +692,50 @@ theorem cast_list {A A' : Type} (eA : A = A') (e : List A = List A') (xs : List 
 theorem cast_sem (S S' : Carrier) (e : S = S') (a b : S.1) :
     S'.2 (cast (congrArg Sigma.fst e) a) (cast (congrArg Sigma.fst e) b) = S.2 a b := by subst e; rfl
 
-theorem Ty.up_fn (ps : List Ty) (r : Ty) (h : (Ty.fn ps r).isStructureFree = true) (hps : (Ty.tuple ps).isStructureFree = true)
-    (hr : r.isStructureFree = true) (f : (Ty.fn ps r).den0) (xs : (Ty.tuple ps).den0) :
+theorem Ty.up_fn (ps : List Ty) (r : Ty) (h : (Ty.fn ps r).isStructureFree T = true) (hps : (Ty.tuple ps).isStructureFree T = true)
+    (hr : r.isStructureFree T = true) (f : (Ty.fn ps r).den0 T) (xs : (Ty.tuple ps).den0 T) :
     Ty.up (T := T) (.fn ps r) h f (Ty.up (.tuple ps) hps xs) = Ty.up r hr (f xs) := by
   unfold Ty.up; exact cast_fn _ _ _ f xs
 
-theorem Ty.up_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isStructureFree = true) (ht : t.isStructureFree = true)
-    (hts : (Ty.tuple ts).isStructureFree = true) (x : (Ty.tuple (t :: ts)).den0) :
+theorem Ty.up_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isStructureFree T = true) (ht : t.isStructureFree T = true)
+    (hts : (Ty.tuple ts).isStructureFree T = true) (x : (Ty.tuple (t :: ts)).den0 T) :
     Ty.up (T := T) (.tuple (t :: ts)) h x = (Ty.up t ht x.1, Ty.up (.tuple ts) hts x.2) := by
   obtain ⟨a, b⟩ := x
   unfold Ty.up; exact cast_prod _ _ _ a b
 
-theorem Ty.up_inl (k : Nat) (a : List Ty) {n : String} (fs : List (Field Ty)) (vs : List (Alt Ty))
-    (h : (Ty.adt k a (⟨n, fs⟩ :: vs)).isStructureFree = true)
-    (hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true) (x : (Ty.semFieldsWith Dsl.base fs).1) :
-    Ty.up (T := T) (.adt k a (⟨n, fs⟩ :: vs)) h (.inl x) =
-      .inl (Fields.ofDens (Ty.up (T := T) (.tuple (fs.map Field.ty)) hfs (Fields.toDens x))) := by
-  have hvs : Ty.isStructureFreess vs = true := by simp_all [Ty.isStructureFree, Ty.isStructureFreess]
-  have hf : Ty.isStructureFreeFields fs = true := by simp_all [Ty.isStructureFree, Ty.isStructureFreess]
-  unfold Ty.up
-  refine (cast_sumL (congrArg Sigma.fst (Ty.semFieldsWith_isStructureFree Dsl.val_fresh fs hf)).symm
-    (congrArg Sigma.fst (Ty.semAltsWith_isStructureFree Dsl.val_fresh vs hvs)).symm _ x).trans ?_
-  exact congrArg Sum.inl (Fields.cast_isStructureFree Dsl.val_fresh fs hf (by simpa [Ty.isStructureFree] using hfs) x)
+/-- A value of variants as a value of the same variants with the structure types read by `Dsl.val`. -/
+def Ty.upAlts (vs : List (Alt Ty)) (h : Ty.isStructureFreess T vs = true) (x : (Ty.semAltsWith Dsl.base T vs).1) :
+    (Ty.semAltsWith (Dsl.val T) T vs).1 :=
+  cast (congrArg Sigma.fst (Ty.semAltsWith_isStructureFree Dsl.val_fresh vs h)).symm x
 
-theorem Ty.up_inr (k : Nat) (a : List Ty) {n : String} (fs : List (Field Ty)) (vs : List (Alt Ty))
-    (h : (Ty.adt k a (⟨n, fs⟩ :: vs)).isStructureFree = true)
-    (hvs : (Ty.adt k a vs).isStructureFree = true) (y : (Ty.semAltsWith Dsl.base vs).1) :
-    Ty.up (T := T) (.adt k a (⟨n, fs⟩ :: vs)) h (.inr y) = .inr (Ty.up (.adt k a vs) hvs y) := by
-  have hfs : Ty.isStructureFreeFields fs = true := by simp_all [Ty.isStructureFree, Ty.isStructureFreess]
-  unfold Ty.up
-  exact cast_sumR (congrArg Sigma.fst (Ty.semFieldsWith_isStructureFree Dsl.val_fresh fs hfs)).symm _ _ y
+theorem Ty.upAlts_inl (a : Alt Ty) (vs : List (Alt Ty)) (h : Ty.isStructureFreess T (a :: vs) = true)
+    (ha : (Ty.tuple a.tys).isStructureFree T = true) (x : (Ty.semsWith Dsl.base T a.tys).1) :
+    Ty.upAlts (a :: vs) h (.inl x) = .inl (Ty.up (.tuple a.tys) ha x) := by
+  have hvs : Ty.isStructureFreess T vs = true := by simp_all
+  unfold Ty.upAlts
+  exact cast_sumL (congrArg Sigma.fst (Ty.semsWith_isStructureFree Dsl.val_fresh a.tys (by simpa using ha))).symm
+    (congrArg Sigma.fst (Ty.semAltsWith_isStructureFree Dsl.val_fresh vs hvs)).symm _ x
 
-theorem Ty.up_nil (h : (Ty.tuple []).isStructureFree = true) (x : (Ty.tuple []).den0) : Ty.up (T := T) (.tuple []) h x = () := rfl
+theorem Ty.upAlts_inr (a : Alt Ty) (vs : List (Alt Ty)) (h : Ty.isStructureFreess T (a :: vs) = true)
+    (hvs : Ty.isStructureFreess T vs = true) (y : (Ty.semAltsWith Dsl.base T vs).1) :
+    Ty.upAlts (a :: vs) h (.inr y) = .inr (Ty.upAlts vs hvs y) := by
+  have ha : Ty.isStructureFrees T a.tys = true := by simp_all
+  unfold Ty.upAlts
+  exact cast_sumR (congrArg Sigma.fst (Ty.semsWith_isStructureFree Dsl.val_fresh a.tys ha)).symm _ _ y
 
-theorem Ty.up_list (t : Ty) (h : (Ty.list t).isStructureFree = true) (ht : t.isStructureFree = true) (xs : (Ty.list t).den0) :
+/-- A declared type's value, read with `Dsl.val`, is its variants' value read so. -/
+theorem Ty.up_adt (i : Nat) (args : List Ty) (h : (Ty.adt i args).isStructureFree T = true)
+    (x : (Ty.adt i args).den0 T) :
+    Ty.up (.adt i args) h x = Adt.ofAlts (Ty.upAlts (TypeDecl.altsAt T i args) (by simpa using h) (Adt.toAlts x)) := by
+  simp only [Ty.up, Ty.upAlts, Adt.ofAlts, Adt.toAlts, cast_cast]
+
+theorem Ty.up_nil (h : (Ty.tuple []).isStructureFree T = true) (x : (Ty.tuple []).den0 T) : Ty.up (T := T) (.tuple []) h x = () := rfl
+
+theorem Ty.up_list (t : Ty) (h : (Ty.list t).isStructureFree T = true) (ht : t.isStructureFree T = true) (xs : (Ty.list t).den0 T) :
     Ty.up (T := T) (.list t) h xs = xs.map (Ty.up t ht) := by
   unfold Ty.up; exact cast_list _ _ xs
 
-theorem Ty.up_bag (t : Ty) (h : (Ty.bag t).isStructureFree = true) (ht : t.isStructureFree = true) (xs : (Ty.bag t).den0) :
+theorem Ty.up_bag (t : Ty) (h : (Ty.bag t).isStructureFree T = true) (ht : t.isStructureFree T = true) (xs : (Ty.bag t).den0 T) :
     Ty.up (T := T) (.bag t) h xs = xs.map (Ty.up t ht) := by
   unfold Ty.up; exact cast_list _ _ xs
 
@@ -733,82 +745,80 @@ theorem cast_table_val (K K' V V' : Carrier) (hk : K = K') (hv : V = V') (e : (C
   subst hk; subst hv
   simp
 
-theorem Ty.up_table (k w : Ty) (h : (Ty.table k w).isStructureFree = true) (hk : k.isStructureFree = true) (hw : w.isStructureFree = true)
-    (x : (Ty.table k w).den0) : (Ty.up (T := T) (.table k w) h x).1 = x.1.map fun p => (Ty.up k hk p.1, Ty.up w hw p.2) := by
+theorem Ty.up_table (k w : Ty) (h : (Ty.table k w).isStructureFree T = true) (hk : k.isStructureFree T = true) (hw : w.isStructureFree T = true)
+    (x : (Ty.table k w).den0 T) : (Ty.up (T := T) (.table k w) h x).1 = x.1.map fun p => (Ty.up k hk p.1, Ty.up w hw p.2) := by
   unfold Ty.up
   exact cast_table_val _ _ _ _ (Ty.semWith_isStructureFree Dsl.val_fresh k hk).symm (Ty.semWith_isStructureFree Dsl.val_fresh w hw).symm _ x
 
-theorem Ty.deq_up (t : Ty) (h : t.isStructureFree = true) (a b : t.den0) :
-    (Ty.semWith (Dsl.val T) t).2 (Ty.up t h a) (Ty.up t h b) = (Ty.semWith Dsl.base t).2 a b := by
+theorem Ty.deq_up (t : Ty) (h : t.isStructureFree T = true) (a b : t.den0 T) :
+    (Ty.semWith (Dsl.val T) T t).2 (Ty.up t h a) (Ty.up t h b) = (Ty.semWith Dsl.base T t).2 a b := by
   unfold Ty.up; exact cast_sem _ _ (Ty.semWith_isStructureFree Dsl.val_fresh t h).symm a b
 
 def MachineV.table {d e : Ty} (m : MachineV T d e) : Ty := .table m.key m.state
 
-theorem Fun.args_isStructureFree {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) : (Ty.tuple ps).isStructureFree = true := by
+theorem Fun.args_isStructureFree {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) : (Ty.tuple ps).isStructureFree T = true := by
   have := f.ht
-  simp only [Ty.isStructureFree, Bool.and_eq_true] at this ⊢
-  exact this.1
+  simp at this
+  simp [this]
 
 section
 variable {d e : Ty}
 
-theorem MachineV.key_isStructureFree (m : MachineV T d e) : m.key.isStructureFree = true := by
+theorem MachineV.key_isStructureFree (m : MachineV T d e) : m.key.isStructureFree T = true := by
   have h := m.on.ht
-  simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
-  exact h.1.1.1.2.1
-theorem MachineV.state_isStructureFree (m : MachineV T d e) : m.state.isStructureFree = true := by
+  simp [Ty.machineContext] at h
+  simp [h]
+theorem MachineV.state_isStructureFree (m : MachineV T d e) : m.state.isStructureFree T = true := by
   have h := m.on.ht
-  simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
-  exact h.1.1.1.2.2.1
-theorem MachineV.data_isStructureFree (m : MachineV T d e) : d.isStructureFree = true := by
+  simp [Ty.machineContext] at h
+  simp [h]
+theorem MachineV.data_isStructureFree (m : MachineV T d e) : d.isStructureFree T = true := by
   have h := m.on.ht
-  simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
-  exact h.1.1.1.1
-theorem MachineV.table_isStructureFree (m : MachineV T d e) : m.table.isStructureFree = true := by
-  simp [MachineV.table, Ty.isStructureFree, m.key_isStructureFree, m.state_isStructureFree]
+  simp [Ty.machineContext] at h
+  simp [h]
+theorem MachineV.table_isStructureFree (m : MachineV T d e) : m.table.isStructureFree T = true := by
+  simp [MachineV.table, m.key_isStructureFree, m.state_isStructureFree]
 
-theorem MachineV.ctx_isStructureFree (m : MachineV T d e) : (Ty.machineContext d m.key m.state).isStructureFree = true := by
+theorem MachineV.ctx_isStructureFree (m : MachineV T d e) : (Ty.machineContext d m.key m.state).isStructureFree T = true := by
   have h := m.on.ht
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
-  exact h.1.1
+  simp at h
+  simp [h]
 
-theorem MachineV.timer_isStructureFree (m : MachineV T d e) : (Ty.option (Ty.timer m.state)).isStructureFree = true := by
-  simp [Ty.option, Ty.timer, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.state_isStructureFree]
+theorem MachineV.timer_isStructureFree (m : MachineV T d e) : (Ty.option (Ty.timer m.state)).isStructureFree T = true := by
+  simp [Ty.option, Ty.timer, m.state_isStructureFree]
 
-theorem MachineV.next_isStructureFree (m : MachineV T d e) : (Ty.next m.state).isStructureFree = true := by
-  simp [Ty.next, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.state_isStructureFree]
+theorem MachineV.next_isStructureFree (m : MachineV T d e) : (Ty.next m.state).isStructureFree T = true := by
+  simp [Ty.next, m.state_isStructureFree]
 
-theorem MachineV.event_isStructureFree (m : MachineV T d e) : e.isStructureFree = true := by
+theorem MachineV.event_isStructureFree (m : MachineV T d e) : e.isStructureFree T = true := by
   have h := m.on.ht
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
-  exact h.1.2.1
+  simp at h
+  simp [h]
 
-theorem MachineV.tctx_isStructureFree (m : MachineV T d e) : (Ty.timerContext d m.key m.state).isStructureFree = true := by
-  simp [Ty.timerContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]
+theorem MachineV.tctx_isStructureFree (m : MachineV T d e) : (Ty.timerContext d m.key m.state).isStructureFree T = true := by
+  simp [Ty.timerContext, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]
 
-theorem ServiceIn.data_isStructureFree {O N : Type} (v : ServiceIn T O N) : v.data.isStructureFree = true := by
+theorem ServiceIn.data_isStructureFree {O N : Type} (v : ServiceIn T O N) : v.data.isStructureFree T = true := by
   have h := v.apply.ht
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
-  exact h.2
-theorem ServiceIn.event_isStructureFree {O N : Type} (v : ServiceIn T O N) : v.event.isStructureFree = true := by
+  simp at h
+  simp [h]
+theorem ServiceIn.event_isStructureFree {O N : Type} (v : ServiceIn T O N) : v.event.isStructureFree T = true := by
   have h := v.apply.ht
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
-  exact h.1.2.1
+  simp at h
+  simp [h]
 theorem CommandEntry.payload_isStructureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) :
-    x.payload.isStructureFree = true := by
+    x.payload.isStructureFree T = true := by
   have h := x.decide.ht
   cases s <;>
-    simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.result, Ty.isStructureFree,
-      Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields]
-theorem QueryEntry.payload_isStructureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : q.payload.isStructureFree = true := by
+    simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.result]
+theorem QueryEntry.payload_isStructureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : q.payload.isStructureFree T = true := by
   have h := q.resolve.ht
   cases s <;>
-    simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree, Ty.isStructureFrees,
-      Ty.isStructureFreess, Ty.isStructureFreeFields]
-theorem SubscriptionV.event_isStructureFree {O : Type} {e : Ty} (x : SubscriptionV T O e) : x.event.isStructureFree = true := by
+    simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext]
+theorem SubscriptionV.event_isStructureFree {O : Type} {e : Ty} (x : SubscriptionV T O e) : x.event.isStructureFree T = true := by
   have h := x.wrap.ht
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
-  exact h.1.1
+  simp at h
+  simp [h]
 
 end
 

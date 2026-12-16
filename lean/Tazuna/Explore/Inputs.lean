@@ -39,8 +39,22 @@ def pairsOf {α β : Type} (vs : List β) : List α → List (List (α × β))
   | [] => [[]]
   | k :: ks => vs.flatMap fun x => (pairsOf vs ks).map ((k, x) :: ·)
 
-mutual
-def cands (d : Domain) (p : Place) : (t : Ty) → List t.den0
+variable {T : List TypeDecl}
+
+/-- Every tuple whose `k`-th value (counting from `k0`) is one of `f t _ k`, in order (the first value varies slowest). -/
+def tupleChoices {D : Dsl → List Ty → Carrier} : (ts : List Ty) →
+    ((t : Ty) → t ∈ ts → Nat → List (Ty.semWith D T t).1) → (k0 : Nat) → List (Ty.semsWith D T ts).1
+  | [], _, _ => [()]
+  | _ :: ts, f, k => (f _ List.mem_cons_self k).flatMap fun x =>
+    (tupleChoices ts (fun t' h => f t' (List.mem_cons_of_mem _ h)) (k + 1)).map (x, ·)
+
+/-- Every value of the variants `vs` whose fields are one of `f v`, variant by variant. -/
+def altChoices {D : Dsl → List Ty → Carrier} : (vs : List (Alt Ty)) →
+    ((v : Fin vs.length) → List (Ty.semsWith D T (vs.get v).tys).1) → List (Ty.semAltsWith D T vs).1
+  | [], _ => []
+  | _ :: vs, f => (f ⟨0, by simp⟩).map (.inl ∘ Fields.ofDens) ++ (altChoices vs fun v => f v.succ).map .inr
+
+def cands (d : Domain) (p : Place) : (t : Ty) → List (t.den0 T)
   | .int | .span => d.ints p
   | .str => d.strs p
   | .bool => [true, false]
@@ -53,19 +67,11 @@ def cands (d : Domain) (p : Place) : (t : Ty) → List t.den0
     let vs := cands d p v
     (picks true (cands d p k) d.items).flatMap fun ks =>
       (pairsOf vs ks).filterMap fun xs =>
-        if h : KeysUnique (Ty.semWith Dsl.base k).2 xs then some ⟨xs, h⟩ else none
-  | .tuple ts => candss d p none 0 ts
-  | .adt i _ vs => candAlts d p i vs
+        if h : KeysUnique (Ty.semWith Dsl.base T k).2 xs then some ⟨xs, h⟩ else none
+  | .tuple ts => tupleChoices ts (fun t _ k => cands d (p.item none k) t) 0
+  | .adt i args => (altChoices (TypeDecl.altsAt T i args) fun _ =>
+      tupleChoices _ (fun t _ k => cands d (p.item (some i) k) t) 0).map Adt.ofAlts
   | .fn .. | .param _ | .dsl .. => []
-def candss (d : Domain) (p : Place) (decl : Option Nat) (k : Nat) : (ts : List Ty) → List (Ty.semsWith Dsl.base ts).1
-  | [] => [()]
-  | t :: ts => (cands d (p.item decl k) t).flatMap fun x => (candss d p decl (k + 1) ts).map (x, ·)
-def candAlts (d : Domain) (p : Place) (i : Nat) : (vs : List (Alt Ty)) → List (Ty.semAltsWith Dsl.base vs).1
-  | [] => []
-  | ⟨_, fs⟩ :: vs => (candFields d p (some i) 0 fs).map .inl ++ (candAlts d p i vs).map .inr
-def candFields (d : Domain) (p : Place) (decl : Option Nat) (k : Nat) : (ts : List (Field Ty)) → List (Ty.semFieldsWith Dsl.base ts).1
-  | [] => [()]
-  | ⟨_, t⟩ :: ts => (cands d (p.item decl k) t).flatMap fun x => (candFields d p decl (k + 1) ts).map (x, ·)
-end
+termination_by t => t.size T
 
 end Tazuna.Explore

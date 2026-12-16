@@ -8,7 +8,7 @@ namespace Tazuna.Ir.RunExamples
 open StepExamples
 
 def noDeadline : Fun T (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
-  .closed (.lam (.ctor (vs := [⟨"Some", [⟨none, .point .ms⟩]⟩, ⟨"None", []⟩]) ⟨1, by simp⟩ .nil default))
+  .closed (.lam (.ctor ⟨1, by simp⟩ .nil default))
 
 def deadline (a b : Int) : DeadlineV T Nat .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.int a) default)),
@@ -20,7 +20,7 @@ def deadlineNext : DeadlineV T Nat .int .int :=
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1) default) default)), within := 10,
     at_ := noDeadline, place := default }
 
-def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
+def at_ (t : Int) (evs : List Int) : Moment T .int := ⟨t, evs⟩
 
 #guard !(deadline 1 2).violated [at_ 0 [2, 1], at_ 50 []]
 #guard !(deadline 1 2).violated [at_ 0 [1], at_ 10 []]

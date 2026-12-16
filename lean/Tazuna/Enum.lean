@@ -42,7 +42,7 @@ elab "ctor_names " t:ident : command => do
     elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `ctorName)) {ix : _} : $(mkIdent (`_root_ ++ n)) ix → String $alts:matchAlt*))
   else throwError "{n} has more than one index"
 
-/-- `ctor_tags T` defines, for an inductive type `T` with no index, the enumeration `T.Tag` of its constructors, by the
+/-- `ctor_tags T` defines, for an inductive type `T` with no index (its parameters implicit in `T.tag`), the enumeration `T.Tag` of its constructors, by the
 same names, with `enum_table`'s `T.Tag.all` (but no `mem_all`) and `T.Tag.name`, and `T.tag`, a value's constructor. A match on `T.Tag`
 names every constructor once, so a table keyed by it misses none and names none `T` lacks. -/
 elab "ctor_tags " t:ident : command => do
@@ -57,4 +57,7 @@ elab "ctor_tags " t:ident : command => do
   let alts ← i.ctors.toArray.mapM fun c =>
     `(Lean.Parser.Term.matchAltExpr| | $(mkIdent (`_root_ ++ c)):ident .. =>
       $(mkIdent (`_root_ ++ n ++ `Tag ++ Name.mkSimple c.getString!)):ident)
-  elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `tag)) : $(mkIdent (`_root_ ++ n)) → $tag $alts:matchAlt*))
+  let ps := (List.range i.numParams).toArray.map fun k => mkIdent (Name.mkSimple s!"p{k}")
+  let bs ← ps.mapM fun p => `(Lean.Parser.Term.bracketedBinderF| {$p:ident})
+  elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `tag)) $bs:bracketedBinder* : $(mkIdent (`_root_ ++ n)) $ps* → $tag
+    $alts:matchAlt*))

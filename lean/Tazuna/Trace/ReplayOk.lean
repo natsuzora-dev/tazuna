@@ -9,114 +9,41 @@ variable {T : List Ir.TypeDecl}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-section Trees
-variable (name : IdV → Option String) (β : Key → Name) (hβ : ∀ i s, name i = some s → β (.id i) = .id s)
-include hβ
+section TreeParts
+variable {β : Key → Name}
 
--- One mutual block proves the theorems together, so each sees the naming hypothesis only some of them use.
-set_option linter.unusedSectionVars false
-
-mutual
-theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc name t x = some w →
-    ∃ te tl, valTree t x = some te ∧ wireTree t w = some tl ∧ Tree.Same (te.map β) tl
-  | .int, x, w, h | .span, x, w, h => by
-    simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
-  | .str, x, w, h | .bool, x, w, h => by
-    simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
-  | .point _, x, w, h => by
-    simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
-  | .id, .fresh a b, w, h => by
-    simp only [enc, Option.map_eq_some_iff] at h
-    obtain ⟨s, hs, rfl⟩ := h
-    refine ⟨_, _, rfl, rfl, ?_⟩
-    show Tree.Same (.leaf (β (.id (.fresh a b)))) (.leaf (.id s))
-    rw [hβ _ s hs]; rfl
-  | .id, .named n, w, h => by
-    simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
-  | .list t, xs, w, h => by
-    simp only [enc, Option.map_eq_some_iff] at h
-    obtain ⟨ws, hws, rfl⟩ := h
-    obtain ⟨tes, tls, h1, h2, h3⟩ := mapM_two (S := fun (a : Tree Key) (c : Tree Name) => Tree.Same (a.map β) c) (enc_tree t) xs ws hws
-    refine ⟨.seq tes, .seq tls, by simp [valTree, h1], by simp [wireTree, h2], ?_⟩
-    simp only [Tree.map, Tree.maps_eq]
-    exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
-  | .bag t, xs, w, h => by
-    simp only [enc, Option.map_eq_some_iff] at h
-    obtain ⟨ws, hws, rfl⟩ := h
-    obtain ⟨tes, tls, h1, h2, h3⟩ := mapM_two (S := fun (a : Tree Key) (c : Tree Name) => Tree.Same (a.map β) c) (enc_tree t) _ ws hws
-    obtain ⟨tes', h1', hp⟩ := mapM_perm (List.mergeSort_perm xs _) h1
-    refine ⟨.bag tes', .bag tls, by simp [valTree, h1'], by simp [wireTree, h2], ?_⟩
-    simp only [Tree.map, Tree.maps_eq]
-    exact Tree.same_bag.2 ((Multi.of_forall2 (forall2_map_left_iff.2 h3)).perm_left (hp.map _))
-  | .tuple ts, x, w, h => by
-    simp only [enc, Option.map_eq_some_iff] at h
-    obtain ⟨ws, hws, rfl⟩ := h
-    obtain ⟨tes, tls, h1, h2, h3⟩ := encs_trees ts x ws hws
-    refine ⟨.seq tes, .seq tls, by simp [valTree, h1], by simp [wireTree, h2], ?_⟩
-    simp only [Tree.map, Tree.maps_eq]
-    exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
-  | .adt i a vs, x, w, h => by
-    by_cases hi : i = PreludeTy.nil.index
-    · subst hi
-      have hw : enc name (.adt PreludeTy.nil.index _ vs) x = encNil vs x := rfl
-      rw [hw] at h
-      obtain rfl := encNil_null h
-      refine ⟨.atom (.atom "nil"), .atom (.atom "nil"), by simp [valTree, h, litTree], by simp [wireTree, decNil_encNil vs x _ h, litTree], rfl⟩
-    rw [enc_adt name hi] at h
-    split at h
-    case isFalse => cases h
-    case isTrue hnd =>
-    obtain ⟨kvs, tag, hv, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd x w h
-    refine ⟨te, tl, ?_, ?_, h3⟩
-    · rw [valTree_adt hi]
-      simp only [hnd, ↓reduceIte, h1]
-    · rw [wireTree_adt hi]
-      simp only [hnd, ↓reduceIte, hv, Option.bind_some, h2]
-  | .table k v, x, w, h => by
-    rw [enc, Option.map_eq_some_iff] at h
-    obtain ⟨ws, hws, rfl⟩ := h
-    obtain ⟨tes, tls, h1, h2, h3⟩ := mapM_two (S := fun (a : Tree Key) (c : Tree Name) => Tree.Same (a.map β) c)
-      (g := fun (e : k.den0 × v.den0) => do pure (Tree.seq [← valTree k e.1, ← valTree v e.2]))
-      (k := fun (w : Wire) => match w with
-        | .arr [a, b] => do pure (Tree.seq [← wireTree k a, ← wireTree v b])
-        | _ => none) (by
-      intro ⟨a, b⟩ w hw
-      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hw
-      obtain ⟨wa, ha, wb, hb, rfl⟩ := hw
-      obtain ⟨ta, la, ha1, ha2, ha3⟩ := enc_tree k a wa ha
-      obtain ⟨tb, lb, hb1, hb2, hb3⟩ := enc_tree v b wb hb
-      refine ⟨.seq [ta, tb], .seq [la, lb], by simp [ha1, hb1], by simp [ha2, hb2], ?_⟩
-      simp only [Tree.map, Tree.maps_eq]
-      exact Tree.same_seq.2 ⟨ha3, hb3, trivial⟩) _ ws hws
-    obtain ⟨tes', h1', hp⟩ := mapM_perm (List.mergeSort_perm x.1 _) h1
-    refine ⟨.bag tes', .bag tls, ?_, by simp only [wireTree]; erw [h2]; rfl, ?_⟩
-    · show (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map Tree.bag = _
-      rw [h1']; rfl
-    · simp only [Tree.map, Tree.maps_eq]
-      exact Tree.same_bag.2 ((Multi.of_forall2 (forall2_map_left_iff.2 h3)).perm_left (hp.map _))
-  | .fn .., _, _, h | .param _, _, _, h | .dsl .., _, _, h => by simp [enc] at h
-theorem encs_trees : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
-    encs name ts x = some ws → ∃ tes tls, valTrees ts x = some tes ∧ wireTrees ts ws = some tls ∧
+/-- `encsBy` writes what both tree readers read, given it value by value. -/
+theorem encsBy_trees : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → t.den0 T → Option Wire} →
+    {g : (t : Ty) → t ∈ ts → t.den0 T → Option (Tree Key)} → {k : (t : Ty) → t ∈ ts → Wire → Option (Tree Name)} →
+    (∀ t m x w, f t m x = some w → ∃ te tl, g t m x = some te ∧ k t m w = some tl ∧ Tree.Same (te.map β) tl) →
+    (x : (Ty.semsWith Dsl.base T ts).1) → (ws : List Wire) → encsBy ts x f = some ws →
+    ∃ tes tls, encsBy ts x g = some tes ∧ wireTreesBy ts ws k = some tls ∧
       Forall2 (fun a c => Tree.Same (a.map β) c) tes tls
-  | [], (), ws, h => by simp only [encs, Option.some.injEq] at h; subst h; exact ⟨[], [], rfl, rfl, trivial⟩
-  | t :: ts, (x, xs), ws, h => by
-    simp only [encs, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+  | [], _, _, _, _, (), ws, h => by
+    simp only [encsBy, Option.some.injEq] at h; subst h; exact ⟨[], [], rfl, rfl, trivial⟩
+  | _ :: _, _, _, _, hf, (x, xs), ws, h => by
+    simp only [encsBy, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨w, hw, ws', hws', rfl⟩ := h
-    obtain ⟨te, tl, h1, h2, h3⟩ := enc_tree t x w hw
-    obtain ⟨tes, tls, h4, h5, h6⟩ := encs_trees ts xs ws' hws'
-    exact ⟨te :: tes, tl :: tls, by simp [valTrees, h1, h4], by simp [wireTrees, h2, h5], h3, h6⟩
-theorem fields_trees : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) → (ws : List Wire) →
-    encFields name fs x = some ws → ∀ (keys : List String) (kvs : List (String × Wire)),
-    keys.length = ws.length → (∀ k w, (k, w) ∈ keys.zip ws → kvs.lookup k = some w) →
-    ∃ tes tls, valFieldTrees fs x = some tes ∧ wireFields kvs fs keys = some tls ∧
+    obtain ⟨te, tl, h1, h2, h3⟩ := hf _ List.mem_cons_self x w hw
+    obtain ⟨tes, tls, h4, h5, h6⟩ := encsBy_trees (fun t' m => hf t' (List.mem_cons_of_mem _ m)) xs ws' hws'
+    exact ⟨te :: tes, tl :: tls, by simp [encsBy, h1, h4], by simp [wireTreesBy, h2, h5], h3, h6⟩
+
+/-- `encsBy_trees` for values read from an object by keys. -/
+theorem encsBy_fieldTrees : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → t.den0 T → Option Wire} →
+    {g : (t : Ty) → t ∈ ts → t.den0 T → Option (Tree Key)} → {k : (t : Ty) → t ∈ ts → Wire → Option (Tree Name)} →
+    (∀ t m x w, f t m x = some w → ∃ te tl, g t m x = some te ∧ k t m w = some tl ∧ Tree.Same (te.map β) tl) →
+    (x : (Ty.semsWith Dsl.base T ts).1) → (ws : List Wire) → encsBy ts x f = some ws →
+    ∀ (keys : List String) (kvs : List (String × Wire)), keys.length = ws.length →
+    (∀ k w, (k, w) ∈ keys.zip ws → kvs.lookup k = some w) →
+    ∃ tes tls, encsBy ts x g = some tes ∧ wireFieldsBy kvs ts keys k = some tls ∧
       Forall2 (fun a c => Tree.Same (a.map β) c) tes tls
-  | [], (), ws, h, keys, kvs, hlen, _ => by
-    simp only [encFields, Option.some.injEq] at h; subst h
+  | [], _, _, _, _, (), ws, h, keys, kvs, hlen, _ => by
+    simp only [encsBy, Option.some.injEq] at h; subst h
     cases keys with
     | nil => exact ⟨[], [], rfl, rfl, trivial⟩
     | cons _ _ => simp at hlen
-  | ⟨_, f⟩ :: fs, (x, xs), ws, h, keys, kvs, hlen, hkv => by
-    simp only [encFields, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+  | _ :: _, _, _, _, hf, (x, xs), ws, h, keys, kvs, hlen, hkv => by
+    simp only [encsBy, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨w, hw, ws', hws', rfl⟩ := h
     cases keys with
     | nil => simp at hlen
@@ -124,52 +51,158 @@ theorem fields_trees : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.bas
       simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
       have hhead := hkv key w (by simp)
       have hrest : ∀ k w, (k, w) ∈ keys.zip ws' → kvs.lookup k = some w := fun k w hm => hkv k w (by simp [hm])
-      obtain ⟨te, tl, h1, h2, h3⟩ := enc_tree f x w hw
-      obtain ⟨tes, tls, h4, h5, h6⟩ := fields_trees fs xs ws' hws' keys kvs hlen hrest
-      exact ⟨te :: tes, tl :: tls, by simp [valFieldTrees, h1, h4], by simp [wireFields, hhead, h2, h5], h3, h6⟩
-theorem encAlts_trees : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (w : Wire) → encAlts name vs x = some w →
-    ∃ kvs tag, variantOf? w = some (tag, kvs) ∧
-      ∃ te tl, valAlts vs x = some te ∧ wireAlts kvs tag vs = some tl ∧ Tree.Same (te.map β) tl
-  | [], _, x, _, _ => nomatch x
-  | ⟨n, fs⟩ :: _, _, .inl x, w, h => by
+      obtain ⟨te, tl, h1, h2, h3⟩ := hf _ List.mem_cons_self x w hw
+      obtain ⟨tes, tls, h4, h5, h6⟩ :=
+        encsBy_fieldTrees (fun t' m => hf t' (List.mem_cons_of_mem _ m)) xs ws' hws' keys kvs hlen hrest
+      exact ⟨te :: tes, tl :: tls, by simp [encsBy, h1, h4], by simp [wireFieldsBy, hhead, h2, h5], h3, h6⟩
+
+end TreeParts
+
+/-- `wireAlts` finds the variant a value of variants is of, by its name, and reads its fields as `G` does. -/
+theorem wireAlts_view (kvs : List (String × Wire)) : {vs : List (Alt Ty)} → (vs.map (·.name)).Nodup →
+    (x : (Ty.semAltsWith Dsl.base T vs).1) → {G : (v : Fin vs.length) → List String → Option (List (Tree Name))} →
+    {keys : List String} → (vs.get (Alts.view x).1).keys? = some keys → kvs.length = keys.length →
+    {ts : List (Tree Name)} → G (Alts.view x).1 keys = some ts →
+    wireAlts kvs (vs.get (Alts.view x).1).name vs G = some (.seq (.atom (.bin (vs.get (Alts.view x).1).name) :: ts))
+  | [], _, x, _, _, _, _, _, _ => nomatch x
+  | ⟨n, fs⟩ :: _, _, .inl _, G, keys, hk, hlen, ts, hz => by
+    have hk' : Alt.keys? ⟨n, fs⟩ = some keys := hk
+    have hz' : G ⟨0, by simp⟩ keys = some ts := hz
+    show wireAlts kvs n (⟨n, fs⟩ :: _) G = some (.seq (.atom (.bin n) :: ts))
+    have hz'' : G 0 keys = some ts := hz
+    rw [wireAlts, ite_eq_left rfl, hk']
+    simp [hlen, hz'']
+  | ⟨n, fs⟩ :: vs, hnd, .inr y, G, keys, hk, hlen, ts, hz => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    have ih := wireAlts_view kvs hnd.2 y (G := fun v => G v.succ) hk hlen hz
+    have hmem : (vs.get (Alts.view y).1).name ∈ vs.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
+    have hne : n ≠ ((⟨n, fs⟩ :: vs).get (Alts.view y).1.succ).name := by
+      intro e; apply hnd.1; show n ∈ _; rw [e]; exact hmem
+    simp only [Alts.view, wireAlts, hne, ↓reduceIte]
+    exact ih
+
+section Trees
+variable (name : IdV → Option String) (β : Key → Name) (hβ : ∀ i s, name i = some s → β (.id i) = .id s)
+include hβ
+
+theorem enc_tree : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name t x = some w →
+    ∃ te tl, valTree t x = some te ∧ wireTree (T := T) t w = some tl ∧ Tree.Same (te.map β) tl
+  | .int, x, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    exact ⟨_, .atom (.int x), valTree_int x, by rw [wireTree.eq_def], rfl⟩
+  | .span, x, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    exact ⟨_, .atom (.int x), valTree_span x, by rw [wireTree.eq_def], rfl⟩
+  | .str, x, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    exact ⟨_, .atom (.bin x.1), valTree_str x, by rw [wireTree.eq_def], rfl⟩
+  | .bool, x, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    refine ⟨.atom (.atom (if (show Bool from x) then "true" else "false")),
+      .atom (.atom (if (show Bool from x) then "true" else "false")),
+      by rw [valTree_bool]; rfl, by rw [wireTree.eq_def]; rfl, rfl⟩
+  | .point _, x, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    exact ⟨_, .atom (.int x), valTree_point _ x, by rw [wireTree.eq_def], rfl⟩
+  | .id, .fresh a b, w, h => by
+    simp only [enc, Option.map_eq_some_iff] at h
+    obtain ⟨s, hs, rfl⟩ := h
+    refine ⟨.leaf (.id (.fresh a b)), .leaf (.id s), valTree_id (T := T) (.fresh a b), by rw [wireTree.eq_def]; rfl, ?_⟩
+    show Tree.Same (.leaf (β (.id (.fresh a b)))) (.leaf (.id s))
+    rw [hβ _ s hs]; rfl
+  | .id, .named n, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    exact ⟨.atom (.bin n.1), .atom (.bin n.1), valTree_id (T := T) (.named n), by rw [wireTree.eq_def], rfl⟩
+  | .list t, xs, w, h => by
+    simp only [enc, Option.map_eq_some_iff] at h
+    obtain ⟨ws, hws, rfl⟩ := h
+    obtain ⟨tes, tls, h1, h2, h3⟩ := mapM_two (S := fun (a : Tree Key) (c : Tree Name) => Tree.Same (a.map β) c) (enc_tree t) xs ws hws
+    refine ⟨.seq tes, .seq tls, by rw [valTree]; simp [h1], by rw [wireTree.eq_def]; simp [h2], ?_⟩
+    simp only [Tree.map, Tree.maps_eq]
+    exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
+  | .bag t, xs, w, h => by
+    simp only [enc, Option.map_eq_some_iff] at h
+    obtain ⟨ws, hws, rfl⟩ := h
+    obtain ⟨tes, tls, h1, h2, h3⟩ := mapM_two (S := fun (a : Tree Key) (c : Tree Name) => Tree.Same (a.map β) c) (enc_tree t) _ ws hws
+    obtain ⟨tes', h1', hp⟩ := mapM_perm (List.mergeSort_perm xs _) h1
+    refine ⟨.bag tes', .bag tls, by rw [valTree]; simp [h1'], by rw [wireTree.eq_def]; simp [h2], ?_⟩
+    simp only [Tree.map, Tree.maps_eq]
+    exact Tree.same_bag.2 ((Multi.of_forall2 (forall2_map_left_iff.2 h3)).perm_left (hp.map _))
+  | .tuple ts, x, w, h => by
+    rw [enc_tuple, Option.map_eq_some_iff] at h
+    obtain ⟨ws, hws, rfl⟩ := h
+    obtain ⟨tes, tls, h1, h2, h3⟩ := encsBy_trees (fun t m y w hw => enc_tree t y w hw) x ws hws
+    refine ⟨.seq tes, .seq tls, by rw [valTree_tuple]; exact congrArg (Option.map _) h1,
+      by rw [wireTree_tuple]; exact congrArg (Option.map _) h2, ?_⟩
+    simp only [Tree.map, Tree.maps_eq]
+    exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
+  | .adt i a, x, w, h => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi
+      rw [enc_nil] at h
+      obtain rfl := encNil_null h
+      refine ⟨.atom (.atom "nil"), .atom (.atom "nil"), ?_, ?_, rfl⟩
+      · rw [valTree_nil, h]; rfl
+      · rw [wireTree_nil, decNil_encNil _ _ _ h]; rfl
+    rw [enc_adt name hi] at h
+    split at h
+    case isFalse => cases h
+    case isTrue hnd =>
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨keys, hk, ws, hws, rfl⟩ := h
     have hlen : keys.length = ws.length := by
-      rw [(Alt.keys?_eq.1 hk).2.1, encFields_length name fs x ws hws]
-    refine ⟨_, n, rfl, ?_⟩
-    obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen (keys_lookup hk ws hlen)
-    refine ⟨.seq (.atom (.bin n) :: tes), .seq (.atom (.bin n) :: tls), ?_, ?_, ?_⟩
-    · simp [valAlts, hk, h1]
-    · simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind, hk, Option.bind_some, length_sortKeys, List.length_zip, hlen,
-        Nat.min_self]
-      simp [h2]
+      rw [(Alt.keys?_eq.1 hk).2.1, encsBy_length _ ws hws, Alt.tys, List.length_map]
+    obtain ⟨tes, tls, h1, h2, h3⟩ := encsBy_fieldTrees (g := fun t _ z => valTree t z)
+      (k := fun t _ w => wireTree (T := T) t w) (fun t m z w hw => enc_tree t z w hw) _ ws hws keys _ hlen
+      (keys_lookup hk ws hlen)
+    have hlen' : (sortKeys (keys.zip ws)).length = keys.length := by simp [sortKeys, hlen]
+    refine ⟨.seq (.atom (.bin ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).name) :: tes),
+      .seq (.atom (.bin ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).name) :: tls), ?_, ?_, ?_⟩
+    · rw [valTree_adt hi]
+      simp only [hnd, ↓reduceIte, valAlts, hk, Option.bind_eq_bind, Option.bind_some]
+      rw [show valTrees _ _ = some tes from h1]; rfl
+    · rw [wireTree_adt hi]
+      simp only [hnd, ↓reduceIte, variantOf?, Option.bind_some]
+      exact wireAlts_view _ hnd (Adt.toAlts x) hk hlen' h2
     · simp only [Tree.map, Tree.maps_eq, List.map_cons]
       exact Tree.same_seq.2 ⟨rfl, forall2_map_left_iff.2 h3⟩
-  | ⟨n, fs⟩ :: vs, hnd, .inr y, w, h => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    simp only [encAlts] at h
-    obtain ⟨kvs, tag, hv, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd.2 y w h
-    refine ⟨kvs, tag, hv, te, tl, by simpa [valAlts] using h1, ?_, h3⟩
-    obtain ⟨a, ha, ts, rfl⟩ := valAlts_head vs y te h1
-    obtain ⟨ts', rfl⟩ := wireAlts_head kvs tag vs tl h2
-    have hne : n ≠ tag := fun e => hnd.1 (List.mem_map.2 ⟨a, ha, (head_name h3).trans e.symm⟩)
-    simp only [wireAlts, hne, ↓reduceIte, h2]
-end
+  | .table k v, x, w, h => by
+    rw [enc, Option.map_eq_some_iff] at h
+    obtain ⟨ws, hws, rfl⟩ := h
+    obtain ⟨tes, tls, h1, h2, h3⟩ := mapM_two (S := fun (a : Tree Key) (c : Tree Name) => Tree.Same (a.map β) c)
+      (g := fun (e : k.den0 T × v.den0 T) => do pure (Tree.seq [← valTree k e.1, ← valTree v e.2]))
+      (k := fun (w : Wire) => (pairOf (wireTree (T := T) k) (wireTree (T := T) v) w).map fun (a, b) => Tree.seq [a, b])
+      (by
+      intro ⟨a, b⟩ w hw
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hw
+      obtain ⟨wa, ha, wb, hb, rfl⟩ := hw
+      obtain ⟨ta, la, ha1, ha2, ha3⟩ := enc_tree k a wa ha
+      obtain ⟨tb, lb, hb1, hb2, hb3⟩ := enc_tree v b wb hb
+      refine ⟨.seq [ta, tb], .seq [la, lb], by simp [ha1, hb1], by simp [pairOf, ha2, hb2], ?_⟩
+      simp only [Tree.map, Tree.maps_eq]
+      exact Tree.same_seq.2 ⟨ha3, hb3, trivial⟩) _ ws hws
+    obtain ⟨tes', h1', hp⟩ := mapM_perm (List.mergeSort_perm x.1 _) h1
+    refine ⟨.bag tes', .bag tls, ?_, ?_, ?_⟩
+    · rw [valTree_table, h1']; rfl
+    · rw [wireTree.eq_def]; simp only [h2, Option.map_some]
+    · simp only [Tree.map, Tree.maps_eq]
+      exact Tree.same_bag.2 ((Multi.of_forall2 (forall2_map_left_iff.2 h3)).perm_left (hp.map _))
+  | .fn .., _, _, h | .param _, _, _, h | .dsl .., _, _, h => by simp [enc] at h
+termination_by t => t.size T
 
 end Trees
 
 section Same
 
 
-theorem encNil_ids {vs : List (Alt Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w : Wire}
-    (h : encNil vs x = some w) : idsOfAlts vs x = [] := by
-  match vs, x with
-  | [], x => exact nomatch x
-  | ⟨_, []⟩ :: _, .inl () => rfl
-  | ⟨_, _ :: _⟩ :: _, .inl _ => have h : none = some w := h; cases h
-  | ⟨_, fs⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
-
+theorem encNil_ids {vs : List (Alt Ty)} {x : (Ty.semAltsWith Dsl.base T vs).1} {w : Wire}
+    (h : encNil vs x = some w) {γ : Type} (f : (t : Ty) → t ∈ (vs.get (Alts.view x).1).tys → t.den0 T → γ) :
+    Dens.mapMem _ (Alts.view x).2 f = [] := by
+  match vs, x, h, f with
+  | [], x, _, _ => exact nomatch x
+  | ⟨_, []⟩ :: _, .inl (), _, _ => rfl
+  | ⟨_, _ :: _⟩ :: _, .inl _, h, _ => have h : none = some w := h; cases h
+  | ⟨_, fs⟩ :: _, .inr _, h, _ => cases fs <;> (have h : none = some w := h; cases h)
 
 theorem freshKeys_append (a b : List IdV) : freshKeys (a ++ b) = freshKeys a ++ freshKeys b := List.filterMap_append
 
@@ -193,89 +226,86 @@ theorem perm_flatMap_forall2 {α : Type} {f : α → List IdV} {r : α → Tree 
     exact (hr x te h).append (perm_flatMap_forall2 hr hs)
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-mutual
-theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTree t x = some te →
+/-- The leaves of a tuple's trees are the fresh ids of its values, given it value by value. -/
+theorem encsBy_leaves : {ts : List Ty} → {g : (t : Ty) → t ∈ ts → t.den0 T → Option (Tree Key)} →
+    {e : (t : Ty) → t ∈ ts → t.den0 T → List IdV} →
+    (∀ t m y te, g t m y = some te → te.leaves.Perm (freshKeys (e t m y))) →
+    (x : (Ty.semsWith Dsl.base T ts).1) → (tes : List (Tree Key)) → encsBy ts x g = some tes →
+    (Tree.leavess tes).Perm (freshKeys (Dens.mapMem ts x e).flatten)
+  | [], _, _, _, (), tes, hx => by
+    simp only [encsBy, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, Dens.mapMem, freshKeys]
+  | _ :: _, _, _, hg, (x, xs), tes, hx => by
+    simp only [encsBy, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+    obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
+    simp only [Tree.leavess, Dens.mapMem, List.flatten_cons, freshKeys_append]
+    exact (hg _ _ x te h1).append (encsBy_leaves (fun t' m => hg t' (List.mem_cons_of_mem _ m)) xs tes0 h2)
+
+theorem valTree_leaves : (t : Ty) → (x : t.den0 T) → (te : Tree Key) → valTree t x = some te →
     te.leaves.Perm (freshKeys (idsOf t x))
-  | .int, _, te, hx | .str, _, te, hx | .point _, _, te, hx | .span, _, te, hx => by
-    simp only [valTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
-  | .bool, _, te, hx => by
-    simp only [valTree, litTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
+  | .int, x, te, hx => by
+    rw [valTree_int, Option.some.injEq] at hx; subst hx; rw [idsOf.eq_def]; simp [Tree.leaves, freshKeys]
+  | .span, x, te, hx => by
+    rw [valTree_span, Option.some.injEq] at hx; subst hx; rw [idsOf.eq_def]; simp [Tree.leaves, freshKeys]
+  | .point _, x, te, hx => by
+    rw [valTree_point, Option.some.injEq] at hx; subst hx; rw [idsOf.eq_def]; simp [Tree.leaves, freshKeys]
+  | .str, x, te, hx => by
+    rw [valTree_str, Option.some.injEq] at hx; subst hx; rw [idsOf.eq_def]; simp [Tree.leaves, freshKeys]
+  | .bool, x, te, hx => by
+    rw [valTree_bool] at hx; simp only [litTree, Option.some.injEq] at hx; subst hx; rw [idsOf.eq_def]
+    simp [Tree.leaves, freshKeys]
   | .id, .fresh a b, te, hx => by
-    simp only [valTree, Option.some.injEq] at hx; subst hx; exact .refl _
-  | .id, .named _, te, hx => by
-    simp only [valTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
+    rw [valTree_id (T := T) (.fresh a b), Option.some.injEq] at hx; subst hx; erw [idsOf_id]; exact .refl _
+  | .id, .named n, te, hx => by
+    rw [valTree_id (T := T) (.named n), Option.some.injEq] at hx; subst hx; erw [idsOf_id]; exact .refl _
   | .list t, xs, te, hx => by
-    simp only [valTree, Option.map_eq_some_iff] at hx
+    rw [valTree] at hx
+    simp only [Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
-    simp only [Tree.leaves, idsOf]
+    rw [idsOf]; simp only [Tree.leaves]
     exact perm_flatMap_forall2 (fun a te h => valTree_leaves t a te h) (mapM_forall2 htes)
   | .bag t, xs, te, hx => by
-    simp only [valTree, Option.map_eq_some_iff] at hx
+    rw [valTree] at hx
+    simp only [Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
-    simp only [Tree.leaves, idsOf]
+    rw [idsOf]; simp only [Tree.leaves]
     exact (perm_flatMap_forall2 (fun a te h => valTree_leaves t a te h) (mapM_forall2 htes)).trans
       (((List.mergeSort_perm xs _).symm.flatMap_right _).filterMap _)
   | .tuple ts, x, te, hx => by
-    simp only [valTree, Option.map_eq_some_iff] at hx
+    rw [valTree_tuple, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
-    simp only [Tree.leaves, idsOf]
-    exact valTrees_leaves ts x tes htes
-  | .adt i a vs, x, te, hx => by
+    rw [idsOf]; simp only [Tree.leaves]
+    exact encsBy_leaves (fun t m y te h => valTree_leaves t y te h) x tes htes
+  | .adt i a, x, te, hx => by
     by_cases hi : i = PreludeTy.nil.index
     · subst hi
-      have e : valTree (.adt PreludeTy.nil.index _ vs) x = (encNil vs x).bind litTree := rfl
-      rw [e, Option.bind_eq_some_iff] at hx
+      rw [valTree_nil, Option.bind_eq_some_iff] at hx
       obtain ⟨w, hw, hl⟩ := hx
       obtain rfl := encNil_null hw
       simp only [litTree, Option.some.injEq] at hl
       subst hl
-      simp [Tree.leaves, idsOf, encNil_ids hw, freshKeys]
+      rw [idsOf]; rw [encNil_ids hw]
+      simp [Tree.leaves, freshKeys]
     rw [valTree_adt hi] at hx
     split at hx
-    · simp only [idsOf]
-      exact valAlts_leaves vs x te hx
+    · simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+      obtain ⟨-, -, ts, hts, rfl⟩ := hx
+      rw [idsOf]
+      simp only [Tree.leaves, Tree.leavess, List.nil_append]
+      exact encsBy_leaves (fun t m y te h => valTree_leaves t y te h) _ ts hts
     · cases hx
   | .table k v, x, te, hx => by
-    simp only [valTree, Option.map_eq_some_iff] at hx
+    rw [valTree_table, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
-    simp only [Tree.leaves, idsOf]
-    refine (perm_flatMap_forall2 (f := fun (e : k.den0 × v.den0) => idsOf k e.1 ++ idsOf v e.2)
+    rw [idsOf]; simp only [Tree.leaves]
+    refine (perm_flatMap_forall2 (f := fun (e : k.den0 T × v.den0 T) => idsOf k e.1 ++ idsOf v e.2)
       (fun e te h => ?_) (mapM_forall2 htes)).trans (((List.mergeSort_perm x.1 _).symm.flatMap_right _).filterMap _)
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨ta, ha, tb, hb, rfl⟩ := h
     simp only [Tree.leaves, Tree.leavess, List.append_nil, freshKeys_append]
     exact (valTree_leaves k e.1 ta ha).append (valTree_leaves v e.2 tb hb)
-  | .fn .., _, _, hx | .param _, _, _, hx | .dsl .., _, _, hx => by simp [valTree] at hx
-theorem valTrees_leaves : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (tes : List (Tree Key)) →
-    valTrees ts x = some tes → (Tree.leavess tes).Perm (freshKeys (idsOfs ts x))
-  | [], (), tes, hx => by
-    simp only [valTrees, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, idsOfs, freshKeys]
-  | t :: ts, (x, xs), tes, hx => by
-    simp only [valTrees, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
-    simp only [Tree.leavess, idsOfs, freshKeys_append]
-    exact (valTree_leaves t x te h1).append (valTrees_leaves ts xs tes0 h2)
-theorem valAlts_leaves : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) → (te : Tree Key) →
-    valAlts vs x = some te → te.leaves.Perm (freshKeys (idsOfAlts vs x))
-  | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x, te, hx => by
-    simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨-, -, ts, hts, rfl⟩ := hx
-    simp only [Tree.leaves, Tree.leavess, List.nil_append, idsOfAlts]
-    exact valFieldTrees_leaves fs x ts hts
-  | _ :: vs, .inr y, te, hx => by
-    simp only [valAlts, idsOfAlts] at hx ⊢
-    exact valAlts_leaves vs y te hx
-theorem valFieldTrees_leaves : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base ts).1) → (tes : List (Tree Key)) →
-    valFieldTrees ts x = some tes → (Tree.leavess tes).Perm (freshKeys (idsOfFields ts x))
-  | [], (), tes, hx => by
-    simp only [valFieldTrees, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, idsOfFields, freshKeys]
-  | ⟨_, t⟩ :: ts, (x, xs), tes, hx => by
-    simp only [valFieldTrees, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
-    simp only [Tree.leavess, idsOfFields, freshKeys_append]
-    exact (valTree_leaves t x te h1).append (valFieldTrees_leaves ts xs tes0 h2)
-end
+  | .fn .., _, _, hx | .param _, _, _, hx | .dsl .., _, _, hx => by rw [valTree] at hx; cases hx
+termination_by t => t.size T
+
 
 end Same
 
@@ -451,8 +481,8 @@ theorem PartialBinding.Fits.of_sub {a b : PartialBinding} {β : Key → Name} (h
 theorem PartialBinding.Good.fits {b : PartialBinding} (h : b.Good) (β : Binding) : b.Fits (b.name β) :=
   ⟨fun _ hp => PartialBinding.name_id h.one hp, fun _ hp => PartialBinding.name_wire h.one hp⟩
 
-theorem enc_value {ns : PartialBinding} (hg : ns.Good) {t : Ty} (he : t.encodes = true) {x x' : t.den0} (hs : Ty.Same t x x') :
-    ∃ te' tl, valTree t x' = some te' ∧ wireTree t (ns.enc he x).2 = some tl ∧
+theorem enc_value {ns : PartialBinding} (hg : ns.Good) {t : Ty} (he : t.encodes T = true) {x x' : t.den0 T} (hs : Ty.Same t x x') :
+    ∃ te' tl, valTree t x' = some te' ∧ wireTree (T := T) t (ns.enc he x).2 = some tl ∧
       (∀ β, (ns.enc he x).1.Fits β → Tree.Same (te'.map β) tl) ∧ OutNames ns (ns.enc he x).1 te'.leaves ∧
       ∀ a b, IdV.fresh a b ∈ idsOf t x → Key.id (.fresh a b) ∈ te'.leaves := by
   have hw := (PartialBinding.enc_wire ns he x).2
@@ -486,13 +516,13 @@ end Out
 section OutLines
 variable {v : ServiceV T}
 
-theorem wireVal_rel_inv {R : ValRen} {t : Ty} {x : t.den0} {w : WireVal} (h : WireVal.Rel R ⟨t, x⟩ w) :
+theorem wireVal_rel_inv {R : ValRen} {t : Ty} {x : t.den0 T} {w : WireVal T} (h : WireVal.Rel R ⟨t, x⟩ w) :
     ∃ y, w = ⟨t, y⟩ ∧ Ty.rel0 R t x y := by
   cases h with
   | mk h => exact ⟨_, rfl, h⟩
 
-theorem eventLine_reads {ns : PartialBinding} (hg : ns.Good) {he : v.event.encodes = true} {h0 : True}
-    {ev ev' : v.event.den0} (hs : Ty.Same v.event ev ev') {ns1 : PartialBinding} {l : Line}
+theorem eventLine_reads {ns : PartialBinding} (hg : ns.Good) {he : v.event.encodes T = true} {h0 : True}
+    {ev ev' : v.event.den0 T} (hs : Ty.Same v.event ev ev') {ns1 : PartialBinding} {l : Line}
     (hw : eventLine v he ns ev h0 = (ns1, l)) :
     OutNames ns ns1 (Expect.keys v (.applied ev')) ∧ (∀ β, ns1.Fits β → TreeW v β (.applied ev') l) ∧
       l.isIn = false ∧ ∀ k ∈ freshKeys (idsOf v.event ev), k ∈ Expect.keys v (.applied ev') := by
@@ -506,8 +536,8 @@ theorem eventLine_reads {ns : PartialBinding} (hg : ns.Good) {he : v.event.encod
   · obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
     simpa [keys_of hb, Tree.leavess] using h5 a b hi
 
-theorem sentLine_reads {ns : PartialBinding} (hg : ns.Good) {o o' : OutLine} (ho : OutLine.Rel Renaming.refl o o')
-    {he : o.payload.1.encodes = true} {ns1 : PartialBinding} {l : Line} (hw : sentLine ns o he = (ns1, l)) :
+theorem sentLine_reads {ns : PartialBinding} (hg : ns.Good) {o o' : OutLine T} (ho : OutLine.Rel Renaming.refl o o')
+    {he : o.payload.1.encodes T = true} {ns1 : PartialBinding} {l : Line} (hw : sentLine ns o he = (ns1, l)) :
     OutNames ns ns1 (Expect.keys v (.sent o'.id o'.external o'.name o'.payload)) ∧
       (∀ β, ns1.Fits β → TreeW v β (.sent o'.id o'.external o'.name o'.payload) l) ∧ l.isIn = false ∧
       ∀ k ∈ Key.wire o.id :: freshKeys (idsOf o.payload.1 o.payload.2),
@@ -543,11 +573,11 @@ theorem sentLine_reads {ns : PartialBinding} (hg : ns.Good) {o o' : OutLine} (ho
   rw [hβ.2 (oid, wn) (h4.sub.wires _ hm1)]
   rfl
 
-def outcomeIds : Outcome → List IdV
+def outcomeIds : Outcome T → List IdV
   | .halted (.resolved ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf t x
   | .accepted | .halted (.invalid _) | .halted (.notEnabled _) | .halted (.fault _) => []
 
-theorem responseLine_reads {ns : PartialBinding} (hg : ns.Good) {to : String} {o o' : Outcome}
+theorem responseLine_reads {ns : PartialBinding} (hg : ns.Good) {to : String} {o o' : Outcome T}
     (ho : Outcome.Same o o') {hwr : o.Writes} {ns1 : PartialBinding} {l : Line}
     (hw : responseLine ns to o hwr = (ns1, l)) :
     OutNames ns ns1 (Expect.keys v (.responded to o')) ∧
@@ -688,14 +718,14 @@ theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx
       writeAll (eventLine v hwr.event) ns1 (x.shownEvents r.events) (fun _ _ => trivial) = (ns2, evs) →
       writeAll sentLine ns2 r.out hwr.out = (ns3, os) →
       OutNames ns ns3 ((Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
+          r'.out.map fun (o : OutLine T) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
         (∀ β, ns3.Fits β → Forall2 (TreeW v β) (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload) (a ++ evs ++ os)) ∧
+          r'.out.map fun (o : OutLine T) => Expect.sent o.id o.external o.name o.payload) (a ++ evs ++ os)) ∧
         (∀ l ∈ a ++ evs ++ os, l.isIn = false) ∧
         (∀ k ∈ freshKeys (r.shownIds x), k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
+          r'.out.map fun (o : OutLine T) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
         ∀ o ∈ r.out, Key.wire o.id ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
-          r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v) := by
+          r'.out.map fun (o : OutLine T) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v) := by
     intro ns1 a Ea g1 o1 lw1 in1 ga ns2 evs ns3 os he hs
     obtain ⟨o2, lw2, in2, g2⟩ := writeAll_reads (R := Ty.Same v.event) (E := Expect.applied)
       (G := fun ev => freshKeys (idsOf v.event ev))
@@ -703,16 +733,16 @@ theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx
         exact eventLine_reads hg hr hw)
       hev g1 he
     obtain ⟨o3, lw3, in3, g3⟩ := writeAll_reads (v := v) (R := OutLine.Rel Renaming.refl)
-      (E := fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload)
-      (G := fun (o : OutLine) => Key.wire o.id :: freshKeys (idsOf o.payload.1 o.payload.2))
+      (E := fun (o : OutLine T) => Expect.sent o.id o.external o.name o.payload)
+      (G := fun (o : OutLine T) => Key.wire o.id :: freshKeys (idsOf o.payload.1 o.payload.2))
       (fun ns a c ns1 l _ hg hr hw => by
         exact sentLine_reads (v := v) hg hr hw)
       hos o2.good hs
     have hK : ∀ k, (k ∈ Ea.flatMap (Expect.keys v) ∨
         k ∈ ((x'.shownEvents r'.events).map Expect.applied).flatMap (Expect.keys v) ∨
-        k ∈ (r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap
+        k ∈ (r'.out.map fun (o : OutLine T) => Expect.sent o.id o.external o.name o.payload).flatMap
           (Expect.keys v)) →
-        k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++ r'.out.map fun (o : OutLine) =>
+        k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++ r'.out.map fun (o : OutLine T) =>
           Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v) := fun k hk => by
       simp only [List.flatMap_append, List.mem_append]
       rcases hk with hk | hk | hk
@@ -788,14 +818,14 @@ theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {in
   obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hx hrs hans (hwr := hwr) rfl
   exact ⟨_, rfl, rfl, rfl, o1, lw1, in1, g1, g2⟩
 
-theorem dec_same {t : Ty} (ho : t.ordered = true) (hc : t.comparable = true) {name : IdV → Option String}
+theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable T = true) {name : IdV → Option String}
     {lookup : String → Option IdV} (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b))
-    {x : t.den0} {w : Wire}
+    {x : t.den0 T} {w : Wire}
     (h : enc name t x = some w) : ∃ y, dec lookup t w = some y ∧ Ty.Same t x y := by
   obtain ⟨y, hy, he⟩ := dec_enc name lookup hid t ho x w h
   exact ⟨y, hy, Ty.same_of_deq hc ((Ty.erl_iff t ho x y).2 he.symm)⟩
 
-theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wire} (h : enc name t x = some w)
+theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0 T} {w : Wire} (h : enc name t x = some w)
     (hs : Ty.Same t x x') (a : Nat) (b : Str) : IdV.fresh a b ∈ idsOf t x ↔ IdV.fresh a b ∈ idsOf t x' := by
   let β : Binding := default
   let named : Binding := { β with ids := fun i => match name i with
@@ -850,14 +880,14 @@ section Response
 variable {v : ServiceV T}
 
 theorem wire_ordered {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
-    (ht : t ∈ v.wireTys) : t.ordered = true ∧ t.comparable = true := by
+    (ht : t ∈ v.wireTys) : t.ordered T = true ∧ t.comparable T = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
 theorem inv_out [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
-  have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
+  have hc : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
     fun w hw => hc _ ((step_outcome_tys s x).1 w hw), fun w hw => hc _ ((step_outcome_tys s x).2 w hw),
     fun o ho => ?_, fun o ho o' ho' hx hn => ?_⟩
@@ -872,17 +902,27 @@ theorem inv_out [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) {s : 
     simp only [hdt, hdt', List.cons.injEq] at this
     exact this.1
 
-theorem responseWire_names (b : PartialBinding) (o : Ty) (he : o.encodes = true) : (rj : Option Ty) →
-    (hj : ∀ j, rj = some j → j.encodes = true) → (x : (responseTy o rj).den0) →
+theorem idsOf_ok {o j : Ty} (x : o.den0 T) : idsOf (Ty.result o j) (.inl (x, ())) = idsOf o x := by
+  refine (idsOf.eq_def (T := T) _ _).trans ?_
+  show (Dens.mapMem [o] (x, ()) fun t _ z => idsOf t z).flatten = _; simp [Dens.mapMem]
+
+theorem idsOf_error {o j : Ty} (x : j.den0 T) : idsOf (Ty.result o j) (.inr (.inl (x, ()))) = idsOf j x := by
+  refine (idsOf.eq_def (T := T) _ _).trans ?_
+  show (Dens.mapMem [j] (x, ()) fun t _ z => idsOf t z).flatten = _; simp [Dens.mapMem]
+
+theorem responseWire_names (b : PartialBinding) (o : Ty) (he : o.encodes T = true) : (rj : Option Ty) →
+    (hj : ∀ j, rj = some j → j.encodes T = true) → (x : (responseTy o rj).den0 T) →
     (b.responseWire o he rj hj x).1 = b.bind (idsOf (responseTy o rj) x)
-  | some _, _, .inl (x, ()) => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
-  | some _, _, .inr (.inl (x, ())) => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
+  | some _, _, .inl (x, ()) => by
+    simp only [PartialBinding.responseWire, PartialBinding.enc, responseTy]; exact congrArg b.bind (idsOf_ok x).symm
+  | some _, _, .inr (.inl (x, ())) => by
+    simp only [PartialBinding.responseWire, PartialBinding.enc, responseTy]; exact congrArg b.bind (idsOf_error x).symm
   | none, _, x => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy]
 
-theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} {o : Ty} (ho : o.ordered = true)
-    (hoc : o.comparable = true) (he : o.encodes = true) : (rj : Option Ty) →
-    (∀ j, rj = some j → j.ordered = true ∧ j.comparable = true) → (hj : ∀ j, rj = some j → j.encodes = true) →
-    (x : (responseTy o rj).den0) →
+theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} {o : Ty} (ho : o.ordered T = true)
+    (hoc : o.comparable T = true) (he : o.encodes T = true) : (rj : Option Ty) →
+    (∀ j, rj = some j → j.ordered T = true ∧ j.comparable T = true) → (hj : ∀ j, rj = some j → j.encodes T = true) →
+    (x : (responseTy o rj).den0 T) →
     (∀ a b s, (ns.responseWire o he rj hj x).1.idName (.fresh a b) = some s → lookup s = some (.fresh a b)) →
     ∃ x', (∀ b : PartialBinding, b.ids.keyOf = lookup → decResponse b o rj (ns.responseWire o he rj hj x).2 = some x') ∧
       Ty.Same (responseTy o rj) x x' ∧
@@ -891,15 +931,19 @@ theorem responseWire_dec {ns : PartialBinding} {lookup : String → Option IdV} 
     have hw := (PartialBinding.enc_wire ns he x).2
     simp only [PartialBinding.responseWire] at hid ⊢
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
-    refine ⟨.inl (y, ()), fun b hb => by simp only [decResponse, hb, hy]; rfl, ⟨hs, trivial⟩, fun a' b' => ?_⟩
-    simp only [responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields, List.append_nil]
+    refine ⟨.inl (y, ()), fun b hb => by simp only [decResponse, hb, hy]; rfl, Ty.relWith_adt.2 ⟨hs, trivial⟩,
+      fun a' b' => ?_⟩
+    show _ ∈ idsOf (Ty.result o j) (.inl (x, ())) ↔ _ ∈ idsOf (Ty.result o j) (.inl (y, ()))
+    rw [idsOf_ok x, idsOf_ok y]
     exact ids_iff hw hs a' b'
   | some j, hjo, hj, .inr (.inl (x, ())), hid => by
     have hw := (PartialBinding.enc_wire ns (hj j rfl) x).2
     simp only [PartialBinding.responseWire] at hid ⊢
     obtain ⟨y, hy, hs⟩ := dec_same (hjo j rfl).1 (hjo j rfl).2 hid hw
-    refine ⟨.inr (.inl (y, ())), fun b hb => by simp only [decResponse, hb, hy]; rfl, ⟨hs, trivial⟩, fun a' b' => ?_⟩
-    simp only [responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields, List.append_nil]
+    refine ⟨.inr (.inl (y, ())), fun b hb => by simp only [decResponse, hb, hy]; rfl, Ty.relWith_adt.2 ⟨hs, trivial⟩,
+      fun a' b' => ?_⟩
+    show _ ∈ idsOf (Ty.result o j) (.inr (.inl (x, ()))) ↔ _ ∈ idsOf (Ty.result o j) (.inr (.inl (y, ())))
+    rw [idsOf_error x, idsOf_error y]
     exact ids_iff hw hs a' b'
   | none, _, _, x, hid => by
     have hw := (PartialBinding.enc_wire ns he x).2
@@ -932,7 +976,7 @@ end Response
 section InLineReads
 variable {v : ServiceV T} {P : List (AnySite T)}
 
-theorem enc_eq {b b1 : PartialBinding} {t : Ty} {he : t.encodes = true} {x : t.den0} {c : Wire}
+theorem enc_eq {b b1 : PartialBinding} {t : Ty} {he : t.encodes T = true} {x : t.den0 T} {c : Wire}
     (h : b.enc he x = (b1, c)) : b1 = b.bind (idsOf t x) ∧ enc b1.idName t x = some c := by
   have := PartialBinding.enc_wire b he x
   rw [h] at this
@@ -1349,7 +1393,7 @@ theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fau
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x1 a1 e (hes1 ▸ he)) h)
       (Multi.of_forall2 (hlw default))
 
-theorem init_same (hc : v.data.comparable = true) : StateSame (State.init v) (State.init v) := by
+theorem init_same (hc : v.data.comparable T = true) : StateSame (State.init v) (State.init v) := by
   refine ⟨Ty.rel0_refl _ hc _, ?_, trivial, rfl, rfl, rfl⟩
   show Machines.Same (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines) (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines)
   generalize v.machines = ms

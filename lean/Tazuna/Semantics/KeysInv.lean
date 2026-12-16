@@ -22,28 +22,28 @@ theorem instancesOk_of_lt (m : MachineV T d e) {insts : List (Step.Instance m)}
   rw [instancesOk_iff_keys]
   exact h.imp fun h => by simp [h]
 
-def MachineV.keysAt (m : MachineV T d e) (data : d.den0) : List m.key.den0 :=
-  Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (data, ())))
+def MachineV.keysAt (m : MachineV T d e) (data : d.den0 T) : List (m.key.den0 T) :=
+  Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base T m.key).2 (m.instances.fn (data, ())))
 
 theorem erls_of_keys (m : MachineV T d e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key)) :
     l'.map (fun i => Ty.erl m.key i.key) = l.map (fun i => Ty.erl m.key i.key) := by
   have := congrArg (List.map (Ty.erl m.key)) h
   simpa [List.map_map, Function.comp_def] using this
 
-theorem machineStep_ok (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV T d e) (ho : m.key.ordered = true)
+theorem machineStep_ok (data : d.den0 T) (now : Int) (ev : e.den0 T) (m : MachineV T d e) (ho : m.key.ordered T = true)
     (insts : Step.Instances m) : InstancesOk m (Step.machineStep data now ev m insts).1.1 := by
   apply instancesOk_of_lt m
-  simp only [Step.machineStep, List.map_map]
+  simp only [Step.machineStep, List.map_map, Ty.eqWith_eq]
   rw [List.pairwise_map]
   refine (sortBy_dedup_lt ho (m.instances.fn (data, ()))).imp fun {a b} hab => ?_
   simp only [Function.comp_def, Ty.cmp] at hab ⊢
   rw [Step.reactKey_fst_key, Step.reactKey_fst_key]; exact hab
 
-theorem machineStep_erls (data : d.den0) (now : Int) (ev : e.den0) (m : MachineV T d e)
+theorem machineStep_erls (data : d.den0 T) (now : Int) (ev : e.den0 T) (m : MachineV T d e)
     (insts : Step.Instances m) :
     (Step.machineStep data now ev m insts).1.1.map (fun i => Ty.erl m.key i.key) =
       (m.keysAt data).map (Ty.erl m.key) := by
-  simp [Step.machineStep, MachineV.keysAt, Function.comp_def]
+  simp [Step.machineStep, MachineV.keysAt, Function.comp_def, Ty.eqWith_eq]
 
 end
 
@@ -51,14 +51,14 @@ namespace Step
 
 variable {v : ServiceV T}
 
-def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered = true ∧ InstancesOk sm.1 sm.2.1 ∧
+def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered T = true ∧ InstancesOk sm.1 sm.2.1 ∧
   sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt s.data).map (Ty.erl sm.1.key)
 
 theorem KeysOk.congr {s s' : State v} (h : KeysOk s) (hm : s'.machines = s.machines) (hr : s'.data = s.data) :
     KeysOk s' :=
   fun sm hsm => hr ▸ h sm (hm ▸ hsm)
 
-theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered = true)
+theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) : KeysOk (State.init v) := by
   intro sm h
   simp only [State.init, PerMachine.toSigma_ofFn, List.mem_map] at h
@@ -66,26 +66,26 @@ theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered = true)
   refine ⟨hord m hm, .nil, ?_⟩
   simp [State.init, MachineV.keysAt, hidle m hm, dedupBy, Ty.sortBy]
 
-theorem start_keeps : (a : Acc v) → (reqs : List (Requester × RequestV T v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) →
+theorem start_keeps : (a : Acc v) → (reqs : List (Requester T × RequestV T v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) →
     (start a reqs hok).state.data = a.state.data ∧ (start a reqs hok).state.machines = a.state.machines
   | _, [], _ => ⟨rfl, rfl⟩
   | a, (_, .external _) :: reqs, _ => start_keeps (a.request _ _ _) reqs _
   | _, (_, .own _) :: reqs, _ => start_keeps _ reqs _
 
-theorem start_data (a : Acc v) (reqs : List (Requester × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
+theorem start_data (a : Acc v) (reqs : List (Requester T × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
     (start a reqs hok).state.data = a.state.data := (start_keeps a reqs hok).1
 
-theorem start_machines (a : Acc v) (reqs : List (Requester × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
+theorem start_machines (a : Acc v) (reqs : List (Requester T × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
     (start a reqs hok).state.machines = a.state.machines := (start_keeps a reqs hok).2
 
-theorem react_keys (s : State v) (ev : v.event.den0) (hs : KeysOk s) : KeysOk (react s ev).1 := by
+theorem react_keys (s : State v) (ev : v.event.den0 T) (hs : KeysOk s) : KeysOk (react s ev).1 := by
   intro sm' hsm'
   simp only [react, (reactMachines_toSigma _ s.now ev s.machines).1, List.mem_map] at hsm'
   obtain ⟨sm, hsm, rfl⟩ := hsm'
   exact ⟨(hs sm hsm).1, machineStep_ok _ s.now ev sm.1 (hs sm hsm).1 sm.2,
     machineStep_erls _ s.now ev sm.1 sm.2⟩
 
-theorem applyEvents_keys [Runnable v] : (events : List v.event.den0) →
+theorem applyEvents_keys [Runnable v] : (events : List (v.event.den0 T)) →
     (a : Acc v) → KeysOk a.state → KeysOk (applyEvents a events).state
   | [], _, ha => ha
   | ev :: events, a, ha => by
@@ -93,7 +93,7 @@ theorem applyEvents_keys [Runnable v] : (events : List v.event.den0) →
     exact applyEvents_keys events _ ((react_keys a.state ev ha).congr (start_machines _ _ _) (start_data _ _ _))
 
 theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) {side : Side} (x : CommandEntry T v.data v.event side)
-    (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r)
+    (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : KeysOk a'.state := by
   rcases execCommand_acc a x cx h a' ha' with rfl | ⟨_, rfl⟩
   · exact ha
@@ -138,7 +138,7 @@ theorem finish_keys [Runnable v] (s0 : State v) (hs : KeysOk s0) (a0 : Acc v) (h
     · exact settle_keeps (fun a => KeysOk a.state)
         (fun a req rest _ ha b h => runOwn_keys { a with own := rest } ha req h) _ a0 ha0 _ ha
 
-theorem fire_keys (s : State v) (hs : KeysOk s) (t : Option (TimerRef v)) {r : State v × List (Requester × RequestV T v.event)} :
+theorem fire_keys (s : State v) (hs : KeysOk s) (t : Option (TimerRef v)) {r : State v × List (Requester T × RequestV T v.event)} :
     fire s t = some r → KeysOk r.1 := by
   intro h
   match t, h with

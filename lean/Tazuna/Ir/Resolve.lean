@@ -142,7 +142,7 @@ def conTy (n : String) (args : List Ty) : Except String Ty := do
   let some d := T[i]? | throw s!"unknown type {n}"
   if builtinName n || d.params.length != args.length then
     throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
-  return .adt i args (d.alts args)
+  return .adt i args
 
 def conArity (n : String) : Option Nat :=
   if n == "Int" || n == "String" || n == "Bool" then some 0

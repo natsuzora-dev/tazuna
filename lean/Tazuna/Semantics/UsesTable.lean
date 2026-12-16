@@ -119,7 +119,7 @@ def ExprAt.sendsWith {Γ : List Ty} {t : Ty} (H : GlobalTable (List HandleSite) 
   | .prim p _ _ _ => if p.sends then [⟨none, none⟩] else []
   | .ctor _ es _ | .tuple es _ => ExprsAt.sendsWith H es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.sendsWith H e
-  | .update e p _ => ExprAt.sendsWith H e ++ PatchAt.sendsWith H p
+  | .update _ e p _ => ExprAt.sendsWith H e ++ PatchAt.sendsWith H p
   | .call f args => match sendAtWith H f args with
     | some w => w :: ExprsAt.sendsWith H args
     | none => ExprAt.sendsWith H f ++ ExprsAt.sendsWith H args

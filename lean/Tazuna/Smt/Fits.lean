@@ -46,7 +46,7 @@ def insertsFit {k v : Carrier} (n : Nat) : List (k.1 × v.1 × Unit) → (Carrie
 section
 variable (S : Ty → Nat)
 
-def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args = true → Fitting T (p.ty.inst args)
+def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok T args = true → Fitting T (p.ty.inst args)
   | .bagFromList, args, _ => fun (xs, ()) _ => (xs.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagInsert, args, _ => fun (xs, _, ()) _ => (xs.length + 1 ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagFilter, _, _ | .bagCount, _, _ | .bagSum, _, _ | .bagAny, _, _ | .bagAll, _, _ | .bagMinBy, _, _
@@ -80,7 +80,7 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr T G Γ t → Ty.dens T Γ → Fit
   | .global v, _, _ => gf v
   | .ctor _ es _, ρ, φ | .tuple es _, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((ExprsAt.fits es ρ φ).1, Fitting.dflt _)
   | .field _ _ _ e _, ρ, φ | .index e _ _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((ExprAt.fits e ρ φ).1, Fitting.dflt _)
-  | .update e p _, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, Fitting.dflt _)
+  | .update _ e p _, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, Fitting.dflt _)
   | .call f args, ρ, φ =>
     let r := (ExprAt.fits f ρ φ).2 (ExprsAt.eval D look args ρ) (ExprsAt.fits args ρ φ).2
     ((ExprAt.fits f ρ φ).1 ∧ (ExprsAt.fits args ρ φ).1 ∧ r.1, r.2)

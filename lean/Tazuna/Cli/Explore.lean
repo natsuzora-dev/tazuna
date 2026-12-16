@@ -290,7 +290,7 @@ inductive ExploreFound (Met : Type) (Unmet : Prop) where
   | unmet (h : Unmet)
 
 def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Met U) (path : String)
-    (trace : Met → TraceFile) (fault : Met → t.MetFault) (looked : LineOf.Looked) : Later t × Option TraceFile :=
+    (trace : Met → TraceFile) (fault : Met → t.MetFault) (looked : LineOf.Looked) : Later (T := T) t × Option TraceFile :=
   match l with
   | .met m steps => (.met .explore path steps (fault m), some (trace m))
   | .unmet _ => (.looked looked, none)

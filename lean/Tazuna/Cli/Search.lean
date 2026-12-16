@@ -12,7 +12,7 @@ def cubeChunk : Nat := 4
 
 /-- Search's base of `d` steps: its unrolled base and the state that shares its cubes' terms. -/
 structure DepthBase {c : CheckedSpec T} (s : CheckedService c) (d : Nat) where
-  base : UnrollBase s.L s.v s.senv.nT
+  base : UnrollBase s.L s.v s.lf s.senv.nT
   eq : unrollBase s.L c.P s.v s.senv (List.replicate d none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
 
@@ -82,7 +82,7 @@ end
 
 /-- A search that found no run within as many inputs as it has certificates: the depths' bases, a certificate of the
 cubes of each length, and the check that they cover each length. -/
-structure NoModel {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool)
+structure NoModel {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L s.v s.lf s.senv.nT) (dead : PickKind s.v → Bool)
     where
   base : DepthBases s.L c.P s.v s.senv
   certs : List CoverCert
@@ -90,11 +90,11 @@ structure NoModel {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L 
 
 /-- The answers the search read for its certificates' unsat cubes are Z3's: each means its cube's question has no
 model. -/
-def NoModel.Trusted {c : CheckedSpec T} {s : CheckedService c} {cube : CubeFn s.L s.v s.senv.nT}
+def NoModel.Trusted {c : CheckedSpec T} {s : CheckedService c} {cube : CubeFn s.L s.v s.lf s.senv.nT}
     {dead : PickKind s.v → Bool} (nm : NoModel s cube dead) : Prop :=
   ∀ i c, nm.certs[i]? = some c → ∀ ps ∈ c.unsats s.v [], CubeAnswered cube nm.base (1 + i) ps
 
-inductive SearchEnd {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv.nT)
+inductive SearchEnd {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L s.v s.lf s.senv.nT)
     (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (nm : NoModel s cube dead)
@@ -105,7 +105,7 @@ section
 variable {c : CheckedSpec T} {s : CheckedService c}
 
 theorem NoModel.reach_sound {g : BehaviorTarget} (nm : NoModel s (reachCube s.L c.P s.v s.senv g) (fun _ => false))
-    (hL : SortedLayout s.L) (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
+    (hL : SortedLayout s.L (layoutTable s.v)) (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
     (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) xs) (firing : List Assumed)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init s.v) xs)
     {ys zs : List (Input s.v)} {x : Input s.v} (he : xs = ys ++ x :: zs) :
@@ -114,7 +114,7 @@ theorem NoModel.reach_sound {g : BehaviorTarget} (nm : NoModel s (reachCube s.L 
     (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
 
 theorem NoModel.break_sound {g : FaultTarget} {asks : KindAnswers s.L c.P s.v s.senv s.coded}
-    (nm : NoModel s (breakCube s.L c.P s.v s.senv g) (breakDead g asks)) (hL : SortedLayout s.L)
+    (nm : NoModel s (breakCube s.L c.P s.v s.senv g) (breakDead g asks)) (hL : SortedLayout s.L (layoutTable s.v))
     (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
     (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
@@ -153,7 +153,7 @@ variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
 /-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
 encodes wherever the all-kinds runs as long encode (`hcube`). -/
 def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : Depths s (s.b.maxSteps + 1))
-    (cube : CubeFn s.L s.v s.senv.nT)
+    (cube : CubeFn s.L s.v s.lf s.senv.nT)
     (hcube : ∀ j B (ps : Cube s.v), unrollBase s.L c.P s.v s.senv (List.replicate j none) = .ok B →
       (∀ n ≤ ps.1.length, ∃ Bd, unrollBase s.L c.P s.v s.senv (List.replicate (j + n) none) = .ok Bd) →
       ∃ C, cube B ps.1 = some (.ok C))
@@ -167,7 +167,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
     let rs ← depthsUpTo solver s builders (Nat.le_refl _) ds (d + 1) (by omega)
     let rd := rs ⟨d, by omega⟩
     let prepare (ps : {ps : Cube s.v // ps.1.length ≤ d}) :
-        Option (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :=
+        Option (Cube s.v × List (UnrollStep s.L s.v s.lf s.senv.nT) × Term .bool) :=
       let ⟨ps, hps⟩ := ps
       if ps.1.getLast?.any dead then none else
       let rj := rs ⟨d - ps.1.length, by omega⟩
@@ -176,7 +176,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       match h : cube rj.base ps.1 with
       | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
       | some (.ok C) => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)
-    let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
+    let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.lf s.senv.nT) × Term .bool) :
         IO (Except (Except String (SearchEnd s cube dead α))
           ((ps : Cube s.v) × CubeAnswer α (ps.1.length < d))) := do
       let (ps, steps, q) := asked
@@ -203,7 +203,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       (PickKind.all s.v).map fun k => ⟨⟨k :: ps, List.cons_ne_nil _ _⟩, by simp only [List.length_cons]; omega⟩
     -- Up to cubeChunk cubes from the front of the queue, asked together; a dead pick's cube is no cube.
     let nextChunk (todo : List {ps : Cube s.v // ps.1.length ≤ d}) :
-        List (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List {ps : Cube s.v // ps.1.length ≤ d} :=
+        List (Cube s.v × List (UnrollStep s.L s.v s.lf s.senv.nT) × Term .bool) × List {ps : Cube s.v // ps.1.length ≤ d} :=
       Id.run do
         let mut chunk := []
         let mut todo := todo
@@ -243,7 +243,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 
 end
 
-def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
+def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {coded : StateCoded L v}
     (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v senv coded)) :
     IO (Except String (List Bool)) := do
@@ -256,9 +256,9 @@ def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : Se
 behavior target, of `breakCube` and `breakDead` for a fault target. A run it found carries the answer of the trace
 builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec T} (s : CheckedService c) where
-  | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv.nT} (hc : cube = reachCube s.L c.P s.v s.senv g)
+  | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.lf s.senv.nT} (hc : cube = reachCube s.L c.P s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
-  | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v s.senv s.coded) {cube : CubeFn s.L s.v s.senv.nT}
+  | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v s.senv s.coded) {cube : CubeFn s.L s.v s.lf s.senv.nT}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
@@ -269,7 +269,7 @@ def Searched.target {c : CheckedSpec T} {s : CheckedService c} : Searched s → 
 /-- What a target's search came to, as explore's is: its fields come from the search's end, as its theorem
 reads it; and the trace of a run it found. -/
 def Searched.later {c : CheckedSpec T} {s : CheckedService c} (file : String) (firing : List Assumed) :
-    (res : Searched s) → Later res.target × Option TraceFile
+    (res : Searched s) → Later (T := T) res.target × Option TraceFile
   | .reach _ _ (.found d b) => (.met .search (tracePath file) d (), some b.out)
   | .reach _ _ (.noModel nm) => (.looked (.searched nm.certs.length (deadAssumes firing)), none)
   | .brk _ _ _ _ (.found d b) => (.met .search (tracePath file) d b.out.2, some b.out.1)

@@ -12,9 +12,9 @@ def Renaming.shifted (d : Int) : Renaming := ⟨ValRen.shifted d, PartialBijecti
 
 abbrev Renaming.refl : Renaming := Renaming.shifted 0
 
-abbrev Ty.Same (t : Ty) : t.den0 → t.den0 → Prop := Ty.rel0 ValRen.refl t
+abbrev Ty.Same (t : Ty) : t.den0 T → t.den0 T → Prop := Ty.rel0 ValRen.refl t
 
-theorem Ty.same_of_deq {t : Ty} (hc : t.comparable = true) {x y : t.den0} (h : t.deq0 x y = true) : Ty.Same t x y :=
+theorem Ty.same_of_deq {t : Ty} (hc : t.comparable T = true) {x y : t.den0 T} (h : t.deq0 x y = true) : Ty.Same t x y :=
   Ty.rel0_deq_right hc (Ty.rel0_refl t hc x) h
 
 namespace Step
@@ -41,9 +41,9 @@ def StateShift (d : Int) (s s' : State v) : Prop :=
 
 abbrev StateSame (s s' : State v) : Prop := StateShift 0 s s'
 
-abbrev Outcome.Shift (d : Int) : Outcome → Outcome → Prop := Outcome.Renaming (Renaming.shifted d)
+abbrev Outcome.Shift (d : Int) : Outcome T → Outcome T → Prop := Outcome.Renaming (Renaming.shifted d)
 
-abbrev Outcome.Same : Outcome → Outcome → Prop := Outcome.Shift 0
+abbrev Outcome.Same : Outcome T → Outcome T → Prop := Outcome.Shift 0
 
 def SteppedShift (d : Int) (r r' : Stepped v) : Prop :=
   StateShift d r.state r'.state ∧ Outcome.Shift d r.outcome r'.outcome ∧

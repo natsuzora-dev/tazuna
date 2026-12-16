@@ -248,63 +248,23 @@ theorem nodup_of_laterDups {α : Type} {key : α → String} : {xs : List α} �
     obtain ⟨y, hy, he⟩ := List.mem_map.1 hm
     exact absurd (List.filter_eq_nil_iff.1 h.1 y hy) (by simp [he])
 
-mutual
-theorem Ty.beq_isKeyable : (t : Ty) → t.isKeyable = true → (x y : t.den0) → ((Ty.semWith Dsl.base t).2 x y = true ↔ x = y)
+theorem Ty.beq_isKeyable : (t : Ty) → t.isKeyable T = true → (x y : t.den0 T) →
+    ((Ty.semWith Dsl.base T t).2 x y = true ↔ x = y)
   | .int, _, x, y | .span, _, x, y => beq_iff_eq (α := Int) (a := x) (b := y)
   | .str, _, x, y => beq_iff_eq (α := Str) (a := x) (b := y)
   | .bool, _, x, y => beq_iff_eq (α := Bool) (a := x) (b := y)
   | .point _, _, x, y => beq_iff_eq (α := Int) (a := x) (b := y)
   | .id, _, x, y => ⟨fun h => @of_decide_eq_true _ (instDecidableEqIdV x y) h,
       fun h => @decide_eq_true _ (instDecidableEqIdV x y) h⟩
-  | .tuple ts, h, x, y => Ty.beq_isKeyables ts h x y
-  | .adt _ _ vs, h, x, y => Ty.beq_isKeyabless vs h x y
-theorem Ty.beq_isKeyables : (ts : List Ty) → Ty.isKeyables ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
-    ((Ty.semsWith Dsl.base ts).2 x y = true ↔ x = y)
-  | [], _, (), () => by simp [Ty.semsWith]
-  | t :: ts, h, (a, as), (b, bs) => by
-    simp only [Ty.isKeyables, Bool.and_eq_true] at h
-    have e1 := Ty.beq_isKeyable t h.1 a b
-    have e2 := Ty.beq_isKeyables ts h.2 as bs
-    show ((Ty.semWith Dsl.base t).2 a b && (Ty.semsWith Dsl.base ts).2 as bs) = true ↔ _
-    constructor
-    · intro hh
-      simp only [Bool.and_eq_true] at hh
-      obtain rfl := e1.1 hh.1
-      obtain rfl := e2.1 hh.2
-      rfl
-    · intro hh
-      cases hh
-      simp [e1.2 rfl, e2.2 rfl]
-theorem Ty.beq_isKeyabless : (vs : List (Alt Ty)) → Ty.isKeyabless vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ x = y)
-  | [], _, x, _ => nomatch x
-  | ⟨_, ts⟩ :: vs, h, x, y => by
-    simp only [Ty.isKeyabless, Bool.and_eq_true] at h
-    rcases x with a | a <;> rcases y with b | b
-    · refine (Ty.beq_isKeyableFields ts h.1 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
-      cases e; rfl
-    · exact ⟨fun e => (nomatch e), fun e => by cases e⟩
-    · exact ⟨fun e => (nomatch e), fun e => by cases e⟩
-    · refine (Ty.beq_isKeyabless vs h.2 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
-      cases e; rfl
-theorem Ty.beq_isKeyableFields : (ts : List (Field Ty)) → Ty.isKeyableFields ts = true → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
-    ((Ty.semFieldsWith Dsl.base ts).2 x y = true ↔ x = y)
-  | [], _, (), () => by simp [Ty.semFieldsWith]
-  | ⟨_, t⟩ :: ts, h, (a, as), (b, bs) => by
-    simp only [Ty.isKeyableFields, Bool.and_eq_true] at h
-    have e1 := Ty.beq_isKeyable t h.1 a b
-    have e2 := Ty.beq_isKeyableFields ts h.2 as bs
-    show ((Ty.semWith Dsl.base t).2 a b && (Ty.semFieldsWith Dsl.base ts).2 as bs) = true ↔ _
-    constructor
-    · intro hh
-      simp only [Bool.and_eq_true] at hh
-      obtain rfl := e1.1 hh.1
-      obtain rfl := e2.1 hh.2
-      rfl
-    · intro hh
-      cases hh
-      simp [e1.2 rfl, e2.2 rfl]
-end
+  | .tuple ts, h, x, y => by
+    simp only [Ty.isKeyable_tuple, List.all_eq_true] at h
+    exact Dens.beq_iff_eq ts (fun t ht => Ty.beq_isKeyable t (h t ht)) x y
+  | .adt i args, h, x, y => by
+    simp only [Ty.isKeyable_adt, List.all_eq_true] at h
+    exact Adt.beq_iff_eq (fun a ha => Dens.beq_iff_eq _ fun t ht => Ty.beq_isKeyable t (h a ha t ht)) x y
+  | .list _, h, _, _ | .bag _, h, _, _ | .table .., h, _, _ | .fn .., h, _, _ | .param _, h, _, _
+  | .dsl .., h, _, _ => by simp [Ty.isKeyable] at h
+termination_by t => t.size T
 
 section
 variable {d e c : Ty}
@@ -372,11 +332,11 @@ def DeclaredV.wireKey (decl : DeclaredV T d e c) : HandleKey := ⟨decl.kind, de
 end
 
 def Ty.rejectable : Ty → Bool
-  | .adt i _ _ => i == PreludeTy.never.index || decide (UserDecl i)
+  | .adt i _ => i == PreludeTy.never.index || decide (UserDecl i)
   | _ => false
 
-def collectionFields : Ty → List String
-  | .adt _ _ vs => vs.flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
+def collectionFields (T : List TypeDecl) : Ty → List String
+  | .adt i args => (TypeDecl.altsAt T i args).flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
     | .table .. | .bag _ | .list _ => some key
     | _ => none
   | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .param _ | .bag _ | .table .. | .point _ | .span | .id
@@ -613,7 +573,7 @@ def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List 
   | .prim p _ _ pl => if want p then [.value p pl.place] else []
   | .ctor _ es _ | .tuple es _ => ExprsAt.primUses tbl want es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.primUses tbl want e
-  | .update e p _ => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
+  | .update _ e p _ => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
   | .call f args => match primUseAt tbl want f args with
     | some u => u :: ExprsAt.primUses tbl want args
     | none => ExprAt.primUses tbl want f ++ ExprsAt.primUses tbl want args
@@ -789,19 +749,19 @@ def UnresolvedService.findings (v : UnresolvedService T) : ServiceFindings :=
   let subscriptionNames := (laterDups v.eventName v.subscriptions).map fun sub =>
     .duplicateName sub.place .service (v.eventName sub)
   let wireList := v.lineTypesAt ++ v.topicsAt
-  let wireTypes := wireList.filterMap fun x => if x.ty.isPlain then none else some (.notPlain x.place x.role x.name)
+  let wireTypes := wireList.filterMap fun x => if x.ty.isPlain T then none else some (.notPlain x.place x.role x.name)
   let stateTypes := v.stateTypesAt.filterMap fun x =>
-    if x.ty.isPlain then none else some (.notPlain x.place x.role x.name)
+    if x.ty.isPlain T then none else some (.notPlain x.place x.role x.name)
   let unknown := v.subscriptions.filterMap fun sub =>
     if sub.declaredBy.isSome then none else some (.unknownTopic sub.place v.name sub.name)
   let rejections := (v.commands.filterMap fun c => if c.rejection.rejectable then none else
     some (.rejectionType c.place .command c.name)) ++ v.ownCommands.filterMap fun c => if c.rejection.rejectable then none else
     some (.rejectionType c.place .ownCommand c.name)
-  let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
+  let keys := v.machines.filterMap fun m => if m.key.orderable T && m.key.ordered T then none else
     some (.machineKey m.place v.name m.name)
   let minimums := (Least.below v.leasts).map .minimum
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)).filterMap
-    fun x => if x.ty.keysKeyable then none else some (.tableKey x.place x.role x.name)
+    fun x => if x.ty.keysKeyable T then none else some (.tableKey x.place x.role x.name)
   { inits, initialInvariants, names, subscriptionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, tableKeys }
 
 structure ExternalFindings where
@@ -818,12 +778,12 @@ def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindin
 def ExternalV.findings (x : ExternalV T) : ExternalFindings :=
   let all := x.declarations
   let wireNames := (laterDups (·.name) all).map fun d => .duplicateName d.place .external d.name
-  let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.isPlain).map fun d =>
+  let wireTypes := (all.filter fun d => !d.wireTypes.all (Ty.isPlain T)).map fun d =>
     .notPlain d.place .declared d.name
   let rejections := all.filterMap fun
     | .externalCommand n _ _ j pl => if j.rejectable then none else some (.rejectionType pl .externalCommand n.name)
     | _ => none
-  let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.keysKeyable).map fun d =>
+  let tableKeys := (all.filter fun d => !d.wireTypes.all (Ty.keysKeyable T)).map fun d =>
     .tableKey d.place .declared d.name
   { wireNames, wireTypes, rejections, tableKeys }
 
@@ -858,7 +818,7 @@ def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (SpecPlace ×
     else some (.unknownHandle pl h.kind h.name)
   let unlistedSends := s.services.attach.flatMap fun ⟨v, hv⟩ => (sent v hv).attach.filterMap fun ⟨h, _⟩ =>
     if v.lists h then none else some (.unknownHandle v.place h.kind h.name)
-  let capturedKeys := (structureFreeSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).keysKeyable then none else
+  let capturedKeys := (structureFreeSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).keysKeyable T then none else
     some (.tableKey site.site.place .captured site.site.global)
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
@@ -937,7 +897,7 @@ def ModelV.illegal (spec : UnresolvedSpec T) (m : ModelV T Int) : List ModelFind
           .notInService vs.place v.name .valuesFor) ++
         (laterDups (·.text v) sc.valuesExcept).map fun vs => .duplicateSetting vs.place v.name .valuesFor
       let b := sc.boundsAt hd
-      let fields := collectionFields v.data
+      let fields := collectionFields T v.data
       let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
         | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none

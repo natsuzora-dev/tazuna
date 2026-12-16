@@ -92,72 +92,46 @@ theorem listBeq_true {α : Type} {f : α → α → Bool} : {xs ys : List α} �
     exact ⟨h.1, listBeq_true h.2⟩
   | [], _ :: _, h | _ :: _, [], h => by simp [listBeq] at h
 
-mutual
-theorem Ty.rel0_deq_left : (t : Ty) → t.comparable = true → {x x1 y : t.den0} → t.deq0 x x1 = true →
+theorem Ty.rel0_deq_left : (t : Ty) → t.comparable T = true → {x x1 y : t.den0 T} → t.deq0 x x1 = true →
     Ty.rel0 R t x1 y → Ty.rel0 R t x y
   | .int, _, _, _, _, e, h | .str, _, _, _, _, e, h | .point _, _, _, _, _, e, h | .span, _, _, _, _, e, h | .bool, _, _, _, _, e, h => by
     have e := beq_iff_eq.1 e
     exact e ▸ h
-  | .id, _, x, x1, y, e, h => by
-    revert x x1 y
-    show ∀ x x1 y : IdV, decide (x = x1) = true → IdV.Rel R x1 y → IdV.Rel R x y
-    intro x x1 y e h
-    exact (of_decide_eq_true e) ▸ h
-  | .param _, _, _, _, _, _, _ => trivial
-  | .list t, hc, x, x1, y, e, h =>
-    forall2_imp (fun _ _ ⟨_, hab, hbc⟩ => Ty.rel0_deq_left t hc hab hbc) (forall2_comp (listBeq_true e) h)
-  | .bag t, hc, x, x1, y, e, h => by
+  | .id, _, x, x1, _, e, h => by
+    have e : x = x1 := (@decide_eq_true_iff (@Eq IdV x x1) (instDecidableEqIdV x x1)).1 e
+    exact e ▸ h
+  | .param _, _, _, _, _, _, _ => by simp only [Ty.rel0, Ty.relWith]
+  | .list t, hc, _, _, _, e, h => Ty.relWith_list.2
+    (forall2_imp (fun _ _ ⟨_, hab, hbc⟩ => Ty.rel0_deq_left t hc hab hbc) (forall2_comp (listBeq_true e) (Ty.relWith_list.1 h)))
+  | .bag t, hc, x, x1, _, e, h => by
     have hp := (bagBeq_iff (Ty.canon_iff t hc) x x1).1 e
-    exact ((perm_map_multi hp).comp h).imp fun _ _ ⟨_, hab, hbc⟩ =>
-      Ty.rel0_deq_left t hc ((Ty.canon_iff t hc _ _).2 hab) hbc
-  | .table k v, hc, x, x1, y, e, h => by
-    simp only [Ty.comparable, Bool.and_eq_true] at hc
+    exact Ty.relWith_bag.2 (((perm_map_multi hp).comp (Ty.relWith_bag.1 h)).imp fun _ _ ⟨_, hab, hbc⟩ =>
+      Ty.rel0_deq_left t hc ((Ty.canon_iff t hc _ _).2 hab) hbc)
+  | .table k v, hc, x, x1, _, e, h => by
+    simp only [Ty.comparable_table, Bool.and_eq_true] at hc
     have hp := (tableBeq_iff (Ty.canon_iff k hc.1) (Ty.canon_iff v hc.2) x.2 x1.2).1 e
-    exact ((perm_map_multi hp).comp h).imp fun _ _ ⟨_, hab, hbc⟩ => by
+    exact Ty.relWith_table.2 (((perm_map_multi hp).comp (Ty.relWith_table.1 h)).imp fun _ _ ⟨_, hab, hbc⟩ => by
       simp only [Prod.mk.injEq] at hab
       exact ⟨Ty.rel0_deq_left k hc.1 ((Ty.canon_iff k hc.1 _ _).2 hab.1) hbc.1,
-        Ty.rel0_deq_left v hc.2 ((Ty.canon_iff v hc.2 _ _).2 hab.2) hbc.2⟩
-  | .tuple ts, hc, _, _, _, e, h => Ty.rels0_deq_left ts hc e h
-  | .adt _ _ vs, hc, _, _, _, e, h => Ty.relAlts0_deq_left vs hc e h
+        Ty.rel0_deq_left v hc.2 ((Ty.canon_iff v hc.2 _ _).2 hab.2) hbc.2⟩)
+  | .tuple ts, hc, _, _, _, e, h => Ty.relWith_tuple.2 (Dens.beq_rel2_left (r := fun t _ x y => Ty.rel0 R t x y)
+      (fun t m _ _ _ e h => Ty.rel0_deq_left t (Ty.comparables_iff.1 hc t m) e h) e (Ty.relWith_tuple.1 h))
+  | .adt i args, hc, _, _, _, e, h => by
+    have ho := Ty.comparable_adt_iff.1 hc
+    replace e := (Adt.beq_toAlts (D := Dsl.base) _ _).symm.trans e
+    exact Ty.relWith_adt.2 (Alts.beq_rel2_left (r := fun _ x y => Ty.relsWith Dsl.base (Dsl.rel0 R) R _ x y)
+      (fun _ _ _ _ e h => Dens.beq_rel2_left (r := fun t _ x y => Ty.rel0 R t x y)
+      (fun t m _ _ _ e h => Ty.rel0_deq_left t (ho _ (List.get_mem _ _) t m) e h) e h) e (Ty.relWith_adt.1 h))
   | .dsl k _, hc, x, x1, y, e, h => by
-    cases k <;> simp [Ty.comparable] at hc
+    cases k <;> simp at hc
+    refine Ty.relWith_dsl.2 ?_
+    replace h := Ty.relWith_dsl.1 h
     revert x x1 y
     show ∀ x x1 y : Nat, (x == x1) = true → R.rel x1 y → R.rel x y
     intro x x1 y e h
     exact (beq_iff_eq.1 e) ▸ h
-  | .fn .., hc, _, _, _, _, _ => by simp [Ty.comparable] at hc
-theorem Ty.rels0_deq_left : (ts : List Ty) → Ty.comparables ts = true → {x x1 y : (Ty.semsWith Dsl.base ts).1} →
-    (Ty.semsWith Dsl.base ts).2 x x1 = true → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x1 y →
-    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y
-  | [], _, _, _, _, _, _ => trivial
-  | t :: ts, hc, _, _, _, e, ⟨h1, h⟩ => by
-    simp only [Ty.comparables, Bool.and_eq_true] at hc
-    have e : (Ty.deq0 t _ _ && _) = true := e
-    rw [Bool.and_eq_true] at e
-    exact ⟨Ty.rel0_deq_left t hc.1 e.1 h1, Ty.rels0_deq_left ts hc.2 e.2 h⟩
-theorem Ty.relAlts0_deq_left : (vs : List (Alt Ty)) → Ty.comparabless vs = true →
-    {x x1 y : (Ty.semAltsWith Dsl.base vs).1} → (Ty.semAltsWith Dsl.base vs).2 x x1 = true →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x1 y → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
-  | [], _, x, _, _, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, hc, .inl _, .inl _, .inl _, e, h => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    exact Ty.relFields0_deq_left fs hc.1 e h
-  | _ :: vs, hc, .inr _, .inr _, .inr _, e, h => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    exact Ty.relAlts0_deq_left vs hc.2 e h
-  | _ :: _, _, .inl _, .inr _, _, e, _ | _ :: _, _, .inr _, .inl _, _, e, _ => by
-    simp [Ty.semAltsWith, Carrier.sum] at e
-  | _ :: _, _, .inl _, .inl _, .inr _, _, h | _ :: _, _, .inr _, .inr _, .inl _, _, h => h.elim
-theorem Ty.relFields0_deq_left : (ts : List (Field Ty)) → Ty.comparableFields ts = true → {x x1 y : (Ty.semFieldsWith Dsl.base ts).1} →
-    (Ty.semFieldsWith Dsl.base ts).2 x x1 = true → Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x1 y →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y
-  | [], _, _, _, _, _, _ => trivial
-  | ⟨_, t⟩ :: ts, hc, _, _, _, e, ⟨h1, h⟩ => by
-    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
-    have e : (Ty.deq0 t _ _ && _) = true := e
-    rw [Bool.and_eq_true] at e
-    exact ⟨Ty.rel0_deq_left t hc.1 e.1 h1, Ty.relFields0_deq_left ts hc.2 e.2 h⟩
-end
+  | .fn .., hc, _, _, _, _, _ => by simp at hc
+termination_by t => t.size T
 
 end Lists
 
@@ -182,7 +156,7 @@ def Machines.Rel (R : ValRen) : {ms : List (MachineV T d e)} → Machines ms →
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Instances.Rel R l l' ∧ Machines.Rel R rest rest'
 
-def Started.Rel (R : ValRen) (x y : Requester × RequestV T e) : Prop := Requester.Rel R x.1 y.1 ∧ RequestV.Rel R x.2 y.2
+def Started.Rel (R : ValRen) (x y : Requester T × RequestV T e) : Prop := Requester.Rel R x.1 y.1 ∧ RequestV.Rel R x.2 y.2
 
 def Pending.Rel (R : Renaming) (p q : Pending T e) : Prop :=
   R.wire.rel p.id q.id ∧ Requester.Rel R.ctr p.requester q.requester ∧ p.external = q.external ∧
@@ -190,7 +164,7 @@ def Pending.Rel (R : Renaming) (p q : Pending T e) : Prop :=
 
 end Rel
 
-def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
+def OutLine.Rel (R : Renaming) (o o' : OutLine T) : Prop :=
   R.wire.rel o.id o'.id ∧ o.external = o'.external ∧ o.name = o'.name ∧ WireVal.Rel R.ctr o.payload o'.payload
 
 variable {v : ServiceV T}
@@ -205,7 +179,7 @@ def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-theorem writes_of_declared (ds : List (String × (ExternalDeclaredV T))) {e : Ty} : (l : List (Requester × RequestV T e)) → (N : Nat) →
+theorem writes_of_declared (ds : List (String × (ExternalDeclaredV T))) {e : Ty} : (l : List (Requester T × RequestV T e)) → (N : Nat) →
     (∀ x ∈ l, ∃ r, x.2 = .external r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
   | (snd, req) :: l, N, h => by
@@ -225,50 +199,32 @@ theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending T e} (h : Pendin
 
 end Step
 
-theorem Ty.rel0_deq_right {t : Ty} (hc : t.comparable = true) {x y1 y : t.den0} (h : Ty.rel0 R t x y1)
+theorem Ty.rel0_deq_right {t : Ty} (hc : t.comparable T = true) {x y1 y : t.den0 T} (h : Ty.rel0 R t x y1)
     (e : t.deq0 y1 y = true) : Ty.rel0 R t x y :=
   Ty.rel0_inv.2 (Ty.rel0_deq_left t hc (Ty.deq0_symm hc e) (Ty.rel0_inv.1 h))
 
-mutual
-theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 ValRen.refl t x x
-  | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .point u, _, x => by cases u; rfl; exact (Int.add_zero x).symm
-  | .param _, _, _ => trivial
-  | .id, _, .named _ => .inl ⟨_, rfl, rfl⟩
-  | .id, _, .fresh _ _ => .inr ⟨_, _, _, rfl, rfl, rfl⟩
-  | .list t, h, _ => forall2_refl_of fun y _ => Ty.rel0_refl t h y
-  | .bag t, h, _ => Multi.of_forall2 (forall2_refl_of fun y _ => Ty.rel0_refl t h y)
+theorem Ty.rel0_refl : (t : Ty) → t.comparable T = true → (x : t.den0 T) → Ty.rel0 ValRen.refl t x x
+  | .int, _, _ => Ty.relWith_int.2 rfl
+  | .str, _, _ => Ty.relWith_str.2 rfl
+  | .span, _, _ => Ty.relWith_span.2 rfl
+  | .bool, _, _ => Ty.relWith_bool.2 rfl
+  | .point u, _, x => Ty.relWith_point.2 (by cases u; rfl; exact (Int.add_zero x).symm)
+  | .param _, _, _ => by simp only [Ty.rel0, Ty.relWith]
+  | .id, _, .named _ => Ty.relWith_id.2 (.inl ⟨_, rfl, rfl⟩)
+  | .id, _, .fresh _ _ => Ty.relWith_id.2 (.inr ⟨_, _, _, rfl, rfl, rfl⟩)
+  | .list t, h, _ => Ty.relWith_list.2 (forall2_refl_of fun y _ => Ty.rel0_refl t h y)
+  | .bag t, h, _ => Ty.relWith_bag.2 (Multi.of_forall2 (forall2_refl_of fun y _ => Ty.rel0_refl t h y))
   | .table k w, h, _ => by
-    simp only [Ty.comparable, Bool.and_eq_true] at h
-    exact Multi.of_forall2 (forall2_refl_of fun e _ => ⟨Ty.rel0_refl k h.1 e.1, Ty.rel0_refl w h.2 e.2⟩)
-  | .tuple ts, h, x => Ty.rels0_refl ts h x
-  | .adt _ _ vs, h, x => Ty.relAlts0_refl vs h x
-  | .fn .., h, _ => by simp [Ty.comparable] at h
+    simp only [Ty.comparable_table, Bool.and_eq_true] at h
+    exact Ty.relWith_table.2 (Multi.of_forall2 (forall2_refl_of fun e _ => ⟨Ty.rel0_refl k h.1 e.1, Ty.rel0_refl w h.2 e.2⟩))
+  | .tuple ts, h, x => Ty.relWith_tuple.2 (Dens.rel2_refl (fun t m a => Ty.rel0_refl t (Ty.comparables_iff.1 h t m) a) x)
+  | .adt i args, h, x => Ty.relWith_adt.2 (Alts.rel2_refl (fun _ a => Dens.rel2_refl
+      (fun t m b => Ty.rel0_refl t (Ty.comparable_adt_iff.1 h _ (List.get_mem _ _) t m) b) a) _)
+  | .fn .., h, _ => by simp at h
   | .dsl k _, h, _ => by
-    simp only [Ty.comparable, beq_iff_eq] at h
-    subst h; rfl
-theorem Ty.rels0_refl : (ts : List Ty) → Ty.comparables ts = true → (x : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x x
-  | [], _, _ => trivial
-  | t :: ts, h, x => by
-    simp only [Ty.comparables, Bool.and_eq_true] at h
-    exact ⟨Ty.rel0_refl t h.1 x.1, Ty.rels0_refl ts h.2 x.2⟩
-theorem Ty.relAlts0_refl : (vs : List (Alt Ty)) → Ty.comparabless vs = true →
-    (x : (Ty.semAltsWith Dsl.base vs).1) → Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x x
-  | [], _, x => nomatch x
-  | ⟨_, fs⟩ :: _, h, .inl x => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at h
-    exact Ty.relFields0_refl fs h.1 x
-  | _ :: vs, h, .inr x => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at h
-    exact Ty.relAlts0_refl vs h.2 x
-theorem Ty.relFields0_refl : (ts : List (Field Ty)) → Ty.comparableFields ts = true → (x : (Ty.semFieldsWith Dsl.base ts).1) →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x x
-  | [], _, _ => trivial
-  | ⟨_, t⟩ :: ts, h, x => by
-    simp only [Ty.comparableFields, Bool.and_eq_true] at h
-    exact ⟨Ty.rel0_refl t h.1 x.1, Ty.relFields0_refl ts h.2 x.2⟩
-end
+    simp only [Ty.comparable_dsl, beq_iff_eq] at h
+    subst h; exact Ty.relWith_dsl.2 rfl
+termination_by t => t.size T
 
 theorem forall2_find? {α β : Type} {r : α → β → Prop} {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) :
     {xs : List α} → {ys : List β} → Forall2 r xs ys → Option.Rel r (xs.find? p) (ys.find? q)
@@ -286,7 +242,7 @@ section Machine
 variable {d e : Ty}
 
 structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV T d e) : Prop where
-  key : m.key.comparable = true
+  key : m.key.comparable T = true
   self : ∀ R, m.Self R
 
 theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV T d e} (hm : m.Equivariant) (R : ValRen) {xs ys}
@@ -294,60 +250,70 @@ theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV T d e} (hm : m
     Ty.relV R (.list (.dsl .request [e])) (m.entry.apply xs) (m.entry.apply ys) :=
   RequestFun.apply_rel m.entry (hm.self R).entry h
 
-theorem toBool_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
+theorem toBool_rel {a b : Ty.bool.den0 T} (h : Ty.rel0 R Ty.bool a b) : Ty.toBool a = Ty.toBool b :=
+  congrArg _ (Ty.relWith_bool.1 h)
 
-theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → broken xs = broken ys
+theorem broken_rel {xs ys : Ty.rules.den0 T} (h : Ty.rel0 R Ty.rules xs ys) : broken xs = broken ys :=
+  go (Ty.relWith_list.1 h)
+where
+  go : {xs ys : Ty.rules.den0 T} → Forall2 (Ty.rel0 R (.tuple [.str, .bool])) xs ys → broken xs = broken ys
   | [], [], _ => rfl
-  | (n, b, ()) :: xs, (n', b', ()) :: ys, ⟨⟨hn, hb, _⟩, h⟩ => by
-    have hn : n = n' := hn
+  | (n, b, ()) :: xs, (n', b', ()) :: ys, ⟨hp, h⟩ => by
+    obtain ⟨hn, hb, _⟩ := Ty.relWith_tuple.1 hp
+    have hn : n = n' := Ty.relWith_str.1 hn
     subst hn
-    have ih := broken_rel h
+    have ih := go h
     unfold broken at ih ⊢
     erw [List.filterMap_cons, List.filterMap_cons, ih]
     dsimp only
     rw [toBool_rel hb]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem rulesAt_rel {t : Ty} {x x' : t.den0} (hx : Ty.rel0 R t x x') :
+theorem rulesAt_rel {t : Ty} {x x' : t.den0 T} (hx : Ty.rel0 R t x x') :
     {rs : List (RuleV T t)} → RuleV.Self R rs → Ty.rel0 R Ty.rules (rulesAt rs x) (rulesAt rs x')
-  | [], _ => trivial
-  | d :: _, h => ⟨⟨rfl, (h d List.mem_cons_self).fn (x, ()) (x', ()) ⟨hx, trivial⟩, trivial⟩,
-      rulesAt_rel hx (fun y hy => h y (List.mem_cons_of_mem _ hy))⟩
+  | [], _ => Ty.relWith_list.2 trivial
+  | d :: _, h => Ty.relWith_list.2 ⟨Ty.relWith_tuple.2
+      ⟨Ty.relWith_str.2 rfl, (h d List.mem_cons_self).app (x, ()) (x', ()) ⟨hx, trivial⟩, trivial⟩,
+      Ty.relWith_list.1 (rulesAt_rel hx (fun y hy => h y (List.mem_cons_of_mem _ hy)))⟩
 
-theorem broken_rulesAt_rel {t : Ty} {rs : List (RuleV T t)} (h : RuleV.Self R rs) {x x' : t.den0}
+theorem broken_rulesAt_rel {t : Ty} {rs : List (RuleV T t)} (h : RuleV.Self R rs) {x x' : t.den0 T}
     (hx : Ty.rel0 R t x x') : broken (rulesAt rs x) = broken (rulesAt rs x') :=
   broken_rel (rulesAt_rel hx h)
 
-theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
+theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0 T}
     (h : Ty.rel0 R (Ty.option (Ty.timer st)) x y) :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R st a.2 b.2) (timerVal x) (timerVal y) := by
   match x, y, h with
-  | .inl (.inl (due, t, ()), ()), .inl (.inl (due', t', ()), ()), ⟨⟨hd, ht, _⟩, _⟩ =>
-    exact .some ⟨hd, ht⟩
+  | .inl (.inl (due, t, ()), ()), .inl (.inl (due', t', ()), ()), h =>
+    obtain ⟨h1, -⟩ := Ty.relWith_adt.1 h
+    obtain ⟨hd, ht, -⟩ := Ty.relWith_adt.1 h1
+    exact .some ⟨Ty.relWith_point.1 hd, ht⟩
   | .inr _, .inr _, _ => exact .none
+  | .inl _, .inr _, h | .inr _, .inl _, h => exact (Ty.relWith_adt.1 h).elim
 
-theorem timerAt_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
-    {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
+theorem timerAt_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0 T} (hdata : Ty.rel0 R d data data')
+    {k k' : m.key.den0 T} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0 T} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt data k st)
       (m.timerAt data' k' st') := by
   have hself := (hm.self R).timer
   unfold MachineV.timerAt MachineV.timerFn
   cases ht : m.timers with
   | none => exact .none
-  | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hdata, hk, hst, trivial⟩, trivial⟩)
+  | some t => exact timerVal_rel ((hself t ht).app _ _ ⟨Ty.relWith_adt.2 ⟨hdata, hk, hst, trivial⟩, trivial⟩)
 
-theorem enter_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
-    {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
-    {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
+theorem enter_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0 T} (hdata : Ty.rel0 R d data data')
+    {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0 T} (hk : Ty.rel0 R m.key k k')
+    {st st' : m.state.den0 T} (hst : Ty.rel0 R m.state st st') :
     Instance.Rel R (enter m data now k st).1 (enter m data' now' k' st').1 ∧
       Forall2 (Started.Rel R) (enter m data now k st).2 (enter m data' now' k' st').2 := by
   have hctx : Ty.rel0 R (.tuple [Ty.machineContext d m.key m.state]) (.inl (data, k, st, now, ()), ())
-      (.inl (data', k', st', now', ()), ()) := ⟨⟨hdata, hk, hst, hnow, trivial⟩, trivial⟩
+      (.inl (data', k', st', now', ()), ()) :=
+    Ty.relWith_tuple.2 ⟨Ty.relWith_adt.2 ⟨hdata, hk, hst, Ty.relWith_point.2 hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
-  exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.entry R hctx)
+  exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), Ty.relWith_dsl.1 h⟩) (Ty.relWith_list.1 (hm.entry R hctx))
 
 theorem find_rel {m : MachineV T d e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
-    {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
+    {k k' : m.key.den0 T} (hk : Ty.rel0 R m.key k k') :
     Option.Rel (Instance.Rel R) (l.1.find? (m.key.deq0 k ·.key)) (l'.1.find? (m.key.deq0 k' ·.key)) := by
   obtain ⟨zs, h, hz⟩ := hl
   have h1 := forall2_find? (p := (m.key.deq0 k ·.key)) (q := (m.key.deq0 k' ·.key))
@@ -363,15 +329,16 @@ theorem find_rel {m : MachineV T d e} (hm : m.Equivariant) {l l' : Instances m} 
   exact pairwise_eq_of hdz ha hb (fun h => by rw [h] at hab; cases hab)
     (fun h => by rw [Ty.deq0_symm hm.key hab] at h; cases h)
 
-def Reacted.Rel (R : ValRen) {m : MachineV T d e} (p q : Instance m × List (Requester × RequestV T e)) : Prop :=
+def Reacted.Rel (R : ValRen) {m : MachineV T d e} (p q : Instance m × List (Requester T × RequestV T e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
 theorem reactKey_of_find {m : MachineV T d e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
-    {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
-    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
+    {data data' : d.den0 T} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
+    {ev ev' : e.den0 T} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0 T} (hk : Ty.rel0 R m.key k k')
     (hf : Option.Rel (Instance.Rel R) (insts.find? (m.key.deq0 k ·.key)) (insts'.find? (m.key.deq0 k' ·.key))) :
     Reacted.Rel R (reactKey m insts data now ev k) (reactKey m insts' data' now' ev' k') := by
   unfold reactKey
+  rw [Ty.eqWith_eq]
   revert hf
   generalize insts.find? _ = a
   generalize insts'.find? _ = b
@@ -380,45 +347,48 @@ theorem reactKey_of_find {m : MachineV T d e} (hm : m.Equivariant) {insts insts'
   | none => exact enter_rel hm hdata hnow hk (hm.self R).initial
   | @some i i' hi =>
     dsimp only
-    have hon := (hm.self R).on.fn (.inl (data, k, i.state, now, ()), ev, ())
-      (.inl (data', k', i'.state, now', ()), ev', ()) ⟨⟨hdata, hk, hi.2, hnow, trivial⟩, hev, trivial⟩
+    have hon := (hm.self R).on.app (.inl (data, k, i.state, now, ()), ev, ())
+      (.inl (data', k', i'.state, now', ()), ev', ()) ⟨Ty.relWith_adt.2 ⟨hdata, hk, hi.2, Ty.relWith_point.2 hnow, trivial⟩, hev, trivial⟩
     revert hon
     generalize m.on.fn (.inl (data, k, i.state, now, ()), ev, ()) = x
     generalize m.on.fn (.inl (data', k', i'.state, now', ()), ev', ()) = y
     intro hon
     match x, y, hon with
-    | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hdata hnow hk hs
+    | .inr (.inl (s, ())), .inr (.inl (s', ())), h => exact enter_rel hm hdata hnow hk (Ty.relWith_adt.1 h).1
     | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
+    | .inl _, .inr _, h | .inr _, .inl _, h | .inr (.inl _), .inr (.inr _), h | .inr (.inr _), .inr (.inl _), h =>
+      exact (Ty.relWith_adt.1 h).elim
 
 theorem reactKey_rel {m : MachineV T d e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
-    {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
-    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
+    {data data' : d.den0 T} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
+    {ev ev' : e.den0 T} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0 T} (hk : Ty.rel0 R m.key k k') :
     Reacted.Rel R (reactKey m insts.1 data now ev k) (reactKey m insts'.1 data' now' ev' k') :=
   reactKey_of_find hm hdata hnow hev hk (find_rel hm hl hk)
 
-theorem instanceKeys_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0}
+theorem instanceKeys_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0 T}
     (hdata : Ty.rel0 R d data data') :
     Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (data, ())))
       (dedupBy m.key.deq0 (m.instances.fn (data', ()))) := by
-  obtain ⟨zs, h, hz⟩ := (hm.self R).instances.fn (data, ()) (data', ()) ⟨hdata, trivial⟩
+  obtain ⟨zs, h, hz⟩ := Ty.relWith_bag.1 ((hm.self R).instances.app (data, ()) (data', ()) ⟨hdata, trivial⟩)
   exact ((Multi.of_forall2 (forall2_dedupBy (f := m.key.deq0) (f' := m.key.deq0)
     (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
     (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
 
-theorem machineStep_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0}
-    (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
+theorem machineStep_rel {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0 T}
+    (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0 T}
     (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Instances.Rel R insts insts') :
     Instances.Rel R (machineStep data now ev m insts).1 (machineStep data' now' ev' m insts').1 ∧
       Multi (Started.Rel R) (machineStep data now ev m insts).2 (machineStep data' now' ev' m insts').2 := by
   have hd := instanceKeys_rel hm hdata
-  have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy m.key (dedupBy m.key.deq0 (m.instances.fn (data, ()))))
-      (Ty.sortBy m.key (dedupBy m.key.deq0 (m.instances.fn (data', ())))) :=
+  simp only [Ty.deq0, ← Ty.eqWith_eq] at hd
+  have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy m.key (dedupBy (Ty.eqWith Dsl.base T m.key) (m.instances.fn (data, ()))))
+      (Ty.sortBy m.key (dedupBy (Ty.eqWith Dsl.base T m.key) (m.instances.fn (data', ())))) :=
     (hd.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm
   have hr := hs.map (r' := Reacted.Rel R) (fun _ _ hk => reactKey_rel hm hl hdata hnow hev hk)
   exact ⟨hr.map fun _ _ h => h.1, hr.flatMap fun _ _ h => Multi.of_forall2 h.2⟩
 
-theorem reactMachines_rel {data data' : d.den0} (hdata : Ty.rel0 R d data data')
-    {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') :
+theorem reactMachines_rel {data data' : d.den0 T} (hdata : Ty.rel0 R d data data')
+    {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0 T} (hev : Ty.rel0 R e ev ev') :
     {ms : List (MachineV T d e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
     Machines.Rel R (reactMachines data now ev l).1 (reactMachines data' now' ev' l').1 ∧
       Multi (Started.Rel R) (reactMachines data now ev l).2 (reactMachines data' now' ev' l').2
@@ -435,22 +405,22 @@ end Machine
 variable {v : ServiceV T}
 
 structure _root_.Tazuna.Ir.ServiceV.Equivariant (v : ServiceV T) : Prop where
-  caller : v.caller.comparable = true
-  keys : ∀ m ∈ v.machines, m.key.comparable = true
-  states : ∀ m ∈ v.machines, m.state.comparable = true
+  caller : v.caller.comparable T = true
+  keys : ∀ m ∈ v.machines, m.key.comparable T = true
+  states : ∀ m ∈ v.machines, m.state.comparable T = true
   self : ∀ R, v.Self R
 
 theorem _root_.Tazuna.Ir.ServiceV.Equivariant.machines (hv : v.Equivariant) : ∀ m ∈ v.machines, m.Equivariant :=
   fun m hm => ⟨hv.keys m hm, fun R => (hv.self R).machines m hm⟩
 
 theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : StateRel R s s')
-    {ev ev' : v.event.den0} (hev : Ty.rel0 R.ctr v.event ev ev') :
+    {ev ev' : v.event.den0 T} (hev : Ty.rel0 R.ctr v.event ev ev') :
     StateRel R (react s ev).1 (react s' ev').1 ∧
       Multi (Started.Rel R.ctr) (react s ev).2 (react s' ev').2 := by
   obtain ⟨hdata, hmach, hpend, hnow⟩ := hs
   have hdata' : Ty.rel0 R.ctr v.data (v.apply.fn (.inl (s.data, s.now, ()), ev, ()))
       (v.apply.fn (.inl (s'.data, s'.now, ()), ev', ())) :=
-    (hv.self R.ctr).apply.fn _ _ ⟨⟨hdata, hnow, trivial⟩, hev, trivial⟩
+    (hv.self R.ctr).apply.app _ _ ⟨Ty.relWith_adt.2 ⟨hdata, Ty.relWith_point.2 hnow, trivial⟩, hev, trivial⟩
   have hm := reactMachines_rel hdata' hnow hev hv.machines hmach
   unfold react
   dsimp only
@@ -458,8 +428,9 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
   have hx : ∀ x ∈ v.reactions, Forall2 (Started.Rel R.ctr)
       ((x.requestsAt ev (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) s.now).map (.reaction x.name, ·))
       ((x.requestsAt ev' (v.apply.fn (.inl (s'.data, s'.now, ()), ev', ())) s'.now).map (.reaction x.name, ·)) :=
-    fun x hx => forall2_map2 (fun _ _ h => ⟨.reaction x.name, h⟩)
-      (RequestFun.apply_rel x.react ((hv.self R.ctr).reactions x hx) ⟨⟨hdata', hnow, trivial⟩, hev, trivial⟩)
+    fun x hx => forall2_map2 (fun _ _ h => ⟨.reaction x.name, Ty.relWith_dsl.1 h⟩)
+      (Ty.relWith_list.1 (RequestFun.apply_rel x.react ((hv.self R.ctr).reactions x hx)
+        (by exact Ty.relWith_tuple.2 ⟨Ty.relWith_adt.2 ⟨hdata', Ty.relWith_point.2 hnow, trivial⟩, hev, trivial⟩)))
   clear hm hpend
   revert hx
   induction v.reactions with
@@ -469,21 +440,22 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
     simp only [List.flatMap_cons]
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
-theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }}
+theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : { xs : List (v.caller.den0 T) // xs ≠ [] }}
     (hcl : Ty.rel0 R (.list v.caller) callers.1 callers.1) {validates : List (RuleV T i)}
-    (hacc : RuleV.Self R validates) {c c' : v.caller.den0} (hc : Ty.rel0 R v.caller c c') {x x' : i.den0}
+    (hacc : RuleV.Self R validates) {c c' : v.caller.den0 T} (hc : Ty.rel0 R v.caller c c') {x x' : i.den0 T}
     (hx : Ty.rel0 R i x x') : admit callers validates c x = admit callers validates c' x' := by
   unfold admit
-  rw [forall2_any (q := v.caller.deq0 c') (fun a b hab => Ty.rel0_deq v.caller hv.caller hc hab) hcl,
+  rw [Ty.eqWith_eq, forall2_any (q := v.caller.deq0 c') (fun a b hab => Ty.rel0_deq v.caller hv.caller hc hab) (Ty.relWith_list.1 hcl),
     broken_rulesAt_rel hacc hx]
 
-theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
+theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 (T := T) R (Ty.result Ty.nil j) okNil okNil :=
+  Ty.relWith_adt.2 ⟨Ty.relWith_adt.2 trivial, trivial⟩
 
 theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
-    (hcmd : ∀ x ∈ v.ownCommands, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
+    (hcmd : ∀ x ∈ v.ownCommands, ∀ i i' : x.payload.den0 T, Ty.rel0 P x.payload i i' →
       ∀ f f' : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
       Q (runCommand a x i f) (runCommand a' x i' f'))
-    (hqry : ∀ x ∈ v.ownQueries, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
+    (hqry : ∀ x ∈ v.ownQueries, ∀ i i' : x.payload.den0 T, Ty.rel0 P x.payload i i' →
       ∀ f f' : Fun T (Ty.fn [x.result] (.list v.event)), Fun.Rel P f f' →
       Q (runQuery a x i f) (runQuery a' x i' f'))
     {req req' : OwnSend v} (he : OwnRequestV.Rel P req.1 req'.1) : Q (runOwn a req) (runOwn a' req') := by
@@ -511,10 +483,10 @@ theorem Fun.Rel.inv {R : ValRen} {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) : 
   obtain ⟨env', rfl, he⟩ := h
   exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
 
-theorem WireVal.Rel.inv {R : ValRen} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
+theorem WireVal.Rel.inv {R : ValRen} {x y : WireVal T} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
   cases h with | mk h => exact .mk (Ty.rel0_inv.1 h)
 
-theorem Requester.Rel.inv {R : ValRen} {x y : Requester} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
+theorem Requester.Rel.inv {R : ValRen} {x y : Requester T} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
   cases h with
   | machine _ h => exact .machine _ (WireVal.Rel.inv h)
   | reaction _ => exact .reaction _
@@ -544,7 +516,7 @@ end Step
 
 end Inverse
 
-theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env env' : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env env' : (Ty.tuple Γ).den0 T}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 
@@ -552,7 +524,7 @@ theorem CheckedSpec.equivariant (c : CheckedSpec T) : ∀ v ∈ c.spec.services,
   intro v hv
   have hk := c.checked v hv
   refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩
-  · exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.2.1
+  · exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.1
   · exact c.self R v hv
 
 end Tazuna.Ir

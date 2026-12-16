@@ -17,7 +17,7 @@ def erase : Ty → Ty
   | .list t => .list (erase t)
   | .tuple ts => .tuple (erases ts)
   | .fn ps r => .fn (eraseParams ps) (erase r)
-  | .adt i as _ => .adt i (erases as) []
+  | .adt i as => .adt i (erases as)
   | .param k => .param k
   | .bag t => .bag (erase t)
   | .table k v => .table (erase k) (erase v)
@@ -60,7 +60,7 @@ mutual
 def keptFree : Ty → Bool
   | .list t | .bag t => keptFree t
   | .table k v => keptFree k && keptFree v
-  | .tuple ts | .adt _ ts _ => keptFrees ts
+  | .tuple ts | .adt _ ts => keptFrees ts
   | .fn ps r => keptFrees ps && keptFree r
   | .dsl k ts => !k.kept && keptFrees ts
   | .int | .str | .bool | .param _ | .point _ | .span | .id => true
@@ -117,7 +117,7 @@ theorem keptFree_inst {args : List Ty} (ha : ∀ a ∈ args, keptFree a = true) 
   | .list t, h | .bag t, h => by simp only [inst, keptFree] at h ⊢; exact keptFree_inst ha t h
   | .table a b, h => by
     simp only [inst, keptFree, Bool.and_eq_true] at h ⊢; exact ⟨keptFree_inst ha a h.1, keptFree_inst ha b h.2⟩
-  | .tuple ts, h | .adt _ ts _, h => by simp only [inst, keptFree] at h ⊢; exact keptFrees_inst ha ts h
+  | .tuple ts, h | .adt _ ts, h => by simp only [inst, keptFree] at h ⊢; exact keptFrees_inst ha ts h
   | .fn ps r, h => by
     simp only [inst, keptFree, Bool.and_eq_true] at h ⊢; exact ⟨keptFrees_inst ha ps h.1, keptFree_inst ha r h.2⟩
   | .dsl k ts, h => by
@@ -181,7 +181,7 @@ mutual
 def surfOk : Ty → Bool
   | .list t | .bag t => surfOk t
   | .table k v => surfOk k && surfOk v
-  | .tuple ts | .adt _ ts _ => surfOks ts
+  | .tuple ts | .adt _ ts => surfOks ts
   | .fn ps r => paramsSurfOk ps && surfOk r
   | .dsl k ts => !k.kept && ts.length == k.decl.2.1.length && surfOks ts
   | .int | .str | .bool | .param _ | .point _ | .span | .id => true
@@ -219,11 +219,11 @@ theorem paramsSurfOk_iff : {ps : List Ty} → paramsSurfOk ps = true ↔
   | .dsl _ (_ :: _ :: _) :: ps => by simp [paramsSurfOk, paramsSurfOk_iff]
 
 
-def adt? : Ty → Option (Nat × List Ty × List (Alt Ty))
-  | .adt i as vs => some (i, as, vs)
+def adt? : Ty → Option (Nat × List Ty)
+  | .adt i as => some (i, as)
   | _ => none
 
-theorem eq_of_adt? {t : Ty} {x : Nat × List Ty × List (Alt Ty)} (h : t.adt? = some x) : t = .adt x.1 x.2.1 x.2.2 := by
+theorem eq_of_adt? {t : Ty} {x : Nat × List Ty} (h : t.adt? = some x) : t = .adt x.1 x.2 := by
   cases t <;> simp [adt?] at h; subst h; rfl
 
 def fn? : Ty → Option (List Ty × Ty)

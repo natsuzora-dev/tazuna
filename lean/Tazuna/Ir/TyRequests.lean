@@ -1,4 +1,4 @@
-import Tazuna.Ir.Ty
+import Tazuna.Ir.TyFold
 
 /-! Every `RequestClosure` a type holds keeps a function whose result no instantiation makes structure-free. Only primitives'
 signatures write the type, and each returns requests there; instantiation and the type table keep it. -/
@@ -19,7 +19,7 @@ def requestArgs : List Ty → Bool
 mutual
 def requestsOk : Ty → Bool
   | .dsl k ts => (k != .requestClosure || requestArgs ts) && requestsOks ts
-  | .adt _ ts vs => requestsOks ts && requestsOkss vs
+  | .adt _ ts => requestsOks ts
   | .list t | .bag t => requestsOk t
   | .tuple ts => requestsOks ts
   | .fn ps r => requestsOks ps && requestsOk r
@@ -28,31 +28,26 @@ def requestsOk : Ty → Bool
 def requestsOks : List Ty → Bool
   | [] => true
   | t :: ts => requestsOk t && requestsOks ts
-def requestsOkss : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => requestsOkFields fs && requestsOkss vs
+end
+
 def requestsOkFields : List (Field Ty) → Bool
   | [] => true
   | ⟨_, t⟩ :: fs => requestsOk t && requestsOkFields fs
-end
+
+def requestsOkss : List (Alt Ty) → Bool
+  | [] => true
+  | ⟨_, fs⟩ :: vs => requestsOkFields fs && requestsOkss vs
 
 @[simp] theorem requestsOks_iff : {ts : List Ty} → requestsOks ts = true ↔ ∀ t ∈ ts, requestsOk t = true
   | [] => by simp [requestsOks]
   | t :: ts => by simp [requestsOks, requestsOks_iff]
 
-@[simp] theorem requestsOkFields_iff : {fs : List (Field Ty)} →
-    requestsOkFields fs = true ↔ ∀ f ∈ fs, requestsOk f.ty = true
-  | [] => by simp [requestsOkFields]
-  | ⟨_, t⟩ :: fs => by simp [requestsOkFields, requestsOkFields_iff]
-
-@[simp] theorem requestsOkss_iff : {vs : List (Alt Ty)} →
-    requestsOkss vs = true ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, requestsOk t = true
-  | [] => by simp [requestsOkss]
-  | ⟨_, fs⟩ :: vs => by simp [requestsOkss, requestsOkss_iff, Alt.tys]
-
-theorem isStructureFree_of_neverStructureFree : {r : Ty} → r.neverStructureFree = true → r.isStructureFree = false
-  | .list t, h | .bag t, h => by simp only [neverStructureFree, isStructureFree] at h ⊢; exact isStructureFree_of_neverStructureFree h
-  | .dsl _ _, h => by simp_all [neverStructureFree, isStructureFree]
+theorem isStructureFree_of_neverStructureFree {T : List TypeDecl} : {r : Ty} → r.neverStructureFree = true →
+    r.isStructureFree T = false
+  | .list t, h | .bag t, h => by
+    simp only [neverStructureFree, isStructureFree_list, isStructureFree_bag] at h ⊢
+    exact isStructureFree_of_neverStructureFree h
+  | .dsl _ _, h => by simp_all [neverStructureFree]
   | .int, h | .str, h | .bool, h | .param _, h | .point _, h | .span, h | .id, h | .tuple _, h | .fn _ _, h
   | .adt .., h | .table .., h => by simp [neverStructureFree] at h
 
@@ -83,9 +78,9 @@ theorem requestsOk_inst {args : List Ty} (ha : ∀ a ∈ args, requestsOk a = tr
   | .fn ps r, h => by
     simp only [inst, requestsOk, Bool.and_eq_true] at h ⊢
     exact ⟨requestsOks_inst ha ps h.1, requestsOk_inst ha r h.2⟩
-  | .adt i ts vs, h => by
-    simp only [inst, requestsOk, Bool.and_eq_true] at h ⊢
-    exact ⟨requestsOks_inst ha ts h.1, requestsOkss_inst ha vs h.2⟩
+  | .adt i ts, h => by
+    simp only [inst, requestsOk] at h ⊢
+    exact requestsOks_inst ha ts h
   | .table k v, h => by
     simp only [inst, requestsOk, Bool.and_eq_true] at h ⊢
     exact ⟨requestsOk_inst ha k h.1, requestsOk_inst ha v h.2⟩
@@ -95,18 +90,6 @@ theorem requestsOks_inst {args : List Ty} (ha : ∀ a ∈ args, requestsOk a = t
   | t :: ts, h => by
     simp only [insts, requestsOks, Bool.and_eq_true] at h ⊢
     exact ⟨requestsOk_inst ha t h.1, requestsOks_inst ha ts h.2⟩
-theorem requestsOkss_inst {args : List Ty} (ha : ∀ a ∈ args, requestsOk a = true) : (vs : List (Alt Ty)) →
-    requestsOkss vs = true → requestsOkss (instss args vs) = true
-  | [], _ => rfl
-  | ⟨_, fs⟩ :: vs, h => by
-    simp only [instss, requestsOkss, Bool.and_eq_true] at h ⊢
-    exact ⟨requestsOkFields_inst ha fs h.1, requestsOkss_inst ha vs h.2⟩
-theorem requestsOkFields_inst {args : List Ty} (ha : ∀ a ∈ args, requestsOk a = true) : (fs : List (Field Ty)) →
-    requestsOkFields fs = true → requestsOkFields (instFields args fs) = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: fs, h => by
-    simp only [instFields, requestsOkFields, Bool.and_eq_true] at h ⊢
-    exact ⟨requestsOk_inst ha t h.1, requestsOkFields_inst ha fs h.2⟩
 end
 
 end Ty

@@ -76,7 +76,7 @@ theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .reque
     {t : Term (L.sort (.dsl .request [e]))} (h : RelV L (.dsl .request [e]) x (t.denote M)) :
     (isOwnT K t).denote M = .bool (!x.isExternal) := by
   obtain ⟨_, rfl, _, rfl, _, rfl⟩ := K
-  obtain ⟨d, n, hd, h⟩ := h
+  obtain ⟨d, n, hd, h⟩ : RequestRel L x (t.denote M) := (RelWith_dsl L).1 h
   obtain rfl : dE = d := find_det hE hd
   rw [isOwnT, anyT_denote]
   simp only [List.any_map, Function.comp_def]
@@ -102,7 +102,8 @@ theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV T e} {z : Val} (h :
     x.isExternal = true := by
   cases x with
   | external => rfl
-  | own =>
+  | own o =>
+    have h : RequestRel L (RequestV.own o) z := (RelWith_dsl L).1 h
     obtain ⟨d, n, hd, k, key, vals, hk, -, -⟩ := h
     rw [ho] at hk; cases hk
 

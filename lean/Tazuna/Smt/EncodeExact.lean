@@ -15,6 +15,18 @@ def Layout.count (L : Layout) (t : Ty) : Nat :=
 section
 variable {M : SolverModel} {L : Layout}
 
+/-- A record update's value, when its one variant `fs` stands for the alternatives `vs`, relates to the constructor of
+the updated fields `ys`. -/
+theorem relAlts_single {d : Nat} {fs : Alt Ty} : {vs : List (Alt Ty)} → (hfs : vs = [fs]) → (y : Ty.alts T vs) →
+    (w : Val) → RelAlts L d 0 vs y w → (f : Ty.dens T fs.tys → Ty.dens T fs.tys) → (ys : List Val) →
+    (∀ vals, w = .ctor d 0 vals → RelVs L fs.tys (Alts.only (cast (congrArg (Ty.alts T) hfs) y)) vals →
+      RelVs L fs.tys (f (Alts.only (cast (congrArg (Ty.alts T) hfs) y))) ys) →
+    RelAlts L d 0 vs (cast (congrArg (Ty.alts T) hfs).symm
+      (Alts.inj ⟨0, by simp⟩ (f (Alts.only (cast (congrArg (Ty.alts T) hfs) y))))) (.ctor d 0 ys)
+  | _, rfl, .inl y, _, ⟨vals, ev, hv⟩, _, _, hk => by
+    simpa using relAlts_inj d 0 (vs := [fs]) ⟨0, by simp⟩ _ _ (hk vals (by simpa using ev) hv)
+  | _, rfl, .inr e, _, _, _, _, _ => nomatch e
+
 theorem occupied_lt_iff : (sv : List (Bool × List Val)) → ((occupied sv).length < sv.length ↔ sv.all (·.1) = false)
   | [] => by simp [occupied]
   | (b, vs) :: sv => by
@@ -92,12 +104,12 @@ theorem resize_exact (d dt n : Nat) {ss : List SmtSort} (dflt : SlotItems ss) {S
     rw [moveAll_exact d dt hS hw (empty_den dflt n) hfree, occupied_empty]
     simp
 
-theorem collD_count {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item = .ok (d, n, dt)) : L.count c = n := by
+theorem collD_count {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.count c = n := by
   obtain ⟨hf, -⟩ := collD_ok h
   simp [Layout.count, hf]
 
 theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort))} {sv : List (Bool × List Val)} {r : Term (L.sort c)}
-    {cond : Term .bool} {hs : L.sort c = .dt (L.dtOf c)} (h : collOf L c item S hs = .ok (r, cond)) (hS : SlotsDen M S sv)
+    {cond : Term .bool} {hs : L.sort c = .dt (L.dtOf c)} (h : collOf L T c item S hs = .ok (r, cond)) (hS : SlotsDen M S sv)
     (hw : ∀ p ∈ sv, p.2.length = item.length) : Holds M cond ↔ (occupied sv).length ≤ L.count c := by
   simp only [collOf] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -179,10 +191,10 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L k eq) (d
       | (key, val, ()) :: pairs', ⟨⟨z, hz, he⟩, hrest⟩ =>
         subst hz
         obtain ⟨m, hfd⟩ := hdp
-        obtain ⟨d', n', vals, hf', ev, zk, rest, e1, hzk, zv, rest', e2, hzv, e3⟩ := he
+        obtain ⟨d', n', vals, hf', ev, zk, rest, e1, hzk, zv, rest', e2, hzv, e3⟩ := (RelWith_tuple L).1 he
         obtain rfl := find_det hfd hf'
         subst e1 e2
-        simp only [RelWiths] at e3; subst e3
+        simp only [RelsMem] at e3; subst e3
         have hx0 : x0.denote M = z := by simpa [Term.denotes] using hxs
         have hk' : RelV L k key ((Term.sel dp 0 0 x0 : Term (L.sort k)).denote M) := by
           rw [sel_ctorT 0 (hx0.trans ev) rfl]; exact hzk
@@ -311,7 +323,7 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → t.isFn = 
     obtain ⟨d, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     exact encodePats_notFn ps (ofItems_notFn (need_ok.1 h2)) fs m δs h
-  | @Pat.ctor _ _ _ vs _ v ps, _, s, m, δs, h => by
+  | @Pat.ctor _ _ _ _ v ps, _, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨F, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
@@ -349,7 +361,7 @@ theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → (x : t.den
   | .str _, _, _, _, _, _, _, _, _, _ | .bool _, _, _, _, _, _, _, _, _, _ => trivial
   | @Pat.tuple _ ts _ ps, x, φ, s, _, m, δs, h, δ, _ =>
     frels_of_notFn (encodePat_notFn (.tuple ps) rfl s m δs h) _ _ _
-  | @Pat.ctor _ _ _ vs _ v ps, x, φ, s, _, m, δs, h, δ, _ =>
+  | @Pat.ctor _ _ _ _ v ps, x, φ, s, _, m, δs, h, δ, _ =>
     frels_of_notFn (encodePat_notFn (.ctor v ps) rfl s m δs h) _ _ _
   | .as p, x, φ, s, hx, m, δs, h, δ, hδ => by
     simp only [encodePat] at h
@@ -394,7 +406,7 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} {φ : 
   have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.denotes_cast]; exact hE y _ he)
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
-theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
+theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok T args = true) (s : Code L (p.ty.inst args))
     (h : primCode L p pl.lit args hp = .ok s) : FRel M L (p.ty.inst args) (p.den T pl args hp) (p.fits L.count args hp) s := by
   cases p
   case length =>
@@ -708,7 +720,7 @@ variable {M : SolverModel} {L : Layout}
 theorem ite?_notFn {t : Ty} {c : Term .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
   cases t <;> first | rfl | simp [Code.ite?, Code.sorted?] at h
 
-theorem listOf_exact {t : Ty} {ts : List (Term (L.sort t))} {r : Term (L.sort (.list t))} {c : Term .bool} (h : listOf L t ts = .ok (r, c)) :
+theorem listOf_exact {t : Ty} {ts : List (Term (L.sort t))} {r : Term (L.sort (.list t))} {c : Term .bool} (h : listOf L T t ts = .ok (r, c)) :
     Holds M c ↔ ts.length ≤ L.count (.list t) := by
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dflt, -, h⟩ := bind_ok.1 h
@@ -802,21 +814,21 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
         (Holds M c → FRel M L t (e.eval D look ρ) (ExprAt.fits L.count D look gf e ρ φ).2 s)
   | .int n, _, _, _, s, c, h => by
     cases h
-    exact ⟨fun _ => by simp [Rel, RelV, RelWith, ExprAt.eval, Term.denote],
+    exact ⟨fun _ => (RelWith_int L).2 rfl,
       fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩⟩
   | .str lit, _, _, _, s, c, h => by
     simp only [encode] at h; cases h
-    exact ⟨fun _ => by simp [Rel, RelV, RelWith, ExprAt.eval, Term.denote],
+    exact ⟨fun _ => (RelWith_str L).2 rfl,
       fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩⟩
   | .bool b, _, _, _, s, c, h => by
     simp only [encode] at h; cases h
-    exact ⟨fun _ => by simp [Rel, RelV, RelWith, ExprAt.eval, Term.denote, Ty.ofBool],
+    exact ⟨fun _ => (RelWith_bool L).2 (by cases b <;> rfl),
       fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩⟩
   | .var v, σ, ρ, hσ, s, c, h => by
     cases h
     exact ⟨fun _ => var_rel v ρ σ hσ, fun φ hφ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => var_frel v ρ φ σ hφ⟩⟩
   | .global v, _, _, _, s, c, h => ⟨(hgf _ v s c h).1, fun _ _ => (hgf _ v s c h).2⟩
-  | @ExprAt.ctor _ _ _ _ i args vs v es _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.ctor _ _ _ _ i args v es _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
@@ -825,7 +837,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     have he := encodes_exact es σ ρ hσ ss c1 h1
     exact ⟨fun hc => adtCtor_rel v fs _ h3 _ (rels_sorted (need_ok.1 h2) _ (he.1 hc)),
       fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
-  | @ExprAt.field _ _ _ _ i args vs ft _ k hk e _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.field _ _ _ _ i args ft _ k hk e _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
@@ -835,13 +847,13 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
       obtain ⟨r, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
       refine ⟨fun hc => ?_, fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => frel_of_notFn (ofSorted_notFn (need_ok.1 h2)) _ _ _⟩⟩
-      obtain ⟨d', n', hf', hr⟩ := he.1 hc
+      obtain ⟨d', n', hf', hr⟩ := (RelWith_adt L).1 (he.1 hc)
       obtain rfl := find_det hf hf'
       refine (rel_ofSorted? ((need_ok.1 h2)) _).2 ?_
-      obtain ⟨vals, ev, hv⟩ := relAlts_view d 0 vs _ _ hr
-      have hlt := (Alts.view (e.eval D look ρ)).1.isLt
+      obtain ⟨vals, ev, hv⟩ := relAlts_view d 0 _ _ _ hr
+      have hlt := (Alts.view (Adt.toAlts (e.eval D look ρ))).1.isLt
       obtain ⟨w, hw, hrel⟩ := relVs_field _ _ hv k _
-      rw [fieldT_denote d k _ _ vals (by simpa [Found.view, Term.denote_cast, Term.denote_cast] using ev) hw 0 (vs.length - 1) (by omega) (by omega)]
+      rw [fieldT_denote d k _ _ vals (by simpa [Found.view, Term.denote_cast, Term.denote_cast] using ev) hw 0 ((TypeDecl.altsAt T i args).length - 1) (by omega) (by omega)]
       exact hrel
     · cases h
   | @ExprAt.index _ _ _ _ ts e k _, σ, ρ, hσ, s, c, h => by
@@ -852,14 +864,14 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     cases pure_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
     refine ⟨fun hc => ?_, fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => frel_of_notFn (ofSorted_notFn (need_ok.1 h3)) _ _ _⟩⟩
-    obtain ⟨d', n', vals, hf', ev, hv⟩ := he.1 hc
+    obtain ⟨d', n', vals, hf', ev, hv⟩ := (RelWith_tuple L).1 (he.1 hc)
     obtain rfl := find_det hf hf'
     refine (rel_ofSorted? ((need_ok.1 h3)) _).2 ?_
     simp only [Found.view, Term.denote, ev, Term.denote_cast]
     obtain ⟨w, hw, hrel⟩ := relVs_get _ _ hv k
     obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw
     rw [SolverModel.sel_self _ hl]; exact hrel
-  | @ExprAt.update _ _ _ _ i args fs e p _, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.update _ _ _ _ i args fs hfs e p _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
@@ -871,20 +883,12 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
       have hp := encodePatch_exact p σ ρ hσ d _ 0 ys c2 h2
       refine ⟨fun hc => ?_, fun φ hφ => ⟨?_, fun _ => trivial⟩⟩
       · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-        obtain ⟨d', n', hf', hr⟩ := he.1 hc1
+        obtain ⟨d', n', hf', hr⟩ := (RelWith_adt L).1 (he.1 hc1)
         obtain rfl := find_det hf hf'
-        refine ⟨d, n, hf, ?_⟩
-        simp only [ExprAt.eval]
-        generalize e.eval D look ρ = y at hr
-        rcases y with y | e'
-        · obtain ⟨vals, ev, hv⟩ := hr
-          rw [RelWithFields_iff] at hv
-          have hl := relVs_length _ _ hv
-          have hp' := hp.1 hc2 (Fields.toDens y) (by
-            rw [selItems_denotes_all M ((Term.denote_cast M _ x).trans ev) hl.symm]; exact hv)
-          simp only [Term.ofFound, Term.denote, Term.denote_cast, Term.denotes_eq_map]
-          exact relAlts_inj d 0 (vs := [fs]) ⟨0, by simp⟩ _ _ hp'
-        · exact nomatch e'
+        refine (RelWith_adt L).2 ⟨d, n, hf, ?_⟩
+        simp only [ExprAt.eval, Adt.toAlts_ofAlts, Term.ofFound, Term.denote, Term.denote_cast, Term.denotes_eq_map]
+        exact relAlts_single hfs _ _ hr _ _ fun vals ev hv => hp.1 hc2 _ (by
+          rw [selItems_denotes_all M ((Term.denote_cast M _ x).trans ev) (relVs_length _ _ hv).symm]; exact hv)
       · rw [holds_andT, (he.2 φ hφ).1, hp.2 φ hφ]
         rfl
     · cases h
@@ -977,7 +981,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     have he := encodes_exact es σ ρ hσ ss c1 h1
-    exact ⟨fun hc => ⟨d, n, _, hf, by simp [Term.denote], rels_sorted (need_ok.1 h2) _ (he.1 hc)⟩,
+    exact ⟨fun hc => (RelWith_tuple L).2 ⟨d, n, _, hf, by simp [Term.denote], rels_sorted (need_ok.1 h2) _ (he.1 hc)⟩,
       fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
   | .bin op l r _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
@@ -1007,8 +1011,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     cases pure_ok.1 h
     have he := encode_exact e σ ρ hσ x _ h1
     refine ⟨fun hc => ?_, fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
-    have := he.1 hc
-    simp only [Rel, RelV, RelWith] at this ⊢
+    have := (RelWith_int L).1 (he.1 hc)
+    refine (RelWith_int L).2 ?_
     simp [ExprAt.eval, Term.denote, this, Val.toInt]; omega
   | .prim p args hp pl, _, _, _, s, c, h => by
     simp only [encode, placed_eq_ok] at h
@@ -1250,13 +1254,13 @@ theorem Defs.encode_exact (M : SolverModel) (L : Layout) : {G : List Ty} → (de
     | there v => exact Defs.encode_exact M L defs t v s c h
 
 theorem _root_.Tazuna.Ir.Site.code_rel {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site T Γ t)
-    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) {o : Code L t} {c : Term .bool}
+    {env : (Ty.tuple Γ).den0 T} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) {o : Code L t} {c : Term .bool}
     (h : st.code L σ = .ok (o, c)) (hc : Holds M c) : Rel M L t (Closure.eval ⟨Γ, st, env⟩) o :=
   (encode_exact st.defs st.defs.get (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ o c h).1 hc
 
 theorem _root_.Tazuna.Ir.Site.code_exact {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site T Γ t)
-    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
+    {env : (Ty.tuple Γ).den0 T} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
     {s : Code L t} {c : Term .bool} (h : st.code L σ = .ok (s, c)) :
     (Holds M c ↔ (Closure.fits L.count ⟨Γ, st, env⟩).1) ∧
       (Holds M c → FRel M L t (Closure.eval ⟨Γ, st, env⟩) (Closure.fits L.count ⟨Γ, st, env⟩).2 s) :=
@@ -1269,17 +1273,17 @@ theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : 
   exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
 
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
-    (xs : (Ty.tuple ps).den0) : Prop :=
+    (xs : (Ty.tuple ps).den0 T) : Prop :=
   ((f.fits S).2 (Ty.up _ f.args_isStructureFree xs) (Fittings.dflt ps)).1
 
 def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : RequestFun T ps r)
-    (xs : (Ty.tuple ps).den0) : Prop :=
+    (xs : (Ty.tuple ps).den0 T) : Prop :=
   ((f.fits S).2 (Ty.up _ f.hps xs) (Fittings.dflt ps)).1
 
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
+theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env : (Ty.tuple Γ).den0 T} {σ : Codes L Γ}
     (hσ : Rels (T := T) M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
     Rel (T := T) M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSite.code_rel hσ h hc
@@ -1294,27 +1298,27 @@ theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun T t) {s : Code L t} {c : 
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
 theorem _root_.Tazuna.Ir.RequestFun.code_apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) {s : Code L (.fn ps r)}
-    {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
+    {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0 T) (cs : Codes L ps)
     (hxs : Rels (T := T) M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
     Smt.Rel M L r (f.apply xs) o :=
   f.code_rel h hc _ _ hxs o c' ho hc'
 
 theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) {s : Code L (.fn ps r)} {c : Term .bool}
-    (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
+    (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0 T)
     (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ f.args_isStructureFree xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-theorem _root_.Tazuna.Ir.StructureFreeSite.app_exact {Γ ps : List Ty} {r : Ty} (st : StructureFreeSite T Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.StructureFreeSite.app_exact {Γ ps : List Ty} {r : Ty} (st : StructureFreeSite T Γ (.fn ps r)) {env : (Ty.tuple Γ).den0 T}
     {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : st.code L σ = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false)
-    (xs : (Ty.tuple ps).den0) (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ (st.fn env).args_isStructureFree xs) cs) {o : Code L r}
+    (xs : (Ty.tuple ps).den0 T) (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ (st.fn env).args_isStructureFree xs) cs) {o : Code L r}
     {c' : Term .bool} (ho : s cs = .ok (o, c')) : Holds M c' ↔ (st.fn env).appFits L.count xs :=
   ((st.code_exact hσ hΓf h).2 hc _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
 theorem _root_.Tazuna.Ir.RequestFun.app_exact {ps : List Ty} {r : Ty} (f : RequestFun T ps r) {s : Code L (.fn ps r)}
-    {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
+    {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0 T)
     (cs : Codes L ps) (hxs : Rels (T := T) M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc

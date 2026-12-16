@@ -80,7 +80,7 @@ theorem errsIn_bind {α β : Type} {x : Except Fault α} {k : α → Except Faul
 variable [Runnable v]
 
 theorem execCommand_runs {side : Side} (a : Acc v) (x : CommandEntry T v.data v.event side)
-    (cx : (side.commandContext v.data x.payload).den0) : ErrsIn v (execCommand a x cx) := by
+    (cx : (side.commandContext v.data x.payload).den0 T) : ErrsIn v (execCommand a x cx) := by
   intro f hf
   unfold execCommand at hf
   dsimp only at hf
@@ -91,7 +91,7 @@ theorem execCommand_runs {side : Side} (a : Acc v) (x : CommandEntry T v.data v.
   · cases hf
 
 theorem runCommand_runs (a : Acc v) {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands)
-    (payload : x.payload.den0)
+    (payload : x.payload.den0 T)
     (onResponse : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     ErrsIn v (runCommand a x payload onResponse) := by
   unfold runCommand
@@ -103,7 +103,7 @@ theorem runCommand_runs (a : Acc v) {x : OwnCommandV T v.data v.event} (hx : x �
   | rejected => intro f hf; cases hf
 
 theorem runQuery_runs (a : Acc v) {x : OwnQueryV T v.data} (hx : x ∈ v.ownQueries)
-    (payload : x.payload.den0)
+    (payload : x.payload.den0 T)
     (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) : ErrsIn v (runQuery a x payload onResponse) := by
   unfold runQuery
   split
@@ -184,8 +184,8 @@ variable {v : ServiceV T}
   (hr : ∀ x ∈ v.reactions, ∀ ev data now, ∀ req ∈ x.requestsAt ev data now, ReqOk v req)
 
 include hm in
-theorem enter_effOk {m : MachineV T v.data v.event} (hmv : m ∈ v.machines) (data : v.data.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m data now key st).2, ReqOk v x.2 := by
+theorem enter_effOk {m : MachineV T v.data v.event} (hmv : m ∈ v.machines) (data : v.data.den0 T) (now : Int)
+    (key : m.key.den0 T) (st : m.state.den0 T) : ∀ x ∈ (enter m data now key st).2, ReqOk v x.2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
@@ -223,6 +223,7 @@ variable {s : SpecV T} {P : List (AnySite T)} {v : ServiceV T} (chk : Checked P 
 include chk hv in
 theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV T v.event)
     (h : Sent H v.sentHandles (.dsl .request [v.event]) req) : ReqOk v req := by
+  replace h := Sent_request.1 h
   cases req with
   | external r =>
     have hd := hH _ h
@@ -260,24 +261,24 @@ theorem root_sent {r : AnyClosure T} (hr : r ∈ rootFuns v) : Sent (r.2.uses ha
 
 include chk hv hnamed
 
-theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
-    (data : v.data.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, ReqOk v req := by
+theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0 T) (st : m.state.den0 T)
+    (data : v.data.den0 T) (now : Int) : ∀ req ∈ m.entryAt key st data now, ReqOk v req := by
   intro req heff
   have hr : m.entry.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr
       (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
-  have hs := root_sent hr (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ()))
-    (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using m.entry.hps) _)
-  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
+  have hs := Sent_fn.1 (root_sent hr) (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ()))
+    (sents_isStructureFree _ (by simpa using m.entry.hps) _)
+  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
 
-theorem reaction_effOk {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
-    (data : v.data.den0) (now : Int) : ∀ req ∈ x.requestsAt ev data now, ReqOk v req := by
+theorem reaction_effOk {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0 T)
+    (data : v.data.den0 T) (now : Int) : ∀ req ∈ x.requestsAt ev data now, ReqOk v req := by
   intro req heff
   have hr : x.react.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
-  have hs := root_sent hr (Ty.up _ x.react.hps (.inl (data, now, ()), ev, ()))
-    (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using x.react.hps) _)
-  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
+  have hs := Sent_fn.1 (root_sent hr) (Ty.up _ x.react.hps (.inl (data, now, ()), ev, ()))
+    (sents_isStructureFree _ (by simpa using x.react.hps) _)
+  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
 
 theorem runnable_of_checked : Runnable v :=
   Runnable.of_requests (fun _ hm => machine_effOk chk hv hnamed hm) (fun _ hx => reaction_effOk chk hv hnamed hx)

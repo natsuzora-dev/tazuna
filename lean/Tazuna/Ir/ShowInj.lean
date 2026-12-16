@@ -225,10 +225,10 @@ theorem showTy_shape {T : List TypeDecl} {t : Ty} (h : t.within T.length = true)
     exact .inr (.inr (.inr (.inr ⟨k, hh⟩)))
 
 mutual
-/-- A type as `toTy` builds it from ground types: no type parameter and no kept function, and each declared type has
-the variants its declaration gives its arguments, so its index and arguments, which its text names, fix it. -/
+/-- A type as `toTy` builds it from ground types: no type parameter and no kept function. Its text names each
+declared type's index and arguments, which fix it. -/
 def Ty.Built (T : List TypeDecl) : Ty → Prop
-  | .adt i a vs => (∃ d, T[i]? = some d ∧ vs = d.alts a) ∧ Ty.Builts T a
+  | .adt _ a => Ty.Builts T a
   | .list t | .bag t => Ty.Built T t
   | .table k v => Ty.Built T k ∧ Ty.Built T v
   | .tuple ts => Ty.Builts T ts
@@ -255,7 +255,7 @@ theorem Ty.built_parts {T : List TypeDecl} : {t : Ty} → t.Built T → ∀ u �
     · exact h.1
     · exact h.2
   | .tuple _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact Ty.builts_iff.1 h u hu
-  | .adt _ _ _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact Ty.builts_iff.1 h.2 u hu
+  | .adt _ _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact Ty.builts_iff.1 h u hu
   | .dsl _ _, h, u, hu => by simp only [Ty.head, TyHead.parts] at hu; exact Ty.builts_iff.1 h.2 u hu
   | .fn _ _, h, u, hu => by
     simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
@@ -549,9 +549,7 @@ theorem showTy_inj {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t u : T
       · obtain ⟨rfl, rfl⟩ := hh
         cases u <;> simp only [Ty.head, TyHead.decl.injEq, reduceCtorEq] at hh'
         · obtain ⟨rfl, rfl⟩ := hh'
-          obtain ⟨⟨d, hd, rfl⟩, -⟩ := hct
-          obtain ⟨⟨d', hd', rfl⟩, -⟩ := hcu
-          rw [hd] at hd'; cases hd'; rfl
+          rfl
         all_goals (rename_i x; cases x <;> simp [Ty.head] at hh')
       all_goals (rename_i x; cases x <;> simp [Ty.head] at hh)
     · rw [he, he'] at hS hK
@@ -647,7 +645,7 @@ theorem built_closed (T : List TypeDecl) : ToTyClosed T (Ty.Built T) where
   bool := trivial
   list _ h := h
   opaqueTy _ _ _ hu hw := opaqueTy_built hu hw
-  adt _ _ d _ _ hd _ hw := ⟨⟨d, hd, rfl⟩, Ty.builts_iff.2 hw⟩
+  adt _ _ _ _ _ _ _ hw := Ty.builts_iff.2 hw
   fn _ _ hp hr := ⟨Ty.builts_iff.2 hp, hr⟩
   tuple _ h := Ty.builts_iff.2 h
 

@@ -71,16 +71,16 @@ theorem PartialBinding.bind_named {ns : PartialBinding} : (xs : List IdV) → �
       rw [PartialBinding.bind_keeps xs hn]; rfl
     · exact PartialBinding.bind_named (ns := ns.bindOne x) xs a b h
 
-def PartialBinding.enc (b : PartialBinding) {t : Ty} (he : t.encodes = true) (x : t.den0) : PartialBinding × Wire :=
+def PartialBinding.enc (b : PartialBinding) {t : Ty} (he : t.encodes T = true) (x : t.den0 T) : PartialBinding × Wire :=
   let b := b.bind (idsOf t x)
   (b, (Trace.enc b.idName t x).get (enc_isSome b.idName t he x (PartialBinding.bind_named _)))
 
-theorem PartialBinding.enc_wire (b : PartialBinding) {t : Ty} (he : t.encodes = true) (x : t.den0) :
+theorem PartialBinding.enc_wire (b : PartialBinding) {t : Ty} (he : t.encodes T = true) (x : t.den0 T) :
     (b.enc he x).1 = b.bind (idsOf t x) ∧ Trace.enc (b.enc he x).1.idName t x = some (b.enc he x).2 :=
   ⟨rfl, (Option.some_get _).symm⟩
 
-def PartialBinding.responseWire (b : PartialBinding) (o : Ty) (ho : o.encodes = true) :
-    (rj : Option Ty) → (∀ j, rj = some j → j.encodes = true) → (responseTy o rj).den0 → PartialBinding × Except Wire Wire
+def PartialBinding.responseWire (b : PartialBinding) (o : Ty) (ho : o.encodes T = true) :
+    (rj : Option Ty) → (∀ j, rj = some j → j.encodes T = true) → (responseTy o rj).den0 T → PartialBinding × Except Wire Wire
   | some _, _, .inl (x, ()) => let (b, w) := b.enc ho x; (b, .ok w)
   | some j, hj, .inr (.inl (x, ())) => let (b, w) := b.enc (hj j rfl) x; (b, .error w)
   | none, _, x => let (b, w) := b.enc ho x; (b, .ok w)
@@ -124,12 +124,12 @@ def _root_.Tazuna.Ir.Inadmissible.response : Inadmissible → Response
   | .callers => .invalidCaller
   | .rules rs => .invalid rs
 
-structure _root_.Tazuna.Ir.Outcome.Writes (o : Outcome) : Prop where
+structure _root_.Tazuna.Ir.Outcome.Writes (o : Outcome T) : Prop where
   taken : o.taken = true
-  resolved : ∀ w, o = .halted (.resolved w) → w.1.encodes = true
-  rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes = true
+  resolved : ∀ w, o = .halted (.resolved w) → w.1.encodes T = true
+  rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes T = true
 
-def responseLine (b : PartialBinding) (to : String) : (o : Outcome) → o.Writes → PartialBinding × Line
+def responseLine (b : PartialBinding) (to : String) : (o : Outcome T) → o.Writes → PartialBinding × Line
   | .accepted, _ => (b, .responded to .accepted)
   | .halted (.resolved ⟨_, x⟩), h =>
     let (b, w) := b.enc (h.resolved _ rfl) x; (b, .responded to (.resolved w))
@@ -138,11 +138,11 @@ def responseLine (b : PartialBinding) (to : String) : (o : Outcome) → o.Writes
   | .halted (.invalid w), _ => (b, .responded to w.response)
   | .halted (.notEnabled _), h | .halted (.fault _), h => nomatch h.taken
 
-def eventLine (he : v.event.encodes = true) (b : PartialBinding) (ev : v.event.den0) (_ : True) : PartialBinding × Line :=
+def eventLine (he : v.event.encodes T = true) (b : PartialBinding) (ev : v.event.den0 T) (_ : True) : PartialBinding × Line :=
   let (b, w) := b.enc he ev
   (b, .applied w)
 
-def sentLine (b : PartialBinding) (o : OutLine) (he : o.payload.1.encodes = true) : PartialBinding × Line :=
+def sentLine (b : PartialBinding) (o : OutLine T) (he : o.payload.1.encodes T = true) : PartialBinding × Line :=
   let (b, id) := b.wire o.id
   let (b, w) := b.enc he o.payload.2
   (b, .sent id o.external o.name w)
@@ -150,8 +150,8 @@ def sentLine (b : PartialBinding) (o : OutLine) (he : o.payload.1.encodes = true
 variable {v} in
 structure _root_.Tazuna.Ir.Stepped.Writes (r : Stepped v) (responseTo : Option String) : Prop where
   response : responseTo.isSome → r.outcome.Writes
-  event : v.event.encodes = true
-  out : ∀ o ∈ r.out, o.payload.1.encodes = true
+  event : v.event.encodes T = true
+  out : ∀ o ∈ r.out, o.payload.1.encodes T = true
 
 def outLines (b : PartialBinding) (x : Input v) (responseTo : Option String) (r : Stepped v) (hr : r.Writes responseTo) :
     PartialBinding × List Line :=
@@ -162,7 +162,7 @@ def outLines (b : PartialBinding) (x : Input v) (responseTo : Option String) (r 
   let o := writeAll sentLine e.1 r.out hr.out
   (o.1, a.2 ++ e.2 ++ o.2)
 
-theorem _root_.Tazuna.Trace.PartialBinding.enc_canonical (b : PartialBinding) {t : Ty} (he : t.encodes = true) (x : t.den0) :
+theorem _root_.Tazuna.Trace.PartialBinding.enc_canonical (b : PartialBinding) {t : Ty} (he : t.encodes T = true) (x : t.den0 T) :
     (b.enc he x).2.Canonical :=
   Tazuna.Trace.enc_canonical _ t x _ (b.enc_wire he x).2
 
@@ -177,7 +177,7 @@ theorem writeAll_canonical {α : Type} {p : α → Prop} {f : PartialBinding →
     · exact hf _ _ _
     · exact writeAll_canonical hf _ as _ l hl
 
-theorem responseLine_canonical (b : PartialBinding) (to : String) (o : Outcome) (h : o.Writes) :
+theorem responseLine_canonical (b : PartialBinding) (to : String) (o : Outcome T) (h : o.Writes) :
     ∀ w ∈ (responseLine b to o h).2.payloads, w.Canonical := by
   unfold responseLine
   split

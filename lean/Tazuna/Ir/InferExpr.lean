@@ -491,8 +491,8 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
             have hfo : ft.within cx.T.length = true ∧ ft.paramsBelow d.params.length = true ∧
                 ft.declOk cx.T = true ∧ ft.surfOk = true := by
               obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
-              exact ⟨(hdok v hv f hf).1, (hdok v hv f hf).2.1, (hdok v hv f hf).2.2.2.2.1,
-                (hdok v hv f hf).2.2.2.2.2.1⟩
+              exact ⟨(hdok v hv f hf).1, (hdok v hv f hf).2.1, (hdok v hv f hf).2.2.2.1,
+                (hdok v hv f hf).2.2.2.2.1⟩
             have ok : ft.within cx.T.length = true ∧ ft.paramsBelow targs.length = true := ⟨hfo.1, hl ▸ hfo.2.1⟩
             pure ⟨s1, e1, ⟨.mk pos (.field rr.x label), ofTy cx.T targs ft ok.1 ok.2, fun s' e =>
               ⟨n, targs.map (Sg s'.pairs), d, kk, ft, by

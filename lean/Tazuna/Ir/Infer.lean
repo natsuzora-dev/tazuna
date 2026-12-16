@@ -29,9 +29,9 @@ def ofTy (T : List TypeDecl) (args : List ITy) : (t : Ty) → t.within T.length 
   | .str, _, _ => strT
   | .bool, _, _ => boolT
   | .list t, hw, hp => con "List" [ofTy T args t (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)]
-  | .adt i as _, hw, hp =>
-    con (T[i]'(Ty.within_adt.1 hw).1).name (ofTys T args as (Ty.within_adt.1 hw).2.1
-      (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact Ty.paramsBelows_iff.1 hp.1))
+  | .adt i as, hw, hp =>
+    con (T[i]'(Ty.within_adt.1 hw).1).name (ofTys T args as (Ty.within_adt.1 hw).2
+      (by simp only [Ty.paramsBelow] at hp; exact Ty.paramsBelows_iff.1 hp))
   | .dsl .closure [u], hw, hp => ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
   | .dsl .requestClosure [u], hw, hp =>
     ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
@@ -76,10 +76,10 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
     have h1 := surfOf_ofTy T args σ k (Ty.within_table.1 hw).1 hp.1
     have h2 := surfOf_ofTy T args σ v (Ty.within_table.1 hw).2 hp.2
     simp [surfOf?, ofTy, h1, h2]
-  | .adt i as _, hw, hp => by
+  | .adt i as, hw, hp => by
     have hp' := hp
-    simp only [Ty.paramsBelow, Bool.and_eq_true] at hp'
-    have h := surfOfs_ofTys T args σ as (Ty.within_adt.1 hw).2.1 (Ty.paramsBelows_iff.1 hp'.1)
+    simp only [Ty.paramsBelow] at hp'
+    have h := surfOfs_ofTys T args σ as (Ty.within_adt.1 hw).2 (Ty.paramsBelows_iff.1 hp')
     simp [surfOf?, ofTy, List.getElem?_eq_getElem (Ty.within_adt.1 hw).1, h]
   | .dsl .closure [u], hw, hp => by
     simp only [surfOf?, ofTy]; exact surfOf_ofTy T args σ u _ _
@@ -161,8 +161,8 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
   | .point .ms, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
   | .span, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
   | .id, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
-  | .adt i as vs, hw, hp, hd, hs => by
-    obtain ⟨⟨d, hdi, hl, -⟩, hds⟩ := Ty.declOk_adt.1 hd
+  | .adt i as, hw, hp, hd, hs => by
+    obtain ⟨⟨d, hdi, hl⟩, hds⟩ := Ty.declOk_adt.1 hd
     simp only [ofTy]
     have hi := (Ty.within_adt.1 hw).1
     have hTi : T[i] = d := by rw [List.getElem?_eq_getElem hi] at hdi; exact Option.some.inj hdi
@@ -295,7 +295,7 @@ def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) 
     pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp,
       fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩,
       wf_ofTy cx.table (wfs_freshMany _ s) p.ty hw hp
-        (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2) (Prim.ty_surfOk p),
+        (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p),
         wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
@@ -399,7 +399,7 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
           exact Elab.conArity_decl cx.table hdi) (wfs_freshMany _ s)
     have fieldswf : ∀ x ∈ fields, x.2.Wf cx.P := fun x hx => by
       obtain ⟨⟨fd, hf⟩, -, rfl⟩ := List.mem_map.1 hx
-      exact wf_ofTy cx.table (wfs_freshMany _ s) fd.ty _ _ (ok fd hf).2.2.2.2.1 (ok fd hf).2.2.2.2.2.1
+      exact wf_ofTy cx.table (wfs_freshMany _ s) fd.ty _ _ (ok fd hf).2.2.2.1 (ok fd hf).2.2.2.2.1
     pure ⟨f.st, f.ext, ⟨con d.name f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
       tywf, fieldswf⟩⟩
 

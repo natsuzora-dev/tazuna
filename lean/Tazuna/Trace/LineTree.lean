@@ -18,87 +18,148 @@ def litTree {α : Type} : Wire → Option (Tree α)
 
 section
 
-mutual
-def valTree : (t : Ty) → t.den0 → Option (Tree Key)
+/-- The tree of a value of variants: the variant's name followed by its fields' trees by `f`. -/
+def valAlts (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base T vs).1)
+    (f : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Option (List (Tree Key))) :
+    Option (Tree Key) := do
+  let _ ← (vs.get (Alts.view x).1).keys?
+  let ts ← f (Alts.view x).1 (Alts.view x).2
+  pure (.seq (.atom (.bin (vs.get (Alts.view x).1).name) :: ts))
+
+def valTree : (t : Ty) → t.den0 T → Option (Tree Key)
   | .int, n | .span, n => some (.atom (.int n))
   | .str, s => some (.atom (.bin s.1))
   | .bool, b => litTree (.bool b)
   | .list t, xs => (xs.mapM (valTree t)).map .seq
   | .bag t, xs => (xs.mapM (valTree t)).map .bag
-  | .tuple ts, x => (valTrees ts x).map .seq
-  | .adt i _ vs, x =>
-    if i = PreludeTy.nil.index then (encNil vs x).bind litTree
-    else if (vs.map (·.name)).Nodup then valAlts vs x else none
+  | .tuple ts, x => (encsBy ts x fun t _ y => valTree t y).map .seq
+  | .adt i args, x =>
+    if i = PreludeTy.nil.index then (encNil _ (Adt.toAlts x)).bind litTree
+    else if ((TypeDecl.altsAt T i args).map (·.name)).Nodup then
+      valAlts _ (Adt.toAlts x) fun _ y => encsBy _ y fun t _ z => valTree t z
+    else none
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point _, n => some (.atom (.int n))
   | .id, .fresh a b => some (.leaf (.id (.fresh a b)))
   | .id, .named s => some (.atom (.bin s.1))
   | .fn .., _ | .param _, _ | .dsl .., _ => none
-def valTrees : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List (Tree Key))
-  | [], () => some []
-  | t :: ts, (x, xs) => do pure ((← valTree t x) :: (← valTrees ts xs))
-def valAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option (Tree Key)
-  | [], x => nomatch x
-  | ⟨n, fs⟩ :: _, .inl x => do
-    let _ ← Alt.keys? ⟨n, fs⟩
-    let ts ← valFieldTrees fs x
-    pure (.seq (.atom (.bin n) :: ts))
-  | _ :: vs, .inr y => valAlts vs y
-def valFieldTrees : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → Option (List (Tree Key))
-  | [], () => some []
-  | ⟨_, t⟩ :: ts, (x, xs) => do pure ((← valTree t x) :: (← valFieldTrees ts xs))
-end
+termination_by t => t.size T
 
-theorem valTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (x : (Ty.adt i a vs).den0) :
-    valTree (.adt i a vs) x = if (vs.map (·.name)).Nodup then valAlts vs x else none := ite_eq_right hi
+/-- A tuple's trees. -/
+abbrev valTrees (ts : List Ty) (x : (Ty.semsWith Dsl.base T ts).1) : Option (List (Tree Key)) :=
+  encsBy ts x fun t _ y => valTree t y
 
-mutual
-def wireTree : (t : Ty) → Wire → Option (Tree Name)
-  | .int, .num n | .span, .num n => some (.atom (.int n))
-  | .str, .str s => some (.atom (.bin s))
-  | .bool, .bool b => litTree (.bool b)
-  | .list t, .arr ws => (ws.mapM (wireTree t)).map .seq
-  | .bag t, .arr ws => (ws.mapM (wireTree t)).map .bag
-  | .tuple ts, .arr ws => (wireTrees ts ws).map .seq
-  | .adt i _ vs, w =>
-    if i = PreludeTy.nil.index then (if (decNil vs w).isSome then litTree w else none)
-    else if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag vs
-    else none
-  | .table k v, .arr ws => (ws.mapM fun (w : Wire) => match w with
-      | .arr [a, b] => do pure (Tree.seq [← wireTree k a, ← wireTree v b])
-      | _ => none).map .bag
-  | .point _, .num n => some (.atom (.int n))
-  | .id, .str s => some (.atom (.bin s))
-  | .id, .obj kvs => (freshName? kvs).map fun s => .leaf (.id s)
-  | _, _ => none
-def wireTrees : (ts : List Ty) → List Wire → Option (List (Tree Name))
-  | [], [] => some []
-  | t :: ts, w :: ws => do pure ((← wireTree t w) :: (← wireTrees ts ws))
-  | _, _ => none
-def wireFields (kvs : List (String × Wire)) : (fs : List (Field Ty)) → List String → Option (List (Tree Name))
-  | [], [] => some []
-  | ⟨_, f⟩ :: fs, key :: keys => do pure ((← wireTree f (← kvs.lookup key)) :: (← wireFields kvs fs keys))
-  | _, _ => none
-def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → Option (Tree Name)
-  | [] => none
-  | ⟨n, fs⟩ :: vs =>
+theorem valTree_tuple (ts : List Ty) (x : (Ty.tuple ts).den0 T) : valTree (.tuple ts) x = (valTrees ts x).map .seq := by
+  rw [valTree]
+
+theorem valTree_nil (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
+    valTree (.adt PreludeTy.nil.index a) x = (encNil _ (Adt.toAlts x)).bind litTree := by
+  rw [valTree, ite_eq_left rfl]
+
+theorem valTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (x : (Ty.adt i a).den0 T) :
+    valTree (.adt i a) x = if ((TypeDecl.altsAt T i a).map (·.name)).Nodup then
+      valAlts _ (Adt.toAlts x) (fun _ y => valTrees _ y) else none := by
+  rw [valTree, ite_eq_right hi]
+
+/-- The trees of wire values read as the types `ts` in turn, each by `f`. -/
+def wireTreesBy : (ts : List Ty) → List Wire → ((t : Ty) → t ∈ ts → Wire → Option (Tree Name)) →
+    Option (List (Tree Name))
+  | [], [], _ => some []
+  | t :: ts, w :: ws, f => do
+    pure ((← f t List.mem_cons_self w) :: (← wireTreesBy ts ws fun t' h => f t' (List.mem_cons_of_mem _ h)))
+  | _, _, _ => none
+
+/-- The trees of the values at `keys` in the object `kvs`, read as the types `ts` in turn, each by `f`. -/
+def wireFieldsBy (kvs : List (String × Wire)) : (ts : List Ty) → List String →
+    ((t : Ty) → t ∈ ts → Wire → Option (Tree Name)) → Option (List (Tree Name))
+  | [], [], _ => some []
+  | t :: ts, key :: keys, f => do
+    pure ((← f t List.mem_cons_self (← kvs.lookup key)) ::
+      (← wireFieldsBy kvs ts keys fun t' h => f t' (List.mem_cons_of_mem _ h)))
+  | _, _, _ => none
+
+/-- The tree of the first variant named `tag`: its name followed by its fields' trees by `f` at its keys. -/
+def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) →
+    ((v : Fin vs.length) → List String → Option (List (Tree Name))) → Option (Tree Name)
+  | [], _ => none
+  | ⟨n, fs⟩ :: vs, f =>
     if n = tag then do
       let keys ← Alt.keys? ⟨n, fs⟩
-      if kvs.length = keys.length then pure (.seq (.atom (.bin n) :: (← wireFields kvs fs keys))) else none
-    else wireAlts kvs tag vs
-end
+      if kvs.length = keys.length then pure (.seq (.atom (.bin n) :: (← f ⟨0, by simp⟩ keys))) else none
+    else wireAlts kvs tag vs fun v => f v.succ
 
-theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (w : Wire) :
-    wireTree (.adt i a vs) w =
-      if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag vs else none :=
-  ite_eq_right hi
+def wireTree : (t : Ty) → Wire → Option (Tree Name)
+  | .int, w | .span, w => match w with
+    | .num n => some (.atom (.int n))
+    | _ => none
+  | .str, w => match w with
+    | .str s => some (.atom (.bin s))
+    | _ => none
+  | .bool, w => match w with
+    | .bool b => litTree (.bool b)
+    | _ => none
+  | .list t, w => match w with
+    | .arr ws => (ws.mapM (wireTree t)).map .seq
+    | _ => none
+  | .bag t, w => match w with
+    | .arr ws => (ws.mapM (wireTree t)).map .bag
+    | _ => none
+  | .tuple ts, w => match w with
+    | .arr ws => (wireTreesBy ts ws fun t _ w => wireTree t w).map .seq
+    | _ => none
+  | .adt i args, w =>
+    if i = PreludeTy.nil.index then
+      (if (decNil (T := T) (TypeDecl.altsAt T i args) w).isSome then litTree w else none)
+    else if ((TypeDecl.altsAt T i args).map (·.name)).Nodup then
+      (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag (TypeDecl.altsAt T i args) fun v keys =>
+        wireFieldsBy kvs ((TypeDecl.altsAt T i args).get v).tys keys fun t _ w => wireTree t w
+    else none
+  | .table k v, w => match w with
+    | .arr ws => (ws.mapM fun w => (pairOf (wireTree k) (wireTree v) w).map fun (a, b) => Tree.seq [a, b]).map .bag
+    | _ => none
+  | .point _, w => match w with
+    | .num n => some (.atom (.int n))
+    | _ => none
+  | .id, w => match w with
+    | .str s => some (.atom (.bin s))
+    | .obj kvs => (freshName? kvs).map fun s => .leaf (.id s)
+    | _ => none
+  | .fn .., _ | .param _, _ | .dsl .., _ => none
+termination_by t => t.size T
+
+/-- The trees of wire values read as the types `ts`. -/
+abbrev wireTrees (ts : List Ty) (ws : List Wire) : Option (List (Tree Name)) :=
+  wireTreesBy ts ws fun t _ w => wireTree (T := T) t w
+
+/-- The trees of the values at `keys` in `kvs`, read as the types `ts`. -/
+abbrev wireFields (kvs : List (String × Wire)) (ts : List Ty) (keys : List String) : Option (List (Tree Name)) :=
+  wireFieldsBy kvs ts keys fun t _ w => wireTree (T := T) t w
+
+theorem wireTree_tuple (ts : List Ty) (ws : List Wire) :
+    wireTree (T := T) (.tuple ts) (.arr ws) = (wireTrees (T := T) ts ws).map .seq := by
+  rw [wireTree.eq_def]
+
+theorem wireTree_nil (a : List Ty) (w : Wire) :
+    wireTree (T := T) (.adt PreludeTy.nil.index a) w =
+      if (decNil (T := T) (TypeDecl.altsAt T PreludeTy.nil.index a) w).isSome then litTree w else none := by
+  rw [wireTree.eq_def]
+  exact ite_eq_left rfl
+
+theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wire) :
+    wireTree (T := T) (.adt i a) w =
+      if ((TypeDecl.altsAt T i a).map (·.name)).Nodup then
+        (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag (TypeDecl.altsAt T i a) fun v keys =>
+          wireFields (T := T) kvs ((TypeDecl.altsAt T i a).get v).tys keys
+      else none := by
+  rw [wireTree.eq_def]
+  exact ite_eq_right hi
 
 variable (v : ServiceV T)
 
 inductive Expect where
-  | responded (to : String) (outcome : Outcome)
-  | applied (event : v.event.den0)
-  | sent (id : Nat) (external name : String) (payload : WireVal)
+  | responded (to : String) (outcome : Outcome T)
+  | applied (event : v.event.den0 T)
+  | sent (id : Nat) (external name : String) (payload : WireVal T)
 
 def expects (x : Input v) (responseTo : Option String) (r : Stepped v) : List (Expect v) :=
   responseTo.toList.map (Expect.responded · r.outcome) ++ (x.shownEvents r.events).map .applied ++
@@ -124,7 +185,7 @@ def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)
   | .callers => [.atom (.atom "callers")]
   | .rules rs => [.atom (.atom "rules"), .bag (rs.map (.atom ∘ .bin))]
 
-def outcomeTag : Outcome → String
+def outcomeTag : Outcome T → String
   | .accepted => "accepted"
   | .halted (.resolved _) => "resolved"
   | .halted (.rejected _) => "rejected"
@@ -170,22 +231,22 @@ def Line.head : Line → Option (List ErlangTerm)
 
 section
 
-def Line.body (ty : Option Ty) : Line → Option (List (Tree Name))
+def Line.body (T : List TypeDecl) (ty : Option Ty) : Line → Option (List (Tree Name))
   | .responded _ .accepted => some []
   | .responded _ (.resolved w) | .responded _ (.rejected w) | .applied w =>
-    ty.bind fun t => (wireTree t w).map ([·])
+    ty.bind fun t => (wireTree (T := T) t w).map ([·])
   | .responded _ .invalidCaller => some (Inadmissible.trees .callers)
   | .responded _ (.invalid rs) => some (Inadmissible.trees (.rules rs))
-  | .sent id _ _ w => ty.bind fun t => (wireTree t w).map fun tr => [.leaf (.wire id), tr]
+  | .sent id _ _ w => ty.bind fun t => (wireTree (T := T) t w).map fun tr => [.leaf (.wire id), tr]
   | _ => none
 
-def lineTree (ty : Option Ty) (l : Line) : Option (Tree Name) := do
-  pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body ty)])
+def lineTree (T : List TypeDecl) (ty : Option Ty) (l : Line) : Option (Tree Name) := do
+  pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body T ty)])
 
 variable (v : ServiceV T)
 
 def TreeW (β : Key → Name) (e : Expect v) (l : Line) : Prop :=
-  ∃ te tl, e.tree v = some te ∧ lineTree (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl
+  ∃ te tl, e.tree v = some te ∧ lineTree T (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl
 
 end
 

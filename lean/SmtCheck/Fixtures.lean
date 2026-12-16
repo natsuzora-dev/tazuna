@@ -9,8 +9,15 @@ import Tazuna.Semantics.StepExamples
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Search
 
-/-- The fixtures' declaration table: the prelude alone. -/
-abbrev T : List Tazuna.Ir.TypeDecl := Tazuna.Ir.prelude
+/-- The declarations the solver cases name beyond the prelude: a type of two variants, and two records. -/
+def caseDecls : List Tazuna.Ir.TypeDecl :=
+  [{ name := "fixtures.Shape", params := [],
+     variants := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩] },
+   { name := "fixtures.Pair", params := [], variants := [⟨"Pair", [⟨some "n", .int⟩, ⟨some "s", .str⟩]⟩] },
+   { name := "fixtures.Rec", params := [], variants := [⟨"Rec", [⟨some "rows", .table .int .str⟩, ⟨some "count", .int⟩]⟩] }]
+
+/-- The fixtures' declaration table: the prelude, then `caseDecls`. -/
+abbrev T : List Tazuna.Ir.TypeDecl := Tazuna.Ir.prelude ++ caseDecls
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
@@ -23,10 +30,12 @@ abbrev E (t : Ty) := Expr T [] [] t
 
 def recsE {Γ : List Ty} {d : Ty} (x : Expr T [] Γ (Ty.applyContext d)) : Expr T [] Γ d := .field (ft := d) "data" 0 (by simp) x default
 
-def svcLayout (v : ServiceV T) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
+def svcLayout {T : List TypeDecl} (v : ServiceV T) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
-  let K := Layout.kindsOf (TypeText.declKeys prelude) v
-  Layout.addTys (stepSlots v b (heldColls v) (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
+  let lt := layoutTable v
+  let K := Layout.kindsOf (TypeText.declKeys lt) v
+  Layout.addTys (stepSlots v b (heldColls v) (reachLits v ++ lits) (reachCaps v)) lt K
+    ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter (Ty.sortable lt))
 
 def siteTys {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : List Ty := Γ ++ Tazuna.Ir.ExprAt.tys s.body
 
@@ -35,7 +44,7 @@ def qctxT : Ty := Ty.queryContext dataT .str .int
 
 def enc {α : Type} (x : Except EncodeGap α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
-def termTysOf (v : ServiceV T) : Except String (PLift (TermTys v)) :=
+def termTysOf {T : List TypeDecl} (v : ServiceV T) : Except String (PLift (TermTys v)) :=
   if h : v.data.termCoded = true ∧ v.event.termCoded = true ∧ v.caller.termCoded = true ∧
       (∀ m ∈ v.machines, m.key.termCoded = true) ∧ (∀ x ∈ v.commands, x.payload.termCoded = true) ∧
       (∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true) ∧
@@ -47,26 +56,56 @@ def termTysOf (v : ServiceV T) : Except String (PLift (TermTys v)) :=
     else .error s!"{v.name}: an own request's type is not coded by terms"
   else .error s!"{v.name}: a state or wire type is not coded by terms"
 
+theorem declaredTys_iff {T : List TypeDecl} {Q : Ty → Prop} {d e c : Ty} {decl : DeclaredV T d e c} :
+    decl.TysWithin Q ↔ ∀ t ∈ decl.wireTypes, Q t := by
+  cases decl <;> simp [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
+
+/-- `ServiceOf.TysWithin` of a Boolean test, as one check (`allTys_iff`). -/
+def allTys {T : List TypeDecl} (q : Ty → Bool) {Sub : Ty → Type} {N : Type}
+    (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) : Bool :=
+  q v.data && q v.event && q v.caller && v.machines.all (fun m => q m.key && q m.state) &&
+    v.declarations.all (·.wireTypes.all q) && v.subscriptions.all (fun s => q (sub s).event)
+
+theorem allTys_iff {T : List TypeDecl} {q : Ty → Bool} {Sub : Ty → Type} {N : Type}
+    {sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e} {v : ServiceOf T Sub N} :
+    allTys q sub v = true ↔ ServiceOf.TysWithin (q · = true) sub v := by
+  simp only [allTys, Bool.and_eq_true, List.all_eq_true]
+  exact ⟨fun ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, hds⟩, hs⟩ => ⟨hd, he, hc, hm, fun d hd => declaredTys_iff.2 (hds d hd), hs⟩,
+    fun ⟨hd, he, hc, hm, hds, hs⟩ => ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, fun d hd => declaredTys_iff.1 (hds d hd)⟩, hs⟩⟩
+
+theorem preludeFirst : prelude <+: T := List.prefix_append _ _
+
+/-- The layout facts of a fixture service, its within facts checked here. -/
+def lfOf {T : List TypeDecl} (v : ServiceV T) (hp : prelude <+: T) : Except String (LayoutFacts v) :=
+  if h : allTys (·.within T.length) (·.toSubscriptionDecl) v.toServiceOf = true then
+    if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.length = true) ∧
+        (responseTy sh.result sh.rejection).within T.length = true then
+      .ok { shapes := shapes v, shapes_eq := rfl, table := layoutTable v, table_eq := rfl, specFacts := DeclFacts.of T,
+            facts := (DeclFacts.of T).push (pendingDecl v), preludeFirst := hp, tys := allTys_iff.1 h, shapesWithin := hs }
+    else .error s!"{v.name}: a pending shape's type is not within the table"
+  else .error s!"{v.name}: a service type is not within the table"
+
 def codedOf (L : Layout) (v : ServiceV T) : Except String (PLift (StateCoded L v)) :=
   if h : StateCoded L v then .ok ⟨h⟩ else .error s!"{v.name}: the layout does not code the state"
 
 def boundScript (L : Layout) (P : List (AnySite T)) (v : ServiceV T)
-    (inp : (slots : Nat) → Except String (SymInput L v (shapes v) slots)) : Except String Script := do
-  let senv ← enc (ServiceEnv.of L P v (← termTysOf v).down (shapes v))
+    (inp : (lf : LayoutFacts v) → (slots : Nat) → Except String (SymInput L v lf slots)) : Except String Script := do
+  let lf ← lfOf v preludeFirst
+  let senv ← enc (ServiceEnv.of L P v (← termTysOf v).down lf)
   let ⟨coded⟩ ← codedOf L v
-  pure (← enc (stepAsk L P v senv coded (← inp senv.nT))).bound.script
+  pure (← enc (stepAsk L P v senv coded (← inp lf senv.nT))).bound.script
 
 def overState (L : Layout) (v : ServiceV T) (inputs : List Ty) (asserts : List (Term .bool)) : Except String Script := do
-  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
+  let S : SymState L v := SymState.vars (L := L) 0
   let some wf := S.wf L | throw "no well-formedness"
-  let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId)
-  let some vars := (stateTys v (shapes v) ++ inputs).mapM L.sort? | throw "no sort"
-  let some dts := L.datatypes? | throw "no datatypes"
+  let below ← enc (pendingBelowT L v S.pending S.nextId)
+  let some vars := (stateTys v ++ inputs).mapM L.sort? | throw "no sort"
+  let some dts := L.datatypes? (layoutTable v) | throw "no datatypes"
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
-def responseAt {L : Layout} {v : ServiceV T} {shs : List (PendingShape T v.event)} (k j : Nat) (to : Term .int) (valueVar : Nat) (slots : Nat) :
-    Except String (SymInput L v shs slots) :=
-  if hk : k < shs.length then
+def responseAt {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (k j : Nat) (to : Term .int) (valueVar : Nat) (slots : Nat) :
+    Except String (SymInput L v lf slots) :=
+  if hk : k < lf.shapes.length then
     if hj : j < slots then pure (.response ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
   else throw s!"no pending shape {k}"
 
@@ -118,8 +157,8 @@ def evContextT : Ty := Ty.machineContext dataT .int .int
 def evOnE : Expr T [] [] (.fn [evContextT, evT] (Ty.next .int)) :=
   let st : Expr T [] [evContextT, evT] .int := .field (ft := .int) "state" 2 (by simp) (.var .here) default
   .lam (.case (.bin (.eq rfl) st (.int 0) default)
-    (.cons (.bool true) (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨1, by decide⟩ (.cons (.int 1) .nil) default)
-      (.cons (.bool false) (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨0, by decide⟩ .nil default) .nil)) ⟨4, rfl⟩ default)
+    (.cons (.bool true) (.ctor ⟨1, by decide⟩ (.cons (.int 1) .nil) default)
+      (.cons (.bool false) (.ctor ⟨0, by decide⟩ .nil default) .nil)) ⟨4, rfl⟩ default)
 
 def evInvE : Expr T [] [] (.fn [evContextT] .bool) :=
   let st : Expr T [] [evContextT] .int := .field (ft := .int) "state" 2 (by simp) (.var .here) default
@@ -129,7 +168,7 @@ def evM : MachineV T dataT evT :=
   { name := "calm", key := .int, state := .int,
     instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl default) (.cons (.var .here) .nil))),
     initial := (0 : Int), on := .closed evOnE,
-    timers := some ⟨.closed (.lam (.ctor (vs := [⟨"Some", [⟨none, Ty.timer .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default)), .lateByAtMost 0 default⟩,
+    timers := some ⟨.closed (.lam (.ctor ⟨1, by decide⟩ .nil default)), .lateByAtMost 0 default⟩,
     entry := .closed (.lam (.list .nil default)),
     invariants := [{ name := str! "calm", holds := .closed evInvE, place := default }], place := default }
 
@@ -153,8 +192,8 @@ def insertSvc : ServiceV T := { querySvc with apply := .closed insertE, invarian
 
 def doorM : MachineV T dataT .int :=
   { name := "door", key := .int, state := .int, instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl default)
-      (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨0, by decide⟩ .nil default)),
-    timers := some ⟨.closed (.lam (.ctor (vs := [⟨"Some", [⟨none, Ty.timer .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default)), .lateByAtMost 0 default⟩, entry := .closed (.lam (.list .nil default)),
+      (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor ⟨0, by decide⟩ .nil default)),
+    timers := some ⟨.closed (.lam (.ctor ⟨1, by decide⟩ .nil default)), .lateByAtMost 0 default⟩, entry := .closed (.lam (.list .nil default)),
     invariants := [], place := default }
 
 def reqArgs : List Ty := [.int, .int, Ty.nil, Ty.nil]
@@ -181,8 +220,8 @@ def reactM : MachineV T dataT .int :=
   { invM with
     name := "react"
     on := .closed (.lam (.case (.bin (.eq rfl) st (.int 0) default)
-      (.cons (.bool true) (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨1, by decide⟩ (.cons (.int 1) .nil) default)
-        (.cons (.bool false) (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨0, by decide⟩ .nil default) .nil)) ⟨4, rfl⟩ default)) }
+      (.cons (.bool true) (.ctor ⟨1, by decide⟩ (.cons (.int 1) .nil) default)
+        (.cons (.bool false) (.ctor ⟨0, by decide⟩ .nil default) .nil)) ⟨4, rfl⟩ default)) }
 
 def startRequestOf (st : Ty) : Expr T [] [] (.fn [Ty.machineContext dataT .int st] (.list (.dsl .request [.int]))) :=
   let ctx : Expr T [] [Ty.machineContext dataT .int st] (Ty.machineContext dataT .int st) := .var .here
@@ -205,16 +244,16 @@ abbrev dueT : Ty := Ty.option instT
 def dueTimerE : Expr T [] [] (.fn [Ty.timerContext dataT .int dueT] (Ty.option (Ty.timer dueT))) :=
   let st : Expr T [] [Ty.timerContext dataT .int dueT] dueT := .field (ft := dueT) "state" 2 (by simp) (.var .here) default
   let some' : Expr T [] [instT, Ty.timerContext dataT .int dueT] (Ty.option (Ty.timer dueT)) :=
-    .ctor (vs := [⟨"Some", [⟨none, Ty.timer dueT⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩
-      (.cons (.ctor (vs := [⟨"Timer", [⟨some "at", instT⟩, ⟨some "enter", dueT⟩]⟩]) ⟨0, by decide⟩ (.cons (.var .here)
-        (.cons (.ctor (vs := [⟨"Some", [⟨none, instT⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (addMs (.var .here) (.int 1000)) .nil) default) .nil)) default) .nil) default
-  .lam (.case st (.cons (.ctor (vs := [⟨"Some", [⟨none, instT⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil)) some'
-    (.cons (.ctor (vs := [⟨"Some", [⟨none, instT⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.ctor (vs := [⟨"Some", [⟨none, Ty.timer dueT⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default)
+    .ctor ⟨0, by decide⟩
+      (.cons (.ctor ⟨0, by decide⟩ (.cons (.var .here)
+        (.cons (.ctor ⟨0, by decide⟩ (.cons (addMs (.var .here) (.int 1000)) .nil) default) .nil)) default) .nil) default
+  .lam (.case st (.cons (.ctor ⟨0, by decide⟩ (.cons .bind .nil)) some'
+    (.cons (.ctor ⟨1, by decide⟩ .nil) (.ctor ⟨1, by decide⟩ .nil default)
       .nil)) ⟨4, rfl⟩ default)
 
 def dueM : MachineV T dataT .int :=
   { name := "due", key := .int, state := dueT, instances := reactM.instances, initial := .inr (.inl ()),
-    on := .closed (.lam (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, dueT⟩]⟩]) ⟨0, by decide⟩ .nil default)), timers := some ⟨.closed dueTimerE, .lateByAtMost 20 default⟩,
+    on := .closed (.lam (.ctor ⟨0, by decide⟩ .nil default)), timers := some ⟨.closed dueTimerE, .lateByAtMost 20 default⟩,
     entry := .closed (startRequestOf dueT), invariants := [], place := default }
 
 def wrapIntE : E (.fn [.int] .int) := .lam (.var .here)
@@ -227,12 +266,8 @@ def writeSvc : ServiceV T := writeSvcOf startM
 
 def writeSites : List (AnySite T) := Tazuna.Ir.ExprAt.sites .nil startRequestE
 
-def writeShapesOf (m : MachineV T dataT .int) : List (PendingShape T (writeSvcOf m).event) := shapes (writeSvcOf m)
-
-def writeShapes : List (PendingShape T writeSvc.event) := writeShapesOf startM
-
 def writeScript (slots : Nat) : Except String Script :=
-  boundScript (svcLayout writeSvc slots) writeSites writeSvc fun _ => pure (.event ⟨0, by decide⟩ (.var (stateWidth writeSvc)))
+  boundScript (svcLayout writeSvc slots) writeSites writeSvc fun _ _ => pure (.event ⟨0, by decide⟩ (.var (stateWidth writeSvc)))
 
 def clockFireSvc : ServiceV T := { writeSvcOf dueM with name := "k", cascadeLimit := 2 }
 
@@ -240,25 +275,26 @@ def dueSites : List (AnySite T) := Tazuna.Ir.ExprAt.sites .nil (startRequestOf d
 
 def clockFireScript (slots : Nat) : Except String Script :=
   let w := stateWidth clockFireSvc
-  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.timer ⟨0, by decide⟩ (.var w))
+  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ _ => pure (.timer ⟨0, by decide⟩ (.var w))
 
 def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots [] [(.list .int, slots)]
 
 def eventsScript (slots : Nat) : Except String Script := do
   let L := eventsLayout slots
-  let S := SymState.vars (L := L) (shs := writeShapes) 0
+  let S := SymState.vars (L := L) (v := writeSvc) 0
+  let lf ← lfOf writeSvc preludeFirst
   let (apply, ca) ← enc (writeSvc.apply.code L)
-  let (_, nl, dlt) ← enc (collD L (.list .int) [.int])
-  let senv ← enc (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down writeShapes)
+  let (_, nl, dlt) ← enc (collD L (layoutTable writeSvc) (.list .int) [.int])
+  let senv ← enc (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down lf)
   let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
-  let (o, c) ← enc (encodeEvents L writeSvc writeShapes senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
+  let (o, c) ← enc (encodeEvents L writeSvc lf senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
     S.data S.machines S.nextId (.int 0))
-  let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
-  let some wfl := atomsT L .wf (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
+  let (_, cp) ← enc (encodePending L writeSvc S.pending o.news)
+  let some wfl := atomsT L .wf (layoutTable writeSvc) (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
   overState L writeSvc [.list .int] [wfl, ca, c, cp]
 
 def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
-  .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
+  .lam (.ctor ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
 
 def twiceC : CommandV T dataT .int .str :=
   { handle := "twice", payload := .int, rejection := .str, callers := ⟨[str! "alice"], by simp⟩, validates := validatesR,
@@ -268,7 +304,7 @@ def octxT : Ty := Ty.ownCommandContext dataT .int
 
 def twiceOwnDecideE : E (.fn [octxT] (Ty.result (.list .int) .str)) :=
   let payload : Expr T [] [octxT] .int := .field (ft := .int) "payload" 1 (by simp) (.var .here) default
-  .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons payload (.cons payload .nil)) default) .nil) default)
+  .lam (.ctor ⟨0, by decide⟩ (.cons (.list (.cons payload (.cons payload .nil)) default) .nil) default)
 
 def twiceOwnC : OwnCommandV T dataT .int :=
   { handle := "twice", payload := .int, rejection := .str, callers := (), validates := validatesR,
@@ -278,16 +314,12 @@ def twiceSvc : ServiceV T := { writeSvc with name := "t", declarations := [.comm
 
 def ownSvc : ServiceV T := { writeSvc with name := "w", declarations := [.ownCommand twiceOwnC] }
 
-def ownShapes : List (PendingShape T ownSvc.event) := shapes ownSvc
-
-def twiceShapes : List (PendingShape T twiceSvc.event) := shapes twiceSvc
-
 def twiceScriptOf (slots : Nat) : Except String Script :=
   let w := stateWidth twiceSvc
-  boundScript (svcLayout twiceSvc slots) writeSites twiceSvc fun _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
+  boundScript (svcLayout twiceSvc slots) writeSites twiceSvc fun _ _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
 
 def responseMScriptOf (slots : Nat) : Except String Script :=
-  boundScript (svcLayout writeSvc slots) writeSites writeSvc (responseAt 0 0 (.int 2) (stateWidth writeSvc))
+  boundScript (svcLayout writeSvc slots) writeSites writeSvc (fun _ => responseAt 0 0 (.int 2) (stateWidth writeSvc))
 
 def putHandleE {Γ : List Ty} : Expr T [] Γ (.dsl .ownCommand [dataT, .int, .int, .str]) :=
   .call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, ⟨"m", "put"⟩⟩)
@@ -302,14 +334,15 @@ def responseFive : StructureFreeSite T [.int] (.fn [Ty.result Ty.nil .str] (.lis
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout ownSvc slots (siteTys responseFive)
-  let S := SymState.vars (L := L) (shs := ownShapes) 0
+  let S := SymState.vars (L := L) (v := ownSvc) 0
+  let lf ← lfOf ownSvc preludeFirst
   let (cc, cx) ← enc (CommandCode.of L twiceOwnC)
   let (apply, ca) ← enc (ownSvc.apply.code L)
-  let senv ← enc (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down ownShapes)
+  let senv ← enc (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down lf)
   let five := Code.ofSorted (L := L) .int (.int 5)
-  let N ← enc (Found.of L Ty.nil)
-  let R ← enc (Found.of L (Ty.result Ty.nil twiceOwnC.rejection))
-  let (_, cond) ← enc (encodeOwnCommand L ownSvc ownShapes senv twiceOwnC
+  let N ← enc (Found.of L (layoutTable ownSvc) Ty.nil)
+  let R ← enc (Found.of L (layoutTable ownSvc) (Ty.result Ty.nil twiceOwnC.rejection))
+  let (_, cond) ← enc (encodeOwnCommand L ownSvc lf senv twiceOwnC
     (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R responseFive (five, ()) apply
     S.data S.now S.fresh S.nextId (.int 0) (.var (stateWidth ownSvc)) S.machines)
   overState L ownSvc [.int] [cx, ca, cond]
@@ -327,8 +360,6 @@ def responseIsEvent : StructureFreeSite T [] (.fn [.int] (.list .int)) := ⟨⟨
 
 def dispSvc : ServiceV T := { twiceSvc with name := "o", declarations := [.ownCommand twiceOwnC, .ownQuery nextQ] }
 
-def dispShapes : List (PendingShape T dispSvc.event) := shapes dispSvc
-
 def dispSites : List (AnySite T) := writeSites ++ [responseFive.any, responseIsEvent.any]
 
 def twiceKey : OwnKey := .command .int "twice" .int .str ⟨responseFive.site, [.int]⟩
@@ -336,29 +367,31 @@ def nextKey : OwnKey := .query .int "next" .int .int ⟨responseIsEvent.site, []
 def dispLayoutOf (slots : Nat) : Layout :=
   let L := svcLayout dispSvc slots (siteTys responseFive ++ siteTys responseIsEvent ++
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
-  Layout.addTys (fun _ => slots) { L with owns := L.owns ++ [twiceKey, nextKey] } []
+  Layout.addTys (fun _ => slots) (layoutTable dispSvc) { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
 def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event])))) : Except String Script := do
   let L := dispLayoutOf slots
-  let S := SymState.vars (L := L) (shs := dispShapes) 0
+  let S := SymState.vars (L := L) (v := dispSvc) 0
+  let lf ← lfOf dispSvc preludeFirst
   let (apply, ca) ← enc (dispSvc.apply.code L)
-  let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down dispShapes)
+  let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let req : Term (L.sort (.dsl .request [dispSvc.event])) := .var (stateWidth dispSvc)
-  let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc dispShapes senv senv.requests apply S.data S.now
+  let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc lf senv senv.requests apply S.data S.now
     S.fresh S.nextId (.int 0) req S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
   overState L dispSvc [.dsl .request [.int]] [ca, codes, cond, .eq req (← enc (request L))]
 
 def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String Script := do
   let L := dispLayoutOf slots
-  let S := SymState.vars (L := L) (shs := dispShapes) 0
+  let S := SymState.vars (L := L) (v := dispSvc) 0
+  let lf ← lfOf dispSvc preludeFirst
   let (apply, ca) ← enc (dispSvc.apply.code L)
-  let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down dispShapes)
+  let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let reqs : List (Term (L.sort (.dsl .request [dispSvc.event]))) := ← requests.mapM fun f => enc (f L)
   let e :: _ := reqs | throw "no request"
   let queue : List (OwnSlot L dispSvc.event) := reqs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
-  let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.data, S.machines, S.nextId, [], [], .int reqs.length, []⟩, S.fresh⟩
-  let ⟨_, cond⟩ ← enc (encodeSettle L dispSites none dispSvc dispShapes senv apply e S.now
+  let t : StepTerms L dispSvc lf := ⟨.bool false, ⟨S.data, S.machines, S.nextId, [], [], .int reqs.length, []⟩, S.fresh⟩
+  let ⟨_, cond⟩ ← enc (encodeSettle L dispSites none dispSvc lf senv apply e S.now
     fuel 0 queue t)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
   overState L dispSvc [] [ca, codes, cond]
@@ -387,7 +420,7 @@ def onceKey : OwnKey := .command .int "put" .int .str ⟨⟨⟨"m.f24", 1⟩, ""
 
 def cascEventTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String Script :=
   let v := cascSvc cascadeLimit
-  boundScript (svcLayout (cascSvc cascadeLimit) slots) cascSites v fun _ =>
+  boundScript (svcLayout (cascSvc cascadeLimit) slots) cascSites v fun _ _ =>
     pure (.event ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ (.var (stateWidth v)))
 
 def tickContextT : Ty := Ty.machineContext dataT .int dueT
@@ -410,6 +443,6 @@ def tickSites (cascadeLimit : Nat) : List (AnySite T) := reachSites (tickSvc cas
 
 def tickClockTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String Script :=
   let w := stateWidth (tickSvc cascadeLimit)
-  boundScript (svcLayout (tickSvc cascadeLimit) slots) (tickSites cascadeLimit) (tickSvc cascadeLimit) fun _ =>
+  boundScript (svcLayout (tickSvc cascadeLimit) slots) (tickSites cascadeLimit) (tickSvc cascadeLimit) fun _ _ =>
     pure (.timer ⟨0, Nat.zero_lt_succ _⟩ (.var w))
 

@@ -20,6 +20,6 @@ theorem SpecLoad.model_spec {s : SpecLoad} {name : String} {p : Program s.pr.T m
     split at h
     · cases h
     · cases h
-      exact withModel_spec _ _ (Defs.all_mono (fun _ h => h.1) _ st.ok) (st.sitesNodup rfl) _ _ _
+      exact withModel_spec _ _ st.ok (st.sitesNodup rfl) _ _ _
 
 end Tazuna.Ir.Load

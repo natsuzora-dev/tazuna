@@ -9,8 +9,8 @@ def reshared (depth : Nat) : Script :=
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
-def unroll (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (senv : ServiceEnv L P v (shapes v)) (d : Nat)
-    (goal : List (UnrollStep L v senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
+def unroll {T : List TypeDecl} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (d : Nat)
+    (goal : List (UnrollStep L v lf senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
   let B ← unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
@@ -21,13 +21,13 @@ def nodes (s : Script) : Except String Nat := do
 def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
-  let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down (← lfOf v (List.prefix_refl _))).mapError fun r => s!"no step environment: {repr r}"
   let u ← (unroll L (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.script
 
 def sizeRows : List (String × (Nat → Except String Script)) :=
-  let twice (L : Layout) : Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L twiceKey (.int 3) [⟨.int, .int 5⟩]
-  let queue := [twice, fun L => ownT L nextKey (.int 3) []]
+  let twice (L : Layout) : Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L T twiceKey (.int 3) [⟨.int, .int 5⟩]
+  let queue := [twice, fun L => ownT L T nextKey (.int 3) []]
   [("event", writeScript),
    ("event list", eventsScript),
    ("command", twiceScriptOf),

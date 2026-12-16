@@ -12,7 +12,7 @@ section
 variable {v : ServiceV T}
 
 theorem wire_encodes {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
-    (ht : t ∈ v.wireTys) : t.encodes = true := by
+    (ht : t ∈ v.wireTys) : t.encodes T = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact (h t ht).1.1
@@ -61,11 +61,11 @@ theorem atShapes_tys {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) :
     refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))
     cases d with
     | ownCommand x =>
-      exact absurd x.decide.ht (by simp [Ty.isStructureFree, Ty.isStructureFrees, Side.commandContext,
-        Ty.ownCommandContext, Ty.isStructureFreess, Ty.isStructureFreeFields])
+      exact absurd x.decide.ht (by simp [Side.commandContext,
+        Ty.ownCommandContext])
     | ownQuery x =>
-      exact absurd x.resolve.ht (by simp [Ty.isStructureFree, Ty.isStructureFrees, Side.queryContext,
-        Ty.ownQueryContext, Ty.isStructureFreess, Ty.isStructureFreeFields])
+      exact absurd x.resolve.ht (by simp [Side.queryContext,
+        Ty.ownQueryContext])
     | _ => cases hrj : p.request.rejection <;> simp_all [DeclaredV.types]
   rw [hts] at hdecl
   exact ⟨hdecl _ (by simp), hdecl _ (by simp), fun j hj => hdecl _ (by simp [hj])⟩
@@ -75,7 +75,7 @@ end
 section
 variable {v : ServiceV T}
 
-theorem finish_responds [Runnable v] {s0 : State v} {r : Acc v} {w : WireVal} :
+theorem finish_responds [Runnable v] {s0 : State v} {r : Acc v} {w : WireVal T} :
     (finish s0 r).outcome ≠ .halted (.resolved w) ∧ (finish s0 r).outcome ≠ .halted (.rejected w) := by
   rcases finish_outcome s0 r with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
@@ -172,17 +172,21 @@ def Recording.inLine [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hi
     let (ns, w) := run.names.enc (wire_encodes chk (key_wire tm.machine)) tm.key
     ⟨.timer (v.machines.get tm.machine).name w, ns, run.requests, none⟩
 where
-  request (name : String) (caller : v.caller.den0) (value : WireVal) (hv : value.1 ∈ v.wireTys) : InLine :=
+  request (name : String) (caller : v.caller.den0 T) (value : WireVal T) (hv : value.1 ∈ v.wireTys) : InLine :=
     let id := toString (run.requests + 1)
     let (ns, c) := run.names.enc (wire_encodes chk caller_wire) caller
     let (ns, i) := ns.enc (wire_encodes chk hv) value.2
     ⟨.request id name c i, ns, run.requests + 1, some id⟩
 
-theorem responseWire_canonical (b : PartialBinding) (to : String) (o : Ty) (ho : o.encodes = true) :
-    (rj : Option Ty) → (hj : ∀ j, rj = some j → j.encodes = true) → (x : (responseTy o rj).den0) →
+theorem responseWire_canonical (b : PartialBinding) (to : String) (o : Ty) (ho : o.encodes T = true) :
+    (rj : Option Ty) → (hj : ∀ j, rj = some j → j.encodes T = true) → (x : (responseTy o rj).den0 T) →
     ∀ w ∈ (Line.response to (b.responseWire o ho rj hj x).2).payloads, w.Canonical
-  | some _, _, .inl (x, ()) => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
-  | some j, hj, .inr (.inl (x, ())) => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
+  | some _, _, .inl (x, ()) => by
+    simp only [PartialBinding.responseWire, Line.payloads, List.mem_singleton, forall_eq]
+    exact b.enc_canonical (t := o) ho x
+  | some j, hj, .inr (.inl (x, ())) => by
+    simp only [PartialBinding.responseWire, Line.payloads, List.mem_singleton, forall_eq]
+    exact b.enc_canonical (t := j) (hj j rfl) x
   | none, _, x => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
 
 theorem Recording.inLine_canonical [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state)

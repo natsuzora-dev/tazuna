@@ -89,70 +89,75 @@ theorem mem_pairsOf {κ ν : Type} {vs : List ν} : (ks : List κ) → {es : Lis
     · exact ⟨List.mem_cons_self, hx⟩
     · exact (mem_pairsOf ks hes' e he).imp_left (List.mem_cons_of_mem _)
 
-mutual
-theorem cands_ids (d : Domain) (p : Place) : (t : Ty) → ∀ y ∈ cands d p t, ∀ i ∈ leavesIn idLeaf t y, i ∈ d.ids
+/-- Every reading of a tuple chosen value by value holds a property when each value's reading does. -/
+theorem mem_tupleChoices {β : Type} {P : β → Prop} : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → Nat → List (t.den0 T)} →
+    {g : (t : Ty) → t ∈ ts → t.den0 T → List β} → (∀ t m k, ∀ z ∈ f t m k, ∀ b ∈ g t m z, P b) → (k0 : Nat) →
+    ∀ y ∈ tupleChoices ts f k0, ∀ b ∈ (Dens.mapMem ts y g).flatten, P b
+  | [], _, _, _, _, (), _, b, hb => by simp [Dens.mapMem] at hb
+  | _ :: _, _, _, h, k, y, hy, b, hb => by
+    simp only [tupleChoices] at hy
+    obtain ⟨x, hx, hy⟩ := List.mem_flatMap.1 hy
+    obtain ⟨zs, hzs, rfl⟩ := List.mem_map.1 hy
+    simp only [Dens.mapMem, List.flatten_cons, List.mem_append] at hb
+    rcases hb with hb | hb
+    · exact h _ _ k x hx b hb
+    · exact mem_tupleChoices (fun t m => h t (List.mem_cons_of_mem _ m)) (k + 1) zs hzs b hb
+
+/-- A value chosen variant by variant has its fields among its variant's choices. -/
+theorem view_mem_altChoices : {vs : List (Alt Ty)} → {f : (v : Fin vs.length) → List (Ty.semsWith Dsl.base T (vs.get v).tys).1} →
+    ∀ y ∈ altChoices vs f, (Alts.view y).2 ∈ f (Alts.view y).1
+  | [], _, _, hy => by simp only [altChoices] at hy; cases hy
+  | _ :: _, _, y, hy => by
+    simp only [altChoices] at hy
+    rcases List.mem_append.1 hy with hy | hy
+    · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
+      exact hz
+    · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
+      exact view_mem_altChoices z hz
+
+theorem cands_ids (d : Domain) (p : Place) : (t : Ty) → ∀ y ∈ cands (T := T) d p t, ∀ i ∈ leavesIn idLeaf t y, i ∈ d.ids
   | .int, _, _, _, hi | .span, _, _, _, hi | .str, _, _, _, hi | .bool, _, _, _, hi | .point _, _, _, _, hi
   | .fn .., _, _, _, hi | .param _, _, _, _, hi => by simp [leavesIn, idLeaf] at hi
   | .dsl .., y, hy, _, _ => by simp [cands] at hy
   | .id, y, hy, i, hi => by
     have : i = y := List.mem_singleton.1 (by simpa [leavesIn, idLeaf] using hi)
     subst this
+    simp only [cands] at hy
     exact hy
   | .list t, y, hy, i, hi => by
+    simp only [cands] at hy
     simp only [leavesIn] at hi
     obtain ⟨z, hz, hi⟩ := List.mem_flatMap.1 hi
     exact cands_ids d p t z (mem_seqs _ hy z hz) i hi
   | .bag t, y, hy, i, hi => by
+    simp only [cands] at hy
     simp only [leavesIn] at hi
     obtain ⟨z, hz, hi⟩ := List.mem_flatMap.1 hi
     exact cands_ids d p t z (mem_picks false _ _ hy z hz) i hi
   | .table k u, y, hy, i, hi => by
     simp only [cands, List.mem_flatMap, List.mem_filterMap] at hy
+    simp only [leavesIn] at hi
     obtain ⟨ks, hks, es, hes, he⟩ := hy
     split at he
     · cases he
-      simp only [leavesIn, List.mem_flatMap, List.mem_append] at hi
+      simp only [List.mem_flatMap, List.mem_append] at hi
       obtain ⟨e, hee, hi⟩ := hi
       obtain ⟨hk, hu⟩ := mem_pairsOf ks hes e hee
       rcases hi with hi | hi
       · exact cands_ids d p k e.1 (mem_picks true _ _ hks e.1 hk) i hi
       · exact cands_ids d p u e.2 hu i hi
     · cases he
-  | .tuple ts, y, hy, i, hi => candss_ids d p none 0 ts y hy i hi
-  | .adt j _ vs, y, hy, i, hi => candAlts_ids d p j vs y hy i hi
-theorem candss_ids (d : Domain) (p : Place) (decl : Option Nat) : (k : Nat) → (ts : List Ty) →
-    ∀ y ∈ candss d p decl k ts, ∀ i ∈ leavessIn idLeaf ts y, i ∈ d.ids
-  | _, [], (), _, _, hi => by simp [leavessIn] at hi
-  | k, t :: ts, y, hy, i, hi => by
-    simp only [candss] at hy
-    obtain ⟨z, hz, hy⟩ := List.mem_flatMap.1 hy
-    obtain ⟨zs, hzs, rfl⟩ := List.mem_map.1 hy
-    simp only [leavessIn, List.mem_append] at hi
-    rcases hi with hi | hi
-    · exact cands_ids d _ t z hz i hi
-    · exact candss_ids d p decl (k + 1) ts zs hzs i hi
-theorem candAlts_ids (d : Domain) (p : Place) (j : Nat) : (vs : List (Alt Ty)) →
-    ∀ y ∈ candAlts d p j vs, ∀ i ∈ leavesAltsIn idLeaf vs y, i ∈ d.ids
-  | [], _, hy, _, _ => by simp [candAlts] at hy
-  | ⟨_, fs⟩ :: vs, y, hy, i, hi => by
-    simp only [candAlts] at hy
-    rcases List.mem_append.1 hy with hy | hy
-    · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
-      exact candFields_ids d p (some j) 0 fs z hz i hi
-    · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
-      exact candAlts_ids d p j vs z hz i hi
-theorem candFields_ids (d : Domain) (p : Place) (decl : Option Nat) : (k : Nat) → (ts : List (Field Ty)) →
-    ∀ y ∈ candFields d p decl k ts, ∀ i ∈ leaveFieldsIn idLeaf ts y, i ∈ d.ids
-  | _, [], (), _, _, hi => by simp [leaveFieldsIn] at hi
-  | k, ⟨_, t⟩ :: ts, y, hy, i, hi => by
-    simp only [candFields] at hy
-    obtain ⟨z, hz, hy⟩ := List.mem_flatMap.1 hy
-    obtain ⟨zs, hzs, rfl⟩ := List.mem_map.1 hy
-    simp only [leaveFieldsIn, List.mem_append] at hi
-    rcases hi with hi | hi
-    · exact cands_ids d _ t z hz i hi
-    · exact candFields_ids d p decl (k + 1) ts zs hzs i hi
-end
+  | .tuple ts, y, hy, i, hi => by
+    simp only [cands] at hy
+    simp only [leavesIn] at hi
+    exact mem_tupleChoices (P := (· ∈ d.ids)) (fun t _ _ z hz i hi => cands_ids d _ t z hz i hi) 0 y hy i hi
+  | .adt j a, y, hy, i, hi => by
+    simp only [cands, List.mem_map] at hy
+    obtain ⟨z, hz, rfl⟩ := hy
+    rw [leavesIn_adt, Adt.toAlts_ofAlts] at hi
+    exact mem_tupleChoices (P := (· ∈ d.ids)) (fun t _ _ w hw i hi => cands_ids d _ t w hw i hi) 0 _
+      (view_mem_altChoices z hz) i hi
+termination_by t => t.size T
 
 theorem nodeIds_shown {n : Node v} {count : Nat} {i : IdV} (h : i ∈ n.ids sc count) :
     i ∈ n.shown ∨ IdV.isNamed i = true := by
@@ -164,7 +169,7 @@ theorem nodeIds_shown {n : Node v} {count : Nat} {i : IdV} (h : i ∈ n.ids sc c
   · exact .inr rfl
 
 theorem domainIds_shown {n : Node v} {ts : List Int} {kind : DeclKind} {owner : Option String} {name : String}
-    {p : Place} {t : Ty} {y : t.den0} (hy : y ∈ cands (domainOf sc n ts kind owner name) p t) :
+    {p : Place} {t : Ty} {y : t.den0 T} (hy : y ∈ cands (domainOf sc n ts kind owner name) p t) :
     ∀ i ∈ Ir.idsOf t y, i ∈ n.shown ∨ IdV.isNamed i = true :=
   fun i hi => nodeIds_shown (cands_ids _ p t y hy i ((idsOf_perm t y).mem_iff.1 hi))
 
@@ -189,13 +194,13 @@ end Ids
 
 section Walks
 
-structure Opened (deadline : DeadlineV T Nat v.data v.event) (now : Int) (p : v.event.den0 × Int)
-    (ms : List (Moment v.event)) : Prop where
+structure Opened (deadline : DeadlineV T Nat v.data v.event) (now : Int) (p : v.event.den0 T × Int)
+    (ms : List (Moment T v.event)) : Prop where
   due : ¬ now > p.2 + (deadline.within : Int)
   opened : ∃ i, ∃ hi : i < ms.length, p.1 ∈ ms[i].events ∧ deadline.opens p.1 = true ∧ ms[i].time = p.2 ∧
     ∀ l (hl : l < ms.length), i ≤ l → deadline.meets p.1 ms[l] = false
 
-def Watching (n : Node v) (ms : List (Moment v.event)) : Prop :=
+def Watching (n : Node v) (ms : List (Moment T v.event)) : Prop :=
   n.watch.length = v.deadlines.length ∧ ∀ (j : Nat) deadline trs, v.deadlines[j]? = some deadline → n.watch[j]? = some trs →
     ∀ p ∈ trs, Opened deadline n.state.now p ms
 
@@ -269,7 +274,7 @@ theorem getElem_append_last {α : Type} (l : List α) (a : α) {i : Nat} (h : i 
   subst hi; simp
 
 theorem watch_next_get {n : Node v} {r : Stepped v} {j : Nat} {deadline : DeadlineV T Nat v.data v.event}
-    {trs' : List (v.event.den0 × Int)} (hr : v.deadlines[j]? = some deadline) (htrs' : (watchNext n r).2[j]? = some trs') :
+    {trs' : List (v.event.den0 T × Int)} (hr : v.deadlines[j]? = some deadline) (htrs' : (watchNext n r).2[j]? = some trs') :
     ∃ trs, n.watch[j]? = some trs ∧ trs' = (watchStep deadline r.moment trs).2 := by
   simp only [watchNext, List.getElem?_map] at htrs'
   cases hz : (v.deadlines.zip n.watch)[j]? with

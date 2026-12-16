@@ -94,6 +94,8 @@ deriving Repr, Inhabited
 
 abbrev Alt.tys {α : Type} (a : Alt α) : List α := a.fields.map Field.ty
 
+@[simp] theorem Alt.tys_mk {α : Type} (n : String) (fs : List (Field α)) : (Alt.mk n fs).tys = fs.map Field.ty := rfl
+
 abbrev Alt.labels {α : Type} (a : Alt α) : List (Option String) := a.fields.map Field.label
 
 inductive Ty where
@@ -103,7 +105,7 @@ inductive Ty where
   | list (t : Ty)
   | tuple (ts : List Ty)
   | fn (ps : List Ty) (r : Ty)
-  | adt (i : Nat) (args : List Ty) (variants : List (Alt Ty))
+  | adt (i : Nat) (args : List Ty)
   | param (k : Nat)
   | bag (t : Ty)
   | table (k v : Ty)
@@ -125,11 +127,8 @@ def same : (a b : Ty) → Option (PLift (a = b))
   | .fn a r, .fn b u => match sames a b, same r u with
     | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
     | _, _ => none
-  | .adt i a v, .adt j b w =>
-    if hi : i = j then match sames a b, samess v w with
-      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hi ▸ h ▸ h' ▸ rfl⟩
-      | _, _ => none
-    else none
+  | .adt i a, .adt j b =>
+    if hi : i = j then (sames a b).map fun ⟨h⟩ => ⟨hi ▸ h ▸ rfl⟩ else none
   | .param i, .param j => if h : i = j then some ⟨h ▸ rfl⟩ else none
   | .bag a, .bag b => (same a b).map fun ⟨h⟩ => ⟨h ▸ rfl⟩
   | .table k v, .table k' v' => match same k k', same v v' with
@@ -147,22 +146,6 @@ def sames : (a b : List Ty) → Option (PLift (a = b))
     | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
     | _, _ => none
   | _, _ => none
-def samess : (a b : List (Alt Ty)) → Option (PLift (a = b))
-  | [], [] => some ⟨rfl⟩
-  | ⟨n, x⟩ :: xs, ⟨m, y⟩ :: ys =>
-    if hn : n = m then match sameFields x y, samess xs ys with
-      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hn ▸ h ▸ h' ▸ rfl⟩
-      | _, _ => none
-    else none
-  | _, _ => none
-def sameFields : (a b : List (Field Ty)) → Option (PLift (a = b))
-  | [], [] => some ⟨rfl⟩
-  | ⟨l, x⟩ :: xs, ⟨k, y⟩ :: ys =>
-    if hl : l = k then match same x y, sameFields xs ys with
-      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hl ▸ h ▸ h' ▸ rfl⟩
-      | _, _ => none
-    else none
-  | _, _ => none
 termination_by structural a => a
 end
 
@@ -176,7 +159,7 @@ def inst (args : List Ty) : Ty → Ty
   | .list t => .list (inst args t)
   | .tuple ts => .tuple (insts args ts)
   | .fn ps r => .fn (insts args ps) (inst args r)
-  | .adt i ts vs => .adt i (insts args ts) (instss args vs)
+  | .adt i ts => .adt i (insts args ts)
   | .param k => args[k]?.getD (.param k)
   | .bag t => .bag (inst args t)
   | .table k v => .table (inst args k) (inst args v)
@@ -187,33 +170,16 @@ def inst (args : List Ty) : Ty → Ty
 def insts (args : List Ty) : List Ty → List Ty
   | [] => []
   | t :: ts => inst args t :: insts args ts
-def instss (args : List Ty) : List (Alt Ty) → List (Alt Ty)
-  | [] => []
-  | ⟨n, fs⟩ :: vs => ⟨n, instFields args fs⟩ :: instss args vs
+end
+
 def instFields (args : List Ty) : List (Field Ty) → List (Field Ty)
   | [] => []
   | ⟨l, t⟩ :: fs => ⟨l, inst args t⟩ :: instFields args fs
-end
 
-mutual
-def comparable : Ty → Bool
-  | .int | .str | .bool | .param _ | .point _ | .span | .id => true
-  | .list t | .bag t => comparable t
-  | .table k v => comparable k && comparable v
-  | .tuple ts => comparables ts
-  | .adt _ _ vs => comparabless vs
-  | .fn .. => false
-  | .dsl k _ => k == .fresh
-def comparables : List Ty → Bool
-  | [] => true
-  | t :: ts => comparable t && comparables ts
-def comparabless : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => comparableFields fs && comparabless vs
-def comparableFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => comparable t && comparableFields fs
-end
+def instss (args : List Ty) : List (Alt Ty) → List (Alt Ty)
+  | [] => []
+  | ⟨n, fs⟩ :: vs => ⟨n, instFields args fs⟩ :: instss args vs
+
 
 def isFn : Ty → Bool
   | .fn .. => true
@@ -253,35 +219,26 @@ def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
 
 end TypeDecl
 
-def Ty.nil : Ty := .adt 0 [] [⟨"Nil", []⟩]
+def Ty.nil : Ty := .adt 0 []
 def Ty.spec : Ty := .dsl .spec []
-def Ty.pickError : Ty := .adt 3 [] [⟨"Empty", []⟩, ⟨"Tie", []⟩]
-def Ty.result (a e : Ty) : Ty := .adt 1 [a, e] [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, e⟩]⟩]
-def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [⟨none, a⟩]⟩, ⟨"None", []⟩]
+def Ty.pickError : Ty := .adt 3 []
+def Ty.result (a e : Ty) : Ty := .adt 1 [a, e]
+def Ty.option (a : Ty) : Ty := .adt 2 [a]
 def Ty.boolAlts : List (Alt Ty) := [⟨"True", []⟩, ⟨"False", []⟩]
 def Ty.commandContext (d c i : Ty) : Ty := .adt 4 [d, c, i]
-  [⟨"CommandContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩,
-    ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
 def Ty.ownCommandContext (d i : Ty) : Ty := .adt 11 [d, i]
-  [⟨"OwnCommandContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
-def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", []⟩, ⟨"Enter", [⟨none, s⟩]⟩]
-def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", s⟩]⟩]
+def Ty.next (s : Ty) : Ty := .adt 5 [s]
+def Ty.timer (s : Ty) : Ty := .adt 6 [s]
 def Ty.machineContext (d k s : Ty) : Ty := .adt 7 [d, k, s]
-  [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.reactionContext (d : Ty) : Ty := .adt 8 [d] [⟨"ReactionContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.reactionContext (d : Ty) : Ty := .adt 8 [d]
 def Ty.queryContext (d c i : Ty) : Ty := .adt 9 [d, c, i]
-  [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.ownQueryContext (d i : Ty) : Ty := .adt 14 [d, i]
-  [⟨"OwnQueryContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.applyContext (d : Ty) : Ty := .adt 12 [d] [⟨"ApplyContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.applyContext (d : Ty) : Ty := .adt 12 [d]
 def Ty.timerContext (d k s : Ty) : Ty := .adt 13 [d, k, s]
-  [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
-def Ty.never : Ty := .adt 10 [] []
+def Ty.never : Ty := .adt 10 []
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 def Ty.ownAfter (d i : Ty) : Ty := .adt 15 [d, i]
-  [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext d i⟩, ⟨some "data", d⟩]⟩]
 def Ty.after (d c i : Ty) : Ty := .adt 16 [d, c, i]
-  [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]
 
 inductive PreludeTy where
   | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never
@@ -367,49 +324,7 @@ def Ty.ofModel : Ty → Bool
   | .dsl k _ => k == .model || k == .scope || k == .values || k == .budgets
   | _ => false
 
-mutual
-/-- Whether no value of the type is a structure value: the type holds no `tazuna` type but `Fresh`. A function type
-is structure-free when its parameters and its result are. -/
-def Ty.isStructureFree : Ty → Bool
-  | .list t | .bag t => Ty.isStructureFree t
-  | .tuple ts => Ty.isStructureFrees ts
-  | .fn ps r => Ty.isStructureFrees ps && Ty.isStructureFree r
-  | .adt _ _ vs => Ty.isStructureFreess vs
-  | .table k v => Ty.isStructureFree k && Ty.isStructureFree v
-  | .dsl k _ => k == .fresh
-  | .int | .str | .bool | .param _ | .point _ | .span | .id => true
-def Ty.isStructureFrees : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.isStructureFree t && Ty.isStructureFrees ts
-def Ty.isStructureFreess : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => Ty.isStructureFreeFields fs && Ty.isStructureFreess vs
-def Ty.isStructureFreeFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => Ty.isStructureFree t && Ty.isStructureFreeFields fs
-end
-
-mutual
-def Ty.holdsFn : Ty → Bool
-  | .fn .. => true
-  | .list t | .bag t => Ty.holdsFn t
-  | .tuple ts => Ty.holdsFns ts
-  | .adt _ _ vs => Ty.holdsFnss vs
-  | .table k v => Ty.holdsFn k || Ty.holdsFn v
-  | .dsl .. | .int | .str | .bool | .param _ | .point _ | .span | .id => false
-def Ty.holdsFns : List Ty → Bool
-  | [] => false
-  | t :: ts => Ty.holdsFn t || Ty.holdsFns ts
-def Ty.holdsFnss : List (Alt Ty) → Bool
-  | [] => false
-  | ⟨_, fs⟩ :: vs => Ty.holdsFnFields fs || Ty.holdsFnss vs
-def Ty.holdsFnFields : List (Field Ty) → Bool
-  | [] => false
-  | ⟨_, t⟩ :: fs => Ty.holdsFn t || Ty.holdsFnFields fs
-end
-
-
-def Ty.ofPrelude (p : PreludeTy) (args : List Ty) : Ty := .adt p.index args (p.decl.alts args)
+def Ty.ofPrelude (p : PreludeTy) (args : List Ty) : Ty := .adt p.index args
 
 example : Ty.ofPrelude .nil [] = Ty.nil := rfl
 example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
@@ -441,10 +356,7 @@ theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true
     obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_sames_self a)
     obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_same_self r)
     simp [Ty.same, e, e']
-  | .adt i a v => by
-    obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_sames_self a)
-    obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_samess_self v)
-    simp [Ty.same, e, e']
+  | .adt i a => by obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_sames_self a); simp [Ty.same, e]
   | .table k v => by
     obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self k)
     obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_same_self v)
@@ -456,18 +368,6 @@ theorem Ty_sames_self : (ts : List Ty) → (Ty.sames ts ts).isSome = true
     obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t)
     obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_sames_self ts)
     simp [Ty.sames, e, e']
-theorem Ty_samess_self : (vs : List (Alt Ty)) → (Ty.samess vs vs).isSome = true
-  | [] => rfl
-  | ⟨_, fs⟩ :: vs => by
-    obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_sameFields_self fs)
-    obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_samess_self vs)
-    simp [Ty.samess, e, e']
-theorem Ty_sameFields_self : (fs : List (Field Ty)) → (Ty.sameFields fs fs).isSome = true
-  | [] => rfl
-  | ⟨_, t⟩ :: fs => by
-    obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t)
-    obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_sameFields_self fs)
-    simp [Ty.sameFields, e, e']
 end
 
 instance : DecidableEq Ty := fun a b =>

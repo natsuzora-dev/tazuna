@@ -8,7 +8,7 @@ variable {T : List TypeDecl}
 def intLt (a b : Int) : Bool := decide (a < b)
 def intLe (a b : Int) : Bool := decide (a ≤ b)
 
-def BinOp.eval {a b c : Ty} : BinOp a b c → a.den T → b.den T → c.den T
+def BinOp.eval {a b c : Ty} : BinOp T a b c → a.den T → b.den T → c.den T
   | .add, x, y => @HAdd.hAdd Int Int Int _ x y
   | .sub, x, y => @HSub.hSub Int Int Int _ x y
   | .mul, x, y => @HMul.hMul Int Int Int _ x y
@@ -21,8 +21,17 @@ def BinOp.eval {a b c : Ty} : BinOp a b c → a.den T → b.den T → c.den T
   | .and, x, y => Ty.ofBool (Ty.toBool x && Ty.toBool y)
   | .or, x, y => Ty.ofBool (Ty.toBool x || Ty.toBool y)
   | .concat, x, y => Str.append x y
-  | @BinOp.eq t _, x, y => Ty.ofBool (t.deq T x y)
-  | @BinOp.ne t _, x, y => Ty.ofBool (!t.deq T x y)
+  | @BinOp.eq _ t _, x, y => Ty.ofBool (Ty.eqV T t x y)
+  | @BinOp.ne _ t _, x, y => Ty.ofBool (!Ty.eqV T t x y)
+
+/-- `==` evaluates to the meaning's equality (`Ty.eqV_eq`). -/
+theorem BinOp.eval_eq {t : Ty} (h : t.comparable T = true) (x y : t.den T) :
+    (BinOp.eq h).eval x y = Ty.ofBool (Ty.deq T t x y) := by
+  simp only [BinOp.eval, Ty.eqV_eq]
+
+theorem BinOp.eval_ne {t : Ty} (h : t.comparable T = true) (x y : t.den T) :
+    (BinOp.ne h).eval x y = Ty.ofBool (!Ty.deq T t x y) := by
+  simp only [BinOp.eval, Ty.eqV_eq]
 
 theorem ClausesAt.skip {t : Ty} {Δ : List Ty} {sh : List Shape} {p : Pat T t Δ} {x : t.den T} (hm : p.match x = none)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) : ∃ s ∈ sh, Shape.Matches t s x := by
@@ -41,12 +50,14 @@ def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr T G Γ t → Ty.dens T Γ → t.d
   | .bool b, _ => Ty.ofBool b
   | .var v, ρ => v.get ρ
   | .global v, _ => look v
-  | .ctor v es _, ρ => Alts.inj v (ExprsAt.eval es ρ)
+  | .ctor v es _, ρ => Adt.ofAlts (Alts.inj v (ExprsAt.eval es ρ))
   | .field _ k hk e _, ρ =>
-    let ⟨v, fs⟩ := Alts.view (ExprAt.eval e ρ)
+    let ⟨v, fs⟩ := Alts.view (Adt.toAlts (ExprAt.eval e ρ))
     Dens.field fs k (hk _ (List.get_mem _ v))
   | .index e k _, ρ => Dens.get (ExprAt.eval e ρ) k
-  | .update e p _, ρ => Alts.inj ⟨0, by simp⟩ (PatchAt.eval p ρ (Alts.only (ExprAt.eval e ρ)))
+  | .update hfs e p _, ρ =>
+    Adt.ofAlts (cast (congrArg (Ty.alts T) hfs).symm
+      (Alts.inj ⟨0, by simp⟩ (PatchAt.eval p ρ (Alts.only (cast (congrArg (Ty.alts T) hfs) (Adt.toAlts (ExprAt.eval e ρ)))))))
   | .call f args, ρ => ExprAt.eval f ρ (ExprsAt.eval args ρ)
   | .lam body, ρ => fun xs => ExprAt.eval body (Dens.append xs ρ)
   | .let_ e body, ρ => ExprAt.eval body (ExprAt.eval e ρ, ρ)
@@ -102,32 +113,32 @@ def Defs.get : {G : List Ty} → Defs T G → {t : Ty} → Var G t → t.den T
 def Closure.eval {t : Ty} (f : Closure T t) : t.den T :=
   f.source.body.eval f.source.defs f.source.defs.get (Ty.up _ f.source.hΓ f.env)
 
-def Fun.fn {t : Ty} (f : Fun T t) : t.den0 := Ty.down t f.ht f.eval
+def Fun.fn {t : Ty} (f : Fun T t) : t.den0 T := Ty.down t f.ht f.eval
 
-def RequestFun.apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (xs : (Ty.tuple ps).den0) : r.den T :=
+def RequestFun.apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (xs : (Ty.tuple ps).den0 T) : r.den T :=
   f.eval (Ty.up _ f.hps xs)
 
-def MachineV.entryAt {d e : Ty} (m : MachineV T d e) (key : m.key.den0) (st : m.state.den0) (data : d.den0)
+def MachineV.entryAt {d e : Ty} (m : MachineV T d e) (key : m.key.den0 T) (st : m.state.den0 T) (data : d.den0 T)
     (now : Int) : List (RequestV T e) :=
   m.entry.apply (.inl (data, key, st, now, ()), ())
 
-def ReactionV.requestsAt {d e : Ty} (x : ReactionV T d e) (ev : e.den0) (data : d.den0) (now : Int) : List (RequestV T e) :=
+def ReactionV.requestsAt {d e : Ty} (x : ReactionV T d e) (ev : e.den0 T) (data : d.den0 T) (now : Int) : List (RequestV T e) :=
   x.react.apply (.inl (data, now, ()), ev, ())
 
 /-- Whether a query's `ensures` holds at the payload `x` and the response `y`; a command's responses always keep it. -/
-def ensuresHolds {i a : Ty} : Option (Fun T (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Bool
+def ensuresHolds {i a : Ty} : Option (Fun T (Ty.fn [i, a] .bool)) → i.den0 T → a.den0 T → Bool
   | some f, x, y => Ty.toBool (f.fn (x, y, ()))
   | none, _, _ => true
 
-def ExternalRequestV.holds {e : Ty} (r : ExternalRequestV T e) (response : (responseTy r.result r.rejection).den0) : Bool :=
+def ExternalRequestV.holds {e : Ty} (r : ExternalRequestV T e) (response : (responseTy r.result r.rejection).den0 T) : Bool :=
   ensuresHolds r.ensures.get? r.value response
 
 /-- Each rule's name and whether it holds of `x`, in the order the spec lists them. -/
-def rulesAt {t : Ty} (rs : List (RuleV T t)) (x : t.den0) : Ty.rules.den0 :=
+def rulesAt {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) : Ty.rules.den0 T :=
   rs.map fun r => (r.name, r.holds.fn (x, ()), ())
 
 /-- The names of the rules that do not hold, in the order the spec lists them. -/
-def Step.broken (xs : Ty.rules.den0) : List String :=
+def Step.broken (xs : Ty.rules.den0 T) : List String :=
   xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
 
 def Program.eval {rootTy : Ty} (p : Program T rootTy) : rootTy.den T := p.defs.get p.root

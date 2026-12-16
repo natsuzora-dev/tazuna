@@ -14,7 +14,7 @@ variable (L : Layout) {d e : Ty}
 def bagHasT (m : MachineV T d e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (kc : Code L m.key) :
     Except EncodeGap (Term .bool) := do
   let eqs ← SB.mapM fun (f', x', ()) => do
-    pure (Term.and f' (← eqCode L m.key (Code.ofSorted m.key x' hk) kc))
+    pure (Term.and f' (← eqCode L T m.key (Code.ofSorted m.key x' hk) kc))
   pure (.not (allT (eqs.map .not)))
 
 def inBagAt (m : MachineV T d e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstanceSlot L m) :
@@ -30,9 +30,9 @@ def shapeT (hd : d.termCoded = true) (m : MachineV T d e) (hk : m.key.termCoded 
     Except EncodeGap (Term .bool) := do
   let (ic, c1) ← m.instances.code L
   let (bag, c0) ← ic (Code.ofSorted d data hd, ())
-  let (_, nb, dtb) ← collD L (.bag m.key) [m.key]
+  let (_, nb, dtb) ← collD L T (.bag m.key) [m.key]
   let SB := slotsOf (L.dtOf (.bag m.key)) dtb nb [L.sort m.key] bag
-  let (_, n, dt) ← collD L m.table [m.key, m.state]
+  let (_, n, dt) ← collD L T m.table [m.key, m.state]
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) dt n tbl
   let inBag ← So.mapM (inBagAt L m hk SB)
   let inTable ← SB.mapM (inTableAt L m hk So)
@@ -51,13 +51,13 @@ end
 section
 variable {M : SolverModel} {L : Layout} {d e : Ty}
 
-theorem deq_iff (m : MachineV T d e) (hpl : m.key.isKeyable = true) (a b : m.key.den T) :
+theorem deq_iff (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (a b : m.key.den T) :
     Ty.deq T m.key a b = true ↔ a = b := by
   rw [deq_down m, Ty.beq_isKeyable _ hpl]
   exact ⟨fun h => by rw [← Ty.up_down _ m.key_isStructureFree a, h, Ty.up_down], fun h => h ▸ rfl⟩
 
-theorem keys_of_erls (m : MachineV T d e) (hor : m.key.orderable = true) (ho : m.key.ordered = true)
-    {l : List (Step.Instance m)} {ks : List m.key.den0}
+theorem keys_of_erls (m : MachineV T d e) (hor : m.key.orderable T = true) (ho : m.key.ordered T = true)
+    {l : List (Step.Instance m)} {ks : List (m.key.den0 T)}
     (h : l.map (fun i => Ty.erl m.key i.key) = ks.map (Ty.erl m.key)) : l.map (·.key) = ks := by
   have hinj : Function.Injective (Ty.erl m.key) := fun a b hab =>
     (Ty.beq_isKeyable _ (Ty.isKeyable_of_orderable _ hor) a b).1 ((Ty.erl_iff m.key ho a b).2 hab)
@@ -158,8 +158,8 @@ theorem inTable_holds (m : MachineV T d e) {hkT : m.key.termCoded = true} {So : 
         · exact inTable_holds m hS hh SB svB ysB hSB hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
-theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable = true) (dat : d.den0) {data : Term (L.sort d)}
-    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
+theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat : d.den0 T) {data : Term (L.sort d)}
+    (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (tbl : m.table.den0 T) {x : Term (L.sort m.table)}
     (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     (hk : (instancesOf m tbl).map (·.key) = m.keysAt dat) {c : Term .bool} {hdT : d.termCoded = true}
     {hkT : m.key.termCoded = true} (henc : shapeT L hdT m hkT x data = .ok c) :
@@ -176,11 +176,11 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable = true) (dat : d
   generalize hrcd' : Code.ofSorted d data hdT = dcd at h6
   refine holds_ite_hit.2 fun hc => ?_
   obtain ⟨hc1, hc0⟩ := (holds_andT _ _).1 hc
-  have hbagd : (Ty.fn [d] (.bag m.key)).isStructureFree = true := m.instances.ht
+  have hbagd : (Ty.fn [d] (.bag m.key)).isStructureFree T = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
   have hrcd : Smt.Rel M L d (Ty.up _ m.data_isStructureFree dat) dcd := hrcd' ▸ (rel_ofSorted _).2 hdata
-  have hargs : (Ty.tuple [d]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.data_isStructureFree]
-  have hbagT : (Ty.bag m.key).isStructureFree = true := by simp [Ty.isStructureFree, hkd]
+  have hargs : (Ty.tuple [d]).isStructureFree T = true := by simp [m.data_isStructureFree]
+  have hbagT : (Ty.bag m.key).isStructureFree T = true := by simp [hkd]
   have hbag : Smt.Rel (T := T) M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag := by
     have hrels : Smt.Rels (T := T) M L [d] (Ty.up (.tuple [d]) hargs (dat, ())) (dcd, ()) := by
       show Smt.Rel M L _ (Ty.up (.tuple [d]) hargs (dat, ())).1 dcd ∧ True
@@ -219,10 +219,10 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable = true) (dat : d
     rw [← Ty.up_down _ hkd y.1, ← Ty.up_down _ hkd b]
     exact congrArg _ hik
 
-theorem shapes_holds {v : ServiceV T} (dat : v.data.den0) {data : Term (L.sort v.data)}
+theorem shapes_holds {v : ServiceV T} (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) :
     (ms : List (MachineV T v.data v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
+    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true ∧ m.key.ordered T = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt dat).map (Ty.erl sm.1.key)) →
     {c : Term .bool} → {hdT : v.data.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
     shapesT L hdT ms hkT xs data = .ok c → Holds M c
@@ -245,7 +245,7 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {d e : Ty}
 
-theorem shapeT_sound (hL : SortedLayout L) {m : MachineV T d e} (h : MachineGot tb L m) (hc : MachineCodes tb L P ds H m)
+theorem shapeT_sound (hL : SortedLayout L T) {m : MachineV T d e} (h : MachineGot tb L m) (hc : MachineCodes tb L P ds H m)
     (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) {hdT : d.termCoded = true} {hkT : m.key.termCoded = true} :
     Sound tb (fun _ => True) (shapeT L hdT m hkT tbl data) := by
   have hkey := avail_of_got h.key
@@ -253,7 +253,7 @@ theorem shapeT_sound (hL : SortedLayout L) {m : MachineV T d e} (h : MachineGot 
   refine sound_bind hc.instances fun ⟨ic, c1⟩ hin => ?_
   refine sound_bind (apply_sound hin ⟨ofSorted_ok (P := P) (ds := ds) (H := H) h.data, trivial⟩ (avail_of_got h.bag))
     fun _ _ => ?_
-  refine sound_bind (collD_sound hL (avail_of_got h.bag) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
+  refine sound_bind (collD_sound hL (avail_of_got h.bag) fun g => ⟨(Layout.HasWith_bag.1 g).2.2, (Layout.HasWith_bag.1 g).2.1⟩) fun _ _ => ?_
   refine sound_bind (collD_table_sound hL h) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun sl _ => ?_) fun _ _ => sound_bind (sound_mapM _ fun sl _ => ?_) fun _ _ => trivial
   · simp only [inBagAt, bagHasT]
@@ -265,7 +265,7 @@ theorem shapeT_sound (hL : SortedLayout L) {m : MachineV T d e} (h : MachineGot 
     simp only [hitAt]
     exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey) hkey.within) fun _ _ => trivial
 
-theorem shapesT_sound (hL : SortedLayout L) :
+theorem shapesT_sound (hL : SortedLayout L T) :
     (ms : List (MachineV T d e)) → (∀ m ∈ ms, MachineGot tb L m ∧ MachineCodes tb L P ds H m) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (data : Term (L.sort d)) → {hdT : d.termCoded = true} →
     {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound tb (fun _ => True) (shapesT L hdT ms hkT xs data)

@@ -1,6 +1,7 @@
 import Tazuna.Ir.Builtin
-import Tazuna.Ir.TyWithin
+import Tazuna.Ir.TyFold
 import Tazuna.Ir.TyAdts
+import Tazuna.Ir.TyDecl
 import Tazuna.Ir.TypeKey
 
 namespace Tazuna.Ir
@@ -47,21 +48,21 @@ abbrev AnyVar (Γ : List Ty) := (t : Ty) × Var Γ t
 
 /-- Int arithmetic follows Gleam on Erlang: unbounded, `/` and `%`
 truncate, and dividing by zero gives zero. -/
-inductive BinOp : Ty → Ty → Ty → Type
-  | add : BinOp .int .int .int
-  | sub : BinOp .int .int .int
-  | mul : BinOp .int .int .int
-  | div : BinOp .int .int .int
-  | mod : BinOp .int .int .int
-  | lt : BinOp .int .int .bool
-  | le : BinOp .int .int .bool
-  | gt : BinOp .int .int .bool
-  | ge : BinOp .int .int .bool
-  | and : BinOp .bool .bool .bool
-  | or : BinOp .bool .bool .bool
-  | concat : BinOp .str .str .str
-  | eq {t} (h : t.comparable = true) : BinOp t t .bool
-  | ne {t} (h : t.comparable = true) : BinOp t t .bool
+inductive BinOp (T : List TypeDecl) : Ty → Ty → Ty → Type
+  | add : BinOp T .int .int .int
+  | sub : BinOp T .int .int .int
+  | mul : BinOp T .int .int .int
+  | div : BinOp T .int .int .int
+  | mod : BinOp T .int .int .int
+  | lt : BinOp T .int .int .bool
+  | le : BinOp T .int .int .bool
+  | gt : BinOp T .int .int .bool
+  | ge : BinOp T .int .int .bool
+  | and : BinOp T .bool .bool .bool
+  | or : BinOp T .bool .bool .bool
+  | concat : BinOp T .str .str .str
+  | eq {t} (h : t.comparable T = true) : BinOp T t t .bool
+  | ne {t} (h : t.comparable T = true) : BinOp T t t .bool
 
 mutual
 inductive Pat (T : List TypeDecl) : Ty → List Ty → Type
@@ -71,7 +72,8 @@ inductive Pat (T : List TypeDecl) : Ty → List Ty → Type
   | str (s : Str) : Pat T .str []
   | bool (b : Bool) : Pat T .bool []
   | tuple {ts Δ} (ps : Pats T ts Δ) : Pat T (.tuple ts) Δ
-  | ctor {i args vs Δ} (v : Fin vs.length) (ps : Pats T (vs.get v).tys Δ) : Pat T (.adt i args vs) Δ
+  | ctor {i args Δ} (v : Fin (TypeDecl.altsAt T i args).length) (ps : Pats T ((TypeDecl.altsAt T i args).get v).tys Δ) :
+      Pat T (.adt i args) Δ
   | as {t Δ} (p : Pat T t Δ) : Pat T t (Δ ++ [t])
 inductive Pats (T : List TypeDecl) : List Ty → List Ty → Type
   | nil : Pats T [] []
@@ -117,36 +119,21 @@ def eachVariant (c : List (List Shape) → List Ty → Bool) (rows : List (List 
   | [] => true
   | a :: vs => c (specialize k a.tys.length rows) (a.tys ++ ts) && eachVariant c rows ts (k + 1) vs
 
-def covers : (fuel : Nat) → List (List Shape) → List Ty → Bool
+def covers (T : List TypeDecl) : (fuel : Nat) → List (List Shape) → List Ty → Bool
   | _, rows, [] => rows.any (·.isEmpty)
   | 0, _, _ :: _ => false
-  | n + 1, rows, .adt _ _ vs :: ts => eachVariant (covers n) rows ts 0 vs
-  | n + 1, rows, .bool :: ts => eachVariant (covers n) rows ts 0 Ty.boolAlts
-  | n + 1, rows, .tuple us :: ts => covers n (specialize 0 us.length rows) (us ++ ts)
-  | n + 1, rows, _ :: ts => covers n (dflt rows) ts
+  | n + 1, rows, .adt i args :: ts => eachVariant (covers T n) rows ts 0 (TypeDecl.altsAt T i args)
+  | n + 1, rows, .bool :: ts => eachVariant (covers T n) rows ts 0 Ty.boolAlts
+  | n + 1, rows, .tuple us :: ts => covers T n (specialize 0 us.length rows) (us ++ ts)
+  | n + 1, rows, _ :: ts => covers T n (dflt rows) ts
 
 end Shape
 
-mutual
-def Ty.size : Ty → Nat
-  | .tuple ts => 1 + Ty.sizes ts
-  | .adt _ _ vs => 1 + Ty.sizess vs
-  | _ => 1
-def Ty.sizes : List Ty → Nat
-  | [] => 0
-  | t :: ts => Ty.size t + Ty.sizes ts
-def Ty.sizess : List (Alt Ty) → Nat
-  | [] => 0
-  | ⟨_, fs⟩ :: vs => Ty.sizeFields fs + Ty.sizess vs
-def Ty.sizeFields : List (Field Ty) → Nat
-  | [] => 0
-  | ⟨_, t⟩ :: fs => Ty.size t + Ty.sizeFields fs
-end
+def Exhaustive (T : List TypeDecl) (t : Ty) (sh : List Shape) : Prop :=
+  ∃ fuel, Shape.covers T fuel (sh.map fun s => [s]) [t] = true
 
-def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel (sh.map fun s => [s]) [t] = true
-
-def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
-  if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
+def exhaustive? (T : List TypeDecl) (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive T t sh)) :=
+  if h : Shape.covers T (t.size T + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
 structure PrimAt (p : Prim) where
   place : SpecPlace
@@ -162,31 +149,31 @@ inductive ExprAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → Ty �
   | bool {Γ} (b : Bool) : ExprAt T L G Γ .bool
   | var {Γ t} (v : Var Γ t) : ExprAt T L G Γ t
   | global {Γ t} (v : Var G t) : ExprAt T L G Γ t
-  | ctor {Γ i args vs} (v : Fin vs.length) (es : ExprsAt T L G Γ (vs.get v).tys) (place : SpecPlace) :
-      ExprAt T L G Γ (.adt i args vs)
-  | field {Γ i args vs ft} (label : String) (k : Nat) (hk : ∀ a ∈ vs, a.tys[k]? = some ft)
-      (e : ExprAt T L G Γ (.adt i args vs)) (place : SpecPlace) : ExprAt T L G Γ ft
+  | ctor {Γ i args} (v : Fin (TypeDecl.altsAt T i args).length) (es : ExprsAt T L G Γ ((TypeDecl.altsAt T i args).get v).tys)
+      (place : SpecPlace) : ExprAt T L G Γ (.adt i args)
+  | field {Γ i args ft} (label : String) (k : Nat) (hk : ∀ a ∈ TypeDecl.altsAt T i args, a.tys[k]? = some ft)
+      (e : ExprAt T L G Γ (.adt i args)) (place : SpecPlace) : ExprAt T L G Γ ft
   | index {Γ ts} (e : ExprAt T L G Γ (.tuple ts)) (k : Fin ts.length) (place : SpecPlace) : ExprAt T L G Γ (ts.get k)
-  | update {Γ i args fs} (e : ExprAt T L G Γ (.adt i args [fs])) (p : PatchAt T L G Γ fs.tys) (place : SpecPlace) :
-      ExprAt T L G Γ (.adt i args [fs])
+  | update {Γ i args fs} (hfs : TypeDecl.altsAt T i args = [fs]) (e : ExprAt T L G Γ (.adt i args))
+      (p : PatchAt T L G Γ fs.tys) (place : SpecPlace) : ExprAt T L G Γ (.adt i args)
   | call {Γ ps r} (f : ExprAt T L G Γ (.fn ps r)) (args : ExprsAt T L G Γ ps) : ExprAt T L G Γ r
   | lam {Γ ps r} (body : ExprAt T L G (ps ++ Γ) r) : ExprAt T L G Γ (.fn ps r)
   | let_ {Γ t r} (e : ExprAt T L G Γ t) (body : ExprAt T L G (t :: Γ) r) : ExprAt T L G Γ r
-  | case {Γ t r sh} (e : ExprAt T L G Γ t) (cs : ClausesAt T L G Γ t r sh true) (hc : Exhaustive t sh) (place : SpecPlace) :
+  | case {Γ t r sh} (e : ExprAt T L G Γ t) (cs : ClausesAt T L G Γ t r sh true) (hc : Exhaustive T t sh) (place : SpecPlace) :
       ExprAt T L G Γ r
   | list {Γ t} (items : ItemsAt T L G Γ t) (place : SpecPlace) : ExprAt T L G Γ (.list t)
   | tuple {Γ ts} (es : ExprsAt T L G Γ ts) (place : SpecPlace) : ExprAt T L G Γ (.tuple ts)
-  | bin {Γ a b c} (op : BinOp a b c) (l : ExprAt T L G Γ a) (r : ExprAt T L G Γ b) (place : SpecPlace) : ExprAt T L G Γ c
+  | bin {Γ a b c} (op : BinOp T a b c) (l : ExprAt T L G Γ a) (r : ExprAt T L G Γ b) (place : SpecPlace) : ExprAt T L G Γ c
   | not {Γ} (e : ExprAt T L G Γ .bool) : ExprAt T L G Γ .bool
   | neg {Γ} (e : ExprAt T L G Γ .int) : ExprAt T L G Γ .int
   /-- A built-in, at the place the spec names it: the structure values it builds carry that place. -/
-  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) (place : PrimAt p) : ExprAt T L G Γ (p.ty.inst args)
-  | close {Γ Γ' t} (site : L) (env : ExprsAt T L G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree = true)
-      (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isStructureFree = true)
+  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok T args = true) (place : PrimAt p) : ExprAt T L G Γ (p.ty.inst args)
+  | close {Γ Γ' t} (site : L) (env : ExprsAt T L G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree T = true)
+      (hF : (Ty.tuple Γ').holdsFn T = false) (ht : t.isStructureFree T = true)
       (body : ExprAt T L G Γ' t) : ExprAt T L G Γ (.dsl .closure [t])
-  | closeRequest {Γ Γ' ps r} (site : L) (env : ExprsAt T L G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree = true)
-      (hF : (Ty.tuple Γ').holdsFn = false)
-      (hps : (Ty.tuple ps).isStructureFree = true) (hr : r.isStructureFree = false) (body : ExprAt T L G Γ' (.fn ps r)) :
+  | closeRequest {Γ Γ' ps r} (site : L) (env : ExprsAt T L G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree T = true)
+      (hF : (Ty.tuple Γ').holdsFn T = false)
+      (hps : (Ty.tuple ps).isStructureFree T = true) (hr : r.isStructureFree T = false) (body : ExprAt T L G Γ' (.fn ps r)) :
       ExprAt T L G Γ (.dsl .requestClosure [.fn ps r])
 inductive ExprsAt (T : List TypeDecl) (L : Type) (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : ExprsAt T L G Γ []
@@ -222,7 +209,7 @@ def ExprAt.siteList {Γ : List Ty} {t : Ty} : ExprAt T L G Γ t → List L
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
   | .ctor _ es _ | .tuple es _ => ExprsAt.siteList es
   | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.siteList e
-  | .update e p _ => ExprAt.siteList e ++ PatchAt.siteList p
+  | .update _ e p _ => ExprAt.siteList e ++ PatchAt.siteList p
   | .call g args => ExprAt.siteList g ++ ExprsAt.siteList args
   | .let_ e b | .bin _ e b _ => ExprAt.siteList e ++ ExprAt.siteList b
   | .case e cs _ _ => ExprAt.siteList e ++ ClausesAt.siteList cs
@@ -260,7 +247,7 @@ def ExprAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (k : Nat) : Expr
   | .lam e => .lam (ExprAt.relabelFrom f k e)
   | .not e => .not (ExprAt.relabelFrom f k e)
   | .neg e => .neg (ExprAt.relabelFrom f k e)
-  | .update e p pl => .update (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) p) pl
+  | .update hfs e p pl => .update hfs (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) p) pl
   | .call g args => .call (ExprAt.relabelFrom f k g) (ExprsAt.relabelFrom f (k + g.siteList.length) args)
   | .let_ e b => .let_ (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b)
   | .bin op e b pl => .bin op (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b) pl
@@ -304,7 +291,7 @@ def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt T L G Γ t) → ((s 
   | .lam e, f => .lam (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
   | .not e, f => .not (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
   | .neg e, f => .neg (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .update e p pl, f => .update (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+  | .update hfs e p pl, f => .update hfs (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
       (PatchAt.mapSitesIn p fun s h => f s (by simp [ExprAt.siteList, h])) pl
   | .call g args, f => .call (ExprAt.mapSitesIn g fun s h => f s (by simp [ExprAt.siteList, h]))
       (ExprsAt.mapSitesIn args fun s h => f s (by simp [ExprAt.siteList, h]))
@@ -414,7 +401,7 @@ def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt T L G Γ t → Prop
   | .prim _ args _ _ => ∀ a ∈ args, P a
   | .ctor _ es _ | .tuple es _ => ExprsAt.All es
   | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => P e.ty ∧ ExprAt.Parts e
-  | .update e p _ => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All p
+  | .update _ e p _ => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All p
   | .call g args => (P g.ty ∧ ExprAt.Parts g) ∧ ExprsAt.All args
   | .let_ e b | .bin _ e b _ => (P e.ty ∧ ExprAt.Parts e) ∧ (P b.ty ∧ ExprAt.Parts b)
   | .case e cs _ _ => (P e.ty ∧ ExprAt.Parts e) ∧ ClausesAt.All cs
@@ -469,6 +456,8 @@ structure Program (T : List TypeDecl) (rootTy : Ty) where
   /-- Each declaration's key for type text, built once per run. -/
   keys : Array DeclKey
   keys_eq : keys = TypeText.declKeys T
+  /-- Each declaration's meaning in the Bool folds, built once per run. -/
+  facts : DeclFacts T
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup
 

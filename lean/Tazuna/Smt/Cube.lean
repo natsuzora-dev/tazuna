@@ -7,33 +7,33 @@ variable {T : List Ir.TypeDecl}
 
 open Tazuna.Ir
 
-def cubeGoal {L : Layout} {v : ServiceV T} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term .bool) : Term .bool :=
+def cubeGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj B : UnrollBase L v lf n) (goal : Term .bool) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
-def cubePrefix {L : Layout} {v : ServiceV T} {n : Nat} (Bj Bd : UnrollBase L v n) : TypedScript :=
+def cubePrefix {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj Bd : UnrollBase L v lf n) : TypedScript :=
   ⟨Bd.datatypes, Bd.tys, Bd.vars, Bj.asserts, []⟩
 
-def cubeAsk {L : Layout} {v : ServiceV T} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term .bool) : TypedScript :=
+def cubeAsk {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj Bd : UnrollBase L v lf n) (q : Term .bool) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
 def cubeFilters {v : ServiceV T} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
   List.replicate (d - ps.length) none ++ ps.map some
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {senv : ServiceEnv L P v (shapes v)}
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
 
-theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
+theorem unrollSteps_length (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
     (fs : List (Option (PickKind v))) → (unrollSteps L P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
-theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (Term .bool × Term (L.sort .id)))
+theorem unrollOne_tys (goal goal' : StepGoal L v lf senv.nT) (S S' : SymState L v) (shown shown' : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L P v senv goal S shown i b f).tys = (unrollOne L P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L P v senv goal S shown i b f).next = (unrollOne L P v senv goal' S' shown' i b f').next :=
   ⟨rfl, rfl⟩
 
-theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v (shapes v)) →
+theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v) →
     (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     (unrollSteps L P v senv S shown i b fs).tys = (unrollSteps L P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
@@ -45,10 +45,10 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     congr 1
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
-def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV T} {n : Nat} (r r' : UnrollPart L v n) : UnrollPart L v n :=
+def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (r r' : UnrollPart L v lf n) : UnrollPart L v lf n :=
   ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
-theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) →
+theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term .bool × Term (L.sort .id))) →
     (i b : Nat) → unrollSteps L P v senv S shown i b (fs1 ++ fs2) =
       (unrollSteps L P v senv S shown i b fs1).append
         (unrollSteps L P v senv (unrollSteps L P v senv S shown i b fs1).last
@@ -65,7 +65,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
     simp only [List.cons_append, unrollSteps, h1, ih, UnrollPart.append, List.flatMap_cons, List.append_assoc,
       List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
-theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
+theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hB' : unrollBase L P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
   simp only [unrollBase] at hB hB'
@@ -80,7 +80,7 @@ theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase 
   cases pure_ok.1 hB'
   rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
 
-theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
+theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs1 = .ok B) (hB' : extendBase L P v senv B fs2 = .ok B') :
     unrollBase L P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢
@@ -97,7 +97,7 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
   rw [hvars']
   rfl
 
-theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : UnrollBase L v senv.nT}
+theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : UnrollBase L v lf senv.nT}
     (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) :
     ∃ B, extendBase L P v senv Bj fs = .ok B := by
@@ -118,7 +118,7 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
   rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
   exact ⟨_, rfl⟩
 
-theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : UnrollBase L v senv.nT}
+theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : UnrollBase L v lf senv.nT}
     (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) (hg : Bd.gaps = [])
     (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] := by
@@ -140,7 +140,7 @@ theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : U
   exact ⟨hg.1, unrollSteps_like fs _ _ _
     ((unrollSteps L P v senv B0.last [] 0 0 (List.replicate j none)).steps.flatMap (·.shows)) _ _ hg.2⟩
 
-theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
+theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) : B.steps.length = fs.length := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -150,7 +150,7 @@ theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBas
   cases pure_ok.1 hB
   simp [hs, unrollSteps_length]
 
-theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v senv.nT}
+theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v lf senv.nT}
     (hd : unrollBase L P v senv (fs ++ [none]) = .ok Bd) (hg : Bd.gaps = []) :
     ∃ Bm, unrollBase L P v senv fs = .ok Bm ∧ Bm.gaps = [] ∧
       (unrollOne L P v senv .taken Bm.last (Bm.steps.flatMap (·.shows)) Bm.steps.length Bm.tys.length none).gaps = [] := by
@@ -164,7 +164,7 @@ theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v s
   cases pure_ok.1 hd
   rw [unrollSteps_append, UnrollPart.append, List.mapM_append] at hvars
   simp only [unrollSteps_append, UnrollPart.append, List.append_eq_nil_iff] at hg
-  generalize e : (unrollSteps L P v senv B0.last [] 0 0 fs).tys.mapM (fun ty => need (lacks ty) (L.sort? ty)) = r at hvars
+  generalize e : (unrollSteps L P v senv B0.last [] 0 0 fs).tys.mapM (fun ty => need (lacks T ty) (L.sort? ty)) = r at hvars
   cases r with
   | error _ => cases hvars
   | ok vs =>
@@ -176,7 +176,7 @@ theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v s
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)}
+variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
 
 theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
     Step.EachStep p s (ys ++ [x]) → Step.EachStep p s ys ∧ p (run v s ys).1 x
@@ -185,15 +185,15 @@ theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input
     have ih := eachStep_last ys _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [run] using ih.2⟩
 
-theorem inputVals_isSome {hc : v.caller.isStructureFree = true} {x : Input v} (h : (unrollVals L hc x).isSome) :
+theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} (h : (unrollVals L hc x).isSome) :
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
-theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
-    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
+theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L v}
+    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
-    (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
-    (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L (shapes v) (step v s x).state := by
+    (hkeys : Step.KeysOk s) (hW : Within L lf s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
+    (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L lf (step v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
@@ -203,16 +203,16 @@ theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (s
       hW
   · rw [h.2.2.1]; exact hW
 
-theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
+theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L v}
-    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
+    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) ys) :
-    Within L (shapes v) (run v (Step.State.init v) ys).1 := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
+    Within L lf (run v (Step.State.init v) ys).1 := by
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateBelowCounter s →
       Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L P v chk.callerStructureFree s xs →
-      Within L (shapes v) s → Within L (shapes v) (run v s xs).1 from
+      Within L lf s → Within L lf (run v s xs).1 from
     h ys _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys hord chk.idle) hvalid hin (within_init h0)
   intro xs
   induction xs with
@@ -223,8 +223,8 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
       (step_keys s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
-theorem SymInput.kind_of_decode {shs : List (PendingShape T v.event)} {n : Nat} {M : SolverModel}
-    {hc : v.caller.isStructureFree = true} {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
+theorem SymInput.kind_of_decode {lf : LayoutFacts v} {n : Nat} {M : SolverModel}
+    {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {x : Input v} (h : inp.decode M L hc = some x) :
     inp.kind = x.kind := by
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
@@ -241,17 +241,17 @@ inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (
   | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
-def ReachLeaf (senv : ServiceEnv L P v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def ReachLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
-    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
+    (Unsat L (layoutTable v) (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
       (cubeGoal Bj B (searchGoal L g B.steps)).isFalse = true)) ∨
   ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P g k.1 = false
 
-abbrev CubesCover (senv : ServiceEnv L P v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
+abbrev CubesCover {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
@@ -272,7 +272,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   rw [cubeFilters, ← hl]
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
-theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
+theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L (layoutTable v))
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
@@ -340,7 +340,7 @@ theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
-theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
+theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L (layoutTable v))
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) xs)

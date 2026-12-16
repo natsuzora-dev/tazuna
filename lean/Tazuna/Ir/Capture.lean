@@ -22,7 +22,7 @@ def usesE {Γ : List Ty} {t : Ty} (d : Nat) : ExprAt T L G Γ t → List Nat
   | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
   | .ctor _ es _ | .tuple es _ => usesEs d es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e => usesE d e
-  | .update e p _ => usesE d e ++ usesP d p
+  | .update _ e p _ => usesE d e ++ usesP d p
   | .call f args => usesE d f ++ usesEs d args
   | @ExprAt.lam _ _ _ _ ps _ body => usesE (d + ps.length) body
   | .let_ e body => usesE d e ++ usesE (d + 1) body
@@ -82,8 +82,8 @@ def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ �
   | .index e k pl, hu => .index (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu)) k pl
   | .not e, hu => .not (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu))
   | .neg e, hu => .neg (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu))
-  | .update e p pl, hu =>
-    .update (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesE, h]))
+  | .update hfs e p pl, hu =>
+    .update hfs (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesE, h]))
       (PatchAt.restrict pre hΔ p fun i h => hu i (by simp [usesE, h])) pl
   | .call f args, hu =>
     .call (ExprAt.restrict pre hΔ f fun i h => hu i (by simp [usesE, h]))
@@ -152,7 +152,7 @@ theorem ExprAt.parts_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ 
   | .ctor _ es _, _, h | .tuple es _, _, h => ExprsAt.all_restrict pre hΔ es _ h
   | .field _ _ _ e _, _, h | .index e _ _, _, h | .not e, _, h | .neg e, _, h =>
     ⟨h.1, ExprAt.parts_restrict pre hΔ e _ h.2⟩
-  | .update e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, PatchAt.all_restrict pre hΔ p _ h.2⟩
+  | .update _ e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, PatchAt.all_restrict pre hΔ p _ h.2⟩
   | .call g args, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ g _ h.1.2⟩, ExprsAt.all_restrict pre hΔ args _ h.2⟩
   | @ExprAt.lam _ _ _ _ ps _ body, hu, h => by
     unfold ExprAt.restrict

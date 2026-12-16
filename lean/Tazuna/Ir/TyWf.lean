@@ -241,7 +241,7 @@ theorem toTy_ok (hV : ∀ n, V n → ∃ u, σ.lookup n = some u) : (s : Surface
       obtain ⟨i, hi, hdi⟩ := index_of_find hd
       have hop : opaqueTy? n us = none := by simp [opaqueTy?, ho]
       have hb : builtinName n = false := by simp [builtinName, hInt, hStr, hBool, hList]
-      exact ⟨.adt i us (d.alts us), by
+      exact ⟨.adt i us, by
         simp [bind, Except.bind, conTy, hop, typeIndex, hi, hdi, hb, hdl, hlen, pure, Except.pure]⟩
   | .fn ps r, ⟨hp, hr⟩ => by
     obtain ⟨us, hus⟩ := toTys_ok hV ps hp

@@ -78,15 +78,15 @@ def Wire.freshNamesKvs : List (String × Wire) → List String
   | (_, w) :: kvs => w.freshNames ++ Wire.freshNamesKvs kvs
 end
 
-def unreadable (b : PartialBinding) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
+def unreadable (T : List TypeDecl) (b : PartialBinding) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .malformed (.wideString s)
   | none =>
-    match (dec (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
+    match (dec (T := T) (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
     | true, some s => .malformed (.unshownId s)
     | _, _ => .malformed (.notType part name)
 
-def decResponse (b : PartialBinding) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (responseTy o rj).den0
+def decResponse (b : PartialBinding) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option ((responseTy o rj).den0 T)
   | some _, .ok w => (dec b.ids.keyOf o w).map fun x => .inl (x, ())
   | some j, .error w => (dec b.ids.keyOf j w).map fun x => .inr (.inl (x, ()))
   | none, .ok w => dec b.ids.keyOf o w
@@ -98,20 +98,20 @@ def readIn (s : State v) (b : PartialBinding) : Line → Except NoInput (Input v
     let some k := finIdx v.machines (·.name == name) | throw (.malformed <| .unlisted .machine name)
     match dec b.ids.keyOf (v.machines.get k).key w with
     | some x => .ok (.timer ⟨k, x⟩, none)
-    | none => .error (unreadable b (v.machines.get k).key w .key name)
+    | none => .error (unreadable T b (v.machines.get k).key w .key name)
   | .request id name c i => do
-    let caller := (dec b.ids.keyOf v.caller c).elim (.error (unreadable b v.caller c .caller name)) .ok
+    let caller := (dec b.ids.keyOf v.caller c).elim (.error (unreadable T b v.caller c .caller name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
     | some k, _ => do
       let caller ← caller
       match dec b.ids.keyOf (v.commands.get k).payload i with
       | some x => .ok (.command k caller x, some id)
-      | none => .error (unreadable b (v.commands.get k).payload i .payload name)
+      | none => .error (unreadable T b (v.commands.get k).payload i .payload name)
     | none, some k => do
       let caller ← caller
       match dec b.ids.keyOf (v.queries.get k).payload i with
       | some x => .ok (.query k caller x, some id)
-      | none => .error (unreadable b (v.queries.get k).payload i .payload name)
+      | none => .error (unreadable T b (v.queries.get k).payload i .payload name)
     | none, none => .error (.malformed <| .unlisted .request name)
   | .response to res => do
     -- A request id no out line before it showed is wrong whatever the state: the trace alone shows it.
@@ -125,13 +125,13 @@ def readIn (s : State v) (b : PartialBinding) : Line → Except NoInput (Input v
         let t := match p.request.rejection, res with
           | some j, .error _ => j
           | _, _ => p.request.result
-        .error (unreadable b t (match res with | .ok w | .error w => w) .response (p.external ++ "." ++ p.request.name))
+        .error (unreadable T b t (match res with | .ok w | .error w => w) .response (p.external ++ "." ++ p.request.name))
   | .event f n w => do
     let name := f ++ "." ++ n
     let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.malformed <| .unlisted .topic name)
     match dec b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
-    | none => .error (unreadable b (v.subscriptions.get k).event w .event name)
+    | none => .error (unreadable T b (v.subscriptions.get k).event w .event name)
   | _ => .error (.malformed .outLine)
 
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)
@@ -151,7 +151,7 @@ def stepIn [Runnable v] (s : State v) (b : PartialBinding) (n : Nat) (l : Line) 
 
 def Expect.keys (e : Expect v) : List Key := (e.tree v).toList.flatMap Tree.leaves
 
-def PartialBinding.Writes (b : PartialBinding) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
+def PartialBinding.Writes (b : PartialBinding) (t : Ty) (x : t.den0 T) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
 
 def LineW (b : PartialBinding) : Expect v → Line → Prop
   | .responded to o, .responded to' a => to' = to ∧ match o, a with
@@ -226,7 +226,7 @@ def Expect.texts (b : PartialBinding) (es : List (Expect v)) : List Wire :=
 def expTrees (es : List (Expect v)) : Option (List (Tree Key)) := es.mapM (·.tree v)
 
 def reading (es : List (Expect v)) (ls : List Line) : Option (List (Tree Name)) :=
-  ls.mapM fun l => do lineTree (Expect.ty v (← es.find? fun e => some (e.head v) == l.head)) l
+  ls.mapM fun l => do lineTree T (Expect.ty v (← es.find? fun e => some (e.head v) == l.head)) l
 
 theorem afterWindow_length (more : List (Nat × Line)) : (afterWindow more).length ≤ more.length :=
   (List.dropWhile_suffix _).length_le

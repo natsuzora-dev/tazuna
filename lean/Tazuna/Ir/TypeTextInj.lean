@@ -128,7 +128,7 @@ theorem declOk_parts {t : Ty} (h : declOk T t = true) : ∀ u ∈ t.head.parts, 
     · exact h.1
     · exact h.2
   | .tuple ts | .dsl _ ts => simp only [Ty.head, TyHead.parts] at hu; simp only [declOk, declOks_iff] at h; exact h u hu
-  | .adt i a vs => simp only [Ty.head, TyHead.parts] at hu; exact (declOk_adt.1 h).2 u hu
+  | .adt i a => simp only [Ty.head, TyHead.parts] at hu; exact (declOk_adt.1 h).2 u hu
   | .fn ps r =>
     simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
     simp only [declOk, Bool.and_eq_true, declOks_iff] at h
@@ -169,9 +169,9 @@ theorem words_list (P : List Ty)
       (fun z hz => hx z (List.mem_cons_of_mem _ hz)) (fun z hz => hy z (List.mem_cons_of_mem _ hz)) h'
     exact ⟨rfl, rfl⟩
 
-theorem adt_of_head {t : Ty} {i : Nat} {a : List Ty} (h : t.head = .decl i a) : ∃ vs, t = .adt i a vs := by
+theorem adt_of_head {t : Ty} {i : Nat} {a : List Ty} (h : t.head = .decl i a) : t = .adt i a := by
   match t with
-  | .adt _ _ vs => simp only [Ty.head, TyHead.decl.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨vs, rfl⟩
+  | .adt _ _ => simp only [Ty.head, TyHead.decl.injEq] at h; obtain ⟨rfl, rfl⟩ := h; rfl
   | .int | .str | .bool | .list _ | .bag _ | .table _ _ | .point .day | .point .ms | .span | .id | .dsl .. | .tuple _
   | .fn .. | .param _ => simp [Ty.head] at h
 
@@ -214,10 +214,11 @@ theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N 
         (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
       exact ⟨by rw [← fromNamed_head ht', ← fromNamed_head hu'], rfl⟩
     · -- decl, decl
-      obtain ⟨vs, rfl⟩ := adt_of_head ht'
-      obtain ⟨ws, rfl⟩ := adt_of_head hu'
-      obtain ⟨⟨d, hd, -, hvs⟩, -⟩ := declOk_adt.1 ht
-      obtain ⟨⟨e, he, -, hws⟩, -⟩ := declOk_adt.1 hu
+      have e1 := adt_of_head ht'
+      have e2 := adt_of_head hu'
+      subst e1 e2
+      obtain ⟨⟨d, hd, -⟩, -⟩ := declOk_adt.1 ht
+      obtain ⟨⟨e, he, -⟩, -⟩ := declOk_adt.1 hu
       have hi := (List.getElem?_eq_some_iff.1 hd).1
       have hj := (List.getElem?_eq_some_iff.1 he).1
       obtain ⟨k, -, hkn, hkw, -⟩ := keyWords_of hi
@@ -229,9 +230,7 @@ theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N 
       subst hij
       obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
         (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
-      rw [hd] at he
-      cases he
-      exact ⟨by rw [hvs, hws], rfl⟩
+      exact ⟨rfl, rfl⟩
     · -- tuple, tuple
       obtain ⟨-, h⟩ := h
       obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
@@ -274,8 +273,9 @@ theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T t = true
         exact this _ (named_mem hh)
       · exact hs _ (fun x hx => by rw [hh]; exact hx) w hw
     · rename_i i a
-      obtain ⟨vs, rfl⟩ := adt_of_head hh
-      obtain ⟨⟨d, hd, -, -⟩, -⟩ := declOk_adt.1 ht
+      have e1 := adt_of_head hh
+      subst e1
+      obtain ⟨⟨d, hd, -⟩, -⟩ := declOk_adt.1 ht
       have hi : i < T.length := (List.getElem?_eq_some_iff.1 hd).1
       obtain ⟨k, -, hkn, hkw, hkm⟩ := keyWords_of hi
       rw [hkw] at hw

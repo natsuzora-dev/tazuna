@@ -7,9 +7,9 @@ variable {T : List Ir.TypeDecl}
 open Tazuna.Ir
 
 structure EventStructureFree (v : ServiceV T) (i : Fin v.subscriptions.length) : Prop where
-  data : v.data.isStructureFree = true
-  event : v.event.isStructureFree = true
-  value : (v.subscriptions.get i).event.isStructureFree = true
+  data : v.data.isStructureFree T = true
+  event : v.event.isStructureFree T = true
+  value : (v.subscriptions.get i).event.isStructureFree T = true
 
 theorem _root_.Tazuna.Ir.ServiceV.eventStructureFree (v : ServiceV T) (i : Fin v.subscriptions.length) : EventStructureFree v i :=
   ⟨v.data_isStructureFree, v.event_isStructureFree, (v.subscriptions.get i).event_isStructureFree⟩
@@ -18,8 +18,8 @@ section
 variable {v : ServiceV T} {i : Fin v.subscriptions.length} (hd : EventStructureFree v i)
 include hd
 
-theorem EventStructureFree.wrapArgs : (Ty.tuple [(v.subscriptions.get i).event]).isStructureFree = true := by
-  simp only [Ty.isStructureFree, Ty.isStructureFrees, hd.value, Bool.and_self]
+theorem EventStructureFree.wrapArgs : (Ty.tuple [(v.subscriptions.get i).event]).isStructureFree T = true := by
+  simpa using hd.value
 
 end
 
@@ -38,7 +38,7 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel}
 
-theorem wrap_encode {v : ServiceV T} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
+theorem wrap_encode {v : ServiceV T} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0 T)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw))
     (hcw : Holds M cw) {sv : Term (L.sort _)} (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
@@ -60,20 +60,20 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeEventWith (P : List (AnySite T)) (v : ServiceV T) (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
-    (events : EventsFn L v shs) (finish : FinishFn L v shs)
+def encodeEventWith (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
+    (events : EventsFn L v lf) (finish : FinishFn L v lf)
     {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
-    (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
+    (S : SymState L v) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v lf)) := do
   let (et, cw) ← encodeWrap senv.tys w value
   let (o, c) ← events S.now [(.bool true, et, ())] S.data S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← finish S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
-def encodeEvent (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (shs : List (PendingShape T v.event)) (senv : ServiceEnv L P v shs)
+def encodeEvent (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
-    (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) :=
-  encodeEventWith L P v shs senv (encodeEvents L v shs senv fin.apply)
-    (encodeFinish L P live v shs senv fin.apply fin.invariants) w S value
+    (S : SymState L v) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v lf)) :=
+  encodeEventWith L P v lf senv (encodeEvents L v lf senv fin.apply)
+    (encodeFinish L P live v lf senv fin.apply fin.invariants) w S value
 
 end
 
@@ -81,10 +81,10 @@ section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 /-- The first event slot of an event line's step holds the event its `wrap` makes, always. -/
-theorem encodeEvent_events {live : Option (List SiteId)} {shs : List (PendingShape T v.event)} {senv : ServiceEnv L P v shs}
+theorem encodeEvent_events {v : ServiceV T} {live : Option (List SiteId)} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {fin : ServiceCode L v} {i : Fin v.subscriptions.length} {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)}
-    {S : SymState L v shs} {value : Term (L.sort (v.subscriptions.get i).event)} {o : FinishOut L v shs} {c : Term .bool}
-    (h : encodeEvent L P live v shs senv fin w S value = .ok ⟨o, c⟩) : ∃ y rest, o.events = (.bool true, y, ()) :: rest := by
+    {S : SymState L v} {value : Term (L.sort (v.subscriptions.get i).event)} {o : FinishOut L v lf} {c : Term .bool}
+    (h : encodeEvent L P live v lf senv fin w S value = .ok ⟨o, c⟩) : ∃ y rest, o.events = (.bool true, y, ()) :: rest := by
   obtain ⟨⟨et, _⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨⟨eo, _⟩, hev, h⟩ := bind_ok.1 h
   obtain ⟨⟨fo, _⟩, hf, h⟩ := bind_ok.1 h
@@ -94,26 +94,26 @@ theorem encodeEvent_events {live : Option (List SiteId)} {shs : List (PendingSha
   cases pure_ok.1 hf
   exact ⟨et, _, by rw [he]; rfl⟩
 
-theorem event_encode [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
-    {shs : List (PendingShape T v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+theorem event_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
+    {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
-    (value : (v.subscriptions.get i).event.den0) {fin : ServiceCode L v}
+    (value : (v.subscriptions.get i).event.den0 T) {fin : ServiceCode L v}
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw0))
-    (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L shs S s) {sv : Term (L.sort _)}
+    (hcw0 : Holds M cw0) {S : SymState L v} (hR : StateRel M L lf S s) {sv : Term (L.sort _)}
     (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M))
-    (senv : ServiceEnv L P v shs)
-    {o : FinishOut L v shs} {c : Term .bool}
+    (senv : ServiceEnv L P v lf)
+    {o : FinishOut L v lf} {c : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]))
-    (henc : encodeEvent L P live v shs senv fin w S sv = .ok ⟨o, c⟩)
+    (henc : encodeEvent L P live v lf senv fin w S sv = .ok ⟨o, c⟩)
     (hcx : SitesFit L P v) :
     let ev := (v.subscriptions.get i).wrap.fn (value, ())
     (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count s [ev] ∧
-      finishFits L.count L.written shs (Step.applyEvents { state := s } [ev])) ∧
-    (Holds M c → Finished M L shs o s { state := s } (step v s (.event i value))) ∧
+      finishFits L.count L.written (Step.applyEvents { state := s } [ev])) ∧
+    (Holds M c → Finished M L lf o s { state := s } (step v s (.event i value))) ∧
     (Holds M c → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   intro ev
   obtain ⟨apply, c1, inv, c3⟩ := fin

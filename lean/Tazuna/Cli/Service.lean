@@ -34,33 +34,38 @@ structure CheckedService (c : CheckedSpec T) where
   /-- Stored with the service so no question rebuilds it: rebuilding it per question dominated prove. -/
   L : Layout
   L_eq : L = Layout.ofService (c.layoutKeys v) v b
-  senv : ServiceEnv L c.P v (shapes v)
+  /-- Built once with the service, as `L` is: it holds the service's pending shapes. -/
+  lf : LayoutFacts v
+  senv : ServiceEnv L c.P v lf
   /-- Every encoding of the service that prove and search build has terms at its bounds, so no judging command meets
   a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/
-  encodes : Encodes L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v mem)) b.maxSteps
+  encodes : Encodes L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v mem) lf) b.maxSteps
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L v = true
+  /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
+  fits : Bool
+  fits_eq : fits = inputsFit L v
 
 instance {c : CheckedSpec T} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
-def serviceEnvOf {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {tys : TermTys v}
-    (h : ∃ senv, ServiceEnv.of L P v tys (shapes v) = .ok senv) : ServiceEnv L P v (shapes v) :=
-  match e : ServiceEnv.of L P v tys (shapes v) with
+def serviceEnvOf {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {tys : TermTys v} {lf : LayoutFacts v}
+    (h : ∃ senv, ServiceEnv.of L P v tys lf = .ok senv) : ServiceEnv L P v lf :=
+  match e : ServiceEnv.of L P v tys lf with
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
 theorem CheckedService.coded {c : CheckedSpec T} (s : CheckedService c) : StateCoded s.L s.v :=
-  s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem)
+  s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem) s.lf
 
 theorem CheckedService.initHolds {c : CheckedSpec T} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
   Step.invariants_init (c.checked s.v s.mem).initHolds
 
-theorem CheckedService.callerStructureFree {c : CheckedSpec T} (s : CheckedService c) : s.v.caller.isStructureFree = true :=
+theorem CheckedService.callerStructureFree {c : CheckedSpec T} (s : CheckedService c) : s.v.caller.isStructureFree T = true :=
   (c.checked s.v s.mem).callerStructureFree
 
 section
-variable {v : ServiceV T} {shs : List (PendingShape T v.event)} {n : Nat}
+variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
@@ -68,8 +73,8 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
 
 /-- The step a symbolic input is, with `an` naming each response shape: none for a query or an unmatched response, which
 prove never asks about (`step?_of_proveInputs`). -/
-def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → InputStep) :
-    SymInput L v shs n → Option InputStep
+def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin lf.shapes.length → InputStep) :
+    SymInput L v lf n → Option InputStep
   | .command i .. => some (.command (v.commands.get i).name)
   | .query .. | .unmatched .. => none
   | .response k .. => some (an k)
@@ -79,19 +84,19 @@ def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → Input
 
 /-- How a line's text names a symbolic input: by its step, or, for a query, which only search's run takes, by its input
 kind. -/
-def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → InputStep)
-    (inp : SymInput L v shs n) : String :=
+def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin lf.shapes.length → InputStep)
+    (inp : SymInput L v lf n) : String :=
   match inp.step? an, inp with
   | some s, _ => s.text
   | none, .query i .. => (InputKind.query (v.queries.get i).name none).text
   | none, _ => "unmatched response"
 
-theorem step?_of_proveInputs {L : Layout} {an : Fin shs.length → InputStep}
-    {b : Nat} {inp : SymInput L v shs n} (h : inp ∈ proveInputs v shs n b) : (inp.step? an).isSome := by
+theorem step?_of_proveInputs {L : Layout} {an : Fin lf.shapes.length → InputStep}
+    {b : Nat} {inp : SymInput L v lf n} (h : inp ∈ proveInputs v lf n b) : (inp.step? an).isSome := by
   rcases mem_proveInputs h with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, rfl⟩ <;> rfl
 
-def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep)
-    (inp : SymInput L v shs n) : String :=
+def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin lf.shapes.length → InputStep)
+    (inp : SymInput L v lf n) : String :=
   match inp with
   | .response k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
   | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => inp.text an
@@ -269,7 +274,7 @@ def breakTrace [Runnable v] (xs : List (Input v)) : Except String (TraceFile × 
     if hnf : TakenRun (State.init v) xs.dropLast then
       match ho : (step v (run v (State.init v) xs.dropLast).1 x).outcome with
       | .halted (.fault f) =>
-        if !g.covers f then .error s!"faults by {(Halt.fault f).summary}, which the target does not name"
+        if !g.covers f then .error s!"faults by {(Halt.fault (T := T) f).summary}, which the target does not name"
         else if !knownRun [] (State.init v) xs then .error "carries an id no earlier out line showed"
         else .ok (faultTrace chk xs.dropLast x hnf ho, f)
       | _ => .error "does not fault at its last step"

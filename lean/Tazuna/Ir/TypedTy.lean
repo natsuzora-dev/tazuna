@@ -31,7 +31,7 @@ def surfOf? (T : List TypeDecl) (args : List SurfaceTy) : Ty → Option SurfaceT
   | .str => some (.con "String" [])
   | .bool => some (.con "Bool" [])
   | .list t => return .con "List" [← surfOf? T args t]
-  | .adt i as _ => do
+  | .adt i as => do
     let d ← T[i]?
     return .con d.name (← surfOfs? T args as)
   | .dsl .closure [u] => surfOf? T args u

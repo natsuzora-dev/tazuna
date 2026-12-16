@@ -18,117 +18,82 @@ section Write
 variable {σ σ' : Nat → Nat} {δ δ' : Int} {R : ValRen}
 
 attribute [local instance] lexOrd in
-mutual
+/-- Values the same up to `R` have equal keys under renamings that `R` maps one to the other. -/
 theorem keyBy_write (hR : ∀ c c', R.rel c c' → σ c = σ' c') (hsh : R.shift = δ - δ') :
-    (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y
-  | .int, x, y, h | .span, x, y, h => by obtain rfl : x = y := h; rfl
-  | .bool, x, y, h => by obtain rfl : x = y := h; cases x <;> rfl
-  | .str, x, y, h => by obtain rfl : x = y := h; rfl
+    (t : Ty) → (x y : t.den0 T) → Ty.rel0 R t x y → Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y
+  | .int, x, y, h => by obtain rfl : x = y := Ty.relWith_int.1 h; simp only [Ty.canonBy]
+  | .span, x, y, h => by obtain rfl : x = y := Ty.relWith_span.1 h; simp only [Ty.canonBy]
+  | .bool, x, y, h => by obtain rfl : x = y := Ty.relWith_bool.1 h; cases x <;> simp only [Ty.canonBy]
+  | .str, x, y, h => by obtain rfl : x = y := Ty.relWith_str.1 h; simp only [Ty.canonBy]
   | .point .ms, x, y, h => by
-    have h : (show Int from y) = (show Int from x) + R.shift := h
-    show ErlangTerm.int ((show Int from x) + δ) = ErlangTerm.int ((show Int from y) + δ')
-    generalize (show Int from x) = a at h ⊢
-    generalize (show Int from y) = b at h ⊢
-    rw [h, hsh]
-    congr 1
-    omega
-  | .point .day, x, y, h => by obtain rfl : x = y := h; rfl
+    have h' := Ty.relWith_point.1 h
+    unfold ValRen.point at h'
+    rw [hsh] at h'
+    simp only [Ty.canonBy]
+    exact congrArg ErlangTerm.int ((by omega : ∀ a b : Int, b = a + (δ - δ') → a + δ = b + δ') _ _ h')
+  | .point .day, x, y, h => by obtain rfl : x = y := Ty.relWith_point.1 h; simp only [Ty.canonBy]
   | .id, x, y, h => by
-    rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩
-    · rfl
+    rcases Ty.relWith_id.1 h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩
+    · simp only [Ty.canonBy]
     · simp only [Ty.canonBy, hR c c' hc]
   | .list t, xs, ys, h => by
     simp only [Ty.canonBy]
-    rw [forall2_map_eq _ _ (fun a b h => keyBy_write hR hsh t a b h) h]
+    rw [forall2_map_eq _ _ (fun a b h => keyBy_write hR hsh t a b h) (Ty.relWith_list.1 h)]
   | .bag t, xs, ys, h => by
     simp only [Ty.canonBy]
-    rw [(ErlangTerm.sort_eq_iff _ _).2 (multi_map_perm (fun a b h => keyBy_write hR hsh t a b h) h)]
+    rw [(ErlangTerm.sort_eq_iff _ _).2 (multi_map_perm (fun a b h => keyBy_write hR hsh t a b h) (Ty.relWith_bag.1 h))]
   | .table k w, x, y, h => by
     simp only [Ty.canonBy]
     rw [(ErlangTerm.sort_eq_iff _ _).2 (multi_map_perm (fun a b h => by
-      rw [keyBy_write hR hsh k _ _ h.1, keyBy_write hR hsh w _ _ h.2]) h)]
+      rw [keyBy_write hR hsh k _ _ h.1, keyBy_write hR hsh w _ _ h.2]) (Ty.relWith_table.1 h))]
   | .tuple ts, x, y, h => by
     simp only [Ty.canonBy]
-    rw [keysBy_write hR hsh ts x y h]
-  | .adt _ _ vs, x, y, h => keyAltsBy_write hR hsh 0 vs x y h
-  | .param _, _, _, _ => rfl
-  | .fn .., _, _, _ => rfl
+    rw [Dens.mapMem_rel2 (fun t _ a b hab => keyBy_write hR hsh t a b hab) (Ty.relWith_tuple.1 h)]
+  | .adt i a, x, y, h => by
+    simp only [Ty.canonBy]
+    exact Alts.rel2_view (S := Eq)
+      (F := fun v z => ErlangTerm.tuple (.int (v.val : Nat) :: Dens.mapMem _ z fun t _ w => Ty.canonBy σ δ t w))
+      (G := fun v z => ErlangTerm.tuple (.int (v.val : Nat) :: Dens.mapMem _ z fun t _ w => Ty.canonBy σ' δ' t w))
+      (fun v a b hab => by rw [Dens.mapMem_rel2 (fun t _ a b hab => keyBy_write hR hsh t a b hab) hab])
+      _ _ (Ty.relWith_adt.1 h)
+  | .param _, _, _, _ => by simp only [Ty.canonBy]
+  | .fn .., _, _, _ => by simp only [Ty.canonBy]
   | .dsl k _, x, y, h => by
     cases k
     case fresh =>
-      have h : R.rel x y := h
+      have h : R.rel x y := Ty.relWith_dsl.1 h
       simp only [Ty.canonBy, hR _ _ h]
-    all_goals rfl
-theorem keysBy_write (hR : ∀ c c', R.rel c c' → σ c = σ' c') (hsh : R.shift = δ - δ') :
-    (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y →
-    Ty.canonsBy σ δ ts x = Ty.canonsBy σ' δ' ts y
-  | [], (), (), _ => rfl
-  | t :: ts, (x, xs), (y, ys), h => by
-    simp only [Ty.canonsBy, keyBy_write hR hsh t x y h.1, keysBy_write hR hsh ts xs ys h.2]
-theorem keyAltsBy_write (hR : ∀ c c', R.rel c c' → σ c = σ' c') (hsh : R.shift = δ - δ') (k : Nat) :
-    (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y →
-    Ty.canonAltsBy σ δ k vs x = Ty.canonAltsBy σ' δ' k vs y
-  | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x, .inl y, h => by
-    simp only [Ty.canonAltsBy, keyFieldsBy_write hR hsh fs x y h]
-  | _ :: vs, .inr x, .inr y, h => keyAltsBy_write hR hsh (k + 1) vs x y h
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-theorem keyFieldsBy_write (hR : ∀ c c', R.rel c c' → σ c = σ' c') (hsh : R.shift = δ - δ') :
-    (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y → Ty.canonFieldsBy σ δ ts x = Ty.canonFieldsBy σ' δ' ts y
-  | [], (), (), _ => rfl
-  | ⟨_, t⟩ :: ts, (x, xs), (y, ys), h => by
-    simp only [Ty.canonFieldsBy, keyBy_write hR hsh t x y h.1, keyFieldsBy_write hR hsh ts xs ys h.2]
-end
+    all_goals simp only [Ty.canonBy]
+termination_by t => t.size T
 
 end Write
 
 section Leaves
 variable {R : ValRen}
 
-mutual
-theorem leaves_multi : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y →
-    Multi R.rel (leavesIn ctrLeaf t x) (leavesIn ctrLeaf t y)
-  | .int, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _
-  | .fn .., _, _, _ => by simp only [leavesIn, ctrLeaf]; exact Multi.nil
+theorem ctrLeaf_rel : ∀ t (x y : t.den0 T), Ty.rel0 R t x y → Multi R.rel (ctrLeaf t x) (ctrLeaf t y)
   | .id, x, y, h => by
-    rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩
-    · simp only [leavesIn, ctrLeaf]; exact Multi.nil
-    · simp only [leavesIn, ctrLeaf]; exact Multi.cons hc Multi.nil
-  | .list t, xs, ys, h => Multi.flatMap (fun a b h => leaves_multi t a b h) (Multi.of_forall2 h)
-  | .bag t, xs, ys, h => Multi.flatMap (fun a b h => leaves_multi t a b h) h
-  | .table k w, x, y, h =>
-    Multi.flatMap (fun a b h => (leaves_multi k _ _ h.1).append (leaves_multi w _ _ h.2)) h
-  | .tuple ts, x, y, h => leavess_multi ts x y h
-  | .adt _ _ vs, x, y, h => leavesAlts_multi vs x y h
+    rcases Ty.relWith_id.1 h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩
+    · exact Multi.nil
+    · exact Multi.cons hc Multi.nil
   | .dsl k _, x, y, h => by
     cases k
-    case fresh =>
-      have h : R.rel x y := h
-      simp only [leavesIn, ctrLeaf]; exact Multi.cons h Multi.nil
-    all_goals simp only [leavesIn, ctrLeaf]; exact Multi.nil
-theorem leavess_multi : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi R.rel (leavessIn ctrLeaf ts x) (leavessIn ctrLeaf ts y)
-  | [], (), (), _ => Multi.nil
-  | t :: ts, (x, xs), (y, ys), h => (leaves_multi t x y h.1).append (leavess_multi ts xs ys h.2)
-theorem leavesAlts_multi : (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi R.rel (leavesAltsIn ctrLeaf vs x) (leavesAltsIn ctrLeaf vs y)
-  | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl x, .inl y, h => leaveFields_multi fs x y h
-  | _ :: vs, .inr x, .inr y, h => leavesAlts_multi vs x y h
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-theorem leaveFields_multi : (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi R.rel (leaveFieldsIn ctrLeaf ts x) (leaveFieldsIn ctrLeaf ts y)
-  | [], (), (), _ => Multi.nil
-  | ⟨_, t⟩ :: ts, (x, xs), (y, ys), h => (leaves_multi t x y h.1).append (leaveFields_multi ts xs ys h.2)
-end
+    case fresh => exact Multi.cons (Ty.relWith_dsl.1 h) Multi.nil
+    all_goals exact Multi.nil
+  | .int, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _
+  | .fn .., _, _, _ | .list _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .tuple _, _, _, _
+  | .adt .., _, _, _ => Multi.nil
+
+theorem leaves_multi (t : Ty) (x y : t.den0 T) (h : Ty.rel0 R t x y) :
+    Multi R.rel (leavesIn ctrLeaf t x) (leavesIn ctrLeaf t y) :=
+  leavesIn_rel ctrLeaf_rel t x y h
 
 theorem funLeaves_multi {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) :
     Multi R.rel (funLeaves ctrLeaf f) (funLeaves ctrLeaf g) := by
   obtain ⟨env', rfl, h⟩ := h
   exact leaves_multi _ _ _ h
 
-theorem requesterLeaves_multi {a b : Requester} (h : Requester.Rel R a b) :
+theorem requesterLeaves_multi {a b : Requester T} (h : Requester.Rel R a b) :
     Multi R.rel (requesterLeaves ctrLeaf a) (requesterLeaves ctrLeaf b) := by
   cases h with
   | machine n hk => cases hk with | mk h => exact leaves_multi _ _ _ h
@@ -225,7 +190,7 @@ theorem ctrs_multi {a b : Node v} (h : NodeRen R a b) : Multi R.ctr.rel a.ctrs b
     (Multi.flatMap (fun p q h => pendingLeaves_multi h) (Multi.of_forall2 hpend))).append ?_ |>.append ?_
   · exact Multi.flatMap (fun trs trs' h => Multi.flatMap (fun x y h => leaves_multi _ _ _ h.1) (Multi.of_forall2 h))
       (Multi.of_forall2 hwatch)
-  · exact Multi.flatMap (fun x y h => leaves_multi .id x y h) (Multi.of_forall2 hshown)
+  · exact Multi.flatMap (fun x y h => leaves_multi .id x y (Ty.relWith_id.2 h)) (Multi.of_forall2 hshown)
 
 theorem funKey_write {σ σ' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
     (hsh : R.ctr.shift = δ - δ') {t : Ty} {f g : Fun T t} (h : Fun.Rel R.ctr f g) : funKey σ δ f = funKey σ' δ' g := by
@@ -288,7 +253,7 @@ theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
   congr 1
   simp only [List.cons.injEq, ErlangTerm.list.injEq, true_and]
   refine ⟨forall2_map_eq _ _ (fun p q h => pendingKey_write hR hW hsh h) hpend,
-    forall2_map_eq _ _ (fun x y h => keyBy_write hR hsh .id x y h) hshown,
+    forall2_map_eq _ _ (fun x y h => keyBy_write hR hsh .id x y (Ty.relWith_id.2 h)) hshown,
     forall2_map_eq _ _ (fun trs trs' h => ?_) hwatch, trivial⟩
   congr 1
   refine forall2_map_eq _ _ (fun x y h => ?_) h

@@ -11,33 +11,30 @@ structure QueryCode (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) wher
   resolve : Code L (Ty.fn [s.queryContext d q.payload] q.result)
 
 structure QueryStructureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : Prop where
-  data : d.isStructureFree = true
-  payload : q.payload.isStructureFree = true
-  result : q.result.isStructureFree = true
-  context : (s.queryContext d q.payload).isStructureFree = true
+  data : d.isStructureFree T = true
+  payload : q.payload.isStructureFree T = true
+  result : q.result.isStructureFree T = true
+  context : (s.queryContext d q.payload).isStructureFree T = true
 
 theorem _root_.Tazuna.Ir.QueryEntry.structureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : QueryStructureFree q := by
   have h := q.resolve.ht
   cases s <;>
-  simp only [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree, Ty.isStructureFrees,
-    Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h <;>
+  simp only [Side.queryContext, Ty.queryContext, Ty.ownQueryContext] at h <;>
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
-  simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree,
-    Ty.isStructureFreess, Ty.isStructureFreeFields]
+  simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext]
 
-theorem _root_.Tazuna.Ir.QueryEntry.caller_isStructureFree {d c : Ty} (q : QueryV T d c) : c.isStructureFree = true := by
+theorem _root_.Tazuna.Ir.QueryEntry.caller_isStructureFree {d c : Ty} (q : QueryV T d c) : c.isStructureFree T = true := by
   have h := q.structureFree.context
-  simp_all [Side.queryContext, Ty.queryContext, Ty.isStructureFree, Ty.isStructureFreess,
-    Ty.isStructureFreeFields]
+  simp_all [Side.queryContext, Ty.queryContext]
 
 section
 variable {d : Ty} {s : Side} {q : QueryEntry T d s} (hd : QueryStructureFree q)
 include hd
 
-theorem QueryStructureFree.resolve : (Ty.fn [s.queryContext d q.payload] q.result).isStructureFree = true := by
-  simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context, hd.result]
-theorem QueryStructureFree.contextArgs : (Ty.tuple [s.queryContext d q.payload]).isStructureFree = true := by
-  simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context]
+theorem QueryStructureFree.resolve : (Ty.fn [s.queryContext d q.payload] q.result).isStructureFree T = true := by
+  simp [hd.context, hd.result]
+theorem QueryStructureFree.contextArgs : (Ty.tuple [s.queryContext d q.payload]).isStructureFree T = true := by
+  simp [hd.context]
 
 end
 
@@ -98,14 +95,14 @@ variable (L : Layout)
 
 def encodeQuery {c : Ty} {v : ServiceV T} (hct : c.termCoded = true) (q : QueryV T v.data c)
     (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    (qe : QueryEnv L q) {shs : List (PendingShape T v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
-  let (a, c1) ← encodeAdmit (c := c) L hq.1 hct qe.code.validates qe.callers caller payload
+    (qe : QueryEnv L q) (S : SymState L v) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
+  let (a, c1) ← encodeAdmit (c := c) L T hq.1 hct qe.code.validates qe.callers caller payload
   let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.data S.now caller payload, ())
   pure (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
 
 end
 
-def QueryOut.Rel (M : SolverModel) (L : Layout) {result : Ty} (hout : result.isStructureFree = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
+def QueryOut.Rel (M : SolverModel) (L : Layout) {result : Ty} (hout : result.isStructureFree T = true) {out : Ty} (o : QueryOut L out) : Outcome T → Prop
   | .halted (.invalid w) => o.invalid M = some w
   | .halted (.resolved ⟨t, y⟩) =>
     o.invalid M = none ∧ ∃ h : t = result, RelV (T := T) L result (Ty.up _ hout (h ▸ y)) (o.result.denote M)
@@ -114,17 +111,17 @@ def QueryOut.Rel (M : SolverModel) (L : Layout) {result : Ty} (hout : result.isS
 section
 variable {M : SolverModel} {L : Layout}
 
-def queryFits (S : Ty → Nat) {v : ServiceV T} (s : State v) (q : QueryV T v.data v.caller) (caller : v.caller.den0)
-    (payload : q.payload.den0) : Prop :=
-  q.callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
+def queryFits (S : Ty → Nat) {v : ServiceV T} (s : State v) (q : QueryV T v.data v.caller) (caller : v.caller.den0 T)
+    (payload : q.payload.den0 T) : Prop :=
+  q.callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true →
     RuleV.appFits S q.validates payload ∧
       (Step.broken (rulesAt q.validates payload) = [] →
         q.resolve.appFits S (Step.queryContext s s.data caller payload, ()))
 
-theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (payload : (v.queries.get i).payload.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
-    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape T v.event)} {S : SymState L v shs}
-    (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
+theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0 T)
+    (payload : (v.queries.get i).payload.den0 T) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
+    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {lf : LayoutFacts v} {S : SymState L v}
+    (hR : StateRel M L lf S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV (T := T) L v.caller (Ty.up _ (v.queries.get i).caller_isStructureFree caller) (sc.denote M))
     (hsi : RelV (T := T) L (v.queries.get i).payload (Ty.up _ ((v.queries.get i).structureFree).payload payload) (si.denote M))
     {o : QueryOut L (v.queries.get i).result} {cond : Term .bool} {hct : v.caller.termCoded = true}
@@ -156,7 +153,7 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
   have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).denote M).toBool =
       decide (Step.broken (rulesAt (v.queries.get i).validates payload) = []) := fun hc1 => by
     rw [toBool_allT_rules, hbr hc1]
-  by_cases hin : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true
+  by_cases hin : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true
   · have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) ↔
         Holds M c1 ∧ Holds M (.ite (allT (adm.rules.map (·.2))) c2 tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin, ite_true]; exact holds_andT _ _
@@ -173,7 +170,7 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
       · rw [decide_eq_true hb]; simpa using e2.2 (p2 hb)
       · rw [decide_eq_false hb]; simpa using holds_tt (M := M)
     · refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done s i caller payload; rw [hs], ?_⟩
-      simp only [step, Step.begin, Step.execQuery, Step.admit, hin, ite_true]
+      simp only [step, Step.begin, Step.execQuery, Step.admit, Ty.eqWith_eq, hin, ite_true]
       have hbroken := hbr hc1
       cases hb : Step.broken (rulesAt (v.queries.get i).validates payload) with
       | cons n ns =>
@@ -188,12 +185,12 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
         erw [Ty.up_fn _ _ _ ((v.queries.get i).structureFree).contextArgs ((v.queries.get i).structureFree).result] at hres
         simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.haltState]
         exact ⟨trivial, trivial, (rel_sorted _).1 hres⟩
-  · have hin' : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = false := by simpa using hin
+  · have hin' : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt
     refine ⟨⟨fun _ h => absurd h hin, fun _ => hite⟩, fun _ => ?_⟩
     refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done s i caller payload; rw [hs], ?_⟩
-    simp only [step, Step.begin, Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
+    simp only [step, Step.begin, Step.execQuery, Step.admit, Ty.eqWith_eq, hin', Bool.false_eq_true, ite_false]
     simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin', Val.toBool]
     rfl
 

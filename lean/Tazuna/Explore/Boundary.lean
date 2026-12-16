@@ -20,7 +20,7 @@ def Cmp.flip : Cmp → Cmp
   | .eq => .eq
   | .ne => .ne
 
-def _root_.Tazuna.Ir.BinOp.cmp? {a b c : Ty} : BinOp a b c → Option Cmp
+def _root_.Tazuna.Ir.BinOp.cmp? {a b c : Ty} : BinOp T a b c → Option Cmp
   | .lt => some .lt
   | .le => some .le
   | .gt => some .gt
@@ -120,7 +120,7 @@ def ExprsAt.srcs {Γ : List Ty} (env : GlobalTable (Option Src) Γ) : {ts : List
   | _, .nil => []
   | _, .cons e es => e.src env :: ExprsAt.srcs env es
 
-def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : GlobalTable Arg G) (env : GlobalTable (Option Src) Γ) (op : BinOp a b c)
+def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : GlobalTable Arg G) (env : GlobalTable (Option Src) Γ) (op : BinOp T a b c)
     (l : Expr T G Γ a) (r : Expr T G Γ b) : List (Src × Limit) :=
   match op.cmp?, l.litArg? tbl, r.litArg? tbl, l.src env, r.src env with
   | some o, none, some x, some s, _ => [(s, ⟨o, x⟩)]
@@ -134,7 +134,7 @@ def ExprAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Li
   | .ctor _ es _ | .tuple es _ => ExprsAt.limits tbl sums env es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e => ExprAt.limits tbl sums env e
   | .lam (ps := ps) e => ExprAt.limits tbl sums ((noSrcs ps).append env) e
-  | .update e p _ => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env p
+  | .update _ e p _ => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env p
   | .call (.global v) args => bindParams (ExprsAt.srcs env args) (v.entry sums) ++ ExprsAt.limits tbl sums env args
   | .call f args => ExprAt.limits tbl sums env f ++ ExprsAt.limits tbl sums env args
   | .let_ e body => ExprAt.limits tbl sums env e ++ ExprAt.limits tbl sums (show GlobalTable _ (_ :: _) from (e.src env, env)) body
