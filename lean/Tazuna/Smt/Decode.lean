@@ -152,9 +152,6 @@ termination_by t => t.size T
 
 abbrev intoSorts (T : TypeTable) (ts : List Ty) (vals : List Val) : List Val :=
   intoSortsMem ts vals fun t _ => intoSort L T t
-abbrev intoSortAlts (T : TypeTable) (vs : List (Alt Ty)) (k : Nat) (vals : List Val) : List Val :=
-  intoSortAltsMem vs k vals fun _ _ t _ => intoSort L T t
-
 def fillSlots (n : Nat) (item : List Val) (zs : List (List Val)) : Option (List (Bool × List Val)) :=
   if zs.length ≤ n then some (zs.map (true, ·) ++ List.replicate (n - zs.length) (false, item)) else none
 

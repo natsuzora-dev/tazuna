@@ -170,8 +170,8 @@ theorem toList_push : (T.push d).toList = T.toList ++ [d.decl] :=
 end TypeTable
 
 /-- The variants of the `i`-th declared type at the arguments `args`: a prelude type's from the prelude, which the
-table starts with (`TypeTable.preludeFirst`), any other's from the table; an index out of the table has none. In a
-checked table that is what the meaning reads (`altsAt_eq_altsIn`). The prelude branch reads the constant so that a
+table starts with (`TypeTable.preludeFirst`), any other's from the table; an index out of the table has none
+(`altsAt_of_mem`, `altsAt_of_size_le`). The prelude branch reads the constant so that a
 prelude type's variants reduce by definition at any table: what evaluation and the relational semantics do with a
 `Result` or an `Option` value (`Ty.relWith`, `Pat.match`, `enc`) then unfolds in proofs about an abstract table. -/
 def TypeDecl.altsAt (T : TypeTable) (i : Nat) (args : List Ty) : List (Alt Ty) :=
@@ -181,30 +181,37 @@ def TypeDecl.altsAt (T : TypeTable) (i : Nat) (args : List Ty) : List (Alt Ty) :
     else T.decls[i].alts args
   else []
 
-theorem TypeDecl.altsAt_eq_altsIn (T : TypeTable) (i : Nat) (args : List Ty) :
-    TypeDecl.altsAt T i args = TypeDecl.altsIn T.toList i args := by
-  unfold TypeDecl.altsAt
-  split
-  · rename_i h
-    simp [altsIn, T.getElem?_prelude h, List.getElem?_eq_getElem h]
-  split
-  · rename_i hi
-    have hd : T.toList[i]? = some T.decls[i] := by simp [hi]
-    have hn : T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) = T.decls[i].noParam := by
-      simp only [T.noParams_eq, Array.getElem_map]
-    simp only [altsIn, hd, hn]
-    split
-    · rename_i e
-      exact (instss_noParam args (by simpa [TypeDecl.noParam] using e)).symm
-    · rfl
-  · rename_i hi
-    rw [altsIn, List.getElem?_eq_none (by simpa using Nat.le_of_not_lt hi)]
-
 /-- A declared type's variants are its declaration's at its arguments. -/
 theorem TypeDecl.altsAt_of_mem (T : TypeTable) {i : Nat} {d : TypeDecl}
     (hd : T.decls[i]? = some d) (args : List Ty) : TypeDecl.altsAt T i args = d.alts args := by
-  rw [← Array.getElem?_toList] at hd
-  simp [altsAt_eq_altsIn, altsIn, hd]
+  obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.1 hd
+  unfold TypeDecl.altsAt
+  split
+  · rename_i h
+    have e := T.getElem?_prelude h
+    rw [Array.getElem?_toList, hd, List.getElem?_eq_getElem h, Option.some.injEq] at e
+    rw [e]
+  have hn : T.noParams[i]'(by rw [T.noParams_eq, Array.size_map]; exact hi) = T.decls[i].noParam := by
+    simp only [T.noParams_eq, Array.getElem_map]
+  split
+  · rename_i e
+    exact (instss_noParam args (by simpa [hn, TypeDecl.noParam] using e)).symm
+  · rfl
+
+/-- An index past the table names no declaration and has no variants. -/
+theorem TypeDecl.altsAt_of_size_le (T : TypeTable) {i : Nat} (hi : T.size ≤ i) (args : List Ty) :
+    TypeDecl.altsAt T i args = [] := by
+  have hp : ¬ i < prelude.length := fun h => absurd (Nat.lt_of_lt_of_le h (T.length_toList ▸ T.preludeFirst.length_le)) (by omega)
+  simp [TypeDecl.altsAt, hp, Nat.not_lt.2 hi]
+
+/-- A declared type's variants, by whether its index is in the table. -/
+theorem TypeDecl.altsAt_cases (T : TypeTable) (i : Nat) (args : List Ty) :
+    (∃ d, T.toList[i]? = some d ∧ TypeDecl.altsAt T i args = d.alts args) ∨
+      (T.toList[i]? = none ∧ TypeDecl.altsAt T i args = []) := by
+  cases hd : T.toList[i]? with
+  | some d => exact .inl ⟨d, rfl, altsAt_of_mem T (by rw [← Array.getElem?_toList]; exact hd) args⟩
+  | none =>
+    exact .inr ⟨rfl, altsAt_of_size_le T (by rw [← T.length_toList]; exact List.getElem?_eq_none_iff.1 hd) args⟩
 
 /-- The variants of a declared type have distinct atoms: the table holds it of each declaration, and instantiating
 renames no variant. -/
@@ -216,8 +223,27 @@ theorem TypeTable.atoms_nodup (T : TypeTable) (i : Nat) (args : List Ty) :
     have := congrArg (List.map atomName) (Ty.instss_names args T.decls[i].variants)
     simp only [List.map_map, Function.comp_def] at this
     rw [this]; exact (T.distinct _ (mem_toList hd)).2.1
-  · rw [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, List.getElem?_eq_none (by rw [length_toList]; omega)]
-    exact List.nodup_nil
+  · rw [TypeDecl.altsAt_of_size_le T (by omega)]; exact List.nodup_nil
+
+/-- The variants of a declared type have distinct names. -/
+theorem TypeTable.names_nodup (T : TypeTable) (i : Nat) (args : List Ty) :
+    ((TypeDecl.altsAt T i args).map (·.name)).Nodup := by
+  by_cases hi : i < T.size
+  · have hd : T.decls[i]? = some T.decls[i] := by simp [hi]
+    rw [TypeDecl.altsAt_of_mem T hd, TypeDecl.alts, Ty.instss_names]
+    exact (T.distinct _ (mem_toList hd)).1
+  · rw [TypeDecl.altsAt_of_size_le T (by omega)]; exact List.nodup_nil
+
+/-- Each variant of a declared type has distinct wire keys. -/
+theorem TypeTable.labelKeys_nodup (T : TypeTable) (i : Nat) (args : List Ty) :
+    ∀ a ∈ TypeDecl.altsAt T i args, (labelKeys a.labels).Nodup := by
+  by_cases hi : i < T.size
+  · have hd : T.decls[i]? = some T.decls[i] := by simp [hi]
+    rw [TypeDecl.altsAt_of_mem T hd, TypeDecl.alts]
+    intro a ha
+    obtain ⟨v, hv, e⟩ := List.mem_map.1 (Ty.instss_labels args _ ▸ List.mem_map_of_mem (f := Alt.labels) ha)
+    rw [← e]; exact (T.distinct _ (mem_toList hd)).2.2 v hv
+  · rw [TypeDecl.altsAt_of_size_le T (by omega)]; nofun
 
 theorem TypeTable.length_le_wired (T : TypeTable) : T.size ≤ (TypeDecl.wired T.toList).length :=
   T.length_toList ▸ TypeDecl.length_le_wired
@@ -225,8 +251,11 @@ theorem TypeTable.length_le_wired (T : TypeTable) : T.size ≤ (TypeDecl.wired T
 /-- A pushed declaration changes no earlier declaration's variants. -/
 theorem TypeDecl.altsAt_push {T : TypeTable} (d : CheckedDecl T.size) {i : Nat} (hi : i < T.size)
     (args : List Ty) : TypeDecl.altsAt (T.push d) i args = TypeDecl.altsAt T i args := by
-  simp only [altsAt_eq_altsIn, TypeTable.toList_push]
-  exact altsIn_append _ (T.length_toList ▸ hi) args
+  have hd : T.decls[i]? = some T.decls[i] := by simp [hi]
+  have hd' : (T.push d).decls[i]? = some T.decls[i] := by
+    rw [← Array.getElem?_toList]; change (T.push d).toList[i]? = _
+    rw [TypeTable.toList_push, List.getElem?_append_left (by rw [T.length_toList]; exact hi), Array.getElem?_toList, hd]
+  rw [altsAt_of_mem _ hd', altsAt_of_mem _ hd]
 
 /-- Restriction: a declared type's variants before a push are those after it, or none (the pushed index and the
 indices past it name no declaration before it). -/
@@ -234,7 +263,7 @@ theorem TypeDecl.altsAt_pull {T : TypeTable} (d : CheckedDecl T.size) (i : Nat)
     (args : List Ty) : TypeDecl.altsAt T i args = TypeDecl.altsAt (T.push d) i args ∨ TypeDecl.altsAt T i args = [] := by
   by_cases hi : i < T.size
   · exact .inl (altsAt_push d hi args).symm
-  · exact .inr (by rw [altsAt_eq_altsIn, altsIn, List.getElem?_eq_none (by rw [TypeTable.length_toList]; omega)])
+  · exact .inr (altsAt_of_size_le T (by omega) args)
 
 theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : CheckedDecl T.size) {i : Nat}
     {args : List Ty} {a : Alt Ty} (h : a ∈ TypeDecl.altsAt T i args) : a ∈ TypeDecl.altsAt (T.push d) i args := by
@@ -245,13 +274,15 @@ theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : CheckedDecl T.size) {i : N
 /-- The pushed declaration's variants, read against the table before it. -/
 theorem TypeDecl.altsAt_push_last {T : TypeTable} (d : CheckedDecl T.size)
     (args : List Ty) : TypeDecl.altsAt (T.push d) T.size args = d.decl.alts args := by
-  rw [altsAt_eq_altsIn, TypeTable.toList_push, altsIn, List.getElem?_append_right (by simp),
+  refine altsAt_of_mem _ ?_ args
+  rw [← Array.getElem?_toList]; change (T.push d).toList[T.size]? = _
+  rw [TypeTable.toList_push, List.getElem?_append_right (by simp),
     show T.size - T.toList.length = 0 by simp, List.getElem?_cons_zero]
 
 /-- A prelude type's variants are the prelude's, whatever the table. -/
 theorem TypeDecl.altsAt_prelude (T : TypeTable) {i : Nat} (hi : i < prelude.length) (args : List Ty) :
     TypeDecl.altsAt T i args = (prelude[i]'hi).alts args := by
-  simp [altsAt_eq_altsIn, altsIn, T.getElem?_prelude hi, List.getElem?_eq_getElem hi]
+  simp [altsAt, hi]
 
 section
 variable (T : TypeTable) (a e d c i k : Ty)
@@ -309,19 +340,17 @@ variable {A}
 /-- A declared type means its variants at its arguments, for every algebra. -/
 theorem fold_adt (T : TypeTable) (i : Nat) (args : List Ty) :
     A.fold T (.adt i args) = A.foldAlts T (TypeDecl.altsAt T i args) := by
-  simp only [fold, foldAlts, interp, TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, decls,
-    TypeDecl.wired_of_prefix T.preludeFirst]
-  cases hd : T.toList[i]? with
-  | none =>
-    have : (A.declsFrom [] T.toList)[i]? = none :=
-      List.getElem?_eq_none (by rw [length_declsFrom_nil]; exact List.getElem?_eq_none_iff.1 hd)
-    simp [this, interpAlts, interpVariants]
-  | some d =>
+  simp only [fold, foldAlts, interp, decls, TypeDecl.wired_of_prefix T.preludeFirst]
+  rcases TypeDecl.altsAt_cases T i args with ⟨d, hd, ha⟩ | ⟨hd, ha⟩
+  · rw [ha]
     obtain ⟨P, R, e, hP⟩ := A.declsFrom_getElem? hd
     have hi : (A.declsFrom [] T.toList)[i]? = some (A.entry P d) := by rw [e, ← hP]; simp
     simp only [hi, Option.getD_some, entry, interpAlts]
     rw [← interpVariants_append (S := P) (A.entry P d :: R) _ _ (hP ▸ T.ordered i d hd), ← e, interpVariants_inst]
     rfl
+  · have : (A.declsFrom [] T.toList)[i]? = none :=
+      List.getElem?_eq_none (by rw [length_declsFrom_nil]; exact List.getElem?_eq_none_iff.1 hd)
+    simp [ha, this, interpAlts, interpVariants]
 
 theorem decls_push (T : TypeTable) (d : CheckedDecl T.size) :
     ∃ R, A.decls (T.push d) = A.decls T ++ R := by
@@ -344,7 +373,7 @@ theorem foldBy_dsl {T : TypeTable} (M : A.Memo T.toList) (k : Dsl) (ts : List Ty
 
 /-- A declared type means its variants at its arguments, read through the memo. -/
 theorem foldBy_adt {T : TypeTable} (M : A.Memo T.toList) (i : Nat) (args : List Ty) :
-    A.foldBy M (.adt i args) = A.alts ((TypeDecl.altsAt T i args).map fun a => (a.shape, a.tys.map (A.foldBy M))) := by
+    A.foldBy M (.adt i args) = A.alts ((TypeDecl.altsAt T i args).map fun a => a.tys.map (A.foldBy M)) := by
   rw [foldBy_eq, fold_adt, foldAlts, interpAlts, interpVariants_eq_map]
   congr; funext a; congr; funext t; exact (foldBy_eq M t).symm
 
@@ -579,7 +608,7 @@ theorem holdsFns_eq_false {ts : List Ty} : holdsFns T ts = false ↔ ∀ t ∈ t
   | cons t ts ih => simp [ih]
 
 /-- A Bool fold whose declared types hold when every variant's fields do. -/
-theorem _root_.Tazuna.Ir.TyAlg.foldAlts_all {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.all (·.2.all _root_.id))
+theorem _root_.Tazuna.Ir.TyAlg.foldAlts_all {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.all (·.all _root_.id))
     (vs : List (Alt Ty)) : A.foldAlts T vs = true ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = true := by
   simp only [TyAlg.foldAlts, TyAlg.interpAlts, hA]
   induction vs with

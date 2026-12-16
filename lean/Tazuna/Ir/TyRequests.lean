@@ -30,14 +30,6 @@ def requestsOks : List Ty → Bool
   | t :: ts => requestsOk t && requestsOks ts
 end
 
-def requestsOkFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => requestsOk t && requestsOkFields fs
-
-def requestsOkss : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => requestsOkFields fs && requestsOkss vs
-
 @[simp] theorem requestsOks_iff : {ts : List Ty} → requestsOks ts = true ↔ ∀ t ∈ ts, requestsOk t = true
   | [] => by simp [requestsOks]
   | t :: ts => by simp [requestsOks, requestsOks_iff]

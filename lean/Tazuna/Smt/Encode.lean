@@ -478,8 +478,8 @@ structure SortedLayout (T : TypeTable) : Prop where
 /-- Restriction: a layout sorted under a pushed table is sorted under the table before. -/
 theorem SortedLayout.pull {T : TypeTable} {d : CheckedDecl T.size} (h : SortedLayout L (T.push d)) : SortedLayout L T where
   types p hp := Ty.sorted_pull d _ (h.types p hp)
-  externals k hk := ⟨Ty.sorteds_pull d (h.externals k hk).1, Ty.isStructureFree_pull d _ (h.externals k hk).2⟩
-  owns k hk := ⟨Ty.sorteds_pull d (h.owns k hk).1, Ty.isStructureFree_pull d _ (h.owns k hk).2⟩
+  externals k hk := ⟨Ty.sorted_pull d (.tuple _) (h.externals k hk).1, Ty.isStructureFree_pull d _ (h.externals k hk).2⟩
+  owns k hk := ⟨Ty.sorted_pull d (.tuple _) (h.owns k hk).1, Ty.isStructureFree_pull d _ (h.owns k hk).2⟩
 end
 
 def fieldT {s : SmtSort} (d j : Nat) (x : Term (.dt d)) : Nat → Nat → Term s
@@ -849,11 +849,6 @@ def eqFn (T : TypeTable) : (t : Ty) → Except EncodeGap (EqT (L.sort t))
     pure fun x y => listEqT f dv (slotsOf (L.dtOf (.list a)) dt n [L.sort a] x) (slotsOf (L.dtOf (.list a)) dt n [L.sort a] y)
   | t@(.fn ..) | t@(.param _) => .error (.unencodable (.equality t))
 termination_by t => t.size T
-
-def eqFns (T : TypeTable) (ts : List Ty) : Except EncodeGap (EqFns L ts) := EqFns.build ts fun u _ => eqFn L T u
-
-def eqFnss (T : TypeTable) (vs : List (Alt Ty)) : Except EncodeGap (EqFnss L vs) :=
-  EqFnss.build vs fun a _ => eqFns L T a.tys
 
 def eqCode (T : TypeTable) (t : Ty) (x y : Code L t) : Except EncodeGap (Term .bool) := do
   let f ← eqFn L T t

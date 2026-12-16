@@ -100,16 +100,14 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
     by_cases hi : i = PreludeTy.nil.index
     · subst hi; rw [dec_nil, dec_nil]
     rw [dec_adt f hi, dec_adt g hi]
-    split
-    · cases hv : variantOf? w with
-      | none => rfl
-      | some p =>
-        obtain ⟨tag, kvs⟩ := p
-        obtain rfl := variantOf?_eq hv
-        simp only [Wire.strs, Wire.strsKvs, List.append_nil] at h
-        simp only [Option.bind_some]
-        rw [decAlts_congr kvs tag _ fun _ keys => decFieldsBy_congr kvs h _ keys fun t _ w hw => dec_congr t w hw]
-    · rfl
+    cases hv : variantOf? w with
+    | none => rfl
+    | some p =>
+      obtain ⟨tag, kvs⟩ := p
+      obtain rfl := variantOf?_eq hv
+      simp only [Wire.strs, Wire.strsKvs, List.append_nil] at h
+      simp only [Option.bind_some]
+      rw [decAlts_congr kvs tag _ fun _ keys => decFieldsBy_congr kvs h _ keys fun t _ w hw => dec_congr t w hw]
   | .table k v, .arr ws, h => by
     rw [dec_table, dec_table]
     simp only [Wire.strs] at h

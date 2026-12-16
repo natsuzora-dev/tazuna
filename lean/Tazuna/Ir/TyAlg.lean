@@ -27,8 +27,8 @@ structure TyAlg (α : Type u) where
   id : α
   /-- A structure type, by its arguments and their meanings. -/
   dsl : Dsl → List Ty → List α → α
-  /-- A declared type, by its variants: each one's name and fields' labels (`Alt.shape`), with its fields' meanings. -/
-  alts : List (VariantShape × List α) → α
+  /-- A declared type, by its variants' fields' meanings. -/
+  alts : List (List α) → α
 
 namespace TyAlg
 
@@ -77,9 +77,9 @@ def interpArgs (S : Decls α) (env : Env α) : List Ty → List (Ty × α)
   | t :: ts => (Env.ty env t, interp S env t) :: interpArgs S env ts
 end
 
-def interpVariants (S : Decls α) (env : Env α) : List (Alt Ty) → List (VariantShape × List α)
+def interpVariants (S : Decls α) (env : Env α) : List (Alt Ty) → List (List α)
   | [] => []
-  | v :: vs => (v.shape, A.interps S env v.tys) :: interpVariants S env vs
+  | v :: vs => A.interps S env v.tys :: interpVariants S env vs
 
 abbrev interpAlts (S : Decls α) (env : Env α) (vs : List (Alt Ty)) : α := A.alts (A.interpVariants S env vs)
 
@@ -107,7 +107,7 @@ theorem interps_eq_map {S : Decls α} {env : Env α} : (ts : List Ty) → A.inte
   | t :: ts => by simp [interps, interps_eq_map ts]
 
 theorem interpVariants_eq_map {S : Decls α} {env : Env α} :
-    (vs : List (Alt Ty)) → A.interpVariants S env vs = vs.map fun v => (v.shape, v.tys.map (A.interp S env))
+    (vs : List (Alt Ty)) → A.interpVariants S env vs = vs.map fun v => v.tys.map (A.interp S env)
   | [] => rfl
   | v :: vs => by simp [interpVariants, interps_eq_map, interpVariants_eq_map vs]
 
@@ -157,12 +157,7 @@ theorem interpVariants_inst (S : Decls α) (args : List Ty) : (vs : List (Alt Ty
       intro fs; induction fs with
       | nil => rfl
       | cons f fs ih => obtain ⟨_, _⟩ := f; simp [Ty.instFields, Ty.insts, ih]
-    have hl : ∀ fs : List (Field Ty), (Ty.instFields args fs).map Field.label = fs.map Field.label := by
-      intro fs; induction fs with
-      | nil => rfl
-      | cons f fs ih => obtain ⟨_, _⟩ := f; simp [Ty.instFields, ih]
-    simp only [interpVariants, Ty.instss, Alt.tys, hf, interps_inst S args, interpVariants_inst S args vs, Alt.shape,
-      Alt.labels, hl]
+    simp only [interpVariants, Ty.instss, Alt.tys, hf, interps_inst S args, interpVariants_inst S args vs]
 
 mutual
 /-- The meaning of a type that names only the first declarations reads only theirs. -/
@@ -513,7 +508,7 @@ def Ty.comparableAlg : TyAlg Bool where
   span := true
   id := true
   dsl k _ _ := k == .fresh
-  alts vs := vs.all (·.2.all _root_.id)
+  alts vs := vs.all (·.all _root_.id)
 
 /-- Whether no value of the type is a structure value: the type holds no `tazuna` type but `Fresh`. A function type
 is structure-free when its parameters and its result are. -/
@@ -531,7 +526,7 @@ def Ty.structureFreeAlg : TyAlg Bool where
   span := true
   id := true
   dsl k _ _ := k == .fresh
-  alts vs := vs.all (·.2.all _root_.id)
+  alts vs := vs.all (·.all _root_.id)
 
 def Ty.holdsFnAlg : TyAlg Bool where
   int := false
@@ -547,7 +542,7 @@ def Ty.holdsFnAlg : TyAlg Bool where
   span := false
   id := false
   dsl _ _ _ := false
-  alts vs := vs.any (·.2.any _root_.id)
+  alts vs := vs.any (·.any _root_.id)
 
 /-- Whether each value of the type is a plain value: the type holds no function and no `tazuna` type, `Fresh`
 included. -/
@@ -565,10 +560,10 @@ def Ty.plainAlg : TyAlg Bool where
   span := true
   id := true
   dsl _ _ _ := false
-  alts vs := vs.all (·.2.all _root_.id)
+  alts vs := vs.all (·.all _root_.id)
 
-/-- Whether values of the type have a wire encoding: no function, parameter or `tazuna` type, and each declared type it
-reaches has distinct variant names and, per variant, distinct field keys. -/
+/-- Whether values of the type have a wire encoding: no function, parameter or `tazuna` type. A declared type's variant
+names and field keys are distinct by the table (`TypeTable.distinct`). -/
 def Ty.encodesAlg : TyAlg Bool where
   int := true
   str := true
@@ -583,7 +578,7 @@ def Ty.encodesAlg : TyAlg Bool where
   span := true
   id := true
   dsl _ _ _ := false
-  alts vs := decide (vs.map (·.1.1)).Nodup && vs.all fun v => decide (labelKeys v.1.2).Nodup && v.2.all _root_.id
+  alts vs := vs.all (·.all _root_.id)
 
 /-- Whether values of the type order by their SMT encoding: a declared type has one variant, or no variant with
 fields. -/
@@ -601,7 +596,7 @@ def Ty.orderableAlg : TyAlg Bool where
   span := true
   id := true
   dsl _ _ _ := false
-  alts vs := if vs.length = 1 then vs.all (·.2.all _root_.id) else vs.all (·.2.isEmpty)
+  alts vs := if vs.length = 1 then vs.all (·.all _root_.id) else vs.all (·.isEmpty)
 
 /-- Two answers at once: whether a table's key may have the type (it holds no list, bag, table, function, type parameter
 or `tazuna` type), and whether every table the type holds has such a key. The second reads the first at a table. -/
@@ -619,7 +614,7 @@ def Ty.keyableAlg : TyAlg (Bool × Bool) where
   span := (true, true)
   id := (true, true)
   dsl _ _ _ := (false, true)
-  alts vs := (vs.all (·.2.all (·.1)), vs.all (·.2.all (·.2)))
+  alts vs := (vs.all (·.all (·.1)), vs.all (·.all (·.2)))
 
 /-- Whether the type has an SMT sort. -/
 def Ty.sortedAlg : TyAlg Bool where
@@ -638,7 +633,7 @@ def Ty.sortedAlg : TyAlg Bool where
   dsl k _ xs := match k, xs with
     | .request, [e] => e
     | k, _ => k == .fresh || k == .rule
-  alts vs := vs.all (·.2.all _root_.id)
+  alts vs := vs.all (·.all _root_.id)
 
 /-- The size of a type with each declared type read as its variants: finite, as a declaration names only earlier
 ones. Every part of a type, and every field type of a declared type's variants, is smaller than the type, so it is the
@@ -658,6 +653,6 @@ def Ty.sizeAlg : TyAlg Nat where
   span := 1
   id := 1
   dsl _ _ xs := 1 + xs.sum
-  alts vs := 1 + (vs.map (·.2.sum)).sum
+  alts vs := 1 + (vs.map (·.sum)).sum
 
 end Tazuna.Ir

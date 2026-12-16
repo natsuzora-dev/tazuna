@@ -2,15 +2,14 @@ import Tazuna.Semantics.TyPredicates
 import Tazuna.Ir.Table
 
 /-! What a loaded type that check's rules accept holds without a check of its own: a ground structure-free type that holds no
-function has an SMT sort, and a ground wire type whose variants are told apart (`Ty.adtsOk`) has a wire form and the
-canonical order. -/
+function has an SMT sort, and a ground plain type has a wire form and the canonical order. -/
 
 namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
 /-- A Bool fold whose declared types hold when some variant's field does. -/
-theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·.2.any _root_.id)) (vs : List (Alt Ty)) :
+theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·.any _root_.id)) (vs : List (Alt Ty)) :
     A.foldAlts T vs = false ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, A.fold T t = false := by
   simp only [TyAlg.foldAlts, TyAlg.interpAlts, hA]
   induction vs with
@@ -22,16 +21,6 @@ theorem TyAlg.foldAlts_any {A : TyAlg Bool} (hA : ∀ vs, A.alts vs = vs.any (·
 theorem Ty.holdsFn_adt_false {i : Nat} {args : List Ty} :
     Ty.holdsFn T (.adt i args) = false ↔ ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.holdsFn T t = false := by
   rw [Ty.holdsFn_adt]; simp only [Ty.holdsFn_eq_fold]; exact TyAlg.foldAlts_any (fun _ => rfl) _
-
-/-- Every declared type's variants are told apart, whatever its index and arguments. -/
-theorem TypeTable.altsOk_at (T : TypeTable) (i : Nat) (args : List Ty) :
-    Ty.altsOk (labelIn T.toList) i (TypeDecl.altsAt T i args) = true := by
-  cases hd : T.toList[i]? with
-  | some d => rw [TypeDecl.altsAt_of_mem _ (by rw [← Array.getElem?_toList]; exact hd)]; exact T.altsOk hd args
-  | none =>
-    have hi : i ≠ PreludeTy.nil.index := by
-      rintro rfl; rw [show PreludeTy.nil.index = 0 from rfl, T.nil] at hd; cases hd
-    simp [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn, hd, Ty.altsOk, hi]
 
 /-- In a checked table a field of a declared type applied at its arity to ground arguments is ground and names
 declarations at their arity. -/
@@ -119,8 +108,6 @@ termination_by t => t.size T
 theorem Ty.embeddable_of_isPlain (hT : TableOk T) {t : Ty} (hw : t.isPlain T = true) (hp : t.paramsBelow 0 = true)
     (hd : t.declOk T.toList = true) : t.embeddable T = true :=
   Ty.embeddable_of_ground hT (Ty.isStructureFree_of_isPlain t hw).1 (Ty.isStructureFree_of_isPlain t hw).2 hp hd
-theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?.isSome = true := by
-  simp [Alt.keys?, hk]
 
 /-- In a checked table a ground plain type that names declarations at their arity has a wire form. -/
 theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true → t.paramsBelow 0 = true →
@@ -148,14 +135,8 @@ theorem Ty.encodes_of_isPlain (hT : TableOk T) : (t : Ty) → t.isPlain T = true
   | .adt i args, h, hp, hd => by
     simp only [Ty.isPlain_adt, List.all_eq_true] at h
     have hg := hT.alts_ground hd hp
-    have halts := T.altsOk_at i args
-    simp only [Ty.altsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq,
-      beq_iff_eq] at halts
-    obtain ⟨⟨⟨-, hn⟩, -⟩, hks⟩ := halts
-    rw [Ty.encodes_adt]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-    exact ⟨hn, fun a ha => ⟨Alt.keys_isSome (hks a ha).1,
-      fun t ht => Ty.encodes_of_isPlain hT t (h a ha t ht) (hg a ha t ht).1 (hg a ha t ht).2⟩⟩
+    simp only [Ty.encodes_adt, List.all_eq_true]
+    exact fun a ha t ht => Ty.encodes_of_isPlain hT t (h a ha t ht) (hg a ha t ht).1 (hg a ha t ht).2
 termination_by t => t.size T
 
 theorem Ty.isPlain_of_encodes : (t : Ty) → t.encodes T = true → t.isPlain T = true
@@ -174,9 +155,8 @@ theorem Ty.isPlain_of_encodes : (t : Ty) → t.encodes T = true → t.isPlain T 
   | .adt i args, h => by
     simp only [Ty.isPlain_adt, List.all_eq_true]
     intro a ha t ht
-    rw [Ty.encodes_adt] at h
-    simp only [Bool.and_eq_true, List.all_eq_true] at h
-    exact Ty.isPlain_of_encodes t ((h.2 a ha).2 t ht)
+    simp only [Ty.encodes_adt, List.all_eq_true] at h
+    exact Ty.isPlain_of_encodes t (h a ha t ht)
 termination_by t => t.size T
 
 end Tazuna.Ir

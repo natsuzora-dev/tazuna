@@ -1,6 +1,6 @@
 import Tazuna.Ir.Builtin
 import Tazuna.Ir.TyFold
-import Tazuna.Ir.TyAdts
+import Tazuna.Ir.TyRequests
 import Tazuna.Ir.TyDecl
 import Tazuna.Ir.TypeKey
 

@@ -11,7 +11,6 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   names : GlobalTable String globals
   root : Var globals rootTy
   declared : List (TypeDecl × SpecPlace)
-  declaredIn : T.toList = prelude ++ declared.map (·.1)
   table : TableOk T
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup

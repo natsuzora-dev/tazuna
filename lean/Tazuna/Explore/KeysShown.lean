@@ -208,9 +208,8 @@ theorem encodes_noFresh : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
     exact Dens.flatten_mapMem_nil (fun t m y => encodes_noFresh t (h t m) y) x
   | .adt i args, h, x => by
     simp only [leavesIn]
-    rw [Ty.encodes_adt] at h
-    simp only [Bool.and_eq_true, List.all_eq_true] at h
-    exact Dens.flatten_mapMem_nil (fun t m y => encodes_noFresh t ((h.2 _ (List.get_mem _ _)).2 t m) y) _
+    simp only [Ty.encodes_adt, List.all_eq_true] at h
+    exact Dens.flatten_mapMem_nil (fun t m y => encodes_noFresh t (h _ (List.get_mem _ _) t m) y) _
   | .table k v, h, x => by
     rw [Ty.encodes_table, Bool.and_eq_true] at h
     simp only [leavesIn]

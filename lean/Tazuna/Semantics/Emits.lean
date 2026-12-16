@@ -19,21 +19,21 @@ def Ty.mentions (T : TypeTable) (i : Nat) : Ty → Bool
 termination_by t => t.size T
 
 /-- `Ty.mentions` of some type of the list. -/
-def Ty.mentionsL (T : TypeTable) (i : Nat) (ts : List Ty) : Bool := Ty.mentions T i (.tuple ts)
+def Ty.mentionss (T : TypeTable) (i : Nat) (ts : List Ty) : Bool := Ty.mentions T i (.tuple ts)
 
 section
 variable {i : Nat} {ts : List Ty}
-@[simp] theorem Ty.mentions_tuple : Ty.mentions T i (.tuple ts) = Ty.mentionsL T i ts := rfl
-@[simp] theorem Ty.mentionsL_nil : Ty.mentionsL T i [] = false := by rw [Ty.mentionsL, Ty.mentions]; rfl
-@[simp] theorem Ty.mentionsL_cons {t : Ty} : Ty.mentionsL T i (t :: ts) = (Ty.mentions T i t || Ty.mentionsL T i ts) := by
-  rw [Ty.mentionsL, Ty.mentionsL, Ty.mentions, Ty.mentions]; simp
+@[simp] theorem Ty.mentions_tuple : Ty.mentions T i (.tuple ts) = Ty.mentionss T i ts := rfl
+@[simp] theorem Ty.mentionss_nil : Ty.mentionss T i [] = false := by rw [Ty.mentionss, Ty.mentions]; rfl
+@[simp] theorem Ty.mentionss_cons {t : Ty} : Ty.mentionss T i (t :: ts) = (Ty.mentions T i t || Ty.mentionss T i ts) := by
+  rw [Ty.mentionss, Ty.mentionss, Ty.mentions, Ty.mentions]; simp
 @[simp] theorem Ty.mentions_adt {j : Nat} {a : List Ty} :
-    Ty.mentions T i (.adt j a) = (j == i || (TypeDecl.altsAt T j a).any fun v => Ty.mentionsL T i v.tys) := by
-  rw [Ty.mentions]; simp [Ty.mentionsL, Ty.mentions, -Ty.mentions_tuple]
-@[simp] theorem Ty.mentions_fn {r : Ty} : Ty.mentions T i (.fn ts r) = (Ty.mentionsL T i ts || Ty.mentions T i r) := by
-  rw [Ty.mentions, Ty.mentionsL, Ty.mentions]
-@[simp] theorem Ty.mentions_dsl {k : Dsl} : Ty.mentions T i (.dsl k ts) = Ty.mentionsL T i ts := by
-  rw [Ty.mentions, Ty.mentionsL, Ty.mentions]
+    Ty.mentions T i (.adt j a) = (j == i || (TypeDecl.altsAt T j a).any fun v => Ty.mentionss T i v.tys) := by
+  rw [Ty.mentions]; simp [Ty.mentionss, Ty.mentions, -Ty.mentions_tuple]
+@[simp] theorem Ty.mentions_fn {r : Ty} : Ty.mentions T i (.fn ts r) = (Ty.mentionss T i ts || Ty.mentions T i r) := by
+  rw [Ty.mentions, Ty.mentionss, Ty.mentions]
+@[simp] theorem Ty.mentions_dsl {k : Dsl} : Ty.mentions T i (.dsl k ts) = Ty.mentionss T i ts := by
+  rw [Ty.mentions, Ty.mentionss, Ty.mentions]
 @[simp] theorem Ty.mentions_list {t : Ty} : Ty.mentions T i (.list t) = Ty.mentions T i t := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_bag {t : Ty} : Ty.mentions T i (.bag t) = Ty.mentions T i t := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_table {k w : Ty} :
@@ -44,7 +44,7 @@ variable {i : Nat} {ts : List Ty}
 @[simp] theorem Ty.mentions_id : Ty.mentions T i .id = false := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_span : Ty.mentions T i .span = false := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_point {u : TimeUnit} : Ty.mentions T i (.point u) = false := by rw [Ty.mentions]
-theorem Ty.mentionsL_eq_false {i : Nat} {ts : List Ty} : Ty.mentionsL T i ts = false ↔ ∀ t ∈ ts, Ty.mentions T i t = false := by
+theorem Ty.mentionss_eq_false {i : Nat} {ts : List Ty} : Ty.mentionss T i ts = false ↔ ∀ t ∈ ts, Ty.mentions T i t = false := by
   induction ts with
   | nil => simp
   | cons t ts ih => simp [ih]
@@ -128,10 +128,10 @@ theorem Ok_dsl_true {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T}
   cases k <;> simp_all [Ok]
 
 /-- A structure type's values pass `Ok` when the types it holds cannot hold a value of `i`. -/
-theorem ok_dsl_of (k : Dsl) (a : List Ty) (x : (Ty.dsl k a).den T) (h : Ty.mentionsL T i a = false)
+theorem ok_dsl_of (k : Dsl) (a : List Ty) (x : (Ty.dsl k a).den T) (h : Ty.mentionss T i a = false)
     (ih : ∀ t ∈ a, Ty.mentions T i t = false → ∀ x : t.den T, Ok i okV t x)
     (ihr : ∀ ps r, Ty.fn ps r ∈ a → Ty.mentions T i r = false → ∀ x : r.den T, Ok i okV r x) : Ok i okV (.dsl k a) x := by
-  have hm := Ty.mentionsL_eq_false.1 h
+  have hm := Ty.mentionss_eq_false.1 h
   cases k
   case closure =>
     match a, hm, ih, x with
@@ -170,10 +170,10 @@ theorem ok_free : (t : Ty) → Ty.mentions T i t = false → (x : t.den T) → O
     simp only [Ty.mentions_table, Bool.or_eq_false_iff] at h
     exact Ok_table.2 fun e _ => ⟨ok_free k h.1 e.1, ok_free w h.2 e.2⟩
   | .tuple ts, h, x => Ok_tuple.2 (oks_all ts (fun t ht => ok_free t
-      (Ty.mentionsL_eq_false.1 (by simpa using h) t ht)) x)
+      (Ty.mentionss_eq_false.1 (by simpa using h) t ht)) x)
   | .adt j a, h, x => by
     simp only [Ty.mentions_adt, Bool.or_eq_false_iff, beq_eq_false_iff_ne, List.any_eq_false,
-      Bool.not_eq_true, Ty.mentionsL_eq_false] at h
+      Bool.not_eq_true, Ty.mentionss_eq_false] at h
     exact Ok_adt.2 ⟨fun e => absurd e h.1, okAlts_all _ (fun v => oks_all _ (fun t ht =>
       ok_free t (h.2 _ (List.get_mem _ v) t ht))) _⟩
   | .fn ps r, h, f => by
@@ -196,7 +196,7 @@ where
     | _ :: _, h, .inl x => h ⟨0, by simp⟩ x
     | _ :: vs, h, .inr y => okAlts_all vs (fun v => h v.succ) y
 
-theorem oks_free (ts : List Ty) (h : Ty.mentionsL T i ts = false) (xs : Ty.dens T ts) : Oks i okV ts xs :=
+theorem oks_free (ts : List Ty) (h : Ty.mentionss T i ts = false) (xs : Ty.dens T ts) : Oks i okV ts xs :=
   Ok_tuple.1 (ok_free (.tuple ts) (by simpa using h) xs)
 
 theorem Var.ok : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens T Γ) → Oks i okV Γ ρ → Ok i okV t (v.get ρ)
@@ -454,14 +454,14 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
     rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     refine Ok_request.2 ?_
     intro hj y z hz
-    have hm : Ty.mentionsL T i [Ty.result Ty.nil ((Ty.param 3).inst args)] = false := by
+    have hm : Ty.mentionss T i [Ty.result Ty.nil ((Ty.param 3).inst args)] = false := by
       simp only [Ty.inst] at hj; simp [Ty.result, Ty.nil, Ty.inst, Alt.tys, hj]; omega
     exact Ok_list.1 (Ok_fn.1 (Ok_closure.1 ho) y (oks_free _ hm y)) z hz
   case requestQuery =>
     rintro ⟨q, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     refine Ok_request.2 ?_
     intro hj y z hz
-    have hm : Ty.mentionsL T i [(Ty.param 3).inst args] = false := by simp [hj]
+    have hm : Ty.mentionss T i [(Ty.param 3).inst args] = false := by simp [hj]
     exact Ok_list.1 (Ok_fn.1 (Ok_closure.1 ho) y (oks_free _ hm y)) z hz
 end
 
@@ -792,7 +792,7 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun T (.fn ps (.result (.li
   exact this _ (List.mem_map_of_mem hev)
 
 theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) {side : Side}
-    (x : CommandEntry T v.data v.event side) (hcm : Ty.mentionsL T i [side.commandContext v.data x.payload] = false)
+    (x : CommandEntry T v.data v.event side) (hcm : Ty.mentionss T i [side.commandContext v.data x.payload] = false)
     (hΓ : (Ty.tuple x.decide.Γ).mentions T i = false) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) (a' : Acc v)
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : AccOk i okV b a' := by
@@ -906,7 +906,7 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
   cases x with
   | command k caller payload =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
-    have key : ∀ p : Ty, p.mentions T i = false → Ty.mentionsL T i [Ty.commandContext v.data v.caller p] = false :=
+    have key : ∀ p : Ty, p.mentions T i = false → Ty.mentionss T i [Ty.commandContext v.data v.caller p] = false :=
       fun p hp => by
         simp [Ty.commandContext, Alt.tys, hp, hq.data, hq.caller]
         (have := prelude_length; unfold UserDecl at hi; omega)
@@ -1262,7 +1262,7 @@ theorem RequestFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
 /-- The declaration of a custom type of the program's own whose variants hold no value of it, and the variant a value
 of it is. -/
 def stateIndex : (t : Ty) → t.den0 T → Option (Nat × Nat)
-  | .adt j a, x => if decide (UserDecl j) && !(TypeDecl.altsAt T j a).any (fun v => Ty.mentionsL T j v.tys) then
+  | .adt j a, x => if decide (UserDecl j) && !(TypeDecl.altsAt T j a).any (fun v => Ty.mentionss T j v.tys) then
       some (j, altIndex _ (Adt.toAlts x)) else none
   | _, _ => none
 
@@ -1425,7 +1425,7 @@ theorem applyEvents_live [Runnable v] : (evs : List (v.event.den0 T)) →
       (start_queue _ _ _ ha (react_live hi hq hc hv hok hP' a.state ev (hevs ev (by simp))))
 
 theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) {side : Side}
-    (x : CommandEntry T v.data v.event side) (hcm : Ty.mentionsL T i [side.commandContext v.data x.payload] = false)
+    (x : CommandEntry T v.data v.event side) (hcm : Ty.mentionss T i [side.commandContext v.data x.payload] = false)
     (hΓ : (Ty.tuple x.decide.Γ).mentions T i = false) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection}
     (h : execCommand a x cx = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
@@ -1461,7 +1461,7 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     split at h
     · cases h
     · rename_i r hr
-      have hcm : Ty.mentionsL T i [Ty.ownCommandContext v.data x.payload] = false := by
+      have hcm : Ty.mentionss T i [Ty.ownCommandContext v.data x.payload] = false := by
         simp [Ty.ownCommandContext, Alt.tys,
           (hq.ownCommands x hmem).1, hq.data]; (have := prelude_length; unfold UserDecl at hi; omega)
       have hl := execCommand_live hi hq hc hv hok hP' a hqa x hcm (hq.ownCommands x hmem).2.2 hd _ hr
@@ -1523,7 +1523,7 @@ def AnySite.evs (i : Nat) (s : AnySite T) : List Nat := s.source.body.evs i (s.s
 returns is one its body builds. -/
 def AnySite.quiet (i : Nat) (s : AnySite T) : Bool :=
   !(Ty.tuple s.Γ).mentions T i && match s.t with
-    | .fn ps _ => !Ty.mentionsL T i ps
+    | .fn ps _ => !Ty.mentionss T i ps
     | _ => true
 
 /-- The variants of `t` whose index `keep` keeps, in their order; every variant of a type that is no custom type. -/
@@ -1557,7 +1557,7 @@ variable {v : ServiceV T} {P : List (AnySite T)} {i : Nat} {okV : Nat → Prop}
 /-- What makes the events a site returns built only with constructors `okV` allows. -/
 structure SiteOk (i : Nat) (okV : Nat → Prop) (s : AnySite T) : Prop where
   env : (Ty.tuple s.Γ).mentions T i = false
-  params : ∀ ps r, s.t = .fn ps r → Ty.mentionsL T i ps = false
+  params : ∀ ps r, s.t = .fn ps r → Ty.mentionss T i ps = false
   evs : ∀ k ∈ s.evs i, okV k
 
 /-- `a`'s events after `pre` are built only with constructors `okV` allows. -/

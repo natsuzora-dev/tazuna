@@ -19,14 +19,6 @@ def withins (n : Nat) : List Ty → Bool
   | t :: ts => within n t && withins n ts
 end
 
-def withinFields (n : Nat) : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: fs => within n t && withinFields n fs
-
-def withinss (n : Nat) : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, fs⟩ :: vs => withinFields n fs && withinss n vs
-
 variable {n : Nat}
 
 @[simp] theorem withins_iff : {ts : List Ty} → withins n ts = true ↔ ∀ t ∈ ts, within n t = true
@@ -321,12 +313,6 @@ theorem TypeDecl.instss_noParam {vs : List (Alt Ty)} (args : List Ty)
           ihf fun g hg => hf g (List.mem_cons_of_mem _ hg)]
     simp only [Ty.instss, hfs, ih fun w hw => h w (List.mem_cons_of_mem _ hw)]
 
-/-- The variants of the `i`-th declaration of `W` at the arguments `args`; an index out of `W` has none. -/
-def TypeDecl.altsIn (W : List TypeDecl) (i : Nat) (args : List Ty) : List (Alt Ty) :=
-  match W[i]? with
-  | some d => d.alts args
-  | none => []
-
 theorem TypeDecl.length_le_wired {T : List TypeDecl} : T.length ≤ (TypeDecl.wired T).length := by
   simp [wired]; omega
 
@@ -337,10 +323,6 @@ theorem TypeDecl.wired_append_singleton (T : List TypeDecl) (d : TypeDecl) :
 
 theorem TypeDecl.wired_push (T : List TypeDecl) (d : TypeDecl) : ∃ R, TypeDecl.wired (T ++ [d]) = TypeDecl.wired T ++ R :=
   ⟨_, wired_append_singleton T d⟩
-
-theorem TypeDecl.altsIn_append {W : List TypeDecl} (R : List TypeDecl) {i : Nat} (hi : i < W.length) (args : List Ty) :
-    TypeDecl.altsIn (W ++ R) i args = TypeDecl.altsIn W i args := by
-  simp [altsIn, List.getElem?_append_left hi]
 
 theorem TypeDecl.ordered_append {T : List TypeDecl} (hT : TypeDecl.Ordered T) {d : TypeDecl}
     (h : d.namesBelow T.length = true) : TypeDecl.Ordered (T ++ [d]) := by
@@ -366,6 +348,16 @@ theorem TypeDecl.ordered_of_allBelow {l : List TypeDecl} (h : TypeDecl.allBelow 
 theorem Ty.instss_names (args : List Ty) : (vs : List (Alt Ty)) → (Ty.instss args vs).map (·.name) = vs.map (·.name)
   | [] => rfl
   | ⟨_, _⟩ :: vs => by simp only [Ty.instss, List.map_cons, Ty.instss_names args vs]
+
+theorem Ty.instss_labels (args : List Ty) : (vs : List (Alt Ty)) →
+    (Ty.instss args vs).map (·.labels) = vs.map (·.labels)
+  | [] => rfl
+  | ⟨n, fs⟩ :: vs => by
+    have hf : ∀ fs : List (Field Ty), (Ty.instFields args fs).map Field.label = fs.map Field.label := by
+      intro fs; induction fs with
+      | nil => rfl
+      | cons f fs ih => obtain ⟨_, _⟩ := f; simp [Ty.instFields, ih]
+    simp [Ty.instss, Alt.labels, hf, Ty.instss_labels args vs]
 
 set_option linter.tazuna.silentDefault false in
 def labelKeys (ls : List (Option String)) : List String :=

@@ -46,9 +46,8 @@ theorem encNil_null {vs : List (Alt Ty)} {x : (Ty.semAltsWith Dsl.base T vs).1} 
     (h : encNil vs x = some w) : w = .null := by
   match vs, x with
   | [], x => exact nomatch x
-  | ⟨_, []⟩ :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
-  | ⟨_, _ :: _⟩ :: _, .inl _ => have h : none = some w := h; cases h
-  | ⟨_, fs⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
+  | ⟨_, []⟩ :: _, .inl () => simp only [encNil, Option.some.injEq] at h; exact h.symm
+  | ⟨_, _ :: _⟩ :: _, .inl _ | _ :: _, .inr _ => simp [encNil] at h
 
 theorem encNil_rel : {vs : List (Alt Ty)} →
     {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Prop} →
@@ -56,14 +55,14 @@ theorem encNil_rel : {vs : List (Alt Ty)} →
   | [], _, x, _, _ => nomatch x
   | ⟨_, []⟩ :: _, _, .inl (), .inl (), _ => rfl
   | ⟨_, _ :: _⟩ :: _, _, .inl _, .inl _, _ => rfl
-  | ⟨_, fs⟩ :: _, _, .inr _, .inr _, _ => by cases fs <;> rfl
+  | _ :: _, _, .inr _, .inr _, _ => by simp [encNil]
   | _ :: _, _, .inl _, .inr _, h | _ :: _, _, .inr _, .inl _, h => h.elim
 
 theorem valAlts_inl {a : Alt Ty} {vs : List (Alt Ty)}
     {F : (v : Fin (a :: vs).length) → (Ty.semsWith Dsl.base T ((a :: vs).get v).tys).1 → Option (List (Tree Key))}
     (x : (Ty.semsWith Dsl.base T a.tys).1) :
     valAlts (a :: vs) (.inl x) F =
-      (do let _ ← a.keys?; let ts ← F ⟨0, by simp⟩ x; pure (.seq (.atom (.bin a.name) :: ts))) := rfl
+      (do let ts ← F ⟨0, by simp⟩ x; pure (.seq (.atom (.bin a.name) :: ts))) := rfl
 
 /-- `encsBy` on related tuples, given that each value's image relates. -/
 theorem encsBy_rel2 {β : Type} {S : β → β → Prop} : {ts : List Ty} →
@@ -91,9 +90,9 @@ theorem valAlts_same : {vs : List (Alt Ty)} →
     rw [valAlts_inl] at hx
     rw [valAlts_inl]
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨keys, hk, ts, hts, rfl⟩ := hx
+    obtain ⟨ts, hts, rfl⟩ := hx
     obtain ⟨ts', hts', hs⟩ := hf _ _ _ h ts hts
-    exact ⟨.seq (.atom (.bin a.name) :: ts'), by simp only [hk, hts', Option.bind_eq_bind, Option.bind_some, Option.pure_def],
+    exact ⟨.seq (.atom (.bin a.name) :: ts'), by simp only [hts', Option.bind_eq_bind, Option.bind_some, Option.pure_def],
       Tree.same_seq.2 ⟨rfl, hs⟩⟩
   | _ :: _, _, _, hf, .inr _, .inr _, h, te, hx => valAlts_same (fun v => hf v.succ) h te hx
   | _ :: _, _, _, _, .inl _, .inr _, h, _, _ | _ :: _, _, _, _, .inr _, .inl _, h, _, _ => h.elim
@@ -137,12 +136,8 @@ theorem valTree_same : (t : Ty) → (x y : t.den0 T) → Ty.Same t x y → (te :
       rw [← encNil_rel (Ty.relWith_adt.1 h)]
       exact ⟨te, hx, rfl⟩
     rw [valTree_adt hi] at hx ⊢
-    split at hx
-    · rename_i hnd
-      rw [ite_eq_left hnd]
-      exact valAlts_same (F := fun _ y => valTrees _ y) (fun v a b hab ts hts => encsBy_rel2 (S := Tree.Same)
-        (fun t _ a b hab e he => valTree_same t a b hab e he) hab ts hts) (Ty.relWith_adt.1 h) te hx
-    · cases hx
+    exact valAlts_same (F := fun _ y => valTrees _ y) (fun v a b hab ts hts => encsBy_rel2 (S := Tree.Same)
+      (fun t _ a b hab e he => valTree_same t a b hab e he) hab ts hts) (Ty.relWith_adt.1 h) te hx
   | .table k v, x, y, h, te, hx => by
     simp only [valTree, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
@@ -199,7 +194,7 @@ theorem valAlts_head {vs : List (Alt Ty)}
     (x : (Ty.semAltsWith Dsl.base T vs).1) (te : Tree Key) (h : valAlts vs x F = some te) :
     ∃ a ∈ vs, ∃ ts, te = .seq (.atom (.bin a.name) :: ts) := by
   simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-  obtain ⟨-, -, ts, -, rfl⟩ := h
+  obtain ⟨ts, -, rfl⟩ := h
   exact ⟨_, List.get_mem _ _, ts, rfl⟩
 
 theorem wireAlts_head (kvs : List (String × Wire)) (tag : String) : {vs : List (Alt Ty)} →
@@ -211,10 +206,8 @@ theorem wireAlts_head (kvs : List (String × Wire)) (tag : String) : {vs : List 
     split at h
     · rename_i hn
       subst hn
-      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨keys, -, h⟩ := h
       split at h
-      · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+      · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
         obtain ⟨ts, -, h⟩ := h
         exact ⟨ts, h.symm⟩
       · cases h
@@ -337,10 +330,10 @@ theorem decAlts_of_trees (tag : String) (kvs : List (String × Wire)) : {vs : Li
   | ⟨n, fs⟩ :: vs, _, _, F, G, H, hf, .inl x, te, tl, hx, hw, hs, hu => by
     rw [valAlts_inl] at hx
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨keys0, hk0, ts, hts, rfl⟩ := hx
+    obtain ⟨ts, hts, rfl⟩ := hx
     by_cases hn : n = tag
     · subst hn
-      simp only [wireAlts, ↓reduceIte, hk0, Option.bind_eq_bind, Option.bind_some] at hw
+      simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind] at hw
       split at hw
       · rename_i hlen
         simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hw
@@ -350,8 +343,8 @@ theorem decAlts_of_trees (tag : String) (kvs : List (String × Wire)) : {vs : Li
         obtain ⟨y, hy, hr⟩ := hf _ _ _ ts tls hts htls (forall2_map_left_iff.1 hs.2)
           (hu.mono fun _ hk => by simp [Tree.leaves, Tree.leavess, hk])
         refine ⟨.inl y, ?_, hr⟩
-        rw [decAlts, ite_eq_left rfl, hk0]
-        simp only [Option.bind_eq_bind, Option.bind_some, hlen, beq_self_eq_true, ↓reduceIte, hy, Option.pure_def]
+        rw [decAlts, ite_eq_left rfl]
+        simp only [Option.bind_eq_bind, hlen, beq_self_eq_true, ↓reduceIte, hy, Option.bind_some, Option.pure_def]
       · cases hw
     · simp only [wireAlts, hn, ↓reduceIte] at hw
       obtain ⟨ts', rfl⟩ := wireAlts_head kvs tag tl hw
@@ -463,10 +456,7 @@ theorem tree_dec : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w 
       · cases hw
     rw [valTree_adt hi] at hx
     rw [wireTree_adt hi] at hw
-    split at hx
-    case isFalse => cases hx
-    case isTrue hnd =>
-    rw [ite_eq_left hnd] at hw
+    have hnd := T.names_nodup i a
     have hca := Ty.comparable_adt_iff.1 hc
     cases hv : variantOf? w with
     | none => simp [hv] at hw
@@ -481,7 +471,7 @@ theorem tree_dec : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w 
           keys a tes tls h1 h2 h3 h4)
         (Adt.toAlts x) te tl hx hw hs hu
       refine ⟨Adt.ofAlts y, ?_, ?_⟩
-      · rw [dec_adt lookup hi, ite_eq_left hnd]
+      · rw [dec_adt lookup hi]
         simp only [hv, Option.bind_some, hy, Option.map_some]
       · exact Ty.relWith_adt.2 (by rw [Adt.toAlts_ofAlts]; exact hr)
   | .table k v, hc, x, w, te, tl, hx, hw, hs, hu => by
@@ -576,20 +566,19 @@ theorem decAlts_trees (kvs : List (String × Wire)) (tag : String) : {vs : List 
   | ⟨n, fs⟩ :: vs, F, G, H, hH, y, h => by
     by_cases hn : n = tag
     · subst hn
-      simp only [decAlts, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨keys, hk, h⟩ := h
+      simp only [decAlts, ↓reduceIte] at h
       split at h
       · rename_i hc
         simp only [beq_iff_eq] at hc
-        simp only [Option.bind_eq_some_iff, Option.pure_def] at h
+        simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
         obtain ⟨ys, hys, he⟩ := h
         cases Option.some.inj he
         obtain ⟨tes, tls, h1, h2, h3⟩ := hH _ _ ys hys
         refine ⟨.seq (.atom (.bin n) :: tes), .seq (.atom (.bin n) :: tls), ?_, ?_, ?_⟩
-        · rw [valAlts_inl, hk]
-          simp only [Option.bind_eq_bind, Option.bind_some, h1, Option.pure_def]
-        · rw [wireAlts, ite_eq_left rfl, hk]
-          simp only [Option.bind_eq_bind, Option.bind_some]
+        · rw [valAlts_inl]
+          simp only [Option.bind_eq_bind, h1, Option.bind_some, Option.pure_def]
+        · rw [wireAlts, ite_eq_left rfl]
+          simp only [Option.bind_eq_bind]
           rw [ite_eq_left hc, h2]; rfl
         · simp only [Tree.map, Tree.maps, Tree.same_seq]
           refine ⟨rfl, ?_⟩
@@ -689,9 +678,6 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0 T) → dec lookup t w
       · rw [valTree_nil, Adt.toAlts_ofAlts, encNil_decNil _ _ z hz]; rfl
       · rw [wireTree_nil, hz]; rfl
     rw [dec_adt lookup hi] at h
-    split at h
-    case isFalse => cases h
-    case isTrue hnd =>
     obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 h
     cases hv : variantOf? w with
     | none => simp [hv] at hz
@@ -703,8 +689,8 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0 T) → dec lookup t w
         (fun v keys z hz => decFieldsBy_trees kvs (f := fun t _ z => valTree t z) (g := fun t _ w => wireTree t w)
           (fun t m w y hy => dec_tree t w y hy) keys z hz) z hz
       refine ⟨te, tl, ?_, ?_, h3⟩
-      · rw [valTree_adt hi, ite_eq_left hnd, Adt.toAlts_ofAlts]; exact h1
-      · rw [wireTree_adt hi, ite_eq_left hnd, hv, Option.bind_some]; exact h2
+      · rw [valTree_adt hi, Adt.toAlts_ofAlts]; exact h1
+      · rw [wireTree_adt hi, hv, Option.bind_some]; exact h2
   | .table k v, .arr ws, y, h => by
     rw [dec_table, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨ps, hps, h⟩ := h

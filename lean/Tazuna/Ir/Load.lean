@@ -998,12 +998,12 @@ where
 field type names only declarations already final and keeps their variants (`Ty.declOk`). A definition naming one not
 yet pushed fails as naming an unknown type. `user` lists the declarations pushed so far. -/
 def appendTypes (err : TypeFiled → String → LoadError) :
-    (T : TypeTable) → (user : List TypeDecl) → TableOk T → T.toList = prelude ++ user → (rest : List TypeFiled) →
+    (T : TypeTable) → (user : List TypeDecl) → TableOk T → (rest : List TypeFiled) →
     (∀ t ∈ rest, qualifiedName t.name = true ∧ ownedByTazuna t.name = false ∧ builtinName t.name = false) →
     (T.toList.map (·.name) ++ rest.map (·.name)).Nodup →
-    Except LoadError {r : TypeTable × List TypeDecl // TableOk r.1 ∧ r.1.toList = prelude ++ r.2}
-  | T, user, hT, hu, [], _, _ => pure ⟨(T, user), hT, hu⟩
-  | T, user, hT, hu, t :: rest, hnamed, hnd => do
+    Except LoadError {r : TypeTable × List TypeDecl // TableOk r.1}
+  | T, user, hT, [], _, _ => pure ⟨(T, user), hT⟩
+  | T, user, hT, t :: rest, hnamed, hnd => do
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     let ⟨hn⟩ ← match h : nodup (t.variants.map (·.1)) with
       | some v => throw (err t s!"variant {v} is declared twice")
@@ -1047,11 +1047,10 @@ def appendTypes (err : TypeFiled → String → LoadError) :
         rcases hmem d' hd' with hd' | rfl
         · exact hT.named d' hd'
         · exact .inr (hnamed t List.mem_cons_self)
-    appendTypes err (T.push ⟨d, hdist, hp, hb⟩) (user ++ [d]) hT' (by rw [hlist, hu, List.append_assoc]) rest
+    appendTypes err (T.push ⟨d, hdist, hp, hb⟩) (user ++ [d]) hT' rest
       (fun t' ht' => hnamed t' (List.mem_cons_of_mem _ ht')) (by rw [hlist]; exact hnd')
 
-def userTypes (types : List TypeFiled) :
-    Except LoadError {r : TypeTable × List TypeDecl // TableOk r.1 ∧ r.1.toList = prelude ++ r.2} := do
+def userTypes (types : List TypeFiled) : Except LoadError {r : TypeTable × List TypeDecl // TableOk r.1} := do
   let names := prelude.map (·.name) ++ types.map (·.name)
   let ⟨hnames⟩ ← match h : nodup names with
     | some n => throw (.bug s!"type {n} is declared twice or is built in")
@@ -1077,7 +1076,7 @@ def userTypes (types : List TypeFiled) :
     refine List.nodup_append.2 ⟨(List.nodup_append.1 hnodup).1, hord, fun a ha b hb hab => ?_⟩
     obtain ⟨x, -, rfl⟩ := List.mem_map.1 hb
     exact (List.nodup_append.1 hnodup).2.2 a ha x.1.name (List.mem_map_of_mem x.2) hab
-  appendTypes err TypeTable.ofPrelude [] prelude_table (by simp [TypeTable.ofPrelude]) (order.map Subtype.val) hnamed hstart
+  appendTypes err TypeTable.ofPrelude [] prelude_table (order.map Subtype.val) hnamed hstart
 
 def writtenOf (p : Definitions) :
     Except LoadError {all : List Written // (all.map (·.name)).Nodup ∧ ∀ g ∈ all, qualifiedName g.name = true} := do
@@ -1359,7 +1358,6 @@ structure Prepared where
   c : LoadContext
   types : c.types = T
   declared : List (TypeDecl × SpecPlace)
-  declaredIn : T.toList = Ir.prelude ++ declared.map (·.1)
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
@@ -1384,13 +1382,11 @@ def checkGlobals (T : TypeTable) (hT : TableOk T) (c : LoadContext) (hcT : c.typ
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
 
 def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared := do
-  let ⟨(T, user), hT, hu⟩ ← one <| userTypes p.types
+  let ⟨(T, user), hT⟩ ← one <| userTypes p.types
   let placeOf (d : TypeDecl) : Except LoadError SpecPlace := match p.types.find? (·.name == d.name) with
     | some t => pure ⟨t.file, t.pos.line, t.pos.col⟩
     | none => throw (.bug s!"{d.name}: no definition of the IR writes this type")
-  let ⟨places, hplaces⟩ ← match hm : user.mapM placeOf with
-    | .error e => throw [e]
-    | .ok places => pure (⟨places, List.mapM_except_length user hm⟩ : {ps : List SpecPlace // ps.length = user.length})
+  let places ← one <| user.mapM placeOf
   let ⟨written, _, hq⟩ ← one <| writtenOf p
   let ⟨ordered, hord⟩ ← match ho : order written with
     | .error e => throw [e]
@@ -1410,7 +1406,7 @@ def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared
       aligned := globals.aligned_get haligned }
   unless (globals.find root).isSome do throw [.bug s!"root {root} is not defined"]
   checkGlobals T hT c rfl
-  return ⟨T, hT, c, rfl, user.zip places, by rw [hu, List.map_fst_zip (by omega)]⟩
+  return ⟨T, hT, c, rfl, user.zip places⟩
 
 def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs pr.T G0} (st : LoadState pr.c pr.T true base) (name : String) (rootTy : Ty)
     (hroot : rootTy.within prelude.length = true) : Except LoadError ((st' : LoadState pr.c pr.T true base) × Var st'.G rootTy) := do
@@ -1440,7 +1436,7 @@ def loadRoot (rootTy : Ty) (p : Definitions) (root : String)
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty root rootTy hroot
   let prog : Program pr.T rootTy :=
     { globals := st.G, defs := st.defs, names := st.names, root := v,
-      declared := pr.declared, declaredIn := pr.declaredIn, table := pr.table,
+      declared := pr.declared, table := pr.table,
       ok := st.ok, sites := st.sitesNodup rfl }
   return ⟨pr.T, prog⟩
 
@@ -1452,7 +1448,7 @@ structure SpecLoad where
 
 def SpecLoad.program (s : SpecLoad) : Program s.pr.T (.fn [] Ty.spec) :=
   { globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root,
-    declared := s.pr.declared, declaredIn := s.pr.declaredIn, table := s.pr.table,
+    declared := s.pr.declared, table := s.pr.table,
     ok := s.st.ok, sites := s.st.sitesNodup rfl }
 
 def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLoad := do
@@ -1472,7 +1468,7 @@ def withModel (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre
     (pl : SpecPlace) : Program T modelRoot :=
   { globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
-    root := .here, declared := p.declared, declaredIn := p.declaredIn, table := p.table,
+    root := .here, declared := p.declared, table := p.table,
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 

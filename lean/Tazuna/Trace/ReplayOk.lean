@@ -61,20 +61,19 @@ end TreeParts
 /-- `wireAlts` finds the variant a value of variants is of, by its name, and reads its fields as `G` does. -/
 theorem wireAlts_view (kvs : List (String × Wire)) : {vs : List (Alt Ty)} → (vs.map (·.name)).Nodup →
     (x : (Ty.semAltsWith Dsl.base T vs).1) → {G : (v : Fin vs.length) → List String → Option (List (Tree Name))} →
-    {keys : List String} → (vs.get (Alts.view x).1).keys? = some keys → kvs.length = keys.length →
-    {ts : List (Tree Name)} → G (Alts.view x).1 keys = some ts →
+    kvs.length = (labelKeys (vs.get (Alts.view x).1).labels).length →
+    {ts : List (Tree Name)} → G (Alts.view x).1 (labelKeys (vs.get (Alts.view x).1).labels) = some ts →
     wireAlts kvs (vs.get (Alts.view x).1).name vs G = some (.seq (.atom (.bin (vs.get (Alts.view x).1).name) :: ts))
-  | [], _, x, _, _, _, _, _, _ => nomatch x
-  | ⟨n, fs⟩ :: _, _, .inl _, G, keys, hk, hlen, ts, hz => by
-    have hk' : Alt.keys? ⟨n, fs⟩ = some keys := hk
-    have hz' : G ⟨0, by simp⟩ keys = some ts := hz
+  | [], _, x, _, _, _, _ => nomatch x
+  | ⟨n, fs⟩ :: _, _, .inl _, G, hlen, ts, hz => by
+    have hlen' : kvs.length = (labelKeys (Alt.labels ⟨n, fs⟩)).length := hlen
     show wireAlts kvs n (⟨n, fs⟩ :: _) G = some (.seq (.atom (.bin n) :: ts))
-    have hz'' : G 0 keys = some ts := hz
-    rw [wireAlts, ite_eq_left rfl, hk']
-    simp [hlen, hz'']
-  | ⟨n, fs⟩ :: vs, hnd, .inr y, G, keys, hk, hlen, ts, hz => by
+    have hz'' : G 0 (labelKeys (Alt.labels ⟨n, fs⟩)) = some ts := hz
+    rw [wireAlts, ite_eq_left rfl]
+    simp [hlen', hz'']
+  | ⟨n, fs⟩ :: vs, hnd, .inr y, G, hlen, ts, hz => by
     rw [List.map_cons, List.nodup_cons] at hnd
-    have ih := wireAlts_view kvs hnd.2 y (G := fun v => G v.succ) hk hlen hz
+    have ih := wireAlts_view kvs hnd.2 y (G := fun v => G v.succ) hlen hz
     have hmem : (vs.get (Alts.view y).1).name ∈ vs.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
     have hne : n ≠ ((⟨n, fs⟩ :: vs).get (Alts.view y).1.succ).name := by
       intro e; apply hnd.1; show n ∈ _; rw [e]; exact hmem
@@ -145,25 +144,26 @@ theorem enc_tree : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name t x =
       · rw [valTree_nil, h]; rfl
       · rw [wireTree_nil, decNil_encNil _ _ _ h]; rfl
     rw [enc_adt name hi] at h
-    split at h
-    case isFalse => cases h
-    case isTrue hnd =>
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨keys, hk, ws, hws, rfl⟩ := h
-    have hlen : keys.length = ws.length := by
-      rw [(Alt.keys?_eq.1 hk).2.1, encsBy_length _ ws hws, Alt.tys, List.length_map]
+    obtain ⟨ws, hws, rfl⟩ := h
+    have hnd := T.names_nodup i a
+    have hk := T.labelKeys_nodup i a _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
+    have hlen : (labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
+      rw [labelKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
     obtain ⟨tes, tls, h1, h2, h3⟩ := encsBy_fieldTrees (g := fun t _ z => valTree t z)
-      (k := fun t _ w => wireTree (T := T) t w) (fun t m z w hw => enc_tree t z w hw) _ ws hws keys _ hlen
+      (k := fun t _ w => wireTree (T := T) t w) (fun t m z w hw => enc_tree t z w hw) _ ws hws _ _ hlen
       (keys_lookup hk ws hlen)
-    have hlen' : (sortKeys (keys.zip ws)).length = keys.length := by simp [sortKeys, hlen]
+    have hlen' : (sortKeys ((labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).zip
+        ws)).length = (labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length := by
+      rw [sortKeys, List.length_mergeSort, List.length_zip, hlen, Nat.min_self]
     refine ⟨.seq (.atom (.bin ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).name) :: tes),
       .seq (.atom (.bin ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).name) :: tls), ?_, ?_, ?_⟩
     · rw [valTree_adt hi]
-      simp only [hnd, ↓reduceIte, valAlts, hk, Option.bind_eq_bind, Option.bind_some]
+      simp only [valAlts, Option.bind_eq_bind]
       rw [show valTrees _ _ = some tes from h1]; rfl
     · rw [wireTree_adt hi]
-      simp only [hnd, ↓reduceIte, variantOf?, Option.bind_some]
-      exact wireAlts_view _ hnd (Adt.toAlts x) hk hlen' h2
+      simp only [variantOf?, Option.bind_some]
+      exact wireAlts_view _ hnd (Adt.toAlts x) hlen' h2
     · simp only [Tree.map, Tree.maps_eq, List.map_cons]
       exact Tree.same_seq.2 ⟨rfl, forall2_map_left_iff.2 h3⟩
   | .table k v, x, w, h => by
@@ -201,8 +201,7 @@ theorem encNil_ids {vs : List (Alt Ty)} {x : (Ty.semAltsWith Dsl.base T vs).1} {
   match vs, x, h, f with
   | [], x, _, _ => exact nomatch x
   | ⟨_, []⟩ :: _, .inl (), _, _ => rfl
-  | ⟨_, _ :: _⟩ :: _, .inl _, h, _ => have h : none = some w := h; cases h
-  | ⟨_, fs⟩ :: _, .inr _, h, _ => cases fs <;> (have h : none = some w := h; cases h)
+  | ⟨_, _ :: _⟩ :: _, .inl _, h, _ | _ :: _, .inr _, h, _ => simp [encNil] at h
 
 theorem freshKeys_append (a b : List IdV) : freshKeys (a ++ b) = freshKeys a ++ freshKeys b := List.filterMap_append
 
@@ -286,13 +285,11 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0 T) → (te : Tree Key) → val
       rw [idsOf]; rw [encNil_ids hw]
       simp [Tree.leaves, freshKeys]
     rw [valTree_adt hi] at hx
-    split at hx
-    · simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-      obtain ⟨-, -, ts, hts, rfl⟩ := hx
-      rw [idsOf]
-      simp only [Tree.leaves, Tree.leavess, List.nil_append]
-      exact encsBy_leaves (fun t m y te h => valTree_leaves t y te h) _ ts hts
-    · cases hx
+    simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+    obtain ⟨ts, hts, rfl⟩ := hx
+    rw [idsOf]
+    simp only [Tree.leaves, Tree.leavess, List.nil_append]
+    exact encsBy_leaves (fun t m y te h => valTree_leaves t y te h) _ ts hts
   | .table k v, x, te, hx => by
     rw [valTree_table, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx

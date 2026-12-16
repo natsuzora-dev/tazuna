@@ -96,9 +96,7 @@ end
 
 theorem findIdx?_name_instss (args : List Ty) (vs : List (Alt Ty)) (x : String) :
     (Ty.instss args vs).findIdx? (·.name == x) = vs.findIdx? (·.name == x) := by
-  have h : (Ty.instss args vs).map (·.name) = vs.map (·.name) := by
-    have := congrArg (List.map Prod.fst) (Ty.instss_shape args vs)
-    simpa [List.map_map, Function.comp_def] using this
+  have h : (Ty.instss args vs).map (·.name) = vs.map (·.name) := Ty.instss_names args vs
   have e : ∀ l : List (Alt Ty), l.findIdx? (·.name == x) = (l.map (·.name)).findIdx? (· == x) := fun l => by
     rw [List.findIdx?_map]; rfl
   rw [e, e, h]

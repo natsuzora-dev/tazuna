@@ -11,21 +11,7 @@ table memo, so `TyAlg.foldBy_adt` states a declared type's case and `TyAlg.foldB
 included. -/
 def Ty.isPlain (T : TypeTable) (t : Ty) : Bool := Ty.plainAlg.foldBy T.plain t
 
-/-- A variant's wire keys, one per field. None when two fields share a key. -/
-def Alt.keys? (a : Alt Ty) : Option (List String) :=
-  let keys := labelKeys a.labels
-  if keys.Nodup then some keys else none
-
 theorem labelKeys_length (ls : List (Option String)) : (labelKeys ls).length = ls.length := by simp [labelKeys]
-
-theorem Alt.keys?_eq {a : Alt Ty} {keys : List String} :
-    a.keys? = some keys ↔ keys = labelKeys a.labels ∧ keys.length = a.fields.length ∧ keys.Nodup := by
-  simp only [Alt.keys?]
-  split
-  · rename_i h; constructor
-    · rintro ⟨⟩; exact ⟨rfl, by simp [labelKeys_length], h⟩
-    · rintro ⟨rfl, -⟩; rfl
-  · rename_i h; simp only [reduceCtorEq, false_iff]; rintro ⟨rfl, -, h'⟩; exact h h'
 
 /-- Whether values of the type have a wire encoding (`Ty.encodesAlg`). -/
 def Ty.encodes (T : TypeTable) (t : Ty) : Bool := Ty.encodesAlg.foldBy T.encodes t
@@ -149,10 +135,9 @@ theorem Ty.isPlains_iff : Ty.isPlains T ts = true ↔ ∀ t ∈ ts, Ty.isPlain T
   simp only [Ty.isPlain]; rw [TyAlg.foldBy_adt T.plain i args]; simp [Ty.plainAlg, Function.comp_def, Ty.isPlain]
 @[simp] theorem Ty.encodes_tuple : Ty.encodes T (.tuple ts) = ts.all (Ty.encodes T) := by
   simp only [Ty.encodes]; rw [TyAlg.foldBy_tuple T.encodes ts]; simp [Ty.encodesAlg, Function.comp_def]; rfl
-theorem Ty.encodes_adt :
-    Ty.encodes T (.adt i args) = (decide ((TypeDecl.altsAt T i args).map (·.name)).Nodup &&
-      (TypeDecl.altsAt T i args).all fun a => a.keys?.isSome && a.tys.all (Ty.encodes T)) := by
-  simp only [Ty.encodes]; rw [TyAlg.foldBy_adt T.encodes i args]; simp [Ty.encodesAlg, Function.comp_def, Alt.keys?, apply_ite (f := Option.isSome), Ty.encodes]
+@[simp] theorem Ty.encodes_adt :
+    Ty.encodes T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.encodes T) := by
+  simp only [Ty.encodes]; rw [TyAlg.foldBy_adt T.encodes i args]; simp [Ty.encodesAlg, Function.comp_def, Ty.encodes]
 @[simp] theorem Ty.orderable_tuple : Ty.orderable T (.tuple ts) = ts.all (Ty.orderable T) := by
   simp only [Ty.orderable]; rw [TyAlg.foldBy_tuple T.orderable ts]; simp [Ty.orderableAlg, Function.comp_def]; rfl
 theorem Ty.orderable_adt : Ty.orderable T (.adt i args) =
@@ -217,9 +202,6 @@ theorem Ty.sorted_pull : (t : Ty) → Ty.sorted (T.push d) t = true → Ty.sorte
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .param _, h | .fn .., h => by simp at h
 termination_by t => t.size T
-
-theorem Ty.sorteds_pull {ts : List Ty} (h : Ty.sorteds (T.push d) ts = true) : Ty.sorteds T ts = true :=
-  Ty.sorted_pull d (.tuple ts) h
 
 theorem Ty.isStructureFree_pull : (t : Ty) → Ty.isStructureFree (T.push d) t = true → Ty.isStructureFree T t = true
   | .tuple ts, h => by

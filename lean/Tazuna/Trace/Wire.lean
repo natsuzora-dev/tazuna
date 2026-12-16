@@ -9,8 +9,10 @@ variable {T : TypeTable}
 
 
 def encNil : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base T vs).1 → Option Wire
+  | [], x => nomatch x
   | ⟨_, []⟩ :: _, .inl _ => some .null
-  | _, _ => none
+  | ⟨_, _ :: _⟩ :: _, .inl _ => none
+  | _ :: _, .inr _ => none
 
 def decNil : (vs : List (Alt Ty)) → Wire → Option (Ty.semAltsWith Dsl.base T vs).1
   | ⟨_, []⟩ :: _, .null => some (.inl ())
@@ -61,9 +63,8 @@ def encsBy {β : Type} : (ts : List Ty) → (Ty.semsWith Dsl.base T ts).1 → ((
 the fields' wire values by `f`. -/
 def encAlts (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base T vs).1)
     (f : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Option (List Wire)) : Option Wire := do
-  let keys ← (vs.get (Alts.view x).1).keys?
   let ws ← f (Alts.view x).1 (Alts.view x).2
-  pure (.obj [((vs.get (Alts.view x).1).name, .obj (sortKeys (keys.zip ws)))])
+  pure (.obj [((vs.get (Alts.view x).1).name, .obj (sortKeys ((labelKeys (vs.get (Alts.view x).1).labels).zip ws)))])
 
 def enc : (t : Ty) → t.den0 T → Option Wire
   | .int, n | .span, n => some (.num n)
@@ -74,9 +75,7 @@ def enc : (t : Ty) → t.den0 T → Option Wire
   | .tuple ts, x => (encsBy ts x fun t _ y => enc t y).map .arr
   | .adt i args, x =>
     if i = PreludeTy.nil.index then encNil _ (Adt.toAlts x)
-    else if ((TypeDecl.altsAt T i args).map (·.name)).Nodup then
-      encAlts _ (Adt.toAlts x) fun _ y => encsBy _ y fun t _ z => enc t z
-    else none
+    else encAlts _ (Adt.toAlts x) fun _ y => encsBy _ y fun t _ z => enc t z
   | .table k v, x => ((Ty.sortKeys k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point _, n => some (.num n)
   | .id, .fresh a b => (name (.fresh a b)).map freshWire
@@ -103,8 +102,7 @@ theorem enc_nil_null (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
   intro y; match y with | .inl () => rfl
 
 theorem enc_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (x : (Ty.adt i a).den0 T) :
-    enc name (.adt i a) x = if ((TypeDecl.altsAt T i a).map (·.name)).Nodup then
-      encAlts _ (Adt.toAlts x) (fun _ y => encs name _ y) else none := by
+    enc name (.adt i a) x = encAlts _ (Adt.toAlts x) (fun _ y => encs name _ y) := by
   rw [enc, ite_eq_right hi]
 
 end
@@ -147,7 +145,7 @@ def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) 
   | [], _ => none
   | ⟨n, fs⟩ :: vs, f =>
     if n = tag then do
-      let keys ← Alt.keys? ⟨n, fs⟩
+      let keys := labelKeys (Alt.labels ⟨n, fs⟩)
       if kvs.length == keys.length then pure (.inl ((← f ⟨0, by simp⟩ keys))) else none
     else (decAlts kvs tag vs fun v => f v.succ).map .inr
 
@@ -172,10 +170,8 @@ def dec : (t : Ty) → Wire → Option (t.den0 T)
     | _ => none
   | .adt i args, w =>
     if i = PreludeTy.nil.index then (decNil _ w).map Adt.ofAlts
-    else if ((TypeDecl.altsAt T i args).map (·.name)).Nodup then
-      ((variantOf? w).bind fun (tag, kvs) =>
-        decAlts kvs tag _ fun _ keys => decFieldsBy kvs _ keys fun t _ w => dec t w).map Adt.ofAlts
-    else none
+    else ((variantOf? w).bind fun (tag, kvs) =>
+      decAlts kvs tag _ fun _ keys => decFieldsBy kvs _ keys fun t _ w => dec t w).map Adt.ofAlts
   | .table k v, w => match w with
     | .arr ws => do
       let pairs ← ws.mapM (pairOf (dec k) (dec v))
@@ -219,9 +215,7 @@ theorem dec_nil (a : List Ty) (w : Wire) :
 
 theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wire) :
     dec lookup (.adt i a) w (T := T) =
-      if ((TypeDecl.altsAt T i a).map (·.name)).Nodup then
-        ((variantOf? w).bind fun (tag, kvs) => decAlts kvs tag _ fun _ keys => decFields lookup kvs _ keys).map Adt.ofAlts
-      else none := by
+      ((variantOf? w).bind fun (tag, kvs) => decAlts kvs tag _ fun _ keys => decFields lookup kvs _ keys).map Adt.ofAlts := by
   rw [dec.eq_def]
   exact ite_eq_right hi
 

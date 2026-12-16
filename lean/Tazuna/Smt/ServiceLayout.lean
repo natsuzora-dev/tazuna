@@ -112,12 +112,12 @@ abbrev Layout.externalKeys {v : ServiceV T} (lf : LayoutFacts v) : List External
   Layout.externalKeysIn lf (eventTys v) (reachSites v)
 
 /-- The own keys of the keys `keys` the service's functions send. -/
-abbrev Layout.ownKeys (T : TypeTable) (ks : Array DeclKey) (keys : List OwnKey) : List OwnKey :=
-  byName (OwnKey.order ks) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds T k.fields && (Ty.tuple k.fields).isStructureFree T))
+abbrev Layout.ownKeys (T : TypeTable) (keys : List OwnKey) : List OwnKey :=
+  byName (OwnKey.order T.keys) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds T k.fields && (Ty.tuple k.fields).isStructureFree T))
 
 def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout :=
   { externals := Layout.externalKeys lf,
-    owns := Layout.ownKeys lf.table lf.table.keys ((rootFuns v).flatMap fun r =>
+    owns := Layout.ownKeys lf.table ((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
         (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)) }
@@ -139,7 +139,7 @@ def _root_.Tazuna.Ir.DefsUses.kindsOf {G : List Ty} {D : Defs T G} (U : DefsUses
   let S := U.reachSites v h
   let es := eventTysIn v S
   { externals := Layout.externalKeysIn lf es S,
-    owns := Layout.ownKeys lf.table lf.table.keys ((rootFuns v).attach.flatMap fun r =>
+    owns := Layout.ownKeys lf.table ((rootFuns v).attach.flatMap fun r =>
         let ss := U.sitesAt r.1.2.source (h r.1 r.2)
         let hs := U.handlesAt r.1.2.source (h r.1 r.2)
         (U.rootSends r.1 (h r.1 r.2)).flatMap (SendSite.keys es ss hs)) }

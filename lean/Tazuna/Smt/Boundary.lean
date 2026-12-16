@@ -328,7 +328,7 @@ theorem validT_sound (inp : SymInput L v lf n) (fresh : Term .int) (ha : ∀ t �
   | query | clock | timer | unmatched => trivial
   | response k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.valueTys, SymInput.slots]) value) fun _ _ => trivial
 
-theorem wfIn_sound (inp : SymInput L v lf n) (ha : ∀ t ∈ inp.valueTys, Avail tb L T t)
+theorem wf_sound (inp : SymInput L v lf n) (ha : ∀ t ∈ inp.valueTys, Avail tb L T t)
     (hk : ∀ t ∈ inp.valueTys, t.keysKeyable T = true) :
     Sound tb (fun c => inp.wf L = some c) (need (lacksTypes T inp.valueTys) (inp.wf L)) :=
   sound_lacksTypes ha fun h => inputWf_isSome inp fun t ht => ⟨(h t ht).1, (h t ht).2, hk t ht⟩
@@ -355,7 +355,7 @@ theorem unrollKind_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List 
     | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh ha.valueTys) h2
     | ok valid =>
       cases h3 : need (lacksTypes T inp.valueTys) (inp.wf (Layout.ofService lf bnd)) with
-      | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.valueTys ha.2) h3
+      | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wf_sound inp ha.valueTys ha.2) h3
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
 theorem unrollOne_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
@@ -450,7 +450,7 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT
   refine sound_bind (sound_self (encodeStep_ofService hv senv _ inp)) fun t ⟨_, ht⟩ => ?_
   have hfin := serviceCode_sound h
   rw [encodeStepWith_service ht] at hfin
-  refine sound_bind (wfIn_sound inp ha.valueTys ha.2) fun iwf _ => ?_
+  refine sound_bind (wf_sound inp ha.valueTys ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound (lf.sortedLayout_pull h.sorted) v.machines h.machines _ _) fun _ _ => ?_
   refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.data) _) fun ⟨rules, ci⟩ _ => ?_
   refine sound_bind (encodeInstChecks_sound v.machines h.machines senv.machines _ _ _)

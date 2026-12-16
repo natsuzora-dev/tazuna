@@ -1,7 +1,6 @@
 import Tazuna.Ir.Resolve
 import Tazuna.Ir.TextBy
 import Tazuna.Ir.TyRequests
-import Tazuna.Ir.TyAdts
 import Tazuna.Ir.TyDecl
 import Tazuna.Ir.TyErase
 
@@ -266,23 +265,6 @@ theorem opaqueTy_paramsBelow {m : Nat} {name : String} {args : List Ty} {t : Ty}
     · cases hm
       simpa [Ty.paramsBelow] using ha
     · cases hm
-
-theorem TypeTable.altsOk (T : TypeTable) {i : Nat} {d : TypeDecl} (hd : T.toList[i]? = some d)
-    (args : List Ty) : Ty.altsOk (labelIn T.toList) i (d.alts args) = true := by
-  rw [TypeDecl.alts, Ty.altsOk_shape (Ty.instss_shape args d.variants)]
-  have hm := List.mem_of_getElem? hd
-  obtain ⟨hn, ha, hk⟩ := T.distinct d hm
-  simp only [Ty.altsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Option.all_eq_true]
-  refine ⟨⟨⟨?_, hn⟩, ha⟩, fun v hv => ⟨hk v hv, fun l hl x hx => ?_⟩⟩
-  · by_cases hi : i = PreludeTy.nil.index
-    · subst hi
-      rw [show PreludeTy.nil.index = 0 from rfl, T.nil] at hd
-      cases hd
-      decide
-    · simp [hi]
-  · subst hx
-    obtain ⟨f, hf, he⟩ := List.mem_map.1 hl
-    exact List.any_eq_true.2 ⟨d, hm, List.any_eq_true.2 ⟨v, hv, List.any_eq_true.2 ⟨f, hf, by simp [he]⟩⟩⟩
 
 theorem below_closed (T : TypeTable) (m : Nat) :
     ToTyClosed T (·.paramsBelow m = true) where

@@ -133,14 +133,12 @@ theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h :
     ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.within n = true := by
   simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq] at h
   intro a hm u hu
-  rw [TypeDecl.altsAt_eq_altsIn, TypeDecl.altsIn] at hm
-  cases hd : T.toList[i]? with
-  | none => rw [hd] at hm; cases hm
-  | some d =>
-    rw [hd] at hm
+  rcases TypeDecl.altsAt_cases T i args with ⟨d, hd, ha⟩ | ⟨-, ha⟩
+  · rw [ha] at hm
     obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
     exact Ty.within_inst (Ty.withins_iff.1 h.2) _
       (Ty.within_mono (Nat.le_of_lt h.1) _ (T.ordered i d hd v hv f hf))
+  · rw [ha] at hm; cases hm
 
 /-- A type the elaborator writes: every declared type it names is in the table at its arity, a kept request function
 keeps one, and a ground type names no parameter. -/

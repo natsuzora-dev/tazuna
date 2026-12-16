@@ -1046,9 +1046,8 @@ theorem sorted_of_encodes : (t : Ty) → t.encodes T = true → t.sorted T = tru
     exact fun t ht => sorted_of_encodes t (he t ht)
   | .adt i a, he => by
     simp only [Ty.sorted_adt, List.all_eq_true]
-    rw [Ty.encodes_adt] at he
-    simp only [Bool.and_eq_true, List.all_eq_true] at he
-    exact fun x hx t ht => sorted_of_encodes t ((he.2 x hx).2 t ht)
+    simp only [Ty.encodes_adt, List.all_eq_true] at he
+    exact fun x hx t ht => sorted_of_encodes t (he x hx t ht)
   | .table k v, he => by
     rw [Ty.encodes_table, Bool.and_eq_true] at he
     rw [Ty.sorted_table, Bool.and_eq_true]
