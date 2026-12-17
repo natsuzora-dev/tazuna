@@ -37,7 +37,7 @@ def encodeEvents (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v 
     let rt := Term.share (Code.sorted v.data r' senv.tys.data)
     let (outs, cm) ← encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions rt now ev
+    let (rnews, nR, rown, qR, cr) ← encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions rt now ev
       nT qT
     let (o, c) ← encodeEvents v lf senv apply now S (Term.share (.ite f rt data))
       (PerMachine.zipWith (fun a x => Term.share (.ite f a x)) (outs.map (·.table)) xs) (Term.share (.ite f nR n)) (Term.share (.ite f qR q))
@@ -294,7 +294,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (dat', s.now, ()), ev, ())) :=
             fun hca => (reactions_encode chk.sites hshs senv.owners senv.toStepEnv dat' s.now ev v.data_isStructureFree v.event_isStructureFree
-              (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).1
+              (hrt hca) hnow hevT v.reactions senv.code.reactions chk.reactions (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).1
           have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count (Step.react s ev).1 evs) :=
             fun hca hcm => by
               have hrel := (machines_encode dat' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
@@ -374,7 +374,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
           have hnews1' : NewsRel M L lf v.declared news (Step.externalRequests (startedBy s dat' ev)) n0 := hnews1
           have hown1' : OwnRel M L oS (Step.queuedOf (startedBy s dat' ev)) q0 := hown1
           obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.owners senv.toStepEnv dat' s.now ev
-            v.data_isStructureFree v.event_isStructureFree hrt hnow hevT v.reactions chk.reactions
+            v.data_isStructureFree v.event_isStructureFree hrt hnow hevT v.reactions senv.code.reactions chk.reactions
             (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hdata' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat')
               ((Term.share (.ite f rtT.share dataT)).denote M) := by

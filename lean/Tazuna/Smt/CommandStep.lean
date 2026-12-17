@@ -10,35 +10,6 @@ structure CommandOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : T
   decided : DecideOut L v lf rej
   finish : FinishOut L v lf
 
-structure CommandEnv (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) where
-  code : CommandCode L x
-  callers : List (Term (L.sort v.caller))
-
-def CommandEnv.of (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) :
-    Except EncodeGap (CommandEnv L v x × Term .bool) := do
-  let (cc, cx) ← CommandCode.of L x
-  let ks ← need (.unencodable (.slots v.caller)) (callerTerms (T := T) L x.caller_isStructureFree x.callers)
-  pure (⟨cc, ks⟩, cx)
-
-section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
-
-theorem CommandEnv.of_ok {x : CommandV T v.data v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort v.caller))} {c : Term .bool}
-    (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
-    CommandCode.of L x = .ok (cc, c) ∧ callerTerms (T := T) L x.caller_isStructureFree x.callers = some ks := by
-  obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨ks', h2, h⟩ := bind_ok.1 h
-  cases pure_ok.1 h
-  exact ⟨h1, need_ok.1 h2⟩
-
-theorem commandEnv_exact {M : SolverModel} {x : CommandV T v.data v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
-    (h : CommandEnv.of L v x = .ok (ce, c)) :
-    Holds M c ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
-  obtain ⟨cc, ks⟩ := ce
-  exact commandCode_exact (CommandEnv.of_ok h).1
-
-end
-
 section
 variable (L : Layout) {P : List (AnySite T)}
 

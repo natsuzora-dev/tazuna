@@ -15,9 +15,7 @@ def ownCodesFit {v : ServiceV T} {key : OwnKey} (S : Ty → Nat) : Option (OwnSh
 
 def ownCodesT (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Term .bool) := do
-  match (senv.owns key hk).1 with
-  | .command x _ _ _ _ => pure (← CommandCode.of L x).2
-  | .query x _ _ _ _ => pure (← QueryCode.of L x).2
+  pure (← (senv.owns key hk).code.1).2
 
 inductive OwnKindOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v lf rej)
@@ -65,9 +63,9 @@ variable (L : Layout) {P : List (AnySite T)}
 def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf) (nR : Nat)
     (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v lf)) := do
-  match (senv.owns key hk).1 with
-  | .command x hx Γ site htys =>
-    let (cc, _) ← CommandCode.of L x
+  match senv.owns key hk with
+  | ⟨.command x hx Γ site htys, _, code⟩ =>
+    let (cc, _) ← code.1
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnCommand L v lf senv x hx cc (senv.own hk (by simp [htys]))
@@ -76,8 +74,8 @@ def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
-  | .query x hx Γ site htys =>
-    let (qc, _) ← QueryCode.of L x
+  | ⟨.query x hx Γ site htys, _, code⟩ =>
+    let (qc, _) ← code.1
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnQuery L v lf senv x hx qc site σ apply data now n q (.sel senv.dE (nR + j) 0 req) xs
@@ -191,8 +189,9 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
       (Term.sel (s := s) senv.dE ((L.externalsOf v.event).length + j) i req).denote M = w :=
     fun i _ hw => sel_ctorT i heff hw
   unfold encodeOwnKind at henc
-  have hsh := (senv.owns key hk).2
-  generalize (senv.owns key hk).1 = sh at henc hsh
+  generalize senv.owns key hk = ent at henc
+  obtain ⟨sh, hsh, ⟨code, hcode⟩⟩ := ent
+  subst hcode
   rw [hsh] at hfit
   obtain ⟨x, hxok⟩ := x
   cases key with

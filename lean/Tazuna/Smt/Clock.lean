@@ -85,7 +85,7 @@ def timersAll : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms �
     (data : Term (L.sort d)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
   | [], .nil, .nil, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, data => do
-    let (tc, c0) ← m.timerCode L
+    let (tc, c0) ← me.code.timer.1
     let (tms, c) ← encodeTimers L m me tc x data
     let (rest, cs) ← timersAll ms mes xs data
     pure (.cons tms rest, andT c0 (andT c cs))
@@ -130,6 +130,7 @@ theorem timersAll_encode (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     exact ⟨by simp [timersFit, holds_tt], fun _ => trivial⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, tmss, c, henc => by
     obtain ⟨⟨tc, c0⟩, h1, henc⟩ := bind_ok.1 henc
+    rw [me.code.timer.2] at h1
     obtain ⟨⟨tms, c1⟩, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -346,7 +347,7 @@ def encodeFires : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms 
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, tm, data, now => do
-    let (fx, c1) ← m.entry.code L
+    let (fx, c1) ← me.code.entry.1
     let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) data now
     let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 data now
     pure (.cons o os, andT c1 (andT c cs))
@@ -462,6 +463,7 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, .cons tms tmss, ⟨ht, htr⟩,
       tm, t, hsel, os, c, henc => by
     obtain ⟨⟨fx, c1⟩, h2, henc⟩ := bind_ok.1 henc
+    rw [me.code.entry.2] at h2
     obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

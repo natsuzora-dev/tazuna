@@ -12,7 +12,7 @@ variable (L : Layout) {d e : Ty}
 
 def encodeMachine (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m)
     (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) (now : Term .int) (ev : Term (L.sort e)) : Except EncodeGap (ReactOut L m × Term .bool) := do
-  let (rc, c0) ← ReactCode.of L m
+  let (rc, c0) ← me.code.react.1
   let (o, c1) ← encodeReact L hd he m me rc tbl data now ev
   pure (o, andT c0 c1)
 
@@ -29,7 +29,7 @@ def encodeInstChecks : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L
     (data : Term (L.sort d)) → (now : Term .int) → Except EncodeGap (PerMachine (fun _ => InstanceChecks) ms × Term .bool)
   | [], .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, data, now => do
-    let (inv, c0) ← RuleV.codes L m.invariants
+    let (inv, c0) ← me.code.invariants.1
     let (cs, c1) ← encodeInstInvariants L m me inv x data now
     let (rest, c2) ← encodeInstChecks ms mes xs data now
     pure (.cons cs rest, andT c0 (andT c1 c2))
@@ -71,6 +71,7 @@ theorem machine_starts (m : MachineV T d e) (hor : m.key.orderable T = true)
       Holds2 (EStart (L := L) m (instancesOf m tbl) dat tnow ev) E svX ∧
       E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base T m.key).2 (m.instances.fn (dat, ())))) := by
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
+  rw [me.code.react.2] at h1
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨hc0, hc1⟩ := (holds_andT _ _).1 hc
@@ -186,6 +187,7 @@ theorem machine_encode (m : MachineV T d e) (hor : m.key.orderable T = true)
       instancesIn m tbl' = (Step.machineStep dat tnow ev m (instancesIn m tbl)).1) := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
+  rw [me.code.react.2] at h1
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨?_, fun hc => ?_⟩
@@ -252,6 +254,7 @@ theorem instChecks_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sor
     exact ⟨by simp [instChecksFit, holds_tt], fun _ => rfl⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, checks, c, henc => by
     obtain ⟨⟨inv, c0⟩, h1, henc⟩ := bind_ok.1 henc
+    rw [me.code.invariants.2] at h1
     obtain ⟨⟨cs, c1⟩, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

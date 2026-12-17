@@ -1,6 +1,8 @@
 import Tazuna.Smt.Admit
 import Tazuna.Smt.Order
 import Tazuna.Smt.EncodeExact
+import Tazuna.Smt.RuleCode
+import Tazuna.Smt.Memo
 
 namespace Tazuna.Smt
 
@@ -34,6 +36,41 @@ theorem instSlotsOf_slot (L : Layout) {d e : Ty} (m : MachineV T d e) (dx dt n :
   simp only [instSlotsOf, List.map_map]
   exact List.map_id'' (fun _ => rfl) _
 
+section
+variable {d e : Ty}
+
+structure ReactCode (L : Layout) (m : MachineV T d e) where
+  instances : Code L (Ty.fn [d] (.bag m.key))
+  on : Code L (Ty.fn [Ty.machineContext d m.key m.state, e] (Ty.next m.state))
+  entry : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))
+
+def ReactCode.of (L : Layout) (m : MachineV T d e) : Except EncodeGap (ReactCode L m × Term .bool) := do
+  let (i, c1) ← m.instances.code L
+  let (o, c2) ← m.on.code L
+  let (x, c3) ← m.entry.code L
+  pure (⟨i, o, x⟩, andT c1 (andT c2 c3))
+
+def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV T d e) :
+    Enc (Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) :=
+  match m.timers with
+  | some t => t.due.code L
+  | none => do
+    let F ← Found.of L T (Ty.option (Ty.timer m.state))
+    pure (fun _ => pure (F.term (.ctor F.d 1 []), tt), tt)
+
+/-- The machine's handlers, each encoded once: what a step reads of their code. -/
+structure MachineCode (L : Layout) (m : MachineV T d e) where
+  react : Memo (ReactCode.of L m)
+  instances : Memo (m.instances.code L)
+  entry : Memo (m.entry.code L)
+  timer : Memo (m.timerCode L)
+  invariants : Memo (RuleV.codes L m.invariants)
+
+def MachineCode.of (L : Layout) (m : MachineV T d e) : MachineCode L m :=
+  ⟨.of _, .of _, .of _, .of _, .of _⟩
+
+end
+
 structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where
   table : FoundColl L T m.table [m.key, m.state]
   next : Found L (Ty.next m.state)
@@ -46,6 +83,7 @@ structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where
   keyTuple : Found L (.tuple [m.key])
   requests : FoundColl L T (.list (.dsl .request [e])) [.dsl .request [e]]
   key : m.key.termCoded = true
+  code : MachineCode L m
 
 def MachineEnv.of (L : Layout) {d e : Ty} (m : MachineV T d e) (hk : m.key.termCoded = true) :
     Except EncodeGap (MachineEnv L m) := do
@@ -59,7 +97,8 @@ def MachineEnv.of (L : Layout) {d e : Ty} (m : MachineV T d e) (hk : m.key.termC
   let keyTuple ← Found.of L T (.tuple [m.key])
   let requests ← FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]
   if hslots : instances.n ≤ table.n then
-    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk⟩
+    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk,
+      MachineCode.of L m⟩
   else .error (.layout (.instanceSlots m.table))
 
 section
@@ -87,18 +126,6 @@ def encodeInstInvariants (m : MachineV T d e) (me : MachineEnv L m)
     (instCheckAt L m inv data now)
   let order ← need (lacks T m.key) (ordOf? L T m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
-
-variable {L} in
-structure ReactCode (L : Layout) (m : MachineV T d e) where
-  instances : Code L (Ty.fn [d] (.bag m.key))
-  on : Code L (Ty.fn [Ty.machineContext d m.key m.state, e] (Ty.next m.state))
-  entry : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))
-
-def ReactCode.of (m : MachineV T d e) : Except EncodeGap (ReactCode L m × Term .bool) := do
-  let (i, c1) ← m.instances.code L
-  let (o, c2) ← m.on.code L
-  let (x, c3) ← m.entry.code L
-  pure (⟨i, o, x⟩, andT c1 (andT c2 c3))
 
 def firstSlots (T : TypeTable) (t : Ty) (ht : t.termCoded = true) :
     List (Slot [L.sort t]) → List (Slot [L.sort t]) → Except EncodeGap (List (Term .bool))

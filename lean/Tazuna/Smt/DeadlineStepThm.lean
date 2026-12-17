@@ -517,9 +517,9 @@ theorem goal_exact {lf : LayoutFacts v} [Runnable v] {deadline : DeadlineV T Nat
   exact ⟨eO.1, eO.2, y1.1, y1.2, y2.1, fun h => by rw [hans]; exact y2.2 h, y3.1, y3.2⟩
 
 theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    {deadline : DeadlineV T Nat v.data v.event}
+    {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L deadline}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline inp a = .ok (bq, tq))
+    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline dc inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
@@ -538,6 +538,9 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
   obtain ⟨⟨fa, ca⟩, hfa, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fq, cq⟩, hfq, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fd, cd⟩, hfd, hq⟩ := bind_ok.1 hq
+  rw [dc.after.2] at hfa
+  rw [dc.then_.2] at hfq
+  rw [dc.at_.2] at hfd
   obtain ⟨twf, htwf, hq⟩ := bind_ok.1 hq
   obtain ⟨srt, -, hq⟩ := bind_ok.1 hq
   obtain ⟨tm, htm, hq⟩ := bind_ok.1 hq
@@ -609,7 +612,7 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     all_goals
       obtain ⟨dv, hdv⟩ : ∃ dv, deadline.dueTime s.data tr = some dv := by
         revert hb; simp only [DeadlineV.broken]; cases deadline.dueTime s.data tr <;> simp
-      have hfitsH : Holds M fits := (instFitsT_exact v.data_isStructureFree s.data hR.data v.machines hfits).2 hfitS
+      have hfitsH : Holds M fits := (instFitsT_exact v.data_isStructureFree s.data hR.data v.machines senv.machines hfits).2 hfitS
       have hnK := fun h => hnKeep ⟨hfitsH, hacT, h⟩
       have hhas : Holds M has := (x1' hc1).1.2 (by simp [hdv])
       have hdD := (x1' hc1).2 dv hdv
@@ -654,17 +657,17 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
 def DeadlineObligation {lf : LayoutFacts v} (L : Layout) (P : List (AnySite T)) (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf)
     (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf senv.nT) : Prop :=
-  ∃ a bq tq, stepAsk L P v senv coded inp = .ok a ∧ deadlineQuestions L senv deadline inp a = .ok (bq, tq) ∧ Unsat L lf.table tq
+  ∃ a bq tq, stepAsk L P v senv coded inp = .ok a ∧ deadlineQuestions L senv deadline (.of L deadline) inp a = .ok (bq, tq) ∧ Unsat L lf.table tq
 
 def DeadlineBoundUnsat {lf : LayoutFacts v} (L : Layout) (P : List (AnySite T)) (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf)
     (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf senv.nT) : Prop :=
-  ∃ a bq tq, stepAsk L P v senv coded inp = .ok a ∧ deadlineQuestions L senv deadline inp a = .ok (bq, tq) ∧ Unsat L lf.table bq
+  ∃ a bq tq, stepAsk L P v senv coded inp = .ok a ∧ deadlineQuestions L senv deadline (.of L deadline) inp a = .ok (bq, tq) ∧ Unsat L lf.table bq
 
 theorem deadlineQuestions_facts {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
-    {deadline : DeadlineV T Nat v.data v.event}
+    {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L deadline}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline inp a = .ok (bq, tq)) :
+    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline dc inp a = .ok (bq, tq)) :
     ∀ q ∈ [bq, tq], q.tys = stateTys v ++ inp.tys ++ [v.event] ∧ L.datatypes? lf.table = some q.datatypes ∧
       q.tys.mapM L.sort? = some q.vars := by
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -690,9 +693,9 @@ theorem deadlineQuestions_facts {lf : LayoutFacts v} {senv : ServiceEnv L P v lf
   · exact one _
 
 theorem deadline_sorts {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
-    {deadline : DeadlineV T Nat v.data v.event}
+    {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L deadline}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline inp a = .ok (bq, tq)) (hc : v.caller.isStructureFree T = true)
+    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline dc inp a = .ok (bq, tq)) (hc : v.caller.isStructureFree T = true)
     (hin : inp ∈ stepInputs v lf senv.nT (stateWidth v)) : ∀ q ∈ [bq, tq], SortsInhabited L lf.table q.tys := by
   intro q hq'
   obtain ⟨htys, hdts, hvars⟩ := deadlineQuestions_facts ha hq q hq'
@@ -958,10 +961,10 @@ theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code L (Ty.
 end
 
 theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
-    {deadline : DeadlineV T Nat v.data v.event} (hr : deadline ∈ v.deadlines)
+    {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode (Layout.ofService lf bnd) deadline} (hr : deadline ∈ v.deadlines)
     (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf) {n : Nat}
     (inp : SymInput (Layout.ofService lf bnd) v lf n) (a : StepAsk (Layout.ofService lf bnd) v lf inp.stepKind) :
-    Sound T.layoutSize (fun _ => True) (deadlineQuestions (Layout.ofService lf bnd) senv deadline inp a) := by
+    Sound T.layoutSize (fun _ => True) (deadlineQuestions (Layout.ofService lf bnd) senv deadline dc inp a) := by
   have h := serviceGot_ofService (bnd := bnd) hv lf
   have chk := c.checked v hv
   have hev := avail_of_got h.event
@@ -972,6 +975,7 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
   have hreach := chk.reach.deadlines deadline hr
   have hroot := root_deadline hr
   unfold deadlineQuestions
+  rw [dc.after.2, dc.then_.2, dc.at_.2]
   refine sound_bind (Fun.code_ofService c hv _ hreach.after hroot.1) fun ⟨fa, _⟩ ha => ?_
   refine sound_bind (Fun.code_ofService c hv _ hreach.then_ hroot.2.1) fun ⟨fq, _⟩ hq => ?_
   refine sound_bind (Fun.code_ofService c hv _ hreach.at_ hroot.2.2) fun ⟨fd, _⟩ hd => ?_
@@ -989,15 +993,15 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
       refine sound_bind (deadlineT_sound hd hdata hev hopt _ _) fun _ _ => ?_
       refine sound_bind (kindHitsT_sound (pred2T_sound hq hev _) _) fun _ _ => ?_
       exact sound_bind (deadlineT_sound hd hdata hev hopt _ _) fun _ _ => trivial
-  · exact sound_bind (instFitsT_sound _ h.machines _) fun _ _ => trivial
+  · exact sound_bind (instFitsT_sound _ h.machines senv.machines _) fun _ _ => trivial
 
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
 
 theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     (hmem : inp ∈ stepInputs v lf senv.nT (stateWidth v)) (hc : v.caller.isStructureFree T = true)
-    {deadline : DeadlineV T Nat v.data v.event} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L P v senv coded inp = .ok a)
-    (hq : deadlineQuestions L senv deadline inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L lf.table tq.tys[n] (M.vars n))
+    {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L deadline} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L P v senv coded inp = .ok a)
+    (hq : deadlineQuestions L senv deadline dc inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L lf.table tq.tys[n] (M.vars n))
     (hctx : ∀ c ∈ tq.context, Holds M c) :
     ∃ s x tr, (SymState.vars (L := L) (v := v) 0).decode M L lf = some s ∧ inp.decode M L hc = some x ∧
       decodeV (T := T) L v.event (M.vars (trigVar inp)) = some tr := by
@@ -1067,8 +1071,8 @@ theorem accepted_of_holds {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.ca
   · simp [Holds, ff, Term.denote, Val.toBool] at h
 
 theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    {deadline : DeadlineV T Nat v.data v.event} {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline inp a = .ok (bq, tq))
+    {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L deadline} {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
+    (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline dc inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -1078,6 +1082,9 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   obtain ⟨⟨fa, ca⟩, hfa, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fq, cq⟩, hfq, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fd, cd⟩, hfd, hq⟩ := bind_ok.1 hq
+  rw [dc.after.2] at hfa
+  rw [dc.then_.2] at hfq
+  rw [dc.at_.2] at hfd
   obtain ⟨twf, -, hq⟩ := bind_ok.1 hq
   obtain ⟨srt, -, hq⟩ := bind_ok.1 hq
   obtain ⟨tm, -, hq⟩ := bind_ok.1 hq

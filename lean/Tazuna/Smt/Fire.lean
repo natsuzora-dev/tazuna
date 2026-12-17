@@ -11,14 +11,6 @@ open Tazuna.Ir
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV T d e) :
-    Enc (Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) :=
-  match m.timers with
-  | some t => t.due.code L
-  | none => do
-    let F ← Found.of L T (Ty.option (Ty.timer m.state))
-    pure (fun _ => pure (F.term (.ctor F.d 1 []), tt), tt)
-
 def _root_.Tazuna.Ir.MachineV.timerFits (S : Ty → Nat) (m : MachineV T d e) : Prop :=
   match m.timers with
   | some t => (t.due.fits S).1
@@ -37,8 +29,10 @@ theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV T d e)
   unfold MachineV.timerFits
   split at h
   · rename_i t ht
+    rw [ht]
     exact (t.due.code_exact h).1
   · rename_i ht
+    rw [ht]
     obtain ⟨_, _, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact ⟨fun _ => trivial, fun _ => holds_tt⟩
@@ -52,9 +46,11 @@ theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV T d e)
   unfold MachineV.timerAppFits
   split at h
   · rename_i t ht
+    rw [ht]
     have hctx : ∀ t ∈ [Ty.timerContext d m.key m.state], t.isFn = false := by simp [Ty.timerContext, Ty.isFn]
     exact t.due.app_exact h hc0 hctx _ _ (tctx_rels m hcx _) ho
   · rename_i ht
+    rw [ht]
     obtain ⟨_, _, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     cases pure_ok.1 ho

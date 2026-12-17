@@ -336,7 +336,7 @@ theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
   · exact hc.2.2
   · exact hcase _ ok.step
   · exact shapes_holds s.data hR.data v.machines _ s.machines hR.machines chk.keys
-      (fun sm h => (hkeys sm h).2.2) hshape
+      (fun sm h => (hkeys sm h).2.2) senv.machines hshape
 
 theorem stepAsk_own {k : StepKind} {a : StepAsk L v lf k} {X : List (Term .bool)}
     (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :

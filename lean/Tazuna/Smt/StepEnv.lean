@@ -1,4 +1,5 @@
 import Tazuna.Smt.PendingEntry
+import Tazuna.Smt.Handlers
 
 namespace Tazuna.Smt
 
@@ -89,6 +90,27 @@ def ownShape (v : ServiceV T) (P : List (AnySite T)) : (key : OwnKey) → Option
       | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
       | none => none
     | none => none
+
+/-- The codes of an own kind's handlers: its command's or its query's. -/
+abbrev OwnShape.Code (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v key → Type
+  | .command x .. => CommandCode L x
+  | .query x .. => QueryCode L x
+
+def OwnShape.code (L : Layout) {v : ServiceV T} {key : OwnKey} : (sh : OwnShape v key) → Except EncodeGap (sh.Code L × Term .bool)
+  | .command x .. => CommandCode.of L x
+  | .query x .. => QueryCode.of L x
+
+/-- An own kind the service sends: its shape, and its handlers' codes, encoded once. -/
+structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (key : OwnKey) where
+  shape : OwnShape v key
+  shape_eq : ownShape v P key = some shape
+  code : Memo (shape.code L)
+
+def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (key : OwnKey) : Except EncodeGap (OwnEntry L P v key) :=
+  match h : ownShape v P key with
+  | some sh => .ok ⟨sh, h, .of _⟩
+  | none => .error (.layout (.externalKind key.name.name))
+
 structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L lf where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -107,7 +129,8 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
   datatypes : List Datatype
   hdatatypes : L.datatypes? lf.table = some datatypes
   owners : Owners L v.event v.declared
-  owns : ∀ key ∈ L.ownsOf v.event, {sh : OwnShape v key // ownShape v P key = some sh}
+  ownEntries : PerItem (OwnEntry L P v) (L.ownsOf v.event)
+  code : HandlerCodes L v
 
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except EncodeGap (ServiceEnv L P v lf) := do
@@ -127,8 +150,12 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   let ns ← Found.all L T (fun sh => .tuple sh.ensuresΓ) lf.shapes
   match hd : L.datatypes? lf.table with
   | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
-      (← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShape v P) (L.ownsOf v.event))⟩
+      ← PerItem.ofFnM (OwnEntry.of L P v) (L.ownsOf v.event), HandlerCodes.of L v⟩
   | none => .error (.layout (.type v.data))
+
+def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v key :=
+  senv.ownEntries.find key hk
 
 def ServiceEnv.own {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {key : OwnKey} (hk : key ∈ L.ownsOf v.event) {t : Ty} (ht : t ∈ key.stepTys) : Found L t :=

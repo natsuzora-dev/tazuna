@@ -305,7 +305,7 @@ def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L lf)
   let t ← encodeStepWith L P v senv parts S inp
   let ctx := stateContext lf coded
   let iwf ← need (lacksTypes T inp.valueTys) (inp.wf L)
-  let shape ← shapesT L senv.tys.data v.machines senv.tys.keys S.machines S.data
+  let shape ← shapesT L senv.tys.data v.machines senv.machines S.machines S.data
   let (rules, ci) ← encodeInvariants L senv.tys.data t.service.invariants S.data
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.data S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
@@ -346,7 +346,7 @@ structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : L
   dts : L.datatypes? lf.table = some a.base.datatypes
   vars : a.base.tys.mapM L.sort? = some a.base.vars
   context : ∃ iwf shape, inp.wf L = some iwf ∧
-    shapesT L senv.tys.data v.machines senv.tys.keys (SymState.vars (L := L) (v := v) 0).machines
+    shapesT L senv.tys.data v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines
       (SymState.vars (L := L) (v := v) 0).data = .ok shape ∧
     a.base.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below,
       (stateContext lf coded).names, a.t.out.case, shape] ++

@@ -279,21 +279,26 @@ theorem kindsOf_inputs (sv : CheckedService c) :
 /-- One deadline's questions at each input kind whose step encodes. -/
 def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v))
-    (deadline : DeadlineV T Nat sv.v.data sv.v.event) (hr : deadline ∈ sv.v.deadlines) : DeadlineKinds sv :=
+    (deadline : DeadlineV T Nat sv.v.data sv.v.event) (dc : DeadlineCode sv.L deadline) (hr : deadline ∈ sv.v.deadlines) :
+    DeadlineKinds sv :=
   { deadline,
     asks := kas.map fun ka =>
       { inp := ka.inp, index := ka.index, step := ka.step, place := ka.place, kind := ka.kind, kind_eq := ka.kind_eq,
         qs := let ⟨a, ha⟩ := ka.ask
-          let ⟨p, hp⟩ := okOf _ (sv.encodes.deadlines deadline hr ka.inp ka.mem a ha)
-          ⟨p, a, ha, hp⟩ },
+          let ⟨p, hp⟩ := okOf (deadlineQuestions sv.L sv.senv deadline dc ka.inp a)
+            (dc.eq_of ▸ sv.encodes.deadlines deadline hr ka.inp ka.mem a ha)
+          ⟨p, a, ha, dc.eq_of ▸ hp⟩ },
     inputs := by rw [List.map_map]; exact hk }
 
-/-- Each deadline's questions, in the deadlines' order. -/
+/-- Each deadline's questions, in the deadlines' order, from the deadline's kept codes. -/
 def deadlinesOf (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) :
     {rks : List (DeadlineKinds sv) // rks.map (·.deadline) = sv.v.deadlines} :=
-  ⟨sv.v.deadlines.attach.map fun ⟨deadline, hr⟩ => deadlineKinds c sv kas hk deadline hr, by
-    rw [List.map_map]; exact (List.map_congr_left fun ⟨_, _⟩ _ => rfl).trans (List.attach_map_subtype_val _)⟩
+  ⟨sv.senv.code.deadlines.toSigma.attach.map fun ⟨⟨deadline, dc⟩, h⟩ =>
+    deadlineKinds c sv kas hk deadline dc (PerItem.mem_toSigma _ _ h), by
+    rw [List.map_map]
+    exact (List.map_congr_left fun ⟨_, _⟩ _ => rfl).trans
+      ((List.attach_map_subtype_val _ ▸ List.map_map ..).symm.trans (PerItem.toSigma_fst _))⟩
 
 abbrev StepAsked (sv : CheckedService c) : Type :=
   (inp : SymInput sv.L sv.v sv.lf sv.senv.nT) × String × {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}

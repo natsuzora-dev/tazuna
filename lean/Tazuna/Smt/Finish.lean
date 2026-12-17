@@ -15,13 +15,13 @@ def encodeInvariants {d : Ty} (hd : d.termCoded = true) (inv : RulesCode L d)
     (data : Term (L.sort d)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
   inv.apply (Code.ofSorted d data hd)
 
-def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)) → (data : Term (L.sort d)) →
-    Except EncodeGap (Term .bool)
-  | [], _ => pure tt
-  | m :: ms, data => do
-    let (ic, c1) ← m.instances.code L
+def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
+    (data : Term (L.sort d)) → Except EncodeGap (Term .bool)
+  | [], .nil, _ => pure tt
+  | _ :: ms, .cons me mes, data => do
+    let (ic, c1) ← me.code.instances.1
     let (_, c0) ← ic (Code.ofSorted d data hd, ())
-    pure (andT (andT c1 c0) (← instFitsT hd ms data))
+    pure (andT (andT c1 c0) (← instFitsT hd ms mes data))
 
 end
 
@@ -40,11 +40,12 @@ theorem invariants_rel {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree 
 
 theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.den0 T) {data : Term (L.sort d)}
     (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {hdT : d.termCoded = true} :
-    (ms : List (MachineV T d e)) → {c : Term .bool} → instFitsT L hdT ms data = .ok c →
+    (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → {c : Term .bool} → instFitsT L hdT ms mes data = .ok c →
       (Holds M c ↔ instFitsAt L.count ms dat)
-  | [], _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
-  | m :: ms, _, henc => by
+  | [], .nil, _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
+  | m :: ms, .cons me mes, _, henc => by
     obtain ⟨⟨ic, c1⟩, h1, henc⟩ := bind_ok.1 henc
+    rw [me.code.instances.2] at h1
     obtain ⟨⟨o, c0⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -52,7 +53,7 @@ theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.de
     have hrc : Smt.Rel M L d (Ty.up _ hd dat) (Code.ofSorted d data hdT) := (rel_ofSorted _).2 hdata
     have hargs : (Ty.tuple [d]).isStructureFree T = true := by simp [hd]
     have e1 := (m.instances.code_exact (M := M) h1).1
-    rw [holds_andT, holds_andT, instFitsT_exact hd dat hdata ms h4]
+    rw [holds_andT, holds_andT, instFitsT_exact hd dat hdata ms mes h4]
     simp only [instFitsAt, List.mem_cons, forall_eq_or_imp]
     refine and_congr_left fun _ => ⟨fun ⟨hc1, hc0⟩ => ⟨e1.1 hc1, ?_⟩, fun ⟨hf1, hf0⟩ => ⟨e1.2 hf1, ?_⟩⟩
     · exact (m.instances.app_exact h1 hc1 (by simpa using ofSorted_notFn h2) _ _
@@ -94,7 +95,7 @@ def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : Servi
   let (pT, cp) ← encodePending L lf pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L senv.tys.data inv so.terms.done.data
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
-  let cf ← instFitsT L senv.tys.data v.machines so.terms.done.data
+  let cf ← instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data
   let cb := boundsT L so.terms.done.data so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩
@@ -246,7 +247,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
         have ek := (instChecks_encode dat2 _ f1 hnow v.machines _ _ _ f2 (fun m hm => chk.keyComparable m hm) hck).1
         have hall : ∀ a2, Step.settleFrom v.cascadeLimit 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
           rw [hr2 ps2 hps2]; exact ⟨fun h => by cases h; rfl, fun h => by rw [h]⟩
-        have ef := instFitsT_exact v.data_isStructureFree dat2 f1 v.machines hcf
+        have ef := instFitsT_exact v.data_isStructureFree dat2 f1 v.machines senv.machines hcf
         have eb := boundsT_iff (L := L) f1 f2
         simp only [hall, forall_eq]
         rw [holds_andT, holds_andT, holds_andT, holds_andT, ep, ei, ek, ef, eb]
@@ -324,7 +325,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       | cons n ns => rfl
       | nil =>
         refine ⟨⟨dat2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ⟨_, hps0⟩, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
-          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (instFitsT_exact v.data_isStructureFree dat2 f1 v.machines hcf).1 hcf',
+          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (instFitsT_exact v.data_isStructureFree dat2 f1 v.machines senv.machines hcf).1 hcf',
           (boundsT_iff f1 f2).1 hcb⟩
         · simp [EndVals.result, hl1, hl2]
         · rw [f4]; simp [hl1, hl2, Nat.add_assoc]

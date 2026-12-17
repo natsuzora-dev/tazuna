@@ -26,7 +26,7 @@ one (`extendBase_gaps`, `breakAfter_gaps`). -/
 structure Encodes : Prop where
   asks : ∀ inp ∈ stepInputs (L := L) v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a
   deadlines : ∀ deadline ∈ v.deadlines, ∀ inp ∈ proveInputs (L := L) v lf senv.nT (stateWidth v), ∀ a,
-    stepAsk L P v senv coded inp = .ok a → ∃ p, deadlineQuestions L senv deadline inp a = .ok p
+    stepAsk L P v senv coded inp = .ok a → ∃ p, deadlineQuestions L senv deadline (.of L deadline) inp a = .ok p
   run : ∃ B, unrollBase L P v senv (List.replicate steps none) = .ok B ∧ B.gaps = []
 
 /-- `kindGaps` with the step's parts `parts` (`stepAskWith`). -/
@@ -36,7 +36,7 @@ def kindGapsWith (parts : StepParts L v lf) (inp : SymInput L v lf senv.nT) :
   | .error r => [(.step inp, r)]
   | .ok a =>
     if inp.atFirst then
-      v.deadlines.filterMap fun deadline => match deadlineQuestions L senv deadline inp a with
+      v.deadlines.filterMap fun deadline => match deadlineQuestions L senv deadline (.of L deadline) inp a with
         | .error r => some (.deadline deadline.name inp, r)
         | .ok _ => none
     else []
@@ -47,14 +47,14 @@ def kindGaps (inp : SymInput L v lf senv.nT) : List (GapAt L v lf senv.nT × Enc
 /-- The service's second half at stand-in terms: whether it has terms does not depend on them
 (`finishLike_encodeFinish`). -/
 def finishRep : Except EncodeGap (Encoded (FinishOut L v lf)) := do
-  let fin ← ServiceCode.of L v
+  let fin ← senv.code.service.1
   let S : SymState L v := SymState.vars (L := L) 0
   (stepParts L P v senv).finish none fin S.now S.fresh S.pending ⟨S.data, S.machines, S.nextId, [], [], .int 0, []⟩
 
 /-- The service's events at stand-in terms, one event: whether they have terms depends neither on the terms nor on how
 many events there are, once there is one (`encodeEvents_ok_one`). -/
 def eventsRep : Except EncodeGap (EventsOut L v lf × Term .bool) := do
-  let fin ← ServiceCode.of L v
+  let fin ← senv.code.service.1
   let S : SymState L v := SymState.vars (L := L) 0
   (stepParts L P v senv).events fin S.now [(tt, .var 0, ())] S.data S.machines S.nextId (.int 0)
 
@@ -381,8 +381,9 @@ read the deadline's codes on the step's events, and the codes have terms on ever
 theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf n)
     {a a' : StepAsk L v lf inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ [])
     (he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ []) :
-    Fwd (fun _ _ => True) (deadlineQuestions L senv deadline inp a') (deadlineQuestions L senv deadline inp a) := by
+    Fwd (fun _ _ => True) (deadlineQuestions L senv deadline (.of L deadline) inp a') (deadlineQuestions L senv deadline (.of L deadline) inp a) := by
   unfold deadlineQuestions
+  simp only [DeadlineCode.of, Memo.of]
   refine fwd_bind_eq fun ⟨fa, _⟩ hfa => ?_
   refine fwd_bind_eq fun ⟨fq, _⟩ hfq => ?_
   refine fwd_bind_eq fun ⟨fd, _⟩ hfd => ?_
@@ -427,10 +428,11 @@ theorem deadlineGoalT_ok_nil {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code 
 are not empty; where the first ask's events are empty, the codes read on them are read on none. -/
 theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf n)
     {a a' : StepAsk L v lf inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ [])
-    (h : ∃ p, deadlineQuestions L senv deadline inp a' = .ok p) : ∃ p, deadlineQuestions L senv deadline inp a = .ok p := by
+    (h : ∃ p, deadlineQuestions L senv deadline (.of L deadline) inp a' = .ok p) : ∃ p, deadlineQuestions L senv deadline (.of L deadline) inp a = .ok p := by
   by_cases hn : ∀ fo, a.t.out.finish? = some fo → fo.events = []
   · obtain ⟨p, hp⟩ := h
     unfold deadlineQuestions at hp ⊢
+    simp only [DeadlineCode.of, Memo.of] at hp ⊢
     obtain ⟨⟨fa, ca⟩, hfa, hp⟩ := bind_ok.1 hp
     obtain ⟨⟨fq, cq⟩, hfq, hp⟩ := bind_ok.1 hp
     obtain ⟨⟨fd, cd⟩, hfd, hp⟩ := bind_ok.1 hp
@@ -476,7 +478,7 @@ theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : Serv
   refine fwd_bind (happ _ _ ⟨trivial, like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeMachines _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeStarts _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => ?_
-  refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
   obtain ⟨r, hr⟩ := hS _ _ _ _
   rw [hr]
   exact fwd_ok trivial
@@ -496,6 +498,7 @@ theorem encodeEvents_ok_one {v : ServiceV T} (lf : LayoutFacts v) (senv : Servic
 
 theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRep L P v senv)) (stepParts L P v senv) := by
   intro fin hfin
+  have hs : senv.code.service.1 = .ok fin := senv.code.service.2.trans hfin
   refine ⟨fun now now' S S' hl data data' xs xs' n n' q q' => ?_, ?_⟩
   · simp only [stepStub]
     cases S with
@@ -507,7 +510,7 @@ theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRe
       simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false]
       cases he : eventsRep L P v senv with
       | error =>
-        simp only [eventsRep, hfin, bind, Except.bind] at he
+        simp only [eventsRep, hs, bind, Except.bind] at he
         cases S' with
         | nil => simp at hl
         | cons s' S' =>
@@ -517,7 +520,7 @@ theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRe
       | ok r =>
         simp only [eventsRep] at he
         obtain ⟨fin0, hfin0, he⟩ := bind_ok.1 he
-        rw [hfin] at hfin0
+        rw [hs] at hfin0
         cases hfin0
         obtain ⟨r', hr'⟩ := encodeEvents_ok_one lf senv (serviceCode_like hfin).1 ⟨_, he⟩ now' S' data' xs' n' q'
         exact ⟨r', hr', trivial⟩
@@ -525,12 +528,12 @@ theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRe
   simp only [stepStub]
   cases hr : finishRep L P v senv with
   | error =>
-    simp only [finishRep, hfin, bind, Except.bind] at hr
+    simp only [finishRep, hs, bind, Except.bind] at hr
     exact fwd_error (finishLike_encodeFinish P none live' _ senv (serviceCode_like hfin) _ _ _ _ _ _ _ _) hr
   | ok r =>
     simp only [finishRep] at hr
     obtain ⟨fin0, hfin0, hr⟩ := bind_ok.1 hr
-    rw [hfin] at hfin0
+    rw [hs] at hfin0
     cases hfin0
     obtain ⟨b, hb, -⟩ := fwd_ok_of (finishLike_encodeFinish P none live' _ senv (serviceCode_like hfin) _ _ _ _ _ _ _ _) hr
     exact ⟨b, hb, trivial⟩
@@ -562,7 +565,7 @@ theorem kindGapsWith_stub {inp : SymInput L v lf senv.nT}
       simp only [hat, ite_true, List.filterMap_eq_nil_iff] at h ⊢
       intro d hd
       have hd' := h d hd
-      cases hq : deadlineQuestions L senv d inp a' with
+      cases hq : deadlineQuestions L senv d (.of L d) inp a' with
       | error => rw [hq] at hd'; cases hd'
       | ok q =>
         obtain ⟨q', hq'⟩ := deadlineQuestions_ok d inp hev ⟨q, hq⟩

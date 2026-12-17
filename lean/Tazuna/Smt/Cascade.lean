@@ -346,17 +346,15 @@ theorem ownCodesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv
     {hk : key ∈ L.ownsOf v.event} {t : Term .bool} (h : ownCodesT L P v senv key hk = .ok t) :
     Holds M t ↔ ownCodesFit L.count (ownShape v P key) := by
   unfold ownCodesT at h
-  rw [(senv.owns key hk).2]
-  generalize (senv.owns key hk).1 = sh at h
+  generalize senv.owns key hk = ent at h
+  obtain ⟨sh, hsh, ⟨code, hcode⟩⟩ := ent
+  subst hcode
+  rw [hsh]
+  obtain ⟨⟨cc, cx⟩, hcc, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
   cases sh with
-  | command x Γ site =>
-    obtain ⟨⟨cc, cx⟩, hcc, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    exact commandCode_exact hcc
-  | query x Γ site =>
-    obtain ⟨⟨qc, cq⟩, hqc, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    exact queryCode_exact hqc
+  | command x Γ site => exact commandCode_exact hcc
+  | query x Γ site => exact queryCode_exact hcc
 
 theorem sitesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {t : Term .bool}
     (h : sitesT L P v senv = .ok t) : Holds M t ↔ SitesFit L P v := by

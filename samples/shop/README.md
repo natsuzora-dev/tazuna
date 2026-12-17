@@ -102,18 +102,18 @@ With the patch, `prove` leaves the invariant `every_held_quantity_is_positive` u
 The line, with parts left out as `...`, shows the first of its four `open` entries in full:
 
 ```json
-{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[["zzzzzzzz",[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}]]],"stock":[["zzz",225404]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-3941,"sku":"z"}},{"Line":{"quantity":-3940,"sku":"zz"}}],"order":"zzzzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zzz",225404]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
+{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[["zzzzzz",[{"Line":{"quantity":-42251,"sku":"z"}}]]],"stock":[]}},"fresh":2,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-42251,"sku":"z"}}],"order":"zzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
 ```
 
 Read the line from `open`:
 
 - Each entry is a counterexample to induction, `notInductive`: a state in which every invariant holds, and an input whose step breaks the target from that state.
 - The four entries, one per input kind of the topic `order_events`, share one `question`, the topic itself, so they show the same counterexample.
-- The `input` is an `OrderOpened` event with the quantities -3941 and -3940. The solver picked these values and the names such as `"zzz"`.
-- The `outcome` is a fault that breaks two invariants: `hold_stock` held the negative quantities.
+- The `input` is an `OrderOpened` event with one line of quantity -42251. The solver picked this value and the names such as `"zzzzzz"`.
+- The `outcome` is a fault that breaks two invariants: `hold_stock` held the negative quantity.
 
 This counterexample to induction is [a real bug](../../docs/concepts.md#a-counterexample-to-induction-is-a-decision-about-the-spec).
-The state hardly matters. From any state in which the order holds nothing yet, the step holds the negative quantities.
+The state hardly matters. From any state in which the order holds nothing yet, the step holds a negative quantity.
 Orders never sends a quantity below 1, but inventory takes the event as [any value of its type](../../docs/concepts.md#what-comes-from-outside-is-any-value).
 Inventory must not depend on what orders sends.
 
