@@ -12,7 +12,7 @@ variable (L : Layout) {d e : Ty}
 
 def encodeMachine (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m)
     (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) (now : Term .int) (ev : Term (L.sort e)) : Except EncodeGap (ReactOut L m × Term .bool) := do
-  let (rc, c0) ← me.code.react.1
+  let (rc, c0) ← me.code.react
   let (o, c1) ← encodeReact L hd he m me rc tbl data now ev
   pure (o, andT c0 c1)
 
@@ -71,7 +71,7 @@ theorem machine_starts (m : MachineV T d e) (hor : m.key.orderable T = true)
       Holds2 (EStart (L := L) m (instancesOf m tbl) dat tnow ev) E svX ∧
       E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base T m.key).2 (m.instances.fn (dat, ())))) := by
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
-  rw [me.code.react.2] at h1
+  rw [me.code.react_eq] at h1
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨hc0, hc1⟩ := (holds_andT _ _).1 hc
@@ -187,7 +187,7 @@ theorem machine_encode (m : MachineV T d e) (hor : m.key.orderable T = true)
       instancesIn m tbl' = (Step.machineStep dat tnow ev m (instancesIn m tbl)).1) := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
-  rw [me.code.react.2] at h1
+  rw [me.code.react_eq] at h1
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨?_, fun hc => ?_⟩

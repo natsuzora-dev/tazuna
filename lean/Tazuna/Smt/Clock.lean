@@ -85,10 +85,10 @@ def timersAll : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms �
     (data : Term (L.sort d)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
   | [], .nil, .nil, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, data => do
-    let (tc, c0) ← me.code.timer.1
-    let (tms, c) ← encodeTimers L m me tc x data
+    let td ← me.code.timer.1
+    let (tms, c) ← encodeTimers L m me td x data
     let (rest, cs) ← timersAll ms mes xs data
-    pure (.cons tms rest, andT c0 (andT c cs))
+    pure (.cons tms rest, andT td.fits (andT c cs))
 
 def lateAll : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Term .int → List (Term .bool)
@@ -129,14 +129,14 @@ theorem timersAll_encode (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     obtain ⟨rfl, rfl⟩ := henc
     exact ⟨by simp [timersFit, holds_tt], fun _ => trivial⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, tmss, c, henc => by
-    obtain ⟨⟨tc, c0⟩, h1, henc⟩ := bind_ok.1 henc
+    obtain ⟨td, h1, henc⟩ := bind_ok.1 henc
     rw [me.code.timer.2] at h1
     obtain ⟨⟨tms, c1⟩, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     subst hsm
     have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
-    have e0 := m.timerCode_exact (M := M) h1
+    have e0 := m.timerCode_exact (M := M) (m.timerDefine_code h1)
     have ih := timersAll_encode dat hdata ms mes xs sms hrest h3
     refine ⟨?_, fun hc => ?_⟩
     · simp only [timersFit]
@@ -146,7 +146,7 @@ theorem timersAll_encode (dat : v.data.den0 T) {data : Term (L.sort v.data)}
         exact ⟨p0, (timers_encode m h1 (e0.2 p0) dat hdata' tbl htbl h2).1.1 p1, p2⟩
       · rintro ⟨p0, p1, p2⟩
         exact ⟨p0, (timers_encode m h1 (e0.2 p0) dat hdata' tbl htbl h2).1.2 p1, p2⟩
-    · obtain ⟨hc0, hc1, hc2⟩ : Holds M c0 ∧ Holds M c1 ∧ Holds M c2 := by
+    · obtain ⟨hc0, hc1, hc2⟩ : Holds M td.fits ∧ Holds M c1 ∧ Holds M c2 := by
         rw [holds_andT, holds_andT] at hc; exact hc
       exact ⟨(timers_encode m h1 hc0 dat hdata' tbl htbl h2).2 hc1, ih.2 hc2⟩
 
@@ -347,10 +347,10 @@ def encodeFires : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms 
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, tm, data, now => do
-    let (fx, c1) ← me.code.entry.1
+    let fx ← me.code.entry.1
     let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) data now
     let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 data now
-    pure (.cons o os, andT c1 (andT c cs))
+    pure (.cons o os, andT fx.fits (andT c cs))
 
 variable {L} in
 def foundT : (ms : List (MachineV T d e)) → PerMachine (FireOut L) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Term .bool
@@ -462,8 +462,9 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
   | [], _, _, _, _, _, _, _, _, some t, _, _, _, _ => t.machine.elim0
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, .cons tms tmss, ⟨ht, htr⟩,
       tm, t, hsel, os, c, henc => by
-    obtain ⟨⟨fx, c1⟩, h2, henc⟩ := bind_ok.1 henc
+    obtain ⟨fx, h2, henc⟩ := bind_ok.1 henc
     rw [me.code.entry.2] at h2
+    replace h2 := Closure.define_code _ h2
     obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

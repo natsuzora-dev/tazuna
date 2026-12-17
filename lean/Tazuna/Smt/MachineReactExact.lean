@@ -28,11 +28,14 @@ theorem ctx_ev_rels (m : MachineV T d e) {x : (Ty.machineContext d m.key m.state
   erw [Ty.up_tuple _ _ _ m.event_isStructureFree rfl]; exact ⟨hev, trivial⟩
 
 theorem reactExact_of (m : MachineV T d e) (he : e.isFn = false) {rc : ReactCode L m} {crc : Term .bool}
-    (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) : ReactExact (M := M) (L := L) m rc := by
-  obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
-  obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
-  obtain ⟨⟨xc, c4⟩, g4, hrc⟩ := bind_ok.1 hrc
+    {hdR : d.termCoded = true} {heR : e.termCoded = true} (hrc : ReactCode.of L hdR heR m = .ok (rc, crc)) (hcrc : Holds M crc) : ReactExact (M := M) (L := L) m rc := by
+  obtain ⟨ic, g1, hrc⟩ := bind_ok.1 hrc
+  obtain ⟨oc, g2, hrc⟩ := bind_ok.1 hrc
+  obtain ⟨xc, g4, hrc⟩ := bind_ok.1 hrc
   cases pure_ok.1 hrc
+  replace g1 := Closure.define_code _ g1
+  replace g2 := Closure.define_code _ g2
+  replace g4 := Closure.define_code _ g4
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hctx : ∀ t ∈ [Ty.machineContext d m.key m.state], t.isFn = false := by simp [Ty.machineContext, Ty.isFn]
@@ -44,12 +47,15 @@ theorem reactExact_of (m : MachineV T d e) (he : e.isFn = false) {rc : ReactCode
     · exact he
   · exact m.entry.app_exact g4 hc4 hctx _ _ (ctx_rels m hcx _) h
 
-theorem reactCode_exact (m : MachineV T d e) {rc : ReactCode L m} {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) :
+theorem reactCode_exact (m : MachineV T d e) {rc : ReactCode L m} {crc : Term .bool} {hdR : d.termCoded = true} {heR : e.termCoded = true} (hrc : ReactCode.of L hdR heR m = .ok (rc, crc)) :
     Holds M crc ↔ (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1 := by
-  obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
-  obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
-  obtain ⟨⟨xc, c4⟩, g4, hrc⟩ := bind_ok.1 hrc
+  obtain ⟨ic, g1, hrc⟩ := bind_ok.1 hrc
+  obtain ⟨oc, g2, hrc⟩ := bind_ok.1 hrc
+  obtain ⟨xc, g4, hrc⟩ := bind_ok.1 hrc
   cases pure_ok.1 hrc
+  replace g1 := Closure.define_code _ g1
+  replace g2 := Closure.define_code _ g2
+  replace g4 := Closure.define_code _ g4
   rw [holds_andT, holds_andT, (m.instances.code_exact (M := M) g1).1, (m.on.code_exact (M := M) g2).1,
     (m.entry.code_exact (M := M) g4).1]
 
@@ -91,12 +97,12 @@ theorem reactAt_cond (m : MachineV T d e) {rc : ReactCode L m} {N : Found L (Ty.
     {fx : Term (L.sort (.list (.dsl .request [e])))} {cj : Term .bool} {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt nilT data now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
-  repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
+  repeat first | (obtain ⟨_, _, hg⟩ := bind_ok.1 hg) | (split at hg)
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
 
 theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : ReactCode L m}
-    {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (dat : d.den0 T) (tnow : Int) (ev : e.den0 T)
+    {crc : Term .bool} {hdR : d.termCoded = true} {heR : e.termCoded = true} (hrc : ReactCode.of L hdR heR m = .ok (rc, crc)) (hcrc : Holds M crc) (dat : d.den0 T) (tnow : Int) (ev : e.den0 T)
     {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
     (hnow : now.denote M = .int tnow) (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
     (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
@@ -106,17 +112,23 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
       allFit (m.instances.fn (dat, ())) (keyFits L.count m (instancesOf m tbl) dat tnow ev) := by
   have hkd := m.key_isStructureFree
   have hcodes := hrc
-  obtain ⟨⟨ic, c1⟩, g1, hrc'⟩ := bind_ok.1 hcodes
-  obtain ⟨⟨oc, c2⟩, g2, hrc'⟩ := bind_ok.1 hrc'
-  obtain ⟨⟨xc, c4⟩, g4, hrc'⟩ := bind_ok.1 hrc'
+  obtain ⟨ic, g1, hrc'⟩ := bind_ok.1 hcodes
+  obtain ⟨oc, g2, hrc'⟩ := bind_ok.1 hrc'
+  obtain ⟨xc, g4, hrc'⟩ := bind_ok.1 hrc'
   cases pure_ok.1 hrc'
+  replace g1 := Closure.define_code _ g1
+  replace g2 := Closure.define_code _ g2
+  replace g4 := Closure.define_code _ g4
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hbagd : (Ty.fn [d] (.bag m.key)).isStructureFree T = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
   obtain ⟨⟨nilT, cnil⟩, h3', henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
+  obtain ⟨bag, c0⟩ := bc
+  have h6 : ic.code (Code.ofSorted d data hdT, ()) = .ok (bag, c0) := congrArg Except.ok hb
   obtain ⟨init, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨firsts, h11, henc⟩ := bind_ok.1 henc
   obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc

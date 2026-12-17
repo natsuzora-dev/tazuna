@@ -40,15 +40,45 @@ section
 variable {d e : Ty}
 
 structure ReactCode (L : Layout) (m : MachineV T d e) where
-  instances : Code L (Ty.fn [d] (.bag m.key))
-  on : Code L (Ty.fn [Ty.machineContext d m.key m.state, e] (Ty.next m.state))
-  entry : Code L (Ty.fn [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))
+  instances : HandlerDef L [d] (.bag m.key)
+  on : HandlerDef L [Ty.machineContext d m.key m.state, e] (Ty.next m.state)
+  entry : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))
 
-def ReactCode.of (L : Layout) (m : MachineV T d e) : Except EncodeGap (ReactCode L m × Term .bool) := do
-  let (i, c1) ← m.instances.code L
-  let (o, c2) ← m.on.code L
-  let (x, c3) ← m.entry.code L
-  pure (⟨i, o, x⟩, andT c1 (andT c2 c3))
+theorem instances_termCoded (hd : d.termCoded = true) : [d].all Ty.termCoded = true := by simp [hd]
+
+theorem on_termCoded (m : MachineV T d e) (he : e.termCoded = true) :
+    [Ty.machineContext d m.key m.state, e].all Ty.termCoded = true := by
+  simp only [List.all_cons, List.all_nil, he, Bool.and_true]; rfl
+
+def ReactCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
+    Except EncodeGap (ReactCode L m × Term .bool) := do
+  let i ← m.instances.define L (instances_termCoded hd) rfl
+  let o ← m.on.define L (on_termCoded m he) rfl
+  let x ← m.entry.define L rfl rfl
+  pure (⟨i, o, x⟩, andT i.fits (andT o.fits x.fits))
+
+/-- A machine's timer handler: its timers' `due`, or, with no timers, the constant that no timer is due. -/
+inductive TimerDef (L : Layout) (m : MachineV T d e) where
+  | due (d : HandlerDef L [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))
+  | none (F : Found L (Ty.option (Ty.timer m.state)))
+
+def TimerDef.call {L : Layout} {m : MachineV T d e} :
+    TimerDef L m → Codes L [Ty.timerContext d m.key m.state] → Code L (Ty.option (Ty.timer m.state)) × Term .bool
+  | .due t, xs => t.call xs
+  | .none F, _ => (F.term (.ctor F.d 1 []), tt)
+
+def TimerDef.fits {L : Layout} {m : MachineV T d e} : TimerDef L m → Term .bool
+  | .due t => t.fits
+  | .none _ => tt
+
+def TimerDef.code {L : Layout} {m : MachineV T d e} (t : TimerDef L m) :
+    Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))) :=
+  fun xs => .ok (t.call xs)
+
+def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : Except EncodeGap (TimerDef L m) :=
+  match m.timers with
+  | some t => .due <$> t.due.define L rfl rfl
+  | none => .none <$> Found.of L T (Ty.option (Ty.timer m.state))
 
 def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV T d e) :
     Enc (Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) :=
@@ -58,20 +88,34 @@ def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV T d e) :
     let F ← Found.of L T (Ty.option (Ty.timer m.state))
     pure (fun _ => pure (F.term (.ctor F.d 1 []), tt), tt)
 
-/-- The machine's handlers, each encoded once: what a step reads of their code. -/
-structure MachineCode (L : Layout) (m : MachineV T d e) where
-  react : Memo (ReactCode.of L m)
-  instances : Memo (m.instances.code L)
-  entry : Memo (m.entry.code L)
-  timer : Memo (m.timerCode L)
+/-- The machine's handlers, each defined once: what a step reads of their code. -/
+structure MachineCode (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) where
+  instances : Memo (m.instances.define L (instances_termCoded hd) rfl)
+  on : Memo (m.on.define L (on_termCoded m he) rfl)
+  entry : Memo (m.entry.define L rfl rfl)
+  timer : Memo (m.timerDefine L)
   invariants : Memo (RuleV.codes L m.invariants)
 
-def MachineCode.of (L : Layout) (m : MachineV T d e) : MachineCode L m :=
+def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
+    MachineCode L hd he m :=
   ⟨.of _, .of _, .of _, .of _, .of _⟩
 
+/-- The handlers a machine reacts to an event with: its kept `instances`, `on` and `entry`. -/
+def MachineCode.react {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
+    (mc : MachineCode L hd he m) : Except EncodeGap (ReactCode L m × Term .bool) := do
+  let i ← mc.instances.1
+  let o ← mc.on.1
+  let x ← mc.entry.1
+  pure (⟨i, o, x⟩, andT i.fits (andT o.fits x.fits))
+
+theorem MachineCode.react_eq {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
+    (mc : MachineCode L hd he m) : mc.react = ReactCode.of L hd he m := by
+  rw [MachineCode.react, mc.instances.2, mc.on.2, mc.entry.2]; rfl
+
 /-- The gap of each of the machine's handlers whose body has no terms. -/
-def MachineCode.failures {L : Layout} {m : MachineV T d e} (mc : MachineCode L m) : List EncodeGap :=
-  gapOf mc.react.1 ++ gapOf mc.timer.1 ++ gapOf mc.invariants.1
+def MachineCode.failures {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
+    (mc : MachineCode L hd he m) : List EncodeGap :=
+  gapOf mc.instances.1 ++ gapOf mc.on.1 ++ gapOf mc.entry.1 ++ gapOf mc.timer.1 ++ gapOf mc.invariants.1
 
 end
 
@@ -87,9 +131,12 @@ structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where
   keyTuple : Found L (.tuple [m.key])
   requests : FoundColl L T (.list (.dsl .request [e])) [.dsl .request [e]]
   key : m.key.termCoded = true
-  code : MachineCode L m
+  data : d.termCoded = true
+  event : e.termCoded = true
+  code : MachineCode L data event m
 
-def MachineEnv.of (L : Layout) {d e : Ty} (m : MachineV T d e) (hk : m.key.termCoded = true) :
+def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
+    (hk : m.key.termCoded = true) :
     Except EncodeGap (MachineEnv L m) := do
   let table ← FoundColl.of L T m.table [m.key, m.state]
   let next ← Found.of L T (Ty.next m.state)
@@ -101,8 +148,8 @@ def MachineEnv.of (L : Layout) {d e : Ty} (m : MachineV T d e) (hk : m.key.termC
   let keyTuple ← Found.of L T (.tuple [m.key])
   let requests ← FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]
   if hslots : instances.n ≤ table.n then
-    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk,
-      MachineCode.of L m⟩
+    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk, hd, he,
+      MachineCode.of L hd he m⟩
   else .error (.layout (.instanceSlots m.table))
 
 section
@@ -156,12 +203,12 @@ def reactAt (m : MachineV T d e) (hk : m.key.termCoded = true) (rc : ReactCode L
     let found := anyT (hits.map fun (g, h, _) => .and g h)
     let old := Term.pickT dflt hits
     let octx ← instContextT L m key old data now
-    let (o, c1) ← rc.on (octx, evc, ())
+    let (o, c1) := rc.on.call (octx, evc, ())
     let ot := N.view o
     let st := Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init
     let nctx ← instContextT L m key st data now
     let entered := Term.or (.not found) (.is N.d 1 ot)
-    let (x, c2) ← rc.entry (nctx, ())
+    let (x, c2) := rc.entry.call (nctx, ())
     pure ((⟨first, key, st⟩, Term.share (.ite entered x nilT)),
       Term.ite f (andT (.ite found c1 tt) (.ite entered c2 tt)) tt)
 
@@ -184,7 +231,7 @@ def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : Machine
   let (nilT, _) ← listOf L T (.dsl .request [e]) []
   let dcd := Code.ofSorted d data hd
   let evc := Code.ofSorted e ev he
-  let (bag, c0) ← rc.instances (dcd, ())
+  let (bag, c0) := rc.instances.call (dcd, ())
   let SB := slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl
   let init ← need (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))

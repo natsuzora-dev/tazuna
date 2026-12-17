@@ -209,9 +209,12 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
   rotate_left
   · have hm := (h.machines _ (PerMachine.mem_toSigma _ hx)).2
     simp only [MachineCode.failures, List.mem_append] at hr
-    rcases hr with (hr | hr) | hr
-    · exact gapOf_sound (Memo.subst x.2.code.react (reactCode_sound hm)) r hr
-    · exact gapOf_sound (Memo.subst x.2.code.timer hm.timer) r hr
+    have hg := (h.machines _ (PerMachine.mem_toSigma _ hx)).1
+    rcases hr with (((hr | hr) | hr) | hr) | hr
+    · exact gapOf_sound (Memo.subst x.2.code.instances (hm.instances_def hg)) r hr
+    · exact gapOf_sound (Memo.subst x.2.code.on (hm.on_def hg)) r hr
+    · exact gapOf_sound (Memo.subst x.2.code.entry (hm.entry_def hg)) r hr
+    · exact gapOf_sound (Memo.subst x.2.code.timer (hm.timer_def hg)) r hr
     · exact gapOf_sound (Memo.subst x.2.code.invariants hm.invariants) r hr
   · have hk := PerItem.mem_toSigma _ x hx
     have ho := h.owns x.1 hk

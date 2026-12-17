@@ -36,6 +36,11 @@ theorem sound_bind {x : Except EncodeGap α} {f : α → Except EncodeGap β} (h
   | error r => exact hx
   | ok a => exact hf a hx
 
+theorem sound_map {x : Except EncodeGap α} {f : α → β} (hx : Sound tb p x) : Sound tb (fun _ => True) (f <$> x) := by
+  cases x with
+  | error r => exact hx
+  | ok a => trivial
+
 theorem sound_bind_ok {x : Except EncodeGap α} {f : α → Except EncodeGap β} {a : α} (hx : x = .ok a) (hf : Sound tb q (f a)) :
     Sound tb q (x >>= f) := by
   subst hx; exact hf

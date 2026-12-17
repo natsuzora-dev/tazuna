@@ -29,15 +29,15 @@ def inTableAt (m : MachineV T d e) (hk : m.key.termCoded = true) (So : List (Ins
 def shapeT (hd : d.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) :
     Except EncodeGap (Term .bool) := do
   let hk := me.key
-  let (ic, c1) ← me.code.instances.1
-  let (bag, c0) ← ic (Code.ofSorted d data hd, ())
+  let ic ← me.code.instances.1
+  let (bag, c0) := ic.call (Code.ofSorted d data hd, ())
   let (_, nb, dtb) ← collD L T (.bag m.key) [m.key]
   let SB := slotsOf (L.dtOf (.bag m.key)) dtb nb [L.sort m.key] bag
   let (_, n, dt) ← collD L T m.table [m.key, m.state]
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) dt n tbl
   let inBag ← So.mapM (inBagAt L m hk SB)
   let inTable ← SB.mapM (inTableAt L m hk So)
-  pure (.ite (andT c1 c0) (allT (inBag ++ inTable)) tt)
+  pure (.ite (andT ic.fits c0) (allT (inBag ++ inTable)) tt)
 
 def shapesT (hd : d.termCoded = true) :
     (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms → Term (L.sort d) →
@@ -166,9 +166,13 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat :
     Holds M c := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   have hkd := m.key_isStructureFree
-  obtain ⟨⟨ic, c1⟩, g1, henc⟩ := bind_ok.1 henc
+  obtain ⟨ic, g1, henc⟩ := bind_ok.1 henc
   rw [me.code.instances.2] at g1
-  obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
+  replace g1 := Closure.define_code _ g1
+  dsimp only at henc
+  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
+  obtain ⟨bag, c0⟩ := bc
+  have h6 : ic.code (Code.ofSorted d data hdT, ()) = .ok (bag, c0) := congrArg Except.ok hb
   obtain ⟨⟨db, nb, dtb⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨dx, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨inBag, h9, henc⟩ := bind_ok.1 henc
@@ -252,9 +256,7 @@ theorem shapeT_sound (hL : SortedLayout L T) {m : MachineV T d e} (h : MachineGo
   have hkey := avail_of_got h.key
   unfold shapeT
   rw [me.code.instances.2]
-  refine sound_bind hc.instances fun ⟨ic, c1⟩ hin => ?_
-  refine sound_bind (apply_sound hin ⟨ofSorted_ok (P := P) (ds := ds) (H := H) h.data, trivial⟩ (avail_of_got h.bag))
-    fun _ _ => ?_
+  refine sound_bind (MachineCodes.instances_def h hc) fun _ _ => ?_
   refine sound_bind (collD_sound hL (avail_of_got h.bag) fun g => ⟨(Layout.HasWith_bag.1 g).2.2, (Layout.HasWith_bag.1 g).2.1⟩) fun _ _ => ?_
   refine sound_bind (collD_table_sound hL h) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun sl _ => ?_) fun _ _ => sound_bind (sound_mapM _ fun sl _ => ?_) fun _ _ => trivial

@@ -40,11 +40,12 @@ def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except Encod
   | _, _, _, none, _ => .error (lacks T (.dsl .request [v.event]))
   | _, _, _, _, none => .error (lacks lf.table (pendingEntry T))
 
-def machineEnvs (L : Layout) {d e : Ty} : (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
+def machineEnvs (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) :
+    (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
     Except EncodeGap (PerMachine (MachineEnv L) ms)
   | [], _ => pure .nil
   | m :: ms, hk => do
-    pure (.cons (← MachineEnv.of L m (hk m (by simp))) (← machineEnvs L ms fun m' h => hk m' (by simp [h])))
+    pure (.cons (← MachineEnv.of L hd he m (hk m (by simp))) (← machineEnvs L hd he ms fun m' h => hk m' (by simp [h])))
 
 def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite T Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
@@ -159,7 +160,7 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except EncodeGap (ServiceEnv L P v lf) := do
   let s ← StepEnv.of L lf
-  let ms ← machineEnvs L v.machines tys.keys
+  let ms ← machineEnvs L tys.data tys.event v.machines tys.keys
   let es ← FoundColl.of L T (.list v.event) [v.event]
   let cs ← Found.all L T (fun x => Ty.commandContext v.data v.caller x.payload) v.commands
   let afs ← Found.all L T (fun x => Ty.after v.data v.caller x.payload) v.commands
