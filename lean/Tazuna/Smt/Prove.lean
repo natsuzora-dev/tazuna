@@ -293,7 +293,7 @@ structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
 def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L lf)
     (inp : SymInput L v lf senv.nT) : Except EncodeGap (StepAsk L v lf inp.stepKind) := do
   let S : SymState L v := SymState.vars (L := L) 0
-  let t ← encodeStepWith L P v senv parts S inp
+  let t := encodeStepWith L P v senv parts S inp
   let ctx := stateContext lf coded
   let iwf := inp.wfT senv.inputs
   let shape := shapesT L senv.tys.data v.machines senv.machines S.machines S.data
@@ -332,7 +332,7 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
 
 structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) : Prop where
-  step : encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok a.t
+  step : encodeStep L P v senv (SymState.vars (L := L) 0) inp = a.t
   tys : a.base.tys = stateTys v ++ inp.tys
   dts : L.datatypes? lf.table = some a.base.datatypes
   vars : a.base.tys.mapM L.sort? = some a.base.vars
@@ -353,7 +353,6 @@ structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : L
 theorem stepAsk_ok {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v lf senv coded inp a := by
   simp only [stepAsk, stepAskWith] at ha
-  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   generalize hrules : encodeInvariants _ _ _ _ = ri at ha
   obtain ⟨rules, ci⟩ := ri
   dsimp only at ha
@@ -362,7 +361,7 @@ theorem stepAsk_ok {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepK
   dsimp only at ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
-  exact ⟨ht, rfl, senv.hdatatypes, mapM_need hvars, ⟨_, inp.wf_eq senv.inputs, rfl⟩,
+  exact ⟨rfl, rfl, senv.hdatatypes, mapM_need hvars, ⟨_, inp.wf_eq senv.inputs, rfl⟩,
     ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
 
 end

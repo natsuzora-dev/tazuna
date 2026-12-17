@@ -643,7 +643,7 @@ theorem unrollRun_last [Runnable v] {M : SolverModel} {hc : v.caller.isStructure
 
 theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L lf.table)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
+    (hB : unrollBase L P v senv fs = .ok B)
     (hun : ∀ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L lf.table B.tys[n] (M.vars n)) → LayoutSorted L lf.table B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
@@ -651,7 +651,7 @@ theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   intro hhit
-  obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hL hB hnr hpk (runFits_of _ _ _ _ _ _ hin has)
+  obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hL hB hpk (runFits_of _ _ _ _ _ _ hin has)
   obtain ⟨a, ha, hna⟩ := hun M hM hsel
   refine hna (((B.holds_withGoal _).2 ⟨hA, ?_⟩) a ha)
   obtain ⟨st, hlast, ⟨k, hk, hdec, hrel⟩, hno, -⟩ := unrollRun_last x ys _ _ hrun

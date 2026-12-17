@@ -122,19 +122,14 @@ theorem unrollOne_next (S : SymState L v) (shown : List (Term .bool × Term (L.s
 
 theorem unrollKind_ok {goal : StepGoal L v lf senv.nT} {S : SymState L v} {shown : List (Term .bool × Term (L.sort .id))} {sel : Term .int}
     {inp : SymInput L v lf senv.nT} {x : KindPart L v lf senv.nT}
-    (h : unrollKind L P v senv goal S shown sel inp = .ok x) :
-    ∃ t, encodeStep L P v senv S inp = .ok t ∧
+    (h : unrollKind L P v senv goal S shown sel inp = x) :
+    ∃ t, encodeStep L P v senv S inp = t ∧
       x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
         .or (.not (selectsT sel ⟨inp, t⟩))
           (andT (inp.wfT senv.inputs) (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
             (andT (goal S inp t.out) (andT (inp.validT L senv.inputs S.fresh) (inp.knownT L shown)))))))),
-        (t.out.after S inp).2⟩ := by
-  unfold unrollKind at h
-  split at h
-  · rename_i t he
-    cases h
-    exact ⟨t, he, rfl⟩
-  · cases h
+        (t.out.after S inp).2⟩ :=
+  ⟨_, rfl, h.symm⟩
 
 end
 

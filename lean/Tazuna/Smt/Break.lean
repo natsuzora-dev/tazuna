@@ -51,8 +51,7 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 def BreakLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
-    extendBase L P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
-    (breakAfter L P v senv B k g).gaps = [] ∧
+    extendBase L P v senv Bj (ps.dropLast.map some) = .ok B ∧
     (Unsat L lf.table (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
       (breakGoal Bj B (breakAfter L P v senv B k g).asserts).isFalse = true)
 
@@ -79,7 +78,7 @@ theorem unrollBase_tys_succ {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {f
     (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
-  obtain ⟨-, -, ht0, -, -, hs0, -⟩ := initBase_ok L P v senv
+  obtain ⟨-, -, ht0, -, -, hs0⟩ := initBase_ok L P v senv
   generalize initBase L P v senv = B0 at *
   simp only [extendBase, ht0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hB hBd
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
@@ -110,7 +109,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
   intro ps hcov
   induction hcov with
   | @leaf ps hp hl =>
-    obtain ⟨k, Bj, Bd, B, hk, hBj, hBd, hB, hnr, hnr', hun⟩ := hl
+    obtain ⟨k, Bj, Bd, B, hk, hBj, hBd, hB, hun⟩ := hl
     intro hx
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hp1 : 1 ≤ ps.length := List.length_pos_iff.2 hne
@@ -137,16 +136,16 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     have htys := unrollBase_tys_succ senv hBc (by rw [hflen, hlen]; exact hBd) (.breaks g)
       B.last (B.steps.flatMap (·.shows)) (some k)
     simp only [unrollBase] at hBc
-    obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv
-    generalize initBase L P v senv = B0 at hS0 ht0 hv0 ha0 hs0 hr0 hBc
-    simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hBc
+    obtain ⟨hS0, -, ht0, hv0, ha0, hs0⟩ := initBase_ok L P v senv
+    generalize initBase L P v senv = B0 at hS0 ht0 hv0 ha0 hs0 hBc
+    simp only [extendBase, ht0, hv0, ha0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hBc
     rcases hr : unrollSteps L P v senv B0.last [] 0 0 (List.replicate (d - ps.length) none ++ ps.dropLast.map some) with
-      ⟨tys, asserts, steps, gaps, last⟩
+      ⟨tys, asserts, steps, last⟩
     rw [hr] at hBc
     obtain ⟨vars, hvars, hBc⟩ := bind_ok.1 hBc
     cases pure_ok.1 hBc
-    simp only [breakAfter] at hnr' hun
-    dsimp only at htys hnr hnr' hun
+    simp only [breakAfter] at hun
+    dsimp only at htys hun
     have hc := chk.callerStructureFree
     let M := coverModel L lf.table (runVals L v lf hc senv.nT 0 0 ys ++
       stepVals L v lf hc senv.nT ys.length tys.length x)
@@ -164,21 +163,21 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     have hsrt : ∀ t ∈ tys, (L.sort? t).isSome = true := fun t ht => hsrtBd t (by rw [htys]; exact List.mem_append_left _ ht)
     have hfits : RunFits L P v hc [] (Step.State.init v) ys := runFits_shown L P v hc [] _ ys hinYs hshYs hno
     have hcov := unrollSteps_covers (M := M) chk senv hL ys _ hpk B0.last [] 0 0 (init_rel hS0)
-      Step.init_inv (fun _ => rfl) IdsExact.nil (by rw [hr]; exact hsrt) (by rw [hr]; exact hnr) hfits fun q h => by
+      Step.init_inv (fun _ => rfl) IdsExact.nil (by rw [hr]; exact hsrt) hfits fun q h => by
         rw [Nat.zero_add]
         exact coverModel_vars (by rw [List.getElem?_append_left h]; exact List.getElem?_eq_getElem h)
     rw [hr] at hcov
     dsimp only at hcov
     obtain ⟨hA, -, hRend, hsEnd⟩ := hcov
     rw [List.nil_append] at hsEnd
-    rw [hsl] at hnr' hun
+    rw [hsl] at hun
     have hsrtB : ∀ t ∈ (unrollOne L P v senv (.breaks g) last
         (steps.flatMap (·.shows)) ys.length tys.length (some k)).tys, (L.sort? t).isSome = true := by
       intro t ht
       exact hsrtBd t (by rw [htys]; exact List.mem_append_right _ ht)
     have hbrk := unrollOne_covers chk senv hL (.breaks g) last
       (steps.flatMap (·.shows)) ys.length tys.length (some k) hRend (run_inv chk.sites chk.reach _ Step.init_inv ys)
-      (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd (by exact hsrtB) (by exact hnr') hinX.1 hinX.2.1 hinX.2.2 hshX
+      (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd (by exact hsrtB) hinX.1 hinX.2.1 hinX.2.2 hshX
       (fun _ => by rw [hf]; intro h; cases h) (fun _ _ hdec _ hrel => breakT_holds (command?_of_decode hdec) hrel hf hg)
       (by simp [hsplit.2]) fun q h => coverModel_vars (by
         rw [List.getElem?_append_right (by omega), show tys.length + q - (runVals L v lf hc senv.nT 0 0 ys).length = q
@@ -204,7 +203,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     have hS : LayoutSorted L lf.table Bd.tys M :=
       layoutSorted_coverModel (forall2_imp_mem (fun t ht w _ h => lf.inTypeSort_push (hwi t ht) h.2) hsorted)
         (fun t ht => lf.isStructureFree_push (hwi t ht) (hStructureFree t ht))
-    have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
+    have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by
       rw [breakGoal, holds_andT, holds_allT, holds_allT]
@@ -218,7 +217,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     rcases hun with hun | hfal
     · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk, cubePrefix])
         (unrollBase_dts L P v senv hBd) (unrollBase_vars L P v senv hBd) M hM hS
-      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
+      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       intro a ha

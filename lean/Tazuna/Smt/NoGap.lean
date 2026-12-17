@@ -65,11 +65,6 @@ theorem sound_mono {x : Except EncodeGap α} {p' : α → Prop} (hx : Sound tb p
   | error r => exact hx
   | ok a => exact h a hx
 
-theorem sound_self {x : Except EncodeGap α} (hx : Sound tb p x) : Sound tb (fun a => p a ∧ x = .ok a) x := by
-  cases x with
-  | error r => exact hx
-  | ok a => exact ⟨hx, rfl⟩
-
 theorem sound_placed {x : Except EncodeGap α} {pl : SpecPlace} (hx : Sound tb p x) : Sound tb p (placed pl x) := by
   cases x with
   | ok a => exact hx

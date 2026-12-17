@@ -431,9 +431,9 @@ theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
     rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
     · obtain ⟨a, ha, hun⟩ := hb inp hmem
-      obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
+      obtain ⟨hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
         r.case r.bounded r.inBounds (r.ask ha (hun.resolve_right id))
-      have E := (step_encode chk senv (decode_state r.state) r.inv r.input ht).2 hcodes hsites (r.case t ht)
+      have E := (step_encode chk senv (decode_state r.state) r.inv r.input rfl).2 hcodes hsites r.case
       have hW' := within_stepRel chk.embeddable (E.2.1 hcond) (within_front hW x)
       rcases (Step.step_front s x).2.2.2 with he | ⟨-, he⟩
       · rw [← he]; exact hW'

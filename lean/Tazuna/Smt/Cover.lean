@@ -379,25 +379,17 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
   {coded : StateCoded L lf}
   {S : SymState L v}
 
-theorem encodeStep_response_case {k : Fin lf.shapes.length} {j : Fin senv.nT} {toT : Term .int} {valT : Term (L.sort _)}
-    {t : EncodedStep L v lf (SymInput.response (v := v) (lf := lf) (slots := senv.nT) k j toT valT).stepKind}
-    (h : encodeStep L P v senv S (.response k j toT valT) = .ok t) :
-    t.out.case = Term.and (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).flag
+theorem encodeStep_response_case {k : Fin lf.shapes.length} {j : Fin senv.nT} {toT : Term .int} {valT : Term (L.sort _)} :
+    (encodeStep L P v senv S (.response k j toT valT)).out.case = Term.and (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).flag
       (.and (.eq (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).id toT)
-        (.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).entry))) := by
-  cases pure_ok.1 h
+        (.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).entry))) :=
   rfl
 
-theorem encodeStep_case_tt {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
-    (h : encodeStep L P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .response k j to w) :
-    t.out.case = tt := by
+theorem encodeStep_case_tt {inp : SymInput L v lf senv.nT} (ha : ∀ k j to w, inp ≠ .response k j to w) :
+    (encodeStep L P v senv S inp).out.case = tt := by
   cases inp with
   | response k j to w => exact absurd rfl (ha k j to w)
-  | _ =>
-    simp only [encodeStep, encodeStepWith] at h
-    repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)
-    cases pure_ok.1 h
-    rfl
+  | _ => rfl
 
 theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (caller payload) (f : Fault) :
     (step v s (.query i caller payload)).outcome ≠ .halted (.fault f) := by
@@ -527,7 +519,7 @@ def CoveredWith (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : Layou
       Sorted L lf.table (stateTys v ++ inp.tys ++ etys)[j] (M.vars j)) ∧
     LayoutSorted L lf.table (stateTys v ++ inp.tys ++ etys) M ∧
     (SymState.vars (L := L) 0).decode M L lf = some s ∧ inp.decode M L hc = some x ∧
-    (∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) ∧
+    (Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) ∧
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
 
 abbrev Covered (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
@@ -589,7 +581,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
     obtain ⟨w, hw, rfl⟩ := map_some.1 h
     refine .inl ⟨.command i (.var (stateWidth v)) (.var (stateWidth v + 1)),
       by simp [mem_stepInputs], fun _ => rfl, ⟨_, _, rfl⟩, hc, M, hinS _ (by simp [mem_stepInputs]) ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩,
-        hinT _ (by simp [mem_stepInputs]) ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩, hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
+        hinT _ (by simp [mem_stepInputs]) ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩, hS, ?_, by rw [encodeStep_case_tt (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     have h1 := hin 1 (by simp)
@@ -605,7 +597,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
     refine .inl ⟨.event i (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
       hinS _ (by simp [mem_stepInputs]) ⟨sorted_of_embed hw, trivial⟩,
         hinT _ (by simp [mem_stepInputs]) ⟨embedV_inTypeSort hw, trivial⟩, hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
+      by rw [encodeStep_case_tt (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
@@ -616,7 +608,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
     refine .inl ⟨.clock (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
       hinS _ (by simp [mem_stepInputs]) ⟨Sorted_int _, trivial⟩,
         hinT _ (by simp [mem_stepInputs]) ⟨inTypeSort_int (Sorted_int _), trivial⟩, hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
+      by rw [encodeStep_case_tt (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
@@ -638,7 +630,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
       ⟨_, rfl, rfl⟩, hc, M,
       hinS _ hmem ⟨sorted_of_embed hw, trivial⟩,
         hinT _ hmem ⟨embedV_inTypeSort hw, trivial⟩, hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
+      by rw [encodeStep_case_tt (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
@@ -717,7 +709,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
             by simp [mem_stepInputs], fun h => by simp [SymInput.atFirst, hj0 h], ⟨_, _, fx, rfl, hf⟩, hc, M,
             hinS _ (by simp [mem_stepInputs]) ⟨Sorted_int _, sorted_of_embed hw, trivial⟩,
         hinT _ (by simp [mem_stepInputs]) ⟨inTypeSort_int (Sorted_int _), embedV_inTypeSort hw, trivial⟩, hS, ?_,
-            fun t ht => by rw [encodeStep_response_case ht]; exact hhit,
+            by rw [encodeStep_response_case]; exact hhit,
             fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
           simp [SymInput.decode, Term.denote, decodeResponse, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
@@ -800,7 +792,7 @@ structure ReachedAt (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : L
   caller : v.caller.isStructureFree T = true
   state : (SymState.vars (L := L) 0).decode M L lf = some s
   input : inp.decode M L caller = some x
-  case : ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case
+  case : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case
   inv : Step.PendingInv P s
   supp : Step.StateBelowCounter s
   keys : Step.KeysOk s

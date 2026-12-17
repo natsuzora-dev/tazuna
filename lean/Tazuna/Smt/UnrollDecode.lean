@@ -473,16 +473,12 @@ theorem unrollOne_at [Runnable v] (hL : SortedLayout L lf.table) (S : SymState L
       IdsExact (T := T) M L (unrollOne L P v senv .taken S shown i b f).step.shows ((step v s x).shownIds x) := by
   rcases hp : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
-  generalize hoks : ((inps.filter fun inp => f.all (· == inp.kind)).map fun inp => unrollKind L P v senv .taken S shown (.var b) inp).filterMap
-    Except.toOption = oks at hA hx ⊢
-  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L P v senv .taken S shown (.var b) inp = .ok y := fun y hy => by
+  generalize hoks : (inps.filter fun inp => f.all (· == inp.kind)).map (fun inp => unrollKind L P v senv .taken S shown (.var b) inp)
+    = oks at hA hx ⊢
+  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L P v senv .taken S shown (.var b) inp = y := fun y hy => by
     rw [← hoks] at hy
-    obtain ⟨r, hrm, hro⟩ := List.mem_filterMap.1 hy
-    obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
-    refine ⟨inp, (List.mem_filter.1 hi).1, ?_⟩
-    cases hu : unrollKind L P v senv .taken S shown (.var b) inp with
-    | error _ => simp [hu, Except.toOption] at hro
-    | ok x0 => simp only [hu, Except.toOption, Option.some.injEq] at hro; rw [hro]
+    obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hy
+    exact ⟨inp, (List.mem_filter.1 hi).1, rfl⟩
   have hpick : ∀ y ∈ oks, y.picks = selectsT (.var b) y.kind := fun y hy => by
     obtain ⟨inp, -, hu⟩ := hok y hy
     obtain ⟨t, -, rfl⟩ := unrollKind_ok senv hu

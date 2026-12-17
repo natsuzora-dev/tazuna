@@ -264,27 +264,6 @@ variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : Bounds
   {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)
 include hv
 
-omit hv in
-theorem unrollKind_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (sel : Term .int) (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT)
-    {x : SymInput (Layout.ofService lf bnd) v lf senv.nT × EncodeGap}
-    (h : unrollKind (Layout.ofService lf bnd) c.P v senv .taken S shown sel inp = .error x) : (x.2.isLayout = false ∧ x.2.within T.layoutSize = true) := by
-  unfold unrollKind at h
-  cases h1 : encodeStep (Layout.ofService lf bnd) c.P v senv S inp with
-  | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_sound senv S inp) h1
-  | ok t => simp only [h1] at h; cases h
-
-omit hv in
-theorem unrollOne_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
-    ∀ p ∈ (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).gaps, (p.2.isLayout = false ∧ p.2.within T.layoutSize = true) := by
-  intro p hp
-  simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
-  obtain ⟨r, ⟨inp, ⟨hinp, -⟩, rfl⟩, hr⟩ := hp
-  split at hr
-  · rename_i x hx; cases hr
-    obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
-    exact unrollKind_gap senv S shown _ _ hx
-  · cases hr
-
 theorem unrollOne_avail (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
     ∀ t ∈ (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).tys, Avail T.layoutSize (Layout.ofService lf bnd) T t := by
   intro t ht
@@ -294,35 +273,25 @@ theorem unrollOne_avail (S : SymState (Layout.ofService lf bnd) v) (shown : List
   · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
     exact (unrollKinds_avail v (c.checked v hv).wireKeysKeyable k hk b').spec t ht
 
-theorem unrollSteps_gap : (S : SymState (Layout.ofService lf bnd) v) → (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) → (i b : Nat) → (fs : List (Option (PickKind v))) →
-    (∀ p ∈ (unrollSteps (Layout.ofService lf bnd) c.P v senv S shown i b fs).gaps, (p.2.isLayout = false ∧ p.2.within T.layoutSize = true)) ∧
-      ∀ t ∈ (unrollSteps (Layout.ofService lf bnd) c.P v senv S shown i b fs).tys,
-        Avail T.layoutSize (Layout.ofService lf bnd) T t
-  | _, _, _, _, [] => ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+theorem unrollSteps_avail : (S : SymState (Layout.ofService lf bnd) v) → (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) → (i b : Nat) → (fs : List (Option (PickKind v))) →
+    ∀ t ∈ (unrollSteps (Layout.ofService lf bnd) c.P v senv S shown i b fs).tys, Avail T.layoutSize (Layout.ofService lf bnd) T t
+  | _, _, _, _, [] => fun _ h => (nomatch h)
   | S, shown, i, b, f :: fs => by
-    have ih := unrollSteps_gap (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).step.after
+    have ih := unrollSteps_avail (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).step.after
       (shown ++ (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).step.shows) (i + 1)
       (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).next fs
-    refine ⟨fun p hp => ?_, fun t ht => ?_⟩
-    · simp only [unrollSteps, List.mem_append] at hp
-      rcases hp with hp | hp
-      · exact unrollOne_gap senv S shown i b f p hp
-      · exact ih.1 p hp
-    · simp only [unrollSteps, List.mem_append] at ht
-      rcases ht with ht | ht
-      · exact unrollOne_avail hv senv S shown i b f t ht
-      · exact ih.2 t ht
+    intro t ht
+    simp only [unrollSteps, List.mem_append] at ht
+    rcases ht with ht | ht
+    · exact unrollOne_avail hv senv S shown i b f t ht
+    · exact ih t ht
 
 theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
-    Sound T.layoutSize (fun B => ∀ p ∈ B.gaps, (p.2.isLayout = false ∧ p.2.within T.layoutSize = true))
-      (unrollBase (Layout.ofService lf bnd) c.P v senv fs) := by
+    Sound T.layoutSize (fun _ => True) (unrollBase (Layout.ofService lf bnd) c.P v senv fs) := by
   unfold unrollBase extendBase
-  have hu := unrollSteps_gap hv senv (initBase _ c.P v senv).last ((initBase _ c.P v senv).steps.flatMap (·.shows))
+  have hu := unrollSteps_avail hv senv (initBase _ c.P v senv).last ((initBase _ c.P v senv).steps.flatMap (·.shows))
     (initBase _ c.P v senv).steps.length (initBase _ c.P v senv).tys.length fs
-  refine sound_bind (sound_mapM _ fun t ht => sound_mono (sound_sort? (hu.2 t ht)) fun _ _ => trivial) fun _ _ => ?_
-  intro p hp
-  rw [(initBase_ok _ c.P v senv).2.2.2.2.2.2, List.nil_append] at hp
-  exact hu.1 p hp
+  exact sound_bind (sound_mapM _ fun t ht => sound_mono (sound_sort? (hu t ht)) fun _ _ => trivial) fun _ _ => trivial
 end
 
 theorem stateTys_avail (v : ServiceV T) {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
@@ -352,7 +321,6 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT
   have chk := c.checked v hv
   have ha := stepInputs_avail (bnd := bnd) v chk.wireKeysKeyable inp hinp
   unfold stepAsk stepAskWith
-  refine sound_bind (sound_self (encodeStep_sound senv _ inp)) fun t _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by
     rcases List.mem_append.1 hty with hty | hty
     · exact stateTys_avail v (stepTys_within hv) ty hty

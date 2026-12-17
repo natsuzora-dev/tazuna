@@ -72,7 +72,7 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧
-      ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → t.out.Rel M L lf s x (step v s x) := by
+      (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.Rel M L lf s x (step v s x) := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -80,10 +80,8 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
   · cases hg
   obtain ⟨g', -, rfl⟩ := List.mem_map.1 hmem
   obtain ⟨hinv, hheld, -, hrel⟩ := ask_sound chk senv ha hM hS hx
-  refine ⟨hinv, hheld, fun t ht => ?_⟩
-  rw [(stepAsk_ok ha).step] at ht
-  cases ht
-  exact hrel
+  rw [(stepAsk_ok ha).step]
+  exact ⟨hinv, hheld, hrel⟩
 
 end
 

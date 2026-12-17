@@ -31,10 +31,10 @@ abbrev Depths {c : CheckedSpec T} (s : CheckedService c) (n : Nat) : Type := (j 
 section
 variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
 
-/-- The base of `d` steps, which encodes with no gap up to the scope's steps (`Encodes.runAt`). -/
+/-- The base of `d` steps, which encodes up to the scope's steps (`Encodes.runAt`). -/
 def depthBase (d : Nat) (hd : d ≤ s.b.maxSteps) : DepthBase s d :=
   let ⟨B, hB⟩ := okOf (unrollBase s.L c.P s.v s.senv (List.replicate d none))
-    (let ⟨B, hB, _⟩ := s.encodes.runAt hd; ⟨B, hB⟩)
+    (s.encodes.runAt hd)
   let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
   ⟨shared.1, hB, shared.2⟩
 
@@ -75,7 +75,7 @@ def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxSteps + 1
 def depthBases (rs : (j : Fin (s.b.maxSteps + 1)) → DepthRun s j) : DepthBases s.L c.P s.v s.senv := fun j =>
   if h : j < s.b.maxSteps + 1 then
     let r := rs ⟨j, h⟩
-    some ⟨r.base, r.eq, s.encodes.gaps_at (Nat.le_of_lt_succ h) r.eq⟩
+    some ⟨r.base, r.eq⟩
   else none
 
 end
@@ -172,7 +172,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       if ps.1.getLast?.any dead then none else
       let rj := rs ⟨d - ps.1.length, by omega⟩
       have henc := hcube _ rj.base ps rj.eq fun n hn =>
-        let ⟨B, hB, _⟩ := s.encodes.runAt (show d - ps.1.length + n ≤ s.b.maxSteps by omega); ⟨B, hB⟩
+        s.encodes.runAt (show d - ps.1.length + n ≤ s.b.maxSteps by omega)
       match h : cube rj.base ps.1 with
       | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
       | some (.ok C) => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)

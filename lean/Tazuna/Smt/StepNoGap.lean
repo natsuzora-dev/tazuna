@@ -344,12 +344,6 @@ theorem queryEnv_sound {q : QueryV T v.data v.caller} (hq : QueryOk tb L P ds H 
   unfold QueryEnv.of
   exact sound_bind (queryCode_sound hq) fun _ _ => sound_bind (sound_need_unencodable hc) fun _ _ => trivial
 
-theorem encodeStep_sound {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (S : SymState L v) (inp : SymInput L v lf senv.nT) :
-    Sound tb (fun _ => True) (encodeStep L P v senv S inp) := by
-  unfold encodeStep encodeStepWith
-  cases inp <;> trivial
-
 end
 
 section

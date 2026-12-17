@@ -85,8 +85,8 @@ theorem self_canon {s : Ir.UnresolvedSpec T} (h : ∀ R, ∀ v ∈ s.services, v
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Smt
 
-/-- A service's environment at the bounds `b`, built, with the encodings of `Encodes` that have no terms, but for some
-that repeat the gap of one of these (`gapsFast_covers`). -/
+/-- A service's environment at the bounds `b`, built, with the encodings of `Encodes` that have no terms
+(`gapsFast_eq`). -/
 structure ServiceAt.Built (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
     (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService lf b) where
   senv : ServiceEnv L c.P v lf
@@ -138,11 +138,6 @@ variable {c : CheckedSpec T} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : 
 abbrev ServiceAt.Built.allGaps (e : ServiceAt.Built c hv b lf L hL) : List (GapAt L v lf e.senv.nT × EncodeGap) :=
   Smt.gaps L c.P v e.senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv) lf) b.maxSteps
 
-theorem ServiceAt.Built.gaps_covers (e : ServiceAt.Built c hv b lf L hL) :
-    ∃ rest, e.allGaps = e.gaps ++ rest ∧ ∀ x ∈ rest, ∃ y ∈ e.gaps, y.2 = x.2 := by
-  rw [e.gaps_eq]
-  exact gapsFast_covers
-
 end
 
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
@@ -186,11 +181,7 @@ theorem ServiceAt.Built.allGaps_reported {c : CheckedSpec T} {v : ServiceV T} {h
   · unfold runGaps at hr
     split at hr
     · rename_i r he; rw [List.mem_singleton] at hr; subst hr; exact sound_error (unrollBase_ofService hv _ _) he
-    · rename_i B he
-      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hr
-      have h := unrollBase_ofService hv senv (List.replicate b.maxSteps none)
-      rw [he] at h
-      exact h q hq
+    · cases hr
 
 theorem EncodeGap.reported_within {tb : Nat} {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) :
     (r.reported h.1).within tb = true := by
@@ -216,8 +207,8 @@ theorem ServiceAt.Built.gaps_reported {c : CheckedSpec T} {v : ServiceV T} {hv :
     {b : BoundsV T Nat v.data} {lf : LayoutFacts v} {L : Layout} {hL : L = Layout.ofService lf b}
     (e : ServiceAt.Built c hv b lf L hL) : ∀ p ∈ e.gaps, p.2.isLayout = false ∧ p.2.within T.layoutSize = true := by
   intro p hp
-  obtain ⟨rest, he, -⟩ := e.gaps_covers
-  exact e.allGaps_reported p (he ▸ List.mem_append_left rest hp)
+  rw [e.gaps_eq, gapsFast_eq] at hp
+  exact e.allGaps_reported p hp
 
 /-- check's line for each gap of `gs`, gaps of the service `s`: the construct's kind and place, and the gap's text. -/
 def gapLinesOf (c : CheckedSpec T) (model : String) {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
@@ -369,7 +360,7 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
           built.attach.zipIdx.map fun (⟨⟨⟨v, hv⟩, s⟩, hx⟩, place) =>
             let e := s.passed (List.all_eq_true.1 hg _ hx)
             ⟨v, place, hv, bounds v hv, s.lf, s.L, s.L_eq, e.1.senv,
-              encodes_of_gaps _ _ _ _ _ _ (gapsFast_nil (e.1.gaps_eq ▸ e.2)),
+              encodes_of_gaps _ _ _ _ _ _ (gapsFast_eq ▸ e.1.gaps_eq ▸ e.2),
               List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
       else
         throw (built.filterMap fun ⟨⟨v, hv⟩, s⟩ =>

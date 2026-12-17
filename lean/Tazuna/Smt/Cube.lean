@@ -46,7 +46,7 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
 def _root_.Tazuna.Smt.UnrollPart.append {n : Nat} (r r' : UnrollPart L v lf n) : UnrollPart L v lf n :=
-  ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
+  ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r'.last⟩
 
 theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term .bool × Term (L.sort .id))) →
     (i b : Nat) → unrollSteps L P v senv S shown i b (fs1 ++ fs2) =
@@ -57,7 +57,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
   | [], fs2, S, shown, i, b => by simp [unrollSteps, UnrollPart.append]
   | f :: fs1, fs2, S, shown, i, b => by
     have hn := unrollOne_next (P := P) senv S shown i b f
-    rcases h1 : unrollOne L P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
+    rcases h1 : unrollOne L P v senv .taken S shown i b f with ⟨tys, asserts, st, b'⟩
     rw [h1] at hn
     simp only at hn
     subst hn
@@ -80,9 +80,9 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
     (hB : unrollBase L P v senv fs1 = .ok B) (hB' : extendBase L P v senv B fs2 = .ok B') :
     unrollBase L P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
+  obtain ⟨-, -, ht, hv, ha, hs⟩ := initBase_ok L P v senv
   generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hB hB' ⊢
+  simp only [extendBase, ht, hv, ha, hs, List.flatMap_nil, List.length_nil, List.nil_append] at hB hB' ⊢
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   obtain ⟨vars', hvars', hB'⟩ := bind_ok.1 hB'
@@ -97,9 +97,9 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) :
     ∃ B, extendBase L P v senv Bj fs = .ok B := by
   simp only [unrollBase] at hj hd
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
+  obtain ⟨-, -, ht, hv, ha, hs⟩ := initBase_ok L P v senv
   generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd
+  simp only [extendBase, ht, hv, ha, hs, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd
   obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
   cases pure_ok.1 hj
   obtain ⟨varsd, hvarsd, -⟩ := bind_ok.1 hd
@@ -109,56 +109,6 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
   simp only [extendBase, List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hvs ⊢
   rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
   exact ⟨_, rfl⟩
-
-theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : UnrollBase L v lf senv.nT}
-    (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
-    (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) (hg : Bd.gaps = [])
-    (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] := by
-  simp only [unrollBase] at hj hd
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd hB
-  obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
-  cases pure_ok.1 hj
-  obtain ⟨varsd, -, hd⟩ := bind_ok.1 hd
-  cases pure_ok.1 hd
-  obtain ⟨varsB, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  simp only [← List.replicate_append_replicate, unrollSteps_append, UnrollPart.append, List.append_eq_nil_iff,
-    List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hg ⊢
-  exact ⟨hg.1, unrollSteps_like fs _ _ _
-    ((unrollSteps L P v senv B0.last [] 0 0 (List.replicate j none)).steps.flatMap (·.shows)) _ _ hg.2⟩
-
-theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs = .ok B) : B.steps.length = fs.length := by
-  simp only [unrollBase] at hB
-  obtain ⟨-, -, -, -, -, hs, -⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at *
-  simp only [extendBase] at hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  simp [hs, unrollSteps_length]
-
-theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v lf senv.nT}
-    (hd : unrollBase L P v senv (fs ++ [none]) = .ok Bd) (hg : Bd.gaps = []) :
-    ∃ Bm, unrollBase L P v senv fs = .ok Bm ∧ Bm.gaps = [] ∧
-      (unrollOne L P v senv .taken Bm.last (Bm.steps.flatMap (·.shows)) Bm.steps.length Bm.tys.length none).gaps = [] := by
-  simp only [unrollBase] at hd ⊢
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hd ⊢
-  obtain ⟨vars, hvars, hd⟩ := bind_ok.1 hd
-  cases pure_ok.1 hd
-  rw [unrollSteps_append, UnrollPart.append, List.mapM_append] at hvars
-  simp only [unrollSteps_append, UnrollPart.append, List.append_eq_nil_iff] at hg
-  generalize e : (unrollSteps L P v senv B0.last [] 0 0 fs).tys.mapM (fun ty => need (lacks T ty) (L.sort? ty)) = r at hvars
-  cases r with
-  | error _ => cases hvars
-  | ok vs =>
-    refine ⟨_, rfl, hg.1, ?_⟩
-    have h2 := hg.2
-    simp only [unrollSteps, List.append_eq_nil_iff, List.nil_append, Nat.zero_add] at h2
-    simpa [unrollSteps_length] using h2.1
 
 end
 
@@ -230,11 +180,11 @@ inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (
 def ReachLeaf (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
-    extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
+    extendBase L P v senv Bj (ps.map some) = .ok B ∧
     (Unsat L lf.table (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
       (cubeGoal Bj B (searchGoal L g B.steps)).isFalse = true)) ∨
   ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
+    extendBase L P v senv Bj (ps.map some) = .ok B ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P g k.1 = false
 
 abbrev CubesCover (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
@@ -272,18 +222,18 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
   intro ps hcov
   induction hcov with
   | @leaf ps hp hl =>
-    rcases hl with ⟨Bj, Bd, B, hBj, hBd, hB, hnr, hno⟩ | ⟨Bj, B, hBj, hB, hnr, hrule⟩
+    rcases hl with ⟨Bj, Bd, B, hBj, hBd, hB, hno⟩ | ⟨Bj, B, hBj, hB, hrule⟩
     case inr =>
       intro hx hhit
       have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
-      obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc hnr (picksFit_cube hxl hx)
+      obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc (picksFit_cube hxl hx)
         (runFits_of _ _ _ _ _ _ hin has)
       obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
       have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
       exact mayShow_sound (hrule st hlast k hmem) hdec (run_inv chk.sites chk.reach _ Step.init_inv ys) hhit
     intro hx
     have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
-    refine searchGoal_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
+    refine searchGoal_unreached chk senv hL hBc (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
     have htys : Bd.tys = B.tys := unrollBase_tys hBd hBc (by simp [cubeFilters, hp])
     have hBa : B.asserts = Bj.asserts ++ B.asserts.drop Bj.asserts.length := by
       simp only [extendBase] at hB
