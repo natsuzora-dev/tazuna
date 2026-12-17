@@ -61,7 +61,7 @@ section
 variable (L : Layout) {P : List (AnySite T)}
 
 def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf) (nR : Nat)
-    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
+    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v lf)) := do
   match senv.owns key hk with
   | ⟨.command x hx Γ site htys, _, code, resp⟩ =>
@@ -87,7 +87,7 @@ def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun 
 
 def encodeOwnStep (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v)
     (senv : ServiceEnv L P v lf) (K : RequestKeys L v.event)
-    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
+    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut L v lf)) := do
   let nR := K.externals.length
   let req := Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req)
@@ -168,7 +168,7 @@ theorem fault_query {lf : LayoutFacts v} (name : String) (o : OwnQueryOut L v lf
 theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (a : Step.Acc v)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L P v lf)
     {data : Term (L.sort v.data)} {now : Term .int} {fresh n q : Term .int} {req : Term (.dt senv.dE)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
@@ -506,7 +506,7 @@ theorem filter_tests {α : Type} {y : Term .bool × α} : (ks : List (Bool × Te
 theorem ownStep_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (a : Step.Acc v)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L P v lf)
     {data : Term (L.sort v.data)} {now : Term .int} {fresh n q : Term .int} {req : Term (L.sort (.dsl .request [v.event]))} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}

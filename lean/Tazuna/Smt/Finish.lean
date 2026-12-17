@@ -92,7 +92,7 @@ section
 variable (L : Layout) {P : List (AnySite T)}
 
 def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (inv : RulesCode L v.data)
+    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (inv : RulesCode L v.data)
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable T))) (o : EventsOut L v lf) : Except EncodeGap (Encoded (FinishOut L v lf)) := do
   let ⟨so, cs⟩ ← encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns
     ⟨.bool false, o, fresh⟩
@@ -161,7 +161,7 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
       w.state a2.state = true
 
 theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
     (hca : Holds M ca)
     {hdT : v.data.termCoded = true} {inv : RulesCode L v.data} {ci0 : Term .bool} (hinvc : RuleV.codes L hdT v.invariants = .ok (inv, ci0))
     (hci0 : Holds M ci0)

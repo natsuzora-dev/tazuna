@@ -72,7 +72,7 @@ theorem DeadlineCode.eq_of {L : Layout} {d e : Ty} {hd : d.termCoded = true} {he
 /-- The service's handlers outside its machines, each encoded once from its closure, or the gap its body has: a
 question reads their codes here, so a service's question set encodes each handler once. -/
 structure HandlerCodes (L : Layout) (v : ServiceV T) (tys : TermTys v) where
-  service : Memo (ServiceCode.of L v tys.data)
+  service : Memo (ServiceCode.of L v tys.data tys.event)
   commands : PerItem (fun x => Σ' h : x.payload.termCoded = true, Memo (CommandEnv.of L v x h)) v.commands
   queries : PerItem (fun q => Σ' h : q.payload.termCoded = true ∧ q.result.termCoded = true, Memo (QueryEnv.of L q h)) v.queries
   ownCommands : PerItem (fun x => Σ' h : x.payload.termCoded = true, Memo (CommandCode.of L x h)) v.ownCommands

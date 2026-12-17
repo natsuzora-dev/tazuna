@@ -150,7 +150,7 @@ variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 theorem encodeStepWith_service {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {parts : StepParts L v lf} {S : SymState L v}
     {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
-    (h : encodeStepWith L P v senv parts S inp = .ok t) : ServiceCode.of L v senv.tys.data = .ok t.service := by
+    (h : encodeStepWith L P v senv parts S inp = .ok t) : ServiceCode.of L v senv.tys.data senv.tys.event = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   rw [senv.code.service.2] at hfin
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin

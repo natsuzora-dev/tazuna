@@ -281,7 +281,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let lf ← lfOf writeSvc
   let L := svcLayout lf slots [] [(.list .int, slots)]
   let S := SymState.vars (L := L) (v := writeSvc) 0
-  let (apply, ca) ← enc (writeSvc.apply.code L)
+  let apply ← enc (writeSvc.apply.define L rfl rfl)
   let (_, nl, dlt) ← enc (collD L lf.table (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down lf)
   let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
@@ -289,7 +289,7 @@ def eventsScript (slots : Nat) : Except String Script := do
     S.data S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L lf S.pending o.news)
   let some wfl := atomsT L .wf lf.table (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
-  overState L lf [.list .int] [wfl, ca, c, cp]
+  overState L lf [.list .int] [wfl, apply.fits, c, cp]
 
 def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
@@ -335,7 +335,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout lf slots (siteTys responseFive)
   let S := SymState.vars (L := L) (v := ownSvc) 0
   let (cc, cx) ← enc (CommandCode.of L twiceOwnC rfl)
-  let (apply, ca) ← enc (ownSvc.apply.code L)
+  let apply ← enc (ownSvc.apply.define L rfl rfl)
   let senv ← enc (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down lf)
   let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L lf.table Ty.nil)
@@ -344,7 +344,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let (_, cond) ← enc (encodeOwnCommand L ownSvc lf senv twiceOwnC
     (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R d (five, ()) apply
     S.data S.now S.fresh S.nextId (.int 0) (.var (stateWidth ownSvc)) S.machines)
-  overState L lf [.int] [cx, ca, cond]
+  overState L lf [.int] [cx, apply.fits, cond]
 
 def nextResolveE : E (.fn [Ty.ownQueryContext dataT .int] .int) :=
   .lam (.bin .add (.field (ft := .int) "payload" 1 (by simp) (.var .here) default) (.int 1) default)
@@ -372,19 +372,19 @@ def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Ter
   let lf ← lfOf dispSvc
   let L := dispLayoutOf lf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
-  let (apply, ca) ← enc (dispSvc.apply.code L)
+  let apply ← enc (dispSvc.apply.define L rfl rfl)
   let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let req : Term (L.sort (.dsl .request [dispSvc.event])) := .var (stateWidth dispSvc)
   let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc lf senv senv.requests apply S.data S.now
     S.fresh S.nextId (.int 0) req S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
-  overState L lf [.dsl .request [.int]] [ca, codes, cond, .eq req (← enc (request L))]
+  overState L lf [.dsl .request [.int]] [apply.fits, codes, cond, .eq req (← enc (request L))]
 
 def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String Script := do
   let lf ← lfOf dispSvc
   let L := dispLayoutOf lf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
-  let (apply, ca) ← enc (dispSvc.apply.code L)
+  let apply ← enc (dispSvc.apply.define L rfl rfl)
   let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let reqs : List (Term (L.sort (.dsl .request [dispSvc.event]))) := ← requests.mapM fun f => enc (f L)
   let e :: _ := reqs | throw "no request"
@@ -393,7 +393,7 @@ def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except 
   let ⟨_, cond⟩ ← enc (encodeSettle L dispSites none dispSvc lf senv apply e S.now
     fuel 0 queue t)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
-  overState L lf [] [ca, codes, cond]
+  overState L lf [] [apply.fits, codes, cond]
 
 def onceBodyE : Expr T [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil default)
 

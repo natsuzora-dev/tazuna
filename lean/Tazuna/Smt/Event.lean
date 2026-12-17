@@ -101,7 +101,7 @@ theorem event_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
     (value : (v.subscriptions.get i).event.den0 T) {fin : ServiceCode L v}
-    {hdc : v.data.termCoded = true} (hfin : ServiceCode.of L v hdc = .ok fin) (hcf0 : Holds M fin.fits)
+    {hdc : v.data.termCoded = true} {hec : v.event.termCoded = true} (hfin : ServiceCode.of L v hdc hec = .ok fin) (hcf0 : Holds M fin.fits)
     {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w.code, cw0))
     (hcw0 : Holds M cw0) {S : SymState L v} (hR : StateRel M L lf S s) {sv : Term (L.sort _)}
     (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M))
@@ -119,7 +119,7 @@ theorem event_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
     (Holds M c → Finished M L lf o s { state := s } (step v s (.event i value))) ∧
     (Holds M c → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   intro ev
-  obtain ⟨apply, c1, inv, c3⟩ := fin
+  obtain ⟨apply, inv, c3⟩ := fin
   obtain ⟨g1, g3⟩ := ServiceCode.of_ok hfin
   obtain ⟨hc1, hc3⟩ := (holds_andT _ _).1 hcf0
   obtain ⟨⟨et, cw⟩, hwr, henc⟩ := bind_ok.1 henc

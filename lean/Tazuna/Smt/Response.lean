@@ -266,7 +266,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
     (s : State v) (hsinv : Step.PendingInv P s)
     {k : Nat} {sh : PendingShape T v.event} (hk : lf.shapes[k]? = some sh)
     (to : Nat) (value : (responseTy sh.result sh.rejection).den0 T)
-    {fin : ServiceCode L v} {hdc : v.data.termCoded = true} (hfin : ServiceCode.of L v hdc = .ok fin) (hcf : Holds M fin.fits)
+    {fin : ServiceCode L v} {hdc : v.data.termCoded = true} {hec : v.event.termCoded = true} (hfin : ServiceCode.of L v hdc hec = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v lf) (j : Fin senv.nT)
     {S : SymState L v} (hR : StateRel M L lf S s) {toT : Term .int} {valT : Term (L.sort _)} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (responseTy sh.result sh.rejection).isStructureFree T = true)
@@ -289,7 +289,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
         p.request.holds (h ▸ value) = true →
         QueueCoded L (Step.applyEvents { state := s.filterPending (·.id != to) } (p.request.onResponse.fn (h ▸ value, ())))) := by
   intro r
-  obtain ⟨apply, ca, inv, ci⟩ := fin
+  obtain ⟨apply, inv, ci⟩ := fin
   obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   unfold encodeResponse encodeResponseWith at henc

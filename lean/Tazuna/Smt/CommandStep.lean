@@ -72,7 +72,7 @@ theorem command_encode {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk
     (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0 T) (payload : (v.commands.get i).payload.den0 T)
     {hp} {ce : CommandEnv L v (v.commands.get i)} {cx : Term .bool} (hce : CommandEnv.of L v _ hp = .ok (ce, cx)) (hccx : Holds M cx)
-    {fin : ServiceCode L v} {hdc : v.data.termCoded = true} (hfin : ServiceCode.of L v hdc = .ok fin) (hcf : Holds M fin.fits)
+    {fin : ServiceCode L v} {hdc : v.data.termCoded = true} {hec : v.event.termCoded = true} (hfin : ServiceCode.of L v hdc hec = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v lf)
     {S : SymState L v} (hR : StateRel M L lf S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV (T := T) L v.caller (Ty.up _ (v.commands.get i).caller_isStructureFree caller) (sc.denote M))
@@ -98,7 +98,7 @@ theorem command_encode {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk
       Step.execCommand { state := s } x (Step.ctx s s.data caller payload) = .ok (.accepted a) → QueueCoded L a) := by
   intro x ctx r
   obtain ⟨cc, ks⟩ := ce
-  obtain ⟨apply, ca, inv, ci⟩ := fin
+  obtain ⟨apply, inv, ci⟩ := fin
   obtain ⟨hcc, hks⟩ := CommandEnv.of_ok hce
   obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf

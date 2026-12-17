@@ -22,7 +22,7 @@ section
 variable (L : Layout) {P : List (AnySite T)}
 
 def encodeSettle (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) :
+    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → Except EncodeGap (Encoded (SettleOut L v lf))
   | 0, k, S, t =>
     pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
@@ -58,7 +58,7 @@ theorem settle_fault_skip {lf : LayoutFacts v} {act : Term .bool} {o : OwnStepOu
   simp only [SettleOut.fault?, List.find?_cons, h]
 
 theorem settle_fault_stays {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → t.fault.denote M = .bool true →
     {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
@@ -86,7 +86,7 @@ def settleFits [Runnable v] (S : Ty → Nat) : Nat → Nat → Step.Acc v → Pr
     | some req => ownFits S a.state req ∧ ∀ a', Step.runOwn a req = .ok a' → settleFits S f (k + 1) a'
 
 theorem settle_cond_fault {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → t.fault.denote M = .bool true →
     {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
@@ -108,7 +108,7 @@ theorem settle_cond_fault {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFa
 
 theorem settle_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L P v lf) {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

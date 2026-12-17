@@ -449,7 +449,7 @@ theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.even
 
 /-- The events of one slot with the gap `e` have it with more slots after the first. -/
 theorem encodeEvents_cons_error {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (now : Term .int) (s : Slot [L.sort v.event])
+    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (now : Term .int) (s : Slot [L.sort v.event])
     (S : List (Slot [L.sort v.event])) (data : Term (L.sort v.data))
     (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) {e : EncodeGap}
     (h : encodeEvents L v lf senv apply now [s] data xs n q = .error e) :
@@ -460,7 +460,7 @@ theorem encodeEvents_cons_error {v : ServiceV T} (lf : LayoutFacts v) (senv : Se
   all_goals simp_all
 
 theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply) (now now' : Term .int)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (now now' : Term .int)
     (s s' : Slot [L.sort v.event]) (S : List (Slot [L.sort v.event]))
     (hS : ∀ data xs n q, ∃ r, encodeEvents L v lf senv apply now' S data xs n q = .ok r)
     (data data' : Term (L.sort v.data)) (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines)
@@ -471,7 +471,6 @@ theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : Serv
   obtain ⟨f', y', ⟨⟩⟩ := s'
   simp only [encodeEvents, applyContextT]
   refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_
-  refine fwd_bind (happ _ _ ⟨trivial, like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeMachines _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeStarts _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
@@ -481,19 +480,19 @@ theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : Serv
 
 /-- The events of a step have terms for any events, as many as they are, wherever they have them for one. -/
 theorem encodeEvents_ok_one {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply) {now : Term .int}
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {now : Term .int}
     {x : Slot [L.sort v.event]} {data : Term (L.sort v.data)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
     {n q : Term .int} (h : ∃ r, encodeEvents L v lf senv apply now [x] data xs n q = .ok r) (now' : Term .int) :
     (S : List (Slot [L.sort v.event])) → ∀ data' xs' n' q', ∃ r, encodeEvents L v lf senv apply now' S data' xs' n' q' = .ok r
   | [], _, _, _, _ => ⟨_, rfl⟩
   | s :: S, data', xs', n', q' => by
     obtain ⟨r, hr⟩ := h
-    obtain ⟨r', hr', -⟩ := fwd_ok_of (fwd_encodeEvents_cons lf senv happ now now' x s S
-      (encodeEvents_ok_one lf senv happ ⟨r, hr⟩ now' S) data data' xs xs' n n' q q') hr
+    obtain ⟨r', hr', -⟩ := fwd_ok_of (fwd_encodeEvents_cons lf senv now now' x s S
+      (encodeEvents_ok_one lf senv ⟨r, hr⟩ now' S) data data' xs xs' n n' q q') hr
     exact ⟨r', hr'⟩
 
 theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRep L P v senv)) (stepParts L P v senv) := by
-  intro _ fin hfin
+  intro _ _ fin hfin
   have hs : senv.code.service.1 = .ok fin := senv.code.service.2.trans hfin
   refine ⟨fun now now' S S' hl data data' xs xs' n n' q q' => ?_, ?_⟩
   · simp only [stepStub]
@@ -511,27 +510,27 @@ theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRe
         | nil => simp at hl
         | cons s' S' =>
           exact encodeEvents_cons_error _ _ _ _ _ _ _ _ _ _
-            (fwd_error (fwd_encodeEvents lf senv (serviceCode_like hfin) _ now' [(tt, .var 0, ())] [s'] rfl _ data' _ xs' _ n' _ q')
+            (fwd_error (fwd_encodeEvents lf senv _ now' [(tt, .var 0, ())] [s'] rfl _ data' _ xs' _ n' _ q')
               he)
       | ok r =>
         simp only [eventsRep] at he
         obtain ⟨fin0, hfin0, he⟩ := bind_ok.1 he
         rw [hs] at hfin0
         cases hfin0
-        obtain ⟨r', hr'⟩ := encodeEvents_ok_one lf senv (serviceCode_like hfin) ⟨_, he⟩ now' S' data' xs' n' q'
+        obtain ⟨r', hr'⟩ := encodeEvents_ok_one lf senv ⟨_, he⟩ now' S' data' xs' n' q'
         exact ⟨r', hr', trivial⟩
   intro live live' now now' fresh fresh' pending pending' o o'
   simp only [stepStub]
   cases hr : finishRep L P v senv with
   | error =>
     simp only [finishRep, hs, bind, Except.bind] at hr
-    exact fwd_error (finishLike_encodeFinish P none live' _ senv (serviceCode_like hfin) _ _ _ _ _ _ _ _) hr
+    exact fwd_error (finishLike_encodeFinish P none live' _ senv _ _ _ _ _ _ _ _) hr
   | ok r =>
     simp only [finishRep] at hr
     obtain ⟨fin0, hfin0, hr⟩ := bind_ok.1 hr
     rw [hs] at hfin0
     cases hfin0
-    obtain ⟨b, hb, -⟩ := fwd_ok_of (finishLike_encodeFinish P none live' _ senv (serviceCode_like hfin) _ _ _ _ _ _ _ _) hr
+    obtain ⟨b, hb, -⟩ := fwd_ok_of (finishLike_encodeFinish P none live' _ senv _ _ _ _ _ _ _ _) hr
     exact ⟨b, hb, trivial⟩
 
 theorem stepStub_events (events : Except EncodeGap (EventsOut L v lf × Term .bool))

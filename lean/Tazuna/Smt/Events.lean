@@ -26,14 +26,14 @@ section
 variable (L : Layout) {P : List (AnySite T)}
 
 def encodeEvents (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (now : Term .int) :
+    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (now : Term .int) :
     List (Slot [L.sort v.event]) → (data : Term (L.sort v.data)) → (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) → (n q : Term .int) →
     Except EncodeGap (EventsOut L v lf × Term .bool)
   | [], data, xs, n, q => pure (⟨data, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, data, xs, n, q => do
     let ev := Term.share y
     let rc := Code.ofSorted (Ty.applyContext v.data) (← applyContextT (d := v.data) L T data now)
-    let (r', ca) ← apply (rc, Code.ofSorted v.event ev senv.tys.event, ())
+    let (r', ca) := apply.call (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := Term.share (Code.sorted v.data r' senv.tys.data)
     let (outs, cm) ← encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
@@ -176,7 +176,7 @@ section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 theorem encodeEvents_events {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {now : Term .int} :
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → {data : Term (L.sort v.data)} → {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → {n q : Term .int} →
     {o : EventsOut L v lf} → {c : Term .bool} → encodeEvents L v lf senv apply now S data xs n q = .ok (o, c) →
     o.events = S
@@ -184,7 +184,6 @@ theorem encodeEvents_events {v : ServiceV T} {lf : LayoutFacts v} {senv : Servic
     simp only [encodeEvents, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     rw [← h.1]
   | (f, y, ()) :: S, _, _, _, _, _, _, h => by
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
@@ -204,7 +203,7 @@ def eventsFit (S : Ty → Nat) : State v → List (v.event.den0 T) → Prop
 
 theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply, ca0))
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply.code, ca0))
     (hca0 : Holds M ca0) (senv : ServiceEnv L P v lf) {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List (v.event.den0 T)) → Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv →
@@ -238,15 +237,19 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
       have h := v.apply.ht
       simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
       exact h.1.1
+    rw [encodeEvents] at henc
     obtain ⟨ctxT, h0, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨r', ca⟩, h3, henc⟩ := bind_ok.1 henc
+    dsimp only at henc
+    generalize hrcE : Code.ofSorted (L := L) (Ty.applyContext v.data) ctxT rfl = rc at henc
+    generalize hecE : Code.ofSorted (L := L) v.event (Term.share yT) senv.tys.event = ec at henc
+    generalize hb : apply.call (rc, ec, ()) = bc at henc
+    obtain ⟨r', ca⟩ := bc
+    have h3 := congrArg (Except.ok (ε := EncodeGap)) hb
     obtain ⟨⟨outs, cm⟩, h5, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨news, nT, oS, qT⟩, h6, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rnews, nR, rown, qR, cr⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o', c'⟩, h8, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    generalize hrcE : Code.ofSorted (L := L) (Ty.applyContext v.data) ctxT rfl = rc at h3
-    generalize hecE : Code.ofSorted (L := L) v.event (Term.share yT) senv.tys.event = ec at h3
     generalize hrtE : Code.sorted v.data r' senv.tys.data = rtT at *
     have h1 : Code.ofSorted? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofSorted?_some (t := Ty.applyContext v.data)
     have h2 : Code.ofSorted? (L := L) v.event (Term.share yT) = some ec := by
