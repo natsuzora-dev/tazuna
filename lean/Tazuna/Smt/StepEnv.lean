@@ -85,9 +85,10 @@ abbrev OwnShape.Code (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v k
   | .command x .. => CommandCode L x
   | .query x .. => QueryCode L x
 
-def OwnShape.code (L : Layout) {v : ServiceV T} {key : OwnKey} : (sh : OwnShape v key) → Except EncodeGap (sh.Code L × Term .bool)
-  | .command x .. => CommandCode.of L x
-  | .query x .. => QueryCode.of L x
+def OwnShape.code (L : Layout) {v : ServiceV T} {key : OwnKey} (tys : TermTys v) :
+    (sh : OwnShape v key) → Except EncodeGap (sh.Code L × Term .bool)
+  | .command x hx .. => CommandCode.of L x (tys.ownCommands x hx)
+  | .query x hx .. => QueryCode.of L x (tys.ownQueries x hx)
 
 /-- The definition of an own kind's `on_response`: its site's, applied to the command's result or the query's. -/
 abbrev OwnShape.Response (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v key → Type
@@ -104,7 +105,7 @@ once. -/
 structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) where
   shape : OwnShape v key
   shape_eq : ownShape v P key = some shape
-  code : Memo (shape.code L)
+  code : Memo (shape.code L tys)
   onResponse : Memo (shape.respond L tys)
 
 def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) :

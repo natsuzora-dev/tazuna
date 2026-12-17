@@ -28,7 +28,7 @@ def encodeOwnCommand (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (d : SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)) (σ : Codes L Γ)
     (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data))
     (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v lf x.rejection × Term .bool) := do
-  let (a, c1) ← encodeOwnAdmit L (senv.tys.ownCommands x hx) cc.validates payload
+  let (a, c1) := encodeOwnAdmit L (senv.tys.ownCommands x hx) cc.validates payload
   let cx := encodeOwnContext L (senv.ownCommandContexts x hx) data now fresh payload
   let (dc, cd) ← encodeDecide L v lf senv x cc (senv.ownCommandResults x hx) (senv.ownAfters x hx) apply cx now data xs n q
   let okNil : Term (.dt R.d) := .ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]
@@ -46,7 +46,7 @@ def encodeOwnQuery (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P 
     (d : SiteDef T L Γ [x.result] (.list v.event))
     (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data))
     (data : Term (L.sort v.data)) (now : Term .int) (n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v lf × Term .bool) := do
-  let (a, c1) ← encodeOwnAdmit L (senv.tys.ownQueries x hx).1 qc.validates payload
+  let (a, c1) := encodeOwnAdmit L (senv.tys.ownQueries x hx).1 qc.validates payload
   let (out, c2) ← qc.resolve (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now payload, ())
   let (evs, c3, c4) := encodeOnResponse L senv.events d σ out
   let (o, c5) ← encodeEvents L v lf senv apply now evs data xs n q
@@ -101,7 +101,7 @@ def ownDecidedFits (S : Ty → Nat) (s : State v) (x : OwnCommandV T v.data v.ev
 theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (a : Step.Acc v)
     (x : OwnCommandV T v.data v.event) (payload : x.payload.den0 T) {cc : CommandCode L x}
-    {cx : Term .bool} (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
+    {hp} {cx : Term .bool} (hcc : CommandCode.of L x hp = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {Γ : List Ty} (site : StructureFreeSite T Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (env : (Ty.tuple Γ).den0 T)
@@ -135,7 +135,9 @@ theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (
         | _, _ => AccRel M L lf a o.done (.add fresh (.int 1)) q0 r) := by
   intro ctx r
   have hcc' := CommandCode.rel_of hcc hccx
-  obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
+  unfold encodeOwnCommand at henc
+  generalize h1 : encodeOwnAdmit _ _ _ _ = ad at henc
+  obtain ⟨adm, c1⟩ := ad
   obtain ⟨⟨dc, cd⟩, h2, henc⟩ := bind_ok.1 henc
   dsimp only at henc
   generalize hacE : Code.ofSorted (L := L) (Ty.result Ty.nil x.rejection)
@@ -338,7 +340,7 @@ theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (
 variable {L : Layout} {P : List (AnySite T)} in
 theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (a : Step.Acc v) (x : OwnQueryV T v.data)
-    (payload : x.payload.den0 T) {qc : QueryCode L x} {cq : Term .bool} (hqc : QueryCode.of L x = .ok (qc, cq)) (hcq : Holds M cq)
+    (payload : x.payload.den0 T) {hqt} {qc : QueryCode L x} {cq : Term .bool} (hqc : QueryCode.of L x hqt = .ok (qc, cq)) (hcq : Holds M cq)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {Γ : List Ty} (site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))) (env : (Ty.tuple Γ).den0 T)
@@ -370,7 +372,9 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   obtain ⟨⟨_, c2'⟩, g2, hqc0⟩ := bind_ok.1 hqc0
   cases pure_ok.1 hqc0
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
-  obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
+  unfold encodeOwnQuery at henc
+  generalize h1 : encodeOwnAdmit _ _ _ _ = ad at henc
+  obtain ⟨adm, c1⟩ := ad
   obtain ⟨⟨out, c2⟩, h8, henc⟩ := bind_ok.1 henc
   dsimp only at henc
   generalize h9 : encodeOnResponse L senv.events d σ out = E at henc

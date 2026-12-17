@@ -101,7 +101,7 @@ theorem event_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
     (value : (v.subscriptions.get i).event.den0 T) {fin : ServiceCode L v}
-    (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
+    {hdc : v.data.termCoded = true} (hfin : ServiceCode.of L v hdc = .ok fin) (hcf0 : Holds M fin.fits)
     {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w.code, cw0))
     (hcw0 : Holds M cw0) {S : SymState L v} (hR : StateRel M L lf S s) {sv : Term (L.sort _)}
     (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M))

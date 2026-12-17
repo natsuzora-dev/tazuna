@@ -62,7 +62,8 @@ theorem inst_check (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d 
   simp only [List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨cx, h1, hg⟩ := bind_ok.1 hg
-  obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
+  generalize h3 : inv.apply cx = rc at hg
+  obtain ⟨rs, c1⟩ := rc
   cases pure_ok.1 hg
   refine ⟨rfl, htk, ?_⟩
   have hc1 : Holds M c1 := by
@@ -77,8 +78,9 @@ theorem inst_check (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d 
 theorem instCheckAt_occupied (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     {data : Term (L.sort d)} {now : Term .int} {sl : InstanceSlot L m} {c : InstanceCheck (L.sort m.key)} {cj : Term .bool}
     (hg : instCheckAt L m inv data now sl = .ok (c, cj)) : c.occupied = sl.flag := by
-  obtain ⟨_, _, hg⟩ := bind_ok.1 hg
-  obtain ⟨_, _, hg⟩ := bind_ok.1 hg
+  obtain ⟨cx, _, hg⟩ := bind_ok.1 hg
+  generalize inv.apply cx = rc at hg
+  obtain ⟨_, _⟩ := rc
   cases pure_ok.1 hg
   rfl
 

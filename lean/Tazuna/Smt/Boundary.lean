@@ -454,12 +454,9 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT
   have chk := c.checked v hv
   have ha := stepInputs_avail (bnd := bnd) v chk.wireKeysKeyable inp hinp
   unfold stepAsk stepAskWith
-  refine sound_bind (sound_self (encodeStep_ofService hv senv _ inp)) fun t ⟨_, ht⟩ => ?_
-  have hfin := serviceCode_sound h
-  rw [encodeStepWith_service ht] at hfin
+  refine sound_bind (sound_self (encodeStep_ofService hv senv _ inp)) fun t _ => ?_
   refine sound_bind (wf_sound inp ha.valueTys ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound (lf.sortedLayout_pull h.sorted) v.machines h.machines senv.machines _ _) fun _ _ => ?_
-  refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.data) _) fun ⟨rules, ci⟩ _ => ?_
   refine sound_bind (encodeInstChecks_sound v.machines h.machines senv.machines _ _ _)
     fun ⟨checks, ck⟩ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by

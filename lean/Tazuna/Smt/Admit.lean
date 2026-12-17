@@ -479,14 +479,14 @@ def encodeAdmit (T : TypeTable) {i c : Ty} (hi : i.termCoded = true) (hc : c.ter
     Except EncodeGap (AdmitOut × Term .bool) := do
   let cc := Code.ofSorted c caller hc
   let eqs ← callers.mapM fun k => eqCode L T c cc (Code.ofSorted c k hc)
-  let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
+  let (rules, c1) := validates.apply (Code.ofSorted i payload hi)
   pure (⟨anyT eqs, rules⟩, c1)
 
 /-- An own request's admission: no callers list refuses it, so only its rules judge the payload. -/
 def encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) (validates : RulesCode L i) (payload : Term (L.sort i)) :
-    Except EncodeGap (AdmitOut × Term .bool) := do
-  let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
-  pure (⟨tt, rules⟩, c1)
+    AdmitOut × Term .bool :=
+  let (rules, c1) := validates.apply (Code.ofSorted i payload hi)
+  (⟨tt, rules⟩, c1)
 
 def encodeContext {d i c : Ty} (C : Found L (Ty.commandContext d c i)) (data : Term (L.sort d)) (now : Term .int) (fresh : Term .int) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
     Code L (Ty.commandContext d c i) :=
@@ -623,7 +623,8 @@ theorem admit_rel {v : ServiceV T} {i : Ty} (hi : i.isStructureFree T = true) {h
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base T v.caller).2 caller)) ∧
       (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt validates payload)) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
+  generalize h4 : ac.apply _ = rc at henc
+  obtain ⟨rules, c1'⟩ := rc
   cases pure_ok.1 henc
   have hcc0 : Smt.Rel M L v.caller (Ty.up _ hc caller) (Code.ofSorted _ sc hct) := (rel_ofSorted _).2 hsc
   refine ⟨callers_any hc hct hcc0 callers ks hks eqs h2, fun hc1 => ?_⟩
@@ -633,10 +634,12 @@ theorem admit_rel {v : ServiceV T} {i : Ty} (hi : i.isStructureFree T = true) {h
 theorem ownAdmit_rel {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
     (validates : List (RuleV T i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L validates ac) (payload : i.den0 T)
     {si : Term (L.sort i)} (hsi : RelV (T := T) L i (Ty.up _ hi payload) (si.denote M))
-    {a : AdmitOut} {c1 : Term .bool} (henc : encodeOwnAdmit L hit ac si = .ok (a, c1)) :
+    {a : AdmitOut} {c1 : Term .bool} (henc : encodeOwnAdmit L hit ac si = (a, c1)) :
     a.callerOk = tt ∧ (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt validates payload)) := by
-  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  simp only [encodeOwnAdmit] at henc
+  generalize h4 : ac.apply _ = rc at henc
+  obtain ⟨rules, c1'⟩ := rc
+  cases henc
   refine ⟨rfl, fun hc1 => ?_⟩
   have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
   exact RulesCode.apply_broken hi payload hic hac h4 hc1
@@ -819,24 +822,27 @@ theorem rels2 {a b : Ty} (ha : a.isStructureFree T = true) (hb : b.isStructureFr
 
 theorem ownAdmit_exact {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
     (validates : List (RuleV T i))
-    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L validates = .ok (ac, ca)) (hca : Holds M ca)
+    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L hit validates = .ok (ac, ca)) (hca : Holds M ca)
     (payload : i.den0 T) {si : Term (L.sort i)} (hsi : RelV (T := T) L i (Ty.up _ hi payload) (si.denote M))
-    {a : AdmitOut} {c1 : Term .bool} (henc : encodeOwnAdmit L hit ac si = .ok (a, c1)) :
+    {a : AdmitOut} {c1 : Term .bool} (henc : encodeOwnAdmit L hit ac si = (a, c1)) :
     Holds M c1 ↔ RuleV.appFits L.count validates payload := by
-  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  simp only [encodeOwnAdmit] at henc
+  generalize h4 : ac.apply _ = rc at henc
+  obtain ⟨rules, c1'⟩ := rc
+  cases henc
   have h3 : Code.ofSorted? (L := L) i si = some (Code.ofSorted i si hit) := Code.ofSorted?_some
   have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
   exact RulesCode.apply_exact hi (ofSorted_notFn h3) payload hic hcode hca h4
 
 theorem admit_exact {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (validates : List (RuleV T i))
-    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L validates = .ok (ac, ca)) (hca : Holds M ca)
+    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L hit validates = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List (Term (L.sort c))} (payload : i.den0 T) {sc : Term (L.sort c)} {si : Term (L.sort i)} (hsi : RelV (T := T) L i (Ty.up _ hi payload) (si.denote M))
     {a : AdmitOut} {c1 : Term .bool} (henc : encodeAdmit (c := c) L T hit hct ac ks sc si = .ok (a, c1)) :
     Holds M c1 ↔ RuleV.appFits L.count validates payload := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
+  generalize h4 : ac.apply _ = rc at henc
+  obtain ⟨rules, c1'⟩ := rc
   cases pure_ok.1 henc
   have h3 : Code.ofSorted? (L := L) i si = some (Code.ofSorted i si hit) := Code.ofSorted?_some
   have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi

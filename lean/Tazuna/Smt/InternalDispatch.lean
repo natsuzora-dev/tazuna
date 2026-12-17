@@ -280,6 +280,7 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
     rename_i Γ s hsf
     cases hsh
     obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
+    dsimp only [OwnShape.code] at hqc
     obtain ⟨dd, hdd, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

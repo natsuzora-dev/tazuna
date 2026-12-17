@@ -54,14 +54,15 @@ structure CommandCode.Rel (M : SolverModel) (L : Layout) {d e : Ty} {s : Side} {
   decide : Smt.Rel (T := T) M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide
   ensures : RulesCode.Rel M L x.ensures cc.ensures
 
-def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Except EncodeGap (CommandCode L x × Term .bool) := do
-  let (a, c1) ← RuleV.codes L x.validates
+def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) :
+    Except EncodeGap (CommandCode L x × Term .bool) := do
+  let (a, c1) ← RuleV.codes L hp x.validates
   let (dx, c2) ← x.decide.code L
-  let (n, c3) ← RuleV.codes L x.ensures
+  let (n, c3) ← RuleV.codes L (by cases s <;> rfl) x.ensures
   pure (⟨a, dx, n⟩, andT c1 (andT c2 c3))
 
 theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry T d e s}
-    {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
+    {hp : x.payload.termCoded = true} {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x hp = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
@@ -73,8 +74,8 @@ theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} 
 section
 variable {M : SolverModel} {L : Layout}
 
-theorem commandCode_exact {d e : Ty} {s : Side} {x : CommandEntry T d e s} {cc : CommandCode L x} {cx : Term .bool}
-    (h : CommandCode.of L x = .ok (cc, cx)) :
+theorem commandCode_exact {d e : Ty} {s : Side} {x : CommandEntry T d e s} {hp : x.payload.termCoded = true}
+    {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x hp = .ok (cc, cx)) :
     Holds M cx ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h

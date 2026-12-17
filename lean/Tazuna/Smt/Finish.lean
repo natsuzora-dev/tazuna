@@ -12,7 +12,7 @@ section
 variable (L : Layout) {P : List (AnySite T)}
 
 def encodeInvariants {d : Ty} (hd : d.termCoded = true) (inv : RulesCode L d)
-    (data : Term (L.sort d)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
+    (data : Term (L.sort d)) : List (String × Term .bool) × Term .bool :=
   inv.apply (Code.ofSorted d data hd)
 
 def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
@@ -34,7 +34,7 @@ variable {L : Layout} {P : List (AnySite T)} {M : SolverModel}
 theorem invariants_rel {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree T = true) {inv : RulesCode L d}
     (hinv : RulesCode.Rel M L rs inv) (dat : d.den0 T) {data : Term (L.sort d)}
     (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = .ok (rules, c))
+    {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (rulesAt rs dat) :=
   RulesCode.apply_broken hd dat ((rel_ofSorted _).2 hdata) hinv henc hc
 
@@ -66,9 +66,9 @@ theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.de
         (rels1 hd hargs hrc) h3).2 hf0
 
 theorem invariants_exact {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree T = true)
-    {inv : RulesCode L d} {ci : Term .bool} (hf : RuleV.codes L rs = .ok (inv, ci)) (hci : Holds M ci) (dat : d.den0 T)
+    {hdT : d.termCoded = true} {inv : RulesCode L d} {ci : Term .bool} (hf : RuleV.codes L hdT rs = .ok (inv, ci)) (hci : Holds M ci) (dat : d.den0 T)
     {data : Term (L.sort d)} (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {hdT : d.termCoded = true} (henc : encodeInvariants L hdT inv data = .ok (rules, c)) :
+    (henc : encodeInvariants L hdT inv data = (rules, c)) :
     Holds M c ↔ RuleV.appFits L.count rs dat := by
   have h1 : Code.ofSorted? (L := L) d data = some (Code.ofSorted d data hdT) := Code.ofSorted?_some
   exact RulesCode.apply_exact hd (ofSorted_notFn h1) dat ((rel_ofSorted _).2 hdata) hf hci henc
@@ -97,7 +97,7 @@ def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : Servi
   let ⟨so, cs⟩ ← encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L lf pending (o.news ++ so.terms.done.news)
-  let (rules, ci) ← encodeInvariants L senv.tys.data inv so.terms.done.data
+  let (rules, ci) := encodeInvariants L senv.tys.data inv so.terms.done.data
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
   let cf ← instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data
   let cb := boundsT L so.terms.done.data so.terms.done.tables
@@ -163,7 +163,7 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
 theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    {inv : RulesCode L v.data} {ci0 : Term .bool} (hinvc : RuleV.codes L v.invariants = .ok (inv, ci0))
+    {hdT : v.data.termCoded = true} {inv : RulesCode L v.data} {ci0 : Term .bool} (hinvc : RuleV.codes L hdT v.invariants = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L P v lf)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
@@ -185,7 +185,9 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   have hra := Except.ok.inj (hr1 ps1 hps1)
   obtain ⟨⟨so, cs⟩, hset, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨pT, cp⟩, hpe, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨rules, ci⟩, hi, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize hi : encodeInvariants _ _ _ _ = ri at henc
+  obtain ⟨rules, ci⟩ := ri
   obtain ⟨⟨checks, ck⟩, hck, henc⟩ := bind_ok.1 henc
   obtain ⟨cf, hcf, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc

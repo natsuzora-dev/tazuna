@@ -354,7 +354,7 @@ theorem ownCodesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv
   cases pure_ok.1 h
   cases sh with
   | command x Γ site => exact commandCode_exact hcc
-  | query x Γ site => exact queryCode_exact hcc
+  | query x hx Γ site => exact queryCode_exact (q := x) (hq := senv.tys.ownQueries x hx) hcc
 
 theorem sitesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {t : Term .bool}
     (h : sitesT L P v senv = .ok t) : Holds M t ↔ SitesFit L P v := by

@@ -94,7 +94,7 @@ structure MachineCode (L : Layout) (hd : d.termCoded = true) (he : e.termCoded =
   on : Memo (m.on.define L (on_termCoded m he) rfl)
   entry : Memo (m.entry.define L rfl rfl)
   timer : Memo (m.timerDefine L)
-  invariants : Memo (RuleV.codes L m.invariants)
+  invariants : Memo (RuleV.codes L rfl m.invariants)
 
 def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
     MachineCode L hd he m :=
@@ -167,7 +167,7 @@ def instCheckAt (m : MachineV T d e) (inv : RulesCode L (Ty.machineContext d m.k
     (data : Term (L.sort d)) (now : Term .int) : InstanceSlot L m → Except EncodeGap (InstanceCheck (L.sort m.key) × Term .bool)
   | ⟨f, key, entry⟩ => do
     let cx ← instContextT L m key entry data now
-    let (rs, c) ← inv.apply cx
+    let (rs, c) := inv.apply cx
     pure (⟨f, key, rs⟩, .ite f c tt)
 
 def encodeInstInvariants (m : MachineV T d e) (me : MachineEnv L m)

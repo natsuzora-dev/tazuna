@@ -590,7 +590,7 @@ def ClockOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFac
 theorem clock_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
-    {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
+    {fin : ServiceCode L v} {hdc : v.data.termCoded = true} (hfin : ServiceCode.of L v hdc = .ok fin) (hcf0 : Holds M fin.fits)
     {S : SymState L v} (hR : StateRel M L lf S s) {st : Term .int} (hst : st.denote M = .int time)
     {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (htm : TimerDen M L v.machines tm t)
     (senv : ServiceEnv L P v lf)

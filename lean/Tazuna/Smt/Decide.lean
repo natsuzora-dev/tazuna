@@ -31,7 +31,7 @@ def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
   let evs : Term (L.sort (.list v.event)) := .sel D.d 0 0 r
   let (o, c3) ← events now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
     data xs n q
-  let (ensures, c4) ← cc.ensures.apply
+  let (ensures, c4) := cc.ensures.apply
     (encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx (Side.commandContext_termCoded side)) o.data)
   pure (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
@@ -241,8 +241,8 @@ def decideFits (S : Ty → Nat) (s : State v) {side : Side} (x : CommandEntry T 
   | .inr _ => True
 
 theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} {cx : Term .bool}
-    (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
+    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) {side : Side} (x : CommandEntry T v.data v.event side) {hp} {cc : CommandCode L x} {cx : Term .bool}
+    (hcc : CommandCode.of L x hp = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L P v lf) (a : Step.Acc v) (cv : (side.commandContext v.data x.payload).den0 T)
     {ctx : Code L (side.commandContext v.data x.payload)} (hctx : Smt.Rel (T := T) M L _ (Ty.up _ x.structureFree.context cv) ctx)
@@ -273,7 +273,9 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   obtain ⟨hca2, hca3⟩ := (holds_andT _ _).1 hca23
   obtain ⟨⟨res, c2⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o1, c3⟩, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨ensures, c4⟩, h14, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize h14 : RulesCode.apply _ _ = rc at henc
+  obtain ⟨ensures, c4⟩ := rc
   cases pure_ok.1 henc
   obtain ⟨d, dn, hfd⟩ := D
   generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ res) = r at *

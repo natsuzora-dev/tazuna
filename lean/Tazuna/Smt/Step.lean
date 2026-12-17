@@ -57,13 +57,13 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
   senv.code.service.1 >>= fun fin => match inp with
   | .command i caller payload => do
     let x := v.commands.get i
-    let (ce, cx) ← (senv.code.commands.get i).1
+    let (ce, cx) ← (senv.code.commands.get i).2.1
     let ⟨o, c⟩ ← encodeCommandWith L P v lf senv (parts.events fin) (parts.finish live fin) x (List.get_mem _ i)
       ce S caller payload
     pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v senv, fin⟩
   | .query i caller payload => do
     let q := v.queries.get i
-    let (qe, cq) ← (senv.code.queries.get i).1
+    let (qe, cq) ← (senv.code.queries.get i).2.1
     let (o, c) ← encodeQuery L senv.tys.caller q (senv.queryContexts q (List.get_mem _ i))
       (senv.tys.queries q (List.get_mem _ i)) qe S caller payload
     pure ⟨.query o, c, cq, tt, fin⟩
@@ -73,7 +73,7 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
     pure ⟨.response o, c, fin.fits, ← sitesT L P v senv, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (responseUnmatchedT L lf senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
-    let w ← (senv.code.wraps.get i).wrap.1
+    let w ← (senv.code.wraps.get i).2.1
     let ⟨o, c⟩ ← encodeEventWith L P v lf senv (parts.events fin) (parts.finish live fin) w S value
     pure ⟨.event o, c, andT w.fits fin.fits, ← sitesT L P v senv, fin⟩
   | .clock advance => do
@@ -150,7 +150,7 @@ variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 theorem encodeStepWith_service {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {parts : StepParts L v lf} {S : SymState L v}
     {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
-    (h : encodeStepWith L P v senv parts S inp = .ok t) : ServiceCode.of L v = .ok t.service := by
+    (h : encodeStepWith L P v senv parts S inp = .ok t) : ServiceCode.of L v senv.tys.data = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   rw [senv.code.service.2] at hfin
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
@@ -194,7 +194,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | command i sc si =>
     obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_command hx
     obtain ⟨⟨ce, cx⟩, hce, henc⟩ := bind_ok.1 henc
-    rw [(senv.code.commands.get _).2] at hce
+    rw [(senv.code.commands.get _).2.2] at hce
     obtain ⟨⟨o, c⟩, hcmd, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -208,7 +208,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | query i sc si =>
     obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_query hx
     obtain ⟨⟨qe, cq⟩, hqe, henc⟩ := bind_ok.1 henc
-    rw [(senv.code.queries.get _).2] at hqe
+    rw [(senv.code.queries.get _).2.2] at hqe
     obtain ⟨⟨o, c⟩, hq, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact ⟨queryEnv_exact hqe, fun hcq _ _ =>
@@ -245,7 +245,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     obtain ⟨w, hw, henc⟩ := bind_ok.1 henc
-    rw [(senv.code.wraps.get _).wrap.2] at hw
+    rw [(senv.code.wraps.get _).2.2] at hw
     replace hw := Closure.define_code _ hw
     obtain ⟨⟨o, c⟩, hev, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc

@@ -280,7 +280,7 @@ theorem stepAskWith_fwd {parts parts' : StepParts L v lf} (hpl : PartsLike parts
       exact ⟨t', h2, Except.ok.inj ((encodeStepWith_service h1).symm.trans (encodeStepWith_service h2))⟩
   refine fwd_bind hx fun t t' hs => ?_
   rw [hs]
-  exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun ⟨_, _⟩ => fwd_bind_same fun ⟨_, _⟩ =>
+  exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun ⟨_, _⟩ =>
     fwd_bind_same fun _ => fwd_ok trivial
 
 theorem slotHitsT_ok {s : SmtSort} {q : Term s → Except EncodeGap (Term .bool × Term .bool)}
@@ -493,7 +493,7 @@ theorem encodeEvents_ok_one {v : ServiceV T} (lf : LayoutFacts v) (senv : Servic
     exact ⟨r', hr'⟩
 
 theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRep L P v senv)) (stepParts L P v senv) := by
-  intro fin hfin
+  intro _ fin hfin
   have hs : senv.code.service.1 = .ok fin := senv.code.service.2.trans hfin
   refine ⟨fun now now' S S' hl data data' xs xs' n n' q q' => ?_, ?_⟩
   · simp only [stepStub]
@@ -511,14 +511,14 @@ theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRe
         | nil => simp at hl
         | cons s' S' =>
           exact encodeEvents_cons_error _ _ _ _ _ _ _ _ _ _
-            (fwd_error (fwd_encodeEvents lf senv (serviceCode_like hfin).1 _ now' [(tt, .var 0, ())] [s'] rfl _ data' _ xs' _ n' _ q')
+            (fwd_error (fwd_encodeEvents lf senv (serviceCode_like hfin) _ now' [(tt, .var 0, ())] [s'] rfl _ data' _ xs' _ n' _ q')
               he)
       | ok r =>
         simp only [eventsRep] at he
         obtain ⟨fin0, hfin0, he⟩ := bind_ok.1 he
         rw [hs] at hfin0
         cases hfin0
-        obtain ⟨r', hr'⟩ := encodeEvents_ok_one lf senv (serviceCode_like hfin).1 ⟨_, he⟩ now' S' data' xs' n' q'
+        obtain ⟨r', hr'⟩ := encodeEvents_ok_one lf senv (serviceCode_like hfin) ⟨_, he⟩ now' S' data' xs' n' q'
         exact ⟨r', hr', trivial⟩
   intro live live' now now' fresh fresh' pending pending' o o'
   simp only [stepStub]

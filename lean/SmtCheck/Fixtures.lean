@@ -334,7 +334,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let lf ← lfOf ownSvc
   let L := svcLayout lf slots (siteTys responseFive)
   let S := SymState.vars (L := L) (v := ownSvc) 0
-  let (cc, cx) ← enc (CommandCode.of L twiceOwnC)
+  let (cc, cx) ← enc (CommandCode.of L twiceOwnC rfl)
   let (apply, ca) ← enc (ownSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down lf)
   let five := Code.ofSorted (L := L) .int (.int 5)

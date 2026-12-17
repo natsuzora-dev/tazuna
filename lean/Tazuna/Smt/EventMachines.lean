@@ -101,7 +101,7 @@ theorem instCheckAt_cond (m : MachineV T d e) {inv : RulesCode L (Ty.machineCont
   exact ⟨_, rfl⟩
 
 theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)} {ci : Term .bool}
-    (hci : RuleV.codes L m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
+    (hci : RuleV.codes L rfl m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     {f : Term .bool} {tk : Term (L.sort m.key)} {te : Term (L.sort m.state)} {zk zv : Val}
     (hf : f.denote M = .bool true) (hxs : [tk.denote M, te.denote M] = [zk, zv])
@@ -113,7 +113,8 @@ theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineConte
   simp only [List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
-  obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
+  generalize h3 : inv.apply ctx = rc at hg
+  obtain ⟨rs, c1⟩ := rc
   cases pure_ok.1 hg
   have hctx := ctorOf_rel (L := L) (M := M) ⟨0, by simp⟩ _ _ h1
     (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k0, Ty.up _ m.state_isStructureFree e0, tnow, ())
@@ -125,7 +126,7 @@ theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineConte
   exact RulesCode.apply_exact m.ctx_isStructureFree (by simp [Ty.machineContext, Ty.isFn]) _ hcx hci hcic h3
 
 theorem instInvariants_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
-    {ci : Term .bool} (hci : RuleV.codes L m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int)
+    {ci : Term .bool} (hci : RuleV.codes L rfl m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int)
     {data : Term (L.sort d)} {now : Term .int} (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M))
     (hnow : now.denote M = .int tnow) {x : Term (L.sort m.table)} (tbl : m.table.den0 T)
     (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))

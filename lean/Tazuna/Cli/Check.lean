@@ -240,14 +240,14 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
   rcases hr with ((((((hr | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) |
     ⟨x, hx, hr⟩
   · exact gapOf_sound (Memo.subst _ (serviceCode_sound h)) r hr
-  · exact gapOf_sound (Memo.subst x.2 (commandEnv_sound (h.commands _ (PerItem.mem_toSigma _ x hx)) h.caller.within)) r hr
-  · exact gapOf_sound (Memo.subst x.2 (queryEnv_sound (h.queries _ (PerItem.mem_toSigma _ x hx)) h.caller.within)) r hr
-  · exact gapOf_sound (Memo.subst x.2 (commandCode_sound (h.ownCommands _ (PerItem.mem_toSigma _ x hx)))) r hr
-  · exact gapOf_sound (Memo.subst x.2 (queryCode_sound (h.ownQueries _ (PerItem.mem_toSigma _ x hx)))) r hr
+  · exact gapOf_sound (Memo.subst x.2.2 (commandEnv_sound (h.commands _ (PerItem.mem_toSigma _ x hx)) h.caller.within)) r hr
+  · exact gapOf_sound (Memo.subst x.2.2 (queryEnv_sound (h.queries _ (PerItem.mem_toSigma _ x hx)) h.caller.within)) r hr
+  · exact gapOf_sound (Memo.subst x.2.2 (commandCode_sound (h.ownCommands _ (PerItem.mem_toSigma _ x hx)))) r hr
+  · exact gapOf_sound (Memo.subst x.2.2 (queryCode_sound (h.ownQueries _ (PerItem.mem_toSigma _ x hx)))) r hr
   · obtain ⟨i, hi⟩ := List.mem_iff_get.1 (PerItem.mem_toSigma _ x hx)
     have hw := h.subscriptions i
     rw [hi] at hw
-    exact gapOf_sound (Memo.subst x.2.wrap (Closure.define_sound hw.2 (by simpa using hw.1) (avail_of_got h.event))) r hr
+    exact gapOf_sound (Memo.subst x.2.2 (Closure.define_sound hw.2 (by simpa using hw.1) (avail_of_got h.event))) r hr
   · have hx := h.reactions _ (PerItem.mem_toSigma _ x hx)
     exact gapOf_sound (Memo.subst x.2 (Closure.define_sound hx.code (by simpa using ⟨hx.context, avail_of_got h.event⟩)
       (avail_of_got hx.requests))) r hr

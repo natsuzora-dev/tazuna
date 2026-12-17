@@ -71,8 +71,8 @@ theorem command_encode {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0 T) (payload : (v.commands.get i).payload.den0 T)
-    {ce : CommandEnv L v (v.commands.get i)} {cx : Term .bool} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
-    {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
+    {hp} {ce : CommandEnv L v (v.commands.get i)} {cx : Term .bool} (hce : CommandEnv.of L v _ hp = .ok (ce, cx)) (hccx : Holds M cx)
+    {fin : ServiceCode L v} {hdc : v.data.termCoded = true} (hfin : ServiceCode.of L v hdc = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v lf)
     {S : SymState L v} (hR : StateRel M L lf S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV (T := T) L v.caller (Ty.up _ (v.commands.get i).caller_isStructureFree caller) (sc.denote M))
