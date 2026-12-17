@@ -157,22 +157,19 @@ theorem unrollSteps_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q
 /-- What holds of every input kind's types holds of every constant's type an unrolled run declares. -/
 theorem unrollBase_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q : Ty → Prop} (h0 : Q .int)
     (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t)
-    {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
+    {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) :
     ∀ t ∈ B.tys, Q t := by
   intro t ht
-  obtain ⟨-, -, ht0, -⟩ := initBase_ok L P v senv
-  simp only [unrollBase, extendBase] at hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  simp only [ht0, List.nil_append] at ht
+  subst hB
+  simp only [unrollBase, extendBase, initBase, List.nil_append] at ht
   exact unrollSteps_tys_all h0 hq fs _ _ _ _ t ht
 
 theorem unrollBase_within {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {fs : List (Option (PickKind v))}
-    {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) : ∀ t ∈ B.tys, t.within T.size = true :=
+    {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) : ∀ t ∈ B.tys, t.within T.size = true :=
   unrollBase_tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) hB
 
 theorem cube_sorts {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (hc : v.caller.isStructureFree T = true)
-    {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
+    {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) :
     SortsInhabited L lf.table B.tys :=
   sorts_inhabited hL (unrollBase_dts L P v senv hB) (unrollBase_vars L P v senv hB) fun t ht => .inl
     (lf.isStructureFree_push (unrollBase_within hB t ht)

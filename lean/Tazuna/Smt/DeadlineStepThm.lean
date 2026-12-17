@@ -728,8 +728,8 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
     intro inp hmem hcv a M more vs ha hvs hM hsel
     rcases hfit with hfit | hbu
     · exact .inr hfit
-    · obtain ⟨b, hb, hun⟩ := hbu inp hmem hcv
-      rw [ha] at hb; cases hb
+    · have hun := hbu inp hmem hcv
+      rw [BoundObligation, ha] at hun
       have hu := hun.resolve_right id
       refine .inl (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts) ((stepAsk_ok ha).vars) M
         (fun n h => varSorted_of_sorted (by

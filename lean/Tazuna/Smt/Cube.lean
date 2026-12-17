@@ -1,5 +1,6 @@
 import Tazuna.Smt.Dead
-import Tazuna.Smt.UnrollLike
+import Tazuna.Smt.Unroll
+import Tazuna.Smt.StepLike
 
 namespace Tazuna.Smt
 
@@ -46,7 +47,7 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
 def _root_.Tazuna.Smt.UnrollPart.append {n : Nat} (r r' : UnrollPart L v lf n) : UnrollPart L v lf n :=
-  ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r'.last⟩
+  ⟨r.tys ++ r'.tys, r.sorts ++ r'.sorts, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r'.last⟩
 
 theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term .bool × Term (L.sort .id))) →
     (i b : Nat) → unrollSteps L P v senv S shown i b (fs1 ++ fs2) =
@@ -57,7 +58,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
   | [], fs2, S, shown, i, b => by simp [unrollSteps, UnrollPart.append]
   | f :: fs1, fs2, S, shown, i, b => by
     have hn := unrollOne_next (P := P) senv S shown i b f
-    rcases h1 : unrollOne L P v senv .taken S shown i b f with ⟨tys, asserts, st, b'⟩
+    rcases h1 : unrollOne L P v senv .taken S shown i b f with ⟨tys, sorts, asserts, st, b'⟩
     rw [h1] at hn
     simp only at hn
     subst hn
@@ -66,49 +67,18 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
       List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
 theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs = .ok B) (hB' : unrollBase L P v senv fs' = .ok B')
+    (hB : unrollBase L P v senv fs = B) (hB' : unrollBase L P v senv fs' = B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
-  simp only [unrollBase, extendBase] at hB hB'
-  generalize initBase L P v senv = B0 at *
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  obtain ⟨_, -, hB'⟩ := bind_ok.1 hB'
-  cases pure_ok.1 hB'
-  rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
+  subst hB hB'
+  simp only [unrollBase, extendBase]
+  rw [unrollSteps_tys fs fs' hl _ _ _ _ _ _]
 
 theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs1 = .ok B) (hB' : extendBase L P v senv B fs2 = .ok B') :
-    unrollBase L P v senv (fs1 ++ fs2) = .ok B' := by
-  simp only [unrollBase] at hB ⊢
-  obtain ⟨-, -, ht, hv, ha, hs⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht, hv, ha, hs, List.flatMap_nil, List.length_nil, List.nil_append] at hB hB' ⊢
-  obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  obtain ⟨vars', hvars', hB'⟩ := bind_ok.1 hB'
-  cases pure_ok.1 hB'
-  rw [unrollSteps_append, UnrollPart.append, List.mapM_append, hvars]
-  simp only [Nat.zero_add, List.nil_append, unrollSteps_length] at hvars' ⊢
-  rw [hvars']
-  rfl
-
-theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : UnrollBase L v lf senv.nT}
-    (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
-    (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) :
-    ∃ B, extendBase L P v senv Bj fs = .ok B := by
-  simp only [unrollBase] at hj hd
-  obtain ⟨-, -, ht, hv, ha, hs⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht, hv, ha, hs, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd
-  obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
-  cases pure_ok.1 hj
-  obtain ⟨varsd, hvarsd, -⟩ := bind_ok.1 hd
-  rw [← List.replicate_append_replicate, unrollSteps_append, UnrollPart.append, List.mapM_append] at hvarsd
-  obtain ⟨_, -, h2⟩ := bind_ok.1 hvarsd
-  obtain ⟨vs, hvs, -⟩ := bind_ok.1 h2
-  simp only [extendBase, List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hvs ⊢
-  rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
-  exact ⟨_, rfl⟩
+    (hB : unrollBase L P v senv fs1 = B) (hB' : extendBase L P v senv B fs2 = B') :
+    unrollBase L P v senv (fs1 ++ fs2) = B' := by
+  subst hB hB'
+  simp only [unrollBase, extendBase, initBase, List.flatMap_nil, List.length_nil, List.nil_append, unrollSteps_append,
+    UnrollPart.append, Nat.zero_add, unrollSteps_length]
 
 end
 
@@ -127,22 +97,19 @@ theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} 
   cases x <;> first | rfl | exact h
 
 theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L lf s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L lf (step v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
-    obtain ⟨a, ha⟩ := hasks inp hmem
-    exact within_stepRel chk.embeddable (stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase hW.2 hxb
+    exact within_stepRel chk.embeddable (stepAsk_step chk senv (coded := coded) rfl hS hinv hsupp hkeys hheld hxd hcase hW.2 hxb
       (.inr hfit)).2.2.2
       hW
   · rw [h.2.2.1]; exact hW
 
 theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf}
-    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (ys : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) ys) :
     Within L lf (run v (Step.State.init v) ys).1 := by
@@ -158,7 +125,7 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
     exact ih _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
       (step_keys s hkeys x) hxs hins
-      (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
+      (within_fits chk senv (coded := coded) hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
 theorem SymInput.kind_of_decode {n : Nat} {M : SolverModel}
     {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {x : Input v} (h : inp.decode M L hc = some x) :
@@ -178,13 +145,13 @@ inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
 def ReachLeaf (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
-  (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
-    extendBase L P v senv Bj (ps.map some) = .ok B ∧
+  (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = Bj ∧
+    unrollBase L P v senv (List.replicate d none) = Bd ∧
+    extendBase L P v senv Bj (ps.map some) = B ∧
     (Unsat L lf.table (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
       (cubeGoal Bj B (searchGoal L g B.steps)).isFalse = true)) ∨
-  ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    extendBase L P v senv Bj (ps.map some) = .ok B ∧
+  ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = Bj ∧
+    extendBase L P v senv Bj (ps.map some) = B ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P g k.1 = false
 
 abbrev CubesCover (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
@@ -225,21 +192,19 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
     rcases hl with ⟨Bj, Bd, B, hBj, hBd, hB, hno⟩ | ⟨Bj, B, hBj, hB, hrule⟩
     case inr =>
       intro hx hhit
-      have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
+      have hBc : unrollBase L P v senv (cubeFilters d ps) = B := extendBase_ok hBj hB
       obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc (picksFit_cube hxl hx)
         (runFits_of _ _ _ _ _ _ hin has)
       obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
       have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
       exact mayShow_sound (hrule st hlast k hmem) hdec (run_inv chk.sites chk.reach _ Step.init_inv ys) hhit
     intro hx
-    have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
+    have hBc : unrollBase L P v senv (cubeFilters d ps) = B := extendBase_ok hBj hB
     refine searchGoal_unreached chk senv hL hBc (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
     have htys : Bd.tys = B.tys := unrollBase_tys hBd hBc (by simp [cubeFilters, hp])
     have hBa : B.asserts = Bj.asserts ++ B.asserts.drop Bj.asserts.length := by
-      simp only [extendBase] at hB
-      obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-      cases pure_ok.1 hB
-      simp
+      subst hB
+      simp [extendBase]
     have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh

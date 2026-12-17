@@ -827,7 +827,7 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKin
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => by simp at h
   | x :: xs, f :: fs, hl, S, shown, i, b => by
     have h1 := unrollOne_vals chk senv .taken S shown i b f x
-    rcases ho : unrollOne L P v senv .taken S shown i b f with ⟨tys, asserts, st, b'⟩
+    rcases ho : unrollOne L P v senv .taken S shown i b f with ⟨tys, _, asserts, st, b'⟩
     have hb' : b' = (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).2 := by
       have : (unrollOne L P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
@@ -857,7 +857,7 @@ theorem unrollSteps_covers [Runnable v] (hL : SortedLayout L lf.table) : (xs : L
   | x :: xs, f :: fs, ⟨hf, hfs⟩, S, shown, i, b, s, seen, hR, hinv, h0, hs, hsrt, hfits, hvars => by
     have hnext := unrollOne_next_vals chk senv S shown i b f x
     have hlen := forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1
-    rcases ho : unrollOne L P v senv .taken S shown i b f with ⟨tys, asserts, st, b'⟩
+    rcases ho : unrollOne L P v senv .taken S shown i b f with ⟨tys, _, asserts, st, b'⟩
     have hb' : b' = (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).2 := by
       have : (unrollOne L P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
@@ -897,25 +897,26 @@ variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T
   (chk : Checked P v) (senv : ServiceEnv L P v lf)
 
 theorem runs_covered [Runnable v] (hL : SortedLayout L lf.table) {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs = .ok B)
+    (hB : unrollBase L P v senv fs = B)
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L P v chk.callerStructureFree [] (Step.State.init v) xs) :
     ∃ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L lf.table B.tys[n] (M.vars n)) ∧ LayoutSorted L lf.table B.tys M ∧
       UnrollRun L M chk.callerStructureFree (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
-  simp only [unrollBase] at hB
-  obtain ⟨hS0, hdts, ht0, hv0, ha0, hs0⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at hS0 hdts ht0 hv0 ha0 hs0 hB
-  simp only [extendBase, ht0, hv0, ha0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hB
-  have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) B0.last [] 0 0
+  have hsorts := unrollSteps_sorts L P v senv senv.init.1 [] 0 0 fs
+  obtain ⟨hS0, hdts, -⟩ := initBase_ok L P v senv
+  have hBe : B = ⟨senv.datatypes, (unrollSteps L P v senv senv.init.1 [] 0 0 fs).tys,
+      (unrollSteps L P v senv senv.init.1 [] 0 0 fs).sorts, (unrollSteps L P v senv senv.init.1 [] 0 0 fs).asserts,
+      (unrollSteps L P v senv senv.init.1 [] 0 0 fs).steps, (unrollSteps L P v senv senv.init.1 [] 0 0 fs).last⟩ := by
+    subst hB; rfl
+  have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) senv.init.1 [] 0 0
   have hcov := unrollSteps_covers (M := coverModel L lf.table (runVals L v lf chk.callerStructureFree senv.nT 0 0 xs)) chk senv hL xs fs hpk
-    B0.last [] 0 0 (init_rel hS0) Step.init_inv (fun _ => rfl) IdsExact.nil
-  rcases hr : unrollSteps L P v senv B0.last [] 0 0 fs with ⟨tys, asserts, steps, last⟩
-  rw [hr] at hB hv hcov
-  obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  have hsrt : ∀ t ∈ tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [mapM_need hvars]; rfl)
+    senv.init.1 [] 0 0 (init_rel hS0) Step.init_inv (fun _ => rfl) IdsExact.nil
+  rcases hr : unrollSteps L P v senv senv.init.1 [] 0 0 fs with ⟨tys, sorts, asserts, steps, last⟩
+  rw [hr] at hv hcov hsorts hBe
+  subst hBe
+  have hsrt : ∀ t ∈ tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [hsorts]; rfl)
   have hwi : ∀ t ∈ tys, t.within T.size = true := by
     have h := unrollSteps_tys_all (senv := senv) (Q := fun t => t.within T.size = true) rfl
-      (fun _ _ hp c => unrollKinds_within hp c) fs B0.last [] 0 0
+      (fun _ _ hp c => unrollKinds_within hp c) fs senv.init.1 [] 0 0
     rw [hr] at h; exact h
   have hsorted := forall2_sorted_of hv.1 fun t ht => by
     obtain ⟨w, hw⟩ := sorted_exists hdts t (hsrt t ht) (lf.isStructureFree_push (hwi t ht) (hv.2 t ht))

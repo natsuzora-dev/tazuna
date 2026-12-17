@@ -638,6 +638,11 @@ theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) 
         subst h
         simp [mapM_some_length g xs ys' hxs]
 
+theorem mapM_flatMap_some {α β γ : Type} {f : α → List β} {g : β → Option γ} {h : α → List γ}
+    (hf : ∀ x, (f x).mapM g = some (h x)) : (xs : List α) → (xs.flatMap f).mapM g = some (xs.flatMap h)
+  | [] => rfl
+  | x :: xs => by rw [List.flatMap_cons, List.flatMap_cons, List.mapM_append, hf x, mapM_flatMap_some hf xs]; rfl
+
 end
 
 end Tazuna.Ir

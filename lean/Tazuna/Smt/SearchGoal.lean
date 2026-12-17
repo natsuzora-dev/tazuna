@@ -643,7 +643,7 @@ theorem unrollRun_last [Runnable v] {M : SolverModel} {hc : v.caller.isStructure
 
 theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (hL : SortedLayout L lf.table)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs = .ok B)
+    (hB : unrollBase L P v senv fs = B)
     (hun : ∀ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L lf.table B.tys[n] (M.vars n)) → LayoutSorted L lf.table B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))

@@ -222,16 +222,10 @@ theorem KindRead.reads {kr : KindRead sv o} (ht : kr.Trusted) :
 theorem KindRead.boundObligation {kr : KindRead sv o} (ht : kr.Trusted) (hb : kr.kindStatus.bound = .unsat) (F : Prop) :
     BoundObligation sv.L c.P sv.v sv.senv sv.coded F kr.inp := by
   obtain ⟨gs, qs, hq, hr⟩ := KindRead.reads ht
-  obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
-  exact ⟨a, ha, .inl (e ▸ hr.1 hb q hq' hn)⟩
+  obtain ⟨q, hq', hn, e⟩ := questions_bound hq
+  exact .inl (e ▸ hr.1 hb q hq' hn)
 
 end
-
-theorem KindAsked.boundFits {ka : KindAsked sv} {gs qs}
-    (hq : questions sv.L c.P sv.v sv.senv sv.coded ka.inp = (gs, qs)) {F : Prop} (hF : F) :
-    BoundObligation sv.L c.P sv.v sv.senv sv.coded F ka.inp := by
-  obtain ⟨a, ha, -⟩ := questions_bound hq
-  exact ⟨a, ha, .inr hF⟩
 
 section
 variable {o : Only}
@@ -344,14 +338,6 @@ theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit
   have : a' = a := ha'.symm.trans ha
   subst this
   exact ht hd _ hp q hq
-
-theorem ShowsAsked.boundFits (sh : ShowsAsked sv) {F : Prop} (hF : F) :
-    ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
-      BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp := by
-  intro inp hinp
-  rw [← sh.inputs] at hinp
-  obtain ⟨⟨inp', place, a, ha⟩, hp, rfl⟩ := List.mem_map.1 hinp
-  exact ⟨a, ha, .inr hF⟩
 
 /-- A behavior target of the service with its dead questions, where prove asks them. -/
 inductive BehaviorAsked (sv : CheckedService c) where

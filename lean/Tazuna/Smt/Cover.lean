@@ -834,7 +834,8 @@ theorem kind_fault [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (inp : SymInput L v lf senv.nT)
     (hq : FaultObligation L P v senv coded g (StepFits L P v s x) inp) (hcov : Covered L P v senv inp (s.front x) x) :
     (step v s x).outcome ≠ .halted (.fault f) := by
-  obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
+  obtain ⟨⟨gs, qs, hqs, htg⟩, hor⟩ := hq
+  have ha : stepAsk L P v senv coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
   have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>

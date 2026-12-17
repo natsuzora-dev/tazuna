@@ -176,14 +176,16 @@ structure KindPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) 
 
 structure StepPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   tys : List Ty
+  sorts : List SmtSort
   asserts : List (Term .bool)
   step : UnrollStep L v lf n
   next : Nat
 
-/-- What some steps add to an unrolled run: the types of their constants, their assertions, the steps, and the state
-the last step leaves (the state they start from where there is none). -/
+/-- What some steps add to an unrolled run: the types of their constants and their sorts, their assertions, the steps,
+and the state the last step leaves (the state they start from where there is none). -/
 structure UnrollPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   tys : List Ty
+  sorts : List SmtSort
   asserts : List (Term .bool)
   steps : List (UnrollStep L v lf n)
   last : SymState L v
@@ -219,26 +221,25 @@ def unrollOne (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List 
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
   let shows := (oks.zip (firstPicks (oks.map (·.picks)) tt)).flatMap fun (x, g) =>
     guardIds g (x.kind.2.out.shownT L x.kind.1)
-  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert) ++ [anyT (oks.map (·.picks))], ⟨sel, S, S', oks.map (·.kind), shows⟩, e⟩
+  ⟨[.int] ++ inps.flatMap (·.tys), [.int] ++ inps.flatMap (·.sorts senv.inputs), oks.map (·.assert) ++ [anyT (oks.map (·.picks))], ⟨sel, S, S', oks.map (·.kind), shows⟩, e⟩
 
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
 lines show `shown`, with the first selector at the constant `b`. -/
 def unrollSteps (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
     List (Option (PickKind v)) → UnrollPart L v lf senv.nT
-  | [] => ⟨[], [], [], S⟩
+  | [] => ⟨[], [], [], [], S⟩
   | p :: fs =>
     let o := unrollOne L P v senv .taken S shown i b p
     let r := unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
-    ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, r.last⟩
+    ⟨o.tys ++ r.tys, o.sorts ++ r.sorts, o.asserts ++ r.asserts, o.step :: r.steps, r.last⟩
 
 def initBase : UnrollBase L v lf senv.nT := ⟨senv.datatypes, [], [], [], [], senv.init.1⟩
 
-def extendBase (B : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v lf senv.nT) := do
+def extendBase (B : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v))) : UnrollBase L v lf senv.nT :=
   let r := unrollSteps L P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
-  let vars ← r.tys.mapM fun ty => need (lacks T ty) (L.sort? ty)
-  pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, r.last⟩
+  ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ r.sorts, B.asserts ++ r.asserts, B.steps ++ r.steps, r.last⟩
 
-def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v lf senv.nT) :=
+def unrollBase (fs : List (Option (PickKind v))) : UnrollBase L v lf senv.nT :=
   extendBase L P v senv (initBase L P v senv) fs
 
 theorem initBase_ok :
@@ -247,21 +248,30 @@ theorem initBase_ok :
       (initBase L P v senv).steps = [] :=
   ⟨need_ok.1 senv.init.2, senv.hdatatypes, rfl, rfl, rfl, rfl⟩
 
-theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
-    B.tys.mapM L.sort? = some B.vars := by
-  obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L P v senv
-  simp only [unrollBase, extendBase] at hB
-  obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  simpa [ht, hv] using mapM_need hvars
+theorem unrollOne_sorts (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id)))
+    (i b : Nat) (p : Option (PickKind v)) :
+    (unrollOne L P v senv goal S shown i b p).tys.mapM L.sort? = some (unrollOne L P v senv goal S shown i b p).sorts := by
+  simp only [unrollOne]
+  rw [List.mapM_append, mapM_flatMap_some (SymInput.sorts_eq senv.inputs)]
+  rfl
 
-theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
-    L.datatypes? lf.table = some B.datatypes := by
-  obtain ⟨-, hd, -⟩ := initBase_ok L P v senv
-  simp only [unrollBase, extendBase] at hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  exact hd
+theorem unrollSteps_sorts (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
+    (fs : List (Option (PickKind v))) →
+      (unrollSteps L P v senv S shown i b fs).tys.mapM L.sort? = some (unrollSteps L P v senv S shown i b fs).sorts
+  | [] => rfl
+  | p :: fs => by
+    simp only [unrollSteps, List.mapM_append, unrollOne_sorts, unrollSteps_sorts _ _ _ _ fs]
+    rfl
+
+theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) :
+    B.tys.mapM L.sort? = some B.vars := by
+  subst hB
+  simp only [unrollBase, extendBase, initBase, List.nil_append, List.flatMap_nil, List.length_nil]
+  exact unrollSteps_sorts L P v senv _ _ _ _ fs
+
+theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) :
+    L.datatypes? lf.table = some B.datatypes :=
+  hB ▸ senv.hdatatypes
 
 end
 

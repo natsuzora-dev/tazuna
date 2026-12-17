@@ -93,8 +93,8 @@ theorem deadlineVerdict_proved_obligations {rs : List (SymInput L v lf senv.nT �
     obtain ⟨⟨inp', k⟩, hp, rfl⟩ := List.mem_map.1 hinp
     have hbu : k.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.1 _ (List.mem_map_of_mem (f := (·.2)) hp)
     obtain ⟨gs, qs, hq, hreads⟩ := hk.2 _ hp
-    obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
-    exact ⟨a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
+    obtain ⟨q, hq', hn, e⟩ := questions_bound hq
+    exact .inl (e ▸ hreads.1 hbu q hq' hn)
   · rw [← hr.1] at hinp
     obtain ⟨⟨inp', r⟩, hp, rfl⟩ := List.mem_map.1 hinp
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)

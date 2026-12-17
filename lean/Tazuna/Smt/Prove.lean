@@ -344,16 +344,6 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
   {coded : StateCoded L lf}
 
-theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
-    tys.mapM (fun t => need (w t) (f t)) = .ok xs → tys.mapM f = some xs
-  | [], xs, h => by simp only [List.mapM_nil] at h ⊢; cases pure_ok.1 h; rfl
-  | t :: tys, xs, h => by
-    simp only [List.mapM_cons] at h ⊢
-    obtain ⟨x, hx, h⟩ := bind_ok.1 h
-    obtain ⟨ys, hys, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    simp [need_ok.1 hx, mapM_need hys]
-
 structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) : Prop where
   step : encodeStep L P v senv (SymState.vars (L := L) 0) inp = a.t

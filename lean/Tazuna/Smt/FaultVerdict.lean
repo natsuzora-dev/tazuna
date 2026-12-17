@@ -113,8 +113,8 @@ theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
   have hbu : k.bound = .unsat := by
     have := List.all_eq_true.1 hb.2 _ (List.mem_map_of_mem (f := (·.2)) hk)
     simpa using this
-  obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
-  exact ⟨⟨gs, qs, hq, htg⟩, a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
+  obtain ⟨q, hq', hn, e⟩ := questions_bound hq
+  exact ⟨⟨gs, qs, hq, htg⟩, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
 
 theorem faultVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput L v lf senv.nT × KindStatus)}
@@ -139,8 +139,7 @@ theorem faultVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   refine fault_sound chk he senv (coded := coded) g f hf hinit is hvalid x (fun inp hinp => ?_) hs hx hxb
   obtain ⟨_, gs, qs, -, hq, -, htg⟩ := faultVerdict_obligations hr h inp hinp
-  obtain ⟨a, ha, -⟩ := questions_bound hq
-  exact ⟨⟨gs, qs, hq, htg⟩, a, ha, .inr hfit⟩
+  exact ⟨⟨gs, qs, hq, htg⟩, .inr hfit⟩
 
 end
 

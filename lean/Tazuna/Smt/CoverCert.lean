@@ -81,10 +81,10 @@ structure CubeRun (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) w
 
 /-- Search's run of each length it built. -/
 abbrev DepthBases (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :=
-  (j : Nat) → Option {B : UnrollBase L v lf senv.nT // unrollBase L P v senv (List.replicate j none) = .ok B}
+  (j : Nat) → Option {B : UnrollBase L v lf senv.nT // unrollBase L P v senv (List.replicate j none) = B}
 
 abbrev CubeFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) :=
-  UnrollBase L v lf n → List (PickKind v) → Option (Except EncodeGap (CubeRun L v lf n))
+  UnrollBase L v lf n → List (PickKind v) → Option (CubeRun L v lf n)
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
@@ -100,7 +100,7 @@ def cubeLeaf (cube : CubeFn L v lf senv.nT) (base : DepthBases L P v senv) (d : 
   | none => .missing
   | some Bj =>
     match cube Bj.1 ps with
-    | some (.ok C) =>
+    | some C =>
       match C.goal with
       | none => .settled
       | some q => .asks q
@@ -121,12 +121,12 @@ def certOk (cube : CubeFn L v lf senv.nT) (dead : PickKind v → Bool) (base : D
 
 def CubeAnswered (cube : CubeFn L v lf senv.nT) (base : DepthBases L P v senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
-    cube Bj.1 ps = some (.ok C) → C.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)
+    cube Bj.1 ps = some C → C.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)
 
 theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn L v lf senv.nT} {dead : PickKind v → Bool}
     {base : DepthBases L P v senv} {d : Nat}
     (hleaf : ∀ ps Bj Bd C, ps.length ≤ d →
-      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) →
+      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some C →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) → Leaf ps)
     (hdead : ∀ k, dead k = true → Dead k) {c : CoverCert} (hok : depthOk cube dead base d c = true)
     (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d Leaf Dead [] := by
@@ -135,7 +135,7 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
   case h_2 => cases hok
   rename_i Bd hBd
   have hread : ∀ ps l, cubeLeaf cube base d ps = l → l ≠ .missing → ∃ Bj C, base (d - ps.length) = some Bj ∧
-      cube Bj.1 ps = some (.ok C) ∧ (match C.goal with
+      cube Bj.1 ps = some C ∧ (match C.goal with
         | none => .settled
         | some q => .asks q) = l := by
     intro ps l h hl
@@ -168,7 +168,7 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
 theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn L v lf senv.nT}
     {dead : PickKind v → Bool} {base : DepthBases L P v senv}
     (hleaf : ∀ d ps Bj Bd C, ps.length ≤ d →
-      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) →
+      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some C →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) → Leaf d ps)
     (hdead : ∀ k, dead k = true → Dead k) :
     (d : Nat) → (cs : List CoverCert) → certOk cube dead base d cs = true →
@@ -198,16 +198,15 @@ def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v lf senv.nT) : Option (
     if q.isFalse then none else some q
 
 def reachCube (g : BehaviorTarget) : CubeFn L v lf senv.nT := fun Bj ps =>
-  some do
-    let B ← extendBase L P v senv Bj (ps.map some)
-    pure ⟨B.steps, reachGoal L P v senv g Bj B⟩
+  let B := extendBase L P v senv Bj (ps.map some)
+  some ⟨B.steps, reachGoal L P v senv g Bj B⟩
 
 def breakCube (g : FaultTarget) : CubeFn L v lf senv.nT := fun Bj ps =>
-  ps.getLast?.map fun k => do
-    let B ← extendBase L P v senv Bj (ps.dropLast.map some)
+  ps.getLast?.map fun k =>
+    let B := extendBase L P v senv Bj (ps.dropLast.map some)
     let brk := breakAfter L P v senv B k g
     let q := breakGoal Bj B brk.asserts
-    pure ⟨B.steps ++ [brk.step], if q.isFalse then none else some q⟩
+    ⟨B.steps ++ [brk.step], if q.isFalse then none else some q⟩
 
 structure KindAsk where
   inp : SymInput L v lf senv.nT
@@ -270,32 +269,21 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
-theorem reachCube_encodes {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : BehaviorTarget} {j : Nat} {ps : List (PickKind v)}
-    {Bj : UnrollBase L v lf senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
-    (hd : ∀ n ≤ ps.length, ∃ Bd, unrollBase L P v senv (List.replicate (j + n) none) = .ok Bd) :
-    ∃ C, reachCube L P v senv g Bj ps = some (.ok C) := by
-  obtain ⟨Bd, hBd⟩ := hd ps.length (Nat.le_refl _)
-  obtain ⟨B, hB⟩ := extendBase_encodes (fs := ps.map some) hj (by simpa using hBd)
-  exact ⟨_, by simp only [reachCube, hB]; rfl⟩
-
-theorem breakCube_encodes {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : FaultTarget} {j : Nat} {ps : List (PickKind v)}
-    (hps : ps ≠ []) {Bj : UnrollBase L v lf senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
-    (hd : ∀ n ≤ ps.length, ∃ Bd, unrollBase L P v senv (List.replicate (j + n) none) = .ok Bd) :
-    ∃ C, breakCube L P v senv g Bj ps = some (.ok C) := by
-  obtain ⟨Bd, hBd⟩ := hd (ps.length - 1) (Nat.sub_le _ _)
-  obtain ⟨B, hB⟩ := extendBase_encodes (fs := ps.dropLast.map some) hj (by simpa using hBd)
+theorem breakCube_some {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : FaultTarget} {ps : List (PickKind v)}
+    (hps : ps ≠ []) (Bj : UnrollBase L v lf senv.nT) : ∃ C, breakCube L P v senv g Bj ps = some C := by
   obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1 (List.getLast?_isSome.2 hps)
-  exact ⟨_, by simp only [breakCube, hk, hB, Option.map_some]; rfl⟩
+  rw [breakCube, hk]
+  exact ⟨_, rfl⟩
 
 theorem reachCube_leaf {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
-    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B})
-    (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B}) (C : CubeRun L v lf senv.nT)
-    (hC : reachCube L P v senv g Bj.1 ps = some (.ok C))
+    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = B})
+    (Bd : {B // unrollBase L P v senv (List.replicate d none) = B}) (C : CubeRun L v lf senv.nT)
+    (hC : reachCube L P v senv g Bj.1 ps = some C)
     (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) :
     ReachLeaf (P := P) senv g d ps := by
   simp only [reachCube, Option.some.injEq] at hC
-  obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
-  cases pure_ok.1 hC
+  subst hC
+  generalize hB : extendBase L P v senv Bj.1 (ps.map some) = B at hq
   simp only at hq
   unfold reachGoal at hq
   split at hq
@@ -315,15 +303,15 @@ theorem reachCube_leaf {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : Be
         exact .inl ⟨Bj.1, Bd.1, B, Bj.2, Bd.2, hB, .inl hu⟩
 
 theorem breakCube_leaf {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {g : FaultTarget} (d : Nat) (ps : List (PickKind v))
-    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B})
-    (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B}) (C : CubeRun L v lf senv.nT)
-    (hC : breakCube L P v senv g Bj.1 ps = some (.ok C))
+    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = B})
+    (Bd : {B // unrollBase L P v senv (List.replicate d none) = B}) (C : CubeRun L v lf senv.nT)
+    (hC : breakCube L P v senv g Bj.1 ps = some C)
     (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1 q)) :
     BreakLeaf (P := P) senv g d ps := by
   simp only [breakCube, Option.map_eq_some_iff] at hC
   obtain ⟨k, hk, hC⟩ := hC
-  obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
-  cases pure_ok.1 hC
+  subst hC
+  generalize hB : extendBase L P v senv Bj.1 (ps.dropLast.map some) = B at hq
   simp only at hq
   refine ⟨k, Bj.1, Bd.1, B, hk, Bj.2, Bd.2, hB, ?_⟩
   split at hq

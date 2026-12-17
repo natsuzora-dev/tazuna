@@ -49,9 +49,9 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 def BreakLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
-  ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
-    extendBase L P v senv Bj (ps.dropLast.map some) = .ok B ∧
+  ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L P v senv (List.replicate (d - ps.length) none) = Bj ∧
+    unrollBase L P v senv (List.replicate d none) = Bd ∧
+    extendBase L P v senv Bj (ps.dropLast.map some) = B ∧
     (Unsat L lf.table (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
       (breakGoal Bj B (breakAfter L P v senv B k g).asserts).isFalse = true)
 
@@ -74,19 +74,12 @@ theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (se
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
 theorem unrollBase_tys_succ {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v lf senv.nT}
-    (hB : unrollBase L P v senv fs = .ok B) (hBd : unrollBase L P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
+    (hB : unrollBase L P v senv fs = B) (hBd : unrollBase L P v senv (List.replicate (fs.length + 1) none) = Bd)
     (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L P v senv goal S shown fs.length B.tys.length p).tys := by
-  simp only [unrollBase] at hB hBd
-  obtain ⟨-, -, ht0, -, -, hs0⟩ := initBase_ok L P v senv
-  generalize initBase L P v senv = B0 at *
-  simp only [extendBase, ht0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hB hBd
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  obtain ⟨_, -, hBd⟩ := bind_ok.1 hBd
-  cases pure_ok.1 hBd
-  dsimp only
-  rw [unrollSteps_tys (List.replicate (fs.length + 1) none) (fs ++ [none]) (by simp) B0.last B0.last [] [] 0 0,
+  subst hB hBd
+  simp only [unrollBase, extendBase, initBase, List.flatMap_nil, List.length_nil, List.nil_append]
+  rw [unrollSteps_tys (List.replicate (fs.length + 1) none) (fs ++ [none]) (by simp) _ _ [] [] 0 0,
     unrollSteps_append]
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
@@ -124,7 +117,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       simp only [cubeFilters, List.length_dropLast]
       congr 2
       omega
-    have hBc : unrollBase L P v senv (List.replicate (d - ps.length) none ++ ps.dropLast.map some) = .ok B :=
+    have hBc : unrollBase L P v senv (List.replicate (d - ps.length) none ++ ps.dropLast.map some) = B :=
       extendBase_ok hBj hB
     have hpk : PicksFit (List.replicate (d - ps.length) none ++ ps.dropLast.map some) ys := by
       rw [hfs]
@@ -133,17 +126,17 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       exact hsplit.1
     have hflen : (List.replicate (d - ps.length) none ++ ps.dropLast.map some).length = ys.length := by
       simp only [List.length_append, List.length_replicate, List.length_map, List.length_dropLast]; omega
-    have htys := unrollBase_tys_succ senv hBc (by rw [hflen, hlen]; exact hBd) (.breaks g)
+    have htys := unrollBase_tys_succ senv (Bd := Bd) hBc (by rw [hflen, hlen]; exact hBd) (.breaks g)
       B.last (B.steps.flatMap (·.shows)) (some k)
     simp only [unrollBase] at hBc
     obtain ⟨hS0, -, ht0, hv0, ha0, hs0⟩ := initBase_ok L P v senv
     generalize initBase L P v senv = B0 at hS0 ht0 hv0 ha0 hs0 hBc
     simp only [extendBase, ht0, hv0, ha0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hBc
     rcases hr : unrollSteps L P v senv B0.last [] 0 0 (List.replicate (d - ps.length) none ++ ps.dropLast.map some) with
-      ⟨tys, asserts, steps, last⟩
+      ⟨tys, vars, asserts, steps, last⟩
     rw [hr] at hBc
-    obtain ⟨vars, hvars, hBc⟩ := bind_ok.1 hBc
-    cases pure_ok.1 hBc
+    dsimp only at hBc
+    subst hBc
     simp only [breakAfter] at hun
     dsimp only at htys hun
     have hc := chk.callerStructureFree
@@ -209,10 +202,8 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       rw [breakGoal, holds_andT, holds_allT, holds_allT]
       exact ⟨fun c hc' => hA c (List.mem_of_mem_drop hc'), hbrk.1⟩
     have hBa : asserts = Bj.asserts ++ asserts.drop Bj.asserts.length := by
-      simp only [extendBase] at hB
-      obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-      have := congrArg UnrollBase.asserts (pure_ok.1 hB)
-      simp only at this
+      have := congrArg UnrollBase.asserts hB
+      simp only [extendBase] at this
       rw [← this]; simp
     rcases hun with hun | hfal
     · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk, cubePrefix])
@@ -236,7 +227,7 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       split at h1
       · simp at h1
       · simpa using h1
-    have hW := within_runIn chk he senv (fun inp hm => (hasks inp hm).imp fun _ h => h.1) hinit h0 ys hshYs.valid hinYs
+    have hW := within_runIn chk he senv (coded := coded) hinit h0 ys hshYs.valid hinYs
     have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
     have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
     have hkeys := run_keys _ (Step.init_keys hord chk.idle) ys

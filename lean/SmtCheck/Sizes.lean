@@ -11,7 +11,7 @@ def reshared (depth : Nat) : Script :=
 
 def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (d : Nat)
     (goal : List (UnrollStep L v lf senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
-  let B ← unrollBase L P v senv (List.replicate d none)
+  let B := unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
 def nodes (s : Script) : Except String Nat := do

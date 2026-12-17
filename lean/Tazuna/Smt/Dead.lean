@@ -182,8 +182,9 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v
   rcases reached_kind chk senv (run_inv chk.sites chk.reach _ Step.init_inv is) hsupp
       (Tazuna.Ir.run_invariants _ is hinit) hkeys hs x hivs hxb with
       ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩
-  · obtain ⟨⟨a, ha, hor⟩, hshow⟩ := hl inp hmem
-    replace hshow := hshow a ha
+  · obtain ⟨hor, hshow⟩ := hl inp hmem
+    have ha : stepAsk L P v senv coded inp = _ := rfl
+    replace hshow := hshow _ ha
     obtain ⟨ho, -⟩ := Step.step_front (run v (Step.State.init v) is).1 x
     rw [← hits_front]
     refine step_unshown chk senv ha (fun q hq => r.unsat q ?_ ?_ ?_ (hshow q hq)) r.state r.inv r.supp r.keys r.held

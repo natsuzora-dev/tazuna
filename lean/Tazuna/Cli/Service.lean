@@ -9,7 +9,6 @@ import Tazuna.Smt.Boundary
 import Tazuna.Trace.ReplayOk
 import Tazuna.Smt.SearchGoal
 import Tazuna.Trace.Verify
-import Tazuna.Smt.Encodes
 
 
 namespace Tazuna.Cli
@@ -36,8 +35,6 @@ structure CheckedService (c : CheckedSpec T) where
   L : Layout
   L_eq : L = Layout.ofService lf b
   senv : ServiceEnv L c.P v lf
-  /-- Search's run of the service has terms at its bounds: check refuses the model otherwise (`encodes_of_gaps`). -/
-  encodes : Encodes L c.P v senv b.maxSteps
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L lf = true
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
@@ -45,12 +42,6 @@ structure CheckedService (c : CheckedSpec T) where
   fits_eq : fits = inputsFit L lf
 
 instance {c : CheckedSpec T} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
-
-def serviceEnvOf {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {tys : TermTys v} {lf : LayoutFacts v}
-    (h : ∃ senv, ServiceEnv.of L P v tys lf = .ok senv) : ServiceEnv L P v lf :=
-  match e : ServiceEnv.of L P v tys lf with
-  | .ok senv => senv
-  | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
 theorem CheckedService.coded {c : CheckedSpec T} (s : CheckedService c) : StateCoded s.L s.lf :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem) s.lf

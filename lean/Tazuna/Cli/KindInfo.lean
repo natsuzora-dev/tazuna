@@ -131,7 +131,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
     exit := .failure
     basis := .definitional (if k.byEngine then
         "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
-          where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
+          whose handler definitions or service-type checks fail (`Tazuna.Cli.ServiceAt.passes`)"
       else launcher) []
     slots := [req .file, req .line, req .col, req .message]
     reporter := k.reporter

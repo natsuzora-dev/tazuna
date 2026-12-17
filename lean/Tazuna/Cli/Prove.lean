@@ -387,7 +387,7 @@ theorem Answered.faultProof_proved {K : InputKind} {g : FaultTarget} (h : r.Kind
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
     rcases covered_front chk r.sv.senv hkeys hW x hivs with ⟨inp, hm, hof, hcov⟩ | hno
     · exact kind_fault chk r.sv.senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
-        ((hq inp (Answered.takes_of hk hm hof)).imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov
+        ((hq inp (Answered.takes_of hk hm hof)).imp_right fun h => h.imp_right False.elim) hcov
     · exact hno.1 f
   · rw [hu]; exact fun h => nomatch h
 
@@ -583,7 +583,7 @@ def faultProof (r : Answered T) (K : InputKind) (g : FaultTarget)
       e ▸ KindRead.faultObligation (t.1 kr hkr) hu fun _ _ _ => r.read.boundObligations t hb.1 False kr.inp (e ▸ h.1)⟩
   else .withinBounds fun t _ hF _ h =>
     let ⟨kr, hkr, e, hu⟩ := unsat h
-    e ▸ KindRead.faultObligation (t.1 kr hkr) hu fun _ _ hq => KindAsked.boundFits hq hF
+    e ▸ KindRead.faultObligation (t.1 kr hkr) hu fun _ _ _ => .inr hF
 
 /-- Whether some kind's step, tracking the deadline's waiting trigger, may go past the bounds, or a question about
 the deadline has no answer. -/
@@ -1103,7 +1103,7 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
             ⟨sh.byQuery, r.sv.fits_eq ▸ hb.2, sh.showsObligation (t.2.2 _ hmem) rfl (sr.boundObligations t hb.1 False)⟩
         else
           .unreachableWithinBounds rfl r (fun t =>
-            ⟨sh.byQuery, fun _ hF => sh.showsObligation (t.2.2 _ hmem) rfl (sh.boundFits hF)⟩) r.gap
+            ⟨sh.byQuery, fun _ hF => sh.showsObligation (t.2.2 _ hmem) rfl (fun _ _ => .inr hF)⟩) r.gap
   sr.behaviors.attach.map fun ⟨d, hd⟩ =>
     { toAimed := ⟨.behavior d.ask.target, ()⟩,
       flow := if o.keeps (.behavior d.ask.target) then

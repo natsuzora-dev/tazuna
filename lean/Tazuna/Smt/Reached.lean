@@ -430,7 +430,8 @@ theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf
   rcases inputs_fit chk hin hW x hxb with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
     rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
-    · obtain ⟨a, ha, hun⟩ := hb inp hmem
+    · have hun := hb inp hmem
+      have ha : stepAsk L P v senv coded inp = _ := rfl
       obtain ⟨hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
         r.case r.bounded r.inBounds (r.ask ha (hun.resolve_right id))
       have E := (step_encode chk senv (decode_state r.state) r.inv r.input rfl).2 hcodes hsites r.case
@@ -472,8 +473,8 @@ theorem proved_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
     fun inp hm => (hq inp hm).2
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu
-  · exact fault_sound chk he senv g f hf hinit is hvalid x (fun inp hm => (hq inp hm).imp_right fun ⟨a, ha, h⟩ =>
-      ⟨a, ha, h.imp_right False.elim⟩) hW hx hxb
+  · exact fault_sound chk he senv g f hf hinit is hvalid x (fun inp hm => (hq inp hm).imp_right fun h =>
+      h.imp_right False.elim) hW hx hxb
   · rw [hu]; exact fun h => nomatch h
 
 end

@@ -433,14 +433,14 @@ theorem stepAsk_goal {P : List (AnySite T)} (chk : Checked P v)
 def BoundObligation (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (F : Prop)
     (inp : SymInput L v lf senv.nT) : Prop :=
-  ∃ a, stepAsk L P v senv coded inp = a ∧ (Unsat L lf.table a.bound ∨ F)
+  Unsat L lf.table (stepAsk L P v senv coded inp).bound ∨ F
 
 theorem questions_bound {P : List (AnySite T)} {senv : ServiceEnv L P v lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
-    ∃ a, stepAsk L P v senv coded inp = a ∧ ∃ q ∈ qs, q.target = none ∧ q.ask = a.bound := by
+    ∃ q ∈ qs, q.target = none ∧ q.ask = (stepAsk L P v senv coded inp).bound := by
   simp only [questions] at hq
   cases hq
-  exact ⟨_, rfl, _, List.mem_cons_self .., rfl, rfl⟩
+  exact ⟨_, List.mem_cons_self .., rfl, rfl⟩
 
 theorem question_fault [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)

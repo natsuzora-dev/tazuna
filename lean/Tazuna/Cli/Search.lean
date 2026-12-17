@@ -13,7 +13,7 @@ def cubeChunk : Nat := 4
 /-- Search's base of `d` steps: its unrolled base and the state that shares its cubes' terms. -/
 structure DepthBase {c : CheckedSpec T} (s : CheckedService c) (d : Nat) where
   base : UnrollBase s.L s.v s.lf s.senv.nT
-  eq : unrollBase s.L c.P s.v s.senv (List.replicate d none) = .ok base
+  eq : unrollBase s.L c.P s.v s.senv (List.replicate d none) = base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
 
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
@@ -31,12 +31,11 @@ abbrev Depths {c : CheckedSpec T} (s : CheckedService c) (n : Nat) : Type := (j 
 section
 variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
 
-/-- The base of `d` steps, which encodes up to the scope's steps (`Encodes.runAt`). -/
-def depthBase (d : Nat) (hd : d ≤ s.b.maxSteps) : DepthBase s d :=
-  let ⟨B, hB⟩ := okOf (unrollBase s.L c.P s.v s.senv (List.replicate d none))
-    (s.encodes.runAt hd)
-  let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
-  ⟨shared.1, hB, shared.2⟩
+/-- The base of `d` steps. -/
+def depthBase (d : Nat) : DepthBase s d :=
+  let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon
+    (unrollBase s.L c.P s.v s.senv (List.replicate d none))
+  ⟨shared.1, rfl, shared.2⟩
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
@@ -44,15 +43,15 @@ def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → Depth
       (cubePrefix (shorter j).base b.base).contextScript.sentPrefix solver.header b.base.script.lits }
 
 include solver in
-theorem DepthRun.nonempty (d : Nat) (hd : d ≤ s.b.maxSteps) : Nonempty (DepthRun s d) :=
-  ⟨DepthBase.run solver s (depthBase s d hd) fun j => Classical.choice (DepthRun.nonempty j (by omega))⟩
+theorem DepthRun.nonempty (d : Nat) : Nonempty (DepthRun s d) :=
+  ⟨DepthBase.run solver s (depthBase s d) fun j => Classical.choice (DepthRun.nonempty j)⟩
 
 /-- A cell per depth below `n`, none claimed. -/
 def newDepths : (n : Nat) → n ≤ s.b.maxSteps + 1 → BaseIO (Depths s n)
   | 0, _ => pure fun j => j.elim0
   | n + 1, hn => do
     let ds ← newDepths n (by omega)
-    have := DepthRun.nonempty solver s n (by omega)
+    have := DepthRun.nonempty solver s n
     let cell : DepthCell s n := ⟨← IO.mkRef false, ← IO.Promise.new⟩
     pure fun j => Fin.lastCases (motive := fun j => DepthCell s j) cell ds j
 
@@ -66,7 +65,7 @@ def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxSteps + 1
     let shorter ← depthsUpTo builders hn ds m (by omega)
     let cell := ds ⟨m, by omega⟩
     let r ← if ← cell.claimed.modifyGet fun c => (!c, true) then do
-        let r := DepthBase.run solver s (← withPermit builders fun _ => depthBase s m (by omega)) shorter
+        let r := DepthBase.run solver s (← withPermit builders fun _ => depthBase s m) shorter
         cell.run.resolve r
         pure r
       else IO.wait cell.run.result!
@@ -151,12 +150,10 @@ section
 variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
 
 /-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
-encodes wherever the all-kinds runs as long encode (`hcube`). -/
+gives one for every cube (`hcube`). -/
 def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : Depths s (s.b.maxSteps + 1))
     (cube : CubeFn s.L s.v s.lf s.senv.nT)
-    (hcube : ∀ j B (ps : Cube s.v), unrollBase s.L c.P s.v s.senv (List.replicate j none) = .ok B →
-      (∀ n ≤ ps.1.length, ∃ Bd, unrollBase s.L c.P s.v s.senv (List.replicate (j + n) none) = .ok Bd) →
-      ∃ C, cube B ps.1 = some (.ok C))
+    (hcube : ∀ B (ps : Cube s.v), ∃ C, cube B ps.1 = some C)
     (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchEnd s cube dead α)) := do
   let fail (m : String) : Except String (SearchEnd s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
@@ -171,11 +168,10 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       let ⟨ps, hps⟩ := ps
       if ps.1.getLast?.any dead then none else
       let rj := rs ⟨d - ps.1.length, by omega⟩
-      have henc := hcube _ rj.base ps rj.eq fun n hn =>
-        s.encodes.runAt (show d - ps.1.length + n ≤ s.b.maxSteps by omega)
+      have henc := hcube rj.base ps
       match h : cube rj.base ps.1 with
-      | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
-      | some (.ok C) => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)
+      | none => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
+      | some C => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)
     let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.lf s.senv.nT) × Term .bool) :
         IO (Except (Except String (SearchEnd s cube dead α))
           ((ps : Cube s.v) × CubeAnswer α (ps.1.length < d))) := do
@@ -319,7 +315,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
       let job (t : JudgedTarget v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (JudgedTarget v)) :=
         match t, ht with
         | ⟨⟨.behavior g, o⟩, .toSearch p _ e, _⟩, _ => do
-          return (← searchDepths solver sv (Target.behavior g).idInService builders ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
+          return (← searchDepths solver sv (Target.behavior g).idInService builders ds (reachCube L c.P v sv.senv g) (fun _ _ => ⟨_, rfl⟩) (fun _ => false)
             (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched (.reach g rfl res) o p e
         | ⟨⟨.fault g, o⟩, .toSearch p h' e, _⟩, ht =>
           let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
@@ -345,7 +341,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
             | .error m => pure (.error m)
             | .ok asks =>
               let res ← searchDepths solver sv (Target.fault g).idInService builders ds (breakCube L c.P v sv.senv g)
-                (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
+                (fun B ps => breakCube_some ps.2 B) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)
         | ⟨⟨.deadline _, _⟩, .toSearch _ h _, _⟩, _ => absurd rfl (Target.route_search h _)
