@@ -76,6 +76,46 @@ def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure T t) : Enc (Code L t) :=
   let (s, c) ← f.source.code L σ
   pure (Code.define t s, c)
 
+theorem all_termCoded_of_env : {Γ : List Ty} → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false →
+    Γ.all Ty.termCoded = true
+  | [], _, _ => rfl
+  | _ :: _, hd, hf => by
+    simp only [List.all_cons, Bool.and_eq_true]
+    exact ⟨Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1,
+      all_termCoded_of_env (isStructureFrees_cons hd).2 (holdsFns_cons hf).2⟩
+
+/-- A site's function as one definition of the script: its result, its environment's fitting condition and its
+application's, each a body over the environment's values as the first parameters and the arguments after them. A
+question calls it with a captured environment, so the body is encoded once however many requests capture one. -/
+structure SiteDef (T : TypeTable) (L : Layout) (Γ ps : List Ty) (r : Ty) where
+  hΓ : Ty.isStructureFrees T Γ = true
+  hF : Ty.holdsFns T Γ = false
+  hps : ps.all Ty.termCoded = true
+  hr : r.termCoded = true
+  out : Term (L.sort r)
+  fits : Term .bool
+  appFits : Term .bool
+
+/-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
+def _root_.Tazuna.Ir.StructureFreeSite.define {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
+    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : Except EncodeGap (SiteDef T L Γ ps r) := do
+  let (f, c1) ← s.code L (paramCodes Γ (all_termCoded_of_env s.hΓ s.hF) 0)
+  let (o, c2) ← f (paramCodes ps hps Γ.length)
+  pure ⟨s.hΓ, s.hF, hps, hr, Code.sorted r o hr, c1, c2⟩
+
+variable {L} in
+/-- A call's arguments: the environment's codes, then the arguments'. -/
+def SiteDef.args {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) : List (Σ s, Term s) :=
+  Codes.sorted Γ (all_termCoded_of_env d.hΓ d.hF) σ ++ Codes.sorted ps d.hps xs
+
+variable {L} in
+/-- The site's function at the environment `σ` applied to `xs`: its result, its environment's fitting condition, and
+its application's. -/
+def SiteDef.call {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) :
+    Code L r × Term .bool × Term .bool :=
+  let args := d.args σ xs
+  (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.fits args, callFits d.appFits args)
+
 end
 
 section

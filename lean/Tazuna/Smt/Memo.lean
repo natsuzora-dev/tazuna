@@ -23,6 +23,11 @@ def ofFn (f : (x : α) → β x) : (xs : List α) → PerItem β xs
   | [] => .nil
   | _ :: xs => .cons (f _) (ofFn f xs)
 
+/-- `f` at each element, given its membership. -/
+def ofMem : {xs : List α} → ((x : α) → x ∈ xs → β x) → PerItem β xs
+  | [], _ => .nil
+  | _ :: _, f => .cons (f _ List.mem_cons_self) (ofMem fun y hy => f y (List.mem_cons_of_mem _ hy))
+
 /-- `f` at each element, or the first error. -/
 def ofFnM {ε : Type} (f : (x : α) → Except ε (β x)) : (xs : List α) → Except ε (PerItem β xs)
   | [] => pure .nil

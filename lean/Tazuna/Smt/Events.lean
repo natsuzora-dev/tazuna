@@ -50,37 +50,38 @@ abbrev EventsFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=
   Term .int → List (Slot [L.sort v.event]) → Term (L.sort v.data) → PerMachine (fun m => Term (L.sort m.table)) v.machines →
     Term .int → Term .int → Except EncodeGap (EventsOut L v lf × Term .bool)
 
-def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (site : StructureFreeSite T Γ (Ty.fn [t] (.list e)))
-    (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Slot [L.sort e]) × Term .bool × Term .bool) := do
-  let (oa, c1) ← site.code L σ
-  let (evs, c2) ← oa (ans, ())
-  pure (slotsOf (L.dtOf (.list e)) EL.dt EL.n [L.sort e] evs, c1, c2)
+/-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
+its environment's fitting condition, and its application's. -/
+def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))
+    (σ : Codes L Γ) (ans : Code L t) : List (Slot [L.sort e]) × Term .bool × Term .bool :=
+  let o := d.call σ (ans, ())
+  (slotsOf (L.dtOf (.list e)) EL.dt EL.n [L.sort e] o.1, o.2.1, o.2.2)
 
 end
 
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {d e : Ty}
 
-theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (site : StructureFreeSite T Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0 T}
-    {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isStructureFree T = true)
-    (ht : t.isStructureFree T = true) (hnf : t.isFn = false) {a : t.den0 T} {ac : Code L t} (hac : Rel (T := T) M L t (Ty.up _ ht a) ac)
-    {S : List (Slot [L.sort e])} {c1 c2 : Term .bool} (h : encodeOnResponse L EL site σ ac = .ok (S, c1, c2)) :
+theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (site : StructureFreeSite T Γ (Ty.fn [t] (.list e)))
+    {hps : [t].all Ty.termCoded = true} {d : SiteDef T L Γ [t] (.list e)} (hd : site.define L hps rfl = .ok d) {env : (Ty.tuple Γ).den0 T}
+    {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ site.hΓ env) σ) (he : e.isStructureFree T = true)
+    (ht : t.isStructureFree T = true) {a : t.den0 T} {ac : Code L t} (hac : Rel (T := T) M L t (Ty.up _ ht a) ac)
+    {S : List (Slot [L.sort e])} {c1 c2 : Term .bool} (h : encodeOnResponse L EL d σ ac = (S, c1, c2)) :
     (Holds M c1 ↔ ((site.fn env).fits L.count).1) ∧
       (Holds M c1 → (Holds M c2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
       (Holds M c1 → Holds M c2 →
         ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag (T := T) L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
-  obtain ⟨⟨oa, c1'⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨evs, c2'⟩, h2, h⟩ := bind_ok.1 h
-  cases pure_ok.1 h
+  simp only [encodeOnResponse, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
   have hta : (Ty.tuple [t]).isStructureFree T = true := by simp [ht]
   have hle : (Ty.list e).isStructureFree T = true := by simp [he]
   have hargs := rels1 ht hta hac
-  refine ⟨(site.code_exact hσ hΓf h1).1,
-    fun hc1 => site.app_exact hσ hΓf h1 hc1 (by simpa using hnf) _ _ hargs h2, fun hc1 hc2 => ?_⟩
-  have hevs := site.code_rel hσ h1 hc1 _ (ac, ()) hargs _ _ h2 hc2
+  have E := SiteDef.call_exact hd hσ (a, ()) hargs
+  refine ⟨E.1, E.2.1, fun hc1 hc2 => ?_⟩
+  have hevs := E.2.2 hc1 hc2 _ hargs
   erw [Ty.up_fn _ _ _ hta hle] at hevs
   have hevt := (rel_sorted (h := rfl) _).1 hevs
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) evs from hevt) EL.h
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) _ from hevt) EL.h
   erw [Ty.up_list _ _ he] at hh
   exact ⟨sv, hS, hh⟩
 

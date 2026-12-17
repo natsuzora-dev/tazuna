@@ -340,8 +340,9 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L lf.table Ty.nil)
   let R ← enc (Found.of L lf.table (Ty.result Ty.nil twiceOwnC.rejection))
+  let d ← enc (responseFive.define L rfl rfl)
   let (_, cond) ← enc (encodeOwnCommand L ownSvc lf senv twiceOwnC
-    (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R responseFive (five, ()) apply
+    (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R d (five, ()) apply
     S.data S.now S.fresh S.nextId (.int 0) (.var (stateWidth ownSvc)) S.machines)
   overState L lf [.int] [cx, ca, cond]
 

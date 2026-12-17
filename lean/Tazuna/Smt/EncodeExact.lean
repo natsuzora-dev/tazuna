@@ -1332,6 +1332,11 @@ theorem rel_define {M : SolverModel} {t : Ty} {g : t.den T} {s : Code L t}
     · simp only [Code.define, h, ↓reduceDIte]; exact hs M
   | _ => exact hs M
 
+theorem length_sorted : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (ss : Codes L ps) →
+    (Codes.sorted ps h ss).length = ps.length
+  | [], _, () => rfl
+  | _ :: ts, h, (_, ss) => by simp [Codes.sorted, length_sorted ts _ ss]
+
 end
 
 theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : Ty} (f : Closure T t) {s : Code L t} {c : Term .bool}
@@ -1400,5 +1405,49 @@ theorem _root_.Tazuna.Ir.RequestFun.app_exact {ps : List Ty} {r : Ty} (f : Reque
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
 end
+
+section
+variable {M : SolverModel} {L : Layout}
+
+/-- A site's definition read at a call: in the model the call's body is read in, the parameters' codes relate to what
+the environment's and the arguments' codes relate to, so the call means what the site's function means. -/
+theorem SiteDef.call_exact {Γ ps : List Ty} {r : Ty} {s : StructureFreeSite T Γ (.fn ps r)}
+    {hps : ps.all Ty.termCoded = true} {hr : r.termCoded = true} {d : SiteDef T L Γ ps r} (h : s.define L hps hr = .ok d)
+    {env : (Ty.tuple Γ).den0 T} {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ s.hΓ env) σ)
+    (xs : (Ty.tuple ps).den0 T) {cs : Codes L ps}
+    (hxs : Rels (T := T) M L ps (Ty.up _ (s.fn env).args_isStructureFree xs) cs) :
+    (Holds M (d.call σ cs).2.1 ↔ ((s.fn env).fits L.count).1) ∧
+      (Holds M (d.call σ cs).2.1 → (Holds M (d.call σ cs).2.2 ↔ (s.fn env).appFits L.count xs)) ∧
+      (Holds M (d.call σ cs).2.1 → Holds M (d.call σ cs).2.2 → ∀ ys, Rels (T := T) M L ps ys cs →
+        Rel (T := T) M L r (Ty.up _ s.ht (s.fn env).fn ys) (d.call σ cs).1) := by
+  obtain ⟨⟨f, c1⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨⟨o, c2⟩, h2, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  have hΓt := all_termCoded_of_env (T := T) s.hΓ s.hF
+  have hlen := length_sorted Γ hΓt σ
+  let args := Codes.sorted Γ hΓt σ ++ Codes.sorted ps hps cs
+  have hat : ∀ j (x : Σ s, Term s), args[j]? = some x → (M.at (Term.denotes M args)).params j = x.2.denote M :=
+    fun j x hx => SolverModel.at_params M (by simp [Term.denotes_eq_map, hx])
+  have hΓr : ∀ {ρ : Ty.dens T Γ}, Rels M L Γ ρ σ → Rels (M.at (Term.denotes M args)) L Γ ρ (paramCodes Γ hΓt 0) := fun hρ =>
+    rels_paramCodes Γ hΓt _ σ 0 _ (fun j x hx => by
+      rw [Nat.zero_add]; exact hat j x (by rw [List.getElem?_append_left (by simpa [hlen] using (List.getElem?_eq_some_iff.1 hx).1)]; exact hx)) hρ
+  have hpr : ∀ {ys : Ty.dens T ps}, Rels M L ps ys cs → Rels (M.at (Term.denotes M args)) L ps ys (paramCodes ps hps Γ.length) := fun hys =>
+    rels_paramCodes ps hps _ cs Γ.length _ (fun j x hx => hat _ x (by
+      rw [List.getElem?_append_right (by omega), show Γ.length + j - (Codes.sorted Γ hΓt σ).length = j by omega]; exact hx)) hys
+  have hΓf := notFn_of_holdsFns s.hF
+  have hnf : ∀ t ∈ ps, t.isFn = false := fun t ht => isFn_of_termCoded (List.all_eq_true.1 hps t ht)
+  have e1 := s.code_exact (hΓr hσ) hΓf h1
+  have hc1 : Holds M (callFits c1 args) ↔ Holds (M.at (Term.denotes M args)) c1 := holds_callFits M c1 args
+  have hc2 : Holds M (callFits c2 args) ↔ Holds (M.at (Term.denotes M args)) c2 := holds_callFits M c2 args
+  refine ⟨hc1.trans e1.1, fun h1' => hc2.trans (s.app_exact (hΓr hσ) hΓf h1 (hc1.1 h1') hnf xs _ (hpr hxs) h2),
+    fun h1' h2' ys hys => ?_⟩
+  have := s.code_rel (hΓr hσ) h1 (hc1.1 h1') ys _ (hpr hys) o c2 h2 (hc2.1 h2')
+  show Rel M L r _ (Code.ofSorted r _ hr)
+  rw [rel_ofSorted]
+  simp only [Term.denote, Term.denote_unshared]
+  exact (rel_sorted _).1 this
+
+end
+
 
 end Tazuna.Smt

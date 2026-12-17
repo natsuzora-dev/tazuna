@@ -69,7 +69,7 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
     pure ⟨.query o, c, cq, tt, fin⟩
   | .response k j to value => do
     let ⟨o, c⟩ ← encodeResponseWith L P lf k lf.shapes[k] (List.getElem_mem _)
-      (senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) senv (parts.events fin) (parts.finish live fin) j S to value
+      (senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) (senv.responses.get k) senv (parts.events fin) (parts.finish live fin) j S to value
     pure ⟨.response o, c, fin.fits, ← sitesT L P v senv, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (responseUnmatchedT L lf senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do

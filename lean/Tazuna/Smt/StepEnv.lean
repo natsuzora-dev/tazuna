@@ -100,16 +100,51 @@ def OwnShape.code (L : Layout) {v : ServiceV T} {key : OwnKey} : (sh : OwnShape 
   | .command x .. => CommandCode.of L x
   | .query x .. => QueryCode.of L x
 
-/-- An own kind the service sends: its shape, and its handlers' codes, encoded once. -/
-structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (key : OwnKey) where
+/-- The definition of an own kind's `on_response`: its site's, applied to the command's result or the query's. -/
+abbrev OwnShape.Response (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v key → Type
+  | .command x _ Γ _ _ => SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)
+  | .query x _ Γ _ _ => SiteDef T L Γ [x.result] (.list v.event)
+
+def OwnShape.respond (L : Layout) {v : ServiceV T} {key : OwnKey} (tys : TermTys v) :
+    (sh : OwnShape v key) → Except EncodeGap (sh.Response L)
+  | .command _ _ _ site _ => site.define L rfl rfl
+  | .query x hx _ site _ => site.define L (by simp [(tys.ownQueries x hx).2]) rfl
+
+/-- An own kind the service sends: its shape, its handlers' codes, and its `on_response`'s definition, each encoded
+once. -/
+structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) where
   shape : OwnShape v key
   shape_eq : ownShape v P key = some shape
   code : Memo (shape.code L)
+  onResponse : Memo (shape.respond L tys)
 
-def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (key : OwnKey) : Except EncodeGap (OwnEntry L P v key) :=
+def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) :
+    Except EncodeGap (OwnEntry L P v tys key) :=
   match h : ownShape v P key with
-  | some sh => .ok ⟨sh, h, .of _⟩
+  | some sh => .ok ⟨sh, h, .of _, .of _⟩
   | none => .error (.layout (.externalKind key.name.name))
+
+theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) → (responseTy o j).termCoded = true
+  | some _ => rfl
+  | none => h
+
+/-- A request's `ensures` defined once, if it has one. -/
+def _root_.Tazuna.Ir.ExternalShape.ensuresDefine (L : Layout) {e : Ty} (sh : ExternalShape T e)
+    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
+    Except EncodeGap (Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)) :=
+  match sh.ensures.get? with
+  | none => .ok none
+  | some ⟨Γ, es⟩ => (fun d => some ⟨Γ, d⟩) <$> es.define L (by simp [hsh.1, responseTy_termCoded hsh.2]) rfl
+
+/-- A pending request's response handlers, each defined once: its `on_response` and its `ensures`. -/
+structure ResponseDefs (L : Layout) {e : Ty} (sh : PendingShape T e) where
+  hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true
+  onResponse : Memo (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)
+  ensures : Memo (sh.ensuresDefine L hsh)
+
+def ResponseDefs.of (L : Layout) {e : Ty} (sh : PendingShape T e) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
+    ResponseDefs L sh :=
+  ⟨hsh, .of _, .of _⟩
 
 structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L lf where
   tys : TermTys v
@@ -129,7 +164,8 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
   datatypes : List Datatype
   hdatatypes : L.datatypes? lf.table = some datatypes
   owners : Owners L v.event v.declared
-  ownEntries : PerItem (OwnEntry L P v) (L.ownsOf v.event)
+  ownEntries : PerItem (OwnEntry L P v tys) (L.ownsOf v.event)
+  responses : PerItem (ResponseDefs L) lf.shapes
   code : HandlerCodes L v
 
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
@@ -150,16 +186,20 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   let ns ← Found.all L T (fun sh => .tuple sh.ensuresΓ) lf.shapes
   match hd : L.datatypes? lf.table with
   | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
-      ← PerItem.ofFnM (OwnEntry.of L P v) (L.ownsOf v.event), HandlerCodes.of L v⟩
+      ← PerItem.ofFnM (OwnEntry.of L P v tys) (L.ownsOf v.event),
+      .ofMem fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h)), HandlerCodes.of L v⟩
   | none => .error (.layout (.type v.data))
 
-/-- The gap of each of the service's handlers whose body has no terms, its machines' included. -/
+/-- The gap of each of the service's handlers whose body has no terms: its machines' and its requests' response
+handlers included. -/
 def ServiceEnv.failures {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) : List EncodeGap :=
-  senv.code.failures ++ senv.machines.toSigma.flatMap (·.2.code.failures)
+  senv.code.failures ++ senv.machines.toSigma.flatMap (·.2.code.failures) ++
+    senv.ownEntries.toSigma.flatMap (gapOf ·.2.onResponse.1) ++
+    senv.responses.toSigma.flatMap fun r => gapOf r.2.onResponse.1 ++ gapOf r.2.ensures.1
 
 def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v key :=
+    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v senv.tys key :=
   senv.ownEntries.find key hk
 
 def ServiceEnv.own {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)

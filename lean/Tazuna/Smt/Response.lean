@@ -72,17 +72,19 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
+/-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
+and the condition its run fits the bounds under. A request without one holds. -/
 def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
+    (ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool))
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
-    (vc : Code L (responseTy sh.result sh.rejection)) : Except EncodeGap (Term .bool × Term .bool) :=
-  match sh.ensures.get? with
-  | none => pure (tt, tt)
-  | some ⟨Γ, es⟩ => do
-    let σe := tupleCodes E.d Γ es.hΓ es.hF (.sel de k 2 entry) 0
+    (vc : Code L (responseTy sh.result sh.rejection)) : Term .bool × Term .bool :=
+  match ed with
+  | none => (tt, tt)
+  | some ⟨Γ, d⟩ =>
+    let σe := tupleCodes E.d Γ d.hΓ d.hF (.sel de k 2 entry) 0
     let ic := Code.ofSorted sh.payload (.sel de k 1 entry) hi
-    let (oe, c) ← es.code L σe
-    let (b, c') ← oe (ic, vc, ())
-    pure (b, andT c c')
+    let o := d.call σe (ic, vc, ())
+    (o.1, andT o.2.1 o.2.2)
 
 def responseUnmatchedT {v : ServiceV T} (lf : LayoutFacts v) (senv : StepEnv L lf) (t : Ty) (pending : Term (L.sort (pendingTable T))) (to : Term .int) : Term .bool :=
   let typed := (List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
@@ -204,12 +206,8 @@ structure ResponseOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
-theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) → (responseTy o j).termCoded = true
-  | some _ => rfl
-  | none => h
-
 def encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts v) (k : Nat) (sh : PendingShape T v.event)
-    (hm : sh ∈ lf.shapes) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
+    (hm : sh ∈ lf.shapes) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (rd : ResponseDefs L sh)
     (senv : ServiceEnv L P v lf) (events : EventsFn L v lf) (finish : FinishFn L v lf) (j : Fin senv.nT) (S : SymState L v) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v lf)) := do
   let PE : Found L (pendingEntry T) := ⟨senv.dP, senv.nP, senv.hPE⟩
@@ -220,18 +218,20 @@ def encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts
   let hit := Term.and sl.flag (.and (.eq sl.id to) (.is de k entry))
   let σa := tupleCodes (senv.responseΓs sh hm).d sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (.sel de k 3 entry) 0
   let vc := Code.ofSorted (responseTy sh.result sh.rejection) value (responseTy_termCoded hsh.2 _)
-  let (evs, c1, c2) ← encodeOnResponse L senv.events sh.onResponse σa vc
-  let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
+  let da ← rd.onResponse.1
+  let ed ← rd.ensures.1
+  let (evs, c1, c2) := encodeOnResponse L senv.events da σa vc
+  let (holds, c3) := ensuresTerm L sh hsh.1 ed (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← events S.now evs S.data S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← finish S.now S.fresh (slotsTerm (L.dtOf (pendingTable T)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
   pure ⟨⟨hit, holds, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite holds (andT c4 cf) tt)))) tt⟩
 
 def encodeResponse {v : ServiceV T} (P : List (AnySite T)) (live : Option (List SiteId)) (lf : LayoutFacts v) (k : Nat) (sh : PendingShape T v.event)
-    (hm : sh ∈ lf.shapes) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
+    (hm : sh ∈ lf.shapes) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (rd : ResponseDefs L sh)
     (senv : ServiceEnv L P v lf) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
     Except EncodeGap (Encoded (ResponseOut L v lf)) :=
-  encodeResponseWith L P lf k sh hm hsh senv (encodeEvents L v lf senv fin.apply)
+  encodeResponseWith L P lf k sh hm hsh rd senv (encodeEvents L v lf senv fin.apply)
     (encodeFinish L P live v lf senv fin.apply fin.invariants) j S to value
 
 end
@@ -278,7 +278,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
     (hJ : ∀ (env : (Ty.tuple sh.responseΓ).den0 T),
       J (Step.applyEvents { state := s.filterPending (·.id != to) } ((sh.onResponse.fn env).fn (value, ()))))
     {hm : sh ∈ lf.shapes} {hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true}
-    (henc : encodeResponse L P live lf k sh hm hsh senv j fin S toT valT =
+    {rd : ResponseDefs L sh} (henc : encodeResponse L P live lf k sh hm hsh rd senv j fin S toT valT =
       .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let r := step v s (.response to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
@@ -306,8 +306,16 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   generalize senv.nT = n at h1 h3' henc
   generalize (⟨senv.dP, senv.nP, senv.hPE⟩ : Found L (pendingEntry T)) = PE at henc
   obtain ⟨de, nP, h2⟩ := PE
-  obtain ⟨⟨evS, c1, c2⟩, h7, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨holds, c3⟩, h9, henc⟩ := bind_ok.1 henc
+  obtain ⟨dOn, hdOn, henc⟩ := bind_ok.1 henc
+  obtain ⟨ed, hed, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize hvcE : Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT (responseTy_termCoded hsh.2 _) = vc at henc
+  generalize h7 : encodeOnResponse L senv.events dOn _ vc = E7 at henc
+  obtain ⟨evS, c1, c2⟩ := E7
+  generalize h9 : ensuresTerm L sh hsh.1 ed _ de k _ vc = E9 at henc
+  obtain ⟨holds, c3⟩ := E9
+  rw [rd.onResponse.2] at hdOn
+  rw [rd.ensures.2] at hed
   obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, h12', henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -376,13 +384,12 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.responseΓ f3 (tupleCodes da' sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (Term.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
     tupleCodes_rels sh.responseΓ _ _ [] vals3 f3 (by rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
-  generalize hvcE : Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT (responseTy_termCoded hsh.2 _) = vc at h7 h9
   have h6 : Code.ofSorted? (L := L) _ valT = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofSorted? h6 _).2 hval
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
     show sh.onResponse.fn _ = _; rw [hY3]
-  have OA := onResponse_slots senv.events sh.onResponse (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
-    (notFn_of_holdsFns sh.onResponse.hF) v.event_isStructureFree hans (ofSorted_notFn h6) hvc h7
+  have OA := onResponse_slots senv.events sh.onResponse hdOn (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
+    v.event_isStructureFree hans hvc h7
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
     show Ensures.fn _ _ = _; rw [hY2]
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
@@ -392,31 +399,32 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
     exact rfl
   have hens : (Holds M c3 ↔ ensuresFits L.count ((sh.ensures.fn (Ty.down _ hd2 f2)).get?) (Ty.down _ hd1 f1) value) ∧
       (Holds M c3 → (holds.denote M).toBool = ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by
-    unfold ensuresTerm at h9
     have hsi := hsh.1
-    revert hsi h9
+    revert hsi h9 hed
     obtain ⟨⟨_, _, si, so, sj, ens, _, _, _⟩, _, _, _⟩ := sh
-    intro h9 hsi
+    intro hed h9 hsi
     cases ens with
     | command =>
-      cases pure_ok.1 h9
+      simp only [ExternalShape.ensuresDefine, Ensures.get?] at hed
+      cases hed
+      simp only [ensuresTerm, Prod.mk.injEq] at h9
+      obtain ⟨rfl, rfl⟩ := h9
       exact ⟨iff_of_true holds_tt trivial, fun _ => rfl⟩
     | query es =>
       obtain ⟨Γ, es⟩ := es
-      obtain ⟨⟨oe, ce⟩, g4, h9⟩ := bind_ok.1 h9
-      obtain ⟨⟨rs, ce'⟩, g5, h9⟩ := bind_ok.1 h9
-      cases pure_ok.1 h9
+      simp only [ExternalShape.ensuresDefine, Ensures.get?] at hed
+      obtain ⟨dEn, hdEn, rfl⟩ := map_ok.1 hed
+      simp only [ensuresTerm, Prod.mk.injEq] at h9
+      obtain ⟨rfl, rfl⟩ := h9
       obtain ⟨dn', nn', vals2, hfe, hv2e, hrel2⟩ := (RelWith_tuple L).1 hv2
       obtain rfl := find_det hfe hE
-      dsimp only [Found.view] at g5
-      generalize hicE : Code.ofSorted (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) hsi = ic at g5
+      generalize hicE : Code.ofSorted (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) hsi = ic
       have g3 : Code.ofSorted? (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) = some ic := hicE ▸ Code.ofSorted?_some
       have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
         tupleCodes_rels Γ _ _ [] vals2 f2 (by rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
       have hσe' : Rels (T := T) M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
         have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
         rw [e]; exact hσe
-      have hΓe := notFn_of_holdsFns es.hF
       have hic : Smt.Rel (T := T) M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
         rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
       have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree T = true := by
@@ -424,20 +432,13 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
       have hargs2 : Smt.Rels M L [si, responseTy so none]
           (Ty.up (.tuple [si, responseTy so none]) hte2 (Ty.down _ hd1 f1, value, ())) (ic, vc, ()) :=
         rels2 hd1 hans hte2 hic hvc
-      have hnf2 : ∀ t ∈ [si, responseTy so none], t.isFn = false := by
-        intro t ht
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-        rcases ht with rfl | rfl
-        · exact ofSorted_notFn g3
-        · exact ofSorted_notFn h6
-      have e3a := (es.code_exact hσe' hΓe g4).1
-      have e3b := fun hce => es.app_exact hσe' hΓe g4 hce hnf2 _ _ hargs2 g5
+      have E := SiteDef.call_exact hdEn hσe' (Ty.down _ hd1 f1, value, ()) hargs2
       refine ⟨?_, fun hc3 => ?_⟩
       · rw [holds_andT]
         simp only [Ensures.fn, Ensures.get?, ensuresFits]
-        exact ⟨fun ⟨a, b⟩ => ⟨e3a.1 a, (e3b a).1 b⟩, fun ⟨a, b⟩ => ⟨e3a.2 a, (e3b (e3a.2 a)).2 b⟩⟩
+        exact ⟨fun ⟨a, b⟩ => ⟨E.1.1 a, (E.2.1 a).1 b⟩, fun ⟨a, b⟩ => ⟨E.1.2 a, (E.2.1 (E.1.2 a)).2 b⟩⟩
       · rw [holds_andT] at hc3
-        have hrs := es.code_rel hσe' g4 hc3.1 _ _ hargs2 _ ce' g5 hc3.2
+        have hrs := E.2.2 hc3.1 hc3.2 _ hargs2
         erw [Ty.up_fn _ Ty.bool _ hte2 rfl] at hrs
         exact congrArg Val.toBool ((RelWith_bool L).1 hrs)
   have hrem : PendingRel L lf ((slotsTerm (L.dtOf (pendingTable T)) dt (filterSlots (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] S.pending)

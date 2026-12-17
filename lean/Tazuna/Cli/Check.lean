@@ -204,9 +204,38 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
   have h := serviceGot_ofService (bnd := b) hv lf
   have chk := c.checked v hv
   intro r hr
-  simp only [ServiceEnv.failures, HandlerCodes.failures, MachineCode.failures, List.mem_append, List.mem_flatMap] at hr
-  rcases hr with (((((((hr | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) |
-    ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩
+  simp only [ServiceEnv.failures, List.mem_append, List.mem_flatMap] at hr
+  rcases hr with ((hr | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩
+  rotate_left
+  · have hm := (h.machines _ (PerMachine.mem_toSigma _ hx)).2
+    simp only [MachineCode.failures, List.mem_append] at hr
+    rcases hr with (hr | hr) | hr
+    · exact gapOf_sound (Memo.subst x.2.code.react (reactCode_sound hm)) r hr
+    · exact gapOf_sound (Memo.subst x.2.code.timer hm.timer) r hr
+    · exact gapOf_sound (Memo.subst x.2.code.invariants hm.invariants) r hr
+  · have hk := PerItem.mem_toSigma _ x hx
+    have ho := h.owns x.1 hk
+    rw [x.2.onResponse.2] at hr
+    unfold Smt.OwnOk at ho
+    rw [x.2.shape_eq] at ho
+    generalize x.2.shape = sh at hr ho
+    cases sh with
+    | command x hm Γ site htys =>
+      obtain ⟨-, hg, hs⟩ := ho
+      have hra := avail_result h.prelude (avail_nil h.prelude (senv.own hk (by simp [htys]))) (h.ownCommands x hm).rejection
+        (senv.own hk (by simp [htys]))
+      exact gapOf_sound (define_sound hs hg (by simpa using hra) (avail_of_got h.events)) r hr
+    | query x hm Γ site _ =>
+      obtain ⟨hq, hg, hs⟩ := ho
+      exact gapOf_sound (define_sound hs hg (by simpa using hq.result) (avail_of_got h.events)) r hr
+  · have ha := responseOk_ofService (bnd := b) hv lf (PerItem.mem_toSigma _ x hx)
+    rcases hr with hr | hr
+    · exact gapOf_sound (Memo.subst x.2.onResponse
+        (define_sound ha.onResponse ha.responseΓ (by simpa using ha.response) (avail_of_got h.events))) r hr
+    · exact gapOf_sound (Memo.subst x.2.ensures (ensuresDefine_sound ha x.2.hsh)) r hr
+  simp only [HandlerCodes.failures, List.mem_append, List.mem_flatMap] at hr
+  rcases hr with ((((((hr | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) | ⟨x, hx, hr⟩) |
+    ⟨x, hx, hr⟩
   · exact gapOf_sound (Memo.subst _ (serviceCode_sound h)) r hr
   · exact gapOf_sound (Memo.subst x.2 (commandEnv_sound (h.commands _ (PerItem.mem_toSigma _ x hx)) h.caller.within)) r hr
   · exact gapOf_sound (Memo.subst x.2 (queryEnv_sound (h.queries _ (PerItem.mem_toSigma _ x hx)) h.caller.within)) r hr
@@ -224,11 +253,6 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
     · exact gapOf_sound (Memo.subst x.2.after (Fun.code_ofService c hv _ hreach.after hroot.1)) r hr
     · exact gapOf_sound (Memo.subst x.2.then_ (Fun.code_ofService c hv _ hreach.then_ hroot.2.1)) r hr
     · exact gapOf_sound (Memo.subst x.2.at_ (Fun.code_ofService c hv _ hreach.at_ hroot.2.2)) r hr
-  · have hm := (h.machines _ (PerMachine.mem_toSigma _ hx)).2
-    rcases hr with (hr | hr) | hr
-    · exact gapOf_sound (Memo.subst x.2.code.react (reactCode_sound hm)) r hr
-    · exact gapOf_sound (Memo.subst x.2.code.timer hm.timer) r hr
-    · exact gapOf_sound (Memo.subst x.2.code.invariants hm.invariants) r hr
 
 /-- check's line for each gap of `gs`, gaps of the service `s`: the construct's kind and place, and the gap's text. -/
 def gapLinesOf (c : CheckedSpec T) (model : String) {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
