@@ -25,7 +25,7 @@ def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
     (A : Found L (side.after v.data x.payload)) (ctx : Code L (side.commandContext v.data x.payload))
     (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : Except EncodeGap (DecideOut L v lf x.rejection × Term .bool) := do
-  let (res, c2) ← cc.decide (ctx, ())
+  let (res, c2) := cc.decide.call (ctx, ())
   let r := Term.share (D.view res)
   let ok := Term.is D.d 0 r
   let evs : Term (L.sort (.list v.event)) := .sel D.d 0 0 r
@@ -266,12 +266,16 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       | .inr (.inr e) => e.elim) := by
   have hcR := CommandCode.rel_of hcc hccx
   obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
-  obtain ⟨⟨_, c2'⟩, g2, hcc0⟩ := bind_ok.1 hcc0
+  obtain ⟨dx, g2, hcc0⟩ := bind_ok.1 hcc0
+  replace g2 := Closure.define_code _ g2
   obtain ⟨⟨_, c3'⟩, g3, hcc0⟩ := bind_ok.1 hcc0
   cases pure_ok.1 hcc0
   obtain ⟨-, hca23⟩ := (holds_andT _ _).1 hccx
   obtain ⟨hca2, hca3⟩ := (holds_andT _ _).1 hca23
-  obtain ⟨⟨res, c2⟩, h8, henc⟩ := bind_ok.1 henc
+  unfold encodeDecide encodeDecideWith at henc
+  generalize hb : dx.call (ctx, ()) = bc at henc
+  obtain ⟨res, c2⟩ := bc
+  have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
   obtain ⟨⟨o1, c3⟩, h12, henc⟩ := bind_ok.1 henc
   dsimp only at henc
   generalize h14 : RulesCode.apply _ _ = rc at henc

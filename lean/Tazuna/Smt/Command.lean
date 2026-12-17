@@ -8,7 +8,7 @@ open Tazuna.Ir
 
 structure CommandCode (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) where
   validates : RulesCode L x.payload
-  decide : Code L (Ty.fn [s.commandContext d x.payload] (Ty.result (.list e) x.rejection))
+  decide : HandlerDef L [s.commandContext d x.payload] (Ty.result (.list e) x.rejection)
   ensures : RulesCode L (s.after d x.payload)
 
 structure CommandStructureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop where
@@ -51,20 +51,21 @@ end
 structure CommandCode.Rel (M : SolverModel) (L : Layout) {d e : Ty} {s : Side} {x : CommandEntry T d e s}
     (cc : CommandCode L x) : Prop where
   validates : RulesCode.Rel M L x.validates cc.validates
-  decide : Smt.Rel (T := T) M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide
+  decide : Smt.Rel (T := T) M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide.code
   ensures : RulesCode.Rel M L x.ensures cc.ensures
 
 def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) :
     Except EncodeGap (CommandCode L x × Term .bool) := do
   let (a, c1) ← RuleV.codes L hp x.validates
-  let (dx, c2) ← x.decide.code L
+  let dx ← x.decide.define L (by cases s <;> rfl) rfl
   let (n, c3) ← RuleV.codes L (by cases s <;> rfl) x.ensures
-  pure (⟨a, dx, n⟩, andT c1 (andT c2 c3))
+  pure (⟨a, dx, n⟩, andT c1 (andT dx.fits c3))
 
 theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry T d e s}
     {hp : x.payload.termCoded = true} {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x hp = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨dx, h2, h⟩ := bind_ok.1 h
+  replace h2 := Closure.define_code _ h2
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
@@ -78,7 +79,8 @@ theorem commandCode_exact {d e : Ty} {s : Side} {x : CommandEntry T d e s} {hp :
     {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x hp = .ok (cc, cx)) :
     Holds M cx ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨dx, h2, h⟩ := bind_ok.1 h
+  replace h2 := Closure.define_code _ h2
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   rw [holds_andT, holds_andT, RuleV.codes_exact h1, (x.decide.code_exact (M := M) h2).1, RuleV.codes_exact h3]

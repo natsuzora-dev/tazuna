@@ -8,7 +8,7 @@ open Tazuna.Ir
 
 structure QueryCode (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) where
   validates : RulesCode L q.payload
-  resolve : Code L (Ty.fn [s.queryContext d q.payload] q.result)
+  resolve : HandlerDef L [s.queryContext d q.payload] q.result
 
 structure QueryStructureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : Prop where
   data : d.isStructureFree T = true
@@ -41,18 +41,19 @@ end
 structure QueryCode.Rel (M : SolverModel) (L : Layout) {d : Ty} {s : Side} {q : QueryEntry T d s} (qc : QueryCode L q) :
     Prop where
   validates : RulesCode.Rel M L q.validates qc.validates
-  resolve : Smt.Rel (T := T) M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve
+  resolve : Smt.Rel (T := T) M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve.code
 
 def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s)
     (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) : Except EncodeGap (QueryCode L q × Term .bool) := do
   let (a, c1) ← RuleV.codes L hq.1 q.validates
-  let (x, c2) ← q.resolve.code L
-  pure (⟨a, x⟩, andT c1 c2)
+  let x ← q.resolve.define L (by cases s <;> rfl) hq.2
+  pure (⟨a, x⟩, andT c1 x.fits)
 
 theorem QueryCode.rel_of {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} {hq} {qc : QueryCode L q}
     {cq : Term .bool} (h : QueryCode.of L q hq = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨x, h2, h⟩ := bind_ok.1 h
+  replace h2 := Closure.define_code _ h2
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
   exact ⟨RuleV.codes_rel h1 hc.1, q.resolve.code_fn h2 hc.2⟩
@@ -61,7 +62,8 @@ theorem queryCode_exact {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : 
     {cq : Term .bool} (h : QueryCode.of L q hq = .ok (qc, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨x, h2, h⟩ := bind_ok.1 h
+  replace h2 := Closure.define_code _ h2
   cases pure_ok.1 h
   rw [holds_andT, RuleV.codes_exact h1, (q.resolve.code_exact (M := M) h2).1]
 
@@ -99,7 +101,7 @@ def encodeQuery {c : Ty} {v : ServiceV T} (hct : c.termCoded = true) (q : QueryV
     (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
     (qe : QueryEnv L q) (S : SymState L v) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
   let (a, c1) ← encodeAdmit (c := c) L T hq.1 hct qe.code.validates qe.callers caller payload
-  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.data S.now caller payload, ())
+  let (o, c2) := qe.code.resolve.call (encodeQueryContext L C S.data S.now caller payload, ())
   pure (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
 
 end
@@ -137,11 +139,15 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
   obtain ⟨hqc, hks⟩ := QueryEnv.of_ok hqe
   have hq := QueryCode.rel_of hqc hcq
   obtain ⟨⟨a, ca1⟩, g1, hqc'⟩ := bind_ok.1 hqc
-  obtain ⟨⟨x, ca2⟩, g2, hqc'⟩ := bind_ok.1 hqc'
+  obtain ⟨x, g2, hqc'⟩ := bind_ok.1 hqc'
+  replace g2 := Closure.define_code _ g2
   cases pure_ok.1 hqc'
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
+  unfold encodeQuery at henc
+  generalize hb : x.call (encodeQueryContext L C S.data S.now sc si, ()) = bc at henc
+  obtain ⟨out, c2⟩ := bc
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨out, c2⟩, h8, henc⟩ := bind_ok.1 henc
+  have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
   cases pure_ok.1 henc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).structureFree).payload (v.queries.get i).caller_isStructureFree _
     hq.validates _ hks caller payload hsc hsi h1

@@ -47,7 +47,7 @@ def encodeOwnQuery (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P 
     (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data))
     (data : Term (L.sort v.data)) (now : Term .int) (n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v lf × Term .bool) := do
   let (a, c1) := encodeOwnAdmit L (senv.tys.ownQueries x hx).1 qc.validates payload
-  let (out, c2) ← qc.resolve (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now payload, ())
+  let (out, c2) := qc.resolve.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now payload, ())
   let (evs, c3, c4) := encodeOnResponse L senv.events d σ out
   let (o, c5) ← encodeEvents L v lf senv apply now evs data xs n q
   pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
@@ -369,13 +369,16 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   intro ctx r
   have hqc' := QueryCode.rel_of hqc hcq
   obtain ⟨⟨_, c1'⟩, g1, hqc0⟩ := bind_ok.1 hqc
-  obtain ⟨⟨_, c2'⟩, g2, hqc0⟩ := bind_ok.1 hqc0
+  obtain ⟨rx, g2, hqc0⟩ := bind_ok.1 hqc0
+  replace g2 := Closure.define_code _ g2
   cases pure_ok.1 hqc0
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
   unfold encodeOwnQuery at henc
   generalize h1 : encodeOwnAdmit _ _ _ _ = ad at henc
   obtain ⟨adm, c1⟩ := ad
-  obtain ⟨⟨out, c2⟩, h8, henc⟩ := bind_ok.1 henc
+  generalize hb : rx.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ()) = bc at henc
+  obtain ⟨out, c2⟩ := bc
+  have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
   dsimp only at henc
   generalize h9 : encodeOnResponse L senv.events d σ out = E at henc
   obtain ⟨evS, c3, c4⟩ := E
