@@ -70,13 +70,6 @@ theorem datatypeCondition_le {L L' : Layout} (h : Le L L') : (t : Ty) → L.Data
   | .int, c | .str, c | .point _, c | .fn _ _, c | .param _, c | .span, c => c.elim
   | .dsl .fresh _, c => c.elim
 
-theorem sort?_of_find {L : Layout} : (t : Ty) → t.sorted T = true → (L.find? t).isSome = true → (L.sort? t).isSome = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .dsl .fresh _, _, _ => rfl
-  | .tuple _, _, hf | .adt _ _, _, hf | .id, _, hf | .list _, _, hf | .bag _, _, hf | .table _ _, _, hf
-  | .fn _ _, _, hf | .param _, _, hf => by simpa only [sort?, Option.isSome_map] using hf
-  | .dsl k a, _, hf => by cases k <;> first | rfl | simpa only [sort?, Option.isSome_map] using hf
-
 theorem sort?_bool (L : Layout) : (L.sort? Ty.bool).isSome = true := rfl
 
 def DatatypesOk (L : Layout) (T : TypeTable) : Prop := ∀ p ∈ L.types, L.DatatypeCondition T p.1

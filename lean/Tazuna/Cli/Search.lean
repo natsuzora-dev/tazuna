@@ -309,14 +309,11 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
         let (l, tr) := res.later file v.timerAssumptions
         { toAimed := ⟨res.target, o⟩, flow := .searched p e l, testInput := tr.map (file, ·) }
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
-      let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String
-          (Option ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool)))) ←
+      -- The kinds' steps, built once for the service's fault targets.
+      let ks : {xs // xs = kindAsks L c.P v sv.senv sv.coded} := ⟨kindAsks L c.P v sv.senv sv.coded, rfl⟩
+      let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String (List Bool))) ←
         if hf : taken.any (·.target matches .fault _) then do
-          let t ← pool.start (match h : kindAsks L c.P v sv.senv sv.coded with
-            | none => pure (.ok none)
-            | some xs => do
-              let any ← breakAnyDead solver inputs si xs
-              return any.map fun any => some (⟨xs, h⟩, any) : IO _)
+          let t ← pool.start (breakAnyDead solver inputs si ks.1)
           pure fun _ => t
         else pure fun hf' => absurd hf' hf
       let job (t : JudgedTarget v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (JudgedTarget v)) :=
@@ -328,9 +325,8 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
           let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
             match ← IO.ofExcept (← IO.wait (anyDead (List.any_eq_true.2 ⟨_, List.mem_filter.2 ⟨ht, rfl⟩, rfl⟩))) with
             | .error m => return .error m
-            | .ok none => pure (.ok none)
-            | .ok (some (xs, any)) =>
-              let ts ← (xs.1.zipIdx.zip any).mapM fun ((e, k), a) => do
+            | .ok any =>
+              let ts ← (ks.1.zipIdx.zip any).mapM fun ((e, k), a) => do
                 let goal := breakT g e.inp e.ask.t.out
                 if a || goal.isFalse then return none
                 some <$> IO.asTask (prio := .dedicated) do
@@ -343,7 +339,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
                 | some t => match ← IO.ofExcept (← IO.wait t) with
                   | .error m => return .error m
                   | .ok u => brk := brk.push u
-              pure (.ok (some (xs, any, brk.toList)))
+              pure (.ok (ks, any, brk.toList))
           do
             match ← asks with
             | .error m => pure (.error m)

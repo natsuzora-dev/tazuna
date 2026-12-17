@@ -180,14 +180,11 @@ theorem sorts_inhabited (hL : SortedLayout L T) (hd : L.datatypes? T = some dts)
     simp only [h, dite_true]
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
-theorem questions_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table)
-    {senv : ServiceEnv L P v lf} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {r}
-    (hq : questions L P v senv coded inp = .ok r) (hc : v.caller.isStructureFree T = true)
+theorem stepAsk_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table)
+    {senv : ServiceEnv L P v lf} (coded : StateCoded L lf) {inp : SymInput L v lf senv.nT} (hc : v.caller.isStructureFree T = true)
     (hin : inp ∈ stepInputs v lf senv.nT (stateWidth v)) :
     SortsInhabited L lf.table (stateTys v ++ inp.tys) := by
-  simp only [questions] at hq
-  obtain ⟨a, ha, -⟩ := bind_ok.1 hq
-  have ok := stepAsk_ok ha
+  have ok := stepAsk_ok (rfl : stepAsk L P v senv coded inp = _)
   rw [← ok.tys]
   refine sorts_inhabited hL ok.dts ok.vars fun t ht => .inl ?_
   rw [ok.tys] at ht

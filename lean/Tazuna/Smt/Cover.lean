@@ -803,7 +803,7 @@ structure ReachedAt (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : L
     q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → ∃ c ∈ q.script.asserts, ¬ Holds M c
 
 theorem ReachedAt.ask {inp : SymInput L v lf senv.nT} {M : SolverModel} {s : State v} {x : Input v}
-    (r : ReachedAt L P v senv inp M s x) {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
+    (r : ReachedAt L P v senv inp M s x) {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a)
     {X : List (Term .bool)} (hu : Unsat L lf.table (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
 
@@ -824,7 +824,7 @@ theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
 
 def FaultObligation (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (g : FaultTarget) (F : Prop) (inp : SymInput L v lf senv.nT) : Prop :=
-  (∃ gs qs, questions L P v senv coded inp = .ok (gs, qs) ∧
+  (∃ gs qs, questions L P v senv coded inp = (gs, qs) ∧
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true) ∧
     BoundObligation L P v senv coded F inp
 

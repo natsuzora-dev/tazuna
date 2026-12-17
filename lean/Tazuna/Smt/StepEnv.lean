@@ -161,6 +161,13 @@ theorem atomsOf_eq {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W 
     atomsT L W T t x = some (atomsOf h W x) :=
   (Option.some_get _).symm
 
+/-- The sort of a coded type. -/
+def TyCoded.sort {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) : SmtSort :=
+  (L.sort? t).get (sort?_of_has t h.1 (sorted_of_embeddable t h.2.1))
+
+theorem TyCoded.sort_eq {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) : L.sort? t = some h.sort :=
+  (Option.some_get _).symm
+
 /-- The types of the values a step's input carries, kind by kind, and the service's event, which a deadline's trigger
 is. -/
 def kindTys (v : ServiceV T) (lf : LayoutFacts v) : List Ty :=
@@ -197,6 +204,16 @@ theorem InputsCoded.key (j : Fin v.machines.length) : TyCoded L T (v.machines.ge
 theorem InputsCoded.trigger : TyCoded L T v.event := h _ (by simp [kindTys])
 
 end
+
+/-- The sorts of the input's terms, total over coded input types. -/
+def SymInput.sorts {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) :
+    SymInput L v lf n → List SmtSort
+  | .command i .. => [h.caller.sort, (h.command i).sort]
+  | .query i .. => [h.caller.sort, (h.query i).sort]
+  | .response k .. => [.int, (h.response k).sort]
+  | .event i _ => [(h.event i).sort]
+  | .clock _ => [.int]
+  | .timer j _ => [(h.key j).sort]
 
 /-- Whether the layout codes the input types, or the gap of each type it does not. -/
 def InputsCoded.check (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except (List EncodeGap) (PLift (InputsCoded L lf)) :=

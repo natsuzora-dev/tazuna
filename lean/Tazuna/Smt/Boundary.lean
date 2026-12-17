@@ -19,23 +19,6 @@ variable {tb : Nat}
 section
 variable {L : Layout}
 
-theorem sort?_of_has : (t : Ty) → L.Has T t → t.sorted T = true → (L.sort? t).isSome = true
-  | .tuple _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_tuple.1 h).2
-  | .adt _ _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_adt.1 h).2
-  | .id, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_id.1 h)
-  | .list _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_list.1 h).2.2
-  | .bag _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_bag.1 h).2.2
-  | .table _ _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_table.1 h).2.2.2
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .fn _ _, _, hs | .param _, _, hs => by simp at hs
-  | .dsl k a, hh, hs => by
-    replace hh := Layout.HasWith_dsl.1 hh
-    by_cases hk : ∃ e, k = .request ∧ a = [e]
-    · obtain ⟨e, rfl, rfl⟩ := hk
-      exact Layout.sort?_of_find _ hs hh.2
-    · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩] at hs
-      cases k <;> first | rfl | simp at hs
-
 theorem sound_lacks_sorted {α : Type} {t : Ty} {o : Option α} (ha : Avail tb L T t)
     (hf : t.sorted T = true → L.Has T t → o.isSome = true) : Sound tb (fun a => o = some a) (need (lacks T t) o) :=
   sound_need (fun ho => by
@@ -249,9 +232,6 @@ theorem unrollKinds_avail {lf : LayoutFacts v} {n : Nat} {a : Bool} : ∀ k ∈ 
   · exact kindAvail v hK _
   · exact kindAvail v hK _
 
-theorem stepInputs_avail {lf : LayoutFacts v} {n b : Nat} : ∀ inp ∈ stepInputs v lf n b, KindAvail (bnd := bnd) v inp :=
-  fun inp _ => kindAvail v hK inp
-
 end
 
 
@@ -294,37 +274,10 @@ theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
   exact sound_bind (sound_mapM _ fun t ht => sound_mono (sound_sort? (hu t ht)) fun _ _ => trivial) fun _ _ => trivial
 end
 
-theorem stateTys_avail (v : ServiceV T) {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
-    ∀ t ∈ stateTys v, Avail tb (Layout.ofService lf bnd) lf.table t := by
-  have step := fun {t : Ty} (ht : t ∈ stepTys v) =>
-    avail_layout lf bnd (List.mem_append_left _ (List.mem_append_left _ ht)) (hS t ht)
-  intro t ht
-  simp only [stateTys, List.mem_append, List.mem_map] at ht
-  rcases ht with ⟨f, -, rfl⟩ | ⟨m, hm, rfl⟩
-  · cases f
-    · exact step (by simp [stepTys, StateField.ty])
-    · exact avail_int
-    · exact avail_int
-    · exact avail_int
-    · exact step (by simp [stepTys, StateField.ty])
-  · exact step (table_mem_stepTys hm)
-
 section
 variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
   (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf) {coded : StateCoded (Layout.ofService lf bnd) lf}
 include hv
-
-theorem stepAsk_ofService (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT)
-    (hinp : inp ∈ stepInputs v lf senv.nT (stateWidth v)) :
-    Sound T.layoutSize (fun _ => True) (stepAsk (Layout.ofService lf bnd) c.P v senv coded inp) := by
-  have h := serviceGot_ofService (bnd := bnd) hv lf
-  have chk := c.checked v hv
-  have ha := stepInputs_avail (bnd := bnd) v chk.wireKeysKeyable inp hinp
-  unfold stepAsk stepAskWith
-  refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by
-    rcases List.mem_append.1 hty with hty | hty
-    · exact stateTys_avail v (stepTys_within hv) ty hty
-    · exact (ha.1 ty hty).2)) fun _ _ => trivial) fun vars _ => trivial
 
 end
 

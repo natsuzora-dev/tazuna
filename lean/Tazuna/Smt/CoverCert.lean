@@ -212,33 +212,30 @@ def breakCube (g : FaultTarget) : CubeFn L v lf senv.nT := fun Bj ps =>
 structure KindAsk where
   inp : SymInput L v lf senv.nT
   ask : StepAsk L v lf inp.stepKind
-  eq : stepAsk L P v senv coded inp = .ok ask
+  eq : stepAsk L P v senv coded inp = ask
 
-def kindAsks : Option (List (KindAsk L P v senv coded)) :=
-  (stepInputs v lf senv.nT (stateWidth v)).mapM fun inp =>
-    match h : stepAsk L P v senv coded inp with
-    | .ok a => some ⟨inp, a, h⟩
-    | .error _ => none
+def kindAsks : List (KindAsk L P v senv coded) :=
+  (stepInputs v lf senv.nT (stateWidth v)).map fun inp => ⟨inp, _, rfl⟩
 
 variable {L P v senv coded}
 
 def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L P v senv coded) (any brk : Bool) : Bool :=
   !any && !(breakT g e.inp e.ask.t.out).isFalse && !brk
 
+/-- `kindAsks`, built once, then for each whether its step breaks no target (`any`) and whether it breaks no target of
+`g` (`brk`). -/
 abbrev KindAnswers (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) :=
-  Option ({xs : List (KindAsk L P v senv coded) // kindAsks L P v senv coded = some xs} × List Bool × List Bool)
+  {xs : List (KindAsk L P v senv coded) // xs = kindAsks L P v senv coded} × List Bool × List Bool
 
 def breakDead (g : FaultTarget) : KindAnswers L P v senv coded → PickKind v → Bool
-  | some (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&
+  | (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&
     (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.kind != k || !e.mayBreak g a b
-  | none, _ => false
 
 def KindsAnswered (g : FaultTarget) : KindAnswers L P v senv coded → Prop
-  | some (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
+  | (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
     (a = true → Unsat L lf.table (e.ask.ask (breakAnyT e.inp e.ask.t.out))) ∧
       (b = true → Unsat L lf.table (e.ask.ask (breakT g e.inp e.ask.t.out)))
-  | none => True
 
 theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} (ha : a ∈ xs)
     (hl : xs.length = ys.length) : ∃ b, (a, b) ∈ xs.zip ys := by
@@ -247,20 +244,16 @@ theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} 
 
 theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) {g : FaultTarget} {asks : KindAnswers L P v senv coded}
-    (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) : BreakDead (P := P) senv coded g k := by
+    (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) :
+    BreakDead (P := P) senv coded g k := by
   match asks, hans, h with
-  | some (⟨xs, hxs⟩, any, brk), hans, h =>
+  | (⟨_, rfl⟩, any, brk), hans, h =>
     simp only [breakDead, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
     obtain ⟨⟨hla, hlb⟩, hall⟩ := h
-    simp only [kindAsks] at hxs
     refine ⟨he, hinit, h0, fun inp hinp => ?_⟩
-    obtain ⟨e, hex, hfe⟩ := forall2_mem_left (mapM_forall2 hxs) inp hinp
-    have hei : e.inp = inp := by
-      split at hfe
-      · cases hfe; rfl
-      · cases hfe
-    subst hei
-    refine ⟨e.ask, e.eq, fun hk => ?_⟩
+    let e : KindAsk L P v senv coded := ⟨inp, _, rfl⟩
+    have hex : e ∈ kindAsks L P v senv coded := List.mem_map_of_mem hinp
+    refine ⟨e.ask, e.eq, fun (hk : e.inp.kind = k) => ?_⟩
     obtain ⟨⟨a, b⟩, hab⟩ := mem_zip_of_length (ys := any.zip brk) hex
       (by rw [List.length_zip, ← hla, ← hlb, Nat.min_self])
     have h1 := hall _ hab

@@ -57,7 +57,7 @@ def BreakLeaf {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (g : FaultTarget
 
 def BreakDead {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (g : FaultTarget) (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L lf = true ∧
-    ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a ∧
+    ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = a ∧
       (inp.kind = k → Unsat L lf.table (a.ask (breakT g inp a.t.out)) ∨ Unsat L lf.table (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).isFalse = true)
 

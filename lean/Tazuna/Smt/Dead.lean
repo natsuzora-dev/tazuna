@@ -41,7 +41,7 @@ def ShowsObligation {lf : LayoutFacts v} (P : List (AnySite T)) (senv : ServiceE
     (inp : SymInput L v lf senv.nT) :
     Prop :=
   BoundObligation L P v senv coded F inp ∧
-    ∀ a, stepAsk L P v senv coded inp = .ok a → ∀ q, showsAsk L g P inp a = some q → Unsat L lf.table q
+    ∀ a, stepAsk L P v senv coded inp = a → ∀ q, showsAsk L g P inp a = some q → Unsat L lf.table q
 
 end
 
@@ -139,7 +139,7 @@ end
 
 theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {g : BehaviorTarget}
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
+    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a)
     (hshow : ∀ q, showsAsk L g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])

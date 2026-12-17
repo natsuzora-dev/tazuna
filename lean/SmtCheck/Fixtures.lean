@@ -94,7 +94,7 @@ def boundScript (L : Layout) (P : List (AnySite T)) (v : ServiceV T)
   let lf ← lfOf v
   let senv ← encs (ServiceEnv.of L P v (← termTysOf v).down lf)
   let ⟨coded⟩ ← codedOf L lf
-  pure (← enc (stepAsk L P v senv coded (← inp lf senv.nT))).bound.script
+  pure (stepAsk L P v senv coded (← inp lf senv.nT)).bound.script
 
 def overState (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (inputs : List Ty) (asserts : List (Term .bool)) :
     Except String Script := do

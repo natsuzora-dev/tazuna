@@ -84,21 +84,6 @@ def toSigma : {xs : List α} → PerItem β xs → List ((x : α) × β x)
   | _, .nil => []
   | _, .cons b bs => ⟨_, b⟩ :: bs.toSigma
 
-theorem mem_toSigma : {xs : List α} → (p : PerItem β xs) → ∀ y ∈ p.toSigma, y.1 ∈ xs
-  | _, .nil, _, h => nomatch h
-  | _, .cons _ bs, y, h => by
-    rcases List.mem_cons.1 h with rfl | h
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_toSigma bs y h)
-
-theorem exists_mem_toSigma : {xs : List α} → (p : PerItem β xs) → ∀ x ∈ xs, ∃ b, ⟨x, b⟩ ∈ p.toSigma
-  | _, .nil, _, h => nomatch h
-  | _, .cons b bs, x, h => by
-    rcases List.mem_cons.1 h with rfl | h
-    · exact ⟨b, List.mem_cons_self⟩
-    · obtain ⟨b', hb'⟩ := exists_mem_toSigma bs x h
-      exact ⟨b', List.mem_cons_of_mem _ hb'⟩
-
 theorem toSigma_fst : {xs : List α} → (p : PerItem β xs) → p.toSigma.map (·.1) = xs
   | _, .nil => rfl
   | _, .cons _ bs => congrArg _ (toSigma_fst bs)

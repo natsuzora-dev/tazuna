@@ -37,27 +37,17 @@ structure EncodedStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (k : St
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- What a step's encoding is given, from the service's code: what the step makes of its events, and its second half
-at the input's live sites. -/
-structure StepParts (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
-  events : ServiceCode L v → EventsFn L v lf
-  finish : Option (List SiteId) → ServiceCode L v → FinishFn L v lf
-
-/-- A step's parts as `encodeStep` encodes them: `encodeEvents` and `encodeFinish`. -/
-abbrev stepParts (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) : StepParts L v lf :=
-  ⟨fun fin => encodeEvents L v lf senv fin.apply,
-    fun live fin => encodeFinish L P live v lf senv fin.apply fin.invariants⟩
-
-/-- A step with the parts `parts`: `encodeStep` with `stepParts`. -/
-def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (parts : StepParts L v lf)
+def encodeStep (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (S : SymState L v) (inp : SymInput L v lf senv.nT) : EncodedStep L v lf inp.stepKind :=
   let live := inp.live P
   let fin := senv.code.service.1
+  let events := encodeEvents L v lf senv fin.apply
+  let finish := encodeFinish L P live v lf senv fin.apply fin.invariants
   match inp with
   | .command i caller payload =>
     let x := v.commands.get i
     let ce := (senv.code.commands.get i).2.1
-    let ⟨o, c⟩ := encodeCommandWith L P v lf senv (parts.events fin) (parts.finish live fin) x (List.get_mem _ i)
+    let ⟨o, c⟩ := encodeCommandWith L P v lf senv events finish x (List.get_mem _ i)
       ce.1 S caller payload
     ⟨.command o, c, andT ce.2 fin.fits, sitesT L P v senv, fin⟩
   | .query i caller payload =>
@@ -69,22 +59,18 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
     ⟨.query o, c, qe.2, tt, fin⟩
   | .response k j to value =>
     let ⟨o, c⟩ := encodeResponseWith L P lf k lf.shapes[k] (List.getElem_mem _)
-      (senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) (senv.responses.get k) senv (parts.events fin) (parts.finish live fin) j S to value
+      (senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) (senv.responses.get k) senv events finish j S to value
     ⟨.response o, c, fin.fits, sitesT L P v senv, fin⟩
   | .event i value =>
     let w := (senv.code.wraps.get i).2.1
-    let ⟨o, c⟩ := encodeEventWith L P v lf senv (parts.events fin) (parts.finish live fin) w S value
+    let ⟨o, c⟩ := encodeEventWith L P v lf senv events finish w S value
     ⟨.event o, c, andT w.fits fin.fits, sitesT L P v senv, fin⟩
   | .clock advance =>
-    let ⟨o, c⟩ := encodeClockWith L P v lf senv (parts.finish live fin) S (.share (.add S.now advance)) none
+    let ⟨o, c⟩ := encodeClockWith L P v lf senv finish S (.share (.add S.now advance)) none
     ⟨.clock o, c, fin.fits, sitesT L P v senv, fin⟩
   | .timer j key =>
-    let ⟨o, c⟩ := encodeClockWith L P v lf senv (parts.finish live fin) S S.now (some ⟨j, key⟩)
+    let ⟨o, c⟩ := encodeClockWith L P v lf senv finish S S.now (some ⟨j, key⟩)
     ⟨.clock o, c, fin.fits, sitesT L P v senv, fin⟩
-
-def encodeStep (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (S : SymState L v) (inp : SymInput L v lf senv.nT) : EncodedStep L v lf inp.stepKind :=
-  encodeStepWith L P v senv (stepParts L P v senv) S inp
 
 end
 
@@ -144,15 +130,10 @@ end
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
 
-theorem encodeStepWith_service {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (parts : StepParts L v lf) (S : SymState L v) (inp : SymInput L v lf senv.nT) :
-    (encodeStepWith L P v senv parts S inp).service = senv.code.service.1 := by
-  cases inp <;> rfl
-
 theorem encodeStep_service {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (S : SymState L v) (inp : SymInput L v lf senv.nT) :
-    ServiceCode.of L v senv.tys.data senv.tys.event = .ok (encodeStep L P v senv S inp).service :=
-  (encodeStepWith_service senv _ S inp) ▸ senv.code.service.2
+    ServiceCode.of L v senv.tys.data senv.tys.event = .ok (encodeStep L P v senv S inp).service := by
+  cases inp <;> exact senv.code.service.2
 
 theorem step_sites {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (S : SymState L v)
     (inp : SymInput L v lf senv.nT) :
@@ -178,7 +159,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | command i sc si =>
     obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_command hx
     have hce := (senv.code.commands.get i).2.2
-    unfold encodeStep encodeStepWith at henc
+    unfold encodeStep at henc
     dsimp only at henc
     generalize hcmd : encodeCommandWith _ _ _ _ _ _ _ _ _ _ _ _ _ = r at henc
     obtain ⟨o, c⟩ := r
@@ -193,7 +174,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | query i sc si =>
     obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_query hx
     have hqe := (senv.code.queries.get i).2.2
-    unfold encodeStep encodeStepWith at henc
+    unfold encodeStep at henc
     dsimp only at henc
     generalize hq : encodeQuery _ _ _ _ _ _ _ _ _ = r at henc
     obtain ⟨o, c⟩ := r
@@ -203,7 +184,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
         (query_encode s i caller payload hqe hcq hR hsc hsi senv.tys.caller hq).2, fun _ _ hb => (Step.begins_inv hb).elim⟩⟩
   | response k j toT valT =>
     have hk : lf.shapes[(k : Nat)]? = some lf.shapes[k] := List.getElem?_eq_getElem k.2
-    unfold encodeStep encodeStepWith at henc
+    unfold encodeStep at henc
     dsimp only at henc
     generalize hans : encodeResponseWith _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ = r at henc
     obtain ⟨o, c⟩ := r
@@ -221,7 +202,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     have hw := (senv.code.wraps.get i).2.2
-    unfold encodeStep encodeStepWith at henc
+    unfold encodeStep at henc
     dsimp only at henc
     generalize hev : encodeEventWith _ _ _ _ _ _ _ _ _ _ = r at henc
     obtain ⟨o, c⟩ := r
@@ -235,7 +216,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     exact (ex hce (sitesT_exact.1 hcs)).2.2 hcond
   | clock a =>
     obtain ⟨n, rfl, ha⟩ := decode_clock hx
-    unfold encodeStep encodeStepWith at henc
+    unfold encodeStep at henc
     dsimp only at henc
     generalize hcl : encodeClockWith _ _ _ _ _ _ _ _ _ = r at henc
     obtain ⟨o, c⟩ := r
@@ -251,7 +232,7 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     exact ex.2.2 hcond s' reqs hf _
   | timer j k =>
     obtain ⟨tm, rfl, htm⟩ := decode_timer hx
-    unfold encodeStep encodeStepWith at henc
+    unfold encodeStep at henc
     dsimp only at henc
     generalize hcl : encodeClockWith _ _ _ _ _ _ _ _ _ = r at henc
     obtain ⟨o, c⟩ := r

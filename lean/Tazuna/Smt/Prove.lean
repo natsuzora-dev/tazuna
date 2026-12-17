@@ -43,6 +43,14 @@ def SymInput.slots : SymInput L v lf n → List (Ty × SlotRole)
 
 def SymInput.tys (inp : SymInput L v lf n) : List Ty := inp.slots.map (·.1)
 
+theorem SymInput.sorts_eq (h : InputsCoded L lf) : (inp : SymInput L v lf n) → inp.tys.mapM L.sort? = some (inp.sorts h)
+  | .command i .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, h.caller.sort_eq, (h.command i).sort_eq]; rfl
+  | .query i .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, h.caller.sort_eq, (h.query i).sort_eq]; rfl
+  | .response k .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, (h.response k).sort_eq]; rfl
+  | .event i _ => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, (h.event i).sort_eq]; rfl
+  | .clock _ => rfl
+  | .timer j _ => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, (h.key j).sort_eq]; rfl
+
 def SymInput.valueTys (inp : SymInput L v lf n) : List Ty := (inp.slots.filter (·.2 == .value)).map (·.1)
 
 theorem SymInput.mem_tys_of_valueTys {inp : SymInput L v lf n} {t : Ty} (h : t ∈ inp.valueTys) : t ∈ inp.tys := by
@@ -253,6 +261,28 @@ theorem namesStateT_isSome (lf : LayoutFacts v) (coded : StateCoded L lf) (S : S
     S.machines)
   simp [namesStateT, h1, h2]
 
+theorem stateTys_sorted (lf : LayoutFacts v) (coded : StateCoded L lf) : ∀ t ∈ stateTys v, (L.sort? t).isSome = true := by
+  obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 coded.ok
+  intro t ht
+  simp only [stateTys, List.mem_append, List.mem_map] at ht
+  rcases ht with ⟨f, -, rfl⟩ | ⟨m, hm, rfl⟩
+  · cases f
+    · exact sort?_of_has _ (coded.has _ (by simp [stepTys, StateField.ty])) (lf.sorted_state data_mem_stateTys her)
+    · rfl
+    · rfl
+    · rfl
+    · exact sort?_of_has _ (coded.has _ (by simp [stepTys, StateField.ty]))
+        (sorted_of_embeddable _ (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1)))
+  · exact sort?_of_has _ (coded.has _ (table_mem_stepTys hm)) (lf.sorted_state (table_mem_stateTys hm) (hms m hm).1)
+
+/-- The sorts of the state's terms. -/
+def stateSorts (lf : LayoutFacts v) (coded : StateCoded L lf) : List SmtSort :=
+  ((stateTys v).mapM L.sort?).get ((mapM_isSome_iff _ _).2 (stateTys_sorted lf coded))
+
+theorem stateSorts_eq (lf : LayoutFacts v) (coded : StateCoded L lf) :
+    (stateTys v).mapM L.sort? = some (stateSorts (L := L) lf coded) :=
+  (Option.some_get _).symm
+
 def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) : StateContext :=
   let S : SymState L v := SymState.vars (L := L) 0
   ⟨(S.wf L lf).get (wf_isSome lf coded S),
@@ -289,11 +319,9 @@ structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
   held : Term .bool
   base : TypedScript
 
-/-- `stepAsk` with the step's parts `parts` (`encodeStepWith`). -/
-def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L lf)
-    (inp : SymInput L v lf senv.nT) : Except EncodeGap (StepAsk L v lf inp.stepKind) := do
+def stepAsk (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) : StepAsk L v lf inp.stepKind :=
   let S : SymState L v := SymState.vars (L := L) 0
-  let t := encodeStepWith L P v senv parts S inp
+  let t := encodeStep L P v senv S inp
   let ctx := stateContext lf coded
   let iwf := inp.wfT senv.inputs
   let shape := shapesT L senv.tys.data v.machines senv.machines S.machines S.data
@@ -302,13 +330,9 @@ def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L lf)
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v ++ inp.tys
-  let vars ← tys.mapM fun ty => need (lacks lf.table ty) (L.sort? ty)
-  pure ⟨t, side, held, ⟨senv.datatypes, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
+  let vars := stateSorts lf coded ++ inp.sorts senv.inputs
+  ⟨t, side, held, ⟨senv.datatypes, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
     asking [boundsT L S.data S.machines, inputT L inp], []⟩⟩
-
-def stepAsk (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) : Except EncodeGap
-    (StepAsk L v lf inp.stepKind) :=
-  stepAskWith L P v senv (stepParts L P v senv) coded inp
 
 variable {L} in
 def StepAsk.script {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) (asserts : List (Term .bool)) : TypedScript :=
@@ -351,18 +375,15 @@ structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : L
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
 theorem stepAsk_ok {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
-    (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v lf senv coded inp a := by
-  simp only [stepAsk, stepAskWith] at ha
-  generalize hrules : encodeInvariants _ _ _ _ = ri at ha
+    (ha : stepAsk L P v senv coded inp = a) : StepAskOk L P v lf senv coded inp a := by
+  subst ha
+  simp only [stepAsk]
+  generalize hrules : encodeInvariants _ _ _ _ = ri
   obtain ⟨rules, ci⟩ := ri
-  dsimp only at ha
-  generalize hchecks : encodeInstChecks _ _ _ _ _ _ = rc at ha
+  generalize hchecks : encodeInstChecks _ _ _ _ _ _ = rc
   obtain ⟨checks, ck⟩ := rc
-  dsimp only at ha
-  obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
-  exact ⟨rfl, rfl, senv.hdatatypes, mapM_need hvars, ⟨_, inp.wf_eq senv.inputs, rfl⟩,
-    ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
+  exact ⟨rfl, rfl, senv.hdatatypes, by rw [List.mapM_append, stateSorts_eq, SymInput.sorts_eq senv.inputs]; rfl,
+    ⟨_, inp.wf_eq senv.inputs, rfl⟩, ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
 
 end
 
@@ -376,19 +397,19 @@ variable {L} in
 def StepAsk.ask {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) (goal : Term .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
 def questions (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
-    Except EncodeGap (List FaultTarget × List (Question L v lf senv.nT)) := do
-  let a ← stepAsk L P v senv coded inp
+    List FaultTarget × List (Question L v lf senv.nT) :=
+  let a := stepAsk L P v senv coded inp
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
-  pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
+  (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).isFalse⟩)
 
 theorem questions_goalFalse {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.goalFalse = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
+  generalize ha : stepAsk L P v senv coded inp = a at hq
+  cases hq
   have hx : ∀ X, (a.script X).asserts = X := fun _ => rfl
   intro q hq' hd M
   simp only [List.mem_cons, List.mem_map] at hq'
@@ -399,10 +420,10 @@ theorem questions_goalFalse {coded : StateCoded L lf} {inp : SymInput L v lf sen
     exact .inr (by simp)
 
 theorem questions_dts {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.datatypes := by
+    (hq : questions L P v senv coded inp = (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.datatypes := by
   simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
+  generalize ha : stepAsk L P v senv coded inp = a at hq
+  cases hq
   intro q hq'
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
@@ -410,11 +431,11 @@ theorem questions_dts {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} 
   · exact (stepAsk_ok ha).dts
 
 theorem questions_vars {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
   simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
+  generalize ha : stepAsk L P v senv coded inp = a at hq
+  cases hq
   intro q hq'
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
@@ -422,10 +443,10 @@ theorem questions_vars {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
   · exact (stepAsk_ok ha).vars
 
 theorem questions_tys {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys := by
+    (hq : questions L P v senv coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys := by
   simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
+  generalize ha : stepAsk L P v senv coded inp = a at hq
+  cases hq
   intro q hq'
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩

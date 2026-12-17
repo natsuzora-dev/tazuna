@@ -1,5 +1,4 @@
 import Tazuna.Smt.Step
-import Tazuna.Smt.Like
 
 namespace Tazuna.Smt
 

@@ -388,6 +388,13 @@ theorem addTys_has (slots : Ty → Nat) (T : TypeTable) (L : Layout) (ts : List 
     · exact addRequest_has _ _ L _
     · unfold HasDsl; split <;> simp_all
 
+theorem sort?_of_find {T : TypeTable} {L : Layout} : (t : Ty) → t.sorted T = true → (L.find? t).isSome = true → (L.sort? t).isSome = true
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl
+  | .dsl .fresh _, _, _ => rfl
+  | .tuple _, _, hf | .adt _ _, _, hf | .id, _, hf | .list _, _, hf | .bag _, _, hf | .table _ _, _, hf
+  | .fn _ _, _, hf | .param _, _, hf => by simpa only [sort?, Option.isSome_map] using hf
+  | .dsl k a, _, hf => by cases k <;> first | rfl | simpa only [sort?, Option.isSome_map] using hf
+
 end Layout
 
 
@@ -470,6 +477,24 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
     simp [hck, hcw]
   | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable] at he
 termination_by t => t.size T
+
+
+theorem sort?_of_has : (t : Ty) → L.Has T t → t.sorted T = true → (L.sort? t).isSome = true
+  | .tuple _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_tuple.1 h).2
+  | .adt _ _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_adt.1 h).2
+  | .id, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_id.1 h)
+  | .list _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_list.1 h).2.2
+  | .bag _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_bag.1 h).2.2
+  | .table _ _, h, hs => Layout.sort?_of_find _ hs (Layout.HasWith_table.1 h).2.2.2
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl
+  | .fn _ _, _, hs | .param _, _, hs => by simp at hs
+  | .dsl k a, hh, hs => by
+    replace hh := Layout.HasWith_dsl.1 hh
+    by_cases hk : ∃ e, k = .request ∧ a = [e]
+    · obtain ⟨e, rfl, rfl⟩ := hk
+      exact Layout.sort?_of_find _ hs hh.2
+    · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩] at hs
+      cases k <;> first | rfl | simp at hs
 
 end
 

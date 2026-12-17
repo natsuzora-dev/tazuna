@@ -152,7 +152,7 @@ variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded : StateCoded L lf} {inp : SymInput L v
     lf senv.nT}
     (hmem : inp ∈ stepInputs v lf senv.nT (stateWidth v)) (hc : v.caller.isStructureFree T = true) {gs : List FaultTarget}
-    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs))
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs))
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
     ∃ s x, (SymState.vars (L := L) (v := v) 0).decode M L lf = some s ∧ inp.decode M L hc = some x := by
@@ -164,8 +164,8 @@ theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {code
   have hip' : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
     (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
   simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
+  generalize ha : stepAsk L P v senv coded inp = a at hq
+  cases hq
   obtain ⟨iwf, hiwf, hbase⟩ := (stepAsk_ok ha).context
   have hcx : q.ask.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below, (stateContext lf coded).names, a.t.out.case,
       shapesT L senv.tys.data v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines

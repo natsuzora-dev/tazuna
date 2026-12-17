@@ -127,7 +127,7 @@ theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} 
   cases x <;> first | rfl | exact h
 
 theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
+    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L lf s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L lf (step v s x).state := by
@@ -142,7 +142,7 @@ theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf
 
 theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf}
-    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
+    (hasks : ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (ys : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) ys) :
     Within L lf (run v (Step.State.init v) ys).1 := by

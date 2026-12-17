@@ -36,9 +36,8 @@ structure CheckedService (c : CheckedSpec T) where
   L : Layout
   L_eq : L = Layout.ofService lf b
   senv : ServiceEnv L c.P v lf
-  /-- Every encoding of the service that prove and search build has terms at its bounds, so no judging command meets
-  a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/
-  encodes : Encodes L c.P v senv (L_eq ▸ stateCoded_ofService c.program.defs (c.checked v mem) lf) b.maxSteps
+  /-- Search's run of the service has terms at its bounds: check refuses the model otherwise (`encodes_of_gaps`). -/
+  encodes : Encodes L c.P v senv b.maxSteps
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L lf = true
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/

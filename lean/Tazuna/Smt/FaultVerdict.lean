@@ -48,7 +48,7 @@ end
 def StatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (ks : List (SymInput L v lf senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
-    ∀ p ∈ ks, ∃ gs qs, questions L P v senv coded p.1 = .ok (gs, qs) ∧ p.2.Reads L qs
+    ∀ p ∈ ks, ∃ gs qs, questions L P v senv coded p.1 = (gs, qs) ∧ p.2.Reads L qs
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
@@ -78,7 +78,7 @@ theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
     {ks : List (SymInput L v lf senv.nT × KindStatus)} (hr : StatusesRead L P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ k gs qs, (inp, k) ∈ ks ∧
-      questions L P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
+      questions L P v senv coded inp = (gs, qs) ∧ k.Reads L qs ∧
       ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true := by
   have hall := faultVerdict_open h
   intro inp hinp

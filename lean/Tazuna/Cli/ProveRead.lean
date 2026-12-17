@@ -155,8 +155,8 @@ structure KindAsked where
   /-- The input kind the step takes, held so reading answers per kind does not rebuild the service's shapes. -/
   kind : InputKind
   kind_eq : kind = inp.unsplitKind
-  ask : {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
-  qs : {p // questions sv.L c.P sv.v sv.senv sv.coded inp = .ok p}
+  ask : {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = a}
+  qs : {p // questions sv.L c.P sv.v sv.senv sv.coded inp = p}
 
 variable {sv}
 
@@ -209,7 +209,7 @@ theorem KindRead.status_unsat {kr : KindRead sv o} (ht : kr.Trusted) {p} (hp : p
   · exact .inr rfl
 
 theorem KindRead.reads {kr : KindRead sv o} (ht : kr.Trusted) :
-    ∃ gs qs, questions sv.L c.P sv.v sv.senv sv.coded kr.inp = .ok (gs, qs) ∧ kr.kindStatus.Reads sv.L qs := by
+    ∃ gs qs, questions sv.L c.P sv.v sv.senv sv.coded kr.inp = (gs, qs) ∧ kr.kindStatus.Reads sv.L qs := by
   refine ⟨_, _, kr.qs.2, fun hb q hq hn => ?_, fun q hq g hg => ?_⟩
   · rw [← kr.aligned] at hq
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
@@ -228,7 +228,7 @@ theorem KindRead.boundObligation {kr : KindRead sv o} (ht : kr.Trusted) (hb : kr
 end
 
 theorem KindAsked.boundFits {ka : KindAsked sv} {gs qs}
-    (hq : questions sv.L c.P sv.v sv.senv sv.coded ka.inp = .ok (gs, qs)) {F : Prop} (hF : F) :
+    (hq : questions sv.L c.P sv.v sv.senv sv.coded ka.inp = (gs, qs)) {F : Prop} (hF : F) :
     BoundObligation sv.L c.P sv.v sv.senv sv.coded F ka.inp := by
   obtain ⟨a, ha, -⟩ := questions_bound hq
   exact ⟨a, ha, .inr hF⟩
@@ -241,7 +241,7 @@ def KindRead.targetUnsat (kr : KindRead sv o) (g : FaultTarget) : Bool :=
   kr.cells.all fun p => p.1.target != some g || Kept.status p.2 == .unsat
 
 theorem KindRead.faultObligation {kr : KindRead sv o} (ht : kr.Trusted) {g : FaultTarget} (hg : kr.targetUnsat g = true)
-    {F : Prop} (hF : ∀ gs qs, questions sv.L c.P sv.v sv.senv sv.coded kr.inp = .ok (gs, qs) →
+    {F : Prop} (hF : ∀ gs qs, questions sv.L c.P sv.v sv.senv sv.coded kr.inp = (gs, qs) →
       BoundObligation sv.L c.P sv.v sv.senv sv.coded F kr.inp) :
     FaultObligation sv.L c.P sv.v sv.senv sv.coded g F kr.inp := by
   refine ⟨⟨_, _, kr.qs.2, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hF _ _ kr.qs.2⟩
@@ -265,7 +265,7 @@ structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   kind : InputKind
   kind_eq : kind = inp.unsplitKind
   qs : {p // ∃ dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline, ∃ a,
-    stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline dc inp a = .ok p}
+    stepAsk sv.L c.P sv.v sv.senv sv.coded inp = a ∧ deadlineQuestions sv.L sv.senv deadline dc inp a = p}
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof
 on it rests on every step's (`DeadlineKindsRead.left`). -/
@@ -325,7 +325,7 @@ structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
   byQuery : target.byQuery = false
   asks : List ((inp : SymInput sv.L sv.v sv.lf sv.senv.nT) × String ×
-    {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a})
+    {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = a})
   inputs : asks.map (·.1) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
 /-- The answer read for the target's dead questions together is Z3's: unsat where each was unsat. -/
@@ -341,7 +341,7 @@ theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit
   refine ⟨hb inp hinp, fun a ha q hq => ?_⟩
   rw [← sh.inputs] at hinp
   obtain ⟨⟨inp', place, a', ha'⟩, hp, rfl⟩ := List.mem_map.1 hinp
-  have : a' = a := Except.ok.inj (ha'.symm.trans ha)
+  have : a' = a := ha'.symm.trans ha
   subst this
   exact ht hd _ hp q hq
 

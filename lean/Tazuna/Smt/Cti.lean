@@ -47,7 +47,7 @@ theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {s : State v} (hS : (
     exact key _ lf.shapes_eq _
 
 theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a) {goal : Term .bool}
+    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a) {goal : Term .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
@@ -67,15 +67,15 @@ theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
 
 theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (inp : SymInput L v lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L P v senv coded inp = .ok (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
+    (hq : questions L P v senv coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧
       (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.Rel M L lf s x (step v s x) := by
   simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
+  generalize ha : stepAsk L P v senv coded inp = a at hq
+  cases hq
   rcases List.mem_cons.1 hmem with rfl | hmem
   · cases hg
   obtain ⟨g', -, rfl⟩ := List.mem_map.1 hmem

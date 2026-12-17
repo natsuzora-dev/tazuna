@@ -555,13 +555,13 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let senv ← (ServiceEnv.of L [] v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
   let inp : SymInput L v lf senv.nT := .event evMI (.var (stateWidth v))
   let ⟨coded⟩ ← codedOf L lf
-  let (_, qs) ← (questions L [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
+  let (_, qs) := questions L [] v senv coded inp
   let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
   let olf ← lfOf ov
   let oL := svcLayout olf 3
   let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down olf).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL olf
-  let (_, oqs) ← (questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
+  let (_, oqs) := questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
   pure [("step", target.ask), ("bound", bound.ask)]
