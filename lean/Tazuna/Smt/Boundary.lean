@@ -339,6 +339,13 @@ theorem sound_error {α : Type} {p : α → Prop} {x : Except EncodeGap α} {r :
     r.isLayout = false ∧ r.within tb = true := by
   subst hx; exact h
 
+theorem gapOf_sound {α : Type} {p : α → Prop} {x : Except EncodeGap α} (h : Sound tb p x) :
+    ∀ r ∈ gapOf x, r.isLayout = false ∧ r.within tb = true := by
+  intro r hr
+  cases x with
+  | ok _ => cases hr
+  | error r' => rw [gapOf, List.mem_singleton] at hr; subst hr; exact h
+
 section
 variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
   {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)

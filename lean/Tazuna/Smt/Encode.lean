@@ -508,6 +508,11 @@ def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a
   | none => .error r
 
+/-- The gap of an encoding, if it has one. -/
+def gapOf {α : Type} : Except EncodeGap α → List EncodeGap
+  | .ok _ => []
+  | .error r => [r]
+
 /-- `need` whose gap is built only when the value is missing. -/
 def needLazy {α : Type} (r : Unit → EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a

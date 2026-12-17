@@ -69,6 +69,10 @@ structure MachineCode (L : Layout) (m : MachineV T d e) where
 def MachineCode.of (L : Layout) (m : MachineV T d e) : MachineCode L m :=
   ⟨.of _, .of _, .of _, .of _, .of _⟩
 
+/-- The gap of each of the machine's handlers whose body has no terms. -/
+def MachineCode.failures {L : Layout} {m : MachineV T d e} (mc : MachineCode L m) : List EncodeGap :=
+  gapOf mc.react.1 ++ gapOf mc.timer.1 ++ gapOf mc.invariants.1
+
 end
 
 structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where

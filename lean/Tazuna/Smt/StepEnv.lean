@@ -153,6 +153,11 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
       ← PerItem.ofFnM (OwnEntry.of L P v) (L.ownsOf v.event), HandlerCodes.of L v⟩
   | none => .error (.layout (.type v.data))
 
+/-- The gap of each of the service's handlers whose body has no terms, its machines' included. -/
+def ServiceEnv.failures {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+    (senv : ServiceEnv L P v lf) : List EncodeGap :=
+  senv.code.failures ++ senv.machines.toSigma.flatMap (·.2.code.failures)
+
 def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v key :=
   senv.ownEntries.find key hk

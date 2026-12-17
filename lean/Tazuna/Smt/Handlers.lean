@@ -61,12 +61,22 @@ structure HandlerCodes (L : Layout) (v : ServiceV T) where
   service : Memo (ServiceCode.of L v)
   commands : PerItem (fun x => Memo (CommandEnv.of L v x)) v.commands
   queries : PerItem (fun q => Memo (QueryEnv.of L q)) v.queries
+  ownCommands : PerItem (fun x => Memo (CommandCode.of L x)) v.ownCommands
+  ownQueries : PerItem (fun q => Memo (QueryCode.of L q)) v.ownQueries
   wraps : PerItem (fun s : SubscriptionV T String v.event => Memo (s.wrap.code L)) v.subscriptions
   reactions : PerItem (fun x : ReactionV T v.data v.event => Memo (x.react.code L)) v.reactions
   deadlines : PerItem (DeadlineCode L) v.deadlines
 
 def HandlerCodes.of (L : Layout) (v : ServiceV T) : HandlerCodes L v :=
   ⟨.of _, .ofFn (fun _ => .of _) _, .ofFn (fun _ => .of _) _, .ofFn (fun _ => .of _) _, .ofFn (fun _ => .of _) _,
-    .ofFn (DeadlineCode.of L) _⟩
+    .ofFn (fun _ => .of _) _, .ofFn (fun _ => .of _) _, .ofFn (DeadlineCode.of L) _⟩
+
+/-- The gap of each handler whose body has no terms, in the order the service lists them: check's lines, whether or
+not a question calls the handler. -/
+def HandlerCodes.failures {L : Layout} {v : ServiceV T} (hc : HandlerCodes L v) : List EncodeGap :=
+  gapOf hc.service.1 ++ hc.commands.toSigma.flatMap (gapOf ·.2.1) ++ hc.queries.toSigma.flatMap (gapOf ·.2.1) ++
+    hc.ownCommands.toSigma.flatMap (gapOf ·.2.1) ++ hc.ownQueries.toSigma.flatMap (gapOf ·.2.1) ++
+    hc.wraps.toSigma.flatMap (gapOf ·.2.1) ++ hc.reactions.toSigma.flatMap (gapOf ·.2.1) ++
+    hc.deadlines.toSigma.flatMap fun d => gapOf d.2.after.1 ++ gapOf d.2.then_.1 ++ gapOf d.2.at_.1
 
 end Tazuna.Smt
