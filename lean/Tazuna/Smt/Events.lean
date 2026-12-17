@@ -19,9 +19,6 @@ structure EventsOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   queued : Term .int
   events : List (Slot [L.sort v.event])
 
-def gateSlots {ss : List SmtSort} (f : Term .bool) (S : List (Slot ss)) : List (Slot ss) :=
-  S.map fun (g, xs) => (Term.share (.and f g), xs)
-
 section
 variable (L : Layout) {P : List (AnySite T)}
 

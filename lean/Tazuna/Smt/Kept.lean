@@ -54,20 +54,21 @@ def Codes.sorted : (ps : List Ty) → ps.all Ty.termCoded = true → Codes L ps 
   | [], _, () => []
   | t :: ts, h, (c, cs) => ⟨L.sort t, Code.sorted t c (all_termCoded_cons h).1⟩ :: Codes.sorted ts (all_termCoded_cons h).2 cs
 
+variable {L} in
+theorem Codes.sorted_sorts : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (xs : Codes L ps) →
+    (Codes.sorted ps h xs).map (·.1) = ps.map L.sort
+  | [], _, () => rfl
+  | _ :: ts, _, (_, cs) => by simp only [Codes.sorted, List.map_cons, Codes.sorted_sorts ts _ cs]
+
 /-- The condition a call fits the bounds under: a constant stays a constant. -/
 def callFits (c : Term .bool) (args : List (Σ s, Term s)) : Term .bool :=
   match c with
   | .bool b => .bool b
   | c => .call c args
 
-theorem Term.LastArms.callFits_denote (M : SolverModel) {s : SmtSort} {out : Term s} {fits : Term .bool}
-    (A : Term.LastArms out fits) (args : List (Σ s, Term s)) :
-    (A.callFits args).denote M = (Tazuna.Smt.callFits fits args).denote M := by
-  unfold Term.LastArms.callFits Tazuna.Smt.callFits
-  split
-  · rename_i as t h
-    cases fits <;> first | rfl | (rw [Term.Arms.dispatch_denote, ← Term.lastAt_eq args h])
-  · cases fits <;> rfl
+theorem denote_callFits (M : SolverModel) (c : Term .bool) (args : List (Σ s, Term s)) :
+    (callFits c args).denote M = (Term.call c args).denote M := by
+  unfold callFits; split <;> rfl
 
 /-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
 def _root_.Tazuna.Ir.Closure.body {t : Ty} (f : Closure T t) : Enc (Code L t) := do
@@ -114,16 +115,15 @@ def SiteDef.call {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Code
   let args := d.args σ xs
   (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.fits args, callFits d.appFits args)
 
-/-- The arms of a body `out` and an application condition `fits` over parameters of the types `ps`, at each
-constructor of the last parameter's datatype (in the table `tt`) where it has more than one constructor. -/
-def lastArms (tt : Ir.TypeTable) {s : SmtSort} (ps : List Ty) (out : Term s) (fits : Term .bool) : Option (Term.LastArms out fits) :=
-  match ps.getLast?.map L.sort with
+def lastArms (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : Term s) (fits : Term .bool) :
+    Option (Term.LastArms ss out fits) :=
+  match h : ss.getLast? with
   | some (.dt e) =>
     match L.types[e]? >>= L.datatype? tt with
     | some dt =>
       if 2 ≤ dt.ctors.length then
-        let pre := ps.dropLast.map L.sort
-        some ⟨pre, e, .of out pre e dt.ctors, .of fits pre e dt.ctors⟩
+        some ⟨ss.dropLast, e, by obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 h; simp, .of out ss.dropLast e dt.ctors,
+          .of fits ss.dropLast e dt.ctors⟩
       else none
     | none => none
   | _ => none
@@ -147,9 +147,7 @@ structure HandlerDef (L : Layout) (ps : List Ty) (r : Ty) where
   out : Term (L.sort r)
   fits : Term .bool
   appFits : Term .bool
-  /-- One function per constructor of the last parameter's datatype, where it has more than one: the body and the
-  application's condition read at that constructor (`Term.LastArms`). -/
-  arms : Option (Term.LastArms out.unshared appFits)
+  arms : Option (Term.LastArms (ps.map L.sort) out.unshared appFits)
 
 variable {L} in
 /-- The handler applied to `xs`: its result and its application's fitting condition, each through the arm of the last
@@ -157,7 +155,8 @@ argument's constructor where the argument builds one. -/
 def HandlerDef.call {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) : Code L r × Term .bool :=
   let args := Codes.sorted ps d.hps xs
   match d.arms with
-  | some A => (Code.ofSorted r (A.callOut args) d.hr, A.callFits args)
+  | some A => (Code.ofSorted r (A.callOut args (Codes.sorted_sorts ps d.hps xs)) d.hr,
+      A.callFits args (Codes.sorted_sorts ps d.hps xs))
   | none => (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.appFits args)
 
 variable {L} in
@@ -177,7 +176,7 @@ def _root_.Tazuna.Ir.Closure.define {ps : List Ty} {r : Ty} (f : Closure T (.fn 
   let (s, c1) ← f.body L
   let (o, c2) ← s (paramCodes ps hps 0)
   let out := Code.sorted r o hr
-  pure ⟨hps, hr, out, c1, c2, lastArms L T ps out.unshared c2⟩
+  pure ⟨hps, hr, out, c1, c2, lastArms L T (ps.map L.sort) out.unshared c2⟩
 
 /-- A reaction's `react` defined once. -/
 abbrev ReactionDef {d e : Ty} (he : e.termCoded = true) (x : ReactionV T d e) : Type :=
@@ -224,7 +223,7 @@ theorem HandlerDef.call_fits {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs
   unfold HandlerDef.call
   split
   · rename_i A _
-    exact Term.LastArms.callFits_denote M A _
+    rw [Term.LastArms.callFits_denote, denote_callFits]
   · rfl
 
 theorem HandlerDef.callOpen_denote {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) :

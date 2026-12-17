@@ -10,42 +10,6 @@ are built once, with the equation that defines each (`Term.Arms.ok`). -/
 
 namespace Term
 
-/-- `not`, folded on a literal. -/
-def notK (a : Term .bool) : Term .bool :=
-  match a with
-  | .bool b => .bool !b
-  | a => .not a
-
-/-- `and`, folded where an operand is a literal that decides it. -/
-def andK (a b : Term .bool) : Term .bool :=
-  match a, b with
-  | .bool false, _ | _, .bool false => .bool false
-  | .bool true, .bool true => .bool true
-  | a, b => .and a b
-
-/-- `or`, folded where an operand is a literal that decides it. -/
-def orK (a b : Term .bool) : Term .bool :=
-  match a, b with
-  | .bool true, _ | _, .bool true => .bool true
-  | .bool false, .bool false => .bool false
-  | a, b => .or a b
-
-/-- The tester of constructor `k`, folded on a constructor. -/
-def isK (d k : Nat) (a : Term (.dt d)) : Term .bool :=
-  match a with
-  | .ctor _ k' _ => .bool (k' == k)
-  | a => .is d k a
-
-/-- The selector of field `j` of constructor `k`, folded on that constructor. -/
-def selF {s : SmtSort} (d k j : Nat) (a : Term (.dt d)) : Term s :=
-  match a with
-  | .ctor _ k' fs =>
-    match k' == k, fieldAt? fs j with
-    | true, some x => x
-    | _, _ => .sel d k j (.ctor d k' fs)
-  | a => .sel d k j a
-
-/-- What `substC` made of each shared part it read. -/
 abbrev SubstCache := SharedMap (Σ s, Term s)
 
 mutual
@@ -95,31 +59,6 @@ def _root_.Tazuna.Smt.IntArgs.substC {n : Nat} : IntArgs n → List (Σ s, Term 
 end
 
 variable {M : SolverModel}
-
-@[simp] theorem denote_notK (a : Term .bool) : (notK a).denote M = .bool !(a.denote M).toBool := by
-  unfold notK; split <;> rfl
-
-@[simp] theorem denote_andK (a b : Term .bool) :
-    (andK a b).denote M = .bool ((a.denote M).toBool && (b.denote M).toBool) := by
-  unfold andK; split <;> simp [Term.denote, Val.toBool]
-
-@[simp] theorem denote_orK (a b : Term .bool) :
-    (orK a b).denote M = .bool ((a.denote M).toBool || (b.denote M).toBool) := by
-  unfold orK; split <;> simp [Term.denote, Val.toBool]
-
-@[simp] theorem denote_isK (d k : Nat) (a : Term (.dt d)) : (isK d k a).denote M = (Term.is d k a).denote M := by
-  unfold isK; split <;> simp [Term.denote]
-
-@[simp] theorem denote_selF {s : SmtSort} (d k j : Nat) (a : Term (.dt d)) :
-    (selF (s := s) d k j a).denote M = (Term.sel (s := s) d k j a).denote M := by
-  unfold selF
-  split
-  · split
-    · rename_i x hk hx
-      obtain rfl : _ = k := by simpa using hk
-      exact (sel_ctor_field _ hx).symm
-    · rfl
-  · rfl
 
 /-- The cache's entries: each shared term with its reading at `as`, of its sort and the same value in every model. -/
 def SubstOk (as : List (Σ s, Term s)) (c : SubstCache) : Prop :=
@@ -206,7 +145,6 @@ theorem _root_.Tazuna.Smt.IntArgs.substC_ok {n : Nat} : (ts : IntArgs n) → (as
     exact ⟨fun M => by simp only [IntArgs.substC, IntArgs.denotes, ht.1 M, hs.1 M], hs.2⟩
 end
 
-/-- The parameters from `i` on, of the sorts `ss`. -/
 def paramsFrom : List SmtSort → Nat → List (Σ s, Term s)
   | [], _ => []
   | s :: ss, i => ⟨s, .param i⟩ :: paramsFrom ss (i + 1)
@@ -271,21 +209,22 @@ def Arms.of {s : SmtSort} (body : Term s) (pre : List SmtSort) (e : Nat) (ctors 
     obtain ⟨fs, -, rfl⟩ := h
     rfl⟩
 
-/-- The arm of constructor `k` at the arguments `pre` and fields `xs`, where they have the arm's sorts. -/
-def Arms.find? {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
-    (as : List (Σ s, Term s)) (k : Nat) (xs : List (Σ s, Term s)) : Option (Term s) :=
+/-- The arm of constructor `k` at the fields `xs`, where they have the arm's sorts: a constructor term carries no
+sorts of its fields, so they are compared here. -/
+def Arms.find? {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e) (k : Nat)
+    (xs : List (Σ s, Term s)) : Option (Term s) :=
   match A.arms[k]? with
-  | some (fs, b) => if pre = as.map (·.1) ∧ fs = xs.map (·.1) then some b else none
+  | some (fs, b) => if fs = xs.map (·.1) then some b else none
   | none => none
 
 theorem Arms.find?_eq {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
-    {as : List (Σ s, Term s)} {k : Nat} {xs : List (Σ s, Term s)} {b : Term s} (h : A.find? as k xs = some b) :
-    pre = as.map (·.1) ∧ b = armOf body pre e k (xs.map (·.1)) := by
+    {k : Nat} {xs : List (Σ s, Term s)} {b : Term s} (h : A.find? k xs = some b) :
+    b = armOf body pre e k (xs.map (·.1)) := by
   unfold Arms.find? at h
   split at h
   · rename_i fs b' hk
     split at h
-    · rename_i hfs; cases h; obtain ⟨h1, rfl⟩ := hfs; exact ⟨h1, A.ok k _ hk⟩
+    · rename_i hfs; cases h; subst hfs; exact A.ok k _ hk
     · cases h
   · cases h
 
@@ -296,28 +235,27 @@ def Arms.call {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat} (A : 
   | .ite c a b => .ite c (A.call as a) (A.call as b)
   | .shared h t => if t.isOpen then A.call as t else .call body (as ++ [⟨_, .shared h t⟩])
   | .ctor _ k xs =>
-    match A.find? as k xs with
+    match A.find? k xs with
     | some b => leafCall b (as ++ xs)
     | none => .call body (as ++ [⟨_, .ctor e k xs⟩])
   | t => .call body (as ++ [⟨_, t⟩])
 
 theorem Arms.call_denote (M : SolverModel) {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat}
-    (A : Arms body pre e) (as : List (Σ s, Term s)) : (t : Term (.dt e)) →
+    (A : Arms body pre e) {as : List (Σ s, Term s)} (hpre : as.map (·.1) = pre) : (t : Term (.dt e)) →
     (A.call as t).denote M = (Term.call body (as ++ [⟨_, t⟩])).denote M
   | .ite c a b => by
-    simp only [Arms.call, Term.denote, Arms.call_denote M A as a, Arms.call_denote M A as b]
+    simp only [Arms.call, Term.denote, Arms.call_denote M A hpre a, Arms.call_denote M A hpre b]
     split <;> rename_i hc <;> simp [Term.denotes_eq_map, Term.denote, hc]
   | .shared h t => by
     simp only [Arms.call]
     split
-    · rw [Arms.call_denote M A as t]; simp [Term.denotes_eq_map, Term.denote]
+    · rw [Arms.call_denote M A hpre t]; simp [Term.denotes_eq_map, Term.denote]
     · rfl
   | .ctor _ k xs => by
     simp only [Arms.call]
     split
     · rename_i b hb
-      obtain ⟨h1, rfl⟩ := A.find?_eq hb
-      rw [denote_leafCall, h1]
+      rw [A.find?_eq hb, denote_leafCall, ← hpre]
       exact armOf_call M body as e k xs
     · rfl
   | .var _ | .sel .. | .param _ | .call .. => by simp only [Arms.call]
@@ -335,67 +273,68 @@ def Arms.dispatch {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat} (
   if t.knownCtor then A.call as t else .call body (as ++ [⟨_, t⟩])
 
 theorem Arms.dispatch_denote (M : SolverModel) {s : SmtSort} {body : Term s} {pre : List SmtSort} {e : Nat}
-    (A : Arms body pre e) (as : List (Σ s, Term s)) (t : Term (.dt e)) :
+    (A : Arms body pre e) {as : List (Σ s, Term s)} (hpre : as.map (·.1) = pre) (t : Term (.dt e)) :
     (A.dispatch as t).denote M = (Term.call body (as ++ [⟨_, t⟩])).denote M := by
   unfold Arms.dispatch; split
-  · exact A.call_denote M as t
+  · exact A.call_denote M hpre t
   · rfl
 
-/-- The arguments before the last, and the last where it has the sort of datatype `e`. -/
-def lastAt (e : Nat) : List (Σ s, Term s) → Option (List (Σ s, Term s) × Term (.dt e))
-  | [] => none
-  | [⟨s, t⟩] => if h : s = .dt e then some ([], h ▸ t) else none
-  | x :: y :: xs => (lastAt e (y :: xs)).map fun (as, t) => (x :: as, t)
+def lastOf {e : Nat} : (pre : List SmtSort) → (args : List (Σ s, Term s)) → args.map (·.1) = pre ++ [.dt e] →
+    List (Σ s, Term s) × Term (.dt e)
+  | [], [⟨_, t⟩], h => ([], (List.cons.inj h).1 ▸ t)
+  | _ :: pre, x :: xs, h => let (as, t) := lastOf pre xs (List.cons.inj h).2; (x :: as, t)
+  | [], [], h | _ :: _, [], h => absurd h (by simp)
+  | [], _ :: _ :: _, h => absurd h (by simp)
 
-theorem lastAt_eq {e : Nat} : (args : List (Σ s, Term s)) → {as : List (Σ s, Term s)} → {t : Term (.dt e)} →
-    lastAt e args = some (as, t) → args = as ++ [⟨_, t⟩]
-  | [], _, _, h => by cases h
-  | [⟨s, t'⟩], _, _, h => by
-    unfold lastAt at h
-    split at h
-    · rename_i hs; subst hs; cases h; rfl
-    · cases h
-  | x :: y :: xs, as, t, h => by
-    unfold lastAt at h
-    obtain ⟨⟨as', t'⟩, h1, h2⟩ := Option.map_eq_some_iff.1 h
-    cases h2
-    rw [lastAt_eq (y :: xs) h1]; rfl
+theorem lastOf_eq {e : Nat} : (pre : List SmtSort) → (args : List (Σ s, Term s)) → (h : args.map (·.1) = pre ++ [.dt e]) →
+    args = (lastOf pre args h).1 ++ [⟨_, (lastOf pre args h).2⟩] ∧ (lastOf pre args h).1.map (·.1) = pre
+  | [], [⟨s, t⟩], h => by
+    obtain rfl : s = .dt e := (List.cons.inj h).1
+    exact ⟨rfl, rfl⟩
+  | _ :: pre, x :: xs, h => by
+    obtain ⟨h1, h2⟩ := lastOf_eq pre xs (List.cons.inj h).2
+    exact ⟨by conv => lhs; rw [h1]
+              rfl, by simp only [lastOf, List.map_cons, h2, (List.cons.inj h).1]⟩
+  | [], [], h | _ :: _, [], h => absurd h (by simp)
+  | [], _ :: _ :: _, h => absurd h (by simp)
 
-/-- Arms of a handler's result and application condition at its last parameter, a value of datatype `e` after
-parameters of the sorts `pre`. -/
-structure LastArms {s : SmtSort} (out : Term s) (fits : Term .bool) where
+/-- Arms of a handler's result and application condition, a function of parameters of the sorts `ss`: the last one
+of datatype `e`, after those of the sorts `pre`. -/
+structure LastArms {s : SmtSort} (ss : List SmtSort) (out : Term s) (fits : Term .bool) where
   pre : List SmtSort
   e : Nat
+  sorts : ss = pre ++ [.dt e]
   out : Arms out pre e
   fits : Arms fits pre e
 
-/-- `out` called at `args` through the arms where the last argument builds a constructor (`LastArms.out_denote`). -/
-def LastArms.callOut {s : SmtSort} {out : Term s} {fits : Term .bool} (A : LastArms out fits)
-    (args : List (Σ s, Term s)) : Term s :=
-  match lastAt A.e args with
-  | some (as, t) => A.out.dispatch as t
-  | none => .call out args
+/-- `out` called at `args` through the arms where the last argument builds a constructor. -/
+def LastArms.callOut {s : SmtSort} {ss : List SmtSort} {out : Term s} {fits : Term .bool} (A : LastArms ss out fits)
+    (args : List (Σ s, Term s)) (h : args.map (·.1) = ss) : Term s :=
+  let (as, t) := lastOf A.pre args (h.trans A.sorts)
+  A.out.dispatch as t
 
-/-- `fits` called at `args` likewise; a constant stays a constant, as in `callFits`. -/
-def LastArms.callFits {s : SmtSort} {out : Term s} {fits : Term .bool} (A : LastArms out fits)
-    (args : List (Σ s, Term s)) : Term .bool :=
-  match lastAt A.e args with
-  | some (as, t) =>
-    match fits with
-    | .bool b => .bool b
-    | _ => A.fits.dispatch as t
-  | none =>
-    match fits with
-    | .bool b => .bool b
-    | c => .call c args
+/-- `fits` called at `args` likewise; a constant stays a constant. -/
+def LastArms.callFits {s : SmtSort} {ss : List SmtSort} {out : Term s} {fits : Term .bool} (A : LastArms ss out fits)
+    (args : List (Σ s, Term s)) (h : args.map (·.1) = ss) : Term .bool :=
+  match fits with
+  | .bool b => .bool b
+  | _ => let (as, t) := lastOf A.pre args (h.trans A.sorts); A.fits.dispatch as t
 
-theorem LastArms.callOut_denote (M : SolverModel) {s : SmtSort} {out : Term s} {fits : Term .bool}
-    (A : LastArms out fits) (args : List (Σ s, Term s)) :
-    (A.callOut args).denote M = (Term.call out args).denote M := by
+theorem LastArms.callOut_denote (M : SolverModel) {s : SmtSort} {ss : List SmtSort} {out : Term s} {fits : Term .bool}
+    (A : LastArms ss out fits) (args : List (Σ s, Term s)) (h : args.map (·.1) = ss) :
+    (A.callOut args h).denote M = (Term.call out args).denote M := by
+  obtain ⟨h1, h2⟩ := lastOf_eq A.pre args (h.trans A.sorts)
   unfold LastArms.callOut
+  rw [A.out.dispatch_denote M h2, ← h1]
+
+theorem LastArms.callFits_denote (M : SolverModel) {s : SmtSort} {ss : List SmtSort} {out : Term s} {fits : Term .bool}
+    (A : LastArms ss out fits) (args : List (Σ s, Term s)) (h : args.map (·.1) = ss) :
+    (A.callFits args h).denote M = (Term.call fits args).denote M := by
+  obtain ⟨h1, h2⟩ := lastOf_eq A.pre args (h.trans A.sorts)
+  unfold LastArms.callFits
   split
-  · rename_i as t h; rw [A.out.dispatch_denote, ← lastAt_eq args h]
   · rfl
+  · rw [A.fits.dispatch_denote M h2, ← h1]
 
 end Term
 

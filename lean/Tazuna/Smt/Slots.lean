@@ -50,6 +50,10 @@ def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Term (.dt d)) : List (Slot s
     let x : Term (.dt dt) := .sel d 0 i s.share
     (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
 
+/-- The slots `S`, each flag also requiring `f`. -/
+def gateSlots {ss : List SmtSort} (f : Term .bool) (S : List (Slot ss)) : List (Slot ss) :=
+  S.map fun (g, xs) => (Term.share (.and f g), xs)
+
 def slotTerm {ss : List SmtSort} (dt : Nat) (sl : Slot ss) : Σ s, Term s := ⟨.dt dt, .ctor dt 0 (⟨.bool, sl.1⟩ :: sl.2.sigmas)⟩
 
 def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : Term (.dt d) :=

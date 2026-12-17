@@ -9,11 +9,10 @@ arguments with those parts built at the call (`Term.openCall`), the result shows
 builds, and a field read of it needs no solver: GHC's case-of-known-constructor and its constructed-product-result
 split. A read across branches keeps one value per branch, each under its branch's condition, and drops a branch that
 builds another constructor: Rosette's symbolic unions. So each event slot of a step holds the constructor its handler
-builds, and a slot whose flag is the literal `false` holds none. -/
+builds, and a slot whose flag is the literal `false` is left out. -/
 
 namespace Term
 
-/-- Whether the term is the literal `false`. -/
 def isFalseLit : Term .bool → Bool
   | .bool false => true
   | _ => false
@@ -21,12 +20,10 @@ def isFalseLit : Term .bool → Bool
 theorem denote_of_isFalseLit {M : SolverModel} : {g : Term .bool} → g.isFalseLit = true → g.denote M = .bool false
   | .bool false, _ => rfl
 
-/-- Whether the term builds its value in the open: a branch or a constructor. -/
 def isOpen {s : SmtSort} : Term s → Bool
   | .ite .. | .ctor .. => true
   | _ => false
 
-/-- The field `j` of a constructor's arguments, where it has the sort `s`. -/
 def fieldAt? {s : SmtSort} : List (Σ s, Term s) → Nat → Option (Term s)
   | [], _ => none
   | ⟨s', x⟩ :: _, 0 => if h : s' = s then some (h ▸ x) else none
@@ -56,7 +53,6 @@ def leafCall {s : SmtSort} (t : Term s) (as : List (Σ s, Term s)) : Term s :=
     (leafCall t as).denote M = t.denote (M.at (Term.denotes M as)) := by
   unfold leafCall; split <;> rfl
 
-/-- The parameter `i` read at the arguments `as`: the argument itself where it has the parameter's sort. -/
 def paramAt {s : SmtSort} (as : List (Σ s, Term s)) (i : Nat) : Term s :=
   match fieldAt? as i with
   | some x => x
@@ -111,29 +107,53 @@ theorem openCalls_denotes (M : SolverModel) : (ts : List (Σ s, Term s)) → (as
     simp only [openCalls, Term.denotes, openCall_denote M t as n, openCalls_denotes M ts as]
 end
 
-/-- A branch on `c` between two flags: the literal `false` where both are. -/
+/-! The folds: each builds its operation, or the value where an operand is a literal or a constructor that decides
+it. Both the readers through a call's skeleton below and `substC` fold with these. -/
+
+def notK (a : Term .bool) : Term .bool :=
+  match a with
+  | .bool b => .bool !b
+  | a => .not a
+
+def andK (a b : Term .bool) : Term .bool :=
+  match a, b with
+  | .bool false, _ | _, .bool false => .bool false
+  | .bool true, .bool true => .bool true
+  | a, b => .and a b
+
+def orK (a b : Term .bool) : Term .bool :=
+  match a, b with
+  | .bool true, _ | _, .bool true => .bool true
+  | .bool false, .bool false => .bool false
+  | a, b => .or a b
+
+def isK (d k : Nat) (a : Term (.dt d)) : Term .bool :=
+  match a with
+  | .ctor _ k' _ => .bool (k' == k)
+  | a => .is d k a
+
+def selF {s : SmtSort} (d k j : Nat) (a : Term (.dt d)) : Term s :=
+  match a with
+  | .ctor _ k' fs =>
+    match k' == k, fieldAt? fs j with
+    | true, some x => x
+    | _, _ => .sel d k j (.ctor d k' fs)
+  | a => .sel d k j a
+
 def iteG (c a b : Term .bool) : Term .bool :=
   if a.isFalseLit && b.isFalseLit then .bool false else .ite c a b
 
-/-- A branch on `c` between `x` and `y`, read only where the branch's flag (`a` under `c`, `b` otherwise) holds: the
+/-- A branch between `x` (under the flag `a`) and `y` (under `b`), built by `mk`, read only where its flag holds: the
 other value where one flag is the literal `false`. -/
-def pick {s : SmtSort} (c a b : Term .bool) (x y : Term s) : Term s :=
-  if b.isFalseLit then x else if a.isFalseLit then y else .ite c x y
-
-/-- Both flags, `false` where either is the literal `false`. -/
-def andF (a b : Term .bool) : Term .bool :=
-  if a.isFalseLit || b.isFalseLit then .bool false else .and a b
+def pick {α : Type} (mk : α → α → α) (a b : Term .bool) (x y : α) : α :=
+  if b.isFalseLit then x else if a.isFalseLit then y else mk x y
 
 /-- The field `j` of constructor `k` of `t`, read through the branches and constructors `t` builds: its selector's
 value. -/
 def selK {s : SmtSort} (d k j : Nat) : Term (.dt d) → Term s
   | .ite c a b => .ite c (selK d k j a) (selK d k j b)
-  | .ctor _ k' fs =>
-    match k' == k, fieldAt? fs j with
-    | true, some x => x
-    | _, _ => .sel d k j (.ctor d k' fs)
-  | .shared h t => if t.isOpen then selK d k j t else .sel d k j (.shared h t)
-  | t => .sel d k j t
+  | .shared h t => if t.isOpen then selK d k j t else selF d k j (.shared h t)
+  | t => selF d k j t
 
 /-- Whether `t` is built by constructor `k`, and its field `j` where it is: the tester's value, and the selector's
 where the tester holds. -/
@@ -141,17 +161,10 @@ def caseK {s : SmtSort} (d k j : Nat) : Term (.dt d) → Term .bool × Term s
   | .ite c a b =>
     let (ga, xa) := caseK d k j a
     let (gb, xb) := caseK d k j b
-    (iteG c ga gb, pick c ga gb xa xb)
-  | .ctor _ k' fs =>
-    if k' = k then
-      match fieldAt? fs j with
-      | some x => (.bool true, x)
-      | none => (.is d k (.ctor d k' fs), .sel d k j (.ctor d k' fs))
-    else (.bool false, .sel d k j (.ctor d k' fs))
-  | .shared h t => if t.isOpen then caseK d k j t else (.is d k (.shared h t), .sel d k j (.shared h t))
-  | t => (.is d k t, .sel d k j t)
+    (iteG c ga gb, pick (.ite c) ga gb xa xb)
+  | .shared h t => if t.isOpen then caseK d k j t else (isK d k (.shared h t), selF d k j (.shared h t))
+  | t => (isK d k t, selF d k j t)
 
-/-- A constructor's arguments as slot items of the sorts `ss`. -/
 def itemsOf? : (ss : List SmtSort) → List (Σ s, Term s) → Option (SlotItems ss)
   | [], [] => some ()
   | s :: ss, ⟨s', x⟩ :: xs => if h : s' = s then (itemsOf? ss xs).map fun ys => (h ▸ x, ys) else none
@@ -170,7 +183,6 @@ theorem itemsOf?_denotes (M : SolverModel) : (ss : List SmtSort) → (xs : List 
     · cases h
   | [], _ :: _, _, h | _ :: _, [], _, h => by simp [itemsOf?] at h
 
-/-- A slot's flag and items as a constructor's arguments. -/
 def flagItems? (ss : List SmtSort) : List (Σ s, Term s) → Option (Term .bool × SlotItems ss)
   | ⟨s, f⟩ :: xs => if h : s = .bool then (itemsOf? ss xs).map fun ys => (h ▸ f, ys) else none
   | [] => none
@@ -181,7 +193,7 @@ def slotK (dt : Nat) (ss : List SmtSort) : Term (.dt dt) → Slot ss
   | .ite c a b =>
     let (fa, xa) := slotK dt ss a
     let (fb, xb) := slotK dt ss b
-    (iteG c fa fb, if fb.isFalseLit then xa else if fa.isFalseLit then xb else SlotItems.ite c xa xb)
+    (iteG c fa fb, pick (SlotItems.ite c) fa fb xa xb)
   | .ctor _ k fs =>
     match k == 0, flagItems? ss fs with
     | true, some r => r
@@ -192,7 +204,6 @@ def slotK (dt : Nat) (ss : List SmtSort) : Term (.dt dt) → Slot ss
 
 end Term
 
-/-- The slots whose flag is not the literal `false`. -/
 def liveSlots {ss : List SmtSort} (S : List (Slot ss)) : List (Slot ss) := S.filter fun sl => !sl.1.isFalseLit
 
 /-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`) read through the constructors it
@@ -206,7 +217,7 @@ def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : Term (.dt d)) : List
   let (g, lst) := Term.caseK (s := .dt dl) d 0 0 r
   liveSlots ((List.range n).map fun i =>
     let (f, xs) := Term.slotK dt ss (Term.selK dl 0 i lst)
-    (Term.share (Term.andF g f), xs))
+    (Term.share (Term.andK g f), xs))
 
 /-- `S'` keeps the slots of `S` whose flag can hold, each with its flag's value and, where the flag holds, its items'
 values. -/
@@ -274,6 +285,24 @@ theorem denote_iteG (c a b : Term .bool) :
     simp [Term.denote, denote_of_isFalseLit h.1, denote_of_isFalseLit h.2]
   · rfl
 
+/-- Where the flag of `iteG c a b` holds, `pick` is the branch on `c`, read by any `D` that `mk` is a branch for. -/
+theorem pick_eq {α β : Type} (D : α → β) (mk : α → α → α) (c a b : Term .bool) (x y : α)
+    (hmk : D (mk x y) = if (c.denote M).toBool then D x else D y) (hg : (iteG c a b).denote M = .bool true) :
+    D (pick mk a b x y) = if (c.denote M).toBool then D x else D y := by
+  rw [denote_iteG] at hg
+  unfold pick
+  split
+  · rename_i hl
+    split
+    · rfl
+    · rename_i hc; simp only [hc, Bool.false_eq_true, ite_false] at hg; rw [denote_of_isFalseLit hl] at hg; cases hg
+  · split
+    · rename_i _ hl
+      split
+      · rename_i hc; simp only [hc, ite_true] at hg; rw [denote_of_isFalseLit hl] at hg; cases hg
+      · rfl
+    · exact hmk
+
 theorem sel_ite {s : SmtSort} {d k j : Nat} (c : Term .bool) (a b : Term (.dt d)) :
     (Term.sel (s := s) d k j (.ite c a b)).denote M =
       if (c.denote M).toBool then (Term.sel (s := s) d k j a).denote M else (Term.sel (s := s) d k j b).denote M := by
@@ -286,23 +315,41 @@ theorem sel_ctor_field {s : SmtSort} {d k j : Nat} (fs : List (Σ s, Term s)) {x
   simp only [Term.denote]
   rw [SolverModel.sel_self M hl, hx]
 
+@[simp] theorem denote_notK (a : Term .bool) : (notK a).denote M = .bool !(a.denote M).toBool := by
+  unfold notK; split <;> rfl
+
+@[simp] theorem denote_andK (a b : Term .bool) :
+    (andK a b).denote M = .bool ((a.denote M).toBool && (b.denote M).toBool) := by
+  unfold andK; split <;> simp [Term.denote, Val.toBool]
+
+@[simp] theorem denote_orK (a b : Term .bool) :
+    (orK a b).denote M = .bool ((a.denote M).toBool || (b.denote M).toBool) := by
+  unfold orK; split <;> simp [Term.denote, Val.toBool]
+
+@[simp] theorem denote_isK (d k : Nat) (a : Term (.dt d)) : (isK d k a).denote M = (Term.is d k a).denote M := by
+  unfold isK; split <;> simp [Term.denote]
+
+@[simp] theorem denote_selF {s : SmtSort} (d k j : Nat) (a : Term (.dt d)) :
+    (selF (s := s) d k j a).denote M = (Term.sel (s := s) d k j a).denote M := by
+  unfold selF
+  split
+  · split
+    · rename_i x hk hx
+      obtain rfl : _ = k := by simpa using hk
+      exact (sel_ctor_field _ hx).symm
+    · rfl
+  · rfl
+
 theorem selK_denote {s : SmtSort} (d k j : Nat) : (t : Term (.dt d)) →
     (selK (s := s) d k j t).denote M = (Term.sel (s := s) d k j t).denote M
   | .ite c a b => by
     rw [sel_ite]; simp only [selK, Term.denote, selK_denote d k j a, selK_denote d k j b]
-  | .ctor _ k' fs => by
-    simp only [selK]
-    split
-    · rename_i x hk hx
-      obtain rfl : k' = k := by simpa using hk
-      exact (sel_ctor_field fs hx).symm
-    · rfl
   | .shared h t => by
     simp only [selK]
     split
     · rw [selK_denote d k j t]; simp [Term.denote]
-    · rfl
-  | .var _ | .sel .. | .param _ | .call .. => by simp only [selK]
+    · exact denote_selF ..
+  | .var _ | .sel .. | .param _ | .call .. | .ctor .. => by simp only [selK]; exact denote_selF ..
 
 /-- `caseK`'s contract: its flag is the tester's value, and where it holds its value is the selector's. -/
 def CaseOk (M : SolverModel) {s : SmtSort} (d k j : Nat) (t : Term (.dt d)) (r : Term .bool × Term s) : Prop :=
@@ -322,40 +369,18 @@ theorem caseK_ok {s : SmtSort} (d k j : Nat) : (t : Term (.dt d)) → CaseOk M d
     obtain ⟨hb1, hb2⟩ := hb
     refine ⟨?_, fun hg => ?_⟩
     · rw [denote_iteG]; simp only [Term.denote] at ha1 hb1 ⊢; split <;> simp_all
-    · rw [denote_iteG] at hg
-      rw [sel_ite]
-      unfold pick
-      by_cases hc : (c.denote M).toBool = true
-      · simp only [hc, ite_true] at hg ⊢
-        split
-        · exact ha2 hg
-        · split
-          · rename_i _ hl; rw [denote_of_isFalseLit hl] at hg; cases hg
-          · simp [Term.denote, hc, ha2 hg]
-      · simp only [hc, Bool.false_eq_true, ite_false] at hg ⊢
-        split
-        · rename_i hl; rw [denote_of_isFalseLit hl] at hg; cases hg
-        · split
-          · exact hb2 hg
-          · simp [Term.denote, hc, hb2 hg]
-  | .ctor _ k' fs => by
-    simp only [caseK]
-    split
-    · rename_i hk; subst hk
-      split
-      · rename_i x hx
-        exact ⟨by simp [Term.denote], fun _ => (sel_ctor_field fs hx).symm⟩
-      · exact ⟨rfl, fun _ => rfl⟩
-    · rename_i hk
-      refine ⟨by simp [Term.denote, hk], fun h => ?_⟩
-      cases h
+    · rw [pick_eq (·.denote M) (Term.ite c) c ga gb xa xb rfl hg, sel_ite]
+      rw [denote_iteG] at hg
+      split <;> rename_i hc <;> simp only [hc, ite_true, ite_false, Bool.false_eq_true] at hg
+      · exact ha2 hg
+      · exact hb2 hg
   | .shared h t => by
     simp only [caseK]
     split
     · have := caseK_ok (s := s) d k j t
       simpa [CaseOk, Term.denote] using this
-    · exact ⟨rfl, fun _ => rfl⟩
-  | .var _ | .sel .. | .param _ | .call .. => by simp only [caseK]; exact ⟨rfl, fun _ => rfl⟩
+    · exact ⟨by simp, fun _ => by simp⟩
+  | .var _ | .sel .. | .param _ | .call .. | .ctor .. => by simp only [caseK]; exact ⟨by simp, fun _ => by simp⟩
 
 theorem sels_congr {dt k : Nat} {x y : Term (.dt dt)} (h : x.denote M = y.denote M) : (ss : List SmtSort) → (j : Nat) →
     SlotItems.denotes M (SlotItems.sels dt k x ss j) = SlotItems.denotes M (SlotItems.sels dt k y ss j)
@@ -413,21 +438,11 @@ theorem slotK_ok (dt : Nat) (ss : List SmtSort) : (t : Term (.dt dt)) → SlotOk
     obtain ⟨hb1, hb2⟩ := hb
     refine ⟨?_, fun hg => ?_⟩
     · rw [denote_iteG, sel_ite]; simp only at ha1 hb1 ⊢; rw [ha1, hb1]
-    · rw [denote_iteG] at hg
-      rw [sels_ite]
-      by_cases hc : (c.denote M).toBool = true
-      · simp only [hc, ite_true] at hg ⊢
-        split
-        · exact ha2 hg
-        · split
-          · rename_i _ hl; rw [denote_of_isFalseLit hl] at hg; cases hg
-          · rw [items_ite' c xa xb]; simp only [hc, ite_true]; exact ha2 hg
-      · simp only [hc, Bool.false_eq_true, ite_false] at hg ⊢
-        split
-        · rename_i hl; rw [denote_of_isFalseLit hl] at hg; cases hg
-        · split
-          · exact hb2 hg
-          · rw [items_ite' c xa xb]; simp only [hc, Bool.false_eq_true, ite_false]; exact hb2 hg
+    · rw [pick_eq (SlotItems.denotes M) (SlotItems.ite c) c fa fb xa xb (items_ite' c xa xb) hg, sels_ite]
+      rw [denote_iteG] at hg
+      split <;> rename_i hc <;> simp only [hc, ite_true, ite_false, Bool.false_eq_true] at hg
+      · exact ha2 hg
+      · exact hb2 hg
   | .ctor _ k fs => by
     simp only [slotK]
     split
@@ -479,9 +494,8 @@ theorem toBool_eq_true {v : Val} (h : v.toBool = true) : v = .bool true := by
   cases v <;> simp_all [Val.toBool]
 
 theorem knownOkSlots_agree (d dl dt n : Nat) (ss : List SmtSort) (r : Term (.dt d)) :
-    SlotsAgree M ((slotsOf dl dt n ss (Term.sel d 0 0 r)).map fun (g, xs) => (Term.share (.and (Term.is d 0 r) g), xs))
-      (knownOkSlots d dl dt n ss r) := by
-  unfold knownOkSlots
+    SlotsAgree M (gateSlots (Term.is d 0 r) (slotsOf dl dt n ss (Term.sel d 0 0 r))) (knownOkSlots d dl dt n ss r) := by
+  unfold knownOkSlots gateSlots
   obtain ⟨hg1, hg2⟩ := Term.caseK_ok (M := M) (s := .dt dl) d 0 0 r
   generalize Term.caseK (s := .dt dl) d 0 0 r = gl at hg1 hg2
   obtain ⟨g, lst⟩ := gl
@@ -490,37 +504,23 @@ theorem knownOkSlots_agree (d dl dt n : Nat) (ss : List SmtSort) (r : Term (.dt 
   obtain ⟨h1, h2⟩ := Term.slotK_ok (M := M) dt ss (Term.selK dl 0 i lst)
   generalize Term.slotK dt ss (Term.selK dl 0 i lst) = sl at h1 h2
   obtain ⟨f, xs⟩ := sl
-  simp only [Function.comp, slotAt, SlotAgree, Term.denote_share]
+  simp only [Function.comp, slotAt, SlotAgree, Term.denote_share, Term.denote_andK]
   generalize hfl : (Term.sel (s := .bool) dt 0 0 (Term.sel dl 0 i (Term.sel (s := .dt dl) d 0 0 r).share)) = fl
-  have hok : (Term.is d 0 r).denote M = .bool (match r.denote M with | .ctor d' k' _ => d' == d && k' == 0 | _ => false) := rfl
-  generalize (match r.denote M with | .ctor d' k' _ => d' == d && k' == 0 | _ => false) = b at hok
-  have hg : g.denote M = .bool b := hg1.trans hok
-  have hold : (Term.and (Term.is d 0 r) fl).denote M = .bool (b && (fl.denote M).toBool) := by
-    show Val.bool (((Term.is d 0 r).denote M).toBool && (fl.denote M).toBool) = _
+  simp only at hg1 hg2
+  obtain ⟨b, hok⟩ : ∃ b, (Term.is d 0 r).denote M = .bool b := ⟨_, rfl⟩
+  have hand : (Term.and (Term.is d 0 r) fl).denote M = .bool (b && (fl.denote M).toBool) := by
+    show Val.bool (((Term.is d 0 r).denote M).toBool && _) = _
     rw [hok]; rfl
-  rw [hold]
+  rw [hg1, hand, hok]
   cases b
-  · have hn : (Term.andF g f).denote M = .bool false := by
-      unfold Term.andF; split
-      · rfl
-      · simp [Term.denote, hg, Val.toBool]
-    exact ⟨by rw [hn]; rfl, fun h => by cases h⟩
-  · have hl := hg2 hg
-    have hx : (Term.selK (s := .dt dt) dl 0 i lst).denote M =
+  · exact ⟨rfl, fun h => by cases h⟩
+  · have hx : (Term.selK (s := .dt dt) dl 0 i lst).denote M =
         (Term.sel (s := .dt dt) dl 0 i (Term.sel (s := .dt dl) d 0 0 r).share).denote M := by
-      rw [Term.selK_denote]; simp [Term.denote, hl]
+      rw [Term.selK_denote]; simp [Term.denote, hg2 (hg1.trans hok)]
     have hf : f.denote M = fl.denote M := by rw [h1, ← hfl]; simp [Term.denote, hx]
-    refine ⟨?_, fun h => ?_⟩
-    · unfold Term.andF; split
-      · rename_i hl'
-        simp only [Bool.or_eq_true] at hl'
-        rcases hl' with h | h
-        · rw [Term.denote_of_isFalseLit h] at hg; cases hg
-        · rw [Term.denote_of_isFalseLit h] at hf; rw [← hf]; rfl
-      · show Val.bool ((g.denote M).toBool && (f.denote M).toBool) = _
-        rw [hg, hf]; rfl
-    · have ht : fl.denote M = .bool true := toBool_eq_true (by simpa using h)
-      rw [h2 (hf.trans ht), Term.sels_congr hx]
+    refine ⟨by rw [hf]; rfl, fun h => ?_⟩
+    have ht : fl.denote M = .bool true := toBool_eq_true (by simpa [Val.toBool] using h)
+    rw [h2 (hf.trans ht), Term.sels_congr hx]
 
 end
 
