@@ -148,13 +148,13 @@ With the patch, `prove` leaves the deadline undecided.
 The line, with the state after the step left out as `...`:
 
 ```json
-{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{...},"breaks":["passes"],"input":{"advance":28224,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[["zzzzzzz",{"Order":{"email":"zzz","lines":[],"pay_by":-31777,"status":{"AwaitingStock":{}},"total":868}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzzzzz","state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzzzzz","lines":[],"order":"zzzzzzz","total":39}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
+{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{...},"breaks":["passes"],"input":{"advance":1,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[["zzzzzzz",{"Order":{"email":"zzz","lines":[],"pay_by":-60000,"status":{"AwaitingPayment":{}},"total":16908}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzzzzz","state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzzzzz","lines":[],"order":"zzzzzzz","total":39}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
 ```
 
 Read the line from `open`:
 
 - The `input` is a clock line, and `breaks` is `passes`: as time moves on, it passes the time by which the trigger in `trigger` had to be met.
-- In the `state`, the instance of the order is already `Passed`, but the order is still `AwaitingStock`, and its `pay_by` lies before `now`.
+- In the `state`, the instance of the order is already `Passed`, but the order is still `AwaitingPayment`, and its `pay_by` lies before `now`.
 
 No run reaches that state.
 The step that fires the timer also cancels the order, so an instance in `Passed` always belongs to a cancelled order.

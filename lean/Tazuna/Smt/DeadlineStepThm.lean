@@ -236,11 +236,21 @@ theorem deadlineT_encode (deadline : DeadlineV T Nat v.data v.event) {fd : Handl
     (Holds M c ↔ deadline.at_.appFits L.count (dat, tr, ())) ∧
       (Holds M c → (Holds M has ↔ (deadline.dueTime dat tr).isSome) ∧
         ∀ dl, deadline.dueTime dat tr = some dl → d.denote M = .int dl) := by
-  rcases h3 : fd.call (Code.ofSorted v.data rt tys.data, Code.ofSorted v.event et tys.event, ()) with ⟨o, c'⟩
   unfold deadlineT at h
-  rw [h3] at h
-  cases h
-  replace h3 : fd.code _ = .ok (o, c) := congrArg Except.ok h3
+  have hO := HandlerDef.callOpen_denote (M := M) fd (Code.ofSorted v.data rt tys.data, Code.ofSorted v.event et tys.event, ())
+  have hF := HandlerDef.callOpen_fits fd (Code.ofSorted v.data rt tys.data, Code.ofSorted v.event et tys.event, ())
+  generalize hb : fd.call (Code.ofSorted v.data rt tys.data, Code.ofSorted v.event et tys.event, ()) = bc at hO hF
+  obtain ⟨o, c'⟩ := bc
+  generalize fd.callOpen (Code.ofSorted v.data rt tys.data, Code.ofSorted v.event et tys.event, ()) = bo at h hO hF
+  obtain ⟨oo, c''⟩ := bo
+  obtain rfl : c' = c'' := hF.symm
+  have hk := Term.caseK_ok (M := M) (s := .int) O.d 0 0 (O.view oo)
+  dsimp only at h
+  rcases hr' : Term.caseK (s := .int) O.d 0 0 (O.view oo) with ⟨g, x⟩
+  rw [hr'] at h hk
+  simp only [Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  have h3 : fd.code _ = .ok (o, c') := congrArg Except.ok hb
   have h1 : Code.ofSorted? (L := L) v.data rt = some (Code.ofSorted v.data rt tys.data) :=
     Code.ofSorted?_some
   have h2 : Code.ofSorted? (L := L) v.event et = some (Code.ofSorted v.event et tys.event) := Code.ofSorted?_some
@@ -252,13 +262,18 @@ theorem deadlineT_encode (deadline : DeadlineV T Nat v.data v.event) {fd : Handl
     simp [ofSorted_notFn h1, ofSorted_notFn h2]
   refine ⟨deadline.at_.app_exact hfd hcd hnf _ _ (rels2 v.data_isStructureFree v.event_isStructureFree hargs hrc hec) h3, fun hc => ?_⟩
   have hod : (Ty.option (.point .ms)).isStructureFree T = true := by simp [Ty.option]
-  have hb := deadline.at_.code_fn hfd hcd _ _ (rels2 v.data_isStructureFree v.event_isStructureFree hargs hrc hec) o c h3 hc
+  have hb := deadline.at_.code_fn hfd hcd _ _ (rels2 v.data_isStructureFree v.event_isStructureFree hargs hrc hec) o _ h3 hc
   erw [Ty.up_fn _ (Ty.option (.point .ms)) _ hargs hod] at hb
-  have hot : RelV (T := T) L (Ty.point .ms).option ((Ty.point TimeUnit.ms).option.up hod (deadline.at_.fn (dat, tr, ()))) ((O.view o).denote M) := by
-    erw [Found.denote_view]; exact (rel_sorted (h := rfl) _).1 hb
+  have hot : RelV (T := T) L (Ty.point .ms).option ((Ty.point TimeUnit.ms).option.up hod (deadline.at_.fn (dat, tr, ()))) ((O.view oo).denote M) := by
+    erw [Found.denote_view]; exact (rel_sorted (h := rfl) _).1 (rel_of_denote hO hb)
   obtain ⟨his, hsel⟩ := optionInt_view O.h hod _ hot
-  refine ⟨?_, fun dl hdl => hsel dl hdl⟩
-  simp only [Holds, his, Val.toBool, DeadlineV.dueTime]
+  obtain ⟨hk1, hk2⟩ := hk
+  have hg : Holds M g.share ↔ (deadline.dueTime dat tr).isSome := by
+    simp only [Holds, Term.denote_share, hk1, his, Val.toBool, DeadlineV.dueTime]
+  refine ⟨hg, fun dl hdl => ?_⟩
+  have hg2 := hg.2 (by simp [hdl])
+  simp only [Holds, Term.denote_share] at hg2
+  rw [Term.denote_share, hk2 (toBool_eq_true hg2), hsel dl hdl]
 
 theorem rel_leaf {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind}
     {s : State v} {x : Input v} {r : Stepped v} (hR : StateRel M L lf (SymState.vars (L := L) 0) s)

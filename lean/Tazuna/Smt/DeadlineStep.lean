@@ -59,9 +59,9 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
     (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))) (data : Term (L.sort v.data))
     (tr : Term (L.sort v.event)) : Term .bool × Term .int × Term .bool :=
-  let (o, c) := fd.call (Code.ofSorted v.data data tys.data, Code.ofSorted v.event tr tys.event, ())
-  let ot := O.view o
-  (.is O.d 0 ot, .sel O.d 0 0 ot, c)
+  let (o, c) := fd.callOpen (Code.ofSorted v.data data tys.data, Code.ofSorted v.event tr tys.event, ())
+  let (has, dl) := Term.caseK (s := .int) O.d 0 0 (O.view o)
+  (Term.share has, Term.share dl, c)
 
 variable {L} in
 def acceptedT {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v lf k) : Term .bool :=
