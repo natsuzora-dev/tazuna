@@ -387,6 +387,23 @@ def constFast (ps : List (Option Val)) {s : SmtSort} (t : Term s) : Option Val :
 /-- It sits after `const?_eq_constFast` so its compiled code reads shared terms once. -/
 def isFalse (t : Term .bool) : Bool := (t.const? []).map Val.toBool == some false
 
+def falsesC : List (Term .bool) → ConstCache → List Bool
+  | [], _ => []
+  | t :: ts, c => let r := t.constC [] c; (r.1.map Val.toBool == some false) :: falsesC ts r.2
+
+/-- `isFalse` of each term, the terms' shared parts read once for all of them (`falses_eq`): `isFalse` alone walks
+every shared part again for each term. -/
+def falses (ts : List (Term .bool)) : List Bool := falsesC (ShareCommon.shareCommon' ts) {}
+
+theorem falsesC_eq : (ts : List (Term .bool)) → (c : ConstCache) → c.Ok [] → falsesC ts c = ts.map isFalse
+  | [], _, _ => rfl
+  | t :: ts, c, hc => by
+    have h := constC_ok [] t c hc
+    simp only [falsesC, List.map_cons, isFalse, h.1, falsesC_eq ts _ h.2]
+
+theorem falses_eq (ts : List (Term .bool)) : falses ts = ts.map isFalse :=
+  falsesC_eq ts {} SharedMap.ok_empty
+
 theorem not_holds_of_isFalse (M : SolverModel) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
   unfold isFalse at h
   cases hw : t.const? [] with

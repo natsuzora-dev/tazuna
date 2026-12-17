@@ -22,17 +22,21 @@ def Datatype.text (i : Nat) (d : Datatype) : String := (d.sexp i).print
 structure DatatypeNames where
   back : Array Nat
   num : Array (Option Nat)
+  /-- How deep a walk goes: one more than the number of datatypes, kept so no walk counts them again. -/
+  fuel : Nat
 
 def DatatypeNames.visit (dts : List Datatype) : Nat → DatatypeNames → SmtSort → DatatypeNames
   | fuel + 1, nm, .dt g =>
-    match nm.num[g]?.join, dts[g]? with
-    | none, some d =>
-      let nm := d.ctors.flatten.foldl (DatatypeNames.visit dts fuel) nm
-      if (nm.num[g]?.join).isSome then nm else ⟨nm.back.push g, nm.num.set! g (some nm.back.size)⟩
-    | _, _ => nm
+    match nm.num[g]?.join with
+    | some _ => nm
+    | none => match dts[g]? with
+      | some d =>
+        let nm := d.ctors.flatten.foldl (DatatypeNames.visit dts fuel) nm
+        if (nm.num[g]?.join).isSome then nm else { nm with back := nm.back.push g, num := nm.num.set! g (some nm.back.size) }
+      | none => nm
   | _, nm, _ => nm
 
-def DatatypeNames.reachSort (dts : List Datatype) (nm : DatatypeNames) (s : SmtSort) : DatatypeNames := nm.visit dts (dts.length + 1) s
+def DatatypeNames.reachSort (dts : List Datatype) (nm : DatatypeNames) (s : SmtSort) : DatatypeNames := nm.visit dts nm.fuel s
 
 def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → DatatypeNames
   | nm, .not a | nm, .len a => nm.reach dts a
@@ -45,7 +49,7 @@ def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → Data
   | nm, _ => nm
 
 def DatatypeNames.of (dts : List Datatype) (vars : List SmtSort) : DatatypeNames :=
-  vars.foldl (DatatypeNames.reachSort dts) ⟨#[], Array.replicate dts.length none⟩
+  vars.foldl (DatatypeNames.reachSort dts) ⟨#[], Array.replicate dts.length none, dts.length + 1⟩
 
 -- A datatype the text does not declare gets a number past the declared ones, so the solver rejects the script
 -- (`Answer.failed`) instead of reading another datatype.
@@ -95,7 +99,7 @@ def Val.nameds (back : Array Nat) : List Val → Option (List Val)
 end
 
 def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat) : List String :=
-  (nm.back.toList.zipIdx.drop k).filterMap fun (g, l) =>
+  (List.range' k (nm.back.size - k)).filterMap fun l => nm.back[l]?.bind fun g =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
 structure Script where

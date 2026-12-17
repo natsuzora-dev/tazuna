@@ -313,18 +313,24 @@ structure DeadlineKindsRead (o : Only) where
   asks : List (DeadlineRead sv o deadline)
   inputs : asks.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
+/-- One step's dead question about the behavior target `g`: the step's parts and the question's script, none where
+the step cannot show the target, which prove does not ask. -/
+structure ShowsAt (sv : CheckedService c) (g : BehaviorTarget) where
+  inp : SymInput sv.L sv.v sv.lf sv.senv.nT
+  ask : {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = a}
+  shows : {o // showsAsk sv.L g c.P inp ask.1 = o}
+
 /-- One behavior target's dead questions, one per input kind in the kinds' order. A dead question rests on every
 kind's step, so the target has them only where every kind's step encodes. -/
 structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
   byQuery : target.byQuery = false
-  asks : List ((inp : SymInput sv.L sv.v sv.lf sv.senv.nT) × String ×
-    {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = a})
-  inputs : asks.map (·.1) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
+  asks : List (ShowsAt sv target)
+  inputs : asks.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
 /-- The answer read for the target's dead questions together is Z3's: unsat where each was unsat. -/
 def ShowsAsked.Trusted (sh : ShowsAsked sv) (a : QuestionAnswer Unit) : Prop :=
-  a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L sv.lf.table q
+  a = .unsat → ∀ p ∈ sh.asks, ∀ q, p.shows.1 = some q → Unsat sv.L sv.lf.table q
 
 theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
     {F : Prop} (hb : ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
@@ -334,10 +340,10 @@ theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit
   intro inp hinp
   refine ⟨hb inp hinp, fun a ha q hq => ?_⟩
   rw [← sh.inputs] at hinp
-  obtain ⟨⟨inp', place, a', ha'⟩, hp, rfl⟩ := List.mem_map.1 hinp
-  have : a' = a := ha'.symm.trans ha
-  subst this
-  exact ht hd _ hp q hq
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hinp
+  have e : p.ask.1 = a := p.ask.2.symm.trans ha
+  subst e
+  exact ht hd p hp q (p.shows.2.symm.trans hq)
 
 /-- A behavior target of the service with its dead questions, where prove asks them. -/
 inductive BehaviorAsked (sv : CheckedService c) where

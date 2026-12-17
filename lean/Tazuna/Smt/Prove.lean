@@ -394,6 +394,24 @@ def questions (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
   (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).isFalse⟩)
 
+/-- `questions` from the step's parts `a`, read once, with the targets' goals judged false together
+(`Term.falses`). -/
+def questionsOf (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) :
+    List FaultTarget × List (Question L v lf senv.nT) :=
+  let cmd := inp.command?
+  let targets := dedupBy (· == ·) (a.t.out.targets cmd)
+  let gbs := targets.map fun g => (g, a.t.out.breaks cmd g)
+  (targets, ⟨inp, none, a.bound, false⟩ ::
+    (gbs.zip (Term.falses (gbs.map (·.2)))).map fun ((g, b), f) => ⟨inp, some g, a.ask b, f⟩)
+
+theorem map_zip_map {α β γ δ : Type} (xs : List α) (f : α → β) (h : α → γ) (F : β × γ → δ) :
+    ((xs.map f).zip (xs.map h)).map F = xs.map fun x => F (f x, h x) := by
+  induction xs <;> simp_all
+
+theorem questionsOf_eq (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+    questionsOf L P v senv inp (stepAsk L P v senv coded inp) = questions L P v senv coded inp := by
+  simp only [questionsOf, questions, Term.falses_eq, List.map_map, Function.comp_def, map_zip_map]
+
 theorem questions_goalFalse {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
     {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.goalFalse = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by

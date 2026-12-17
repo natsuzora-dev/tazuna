@@ -267,9 +267,10 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
     let step := (inp.step? (responseStep sv.lf.shapes)).get (step?_of_proveInputs hinp)
+    let a := stepAsk sv.L c.P sv.v sv.senv sv.coded inp
     { inp, mem := hinp, index := k, step, place := inp.place (responseStep sv.lf.shapes), kind := inp.unsplitKind,
       kind_eq := rfl,
-      ask := ⟨_, rfl⟩, qs := ⟨_, rfl⟩ }
+      ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L c.P sv.v sv.senv inp a, (questionsOf_eq _ _ _ _ sv.coded inp).symm⟩ }
 
 theorem kindsOf_inputs (sv : CheckedService c) :
     (kindsOf c sv).map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v) :=
@@ -296,22 +297,30 @@ def deadlinesOf (sv : CheckedService c) (kas : List (KindAsked sv))
     rw [List.map_map]
     exact (List.map_congr_left fun ⟨_, _⟩ _ => rfl).trans (PerItem.toSigma_fst _)⟩
 
-abbrev StepAsked (sv : CheckedService c) : Type :=
-  (inp : SymInput sv.L sv.v sv.lf sv.senv.nT) × String × {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = a}
+/-- One step's dead questions about each of the behavior targets `gs`, in their order. -/
+structure KindShows (sv : CheckedService c) (gs : List BehaviorTarget) where
+  ka : KindAsked sv
+  shows : {xs : Array (Option TypedScript) // xs = (gs.map fun g => showsAsk sv.L g c.P ka.inp ka.ask.1).toArray}
 
-def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
-    {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
-  ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
+theorem getElem_toArray_map {α β : Type} {l : List α} {f : α → β} {xs : Array β} (hx : xs = (l.map f).toArray)
+    (j : Fin l.length) : xs[j.1]'(by subst hx; simp) = f l[j] := by
+  subst hx; simp
 
-/-- Each behavior target with its dead questions, but a query's target's, which only a query's response shows. -/
+/-- Each behavior target with its dead questions, but a query's target's, which only a query's response shows. Each
+step's questions about all the targets are made together (`showsAsks`). -/
 def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
     (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) :
     List (BehaviorAsked sv) :=
-  let ⟨xs, h⟩ := asksAll c kas
-  behaviors.map fun g =>
+  let rows : List (KindShows c sv behaviors) := kas.map fun ka =>
+    ⟨ka, (showsAsks sv.L c.P behaviors ka.inp ka.ask.1).toArray, by rw [showsAsks_eq]⟩
+  (List.finRange behaviors.length).map fun j =>
+    let g := behaviors[j]
     if hq : g.byQuery = false then
-      if o.keeps (.behavior g) then .asked ⟨g, hq, xs, h.trans hk⟩
+      if o.keeps (.behavior g) then
+        .asked ⟨g, hq, rows.map fun r =>
+            ⟨r.ka.inp, r.ka.ask, r.shows.1[j.1]'(by rw [r.shows.2]; simp), (getElem_toArray_map r.shows.2 j).symm⟩,
+          by simp only [List.map_map, Function.comp_def, rows]; exact hk⟩
       else .unasked g
     else .unasked g
 
@@ -1185,9 +1194,8 @@ def readService (inputs : List String) {c : CheckedSpec T} (sv : CheckedService 
   let behaviors := Asks.each (fun (br : BehaviorRead sv) => br.ask) id (fun b ba => match ba with
     | .unasked g => pure (.ok ⟨⟨.unasked g, ()⟩, rfl⟩)
     | .asked sh =>
-      let asks := sh.asks.zipIdx.map fun (⟨inp, _, a⟩, k) =>
-        (directKey inputs (QName.shows si b k).words,
-          Thunk.mk fun _ => (showsAsk sv.L sh.target c.P inp a.1).map (·.script))
+      let asks := sh.asks.zipIdx.filterMap fun (p, k) => p.shows.1.map fun q =>
+        (directKey inputs (QName.shows si b k).words, Thunk.mk fun _ => some q.script)
       (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> (questionAnswerOf fun _ => .ok (.model ())) <$>
         Asks.one asks) sa.behaviors
   (fun ks rs bs => do

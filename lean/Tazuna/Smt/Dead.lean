@@ -37,6 +37,56 @@ def showsAsk {lf : LayoutFacts v} (P : List (AnySite T)) {n : Nat} (inp : SymInp
     if hit.isFalse then none else some (a.ask hit)
   else none
 
+end
+
+section
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+
+/-- `mayShow` with the events the step may emit read beforehand: `ev` is the step's `evs` of the service's event
+type, none where the type is not the spec's own (`mayShowBy_eq`). -/
+def mayShowBy (ev : Option (Option (List Nat))) : BehaviorTarget → SymInput L v lf n → Bool
+  | .event V, inp => !inp.silent && match ev, v.event with
+    | some (some ns), .adt i a => ns.any fun k => variantName (TypeDecl.altsAt T i a) k == V
+    | _, _ => true
+  | .request _ _, inp => !inp.silent && (inp.isClock || match ev with
+    | some e => e != some []
+    | none => true)
+  | _, _ => true
+
+theorem mayShowBy_eq (g : BehaviorTarget) (inp : SymInput L v lf n) :
+    mayShowBy ((eventDecl v).map (inp.evs P ·)) g inp = mayShow P g inp := by
+  cases g <;> simp only [mayShowBy, mayShow] <;> cases eventDecl v <;> try rfl
+  simp only [Option.map_some]
+  generalize SymInput.evs P _ inp = e
+  generalize v.event = t
+  cases e <;> cases t <;> rfl
+
+end
+
+section
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
+
+/-- `showsAsk` of each target in `gs` at one step: the step's events read once, and the targets' hits judged false
+together (`Term.falses`). -/
+def showsAsks {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
+    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : List (Option TypedScript) :=
+  let ev := (eventDecl v).map (inp.evs P ·)
+  let hits := gs.map fun g => if mayShowBy ev g inp then kindHitT L g inp a.t.out else ff
+  (hits.zip (Term.falses hits)).map fun (hit, f) => if f then none else some (a.ask hit)
+
+theorem showsAsks_eq {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} (inp : SymInput L v lf n)
+    (a : StepAsk L v lf inp.stepKind) : showsAsks L P gs inp a = gs.map fun g => showsAsk L g P inp a := by
+  have hff : ff.isFalse = true := by simp [Term.isFalse, ff, Term.const?, Val.toBool]
+  simp only [showsAsks, Term.falses_eq, map_zip_map, List.map_map, Function.comp_def, mayShowBy_eq]
+  refine List.map_congr_left fun g _ => ?_
+  unfold showsAsk
+  cases mayShow P g inp <;> simp [hff]
+
+end
+
+section
+variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
+
 def ShowsObligation {lf : LayoutFacts v} (P : List (AnySite T)) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (F : Prop)
     (inp : SymInput L v lf senv.nT) :
     Prop :=
