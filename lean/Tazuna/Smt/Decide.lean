@@ -25,12 +25,11 @@ def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
     (A : Found L (side.after v.data x.payload)) (ctx : Code L (side.commandContext v.data x.payload))
     (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : DecideOut L v lf x.rejection × Term .bool :=
-  let (res, c2) := cc.decide.call (ctx, ())
-  let r := Term.share (D.view res)
+  let (_, c2) := cc.decide.call (ctx, ())
+  let r := Term.share (D.view (cc.decide.callOpen (ctx, ())))
   let ok := Term.is D.d 0 r
-  let evs : Term (L.sort (.list v.event)) := .sel D.d 0 0 r
-  let (o, c3) := events now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
-    data xs n q
+  let (o, c3) := events now
+    (knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] r) data xs n q
   let (ensures, c4) := cc.ensures.apply
     (encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx (Side.commandContext_termCoded side)) o.data)
   (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
@@ -282,8 +281,10 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   generalize h14 : RulesCode.apply _ _ = rc at henc
   obtain ⟨ensures, c4⟩ := rc
   cases henc
+  have hO := HandlerDef.callOpen_denote (M := M) dx (ctx, ())
+  rw [hb] at hO
   obtain ⟨d, dn, hfd⟩ := D
-  generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ res) = r at *
+  generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ (dx.callOpen (ctx, ()))) = r at *
   generalize hrestE : Code.sorted (Ty.result (.list v.event) x.rejection) res rfl = rest
   have h9 : Code.sorted? _ res = some rest := hrestE ▸ Code.sorted?_eq
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctx
@@ -307,7 +308,8 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hres
     have hres' := (rel_sorted? h9 _).1 hres
-    have hsh : r.denote M = rest.denote M := by rw [← hrE, ← hrestE]; erw [Term.denote_share, Found.denote_view]; rfl
+    have hsh : r.denote M = rest.denote M := by
+      rw [← hrE, ← hrestE]; erw [Term.denote_share, Found.denote_view]; exact hO
     cases hdv : x.decide.fn (cv, ()) with
     | inr q' =>
       match q', hdv with
@@ -322,7 +324,8 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
         obtain ⟨rv, rest', rfl, hrv, rfl⟩ := hres'
         obtain rfl := find_det hfd hf'
         have hok' : (Term.is d 0 r).denote M = .bool false := by simp [Term.denote, hsh, hw]
-        obtain ⟨sv1, hS1, hh1⟩ := gate_false_events (L := L) (v := v) hok' _
+        obtain ⟨sv1, hS1, hh1⟩ := (knownOkSlots_agree d _ _ _ _ r).holds2
+          (gate_false_events (L := L) (v := v) hok' (slotsOf _ senv.events.dt senv.events.n _ (Term.sel d 0 0 r)))
         have e3 := (events_encode chk hshs hshp happ hca senv _ sv1 hS1 []
           (by simpa using hh1) a.state hnow hdata hms h12).1
         have hite : Holds M (.ite (Term.is d 0 r) c4 tt) := by
@@ -354,7 +357,7 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
         rw [sel_ctorT 0 (hsh.trans hw) rfl]; exact hev
       obtain ⟨sv, hS, -, -, hh⟩ := list_view hevs senv.events.h
       erw [Ty.up_list _ _ v.event_isStructureFree] at hh
-      have hS' := gate_true hok' hS
+      obtain ⟨sv, hS', hh⟩ := (knownOkSlots_agree d _ _ _ _ r).holds2 ⟨sv, gate_true hok' hS, hh⟩
       have e3 := (events_encode chk hshs hshp happ hca senv _ sv hS' events hh a.state hnow hdata hms h12).1
       have hite : Holds M (.ite (Term.is d 0 r) c4 tt) ↔ Holds M c4 := by
         rw [holds_ite, hok']; rfl

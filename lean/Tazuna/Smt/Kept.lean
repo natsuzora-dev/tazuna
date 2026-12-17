@@ -1,4 +1,5 @@
 import Tazuna.Smt.Wf
+import Tazuna.Smt.Known
 import Tazuna.Smt.Memo
 import Tazuna.Semantics.Sites
 
@@ -104,6 +105,16 @@ def SiteDef.call {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Code
   let args := d.args σ xs
   (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.fits args, callFits d.appFits args)
 
+/-- How many parts of a body a call builds in the open (`Term.openCall`): enough for a handler's branches and
+constructors, and a bound on a body whose shared parts its branches repeat. -/
+def openBudget : Nat := 4096
+
+variable {L} in
+/-- `call`'s result with the body's branches and constructors built at the call: the same value
+(`SiteDef.callOpen_denote`), whose constructors a reader of its fields sees. -/
+def SiteDef.callOpen {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) : Code L r :=
+  Code.ofSorted r (d.out.openCall (d.args σ xs) openBudget).1 d.hr
+
 /-- A top-level handler as one definition of the script: its result and its application's fitting condition, each a
 body over the arguments as parameters, and its closure's fitting condition, which reads no argument. Everything that
 can have no terms failed in building it, so a question applies it without failing. -/
@@ -119,6 +130,12 @@ variable {L} in
 def HandlerDef.call {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) : Code L r × Term .bool :=
   let args := Codes.sorted ps d.hps xs
   (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.appFits args)
+
+variable {L} in
+/-- `call`'s result with the body's branches and constructors built at the call: the same value
+(`HandlerDef.callOpen_denote`), whose constructors a reader of its fields sees. -/
+def HandlerDef.callOpen {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) : Code L r :=
+  Code.ofSorted r (d.out.openCall (Codes.sorted ps d.hps xs) openBudget).1 d.hr
 
 variable {L} in
 /-- The handler as a function's code, which never fails: what the encoding's theorems read. -/
@@ -157,6 +174,18 @@ theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true
     obtain ⟨y, hy, hc, hcs⟩ := envCodes_cons h
     obtain ⟨w, hw, hyw⟩ := embedT_denote hy M
     exact ⟨(rel_ofSorted? hc _).2 (by rw [hyw]; exact embed_rel _ _ _ hw), envCodes_rels Γ _ _ xs cs hcs⟩
+
+theorem sorted_ofSorted {t : Ty} (ht : t.termCoded = true) (x : Term (L.sort t)) :
+    Code.sorted t (Code.ofSorted (L := L) t x ht) ht = x := by
+  simp [Code.sorted, Code.sorted?_ofSorted ht x]
+
+theorem HandlerDef.callOpen_denote {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) :
+    (Code.sorted r (d.callOpen xs) d.hr).denote M = (Code.sorted r (d.call xs).1 d.hr).denote M := by
+  simp only [HandlerDef.callOpen, HandlerDef.call, sorted_ofSorted, Term.openCall_denote, Term.denote, Term.denote_unshared]
+
+theorem SiteDef.callOpen_denote {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) :
+    (Code.sorted r (d.callOpen σ xs) d.hr).denote M = (Code.sorted r (d.call σ xs).1 d.hr).denote M := by
+  simp only [SiteDef.callOpen, SiteDef.call, sorted_ofSorted, Term.openCall_denote, Term.denote, Term.denote_unshared]
 
 end
 

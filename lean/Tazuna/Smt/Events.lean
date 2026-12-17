@@ -55,7 +55,7 @@ its environment's fitting condition, and its application's. -/
 def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))
     (σ : Codes L Γ) (ans : Code L t) : List (Slot [L.sort e]) × Term .bool × Term .bool :=
   let o := d.call σ (ans, ())
-  (slotsOf (L.dtOf (.list e)) EL.dt EL.n [L.sort e] o.1, o.2.1, o.2.2)
+  (knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] (d.callOpen σ (ans, ())), o.2.1, o.2.2)
 
 end
 
@@ -83,7 +83,7 @@ theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [
   have hevt := (rel_sorted (h := rfl) _).1 hevs
   obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) _ from hevt) EL.h
   erw [Ty.up_list _ _ he] at hh
-  exact ⟨sv, hS, hh⟩
+  exact (knownSlots_agree _ _ _ _ (SiteDef.callOpen_denote d σ (ac, ()))).holds2 ⟨sv, hS, hh⟩
 
 theorem gate_true {f : Term .bool} (hf : f.denote M = .bool true) {ss : List SmtSort} :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → SlotsDen M (gateSlots f S) sv
