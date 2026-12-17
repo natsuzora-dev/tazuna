@@ -407,8 +407,8 @@ theorem valid_of_isOf (hL : SortedLayout L lf.table) {n : Nat} {ans : Bool} {p :
     (hv : unrollVals L hc x = some vs)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) (hsrt : ∀ t ∈ (p.2 c).tys, (L.sort? t).isSome = true) {s : State v}
-    (hval : x.Valid s) {fresh : Term .int} (hn : fresh.denote M = .int (s.fresh : Int)) {valid : Term .bool}
-    (hvt : (p.2 c).validT L fresh = .ok valid) : Holds M valid := by
+    (hval : x.Valid s) {fresh : Term .int} (hn : fresh.denote M = .int (s.fresh : Int)) (hic : InputsCoded L lf) :
+    Holds M ((p.2 c).validT L hic fresh) := by
   rw [kindVals_of hc hi hv] at hvars
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
@@ -421,16 +421,13 @@ theorem valid_of_isOf (hL : SortedLayout L lf.table) {n : Nat} {ans : Bool} {p :
       have h0 := hvars 0 (by simp)
       have h1 := hvars 1 (by simp)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-      simp only [SymInput.validT] at hvt
-      obtain ⟨cc, hcc, hvt⟩ := bind_ok.1 hvt
-      obtain ⟨cx, hcx, hvt⟩ := bind_ok.1 hvt
-      cases pure_ok.1 hvt
+      simp only [SymInput.validT]
       simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
       exact (holds_andT _ _).2
-        ⟨names_holds hL hn hsrt.1 hc (need_ok.1 hcc) hwc (by simp [Term.denote, h0]) fun P hP => (hval P hP).1,
-          names_holds hL hn hsrt.2 _ (need_ok.1 hcx) hwa (by simp [Term.denote, h1]) fun P hP => (hval P hP).2⟩
+        ⟨names_holds hL hn hsrt.1 hc (atomsOf_eq hic.caller _ _) hwc (by simp [Term.denote, h0]) fun P hP => (hval P hP).1,
+          names_holds hL hn hsrt.2 _ (atomsOf_eq (hic.command _) _ _) hwa (by simp [Term.denote, h1]) fun P hP => (hval P hP).2⟩
     | _ => simp [SymInput.isOf] at hi
-  · cases pure_ok.1 hvt; exact holds_tt
+  · exact holds_tt
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, -, j, -, rfl⟩ := hp
@@ -446,9 +443,9 @@ theorem valid_of_isOf (hL : SortedLayout L lf.table) {n : Nat} {ans : Bool} {p :
           obtain ⟨w, hw, rfl⟩ := map_some.1 hv
           have h1 := hvars 1 (by simp)
           simp only [List.getElem_cons_zero, List.getElem_cons_succ] at h1
-          simp only [SymInput.validT] at hvt
+          simp only [SymInput.validT]
           simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
-          exact names_holds hL hn hsrt.2 htd (need_ok.1 hvt) hw (by simp [Term.denote, h1]) hval
+          exact names_holds hL hn hsrt.2 htd (atomsOf_eq (hic.response _) _ _) hw (by simp [Term.denote, h1]) hval
         · cases hv
       | _ => simp [SymInput.isOf] at hi
     · cases hp
@@ -459,11 +456,11 @@ theorem valid_of_isOf (hL : SortedLayout L lf.table) {n : Nat} {ans : Bool} {p :
       obtain ⟨w, hw, rfl⟩ := map_some.1 hv
       have h0 := hvars 0 (by simp)
       simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-      simp only [SymInput.validT] at hvt
+      simp only [SymInput.validT]
       simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
-      exact names_holds hL hn hsrt _ (need_ok.1 hvt) hw (by simp [Term.denote, h0]) hval
+      exact names_holds hL hn hsrt _ (atomsOf_eq (hic.event _) _ _) hw (by simp [Term.denote, h0]) hval
     | _ => simp [SymInput.isOf] at hi
-  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> (cases pure_ok.1 hvt; exact holds_tt)
+  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact holds_tt
 
 theorem known_holds {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact (T := T) M L shown seen)
     {t : Ty} (hd : t.isStructureFree T = true) {x : Term (L.sort t)} {y : t.den0 T} {w : Val} (hw : embedV (T := T) L t (Ty.up t hd y) = some w)
@@ -651,7 +648,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L lf.table) (goal : Ste
   have hassert : ∀ y ∈ oks, Holds M y.assert := by
     intro y hy
     obtain ⟨inp, hi, hu⟩ := hok y hy
-    obtain ⟨t, valid, wf, ht, hvt, hwf, rfl⟩ := unrollKind_ok senv hu
+    obtain ⟨t, ht, rfl⟩ := unrollKind_ok senv hu
     simp only [holds_or, holds_not]
     by_cases hpk : Holds M (selectsT (.var b) ⟨inp, t⟩)
     · right
@@ -665,10 +662,10 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L lf.table) (goal : Ste
       have hcond := ((ex.2 hcodes hsites hcase).1).2 hstf
       have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond
       have hokH := hgoal _ t hdec ht hrel
-      have hvalid := valid_of_isOf hc hL hpk' c hvs' hv hio hs' hval hR.fresh hvt
+      have hvalid := valid_of_isOf hc hL hpk' c hvs' hv hio hs' hval hR.fresh senv.inputs
       have hknown := known_of_isOf hc hpk' c hvs' hv hio hs hkn
       simp only [holds_andT]
-      exact ⟨SymInput.wf_of_decode hwf hdec, (inputT_iff hdec).2 hxb, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
+      exact ⟨SymInput.wf_of_decode (SymInput.wf_eq senv.inputs _) hdec, (inputT_iff hdec).2 hxb, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
     · exact .inl hpk
   have hpickEq : ∀ inp : SymInput L v lf senv.nT, inp.kind = x.kind →
       Holds M (.eq (.var b) (.int inp.kind.pick)) :=
@@ -741,7 +738,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L lf.table) (goal : Ste
       simpa [Holds, Found.view, Term.denote, h0'] using hhit
   obtain ⟨inp0, hi0, hpe0, hpk0⟩ := hfound
   obtain ⟨y0, hu0, hy0⟩ := hall inp0 (hfil ▸ List.mem_filter.2 ⟨hi0, by rw [hpe0]; exact hf⟩)
-  obtain ⟨t0, _, _, ht0, _, _, hy0e⟩ := unrollKind_ok senv hu0
+  obtain ⟨t0, ht0, hy0e⟩ := unrollKind_ok senv hu0
   have hpick0 : Holds M y0.picks := by rw [hy0e]; exact hpk0 t0 ht0
   have hpick1 : Holds M (selectsT (.var b) y0.kind) := by
     rw [hy0e]; exact hpk0 t0 ht0
@@ -757,7 +754,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L lf.table) (goal : Ste
     rw [hk']
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (List.mem_of_find?_eq_some hk')
     obtain ⟨inp, hi, hu⟩ := hok y hy
-    obtain ⟨t, _, _, ht, _, _, hye⟩ := unrollKind_ok senv hu
+    obtain ⟨t, ht, hye⟩ := unrollKind_ok senv hu
     have hf := List.find?_some hk'
     rw [hye] at hf ⊢
     exact hpicked inp hi t ht hf
@@ -913,8 +910,8 @@ theorem runs_covered [Runnable v] (hL : SortedLayout L lf.table) {fs : List (Opt
     ∃ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L lf.table B.tys[n] (M.vars n)) ∧ LayoutSorted L lf.table B.tys M ∧
       UnrollRun L M chk.callerStructureFree (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
   simp only [unrollBase] at hB
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨hS0, hdts, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv h0
+  obtain ⟨hS0, hdts, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at hS0 hdts ht0 hv0 ha0 hs0 hr0 hB
   simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hB
   have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) B0.last [] 0 0
   have hcov := unrollSteps_covers (M := coverModel L lf.table (runVals L v lf chk.callerStructureFree senv.nT 0 0 xs)) chk senv hL xs fs hpk

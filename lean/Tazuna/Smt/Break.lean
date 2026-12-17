@@ -79,11 +79,8 @@ theorem unrollBase_tys_succ {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {f
     (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨B0', h0', hBd⟩ := bind_ok.1 hBd
-  rw [h0] at h0'
-  cases h0'
-  obtain ⟨-, -, ht0, -, -, hs0, -⟩ := initBase_ok L P v senv h0
+  obtain ⟨-, -, ht0, -, -, hs0, -⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at *
   simp only [extendBase, ht0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hB hBd
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -140,8 +137,8 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
     have htys := unrollBase_tys_succ senv hBc (by rw [hflen, hlen]; exact hBd) (.breaks g)
       B.last (B.steps.flatMap (·.shows)) (some k)
     simp only [unrollBase] at hBc
-    obtain ⟨B0, h0, hBc⟩ := bind_ok.1 hBc
-    obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv h0
+    obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv
+    generalize initBase L P v senv = B0 at hS0 ht0 hv0 ha0 hs0 hr0 hBc
     simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hBc
     rcases hr : unrollSteps L P v senv B0.last [] 0 0 (List.replicate (d - ps.length) none ++ ps.dropLast.map some) with
       ⟨tys, asserts, steps, gaps, last⟩

@@ -51,44 +51,6 @@ theorem within_lacksType {t : Ty} (h : t.within tb = true) : (lacksType T t).wit
   · exact h
   · rfl
 
-theorem within_lacksTypes {ts : List Ty} (h : ∀ t ∈ ts, t.within tb = true) : (lacksTypes T ts).within tb = true := by
-  unfold lacksTypes; split
-  · rename_i t ht; exact within_lacksType (h t (List.mem_of_find?_eq_some ht))
-  · rfl
-
-theorem sound_lacksType {α : Type} {t : Ty} {o : Option α} (ha : Avail tb L T t)
-    (hf : L.Has T t → t.embeddable T = true → o.isSome = true) :
-    Sound tb (fun a => o = some a) (need (lacksType T t) o) :=
-  sound_need (hw := within_lacksType ha.within) fun ho => by
-    unfold lacksType
-    split
-    · rfl
-    · rename_i he
-      simp only [Bool.not_eq_true', Bool.not_eq_false] at he
-      have := hf (ha (sorted_of_embeddable t he)) he
-      simp [ho] at this
-
-theorem sound_lacksTypes_of {α : Type} {ts : List Ty} {o : Option α} (hw : ∀ t ∈ ts, t.within tb = true)
-    (hf : (∀ t ∈ ts, t.embeddable T = true) → o.isSome = true) :
-    Sound tb (fun a => o = some a) (need (lacksTypes T ts) o) :=
-  sound_need (hw := within_lacksTypes hw) fun ho => by
-    unfold lacksTypes
-    split
-    · rename_i t ht
-      have hb := List.find?_some ht
-      unfold lacksType
-      split
-      · rfl
-      · rename_i he; simp_all
-    · rename_i hn
-      have := hf fun t ht => by simpa using List.find?_eq_none.1 hn t ht
-      simp [ho] at this
-
-theorem sound_lacksTypes {α : Type} {ts : List Ty} {o : Option α} (ha : ∀ t ∈ ts, Avail tb L T t)
-    (hf : (∀ t ∈ ts, L.Has T t ∧ t.embeddable T = true) → o.isSome = true) :
-    Sound tb (fun a => o = some a) (need (lacksTypes T ts) o) :=
-  sound_lacksTypes_of (fun t ht => (ha t ht).within) fun h => hf fun t ht => ⟨ha t ht (sorted_of_embeddable t (h t ht)), h t ht⟩
-
 end
 
 section
@@ -292,43 +254,6 @@ theorem stepInputs_avail {lf : LayoutFacts v} {n b : Nat} : ∀ inp ∈ stepInpu
 
 end
 
-section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-
-theorem inputWf_isSome (inp : SymInput L v lf n)
-    (h : ∀ t ∈ inp.valueTys, L.Has T t ∧ t.embeddable T = true ∧ t.keysKeyable T = true) : (inp.wf L).isSome = true := by
-  have w := fun t (ht : t ∈ inp.valueTys) x => atomsT_isSome (W := .wf) t (h t ht).1 (h t ht).2.1 (fun _ => (h t ht).2.2) x
-  cases inp with
-  | command i caller payload =>
-    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.valueTys, SymInput.slots]) caller)
-    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.commands.get i).payload (by simp [SymInput.valueTys, SymInput.slots]) payload)
-    simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
-  | query i caller payload =>
-    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.valueTys, SymInput.slots]) caller)
-    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.queries.get i).payload (by simp [SymInput.valueTys, SymInput.slots]) payload)
-    simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
-  | response k j to value | event i value =>
-    simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.valueTys, SymInput.slots]) value
-  | clock advance => rfl
-  | timer j k => exact w _ (by simp [SymInput.valueTys, SymInput.slots]) k
-
-theorem validT_sound (inp : SymInput L v lf n) (fresh : Term .int) (ha : ∀ t ∈ inp.valueTys, Avail tb L T t) :
-    Sound tb (fun _ => True) (inp.validT L fresh) := by
-  have nm := fun t (ht : t ∈ inp.valueTys) x => sound_lacksType (o := atomsT L (.names fresh) T t x) (ha t ht)
-    fun hh he => atomsT_isSome (W := .names fresh) t hh he nofun x
-  cases inp with
-  | command i caller payload =>
-    exact sound_bind (nm v.caller (by simp [SymInput.valueTys, SymInput.slots]) caller) fun _ _ =>
-      sound_bind (nm (v.commands.get i).payload (by simp [SymInput.valueTys, SymInput.slots]) payload) fun _ _ => trivial
-  | query | clock | timer => trivial
-  | response k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.valueTys, SymInput.slots]) value) fun _ _ => trivial
-
-theorem wf_sound (inp : SymInput L v lf n) (ha : ∀ t ∈ inp.valueTys, Avail tb L T t)
-    (hk : ∀ t ∈ inp.valueTys, t.keysKeyable T = true) :
-    Sound tb (fun c => inp.wf L = some c) (need (lacksTypes T inp.valueTys) (inp.wf L)) :=
-  sound_lacksTypes ha fun h => inputWf_isSome inp fun t ht => ⟨(h t ht).1, (h t ht).2, hk t ht⟩
-
-end
 
 theorem sound_error {α : Type} {p : α → Prop} {x : Except EncodeGap α} {r : EncodeGap} (h : Sound tb p x) (hx : x = .error r) :
     r.isLayout = false ∧ r.within tb = true := by
@@ -339,19 +264,13 @@ variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : Bounds
   {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)
 include hv
 
-theorem unrollKind_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (sel : Term .int) (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT) (ha : KindAvail (bnd := bnd) v inp)
+theorem unrollKind_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (sel : Term .int) (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT)
     {x : SymInput (Layout.ofService lf bnd) v lf senv.nT × EncodeGap}
     (h : unrollKind (Layout.ofService lf bnd) c.P v senv .taken S shown sel inp = .error x) : (x.2.isLayout = false ∧ x.2.within T.layoutSize = true) := by
   unfold unrollKind at h
   cases h1 : encodeStep (Layout.ofService lf bnd) c.P v senv S inp with
   | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_ofService hv senv S inp) h1
-  | ok t =>
-    cases h2 : inp.validT (Layout.ofService lf bnd) S.fresh with
-    | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh ha.valueTys) h2
-    | ok valid =>
-      cases h3 : need (lacksTypes T inp.valueTys) (inp.wf (Layout.ofService lf bnd)) with
-      | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wf_sound inp ha.valueTys ha.2) h3
-      | ok wf => simp only [h1, h2, h3] at h; cases h
+  | ok t => simp only [h1] at h; cases h
 
 theorem unrollOne_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
     ∀ p ∈ (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).gaps, (p.2.isLayout = false ∧ p.2.within T.layoutSize = true) := by
@@ -361,7 +280,7 @@ theorem unrollOne_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (
   split at hr
   · rename_i x hx; cases hr
     obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
-    exact unrollKind_gap hv senv S shown _ _ (unrollKinds_avail v (c.checked v hv).wireKeysKeyable k hk b') hx
+    exact unrollKind_gap hv senv S shown _ _ hx
   · cases hr
 
 theorem unrollOne_avail (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
@@ -395,24 +314,13 @@ theorem unrollSteps_gap : (S : SymState (Layout.ofService lf bnd) v) → (shown 
 theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
     Sound T.layoutSize (fun B => ∀ p ∈ B.gaps, (p.2.isLayout = false ∧ p.2.within T.layoutSize = true))
       (unrollBase (Layout.ofService lf bnd) c.P v senv fs) := by
-  unfold unrollBase
-  refine sound_bind (p := fun B0 => B0.gaps = []) ?_ fun B0 hB0 => ?_
-  · unfold initBase
-    refine sound_bind (sound_need (fun h0 => ?_) ?_) fun S0 _ => ?_
-    · unfold initGap; split
-      · rename_i he; have := initState_ofService c lf hv he; simp [h0] at this
-      · rfl
-    · unfold initGap; split
-      · rfl
-      · exact Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data
-    exact rfl
-  unfold extendBase
-  have hu := unrollSteps_gap hv senv B0.last (B0.steps.flatMap (·.shows)) B0.steps.length B0.tys.length fs
+  unfold unrollBase extendBase
+  have hu := unrollSteps_gap hv senv (initBase _ c.P v senv).last ((initBase _ c.P v senv).steps.flatMap (·.shows))
+    (initBase _ c.P v senv).steps.length (initBase _ c.P v senv).tys.length fs
   refine sound_bind (sound_mapM _ fun t ht => sound_mono (sound_sort? (hu.2 t ht)) fun _ _ => trivial) fun _ _ => ?_
   intro p hp
-  rw [hB0, List.nil_append] at hp
+  rw [(initBase_ok _ c.P v senv).2.2.2.2.2.2, List.nil_append] at hp
   exact hu.1 p hp
-
 end
 
 theorem stateTys_avail (v : ServiceV T) {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
@@ -443,7 +351,6 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT
   have ha := stepInputs_avail (bnd := bnd) v chk.wireKeysKeyable inp hinp
   unfold stepAsk stepAskWith
   refine sound_bind (sound_self (encodeStep_ofService hv senv _ inp)) fun t _ => ?_
-  refine sound_bind (wf_sound inp ha.valueTys ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound (lf.sortedLayout_pull h.sorted) v.machines h.machines senv.machines _ _) fun _ _ => ?_
   refine sound_bind (encodeInstChecks_sound v.machines h.machines senv.machines _ _ _)
     fun ⟨checks, ck⟩ _ => ?_
@@ -462,5 +369,69 @@ def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
 def EncodeGap.place? : EncodeGap → Option SpecPlace
   | .unencodable _ lf => lf
   | .layout _ => none
+
+theorem lacksType_reported {L : Layout} {t : Ty} (ha : Avail tb L T t) (hk : t.keysKeyable T = true) (hn : ¬ TyCoded L T t) :
+    (lacksType T t).isLayout = false ∧ (lacksType T t).within tb = true := by
+  refine ⟨?_, within_lacksType ha.within⟩
+  unfold lacksType
+  split
+  · rfl
+  · rename_i he
+    simp only [Bool.not_eq_true', Bool.not_eq_false] at he
+    exact absurd ⟨ha (sorted_of_embeddable t he), he, hk⟩ hn
+
+section
+variable {c : CheckedSpec T} {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
+include hv
+
+/-- Each type of `kindTys` is available at the service's own layout and its tables' keys are keyable: each is the type
+of an input kind's value, or the caller's or the event's. -/
+theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
+    Avail T.layoutSize (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := by
+  have hK := (c.checked v hv).wireKeysKeyable
+  have hg := serviceGot_ofService (bnd := bnd) hv lf
+  have one : ∀ (inp : SymInput (Layout.ofService lf bnd) v lf 1), t ∈ inp.valueTys →
+      Avail T.layoutSize (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := fun inp h =>
+    ⟨(kindAvail (bnd := bnd) v hK inp).valueTys t h, (kindAvail (bnd := bnd) v hK inp).2 t h⟩
+  simp only [kindTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
+  rcases ht with (((((rfl | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | rfl
+  · exact ⟨avail_of_got hg.caller, hK _ (ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes]))⟩
+  · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
+    exact one (.command i (.var 0) (.var 1)) (by simp [SymInput.valueTys, SymInput.slots])
+  · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
+    exact one (.query i (.var 0) (.var 1)) (by simp [SymInput.valueTys, SymInput.slots])
+  · obtain ⟨k, rfl⟩ := List.mem_iff_get.1 hx
+    exact one (.response k 0 (.var 0) (.var 1)) (by simp [SymInput.valueTys, SymInput.slots])
+  · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
+    exact one (.event i (.var 0)) (by simp [SymInput.valueTys, SymInput.slots])
+  · obtain ⟨j, rfl⟩ := List.mem_iff_get.1 hx
+    exact one (.timer j (.var 0)) (by simp [SymInput.valueTys, SymInput.slots])
+  · obtain ⟨-, -, -, ⟨-, hep⟩, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
+    exact ⟨avail_of_got hg.event, hep⟩
+
+/-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
+theorem inputs_ofService :
+    ∀ r ∈ errorsOf (both (InputsCoded.check (Layout.ofService lf bnd) lf)
+      (Defined.of (need (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))),
+      r.isLayout = false ∧ r.within T.layoutSize = true := by
+  intro r hr
+  rw [errorsOf_both, List.mem_append] at hr
+  rcases hr with hr | hr
+  · unfold InputsCoded.check at hr
+    split at hr
+    · cases hr
+    · simp only [errorsOf, List.mem_map, List.mem_filter] at hr
+      obtain ⟨t, ⟨ht, hn⟩, rfl⟩ := hr
+      obtain ⟨ha, hk⟩ := kindTys_avail hv lf ht
+      exact lacksType_reported ha hk (by simpa using hn)
+  · refine errorsOf_defined (sound_need (fun h0 => ?_) ?_) r hr
+    · unfold initGap; split
+      · rename_i he; have := initState_ofService c lf hv he; simp [h0] at this
+      · rfl
+    · unfold initGap; split
+      · rfl
+      · exact Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data
+
+end
 
 end Tazuna.Smt

@@ -78,13 +78,12 @@ def gaps : List (GapAt L v lf senv.nT × EncodeGap) :=
 
 /-- Whether search's run of the service adds no gap to its input kinds' steps (`runGaps_repeat`): a run's step encodes
 an input kind's step as that kind's question does, from another state with its terms at other constants, which leaves
-its gap as it is (`encodeStep_like`), so the run adds a gap only at the initial state, the selector's sort, each kind's
-input checks and sorts, and the steps of queries, which ask no question. -/
+its gap as it is (`encodeStep_like`), so the run adds a gap only at the selector's sort, each kind's sorts, and the
+steps of queries, which ask no question. -/
 def runFree : Bool :=
-  (initState L lf).isSome && (L.sort? .int).isSome && (PickKind.all v).all fun k =>
+  (L.sort? .int).isSome && (PickKind.all v).all fun k =>
     (k.inputs (L := L) lf senv.nT true).all fun f =>
-      ((f 0).validT L (.int 0)).isOk && ((f 0).wf L).isSome && (f 0).tys.all (L.sort? · |>.isSome) &&
-        (k.writes || (encodeStep L P v senv (SymState.vars 0) (f 0)).isOk)
+      (f 0).tys.all (L.sort? · |>.isSome) && (k.writes || (encodeStep L P v senv (SymState.vars 0) (f 0)).isOk)
 
 /-- `kindGaps` from the step's stand-in `stub` (`stepStub`): the stand-in's gap of the step itself is the step's
 (`stepAskWith_fwd`), and none is none (`kindGapsWith_stub`); a deadline's gap is computed as `kindGaps` computes it,
@@ -141,11 +140,8 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
 theorem unrollBase_prefix {fs1 fs2 : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
     (h : unrollBase L P v senv (fs1 ++ fs2) = .ok B) (hg : B.gaps = []) :
     ∃ B1, unrollBase L P v senv fs1 = .ok B1 ∧ B1.gaps = [] := by
-  simp only [unrollBase] at h ⊢
-  obtain ⟨B0, h0, h⟩ := bind_ok.1 h
-  rw [h0]
-  simp only [bind, Except.bind]
-  simp only [extendBase] at h ⊢
+  simp only [unrollBase, extendBase] at h ⊢
+  generalize initBase L P v senv = B0 at *
   obtain ⟨vars, hvars, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   rw [unrollSteps_append, UnrollPart.append, List.mapM_append] at hvars
@@ -270,8 +266,7 @@ theorem stepAskWith_fwd {parts parts' : StepParts L v lf} (hpl : PartsLike parts
       exact ⟨t', h2, Except.ok.inj ((encodeStepWith_service h1).symm.trans (encodeStepWith_service h2))⟩
   refine fwd_bind hx fun t t' hs => ?_
   rw [hs]
-  exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun ⟨_, _⟩ =>
-    fwd_bind_same fun _ => fwd_ok trivial
+  exact fwd_bind_same fun _ => fwd_bind_same fun ⟨_, _⟩ => fwd_bind_same fun _ => fwd_ok trivial
 
 theorem slotHitsT_ok {s : SmtSort} {q : Term s → Except EncodeGap (Term .bool × Term .bool)}
     (hq : ∀ y, ∃ r, q y = .ok r) : (S : List (Slot [s])) → ∃ r, slotHitsT q S = .ok r
@@ -370,7 +365,7 @@ theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV T Nat v.data v.eve
     (he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ []) :
     Fwd (fun _ _ => True) (deadlineQuestions L senv deadline dc inp a') (deadlineQuestions L senv deadline dc inp a) := by
   unfold deadlineQuestions
-  refine fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => ?_
+  refine fwd_bind_same fun _ => fwd_bind_same fun _ => ?_
   refine fwd_bind (fwd_deadlineGoalT _ _ _ _ _ _ _ _ he he' _)
     fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
   exact fwd_bind_same fun _ => fwd_ok trivial
@@ -416,13 +411,12 @@ theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.even
   by_cases hn : ∀ fo, a.t.out.finish? = some fo → fo.events = []
   · obtain ⟨p, hp⟩ := h
     unfold deadlineQuestions at hp ⊢
-    obtain ⟨twf, htwf, hp⟩ := bind_ok.1 hp
     obtain ⟨srt, hsrt, hp⟩ := bind_ok.1 hp
     obtain ⟨tm, htm, hp⟩ := bind_ok.1 hp
     obtain ⟨⟨_, _, _⟩, hg, hp⟩ := bind_ok.1 hp
     obtain ⟨fits, hfits, -⟩ := bind_ok.1 hp
     obtain ⟨⟨_, _, _⟩, hg'⟩ := deadlineGoalT_ok_nil _ _ _ _ _ inp hn _ ⟨_, hg⟩
-    simp only [htwf, hsrt, htm, hg', hfits, bind, Except.bind]
+    simp only [hsrt, htm, hg', hfits, bind, Except.bind]
     exact ⟨_, rfl⟩
   · have he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ [] := by
       intro fo hfo hnil
@@ -641,20 +635,14 @@ step encodes the kind's step from another state with its terms at other constant
 theorem runGaps_repeat (hr : runFree L P v senv = true) : ∀ x ∈ runGaps L P v senv steps,
     ∃ y ∈ (stepInputs (L := L) v lf senv.nT (stateWidth v)).flatMap (kindGaps L P v senv coded), y.2 = x.2 := by
   simp only [runFree, Bool.and_eq_true, List.all_eq_true] at hr
-  obtain ⟨⟨hinit, hi⟩, hr⟩ := hr
+  obtain ⟨hi, hr⟩ := hr
   have hks : KindsIn L P v senv fun r =>
       ∃ y ∈ (stepInputs (L := L) v lf senv.nT (stateWidth v)).flatMap (kindGaps L P v senv coded), y.2 = r := by
     intro k hkm f hf b S goal shown sel
-    obtain ⟨⟨⟨hv, hw⟩, htys⟩, he⟩ := hr k hkm f hf
+    obtain ⟨htys, he⟩ := hr k hkm f hf
     have hs := PickKind.inputs_same hf 0 b
-    obtain ⟨c, hc⟩ : ∃ c, (f 0).validT L (.int 0) = .ok c := by
-      revert hv; cases (f 0).validT L (.int 0) <;> simp [Except.isOk, Except.toBool]
-    obtain ⟨c', hc'⟩ := validT_like hs _ S.fresh hc
-    obtain ⟨w, hw'⟩ := Option.isSome_iff_exists.1 (wf_like hs hw)
     refine ⟨fun x hx => ?_, fun t' ht' => ?_⟩
     · unfold unrollKind at hx
-      rw [hc'] at hx
-      simp only [need, hw'] at hx
       cases ht : encodeStep L P v senv S (f b) with
       | ok t => rw [ht] at hx; cases hx
       | error r =>
@@ -679,19 +667,14 @@ theorem runGaps_repeat (hr : runFree L P v senv = true) : ∀ x ∈ runGaps L P 
           exact List.mem_singleton_self _
     · rw [← SymInput.tys_same hs] at ht'
       exact htys t' ht'
-  obtain ⟨S0, hS0⟩ := Option.isSome_iff_exists.1 hinit
-  have hf := unrollSteps_in hks hi (List.replicate steps none) S0 [] 0 0
+  have hf := unrollSteps_in hks hi (List.replicate steps none) senv.init.1 [] 0 0
   obtain ⟨vars, hvars⟩ := mapM_need_ok (w := lacks T) _ hf.2
-  have h0 : initBase L P v senv = .ok ⟨senv.datatypes, [], [], [], [], [], S0⟩ := by
-    simp only [initBase, hS0]; rfl
   unfold runGaps unrollBase
-  rw [h0]
-  simp only [bind, Except.bind, extendBase, List.flatMap_nil, List.length_nil]
+  simp only [extendBase, initBase, List.flatMap_nil, List.length_nil]
   rw [hvars]
   intro x hx
-  simp only [pure, Except.pure, List.nil_append, List.mem_map] at hx
-  obtain ⟨⟨inp, r⟩, hm, rfl⟩ := hx
-  exact hf.1 _ hm
+  obtain ⟨⟨inp, r⟩, hm, rfl⟩ := List.mem_map.1 hx
+  exact hf.1 _ (by simpa using hm)
 
 /-- `gaps` is `gapsFast` and gaps that each repeat the gap of an entry of `gapsFast`: the run's, which `gapsFast` leaves
 out under `runFree` (`runGaps_repeat`). -/

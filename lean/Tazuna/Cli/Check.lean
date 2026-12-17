@@ -108,7 +108,7 @@ def ServiceAt.ofLayout (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.s
     (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService lf b) : ServiceAt c hv b :=
   ⟨lf, L, hL, (fun senv => ⟨senv, Smt.gapsFast L c.P v senv (hL ▸ stateCoded_ofService c.program.defs (c.checked v hv) lf)
     b.maxSteps, rfl⟩) <$> ServiceEnv.of L c.P v (c.checked v hv).termTys lf, by
-    rw [errorsOf_map]; subst hL; exact serviceEnv_ofService hv⟩
+    rw [errorsOf_map]; subst hL; exact serviceEnv_ofService hv (inputs_ofService hv lf)⟩
 
 /-- The service's layout and environment at the bounds `b`, its kinds read from `U`, the tables of definitions that
 extend its functions' (`hU`). -/

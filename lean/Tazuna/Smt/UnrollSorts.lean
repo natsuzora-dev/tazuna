@@ -123,18 +123,18 @@ theorem unrollOne_next (S : SymState L v) (shown : List (Term .bool × Term (L.s
 theorem unrollKind_ok {goal : StepGoal L v lf senv.nT} {S : SymState L v} {shown : List (Term .bool × Term (L.sort .id))} {sel : Term .int}
     {inp : SymInput L v lf senv.nT} {x : KindPart L v lf senv.nT}
     (h : unrollKind L P v senv goal S shown sel inp = .ok x) :
-    ∃ t valid wf, encodeStep L P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
+    ∃ t, encodeStep L P v senv S inp = .ok t ∧
       x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
         .or (.not (selectsT sel ⟨inp, t⟩))
-          (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
-            (andT (goal S inp t.out) (andT valid (inp.knownT L shown)))))))),
+          (andT (inp.wfT senv.inputs) (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
+            (andT (goal S inp t.out) (andT (inp.validT L senv.inputs S.fresh) (inp.knownT L shown)))))))),
         (t.out.after S inp).2⟩ := by
   unfold unrollKind at h
   split at h
-  · rename_i t valid wf he hv hw
+  · rename_i t he
     cases h
-    exact ⟨t, valid, wf, he, hv, need_ok.1 hw, rfl⟩
-  all_goals cases h
+    exact ⟨t, he, rfl⟩
+  · cases h
 
 end
 
@@ -165,10 +165,8 @@ theorem unrollBase_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q 
     {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     ∀ t ∈ B.tys, Q t := by
   intro t ht
-  simp only [unrollBase] at hB
-  obtain ⟨B0, h0', hB⟩ := bind_ok.1 hB
-  obtain ⟨-, -, ht0, -⟩ := initBase_ok L P v senv h0'
-  simp only [extendBase] at hB
+  obtain ⟨-, -, ht0, -⟩ := initBase_ok L P v senv
+  simp only [unrollBase, extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   simp only [ht0, List.nil_append] at ht

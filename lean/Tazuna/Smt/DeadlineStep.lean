@@ -118,7 +118,7 @@ def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf
   let fq := dc.then_.1
   let fd := dc.at_.1
   let tr : Term (L.sort v.event) := .var (trigVar inp)
-  let twf ← need (lacksType T v.event) (atomsT L .wf T v.event tr)
+  let twf := atomsOf senv.inputs.trigger .wf tr
   let srt ← need (lacks T v.event) (L.sort? v.event)
   let S : SymState L v := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp

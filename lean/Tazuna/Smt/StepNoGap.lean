@@ -1486,9 +1486,12 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
   · exact ⟨avail_use v (useTys_within_spec (lf := lf) hv) (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),
       Fun.body_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
 
-/-- Every error of the service's environment at its own layout is a handler's gap that check reports: the layout's
-parts all have their values there. -/
-theorem serviceEnv_ofService {lf : LayoutFacts v} :
+/-- Every error of the service's environment at its own layout is a gap that check reports, given that the errors of
+its input types and initial state are (`inputs_ofService`): the layout's parts all have their values there. -/
+theorem serviceEnv_ofService {lf : LayoutFacts v}
+    (hin : ∀ r ∈ errorsOf (both (InputsCoded.check (Layout.ofService lf bnd) lf)
+      (Defined.of (need (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))),
+      r.isLayout = false ∧ r.within T.layoutSize = true) :
     ∀ r ∈ errorsOf (ServiceEnv.of (Layout.ofService lf bnd) c.P v (c.checked v hv).termTys lf),
       r.isLayout = false ∧ r.within T.layoutSize = true := by
   obtain ⟨s, hs⟩ := stepEnv_ofService (bnd := bnd) c.program.defs (c.checked v hv) lf
@@ -1562,7 +1565,9 @@ theorem serviceEnv_ofService {lf : LayoutFacts v} :
     rotate_left
     · cases hr
     simp only [errorsOf_both, List.mem_append] at hr
-    rcases hr with ((hr | hr) | hr) | hr
+    rcases hr with (((hr | hr) | hr) | hr) | hr
+    rotate_left 4
+    · exact hin r (by simpa only [errorsOf_both, List.mem_append] using hr)
     · simp only [HandlerCodes.of, errorsOf_map, errorsOf_both, List.mem_append] at hr
       rcases hr with ((((((hr | hr) | hr) | hr) | hr) | hr) | hr) | hr
       · exact errorsOf_defined (serviceCode_sound hg) r hr

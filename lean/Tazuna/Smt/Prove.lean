@@ -235,14 +235,6 @@ def stateWidth (v : ServiceV T) : Nat := (stateTys v).length
 theorem stateWidth_eq (v : ServiceV T) : stateWidth v = StateField.all.length + v.machines.length := by
   simp [stateWidth, stateTys]
 
-def lacksType (T : TypeTable) (t : Ty) : EncodeGap :=
-  if !t.embeddable T then .unencodable (.unsortable t) else .layout (.type t)
-
-def lacksTypes (T : TypeTable) (ts : List Ty) : EncodeGap :=
-  match ts.find? fun t => !t.embeddable T with
-  | some t => lacksType T t
-  | none => .layout (.type (.tuple ts))
-
 structure StateContext where
   wf : Term .bool
   below : Term .bool
@@ -303,7 +295,7 @@ def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L lf)
   let S : SymState L v := SymState.vars (L := L) 0
   let t ← encodeStepWith L P v senv parts S inp
   let ctx := stateContext lf coded
-  let iwf ← need (lacksTypes T inp.valueTys) (inp.wf L)
+  let iwf := inp.wfT senv.inputs
   let shape ← shapesT L senv.tys.data v.machines senv.machines S.machines S.data
   let (rules, ci) := encodeInvariants L senv.tys.data t.service.invariants S.data
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.data S.now
@@ -362,14 +354,13 @@ theorem stepAsk_ok {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepK
     (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v lf senv coded inp a := by
   simp only [stepAsk, stepAskWith] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
   generalize hrules : encodeInvariants _ _ _ _ = ri at ha
   obtain ⟨rules, ci⟩ := ri
   obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
-  exact ⟨ht, rfl, senv.hdatatypes, mapM_need hvars, ⟨iwf, shape, need_ok.1 hiwf, hshape, rfl⟩,
+  exact ⟨ht, rfl, senv.hdatatypes, mapM_need hvars, ⟨_, shape, inp.wf_eq senv.inputs, hshape, rfl⟩,
     ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
 
 end

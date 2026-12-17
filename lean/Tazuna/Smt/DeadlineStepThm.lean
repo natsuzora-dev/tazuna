@@ -527,7 +527,9 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
     exact ((step_encode chk senv hR hinv hx ((stepAsk_ok ha).step)).2 hcodes hsites (hcase _ ((stepAsk_ok ha).step))).1.1 hcond
   obtain ⟨⟨fa, hfa⟩, ⟨fq, hfq⟩, ⟨fd, hfd⟩⟩ := dc
-  obtain ⟨twf, htwf, hq⟩ := bind_ok.1 hq
+  unfold deadlineQuestions at hq
+  dsimp only at hq
+  generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq
   obtain ⟨srt, -, hq⟩ := bind_ok.1 hq
   obtain ⟨tm, htm, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨gOpen, gKeep, c⟩, hg, hq⟩ := bind_ok.1 hq
@@ -541,7 +543,7 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
     · exact hna (hctx c' hc')
-    · exact hna (wfT_of_decodeV (need_ok.1 htwf) (by simpa [Term.denote] using htr))
+    · exact hna (wfT_of_decodeV (htwf ▸ atomsOf_eq _ _ _) (by simpa [Term.denote] using htr))
     · exact hna hside
     · exact hna hheldH
     · exact hna hcond
@@ -658,7 +660,9 @@ theorem deadlineQuestions_facts {lf : LayoutFacts v} {senv : ServiceEnv L P v lf
     (ha : stepAsk L P v senv coded inp = .ok a) (hq : deadlineQuestions L senv deadline dc inp a = .ok (bq, tq)) :
     ∀ q ∈ [bq, tq], q.tys = stateTys v ++ inp.tys ++ [v.event] ∧ L.datatypes? lf.table = some q.datatypes ∧
       q.tys.mapM L.sort? = some q.vars := by
-  obtain ⟨twf, -, hq⟩ := bind_ok.1 hq
+  unfold deadlineQuestions at hq
+  dsimp only at hq
+  generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq
   obtain ⟨srt, hsrt, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -960,7 +964,6 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
   have hroot := root_deadline hr
   obtain ⟨⟨fa, -⟩, ⟨fq, -⟩, ⟨fd, -⟩⟩ := dc
   unfold deadlineQuestions
-  refine sound_bind (sound_lacksType hev fun hh _ => atomsT_isSome (W := .wf) _ hh hee (fun _ => hep) _) fun _ _ => ?_
   refine sound_bind (sound_sort? hev) fun _ _ => ?_
   refine sound_bind (kindTimelyT_sound h.machines senv.machines _ inp) fun _ _ => ?_
   refine sound_bind (p := fun _ => True) ?_ fun _ _ => ?_
@@ -987,7 +990,10 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
     ∃ s x tr, (SymState.vars (L := L) (v := v) 0).decode M L lf = some s ∧ inp.decode M L hc = some x ∧
       decodeV (T := T) L v.event (M.vars (trigVar inp)) = some tr := by
   obtain ⟨ht, -, -⟩ := deadlineQuestions_facts ha hq tq (by simp)
-  obtain ⟨twf, htwf, hq'⟩ := bind_ok.1 hq
+  have hq' := hq
+  unfold deadlineQuestions at hq'
+  dsimp only at hq'
+  generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq'
   obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
   obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
   obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
@@ -1021,7 +1027,7 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
     have := hM (trigVar inp) hlt
     rw [heq] at this
     exact (lf.Sorted_push _ lf.tys.event _).1 (sorted_of_varSorted hev this)
-  obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (need_ok.1 htwf) (by simpa [Term.denote] using hsrt)
+  obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (htwf ▸ atomsOf_eq _ _ _) (by simpa [Term.denote] using hsrt)
     (hctx twf (by simp [TypedScript.addVar]))
   exact ⟨s, x, tr, hs, hx, by simpa [Term.denote] using htr⟩
 
@@ -1058,7 +1064,9 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     deadline.breaks s x tr ≠ [] := by
   have hR := decode_state hS
   obtain ⟨⟨fa, hfa⟩, ⟨fq, hfq⟩, ⟨fd, hfd⟩⟩ := dc
-  obtain ⟨twf, -, hq⟩ := bind_ok.1 hq
+  unfold deadlineQuestions at hq
+  dsimp only at hq
+  generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq
   obtain ⟨srt, -, hq⟩ := bind_ok.1 hq
   obtain ⟨tm, -, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨gOpen, gKeep, c⟩, hg, hq⟩ := bind_ok.1 hq

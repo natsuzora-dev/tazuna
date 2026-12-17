@@ -1,5 +1,6 @@
 import Tazuna.Smt.PendingEntry
 import Tazuna.Smt.Handlers
+import Tazuna.Smt.LayoutHas
 
 namespace Tazuna.Smt
 
@@ -139,6 +140,118 @@ def ResponseDefs.of (L : Layout) {e : Ty} (sh : PendingShape T e) (hsh : sh.payl
   (fun (o, n) => ⟨hsh, o, n⟩) <$>
     both (Defined.of (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)) (Defined.of (sh.ensuresDefine L hsh))
 
+def lacksType (T : TypeTable) (t : Ty) : EncodeGap :=
+  if !t.embeddable T then .unencodable (.unsortable t) else .layout (.type t)
+
+/-- A type of a step input's values that the layout `L` codes: `L` holds it under `T`, it has SMT values, and its
+tables' keys are keyable, so every atoms check of its values has terms (`atomsOf`). -/
+def TyCoded (L : Layout) (T : TypeTable) (t : Ty) : Prop :=
+  L.Has T t ∧ t.embeddable T = true ∧ t.keysKeyable T = true
+
+instance {L : Layout} {T : TypeTable} {t : Ty} : Decidable (TyCoded L T t) := by
+  unfold TyCoded; infer_instance
+
+/-- The atoms check `W` of the value `x` of a coded type. -/
+def atomsOf {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : Term (L.sort t)) : Term .bool :=
+  (atomsT L W T t x).get (atomsT_isSome t h.1 h.2.1 (fun _ => h.2.2) x)
+
+theorem atomsOf_eq {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : Term (L.sort t)) :
+    atomsT L W T t x = some (atomsOf h W x) :=
+  (Option.some_get _).symm
+
+/-- The types of the values a step's input carries, kind by kind, and the service's event, which a deadline's trigger
+is. -/
+def kindTys (v : ServiceV T) (lf : LayoutFacts v) : List Ty :=
+  v.caller :: v.commands.map (·.payload) ++ v.queries.map (·.payload) ++
+    lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event) ++
+    v.machines.map (·.key) ++ [v.event]
+
+/-- The layout codes every type of `kindTys`, so each input's checks have terms whatever its terms are. -/
+def InputsCoded (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Prop := ∀ t ∈ kindTys v lf, TyCoded L T t
+
+instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (InputsCoded L lf) := by
+  unfold InputsCoded; infer_instance
+
+section
+variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (h : InputsCoded L lf)
+include h
+
+theorem InputsCoded.caller : TyCoded L T v.caller := h _ (by simp [kindTys])
+theorem InputsCoded.command (i : Fin v.commands.length) : TyCoded L T (v.commands.get i).payload :=
+  h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <|
+    List.mem_append_left _ <| List.mem_cons_of_mem _ <| List.mem_map_of_mem (List.get_mem _ _))
+theorem InputsCoded.query (i : Fin v.queries.length) : TyCoded L T (v.queries.get i).payload :=
+  h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <|
+    List.mem_append_right _ <| List.mem_map_of_mem (List.get_mem _ _))
+theorem InputsCoded.response (k : Fin lf.shapes.length) :
+    TyCoded L T (responseTy lf.shapes[k].result lf.shapes[k].rejection) :=
+  h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_right _ <|
+    List.mem_map_of_mem (f := fun sh : PendingShape T v.event => responseTy sh.result sh.rejection) (List.getElem_mem _))
+theorem InputsCoded.event (i : Fin v.subscriptions.length) : TyCoded L T (v.subscriptions.get i).event :=
+  h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_right _ <|
+    List.mem_map_of_mem (List.get_mem _ _))
+theorem InputsCoded.key (j : Fin v.machines.length) : TyCoded L T (v.machines.get j).key :=
+  h _ (List.mem_append_left _ <| List.mem_append_right _ <| List.mem_map_of_mem (List.get_mem _ _))
+theorem InputsCoded.trigger : TyCoded L T v.event := h _ (by simp [kindTys])
+
+end
+
+/-- Whether the layout codes the input types, or the gap of each type it does not. -/
+def InputsCoded.check (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except (List EncodeGap) (PLift (InputsCoded L lf)) :=
+  if h : InputsCoded L lf then .ok ⟨h⟩
+  else .error (((kindTys v lf).filter fun t => !decide (TyCoded L T t)).map (lacksType T))
+
+/-- What the input's values hold where they are well formed (`SymInput.wf`), total over coded input types. -/
+def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) :
+    SymInput L v lf n → Term .bool
+  | .command i caller payload => andT (atomsOf h.caller .wf caller) (atomsOf (h.command i) .wf payload)
+  | .query i caller payload => andT (atomsOf h.caller .wf caller) (atomsOf (h.query i) .wf payload)
+  | .response k _ to value => andT (.le (.int 0) to) (atomsOf (h.response k) .wf value)
+  | .event i value => atomsOf (h.event i) .wf value
+  | .clock advance => .le (.int 0) advance
+  | .timer j k => atomsOf (h.key j) .wf k
+
+theorem SymInput.wf_eq {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) :
+    (inp : SymInput L v lf n) → inp.wf L = some (inp.wfT h)
+  | .command i caller payload => by rw [SymInput.wf, atomsOf_eq h.caller, atomsOf_eq (h.command i)]; rfl
+  | .query i caller payload => by rw [SymInput.wf, atomsOf_eq h.caller, atomsOf_eq (h.query i)]; rfl
+  | .response k _ to value => by rw [SymInput.wf, atomsOf_eq (h.response k)]; rfl
+  | .event i value => by rw [SymInput.wf, atomsOf_eq (h.event i)]; rfl
+  | .clock _ => rfl
+  | .timer j k => by rw [SymInput.wf, atomsOf_eq (h.key j)]; rfl
+
+section
+variable (L : Layout) {P : List (AnySite T)}
+
+/-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
+they do not fit. -/
+def collT (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
+    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : Option (Term (L.sort c)) := do
+  let (_, n, dt) ← L.coll? c item
+  let dflt ← (defaultItems L T item).toOption
+  if xs.length ≤ n then
+    some ((slotsTerm (L.dtOf c) dt
+      (xs.map (Term.bool true, ·) ++ List.replicate (n - xs.length) (Term.bool false, dflt))).cast hs.symm)
+  else none
+
+def initState {v : ServiceV T} (lf : LayoutFacts v) : Option (SymState L v) := do
+  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
+  let p ← collT L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] []
+  let tables ← tablesOf v.machines
+  pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
+where
+  tablesOf : (ms : List (MachineV T v.data v.event)) → Option (PerMachine (fun m => Term (L.sort m.table)) ms)
+    | [] => some .nil
+    | m :: ms => (collT L T m.table [m.key, m.state] []).bind fun t => (tablesOf ms).map (.cons t)
+
+
+end
+
+/-- The gap of an initial state with no terms: its data's slots exceed the bounds, or the layout lacks its type. -/
+def initGap (L : Layout) (v : ServiceV T) : EncodeGap :=
+  if (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome then .layout (.type v.data)
+  else .unencodable (.slots v.data)
+
 structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L lf where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -160,9 +273,12 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
   ownEntries : PerItem (OwnEntry L P v tys) (L.ownsOf v.event)
   responses : PerItem (ResponseDefs L) lf.shapes
   code : HandlerCodes L v tys
+  inputs : InputsCoded L lf
+  init : Defined (need (initGap L v) (initState L lf))
 
-/-- The service's environment: its layout's parts, and each of its handlers defined. Its errors are the layout's first
-gap, or every handler's gap, in the order the service lists them: check prints them. -/
+/-- The service's environment: its layout's parts, each of its handlers defined, its input types coded, and its
+initial state. Its errors are the layout's first gap, or every handler's gap in the order the service lists them, then
+each input type's and the initial state's: check prints them. -/
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except (List EncodeGap) (ServiceEnv L P v lf) := do
   let s ← single (StepEnv.of L lf)
@@ -181,10 +297,12 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   let ow ← single (Owners.of L v.event v.declared)
   match hd : L.datatypes? lf.table with
   | some dts => do
-    let (((hc, ms), oes), rds) ← both (both (both (HandlerCodes.of L v tys) (machineEnvs L tys.data tys.event v.machines tys.keys))
+    let ((((hc, ms), oes), rds), ic, s0) ← both (both (both (both (HandlerCodes.of L v tys)
+      (machineEnvs L tys.data tys.event v.machines tys.keys))
       (PerItem.ofMemAll fun key _ => OwnEntry.of L P v tys key))
-      (PerItem.ofMemAll fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h)))
-    pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc⟩
+      (PerItem.ofMemAll fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h))))
+      (both (InputsCoded.check L lf) (Defined.of (need (initGap L v) (initState L lf))))
+    pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0⟩
   | none => .error [.layout (.type v.data)]
 
 def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)

@@ -97,16 +97,11 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
-def SymInput.validT {lf : LayoutFacts v} (fresh : Term .int) : SymInput L v lf n → Except EncodeGap (Term .bool)
-  | .command i caller payload => do
-    let c ← need (lacksType T v.caller) (atomsT L (.names fresh) T v.caller caller)
-    let x ← need (lacksType T (v.commands.get i).payload) (atomsT L (.names fresh) T (v.commands.get i).payload payload)
-    pure (andT c x)
-  | .query .. | .clock .. | .timer .. => pure tt
-  | .response k _ _ value =>
-    let t := responseTy lf.shapes[k].result lf.shapes[k].rejection
-    need (lacksType T t) (atomsT L (.names fresh) T t value)
-  | .event i value => need (lacksType T (v.subscriptions.get i).event) (atomsT L (.names fresh) T (v.subscriptions.get i).event value)
+def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) (fresh : Term .int) : SymInput L v lf n → Term .bool
+  | .command i caller payload => andT (atomsOf h.caller (.names fresh) caller) (atomsOf (h.command i) (.names fresh) payload)
+  | .query .. | .clock .. | .timer .. => tt
+  | .response k _ _ value => atomsOf (h.response k) (.names fresh) value
+  | .event i value => atomsOf (h.event i) (.names fresh) value
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
@@ -167,32 +162,6 @@ theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV T} {lf : LayoutFact
     (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
-section
-variable (L : Layout) {P : List (AnySite T)}
-
-/-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
-they do not fit. -/
-def collT (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
-    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : Option (Term (L.sort c)) := do
-  let (_, n, dt) ← L.coll? c item
-  let dflt ← (defaultItems L T item).toOption
-  if xs.length ≤ n then
-    some ((slotsTerm (L.dtOf c) dt
-      (xs.map (Term.bool true, ·) ++ List.replicate (n - xs.length) (Term.bool false, dflt))).cast hs.symm)
-  else none
-
-def initState {v : ServiceV T} (lf : LayoutFacts v) : Option (SymState L v) := do
-  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
-  let p ← collT L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] []
-  let tables ← tablesOf v.machines
-  pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
-where
-  tablesOf : (ms : List (MachineV T v.data v.event)) → Option (PerMachine (fun m => Term (L.sort m.table)) ms)
-    | [] => some .nil
-    | m :: ms => (collT L T m.table [m.key, m.state] []).bind fun t => (tablesOf ms).map (.cons t)
-
-
-end
 
 /-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it takes
 place, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
@@ -231,15 +200,15 @@ its step from `S` holds with a well-formed input within the written bounds of va
 stays within the bounds and meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (sel : Term .int)
     (inp : SymInput L v lf senv.nT) : Except (SymInput L v lf senv.nT × EncodeGap) (KindPart L v lf senv.nT) :=
-  match encodeStep L P v senv S inp, inp.validT L S.fresh, need (lacksTypes T inp.valueTys) (inp.wf L) with
-  | .ok t, .ok valid, .ok wf =>
+  match encodeStep L P v senv S inp with
+  | .ok t =>
     let picks := selectsT sel ⟨inp, t⟩
     .ok ⟨⟨inp, t⟩, picks,
       .or (.not picks)
-        (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
-          (andT (goal S inp t.out) (andT valid (inp.knownT L shown)))))))),
+        (andT (inp.wfT senv.inputs) (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
+          (andT (goal S inp t.out) (andT (inp.validT L senv.inputs S.fresh) (inp.knownT L shown)))))))),
       (t.out.after S inp).2⟩
-  | .error r, _, _ | _, .error r, _ | _, _, .error r => .error (inp, r)
+  | .error r => .error (inp, r)
 
 /-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
 at the constant `b`, then its kinds' inputs: the types of its constants, its assertions (each kind's, whose step meets
@@ -270,13 +239,7 @@ def unrollSteps (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id
     let r := unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
-def initGap : EncodeGap :=
-  if (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome then .layout (.type v.data)
-  else .unencodable (.slots v.data)
-
-def initBase : Except EncodeGap (UnrollBase L v lf senv.nT) := do
-  let S0 ← need (initGap L v) (initState L lf)
-  pure ⟨senv.datatypes, [], [], [], [], [], S0⟩
+def initBase : UnrollBase L v lf senv.nT := ⟨senv.datatypes, [], [], [], [], [], senv.init.1⟩
 
 def extendBase (B : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v lf senv.nT) := do
   let r := unrollSteps L P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
@@ -284,33 +247,27 @@ def extendBase (B : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v)))
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.gaps ++ r.gaps,
     r.last⟩
 
-def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v lf senv.nT) := do
-  extendBase L P v senv (← initBase L P v senv) fs
+def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v lf senv.nT) :=
+  extendBase L P v senv (initBase L P v senv) fs
 
-theorem initBase_ok {B : UnrollBase L v lf senv.nT} (hB : initBase L P v senv = .ok B) :
-    initState L lf = some B.last ∧ L.datatypes? lf.table = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
-      B.steps = [] ∧ B.gaps = [] := by
-  simp only [initBase] at hB
-  obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  exact ⟨need_ok.1 hS0, senv.hdatatypes, rfl, rfl, rfl, rfl, rfl⟩
+theorem initBase_ok :
+    initState L lf = some (initBase L P v senv).last ∧ L.datatypes? lf.table = some (initBase L P v senv).datatypes ∧
+      (initBase L P v senv).tys = [] ∧ (initBase L P v senv).vars = [] ∧ (initBase L P v senv).asserts = [] ∧
+      (initBase L P v senv).steps = [] ∧ (initBase L P v senv).gaps = [] :=
+  ⟨need_ok.1 senv.init.2, senv.hdatatypes, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     B.tys.mapM L.sort? = some B.vars := by
-  simp only [unrollBase] at hB
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L P v senv h0
-  simp only [extendBase] at hB
+  obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L P v senv
+  simp only [unrollBase, extendBase] at hB
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   simpa [ht, hv] using mapM_need hvars
 
 theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     L.datatypes? lf.table = some B.datatypes := by
-  simp only [unrollBase] at hB
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, hd, -⟩ := initBase_ok L P v senv h0
-  simp only [extendBase] at hB
+  obtain ⟨-, hd, -⟩ := initBase_ok L P v senv
+  simp only [unrollBase, extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   exact hd

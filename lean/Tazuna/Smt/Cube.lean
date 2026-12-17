@@ -68,12 +68,8 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
 theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hB' : unrollBase L P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
-  simp only [unrollBase] at hB hB'
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨B0', h0', hB'⟩ := bind_ok.1 hB'
-  rw [h0] at h0'
-  cases h0'
-  simp only [extendBase] at hB hB'
+  simp only [unrollBase, extendBase] at hB hB'
+  generalize initBase L P v senv = B0 at *
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   obtain ⟨_, -, hB'⟩ := bind_ok.1 hB'
@@ -84,9 +80,8 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
     (hB : unrollBase L P v senv fs1 = .ok B) (hB' : extendBase L P v senv B fs2 = .ok B') :
     unrollBase L P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  refine bind_ok.2 ⟨B0, h0, ?_⟩
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at *
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hB hB' ⊢
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -102,11 +97,8 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) :
     ∃ B, extendBase L P v senv Bj fs = .ok B := by
   simp only [unrollBase] at hj hd
-  obtain ⟨B0, h0, hj⟩ := bind_ok.1 hj
-  obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
-  rw [h0] at h0'
-  cases h0'
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at *
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd
   obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
   cases pure_ok.1 hj
@@ -123,11 +115,8 @@ theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : U
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) (hg : Bd.gaps = [])
     (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] := by
   simp only [unrollBase] at hj hd
-  obtain ⟨B0, h0, hj⟩ := bind_ok.1 hj
-  obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
-  rw [h0] at h0'
-  cases h0'
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at *
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd hB
   obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
   cases pure_ok.1 hj
@@ -143,8 +132,8 @@ theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : U
 theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) : B.steps.length = fs.length := by
   simp only [unrollBase] at hB
-  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, -, -, -, -, hs, -⟩ := initBase_ok L P v senv h0
+  obtain ⟨-, -, -, -, -, hs, -⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at *
   simp only [extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -155,10 +144,8 @@ theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v l
     ∃ Bm, unrollBase L P v senv fs = .ok Bm ∧ Bm.gaps = [] ∧
       (unrollOne L P v senv .taken Bm.last (Bm.steps.flatMap (·.shows)) Bm.steps.length Bm.tys.length none).gaps = [] := by
   simp only [unrollBase] at hd ⊢
-  obtain ⟨B0, h0, hd⟩ := bind_ok.1 hd
-  rw [h0]
-  simp only [bind, Except.bind]
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv
+  generalize initBase L P v senv = B0 at *
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hd ⊢
   obtain ⟨vars, hvars, hd⟩ := bind_ok.1 hd
   cases pure_ok.1 hd
