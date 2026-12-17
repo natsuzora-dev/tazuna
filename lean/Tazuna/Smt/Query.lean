@@ -95,12 +95,13 @@ structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
 section
 variable (L : Layout)
 
-def encodeQuery {c : Ty} {v : ServiceV T} (hct : c.termCoded = true) (q : QueryV T v.data c)
+def encodeQuery {c : Ty} {v : ServiceV T} (eq : Defined (eqFn L T c)) (q : QueryV T v.data c)
     (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    (qe : QueryEnv L q) (S : SymState L v) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
-  let (a, c1) ← encodeAdmit (c := c) L T hq.1 hct qe.code.validates qe.callers caller payload
+    (qe : QueryEnv L q) (S : SymState L v) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) :
+    QueryOut L q.result × Term .bool :=
+  let (a, c1) := encodeAdmit (c := c) L T hq.1 eq qe.code.validates qe.callers caller payload
   let (o, c2) := qe.code.resolve.call (encodeQueryContext L C S.data S.now caller payload, ())
-  pure (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
+  (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
 
 end
 
@@ -126,10 +127,10 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
     (hR : StateRel M L lf S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV (T := T) L v.caller (Ty.up _ (v.queries.get i).caller_isStructureFree caller) (sc.denote M))
     (hsi : RelV (T := T) L (v.queries.get i).payload (Ty.up _ ((v.queries.get i).structureFree).payload payload) (si.denote M))
-    {o : QueryOut L (v.queries.get i).result} {cond : Term .bool} {hct : v.caller.termCoded = true}
+    {o : QueryOut L (v.queries.get i).result} {cond : Term .bool} (hct : v.caller.termCoded = true) {eq : Defined (eqFn L T v.caller)}
     {C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)}
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true}
-    (henc : encodeQuery L hct (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
+    (henc : encodeQuery L eq (v.queries.get i) C hq qe S sc si = (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller payload) ∧
     (Holds M cond → (step v s (.query i caller payload)).state = s ∧
       o.Rel (T := T) M L ((v.queries.get i).structureFree).result (step v s (.query i caller payload)).outcome) := by
@@ -143,10 +144,11 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
   unfold encodeQuery at henc
   generalize hb : x.call (encodeQueryContext L C S.data S.now sc si, ()) = bc at henc
   obtain ⟨out, c2⟩ := bc
-  obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
+  generalize h1 : encodeAdmit L T _ _ _ _ _ _ = ar at henc
+  obtain ⟨adm, c1⟩ := ar
   have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
-  cases pure_ok.1 henc
-  obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).structureFree).payload (v.queries.get i).caller_isStructureFree _
+  cases henc
+  obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).structureFree).payload (v.queries.get i).caller_isStructureFree hct _
     hq.validates _ hks caller payload hsc hsi h1
   have hcx := queryContext_rel ((v.queries.get i).structureFree).data ((v.queries.get i).structureFree).payload
     (v.queries.get i).caller_isStructureFree ((v.queries.get i).structureFree).context s caller payload hR.data hR.now hsc hsi

@@ -177,19 +177,10 @@ theorem encodeStepWith_finish {parts : StepParts L v lf} {Q : FinishOut L v lf �
   unfold encodeStepWith at h
   intro fo hfo
   cases inp with
-  | command i caller payload =>
-    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    cases hfo
-    unfold encodeCommandWith at ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    cases pure_ok.1 ho
-    exact hQ _ _ _ _ _ _
   | query i caller payload =>
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     cases hfo
-  | response | event | clock | timer =>
+  | command | response | event | clock | timer =>
     cases pure_ok.1 h
     cases hfo
     exact hQ _ _ _ _ _ _

@@ -264,14 +264,16 @@ variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : Bounds
   {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)
 include hv
 
+omit hv in
 theorem unrollKind_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (sel : Term .int) (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT)
     {x : SymInput (Layout.ofService lf bnd) v lf senv.nT × EncodeGap}
     (h : unrollKind (Layout.ofService lf bnd) c.P v senv .taken S shown sel inp = .error x) : (x.2.isLayout = false ∧ x.2.within T.layoutSize = true) := by
   unfold unrollKind at h
   cases h1 : encodeStep (Layout.ofService lf bnd) c.P v senv S inp with
-  | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_ofService hv senv S inp) h1
+  | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_sound senv S inp) h1
   | ok t => simp only [h1] at h; cases h
 
+omit hv in
 theorem unrollOne_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
     ∀ p ∈ (unrollOne (Layout.ofService lf bnd) c.P v senv .taken S shown i b f).gaps, (p.2.isLayout = false ∧ p.2.within T.layoutSize = true) := by
   intro p hp
@@ -280,7 +282,7 @@ theorem unrollOne_gap (S : SymState (Layout.ofService lf bnd) v) (shown : List (
   split at hr
   · rename_i x hx; cases hr
     obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
-    exact unrollKind_gap hv senv S shown _ _ hx
+    exact unrollKind_gap senv S shown _ _ hx
   · cases hr
 
 theorem unrollOne_avail (S : SymState (Layout.ofService lf bnd) v) (shown : List (Term .bool × Term ((Layout.ofService lf bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
@@ -304,7 +306,7 @@ theorem unrollSteps_gap : (S : SymState (Layout.ofService lf bnd) v) → (shown 
     refine ⟨fun p hp => ?_, fun t ht => ?_⟩
     · simp only [unrollSteps, List.mem_append] at hp
       rcases hp with hp | hp
-      · exact unrollOne_gap hv senv S shown i b f p hp
+      · exact unrollOne_gap senv S shown i b f p hp
       · exact ih.1 p hp
     · simp only [unrollSteps, List.mem_append] at ht
       rcases ht with ht | ht
@@ -350,7 +352,7 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT
   have chk := c.checked v hv
   have ha := stepInputs_avail (bnd := bnd) v chk.wireKeysKeyable inp hinp
   unfold stepAsk stepAskWith
-  refine sound_bind (sound_self (encodeStep_ofService hv senv _ inp)) fun t _ => ?_
+  refine sound_bind (sound_self (encodeStep_sound senv _ inp)) fun t _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by
     rcases List.mem_append.1 hty with hty | hty
     · exact stateTys_avail v (stepTys_within hv) ty hty

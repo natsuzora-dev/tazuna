@@ -57,13 +57,14 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
   | .command i caller payload => do
     let x := v.commands.get i
     let ce := (senv.code.commands.get i).2.1
-    let ⟨o, c⟩ ← encodeCommandWith L P v lf senv (parts.events fin) (parts.finish live fin) x (List.get_mem _ i)
+    let ⟨o, c⟩ := encodeCommandWith L P v lf senv (parts.events fin) (parts.finish live fin) x (List.get_mem _ i)
       ce.1 S caller payload
     pure ⟨.command o, c, andT ce.2 fin.fits, sitesT L P v senv, fin⟩
   | .query i caller payload => do
     let q := v.queries.get i
     let qe := (senv.code.queries.get i).2.1
-    let (o, c) ← encodeQuery L senv.tys.caller q (senv.queryContexts q (List.get_mem _ i))
+    let (o, c) := encodeQuery L (senv.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))) q
+      (senv.queryContexts q (List.get_mem _ i))
       (senv.tys.queries q (List.get_mem _ i)) qe.1 S caller payload
     pure ⟨.query o, c, qe.2, tt, fin⟩
   | .response k j to value => do
@@ -157,14 +158,9 @@ theorem step_sites {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} 
       | _ => SitesFit L P v := by
   cases inp with
   | query =>
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact iff_of_true holds_tt trivial
-  | command =>
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
-    exact sitesT_exact
-  | event | response | clock | timer =>
+  | command | event | response | clock | timer =>
     cases pure_ok.1 henc
     exact sitesT_exact
 
@@ -183,7 +179,10 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | command i sc si =>
     obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_command hx
     have hce := (senv.code.commands.get i).2.2
-    obtain ⟨⟨o, c⟩, hcmd, henc⟩ := bind_ok.1 henc
+    unfold encodeStep encodeStepWith at henc
+    dsimp only at henc
+    generalize hcmd : encodeCommandWith _ _ _ _ _ _ _ _ _ _ _ _ _ = r at henc
+    obtain ⟨o, c⟩ := r
     cases pure_ok.1 henc
     refine ⟨by rw [holds_andT, commandEnv_exact hce, serviceCode_exact hfin]; exact Iff.rfl, fun hcodes hcs _ => ?_⟩
     obtain ⟨hcx, hcf⟩ := (holds_andT _ _).1 hcodes
@@ -195,11 +194,14 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | query i sc si =>
     obtain ⟨caller, payload, rfl, hsc, hsi⟩ := decode_query hx
     have hqe := (senv.code.queries.get i).2.2
-    obtain ⟨⟨o, c⟩, hq, henc⟩ := bind_ok.1 henc
+    unfold encodeStep encodeStepWith at henc
+    dsimp only at henc
+    generalize hq : encodeQuery _ _ _ _ _ _ _ _ _ = r at henc
+    obtain ⟨o, c⟩ := r
     cases pure_ok.1 henc
     exact ⟨queryEnv_exact hqe, fun hcq _ _ =>
-      ⟨(query_encode s i caller payload hqe hcq hR hsc hsi hq).1,
-        (query_encode s i caller payload hqe hcq hR hsc hsi hq).2, fun _ _ hb => (Step.begins_inv hb).elim⟩⟩
+      ⟨(query_encode s i caller payload hqe hcq hR hsc hsi senv.tys.caller hq).1,
+        (query_encode s i caller payload hqe hcq hR hsc hsi senv.tys.caller hq).2, fun _ _ hb => (Step.begins_inv hb).elim⟩⟩
   | response k j toT valT =>
     have hk : lf.shapes[(k : Nat)]? = some lf.shapes[k] := List.getElem?_eq_getElem k.2
     unfold encodeStep encodeStepWith at henc

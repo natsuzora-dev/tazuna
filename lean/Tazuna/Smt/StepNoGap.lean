@@ -13,10 +13,6 @@ variable {tb : Nat}
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
-theorem ofSorted_ok {t : Ty} {x : Term (L.sort t)} {h : t.termCoded = true} (ha : Avail tb L T t) :
-    CodeOk tb L P ds H t (Code.ofSorted t x h) :=
-  codeOk_ofSorted? Code.ofSorted?_some ha
-
 theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk tb L P ds H (.fn ps r) f) {xs : Codes L ps}
     (hxs : CodesOk tb L P ds H ps xs) (hr : Avail tb L T r) : Sound tb (fun p => CodeOk tb L P ds H r p.1) (f xs) :=
   hf xs hxs hr
@@ -108,26 +104,12 @@ theorem avail_adt {i : Nat} {a : List Ty} (hw : (Ty.adt i a).within tb = true)
     simp only [Ty.sorted_adt, List.all_eq_true] at hs
     exact Layout.HasWith_adt.2 ⟨fun v hv t ht => hf v hv t ht (hs v hv t ht), Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩⟩
 
-theorem encodeAdmit_sound (hL : SortedLayout L T) {i c : Ty} {hit : i.termCoded = true} {hct : c.termCoded = true}
-    {validates : RulesCode L i} (hc : Avail tb L T c) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
-    Sound tb (fun _ => True) (encodeAdmit (c := c) L T hit hct validates callers caller payload) := by
-  unfold encodeAdmit
-  refine sound_bind (sound_mapM callers fun k _ =>
-    eqCode_sound hL _ _ (ofSorted_ok (P := []) (ds := []) (H := []) hc) hc.within) fun _ _ => trivial
-
 theorem avail_result (hn : PreludeIn tb) {a e : Ty} (ha : Avail tb L T a) (he : Avail tb L T e) (R : Found L (Ty.result a e)) :
     Avail tb L T (Ty.result a e) :=
   avail_adt ((Ty.within_result hn).2 ⟨ha.within, he.within⟩) (by avail_fields) R
 
 theorem avail_nil (hn : PreludeIn tb) (N : Found L Ty.nil) : Avail tb L T Ty.nil :=
   avail_adt (Ty.within_nil hn) (by avail_fields) N
-
-theorem encodeQuery_sound (hL : SortedLayout L T) {c : Ty} {v : ServiceV T} (hct : c.termCoded = true) (q : QueryV T v.data c)
-    (C : Found L (Ty.queryContext v.data c q.payload)) (qe : QueryEnv L q) (hc : Avail tb L T c)
-    (S : SymState L v) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) {hq : q.payload.termCoded = true ∧ q.result.termCoded = true} :
-    Sound tb (fun _ => True) (encodeQuery L hct q C hq qe S caller payload) := by
-  unfold encodeQuery
-  exact sound_bind (encodeAdmit_sound hL hc _ _ _) fun _ _ => trivial
 
 end
 
@@ -304,13 +286,6 @@ section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {v : ServiceV T}
   {live : Option (List SiteId)}
 
-theorem encodeCommand_sound {v : ServiceV T} {lf : LayoutFacts v} (h : ServiceGot tb L P ds H lf)
-    (senv : ServiceEnv L P v lf) {x : CommandV T v.data v.event v.caller} (ce : CommandEnv L v x) {fin : ServiceCode L v} (S : SymState L v) (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) (hm : x ∈ v.commands) :
-    Sound tb (fun _ => True) (encodeCommand L P live v lf senv x hm ce fin S caller payload) := by
-  have hL := (lf.sortedLayout_pull h.sorted)
-  unfold encodeCommand encodeCommandWith
-  exact sound_bind (encodeAdmit_sound hL (avail_of_got h.caller) _ _ _) fun _ _ => trivial
-
 end
 
 section
@@ -369,16 +344,11 @@ theorem queryEnv_sound {q : QueryV T v.data v.caller} (hq : QueryOk tb L P ds H 
   unfold QueryEnv.of
   exact sound_bind (queryCode_sound hq) fun _ _ => sound_bind (sound_need_unencodable hc) fun _ _ => trivial
 
-theorem encodeStep_sound {lf : LayoutFacts v} (h : ServiceGot tb L P ds H lf) (senv : ServiceEnv L P v lf)
+theorem encodeStep_sound {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (S : SymState L v) (inp : SymInput L v lf senv.nT) :
     Sound tb (fun _ => True) (encodeStep L P v senv S inp) := by
   unfold encodeStep encodeStepWith
-  cases inp with
-  | command i caller payload =>
-    exact sound_bind (encodeCommand_sound h senv _ _ _ _ (List.get_mem v.commands i)) fun ⟨_, _⟩ _ => trivial
-  | query i caller payload =>
-    exact sound_bind (encodeQuery_sound (lf.sortedLayout_pull h.sorted) _ _ _ _ (avail_of_got h.caller) _ _ _) fun _ _ => trivial
-  | response | event | clock | timer => trivial
+  cases inp <;> trivial
 
 end
 
@@ -1220,7 +1190,7 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
     rotate_left
     · cases hr
     simp only [errorsOf_both, List.mem_append] at hr
-    rcases hr with ((((hr | hr) | hr) | hr) | hr) | hr | hr
+    rcases hr with ((((hr | hr) | hr) | hr) | hr) | ((hr | hr) | hr)
     rotate_left 4
     · exact hin r (by simpa only [errorsOf_both, List.mem_append] using hr)
     · exact errorsOf_single (foundOf_sound (lf.sortedLayout_pull hL) hg.applyContext fun h => has_find h) r hr
@@ -1237,6 +1207,11 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
           cases hr
         · exact errorsOf_single (foundOf_sound (lf.sortedLayout_pull hL) (avail_of_got hg.unit) fun h => has_find_tuple h)
             r hr
+    · unfold callerEqOf at hr
+      split at hr
+      · cases hr
+      · rw [errorsOf_map] at hr
+        exact errorsOf_defined (eqFn_sound (lf.sortedLayout_pull hL) v.caller (avail_of_got hg.caller)) r hr
     · simp only [HandlerCodes.of, errorsOf_map, errorsOf_both, List.mem_append] at hr
       rcases hr with ((((((hr | hr) | hr) | hr) | hr) | hr) | hr) | hr
       · exact errorsOf_defined (serviceCode_sound hg) r hr
@@ -1374,11 +1349,6 @@ theorem layout_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
       obtain ⟨r, hr, ht⟩ := List.mem_flatMap.1 ht
       exact Ty.within_mono (Nat.le_succ _) t (scopeFuns_within hv hb r hr t ht)
     · exact useTys_within hv t ht
-
-theorem encodeStep_ofService {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)
-    (S : SymState (Layout.ofService lf bnd) v) (inp : SymInput (Layout.ofService lf bnd) v lf senv.nT) :
-    Sound T.layoutSize (fun _ => True) (encodeStep (Layout.ofService lf bnd) c.P v senv S inp) :=
-  encodeStep_sound (serviceGot_ofService hv lf) senv S inp
 
 end
 
