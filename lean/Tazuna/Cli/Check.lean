@@ -242,17 +242,25 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
   · exact gapOf_sound (Memo.subst x.2 (commandCode_sound (h.ownCommands _ (PerItem.mem_toSigma _ x hx)))) r hr
   · exact gapOf_sound (Memo.subst x.2 (queryCode_sound (h.ownQueries _ (PerItem.mem_toSigma _ x hx)))) r hr
   · obtain ⟨i, hi⟩ := List.mem_iff_get.1 (PerItem.mem_toSigma _ x hx)
-    have hw := (h.subscriptions i).2
+    have hw := h.subscriptions i
     rw [hi] at hw
-    exact gapOf_sound (Memo.subst x.2 hw) r hr
-  · exact gapOf_sound (Memo.subst x.2 (h.reactions _ (PerItem.mem_toSigma _ x hx)).code) r hr
+    exact gapOf_sound (Memo.subst x.2.wrap (Closure.define_sound hw.2 (by simpa using hw.1) (avail_of_got h.event))) r hr
+  · have hx := h.reactions _ (PerItem.mem_toSigma _ x hx)
+    exact gapOf_sound (Memo.subst x.2 (Closure.define_sound hx.code (by simpa using ⟨hx.context, avail_of_got h.event⟩)
+      (avail_of_got hx.requests))) r hr
   · have hd := PerItem.mem_toSigma _ x hx
     have hreach := chk.reach.deadlines x.1 hd
     have hroot := root_deadline hd
+    have hev := avail_of_got h.event
+    have hopt : Avail T.layoutSize (Layout.ofService lf b) T (Ty.option (.point .ms)) :=
+      avail_use v (useTys_within_spec hv) (by simp [useTys])
     rcases hr with (hr | hr) | hr
-    · exact gapOf_sound (Memo.subst x.2.after (Fun.code_ofService c hv _ hreach.after hroot.1)) r hr
-    · exact gapOf_sound (Memo.subst x.2.then_ (Fun.code_ofService c hv _ hreach.then_ hroot.2.1)) r hr
-    · exact gapOf_sound (Memo.subst x.2.at_ (Fun.code_ofService c hv _ hreach.at_ hroot.2.2)) r hr
+    · exact gapOf_sound (Memo.subst x.2.after
+        (Closure.define_sound (Fun.code_ofService c hv _ hreach.after hroot.1) (by simpa using hev) avail_bool)) r hr
+    · exact gapOf_sound (Memo.subst x.2.then_
+        (Closure.define_sound (Fun.code_ofService c hv _ hreach.then_ hroot.2.1) (by simpa using hev) avail_bool)) r hr
+    · exact gapOf_sound (Memo.subst x.2.at_ (Closure.define_sound (Fun.code_ofService c hv _ hreach.at_ hroot.2.2)
+        (by simpa using ⟨avail_of_got h.data, hev⟩) hopt)) r hr
 
 /-- check's line for each gap of `gs`, gaps of the service `s`: the construct's kind and place, and the gap's text. -/
 def gapLinesOf (c : CheckedSpec T) (model : String) {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}

@@ -203,21 +203,21 @@ theorem fwd_encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (Strin
       fwd_bind (fwd_encodeStarts lf os senv ms mes sts sts' _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => fwd_ok trivial
 
 theorem fwd_reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
-    (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext d)) {evc evc' : Code L v.event} (hev : Like v.event evc evc') :
-    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (fun x : ReactionV T d v.event => Memo (x.react.code L)) xs) →
+    (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext d)) {evc evc' : Code L v.event} {heT : v.event.termCoded = true} :
+    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
     (n n' q q' : Term .int) →
     Fwd (fun _ _ => True) (reactionSlots L lf os senv nl dt dU cx evc xs rcs n q)
       (reactionSlots L lf os senv nl dt dU cx' evc' xs rcs n' q')
   | [], .nil, _, _, _, _ => fwd_ok trivial
   | x :: xs, .cons rc rcs, n, n', q, q' => by
     simp only [reactionSlots]
-    refine fwd_bind_eq fun ⟨_, _⟩ h => fwd_bind (closure_self _ (show x.react.code L = _ from rc.2 ▸ h) _ _ ⟨trivial, hev, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-    exact fwd_bind (fwd_reactionSlots lf os senv nl dt dU cx cx' hev xs rcs _ _ _ _)
+    refine fwd_bind_eq fun _ _ => ?_
+    exact fwd_bind (fwd_reactionSlots lf os senv nl dt dU cx cx' xs rcs _ _ _ _)
       fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
     (he : v.event.termCoded = true) (xs : List (ReactionV T d v.event))
-    (rcs : PerItem (fun x : ReactionV T d v.event => Memo (x.react.code L)) xs) (data data' : Term (L.sort d)) (now now' : Term .int)
+    (rcs : PerItem (ReactionDef L he) xs) (data data' : Term (L.sort d)) (now now' : Term .int)
     (ev ev' : Term (L.sort v.event)) (n n' q q' : Term .int) :
     Fwd (fun _ _ => True) (encodeReactions L lf os senv he xs rcs data now ev n q)
       (encodeReactions L lf os senv he xs rcs data' now' ev' n' q') := by
@@ -226,7 +226,7 @@ theorem fwd_encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (St
   | cons x xs =>
     simp only [encodeReactions, reactionContextT]
     exact fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun ⟨_, _⟩ =>
-      fwd_reactionSlots lf os senv _ _ _ _ _ like_ofSorted (x :: xs) rcs _ _ _ _
+      fwd_reactionSlots lf os senv _ _ _ _ _ (x :: xs) rcs _ _ _ _
 
 end
 
@@ -507,13 +507,12 @@ theorem fwd_encodeEventWith {v : ServiceV T} (P : List (AnySite T)) (lf : Layout
     (senv : ServiceEnv L P v lf) {events events' : EventsFn L v lf} (hevs : EventsLike events events')
     {finish finish' : FinishFn L v lf} (hf : FinishLike finish finish')
     {i : Fin v.subscriptions.length}
-    {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} (hw : Like _ w w) {S S' : SymState L v}
+    (w : HandlerDef L [(v.subscriptions.get i).event] v.event) {S S' : SymState L v}
     (value value' : Term (L.sort (v.subscriptions.get i).event)) :
     Fwd (fun _ _ => True) (encodeEventWith L P v lf senv events finish w S value)
       (encodeEventWith L P v lf senv events' finish' w S' value') := by
   unfold encodeEventWith encodeWrap
-  refine fwd_bind (R := fun _ _ => True)
-    (fwd_bind (hw _ _ ⟨like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial) fun ⟨e, _⟩ ⟨e', _⟩ _ => ?_
+  refine fwd_bind (R := fun _ _ => True) (fwd_ok trivial) fun ⟨e, _⟩ ⟨e', _⟩ _ => ?_
   refine fwd_bind (hevs _ _ [(.bool true, e, ())] [(.bool true, e', ())] rfl _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   exact fwd_bind (hf _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
@@ -658,9 +657,8 @@ theorem encodeStepWith_like {lf : LayoutFacts v} (P : List (AnySite T)) (senv : 
   case unmatched.unmatched => subst hs; exact fwd_ok trivial
   case event.event i value i' value' =>
     obtain rfl : i = i' := hs
-    refine fwd_bind_eq fun ⟨_, _⟩ hw => ?_
-    rw [(senv.code.wraps.get _).2] at hw
-    exact fwd_bind (fwd_encodeEventWith P _ senv hevs (hfl _ _) (closure_self _ hw) _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+    refine fwd_bind_eq fun w _ => ?_
+    exact fwd_bind (fwd_encodeEventWith P _ senv hevs (hfl _ _) w _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
   case clock.clock =>
     exact fwd_bind (fwd_encodeClockWith P _ senv (hfl _ _) _ _ none none rfl) fun ⟨_, _⟩ ⟨_, _⟩ _ =>

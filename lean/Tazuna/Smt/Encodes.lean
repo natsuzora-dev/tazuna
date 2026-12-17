@@ -26,7 +26,7 @@ one (`extendBase_gaps`, `breakAfter_gaps`). -/
 structure Encodes : Prop where
   asks : ∀ inp ∈ stepInputs (L := L) v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a
   deadlines : ∀ deadline ∈ v.deadlines, ∀ inp ∈ proveInputs (L := L) v lf senv.nT (stateWidth v), ∀ a,
-    stepAsk L P v senv coded inp = .ok a → ∃ p, deadlineQuestions L senv deadline (.of L deadline) inp a = .ok p
+    stepAsk L P v senv coded inp = .ok a → ∃ p, deadlineQuestions L senv deadline (.of L senv.tys.data senv.tys.event deadline) inp a = .ok p
   run : ∃ B, unrollBase L P v senv (List.replicate steps none) = .ok B ∧ B.gaps = []
 
 /-- `kindGaps` with the step's parts `parts` (`stepAskWith`). -/
@@ -36,7 +36,7 @@ def kindGapsWith (parts : StepParts L v lf) (inp : SymInput L v lf senv.nT) :
   | .error r => [(.step inp, r)]
   | .ok a =>
     if inp.atFirst then
-      v.deadlines.filterMap fun deadline => match deadlineQuestions L senv deadline (.of L deadline) inp a with
+      v.deadlines.filterMap fun deadline => match deadlineQuestions L senv deadline (.of L senv.tys.data senv.tys.event deadline) inp a with
         | .error r => some (.deadline deadline.name inp, r)
         | .ok _ => none
     else []
@@ -334,26 +334,22 @@ theorem fwd_kindHitsT {k : StepKind}
   · exact fwd_ok trivial
   · exact fwd_bind (fwd_slotHitsT hp _ _ (he _ h') (he' _ h)) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_predT {e : Ty} (he : e.termCoded = true) {f : Code L (Ty.fn [e] Ty.bool)} (hf : Like _ f f)
-    (x y : Term (L.sort e)) : Fwd (fun _ _ => True) (predT he f x) (predT he f y) := by
-  unfold predT
-  exact fwd_bind (hf _ _ ⟨like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+theorem fwd_predT {e : Ty} (he : e.termCoded = true) (f : HandlerDef L [e] Ty.bool)
+    (x y : Term (L.sort e)) : Fwd (fun _ _ => True) (predT he f x) (predT he f y) :=
+  fwd_ok trivial
 
-theorem fwd_pred2T {e : Ty} (he : e.termCoded = true) {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : Like _ f f)
-    (tr tr' x y : Term (L.sort e)) : Fwd (fun _ _ => True) (pred2T he f tr x) (pred2T he f tr' y) := by
-  unfold pred2T
-  exact fwd_bind (hf _ _ ⟨like_ofSorted, like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+theorem fwd_pred2T {e : Ty} (he : e.termCoded = true) (f : HandlerDef L [e, e] Ty.bool)
+    (tr tr' x y : Term (L.sort e)) : Fwd (fun _ _ => True) (pred2T he f tr x) (pred2T he f tr' y) :=
+  fwd_ok trivial
 
 theorem fwd_deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-    {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfd : Like _ fd fd)
+    (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms)))
     (data data' : Term (L.sort v.data)) (tr tr' : Term (L.sort v.event)) :
-    Fwd (fun _ _ => True) (deadlineT L tys O fd data tr) (deadlineT L tys O fd data' tr') := by
-  unfold deadlineT
-  exact fwd_bind (hfd _ _ ⟨like_ofSorted, like_ofSorted, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+    Fwd (fun _ _ => True) (deadlineT L tys O fd data tr) (deadlineT L tys O fd data' tr') :=
+  fwd_ok trivial
 
-theorem fwd_deadlineGoalT {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)}
-    {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfa : Like _ fa fa) (hfq : Like _ fq fq)
-    (hfd : Like _ fd fd) (within : Int) (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
+theorem fwd_deadlineGoalT (fa : HandlerDef L [v.event] Ty.bool) (fq : HandlerDef L [v.event, v.event] Ty.bool)
+    (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))) (within : Int) (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
     {n : Nat} (S : SymState L v) (inp : SymInput L v lf n)
     {out out' : StepOut L v lf inp.stepKind} (he : ∀ fo, out'.finish? = some fo → fo.events ≠ [])
     (he' : ∀ fo, out.finish? = some fo → fo.events ≠ []) (tr : Term (L.sort v.event)) :
@@ -363,32 +359,32 @@ theorem fwd_deadlineGoalT {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (
       (lateOpenAt L fa fq fd within tys O out' data' now' x) (lateOpenAt L fa fq fd within tys O out data now y) := by
     intro data data' now now' x y
     unfold lateOpenAt
-    exact fwd_bind (fwd_predT _ hfa x y) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind (fwd_kindHitsT (fwd_pred2T _ hfq x y) he he') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-        fwd_bind (fwd_deadlineT tys O hfd _ _ x y) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
+    exact fwd_bind (fwd_predT _ fa x y) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+      fwd_bind (fwd_kindHitsT (fwd_pred2T _ fq x y) he he') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+        fwd_bind (fwd_deadlineT tys O fd _ _ x y) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
   unfold deadlineGoalT
   have hk := StepOut.finish?_isSome out' out
   cases h' : out'.finish? <;> cases h : out.finish? <;>
     simp only [h, h', Option.isSome_none, Option.isSome_some, reduceCtorEq] at hk
   · exact fwd_ok trivial
   · refine fwd_bind (fwd_kindHitsT (hlate _ _ _ _) he he') fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-    refine fwd_bind (fwd_deadlineT tys O hfd _ _ _ _) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
-    refine fwd_bind (fwd_kindHitsT (fwd_pred2T _ hfq tr tr) he he') fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-    exact fwd_bind (fwd_deadlineT tys O hfd _ _ _ _) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
+    refine fwd_bind (fwd_deadlineT tys O fd _ _ _ _) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
+    refine fwd_bind (fwd_kindHitsT (fwd_pred2T _ fq tr tr) he he') fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+    exact fwd_bind (fwd_deadlineT tys O fd _ _ _ _) fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
 
 /-- A deadline's questions at two asks of a step whose events are not empty have terms, or the same gap, at both: they
 read the deadline's codes on the step's events, and the codes have terms on every event or none. -/
 theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf n)
     {a a' : StepAsk L v lf inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ [])
     (he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ []) :
-    Fwd (fun _ _ => True) (deadlineQuestions L senv deadline (.of L deadline) inp a') (deadlineQuestions L senv deadline (.of L deadline) inp a) := by
+    Fwd (fun _ _ => True) (deadlineQuestions L senv deadline (.of L senv.tys.data senv.tys.event deadline) inp a') (deadlineQuestions L senv deadline (.of L senv.tys.data senv.tys.event deadline) inp a) := by
   unfold deadlineQuestions
   simp only [DeadlineCode.of, Memo.of]
-  refine fwd_bind_eq fun ⟨fa, _⟩ hfa => ?_
-  refine fwd_bind_eq fun ⟨fq, _⟩ hfq => ?_
-  refine fwd_bind_eq fun ⟨fd, _⟩ hfd => ?_
+  refine fwd_bind_eq fun fa _ => ?_
+  refine fwd_bind_eq fun fq _ => ?_
+  refine fwd_bind_eq fun fd _ => ?_
   refine fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => ?_
-  refine fwd_bind (fwd_deadlineGoalT (closure_self _ hfa) (closure_self _ hfq) (closure_self _ hfd) _ _ _ _ _ he he' _)
+  refine fwd_bind (fwd_deadlineGoalT fa fq fd _ _ _ _ _ he he' _)
     fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
   exact fwd_bind_same fun _ => fwd_ok trivial
 
@@ -400,8 +396,8 @@ theorem kindHitsT_nil {k : StepKind}
   | none => exact ⟨_, rfl⟩
   | some fo => simp only [hn fo hf, slotHitsT]; exact ⟨_, rfl⟩
 
-theorem deadlineGoalT_ok_nil {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)}
-    {fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))} (hfd : Like _ fd fd) (within : Int)
+theorem deadlineGoalT_ok_nil {fa : HandlerDef L [v.event] Ty.bool} {fq : HandlerDef L [v.event, v.event] Ty.bool}
+    (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))) (within : Int)
     (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {n : Nat}
     (S : SymState L v) (inp : SymInput L v lf n) {out out' : StepOut L v lf inp.stepKind}
     (hn : ∀ fo, out.finish? = some fo → fo.events = []) (tr : Term (L.sort v.event))
@@ -420,7 +416,7 @@ theorem deadlineGoalT_ok_nil {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code 
     obtain ⟨⟨_, _, _⟩, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨_, -, hr⟩ := bind_ok.1 hr
     obtain ⟨⟨_, _, _⟩, h2, -⟩ := bind_ok.1 hr
-    obtain ⟨⟨_, _, _⟩, h3, -⟩ := fwd_ok_of (fwd_deadlineT tys O hfd _ ‹FinishOut L v lf›.settle.terms.done.data tr tr) h2
+    obtain ⟨⟨_, _, _⟩, h3, -⟩ := fwd_ok_of (fwd_deadlineT tys O fd _ ‹FinishOut L v lf›.settle.terms.done.data tr tr) h2
     simp only [k1, h1, k2, h3, bind, Except.bind]
     exact ⟨_, rfl⟩
 
@@ -428,20 +424,20 @@ theorem deadlineGoalT_ok_nil {fa : Code L (Ty.fn [v.event] Ty.bool)} {fq : Code 
 are not empty; where the first ask's events are empty, the codes read on them are read on none. -/
 theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf n)
     {a a' : StepAsk L v lf inp.stepKind} (he : ∀ fo, a'.t.out.finish? = some fo → fo.events ≠ [])
-    (h : ∃ p, deadlineQuestions L senv deadline (.of L deadline) inp a' = .ok p) : ∃ p, deadlineQuestions L senv deadline (.of L deadline) inp a = .ok p := by
+    (h : ∃ p, deadlineQuestions L senv deadline (.of L senv.tys.data senv.tys.event deadline) inp a' = .ok p) : ∃ p, deadlineQuestions L senv deadline (.of L senv.tys.data senv.tys.event deadline) inp a = .ok p := by
   by_cases hn : ∀ fo, a.t.out.finish? = some fo → fo.events = []
   · obtain ⟨p, hp⟩ := h
     unfold deadlineQuestions at hp ⊢
     simp only [DeadlineCode.of, Memo.of] at hp ⊢
-    obtain ⟨⟨fa, ca⟩, hfa, hp⟩ := bind_ok.1 hp
-    obtain ⟨⟨fq, cq⟩, hfq, hp⟩ := bind_ok.1 hp
-    obtain ⟨⟨fd, cd⟩, hfd, hp⟩ := bind_ok.1 hp
+    obtain ⟨fa, hfa, hp⟩ := bind_ok.1 hp
+    obtain ⟨fq, hfq, hp⟩ := bind_ok.1 hp
+    obtain ⟨fd, hfd, hp⟩ := bind_ok.1 hp
     obtain ⟨twf, htwf, hp⟩ := bind_ok.1 hp
     obtain ⟨srt, hsrt, hp⟩ := bind_ok.1 hp
     obtain ⟨tm, htm, hp⟩ := bind_ok.1 hp
     obtain ⟨⟨_, _, _⟩, hg, hp⟩ := bind_ok.1 hp
     obtain ⟨fits, hfits, -⟩ := bind_ok.1 hp
-    obtain ⟨⟨_, _, _⟩, hg'⟩ := deadlineGoalT_ok_nil (closure_self _ hfd) _ _ _ _ inp hn _ ⟨_, hg⟩
+    obtain ⟨⟨_, _, _⟩, hg'⟩ := deadlineGoalT_ok_nil fd _ _ _ _ inp hn _ ⟨_, hg⟩
     simp only [hfa, hfq, hfd, htwf, hsrt, htm, hg', hfits, bind, Except.bind]
     exact ⟨_, rfl⟩
   · have he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ [] := by
@@ -565,7 +561,7 @@ theorem kindGapsWith_stub {inp : SymInput L v lf senv.nT}
       simp only [hat, ite_true, List.filterMap_eq_nil_iff] at h ⊢
       intro d hd
       have hd' := h d hd
-      cases hq : deadlineQuestions L senv d (.of L d) inp a' with
+      cases hq : deadlineQuestions L senv d (.of L senv.tys.data senv.tys.event d) inp a' with
       | error => rw [hq] at hd'; cases hd'
       | ok q =>
         obtain ⟨q', hq'⟩ := deadlineQuestions_ok d inp hev ⟨q, hq⟩

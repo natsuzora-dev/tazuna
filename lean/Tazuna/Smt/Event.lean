@@ -28,9 +28,9 @@ variable (L : Layout) {P : List (AnySite T)}
 
 variable {L} in
 def encodeWrap {v : ServiceV T} {i : Fin v.subscriptions.length} (tys : TermTys v)
-    (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)) (value : Term (L.sort (v.subscriptions.get i).event)) :
-    Except EncodeGap (Term (L.sort v.event) × Term .bool) := do
-  let (ev, c) ← w (Code.ofSorted _ value (tys.subscriptions _ (List.get_mem _ i)), ())
+    (w : HandlerDef L [(v.subscriptions.get i).event] v.event) (value : Term (L.sort (v.subscriptions.get i).event)) :
+    Except EncodeGap (Term (L.sort v.event) × Term .bool) :=
+  let (ev, c) := w.call (Code.ofSorted _ value (tys.subscriptions _ (List.get_mem _ i)), ())
   pure (Code.sorted v.event ev tys.event, c)
 
 end
@@ -39,13 +39,16 @@ section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel}
 
 theorem wrap_encode {v : ServiceV T} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0 T)
-    {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw))
+    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w.code, cw))
     (hcw : Holds M cw) {sv : Term (L.sort _)} (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
     (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ())) ∧
     (Holds M c → RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ((v.subscriptions.get i).wrap.fn (value, ()))) (et.denote M)) := by
-  obtain ⟨⟨ev, c1⟩, h2, henc⟩ := bind_ok.1 henc
+  unfold encodeWrap at henc
+  split at henc
+  rename_i ev c1 h2
   cases pure_ok.1 henc
+  replace h2 : w.code _ = .ok (ev, c) := congrArg Except.ok h2
   generalize hvcE : Code.ofSorted (L := L) _ sv (tys.subscriptions _ (List.get_mem _ i)) = vc at h2
   have h1 : Code.ofSorted? (L := L) _ sv = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventStructureFree i)).value value) vc := (rel_ofSorted? h1 _).2 hsv
@@ -62,7 +65,7 @@ variable (L : Layout) {P : List (AnySite T)}
 
 def encodeEventWith (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (events : EventsFn L v lf) (finish : FinishFn L v lf)
-    {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
+    {i : Fin v.subscriptions.length} (w : HandlerDef L [(v.subscriptions.get i).event] v.event)
     (S : SymState L v) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v lf)) := do
   let (et, cw) ← encodeWrap senv.tys w value
   let (o, c) ← events S.now [(.bool true, et, ())] S.data S.machines S.nextId (.int 0)
@@ -70,7 +73,7 @@ def encodeEventWith (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v)
   pure ⟨fo, andT cw (andT c cf)⟩
 
 def encodeEvent (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
+    (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : HandlerDef L [(v.subscriptions.get i).event] v.event)
     (S : SymState L v) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v lf)) :=
   encodeEventWith L P v lf senv (encodeEvents L v lf senv fin.apply)
     (encodeFinish L P live v lf senv fin.apply fin.invariants) w S value
@@ -82,7 +85,7 @@ variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 /-- The first event slot of an event line's step holds the event its `wrap` makes, always. -/
 theorem encodeEvent_events {v : ServiceV T} {live : Option (List SiteId)} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    {fin : ServiceCode L v} {i : Fin v.subscriptions.length} {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)}
+    {fin : ServiceCode L v} {i : Fin v.subscriptions.length} {w : HandlerDef L [(v.subscriptions.get i).event] v.event}
     {S : SymState L v} {value : Term (L.sort (v.subscriptions.get i).event)} {o : FinishOut L v lf} {c : Term .bool}
     (h : encodeEvent L P live v lf senv fin w S value = .ok ⟨o, c⟩) : ∃ y rest, o.events = (.bool true, y, ()) :: rest := by
   obtain ⟨⟨et, _⟩, -, h⟩ := bind_ok.1 h
@@ -99,7 +102,7 @@ theorem event_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
     (value : (v.subscriptions.get i).event.den0 T) {fin : ServiceCode L v}
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
-    {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw0))
+    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w.code, cw0))
     (hcw0 : Holds M cw0) {S : SymState L v} (hR : StateRel M L lf S s) {sv : Term (L.sort _)}
     (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M))
     (senv : ServiceEnv L P v lf)

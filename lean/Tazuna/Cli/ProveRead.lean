@@ -264,7 +264,7 @@ structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   place : String
   kind : Option InputKind
   kind_eq : kind = inp.unsplitKind
-  qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline (.of sv.L deadline) inp a = .ok p}
+  qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline (.of sv.L sv.senv.tys.data sv.senv.tys.event deadline) inp a = .ok p}
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof
 on it rests on every step's (`DeadlineKindsRead.left`). -/

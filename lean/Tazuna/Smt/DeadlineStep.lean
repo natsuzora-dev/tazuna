@@ -14,10 +14,9 @@ section
 variable {v : ServiceV T} {n : Nat}
 
 variable {L : Layout} {P : List (AnySite T)} in
-def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (ev : Term (L.sort e)) :
-    Except EncodeGap (Term .bool × Term .bool) := do
-  let (b, c) ← f (Code.ofSorted e ev he, ())
-  pure (b, c)
+def predT {e : Ty} (he : e.termCoded = true) (f : HandlerDef L [e] Ty.bool) (ev : Term (L.sort e)) :
+    Except EncodeGap (Term .bool × Term .bool) :=
+  pure (f.call (Code.ofSorted e ev he, ()))
 
 def slotHitsT {s : SmtSort} (pred : Term s → Except EncodeGap (Term .bool × Term .bool)) : List (Slot [s]) → Except EncodeGap (Term .bool × Term .bool)
   | [] => pure (ff, tt)
@@ -47,10 +46,9 @@ def kindTimelyT {lf : LayoutFacts v} (mes : PerMachine (MachineEnv L) v.machines
 end
 
 variable {L : Layout} {P : List (AnySite T)} in
-def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)) (tr ev : Term (L.sort e)) :
-    Except EncodeGap (Term .bool × Term .bool) := do
-  let (b, c) ← f (Code.ofSorted e tr he, Code.ofSorted e ev he, ())
-  pure (b, c)
+def pred2T {e : Ty} (he : e.termCoded = true) (f : HandlerDef L [e, e] Ty.bool) (tr ev : Term (L.sort e)) :
+    Except EncodeGap (Term .bool × Term .bool) :=
+  pure (f.call (Code.ofSorted e tr he, Code.ofSorted e ev he, ()))
 
 end
 
@@ -59,9 +57,9 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-    (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (data : Term (L.sort v.data))
-    (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .int × Term .bool) := do
-  let (o, c) ← fd (Code.ofSorted v.data data tys.data, Code.ofSorted v.event tr tys.event, ())
+    (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))) (data : Term (L.sort v.data))
+    (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .int × Term .bool) :=
+  let (o, c) := fd.call (Code.ofSorted v.data data tys.data, Code.ofSorted v.event tr tys.event, ())
   let ot := O.view o
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
@@ -77,8 +75,8 @@ def SymInput.nowAfter {L : Layout} {lf : LayoutFacts v} {n : Nat} (S : SymState 
   | _ => S.now
 
 section
-variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
-  (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (within : Int)
+variable (fa : HandlerDef L [v.event] Ty.bool) (fq : HandlerDef L [v.event, v.event] Ty.bool)
+  (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))) (within : Int)
 
 def lateOpenAt {lf : LayoutFacts v} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v lf k)
     (data : Term (L.sort v.data)) (now : Term .int) (ev : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool) := do
@@ -114,11 +112,11 @@ def trigVar {L : Layout} {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event) (dc : DeadlineCode L deadline) (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
+def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event) (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
-  let (fa, ca) ← dc.after.1
-  let (fq, cq) ← dc.then_.1
-  let (fd, cd) ← dc.at_.1
+  let fa ← dc.after.1
+  let fq ← dc.then_.1
+  let fd ← dc.at_.1
   let tr : Term (L.sort v.event) := .var (trigVar inp)
   let twf ← need (lacksType T v.event) (atomsT L .wf T v.event tr)
   let srt ← need (lacks T v.event) (L.sort? v.event)
@@ -126,7 +124,7 @@ def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.within : Int) senv.tys senv.optMs S inp a.t.out tr
   let fits ← instFitsT L senv.tys.data v.machines senv.machines S.data
-  let codes := andT ca (andT cq cd)
+  let codes := andT fa.fits (andT fq.fits fd.fits)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,
     (a.ask (andT tm (andT codes (andT c (.or gOpen (andT fits gKeep)))))).addVar v.event srt twf)
 

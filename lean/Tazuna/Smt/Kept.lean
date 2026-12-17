@@ -1,4 +1,5 @@
 import Tazuna.Smt.Wf
+import Tazuna.Smt.Memo
 import Tazuna.Semantics.Sites
 
 namespace Tazuna.Smt
@@ -115,6 +116,39 @@ def SiteDef.call {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Code
     Code L r × Term .bool × Term .bool :=
   let args := d.args σ xs
   (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.fits args, callFits d.appFits args)
+
+/-- A top-level handler as one definition of the script: its result and its application's fitting condition, each a
+body over the arguments as parameters, and its closure's fitting condition, which reads no argument. Everything that
+can have no terms failed in building it, so a question applies it without failing. -/
+structure HandlerDef (L : Layout) (ps : List Ty) (r : Ty) where
+  hps : ps.all Ty.termCoded = true
+  hr : r.termCoded = true
+  out : Term (L.sort r)
+  fits : Term .bool
+  appFits : Term .bool
+
+variable {L} in
+/-- The handler applied to `xs`: its result and its application's fitting condition. -/
+def HandlerDef.call {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) : Code L r × Term .bool :=
+  let args := Codes.sorted ps d.hps xs
+  (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.appFits args)
+
+variable {L} in
+/-- The handler as a function's code, which never fails: what the encoding's theorems read. -/
+def HandlerDef.code {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) : Code L (.fn ps r) :=
+  fun xs => .ok (d.call xs)
+
+/-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
+def _root_.Tazuna.Ir.Closure.define {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
+    (hr : r.termCoded = true) : Except EncodeGap (HandlerDef L ps r) := do
+  let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
+  let (s, c1) ← f.source.code L σ
+  let (o, c2) ← s (paramCodes ps hps 0)
+  pure ⟨hps, hr, Code.sorted r o hr, c1, c2⟩
+
+/-- A reaction's `react` defined once. -/
+abbrev ReactionDef {d e : Ty} (he : e.termCoded = true) (x : ReactionV T d e) : Type :=
+  Memo (x.react.define L (by simp only [List.all_cons, List.all_nil, he, Bool.and_true]; rfl) rfl)
 
 end
 

@@ -46,18 +46,6 @@ def machineEnvs (L : Layout) {d e : Ty} : (ms : List (MachineV T d e)) → (∀ 
   | m :: ms, hk => do
     pure (.cons (← MachineEnv.of L m (hk m (by simp))) (← machineEnvs L ms fun m' h => hk m' (by simp [h])))
 
-structure TermTys (v : ServiceV T) : Prop where
-  data : v.data.termCoded = true
-  event : v.event.termCoded = true
-  caller : v.caller.termCoded = true
-  keys : ∀ m ∈ v.machines, m.key.termCoded = true
-  commands : ∀ x ∈ v.commands, x.payload.termCoded = true
-  queries : ∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true
-  ownCommands : ∀ x ∈ v.ownCommands, x.payload.termCoded = true
-  ownQueries : ∀ q ∈ v.ownQueries, q.payload.termCoded = true ∧ q.result.termCoded = true
-  subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
-  shapes : ∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true
-
 def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite T Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
@@ -166,7 +154,7 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
   owners : Owners L v.event v.declared
   ownEntries : PerItem (OwnEntry L P v tys) (L.ownsOf v.event)
   responses : PerItem (ResponseDefs L) lf.shapes
-  code : HandlerCodes L v
+  code : HandlerCodes L v tys
 
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except EncodeGap (ServiceEnv L P v lf) := do
@@ -187,7 +175,7 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   match hd : L.datatypes? lf.table with
   | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
       ← PerItem.ofFnM (OwnEntry.of L P v tys) (L.ownsOf v.event),
-      .ofMem fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h)), HandlerCodes.of L v⟩
+      .ofMem fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h)), HandlerCodes.of L v tys⟩
   | none => .error (.layout (.type v.data))
 
 /-- The gap of each of the service's handlers whose body has no terms: its machines' and its requests' response

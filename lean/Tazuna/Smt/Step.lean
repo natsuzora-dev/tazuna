@@ -73,9 +73,9 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
     pure ⟨.response o, c, fin.fits, ← sitesT L P v senv, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (responseUnmatchedT L lf senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
-    let (w, cw) ← (senv.code.wraps.get i).1
+    let w ← (senv.code.wraps.get i).wrap.1
     let ⟨o, c⟩ ← encodeEventWith L P v lf senv (parts.events fin) (parts.finish live fin) w S value
-    pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v senv, fin⟩
+    pure ⟨.event o, c, andT w.fits fin.fits, ← sitesT L P v senv, fin⟩
   | .clock advance => do
     let ⟨o, c⟩ ← encodeClockWith L P v lf senv (parts.finish live fin) S (.share (.add S.now advance)) none
     pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
@@ -244,8 +244,9 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     simp [responseFits, unmatched_types s to ty hR.pending hto senv.toStepEnv hcase p hf]
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
-    obtain ⟨⟨w, cw⟩, hw, henc⟩ := bind_ok.1 henc
-    rw [(senv.code.wraps.get _).2] at hw
+    obtain ⟨w, hw, henc⟩ := bind_ok.1 henc
+    rw [(senv.code.wraps.get _).wrap.2] at hw
+    replace hw := Closure.define_code _ hw
     obtain ⟨⟨o, c⟩, hev, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

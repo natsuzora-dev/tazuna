@@ -1348,6 +1348,21 @@ theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : 
     (notFn_of_holdsFns f.source.hF) h0
   exact ⟨(hx M).1, fun hc => frel_define fun M' => (hx M').2 ((hx M').1.2 ((hx M).1.1 hc))⟩
 
+/-- A handler's definition is its closure's code: the code calls the body defined once. -/
+theorem _root_.Tazuna.Ir.Closure.define_code {L : Layout} {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r))
+    {hps : ps.all Ty.termCoded = true} {hr : r.termCoded = true} {d : HandlerDef L ps r} (h : f.define L hps hr = .ok d) :
+    f.code L = .ok (d.code, d.fits) := by
+  unfold Closure.define at h
+  obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
+  obtain ⟨⟨s, c1⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨⟨o, c2⟩, h2, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  unfold Closure.code
+  rw [hσ]
+  simp only [bind, Except.bind, h1, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq, and_true]
+  funext xs
+  simp only [Code.define, hr, hps, and_self, ↓reduceDIte, h2, Except.map, HandlerDef.code, HandlerDef.call]
+
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
     (xs : (Ty.tuple ps).den0 T) : Prop :=
   ((f.fits S).2 (Ty.up _ f.args_isStructureFree xs) (Fittings.dflt ps)).1
