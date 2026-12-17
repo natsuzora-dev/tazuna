@@ -287,8 +287,8 @@ def eventsScript (slots : Nat) : Except String Script := do
   let (_, nl, dlt) ← enc (collD L lf.table (.list .int) [.int])
   let senv ← encs (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down lf)
   let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
-  let (o, c) ← enc (encodeEvents L writeSvc lf senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
-    S.data S.machines S.nextId (.int 0))
+  let (o, c) := encodeEvents L writeSvc lf senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
+    S.data S.machines S.nextId (.int 0)
   let (_, cp) := encodePending L senv.toStepEnv S.pending o.news
   let some wfl := atomsT L .wf lf.table (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
   overState L lf [.list .int] [wfl, apply.fits, c, cp]
@@ -343,9 +343,9 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let N ← enc (Found.of L lf.table Ty.nil)
   let R ← enc (Found.of L lf.table (Ty.result Ty.nil twiceOwnC.rejection))
   let d ← enc (responseFive.define L rfl rfl)
-  let (_, cond) ← enc (encodeOwnCommand L ownSvc lf senv twiceOwnC
+  let (_, cond) := encodeOwnCommand L ownSvc lf senv twiceOwnC
     (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R d (five, ()) apply
-    S.data S.now S.fresh S.nextId (.int 0) (.var (stateWidth ownSvc)) S.machines)
+    S.data S.now S.fresh S.nextId (.int 0) (.var (stateWidth ownSvc)) S.machines
   overState L lf [.int] [cx, apply.fits, cond]
 
 def nextResolveE : E (.fn [Ty.ownQueryContext dataT .int] .int) :=
@@ -377,8 +377,8 @@ def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Ter
   let apply ← enc (dispSvc.apply.define L rfl rfl)
   let senv ← encs (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
   let req : Term (L.sort (.dsl .request [dispSvc.event])) := .var (stateWidth dispSvc)
-  let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc lf senv senv.requests apply S.data S.now
-    S.fresh S.nextId (.int 0) req S.machines)
+  let ⟨_, cond⟩ := encodeOwnStep L dispSites none dispSvc lf senv senv.requests apply S.data S.now
+    S.fresh S.nextId (.int 0) req S.machines
   let codes := allT ((L.ownsOf dispSvc.event).attach.map fun k => ownCodesT L dispSites dispSvc senv k.1 k.2)
   overState L lf [.dsl .request [.int]] [apply.fits, codes, cond, .eq req (← enc (request L))]
 
@@ -392,8 +392,7 @@ def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except 
   let e :: _ := reqs | throw "no request"
   let queue : List (OwnSlot L dispSvc.event) := reqs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
   let t : StepTerms L dispSvc lf := ⟨.bool false, ⟨S.data, S.machines, S.nextId, [], [], .int reqs.length, []⟩, S.fresh⟩
-  let ⟨_, cond⟩ ← enc (encodeSettle L dispSites none dispSvc lf senv apply e S.now
-    fuel 0 queue t)
+  let ⟨_, cond⟩ := encodeSettle L dispSites none dispSvc lf senv apply e S.now fuel 0 queue t
   let codes := allT ((L.ownsOf dispSvc.event).attach.map fun k => ownCodesT L dispSites dispSvc senv k.1 k.2)
   overState L lf [] [apply.fits, codes, cond]
 

@@ -24,22 +24,22 @@ def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (events : EventsFn L v lf) {side : Side}
     (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
     (A : Found L (side.after v.data x.payload)) (ctx : Code L (side.commandContext v.data x.payload))
-    (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : Except EncodeGap (DecideOut L v lf x.rejection × Term .bool) := do
+    (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : DecideOut L v lf x.rejection × Term .bool :=
   let (res, c2) := cc.decide.call (ctx, ())
   let r := Term.share (D.view res)
   let ok := Term.is D.d 0 r
   let evs : Term (L.sort (.list v.event)) := .sel D.d 0 0 r
-  let (o, c3) ← events now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
+  let (o, c3) := events now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
     data xs n q
   let (ensures, c4) := cc.ensures.apply
     (encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx (Side.commandContext_termCoded side)) o.data)
-  pure (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
+  (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 def encodeDecide (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf) {side : Side}
     (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
     (A : Found L (side.after v.data x.payload))
     (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (ctx : Code L (side.commandContext v.data x.payload))
-    (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : Except EncodeGap (DecideOut L v lf x.rejection × Term .bool) :=
+    (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : DecideOut L v lf x.rejection × Term .bool :=
   encodeDecideWith L v lf senv (encodeEvents L v lf senv apply) x cc D A ctx now data xs n q
 
 end
@@ -96,7 +96,7 @@ theorem loop_apply {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : C
     {data : Term (L.sort v.data)} (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} (hms : MachinesRel M L v.machines xs a.state.machines)
     {n q : Term .int} {q0 : Nat} (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
-    {o : EventsOut L v lf} {c : Term .bool} (henc : encodeEvents L v lf senv apply now S data xs n q = .ok (o, c))
+    {o : EventsOut L v lf} {c : Term .bool} (henc : encodeEvents L v lf senv apply now S data xs n q = (o, c))
     (hc : Holds M c) :
     let reqs := (Step.reactAll a.state evs).2
     RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state evs).1.data) (o.data.denote M) ∧
@@ -159,7 +159,7 @@ theorem loop_acc {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Che
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} (hms : MachinesRel M L v.machines xs a.state.machines)
     {n q fresh : Term .int} {q0 : Nat} (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
-    {o : EventsOut L v lf} {c : Term .bool} (henc : encodeEvents L v lf senv apply now S data xs n q = .ok (o, c))
+    {o : EventsOut L v lf} {c : Term .bool} (henc : encodeEvents L v lf senv apply now S data xs n q = (o, c))
     (hc : Holds M c) :
     AccRel M L lf a o fresh q0 (.ok (Step.applyEvents a evs)) := by
   obtain ⟨r1, r2, r3, r4, r5, r6, hr⟩ := loop_apply chk hshs hshp happ hca senv a hnow hS hev hdata hms hn hq henc hc
@@ -252,7 +252,7 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
     (hq : q.denote M = .int q0) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     {D : Found L (Ty.result (.list v.event) x.rejection)} {A : Found L (side.after v.data x.payload)}
     {o : DecideOut L v lf x.rejection} {c : Term .bool}
-    (henc : encodeDecide L v lf senv x cc D A apply ctx now data xs n q = .ok (o, c)) :
+    (henc : encodeDecide L v lf senv x cc D A apply ctx now data xs n q = (o, c)) :
     (Holds M c ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
     (Holds M c → match x.decide.fn (cv, ()) with
       | .inl (events, ()) => o.ok.denote M = .bool true ∧
@@ -275,11 +275,13 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   generalize hb : dx.call (ctx, ()) = bc at henc
   obtain ⟨res, c2⟩ := bc
   have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
-  obtain ⟨⟨o1, c3⟩, h12, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize h12 : encodeEvents L v lf senv apply now _ data xs n q = oc at henc
+  obtain ⟨o1, c3⟩ := oc
   dsimp only at henc
   generalize h14 : RulesCode.apply _ _ = rc at henc
   obtain ⟨ensures, c4⟩ := rc
-  cases pure_ok.1 henc
+  cases henc
   obtain ⟨d, dn, hfd⟩ := D
   generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ res) = r at *
   generalize hrestE : Code.sorted (Ty.result (.list v.event) x.rejection) res rfl = rest

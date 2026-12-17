@@ -28,27 +28,27 @@ variable (L : Layout) {P : List (AnySite T)}
 def encodeEvents (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (now : Term .int) :
     List (Slot [L.sort v.event]) → (data : Term (L.sort v.data)) → (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) → (n q : Term .int) →
-    Except EncodeGap (EventsOut L v lf × Term .bool)
-  | [], data, xs, n, q => pure (⟨data, xs, n, [], [], q, []⟩, tt)
-  | (f, y, ()) :: S, data, xs, n, q => do
+    EventsOut L v lf × Term .bool
+  | [], data, xs, n, q => (⟨data, xs, n, [], [], q, []⟩, tt)
+  | (f, y, ()) :: S, data, xs, n, q =>
     let ev := Term.share y
-    let rc := Code.ofSorted (Ty.applyContext v.data) (← applyContextT (d := v.data) L T data now)
+    let rc := Code.ofSorted (Ty.applyContext v.data) (applyContextT L senv.applyContext data now)
     let (r', ca) := apply.call (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := Term.share (Code.sorted v.data r' senv.tys.data)
     let (outs, cm) := encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) := encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions rt now ev
-      nT qT
-    let (o, c) ← encodeEvents v lf senv apply now S (Term.share (.ite f rt data))
+    let (rnews, nR, rown, qR, cr) := encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions
+      senv.reactions rt now ev nT qT
+    let (o, c) := encodeEvents v lf senv apply now S (Term.share (.ite f rt data))
       (PerMachine.zipWith (fun a x => Term.share (.ite f a x)) (outs.map (·.table)) xs) (Term.share (.ite f nR n)) (Term.share (.ite f qR q))
-    pure (⟨o.data, o.tables, o.nextId, gatePending f (news ++ rnews) ++ o.news, gateOwns f (oS ++ rown) ++ o.owns,
+    (⟨o.data, o.tables, o.nextId, gatePending f (news ++ rnews) ++ o.news, gateOwns f (oS ++ rown) ++ o.owns,
       o.queued, (f, y, ()) :: o.events⟩, andT (.ite f (andT ca (andT cm cr)) tt) c)
 
 /-- What a step makes of its events, slot by slot from the data, tables, next id and queue before them
 (`encodeEvents`). -/
 abbrev EventsFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=
   Term .int → List (Slot [L.sort v.event]) → Term (L.sort v.data) → PerMachine (fun m => Term (L.sort m.table)) v.machines →
-    Term .int → Term .int → Except EncodeGap (EventsOut L v lf × Term .bool)
+    Term .int → Term .int → EventsOut L v lf × Term .bool
 
 /-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
 its environment's fitting condition, and its application's. -/
@@ -178,17 +178,18 @@ variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 theorem encodeEvents_events {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → {data : Term (L.sort v.data)} → {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → {n q : Term .int} →
-    {o : EventsOut L v lf} → {c : Term .bool} → encodeEvents L v lf senv apply now S data xs n q = .ok (o, c) →
+    {o : EventsOut L v lf} → {c : Term .bool} → encodeEvents L v lf senv apply now S data xs n q = (o, c) →
     o.events = S
   | [], _, _, _, _, _, _, h => by
-    simp only [encodeEvents, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    simp only [encodeEvents, Prod.mk.injEq] at h
     rw [← h.1]
   | (f, y, ()) :: S, _, _, _, _, _, _, h => by
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨⟨o', c'⟩, h8, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    rw [encodeEvents_events S h8]
+    rw [encodeEvents] at h
+    dsimp only at h
+    generalize h8 : encodeEvents L v lf senv apply now S _ _ _ _ = oc at h
+    obtain ⟨o', c'⟩ := oc
+    simp only [Prod.mk.injEq] at h
+    rw [← h.1, encodeEvents_events S h8]
 
 def eventsFit (S : Ty → Nat) : State v → List (v.event.den0 T) → Prop
   | _, [] => True
@@ -208,7 +209,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
     (s : State v) → now.denote M = .int s.now →
     {data : Term (L.sort v.data)} → RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (data.denote M) →
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → MachinesRel M L v.machines xs s.machines → {n q : Term .int} →
-    {o : EventsOut L v lf} → {c : Term .bool} → encodeEvents L v lf senv apply now S data xs n q = .ok (o, c) →
+    {o : EventsOut L v lf} → {c : Term .bool} → encodeEvents L v lf senv apply now S data xs n q = (o, c) →
     (Holds M c ↔ eventsFit L.count s evs) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
       RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll s evs).1.data) (o.data.denote M) ∧
@@ -221,7 +222,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
     cases evs with
     | cons _ _ => exact hev.elim
     | nil =>
-      simp only [encodeEvents, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+      simp only [encodeEvents, Prod.mk.injEq] at henc
       obtain ⟨rfl, rfl⟩ := henc
       refine ⟨by simp [holds_tt, eventsFit], fun hn hq _ => ?_⟩
       exact ⟨hdata, hms, by simpa [Step.reactAll] using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2],
@@ -236,8 +237,8 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
       simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
       exact h.1.1
     rw [encodeEvents] at henc
-    obtain ⟨ctxT, h0, henc⟩ := bind_ok.1 henc
     dsimp only at henc
+    generalize hctxT : applyContextT L senv.applyContext dataT now = ctxT at henc
     generalize hrcE : Code.ofSorted (L := L) (Ty.applyContext v.data) ctxT rfl = rc at henc
     generalize hecE : Code.ofSorted (L := L) v.event (Term.share yT) senv.tys.event = ec at henc
     generalize hb : apply.call (rc, ec, ()) = bc at henc
@@ -252,9 +253,14 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
       (PerMachine.map (fun {m} x => x.starts) outs) nI qI = rs at henc
     obtain ⟨news, nT, oS, qT⟩ := rs
     dsimp only at henc
-    obtain ⟨⟨rnews, nR, rown, qR, cr⟩, h7, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨o', c'⟩, h8, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    generalize h7 : encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions
+      senv.reactions _ now _ nT qT = rr at henc
+    obtain ⟨rnews, nR, rown, qR, cr⟩ := rr
+    dsimp only at henc
+    generalize h8 : encodeEvents L v lf senv apply now S _ _ _ _ = oc at henc
+    obtain ⟨o', c'⟩ := oc
+    simp only [Prod.mk.injEq] at henc
+    obtain ⟨rfl, rfl⟩ := henc
     generalize hrtE : Code.sorted v.data r' senv.tys.data = rtT at *
     have h1 : Code.ofSorted? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofSorted?_some (t := Ty.applyContext v.data)
     have h2 : Code.ofSorted? (L := L) v.event (Term.share yT) = some ec := by
@@ -284,7 +290,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
             simpa [ht] using hez
           let dat' := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.data) (Ty.up _ hcd (.inl (s.data, s.now, ()))) rc :=
-            (rel_ofSorted? h1 _).2 (actx_rel hcd v.data_isStructureFree hdata hnow h0)
+            (rel_ofSorted? h1 _).2 (hctxT ▸ actx_rel hcd v.data_isStructureFree senv.applyContext hdata hnow)
           have hec : Smt.Rel M L v.event (Ty.up _ v.event_isStructureFree ev) ec := (rel_ofSorted? h2 _).2 hevT
           have e1 : Holds M ca ↔ v.apply.appFits L.count (.inl (s.data, s.now, ()), ev, ()) :=
             v.apply.app_exact hap hca0 (by
@@ -303,7 +309,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (dat', s.now, ()), ev, ())) :=
             fun hca => (reactions_encode chk.sites hshs senv.owners senv.toStepEnv dat' s.now ev v.data_isStructureFree v.event_isStructureFree
-              (hrt hca) hnow hevT v.reactions senv.code.reactions chk.reactions (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).1
+              (hrt hca) hnow hevT v.reactions senv.code.reactions senv.reactions chk.reactions (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).1
           have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count (Step.react s ev).1 evs) :=
             fun hca hcm => by
               have hrel := (machines_encode dat' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
@@ -355,7 +361,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
             simpa [ht] using hez
           let dat' := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.data) (Ty.up _ hcd (.inl (s.data, s.now, ()))) rc :=
-            (rel_ofSorted? h1 _).2 (actx_rel hcd v.data_isStructureFree hdata hnow h0)
+            (rel_ofSorted? h1 _).2 (hctxT ▸ actx_rel hcd v.data_isStructureFree senv.applyContext hdata hnow)
           have hec : Smt.Rel M L v.event (Ty.up _ v.event_isStructureFree ev) ec := (rel_ofSorted? h2 _).2 hevT
           have hr' := happ (Ty.up _ hcd (.inl (s.data, s.now, ())), Ty.up _ v.event_isStructureFree ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
           erw [up_app2 hcd v.event_isStructureFree v.data_isStructureFree v.apply.ht] at hr'
@@ -383,7 +389,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
           have hnews1' : NewsRel M L lf v.declared news (Step.externalRequests (startedBy s dat' ev)) n0 := hnews1
           have hown1' : OwnRel M L oS (Step.queuedOf (startedBy s dat' ev)) q0 := hown1
           obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.owners senv.toStepEnv dat' s.now ev
-            v.data_isStructureFree v.event_isStructureFree hrt hnow hevT v.reactions senv.code.reactions chk.reactions
+            v.data_isStructureFree v.event_isStructureFree hrt hnow hevT v.reactions senv.code.reactions senv.reactions chk.reactions
             (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hdata' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat')
               ((Term.share (.ite f rtT.share dataT)).denote M) := by

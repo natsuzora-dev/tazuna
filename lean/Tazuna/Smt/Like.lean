@@ -44,10 +44,6 @@ theorem fwd_need {R : α → β → Prop} {r : EncodeGap} {o : Option α} {o' : 
     | some b => obtain ⟨_, ⟨⟩⟩ := h' b rfl
   | some a => obtain ⟨b, hb, hab⟩ := h a rfl; subst hb; exact ⟨b, rfl, hab⟩
 
-theorem fwd_error {R : α → β → Prop} {x : Except ε α} {y : Except ε β} {e : ε} (h : Fwd R x y) (hx : x = .error e) :
-    y = .error e := by
-  subst hx; exact h
-
 theorem fwd_ok_of {R : α → β → Prop} {x : Except ε α} {y : Except ε β} (h : Fwd R x y) {a : α} (hx : x = .ok a) :
     ∃ b, y = .ok b ∧ R a b := by
   subst hx; exact h
@@ -84,24 +80,9 @@ theorem fwd_sortedE {t : Ty} {c c' : Code L t} : Fwd (fun _ _ => True) (Code.sor
   exact fwd_need (fun _ hx => (Code.sorted?_of_some hx c').imp fun _ h => ⟨h, trivial⟩)
     fun _ hx => Code.sorted?_of_some hx c
 
-theorem fwd_adtCtor (i : Nat) (args : List Ty) (k : Nat) (fs fs' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (adtCtor L T i args k fs) (adtCtor L T i args k fs') := by
-  unfold adtCtor
-  split
-  · exact fwd_ok trivial
-  · rfl
-
-theorem fwd_ctorOf (t : Ty) (k : Nat) (fs fs' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (ctorOf L T t k fs) (ctorOf L T t k fs') := by
-  cases t <;> first | exact fwd_adtCtor _ _ _ _ _ | rfl
-
 theorem fwd_eqCode {t : Ty} {x x' y y' : Code L t} : Fwd (fun _ _ => True) (eqCode L T t x y) (eqCode L T t x' y') := by
   unfold eqCode
   exact fwd_bind_same fun _ => fwd_bind fwd_sortedE fun _ _ _ => fwd_bind fwd_sortedE fun _ _ _ => fwd_ok trivial
-
-theorem slotsOf_length (d dt n : Nat) (ss : List SmtSort) (x y : Term (.dt d)) :
-    (slotsOf d dt n ss x).length = (slotsOf d dt n ss y).length := by
-  simp [slotsOf]
 
 end
 

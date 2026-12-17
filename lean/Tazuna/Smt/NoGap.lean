@@ -37,6 +37,13 @@ theorem sound_bind {x : Except EncodeGap α} {f : α → Except EncodeGap β} (h
   | ok a => exact hf a hx
 
 /-- A definition's error is its one gap. -/
+theorem errorsOf_single {x : Except EncodeGap α} (h : Sound tb p x) :
+    ∀ r ∈ errorsOf (single x), r.isLayout = false ∧ r.within tb = true := by
+  intro r hr
+  cases x with
+  | ok _ => cases hr
+  | error r' => simp only [single, Except.mapError, errorsOf, List.mem_singleton] at hr; subst hr; exact h
+
 theorem errorsOf_defined {x : Except EncodeGap α} (h : Sound tb p x) :
     ∀ r ∈ errorsOf (Defined.of x), r.isLayout = false ∧ r.within tb = true := by
   intro r hr
@@ -371,10 +378,6 @@ theorem got_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) {x : 
 
 theorem avail_of_got {t : Ty} (h : Got tb L T t) : Avail tb L T t := ⟨h.within, fun _ => h.1⟩
 
-theorem findE_sound (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) (hf : L.Has T t → (L.find? t).isSome = true) :
-    Sound tb (fun x => L.find? t = some x ∧ Got tb L T t) (L.findE T t) :=
-  sound_mono (sound_lacks ha hf) fun _ hx => ⟨hx, got_of_find hL ha hx⟩
-
 theorem foundOf_sound (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) (hf : L.Has T t → (L.find? t).isSome = true) :
     Sound tb (fun _ => Got tb L T t) (Found.of L T t) := by
   unfold Found.of; split
@@ -406,10 +409,6 @@ theorem adtCtor_sound {i : Nat} {a : List Ty} (ha : Avail tb L T (.adt i a)) (k 
     cases hg : (lacks T (.adt i a)).isLayout with
     | false => exact ⟨hg, within_lacks ha.within⟩
     | true => have := (Layout.HasWith_adt.1 (ha (lacks_gap hg))).2; simp [h] at this
-
-theorem ctorOf_sound {i : Nat} {a : List Ty} (ha : Avail tb L T (.adt i a)) (k : Nat)
-    (fs : List (Σ s, Term s)) : Sound tb (fun _ => True) (ctorOf L T (.adt i a) k fs) :=
-  adtCtor_sound ha k fs
 
 theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avail tb L T c)
     (hf : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true) :

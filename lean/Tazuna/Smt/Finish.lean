@@ -87,22 +87,22 @@ structure FinishOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
 /-- A step's second half, from the time, the counter before it, the pending table and the first half's events: the
 cascade of own requests, the pending table, the invariants and the instance checks (`encodeFinish`). -/
 abbrev FinishFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=
-  Term .int → Term .int → Term (L.sort (pendingTable T)) → EventsOut L v lf → Except EncodeGap (Encoded (FinishOut L v lf))
+  Term .int → Term .int → Term (L.sort (pendingTable T)) → EventsOut L v lf → Encoded (FinishOut L v lf)
 
 section
 variable (L : Layout) {P : List (AnySite T)}
 
 def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (inv : RulesCode L v.data)
-    (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable T))) (o : EventsOut L v lf) : Except EncodeGap (Encoded (FinishOut L v lf)) := do
-  let ⟨so, cs⟩ ← encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns
+    (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable T))) (o : EventsOut L v lf) : Encoded (FinishOut L v lf) :=
+  let ⟨so, cs⟩ := encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) := encodePending L senv.toStepEnv pending (o.news ++ so.terms.done.news)
   let (rules, ci) := encodeInvariants L senv.tys.data inv so.terms.done.data
   let (checks, ck) := encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
   let cf := instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data
   let cb := boundsT L so.terms.done.data so.terms.done.tables
-  pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
+  ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩
 
 end
@@ -176,7 +176,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') (hrJ : J r)
     {fo : FinishOut L v lf} {c : Term .bool}
-    (henc : encodeFinish L P live v lf senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
+    (henc : encodeFinish L P live v lf senv apply inv now fresh pending o = ⟨fo, c⟩)
     (hcx : SitesFit L P v) :
     (Holds M c ↔ finishFits L.count L.written r) ∧
     (Holds M c → Finished M L lf fo s0 a (Step.finish s0 r)) := by
@@ -184,7 +184,9 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
   have hra := Except.ok.inj (hr1 ps1 hps1)
-  obtain ⟨⟨so, cs⟩, hset, henc⟩ := bind_ok.1 henc
+  unfold encodeFinish at henc
+  generalize hset : encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns _ = sc at henc
+  obtain ⟨so, cs⟩ := sc
   dsimp only at henc
   generalize hpe : encodePending L senv.toStepEnv pending (o.news ++ so.terms.done.news) = rp at henc
   obtain ⟨pT, cp⟩ := rp
@@ -195,7 +197,7 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   obtain ⟨checks, ck⟩ := rk
   dsimp only at henc
   generalize hcf : instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data = cf at henc
-  cases pure_ok.1 henc
+  cases henc
   refine ⟨?_, fun hc => ?_⟩
   · revert hra
     generalize hA : ({ state := { a.state with data := dat1, machines := ms1, fresh := fr1,

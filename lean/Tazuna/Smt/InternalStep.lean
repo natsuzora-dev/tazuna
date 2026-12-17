@@ -27,17 +27,17 @@ def encodeOwnCommand (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (d : SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)) (σ : Codes L Γ)
     (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data)
-    (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v lf x.rejection × Term .bool) := do
+    (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : OwnCommandOut L v lf x.rejection × Term .bool :=
   let (a, c1) := encodeOwnAdmit L (senv.tys.ownCommands x hx) cc.validates payload
   let cx := encodeOwnContext L (senv.ownCommandContexts x hx) data now fresh payload
-  let (dc, cd) ← encodeDecide L v lf senv x cc (senv.ownCommandResults x hx) (senv.ownAfters x hx) apply cx now data xs n q
+  let (dc, cd) := encodeDecide L v lf senv x cc (senv.ownCommandResults x hx) (senv.ownAfters x hx) apply cx now data xs n q
   let okNil : Term (.dt R.d) := .ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]
   let err : Term (.dt R.d) := .ctor R.d 1 [⟨_, dc.rejection⟩]
   let ac := Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term (Term.share (.ite dc.ok okNil err)))
   let (evs, c5, c6) := encodeOnResponse L senv.events d σ ac
-  let (o2, c7) ← encodeEvents L v lf senv apply now evs dc.after.data dc.after.tables dc.after.nextId
+  let (o2, c7) := encodeEvents L v lf senv apply now evs dc.after.data dc.after.tables dc.after.nextId
     dc.after.queued
-  pure (⟨a, dc, o2⟩,
+  (⟨a, dc, o2⟩,
     a.gate c1 (andT cd (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))))
 
 
@@ -45,12 +45,12 @@ def encodeOwnQuery (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P 
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) (qc : QueryCode L x) {Γ : List Ty}
     (d : SiteDef T L Γ [x.result] (.list v.event))
     (σ : Codes L Γ) (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data)
-    (data : Term (L.sort v.data)) (now : Term .int) (n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v lf × Term .bool) := do
+    (data : Term (L.sort v.data)) (now : Term .int) (n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : OwnQueryOut L v lf × Term .bool :=
   let (a, c1) := encodeOwnAdmit L (senv.tys.ownQueries x hx).1 qc.validates payload
   let (out, c2) := qc.resolve.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now payload, ())
   let (evs, c3, c4) := encodeOnResponse L senv.events d σ out
-  let (o, c5) ← encodeEvents L v lf senv apply now evs data xs n q
-  pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
+  let (o, c5) := encodeEvents L v lf senv apply now evs data xs n q
+  (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
 
 end
 
@@ -117,7 +117,7 @@ theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (
     {o : OwnCommandOut L v lf x.rejection} {cond : Term .bool}
     {hx : x ∈ v.ownCommands}
     {N : Found L Ty.nil} {R : Found L (Ty.result Ty.nil x.rejection)}
-    (henc : encodeOwnCommand L v lf senv x hx cc N R d σ apply data now fresh n q si xs = .ok (o, cond)) :
+    (henc : encodeOwnCommand L v lf senv x hx cc N R d σ apply data now fresh n q si xs = (o, cond)) :
     let ctx := Step.ownCtx a.state a.state.data payload
     let r := Step.runCommand a x payload (site.fn env)
     o.callerOk.denote M = .bool true ∧
@@ -138,14 +138,18 @@ theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (
   unfold encodeOwnCommand at henc
   generalize h1 : encodeOwnAdmit _ _ _ _ = ad at henc
   obtain ⟨adm, c1⟩ := ad
-  obtain ⟨⟨dc, cd⟩, h2, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize h2 : encodeDecide L v lf senv x cc (senv.ownCommandResults x hx) (senv.ownAfters x hx) apply _ now data xs n q = dd at henc
+  obtain ⟨dc, cd⟩ := dd
   dsimp only at henc
   generalize hacE : Code.ofSorted (L := L) (Ty.result Ty.nil x.rejection)
     (R.term (Term.share (.ite dc.ok (.ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]) (.ctor R.d 1 [⟨_, dc.rejection⟩])))) rfl = ac at henc
   generalize h20 : encodeOnResponse L senv.events d σ ac = E at henc
   obtain ⟨evS, c5, c6⟩ := E
-  obtain ⟨⟨o2, c7⟩, h23, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  dsimp only at henc
+  generalize h23 : encodeEvents L v lf senv apply now evS _ _ _ _ = oc at henc
+  obtain ⟨o2, c7⟩ := oc
+  cases henc
   have h16 := N.ctorOf (T := T) 0 []
   have h17 := R.ctorOf (T := T) 0 [⟨_, .ctor N.d 0 []⟩]
   have h18 := R.ctorOf (T := T) 1 [⟨_, dc.rejection⟩]
@@ -355,7 +359,7 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
     (hsi : RelV (T := T) L x.payload (Ty.up _ x.structureFree.payload payload) (si.denote M))
     {o : OwnQueryOut L v lf} {cond : Term .bool}
     {hx : x ∈ v.ownQueries}
-    (henc : encodeOwnQuery L v lf senv x hx qc d σ apply data now n q si xs = .ok (o, cond)) :
+    (henc : encodeOwnQuery L v lf senv x hx qc d σ apply data now n q si xs = (o, cond)) :
     let ctx := Step.ownQueryContext a.state a.state.data payload
     let r := Step.runQuery a x payload (site.fn env)
     o.callerOk.denote M = .bool true ∧
@@ -381,8 +385,10 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   dsimp only at henc
   generalize h9 : encodeOnResponse L senv.events d σ out = E at henc
   obtain ⟨evS, c3, c4⟩ := E
-  obtain ⟨⟨o1, c5⟩, h13, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  dsimp only at henc
+  generalize h13 : encodeEvents L v lf senv apply now evS data xs n q = oc at henc
+  obtain ⟨o1, c5⟩ := oc
+  cases henc
   obtain ⟨hok0, hbr⟩ := ownAdmit_rel x.structureFree.payload _ hqc'.validates payload hsi h1
   have hok : adm.callerOk.denote M = .bool true := by rw [hok0]; rfl
   have hcx := ownQueryContext_rel v.data_isStructureFree x.structureFree.payload x.structureFree.context a.state payload

@@ -254,6 +254,20 @@ def initGap (L : Layout) (v : ServiceV T) : EncodeGap :=
   if (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome then .layout (.type v.data)
   else .unencodable (.slots v.data)
 
+/-- What a service's reactions read of the layout: their context's datatype, the request list each returns, and the
+empty tuple a request slot's tail is. -/
+structure ReactionsEnv (L : Layout) (T : TypeTable) (d e : Ty) where
+  context : Found L (Ty.reactionContext d)
+  requests : FoundColl L T (.list (.dsl .request [e])) [.dsl .request [e]]
+  unit : Found L (.tuple [])
+
+/-- The reactions' layout parts, checked only for a service with reactions, the only one that reads them. -/
+def ReactionsEnv.of (L : Layout) (T : TypeTable) (d e : Ty) {α : Type} :
+    (xs : List α) → Except (List EncodeGap) (xs ≠ [] → ReactionsEnv L T d e)
+  | [] => .ok fun h => absurd rfl h
+  | _ :: _ => (fun ((c, r), u) _ => ⟨c, r, u⟩) <$> both (both (single (Found.of L T (Ty.reactionContext d)))
+      (single (FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]))) (single (Found.of L T (.tuple [])))
+
 structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L lf where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -277,10 +291,12 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
   code : HandlerCodes L v tys
   inputs : InputsCoded L lf
   init : Defined (need (initGap L v) (initState L lf))
+  applyContext : Found L (Ty.applyContext v.data)
+  reactions : v.reactions ≠ [] → ReactionsEnv L T v.data v.event
 
 /-- The service's environment: its layout's parts, each of its handlers defined, its input types coded, and its
 initial state. Its errors are the layout's first gap, or every handler's gap in the order the service lists them, then
-each input type's and the initial state's: check prints them. -/
+each input type's and the initial state's, then the apply and reaction contexts': check prints them. -/
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except (List EncodeGap) (ServiceEnv L P v lf) := do
   let s ← single (StepEnv.of L lf)
@@ -299,12 +315,14 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
   let ow ← single (Owners.of L v.event v.declared)
   match hd : L.datatypes? lf.table with
   | some dts => do
-    let ((((hc, ms), oes), rds), ic, s0) ← both (both (both (both (HandlerCodes.of L v tys)
+    let (((((hc, ms), oes), rds), ic, s0), ac, rx) ← both (both (both (both (both (HandlerCodes.of L v tys)
       (machineEnvs L tys.data tys.event v.machines tys.keys))
       (PerItem.ofMemAll fun key _ => OwnEntry.of L P v tys key))
       (PerItem.ofMemAll fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h))))
-      (both (InputsCoded.check L lf) (Defined.of (need (initGap L v) (initState L lf))))
-    pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0⟩
+      (both (InputsCoded.check L lf) (Defined.of (need (initGap L v) (initState L lf)))))
+      (both (single (Found.of L T (Ty.applyContext v.data))) (ReactionsEnv.of L T v.data v.event v.reactions))
+    pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0, ac,
+      rx⟩
   | none => .error [.layout (.type v.data)]
 
 def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)

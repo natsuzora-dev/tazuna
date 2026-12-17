@@ -135,7 +135,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 def encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts v) (k : Nat) (sh : PendingShape T v.event)
     (hm : sh ∈ lf.shapes) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (rd : ResponseDefs L sh)
     (senv : ServiceEnv L P v lf) (events : EventsFn L v lf) (finish : FinishFn L v lf) (j : Fin senv.nT) (S : SymState L v) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
-    Except EncodeGap (Encoded (ResponseOut L v lf)) := do
+    Encoded (ResponseOut L v lf) :=
   let PE : Found L (pendingEntry T) := ⟨senv.dP, senv.nP, senv.hPE⟩
   let de := PE.d
   let PS := slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] S.pending
@@ -148,15 +148,15 @@ def encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts
   let ed := rd.ensures.1
   let (evs, c1, c2) := encodeOnResponse L senv.events da σa vc
   let (holds, c3) := ensuresTerm L sh hsh.1 ed (senv.ensuresΓs sh hm) de k entry vc
-  let (o, c4) ← events S.now evs S.data S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← finish S.now S.fresh (slotsTerm (L.dtOf (pendingTable T)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
-  pure ⟨⟨hit, holds, fo⟩,
+  let (o, c4) := events S.now evs S.data S.machines S.nextId (.int 0)
+  let ⟨fo, cf⟩ := finish S.now S.fresh (slotsTerm (L.dtOf (pendingTable T)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
+  ⟨⟨hit, holds, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite holds (andT c4 cf) tt)))) tt⟩
 
 def encodeResponse {v : ServiceV T} (P : List (AnySite T)) (live : Option (List SiteId)) (lf : LayoutFacts v) (k : Nat) (sh : PendingShape T v.event)
     (hm : sh ∈ lf.shapes) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (rd : ResponseDefs L sh)
     (senv : ServiceEnv L P v lf) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v) (to : Term .int) (value : Term (L.sort (responseTy sh.result sh.rejection))) :
-    Except EncodeGap (Encoded (ResponseOut L v lf)) :=
+    Encoded (ResponseOut L v lf) :=
   encodeResponseWith L P lf k sh hm hsh rd senv (encodeEvents L v lf senv fin.apply)
     (encodeFinish L P live v lf senv fin.apply fin.invariants) j S to value
 
@@ -205,7 +205,7 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
       J (Step.applyEvents { state := s.filterPending (·.id != to) } ((sh.onResponse.fn env).fn (value, ()))))
     {hm : sh ∈ lf.shapes} {hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true}
     {rd : ResponseDefs L sh} (henc : encodeResponse L P live lf k sh hm hsh rd senv j fin S toT valT =
-      .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
+      ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let r := step v s (.response to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
       ∀ p, s.pending.find? (·.id == to) = some p → responseFits L.count L.written s p to ⟨_, value⟩)) ∧
@@ -239,9 +239,16 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   obtain ⟨evS, c1, c2⟩ := E7
   generalize h9 : ensuresTerm L sh hsh.1 ed _ de k _ vc = E9 at henc
   obtain ⟨holds, c3⟩ := E9
-  obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨fo, cf⟩, h12', henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  dsimp only at henc
+  generalize h12 : encodeEvents L v lf senv apply _ evS _ _ _ _ = er at henc
+  obtain ⟨oe, c4⟩ := er
+  dsimp only at henc
+  generalize h12' : encodeFinish L P live v lf senv apply inv S.now S.fresh (slotsTerm (L.dtOf (pendingTable T)) dt
+    (filterSlots (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] S.pending)
+      (keepQs .eq toT (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]
+        S.pending)))) oe = fr at henc
+  obtain ⟨fo, cf⟩ := fr
+  cases henc
   refine holds_ite_split fun hhit => ?_
   have v.event_isStructureFree : v.event.isStructureFree T = true := by
     have := sh.onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2

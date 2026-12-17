@@ -44,26 +44,17 @@ def kindGapsWith (parts : StepParts L v lf) (inp : SymInput L v lf senv.nT) :
 def kindGaps (inp : SymInput L v lf senv.nT) : List (GapAt L v lf senv.nT × EncodeGap) :=
   kindGapsWith L P v senv coded (stepParts L P v senv) inp
 
-/-- The service's second half at stand-in terms: whether it has terms does not depend on them
-(`finishLike_encodeFinish`). -/
-def finishRep : Except EncodeGap (Encoded (FinishOut L v lf)) := do
+/-- The service's second half at stand-in terms. -/
+def finishRep : Encoded (FinishOut L v lf) :=
   let fin := senv.code.service.1
   let S : SymState L v := SymState.vars (L := L) 0
   (stepParts L P v senv).finish none fin S.now S.fresh S.pending ⟨S.data, S.machines, S.nextId, [], [], .int 0, []⟩
 
-/-- The service's events at stand-in terms, one event: whether they have terms depends neither on the terms nor on how
-many events there are, once there is one (`encodeEvents_ok_one`). -/
-def eventsRep : Except EncodeGap (EventsOut L v lf × Term .bool) := do
-  let fin := senv.code.service.1
-  let S : SymState L v := SymState.vars (L := L) 0
-  (stepParts L P v senv).events fin S.now [(tt, .var 0, ())] S.data S.machines S.nextId (.int 0)
-
-/-- Parts that return `events` for any non-empty events (`encodeEvents_ok_one`), and `rep` with one event for its events
-as the second half, so that a deadline's questions read their codes on one event (`fwd_deadlineQuestions`). -/
-def stepStub (events : Except EncodeGap (EventsOut L v lf × Term .bool))
-    (rep : Except EncodeGap (Encoded (FinishOut L v lf))) : StepParts L v lf :=
-  ⟨fun _ _ S data xs n q => if S.isEmpty then pure (⟨data, xs, n, [], [], q, []⟩, tt) else events,
-    fun _ _ _ _ _ _ => rep.map fun r => ⟨{ r.out with events := [(tt, .var 0, ())] }, r.cond⟩⟩
+/-- Parts that return no events, and `rep` with one event for its events as the second half, so that a deadline's
+questions read their codes on one event (`fwd_deadlineQuestions`). -/
+def stepStub (rep : Encoded (FinishOut L v lf)) : StepParts L v lf :=
+  ⟨fun _ _ _ data xs n q => (⟨data, xs, n, [], [], q, []⟩, tt),
+    fun _ _ _ _ _ _ => ⟨{ rep.out with events := [(tt, .var 0, ())] }, rep.cond⟩⟩
 
 def runGaps : List (GapAt L v lf senv.nT × EncodeGap) :=
   match unrollBase L P v senv (List.replicate steps none) with
@@ -97,7 +88,7 @@ def kindGapsFast (stub : StepParts L v lf) (inp : SymInput L v lf senv.nT) : Lis
 /-- `gaps`, each input kind's step from its stand-in (`kindGapsFast`), and without search's run where `runFree` shows
 its gaps repeat the steps' (`gapsFast_covers`). -/
 def gapsFast : List (GapAt L v lf senv.nT × EncodeGap) :=
-  let stub := stepStub L v (eventsRep L P v senv) (finishRep L P v senv)
+  let stub := stepStub L v (finishRep L P v senv)
   (stepInputs (L := L) v lf senv.nT (stateWidth v)).flatMap (kindGapsFast L P v senv coded stub) ++
     if runFree L P v senv then [] else runGaps L P v senv steps
 
@@ -180,7 +171,7 @@ theorem StepOut.finish?_isSome {k : StepKind} (o o' : StepOut L v lf k) :
 
 /-- What every second half of `parts` returns holds of the second half a step's out holds. -/
 theorem encodeStepWith_finish {parts : StepParts L v lf} {Q : FinishOut L v lf → Prop}
-    (hQ : ∀ live fin now fresh pending o r, parts.finish live fin now fresh pending o = .ok r → Q r.out)
+    (hQ : ∀ live fin now fresh pending o, Q (parts.finish live fin now fresh pending o).out)
     {S : SymState L v} {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
     (h : encodeStepWith L P v senv parts S inp = .ok t) : ∀ fo, t.out.finish? = some fo → Q fo := by
   unfold encodeStepWith at h
@@ -192,49 +183,16 @@ theorem encodeStepWith_finish {parts : StepParts L v lf} {Q : FinishOut L v lf �
     cases hfo
     unfold encodeCommandWith at ho
     obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
     cases pure_ok.1 ho
-    exact hQ _ _ _ _ _ _ _ hr
+    exact hQ _ _ _ _ _ _
   | query i caller payload =>
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     cases hfo
-  | response k j to value =>
-    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
+  | response | event | clock | timer =>
     cases pure_ok.1 h
     cases hfo
-    unfold encodeResponseWith at ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
-    cases pure_ok.1 ho
-    exact hQ _ _ _ _ _ _ _ hr
-  | event i value =>
-    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    cases hfo
-    unfold encodeEventWith at ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
-    cases pure_ok.1 ho
-    exact hQ _ _ _ _ _ _ _ hr
-  | clock advance =>
-    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    cases hfo
-    unfold encodeClockWith at ho
-    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
-    cases pure_ok.1 ho
-    exact hQ _ _ _ _ _ _ _ hr
-  | timer j key =>
-    obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    cases hfo
-    unfold encodeClockWith at ho
-    obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
-    cases pure_ok.1 ho
-    exact hQ _ _ _ _ _ _ _ hr
+    exact hQ _ _ _ _ _ _
 
 theorem stepAskWith_t {parts : StepParts L v lf} {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (h : stepAskWith L P v senv parts coded inp = .ok a) :
@@ -245,8 +203,7 @@ theorem stepAskWith_t {parts : StepParts L v lf} {inp : SymInput L v lf senv.nT}
   cases pure_ok.1 h
   exact ht
 
-theorem stepAskWith_fwd {parts parts' : StepParts L v lf} (hpl : PartsLike parts parts')
-    (inp : SymInput L v lf senv.nT) :
+theorem stepAskWith_fwd (parts parts' : StepParts L v lf) (inp : SymInput L v lf senv.nT) :
     Fwd (fun _ _ => True) (stepAskWith L P v senv parts coded inp) (stepAskWith L P v senv parts' coded inp) := by
   unfold stepAskWith
   have hx : Fwd (fun (t t' : EncodedStep L v lf inp.stepKind) => t.service = t'.service)
@@ -254,11 +211,11 @@ theorem stepAskWith_fwd {parts parts' : StepParts L v lf} (hpl : PartsLike parts
       (encodeStepWith L P v senv parts' (SymState.vars 0) inp) := by
     cases h1 : encodeStepWith L P v senv parts (SymState.vars 0) inp with
     | error =>
-      have h := encodeStepWith_like P senv hpl (S := SymState.vars 0) (S' := SymState.vars 0) (SymInput.same_refl inp)
+      have h := encodeStepWith_like P senv parts parts' (S := SymState.vars 0) (S' := SymState.vars 0) (SymInput.same_refl inp)
       rw [h1] at h
       exact h
     | ok t =>
-      obtain ⟨t', h2, -⟩ := fwd_ok_of (encodeStepWith_like P senv hpl (SymInput.same_refl inp)) h1
+      obtain ⟨t', h2, -⟩ := fwd_ok_of (encodeStepWith_like P senv parts parts' (SymInput.same_refl inp)) h1
       exact ⟨t', h2, Except.ok.inj ((encodeStepWith_service h1).symm.trans (encodeStepWith_service h2))⟩
   refine fwd_bind hx fun t t' hs => ?_
   rw [hs]
@@ -418,103 +375,20 @@ theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.even
     obtain ⟨p', hp', -⟩ := fwd_ok_of (fwd_deadlineQuestions deadline dc inp he he') hp
     exact ⟨p', hp'⟩
 
-/-- The events of one slot with the gap `e` have it with more slots after the first. -/
-theorem encodeEvents_cons_error {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (now : Term .int) (s : Slot [L.sort v.event])
-    (S : List (Slot [L.sort v.event])) (data : Term (L.sort v.data))
-    (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) {e : EncodeGap}
-    (h : encodeEvents L v lf senv apply now [s] data xs n q = .error e) :
-    encodeEvents L v lf senv apply now (s :: S) data xs n q = .error e := by
-  obtain ⟨f, y, ⟨⟩⟩ := s
-  simp only [encodeEvents, bind, Except.bind, pure, Except.pure] at h ⊢
-  repeat' split at h
-  all_goals simp_all
-
-theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (now now' : Term .int)
-    (s s' : Slot [L.sort v.event]) (S : List (Slot [L.sort v.event]))
-    (hS : ∀ data xs n q, ∃ r, encodeEvents L v lf senv apply now' S data xs n q = .ok r)
-    (data data' : Term (L.sort v.data)) (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines)
-    (n n' q q' : Term .int) :
-    Fwd (fun _ _ => True) (encodeEvents L v lf senv apply now [s] data xs n q)
-      (encodeEvents L v lf senv apply now' (s' :: S) data' xs' n' q') := by
-  obtain ⟨f, y, ⟨⟩⟩ := s
-  obtain ⟨f', y', ⟨⟩⟩ := s'
-  simp only [encodeEvents, applyContextT]
-  refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_
-  refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
-  obtain ⟨r, hr⟩ := hS _ _ _ _
-  rw [hr]
-  exact fwd_ok trivial
-
-/-- The events of a step have terms for any events, as many as they are, wherever they have them for one. -/
-theorem encodeEvents_ok_one {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {now : Term .int}
-    {x : Slot [L.sort v.event]} {data : Term (L.sort v.data)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
-    {n q : Term .int} (h : ∃ r, encodeEvents L v lf senv apply now [x] data xs n q = .ok r) (now' : Term .int) :
-    (S : List (Slot [L.sort v.event])) → ∀ data' xs' n' q', ∃ r, encodeEvents L v lf senv apply now' S data' xs' n' q' = .ok r
-  | [], _, _, _, _ => ⟨_, rfl⟩
-  | s :: S, data', xs', n', q' => by
-    obtain ⟨r, hr⟩ := h
-    obtain ⟨r', hr', -⟩ := fwd_ok_of (fwd_encodeEvents_cons lf senv now now' x s S
-      (encodeEvents_ok_one lf senv ⟨r, hr⟩ now' S) data data' xs xs' n n' q q') hr
-    exact ⟨r', hr'⟩
-
-theorem stepStub_like : PartsLike (stepStub L v (eventsRep L P v senv) (finishRep L P v senv)) (stepParts L P v senv) := by
-  intro _ _ fin hfin
-  have hs : senv.code.service.1 = fin := Except.ok.inj (senv.code.service.2.symm.trans hfin)
-  refine ⟨fun now now' S S' hl data data' xs xs' n n' q q' => ?_, ?_⟩
-  · simp only [stepStub]
-    cases S with
-    | nil =>
-      cases S' with
-      | nil => exact fwd_ok trivial
-      | cons => simp at hl
-    | cons s S =>
-      simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false]
-      cases he : eventsRep L P v senv with
-      | error =>
-        simp only [eventsRep, hs] at he
-        cases S' with
-        | nil => simp at hl
-        | cons s' S' =>
-          exact encodeEvents_cons_error _ _ _ _ _ _ _ _ _ _
-            (fwd_error (fwd_encodeEvents lf senv _ now' [(tt, .var 0, ())] [s'] rfl _ data' _ xs' _ n' _ q')
-              he)
-      | ok r =>
-        simp only [eventsRep, hs] at he
-        obtain ⟨r', hr'⟩ := encodeEvents_ok_one lf senv ⟨_, he⟩ now' S' data' xs' n' q'
-        exact ⟨r', hr', trivial⟩
-  intro live live' now now' fresh fresh' pending pending' o o'
-  simp only [stepStub]
-  cases hr : finishRep L P v senv with
-  | error =>
-    simp only [finishRep, hs] at hr
-    exact fwd_error (finishLike_encodeFinish P none live' _ senv _ _ _ _ _ _ _ _) hr
-  | ok r =>
-    simp only [finishRep, hs] at hr
-    obtain ⟨b, hb, -⟩ := fwd_ok_of (finishLike_encodeFinish P none live' _ senv _ _ _ _ _ _ _ _) hr
-    exact ⟨b, hb, trivial⟩
-
-theorem stepStub_events (events : Except EncodeGap (EventsOut L v lf × Term .bool))
-    (rep : Except EncodeGap (Encoded (FinishOut L v lf))) :
-    ∀ live fin now fresh pending o r, (stepStub L v events rep).finish live fin now fresh pending o = .ok r →
-      r.out.events ≠ [] := by
-  intro _ _ _ _ _ _ r h
-  simp only [stepStub] at h
-  cases rep with
-  | error => cases h
-  | ok r0 => cases h; simp
+theorem stepStub_events (rep : Encoded (FinishOut L v lf)) :
+    ∀ live fin now fresh pending o, ((stepStub L v rep).finish live fin now fresh pending o).out.events ≠ [] := by
+  intro _ _ _ _ _ _
+  simp [stepStub]
 
 theorem kindGapsWith_stub {inp : SymInput L v lf senv.nT}
-    (h : kindGapsWith L P v senv coded (stepStub L v (eventsRep L P v senv) (finishRep L P v senv)) inp = []) :
+    (h : kindGapsWith L P v senv coded (stepStub L v (finishRep L P v senv)) inp = []) :
     kindGaps L P v senv coded inp = [] := by
   unfold kindGapsWith at h
   split at h
   · cases h
   · rename_i a' ha'
-    obtain ⟨a, ha, -⟩ := fwd_ok_of (stepAskWith_fwd stepStub_like inp) ha'
-    have hev := encodeStepWith_finish (Q := fun fo => fo.events ≠ []) (stepStub_events _ _) (stepAskWith_t ha')
+    obtain ⟨a, ha, -⟩ := fwd_ok_of (stepAskWith_fwd _ (stepParts L P v senv) inp) ha'
+    have hev := encodeStepWith_finish (Q := fun fo => fo.events ≠ []) (stepStub_events _) (stepAskWith_t ha')
     unfold kindGaps kindGapsWith
     rw [ha]
     simp only
@@ -531,9 +405,9 @@ theorem kindGapsWith_stub {inp : SymInput L v lf senv.nT}
     · rfl
 
 theorem kindGapsFast_eq (inp : SymInput L v lf senv.nT) :
-    kindGapsFast L P v senv coded (stepStub L v (eventsRep L P v senv) (finishRep L P v senv)) inp =
+    kindGapsFast L P v senv coded (stepStub L v (finishRep L P v senv)) inp =
       kindGaps L P v senv coded inp := by
-  have hpl := stepAskWith_fwd (coded := coded) (stepStub_like (P := P) (senv := senv)) inp
+  have hpl := stepAskWith_fwd (coded := coded) (stepStub L v (finishRep L P v senv)) (stepParts L P v senv) inp
   unfold kindGapsFast
   split
   · rename_i h
@@ -672,7 +546,7 @@ out under `runFree` (`runGaps_repeat`). -/
 theorem gapsFast_covers : ∃ rest, gaps L P v senv coded steps = gapsFast L P v senv coded steps ++ rest ∧
     ∀ x ∈ rest, ∃ y ∈ gapsFast L P v senv coded steps, y.2 = x.2 := by
   have hk : (stepInputs (L := L) v lf senv.nT (stateWidth v)).flatMap
-      (kindGapsFast L P v senv coded (stepStub L v (eventsRep L P v senv) (finishRep L P v senv))) =
+      (kindGapsFast L P v senv coded (stepStub L v (finishRep L P v senv))) =
       (stepInputs (L := L) v lf senv.nT (stateWidth v)).flatMap (kindGaps L P v senv coded) :=
     congrArg (fun g => List.flatMap g _) (funext kindGapsFast_eq)
   unfold gapsFast gaps

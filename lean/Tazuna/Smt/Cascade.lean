@@ -23,18 +23,18 @@ variable (L : Layout) {P : List (AnySite T)}
 
 def encodeSettle (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
     (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) :
-    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → Except EncodeGap (Encoded (SettleOut L v lf))
+    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → Encoded (SettleOut L v lf)
   | 0, k, S, t =>
-    pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
+    ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
       tt⟩
-  | f + 1, k, S, t => do
+  | f + 1, k, S, t =>
     let qa := queueAt dflt S k
     let act := Term.share (.and (.not t.fault) qa.1)
-    let ⟨o, c⟩ ← encodeOwnStep L P live v lf senv senv.requests apply t.done.data now t.fresh t.done.nextId t.done.queued qa.2
+    let ⟨o, c⟩ := encodeOwnStep L P live v lf senv senv.requests apply t.done.data now t.fresh t.done.nextId t.done.queued qa.2
       t.done.tables
     let t1 := pickTerms act o.terms ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩
-    let ⟨rest, c'⟩ ← encodeSettle P live v lf senv apply dflt now f (k + 1) (S ++ t1.done.owns) t1
-    pure ⟨⟨(act, o) :: rest.steps, rest.over,
+    let ⟨rest, c'⟩ := encodeSettle P live v lf senv apply dflt now f (k + 1) (S ++ t1.done.owns) t1
+    ⟨⟨(act, o) :: rest.steps, rest.over,
         { rest.terms with done := { rest.terms.done with news := t1.done.news ++ rest.terms.done.news,
                                                          owns := t1.done.owns ++ rest.terms.done.owns,
                                                          events := t1.done.events ++ rest.terms.done.events } }⟩,
@@ -60,16 +60,20 @@ theorem settle_fault_skip {lf : LayoutFacts v} {act : Term .bool} {o : OwnStepOu
 theorem settle_fault_stays {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → t.fault.denote M = .bool true →
-    {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
   | 0, _, _, _, htf, _, _, henc => by
-    simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
+    simp only [encodeSettle, Encoded.mk.injEq] at henc
     obtain ⟨rfl, -⟩ := henc
     exact htf
   | f + 1, k, S, t, htf, _, _, henc => by
-    obtain ⟨⟨o1, c1⟩, -, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    rw [encodeSettle] at henc
+    generalize h1 : encodeOwnStep L P live v lf senv senv.requests apply _ now _ _ _ _ _ = r1 at henc
+    obtain ⟨o1, c1⟩ := r1
+    dsimp only at henc
+    generalize h2 : encodeSettle L P live v lf senv apply dflt now f (k + 1) _ _ = r2 at henc
+    obtain ⟨rest, c2⟩ := r2
+    cases henc
     have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
       simp [Term.denote, htf, toBool_bool]
     generalize Term.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
@@ -88,16 +92,20 @@ def settleFits [Runnable v] (S : Ty → Nat) : Nat → Nat → Step.Acc v → Pr
 theorem settle_cond_fault {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → t.fault.denote M = .bool true →
-    {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = ⟨o, c⟩ →
     Holds M c
   | 0, _, _, _, _, _, _, henc => by
-    simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
+    simp only [encodeSettle, Encoded.mk.injEq] at henc
     obtain ⟨-, rfl⟩ := henc
     exact holds_tt
   | f + 1, k, S, t, htf, _, _, henc => by
-    obtain ⟨⟨o1, c1⟩, -, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    rw [encodeSettle] at henc
+    generalize h1 : encodeOwnStep L P live v lf senv senv.requests apply _ now _ _ _ _ _ = r1 at henc
+    obtain ⟨o1, c1⟩ := r1
+    dsimp only at henc
+    generalize h2 : encodeSettle L P live v lf senv apply dflt now f (k + 1) _ _ = r2 at henc
+    obtain ⟨rest, c2⟩ := r2
+    cases henc
     have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
       simp [Term.denote, htf, toBool_bool]
     generalize Term.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
@@ -119,7 +127,7 @@ theorem settle_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
     MachinesRel M L v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
     t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
-    {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v lf} → {c : Term .bool} → encodeSettle L P live v lf senv apply dflt now fuel k S t = ⟨o, c⟩ →
     (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
     (Holds M c ↔ settleFits L.count fuel k a) ∧
     (Holds M c → o.faultT.denote M = .bool (o.fault? M).isSome ∧
@@ -127,7 +135,7 @@ theorem settle_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       | some f => Step.settleFrom fuel k a = .error f
       | none => AccRel M L lf a o.terms.done o.terms.fresh a.own.length (Step.settleFrom fuel k a))
   | 0, k, S, t, a, _, _, _, hS, _, htf, hdata, hms, hfr, hn, hq, o, c, henc, _ => by
-    simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
+    simp only [encodeSettle, Encoded.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     refine ⟨iff_of_true holds_tt trivial, fun _ => ?_⟩
     have hk := queueAt_rel dflt hS (k := k) k (by simp)
@@ -149,9 +157,13 @@ theorem settle_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       | nil => simp
       | cons => exact hps.elim
   | f + 1, k, S, t, a, hinv, hqok, hJ, hS, hnow, htf, hdata, hms, hfr, hn, hq, o, c, henc, hcx => by
-    obtain ⟨⟨o1, c1⟩, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    rw [encodeSettle] at henc
+    generalize h1 : encodeOwnStep L P live v lf senv senv.requests apply _ now _ _ _ _ _ = r1 at henc
+    obtain ⟨o1, c1⟩ := r1
+    dsimp only at henc
+    generalize h2 : encodeSettle L P live v lf senv apply dflt now f (k + 1) _ _ = r2 at henc
+    obtain ⟨rest, c2⟩ := r2
+    cases henc
     have hcx1 := hcx (Nat.succ_ne_zero f)
     have hcx2 : f ≠ 0 → _ := fun _ => hcx1
     have hk := queueAt_rel dflt hS (k := k) k (by simp)

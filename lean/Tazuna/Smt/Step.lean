@@ -67,18 +67,18 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
       (senv.tys.queries q (List.get_mem _ i)) qe.1 S caller payload
     pure ⟨.query o, c, qe.2, tt, fin⟩
   | .response k j to value => do
-    let ⟨o, c⟩ ← encodeResponseWith L P lf k lf.shapes[k] (List.getElem_mem _)
+    let ⟨o, c⟩ := encodeResponseWith L P lf k lf.shapes[k] (List.getElem_mem _)
       (senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) (senv.responses.get k) senv (parts.events fin) (parts.finish live fin) j S to value
     pure ⟨.response o, c, fin.fits, sitesT L P v senv, fin⟩
   | .event i value => do
     let w := (senv.code.wraps.get i).2.1
-    let ⟨o, c⟩ ← encodeEventWith L P v lf senv (parts.events fin) (parts.finish live fin) w S value
+    let ⟨o, c⟩ := encodeEventWith L P v lf senv (parts.events fin) (parts.finish live fin) w S value
     pure ⟨.event o, c, andT w.fits fin.fits, sitesT L P v senv, fin⟩
   | .clock advance => do
-    let ⟨o, c⟩ ← encodeClockWith L P v lf senv (parts.finish live fin) S (.share (.add S.now advance)) none
+    let ⟨o, c⟩ := encodeClockWith L P v lf senv (parts.finish live fin) S (.share (.add S.now advance)) none
     pure ⟨.clock o, c, fin.fits, sitesT L P v senv, fin⟩
   | .timer j key => do
-    let ⟨o, c⟩ ← encodeClockWith L P v lf senv (parts.finish live fin) S S.now (some ⟨j, key⟩)
+    let ⟨o, c⟩ := encodeClockWith L P v lf senv (parts.finish live fin) S S.now (some ⟨j, key⟩)
     pure ⟨.clock o, c, fin.fits, sitesT L P v senv, fin⟩
 
 def encodeStep (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
@@ -160,8 +160,11 @@ theorem step_sites {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} 
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact iff_of_true holds_tt trivial
-  | command | event | response | clock | timer =>
+  | command =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+    cases pure_ok.1 henc
+    exact sitesT_exact
+  | event | response | clock | timer =>
     cases pure_ok.1 henc
     exact sitesT_exact
 
@@ -199,7 +202,10 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
         (query_encode s i caller payload hqe hcq hR hsc hsi hq).2, fun _ _ hb => (Step.begins_inv hb).elim⟩⟩
   | response k j toT valT =>
     have hk : lf.shapes[(k : Nat)]? = some lf.shapes[k] := List.getElem?_eq_getElem k.2
-    obtain ⟨⟨o, c⟩, hans, henc⟩ := bind_ok.1 henc
+    unfold encodeStep encodeStepWith at henc
+    dsimp only at henc
+    generalize hans : encodeResponseWith _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ = r at henc
+    obtain ⟨o, c⟩ := r
     cases pure_ok.1 henc
     refine ⟨serviceCode_exact hfin, fun hcodes hcs hhit => ?_⟩
     have hx' : decodeResponse M L (responseTy lf.shapes[k].result lf.shapes[k].rejection) toT valT = some x := hx
@@ -214,7 +220,10 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     have hw := (senv.code.wraps.get i).2.2
-    obtain ⟨⟨o, c⟩, hev, henc⟩ := bind_ok.1 henc
+    unfold encodeStep encodeStepWith at henc
+    dsimp only at henc
+    generalize hev : encodeEventWith _ _ _ _ _ _ _ _ _ _ = r at henc
+    obtain ⟨o, c⟩ := r
     cases pure_ok.1 henc
     have ex := fun hce => event_encode chk (lf.inSites chk.reach) (lf.shapesHold chk.sites chk.reach) s hinv i value hfin
       ((holds_andT _ _).1 hce).2 hw ((holds_andT _ _).1 hce).1 hR hsv senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
@@ -225,7 +234,10 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     exact (ex hce (sitesT_exact.1 hcs)).2.2 hcond
   | clock a =>
     obtain ⟨n, rfl, ha⟩ := decode_clock hx
-    obtain ⟨⟨o, c⟩, hcl, henc⟩ := bind_ok.1 henc
+    unfold encodeStep encodeStepWith at henc
+    dsimp only at henc
+    generalize hcl : encodeClockWith _ _ _ _ _ _ _ _ _ = r at henc
+    obtain ⟨o, c⟩ := r
     cases pure_ok.1 henc
     refine ⟨serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
     have hst : (Term.share (.add S.now a)).denote M = .int (s.now + n) := by
@@ -238,7 +250,10 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     exact ex.2.2 hcond s' reqs hf _
   | timer j k =>
     obtain ⟨tm, rfl, htm⟩ := decode_timer hx
-    obtain ⟨⟨o, c⟩, hcl, henc⟩ := bind_ok.1 henc
+    unfold encodeStep encodeStepWith at henc
+    dsimp only at henc
+    generalize hcl : encodeClockWith _ _ _ _ _ _ _ _ _ = r at henc
+    obtain ⟨o, c⟩ := r
     cases pure_ok.1 henc
     refine ⟨serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
     have ex := clock_encode chk (lf.inSites chk.reach) (lf.shapesHold chk.sites chk.reach) s hinv s.now (some tm)

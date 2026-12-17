@@ -371,20 +371,20 @@ def ClockOut.taken {v : ServiceV T} {lf : LayoutFacts v} (o : ClockOut L v lf) :
 
 def encodeClockWith (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v)
     (senv : ServiceEnv L P v lf) (finish : FinishFn L v lf) (S : SymState L v) (time : Term .int)
-    (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v lf)) := do
+    (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Encoded (ClockOut L v lf) :=
   let (tmss, ct) := timersAll L v.machines senv.machines S.machines S.data
   let lates := lateAll L v.machines senv.machines tmss time
   let (os, cf) := encodeFires L v.machines senv.machines tmss tm S.data time
   let ⟨news, n, owns, no⟩ := roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts))
     S.nextId (.int 0)
   let found := foundT v.machines os tm
-  let ⟨fo, cfin⟩ ← finish time S.fresh S.pending
+  let ⟨fo, cfin⟩ := finish time S.fresh S.pending
     ⟨S.data, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
-  pure ⟨⟨timelyT S.now time lates, found, fo⟩, andT ct (andT cf (.ite found cfin tt))⟩
+  ⟨⟨timelyT S.now time lates, found, fo⟩, andT ct (andT cf (.ite found cfin tt))⟩
 
 def encodeClock (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v)
     (senv : ServiceEnv L P v lf) (fin : ServiceCode L v) (S : SymState L v) (time : Term .int)
-    (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v lf)) :=
+    (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Encoded (ClockOut L v lf) :=
   encodeClockWith L P v lf senv (encodeFinish L P live v lf senv fin.apply fin.invariants) S time tm
 
 end
@@ -604,7 +604,7 @@ theorem clock_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : ∀ s' reqs hok, Step.fire { s with now := time } t = some (s', reqs) → J (Step.start { state := s' } reqs hok))
-    (henc : encodeClock L P live v lf senv fin S st tm = .ok ⟨o, cond⟩)
+    (henc : encodeClock L P live v lf senv fin S st tm = ⟨o, cond⟩)
     (hcfx : SitesFit L P v) :
     let r := (Step.tick s time t).finish s
     (Holds M cond ↔
@@ -631,8 +631,10 @@ theorem clock_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
   generalize h2 : roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
     (.int 0) = R at henc
   obtain ⟨news, n, owns, no⟩ := R
-  obtain ⟨⟨fo, cfin⟩, h3, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  dsimp only at henc
+  generalize h3 : encodeFinish L P live v lf senv apply inv st S.fresh S.pending _ = fr at henc
+  obtain ⟨fo, cfin⟩ := fr
+  cases henc
   have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   have ET := timersAll_encode s.data hR.data v.machines senv.machines S.machines s.machines hR.machines h0
   let s0 : State v := { s with now := time }
