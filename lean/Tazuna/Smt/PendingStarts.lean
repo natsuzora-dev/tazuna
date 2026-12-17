@@ -91,23 +91,24 @@ def ownCount (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m)
 def encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term .int) →
-    Except EncodeGap (List (PendingSlot L T) × Term .int × List (OwnSlot L v.event) × Term .int)
-  | [], .nil, .nil, n, q => pure ([], n, [], q)
-  | m :: ms, .cons me mes, .cons st sts, n, q => do
+    List (PendingSlot L T) × Term .int × List (OwnSlot L v.event) × Term .int
+  | [], .nil, .nil, n, q => ([], n, [], q)
+  | m :: ms, .cons me mes, .cons st sts, n, q =>
     let js := shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩
-    let ord ← need (lacks T m.key) (ordOf? L T m.key)
+    let ord := me.checks.order.1
     let cR := st.map fun s => (s, Term.share (sizeT (startSplit L senv.requests me s).1))
     let cO := st.map fun s => (s, Term.share (sizeT (startSplit L senv.requests me s).2))
     let SO := startParts L senv me js (rankBase ord n cR) (rankBase ord q cO) st
     let q' := if senv.requests.owns.isEmpty then q else Term.add q (ownCount L senv.requests me st)
-    let (rest, n', orest, q'') ← encodeStarts lf os senv ms mes sts (.add n (reqCount L senv.requests me st)) q'
-    pure (SO.1 ++ rest, n', SO.2 ++ orest, q'')
+    let (rest, n', orest, q'') := encodeStarts lf os senv ms mes sts (.add n (reqCount L senv.requests me st)) q'
+    (SO.1 ++ rest, n', SO.2 ++ orest, q'')
 
-def encodePending {v : ServiceV T} (lf : LayoutFacts v) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
-    Except EncodeGap (Term (L.sort (pendingTable T)) × Term .bool) := do
-  let (dx, n, dt) ← collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T]
-  let (S, c) := moveAll dx dt (slotsOf (L.dtOf (pendingTable T)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending) (news.map PendingSlot.slot)
-  pure (slotsTerm (L.dtOf (pendingTable T)) dt S, c)
+def encodePending {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (pending : Term (L.sort (pendingTable T)))
+    (news : List (PendingSlot L T)) : Term (L.sort (pendingTable T)) × Term .bool :=
+  let mv := moveAll senv.dT senv.dtT
+    (slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending)
+    (news.map PendingSlot.slot)
+  (slotsTerm (L.dtOf (pendingTable T)) senv.dtT mv.1, mv.2)
 
 
 end
@@ -511,22 +512,24 @@ theorem starts_rel {P : List (AnySite T)} (hP : SitesUnique P) {v : ServiceV T} 
     (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes ds x.1 x.2) →
     {n q : Term .int} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
     {news : List (PendingSlot L T)} → {n' : Term .int} → {owns : List (OwnSlot L v.event)} → {q' : Term .int} →
-    encodeStarts L lf os senv ms mes sts n q = .ok (news, n', owns, q') →
+    encodeStarts L lf os senv ms mes sts n q = (news, n', owns, q') →
     n'.denote M = .int ((n0 + (Step.externalRequests reqss.toList.flatten).length : Nat) : Int) ∧
       NewsRel M L lf ds news (Step.externalRequests reqss.toList.flatten) n0 ∧
       q'.denote M = .int ((q0 + (Step.queuedOf reqss.toList.flatten).length : Nat) : Int) ∧
       OwnRel M L owns (Step.queuedOf reqss.toList.flatten) q0
   | [], .nil, .nil, .nil, _, _, _, n, q, n0, q0, hn, hq, news, n', owns, q', henc => by
-    simp only [encodeStarts, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [encodeStarts, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨by simpa using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
       by simpa using hq, ownRel_nil q0⟩
   | m :: ms, .cons me mes, .cons st sts, .cons reqs reqss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n',
     owns, q', henc => by
-    obtain ⟨ord, hord, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, n'', orest, q''⟩, h4, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
-    replace hord := need_ok.1 hord
+    simp only [encodeStarts] at henc
+    generalize h4 : encodeStarts L lf os senv ms mes sts _ _ = r at henc
+    obtain ⟨rest, n'', orest, q''⟩ := r
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.ext_iff.1 henc |>.imp id fun h => Prod.ext_iff.1 h |>.imp id fun h => Prod.ext_iff.1 h
+    have hord := need_ok.1 me.checks.order.2
+    generalize me.checks.order.1 = ord at hord ⊢
     obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, hks, -, rfl⟩ := hst
     let H : α → List (Requester T × RequestV T v.event) := fun a => Step.externalRequests (sentList m κ F a)
     let Q : α → List (RequestV T v.event) := fun a => (Step.queuedOf (sentList m κ F a)).map RequestV.own
@@ -611,11 +614,13 @@ theorem pending_rel {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × 
     {zs : List ((Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv)
     {xs : List ((Requester T × RequestV T v.event) × Nat)} (hxs : xs.Perm (reqs.zipIdx n0)) (hq : Forall2 (WritesEntry lf ds) xs zs)
-    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} (henc : encodePending L lf pending news = .ok (pT, c)) (hc : Holds M c) :
+    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} {senv : StepEnv L lf} (henc : encodePending L senv pending news = (pT, c)) (hc : Holds M c) :
     ∃ ps, Forall2 (Step.Writes ds) (reqs.zipIdx n0) ps ∧
       PendingRel L lf (pT.denote M) (ps0 ++ ps) := by
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  simp only [encodePending] at henc
+  cases henc
+  have h1 := senv.hT
+  generalize senv.dT = d, senv.nT = n, senv.dtT = dt at *
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
   obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0
@@ -675,10 +680,12 @@ theorem pending_exact {v : ServiceV T} {lf : LayoutFacts v}
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv)
     {xs : List ((Requester T × RequestV T v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (reqs.zipIdx n0))
     {ds : List (String × (ExternalDeclaredV T))} (hq : Forall2 (WritesEntry lf ds) xs zs)
-    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} (henc : encodePending L lf pending news = .ok (pT, c)) :
+    {pT : Term (L.sort (pendingTable T))} {c : Term .bool} {senv : StepEnv L lf} (henc : encodePending L senv pending news = (pT, c)) :
     Holds M c ↔ ps0.length + reqs.length ≤ L.count (pendingTable T) := by
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  simp only [encodePending] at henc
+  cases henc
+  have h1 := senv.hT
+  generalize senv.dT = d, senv.nT = n, senv.dtT = dt at *
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
   obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0

@@ -217,27 +217,6 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {d e : Ty}
 
-theorem encodeStarts_sound {v : ServiceV T} (hL : SortedLayout L T) {lf : LayoutFacts v} (os : Owners L v.event ds)
-    (senv : StepEnv L lf) :
-    (ms : List (MachineV T d v.event)) →
-    (∀ m ∈ ms, MachineGot tb L m) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts : PerMachine (fun m => List (StartSlot L m)) ms) → (n q : Term .int) →
-    Sound tb (fun _ => True) (encodeStarts L lf os senv ms mes sts n q)
-  | [], _, .nil, .nil, _, _ => trivial
-  | m :: ms, h, .cons me mes, .cons st sts, n, q => by
-    have hm := h m (by simp)
-    simp only [encodeStarts]
-    refine sound_bind (ordKey_sound hm) fun _ _ => ?_
-    exact sound_bind (encodeStarts_sound hL os senv ms (fun m' hm' => h m' (by simp [hm'])) mes sts _ _) fun _ _ =>
-      trivial
-
-theorem encodePending_sound {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table)
-    (ht : Got tb L lf.table (pendingTable T)) (pending : Term (L.sort (pendingTable T))) (news : List (PendingSlot L T)) :
-    Sound tb (fun _ => True) (encodePending L lf pending news) := by
-  unfold encodePending
-  exact sound_bind (collD_sound hL (avail_of_got ht) fun g =>
-    ⟨(Layout.HasWith_table.1 g).2.2.2, (Layout.HasWith_table.1 g).2.2.1⟩) fun _ _ => trivial
-
 structure ReactionOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     (x : ReactionV T d e) : Prop where
   code : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (x.react.body L)
@@ -335,8 +314,6 @@ theorem encodeEvents_sound {v : ServiceV T} {lf : LayoutFacts v} (h : ServiceGot
     have hL := (lf.sortedLayout_pull h.sorted)
     simp only [encodeEvents]
     refine sound_bind (ctorOf_sound h.applyContext _ _) fun _ _ => ?_
-    refine sound_bind (encodeStarts_sound hL senv.owners senv.toStepEnv _ (fun m hm => (h.machines m hm).1)
-      senv.machines _ _ _) fun _ _ => ?_
     refine sound_bind (encodeReactions_sound hL senv.owners senv.toStepEnv (avail_of_got h.event) h.unit _ senv.code.reactions h.reactions _ _ _ _ _) fun _ _ => ?_
     exact sound_bind (encodeEvents_sound h senv now S _ _ _ _) fun _ _ => trivial
 
@@ -448,7 +425,6 @@ theorem encodeFinish_sound {v : ServiceV T} {lf : LayoutFacts v} (h : ServiceGot
   have hL := (lf.sortedLayout_pull h.sorted)
   unfold encodeFinish
   refine sound_bind (encodeSettle_sound h senv _ _ _ _ _ _) fun _ _ => ?_
-  refine sound_bind (encodePending_sound h.sorted h.table _ _) fun _ _ => ?_
   exact trivial
 
 theorem encodeCommand_sound {v : ServiceV T} {lf : LayoutFacts v} (h : ServiceGot tb L P ds H lf)

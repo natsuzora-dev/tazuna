@@ -289,7 +289,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
   let (o, c) ← enc (encodeEvents L writeSvc lf senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
     S.data S.machines S.nextId (.int 0))
-  let (_, cp) ← enc (encodePending L lf S.pending o.news)
+  let (_, cp) := encodePending L senv.toStepEnv S.pending o.news
   let some wfl := atomsT L .wf lf.table (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
   overState L lf [.list .int] [wfl, apply.fits, c, cp]
 

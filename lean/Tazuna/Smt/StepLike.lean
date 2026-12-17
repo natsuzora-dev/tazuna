@@ -20,16 +20,6 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {d e : Ty}
 
-theorem fwd_encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf) :
-    (ms : List (MachineV T d v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts sts' : PerMachine (fun m => List (StartSlot L m)) ms) → (n n' q q' : Term .int) →
-    Fwd (fun _ _ => True) (encodeStarts L lf os senv ms mes sts n q) (encodeStarts L lf os senv ms mes sts' n' q')
-  | [], .nil, .nil, .nil, _, _, _, _ => fwd_ok trivial
-  | m :: ms, .cons me mes, .cons st sts, .cons st' sts', n, n', q, q' => by
-    simp only [encodeStarts]
-    exact fwd_bind_same fun _ =>
-      fwd_bind (fwd_encodeStarts lf os senv ms mes sts sts' _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => fwd_ok trivial
-
 theorem fwd_reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds) (senv : StepEnv L lf)
     (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext d)) {evc evc' : Code L v.event} {heT : v.event.termCoded = true} :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
@@ -72,7 +62,6 @@ theorem fwd_encodeEvents {v : ServiceV T} (lf : LayoutFacts v) (senv : ServiceEn
   | (f, y, ()) :: S, (f', y', ()) :: S', h, _, _, xs, xs', n, n', q, q' => by
     simp only [encodeEvents, applyContextT]
     refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_
-    refine fwd_bind (fwd_encodeStarts _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => ?_
     refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
     exact fwd_bind (fwd_encodeEvents lf senv now now' S S' (by simpa using h) _ _ _ _ _ _ _ _) fun _ _ _ =>
       fwd_ok trivial
@@ -197,8 +186,6 @@ theorem fwd_encodeFinish {v : ServiceV T} (P : List (AnySite T)) (live live' : O
   unfold encodeFinish
   refine fwd_bind (fwd_encodeSettle P live live' lf senv _ now now' _ _ _ _ ⟨.bool false, o, fresh⟩
     ⟨.bool false, o', fresh'⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  refine fwd_bind (R := fun _ _ => True) (by unfold encodePending; exact fwd_bind_same fun _ => fwd_ok trivial)
-    fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   split; split
   exact fwd_ok trivial
 

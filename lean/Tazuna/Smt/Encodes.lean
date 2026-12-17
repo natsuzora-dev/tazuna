@@ -442,7 +442,6 @@ theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : Serv
   obtain ⟨f', y', ⟨⟩⟩ := s'
   simp only [encodeEvents, applyContextT]
   refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_
-  refine fwd_bind (fwd_encodeStarts _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
   obtain ⟨r, hr⟩ := hS _ _ _ _
   rw [hr]
