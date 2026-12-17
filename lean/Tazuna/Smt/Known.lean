@@ -143,12 +143,12 @@ theorem openCall_denote (M : SolverModel) {s : SmtSort} (t : Term s) (as : List 
 /-- A handler's result with each call in it opened (`openCall`), through the branches an arm dispatch builds
 between calls. -/
 def openRes {s : SmtSort} : Term s → Term s
-  | .call b as => (openCall b as {}).1
+  | .call b as => (openCall b (as.map fun a => ⟨_, a.2.share⟩) {}).1
   | .ite c x y => .ite c (openRes x) (openRes y)
   | t => t
 
 theorem openRes_denote (M : SolverModel) {s : SmtSort} : (t : Term s) → (openRes t).denote M = t.denote M
-  | .call b as => openCall_denote M b as
+  | .call b as => by simp only [openRes, openCall_denote, Term.denote, Term.denotes_eq_map, List.map_map]; simp [Function.comp_def]
   | .ite c x y => by simp only [openRes, Term.denote, openRes_denote M x, openRes_denote M y]
   | .var _ | .int _ | .str _ | .bool _ | .not _ | .and .. | .or .. | .eq .. | .lt .. | .le .. | .add .. | .sub ..
   | .mul .. | .div .. | .mod .. | .len _ | .cat .. | .slt .. | .ctor .. | .is .. | .sel .. | .app .. | .shared ..
@@ -255,8 +255,11 @@ def liveSlots {ss : List SmtSort} (S : List (Slot ss)) : List (Slot ss) := S.fil
 
 /-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`) read through the constructors it
 builds, the ones whose flag is the literal `false` left out. -/
+def knownSlotsAll (d dt n : Nat) (ss : List SmtSort) (lst : Term (.dt d)) : List (Slot ss) :=
+  (List.range n).map fun i => let (f, xs) := Term.slotK dt ss (Term.selK d 0 i lst); (Term.share f, xs.share)
+
 def knownSlots (d dt n : Nat) (ss : List SmtSort) (lst : Term (.dt d)) : List (Slot ss) :=
-  liveSlots ((List.range n).map fun i => let (f, xs) := Term.slotK dt ss (Term.selK d 0 i lst); (Term.share f, xs))
+  liveSlots (knownSlotsAll d dt n ss lst)
 
 /-- The `n` slots of the collection (datatype `dl`, slots of datatype `dt`) that constructor 0 of `r` (datatype `d`)
 holds first, each flag also requiring that constructor, read as `knownSlots` reads. -/
@@ -264,7 +267,7 @@ def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : Term (.dt d)) : List
   let (g, lst) := Term.caseK (s := .dt dl) d 0 0 r
   liveSlots ((List.range n).map fun i =>
     let (f, xs) := Term.slotK dt ss (Term.selK dl 0 i lst)
-    (Term.share (Term.andK g f), xs))
+    (Term.share (Term.andK g f), xs.share))
 
 /-- `S'` keeps the slots of `S` whose flag can hold, each with its flag's value and, where the flag holds, its items'
 values. -/
@@ -522,11 +525,16 @@ theorem forall2_map_range {α β : Type} {R : α → β → Prop} (f : Nat → �
     rw [List.range_succ, List.map_append, List.map_append]
     exact forall2_append (forall2_map_range f g h n) ⟨h n, trivial⟩
 
-theorem knownSlots_agree (d dt n : Nat) (ss : List SmtSort) {s lst : Term (.dt d)} (hl : lst.denote M = s.denote M) :
-    SlotsAgree M (slotsOf d dt n ss s) (knownSlots d dt n ss lst) := by
-  unfold knownSlots
+theorem slotsAgree_keep : {S S' : List (Slot ss)} → Forall2 (SlotAgree M) S S' → SlotsAgree M S S'
+  | [], [], _ => .nil
+  | _ :: _, _ :: _, ⟨⟨hf, hx⟩, h⟩ => .keep hf hx (slotsAgree_keep h)
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem knownSlotsAll_slots (d dt n : Nat) (ss : List SmtSort) {s lst : Term (.dt d)} (hl : lst.denote M = s.denote M) :
+    Forall2 (SlotAgree M) (slotsOf d dt n ss s) (knownSlotsAll d dt n ss lst) := by
+  unfold knownSlotsAll
   rw [slotsOf_eq_map]
-  refine slotsAgree_live (forall2_map_range _ _ (fun i => ?_) n)
+  refine forall2_map_range _ _ (fun i => ?_) n
   have hx : (Term.selK (s := .dt dt) d 0 i lst).denote M = (Term.sel (s := .dt dt) d 0 i s.share).denote M := by
     rw [Term.selK_denote]; simp [Term.denote, hl]
   obtain ⟨h1, h2⟩ := Term.slotK_ok (M := M) dt ss (Term.selK d 0 i lst)
@@ -535,7 +543,15 @@ theorem knownSlots_agree (d dt n : Nat) (ss : List SmtSort) {s lst : Term (.dt d
   · simp only [slotAt] at hf ⊢
     have hf' : (Term.slotK dt ss (Term.selK d 0 i lst)).1.denote M = .bool true := by
       rw [h1]; simpa [Term.denote, hx] using hf
-    rw [h2 hf', Term.sels_congr hx]
+    rw [SlotItems.denotes_share, h2 hf', Term.sels_congr hx]
+
+theorem knownSlotsAll_agree (d dt n : Nat) (ss : List SmtSort) {s lst : Term (.dt d)} (hl : lst.denote M = s.denote M) :
+    SlotsAgree M (slotsOf d dt n ss s) (knownSlotsAll d dt n ss lst) :=
+  slotsAgree_keep (knownSlotsAll_slots d dt n ss hl)
+
+theorem knownSlots_agree (d dt n : Nat) (ss : List SmtSort) {s lst : Term (.dt d)} (hl : lst.denote M = s.denote M) :
+    SlotsAgree M (slotsOf d dt n ss s) (knownSlots d dt n ss lst) :=
+  slotsAgree_live (knownSlotsAll_slots d dt n ss hl)
 
 theorem toBool_eq_true {v : Val} (h : v.toBool = true) : v = .bool true := by
   cases v <;> simp_all [Val.toBool]
@@ -567,7 +583,7 @@ theorem knownOkSlots_agree (d dl dt n : Nat) (ss : List SmtSort) (r : Term (.dt 
     have hf : f.denote M = fl.denote M := by rw [h1, ← hfl]; simp [Term.denote, hx]
     refine ⟨by rw [hf]; rfl, fun h => ?_⟩
     have ht : fl.denote M = .bool true := toBool_eq_true (by simpa [Val.toBool] using h)
-    rw [h2 (hf.trans ht), Term.sels_congr hx]
+    rw [SlotItems.denotes_share, h2 (hf.trans ht), Term.sels_congr hx]
 
 end
 

@@ -35,6 +35,15 @@ theorem SlotItems.length_denotes (M : SolverModel) : {ss : List SmtSort} → (xs
   | [], _ => ()
   | s :: ss, j => (Term.sel (s := s) dt k j x, SlotItems.sels dt k x ss (j + 1))
 
+@[simp] def SlotItems.share : {ss : List SmtSort} → SlotItems ss → SlotItems ss
+  | [], _ => ()
+  | _ :: _, (a, xs) => (Term.share a, SlotItems.share xs)
+
+@[simp] theorem SlotItems.denotes_share (M : SolverModel) : {ss : List SmtSort} → (xs : SlotItems ss) →
+    SlotItems.denotes M xs.share = SlotItems.denotes M xs
+  | [], _ => rfl
+  | _ :: _, (a, xs) => by simp [SlotItems.denotes_share M xs]
+
 def SlotItems.cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) : SlotItems ss' := h ▸ xs
 
 @[simp] theorem SlotItems.denotes_cast (M : SolverModel) {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) :

@@ -118,9 +118,14 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
   generalize me.checks.nil.1 = nn at h3' henc
   obtain ⟨nilT, cnil⟩ := nn
   generalize me.checks.init.1 = init at h9 henc
-  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
+  have hOB := HandlerDef.callOpen_denote (M := M) ic (Code.ofSorted d data hdT, ())
+  have hFB := HandlerDef.callOpen_fits ic (Code.ofSorted d data hdT, ())
+  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at hOB hFB
   obtain ⟨bag, c0⟩ := bc
   have h6 : ic.code (Code.ofSorted d data hdT, ()) = .ok (bag, c0) := congrArg Except.ok hb
+  generalize ic.callOpen (Code.ofSorted d data hdT, ()) = bo at henc hOB hFB
+  obtain ⟨bago, c0'⟩ := bo
+  obtain rfl : c0 = c0' := hFB.symm
   dsimp only at henc
   cases henc
   generalize hrcd' : Code.ofSorted d data hdT = dcd at h6
@@ -145,11 +150,12 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag :=
     hbag
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' me.instances.h
+  obtain ⟨svB, hSB, hyB⟩ := (knownSlotsAll_agree _ _ _ _ (show bago.denote M = bag.denote M from hOB)).holds2 ⟨svB, hSB, hyB⟩
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   erw [← instSlotsOf_slot] at hS
-  have hlen : (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag).length ≤
-      (firstSlots me.checks.keyEq.1 [] (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag)).length := by
+  have hlen : (knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bago).length ≤
+      (firstSlots me.checks.keyEq.1 [] (knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bago)).length := by
     rw [firstSlots_length]; exact Nat.le_refl _
   have hF := forall2_zip_left hlen (forall2_map_self (reactAt L m me.checks.keyEq.1 me.checks.context.1 ⟨ic, oc, xc⟩ me.next
     (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x) init me.stateDefault.term nilT data now

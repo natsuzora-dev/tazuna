@@ -8,7 +8,7 @@ open Tazuna.Ir
 
 def startItems {L : Layout} {d e : Ty} {m : MachineV T d e} (dt n : Nat) (s : StartSlot L m) :
     List (Slot [L.sort (.dsl .request [e])]) :=
-  (slotsOf (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).map fun (f, xs) => (Term.share (.and s.flag f), xs)
+  gateSlots s.flag (knownSlots (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests)
 
 def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e}
     (ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool) (n : Term .int)
@@ -88,6 +88,7 @@ theorem startItems_view {dx nl dt : Nat} (hc : collD L T (.list (.dsl .request [
     obtain rfl := collD_dtOf hc
     have hS := slotsOf_den _ dt [L.sort (.dsl .request [e])] w.requests sv hv hw
     rw [hl] at hS
+    obtain ⟨sv, hS, hh⟩ := (knownSlots_agree _ _ _ _ rfl).holds2 ⟨sv, hS, hh⟩
     exact ⟨sv, gated_on hf hS, hh⟩
 
 abbrev sentList (m : MachineV T d e) {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (a : α) :

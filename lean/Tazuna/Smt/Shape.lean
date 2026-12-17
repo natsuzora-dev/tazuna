@@ -20,8 +20,8 @@ def inTableAt (m : MachineV T d e) (eq : EqT (L.sort m.key)) (So : List (Instanc
 def shapeT (hd : d.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) :
     Term .bool :=
   let ic := me.code.instances.1
-  let (bag, c0) := ic.call (Code.ofSorted d data hd, ())
-  let SB := slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
+  let (bag, c0) := ic.callOpen (Code.ofSorted d data hd, ())
+  let SB := knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl
   let inBag := So.map (inBagAt L m me.checks.keyEq.1 SB)
   let inTable := SB.map (inTableAt L m me.checks.keyEq.1 So)
@@ -142,9 +142,14 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat :
   generalize me.code.instances = Dx
   obtain ⟨ic, g1⟩ := Dx
   dsimp only
-  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc
+  have hOB := HandlerDef.callOpen_denote (M := M) ic (Code.ofSorted d data hdT, ())
+  have hFB := HandlerDef.callOpen_fits ic (Code.ofSorted d data hdT, ())
+  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at hOB hFB
   obtain ⟨bag, c0⟩ := bc
   have h6 : ic.code (Code.ofSorted d data hdT, ()) = .ok (bag, c0) := congrArg Except.ok hb
+  generalize ic.callOpen (Code.ofSorted d data hdT, ()) = bo at hOB hFB ⊢
+  obtain ⟨bago, c0'⟩ := bo
+  obtain rfl : c0 = c0' := hFB.symm
   dsimp only
   generalize hrcd' : Code.ofSorted d data hdT = dcd at h6
   refine holds_ite_hit.2 fun hc => ?_
@@ -164,6 +169,7 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat :
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag :=
     hbag
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' h8
+  obtain ⟨svB, hSB, hyB⟩ := (knownSlotsAll_agree _ _ _ _ (show bago.denote M = bag.denote M from hOB)).holds2 ⟨svB, hSB, hyB⟩
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
   erw [← instSlotsOf_slot] at hS

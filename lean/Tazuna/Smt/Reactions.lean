@@ -25,9 +25,9 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
   | [], .nil, n, q => ([], n, [], q, tt)
   | x :: xs, .cons mrc rcs, n, q =>
     let rc := mrc.1
-    let (l, c1) := rc.call (cx, evc, ())
+    let (l, c1) := rc.callOpen (cx, evc, ())
     let js := shapeIdxs lf.shapes os ⟨[], .reaction x.name⟩
-    let LS := slotsOf (L.dtOf (.list (.dsl .request [v.event]))) E.requests.dt E.requests.n [L.sort (.dsl .request [v.event])] l
+    let LS := knownSlots (L.dtOf (.list (.dsl .request [v.event]))) E.requests.dt E.requests.n [L.sort (.dsl .request [v.event])] l
     let SP := splitItems senv.requests LS
     let (S, n') := externalSlots L T senv.requests senv.dE senv.dP E.unit.d (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE)
       senv.pdflt js [] SP.1 n
@@ -138,9 +138,14 @@ theorem reactionSlots_encode {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
       ownRel_nil _⟩⟩
   | x :: xs, .cons ⟨rc, h1⟩ rcs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
     simp only [reactionSlots] at henc
-    generalize hb : rc.call (cx, evc, ()) = bc at henc
+    have hO := HandlerDef.callOpen_denote (M := M) rc (cx, evc, ())
+    have hF := HandlerDef.callOpen_fits rc (cx, evc, ())
+    generalize hb : rc.call (cx, evc, ()) = bc at hO hF
     obtain ⟨l, c1⟩ := bc
     have h5 : rc.code _ = .ok (l, c1) := congrArg Except.ok hb
+    generalize rc.callOpen (cx, evc, ()) = bo at henc hO hF
+    obtain ⟨lo, c1'⟩ := bo
+    obtain rfl : c1 = c1' := hF.symm
     dsimp only at henc
     generalize h10 : reactionSlots L lf os senv E cx evc xs rcs _ _ = rr at henc
     obtain ⟨rest, n'', orest, q'', c2⟩ := rr
@@ -169,6 +174,7 @@ theorem reactionSlots_encode {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
     have hl := x.react.code_apply h1 hc0 _ _ (react_args x dat tnow ev hrd hed hdata hnow hev E.context h3
       h4) h5 hc1
     obtain ⟨sv, hS, -, -, hh⟩ := list_view hl E.requests.h
+    obtain ⟨sv, hS, hh⟩ := (knownSlots_agree _ _ _ _ hO).holds2 ⟨sv, hS, hh⟩
     have hr1 := ReactionV.reach_requestsAt P x (hreach x (by simp)).used ev dat tnow
     have hat1 : ∀ req ∈ x.requestsAt ev dat tnow, ShapedFrom lf.shapes ds (.reaction x.name) req := fun req he =>
       hshaped x (by simp) req (ReactionV.reach_requestsAt _ x (fun _ h => h) ev dat tnow req he)

@@ -206,11 +206,12 @@ def reactAt (m : MachineV T d e) (eq : EqT (L.sort m.key)) (F : Found L (Ty.mach
     let hits := So.map (hitAt L m eq key)
     let found := anyT (hits.map fun (g, h, _) => .and g h)
     let old := Term.pickT dflt hits
-    let (o, c1) := rc.on.call (instContextT L m F key old data now, evc, ())
-    let ot := N.view o
-    let st := Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init
-    let entered := Term.or (.not found) (.is N.d 1 ot)
-    let (x, c2) := rc.entry.call (instContextT L m F key st data now, ())
+    let (o, c1) := rc.on.callOpen (instContextT L m F key old data now, evc, ())
+    let (g, nx) := Term.caseK (s := L.sort m.state) N.d 1 0 (N.view o)
+    let g := Term.share g
+    let st := Term.ite found (.ite g nx old) init
+    let entered := Term.or (.not found) g
+    let (x, c2) := rc.entry.callOpen (instContextT L m F key st data now, ())
     ((⟨first, key, st⟩, Term.share (.ite entered x nilT)),
       Term.ite f (andT (.ite found c1 tt) (.ite entered c2 tt)) tt)
 
@@ -233,8 +234,8 @@ def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : Machine
   let nilT := me.checks.nil.1.1
   let dcd := Code.ofSorted d data hd
   let evc := Code.ofSorted e ev he
-  let (bag, c0) := rc.instances.call (dcd, ())
-  let SB := slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
+  let (bag, c0) := rc.instances.callOpen (dcd, ())
+  let SB := knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl
   let firsts := firstSlots me.checks.keyEq.1 [] SB
   let slots := (SB.zip firsts).map (reactAt L m me.checks.keyEq.1 me.checks.context.1 rc me.next So me.checks.init.1

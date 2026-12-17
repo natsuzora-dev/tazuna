@@ -341,21 +341,40 @@ theorem react_at (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (rc : Rea
   dsimp only at hg
   have h2 := forall2_map_self (hitAt L m eq kt) So
   generalize So.map (hitAt L m eq kt) = hits at hg h2
-  generalize h5 : rc.on.call (instContextT L m F kt (Term.pickT dflt hits) data now, evc, ()) = p1 at hg
+  have hO1 := HandlerDef.callOpen_denote (M := M) rc.on (instContextT L m F kt (Term.pickT dflt hits) data now, evc, ())
+  have hF1 := HandlerDef.callOpen_fits rc.on (instContextT L m F kt (Term.pickT dflt hits) data now, evc, ())
+  generalize h5 : rc.on.call (instContextT L m F kt (Term.pickT dflt hits) data now, evc, ()) = p1 at hO1 hF1
   obtain ⟨o, c1⟩ := p1
   replace h5 : rc.on.code _ = .ok (o, c1) := congrArg Except.ok h5
+  generalize rc.on.callOpen (instContextT L m F kt (Term.pickT dflt hits) data now, evc, ()) = q1 at hg hO1 hF1
+  obtain ⟨oo, c1'⟩ := q1
+  obtain rfl : c1 = c1' := hF1.symm
   dsimp only at hg
+  have hK := Term.caseK_ok (M := M) (s := L.sort m.state) N.d 1 0 (N.view oo)
+  generalize Term.caseK (s := L.sort m.state) N.d 1 0 (N.view oo) = gx at hg hK
+  obtain ⟨g0, nx⟩ := gx
+  obtain ⟨hK1, hK2⟩ := hK
+  dsimp only at hg hK1 hK2
+  have hO2 := HandlerDef.callOpen_denote (M := M) rc.entry (instContextT L m F kt (Term.ite (anyT (hits.map fun (g, h, _) =>
+    Term.and g h)) (.ite (Term.share g0) nx (Term.pickT dflt hits)) init) data now, ())
+  have hF2 := HandlerDef.callOpen_fits rc.entry (instContextT L m F kt (Term.ite (anyT (hits.map fun (g, h, _) =>
+    Term.and g h)) (.ite (Term.share g0) nx (Term.pickT dflt hits)) init) data now, ())
   generalize h12 : rc.entry.call (instContextT L m F kt (Term.ite (anyT (hits.map fun (g, h, _) => Term.and g h))
-    (.ite (.is N.d 1 (N.view o)) (.sel N.d 1 0 (N.view o)) (Term.pickT dflt hits)) init) data now, ()) = p2 at hg
+    (.ite (Term.share g0) nx (Term.pickT dflt hits)) init) data now, ()) = p2 at hO2 hF2
   obtain ⟨xo, c3⟩ := p2
   replace h12 : rc.entry.code _ = .ok (xo, c3) := congrArg Except.ok h12
+  generalize rc.entry.callOpen (instContextT L m F kt (Term.ite (anyT (hits.map fun (g, h, _) => Term.and g h))
+    (.ite (Term.share g0) nx (Term.pickT dflt hits)) init) data now, ()) = q2 at hg hO2 hF2
+  obtain ⟨xoo, c3'⟩ := q2
+  obtain rfl : c3 = c3' := hF2.symm
   dsimp only at hg
   cases hg
   generalize hfn : anyT (hits.map fun (g, h, _) => Term.and g h) = found at *
   generalize hold' : Term.pickT dflt hits = old at *
-  have hot0 : ∀ v, Smt.Rel (T := T) M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
-    erw [Found.denote_view]; exact rel_sorted (T := T) (h := rfl) v
-  generalize N.view o = ot at *
+  have hot0 : ∀ v, Smt.Rel (T := T) M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view oo).denote M) := fun v => by
+    erw [Found.denote_view, hO1]; exact rel_sorted (T := T) (h := rfl) v
+  have hxoo : xoo.denote M = xo.denote M := hO2
+  generalize N.view oo = ot at *
   have hkr : RelV L m.key (Ty.up _ m.key_isStructureFree k) (kt.denote M) := hxs ▸ hk
   have hkc : Smt.Rel (T := T) M L m.key (Ty.up _ m.key_isStructureFree k) (Code.ofSorted m.key kt hkT) := by
     exact (rel_ofSorted _).2 hkr
@@ -364,8 +383,8 @@ theorem react_at (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (rc : Rea
   have hlook := lookup_eq m hpl tbl hp k
   rw [any_find?, hlook] at hfound
   have hcj : Holds M (Term.ite f (andT (.ite found c1 tt)
-      (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) tt) ↔
-      Holds M (andT (.ite found c1 tt) (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) := by
+      (.ite (Term.or (.not found) (Term.share g0)) c3 tt)) tt) ↔
+      Holds M (andT (.ite found c1 tt) (.ite (Term.or (.not found) (Term.share g0)) c3 tt)) := by
     simp [holds_ite, hf, Val.toBool]
   rw [hcj, holds_andT]
   unfold keyFits
@@ -379,19 +398,19 @@ theorem react_at (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (rc : Rea
         m.entry.apply (.inl (dat, k, m.initial, tnow, ()), ()) := by
       unfold startedOf; rw [hfind]
     rw [hreact, hstarted]
-    have hst : (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = init.denote M := by
+    have hst : (Term.ite found (.ite (Term.share g0) nx old) init).denote M = init.denote M := by
       simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
     have hstr : RelV L m.state (Ty.up _ m.state_isStructureFree m.initial) (init.denote M) := hinit
     have hcx := ctx_rel m hkr (hst ▸ hstr) hdata hnow F
     have e1 : Holds M (.ite found c1 tt) := by
       simp [holds_ite, hfd, Val.toBool, holds_tt]
-    have e2 : Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
+    have e2 : Holds M (.ite (Term.or (.not found) (Term.share g0)) c3 tt) ↔ Holds M c3 := by
       simp [holds_ite, Term.denote, hfd, Val.toBool]
     refine ⟨fun hc => ⟨_, rfl, hxs, ?_, rfl, ?_⟩, fun hx => ?_⟩
     · simp only [Step.enter]
       rw [hst]; exact hstr
     · have hxo := (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 (e2.1 hc.2))
-      simp only [Term.denote_share, Term.denote, hfd, Val.toBool, Bool.not_false, Bool.true_or, ite_true]
+      simp only [Term.denote_share, Term.denote, hfd, Val.toBool, Bool.not_false, Bool.true_or, ite_true, hxoo]
       exact hxo
     · simp only
       rw [e2, hx.entry _ _ hcx xo c3 h12]
@@ -417,31 +436,32 @@ theorem react_at (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (rc : Rea
         have h := hot hc1; rw [hon'] at h; exact next_rel m N.h _ _ h
       refine ⟨fun hc => ⟨_, rfl, hxs, ?_, rfl, ?_⟩, fun hx => ⟨fun hc => ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc.1, trivial⟩,
         fun hp => ?_⟩⟩
-      · simpa [Term.denote, hfd, hnext hc.1, Val.toBool] using hold
-      · simp [Term.denote, hfd, hnext hc.1, Val.toBool]
+      · simpa [Term.denote, hK1, hfd, hnext hc.1, Val.toBool] using hold
+      · simp [Term.denote, hK1, hfd, hnext hc.1, Val.toBool]
         exact hnil
       · have hc1 := (hx.on _ _ _ _ hocx hev o c1 h5).2 hp.1
-        exact ⟨hc1, by simp [holds_ite, Term.denote, hfd, hnext hc1, Val.toBool, holds_tt]⟩
+        exact ⟨hc1, by simp [holds_ite, Term.denote, hK1, hfd, hnext hc1, Val.toBool, holds_tt]⟩
     | inr x =>
       match x with
       | .inl (s', ()) =>
-        have hent : ∀ hc1 : Holds M c1, ∃ vs, ot.denote M = .ctor N.d 1 [vs] ∧
+        have hent : ∀ hc1 : Holds M c1, ∃ vs, g0.denote M = .bool true ∧
             RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree s') vs ∧
-            (Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3) ∧
-            (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = vs := fun hc1 => by
+            (Holds M (.ite (Term.or (.not found) (Term.share g0)) c3 tt) ↔ Holds M c3) ∧
+            (Term.ite found (.ite (Term.share g0) nx old) init).denote M = vs := fun hc1 => by
           have h := hot hc1; rw [hon'] at h
           obtain ⟨vs, hvs, hvsr⟩ := next_rel m N.h _ _ h
-          exact ⟨vs, hvs, hvsr, by simp [holds_ite, Term.denote, hfd, hvs, Val.toBool],
-            by simp [Term.denote, hfd, hvs, Val.toBool]⟩
+          have hg0 : g0.denote M = .bool true := by rw [hK1]; simp [Term.denote, hvs]
+          exact ⟨vs, hg0, hvsr, by simp [holds_ite, Term.denote, hfd, hg0, Val.toBool],
+            by simp [Term.denote, hfd, hg0, hK2 hg0, hvs, Val.toBool]⟩
         refine ⟨fun hc => ?_, fun hx => ⟨fun hc => ?_, fun hp => ?_⟩⟩
-        · obtain ⟨vs, hvs, hvsr, e2, hst⟩ := hent hc.1
+        · obtain ⟨vs, hg0, hvsr, e2, hst⟩ := hent hc.1
           have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hdata hnow F
           have hxo : RelV L (.list (.dsl .request [e])) _ (xo.denote M) :=
             (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 (e2.1 hc.2))
           refine ⟨_, rfl, hxs, ?_, rfl, ?_⟩
           · simp only [Step.enter]
-            simpa [Term.denote, hfd, hvs, Val.toBool] using hvsr
-          · simpa [Term.denote, hfd, hvs, Val.toBool] using hxo
+            rw [hst]; exact hvsr
+          · simpa [Term.denote, hfd, hg0, hxoo, Val.toBool] using hxo
         · obtain ⟨vs, -, hvsr, e2, hst⟩ := hent hc.1
           have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hdata hnow F
           exact ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc.1, (hx.entry _ _ hcx xo c3 h12).1 (e2.1 hc.2)⟩
@@ -685,9 +705,14 @@ theorem react_step (m : MachineV T d e) (hor : m.key.orderable T = true) {rc : R
   generalize me.checks.nil.1 = nn at h3' henc
   obtain ⟨nilT, cnil⟩ := nn
   generalize me.checks.init.1 = init at h9 henc
-  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
+  have hOB := HandlerDef.callOpen_denote (M := M) ic (Code.ofSorted d data hdT, ())
+  have hFB := HandlerDef.callOpen_fits ic (Code.ofSorted d data hdT, ())
+  generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at hOB hFB
   obtain ⟨bag, c0⟩ := bc
   have h6 : ic.code (Code.ofSorted d data hdT, ()) = .ok (bag, c0) := congrArg Except.ok hb
+  generalize ic.callOpen (Code.ofSorted d data hdT, ()) = bo at henc hOB hFB
+  obtain ⟨bago, c0'⟩ := bo
+  obtain rfl : c0 = c0' := hFB.symm
   dsimp only at henc
   cases henc
   obtain ⟨hc0, hcs⟩ := (holds_andT _ _).1 hc
@@ -706,7 +731,8 @@ theorem react_step (m : MachineV T d e) (hor : m.key.orderable T = true) {rc : R
     exact this
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag :=
     hbag
-  obtain ⟨svB, ysB, hSB, hlB, hwB, hpB, hyB⟩ := bag_view hbag' me.instances.h
+  obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' me.instances.h
+  obtain ⟨svB, hSB, hyB⟩ := (knownSlotsAll_agree _ _ _ _ (show bago.denote M = bag.denote M from hOB)).holds2 ⟨svB, hSB, hyB⟩
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   erw [← instSlotsOf_slot] at hS
@@ -750,8 +776,8 @@ theorem react_step (m : MachineV T d e) (hor : m.key.orderable T = true) {rc : R
   have hpad := slotsDen_replicate (M := M) (ss := [L.sort m.key, L.sort m.state]) false
     (me.keyDefault.term, me.stateDefault.term, ()) rfl
     (me.table.n - me.instances.n)
-  have hlS : (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag).length = me.instances.n := by
-    simp [slotsOf]
+  have hlS : (knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bago).length = me.instances.n := by
+    simp [knownSlotsAll]
   refine (RelWith_table (k := m.key) (w := m.state) L).2 ⟨me.table.d, me.table.n, me.table.dt,
     svN ++ List.replicate (me.table.n - me.instances.n) (false, [me.keyDefault.term.denote M, me.stateDefault.term.denote M]),
     Layout.coll?_of hf1 hft1, ?_,
