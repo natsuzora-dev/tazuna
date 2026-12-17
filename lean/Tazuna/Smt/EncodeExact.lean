@@ -1319,10 +1319,12 @@ theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {ps :
   refine ⟨(hx M).1, fun hc => ?_⟩
   have hnf : ∀ t ∈ ps, t.isFn = false := fun t ht => isFn_of_termCoded (List.all_eq_true.1 hps t ht)
   intro xs φs ss hrs _ o' c' he
-  simp only [HandlerDef.code, HandlerDef.call, Except.ok.injEq, Prod.mk.injEq] at he
-  obtain ⟨rfl, rfl⟩ := he
+  simp only [HandlerDef.code, Except.ok.injEq] at he
+  obtain ⟨rfl, rfl⟩ : o' = (HandlerDef.call _ ss).1 ∧ c' = (HandlerDef.call _ ss).2 := by rw [he]; exact ⟨rfl, rfl⟩
   have := (hx _).2 ((hx _).1.2 ((hx M).1.1 hc)) xs φs _ (rels_paramCodes_at hps hrs) (frels_of_notFn hnf xs φs _) o c2 h2
-  exact ⟨(holds_callFits M c2 _).trans this.1, fun _ => frel_of_notFn (isFn_of_termCoded hr) _ _ _⟩
+  refine ⟨Iff.trans ?_ ((holds_callFits M c2 (Codes.sorted ps hps ss)).trans this.1),
+    fun _ => frel_of_notFn (isFn_of_termCoded hr) _ _ _⟩
+  unfold Holds; rw [HandlerDef.call_fits]
 
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
     (xs : (Ty.tuple ps).den0 T) : Prop :=
@@ -1350,12 +1352,14 @@ theorem _root_.Tazuna.Ir.Closure.code_rel {ps : List Ty} {r : Ty} (f : Closure T
   have hx := fun M' => f.source.code_exact (M := M') (env := f.env) (envCodes_rels _ _ _ _ σ hσ)
     (notFn_of_holdsFns f.source.hF) h1
   intro xs ss hrs o' c' he hc'
-  simp only [HandlerDef.code, HandlerDef.call, Except.ok.injEq, Prod.mk.injEq] at he
-  obtain ⟨rfl, rfl⟩ := he
+  simp only [HandlerDef.code, Except.ok.injEq] at he
+  obtain ⟨rfl, rfl⟩ : o' = (HandlerDef.call _ ss).1 ∧ c' = (HandlerDef.call _ ss).2 := by rw [he]; exact ⟨rfl, rfl⟩
+  have hc2 : Holds M (callFits c2 (Codes.sorted ps hps ss)) := by
+    have := hc'; unfold Holds at this ⊢; rw [HandlerDef.call_fits] at this; exact this
   have := f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h1 ((hx _).1.2 ((hx M).1.1 hc)) xs _ (rels_paramCodes_at hps hrs)
-    o c2 h2 ((holds_callFits M c2 _).1 hc')
-  rw [rel_ofSorted]
-  simp only [Term.denote, Term.denote_unshared]
+    o c2 h2 ((holds_callFits M c2 _).1 hc2)
+  rw [rel_sorted (h := hr), HandlerDef.call_out]
+  simp only [Term.denote]
   exact (rel_sorted _).1 this
 
 theorem _root_.Tazuna.Ir.Fun.code_fn {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) {hps : ps.all Ty.termCoded = true}
