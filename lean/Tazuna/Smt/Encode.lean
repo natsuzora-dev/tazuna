@@ -552,6 +552,14 @@ theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, 
     rfl
   · simp_all
 
+theorem ctorOf_found {i : Nat} {a : List Ty} (F : Found L (.adt i a)) (k : Nat) (fs : List (Σ s, Term s)) :
+    ctorOf L T (.adt i a) k fs = .ok (F.term (.ctor F.d k fs)) := by
+  obtain ⟨d, n, hF⟩ := F
+  simp only [ctorOf, adtCtor]
+  split
+  · rename_i h; cases hF.symm.trans h; rfl
+  · rename_i h; simp [hF] at h
+
 variable {L} in
 abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGap (Term (L.sort t)) :=
   need (.unencodable (.function t)) (Code.sorted? t c)
@@ -566,6 +574,19 @@ theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t)
 variable {L} in
 def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term (L.sort t) :=
   (Code.sorted? t c).get (Code.sorted?_isSome t h c)
+
+variable {L} in
+theorem Code.sorted?_ofSorted {t : Ty} (ht : t.termCoded = true) (x : Term (L.sort t)) :
+    Code.sorted? t (Code.ofSorted t x ht) = some x := by
+  have hd : ∀ {s : SmtSort} (cd : DslCoding) {y : Term s} {c : cd.Code s}, cd.ofSorted? y = some c → cd.sorted? c = some y
+    | _, .term, _, _, h => by cases h; rfl
+    | _, .closure, _, _, h | _, .name, _, _, h | _, .nameEnsures, _, _, h => nomatch h
+  have h := Code.ofSorted?_some (L := L) (t := t) (x := x) (h := ht)
+  generalize Code.ofSorted t x ht = c at h ⊢
+  cases t with
+  | fn => simp [Code.ofSorted?] at h
+  | dsl k _ => exact hd k.coding h
+  | _ => cases h; rfl
 
 variable {L} in
 theorem Code.sorted?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} :
@@ -853,6 +874,10 @@ termination_by t => t.size T
 def eqCode (T : TypeTable) (t : Ty) (x y : Code L t) : Except EncodeGap (Term .bool) := do
   let f ← eqFn L T t
   pure (f (← Code.sortedE t x) (← Code.sortedE t y))
+
+theorem eqCode_ofSorted {T : TypeTable} {t : Ty} {f : EqT (L.sort t)} (hf : eqFn L T t = .ok f) (ht : t.termCoded = true)
+    (x y : Term (L.sort t)) : eqCode L T t (Code.ofSorted t x ht) (Code.ofSorted t y ht) = .ok (f x y) := by
+  simp only [eqCode, Code.sortedE, Code.sorted?_ofSorted ht, hf]; rfl
 
 def lookupCode (T : TypeTable) (k v : Ty) (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) : Except EncodeGap (Term .bool × Term (L.sort v)) := do
   let (_, n, dt) ← collD L T (.table k v) [k, v]

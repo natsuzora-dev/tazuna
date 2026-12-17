@@ -54,6 +54,15 @@ theorem forall2_map_eq {R : α → β → Prop} (f : α → γ) (g : β → γ) 
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨hab, hs⟩ => by simp only [List.map_cons, h _ _ hab, forall2_map_eq f g h hs]
 
+theorem forall2_map_self (g : α → β) : (xs : List α) → Forall2 (fun x y => g x = y) xs (xs.map g)
+  | [] => trivial
+  | _ :: xs => ⟨rfl, forall2_map_self g xs⟩
+
+theorem forall2_map_map (g : α → γ) (p : γ → δ) : (S : List α) →
+    Forall2 (fun sl r => ∃ o, g sl = o ∧ r = p o) S ((S.map g).map p)
+  | [] => trivial
+  | _ :: S => ⟨⟨_, rfl, rfl⟩, forall2_map_map g p S⟩
+
 theorem forall2_snd {R : α → β × γ → Prop} : {as : List α} → {bs : List (β × γ)} → Forall2 R as bs →
     Forall2 (fun a c => ∃ b, R a (b, c)) as (bs.map (·.2))
   | [], [], _ => trivial
@@ -188,16 +197,6 @@ theorem mapM_ok (g : α → Except ε β) : (xs : List α) → (ys : List β) �
         simp [hx, hxs, bind, Except.bind, pure, Except.pure] at h
         subst h
         exact ⟨hx, mapM_ok g xs ys' hxs⟩
-
-theorem forall2_mapM_map (g : α → Except ε γ) (p : γ → δ) {S : List α} {outs : List γ}
-    (h : S.mapM g = .ok outs) : Forall2 (fun sl r => ∃ o, g sl = .ok o ∧ r = p o) S (outs.map p) :=
-  go (mapM_ok g S outs h)
-where
-  go : {S : List α} → {outs : List γ} → Forall2 (fun x y => g x = .ok y) S outs →
-      Forall2 (fun sl r => ∃ o, g sl = .ok o ∧ r = p o) S (outs.map p)
-    | [], [], _ => trivial
-    | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨_, h, rfl⟩, go hs⟩
-    | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem forall2_comp {r1 : α → β → Prop} {r2 : β → γ → Prop} :
     {xs : List α} → {ys : List β} → {zs : List γ} → Forall2 r1 xs ys → Forall2 r2 ys zs →

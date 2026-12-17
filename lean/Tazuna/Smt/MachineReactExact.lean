@@ -53,16 +53,11 @@ theorem reactCode_exact (m : MachineV T d e) {rc : ReactCode L m} {crc : Term .b
   rw [holds_andT, holds_andT, (m.instances.code_exact (M := M) g1).1, (m.on.code_exact (M := M) g2).1,
     (m.entry.code_exact (M := M) g4).1]
 
-theorem firstSlots_length (t : Ty) (ht : t.termCoded = true) :
-    (prev S : List (Slot [L.sort t])) → (fs : List (Term .bool)) → firstSlots L T t ht prev S = .ok fs →
-    fs.length = S.length
-  | _, [], fs, h => by cases h; rfl
-  | prev, (f, x, ()) :: rest, fs, h => by
-    simp only [firstSlots] at h
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨fs', h3, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    simp [firstSlots_length t ht _ rest fs' h3]
+theorem firstSlots_length {s : SmtSort} (eq : EqT s) :
+    (prev S : List (Slot [s])) → (firstSlots eq prev S).length = S.length
+  | _, [] => rfl
+  | prev, (f, x, ()) :: rest => by
+    simp [firstSlots, firstSlots_length eq _ rest]
 
 theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {ss : List SmtSort}
     (G : Slot ss → Term .bool → Prop)
@@ -88,12 +83,13 @@ theorem reactAt_cond (m : MachineV T d e) {rc : ReactCode L m} {N : Found L (Ty.
     {So : List (InstanceSlot L m)} {init dflt : Term (L.sort m.state)}
     {nilT : Term (L.sort (.list (.dsl .request [e])))} {data : Term (L.sort d)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
     {kt : Term (L.sort m.key)} {sl : InstanceSlot L m}
-    {fx : Term (L.sort (.list (.dsl .request [e])))} {cj : Term .bool} {hkT : m.key.termCoded = true}
-    (hg : reactAt L m hkT rc N So init dflt nilT data now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
+    {fx : Term (L.sort (.list (.dsl .request [e])))} {cj : Term .bool} {eq : EqT (L.sort m.key)}
+    {F : Found L (Ty.machineContext d m.key m.state)}
+    (hg : reactAt L m eq F rc N So init dflt nilT data now evc ((f, kt, ()), first) = ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
-  repeat first | (obtain ⟨_, _, hg⟩ := bind_ok.1 hg) | (split at hg)
-  cases pure_ok.1 hg
-  exact ⟨_, rfl⟩
+  have h := congrArg Prod.snd hg
+  simp only [reactAt] at h
+  exact ⟨_, h.symm⟩
 
 theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : ReactCode L m}
     {crc : Term .bool} {hdR : d.termCoded = true} {heR : e.termCoded = true} (hrc : ReactCode.of L hdR heR m = .ok (rc, crc)) (hcrc : Holds M crc) (dat : d.den0 T) (tnow : Int) (ev : e.den0 T)
@@ -101,7 +97,7 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
     (hnow : now.denote M = .int tnow) (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
     (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
-    (henc : encodeReact L hdT heT m me rc x data now evT = .ok (o, cond)) :
+    (henc : encodeReact L hdT heT m me rc x data now evT = (o, cond)) :
     Holds M cond ↔ m.instances.appFits L.count (dat, ()) ∧
       allFit (m.instances.fn (dat, ())) (keyFits L.count m (instancesOf m tbl) dat tnow ev) := by
   have hkd := m.key_isStructureFree
@@ -115,15 +111,18 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
   have hbagd : (Ty.fn [d] (.bag m.key)).isStructureFree T = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
-  obtain ⟨⟨nilT, cnil⟩, h3', henc⟩ := bind_ok.1 henc
+  unfold encodeReact at henc
   dsimp only at henc
+  have h3' := me.checks.nil.2
+  have h9 := me.checks.init.2
+  generalize me.checks.nil.1 = nn at h3' henc
+  obtain ⟨nilT, cnil⟩ := nn
+  generalize me.checks.init.1 = init at h9 henc
   generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
   obtain ⟨bag, c0⟩ := bc
   have h6 : ic.code (Code.ofSorted d data hdT, ()) = .ok (bag, c0) := congrArg Except.ok hb
-  obtain ⟨init, h9, henc⟩ := bind_ok.1 henc
-  obtain ⟨firsts, h11, henc⟩ := bind_ok.1 henc
-  obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  dsimp only at henc
+  cases henc
   generalize hrcd' : Code.ofSorted d data hdT = dcd at h6
   have h5 : Code.ofSorted? (L := L) e evT = some (Code.ofSorted e evT heT) := Code.ofSorted?_some
   have hx := reactExact_of (M := M) m (ofSorted_notFn h5) hcodes hcrc
@@ -149,9 +148,12 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   erw [← instSlotsOf_slot] at hS
-  have hlen : (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag).length ≤ firsts.length := by
-    rw [firstSlots_length (L := L) m.key _ [] _ firsts h11]; exact Nat.le_refl _
-  have hF := forall2_zip_left hlen (mapM_ok _ _ _ h12)
+  have hlen : (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag).length ≤
+      (firstSlots me.checks.keyEq.1 [] (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag)).length := by
+    rw [firstSlots_length]; exact Nat.le_refl _
+  have hF := forall2_zip_left hlen (forall2_map_self (reactAt L m me.checks.keyEq.1 me.checks.context.1 ⟨ic, oc, xc⟩ me.next
+    (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x) init me.stateDefault.term nilT data now
+    (Code.ofSorted e evT heT)) _)
   rw [allT_slots_exact (P := fun y => keyFits L.count m (instancesOf m tbl) dat tnow ev (Ty.down _ hkd y)) _ ?_ hSB
     hyB hF]
   · rw [Ty.up_bag _ hbagT hkd] at hpB
@@ -171,7 +173,7 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
       have hzr' : RelV (T := T) L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
       exact (react_at m hpl _ hon dat tnow ev hdata hnow hevc tbl hS hp hh me.next
         (initial_rel m (need_ok.1 h9)) me.stateDefault.term (entry_codeRel m g4 hc4) (nil_rel h3') hf hzk
-        (Ty.down _ hkd y) hzr' hg).2 hx
+        (Ty.down _ hkd y) hzr' me.key me.checks.keyEq.2 _ hg).2 hx
 
 end
 

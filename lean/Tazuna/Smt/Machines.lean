@@ -101,6 +101,24 @@ def MachineCode.react {L : Layout} {hd : d.termCoded = true} {he : e.termCoded =
     (mc : MachineCode L hd he m) : ReactCode L m × Term .bool :=
   (⟨mc.instances.1, mc.on.1, mc.entry.1⟩, andT mc.instances.1.fits (andT mc.on.1.fits mc.entry.1.fits))
 
+/-- What a step builds of a machine besides its handlers, each from its types alone: checked once per service. -/
+structure MachineChecks (L : Layout) (m : MachineV T d e) where
+  keyEq : Defined (eqFn L T m.key)
+  order : Defined (need (lacks T m.key) (ordOf? L T m.key))
+  nil : Defined (listOf L T (.dsl .request [e]) [])
+  init : Defined (need (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial)))
+  context : Defined (Found.of L T (Ty.machineContext d m.key m.state))
+  timerContext : Defined (Found.of L T (Ty.timerContext d m.key m.state))
+
+/-- Each of the machine's checks, or the gap of each that fails. -/
+def MachineChecks.of (L : Layout) (m : MachineV T d e) : Except (List EncodeGap) (MachineChecks L m) :=
+  (fun (((((k, o), n), i), c), t) => ⟨k, o, n, i, c, t⟩) <$>
+    both (both (both (both (both (Defined.of (eqFn L T m.key)) (Defined.of (need (lacks T m.key) (ordOf? L T m.key))))
+      (Defined.of (listOf L T (.dsl .request [e]) [])))
+      (Defined.of (need (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial)))))
+      (Defined.of (Found.of L T (Ty.machineContext d m.key m.state))))
+      (Defined.of (Found.of L T (Ty.timerContext d m.key m.state)))
+
 theorem MachineCode.react_eq {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
     (mc : MachineCode L hd he m) : ReactCode.of L hd he m = .ok mc.react := by
   rw [ReactCode.of, mc.instances.2, mc.on.2, mc.entry.2]; rfl
@@ -122,9 +140,10 @@ structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where
   data : d.termCoded = true
   event : e.termCoded = true
   code : MachineCode L data event m
+  checks : MachineChecks L m
 
 def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
-    (hk : m.key.termCoded = true) (code : MachineCode L hd he m) :
+    (hk : m.key.termCoded = true) (code : MachineCode L hd he m) (checks : MachineChecks L m) :
     Except EncodeGap (MachineEnv L m) := do
   let table ← FoundColl.of L T m.table [m.key, m.state]
   let next ← Found.of L T (Ty.next m.state)
@@ -137,67 +156,62 @@ def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.term
   let requests ← FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]
   if hslots : instances.n ≤ table.n then
     pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk, hd, he,
-      code⟩
+      code, checks⟩
   else .error (.layout (.instanceSlots m.table))
 
 section
 variable (L : Layout) {d e : Ty}
 
-def instContextT (m : MachineV T d e) (key : Term (L.sort m.key)) (state : Term (L.sort m.state)) (data : Term (L.sort d)) (now : Term .int) :
-    Except EncodeGap (Code L (Ty.machineContext d m.key m.state)) :=
-  ctorOf L T (Ty.machineContext d m.key m.state) 0 [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩, ⟨_, now⟩]
+def instContextT (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state)) (key : Term (L.sort m.key))
+    (state : Term (L.sort m.state)) (data : Term (L.sort d)) (now : Term .int) : Code L (Ty.machineContext d m.key m.state) :=
+  F.term (.ctor F.d 0 [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩, ⟨_, now⟩])
 
-def timerContextT (m : MachineV T d e) (key : Term (L.sort m.key)) (state : Term (L.sort m.state)) (data : Term (L.sort d)) :
-    Except EncodeGap (Code L (Ty.timerContext d m.key m.state)) :=
-  ctorOf L T (Ty.timerContext d m.key m.state) 0 [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩]
+def timerContextT (m : MachineV T d e) (F : Found L (Ty.timerContext d m.key m.state)) (key : Term (L.sort m.key))
+    (state : Term (L.sort m.state)) (data : Term (L.sort d)) : Code L (Ty.timerContext d m.key m.state) :=
+  F.term (.ctor F.d 0 [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩])
 
-def instCheckAt (m : MachineV T d e) (inv : RulesCode L (Ty.machineContext d m.key m.state))
-    (data : Term (L.sort d)) (now : Term .int) : InstanceSlot L m → Except EncodeGap (InstanceCheck (L.sort m.key) × Term .bool)
-  | ⟨f, key, entry⟩ => do
-    let cx ← instContextT L m key entry data now
-    let (rs, c) := inv.apply cx
-    pure (⟨f, key, rs⟩, .ite f c tt)
+def instCheckAt (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state))
+    (inv : RulesCode L (Ty.machineContext d m.key m.state)) (data : Term (L.sort d)) (now : Term .int) :
+    InstanceSlot L m → InstanceCheck (L.sort m.key) × Term .bool
+  | ⟨f, key, entry⟩ =>
+    let (rs, c) := inv.apply (instContextT L m F key entry data now)
+    (⟨f, key, rs⟩, .ite f c tt)
 
 def encodeInstInvariants (m : MachineV T d e) (me : MachineEnv L m)
     (inv : RulesCode L (Ty.machineContext d m.key m.state)) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) (now : Term .int) :
-    Except EncodeGap (InstanceChecks × Term .bool) := do
-  let checks ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM
-    (instCheckAt L m inv data now)
-  let order ← need (lacks T m.key) (ordOf? L T m.key)
-  pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
+    InstanceChecks × Term .bool :=
+  let checks := (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).map
+    (instCheckAt L m me.checks.context.1 inv data now)
+  (⟨me.checks.order.1, checks.map (·.1)⟩, allT (checks.map (·.2)))
 
-def firstSlots (T : TypeTable) (t : Ty) (ht : t.termCoded = true) :
-    List (Slot [L.sort t]) → List (Slot [L.sort t]) → Except EncodeGap (List (Term .bool))
-  | _, [] => pure []
-  | prev, (f, x, ()) :: rest => do
-    let k := Code.ofSorted t x ht
-    let eqs ← prev.mapM fun (f', x', ()) => do
-      pure (Term.and f' (← eqCode L T t (Code.ofSorted t x' ht) k))
-    pure (Term.share (.and f (allT (eqs.map .not))) :: (← firstSlots T t ht (prev ++ [(f, x, ())]) rest))
+/-- For each slot of `prev`, whether it is occupied by `x`. -/
+def prevEqs {s : SmtSort} (eq : EqT s) (prev : List (Slot [s])) (x : Term s) : List (Term .bool) :=
+  prev.map fun (f', x', ()) => Term.and f' (eq x' x)
 
-def hitAt (m : MachineV T d e) (hk : m.key.termCoded = true) (kc : Code L m.key) :
-    InstanceSlot L m → Except EncodeGap (Term .bool × Term .bool × Term (L.sort m.state))
-  | ⟨g, key, entry⟩ => do
-    pure (g, ← eqCode L T m.key (Code.ofSorted m.key key hk) kc, entry)
+def firstSlots {s : SmtSort} (eq : EqT s) : List (Slot [s]) → List (Slot [s]) → List (Term .bool)
+  | _, [] => []
+  | prev, (f, x, ()) :: rest =>
+    Term.share (.and f (allT ((prevEqs eq prev x).map .not))) :: firstSlots eq (prev ++ [(f, x, ())]) rest
 
-def reactAt (m : MachineV T d e) (hk : m.key.termCoded = true) (rc : ReactCode L m) (N : Found L (Ty.next m.state))
+def hitAt (m : MachineV T d e) (eq : EqT (L.sort m.key)) (kt : Term (L.sort m.key)) :
+    InstanceSlot L m → Term .bool × Term .bool × Term (L.sort m.state)
+  | ⟨g, key, entry⟩ => (g, eq key kt, entry)
+
+def reactAt (m : MachineV T d e) (eq : EqT (L.sort m.key)) (F : Found L (Ty.machineContext d m.key m.state))
+    (rc : ReactCode L m) (N : Found L (Ty.next m.state))
     (So : List (InstanceSlot L m)) (init dflt : Term (L.sort m.state))
     (nilT : Term (L.sort (.list (.dsl .request [e])))) (data : Term (L.sort d)) (now : Term .int) (evc : Code L e) :
-    Slot [L.sort m.key] × Term .bool →
-      Except EncodeGap ((InstanceSlot L m × Term (L.sort (.list (.dsl .request [e])))) × Term .bool)
-  | ((f, key, ()), first) => do
-    let kc := Code.ofSorted m.key key hk
-    let hits ← So.mapM (hitAt L m hk kc)
+    Slot [L.sort m.key] × Term .bool → (InstanceSlot L m × Term (L.sort (.list (.dsl .request [e])))) × Term .bool
+  | ((f, key, ()), first) =>
+    let hits := So.map (hitAt L m eq key)
     let found := anyT (hits.map fun (g, h, _) => .and g h)
     let old := Term.pickT dflt hits
-    let octx ← instContextT L m key old data now
-    let (o, c1) := rc.on.call (octx, evc, ())
+    let (o, c1) := rc.on.call (instContextT L m F key old data now, evc, ())
     let ot := N.view o
     let st := Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init
-    let nctx ← instContextT L m key st data now
     let entered := Term.or (.not found) (.is N.d 1 ot)
-    let (x, c2) := rc.entry.call (nctx, ())
-    pure ((⟨first, key, st⟩, Term.share (.ite entered x nilT)),
+    let (x, c2) := rc.entry.call (instContextT L m F key st data now, ())
+    ((⟨first, key, st⟩, Term.share (.ite entered x nilT)),
       Term.ite f (andT (.ite found c1 tt) (.ite entered c2 tt)) tt)
 
 structure StartSlot (L : Layout) {d e : Ty} (m : MachineV T d e) where
@@ -215,18 +229,18 @@ structure ReactOut (L : Layout) (m : MachineV T d e) where
 
 def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m)
     (rc : ReactCode L m) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) (now : Term .int) (ev : Term (L.sort e)) :
-    Except EncodeGap (ReactOut L m × Term .bool) := do
-  let (nilT, _) ← listOf L T (.dsl .request [e]) []
+    ReactOut L m × Term .bool :=
+  let nilT := me.checks.nil.1.1
   let dcd := Code.ofSorted d data hd
   let evc := Code.ofSorted e ev he
   let (bag, c0) := rc.instances.call (dcd, ())
   let SB := slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl
-  let init ← need (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))
-  let firsts ← firstSlots L T m.key me.key [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next So init me.stateDefault.term nilT data now evc)
+  let firsts := firstSlots me.checks.keyEq.1 [] SB
+  let slots := (SB.zip firsts).map (reactAt L m me.checks.keyEq.1 me.checks.context.1 rc me.next So me.checks.init.1
+    me.stateDefault.term nilT data now evc)
   let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot ..)
-  pure (⟨(slotsTerm (L.dtOf m.table) me.table.dt ((slots.map (·.1.1) ++ pad).map InstanceSlot.slot)),
+  (⟨(slotsTerm (L.dtOf m.table) me.table.dt ((slots.map (·.1.1) ++ pad).map InstanceSlot.slot)),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 

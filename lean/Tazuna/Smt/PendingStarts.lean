@@ -373,17 +373,20 @@ theorem machines_starts {v : ServiceV T} (dat : v.data.den0 T) (tnow : Int) (ev 
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true) →
-    encodeMachines L hrT heT ms mes xs data now evT = .ok (outs, c) → Holds M c →
+    encodeMachines L hrT heT ms mes xs data now evT = (outs, c) → Holds M c →
     ∃ reqss, StartsRel M L false ms (outs.map (·.starts)) reqss ∧
       reqss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep dat tnow ev sm.1 sm.2).2).flatten
   | [], .nil, .nil, .nil, outs, c, _, _, henc, _ => by
-    simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [encodeMachines, Prod.mk.injEq] at henc
     obtain ⟨rfl, -⟩ := henc
     exact ⟨.nil, trivial, rfl⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, outs, c, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hor, henc, hc => by
-    obtain ⟨⟨a, c1⟩, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨as, c2⟩, h2, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    simp only [encodeMachines] at henc
+    generalize h1 : encodeMachine L hrT heT m me x data now evT = r1 at henc
+    generalize h2 : encodeMachines L hrT heT ms mes xs data now evT = r2 at henc
+    obtain ⟨a, c1⟩ := r1
+    obtain ⟨as, c2⟩ := r2
+    obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     have ho := hor m (by simp)
     subst hsm

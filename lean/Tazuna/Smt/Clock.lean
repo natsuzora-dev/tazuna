@@ -82,13 +82,13 @@ section
 variable (L : Layout) {P : List (AnySite T)} {d e : Ty}
 
 def timersAll : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
-    (data : Term (L.sort d)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
-  | [], .nil, .nil, _ => pure (.nil, tt)
-  | m :: ms, .cons me mes, .cons x xs, data => do
+    (data : Term (L.sort d)) → PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool
+  | [], .nil, .nil, _ => (.nil, tt)
+  | m :: ms, .cons me mes, .cons x xs, data =>
     let td := me.code.timer.1
-    let (tms, c) ← encodeTimers L m me td x data
-    let (rest, cs) ← timersAll ms mes xs data
-    pure (.cons tms rest, andT td.fits (andT c cs))
+    let (tms, c) := encodeTimers L m me td x data
+    let (rest, cs) := timersAll ms mes xs data
+    (.cons tms rest, andT td.fits (andT c cs))
 
 def lateAll : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Term .int → List (Term .bool)
@@ -122,19 +122,21 @@ theorem timersAll_encode (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms → {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → {c : Term .bool} →
-    timersAll L ms mes xs data = .ok (tmss, c) →
+    timersAll L ms mes xs data = (tmss, c) →
     (Holds M c ↔ timersFit L.count dat sms) ∧ (Holds M c → TimersRel M L dat ms mes xs tmss)
   | [], .nil, .nil, .nil, _, tmss, c, henc => by
-    simp only [timersAll, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [timersAll, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     exact ⟨by simp [timersFit, holds_tt], fun _ => trivial⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, tmss, c, henc => by
     simp only [timersAll] at henc
     generalize me.code.timer = Dx at henc
     obtain ⟨td, h1⟩ := Dx
-    obtain ⟨⟨tms, c1⟩, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    generalize h2 : encodeTimers L m me td x data = r1 at henc
+    generalize h3 : timersAll L ms mes xs data = r2 at henc
+    obtain ⟨tms, c1⟩ := r1
+    obtain ⟨rest, c2⟩ := r2
+    obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
     subst hsm
     have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
     have e0 := m.timerDefine_exact (M := M) h1
@@ -216,7 +218,7 @@ theorem holds_eq_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb
 theorem timelyT_holds {lf : LayoutFacts v} {S : SymState L v} {s : State v}
     (hR : StateRel M L lf S s) {st : Term .int} {time : Int} (hst : st.denote M = .int time)
     {mes : PerMachine (MachineEnv L) v.machines} {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term .bool}
-    (h0 : timersAll L v.machines mes S.machines S.data = .ok (tmss, ct)) (hct : Holds M ct) :
+    (h0 : timersAll L v.machines mes S.machines S.data = (tmss, ct)) (hct : Holds M ct) :
     Holds M (timelyT S.now st (lateAll L v.machines mes tmss st)) ↔ Step.timely s time = true := by
   have ET := timersAll_encode s.data hR.data v.machines mes S.machines s.machines hR.machines h0
   obtain ⟨os, hF, hP⟩ := lateAll_rel s.data (time := st) hst v.machines mes S.machines s.machines hR.machines (ET.2 hct)
@@ -345,13 +347,13 @@ def splitTerm {m : MachineV T d e} {ms : List (MachineV T d e)} :
 
 def encodeFires : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → (data : Term (L.sort d)) →
-    (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
-  | [], .nil, .nil, _, _, _ => pure (.nil, tt)
-  | m :: ms, .cons me mes, .cons St tmss, tm, data, now => do
+    (now : Term .int) → PerMachine (FireOut L) ms × Term .bool
+  | [], .nil, .nil, _, _, _ => (.nil, tt)
+  | m :: ms, .cons me mes, .cons St tmss, tm, data, now =>
     let fx := me.code.entry.1
-    let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) data now
-    let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 data now
-    pure (.cons o os, andT fx.fits (andT c cs))
+    let (o, c) := encodeFire L m me fx St (splitTerm tm).1 data now
+    let (os, cs) := encodeFires ms mes tmss (splitTerm tm).2 data now
+    (.cons o os, andT fx.fits (andT c cs))
 
 variable {L} in
 def foundT : (ms : List (MachineV T d e)) → PerMachine (FireOut L) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Term .bool
@@ -370,9 +372,9 @@ def ClockOut.taken {v : ServiceV T} {lf : LayoutFacts v} (o : ClockOut L v lf) :
 def encodeClockWith (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v)
     (senv : ServiceEnv L P v lf) (finish : FinishFn L v lf) (S : SymState L v) (time : Term .int)
     (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v lf)) := do
-  let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.data
+  let (tmss, ct) := timersAll L v.machines senv.machines S.machines S.data
   let lates := lateAll L v.machines senv.machines tmss time
-  let (os, cf) ← encodeFires L v.machines senv.machines tmss tm S.data time
+  let (os, cf) := encodeFires L v.machines senv.machines tmss tm S.data time
   let ⟨news, n, owns, no⟩ := roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts))
     S.nextId (.int 0)
   let found := foundT v.machines os tm
@@ -449,7 +451,7 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
     MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.comparable T = true) →
     {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → TimersRel M L dat ms mes xs tmss →
     {tm : Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))} → {t : Option (TimerAt ms)} → TimerDen M L ms tm t →
-    {os : PerMachine (FireOut L) ms} → {c : Term .bool} → encodeFires L ms mes tmss tm data now = .ok (os, c) →
+    {os : PerMachine (FireOut L) ms} → {c : Term .bool} → encodeFires L ms mes tmss tm data now = (os, c) →
     (Holds M c ↔ firesFit L.count dat tnow t sms) ∧
     (Holds M c → ∃ fb, (foundT ms os tm).denote M = .bool fb ∧
       match Step.fireOpt dat tnow t sms with
@@ -457,7 +459,7 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
       | some (sms', reqs) => fb = true ∧ MachinesRel M L ms (os.map (·.table)) sms' ∧
           ∃ reqss, StartsRel M L true ms (os.map (·.starts)) reqss ∧ reqss.toList.flatten = reqs)
   | [], .nil, .nil, .nil, _, _, .nil, _, _, none, _, os, c, henc => by
-    simp only [encodeFires, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [encodeFires, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     exact ⟨by simp [firesFit, holds_tt], fun _ => ⟨true, rfl, rfl, trivial, .nil, trivial, rfl⟩⟩
   | [], _, _, _, _, _, _, _, _, some t, _, _, _, _ => t.machine.elim0
@@ -466,9 +468,11 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
     simp only [encodeFires] at henc
     generalize me.code.entry = Dx at henc
     obtain ⟨fx, h2⟩ := Dx
-    obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    generalize h3 : encodeFire L m me fx tms (splitTerm tm).1 data now = r1 at henc
+    generalize h4 : encodeFires L ms mes tmss (splitTerm tm).2 data now = r2 at henc
+    obtain ⟨o, c2⟩ := r1
+    obtain ⟨os', c3⟩ := r2
+    obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
     subst hsm
     have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
     have hord' : ∀ m' ∈ ms, m'.key.comparable T = true := fun m' hm => hord m' (by simp [hm])
@@ -479,10 +483,10 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
     rw [Step.fireOpt_cons]
     generalize (splitTerm tm).1 = kt? at hk1 h3 ⊢
     generalize (Step.TimerAt.split t).1 = k? at hk1 ⊢
-    have hkc : KeyCodeRel M L m (kt?.map (Code.ofSorted m.key · me.key)) k? := by
+    have hkc : KeyCodeRel M L m kt? k? := by
       cases hk1 with
       | none => trivial
-      | some hr => exact (rel_ofSorted _).2 hr
+      | some hr => exact hr
     refine ⟨?_, fun hc => ?_⟩
     · have e1 := (m.entry.code_exact (M := M) h2).1
       rw [holds_andT, holds_andT, e1, IH.1]
@@ -536,9 +540,9 @@ theorem clock_parts {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v)
     {S : SymState L v} (hR : StateRel M L lf S s) {st : Term .int} (hst : st.denote M = .int time)
     {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (htm : TimerDen M L v.machines tm t) (senv : ServiceEnv L P v lf)
     {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term .bool}
-    (h0 : timersAll L v.machines senv.machines S.machines S.data = .ok (tmss, ct))
+    (h0 : timersAll L v.machines senv.machines S.machines S.data = (tmss, ct))
     {os : PerMachine (FireOut L) v.machines} {cf : Term .bool}
-    (h1 : encodeFires L v.machines senv.machines tmss tm S.data st = .ok (os, cf))
+    (h1 : encodeFires L v.machines senv.machines tmss tm S.data st = (os, cf))
     {news : List (PendingSlot L T)} {n : Term .int} {owns : List (OwnSlot L v.event)} {no : Term .int}
     (h2 : roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
       ⟨news, n, owns, no⟩)
@@ -615,9 +619,14 @@ theorem clock_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
   obtain ⟨apply, inv, ci'⟩ := fin
   obtain ⟨happ, hci⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hcinv⟩ := (holds_andT _ _).1 hcf0
-  obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
+  unfold encodeClock encodeClockWith at henc
+  dsimp only at henc
+  generalize h0 : timersAll L v.machines senv.machines S.machines S.data = rt at henc
+  obtain ⟨tmss, ct⟩ := rt
+  dsimp only at henc
   let lates := lateAll L v.machines senv.machines tmss st
-  obtain ⟨⟨os, cf⟩, h1, henc⟩ := bind_ok.1 henc
+  generalize h1 : encodeFires L v.machines senv.machines tmss tm S.data st = rf at henc
+  obtain ⟨os, cf⟩ := rf
   dsimp only at henc
   generalize h2 : roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
     (.int 0) = R at henc

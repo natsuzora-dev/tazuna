@@ -47,7 +47,9 @@ def machineEnvs (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCo
     Except (List EncodeGap) (PerMachine (MachineEnv L) ms)
   | [], _ => .ok .nil
   | m :: ms, hk => (fun p => .cons p.1 p.2) <$>
-    both (do single (MachineEnv.of L hd he m (hk m (by simp)) (← MachineCode.of L hd he m)))
+    both (do
+        let (mc, ck) ← both (MachineCode.of L hd he m) (MachineChecks.of L m)
+        single (MachineEnv.of L hd he m (hk m (by simp)) mc ck))
       (machineEnvs L hd he ms fun m' h => hk m' (by simp [h]))
 
 def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite T Γ t) :=

@@ -35,7 +35,7 @@ def encodeEvents (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v 
     let rc := Code.ofSorted (Ty.applyContext v.data) (← applyContextT (d := v.data) L T data now)
     let (r', ca) := apply.call (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := Term.share (Code.sorted v.data r' senv.tys.data)
-    let (outs, cm) ← encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
+    let (outs, cm) := encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
     let (rnews, nR, rown, qR, cr) ← encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions rt now ev
       nT qT
@@ -187,7 +187,6 @@ theorem encodeEvents_events {v : ServiceV T} {lf : LayoutFacts v} {senv : Servic
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨⟨o', c'⟩, h8, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     rw [encodeEvents_events S h8]
@@ -245,7 +244,11 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
     generalize hb : apply.call (rc, ec, ()) = bc at henc
     obtain ⟨r', ca⟩ := bc
     have h3 := congrArg (Except.ok (ε := EncodeGap)) hb
-    obtain ⟨⟨outs, cm⟩, h5, henc⟩ := bind_ok.1 henc
+    dsimp only at henc
+    generalize h5 : encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs
+      (Code.sorted v.data r' senv.tys.data).share now yT.share = om at henc
+    obtain ⟨outs, cm⟩ := om
+    dsimp only at henc
     obtain ⟨⟨news, nT, oS, qT⟩, h6, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rnews, nR, rown, qR, cr⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o', c'⟩, h8, henc⟩ := bind_ok.1 henc

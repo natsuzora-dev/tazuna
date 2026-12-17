@@ -166,8 +166,10 @@ theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {code
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  obtain ⟨iwf, shape, hiwf, -, hbase⟩ := (stepAsk_ok ha).context
-  have hcx : q.ask.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below, (stateContext lf coded).names, a.t.out.case, shape] ++
+  obtain ⟨iwf, hiwf, hbase⟩ := (stepAsk_ok ha).context
+  have hcx : q.ask.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below, (stateContext lf coded).names, a.t.out.case,
+      shapesT L senv.tys.data v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines
+        (SymState.vars (L := L) (v := v) 0).data] ++
       asking [boundsT L (SymState.vars (L := L) (v := v) 0).data (SymState.vars (L := L) (v := v) 0).machines, inputT L inp] := by
     rcases List.mem_cons.1 hqm with rfl | hqm
     · exact hbase

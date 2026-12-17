@@ -36,12 +36,12 @@ section
 variable (L : Layout) {P : List (AnySite T)}
 
 def kindTimelyT {lf : LayoutFacts v} (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v) :
-    SymInput L v lf n → Except EncodeGap (Term .bool)
-  | .clock advance => do
-    let (tmss, ct) ← timersAll L v.machines mes S.machines S.data
+    SymInput L v lf n → Term .bool
+  | .clock advance =>
+    let (tmss, ct) := timersAll L v.machines mes S.machines S.data
     let time := Term.share (.add S.now advance)
-    pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss time)))
-  | _ => pure tt
+    andT ct (timelyT S.now time (lateAll L v.machines mes tmss time))
+  | _ => tt
 
 end
 
@@ -121,9 +121,9 @@ def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf
   let twf := atomsOf senv.inputs.trigger .wf tr
   let srt ← need (lacks T v.event) (L.sort? v.event)
   let S : SymState L v := SymState.vars (L := L) 0
-  let tm ← kindTimelyT L senv.machines S inp
+  let tm := kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.within : Int) senv.tys senv.optMs S inp a.t.out tr
-  let fits ← instFitsT L senv.tys.data v.machines senv.machines S.data
+  let fits := instFitsT L senv.tys.data v.machines senv.machines S.data
   let codes := andT fa.fits (andT fq.fits fd.fits)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,
     (a.ask (andT tm (andT codes (andT c (.or gOpen (andT fits gKeep)))))).addVar v.event srt twf)

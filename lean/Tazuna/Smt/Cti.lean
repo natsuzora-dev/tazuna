@@ -53,7 +53,7 @@ theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L lf s x (step v s x) := by
   have ok := stepAsk_ok ha
-  obtain ⟨_, _, -, -, hcx⟩ := ok.context
+  obtain ⟨_, -, hcx⟩ := ok.context
   have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
     hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
   have hcaseH : Holds M a.t.out.case := hA a.t.out.case (by simp [hcx])

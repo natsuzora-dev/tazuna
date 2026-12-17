@@ -314,7 +314,7 @@ theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List (Term .bool)) :
     ∀ c ∈ (a.script X).context, Holds M c := by
   have ok := stepAsk_ok ha
-  obtain ⟨iwf, shape, hiwf, hshape, hcx⟩ := ok.context
+  obtain ⟨iwf, hiwf, hcx⟩ := ok.context
   have hR := decode_state hS
   have hc := stateContext_holds chk coded hS hsupp
   intro c hc'
@@ -329,7 +329,7 @@ theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
   · exact hc.2.2
   · exact hcase _ ok.step
   · exact shapes_holds s.data hR.data v.machines _ s.machines hR.machines chk.keys
-      (fun sm h => (hkeys sm h).2.2) senv.machines hshape
+      (fun sm h => (hkeys sm h).2.2) senv.machines
 
 theorem stepAsk_own {k : StepKind} {a : StepAsk L v lf k} {X : List (Term .bool)}
     (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :

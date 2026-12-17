@@ -67,12 +67,6 @@ theorem forall2_refl {α : Type} {R : α → α → Prop} (h : ∀ a, R a a) : (
   | [] => trivial
   | _ :: xs => ⟨h _, forall2_refl h xs⟩
 
-theorem forall2_true {α β : Type} : {xs : List α} → {ys : List β} → xs.length = ys.length →
-    Forall2 (fun _ _ => True) xs ys
-  | [], [], _ => trivial
-  | _ :: _, [], h | [], _ :: _, h => by simp at h
-  | _ :: _, _ :: _, h => ⟨trivial, forall2_true (by simpa using h)⟩
-
 section
 variable {L : Layout}
 

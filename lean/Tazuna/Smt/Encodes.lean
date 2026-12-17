@@ -224,8 +224,6 @@ theorem encodeStepWith_finish {parts : StepParts L v lf} {Q : FinishOut L v lf �
     cases pure_ok.1 h
     cases hfo
     unfold encodeClockWith at ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
     obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
     cases pure_ok.1 ho
     exact hQ _ _ _ _ _ _ _ hr
@@ -234,8 +232,6 @@ theorem encodeStepWith_finish {parts : StepParts L v lf} {Q : FinishOut L v lf �
     cases pure_ok.1 h
     cases hfo
     unfold encodeClockWith at ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
-    obtain ⟨_, -, ho⟩ := bind_ok.1 ho
     obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
     cases pure_ok.1 ho
     exact hQ _ _ _ _ _ _ _ hr
@@ -266,7 +262,7 @@ theorem stepAskWith_fwd {parts parts' : StepParts L v lf} (hpl : PartsLike parts
       exact ⟨t', h2, Except.ok.inj ((encodeStepWith_service h1).symm.trans (encodeStepWith_service h2))⟩
   refine fwd_bind hx fun t t' hs => ?_
   rw [hs]
-  exact fwd_bind_same fun _ => fwd_bind_same fun ⟨_, _⟩ => fwd_bind_same fun _ => fwd_ok trivial
+  exact fwd_bind_same fun _ => fwd_ok trivial
 
 theorem slotHitsT_ok {s : SmtSort} {q : Term s → Except EncodeGap (Term .bool × Term .bool)}
     (hq : ∀ y, ∃ r, q y = .ok r) : (S : List (Slot [s])) → ∃ r, slotHitsT q S = .ok r
@@ -365,10 +361,9 @@ theorem fwd_deadlineQuestions {n : Nat} (deadline : DeadlineV T Nat v.data v.eve
     (he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ []) :
     Fwd (fun _ _ => True) (deadlineQuestions L senv deadline dc inp a') (deadlineQuestions L senv deadline dc inp a) := by
   unfold deadlineQuestions
-  refine fwd_bind_same fun _ => fwd_bind_same fun _ => ?_
-  refine fwd_bind (fwd_deadlineGoalT _ _ _ _ _ _ _ _ he he' _)
-    fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => ?_
-  exact fwd_bind_same fun _ => fwd_ok trivial
+  refine fwd_bind_same fun _ => ?_
+  exact fwd_bind (fwd_deadlineGoalT _ _ _ _ _ _ _ _ he he' _)
+    fun ⟨_, _, _⟩ ⟨_, _, _⟩ _ => fwd_ok trivial
 
 theorem kindHitsT_nil {k : StepKind}
     (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {out : StepOut L v lf k}
@@ -412,11 +407,9 @@ theorem deadlineQuestions_ok {n : Nat} (deadline : DeadlineV T Nat v.data v.even
   · obtain ⟨p, hp⟩ := h
     unfold deadlineQuestions at hp ⊢
     obtain ⟨srt, hsrt, hp⟩ := bind_ok.1 hp
-    obtain ⟨tm, htm, hp⟩ := bind_ok.1 hp
-    obtain ⟨⟨_, _, _⟩, hg, hp⟩ := bind_ok.1 hp
-    obtain ⟨fits, hfits, -⟩ := bind_ok.1 hp
+    obtain ⟨⟨_, _, _⟩, hg, -⟩ := bind_ok.1 hp
     obtain ⟨⟨_, _, _⟩, hg'⟩ := deadlineGoalT_ok_nil _ _ _ _ _ inp hn _ ⟨_, hg⟩
-    simp only [hsrt, htm, hg', hfits, bind, Except.bind]
+    simp only [hsrt, hg', bind, Except.bind]
     exact ⟨_, rfl⟩
   · have he' : ∀ fo, a.t.out.finish? = some fo → fo.events ≠ [] := by
       intro fo hfo hnil
@@ -449,7 +442,6 @@ theorem fwd_encodeEvents_cons {v : ServiceV T} (lf : LayoutFacts v) (senv : Serv
   obtain ⟨f', y', ⟨⟩⟩ := s'
   simp only [encodeEvents, applyContextT]
   refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_
-  refine fwd_bind (fwd_encodeMachines _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeStarts _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeReactions _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => ?_
   obtain ⟨r, hr⟩ := hS _ _ _ _

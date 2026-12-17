@@ -16,12 +16,12 @@ def encodeInvariants {d : Ty} (hd : d.termCoded = true) (inv : RulesCode L d)
   inv.apply (Code.ofSorted d data hd)
 
 def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
-    (data : Term (L.sort d)) → Except EncodeGap (Term .bool)
-  | [], .nil, _ => pure tt
-  | _ :: ms, .cons me mes, data => do
+    (data : Term (L.sort d)) → Term .bool
+  | [], .nil, _ => tt
+  | _ :: ms, .cons me mes, data =>
     let ic := me.code.instances.1
     let (_, c0) := ic.call (Code.ofSorted d data hd, ())
-    pure (andT (andT ic.fits c0) (← instFitsT hd ms mes data))
+    andT (andT ic.fits c0) (instFitsT hd ms mes data)
 
 end
 
@@ -40,9 +40,9 @@ theorem invariants_rel {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree 
 
 theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.den0 T) {data : Term (L.sort d)}
     (hdata : RelV (T := T) L d (Ty.up _ hd dat) (data.denote M)) {hdT : d.termCoded = true} :
-    (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → {c : Term .bool} → instFitsT L hdT ms mes data = .ok c →
+    (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → {c : Term .bool} → instFitsT L hdT ms mes data = c →
       (Holds M c ↔ instFitsAt L.count ms dat)
-  | [], .nil, _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
+  | [], .nil, _, henc => by subst henc; simp [instFitsT, holds_tt, instFitsAt]
   | m :: ms, .cons me mes, _, henc => by
     simp only [instFitsT] at henc
     generalize me.code.instances = Dx at henc
@@ -51,8 +51,9 @@ theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.de
     generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
     obtain ⟨o, c0⟩ := bc
     have h3 : ic.code (Code.ofSorted d data hdT, ()) = .ok (o, c0) := congrArg Except.ok hb
-    obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    dsimp only at henc
+    have h4 : instFitsT L hdT ms mes data = _ := rfl
+    subst henc
     have h2 : Code.ofSorted? (L := L) d data = some (Code.ofSorted d data hdT) := Code.ofSorted?_some
     have hrc : Smt.Rel M L d (Ty.up _ hd dat) (Code.ofSorted d data hdT) := (rel_ofSorted _).2 hdata
     have hargs : (Ty.tuple [d]).isStructureFree T = true := by simp [hd]
@@ -98,8 +99,8 @@ def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : Servi
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L lf pending (o.news ++ so.terms.done.news)
   let (rules, ci) := encodeInvariants L senv.tys.data inv so.terms.done.data
-  let (checks, ck) ← encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
-  let cf ← instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data
+  let (checks, ck) := encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
+  let cf := instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data
   let cb := boundsT L so.terms.done.data so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩
@@ -188,8 +189,10 @@ theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   dsimp only at henc
   generalize hi : encodeInvariants _ _ _ _ = ri at henc
   obtain ⟨rules, ci⟩ := ri
-  obtain ⟨⟨checks, ck⟩, hck, henc⟩ := bind_ok.1 henc
-  obtain ⟨cf, hcf, henc⟩ := bind_ok.1 henc
+  generalize hck : encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now = rk at henc
+  obtain ⟨checks, ck⟩ := rk
+  dsimp only at henc
+  generalize hcf : instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data = cf at henc
   cases pure_ok.1 henc
   refine ⟨?_, fun hc => ?_⟩
   · revert hra

@@ -296,9 +296,9 @@ def stepAskWith (parts : StepParts L v lf) (coded : StateCoded L lf)
   let t ← encodeStepWith L P v senv parts S inp
   let ctx := stateContext lf coded
   let iwf := inp.wfT senv.inputs
-  let shape ← shapesT L senv.tys.data v.machines senv.machines S.machines S.data
+  let shape := shapesT L senv.tys.data v.machines senv.machines S.machines S.data
   let (rules, ci) := encodeInvariants L senv.tys.data t.service.invariants S.data
-  let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.data S.now
+  let (checks, ck) := encodeInstChecks L v.machines senv.machines S.machines S.data S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v ++ inp.tys
@@ -336,17 +336,17 @@ structure StepAskOk (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : L
   tys : a.base.tys = stateTys v ++ inp.tys
   dts : L.datatypes? lf.table = some a.base.datatypes
   vars : a.base.tys.mapM L.sort? = some a.base.vars
-  context : ∃ iwf shape, inp.wf L = some iwf ∧
-    shapesT L senv.tys.data v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines
-      (SymState.vars (L := L) (v := v) 0).data = .ok shape ∧
+  context : ∃ iwf, inp.wf L = some iwf ∧
     a.base.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below,
-      (stateContext lf coded).names, a.t.out.case, shape] ++
+      (stateContext lf coded).names, a.t.out.case,
+      shapesT L senv.tys.data v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines
+        (SymState.vars (L := L) (v := v) 0).data] ++
       asking [boundsT L (SymState.vars (L := L) (v := v) 0).data (SymState.vars (L := L) (v := v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.tys.data a.t.service.invariants (SymState.vars (L := L) (v := v) 0).data =
       (rules, ci) ∧
     encodeInstChecks L v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines (SymState.vars (L := L) (v := v) 0).data
-      (SymState.vars (L := L) (v := v) 0).now = .ok (checks, ck) ∧
+      (SymState.vars (L := L) (v := v) 0).now = (checks, ck) ∧
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
@@ -354,13 +354,15 @@ theorem stepAsk_ok {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepK
     (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v lf senv coded inp a := by
   simp only [stepAsk, stepAskWith] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
   generalize hrules : encodeInvariants _ _ _ _ = ri at ha
   obtain ⟨rules, ci⟩ := ri
-  obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
+  dsimp only at ha
+  generalize hchecks : encodeInstChecks _ _ _ _ _ _ = rc at ha
+  obtain ⟨checks, ck⟩ := rc
+  dsimp only at ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
-  exact ⟨ht, rfl, senv.hdatatypes, mapM_need hvars, ⟨_, shape, inp.wf_eq senv.inputs, hshape, rfl⟩,
+  exact ⟨ht, rfl, senv.hdatatypes, mapM_need hvars, ⟨_, inp.wf_eq senv.inputs, rfl⟩,
     ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
 
 end

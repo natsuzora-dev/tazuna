@@ -141,13 +141,16 @@ theorem kindHitsT_iff {lf : LayoutFacts v} [Runnable v] {pred : Term (L.sort v.e
 
 theorem kindTimelyT_iff {lf : LayoutFacts v} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L lf S s) {inp : SymInput L v lf n} {x : Input v} (hx : inp.decode M L hc = some x)
-    {mes : PerMachine (MachineEnv L) v.machines} {t : Term .bool} (henc : kindTimelyT L mes S inp = .ok t) :
+    {mes : PerMachine (MachineEnv L) v.machines} {t : Term .bool} (henc : kindTimelyT L mes S inp = t) :
     Holds M t ↔ ClockFits L s x ∧ Step.timelyAt s x = true := by
   cases inp with
   | clock a =>
     obtain ⟨k, rfl, ha⟩ := decode_clock hx
-    obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    subst henc
+    unfold kindTimelyT
+    generalize h0 : timersAll L v.machines mes S.machines S.data = p
+    obtain ⟨tmss, ct⟩ := p
+    dsimp only
     have hst : (Term.share (.add S.now a)).denote M = .int (s.now + k) := by
       simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
     have ET := timersAll_encode s.data hR.data v.machines mes S.machines s.machines hR.machines h0
@@ -157,19 +160,19 @@ theorem kindTimelyT_iff {lf : LayoutFacts v} {hc : v.caller.isStructureFree T = 
     rw [holds_andT, ET.1]
     exact and_congr_right fun htf => timelyT_holds hR hst h0 (ET.1.2 htf)
   | timer j key =>
-    obtain ⟨_, rfl, -⟩ := decode_timer hx; cases pure_ok.1 henc
+    obtain ⟨_, rfl, -⟩ := decode_timer hx; subst henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
   | command i a b =>
-    obtain ⟨_, _, rfl, -⟩ := decode_command hx; cases pure_ok.1 henc
+    obtain ⟨_, _, rfl, -⟩ := decode_command hx; subst henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
   | query i a b =>
-    obtain ⟨_, _, rfl, -⟩ := decode_query hx; cases pure_ok.1 henc
+    obtain ⟨_, _, rfl, -⟩ := decode_query hx; subst henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
   | event i a =>
-    obtain ⟨_, rfl, -⟩ := decode_event hx; cases pure_ok.1 henc
+    obtain ⟨_, rfl, -⟩ := decode_event hx; subst henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
   | response k j to w =>
-    obtain ⟨_, _, _, rfl, -⟩ := decode_response hx; cases pure_ok.1 henc
+    obtain ⟨_, _, _, rfl, -⟩ := decode_response hx; subst henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
 
 section
@@ -215,14 +218,6 @@ theorem kindHitsT_sound {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v l
   · trivial
 
 end
-
-theorem kindTimelyT_sound {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
-    {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-    (hm : ∀ m ∈ v.machines, MachineGot tb L m ∧ MachineCodes tb L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
-    (S : SymState L v) : (inp : SymInput L v lf n) → Sound tb (fun _ => True) (kindTimelyT L mes S inp)
-  | .clock _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
-  | .command .. | .query .. | .response .. | .event .. | .timer .. => trivial
-
 
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
@@ -531,9 +526,10 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
   dsimp only at hq
   generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq
   obtain ⟨srt, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨tm, htm, hq⟩ := bind_ok.1 hq
+  generalize htm : kindTimelyT _ _ _ _ = tm at hq
   obtain ⟨⟨gOpen, gKeep, c⟩, hg, hq⟩ := bind_ok.1 hq
-  obtain ⟨fits, hfits, hq⟩ := bind_ok.1 hq
+  dsimp only at hq
+  generalize hfits : instFitsT _ _ _ _ _ = fits at hq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (pure_ok.1 hq)
   have htrRel : RelV L v.event (Ty.up _ v.event_isStructureFree tr) ((Term.var (s := L.sort v.event) (trigVar inp)).denote M) :=
     decode_rel _ _ _ (by simpa [Term.denote] using htr)
@@ -664,8 +660,6 @@ theorem deadlineQuestions_facts {lf : LayoutFacts v} {senv : ServiceEnv L P v lf
   dsimp only at hq
   generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq
   obtain ⟨srt, hsrt, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (pure_ok.1 hq)
   have one : ∀ X, ((a.script X).addVar v.event srt twf).tys = stateTys v ++ inp.tys ++ [v.event] ∧
@@ -965,7 +959,6 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
   obtain ⟨⟨fa, -⟩, ⟨fq, -⟩, ⟨fd, -⟩⟩ := dc
   unfold deadlineQuestions
   refine sound_bind (sound_sort? hev) fun _ _ => ?_
-  refine sound_bind (kindTimelyT_sound h.machines senv.machines _ inp) fun _ _ => ?_
   refine sound_bind (p := fun _ => True) ?_ fun _ _ => ?_
   · unfold deadlineGoalT
     split
@@ -977,7 +970,7 @@ theorem deadlineQuestions_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : L
       refine sound_bind (deadlineT_sound fd _ _) fun _ _ => ?_
       refine sound_bind (kindHitsT_sound (pred2T_sound fq _) _) fun _ _ => ?_
       exact sound_bind (deadlineT_sound fd _ _) fun _ _ => trivial
-  · exact sound_bind (instFitsT_sound _ h.machines senv.machines _) fun _ _ => trivial
+  · trivial
 
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
@@ -996,8 +989,6 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
   generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq'
   obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
   obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
-  obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
-  obtain ⟨_, -, hq'⟩ := bind_ok.1 hq'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (pure_ok.1 hq')
   rw [ht] at hM
   have hin := stepInputs_isStructureFree hc hmem
@@ -1013,7 +1004,7 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
   have hctx' : ∀ c ∈ (a.script []).context, Holds M c := fun c hc' => hctx c (by
     simp only [TypedScript.addVar, StepAsk.ask, List.mem_append, List.mem_singleton]
     exact .inl hc')
-  obtain ⟨iwf, _, hiwf, -, hcx⟩ := (stepAsk_ok ha).context
+  obtain ⟨iwf, hiwf, hcx⟩ := (stepAsk_ok ha).context
   obtain ⟨s, hs⟩ := vars_decode 0 lf (stateContext_ok (lf := lf) coded).1 (hctx' (stateContext lf coded).wf (by simp [StepAsk.script, hcx]))
     (stateContext_ok (lf := lf) coded).2.1 (hctx' (stateContext lf coded).below (by simp [StepAsk.script, hcx])) hst
   obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
@@ -1068,9 +1059,10 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   dsimp only at hq
   generalize htwf : atomsOf senv.inputs.trigger .wf (Term.var (s := L.sort v.event) (trigVar inp)) = twf at hq
   obtain ⟨srt, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨tm, -, hq⟩ := bind_ok.1 hq
+  generalize htm : kindTimelyT _ _ _ _ = tm at hq
   obtain ⟨⟨gOpen, gKeep, c⟩, hg, hq⟩ := bind_ok.1 hq
-  obtain ⟨fits, -, hq⟩ := bind_ok.1 hq
+  dsimp only at hq
+  generalize hfits : instFitsT _ _ _ _ _ = fits at hq
   obtain ⟨-, rfl⟩ := Prod.mk.inj (pure_ok.1 hq)
   obtain ⟨-, -, hgoal, hrel⟩ := ask_sound chk senv ha (fun c' hc' => hM c' (by
     simp only [TypedScript.addVar, TypedScript.script, List.mem_append] at hc' ⊢

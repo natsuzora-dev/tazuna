@@ -11,28 +11,28 @@ section
 variable (L : Layout) {d e : Ty}
 
 def encodeMachine (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m)
-    (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) (now : Term .int) (ev : Term (L.sort e)) : Except EncodeGap (ReactOut L m × Term .bool) := do
+    (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) (now : Term .int) (ev : Term (L.sort e)) : ReactOut L m × Term .bool :=
   let (rc, c0) := me.code.react
-  let (o, c1) ← encodeReact L hd he m me rc tbl data now ev
-  pure (o, andT c0 c1)
+  let (o, c1) := encodeReact L hd he m me rc tbl data now ev
+  (o, andT c0 c1)
 
 def encodeMachines (hd : d.termCoded = true) (he : e.termCoded = true) :
     (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
-    (data : Term (L.sort d)) → (now : Term .int) → (ev : Term (L.sort e)) → Except EncodeGap (PerMachine (ReactOut L) ms × Term .bool)
-  | [], .nil, .nil, _, _, _ => pure (.nil, tt)
-  | m :: ms, .cons me mes, .cons x xs, data, now, ev => do
-    let (a, c) ← encodeMachine L hd he m me x data now ev
-    let (as, cs) ← encodeMachines hd he ms mes xs data now ev
-    pure (.cons a as, andT c cs)
+    (data : Term (L.sort d)) → (now : Term .int) → (ev : Term (L.sort e)) → PerMachine (ReactOut L) ms × Term .bool
+  | [], .nil, .nil, _, _, _ => (.nil, tt)
+  | m :: ms, .cons me mes, .cons x xs, data, now, ev =>
+    let (a, c) := encodeMachine L hd he m me x data now ev
+    let (as, cs) := encodeMachines hd he ms mes xs data now ev
+    (.cons a as, andT c cs)
 
 def encodeInstChecks : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
-    (data : Term (L.sort d)) → (now : Term .int) → Except EncodeGap (PerMachine (fun _ => InstanceChecks) ms × Term .bool)
-  | [], .nil, .nil, _, _ => pure (.nil, tt)
-  | m :: ms, .cons me mes, .cons x xs, data, now => do
+    (data : Term (L.sort d)) → (now : Term .int) → PerMachine (fun _ => InstanceChecks) ms × Term .bool
+  | [], .nil, .nil, _, _ => (.nil, tt)
+  | m :: ms, .cons me mes, .cons x xs, data, now =>
     let (inv, c0) := me.code.invariants.1
-    let (cs, c1) ← encodeInstInvariants L m me inv x data now
-    let (rest, c2) ← encodeInstChecks ms mes xs data now
-    pure (.cons cs rest, andT c0 (andT c1 c2))
+    let (cs, c1) := encodeInstInvariants L m me inv x data now
+    let (rest, c2) := encodeInstChecks ms mes xs data now
+    (.cons cs rest, andT c0 (andT c1 c2))
 
 def checksBroken (M : SolverModel) :
     (ms : List (MachineV T d e)) → PerMachine (fun _ => InstanceChecks) ms → List InvariantRule
@@ -66,13 +66,16 @@ theorem machine_starts (m : MachineV T d e) (hor : m.key.orderable T = true)
     (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
     (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
-    (henc : encodeMachine L hdT heT m me x data now evT = .ok (mo, c)) (hc : Holds M c) :
+    (henc : encodeMachine L hdT heT m me x data now evT = (mo, c)) (hc : Holds M c) :
     ∃ svX E, SlotsDen M (mo.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf m tbl) dat tnow ev) E svX ∧
       E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base T m.key).2 (m.instances.fn (dat, ())))) := by
   have h1 := me.code.react_eq
-  obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  unfold encodeMachine at henc
+  dsimp only at henc
+  generalize h2 : encodeReact L hdT heT m me me.code.react.1 x data now evT = r at henc
+  obtain ⟨o, c1⟩ := r
+  obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
   obtain ⟨hc0, hc1⟩ := (holds_andT _ _).1 hc
   exact (react_step m hor h1 hc0 dat tnow ev hdata hnow hevT tbl htbl h2 hc1).2
 
@@ -92,14 +95,15 @@ end
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
 
-theorem instCheckAt_cond (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
+theorem instCheckAt_cond (m : MachineV T d e) {F : Found L (Ty.machineContext d m.key m.state)}
+    {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     {data : Term (L.sort d)} {now : Term .int} {sl : InstanceSlot L m} {c : InstanceCheck (L.sort m.key)} {cj : Term .bool}
-    (hg : instCheckAt L m inv data now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
-  repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
-  cases pure_ok.1 hg
-  exact ⟨_, rfl⟩
+    (hg : instCheckAt L m F inv data now sl = (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
+  obtain ⟨f, k, x⟩ := sl
+  exact ⟨_, (congrArg Prod.snd hg).symm⟩
 
-theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)} {ci : Term .bool}
+theorem instCheck_exact (m : MachineV T d e) {F : Found L (Ty.machineContext d m.key m.state)}
+    {inv : RulesCode L (Ty.machineContext d m.key m.state)} {ci : Term .bool}
     (hci : RuleV.codes L rfl m.invariants = .ok (inv, ci)) (hcic : Holds M ci) (dat : d.den0 T) (tnow : Int) {data : Term (L.sort d)} {now : Term .int}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     {f : Term .bool} {tk : Term (L.sort m.key)} {te : Term (L.sort m.state)} {zk zv : Val}
@@ -107,14 +111,17 @@ theorem instCheck_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machineConte
     (k0 : m.key.den0 T) (e0 : m.state.den0 T)
     (hk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) zk)
     (he : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0) zv)
-    {c : InstanceCheck (L.sort m.key)} {cj : Term .bool} (hg : instCheckAt L m inv data now ⟨f, tk, te⟩ = .ok (c, cj)) :
+    {c : InstanceCheck (L.sort m.key)} {cj : Term .bool} (hg : instCheckAt L m F inv data now ⟨f, tk, te⟩ = (c, cj)) :
     Holds M cj ↔ RuleV.appFits L.count m.invariants (.inl (dat, k0, e0, tnow, ())) := by
   simp only [List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
-  obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
+  have h1 : ctorOf L T (Ty.machineContext d m.key m.state) 0 _ = .ok (instContextT L m F tk te data now) :=
+    ctorOf_found L (T := T) F 0 _
+  simp only [instCheckAt] at hg
+  generalize instContextT L m F tk te data now = ctx at h1 hg
   generalize h3 : inv.apply ctx = rc at hg
   obtain ⟨rs, c1⟩ := rc
-  cases pure_ok.1 hg
+  obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 hg
   have hctx := ctorOf_rel (L := L) (M := M) ⟨0, by simp⟩ _ _ h1
     (Ty.up _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k0, Ty.up _ m.state_isStructureFree e0, tnow, ())
     ⟨_, _, rfl, hdata, _, _, rfl, by simp only [htk]; exact hk, _, _, rfl, by simp only [hte]; exact he, _, _, rfl, (RelWith_point L).2 hnow, rfl⟩
@@ -130,20 +137,20 @@ theorem instInvariants_exact (m : MachineV T d e) {inv : RulesCode L (Ty.machine
     (hnow : now.denote M = .int tnow) {x : Term (L.sort m.table)} (tbl : m.table.den0 T)
     (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstanceChecks} {cond : Term .bool}
-    (henc : encodeInstInvariants L m me inv x data now = .ok (checks, cond)) :
+    (henc : encodeInstInvariants L m me inv x data now = (checks, cond)) :
     Holds M cond ↔ ∀ i ∈ instancesOf m tbl, RuleV.appFits L.count m.invariants (.inl (dat, i.key, i.state, tnow, ())) := by
-  obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
-  obtain ⟨p0, -, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
+  dsimp only [encodeInstInvariants]
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   erw [← instSlotsOf_slot] at hS
   let inst : m.key.den T × m.state.den T → Step.Instance m :=
     fun y => instOf m (Ty.down _ m.key_isStructureFree y.1) (Ty.down _ m.state_isStructureFree y.2)
-  have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L m inv data now s = .ok (ch, c))
+  have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L m me.checks.context.1 inv data now s = (ch, c))
       ((instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x).map InstanceSlot.slot)
-        (cs.map (·.2)) :=
-    forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (mapM_ok _ _ _ h3))
+        (((instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x).map
+          (instCheckAt L m me.checks.context.1 inv data now)).map (·.2)) :=
+    forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (forall2_map_self _ _))
   rw [allT_slots_exact (P := fun y => RuleV.appFits L.count m.invariants (.inl (dat, (inst y).key, (inst y).state, tnow, ())))
     _ ?_ hS hh hF]
   · have hperm : (ys.map inst).Perm (instancesOf m tbl) := by
@@ -181,14 +188,17 @@ theorem machine_encode (m : MachineV T d e) (hor : m.key.orderable T = true)
     (hevT : RelV (T := T) L e (Ty.up _ m.event_isStructureFree ev) (evT.denote M))
     (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term .bool} {hdT : d.termCoded = true} {heT : e.termCoded = true}
-    (henc : encodeMachine L hdT heT m me x data now evT = .ok (mo, c)) :
+    (henc : encodeMachine L hdT heT m me x data now evT = (mo, c)) :
     (Holds M c ↔ machineFits L.count ⟨m, instancesIn m tbl⟩ dat tnow ev) ∧
     (Holds M c → ∃ tbl', RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl') (mo.table.denote M) ∧
       instancesIn m tbl' = (Step.machineStep dat tnow ev m (instancesIn m tbl)).1) := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   have h1 := me.code.react_eq
-  obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  unfold encodeMachine at henc
+  dsimp only at henc
+  generalize h2 : encodeReact L hdT heT m me me.code.react.1 x data now evT = r at henc
+  obtain ⟨o, c1⟩ := r
+  obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
   refine ⟨?_, fun hc => ?_⟩
   · rw [holds_andT, machineFits, ← reactCode_exact (M := M) m h1]
     exact ⟨fun ⟨hc0, hc1⟩ => ⟨hc0, (react_exact m hpl h1 hc0 dat tnow ev hdata hnow hevT tbl htbl h2).1 hc1⟩,
@@ -218,17 +228,20 @@ theorem machines_encode (dat : v.data.den0 T) (tnow : Int) (ev : v.event.den0 T)
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable T = true) →
-    encodeMachines L hrT heT ms mes xs data now evT = .ok (outs, c) →
+    encodeMachines L hrT heT ms mes xs data now evT = (outs, c) →
     (Holds M c ↔ ∀ sm ∈ sms.toSigma, machineFits L.count sm dat tnow ev) ∧
     (Holds M c → MachinesRel M L ms (outs.map (·.table)) (Step.reactMachines dat tnow ev sms).1)
   | [], .nil, .nil, .nil, outs, c, _, _, henc => by
-    simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [encodeMachines, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     exact ⟨by simp [holds_tt], fun _ => trivial⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, outs, c, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hor, henc => by
-    obtain ⟨⟨a, c1⟩, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨as, c2⟩, h2, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    simp only [encodeMachines] at henc
+    generalize h1 : encodeMachine L hrT heT m me x data now evT = r1 at henc
+    generalize h2 : encodeMachines L hrT heT ms mes xs data now evT = r2 at henc
+    obtain ⟨a, c1⟩ := r1
+    obtain ⟨as, c2⟩ := r2
+    obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
     subst hsm
     have E := machine_encode m (hor m (by simp)) dat tnow ev hdata hnow hevT tbl htbl h1
     have IH := machines_encode dat tnow ev hdata hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2
@@ -244,18 +257,21 @@ theorem instChecks_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sor
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
     (∀ m ∈ ms, m.key.comparable T = true) → {checks : PerMachine (fun _ => InstanceChecks) ms} → {c : Term .bool} →
-    encodeInstChecks L ms mes xs data now = .ok (checks, c) →
+    encodeInstChecks L ms mes xs data now = (checks, c) →
     (Holds M c ↔ instChecksFit L.count dat tnow sms) ∧
     (Holds M c → checksBroken M ms checks = instancesBroken dat tnow sms)
   | [], .nil, .nil, .nil, _, _, checks, c, henc => by
-    simp only [encodeInstChecks, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [encodeInstChecks, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     exact ⟨by simp [instChecksFit, holds_tt], fun _ => rfl⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, checks, c, henc => by
     have h1 := me.code.invariants.2
-    obtain ⟨⟨cs, c1⟩, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    simp only [encodeInstChecks] at henc
+    generalize h2 : encodeInstInvariants L m me me.code.invariants.1.1 x data now = r1 at henc
+    generalize h3 : encodeInstChecks L ms mes xs data now = r2 at henc
+    obtain ⟨cs, c1⟩ := r1
+    obtain ⟨rest, c2⟩ := r2
+    obtain ⟨rfl, rfl⟩ : _ ∧ _ := Prod.ext_iff.1 henc
     subst hsm
     have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
     have e0 := RuleV.codes_exact (M := M) h1
