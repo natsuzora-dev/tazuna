@@ -47,7 +47,7 @@ def encodeOwnQuery (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P 
     (σ : Codes L Γ) (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data)
     (data : Term (L.sort v.data)) (now : Term .int) (n q : Term .int) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : OwnQueryOut L v lf × Term .bool :=
   let (a, c1) := encodeOwnAdmit L (senv.tys.ownQueries x hx).1 qc.validates payload
-  let (out, c2) := qc.resolve.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now payload, ())
+  let (out, c2) := qc.resolve.callOpen (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now payload, ())
   let (evs, c3, c4) := encodeOnResponse L senv.events d σ out
   let (o, c5) := encodeEvents L v lf senv apply now evs data xs n q
   (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
@@ -379,9 +379,14 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   unfold encodeOwnQuery at henc
   generalize h1 : encodeOwnAdmit _ _ _ _ = ad at henc
   obtain ⟨adm, c1⟩ := ad
-  generalize hb : rx.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ()) = bc at henc
-  obtain ⟨out, c2⟩ := bc
+  have hO := HandlerDef.callOpen_denote (M := M) rx (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ())
+  have hF := HandlerDef.callOpen_fits rx (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ())
+  generalize hb : rx.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ()) = bc at hO hF
+  obtain ⟨outc, c2⟩ := bc
   have h8 := congrArg (Except.ok (ε := EncodeGaps)) hb
+  generalize rx.callOpen (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ()) = bo at henc hO hF
+  obtain ⟨out, c2'⟩ := bo
+  obtain rfl : c2 = c2' := hF.symm
   dsimp only at henc
   generalize h9 : encodeOnResponse L senv.events d σ out = E at henc
   obtain ⟨evS, c3, c4⟩ := E
@@ -403,7 +408,7 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
     have hrest : Holds M c2 → (Holds M (andT c3 (andT c4 c5)) ↔ ((site.fn env).fits L.count).1 ∧
         (site.fn env).appFits L.count ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit L.count a.state ((site.fn env).fn ⟨x.resolve.fn (ctx, ()), ()⟩)) := fun hc2 => by
-      have hres := hqc'.resolve _ (_, ()) hargs' out c2 h8 hc2
+      have hres := rel_of_denote hO (hqc'.resolve _ (_, ()) hargs' outc c2 h8 hc2)
       erw [Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hres
       have OA := onResponse_slots senv.events site hd hσ v.event_isStructureFree x.structureFree.result hres h9
       have e5 : Holds M c3 → Holds M c4 →
@@ -457,7 +462,7 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
       have := hc'.2; simp only [Holds, tt, Term.denote, hallT, Val.toBool, ite_true] at this
       have h : Holds M (andT c2 (andT c3 (andT c4 c5))) := this
       rw [holds_andT, holds_andT, holds_andT] at h; exact h
-    have hres := hqc.resolve _ (_, ()) (rels1 x.structureFree.context x.structureFree.contextArgs hcx) out c2 h8 hc2
+    have hres := rel_of_denote hO (hqc.resolve _ (_, ()) (rels1 x.structureFree.context x.structureFree.contextArgs hcx) outc c2 h8 hc2)
     erw [Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hres
     obtain ⟨sv, hS, hh⟩ := (onResponse_slots senv.events site hd hσ v.event_isStructureFree x.structureFree.result hres h9).2.2 hc3 hc4
     let evs1 : List (v.event.den0 T) := (site.fn env).fn ⟨x.resolve.fn ⟨Step.ownQueryContext a.state a.state.data payload, ()⟩, ()⟩

@@ -100,7 +100,7 @@ def encodeQuery {c : Ty} {v : ServiceV T} (eq : Defined (eqFn L T c)) (q : Query
     (qe : QueryEnv L q) (S : SymState L v) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) :
     QueryOut L q.result × Term .bool :=
   let (a, c1) := encodeAdmit (c := c) L T hq.1 eq qe.code.validates qe.callers caller payload
-  let (o, c2) := qe.code.resolve.call (encodeQueryContext L C S.data S.now caller payload, ())
+  let (o, c2) := qe.code.resolve.callOpen (encodeQueryContext L C S.data S.now caller payload, ())
   (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
 
 end
@@ -142,8 +142,13 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
   cases pure_ok.1 hqc'
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
   unfold encodeQuery at henc
-  generalize hb : x.call (encodeQueryContext L C S.data S.now sc si, ()) = bc at henc
-  obtain ⟨out, c2⟩ := bc
+  have hO := HandlerDef.callOpen_denote (M := M) x (encodeQueryContext L C S.data S.now sc si, ())
+  have hF := HandlerDef.callOpen_fits x (encodeQueryContext L C S.data S.now sc si, ())
+  generalize hb : x.call (encodeQueryContext L C S.data S.now sc si, ()) = bc at hO hF
+  obtain ⟨outc, c2⟩ := bc
+  generalize x.callOpen (encodeQueryContext L C S.data S.now sc si, ()) = bo at henc hO hF
+  obtain ⟨out, c2'⟩ := bo
+  obtain rfl : c2 = c2' := hF.symm
   generalize h1 : encodeAdmit L T _ _ _ _ _ _ = ar at henc
   obtain ⟨adm, c1⟩ := ar
   have h8 := congrArg (Except.ok (ε := EncodeGaps)) hb
@@ -188,7 +193,7 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
           have := (holds_ite _ _ _).1 hc2
           rw [hrules hc1, hb] at this
           simpa using this
-        have hres := hq.resolve _ (_, ()) (rels1 ((v.queries.get i).structureFree).context ((v.queries.get i).structureFree).contextArgs hcx) out c2 h8 hc2'
+        have hres := rel_of_denote hO (hq.resolve _ (_, ()) (rels1 ((v.queries.get i).structureFree).context ((v.queries.get i).structureFree).contextArgs hcx) outc c2 h8 hc2')
         erw [Ty.up_fn _ _ _ ((v.queries.get i).structureFree).contextArgs ((v.queries.get i).structureFree).result] at hres
         simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.haltState]
         exact ⟨trivial, trivial, (rel_sorted _).1 hres⟩

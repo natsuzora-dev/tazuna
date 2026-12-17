@@ -30,7 +30,7 @@ variable {L} in
 def encodeWrap {v : ServiceV T} {i : Fin v.subscriptions.length} (tys : TermTys v)
     (w : HandlerDef L [(v.subscriptions.get i).event] v.event) (value : Term (L.sort (v.subscriptions.get i).event)) :
     Term (L.sort v.event) × Term .bool :=
-  let (ev, c) := w.call (Code.ofSorted _ value (tys.subscriptions _ (List.get_mem _ i)), ())
+  let (ev, c) := w.callOpen (Code.ofSorted _ value (tys.subscriptions _ (List.get_mem _ i)), ())
   (Code.sorted v.event ev tys.event, c)
 
 end
@@ -45,10 +45,15 @@ theorem wrap_encode {v : ServiceV T} (i : Fin v.subscriptions.length) (value : (
     (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ())) ∧
     (Holds M c → RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ((v.subscriptions.get i).wrap.fn (value, ()))) (et.denote M)) := by
   unfold encodeWrap at henc
-  split at henc
-  rename_i ev c1 h2
+  have hO := HandlerDef.callOpen_denote (M := M) w (Code.ofSorted _ sv (tys.subscriptions _ (List.get_mem _ i)), ())
+  have hF := HandlerDef.callOpen_fits w (Code.ofSorted _ sv (tys.subscriptions _ (List.get_mem _ i)), ())
+  generalize hb : w.call (Code.ofSorted _ sv (tys.subscriptions _ (List.get_mem _ i)), ()) = bc at hO hF
+  obtain ⟨ev, c1⟩ := bc
+  have h2 : w.code _ = .ok (ev, c1) := congrArg Except.ok hb
+  generalize w.callOpen (Code.ofSorted _ sv (tys.subscriptions _ (List.get_mem _ i)), ()) = bo at henc hO hF
+  obtain ⟨evo, c1'⟩ := bo
+  obtain rfl : c1 = c1' := hF.symm
   cases henc
-  replace h2 : w.code _ = .ok (ev, c) := congrArg Except.ok h2
   generalize hvcE : Code.ofSorted (L := L) _ sv (tys.subscriptions _ (List.get_mem _ i)) = vc at h2
   have h1 : Code.ofSorted? (L := L) _ sv = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventStructureFree i)).value value) vc := (rel_ofSorted? h1 _).2 hsv
@@ -56,6 +61,7 @@ theorem wrap_encode {v : ServiceV T} (i : Fin v.subscriptions.length) (value : (
     (rels1 ((v.eventStructureFree i)).value ((v.eventStructureFree i)).wrapArgs hvc) h2, fun hc => ?_⟩
   have hev := (v.subscriptions.get i).wrap.code_fn hw hcw _ (vc, ()) (rels1 ((v.eventStructureFree i)).value ((v.eventStructureFree i)).wrapArgs hvc) ev c h2 hc
   erw [Ty.up_fn _ _ _ ((v.eventStructureFree i)).wrapArgs v.event_isStructureFree] at hev
+  erw [hO]
   exact (rel_sorted _).1 hev
 
 end
