@@ -19,7 +19,7 @@ def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)
     (data : Term (L.sort d)) → Except EncodeGap (Term .bool)
   | [], .nil, _ => pure tt
   | _ :: ms, .cons me mes, data => do
-    let ic ← me.code.instances.1
+    let ic := me.code.instances.1
     let (_, c0) := ic.call (Code.ofSorted d data hd, ())
     pure (andT (andT ic.fits c0) (← instFitsT hd ms mes data))
 
@@ -44,8 +44,9 @@ theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.de
       (Holds M c ↔ instFitsAt L.count ms dat)
   | [], .nil, _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
   | m :: ms, .cons me mes, _, henc => by
-    obtain ⟨ic, h1, henc⟩ := bind_ok.1 henc
-    rw [me.code.instances.2] at h1
+    simp only [instFitsT] at henc
+    generalize me.code.instances = Dx at henc
+    obtain ⟨ic, h1⟩ := Dx
     dsimp only at henc
     generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
     obtain ⟨o, c0⟩ := bc

@@ -36,6 +36,14 @@ theorem sound_bind {x : Except EncodeGap α} {f : α → Except EncodeGap β} (h
   | error r => exact hx
   | ok a => exact hf a hx
 
+/-- A definition's error is its one gap. -/
+theorem errorsOf_defined {x : Except EncodeGap α} (h : Sound tb p x) :
+    ∀ r ∈ errorsOf (Defined.of x), r.isLayout = false ∧ r.within tb = true := by
+  intro r hr
+  cases x with
+  | ok _ => cases hr
+  | error r' => simp only [Defined.of, errorsOf, List.mem_singleton] at hr; subst hr; exact h
+
 theorem sound_map {x : Except EncodeGap α} {f : α → β} (hx : Sound tb p x) : Sound tb (fun _ => True) (f <$> x) := by
   cases x with
   | error r => exact hx

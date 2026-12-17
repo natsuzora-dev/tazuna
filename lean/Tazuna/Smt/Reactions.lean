@@ -22,7 +22,7 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     Except EncodeGap (List (PendingSlot L T) × Term .int × List (OwnSlot L v.event) × Term .int × Term .bool)
   | [], .nil, n, q => pure ([], n, [], q, tt)
   | x :: xs, .cons mrc rcs, n, q => do
-    let rc ← mrc.1
+    let rc := mrc.1
     let (l, c1) := rc.call (cx, evc, ())
     let js := shapeIdxs lf.shapes os ⟨[], .reaction x.name⟩
     let LS := slotsOf (L.dtOf (.list (.dsl .request [v.event]))) dt nl [L.sort (.dsl .request [v.event])] l
@@ -138,12 +138,11 @@ theorem reactionSlots_encode {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
     exact ⟨by simp [holds_tt], fun hn hq _ => ⟨by simpa using hn,
       ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, by simpa using hq,
       ownRel_nil _⟩⟩
-  | x :: xs, .cons mrc rcs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
-    obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
-    rw [mrc.2] at h1
-    split at henc
-    rename_i l c1 h5
-    replace h5 : rc.code _ = .ok (l, c1) := congrArg Except.ok h5
+  | x :: xs, .cons ⟨rc, h1⟩ rcs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
+    simp only [reactionSlots] at henc
+    generalize hb : rc.call (cx, evc, ()) = bc at henc
+    obtain ⟨l, c1⟩ := bc
+    have h5 : rc.code _ = .ok (l, c1) := congrArg Except.ok hb
     obtain ⟨⟨rest, n'', orest, q'', c2⟩, h10, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have IH := reactionSlots_encode hP hshs os senv dat tnow ev hrd hed hdata hnow hev h2 h3 h4 h7 h8 xs rcs

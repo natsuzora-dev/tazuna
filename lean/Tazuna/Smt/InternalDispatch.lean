@@ -14,8 +14,8 @@ def ownCodesFit {v : ServiceV T} {key : OwnKey} (S : Ty → Nat) : Option (OwnSh
   | none => True
 
 def ownCodesT (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Term .bool) := do
-  pure (← (senv.owns key hk).code.1).2
+    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Term .bool :=
+  (senv.owns key hk).code.1.2
 
 inductive OwnKindOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v lf rej)
@@ -65,8 +65,8 @@ def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v lf)) := do
   match senv.owns key hk with
   | ⟨.command x hx Γ site htys, _, code, resp⟩ =>
-    let (cc, _) ← code.1
-    let d ← resp.1
+    let (cc, _) := code.1
+    let d := resp.1
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnCommand L v lf senv x hx cc (senv.own hk (by simp [htys]))
@@ -76,8 +76,8 @@ def encodeOwnKind (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (
     pure ⟨⟨.command x.name o,
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
   | ⟨.query x hx Γ site htys, _, code, resp⟩ =>
-    let (qc, _) ← code.1
-    let d ← resp.1
+    let (qc, _) := code.1
+    let d := resp.1
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnQuery L v lf senv x hx qc d σ apply data now n q (.sel senv.dE (nR + j) 0 req) xs
@@ -192,8 +192,7 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
     fun i _ hw => sel_ctorT i heff hw
   unfold encodeOwnKind at henc
   generalize senv.owns key hk = ent at henc
-  obtain ⟨sh, hsh, ⟨code, hcode⟩, ⟨resp, hresp⟩⟩ := ent
-  subst hcode hresp
+  obtain ⟨sh, hsh, ⟨⟨cc, cx⟩, hcc⟩, ⟨dd, hdd⟩⟩ := ent
   rw [hsh] at hfit
   obtain ⟨x, hxok⟩ := x
   cases key with
@@ -215,8 +214,6 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
     case h_2 hsf => exact absurd hsf (siteFor_reach hreach.1 hsite hΓ)
     rename_i Γ s hsf
     cases hsh
-    obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
-    obtain ⟨dd, hdd, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := CommandEntry.structureFree x
@@ -279,9 +276,7 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
     case h_2 hsf => exact absurd hsf (siteFor_reach hreach.1 hsite hΓ)
     rename_i Γ s hsf
     cases hsh
-    obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
-    dsimp only [OwnShape.code] at hqc
-    obtain ⟨dd, hdd, henc⟩ := bind_ok.1 henc
+    dsimp only [OwnShape.code] at hcc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := QueryEntry.structureFree x
@@ -299,7 +294,7 @@ theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
-    have E := ownQuery_encode chk hshs hshp a x value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
+    have E := ownQuery_encode chk hshs hshp a x value hcc ((queryCode_exact hcc).2 hfit) happ hca s oenv hσ'
       hdd senv hdata hnow hfresh hn hq hms hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun T _) = s.fn oenv from hA]

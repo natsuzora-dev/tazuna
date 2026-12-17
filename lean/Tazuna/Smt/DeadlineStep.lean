@@ -114,9 +114,9 @@ def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .b
 
 def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event) (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
-  let fa ← dc.after.1
-  let fq ← dc.then_.1
-  let fd ← dc.at_.1
+  let fa := dc.after.1
+  let fq := dc.then_.1
+  let fd := dc.at_.1
   let tr : Term (L.sort v.event) := .var (trigVar inp)
   let twf ← need (lacksType T v.event) (atomsT L .wf T v.event tr)
   let srt ← need (lacks T v.event) (L.sort? v.event)

@@ -218,8 +218,8 @@ def encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts
   let hit := Term.and sl.flag (.and (.eq sl.id to) (.is de k entry))
   let σa := tupleCodes (senv.responseΓs sh hm).d sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (.sel de k 3 entry) 0
   let vc := Code.ofSorted (responseTy sh.result sh.rejection) value (responseTy_termCoded hsh.2 _)
-  let da ← rd.onResponse.1
-  let ed ← rd.ensures.1
+  let da := rd.onResponse.1
+  let ed := rd.ensures.1
   let (evs, c1, c2) := encodeOnResponse L senv.events da σa vc
   let (holds, c3) := ensuresTerm L sh hsh.1 ed (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← events S.now evs S.data S.machines S.nextId (.int 0)
@@ -306,16 +306,13 @@ theorem response_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   generalize senv.nT = n at h1 h3' henc
   generalize (⟨senv.dP, senv.nP, senv.hPE⟩ : Found L (pendingEntry T)) = PE at henc
   obtain ⟨de, nP, h2⟩ := PE
-  obtain ⟨dOn, hdOn, henc⟩ := bind_ok.1 henc
-  obtain ⟨ed, hed, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, ⟨dOn, hdOn⟩, ⟨ed, hed⟩⟩ := rd
   dsimp only at henc
   generalize hvcE : Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT (responseTy_termCoded hsh.2 _) = vc at henc
   generalize h7 : encodeOnResponse L senv.events dOn _ vc = E7 at henc
   obtain ⟨evS, c1, c2⟩ := E7
   generalize h9 : ensuresTerm L sh hsh.1 ed _ de k _ vc = E9 at henc
   obtain ⟨holds, c3⟩ := E9
-  rw [rd.onResponse.2] at hdOn
-  rw [rd.ensures.2] at hed
   obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, h12', henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc

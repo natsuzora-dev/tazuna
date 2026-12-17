@@ -264,7 +264,8 @@ structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   place : String
   kind : Option InputKind
   kind_eq : kind = inp.unsplitKind
-  qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline (.of sv.L sv.senv.tys.data sv.senv.tys.event deadline) inp a = .ok p}
+  qs : {p // ∃ dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline, ∃ a,
+    stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline dc inp a = .ok p}
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof
 on it rests on every step's (`DeadlineKindsRead.left`). -/
@@ -291,9 +292,9 @@ def DeadlineRead.Trusted {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr :
 theorem DeadlineRead.reads {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
     rr.status.Reads sv.L c.P sv.senv sv.coded deadline rr.inp := by
   unfold DeadlineRead.Trusted at ht
-  rcases e : rr.qs with ⟨⟨bq, tq⟩, a, ha, hq⟩
+  rcases e : rr.qs with ⟨⟨bq, tq⟩, dc, a, ha, hq⟩
   rw [e] at ht
-  exact ⟨fun h => ⟨a, bq, tq, ha, hq, ht.2 h⟩, fun h => ⟨a, bq, tq, ha, hq, ht.1 h⟩⟩
+  exact ⟨fun h => ⟨dc, a, bq, tq, ha, hq, ht.2 h⟩, fun h => ⟨dc, a, bq, tq, ha, hq, ht.1 h⟩⟩
 
 theorem deadlineStatusesRead {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rrs : List (DeadlineRead sv o deadline)}
     (hk : rrs.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v))

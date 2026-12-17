@@ -546,7 +546,6 @@ theorem unrollOne_at [Runnable v] (hL : SortedLayout L lf.table) (S : SymState L
   have hnf := hafter.1.1 hokH
   have hnu : ∀ ty a b', inp ≠ .unmatched ty a b' := by
     rintro ty a b' rfl
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     simp [StepGoal.taken, StepOut.after, Holds, Val.toBool, Term.denote] at hokH
   have hsi : ∀ ty ∈ inp.tys, (L.sort? ty).isSome = true := fun ty hty =>

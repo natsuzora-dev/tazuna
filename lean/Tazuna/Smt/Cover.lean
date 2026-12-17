@@ -385,9 +385,7 @@ theorem encodeStep_response_case {k : Fin lf.shapes.length} {j : Fin senv.nT} {t
     t.out.case = Term.and (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).flag
       (.and (.eq (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).id toT)
         (.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j S.pending).entry))) := by
-  obtain ⟨_, -, h⟩ := bind_ok.1 h
   obtain ⟨⟨o, c⟩, hans, h⟩ := bind_ok.1 h
-  obtain ⟨_, -, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   unfold encodeResponseWith at hans
   repeat (obtain ⟨_, -, hans⟩ := bind_ok.1 hans)

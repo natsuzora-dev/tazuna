@@ -286,8 +286,8 @@ def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
       { inp := ka.inp, index := ka.index, step := ka.step, place := ka.place, kind := ka.kind, kind_eq := ka.kind_eq,
         qs := let ⟨a, ha⟩ := ka.ask
           let ⟨p, hp⟩ := okOf (deadlineQuestions sv.L sv.senv deadline dc ka.inp a)
-            (dc.eq_of ▸ sv.encodes.deadlines deadline hr ka.inp ka.mem a ha)
-          ⟨p, a, ha, dc.eq_of ▸ hp⟩ },
+            (sv.encodes.deadlines deadline hr dc ka.inp ka.mem a ha)
+          ⟨p, dc, a, ha, hp⟩ },
     inputs := by rw [List.map_map]; exact hk }
 
 /-- Each deadline's questions, in the deadlines' order, from the deadline's kept codes. -/

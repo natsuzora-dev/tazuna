@@ -8,17 +8,6 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 section
-variable {ε α γ δ : Type}
-
-theorem fwd_bind_eq {R' : γ → δ → Prop} {x : Except ε α} {f : α → Except ε γ} {g : α → Except ε δ}
-    (hf : ∀ a, x = .ok a → Fwd R' (f a) (g a)) : Fwd R' (x >>= f) (x >>= g) := by
-  cases x with
-  | error _ => rfl
-  | ok a => exact hf a rfl
-
-end
-
-section
 variable {L : Layout} {P : List (AnySite T)}
 
 theorem encodeOnResponse_length {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))
@@ -86,8 +75,7 @@ theorem fwd_encodeMachine (hd : d.termCoded = true) (he : e.termCoded = true) (m
     Fwd (fun _ _ => True) (encodeMachine L hd he m me tbl data now ev)
       (encodeMachine L hd he m me tbl' data' now' ev') := by
   unfold encodeMachine
-  exact fwd_bind_same fun ⟨rc, _⟩ => fwd_bind (fwd_encodeReact hd he m me rc _ _ _ _ _ _ _ _)
-    fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+  exact fwd_bind (fwd_encodeReact hd he m me _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeMachines (hd : d.termCoded = true) (he : e.termCoded = true) :
     (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -121,7 +109,6 @@ theorem fwd_reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (Stri
   | [], .nil, _, _, _, _ => fwd_ok trivial
   | x :: xs, .cons rc rcs, n, n', q, q' => by
     simp only [reactionSlots]
-    refine fwd_bind_eq fun _ _ => ?_
     exact fwd_bind (fwd_reactionSlots lf os senv nl dt dU cx cx' xs rcs _ _ _ _)
       fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => fwd_ok trivial
 
@@ -233,17 +220,12 @@ theorem fwd_encodeOwnKind {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFa
       (encodeOwnKind L P v lf senv nR apply data' now' fresh' n' q' req' xs' j key hk) := by
   unfold encodeOwnKind
   generalize senv.owns key hk = ent
-  obtain ⟨sh, -, ⟨code, hcode⟩, ⟨resp, hresp⟩⟩ := ent
-  subst hcode hresp
+  obtain ⟨sh, -, ⟨⟨_, _⟩, -⟩, ⟨d, -⟩⟩ := ent
   cases sh with
   | command x hx Γ site htys =>
-    refine fwd_bind_eq fun ⟨_, _⟩ _ => ?_
-    refine fwd_bind_eq fun d _ => ?_
     exact fwd_bind (fwd_encodeOwnCommand lf senv x hx _ _ _ d _ _ data data' _ _ _ _ _ _ _ _ _ _ xs xs')
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   | query x hx Γ site htys =>
-    refine fwd_bind_eq fun ⟨_, _⟩ _ => ?_
-    refine fwd_bind_eq fun d _ => ?_
     exact fwd_bind (fwd_encodeOwnQuery lf senv x hx d _ _ data data' _ _ _ _ _ _ _ _ xs xs')
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
@@ -296,7 +278,6 @@ theorem fwd_encodeInstChecks {d e : Ty} : (ms : List (MachineV T d e)) → (mes 
   | [], .nil, .nil, .nil, _, _, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, .cons x xs, .cons x' xs', data, data', now, now' => by
     simp only [encodeInstChecks]
-    refine fwd_bind_eq fun ⟨_, _⟩ _ => ?_
     refine fwd_bind (fwd_encodeInstInvariants m me x x' data data' now now')
       fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     exact fwd_bind (fwd_encodeInstChecks ms mes xs xs' data data' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
@@ -308,7 +289,7 @@ theorem fwd_instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (Machine
   | [], .nil, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, data, data' => by
     simp only [instFitsT]
-    exact fwd_bind_same fun _ => fwd_bind (fwd_instFitsT hd ms mes data data') fun _ _ _ => fwd_ok trivial
+    exact fwd_bind (fwd_instFitsT hd ms mes data data') fun _ _ _ => fwd_ok trivial
 
 theorem fwd_encodeFinish {v : ServiceV T} (P : List (AnySite T)) (live live' : Option (List SiteId)) (lf : LayoutFacts v)
     (senv : ServiceEnv L P v lf)
@@ -383,10 +364,8 @@ theorem fwd_encodeResponseWith {v : ServiceV T} (P : List (AnySite T)) (lf : Lay
     Fwd (fun _ _ => True) (encodeResponseWith L P lf k sh hm hsh rd senv events finish j S to value)
       (encodeResponseWith L P lf k sh hm hsh rd senv events' finish' j S' to' value') := by
   unfold encodeResponseWith
-  refine fwd_bind_eq fun d _ => ?_
-  refine fwd_bind_eq fun _ _ => ?_
   dsimp only
-  refine fwd_bind (hevs _ _ _ _ (encodeOnResponse_length _ d _ _ _ _) _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+  refine fwd_bind (hevs _ _ _ _ (encodeOnResponse_length _ _ _ _ _ _) _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   exact fwd_bind (hf _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeEventWith {v : ServiceV T} (P : List (AnySite T)) (lf : LayoutFacts v)
@@ -429,7 +408,7 @@ theorem fwd_timersAll : (ms : List (MachineV T d e)) → (mes : PerMachine (Mach
   | [], .nil, .nil, .nil, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, .cons x xs, .cons x' xs', data, data' => by
     simp only [timersAll]
-    exact fwd_bind_same fun td => fwd_bind (fwd_encodeTimers m me td x x' data data') fun ⟨_, _⟩ ⟨_, _⟩ h1 =>
+    exact fwd_bind (fwd_encodeTimers m me _ x x' data data') fun ⟨_, _⟩ ⟨_, _⟩ h1 =>
       fwd_bind (fwd_timersAll ms mes xs xs' data data') fun ⟨_, _⟩ ⟨_, _⟩ h2 => fwd_ok ⟨h1, h2⟩
 
 theorem fwd_encodeFire (m : MachineV T d e) (me : MachineEnv L m) (fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e])))
@@ -465,8 +444,7 @@ theorem fwd_encodeFires : (ms : List (MachineV T d e)) → (mes : PerMachine (Ma
   | m :: ms, .cons me mes, .cons St tmss, .cons St' tmss', ⟨hl, hs⟩, tm, tm', htm, data, data', now, now' => by
     simp only [encodeFires]
     have hsp := splitTerm_same htm
-    refine fwd_bind_same fun fx => ?_
-    exact fwd_bind (fwd_encodeFire m me fx hl _ _ (by simpa using hsp.1) data data' now now')
+    exact fwd_bind (fwd_encodeFire m me _ hl _ _ (by simpa using hsp.1) data data' now now')
       fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind (fwd_encodeFires ms mes tmss tmss' hs _ _ hsp.2 data data' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
         fwd_ok trivial
@@ -513,38 +491,29 @@ theorem encodeStepWith_like {lf : LayoutFacts v} (P : List (AnySite T)) (senv : 
     {S S' : SymState L v} {inp inp' : SymInput L v lf senv.nT} (hs : inp.Same inp') :
     Fwd (fun _ _ => True) (encodeStepWith L P v senv parts S inp) (encodeStepWith L P v senv parts' S' inp') := by
   unfold encodeStepWith
-  refine fwd_bind_eq fun fin hfin => ?_
-  rw [senv.code.service.2] at hfin
-  obtain ⟨hevs, hfl⟩ := hpl _ _ fin hfin
+  obtain ⟨hevs, hfl⟩ := hpl _ _ _ senv.code.service.2
   cases inp <;> cases inp' <;> simp only [SymInput.Same] at hs
   case command.command i caller payload i' caller' payload' =>
     obtain rfl : i = i' := hs
-    refine fwd_bind_eq fun ⟨_, _⟩ _ => ?_
-    exact fwd_bind (fwd_encodeCommandWith P _ senv hevs (hfl _ _) _ _ _ _ _ _ _)
-      fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind_same fun _ => fwd_ok trivial
+    exact fwd_bind (fwd_encodeCommandWith P _ senv hevs (hfl _ _) _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   case query.query i caller payload i' caller' payload' =>
     obtain rfl : i = i' := hs
-    refine fwd_bind_eq fun ⟨_, _⟩ _ => ?_
     exact fwd_bind (fwd_encodeQuery _ _ _ _ _ S S' _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_ok trivial
   case response.response k j to value k' j' to' value' =>
     obtain ⟨rfl, rfl⟩ := hs
     exact fwd_bind (fwd_encodeResponseWith P _ _ _ _ _ _ senv hevs (hfl _ _) j _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind_same fun _ => fwd_ok trivial
+      fwd_ok trivial
   case unmatched.unmatched => subst hs; exact fwd_ok trivial
   case event.event i value i' value' =>
     obtain rfl : i = i' := hs
-    refine fwd_bind_eq fun w _ => ?_
-    exact fwd_bind (fwd_encodeEventWith P _ senv hevs (hfl _ _) w _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind_same fun _ => fwd_ok trivial
+    exact fwd_bind (fwd_encodeEventWith P _ senv hevs (hfl _ _) _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   case clock.clock =>
-    exact fwd_bind (fwd_encodeClockWith P _ senv (hfl _ _) _ _ none none rfl) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
-      fwd_bind_same fun _ => fwd_ok trivial
+    exact fwd_bind (fwd_encodeClockWith P _ senv (hfl _ _) _ _ none none rfl) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   case timer.timer j key j' key' =>
     subst hs
     exact fwd_bind (fwd_encodeClockWith P _ senv (hfl _ _) _ _ (some ⟨j, key⟩) (some ⟨j, key'⟩) rfl)
-      fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind_same fun _ => fwd_ok trivial
+      fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem encodeStep_like {lf : LayoutFacts v} (P : List (AnySite T)) (senv : ServiceEnv L P v lf) {S S' : SymState L v}
     {inp inp' : SymInput L v lf senv.nT} (hs : inp.Same inp') :

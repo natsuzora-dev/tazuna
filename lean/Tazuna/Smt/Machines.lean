@@ -82,32 +82,28 @@ def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : Ex
 
 /-- The machine's handlers, each defined once: what a step reads of their code. -/
 structure MachineCode (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) where
-  instances : Memo (m.instances.define L (instances_termCoded hd) rfl)
-  on : Memo (m.on.define L (on_termCoded m he) rfl)
-  entry : Memo (m.entry.define L rfl rfl)
-  timer : Memo (m.timerDefine L)
-  invariants : Memo (RuleV.codes L rfl m.invariants)
+  instances : Defined (m.instances.define L (instances_termCoded hd) rfl)
+  on : Defined (m.on.define L (on_termCoded m he) rfl)
+  entry : Defined (m.entry.define L rfl rfl)
+  timer : Defined (m.timerDefine L)
+  invariants : Defined (RuleV.codes L rfl m.invariants)
 
+/-- Each of the machine's handlers defined, or the gap of each one whose body has no terms. -/
 def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
-    MachineCode L hd he m :=
-  ⟨.of _, .of _, .of _, .of _, .of _⟩
+    Except (List EncodeGap) (MachineCode L hd he m) :=
+  (fun ((((i, o), x), t), r) => ⟨i, o, x, t, r⟩) <$>
+    both (both (both (both (Defined.of (m.instances.define L (instances_termCoded hd) rfl))
+      (Defined.of (m.on.define L (on_termCoded m he) rfl))) (Defined.of (m.entry.define L rfl rfl)))
+      (Defined.of (m.timerDefine L))) (Defined.of (RuleV.codes L rfl m.invariants))
 
-/-- The handlers a machine reacts to an event with: its kept `instances`, `on` and `entry`. -/
+/-- The handlers a machine reacts to an event with: its `instances`, `on` and `entry`. -/
 def MachineCode.react {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    (mc : MachineCode L hd he m) : Except EncodeGap (ReactCode L m × Term .bool) := do
-  let i ← mc.instances.1
-  let o ← mc.on.1
-  let x ← mc.entry.1
-  pure (⟨i, o, x⟩, andT i.fits (andT o.fits x.fits))
+    (mc : MachineCode L hd he m) : ReactCode L m × Term .bool :=
+  (⟨mc.instances.1, mc.on.1, mc.entry.1⟩, andT mc.instances.1.fits (andT mc.on.1.fits mc.entry.1.fits))
 
 theorem MachineCode.react_eq {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    (mc : MachineCode L hd he m) : mc.react = ReactCode.of L hd he m := by
-  rw [MachineCode.react, mc.instances.2, mc.on.2, mc.entry.2]; rfl
-
-/-- The gap of each of the machine's handlers whose body has no terms. -/
-def MachineCode.failures {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    (mc : MachineCode L hd he m) : List EncodeGap :=
-  gapOf mc.instances.1 ++ gapOf mc.on.1 ++ gapOf mc.entry.1 ++ gapOf mc.timer.1 ++ gapOf mc.invariants.1
+    (mc : MachineCode L hd he m) : ReactCode.of L hd he m = .ok mc.react := by
+  rw [ReactCode.of, mc.instances.2, mc.on.2, mc.entry.2]; rfl
 
 end
 
@@ -128,7 +124,7 @@ structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where
   code : MachineCode L data event m
 
 def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
-    (hk : m.key.termCoded = true) :
+    (hk : m.key.termCoded = true) (code : MachineCode L hd he m) :
     Except EncodeGap (MachineEnv L m) := do
   let table ← FoundColl.of L T m.table [m.key, m.state]
   let next ← Found.of L T (Ty.next m.state)
@@ -141,7 +137,7 @@ def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.term
   let requests ← FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]
   if hslots : instances.n ≤ table.n then
     pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk, hd, he,
-      MachineCode.of L hd he m⟩
+      code⟩
   else .error (.layout (.instanceSlots m.table))
 
 section

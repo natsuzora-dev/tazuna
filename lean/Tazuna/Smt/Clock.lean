@@ -85,7 +85,7 @@ def timersAll : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms �
     (data : Term (L.sort d)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
   | [], .nil, .nil, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, data => do
-    let td ← me.code.timer.1
+    let td := me.code.timer.1
     let (tms, c) ← encodeTimers L m me td x data
     let (rest, cs) ← timersAll ms mes xs data
     pure (.cons tms rest, andT td.fits (andT c cs))
@@ -129,8 +129,9 @@ theorem timersAll_encode (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     obtain ⟨rfl, rfl⟩ := henc
     exact ⟨by simp [timersFit, holds_tt], fun _ => trivial⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, tmss, c, henc => by
-    obtain ⟨td, h1, henc⟩ := bind_ok.1 henc
-    rw [me.code.timer.2] at h1
+    simp only [timersAll] at henc
+    generalize me.code.timer = Dx at henc
+    obtain ⟨td, h1⟩ := Dx
     obtain ⟨⟨tms, c1⟩, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -347,7 +348,7 @@ def encodeFires : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms 
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, tm, data, now => do
-    let fx ← me.code.entry.1
+    let fx := me.code.entry.1
     let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) data now
     let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 data now
     pure (.cons o os, andT fx.fits (andT c cs))
@@ -462,8 +463,9 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
   | [], _, _, _, _, _, _, _, _, some t, _, _, _, _ => t.machine.elim0
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, .cons tms tmss, ⟨ht, htr⟩,
       tm, t, hsel, os, c, henc => by
-    obtain ⟨fx, h2, henc⟩ := bind_ok.1 henc
-    rw [me.code.entry.2] at h2
+    simp only [encodeFires] at henc
+    generalize me.code.entry = Dx at henc
+    obtain ⟨fx, h2⟩ := Dx
     obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

@@ -29,7 +29,7 @@ def inTableAt (m : MachineV T d e) (hk : m.key.termCoded = true) (So : List (Ins
 def shapeT (hd : d.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) :
     Except EncodeGap (Term .bool) := do
   let hk := me.key
-  let ic ← me.code.instances.1
+  let ic := me.code.instances.1
   let (bag, c0) := ic.call (Code.ofSorted d data hd, ())
   let (_, nb, dtb) ← collD L T (.bag m.key) [m.key]
   let SB := slotsOf (L.dtOf (.bag m.key)) dtb nb [L.sort m.key] bag
@@ -166,8 +166,9 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat :
     Holds M c := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   have hkd := m.key_isStructureFree
-  obtain ⟨ic, g1, henc⟩ := bind_ok.1 henc
-  rw [me.code.instances.2] at g1
+  simp only [shapeT] at henc
+  generalize me.code.instances = Dx at henc
+  obtain ⟨ic, g1⟩ := Dx
   dsimp only at henc
   generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
   obtain ⟨bag, c0⟩ := bc
@@ -249,24 +250,22 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {d e : Ty}
 
-theorem shapeT_sound (hL : SortedLayout L T) {m : MachineV T d e} (h : MachineGot tb L m) (hc : MachineCodes tb L P ds H m)
+theorem shapeT_sound (hL : SortedLayout L T) {m : MachineV T d e} (h : MachineGot tb L m)
     (me : MachineEnv L m) (tbl : Term (L.sort m.table)) (data : Term (L.sort d)) {hdT : d.termCoded = true} :
     Sound tb (fun _ => True) (shapeT L hdT m me tbl data) := by
   have hkey := avail_of_got h.key
   unfold shapeT
-  rw [me.code.instances.2]
-  refine sound_bind (MachineCodes.instances_def h hc) fun _ _ => ?_
   refine sound_bind (collD_sound hL (avail_of_got h.bag) fun g => ⟨(Layout.HasWith_bag.1 g).2.2, (Layout.HasWith_bag.1 g).2.1⟩) fun _ _ => ?_
   refine sound_bind (collD_table_sound hL h) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun sl _ => ?_) fun _ _ => sound_bind (sound_mapM _ fun sl _ => ?_) fun _ _ => trivial
   · simp only [inBagAt, bagHasT]
     refine sound_bind (p := fun _ => True) (sound_bind (sound_mapM _ fun ⟨f', xs', _⟩ _ => ?_) fun _ _ => trivial)
       fun _ _ => trivial
-    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey) hkey.within) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := []) (ds := []) (H := []) hkey) hkey.within) fun _ _ => trivial
   · simp only [inTableAt]
     refine sound_bind (sound_mapM _ fun ⟨g, key, entry⟩ _ => ?_) fun _ _ => trivial
     simp only [hitAt]
-    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey) hkey.within) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := []) (ds := []) (H := []) hkey) hkey.within) fun _ _ => trivial
 
 theorem shapesT_sound (hL : SortedLayout L T) :
     (ms : List (MachineV T d e)) → (∀ m ∈ ms, MachineGot tb L m ∧ MachineCodes tb L P ds H m) →
@@ -276,7 +275,7 @@ theorem shapesT_sound (hL : SortedLayout L T) :
   | m :: ms, h, .cons me mes, .cons x xs, data, _ => by
     simp only [shapesT]
     have hm := h m (List.mem_cons_self ..)
-    exact sound_bind (shapeT_sound hL hm.1 hm.2 me x data) fun _ _ =>
+    exact sound_bind (shapeT_sound hL hm.1 me x data) fun _ _ =>
       sound_bind (shapesT_sound hL ms (fun m' hm' => h m' (List.mem_cons_of_mem _ hm')) mes xs data) fun _ _ => trivial
 
 end

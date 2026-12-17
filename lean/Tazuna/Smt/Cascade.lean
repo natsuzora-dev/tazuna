@@ -327,48 +327,32 @@ def SitesFit (L : Layout) (P : List (AnySite T)) (v : ServiceV T) : Prop :=
   v.cascadeLimit ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
 
 def sitesT (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
-    Except EncodeGap (Term .bool) :=
-  if v.cascadeLimit = 0 then pure tt
-  else do pure (allT (← (L.ownsOf v.event).attach.mapM fun k => ownCodesT L P v senv k.1 k.2))
-
-theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → Prop} {q : β → Prop}
-    (hpq : ∀ a b, R a b → (p a ↔ q b)) : {as : List α} → {bs : List β} → Forall2 R as bs →
-    ((∀ a ∈ as, p a) ↔ ∀ b ∈ bs, q b)
-  | [], [], _ => by simp
-  | a :: as, b :: bs, ⟨h, hs⟩ => by
-    simp only [List.mem_cons, forall_eq_or_imp]
-    rw [hpq a b h, forall2_forall_iff hpq hs]
+    Term .bool :=
+  if v.cascadeLimit = 0 then tt
+  else allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L P v senv k.1 k.2)
 
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 theorem ownCodesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key : OwnKey}
-    {hk : key ∈ L.ownsOf v.event} {t : Term .bool} (h : ownCodesT L P v senv key hk = .ok t) :
-    Holds M t ↔ ownCodesFit L.count (ownShape v P key) := by
-  unfold ownCodesT at h
-  generalize senv.owns key hk = ent at h
-  obtain ⟨sh, hsh, ⟨code, hcode⟩⟩ := ent
-  subst hcode
+    {hk : key ∈ L.ownsOf v.event} : Holds M (ownCodesT L P v senv key hk) ↔ ownCodesFit L.count (ownShape v P key) := by
+  unfold ownCodesT
+  generalize senv.owns key hk = ent
+  obtain ⟨sh, hsh, ⟨⟨cc, cx⟩, hcc⟩, -⟩ := ent
   rw [hsh]
-  obtain ⟨⟨cc, cx⟩, hcc, h⟩ := bind_ok.1 h
-  cases pure_ok.1 h
   cases sh with
   | command x Γ site => exact commandCode_exact hcc
   | query x hx Γ site => exact queryCode_exact (q := x) (hq := senv.tys.ownQueries x hx) hcc
 
-theorem sitesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {t : Term .bool}
-    (h : sitesT L P v senv = .ok t) : Holds M t ↔ SitesFit L P v := by
-  unfold sitesT at h
-  unfold SitesFit
-  split at h
-  · cases pure_ok.1 h
-    exact iff_of_true holds_tt fun h => absurd ‹_› h
-  · obtain ⟨ts, hts, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    rw [holds_allT, ← forall2_forall_iff (p := fun k : {key // key ∈ L.ownsOf v.event} =>
-      ownCodesFit L.count (ownShape v P k.1)) (q := Holds M)
-      (fun _ _ h => (ownCodesT_exact h).symm) (mapM_ok (fun k : {key // key ∈ L.ownsOf v.event} => ownCodesT L P v senv k.1 k.2) _ _ hts)]
-    exact ⟨fun h _ key hk => h ⟨key, hk⟩ (List.mem_attach _ _), fun h k _ => h ‹_› k.1 k.2⟩
+theorem sitesT_exact {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} :
+    Holds M (sitesT L P v senv) ↔ SitesFit L P v := by
+  unfold sitesT SitesFit
+  split
+  · exact iff_of_true holds_tt fun h => absurd ‹_› h
+  · rw [holds_allT]
+    simp only [List.mem_map]
+    exact ⟨fun h _ key hk => ownCodesT_exact.1 (h _ ⟨⟨key, hk⟩, List.mem_attach _ _, rfl⟩),
+      fun h _ ⟨k, _, he⟩ => he ▸ ownCodesT_exact.2 (h ‹_› k.1 k.2)⟩
 
 end
 
