@@ -295,7 +295,7 @@ theorem stateContext_ok {lf : LayoutFacts v} (coded : StateCoded L lf) :
         .ok (stateContext lf coded).below ∧
       namesStateT L (SymState.vars (L := L) 0 : SymState L v) = some (stateContext lf coded).names := by
   refine ⟨by simp [stateContext], ?_, by simp [stateContext]⟩
-  have get : ∀ (x : Except EncodeGap (Term .bool)) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
+  have get : ∀ (x : Except EncodeGaps (Term .bool)) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
     | .ok _, _ => rfl
   exact get _ _
 

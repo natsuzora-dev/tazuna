@@ -184,7 +184,7 @@ abbrev Owners (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Type :=
   ∀ key ∈ L.externalsOf e, {x : String // key.owner ds = some x}
 
 variable (L) in
-def Owners.of (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Except EncodeGap (Owners L e ds) :=
+def Owners.of (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Except EncodeGaps (Owners L e ds) :=
   needAll (fun key => .layout (.externalKind key.name.name)) (fun key => key.owner ds) (L.externalsOf e)
 
 def shapeIdxs (shs : List (PendingShape T e)) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L e ds)

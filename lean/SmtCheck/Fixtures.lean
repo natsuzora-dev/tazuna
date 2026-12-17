@@ -23,7 +23,7 @@ abbrev T : Tazuna.Ir.TypeTable :=
 open Tazuna Tazuna.Ir Tazuna.Smt
 
 -- Here, not where the types are: a derived Repr of a nested type is a partial def, which the engine may not link.
-deriving instance Repr for Ty, Val, Answer, Unencodable, LayoutGap, EncodeGap
+deriving instance Repr for Ty, Val, Answer, Unencodable, LayoutGap, EncodeGap, EncodeGaps
 
 instance : Coe String HandleName := ⟨fun s => ⟨"m", s⟩⟩
 
@@ -43,9 +43,9 @@ def siteTys {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : List Ty := 
 def dataT : Ty := .table .int .int
 def qctxT : Ty := Ty.queryContext dataT .str .int
 
-def enc {α : Type} (x : Except EncodeGap α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
+def enc {α : Type} (x : Except EncodeGaps α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
-def encs {α : Type} (x : Except (List EncodeGap) α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
+def encs {α : Type} (x : Except (List EncodeGaps) α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
 def termTysOf {T : TypeTable} (v : ServiceV T) : Except String (PLift (TermTys v)) :=
   if h : v.data.termCoded = true ∧ v.event.termCoded = true ∧ v.caller.termCoded = true ∧
@@ -370,7 +370,7 @@ def dispLayoutOf (lf : LayoutFacts dispSvc) (slots : Nat) : Layout :=
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
   Layout.addTys (fun _ => slots) lf.table { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
-def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event])))) : Except String Script := do
+def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event])))) : Except String Script := do
   let lf ← lfOf dispSvc
   let L := dispLayoutOf lf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
@@ -382,7 +382,7 @@ def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGap (Ter
   let codes := allT ((L.ownsOf dispSvc.event).attach.map fun k => ownCodesT L dispSites dispSvc senv k.1 k.2)
   overState L lf [.dsl .request [.int]] [apply.fits, codes, cond, .eq req (← enc (request L))]
 
-def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String Script := do
+def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String Script := do
   let lf ← lfOf dispSvc
   let L := dispLayoutOf lf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0

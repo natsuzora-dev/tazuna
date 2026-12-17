@@ -381,7 +381,7 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   obtain ⟨adm, c1⟩ := ad
   generalize hb : rx.call (encodeOwnQueryContext L (senv.ownQueryContexts x hx) data now si, ()) = bc at henc
   obtain ⟨out, c2⟩ := bc
-  have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
+  have h8 := congrArg (Except.ok (ε := EncodeGaps)) hb
   dsimp only at henc
   generalize h9 : encodeOnResponse L senv.events d σ out = E at henc
   obtain ⟨evS, c3, c4⟩ := E

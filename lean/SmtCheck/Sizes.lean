@@ -10,7 +10,7 @@ def reshared (depth : Nat) : Script :=
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
 def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (d : Nat)
-    (goal : List (UnrollStep L v lf senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
+    (goal : List (UnrollStep L v lf senv.nT) → Except EncodeGaps (Term .bool)) : Except EncodeGaps TypedScript := do
   let B := unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
@@ -27,7 +27,7 @@ def unrolledSum (d : Nat) : Except String Script := do
   pure u.script
 
 def sizeRows : List (String × (Nat → Except String Script)) :=
-  let twice (L : Layout) : Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L T twiceKey (.int 3) [⟨.int, .int 5⟩]
+  let twice (L : Layout) : Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L T twiceKey (.int 3) [⟨.int, .int 5⟩]
   let queue := [twice, fun L => ownT L T nextKey (.int 3) []]
   [("event", writeScript),
    ("event list", eventsScript),

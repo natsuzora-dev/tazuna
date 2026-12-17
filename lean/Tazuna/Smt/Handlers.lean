@@ -14,7 +14,7 @@ structure CommandEnv (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.even
   callers : List (Term (L.sort v.caller))
 
 def CommandEnv.of (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) (hp : x.payload.termCoded = true) :
-    Except EncodeGap (CommandEnv L v x × Term .bool) := do
+    Except EncodeGaps (CommandEnv L v x × Term .bool) := do
   let (cc, cx) ← CommandCode.of L x hp
   let ks ← need (.unencodable (.slots v.caller)) (callerTerms (T := T) L x.caller_isStructureFree x.callers)
   pure (⟨cc, ks⟩, cx)
@@ -59,7 +59,7 @@ structure DeadlineCode (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e
   at_ : Defined (deadline.at_.define L (by simp [hd, he]) rfl)
 
 def DeadlineCode.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true)
-    (deadline : DeadlineV T Nat d e) : Except (List EncodeGap) (DeadlineCode L hd he deadline) :=
+    (deadline : DeadlineV T Nat d e) : Except (List EncodeGaps) (DeadlineCode L hd he deadline) :=
   (fun ((a, t), x) => ⟨a, t, x⟩) <$> both (both (Defined.of (deadline.after.define L (by simp [he]) rfl))
     (Defined.of (deadline.then_.define L (by simp [he]) rfl))) (Defined.of (deadline.at_.define L (by simp [hd, he]) rfl))
 
@@ -86,7 +86,7 @@ structure HandlerCodes (L : Layout) (v : ServiceV T) (tys : TermTys v) where
 
 /-- Each handler defined, or the gap of each one whose body has no terms, in the order the service lists them: check's
 lines, whether or not a question calls the handler. -/
-def HandlerCodes.of (L : Layout) (v : ServiceV T) (tys : TermTys v) : Except (List EncodeGap) (HandlerCodes L v tys) :=
+def HandlerCodes.of (L : Layout) (v : ServiceV T) (tys : TermTys v) : Except (List EncodeGaps) (HandlerCodes L v tys) :=
   (fun (((((((s, cs), qs), ocs), oqs), ws), rs), ds) => ⟨s, cs, qs, ocs, oqs, ws, rs, ds⟩) <$>
     both (both (both (both (both (both (both (Defined.of (ServiceCode.of L v tys.data tys.event))
       (PerItem.ofMemAll fun x h => (⟨tys.commands x h, ·⟩) <$> Defined.of (CommandEnv.of L v x (tys.commands x h))))

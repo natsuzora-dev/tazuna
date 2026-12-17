@@ -13,7 +13,7 @@ structure ServiceCode (L : Layout) (v : ServiceV T) where
   invariantsFits : Term .bool
 
 def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) :
-    Except EncodeGap (ServiceCode L v) := do
+    Except EncodeGaps (ServiceCode L v) := do
   let apply ← v.apply.define L (by simp [Ty.applyContext, he]; rfl) hd
   let (inv, ci) ← RuleV.codes L hd v.invariants
   pure ⟨apply, inv, ci⟩

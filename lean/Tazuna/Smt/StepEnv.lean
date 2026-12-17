@@ -28,7 +28,7 @@ structure StepEnv (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) where
   optMs : Found L (Ty.option (.point .ms))
   requests : RequestKeys L v.event
 
-def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except EncodeGap (StepEnv L lf) :=
+def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except EncodeGaps (StepEnv L lf) :=
   match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
     hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T], hdflt : requestDefault L T v.event,
     hpdflt : defaultT L lf.table (pendingEntry T) with
@@ -44,7 +44,7 @@ def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except Encod
 /-- Each machine's environment, its handlers defined: every machine's errors, not only the first's. -/
 def machineEnvs (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) :
     (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
-    Except (List EncodeGap) (PerMachine (MachineEnv L) ms)
+    Except (List EncodeGaps) (PerMachine (MachineEnv L) ms)
   | [], _ => .ok .nil
   | m :: ms, hk => (fun p => .cons p.1 p.2) <$>
     both (do
@@ -91,7 +91,7 @@ abbrev OwnShape.Code (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v k
   | .query x .. => QueryCode L x
 
 def OwnShape.code (L : Layout) {v : ServiceV T} {key : OwnKey} (tys : TermTys v) :
-    (sh : OwnShape v key) → Except EncodeGap (sh.Code L × Term .bool)
+    (sh : OwnShape v key) → Except EncodeGaps (sh.Code L × Term .bool)
   | .command x hx .. => CommandCode.of L x (tys.ownCommands x hx)
   | .query x hx .. => QueryCode.of L x (tys.ownQueries x hx)
 
@@ -101,7 +101,7 @@ abbrev OwnShape.Response (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape
   | .query x _ Γ _ _ => SiteDef T L Γ [x.result] (.list v.event)
 
 def OwnShape.respond (L : Layout) {v : ServiceV T} {key : OwnKey} (tys : TermTys v) :
-    (sh : OwnShape v key) → Except EncodeGap (sh.Response L)
+    (sh : OwnShape v key) → Except EncodeGaps (sh.Response L)
   | .command _ _ _ site _ => site.define L rfl rfl
   | .query x hx _ site _ => site.define L (by simp [(tys.ownQueries x hx).2]) rfl
 
@@ -114,10 +114,10 @@ structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : T
   onResponse : Defined (shape.respond L tys)
 
 def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) :
-    Except (List EncodeGap) (OwnEntry L P v tys key) :=
+    Except (List EncodeGaps) (OwnEntry L P v tys key) :=
   match h : ownShape v P key with
   | some sh => (fun (c, r) => ⟨sh, h, c, r⟩) <$> both (Defined.of (sh.code L tys)) (Defined.of (sh.respond L tys))
-  | none => .error [.layout (.externalKind key.name.name)]
+  | none => .error [(EncodeGap.layout (.externalKind key.name.name) : EncodeGaps)]
 
 theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) → (responseTy o j).termCoded = true
   | some _ => rfl
@@ -126,7 +126,7 @@ theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty)
 /-- A request's `ensures` defined once, if it has one. -/
 def _root_.Tazuna.Ir.ExternalShape.ensuresDefine (L : Layout) {e : Ty} (sh : ExternalShape T e)
     (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
-    Except EncodeGap (Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)) :=
+    Except EncodeGaps (Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)) :=
   match sh.ensures.get? with
   | none => .ok none
   | some ⟨Γ, es⟩ => (fun d => some ⟨Γ, d⟩) <$> es.define L (by simp [hsh.1, responseTy_termCoded hsh.2]) rfl
@@ -138,7 +138,7 @@ structure ResponseDefs (L : Layout) {e : Ty} (sh : PendingShape T e) where
   ensures : Defined (sh.ensuresDefine L hsh)
 
 def ResponseDefs.of (L : Layout) {e : Ty} (sh : PendingShape T e) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
-    Except (List EncodeGap) (ResponseDefs L sh) :=
+    Except (List EncodeGaps) (ResponseDefs L sh) :=
   (fun (o, n) => ⟨hsh, o, n⟩) <$>
     both (Defined.of (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)) (Defined.of (sh.ensuresDefine L hsh))
 
@@ -216,9 +216,9 @@ def SymInput.sorts {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} 
   | .timer j _ => [(h.key j).sort]
 
 /-- Whether the layout codes the input types, or the gap of each type it does not. -/
-def InputsCoded.check (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except (List EncodeGap) (PLift (InputsCoded L lf)) :=
+def InputsCoded.check (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except (List EncodeGaps) (PLift (InputsCoded L lf)) :=
   if h : InputsCoded L lf then .ok ⟨h⟩
-  else .error (((kindTys v lf).filter fun t => !decide (TyCoded L T t)).map (lacksType T))
+  else .error (((kindTys v lf).filter fun t => !decide (TyCoded L T t)).map fun t => (lacksType T t : EncodeGaps))
 
 /-- What the input's values hold where they are well formed (`SymInput.wf`), total over coded input types. -/
 def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) :
@@ -280,7 +280,7 @@ structure ReactionsEnv (L : Layout) (T : TypeTable) (d e : Ty) where
 
 /-- The reactions' layout parts, checked only for a service with reactions, the only one that reads them. -/
 def ReactionsEnv.of (L : Layout) (T : TypeTable) (d e : Ty) {α : Type} :
-    (xs : List α) → Except (List EncodeGap) (xs ≠ [] → ReactionsEnv L T d e)
+    (xs : List α) → Except (List EncodeGaps) (xs ≠ [] → ReactionsEnv L T d e)
   | [] => .ok fun h => absurd rfl h
   | _ :: _ => (fun ((c, r), u) _ => ⟨c, r, u⟩) <$> both (both (single (Found.of L T (Ty.reactionContext d)))
       (single (FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]))) (single (Found.of L T (.tuple [])))
@@ -288,7 +288,7 @@ def ReactionsEnv.of (L : Layout) (T : TypeTable) (d e : Ty) {α : Type} :
 /-- The caller type's equality, defined when a command or query admits callers: admission compares the caller with
 each one its handler lists. -/
 def callerEqOf (L : Layout) (T : TypeTable) (v : ServiceV T) :
-    Except (List EncodeGap) (v.commands ≠ [] ∨ v.queries ≠ [] → Defined (eqFn L T v.caller)) :=
+    Except (List EncodeGaps) (v.commands ≠ [] ∨ v.queries ≠ [] → Defined (eqFn L T v.caller)) :=
   if h : v.commands.isEmpty ∧ v.queries.isEmpty then .ok fun h' => absurd h' (by simp_all [List.isEmpty_iff])
   else (fun e _ => e) <$> Defined.of (eqFn L T v.caller)
 
@@ -323,7 +323,7 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
 initial state. Its errors are the layout's first gap, or every handler's gap in the order the service lists them, then
 each input type's and the initial state's, then the apply and reaction contexts' and the caller equality's: check prints them. -/
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
-    Except (List EncodeGap) (ServiceEnv L P v lf) := do
+    Except (List EncodeGaps) (ServiceEnv L P v lf) := do
   let s ← single (StepEnv.of L lf)
   let es ← single (FoundColl.of L T (.list v.event) [v.event])
   let cs ← single (Found.all L T (fun x => Ty.commandContext v.data v.caller x.payload) v.commands)
@@ -349,7 +349,7 @@ def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : Te
         (callerEqOf L T v))
     pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0, ac,
       rx, ce⟩
-  | none => .error [.layout (.type v.data)]
+  | none => .error [(EncodeGap.layout (.type v.data) : EncodeGaps)]
 
 def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v senv.tys key :=

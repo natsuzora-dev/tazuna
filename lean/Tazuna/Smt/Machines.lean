@@ -51,7 +51,7 @@ theorem on_termCoded (m : MachineV T d e) (he : e.termCoded = true) :
   simp only [List.all_cons, List.all_nil, he, Bool.and_true]; rfl
 
 def ReactCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
-    Except EncodeGap (ReactCode L m × Term .bool) := do
+    Except EncodeGaps (ReactCode L m × Term .bool) := do
   let i ← m.instances.define L (instances_termCoded hd) rfl
   let o ← m.on.define L (on_termCoded m he) rfl
   let x ← m.entry.define L rfl rfl
@@ -75,7 +75,7 @@ def TimerDef.code {L : Layout} {m : MachineV T d e} (t : TimerDef L m) :
     Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))) :=
   fun xs => .ok (t.call xs)
 
-def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : Except EncodeGap (TimerDef L m) :=
+def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : Except EncodeGaps (TimerDef L m) :=
   match m.timers with
   | some t => .due <$> t.due.define L rfl rfl
   | none => .none <$> Found.of L T (Ty.option (Ty.timer m.state))
@@ -90,7 +90,7 @@ structure MachineCode (L : Layout) (hd : d.termCoded = true) (he : e.termCoded =
 
 /-- Each of the machine's handlers defined, or the gap of each one whose body has no terms. -/
 def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
-    Except (List EncodeGap) (MachineCode L hd he m) :=
+    Except (List EncodeGaps) (MachineCode L hd he m) :=
   (fun ((((i, o), x), t), r) => ⟨i, o, x, t, r⟩) <$>
     both (both (both (both (Defined.of (m.instances.define L (instances_termCoded hd) rfl))
       (Defined.of (m.on.define L (on_termCoded m he) rfl))) (Defined.of (m.entry.define L rfl rfl)))
@@ -111,7 +111,7 @@ structure MachineChecks (L : Layout) (m : MachineV T d e) where
   timerContext : Defined (Found.of L T (Ty.timerContext d m.key m.state))
 
 /-- Each of the machine's checks, or the gap of each that fails. -/
-def MachineChecks.of (L : Layout) (m : MachineV T d e) : Except (List EncodeGap) (MachineChecks L m) :=
+def MachineChecks.of (L : Layout) (m : MachineV T d e) : Except (List EncodeGaps) (MachineChecks L m) :=
   (fun (((((k, o), n), i), c), t) => ⟨k, o, n, i, c, t⟩) <$>
     both (both (both (both (both (Defined.of (eqFn L T m.key)) (Defined.of (need (lacks T m.key) (ordOf? L T m.key))))
       (Defined.of (listOf L T (.dsl .request [e]) [])))
@@ -144,7 +144,7 @@ structure MachineEnv (L : Layout) {d e : Ty} (m : MachineV T d e) where
 
 def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
     (hk : m.key.termCoded = true) (code : MachineCode L hd he m) (checks : MachineChecks L m) :
-    Except EncodeGap (MachineEnv L m) := do
+    Except EncodeGaps (MachineEnv L m) := do
   let table ← FoundColl.of L T m.table [m.key, m.state]
   let next ← Found.of L T (Ty.next m.state)
   let instances ← FoundColl.of L T (.bag m.key) [m.key]
@@ -157,7 +157,7 @@ def MachineEnv.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.term
   if hslots : instances.n ≤ table.n then
     pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk, hd, he,
       code, checks⟩
-  else .error (.layout (.instanceSlots m.table))
+  else .error (EncodeGap.layout (.instanceSlots m.table))
 
 section
 variable (L : Layout) {d e : Ty}

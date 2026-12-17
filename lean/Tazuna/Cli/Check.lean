@@ -93,8 +93,8 @@ structure ServiceAt (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.serv
   L_eq : L = Layout.ofService lf b
   /-- The environment, or the gap of each handler whose body has no terms, whether or not a question calls it, and of
   each input type or initial state the layout does not code. -/
-  built : Except (List EncodeGap) (ServiceEnv L c.P v lf)
-  errors_reported : ∀ r ∈ errorsOf built, r.isLayout = false ∧ r.within T.layoutSize = true
+  built : Except (List EncodeGaps) (ServiceEnv L c.P v lf)
+  errors_reported : ∀ g ∈ errorsOf built, g.Reportable T.layoutSize
 
 /-- The service's layout `L` and its environment at the bounds `b`, its table read from `lf`. -/
 def ServiceAt.ofLayout (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
@@ -176,7 +176,9 @@ def gapLines (c : CheckedSpec T) (model : String) {bounds : ∀ v ∈ c.spec.ser
     (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) : List AnyLine :=
   built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
     match h : s.built with
-    | .error es => gapLinesOf c model s (boundsAt v hv) (hb v hv) es fun r hr => s.errors_reported r (by rw [h]; exact hr)
+    | .error es => gapLinesOf c model s (boundsAt v hv) (hb v hv) (es.flatMap EncodeGaps.toList) fun r hr => by
+      obtain ⟨g, hg, hr⟩ := List.mem_flatMap.1 hr
+      exact s.errors_reported g (by rw [h]; exact hg) r hr
     | .ok _ => []
 
 theorem boundsAt_reach {P : List (AnySite T)} {sc : ScopeV T Int} {d : Ty} (hd : sc.toNat.data = d)

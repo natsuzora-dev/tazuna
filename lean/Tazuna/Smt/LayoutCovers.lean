@@ -428,7 +428,7 @@ theorem codesOk_free : (ts : List Ty) → Ty.siteAndHandleFrees ts = true → (c
 end
 
 
-theorem sound_free {t : Ty} (h : t.siteAndHandleFree = true) {x : Except EncodeGap (Code L t × Term .bool)}
+theorem sound_free {t : Ty} (h : t.siteAndHandleFree = true) {x : Except EncodeGaps (Code L t × Term .bool)}
     (hx : Sound tb (fun p => CodeOk tb L P ds H t p.1) x) : Sound tb (fun p => CodeOk tb L P' ds H' t p.1) x :=
   sound_mono hx fun p hp => (codeOk_free t h p.1).1 hp
 
@@ -508,8 +508,8 @@ theorem envCodes_sound {caps : List (Ty × Nat)}
         have he := (embed_iff t hh (embeddable_of_sorted t hst (isStructureFrees_cons hd).1) x).2
           (fitsV_of_sizes hc t hh (isStructureFrees_cons hd).1 x fun p hp => hs p (by simp [Dens.mapMem_cons, hp]))
         simp [hw] at he
-      · simp [envCodes, hy, need, bind, Except.bind, Sound, lacks, hst, EncodeGap.isLayout, EncodeGap.within,
-          Unencodable.within, (ha t (by simp)).within]
+      · simp [envCodes, hy, need, bind, Except.bind, Sound, EncodeGaps.Reportable, EncodeGaps.toList, lacks, hst,
+          EncodeGap.isLayout, EncodeGap.within, Unencodable.within, (ha t (by simp)).within]
     | some w =>
       cases hcs : envCodes L Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs with
       | error r => rw [hcs] at ih; simp [envCodes, hy, hcs, need, bind, Except.bind, Sound]; exact ih

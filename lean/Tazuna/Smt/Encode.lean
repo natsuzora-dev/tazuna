@@ -35,10 +35,33 @@ def EncodeGap.at (pl : SpecPlace) : EncodeGap → EncodeGap
   | .unencodable l none => .unencodable l (some pl)
   | g => g
 
-/-- The encoding of the construct at `pl`: a gap it meets names that place, or one of a construct inside it. -/
-abbrev placed {α : Type} (pl : SpecPlace) (x : Except EncodeGap α) : Except EncodeGap α := x.mapError (EncodeGap.at pl)
+/-- The gaps an encoding meets, at least one: the first, then those of the encodings beside it (`both`). -/
+structure EncodeGaps where
+  first : EncodeGap
+  rest : List EncodeGap := []
 
-@[simp] theorem placed_eq_ok {α : Type} {pl : SpecPlace} {x : Except EncodeGap α} {a : α} :
+instance : Coe EncodeGap EncodeGaps := ⟨fun r => ⟨r, []⟩⟩
+
+def EncodeGaps.toList (g : EncodeGaps) : List EncodeGap := g.first :: g.rest
+
+def EncodeGaps.at (pl : SpecPlace) (g : EncodeGaps) : EncodeGaps :=
+  ⟨EncodeGap.at pl g.first, g.rest.map (EncodeGap.at pl)⟩
+
+/-- Both encodings, or every gap of the two: a gap of `x` does not hide one of `y`, which does not read `x`. -/
+def bothE {α β : Type} : Except EncodeGaps α → Except EncodeGaps β → Except EncodeGaps (α × β)
+  | .ok a, .ok b => .ok (a, b)
+  | .error e, .ok _ => .error e
+  | .ok _, .error e => .error e
+  | .error e1, .error e2 => .error ⟨e1.first, e1.rest ++ e2.toList⟩
+
+theorem bothE_ok {α β : Type} {x : Except EncodeGaps α} {y : Except EncodeGaps β} {a : α} {b : β} :
+    bothE x y = .ok (a, b) ↔ x = .ok a ∧ y = .ok b := by
+  cases x <;> cases y <;> simp [bothE]
+
+/-- The encoding of the construct at `pl`: a gap it meets names that place, or one of a construct inside it. -/
+abbrev placed {α : Type} (pl : SpecPlace) (x : Except EncodeGaps α) : Except EncodeGaps α := x.mapError (EncodeGaps.at pl)
+
+@[simp] theorem placed_eq_ok {α : Type} {pl : SpecPlace} {x : Except EncodeGaps α} {a : α} :
     placed pl x = .ok a ↔ x = .ok a := by
   cases x <;> simp [placed, Except.mapError]
 
@@ -292,7 +315,7 @@ abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.s
 
 mutual
 @[reducible] def Code (L : Layout) : Ty → Type
-  | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term .bool)
+  | .fn ps r => Codes L ps → Except EncodeGaps (Code L r × Term .bool)
   | .dsl k a => DslCode L k a
   | .bool => Term .bool
   | .int | .point _ | .span => Term .int
@@ -310,7 +333,7 @@ def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
   | .term, x => Term.share x
   | .closure, s | .name, s | .nameEnsures, s => s
 
-scoped notation:max "Enc " α:max => Except EncodeGap (α × Term SmtSort.bool)
+scoped notation:max "Enc " α:max => Except EncodeGaps (α × Term SmtSort.bool)
 
 def GlobalEncodings (L : Layout) : List Ty → Type
   | [] => Unit
@@ -490,40 +513,40 @@ section
 variable (L : Layout)
 
 def adtCtor (T : TypeTable) (i : Nat) (args : List Ty) (k : Nat) (fs : List (Σ s, Term s)) :
-    Except EncodeGap (Term (L.sort (.adt i args))) :=
+    Except EncodeGaps (Term (L.sort (.adt i args))) :=
   match h : L.find? (.adt i args) with
   | some (d, _) => .ok (Term.ofFound h (.ctor d k fs))
   | none => .error (lacks T (.adt i args))
 
-def ctorOf (T : TypeTable) : (t : Ty) → Nat → List (Σ s, Term s) → Except EncodeGap (Term (L.sort t))
+def ctorOf (T : TypeTable) : (t : Ty) → Nat → List (Σ s, Term s) → Except EncodeGaps (Term (L.sort t))
   | .adt i args, k, fs => adtCtor L T i args k fs
   | t, _, _ => .error (lacks T t)
 
-def tupleD (T : TypeTable) (ts : List Ty) : Except EncodeGap Nat :=
+def tupleD (T : TypeTable) (ts : List Ty) : Except EncodeGaps Nat :=
   match L.find? (.tuple ts) with
   | some (d, _) => .ok d
   | none => .error (lacks T (.tuple ts))
 
-def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
+def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGaps α
   | some a => .ok a
   | none => .error r
 
 /-- `need` whose gap is built only when the value is missing. -/
-def needLazy {α : Type} (r : Unit → EncodeGap) : Option α → Except EncodeGap α
+def needLazy {α : Type} (r : Unit → EncodeGap) : Option α → Except EncodeGaps α
   | some a => .ok a
   | none => .error (r ())
 
 theorem needLazy_eq {α : Type} (r : Unit → EncodeGap) (o : Option α) : needLazy r o = need (r ()) o := by
   cases o <;> rfl
 
-abbrev Layout.findE (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGap (Nat × Nat) := need (lacks T t) (L.find? t)
+abbrev Layout.findE (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGaps (Nat × Nat) := need (lacks T t) (L.find? t)
 
 structure Found (L : Layout) (t : Ty) where
   d : Nat
   n : Nat
   h : L.find? t = some (d, n)
 
-def Found.of (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGap (Found L t) :=
+def Found.of (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGaps (Found L t) :=
   match h : L.find? t with
   | some (d, n) => .ok ⟨d, n, h⟩
   | none => .error (lacks T t)
@@ -561,7 +584,7 @@ theorem ctorOf_found {i : Nat} {a : List Ty} (F : Found L (.adt i a)) (k : Nat) 
   · rename_i h; simp [hF] at h
 
 variable {L} in
-abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGap (Term (L.sort t)) :=
+abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGaps (Term (L.sort t)) :=
   need (.unencodable (.function t)) (Code.sorted? t c)
 
 variable {L} in
@@ -594,7 +617,7 @@ theorem Code.sorted?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} :
   (Option.some_get _).symm
 
 mutual
-def encodePat {t : Ty} {Δ : List Ty} : Pat T t Δ → Code L t → Except EncodeGap (Term .bool × Codes L Δ)
+def encodePat {t : Ty} {Δ : List Ty} : Pat T t Δ → Code L t → Except EncodeGaps (Term .bool × Codes L Δ)
   | .wild, _ => .ok (.bool true, ())
   | .bind, s => .ok (.bool true, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
@@ -613,7 +636,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat T t Δ → Code L t → Except Encod
   | .as p, s => do
     let (m, δ) ← encodePat p s
     pure (m, Codes.append δ (s, ()))
-def encodePats {ts : List Ty} {Δ : List Ty} : Pats T ts Δ → Codes L ts → Except EncodeGap (Term .bool × Codes L Δ)
+def encodePats {ts : List Ty} {Δ : List Ty} : Pats T ts Δ → Codes L ts → Except EncodeGaps (Term .bool × Codes L Δ)
   | .nil, () => .ok (.bool true, ())
   | .cons p ps, (s, ss) => do
     let (m1, δ1) ← encodePat p s
@@ -689,7 +712,7 @@ def defaultT (T : TypeTable) : (t : Ty) → Option (Term (L.sort t)) :=
     | .rule, _ => some (.bool false)
     | _, _ => none) T
 
-def collD (T : TypeTable) (c : Ty) (item : List Ty) : Except EncodeGap (Nat × Nat × Nat) := need (lacks T c) (L.coll? c item)
+def collD (T : TypeTable) (c : Ty) (item : List Ty) : Except EncodeGaps (Nat × Nat × Nat) := need (lacks T c) (L.coll? c item)
 
 def defaultS (T : TypeTable) (t : Ty) : Option (Term (L.sort t)) := defaultT L T t
 
@@ -697,27 +720,27 @@ def defaultsS (T : TypeTable) : (item : List Ty) → Option (SlotItems (item.map
   | [] => some ()
   | t :: ts => do pure ((← defaultS L T t), (← defaultsS T ts))
 
-def defaultItems (T : TypeTable) (item : List Ty) : Except EncodeGap (SlotItems (item.map L.sort)) := need (lacks T (.tuple item)) (defaultsS L T item)
+def defaultItems (T : TypeTable) (item : List Ty) : Except EncodeGaps (SlotItems (item.map L.sort)) := need (lacks T (.tuple item)) (defaultsS L T item)
 
-def emptySlots (T : TypeTable) (item : List Ty) (n : Nat) : Except EncodeGap (List (Slot (item.map L.sort))) := do
+def emptySlots (T : TypeTable) (item : List Ty) (n : Nat) : Except EncodeGaps (List (Slot (item.map L.sort))) := do
   pure (List.replicate n (.bool false, ← defaultItems L T item))
 
 def collOf (T : TypeTable) (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
     (hs : L.sort c = .dt (L.dtOf c) := by rfl) :
-    Except EncodeGap (Term (L.sort c) × Term .bool) := do
+    Except EncodeGaps (Term (L.sort c) × Term .bool) := do
   let (d, n, dt) ← collD L T c item
   let dflt ← defaultItems L T item
   let rs := resizeSlots d dt dflt n S
   pure ((slotsTerm (L.dtOf c) dt rs.1).cast hs.symm, rs.2)
 
 variable {L} in
-def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool)) (xs : SlotItems (ps.map L.sort)) :
-    Except EncodeGap (Code L r × Term .bool) := do
+def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGaps (Code L r × Term .bool)) (xs : SlotItems (ps.map L.sort)) :
+    Except EncodeGaps (Code L r × Term .bool) := do
   f (← need (.unencodable (.function (.tuple ps))) (Codes.ofItems? ps xs))
 
 variable {L} in
-def slotTerms {ps : List Ty} {r : Ty} {ss : List SmtSort} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool))
-    (S : List (Slot ss)) (hss : ps.map L.sort = ss := by rfl) : Except EncodeGap (List (Term (L.sort r) × Term .bool)) :=
+def slotTerms {ps : List Ty} {r : Ty} {ss : List SmtSort} (f : Codes L ps → Except EncodeGaps (Code L r × Term .bool))
+    (S : List (Slot ss)) (hss : ps.map L.sort = ss := by rfl) : Except EncodeGaps (List (Term (L.sort r) × Term .bool)) :=
   S.mapM fun sl => do
     let (v, c) ← slotApply f (sl.2.cast hss.symm)
     pure (← Code.sortedE r v, c)
@@ -733,14 +756,14 @@ def EqFnss (L : Layout) : List (Alt Ty) → Type
   | a :: vs => EqFns L a.tys × EqFnss L vs
 
 /-- The equalities of a tuple's items, each built by `f` (which may use the item's membership). -/
-def EqFns.build {L : Layout} : (ts : List Ty) → ((t : Ty) → t ∈ ts → Except EncodeGap (EqT (L.sort t))) →
-    Except EncodeGap (EqFns L ts)
+def EqFns.build {L : Layout} : (ts : List Ty) → ((t : Ty) → t ∈ ts → Except EncodeGaps (EqT (L.sort t))) →
+    Except EncodeGaps (EqFns L ts)
   | [], _ => .ok ()
   | t :: ts, f => do pure ((← f t List.mem_cons_self), (← EqFns.build ts fun u h => f u (List.mem_cons_of_mem _ h)))
 
 /-- The equalities of each variant's fields, each variant's built by `f`. -/
-def EqFnss.build {L : Layout} : (vs : List (Alt Ty)) → ((a : Alt Ty) → a ∈ vs → Except EncodeGap (EqFns L a.tys)) →
-    Except EncodeGap (EqFnss L vs)
+def EqFnss.build {L : Layout} : (vs : List (Alt Ty)) → ((a : Alt Ty) → a ∈ vs → Except EncodeGaps (EqFns L a.tys)) →
+    Except EncodeGaps (EqFnss L vs)
   | [], _ => .ok ()
   | a :: vs, f => do pure ((← f a List.mem_cons_self), (← EqFnss.build vs fun b h => f b (List.mem_cons_of_mem _ h)))
 
@@ -768,7 +791,7 @@ theorem need_ok {α : Type} {w : EncodeGap} {o : Option α} {a : α} : need w o 
 
 /-- `f`'s value at every element of `xs`, with its proof, or the gap `g` names at the first element without one. -/
 def needAll {α : Type} {β : α → Type} (g : α → EncodeGap) (f : (x : α) → Option (β x)) (xs : List α) :
-    Except EncodeGap (∀ x ∈ xs, {b : β x // f x = some b}) :=
+    Except EncodeGaps (∀ x ∈ xs, {b : β x // f x = some b}) :=
   match h : xs.find? fun x => (f x).isNone with
   | some x => .error (g x)
   | none => .ok fun x hx =>
@@ -796,7 +819,7 @@ def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
     let (S'', c') := putFrom eq d dt dp (slotsOf d dt T.length [sk, sv] (slotsTerm d dt T)) P
     (S'', andT (.ite f c tt) c')
 
-def listOf (T : TypeTable) (t : Ty) (items : List (Term (L.sort t))) : Except EncodeGap (Term (L.sort (.list t)) × Term .bool) := do
+def listOf (T : TypeTable) (t : Ty) (items : List (Term (L.sort t))) : Except EncodeGaps (Term (L.sort (.list t)) × Term .bool) := do
   let (_, n, dt) ← collD L T (.list t) [t]
   let dflt ← need (lacks T t) (defaultS L T t)
   if items.length ≤ n then
@@ -839,11 +862,11 @@ def altsEqT (d : Nat) : Nat → (vs : List (Alt Ty)) → EqFnss L vs → Term (.
   | k, a :: vs, (fs, fss), x, y =>
     .or (.and (.is d k x) (.and (.is d k y) (fieldsEqT L d k 0 a.tys fs x y))) (altsEqT d (k + 1) vs fss x y)
 
-abbrev defaultSE (T : TypeTable) (t : Ty) : Except EncodeGap (Term (L.sort t)) := need (lacks T t) (defaultS L T t)
+abbrev defaultSE (T : TypeTable) (t : Ty) : Except EncodeGaps (Term (L.sort t)) := need (lacks T t) (defaultS L T t)
 
-def eqFn (T : TypeTable) : (t : Ty) → Except EncodeGap (EqT (L.sort t))
+def eqFn (T : TypeTable) : (t : Ty) → Except EncodeGaps (EqT (L.sort t))
   | .int | .str | .point _ | .id | .span | .bool => .ok .eq
-  | .dsl k a => if k == .fresh then .ok .eq else .error (.unencodable (.equality (.dsl k a)))
+  | .dsl k a => if k == .fresh then .ok .eq else .error (EncodeGap.unencodable (.equality (.dsl k a)))
   | .tuple ts => if Ty.eqables T ts then .ok .eq else do
     let F ← Found.of L T (.tuple ts)
     let fs ← EqFns.build ts fun u _ => eqFn T u
@@ -868,10 +891,10 @@ def eqFn (T : TypeTable) : (t : Ty) → Except EncodeGap (EqT (L.sort t))
     let dv ← defaultSE L T a
     let f ← eqFn T a
     pure fun x y => listEqT f dv (slotsOf (L.dtOf (.list a)) dt n [L.sort a] x) (slotsOf (L.dtOf (.list a)) dt n [L.sort a] y)
-  | t@(.fn ..) | t@(.param _) => .error (.unencodable (.equality t))
+  | t@(.fn ..) | t@(.param _) => .error (EncodeGap.unencodable (.equality t))
 termination_by t => t.size T
 
-def eqCode (T : TypeTable) (t : Ty) (x y : Code L t) : Except EncodeGap (Term .bool) := do
+def eqCode (T : TypeTable) (t : Ty) (x y : Code L t) : Except EncodeGaps (Term .bool) := do
   let f ← eqFn L T t
   pure (f (← Code.sortedE t x) (← Code.sortedE t y))
 
@@ -879,13 +902,13 @@ theorem eqCode_ofSorted {T : TypeTable} {t : Ty} {f : EqT (L.sort t)} (hf : eqFn
     (x y : Term (L.sort t)) : eqCode L T t (Code.ofSorted t x ht) (Code.ofSorted t y ht) = .ok (f x y) := by
   simp only [eqCode, Code.sortedE, Code.sorted?_ofSorted ht, hf]; rfl
 
-def lookupCode (T : TypeTable) (k v : Ty) (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) : Except EncodeGap (Term .bool × Term (L.sort v)) := do
+def lookupCode (T : TypeTable) (k v : Ty) (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) : Except EncodeGaps (Term .bool × Term (L.sort v)) := do
   let (_, n, dt) ← collD L T (.table k v) [k, v]
   let eq ← eqFn L T k
   let dv ← defaultSE L T v
   pure (lookupT eq key dv (slotsOf (L.dtOf (.table k v)) dt n [L.sort k, L.sort v] t))
 
-def encodeBin {a b c : Ty} : BinOp T a b c → Code L a → Code L b → Except EncodeGap (Code L c)
+def encodeBin {a b c : Ty} : BinOp T a b c → Code L a → Code L b → Except EncodeGaps (Code L c)
   | .add, x, y => .ok (.add x y)
   | .sub, x, y => .ok (.sub x y)
   | .mul, x, y => .ok (.mul x y)
@@ -901,8 +924,8 @@ def encodeBin {a b c : Ty} : BinOp T a b c → Code L a → Code L b → Except 
   | @BinOp.eq _ t _, x, y => do .ok (← eqCode L T t x y)
   | @BinOp.ne _ t _, x, y => do .ok (.not (← eqCode L T t x y))
 
-def pickCode (T : TypeTable) (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L.sort (.bag a))) (f : Codes L [a] → Except EncodeGap (Code L .int × Term .bool)) :
-    Except EncodeGap (Term (L.sort (Ty.result a Ty.pickError)) × Term .bool) := do
+def pickCode (T : TypeTable) (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L.sort (.bag a))) (f : Codes L [a] → Except EncodeGaps (Code L .int × Term .bool)) :
+    Except EncodeGaps (Term (L.sort (Ty.result a Ty.pickError)) × Term .bool) := do
   let (d, n, dt) ← collD L T (.bag a) [a]
   let S := slotsOf (L.dtOf (.bag a)) dt n [L.sort a] b
   let R ← slotTerms f S
@@ -916,7 +939,7 @@ def pickCode (T : TypeTable) (lt : Term .int → Term .int → Term .bool) (a : 
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
 def externalT (T : TypeTable) (key : ExternalKey) (payload : Term (L.sort key.payload)) (ens response : List (Σ s, Term s)) :
-    Except EncodeGap (Term (L.sort (.dsl .request [key.event]))) := do
+    Except EncodeGaps (Term (L.sort (.dsl .request [key.event]))) := do
   let F ← Found.of L T (.dsl .request [key.event])
   let k ← needLazy (fun _ => lacksKind T key.name.name key.fields) ((L.externalsOf key.event).findIdx? (· == key))
   let de ← tupleD L T key.ensures.keyΓ
@@ -924,13 +947,13 @@ def externalT (T : TypeTable) (key : ExternalKey) (payload : Term (L.sort key.pa
   pure (F.term (.ctor F.d k [⟨_, payload⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 response⟩]))
 
 def ownT (T : TypeTable) (key : OwnKey) (payload : Term (L.sort key.payload)) (response : List (Σ s, Term s)) :
-    Except EncodeGap (Term (L.sort (.dsl .request [key.event]))) := do
+    Except EncodeGaps (Term (L.sort (.dsl .request [key.event]))) := do
   let F ← Found.of L T (.dsl .request [key.event])
   let k ← needLazy (fun _ => lacksKind T key.name.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
   let da ← tupleD L T key.response.Γ
   pure (F.term (.ctor F.d ((L.externalsOf key.event).length + k) [⟨_, payload⟩, ⟨_, .ctor da 0 response⟩]))
 
-def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
+def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) : Except EncodeGaps (Code L (p.ty.inst args)) :=
   match p, lit, args, h with
   | .length, _, _, _ => .ok fun (s, ()) => .ok (Term.len s, tt)
   | .dateFromEpochDay, _, _, _ => .ok fun (n, ()) => .ok (n, tt)
@@ -1137,7 +1160,7 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
   | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.valuesFor, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.topicInput, _, _, _
   | p@.externalCommandInput, _, _, _ | p@.externalQueryInput, _, _, _ | p@.budgets, _, _, _
   | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.instancesBound, _, _, _ | p@.deadline, _, _, _
-    => .error (.unencodable (.builtin p.sig.name))
+    => .error (EncodeGap.unencodable (.builtin p.sig.name))
 
 variable {G : List Ty} (gs : GlobalEncodings L G)
 
@@ -1172,8 +1195,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr T G Γ t → Codes L Γ → Enc (Code 
       pure (Term.ofFound h (.ctor d 0 ys), andT c c')
     | none => .error (lacks T (.adt i args))
   | .call f args, σ => do
-    let (sf, c1) ← encode f σ
-    let (ss, c2) ← encodes args σ
+    let ((sf, c1), (ss, c2)) ← bothE (encode f σ) (encodes args σ)
     let (r, c3) ← sf (Codes.share _ ss)
     pure (r, andT c1 (andT c2 c3))
   | .lam body, σ => .ok (fun xs => encode body (Codes.append xs σ), tt)
@@ -1196,8 +1218,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr T G Γ t → Codes L Γ → Enc (Code 
     let F ← Found.of L T (.tuple ts)
     pure (F.term (.ctor F.d 0 fs), c)
   | .bin op l r pl, σ => placed pl do
-    let (x, c1) ← encode l σ
-    let (y, c2) ← encode r σ
+    let ((x, c1), (y, c2)) ← bothE (encode l σ) (encode r σ)
     pure (← encodeBin L op x y, andT c1 c2)
   | .not e, σ => do
     let (x, c) ← encode e σ
@@ -1210,18 +1231,16 @@ def encode {Γ : List Ty} {t : Ty} : Expr T G Γ t → Codes L Γ → Enc (Code 
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.sorted? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
-  | .closeRequest site .., _ => .error (.unencodable .requestClosure (some site.place))
+  | .closeRequest site .., _ => .error (EncodeGap.unencodable .requestClosure (some site.place))
 def encodes {Γ : List Ty} {ts : List Ty} : Exprs T G Γ ts → Codes L Γ → Enc (Codes L ts)
   | .nil, _ => .ok ((), tt)
   | .cons e es, σ => do
-    let (s, c1) ← encode e σ
-    let (ss, c2) ← encodes es σ
+    let ((s, c1), (ss, c2)) ← bothE (encode e σ) (encodes es σ)
     pure ((s, ss), andT c1 c2)
 def encodeItems {Γ : List Ty} {t : Ty} : Items T G Γ t → Codes L Γ → Enc (List (Code L t))
   | .nil, _ => .ok ([], tt)
   | .cons e es, σ => do
-    let (s, c1) ← encode e σ
-    let (ss, c2) ← encodeItems es σ
+    let ((s, c1), (ss, c2)) ← bothE (encode e σ) (encodeItems es σ)
     pure (s :: ss, andT c1 c2)
 def encodePatch {Γ : List Ty} {ts : List Ty} : Patch T G Γ ts → Codes L Γ → (d : Nat) → Term (.dt d) → Nat →
     Enc (List (Σ s, Term s))
@@ -1230,24 +1249,26 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch T G Γ ts → Codes L Γ �
     let (ys, c) ← encodePatch rest σ d x (j + 1)
     pure (⟨L.sort t, .sel d 0 j x⟩ :: ys, c)
   | @PatchAt.set _ _ _ _ t _ e rest, σ, d, x, j => do
-    let (s, c1) ← encode e σ
-    let y ← Code.sortedE t s
-    let (ys, c2) ← encodePatch rest σ d x (j + 1)
+    let ((y, c1), (ys, c2)) ← bothE (do let (s, c1) ← encode e σ; pure (← Code.sortedE t s, c1))
+      (encodePatch rest σ d x (j + 1))
     pure (⟨L.sort t, y⟩ :: ys, andT c1 c2)
 def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → Codes L Γ → Code L t →
-    Except EncodeGap (Option (Code L r × Term .bool))
+    Except EncodeGaps (Option (Code L r × Term .bool))
   | .nil, _, _ => .ok none
   | .cons p body rest, σ, s => do
-    let (m, δ) ← encodePat L p s
-    let (vb, cb) ← encode body (Codes.append δ σ)
-    match ← encodeClauses rest σ s with
+    let ((m, vb, cb), o) ← bothE (do
+      let (m, δ) ← encodePat L p s
+      let (vb, cb) ← encode body (Codes.append δ σ)
+      pure (m, vb, cb)) (encodeClauses rest σ s)
+    match o with
     | none => pure (some (vb, cb))
     | some (vr, cr) => pure (some (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m cb cr))
   | .guarded p g body rest, σ, s => do
-    let (m, δ) ← encodePat L p s
-    let (vg, cg) ← encode g (Codes.append δ σ)
-    let (vb, cb) ← encode body (Codes.append δ σ)
-    match ← encodeClauses rest σ s with
+    let ((m, (vg, cg), (vb, cb)), o) ← bothE (do
+      let (m, δ) ← encodePat L p s
+      let ((vg, cg), (vb, cb)) ← bothE (encode g (Codes.append δ σ)) (encode body (Codes.append δ σ))
+      pure (m, (vg, cg), (vb, cb))) (encodeClauses rest σ s)
+    match o with
     | none => pure (some (vb, andT cg cb))
     | some (vr, cr) =>
       pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
@@ -1256,16 +1277,19 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     Code L t → Enc (Code L r)
   | .nil, h, _, _ => nomatch h
   | .cons p body rest, _, σ, s => do
-    let (m, δ) ← encodePat L p s
-    let (vb, cb) ← encode body (Codes.append δ σ)
-    match ← encodeClauses rest σ s with
+    let ((m, vb, cb), o) ← bothE (do
+      let (m, δ) ← encodePat L p s
+      let (vb, cb) ← encode body (Codes.append δ σ)
+      pure (m, vb, cb)) (encodeClauses rest σ s)
+    match o with
     | none => pure (vb, cb)
     | some (vr, cr) => pure (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m cb cr)
   | .guarded p g body rest, _, σ, s => do
-    let (m, δ) ← encodePat L p s
-    let (vg, cg) ← encode g (Codes.append δ σ)
-    let (vb, cb) ← encode body (Codes.append δ σ)
-    match ← encodeClauses rest σ s with
+    let ((m, (vg, cg), (vb, cb)), o) ← bothE (do
+      let (m, δ) ← encodePat L p s
+      let ((vg, cg), (vb, cb)) ← bothE (encode g (Codes.append δ σ)) (encode body (Codes.append δ σ))
+      pure (m, (vg, cg), (vb, cb))) (encodeClauses rest σ s)
+    match o with
     | none => pure (vb, andT cg cb)
     | some (vr, cr) =>
       pure (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
@@ -1278,11 +1302,11 @@ theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Boo
   | nil => cases h
   | cons p body rest =>
     simp only [encodeClauses, encodeCase, map_bind]
-    congr; funext; congr; funext; congr; funext o
+    congr; funext ⟨_, o⟩
     cases o <;> simp
   | guarded p g body rest =>
     simp only [encodeClauses, encodeCase, map_bind]
-    congr; funext; congr; funext; congr; funext; congr; funext o
+    congr; funext ⟨_, o⟩
     cases o <;> simp
 
 end

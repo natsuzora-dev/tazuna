@@ -10,7 +10,7 @@ open Tazuna.Ir
 abbrev RulesCode (L : Layout) (t : Ty) := List (String × HandlerDef L [t] .bool)
 
 def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {t : Ty} (ht : t.termCoded = true) :
-    List (RuleV T t) → Except EncodeGap (RulesCode L t × Term .bool)
+    List (RuleV T t) → Except EncodeGaps (RulesCode L t × Term .bool)
   | [] => .ok ([], tt)
   | r :: rs => do
     let f ← r.holds.define L (by simp [ht]) rfl

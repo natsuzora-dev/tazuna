@@ -21,62 +21,92 @@ def EncodeGap.within (n : Nat) : EncodeGap → Bool
   | .unencodable l _ => l.within n
   | .layout _ => true
 
-/-- The encoding has terms where `p` holds of them, or it meets a construct it has no terms for (no layout gap), whose
-types are within `tb`, so a line can name them. -/
-def Sound (tb : Nat) {α : Type} (p : α → Prop) : Except EncodeGap α → Prop
+/-- Each gap is of a construct with no terms (no layout gap), whose types are within `tb`, so a line can name it. -/
+def EncodeGaps.Reportable (tb : Nat) (g : EncodeGaps) : Prop :=
+  ∀ r ∈ g.toList, r.isLayout = false ∧ r.within tb = true
+
+theorem reportable_one {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) : (r : EncodeGaps).Reportable tb := by
+  intro r' hr; simp only [EncodeGaps.toList, List.mem_singleton] at hr; subst hr; exact h
+
+/-- The encoding has terms where `p` holds of them, or each gap it meets is reportable. -/
+def Sound (tb : Nat) {α : Type} (p : α → Prop) : Except EncodeGaps α → Prop
   | .ok a => p a
-  | .error r => r.isLayout = false ∧ r.within tb = true
+  | .error r => r.Reportable tb
 
 section
 variable {α β : Type} {p : α → Prop} {q : β → Prop}
 
-theorem sound_bind {x : Except EncodeGap α} {f : α → Except EncodeGap β} (hx : Sound tb p x) (hf : ∀ a, p a → Sound tb q (f a)) :
+theorem sound_bind {x : Except EncodeGaps α} {f : α → Except EncodeGaps β} (hx : Sound tb p x) (hf : ∀ a, p a → Sound tb q (f a)) :
     Sound tb q (x >>= f) := by
   cases x with
   | error r => exact hx
   | ok a => exact hf a hx
 
-/-- A definition's error is its one gap. -/
-theorem errorsOf_single {x : Except EncodeGap α} (h : Sound tb p x) :
-    ∀ r ∈ errorsOf (single x), r.isLayout = false ∧ r.within tb = true := by
+/-- A definition's error is its gaps. -/
+theorem errorsOf_single {x : Except EncodeGaps α} (h : Sound tb p x) :
+    ∀ r ∈ errorsOf (single x), r.Reportable tb := by
   intro r hr
   cases x with
   | ok _ => cases hr
   | error r' => simp only [single, Except.mapError, errorsOf, List.mem_singleton] at hr; subst hr; exact h
 
-theorem errorsOf_defined {x : Except EncodeGap α} (h : Sound tb p x) :
-    ∀ r ∈ errorsOf (Defined.of x), r.isLayout = false ∧ r.within tb = true := by
+theorem errorsOf_defined {x : Except EncodeGaps α} (h : Sound tb p x) :
+    ∀ r ∈ errorsOf (Defined.of x), r.Reportable tb := by
   intro r hr
   cases x with
   | ok _ => cases hr
   | error r' => simp only [Defined.of, errorsOf, List.mem_singleton] at hr; subst hr; exact h
 
-theorem sound_map {x : Except EncodeGap α} {f : α → β} (hx : Sound tb p x) : Sound tb (fun _ => True) (f <$> x) := by
+theorem sound_map {x : Except EncodeGaps α} {f : α → β} (hx : Sound tb p x) : Sound tb (fun _ => True) (f <$> x) := by
   cases x with
   | error r => exact hx
   | ok a => trivial
 
-theorem sound_bind_ok {x : Except EncodeGap α} {f : α → Except EncodeGap β} {a : α} (hx : x = .ok a) (hf : Sound tb q (f a)) :
+theorem sound_bothE {x : Except EncodeGaps α} {y : Except EncodeGaps β} (hx : Sound tb p x) (hy : Sound tb q y) :
+    Sound tb (fun ab => p ab.1 ∧ q ab.2) (bothE x y) := by
+  cases x with
+  | ok a => cases y with
+    | ok b => exact ⟨hx, hy⟩
+    | error e => exact hy
+  | error e1 => cases y with
+    | ok b => exact hx
+    | error e2 =>
+      intro r hr
+      have hr' : r = e1.first ∨ r ∈ e1.rest ∨ r ∈ e2.toList := by
+        simpa only [EncodeGaps.toList, List.mem_cons, List.mem_append] using hr
+      rcases hr' with rfl | hr | hr
+      · exact hx _ (List.mem_cons_self ..)
+      · exact hx _ (List.mem_cons_of_mem _ hr)
+      · exact hy _ hr
+
+theorem sound_bind_ok {x : Except EncodeGaps α} {f : α → Except EncodeGaps β} {a : α} (hx : x = .ok a) (hf : Sound tb q (f a)) :
     Sound tb q (x >>= f) := by
   subst hx; exact hf
 
-theorem sound_mono {x : Except EncodeGap α} {p' : α → Prop} (hx : Sound tb p x) (h : ∀ a, p a → p' a) : Sound tb p' x := by
+theorem sound_mono {x : Except EncodeGaps α} {p' : α → Prop} (hx : Sound tb p x) (h : ∀ a, p a → p' a) : Sound tb p' x := by
   cases x with
   | error r => exact hx
   | ok a => exact h a hx
 
-theorem sound_placed {x : Except EncodeGap α} {pl : SpecPlace} (hx : Sound tb p x) : Sound tb p (placed pl x) := by
+theorem sound_placed {x : Except EncodeGaps α} {pl : SpecPlace} (hx : Sound tb p x) : Sound tb p (placed pl x) := by
   cases x with
   | ok a => exact hx
-  | error r =>
-    cases r with
-    | unencodable l o => cases o <;> exact hx
-    | layout _ => exact hx
+  | error g =>
+    intro r hr
+    simp only [EncodeGaps.at, EncodeGaps.toList, List.mem_cons, List.mem_map] at hr
+    have key : ∀ r', r' ∈ g.toList → (r'.at pl).isLayout = false ∧ (r'.at pl).within tb = true := fun r' hr' => by
+      have h := hx r' hr'
+      cases r' with
+      | unencodable l o => cases o <;> exact h
+      | layout _ => exact h
+    rcases hr with rfl | ⟨r', hr', rfl⟩
+    · exact key _ (List.mem_cons_self ..)
+    · exact key _ (List.mem_cons_of_mem _ hr')
 
 theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout = false) (hw : r.within tb = true) :
     Sound tb (fun a => o = some a) (need r o) := by
   cases o with
-  | none => exact ⟨h rfl, hw⟩
+  | none => exact reportable_one ⟨h rfl, hw⟩
   | some a => rfl
 
 end
@@ -387,10 +417,10 @@ theorem tupleD_sound (hL : SortedLayout L T) {ts : List Ty} (ha : Avail tb L T (
   · rename_i d n h; exact ⟨⟨n, h⟩, got_of_find hL ha h⟩
   · rename_i h
     cases hg : (lacks T (.tuple ts)).isLayout with
-    | false => exact ⟨hg, within_lacks ha.within⟩
+    | false => exact reportable_one ⟨hg, within_lacks ha.within⟩
     | true => have := (Layout.HasWith_tuple.1 (ha (lacks_gap hg))).2; simp [h] at this
 
-theorem sound_of_some {α : Type} {x : Except EncodeGap α} {q : α → Prop}
+theorem sound_of_some {α : Type} {x : Except EncodeGaps α} {q : α → Prop}
     (h : Sound tb (fun o => ∀ p, o = some p → q p) (some <$> x)) : Sound tb q x := by
   cases x with
   | error => exact h
@@ -402,7 +432,7 @@ theorem adtCtor_sound {i : Nat} {a : List Ty} (ha : Avail tb L T (.adt i a)) (k 
   · trivial
   · rename_i h
     cases hg : (lacks T (.adt i a)).isLayout with
-    | false => exact ⟨hg, within_lacks ha.within⟩
+    | false => exact reportable_one ⟨hg, within_lacks ha.within⟩
     | true => have := (Layout.HasWith_adt.1 (ha (lacks_gap hg))).2; simp [h] at this
 
 theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avail tb L T c)
@@ -416,7 +446,7 @@ theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avai
     exact ⟨h, got_of_find hL ha h⟩
   | none =>
     cases hg : (lacks T c).isLayout with
-    | false => exact ⟨hg, within_lacks ha.within⟩
+    | false => exact reportable_one ⟨hg, within_lacks ha.within⟩
     | true =>
       have := Layout.coll?_isSome.2 (hf (ha (lacks_gap hg)))
       rw [hc] at this; cases this
@@ -549,7 +579,7 @@ theorem sound_sortedE {t : Ty} {c : Code L t} (hw : t.within tb = true) :
 theorem within_avails {ts : List Ty} (h : ∀ t ∈ ts, Avail tb L T t) : (Ty.tuple ts).within tb = true :=
   Ty.within_tuple.2 fun t ht => (h t ht).within
 
-theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List α) → (∀ x ∈ xs, Sound tb (fun _ => True) (g x)) →
+theorem sound_mapM {α β : Type} {g : α → Except EncodeGaps β} : (xs : List α) → (∀ x ∈ xs, Sound tb (fun _ => True) (g x)) →
     Sound tb (fun _ => True) (xs.mapM g)
   | [], _ => trivial
   | x :: xs, h => by
@@ -576,7 +606,7 @@ theorem slotTerms_sound2 {k v r : Ty} {f : Code L (.fn [k, v] r)} (hf : CodeOk t
     Sound tb (fun _ => True) (slotTerms f S) :=
   slotTerms_sound hf (by simp [avail_of_got hk, avail_of_got hv]) hr S rfl
 
-theorem eqFns_build_sound {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGap (EqT (L.sort t))}
+theorem eqFns_build_sound {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGaps (EqT (L.sort t))}
     (h : ∀ t ht, Sound tb (fun _ => True) (f t ht)) : Sound tb (fun _ => True) (EqFns.build ts f) := by
   induction ts with
   | nil => trivial
@@ -584,7 +614,7 @@ theorem eqFns_build_sound {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except E
     unfold EqFns.build
     exact sound_bind (h t _) fun _ _ => sound_bind (ih fun u hu => h u _) fun _ _ => trivial
 
-theorem eqFnss_build_sound {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → Except EncodeGap (EqFns L a.tys)}
+theorem eqFnss_build_sound {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → Except EncodeGaps (EqFns L a.tys)}
     (h : ∀ a ha, Sound tb (fun _ => True) (f a ha)) : Sound tb (fun _ => True) (EqFnss.build vs f) := by
   induction vs with
   | nil => trivial
@@ -594,7 +624,7 @@ theorem eqFnss_build_sound {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs �
 
 theorem eqFn_sound (hL : SortedLayout L T) : (t : Ty) → Avail tb L T t → Sound tb (fun _ => True) (eqFn L T t)
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => by unfold eqFn; trivial
-  | .dsl _ _, ha => by unfold eqFn; split <;> first | trivial | exact ⟨rfl, ha.within⟩
+  | .dsl _ _, ha => by unfold eqFn; split <;> first | trivial | exact reportable_one ⟨rfl, ha.within⟩
   | .tuple ts, ha => by
     unfold eqFn; split
     · trivial
@@ -626,7 +656,7 @@ theorem eqFn_sound (hL : SortedLayout L T) : (t : Ty) → Avail tb L T t → Sou
     obtain ⟨dv, hdv⟩ := defaultSE_ok hL (got_list hr.2).1
     refine sound_bind_ok hdv ?_
     exact sound_bind (eqFn_sound hL a (avail_of_got (got_list hr.2).1)) fun _ _ => trivial
-  | .fn .., ha | .param _, ha => by unfold eqFn; exact ⟨rfl, ha.within⟩
+  | .fn .., ha | .param _, ha => by unfold eqFn; exact reportable_one ⟨rfl, ha.within⟩
 termination_by t => t.size T
 
 theorem eqCode_sound (hL : SortedLayout L T) {t : Ty} (x y : Code L t) (hx : CodeOk tb L P ds H t x) (hw : t.within tb = true) :
@@ -634,8 +664,8 @@ theorem eqCode_sound (hL : SortedLayout L T) {t : Ty} (x y : Code L t) (hx : Cod
   unfold eqCode
   have hf : Sound tb (fun _ => True) (eqFn L T t) := by
     cases t with
-    | dsl k a => unfold eqFn; split <;> trivial
-    | fn => unfold eqFn; exact ⟨rfl, hw⟩
+    | dsl k a => unfold eqFn; split <;> first | trivial | exact reportable_one ⟨rfl, hw⟩
+    | fn => unfold eqFn; exact reportable_one ⟨rfl, hw⟩
     | _ => exact eqFn_sound hL _ hx
   exact sound_bind hf fun _ _ => sound_bind (sound_sortedE hw) fun _ _ => sound_bind (sound_sortedE hw) fun _ _ => trivial
 
@@ -1134,7 +1164,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .external, _, _, hw | .topic, _, _, hw | .declareCommand, _, _, hw | .declareQuery, _, _, hw | .declareOwnCommand, _, _, hw
   | .declareOwnQuery, _, _, hw | .declareTopic, _, _, hw | .declareExternalCommand, _, _, hw
   | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw | .values, _, _, hw | .valuesFor, _, _, hw | .explore, _, _, hw | .search, _, _, hw
-  | .commandInput, _, _, hw | .queryInput, _, _, hw | .topicInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .bound, _, _, hw | .instancesBound, _, _, hw | .deadline, _, _, hw => exact ⟨rfl, rfl⟩
+  | .commandInput, _, _, hw | .queryInput, _, _, hw | .topicInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .bound, _, _, hw | .instancesBound, _, _, hw | .deadline, _, _, hw => exact reportable_one ⟨rfl, rfl⟩
   | .outside, _, _, _ => intro _ _ _; trivial
   | .rule, _, _, hw => intro _ _ _; exact ⟨by prim_within, fun _ => Layout.HasWith_dsl.2 trivial⟩
 
@@ -1283,7 +1313,8 @@ theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr T G 
     cases hi
     have h := hg v (by simp [ExprAt.globals])
     simp only [encode, encodes]
-    refine sound_bind (h.2.2 _ (fun x hx => (h.1 x hx).1) fun _ hx => hx) fun ⟨sf, c1⟩ hf => sound_bind_ok rfl ?_
+    refine sound_bind (sound_bothE (q := fun _ => True)
+      (h.2.2 _ (fun x hx => (h.1 x hx).1) fun _ hx => hx) trivial) fun ⟨⟨sf, c1⟩, _⟩ ⟨hf, _⟩ => ?_
     exact sound_bind (hf _ trivial ha) fun _ hr => hr
   · cases hi
 
@@ -1316,18 +1347,13 @@ theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : t ∈ Ex
 theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr T G Γ t} {es : Exprs T G Γ ts} {σ : Codes L Γ}
     {x : Codes L (t :: ts) × Term .bool} (h : encodes L gs (.cons e es) σ = .ok x) :
     ∃ a b, encode L gs e σ = .ok a ∧ encodes L gs es σ = .ok b ∧ x.1 = (a.1, b.1) := by
-  simp only [encodes, bind, Except.bind] at h
-  cases ha : encode L gs e σ with
-  | error => simp [ha] at h
-  | ok a =>
-    cases hb : encodes L gs es σ with
-    | error => simp [ha, hb] at h
-    | ok b =>
-      simp only [ha, hb, pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      exact ⟨a, b, rfl, rfl, rfl⟩
+  simp only [encodes] at h
+  obtain ⟨⟨a, b⟩, hab, h⟩ := bind_ok.1 h
+  obtain ⟨ha, hb⟩ := bothE_ok.1 hab
+  cases h
+  exact ⟨a, b, ha, hb, rfl⟩
 
-theorem sound_and_ok {α : Type} {p q : α → Prop} {x : Except EncodeGap α} (hp : Sound tb p x) (hq : ∀ a, x = .ok a → q a) :
+theorem sound_and_ok {α : Type} {p q : α → Prop} {x : Except EncodeGaps α} (hp : Sound tb p x) (hq : ∀ a, x = .ok a → q a) :
     Sound tb (fun a => p a ∧ q a) x := by
   cases x with
   | error => exact hp
@@ -1348,8 +1374,9 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
       simp only [ExprsAt.globalCallAt?, ExprsAt.closeSiteAt?] at hw
       simp only [encode, primCode]
-      refine sound_bind_ok rfl ?_
-      refine sound_bind (sound_and_ok hargs fun a h => h) fun ⟨ss, c2⟩ ⟨hss, heq⟩ => ?_
+      refine sound_bind (sound_bothE (p := (· = _)) rfl (sound_and_ok hargs fun a h => h))
+        fun ⟨_, ⟨ss, c2⟩⟩ ⟨hf, hss, heq⟩ => ?_
+      subst hf
       obtain ⟨name, payload, oaC, ⟨⟩⟩ := ss
       obtain ⟨an, b1, hn_eq, hb1, he1⟩ := encodes_cons_ok gs heq
       obtain ⟨_, b2, _, hb2, he2⟩ := encodes_cons_ok gs hb1
@@ -1395,8 +1422,9 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
       simp only [ExprsAt.globalCallAt?, ExprsAt.closeSiteAt?] at hw
       simp only [encode, primCode]
-      refine sound_bind_ok rfl ?_
-      refine sound_bind (sound_and_ok hargs fun a h => h) fun ⟨ss, c2⟩ ⟨hss, heq⟩ => ?_
+      refine sound_bind (sound_bothE (p := (· = _)) rfl (sound_and_ok hargs fun a h => h))
+        fun ⟨_, ⟨ss, c2⟩⟩ ⟨hf, hss, heq⟩ => ?_
+      subst hf
       obtain ⟨name, payload, oaC, ⟨⟩⟩ := ss
       obtain ⟨an, b1, hn_eq, hb1, he1⟩ := encodes_cons_ok gs heq
       obtain ⟨_, b2, _, hb2, he2⟩ := encodes_cons_ok gs hb1
@@ -1483,7 +1511,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     split
     · exact sound_bind (sound_need_unencodable hU.own.within) fun _ hc =>
         codeOk_ofSorted? (hc) (hU.tys _ (by simp))
-    · rename_i hn; exact lacks_of_avail hx hn fun h => (Layout.HasWith_adt.1 h).2
+    · rename_i hn; exact reportable_one <| lacks_of_avail hx hn fun h => (Layout.HasWith_adt.1 h).2
   | _, _, @ExprAt.index _ _ _ _ ts e k _, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_
@@ -1500,7 +1528,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     split
     · exact sound_bind (encodePatch_sound hC p σ hσ (hU.mono fun _ _ hx => by simp [hx])
         _ _ 0) fun _ _ => hU.tys _ (by simp)
-    · rename_i hn; exact lacks_of_avail hx hn fun h => (Layout.HasWith_adt.1 h).2
+    · rename_i hn; exact reportable_one <| lacks_of_avail hx hn fun h => (Layout.HasWith_adt.1 h).2
   | _, r, .call f args, σ, hσ, hU => by
     have hargs := encodes_sound hC args σ hσ (hU.mono fun _ _ hx => by simp [hx])
     cases hha : handleAt f args with
@@ -1514,10 +1542,10 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
           (hU.tys r (by simp))
       | none =>
         simp only [encode]
-        refine sound_bind (encode_sound hC f σ hσ ⟨fun u hu => hU.tys u (by simp [hu]),
+        refine sound_bind (sound_bothE (encode_sound hC f σ hσ ⟨fun u hu => hU.tys u (by simp [hu]),
           fun s h => hU.sites s (by simp [h]), fun h hm => hU.handles h (by simp [hha, hm]),
           fun x hx => hU.sends x (by simp [sendPrim_of_sendAt hsa, hx]), fun w hw => hU.globs w (by simp [hw])⟩)
-          fun ⟨sf, c1⟩ hf => sound_bind hargs fun ⟨ss, c2⟩ hss => ?_
+          hargs) fun ⟨⟨sf, c1⟩, ⟨ss, c2⟩⟩ ⟨hf, hss⟩ => ?_
         exact sound_bind (hf _ (codesOk_share _ _ hss) (hU.tys r (by simp))) fun _ hr => hr
   | _, _, .lam body, σ, hσ, hU => by
     simp only [encode]
@@ -1553,9 +1581,9 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
   | _, _, .bin op l r _, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_
-    refine sound_bind (encode_sound hC l σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun ⟨x, _⟩ hx => sound_bind (encode_sound hC r σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun ⟨y, _⟩ _ => ?_
+    refine sound_bind (sound_bothE (encode_sound hC l σ hσ (hU.mono fun _ _ hx => by simp [hx]))
+      (encode_sound hC r σ hσ (hU.mono fun _ _ hx => by simp [hx])))
+      fun ⟨⟨x, _⟩, ⟨y, _⟩⟩ ⟨hx, _⟩ => ?_
     have hl : NodesOk tb L P ds H D gs (ExprAt.collect · l) := hU.mono fun _ _ hx => by simp [hx]
     exact sound_bind (encodeBin_sound hC.sorted op x y hx hl.own.within (hU.tys _ (by simp))) fun _ hr => hr
   | _, _, .not e, σ, hσ, hU => by
@@ -1580,23 +1608,21 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       fun _ _ => sound_bind (sound_need_unencodable (Ty.within_tuple.2 fun u hu =>
         (hU.tys u (by simp [ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_
     exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩
-  | _, _, .closeRequest .., _, _, _ => ⟨rfl, rfl⟩
+  | _, _, .closeRequest .., _, _, _ => reportable_one ⟨rfl, rfl⟩
 theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs T G Γ ts) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ExprsAt.collect · es) → Sound tb (fun p => CodesOk tb L P ds H ts p.1) (encodes L gs es σ)
   | _, _, .nil, _, _, _ => trivial
   | _, _, .cons e es, σ, hσ, hU => by
     simp only [encodes]
-    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ h1 => sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ h2 => ⟨h1, h2⟩
+    exact sound_bind (sound_bothE (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
+      (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))) fun _ h => ⟨h.1, h.2⟩
 theorem encodeItems_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items T G Γ t) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ItemsAt.collect · es) → Sound tb (fun _ => True) (encodeItems L gs es σ)
   | _, _, .nil, _, _, _ => trivial
   | _, _, .cons e es, σ, hσ, hU => by
     simp only [encodeItems]
-    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => sound_bind (encodeItems_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => trivial
+    exact sound_bind (sound_bothE (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
+      (encodeItems_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))) fun _ _ => trivial
 theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch T G Γ ts) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (PatchAt.collect · p) → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
     Sound tb (fun _ => True) (encodePatch L gs p σ d x j)
@@ -1608,36 +1634,37 @@ theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : Lis
   | _, _, .set e rest, σ, hσ, hU, d, x, j => by
     simp only [encodePatch]
     have he : NodesOk tb L P ds H D gs (ExprAt.collect · e) := hU.mono fun _ _ hx => by simp [hx]
-    exact sound_bind (encode_sound hC e σ hσ he)
-      fun _ _ => sound_bind (sound_sortedE he.own.within) fun _ _ =>
-        sound_bind (encodePatch_sound hC rest σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _)
-        fun _ _ => trivial
+    exact sound_bind (sound_bothE (p := fun _ => True) (q := fun _ => True)
+      (sound_bind (encode_sound hC e σ hσ he) fun _ _ => sound_bind (sound_sortedE he.own.within) fun _ _ => trivial)
+      (encodePatch_sound hC rest σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _)) fun _ _ => trivial
 theorem encodeClauses_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses T G Γ t r sh ne) →
     (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ → (s : Code L t) → CodeOk tb L P ds H t s →
     NodesOk tb L P ds H D gs (ClausesAt.collect · cs) → Sound tb (fun o => ∀ p, o = some p → CodeOk tb L P ds H r p.1) (encodeClauses L gs cs σ s)
   | _, _, _, _, _, .nil, _, _, _, _, _ => fun _ h => nomatch h
-  | _, _, _, _, _, .cons p body rest, σ, hσ, s, hs0, hU => by
+  | _, _, r, _, _, .cons p body rest, σ, hσ, s, hs0, hU => by
     simp only [encodeClauses]
-    refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
     have hbd : NodesOk tb L P ds H D gs (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
-    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) hbd)
-      fun ⟨vb, cb⟩ hb => ?_
-    refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx]))
-      fun o _ => ?_
+    refine sound_bind (sound_bothE (p := fun x => CodeOk tb L P ds H r x.2.1) ?hA
+      (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx])))
+      fun ⟨⟨m, vb, cb⟩, o⟩ ⟨hb, _⟩ => ?_
+    case hA =>
+      exact sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ =>
+        sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) hbd) fun _ hb => hb
     cases o with
     | none => intro p hp; cases hp; exact hb
     | some q =>
       exact sound_bind (sound_need_unencodable hbd.own.within) fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
-  | _, _, _, _, _, .guarded p g body rest, σ, hσ, s, hs0, hU => by
+  | _, _, r, _, _, .guarded p g body rest, σ, hσ, s, hs0, hU => by
     simp only [encodeClauses]
-    refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
-    refine sound_bind (encode_sound hC g _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => ?_
     have hbd : NodesOk tb L P ds H D gs (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
-    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) hbd)
-      fun ⟨vb, cb⟩ hb => ?_
-    refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx]))
-      fun o _ => ?_
+    refine sound_bind (sound_bothE (p := fun x => CodeOk tb L P ds H r x.2.2.1) ?hA
+      (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx])))
+      fun ⟨⟨m, (vg, cg), (vb, cb)⟩, o⟩ ⟨hb, _⟩ => ?_
+    case hA =>
+      exact sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ =>
+        sound_bind (sound_bothE
+          (encode_sound hC g _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
+          (encode_sound hC body _ (codesOk_append _ σ hδ hσ) hbd)) fun _ hb => hb.2
     cases o with
     | none => intro p hp; cases hp; exact hb
     | some q =>

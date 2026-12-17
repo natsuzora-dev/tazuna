@@ -1101,9 +1101,9 @@ its input types and initial state are (`inputs_ofService`): the layout's parts a
 theorem serviceEnv_ofService {lf : LayoutFacts v}
     (hin : ∀ r ∈ errorsOf (both (InputsCoded.check (Layout.ofService lf bnd) lf)
       (Defined.of (need (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))),
-      r.isLayout = false ∧ r.within T.layoutSize = true) :
+      r.Reportable T.layoutSize) :
     ∀ r ∈ errorsOf (ServiceEnv.of (Layout.ofService lf bnd) c.P v (c.checked v hv).termTys lf),
-      r.isLayout = false ∧ r.within T.layoutSize = true := by
+      r.Reportable T.layoutSize := by
   obtain ⟨s, hs⟩ := stepEnv_ofService (bnd := bnd) c.program.defs (c.checked v hv) lf
   have hL : SortedLayout (Layout.ofService lf bnd) lf.table := sorted_ofService lf
   have chk := c.checked v hv
@@ -1146,7 +1146,7 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
     needAll_of (ownersOk_ofService v (bnd := bnd))
   have hms : ∀ (ms : List (MachineV T v.data v.event)) (hin : ∀ m ∈ ms, m ∈ v.machines) hk,
       ∀ r ∈ errorsOf (machineEnvs (Layout.ofService lf bnd) chk.termTys.data chk.termTys.event ms hk),
-        r.isLayout = false ∧ r.within T.layoutSize = true := by
+        r.Reportable T.layoutSize := by
     intro ms
     induction ms with
     | nil => intro _ _ r hr; cases hr

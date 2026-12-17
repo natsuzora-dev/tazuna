@@ -1162,7 +1162,7 @@ theorem eqable_comparable : (t : Ty) → t.eqable T = true → t.comparable T = 
   | .list _, h | .fn .., h | .param _, h | .bag _, h | .table .., h => by simp at h
 termination_by t => t.size T
 
-theorem EqFns.build_ok {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGap (EqT (L.sort t))} {fs : EqFns L ts}
+theorem EqFns.build_ok {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGaps (EqT (L.sort t))} {fs : EqFns L ts}
     (h : EqFns.build ts f = .ok fs) : ∀ t (ht : t ∈ ts), ∃ g, f t ht = .ok g := by
   induction ts with
   | nil => intro t ht; cases ht
@@ -1175,7 +1175,7 @@ theorem EqFns.build_ok {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except Enco
     · exact ⟨g, h1⟩
     · exact ih h2 t ht'
 
-theorem EqFns.build_eqsOk {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGap (EqT (L.sort t))} {fs : EqFns L ts}
+theorem EqFns.build_eqsOk {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except EncodeGaps (EqT (L.sort t))} {fs : EqFns L ts}
     (h : EqFns.build ts f = .ok fs) (hf : ∀ t (ht : t ∈ ts) g, f t ht = .ok g → EqOk T M L t g) : EqsOk T M L ts fs := by
   induction ts with
   | nil => trivial
@@ -1186,7 +1186,7 @@ theorem EqFns.build_eqsOk {ts : List Ty} {f : (t : Ty) → t ∈ ts → Except E
     cases pure_ok.1 h
     exact ⟨hf u _ g h1, ih h2 fun t ht => hf t (List.mem_cons_of_mem _ ht)⟩
 
-theorem EqFnss.build_ok {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → Except EncodeGap (EqFns L a.tys)}
+theorem EqFnss.build_ok {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → Except EncodeGaps (EqFns L a.tys)}
     {fss : EqFnss L vs} (h : EqFnss.build vs f = .ok fss) : ∀ a (ha : a ∈ vs), ∃ g, f a ha = .ok g := by
   induction vs with
   | nil => intro a ha; cases ha
@@ -1199,7 +1199,7 @@ theorem EqFnss.build_ok {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → 
     · exact ⟨g, h1⟩
     · exact ih h2 a ha'
 
-theorem EqFnss.build_eqssOk {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → Except EncodeGap (EqFns L a.tys)}
+theorem EqFnss.build_eqssOk {vs : List (Alt Ty)} {f : (a : Alt Ty) → a ∈ vs → Except EncodeGaps (EqFns L a.tys)}
     {fss : EqFnss L vs} (h : EqFnss.build vs f = .ok fss)
     (hf : ∀ a (ha : a ∈ vs) g, f a ha = .ok g → EqsOk T M L a.tys g) : EqssOk T M L vs fss := by
   induction vs with

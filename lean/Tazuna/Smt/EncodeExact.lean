@@ -739,8 +739,8 @@ theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) �
   | .nil, _, _, ss, c, h => by cases h; rfl
   | .cons e es, σ, ρ, ss, c, h => by
     simp only [encodeItems] at h
-    obtain ⟨⟨x, c1⟩, -, h⟩ := bind_ok.1 h
-    obtain ⟨⟨xs, c2⟩, h2, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨x, c1⟩, ⟨xs, c2⟩⟩, h12, h⟩ := bind_ok.1 h
+    obtain ⟨-, h2⟩ := bothE_ok.1 h12
     cases pure_ok.1 h
     simp [ItemsAt.eval, encodeItems_length es σ ρ xs c2 h2]
 
@@ -782,18 +782,13 @@ theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : GlobalEncodings L G}
   | .nil, _, _, _ => rfl
   | .cons p body rest, σ, s, h => by
     unfold encodeClauses at h
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    obtain ⟨o, _, h⟩ := bind_ok.1 h
+    obtain ⟨⟨_, o⟩, _, h⟩ := bind_ok.1 h
     cases o with
     | none => cases h
     | some vc => obtain ⟨_, _, h⟩ := bind_ok.1 h; cases h
   | .guarded p g body rest, σ, s, h => by
     unfold encodeClauses at h
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    obtain ⟨o, _, h⟩ := bind_ok.1 h
+    obtain ⟨⟨_, o⟩, _, h⟩ := bind_ok.1 h
     cases o with
     | none => cases h
     | some vc => obtain ⟨_, _, h⟩ := bind_ok.1 h; cases h
@@ -894,8 +889,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     · cases h
   | .call f args, σ, ρ, hσ, s, c, h => by
     simp only [encode] at h
-    obtain ⟨⟨sf, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨⟨ss, c2⟩, h2, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨sf, c1⟩, ⟨ss, c2⟩⟩, h12, h⟩ := bind_ok.1 h
+    obtain ⟨h1, h2⟩ := bothE_ok.1 h12
     obtain ⟨⟨r, c3⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     have hf := encode_exact f σ ρ hσ sf c1 h1
@@ -985,8 +980,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
       fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
   | .bin op l r _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
-    obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨⟨y, c2⟩, h2, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨x, c1⟩, ⟨y, c2⟩⟩, h12, h⟩ := bind_ok.1 h
+    obtain ⟨h1, h2⟩ := bothE_ok.1 h12
     obtain ⟨z, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     have hl := encode_exact l σ ρ hσ x c1 h1
@@ -1039,8 +1034,8 @@ theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) →
     cases h; exact ⟨fun _ => trivial, fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩⟩
   | .cons e es, σ, ρ, hσ, ss, c, h => by
     simp only [encodes] at h
-    obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨⟨xs, c2⟩, h2, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨x, c1⟩, ⟨xs, c2⟩⟩, h12, h⟩ := bind_ok.1 h
+    obtain ⟨h1, h2⟩ := bothE_ok.1 h12
     cases pure_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
     have hes := encodes_exact es σ ρ hσ xs c2 h2
@@ -1055,8 +1050,8 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) →
   | .nil, _, _, _, ss, c, h => by cases h; exact ⟨fun _ => trivial, fun _ _ => ⟨fun _ => trivial, fun _ => holds_tt⟩⟩
   | .cons e es, σ, ρ, hσ, ss, c, h => by
     simp only [encodeItems] at h
-    obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨⟨xs, c2⟩, h2, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨x, c1⟩, ⟨xs, c2⟩⟩, h12, h⟩ := bind_ok.1 h
+    obtain ⟨h1, h2⟩ := bothE_ok.1 h12
     cases pure_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
     have hes := encodeItems_exact es σ ρ hσ xs c2 h2
@@ -1083,9 +1078,11 @@ theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) 
     exact ⟨_, _, rfl, by simpa using hv, hr.1 hc xs hvs⟩
   | .set e rest, σ, ρ, hσ, d, x, j, ys, c, h => by
     simp only [encodePatch] at h
-    obtain ⟨⟨s, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨y, h2, h⟩ := bind_ok.1 h
-    obtain ⟨⟨zs, c2⟩, h3, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨y', c1'⟩, ⟨zs, c2⟩⟩, h13, h⟩ := bind_ok.1 h
+    obtain ⟨hA, h3⟩ := bothE_ok.1 h13
+    obtain ⟨⟨s, c1⟩, h1, hA⟩ := bind_ok.1 hA
+    obtain ⟨y, h2, hA⟩ := bind_ok.1 hA
+    obtain ⟨rfl, rfl⟩ : y = y' ∧ c1 = c1' := by simpa using pure_ok.1 hA
     cases pure_ok.1 h
     have he := encode_exact e σ ρ hσ s c1 h1
     have hr := encodePatch_exact rest σ ρ hσ d x (j + 1) zs c2 h3
@@ -1107,9 +1104,11 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
   | .nil, _, _, _, _, _, _, _, _, _, h => by cases h
   | .cons p body rest, σ, ρ, hσ, s, x, hs, hx, v, c, h => by
     simp only [encodeClauses] at h
-    obtain ⟨⟨m, δs⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨⟨vb, cb⟩, h2, h⟩ := bind_ok.1 h
-    obtain ⟨o, h3, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨m', vb', cb'⟩, o⟩, h13, h⟩ := bind_ok.1 h
+    obtain ⟨hA, h3⟩ := bothE_ok.1 h13
+    obtain ⟨⟨m, δs⟩, h1, hA⟩ := bind_ok.1 hA
+    obtain ⟨⟨vb, cb⟩, h2, hA⟩ := bind_ok.1 hA
+    obtain ⟨rfl, rfl, rfl⟩ : m = m' ∧ vb = vb' ∧ cb = cb' := by simpa using pure_ok.1 hA
     obtain ⟨hm, hδ⟩ := encodePat_agrees p x s hs m δs h1
     cases hpm : p.match x with
     | some δ =>
@@ -1153,10 +1152,12 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
           exact ⟨hite.trans (hr.2 φ fx hφ hfs).1, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h4)) _ _ _⟩
   | .guarded p guard body rest, σ, ρ, hσ, s, x, hs, hx, v, c, h => by
     simp only [encodeClauses] at h
-    obtain ⟨⟨m, δs⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨⟨vg, cg⟩, h2, h⟩ := bind_ok.1 h
-    obtain ⟨⟨vb, cb⟩, h3, h⟩ := bind_ok.1 h
-    obtain ⟨o, h4, h⟩ := bind_ok.1 h
+    obtain ⟨⟨⟨m', ⟨vg', cg'⟩, ⟨vb', cb'⟩⟩, o⟩, h14, h⟩ := bind_ok.1 h
+    obtain ⟨hA, h4⟩ := bothE_ok.1 h14
+    obtain ⟨⟨m, δs⟩, h1, hA⟩ := bind_ok.1 hA
+    obtain ⟨⟨⟨vg, cg⟩, ⟨vb, cb⟩⟩, h23, hA⟩ := bind_ok.1 hA
+    obtain ⟨h2, h3⟩ := bothE_ok.1 h23
+    obtain ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ : m = m' ∧ (vg = vg' ∧ cg = cg') ∧ vb = vb' ∧ cb = cb' := by simpa using pure_ok.1 hA
     obtain ⟨hm, hδ⟩ := encodePat_agrees p x s hs m δs h1
     simp only [ClausesAt.eval, ClausesAt.fits]
     cases hpm : p.match x with

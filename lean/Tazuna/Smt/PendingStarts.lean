@@ -706,7 +706,7 @@ variable (L : Layout) {e : Ty}
 def belowT {L : Layout} (S : List (PendingSlot L T)) (n : Term .int) : Term .bool :=
   allT (S.map fun s => .or (.not s.flag) (.lt s.id n))
 
-def pendingBelowT {v : ServiceV T} (lf : LayoutFacts v) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) : Except EncodeGap (Term .bool) := do
+def pendingBelowT {v : ServiceV T} (lf : LayoutFacts v) (pending : Term (L.sort (pendingTable T))) (nextId : Term .int) : Except EncodeGaps (Term .bool) := do
   let (_, n, dt) ← collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T]
   pure (belowT (pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId)
 

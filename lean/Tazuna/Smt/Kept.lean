@@ -27,7 +27,7 @@ theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns T Γ = false → ∀ 
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
 
-def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → Ty.dens T Γ → Except EncodeGap (Codes L Γ)
+def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → Ty.dens T Γ → Except EncodeGaps (Codes L Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
     let y ← need (lacks T t) (embedT L t x)
@@ -86,7 +86,7 @@ structure SiteDef (T : TypeTable) (L : Layout) (Γ ps : List Ty) (r : Ty) where
 
 /-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
 def _root_.Tazuna.Ir.StructureFreeSite.define {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
-    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : Except EncodeGap (SiteDef T L Γ ps r) := do
+    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : Except EncodeGaps (SiteDef T L Γ ps r) := do
   let (f, c1) ← s.code L (paramCodes Γ (all_termCoded_of_env s.hΓ s.hF) 0)
   let (o, c2) ← f (paramCodes ps hps Γ.length)
   pure ⟨s.hΓ, s.hF, hps, hr, Code.sorted r o hr, c1, c2⟩
@@ -127,7 +127,7 @@ def HandlerDef.code {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) : Code L (.f
 
 /-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
 def _root_.Tazuna.Ir.Closure.define {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
-    (hr : r.termCoded = true) : Except EncodeGap (HandlerDef L ps r) := do
+    (hr : r.termCoded = true) : Except EncodeGaps (HandlerDef L ps r) := do
   let (s, c1) ← f.body L
   let (o, c2) ← s (paramCodes ps hps 0)
   pure ⟨hps, hr, Code.sorted r o hr, c1, c2⟩

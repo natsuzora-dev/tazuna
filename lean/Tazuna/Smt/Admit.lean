@@ -401,7 +401,7 @@ structure FoundColl (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) wher
   dt : Nat
   h : collD L T t items = .ok (d, n, dt)
 
-def FoundColl.of (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L T t items) :=
+def FoundColl.of (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) : Except EncodeGaps (FoundColl L T t items) :=
   match h : collD L T t items with
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r
@@ -410,7 +410,7 @@ structure FoundDefault (L : Layout) (T : TypeTable) (t : Ty) where
   term : Term (L.sort t)
   h : defaultS L T t = some term
 
-def FoundDefault.of (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGap (FoundDefault L T t) :=
+def FoundDefault.of (L : Layout) (T : TypeTable) (t : Ty) : Except EncodeGaps (FoundDefault L T t) :=
   match h : defaultS L T t with
   | some x => .ok ⟨x, h⟩
   | none => .error (lacks T t)
@@ -420,7 +420,7 @@ def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L
   | some (d, n), _ => ⟨d, n, e⟩
   | none, h => absurd h (by simp)
 
-def Found.all (L : Layout) (T : TypeTable) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGap (∀ x ∈ xs, Found L (t x)) :=
+def Found.all (L : Layout) (T : TypeTable) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGaps (∀ x ∈ xs, Found L (t x)) :=
   match h : xs.find? fun x => (L.find? (t x)).isNone with
   | some x => .error (lacks T (t x))
   | none => .ok fun x hx => Found.ofSome (Option.isSome_iff_ne_none.2 (by simpa using List.find?_eq_none.1 h x hx))

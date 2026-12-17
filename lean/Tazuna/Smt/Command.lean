@@ -55,7 +55,7 @@ structure CommandCode.Rel (M : SolverModel) (L : Layout) {d e : Ty} {s : Side} {
   ensures : RulesCode.Rel M L x.ensures cc.ensures
 
 def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) :
-    Except EncodeGap (CommandCode L x × Term .bool) := do
+    Except EncodeGaps (CommandCode L x × Term .bool) := do
   let (a, c1) ← RuleV.codes L hp x.validates
   let dx ← x.decide.define L (by cases s <;> rfl) rfl
   let (n, c3) ← RuleV.codes L (by cases s <;> rfl) x.ensures

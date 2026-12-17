@@ -266,7 +266,7 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
 theorem inputs_ofService :
     ∀ r ∈ errorsOf (both (InputsCoded.check (Layout.ofService lf bnd) lf)
       (Defined.of (need (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))),
-      r.isLayout = false ∧ r.within T.layoutSize = true := by
+      r.Reportable T.layoutSize := by
   intro r hr
   rw [errorsOf_both, List.mem_append] at hr
   rcases hr with hr | hr
@@ -276,7 +276,7 @@ theorem inputs_ofService :
     · simp only [errorsOf, List.mem_map, List.mem_filter] at hr
       obtain ⟨t, ⟨ht, hn⟩, rfl⟩ := hr
       obtain ⟨ha, hk⟩ := kindTys_avail hv lf ht
-      exact lacksType_reported ha hk (by simpa using hn)
+      exact reportable_one (lacksType_reported ha hk (by simpa using hn))
   · refine errorsOf_defined (sound_need (fun h0 => ?_) ?_) r hr
     · unfold initGap; split
       · rename_i he; have := initState_ofService c lf hv he; simp [h0] at this

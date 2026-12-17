@@ -274,7 +274,7 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   unfold encodeDecide encodeDecideWith at henc
   generalize hb : dx.call (ctx, ()) = bc at henc
   obtain ⟨res, c2⟩ := bc
-  have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
+  have h8 := congrArg (Except.ok (ε := EncodeGaps)) hb
   dsimp only at henc
   generalize h12 : encodeEvents L v lf senv apply now _ data xs n q = oc at henc
   obtain ⟨o1, c3⟩ := oc

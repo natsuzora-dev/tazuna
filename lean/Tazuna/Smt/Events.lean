@@ -243,7 +243,7 @@ theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v
     generalize hecE : Code.ofSorted (L := L) v.event (Term.share yT) senv.tys.event = ec at henc
     generalize hb : apply.call (rc, ec, ()) = bc at henc
     obtain ⟨r', ca⟩ := bc
-    have h3 := congrArg (Except.ok (ε := EncodeGap)) hb
+    have h3 := congrArg (Except.ok (ε := EncodeGaps)) hb
     dsimp only at henc
     generalize h5 : encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs
       (Code.sorted v.data r' senv.tys.data).share now yT.share = om at henc

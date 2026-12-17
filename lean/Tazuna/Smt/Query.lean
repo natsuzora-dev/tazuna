@@ -44,7 +44,7 @@ structure QueryCode.Rel (M : SolverModel) (L : Layout) {d : Ty} {s : Side} {q : 
   resolve : Smt.Rel (T := T) M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve.code
 
 def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s)
-    (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) : Except EncodeGap (QueryCode L q × Term .bool) := do
+    (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) : Except EncodeGaps (QueryCode L q × Term .bool) := do
   let (a, c1) ← RuleV.codes L hq.1 q.validates
   let x ← q.resolve.define L (by cases s <;> rfl) hq.2
   pure (⟨a, x⟩, andT c1 x.fits)
@@ -70,7 +70,7 @@ structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV T d c) where
   callers : List (Term (L.sort c))
 
 def QueryEnv.of (L : Layout) {d c : Ty} (q : QueryV T d c) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) :
-    Except EncodeGap (QueryEnv L q × Term .bool) := do
+    Except EncodeGaps (QueryEnv L q × Term .bool) := do
   let (qc, cq) ← QueryCode.of L q hq
   let ks ← need (.unencodable (.slots c)) (callerTerms (T := T) L q.caller_isStructureFree q.callers)
   pure (⟨qc, ks⟩, cq)
@@ -146,7 +146,7 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
   obtain ⟨out, c2⟩ := bc
   generalize h1 : encodeAdmit L T _ _ _ _ _ _ = ar at henc
   obtain ⟨adm, c1⟩ := ar
-  have h8 := congrArg (Except.ok (ε := EncodeGap)) hb
+  have h8 := congrArg (Except.ok (ε := EncodeGaps)) hb
   cases henc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).structureFree).payload (v.queries.get i).caller_isStructureFree hct _
     hq.validates _ hks caller payload hsc hsi h1
