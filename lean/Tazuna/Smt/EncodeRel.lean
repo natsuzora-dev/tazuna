@@ -382,6 +382,10 @@ theorem rel_sorted {t : Ty} {s : Code L t} {h : t.termCoded = true} (v : t.den T
     Rel M L t v s ↔ RelV L t v ((Code.sorted t s h).denote M) :=
   rel_sorted? Code.sorted?_eq v
 
+theorem rel_of_denote {t : Ty} {a b : Code L t} {h : t.termCoded = true} {v : t.den T}
+    (he : (Code.sorted t a h).denote M = (Code.sorted t b h).denote M) (hb : Rel M L t v b) : Rel M L t v a := by
+  rw [rel_sorted (h := h)] at hb ⊢; rw [he]; exact hb
+
 theorem rel_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den T) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h

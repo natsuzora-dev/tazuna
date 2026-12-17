@@ -159,7 +159,7 @@ theorem kindTimelyT_iff {lf : LayoutFacts v} {hc : v.caller.isStructureFree T = 
       simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
     have ET := timersAll_encode s.data hR.data v.machines mes S.machines s.machines hR.machines h0
     show Holds M (andT ct (timelyT S.now (.share (.add S.now a))
-        (lateAll L v.machines mes tmss (.share (.add S.now a))))) ↔
+        (lateAll L v.machines tmss (.share (.add S.now a))))) ↔
       timersFit L.count s.data s.machines ∧ Step.timely s (s.now + k) = true
     rw [holds_andT, ET.1]
     exact and_congr_right fun htf => timelyT_holds hR hst h0 (ET.1.2 htf)

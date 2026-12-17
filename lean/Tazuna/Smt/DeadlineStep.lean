@@ -40,7 +40,7 @@ def kindTimelyT {lf : LayoutFacts v} (mes : PerMachine (MachineEnv L) v.machines
   | .clock advance =>
     let (tmss, ct) := timersAll L v.machines mes S.machines S.data
     let time := Term.share (.add S.now advance)
-    andT ct (timelyT S.now time (lateAll L v.machines mes tmss time))
+    andT ct (timelyT S.now time (lateAll L v.machines tmss time))
   | _ => tt
 
 end

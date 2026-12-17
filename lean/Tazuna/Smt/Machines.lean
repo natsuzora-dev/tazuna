@@ -75,6 +75,22 @@ def TimerDef.code {L : Layout} {m : MachineV T d e} (t : TimerDef L m) :
     Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))) :=
   fun xs => .ok (t.call xs)
 
+def TimerDef.callOpen {L : Layout} {m : MachineV T d e} :
+    TimerDef L m → Codes L [Ty.timerContext d m.key m.state] → Code L (Ty.option (Ty.timer m.state)) × Term .bool
+  | .due t, xs => t.callOpen xs
+  | .none F, _ => (F.term (.ctor F.d 1 []), tt)
+
+theorem TimerDef.callOpen_denote {L : Layout} {m : MachineV T d e} {M : SolverModel} (t : TimerDef L m)
+    (xs : Codes L [Ty.timerContext d m.key m.state]) {h : (Ty.option (Ty.timer m.state)).termCoded = true} :
+    (Code.sorted _ (t.callOpen xs).1 h).denote M = (Code.sorted _ (t.call xs).1 h).denote M := by
+  cases t with
+  | due t => exact t.callOpen_denote xs
+  | none F => rfl
+
+theorem TimerDef.callOpen_fits {L : Layout} {m : MachineV T d e} (t : TimerDef L m)
+    (xs : Codes L [Ty.timerContext d m.key m.state]) : (t.callOpen xs).2 = (t.call xs).2 := by
+  cases t <;> rfl
+
 def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : Except EncodeGaps (TimerDef L m) :=
   match m.timers with
   | some t => .due <$> t.due.define L rfl rfl
