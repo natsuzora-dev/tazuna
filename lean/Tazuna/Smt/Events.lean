@@ -51,8 +51,8 @@ abbrev EventsFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=
 its environment's fitting condition, and its application's. -/
 def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))
     (σ : Codes L Γ) (ans : Code L t) : List (Slot [L.sort e]) × Term .bool × Term .bool :=
-  let o := d.call σ (ans, ())
-  (knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] (d.callOpen σ (ans, ())), o.2.1, o.2.2)
+  let o := d.callOpen σ (ans, ())
+  (knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] o.1, o.2.1, o.2.2)
 
 end
 

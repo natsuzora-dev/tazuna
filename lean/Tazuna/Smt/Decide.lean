@@ -25,8 +25,8 @@ def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
     (A : Found L (side.after v.data x.payload)) (ctx : Code L (side.commandContext v.data x.payload))
     (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : DecideOut L v lf x.rejection × Term .bool :=
-  let (_, c2) := cc.decide.call (ctx, ())
-  let r := Term.share (D.view (cc.decide.callOpen (ctx, ())))
+  let (o, c2) := cc.decide.callOpen (ctx, ())
+  let r := Term.share (D.view o)
   let ok := Term.is D.d 0 r
   let (o, c3) := events now
     (knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] r) data xs n q
@@ -271,9 +271,14 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   obtain ⟨-, hca23⟩ := (holds_andT _ _).1 hccx
   obtain ⟨hca2, hca3⟩ := (holds_andT _ _).1 hca23
   unfold encodeDecide encodeDecideWith at henc
-  generalize hb : dx.call (ctx, ()) = bc at henc
+  have hO := HandlerDef.callOpen_denote (M := M) dx (ctx, ())
+  have hF := HandlerDef.callOpen_fits dx (ctx, ())
+  generalize hb : dx.call (ctx, ()) = bc at hO hF
   obtain ⟨res, c2⟩ := bc
   have h8 := congrArg (Except.ok (ε := EncodeGaps)) hb
+  generalize dx.callOpen (ctx, ()) = bo at henc hO hF
+  obtain ⟨ro, c2'⟩ := bo
+  obtain rfl : c2 = c2' := hF.symm
   dsimp only at henc
   generalize h12 : encodeEvents L v lf senv apply now _ data xs n q = oc at henc
   obtain ⟨o1, c3⟩ := oc
@@ -281,10 +286,8 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   generalize h14 : RulesCode.apply _ _ = rc at henc
   obtain ⟨ensures, c4⟩ := rc
   cases henc
-  have hO := HandlerDef.callOpen_denote (M := M) dx (ctx, ())
-  rw [hb] at hO
   obtain ⟨d, dn, hfd⟩ := D
-  generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ (dx.callOpen (ctx, ()))) = r at *
+  generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ ro) = r at *
   generalize hrestE : Code.sorted (Ty.result (.list v.event) x.rejection) res rfl = rest
   have h9 : Code.sorted? _ res = some rest := hrestE ▸ Code.sorted?_eq
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctx

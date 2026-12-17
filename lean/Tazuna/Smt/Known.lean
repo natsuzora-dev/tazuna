@@ -58,22 +58,25 @@ def paramAt {s : SmtSort} (as : List (Σ s, Term s)) (i : Nat) : Term s :=
   | some x => x
   | none => .call (.param i) as
 
+abbrev SubstCache := SharedMap (Σ s, Term s)
+
 mutual
-/-- `t` read at the arguments `as` with its branches and constructors built here, under the budget `n` of parts
-opened: a parameter is its argument, and each other part, or every part past the budget, is called at `as`. -/
-def openCall {s : SmtSort} : Term s → List (Σ s, Term s) → Nat → Term s × Nat
-  | t, as, 0 => (leafCall t as, 0)
-  | .shared _ t, as, n + 1 => openCall t as n
-  | .ite c a b, as, n + 1 =>
-    let (a', n) := openCall a as n
-    let (b', n) := openCall b as n
-    (.ite (leafCall c as) a' b', n)
-  | .ctor d k fs, as, n + 1 => let (fs', n) := openCalls fs as n; (.ctor d k fs', n)
-  | .param i, as, n + 1 => (paramAt as i, n)
-  | t, as, n + 1 => (leafCall t as, n)
-def openCalls : List (Σ s, Term s) → List (Σ s, Term s) → Nat → List (Σ s, Term s) × Nat
-  | [], _, n => ([], n)
-  | ⟨_, t⟩ :: ts, as, n => let (t', n) := openCall t as n; let (ts', n) := openCalls ts as n; (⟨_, t'⟩ :: ts', n)
+/-- `t` read at the arguments `as` with its branches and constructors built here: a parameter is its argument, and
+each other part is called at `as`. A shared part is opened once (the cache) and stays shared, so the result is no
+larger than `t`. -/
+def openCall {s : SmtSort} : Term s → List (Σ s, Term s) → SubstCache → Term s × SubstCache
+  | .shared h t, as, c =>
+    match c.find? h t with
+    | some r => if hs : r.1 = s then (hs ▸ r.2, c) else openCall t as c
+    | none => let (r, c) := openCall t as c; let r := r.share; (r, c.add h t ⟨_, r⟩)
+  | .ite x a b, as, c =>
+    let (x, c) := openCall x as c; let (a, c) := openCall a as c; let (b, c) := openCall b as c; (.ite x a b, c)
+  | .ctor d k fs, as, c => let (fs, c) := openCalls fs as c; (.ctor d k fs, c)
+  | .param i, as, c => (paramAt as i, c)
+  | t, as, c => (leafCall t as, c)
+def openCalls : List (Σ s, Term s) → List (Σ s, Term s) → SubstCache → List (Σ s, Term s) × SubstCache
+  | [], _, c => ([], c)
+  | ⟨_, t⟩ :: ts, as, c => let (t, c) := openCall t as c; let (ts, c) := openCalls ts as c; (⟨_, t⟩ :: ts, c)
 end
 
 theorem denote_paramAt (M : SolverModel) {s : SmtSort} (as : List (Σ s, Term s)) (i : Nat) :
@@ -85,27 +88,71 @@ theorem denote_paramAt (M : SolverModel) {s : SmtSort} (as : List (Σ s, Term s)
     simp only [Term.denote, SolverModel.at, List.getD_eq_getElem?_getD, e, Option.getD_some]
   · rfl
 
+/-- The cache's entries: each shared term with its reading at `as`, of its sort and the same value in every model. -/
+def SubstOk (as : List (Σ s, Term s)) (c : SubstCache) : Prop :=
+  SharedMap.Ok (fun t r => r.1 = t.1 ∧ ∀ M, r.2.denote M = t.2.denote (M.at (Term.denotes M as))) c
+
+theorem substOk_empty (as : List (Σ s, Term s)) : SubstOk as {} := SharedMap.ok_empty
+
 mutual
-theorem openCall_denote (M : SolverModel) {s : SmtSort} : (t : Term s) → (as : List (Σ s, Term s)) → (n : Nat) →
-    (openCall t as n).1.denote M = t.denote (M.at (Term.denotes M as))
-  | t, as, 0 => by simp [openCall]
-  | .shared _ t, as, n + 1 => by simp only [openCall, Term.denote]; exact openCall_denote M t as n
-  | .ite c a b, as, n + 1 => by
-    simp only [openCall, Term.denote, denote_leafCall, openCall_denote M a as n, openCall_denote M b as]
-  | .ctor d k fs, as, n + 1 => by
-    simp only [openCall, Term.denote, openCalls_denotes M fs as n]
-  | .param i, as, n + 1 => denote_paramAt M as i
-  | .var _, _, _ + 1 | .int _, _, _ + 1 | .str _, _, _ + 1 | .bool _, _, _ + 1 | .not _, _, _ + 1
-  | .and .., _, _ + 1 | .or .., _, _ + 1 | .eq .., _, _ + 1 | .lt .., _, _ + 1 | .le .., _, _ + 1
-  | .add .., _, _ + 1 | .sub .., _, _ + 1 | .mul .., _, _ + 1 | .div .., _, _ + 1 | .mod .., _, _ + 1
-  | .len _, _, _ + 1 | .cat .., _, _ + 1 | .slt .., _, _ + 1 | .is .., _, _ + 1 | .sel .., _, _ + 1
-  | .app .., _, _ + 1 | .call .., _, _ + 1 => by simp [openCall]
-theorem openCalls_denotes (M : SolverModel) : (ts : List (Σ s, Term s)) → (as : List (Σ s, Term s)) → (n : Nat) →
-    Term.denotes M (openCalls ts as n).1 = Term.denotes (M.at (Term.denotes M as)) ts
-  | [], _, _ => rfl
-  | ⟨_, t⟩ :: ts, as, n => by
-    simp only [openCalls, Term.denotes, openCall_denote M t as n, openCalls_denotes M ts as]
+theorem openCall_ok {s : SmtSort} : (t : Term s) → (as : List (Σ s, Term s)) → (c : SubstCache) → SubstOk as c →
+    (∀ M, (openCall t as c).1.denote M = t.denote (M.at (Term.denotes M as))) ∧ SubstOk as (openCall t as c).2
+  | .shared h t, as, c, hc => by
+    simp only [openCall]
+    split
+    · rename_i r hf
+      obtain ⟨hs, hr⟩ := SharedMap.find?_ok hc hf
+      split
+      · rename_i hs'
+        refine ⟨fun M => ?_, hc⟩
+        have := hr M
+        revert this; obtain ⟨rs, rt⟩ := r; simp only at hs' ⊢; subst hs'; intro this
+        simpa [Term.denote] using this
+      · exact absurd hs (by assumption)
+    · have ih := openCall_ok t as c hc
+      refine ⟨fun M => by simp [Term.denote, ih.1 M], ?_⟩
+      exact SharedMap.add_ok ih.2 h ⟨rfl, fun M => by simp [ih.1 M]⟩
+  | .ite x a b, as, c, hc => by
+    have hx := openCall_ok x as c hc
+    have ha := openCall_ok a as _ hx.2
+    have hb := openCall_ok b as _ ha.2
+    exact ⟨fun M => by simp [openCall, Term.denote, hx.1 M, ha.1 M, hb.1 M], hb.2⟩
+  | .ctor d k fs, as, c, hc => by
+    have h := openCalls_ok fs as c hc
+    exact ⟨fun M => by simp only [openCall, Term.denote, h.1 M], h.2⟩
+  | .param i, as, c, hc => ⟨fun M => denote_paramAt M as i, hc⟩
+  | .var _, _, c, hc | .int _, _, c, hc | .str _, _, c, hc | .bool _, _, c, hc | .not _, _, c, hc
+  | .and .., _, c, hc | .or .., _, c, hc | .eq .., _, c, hc | .lt .., _, c, hc | .le .., _, c, hc
+  | .add .., _, c, hc | .sub .., _, c, hc | .mul .., _, c, hc | .div .., _, c, hc | .mod .., _, c, hc
+  | .len _, _, c, hc | .cat .., _, c, hc | .slt .., _, c, hc | .is .., _, c, hc | .sel .., _, c, hc
+  | .app .., _, c, hc | .call .., _, c, hc => ⟨fun M => by simp [openCall], hc⟩
+theorem openCalls_ok : (ts : List (Σ s, Term s)) → (as : List (Σ s, Term s)) → (c : SubstCache) → SubstOk as c →
+    (∀ M, Term.denotes M (openCalls ts as c).1 = Term.denotes (M.at (Term.denotes M as)) ts) ∧
+      SubstOk as (openCalls ts as c).2
+  | [], _, c, hc => ⟨fun _ => rfl, hc⟩
+  | ⟨_, t⟩ :: ts, as, c, hc => by
+    have ht := openCall_ok t as c hc
+    have hs := openCalls_ok ts as _ ht.2
+    exact ⟨fun M => by simp only [openCalls, Term.denotes, ht.1 M, hs.1 M], hs.2⟩
 end
+
+theorem openCall_denote (M : SolverModel) {s : SmtSort} (t : Term s) (as : List (Σ s, Term s)) :
+    (openCall t as {}).1.denote M = t.denote (M.at (Term.denotes M as)) :=
+  (openCall_ok t as {} (substOk_empty as)).1 M
+
+/-- A handler's result with each call in it opened (`openCall`), through the branches an arm dispatch builds
+between calls. -/
+def openRes {s : SmtSort} : Term s → Term s
+  | .call b as => (openCall b as {}).1
+  | .ite c x y => .ite c (openRes x) (openRes y)
+  | t => t
+
+theorem openRes_denote (M : SolverModel) {s : SmtSort} : (t : Term s) → (openRes t).denote M = t.denote M
+  | .call b as => openCall_denote M b as
+  | .ite c x y => by simp only [openRes, Term.denote, openRes_denote M x, openRes_denote M y]
+  | .var _ | .int _ | .str _ | .bool _ | .not _ | .and .. | .or .. | .eq .. | .lt .. | .le .. | .add .. | .sub ..
+  | .mul .. | .div .. | .mod .. | .len _ | .cat .. | .slt .. | .ctor .. | .is .. | .sel .. | .app .. | .shared ..
+  | .param _ => rfl
 
 /-! The folds: each builds its operation, or the value where an operand is a literal or a constructor that decides
 it. Both the readers through a call's skeleton below and `substC` fold with these. -/

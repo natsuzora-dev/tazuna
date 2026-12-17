@@ -128,15 +128,13 @@ def lastArms (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : Term s
     | none => none
   | _ => none
 
-/-- How many parts of a body a call builds in the open (`Term.openCall`): enough for a handler's branches and
-constructors, and a bound on a body whose shared parts its branches repeat. -/
-def openBudget : Nat := 4096
-
 variable {L} in
-/-- `call`'s result with the body's branches and constructors built at the call: the same value
+/-- `call` with its result's branches and constructors built at the call (`Term.openRes`): the same value
 (`SiteDef.callOpen_denote`), whose constructors a reader of its fields sees. -/
-def SiteDef.callOpen {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) : Code L r :=
-  Code.ofSorted r (d.out.openCall (d.args σ xs) openBudget).1 d.hr
+def SiteDef.callOpen {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) :
+    Code L r × Term .bool × Term .bool :=
+  let (o, f) := d.call σ xs
+  (Code.ofSorted r (Code.sorted r o d.hr).openRes d.hr, f)
 
 /-- A top-level handler as one definition of the script: its result and its application's fitting condition, each a
 body over the arguments as parameters, and its closure's fitting condition, which reads no argument. Everything that
@@ -160,10 +158,10 @@ def HandlerDef.call {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes 
   | none => (Code.ofSorted r (.call d.out.unshared args) d.hr, callFits d.appFits args)
 
 variable {L} in
-/-- `call`'s result with the body's branches and constructors built at the call: the same value
-(`HandlerDef.callOpen_denote`), whose constructors a reader of its fields sees. -/
-def HandlerDef.callOpen {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) : Code L r :=
-  Code.ofSorted r (d.out.openCall (Codes.sorted ps d.hps xs) openBudget).1 d.hr
+/-- `call` with its result opened, as `SiteDef.callOpen`. -/
+def HandlerDef.callOpen {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) : Code L r × Term .bool :=
+  let (o, f) := d.call xs
+  (Code.ofSorted r (Code.sorted r o d.hr).openRes d.hr, f)
 
 variable {L} in
 /-- The handler as a function's code, which never fails: what the encoding's theorems read. -/
@@ -227,13 +225,18 @@ theorem HandlerDef.call_fits {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs
   · rfl
 
 theorem HandlerDef.callOpen_denote {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) :
-    (Code.sorted r (d.callOpen xs) d.hr).denote M = (Code.sorted r (d.call xs).1 d.hr).denote M := by
-  rw [HandlerDef.call_out]
-  simp only [HandlerDef.callOpen, sorted_ofSorted, Term.openCall_denote, Term.denote]
+    (Code.sorted r (d.callOpen xs).1 d.hr).denote M = (Code.sorted r (d.call xs).1 d.hr).denote M := by
+  simp only [HandlerDef.callOpen, sorted_ofSorted, Term.openRes_denote]
+
+theorem HandlerDef.callOpen_fits {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) (xs : Codes L ps) :
+    (d.callOpen xs).2 = (d.call xs).2 := rfl
 
 theorem SiteDef.callOpen_denote {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) :
-    (Code.sorted r (d.callOpen σ xs) d.hr).denote M = (Code.sorted r (d.call σ xs).1 d.hr).denote M := by
-  simp only [SiteDef.callOpen, SiteDef.call, sorted_ofSorted, Term.openCall_denote, Term.denote, Term.denote_unshared]
+    (Code.sorted r (d.callOpen σ xs).1 d.hr).denote M = (Code.sorted r (d.call σ xs).1 d.hr).denote M := by
+  simp only [SiteDef.callOpen, sorted_ofSorted, Term.openRes_denote]
+
+theorem SiteDef.callOpen_fits {Γ ps : List Ty} {r : Ty} (d : SiteDef T L Γ ps r) (σ : Codes L Γ) (xs : Codes L ps) :
+    (d.callOpen σ xs).2 = (d.call σ xs).2 := rfl
 
 end
 

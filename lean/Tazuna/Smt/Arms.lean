@@ -10,8 +10,6 @@ are built once, with the equation that defines each (`Term.Arms.ok`). -/
 
 namespace Term
 
-abbrev SubstCache := SharedMap (Σ s, Term s)
-
 mutual
 /-- `t` read at the arguments `as`, folded where an operand is known: a tester or selector of a constructor, a branch
 on a literal, a connective with a literal. A shared part is read once (the cache) and stays shared. -/
@@ -59,12 +57,6 @@ def _root_.Tazuna.Smt.IntArgs.substC {n : Nat} : IntArgs n → List (Σ s, Term 
 end
 
 variable {M : SolverModel}
-
-/-- The cache's entries: each shared term with its reading at `as`, of its sort and the same value in every model. -/
-def SubstOk (as : List (Σ s, Term s)) (c : SubstCache) : Prop :=
-  SharedMap.Ok (fun t r => r.1 = t.1 ∧ ∀ M, r.2.denote M = t.2.denote (M.at (Term.denotes M as))) c
-
-theorem substOk_empty (as : List (Σ s, Term s)) : SubstOk as {} := SharedMap.ok_empty
 
 mutual
 theorem substC_ok {s : SmtSort} : (t : Term s) → (as : List (Σ s, Term s)) → (c : SubstCache) → SubstOk as c →
