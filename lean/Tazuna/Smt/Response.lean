@@ -86,13 +86,6 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
     let o := d.call σe (ic, vc, ())
     (o.1, andT o.2.1 o.2.2)
 
-def responseUnmatchedT {v : ServiceV T} (lf : LayoutFacts v) (senv : StepEnv L lf) (t : Ty) (pending : Term (L.sort (pendingTable T))) (to : Term .int) : Term .bool :=
-  let typed := (List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
-    | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
-    | none => false
-  allT ((pendingSlotsOf L T (L.dtOf (pendingTable T)) senv.dtT senv.nT pending).map fun s =>
-    .not (.and s.flag (.and (.eq s.id to) (anyT (typed.map fun k => .is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ s.entry))))))
-
 end
 
 section
@@ -119,73 +112,6 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
     · exact ⟨(f, xs), by simp, hf, hxs⟩
     · obtain ⟨q, hq, h⟩ := slot_mem hS p hp; exact ⟨q, by simp [hq], h⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
-
-theorem unmatched_types {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : Nat) (t : Ty)
-    {pending : Term (L.sort (pendingTable T))} {toT : Term .int} (hpend : PendingRel L lf (pending.denote M) s.pending)
-    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L lf) (hu : Holds M (responseUnmatchedT L lf senv t pending toT)) (p : Step.Pending T v.event) (hf : s.pending.find? (·.id == to) = some p) :
-    Ty.same t (responseTy p.request.result p.request.rejection) = none := by
-  obtain ⟨tbl, htbl, hlist⟩ := hpend
-  have hp := List.mem_of_find?_eq_some hf
-  have hpid : p.id = to := by simpa using List.find?_some hf
-  replace hp := hlist.mem_iff.2 hp
-  obtain ⟨⟨y1, y2⟩, hy, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
-  obtain ⟨vs, hvs, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_left hh (y1, y2) (hperm.mem_iff.2 hy)
-  have hocc : (true, vs) ∈ sv := by
-    simp only [occupied, List.mem_filterMap] at hvs
-    obtain ⟨⟨b, vs'⟩, hm, he⟩ := hvs
-    cases b <;> simp at he
-    exact he ▸ hm
-  erw [← pendingSlotsOf_slot] at hS
-  obtain ⟨q, hq0, hf1, hxs2⟩ := slot_mem hS _ hocc
-  obtain ⟨⟨f, tk, te⟩, hq, rfl⟩ := List.mem_map.1 hq0
-  rw [hxs] at hxs2
-  simp only [PendingSlot.slot, SlotItems.denotes, List.cons.injEq, and_true] at hxs2 hf1
-  obtain ⟨htk, hte⟩ := hxs2
-  obtain ⟨d', n', hf', hra⟩ := (lf.relV_entry _ _).1 hzv
-  have hde := find_det hf' senv.hPE
-  subst d'
-  obtain ⟨j', sh', fx, vals, hj', hzv', -, hpo⟩ := relAlts_pending (L := L) y1 lf.shapes 0 (lf.entry y2) zv hra
-  have hslot := (holds_allT _).1 hu _ (List.mem_map_of_mem hq)
-  have hkey : (y1 : Nat) = to := (pendingOf_id _ _ _).symm.trans hpid
-  replace hzk : zk = Val.int (Int.ofNat y1) := (RelWith_dsl L).1 hzk
-  dsimp only
-  rw [hpo]
-  cases hsame : Ty.same t (responseTy (sh'.pending y1 fx).request.result (sh'.pending y1 fx).request.rejection) with
-  | none => rfl
-  | some e =>
-    exfalso
-    obtain ⟨heq⟩ := e
-    have hlt : j' < lf.shapes.length := (List.getElem?_eq_some_iff.1 hj').1
-    have htyped : j' ∈ (List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
-        | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
-        | none => false := by
-      subst heq
-      simp only [List.mem_filter, List.mem_range, hlt, hj', true_and]
-      exact Ty_same_self _
-    have hX : Holds M (f.and ((tk.eq toT).and (anyT (((List.range lf.shapes.length).filter fun k =>
-        match lf.shapes[k]? with
-        | some sh => (Ty.same (responseTy sh.result sh.rejection) t).isSome
-        | none => false).map fun k => Term.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ te))))) := by
-      rw [holds_and, holds_and]
-      refine ⟨by simp [Holds, hf1, Val.toBool], ?_, ?_⟩
-      · simp only [Holds, Term.denote, htk, hzk, hto, hkey, Val.toBool]
-        show Val.beq (.int _) (.int _) = true
-        simp [Val.beq]
-      · simp only [Holds]; rw [anyT_denote]
-        rw [Nat.zero_add] at hzv'
-        refine List.any_eq_true.2 ⟨Term.is senv.dP j' (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ te), List.mem_map_of_mem htyped, ?_⟩
-        simp [Term.denote, Found.view, hte, hzv', Val.toBool]
-    have hX' : (Term.denote M _).toBool = true := hX
-    have hs' : (Val.bool !(Term.denote M _).toBool).toBool = true := hslot
-    rw [hX'] at hs'
-    simp [Val.toBool] at hs'
-
-theorem response_unmatched {v : ServiceV T} [Runnable v] (s : State v) {lf : LayoutFacts v} (to : Nat) (t : Ty) (value : t.den0 T)
-    {pending : Term (L.sort (pendingTable T))} {toT : Term .int} (hpend : PendingRel L lf (pending.denote M) s.pending)
-    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L lf) (hu : Holds M (responseUnmatchedT L lf senv t pending toT)) :
-    step v s (.response to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
-  exact Step.step_unmatched fun p hf => unmatched_types s to t hpend hto senv hu p hf
 
 end
 

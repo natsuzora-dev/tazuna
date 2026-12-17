@@ -70,12 +70,12 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-/-- The step a symbolic input is, with `an` naming each response shape: none for a query or an unmatched response, which
-prove never asks about (`step?_of_proveInputs`). -/
+/-- The step a symbolic input is, with `an` naming each response shape: none for a query, which prove never asks about
+(`step?_of_proveInputs`). -/
 def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin lf.shapes.length → InputStep) :
     SymInput L v lf n → Option InputStep
   | .command i .. => some (.command (v.commands.get i).name)
-  | .query .. | .unmatched .. => none
+  | .query .. => none
   | .response k .. => some (an k)
   | .event i _ => some (.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name)
   | .clock _ => some .clock
@@ -85,10 +85,9 @@ def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin lf.shapes.length →
 kind. -/
 def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin lf.shapes.length → InputStep)
     (inp : SymInput L v lf n) : String :=
-  match inp.step? an, inp with
-  | some s, _ => s.text
-  | none, .query i .. => (InputKind.query (v.queries.get i).name none).text
-  | none, _ => "unmatched response"
+  match inp.step? an with
+  | some s => s.text
+  | none => inp.unsplitKind.text
 
 theorem step?_of_proveInputs {L : Layout} {an : Fin lf.shapes.length → InputStep}
     {b : Nat} {inp : SymInput L v lf n} (h : inp ∈ proveInputs v lf n b) : (inp.step? an).isSome := by
@@ -98,7 +97,7 @@ def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin lf.shapes.length →
     (inp : SymInput L v lf n) : String :=
   match inp with
   | .response k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
-  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => inp.text an
+  | .command .. | .query .. | .event .. | .clock .. | .timer .. => inp.text an
 
 end
 

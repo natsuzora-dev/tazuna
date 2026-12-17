@@ -153,7 +153,7 @@ theorem mem_placeKinds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : N
       exact ⟨k, by simp [hk], b', rfl⟩
 
 theorem valueTys_keysKeyable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
-    (inp : SymInput L v lf n) (hu : ∀ t a b, inp ≠ .unmatched t a b) : ∀ t ∈ inp.valueTys, t.keysKeyable T = true := by
+    (inp : SymInput L v lf n) : ∀ t ∈ inp.valueTys, t.keysKeyable T = true := by
   have hline : ∀ what t, (what, t) ∈ v.lineTypes → t.keysKeyable T = true := fun _ _ h => hK _ (ServiceIn.wire_of_line h)
   have hcaller := hline "caller" v.caller (by simp [ServiceIn.lineTypes])
   intro t ht
@@ -179,7 +179,6 @@ theorem valueTys_keysKeyable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} 
     | none => simpa [responseTy, hr] using hK _ ho
     | some j =>
       simp [responseTy, Ty.result, Alt.tys, hK _ ho, hK _ (hj j hr)]
-  | unmatched t a b => exact absurd rfl (hu t a b)
   | event i _ =>
     simp [SymInput.valueTys, SymInput.slots] at ht
     subst ht
@@ -214,9 +213,9 @@ theorem KindAvail.valueTys {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV 
 variable (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
 include hK
 
-theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofService lf bnd) v lf n) (hu : ∀ t a b, inp ≠ .unmatched t a b) :
+theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofService lf bnd) v lf n) :
     KindAvail (bnd := bnd) v inp := by
-  refine ⟨?_, valueTys_keysKeyable hK inp hu⟩
+  refine ⟨?_, valueTys_keysKeyable hK inp⟩
   have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys v bnd ++ useTys lf (Layout.kindsOf lf))
       (hw : t.within T.size = true) =>
     (⟨hw, avail_layout lf bnd hu (Ty.within_mono (Nat.le_succ _) t hw)⟩ :
@@ -249,7 +248,6 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     rcases ht with rfl | rfl
     · exact hint
     · exact hi
-  | unmatched t x y => exact absurd rfl (hu t x y)
   | event i x =>
     have hi := use (t := (v.subscriptions.get i).event) (by
       simp only [useTys, List.mem_append, List.mem_map]
@@ -278,22 +276,19 @@ theorem unrollKinds_avail {lf : LayoutFacts v} {n : Nat} {a : Bool} : ∀ k ∈ 
   intro k hk b
   replace hk := mem_unrollKinds hk
   rcases hk with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hk) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩)
-  · exact kindAvail v hK _ fun _ _ _ h => by cases h
-  · exact kindAvail v hK _ fun _ _ _ h => by cases h
+  · exact kindAvail v hK _
+  · exact kindAvail v hK _
   · split at hk
     · simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hk
       obtain ⟨j, -, x, rfl⟩ := hk
-      exact kindAvail v hK _ fun _ _ _ h => by cases h
+      exact kindAvail v hK _
     · simp at hk
-  · exact kindAvail v hK _ fun _ _ _ h => by cases h
-  · exact kindAvail v hK _ fun _ _ _ h => by cases h
-  · exact kindAvail v hK _ fun _ _ _ h => by cases h
+  · exact kindAvail v hK _
+  · exact kindAvail v hK _
+  · exact kindAvail v hK _
 
-theorem stepInputs_avail {lf : LayoutFacts v} {n b : Nat} : ∀ inp ∈ stepInputs v lf n b, KindAvail (bnd := bnd) v inp := by
-  intro inp hinp
-  refine kindAvail v hK inp fun t x y h => ?_
-  subst h
-  simp [mem_stepInputs] at hinp
+theorem stepInputs_avail {lf : LayoutFacts v} {n b : Nat} : ∀ inp ∈ stepInputs v lf n b, KindAvail (bnd := bnd) v inp :=
+  fun inp _ => kindAvail v hK inp
 
 end
 
@@ -312,7 +307,7 @@ theorem inputWf_isSome (inp : SymInput L v lf n)
     obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.valueTys, SymInput.slots]) caller)
     obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.queries.get i).payload (by simp [SymInput.valueTys, SymInput.slots]) payload)
     simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
-  | response k j to value | unmatched t to value | event i value =>
+  | response k j to value | event i value =>
     simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.valueTys, SymInput.slots]) value
   | clock advance => rfl
   | timer j k => exact w _ (by simp [SymInput.valueTys, SymInput.slots]) k
@@ -325,7 +320,7 @@ theorem validT_sound (inp : SymInput L v lf n) (fresh : Term .int) (ha : ∀ t �
   | command i caller payload =>
     exact sound_bind (nm v.caller (by simp [SymInput.valueTys, SymInput.slots]) caller) fun _ _ =>
       sound_bind (nm (v.commands.get i).payload (by simp [SymInput.valueTys, SymInput.slots]) payload) fun _ _ => trivial
-  | query | clock | timer | unmatched => trivial
+  | query | clock | timer => trivial
   | response k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.valueTys, SymInput.slots]) value) fun _ _ => trivial
 
 theorem wf_sound (inp : SymInput L v lf n) (ha : ∀ t ∈ inp.valueTys, Avail tb L T t)

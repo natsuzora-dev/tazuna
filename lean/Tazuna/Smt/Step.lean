@@ -18,7 +18,6 @@ inductive StepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : StepKind 
   | command {rej : Ty} (o : CommandOut L v lf rej) : StepOut L v lf (.command rej)
   | query {out : Ty} (o : QueryOut L out) : StepOut L v lf (.query out)
   | response (o : ResponseOut L v lf) : StepOut L v lf .response
-  | unmatched (u : Term .bool) : StepOut L v lf .unmatched
   | event (o : FinishOut L v lf) : StepOut L v lf .event
   | clock (o : ClockOut L v lf) : StepOut L v lf .clock
 
@@ -26,7 +25,6 @@ inductive StepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : StepKind 
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
 def StepOut.case {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} : StepOut L v lf k → Term .bool
   | .response o => o.hit
-  | .unmatched u => u
   | _ => tt
 
 structure EncodedStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
@@ -72,7 +70,6 @@ def encodeStepWith (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} 
     let ⟨o, c⟩ ← encodeResponseWith L P lf k lf.shapes[k] (List.getElem_mem _)
       (senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) (senv.responses.get k) senv (parts.events fin) (parts.finish live fin) j S to value
     pure ⟨.response o, c, fin.fits, sitesT L P v senv, fin⟩
-  | .unmatched t to _ => pure ⟨.unmatched (responseUnmatchedT L lf senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
     let w := (senv.code.wraps.get i).2.1
     let ⟨o, c⟩ ← encodeEventWith L P v lf senv (parts.events fin) (parts.finish live fin) w S value
@@ -101,9 +98,8 @@ def kindCodesFit : PickKind v → Prop
   | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
   | .response | .clock | .timer _ => (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
 
-def codesFit {L : Layout} {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n → Prop
-  | .unmatched .. => True
-  | inp => kindCodesFit S inp.kind
+def codesFit {L : Layout} {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n) : Prop :=
+  kindCodesFit S inp.kind
 
 def tickFits {v : ServiceV T} [Runnable v] (s : State v) (time : Int) (t : Option (TimerRef v)) : Prop :=
   clockFit S { s with now := time } t ∧
@@ -137,7 +133,6 @@ def StepOut.Rel {v : ServiceV T} (lf : LayoutFacts v) (s : State v) {k : StepKin
   | .command o, .command i _ _, r => o.Rel M L lf s i r
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel (T := T) M L ((v.queries.get i).structureFree).result r.outcome
   | .response o, .response to _, r => o.Rel M L lf s to r
-  | .unmatched _, .response .., r => r = ⟨s, .halted (.notEnabled .unmatched), [], []⟩
   | .event o, .event .., r => (∃ y rest, o.events = (.bool true, y, ()) :: rest) ∧ Finished M L lf o s { state := s } r
   | .clock o, .clock advance, r => o.Rel M L lf s (s.now + advance) r
   | .clock o, .timer _, r => o.Rel M L lf s s.now r
@@ -158,14 +153,13 @@ theorem encodeStepWith_service {P : List (AnySite T)} {v : ServiceV T} {lf : Lay
 theorem step_sites {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (S : SymState L v)
     {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind} (henc : encodeStep L P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
-      | .query .. | .unmatched .. => True
+      | .query .. => True
       | _ => SitesFit L P v := by
   cases inp with
   | query =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact iff_of_true holds_tt trivial
-  | unmatched => cases pure_ok.1 henc; exact iff_of_true holds_tt trivial
   | command | event | response | clock | timer =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -217,19 +211,6 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     refine ⟨by rw [ex.1]; exact ⟨fun h => h hhit, fun h _ => h⟩, fun hcond => (ex.2 hcond hhit).1, fun hcond a hb => ?_⟩
     obtain ⟨p, h, hp, hhold, rfl⟩ := Step.begins_inv hb
     exact (ex.2 hcond hhit).2 p hp h hhold
-  | unmatched ty toT valT =>
-    cases pure_ok.1 henc
-    obtain ⟨-, to, value, rfl, hto, -⟩ := decode_response hx
-    refine ⟨by simp [holds_tt, codesFit], fun _ _ hcase => ⟨?_, fun _ => response_unmatched s to ty value hR.pending hto senv.toStepEnv hcase,
-      fun _ a hb => ?begins⟩⟩
-    case begins =>
-      obtain ⟨p, h, hp, -, -⟩ := Step.begins_inv hb
-      have hn := unmatched_types s to _ hR.pending hto senv.toStepEnv hcase p hp
-      subst h
-      rw [Ty_same_rfl] at hn
-      cases hn
-    refine ⟨fun _ p hf => ?_, fun _ => holds_tt⟩
-    simp [responseFits, unmatched_types s to ty hR.pending hto senv.toStepEnv hcase p hf]
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     have hw := (senv.code.wraps.get i).2.2

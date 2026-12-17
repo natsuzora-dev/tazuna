@@ -27,7 +27,6 @@ def responseEvs (P : List (AnySite T)) (v : ServiceV T) (i : Nat) (t : Ty) : Opt
 def SymInput.evs (P : List (AnySite T)) (i : Nat) : SymInput L v lf n → Option (List Nat)
   | .command k _ _ => if v.quiet i then some ((v.commands.get k).decide.evs i ++ v.cascadeEvs i) else none
   | .response k _ _ _ => responseEvs P v i (responseTy lf.shapes[k].result lf.shapes[k].rejection)
-  | .unmatched t _ _ => responseEvs P v i t
   | .event k _ => if v.quiet i then some ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i) else none
   | .clock .. | .timer .. => if v.quiet i then some (v.cascadeEvs i) else none
   | .query .. => none
@@ -89,10 +88,6 @@ theorem evs_entry {P : List (AnySite T)} {i : Nat} {inp : SymInput L v lf n} {ns
     obtain ⟨hq, hcas, ht, hs⟩ := responseEvs_some h
     obtain ⟨m, y, rfl⟩ := decodeResponse_some hx
     exact ⟨quiet_facts hq, hcas, ⟨ht, hs⟩, rfl⟩
-  | unmatched t to value =>
-    obtain ⟨hq, hcas, ht, hs⟩ := responseEvs_some h
-    obtain ⟨m, y, rfl⟩ := decodeResponse_some hx
-    exact ⟨quiet_facts hq, hcas, ⟨ht, hs⟩, rfl⟩
   | event k value =>
     simp only [SymInput.evs] at h
     split at h
@@ -124,9 +119,6 @@ theorem evs_quiet {P : List (AnySite T)} {i : Nat} {inp : SymInput L v lf n} {ns
     Quiet i v ∧ ∀ k ∈ v.cascadeEvs i, k ∈ ns := by
   cases inp with
   | response k j to value =>
-    obtain ⟨hq, hcas, -, -⟩ := responseEvs_some h
-    exact ⟨quiet_facts hq, hcas⟩
-  | unmatched t to value =>
     obtain ⟨hq, hcas, -, -⟩ := responseEvs_some h
     exact ⟨quiet_facts hq, hcas⟩
   | query => cases h

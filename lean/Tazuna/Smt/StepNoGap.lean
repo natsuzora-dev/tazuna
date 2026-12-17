@@ -723,7 +723,6 @@ theorem encodeStep_sound {lf : LayoutFacts v} (h : ServiceGot tb L P ds H lf) (s
   | response k j to value =>
     exact sound_bind (encodeResponse_sound h k senv j _ _ _ (senv.responses.get k))
       fun ⟨_, _⟩ _ => trivial
-  | unmatched t to value => trivial
   | event i value =>
     exact sound_bind (encodeEvent_sound h senv _ _ _) fun ⟨_, _⟩ _ => trivial
   | clock | timer =>

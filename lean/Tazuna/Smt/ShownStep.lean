@@ -31,7 +31,6 @@ def StepOut.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : (inp : SymI
   | .query i _ _, .query o =>
     guardIds (o.admitted) (idsT L T (v.queries.get i).result o.result)
   | .response .., .response o => guardIds o.holds (o.finish.shownT L lf o.finish.events)
-  | .unmatched .., .unmatched _ => []
   | .event .., .event o => o.shownT L lf (o.events.drop 1)
   | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L lf o.finish.events)
 
@@ -324,15 +323,6 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
       · rename_i hb
         rw [hrel] at hnf ⊢
         exact (neg _ hb _).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-    · cases hdec
-  | unmatched t to value =>
-    simp only [SymInput.decode, decodeResponse] at hdec
-    split at hdec
-    · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
-      obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-      cases o with | unmatched => ?_
-      simp only [StepOut.Rel] at hrel
-      rw [hrel]; constructor <;> simp [StepOut.shownT, Stepped.shownIds, Input.shownEvents, Input.wraps]
     · cases hdec
   | event i value =>
     simp only [SymInput.decode] at hdec

@@ -37,7 +37,6 @@ def SymInput.slots : SymInput L v lf n → List (Ty × SlotRole)
   | .command i .. => [(v.caller, .value), ((v.commands.get i).payload, .value)]
   | .query i .. => [(v.caller, .value), ((v.queries.get i).payload, .value)]
   | .response k .. => [(.int, .int), (responseTy lf.shapes[k].result lf.shapes[k].rejection, .value)]
-  | .unmatched t .. => [(.int, .int), (t, .value)]
   | .event i _ => [((v.subscriptions.get i).event, .value)]
   | .clock _ => [(.int, .int)]
   | .timer j _ => [((v.machines.get j).key, .value)]
@@ -52,7 +51,7 @@ theorem SymInput.mem_tys_of_valueTys {inp : SymInput L v lf n} {t : Ty} (h : t �
 
 def SymInput.terms : SymInput L v lf n → List (Σ s, Term s)
   | .command _ caller payload | .query _ caller payload => [⟨_, caller⟩, ⟨_, payload⟩]
-  | .response _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
+  | .response _ _ to value => [⟨_, to⟩, ⟨_, value⟩]
   | .event _ value => [⟨_, value⟩]
   | .clock advance => [⟨_, advance⟩]
   | .timer _ k => [⟨_, k⟩]
@@ -110,7 +109,7 @@ theorem mem_stepInputs {n b : Nat} {inp : SymInput L v lf n} :
 
 def SymInput.atFirst : SymInput L v lf n → Bool
   | .response _ j _ _ => j.1 == 0
-  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
+  | .command .. | .query .. | .event .. | .clock .. | .timer .. => true
 
 /-- The steps prove asks about: one per input, a response's at the first pending slot. -/
 def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput L v lf n) :=

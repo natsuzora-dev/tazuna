@@ -49,7 +49,7 @@ theorem input_shown {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {hc : v.
     {inp : SymInput L v lf n} {fresh : Term .int} {valid : Term .bool} {s : State v} {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
     (hK : Holds M (inp.knownT L shown)) (hs : IdsExact (T := T) M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.sort? t).isSome = true)
-    (hnu : ∀ t a b, inp ≠ .unmatched t a b) {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown seen s := by
+    {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown seen s := by
   cases inp with
   | command i ci ii =>
     simp only [SymInput.decode] at hdec
@@ -86,7 +86,6 @@ theorem input_shown {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {hc : v.
       simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
       exact ⟨names_valid hL hn hsrt.2 htd (need_ok.1 hvt) hH hyd, known_ids hs htd hK hyd⟩
     · cases hdec
-  | unmatched t a b => exact absurd rfl (hnu t a b)
   | event i value =>
     simp only [SymInput.decode] at hdec
     obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
@@ -222,10 +221,9 @@ theorem finished_after {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v} {
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hdata, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
-theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
+theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L lf S s) {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L lf s x (step v s x))
-    (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
+    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L lf s x (step v s x)) :
     (Holds M (out.after S inp).1 ↔ (step v s x).outcome.taken = true) ∧
     (Holds M (out.after S inp).1 → StateRel M L lf (out.after S inp).2 (step v s x).state) := by
   cases inp with
@@ -300,7 +298,6 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree 
       simp only [StepOut.after]
       rw [hrel.1]
       exact hR
-  | unmatched t to value => exact absurd rfl (hnu t to value)
   | response k j to value =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
@@ -373,23 +370,6 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree 
           exact notEnabled _ (fun h => hfd h.2) hrel
       · rename_i hti
         exact notEnabled _ (fun h => hti h.1) hrel
-
-
-theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {S : SymState L v} {s : State v}
-    (hR : StateRel M L lf S s) {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L lf s x (step v s x)) :
-    (Holds M (out.after S inp).1 ↔ (step v s x).outcome.taken = true) ∧
-    (Holds M (out.after S inp).1 → StateRel M L lf (out.after S inp).2 (step v s x).state) := by
-  by_cases hu : ∃ ty a b, inp = .unmatched ty a b
-  · obtain ⟨ty, a, b, rfl⟩ := hu
-    cases out with | unmatched u => ?_
-    have hf : ¬ Holds M (StepOut.after (L := L) (lf := lf) (n := n) S (.unmatched ty a b) (.unmatched u)).1 := by
-      simp [StepOut.after, Holds, Term.denote, Val.toBool]
-    refine ⟨⟨fun h => (hf h).elim, fun ht => ?_⟩, fun h => (hf h).elim⟩
-    cases x with
-    | response => simp only [StepOut.Rel] at hrel; rw [hrel] at ht; cases ht
-    | _ => simp only [StepOut.Rel] at hrel
-  · exact after_rel_matched hR hx hrel fun ty a b h => hu ⟨ty, a, b, h⟩
 
 end
 
@@ -544,14 +524,10 @@ theorem unrollOne_at [Runnable v] (hL : SortedLayout L lf.table) (S : SymState L
   have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond
   have hafter := after_rel hR hdec hrel
   have hnf := hafter.1.1 hokH
-  have hnu : ∀ ty a b', inp ≠ .unmatched ty a b' := by
-    rintro ty a b' rfl
-    cases pure_ok.1 henc
-    simp [StepGoal.taken, StepOut.after, Holds, Val.toBool, Term.denote] at hokH
   have hsi : ∀ ty ∈ inp.tys, (L.sort? ty).isSome = true := fun ty hty =>
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp, hinp', hty⟩))
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,
-    input_shown hL hR.fresh hvt hvalid hknown hs hsi hnu hdec, ?_⟩
+    input_shown hL hR.fresh hvt hvalid hknown hs hsi hdec, ?_⟩
   · exact foldr_ite_rel (fun x => x.picks) (fun x => x.after) S oks hfind (hafter.2 hokH)
   · exact shows_exact (fun x => x.picks) (fun x => x.kind.2.out.shownT L x.kind.1) oks tt holds_tt hfind
       (shown_exact hdec hrel (Outcome.taken_fault hnf))

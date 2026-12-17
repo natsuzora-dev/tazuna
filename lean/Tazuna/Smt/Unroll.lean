@@ -89,7 +89,6 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (
       SymState.ite reached (o.finish.state S.now) { S with fresh := .ite rejected (.add S.fresh (.int 1)) S.fresh })
   | .query .., .query _ => (tt, S)
   | .response .., .response o => (andT o.holds o.finish.ok, o.finish.state S.now)
-  | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
   | .clock advance, .clock o => (andT o.taken o.finish.ok, o.finish.state (.share (.add S.now advance)))
   | .timer .., .clock o => (andT o.taken o.finish.ok, o.finish.state S.now)
@@ -103,7 +102,7 @@ def SymInput.validT {lf : LayoutFacts v} (fresh : Term .int) : SymInput L v lf n
     let c ← need (lacksType T v.caller) (atomsT L (.names fresh) T v.caller caller)
     let x ← need (lacksType T (v.commands.get i).payload) (atomsT L (.names fresh) T (v.commands.get i).payload payload)
     pure (andT c x)
-  | .query .. | .clock .. | .timer .. | .unmatched .. => pure tt
+  | .query .. | .clock .. | .timer .. => pure tt
   | .response k _ _ value =>
     let t := responseTy lf.shapes[k].result lf.shapes[k].rejection
     need (lacksType T t) (atomsT L (.names fresh) T t value)
@@ -117,7 +116,7 @@ def SymInput.knownT {lf : LayoutFacts v} (shown : List (Term .bool × Term (L.so
   | .response k _ _ value => Smt.knownT L T shown (responseTy lf.shapes[k].result lf.shapes[k].rejection) value
   | .event i value => Smt.knownT L T shown (v.subscriptions.get i).event value
   | .timer j k => Smt.knownT L T shown (v.machines.get j).key k
-  | .clock _ | .unmatched .. => tt
+  | .clock _ => tt
 
 end
 

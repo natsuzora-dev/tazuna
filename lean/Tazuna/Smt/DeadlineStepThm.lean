@@ -171,9 +171,6 @@ theorem kindTimelyT_iff {lf : LayoutFacts v} {hc : v.caller.isStructureFree T = 
   | response k j to w =>
     obtain ⟨_, _, _, rfl, -⟩ := decode_response hx; cases pure_ok.1 henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
-  | unmatched t' to w =>
-    obtain ⟨_, _, _, rfl, -⟩ := decode_response hx; cases pure_ok.1 henc
-    exact iff_of_true holds_tt ⟨trivial, rfl⟩
 
 section
 variable {deadline : DeadlineV T Nat v.data v.event} {fa : HandlerDef L [v.event] Ty.bool}
@@ -224,7 +221,7 @@ theorem kindTimelyT_sound {L : Layout} {P : List (AnySite T)} {ds : List (String
     (hm : ∀ m ∈ v.machines, MachineGot tb L m ∧ MachineCodes tb L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
     (S : SymState L v) : (inp : SymInput L v lf n) → Sound tb (fun _ => True) (kindTimelyT L mes S inp)
   | .clock _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
-  | .command .. | .query .. | .response .. | .unmatched .. | .event .. | .timer .. => trivial
+  | .command .. | .query .. | .response .. | .event .. | .timer .. => trivial
 
 
 section
@@ -331,10 +328,6 @@ theorem rel_leaf {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T
       split at hrel
       · rename_i hr; exact .inr ⟨_, rfl, hr, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
-  | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
-    cases out with
-    | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with

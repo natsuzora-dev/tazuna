@@ -115,7 +115,6 @@ def inputT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n �
   | .query i caller payload => andT (capT L T L.written.maxItems v.caller caller)
       (capT L T L.written.maxItems (v.queries.get i).payload payload)
   | .response k _ _ value => capT L T L.written.maxItems (responseTy lf.shapes[k].result lf.shapes[k].rejection) value
-  | .unmatched t _ value => capT L T L.written.maxItems t value
   | .event i value => capT L T L.written.maxItems (v.subscriptions.get i).event value
   | .clock _ => tt
   | .timer j k => capT L T L.written.maxItems (v.machines.get j).key k
@@ -431,10 +430,6 @@ theorem inputT_iff {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.calle
     rw [inputT, holds_andT, capT_iff _ _ _ _ (relV_up _ _ _ _ h1), capT_iff _ _ _ _ (relV_up _ _ _ _ h2)]
     simp [Written.input]
   | response k j to value =>
-    obtain ⟨ht, _, y, rfl, -, h1⟩ := decode_response h
-    rw [inputT, capT_iff _ _ _ _ (relV_up _ ht _ _ h1)]
-    rfl
-  | unmatched t to value =>
     obtain ⟨ht, _, y, rfl, -, h1⟩ := decode_response h
     rw [inputT, capT_iff _ _ _ _ (relV_up _ ht _ _ h1)]
     rfl

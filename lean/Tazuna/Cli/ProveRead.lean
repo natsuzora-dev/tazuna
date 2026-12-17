@@ -153,7 +153,7 @@ structure KindAsked where
   step : InputStep
   place : String
   /-- The input kind the step takes, held so reading answers per kind does not rebuild the service's shapes. -/
-  kind : Option InputKind
+  kind : InputKind
   kind_eq : kind = inp.unsplitKind
   ask : {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
   qs : {p // questions sv.L c.P sv.v sv.senv sv.coded inp = .ok p}
@@ -162,10 +162,10 @@ variable {sv}
 
 /-- The input kinds whose inputs a step takes (`SymInput.unsplitKind`), in `inputKinds`' order. -/
 def stepKinds (inp : SymInput sv.L sv.v sv.lf sv.senv.nT) : List InputKind :=
-  (inputKinds sv.v).filter (some ·.unsplit == inp.unsplitKind)
+  (inputKinds sv.v).filter (·.unsplit == inp.unsplitKind)
 
 theorem mem_stepKinds {inp : SymInput sv.L sv.v sv.lf sv.senv.nT} {K : InputKind} :
-    K ∈ stepKinds inp ↔ K ∈ inputKinds sv.v ∧ inp.unsplitKind = some K.unsplit := by
+    K ∈ stepKinds inp ↔ K ∈ inputKinds sv.v ∧ inp.unsplitKind = K.unsplit := by
   simp only [stepKinds, List.mem_filter, beq_iff_eq]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b.symm⟩, fun ⟨a, b⟩ => ⟨a, b.symm⟩⟩
 
@@ -262,7 +262,7 @@ structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   index : Nat
   step : InputStep
   place : String
-  kind : Option InputKind
+  kind : InputKind
   kind_eq : kind = inp.unsplitKind
   qs : {p // ∃ dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline, ∃ a,
     stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline dc inp a = .ok p}

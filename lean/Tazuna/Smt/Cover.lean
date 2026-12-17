@@ -393,11 +393,10 @@ theorem encodeStep_response_case {k : Fin lf.shapes.length} {j : Fin senv.nT} {t
   rfl
 
 theorem encodeStep_case_tt {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
-    (h : encodeStep L P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .response k j to w)
-    (hu : ∀ ty to w, inp ≠ .unmatched ty to w) : t.out.case = tt := by
+    (h : encodeStep L P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .response k j to w) :
+    t.out.case = tt := by
   cases inp with
   | response k j to w => exact absurd rfl (ha k j to w)
-  | unmatched ty to w => exact absurd rfl (hu ty to w)
   | _ =>
     simp only [encodeStep, encodeStepWith] at h
     repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)
@@ -416,21 +415,18 @@ def SymInput.OfKind {n : Nat} (s : State v) (x : Input v) :
   | .query i .. => ∃ c y, x = .query i c y
   | .response k .. => ∃ to a, ∃ fx : Ty.dens T lf.shapes[k].fields, x = .response to a ∧
       s.pending.find? (·.id == to) = some (lf.shapes[k].pending to fx)
-  | .unmatched t .. => ∃ to y, x = .response to ⟨t, y⟩
   | .event i _ => ∃ y, x = .event i y
   | .clock _ => ∃ advance, x = .clock advance
   | .timer j _ => ∃ r, x = .timer r ∧ r.machine = j
 
-/-- The input kind, variant left out (`InputKind.unsplit`), of every input the step can take that has a kind: none for
-a response that matches no pending request. -/
-def SymInput.unsplitKind {n : Nat} : SymInput L v lf n → Option InputKind
-  | .command i .. => some (.command (v.commands.get i).name none)
-  | .query i .. => some (.query (v.queries.get i).name none)
-  | .response k .. => some (.response lf.shapes[k].external lf.shapes[k].name none)
-  | .unmatched .. => none
-  | .event i _ => some (.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name none)
-  | .clock _ => some .clock
-  | .timer j _ => some (.timer (v.machines.get j).name)
+/-- The input kind, variant left out (`InputKind.unsplit`), of the inputs the step takes. -/
+def SymInput.unsplitKind {n : Nat} : SymInput L v lf n → InputKind
+  | .command i .. => .command (v.commands.get i).name none
+  | .query i .. => .query (v.queries.get i).name none
+  | .response k .. => .response lf.shapes[k].external lf.shapes[k].name none
+  | .event i _ => .event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name none
+  | .clock _ => .clock
+  | .timer j _ => .timer (v.machines.get j).name
 
 theorem inputKind_front (s : State v) (x : Input v) : inputKind v (s.front x) x = inputKind v s x := by
   cases x with
@@ -456,7 +452,7 @@ theorem mem_proveInputs {n b : Nat} {inp : SymInput L v lf n}
 
 theorem ofKind_unsplit {n b : Nat} {s : State v} {x : Input v} {K : InputKind}
     {inp : SymInput L v lf n} (hm : inp ∈ proveInputs v lf n b) (h : inp.OfKind s x) (hk : inputKind v s x = some K) :
-    inp.unsplitKind = some K.unsplit := by
+    inp.unsplitKind = K.unsplit := by
   rcases mem_proveInputs hm with ⟨i, rfl⟩ | ⟨k, j, -, rfl⟩ | ⟨i, rfl⟩ | rfl | ⟨j, rfl⟩
   · obtain ⟨_, _, rfl⟩ := h; cases hk; rfl
   · obtain ⟨_, _, _, rfl, hf⟩ := h
@@ -469,7 +465,7 @@ theorem ofKind_unsplit {n b : Nat} {s : State v} {x : Input v} {K : InputKind}
 (`0 < n`) for a response's: prove asks no question of a query, whose step changes no state. -/
 theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v) (hq : ∀ q k, K ≠ .query q k)
     (hn : ∀ x a k, K = .response x a k → 0 < n) :
-    ∃ inp ∈ proveInputs (L := L) v lf n b, inp.unsplitKind = some K.unsplit := by
+    ∃ inp ∈ proveInputs (L := L) v lf n b, inp.unsplitKind = K.unsplit := by
   have mem (inp : SymInput L v lf n) (h : inp ∈ stepInputs v lf n b) (ha : inp.atFirst = true) :
       inp ∈ proveInputs v lf n b := List.mem_filter.2 ⟨h, ha⟩
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map] at hK
@@ -509,7 +505,7 @@ theorem responseKindVariants_ne (result : Ty) (rejection : Option Ty) : ∃ k, k
 
 /-- Every prove step takes inputs of a listed input kind, so a proof per input kind leaves no step's answer out. -/
 theorem proveInputs_kinds {n b : Nat} {inp : SymInput L v lf n}
-    (h : inp ∈ proveInputs v lf n b) : ∃ K ∈ inputKinds v, inp.unsplitKind = some K.unsplit := by
+    (h : inp ∈ proveInputs v lf n b) : ∃ K ∈ inputKinds v, inp.unsplitKind = K.unsplit := by
   have hst := proveInputs_sub h
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map]
   rcases mem_proveInputs h with ⟨i, rfl⟩ | ⟨k, j, -, rfl⟩ | ⟨i, rfl⟩ | rfl | ⟨j, rfl⟩
@@ -597,7 +593,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
     obtain ⟨w, hw, rfl⟩ := map_some.1 h
     refine .inl ⟨.command i (.var (stateWidth v)) (.var (stateWidth v + 1)),
       by simp [mem_stepInputs], fun _ => rfl, ⟨_, _, rfl⟩, hc, M, hinS _ (by simp [mem_stepInputs]) ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩,
-        hinT _ (by simp [mem_stepInputs]) ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩, hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+        hinT _ (by simp [mem_stepInputs]) ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩, hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     have h1 := hin 1 (by simp)
@@ -613,7 +609,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
     refine .inl ⟨.event i (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
       hinS _ (by simp [mem_stepInputs]) ⟨sorted_of_embed hw, trivial⟩,
         hinT _ (by simp [mem_stepInputs]) ⟨embedV_inTypeSort hw, trivial⟩, hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+      fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
@@ -624,7 +620,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
     refine .inl ⟨.clock (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
       hinS _ (by simp [mem_stepInputs]) ⟨Sorted_int _, trivial⟩,
         hinT _ (by simp [mem_stepInputs]) ⟨inTypeSort_int (Sorted_int _), trivial⟩, hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+      fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
@@ -646,7 +642,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
       ⟨_, rfl, rfl⟩, hc, M,
       hinS _ hmem ⟨sorted_of_embed hw, trivial⟩,
         hinT _ hmem ⟨embedV_inTypeSort hw, trivial⟩, hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+      fun t ht => by rw [encodeStep_case_tt ht (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0

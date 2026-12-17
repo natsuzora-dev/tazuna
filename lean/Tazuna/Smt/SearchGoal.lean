@@ -313,9 +313,6 @@ theorem responseHitT_holds {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget
   | response k j to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     simp [responseClasses] at hcm
-  | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
-    simp [responseClasses] at hcm
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     simp [responseClasses] at hcm
@@ -392,10 +389,6 @@ theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.
       have hre' : (o.holds.denote M).toBool = true := hre
       simp only [StepOut.Rel, ResponseOut.Rel, hre', ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-  | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
-    cases out with
-    | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
@@ -474,10 +467,6 @@ theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStr
         split at hrel
         · rename_i hr; exact ⟨_, rfl, hr⟩
         · subst hrel; cases hacc
-    | unmatched t to w =>
-      obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
-      cases out with
-      | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; cases hacc
     | event i w =>
       obtain ⟨value, rfl, -⟩ := decode_event hx
       cases out with
@@ -604,7 +593,6 @@ theorem shown_rel {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isS
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; cases out; exact hE
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; cases out; exact hE
   | response => obtain ⟨-, _, _, rfl, -, -⟩ := decode_response hx; cases out; exact hE
-  | unmatched => obtain ⟨-, _, _, rfl, -, -⟩ := decode_response hx; cases out; exact hE
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; cases out; exact hE
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; cases out; exact hE
 

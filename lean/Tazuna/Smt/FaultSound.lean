@@ -221,10 +221,6 @@ theorem rel_faults {v : ServiceV T} {lf : LayoutFacts v} {s : State v} {k : Step
         exact breaks_of_finished (o := StepOut.response ao) rfl hh hrel ho
       · subst hrel; cases ho
     | _ => cases hrel
-  | unmatched u =>
-    cases x with
-    | response to value => simp only [StepOut.Rel] at hrel; subst hrel; cases ho
-    | _ => cases hrel
   | event eo =>
     cases x with
     | event i value => exact breaks_of_finished rfl holds_tt hrel.2 ho
@@ -266,7 +262,6 @@ theorem command?_of_decode {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStruc
     cases h; rfl
   | query i' sc si => obtain ⟨_, _, h, -, -⟩ := decode_query hx; cases h
   | response k j to w => obtain ⟨_, _, _, h, -, -⟩ := decode_response hx; cases h
-  | unmatched t to w => obtain ⟨_, _, _, h, -, -⟩ := decode_response hx; cases h
   | event i' sv => obtain ⟨_, h, -⟩ := decode_event hx; cases h
   | clock => obtain ⟨_, h, -⟩ := decode_clock hx; cases h
   | timer => obtain ⟨_, h, -⟩ := decode_timer hx; cases h
@@ -292,7 +287,6 @@ theorem codesFit_of_decode {n : Nat} {hc : v.caller.isStructureFree T = true}
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact h
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; exact h
   | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact h
-  | unmatched => trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact h
@@ -306,7 +300,6 @@ theorem sites_of_decode {P : List (AnySite T)} (senv : ServiceEnv L P v lf) {S :
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact hs.2 h
   | query => exact hs.2 trivial
   | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact hs.2 h
-  | unmatched => exact hs.2 trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hs.2 h

@@ -473,7 +473,6 @@ def SymInput.Same {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n → SymInpu
   | .query i .., .query i' .. => i = i'
   | .event i _, .event i' _ => i = i'
   | .response k j .., .response k' j' .. => k = k' ∧ j = j'
-  | .unmatched t .., .unmatched t' .. => t = t'
   | .clock _, .clock _ => True
   | .timer j _, .timer j' _ => j = j'
   | _, _ => False
@@ -504,7 +503,6 @@ theorem encodeStepWith_like {lf : LayoutFacts v} (P : List (AnySite T)) (senv : 
     obtain ⟨rfl, rfl⟩ := hs
     exact fwd_bind (fwd_encodeResponseWith P _ _ _ _ _ _ senv hevs (hfl _ _) j _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_ok trivial
-  case unmatched.unmatched => subst hs; exact fwd_ok trivial
   case event.event i value i' value' =>
     obtain rfl : i = i' := hs
     exact fwd_bind (fwd_encodeEventWith P _ senv hevs (hfl _ _) _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial

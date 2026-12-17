@@ -333,7 +333,6 @@ inductive SymInput (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (slots : N
   | query (i : Fin v.queries.length) (caller : Term (L.sort v.caller)) (payload : Term (L.sort (v.queries.get i).payload))
   | response (k : Fin lf.shapes.length) (j : Fin slots) (to : Term .int)
       (value : Term (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection)))
-  | unmatched (t : Ty) (to : Term .int) (value : Term (L.sort t))
   | event (i : Fin v.subscriptions.length) (value : Term (L.sort (v.subscriptions.get i).event))
   | clock (advance : Term .int)
   | timer (j : Fin v.machines.length) (key : Term (L.sort (v.machines.get j).key))
@@ -342,7 +341,6 @@ inductive StepKind where
   | command (rejection : Ty)
   | query (result : Ty)
   | response
-  | unmatched
   | event
   | clock
 
@@ -350,7 +348,6 @@ def SymInput.stepKind {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {slots 
   | .command i .. => .command (v.commands.get i).rejection
   | .query i .. => .query (v.queries.get i).result
   | .response .. => .response
-  | .unmatched .. => .unmatched
   | .event .. => .event
   | .clock .. | .timer .. => .clock
 
@@ -362,7 +359,6 @@ def decodeResponse (t : Ty) (to : Term .int) (value : Term (L.sort t)) : Option 
 def SymInput.decode {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isStructureFree T = true) :
     SymInput L v lf n → Option (Input v)
   | .response k _ to value => decodeResponse M L (responseTy lf.shapes[k].result lf.shapes[k].rejection) to value
-  | .unmatched t to value => decodeResponse M L t to value
   | .command i caller payload =>
     (decodeV (T := T) L v.caller (caller.denote M)).bind fun c =>
     (decodeV (T := T) L _ (payload.denote M)).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree x)
@@ -391,7 +387,7 @@ variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 def SymInput.kind : SymInput L v lf n → PickKind v
   | .command i _ _ => .command i
   | .query i _ _ => .query i
-  | .response .. | .unmatched .. => .response
+  | .response .. => .response
   | .event i _ => .event i
   | .clock _ => .clock
   | .timer j _ => .timer j
@@ -700,7 +696,6 @@ def SymInput.wf {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n → Option (T
   | .command i caller payload => (atomsT L .wf T v.caller caller).bind fun c => (atomsT L .wf T (v.commands.get i).payload payload).map (andT c)
   | .query i caller payload => (atomsT L .wf T v.caller caller).bind fun c => (atomsT L .wf T (v.queries.get i).payload payload).map (andT c)
   | .response k _ to value => (atomsT L .wf T (responseTy lf.shapes[k].result lf.shapes[k].rejection) value).map (andT (.le (.int 0) to))
-  | .unmatched t to value => (atomsT L .wf T t value).map (andT (.le (.int 0) to))
   | .event i value => atomsT L .wf T (v.subscriptions.get i).event value
   | .clock advance => some (.le (.int 0) advance)
   | .timer j k => atomsT L .wf T (v.machines.get j).key k
@@ -738,7 +733,6 @@ theorem SymInput.wf_of_decode {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isSt
     obtain ⟨y2, h2, -⟩ := map_some.1 h
     exact (holds_andT _ _).2 ⟨wfT_of_decodeV hc1 h1, wfT_of_decodeV hc2 h2⟩
   | response k j to value => exact response_wf_of_decode hw h
-  | unmatched t to value => exact response_wf_of_decode hw h
   | event i value =>
     obtain ⟨y, h1, -⟩ := map_some.1 h
     exact wfT_of_decodeV hw h1

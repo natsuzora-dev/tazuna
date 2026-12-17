@@ -342,7 +342,7 @@ end
 on every step of the command, query, response or event. -/
 abbrev Answered.Takes (r : Answered T) (K : InputKind) (inp : SymInput r.sv.L r.sv.v r.sv.lf r.sv.senv.nT) :
     Prop :=
-  inp ∈ r.Kinds ∧ inp.unsplitKind = some K.unsplit
+  inp ∈ r.Kinds ∧ inp.unsplitKind = K.unsplit
 
 /-- How far an input kind's proof on a target holds: at any depth, or within the bounds. -/
 inductive KindHolds where
@@ -525,12 +525,12 @@ variable (r : Answered T)
 /-- The answers to the fault target's questions at the steps that take inputs of the kind `K`, in the steps' order. -/
 def faultAnswers (K : InputKind) (g : FaultTarget) : List (InputStep × QuestionAnswer (LineOf.Cex T)) :=
   r.read.kinds.flatMap fun kr =>
-    if kr.kind = some K.unsplit then (kr.cells.filterMap (kr.about? g)).map (kr.step, ·) else []
+    if kr.kind = K.unsplit then (kr.cells.filterMap (kr.about? g)).map (kr.step, ·) else []
 
 def deadlineAnswers (K : InputKind) (j : Fin r.sv.v.deadlines.length) :
     List (InputStep × (QuestionAnswer Unit × QuestionAnswer (DeadlineShown T))) :=
   (r.read.deadline j).1.asks.flatMap fun rr =>
-    if rr.kind = some K.unsplit then (Kept.get? rr.cell).toList.map (rr.step, ·) else []
+    if rr.kind = K.unsplit then (Kept.get? rr.cell).toList.map (rr.step, ·) else []
 
 /-- The answers to the deadline's target questions at the steps that take inputs of the kind `K`. -/
 def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (InputStep × QuestionAnswer (DeadlineShown T)) :=
@@ -539,12 +539,12 @@ def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (In
 variable {r}
 
 theorem mem_faultAnswers {K : InputKind} {g : FaultTarget} {kr : KindRead r.sv r.o} (hkr : kr ∈ r.read.kinds)
-    (he : kr.inp.unsplitKind = some K.unsplit) {p} (hp : p ∈ kr.cells) {a : QuestionAnswer (LineOf.Cex T)}
+    (he : kr.inp.unsplitKind = K.unsplit) {p} (hp : p ∈ kr.cells) {a : QuestionAnswer (LineOf.Cex T)}
     (ha : kr.about? g p = some a) : (kr.step, a) ∈ r.faultAnswers K g :=
   List.mem_flatMap.2 ⟨kr, hkr, by simp only [kr.kind_eq, he, ↓reduceIte]; exact List.mem_map.2 ⟨a, List.mem_filterMap.2 ⟨p, hp, ha⟩, rfl⟩⟩
 
 theorem mem_deadlineAnswers {K : InputKind} {j : Fin r.sv.v.deadlines.length} {rr : DeadlineRead r.sv r.o (r.read.deadline j).1.deadline}
-    (hrr : rr ∈ (r.read.deadline j).1.asks) (he : rr.inp.unsplitKind = some K.unsplit) {x}
+    (hrr : rr ∈ (r.read.deadline j).1.asks) (he : rr.inp.unsplitKind = K.unsplit) {x}
     (hx : Kept.get? rr.cell = some x) : (rr.step, x) ∈ r.deadlineAnswers K j :=
   List.mem_flatMap.2 ⟨rr, hrr, by simp only [rr.kind_eq, he, ↓reduceIte, hx]; exact List.mem_singleton_self _⟩
 
@@ -556,7 +556,7 @@ theorem takes_asked {K : InputKind} {inp : SymInput r.sv.L r.sv.v r.sv.lf r.sv.s
 
 theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
     (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {kr : KindRead r.sv r.o}
-    (hkr : kr ∈ r.read.kinds) (he : kr.inp.unsplitKind = some K.unsplit) : kr.targetUnsat g = true := by
+    (hkr : kr ∈ r.read.kinds) (he : kr.inp.unsplitKind = K.unsplit) : kr.targetUnsat g = true := by
   refine List.all_eq_true.2 fun p hp => ?_
   by_cases hg : p.1.target = some g
   · have hkept : kr.kept r.o p.1 = true := by
@@ -608,12 +608,12 @@ def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.len
   let rk := (r.read.deadline j).1
   have hrk : rk ∈ r.read.deadlines := (r.read.deadline j).2.1
   have hr : rk.deadline = r.sv.v.deadlines[j] := (r.read.deadline j).2.2
-  have asked {inp} (h : r.Takes K inp) : ∃ rr ∈ rk.asks, rr.inp = inp ∧ rr.inp.unsplitKind = some K.unsplit := by
+  have asked {inp} (h : r.Takes K inp) : ∃ rr ∈ rk.asks, rr.inp = inp ∧ rr.inp.unsplitKind = K.unsplit := by
     have := h.1
     rw [Answered.Kinds, ← rk.inputs] at this
     obtain ⟨rr, hrr, e⟩ := List.mem_map.1 this
     exact ⟨rr, hrr, e, e ▸ h.2⟩
-  have target {rr} (hrr : rr ∈ rk.asks) (he : rr.inp.unsplitKind = some K.unsplit) : rr.status.target = .unsat := by
+  have target {rr} (hrr : rr ∈ rk.asks) (he : rr.inp.unsplitKind = K.unsplit) : rr.status.target = .unsat := by
     have hkept : rr.kept r.o = true := by
       simp only [DeadlineAsked.kept, hr]
       exact hk
@@ -625,7 +625,7 @@ def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.len
     have : t = .unsat := hu _ hm
     simp [this, QuestionAnswer.status]
   if hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ rk.left = false ∧
-      rk.asks.all fun rr => rr.kind != some K.unsplit || rr.status.bound == .unsat then
+      rk.asks.all fun rr => rr.kind != K.unsplit || rr.status.bound == .unsat then
     .proved fun t => ⟨r.sv.fits_eq ▸ hb.2.1, r.read.boundObligations t hb.1 False, fun inp h =>
       let ⟨rr, hrr, e, he⟩ := asked h
       have hs := DeadlineRead.reads (t.2.1 rk hrk rr hrr)

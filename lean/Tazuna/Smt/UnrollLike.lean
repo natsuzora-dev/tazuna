@@ -155,10 +155,6 @@ theorem wf_like {n : Nat} {inp inp' : SymInput L v lf n} (hs : inp.Same inp')
     obtain ⟨rfl, rfl⟩ := hs
     simp only [SymInput.wf, Option.isSome_map] at h ⊢
     exact at_ok _ _ _ h
-  case unmatched.unmatched =>
-    subst hs
-    simp only [SymInput.wf, Option.isSome_map] at h ⊢
-    exact at_ok _ _ _ h
   case event.event => subst hs; exact at_ok _ _ _ h
   case clock.clock => rfl
   case timer.timer => subst hs; exact at_ok _ _ _ h

@@ -15,7 +15,6 @@ def SymInput.isOf {L : Layout} {n : Nat} (x : Input v) : SymInput L v lf n → B
   | .command i _ _ => match x with | .command i' _ _ => i == i' | _ => false
   | .query i _ _ => match x with | .query i' _ _ => i == i' | _ => false
   | .response k _ _ _ => match x with | .response _ ⟨t, _⟩ => (Ty.same (responseTy lf.shapes[k].result lf.shapes[k].rejection) t).isSome | _ => false
-  | .unmatched .. => false
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
   | .clock _ => match x with | .clock _ => true | _ => false
   | .timer j _ => match x with | .timer t => j == t.machine | _ => false
@@ -23,7 +22,7 @@ def SymInput.isOf {L : Layout} {n : Nat} (x : Input v) : SymInput L v lf n → B
 theorem SymInput.isOf_of_kind {L : Layout} {n : Nat} {x : Input v} {inp : SymInput L v lf n}
     (h : x.kind = inp.kind) (ha : inp.kind ≠ .response) : inp.isOf x = true := by
   cases inp with
-  | response | unmatched => simp [SymInput.kind] at ha
+  | response => simp [SymInput.kind] at ha
   | clock _ =>
     cases x with
     | clock _ => rfl
@@ -679,24 +678,23 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L lf.table) (goal : Ste
       simp [Val.beq]
   have hfound : ∃ inp ∈ inps, inp.kind = x.kind ∧ ∀ t, encodeStep L P v senv S inp = .ok t →
       Holds M (selectsT (.var b) ⟨inp, t⟩) := by
-    have hone : ∀ inp : SymInput L v lf senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .response k j to w) →
-        (∀ ty to w, inp ≠ .unmatched ty to w) → ∀ t, encodeStep L P v senv S inp = .ok t →
-        Holds M (selectsT (.var b) ⟨inp, t⟩) := fun inp he ha hu t ht => by
-      rw [selectsT, holds_andT, encodeStep_case_tt ht ha hu]
+    have hone : ∀ inp : SymInput L v lf senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .response k j to w) → ∀ t, encodeStep L P v senv S inp = .ok t →
+        Holds M (selectsT (.var b) ⟨inp, t⟩) := fun inp he ha t ht => by
+      rw [selectsT, holds_andT, encodeStep_case_tt ht ha]
       exact ⟨hpickEq inp he, holds_tt⟩
     cases x with
     | command i' caller payload =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.command i') (f := fun b => .command i' (.var b) (.var (b + 1))) (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      exact ⟨_, hc', rfl, hone _ rfl (by simp)⟩
     | query i' caller payload =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.query i') (f := fun b => .query i' (.var b) (.var (b + 1))) (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      exact ⟨_, hc', rfl, hone _ rfl (by simp)⟩
     | event i' value =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.event i') (f := fun b => .event i' (.var b)) (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      exact ⟨_, hc', rfl, hone _ rfl (by simp)⟩
     | clock advance =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.clock) (f := fun b => .clock (.var b)) (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      exact ⟨_, hc', rfl, hone _ rfl (by simp)⟩
     | timer t =>
       have htm : (v.machines.get t.machine).timers.isSome = true := by
         cases hm : (v.machines.get t.machine).timers with
@@ -704,7 +702,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L lf.table) (goal : Ste
         | some _ => rfl
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.timer t.machine)
         (f := fun b => .timer t.machine (.var b)) (by simp only [PickKind.inputs, htm, ite_true, List.mem_singleton]))
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      exact ⟨_, hc', rfl, hone _ rfl (by simp)⟩
     | response to w =>
       obtain ⟨ty, value⟩ := w
       obtain ⟨p0, hf, hty⟩ := response_found (hnu _)

@@ -179,7 +179,6 @@ theorem within_stepRel {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v 
   · split at h
     · exact within_finished he h (within_congr hs rfl rfl rfl)
     · subst h; exact hs
-  · subst h; exact hs
   · exact within_finished he h.2 hs
   · split at h
     · split at h

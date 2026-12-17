@@ -213,7 +213,6 @@ theorem encodeStepWith_finish {parts : StepParts L v lf} {Q : FinishOut L v lf �
     obtain ⟨⟨fo, cf⟩, hr, ho⟩ := bind_ok.1 ho
     cases pure_ok.1 ho
     exact hQ _ _ _ _ _ _ _ hr
-  | unmatched => cases pure_ok.1 h; cases hfo
   | event i value =>
     obtain ⟨⟨o, c⟩, ho, h⟩ := bind_ok.1 h
     cases pure_ok.1 h

@@ -117,7 +117,6 @@ theorem SymInput.decode_total {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
     simp only [List.get_eq_getElem] at h2
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
   | response k j to value => exact response (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
-  | unmatched t to value => exact response (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
   | event i value =>
     obtain ⟨y, h⟩ := decode_of_wf (T := T) hw hs.1 hH
     simp only [List.get_eq_getElem] at h
