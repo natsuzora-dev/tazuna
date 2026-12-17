@@ -212,6 +212,12 @@ def caseK {s : SmtSort} (d k j : Nat) : Term (.dt d) → Term .bool × Term s
   | .shared h t => if t.isOpen then caseK d k j t else (isK d k (.shared h t), selF d k j (.shared h t))
   | t => (isK d k t, selF d k j t)
 
+/-- Whether `t` is built by constructor `k`, read as `caseK` reads it: its flag (`caseK_fst`). -/
+def testK (d k : Nat) : Term (.dt d) → Term .bool
+  | .ite c a b => iteG c (testK d k a) (testK d k b)
+  | .shared h t => if t.isOpen then testK d k t else isK d k (.shared h t)
+  | t => isK d k t
+
 def itemsOf? : (ss : List SmtSort) → List (Σ s, Term s) → Option (SlotItems ss)
   | [], [] => some ()
   | s :: ss, ⟨s', x⟩ :: xs => if h : s' = s then (itemsOf? ss xs).map fun ys => (h ▸ x, ys) else none
@@ -431,6 +437,23 @@ theorem caseK_ok {s : SmtSort} (d k j : Nat) : (t : Term (.dt d)) → CaseOk M d
       simpa [CaseOk, Term.denote] using this
     · exact ⟨by simp, fun _ => by simp⟩
   | .var _ | .sel .. | .param _ | .call .. | .ctor .. => by simp only [caseK]; exact ⟨by simp, fun _ => by simp⟩
+
+theorem caseK_fst {s : SmtSort} (d k j : Nat) : (t : Term (.dt d)) → (caseK (s := s) d k j t).1 = testK d k t
+  | .ite c a b => by simp only [caseK, testK, caseK_fst d k j a, caseK_fst d k j b]
+  | .shared h t => by
+    simp only [caseK, testK]
+    split
+    · exact caseK_fst d k j t
+    · rfl
+  | .var _ | .sel .. | .param _ | .call .. | .ctor .. => by simp only [caseK, testK]
+
+@[simp] theorem denote_testK (d k : Nat) (t : Term (.dt d)) : (testK d k t).denote M = (Term.is d k t).denote M := by
+  rw [← caseK_fst (s := .bool) d k 0 t]; exact (caseK_ok d k 0 t).1
+
+/-- Where `t` is built by constructor `k`, `caseK`'s value is the selector's. -/
+theorem caseK_snd {s : SmtSort} {d k j : Nat} {t : Term (.dt d)} (h : (Term.is d k t).denote M = .bool true) :
+    (caseK (s := s) d k j t).2.denote M = (Term.sel (s := s) d k j t).denote M :=
+  (caseK_ok d k j t).2 ((caseK_ok d k j t).1.trans h)
 
 theorem sels_congr {dt k : Nat} {x y : Term (.dt dt)} (h : x.denote M = y.denote M) : (ss : List SmtSort) → (j : Nat) →
     SlotItems.denotes M (SlotItems.sels dt k x ss j) = SlotItems.denotes M (SlotItems.sels dt k y ss j)

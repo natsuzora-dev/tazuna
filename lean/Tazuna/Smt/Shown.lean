@@ -12,12 +12,12 @@ def guardIds {L : Layout} (g : Term .bool) (ps : List (Term .bool × Term (L.sor
 section
 variable (L : Layout)
 
-/-- The ids `f` finds in the fields from position `j` of constructor `k` of datatype `d`; `f` gets each field's
-membership. -/
+/-- The ids `f` finds in the fields from position `j` of constructor `k` of datatype `d`, read through the branches
+and constructors `x` builds; `f` gets each field's membership. -/
 def idsFieldsMem (d k : Nat) : (ts : List Ty) → Term (.dt d) → Nat →
     ((t : Ty) → t ∈ ts → Term (L.sort t) → List (Term .bool × Term (L.sort .id))) → List (Term .bool × Term (L.sort .id))
   | [], _, _, _ => []
-  | t :: ts, x, j, f => f t List.mem_cons_self (.sel d k j x) ++
+  | t :: ts, x, j, f => f t List.mem_cons_self (Term.caseK d k j x).2 ++
       idsFieldsMem d k ts x (j + 1) fun u h => f u (List.mem_cons_of_mem _ h)
 
 /-- The ids `f` finds in whichever variant from constructor `k` on the value `x` of datatype `d` holds, each under
@@ -26,7 +26,7 @@ def idsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → Term (.dt d) →
     ((a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Term (L.sort t) → List (Term .bool × Term (L.sort .id))) →
     List (Term .bool × Term (L.sort .id))
   | _, [], _, _ => []
-  | k, a :: vs, x, f => guardIds (Term.is d k x) (idsFieldsMem L d k a.tys x 0 (f a List.mem_cons_self)) ++
+  | k, a :: vs, x, f => guardIds (Term.testK d k x) (idsFieldsMem L d k a.tys x 0 (f a List.mem_cons_self)) ++
       idsAltsMem d (k + 1) vs x fun b h => f b (List.mem_cons_of_mem _ h)
 
 def idsT (T : TypeTable) : (t : Ty) → Term (L.sort t) → List (Term .bool × Term (L.sort .id))
@@ -157,7 +157,7 @@ theorem idsAlts_none {d' j : Nat} {x : Term (.dt d')} {vals : List Val} (hx : x.
     IdsExact (T := T) M L (idsAltsMem L d' k vs x f) []
   | _, _, [], _ => .nil
   | k, hk, a :: vs, f => by
-    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k x)
+    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.testK d' k x)
       (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFieldsMem L d' k a.tys x 0 (f a List.mem_cons_self))).append
       (idsAlts_none hx (k + 1) (by omega) vs fun b h => f b (List.mem_cons_of_mem _ h))
     simpa [idsAltsMem] using h
@@ -183,7 +183,8 @@ theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : Term (.dt d')) �
     have hj : vs[j]? = some w := by
       have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hdr] at this; simpa using this.symm
     have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hdr]; rfl
-    have hsel : (Term.sel (s := L.sort t) d' k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+    have hsel : (Term.caseK (s := L.sort t) d' k j x).2.denote M = w := by
+      rw [Term.caseK_snd (by simp [Term.denote, hx])]; simp [sel_ctorT j hx, hj]
     simp only [idsFieldsMem, idsVsMem]
     exact (hfg t _ _ v (hsel ▸ hw)).append
       (idsFields_exact d' k ts x vs hx _ _ (fun u h => hfg u (List.mem_cons_of_mem _ h)) (j + 1) vr (hj1 ▸ hws))
@@ -195,13 +196,13 @@ theorem idsAlts_exact (d' : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : T
       IdsExact (T := T) M L (f a ha t h y) (g a ha t h v)) →
     (v : Ty.alts T vs) → RelAlts L d' k vs v (x.denote M) → IdsExact (T := T) M L (idsAltsMem L d' k vs x f) (idsAltsVMem vs v g)
   | k, a :: vs, x, f, g, hfg, .inl v, ⟨vals, hx, hvs⟩ => by
-    have h := (IdsExact.guard (g := Term.is d' k x) (by simp [Holds, Term.denote, hx, Val.toBool])
+    have h := (IdsExact.guard (g := Term.testK d' k x) (by simp [Holds, Term.denote, hx, Val.toBool])
       (idsFields_exact d' k a.tys x vals hx _ _ (hfg a List.mem_cons_self) 0 v (by simpa using hvs))).append
       (idsAlts_none (L := L) hx (k + 1) (by omega) vs fun b h => f b (List.mem_cons_of_mem _ h))
     simpa [idsAltsMem, idsAltsVMem] using h
   | k, a :: vs, x, f, g, hfg, .inr v, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k + 1) vs v _ hv
-    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k x)
+    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.testK d' k x)
       (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega])
       (idsFieldsMem L d' k a.tys x 0 (f a List.mem_cons_self))).append
       (idsAlts_exact d' (k + 1) vs x _ _ (fun b hb => hfg b (List.mem_cons_of_mem _ hb)) v hv)

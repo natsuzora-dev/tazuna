@@ -11,7 +11,8 @@ variable (L : Layout) {e : Ty}
 
 def entryIds (d : Nat) (entry : Term (.dt d)) : List (PendingShape T e) → Nat → List (Term .bool × Term (L.sort .id))
   | [], _ => []
-  | sh :: shs, k => guardIds (Term.is d k entry) (idsT L T sh.payload (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
+  | sh :: shs, k => guardIds (Term.testK d k entry) (idsT L T sh.payload (Term.caseK d k 1 entry).2) ++
+    entryIds d entry shs (k + 1)
 
 def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) (news : List (PendingSlot L T)) : List (Term .bool × Term (L.sort .id)) :=
   match L.find? (pendingEntry T) with
@@ -97,15 +98,17 @@ theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
     obtain ⟨w0, ws0, h0, -, hws⟩ := hvs
     obtain ⟨w1, ws1, h1, hw1, -⟩ := hws
     subst h0 h1
-    have hsel : (Term.sel (s := L.sort sh.payload) d' k0 1 entry).denote M = w1 := by simp [sel_ctorT 1 hx]
-    have h := (IdsExact.guard (g := Term.is d' k0 entry) (by simp [Holds, Term.denote, hx, Val.toBool])
+    have hsel : (Term.caseK (s := L.sort sh.payload) d' k0 1 entry).2.denote M = w1 := by
+      rw [Term.caseK_snd (by simp [Term.denote, hx])]; simp [sel_ctorT 1 hx]
+    have h := (IdsExact.guard (g := Term.testK d' k0 entry) (by simp [Holds, Term.denote, hx, Val.toBool])
       (ids_exact sh.payload _ (hsel ▸ hw1))).append (entryIds_none hx (k0 + 1) (by omega) shs)
     simp only [List.append_nil] at h
     exact h.congr fun i => (pending_ids id fx i).symm
   | sh :: shs, k0, .inr y, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k0 + 1) _ y _ hv
-    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k0 entry)
-      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k0 by omega]) (idsT L T sh.payload (.sel d' k0 1 entry))).append
+    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.testK d' k0 entry)
+      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k0 by omega])
+      (idsT L T sh.payload (Term.caseK d' k0 1 entry).2)).append
       (entryIds_exact id shs (k0 + 1) y hv)
     simpa [entryIds, pendingOf] using h
 where
@@ -113,9 +116,9 @@ where
       (k : Nat) → j < k → (shs : List (PendingShape T e)) → IdsExact M L (entryIds L d' entry shs k) []
     | _, _, [] => .nil
     | k, hk, sh :: shs => by
-      have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k entry)
+      have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.testK d' k entry)
         (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega])
-        (idsT L T sh.payload (.sel d' k 1 entry))).append (entryIds_none hx (k + 1) (by omega) shs)
+        (idsT L T sh.payload (Term.caseK d' k 1 entry).2)).append (entryIds_none hx (k + 1) (by omega) shs)
       simpa [entryIds] using h
 
 theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))}

@@ -27,12 +27,12 @@ def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L 
     (now : Term .int) (data : Term (L.sort v.data)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : DecideOut L v lf x.rejection × Term .bool :=
   let (o, c2) := cc.decide.callOpen (ctx, ())
   let r := Term.share (D.view o)
-  let ok := Term.is D.d 0 r
+  let ok := Term.testK D.d 0 r
   let (o, c3) := events now
     (knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] r) data xs n q
   let (ensures, c4) := cc.ensures.apply
     (encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx (Side.commandContext_termCoded side)) o.data)
-  (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
+  (⟨ok, (Term.caseK D.d 1 0 r).2, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 def encodeDecide (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf) {side : Side}
     (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
@@ -294,17 +294,17 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
     x.decide.app_exact g2 hca2 (by cases side <;> simp [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.isFn]) _ _ hargs h8
   have key : Holds M c2 →
-      (Holds M (andT c3 (.ite (Term.is d 0 r) c4 tt)) ↔
+      (Holds M (andT c3 (.ite (Term.testK d 0 r) c4 tt)) ↔
         decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
-      (Holds M (andT c3 (.ite (Term.is d 0 r) c4 tt)) → match x.decide.fn (cv, ()) with
-        | .inl (events, ()) => (Term.is d 0 r).denote M = .bool true ∧
+      (Holds M (andT c3 (.ite (Term.testK d 0 r) c4 tt)) → match x.decide.fn (cv, ()) with
+        | .inl (events, ()) => (Term.testK d 0 r).denote M = .bool true ∧
           brokenIn M ensures = Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.data)) ∧
           AccRel M L lf a o1 fresh q0 (.ok (Step.applyEvents a events)) ∧
           (Step.applyEvents a events).state.data = (Step.reactAll a.state events).1.data ∧
           RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state events).1.data) (o1.data.denote M) ∧
           MachinesRel M L v.machines o1.tables (Step.reactAll a.state events).1.machines
-        | .inr (.inl (j, ())) => (Term.is d 0 r).denote M = .bool false ∧
-          RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) ((Term.sel (s := L.sort x.rejection) d 1 0 r).denote M) ∧
+        | .inr (.inl (j, ())) => (Term.testK d 0 r).denote M = .bool false ∧
+          RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) ((Term.caseK (s := L.sort x.rejection) d 1 0 r).2.denote M) ∧
           AccRel M L lf a o1 fresh q0 (.ok a)
         | .inr (.inr e) => e.elim) := by
     intro hc2
@@ -331,13 +331,15 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
           (gate_false_events (L := L) (v := v) hok' (slotsOf _ senv.events.dt senv.events.n _ (Term.sel d 0 0 r)))
         have e3 := (events_encode chk hshs hshp happ hca senv _ sv1 hS1 []
           (by simpa using hh1) a.state hnow hdata hms h12).1
-        have hite : Holds M (.ite (Term.is d 0 r) c4 tt) := by
-          rw [holds_ite, hok']; exact holds_tt
+        have hokK : (Term.testK d 0 r).denote M = .bool false := by rw [Term.denote_testK]; exact hok'
+        have hite : Holds M (.ite (Term.testK d 0 r) c4 tt) := by
+          rw [holds_ite, hokK]; exact holds_tt
         refine ⟨by rw [holds_andT, e3]; exact iff_of_true ⟨trivial, hite⟩ trivial, fun hc => ?_⟩
         obtain ⟨p1, p2, p3, p4, p5, p6, -⟩ := loop_apply chk hshs hshp happ hca senv a hnow hS1 (evs := [])
           (by simpa using hh1) hdata hms hn hq h12 ((holds_andT _ _).1 hc).1
         simp only [Step.reactAll, Step.externalRequests, Step.queuedOf, List.filter_nil, List.filterMap_nil, List.length_nil, Nat.add_zero] at p1 p2 p3 p4 p5 p6
-        refine ⟨hok', by simp [Term.denote, hsh, hw]; exact hrv,
+        have h1 : (Term.is d 1 r).denote M = .bool true := by simp [Term.denote, hsh, hw]
+        refine ⟨hokK, by rw [Term.caseK_snd h1]; simp [Term.denote, hsh, hw]; exact hrv,
           a.state.data, a.state.machines, a.state.fresh, [], [], [], fun ps hps => ?_, p1, p2, hfresh, p3, p4,
           by simpa using p5, p6, ⟨sv1, by rw [encodeEvents_events _ h12]; exact hS1, by simpa using hh1⟩⟩
         cases ps with
@@ -362,8 +364,9 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       erw [Ty.up_list _ _ v.event_isStructureFree] at hh
       obtain ⟨sv, hS', hh⟩ := (knownOkSlots_agree d _ _ _ _ r).holds2 ⟨sv, gate_true hok' hS, hh⟩
       have e3 := (events_encode chk hshs hshp happ hca senv _ sv hS' events hh a.state hnow hdata hms h12).1
-      have hite : Holds M (.ite (Term.is d 0 r) c4 tt) ↔ Holds M c4 := by
-        rw [holds_ite, hok']; rfl
+      have hokK : (Term.testK d 0 r).denote M = .bool true := by rw [Term.denote_testK]; exact hok'
+      have hite : Holds M (.ite (Term.testK d 0 r) c4 tt) ↔ Holds M c4 := by
+        rw [holds_ite, hokK]; rfl
       have hloop := fun hc3 : Holds M c3 =>
         loop_apply chk hshs hshp happ hca senv a hnow hS' hh hdata hms hn hq h12 hc3
       have hens : Holds M c3 → (Holds M c4 ↔
@@ -378,7 +381,7 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
       refine ⟨⟨fun ⟨p3, hc4⟩ => ⟨p3, ((hens (e3.2 p3)).1).1 hc4⟩, fun ⟨p3, p4⟩ => ⟨p3, ((hens (e3.2 p3)).1).2 p4⟩⟩,
         fun ⟨p3, hc4⟩ => ?_⟩
       have hc3 := e3.2 p3
-      refine ⟨hok', (hens hc3).2 hc4,
+      refine ⟨hokK, (hens hc3).2 hc4,
         loop_acc chk hshs hshp happ hca senv a hnow hS' hh hdata hms hn hq hfresh h12 hc3, ?_,
         (hloop hc3).1, (hloop hc3).2.1⟩
       obtain ⟨-, -, -, p4, -, -, p7⟩ := hloop hc3

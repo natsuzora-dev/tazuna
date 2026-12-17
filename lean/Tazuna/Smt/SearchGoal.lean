@@ -14,7 +14,7 @@ def variantT (L : Layout) (T : TypeTable) : (t : Ty) → (V : Option String) →
       if variantName Ty.boolAlts k == V then some (.eq x (.bool (k == 0))) else none)
   | .adt i a, V, x => match L.find? (.adt i a) with
     | some (_, _) => anyT ((List.range (TypeDecl.altsAt T i a).length).filterMap fun k =>
-        if variantName (TypeDecl.altsAt T i a) k == V then some (.is (L.dtOf (.adt i a)) k x) else none)
+        if variantName (TypeDecl.altsAt T i a) k == V then some (Term.testK (L.dtOf (.adt i a)) k x) else none)
     | none => ff
   | _, V, _ => .bool (V == none)
 
@@ -140,7 +140,7 @@ theorem variantT_holds (t : Ty) (h : t.isStructureFree T = true) (y : t.den0 T) 
     rw [Ty.up_adt i a h y, Adt.toAlts_ofAlts] at hra
     obtain ⟨vals, hv⟩ := altIndex_rel 0 _ _ (Adt.toAlts y) hra
     simp only [variantT, variantOf, hf]
-    refine (holds_anyT _).2 ⟨.is (L.dtOf (.adt i a)) (altIndex _ (Adt.toAlts y)) x,
+    refine (holds_anyT _).2 ⟨Term.testK (L.dtOf (.adt i a)) (altIndex _ (Adt.toAlts y)) x,
       List.mem_filterMap.2 ⟨altIndex _ (Adt.toAlts y), List.mem_range.2 (altIndex_lt _ _), by simp⟩, ?_⟩
     simp [Holds, Term.denote, hv, Val.toBool, Layout.dtOf_eq hf]
   | .bool, _, y, x, hr =>
