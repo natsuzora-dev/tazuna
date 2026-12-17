@@ -22,76 +22,61 @@ def _root_.Tazuna.Ir.MachineV.timerAppFits (S : Ty → Nat) (m : MachineV T d e)
   | some t => t.due.appFits S (x, ())
   | none => True
 
-theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV T d e)
-    {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
-    (h : m.timerCode L = .ok (tc, c0)) : Holds M c0 ↔ m.timerFits L.count := by
-  unfold MachineV.timerCode at h
+theorem _root_.Tazuna.Ir.MachineV.timerDefine_exact (m : MachineV T d e) {td : TimerDef L m}
+    (h : m.timerDefine L = .ok td) : Holds M td.fits ↔ m.timerFits L.count := by
+  unfold MachineV.timerDefine at h
   unfold MachineV.timerFits
   split at h
   · rename_i t ht
     rw [ht]
-    exact (t.due.code_exact h).1
+    obtain ⟨t', hd, rfl⟩ := map_ok.1 h
+    exact (t.due.code_exact hd).1
   · rename_i ht
     rw [ht]
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
+    obtain ⟨_, _, rfl⟩ := map_ok.1 h
     exact ⟨fun _ => trivial, fun _ => holds_tt⟩
 
-theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV T d e)
-    {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
-    (h : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (x : (Ty.timerContext d m.key m.state).den0 T) {cx : Code L _}
-    (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool} (ho : tc (cx, ()) = .ok (a, c)) :
+theorem _root_.Tazuna.Ir.MachineV.timerDefine_app (m : MachineV T d e) {td : TimerDef L m}
+    (h : m.timerDefine L = .ok td) (hc0 : Holds M td.fits) (x : (Ty.timerContext d m.key m.state).den0 T) {cx : Code L _}
+    (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool} (ho : td.code (cx, ()) = .ok (a, c)) :
     Holds M c ↔ m.timerAppFits L.count x := by
-  unfold MachineV.timerCode at h
+  unfold MachineV.timerDefine at h
   unfold MachineV.timerAppFits
   split at h
   · rename_i t ht
     rw [ht]
+    obtain ⟨t', hd, rfl⟩ := map_ok.1 h
     have hctx : ∀ t ∈ [Ty.timerContext d m.key m.state], t.isFn = false := by simp [Ty.timerContext, Ty.isFn]
-    exact t.due.app_exact h hc0 hctx _ _ (tctx_rels m hcx _) ho
+    exact t.due.app_exact hd hc0 hctx _ _ (tctx_rels m hcx _) ho
   · rename_i ht
     rw [ht]
-    obtain ⟨_, _, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    cases pure_ok.1 ho
+    obtain ⟨_, _, rfl⟩ := map_ok.1 h
+    simp only [TimerDef.code, TimerDef.call, Except.ok.injEq] at ho
+    obtain ⟨rfl, rfl⟩ := ho
     exact ⟨fun _ => trivial, fun _ => holds_tt⟩
 
 theorem timer_app (m : MachineV T d e)
-    {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}
-    (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) {x : (Ty.timerContext d m.key m.state).den0 T}
+    {td : TimerDef L m} (htd : m.timerDefine L = .ok td) (hc0 : Holds M td.fits) {x : (Ty.timerContext d m.key m.state).den0 T}
     {cx : Code L _} (hcx : Smt.Rel (T := T) M L _ (Ty.up _ m.tctx_isStructureFree x) cx) {a : Code L _} {c : Term .bool}
-    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel (T := T) M L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (x, ()))) a := by
-  unfold MachineV.timerCode at htc
+    (h : td.code (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel (T := T) M L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (x, ()))) a := by
+  unfold MachineV.timerDefine at htd
   unfold MachineV.timerFn
-  split at htc
+  split at htd
   · rename_i t ht
     rw [ht]
-    exact due_app m t (t.due.code_fn htc hc0) hcx h hc
+    obtain ⟨t', hd, rfl⟩ := map_ok.1 htd
+    exact due_app m t (t.due.code_fn hd hc0) hcx h hc
   · rename_i ht
     rw [ht]
-    obtain ⟨⟨dopt, nopt, hf⟩, -, htc⟩ := bind_ok.1 htc
-    cases pure_ok.1 htc
-    cases pure_ok.1 h
+    obtain ⟨⟨dopt, nopt, hf⟩, -, rfl⟩ := map_ok.1 htd
+    simp only [TimerDef.code, TimerDef.call, Except.ok.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
     show RelV L _ (Ty.up _ m.timer_isStructureFree (.inr (.inl (() : (Ty.semsWith Dsl.base T ([].map Field.ty)).1)))) (Term.denote M _)
     erw [Found.denote_term]
     refine (RelWith_adt L).2 ⟨dopt, nopt, hf, ?_⟩
     erw [Ty.up_adt, Adt.toAlts_ofAlts, Ty.upAlts_inr ⟨"Some", [⟨none, Ty.timer m.state⟩]⟩ [⟨"None", []⟩] _ (by simp),
       Ty.upAlts_inl ⟨"None", []⟩ [] _ rfl]
     exact ⟨[], rfl, rfl⟩
-
-theorem _root_.Tazuna.Ir.MachineV.timerDefine_code (m : MachineV T d e) {td : TimerDef L m}
-    (h : m.timerDefine L = .ok td) : m.timerCode L = .ok (td.code, td.fits) := by
-  unfold MachineV.timerDefine at h
-  unfold MachineV.timerCode
-  split at h
-  · obtain ⟨t, ht, h⟩ := map_ok.1 h
-    cases h
-    rw [Closure.define_code _ ht]
-    rfl
-  · obtain ⟨F, hF, h⟩ := map_ok.1 h
-    cases h
-    rw [hF]
-    rfl
 
 def dueT (dopt dtm : Nat) (tm : Term (.dt dopt)) (now : Term .int) : Term .bool :=
   .and (.is dopt 0 tm) (.le (.sel dtm 0 0 (.sel (s := .dt dtm) dopt 0 0 tm)) now)
@@ -360,8 +345,7 @@ theorem forall2_guards {γ : Type} {ss : List SmtSort} (π : γ → Term .bool) 
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem fire_encode (m : MachineV T d e) (ho : m.key.comparable T = true)
-    {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
-    {c1 : Term .bool} (hfxc : m.entry.code L = .ok (fx.code, c1)) (hc1 : Holds M c1) (dat : d.den0 T) (tnow : Int)
+    {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))} (hfxc : m.entry.define L fx.hps fx.hr = .ok fx) (hc1 : Holds M fx.fits) (dat : d.den0 T) (tnow : Int)
     {data : Term (L.sort d)} {now : Term .int}
     (hdata : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (tbl : m.table.den0 T) {x : Term (L.sort m.table)} (htbl : RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
@@ -565,7 +549,6 @@ theorem timers_encode (m : MachineV T d e)
     (henc : encodeTimers L m me td x data = .ok (St, c)) :
     (Holds M c ↔ ∀ i ∈ instancesOf m tbl, m.timerAppFits L.count (.inl (dat, i.key, i.state, ()))) ∧
     (Holds M c → St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m dat p.1 p.2) := by
-  have htc := m.timerDefine_code htd
   obtain ⟨outs, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
@@ -621,7 +604,7 @@ theorem timers_encode (m : MachineV T d e)
         rw [hq.2]
         have hf' : sl.flag.denote M = .bool true := hf
         rw [show Holds M (Term.ite sl.flag c1 tt) ↔ Holds M c1 by simp [holds_ite, hf', Val.toBool]]
-        exact m.timerCode_app htc hc0 _ hcx g3
+        exact m.timerDefine_app htd hc0 _ hcx g3
   · have hall : ∀ q ∈ outs, Holds M q.2 := fun q hq => (holds_allT _).1 hc q.2 (List.mem_map.2 ⟨q, hq, rfl⟩)
     have hF := forall2_flip (forall2_and_left (forall2_flip (mapM_ok _ _ _ h2)) hall)
     refine ⟨?_, fun p hp => ?_⟩
@@ -638,7 +621,7 @@ theorem timers_encode (m : MachineV T d e)
     subst hq
     have hc1 : Holds M c1 := by
       have := hcq; simp only at this; simpa [holds_ite, hfl, Val.toBool] using this
-    have ha := timer_app m htc hc0 hcx g3 hc1
+    have ha := timer_app m htd hc0 hcx g3 hc1
     dsimp only; erw [Term.denote_share]
     exact (rel_sorted (h := rfl) _).1 ha
 

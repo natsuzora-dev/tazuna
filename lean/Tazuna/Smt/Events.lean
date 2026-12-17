@@ -203,8 +203,8 @@ def eventsFit (S : Ty → Nat) : State v → List (v.event.den0 T) → Prop
 
 theorem events_encode {v : ServiceV T} {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply.code, ca0))
-    (hca0 : Holds M ca0) (senv : ServiceEnv L P v lf) {now : Term .int} :
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (hap : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca0 : Holds M apply.fits) (senv : ServiceEnv L P v lf) {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List (v.event.den0 T)) → Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv →
     (s : State v) → now.denote M = .int s.now →

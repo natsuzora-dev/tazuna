@@ -65,7 +65,6 @@ theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e : Ty} {s : Side} 
     {hp : x.payload.termCoded = true} {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x hp = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dx, h2, h⟩ := bind_ok.1 h
-  replace h2 := Closure.define_code _ h2
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
@@ -80,7 +79,6 @@ theorem commandCode_exact {d e : Ty} {s : Side} {x : CommandEntry T d e s} {hp :
     Holds M cx ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dx, h2, h⟩ := bind_ok.1 h
-  replace h2 := Closure.define_code _ h2
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   rw [holds_andT, holds_andT, RuleV.codes_exact h1, (x.decide.code_exact (M := M) h2).1, RuleV.codes_exact h3]

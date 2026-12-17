@@ -269,8 +269,8 @@ def EntryCodeRel (m : MachineV T d e) (xc : Code L (Ty.fn [Ty.machineContext d m
   ∀ (x : (Ty.machineContext d m.key m.state).den0 T) (cx : Code L _), Smt.Rel (T := T) M L _ (Ty.up _ m.ctx_isStructureFree x) cx →
     ∀ o c, xc (cx, ()) = .ok (o, c) → Holds M c → Smt.Rel M L _ (m.entry.apply (x, ())) o
 
-theorem entry_codeRel (m : MachineV T d e) {xc : Code L _} {c : Term .bool} (h : m.entry.code L = .ok (xc, c)) (hc : Holds M c) :
-    EntryCodeRel (M := M) (L := L) m xc := by
+theorem entry_codeRel (m : MachineV T d e) {xd : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
+    (h : m.entry.define L xd.hps xd.hr = .ok xd) (hc : Holds M xd.fits) : EntryCodeRel (M := M) (L := L) m xd.code := by
   intro x cx hcx o c' ho hc'
   have hargs : (Ty.tuple [Ty.machineContext d m.key m.state]).isStructureFree T = true := m.entry.hps
   have hrels : Smt.Rels (T := T) M L [Ty.machineContext d m.key m.state] (Ty.up (.tuple [_]) m.entry.hps (x, ())) (cx, ()) := by
@@ -673,9 +673,6 @@ theorem react_step (m : MachineV T d e) (hor : m.key.orderable T = true) {rc : R
   obtain ⟨oc, g2, hrc⟩ := bind_ok.1 hrc
   obtain ⟨xc, g4, hrc⟩ := bind_ok.1 hrc
   cases pure_ok.1 hrc
-  replace g1 := Closure.define_code _ g1
-  replace g2 := Closure.define_code _ g2
-  replace g4 := Closure.define_code _ g4
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hfx := entry_codeRel (M := M) m g4 hc4

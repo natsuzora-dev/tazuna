@@ -59,23 +59,10 @@ def callFits (c : Term .bool) (args : List (Σ s, Term s)) : Term .bool :=
   | .bool b => .bool b
   | c => .call c args
 
-variable {L} in
-/-- A function whose parameters and result are each one term, encoded once at its parameters and called at each use: the
-script defines its body and its fitting condition once, however often the question applies it. -/
-def Code.define : (t : Ty) → Code L t → Code L t
-  | .fn ps r, s =>
-    if h : r.termCoded = true ∧ ps.all Ty.termCoded = true then
-      let body := s (paramCodes ps h.2 0)
-      fun xs => body.map fun (o, c) =>
-        let args := Codes.sorted ps h.2 xs
-        (Code.ofSorted r (.call (Code.sorted r o h.1).unshared args) h.1, callFits c args)
-    else s
-  | _, s => s
-
-def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure T t) : Enc (Code L t) := do
+/-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
+def _root_.Tazuna.Ir.Closure.body {t : Ty} (f : Closure T t) : Enc (Code L t) := do
   let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
-  let (s, c) ← f.source.code L σ
-  pure (Code.define t s, c)
+  f.source.code L σ
 
 theorem all_termCoded_of_env : {Γ : List Ty} → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false →
     Γ.all Ty.termCoded = true
@@ -141,8 +128,7 @@ def HandlerDef.code {ps : List Ty} {r : Ty} (d : HandlerDef L ps r) : Code L (.f
 /-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
 def _root_.Tazuna.Ir.Closure.define {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
     (hr : r.termCoded = true) : Except EncodeGap (HandlerDef L ps r) := do
-  let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
-  let (s, c1) ← f.source.code L σ
+  let (s, c1) ← f.body L
   let (o, c2) ← s (paramCodes ps hps 0)
   pure ⟨hps, hr, Code.sorted r o hr, c1, c2⟩
 

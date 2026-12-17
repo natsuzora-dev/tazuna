@@ -168,8 +168,8 @@ theorem fault_query {lf : LayoutFacts v} (name : String) (o : OwnQueryOut L v lf
 theorem ownKind_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (a : Step.Acc v)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits)
     (senv : ServiceEnv L P v lf)
     {data : Term (L.sort v.data)} {now : Term .int} {fresh n q : Term .int} {req : Term (.dt senv.dE)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
@@ -506,8 +506,8 @@ theorem filter_tests {α : Type} {y : Term .bool × α} : (ks : List (Bool × Te
 theorem ownStep_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
     (a : Step.Acc v)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits)
     (senv : ServiceEnv L P v lf)
     {data : Term (L.sort v.data)} {now : Term .int} {fresh n q : Term .int} {req : Term (L.sort (.dsl .request [v.event]))} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))

@@ -214,7 +214,7 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
     · exact gapOf_sound (Memo.subst x.2.code.instances (hm.instances_def hg)) r hr
     · exact gapOf_sound (Memo.subst x.2.code.on (hm.on_def hg)) r hr
     · exact gapOf_sound (Memo.subst x.2.code.entry (hm.entry_def hg)) r hr
-    · exact gapOf_sound (Memo.subst x.2.code.timer (hm.timer_def hg)) r hr
+    · exact gapOf_sound (Memo.subst x.2.code.timer hm.timer) r hr
     · exact gapOf_sound (Memo.subst x.2.code.invariants hm.invariants) r hr
   · have hk := PerItem.mem_toSigma _ x hx
     have ho := h.owns x.1 hk
@@ -259,10 +259,10 @@ theorem ServiceAt.failures_reported {c : CheckedSpec T} {v : ServiceV T} {hv : v
       avail_use v (useTys_within_spec hv) (by simp [useTys])
     rcases hr with (hr | hr) | hr
     · exact gapOf_sound (Memo.subst x.2.after
-        (Closure.define_sound (Fun.code_ofService c hv _ hreach.after hroot.1) (by simpa using hev) avail_bool)) r hr
+        (Closure.define_sound (Fun.body_ofService c hv _ hreach.after hroot.1) (by simpa using hev) avail_bool)) r hr
     · exact gapOf_sound (Memo.subst x.2.then_
-        (Closure.define_sound (Fun.code_ofService c hv _ hreach.then_ hroot.2.1) (by simpa using hev) avail_bool)) r hr
-    · exact gapOf_sound (Memo.subst x.2.at_ (Closure.define_sound (Fun.code_ofService c hv _ hreach.at_ hroot.2.2)
+        (Closure.define_sound (Fun.body_ofService c hv _ hreach.then_ hroot.2.1) (by simpa using hev) avail_bool)) r hr
+    · exact gapOf_sound (Memo.subst x.2.at_ (Closure.define_sound (Fun.body_ofService c hv _ hreach.at_ hroot.2.2)
         (by simpa using ⟨avail_of_got h.data, hev⟩) hopt)) r hr
 
 /-- check's line for each gap of `gs`, gaps of the service `s`: the construct's kind and place, and the gap's text. -/

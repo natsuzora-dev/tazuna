@@ -46,7 +46,6 @@ theorem instFitsT_exact {d e : Ty} (hd : d.isStructureFree T = true) (dat : d.de
   | m :: ms, .cons me mes, _, henc => by
     obtain ⟨ic, h1, henc⟩ := bind_ok.1 henc
     rw [me.code.instances.2] at h1
-    replace h1 := Closure.define_code _ h1
     dsimp only at henc
     generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
     obtain ⟨o, c0⟩ := bc
@@ -161,8 +160,8 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
       w.state a2.state = true
 
 theorem finish_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits)
     {hdT : v.data.termCoded = true} {inv : RulesCode L v.data} {ci0 : Term .bool} (hinvc : RuleV.codes L hdT v.invariants = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L P v lf)

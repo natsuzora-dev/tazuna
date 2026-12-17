@@ -80,14 +80,6 @@ def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : Ex
   | some t => .due <$> t.due.define L rfl rfl
   | none => .none <$> Found.of L T (Ty.option (Ty.timer m.state))
 
-def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV T d e) :
-    Enc (Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) :=
-  match m.timers with
-  | some t => t.due.code L
-  | none => do
-    let F ← Found.of L T (Ty.option (Ty.timer m.state))
-    pure (fun _ => pure (F.term (.ctor F.d 1 []), tt), tt)
-
 /-- The machine's handlers, each defined once: what a step reads of their code. -/
 structure MachineCode (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) where
   instances : Memo (m.instances.define L (instances_termCoded hd) rfl)

@@ -703,28 +703,28 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {l
     (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 hsr, hx⟩))
     (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.hΓ) σ).1 hσ)
 
-theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
     (hfree : t.siteAndHandleFree = true) :
     Sound T.layoutSize (fun p => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t p.1)
-      (f.code (Layout.ofService lf bnd)) := by
+      (f.body (Layout.ofService lf bnd)) := by
   have h := sites_spec c hv _ hf
-  unfold Closure.code
+  unfold Closure.body
   have hs : ∀ p ∈ (Dens.mapMem f.Γ (Ty.up _ f.source.hΓ f.env) fun t _ z => Ty.sizes t z).flatten, p ∈ reachCaps v :=
     fun p hp => by
       unfold reachCaps; exact List.mem_flatMap.2 ⟨f.any, hr, by rw [Ty.sizes]; exact hp⟩
   exact sound_bind (envCodes_sound (caps_le_ofService lf bnd) _ _ _ _
       (fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
         (site_within c hf u (List.mem_append_left _ hu))) hs) fun σ hσ =>
-    sound_bind (AnySite.code_ofService c hv _ h hf hr
+    AnySite.code_ofService c hv _ h hf hr
       (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
       (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
-        (site_within c hf u (List.mem_append_left _ hu)))) fun _ hs => codeOk_define hs
+        (site_within c hf u (List.mem_append_left _ hu)))
 
-theorem Fun.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
+theorem Fun.body_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
     {t : Ty} (f : Fun T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
     Sound T.layoutSize (fun p => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t p.1)
-      (f.code (Layout.ofService lf bnd)) :=
-  f.toClosure.code_ofService c hv hf hr (siteAndHandleFree_of_isStructureFree t f.ht)
+      (f.body (Layout.ofService lf bnd)) :=
+  f.toClosure.body_ofService c hv hf hr (siteAndHandleFree_of_isStructureFree t f.ht)
 
 end Tazuna.Smt

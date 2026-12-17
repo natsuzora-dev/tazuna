@@ -48,7 +48,6 @@ theorem RuleV.codes_rel {t : Ty} {ht : t.termCoded = true} : {rs : List (RuleV T
   | [], _, _, h, _ => by cases h; trivial
   | r :: rs, _, _, h, hc => by
     obtain ⟨f, h1, h⟩ := bind_ok.1 h
-    replace h1 := Closure.define_code _ h1
     obtain ⟨⟨fs, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
@@ -59,7 +58,6 @@ theorem RuleV.codes_exact {t : Ty} {ht : t.termCoded = true} : {rs : List (RuleV
   | [], _, _, h => by cases h; exact iff_of_true holds_tt (fun _ h => nomatch h)
   | r :: rs, _, _, h => by
     obtain ⟨f, h1, h⟩ := bind_ok.1 h
-    replace h1 := Closure.define_code _ h1
     obtain ⟨⟨fs, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     rw [holds_andT, (r.holds.code_exact (M := M) h1).1, RuleV.codes_exact h2]
@@ -103,7 +101,6 @@ theorem RulesCode.apply_exact {t : Ty} (ht : t.isStructureFree T = true) (hnf : 
     cases h0; cases h; exact iff_of_true holds_tt (fun _ h => nomatch h)
   | r :: rs, _, _, h0, hc0, _, _, h => by
     obtain ⟨f, h01, h0⟩ := bind_ok.1 h0
-    replace h01 := Closure.define_code _ h01
     obtain ⟨⟨fs, c2⟩, h02, h0⟩ := bind_ok.1 h0
     cases pure_ok.1 h0
     obtain ⟨hc01, hc02⟩ := (holds_andT _ _).1 hc0

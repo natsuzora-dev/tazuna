@@ -141,18 +141,16 @@ theorem reactionSlots_encode {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
   | x :: xs, .cons mrc rcs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
     obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
     rw [mrc.2] at h1
-    replace h1 := Closure.define_code _ h1
     split at henc
     rename_i l c1 h5
     replace h5 : rc.code _ = .ok (l, c1) := congrArg Except.ok h5
-    generalize rc.fits = c0 at h1 henc
     obtain ⟨⟨rest, n'', orest, q'', c2⟩, h10, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have IH := reactionSlots_encode hP hshs os senv dat tnow ev hrd hed hdata hnow hev h2 h3 h4 h7 h8 xs rcs
       (fun y hy => hreach y (by simp [hy])) (fun y hy => hshaped y (by simp [hy])) h10
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · have e0 := (x.react.code_exact (M := M) h1).1
-      have e1 : ∀ hc0 : Holds M c0, (Holds M c1 ↔ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) := fun hc0 =>
+      have e1 : ∀ hc0 : Holds M rc.fits, (Holds M c1 ↔ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) := fun hc0 =>
         x.react.app_exact h1 hc0 (fun t ht => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl

@@ -246,7 +246,6 @@ theorem step_encode {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     obtain ⟨w, hw, henc⟩ := bind_ok.1 henc
     rw [(senv.code.wraps.get _).2.2] at hw
-    replace hw := Closure.define_code _ hw
     obtain ⟨⟨o, c⟩, hev, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

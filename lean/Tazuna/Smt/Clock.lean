@@ -136,7 +136,7 @@ theorem timersAll_encode (dat : v.data.den0 T) {data : Term (L.sort v.data)}
     cases pure_ok.1 henc
     subst hsm
     have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
-    have e0 := m.timerCode_exact (M := M) (m.timerDefine_code h1)
+    have e0 := m.timerDefine_exact (M := M) h1
     have ih := timersAll_encode dat hdata ms mes xs sms hrest h3
     refine ⟨?_, fun hc => ?_⟩
     · simp only [timersFit]
@@ -464,7 +464,6 @@ theorem fires_encode (dat : v.data.den0 T) (tnow : Int) {data : Term (L.sort v.d
       tm, t, hsel, os, c, henc => by
     obtain ⟨fx, h2, henc⟩ := bind_ok.1 henc
     rw [me.code.entry.2] at h2
-    replace h2 := Closure.define_code _ h2
     obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

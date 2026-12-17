@@ -39,8 +39,8 @@ section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel}
 
 theorem wrap_encode {v : ServiceV T} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0 T)
-    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w.code, cw))
-    (hcw : Holds M cw) {sv : Term (L.sort _)} (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
+    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} (hw : (v.subscriptions.get i).wrap.define L w.hps w.hr = .ok w)
+    (hcw : Holds M w.fits) {sv : Term (L.sort _)} (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
     (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ())) ∧
     (Holds M c → RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ((v.subscriptions.get i).wrap.fn (value, ()))) (et.denote M)) := by
@@ -102,8 +102,8 @@ theorem event_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk :
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
     (value : (v.subscriptions.get i).event.den0 T) {fin : ServiceCode L v}
     {hdc : v.data.termCoded = true} {hec : v.event.termCoded = true} (hfin : ServiceCode.of L v hdc hec = .ok fin) (hcf0 : Holds M fin.fits)
-    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w.code, cw0))
-    (hcw0 : Holds M cw0) {S : SymState L v} (hR : StateRel M L lf S s) {sv : Term (L.sort _)}
+    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} (hw : (v.subscriptions.get i).wrap.define L w.hps w.hr = .ok w)
+    (hcw0 : Holds M w.fits) {S : SymState L v} (hR : StateRel M L lf S s) {sv : Term (L.sort _)}
     (hsv : RelV (T := T) L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M))
     (senv : ServiceEnv L P v lf)
     {o : FinishOut L v lf} {c : Term .bool}

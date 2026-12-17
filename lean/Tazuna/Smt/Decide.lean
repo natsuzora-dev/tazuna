@@ -89,8 +89,8 @@ theorem newsRel_writes {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String 
 
 theorem loop_apply {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L P v lf) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits) (senv : ServiceEnv L P v lf) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
     {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List (v.event.den0 T)} (hev : Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv)
     {data : Term (L.sort v.data)} (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
@@ -151,8 +151,8 @@ theorem AccRel.queueCoded {v : ServiceV T} {lf : LayoutFacts v} {a : Step.Acc v}
 
 theorem loop_acc {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L P v lf) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits) (senv : ServiceEnv L P v lf) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
     {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List (v.event.den0 T)} (hev : Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv)
     {data : Term (L.sort v.data)} (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
@@ -243,8 +243,8 @@ def decideFits (S : Ty → Nat) (s : State v) {side : Side} (x : CommandEntry T 
 theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) {side : Side} (x : CommandEntry T v.data v.event side) {hp} {cc : CommandCode L x} {cx : Term .bool}
     (hcc : CommandCode.of L x hp = .ok (cc, cx)) (hccx : Holds M cx)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L P v lf) (a : Step.Acc v) (cv : (side.commandContext v.data x.payload).den0 T)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits) (senv : ServiceEnv L P v lf) (a : Step.Acc v) (cv : (side.commandContext v.data x.payload).den0 T)
     {ctx : Code L (side.commandContext v.data x.payload)} (hctx : Smt.Rel (T := T) M L _ (Ty.up _ x.structureFree.context cv) ctx)
     {now : Term .int} {n q fresh : Term .int} {data : Term (L.sort v.data)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hnow : now.denote M = .int a.state.now) (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
@@ -267,7 +267,6 @@ theorem decide_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk 
   have hcR := CommandCode.rel_of hcc hccx
   obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
   obtain ⟨dx, g2, hcc0⟩ := bind_ok.1 hcc0
-  replace g2 := Closure.define_code _ g2
   obtain ⟨⟨_, c3'⟩, g3, hcc0⟩ := bind_ok.1 hcc0
   cases pure_ok.1 hcc0
   obtain ⟨-, hca23⟩ := (holds_andT _ _).1 hccx

@@ -102,8 +102,8 @@ theorem ownCommand_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (
     {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (a : Step.Acc v)
     (x : OwnCommandV T v.data v.event) (payload : x.payload.den0 T) {cc : CommandCode L x}
     {hp} {cx : Term .bool} (hcc : CommandCode.of L x hp = .ok (cc, cx)) (hccx : Holds M cx)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits)
     {Γ : List Ty} (site : StructureFreeSite T Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (env : (Ty.tuple Γ).den0 T)
     {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ site.hΓ env) σ)
     {d : SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)} (hd : site.define L rfl rfl = .ok d)
@@ -341,8 +341,8 @@ variable {L : Layout} {P : List (AnySite T)} in
 theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (a : Step.Acc v) (x : OwnQueryV T v.data)
     (payload : x.payload.den0 T) {hqt} {qc : QueryCode L x} {cq : Term .bool} (hqc : QueryCode.of L x hqt = .ok (qc, cq)) (hcq : Holds M cq)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {ca : Term .bool} (happ : v.apply.code L = .ok (apply.code, ca))
-    (hca : Holds M ca)
+    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (happ : v.apply.define L apply.hps apply.hr = .ok apply)
+    (hca : Holds M apply.fits)
     {Γ : List Ty} (site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))) (env : (Ty.tuple Γ).den0 T)
     {σ : Codes L Γ} (hσ : Rels (T := T) M L Γ (Ty.up _ site.hΓ env) σ)
     {hps : [x.result].all Ty.termCoded = true} {d : SiteDef T L Γ [x.result] (.list v.event)} (hd : site.define L hps rfl = .ok d)
@@ -370,7 +370,6 @@ theorem ownQuery_encode {v : ServiceV T} [Runnable v] {P : List (AnySite T)} (ch
   have hqc' := QueryCode.rel_of hqc hcq
   obtain ⟨⟨_, c1'⟩, g1, hqc0⟩ := bind_ok.1 hqc
   obtain ⟨rx, g2, hqc0⟩ := bind_ok.1 hqc0
-  replace g2 := Closure.define_code _ g2
   cases pure_ok.1 hqc0
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
   unfold encodeOwnQuery at henc

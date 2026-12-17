@@ -24,11 +24,11 @@ section
 variable {L : Layout} {v : ServiceV T} {hd : v.data.termCoded = true} {he : v.event.termCoded = true}
 
 theorem ServiceCode.of_ok {fin : ServiceCode L v} (h : ServiceCode.of L v hd he = .ok fin) :
-    v.apply.code L = .ok (fin.apply.code, fin.apply.fits) ∧ RuleV.codes L hd v.invariants = .ok (fin.invariants, fin.invariantsFits) := by
+    v.apply.define L fin.apply.hps fin.apply.hr = .ok fin.apply ∧ RuleV.codes L hd v.invariants = .ok (fin.invariants, fin.invariantsFits) := by
   obtain ⟨a, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, ci⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  exact ⟨Closure.define_code _ h1, h2⟩
+  exact ⟨h1, h2⟩
 
 theorem serviceCode_exact {M : SolverModel} {fin : ServiceCode L v} (h : ServiceCode.of L v hd he = .ok fin) :
     Holds M fin.fits ↔ (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants := by

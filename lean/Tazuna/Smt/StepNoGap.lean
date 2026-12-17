@@ -29,27 +29,22 @@ theorem paramCodes_ok : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → 
     ⟨codeOk_ofSorted? Code.ofSorted?_some (ha t (by simp)),
       paramCodes_ok ts (all_termCoded_cons h).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
-/-- A handler's definition fails only where its closure's code has a reportable gap. -/
+/-- A handler's definition fails only where its closure's body has a reportable gap. -/
 theorem _root_.Tazuna.Ir.Closure.define_sound {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)}
     {hps : ps.all Ty.termCoded = true} {hr : r.termCoded = true}
-    (hf : Sound tb (fun p => CodeOk tb L P ds H (.fn ps r) p.1) (f.code L)) (hp : ∀ u ∈ ps, Avail tb L T u)
+    (hf : Sound tb (fun p => CodeOk tb L P ds H (.fn ps r) p.1) (f.body L)) (hp : ∀ u ∈ ps, Avail tb L T u)
     (hra : Avail tb L T r) : Sound tb (fun _ => True) (f.define L hps hr) := by
-  unfold Closure.code at hf
   unfold Closure.define
-  rcases hσ : envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env) with e | σ
-  · rw [hσ] at hf; exact hf
-  rw [hσ] at hf
-  rcases hs : f.source.code L σ with e | ⟨s, c1⟩
+  rcases hs : f.body L with e | ⟨s, c1⟩
   · simp only [hs, bind, Except.bind] at hf ⊢; exact hf
   simp only [hs, bind, Except.bind, pure, Except.pure] at hf ⊢
-  have hb := hf _ (paramCodes_ok ps hps 0 hp) hra
-  simp only [Code.define, hr, hps, and_self, ↓reduceDIte] at hb
+  have hb : Sound tb (fun p => CodeOk tb L P ds H r p.1) (s (paramCodes ps hps 0)) := hf _ (paramCodes_ok ps hps 0 hp) hra
   rcases h2 : s (paramCodes ps hps 0) with e | ⟨o, c2⟩
   · rw [h2] at hb; exact hb
   · trivial
 
 theorem ruleCodes_sound {t : Ty} {ht : t.termCoded = true} (hta : Avail tb L T t) : {rs : List (RuleV T t)} →
-    (∀ r ∈ rs, Sound tb (fun p => CodeOk tb L P ds H _ p.1) (r.holds.code L)) →
+    (∀ r ∈ rs, Sound tb (fun p => CodeOk tb L P ds H _ p.1) (r.holds.body L)) →
     Sound tb (fun _ => True) (RuleV.codes L ht rs)
   | [], _ => trivial
   | r :: rs, h => by
@@ -157,10 +152,10 @@ structure MachineGot (tb : Nat) (L : Layout) (m : MachineV T d e) : Prop where
 
 structure MachineCodes (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     (m : MachineV T d e) : Prop where
-  instances : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.instances.code L)
-  on : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.on.code L)
-  timer : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.timerCode L)
-  entry : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.entry.code L)
+  instances : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.instances.body L)
+  on : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.on.body L)
+  timer : Sound tb (fun _ => True) (m.timerDefine L)
+  entry : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.entry.body L)
   invariants : Sound tb (fun _ => True) (RuleV.codes L rfl m.invariants)
 
 theorem has_find {i : Nat} {a : List Ty} (h : L.Has T (.adt i a)) : (L.find? (.adt i a)).isSome = true :=
@@ -237,17 +232,6 @@ theorem on_def {hps hr} : Sound tb (fun _ => True) (m.on.define L hps hr) :=
 
 theorem entry_def {hps hr} : Sound tb (fun _ => True) (m.entry.define L hps hr) :=
   Closure.define_sound hc.entry (by simpa using h.context) (avail_of_got h.request)
-
-theorem timer_def : Sound tb (fun _ => True) (m.timerDefine L) := by
-  have ht := hc.timer
-  unfold MachineV.timerCode at ht
-  unfold MachineV.timerDefine
-  split at ht
-  · exact sound_map (Closure.define_sound (hps := rfl) (hr := rfl) ht (by simpa using h.tctx) (avail_of_got h.timer))
-  · revert ht
-    cases Found.of L T (Ty.option (Ty.timer m.state)) with
-    | error r => exact fun h => h
-    | ok F => exact fun _ => trivial
 
 theorem react_def {hd he} : Sound tb (fun _ => True) (ReactCode.of L hd he m) :=
   sound_bind (instances_def h hc) fun _ _ => sound_bind (on_def h hc) fun _ _ =>
@@ -350,7 +334,7 @@ theorem encodePending_sound {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLa
 
 structure ReactionOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     (x : ReactionV T d e) : Prop where
-  code : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (x.react.code L)
+  code : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (x.react.body L)
   context : Avail tb L T (Ty.reactionContext d)
   requests : Got tb L T (.list (.dsl .request [e]))
 
@@ -437,7 +421,7 @@ structure ServiceGot (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (
   ownCommands : ∀ x ∈ v.ownCommands, CommandOk tb L P ds H v x
   ownQueries : ∀ q ∈ v.ownQueries, QueryOk tb L P ds H v q
   subscriptions : ∀ i : Fin v.subscriptions.length, Avail tb L T (v.subscriptions.get i).event ∧
-    Sound tb (fun p => CodeOk tb L P ds H _ p.1) ((v.subscriptions.get i).wrap.code L)
+    Sound tb (fun p => CodeOk tb L P ds H _ p.1) ((v.subscriptions.get i).wrap.body L)
   owns : ∀ key ∈ L.ownsOf v.event, OwnOk tb L P ds H v key
 
 theorem encodeEvents_sound {v : ServiceV T} {lf : LayoutFacts v} (h : ServiceGot tb L P ds H lf)
@@ -720,7 +704,7 @@ theorem timersAll_sound :
     have hm := h m (by simp)
     simp only [timersAll]
     rw [me.code.timer.2]
-    refine sound_bind (MachineCodes.timer_def hm.1 hm.2) fun td _ => ?_
+    refine sound_bind hm.2.timer fun td _ => ?_
     exact sound_bind (encodeTimers_sound hm.1 me td _ _) fun _ _ =>
       sound_bind (timersAll_sound ms (fun m' hm' => h m' (by simp [hm'])) mes xs _) fun _ _ => trivial
 
@@ -1352,10 +1336,10 @@ theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈
     fun t ht => avail_use v (useTys_within_spec (lf := lf) hv) (by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))))
-  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.code_ofService c hv _ (hr.validates r h) (hx'.1 r h),
-    Closure.define_sound (Fun.code_ofService c hv _ hr.decide hx'.2.1)
+  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService c hv _ (hr.validates r h) (hx'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hr.decide hx'.2.1)
       (by simpa [Side.commandContext] using ha _ (by simp)) (ha _ (by simp)),
-    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.code_ofService c hv _ (hr.ensures r h) (hx'.2.2 r h),
+    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.body_ofService c hv _ (hr.ensures r h) (hx'.2.2 r h),
     ha _ (by simp),
     ⟨Ty.within_mono (Nat.le_succ _) _ ((c.within v hv).command hx).2, fun _ => (got_adt (commandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩⟩
 
@@ -1369,10 +1353,10 @@ theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.
     fun t ht => avail_use v (useTys_within_spec (lf := lf) hv) (by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))
-  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.code_ofService c hv _ (hr.validates r h) (hx'.1 r h),
-    Closure.define_sound (Fun.code_ofService c hv _ hr.decide hx'.2.1)
+  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService c hv _ (hr.validates r h) (hx'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hr.decide hx'.2.1)
       (by simpa [Side.commandContext] using ha _ (by simp)) (ha _ (by simp)),
-    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.code_ofService c hv _ (hr.ensures r h) (hx'.2.2 r h),
+    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.body_ofService c hv _ (hr.ensures r h) (hx'.2.2 r h),
     ha _ (by simp),
     ⟨Ty.within_mono (Nat.le_succ _) _ ((c.within v hv).ownCommand hx).2, fun _ => (got_adt (ownCommandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩⟩
 
@@ -1386,8 +1370,8 @@ theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) 
   have hr := chk.reach.queries q hq
   have hq' := root_query hq
   exact ⟨ruleCodes_sound (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) fun r h =>
-    Fun.code_ofService c hv _ (hr.validates r h) (hq'.1 r h),
-    Closure.define_sound (Fun.code_ofService c hv _ hr.resolve hq'.2)
+    Fun.body_ofService c hv _ (hr.validates r h) (hq'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hr.resolve hq'.2)
       (by simpa [Side.queryContext] using avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)))
       (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))),
     avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)), avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))⟩
@@ -1402,8 +1386,8 @@ theorem ownQueryOk_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) 
   have hr := chk.reach.ownQueries q hq
   have hq' := root_ownQuery hq
   exact ⟨ruleCodes_sound (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) fun r h =>
-    Fun.code_ofService c hv _ (hr.validates r h) (hq'.1 r h),
-    Closure.define_sound (Fun.code_ofService c hv _ hr.resolve hq'.2)
+    Fun.body_ofService c hv _ (hr.validates r h) (hq'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hr.resolve hq'.2)
       (by simpa [Side.queryContext] using avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)))
       (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))),
     avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)), avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))⟩
@@ -1513,16 +1497,16 @@ theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} 
     StructureFreeSite.code_ofService c hv _ hin.1 ⟨r, hr, hr1.1⟩,
     fun s hs => StructureFreeSite.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
 
-theorem timerCode_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
-    Sound T.layoutSize (fun p => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles _ p.1)
-      (m.timerCode (Layout.ofService lf bnd)) := by
+theorem timerDefine_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
+    Sound T.layoutSize (fun _ => True) (m.timerDefine (Layout.ofService lf bnd)) := by
   have hr := (c.checked v hv).reach.machines m hm
-  unfold MachineV.timerCode
+  have hg := machineGot_ofService (lf := lf) (bnd := bnd) hv hm
+  unfold MachineV.timerDefine
   split
   · rename_i t ht
-    exact Fun.code_ofService c hv _ (hr.timer t ht) ((root_machine hm).2.2.1 t ht)
-  · exact sound_bind (foundOf_sound (lf.sortedLayout_pull (sorted_ofService lf)) (avail_of_got (machineGot_ofService hv hm).timer) has_find)
-      fun _ _ _ _ hr' => hr'
+    exact sound_map (Closure.define_sound (Fun.body_ofService c hv _ (hr.timer t ht) ((root_machine hm).2.2.1 t ht))
+      (by simpa using hg.tctx) (avail_of_got hg.timer))
+  · exact sound_map (foundOf_sound (lf.sortedLayout_pull (sorted_ofService lf)) (avail_of_got hg.timer) has_find)
 
 theorem serviceGot_ofService (lf : LayoutFacts v) :
     ServiceGot T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles lf := by
@@ -1536,12 +1520,12 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
     got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (by simp [useTys])) (by simpa using hev),
     got_of_avail (avail_stepTy v (by simp [stepTys]) (by simp)) (by simp),
     table_ofService hv lf,
-    Closure.define_sound (Fun.code_ofService c hv _ chk.reach.apply root_apply)
+    Closure.define_sound (Fun.body_ofService c hv _ chk.reach.apply root_apply)
       (by simpa using ⟨avail_use v (useTys_within_spec (lf := lf) hv) (by simp [useTys]), avail_stepTy v (by simp [stepTys]) hw.decl.event⟩)
       (avail_stepTy v (by simp [stepTys]) hw.decl.data),
     avail_use v (useTys_within_spec (lf := lf) hv) (by simp [useTys]),
     ruleCodes_sound (avail_stepTy v (by simp [stepTys]) hw.decl.data) fun r h =>
-      Fun.code_ofService c hv _ (chk.reach.invariants r h) (root_invariants r h),
+      Fun.body_ofService c hv _ (chk.reach.invariants r h) (root_invariants r h),
     fun m hm => ?_, fun x hx => ?_, fun x hx => commandOk_ofService hv hx, fun q hq => queryOk_ofService hv hq,
     fun x hx => ownCommandOk_ofService hv hx, fun q hq => ownQueryOk_ofService hv hq,
     fun i => ?_, fun key hk => ownOk_ofService hv hk⟩
@@ -1551,19 +1535,19 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
       simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at ht; exact ht.1
     have hm' := root_machine hm
     have hg := machineGot_ofService (lf := lf) (bnd := bnd) hv hm
-    exact ⟨hg, Fun.code_ofService c hv _ hr.instances hm'.1,
-      Fun.code_ofService c hv _ hr.on hm'.2.1, timerCode_ofService hv hm,
-      Closure.code_ofService c hv _ hr.entry.site hm'.2.2.2.2 rfl,
-      ruleCodes_sound hg.context fun r h => Fun.code_ofService c hv _ (hr.invariants r h) (hm'.2.2.2.1 r h)⟩
+    exact ⟨hg, Fun.body_ofService c hv _ hr.instances hm'.1,
+      Fun.body_ofService c hv _ hr.on hm'.2.1, timerDefine_ofService hv hm,
+      Closure.body_ofService c hv _ hr.entry.site hm'.2.2.2.2 rfl,
+      ruleCodes_sound hg.context fun r h => Fun.body_ofService c hv _ (hr.invariants r h) (hm'.2.2.2.1 r h)⟩
   · have hu : ∀ t ∈ [Ty.reactionContext v.data, .list (.dsl .request [v.event])],
         t ∈ useTys lf (Layout.kindsOf lf) := fun t ht => by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))))
-    exact ⟨Closure.code_ofService c hv _ (chk.reach.reactions x hx).site (root_reaction hx)
+    exact ⟨Closure.body_ofService c hv _ (chk.reach.reactions x hx).site (root_reaction hx)
       (by simp [Ty.siteAndHandleFree, Ty.siteAndHandleFrees, siteAndHandleFree_of_isStructureFree _ v.event_isStructureFree, Ty.reactionContext]),
       avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp)), got_of_avail (avail_use v (useTys_within_spec (lf := lf) hv) (hu _ (by simp))) (by simpa using hev)⟩
   · exact ⟨avail_use v (useTys_within_spec (lf := lf) hv) (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),
-      Fun.code_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
+      Fun.body_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
 
 theorem serviceEnv_ofService {lf : LayoutFacts v} :
     ∃ senv, ServiceEnv.of (Layout.ofService lf bnd) c.P v (c.checked v hv).termTys lf = .ok senv := by

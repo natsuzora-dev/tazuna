@@ -53,7 +53,6 @@ theorem QueryCode.rel_of {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q :
     {cq : Term .bool} (h : QueryCode.of L q hq = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨x, h2, h⟩ := bind_ok.1 h
-  replace h2 := Closure.define_code _ h2
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
   exact ⟨RuleV.codes_rel h1 hc.1, q.resolve.code_fn h2 hc.2⟩
@@ -63,7 +62,6 @@ theorem queryCode_exact {M : SolverModel} {L : Layout} {d : Ty} {s : Side} {q : 
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨x, h2, h⟩ := bind_ok.1 h
-  replace h2 := Closure.define_code _ h2
   cases pure_ok.1 h
   rw [holds_andT, RuleV.codes_exact h1, (q.resolve.code_exact (M := M) h2).1]
 
@@ -140,7 +138,6 @@ theorem query_encode {v : ServiceV T} [Runnable v] (s : State v) (i : Fin v.quer
   have hq := QueryCode.rel_of hqc hcq
   obtain ⟨⟨a, ca1⟩, g1, hqc'⟩ := bind_ok.1 hqc
   obtain ⟨x, g2, hqc'⟩ := bind_ok.1 hqc'
-  replace g2 := Closure.define_code _ g2
   cases pure_ok.1 hqc'
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
   unfold encodeQuery at henc

@@ -33,9 +33,6 @@ theorem reactExact_of (m : MachineV T d e) (he : e.isFn = false) {rc : ReactCode
   obtain ⟨oc, g2, hrc⟩ := bind_ok.1 hrc
   obtain ⟨xc, g4, hrc⟩ := bind_ok.1 hrc
   cases pure_ok.1 hrc
-  replace g1 := Closure.define_code _ g1
-  replace g2 := Closure.define_code _ g2
-  replace g4 := Closure.define_code _ g4
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hctx : ∀ t ∈ [Ty.machineContext d m.key m.state], t.isFn = false := by simp [Ty.machineContext, Ty.isFn]
@@ -53,9 +50,6 @@ theorem reactCode_exact (m : MachineV T d e) {rc : ReactCode L m} {crc : Term .b
   obtain ⟨oc, g2, hrc⟩ := bind_ok.1 hrc
   obtain ⟨xc, g4, hrc⟩ := bind_ok.1 hrc
   cases pure_ok.1 hrc
-  replace g1 := Closure.define_code _ g1
-  replace g2 := Closure.define_code _ g2
-  replace g4 := Closure.define_code _ g4
   rw [holds_andT, holds_andT, (m.instances.code_exact (M := M) g1).1, (m.on.code_exact (M := M) g2).1,
     (m.entry.code_exact (M := M) g4).1]
 
@@ -116,9 +110,6 @@ theorem react_exact (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {rc : 
   obtain ⟨oc, g2, hrc'⟩ := bind_ok.1 hrc'
   obtain ⟨xc, g4, hrc'⟩ := bind_ok.1 hrc'
   cases pure_ok.1 hrc'
-  replace g1 := Closure.define_code _ g1
-  replace g2 := Closure.define_code _ g2
-  replace g4 := Closure.define_code _ g4
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hbagd : (Ty.fn [d] (.bag m.key)).isStructureFree T = true := m.instances.ht

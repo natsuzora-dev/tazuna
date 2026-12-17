@@ -168,7 +168,6 @@ theorem shape_holds (m : MachineV T d e) (hor : m.key.orderable T = true) (dat :
   have hkd := m.key_isStructureFree
   obtain ⟨ic, g1, henc⟩ := bind_ok.1 henc
   rw [me.code.instances.2] at g1
-  replace g1 := Closure.define_code _ g1
   dsimp only at henc
   generalize hb : ic.call (Code.ofSorted d data hdT, ()) = bc at henc
   obtain ⟨bag, c0⟩ := bc

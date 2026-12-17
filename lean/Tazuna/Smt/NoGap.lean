@@ -181,28 +181,6 @@ theorem avail_of_sorted? : {t : Ty} → {c : Code L t} → {x : Term (L.sort t)}
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
-theorem codesOk_paramCodes : {ps : List Ty} → (h : ps.all Ty.termCoded = true) → {xs : Codes L ps} → (i : Nat) →
-    CodesOk tb L P ds H ps xs → CodesOk tb L P ds H ps (paramCodes ps h i)
-  | [], _, _, _, _ => trivial
-  | _ :: _, h, (_, _), i, ⟨h1, h2⟩ =>
-    ⟨codeOk_ofSorted? Code.ofSorted?_some (avail_of_sorted? (Code.sorted?_eq (h := (all_termCoded_cons h).1)) h1),
-      codesOk_paramCodes (all_termCoded_cons h).2 (i + 1) h2⟩
-
-theorem codeOk_define {t : Ty} {s : Code L t} (hs : CodeOk tb L P ds H t s) :
-    CodeOk tb L P ds H t (Code.define t s) := by
-  cases t with
-  | fn ps r =>
-    by_cases hc : r.termCoded = true ∧ ps.all Ty.termCoded = true
-    · simp only [Code.define, hc, and_self, ↓reduceDIte]
-      intro xs hxs ha
-      have hb := hs _ (codesOk_paramCodes hc.2 0 hxs) ha
-      rcases hx : s (paramCodes ps hc.2 0) with e | ⟨o, co⟩
-      · rw [hx] at hb; exact hb
-      · rw [hx] at hb
-        exact codeOk_ofSorted? (Code.ofSorted?_some (h := hc.1)) (avail_of_sorted? (Code.sorted?_eq (h := hc.1)) hb)
-    · simp only [Code.define, hc, ↓reduceDIte]; exact hs
-  | _ => exact hs
-
 theorem codesOk_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {cs : Codes L ts} →
     Codes.ofItems? ts xs = some cs → (∀ t ∈ ts, Avail tb L T t) → CodesOk tb L P ds H ts cs
   | [], (), (), _, _ => trivial
