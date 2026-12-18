@@ -74,8 +74,23 @@ structure SentPrefix where
 def SentPrefix.of (exact : Thunk ScriptPrefix) (header lits : List String) : SentPrefix :=
   ⟨exact, Thunk.mk fun _ => exact.get.absPrefix header lits⟩
 
-def TreeScript.sentPrefix (s : TreeScript) (header lits : List String) : SentPrefix :=
-  .of (Thunk.mk fun _ => s.script.written header) header lits
+/-- The script `S` as a prefix to send questions after, with the literals `lits` for its abstract variant. -/
+def Script.sentPrefix (S : Script) (header lits : List String) : SentPrefix :=
+  .of (Thunk.mk fun _ => S.written header) header lits
+
+def TreeScript.sentPrefix (s : TreeScript) (header lits : List String) : SentPrefix := s.script.sentPrefix header lits
+
+/-- The script `S` holds the tree script `t`: the same declarations, and at its assertions the trees of `t`'s. -/
+structure Script.HasTrees (S : Script) (t : TreeScript) : Prop where
+  datatypes : S.datatypes = t.datatypes
+  vars : S.vars = t.vars
+  abstract : S.abstract = t.abstract
+  shows : S.shows = t.shows
+  lt : ∀ x ∈ S.asserts, x.id < S.tab.size
+  asserts : S.asserts.map (S.tab.unfold ·.id) = t.asserts.map fun a => ⟨.bool, a.strip⟩
+
+theorem TreeScript.script_hasTrees (s : TreeScript) : s.script.HasTrees s :=
+  ⟨rfl, rfl, rfl, rfl, (TermTable.empty.internAll s.asserts).2.2.1, (TermTable.empty.internAll s.asserts).2.2.2⟩
 
 /-- A prefix that `n` questions share, kept to send them after it: the literal walk after the prefix, the prefix as
 sent with its own literals, and the questions' goals. The prefix's assertions and the goals are merged together
@@ -135,42 +150,48 @@ def SentPrefix.absAsk (p : SentPrefix) (goals : List (Term .bool)) : Option (Abs
 theorem ScriptPrefix.extend_tab (p : ScriptPrefix) (gs : List (Tm .bool)) : (p.extend gs).script.tab = p.script.tab := by
   rw [ScriptPrefix.extend_script]
 
-/-- Asking `goals` of a written script prints what writing the script with them would. -/
-theorem ScriptPrefix.ask_text (s : TreeScript) (header : List String) (goals : List (Term .bool)) :
-    ((s.script.written header).ask goals).parts.text = ({ s with asserts := s.asserts ++ goals } : TreeScript).script.text header := by
-  let A := TermTable.empty.internAll s.asserts
-  let R := TermTable.empty.internAll (s.asserts ++ goals)
-  let G := (s.script.written header).script.tab.fork.internAll goals
-  have hm : R.1.2.map (R.1.1.unfold ·.id) = (s.asserts ++ goals).map fun a => ⟨.bool, a.strip⟩ := R.2.2.2
-  have hta : (R.1.2.take s.asserts.length).map (R.1.1.unfold ·.id) = s.asserts.map fun a => ⟨.bool, a.strip⟩ := by
+/-- Asking `goals` of a written script prints what writing the tree script it holds with them would. -/
+theorem Script.ask_text {S : Script} {t : TreeScript} (h : S.HasTrees t) (header : List String)
+    (goals : List (Term .bool)) :
+    ((S.written header).ask goals).parts.text = ({ t with asserts := t.asserts ++ goals } : TreeScript).script.text header := by
+  let R := TermTable.empty.internAll (t.asserts ++ goals)
+  let G := (S.written header).script.tab.fork.internAll goals
+  have hm : R.1.2.map (R.1.1.unfold ·.id) = (t.asserts ++ goals).map fun a => ⟨.bool, a.strip⟩ := R.2.2.2
+  have hta : (R.1.2.take t.asserts.length).map (R.1.1.unfold ·.id) = t.asserts.map fun a => ⟨.bool, a.strip⟩ := by
     rw [List.map_take, hm, List.map_append, List.take_left' (by simp)]
-  have hdr : (R.1.2.drop s.asserts.length).map (R.1.1.unfold ·.id) = goals.map fun a => ⟨.bool, a.strip⟩ := by
+  have hdr : (R.1.2.drop t.asserts.length).map (R.1.1.unfold ·.id) = goals.map fun a => ⟨.bool, a.strip⟩ := by
     rw [List.map_drop, hm, List.map_append, List.drop_left' (by simp)]
   have hRlt : ∀ x ∈ R.1.2, x.id < R.1.1.size := R.2.2.1
-  have hrel₁ : TermTable.Rels A.1.1 R.1.1 (A.1.2.map (·.id)) ((R.1.2.take s.asserts.length).map (·.id)) :=
-    rels_ids A.2.2.1 (fun x hx => hRlt x (List.mem_of_mem_take hx)) (by rw [A.2.2.2, hta])
-  have hle : (s.script.written header).script.tab.Le G.1.1 := (TermTable.le_fork _).trans G.2.1
-  have hrel₂ : TermTable.Rels G.1.1 R.1.1 (G.1.2.map (·.id)) ((R.1.2.drop s.asserts.length).map (·.id)) :=
+  have hrel₁ : TermTable.Rels S.tab R.1.1 (S.asserts.map (·.id)) ((R.1.2.take t.asserts.length).map (·.id)) :=
+    rels_ids h.lt (fun x hx => hRlt x (List.mem_of_mem_take hx)) (by rw [h.asserts, hta])
+  have hle : (S.written header).script.tab.Le G.1.1 := (TermTable.le_fork _).trans G.2.1
+  have hrel₂ : TermTable.Rels G.1.1 R.1.1 (G.1.2.map (·.id)) ((R.1.2.drop t.asserts.length).map (·.id)) :=
     rels_ids G.2.2.1 (fun x hx => hRlt x (List.mem_of_mem_drop hx)) (by rw [G.2.2.2, hdr])
-  have h0 := PrefixRel.start (s₁ := s.script) (s₂ := ({ s with asserts := s.asserts ++ goals } : TreeScript).script)
-    rfl rfl rfl rfl header
-  have h1 := h0.extend A.1.2 (R.1.2.take s.asserts.length) hrel₁
+  have h0 := PrefixRel.start (s₁ := S) (s₂ := ({ t with asserts := t.asserts ++ goals } : TreeScript).script)
+    h.datatypes h.vars h.abstract h.shows header
+  have h1 := h0.extend S.asserts (R.1.2.take t.asserts.length) hrel₁
   have h2 := h1.rebase G.1.1 hle
-  have h3 := h2.extend G.1.2 (R.1.2.drop s.asserts.length) (by
+  have h3 := h2.extend G.1.2 (R.1.2.drop t.asserts.length) (by
     simp only [ScriptPrefix.extend_tab]; exact hrel₂)
-  have e : ({ s with asserts := s.asserts ++ goals } : TreeScript).script.written header =
-      (((({ s with asserts := s.asserts ++ goals } : TreeScript).script.start header).extend
-        (R.1.2.take s.asserts.length)).extend (R.1.2.drop s.asserts.length)) := by
+  have e : ({ t with asserts := t.asserts ++ goals } : TreeScript).script.written header =
+      (((({ t with asserts := t.asserts ++ goals } : TreeScript).script.start header).extend
+        (R.1.2.take t.asserts.length)).extend (R.1.2.drop t.asserts.length)) := by
     rw [← ScriptPrefix.extend_append, List.take_append_drop]; rfl
-  show ((s.script.written header).ask goals).parts.text =
-    (({ s with asserts := s.asserts ++ goals } : TreeScript).script.written header).parts.text
+  show ((S.written header).ask goals).parts.text =
+    (({ t with asserts := t.asserts ++ goals } : TreeScript).script.written header).parts.text
   rw [e]
   unfold ScriptPrefix.ask Script.written
   exact h3.text
 
+theorem Script.exact_text {S : Script} {t : TreeScript} (h : S.HasTrees t) (header lits : List String)
+    (goals : List (Term .bool)) :
+    ((S.sentPrefix header lits).exactAsk goals).text () =
+      ({ t with asserts := t.asserts ++ goals } : TreeScript).script.text header :=
+  Script.ask_text h header goals
+
 theorem exact_text (s : TreeScript) (header lits : List String) (goals : List (Term .bool)) :
     ((s.sentPrefix header lits).exactAsk goals).text () = ({ s with asserts := s.asserts ++ goals } : TreeScript).script.text header :=
-  ScriptPrefix.ask_text s header goals
+  Script.exact_text s.script_hasTrees header lits goals
 
 /-- An abstract question's text is the abstract variant's of the whole script: the variant of a tree script `t` whose
 assertions are the trees at the prefix's, with the question's goals added. -/
@@ -271,25 +292,32 @@ theorem AbstractPrefix.ask_text {q : ScriptPrefix} {header lits : List String} {
     exact h3.text
 
 
-theorem abs_text {s : TreeScript} {header lits : List String} {goals : List (Term .bool)}
-    {a : AbstractPrefix (s.sentPrefix header lits).exact.get} {k : Keyed}
-    (h : (s.sentPrefix header lits).absAsk goals = some (a, k)) :
-    ∃ v, ({ s with asserts := s.asserts ++ goals } : TreeScript).absWith lits = some v ∧
+theorem Script.abs_text {S : Script} {t : TreeScript} (hS : S.HasTrees t) {header lits : List String}
+    {goals : List (Term .bool)} {a : AbstractPrefix (S.sentPrefix header lits).exact.get} {k : Keyed}
+    (h : (S.sentPrefix header lits).absAsk goals = some (a, k)) :
+    ∃ v, ({ t with asserts := t.asserts ++ goals } : TreeScript).absWith lits = some v ∧
       k.text () = v.script.text header := by
   unfold SentPrefix.absAsk at h
-  rcases ha : (s.sentPrefix header lits).abs.get with _ | a'
+  rcases ha : (S.sentPrefix header lits).abs.get with _ | a'
   · simp [ha] at h
   rcases hp : a'.ask goals with _ | p
   · simp [ha, hp] at h
   simp only [ha, hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
-  have hq : (s.script.written header).script = s.script := Script.written_script _ _
-  exact AbstractPrefix.ask_text ha (by change _ = (s.script.written header).script.datatypes; rw [hq]; rfl)
-    (by change _ = (s.script.written header).script.vars; rw [hq]; rfl)
-    (by change _ = (s.script.written header).script.abstract; rw [hq]; rfl)
+  have hq : (S.written header).script = S := Script.written_script _ _
+  exact AbstractPrefix.ask_text ha (by change _ = (S.written header).script.datatypes; rw [hq, hS.datatypes])
+    (by change _ = (S.written header).script.vars; rw [hq, hS.vars])
+    (by change _ = (S.written header).script.abstract; rw [hq, hS.abstract])
     (by
-      change (s.script.written header).script.asserts.map ((s.script.written header).script.tab.unfold ·.id) = _
-      rw [hq]; exact (TermTable.empty.internAll s.asserts).2.2.2) hp
+      change (S.written header).script.asserts.map ((S.written header).script.tab.unfold ·.id) = _
+      rw [hq]; exact hS.asserts) hp
+
+theorem abs_text {s : TreeScript} {header lits : List String} {goals : List (Term .bool)}
+    {a : AbstractPrefix (s.sentPrefix header lits).exact.get} {k : Keyed}
+    (h : (s.sentPrefix header lits).absAsk goals = some (a, k)) :
+    ∃ v, ({ s with asserts := s.asserts ++ goals } : TreeScript).absWith lits = some v ∧
+      k.text () = v.script.text header :=
+  Script.abs_text s.script_hasTrees h
 
 theorem whole_exact_text (e : TreeScript) (header lits : List String) :
     ((({ e with asserts := [] } : TreeScript).sentPrefix header lits).exactAsk e.asserts).text () = e.script.text header :=

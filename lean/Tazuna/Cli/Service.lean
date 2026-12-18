@@ -1,7 +1,6 @@
 import Tazuna.Cli.Output
 import Tazuna.Cli.Assumes
 import Tazuna.Smt.Break
-import Lean.Util.ShareCommon
 import Tazuna.Smt.Bounds
 import Tazuna.Cli.Target
 import Tazuna.Smt.Reached

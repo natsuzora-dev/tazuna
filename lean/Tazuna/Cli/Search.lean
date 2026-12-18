@@ -10,11 +10,14 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def cubeChunk : Nat := 4
 
-/-- Search's base of `d` steps: its unrolled base and the state that shares its cubes' terms. -/
+/-- Search's base of `d` steps: its unrolled base, and the table that holds its assertions at `ids`. -/
 structure DepthBase {c : CheckedSpec T} (s : CheckedService c) (d : Nat) where
   base : UnrollBase s.L s.v s.lf s.senv.nT
   eq : unrollBase s.L c.P s.v s.senv (List.replicate d none) = base
-  merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
+  tab : TermTable
+  ids : List (Tm .bool)
+  lt : ∀ x ∈ ids, x.id < tab.size
+  trees : ids.map (tab.unfold ·.id) = base.asserts.map fun a => ⟨.bool, a.strip⟩
 
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
 it. -/
@@ -31,20 +34,61 @@ abbrev Depths {c : CheckedSpec T} (s : CheckedService c) (n : Nat) : Type := (j 
 section
 variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
 
-/-- The base of `d` steps. -/
-def depthBase (d : Nat) : DepthBase s d :=
-  let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon
-    (unrollBase s.L c.P s.v s.senv (List.replicate d none))
-  ⟨shared.1, rfl, shared.2⟩
+/-- The base of `d` steps: the base of one step fewer with a step added, its new assertions interned in a fork of
+that base's table. -/
+def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
+  | 0, _ =>
+    let r := TermTable.empty.internAll (unrollBase s.L c.P s.v s.senv []).asserts
+    ⟨_, rfl, r.1.1, r.1.2, r.2.2.1, r.2.2.2⟩
+  | d + 1, shorter =>
+    let p := (shorter ⟨d, by omega⟩).toDepthBase
+    let B := extendBase s.L c.P s.v s.senv p.base [none]
+    have hB : B.asserts = p.base.asserts ++ B.asserts.drop p.base.asserts.length := by simp [B, extendBase]
+    let r := p.tab.fork.internAll (B.asserts.drop p.base.asserts.length)
+    have hle : p.tab.Le r.1.1 := (TermTable.le_fork _).trans r.2.1
+    ⟨B, by rw [List.replicate_succ']; exact extendBase_ok p.eq rfl, r.1.1, p.ids ++ r.1.2,
+      by
+        simp only [List.mem_append]
+        rintro x (hx | hx)
+        · exact hle.lt (p.lt x hx)
+        · exact r.2.2.1 x hx,
+      by
+        have h1 : p.ids.map (r.1.1.unfold ·.id) = p.base.asserts.map fun a => ⟨.bool, a.strip⟩ :=
+          (List.map_congr_left fun x hx => TermTable.unfold_le hle (p.lt x hx)).trans p.trees
+        rw [List.map_append, h1, r.2.2.2, ← List.map_append, ← hB]⟩
+
+/-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
+def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script :=
+  { datatypes := Bd.base.datatypes, vars := Bd.base.vars, shows := List.range Bd.base.tys.length, tab := Bj.tab,
+    asserts := Bj.ids }
+
+theorem DepthBase.cubeScript_hasTrees {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) :
+    (Bj.cubeScript s Bd).HasTrees (cubePrefix Bj.base Bd.base).contextScript :=
+  ⟨rfl, rfl, rfl, rfl, Bj.lt, by
+    simpa [DepthBase.cubeScript, TypedScript.contextScript, TypedScript.tree, cubePrefix] using Bj.trees⟩
+
+/-- A cube's question, sent after its prefix in the shorter base's table, is the text of `cubeAsk`. -/
+theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
+    (q : Term .bool) :
+    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk [q]).text () = (cubeAsk Bj.base Bd.base q).script.text header :=
+  Script.exact_text (Bj.cubeScript_hasTrees s Bd) header lits [q]
+
+/-- A cube's abstract question, sent after its prefix, is the text of `cubeAsk`'s abstract variant. -/
+theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
+    {q : Term .bool} {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
+    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk [q] = some (a, k)) :
+    ∃ v, (cubeAsk Bj.base Bd.base q).tree.absWith lits = some v ∧ k.text () = v.script.text header :=
+  Script.abs_text (Bj.cubeScript_hasTrees s Bd) h
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
   { b with prefixes := Vector.ofFn fun j => Thunk.mk fun _ =>
-      (cubePrefix (shorter j).base b.base).contextScript.sentPrefix solver.header b.base.tree.lits }
+      ((shorter j).toDepthBase.cubeScript s b).sentPrefix solver.header b.base.tree.lits }
 
 include solver in
 theorem DepthRun.nonempty (d : Nat) : Nonempty (DepthRun s d) :=
-  ⟨DepthBase.run solver s (depthBase s d) fun j => Classical.choice (DepthRun.nonempty j)⟩
+  ⟨DepthBase.run solver s (depthBase s d fun j => Classical.choice (DepthRun.nonempty j))
+    fun j => Classical.choice (DepthRun.nonempty j)⟩
 
 /-- A cell per depth below `n`, none claimed. -/
 def newDepths : (n : Nat) → n ≤ s.b.maxSteps + 1 → BaseIO (Depths s n)
@@ -65,7 +109,7 @@ def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxSteps + 1
     let shorter ← depthsUpTo builders hn ds m (by omega)
     let cell := ds ⟨m, by omega⟩
     let r ← if ← cell.claimed.modifyGet fun c => (!c, true) then do
-        let r := DepthBase.run solver s (← withPermit builders fun _ => depthBase s m) shorter
+        let r := DepthBase.run solver s (← withPermit builders fun _ => depthBase s m shorter) shorter
         cell.run.resolve r
         pure r
       else IO.wait cell.run.result!
@@ -171,7 +215,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       have henc := hcube rj.base ps
       match h : cube rj.base ps.1 with
       | none => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
-      | some C => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)
+      | some C => C.goal.map fun q => (ps, C.steps, q)
     let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.lf s.senv.nT) × Term .bool) :
         IO (Except (Except String (SearchEnd s cube dead α))
           ((ps : Cube s.v) × CubeAnswer α (ps.1.length < d))) := do
