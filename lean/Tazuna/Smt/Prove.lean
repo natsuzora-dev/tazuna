@@ -646,7 +646,9 @@ structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
-  /-- Built where one of the step's questions is first sent or read. -/
+  /-- Built where one of the step's questions is first sent or read. Its closure holds only the step's trees, and the
+questions' closures hold only it: a closure the pool or a forced thunk marks thread-shared marks all it reaches, and
+reaching the service's IR would make every later walk of the IR count references atomically. -/
   kind : Thunk KindTable
 
 /-- The targets a step's questions are about, in their order. -/
@@ -668,8 +670,8 @@ def kindTrees (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) (t : Enc
 
 def stepAsk (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) : StepAsk L v lf inp.stepKind :=
   let t := encodeStep L P v senv (SymState.vars (L := L) 0) inp
-  ⟨t, senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs,
-    Thunk.mk fun _ => (kindTrees L P v senv coded inp t).build⟩
+  let k := kindTrees L P v senv coded inp t
+  ⟨t, senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs, Thunk.mk fun _ => k.build⟩
 
 end
 
@@ -685,12 +687,13 @@ noncomputable def boundT : Term .bool := a.kind.get.tab.tree a.kind.get.bound
 
 /-- The question whether the step's side conditions fail, or its invariants hold and its condition does not. -/
 def bound : TypedScript :=
+  let k := a.kind
   ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ =>
-    ⟨a.kind.get.tab, a.kind.get.context, [a.kind.get.bound], fun x hx => by
+    ⟨k.get.tab, k.get.context, [k.get.bound], fun x hx => by
       simp only [List.mem_append, List.mem_singleton] at hx
       rcases hx with hx | rfl
-      · exact a.kind.get.valid_context hx
-      · exact a.kind.get.valid_bound⟩⟩
+      · exact k.get.valid_context hx
+      · exact k.get.valid_bound⟩⟩
 
 /-- What the step's questions about targets share: its context with its side conditions, its held invariants and its
 condition. -/
@@ -699,39 +702,48 @@ def targetsAsked (K : KindTable) : Asked :=
 
 /-- The question of `goal` after the step's targets' prefix. -/
 def ask (goal : Term .bool) : TypedScript :=
-  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ => (targetsAsked a.kind.get).add [] [goal]⟩
+  let k := a.kind
+  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ => (targetsAsked k.get).add [] [goal]⟩
 
 /-- The question of the `j`th target's goal after the step's targets' prefix. -/
 def target (j : Nat) : TypedScript :=
+  let k := a.kind
   ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ =>
-    ⟨a.kind.get.tab, a.kind.get.targetsContext, a.kind.get.goals[j]?.toList, fun x hx => by
+    ⟨k.get.tab, k.get.targetsContext, k.get.goals[j]?.toList, fun x hx => by
       simp only [List.mem_append, Option.mem_toList] at hx
       rcases hx with hx | hx
-      · exact a.kind.get.valid_targetsContext hx
-      · exact a.kind.get.valid_goal (List.mem_of_getElem? hx)⟩⟩
+      · exact k.get.valid_targetsContext hx
+      · exact k.get.valid_goal (List.mem_of_getElem? hx)⟩⟩
 
-/-- The script the step's questions about targets are asked after. -/
-def targetsScript : Script :=
-  { datatypes := a.datatypes, vars := a.vars, shows := List.range a.tys.length, tab := a.kind.get.tab,
-    asserts := (targetsAsked a.kind.get).context }
+/-- The script a step's questions about targets are asked after. -/
+def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
+    (vars : List SmtSort) : Script :=
+  { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab,
+    asserts := (targetsAsked K).context }
 
 /-- The goals of `n` questions, the first the bound's and the others the targets', each asked after the targets'
 prefix. -/
-def targetAsks (n : Nat) (i : Fin n) : List (Tm .bool) := match i.1 with
+def _root_.Tazuna.Smt.KindTable.targetAsks (K : KindTable) (n : Nat) (i : Fin n) : List (Tm .bool) := match i.1 with
   | 0 => []
-  | j + 1 => a.kind.get.goals[j]?.toList
+  | j + 1 => K.goals[j]?.toList
 
-theorem targetAsks_lt (n : Nat) (i : Fin n) : ∀ x ∈ a.targetAsks n i, x.id < a.targetsScript.tab.size := by
+theorem _root_.Tazuna.Smt.KindTable.targetAsks_lt (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
+    (vars : List SmtSort) (n : Nat) (i : Fin n) :
+    ∀ x ∈ K.targetAsks n i, x.id < (K.targetsScript datatypes tys vars).tab.size := by
   intro x hx
-  unfold targetAsks at hx
+  unfold KindTable.targetAsks at hx
   split at hx
   · cases hx
   · simp only [Option.mem_toList] at hx
-    exact (a.kind.get.valid_goal (List.mem_of_getElem? hx)).1
+    exact (K.valid_goal (List.mem_of_getElem? hx)).1
 
 /-- The prefix the step's questions about targets share, built where one of them is sent first. -/
 def sharedPrefix (header : List String) (n : Nat) : Thunk (SharedPrefix n) :=
-  Thunk.mk fun _ => a.targetsScript.sharedPrefix header n (a.targetAsks n) (a.targetAsks_lt n)
+  let k := a.kind
+  let d := a.datatypes
+  let ts := a.tys
+  let vs := a.vars
+  Thunk.mk fun _ => (k.get.targetsScript d ts vs).sharedPrefix header n (k.get.targetAsks n) (k.get.targetAsks_lt d ts vs n)
 
 theorem bound_trees : a.bound.context = a.context ∧ a.bound.asserts = [a.boundT] := ⟨rfl, rfl⟩
 
@@ -920,7 +932,9 @@ theorem questions_sent {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
       (((stepAsk L P v senv coded inp).sharedPrefix header qs.length).get.sentFor i).2.tab = qs[i].ask.asked.get.tab ∧
       (((stepAsk L P v senv coded inp).sharedPrefix header qs.length).get.sentFor i).2.ids =
         qs[i].ask.asked.get.asserts := by
-  have hs := Script.sentFor_eq _ header qs.length _ ((stepAsk L P v senv coded inp).targetAsks_lt qs.length) i
+  have hs := Script.sentFor_eq _ header qs.length _
+    ((stepAsk L P v senv coded inp).kind.get.targetAsks_lt (stepAsk L P v senv coded inp).datatypes
+      (stepAsk L P v senv coded inp).tys (stepAsk L P v senv coded inp).vars qs.length) i
   obtain ⟨i, hi⟩ := i
   cases i with
   | zero =>
