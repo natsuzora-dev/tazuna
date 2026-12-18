@@ -34,17 +34,17 @@ abbrev Depths {c : CheckedSpec T} (s : CheckedService c) (n : Nat) : Type := (j 
 section
 variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
 
-/-- The base of `d` steps: the base of one step fewer with a step added, its new assertions interned in a fork of
-that base's table. -/
+/-- The base of `d` steps: the base of one step fewer with a step added, its new assertions merged and interned in a
+fork of that base's table. -/
 def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
   | 0, _ =>
-    let r := TermTable.empty.internAll (unrollBase s.L c.P s.v s.senv []).asserts
+    let r := TermTable.empty.internAll (ShareCommon.shareCommon' (unrollBase s.L c.P s.v s.senv []).asserts)
     ⟨_, rfl, r.1.1, r.1.2, r.2.2.1, r.2.2.2⟩
   | d + 1, shorter =>
     let p := (shorter ⟨d, by omega⟩).toDepthBase
     let B := extendBase s.L c.P s.v s.senv p.base [none]
     have hB : B.asserts = p.base.asserts ++ B.asserts.drop p.base.asserts.length := by simp [B, extendBase]
-    let r := p.tab.fork.internAll (B.asserts.drop p.base.asserts.length)
+    let r := p.tab.fork.internAll (ShareCommon.shareCommon' (B.asserts.drop p.base.asserts.length))
     have hle : p.tab.Le r.1.1 := (TermTable.le_fork _).trans r.2.1
     ⟨B, by rw [List.replicate_succ']; exact extendBase_ok p.eq rfl, r.1.1, p.ids ++ r.1.2,
       by
@@ -55,7 +55,7 @@ def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
       by
         have h1 : p.ids.map (r.1.1.unfold ·.id) = p.base.asserts.map fun a => ⟨.bool, a.strip⟩ :=
           (List.map_congr_left fun x hx => TermTable.unfold_le hle (p.lt x hx)).trans p.trees
-        rw [List.map_append, h1, r.2.2.2, ← List.map_append, ← hB]⟩
+        rw [List.map_append, h1, r.2.2.2, ShareCommon.shareCommon', ← List.map_append, ← hB]⟩
 
 /-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
 def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script :=
@@ -67,22 +67,29 @@ theorem DepthBase.cubeScript_hasTrees {j d : Nat} (Bj : DepthBase s j) (Bd : Dep
   ⟨rfl, rfl, rfl, rfl, Bj.lt, by
     simpa [DepthBase.cubeScript, List.map_map, Function.comp_def, Term.strip_strip] using Bj.trees⟩
 
+/-- A cube's goal as goals after its prefix, merged first: the bridge's memo finds a repeated part by its pointer. -/
+def cubeGoals (t : TermTable) (q : Term .bool) : Goals t := .ofTrees t (ShareCommon.shareCommon' [q])
+
+theorem cubeGoals_trees (t : TermTable) (q : Term .bool) :
+    (cubeGoals t q).ids.map ((cubeGoals t q).tab.unfold ·.id) = [q].map fun a => ⟨.bool, a.strip⟩ :=
+  Goals.ofTrees_trees t [q]
+
 /-- A cube's question, sent after its prefix in the shorter base's table, is the text of `cubeAsk`. -/
 theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
     (q : Term .bool) :
-    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (.ofTrees _ [q])).text () =
+    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals _ q)).text () =
       (cubeAsk Bj.base Bd.base q).tree.script.text header :=
   (Script.exact_text (Bj.cubeScript_hasTrees s Bd q) header lits _ (gts := [q.strip])
-    ((Goals.ofTrees_trees _ [q]).trans (by simp [Term.strip_strip]))).trans (by
+    ((cubeGoals_trees _ q).trans (by simp [Term.strip_strip]))).trans (by
       simp [cubeAsk, TypedScript.ofTrees_tree])
 
 /-- A cube's abstract question, sent after its prefix, is the text of `cubeAsk`'s abstract variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
     {q : Term .bool} {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
-    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (.ofTrees _ [q]) = some (a, k)) :
+    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals _ q) = some (a, k)) :
     ∃ v, (cubeAsk Bj.base Bd.base q).tree.absWith lits = some v ∧ k.text () = v.script.text header := by
   have := Script.abs_text (Bj.cubeScript_hasTrees s Bd q) (goals := [q.strip])
-    ((Goals.ofTrees_trees _ [q]).trans (by simp [Term.strip_strip])) h
+    ((cubeGoals_trees _ q).trans (by simp [Term.strip_strip])) h
   simpa [cubeAsk, TypedScript.ofTrees_tree] using this
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
@@ -228,8 +235,8 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       let j := d - ps.1.length
       have := ps.length_pos
       let pre := rd.prefixes[j].get
-      let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre (.ofTrees _ [q]) else
-        match ← solver.askOrSplit pre (.ofTrees _ [q]) with
+      let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre (cubeGoals _ q) else
+        match ← solver.askOrSplit pre (cubeGoals _ q) with
         | some (a, _) => pure a
         | none => return .ok ⟨ps, .split (by omega)⟩
       let rejected (why : String) : CubeAnswer α (ps.1.length < d) := .open (.unreadModel s!"a solver model {why}")
