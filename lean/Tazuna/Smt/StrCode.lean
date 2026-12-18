@@ -145,8 +145,15 @@ end
 
 end Term
 
-def TreeScript.lits (s : TreeScript) : List String :=
-  ((s.asserts.foldl (fun st (t : Term .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
+/-- Where the literal walk over assertions stands: the `shared` terms it walked, by hash, and the literals it met. -/
+abbrev LitWalk := Std.HashSet UInt64 × Std.HashSet String
+
+def LitWalk.add (w : LitWalk) (ts : List (Term .bool)) : LitWalk := ts.foldl (fun st t => t.litsInto st) w
+
+/-- The literals met, sorted. -/
+def LitWalk.lits (w : LitWalk) : List String := (w.2.toArray.qsort (· < ·)).toList
+
+def TreeScript.lits (s : TreeScript) : List String := (LitWalk.add ({}, {}) s.asserts).lits
 
 /-- Whether the script reads a string: a literal, a variable, or a datatype a variable's sort reaches. A datatype
 nothing reaches, such as the type of an unused local, leaves the script as it is. -/

@@ -272,6 +272,12 @@ def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
       kind_eq := rfl,
       ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L c.P sv.v sv.senv inp a, (questionsOf_eq _ _ _ _ sv.coded inp).symm⟩ }
 
+theorem map_mapFinIdx_fst {α β : Type} (l : List α) (f : (i : Nat) → α → i < l.length → β) :
+    (l.mapFinIdx fun i x h => (x, f i x h)).map Prod.fst = l := by
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp
+
 theorem kindsOf_inputs (sv : CheckedService c) :
     (kindsOf c sv).map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v) :=
   map_mapIdx_attach _ _ _ fun _ _ => rfl
@@ -1156,36 +1162,43 @@ theorem QName.words_inj {a b : QName} (h : a.words = b.words) : a = b := by
   rcases a with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;>
     rcases b with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;> simp_all [QName.words]
 
-def askOne {α : Type} (inputs : List String) (name : QName) (script : TreeScript)
+def askOne {α : Type} (inputs : List String) (name : QName) (script : Prefixed)
     (read : Smt.Answer → Except String α) : Asks (Except String α) :=
   read <$> Asks.one [(directKey inputs name.words, Thunk.pure (some script))]
 
-/-- The service's questions, at its place, and what their answers make together. -/
-def readService (inputs : List String) {c : CheckedSpec T} (sv : CheckedService c)
+/-- The service's questions, at its place, and what their answers make together. Each step's questions about targets
+are sent after one prefix, its `StepAsk.targets` (`questions_sent`); every other question after its own. -/
+def readService (inputs header : List String) {c : CheckedSpec T} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
     Asks (Except String (ServiceRead sv sc.o)) :=
   let si := sv.place
   let o := sc.o
   let sa := sc.asked
   let chk := c.checked sv.v sv.mem
-  let cell (ka : KindAsked sv) (i : Nat) (q : Question sv.L sv.v sv.lf sv.senv.nT) :
+  let cell (ka : KindAsked sv) (targets : Prefixed) (i : Nat) (q : Question sv.L sv.v sv.lf sv.senv.nT) :
       Asks (Except String {p : (q' : Question sv.L sv.v sv.lf sv.senv.nT) × ka.Cell o q' // p.1 = id q}) :=
     if hk : ka.kept o q then
       if solverAsks q then
-        (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askOne inputs (.kind si ka.index i) q.tree
+        let sent : Prefixed := if q.target.isSome then targets else q.ask.prefixed header
+        (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askOne inputs (.kind si ka.index i) sent
           (stepAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree ka.step q)
       else pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
     else pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
   let kinds := Asks.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka =>
-    (fun e => e.map fun ⟨cs, h⟩ => ⟨{ toKindAsked := ka, cells := cs, aligned := by simpa using h }, rfl⟩) <$>
-      Asks.each (fun (p : (q' : Question sv.L sv.v sv.lf sv.senv.nT) × ka.Cell o q') => p.1) id
-        (cell ka) ka.qs.1.2) sa.kinds
+    let asks := ka.qs.1.2.map (·.ask.asserts)
+    let targets := SharedPrefix.later ka.ask.1.targets.contextScript asks header
+    let placed := ka.qs.1.2.mapFinIdx fun j q h => (q, (⟨targets, ⟨j, by simpa [asks] using h⟩⟩ : Prefixed))
+    (fun e => e.map fun ⟨cs, h⟩ =>
+        ⟨{ toKindAsked := ka, cells := cs, aligned := by simpa [placed, map_mapFinIdx_fst] using h }, rfl⟩) <$>
+      Asks.each (fun (p : (q' : Question sv.L sv.v sv.lf sv.senv.nT) × ka.Cell o q') => p.1) Prod.fst
+        (fun i ⟨q, sent⟩ => cell ka sent i q) placed) sa.kinds
   let deadlines := Asks.each (fun (rk : DeadlineKindsRead sv o) => rk.deadline) (fun (rk : DeadlineKinds sv) => rk.deadline) (fun j rk =>
     let asks := Asks.each (fun (rr : DeadlineRead sv o rk.deadline) => rr.inp) (fun (ra : DeadlineAsked rk.deadline) => ra.inp)
       (fun _ ra =>
       if hk : ra.kept o then
-        let b := askOne inputs (.deadline si j ra.index false) ra.qs.1.1.tree (questionAnswerOf fun _ => .ok (.model ()))
-        let t := askOne inputs (.deadline si j ra.index true) ra.qs.1.2.tree
+        let b := askOne inputs (.deadline si j ra.index false) (ra.qs.1.1.prefixed header)
+          (questionAnswerOf fun _ => .ok (.model ()))
+        let t := askOne inputs (.deadline si j ra.index true) (ra.qs.1.2.prefixed header)
           (deadlineAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree rk.deadline ra.step ra.inp)
         (fun b t => do pure ⟨{ toDeadlineAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
       else pure (.ok ⟨{ toDeadlineAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
@@ -1195,7 +1208,7 @@ def readService (inputs : List String) {c : CheckedSpec T} (sv : CheckedService 
     | .unasked g => pure (.ok ⟨⟨.unasked g, ()⟩, rfl⟩)
     | .asked sh =>
       let asks := sh.asks.zipIdx.filterMap fun (p, k) => p.shows.1.map fun q =>
-        (directKey inputs (QName.shows si b k).words, Thunk.mk fun _ => some q.tree)
+        (directKey inputs (QName.shows si b k).words, Thunk.mk fun _ => some (q.prefixed header))
       (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> (questionAnswerOf fun _ => .ok (.model ())) <$>
         Asks.one asks) sa.behaviors
   (fun ks rs bs => do
@@ -1233,7 +1246,7 @@ def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
   let mut asked : Asks (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (ServiceRead s.1 s.2.o))) := pure #[]
   for ⟨sv, sc⟩ in scopes do
-    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService inputs sv sc
+    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService inputs solver.header sv sc
   let some results ← asked.run solver opts.jobs | return none
   let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) × ServiceRead s.1 s.2.o) := #[]
   for ⟨scope, rd⟩ in results do

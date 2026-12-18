@@ -420,7 +420,9 @@ theorem stepAsk_goal {P : List (AnySite T)} (chk : Checked P v)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term .bool}
-    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).tree.asserts, ¬ Holds M c) : ¬ Holds M goal := by
+    (hun : ∃ c ∈ (a.ask goal).tree.asserts, ¬ Holds M c) : ¬ Holds M goal := by
+  replace hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).tree.asserts, ¬ Holds M c := by
+    simpa [StepAsk.ask, StepAsk.targets, StepAsk.script, TypedScript.tree] using hun
   intro hg
   obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'

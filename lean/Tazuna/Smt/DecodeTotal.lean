@@ -167,14 +167,13 @@ theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {code
   generalize ha : stepAsk L P v senv coded inp = a at hq
   cases hq
   obtain ⟨iwf, hiwf, hbase⟩ := (stepAsk_ok ha).context
-  have hcx : q.ask.context = [(stateContext lf coded).wf, iwf, (stateContext lf coded).below, (stateContext lf coded).names, a.t.out.case,
-      shapesT L senv.tys.data v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines
-        (SymState.vars (L := L) (v := v) 0).data] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) 0).data (SymState.vars (L := L) (v := v) 0).machines, inputT L inp] := by
+  have hsub : ∀ c ∈ a.base.context, c ∈ q.ask.context := by
     rcases List.mem_cons.1 hqm with rfl | hqm
-    · exact hbase
-    · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; exact hbase
-  rw [hcx] at hctx
+    · exact fun _ h => h
+    · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm
+      exact fun _ h => List.mem_append_left _ h
+  rw [hbase] at hsub
+  replace hctx := fun c hc => hctx c (hsub c hc)
   obtain ⟨s, hs⟩ := vars_decode 0 lf (stateContext_ok (lf := lf) coded).1 (hctx (stateContext lf coded).wf (by simp))
     (stateContext_ok (lf := lf) coded).2.1 (hctx (stateContext lf coded).below (by simp)) hst
   have hterms := stepInputs_terms hmem

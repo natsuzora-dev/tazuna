@@ -146,7 +146,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.cti_sound,
     ``Tazuna.Smt.deadline_cti,
     ``Tazuna.Smt.TypedScript.exact_text, ``Tazuna.Smt.TypedScript.abs_text, ``Tazuna.Smt.whole_exact_text,
-    ``Tazuna.Smt.whole_abs_text,
+    ``Tazuna.Smt.whole_abs_text, ``Tazuna.Smt.questions_sent,
     ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
     ``Tazuna.Cli.reach_trace,

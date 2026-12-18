@@ -39,6 +39,51 @@ def TreeScript.sentPrefix (s : TreeScript) (header lits : List String) : SentPre
   { exact := Thunk.mk fun _ => s.script.written header
     abs := Thunk.mk fun _ => s.absPrefix header lits }
 
+/-- A prefix that `n` questions share, kept to send them after it: its assertions and the questions' goals merged
+together (`ShareCommon.shareCommon'`), so the bridge's memos find a goal's parts in the prefix by pointer; the literal
+walk after the prefix; and the prefix as sent with its own literals. A question's literals are its whole script's, so
+a question whose goals add a literal gets an abstract variant of its own; its exact prefix is the shared one. -/
+structure SharedPrefix (n : Nat) where
+  pre : TreeScript
+  header : List String
+  walk : LitWalk
+  sent : SentPrefix
+  /-- Each question's goals, merged with the prefix, in the questions' order. -/
+  asks : Vector (List (Term .bool)) n
+
+def TreeScript.sharedPrefix (s : TreeScript) (header : List String) (asks : List (List (Term .bool))) :
+    SharedPrefix asks.length :=
+  let merged := ShareCommon.shareCommon' (s.asserts, asks)
+  let pre := { s with asserts := merged.1 }
+  let walk := LitWalk.add ({}, {}) pre.asserts
+  ⟨pre, header, walk, pre.sentPrefix header walk.lits, ⟨merged.2.toArray, by simp [merged, ShareCommon.shareCommon']⟩⟩
+
+/-- The prefix that question `i` is asked after, with its whole script's literals, and its goals. -/
+def SharedPrefix.sentFor {n : Nat} (p : SharedPrefix n) (i : Fin n) : SentPrefix × List (Term .bool) :=
+  let gs := p.asks[i]
+  let lits := (p.walk.add gs).lits
+  (if lits = p.walk.lits then p.sent else { p.sent with abs := Thunk.mk fun _ => p.pre.absPrefix p.header lits }, gs)
+
+/-- Sending question `i` after a shared prefix sends what its whole script's own prefix would. -/
+theorem TreeScript.sentFor_eq (s : TreeScript) (header : List String) (asks : List (List (Term .bool)))
+    (i : Fin asks.length) :
+    (s.sharedPrefix header asks).sentFor i =
+      (s.sentPrefix header ({ s with asserts := s.asserts ++ asks[i] } : TreeScript).lits, asks[i]) := by
+  have e : ({ s with asserts := s.asserts ++ asks[i] } : TreeScript).lits =
+      (LitWalk.add (LitWalk.add ({}, {}) s.asserts) asks[i]).lits := by
+    simp only [TreeScript.lits, LitWalk.add, List.foldl_append]
+  have hg : (s.sharedPrefix header asks).asks[i] = asks[i] := by
+    simp [TreeScript.sharedPrefix, ShareCommon.shareCommon']
+  unfold SharedPrefix.sentFor
+  dsimp only
+  rw [hg]
+  split
+  · rename_i h
+    simp only [TreeScript.sharedPrefix, ShareCommon.shareCommon'] at h ⊢
+    rw [e, h]
+  · simp only [TreeScript.sharedPrefix, ShareCommon.shareCommon', e]
+    rfl
+
 def SentPrefix.exactAsk (p : SentPrefix) (goals : List (Term .bool)) : Keyed := (p.exact.get.ask goals).keyed
 
 def SentPrefix.fixedAsk (p : SentPrefix) (goals fixes : List (Term .bool)) : Keyed :=

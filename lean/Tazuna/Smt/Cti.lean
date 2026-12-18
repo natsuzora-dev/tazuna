@@ -55,7 +55,7 @@ theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
   have ok := stepAsk_ok ha
   obtain ⟨_, -, hcx⟩ := ok.context
   have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
-    hM c (by simpa [TypedScript.tree, StepAsk.ask, StepAsk.script] using h)
+    hM c (by simpa [TypedScript.tree, StepAsk.ask, StepAsk.targets, StepAsk.script] using h)
   have hcaseH : Holds M a.t.out.case := hA a.t.out.case (by simp [hcx])
   have hside : Holds M a.side := hA a.side (by simp)
   have hcond : Holds M a.t.cond := hA a.t.cond (by simp)

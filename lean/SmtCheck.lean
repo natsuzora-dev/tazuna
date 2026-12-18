@@ -515,7 +515,7 @@ def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
     ("another spec", inputs "engine" "ir 2", unsat, false)]
   let mut ok := true
   for (what, ins, script, wantSat) in cases do
-    match ← solver.ask (directKey ins name) script with
+    match ← solver.ask (directKey ins name) (script.prefixed solver.header) with
     | .sat _ => if !wantSat then IO.println s!"smt-check: direct key, {what}: sat, want unsat"; ok := false
     | .unsat => if wantSat then IO.println s!"smt-check: direct key, {what}: unsat, want sat"; ok := false
     | a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false

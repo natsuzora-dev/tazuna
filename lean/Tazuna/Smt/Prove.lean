@@ -230,6 +230,10 @@ def TypedScript.script (q : TypedScript) : Script := q.tree.script
 
 def TypedScript.contextScript (q : TypedScript) : TreeScript := { q.tree with asserts := q.context }
 
+/-- The question sent after its context, built for it alone. -/
+def TypedScript.prefixed (q : TypedScript) (header : List String) : Prefixed :=
+  ⟨SharedPrefix.later q.contextScript [q.asserts] header, ⟨0, by simp⟩⟩
+
 structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   input : SymInput L v lf n
   target : Option FaultTarget
@@ -388,7 +392,15 @@ variable {L} in
 def StepAsk.bound {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
 
 variable {L} in
-def StepAsk.ask {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) (goal : Term .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
+/-- What the step's questions about targets share: its context with its side conditions, its held invariants and its
+condition, so their goals are asked after one prefix. -/
+def StepAsk.targets {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) : TypedScript :=
+  { a.base with context := a.base.context ++ [a.side, a.held, a.t.cond] }
+
+variable {L} in
+def StepAsk.ask {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k) (goal : Term .bool) :
+    TypedScript :=
+  { a.targets with asserts := [goal] }
 
 def questions (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     List FaultTarget × List (Question L v lf senv.nT) :=
@@ -428,7 +440,7 @@ theorem questions_goalFalse {coded : StateCoded L lf} {inp : SymInput L v lf sen
   rcases hq' with rfl | ⟨g, -, rfl⟩
   · cases hd
   · refine ⟨a.t.out.breaks inp.command? g, ?_, Term.not_holds_of_isFalse M hd⟩
-    simp only [Question.tree, TypedScript.tree, StepAsk.ask, List.mem_append, hx]
+    simp only [Question.tree, TypedScript.tree, StepAsk.ask, List.mem_append]
     exact .inr (by simp)
 
 theorem questions_dts {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
@@ -453,6 +465,32 @@ theorem questions_vars {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
   rcases hq' with rfl | ⟨g, -, rfl⟩
   · exact (stepAsk_ok ha).vars
   · exact (stepAsk_ok ha).vars
+
+/-- Each question about a target is the step's `targets` with its goal, so its goal is asked after their prefix. -/
+theorem questions_targets {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
+    ∀ q ∈ qs, q.target.isSome = true →
+      q.ask.contextScript = (stepAsk L P v senv coded inp).targets.contextScript := by
+  simp only [questions] at hq
+  generalize stepAsk L P v senv coded inp = a at hq ⊢
+  cases hq
+  intro q hq' ht
+  simp only [List.mem_cons, List.mem_map] at hq'
+  rcases hq' with rfl | ⟨g, -, rfl⟩
+  · cases ht
+  · rfl
+
+/-- A question about a target, sent after its step's `targets` prefix at its place among the step's questions, is
+sent as the prefix of its own context would send it, with its whole script's literals: `TypedScript.exact_text` and
+`TypedScript.abs_text` give its texts. -/
+theorem questions_sent {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
+    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) (header : List String)
+    (i : Fin (qs.map (·.ask.asserts)).length) (ht : (qs[i]'(by simpa using i.2)).target.isSome = true) :
+    ((stepAsk L P v senv coded inp).targets.contextScript.sharedPrefix header (qs.map (·.ask.asserts))).sentFor i =
+      ((qs[i]'(by simpa using i.2)).ask.contextScript.sentPrefix header (qs[i]'(by simpa using i.2)).ask.tree.lits,
+        (qs[i]'(by simpa using i.2)).ask.asserts) := by
+  rw [TreeScript.sentFor_eq, ← questions_targets L P v senv hq _ (List.getElem_mem _) ht]
+  simp [TypedScript.contextScript, TypedScript.tree]
 
 theorem questions_tys {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys := by
