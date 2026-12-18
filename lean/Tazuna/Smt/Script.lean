@@ -133,8 +133,7 @@ def TreeScript.script (s : TreeScript) : Script :=
   { datatypes := s.datatypes, vars := s.vars, abstract := s.abstract, shows := s.shows, tab := r.1.1, asserts := r.1.2 }
 
 /-- The tree script with equal subterms merged, so its goals point into its context. Part of the bridge until the
-encoder builds into the table (G1.10): the abstract variant still codes trees (until G1.8), and its cache and the
-interning memo find a subterm by its pointer. -/
+encoder builds into the table (G1.10): the interning memo finds a subterm by its pointer. -/
 def TreeScript.shared (s : TreeScript) : TreeScript := { s with asserts := ShareCommon.shareCommon' s.asserts }
 
 def defineLines (dts : List Datatype) : DatatypeNames → Nat → List (SmtSort × STerm) → List String × DatatypeNames

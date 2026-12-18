@@ -48,145 +48,6 @@ theorem denote_sel (M : SolverModel) {s : SmtSort} (e k j : Nat) (a : Term (.dt 
     (Term.sel (s := s) e k j a).denote M = M.sel e k j (a.denote M) := by
   simp only [Term.denote]
 
-abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
-  SharedMap.Ok (fun t r => ∀ x, r.2 = some x → (t.2.scode dts vars lit r.1).map (⟨t.1, ·⟩) = some x) c
-
-section
-variable {dts : List Datatype} {vars : List SmtSort} {lit : String → Option Nat}
-
-mutual
-theorem Term.scodeC_ok {pars : List SmtSort} {s : SmtSort} : (t : Term s) → (c : SCodeCache) → c.Ok dts vars lit →
-    (∀ x, (t.scodeC dts vars lit pars c).1 = some x → t.scode dts vars lit pars = some x) ∧
-      (t.scodeC dts vars lit pars c).2.Ok dts vars lit
-  | @Term.shared s h t, c, hc => by
-    unfold Term.scodeC
-    split
-    · rename_i r hf
-      refine ⟨fun x hx => ?_, hc⟩
-      rcases hfc : SharedMap.find? c h (Term.shared h t) with _ | ⟨ps, r'⟩
-      · rw [hfc] at hf; cases hf
-      rw [hfc] at hf
-      simp only [Option.bind_some] at hf
-      by_cases hps : (ps == pars) = true
-      · simp only [hps, ite_true] at hf
-        cases hf
-        have hps : ps = pars := by simpa using hps
-        subst hps
-        have hr := SharedMap.find?_ok hc hfc
-        cases r with
-        | none => cases hx
-        | some y =>
-          obtain ⟨s', y⟩ := y
-          simp only [Option.bind_some] at hx
-          split at hx
-          · rename_i e
-            subst e
-            cases hx
-            obtain ⟨z, hz, e⟩ := Option.map_eq_some_iff.1 (hr _ rfl)
-            obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e
-            exact hz
-          · cases hx
-      · simp only [hps] at hf; cases hf
-    · have ih := Term.scodeC_ok (pars := pars) t c hc
-      refine ⟨fun x hx => ?_, SharedMap.add_ok ih.2 h fun x hx => ?_⟩
-      · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
-        simp [Term.scode, ih.1 y hy]
-      · simp only [Option.map_map, Option.map_eq_some_iff, Function.comp_def] at hx
-        obtain ⟨y, hy, rfl⟩ := hx
-        simp [Term.scode, ih.1 y hy]
-  | .param _, c, hc => by
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, hc⟩
-    simpa [Term.scode] using hx
-  | .call b args, c, hc => by
-    have ha := Term.scodesC_ok (pars := pars) args c hc
-    have hb := Term.scodeC_ok (pars := args.map (·.1)) b _ ha.2
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, hb.2⟩
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨y, hy, ys, hys, rfl⟩ := hx
-    simp [Term.scode, ha.1 ys hys, hb.1 y hy]
-  | .var n, c, hc => by
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, hc⟩
-    simpa [Term.scode] using hx
-  | .int _, c, hc | .bool _, c, hc => ⟨fun x hx => (by cases hx; rfl), hc⟩
-  | .str _, c, hc => by
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, hc⟩
-    simpa [Term.scode] using hx
-  | .app .., c, hc => ⟨fun x hx => (by cases hx), hc⟩
-  | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc => by
-    have ih := Term.scodeC_ok (pars := pars) a c hc
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, ih.2⟩
-    obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
-    simp [Term.scode, ih.1 y hy]
-  | @Term.sel s e k j a, c, hc => by
-    have ih := Term.scodeC_ok (pars := pars) a c hc
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, ih.2⟩
-    obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.1 hx
-    simp only [Term.scode, ih.1 y hy, Option.bind_some]
-    exact hx
-  | .and a b, c, hc | .or a b, c, hc | .lt a b, c, hc | .le a b, c, hc | .add a b, c, hc | .sub a b, c, hc
-  | .mul a b, c, hc | .div a b, c, hc | .mod a b, c, hc | .cat a b, c, hc | .slt a b, c, hc | .eq a b, c, hc => by
-    have ha := Term.scodeC_ok (pars := pars) a c hc
-    have hb := Term.scodeC_ok (pars := pars) b _ ha.2
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, hb.2⟩
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
-    obtain ⟨y, hy, z, hz, rfl⟩ := hx
-    simp [Term.scode, ha.1 y hy, hb.1 z hz]
-  | .ite x a b, c, hc => by
-    have hx := Term.scodeC_ok (pars := pars) x c hc
-    have ha := Term.scodeC_ok (pars := pars) a _ hx.2
-    have hb := Term.scodeC_ok (pars := pars) b _ ha.2
-    simp only [Term.scodeC]
-    refine ⟨fun r hr => ?_, hb.2⟩
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hr
-    obtain ⟨y, hy, z, hz, w, hw, rfl⟩ := hr
-    simp [Term.scode, hx.1 y hy, ha.1 z hz, hb.1 w hw]
-  | .ctor e k args, c, hc => by
-    have ih := Term.scodesC_ok (pars := pars) args c hc
-    simp only [Term.scodeC]
-    refine ⟨fun x hx => ?_, ih.2⟩
-    obtain ⟨ys, hy, hx⟩ := Option.bind_eq_some_iff.1 hx
-    simp only [Term.scode, ih.1 ys hy, Option.bind_some]
-    exact hx
-theorem Term.scodesC_ok {pars : List SmtSort} : (ts : List (Σ s, Term s)) → (c : SCodeCache) → c.Ok dts vars lit →
-    (∀ ys, (Term.scodesC dts vars lit pars ts c).1 = some ys → Term.scodes dts vars lit pars ts = some ys) ∧
-      (Term.scodesC dts vars lit pars ts c).2.Ok dts vars lit
-  | [], c, hc => ⟨fun ys h => by cases h; rfl, hc⟩
-  | ⟨s, t⟩ :: ts, c, hc => by
-    have ht := Term.scodeC_ok (pars := pars) t c hc
-    have hs := Term.scodesC_ok (pars := pars) ts _ ht.2
-    simp only [Term.scodesC]
-    refine ⟨fun ys hy => ?_, hs.2⟩
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hy
-    obtain ⟨y, hy1, zs, hz, rfl⟩ := hy
-    simp [Term.scodes, ht.1 y hy1, hs.1 zs hz]
-end
-
-theorem Term.scodeAsserts_ok : (ts : List (Term .bool)) → (c : SCodeCache) → c.Ok dts vars lit →
-    (∀ ys, (Term.scodeAsserts dts vars lit ts c).1 = some ys → ∀ y ∈ ys, ∃ t ∈ ts, t.scode dts vars lit [] = some y) ∧
-      (Term.scodeAsserts dts vars lit ts c).2.Ok dts vars lit
-  | [], c, hc => ⟨fun ys h => by cases h; simp, hc⟩
-  | t :: ts, c, hc => by
-    have ht := Term.scodeC_ok (pars := []) t c hc
-    have hs := Term.scodeAsserts_ok ts _ ht.2
-    simp only [Term.scodeAsserts]
-    refine ⟨fun ys hy => ?_, hs.2⟩
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hy
-    obtain ⟨y, hy1, zs, hz, rfl⟩ := hy
-    intro x hx
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact ⟨t, List.mem_cons_self .., ht.1 _ hy1⟩
-    · obtain ⟨u, hu, e⟩ := hs.1 zs hz x hx
-      exact ⟨u, List.mem_cons_of_mem _ hu, e⟩
-
-end
-
 theorem codeOf_empty {S : List String} (h : "" ∈ S) : codeOf S "" = 0 := by
   simp [codeOf, h, rank_empty]
 
@@ -663,16 +524,17 @@ theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h 
   refine ⟨Nat.le_add_right _ _, ?_⟩
   rw [Nat.add_sub_cancel_left, List.getElem?_eq_getElem hl, hx]
 
-theorem TreeScript.absWith_some {lits : List String} {s s' : TreeScript} (h : s.absWith lits = some s') :
-    ∃ ps, (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
-      s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), true,
-        ps ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
-  unfold TreeScript.absWith at h
-  rcases hp : s.absParts lits with _ | ⟨ps, cache⟩
-  · simp [hp] at h
-  simp only [hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
-  obtain ⟨-, -, he⟩ := TreeScript.absParts_some hp
-  exact ⟨ps, by rw [he], h.symm⟩
+theorem mapM_some_mem {α β : Type} {f : α → Option β} : {l : List α} → {ys : List β} → l.mapM f = some ys →
+    ∀ y ∈ ys, ∃ x ∈ l, f x = some y
+  | [], ys, h => by cases h; simp
+  | x :: l, ys, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨y, hy, zs, hz, rfl⟩ := h
+    intro w hw
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact ⟨x, List.mem_cons_self, hy⟩
+    · obtain ⟨u, hu, e⟩ := mapM_some_mem hz w hw
+      exact ⟨u, List.mem_cons_of_mem _ hu, e⟩
 
 def litAtOf (lits : List String) (base n : Nat) : Option String := if base ≤ n then lits[n - base]? else none
 
@@ -682,8 +544,9 @@ theorem abs_model {lits : List String} {s s' : TreeScript} (h : s.absWith lits =
       (∀ n σ, s.vars[n]? = some σ → M'.vars n = scodeV s.datatypes c σ (M.vars n)) ∧
       (∀ n, s.vars.length ≤ n → ∃ i, M'.vars n = .int i) ∧
       WellSorted s'.datatypes s'.vars M' ∧ ∀ a ∈ s'.asserts, (a.denote M').toBool = true := by
-  obtain ⟨ps, hps, rfl⟩ := TreeScript.absWith_some h
-  have hps := (Term.scodeAsserts_ok s.asserts {} SharedMap.ok_empty).1 ps hps
+  obtain ⟨-, -, ps, hps, rfl⟩ := TreeScript.absWith_eq h
+  have hps : ∀ y ∈ ps, ∃ t ∈ s.asserts, t.scode s.datatypes s.vars (litVar lits s.vars.length) [] = some y :=
+    fun y hy => mapM_some_mem hps y hy
   let base := s.vars.length
   let S := "" :: lits ++ s.asserts.flatMap (·.sltStrs M)
   let litAt := litAtOf lits base

@@ -67,7 +67,8 @@ theorem TypedScript.exact_text (q : TypedScript) (header lits : List String) :
     ((q.contextScript.sentPrefix header lits).exactAsk q.asserts).text () = q.script.text header :=
   Tazuna.Smt.exact_text _ header lits q.asserts
 
-theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : AbstractPrefix} {k : Keyed}
+theorem TypedScript.abs_text {q : TypedScript} {header lits : List String}
+    {a : AbstractPrefix (q.contextScript.sentPrefix header lits).exact.get} {k : Keyed}
     (h : (q.contextScript.sentPrefix header lits).absAsk q.asserts = some (a, k)) :
     ∃ s, q.tree.absWith lits = some s ∧ k.text () = s.script.text header :=
   Tazuna.Smt.abs_text h
