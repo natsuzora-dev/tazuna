@@ -176,15 +176,15 @@ def orK (a b : Term .bool) : Term .bool :=
 
 def isK (d k : Nat) (a : Term (.dt d)) : Term .bool :=
   match a with
-  | .ctor _ k' _ => .bool (k' == k)
+  | .ctor _ k' _ | .shared _ (.ctor _ k' _) => .bool (k' == k)
   | a => .is d k a
 
 def selF {s : SmtSort} (d k j : Nat) (a : Term (.dt d)) : Term s :=
   match a with
-  | .ctor _ k' fs =>
+  | .ctor _ k' fs | .shared _ (.ctor _ k' fs) =>
     match k' == k, fieldAt? fs j with
     | true, some x => x
-    | _, _ => .sel d k j (.ctor d k' fs)
+    | _, _ => .sel d k j a
   | a => .sel d k j a
 
 def iteG (c a b : Term .bool) : Term .bool :=
@@ -389,12 +389,13 @@ theorem sel_ctor_field {s : SmtSort} {d k j : Nat} (fs : List (Σ s, Term s)) {x
     (selF (s := s) d k j a).denote M = (Term.sel (s := s) d k j a).denote M := by
   unfold selF
   split
-  · split
-    · rename_i x hk hx
-      obtain rfl : _ = k := by simpa using hk
-      exact (sel_ctor_field _ hx).symm
-    · rfl
-  · rfl
+  all_goals first
+    | rfl
+    | split
+      · rename_i x hk hx
+        obtain rfl : _ = k := by simpa using hk
+        simpa only [Term.denote] using (sel_ctor_field (M := M) (d := d) _ hx).symm
+      · rfl
 
 theorem selK_denote {s : SmtSort} (d k j : Nat) : (t : Term (.dt d)) →
     (selK (s := s) d k j t).denote M = (Term.sel (s := s) d k j t).denote M
