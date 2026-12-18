@@ -1,4 +1,5 @@
 import Tazuna.Smt.Share
+import Tazuna.Smt.Intern
 import Tazuna.Smt.Syntax
 import Tazuna.Sha256
 
@@ -102,43 +103,70 @@ def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat)
   (List.range' k (nm.back.size - k)).filterMap fun l => nm.back[l]?.bind fun g =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
-structure Script where
+/-- A script whose assertions are trees, as the encoder still builds them; `TreeScript.script` interns them. -/
+structure TreeScript where
   datatypes : List Datatype := []
   vars : List SmtSort := []
   abstract : Bool := false
   asserts : List (Term .bool) := []
   shows : List Nat := []
 
-def defineLines (dts : List Datatype) : DatatypeNames → Nat → List ((Σ s, Term s) × STerm) → List String × DatatypeNames
+/-- A script: its datatypes and variables, whether it is an abstract variant, the variables a sat answer shows, and
+its assertions, nodes of its table. -/
+structure Script where
+  datatypes : List Datatype := []
+  vars : List SmtSort := []
+  abstract : Bool := false
+  shows : List Nat := []
+  tab : TermTable := .empty
+  asserts : List (Tm .bool) := []
+
+/-- The tree at a handle, at the handle's sort. -/
+noncomputable def TermTable.tree (t : TermTable) {s : SmtSort} (x : Tm s) : Term s := Op.asSort s (t.unfold x.id)
+
+/-- What the script asserts: the trees at its assertions. -/
+noncomputable def Script.meaning (s : Script) : List (Term .bool) := s.asserts.map s.tab.tree
+
+/-- The script of a tree script: its assertions interned in a table of their own. -/
+def TreeScript.script (s : TreeScript) : Script :=
+  let r := TermTable.empty.internAll s.asserts
+  { datatypes := s.datatypes, vars := s.vars, abstract := s.abstract, shows := s.shows, tab := r.1.1, asserts := r.1.2 }
+
+/-- The tree script with equal subterms merged, so its goals point into its context. Part of the bridge until the
+encoder builds into the table (G1.10): the abstract variant still codes trees (until G1.8), and its cache and the
+interning memo find a subterm by its pointer. -/
+def TreeScript.shared (s : TreeScript) : TreeScript := { s with asserts := ShareCommon.shareCommon' s.asserts }
+
+def defineLines (dts : List Datatype) : DatatypeNames → Nat → List (SmtSort × STerm) → List String × DatatypeNames
   | nm, _, [] => ([], nm)
-  | nm, i, ((⟨srt, _⟩, b)) :: ds =>
+  | nm, i, (srt, b) :: ds =>
     let nm' := (nm.reachSort dts srt).reach dts b
     let line := (SExp.list [.sym "define-fun", .sym (Name.def_ i).text, .list [], (srt.rename nm'.name).sexp,
       (b.rename nm'.name).toSExp]).print
     let (rest, nm'') := defineLines dts nm' (i + 1) ds
     (nm'.linesFrom dts nm.back.size ++ line :: rest, nm'')
 
-/-- The datatypes the function's text reads: its parameters', its result's, and those its `let`s and body reach. -/
-def FunEntry.reach (dts : List Datatype) (nm : DatatypeNames) (e : FunEntry) : DatatypeNames :=
-  let nm := (e.params.foldl (DatatypeNames.reachSort dts) nm).reachSort dts e.body.1
-  (e.locals.foldl (fun nm (_, b) => nm.reach dts b) nm).reach dts e.text
+/-- The datatypes the function's text reads: its parameters', its result's, and those its `let`s and text reach. -/
+def FunText.reach (dts : List Datatype) (nm : DatatypeNames) (f : FunText) : DatatypeNames :=
+  let nm := (f.params.foldl (DatatypeNames.reachSort dts) nm).reachSort dts f.sort
+  (f.lets.foldl (fun nm b => nm.reach dts b) nm).reach dts f.text
 
-/-- `(define-fun f<k> ((p0 S0) ...) R (let ((l0 b0)) (let ((l1 b1)) ... body)))`: the function's shared terms bound
-in order, each reading only those before it. -/
-def FunEntry.sexp (nm : DatatypeNames) (k : Nat) (e : FunEntry) : SExp :=
-  let body := e.lets.zipIdx.foldr (fun (b, i) acc =>
+/-- `(define-fun f<k> ((p0 S0) ...) R (let ((l0 b0)) (let ((l1 b1)) ... text)))`: the function's `let`s bound in
+order, each reading only those before it. -/
+def FunText.sexp (nm : DatatypeNames) (k : Nat) (f : FunText) : SExp :=
+  let body := f.lets.toList.zipIdx.foldr (fun (b, i) acc =>
     .list [.sym "let", .list [.list [.sym (Name.local_ i).text, (b.rename nm.name).toSExp]], acc])
-    (e.text.localize.rename nm.name).toSExp
+    (f.text.rename nm.name).toSExp
   .list [.sym "define-fun", .sym (Name.fun_ k).text,
-    .list (e.params.zipIdx.map fun (srt, i) => .list [.sym (Name.param i).text, (srt.rename nm.name).sexp]),
-    (e.body.1.rename nm.name).sexp, body]
+    .list (f.params.zipIdx.map fun (srt, i) => .list [.sym (Name.param i).text, (srt.rename nm.name).sexp]),
+    (f.sort.rename nm.name).sexp, body]
 
-def funLines (dts : List Datatype) : DatatypeNames → Nat → List FunEntry → List String × DatatypeNames
+def funLines (dts : List Datatype) : DatatypeNames → Nat → List FunText → List String × DatatypeNames
   | nm, _, [] => ([], nm)
-  | nm, k, e :: es =>
-    let nm' := e.reach dts nm
-    let (rest, nm'') := funLines dts nm' (k + 1) es
-    (nm'.linesFrom dts nm.back.size ++ (e.sexp nm' k).print :: rest, nm'')
+  | nm, k, f :: fs =>
+    let nm' := f.reach dts nm
+    let (rest, nm'') := funLines dts nm' (k + 1) fs
+    (nm'.linesFrom dts nm.back.size ++ (f.sexp nm' k).print :: rest, nm'')
 
 structure TextParts where
   head : String
@@ -154,7 +182,7 @@ def frame (parts : List String) : String := String.join (parts.map fun p => s!"{
 structure ScriptPrefix where
   script : Script
   names : DatatypeNames
-  defs : Defs
+  printed : Printed script.tab
   parts : TextParts
   digest : String
 
@@ -170,26 +198,38 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
       body := ""
       tail := linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
         [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
-  ⟨{ s with asserts := [] }, nm, {}, parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
+  ⟨{ s with asserts := [] }, nm, .empty s.tab, parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
-def ScriptPrefix.add (p : ScriptPrefix) (goal : Term .bool) : ScriptPrefix :=
-  let (g, D) := goal.extract p.defs
-  let n := p.defs.entries.size
-  let dts := p.script.datatypes
-  let (flines, nm) := funLines dts p.names p.defs.funs.size (D.funs.toList.drop p.defs.funs.size)
-  let (lines, nm) := defineLines dts nm n (D.entries.toList.drop n)
-  let nm' := nm.reach dts g
-  let defs := linesText (flines ++ lines ++ nm'.linesFrom dts nm.back.size)
-  let asserts := s!"(assert {(g.rename nm'.name).print})\n"
-  ⟨{ p.script with asserts := p.script.asserts ++ [goal] }, nm', D,
-    ⟨p.parts.head ++ defs, p.parts.body ++ asserts, p.parts.tail⟩, Sha256.hex (frame [p.digest, defs, asserts]).toUTF8⟩
+/-- The prefix with assertion `goal` added: the definitions and functions its text adds, then the assertion. -/
+def ScriptPrefix.add : ScriptPrefix → Tm .bool → ScriptPrefix
+  | ⟨script, names, printed, parts, digest⟩, goal =>
+    let nf := printed.funs.texts.size
+    let nd := printed.scope.defs.size
+    let (g, P) := printed.addRoot goal.id
+    let dts := script.datatypes
+    let (flines, nm) := funLines dts names nf (P.funs.texts.extract nf P.funs.texts.size).toList
+    let (lines, nm) := defineLines dts nm nd (P.scope.defs.extract nd P.scope.defs.size).toList
+    let nm' := nm.reach dts g
+    let defs := linesText (flines ++ lines ++ nm'.linesFrom dts nm.back.size)
+    let asserts := s!"(assert {(g.rename nm'.name).print})\n"
+    ⟨{ script with asserts := script.asserts ++ [goal] }, nm', P,
+      ⟨parts.head ++ defs, parts.body ++ asserts, parts.tail⟩, Sha256.hex (frame [digest, defs, asserts]).toUTF8⟩
 
-def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (Term .bool)) : ScriptPrefix := goals.foldl ScriptPrefix.add p
+def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (Tm .bool)) : ScriptPrefix := goals.foldl ScriptPrefix.add p
 
-def Script.written (s : Script) (header : List String) : ScriptPrefix :=
-  (s.start header).extend (ShareCommon.shareCommon' s.asserts)
+/-- The prefix over a table that keeps every node of its own, so assertions built in it can be added. -/
+def ScriptPrefix.rebase : (p : ScriptPrefix) → (t : TermTable) → p.script.tab.Le t → ScriptPrefix
+  | ⟨script, names, printed, parts, digest⟩, t, h => ⟨{ script with tab := t }, names, printed.rebase h, parts, digest⟩
+
+def Script.written (s : Script) (header : List String) : ScriptPrefix := (s.start header).extend s.asserts
 
 def Script.text (s : Script) (header : List String) : String := (s.written header).parts.text
+
+/-- The texts of the script's assertions and the printer's state after them. -/
+def Script.roots (s : Script) : List STerm × Printed s.tab := (Printed.empty s.tab).addRoots (s.asserts.map (·.id))
+
+/-- What the script's text defines (`Script.written_plan`). -/
+def Script.plan (s : Script) : Plan := s.roots.2.plan
 
 /-- Why the solver said unknown, read from its `:reason-unknown` text, whose wording differs between z3 builds: the
 script's resource limit ran out (`resourceLimit`, z3's `max. resource limit exceeded` or its general `canceled`, as

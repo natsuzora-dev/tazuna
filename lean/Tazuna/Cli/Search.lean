@@ -40,7 +40,7 @@ def depthBase (d : Nat) : DepthBase s d :=
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
   { b with prefixes := Vector.ofFn fun j => Thunk.mk fun _ =>
-      (cubePrefix (shorter j).base b.base).contextScript.sentPrefix solver.header b.base.script.lits }
+      (cubePrefix (shorter j).base b.base).contextScript.sentPrefix solver.header b.base.tree.lits }
 
 include solver in
 theorem DepthRun.nonempty (d : Nat) : Nonempty (DepthRun s d) :=
@@ -244,7 +244,7 @@ def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : Layo
     IO (Except String (List Bool)) := do
   let ts ← xs.zipIdx.mapM fun (e, k) => IO.asTask (prio := .dedicated) do
     allUnsat solver inputs
-      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)).script)]
+      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)).tree)]
   return (← waitAll ts).mapM id
 
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
@@ -327,7 +327,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
                 if a || goal.isFalse then return none
                 some <$> IO.asTask (prio := .dedicated) do
                   allUnsat solver inputs
-                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal).script)]
+                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal).tree)]
               let mut brk : Array Bool := #[]
               for t in ts do
                 match t with

@@ -48,14 +48,14 @@ theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {s : State v} (hS : (
 
 theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a) {goal : Term .bool}
-    (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
+    (hM : ∀ c ∈ (a.ask goal).tree.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L lf s x (step v s x) := by
   have ok := stepAsk_ok ha
   obtain ⟨_, -, hcx⟩ := ok.context
   have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
-    hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
+    hM c (by simpa [TypedScript.tree, StepAsk.ask, StepAsk.script] using h)
   have hcaseH : Holds M a.t.out.case := hA a.t.out.case (by simp [hcx])
   have hside : Holds M a.side := hA a.side (by simp)
   have hcond : Holds M a.t.cond := hA a.t.cond (by simp)
@@ -68,7 +68,7 @@ theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
 theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (inp : SymInput L v lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
-    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
+    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.tree.asserts, Holds M a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧

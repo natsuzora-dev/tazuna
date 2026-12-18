@@ -2,7 +2,7 @@ import SmtCheck.Fixtures
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-def reshared (depth : Nat) : Script :=
+def reshared (depth : Nat) : TreeScript :=
   let level (p : Term .bool × Term .bool) : Term .bool × Term .bool :=
     ((Term.and p.1 p.2).share, (Term.and p.2 p.1).share)
   let base := Term.eq (s := .str) (.var 0) (.str (str! "a"))
@@ -14,19 +14,19 @@ def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) 
   let B := unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
-def nodes (s : Script) : Except String Nat := do
-  let p := s.written []
+def nodes (s : TreeScript) : Except String Nat := do
+  let p := s.shared.script.written []
   pure <| (p.parts.head ++ p.parts.body).foldl (fun n c => if c == '(' then n + 1 else n) 0
 
-def unrolledSum (d : Nat) : Except String Script := do
+def unrolledSum (d : Nat) : Except String TreeScript := do
   let v := StepExamples.svc
   let lf ← lfOf v
   let L := svcLayout lf 3
   let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
   let u ← (unroll L (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
-  pure u.script
+  pure u.tree
 
-def sizeRows : List (String × (Nat → Except String Script)) :=
+def sizeRows : List (String × (Nat → Except String TreeScript)) :=
   let twice (L : Layout) : Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L T twiceKey (.int 3) [⟨.int, .int 5⟩]
   let queue := [twice, fun L => ownT L T nextKey (.int 3) []]
   [("event", writeScript),

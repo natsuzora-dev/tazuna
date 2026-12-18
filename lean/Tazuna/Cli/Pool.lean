@@ -55,13 +55,13 @@ def Firsts.answer : Firsts → Smt.Answer
   | .open none => .unsat
 
 /-- A question: its direct cache key, and its script, none where it has none, which counts as unsat. -/
-abbrev Asked := String × Thunk (Option Script)
+abbrev Asked := String × Thunk (Option TreeScript)
 
 /-- Where taking the cache's answers in order stopped: at what the questions came to; or at the first question the
 cache does not hold and that has a script, with the scripts of the questions after it made. -/
 inductive Recalled where
   | answered (a : Smt.Answer)
-  | asking (f : Firsts) (key : String) (script : Script) (rest : List (String × Option Script))
+  | asking (f : Firsts) (key : String) (script : TreeScript) (rest : List (String × Option TreeScript))
 
 def recallFirsts (solver : Solver) : List Asked → Firsts → IO Recalled
   | [], f => pure (.answered f.answer)
@@ -74,7 +74,7 @@ def recallFirsts (solver : Solver) : List Asked → Firsts → IO Recalled
       | some s => pure (.asking f key s (rest.map fun (k, q) => (k, q.get)))
 
 /-- Asks the questions in order from where `f` stands, each from the cache where it holds the answer. -/
-def askFirsts (solver : Solver) : List (String × Option Script) → Firsts → IO Smt.Answer
+def askFirsts (solver : Solver) : List (String × Option TreeScript) → Firsts → IO Smt.Answer
   | [], f => pure f.answer
   | _, .decided a => pure a
   | (key, s) :: rest, f => do
@@ -195,7 +195,7 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := d
   return a
 
 /-- Whether the questions, asked in order, are all unsat. -/
-def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option Script))) :
+def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option TreeScript))) :
     IO (Except String Bool) := do
   let r ← recallFirsts solver (qs.map fun (name, q) => (directKey inputs name, q)) (.open none)
   return match ← r.ask solver with

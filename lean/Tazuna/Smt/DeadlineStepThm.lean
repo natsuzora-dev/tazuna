@@ -500,15 +500,15 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L senv.tys.data senv.tys.event deadline}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L P v senv coded inp = a) (hq : deadlineQuestions L senv deadline dc inp a = (bq, tq))
-    (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
+    (hunT : ∃ c ∈ tq.tree.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x) (htime : Step.timelyAt s x = true)
+    (hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x) (htime : Step.timelyAt s x = true)
     {tr : v.event.den0 T} (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
-    (hunB : (∃ c ∈ bq.script.asserts, ¬ Holds M c) ∨ DeadlineFits L deadline s x tr) :
+    (hunB : (∃ c ∈ bq.tree.asserts, ¬ Holds M c) ∨ DeadlineFits L deadline s x tr) :
     ∀ p ∈ deadline.breaks s x tr, p.waiting = true ∧ ¬ instFitsAt L.count v.machines s.data := by
   have hR := decode_state hS
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
@@ -528,10 +528,10 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hq
   have htrRel : RelV L v.event (Ty.up _ v.event_isStructureFree tr) ((Term.var (s := L.sort v.event) (trigVar inp)).denote M) :=
     decode_rel _ _ _ (by simpa [Term.denote] using htr)
-  have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ Holds M c) → ¬ Holds M goal := by
+  have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).tree.asserts, ¬ Holds M c) → ¬ Holds M goal := by
     intro goal ⟨c', hc', hna⟩ hgH
     have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
-    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
+    simp only [TypedScript.addVar, TypedScript.tree, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
     · exact hna (hctx c' hc')
     · exact hna (wfT_of_decodeV (htwf ▸ atomsOf_eq _ _ _) (by simpa [Term.denote] using htr))
@@ -739,7 +739,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
       (∀ j (h : j < (stateTys v ++ inp.tys ++ more).length),
         Sorted L lf.table (stateTys v ++ inp.tys ++ more)[j] (M.vars j)) →
       LayoutSorted L lf.table (stateTys v ++ inp.tys ++ more) M →
-      (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x := by
+      (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x := by
     intro inp hmem hcv a M more vs ha hvs hM hsel
     rcases hfit with hfit | hbu
     · exact .inr hfit
@@ -763,7 +763,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
       obtain ⟨ht, hd, hv⟩ := deadlineQuestions_facts ha hq tq (by simp)
       have hun := hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
       have hvar : M.vars (trigVar inp) = tw := by simpa [trigVar] using hext 0 (by simp)
-      have hunB : (∃ c ∈ bq.script.asserts, ¬ Holds M c) ∨ DeadlineFits L deadline s x tr := by
+      have hunB : (∃ c ∈ bq.tree.asserts, ¬ Holds M c) ∨ DeadlineFits L deadline s x tr := by
         rcases hrf with hf | hbu
         · exact .inr (hf tr (by rw [htw]; rfl))
         · obtain ⟨dc', a', bq', tq', ha', hq', hu'⟩ := hbu inp hmem hcv
@@ -786,7 +786,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
     simp only [List.append_nil] at hM hsel
     obtain ⟨-, a, -, -, ha, -, -⟩ := hl inp hmem hcv
-    have hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x := by
+    have hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x := by
       obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v ++ inp.tys ++ []).mapM L.sort? = some vs :=
         ⟨_, by simpa [(stepAsk_ok ha).tys] using (stepAsk_ok ha).vars⟩
       exact bnd inp hmem hcv a M [] vs ha hvs (by simpa using hM) (by simpa using hsel)
@@ -1005,7 +1005,7 @@ theorem accepted_of_holds {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.ca
 theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L P v senv coded inp = a) (hq : deadlineQuestions L senv deadline dc inp a = (bq, tq))
-    (hM : ∀ c ∈ tq.script.asserts, Holds M c)
+    (hM : ∀ c ∈ tq.tree.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {tr : v.event.den0 T} (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr)) :
@@ -1023,7 +1023,7 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   generalize hfits : instFitsT _ _ _ _ _ = fits at hq
   obtain ⟨-, rfl⟩ := Prod.mk.inj hq
   obtain ⟨-, -, hgoal, hrel⟩ := ask_sound chk senv ha (fun c' hc' => hM c' (by
-    simp only [TypedScript.addVar, TypedScript.script, List.mem_append] at hc' ⊢
+    simp only [TypedScript.addVar, TypedScript.tree, List.mem_append] at hc' ⊢
     rcases hc' with h | h
     · exact .inl (.inl h)
     · exact .inr h)) hS hx

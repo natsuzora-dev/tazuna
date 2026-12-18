@@ -800,11 +800,11 @@ structure ReachedAt (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : L
   bounded : L.written.state s = true
   inBounds : L.written.input x = true
   unsat : ∀ q : TypedScript, q.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.datatypes →
-    q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → ∃ c ∈ q.script.asserts, ¬ Holds M c
+    q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → ∃ c ∈ q.tree.asserts, ¬ Holds M c
 
 theorem ReachedAt.ask {inp : SymInput L v lf senv.nT} {M : SolverModel} {s : State v} {x : Input v}
     (r : ReachedAt L P v senv inp M s x) {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a)
-    {X : List (Term .bool)} (hu : Unsat L lf.table (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
+    {X : List (Term .bool)} (hu : Unsat L lf.table (a.script X)) : ∃ c ∈ (a.script X).tree.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
 
 theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {s : State v}
@@ -838,7 +838,7 @@ theorem kind_fault [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
   have ha : stepAsk L P v senv coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
-  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
+  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → ∃ a ∈ q.tree.asserts, ¬ Holds M a := fun q hq' hu =>
     hu.elim (fun hu => hu.noModel_at (questions_tys L P v senv hqs q hq') (questions_dts L P v senv hqs q hq')
       (questions_vars L P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       (fun hd => questions_goalFalse L P v senv hqs q hq' hd M)

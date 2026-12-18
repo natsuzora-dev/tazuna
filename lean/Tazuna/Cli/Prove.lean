@@ -1156,7 +1156,7 @@ theorem QName.words_inj {a b : QName} (h : a.words = b.words) : a = b := by
   rcases a with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;>
     rcases b with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;> simp_all [QName.words]
 
-def askOne {α : Type} (inputs : List String) (name : QName) (script : Script)
+def askOne {α : Type} (inputs : List String) (name : QName) (script : TreeScript)
     (read : Smt.Answer → Except String α) : Asks (Except String α) :=
   read <$> Asks.one [(directKey inputs name.words, Thunk.pure (some script))]
 
@@ -1172,7 +1172,7 @@ def readService (inputs : List String) {c : CheckedSpec T} (sv : CheckedService 
       Asks (Except String {p : (q' : Question sv.L sv.v sv.lf sv.senv.nT) × ka.Cell o q' // p.1 = id q}) :=
     if hk : ka.kept o q then
       if solverAsks q then
-        (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askOne inputs (.kind si ka.index i) q.script
+        (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askOne inputs (.kind si ka.index i) q.tree
           (stepAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree ka.step q)
       else pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
     else pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
@@ -1184,8 +1184,8 @@ def readService (inputs : List String) {c : CheckedSpec T} (sv : CheckedService 
     let asks := Asks.each (fun (rr : DeadlineRead sv o rk.deadline) => rr.inp) (fun (ra : DeadlineAsked rk.deadline) => ra.inp)
       (fun _ ra =>
       if hk : ra.kept o then
-        let b := askOne inputs (.deadline si j ra.index false) ra.qs.1.1.script (questionAnswerOf fun _ => .ok (.model ()))
-        let t := askOne inputs (.deadline si j ra.index true) ra.qs.1.2.script
+        let b := askOne inputs (.deadline si j ra.index false) ra.qs.1.1.tree (questionAnswerOf fun _ => .ok (.model ()))
+        let t := askOne inputs (.deadline si j ra.index true) ra.qs.1.2.tree
           (deadlineAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree rk.deadline ra.step ra.inp)
         (fun b t => do pure ⟨{ toDeadlineAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
       else pure (.ok ⟨{ toDeadlineAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
@@ -1195,7 +1195,7 @@ def readService (inputs : List String) {c : CheckedSpec T} (sv : CheckedService 
     | .unasked g => pure (.ok ⟨⟨.unasked g, ()⟩, rfl⟩)
     | .asked sh =>
       let asks := sh.asks.zipIdx.filterMap fun (p, k) => p.shows.1.map fun q =>
-        (directKey inputs (QName.shows si b k).words, Thunk.mk fun _ => some q.script)
+        (directKey inputs (QName.shows si b k).words, Thunk.mk fun _ => some q.tree)
       (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> (questionAnswerOf fun _ => .ok (.model ())) <$>
         Asks.one asks) sa.behaviors
   (fun ks rs bs => do

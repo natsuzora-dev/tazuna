@@ -333,10 +333,10 @@ theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
       (fun sm h => (hkeys sm h).2.2) senv.machines
 
 theorem stepAsk_own {k : StepKind} {a : StepAsk L v lf k} {X : List (Term .bool)}
-    (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :
+    (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).tree.asserts, ¬ Holds M c) :
     ∃ c ∈ X, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
-  simp only [TypedScript.script, StepAsk.script, List.mem_append] at hc'
+  simp only [TypedScript.tree, StepAsk.script, List.mem_append] at hc'
   rcases hc' with hc' | hc'
   · exact (hna (hctx c hc')).elim
   · exact ⟨c, hc', hna⟩
@@ -379,7 +379,7 @@ theorem stepAsk_step [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x) :
+    (hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x) :
     Holds M a.side ∧ Holds M a.held ∧ Holds M a.t.cond ∧ a.t.out.Rel M L lf s x (step v s x) := by
   have ok := stepAsk_ok ha
   have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andT a.held (.not a.t.cond))]
@@ -420,7 +420,7 @@ theorem stepAsk_goal {P : List (AnySite T)} (chk : Checked P v)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term .bool}
-    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ Holds M c) : ¬ Holds M goal := by
+    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).tree.asserts, ¬ Holds M c) : ¬ Holds M goal := by
   intro hg
   obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
@@ -451,9 +451,9 @@ theorem question_fault [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x)
+    (hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
-    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
+    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.tree.asserts, ¬ Holds M a) :
     (step v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   simp only [questions, ha] at hq
@@ -471,7 +471,7 @@ theorem bound_cond [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hun : ∃ c ∈ a.bound.script.asserts, ¬ Holds M c) :
+    (hun : ∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) :
     Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).codes ∧
       Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).sites ∧
       Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).cond := by

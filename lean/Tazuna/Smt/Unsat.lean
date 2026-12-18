@@ -34,55 +34,60 @@ def VarsSorted (L : Layout) (T : TypeTable) (q : TypedScript) (M : SolverModel) 
 
 def AbstractSorted (L : Layout) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
   ∃ M₀ c, VarsSorted L T q M₀ ∧
-    (∀ n σ, q.script.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.script.datatypes c σ (M₀.vars n)) ∧
-    ∀ n, q.script.vars.length ≤ n → ∃ i, M.vars n = .int i
+    (∀ n σ, q.tree.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.tree.datatypes c σ (M₀.vars n)) ∧
+    ∀ n, q.tree.vars.length ≤ n → ∃ i, M.vars n = .int i
 
+/-- No model where `P` holds and the sorts are kept satisfies the script's definitions and all its assertions: what
+an unsat answer for the script's text says. -/
 def NoModel (s : Script) (P : SolverModel → Prop) : Prop :=
-  ∀ M : SolverModel, P M → WellSorted s.datatypes s.vars M → (Term.extracts (s.asserts.map (⟨_, ·⟩)) {}).2.Sat M →
-    ∃ a ∈ s.asserts, ¬ Holds M a
+  ∀ M : SolverModel, P M → WellSorted s.datatypes s.vars M → s.plan.Sat M → ∃ a ∈ s.meaning, ¬ Holds M a
 
 theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (M : SolverModel)
     (hP : ∀ f g l, P { M with defs := f, calls := g, lets := l }) (hS : WellSorted s.datatypes s.vars M) :
-    ∃ a ∈ s.asserts, ¬ Holds M a := by
-  obtain ⟨f, g, l, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
+    ∃ a ∈ s.meaning, ¬ Holds M a := by
+  obtain ⟨f, g, l, hf⟩ := s.plan_conservative M
   obtain ⟨a, ha, hna⟩ := h _ (hP f g l) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_fields M f g l a] using hh)⟩
+
+/-- `NoModel` of a tree script's script, read over its trees. -/
+theorem NoModel.none_tree {s : TreeScript} {P : SolverModel → Prop} (h : NoModel s.script P) (M : SolverModel)
+    (hP : ∀ f g l, P { M with defs := f, calls := g, lets := l }) (hS : WellSorted s.datatypes s.vars M) :
+    ∃ a ∈ s.asserts, ¬ Holds M a := by
+  obtain ⟨a, ha, hna⟩ := h.none M hP hS
+  rw [TreeScript.meaning_script] at ha
+  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ha
+  exact ⟨b, hb, by simpa [Holds] using hna⟩
 
 structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
   answered : NoModel q.script (VarsSorted L T q) ∨
-    ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbstractSorted L T q)
-
-theorem TypedScript.script_split (q : TypedScript) :
-    q.script = { q.contextScript with asserts := q.contextScript.asserts ++ q.asserts } := rfl
+    ∃ lits s, q.tree.absWith lits = some s ∧ NoModel s.script (AbstractSorted L T q)
 
 theorem TypedScript.exact_text (q : TypedScript) (header lits : List String) :
-    ((q.contextScript.sentPrefix header lits).exactAsk q.asserts).text () = q.script.text header := by
-  rw [TypedScript.script_split]
-  exact Tazuna.Smt.exact_text _ header lits q.asserts
+    ((q.contextScript.sentPrefix header lits).exactAsk q.asserts).text () = q.script.text header :=
+  Tazuna.Smt.exact_text _ header lits q.asserts
 
 theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : AbstractPrefix} {k : Keyed}
     (h : (q.contextScript.sentPrefix header lits).absAsk q.asserts = some (a, k)) :
-    ∃ s, q.script.absWith lits = some s ∧ k.text () = s.text header := by
-  rw [TypedScript.script_split]
-  exact Tazuna.Smt.abs_text h
+    ∃ s, q.tree.absWith lits = some s ∧ k.text () = s.script.text header :=
+  Tazuna.Smt.abs_text h
 
 theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : SolverModel)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
-    ∃ a ∈ q.script.asserts, ¬ Holds M a := by
+    ∃ a ∈ q.tree.asserts, ¬ Holds M a := by
   refine Classical.byContradiction fun hno => ?_
-  have hall : ∀ a ∈ q.script.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
+  have hall : ∀ a ∈ q.tree.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
   rcases h.answered with hn | ⟨_, s, hs, hn⟩
-  · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ _ _ => hM) hS
+  · obtain ⟨a, ha, hna⟩ := NoModel.none_tree (s := q.tree) hn M (fun _ _ _ => hM) hS
     exact hna (hall a ha)
   · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
-    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
+    obtain ⟨a, ha, hna⟩ := NoModel.none_tree hn M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
 theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)
     (hd : L.datatypes? T = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
     (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) :
-    ∃ a ∈ q.script.asserts, ¬ Holds M a := by
+    ∃ a ∈ q.tree.asserts, ¬ Holds M a := by
   subst ht; exact h.noModel M hM (hS _ _ hd hv)
 
 section

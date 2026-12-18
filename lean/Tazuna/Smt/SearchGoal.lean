@@ -645,7 +645,7 @@ theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT}
     (hB : unrollBase L P v senv fs = B)
     (hun : ∀ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L lf.table B.tys[n] (M.vars n)) → LayoutSorted L lf.table B.tys M →
-      ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
+      ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).tree.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :

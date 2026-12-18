@@ -151,15 +151,15 @@ structure UnrollBase (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
   steps : List (UnrollStep L v lf n)
   last : SymState L v
 
-def UnrollBase.script {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (B : UnrollBase L v lf n) : Script :=
-  ({ datatypes := B.datatypes, tys := B.tys, vars := B.vars, context := [], asserts := B.asserts } : TypedScript).script
+def UnrollBase.tree {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (B : UnrollBase L v lf n) : TreeScript :=
+  ({ datatypes := B.datatypes, tys := B.tys, vars := B.vars, context := [], asserts := B.asserts } : TypedScript).tree
 
 def UnrollBase.withGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (B : UnrollBase L v lf n) (goal : Term .bool) : TypedScript :=
   ⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩
 
 theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} (B : UnrollBase L v lf n) (goal : Term .bool) :
-    (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
-  simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
+    (∀ a ∈ (B.withGoal goal).tree.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
+  simp [UnrollBase.withGoal, TypedScript.tree, or_imp, forall_and]
 
 
 /-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it takes

@@ -70,6 +70,19 @@ def closed : Op → List Bool → Bool
   | .call, _ :: as => as.all id
   | _, cs => cs.all id
 
+/-- `closed` over the children's ids, read by `f`, without building the list of them. -/
+def closedOf (op : Op) (f : Nat → Bool) (kids : Array Nat) : Bool := match op with
+  | .param _ => false
+  | .call => kids.toList.tail.all f
+  | _ => kids.all f
+
+theorem closedOf_eq (op : Op) (f : Nat → Bool) (kids : Array Nat) :
+    op.closedOf f kids = op.closed (kids.toList.map f) := by
+  rcases kids with ⟨l⟩
+  cases op
+  case call => cases l <;> simp [closedOf, closed]
+  all_goals simp [closedOf, closed]
+
 /-- A child's tree at the sort its parent reads it at, or a `var` where the sorts differ, which `fits` rules out. -/
 def asSort (s : SmtSort) : (Σ s, Term s) → Term s
   | ⟨s', t⟩ => if h : s' = s then h ▸ t else .var 0
@@ -224,8 +237,9 @@ def lookupIn : List Seg → Node → Option Nat
     | some i => some i
     | none => lookupIn gs n
 
-/-- `g` with `n` added at id `k`, the chain's size. -/
-def push (g : Seg) (n : Node) (k : Nat) : Seg := { g with nodes := g.nodes.push n, index := g.index.insert n k }
+/-- `g` with `n` added at id `k`, the chain's size. It takes `g` apart first, so its array and index grow in place. -/
+def push : Seg → Node → Nat → Seg
+  | ⟨start, nodes, index⟩, n, k => ⟨start, nodes.push n, index.insert n k⟩
 
 def sizeIn : List Seg → Nat
   | [] => 0
@@ -378,11 +392,15 @@ namespace TermTable
 
 def segs (t : TermTable) : List Seg := t.head :: t.rest
 
-def get? (t : TermTable) (i : Nat) : Option Node := getIn t.segs i
+/-- `getIn t.segs i`, read from the head before the list of segments is built. -/
+def get? (t : TermTable) (i : Nat) : Option Node :=
+  if t.head.start ≤ i then t.head.nodes[i - t.head.start]? else getIn t.rest i
 
-def lookup (t : TermTable) (n : Node) : Option Nat := lookupIn t.segs n
+def lookup (t : TermTable) (n : Node) : Option Nat := match t.head.index[n]? with
+  | some i => some i
+  | none => lookupIn t.rest n
 
-def size (t : TermTable) : Nat := sizeIn t.segs
+def size (t : TermTable) : Nat := t.head.start + t.head.nodes.size
 
 def sortAt (t : TermTable) (i : Nat) : SmtSort := sortIn t.get? i
 
@@ -399,7 +417,7 @@ def fork (t : TermTable) : TermTable := ⟨⟨t.size, #[], {}⟩, t.segs, t.wf.f
 
 /-- The node `mk` adds: its closedness is its children's. -/
 def node (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Node :=
-  ⟨op, s, kids, op.closed (kids.toList.map t.closedAt)⟩
+  ⟨op, s, kids, op.closedOf t.closedAt kids⟩
 
 /-- Whether `mk` may add the node: its children are in `t` and it is typed. -/
 def accepts (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Bool :=
@@ -416,7 +434,7 @@ theorem get?_fork (t : TermTable) (i : Nat) : t.fork.get? i = t.get? i := getIn_
 theorem accepts_fits {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h : t.accepts op s kids = true) :
     Fits t.get? t.size (t.node op s kids) := by
   simp only [accepts, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, decide_eq_true_eq] at h
-  exact ⟨h.1, h.2, rfl⟩
+  exact ⟨h.1, h.2, Op.closedOf_eq _ _ _⟩
 
 /-- `t` with `n` at id `t.size`. It takes `t` apart first, so the head segment is unshared and grows in place. -/
 def push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits t.get? t.size n) : TermTable :=
@@ -575,6 +593,18 @@ theorem den_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.den M i = (t.unfo
 theorem den_le {t t' : TermTable} (hle : t.Le t') (M : SolverModel) {i : Nat} (hi : i < t.size) :
     t'.den M i = t.den M i := by
   rw [den_eq, den_eq, unfold_le hle hi]
+
+theorem Le.refl (t : TermTable) : t.Le t := fun _ _ h => h
+
+theorem Le.trans {t t' t'' : TermTable} (h₁ : t.Le t') (h₂ : t'.Le t'') : t.Le t'' := fun i n h => h₂ i n (h₁ i n h)
+
+theorem Le.lt {t t' : TermTable} (h : t.Le t') {i : Nat} (hi : i < t.size) : i < t'.size :=
+  have ⟨_, hn⟩ := get?_of_lt hi
+  get?_lt (h _ _ hn)
+
+theorem le_fork (t : TermTable) : t.Le t.fork := fun i n h => by rw [get?_fork]; exact h
+
+theorem sortAt_eq (t : TermTable) (i : Nat) : t.sortAt i = (t.unfold i).1 := (unfold_fst t i).symm
 
 end TermTable
 

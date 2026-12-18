@@ -1,246 +1,37 @@
-import Tazuna.Smt.Term
-import Std.Data.HashMap
+import Tazuna.Smt.TermTable
+
+/-! The printer: an assertion's term as text over the term table. A node the assertion's region reaches twice or more
+is defined once, `s<k>` in the script and a `let` in a function's text, after its children and before its first user;
+a `call`'s body is a function `f<k>`, one per body and parameter sorts. The region of an assertion stops at nodes
+earlier assertions named, and names are numbered in print order, so the text is a function of the asserted trees
+(`Script.text_of_trees`), not of the ids the table gave them. -/
 
 namespace Tazuna.Smt
 
-/-- A function a script defines, `f<k>`: the body its calls carry, its parameters' sorts, the body's shared terms
-in order, each with its body (as `Defs.entries` holds them), and the body with those as references. The text binds the
-shared terms with `let`. -/
-structure FunEntry where
-  body : Σ s, Term s
+/-- A function `f<k>` a script defines: its parameters' sorts, its result's sort, its `let`s in order, each reading
+only those before it (`lref`), and its text. -/
+structure FunText where
   params : List SmtSort
-  locals : Array ((Σ s, Term s) × STerm)
+  sort : SmtSort
+  lets : Array STerm
   text : STerm
 
-/-- The definitions of a script's shared terms and functions: entry `i` is `s<i>`, with the shared term and its body,
-the term with each shared term inside it replaced by its reference; function `k` is `f<k>`. A body refers only to
-earlier definitions, and a function's only to earlier functions. -/
-structure Defs where
-  entries : Array ((Σ s, Term s) × STerm) := #[]
-  index : Std.HashMap UInt64 (List Nat) := {}
-  funs : Array FunEntry := #[]
-  funIndex : Std.HashMap UInt64 (List Nat) := {}
-
--- A hash with no bucket has no entries.
-set_option linter.tazuna.silentDefault false in
-def bucket (index : Std.HashMap UInt64 (List Nat)) (h : UInt64) : List Nat := index.getD h []
-
-def Defs.find? {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) : Option Nat :=
-  (bucket D.index h).find? fun i => match D.entries[i]? with
-    | some (o, _) => o.2.same t
-    | none => false
-
-def Defs.add {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) (b : STerm) : Defs :=
-  { D with entries := D.entries.push (⟨s, t⟩, b), index := D.index.insert h (D.entries.size :: bucket D.index h) }
-
-/-- `Defs.add` taking the definitions apart first, so neither the entries nor the index is still shared with them
-when it is extended and both are extended in place; built from the record's fields, each would be copied. -/
-def Defs.addFast {s : SmtSort} : Defs → UInt64 → Term s → STerm → Defs
-  | ⟨entries, index, funs, funIndex⟩, h, t, b =>
-    let n := entries.size
-    let index := index.insert h (n :: bucket index h)
-    ⟨entries.push (⟨s, t⟩, b), index, funs, funIndex⟩
-
-@[csimp] theorem Defs.add_eq_addFast : @Defs.add = @Defs.addFast := by
-  funext s D h t b; cases D; rfl
-
-def Defs.findFun? {s : SmtSort} (D : Defs) (h : UInt64) (b : Term s) (ps : List SmtSort) : Option Nat :=
-  (bucket D.funIndex h).find? fun k => match D.funs[k]? with
-    | some e => e.body.2.same b && e.params == ps
-    | none => false
-
-/-- The function `e` added, the definitions taken apart first as `Defs.addFast` does. -/
-def Defs.addFun : Defs → UInt64 → FunEntry → Defs
-  | ⟨entries, index, funs, funIndex⟩, h, e =>
-    let k := funs.size
-    let funIndex := funIndex.insert h (k :: bucket funIndex h)
-    ⟨entries, index, funs.push e, funIndex⟩
-
-mutual
-/-- The term with each reference to a shared term read as a `let`-bound name: a function's text, whose shared terms
-are its own. -/
-def STerm.localize : STerm → STerm
-  | .ref i => .lref i
-  | .not a => .not a.localize
-  | .len a => .len a.localize
-  | .and a b => .and a.localize b.localize
-  | .or a b => .or a.localize b.localize
-  | .ite c a b => .ite c.localize a.localize b.localize
-  | .eq a b => .eq a.localize b.localize
-  | .lt a b => .lt a.localize b.localize
-  | .le a b => .le a.localize b.localize
-  | .add a b => .add a.localize b.localize
-  | .sub a b => .sub a.localize b.localize
-  | .mul a b => .mul a.localize b.localize
-  | .div a b => .div a.localize b.localize
-  | .mod a b => .mod a.localize b.localize
-  | .cat a b => .cat a.localize b.localize
-  | .slt a b => .slt a.localize b.localize
-  | .ctor d k args => .ctor d k (STerm.localizes args)
-  | .is d k a => .is d k a.localize
-  | .sel d k j a => .sel d k j a.localize
-  | .app f args => .app f (STerm.localizes args)
-  | .call k args => .call k (STerm.localizes args)
-  | t => t
-def STerm.localizes : List STerm → List STerm
-  | [] => []
-  | t :: ts => t.localize :: STerm.localizes ts
-end
-
-/-- The `let`s of the function's text, in order. -/
-def FunEntry.lets (e : FunEntry) : List STerm := e.locals.toList.map (·.2.localize)
-
-namespace Term
-
-/-- The call of `b` at the arguments `as`, defining `b` as the next function where no function so far has its body:
-`body` gives the text of `b` from a table of no shared terms and the functions so far. -/
-def _root_.Tazuna.Smt.Defs.call {s : SmtSort} (D : Defs) (b : Term s) (ps : List SmtSort) (as : List STerm)
-    (body : Defs → STerm × Defs) : STerm × Defs :=
-  let h := b.hash0
-  match D.findFun? h b ps with
-  | some k => (.call k as, D)
-  | none =>
-    let (t, D1) := body ⟨#[], {}, D.funs, D.funIndex⟩
-    (.call D1.funs.size as, Defs.addFun ⟨D.entries, D.index, D1.funs, D1.funIndex⟩ h ⟨⟨_, b⟩, ps, D1.entries, t⟩)
-
-mutual
-/-- The term with each shared term replaced by a reference to its definition, and the definitions extended with the
-shared terms seen for the first time, inner ones first. -/
-def extract {s : SmtSort} : Term s → Defs → STerm × Defs
-  | .shared h t, D => match D.find? h t with
-    | some i => (.ref i, D)
-    | none => let (b, D) := t.extract D; let i := D.entries.size; (.ref i, D.add h t b)
-  | .not a, D => let (a, D) := a.extract D; (.not a, D)
-  | .len a, D => let (a, D) := a.extract D; (.len a, D)
-  | .is d k a, D => let (a, D) := a.extract D; (.is d k a, D)
-  | .sel d k j a, D => let (a, D) := a.extract D; (.sel d k j a, D)
-  | .and a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.and a b, D)
-  | .or a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.or a b, D)
-  | .eq a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.eq a b, D)
-  | .lt a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.lt a b, D)
-  | .le a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.le a b, D)
-  | .add a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.add a b, D)
-  | .sub a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.sub a b, D)
-  | .mul a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.mul a b, D)
-  | .div a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.div a b, D)
-  | .mod a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.mod a b, D)
-  | .cat a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.cat a b, D)
-  | .slt a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.slt a b, D)
-  | .ite c a b, D =>
-    let (c, D) := c.extract D; let (a, D) := a.extract D; let (b, D) := b.extract D; (.ite c a b, D)
-  | .ctor d k args, D => let (args, D) := Term.extracts args D; (.ctor d k args, D)
-  | .app f args, D => let (args, D) := args.extracts D; (.app f.num args, D)
-  | .call b args, D => let (as, D) := Term.extracts args D; D.call b (args.map (·.1)) as b.extract
-  | .param i, D => (.param i, D)
-  | .var n, D => (.var n, D)
-  | .int n, D => (.int n, D)
-  | .str s, D => (.str s, D)
-  | .bool b, D => (.bool b, D)
-def extracts : List (Σ s, Term s) → Defs → List STerm × Defs
-  | [], D => ([], D)
-  | ⟨_, t⟩ :: ts, D => let (t, D) := t.extract D; let (ts, D) := Term.extracts ts D; (t :: ts, D)
-def _root_.Tazuna.Smt.IntArgs.extracts {n : Nat} : IntArgs n → Defs → List STerm × Defs
-  | .nil, D => ([], D)
-  | .cons t ts, D => let (t, D) := t.extract D; let (ts, D) := ts.extracts D; (t :: ts, D)
-end
-
-end Term
-
-def Defs.Le (D D' : Defs) : Prop :=
-  (∀ (i : Nat) (e : (Σ s, Term s) × STerm), D.entries[i]? = some e → D'.entries[i]? = some e) ∧
-    ∀ (k : Nat) (e : FunEntry), D.funs[k]? = some e → D'.funs[k]? = some e
-
-/-- The model gives the function its body's value at each list of arguments. -/
-def FunEntry.Agree (M : SolverModel) (k : Nat) (e : FunEntry) : Prop := ∀ vs, M.calls k vs = e.body.2.denote (M.at vs)
-
-abbrev Defs.FunsAgree (M : SolverModel) (D : Defs) : Prop := ∀ (k : Nat) (e : FunEntry), D.funs[k]? = some e → e.Agree M k
-
-def Defs.Agree (M : SolverModel) (D : Defs) : Prop :=
-  (∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.denote M) ∧ D.FunsAgree M
+/-- What a script's text defines: definition `k` is `s<k>`, with its sort and body, and function `k` is `f<k>`. A body
+reads only earlier definitions and functions, and a function's text only earlier functions. -/
+structure Plan where
+  defs : Array (SmtSort × STerm)
+  funs : Array FunText
 
 /-- The model gives the function its text's value at each list of arguments, the text's `let`s bound in order: what
 `define-fun` with parameters and `let` mean. -/
-def FunEntry.Sat (M : SolverModel) (k : Nat) (e : FunEntry) : Prop :=
-  ∀ vs ls, (∀ i b, e.lets[i]? = some b → ls i = b.denote { M.at vs with lets := ls }) →
-    M.calls k vs = e.text.localize.denote { M.at vs with lets := ls }
+def FunText.Sat (M : SolverModel) (k : Nat) (f : FunText) : Prop :=
+  ∀ vs ls, (∀ (l : Nat) (c : STerm), f.lets[l]? = some c → ls l = c.denote { M.at vs with lets := ls }) →
+    M.calls k vs = f.text.denote { M.at vs with lets := ls }
 
-/-- The model gives each definition its body's value: what `define-fun` means. -/
-def Defs.Sat (M : SolverModel) (D : Defs) : Prop :=
-  (∀ i o b, D.entries[i]? = some (o, b) → M.defs i = b.denote M) ∧ ∀ (k : Nat) (e : FunEntry), D.funs[k]? = some e → e.Sat M k
-
-/-- The function's shared terms and text read as its body does, in a model whose definitions are the shared terms
-and where the functions before it agree. -/
-def FunEntry.Wf (fs : Array FunEntry) (k : Nat) (e : FunEntry) : Prop :=
-  ∀ M : SolverModel, (∀ j (e' : FunEntry), j < k → fs[j]? = some e' → e'.Agree M j) →
-    (∀ i o b, e.locals[i]? = some (o, b) →
-      (∀ j o' b', j < i → e.locals[j]? = some (o', b') → M.defs j = o'.2.denote M) → b.denote M = o.2.denote M) ∧
-    ((∀ i o b, e.locals[i]? = some (o, b) → M.defs i = o.2.denote M) → e.text.denote M = e.body.2.denote M)
-
-def Defs.Wf (D : Defs) : Prop :=
-  (∀ i o b, D.entries[i]? = some (o, b) → ∀ M : SolverModel, D.FunsAgree M →
-    (∀ j o' b', j < i → D.entries[j]? = some (o', b') → M.defs j = o'.2.denote M) → b.denote M = o.2.denote M) ∧
-    ∀ (k : Nat) (e : FunEntry), D.funs[k]? = some e → e.Wf D.funs k
-
-theorem Defs.le_refl (D : Defs) : D.Le D := ⟨fun _ _ h => h, fun _ _ h => h⟩
-
-theorem Defs.le_trans {A B C : Defs} (h1 : A.Le B) (h2 : B.Le C) : A.Le C :=
-  ⟨fun i e h => h2.1 i e (h1.1 i e h), fun k e h => h2.2 k e (h1.2 k e h)⟩
-
-theorem Defs.funsAgree_of_le {M : SolverModel} {D D' : Defs} (hl : D.Le D') (h : D'.FunsAgree M) : D.FunsAgree M :=
-  fun k e he => h k e (hl.2 k e he)
-
-theorem Defs.agree_of_le {M : SolverModel} {D D' : Defs} (hl : D.Le D') (h : D'.Agree M) : D.Agree M :=
-  ⟨fun i o b he => h.1 i o b (hl.1 i _ he), Defs.funsAgree_of_le hl h.2⟩
-
-theorem FunEntry.wf_of_le {fs fs' : Array FunEntry} (hl : ∀ (k : Nat) (e : FunEntry), fs[k]? = some e → fs'[k]? = some e) {k : Nat}
-    {e : FunEntry} (hw : e.Wf fs k) : e.Wf fs' k :=
-  fun M hM => hw M fun j e' hj hj' => hM j e' hj (hl j e' hj')
-
-theorem Defs.le_add {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) (b : STerm) : D.Le (D.add h t b) := by
-  refine ⟨fun i e he => ?_, fun k e he => he⟩
-  simp only [Defs.add, Array.getElem?_push]
-  have : i < D.entries.size := (Array.getElem?_eq_some_iff.1 he).1
-  simp [Nat.ne_of_lt this, he]
-
-theorem Defs.find?_some {D : Defs} {h : UInt64} {s : SmtSort} {t : Term s} {i : Nat} (hf : D.find? h t = some i) :
-    ∃ b, D.entries[i]? = some (⟨s, t⟩, b) := by
-  simp only [Defs.find?] at hf
-  have hp := List.find?_some hf
-  revert hp
-  split
-  · rename_i o b he; intro hp; exact ⟨b, Term.eq_of_same hp ▸ he⟩
-  · intro hp; cases hp
-
-theorem Defs.findFun?_some {D : Defs} {h : UInt64} {s : SmtSort} {b : Term s} {ps : List SmtSort} {k : Nat}
-    (hf : D.findFun? h b ps = some k) : ∃ e, D.funs[k]? = some e ∧ e.body = ⟨s, b⟩ := by
-  simp only [Defs.findFun?] at hf
-  have hp := List.find?_some hf
-  revert hp
-  split
-  · rename_i e he; intro hp
-    simp only [Bool.and_eq_true] at hp
-    exact ⟨e, he, Term.eq_of_same hp.1⟩
-  · intro hp; cases hp
-
-theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : Term s) (b : STerm)
-    (hb : ∀ M, D.Agree M → b.denote M = t.denote M) : (D.add h t b).Wf := by
-  refine ⟨fun i o b' he M hF hj => ?_, fun k e he => hw.2 k e he⟩
-  simp only [Defs.add, Array.getElem?_push] at he
-  split at he
-  · cases he; subst_vars
-    refine hb M ⟨fun j o' b'' hj' => ?_, hF⟩
-    have hlt : j < D.entries.size := (Array.getElem?_eq_some_iff.1 hj').1
-    exact hj j o' b'' hlt (by simp [Defs.add, Array.getElem?_push, Nat.ne_of_lt hlt, hj'])
-  · rename_i hne
-    refine hw.1 i o b' he M hF fun j o' b'' hji hj' => hj j o' b'' hji ?_
-    have hlt : j < D.entries.size := (Array.getElem?_eq_some_iff.1 hj').1
-    simp [Defs.add, Array.getElem?_push, Nat.ne_of_lt hlt, hj']
-
-theorem Defs.addFun_entries (D : Defs) (h : UInt64) (e : FunEntry) : (D.addFun h e).entries = D.entries := by
-  cases D; rfl
-
-theorem Defs.addFun_funs (D : Defs) (h : UInt64) (e : FunEntry) : (D.addFun h e).funs = D.funs.push e := by
-  cases D; rfl
+/-- The model gives each definition its body's value and each function its text's: what `define-fun` means. -/
+def Plan.Sat (M : SolverModel) (p : Plan) : Prop :=
+  (∀ (k : Nat) (s : SmtSort) (b : STerm), p.defs[k]? = some (s, b) → M.defs k = b.denote M) ∧
+    ∀ (k : Nat) (f : FunText), p.funs[k]? = some f → f.Sat M k
 
 mutual
 @[simp] theorem Term.denote_fields (M : SolverModel) (f : Nat → Val) (g : Nat → List Val → Val) (l : Nat → Val)
@@ -267,252 +58,720 @@ theorem _root_.Tazuna.Smt.IntArgs.denotes_fields (M : SolverModel) (f : Nat → 
   | .cons t ts => by simp only [IntArgs.denotes, Term.denote_fields M f g l t, IntArgs.denotes_fields M f g l ts]
 end
 
-mutual
-theorem STerm.denote_localize (M : SolverModel) : (t : STerm) → t.localize.denote M = t.denote { M with defs := M.lets }
-  | .ref _ => rfl
-  | .not a | .len a | .is _ _ a => by simp only [STerm.localize, STerm.denote, STerm.denote_localize M a]
-  | .sel _ _ _ a => by simp only [STerm.localize, STerm.denote, STerm.denote_localize M a]; rfl
-  | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
-  | .cat a b | .slt a b => by
-    simp only [STerm.localize, STerm.denote, STerm.denote_localize M a, STerm.denote_localize M b]
-  | .ite c a b => by
-    simp only [STerm.localize, STerm.denote, STerm.denote_localize M c, STerm.denote_localize M a,
-      STerm.denote_localize M b]
-  | .ctor _ _ args => by simp only [STerm.localize, STerm.denote, STerm.denotes_localize M args]
-  | .app _ args => by simp only [STerm.localize, STerm.denote, STerm.denotes_localize M args]
-  | .call _ args => by simp only [STerm.localize, STerm.denote, STerm.denotes_localize M args]
-  | .var _ | .int _ | .str _ | .bool _ | .param _ | .lref _ => rfl
-theorem STerm.denotes_localize (M : SolverModel) : (ts : List STerm) →
-    STerm.denotes M (STerm.localizes ts) = STerm.denotes { M with defs := M.lets } ts
+namespace Op
+
+/-- The term of a leaf: a node no definition names. -/
+def leafTerm : Op → Option STerm
+  | .var n => some (.var n)
+  | .int n => some (.int n)
+  | .str x => some (.str x)
+  | .bool b => some (.bool b)
+  | .param i => some (.param i)
+  | _ => none
+
+/-- The term of a node that is no leaf and no call, from its children's terms. -/
+def sterm : Op → List STerm → STerm
+  | .not, [a] => .not a
+  | .and, [a, b] => .and a b
+  | .or, [a, b] => .or a b
+  | .ite, [c, a, b] => .ite c a b
+  | .eq, [a, b] => .eq a b
+  | .lt, [a, b] => .lt a b
+  | .le, [a, b] => .le a b
+  | .add, [a, b] => .add a b
+  | .sub, [a, b] => .sub a b
+  | .mul, [a, b] => .mul a b
+  | .div, [a, b] => .div a b
+  | .mod, [a, b] => .mod a b
+  | .len, [a] => .len a
+  | .cat, [a, b] => .cat a b
+  | .slt, [a, b] => .slt a b
+  | .ctor d k, as => .ctor d k as
+  | .is d k, [a] => .is d k a
+  | .sel d k j, [a] => .sel d k j a
+  | .app f, as => .app f as
+  | _, _ => .bool false
+
+end Op
+
+/-- The names one scope gives, the script's (`s<k>`) or a function's (`let`): node `i` is name `names[i]`, and name
+`k` is node `ids[k]`, with its sort and its text. -/
+structure Scope where
+  names : Std.HashMap Nat Nat
+  ids : Array Nat
+  defs : Array (SmtSort × STerm)
+
+instance : EmptyCollection Scope := ⟨⟨{}, #[], #[]⟩⟩
+
+/-- `sc` with node `i` named next, its text `b`. It takes `sc` apart first so each part grows in place. -/
+def Scope.add : Scope → Nat → SmtSort → STerm → Scope
+  | ⟨names, ids, defs⟩, i, s, b => ⟨names.insert i defs.size, ids.push i, defs.push (s, b)⟩
+
+/-- The functions a script defines: the body and parameter sorts `key` are function `index[key]`, whose body is
+`bodies[k]` and whose text is `texts[k]`. -/
+structure Funs where
+  index : Std.HashMap (Nat × List SmtSort) Nat
+  bodies : Array Nat
+  texts : Array FunText
+
+instance : EmptyCollection Funs := ⟨⟨{}, #[], #[]⟩⟩
+
+/-- `fs` with the function of `key` added next, taken apart first as `Scope.add` does. -/
+def Funs.add : Funs → (Nat × List SmtSort) → FunText → Funs
+  | ⟨index, bodies, texts⟩, key, f => ⟨index.insert key texts.size, bodies.push key.1, texts.push f⟩
+
+/-- A reference to name `k`: a definition in the script, a `let` in a function. -/
+def refTerm (loc : Bool) (k : Nat) : STerm := if loc then .lref k else .ref k
+
+/-- The children a node's region goes on to: all but a call's body, which is a function of its own. -/
+def regionKids (n : Node) : List Nat := match n.op with
+  | .call => n.kids.toList.drop 1
+  | _ => n.kids.toList
+
+theorem mem_regionKids {n : Node} {j : Nat} (h : j ∈ regionKids n) : j ∈ n.kids.toList := by
+  unfold regionKids at h; split at h
+  · exact List.mem_of_mem_drop h
+  · exact h
+
+namespace TermTable
+
+/-- `u` with the edges into each node of `i`'s region counted, the edge to `i` included. The region stops at leaves
+and at nodes `names` names. -/
+def uses (t : TermTable) (names : Std.HashMap Nat Nat) (i : Nat) (u : Std.HashMap Nat Nat) : Std.HashMap Nat Nat :=
+  match h : t.get? i with
+  | none => u
+  | some n =>
+    if n.op.leafTerm.isSome || names.contains i then u else
+    match u[i]? with
+    | some c => u.insert i (c + 1)
+    | none => (regionKids n).attach.foldl (fun u (x : {j // j ∈ regionKids n}) =>
+        have : x.1 < i := (t.wf.fits i n h).below x.1 (Array.mem_toList_iff.1 (mem_regionKids x.2))
+        t.uses names x.1 u) (u.insert i 1)
+termination_by i
+
+/-- The text of node `i` in scope `sc`, with the functions `fs`, where `u` counts the uses in its region: a node with
+two uses or more gets a name, after its children and before its first user. A call's body is the function the body
+and its parameter sorts key, printed the first time with a region and scope of its own. -/
+def emit (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (sc : Scope) (fs : Funs) :
+    STerm × Scope × Funs :=
+  match h : t.get? i with
+  | none => (.bool false, sc, fs)
+  | some n =>
+    have below : ∀ j ∈ n.kids.toList, j < i := fun j hj => (t.wf.fits i n h).below j (Array.mem_toList_iff.1 hj)
+    match n.op.leafTerm with
+    | some x => (x, sc, fs)
+    | none =>
+      match sc.names[i]? with
+      | some k => (refTerm loc k, sc, fs)
+      | none =>
+        let r : STerm × Scope × Funs := match hk : n.kids.toList, n.op with
+          | b :: as, .call =>
+            let a := as.attach.foldl (fun (acc : List STerm × Scope × Funs) (x : {j // j ∈ as}) =>
+              have : x.1 < i := below x.1 (by rw [hk]; exact List.mem_cons_of_mem _ x.2)
+              match acc with
+              | (ts, sc, fs) => match t.emit u loc x.1 sc fs with
+                | (e, sc, fs) => (e :: ts, sc, fs)) ([], sc, fs)
+            match a with
+            | (ts, sc, fs) =>
+              let key := (b, as.map t.sortAt)
+              match fs.index[key]? with
+              | some k => (.call k ts.reverse, sc, fs)
+              | none =>
+                have : b < i := below b (by rw [hk]; exact List.mem_cons_self)
+                match t.emit (t.uses {} b {}) true b {} fs with
+                | (e, lsc, fs) =>
+                  (.call fs.texts.size ts.reverse, sc, fs.add key ⟨key.2, t.sortAt b, lsc.defs.map (·.2), e⟩)
+          | ks, op =>
+            let a := ks.attach.foldl (fun (acc : List STerm × Scope × Funs) (x : {j // j ∈ ks}) =>
+              have : x.1 < i := below x.1 (by rw [hk]; exact x.2)
+              match acc with
+              | (ts, sc, fs) => match t.emit u loc x.1 sc fs with
+                | (e, sc, fs) => (e :: ts, sc, fs)) ([], sc, fs)
+            match a with
+            | (ts, sc, fs) => (op.sterm ts.reverse, sc, fs)
+        match u[i]? with
+        | some c => if 2 ≤ c then
+            match r with
+            | (e, sc, fs) => (refTerm loc sc.defs.size, sc.add i n.sort e, fs)
+          else r
+        | none => r
+termination_by i
+
+end TermTable
+
+/-- The value a scope's name `k` has in `M`: a definition's or a `let`'s. -/
+def Scope.val (loc : Bool) (M : SolverModel) (k : Nat) : Val := if loc then M.lets k else M.defs k
+
+/-- `M` gives each name of the scope its node's value. -/
+def Scope.Agree (t : TermTable) (loc : Bool) (sc : Scope) (M : SolverModel) : Prop :=
+  ∀ k i : Nat, sc.ids[k]? = some i → Scope.val loc M k = t.den M i
+
+/-- `M` gives each function its body's value at each list of arguments. -/
+def Funs.Agree (t : TermTable) (fs : Funs) (M : SolverModel) : Prop :=
+  ∀ k b : Nat, fs.bodies[k]? = some b → ∀ vs, M.calls k vs = t.den (M.at vs) b
+
+/-- Each name of the scope is a node of `t`, and its text reads as the node wherever the names before it and the
+functions agree. -/
+structure Scope.Ok (t : TermTable) (loc : Bool) (sc : Scope) (fs : Funs) : Prop where
+  names : ∀ i k : Nat, sc.names[i]? = some k → sc.ids[k]? = some i
+  size : sc.ids.size = sc.defs.size
+  valid : ∀ k i : Nat, sc.ids[k]? = some i → i < t.size
+  defs : ∀ k i : Nat, sc.ids[k]? = some i → ∃ s b, sc.defs[k]? = some (s, b) ∧ ∀ M,
+    (∀ k' i' : Nat, k' < k → sc.ids[k']? = some i' → Scope.val loc M k' = t.den M i') → fs.Agree t M → b.denote M = t.den M i
+
+/-- Function `k`'s `let`s read as nodes of `t` (`lids`), and its text as its body `b`, wherever the functions before
+it agree. -/
+def FunText.Wf (t : TermTable) (fs : Funs) (k b : Nat) (f : FunText) : Prop :=
+  ∃ lids : Array Nat, lids.size = f.lets.size ∧ (∀ l i : Nat, lids[l]? = some i → i < t.size) ∧ ∀ M : SolverModel,
+    (∀ j b' : Nat, j < k → fs.bodies[j]? = some b' → ∀ vs, M.calls j vs = t.den (M.at vs) b') →
+    (∀ (l i : Nat) (c : STerm), lids[l]? = some i → f.lets[l]? = some c →
+      (∀ l' i' : Nat, l' < l → lids[l']? = some i' → M.lets l' = t.den M i') → c.denote M = t.den M i) ∧
+    ((∀ l i : Nat, lids[l]? = some i → M.lets l = t.den M i) → f.text.denote M = t.den M b)
+
+structure Funs.Ok (t : TermTable) (fs : Funs) : Prop where
+  index : ∀ (key : Nat × List SmtSort) (k : Nat), fs.index[key]? = some k → fs.bodies[k]? = some key.1
+  size : fs.bodies.size = fs.texts.size
+  valid : ∀ k b : Nat, fs.bodies[k]? = some b → b < t.size
+  texts : ∀ k b : Nat, fs.bodies[k]? = some b → ∃ f, fs.texts[k]? = some f ∧ f.Wf t fs k b
+
+theorem lt_of_getElem?_some {α : Type} {a : Array α} {k : Nat} {x : α} (h : a[k]? = some x) : k < a.size := by
+  by_cases hk : k < a.size
+  · exact hk
+  · rw [Array.getElem?_eq_none (by omega)] at h; cases h
+
+theorem getElem?_push_lt' {α : Type} {a : Array α} {x : α} {k : Nat} (h : k < a.size) : (a.push x)[k]? = a[k]? := by
+  rw [Array.getElem?_push]; simp [show k ≠ a.size by omega]
+
+theorem STerm.denotes_eq (M : SolverModel) : (ts : List STerm) → STerm.denotes M ts = ts.map (·.denote M)
   | [] => rfl
-  | t :: ts => by simp only [STerm.localizes, STerm.denotes, STerm.denote_localize M t, STerm.denotes_localize M ts]
-end
+  | t :: ts => by simp [STerm.denotes, STerm.denotes_eq M ts]
 
-def ExtractOk (v : SolverModel → Val) (D : Defs) (r : STerm × Defs) : Prop :=
-  r.2.Wf ∧ D.Le r.2 ∧ ∀ M, r.2.Agree M → r.1.denote M = v M
+namespace TermTable
 
-def ExtractsOk (vs : SolverModel → List Val) (D : Defs) (r : List STerm × Defs) : Prop :=
-  r.2.Wf ∧ D.Le r.2 ∧ ∀ M, r.2.Agree M → STerm.denotes M r.1 = vs M
+theorem den_none {t : TermTable} {M : SolverModel} {i : Nat} (h : t.get? i = none) : t.den M i = .bool false := by
+  rw [den]; split <;> simp_all
 
-theorem extract_one {a : SolverModel → Val} {D : Defs} {r : STerm × Defs} (f : STerm → STerm) (g : SolverModel → Val)
-    (hg : ∀ M, (∀ x, x.denote M = a M → (f x).denote M = g M)) (h : ExtractOk a D r) :
-    ExtractOk g D (f r.1, r.2) :=
-  ⟨h.1, h.2.1, fun M hM => hg M _ (h.2.2 M hM)⟩
+theorem den_fields (t : TermTable) (M : SolverModel) (f : Nat → Val) (g : Nat → List Val → Val) (l : Nat → Val)
+    (i : Nat) : t.den { M with defs := f, calls := g, lets := l } i = t.den M i := by
+  rw [den_eq, den_eq, Term.denote_fields]
 
-theorem extract_two {a b : SolverModel → Val} {D : Defs} {r : STerm × Defs} {r' : STerm × Defs} (f : STerm → STerm → STerm)
-    (g : SolverModel → Val)
-    (hg : ∀ M, (∀ x y, x.denote M = a M → y.denote M = b M → (f x y).denote M = g M))
-    (ha : ExtractOk a D r) (hb : ExtractOk b r.2 r') : ExtractOk g D (f r.1 r'.1, r'.2) :=
-  ⟨hb.1, Defs.le_trans ha.2.1 hb.2.1, fun M hM =>
-    hg M _ _ (ha.2.2 M (Defs.agree_of_le hb.2.1 hM)) (hb.2.2 M hM)⟩
+theorem den_lets (t : TermTable) (M : SolverModel) (l : Nat → Val) (i : Nat) :
+    t.den { M with lets := l } i = t.den M i := den_fields t M M.defs M.calls l i
 
-theorem Defs.call_ok {s : SmtSort} {b : Term s} {args : List (Σ s, Term s)} {D : Defs} {r : List STerm × Defs}
-    {body : Defs → STerm × Defs} (ha : ExtractsOk (Term.denotes · args) D r)
-    (hb : ∀ E : Defs, E.Wf → ExtractOk b.denote E (body E)) :
-    ExtractOk (Term.call b args).denote D (r.2.call b (args.map (·.1)) r.1 body) := by
-  rcases r with ⟨as, D2⟩
-  rcases hk : D2.findFun? b.hash0 b (args.map (·.1)) with _ | k
-  rotate_left
-  · simp only [Defs.call, hk]
-    obtain ⟨⟨body, ps, ls, tx⟩, he, hb⟩ := Defs.findFun?_some hk
-    subst hb
-    refine ⟨ha.1, ha.2.1, fun M hM => ?_⟩
-    simp only [STerm.denote, Term.denote, ha.2.2 M hM]
-    exact hM.2 k _ he _
-  · have hw0 : (⟨#[], {}, D2.funs, D2.funIndex⟩ : Defs).Wf := ⟨fun i o b h => by simp at h, ha.1.2⟩
-    have hb := hb _ hw0
-    rcases hy : body ⟨#[], {}, D2.funs, D2.funIndex⟩ with ⟨t, D1⟩
-    rw [hy] at hb
-    simp only [Defs.call, hk, hy]
-    have hpre : ∀ (k : Nat) (e : FunEntry), D1.funs[k]? = some e → (D1.funs.push ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩)[k]? = some e :=
-      fun k e he => by
-        have : k < D1.funs.size := (Array.getElem?_eq_some_iff.1 he).1
-        simp [Array.getElem?_push, Nat.ne_of_lt this, he]
-    have hle : D2.Le (Defs.addFun ⟨D2.entries, D2.index, D1.funs, D1.funIndex⟩ b.hash0
-        ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩) := by
-      refine ⟨fun i e he => by simpa [Defs.addFun_entries] using he, fun k e he => ?_⟩
-      rw [Defs.addFun_funs]
-      exact hpre k e (hb.2.1.2 k e he)
-    have hagree1 : ∀ M, (∀ j e', j < D1.funs.size →
-        (D1.funs.push ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩)[j]? = some e' → e'.Agree M j) → D1.FunsAgree M :=
-      fun M hM j e' hj => hM j e' (Array.getElem?_eq_some_iff.1 hj).1 (hpre j e' hj)
-    refine ⟨⟨fun i o b' he M hF hj => ?_, fun k e he => ?_⟩, Defs.le_trans ha.2.1 hle, fun M hM => ?_⟩
-    · rw [Defs.addFun_entries] at he
-      exact ha.1.1 i o b' he M (Defs.funsAgree_of_le hle hF) hj
-    · rw [Defs.addFun_funs, Array.getElem?_push] at he
-      split at he
-      · cases he; subst_vars
-        intro M hM
-        exact ⟨fun i o b' he hj => hb.1.1 i o b' he M (hagree1 M hM) hj,
-          fun hl => hb.2.2 M ⟨hl, hagree1 M hM⟩⟩
-      · exact FunEntry.wf_of_le hpre (hb.1.2 k e he)
-    · dsimp only at hM
-      have e1 := hM.2 D1.funs.size ⟨⟨_, b⟩, args.map (·.1), D1.entries, t⟩ (by rw [Defs.addFun_funs]; simp)
-      simp only [STerm.denote, Term.denote, ha.2.2 M (Defs.agree_of_le hle hM)]
-      exact e1 _
+end TermTable
 
-namespace Term
+theorem Op.leafTerm_denote {op : Op} {x : STerm} (h : op.leafTerm = some x) (M : SolverModel)
+    (fs : List (SolverModel → Val)) : x.denote M = op.eval M fs := by
+  cases op <;> simp [Op.leafTerm] at h <;> subst h <;> rfl
 
-mutual
-theorem extract_ok {s : SmtSort} : (t : Term s) → (D : Defs) → D.Wf → ExtractOk t.denote D (t.extract D)
-  | .shared h t, D, hw => by
-    unfold Term.extract
+/-- A node that is no leaf and no call with children reads as its children's terms do. -/
+theorem Op.sterm_denote (M : SolverModel) {op : Op} (hl : op.leafTerm = none) {ts : List STerm}
+    {fs : List (SolverModel → Val)} (hc : op = .call → fs = []) (h : ts.map (·.denote M) = fs.map (· M)) :
+    (op.sterm ts).denote M = op.eval M fs := by
+  cases op
+  case ctor d k =>
+    simp only [Op.sterm, Op.eval, STerm.denote, STerm.denotes_eq, h]
+  case app f =>
+    simp only [Op.sterm, Op.eval, STerm.denote, STerm.denotes_eq, h, List.map_map, Function.comp_def]
+  case call =>
+    have := hc rfl; subst this
+    rcases ts with _ | ⟨a, ts⟩
+    · rfl
+    · simp at h
+  all_goals first
+    | (simp [Op.leafTerm] at hl; done)
+    | skip
+  all_goals
+    rcases ts with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, ts⟩⟩⟩⟩ <;>
+    rcases fs with _ | ⟨fa, _ | ⟨fb, _ | ⟨fc, _ | ⟨fd, fs⟩⟩⟩⟩ <;>
+    simp only [List.map_nil, List.map_cons, List.cons.injEq, and_false,
+      List.nil_eq, List.cons_ne_nil, and_true] at h <;>
+    simp only [Op.sterm, Op.eval, STerm.denote, h]
+  all_goals (generalize fa M = v; cases v <;> rfl)
+
+namespace Scope
+
+/-- `sc'` keeps every name of `sc`. -/
+def Ext (sc sc' : Scope) : Prop := ∀ k j : Nat, sc.ids[k]? = some j → sc'.ids[k]? = some j
+
+theorem Ext.refl (sc : Scope) : sc.Ext sc := fun _ _ h => h
+
+theorem Ext.trans {a b c : Scope} (h₁ : a.Ext b) (h₂ : b.Ext c) : a.Ext c := fun k j h => h₂ k j (h₁ k j h)
+
+theorem Agree.of_ext {t : TermTable} {loc : Bool} {sc sc' : Scope} {M : SolverModel} (h : sc.Ext sc')
+    (ha : Scope.Agree t loc sc' M) : Scope.Agree t loc sc M := fun k i hk => ha k i (h k i hk)
+
+@[simp] theorem add_ids (sc : Scope) (i : Nat) (s : SmtSort) (b : STerm) : (sc.add i s b).ids = sc.ids.push i := by
+  cases sc; rfl
+
+@[simp] theorem add_defs (sc : Scope) (i : Nat) (s : SmtSort) (b : STerm) :
+    (sc.add i s b).defs = sc.defs.push (s, b) := by
+  cases sc; rfl
+
+@[simp] theorem add_names (sc : Scope) (i : Nat) (s : SmtSort) (b : STerm) :
+    (sc.add i s b).names = sc.names.insert i sc.defs.size := by
+  cases sc; rfl
+
+theorem ext_add (sc : Scope) (i : Nat) (s : SmtSort) (b : STerm) : sc.Ext (sc.add i s b) := fun k j h => by
+  rw [add_ids, getElem?_push_lt' (by have := lt_of_getElem?_some h; omega)]; exact h
+
+@[simp] theorem empty_ids : ({} : Scope).ids = #[] := rfl
+@[simp] theorem empty_defs : ({} : Scope).defs = #[] := rfl
+@[simp] theorem empty_names : ({} : Scope).names = {} := rfl
+
+end Scope
+
+namespace Funs
+
+/-- `fs'` keeps every function of `fs`. -/
+def Ext (fs fs' : Funs) : Prop := ∀ k b : Nat, fs.bodies[k]? = some b → fs'.bodies[k]? = some b
+
+theorem Ext.refl (fs : Funs) : fs.Ext fs := fun _ _ h => h
+
+theorem Ext.trans {a b c : Funs} (h₁ : a.Ext b) (h₂ : b.Ext c) : a.Ext c := fun k j h => h₂ k j (h₁ k j h)
+
+theorem Agree.of_ext {t : TermTable} {fs fs' : Funs} {M : SolverModel} (h : fs.Ext fs') (ha : fs'.Agree t M) :
+    fs.Agree t M := fun k b hk => ha k b (h k b hk)
+
+@[simp] theorem add_bodies (fs : Funs) (key : Nat × List SmtSort) (f : FunText) :
+    (fs.add key f).bodies = fs.bodies.push key.1 := by
+  cases fs; rfl
+
+@[simp] theorem add_texts (fs : Funs) (key : Nat × List SmtSort) (f : FunText) :
+    (fs.add key f).texts = fs.texts.push f := by
+  cases fs; rfl
+
+@[simp] theorem add_index (fs : Funs) (key : Nat × List SmtSort) (f : FunText) :
+    (fs.add key f).index = fs.index.insert key fs.texts.size := by
+  cases fs; rfl
+
+theorem ext_add (fs : Funs) (key : Nat × List SmtSort) (f : FunText) : fs.Ext (fs.add key f) := fun k j h => by
+  rw [add_bodies, getElem?_push_lt' (by have := lt_of_getElem?_some h; omega)]; exact h
+
+@[simp] theorem empty_bodies : ({} : Funs).bodies = #[] := rfl
+@[simp] theorem empty_texts : ({} : Funs).texts = #[] := rfl
+@[simp] theorem empty_index : ({} : Funs).index = {} := rfl
+
+end Funs
+
+theorem FunText.Wf.mono {t : TermTable} {fs fs' : Funs} {k b : Nat} {f : FunText} (h : f.Wf t fs k b)
+    (he : fs.Ext fs') : f.Wf t fs' k b := by
+  obtain ⟨lids, hs, hv, hw⟩ := h
+  exact ⟨lids, hs, hv, fun M hc => hw M fun j b' hj hb vs => hc j b' hj (he j b' hb) vs⟩
+
+theorem Scope.Ok.funs {t : TermTable} {loc : Bool} {sc : Scope} {fs fs' : Funs} (h : sc.Ok t loc fs)
+    (he : fs.Ext fs') : sc.Ok t loc fs' :=
+  ⟨h.names, h.size, h.valid, fun k i hk => by
+    obtain ⟨s, b, hd, hb⟩ := h.defs k i hk
+    exact ⟨s, b, hd, fun M hp ha => hb M hp (Funs.Agree.of_ext he ha)⟩⟩
+
+theorem Scope.ok_empty (t : TermTable) (loc : Bool) (fs : Funs) : ({} : Scope).Ok t loc fs :=
+  ⟨fun i k h => by simp at h, rfl, fun k i h => by simp at h, fun k i h => by simp at h⟩
+
+theorem Funs.ok_empty (t : TermTable) : ({} : Funs).Ok t :=
+  ⟨fun key k h => by simp at h, rfl, fun k b h => by simp at h, fun k b h => by simp at h⟩
+
+/-- Naming node `i` next keeps a scope sound, where its text reads as the node. -/
+theorem Scope.Ok.add {t : TermTable} {loc : Bool} {sc : Scope} {fs : Funs} {i : Nat} {s : SmtSort} {b : STerm}
+    (h : sc.Ok t loc fs) (hi : i < t.size)
+    (hb : ∀ M, Scope.Agree t loc sc M → fs.Agree t M → b.denote M = t.den M i) : (sc.add i s b).Ok t loc fs where
+  names i' k hk := by
+    rw [Scope.add_names, Std.HashMap.getElem?_insert] at hk
+    rw [Scope.add_ids, Array.getElem?_push]
+    split at hk
+    · rename_i he
+      simp only [beq_iff_eq] at he; subst he
+      simp only [Option.some.injEq] at hk; subst hk
+      simp [h.size]
+    · have := h.names i' k hk
+      have := lt_of_getElem?_some this
+      simpa [show k ≠ sc.ids.size by omega] using h.names i' k hk
+  size := by simp [h.size]
+  valid k i' hk := by
+    rw [Scope.add_ids, Array.getElem?_push] at hk
+    split at hk
+    · cases hk; exact hi
+    · exact h.valid k i' hk
+  defs k i' hk := by
+    rw [Scope.add_ids, Array.getElem?_push] at hk
+    split at hk
+    · rename_i hks
+      cases hk
+      refine ⟨s, b, by simp [hks, h.size], fun M hp ha => hb M (fun k' j hj => ?_) ha⟩
+      have hlt := lt_of_getElem?_some hj
+      exact hp k' j (by omega) (by rw [Scope.add_ids, getElem?_push_lt' (by omega)]; exact hj)
+    · rename_i hks
+      obtain ⟨s', b', hd, hb'⟩ := h.defs k i' hk
+      have hlt := lt_of_getElem?_some hk
+      refine ⟨s', b', ?_, fun M hp ha => hb' M (fun k' j hk' hj => hp k' j hk' ?_) ha⟩
+      · rw [Scope.add_defs, getElem?_push_lt' (by rw [← h.size]; omega)]; exact hd
+      · have := lt_of_getElem?_some hj
+        rw [Scope.add_ids, getElem?_push_lt' (by omega)]; exact hj
+
+/-- Adding a function next keeps the functions sound, where its text reads as its body. -/
+theorem Funs.Ok.add {t : TermTable} {fs : Funs} {key : Nat × List SmtSort} {f : FunText} (h : fs.Ok t)
+    (hb : key.1 < t.size) (hw : f.Wf t fs fs.texts.size key.1) : (fs.add key f).Ok t where
+  index key' k hk := by
+    rw [Funs.add_index, Std.HashMap.getElem?_insert] at hk
+    rw [Funs.add_bodies, Array.getElem?_push]
+    split at hk
+    · rename_i he
+      simp only [beq_iff_eq] at he; subst he
+      simp only [Option.some.injEq] at hk; subst hk
+      simp [h.size]
+    · have := h.index key' k hk
+      have := lt_of_getElem?_some this
+      simpa [show k ≠ fs.bodies.size by omega] using h.index key' k hk
+  size := by simp [h.size]
+  valid k b' hk := by
+    rw [Funs.add_bodies, Array.getElem?_push] at hk
+    split at hk
+    · cases hk; exact hb
+    · exact h.valid k b' hk
+  texts k b' hk := by
+    rw [Funs.add_bodies, Array.getElem?_push] at hk
+    split at hk
+    · rename_i hks
+      cases hk
+      have hk : k = fs.texts.size := by rw [hks, h.size]
+      subst hk
+      exact ⟨f, by simp, hw.mono (Funs.ext_add fs key f)⟩
+    · obtain ⟨g, hg, hgw⟩ := h.texts k b' hk
+      have hlt := lt_of_getElem?_some hk
+      refine ⟨g, ?_, hgw.mono (Funs.ext_add fs key f)⟩
+      rw [Funs.add_texts, getElem?_push_lt' (by rw [← h.size]; omega)]; exact hg
+
+/-- What `emit` keeps and gives: sound names and functions, the old ones kept, and a text that reads as node `i`
+wherever they agree. -/
+structure EmitOk (t : TermTable) (loc : Bool) (i : Nat) (sc : Scope) (fs : Funs) (r : STerm × Scope × Funs) :
+    Prop where
+  scope : r.2.1.Ok t loc r.2.2
+  funs : r.2.2.Ok t
+  sext : sc.Ext r.2.1
+  fext : fs.Ext r.2.2
+  den : ∀ M, Scope.Agree t loc r.2.1 M → r.2.2.Agree t M → r.1.denote M = t.den M i
+
+/-- The children's walk keeps names and functions sound, and their texts read as the children. -/
+def KidsOk (t : TermTable) (loc : Bool) (sc : Scope) (fs : Funs) (pre : List Nat)
+    (acc : List STerm × Scope × Funs) : Prop :=
+  acc.2.1.Ok t loc acc.2.2 ∧ acc.2.2.Ok t ∧ sc.Ext acc.2.1 ∧ fs.Ext acc.2.2 ∧
+    ∀ M, Scope.Agree t loc acc.2.1 M → acc.2.2.Agree t M → acc.1.reverse.map (·.denote M) = pre.map (t.den M)
+
+theorem List.foldl_inv {α β : Type} (P : List α → β → Prop) (f : β → α → β) :
+    (l pre : List α) → (b : β) → P pre b → (∀ x ∈ l, ∀ pre b, P pre b → P (pre ++ [x]) (f b x)) →
+      P (pre ++ l) (l.foldl f b)
+  | [], pre, b, h, _ => by simpa using h
+  | x :: l, pre, b, h, hs => by
+    have := List.foldl_inv P f l (pre ++ [x]) (f b x) (hs x (by simp) pre b h) fun y hy => hs y (by simp [hy])
+    simpa using this
+
+theorem KidsOk.step {t : TermTable} {loc : Bool} {sc : Scope} {fs : Funs} {pre : List Nat} {j : Nat}
+    {acc : List STerm × Scope × Funs} (h : KidsOk t loc sc fs pre acc) {r : STerm × Scope × Funs}
+    (hr : EmitOk t loc j acc.2.1 acc.2.2 r) : KidsOk t loc sc fs (pre ++ [j]) (r.1 :: acc.1, r.2.1, r.2.2) := by
+  obtain ⟨_, _, hs, hf, hd⟩ := h
+  refine ⟨hr.scope, hr.funs, hs.trans hr.sext, hf.trans hr.fext, fun M ha hfa => ?_⟩
+  simp only [List.reverse_cons, List.map_append, List.map_cons, List.map_nil]
+  rw [hd M (Scope.Agree.of_ext hr.sext ha) (Funs.Agree.of_ext hr.fext hfa), hr.den M ha hfa]
+
+/-- Naming the node keeps `emit`'s guarantees. -/
+theorem EmitOk.name {t : TermTable} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs} {r : STerm × Scope × Funs}
+    (h : EmitOk t loc i sc fs r) (hi : i < t.size) (s : SmtSort) :
+    EmitOk t loc i sc fs (refTerm loc r.2.1.defs.size, r.2.1.add i s r.1, r.2.2) where
+  scope := h.scope.add hi fun M ha hfa => h.den M ha hfa
+  funs := h.funs
+  sext := h.sext.trans (Scope.ext_add _ _ _ _)
+  fext := h.fext
+  den M ha hfa := by
+    have hk : (r.2.1.add i s r.1).ids[r.2.1.defs.size]? = some i := by simp [← h.scope.size]
+    have := ha _ _ hk
+    simp only [Scope.val] at this
+    cases loc <;> simpa [refTerm, STerm.denote] using this
+
+/-- The printer's state for a script over `t`: its definitions and functions, each with what it reads as. -/
+structure Printed (t : TermTable) where
+  scope : Scope
+  funs : Funs
+  ok : scope.Ok t false funs ∧ funs.Ok t
+
+
+theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (sc : Scope) (fs : Funs)
+    (hs : sc.Ok t loc fs) (hf : fs.Ok t) : EmitOk t loc i sc fs (t.emit u loc i sc fs) := by
+  induction i using Nat.strongRecOn generalizing u loc sc fs with
+  | _ i ih =>
+  rw [TermTable.emit]
+  split
+  · rename_i h
+    exact ⟨hs, hf, .refl _, .refl _, fun M _ _ => by simp [STerm.denote, den_none h]⟩
+  rename_i n h
+  have below : ∀ j ∈ n.kids.toList, j < i := fun j hj => (t.wf.fits i n h).below j (Array.mem_toList_iff.1 hj)
+  have kids : ∀ (ks : List Nat) (hks : ∀ j ∈ ks, j < i) (l : List {j // j ∈ ks})
+      (f : List STerm × Scope × Funs → {j // j ∈ ks} → List STerm × Scope × Funs),
+      (∀ acc x, f acc x = match acc with
+        | (ts, sc, fs) => match t.emit u loc x.1 sc fs with
+          | (e, sc, fs) => (e :: ts, sc, fs)) →
+      KidsOk t loc sc fs (l.map (·.1)) (l.foldl f ([], sc, fs)) := by
+    intro ks hks l f hfe
+    have := List.foldl_inv (fun pre acc => KidsOk t loc sc fs (pre.map (·.1)) acc) f l [] ([], sc, fs)
+      ⟨hs, hf, .refl _, .refl _, fun _ _ _ => rfl⟩ fun x _ pre acc hacc => by
+        obtain ⟨ts, sc1, fs1⟩ := acc
+        have hx := ih x.1 (hks x.1 x.2) u loc sc1 fs1 hacc.1 hacc.2.1
+        rw [hfe]
+        simp only
+        generalize t.emit u loc x.1 sc1 fs1 = r at hx ⊢
+        obtain ⟨e, sc2, fs2⟩ := r
+        simp only [List.map_append, List.map_cons, List.map_nil]
+        exact KidsOk.step hacc hx
+    simpa using this
+  have kids2 : ∀ (ks : List Nat) (hks : ∀ j ∈ ks, j < i) (l : List {j // j ∈ ks}),
+      KidsOk t loc sc fs (l.map (·.1)) (l.foldl (fun acc x => ((t.emit u loc x.1 acc.2.1 acc.2.2).1 :: acc.1,
+        (t.emit u loc x.1 acc.2.1 acc.2.2).2.1, (t.emit u loc x.1 acc.2.1 acc.2.2).2.2)) ([], sc, fs)) :=
+    fun ks hks l => kids ks hks l _ fun acc x => by
+      rcases acc with ⟨a, b, c⟩
+      simp only
+  split
+  · rename_i x hx
+    exact ⟨hs, hf, .refl _, .refl _, fun M _ _ => by rw [den_get h]; exact Op.leafTerm_denote hx M _⟩
+  rename_i hx
+  split
+  · rename_i k hk
+    refine ⟨hs, hf, .refl _, .refl _, fun M ha _ => ?_⟩
+    have := ha k i (hs.names i k hk)
+    cases loc <;> simpa [refTerm, STerm.denote, Scope.val] using this
+  rename_i hnm
+  extract_lets _ r
+  have hr : EmitOk t loc i sc fs r := by
+    simp only [r]
     split
-    · rename_i i hf
-      obtain ⟨b, hb⟩ := Defs.find?_some hf
-      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [Term.denote, STerm.denote, hM.1 i _ b hb]⟩
-    · have ih := extract_ok t D hw
-      refine ⟨Defs.wf_add ih.1 h t _ fun M hM => ih.2.2 M hM, Defs.le_trans ih.2.1 (Defs.le_add _ h t _), fun M hM => ?_⟩
-      have := hM.1 (t.extract D).2.entries.size ⟨_, t⟩ (t.extract D).1 (by simp [Defs.add])
-      simp [Term.denote, STerm.denote, this]
-  | .not a, D, hw => extract_one .not _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
-  | .len a, D, hw => extract_one .len _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
-  | .is d k a, D, hw => extract_one (.is d k) _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
-  | .sel d k j a, D, hw =>
-    extract_one (.sel d k j) _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
-  | .and a b, D, hw | .or a b, D, hw | .eq a b, D, hw | .lt a b, D, hw | .le a b, D, hw | .add a b, D, hw
-  | .sub a b, D, hw | .mul a b, D, hw | .div a b, D, hw | .mod a b, D, hw | .cat a b, D, hw
-  | .slt a b, D, hw => by
-    have ha := extract_ok a D hw
-    have hb := extract_ok b _ ha.1
-    exact extract_two _ _ (fun M x y hx hy => by simp [Term.denote, STerm.denote, hx, hy]) ha hb
-  | .ite c a b, D, hw => by
-    have hc := extract_ok c D hw
-    have ha := extract_ok a _ hc.1
-    have hb := extract_ok b _ ha.1
-    refine ⟨hb.1, Defs.le_trans hc.2.1 (Defs.le_trans ha.2.1 hb.2.1), fun M hM => ?_⟩
-    have ea := ha.2.2 M (Defs.agree_of_le hb.2.1 hM)
-    have ec := hc.2.2 M (Defs.agree_of_le (Defs.le_trans ha.2.1 hb.2.1) hM)
-    simp [Term.extract, Term.denote, STerm.denote, ea, ec, hb.2.2 M hM]
-  | .ctor d k args, D, hw => by
-    have h := extracts_ok args D hw
-    exact ⟨h.1, h.2.1, fun M hM => by simp [Term.extract, Term.denote, STerm.denote, h.2.2 M hM]⟩
-  | .app f args, D, hw => by
-    have h := IntArgs.extracts_ok args D hw
-    exact ⟨h.1, h.2.1, fun M hM => by simp [Term.extract, Term.denote, STerm.denote, h.2.2 M hM]⟩
-  | .var _, D, hw | .int _, D, hw | .str _, D, hw | .bool _, D, hw | .param _, D, hw =>
-    ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
-  | .call b args, D, hw =>
-    have hb : ∀ E : Defs, E.Wf → ExtractOk b.denote E (b.extract E) := fun E hE => extract_ok b E hE
-    by simp only [Term.extract]; exact Defs.call_ok (extracts_ok args D hw) hb
-theorem extracts_ok : (ts : List (Σ s, Term s)) → (D : Defs) → D.Wf →
-    ExtractsOk (Term.denotes · ts) D (Term.extracts ts D)
-  | [], D, hw => ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
-  | ⟨_, t⟩ :: ts, D, hw => by
-    have ht := extract_ok t D hw
-    have hs := extracts_ok ts _ ht.1
-    refine ⟨hs.1, Defs.le_trans ht.2.1 hs.2.1, fun M hM => ?_⟩
-    simp [Term.extracts, Term.denotes, STerm.denotes, ht.2.2 M (Defs.agree_of_le hs.2.1 hM), hs.2.2 M hM]
-theorem _root_.Tazuna.Smt.IntArgs.extracts_ok {n : Nat} : (ts : IntArgs n) → (D : Defs) → D.Wf →
-    ExtractsOk ts.denotes D (ts.extracts D)
-  | .nil, D, hw => ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
-  | .cons t ts, D, hw => by
-    have ht := extract_ok t D hw
-    have hs := IntArgs.extracts_ok ts _ ht.1
-    refine ⟨hs.1, Defs.le_trans ht.2.1 hs.2.1, fun M hM => ?_⟩
-    simp [IntArgs.extracts, IntArgs.denotes, STerm.denotes, ht.2.2 M (Defs.agree_of_le hs.2.1 hM), hs.2.2 M hM]
-end
+    · rename_i b as hk hop
+      have hks : ∀ j ∈ as, j < i := fun j hj => below j (by rw [hk]; exact List.mem_cons_of_mem _ hj)
+      have ha := kids as hks as.attach _ fun _ _ => rfl
+      simp only [List.attach_map_subtype_val] at ha
+      generalize List.foldl _ ([], sc, fs) as.attach = a at ha ⊢
+      obtain ⟨ts, sc1, fs1⟩ := a
+      obtain ⟨hs1, hf1, hse, hfe, hd⟩ := ha
+      simp only at hs1 hf1 hse hfe hd ⊢
+      have hden : ∀ M, t.den M i = t.den (M.at (as.map (t.den M))) b := fun M => by
+        rw [den_get h, hk, hop]; simp [Op.eval, List.map_map, Function.comp_def]
+      split
+      · rename_i k hk'
+        refine ⟨hs1, hf1, hse, hfe, fun M ha hfa => ?_⟩
+        simp only [STerm.denote, STerm.denotes_eq]
+        rw [hd M ha hfa, hden M]
+        exact hfa k b (hf1.index _ k hk') _
+      · rename_i hnone
+        have hb : b < i := below b (by rw [hk]; exact List.mem_cons_self)
+        have hi := ih b hb (t.uses {} b {}) true {} fs1 (Scope.ok_empty _ _ _) hf1
+        generalize t.emit (t.uses {} b {}) true b {} fs1 = r2 at hi ⊢
+        obtain ⟨e, lsc, fs2⟩ := r2
+        obtain ⟨hls, hf2, -, hfe2, hd2⟩ := hi
+        simp only at hls hf2 hfe2 hd2 ⊢
+        have hbt : b < t.size := by have := get?_lt h; omega
+        refine ⟨hs1.funs (hfe2.trans (Funs.ext_add _ _ _)), hf2.add hbt ?_, hse,
+          hfe.trans (hfe2.trans (Funs.ext_add _ _ _)), fun M ha hfa => ?_⟩
+        · refine ⟨lsc.ids, by simp [hls.size], fun l i' hl => hls.valid l i' hl, fun M hc => ?_⟩
+          have hfa2 : fs2.Agree t M := fun j b' hj vs =>
+            hc j b' (by rw [← hf2.size]; exact lt_of_getElem?_some hj) hj vs
+          refine ⟨fun l i' c hl hc' hp => ?_, fun hl => ?_⟩
+          · obtain ⟨s', b', hd', hb'⟩ := hls.defs l i' hl
+            have : c = b' := by
+              simp only [Array.getElem?_map, hd', Option.map_some, Option.some.injEq] at hc'; exact hc'.symm
+            subst this
+            exact hb' M (fun k' i'' hk' hj => by simpa [Scope.val] using hp k' i'' hk' hj) hfa2
+          · exact hd2 M (fun k i' hk => by simpa [Scope.val] using hl k i' hk) hfa2
+        · simp only [STerm.denote, STerm.denotes_eq]
+          rw [hd M ha (Funs.Agree.of_ext (hfe2.trans (Funs.ext_add _ _ _)) hfa), hden M]
+          exact hfa _ b (by simp [← hf2.size]) _
+    · rename_i op' hne
+      have ha := kids2 n.kids.toList below n.kids.toList.attach
+      simp only [List.attach_map_subtype_val] at ha
+      generalize List.foldl _ ([], sc, fs) n.kids.toList.attach = a at ha ⊢
+      obtain ⟨ts, sc1, fs1⟩ := a
+      obtain ⟨hs1, hf1, hse, hfe, hd⟩ := ha
+      simp only at hs1 hf1 hse hfe hd ⊢
+      refine ⟨hs1, hf1, hse, hfe, fun M ha hfa => ?_⟩
+      rw [den_get h]
+      exact Op.sterm_denote M hx (fun hop => by
+        rcases hl : n.kids.toList with _ | ⟨b, as⟩
+        · simp
+        · exact (hne b as hl hop).elim) (by rw [hd M ha hfa]; simp [List.map_map, Function.comp_def])
+  clear_value r
+  split
+  · split
+    · obtain ⟨e, sc1, fs1⟩ := r
+      exact hr.name (get?_lt h) n.sort
+    · exact hr
+  · exact hr
 
-end Term
+/-- A function's text reads as its body where the functions before it agree and its `let`s are bound as its text
+says. -/
+theorem FunText.Wf.text_eq {t : TermTable} {fs : Funs} {k b : Nat} {f : FunText} (hw : f.Wf t fs k b)
+    {M : SolverModel} (hc : ∀ j b' : Nat, j < k → fs.bodies[j]? = some b' → ∀ vs, M.calls j vs = t.den (M.at vs) b')
+    (vs : List Val) (ls : Nat → Val) (hl : ∀ (l : Nat) (c : STerm), f.lets[l]? = some c →
+      ls l = c.denote { M.at vs with lets := ls }) :
+    f.text.denote { M.at vs with lets := ls } = t.den (M.at vs) b := by
+  obtain ⟨lids, hsz, _, hw⟩ := hw
+  have hw' := hw { M.at vs with lets := ls } fun j b' hj hb vs' => by
+    show M.calls j vs' = t.den { M.at vs' with lets := ls } b'
+    rw [hc j b' hj hb vs']; exact (t.den_lets (M.at vs') ls b').symm
+  have hag : ∀ l i : Nat, lids[l]? = some i → ls l = t.den { M.at vs with lets := ls } i := by
+    intro l
+    induction l using Nat.strongRecOn with
+    | _ l ih =>
+      intro i hi
+      have hlt := lt_of_getElem?_some hi
+      have hc' : f.lets[l]? = some f.lets[l] := Array.getElem?_eq_getElem (by omega)
+      rw [hl l _ hc']
+      exact hw'.1 l i _ hi hc' fun l' i' hl' hi' => ih l' hl' i' hi'
+  rw [hw'.2 hag, t.den_lets]
 
+theorem Scope.Ok.le {t t' : TermTable} {loc : Bool} {sc : Scope} {fs : Funs} (h : sc.Ok t loc fs) (hf : fs.Ok t)
+    (hle : t.Le t') : sc.Ok t' loc fs where
+  names := h.names
+  size := h.size
+  valid k i hk := hle.lt (h.valid k i hk)
+  defs k i hk := by
+    obtain ⟨s, b, hd, hb⟩ := h.defs k i hk
+    refine ⟨s, b, hd, fun M hp ha => ?_⟩
+    rw [t.den_le hle M (h.valid k i hk)]
+    exact hb M (fun k' i' hk' hi' => by rw [hp k' i' hk' hi', t.den_le hle M (h.valid k' i' hi')])
+      fun j b' hj vs => by rw [ha j b' hj vs, t.den_le hle _ (hf.valid j b' hj)]
 
-theorem Defs.wf_empty : ({} : Defs).Wf := ⟨fun i o b h => by simp at h, fun k e h => by simp at h⟩
+theorem Funs.Ok.le {t t' : TermTable} {fs : Funs} (h : fs.Ok t) (hle : t.Le t') : fs.Ok t' where
+  index := h.index
+  size := h.size
+  valid k b hk := hle.lt (h.valid k b hk)
+  texts k b hk := by
+    obtain ⟨f, hf, lids, hsz, hv, hw⟩ := h.texts k b hk
+    refine ⟨f, hf, lids, hsz, fun l i hl => hle.lt (hv l i hl), fun M hc => ?_⟩
+    have hw' := hw M fun j b' hj hb vs => by rw [hc j b' hj hb vs, t.den_le hle _ (h.valid j b' hb)]
+    refine ⟨fun l i c hl hc' hp => ?_, fun hl => ?_⟩
+    · rw [t.den_le hle M (hv l i hl)]
+      exact hw'.1 l i c hl hc' fun l' i' hl' hi' => by rw [hp l' i' hl' hi', t.den_le hle M (hv l' i' hi')]
+    · rw [t.den_le hle M (h.valid k b hk)]
+      exact hw'.2 fun l i hi => by rw [hl l i hi, t.den_le hle M (hv l i hi)]
 
-theorem agree_of_sat_entries {es : Array ((Σ s, Term s) × STerm)} {M : SolverModel}
-    (hw : ∀ i o b, es[i]? = some (o, b) →
-      (∀ j o' b', j < i → es[j]? = some (o', b') → M.defs j = o'.2.denote M) → b.denote M = o.2.denote M)
-    (hs : ∀ i o b, es[i]? = some (o, b) → M.defs i = b.denote M) :
-    ∀ i o b, es[i]? = some (o, b) → M.defs i = o.2.denote M := by
-  intro i
-  induction i using Nat.strongRecOn with
-  | ind i ih =>
-    intro o b he
-    rw [hs i o b he]
-    exact hw i o b he fun j o' b' hj he' => ih j hj o' b' he'
+namespace Printed
 
-theorem FunEntry.lets_getElem? {e : FunEntry} {i : Nat} {b : STerm} (h : e.lets[i]? = some b) :
-    ∃ o b0, e.locals[i]? = some (o, b0) ∧ b = b0.localize := by
-  simp only [FunEntry.lets, List.getElem?_map, Array.getElem?_toList, Option.map_eq_some_iff] at h
-  obtain ⟨⟨o, b0⟩, h1, rfl⟩ := h
-  exact ⟨o, b0, h1, rfl⟩
+def empty (t : TermTable) : Printed t := ⟨{}, {}, Scope.ok_empty _ _ _, Funs.ok_empty _⟩
 
-theorem SolverModel.at_fields (M : SolverModel) (vs : List Val) (f : Nat → Val) (g : Nat → List Val → Val)
-    (l : Nat → Val) : ({ M with defs := f, calls := g, lets := l } : SolverModel).at vs =
-      { M.at vs with defs := f, calls := g, lets := l } := rfl
+/-- The text of assertion `i`, its region counted, and the state with the names it gave. -/
+def addRoot {t : TermTable} : Printed t → Nat → STerm × Printed t
+  | ⟨sc, fs, ok⟩, i =>
+    have h := t.emit_ok (t.uses sc.names i {}) false i sc fs ok.1 ok.2
+    match e : t.emit (t.uses sc.names i {}) false i sc fs with
+    | (g, sc', fs') => (g, ⟨sc', fs', by rw [e] at h; exact ⟨h.scope, h.funs⟩⟩)
 
-/-- A function's text reads as its body in a model whose functions before it agree, wherever its `let`s are bound as
-its text says. -/
-theorem FunEntry.sat_of_wf {fs : Array FunEntry} {k : Nat} {e : FunEntry} (hw : e.Wf fs k) {M : SolverModel}
-    (hb : ∀ (j : Nat) (e' : FunEntry), j < k → fs[j]? = some e' → e'.Agree M j) (vs : List Val) (ls : Nat → Val)
-    (hl : ∀ i b, e.lets[i]? = some b → ls i = b.denote { M.at vs with lets := ls }) :
-    e.text.localize.denote { M.at vs with lets := ls } = e.body.2.denote (M.at vs) := by
-  let Mi : SolverModel := { M.at vs with defs := ls, calls := M.calls, lets := ls }
-  have hwf := hw Mi fun j e' hj he' vs' => by
-    show M.calls j vs' = e'.body.2.denote ({ M.at vs' with defs := ls, calls := M.calls, lets := ls })
-    rw [Term.denote_fields]; exact hb j e' hj he' vs'
-  have hag := agree_of_sat_entries (M := Mi) hwf.1 fun i o b0 he => by
-    have := hl i b0.localize (by simp [FunEntry.lets, List.getElem?_map, Array.getElem?_toList, he])
-    show ls i = _
-    rw [this, STerm.denote_localize]; rfl
-  rw [STerm.denote_localize]
-  have := hwf.2 hag
-  have e2 : e.body.2.denote Mi = e.body.2.denote (M.at vs) := Term.denote_fields (M.at vs) ls M.calls ls e.body.2
-  exact this.trans e2
+theorem addRoot_ok {t : TermTable} (p : Printed t) (i : Nat) :
+    EmitOk t false i p.scope p.funs ((p.addRoot i).1, (p.addRoot i).2.scope, (p.addRoot i).2.funs) := by
+  obtain ⟨sc, fs, ok⟩ := p
+  have h := t.emit_ok (t.uses sc.names i {}) false i sc fs ok.1 ok.2
+  simp only [addRoot]
+  exact h
 
-theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : SolverModel} (hs : D.Sat M) : D.Agree M := by
-  have hF : D.FunsAgree M := by
+/-- The texts of assertions `is` in order, and the state with the names they gave. -/
+def addRoots {t : TermTable} : Printed t → List Nat → List STerm × Printed t
+  | p, [] => ([], p)
+  | p, i :: is =>
+    let r := p.addRoot i
+    let rs := r.2.addRoots is
+    (r.1 :: rs.1, rs.2)
+
+theorem addRoots_ext {t : TermTable} (p : Printed t) :
+    (is : List Nat) → p.scope.Ext (p.addRoots is).2.scope ∧ p.funs.Ext (p.addRoots is).2.funs
+  | [] => ⟨.refl _, .refl _⟩
+  | i :: is => by
+    have h := addRoot_ok p i
+    have ih := addRoots_ext (p.addRoot i).2 is
+    exact ⟨h.sext.trans ih.1, h.fext.trans ih.2⟩
+
+def plan {t : TermTable} (p : Printed t) : Plan := ⟨p.scope.defs, p.funs.texts⟩
+
+/-- Where `M` satisfies the plan, it gives each definition and function the value of its node. -/
+theorem agrees {t : TermTable} (p : Printed t) {M : SolverModel} (hs : p.plan.Sat M) :
+    Scope.Agree t false p.scope M ∧ p.funs.Agree t M := by
+  obtain ⟨sc, fs, hsc, hfs⟩ := p
+  have hF : fs.Agree t M := by
     intro k
     induction k using Nat.strongRecOn with
-    | ind k ih =>
-      intro e he vs
-      have hb : ∀ (j : Nat) (e' : FunEntry), j < k → D.funs[j]? = some e' → e'.Agree M j :=
-        fun j e' hj he' => ih j hj e' he'
-      let ls : Nat → Val := fun i => match e.locals[i]? with
-        | some (o, _) => o.2.denote (M.at vs)
+    | _ k ih =>
+      intro b hb vs
+      obtain ⟨f, hf, hw⟩ := hfs.texts k b hb
+      have hc : ∀ j b' : Nat, j < k → fs.bodies[j]? = some b' → ∀ vs, M.calls j vs = t.den (M.at vs) b' :=
+        fun j b' hj hb' => ih j hj b' hb'
+      obtain ⟨lids, hsz, hv, hw'⟩ := id hw
+      let ls : Nat → Val := fun l => match lids[l]? with
+        | some i => t.den (M.at vs) i
         | none => .bool false
-      let Mi : SolverModel := { M.at vs with defs := ls, calls := M.calls, lets := ls }
-      have hwf := hw.2 k e he Mi fun j e' hj he' vs' => by
-        show M.calls j vs' = e'.body.2.denote ({ M.at vs' with defs := ls, calls := M.calls, lets := ls })
-        rw [Term.denote_fields]; exact hb j e' hj he' vs'
-      have hloc : ∀ i o b, e.locals[i]? = some (o, b) → Mi.defs i = o.2.denote Mi := fun i o b he' => by
-        show ls i = _
-        simp only [ls, he']
-        exact (Term.denote_fields (M.at vs) ls M.calls ls o.2).symm
-      have hl : ∀ i b, e.lets[i]? = some b → ls i = b.denote { M.at vs with lets := ls } := fun i b hb' => by
-        obtain ⟨o, b0, h1, rfl⟩ := FunEntry.lets_getElem? hb'
-        rw [STerm.denote_localize]
-        exact (hloc i o b0 h1).trans (hwf.1 i o b0 h1 fun j o' b' _ hj => hloc j o' b' hj).symm
-      rw [hs.2 k e he vs ls hl]
-      exact FunEntry.sat_of_wf (hw.2 k e he) hb vs ls hl
-  exact ⟨agree_of_sat_entries (fun i o b he => hw.1 i o b he M hF) hs.1, hF⟩
+      have hw'' := hw' { M.at vs with lets := ls } fun j b' hj hb' vs' => by
+        show M.calls j vs' = t.den { M.at vs' with lets := ls } b'
+        rw [hc j b' hj hb' vs']; exact (t.den_lets (M.at vs') ls b').symm
+      have hl : ∀ (l : Nat) (c : STerm), f.lets[l]? = some c → ls l = c.denote { M.at vs with lets := ls } := by
+        intro l c hc'
+        have hlt := lt_of_getElem?_some hc'
+        have hi : lids[l]? = some lids[l] := Array.getElem?_eq_getElem (by omega)
+        rw [hw''.1 l _ c hi hc' fun l' i' _ hi' => by simp only [ls, hi', t.den_lets]]
+        simp only [ls, hi, t.den_lets]
+      rw [hs.2 k f hf vs ls hl]
+      exact hw.text_eq hc vs ls hl
+  refine ⟨?_, hF⟩
+  intro k
+  induction k using Nat.strongRecOn with
+  | _ k ih =>
+    intro i hi
+    obtain ⟨s, b, hd, hb⟩ := hsc.defs k i hi
+    show M.defs k = t.den M i
+    rw [hs.1 k s b hd]
+    exact hb M (fun k' i' hk' hi' => ih k' hk' i' hi') hF
 
-theorem shared_agrees (ts : List (Σ s, Term s)) (M : SolverModel) (hs : (Term.extracts ts {}).2.Sat M) :
-    STerm.denotes M (Term.extracts ts {}).1 = Term.denotes M ts := by
-  have h := Term.extracts_ok ts {} Defs.wf_empty
-  exact h.2.2 M (Defs.agree_of_sat h.1 hs)
-
-theorem shared_conservative (ts : List (Σ s, Term s)) (M : SolverModel) :
-    ∃ f g l, (Term.extracts ts {}).2.Sat { M with defs := f, calls := g, lets := l } := by
-  let D := (Term.extracts ts {}).2
-  have hw : D.Wf := (Term.extracts_ok ts {} Defs.wf_empty).1
-  let f : Nat → Val := fun i => match D.entries[i]? with
-    | some (o, _) => o.2.denote M
-    | none => M.defs i
-  let g : Nat → List Val → Val := fun k vs => match D.funs[k]? with
-    | some e => e.body.2.denote (M.at vs)
+/-- Every model extends, in its definitions, functions and `let`s alone, to one that satisfies the plan. -/
+theorem conservative {t : TermTable} (p : Printed t) (M : SolverModel) :
+    ∃ f g l, p.plan.Sat { M with defs := f, calls := g, lets := l } := by
+  obtain ⟨sc, fs, hsc, hfs⟩ := p
+  let f : Nat → Val := fun k => match sc.ids[k]? with
+    | some i => t.den M i
+    | none => M.defs k
+  let g : Nat → List Val → Val := fun k vs => match fs.bodies[k]? with
+    | some b => t.den (M.at vs) b
     | none => M.calls k vs
   let M' : SolverModel := { M with defs := f, calls := g, lets := M.lets }
-  have hF : D.FunsAgree M' := fun k e he vs => by
-    show g k vs = e.body.2.denote ({ M.at vs with defs := f, calls := g, lets := M.lets })
-    simp only [g, he, Term.denote_fields]
-  have hag : ∀ i o b, D.entries[i]? = some (o, b) → M'.defs i = o.2.denote M' := fun i o b he => by
-    show f i = _
-    simp only [f, he]
-    exact (Term.denote_fields M f g M.lets o.2).symm
-  refine ⟨f, g, M.lets, fun i o b he => ?_, fun k e he vs ls hl => ?_⟩
-  · rw [hag i o b he]
-    exact (hw.1 i o b he M' hF fun j o' b' _ he' => hag j o' b' he').symm
-  · rw [FunEntry.sat_of_wf (hw.2 k e he) (fun j e' _ he' => hF j e' he') vs ls hl]
-    exact hF k e he vs
+  have hF : fs.Agree t M' := fun k b hb vs => by
+    show g k vs = t.den { M.at vs with defs := f, calls := g, lets := M.lets } b
+    simp only [g, hb, t.den_fields]
+  have hS : Scope.Agree t false sc M' := fun k i hk => by
+    show f k = t.den { M with defs := f, calls := g, lets := M.lets } i
+    simp only [f, hk, t.den_fields]
+  refine ⟨f, g, M.lets, fun k s b hk => ?_, fun k ft hk vs ls hl => ?_⟩
+  · have hlt := lt_of_getElem?_some hk
+    obtain ⟨i, hi⟩ : ∃ i, sc.ids[k]? = some i := ⟨_, Array.getElem?_eq_getElem (by rw [hsc.size]; exact hlt)⟩
+    obtain ⟨s', b', hd, hb'⟩ := hsc.defs k _ hi
+    have hk' : sc.defs[k]? = some (s, b) := hk
+    rw [hk'] at hd; cases hd
+    rw [hb' M' (fun k' i' _ hj => hS k' i' hj) hF]
+    exact hS k _ hi
+  · have hlt := lt_of_getElem?_some hk
+    obtain ⟨b, hb⟩ : ∃ b, fs.bodies[k]? = some b := ⟨_, Array.getElem?_eq_getElem (by rw [hfs.size]; exact hlt)⟩
+    obtain ⟨ft', hft', hw⟩ := hfs.texts k _ hb
+    have hk' : fs.texts[k]? = some ft := hk
+    rw [hk'] at hft'; cases hft'
+    rw [hw.text_eq (fun j b' _ hb' => hF j b' hb') vs ls hl]
+    exact hF k _ hb vs
+
+/-- The texts of assertions `is` read as their nodes wherever the plan holds. -/
+theorem addRoots_den {t : TermTable} (p : Printed t) : (is : List Nat) → ∀ M, (p.addRoots is).2.plan.Sat M →
+    (p.addRoots is).1.map (·.denote M) = is.map (t.den M)
+  | [], _, _ => rfl
+  | i :: is, M, hs => by
+    have h := addRoot_ok p i
+    have hx := addRoots_ext (p.addRoot i).2 is
+    have ih := addRoots_den (p.addRoot i).2 is M hs
+    have ha := agrees _ hs
+    simp only [addRoots, List.map_cons]
+    rw [ih, h.den M (Scope.Agree.of_ext hx.1 ha.1) (Funs.Agree.of_ext hx.2 ha.2)]
+
+/-- The state over a table that keeps every node of `t`. -/
+def rebase {t t' : TermTable} : Printed t → t.Le t' → Printed t'
+  | ⟨sc, fs, hsc, hfs⟩, h => ⟨sc, fs, hsc.le hfs h, hfs.le h⟩
+
+end Printed
 
 end Tazuna.Smt

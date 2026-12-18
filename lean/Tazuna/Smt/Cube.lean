@@ -210,11 +210,11 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
           (unrollBase_dts L P v senv hBd) (unrollBase_vars L P v senv hBd) M hM hS
-        exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
+        exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.tree] using ha))
       · intro hh
         exact Term.not_holds_of_isFalse _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, Holds M a :=
+    have hA : ∀ a ∈ (B.withGoal (searchGoal L g B.steps)).tree.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha

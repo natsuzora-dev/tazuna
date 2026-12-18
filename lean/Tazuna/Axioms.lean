@@ -133,7 +133,8 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.Flow.result_met, ``Tazuna.Cli.Flow.result_proof,
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,
-    ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.shared_agrees,
+    ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.Script.plan_agrees, ``Tazuna.Smt.Script.written_plan,
+    ``Tazuna.Smt.Script.text_of_trees,
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Smt.embedState_ofService,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
@@ -160,10 +161,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
     ``Tazuna.Cli.Answered.deadlineProof_within, ``Tazuna.Cli.Answered.deadlineProof_proved,
     ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_isPlain,
-    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print,
-    -- The term table's contract, which its builders and printer are to rest on.
-    ``Tazuna.Smt.TermTable.unfold_mk, ``Tazuna.Smt.TermTable.unfold_inj, ``Tazuna.Smt.TermTable.den_le,
-    ``Tazuna.Smt.TermTable.get?_fork] ++
+    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print] ++
     -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
     -- runs only through it.
     ((Compiler.CSimp.ext.getState env).map.fold (init := []) fun acc _ e =>

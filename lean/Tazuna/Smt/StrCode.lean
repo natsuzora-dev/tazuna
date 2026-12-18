@@ -145,12 +145,12 @@ end
 
 end Term
 
-def Script.lits (s : Script) : List String :=
+def TreeScript.lits (s : TreeScript) : List String :=
   ((s.asserts.foldl (fun st (t : Term .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
 
 /-- Whether the script reads a string: a literal, a variable, or a datatype a variable's sort reaches. A datatype
 nothing reaches, such as the type of an unused local, leaves the script as it is. -/
-def Script.hasStrings (s : Script) (lits : List String) : Bool :=
+def TreeScript.hasStrings (s : TreeScript) (lits : List String) : Bool :=
   !lits.isEmpty || s.vars.contains .str ||
     (DatatypeNames.of s.datatypes s.vars).back.toList.any fun g => (s.datatypes[g]?).any (·.ctors.any (·.contains .str))
 
@@ -160,30 +160,30 @@ def litOrder (lits : List String) (base : Nat) : List (Term .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-def Script.absBase (s : Script) (lits : List String) : Script :=
+def TreeScript.absBase (s : TreeScript) (lits : List String) : TreeScript :=
   ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), true, [],
     List.range (s.vars.length + lits.length)⟩
 
 /-- The script's assertions with strings as codes (`Term.scode`), and the cache they were coded with; none where the
 script holds no strings, is an abstract variant already, or an assertion has no variant (a literal not among `lits` has none). -/
-def Script.absParts (lits : List String) (s : Script) : Option (List (Term .bool) × SCodeCache) := do
+def TreeScript.absParts (lits : List String) (s : TreeScript) : Option (List (Term .bool) × SCodeCache) := do
   guard !s.abstract
   guard (s.hasStrings lits)
   let (ps, cache) := Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}
   pure (← ps, cache)
 
 /-- The script with strings as codes, declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable for each of the
-literals `lits` after its own, all of which a sat answer shows; none where `Script.absParts` has none.
-The literals are an argument: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
+literals `lits` after its own, all of which a sat answer shows; none where `TreeScript.absParts` has none.
+The literals are an argument: prove passes the script's own (`TreeScript.lits`), search a depth's, which every cube's goal at
 that depth reads from. -/
-def Script.absWith (lits : List String) (s : Script) : Option Script := do
+def TreeScript.absWith (lits : List String) (s : TreeScript) : Option TreeScript := do
   let (ps, _) ← s.absParts lits
   pure { s.absBase lits with asserts := ps ++ litOrder lits s.vars.length }
 
-theorem Script.absParts_some {lits : List String} {s : Script} {ps : List (Term .bool)} {cache : SCodeCache}
+theorem TreeScript.absParts_some {lits : List String} {s : TreeScript} {ps : List (Term .bool)} {cache : SCodeCache}
     (h : s.absParts lits = some (ps, cache)) : s.abstract = false ∧ s.hasStrings lits = true ∧
       Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} = (some ps, cache) := by
-  unfold Script.absParts at h
+  unfold TreeScript.absParts at h
   by_cases h1 : s.abstract = false
   case neg => simp [h1, guard, show (failure : Option Unit) = none from rfl] at h
   by_cases h2 : s.hasStrings lits = true

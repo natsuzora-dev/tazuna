@@ -221,10 +221,14 @@ structure TypedScript where
   context : List (Term .bool)
   asserts : List (Term .bool)
 
-def TypedScript.script (q : TypedScript) : Script :=
+/-- The question with its assertions as trees, as the solver is asked it. -/
+def TypedScript.tree (q : TypedScript) : TreeScript :=
   { datatypes := q.datatypes, vars := q.vars, asserts := q.context ++ q.asserts, shows := List.range q.tys.length }
 
-def TypedScript.contextScript (q : TypedScript) : Script := { q.script with asserts := q.context }
+/-- The question's script, its assertions interned. -/
+def TypedScript.script (q : TypedScript) : Script := q.tree.script
+
+def TypedScript.contextScript (q : TypedScript) : TreeScript := { q.tree with asserts := q.context }
 
 structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   input : SymInput L v lf n
@@ -232,8 +236,8 @@ structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) 
   ask : TypedScript
   goalFalse : Bool
 
-abbrev Question.script {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) : Script :=
-  q.ask.script
+abbrev Question.tree {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) : TreeScript :=
+  q.ask.tree
 
 def stateTys (v : ServiceV T) : List Ty :=
   StateField.all.map (StateField.ty v) ++ v.machines.map (·.table)
@@ -414,7 +418,7 @@ theorem questionsOf_eq (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
 
 theorem questions_goalFalse {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
     {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.goalFalse = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
+    ∀ q ∈ qs, q.goalFalse = true → ∀ M, ∃ a ∈ q.tree.asserts, ¬ Holds M a := by
   simp only [questions] at hq
   generalize ha : stepAsk L P v senv coded inp = a at hq
   cases hq
@@ -424,7 +428,7 @@ theorem questions_goalFalse {coded : StateCoded L lf} {inp : SymInput L v lf sen
   rcases hq' with rfl | ⟨g, -, rfl⟩
   · cases hd
   · refine ⟨a.t.out.breaks inp.command? g, ?_, Term.not_holds_of_isFalse M hd⟩
-    simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
+    simp only [Question.tree, TypedScript.tree, StepAsk.ask, List.mem_append, hx]
     exact .inr (by simp)
 
 theorem questions_dts {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}

@@ -9,8 +9,8 @@ def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withT
   IO.Process.setCurrentDir dir
   try f dir finally IO.Process.setCurrentDir cwd
 
-def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
-  let p := script.written s.header
+def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := do
+  let p := script.script.written s.header
   match ← s.runText p.parts.text with
   | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
@@ -320,7 +320,7 @@ def termCheck (solver : Solver) : IO Bool := do
   let mut ok := true
   for k in Term.ctorNames do
     unless (asserts.flatMap (kindsIn ·)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
-  let script : Script :=
+  let script : TreeScript :=
     { datatypes := rowDatatypes, vars := termRows.map (·.2.1), abstract := true, asserts, shows := List.range termRows.length }
   match ← solver.run script with
   | .sat vs =>
@@ -334,7 +334,7 @@ def bagsAndTables (n : Nat) : Ty → Nat
   | .list _ => 0
   | _ => n
 
-def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
+def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × TreeScript) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
   match encode L (G := []) () e (), L.sort? t, L.datatypes? T with
   | .ok (code, cond), some srt, some dts =>
@@ -346,7 +346,7 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
 def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
-def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
+def freshScript (step : Nat) (index : Str) : Except String (Layout × TreeScript) := do
   let L := Layout.addTys (fun _ => 3) T {} [.id]
   match encode L (G := []) () (freshOf index) (.var 1, ()), L.sort? .id, L.datatypes? T with
   | .ok (code, cond), some srt, some dts =>
@@ -408,18 +408,18 @@ encoder built it. None where the check did not finish in 30 s: its task still ru
 it. -/
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
-    let built := reshared depth
-    let s := built.shared
-    ((s.written []).defs.entries.size, (s.absWith s.lits).isSome, built.asserts.map (·.isFalse),
-      built.asserts.map (·.denote rowModel) == s.asserts.map (·.denote rowModel))
+    let built := (reshared depth).shared
+    let s := built.script
+    ((s.written []).printed.scope.defs.size, (built.absWith built.lits).isSome, built.asserts.map (·.isFalse),
+      built.asserts.map (·.denote rowModel) == s.asserts.map (s.tab.den rowModel ·.id))
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
     IO.println "smt-check: re-shared chain: did not finish in 30 s (equal terms built apart compared as trees?)"
     return none
   let (defs, abs, constant, valued) := task.get
-  if defs != depth then
-    IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth}"; return some false
+  if defs != depth + 1 then
+    IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth + 1}"; return some false
   if !abs then
     IO.println "smt-check: re-shared chain: no abstract variant"; return some false
   if constant != [false] then
@@ -430,12 +430,12 @@ def reshareCheck (depth : Nat) : IO (Option Bool) := do
 
 def layoutCheck (solver : Solver) : IO Bool := do
   let x := (Term.add (.var 0) (.int 1)).share
-  let s : Script := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
+  let s : TreeScript := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
   let mut ok := true
-  if s.text [] != want then
-    IO.println s!"smt-check: layout: printed {repr (s.text [])}, want {repr want}"; ok := false
+  if s.script.text [] != want then
+    IO.println s!"smt-check: layout: printed {repr (s.script.text [])}, want {repr want}"; ok := false
   match ← solver.run s with
   | .sat _ => pure ()
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false
@@ -443,7 +443,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
 
 def unknownCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let x : Term .int := .var 0
-  let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
+  let hard : TreeScript := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let k := hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header
   match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed k with
   | .solverUnknown .resourceLimit =>
@@ -458,7 +458,7 @@ def unknownCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
 character strictly between U+D7FF and U+E000 is a surrogate, which no Lean string holds. -/
 def surrogateCheck (solver : Solver) : IO Bool := do
   let x : Term .str := .var 0
-  let script : Script := { vars := [.str], shows := [0], asserts := [.eq (.len x) (.int 1),
+  let script : TreeScript := { vars := [.str], shows := [0], asserts := [.eq (.len x) (.int 1),
     .slt (.str ⟨String.singleton (Char.ofNat 0xD7FF), by decide⟩) x,
     .slt x (.str ⟨String.singleton (Char.ofNat 0xE000), by decide⟩)] }
   match ← solver.run script with
@@ -482,8 +482,8 @@ def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) :
 
 def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let header := solver.header
-  let abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
-  let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
+  let abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : TreeScript).keyed header
+  let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : TreeScript).keyed header
   let mut ok := true
   let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
   let asked (s : Solver) (abs : Keyed) : IO (Option (Answer × Keyed)) :=
@@ -503,12 +503,12 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   return ok
 
 def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
-  let sat : Script := { vars := [.bool], asserts := [.var 0], shows := [0] }
-  let unsat : Script := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
+  let sat : TreeScript := { vars := [.bool], asserts := [.var 0], shows := [0] }
+  let unsat : TreeScript := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
   let inputs (engine ir : String) : List String := [engine, "z3 version"] ++ solver.header ++ [ir]
   let name := ["target", "s", "g", "step"]
   -- An unsat script asked under the first one's inputs answers sat only from the cache.
-  let cases : List (String × List String × Script × Bool) := [
+  let cases : List (String × List String × TreeScript × Bool) := [
     ("first", inputs "engine" "ir", sat, true),
     ("same inputs", inputs "engine" "ir", unsat, true),
     ("another engine", inputs "engine 2" "ir", unsat, false),
@@ -572,7 +572,7 @@ def familyCheck (solver : Solver) : IO Bool := do
   | .ok fams =>
     let mut ok := true
     for (name, q) in fams do
-      for (part, script) in [("context", q.contextScript), ("question", q.script)] do
+      for (part, script) in [("context", q.contextScript), ("question", q.tree)] do
         match ← solver.run script with
         | .sat _ => pure ()
         | a => IO.println s!"smt-check: {name} family's {part} is not sat: {repr a}"; ok := false

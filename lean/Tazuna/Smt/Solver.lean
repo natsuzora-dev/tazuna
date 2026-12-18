@@ -179,9 +179,9 @@ def Solver.askPrefixed (s : Solver) (p : SentPrefix) (goals : List (Term .bool))
   if let some r ← s.askOrSplit p goals then return r
   s.askExact p goals
 
-def Solver.runCached (s : Solver) (script : Script) : IO (Answer × Keyed) := do
+def Solver.runCached (s : Solver) (script : TreeScript) : IO (Answer × Keyed) :=
   let e := script.shared
-  s.askPrefixed (({ e with asserts := [] } : Script).sentPrefix s.header e.lits) e.asserts
+  s.askPrefixed (({ e with asserts := [] } : TreeScript).sentPrefix s.header e.lits) e.asserts
 
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
@@ -212,7 +212,7 @@ def Solver.recall (s : Solver) (direct : String) : IO (Option Answer) := do
   return some a
 
 /-- Asks z3 the script, without looking in the cache first, and keeps the answer under the direct key. -/
-def Solver.askUncached (s : Solver) (direct : String) (script : Script) : IO Answer := do
+def Solver.askUncached (s : Solver) (direct : String) (script : TreeScript) : IO Answer := do
   let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place
   let mine ← IO.mkRef 0
   let (a, q) ← { s with scripts := mine }.runCached script
@@ -221,7 +221,7 @@ def Solver.askUncached (s : Solver) (direct : String) (script : Script) : IO Ans
   if a.cacheable then entry.write (entryText q t)
   return a
 
-def Solver.ask (s : Solver) (direct : String) (script : Script) : IO Answer := do
+def Solver.ask (s : Solver) (direct : String) (script : TreeScript) : IO Answer := do
   if let some a ← s.recall direct then return a
   s.askUncached direct script
 

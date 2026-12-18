@@ -663,26 +663,26 @@ theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h 
   refine ⟨Nat.le_add_right _ _, ?_⟩
   rw [Nat.add_sub_cancel_left, List.getElem?_eq_getElem hl, hx]
 
-theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith lits = some s') :
+theorem TreeScript.absWith_some {lits : List String} {s s' : TreeScript} (h : s.absWith lits = some s') :
     ∃ ps, (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
       s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), true,
         ps ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
-  unfold Script.absWith at h
+  unfold TreeScript.absWith at h
   rcases hp : s.absParts lits with _ | ⟨ps, cache⟩
   · simp [hp] at h
   simp only [hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
-  obtain ⟨-, -, he⟩ := Script.absParts_some hp
+  obtain ⟨-, -, he⟩ := TreeScript.absParts_some hp
   exact ⟨ps, by rw [he], h.symm⟩
 
 def litAtOf (lits : List String) (base n : Nat) : Option String := if base ≤ n then lits[n - base]? else none
 
-theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = some s') (M : SolverModel) (hM : ∀ a ∈ s.asserts, (a.denote M).toBool = true)
+theorem abs_model {lits : List String} {s s' : TreeScript} (h : s.absWith lits = some s') (M : SolverModel) (hM : ∀ a ∈ s.asserts, (a.denote M).toBool = true)
     (hS : WellSorted s.datatypes s.vars M) :
     ∃ (M' : SolverModel) (c : String → Int),
       (∀ n σ, s.vars[n]? = some σ → M'.vars n = scodeV s.datatypes c σ (M.vars n)) ∧
       (∀ n, s.vars.length ≤ n → ∃ i, M'.vars n = .int i) ∧
       WellSorted s'.datatypes s'.vars M' ∧ ∀ a ∈ s'.asserts, (a.denote M').toBool = true := by
-  obtain ⟨ps, hps, rfl⟩ := Script.absWith_some h
+  obtain ⟨ps, hps, rfl⟩ := TreeScript.absWith_some h
   have hps := (Term.scodeAsserts_ok s.asserts {} SharedMap.ok_empty).1 ps hps
   let base := s.vars.length
   let S := "" :: lits ++ s.asserts.flatMap (·.sltStrs M)

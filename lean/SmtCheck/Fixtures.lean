@@ -90,14 +90,14 @@ def codedOf (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except String (
   if h : StateCoded L lf then .ok ⟨h⟩ else .error s!"{v.name}: the layout does not code the state"
 
 def boundScript (L : Layout) (P : List (AnySite T)) (v : ServiceV T)
-    (inp : (lf : LayoutFacts v) → (slots : Nat) → Except String (SymInput L v lf slots)) : Except String Script := do
+    (inp : (lf : LayoutFacts v) → (slots : Nat) → Except String (SymInput L v lf slots)) : Except String TreeScript := do
   let lf ← lfOf v
   let senv ← encs (ServiceEnv.of L P v (← termTysOf v).down lf)
   let ⟨coded⟩ ← codedOf L lf
-  pure (stepAsk L P v senv coded (← inp lf senv.nT)).bound.script
+  pure (stepAsk L P v senv coded (← inp lf senv.nT)).bound.tree
 
 def overState (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (inputs : List Ty) (asserts : List (Term .bool)) :
-    Except String Script := do
+    Except String TreeScript := do
   let S : SymState L v := SymState.vars (L := L) 0
   let some wf := S.wf L lf | throw "no well-formedness"
   let below ← enc (pendingBelowT L lf S.pending S.nextId)
@@ -268,18 +268,18 @@ def writeSvc : ServiceV T := writeSvcOf startM
 
 def writeSites : List (AnySite T) := Tazuna.Ir.ExprAt.sites .nil startRequestE
 
-def writeScript (slots : Nat) : Except String Script := do
+def writeScript (slots : Nat) : Except String TreeScript := do
   boundScript (svcLayout (← lfOf writeSvc) slots) writeSites writeSvc fun _ _ => pure (.event ⟨0, by decide⟩ (.var (stateWidth writeSvc)))
 
 def clockFireSvc : ServiceV T := { writeSvcOf dueM with name := "k", cascadeLimit := 2 }
 
 def dueSites : List (AnySite T) := Tazuna.Ir.ExprAt.sites .nil (startRequestOf dueT)
 
-def clockFireScript (slots : Nat) : Except String Script := do
+def clockFireScript (slots : Nat) : Except String TreeScript := do
   let w := stateWidth clockFireSvc
   boundScript (svcLayout (← lfOf (writeSvcOf dueM)) slots) dueSites clockFireSvc fun _ _ => pure (.timer ⟨0, by decide⟩ (.var w))
 
-def eventsScript (slots : Nat) : Except String Script := do
+def eventsScript (slots : Nat) : Except String TreeScript := do
   let lf ← lfOf writeSvc
   let L := svcLayout lf slots [] [(.list .int, slots)]
   let S := SymState.vars (L := L) (v := writeSvc) 0
@@ -314,11 +314,11 @@ def twiceSvc : ServiceV T := { writeSvc with name := "t", declarations := [.comm
 
 def ownSvc : ServiceV T := { writeSvc with name := "w", declarations := [.ownCommand twiceOwnC] }
 
-def twiceScriptOf (slots : Nat) : Except String Script := do
+def twiceScriptOf (slots : Nat) : Except String TreeScript := do
   let w := stateWidth twiceSvc
   boundScript (svcLayout (← lfOf twiceSvc) slots) writeSites twiceSvc fun _ _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
 
-def responseMScriptOf (slots : Nat) : Except String Script := do
+def responseMScriptOf (slots : Nat) : Except String TreeScript := do
   boundScript (svcLayout (← lfOf writeSvc) slots) writeSites writeSvc (fun _ => responseAt 0 0 (.int 2) (stateWidth writeSvc))
 
 def putHandleE {Γ : List Ty} : Expr T [] Γ (.dsl .ownCommand [dataT, .int, .int, .str]) :=
@@ -332,7 +332,7 @@ def responseFiveE : Expr T [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) 
 
 def responseFive : StructureFreeSite T [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseFiveE⟩, rfl⟩
 
-def internalScriptOf (slots : Nat) : Except String Script := do
+def internalScriptOf (slots : Nat) : Except String TreeScript := do
   let lf ← lfOf ownSvc
   let L := svcLayout lf slots (siteTys responseFive)
   let S := SymState.vars (L := L) (v := ownSvc) 0
@@ -370,7 +370,7 @@ def dispLayoutOf (lf : LayoutFacts dispSvc) (slots : Nat) : Layout :=
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
   Layout.addTys (fun _ => slots) lf.table { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
-def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event])))) : Except String Script := do
+def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event])))) : Except String TreeScript := do
   let lf ← lfOf dispSvc
   let L := dispLayoutOf lf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
@@ -382,7 +382,7 @@ def dispScriptOf (slots : Nat) (request : (L : Layout) → Except EncodeGaps (Te
   let codes := allT ((L.ownsOf dispSvc.event).attach.map fun k => ownCodesT L dispSites dispSvc senv k.1 k.2)
   overState L lf [.dsl .request [.int]] [apply.fits, codes, cond, .eq req (← enc (request L))]
 
-def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String Script := do
+def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))))) : Except String TreeScript := do
   let lf ← lfOf dispSvc
   let L := dispLayoutOf lf slots
   let S := SymState.vars (L := L) (v := dispSvc) 0
@@ -418,7 +418,7 @@ def cascSites : List (AnySite T) := writeSites ++ [onceSite.any]
 
 def onceKey : OwnKey := .command .int "put" .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
 
-def cascEventTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String Script := do
+def cascEventTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String TreeScript := do
   let v := cascSvc cascadeLimit
   boundScript (svcLayout (← lfOf (cascSvc cascadeLimit)) slots) cascSites v fun _ _ =>
     pure (.event ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ (.var (stateWidth v)))
@@ -441,7 +441,7 @@ def tickSvc (cascadeLimit : Nat) : ServiceV T := { cascSvc cascadeLimit with nam
 
 def tickSites (cascadeLimit : Nat) : List (AnySite T) := reachSites (tickSvc cascadeLimit)
 
-def tickClockTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String Script := do
+def tickClockTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String TreeScript := do
   let w := stateWidth (tickSvc cascadeLimit)
   boundScript (svcLayout (← lfOf (tickSvc cascadeLimit)) slots) (tickSites cascadeLimit) (tickSvc cascadeLimit) fun _ _ =>
     pure (.timer ⟨0, Nat.zero_lt_succ _⟩ (.var w))
