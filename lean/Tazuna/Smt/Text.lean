@@ -71,8 +71,6 @@ def SExp.layoutRest : List SExp → List Char
   | x :: xs => ' ' :: SExp.layout x ++ SExp.layoutRest xs
 end
 
-def SExp.print (e : SExp) : String := String.ofList e.layout
-
 mutual
 def SExp.write (acc : String) : SExp → String
   | .sym s => acc ++ s
@@ -87,7 +85,7 @@ def SExp.writeRest (acc : String) : List SExp → String
   | x :: xs => SExp.writeRest (SExp.write (acc.push ' ') x) xs
 end
 
-def SExp.printFast (e : SExp) : String := SExp.write "" e
+def SExp.print (e : SExp) : String := SExp.write "" e
 
 mutual
 theorem SExp.write_eq (acc : String) : (e : SExp) → SExp.write acc e = acc ++ String.ofList e.layout
@@ -110,9 +108,8 @@ theorem SExp.writeRest_eq (acc : String) : (xs : List SExp) →
     simp [String.push_eq_append, String.ofList_append, String.append_assoc, String.ofList_cons]
 end
 
-@[csimp] theorem SExp.print_eq_printFast : @SExp.print = @SExp.printFast := by
-  funext e
-  simp [SExp.print, SExp.printFast, SExp.write_eq]
+theorem SExp.print_eq_layout (e : SExp) : e.print = String.ofList e.layout := by
+  simp [SExp.print, SExp.write_eq]
 
 
 /-- A backslash that starts no `\u{...}` escape stands for
@@ -516,7 +513,7 @@ def SExp.wf (e : SExp) : Prop := ∀ t ∈ e.tokens, t.wf
 
 theorem SExp.parse_print (e : SExp) (h : e.wf) : SExp.parse e.print = some e := by
   have hl : lex e.print = some e.tokens := by
-    simpa [lex, SExp.print, lexFrom] using lex_layout e h [] (fun _ _ e => nomatch e)
+    simpa [lex, SExp.print_eq_layout, lexFrom] using lex_layout e h [] (fun _ _ e => nomatch e)
   simp only [SExp.parse, hl, Option.bind_eq_bind, Option.bind_some, SExp.take]
   have := parseExp_tokens e (e.tokens.length + 1) (by omega) []
   rw [List.append_nil] at this

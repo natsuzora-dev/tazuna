@@ -163,12 +163,10 @@ def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => 
 def Layout.requestFields (L : Layout) (e : Ty) : List (List Ty) :=
   (L.externalsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
 
-def Layout.find? (L : Layout) (t : Ty) : Option (Nat × Nat) := Layout.findFrom t L.types 0
+@[irreducible] def Layout.find? (L : Layout) (t : Ty) : Option (Nat × Nat) := L.index[t]?
 
-def Layout.findIndexed (L : Layout) (t : Ty) : Option (Nat × Nat) := L.index[t]?
-
-@[csimp] theorem Layout.find?_eq_findIndexed : @Layout.find? = @Layout.findIndexed :=
-  funext fun L => funext fun t => (L.index_eq t).symm
+theorem Layout.find?_eq_findFrom (L : Layout) (t : Ty) : L.find? t = Layout.findFrom t L.types 0 := by
+  rw [Layout.find?]; exact L.index_eq t
 
 theorem Layout.findFrom_append (t : Ty) : (xs ys : List (Ty × Nat)) → (d : Nat) →
     Layout.findFrom t (xs ++ ys) d = (Layout.findFrom t xs d).or (Layout.findFrom t ys (d + xs.length))
@@ -226,7 +224,7 @@ theorem Layout.findFrom_eq (t : Ty) (ts : List (Ty × Nat)) (d : Nat) :
 
 theorem Layout.find?_eq (L : Layout) (t : Ty) :
     L.find? t = (L.types.zipIdx.find? fun ((u, _), _) => (Ty.same u t).isSome).map fun ((_, n), d) => (d, n) :=
-  Layout.findFrom_eq t L.types 0
+  (L.find?_eq_findFrom t).trans (Layout.findFrom_eq t L.types 0)
 
 def Layout.dtOf (L : Layout) (t : Ty) : Nat :=
   match L.find? t with
@@ -1322,7 +1320,7 @@ namespace Layout
 theorem index_push (L : Layout) (t : Ty) (n : Nat) (h : ¬(L.find? t).isSome) (u : Ty) :
     (L.index.insert t (L.types.length, n))[u]? = Layout.findFrom u (L.types ++ [(t, n)]) 0 := by
   rw [Std.HashMap.getElem?_insert, Layout.findFrom_append, ← L.index_eq u]
-  have h0 : Layout.findFrom t L.types 0 = none := Option.not_isSome_iff_eq_none.1 h
+  have h0 : Layout.findFrom t L.types 0 = none := Option.not_isSome_iff_eq_none.1 (L.find?_eq_findFrom t ▸ h)
   by_cases e : t = u
   · subst e
     simp [Layout.findFrom, Ty_same_rfl, L.index_eq t, h0]
