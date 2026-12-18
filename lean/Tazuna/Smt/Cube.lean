@@ -11,11 +11,16 @@ open Tazuna.Ir
 def cubeGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj B : UnrollBase L v lf n) (goal : Term .bool) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
-def cubePrefix {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj Bd : UnrollBase L v lf n) : TypedScript :=
-  ⟨Bd.datatypes, Bd.tys, Bd.vars, Bj.asserts, []⟩
-
+/-- The question of a cube's goal `q` after the shorter base `Bj`'s assertions, with the declarations of `Bd`. -/
 def cubeAsk {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj Bd : UnrollBase L v lf n) (q : Term .bool) : TypedScript :=
-  { cubePrefix Bj Bd with asserts := [q] }
+  .ofTrees Bd.datatypes Bd.tys Bd.vars Bj.asserts [q]
+
+theorem cubeAsk_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel}
+    (Bj Bd : UnrollBase L v lf n) (q : Term .bool) (h : ∀ a ∈ Bj.asserts ++ [q], Holds M a) :
+    ∀ a ∈ (cubeAsk Bj Bd q).tree.asserts, Holds M a := by
+  simp only [cubeAsk, TypedScript.ofTrees_tree, List.mem_map]
+  rintro _ ⟨a, ha, rfl⟩
+  exact (holds_strip M a).2 (h a ha)
 
 def cubeFilters {v : ServiceV T} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
   List.replicate (d - ps.length) none ++ ps.map some
@@ -208,9 +213,9 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
     have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh
-        obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
+        obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, TypedScript.ofTrees, htys])
           (unrollBase_dts L P v senv hBd) (unrollBase_vars L P v senv hBd) M hM hS
-        exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.tree] using ha))
+        exact hna (cubeAsk_holds Bj Bd _ hh a ha)
       · intro hh
         exact Term.not_holds_of_isFalse _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_

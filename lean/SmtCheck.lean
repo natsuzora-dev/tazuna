@@ -9,11 +9,13 @@ def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withT
   IO.Process.setCurrentDir dir
   try f dir finally IO.Process.setCurrentDir cwd
 
-def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := do
-  let p := script.script.written s.header
+def Tazuna.Smt.Solver.runScript (s : Solver) (script : Script) : IO Answer := do
+  let p := script.written s.header
   match ← s.runText p.parts.text with
   | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
+
+def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := s.runScript script.script
 
 def optI : Ty := Ty.option .int
 def shape : Ty := .adt prelude.length []
@@ -572,8 +574,8 @@ def familyCheck (solver : Solver) : IO Bool := do
   | .ok fams =>
     let mut ok := true
     for (name, q) in fams do
-      for (part, script) in [("context", q.contextScript), ("question", q.tree)] do
-        match ← solver.run script with
+      for (part, script) in [("context", q.contextScript), ("question", q.script)] do
+        match ← solver.runScript script with
         | .sat _ => pure ()
         | a => IO.println s!"smt-check: {name} family's {part} is not sat: {repr a}"; ok := false
     return ok

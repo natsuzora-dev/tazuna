@@ -60,18 +60,35 @@ theorem NoModel.none_tree {s : TreeScript} {P : SolverModel → Prop} (h : NoMod
 
 structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
-  answered : NoModel q.script (VarsSorted L T q) ∨
+  answered : NoModel q.tree.script (VarsSorted L T q) ∨
     ∃ lits s, q.tree.absWith lits = some s ∧ NoModel s.script (AbstractSorted L T q)
 
-theorem TypedScript.exact_text (q : TypedScript) (header lits : List String) :
-    ((q.contextScript.sentPrefix header lits).exactAsk q.asserts).text () = q.script.text header :=
-  Tazuna.Smt.exact_text _ header lits q.asserts
+/-- A question's goals asked after its context print the question's text. -/
+theorem TypedScript.exact_text (q : TypedScript) (header lits : List String)
+    (g : Goals (q.contextScript.sentPrefix header lits).exact.get.script.tab)
+    (hg : g.ids.map (g.tab.unfold ·.id) = q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id)) :
+    ((q.contextScript.sentPrefix header lits).exactAsk g).text () = q.tree.script.text header :=
+  Script.exact_text q.contextScript_hasTrees header lits g (hg.trans q.asserts_unfold)
+
+/-- A question sent on its own is sent after its context, with its whole script's literals, and with its own goals:
+`TypedScript.exact_text` and `TypedScript.abs_text` give its texts. -/
+theorem TypedScript.prefixed_sent (q : TypedScript) (header : List String) (i : Fin 1) :
+    ∃ lits, ((q.contextScript.sharedPrefix header 1 (fun _ => q.asked.get.asserts) fun _ => q.asserts_lt).sentFor i).1 =
+        q.contextScript.sentPrefix header lits ∧
+      ((q.contextScript.sharedPrefix header 1 (fun _ => q.asked.get.asserts) fun _ => q.asserts_lt).sentFor i).2.tab =
+        q.asked.get.tab ∧
+      ((q.contextScript.sharedPrefix header 1 (fun _ => q.asked.get.asserts) fun _ => q.asserts_lt).sentFor i).2.ids =
+        q.asked.get.asserts :=
+  have h := Script.sentFor_eq q.contextScript header 1 _ (fun _ => q.asserts_lt) i
+  ⟨_, h.1, h.2.1, h.2.2⟩
 
 theorem TypedScript.abs_text {q : TypedScript} {header lits : List String}
+    {g : Goals (q.contextScript.sentPrefix header lits).exact.get.script.tab}
+    (hg : g.ids.map (g.tab.unfold ·.id) = q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id))
     {a : AbstractPrefix (q.contextScript.sentPrefix header lits).exact.get} {k : Keyed}
-    (h : (q.contextScript.sentPrefix header lits).absAsk q.asserts = some (a, k)) :
+    (h : (q.contextScript.sentPrefix header lits).absAsk g = some (a, k)) :
     ∃ s, q.tree.absWith lits = some s ∧ k.text () = s.script.text header :=
-  Tazuna.Smt.abs_text h
+  Script.abs_text q.contextScript_hasTrees (hg.trans q.asserts_unfold) h
 
 theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : SolverModel)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :

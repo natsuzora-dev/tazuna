@@ -92,6 +92,32 @@ def LitWalk.lits (w : LitWalk) : List String := (w.2.toArray.qsort (· < ·)).to
 
 def TreeScript.lits (s : TreeScript) : List String := (LitWalk.add ({}, {}) s.asserts).lits
 
+/-- Where the literal walk over a table's nodes stands: the ids it walked and the literals it met. -/
+structure IdLitWalk where
+  seen : Std.HashSet Nat := {}
+  lits : Std.HashSet String := {}
+
+/-- The literals met, sorted. -/
+def IdLitWalk.sorted (w : IdLitWalk) : List String := (w.lits.toArray.qsort (· < ·)).toList
+
+/-- The literals at and below `i` added to `w`, each node walked once. -/
+def TermTable.litsAt (t : TermTable) (i : Nat) (w : IdLitWalk) : IdLitWalk :=
+  if w.seen.contains i then w
+  else match h : t.get? i with
+    | none => w
+    | some n =>
+      let w := n.kids.toList.attach.foldl (fun w (j : {j // j ∈ n.kids.toList}) =>
+        have : j.1 < i := (t.wf.fits i n h).below j.1 (Array.mem_toList_iff.1 j.2)
+        t.litsAt j.1 w) { w with seen := w.seen.insert i }
+      match n.op with
+      | .str x => { w with lits := w.lits.insert x }
+      | _ => w
+termination_by i
+
+/-- The walk continued over the assertions `xs`. -/
+def TermTable.litsAdd (t : TermTable) (w : IdLitWalk) (xs : List (Tm .bool)) : IdLitWalk :=
+  xs.foldl (fun w x => t.litsAt x.id w) w
+
 /-- Whether a script of datatypes `dts` and variables `vars` with literals `lits` reads a string: a literal, a
 variable, or a datatype a variable's sort reaches. A datatype nothing reaches, such as the type of an unused local, leaves
 the script as it is. -/

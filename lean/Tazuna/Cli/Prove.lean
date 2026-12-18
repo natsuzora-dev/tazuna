@@ -1167,7 +1167,7 @@ def askOne {α : Type} (inputs : List String) (name : QName) (script : Prefixed)
   read <$> Asks.one [(directKey inputs name.words, Thunk.pure (some script))]
 
 /-- The service's questions, at its place, and what their answers make together. Each step's questions about targets
-are sent after one prefix, its `StepAsk.targets` (`questions_sent`); every other question after its own. -/
+are sent after one prefix, its `StepAsk.sharedPrefix` (`questions_sent`); every other question after its own. -/
 def readService (inputs header : List String) {c : CheckedSpec T} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
     Asks (Except String (ServiceRead sv sc.o)) :=
@@ -1185,9 +1185,8 @@ def readService (inputs header : List String) {c : CheckedSpec T} (sv : CheckedS
       else pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
     else pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
   let kinds := Asks.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka =>
-    let asks := ka.qs.1.2.map (·.ask.asserts)
-    let targets := SharedPrefix.later ka.ask.1.targets.contextScript asks header
-    let placed := ka.qs.1.2.mapFinIdx fun j q h => (q, (⟨targets, ⟨j, by simpa [asks] using h⟩⟩ : Prefixed))
+    let targets := ka.ask.1.sharedPrefix header ka.qs.1.2.length
+    let placed := ka.qs.1.2.mapFinIdx fun j q h => (q, (⟨targets, ⟨j, h⟩⟩ : Prefixed))
     (fun e => e.map fun ⟨cs, h⟩ =>
         ⟨{ toKindAsked := ka, cells := cs, aligned := by simpa [placed, map_mapFinIdx_fst] using h }, rfl⟩) <$>
       Asks.each (fun (p : (q' : Question sv.L sv.v sv.lf sv.senv.nT) × ka.Cell o q') => p.1) Prod.fst

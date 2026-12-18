@@ -195,7 +195,7 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := d
   return a
 
 /-- Whether the questions, asked in order, are all unsat. -/
-def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option TreeScript))) :
+def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option TypedScript))) :
     IO (Except String Bool) := do
   let asked := qs.map fun (name, q) => (directKey inputs name, q.map (·.map (·.prefixed solver.header)))
   let r ← recallFirsts solver asked (.open none)

@@ -14,34 +14,34 @@ def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) 
   let B := unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
-def nodes (s : TreeScript) : Except String Nat := do
-  let p := s.shared.script.written []
+def nodes (s : Script) : Except String Nat := do
+  let p := s.written []
   pure <| (p.parts.head ++ p.parts.body).foldl (fun n c => if c == '(' then n + 1 else n) 0
 
-def unrolledSum (d : Nat) : Except String TreeScript := do
+def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let lf ← lfOf v
   let L := svcLayout lf 3
   let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
   let u ← (unroll L (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
-  pure u.tree
+  pure u.script
 
-def sizeRows : List (String × (Nat → Except String TreeScript)) :=
+def sizeRows : List (String × (Nat → Except String Script)) :=
   let twice (L : Layout) : Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L T twiceKey (.int 3) [⟨.int, .int 5⟩]
   let queue := [twice, fun L => ownT L T nextKey (.int 3) []]
   [("event", writeScript),
-   ("event list", eventsScript),
+   ("event list", fun k => (·.shared.script) <$> eventsScript k),
    ("command", twiceScriptOf),
    ("response", responseMScriptOf),
    ("clock", clockFireScript),
-   ("own command step", internalScriptOf),
-   ("own request step (2 kinds)", fun k => dispScriptOf k twice),
-   ("cascade of 2", fun k => cascadeTermsOf k 2 queue),
-   ("cascade at 3 slots (bound, not slots)", fun k => cascadeTermsOf 3 k queue),
+   ("own command step", fun k => (·.shared.script) <$> internalScriptOf k),
+   ("own request step (2 kinds)", fun k => (·.shared.script) <$> dispScriptOf k twice),
+   ("cascade of 2", fun k => (·.shared.script) <$> cascadeTermsOf k 2 queue),
+   ("cascade at 3 slots (bound, not slots)", fun k => (·.shared.script) <$> cascadeTermsOf 3 k queue),
    ("event with a cascade of 1", cascEventTermsOf 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTermsOf 2),
-   ("re-shared chain (levels, not slots)", fun k => pure (reshared k)),
+   ("re-shared chain (levels, not slots)", fun k => pure (reshared k).shared.script),
    ("unrolled run of sum (depth, not slots)", unrolledSum)]
 
 def sizes (budget : Option System.FilePath) : IO UInt32 := do

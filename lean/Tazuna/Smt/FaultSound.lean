@@ -245,12 +245,6 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
-theorem bound_holds {side held cond : Term .bool} (h : ¬ Holds M (.or (.not side) (andT held (.not cond)))) :
-    Holds M side ∧ (Holds M held → Holds M cond) := by
-  rw [holds_or, holds_not, holds_andT, holds_not] at h
-  exact ⟨Classical.byContradiction fun h' => h (.inl h'),
-    fun hh => Classical.byContradiction fun h' => h (.inr ⟨hh, h'⟩)⟩
-
 theorem command?_of_decode {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
     {inp : SymInput L v lf n} {x : Input v} (hx : inp.decode M L hc = some x) :
     ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name := by
@@ -312,14 +306,17 @@ theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case)
-    (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List (Term .bool)) :
-    ∀ c ∈ (a.script X).context, Holds M c := by
+    (hsb : L.written.state s = true) (hxb : L.written.input x = true) :
+    ∀ c ∈ a.context, Holds M c := by
   have ok := stepAsk_ok ha
   obtain ⟨iwf, hiwf, hcx⟩ := ok.context
   have hR := decode_state hS
   have hc := stateContext_holds chk coded hS hsupp
   intro c hc'
-  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at hc'
+  rw [hcx, List.mem_map] at hc'
+  obtain ⟨c, hc', rfl⟩ := hc'
+  rw [holds_strip]
+  simp only [List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at hc'
   rcases hc' with (rfl | rfl | rfl | rfl | rfl | rfl) | ⟨rfl | rfl, -⟩
   rotate_left 6
   · exact (boundsT_state hR).2 hsb
@@ -332,11 +329,11 @@ theorem stepAsk_context {P : List (AnySite T)} (chk : Checked P v)
   · exact shapes_holds s.data hR.data v.machines _ s.machines hR.machines chk.keys
       (fun sm h => (hkeys sm h).2.2) senv.machines
 
-theorem stepAsk_own {k : StepKind} {a : StepAsk L v lf k} {X : List (Term .bool)}
-    (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).tree.asserts, ¬ Holds M c) :
-    ∃ c ∈ X, ¬ Holds M c := by
+/-- A question whose context holds fails at one of its own assertions. -/
+theorem TypedScript.own {q : TypedScript} (hctx : ∀ c ∈ q.context, Holds M c)
+    (h : ∃ c ∈ q.tree.asserts, ¬ Holds M c) : ∃ c ∈ q.asserts, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
-  simp only [TypedScript.tree, StepAsk.script, List.mem_append] at hc'
+  simp only [TypedScript.tree, List.mem_append] at hc'
   rcases hc' with hc' | hc'
   · exact (hna (hctx c hc')).elim
   · exact ⟨c, hc', hna⟩
@@ -382,17 +379,18 @@ theorem stepAsk_step [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x) :
     Holds M a.side ∧ Holds M a.held ∧ Holds M a.t.cond ∧ a.t.out.Rel M L lf s x (step v s x) := by
   have ok := stepAsk_ok ha
-  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andT a.held (.not a.t.cond))]
+  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb
   have hhit := ok.step ▸ hcase
-  simp only [StepAsk.bound] at hb
   have hR := decode_state hS
   have henc := step_encode chk senv hR hinv hx ok.step
   have hsc : Holds M a.side ∧ (Holds M a.held → Holds M a.t.cond) := by
     rcases hb with hb | ⟨hcf, hsf, hif, haf, hkf, hstf⟩
-    · obtain ⟨c, hc', hna⟩ := stepAsk_own hctx hb
-      simp only [List.mem_singleton] at hc'
+    · obtain ⟨c, hc', hna⟩ := TypedScript.own (q := a.bound) (by rw [a.bound_trees.1]; exact hctx) hb
+      rw [a.bound_trees.2, List.mem_singleton] at hc'
       subst hc'
-      exact bound_holds hna
+      rw [ok.bound, ok.cond M] at hna
+      exact ⟨Classical.byContradiction fun h => hna (.inl h),
+        fun hh => Classical.byContradiction fun h => hna (.inr ⟨hh, h⟩)⟩
     · obtain ⟨rules, ci, checks, ck, hrules, hchecks, -, hsd⟩ := ok.invariants
       have hinvc := (ServiceCode.of_ok (ok.step ▸ encodeStep_service senv _ inp)).2
       have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
@@ -411,6 +409,35 @@ theorem stepAsk_step [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
   have hcond := hcondOf hheldH
   exact ⟨hside, hheldH, hcond, ((henc.2 hparts.1 hparts.2 hhit).2.1) hcond⟩
 
+/-- A question asked after the step's targets' prefix, whose own assertion is `goal`: where the step's context, side
+conditions, invariants and condition hold, the goal fails. -/
+theorem stepAsk_goalOf {P : List (AnySite T)} (chk : Checked P v)
+    (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
+    (ha : stepAsk L P v senv coded inp = a)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
+    (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
+    {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
+    (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
+    (hxb : L.written.input x = true)
+    (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term .bool} {q : TypedScript}
+    (hq : q.context = a.context ++ [a.side, a.held, a.cond] ∧ q.asserts = [goal.strip])
+    (hun : ∃ c ∈ q.tree.asserts, ¬ Holds M c) : ¬ Holds M goal := by
+  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb
+  have hcond' := ((stepAsk_ok ha).cond M).2 hcond
+  intro hg
+  obtain ⟨c, hc', hna⟩ := TypedScript.own (q := q) (by
+    rw [hq.1]
+    intro c hc'
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
+    rcases hc' with hc' | rfl | rfl | rfl
+    · exact hctx c hc'
+    · exact hside
+    · exact hheld
+    · exact hcond') hun
+  rw [hq.2, List.mem_singleton] at hc'
+  subst hc'
+  exact hna ((holds_strip M goal).2 hg)
+
 theorem stepAsk_goal {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv coded inp = a)
@@ -420,17 +447,8 @@ theorem stepAsk_goal {P : List (AnySite T)} (chk : Checked P v)
     (hcase : Holds M (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term .bool}
-    (hun : ∃ c ∈ (a.ask goal).tree.asserts, ¬ Holds M c) : ¬ Holds M goal := by
-  replace hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).tree.asserts, ¬ Holds M c := by
-    simpa [StepAsk.ask, StepAsk.targets, StepAsk.script, TypedScript.tree] using hun
-  intro hg
-  obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
-  rcases hc' with rfl | rfl | rfl | rfl
-  · exact hna hside
-  · exact hna hheld
-  · exact hna hcond
-  · exact hna hg
+    (hun : ∃ c ∈ (a.ask goal).tree.asserts, ¬ Holds M c) : ¬ Holds M goal :=
+  stepAsk_goalOf chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheld hcond (a.ask_trees goal) hun
 
 def BoundObligation (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (F : Prop)
@@ -440,8 +458,8 @@ def BoundObligation (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : L
 theorem questions_bound {P : List (AnySite T)} {senv : ServiceEnv L P v lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv coded inp = (gs, qs)) :
     ∃ q ∈ qs, q.target = none ∧ q.ask = (stepAsk L P v senv coded inp).bound := by
-  simp only [questions] at hq
-  cases hq
+  simp only [questions, Prod.mk.injEq] at hq
+  obtain ⟨-, rfl⟩ := hq
   exact ⟨_, List.mem_cons_self .., rfl, rfl⟩
 
 theorem question_fault [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
@@ -458,12 +476,23 @@ theorem question_fault [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.tree.asserts, ¬ Holds M a) :
     (step v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
-  simp only [questions, ha] at hq
-  cases hq
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
   obtain ⟨g, hg, hn, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault g0 (List.contains_iff_mem.1 hf)
-  exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hun ⟨inp, some g, _, _⟩
-    (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
+  have hgm : g ∈ stepTargets L v a.t := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hgm
+  have ok := stepAsk_ok ha
+  subst ha
+  have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv coded inp).t)[j],
+      (stepAsk L P v senv coded inp).target j,
+      ((stepAsk L P v senv coded inp).t.out.breaks inp.command?
+        (stepTargets L v (stepAsk L P v senv coded inp).t)[j]).isFalse⟩ : Question L v lf senv.nT) ∈ qs := by
+    simp only [questions, Prod.mk.injEq] at hq
+    obtain ⟨-, rfl⟩ := hq
+    exact List.mem_cons_of_mem _ (List.mem_mapIdx.2 ⟨j, hj, rfl⟩)
+  refine stepAsk_goalOf chk senv rfl hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond
+    ⟨((stepAsk L P v senv coded inp).target_trees j).1, ?_⟩ (hun _ hmem ⟨_, rfl, hn⟩) hbr
+  rw [((stepAsk L P v senv coded inp).target_trees j).2, ok.goal hj]
+  rfl
 
 theorem bound_cond [Runnable v] {P : List (AnySite T)} (chk : Checked P v)
     (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)

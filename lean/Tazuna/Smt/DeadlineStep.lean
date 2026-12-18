@@ -109,8 +109,15 @@ end
 def trigVar {L : Layout} {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n) : Nat :=
   stateWidth v + inp.tys.length
 
+/-- The question with one more variable, of type `ty` and sort `srt`, and `wf` added to its context. -/
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
-  { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
+  { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], asked := Thunk.mk fun _ => q.asked.get.add [wf] [] }
+
+theorem TypedScript.addVar_trees (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) :
+    (q.addVar ty srt wf).context = q.context ++ [wf.strip] ∧ (q.addVar ty srt wf).asserts = q.asserts := by
+  have h := Asked.add_trees q.asked.get [wf] []
+  simp only [List.map_cons, List.map_nil, List.append_nil] at h
+  exact h
 
 def deadlineQuestions {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event) (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
     TypedScript × TypedScript :=

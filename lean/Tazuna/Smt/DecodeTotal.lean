@@ -163,17 +163,14 @@ theorem questions_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {code
   have hip := sorted_append_right hM fun t ht => lf.isStructureFree_push (stepInputs_within hmem t ht) (hin t ht)
   have hip' : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
     (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
-  simp only [questions] at hq
-  generalize ha : stepAsk L P v senv coded inp = a at hq
-  cases hq
-  obtain ⟨iwf, hiwf, hbase⟩ := (stepAsk_ok ha).context
-  have hsub : ∀ c ∈ a.base.context, c ∈ q.ask.context := by
-    rcases List.mem_cons.1 hqm with rfl | hqm
+  obtain ⟨iwf, hiwf, hbase⟩ := (stepAsk_ok (L := L) (P := P) (v := v) (senv := senv) (coded := coded) (inp := inp)
+    rfl).context
+  have hsub : ∀ c ∈ (stepAsk L P v senv coded inp).context, c ∈ q.ask.context := by
+    rcases mem_questions hq hqm with rfl | ⟨j, hj, rfl⟩
     · exact fun _ h => h
-    · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm
-      exact fun _ h => List.mem_append_left _ h
+    · exact fun _ h => by rw [((stepAsk L P v senv coded inp).target_trees j).1]; exact List.mem_append_left _ h
   rw [hbase] at hsub
-  replace hctx := fun c hc => hctx c (hsub c hc)
+  replace hctx := fun c hc => (holds_strip M c).1 (hctx _ (hsub _ (List.mem_map_of_mem hc)))
   obtain ⟨s, hs⟩ := vars_decode 0 lf (stateContext_ok (lf := lf) coded).1 (hctx (stateContext lf coded).wf (by simp))
     (stateContext_ok (lf := lf) coded).2.1 (hctx (stateContext lf coded).below (by simp)) hst
   have hterms := stepInputs_terms hmem

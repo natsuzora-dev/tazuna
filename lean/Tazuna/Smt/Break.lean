@@ -206,11 +206,11 @@ theorem noModel_breaks {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (se
       simp only [extendBase] at this
       rw [← this]; simp
     rcases hun with hun | hfal
-    · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk, cubePrefix])
+    · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk, TypedScript.ofTrees])
         (unrollBase_dts L P v senv hBd) (unrollBase_vars L P v senv hBd) M hM hS
-      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, last⟩
+      refine hna (cubeAsk_holds _ _ _ (?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
-          ys.length tys.length (some k)).asserts], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.tree] using ha))
+          ys.length tys.length (some k)).asserts], Holds M a) a ha)
       intro a ha
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with ha | rfl

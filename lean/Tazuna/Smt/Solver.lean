@@ -161,20 +161,20 @@ def Solver.overApprox (s : Solver) (dts : List Datatype) (vars : List SmtSort)
     return none
   | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.askExact (s : Solver) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askExact (s : Solver) (p : SentPrefix) (goals : Goals p.exact.get.script.tab) :
     IO (Answer × Keyed) := do
   let q := p.exactAsk goals
   return (← s.runKeyed q, q)
 
 /-- Asks the prefix `p`'s script with `goals` added as `Solver.askPrefixed` does, except that where its abstract
 variant decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
-def Solver.askOrSplit (s : Solver) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askOrSplit (s : Solver) (p : SentPrefix) (goals : Goals p.exact.get.script.tab) :
     IO (Option (Answer × Keyed)) := do
   let some (a, k) := p.absAsk goals | some <$> s.askExact p goals
   let q := p.exact.get
   s.overApprox q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
-def Solver.askPrefixed (s : Solver) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askPrefixed (s : Solver) (p : SentPrefix) (goals : Goals p.exact.get.script.tab) :
     IO (Answer × Keyed) := do
   if let some r ← s.askOrSplit p goals then return r
   s.askExact p goals
@@ -186,19 +186,13 @@ structure Prefixed where
   pre : Thunk (SharedPrefix n)
   place : Fin n
 
-/-- The prefix of `s` with the goals of the questions asked after it, built where one of them is sent first. It is
-made of the script and the goals alone, so the pool thread that builds it reaches only those. -/
-def SharedPrefix.later (s : TreeScript) (asks : List (List (Term .bool))) (header : List String) :
-    Thunk (SharedPrefix asks.length) :=
-  Thunk.mk fun _ => s.sharedPrefix header asks
-
 /-- The script as a question of its own: its prefix holds no assertion. -/
 def TreeScript.prefixed (s : TreeScript) (header : List String) : Prefixed :=
-  ⟨SharedPrefix.later { s with asserts := [] } [s.asserts] header, ⟨0, by simp⟩⟩
+  ⟨Thunk.mk fun _ => s.sharedPrefix header, ⟨0, by simp⟩⟩
 
 def Solver.runCached (s : Solver) (q : Prefixed) : IO (Answer × Keyed) :=
-  let (p, gs) := q.pre.get.sentFor q.place
-  s.askPrefixed p gs
+  let r := q.pre.get.sentFor q.place
+  s.askPrefixed r.1 r.2
 
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 

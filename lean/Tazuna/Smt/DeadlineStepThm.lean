@@ -529,17 +529,22 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
   have htrRel : RelV L v.event (Ty.up _ v.event_isStructureFree tr) ((Term.var (s := L.sort v.event) (trigVar inp)).denote M) :=
     decode_rel _ _ _ (by simpa [Term.denote] using htr)
   have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).tree.asserts, ¬ Holds M c) → ¬ Holds M goal := by
-    intro goal ⟨c', hc', hna⟩ hgH
-    have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
-    simp only [TypedScript.addVar, TypedScript.tree, StepAsk.ask, StepAsk.targets, List.mem_append, List.mem_cons,
-      List.not_mem_nil, or_false] at hc'
-    rcases hc' with ((hc' | rfl | rfl | rfl) | rfl) | rfl
-    · exact hna (hctx c' hc')
-    · exact hna hside
-    · exact hna hheldH
-    · exact hna hcond
-    · exact hna (wfT_of_decodeV (htwf ▸ atomsOf_eq _ _ _) (by simpa [Term.denote] using htr))
-    · exact hna hgH
+    intro goal hun hgH
+    have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb
+    have htwfH : Holds M twf := wfT_of_decodeV (htwf ▸ atomsOf_eq _ _ _) (by simpa [Term.denote] using htr)
+    obtain ⟨c', hc', hna⟩ := TypedScript.own (by
+      rw [((a.ask goal).addVar_trees _ _ _).1, (a.ask_trees goal).1]
+      intro c hc
+      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with (hc | rfl | rfl | rfl) | rfl
+      · exact hctx c hc
+      · exact hside
+      · exact hheldH
+      · exact ((stepAsk_ok ha).cond M).2 hcond
+      · exact (holds_strip M _).2 htwfH) hun
+    rw [((a.ask goal).addVar_trees _ _ _).2, (a.ask_trees goal).2, List.mem_singleton] at hc'
+    subst hc'
+    exact hna ((holds_strip M goal).2 hgH)
   have hgT := own _ hunT
   by_cases hacc : (step v s x).outcome = .accepted
   · obtain ⟨fo, hfo, hacT, hdata', hnow', -⟩ := accepted_end hR hx hrel hacc
@@ -666,9 +671,8 @@ theorem deadlineQuestions_facts {lf : LayoutFacts v} {senv : ServiceEnv L P v lf
       L.datatypes? lf.table = some ((a.ask g).addVar v.event srt twf).datatypes ∧
       ((a.ask g).addVar v.event srt twf).tys.mapM L.sort? = some ((a.ask g).addVar v.event srt twf).vars := by
     intro g
-    refine ⟨by simp [TypedScript.addVar, StepAsk.ask, StepAsk.targets, (stepAsk_ok ha).tys], (stepAsk_ok ha).dts,
-      ?_⟩
-    simp only [TypedScript.addVar, StepAsk.ask, StepAsk.targets, List.mapM_append, (stepAsk_ok ha).vars, List.mapM_cons,
+    refine ⟨by simp [TypedScript.addVar, StepAsk.ask, (stepAsk_ok ha).tys], (stepAsk_ok ha).dts, ?_⟩
+    simp only [TypedScript.addVar, StepAsk.ask, List.mapM_append, (stepAsk_ok ha).vars, List.mapM_cons,
       List.mapM_nil, hsrt]
     rfl
   intro q hq'
@@ -961,13 +965,19 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
     fun t ht => lf.isStructureFree_push (stepInputs_within hmem t ht) (hin t ht)
   have hip : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
     (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip0 n h)
-  have hctx' : ∀ c ∈ (a.script []).context, Holds M c := fun c hc' => hctx c (by
-    simp only [TypedScript.addVar, StepAsk.ask, StepAsk.targets, List.mem_append, List.mem_singleton]
-    exact .inl (.inl hc'))
+  have hctx' : ∀ c ∈ a.context, Holds M c := fun c hc' => hctx c (by
+    rw [((a.ask _).addVar_trees _ _ _).1, (a.ask_trees _).1]
+    exact List.mem_append_left _ (List.mem_append_left _ hc'))
   obtain ⟨iwf, hiwf, hcx⟩ := (stepAsk_ok ha).context
-  obtain ⟨s, hs⟩ := vars_decode 0 lf (stateContext_ok (lf := lf) coded).1 (hctx' (stateContext lf coded).wf (by simp [StepAsk.script, hcx]))
-    (stateContext_ok (lf := lf) coded).2.1 (hctx' (stateContext lf coded).below (by simp [StepAsk.script, hcx])) hst
-  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
+  have hctxS : ∀ c ∈ ([(stateContext lf coded).wf, iwf, (stateContext lf coded).below] : List (Term .bool)),
+      Holds M c := fun c hc' => (holds_strip M c).1 (hctx' _ (by
+    rw [hcx]; exact List.mem_map_of_mem (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
+      simp only [List.mem_append, List.mem_cons]
+      rcases hc' with rfl | rfl | rfl <;> simp)))
+  obtain ⟨s, hs⟩ := vars_decode 0 lf (stateContext_ok (lf := lf) coded).1 (hctxS (stateContext lf coded).wf (by simp))
+    (stateContext_ok (lf := lf) coded).2.1 (hctxS (stateContext lf coded).below (by simp)) hst
+  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctxS iwf (by simp))
     (forall2_vars inp.tys inp.terms (stateTys v).length (stepInputs_terms hmem) hip)
   have hev : v.event.isStructureFree lf.table = true :=
     lf.isStructureFree_push lf.tys.event v.event_isStructureFree
@@ -979,7 +989,7 @@ theorem deadline_decode {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {coded
     rw [heq] at this
     exact (lf.Sorted_push _ lf.tys.event _).1 (sorted_of_varSorted hev this)
   obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (htwf ▸ atomsOf_eq _ _ _) (by simpa [Term.denote] using hsrt)
-    (hctx twf (by simp [TypedScript.addVar]))
+    ((holds_strip M twf).1 (hctx _ (by rw [((a.ask _).addVar_trees _ _ _).1]; simp)))
   exact ⟨s, x, tr, hs, hx, by simpa [Term.denote] using htr⟩
 
 theorem accepted_of_holds {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind}
@@ -1026,7 +1036,8 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   generalize hfits : instFitsT _ _ _ _ _ = fits at hq
   obtain ⟨-, rfl⟩ := Prod.mk.inj hq
   obtain ⟨-, -, hgoal, hrel⟩ := ask_sound chk senv ha (fun c' hc' => hM c' (by
-    simp only [TypedScript.addVar, TypedScript.tree, List.mem_append] at hc' ⊢
+    simp only [TypedScript.tree, List.mem_append, ((a.ask _).addVar_trees _ _ _).1,
+      ((a.ask _).addVar_trees _ _ _).2] at hc' ⊢
     rcases hc' with h | h
     · exact .inl (.inl h)
     · exact .inr h)) hS hx

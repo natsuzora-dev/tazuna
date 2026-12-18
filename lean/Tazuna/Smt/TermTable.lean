@@ -385,9 +385,6 @@ structure TermTable where
 structure Tm (s : SmtSort) where
   id : Nat
 
-/-- How the encoder builds terms: through the table. -/
-abbrev B := StateM TermTable
-
 namespace TermTable
 
 def segs (t : TermTable) : List Seg := t.head :: t.rest

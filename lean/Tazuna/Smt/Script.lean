@@ -1,5 +1,5 @@
 import Tazuna.Smt.Share
-import Tazuna.Smt.Intern
+import Tazuna.Smt.Build
 import Tazuna.Smt.Syntax
 import Tazuna.Sha256
 
@@ -120,9 +120,6 @@ structure Script where
   shows : List Nat := []
   tab : TermTable := .empty
   asserts : List (Tm .bool) := []
-
-/-- The tree at a handle, at the handle's sort. -/
-noncomputable def TermTable.tree (t : TermTable) {s : SmtSort} (x : Tm s) : Term s := Op.asSort s (t.unfold x.id)
 
 /-- What the script asserts: the trees at its assertions. -/
 noncomputable def Script.meaning (s : Script) : List (Term .bool) := s.asserts.map s.tab.tree

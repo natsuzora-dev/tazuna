@@ -62,23 +62,28 @@ def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) :
   { datatypes := Bd.base.datatypes, vars := Bd.base.vars, shows := List.range Bd.base.tys.length, tab := Bj.tab,
     asserts := Bj.ids }
 
-theorem DepthBase.cubeScript_hasTrees {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) :
-    (Bj.cubeScript s Bd).HasTrees (cubePrefix Bj.base Bd.base).contextScript :=
+theorem DepthBase.cubeScript_hasTrees {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (q : Term .bool) :
+    (Bj.cubeScript s Bd).HasTrees { (cubeAsk Bj.base Bd.base q).tree with asserts := Bj.base.asserts.map Term.strip } :=
   ⟨rfl, rfl, rfl, rfl, Bj.lt, by
-    simpa [DepthBase.cubeScript, TypedScript.contextScript, TypedScript.tree, cubePrefix] using Bj.trees⟩
+    simpa [DepthBase.cubeScript, List.map_map, Function.comp_def, Term.strip_strip] using Bj.trees⟩
 
 /-- A cube's question, sent after its prefix in the shorter base's table, is the text of `cubeAsk`. -/
 theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
     (q : Term .bool) :
-    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk [q]).text () = (cubeAsk Bj.base Bd.base q).script.text header :=
-  Script.exact_text (Bj.cubeScript_hasTrees s Bd) header lits [q]
+    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (.ofTrees _ [q])).text () =
+      (cubeAsk Bj.base Bd.base q).tree.script.text header :=
+  (Script.exact_text (Bj.cubeScript_hasTrees s Bd q) header lits _ (gts := [q.strip])
+    ((Goals.ofTrees_trees _ [q]).trans (by simp [Term.strip_strip]))).trans (by
+      simp [cubeAsk, TypedScript.ofTrees_tree])
 
 /-- A cube's abstract question, sent after its prefix, is the text of `cubeAsk`'s abstract variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
     {q : Term .bool} {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
-    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk [q] = some (a, k)) :
-    ∃ v, (cubeAsk Bj.base Bd.base q).tree.absWith lits = some v ∧ k.text () = v.script.text header :=
-  Script.abs_text (Bj.cubeScript_hasTrees s Bd) h
+    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (.ofTrees _ [q]) = some (a, k)) :
+    ∃ v, (cubeAsk Bj.base Bd.base q).tree.absWith lits = some v ∧ k.text () = v.script.text header := by
+  have := Script.abs_text (Bj.cubeScript_hasTrees s Bd q) (goals := [q.strip])
+    ((Goals.ofTrees_trees _ [q]).trans (by simp [Term.strip_strip])) h
+  simpa [cubeAsk, TypedScript.ofTrees_tree] using this
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
@@ -223,8 +228,8 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       let j := d - ps.1.length
       have := ps.length_pos
       let pre := rd.prefixes[j].get
-      let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre [q] else
-        match ← solver.askOrSplit pre [q] with
+      let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre (.ofTrees _ [q]) else
+        match ← solver.askOrSplit pre (.ofTrees _ [q]) with
         | some (a, _) => pure a
         | none => return .ok ⟨ps, .split (by omega)⟩
       let rejected (why : String) : CubeAnswer α (ps.1.length < d) := .open (.unreadModel s!"a solver model {why}")
@@ -288,7 +293,7 @@ def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : Layo
     IO (Except String (List Bool)) := do
   let ts ← xs.zipIdx.mapM fun (e, k) => IO.asTask (prio := .dedicated) do
     allUnsat solver inputs
-      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)).tree)]
+      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   return (← waitAll ts).mapM id
 
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
@@ -371,7 +376,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
                 if a || goal.isFalse then return none
                 some <$> IO.asTask (prio := .dedicated) do
                   allUnsat solver inputs
-                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal).tree)]
+                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal))]
               let mut brk : Array Bool := #[]
               for t in ts do
                 match t with

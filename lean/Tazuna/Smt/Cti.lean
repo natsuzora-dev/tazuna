@@ -46,24 +46,34 @@ theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {s : State v} (hS : (
       rintro _ rfl y; exact ⟨y, congrArg (fun n => pendingOf (shapes v) n y) (pendingOf_id (shapes v) id y)⟩
     exact key _ lf.shapes_eq _
 
-theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a) {goal : Term .bool}
-    (hM : ∀ c ∈ (a.ask goal).tree.asserts, Holds M c)
+theorem ask_soundOf [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
+    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a)
+    {goal : Term .bool} {q : TypedScript}
+    (hq : q.context = a.context ++ [a.side, a.held, a.cond] ∧ q.asserts = [goal.strip])
+    (hM : ∀ c ∈ q.tree.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L lf s x (step v s x) := by
   have ok := stepAsk_ok ha
   obtain ⟨_, -, hcx⟩ := ok.context
-  have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
-    hM c (by simpa [TypedScript.tree, StepAsk.ask, StepAsk.targets, StepAsk.script] using h)
-  have hcaseH : Holds M a.t.out.case := hA a.t.out.case (by simp [hcx])
+  have hA := fun c (h : c ∈ a.context ++ [a.side, a.held, a.cond, goal.strip]) =>
+    hM c (by simpa [TypedScript.tree, hq.1, hq.2] using h)
+  have hcaseH : Holds M a.t.out.case := (holds_strip M _).1 (hA _ (by simp [hcx]))
   have hside : Holds M a.side := hA a.side (by simp)
-  have hcond : Holds M a.t.cond := hA a.t.cond (by simp)
+  have hcond : Holds M a.t.cond := (ok.cond M).1 (hA a.cond (by simp))
   obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
   have hR := decode_state hS
   have hinv := decode_inv chk.reach hS
-  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
+  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), (holds_strip M _).1 (hA _ (by simp)),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
+
+theorem ask_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
+    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv coded inp = a) {goal : Term .bool}
+    (hM : ∀ c ∈ (a.ask goal).tree.asserts, Holds M c)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L lf = some s)
+    {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
+    Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L lf s x (step v s x) :=
+  ask_soundOf chk senv ha (a.ask_trees goal) hM hS hx
 
 theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (inp : SymInput L v lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
@@ -73,14 +83,12 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧
       (encodeStep L P v senv (SymState.vars (L := L) 0) inp).out.Rel M L lf s x (step v s x) := by
-  simp only [questions] at hq
-  generalize ha : stepAsk L P v senv coded inp = a at hq
-  cases hq
-  rcases List.mem_cons.1 hmem with rfl | hmem
+  rcases mem_questions hq hmem with rfl | ⟨j, hj, rfl⟩
   · cases hg
-  obtain ⟨g', -, rfl⟩ := List.mem_map.1 hmem
-  obtain ⟨hinv, hheld, -, hrel⟩ := ask_sound chk senv ha hM hS hx
-  rw [(stepAsk_ok ha).step]
+  have ok := stepAsk_ok (L := L) (P := P) (v := v) (senv := senv) (coded := coded) (inp := inp) rfl
+  obtain ⟨hinv, hheld, -, hrel⟩ := ask_soundOf chk senv rfl
+    ⟨((stepAsk L P v senv coded inp).target_trees j).1, by
+      rw [((stepAsk L P v senv coded inp).target_trees j).2, ok.goal hj]; rfl⟩ hM hS hx
   exact ⟨hinv, hheld, hrel⟩
 
 end
