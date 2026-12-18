@@ -470,7 +470,9 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs T G) → DefsOk P ds H defs �
     · exact siteOk_last hd h
 
 theorem nested_tys : Nested (T := T) tysC := fun D e s hs y hy => by
+  rw [ExprAt.sites_eq_collect] at hs
   obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside D (Visit.deep_of_head (V := tysV) fun _ _ => rfl) e s hs
+  simp only [tysC, ExprAt.tys_eq_collect] at hy ⊢
   exact h y hy
 
 theorem siteUses_sub : {G : List Ty} → (D : Defs T G) → ∀ s ∈ D.sites, ∀ u ∈ s.source.body.uses tysC s.source.defs,
@@ -525,9 +527,12 @@ theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) 
 theorem AnySite.code_sound (hC : Covers tb L P ds) (s : AnySite T) (hu : UsesOk tb L P ds H s.source.defs s.source.body)
     (hw : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x.Covered L P H) (σ : Codes L s.1)
     (hσ : CodesOk tb L P ds H s.1 σ) : Sound tb (fun p => CodeOk tb L P ds H s.t p.1) (s.source.code L σ) :=
-  encode_sound s.source.defs (s.source.defs.encode L) hC s.source.body σ hσ ⟨fun u h => hu.1 u (List.mem_append_left _ h),
-    fun x h => hu.2.1 x (List.mem_append_left _ h), fun h hm => hu.2.2 h (List.mem_append_left _ hm),
-    fun x hx => hw x (List.mem_append_left _ hx), globs_of_uses hC hu hw⟩
+  encode_sound s.source.defs (s.source.defs.encode L) hC s.source.body σ hσ
+    ⟨fun u h => hu.1 u (List.mem_append_left _ (by rw [← ExprAt.tys_eq_collect] at h; exact h)),
+    fun x h => hu.2.1 x (List.mem_append_left _ (by rw [← ExprAt.sites_eq_collect] at h; exact h)),
+    fun h hm => hu.2.2 h (List.mem_append_left _ (by rw [← ExprAt.handles_eq_collect] at hm; exact hm)),
+    fun x hx => hw x (List.mem_append_left _ (by rw [← ExprAt.sends_eq_collect] at hx; exact hx)),
+    ExprAt.globals_eq_collect _ ▸ globs_of_uses hC hu hw⟩
 
 theorem usesSites_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t} (hD : DefsOk P ds H D)
     (hs : ∀ x ∈ ExprAt.sites D e, x ∈ P) : ∀ x ∈ e.uses sitesC D, x ∈ P := by

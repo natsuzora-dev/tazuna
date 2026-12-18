@@ -16,7 +16,8 @@ theorem ExprAt.sites_site {G : List Ty} (D : Defs T G) {Γ : List Ty} {t : Ty} (
     (motive_3 := fun _ _ es => (es.sites D).map (·.source.site) = es.siteList)
     (motive_4 := fun _ _ p => (p.sites D).map (·.source.site) = p.siteList)
     (motive_5 := fun _ _ _ _ _ cs => (cs.sites D).map (·.source.site) = cs.siteList)
-  all_goals walk_eq ExprAt.siteList ExprsAt.siteList ItemsAt.siteList PatchAt.siteList ClausesAt.siteList
+  all_goals walk_eq ExprAt.sites ExprsAt.sites ItemsAt.sites PatchAt.sites ClausesAt.sites ExprAt.siteList
+    ExprsAt.siteList ItemsAt.siteList PatchAt.siteList ClausesAt.siteList
 
 theorem Defs.sites_names : {G : List Ty} → (D : Defs T G) → D.sites.map (·.source.site.toSiteName) = D.siteNames
   | _, .nil => rfl

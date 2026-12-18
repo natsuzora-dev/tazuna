@@ -634,16 +634,20 @@ structure Program.TysWithin {r : Ty} (p : Program T r) : Prop where
 
 theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
   prelude := TypeTable.preludeIn T
-  nodes := Defs.collect_of_within tysC _ (fun _ body hb => ExprAt.collect_of_within tysV _ (fun e h u hu => by
-      cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
-        first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1)) body hb)
+  nodes := Defs.collect_of_within tysC (fun u => u.within T.size = true) (fun _ body hb u hu =>
+      ExprAt.collect_of_within tysV (fun u => u.within T.size = true) (fun e h u hu => by
+        cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
+          first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1))
+        body hb u (by rw [← ExprAt.tys_eq_collect]; exact hu))
     p.defs p.within
   args := Defs.collect_of_within primArgsC _ (fun _ body hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
       cases e <;> simp only [List.not_mem_nil] at hu
       exact h.2 u hu) body hb)
     p.defs p.within
-  sites := Defs.collect_of_within sitesC _ (fun D body hb => ExprAt.collect_of_within (sitesV D) _ (fun e h s hs => by
-      cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)
+  sites := Defs.collect_of_within sitesC (fun s => (Ty.tuple s.1).within T.size = true) (fun D body hb s hs =>
+      ExprAt.collect_of_within (sitesV D) (fun s => (Ty.tuple s.1).within T.size = true) (fun e h s hs => by
+        cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1))
+        body hb s (by rw [← ExprAt.sites_eq_collect]; exact hs))
     p.defs p.within
 
 theorem Program.argsOk {r : Ty} (p : Program T r) : ArgsWith (Ty.Ok T true) (p.defs.collect primArgsC) :=
@@ -653,8 +657,10 @@ theorem Program.argsOk {r : Ty} (p : Program T r) : ArgsWith (Ty.Ok T true) (p.d
     p.defs p.ok
 
 theorem Program.sitesOk {r : Ty} (p : Program T r) : ∀ s ∈ p.defs.sites, Ty.Ok T true (Ty.tuple s.1) :=
-  Defs.collect_of_within sitesC _ (fun D body hb => ExprAt.collect_of_within (sitesV D) _ (fun e h s hs => by
-      cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)
+  Defs.collect_of_within sitesC (fun s => Ty.Ok T true (Ty.tuple s.1)) (fun D body hb s hs =>
+      ExprAt.collect_of_within (sitesV D) (fun s => Ty.Ok T true (Ty.tuple s.1)) (fun e h s hs => by
+        cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1))
+        body hb s (by rw [← ExprAt.sites_eq_collect]; exact hs))
     p.defs p.ok
 
 end Tazuna.Ir

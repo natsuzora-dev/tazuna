@@ -1268,12 +1268,15 @@ theorem lacks_of_avail {t : Ty} (ha : Avail tb L T t) (hn : L.find? t = none) (h
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
+theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : t ∈ ExprAt.tys e := by
+  cases e <;> simp [ExprAt.tys]
+
 theorem ExprsAt.mem_tys {G Γ : List Ty} : {ts : List Ty} → (es : Exprs T G Γ ts) → ∀ t ∈ ts, t ∈ ExprsAt.tys es
   | _, .nil, _, h => nomatch h
   | _, .cons e es, t, h => by
     cases h with
-    | head => simp [ExprsAt.tys, ExprsAt.collect]
-    | tail _ h => simp [ExprsAt.tys, ExprsAt.collect, ExprsAt.mem_tys es t h]
+    | head => simp [ExprsAt.tys, ExprAt.tys_head]
+    | tail _ h => simp [ExprsAt.tys, ExprsAt.mem_tys es t h]
 
 theorem codeOk_ite {r : Ty} {m : Term .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk tb L P ds H r a) :
     CodeOk tb L P ds H r c := by
@@ -1341,9 +1344,6 @@ theorem sitesOf_filter {P : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × St
     (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.source.site == s)) t :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
-theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : t ∈ ExprAt.tys e := by
-  cases e <;> simp [ExprAt.tys]
-
 theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr T G Γ t} {es : Exprs T G Γ ts} {σ : Codes L Γ}
     {x : Codes L (t :: ts) × Term .bool} (h : encodes L gs (.cons e es) σ = .ok x) :
     ∃ a b, encode L gs e σ = .ok a ∧ encodes L gs es σ = .ok b ∧ x.1 = (a.1, b.1) := by
@@ -1386,7 +1386,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       have hoa : oaC = ao.1 := congrArg (fun x => x.2.2.1) he1
       obtain ⟨hn, -, ho, -⟩ := hss
       have hΓw := closure_within hC ho
-      have hiw : ((Ty.param 2).inst ts).within tb = true := (htys _ (by simp [ExprsAt.tys, ExprsAt.collect])).within
+      have hiw : ((Ty.param 2).inst ts).within tb = true := (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head])).within
       obtain ⟨s, hs', hsite, hΓ⟩ := ho
       have hsIn : s ∈ sitesOf (SendSite.sitesIn
           ⟨Option.map (fun x => D.usesAt handlesC x.2) n.globalCall?, oa.closeSite?⟩ P) _ := by
@@ -1434,7 +1434,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       have hoa : oaC = ao.1 := congrArg (fun x => x.2.2.1) he1
       obtain ⟨hn, -, ho, -⟩ := hss
       have hΓw := closure_within hC ho
-      have hiw : ((Ty.param 2).inst ts).within tb = true := (htys _ (by simp [ExprsAt.tys, ExprsAt.collect])).within
+      have hiw : ((Ty.param 2).inst ts).within tb = true := (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head])).within
       obtain ⟨s, hs', hsite, hΓ⟩ := ho
       have hsIn : s ∈ sitesOf (SendSite.sitesIn
           ⟨Option.map (fun x => D.usesAt handlesC x.2) n.globalCall?, oa.closeSite?⟩ P) _ := by
@@ -1483,7 +1483,7 @@ theorem NodesOk.mono {D : Defs T G} {gs : GlobalEncodings L G} {c c' : {α : Typ
 
 theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr T G Γ t} (h : NodesOk tb L P ds H D gs (ExprAt.collect · e)) :
     Avail tb L T t :=
-  h.tys t (ExprAt.tys_head e)
+  h.tys t (ExprAt.tys_eq_collect e ▸ ExprAt.tys_head e)
 
 mutual
 theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr T G Γ t) → (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ →
@@ -1538,7 +1538,8 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       cases hsa : sendAt D f args with
       | some w =>
         exact sendCall_sound D gs hC σ f args hsa (hU.sends w (by simp [hsa]))
-          (fun w hw => hU.globs w (by simp [hw])) (fun u hu => hU.tys u (by simp [hu])) hargs
+          (fun w hw => hU.globs w (by simp [← ExprsAt.globals_eq_collect, hw]))
+          (fun u hu => hU.tys u (by simp [← ExprsAt.tys_eq_collect, hu])) hargs
           (hU.tys r (by simp))
       | none =>
         simp only [encode]
@@ -1606,7 +1607,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     refine sound_placed ?_
     refine sound_bind (encodes_sound hC env σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind (sound_need_unencodable (Ty.within_tuple.2 fun u hu =>
-        (hU.tys u (by simp [ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_
+        (hU.tys u (by simp [← ExprsAt.tys_eq_collect, ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_
     exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩
   | _, _, .closeRequest .., _, _, _ => reportable_one ⟨rfl, rfl⟩
 theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs T G Γ ts) → (σ : Codes L Γ) →
@@ -1681,8 +1682,9 @@ theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : De
     (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) →
     Sound tb (fun p => CodeOk tb L P ds K t p.1) (v.enc (defs.encode L))
   | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw => by
-    simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC]
-      at ht hs hh hw
+    simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC,
+      ExprAt.tys_eq_collect, ExprAt.sites_eq_collect, ExprAt.handles_eq_collect, ExprAt.sends_eq_collect,
+      ExprAt.globals_eq_collect] at ht hs hh hw
     rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = Smt.encode L (defs.encode L) body () from rfl]
     exact Tazuna.Smt.encode_sound defs (defs.encode L) hC body () trivial
       ⟨fun u hu => ht u (List.mem_append_left _ hu),

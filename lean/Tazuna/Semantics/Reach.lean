@@ -573,8 +573,8 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (∀ s �
     ⟨hs _ List.mem_cons_self, fun s h => by
       simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at h
       rcases h with h | ⟨i, hi, h⟩
-      · exact sub_r (sub_r hs) s h
-      · exact sub_r (sub_r hu) i hi s h⟩
+      · exact hs s (List.mem_cons_of_mem _ (List.mem_append_right _ h))
+      · exact sub_r hu i hi s h⟩
 theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs T G Γ ts) → (∀ s ∈ ExprsAt.sites D es, s ∈ P) →
     GlobalsIn P D (ExprsAt.globals es) → (ρ : Ty.dens T Γ) → Reaches P Γ ρ →
     Reaches P ts (ExprsAt.eval D look es ρ)

@@ -143,24 +143,6 @@ abbrev handlesAtV : Visit T G (SpecPlace × HandleSite) where
     | _ => []
   head f args := (handleAt f args).isNone
 
-variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
-
-abbrev ExprAt.handles (e : Expr T G Γ t) : List HandleSite := e.collect handlesV
-abbrev ExprsAt.handles (es : Exprs T G Γ ts) : List HandleSite := es.collect handlesV
-abbrev ItemsAt.handles (es : Items T G Γ t) : List HandleSite := es.collect handlesV
-abbrev PatchAt.handles (p : Patch T G Γ ts) : List HandleSite := p.collect handlesV
-abbrev ClausesAt.handles (cs : Clauses T G Γ t r sh ne) : List HandleSite := cs.collect handlesV
-abbrev ExprAt.sites (D : Defs T G) (e : Expr T G Γ t) : List (AnySite T) := e.collect (sitesV D)
-abbrev ExprsAt.sites (D : Defs T G) (es : Exprs T G Γ ts) : List (AnySite T) := es.collect (sitesV D)
-abbrev ItemsAt.sites (D : Defs T G) (es : Items T G Γ t) : List (AnySite T) := es.collect (sitesV D)
-abbrev PatchAt.sites (D : Defs T G) (p : Patch T G Γ ts) : List (AnySite T) := p.collect (sitesV D)
-abbrev ClausesAt.sites (D : Defs T G) (cs : Clauses T G Γ t r sh ne) : List (AnySite T) := cs.collect (sitesV D)
-abbrev ExprAt.globals (e : Expr T G Γ t) : List (AnyVar G) := e.collect globalsV
-abbrev ExprsAt.globals (es : Exprs T G Γ ts) : List (AnyVar G) := es.collect globalsV
-abbrev ItemsAt.globals (es : Items T G Γ t) : List (AnyVar G) := es.collect globalsV
-abbrev PatchAt.globals (p : Patch T G Γ ts) : List (AnyVar G) := p.collect globalsV
-abbrev ClausesAt.globals (cs : Clauses T G Γ t r sh ne) : List (AnyVar G) := cs.collect globalsV
-
 end
 
 macro "walk_eq " fs:ident* : tactic =>
@@ -170,119 +152,130 @@ section
 variable {G : List Ty}
 
 mutual
-def ExprAt.handlesFast {Γ : List Ty} {t : Ty} : Expr T G Γ t → List HandleSite
+def ExprAt.handles {Γ : List Ty} {t : Ty} : Expr T G Γ t → List HandleSite
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
   | .prim p ts _ pl => (handleOf p ts pl.lit).toList
-  | .ctor _ es _ | .tuple es _ => ExprsAt.handlesFast es
-  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.handlesFast e
-  | .update _ e p _ => ExprAt.handlesFast e ++ PatchAt.handlesFast p
+  | .ctor _ es _ | .tuple es _ => ExprsAt.handles es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.handles e
+  | .update _ e p _ => ExprAt.handles e ++ PatchAt.handles p
   | .call f args => match handleAt f args with
-    | some h => h :: ExprsAt.handlesFast args
-    | none => ExprAt.handlesFast f ++ ExprsAt.handlesFast args
-  | .let_ e body | .bin _ e body _ => ExprAt.handlesFast e ++ ExprAt.handlesFast body
-  | .case e cs _ _ => ExprAt.handlesFast e ++ ClausesAt.handlesFast cs
-  | .list items _ => ItemsAt.handlesFast items
-  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.handlesFast env ++ ExprAt.handlesFast body
-def ExprsAt.handlesFast {Γ ts : List Ty} : Exprs T G Γ ts → List HandleSite
+    | some h => h :: ExprsAt.handles args
+    | none => ExprAt.handles f ++ ExprsAt.handles args
+  | .let_ e body | .bin _ e body _ => ExprAt.handles e ++ ExprAt.handles body
+  | .case e cs _ _ => ExprAt.handles e ++ ClausesAt.handles cs
+  | .list items _ => ItemsAt.handles items
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.handles env ++ ExprAt.handles body
+def ExprsAt.handles {Γ ts : List Ty} : Exprs T G Γ ts → List HandleSite
   | .nil => []
-  | .cons e es => ExprAt.handlesFast e ++ ExprsAt.handlesFast es
-def ItemsAt.handlesFast {Γ : List Ty} {t : Ty} : Items T G Γ t → List HandleSite
+  | .cons e es => ExprAt.handles e ++ ExprsAt.handles es
+def ItemsAt.handles {Γ : List Ty} {t : Ty} : Items T G Γ t → List HandleSite
   | .nil => []
-  | .cons e es => ExprAt.handlesFast e ++ ItemsAt.handlesFast es
-def PatchAt.handlesFast {Γ ts : List Ty} : Patch T G Γ ts → List HandleSite
+  | .cons e es => ExprAt.handles e ++ ItemsAt.handles es
+def PatchAt.handles {Γ ts : List Ty} : Patch T G Γ ts → List HandleSite
   | .nil => []
-  | .keep rest => PatchAt.handlesFast rest
-  | .set e rest => ExprAt.handlesFast e ++ PatchAt.handlesFast rest
-def ClausesAt.handlesFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+  | .keep rest => PatchAt.handles rest
+  | .set e rest => ExprAt.handles e ++ PatchAt.handles rest
+def ClausesAt.handles {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     Clauses T G Γ t r sh ne → List HandleSite
   | .nil => []
-  | .cons _ body rest => ExprAt.handlesFast body ++ ClausesAt.handlesFast rest
-  | .guarded _ g body rest => ExprAt.handlesFast g ++ ExprAt.handlesFast body ++ ClausesAt.handlesFast rest
+  | .cons _ body rest => ExprAt.handles body ++ ClausesAt.handles rest
+  | .guarded _ g body rest => ExprAt.handles g ++ ExprAt.handles body ++ ClausesAt.handles rest
 end
 
-@[csimp] theorem ExprAt.handles_eq_handlesFast : @ExprAt.handles = @ExprAt.handlesFast := by
-  funext T G Γ t e; revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.handles = e.handlesFast)
-    (motive_2 := fun _ _ es => es.handles = es.handlesFast) (motive_3 := fun _ _ es => es.handles = es.handlesFast)
-    (motive_4 := fun _ _ p => p.handles = p.handlesFast) (motive_5 := fun _ _ _ _ _ cs => cs.handles = cs.handlesFast)
-  all_goals walk_eq ExprAt.handlesFast ExprsAt.handlesFast ItemsAt.handlesFast PatchAt.handlesFast ClausesAt.handlesFast
+theorem ExprAt.handles_eq_collect {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : e.handles = e.collect handlesV := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.handles = e.collect handlesV)
+    (motive_2 := fun _ _ es => es.handles = es.collect handlesV)
+    (motive_3 := fun _ _ es => es.handles = es.collect handlesV)
+    (motive_4 := fun _ _ p => p.handles = p.collect handlesV)
+    (motive_5 := fun _ _ _ _ _ cs => cs.handles = cs.collect handlesV)
+  all_goals walk_eq ExprAt.handles ExprsAt.handles ItemsAt.handles PatchAt.handles ClausesAt.handles
 
 mutual
-def ExprAt.sitesFast {Γ : List Ty} {t : Ty} (D : Defs T G) : Expr T G Γ t → List (AnySite T)
+def ExprAt.sites {Γ : List Ty} {t : Ty} (D : Defs T G) : Expr T G Γ t → List (AnySite T)
   | .int _ | .str _ | .var _ | .global _ | .prim .. | .bool _ => []
-  | .ctor _ es _ | .tuple es _ => ExprsAt.sitesFast D es
-  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.sitesFast D e
-  | .update _ e p _ => ExprAt.sitesFast D e ++ PatchAt.sitesFast D p
-  | .call f args => ExprAt.sitesFast D f ++ ExprsAt.sitesFast D args
-  | .let_ e body | .bin _ e body _ => ExprAt.sitesFast D e ++ ExprAt.sitesFast D body
-  | .case e cs _ _ => ExprAt.sitesFast D e ++ ClausesAt.sitesFast D cs
-  | .list items _ => ItemsAt.sitesFast D items
+  | .ctor _ es _ | .tuple es _ => ExprsAt.sites D es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.sites D e
+  | .update _ e p _ => ExprAt.sites D e ++ PatchAt.sites D p
+  | .call f args => ExprAt.sites D f ++ ExprsAt.sites D args
+  | .let_ e body | .bin _ e body _ => ExprAt.sites D e ++ ExprAt.sites D body
+  | .case e cs _ _ => ExprAt.sites D e ++ ClausesAt.sites D cs
+  | .list items _ => ItemsAt.sites D items
   | @ExprAt.close _ _ _ _ Γ' t' site env hΓ hF _ body =>
-    ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sitesFast D env ++ ExprAt.sitesFast D body
+    ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sites D env ++ ExprAt.sites D body
   | @ExprAt.closeRequest _ _ _ _ Γ' ps r site env hΓ hF _ _ body =>
-    ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sitesFast D env ++ ExprAt.sitesFast D body
-def ExprsAt.sitesFast {Γ ts : List Ty} (D : Defs T G) : Exprs T G Γ ts → List (AnySite T)
+    ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sites D env ++ ExprAt.sites D body
+def ExprsAt.sites {Γ ts : List Ty} (D : Defs T G) : Exprs T G Γ ts → List (AnySite T)
   | .nil => []
-  | .cons e es => ExprAt.sitesFast D e ++ ExprsAt.sitesFast D es
-def ItemsAt.sitesFast {Γ : List Ty} {t : Ty} (D : Defs T G) : Items T G Γ t → List (AnySite T)
+  | .cons e es => ExprAt.sites D e ++ ExprsAt.sites D es
+def ItemsAt.sites {Γ : List Ty} {t : Ty} (D : Defs T G) : Items T G Γ t → List (AnySite T)
   | .nil => []
-  | .cons e es => ExprAt.sitesFast D e ++ ItemsAt.sitesFast D es
-def PatchAt.sitesFast {Γ ts : List Ty} (D : Defs T G) : Patch T G Γ ts → List (AnySite T)
+  | .cons e es => ExprAt.sites D e ++ ItemsAt.sites D es
+def PatchAt.sites {Γ ts : List Ty} (D : Defs T G) : Patch T G Γ ts → List (AnySite T)
   | .nil => []
-  | .keep rest => PatchAt.sitesFast D rest
-  | .set e rest => ExprAt.sitesFast D e ++ PatchAt.sitesFast D rest
-def ClausesAt.sitesFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (D : Defs T G) :
+  | .keep rest => PatchAt.sites D rest
+  | .set e rest => ExprAt.sites D e ++ PatchAt.sites D rest
+def ClausesAt.sites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (D : Defs T G) :
     Clauses T G Γ t r sh ne → List (AnySite T)
   | .nil => []
-  | .cons _ body rest => ExprAt.sitesFast D body ++ ClausesAt.sitesFast D rest
-  | .guarded _ g body rest => ExprAt.sitesFast D g ++ ExprAt.sitesFast D body ++ ClausesAt.sitesFast D rest
+  | .cons _ body rest => ExprAt.sites D body ++ ClausesAt.sites D rest
+  | .guarded _ g body rest => ExprAt.sites D g ++ ExprAt.sites D body ++ ClausesAt.sites D rest
 end
 
-@[csimp] theorem ExprAt.sites_eq_sitesFast : @ExprAt.sites = @ExprAt.sitesFast := by
-  funext T G Γ t D e; revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.sites D = e.sitesFast D)
-    (motive_2 := fun _ _ es => es.sites D = es.sitesFast D) (motive_3 := fun _ _ es => es.sites D = es.sitesFast D)
-    (motive_4 := fun _ _ p => p.sites D = p.sitesFast D)
-    (motive_5 := fun _ _ _ _ _ cs => cs.sites D = cs.sitesFast D)
-  all_goals walk_eq ExprAt.sitesFast ExprsAt.sitesFast ItemsAt.sitesFast PatchAt.sitesFast ClausesAt.sitesFast
+theorem ExprAt.sites_eq_collect {Γ : List Ty} {t : Ty} (D : Defs T G) (e : Expr T G Γ t) :
+    e.sites D = e.collect (sitesV D) := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.sites D = e.collect (sitesV D))
+    (motive_2 := fun _ _ es => es.sites D = es.collect (sitesV D))
+    (motive_3 := fun _ _ es => es.sites D = es.collect (sitesV D))
+    (motive_4 := fun _ _ p => p.sites D = p.collect (sitesV D))
+    (motive_5 := fun _ _ _ _ _ cs => cs.sites D = cs.collect (sitesV D))
+  all_goals walk_eq ExprAt.sites ExprsAt.sites ItemsAt.sites PatchAt.sites ClausesAt.sites
 
 mutual
-def ExprAt.globalsFast {Γ : List Ty} {t : Ty} : Expr T G Γ t → List (AnyVar G)
+def ExprAt.globals {Γ : List Ty} {t : Ty} : Expr T G Γ t → List (AnyVar G)
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => [⟨_, v⟩]
-  | .ctor _ es _ | .tuple es _ => ExprsAt.globalsFast es
-  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.globalsFast e
-  | .update _ e p _ => ExprAt.globalsFast e ++ PatchAt.globalsFast p
-  | .call f args => ExprAt.globalsFast f ++ ExprsAt.globalsFast args
-  | .let_ e body | .bin _ e body _ => ExprAt.globalsFast e ++ ExprAt.globalsFast body
-  | .case e cs _ _ => ExprAt.globalsFast e ++ ClausesAt.globalsFast cs
-  | .list items _ => ItemsAt.globalsFast items
-  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.globalsFast env ++ ExprAt.globalsFast body
-def ExprsAt.globalsFast {Γ ts : List Ty} : Exprs T G Γ ts → List (AnyVar G)
+  | .ctor _ es _ | .tuple es _ => ExprsAt.globals es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.globals e
+  | .update _ e p _ => ExprAt.globals e ++ PatchAt.globals p
+  | .call f args => ExprAt.globals f ++ ExprsAt.globals args
+  | .let_ e body | .bin _ e body _ => ExprAt.globals e ++ ExprAt.globals body
+  | .case e cs _ _ => ExprAt.globals e ++ ClausesAt.globals cs
+  | .list items _ => ItemsAt.globals items
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.globals env ++ ExprAt.globals body
+def ExprsAt.globals {Γ ts : List Ty} : Exprs T G Γ ts → List (AnyVar G)
   | .nil => []
-  | .cons e es => ExprAt.globalsFast e ++ ExprsAt.globalsFast es
-def ItemsAt.globalsFast {Γ : List Ty} {t : Ty} : Items T G Γ t → List (AnyVar G)
+  | .cons e es => ExprAt.globals e ++ ExprsAt.globals es
+def ItemsAt.globals {Γ : List Ty} {t : Ty} : Items T G Γ t → List (AnyVar G)
   | .nil => []
-  | .cons e es => ExprAt.globalsFast e ++ ItemsAt.globalsFast es
-def PatchAt.globalsFast {Γ ts : List Ty} : Patch T G Γ ts → List (AnyVar G)
+  | .cons e es => ExprAt.globals e ++ ItemsAt.globals es
+def PatchAt.globals {Γ ts : List Ty} : Patch T G Γ ts → List (AnyVar G)
   | .nil => []
-  | .keep rest => PatchAt.globalsFast rest
-  | .set e rest => ExprAt.globalsFast e ++ PatchAt.globalsFast rest
-def ClausesAt.globalsFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → List (AnyVar G)
+  | .keep rest => PatchAt.globals rest
+  | .set e rest => ExprAt.globals e ++ PatchAt.globals rest
+def ClausesAt.globals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → List (AnyVar G)
   | .nil => []
-  | .cons _ body rest => ExprAt.globalsFast body ++ ClausesAt.globalsFast rest
-  | .guarded _ g body rest => ExprAt.globalsFast g ++ ExprAt.globalsFast body ++ ClausesAt.globalsFast rest
+  | .cons _ body rest => ExprAt.globals body ++ ClausesAt.globals rest
+  | .guarded _ g body rest => ExprAt.globals g ++ ExprAt.globals body ++ ClausesAt.globals rest
 end
 
-@[csimp] theorem ExprAt.globals_eq_globalsFast : @ExprAt.globals = @ExprAt.globalsFast := by
-  funext T G Γ t e; revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.globals = e.globalsFast)
-    (motive_2 := fun _ _ es => es.globals = es.globalsFast) (motive_3 := fun _ _ es => es.globals = es.globalsFast)
-    (motive_4 := fun _ _ p => p.globals = p.globalsFast)
-    (motive_5 := fun _ _ _ _ _ cs => cs.globals = cs.globalsFast)
-  all_goals walk_eq ExprAt.globalsFast ExprsAt.globalsFast ItemsAt.globalsFast PatchAt.globalsFast ClausesAt.globalsFast
+theorem ExprAt.globals_eq_collect {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : e.globals = e.collect globalsV := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.globals = e.collect globalsV)
+    (motive_2 := fun _ _ es => es.globals = es.collect globalsV)
+    (motive_3 := fun _ _ es => es.globals = es.collect globalsV)
+    (motive_4 := fun _ _ p => p.globals = p.collect globalsV)
+    (motive_5 := fun _ _ _ _ _ cs => cs.globals = cs.collect globalsV)
+  all_goals walk_eq ExprAt.globals ExprsAt.globals ItemsAt.globals PatchAt.globals ClausesAt.globals
 
 end
+
+theorem ExprsAt.globals_eq_collect {G Γ : List Ty} : {ts : List Ty} → (es : Exprs T G Γ ts) →
+    es.globals = es.collect globalsV
+  | _, .nil => rfl
+  | _, .cons e es => by
+    rw [ExprsAt.globals, ExprsAt.collect_cons, ExprAt.globals_eq_collect, ExprsAt.globals_eq_collect es]
 
 abbrev Collect (T : TypeTable) (α : Type) := {G Γ : List Ty} → {t : Ty} → Defs T G → Expr T G Γ t → List α
 
@@ -350,7 +343,8 @@ theorem handlesAtV_own {G Γ : List Ty} {t : Ty} (e : Expr T G Γ t) :
 
 theorem Defs.handlesAt_snd {G : List Ty} (D : Defs T G) : (D.collect handlesAtC).map (·.2) = D.handles :=
   Defs.collect_map (f := handlesC) (f' := handlesAtC) (·.2)
-    (fun _ e => ExprAt.collect_map (v := handlesV) (w := handlesAtV) (·.2) handlesAtV_own (fun _ _ => rfl) e) D
+    (fun _ e => (ExprAt.collect_map (v := handlesV) (w := handlesAtV) (·.2) handlesAtV_own (fun _ _ => rfl) e).trans
+      (ExprAt.handles_eq_collect e).symm) D
 
 structure SendSite where
   handles : Option (List HandleSite)
@@ -392,7 +386,7 @@ theorem sendPrim_of_sendAt {G Γ ps : List Ty} {r : Ty} {D : Defs T G} {f : Expr
   unfold sendAt at h; split at h <;> simp_all
 
 section
-variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
+variable {G : List Ty}
 
 abbrev sendsV (D : Defs T G) : Visit T G SendSite where
   own
@@ -401,52 +395,46 @@ abbrev sendsV (D : Defs T G) : Visit T G SendSite where
     | _ => []
   head f _ := !sendPrim f
 
-abbrev ExprAt.sends (D : Defs T G) (e : Expr T G Γ t) : List SendSite := e.collect (sendsV D)
-
-end
-
-section
-variable {G : List Ty}
-
 mutual
-def ExprAt.sendsFast {Γ : List Ty} {t : Ty} (D : Defs T G) : Expr T G Γ t → List SendSite
+def ExprAt.sends {Γ : List Ty} {t : Ty} (D : Defs T G) : Expr T G Γ t → List SendSite
   | .int _ | .str _ | .var _ | .global _ | .bool _ => []
   | .prim p _ _ _ => if p.sends then [⟨none, none⟩] else []
-  | .ctor _ es _ | .tuple es _ => ExprsAt.sendsFast D es
-  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.sendsFast D e
-  | .update _ e p _ => ExprAt.sendsFast D e ++ PatchAt.sendsFast D p
+  | .ctor _ es _ | .tuple es _ => ExprsAt.sends D es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.sends D e
+  | .update _ e p _ => ExprAt.sends D e ++ PatchAt.sends D p
   | .call f args => match sendAt D f args with
-    | some w => w :: ExprsAt.sendsFast D args
-    | none => ExprAt.sendsFast D f ++ ExprsAt.sendsFast D args
-  | .let_ e body | .bin _ e body _ => ExprAt.sendsFast D e ++ ExprAt.sendsFast D body
-  | .case e cs _ _ => ExprAt.sendsFast D e ++ ClausesAt.sendsFast D cs
-  | .list items _ => ItemsAt.sendsFast D items
-  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.sendsFast D env ++ ExprAt.sendsFast D body
-def ExprsAt.sendsFast {Γ ts : List Ty} (D : Defs T G) : Exprs T G Γ ts → List SendSite
+    | some w => w :: ExprsAt.sends D args
+    | none => ExprAt.sends D f ++ ExprsAt.sends D args
+  | .let_ e body | .bin _ e body _ => ExprAt.sends D e ++ ExprAt.sends D body
+  | .case e cs _ _ => ExprAt.sends D e ++ ClausesAt.sends D cs
+  | .list items _ => ItemsAt.sends D items
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.sends D env ++ ExprAt.sends D body
+def ExprsAt.sends {Γ ts : List Ty} (D : Defs T G) : Exprs T G Γ ts → List SendSite
   | .nil => []
-  | .cons e es => ExprAt.sendsFast D e ++ ExprsAt.sendsFast D es
-def ItemsAt.sendsFast {Γ : List Ty} {t : Ty} (D : Defs T G) : Items T G Γ t → List SendSite
+  | .cons e es => ExprAt.sends D e ++ ExprsAt.sends D es
+def ItemsAt.sends {Γ : List Ty} {t : Ty} (D : Defs T G) : Items T G Γ t → List SendSite
   | .nil => []
-  | .cons e es => ExprAt.sendsFast D e ++ ItemsAt.sendsFast D es
-def PatchAt.sendsFast {Γ ts : List Ty} (D : Defs T G) : Patch T G Γ ts → List SendSite
+  | .cons e es => ExprAt.sends D e ++ ItemsAt.sends D es
+def PatchAt.sends {Γ ts : List Ty} (D : Defs T G) : Patch T G Γ ts → List SendSite
   | .nil => []
-  | .keep rest => PatchAt.sendsFast D rest
-  | .set e rest => ExprAt.sendsFast D e ++ PatchAt.sendsFast D rest
-def ClausesAt.sendsFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (D : Defs T G) :
+  | .keep rest => PatchAt.sends D rest
+  | .set e rest => ExprAt.sends D e ++ PatchAt.sends D rest
+def ClausesAt.sends {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (D : Defs T G) :
     Clauses T G Γ t r sh ne → List SendSite
   | .nil => []
-  | .cons _ body rest => ExprAt.sendsFast D body ++ ClausesAt.sendsFast D rest
-  | .guarded _ g body rest => ExprAt.sendsFast D g ++ ExprAt.sendsFast D body ++ ClausesAt.sendsFast D rest
+  | .cons _ body rest => ExprAt.sends D body ++ ClausesAt.sends D rest
+  | .guarded _ g body rest => ExprAt.sends D g ++ ExprAt.sends D body ++ ClausesAt.sends D rest
 end
 
-@[csimp] theorem ExprAt.sends_eq_sendsFast : @ExprAt.sends = @ExprAt.sendsFast := by
-  funext T G Γ t D e; revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.sends D = e.sendsFast D)
-    (motive_2 := fun _ _ es => es.collect (sendsV D) = es.sendsFast D)
-    (motive_3 := fun _ _ es => es.collect (sendsV D) = es.sendsFast D)
-    (motive_4 := fun _ _ p => p.collect (sendsV D) = p.sendsFast D)
-    (motive_5 := fun _ _ _ _ _ cs => cs.collect (sendsV D) = cs.sendsFast D)
-  all_goals walk_eq ExprAt.sendsFast ExprsAt.sendsFast ItemsAt.sendsFast PatchAt.sendsFast ClausesAt.sendsFast sendAt
+theorem ExprAt.sends_eq_collect {Γ : List Ty} {t : Ty} (D : Defs T G) (e : Expr T G Γ t) :
+    e.sends D = e.collect (sendsV D) := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.sends D = e.collect (sendsV D))
+    (motive_2 := fun _ _ es => es.sends D = es.collect (sendsV D))
+    (motive_3 := fun _ _ es => es.sends D = es.collect (sendsV D))
+    (motive_4 := fun _ _ p => p.sends D = p.collect (sendsV D))
+    (motive_5 := fun _ _ _ _ _ cs => cs.sends D = cs.collect (sendsV D))
+  all_goals walk_eq ExprAt.sends ExprsAt.sends ItemsAt.sends PatchAt.sends ClausesAt.sends sendAt
 
 end
 
@@ -583,19 +571,25 @@ def Nested {α : Type} (f : Collect T α) : Prop :=
     y ∈ f D e
 
 theorem nested_sites : Nested (T := T) sitesC := fun D e s hs y hy => by
+  rw [ExprAt.sites_eq_collect] at hs
   obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside D (Visit.deep_of_head (V := sitesV D) fun _ _ => rfl) e s hs
+  simp only [sitesC, ExprAt.sites_eq_collect] at hy ⊢
   exact h y hy
 
 theorem nested_handles : Nested (T := T) handlesC := fun D e s hs y hy => by
+  rw [ExprAt.sites_eq_collect] at hs
   obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside (V := handlesV) D (fun f args hh => by
     cases hha : handleAt f args with
     | none => simp [hha] at hh
-    | some _ => exact sites_of_handleAt D hha) e s hs
+    | some _ => rw [← ExprAt.sites_eq_collect]; exact sites_of_handleAt D hha) e s hs
+  simp only [handlesC, ExprAt.handles_eq_collect] at hy ⊢
   exact h y hy
 
 theorem inside_globals {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t} {s : AnySite T} (hs : s ∈ ExprAt.sites D e) :
-    Inside globalsV D e.globals s :=
-  ExprAt.inside D (Visit.deep_of_head fun _ _ => rfl) e s hs
+    Inside globalsV D e.globals s := by
+  rw [ExprAt.sites_eq_collect] at hs
+  rw [ExprAt.globals_eq_collect]
+  exact ExprAt.inside D (Visit.deep_of_head fun _ _ => rfl) e s hs
 
 theorem inside_defs {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t} {s : AnySite T} (hs : s ∈ ExprAt.sites D e) :
     s.source.G = G ∧ HEq s.source.defs D := by
@@ -613,7 +607,7 @@ theorem Defs.usesAt_closed {α : Type} {f : Collect T α} (hf : Nested f) : {G :
       simp only [ExprAt.uses, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at hy
       rcases hy with hy | ⟨k, hk', hy⟩
       · exact .inl (hn y hy)
-      · exact .inr ⟨k, hk k hk', hy⟩
+      · exact .inr ⟨k, hk k (ExprAt.globals_eq_collect b ▸ hk'), hy⟩
     · exact .inr ⟨w, hw, Defs.usesAt_closed hf defs w.2 s hs y hy⟩
   | _ :: _, .snoc defs _ _, _, .there v, s, hs, y, hy => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_there] at hs ⊢
@@ -629,7 +623,7 @@ theorem ExprAt.uses_closed {α : Type} {f : Collect T α} (hf : Nested f) {G Γ 
     simp only [ExprAt.uses, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at hy
     rcases hy with hy | ⟨k, hk', hy⟩
     · exact .inl (hn y hy)
-    · exact .inr ⟨k, hk k hk', hy⟩
+    · exact .inr ⟨k, hk k (ExprAt.globals_eq_collect b ▸ hk'), hy⟩
   · exact .inr ⟨w, hw, Defs.usesAt_closed hf D w.2 s hs y hy⟩
 
 abbrev AnyClosure (T : TypeTable) := (t : Ty) × Closure T t
@@ -690,63 +684,57 @@ def ServiceIn.sentHandles {O N : Type} (v : ServiceIn T O N) : List HandleSite :
     (rootSends r).flatMap (·.handlesIn hs)
 
 section
-variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
+variable {G : List Ty}
 
 abbrev tysV : Visit T G Ty where
   own {_ t} e := t :: match e with
     | @ExprAt.case _ _ _ _ u _ _ _ _ _ _ => [u]
     | _ => []
 
-abbrev ExprAt.tys (e : Expr T G Γ t) : List Ty := e.collect tysV
-abbrev ExprsAt.tys (es : Exprs T G Γ ts) : List Ty := es.collect tysV
-
-end
-
-section
-variable {G : List Ty}
-
 mutual
-def ExprAt.tysFast {Γ : List Ty} {t : Ty} : Expr T G Γ t → List Ty
-  | .ctor _ es _ => t :: ExprsAt.tysFast es
-  | .field _ _ _ e _ => t :: ExprAt.tysFast e
-  | .index e _ _ => t :: ExprAt.tysFast e
-  | .update _ e p _ => t :: ExprAt.tysFast e ++ PatchAt.tysFast p
-  | .call f args => t :: ExprAt.tysFast f ++ ExprsAt.tysFast args
-  | .lam body => t :: ExprAt.tysFast body
-  | .let_ e body => t :: ExprAt.tysFast e ++ ExprAt.tysFast body
-  | @ExprAt.case _ _ _ _ u _ _ e cs _ _ => t :: u :: ExprAt.tysFast e ++ ClausesAt.tysFast cs
-  | .list items _ => t :: ItemsAt.tysFast items
-  | .tuple es _ => t :: ExprsAt.tysFast es
-  | .bin _ l r _ => t :: ExprAt.tysFast l ++ ExprAt.tysFast r
-  | .not e | .neg e => t :: ExprAt.tysFast e
-  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => t :: ExprsAt.tysFast env ++ ExprAt.tysFast body
+def ExprAt.tys {Γ : List Ty} {t : Ty} : Expr T G Γ t → List Ty
+  | .ctor _ es _ => t :: ExprsAt.tys es
+  | .field _ _ _ e _ => t :: ExprAt.tys e
+  | .index e _ _ => t :: ExprAt.tys e
+  | .update _ e p _ => t :: ExprAt.tys e ++ PatchAt.tys p
+  | .call f args => t :: ExprAt.tys f ++ ExprsAt.tys args
+  | .lam body => t :: ExprAt.tys body
+  | .let_ e body => t :: ExprAt.tys e ++ ExprAt.tys body
+  | @ExprAt.case _ _ _ _ u _ _ e cs _ _ => t :: u :: ExprAt.tys e ++ ClausesAt.tys cs
+  | .list items _ => t :: ItemsAt.tys items
+  | .tuple es _ => t :: ExprsAt.tys es
+  | .bin _ l r _ => t :: ExprAt.tys l ++ ExprAt.tys r
+  | .not e | .neg e => t :: ExprAt.tys e
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => t :: ExprsAt.tys env ++ ExprAt.tys body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
-def ExprsAt.tysFast {Γ ts : List Ty} : Exprs T G Γ ts → List Ty
+def ExprsAt.tys {Γ ts : List Ty} : Exprs T G Γ ts → List Ty
   | .nil => []
-  | .cons e es => ExprAt.tysFast e ++ ExprsAt.tysFast es
-def ItemsAt.tysFast {Γ : List Ty} {t : Ty} : Items T G Γ t → List Ty
+  | .cons e es => ExprAt.tys e ++ ExprsAt.tys es
+def ItemsAt.tys {Γ : List Ty} {t : Ty} : Items T G Γ t → List Ty
   | .nil => []
-  | .cons e es => ExprAt.tysFast e ++ ItemsAt.tysFast es
-def PatchAt.tysFast {Γ ts : List Ty} : Patch T G Γ ts → List Ty
+  | .cons e es => ExprAt.tys e ++ ItemsAt.tys es
+def PatchAt.tys {Γ ts : List Ty} : Patch T G Γ ts → List Ty
   | .nil => []
-  | .keep rest => PatchAt.tysFast rest
-  | .set e rest => ExprAt.tysFast e ++ PatchAt.tysFast rest
-def ClausesAt.tysFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → List Ty
+  | .keep rest => PatchAt.tys rest
+  | .set e rest => ExprAt.tys e ++ PatchAt.tys rest
+def ClausesAt.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → List Ty
   | .nil => []
-  | .cons _ body rest => ExprAt.tysFast body ++ ClausesAt.tysFast rest
-  | .guarded _ g body rest => ExprAt.tysFast g ++ ExprAt.tysFast body ++ ClausesAt.tysFast rest
+  | .cons _ body rest => ExprAt.tys body ++ ClausesAt.tys rest
+  | .guarded _ g body rest => ExprAt.tys g ++ ExprAt.tys body ++ ClausesAt.tys rest
 end
 
-@[csimp] theorem ExprAt.tys_eq_tysFast : @ExprAt.tys = @ExprAt.tysFast := by
-  funext T G Γ t e; revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => ExprAt.tys e = ExprAt.tysFast e)
-    (motive_2 := fun _ _ es => ExprsAt.tys es = ExprsAt.tysFast es)
-    (motive_3 := fun _ _ es => ItemsAt.collect tysV es = ItemsAt.tysFast es)
-    (motive_4 := fun _ _ p => PatchAt.collect tysV p = PatchAt.tysFast p)
-    (motive_5 := fun _ _ _ _ _ cs => ClausesAt.collect tysV cs = ClausesAt.tysFast cs)
-  all_goals walk_eq ExprAt.tysFast ExprsAt.tysFast ItemsAt.tysFast PatchAt.tysFast ClausesAt.tysFast
+theorem ExprAt.tys_eq_collect {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : e.tys = e.collect tysV := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.tys = e.collect tysV)
+    (motive_2 := fun _ _ es => es.tys = es.collect tysV) (motive_3 := fun _ _ es => es.tys = es.collect tysV)
+    (motive_4 := fun _ _ p => p.tys = p.collect tysV) (motive_5 := fun _ _ _ _ _ cs => cs.tys = cs.collect tysV)
+  all_goals walk_eq ExprAt.tys ExprsAt.tys ItemsAt.tys PatchAt.tys ClausesAt.tys
 
 end
+
+theorem ExprsAt.tys_eq_collect {G Γ : List Ty} : {ts : List Ty} → (es : Exprs T G Γ ts) → es.tys = es.collect tysV
+  | _, .nil => rfl
+  | _, .cons e es => by rw [ExprsAt.tys, ExprsAt.collect_cons, ExprAt.tys_eq_collect, ExprsAt.tys_eq_collect es]
 
 def tysC : Collect T Ty := fun _ e => ExprAt.tys e
 

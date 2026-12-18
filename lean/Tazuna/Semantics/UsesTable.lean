@@ -148,12 +148,12 @@ theorem ExprAt.sends_eq_with (D : Defs T G) {Γ : List Ty} {t : Ty} (e : Expr T 
     e.sends D = e.sendsWith (D.uses handlesC) := by
   revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => e.sends D = e.sendsWith (D.uses handlesC))
-    (motive_2 := fun _ _ es => es.collect (sendsV D) = es.sendsWith (D.uses handlesC))
-    (motive_3 := fun _ _ es => es.collect (sendsV D) = es.sendsWith (D.uses handlesC))
-    (motive_4 := fun _ _ p => p.collect (sendsV D) = p.sendsWith (D.uses handlesC))
-    (motive_5 := fun _ _ _ _ _ cs => cs.collect (sendsV D) = cs.sendsWith (D.uses handlesC))
-  all_goals walk_eq ExprAt.sendsWith ExprsAt.sendsWith ItemsAt.sendsWith PatchAt.sendsWith ClausesAt.sendsWith sendAt
-    sendAtWith Defs.usesAt
+    (motive_2 := fun _ _ es => es.sends D = es.sendsWith (D.uses handlesC))
+    (motive_3 := fun _ _ es => es.sends D = es.sendsWith (D.uses handlesC))
+    (motive_4 := fun _ _ p => p.sends D = p.sendsWith (D.uses handlesC))
+    (motive_5 := fun _ _ _ _ _ cs => cs.sends D = cs.sendsWith (D.uses handlesC))
+  all_goals walk_eq ExprAt.sends ExprsAt.sends ItemsAt.sends PatchAt.sends ClausesAt.sends ExprAt.sendsWith
+    ExprsAt.sendsWith ItemsAt.sendsWith PatchAt.sendsWith ClausesAt.sendsWith sendAt sendAtWith Defs.usesAt
 
 /-- `Defs.uses sendsC`, each send's handles read from `H`, the definitions' table of handles, not rebuilt per send. -/
 def Defs.sendsWith : {G : List Ty} → Defs T G → GlobalTable (List HandleSite) G → GlobalTable (List SendSite) G

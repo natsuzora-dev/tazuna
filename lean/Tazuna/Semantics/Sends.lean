@@ -655,6 +655,7 @@ theorem Defs.sent : {G : List Ty} → (D : Defs T G) → {t : Ty} → (y : Var G
   | _ :: _, .snoc defs _ body, _, .here, H, S, hy => by
     simp only [GlobalSent, Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, handlesC, sendsC,
       List.mem_append, List.mem_flatMap] at hy
+    rw [ExprAt.handles_eq_collect, ExprAt.sends_eq_collect, ExprAt.globals_eq_collect] at hy
     exact ExprAt.sent defs (fun y H S h => Defs.sent defs y H S h) body (fun x hx => hy.1 x (.inl hx))
       (fun w hw => hy.2 w (.inl hw))
       (fun y' hy' => ⟨fun x hx => hy.1 x (.inr ⟨y', hy', hx⟩), fun w hw => hy.2 w (.inr ⟨y', hy', hw⟩)⟩) () trivial
@@ -664,7 +665,8 @@ theorem Defs.sent : {G : List Ty} → (D : Defs T G) → {t : Ty} → (y : Var G
 theorem Closure.sent {t : Ty} (f : Closure T t) {H S : List HandleSite}
     (hh : ∀ x ∈ f.uses handlesC, x ∈ H) (hs : ∀ w ∈ f.uses sendsC, ∀ x ∈ w.handlesIn H, x ∈ S) :
     Sent H S t f.eval := by
-  simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, handlesC, sendsC, List.mem_append, List.mem_flatMap] at hh hs
+  simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, handlesC, sendsC, ExprAt.handles_eq_collect,
+    ExprAt.sends_eq_collect, ExprAt.globals_eq_collect, List.mem_append, List.mem_flatMap] at hh hs
   exact ExprAt.sent f.source.defs (fun y H S h => Defs.sent f.source.defs y H S h) f.source.body
     (fun x hx => hh x (.inl hx)) (fun w hw => hs w (.inl hw))
     (fun y hy => ⟨fun x hx => hh x (.inr ⟨y, hy, hx⟩), fun w hw => hs w (.inr ⟨y, hy, hw⟩)⟩) _

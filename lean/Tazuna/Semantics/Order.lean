@@ -113,7 +113,37 @@ theorem serl_inj : (xs ys : List ErlangTerm) → (r r' : List Tok) → serl xs +
     exact ⟨rfl, rfl⟩
 end
 
-def cmp (a b : ErlangTerm) : Ordering := List.compareLex Tok.cmp (ser a) (ser b)
+def rank : ErlangTerm → Nat
+  | .int _ => 0
+  | .atom _ => 1
+  | .tuple _ => 2
+  | .map .. => 3
+  | .list _ => 4
+  | .bin _ => 5
+
+/- Terms compare as their serializations compare (`cmp_eq_ser`), read once instead of serialized. -/
+mutual
+def cmp : ErlangTerm → ErlangTerm → Ordering
+  | .int a, .int b => compare a b
+  | .atom a, .atom b => compare a b
+  | .bin a, .bin b => compare a b
+  | .tuple xs, .tuple ys => if xs.length = ys.length then cmps xs ys else compare xs.length ys.length
+  | .map ks vs, .map ks' vs' =>
+    if ks.length = ks'.length then
+      (cmps ks ks').then (if vs.length = vs'.length then cmps vs vs' else compare vs.length vs'.length)
+    else compare ks.length ks'.length
+  | .list xs, .list ys => cmpl xs ys
+  | a, b => compare a.rank b.rank
+/-- Lists of terms compared item by item, for lists of one length. -/
+def cmps : List ErlangTerm → List ErlangTerm → Ordering
+  | x :: xs, y :: ys => (cmp x y).then (cmps xs ys)
+  | _, _ => .eq
+def cmpl : List ErlangTerm → List ErlangTerm → Ordering
+  | [], [] => .eq
+  | [], _ :: _ => .lt
+  | _ :: _, [] => .gt
+  | x :: xs, y :: ys => (cmp x y).then (cmpl xs ys)
+end
 
 theorem lex_append : (u w r r' : List Tok) → (∀ t, u = w ++ t ∨ w = u ++ t → t = []) →
     List.compareLex Tok.cmp (u ++ r) (w ++ r') = (List.compareLex Tok.cmp u w).then (List.compareLex Tok.cmp r r')
@@ -130,70 +160,25 @@ theorem lex_append : (u w r r' : List Tok) → (∀ t, u = w ++ t ∨ w = u ++ t
       simp only [Ordering.then]
       exact lex_append u w r r' fun t ht => h t (by simpa using ht)
 
-theorem ser_then (a b : ErlangTerm) (r r' : List Tok) :
-    List.compareLex Tok.cmp (ser a ++ r) (ser b ++ r') = (cmp a b).then (List.compareLex Tok.cmp r r') := by
+theorem lex_ser_then (a b : ErlangTerm) (r r' : List Tok) :
+    List.compareLex Tok.cmp (ser a ++ r) (ser b ++ r') =
+      (List.compareLex Tok.cmp (ser a) (ser b)).then (List.compareLex Tok.cmp r r') := by
   refine lex_append _ _ r r' fun t ht => ?_
   rcases ht with ht | ht
   · exact (ser_inj b a t [] (by simp [← ht])).2
   · exact (ser_inj a b t [] (by simp [← ht])).2
 
-/-- Lists of terms compared item by item, for lists of one length. Proofs only: compiled code compares with
-`cmpsFast`. -/
-noncomputable def cmps : List ErlangTerm → List ErlangTerm → Ordering
-  | x :: xs, y :: ys => (cmp x y).then (cmps xs ys)
-  | _, _ => .eq
-
-theorem sers_then : (xs ys : List ErlangTerm) → xs.length = ys.length → (r r' : List Tok) →
-    List.compareLex Tok.cmp (sers xs ++ r) (sers ys ++ r') = (cmps xs ys).then (List.compareLex Tok.cmp r r')
-  | [], [], _, _, _ => by simp [sers, cmps, Ordering.then]
-  | x :: xs, y :: ys, h, r, r' => by
-    simp only [sers, List.append_assoc, ser_then, cmps]
-    rw [sers_then xs ys (by simpa using h)]
-    cases cmp x y <;> rfl
-  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => by simp at h
-
-def rank : ErlangTerm → Nat
-  | .int _ => 0
-  | .atom _ => 1
-  | .tuple _ => 2
-  | .map .. => 3
-  | .list _ => 4
-  | .bin _ => 5
-
-mutual
-def cmpFast : ErlangTerm → ErlangTerm → Ordering
-  | .int a, .int b => compare a b
-  | .atom a, .atom b => compare a b
-  | .bin a, .bin b => compare a b
-  | .tuple xs, .tuple ys => if xs.length = ys.length then cmpsFast xs ys else compare xs.length ys.length
-  | .map ks vs, .map ks' vs' =>
-    if ks.length = ks'.length then
-      match cmpsFast ks ks' with
-      | .eq => if vs.length = vs'.length then cmpsFast vs vs' else compare vs.length vs'.length
-      | o => o
-    else compare ks.length ks'.length
-  | .list xs, .list ys => cmplFast xs ys
-  | a, b => compare a.rank b.rank
-def cmpsFast : List ErlangTerm → List ErlangTerm → Ordering
-  | x :: xs, y :: ys => match cmpFast x y with
-    | .eq => cmpsFast xs ys
-    | o => o
-  | _, _ => .eq
-def cmplFast : List ErlangTerm → List ErlangTerm → Ordering
-  | [], [] => .eq
-  | [], _ :: _ => .lt
-  | _ :: _, [] => .gt
-  | x :: xs, y :: ys => match cmpFast x y with
-    | .eq => cmplFast xs ys
-    | o => o
-end
+theorem lex_sers_then (xs ys : List ErlangTerm) (h : xs.length = ys.length) (r r' : List Tok) :
+    List.compareLex Tok.cmp (sers xs ++ r) (sers ys ++ r') =
+      (List.compareLex Tok.cmp (sers xs) (sers ys)).then (List.compareLex Tok.cmp r r') := by
+  refine lex_append _ _ r r' fun t ht => ?_
+  rcases ht with ht | ht
+  · exact (sers_inj ys xs t [] h.symm (by simp [← ht])).2
+  · exact (sers_inj xs ys t [] h (by simp [← ht])).2
 
 theorem lex_same (t : Tok) (r r' : List Tok) :
     List.compareLex Tok.cmp (t :: r) (t :: r') = List.compareLex Tok.cmp r r' := by
   simp only [List.compareLex_cons_cons, Std.ReflCmp.compare_self (cmp := Tok.cmp), Ordering.then]
-
-theorem then_eq_match (o o' : Ordering) : o.then o' = match o with | .eq => o' | o => o := by
-  cases o <;> rfl
 
 theorem compare_int_nat (a b : Nat) : compare (a : Int) b = compare a b := by
   simp only [compare, compareOfLessAndEq]
@@ -212,118 +197,95 @@ theorem lex_leaf {α : Type} [Ord α] (k : Int) (f : α → Tok) (hf : ∀ a b, 
   cases compare a b <;> rfl
 
 mutual
-theorem cmp_eq_fast : (a b : ErlangTerm) → cmp a b = cmpFast a b
-  | .int a, .int b => lex_leaf 0 Tok.num (fun _ _ => rfl) a b
-  | .atom a, .atom b => lex_leaf 1 Tok.text (fun _ _ => rfl) a b
-  | .bin a, .bin b => lex_leaf 5 Tok.text (fun _ _ => rfl) a b
+theorem cmp_eq_ser : (a b : ErlangTerm) → cmp a b = List.compareLex Tok.cmp (ser a) (ser b)
+  | .int a, .int b => (lex_leaf 0 Tok.num (fun _ _ => rfl) a b).symm
+  | .atom a, .atom b => (lex_leaf 1 Tok.text (fun _ _ => rfl) a b).symm
+  | .bin a, .bin b => (lex_leaf 5 Tok.text (fun _ _ => rfl) a b).symm
   | .tuple xs, .tuple ys => by
-    simp only [cmp, ser, cmpFast]
+    simp only [cmp, ser]
     rw [lex_same]
     split
     · rename_i h
-      have := sers_then xs ys h [] []
-      simp only [List.append_nil, List.compareLex_nil_nil] at this
-      rw [h, lex_same, this, cmps_eq_fast xs ys]
-      cases cmpsFast xs ys <;> rfl
+      rw [h, lex_same, cmps_eq_sers xs ys h]
     · rename_i h
-      exact lex_num_ne h _ _
+      exact (lex_num_ne h _ _).symm
   | .map ks vs, .map ks' vs' => by
-    simp only [cmp, ser, cmpFast]
+    simp only [cmp, ser]
     rw [lex_same]
     split
     · rename_i h
-      rw [h, lex_same, sers_then ks ks' h, cmps_eq_fast ks ks', then_eq_match]
-      cases cmpsFast ks ks' with
-      | eq =>
-        simp only
-        split
-        · rename_i h'
-          have := sers_then vs vs' h' [] []
-          simp only [List.append_nil, List.compareLex_nil_nil] at this
-          rw [h', lex_same, this, cmps_eq_fast vs vs']
-          cases cmpsFast vs vs' <;> rfl
-        · rename_i h'
-          exact lex_num_ne h' _ _
-      | lt => rfl
-      | gt => rfl
+      rw [h, lex_same, lex_sers_then ks ks' h, ← cmps_eq_sers ks ks' h]
+      congr 1
+      split
+      · rename_i h'
+        have := lex_sers_then vs vs' h' [] []
+        simp only [List.append_nil, List.compareLex_nil_nil] at this
+        rw [h', lex_same, this, cmps_eq_sers vs vs' h']
+        cases List.compareLex Tok.cmp (sers vs) (sers vs') <;> rfl
+      · rename_i h'
+        exact (lex_num_ne h' _ _).symm
     · rename_i h
-      exact lex_num_ne h _ _
+      exact (lex_num_ne h _ _).symm
   | .list xs, .list ys => by
-    simp only [cmp, ser, cmpFast]
+    simp only [cmp, ser]
     rw [lex_same]
-    exact cmpl_eq_fast xs ys
+    exact cmpl_eq_serl xs ys
   | .int _, .atom _ | .int _, .tuple _ | .int _, .map .. | .int _, .list _ | .int _, .bin _
   | .atom _, .int _ | .atom _, .tuple _ | .atom _, .map .. | .atom _, .list _ | .atom _, .bin _
   | .tuple _, .int _ | .tuple _, .atom _ | .tuple _, .map .. | .tuple _, .list _ | .tuple _, .bin _
   | .map .., .int _ | .map .., .atom _ | .map .., .tuple _ | .map .., .list _ | .map .., .bin _
   | .list _, .int _ | .list _, .atom _ | .list _, .tuple _ | .list _, .map .. | .list _, .bin _
   | .bin _, .int _ | .bin _, .atom _ | .bin _, .tuple _ | .bin _, .map .. | .bin _, .list _ => by
-    simp only [cmp, ser, cmpFast, rank]
-    exact lex_num_ne (by decide) _ _
-theorem cmps_eq_fast : (xs ys : List ErlangTerm) → cmps xs ys = cmpsFast xs ys
-  | x :: xs, y :: ys => by
-    simp only [cmps, cmpsFast, cmp_eq_fast x y, cmps_eq_fast xs ys, then_eq_match]
-  | [], [] | [], _ :: _ | _ :: _, [] => rfl
-theorem cmpl_eq_fast : (xs ys : List ErlangTerm) → List.compareLex Tok.cmp (serl xs) (serl ys) = cmplFast xs ys
+    simp only [cmp, ser, rank]
+    exact (lex_num_ne (by decide) _ _).symm
+theorem cmps_eq_sers : (xs ys : List ErlangTerm) → xs.length = ys.length →
+    cmps xs ys = List.compareLex Tok.cmp (sers xs) (sers ys)
+  | [], [], _ => by simp [cmps, sers, List.compareLex_nil_nil]
+  | x :: xs, y :: ys, h => by
+    simp only [cmps, sers]
+    rw [lex_ser_then, cmp_eq_ser x y, cmps_eq_sers xs ys (by simpa using h)]
+  | [], _ :: _, h | _ :: _, [], h => by simp at h
+theorem cmpl_eq_serl : (xs ys : List ErlangTerm) → cmpl xs ys = List.compareLex Tok.cmp (serl xs) (serl ys)
   | [], [] => by rw [serl, lex_same]; rfl
-  | [], _ :: _ => lex_num_ne (by decide) _ _
-  | _ :: _, [] => lex_num_ne (by decide) _ _
+  | [], _ :: _ => by simp only [cmpl, serl]; exact (lex_num_ne (a := 0) (b := 1) (by decide) _ _).symm
+  | _ :: _, [] => by simp only [cmpl, serl]; exact (lex_num_ne (a := 1) (b := 0) (by decide) _ _).symm
   | x :: xs, y :: ys => by
-    simp only [serl]
-    rw [lex_same, ser_then, cmp_eq_fast x y, cmpl_eq_fast xs ys, then_eq_match]
-    rfl
+    simp only [cmpl, serl]
+    rw [lex_same, lex_ser_then, cmp_eq_ser x y, cmpl_eq_serl xs ys]
 end
-
-/-- Compiled code compares terms with `cmpFast` (`csimp`, as the printer's `print_eq_printFast`), so every sort of a bag,
-a table or a machine's instances reads the terms once instead of serializing them. -/
-@[csimp] theorem cmp_eq_cmpFast : @cmp = @cmpFast := by
-  funext a b
-  exact cmp_eq_fast a b
 
 instance : Ord ErlangTerm := ⟨cmp⟩
 
 instance : Std.TransOrd ErlangTerm where
-  eq_swap := Std.OrientedCmp.eq_swap (cmp := List.compareLex Tok.cmp)
-  isLE_trans := Std.TransCmp.isLE_trans (cmp := List.compareLex Tok.cmp)
+  eq_swap {a b} := by
+    show cmp a b = (cmp b a).swap
+    rw [cmp_eq_ser, cmp_eq_ser]
+    exact Std.OrientedCmp.eq_swap (cmp := List.compareLex Tok.cmp)
+  isLE_trans {a b c} := by
+    show (cmp a b).isLE → (cmp b c).isLE → (cmp a c).isLE
+    rw [cmp_eq_ser, cmp_eq_ser, cmp_eq_ser]
+    exact Std.TransCmp.isLE_trans (cmp := List.compareLex Tok.cmp)
 
 instance : Std.LawfulEqOrd ErlangTerm where
   eq_of_compare {a b} h := by
-    have h' : ser a = ser b := Std.LawfulEqCmp.eq_of_compare (cmp := List.compareLex Tok.cmp) h
+    have h' : ser a = ser b := Std.LawfulEqCmp.eq_of_compare (cmp := List.compareLex Tok.cmp) (cmp_eq_ser a b ▸ h)
     exact (ser_inj a b [] [] (by simpa using h')).1
 
 instance : DecidableEq ErlangTerm := fun a b =>
   decidable_of_iff (compare a b = .eq) Std.LawfulEqCmp.compare_eq_iff_eq
 
 theorem cmp_int (a b : Int) : cmp (.int a) (.int b) = compare a b := by
-  simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp, List.compareLex_nil_nil]
-  cases compare a b <;> rfl
+  simp only [cmp]
 
 theorem cmp_bin (a b : String) : cmp (.bin a) (.bin b) = compare a b := by
-  simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp, List.compareLex_nil_nil]
-  cases compare a b <;> rfl
+  simp only [cmp]
 
 theorem cmp_atom (a b : String) : cmp (.atom a) (.atom b) = compare a b := by
-  simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp, List.compareLex_nil_nil]
-  cases compare a b <;> rfl
+  simp only [cmp]
 
 theorem cmp_tuple (xs ys : List ErlangTerm) :
     cmp (.tuple xs) (.tuple ys) = if xs.length = ys.length then cmps xs ys else compare xs.length ys.length := by
-  simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp]
-  split
-  · rename_i h
-    have := sers_then xs ys h [] []
-    simp only [List.append_nil, List.compareLex_nil_nil] at this
-    rw [this, h]
-    simp [Ordering.then]; cases cmps xs ys <;> rfl
-  · rename_i h
-    have h' : compare (xs.length : Int) ys.length ≠ .eq := by
-      intro e; exact h (by have := Std.LawfulEqCmp.eq_of_compare e; omega)
-    have hc : compare (xs.length : Int) ys.length = compare xs.length ys.length := by
-      simp only [compare, compareOfLessAndEq]
-      split <;> split <;> (try split) <;> (try split) <;> first | rfl | omega
-    simp only [Ordering.then]
-    rw [← hc]
-    cases compare (xs.length : Int) ys.length <;> simp_all
+  simp only [cmp]
 
 theorem cmp_pair (a b c d : ErlangTerm) : cmp (.tuple [a, b]) (.tuple [c, d]) = (cmp a c).then (cmp b d) := by
   rw [cmp_tuple]
@@ -331,10 +293,10 @@ theorem cmp_pair (a b c d : ErlangTerm) : cmp (.tuple [a, b]) (.tuple [c, d]) = 
   cases cmp a c <;> cases cmp b d <;> rfl
 
 theorem cmp_tuple_bin (xs : List ErlangTerm) (s : String) : cmp (.tuple xs) (.bin s) = .lt := by
-  simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]; rfl
+  simp only [cmp, rank]; rfl
 
 theorem cmp_bin_tuple (s : String) (xs : List ErlangTerm) : cmp (.bin s) (.tuple xs) = .gt := by
-  simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]; rfl
+  simp only [cmp, rank]; rfl
 
 def sort {α : Type} [Ord α] (xs : List α) : List α := xs.mergeSort fun a b => (compare a b).isLE
 

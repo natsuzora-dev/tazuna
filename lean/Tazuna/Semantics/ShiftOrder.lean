@@ -7,41 +7,23 @@ variable {T : TypeTable}
 namespace ErlangTerm
 
 theorem cmp_list_nil_cons (y : ErlangTerm) (ys : List ErlangTerm) : cmp (.list []) (.list (y :: ys)) = .lt := by
-  simp [cmp, ser, serl, List.compareLex_cons_cons, Tok.cmp]; rfl
+  simp only [cmp, cmpl]
 
 theorem cmp_list_cons_nil (x : ErlangTerm) (xs : List ErlangTerm) : cmp (.list (x :: xs)) (.list []) = .gt := by
-  simp [cmp, ser, serl, List.compareLex_cons_cons, Tok.cmp]; rfl
+  simp only [cmp, cmpl]
 
 theorem cmp_list_cons (x y : ErlangTerm) (xs ys : List ErlangTerm) :
     cmp (.list (x :: xs)) (.list (y :: ys)) = (cmp x y).then (cmp (.list xs) (.list ys)) := by
-  have e : ∀ a : Int, Tok.cmp (.num a) (.num a) = .eq := fun a => by
-    unfold Tok.cmp; exact Std.ReflCmp.compare_self (cmp := (compare : Int → Int → Ordering))
-  simp only [cmp, ser, serl, List.compareLex_cons_cons, e, Ordering.then]
-  exact ser_then x y _ _
+  simp only [cmp, cmpl]
 
 theorem cmp_map (ks vs ks' vs' : List ErlangTerm) (h : ks.length = vs.length) (h' : ks'.length = vs'.length) :
     cmp (.map ks vs) (.map ks' vs') =
       if ks.length = ks'.length then (cmps ks ks').then (cmps vs vs') else compare ks.length ks'.length := by
-  simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp]
+  simp only [cmp]
   split
   · rename_i hl
-    have hv : vs.length = vs'.length := h.symm.trans (hl.trans h')
-    have cs : ∀ a : Int, compare a a = .eq := fun _ => Std.ReflCmp.compare_self (cmp := (compare : Int → Int → Ordering))
-    rw [hl, sers_then ks ks' hl, hv]
-    simp only [List.compareLex_cons_cons, Tok.cmp, cs, Ordering.then]
-    have := sers_then vs vs' hv [] []
-    simp only [List.append_nil, List.compareLex_nil_nil] at this
-    rw [this]
-    cases cmps ks ks' <;> cases cmps vs vs' <;> rfl
-  · rename_i hl
-    have hc : compare (ks.length : Int) ks'.length = compare ks.length ks'.length := by
-      simp only [compare, compareOfLessAndEq]
-      split <;> split <;> (try split) <;> (try split) <;> first | rfl | omega
-    have h' : compare (ks.length : Int) ks'.length ≠ .eq := by
-      intro e; exact hl (by have := Std.LawfulEqCmp.eq_of_compare e; omega)
-    simp only [Ordering.then]
-    rw [← hc]
-    cases compare (ks.length : Int) ks'.length <;> simp_all
+    simp only [show vs.length = vs'.length from h.symm.trans (hl.trans h'), ↓reduceIte]
+  · rfl
 
 def SameHead (e e' : ErlangTerm) : Prop :=
   (∃ a, e = .atom a ∧ e' = .atom a) ∨ ∃ a xs xs', e = .tuple (.atom a :: xs) ∧ e' = .tuple (.atom a :: xs') ∧
@@ -55,8 +37,8 @@ theorem cmp_heads {e1 e1' e2 e2' : ErlangTerm} (h1 : SameHead e1 e1') (h2 : Same
   rcases h1 with ⟨a, rfl, rfl⟩ | ⟨a, xs, xs', rfl, rfl, hx⟩ <;>
     rcases h2 with ⟨b, rfl, rfl⟩ | ⟨b, ys, ys', rfl, rfl, hy⟩
   · rfl
-  · simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]
-  · simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]
+  · simp only [cmp, rank]
+  · simp only [cmp, rank]
   · have hab : a ≠ b := fun e => ht (by simp [tag, e])
     have hne : cmp (.atom a) (.atom b) ≠ .eq := by
       rw [cmp_atom]; exact fun e => hab (Std.LawfulEqCmp.eq_of_compare e)
