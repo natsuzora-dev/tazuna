@@ -77,79 +77,81 @@ def AbstractPrefix.ask {q : ScriptPrefix} (a : AbstractPrefix q) (g : Goals q.sc
   | ⟨(_, none), _⟩ => none
   | ⟨(c, some cs), hc⟩ => some ((a.pre.rebase c.tab ((TermTable.le_fork _).trans hc.1)).extend (cs.map (⟨·⟩) ++ a.order))
 
-structure SentPrefix where
-  exact : Thunk ScriptPrefix
-  abs : Thunk (Option (AbstractPrefix exact.get))
+/-- The goals, as goals after a prefix whose table is `t'`, the same table. -/
+def Goals.cast {t t' : TermTable} (g : Goals t) (h : t = t') : Goals t' := ⟨g.tab, h ▸ g.le, g.ids, g.lt⟩
+
+/-- A prefix whose script's table is `t`, kept to send questions after it: its exact text and its abstract variant,
+each built where first read. -/
+structure SentPrefix (t : TermTable) where
+  exact : Thunk {p : ScriptPrefix // p.script.tab = t}
+  abs : Thunk (Option (AbstractPrefix exact.get.1))
 
 /-- The exact prefix `exact` and its abstract variant with the literals `lits`, coded from it where first asked. -/
-def SentPrefix.of (exact : Thunk ScriptPrefix) (header lits : List String) : SentPrefix :=
-  ⟨exact, Thunk.mk fun _ => exact.get.absPrefix header lits⟩
+def SentPrefix.of {t : TermTable} (exact : Thunk {p : ScriptPrefix // p.script.tab = t}) (header lits : List String) :
+    SentPrefix t :=
+  ⟨exact, Thunk.mk fun _ => exact.get.1.absPrefix header lits⟩
+
+theorem Script.written_tab (S : Script) (header : List String) : (S.written header).script.tab = S.tab := by
+  rw [Script.written_script]
 
 /-- The script `S` as a prefix to send questions after, with the literals `lits` for its abstract variant. -/
-def Script.sentPrefix (S : Script) (header lits : List String) : SentPrefix :=
-  .of (Thunk.mk fun _ => S.written header) header lits
+def Script.sentPrefix (S : Script) (header lits : List String) : SentPrefix S.tab :=
+  .of (Thunk.mk fun _ => ⟨S.written header, S.written_tab header⟩) header lits
 
-/-- A prefix that `n` questions share, kept to send them after it: the literal walk after the prefix, the prefix as
-sent with its own literals, and the questions' goals. A question's literals are its whole script's, so a question
-whose goals add a literal gets an abstract variant of its own; its exact prefix is the shared one. -/
-structure SharedPrefix (n : Nat) where
-  header : List String
-  walk : IdLitWalk
-  sent : SentPrefix
-  /-- Each question's goals, in the questions' order. -/
-  asks : Fin n → Goals sent.exact.get.script.tab
+def SentPrefix.exactAsk {t : TermTable} (p : SentPrefix t) (g : Goals t) : Keyed :=
+  (p.exact.get.1.ask (g.cast p.exact.get.2.symm)).keyed
 
-/-- The script `S` as a prefix for `n` questions whose goals are `asks`, nodes of `S`'s table. -/
-def Script.sharedPrefix (S : Script) (header : List String) (n : Nat) (asks : Fin n → List (Tm .bool))
-    (h : ∀ i, ∀ x ∈ asks i, x.id < S.tab.size) : SharedPrefix n :=
-  let walk := S.tab.litsAdd {} S.asserts
-  let le : (S.sentPrefix header walk.sorted).exact.get.script.tab.Le S.tab := by
-    show (S.written header).script.tab.Le S.tab
-    rw [Script.written_script]; exact .refl _
-  ⟨header, walk, S.sentPrefix header walk.sorted, fun i => ⟨S.tab, le, asks i, h i⟩⟩
+/-- The goals `g` with the goals `f` builds asked after them, in a fork of the question's table. -/
+def SentPrefix.fixedAsk {t : TermTable} (p : SentPrefix t) (g : Goals t) (f : Fixing) : Keyed :=
+  let q := p.exact.get.1.ask (g.cast p.exact.get.2.symm)
+  (q.ask (f.goals q.script.tab)).keyed
+
+def SentPrefix.absAsk {t : TermTable} (p : SentPrefix t) (g : Goals t) :
+    Option (AbstractPrefix p.exact.get.1 × Keyed) := do
+  let a ← p.abs.get
+  let k ← a.ask (g.cast p.exact.get.2.symm)
+  pure (a, k.keyed)
 
 /-- `p` with the literals `lits` for its abstract variant: its own variant where they are `cur`, its literals. -/
-def SentPrefix.relit (p : SentPrefix) (header cur lits : List String) : SentPrefix :=
-  ⟨p.exact, if lits = cur then p.abs else Thunk.mk fun _ => p.exact.get.absPrefix header lits⟩
+def SentPrefix.relit {t : TermTable} (p : SentPrefix t) (header cur lits : List String) : SentPrefix t :=
+  ⟨p.exact, if lits = cur then p.abs else Thunk.mk fun _ => p.exact.get.1.absPrefix header lits⟩
 
-/-- The prefix that question `i` is asked after, with its whole script's literals, and its goals. -/
-def SharedPrefix.sentFor {n : Nat} (p : SharedPrefix n) (i : Fin n) : (s : SentPrefix) × Goals s.exact.get.script.tab :=
-  let g := p.asks i
-  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd p.walk g.ids).sorted, g⟩
-
-theorem SentPrefix.relit_of (exact : Thunk ScriptPrefix) (header cur lits : List String) :
+theorem SentPrefix.relit_of {t : TermTable} (exact : Thunk {p : ScriptPrefix // p.script.tab = t})
+    (header cur lits : List String) :
     (SentPrefix.of exact header cur).relit header cur lits = SentPrefix.of exact header lits := by
   unfold SentPrefix.relit SentPrefix.of
   split
   · rename_i h; subst h; rfl
   · rfl
 
-/-- Sending question `i` after a shared prefix sends what its whole script's own prefix would: the prefix with the
-literals of its assertions and the question's goals. -/
-theorem Script.sentFor_eq (S : Script) (header : List String) (n : Nat) (asks : Fin n → List (Tm .bool))
-    (h : ∀ i, ∀ x ∈ asks i, x.id < S.tab.size) (i : Fin n) :
-    ((S.sharedPrefix header n asks h).sentFor i).1 =
-      S.sentPrefix header (S.tab.litsAdd {} (S.asserts ++ asks i)).sorted ∧
-    ((S.sharedPrefix header n asks h).sentFor i).2.tab = S.tab ∧
-    ((S.sharedPrefix header n asks h).sentFor i).2.ids = asks i := by
-  have e : S.tab.litsAdd {} (S.asserts ++ asks i) = S.tab.litsAdd (S.tab.litsAdd {} S.asserts) (asks i) := by
-    simp only [TermTable.litsAdd, List.foldl_append]
-  refine ⟨?_, rfl, rfl⟩
-  rw [e]
-  exact SentPrefix.relit_of _ _ _ _
+/-- A question as the solver is sent it: the prefix it is asked after, and its goals. -/
+structure Prefixed where
+  {t : TermTable}
+  pre : SentPrefix t
+  goals : Goals t
 
-def SentPrefix.exactAsk (p : SentPrefix) (g : Goals p.exact.get.script.tab) : Keyed := (p.exact.get.ask g).keyed
+/-- A prefix that questions share, each asked with its whole script's literals: the literal walk after the prefix,
+and the prefix as sent with the walk's literals. A question whose goals add a literal gets an abstract variant of its
+own; its exact prefix is the shared one. -/
+structure SharedPrefix (t : TermTable) where
+  header : List String
+  walk : IdLitWalk
+  sent : SentPrefix t
 
-/-- The goals `g` with the goals `f` builds asked after them, in a fork of the question's table. -/
-def SentPrefix.fixedAsk (p : SentPrefix) (g : Goals p.exact.get.script.tab) (f : Fixing) : Keyed :=
-  let q := p.exact.get.ask g
-  (q.ask (f.goals q.script.tab)).keyed
+/-- The script `S` as a prefix that questions share. -/
+def Script.sharedPrefix (S : Script) (header : List String) : SharedPrefix S.tab :=
+  let walk := S.tab.litsAdd {} S.asserts
+  ⟨header, walk, S.sentPrefix header walk.sorted⟩
 
-def SentPrefix.absAsk (p : SentPrefix) (g : Goals p.exact.get.script.tab) :
-    Option (AbstractPrefix p.exact.get × Keyed) := do
-  let a ← p.abs.get
-  let k ← a.ask g
-  pure (a, k.keyed)
+/-- The question of the goals `g` after the prefix, with its whole script's literals. -/
+def SharedPrefix.ask {t : TermTable} (p : SharedPrefix t) (g : Goals t) : Prefixed :=
+  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd p.walk g.ids).sorted, g⟩
+
+/-- Asking goals after a shared prefix sends what the script's own prefix would, with the literals of its assertions
+and the goals. -/
+theorem Script.sharedPrefix_ask (S : Script) (header : List String) (g : Goals S.tab) :
+    (S.sharedPrefix header).ask g = ⟨S.sentPrefix header (g.tab.litsAdd (S.tab.litsAdd {} S.asserts) g.ids).sorted, g⟩ :=
+  congrArg (fun p => (⟨p, g⟩ : Prefixed)) (SentPrefix.relit_of _ _ _ _)
 
 theorem ScriptPrefix.extend_tab (p : ScriptPrefix) (gs : List (Tm .bool)) : (p.extend gs).script.tab = p.script.tab := by
   rw [ScriptPrefix.extend_script]
@@ -176,10 +178,10 @@ theorem Script.rebase_text (S : Script) (header : List String) (hS : ∀ x ∈ S
   exact h3.text
 
 theorem Script.exact_text (S : Script) (hS : ∀ x ∈ S.asserts, x.id < S.tab.size) (header lits : List String)
-    (g : Goals (S.sentPrefix header lits).exact.get.script.tab) :
+    (g : Goals S.tab) :
     ((S.sentPrefix header lits).exactAsk g).text () =
       ({ S with tab := g.tab, asserts := S.asserts ++ g.ids } : Script).text header :=
-  Script.rebase_text S header hS g.tab g.le g.ids g.lt
+  Script.rebase_text S header hS g.tab (by rw [Script.written_tab]; exact g.le) g.ids g.lt
 
 /-- An abstract question's text is the text of a script that holds the abstract variant of the whole script: the
 variant of a tree script `t` whose assertions are the trees at the prefix's, with the trees `gts` of the question's
@@ -263,16 +265,16 @@ theorem AbstractPrefix.ask_text {q : ScriptPrefix} {header lits : List String} {
   · simp only [List.map_append, hpsU, hcsU, hosU, V, List.append_assoc]
 
 theorem Script.abs_text {S : Script} {t : TreeScript} (hS : S.HasTrees t) {header lits : List String}
-    {g : Goals (S.sentPrefix header lits).exact.get.script.tab} {goals : List (Term .bool)}
+    {g : Goals S.tab} {goals : List (Term .bool)}
     (hg : g.ids.map (g.tab.unfold ·.id) = goals.map (⟨.bool, ·⟩))
-    {a : AbstractPrefix (S.sentPrefix header lits).exact.get} {k : Keyed}
+    {a : AbstractPrefix (S.sentPrefix header lits).exact.get.1} {k : Keyed}
     (h : (S.sentPrefix header lits).absAsk g = some (a, k)) :
     ∃ v, ∃ V : Script, ({ t with asserts := t.asserts ++ goals } : TreeScript).absWith lits = some v ∧ V.HasTrees v ∧
       k.text () = V.text header := by
   unfold SentPrefix.absAsk at h
   rcases ha : (S.sentPrefix header lits).abs.get with _ | a'
   · simp [ha] at h
-  rcases hp : a'.ask g with _ | p
+  rcases hp : a'.ask (g.cast (S.sentPrefix header lits).exact.get.2.symm) with _ | p
   · simp [ha, hp] at h
   simp only [ha, hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h

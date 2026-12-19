@@ -1059,37 +1059,37 @@ structure TypedScript where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
-  /-- Built where the question is first sent or read. -/
-  asked : Thunk Asked
+  asked : Asked
 
 namespace TypedScript
 variable (q : TypedScript)
 
 /-- The question's script: its assertions as nodes of its table. -/
 def script : Script :=
-  { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length, tab := q.asked.get.tab,
-    asserts := q.asked.get.context ++ q.asked.get.asserts }
+  { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length, tab := q.asked.tab,
+    asserts := q.asked.context ++ q.asked.asserts }
 
 /-- The prefix the question's own assertions are asked after. -/
-def contextScript : Script := { q.script with asserts := q.asked.get.context }
+def contextScript : Script := { q.script with asserts := q.asked.context }
 
 /-- The context, as trees. -/
-noncomputable def context : List (Term .bool) := q.asked.get.context.map q.asked.get.tab.tree
+noncomputable def context : List (Term .bool) := q.asked.context.map q.asked.tab.tree
 
 /-- The question's own assertions, as trees. -/
-noncomputable def asserts : List (Term .bool) := q.asked.get.asserts.map q.asked.get.tab.tree
+noncomputable def asserts : List (Term .bool) := q.asked.asserts.map q.asked.tab.tree
 
 /-- What the question asks, as trees. -/
 noncomputable def tree : TreeScript :=
   { datatypes := q.datatypes, vars := q.vars, asserts := q.context ++ q.asserts, shows := List.range q.tys.length }
 
-theorem asserts_lt : ∀ x ∈ q.asked.get.asserts, x.id < q.contextScript.tab.size :=
-  fun x hx => (q.asked.get.valid x (List.mem_append_right _ hx)).1
+theorem asserts_lt : ∀ x ∈ q.asked.asserts, x.id < q.contextScript.tab.size :=
+  fun x hx => (q.asked.valid x (List.mem_append_right _ hx)).1
 
-/-- The question sent after its context, built for it alone. -/
-def prefixed (header : List String) : Prefixed :=
-  ⟨Thunk.mk fun _ => q.contextScript.sharedPrefix header 1 (fun _ => q.asked.get.asserts) fun _ => q.asserts_lt,
-    ⟨0, by decide⟩⟩
+/-- The question's own assertions, as goals after its context. -/
+def goals : Goals q.contextScript.tab := ⟨q.asked.tab, .refl _, q.asked.asserts, q.asserts_lt⟩
+
+/-- The question sent after its context. -/
+def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix header).ask q.goals
 
 /-- The context holds the trees it was built from. -/
 theorem contextScript_hasTrees : q.contextScript.HasTrees { q.tree with asserts := q.context } where
@@ -1097,22 +1097,32 @@ theorem contextScript_hasTrees : q.contextScript.HasTrees { q.tree with asserts 
   vars := rfl
   abstract := rfl
   shows := rfl
-  lt x hx := (q.asked.get.valid x (List.mem_append_left _ hx)).1
+  lt x hx := (q.asked.valid x (List.mem_append_left _ hx)).1
   asserts := by
     simp only [contextScript, script, context, List.map_map]
     exact List.map_congr_left fun x hx =>
-      TermTable.unfold_tree (q.asked.get.valid x (List.mem_append_left _ hx))
+      TermTable.unfold_tree (q.asked.valid x (List.mem_append_left _ hx))
 
 theorem asserts_unfold :
-    q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id) = q.asserts.map (⟨.bool, ·⟩) := by
+    q.asked.asserts.map (q.asked.tab.unfold ·.id) = q.asserts.map (⟨.bool, ·⟩) := by
   simp only [asserts, List.map_map]
-  exact List.map_congr_left fun x hx => TermTable.unfold_tree (q.asked.get.valid x (List.mem_append_right _ hx))
+  exact List.map_congr_left fun x hx => TermTable.unfold_tree (q.asked.valid x (List.mem_append_right _ hx))
 
 end TypedScript
+
+/-- Which of a step's questions to build: the bound's, the `j`th target's, whether the step breaks a target equal to
+`g`, or whether it breaks any target. -/
+inductive KindRequest where
+  | bound
+  | target (j : Nat)
+  | breaks (g : FaultTarget)
+  | breaksAny
 
 structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   input : SymInput L v lf n
   target : Option FaultTarget
+  /-- Which of the step's questions it is (`QuestionEnv.script`), and so the prefix it is sent after. -/
+  request : KindRequest
   ask : TypedScript
   goalFalse : Bool
 
@@ -1267,14 +1277,17 @@ theorem valid_targetsContext {x : Tm .bool} (h : x ∈ K.targetsContext) : x.Val
 
 end KindTable
 
-/-- What a step's questions are built from. It holds no part of the encoded step, so a question's thunk, built from it
-alone, cannot keep the service's IR alive and make every later walk of the IR count references atomically. -/
+/-- What a step's questions are built from. It holds no part of the encoded step, so a question built from it where
+it is sent, on a pool thread, cannot keep the service's IR alive and make every later walk of the IR count references
+atomically. -/
 structure QuestionEnv where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
   /-- The step's questions' nodes, in a fork of the service's table. -/
   kind : KindTable
+  /-- The targets the step's questions are about, in their order: each goal of `kind` is its target's. -/
+  targets : List FaultTarget
 
 section
 variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
@@ -1557,7 +1570,7 @@ def stepAsk [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : Sy
         have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
           (TermTable.le_fork _)).here
         rw [h] at hm
-        exact hm.valid⟩⟩, t, S, by
+        exact hm.valid⟩, stepTargets L v t⟩, t, S, by
       have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
         (TermTable.le_fork _)).here
       rw [h] at hm
@@ -1582,7 +1595,7 @@ variable (q : QuestionEnv)
 
 /-- The question whether the step's side conditions fail, or its invariants hold and its condition does not. -/
 def bound : TypedScript :=
-  ⟨q.datatypes, q.tys, q.vars, Thunk.mk fun _ =>
+  ⟨q.datatypes, q.tys, q.vars,
     ⟨q.kind.tab, q.kind.context, [q.kind.bound], fun x hx => by
       simp only [List.mem_append, List.mem_singleton] at hx
       rcases hx with hx | rfl
@@ -1604,7 +1617,7 @@ theorem goal_made {α : Type} {g : B α} {P : TermTable → α → Prop}
 built with it. -/
 def askWith (ctx : List (Tm .bool)) (r : Tm .bool × TermTable) (hle : q.kind.tab.Le r.2)
     (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2) : TypedScript :=
-  ⟨q.datatypes, q.tys, q.vars, Thunk.mk fun _ => ⟨r.2, q.kind.targetsContext ++ ctx, [r.1], fun x hx => by
+  ⟨q.datatypes, q.tys, q.vars, ⟨r.2, q.kind.targetsContext ++ ctx, [r.1], fun x hx => by
     rw [List.append_assoc] at hx
     rcases List.mem_append.1 hx with hx | hx
     · exact (q.kind.valid_targetsContext hx).le hle
@@ -1616,7 +1629,7 @@ def ask (r : Tm .bool × TermTable) (hle : q.kind.tab.Le r.2) (hv : r.1.Valid r.
 
 /-- The question of the `j`th target's goal after the step's targets' prefix. -/
 def target (j : Nat) : TypedScript :=
-  ⟨q.datatypes, q.tys, q.vars, Thunk.mk fun _ =>
+  ⟨q.datatypes, q.tys, q.vars,
     ⟨q.kind.tab, q.kind.targetsContext, q.kind.goals[j]?.toList, fun x hx => by
       simp only [List.mem_append, Option.mem_toList] at hx
       rcases hx with hx | hx
@@ -1628,28 +1641,93 @@ def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List 
     (vars : List SmtSort) : Script :=
   { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab, asserts := K.targetsContext }
 
-/-- The goals of `n` questions, the first the bound's and the others the targets', each asked after the targets'
-prefix. -/
-def _root_.Tazuna.Smt.KindTable.targetAsks (K : KindTable) (n : Nat) (i : Fin n) : List (Tm .bool) := match i.1 with
-  | 0 => []
-  | j + 1 => K.goals[j]?.toList
+/-- The goals of the step's targets equal to `g`. -/
+def goalsOf (g : FaultTarget) : List (Tm .bool) := ((q.targets.zip q.kind.goals).filter (·.1 == g)).map (·.2)
 
-theorem _root_.Tazuna.Smt.KindTable.targetAsks_lt (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
-    (vars : List SmtSort) (n : Nat) (i : Fin n) :
-    ∀ x ∈ K.targetAsks n i, x.id < (K.targetsScript datatypes tys vars).tab.size := by
+theorem goalsOf_goals (g : FaultTarget) : ∀ x ∈ q.goalsOf g, x ∈ q.kind.goals := by
   intro x hx
-  unfold KindTable.targetAsks at hx
-  split at hx
-  · cases hx
-  · simp only [Option.mem_toList] at hx
-    exact (K.valid_goal (List.mem_of_getElem? hx)).1
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
+  exact (List.of_mem_zip (List.mem_filter.1 hp).1).2
+
+/-- The goal that one of the goals `gs` holds, built in a fork of the step's table. -/
+def anyGoal (gs : List (Tm .bool)) : Tm .bool × TermTable := q.goal (B.anyT gs)
+
+theorem anyGoal_made {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) :
+    q.kind.tab.Le (q.anyGoal gs).2 ∧ (q.anyGoal gs).1.Valid (q.anyGoal gs).2 ∧
+      ∀ M, (q.anyGoal gs).2.den M (q.anyGoal gs).1.id =
+        .bool (gs.any fun a => ((q.anyGoal gs).2.den M a.id).toBool) :=
+  q.goal_made fun _ hle => B.anyT_made fun x hx => (q.kind.valid_goal (h x hx)).le hle
+
+/-- The question whether one of the goals `gs` holds, after the step's targets' prefix. -/
+def askAny {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) : TypedScript :=
+  q.ask (q.anyGoal gs) (q.anyGoal_made h).1 (q.anyGoal_made h).2.1
+
+/-- The step's targets' prefix holds the context of `askAny`'s question. -/
+theorem targets_hasTrees {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) :
+    (q.kind.targetsScript q.datatypes q.tys q.vars).HasTrees
+      { (q.askAny h).tree with asserts := (q.askAny h).context } where
+  datatypes := rfl
+  vars := rfl
+  abstract := rfl
+  shows := rfl
+  lt x hx := (q.kind.valid_targetsContext hx).1
+  asserts := by
+    have e : (q.kind.targetsContext ++ []).map (fun x : Tm .bool => (q.anyGoal gs).2.unfold x.id) = (q.askAny h).context.map (⟨.bool, ·⟩) :=
+      (q.askAny h).contextScript_hasTrees.asserts
+    rw [List.append_nil] at e
+    show q.kind.targetsContext.map (fun x : Tm .bool => q.kind.tab.unfold x.id) = _
+    exact (List.map_congr_left fun x hx =>
+      (TermTable.unfold_le (q.anyGoal_made h).1 (q.kind.valid_targetsContext hx).1).symm).trans e
+
+/-- The step's question that `r` names. -/
+def script : KindRequest → TypedScript
+  | .bound => q.bound
+  | .target j => q.target j
+  | .breaks g => q.askAny (q.goalsOf_goals g)
+  | .breaksAny => q.askAny fun _ h => h
 
 /-- The prefix the step's questions about targets share, built where one of them is sent first. -/
-def sharedPrefix (header : List String) (n : Nat) : Thunk (SharedPrefix n) :=
-  Thunk.mk fun _ => (q.kind.targetsScript q.datatypes q.tys q.vars).sharedPrefix header n (q.kind.targetAsks n)
-    (q.kind.targetAsks_lt q.datatypes q.tys q.vars n)
+def targetsPrefix (header : List String) : Thunk (SharedPrefix q.kind.tab) :=
+  Thunk.mk fun _ => (q.kind.targetsScript q.datatypes q.tys q.vars).sharedPrefix header
+
+/-- The goal of `askAny`, as goals after the step's targets' prefix. -/
+def anyGoals {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) : Goals q.kind.tab :=
+  ⟨(q.anyGoal gs).2, (q.anyGoal_made h).1, [(q.anyGoal gs).1], fun x hx => by
+    rw [List.mem_singleton.1 hx]; exact (q.anyGoal_made h).2.1.1⟩
+
+/-- The step's question that `r` names as sent: the bound's after its own context, every other after the step's
+targets' prefix `targets`. -/
+def sent (targets : SharedPrefix q.kind.tab) (header : List String) : KindRequest → Prefixed
+  | .bound => q.bound.prefixed header
+  | .target j => targets.ask (q.target j).goals
+  | .breaks g => targets.ask (q.anyGoals (q.goalsOf_goals g))
+  | .breaksAny => targets.ask (q.anyGoals fun _ h => h)
 
 end QuestionEnv
+
+/-- A question for the solver pool, as data: what to build, built where it is sent. Its only closure is the targets'
+prefix's memo, which holds the step's script alone, so nothing a pool thread reaches through it is the service's IR. -/
+inductive Request where
+  /-- A step's question, with the prefix of its targets' questions, shared by reference by every request made with it. -/
+  | kind (q : QuestionEnv) (header : List String)
+      (targets : {p : Thunk (SharedPrefix q.kind.tab) // p = q.targetsPrefix header}) (r : KindRequest)
+  /-- A question sent after its own context. -/
+  | own (s : TypedScript) (header : List String)
+
+namespace Request
+
+def script : Request → TypedScript
+  | .kind q _ _ r => q.script r
+  | .own s _ => s
+
+def header : Request → List String
+  | .kind _ header _ _ | .own _ header => header
+
+def prefixed : Request → Prefixed
+  | .kind q header targets r => q.sent targets.1.get header r
+  | .own s header => s.prefixed header
+
+end Request
 
 namespace StepAsk
 variable {L : Layout} {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k)
@@ -1687,9 +1765,9 @@ variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts 
 
 def questionsOf (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) :
     List FaultTarget × List (Question L v lf senv.nT) :=
-  let targets := stepTargets L v a.t
   let fs := a.kind.tab.falses a.kind.goals
-  (targets, ⟨inp, none, a.bound, false⟩ :: (targets.zip fs).mapIdx fun j (g, f) => ⟨inp, some g, a.target j, f⟩)
+  (a.targets, ⟨inp, none, .bound, a.script .bound, false⟩ ::
+    (a.targets.zip fs).mapIdx fun j (g, f) => ⟨inp, some g, .target j, a.script (.target j), f⟩)
 
 /-- Each step question of the input `inp`, its nodes built in a fork of the service's table. -/
 def questions [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
@@ -1703,6 +1781,12 @@ theorem stepAsk_fields [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
   unfold stepAsk
   split
   exact ⟨rfl, rfl, rfl⟩
+
+theorem stepAsk_targets [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+    (stepAsk L P v senv chk coded inp).targets = stepTargets L v (stepAsk L P v senv chk coded inp).t := by
+  unfold stepAsk
+  split
+  rfl
 
 /-- What the step's questions' nodes mean, in the table they are built in (`KindMeans`). -/
 theorem stepAsk_means [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
@@ -1734,17 +1818,28 @@ variable {L P v senv} in
 theorem mem_questions [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (h : q ∈ qs) :
-    q = ⟨inp, none, (stepAsk L P v senv chk coded inp).bound, false⟩ ∨
+    q = ⟨inp, none, .bound, (stepAsk L P v senv chk coded inp).bound, false⟩ ∨
       ∃ j g f, ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
           ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals))[j]? =
           some (g, f) ∧
-        q = ⟨inp, some g, (stepAsk L P v senv chk coded inp).target j, f⟩ := by
+        q = ⟨inp, some g, .target j, (stepAsk L P v senv chk coded inp).target j, f⟩ := by
   simp only [questions, questionsOf, Prod.mk.injEq] at hq
   obtain ⟨-, rfl⟩ := hq
   rcases List.mem_cons.1 h with rfl | h
   · exact .inl rfl
   · obtain ⟨j, hj, he⟩ := List.mem_mapIdx.1 h
-    exact .inr ⟨j, _, _, List.getElem?_eq_getElem hj, he.symm⟩
+    refine .inr ⟨j, _, _, ?_, he.symm⟩
+    rw [← stepAsk_targets]
+    exact List.getElem?_eq_getElem hj
+
+variable {L P v senv} in
+/-- Each of a step's questions is the one its request names. -/
+theorem questions_script [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
+    (hq : questions L P v senv chk coded inp = (gs, qs)) :
+    ∀ q ∈ qs, q.ask = (stepAsk L P v senv chk coded inp).script q.request := by
+  intro q hq'
+  rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> rfl
 
 variable {L P v senv} in
 theorem questions_ask [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
@@ -1775,38 +1870,6 @@ theorem questions_tys [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys :=
   fun q hq' => (questions_ask hq q hq').2.1
-
-variable {L P v senv} in
-/-- A question about a target, sent after its step's targets' prefix at its place among the step's questions, is
-sent as the prefix of its own context would send it, with its whole script's literals, and with its own goals:
-`TypedScript.exact_text` and `TypedScript.abs_text` give its texts. -/
-theorem questions_sent [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs)) (header : List String)
-    (i : Fin qs.length) (ht : qs[i].target.isSome = true) :
-    ∃ lits, (((stepAsk L P v senv chk coded inp).sharedPrefix header qs.length).get.sentFor i).1 =
-        qs[i].ask.contextScript.sentPrefix header lits ∧
-      (((stepAsk L P v senv chk coded inp).sharedPrefix header qs.length).get.sentFor i).2.tab = qs[i].ask.asked.get.tab ∧
-      (((stepAsk L P v senv chk coded inp).sharedPrefix header qs.length).get.sentFor i).2.ids =
-        qs[i].ask.asked.get.asserts := by
-  have hs := Script.sentFor_eq _ header qs.length _
-    ((stepAsk L P v senv chk coded inp).kind.targetAsks_lt (stepAsk L P v senv chk coded inp).datatypes
-      (stepAsk L P v senv chk coded inp).tys (stepAsk L P v senv chk coded inp).vars qs.length) i
-  obtain ⟨i, hi⟩ := i
-  cases i with
-  | zero =>
-    have h0 : qs[0].target = none := by
-      simp only [questions] at hq
-      obtain ⟨-, rfl⟩ := hq
-      rfl
-    simp [h0] at ht
-  | succ j =>
-    have hq1 : qs[j + 1].ask = (stepAsk L P v senv chk coded inp).target j := by
-      simp only [questions] at hq
-      obtain ⟨-, rfl⟩ := hq
-      simp only [List.getElem_cons_succ, List.getElem_mapIdx]
-    simp only [Fin.getElem_fin, hq1]
-    exact ⟨_, hs.1, hs.2.1, hs.2.2⟩
-
 
 end
 

@@ -204,7 +204,7 @@ abbrev KindAnswers (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnabl
 
 def KindsAnswered (g : FaultTarget) : KindAnswers L P v chk senv coded → Prop
   | (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
-    (a = true → Unsat L lf.table e.ask.breakAnyQ) ∧ (b = true → Unsat L lf.table (e.ask.breakQ g))
+    (a = true → Unsat L lf.table (e.ask.script .breaksAny)) ∧ (b = true → Unsat L lf.table (e.ask.script (.breaks g)))
 
 def breakDead (g : FaultTarget) : KindAnswers L P v chk senv coded → PickKind v → Bool
   | (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&

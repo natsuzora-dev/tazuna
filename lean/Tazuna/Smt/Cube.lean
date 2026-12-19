@@ -31,7 +31,7 @@ theorem cubeGoal_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
 the table `tab`. -/
 def cubeAsk {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj Bd : UnrollBase L v lf n) (tab : TermTable)
     (q : Tm .bool) (h : ∀ x ∈ Bj.asserts ++ [q], x.Valid tab) : TypedScript :=
-  ⟨Bd.datatypes, Bd.tys, Bd.vars, Thunk.pure ⟨tab, Bj.asserts, [q], h⟩⟩
+  ⟨Bd.datatypes, Bd.tys, Bd.vars, ⟨tab, Bj.asserts, [q], h⟩⟩
 
 /-- An unsatisfiable cube question has, in each model whose constants are in their sorts, an assertion of `Bj` or the
 goal that does not hold. -/
@@ -42,7 +42,7 @@ theorem cubeAsk_noModel {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : 
     (hM : ∀ n (h : n < Bd.tys.length), VarSorted L lf.table Bd.tys[n] (M.vars n))
     (hS : LayoutSorted L lf.table Bd.tys M) : ∃ x ∈ Bj.asserts ++ [q], ¬ tab.Holds M x := by
   obtain ⟨a, ha, hna⟩ := hu.noModel_at rfl hd hv M hM hS
-  simp only [TypedScript.tree, TypedScript.context, TypedScript.asserts, cubeAsk, Thunk.pure, ← List.map_append]
+  simp only [TypedScript.tree, TypedScript.context, TypedScript.asserts, cubeAsk, ← List.map_append]
     at ha
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
   exact ⟨x, hx, fun hh => hna ((TermTable.holds_tree (h x hx) M).2 hh)⟩

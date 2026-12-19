@@ -93,7 +93,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.Answered.dead_within, ``Tazuna.Cli.Answered.dead_sound,
     ``Tazuna.Smt.cti_sound,
     ``Tazuna.Smt.deadline_cti,
-    ``Tazuna.Smt.TypedScript.exact_text, ``Tazuna.Smt.TypedScript.abs_text, ``Tazuna.Smt.questions_sent, ``Tazuna.Smt.TypedScript.prefixed_sent,
+    ``Tazuna.Smt.Request.exact_text, ``Tazuna.Smt.Request.abs_text, ``Tazuna.Smt.questions_script,
     ``Tazuna.Cli.DepthBase.cube_exact_text, ``Tazuna.Cli.DepthBase.cube_abs_text,
     ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,

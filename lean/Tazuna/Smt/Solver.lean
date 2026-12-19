@@ -161,34 +161,26 @@ def Solver.overApprox (s : Solver) (dts : List Datatype) (vars : List SmtSort)
     return none
   | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.askExact (s : Solver) (p : SentPrefix) (goals : Goals p.exact.get.script.tab) :
+def Solver.askExact {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
     IO (Answer × Keyed) := do
   let q := p.exactAsk goals
   return (← s.runKeyed q, q)
 
 /-- Asks the prefix `p`'s script with `goals` added as `Solver.askPrefixed` does, except that where its abstract
 variant decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
-def Solver.askOrSplit (s : Solver) (p : SentPrefix) (goals : Goals p.exact.get.script.tab) :
+def Solver.askOrSplit {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
     IO (Option (Answer × Keyed)) := do
   let some (a, k) := p.absAsk goals | some <$> s.askExact p goals
-  let q := p.exact.get
+  let q := p.exact.get.1
   s.overApprox q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
-def Solver.askPrefixed (s : Solver) (p : SentPrefix) (goals : Goals p.exact.get.script.tab) :
+def Solver.askPrefixed {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
     IO (Answer × Keyed) := do
   if let some r ← s.askOrSplit p goals then return r
   s.askExact p goals
 
-/-- A question as the solver is sent it: the prefix it shares with other questions, built once for all of them where
-one of them is sent, and its place among them. -/
-structure Prefixed where
-  {n : Nat}
-  pre : Thunk (SharedPrefix n)
-  place : Fin n
-
 def Solver.runCached (s : Solver) (q : Prefixed) : IO (Answer × Keyed) :=
-  let r := q.pre.get.sentFor q.place
-  s.askPrefixed r.1 r.2
+  s.askPrefixed q.pre q.goals
 
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 

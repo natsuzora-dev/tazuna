@@ -54,38 +54,37 @@ def Firsts.answer : Firsts → Smt.Answer
   | .decided a | .open (some a) => a
   | .open none => .unsat
 
-/-- A question: its direct cache key, and its script as sent, none where it has none, which counts as unsat. -/
-abbrev Asked := String × Thunk (Option Prefixed)
+/-- A question: its direct cache key, and what to build to send it. -/
+abbrev Asked := String × Request
 
 /-- Where taking the cache's answers in order stopped: at what the questions came to; or at the first question the
-cache does not hold and that has a script, with the scripts of the questions after it made. -/
+cache does not hold, with the questions after it. -/
 inductive Recalled where
   | answered (a : Smt.Answer)
-  | asking (f : Firsts) (key : String) (script : Prefixed) (rest : List (String × Option Prefixed))
+  | asking (f : Firsts) (key : String) (r : Request) (rest : List Asked)
 
 def recallFirsts (solver : Solver) : List Asked → Firsts → IO Recalled
   | [], f => pure (.answered f.answer)
   | _, .decided a => pure (.answered a)
-  | (key, q) :: rest, f => do
+  | (key, r) :: rest, f => do
     match ← solver.recall key with
     | some a => recallFirsts solver rest (f.add a)
-    | none => match q.get with
-      | none => recallFirsts solver rest f
-      | some s => pure (.asking f key s (rest.map fun (k, q) => (k, q.get)))
+    | none => pure (.asking f key r rest)
+
+/-- The answer the cache keeps under the key, else z3's to the request's script, built here. -/
+def askRequest (solver : Solver) (key : String) (r : Request) : IO Smt.Answer := do
+  if let some a ← solver.recall key then return a
+  solver.askUncached key r.prefixed
 
 /-- Asks the questions in order from where `f` stands, each from the cache where it holds the answer. -/
-def askFirsts (solver : Solver) : List (String × Option Prefixed) → Firsts → IO Smt.Answer
+def askFirsts (solver : Solver) : List Asked → Firsts → IO Smt.Answer
   | [], f => pure f.answer
   | _, .decided a => pure a
-  | (key, s) :: rest, f => do
-    let a? ← match s with
-      | some s => some <$> solver.ask key s
-      | none => solver.recall key
-    askFirsts solver rest (a?.elim f f.add)
+  | (key, r) :: rest, f => do askFirsts solver rest (f.add (← askRequest solver key r))
 
 def Recalled.ask (solver : Solver) : Recalled → IO Smt.Answer
   | .answered a => pure a
-  | .asking f key s rest => do askFirsts solver rest (f.add (← solver.askUncached key s))
+  | .asking f key r rest => do askFirsts solver rest (f.add (← solver.askUncached key r.prefixed))
 
 /-- The shape of a tree of jobs. -/
 inductive Jobs where
@@ -112,10 +111,10 @@ def Jobs.Each.allM {β : Type} (p : β → IO Bool) : {t : Jobs} → Jobs.Each �
 
 /-- Lists of questions, each list a job asked in order (`askFirsts`), and what their answers make together: `read`
 takes a tree of answers of the shape of the tree of questions, so each answer is read in its own job's place.
-`Asks.run` takes the cached answers, makes the scripts and reads the answers on its own thread, so a pool thread gets
-only keys, scripts and answers and reaches no IR value: Lean's runtime marks all that a task reaches as shared between
-threads, and every later reference count change on a marked value takes a slow path, which explore, run after prove on
-the same IR, would pay. -/
+`Asks.run` takes the cached answers and reads the answers on its own thread, so a pool thread gets only keys,
+requests and answers, builds the scripts from the requests, and reaches no IR value: Lean's runtime marks all that a
+task reaches as shared between threads, and every later reference count change on a marked value takes a slow path,
+which explore, run after prove on the same IR, would pay. -/
 structure Asks (α : Type) where
   jobs : Jobs
   qs : jobs.Each (List Asked)
@@ -195,9 +194,9 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := d
   return a
 
 /-- Whether the questions, asked in order, are all unsat. -/
-def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Thunk (Option TypedScript))) :
+def allUnsat (solver : Solver) (inputs : List String) (qs : List (List String × Request)) :
     IO (Except String Bool) := do
-  let asked := qs.map fun (name, q) => (directKey inputs name, q.map (·.map (·.prefixed solver.header)))
+  let asked := qs.map fun (name, r) => (directKey inputs name, r)
   let r ← recallFirsts solver asked (.open none)
   return match ← r.ask solver with
     | .failed out => .error (solverFailed out)

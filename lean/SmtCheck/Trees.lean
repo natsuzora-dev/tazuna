@@ -46,4 +46,4 @@ def Tazuna.Smt.TreeScript.keyed (s : TreeScript) (header : List String) : Keyed 
 
 /-- The script as a question of its own. -/
 def Tazuna.Smt.TreeScript.prefixed (s : TreeScript) (header : List String) : Prefixed :=
-  ⟨Thunk.mk fun _ => s.toScript.sharedPrefix header 1 (fun _ => []) (by simp), ⟨0, by decide⟩⟩
+  (s.toScript.sharedPrefix header).ask ⟨s.toScript.tab, .refl _, [], by simp⟩

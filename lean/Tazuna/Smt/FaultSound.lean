@@ -533,15 +533,17 @@ theorem question_fault [Runnable v] (chk : Checked P v)
   have hjz : j < ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
       ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals)).length := by
     simp [List.length_zip, hlenf, hj]
-  have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv chk coded inp).t)[j],
+  have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv chk coded inp).t)[j], .target j,
       (stepAsk L P v senv chk coded inp).target j,
       ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
         ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals))[j].2⟩ :
         Question L v lf senv.nT) ∈ qs := by
     simp only [questions, questionsOf] at hq
     obtain ⟨-, rfl⟩ := hq
+    rw [stepAsk_targets]
     refine List.mem_cons_of_mem _ (List.mem_mapIdx.2 ⟨j, hjz, ?_⟩)
     simp only [List.getElem_zip]
+    rfl
   refine stepAsk_goalOf chk senv rfl hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond
     ⟨((stepAsk L P v senv chk coded inp).target_trees j).1, ?_⟩ (hun _ hmem ⟨_, rfl, hn⟩)
     ((TermTable.holds_tree ((stepAsk L P v senv chk coded inp).kind.valid_goal (List.mem_of_getElem? hgj')) M).2

@@ -17,9 +17,8 @@ structure DepthBase {c : CheckedSpec T} (s : CheckedService c) (d : Nat) extends
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
 it, each held in that shorter base's table. -/
 structure DepthRun {c : CheckedSpec T} (s : CheckedService c) (d : Nat) extends DepthBase s d where
-  prefixes : Vector (Thunk SentPrefix) d
-  prefixes_tab : ∀ j : Fin d,
-    prefixes[j.1].get.exact.get.script.tab = (depthChain s.L c.P s.v (c.checked s.v s.mem) s.senv j).tab
+  prefixes : Vector ((t : TermTable) × SentPrefix t) d
+  prefixes_tab : ∀ j : Fin d, prefixes[j.1].1 = (depthChain s.L c.P s.v (c.checked s.v s.mem) s.senv j).tab
 
 /-- A depth's run: built once, by the first job that needs it, which claims it; any other job waits for it. -/
 structure DepthCell {c : CheckedSpec T} (s : CheckedService c) (d : Nat) where
@@ -74,9 +73,8 @@ theorem cubeGoals_trees {Bj : BaseIn s.L c.P s.v s.senv} (t : TermTable) (ht : t
 
 /-- A cube's question, sent after its prefix in the shorter base's table, is the text of `cubeAsk`. -/
 theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
-    (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q)
-    (ht : ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.script.tab = Bj.tab) :
-    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals s _ ht C hq)).text () =
+    (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q) :
+    (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals s _ rfl C hq)).text () =
       (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.text header :=
   Script.exact_text _ (fun x hx => (Bj.ok.2.1 x hx).1) header lits _
 
@@ -84,20 +82,21 @@ theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBa
 variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
     (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q)
-    (ht : ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.script.tab = Bj.tab)
-    {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
-    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ ht C hq) = some (a, k)) :
+    {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.1} {k : Keyed}
+    (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ rfl C hq) = some (a, k)) :
     ∃ v, ∃ V : Script, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).tree.absWith lits = some v ∧ V.HasTrees v ∧
       k.text () = V.text header :=
-  Script.abs_text (Bj.cubeScript_hasTrees s Bd C hq) (cubeGoals_trees s _ ht C hq) h
+  Script.abs_text (Bj.cubeScript_hasTrees s Bd C hq) (cubeGoals_trees s _ rfl C hq) h
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
+  let lits := (b.tab.litsAdd {} b.base.asserts).sorted
   { b with
-    prefixes := Vector.ofFn fun j => Thunk.mk fun _ =>
-      ((shorter j).toDepthBase.cubeScript s b).sentPrefix solver.header (b.tab.litsAdd {} b.base.asserts).sorted
+    prefixes := Vector.ofFn fun j =>
+      let S := (shorter j).toDepthBase.cubeScript s b
+      ⟨S.tab, S.sentPrefix solver.header lits⟩
     prefixes_tab := fun j => by
-      simp only [Vector.getElem_ofFn, Thunk.get, Script.sentPrefix, SentPrefix.of, Script.written_script]
+      simp only [Vector.getElem_ofFn]
       exact congrArg BaseIn.tab (shorter j).eq.symm }
 
 include solver in
@@ -249,8 +248,8 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       let j := d - ps.1.length
       have := ps.length_pos
       have hjd : j < d := by omega
-      let pre := (rd.prefixes[j]'hjd).get
-      have ht : pre.exact.get.script.tab = (rs ⟨j, by omega⟩).tab :=
+      let pre := (rd.prefixes[j]'hjd).2
+      have ht : (rd.prefixes[j]'hjd).1 = (rs ⟨j, by omega⟩).tab :=
         (rd.prefixes_tab ⟨j, hjd⟩).trans (congrArg BaseIn.tab (rs ⟨j, by omega⟩).eq)
       let goals := cubeGoals s _ ht C hq
       let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre goals else
@@ -316,9 +315,10 @@ def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} [Runnable 
     {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
     (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v chk senv coded)) :
     IO (Except String (List Bool)) := do
-  let ts ← xs.zipIdx.mapM fun (e, k) => IO.asTask (prio := .dedicated) do
-    allUnsat solver inputs
-      [((QName.breaks si k).words, Thunk.mk fun _ => some e.ask.breakAnyQ)]
+  let ts ← xs.zipIdx.mapM fun (e, k) => do
+    let q := e.ask.toQuestionEnv
+    let r : Request := .kind q solver.header ⟨q.targetsPrefix solver.header, rfl⟩ .breaksAny
+    IO.asTask (prio := .dedicated) do allUnsat solver inputs [((QName.breaks si k).words, r)]
   return (← waitAll ts).mapM id
 
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
@@ -397,10 +397,10 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
             | .error m => return .error m
             | .ok any =>
               let ts ← (ks.1.zipIdx.zip any).mapM fun ((e, k), a) => do
-                if a || e.ask.breakFolds g then return none
-                some <$> IO.asTask (prio := .dedicated) do
-                  allUnsat solver inputs
-                    [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.breakQ g))]
+                let q := e.ask.toQuestionEnv
+                if a || q.breakFolds g then return none
+                let r : Request := .kind q solver.header ⟨q.targetsPrefix solver.header, rfl⟩ (.breaks g)
+                some <$> IO.asTask (prio := .dedicated) do allUnsat solver inputs [((QName.brk si ti k).words, r)]
               let mut brk : Array Bool := #[]
               for t in ts do
                 match t with
