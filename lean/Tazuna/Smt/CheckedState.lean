@@ -63,24 +63,17 @@ theorem embeddable_pending {T' : TypeTable} (he : (pendingEntry T).embeddable T'
 
 
 /-- The pending table's well-formedness check has terms on every pending term. -/
-theorem wfPending_total {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table (pendingTable T))
+theorem wfPending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table (pendingTable T))
     (he : (pendingEntry T).embeddable lf.table = true) (hk : (pendingEntry T).keysKeyable lf.table = true)
-    (x : Tm (L.sort (pendingTable T))) : OTotal (wfPending L lf x) := by
+    (x : Tm (L.sort (pendingTable T))) : (wfPending L lf x).isSome := by
   obtain ⟨-, hw, hf1, hf2⟩ := Layout.HasWith_table.1 hh
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-  revert x
-  show ∀ x : Tm (L.sort (.table (.dsl .fresh []) (pendingEntry T))),
-    OTotal (atomsT L .wf lf.table (.table (.dsl .fresh []) (pendingEntry T)) (pure x))
-  intro x
-  simp only [atomsT, Layout.coll?_of hd hdt, Ty.eqable_dsl, beq_self_eq_true, Bool.true_or, ↓reduceIte]
-  refine OTotal.bind (OTotal.lift _) fun _ => OTotal.bind (OTotal.lift _) fun _ => OTotal.bind
-    (OTotal.mapM (fun sl => OTotal.bind (OTotal.bind (OTotal.lift _) fun _ => OTotal.lift _) fun _ => OTotal.bind
-      (atomsT_total _ hw he (fun _ => hk) _) fun _ => OTotal.bind (OTotal.lift _) fun _ =>
-        OTotal.bind (OTotal.lift _) fun _ => OTotal.lift _) _) fun _ => ?_
-  split
-  · exact OTotal.bind (OTotal.lift _) fun _ => OTotal.bind (OTotal.lift _) fun _ => OTotal.lift _
-  · exact OTotal.lift _
+  obtain ⟨pw, hpw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) _ hw he fun _ => hk)
+  simp only [wfPending, Option.isSome_map]
+  show (atomsT L .wf lf.table (.table (.dsl .fresh []) (pendingEntry T))).isSome
+  rw [atomsT]
+  simp [Layout.coll?_of hd hdt, hpw, atomsT, Ty.eqable_dsl]
 end
 
 section
@@ -121,15 +114,17 @@ instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (StateCo
 theorem stateCoded_ofService (hk : Checked defs.sites v) (lf : LayoutFacts v) : StateCoded (Layout.ofService lf bnd) lf :=
   ⟨hk.stateTysOk, stepTys_has defs hk lf⟩
 
-theorem wf_total {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) : OTotal (S.wf L lf) := by
+theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) : (S.wf L lf).isSome := by
   have hs := coded.has
   obtain ⟨⟨her, hkr⟩, hms, hep, -⟩ := stateTysOk_iff.1 coded.ok
-  simp only [SymState.wf]
-  exact OTotal.bind (atomsT_total v.data (lf.has_state data_mem_stateTys (hs _ (by simp [stepTys]))) her (fun _ => hkr) _)
-    fun _ => OTotal.bind (wfPending_total (hs _ (by simp [stepTys])) (lf.entry_embeddable fun t ht => (hep t ht).1)
-      (lf.entry_keysKeyable fun t ht => (hep t ht).2) S.pending) fun _ => OTotal.bind (atomsMachinesT_total v.machines
-        (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1, fun _ => (hms m hm).2⟩)
-        S.machines) fun _ => by otot
+  obtain ⟨fd, hfd⟩ := Option.isSome_iff_exists.1
+    (atomsT_isSome (W := .wf) v.data (lf.has_state data_mem_stateTys (hs _ (by simp [stepTys]))) her fun _ => hkr)
+  obtain ⟨fp, hfp⟩ := Option.isSome_iff_exists.1 (wfPending_isSome (hs _ (by simp [stepTys]))
+    (lf.entry_embeddable fun t ht => (hep t ht).1) (lf.entry_keysKeyable fun t ht => (hep t ht).2) S.pending)
+  obtain ⟨fm, hfm⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .wf) v.machines
+    (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1, fun _ => (hms m hm).2⟩)
+    S.machines)
+  simp [SymState.wf, hfd, hfp, hfm]
 
 theorem embedState_ofService (hk : Checked defs.sites v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
     (embedState (Layout.ofService lf bnd) s pv).isSome ↔

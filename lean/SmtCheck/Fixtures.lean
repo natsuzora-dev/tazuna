@@ -52,8 +52,9 @@ abbrev SB := ExceptT String B
 
 def encB {α : Type} (x : EncM α) : SB α := ExceptT.mk do pure ((← x.run).mapError fun r => s!"no encoding: {repr r}")
 
-def optB {α : Type} (what : String) (x : OptionT B α) : SB α := ExceptT.mk do
-  pure (match ← x.run with | some a => .ok a | none => .error what)
+def optB {α : Type} (what : String) : Option (B α) → SB α
+  | some b => ExceptT.mk do pure (.ok (← b))
+  | none => throw what
 
 def lift {α : Type} (x : Except String α) : SB α := ExceptT.mk (pure x)
 
@@ -129,7 +130,7 @@ def overState (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutF
   let run : SB (List (Tm .bool)) := do
     let S : SymState L v ← SymState.vars (L := L) 0
     let wf ← optB "no well-formedness" (S.wf L lf)
-    let below ← encB (pendingBelowT L lf S.pending S.nextId)
+    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
     pure (wf :: below :: (← body S))
   match run.run senv.tab.fork with
   | (.error m, _) => throw m
@@ -321,7 +322,7 @@ def eventsScript (slots : Nat) : Except String Script := do
       (← slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events) S.data S.machines S.nextId
       (← B.int 0)
     let (_, cp) ← encodePending L senv.toStepEnv S.pending o.news
-    let wfl ← optB "no list well-formedness" (atomsT L .wf lf.table (.list .int) (B.var _ (stateWidth writeSvc)))
+    let wfl ← optB "no list well-formedness" ((atomsT L .wf lf.table (.list .int)).map (· (B.var _ (stateWidth writeSvc))))
     pure [wfl, apply.fits, c, cp]
 
 def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=

@@ -448,10 +448,20 @@ def Codes.sorted? : (ts : List Ty) → Codes L ts → Option (List (Σ s, Tm s))
   | [], () => some []
   | t :: ts, (s, ss) => do pure (⟨L.sort t, ← Code.sorted? t s⟩ :: (← Codes.sorted? ts ss))
 
-def Code.ite? (t : Ty) (c : Tm .bool) (a b : Code L t) : B (Option (Code L t)) :=
-  match Code.sorted? t a, Code.sorted? t b with
-  | some x, some y => do pure (Code.ofSorted? t (← B.ite c x y))
-  | _, _ => pure none
+theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.sorted? t c).isSome
+  | .fn .., h, _ => by simp [Ty.termCoded] at h
+  | .dsl k _, h, _ => by cases k <;> first | rfl | simp_all [Ty.termCoded, Dsl.coding]
+  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
+  | .bag _, _, _ | .table .., _, _ | .id, _, _ | .bool, _, _ | .point _, _, _ | .span, _, _ => rfl
+
+def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Tm (L.sort t) :=
+  (Code.sorted? t c).get (Code.sorted?_isSome t h c)
+
+/-- The choice between two codes on a condition, for a type whose codes are terms; none for one whose are not. -/
+def Code.ite? (t : Ty) (a b : Code L t) : Option (Tm .bool → B (Code L t)) :=
+  if h : t.termCoded = true then
+    some fun c => do pure (Code.ofSorted t (← B.ite c (Code.sorted t a h) (Code.sorted t b h)) h)
+  else none
 
 def Codes.append : {a b : List Ty} → Codes L a → Codes L b → Codes L (a ++ b)
   | [], _, (), ys => ys
@@ -585,17 +595,6 @@ abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGaps (Tm (L.sort t)) 
   need (.unencodable (.function t)) (Code.sorted? t c)
 
 variable {L} in
-theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.sorted? t c).isSome
-  | .fn .., h, _ => by simp [Ty.termCoded] at h
-  | .dsl k _, h, _ => by cases k <;> first | rfl | simp_all [Ty.termCoded, Dsl.coding]
-  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
-  | .bag _, _, _ | .table .., _, _ | .id, _, _ | .bool, _, _ | .point _, _, _ | .span, _, _ => rfl
-
-variable {L} in
-def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Tm (L.sort t) :=
-  (Code.sorted? t c).get (Code.sorted?_isSome t h c)
-
-variable {L} in
 theorem Code.sorted?_ofSorted {t : Ty} (ht : t.termCoded = true) (x : Tm (L.sort t)) :
     Code.sorted? t (Code.ofSorted t x ht) = some x := by
   have hd : ∀ {s : SmtSort} (cd : DslCoding) {y : Tm s} {c : cd.Code s}, cd.ofSorted? y = some c → cd.sorted? c = some y
@@ -643,76 +642,97 @@ def encodePats {ts : List Ty} {Δ : List Ty} : Pats T ts Δ → Codes L ts → E
     pure (← B.andT m1 m2, Codes.append δ1 δ2)
 end
 
-section
-variable (dsl : (k : Dsl) → (a : List Ty) → OptionT B (Tm (L.sort (.dsl k a))))
+/-- The builders `f` gives for each of `xs`, run left to right; none where `f` gives none for one. -/
+def mapMemP {α β : Type} : (xs : List α) → ((x : α) → x ∈ xs → Option (B β)) → Option (B (List β))
+  | [], _ => some (pure [])
+  | x :: xs, f => do
+    let b ← f x List.mem_cons_self
+    let bs ← mapMemP xs fun y h => f y (List.mem_cons_of_mem _ h)
+    pure do
+      let y ← b
+      let ys ← bs
+      pure (y :: ys)
 
-def slotsTermO {ss : List SmtSort} (d dt : Nat) (n : Nat) (xs : SlotItems ss) : OptionT B (Tm (.dt d)) := do
+/-- A collection whose `n` slots are all free and hold `xs`. -/
+def freeSlotsTerm {ss : List SmtSort} (d dt : Nat) (n : Nat) (xs : SlotItems ss) : B (Tm (.dt d)) := do
   let ff ← B.lit false
   slotsTerm d dt (List.replicate n (ff, xs))
 
-/-- A default value's term of each type, a declared type's by its first variant. -/
-def defaultWith (T : TypeTable) : (t : Ty) → OptionT B (Tm (L.sort t))
-  | .int | .point _ | .span => B.int 0
-  | .bool => B.lit false
-  | .str => B.str (str! "")
+section
+variable (dsl : (k : Dsl) → (a : List Ty) → Option (B (Tm (L.sort (.dsl k a)))))
+
+/-- A default value's term of each type, a declared type's by its first variant; none for a type the layout gives no
+default, which is decided before anything is built. -/
+def defaultWith (T : TypeTable) : (t : Ty) → Option (B (Tm (L.sort t)))
+  | .int | .point _ | .span => some (B.int 0)
+  | .bool => some (B.lit false)
+  | .str => some (B.str (str! ""))
   | .adt i a => do
-    let _ ← OptionT.mk (pure (L.find? (.adt i a)))
-    B.ctor (L.dtOf (.adt i a)) 0 (← onFirst (pure []) (TypeDecl.altsAt T i a) fun a0 _ =>
-      mapMemM a0.tys fun u _ => do pure ⟨L.sort u, ← defaultWith T u⟩)
+    let _ ← L.find? (.adt i a)
+    let fs ← onFirst (some (pure [])) (TypeDecl.altsAt T i a) fun a0 _ =>
+      mapMemP a0.tys fun u _ => (defaultWith T u).map fun b => do pure ⟨L.sort u, ← b⟩
+    pure do B.ctor (L.dtOf (.adt i a)) 0 (← fs)
   | .tuple ts => do
-    let _ ← OptionT.mk (pure (L.find? (.tuple ts)))
-    B.ctor (L.dtOf (.tuple ts)) 0 (← mapMemM ts fun u _ => do pure ⟨L.sort u, ← defaultWith T u⟩)
-  | .id => do
-    let _ ← OptionT.mk (pure (L.find? .id))
+    let _ ← L.find? (.tuple ts)
+    let fs ← mapMemP ts fun u _ => (defaultWith T u).map fun b => do pure ⟨L.sort u, ← b⟩
+    pure do B.ctor (L.dtOf (.tuple ts)) 0 (← fs)
+  | .id => (L.find? .id).map fun _ => do
     B.ctor (L.dtOf .id) 0 [⟨.int, ← B.int 0⟩, ⟨.str, ← B.str (str! "")⟩]
   | .bag t => do
-    let (_, n, dt) ← OptionT.mk (pure (L.coll? (.bag t) [t]))
-    slotsTermO (ss := [L.sort t]) (L.dtOf (.bag t)) dt n (← defaultWith T t, ())
+    let (_, n, dt) ← L.coll? (.bag t) [t]
+    let e ← defaultWith T t
+    pure do freeSlotsTerm (ss := [L.sort t]) (L.dtOf (.bag t)) dt n (← e, ())
   | .table k v => do
-    let (_, n, dt) ← OptionT.mk (pure (L.coll? (.table k v) [k, v]))
-    slotsTermO (ss := [L.sort k, L.sort v]) (L.dtOf (.table k v)) dt n (← defaultWith T k, ← defaultWith T v, ())
+    let (_, n, dt) ← L.coll? (.table k v) [k, v]
+    let ek ← defaultWith T k
+    let ev ← defaultWith T v
+    pure do freeSlotsTerm (ss := [L.sort k, L.sort v]) (L.dtOf (.table k v)) dt n (← ek, ← ev, ())
   | .list t => do
-    let (_, n, dt) ← OptionT.mk (pure (L.coll? (.list t) [t]))
-    slotsTermO (ss := [L.sort t]) (L.dtOf (.list t)) dt n (← defaultWith T t, ())
+    let (_, n, dt) ← L.coll? (.list t) [t]
+    let e ← defaultWith T t
+    pure do freeSlotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt n (← e, ())
   | .dsl k a => dsl k a
-  | .fn .. | .param _ => failure
+  | .fn .. | .param _ => none
 termination_by t => t.size T
 
-def defaultsWith (T : TypeTable) (ts : List Ty) : OptionT B (List (Σ s, Tm s)) :=
-  mapMemM ts fun u _ => do pure ⟨L.sort u, ← defaultWith L dsl T u⟩
+def defaultsWith (T : TypeTable) (ts : List Ty) : Option (B (List (Σ s, Tm s))) :=
+  mapMemP ts fun u _ => (defaultWith L dsl T u).map fun b => do pure ⟨L.sort u, ← b⟩
 
 end
 
-def freshDefault : (k : Dsl) → (a : List Ty) → OptionT B (Tm (L.sort (.dsl k a)))
-  | .fresh, _ => B.int 0
-  | .rule, _ => B.lit false
-  | _, _ => failure
+def freshDefault : (k : Dsl) → (a : List Ty) → Option (B (Tm (L.sort (.dsl k a))))
+  | .fresh, _ => some (B.int 0)
+  | .rule, _ => some (B.lit false)
+  | _, _ => none
 
-def requestDefault (T : TypeTable) (e : Ty) : OptionT B (Tm (L.sort (.dsl .request [e]))) := do
-  let _ ← OptionT.mk (pure (L.find? (.dsl .request [e])))
+def requestDefault (T : TypeTable) (e : Ty) : Option (B (Tm (L.sort (.dsl .request [e])))) := do
+  let _ ← L.find? (.dsl .request [e])
   match L.firstRequestFields e with
-  | none => B.ctor (L.dtOf (.dsl .request [e])) 0 []
-  | some fs => B.ctor (L.dtOf (.dsl .request [e])) 0 (← defaultsWith L (freshDefault L) T fs)
+  | none => some (B.ctor (L.dtOf (.dsl .request [e])) 0 [])
+  | some fs => (defaultsWith L (freshDefault L) T fs).map fun b => do B.ctor (L.dtOf (.dsl .request [e])) 0 (← b)
 
-def defaultT (T : TypeTable) : (t : Ty) → OptionT B (Tm (L.sort t)) :=
+def defaultT (T : TypeTable) : (t : Ty) → Option (B (Tm (L.sort t))) :=
   defaultWith L (fun
     | .request, [e] => requestDefault L T e
-    | .fresh, _ => B.int 0
-    | .rule, _ => B.lit false
-    | _, _ => failure) T
+    | .fresh, _ => some (B.int 0)
+    | .rule, _ => some (B.lit false)
+    | _, _ => none) T
 
 def collD (T : TypeTable) (c : Ty) (item : List Ty) : Except EncodeGaps (Nat × Nat × Nat) := need (lacks T c) (L.coll? c item)
 
-def defaultS (T : TypeTable) (t : Ty) : OptionT B (Tm (L.sort t)) := defaultT L T t
+def defaultsS (T : TypeTable) : (item : List Ty) → Option (B (SlotItems (item.map L.sort)))
+  | [] => some (pure ())
+  | t :: ts => do
+    let b ← defaultT L T t
+    let bs ← defaultsS T ts
+    pure do
+      let x ← b
+      let xs ← bs
+      pure (x, xs)
 
-def defaultsS (T : TypeTable) : (item : List Ty) → OptionT B (SlotItems (item.map L.sort))
-  | [] => pure ()
-  | t :: ts => do pure ((← defaultS L T t), (← defaultsS T ts))
-
-/-- An option built in the table, read as a gap where it is missing. -/
-def needO {α : Type} (r : EncodeGap) (x : OptionT B α) : EncM α := do
-  match ← (x.run : B (Option α)) with
-  | some a => pure a
+/-- A builder decided before anything is built, read as a gap where there is none. -/
+def needO {α : Type} (r : EncodeGap) : Option (B α) → EncM α
+  | some b => do pure (← b)
   | none => gap r
 
 def defaultItems (T : TypeTable) (item : List Ty) : EncM (SlotItems (item.map L.sort)) :=
@@ -803,7 +823,7 @@ def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
 
 def listOf (T : TypeTable) (t : Ty) (items : List (Tm (L.sort t))) : EncM (Tm (L.sort (.list t)) × Tm .bool) := do
   let (_, n, dt) ← collD L T (.list t) [t]
-  let dflt ← needO (lacks T t) (defaultS L T t)
+  let dflt ← needO (lacks T t) (defaultT L T t)
   if items.length ≤ n then
     let tr ← B.lit true
     let ff ← B.lit false
@@ -875,7 +895,7 @@ def eqFn (T : TypeTable) : (t : Ty) → EncM (EqT (L.sort t))
       bagEqT f (← slotsOf (L.dtOf (.bag a)) dt n [L.sort a] x) (← slotsOf (L.dtOf (.bag a)) dt n [L.sort a] y)
   | .table k v => do
     let (_, n, dt) ← collD L T (.table k v) [k, v]
-    let dv ← needO (lacks T v) (defaultS L T v)
+    let dv ← needO (lacks T v) (defaultT L T v)
     let kf ← eqFn T k
     let f ← eqFn T v
     pure fun x y => do
@@ -883,7 +903,7 @@ def eqFn (T : TypeTable) : (t : Ty) → EncM (EqT (L.sort t))
         (← slotsOf (L.dtOf (.table k v)) dt n [L.sort k, L.sort v] y)
   | .list a => do
     let (_, n, dt) ← collD L T (.list a) [a]
-    let dv ← needO (lacks T a) (defaultS L T a)
+    let dv ← needO (lacks T a) (defaultT L T a)
     let f ← eqFn T a
     pure fun x y => do
       listEqT f dv (← slotsOf (L.dtOf (.list a)) dt n [L.sort a] x) (← slotsOf (L.dtOf (.list a)) dt n [L.sort a] y)
@@ -898,7 +918,7 @@ def lookupCode (T : TypeTable) (k v : Ty) (t : Tm (L.sort (.table k v))) (key : 
     EncM (Tm .bool × Tm (L.sort v)) := do
   let (_, n, dt) ← collD L T (.table k v) [k, v]
   let eq ← eqFn L T k
-  let dv ← needO (lacks T v) (defaultS L T v)
+  let dv ← needO (lacks T v) (defaultT L T v)
   lookupT eq key dv (← slotsOf (L.dtOf (.table k v)) dt n [L.sort k, L.sort v] t)
 
 def encodeBin {a b c : Ty} : BinOp T a b c → Code L a → Code L b → EncM (Code L c)
@@ -926,7 +946,7 @@ def pickCode (T : TypeTable) (lt : Tm .int → Tm .int → B (Tm .bool)) (a : Ty
   let ks := R.map fun r => (r.1 : Tm .int)
   let ws ← B.mapL (fun k => do
     B.eq (← countT S (← B.mapL (fun k' => do B.not (← lt k k')) ks)) (← B.int 1)) ks
-  let dv ← needO (lacks T a) (defaultS L T a)
+  let dv ← needO (lacks T a) (defaultT L T a)
   let found ← ctorOf L T (Ty.result a Ty.pickError) 0
     [⟨_, ← pickT dv (List.zipWith (fun sl w => (sl.1, w, sl.2.1)) S ws)⟩]
   let tie ← ctorOf L T (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L T Ty.pickError 1 []⟩]
@@ -1260,7 +1280,7 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
       pure (m, vb, cb)) (encodeClauses rest σ s)
     match o with
     | none => pure (some (vb, cb))
-    | some (vr, cr) => pure (some (← needO (.unencodable (.function r)) (OptionT.mk (Code.ite? r m vb vr)), ← B.ite m cb cr))
+    | some (vr, cr) => pure (some (← (← needB (.unencodable (.function r)) (Code.ite? r vb vr)) m, ← B.ite m cb cr))
   | .guarded p g body rest, σ, s => do
     let ((m, (vg, cg), (vb, cb)), o) ← bothB (do
       let (m, δ) ← encodePat L p s
@@ -1269,7 +1289,7 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     match o with
     | none => pure (some (vb, ← B.andT cg cb))
     | some (vr, cr) =>
-      pure (some (← needO (.unencodable (.function r)) (OptionT.mk (Code.ite? r (← B.and m vg) vb vr)),
+      pure (some (← (← needB (.unencodable (.function r)) (Code.ite? r vb vr)) (← B.and m vg),
         ← B.ite m (← B.andT cg (← B.ite vg cb cr)) cr))
 def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → ne = true → Codes L Γ →
     Code L t → Enc (Code L r)
@@ -1281,7 +1301,7 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
       pure (m, vb, cb)) (encodeClauses rest σ s)
     match o with
     | none => pure (vb, cb)
-    | some (vr, cr) => pure (← needO (.unencodable (.function r)) (OptionT.mk (Code.ite? r m vb vr)), ← B.ite m cb cr)
+    | some (vr, cr) => pure (← (← needB (.unencodable (.function r)) (Code.ite? r vb vr)) m, ← B.ite m cb cr)
   | .guarded p g body rest, _, σ, s => do
     let ((m, (vg, cg), (vb, cb)), o) ← bothB (do
       let (m, δ) ← encodePat L p s
@@ -1290,7 +1310,7 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     match o with
     | none => pure (vb, ← B.andT cg cb)
     | some (vr, cr) =>
-      pure (← needO (.unencodable (.function r)) (OptionT.mk (Code.ite? r (← B.and m vg) vb vr)),
+      pure (← (← needB (.unencodable (.function r)) (Code.ite? r vb vr)) (← B.and m vg),
         ← B.ite m (← B.andT cg (← B.ite vg cb cr)) cr)
 end
 

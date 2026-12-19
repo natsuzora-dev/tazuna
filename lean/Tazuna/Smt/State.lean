@@ -315,8 +315,8 @@ variable (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
 def decodePending (lf : LayoutFacts v) (w : Val) : Option (List (Step.Pending T v.event)) :=
   (decodeV (T := lf.table) L (pendingTable T) w).map (pendingList lf)
 
-def wfPending (lf : LayoutFacts v) (x : Tm (L.sort (pendingTable T))) : OptionT B (Tm .bool) :=
-  atomsT L .wf lf.table (pendingTable T) (pure x)
+def wfPending (lf : LayoutFacts v) (x : Tm (L.sort (pendingTable T))) : Option (B (Tm .bool)) :=
+  (atomsT L .wf lf.table (pendingTable T)).map (· (pure x))
 
 def PendingSorted (lf : LayoutFacts v) (w : Val) : Prop := Sorted L lf.table (pendingTable T) w
 
@@ -329,11 +329,14 @@ def decodeMachines : (ms : List (MachineV T v.data v.event)) → PerMachine (fun
     (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down (T := T) _ m.table_isStructureFree tbl)))
 
 def atomsMachinesT (W : AtomCheck) {d e : Ty} : (ms : List (MachineV T d e)) → PerMachine (fun m => Tm (L.sort m.table)) ms →
-    OptionT B (Tm .bool)
-  | [], .nil => B.lit true
+    Option (B (Tm .bool))
+  | [], .nil => some (B.lit true)
   | m :: ms, .cons x xs => do
-    let c ← atomsT L W T m.table (pure x)
-    B.and c (← atomsMachinesT W ms xs)
+    let f ← atomsT L W T m.table
+    let r ← atomsMachinesT W ms xs
+    pure do
+      let c ← f (pure x)
+      B.and c (← r)
 
 def MachinesSorted : (ms : List (MachineV T v.data v.event)) → PerMachine (fun m => Tm (L.sort m.table)) ms → Prop
   | [], .nil => True
@@ -377,12 +380,16 @@ def SymState.decode (lf : LayoutFacts v) (S : SymState L v) : Option (State v) :
            pending_lt := h, pending_nodup := pendingList_nodup lf tbl }
   else none
 
-def SymState.wf (lf : LayoutFacts v) (S : SymState L v) : OptionT B (Tm .bool) := do
-  let c ← atomsT L .wf T v.data (pure S.data)
-  let cp ← wfPending L lf S.pending
-  let cm ← atomsMachinesT L .wf v.machines S.machines
-  let z ← B.int 0
-  B.and c (← B.and (← B.and (← B.le z S.fresh) (← B.le z S.nextId)) (← B.and cp cm))
+def SymState.wf (lf : LayoutFacts v) (S : SymState L v) : Option (B (Tm .bool)) := do
+  let fd ← atomsT L .wf T v.data
+  let fp ← wfPending L lf S.pending
+  let fm ← atomsMachinesT L .wf v.machines S.machines
+  pure do
+    let c ← fd (pure S.data)
+    let cp ← fp
+    let cm ← fm
+    let z ← B.int 0
+    B.and c (← B.and (← B.and (← B.le z S.fresh) (← B.le z S.nextId)) (← B.and cp cm))
 
 def StateField.val (s : State v) (r p : Val) : StateField → Val
   | .data => r
@@ -703,19 +710,21 @@ theorem WfClaim.holds_of_decode {t : Ty} {w : SolverModel → Val} {X : TermTabl
 /-- The machines' tables' checks: exact for whether every table decodes, where each is in its sort. -/
 theorem wfMachines_made : (ms : List (MachineV T v.data v.event)) →
     (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : TermTable} → (∀ p ∈ xs.toSigma, p.2.Valid st) →
-    MadeO st ((atomsMachinesT L .wf ms xs).run st) fun X c => c.Valid X ∧ ∀ M, MachinesSorted X M L ms xs →
+    ∀ b, atomsMachinesT L .wf ms xs = some b → Made st (b st) fun X c => c.Valid X ∧ ∀ M, MachinesSorted X M L ms xs →
       (X.Holds M c ↔ (decodeMachines X M L ms xs).isSome = true)
-  | [], .nil, st, _ => by
-    simp only [atomsMachinesT]
-    exact MadeO.ofB ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M _ => by
+  | [], .nil, st, _, b, hb => by
+    simp only [atomsMachinesT, Option.some.injEq] at hb; subst hb
+    exact ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M _ => by
       simp [Holds, h.2 M, Val.toBool, decodeMachines]⟩)
-  | m :: ms, .cons x xs, st, hv => by
+  | m :: ms, .cons x xs, st, hv, b, hb => by
     simp only [PerMachine.toSigma, List.mem_cons, forall_eq_or_imp] at hv
-    simp only [atomsMachinesT]
-    refine MadeO.bind (wfT_made (T := T) m.table (buildsVal_pure hv.1)) fun c st1 h1 hc => ?_
-    refine MadeO.bind (wfMachines_made ms xs (fun y hy => (hv.2 y hy).le h1)) fun r st2 h2 hr => ?_
+    simp only [atomsMachinesT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hb
+    obtain ⟨f, hf, r, hr, rfl⟩ := hb
+    refine Made.bind' (wfT_made (T := T) m.table (buildsVal_pure hv.1) f hf) fun c st1 h1 hc => ?_
+    refine Made.bind' (wfMachines_made ms xs (fun y hy => (hv.2 y hy).le h1) r hr) fun r st2 h2 hr => ?_
     have va := B.and_made ((hc _ h2).1) (hr _ (Le.refl _)).1
-    refine MadeO.ofB (va.mono fun X a hX ha => ⟨ha.1, fun M hs => ?_⟩)
+    refine (va.mono fun X a hX ha => ⟨ha.1, fun M hs => ?_⟩)
     have l2 := va.le.trans hX
     have e := (hc X (h2.trans l2)).2 M
     dsimp only at e
@@ -726,8 +735,8 @@ theorem wfMachines_made : (ms : List (MachineV T v.data v.event)) →
 
 /-- The state's well-formedness check: where each value is in its sort and the counters are integers, exact for
 whether the state decodes. -/
-theorem SymState.wf_made {lf : LayoutFacts v} {S : SymState L v} {st : TermTable} (hS : S.Valid st) :
-    MadeO st ((S.wf L lf).run st) fun X c => c.Valid X ∧ ∀ M, Sorted L T v.data (X.den M S.data.id) →
+theorem SymState.wf_made {lf : LayoutFacts v} {S : SymState L v} {st : TermTable} (hS : S.Valid st) {b : B (Tm .bool)}
+    (hb : S.wf L lf = some b) : Made st (b st) fun X c => c.Valid X ∧ ∀ M, Sorted L T v.data (X.den M S.data.id) →
       PendingSorted L lf (X.den M S.pending.id) → MachinesSorted X M L v.machines S.machines →
       (∃ n, X.den M S.now.id = .int n) → (∃ n, X.den M S.fresh.id = .int n) →
       (∃ n, X.den M S.nextId.id = .int n) →
@@ -735,21 +744,24 @@ theorem SymState.wf_made {lf : LayoutFacts v} {S : SymState L v} {st : TermTable
         ∀ p ∈ ps, p.id < n) →
       (X.Holds M c ↔ (S.decode X M L lf).isSome = true) := by
   obtain ⟨hd, hn, hf, hi, hp, hm⟩ := hS
-  simp only [SymState.wf]
-  refine MadeO.bind (wfT_made (T := T) v.data (buildsVal_pure hd)) fun cr st1 h1 hcr => ?_
-  refine MadeO.bind (wfT_made (T := lf.table) (pendingTable T) (buildsVal_pure (hp.le h1))) fun cp st2 h2 hcp => ?_
-  refine MadeO.bind (wfMachines_made v.machines S.machines fun p hp => (hm p hp).le (h1.trans h2)) fun cm st3 h3 hcm => ?_
-  refine MadeO.bind (MadeO.ofB (B.int_made 0)) fun z st4 h4 hz => ?_
+  simp only [SymState.wf, wfPending, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.map_eq_some_iff,
+    Option.pure_def, Option.some.injEq] at hb
+  obtain ⟨fd, hfd, _, ⟨fp, hfp, rfl⟩, fm, hfm, rfl⟩ := hb
+  refine Made.bind' (wfT_made (T := T) v.data (buildsVal_pure hd) fd hfd) fun cr st1 h1 hcr => ?_
+  refine Made.bind' (wfT_made (T := lf.table) (pendingTable T) (buildsVal_pure (hp.le h1)) fp hfp) fun cp st2 h2 hcp => ?_
+  refine Made.bind' (wfMachines_made v.machines S.machines (fun p hp => (hm p hp).le (h1.trans h2)) fm hfm)
+    fun cm st3 h3 hcm => ?_
+  refine Made.bind' (B.int_made 0) fun z st4 h4 hz => ?_
   have l04 := h1.trans (h2.trans (h3.trans h4))
-  refine MadeO.bind (MadeO.ofB (B.le_made (hz _ (Le.refl _)).1 (hf.le l04))) fun a1 st5 h5 ha1 => ?_
-  refine MadeO.bind (MadeO.ofB (B.le_made ((hz _ h5).1) (hi.le (l04.trans h5)))) fun a2 st6 h6 ha2 => ?_
-  refine MadeO.bind (MadeO.ofB (B.and_made ((ha1 _ h6).1) (ha2 _ (Le.refl _)).1)) fun a3 st7 h7 ha3 => ?_
-  refine MadeO.bind (MadeO.ofB (B.and_made ((hcp _ (h3.trans (h4.trans (h5.trans (h6.trans h7))))).1)
-    ((hcm _ (h4.trans (h5.trans (h6.trans h7)))).1))) fun a4 st8 h8 ha4 => ?_
-  refine MadeO.bind (MadeO.ofB (B.and_made ((ha3 _ h8).1) (ha4 _ (Le.refl _)).1)) fun a5 st9 h9 ha5 => ?_
+  refine Made.bind' (B.le_made (hz _ (Le.refl _)).1 (hf.le l04)) fun a1 st5 h5 ha1 => ?_
+  refine Made.bind' (B.le_made ((hz _ h5).1) (hi.le (l04.trans h5))) fun a2 st6 h6 ha2 => ?_
+  refine Made.bind' (B.and_made ((ha1 _ h6).1) (ha2 _ (Le.refl _)).1) fun a3 st7 h7 ha3 => ?_
+  refine Made.bind' (B.and_made ((hcp _ (h3.trans (h4.trans (h5.trans (h6.trans h7))))).1)
+    ((hcm _ (h4.trans (h5.trans (h6.trans h7)))).1)) fun a4 st8 h8 ha4 => ?_
+  refine Made.bind' (B.and_made ((ha3 _ h8).1) (ha4 _ (Le.refl _)).1) fun a5 st9 h9 ha5 => ?_
   have l19 := h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans h9))))))
   have va := B.and_made ((hcr _ l19).1) (ha5 _ (Le.refl _)).1
-  refine MadeO.ofB (va.mono fun X c hX hc => ⟨hc.1, fun M hs hps hms hnow hfr hni hb => ?_⟩)
+  refine (va.mono fun X c hX hc => ⟨hc.1, fun M hs hps hms hnow hfr hni hb => ?_⟩)
   have l9 := va.le.trans hX
   have l8 := h9.trans l9
   have l7 := h8.trans l8

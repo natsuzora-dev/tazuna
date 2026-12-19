@@ -699,7 +699,8 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
     | some vc =>
       obtain ⟨vr, cr⟩ := vc
       obtain ⟨hcr, hvr, -⟩ := hrest vr cr rfl
-      refine MadeOk.bind (MadeOk.needO (ite?_made (T := T) hmv (fun _ h => hvb.sorted h) (fun _ h => hvr.sorted h)))
+      refine MadeOk.needB_bind fun f hf => ?_
+      refine MadeOk.bind (MadeOk.ofB (ite?_made (T := T) hf hmv (fun _ h => hvb.sorted h) (fun _ h => hvr.sorted h)))
         fun w st2 h2 hw => ?_
       refine MadeOk.bind (MadeOk.ofB (B.ite_made (hmv.le h2) (hcb.le h2) (hcr.le h2))) fun c st3 h3 hc =>
         MadeOk.pure fun Y hY => ⟨fun h => (nomatch h), fun v c' e => ?_⟩
@@ -768,9 +769,10 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
       obtain ⟨vr, cr⟩ := vc
       obtain ⟨hcr, hvr, -⟩ := hrest vr cr rfl
       have l2 := hvg vg rfl
+      refine MadeOk.needB_bind fun f hf => ?_
       refine MadeOk.bind (MadeOk.ofB (B.and_made hmv l2)) fun a st2 h2 ha => ?_
       have ha2 := ha _ (TermTable.Le.refl _)
-      refine MadeOk.bind (MadeOk.needO (ite?_made (T := T) ha2.1 (fun _ h => (hvb.le h2).sorted h)
+      refine MadeOk.bind (MadeOk.ofB (ite?_made (T := T) hf ha2.1 (fun _ h => (hvb.le h2).sorted h)
         (fun _ h => (hvr.le h2).sorted h))) fun w st3 h3 hw => ?_
       have l3 := h2.trans h3
       refine MadeOk.bind (MadeOk.ofB (B.ite_made (l2.le l3) (hcb.le l3) (hcr.le l3))) fun i st4 h4 hi => ?_

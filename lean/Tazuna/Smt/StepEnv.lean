@@ -43,8 +43,8 @@ theorem StepEnv.of_made (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (st :
     MadeOk st ((StepEnv.of L lf).run st) fun X s => s.dflt.Valid X ∧ s.pdflt.Valid X := by
   unfold StepEnv.of
   split
-  · refine MadeOk.bind (MadeOk.needO (requestDefault_made _ st)) fun _ st1 _ hd => ?_
-    refine MadeOk.bind (MadeOk.needO (defaultT_made _ st1)) fun _ st2 h2 hp => ?_
+  · refine MadeOk.bind (MadeOk.needO fun b hb => requestDefault_made _ b hb st) fun _ st1 _ hd => ?_
+    refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made _ b hb st1) fun _ st2 h2 hp => ?_
     refine MadeOk.bind (MadeOk.ofExcept (P := fun _ _ => True) fun _ _ _ _ => trivial) fun _ st3 h3 _ => ?_
     exact MadeOk.pure fun X hX => ⟨hd X (h2.trans (h3.trans hX)), hp X (h3.trans hX)⟩
   · exact MadeOk.throw
@@ -277,24 +277,13 @@ instance {L : Layout} {T : TypeTable} {t : Ty} : Decidable (TyCoded L T t) := by
 
 /-- The atoms check `W` of the value `x` of a coded type: `atomsT`, which has one for a coded type. -/
 def atomsOf {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : B (Tm (L.sort t))) : B (Tm .bool) :=
-  fun st => match hr : (atomsT L W T t x).run st with
-    | (some c, st') => (c, st')
-    | (none, _) => absurd hr fun e => by
-      have := atomsT_total (W := W) t h.1 h.2.1 (fun _ => h.2.2) x st
-      rw [e] at this; cases this
+  (atomsT L W T t).get (atomsT_isSome t h.1 h.2.1 fun _ => h.2.2) x
 
 /-- What a run of `atomsT` claims, its `atomsOf` claims. -/
 theorem atomsOf_made {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : B (Tm (L.sort t)))
-    {st : TermTable} {P : TermTable → Tm .bool → Prop} (hm : MadeO st ((atomsT L W T t x).run st) P) :
-    Made st (atomsOf h W x st) P := by
-  unfold atomsOf
-  split
-  · rename_i c st' hr
-    rw [hr] at hm
-    exact ⟨hm.1, fun X hX => hm.2 X hX c rfl⟩
-  · rename_i hr
-    have := atomsT_total (W := W) t h.1 h.2.1 (fun _ => h.2.2) x st
-    rw [hr] at this; cases this
+    {st : TermTable} {P : TermTable → Tm .bool → Prop} (hm : ∀ f, atomsT L W T t = some f → Made st (f x st) P) :
+    Made st (atomsOf h W x st) P :=
+  hm _ (Option.some_get _).symm
 
 /-- The sort of a coded type. -/
 def TyCoded.sort {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) : SmtSort :=
@@ -542,27 +531,35 @@ variable (L : Layout) {P : List (AnySite T)}
 /-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
 they do not fit. -/
 def collT (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
-    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : OptionT B (Tm (L.sort c)) := do
-  let (_, n, dt) ← OptionT.mk (pure (L.coll? c item))
-  let dflt ← OptionT.mk (do pure (← (defaultItems L T item).run).toOption)
-  if xs.length ≤ n then
+    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : Option (B (Tm (L.sort c))) := do
+  let (_, n, dt) ← L.coll? c item
+  let dflt ← defaultsS L T item
+  if xs.length ≤ n then some do
+    let dflt ← dflt
     let tr ← B.lit true
     let ff ← B.lit false
     pure ((← slotsTerm (L.dtOf c) dt (xs.map (tr, ·) ++ List.replicate (n - xs.length) (ff, dflt))).cast hs.symm)
-  else failure
+  else none
 
-def initState {v : ServiceV T} (lf : LayoutFacts v) : OptionT B (SymState L v) := do
-  let r ← ((← OptionT.mk (pure (embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)))) : B _)
+def initState {v : ServiceV T} (lf : LayoutFacts v) : Option (B (SymState L v)) := do
+  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
   let p ← collT L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] []
   let tables ← tablesOf v.machines
-  let z ← B.int 0
-  pure ⟨r, z, z, z, p, tables⟩
+  pure do
+    let r ← r
+    let p ← p
+    let tables ← tables
+    let z ← B.int 0
+    pure ⟨r, z, z, z, p, tables⟩
 where
-  tablesOf : (ms : List (MachineV T v.data v.event)) → OptionT B (PerMachine (fun m => Tm (L.sort m.table)) ms)
-    | [] => pure .nil
+  tablesOf : (ms : List (MachineV T v.data v.event)) → Option (B (PerMachine (fun m => Tm (L.sort m.table)) ms))
+    | [] => some (pure .nil)
     | m :: ms => do
       let t ← collT L T m.table [m.key, m.state] []
-      pure (.cons t (← tablesOf ms))
+      let ts ← tablesOf ms
+      pure do
+        let t ← t
+        pure (.cons t (← ts))
 
 end
 
@@ -585,37 +582,36 @@ private theorem slotsDen_free {ss : List SmtSort} {X : TermTable} {M : SolverMod
 /-- A collection's term holds its items' and its defaults' nodes; its value is the collection whose occupied slots
 are the items'. -/
 theorem collT_made (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
-    (hs : L.sort c = .dt (L.dtOf c)) {st : TermTable} (hx : ∀ x ∈ xs, x.Valid st) :
-    MadeO st ((collT L T c item xs hs).run st) fun X r => r.Valid X ∧ ∀ M, ∃ d n dt sv,
+    (hs : L.sort c = .dt (L.dtOf c)) {st : TermTable} (hx : ∀ x ∈ xs, x.Valid st) {b : B (Tm (L.sort c))}
+    (hb : collT L T c item xs hs = some b) : Made st (b st) fun X r => r.Valid X ∧ ∀ M, ∃ d n dt sv,
       L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧ X.den M r.id = slotsVal d dt sv ∧
       (∀ p ∈ sv, p.2.length = item.length) ∧ occupied sv = xs.map (·.dens X M) := by
-  unfold collT
-  refine MadeO.mk_bind fun ⟨d, n, dt⟩ hco => ?_
-  refine MadeO.bind (P := fun X (d : SlotItems _) => d.Valid X) ?_ fun dflt st1 h1 hd => ?_
-  · refine Made.bind' (defaultItems_made (L := L) (T := T) item st) fun r st1 _ hr => Made.pure' fun X hX a ha => ?_
-    cases r with
-    | ok b => exact Option.some.inj ha ▸ hr X hX b rfl
-    | error _ => cases ha
-  · split
-    · rename_i hle
-      refine MadeO.bind (MadeO.ofB (B.lit_made true)) fun tr st2 h2 htr => ?_
-      refine MadeO.bind (MadeO.ofB (B.lit_made false)) fun ff st3 h3 hff => ?_
-      refine MadeO.bind (MadeO.ofB (slotsTerm_made fun sl hsl => ?_)) fun r st4 h4 hr =>
-        MadeO.pure fun X hX => ⟨(hr X hX).1.cast _, fun M => ?_⟩
-      · simp only [List.mem_append, List.mem_map, List.mem_replicate] at hsl
-        rcases hsl with ⟨x, hxs, rfl⟩ | ⟨-, rfl⟩
-        · exact ⟨(htr _ h3).1, (hx x hxs).le (h1.trans (h2.trans h3))⟩
-        · exact ⟨(hff _ (TermTable.Le.refl _)).1, hd _ (h2.trans h3)⟩
-      · have l4 := h4.trans hX
-        refine ⟨d, n, dt, xs.map (fun x => (true, x.dens X M)) ++
-          List.replicate (n - xs.length) (false, dflt.dens X M), hco, by simp; omega, ?_, ?_, ?_⟩
-        · rw [Tm.cast_id, ← Layout.dtOf_eq (Layout.coll?_eq.1 hco).1, (hr X hX).2 M _ (slotsDen_items ((htr X (h3.trans l4)).2 M)
-            (slotsDen_free ((hff X l4).2 M) dflt _) xs)]
-        · intro p hp
-          simp only [List.mem_append, List.mem_map, List.mem_replicate] at hp
-          rcases hp with ⟨x, -, rfl⟩ | ⟨-, rfl⟩ <;> simp [SlotItems.length_dens]
-        · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
-    · exact MadeO.failure
+  simp only [collT, Option.bind_eq_bind, Option.bind_eq_some_iff] at hb
+  obtain ⟨⟨d, n, dt⟩, hco, db, hdb, hb⟩ := hb
+  split at hb
+  case isFalse => cases hb
+  rename_i hle
+  dsimp only at hle
+  simp only [Option.some.injEq] at hb
+  subst hb
+  refine Made.bind' (defaultsS_made item db hdb st) fun dflt st1 h1 hd => ?_
+  refine Made.bind' (B.lit_made true) fun tr st2 h2 htr => ?_
+  refine Made.bind' (B.lit_made false) fun ff st3 h3 hff => ?_
+  refine Made.bind' (slotsTerm_made fun sl hsl => ?_) fun r st4 h4 hr =>
+    Made.pure' fun X hX => ⟨(hr X hX).1.cast _, fun M => ?_⟩
+  · simp only [List.mem_append, List.mem_map, List.mem_replicate] at hsl
+    rcases hsl with ⟨x, hxs, rfl⟩ | ⟨-, rfl⟩
+    · exact ⟨(htr _ h3).1, (hx x hxs).le (h1.trans (h2.trans h3))⟩
+    · exact ⟨(hff _ (TermTable.Le.refl _)).1, hd _ (h2.trans h3)⟩
+  · have l4 := h4.trans hX
+    refine ⟨d, n, dt, xs.map (fun x => (true, x.dens X M)) ++
+      List.replicate (n - xs.length) (false, dflt.dens X M), hco, by simp; omega, ?_, ?_, ?_⟩
+    · rw [Tm.cast_id, ← Layout.dtOf_eq (Layout.coll?_eq.1 hco).1, (hr X hX).2 M _ (slotsDen_items ((htr X (h3.trans l4)).2 M)
+        (slotsDen_free ((hff X l4).2 M) dflt _) xs)]
+    · intro p hp
+      simp only [List.mem_append, List.mem_map, List.mem_replicate] at hp
+      rcases hp with ⟨x, -, rfl⟩ | ⟨-, rfl⟩ <;> simp [SlotItems.length_dens]
+    · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
 
 /-- An empty table's term relates to the empty table. -/
 theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den T} (hx : x.1 = []) {X : TermTable} {M : SolverModel} {r : Tm (L.sort (.table k w))}
@@ -635,14 +631,18 @@ theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree T = tr
   rw [Ty.up_table k w h hk hw, List.length_map]
 
 theorem initState_tablesOf_made {v : ServiceV T} (lf : LayoutFacts v) :
-    (ms : List (MachineV T v.data v.event)) → (st : TermTable) →
-    MadeO st ((initState.tablesOf L ms).run st) fun X ts => (∀ p ∈ ts.toSigma, p.2.Valid X) ∧
+    (ms : List (MachineV T v.data v.event)) → (st : TermTable) → ∀ b, initState.tablesOf L ms = some b →
+    Made st (b st) fun X ts => (∀ p ∈ ts.toSigma, p.2.Valid X) ∧
       ∀ M, MachinesRel X M L ms ts (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
-  | [], _ => MadeO.pure fun _ _ => ⟨fun _ h => (nomatch h), fun _ => trivial⟩
-  | m :: ms, st => by
-    simp only [initState.tablesOf]
-    refine MadeO.bind (collT_made T m.table [m.key, m.state] [] rfl fun _ h => nomatch h) fun t st1 _ ht => ?_
-    refine MadeO.bind (initState_tablesOf_made lf ms st1) fun ts st2 h2 hts => MadeO.pure fun X hX => ⟨?_, fun M => ?_⟩
+  | [], _, b, hb => by
+    simp only [initState.tablesOf, Option.some.injEq] at hb; subst hb
+    exact Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => trivial⟩
+  | m :: ms, st, b, hb => by
+    simp only [initState.tablesOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hb
+    obtain ⟨c, hc, cs, hcs, rfl⟩ := hb
+    refine Made.bind' (collT_made T m.table [m.key, m.state] [] rfl (fun _ h => nomatch h) hc) fun t st1 _ ht => ?_
+    refine Made.bind' (initState_tablesOf_made lf ms st1 cs hcs) fun ts st2 h2 hts => Made.pure' fun X hX => ⟨?_, fun M => ?_⟩
     · intro x hx
       simp only [PerMachine.toSigma, List.mem_cons] at hx
       rcases hx with rfl | hx
@@ -655,15 +655,16 @@ theorem initState_tablesOf_made {v : ServiceV T} (lf : LayoutFacts v) :
         simp [instancesIn, instancesOf]⟩, (hts X hX).2 M⟩
 
 /-- The initial state's terms are built in every table after, and mean the initial state there. -/
-theorem initState_made {v : ServiceV T} (lf : LayoutFacts v) (st : TermTable) :
-    MadeO st ((initState L lf).run st) fun X S => S.Valid X ∧ ∀ M, StateRel X M L lf S (Step.State.init v) := by
-  unfold initState
-  refine MadeO.mk_bind fun y hy => ?_
+theorem initState_made {v : ServiceV T} (lf : LayoutFacts v) (st : TermTable) {b : B (SymState L v)}
+    (hb : initState L lf = some b) :
+    Made st (b st) fun X S => S.Valid X ∧ ∀ M, StateRel X M L lf S (Step.State.init v) := by
+  simp only [initState, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+  obtain ⟨y, hy, pb, hpb, tb, htb, rfl⟩ := hb
   obtain ⟨w, hw, hm⟩ := embedT_made (st := st) hy
-  refine MadeO.bind (MadeO.ofB hm) fun r st1 _ hr => ?_
-  refine MadeO.bind (collT_made lf.table (pendingTable T) _ [] rfl fun _ h => nomatch h) fun p st2 h2 hp => ?_
-  refine MadeO.bind (initState_tablesOf_made lf v.machines st2) fun ts st3 h3 hts => ?_
-  refine MadeO.bind (MadeO.ofB (B.int_made 0)) fun z st4 h4 hz => MadeO.pure fun X hX => ?_
+  refine Made.bind' hm fun r st1 _ hr => ?_
+  refine Made.bind' (collT_made lf.table (pendingTable T) _ [] rfl (fun _ h => nomatch h) hpb) fun p st2 h2 hp => ?_
+  refine Made.bind' (initState_tablesOf_made lf v.machines st2 tb htb) fun ts st3 h3 hts => ?_
+  refine Made.bind' (B.int_made 0) fun z st4 h4 hz => Made.pure' fun X hX => ?_
   have hz' := hz X hX
   have hrX := hr X (h2.trans (h3.trans (h4.trans hX)))
   refine ⟨⟨hrX.1, hz'.1, hz'.1, hz'.1, (hp X (h3.trans (h4.trans hX))).1, (hts X (h4.trans hX)).1⟩, fun M =>
@@ -821,7 +822,7 @@ theorem ServiceParts.of_made (L : Layout) (P : List (AnySite T)) (v : ServiceV T
       fun st' _ => PerItem.ofMemAllB_made (P := fun X (sh : PendingShape T v.event) (rd : ResponseDefs L sh) => rd.Ok X) _
         fun sh h st'' _ => ResponseDefs.of_made sh (tys.shapes sh (lf.mem_shapes h)) st'')
       fun st' _ => MadeAll.bothAll (MadeAll.pure (P := fun _ _ => True) fun _ _ _ _ => trivial)
-        fun st'' _ => MadeAll.singleB (MadeOk.needO (initState_made lf st'')))
+        fun st'' _ => MadeAll.singleB (MadeOk.needO fun b hb => initState_made lf st'' hb))
       fun st' _ => MadeAll.bothAll (MadeAll.pure (P := fun _ _ => True) fun _ _ _ _ => trivial)
         fun st'' _ => callerEqOf_made L v st'') fun a _ hle ha => ?_
     obtain ⟨⟨⟨⟨⟨hc, ms⟩, oes⟩, rds⟩, ic, s0⟩, ⟨ac, rx⟩, ce⟩ := a

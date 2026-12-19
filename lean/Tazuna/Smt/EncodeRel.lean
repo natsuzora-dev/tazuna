@@ -1213,23 +1213,28 @@ theorem tt_fits {X : TermTable} {r : Ty} (hr : r.isFn = false) {c : Tm .bool} (h
     {φ : Fitting T r} {s : Code L r} : (X.Holds M c ↔ True) ∧ (X.Holds M c → FRel M L X r x φ s) :=
   ⟨⟨fun _ => trivial, fun _ => hc M⟩, fun _ => frel_of_notFn hr x φ s⟩
 
-theorem ite?_made {st : TermTable} {t : Ty} {c : Tm .bool} {a b : Code L t} (hc : c.Valid st)
+theorem ite?_made {st : TermTable} {t : Ty} {a b : Code L t} {f : Tm .bool → B (Code L t)}
+    (hf : Code.ite? t a b = some f) {c : Tm .bool} (hc : c.Valid st)
     (ha : ∀ x, Code.sorted? t a = some x → x.Valid st) (hb : ∀ x, Code.sorted? t b = some x → x.Valid st) :
-    Made st (Code.ite? t c a b st) fun X r => ∀ s, r = some s → t.isFn = false ∧ Code.Valid X t s ∧ (∀ M (v : t.den T),
+    Made st (f c st) fun X s => t.isFn = false ∧ Code.Valid X t s ∧ (∀ M (v : t.den T),
       Rel M L X t v (if (X.den M c.id).toBool then a else b) → Rel M L X t v s) := by
-  unfold Code.ite?
-  rcases hx : Code.sorted? t a with _ | x <;> rcases hy : Code.sorted? t b with _ | y <;> dsimp only
-  · exact Made.pure' fun _ _ s hs => nomatch hs
-  · exact Made.pure' fun _ _ s hs => nomatch hs
-  · exact Made.pure' fun _ _ s hs => nomatch hs
-  · refine Made.bind' (B.ite_made hc (ha x hx) (hb y hy)) fun r st' _ hr => Made.pure' fun X hX s hs => ?_
-    obtain ⟨hrv, hd⟩ := hr X hX
-    refine ⟨ofSorted_notFn hs, Code.valid_of_sorted (sorted?_of_ofSorted? hs) hrv, fun M v hv => ?_⟩
-    rw [rel_ofSorted? hs, hd M]
-    refine ⟨hrv, ?_⟩
-    split at hv
-    · rename_i h; simp only [h, ite_true]; exact ((rel_sorted? hx v).1 hv).2
-    · rename_i h; simp only [h]; exact ((rel_sorted? hy v).1 hv).2
+  unfold Code.ite? at hf
+  split at hf
+  case isFalse => cases hf
+  rename_i ht
+  simp only [Option.some.injEq] at hf
+  subst hf
+  have hx : Code.sorted? t a = some (Code.sorted t a ht) := by simp [Code.sorted]
+  have hy : Code.sorted? t b = some (Code.sorted t b ht) := by simp [Code.sorted]
+  refine Made.bind' (B.ite_made hc (ha _ hx) (hb _ hy)) fun r st' _ hr => Made.pure' fun X hX => ?_
+  have hs : Code.ofSorted? t r = some (Code.ofSorted t r ht) := Code.ofSorted?_some
+  obtain ⟨hrv, hd⟩ := hr X hX
+  refine ⟨ofSorted_notFn hs, Code.valid_of_sorted (sorted?_of_ofSorted? hs) hrv, fun M v hv => ?_⟩
+  rw [rel_ofSorted? hs, hd M]
+  refine ⟨hrv, ?_⟩
+  split at hv
+  · rename_i h; simp only [h, ite_true]; exact ((rel_sorted? hx v).1 hv).2
+  · rename_i h; simp only [h]; exact ((rel_sorted? hy v).1 hv).2
 
 end
 

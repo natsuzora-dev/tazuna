@@ -1087,202 +1087,147 @@ termination_by t => t.size T
 
 end
 
-/-- What an optional builder builds, claimed when it gives a value. -/
-abbrev MadeO {α : Type} (st : TermTable) (r : Option α × TermTable) (P : TermTable → α → Prop) : Prop :=
-  Made st r fun T o => ∀ a, o = some a → P T a
-
-theorem OptionT.run_bind' {α β : Type} (y : OptionT B α) (f : α → OptionT B β) (st : TermTable) :
-    (y >>= f).run st = match y.run st with
-      | (some a, st') => (f a).run st'
-      | (none, st') => (none, st') := by
-  simp only [bind, OptionT.bind, OptionT.run, OptionT.mk, StateT.bind]
-  rcases y st with ⟨_ | _, _⟩ <;> rfl
-
-namespace MadeO
-variable {α β : Type} {st : TermTable} {P Q : TermTable → α → Prop}
-
-theorem bind {R : TermTable → β → Prop} {y : OptionT B α} {f : α → OptionT B β} (hy : MadeO st (y.run st) P)
-    (hf : ∀ a st', st.Le st' → (∀ T, st'.Le T → P T a) → MadeO st' ((f a).run st') R) :
-    MadeO st ((y >>= f).run st) R := by
-  rw [OptionT.run_bind']
-  revert hy
-  generalize y.run st = r
-  obtain ⟨e, st1⟩ := r
-  intro hy
-  cases e with
-  | none => exact ⟨hy.1, fun _ _ a h => nomatch h⟩
-  | some a =>
-    have h := hf a st1 hy.1 fun T hT => hy.2 T hT a rfl
-    exact ⟨hy.1.trans h.1, h.2⟩
-
-theorem ofB {x : B α} (hx : Made st (x st) P) : MadeO st ((monadLift x : OptionT B α).run st) P :=
-  ⟨hx.1, fun T hT a h => by cases h; exact hx.2 T hT⟩
-
-theorem pure {a : α} (h : ∀ T, st.Le T → P T a) : MadeO st ((Pure.pure a : OptionT B α).run st) P :=
-  ⟨TermTable.Le.refl _, fun T hT b hb => by cases hb; exact h T hT⟩
-
-theorem failure : MadeO st ((failure : OptionT B α).run st) P :=
-  ⟨TermTable.Le.refl _, fun _ _ _ h => nomatch h⟩
-
-theorem mk {o : Option α} : MadeO st ((OptionT.mk (Pure.pure o : B (Option α))).run st) fun _ _ => True :=
-  ⟨TermTable.Le.refl _, fun _ _ _ _ => trivial⟩
-
-theorem mono {r : Option α × TermTable} (h : MadeO st r P) (hq : ∀ T a, r.2.Le T → P T a → Q T a) :
-    MadeO st r Q :=
-  ⟨h.1, fun T hT a ha => hq T a hT (h.2 T hT a ha)⟩
-
-theorem mapMemM {β' : Type} {R : TermTable → β' → Prop} :
-    {st : TermTable} → (xs : List α) → {f : (x : α) → x ∈ xs → OptionT B β'} →
-    (∀ x (hx : x ∈ xs), ∀ st' : TermTable, st.Le st' → MadeO st' ((f x hx).run st') R) →
-    MadeO st ((Tazuna.Smt.mapMemM xs f).run st) fun X ys => ∀ y ∈ ys, R X y
-  | st, [], _, _ => MadeO.pure fun _ _ _ h => nomatch h
-  | st, x :: xs, f, h => by
-    simp only [Tazuna.Smt.mapMemM]
-    refine MadeO.bind (h x List.mem_cons_self st (TermTable.Le.refl _)) fun y st1 h1 hy => ?_
-    refine MadeO.bind (mapMemM xs fun z hz st' h' => h z (List.mem_cons_of_mem _ hz) st' (h1.trans h'))
-      fun ys st2 h2 hys => MadeO.pure fun X hX => ?_
-    intro b hb
-    rcases List.mem_cons.1 hb with rfl | hb
-    · exact hy X (h2.trans hX)
-    · exact hys X hX b hb
-
-theorem mk_bind {o : Option α} {f : α → OptionT B β} {R : TermTable → β → Prop}
-    (h : ∀ a, o = some a → MadeO st ((f a).run st) R) :
-    MadeO st ((OptionT.mk (Pure.pure o : B (Option α)) >>= f).run st) R := by
-  rw [OptionT.run_bind']
-  cases o with
-  | none => exact ⟨TermTable.Le.refl _, fun _ _ _ h => nomatch h⟩
-  | some a => exact h a rfl
-
-theorem mapM {β' : Type} {f : α → OptionT B β'} {R : α → TermTable → β' → Prop} : {st : TermTable} → (xs : List α) →
-    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → MadeO st' ((f x).run st') (R x)) →
-    MadeO st ((xs.mapM f).run st) fun X ys => Forall2 (fun x y => R x X y) xs ys
-  | st, [], _ => by
-    rw [List.mapM_nil]
-    exact MadeO.pure fun _ _ => trivial
-  | st, x :: xs, h => by
-    rw [List.mapM_cons]
-    refine MadeO.bind (h x List.mem_cons_self st (TermTable.Le.refl _)) fun y st1 h1 hy => ?_
-    refine MadeO.bind (mapM xs fun z hz st' h' => h z (List.mem_cons_of_mem _ hz) st' (h1.trans h')) fun ys st2 h2 hys =>
-      MadeO.pure fun X hX => ⟨hy X (h2.trans hX), hys X hX⟩
-
-end MadeO
-
 section
-variable {T : TypeTable} {L : Layout} {dsl : (k : Dsl) → (a : List Ty) → OptionT B (Tm (L.sort (.dsl k a)))}
+variable {T : TypeTable} {L : Layout}
+
+/-- What each of the builders `mapMemP` runs claims, claimed of every value it gives. -/
+theorem mapMemP_made {α β : Type} {R : TermTable → β → Prop} : (xs : List α) →
+    {f : (x : α) → x ∈ xs → Option (B β)} →
+    (∀ x (hx : x ∈ xs) b, f x hx = some b → ∀ st, Made st (b st) R) →
+    ∀ b, mapMemP xs f = some b → ∀ st, Made st (b st) fun X ys => ∀ y ∈ ys, R X y
+  | [], f, _, b, hb, st => by
+    simp only [mapMemP, Option.some.injEq] at hb; subst hb
+    exact Made.pure' fun _ _ _ h => nomatch h
+  | x :: xs, f, h, b, hb, st => by
+    simp only [mapMemP, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+    obtain ⟨c, hc, cs, hcs, rfl⟩ := hb
+    refine Made.bind' (h x List.mem_cons_self c hc st) fun y st1 h1 hy => ?_
+    refine Made.bind' (mapMemP_made xs (fun z hz => h z (List.mem_cons_of_mem _ hz)) cs hcs st1) fun ys st2 h2 hys =>
+      Made.pure' fun X hX => ?_
+    intro e he
+    rcases List.mem_cons.1 he with rfl | he
+    · exact hy X (h2.trans hX)
+    · exact hys X hX e he
 
 theorem onFirst_of {α β : Type} {P : β → Prop} {d : β} : {xs : List α} → {f : (x : α) → x ∈ xs → β} →
     P d → (∀ x hx, P (f x hx)) → P (onFirst d xs f)
   | [], _, h, _ => h
   | _ :: _, _, _, h => h _ _
 
-theorem defaultWith_made (hdsl : ∀ k a st, MadeO st ((dsl k a).run st) fun X x => x.Valid X) :
-    (t : Ty) → ∀ st, MadeO st ((defaultWith L dsl T t).run st) fun X x => x.Valid X
-  | .int, st | .point _, st | .span, st => by
-    rw [defaultWith]; exact MadeO.ofB ((B.int_made 0).mono fun _ _ _ h => h.1)
-  | .bool, st => by rw [defaultWith]; exact MadeO.ofB ((B.lit_made false).mono fun _ _ _ h => h.1)
-  | .str, st => by rw [defaultWith]; exact MadeO.ofB ((B.str_made _).mono fun _ _ _ h => h.1)
-  | .dsl k a, st => by rw [defaultWith]; exact hdsl k a st
-  | .fn .., st | .param _, st => by rw [defaultWith]; exact MadeO.failure
-  | .id, st => by
-    rw [defaultWith]
-    refine MadeO.bind MadeO.mk fun _ st1 _ _ => ?_
-    refine MadeO.bind (MadeO.ofB (B.int_made 0)) fun z st2 _ hz => ?_
-    refine MadeO.bind (MadeO.ofB (B.str_made _)) fun s st3 h3 hs => ?_
-    exact MadeO.ofB ((B.ctor_made (fun x hx => by
+/-- A builder whose every run gives a term valid in the table it leaves. -/
+def BuildsValid {s : SmtSort} (x : Option (B (Tm s))) : Prop := ∀ b, x = some b → ∀ st, Made st (b st) fun X y => y.Valid X
+
+variable {dsl : (k : Dsl) → (a : List Ty) → Option (B (Tm (L.sort (.dsl k a))))}
+
+theorem defaultWith_made (hdsl : ∀ k a, BuildsValid (dsl k a)) : (t : Ty) → BuildsValid (defaultWith L dsl T t)
+  | .int, b, hb, st | .point _, b, hb, st | .span, b, hb, st => by
+    simp only [defaultWith, Option.some.injEq] at hb; subst hb; exact (B.int_made 0).mono fun _ _ _ h => h.1
+  | .bool, b, hb, st => by
+    simp only [defaultWith, Option.some.injEq] at hb; subst hb; exact (B.lit_made false).mono fun _ _ _ h => h.1
+  | .str, b, hb, st => by
+    simp only [defaultWith, Option.some.injEq] at hb; subst hb; exact (B.str_made _).mono fun _ _ _ h => h.1
+  | .dsl k a, b, hb, st => by rw [defaultWith] at hb; exact hdsl k a b hb st
+  | .fn .., b, hb, st | .param _, b, hb, st => by simp [defaultWith] at hb
+  | .id, b, hb, st => by
+    simp only [defaultWith, Option.map_eq_some_iff] at hb
+    obtain ⟨_, _, rfl⟩ := hb
+    refine Made.bind' (B.int_made 0) fun z st2 _ hz => ?_
+    refine Made.bind' (B.str_made _) fun s st3 h3 hs => ?_
+    exact (B.ctor_made (fun x hx => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl
       · exact (hz _ h3).1
-      · exact (hs _ (TermTable.Le.refl _)).1)).mono fun _ _ _ h => h.1)
-  | .tuple ts, st => by
-    rw [defaultWith]
-    refine MadeO.bind MadeO.mk fun _ st1 _ _ => ?_
-    refine MadeO.bind (MadeO.mapMemM (R := fun X (x : Σ s, Tm s) => x.2.Valid X) ts fun u hu st' _ =>
-      MadeO.bind (defaultWith_made hdsl u st') fun y st'' _ hy => MadeO.pure fun X hX => hy X hX)
+      · exact (hs _ (TermTable.Le.refl _)).1)).mono fun _ _ _ h => h.1
+  | .tuple ts, b, hb, st => by
+    simp only [defaultWith, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+    obtain ⟨_, _, fs, hfs, rfl⟩ := hb
+    refine Made.bind' (mapMemP_made (R := fun X (x : Σ s, Tm s) => x.2.Valid X) ts (fun u hu b' hb' st' => ?_) fs hfs st)
       fun ys st2 _ hys => ?_
-    exact MadeO.ofB ((B.ctor_made fun x hx => hys _ (TermTable.Le.refl _) x hx).mono fun _ _ _ h => h.1)
-  | .adt i a, st => by
-    rw [defaultWith]
-    refine MadeO.bind MadeO.mk fun _ st1 _ _ => ?_
-    refine MadeO.bind (P := fun X (ys : List (Σ s, Tm s)) => ∀ y ∈ ys, y.2.Valid X) ?_ fun ys st2 _ hys => ?_
-    · refine onFirst_of (P := fun (x : OptionT B (List (Σ s, Tm s))) =>
-        MadeO st1 (x.run st1) fun X (ys : List (Σ s, Tm s)) => ∀ y ∈ ys, y.2.Valid X)
-        (MadeO.pure fun _ _ _ h => nomatch h) fun a0 _ => ?_
-      exact MadeO.mapMemM (R := fun X (x : Σ s, Tm s) => x.2.Valid X) a0.tys fun u hu st' _ =>
-        MadeO.bind (defaultWith_made hdsl u st') fun y st'' _ hy => MadeO.pure fun X hX => hy X hX
-    · exact MadeO.ofB ((B.ctor_made fun x hx => hys _ (TermTable.Le.refl _) x hx).mono fun _ _ _ h => h.1)
-  | .bag t, st | .list t, st => by
-    rw [defaultWith]
-    refine MadeO.bind MadeO.mk fun p st1 _ _ => ?_
-    obtain ⟨_, n, dt⟩ := p
-    refine MadeO.bind (defaultWith_made hdsl t st1) fun y st2 _ hy => ?_
-    simp only [slotsTermO]
-    refine MadeO.bind (MadeO.ofB (B.lit_made false)) fun ff st3 h3 hff => ?_
-    exact MadeO.ofB ((slotsTerm_made (slotsValid_replicate
-      ⟨(hff _ (TermTable.Le.refl _)).1, by simp only [SlotItems.Valid]; exact ⟨hy _ h3, trivial⟩⟩ n)).mono fun _ _ _ h => h.1)
-  | .table k v, st => by
-    rw [defaultWith]
-    refine MadeO.bind MadeO.mk fun p st1 _ _ => ?_
-    obtain ⟨_, n, dt⟩ := p
-    refine MadeO.bind (defaultWith_made hdsl k st1) fun y st2 h2 hy => ?_
-    refine MadeO.bind (defaultWith_made hdsl v st2) fun z st3 h3 hz => ?_
-    simp only [slotsTermO]
-    refine MadeO.bind (MadeO.ofB (B.lit_made false)) fun ff st4 h4 hff => ?_
-    exact MadeO.ofB ((slotsTerm_made (slotsValid_replicate
-      ⟨(hff _ (TermTable.Le.refl _)).1, by simp only [SlotItems.Valid]; exact ⟨hy _ (h3.trans h4), hz _ h4, trivial⟩⟩ n)).mono fun _ _ _ h => h.1)
+    · obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hb'
+      exact Made.bind' (defaultWith_made hdsl u e he st') fun y st'' _ hy => Made.pure' fun X hX => hy X hX
+    · exact (B.ctor_made fun x hx => hys _ (TermTable.Le.refl _) x hx).mono fun _ _ _ h => h.1
+  | .adt i a, b, hb, st => by
+    simp only [defaultWith, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+    obtain ⟨_, _, fs, hfs, rfl⟩ := hb
+    have hm : ∀ b, onFirst (some (pure [])) (TypeDecl.altsAt T i a) (fun a0 _ =>
+        mapMemP a0.tys fun u _ => (defaultWith L dsl T u).map fun b => do pure ⟨L.sort u, ← b⟩) = some b →
+        ∀ st, Made st (b st) fun X (ys : List (Σ s, Tm s)) => ∀ y ∈ ys, y.2.Valid X := by
+      refine onFirst_of (P := fun (o : Option (B (List (Σ s, Tm s)))) => ∀ b, o = some b → ∀ st,
+        Made st (b st) fun X (ys : List (Σ s, Tm s)) => ∀ y ∈ ys, y.2.Valid X) ?_ fun a0 _ => ?_
+      · intro b hb st
+        simp only [Option.some.injEq] at hb; subst hb
+        exact Made.pure' fun _ _ _ h => nomatch h
+      · exact mapMemP_made (R := fun X (x : Σ s, Tm s) => x.2.Valid X) a0.tys fun u hu b' hb' st' => by
+          obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hb'
+          exact Made.bind' (defaultWith_made hdsl u e he st') fun y st'' _ hy => Made.pure' fun X hX => hy X hX
+    refine Made.bind' (hm fs hfs st) fun ys st2 _ hys => ?_
+    exact (B.ctor_made fun x hx => hys _ (TermTable.Le.refl _) x hx).mono fun _ _ _ h => h.1
+  | .bag t, b, hb, st | .list t, b, hb, st => by
+    simp only [defaultWith, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+    obtain ⟨⟨_, n, dt⟩, _, e, he, rfl⟩ := hb
+    refine Made.bind' (defaultWith_made hdsl t e he st) fun y st2 _ hy => ?_
+    simp only [freeSlotsTerm]
+    refine Made.bind' (B.lit_made false) fun ff st3 h3 hff => ?_
+    exact (slotsTerm_made (slotsValid_replicate
+      ⟨(hff _ (TermTable.Le.refl _)).1, by simp only [SlotItems.Valid]; exact ⟨hy _ h3, trivial⟩⟩ n)).mono fun _ _ _ h => h.1
+  | .table k v, b, hb, st => by
+    simp only [defaultWith, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+    obtain ⟨⟨_, n, dt⟩, _, ek, hek, ev, hev, rfl⟩ := hb
+    refine Made.bind' (defaultWith_made hdsl k ek hek st) fun y st2 h2 hy => ?_
+    refine Made.bind' (defaultWith_made hdsl v ev hev st2) fun z st3 h3 hz => ?_
+    simp only [freeSlotsTerm]
+    refine Made.bind' (B.lit_made false) fun ff st4 h4 hff => ?_
+    exact (slotsTerm_made (slotsValid_replicate
+      ⟨(hff _ (TermTable.Le.refl _)).1, by simp only [SlotItems.Valid]; exact ⟨hy _ (h3.trans h4), hz _ h4, trivial⟩⟩ n)).mono fun _ _ _ h => h.1
 termination_by t => t.size T
 
-theorem defaultsWith_made (hdsl : ∀ k a st, MadeO st ((dsl k a).run st) fun X x => x.Valid X) (ts : List Ty)
-    (st : TermTable) : MadeO st ((defaultsWith L dsl T ts).run st) fun X ys => X.AllValid ys :=
-  MadeO.mapMemM (R := fun X (x : Σ s, Tm s) => x.2.Valid X) ts fun u _ st' _ =>
-    MadeO.bind (defaultWith_made hdsl u st') fun _ _ _ hy => MadeO.pure fun X hX => hy X hX
+theorem defaultsWith_made (hdsl : ∀ k a, BuildsValid (dsl k a)) (ts : List Ty) :
+    ∀ b, defaultsWith L dsl T ts = some b → ∀ st, Made st (b st) fun X ys => X.AllValid ys :=
+  mapMemP_made (R := fun X (x : Σ s, Tm s) => x.2.Valid X) ts fun u _ b' hb' st' => by
+    obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hb'
+    exact Made.bind' (defaultWith_made hdsl u e he st') fun _ _ _ hy => Made.pure' fun X hX => hy X hX
 
-end
+theorem freshDefault_made (k : Dsl) (a : List Ty) : BuildsValid (freshDefault L k a) := by
+  intro b hb st
+  cases k <;> simp only [freshDefault, reduceCtorEq, Option.some.injEq] at hb <;> subst hb
+  · exact (B.int_made 0).mono fun _ _ _ h => h.1
+  · exact (B.lit_made false).mono fun _ _ _ h => h.1
 
-section
-variable {T : TypeTable} {L : Layout}
+theorem requestDefault_made (e : Ty) : BuildsValid (requestDefault L T e) := by
+  intro b hb st
+  simp only [requestDefault, Option.bind_eq_bind, Option.bind_eq_some_iff] at hb
+  obtain ⟨_, _, hb⟩ := hb
+  split at hb
+  · simp only [Option.some.injEq] at hb; subst hb
+    exact (B.ctor_made fun _ h => by simp at h).mono fun _ _ _ h => h.1
+  · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.1 hb
+    refine Made.bind' (defaultsWith_made (freshDefault_made (L := L)) _ c hc st) fun ys st2 _ hys => ?_
+    exact (B.ctor_made (hys _ (TermTable.Le.refl _))).mono fun _ _ _ h => h.1
 
-theorem freshDefault_made (k : Dsl) (a : List Ty) (st : TermTable) :
-    MadeO st ((freshDefault L k a).run st) fun X x => x.Valid X := by
-  cases k <;> simp only [freshDefault]
-  all_goals first
-    | exact MadeO.failure
-    | exact MadeO.ofB ((B.int_made 0).mono fun _ _ _ h => h.1)
-    | exact MadeO.ofB ((B.lit_made false).mono fun _ _ _ h => h.1)
-
-theorem requestDefault_made (e : Ty) (st : TermTable) :
-    MadeO st ((requestDefault L T e).run st) fun X x => x.Valid X := by
-  simp only [requestDefault]
-  refine MadeO.bind MadeO.mk fun _ st1 _ _ => ?_
-  split
-  · exact MadeO.ofB ((B.ctor_made fun _ h => by simp at h).mono fun _ _ _ h => h.1)
-  · refine MadeO.bind (defaultsWith_made (freshDefault_made (L := L)) _ st1) fun ys st2 _ hys => ?_
-    exact MadeO.ofB ((B.ctor_made (hys _ (TermTable.Le.refl _))).mono fun _ _ _ h => h.1)
-
-theorem defaultT_made (t : Ty) (st : TermTable) : MadeO st ((defaultT L T t).run st) fun X x => x.Valid X := by
+theorem defaultT_made (t : Ty) : BuildsValid (defaultT L T t) := by
   unfold defaultT
-  refine defaultWith_made (fun k a st => ?_) t st
-  split
-  · exact requestDefault_made _ st
-  · exact MadeO.ofB ((B.int_made 0).mono fun _ _ _ h => h.1)
-  · exact MadeO.ofB ((B.lit_made false).mono fun _ _ _ h => h.1)
-  · exact MadeO.failure
+  refine defaultWith_made (fun k a b hb st => ?_) t
+  split at hb
+  · exact requestDefault_made _ b hb st
+  · simp only [Option.some.injEq] at hb; subst hb; exact (B.int_made 0).mono fun _ _ _ h => h.1
+  · simp only [Option.some.injEq] at hb; subst hb; exact (B.lit_made false).mono fun _ _ _ h => h.1
+  · cases hb
 
-theorem defaultsS_made : (item : List Ty) → (st : TermTable) →
-    MadeO st ((defaultsS L T item).run st) fun X xs => xs.Valid X
-  | [], st => MadeO.pure fun _ _ => trivial
-  | t :: ts, st => by
-    simp only [defaultsS]
-    refine MadeO.bind (defaultT_made t st) fun y st1 _ hy => ?_
-    refine MadeO.bind (defaultsS_made ts st1) fun ys st2 h2 hys => MadeO.pure fun X hX => ?_
+theorem defaultsS_made : (item : List Ty) → ∀ b, defaultsS L T item = some b → ∀ st,
+    Made st (b st) fun X xs => xs.Valid X
+  | [], b, hb, st => by
+    simp only [defaultsS, Option.some.injEq] at hb; subst hb; exact Made.pure' fun _ _ => trivial
+  | t :: ts, b, hb, st => by
+    simp only [defaultsS, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+    obtain ⟨c, hc, cs, hcs, rfl⟩ := hb
+    refine Made.bind' (defaultT_made t c hc st) fun y st1 _ hy => ?_
+    refine Made.bind' (defaultsS_made ts cs hcs st1) fun ys st2 h2 hys => Made.pure' fun X hX => ?_
     exact ⟨hy X (h2.trans hX), hys X hX⟩
 
-theorem MadeOk.needO {α : Type} {st : TermTable} {P : TermTable → α → Prop} {r : EncodeGap} {x : OptionT B α}
-    (hx : MadeO st (x.run st) P) : MadeOk st ((needO r x).run st) P := by
-  simp only [Tazuna.Smt.needO]
-  refine MadeOk.bind (MadeOk.ofB hx) fun o st1 _ ho => ?_
-  cases o with
-  | some a => exact MadeOk.pure fun T hT => ho T hT a rfl
+theorem MadeOk.needO {α : Type} {st : TermTable} {P : TermTable → α → Prop} {r : EncodeGap} {x : Option (B α)}
+    (hx : ∀ b, x = some b → Made st (b st) P) : MadeOk st ((needO r x).run st) P := by
+  cases x with
+  | some b => simp only [Tazuna.Smt.needO]; exact MadeOk.bind (MadeOk.ofB (hx b rfl)) fun a _ _ ha => MadeOk.pure ha
   | none => exact MadeOk.throw
 
 theorem MadeOk.needB {α : Type} {st : TermTable} {P : TermTable → α → Prop} {r : EncodeGap} {o : Option α}
@@ -1291,12 +1236,17 @@ theorem MadeOk.needB {α : Type} {st : TermTable} {P : TermTable → α → Prop
   | some a => exact MadeOk.pure (h a rfl)
   | none => exact MadeOk.throw
 
+/-- A decision read before anything is built: what follows is claimed from the same table. -/
+theorem MadeOk.needB_bind {α β : Type} {st : TermTable} {R : TermTable → β → Prop} {r : EncodeGap} {o : Option α}
+    {f : α → EncM β} (h : ∀ a, o = some a → MadeOk st ((f a).run st) R) :
+    MadeOk st ((Tazuna.Smt.needB r o >>= f).run st) R := by
+  cases o with
+  | some a => exact h a rfl
+  | none => exact MadeOk.throw
+
 theorem defaultItems_made (item : List Ty) (st : TermTable) :
     MadeOk st ((defaultItems L T item).run st) fun X xs => xs.Valid X :=
-  MadeOk.needO (defaultsS_made item st)
-
-theorem defaultS_made (t : Ty) (st : TermTable) : MadeO st ((defaultS L T t).run st) fun X x => x.Valid X :=
-  defaultT_made t st
+  MadeOk.needO fun b hb => defaultsS_made item b hb st
 
 theorem collOf_made {α : Type} (E : α → List Val → Prop) {c : Ty} {item : List Ty}
     {S : List (Slot (item.map L.sort))} {hs : L.sort c = .dt (L.dtOf c)} {st : TermTable} (hS : SlotsValid st S) :
@@ -2396,7 +2346,7 @@ theorem eqFn_made : (t : Ty) → (st : TermTable) →
       fun p st1 _ hp => ?_
     obtain ⟨d, n, dt⟩ := p
     dsimp only
-    refine MadeOk.bind (MadeOk.needO (defaultS_made v st1)) fun dv st2 h2 hdv => ?_
+    refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made v b hb st1) fun dv st2 h2 hdv => ?_
     refine MadeOk.bind (eqFn_made k st2) fun kf st3 h3 hkf => ?_
     refine MadeOk.bind (eqFn_made v st3) fun f st4 h4 hf => MadeOk.pure fun X hX => ?_
     obtain ⟨hck, hek⟩ := hkf X (h4.trans hX)
@@ -2409,7 +2359,7 @@ theorem eqFn_made : (t : Ty) → (st : TermTable) →
       fun p st1 _ hp => ?_
     obtain ⟨d, n, dt⟩ := p
     dsimp only
-    refine MadeOk.bind (MadeOk.needO (defaultS_made a st1)) fun dv st2 h2 hdv => ?_
+    refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made a b hb st1) fun dv st2 h2 hdv => ?_
     refine MadeOk.bind (eqFn_made a st2) fun f st3 h3 hf => MadeOk.pure fun X hX => ?_
     obtain ⟨hc, he⟩ := hf X hX
     exact ⟨by rw [Ty.comparable_list]; exact hc, listEq_ok he (hp _ (h2.trans (h3.trans hX))) (hdv _ (h3.trans hX))⟩
@@ -2445,7 +2395,7 @@ theorem lookupCode_made {k w : Ty} {t : Tm (L.sort (.table k w))} {kt : Tm (L.so
   obtain ⟨d, n, dt⟩ := p
   dsimp only
   refine MadeOk.bind (eqFn_made (M := M) k st1) fun eq st2 h2 heq => ?_
-  refine MadeOk.bind (MadeOk.needO (defaultS_made w st2)) fun dv st3 h3 hdv => ?_
+  refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made w b hb st2) fun dv st3 h3 hdv => ?_
   have l3 := h1.trans (h2.trans h3)
   refine MadeOk.bind (MadeOk.ofB (slotsOf_made (n := n) (dt := dt) (ss := [L.sort k, L.sort w]) (ht.le l3)))
     fun S st4 h4 hS => ?_
@@ -2606,7 +2556,7 @@ theorem listOf_made {t : Ty} {items : List (Tm (L.sort t))} {st : TermTable} (hi
     fun p st1 h1 hp => ?_
   obtain ⟨d, n, dt⟩ := p
   dsimp only
-  refine MadeOk.bind (MadeOk.needO (defaultS_made t st1)) fun dflt st2 h2 hd => ?_
+  refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made t b hb st1) fun dflt st2 h2 hd => ?_
   split
   · rename_i hle
     refine MadeOk.bind (MadeOk.ofB (B.lit_made true)) fun tr st3 h3 htr => ?_

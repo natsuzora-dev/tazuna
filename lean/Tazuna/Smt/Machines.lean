@@ -293,7 +293,7 @@ theorem MachineEnv.Ok.le {X X' : TermTable} {m : MachineV T d e} {me : MachineEn
 theorem FoundDefault.of_made (t : Ty) (st : TermTable) :
     MadeOk st ((FoundDefault.of L T t).run st) fun X x => x.term.Valid X := by
   simp only [FoundDefault.of]
-  exact MadeOk.bind (MadeOk.needO (defaultS_made t st)) fun x _ _ hx => MadeOk.pure hx
+  exact MadeOk.bind (MadeOk.needO fun b hb => defaultT_made t b hb st) fun x _ _ hx => MadeOk.pure hx
 
 theorem MachineEnv.of_made (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
     (hk : m.key.termCoded = true) {code : MachineCode L hd he m} {checks : MachineChecks L m} {X0 : TermTable}

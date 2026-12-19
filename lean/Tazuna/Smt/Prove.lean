@@ -10,18 +10,6 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-/-- The value `x` builds, which it has at every state. -/
-def B.getO {α : Type} (x : OptionT B α) (h : ∀ st, ((x.run st).1).isSome = true) : B α := fun st =>
-  match hr : x.run st with
-  | (some a, st') => (a, st')
-  | (none, _) => absurd (h st) (by simp [hr])
-
-/-- The value `x` builds, which it has at every state. -/
-def B.getE {α : Type} (x : EncM α) (h : ∀ st, ((x.run st).1).toOption.isSome = true) : B α := fun st =>
-  match hr : x.run st with
-  | (.ok a, st') => (a, st')
-  | (.error _, _) => absurd (h st) (by simp [hr, Except.toOption])
-
 namespace TermTable
 
 /-- The id of field `j` of constructor `k` of datatype `d` at `i`, read through selectors of known constructors. -/
@@ -1168,44 +1156,25 @@ theorem stateSorts_eq (lf : LayoutFacts v) (coded : StateCoded L lf) :
     (stateTys v).mapM L.sort? = some (stateSorts (L := L) lf coded) :=
   (Option.some_get _).symm
 
-theorem namesStateT_total (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) : OTotal (namesStateT L S) := by
+theorem namesStateT_isSome (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) :
+    (namesStateT L S).isSome := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
-  simp only [namesStateT]
-  exact OTotal.bind (atomsT_total v.data (lf.has_state data_mem_stateTys (coded.has _ (by simp [stepTys]))) her (fun h => by simp [AtomCheck.names] at h) _)
-    fun _ => OTotal.bind (atomsMachinesT_total v.machines
-      (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (coded.has _ (table_mem_stepTys hm)), (hms m hm).1, fun h => by simp [AtomCheck.names] at h⟩)
-      S.machines) fun _ => OTotal.lift _
+  obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .names S.fresh) v.data
+    (lf.has_state data_mem_stateTys (coded.has _ (by simp [stepTys]))) her fun h => by simp [AtomCheck.names] at h)
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .names S.fresh) v.machines
+    (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (coded.has _ (table_mem_stepTys hm)), (hms m hm).1,
+      fun h => by simp [AtomCheck.names] at h⟩) S.machines)
+  simp [namesStateT, hf, hr]
 
-theorem pendingBelowT_total {lf : LayoutFacts v} (coded : StateCoded L lf) (pending : Tm (L.sort (pendingTable T)))
-    (nextId : Tm .int) (st : TermTable) : (((pendingBelowT L lf pending nextId).run st).1).toOption.isSome = true := by
+theorem pendingBelowT_isSome {lf : LayoutFacts v} (coded : StateCoded L lf) (pending : Tm (L.sort (pendingTable T)))
+    (nextId : Tm .int) : (pendingBelowT L pending nextId).isSome := by
   obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable T) (by simp [stepTys]))
-  simp only [pendingBelowT, pendingTable] at hx ⊢
-  rw [hx]
-  rfl
+  simp only [pendingBelowT, Option.isSome_map]
+  exact Option.isSome_iff_exists.2 ⟨x, collD_coll hx⟩
 
 def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) : B StateContext := do
-  pure ⟨← B.getO (S.wf L lf) (wf_total lf coded S), ← B.getE (pendingBelowT L lf S.pending S.nextId)
-    (pendingBelowT_total coded _ _), ← B.getO (namesStateT L S) (namesStateT_total lf coded S)⟩
-
-theorem B.getO_made {α : Type} {x : OptionT B α} {h : ∀ st, ((x.run st).1).isSome = true} {st : TermTable}
-    {P : TermTable → α → Prop} (hx : MadeO st (x.run st) P) : Made st (B.getO x h st) P := by
-  unfold B.getO
-  split
-  · rename_i a st' hr
-    rw [hr] at hx
-    exact ⟨hx.1, fun X hX => hx.2 X hX a rfl⟩
-  · rename_i hr
-    exact absurd (h st) (by simp [hr])
-
-theorem B.getE_made {α : Type} {x : EncM α} {h : ∀ st, ((x.run st).1).toOption.isSome = true} {st : TermTable}
-    {P : TermTable → α → Prop} (hx : MadeOk st (x.run st) P) : Made st (B.getE x h st) P := by
-  unfold B.getE
-  split
-  · rename_i a st' hr
-    rw [hr] at hx
-    exact ⟨hx.1, fun X hX => hx.2 X hX a rfl⟩
-  · rename_i hr
-    exact absurd (h st) (by simp [hr, Except.toOption])
+  pure ⟨← (S.wf L lf).get (wf_isSome lf coded S), ← (pendingBelowT L S.pending S.nextId).get
+    (pendingBelowT_isSome coded _ _), ← (namesStateT L S).get (namesStateT_isSome lf coded S)⟩
 
 /-- The state's context: where the state terms decode to a state whose names stay below its counter, it holds. -/
 theorem stateContext_made (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {S : SymState L v}
@@ -1214,10 +1183,11 @@ theorem stateContext_made (chk : Checked P v) {lf : LayoutFacts v} (coded : Stat
       ∀ M s, S.decode X M L lf = some s → Step.StateBelowCounter s →
         X.Holds M c.wf ∧ X.Holds M c.below ∧ X.Holds M c.names := by
   simp only [stateContext]
-  refine Made.bind' (B.getO_made (SymState.wf_made hS)) fun w st1 h1 hw => ?_
-  refine Made.bind' (B.getE_made (pendingBelowT_made (hS.2.2.2.2.1.le h1) (hS.2.2.2.1.le h1))) fun b st2 h2 hb => ?_
-  refine Made.bind' (B.getO_made (stateBelowCounter_names (lf := lf) (hS.le (h1.trans h2)) chk.dataComparable
-    chk.machinesComparable)) fun n st3 h3 hn => Made.pure' fun X hX => ?_
+  refine Made.bind' (SymState.wf_made hS (Option.some_get _).symm) fun w st1 h1 hw => ?_
+  refine Made.bind' (pendingBelowT_made (lf := lf) (hS.2.2.2.2.1.le h1) (hS.2.2.2.1.le h1) (Option.some_get _).symm)
+    fun b st2 h2 hb => ?_
+  refine Made.bind' (stateBelowCounter_names (lf := lf) (hS.le (h1.trans h2)) chk.dataComparable
+    chk.machinesComparable (Option.some_get _).symm) fun n st3 h3 hn => Made.pure' fun X hX => ?_
   refine ⟨(hw X (by le_chain)).1, (hb X (by le_chain)).1, (hn X hX).1, fun M s hs hsupp => ?_⟩
   have hR := decode_state hs
   exact ⟨SymState.wf_of_decode (hw X (by le_chain)).2 hs,
@@ -1232,10 +1202,11 @@ theorem stateContext_total (chk : Checked P v) {lf : LayoutFacts v} (coded : Sta
       (∃ n, X.den M S.now.id = .int n) → (∃ n, X.den M S.fresh.id = .int n) → (∃ n, X.den M S.nextId.id = .int n) →
       X.Holds M c.wf → X.Holds M c.below → ∃ s, S.decode X M L lf = some s := by
   simp only [stateContext]
-  refine Made.bind' (B.getO_made (SymState.wf_made hS)) fun w st1 h1 hw => ?_
-  refine Made.bind' (B.getE_made (pendingBelowT_made (hS.2.2.2.2.1.le h1) (hS.2.2.2.1.le h1))) fun b st2 h2 hb => ?_
-  refine Made.bind' (B.getO_made (stateBelowCounter_names (lf := lf) (hS.le (h1.trans h2)) chk.dataComparable
-    chk.machinesComparable)) fun n st3 h3 hn => Made.pure' fun X hX => ?_
+  refine Made.bind' (SymState.wf_made hS (Option.some_get _).symm) fun w st1 h1 hw => ?_
+  refine Made.bind' (pendingBelowT_made (lf := lf) (hS.2.2.2.2.1.le h1) (hS.2.2.2.1.le h1) (Option.some_get _).symm)
+    fun b st2 h2 hb => ?_
+  refine Made.bind' (stateBelowCounter_names (lf := lf) (hS.le (h1.trans h2)) chk.dataComparable
+    chk.machinesComparable (Option.some_get _).symm) fun n st3 h3 hn => Made.pure' fun X hX => ?_
   intro M hd hp hm hnow hfr hnx hW hB
   exact Option.isSome_iff_exists.1 (((hw X (by le_chain)).2 M hd hp hm hnow hfr hnx fun ps hps k hk =>
     ((hb X (by le_chain)).2 M ps k (decode_pending lf hps) hk).1 hB).1 hW)

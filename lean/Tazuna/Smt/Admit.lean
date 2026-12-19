@@ -18,12 +18,12 @@ def FoundColl.of (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) : Excep
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r
 
-/-- A type's default value, built once (`defaultS`). -/
+/-- A type's default value, built once (`defaultT`). -/
 structure FoundDefault (L : Layout) (T : TypeTable) (t : Ty) where
   term : Tm (L.sort t)
 
 def FoundDefault.of (L : Layout) (T : TypeTable) (t : Ty) : EncM (FoundDefault L T t) := do
-  pure ⟨← needO (lacks T t) (defaultS L T t)⟩
+  pure ⟨← needO (lacks T t) (defaultT L T t)⟩
 
 def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L t :=
   match e : L.find? t, h with

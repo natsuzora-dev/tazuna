@@ -309,7 +309,7 @@ theorem pickCode_made (lt : Tm .int → Tm .int → B (Tm .bool)) (wins : Int �
     congr 1
     (cases e : (List.filter (fun z => !wins kv (key z)) ys).length == 1 <;> simp_all); omega
   have hwv : QsValid st4 ws := forall2_qsValid (fun _ _ h => h.1) (hws _ (TermTable.Le.refl _))
-  refine MadeOk.bind (MadeOk.needO (defaultS_made a st4)) fun dv st5 h5 hdv => ?_
+  refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made a b hb st4) fun dv st5 h5 hdv => ?_
   have hS5 := hS3.le (h4.trans h5)
   have hR5 : ∀ sl ∈ S, ((fun xs : SlotItems [L.sort a] => xs.1) sl.2).Valid st5 :=
     fun sl hsl => (hS5 sl hsl).2.1

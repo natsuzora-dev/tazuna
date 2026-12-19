@@ -25,60 +25,55 @@ theorem within_lacksType {t : Ty} (h : t.within tb = true) : (lacksType T t).wit
 
 end
 
-theorem OTotal.mk_some_bind {α β : Type} {a : α} {f : α → OptionT B β} (h : OTotal (f a)) :
-    OTotal (OptionT.mk (Pure.pure (some a) : B (Option α)) >>= f) :=
-  h
-
 section
 variable {L : Layout} (hL : SortedLayout L T)
 include hL
 
-theorem collT_total {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
+theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
     {hs : L.sort c = .dt (L.dtOf c)} (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : ∀ u ∈ item, L.Has T u ∧ u.sorted T = true) (hlen : xs.length ≤ n) : OTotal (collT L T c item xs hs) := by
+    (hi : ∀ u ∈ item, L.Has T u ∧ u.sorted T = true) (hlen : xs.length ≤ n) : (collT L T c item xs hs).isSome := by
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  unfold collT
-  rw [Layout.coll?_of hc hdt]
-  refine OTotal.mk_some_bind (OTotal.bind (fun st => ?_) fun _ => ?_)
-  · obtain ⟨x, hx⟩ := defaultItems_ok hL hi st
-    change (((defaultItems L T item).run st).1.toOption).isSome = true
-    rw [hx]; rfl
-  · simp only [hlen, ↓reduceIte]; otot
+  obtain ⟨db, hdb⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
+  simp [collT, Layout.coll?_of hc hdt, hdb, hlen]
 
-theorem tablesOf_total {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
-    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → OTotal (initState.tablesOf L ms)
-  | [], _ => OTotal.pure _
+theorem tablesOf_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
+    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → (initState.tablesOf L ms).isSome
+  | [], _ => rfl
   | m :: ms, h => by
     obtain ⟨hh, hs⟩ := h m (by simp)
     obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have hst : m.key.sorted T = true ∧ m.state.sorted T = true := by
       simpa [MachineV.table] using hs
-    simp only [initState.tablesOf]
-    exact OTotal.bind (collT_total hL (xs := []) (hs := rfl) hd ht (by simp [hk, hw, hst]) (by simp)) fun _ =>
-      OTotal.bind (tablesOf_total ms fun m' hm' => h m' (by simp [hm'])) fun _ => OTotal.pure _
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
+      (collT_isSome hL (c := m.table) (xs := []) (hs := rfl) hd ht (by simp [hk, hw, hst]) (by simp))
+    obtain ⟨cs, hcs⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome ms fun m' hm' => h m' (by simp [hm']))
+    simp [initState.tablesOf, hc, hcs]
 
 end
 
 theorem initState_ofService (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services)
     (he : (embedV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
-    OTotal (initState (Layout.ofService lf bnd) lf) := by
+    (initState (Layout.ofService lf bnd) lf).isSome := by
   have hk := c.checked v hv
   have hs := stepTys_has (bnd := bnd) c.program.defs hk lf
   have hL := sorted_ofService (bnd := bnd) lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs (pendingTable T) (by simp [stepTys]))
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf1
-  unfold initState
-  refine OTotal.bind (OTotal.mk_some (embedT_isSome.trans he)) fun _ => OTotal.bind (OTotal.lift _) fun _ =>
-    OTotal.bind (collT_total hL (xs := []) (hs := rfl) hd ht1 (fun u hu => ?_) (by simp)) fun _ =>
-    OTotal.bind (tablesOf_total (lf.sortedLayout_pull hL) v.machines fun m hm =>
-      ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩) fun _ => by otot
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
-  rcases hu with rfl | rfl
-  · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
-  · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
+  have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry T], (Layout.ofService lf bnd).Has lf.table u ∧ u.sorted lf.table = true := by
+    intro u hu
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+    rcases hu with rfl | rfl
+    · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
+    · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩
+  obtain ⟨pb, hpb⟩ := Option.isSome_iff_exists.1
+    (collT_isSome hL (c := pendingTable T) (xs := []) (hs := rfl) hd ht1 hi (by simp))
+  obtain ⟨tb', htb⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome (lf.sortedLayout_pull hL) v.machines fun m hm =>
+    ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)
+  simp [initState, hy, hpb, htb]
 
 theorem valueTys_keysKeyable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
     (inp : SymInput L v lf n) : ∀ t ∈ inp.valueTys, t.keysKeyable T = true := by

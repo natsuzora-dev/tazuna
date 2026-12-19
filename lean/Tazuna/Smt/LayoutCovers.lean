@@ -254,10 +254,10 @@ theorem stepEnv_ofService {G : List Ty} (defs : Defs T G) {v : ServiceV T} {bnd 
   replace hPE : (Layout.ofService lf bnd).find? (pendingEntry T) = some (dP, nP) := hPE
   obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
   obtain ⟨⟨her, -⟩, -, hep, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  have hd := defaultT_total (t := .dsl .request [v.event]) (lf.sortedLayout_pull hL) (lf.has_pull hoh)
+  have hd := defaultT_isSome (t := .dsl .request [v.event]) (lf.sortedLayout_pull hL) (lf.has_pull hoh)
     (by simpa using sorted_of_embeddable _ hee)
   rw [defaultT, defaultWith] at hd
-  have hpd := defaultT_total (t := pendingEntry T) hL hpt.2.1
+  have hpd := defaultT_isSome (t := pendingEntry T) hL hpt.2.1
     (sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1))
   obtain ⟨⟨dO, nO⟩, hO⟩ := Option.isSome_iff_exists.1 (Layout.HasWith_adt.1 (ofService_has lf bnd (Ty.option (.point .ms))
     (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option]⟩))).2

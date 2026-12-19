@@ -96,63 +96,73 @@ def AtomCheck.wf : AtomCheck := ⟨fun x => do B.le (← B.int 0) x, B.lit false
 
 variable (W : AtomCheck)
 
-/-- What `f` asks of the fields from position `j` of constructor `k` of datatype `d`; `f` gets each field's
-membership and a builder of the field's selector, which it builds only where it reads the field. -/
-def atomsFieldsMem (d k : Nat) : (ts : List Ty) → Tm (.dt d) → Nat →
-    ((t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)) → OptionT B (Tm .bool)
-  | [], _, _, _ => B.lit true
-  | t :: ts, x, j, f => do
-    let c ← f t List.mem_cons_self (B.sel d k j x)
-    let r ← atomsFieldsMem d k ts x (j + 1) fun u h => f u (List.mem_cons_of_mem _ h)
-    B.and c r
+/-- What `f` asks of the fields from position `j` of constructor `k` of datatype `d`; `f` has, for each field, a
+check of a builder of the field's selector, which it builds only where it reads the field; none where a field has
+none. -/
+def atomsFieldsMem (d k : Nat) : (ts : List Ty) →
+    ((t : Ty) → t ∈ ts → Option (B (Tm (L.sort t)) → B (Tm .bool))) → Option (Tm (.dt d) → Nat → B (Tm .bool))
+  | [], _ => some fun _ _ => B.lit true
+  | t :: ts, f => do
+    let c ← f t List.mem_cons_self
+    let r ← atomsFieldsMem d k ts fun u h => f u (List.mem_cons_of_mem _ h)
+    pure fun x j => do
+      let c ← c (B.sel d k j x)
+      let r ← r x (j + 1)
+      B.and c r
 
-/-- What `f` asks of the fields of whichever variant from constructor `k` on the value `x` of datatype `d` holds. -/
-def atomsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → Tm (.dt d) →
-    ((a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)) → OptionT B (Tm .bool)
-  | _, [], _, _ => W.empty
-  | k, a :: vs, x, f => do
-    let c ← atomsFieldsMem L d k a.tys x 0 (f a List.mem_cons_self)
-    let r ← atomsAltsMem d (k + 1) vs x fun b h => f b (List.mem_cons_of_mem _ h)
-    B.ite (← B.is d k x) c r
+/-- What `f` asks of the fields of whichever variant from constructor `k` on a value of datatype `d` holds. -/
+def atomsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) →
+    ((a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (B (Tm (L.sort t)) → B (Tm .bool))) →
+    Option (Tm (.dt d) → B (Tm .bool))
+  | _, [], _ => some fun _ => W.empty
+  | k, a :: vs, f => do
+    let c ← atomsFieldsMem L d k a.tys (f a List.mem_cons_self)
+    let r ← atomsAltsMem d (k + 1) vs fun b h => f b (List.mem_cons_of_mem _ h)
+    pure fun x => do
+      let c ← c x 0
+      let r ← r x
+      B.ite (← B.is d k x) c r
 
-/-- What `W` asks of the value `x` of type `t`, built by `x` where read; none for a type without a code, or, where `W`
-is keyed, a table whose keys' `==` is not SMT-LIB's `=`. -/
-def atomsT (T : TypeTable) : (t : Ty) → B (Tm (L.sort t)) → OptionT B (Tm .bool)
-  | .int, _ | .str, _ | .point _, _ | .span, _ | .bool, _ => B.lit true
-  | .dsl .fresh _, x => do W.atom (← x)
-  | .id, x => do
-    let _ ← OptionT.mk (pure (L.find? .id))
+/-- What `W` asks of a value of type `t`, built by the builder it is given where read; none for a type without a
+code, or, where `W` is keyed, a table whose keys' `==` is not SMT-LIB's `=`. Whether there is one is a fact of the
+layout and the type, decided before anything is built. -/
+def atomsT (T : TypeTable) : (t : Ty) → Option (B (Tm (L.sort t)) → B (Tm .bool))
+  | .int | .str | .point _ | .span | .bool => some fun _ => B.lit true
+  | .dsl .fresh _ => some fun x => do W.atom (← x)
+  | .id => (L.find? .id).map fun _ x => do
     let x ← x
     B.or (← B.not (← B.is (L.dtOf .id) 0 x)) (← W.atom (← B.sel (L.dtOf .id) 0 0 x))
-  | .adt i as, x => do
-    let _ ← OptionT.mk (pure (L.find? (.adt i as)))
-    atomsAltsMem L W (L.dtOf (.adt i as)) 0 (TypeDecl.altsAt T i as) (← x) fun _ _ t _ y => atomsT T t y
-  | .tuple ts, x => do
-    let _ ← OptionT.mk (pure (L.find? (.tuple ts)))
-    atomsFieldsMem L (L.dtOf (.tuple ts)) 0 ts (← x) 0 fun t _ y => atomsT T t y
-  | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (_, n, dt) => do
+  | .adt i as => do
+    let _ ← L.find? (.adt i as)
+    let f ← atomsAltsMem L W (L.dtOf (.adt i as)) 0 (TypeDecl.altsAt T i as) fun _ _ t _ => atomsT T t
+    pure fun x => do f (← x)
+  | .tuple ts => do
+    let _ ← L.find? (.tuple ts)
+    let f ← atomsFieldsMem L (L.dtOf (.tuple ts)) 0 ts fun t _ => atomsT T t
+    pure fun x => do f (← x) 0
+  | .bag t => match L.coll? (.bag t) [t], atomsT T t with
+    | some (_, n, dt), some f => some fun x => do
       let S ← slotsOf (L.dtOf (.bag t)) dt n [L.sort t] (← x)
-      B.allT (← S.mapM fun sl => do B.or (← B.not sl.1) (← atomsT T t (pure sl.2.1)))
-    | none => failure
-  | .list t, x => match L.coll? (.list t) [t] with
-    | some (_, n, dt) => do
+      B.allT (← B.mapL (fun sl => do B.or (← B.not sl.1) (← f (pure sl.2.1))) S)
+    | _, _ => none
+  | .list t => match L.coll? (.list t) [t], atomsT T t with
+    | some (_, n, dt), some f => some fun x => do
       let S ← slotsOf (L.dtOf (.list t)) dt n [L.sort t] (← x)
-      B.allT (← S.mapM fun sl => do B.or (← B.not sl.1) (← atomsT T t (pure sl.2.1)))
-    | none => failure
-  | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (_, n, dt) =>
-      if k.eqable T || !W.keyed then do
+      B.allT (← B.mapL (fun sl => do B.or (← B.not sl.1) (← f (pure sl.2.1))) S)
+    | _, _ => none
+  | .table k w => match L.coll? (.table k w) [k, w], atomsT T k, atomsT T w with
+    | some (_, n, dt), some fk, some fw =>
+      if k.eqable T || !W.keyed then some fun x => do
         let S ← slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] (← x)
-        let cs ← S.mapM fun sl => do
-          let ck ← atomsT T k (pure sl.2.1)
-          let cw ← atomsT T w (pure sl.2.2.1)
-          B.or (← B.not sl.1) (← B.and ck cw)
+        let cs ← B.mapL (fun sl => do
+          let ck ← fk (pure sl.2.1)
+          let cw ← fw (pure sl.2.2.1)
+          B.or (← B.not sl.1) (← B.and ck cw)) S
         if W.keyed then do B.and (← B.allT cs) (← distinctT S)
         else B.allT cs
-      else failure
-    | none => failure
-  | _, _ => failure
+      else none
+    | _, _, _ => none
+  | _ => none
 termination_by t => t.size T
 
 /-- Values `ws` each in its sort by `r`, which gets each type's membership. -/
@@ -456,25 +466,29 @@ value `w` is in `t`'s sort, it holds exactly where the value decodes. -/
 def WfClaim (t : Ty) (w : SolverModel → Val) (X : TermTable) (c : Tm .bool) : Prop :=
   c.Valid X ∧ ∀ M, Sorted L T t (w M) → (X.Holds M c ↔ (decodeV (T := T) L t (w M)).isSome = true)
 
-theorem wfFields_made (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j : Nat) →
-    {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : TermTable} →
-    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) w st', st.Le st' → BuildsVal st' y w →
-      MadeO st' ((f t ht y).run st') (WfClaim (L := L) (T := T) t w)) → x.Valid st →
-    MadeO st ((atomsFieldsMem L d k ts x j f).run st) fun X c => c.Valid X ∧ ∀ M vs, X.den M x.id = .ctor d k vs →
+theorem wfFields_made (d k : Nat) : (ts : List Ty) →
+    {f : (t : Ty) → t ∈ ts → Option (B (Tm (L.sort t)) → B (Tm .bool))} → {g : Tm (.dt d) → Nat → B (Tm .bool)} →
+    atomsFieldsMem L d k ts f = some g →
+    (∀ t (ht : t ∈ ts) p, f t ht = some p → ∀ (y : B (Tm (L.sort t))) w st', BuildsVal st' y w →
+      Made st' (p y st') (WfClaim (L := L) (T := T) t w)) →
+    (x : Tm (.dt d)) → (j : Nat) → {st : TermTable} → x.Valid st →
+    Made st (g x j st) fun X c => c.Valid X ∧ ∀ M vs, X.den M x.id = .ctor d k vs →
       SortedVs L T ts (vs.drop j) → (X.Holds M c ↔ (decodeVs (T := T) L ts (vs.drop j)).isSome = true)
-  | [], x, j, f, st, _, hx => by
-    simp only [atomsFieldsMem]
-    exact MadeO.ofB ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M vs _ hs => by
+  | [], f, g, hg, _, x, j, st, hx => by
+    simp only [atomsFieldsMem, Option.some.injEq] at hg; subst hg
+    exact (B.lit_made true).mono fun X c _ h => ⟨h.1, fun M vs _ hs => by
       cases hd : vs.drop j with
       | nil => simp [Holds, h.2 M, Val.toBool, decodeVs, decodesMem]; rfl
-      | cons _ _ => rw [hd] at hs; exact hs.elim⟩)
-  | t :: ts, x, j, f, st, hf, hx => by
-    simp only [atomsFieldsMem]
-    refine MadeO.bind (hf t List.mem_cons_self _ _ st (Le.refl _) (buildsVal_sel hx)) fun c st1 h1 hc => ?_
-    refine MadeO.bind (wfFields_made d k ts x (j + 1) (fun u hu y w st' h' hy => hf u (List.mem_cons_of_mem _ hu) y w
-      st' (h1.trans h') hy) (hx.le h1)) fun r st2 h2 hr => ?_
+      | cons _ _ => rw [hd] at hs; exact hs.elim⟩
+  | t :: ts, f, g, hg, hf, x, j, st, hx => by
+    simp only [atomsFieldsMem, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hg
+    obtain ⟨p, hp, q, hq, rfl⟩ := hg
+    refine Made.bind' (hf t List.mem_cons_self p hp _ _ st (buildsVal_sel hx)) fun c st1 h1 hc => ?_
+    refine Made.bind' (wfFields_made d k ts hq (fun u hu p' hp' y w st' hy => hf u (List.mem_cons_of_mem _ hu) p' hp' y w
+      st' hy) x (j + 1) (hx.le h1)) fun r st2 h2 hr => ?_
     have hm := B.and_made ((hc _ h2).1) (hr _ (Le.refl _)).1
-    refine MadeO.ofB (hm.mono fun X a hX ha => ⟨ha.1, fun M vs hxv hs => ?_⟩)
+    refine hm.mono fun X a hX ha => ⟨ha.1, fun M vs hxv hs => ?_⟩
     have l2X := hm.le.trans hX
     cases hd : vs.drop j with
     | nil => rw [hd] at hs; exact hs.elim
@@ -493,24 +507,29 @@ theorem wfFields_made (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j :
       simp only [decodeVs, decodesMem]
       cases decodeV L t w <;> cases decodesMem ts ws (fun t _ => decodeV (T := T) L t) <;> simp <;> rfl
 
-theorem wfAlts_made (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Tm (.dt d)) →
-    {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : TermTable} →
-    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) w st', st.Le st' → BuildsVal st' y w →
-      MadeO st' ((f a ha t ht y).run st') (WfClaim (L := L) (T := T) t w)) → x.Valid st →
-    MadeO st ((atomsAltsMem L .wf d k vs x f).run st) fun X c => c.Valid X ∧ ∀ M, SortedAlts L T d k vs (X.den M x.id) →
+theorem wfAlts_made (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
+    {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (B (Tm (L.sort t)) → B (Tm .bool))} →
+    {g : Tm (.dt d) → B (Tm .bool)} → atomsAltsMem L .wf d k vs f = some g →
+    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) p, f a ha t ht = some p → ∀ (y : B (Tm (L.sort t))) w st', BuildsVal st' y w →
+      Made st' (p y st') (WfClaim (L := L) (T := T) t w)) →
+    (x : Tm (.dt d)) → {st : TermTable} → x.Valid st →
+    Made st (g x st) fun X c => c.Valid X ∧ ∀ M, SortedAlts L T d k vs (X.den M x.id) →
       (X.Holds M c ↔ (decodeAlts (T := T) L d k vs (X.den M x.id)).isSome = true)
-  | _, [], x, f, st, _, hx => by
-    simp only [atomsAltsMem, AtomCheck.wf]
-    exact MadeO.ofB ((B.lit_made false).mono fun X c _ h => ⟨h.1, fun M _ => by
-      simp [Holds, h.2 M, Val.toBool, decodeAlts, decodeAltsMem]⟩)
-  | k, a :: vs, x, f, st, hf, hx => by
-    simp only [atomsAltsMem]
-    refine MadeO.bind (wfFields_made d k a.tys x 0 (hf a List.mem_cons_self) hx) fun c st1 h1 hc => ?_
-    refine MadeO.bind (wfAlts_made d (k + 1) vs x (fun b hb t ht y w st' h' hy => hf b (List.mem_cons_of_mem _ hb)
-      t ht y w st' (h1.trans h') hy) (hx.le h1)) fun r st2 h2 hr => ?_
-    refine MadeO.bind (MadeO.ofB (B.is_made (k := k) (hx.le (h1.trans h2)))) fun g st3 h3 hg => ?_
+  | _, [], f, g, hg, _, x, st, hx => by
+    simp only [atomsAltsMem, Option.some.injEq] at hg; subst hg
+    simp only [AtomCheck.wf]
+    exact (B.lit_made false).mono fun X c _ h => ⟨h.1, fun M _ => by
+      simp [Holds, h.2 M, Val.toBool, decodeAlts, decodeAltsMem]⟩
+  | k, a :: vs, f, g, hg, hf, x, st, hx => by
+    simp only [atomsAltsMem, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hg
+    obtain ⟨p, hp, q, hq, rfl⟩ := hg
+    refine Made.bind' (wfFields_made d k a.tys hp (hf a List.mem_cons_self) x 0 hx) fun c st1 h1 hc => ?_
+    refine Made.bind' (wfAlts_made d (k + 1) vs hq (fun b hb t ht p' hp' y w st' hy => hf b (List.mem_cons_of_mem _ hb)
+      t ht p' hp' y w st' hy) x (hx.le h1)) fun r st2 h2 hr => ?_
+    refine Made.bind' (B.is_made (k := k) (hx.le (h1.trans h2))) fun g st3 h3 hg => ?_
     have hm := B.ite_made (hg _ (Le.refl _)).1 ((hc _ (h2.trans h3)).1) ((hr _ h3).1)
-    refine MadeO.ofB (hm.mono fun X a' hX ha => ⟨ha.1, fun M hs => ?_⟩)
+    refine hm.mono fun X a' hX ha => ⟨ha.1, fun M hs => ?_⟩
     have l3X := hm.le.trans hX
     have l2X := h3.trans l3X
     obtain ⟨k', vals, hw, hs⟩ := hs
@@ -621,14 +640,14 @@ theorem holds_or_not {X : TermTable} {M : SolverModel} {r f c : Tm .bool} {b : B
 
 /-- One slot's check `¬flag ∨ g items`, from the claim of `g` on the slot's items. -/
 theorem slotCheck_made {ss : List SmtSort} {sl : Slot ss} {st : TermTable} (hsl : sl.1.Valid st)
-    {g : OptionT B (Tm .bool)} {C : SolverModel → Prop} {P : SolverModel → Prop}
-    (hg : ∀ st', st.Le st' → MadeO st' (g.run st') fun X c => c.Valid X ∧ ∀ M, C M → (X.Holds M c ↔ P M)) :
-    MadeO st ((do B.or (← B.not sl.1) (← g) : OptionT B (Tm .bool)).run st) fun X c => c.Valid X ∧ ∀ M b,
+    {g : B (Tm .bool)} {C : SolverModel → Prop} {P : SolverModel → Prop}
+    (hg : ∀ st', st.Le st' → Made st' (g st') fun X c => c.Valid X ∧ ∀ M, C M → (X.Holds M c ↔ P M)) :
+    Made st ((do B.or (← B.not sl.1) (← g) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M b,
       X.den M sl.1.id = .bool b → (b = true → C M) → (X.Holds M c ↔ (b = true → P M)) := by
-  refine MadeO.bind (MadeO.ofB (B.not_made hsl)) fun n st1 h1 hn => ?_
-  refine MadeO.bind (hg st1 h1) fun c st2 h2 hc => ?_
+  refine Made.bind' (B.not_made hsl) fun n st1 h1 hn => ?_
+  refine Made.bind' (hg st1 h1) fun c st2 h2 hc => ?_
   have vo := B.or_made ((hn _ h2).1) (hc _ (Le.refl _)).1
-  refine MadeO.ofB (vo.mono fun X r hX hr => ⟨hr.1, fun M b hb hC => ?_⟩)
+  refine (vo.mono fun X r hX hr => ⟨hr.1, fun M b hb hC => ?_⟩)
   have l2 := vo.le.trans hX
   have e : X.den M r.id = .bool (!(X.den M sl.1.id).toBool || (X.den M c.id).toBool) := by
     rw [hr.2 M, (hn X (h2.trans l2)).2 M]; rfl
@@ -647,33 +666,33 @@ theorem wfAtom_made {st : TermTable} {y : Tm .int} (hy : y.Valid st) :
 
 /-- The checks of a one-item collection's slots: exact for whether every occupied slot's item decodes. -/
 theorem wfSlots1_made {t : Ty} {D dt n : Nat} {st : TermTable} {y : Tm (.dt D)} (hy : y.Valid st)
+    {f : B (Tm (L.sort t)) → B (Tm .bool)}
     (hrec : ∀ {st' : TermTable} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
-      MadeO st' ((atomsT L .wf T t y').run st') (WfClaim (L := L) (T := T) t w')) :
-    MadeO st ((do
+      Made st' (f y' st') (WfClaim (L := L) (T := T) t w')) :
+    Made st ((do
         let S ← slotsOf D dt n [L.sort t] y
-        B.allT (← S.mapM fun sl => do B.or (← B.not sl.1) (← atomsT L .wf T t (pure sl.2.1))) :
-      OptionT B (Tm .bool)).run st) fun X c => c.Valid X ∧ ∀ M sv, X.den M y.id = slotsVal D dt sv →
+        B.allT (← B.mapL (fun sl => do B.or (← B.not sl.1) (← f (pure sl.2.1))) S) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M sv, X.den M y.id = slotsVal D dt sv →
         sv.length = n → (∀ p ∈ sv, p.2.length = 1) → (∀ p ∈ sv, p.1 = true → ∀ z, p.2 = [z] → Sorted L T t z) →
         ∀ {g : List Val → Option (t.den T)}, (∀ z, g [z] = decodeV L t z) →
         (X.Holds M c ↔ ∀ vs ∈ occupied sv, (g vs).isSome = true) := by
-  refine MadeO.bind (MadeO.ofB (slotsOf_made (ss := [L.sort t]) (n := n) (dt := dt) hy)) fun S st1 h1 hS => ?_
+  refine Made.bind' (slotsOf_made (ss := [L.sort t]) (n := n) (dt := dt) hy) fun S st1 h1 hS => ?_
   have hS1 := hS _ (Le.refl _)
-  have hmap := MadeO.mapM (st := st1) (R := fun (sl : Slot [L.sort t]) X c => c.Valid X ∧ ∀ M b,
+  have hmap := B.mapL_made (st0 := st1) (P := fun (sl : Slot [L.sort t]) X c => c.Valid X ∧ ∀ M b,
       X.den M sl.1.id = .bool b → (b = true → Sorted L T t (X.den M sl.2.1.id)) →
       (X.Holds M c ↔ (b = true → (decodeV L t (X.den M sl.2.1.id)).isSome = true)))
-    (f := fun sl => do B.or (← B.not sl.1) (← atomsT L .wf T t (pure sl.2.1))) S fun sl hsl st' h' => by
+    (f := fun sl => do B.or (← B.not sl.1) (← f (pure sl.2.1))) (Le.refl _) S fun sl hsl st' h' => by
       have hsc := slotCheck_made ((hS1.1 sl hsl).1.le h') fun st'' h'' =>
         hrec ((buildsVal_pure (hS1.1 sl hsl).2.1).le (h'.trans h''))
       refine hsc.mono fun X c hX h => ⟨h.1, fun M b hb hC => ?_⟩
       have e := den_le (h'.trans (hsc.le.trans hX)) M (hS1.1 sl hsl).2.1.1
       rw [e] at hC ⊢
       exact h.2 M b hb hC
-  refine MadeO.bind hmap fun cs st2 h2 hcs => ?_
+  refine Made.bind' hmap fun cs st2 h2 hcs => ?_
   have hc2 := hcs _ (Le.refl _)
   have va := B.allT_made (st := st2) (as := cs) fun c hc => by
     obtain ⟨sl, -, h⟩ := forall2_mem_right hc2 c hc
     exact h.1
-  refine MadeO.ofB (va.mono fun X c hX hc => ⟨hc.1, fun M sv hyv hn hl hQ g hg => ?_⟩)
+  refine (va.mono fun X c hX hc => ⟨hc.1, fun M sv hyv hn hl hQ g hg => ?_⟩)
   have l2 := va.le.trans hX
   have hSD : SlotsDen X M S sv := (hS X (h2.trans l2)).2.2 M sv hyv hn hl
   rw [hc.2 M]
@@ -687,51 +706,45 @@ theorem wfSlots1_made {t : Ty} {D dt n : Nat} {st : TermTable} {y : Tm (.dt D)} 
 
 /-- The well-formedness check of a value: what `WfClaim` says, in every table after. -/
 theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} → {w : SolverModel → Val} → BuildsVal st x w →
-    MadeO st ((atomsT L .wf T t x).run st) (WfClaim (L := L) (T := T) t w)
-  | .int, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ => by
-    rw [atomsT]
-    exact MadeO.ofB ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M hs => by
+    ∀ f, atomsT L .wf T t = some f → Made st (f x st) (WfClaim (L := L) (T := T) t w)
+  | .int, _, _, _, _, g, hg | .point _, _, _, _, _, g, hg | .span, _, _, _, _, g, hg => by
+    simp only [atomsT, Option.some.injEq] at hg; subst hg
+    exact ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M hs => by
       rw [Sorted] at hs; obtain ⟨n, hn⟩ := hs
       simp [Holds, h.2 M, Val.toBool, hn, decodeV]; rfl⟩)
-  | .str, _, _, _, _ => by
-    rw [atomsT]
-    exact MadeO.ofB ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M hs => by
+  | .str, _, _, _, _, g, hg => by
+    simp only [atomsT, Option.some.injEq] at hg; subst hg
+    exact ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M hs => by
       rw [Sorted] at hs; obtain ⟨n, hn⟩ := hs
       simp [Holds, h.2 M, Val.toBool, hn, decodeV]; rfl⟩)
-  | .bool, _, _, _, _ => by
-    rw [atomsT]
-    exact MadeO.ofB ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M hs => by
+  | .bool, _, _, _, _, g, hg => by
+    simp only [atomsT, Option.some.injEq] at hg; subst hg
+    exact ((B.lit_made true).mono fun X c _ h => ⟨h.1, fun M hs => by
       rw [Sorted] at hs; obtain ⟨n, hn⟩ := hs
       simp [Holds, h.2 M, Val.toBool, hn, decodeV]; rfl⟩)
-  | .dsl k _, st, x, w, hx => by
+  | .dsl k _, st, x, w, hx, g, hg => by
     cases k
     case fresh =>
-      rw [atomsT]
-      refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
+      simp only [atomsT, Option.some.injEq] at hg; subst hg
+      refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
       have vl := wfAtom_made (hy _ (Le.refl _)).1
-      refine MadeO.ofB (vl.mono fun X c hX hc => ⟨hc.1, fun M hs => ?_⟩)
+      refine (vl.mono fun X c hX hc => ⟨hc.1, fun M hs => ?_⟩)
       rw [Sorted] at hs; obtain ⟨n, hn⟩ := hs
       simp only [Holds, hc.2 M, (hy X (vl.le.trans hX)).2 M, hn, Val.toBool, Val.toInt, decodeV,
         decide_eq_true_eq]
       split <;> simp_all; rfl
-    all_goals
-      rw [atomsT]
-      · exact MadeO.failure
-      all_goals intros; simp_all
-  | .fn _ _, _, _, _, _ | .param _, _, _, _, _ => by
-    rw [atomsT]
-    · exact MadeO.failure
-    all_goals intros; simp_all
-  | .id, st, x, w, hx => by
-    rw [atomsT]
-    refine MadeO.mk_bind fun dn hf => ?_
-    refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
-    refine MadeO.bind (MadeO.ofB (B.is_made (k := 0) (hy _ (Le.refl _)).1)) fun i st2 h2 hi => ?_
-    refine MadeO.bind (MadeO.ofB (B.not_made (hi _ (Le.refl _)).1)) fun n st3 h3 hn => ?_
-    refine MadeO.bind (MadeO.ofB (B.sel_made (s := .int) (k := 0) (j := 0) ((hy _ (h2.trans h3)).1))) fun e st4 h4 he => ?_
-    refine MadeO.bind (MadeO.ofB (wfAtom_made (he _ (Le.refl _)).1)) fun a st6 h6 ha => ?_
+    all_goals simp [atomsT] at hg
+  | .fn _ _, _, _, _, _, g, hg | .param _, _, _, _, _, g, hg => by simp [atomsT] at hg
+  | .id, st, x, w, hx, g, hg => by
+    simp only [atomsT, Option.map_eq_some_iff] at hg
+    obtain ⟨dn, hf, rfl⟩ := hg
+    refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
+    refine Made.bind' (B.is_made (k := 0) (hy _ (Le.refl _)).1) fun i st2 h2 hi => ?_
+    refine Made.bind' (B.not_made (hi _ (Le.refl _)).1) fun n st3 h3 hn => ?_
+    refine Made.bind' (B.sel_made (s := .int) (k := 0) (j := 0) ((hy _ (h2.trans h3)).1)) fun e st4 h4 he => ?_
+    refine Made.bind' (wfAtom_made (he _ (Le.refl _)).1) fun a st6 h6 ha => ?_
     have vo := B.or_made ((hn _ (h4.trans h6)).1) (ha _ (Le.refl _)).1
-    refine MadeO.ofB (vo.mono fun X c hX hc => ⟨hc.1, fun M hs => ?_⟩)
+    refine (vo.mono fun X c hX hc => ⟨hc.1, fun M hs => ?_⟩)
     have l6 := vo.le.trans hX
     have l3 := h4.trans (h6.trans l6)
     have l2 := h3.trans l3
@@ -749,12 +762,12 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     · simp only [hm, Val.is, Val.toBool, decodeV, hf, decodeId]
       by_cases h0 : 0 ≤ m' <;> simp [h0, Val.toInt] <;> rfl
     · simp [hs', Val.is, Val.toBool, decodeV, hf, decodeId]; rfl
-  | .adt i as, st, x, w, hx => by
-    rw [atomsT]
-    refine MadeO.mk_bind fun dn hf => ?_
-    refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
-    have hm := wfAlts_made (L := L) (T := T) _ 0 (TypeDecl.altsAt T i as) y (fun a ha t ht y' w' st' _ hy' => wfT_made t hy')
-      (hy _ (Le.refl _)).1
+  | .adt i as, st, x, w, hx, g, hg => by
+    simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
+    obtain ⟨dn, hf, p, hp, rfl⟩ := hg
+    refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
+    have hm := wfAlts_made (L := L) (T := T) _ 0 (TypeDecl.altsAt T i as) hp
+      (fun a ha t ht p' hp' y' w' st' hy' => wfT_made t hy' p' hp') y (hy _ (Le.refl _)).1
     refine hm.mono fun X c hX h => ⟨h.1, fun M hs => ?_⟩
     have hyv := (hy X (hm.le.trans hX)).2 M
     rw [Sorted] at hs
@@ -764,12 +777,12 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     rw [hyv, Layout.dtOf_eq hf] at e
     rw [e hs, decodeV]
     simp only [hf, Option.isSome_map]
-  | .tuple ts, st, x, w, hx => by
-    rw [atomsT]
-    refine MadeO.mk_bind fun dn hf => ?_
-    refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
-    have hm := wfFields_made (L := L) (T := T) _ 0 ts y 0 (fun t ht y' w' st' _ hy' => wfT_made t hy')
-      (hy _ (Le.refl _)).1
+  | .tuple ts, st, x, w, hx, g, hg => by
+    simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
+    obtain ⟨dn, hf, p, hp, rfl⟩ := hg
+    refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
+    have hm := wfFields_made (L := L) (T := T) _ 0 ts hp (fun t ht p' hp' y' w' st' hy' => wfT_made t hy' p' hp')
+      y 0 (hy _ (Le.refl _)).1
     refine hm.mono fun X c hX h => ⟨h.1, fun M hs => ?_⟩
     have hyv := (hy X (hm.le.trans hX)).2 M
     rw [Sorted] at hs
@@ -779,14 +792,15 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     simp only [List.drop_zero] at e
     rw [e, hw, decodeV]
     simp [hf]; rfl
-  | .bag t, st, x, w, hx => by
-    rw [atomsT]
-    rcases hco : L.coll? (.bag t) [t] with _ | ⟨d, n, dt⟩
-    · exact MadeO.failure
-    refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
-    refine (wfSlots1_made (hy _ (Le.refl _)).1 fun hy' => wfT_made t hy').mono fun X c hX h => ⟨h.1, fun M hs => ?_⟩
-    have hyv := (hy X (Made.le (wfSlots1_made (L := L) (T := T) (n := n) (dt := dt) (hy _ (Le.refl _)).1
-      fun hy' => wfT_made t hy') |>.trans hX)).2 M
+  | .bag t, st, x, w, hx, g, hg => by
+    rw [atomsT] at hg
+    rcases hco : L.coll? (.bag t) [t] with _ | ⟨d, n, dt⟩ <;> rcases hi : atomsT L .wf T t with _ | p <;>
+      simp only [hco, hi, reduceCtorEq, Option.some.injEq] at hg
+    subst hg
+    refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
+    have hm := wfSlots1_made (L := L) (T := T) (n := n) (dt := dt) (hy _ (Le.refl _)).1 fun hy' => wfT_made t hy' p hi
+    refine hm.mono fun X c hX h => ⟨h.1, fun M hs => ?_⟩
+    have hyv := (hy X (hm.le.trans hX)).2 M
     rw [Sorted] at hs
     obtain ⟨d', n', dt', sv, hco', hsv, hQ⟩ := hs
     rw [hco] at hco'; cases hco'
@@ -795,14 +809,15 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     simp only [hco, hsv, Option.bind]
     exact (h.2 M sv (by rw [hyv, hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hn hl hQ fun _ => rfl).trans
       (mapM_isSome_iff _ _).symm
-  | .list t, st, x, w, hx => by
-    rw [atomsT]
-    rcases hco : L.coll? (.list t) [t] with _ | ⟨d, n, dt⟩
-    · exact MadeO.failure
-    refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
-    refine (wfSlots1_made (hy _ (Le.refl _)).1 fun hy' => wfT_made t hy').mono fun X c hX h => ⟨h.1, fun M hs => ?_⟩
-    have hyv := (hy X (Made.le (wfSlots1_made (L := L) (T := T) (n := n) (dt := dt) (hy _ (Le.refl _)).1
-      fun hy' => wfT_made t hy') |>.trans hX)).2 M
+  | .list t, st, x, w, hx, g, hg => by
+    rw [atomsT] at hg
+    rcases hco : L.coll? (.list t) [t] with _ | ⟨d, n, dt⟩ <;> rcases hi : atomsT L .wf T t with _ | p <;>
+      simp only [hco, hi, reduceCtorEq, Option.some.injEq] at hg
+    subst hg
+    refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
+    have hm := wfSlots1_made (L := L) (T := T) (n := n) (dt := dt) (hy _ (Le.refl _)).1 fun hy' => wfT_made t hy' p hi
+    refine hm.mono fun X c hX h => ⟨h.1, fun M hs => ?_⟩
+    have hyv := (hy X (hm.le.trans hX)).2 M
     rw [Sorted] at hs
     obtain ⟨d', n', dt', sv, hco', hsv, hQ⟩ := hs
     rw [hco] at hco'; cases hco'
@@ -811,34 +826,36 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     simp only [hco, hsv, Option.bind]
     exact (h.2 M sv (by rw [hyv, hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hn hl hQ fun _ => rfl).trans
       (mapM_isSome_iff _ _).symm
-  | .table k v, st, x, w, hx => by
-    rw [atomsT]
-    rcases hco : L.coll? (.table k v) [k, v] with _ | ⟨d, n, dt⟩
-    · exact MadeO.failure
-    simp only [AtomCheck.wf, Bool.not_true, Bool.or_false, ↓reduceIte]
-    split
-    case isFalse => exact MadeO.failure
+  | .table k v, st, x, w, hx, g, hg => by
+    rw [atomsT] at hg
+    rcases hco : L.coll? (.table k v) [k, v] with _ | ⟨d, n, dt⟩ <;> rcases hik : atomsT L .wf T k with _ | pk <;>
+      rcases hiv : atomsT L .wf T v with _ | pv <;> simp only [hco, hik, hiv, reduceCtorEq] at hg
+    simp only [AtomCheck.wf, Bool.not_true, Bool.or_false] at hg
+    split at hg
+    case isFalse => cases hg
     rename_i hk
-    refine MadeO.bind (MadeO.ofB (hx st (Le.refl _))) fun y st1 _ hy => ?_
-    refine MadeO.bind (MadeO.ofB (slotsOf_made (ss := [L.sort k, L.sort v]) (n := n) (dt := dt)
-      (hy _ (Le.refl _)).1)) fun S st2 h2 hS => ?_
+    simp only [Option.some.injEq, ↓reduceIte] at hg
+    subst hg
+    refine Made.bind' (hx st (Le.refl _)) fun y st1 _ hy => ?_
+    refine Made.bind' (slotsOf_made (ss := [L.sort k, L.sort v]) (n := n) (dt := dt)
+      (hy _ (Le.refl _)).1) fun S st2 h2 hS => ?_
     have hS2 := hS _ (Le.refl _)
-    have hmap := MadeO.mapM (st := st2) (R := fun (sl : Slot [L.sort k, L.sort v]) X c => c.Valid X ∧ ∀ M b,
+    have hmap := B.mapL_made (st0 := st2) (P := fun (sl : Slot [L.sort k, L.sort v]) X c => c.Valid X ∧ ∀ M b,
         X.den M sl.1.id = .bool b →
         (b = true → Sorted L T k (X.den M sl.2.1.id) ∧ Sorted L T v (X.den M sl.2.2.1.id)) →
         (X.Holds M c ↔ (b = true → (decodeV L k (X.den M sl.2.1.id)).isSome = true ∧
           (decodeV L v (X.den M sl.2.2.1.id)).isSome = true)))
       (f := fun sl => do
-        let ck ← atomsT L .wf T k (pure sl.2.1)
-        let cw ← atomsT L .wf T v (pure sl.2.2.1)
-        B.or (← B.not sl.1) (← B.and ck cw)) S fun sl hsl st' h' => by
+        let ck ← pk (pure sl.2.1)
+        let cw ← pv (pure sl.2.2.1)
+        B.or (← B.not sl.1) (← B.and ck cw)) (Le.refl _) S fun sl hsl st' h' => by
         have hv := hS2.1 sl hsl
-        refine MadeO.bind (wfT_made k ((buildsVal_pure hv.2.1).le h')) fun ck st3 h3 hck => ?_
-        refine MadeO.bind (wfT_made v ((buildsVal_pure hv.2.2.1).le (h'.trans h3))) fun cw st4 h4 hcw => ?_
-        refine MadeO.bind (MadeO.ofB (B.not_made (hv.1.le (h'.trans (h3.trans h4))))) fun nn st5 h5 hn => ?_
-        refine MadeO.bind (MadeO.ofB (B.and_made ((hck _ (h4.trans h5)).1) ((hcw _ h5).1))) fun a st6 h6 ha => ?_
+        refine Made.bind' (wfT_made k ((buildsVal_pure hv.2.1).le h') pk hik) fun ck st3 h3 hck => ?_
+        refine Made.bind' (wfT_made v ((buildsVal_pure hv.2.2.1).le (h'.trans h3)) pv hiv) fun cw st4 h4 hcw => ?_
+        refine Made.bind' (B.not_made (hv.1.le (h'.trans (h3.trans h4)))) fun nn st5 h5 hn => ?_
+        refine Made.bind' (B.and_made ((hck _ (h4.trans h5)).1) ((hcw _ h5).1)) fun a st6 h6 ha => ?_
         have vo := B.or_made ((hn _ h6).1) (ha _ (Le.refl _)).1
-        refine MadeO.ofB (vo.mono fun X c hX hc => ⟨hc.1, fun M b hb hC => ?_⟩)
+        refine (vo.mono fun X c hX hc => ⟨hc.1, fun M b hb hC => ?_⟩)
         have l6 := vo.le.trans hX
         have l2X : st2.Le X := h'.trans (h3.trans (h4.trans (h5.trans (h6.trans l6))))
         have e1 := den_le l2X M hv.2.1.1
@@ -853,14 +870,14 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
           simp only [forall_const]
           rw [holds_and ((ha X l6).2 M), (hck X (h4.trans (h5.trans (h6.trans l6)))).2 M (hC rfl).1,
             (hcw X (h5.trans (h6.trans l6))).2 M (hC rfl).2]
-    refine MadeO.bind hmap fun cs st3 h3 hcs => ?_
+    refine Made.bind' hmap fun cs st3 h3 hcs => ?_
     have hc3 := hcs _ (Le.refl _)
-    refine MadeO.bind (MadeO.ofB (B.allT_made (st := st3) (as := cs) fun c hc => by
+    refine Made.bind' (B.allT_made (st := st3) (as := cs) fun c hc => by
       obtain ⟨sl, -, h⟩ := forall2_mem_right hc3 c hc
-      exact h.1)) fun r st4 h4 hr => ?_
-    refine MadeO.bind (MadeO.ofB (distinctT_made S (hS2.1.le (h3.trans h4)))) fun dd st5 h5 hd => ?_
+      exact h.1) fun r st4 h4 hr => ?_
+    refine Made.bind' (distinctT_made S (hS2.1.le (h3.trans h4))) fun dd st5 h5 hd => ?_
     have va := B.and_made ((hr _ h5).1) (hd _ (Le.refl _)).1
-    refine MadeO.ofB (va.mono fun X c hX hc => ⟨hc.1, fun M hs => ?_⟩)
+    refine (va.mono fun X c hX hc => ⟨hc.1, fun M hs => ?_⟩)
     have l5 := va.le.trans hX
     have l4 := h5.trans l5
     have l3 := h4.trans l4
@@ -910,46 +927,5 @@ theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
 termination_by t => t.size T
 
 end
-
-/-- An optional builder that yields a value from every state. -/
-def OTotal {α : Type} (m : OptionT B α) : Prop := ∀ st, ((m.run st).1).isSome = true
-
-theorem OTotal.bind {α β : Type} {m : OptionT B α} {f : α → OptionT B β} (hm : OTotal m) (hf : ∀ a, OTotal (f a)) :
-    OTotal (m >>= f) := by
-  intro st
-  have h := hm st
-  generalize hr : m.run st = r at h
-  obtain ⟨o, st'⟩ := r
-  cases o with
-  | none => cases h
-  | some a =>
-    have e : (m >>= f).run st = (f a).run st' := by
-      rw [OptionT.run_bind, Option.elimM]
-      change StateT.run (m.run >>= _) st = _
-      rw [StateT.run_bind]
-      change ((fun p => StateT.run (Option.elim p.1 (pure none) fun x => (f x).run) p.2) (StateT.run m.run st)) = _
-      simp only [StateT.run] at hr ⊢
-      rw [hr]
-      rfl
-    rw [e]
-    exact hf a st'
-
-theorem OTotal.lift {α : Type} (b : B α) : OTotal (MonadLiftT.monadLift b : OptionT B α) := fun _ => rfl
-
-theorem OTotal.pure {α : Type} (a : α) : OTotal (Pure.pure a : OptionT B α) := fun _ => rfl
-
-theorem OTotal.mk_some {α : Type} {o : Option α} (h : o.isSome = true) :
-    OTotal (OptionT.mk (Pure.pure o : B (Option α))) := fun _ => h
-
-theorem OTotal.mapM {α β : Type} {f : α → OptionT B β} (hf : ∀ a, OTotal (f a)) :
-    (l : List α) → OTotal (l.mapM f)
-  | [] => by rw [List.mapM_nil]; exact OTotal.pure _
-  | a :: l => by
-    rw [List.mapM_cons]
-    exact OTotal.bind (hf a) fun _ => OTotal.bind (OTotal.mapM hf l) fun _ => OTotal.pure _
-
-/-- Closes a chain of binds of lifted builders. -/
-macro "otot" : tactic => `(tactic| repeat (first | exact OTotal.lift _ | exact OTotal.pure _ |
-  (refine OTotal.bind ?_ fun _ => ?_)))
 
 end Tazuna.Smt

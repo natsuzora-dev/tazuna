@@ -1017,10 +1017,10 @@ variable (L : Layout) {e : Ty}
 def belowT {L : Layout} (S : List (PendingSlot L T)) (n : Tm .int) : B (Tm .bool) := do
   B.allT (← S.mapM fun s => do B.or (← B.not s.flag) (← B.lt s.id n))
 
-def pendingBelowT {v : ServiceV T} (lf : LayoutFacts v) (pending : Tm (L.sort (pendingTable T))) (nextId : Tm .int) :
-    EncM (Tm .bool) := do
-  let (_, n, dt) ← (ExceptT.mk (pure (collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T])) : EncM _)
-  belowT (← pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId
+def pendingBelowT (pending : Tm (L.sort (pendingTable T))) (nextId : Tm .int) :
+    Option (B (Tm .bool)) :=
+  (L.coll? (pendingTable T) [.dsl .fresh [], pendingEntry T]).map fun (_, n, dt) => do
+    belowT (← pendingSlotsOf L T (L.dtOf (pendingTable T)) dt n pending) nextId
 
 
 /-- The condition that every occupied slot's id is below `n`. -/
@@ -1080,25 +1080,21 @@ theorem belowT_made {L : Layout} {T' : TypeTable} {w : Ty} {n : Tm .int} {st : T
 
 /-- The condition that every pending entry's id is below `nextId`. -/
 theorem pendingBelowT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {pending : Tm (L.sort (pendingTable T))}
-    {nextId : Tm .int} {st : TermTable} (hp : pending.Valid st) (hn : nextId.Valid st) :
-    MadeOk st ((pendingBelowT L lf pending nextId).run st) fun X t => t.Valid X ∧ ∀ M
+    {nextId : Tm .int} {st : TermTable} (hp : pending.Valid st) (hn : nextId.Valid st) {b : B (Tm .bool)}
+    (hb : pendingBelowT L pending nextId = some b) : Made st (b st) fun X t => t.Valid X ∧ ∀ M
       (ps0 : List (Step.Pending T v.event)) (n0 : Nat), PendingRel L lf (X.den M pending.id) ps0 →
       X.den M nextId.id = .int (n0 : Int) → (X.Holds M t ↔ ∀ p ∈ ps0, p.id < n0) := by
-  unfold pendingBelowT
-  refine MadeOk.bind (P := fun _ (a : Nat × Nat × Nat) =>
-    collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] = .ok a)
-    ⟨TermTable.Le.refl _, fun T hT a ha => ha⟩ fun a st1 h1 ha => ?_
-  obtain ⟨d, n, dt⟩ := a
-  have hc := ha _ (TermTable.Le.refl _)
-  refine MadeOk.bind (MadeOk.ofB (pendingSlotsOf_made L T (n := n) (dt := dt) (hp.le h1))) fun S st2 h2 hS => ?_
-  refine MadeOk.ofB ((belowT_made (T' := lf.table) (w := pendingEntry T) (hn.le (h1.trans h2))
-    (hS _ (TermTable.Le.refl _)).1).mono fun X t hX ht => ⟨ht.1, fun M ps0 n0 hpend hn0 => ?_⟩)
-  have hS' := hS X ((belowT_made (T' := lf.table) (w := pendingEntry T) (hn.le (h1.trans h2))
+  simp only [pendingBelowT, Option.map_eq_some_iff] at hb
+  obtain ⟨⟨d, n, dt⟩, hc, rfl⟩ := hb
+  refine Made.bind' (pendingSlotsOf_made L T (n := n) (dt := dt) hp) fun S st2 h2 hS => ?_
+  refine (belowT_made (T' := lf.table) (w := pendingEntry T) (hn.le h2)
+    (hS _ (TermTable.Le.refl _)).1).mono fun X t hX ht => ⟨ht.1, fun M ps0 n0 hpend hn0 => ?_⟩
+  have hS' := hS X ((belowT_made (T' := lf.table) (w := pendingEntry T) (hn.le h2)
     (hS _ (TermTable.Le.refl _)).1).le.trans hX)
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
-  obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll hc) hc0
-  rw [ht.2 M n0 sv0 ys0 hn0 (hS'.2 M sv0 (by rw [hv, collD_dtOf hc]) hl hw0) hh0]
+  obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det hc hc0
+  rw [ht.2 M n0 sv0 ys0 hn0 (hS'.2 M sv0 (by rw [hv, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]) hl hw0) hh0]
   simp only [← hlist.mem_iff, pendingList, List.mem_map]
   constructor
   · rintro h _ ⟨y, hy, rfl⟩
