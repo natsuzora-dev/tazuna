@@ -46,34 +46,75 @@ theorem Rels.map_sortAt : {l₁ l₂ : List Nat} → Rels t₁ t₂ l₁ l₂ �
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨h, hs⟩ => by simp [h.sortAt, Rels.map_sortAt hs]
 
-theorem Rels.drop : (n : Nat) → {l₁ l₂ : List Nat} → Rels t₁ t₂ l₁ l₂ → Rels t₁ t₂ (l₁.drop n) (l₂.drop n)
-  | 0, _, _, h => h
-  | _ + 1, [], [], _ => trivial
-  | n + 1, _ :: _, _ :: _, ⟨_, h⟩ => Rels.drop n h
-
-/-- Related ids hold nodes of one op and sort, whose children are related in order. -/
+/-- Related ids hold nodes of one shape, whose children are related in order. -/
 theorem Rel.node {i j : Nat} (h : t₁.Rel t₂ i j) : ∃ n₁ n₂, t₁.get? i = some n₁ ∧ t₂.get? j = some n₂ ∧
-    n₁.op = n₂.op ∧ n₁.sort = n₂.sort ∧ Rels t₁ t₂ n₁.kids.toList n₂.kids.toList := by
+    n₁.map (fun _ => ()) = n₂.map (fun _ => ()) ∧ Rels t₁ t₂ n₁.kids n₂.kids := by
   obtain ⟨n₁, h₁⟩ := get?_of_lt h.1
   obtain ⟨n₂, h₂⟩ := get?_of_lt h.2.1
   have e := h.2.2
   rw [unfold_get h₁, unfold_get h₂] at e
-  have hs := congrArg Sigma.fst e
-  rw [Op.build_fst (fits_unfold h₁), Op.build_fst (fits_unfold h₂)] at hs
-  have hp := congrArg (fun x : Σ s, Term s => x.2.parts) e
-  simp only [Op.parts_build (fits_unfold h₁), Op.parts_build (fits_unfold h₂), Prod.mk.injEq] at hp
-  refine ⟨n₁, n₂, h₁, h₂, hp.1, hs, rels_of_map _ _ (fun a ha => ?_) (fun b hb => ?_) hp.2⟩
-  · have := (t₁.wf.fits i n₁ h₁).below a (Array.mem_toList_iff.1 ha); have := h.1; omega
-  · have := (t₂.wf.fits j n₂ h₂).below b (Array.mem_toList_iff.1 hb); have := h.2.1; omega
+  have hp := congrArg (fun x : Σ s, Term s => x.2.node) e
+  simp only [NodeF.node_tree] at hp
+  refine ⟨n₁, n₂, h₁, h₂, by simpa [Function.comp_def] using congrArg (NodeF.map fun _ => ()) hp,
+    rels_of_map _ _ (fun a ha => ?_) (fun b hb => ?_) (by simpa using congrArg NodeF.kids hp)⟩
+  · have := below h₁ ha; have := h.1; omega
+  · have := below h₂ hb; have := h.2.1; omega
 
-theorem foldl_rels {β γ : Type} (S : β → γ → Prop) (f : β → Nat → β) (g : γ → Nat → γ) :
-    (l₁ l₂ : List Nat) → Rels t₁ t₂ l₁ l₂ → (b : β) → (c : γ) → S b c →
-      (∀ x y b c, x ∈ l₁ → t₁.Rel t₂ x y → S b c → S (f b x) (g c y)) → S (l₁.foldl f b) (l₂.foldl g c)
+/-- Related ids hold nodes of one shape, whose children are related in order. -/
+theorem Rel.shape {i j : Nat} (h : t₁.Rel t₂ i j) :
+    (t₁.node i h.1).map (fun _ => ()) = (t₂.node j h.2.1).map (fun _ => ()) ∧
+      Rels t₁ t₂ (t₁.node i h.1).kids (t₂.node j h.2.1).kids := by
+  obtain ⟨n₁, n₂, h₁, h₂, hsh, hk⟩ := h.node
+  rw [node_eq h₁ h.1, node_eq h₂ h.2.1]
+  exact ⟨hsh, hk⟩
+
+variable {κ₁ κ₂ : Type}
+
+theorem shape_sort {n₁ : NodeF κ₁} {n₂ : NodeF κ₂} (hs : n₁.map (fun _ => ()) = n₂.map (fun _ => ())) :
+    n₁.sort = n₂.sort := by
+  simpa using congrArg NodeF.sort hs
+
+theorem shape_leafTerm {n₁ : NodeF κ₁} {n₂ : NodeF κ₂} (hs : n₁.map (fun _ => ()) = n₂.map (fun _ => ())) :
+    n₁.leafTerm = n₂.leafTerm := by
+  simpa using congrArg NodeF.leafTerm hs
+
+theorem shape_setKids {κ : Type} {n₁ : NodeF κ₁} {n₂ : NodeF κ₂} (hs : n₁.map (fun _ => ()) = n₂.map (fun _ => ()))
+    (ks : List κ) (h₁ : ks.length = n₁.kids.length) (h₂ : ks.length = n₂.kids.length) :
+    n₁.setKids ks h₁ = n₂.setKids ks h₂ := by
+  rw [← NodeF.setKids_map (fun _ => ()) n₁ ks (by simpa using h₁),
+    ← NodeF.setKids_map (fun _ => ()) n₂ ks (by simpa using h₂)]
+  exact NodeF.setKids_congr hs rfl _ _
+
+/-- Nodes of one shape are both calls, at one sort and with as many arguments, or both not. -/
+theorem shape_call? {n₁ : NodeF κ₁} {n₂ : NodeF κ₂} (hs : n₁.map (fun _ => ()) = n₂.map (fun _ => ())) :
+    (n₁.call?.map fun p => (p.1, p.2.2.size)) = n₂.call?.map fun p => (p.1, p.2.2.size) := by
+  have := congrArg NodeF.call? hs
+  simp only [NodeF.call?_map] at this
+  cases h₁ : n₁.call? <;> cases h₂ : n₂.call? <;> simp_all
+  rename_i a b
+  have := congrArg Array.size this.2
+  simpa using this
+
+theorem regionKids_rels {n₁ : NodeF κ₁} {n₂ : NodeF κ₂} (f₁ : κ₁ → Nat) (f₂ : κ₂ → Nat)
+    (hs : n₁.map (fun _ => ()) = n₂.map (fun _ => ())) (hk : Rels t₁ t₂ (n₁.kids.map f₁) (n₂.kids.map f₂)) :
+    Rels t₁ t₂ ((regionKids n₁).map f₁) ((regionKids n₂).map f₂) := by
+  have hc := shape_call? hs
+  unfold regionKids
+  split <;> split
+  · rename_i _ _ _ _ hc₁ _ _ _ _ hc₂
+    rw [NodeF.call?_some hc₁, NodeF.call?_some hc₂] at hk
+    exact hk.2
+  · rename_i _ _ _ _ hc₁ _ hc₂; rw [hc₁, hc₂] at hc; simp at hc
+  · rename_i _ hc₁ _ _ _ _ hc₂; rw [hc₁, hc₂] at hc; simp at hc
+  · exact hk
+
+theorem foldl_rels {β γ : Type} (S : β → γ → Prop) (p₁ : κ₁ → Nat) (p₂ : κ₂ → Nat) (f : β → κ₁ → β)
+    (g : γ → κ₂ → γ) : (l₁ : List κ₁) → (l₂ : List κ₂) → Rels t₁ t₂ (l₁.map p₁) (l₂.map p₂) → (b : β) → (c : γ) →
+      S b c → (∀ x y b c, t₁.Rel t₂ (p₁ x) (p₂ y) → S b c → S (f b x) (g c y)) → S (l₁.foldl f b) (l₂.foldl g c)
   | [], [], _, _, _, h, _ => h
   | x :: l₁, y :: l₂, ⟨hr, hs⟩, b, c, h, hstep => by
     simp only [List.foldl_cons]
-    exact foldl_rels S f g l₁ l₂ hs _ _ (hstep x y b c (by simp) hr h)
-      fun x' y' b' c' hx => hstep x' y' b' c' (by simp [hx])
+    exact foldl_rels S p₁ p₂ f g l₁ l₂ hs _ _ (hstep x y b c hr h) hstep
 
 /-- Two maps keyed by ids that give one value at related ids, each key related to an id of the other table. -/
 structure MapRel {α : Type} (t₁ t₂ : TermTable) (m₁ m₂ : Std.HashMap Nat α) : Prop where
@@ -121,28 +162,15 @@ theorem MapRel.mono {α : Type} {t₁' : TermTable} {m₁ m₂ : Std.HashMap Nat
   left i v hv := let ⟨j, hr⟩ := h.left i v hv; ⟨j, hr.mono hle⟩
   right j v hv := let ⟨i, hr⟩ := h.right j v hv; ⟨i, hr.mono hle⟩
 
-theorem uses_some {t : TermTable} {names : Std.HashMap Nat Nat} {i : Nat} {u : Std.HashMap Nat Nat} {n : Node}
-    (h : t.get? i = some n) : t.uses names i u =
-      if n.op.leafTerm.isSome || names.contains i then u else
-      match u[i]? with
-      | some c => u.insert i (c + 1)
-      | none => (regionKids n).foldl (fun u j => t.uses names j u) (u.insert i 1) := by
-  rw [uses.eq_1]
-  split
-  · simp_all
-  · rename_i n' h'
-    rw [h] at h'; cases h'
-    rw [List.foldl_subtype (g := fun u j => t.uses names j u) (fun _ _ _ => rfl), List.unattach_attach]
-    rfl
-
 theorem uses_rel {names₁ names₂ : Std.HashMap Nat Nat} (hn : MapRel t₁ t₂ names₁ names₂) (i : Nat) :
-    ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat), t₁.Rel t₂ i j → MapRel t₁ t₂ u₁ u₂ →
-      MapRel t₁ t₂ (t₁.uses names₁ i u₁) (t₂.uses names₂ j u₂) := by
+    ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat) (hr : t₁.Rel t₂ i j), MapRel t₁ t₂ u₁ u₂ →
+      MapRel t₁ t₂ (t₁.uses names₁ i hr.1 u₁) (t₂.uses names₂ j hr.2.1 u₂) := by
   induction i using Nat.strongRecOn with
   | _ i ih =>
   intro j u₁ u₂ hr hu
-  obtain ⟨n₁, n₂, h₁, h₂, hop, -, hk⟩ := hr.node
-  rw [uses_some h₁, uses_some h₂, hop]
+  obtain ⟨hsh, hk⟩ := hr.shape
+  rw [uses.eq_1 t₁ names₁ i, uses.eq_1 t₂ names₂ j]
+  rw [shape_leafTerm hsh]
   have hc : names₁.contains i = names₂.contains j := by
     rw [Std.HashMap.contains_eq_isSome_getElem?, Std.HashMap.contains_eq_isSome_getElem?, hn.get i j hr]
   rw [hc, hu.get i j hr]
@@ -150,12 +178,9 @@ theorem uses_rel {names₁ names₂ : Std.HashMap Nat Nat} (hn : MapRel t₁ t�
   · exact hu
   · split
     · exact hu.insert hr _
-    · have hk' : Rels t₁ t₂ (regionKids n₁) (regionKids n₂) := by
-        unfold regionKids; rw [hop]; split
-        · exact hk.drop 1
-        · exact hk
-      exact foldl_rels (fun a b => MapRel t₁ t₂ a b) _ _ _ _ hk' _ _ (hu.insert hr 1) fun x y b c hx hxy hbc =>
-        ih x ((t₁.wf.fits i n₁ h₁).below x (Array.mem_toList_iff.1 (mem_regionKids hx))) y b c hxy hbc
+    · exact foldl_rels (fun a b => MapRel t₁ t₂ a b) Subtype.val Subtype.val _ _ _ _
+        (by simpa using regionKids_rels (fun x => x) (fun x => x) hsh (by simpa using hk)) _ _ (hu.insert hr 1)
+        fun x y b c hxy hbc => ih x.1 x.2 y.1 b c hxy hbc
 
 /-- Two scopes that give related ids the same name and hold the same definitions. -/
 structure ScopeRel (t₁ t₂ : TermTable) (sc₁ sc₂ : Scope) : Prop where
@@ -220,45 +245,20 @@ theorem FunsRel.mono {t₁' : TermTable} {fs₁ fs₂ : Funs} (h : FunsRel t₁ 
   right key v hv := let ⟨i, hr⟩ := h.right key v hv; ⟨i, hr.mono hle⟩
   texts := h.texts
 
-theorem emit_some {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs}
-    {n : Node} (h : t.get? i = some n) (hl : n.op.leafTerm = none) (hn : sc.names[i]? = none) :
-    t.emit u loc i sc fs = nameIf u loc i n.sort (t.emitRest u loc n.op n.kids.toList sc fs) := by
-  rw [emit]
-  split
-  · rename_i hn'; rw [h] at hn'; cases hn'
-  rename_i n' h'
-  rw [h] at h'; cases h'
-  split
-  · rename_i x hx; rw [hl] at hx; cases hx
-  split
-  · rename_i k hk; rw [hn] at hk; cases hk
-  rfl
+theorem emit_some {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size} {sc : Scope}
+    {fs : Funs} (hl : (t.node i hi).leafTerm = none) (hn : sc.names[i]? = none) :
+    t.emit u loc i hi sc fs =
+      nameIf u loc i (t.node i hi).sort (t.emitRest u loc i hi (t.node i hi) (fun _ => t.node_below hi) sc fs) := by
+  rw [emit]; simp only [hl, hn]
 
-theorem emit_leaf {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs}
-    {n : Node} {x : STerm} (h : t.get? i = some n) (hl : n.op.leafTerm = some x) :
-    t.emit u loc i sc fs = (x, sc, fs) := by
-  rw [emit]
-  split
-  · rename_i hn'; rw [h] at hn'; cases hn'
-  rename_i n' h'
-  rw [h] at h'; cases h'
-  split
-  · rename_i x' hx; rw [hl] at hx; cases hx; rfl
-  · rename_i hx; rw [hl] at hx; cases hx
+theorem emit_leaf {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size} {sc : Scope}
+    {fs : Funs} {x : STerm} (hl : (t.node i hi).leafTerm = some x) : t.emit u loc i hi sc fs = (x, sc, fs) := by
+  rw [emit]; simp only [hl]
 
-theorem emit_named {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs}
-    {n : Node} {k : Nat} (h : t.get? i = some n) (hl : n.op.leafTerm = none) (hn : sc.names[i]? = some k) :
-    t.emit u loc i sc fs = (refTerm loc k, sc, fs) := by
-  rw [emit]
-  split
-  · rename_i hn'; rw [h] at hn'; cases hn'
-  rename_i n' h'
-  rw [h] at h'; cases h'
-  split
-  · rename_i x hx; rw [hl] at hx; cases hx
-  split
-  · rename_i k' hk; rw [hn] at hk; cases hk; rfl
-  · rename_i hk; rw [hn] at hk; cases hk
+theorem emit_named {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size} {sc : Scope}
+    {fs : Funs} {k : Nat} (hl : (t.node i hi).leafTerm = none) (hn : sc.names[i]? = some k) :
+    t.emit u loc i hi sc fs = (refTerm loc k, sc, fs) := by
+  rw [emit]; simp only [hl, hn]
 
 /-- Two results of the printer with one text and related names and functions. -/
 def EmitRel (t₁ t₂ : TermTable) (r₁ r₂ : STerm × Scope × Funs) : Prop :=
@@ -284,101 +284,131 @@ theorem EmitRel.name {r₁ r₂ : STerm × Scope × Funs} (h : EmitRel t₁ t₂
     · exact ⟨rfl, hs, hf⟩
   · exact ⟨rfl, hs, hf⟩
 
-theorem emit_rel (i : Nat) : ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat) (loc : Bool) (sc₁ sc₂ : Scope) (fs₁ fs₂ : Funs),
-    t₁.Rel t₂ i j → MapRel t₁ t₂ u₁ u₂ → ScopeRel t₁ t₂ sc₁ sc₂ → FunsRel t₁ t₂ fs₁ fs₂ →
-      EmitRel t₁ t₂ (t₁.emit u₁ loc i sc₁ fs₁) (t₂.emit u₂ loc j sc₂ fs₂) := by
+theorem emit_rel (i : Nat) : ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat) (loc : Bool) (sc₁ sc₂ : Scope) (fs₁ fs₂ : Funs)
+    (hr : t₁.Rel t₂ i j), MapRel t₁ t₂ u₁ u₂ → ScopeRel t₁ t₂ sc₁ sc₂ → FunsRel t₁ t₂ fs₁ fs₂ →
+      EmitRel t₁ t₂ (t₁.emit u₁ loc i hr.1 sc₁ fs₁) (t₂.emit u₂ loc j hr.2.1 sc₂ fs₂) := by
   induction i using Nat.strongRecOn with
   | _ i ih =>
   intro j u₁ u₂ loc sc₁ sc₂ fs₁ fs₂ hr hu hs hf
-  obtain ⟨n₁, n₂, h₁, h₂, hop, hsort, hk⟩ := hr.node
-  have below : ∀ j ∈ n₁.kids.toList, j < i := fun j hj => (t₁.wf.fits i n₁ h₁).below j (Array.mem_toList_iff.1 hj)
-  cases hl₁ : n₁.op.leafTerm with
+  obtain ⟨hsh, hk⟩ := hr.shape
+  cases hl₁ : (t₁.node i hr.1).leafTerm with
   | some x =>
-    rw [emit_leaf h₁ hl₁, emit_leaf h₂ (hop ▸ hl₁)]
+    rw [emit_leaf hl₁, emit_leaf (shape_leafTerm hsh ▸ hl₁)]
     exact ⟨rfl, hs, hf⟩
   | none =>
-  have hl₂ : n₂.op.leafTerm = none := hop ▸ hl₁
+  have hl₂ : (t₂.node j hr.2.1).leafTerm = none := shape_leafTerm hsh ▸ hl₁
   have hnm := hs.names.get i j hr
   cases hk₁ : sc₁.names[i]? with
   | some k =>
-    rw [emit_named h₁ hl₁ hk₁, emit_named h₂ hl₂ (hnm ▸ hk₁)]
+    rw [emit_named hl₁ hk₁, emit_named hl₂ (hnm ▸ hk₁)]
     exact ⟨rfl, hs, hf⟩
   | none =>
-  rw [emit_some h₁ hl₁ hk₁, emit_some h₂ hl₂ (hnm ▸ hk₁), hsort]
-  refine EmitRel.name ?_ hr (hu.get i j hr) loc n₂.sort
-  have kids : ∀ (ks₁ ks₂ : List Nat), (∀ j ∈ ks₁, j < i) → Rels t₁ t₂ ks₁ ks₂ →
+  rw [emit_some hl₁ hk₁, emit_some hl₂ (hnm ▸ hk₁), shape_sort hsh]
+  refine EmitRel.name ?_ hr (hu.get i j hr) loc (t₂.node j hr.2.1).sort
+  have kids : ∀ (ks₁ : List {x // x < i}) (ks₂ : List {y // y < j}), Rels t₁ t₂ (ks₁.map Subtype.val) (ks₂.map Subtype.val) →
       ∀ (sc₁ sc₂ : Scope) (fs₁ fs₂ : Funs), ScopeRel t₁ t₂ sc₁ sc₂ → FunsRel t₁ t₂ fs₁ fs₂ →
-      KidsRel t₁ t₂ (t₁.emitKids u₁ loc ks₁ sc₁ fs₁) (t₂.emitKids u₂ loc ks₂ sc₂ fs₂) := by
-    intro ks₁ ks₂ hks hrs sc₁ sc₂ fs₁ fs₂ hs hf
-    rw [emitKids, emitKids]
-    refine foldl_rels (KidsRel t₁ t₂) _ _ ks₁ ks₂ hrs _ _ ⟨rfl, hs, hf⟩ fun x y a₁ a₂ hx hxy ha => ?_
-    obtain ⟨ts₁, sc₁', fs₁'⟩ := a₁
-    obtain ⟨ts₂, sc₂', fs₂'⟩ := a₂
+      KidsRel t₁ t₂ (t₁.emitKids u₁ loc i hr.1 ks₁ sc₁ fs₁).1 (t₂.emitKids u₂ loc j hr.2.1 ks₂ sc₂ fs₂).1 := by
+    intro ks₁
+    induction ks₁ with
+    | nil =>
+      intro ks₂ hrs sc₁ sc₂ fs₁ fs₂ hs hf
+      match ks₂, hrs with
+      | [], _ => rw [emitKids, emitKids]; exact ⟨rfl, hs, hf⟩
+    | cons x ks₁ ihk =>
+      intro ks₂ hrs sc₁ sc₂ fs₁ fs₂ hs hf
+      match ks₂, hrs with
+      | y :: ks₂, ⟨hxy, hrs⟩ =>
+      rw [emitKids, emitKids]
+      have he : EmitRel t₁ t₂ (t₁.emit u₁ loc x.1 (Nat.lt_trans x.2 hr.1) sc₁ fs₁)
+          (t₂.emit u₂ loc y.1 (Nat.lt_trans y.2 hr.2.1) sc₂ fs₂) :=
+        ih x.1 x.2 y.1 u₁ u₂ loc sc₁ sc₂ fs₁ fs₂ hxy hu hs hf
+      generalize t₁.emit u₁ loc x.1 (Nat.lt_trans x.2 hr.1) sc₁ fs₁ = r₁ at he ⊢
+      generalize t₂.emit u₂ loc y.1 (Nat.lt_trans y.2 hr.2.1) sc₂ fs₂ = r₂ at he ⊢
+      obtain ⟨e₁, s₁, g₁⟩ := r₁
+      obtain ⟨e₂, s₂, g₂⟩ := r₂
+      obtain ⟨he, hes, hef⟩ := he
+      simp only at he hes hef
+      subst he
+      have hk' := ihk ks₂ hrs s₁ s₂ g₁ g₂ hes hef
+      dsimp only
+      generalize t₁.emitKids u₁ loc i hr.1 ks₁ s₁ g₁ = a₁ at hk' ⊢
+      generalize t₂.emitKids u₂ loc j hr.2.1 ks₂ s₂ g₂ = a₂ at hk' ⊢
+      obtain ⟨⟨ts₁, sc₁', fs₁'⟩, _⟩ := a₁
+      obtain ⟨⟨ts₂, sc₂', fs₂'⟩, _⟩ := a₂
+      obtain ⟨hts, hs', hf'⟩ := hk'
+      simp only at hts hs' hf'
+      subst hts
+      exact ⟨rfl, hs', hf'⟩
+  have hc := shape_call? hsh
+  cases hc₁ : (t₁.node i hr.1).call? with
+  | some p₁ =>
+    obtain ⟨s₁, b₁, as₁⟩ := p₁
+    cases hc₂ : (t₂.node j hr.2.1).call? with
+    | none => rw [hc₁, hc₂] at hc; simp at hc
+    | some p₂ =>
+    obtain ⟨s₂, b₂, as₂⟩ := p₂
+    rw [emitRest_call hc₁, emitRest_call hc₂]
+    have hb₁ : b₁ < i := t₁.node_below hr.1 (NodeF.call?_body hc₁)
+    have hb₂ : b₂ < j := t₂.node_below hr.2.1 (NodeF.call?_body hc₂)
+    rw [NodeF.call?_some hc₁, NodeF.call?_some hc₂] at hk
+    simp only [NodeF.kids] at hk
+    obtain ⟨hb, has⟩ := hk
+    have ha := kids (as₁.toList.attachWith _ fun _ h => t₁.node_below hr.1 (NodeF.call?_arg hc₁ h))
+      (as₂.toList.attachWith _ fun _ h => t₂.node_below hr.2.1 (NodeF.call?_arg hc₂ h))
+      (by simpa using has) sc₁ sc₂ fs₁ fs₂ hs hf
+    generalize t₁.emitKids u₁ loc i hr.1 (as₁.toList.attachWith _ fun _ h => t₁.node_below hr.1 (NodeF.call?_arg hc₁ h))
+      sc₁ fs₁ = a₁ at ha ⊢
+    generalize t₂.emitKids u₂ loc j hr.2.1
+      (as₂.toList.attachWith _ fun _ h => t₂.node_below hr.2.1 (NodeF.call?_arg hc₂ h)) sc₂ fs₂ = a₂ at ha ⊢
+    obtain ⟨⟨ts₁, sc₁', fs₁'⟩, _⟩ := a₁
+    obtain ⟨⟨ts₂, sc₂', fs₂'⟩, _⟩ := a₂
     obtain ⟨hts, hs', hf'⟩ := ha
     simp only at hts hs' hf'
     subst hts
-    have he := ih x (hks x hx) y u₁ u₂ loc sc₁' sc₂' fs₁' fs₂' hxy hu hs' hf'
     simp only
-    generalize t₁.emit u₁ loc x sc₁' fs₁' = r₁ at he ⊢
-    generalize t₂.emit u₂ loc y sc₂' fs₂' = r₂ at he ⊢
-    obtain ⟨e₁, s₁, g₁⟩ := r₁
-    obtain ⟨e₂, s₂, g₂⟩ := r₂
-    obtain ⟨he, hes, hef⟩ := he
-    simp only at he hes hef
-    subst he
-    exact ⟨rfl, hes, hef⟩
-  rw [← hop]
-  generalize hK₁ : n₁.kids.toList = K₁ at hk below
-  generalize hK₂ : n₂.kids.toList = K₂ at hk
-  match K₁, K₂, hk with
-  | [], [], _ =>
-    simp only [emitRest, emitKids, List.foldl_nil]
-    exact ⟨rfl, hs, hf⟩
-  | b₁ :: as₁, b₂ :: as₂, ⟨hb, has⟩ =>
-    have hks : ∀ j ∈ as₁, j < i := fun j hj => below j (List.mem_cons_of_mem _ hj)
-    have ha := kids as₁ as₂ hks has sc₁ sc₂ fs₁ fs₂ hs hf
-    by_cases hc : n₁.op = .call
-    · rw [hc, emitRest, emitRest]
-      simp only
-      generalize emitKids t₁ u₁ loc as₁ sc₁ fs₁ = a₁ at ha ⊢
-      generalize emitKids t₂ u₂ loc as₂ sc₂ fs₂ = a₂ at ha ⊢
-      obtain ⟨ts₁, sc₁', fs₁'⟩ := a₁
-      obtain ⟨ts₂, sc₂', fs₂'⟩ := a₂
-      obtain ⟨hts, hs', hf'⟩ := ha
-      simp only at hts hs' hf'
-      subst hts
-      simp only
-      rw [show as₁.map t₁.sortAt = as₂.map t₂.sortAt from has.map_sortAt, hf'.get b₁ b₂ _ hb]
-      split
-      · exact ⟨rfl, hs', hf'⟩
-      · have hbi : b₁ < i := below b₁ List.mem_cons_self
-        have he := ih b₁ hbi b₂ (t₁.uses {} b₁ {}) (t₂.uses {} b₂ {}) true {} {} fs₁' fs₂' hb
-          (uses_rel MapRel.empty b₁ b₂ {} {} hb MapRel.empty) ScopeRel.empty hf'
-        generalize t₁.emit (t₁.uses {} b₁ {}) true b₁ {} fs₁' = r₁ at he ⊢
-        generalize t₂.emit (t₂.uses {} b₂ {}) true b₂ {} fs₂' = r₂ at he ⊢
-        obtain ⟨e₁, l₁, g₁⟩ := r₁
-        obtain ⟨e₂, l₂, g₂⟩ := r₂
-        obtain ⟨he, hl, hg⟩ := he
-        simp only at he hl hg
-        subst he
-        refine ⟨by simp [hg.texts], hs', ?_⟩
-        rw [hb.sortAt, hl.defs]
-        exact hg.add hb _ _
-    · have tail : ∀ op : Op, EmitRel t₁ t₂
-          (match emitKids t₁ u₁ loc (b₁ :: as₁) sc₁ fs₁ with | (ts, sc, fs) => (op.sterm ts.reverse, sc, fs))
-          (match emitKids t₂ u₂ loc (b₂ :: as₂) sc₂ fs₂ with | (ts, sc, fs) => (op.sterm ts.reverse, sc, fs)) := by
-        intro op
-        have ha' := kids (b₁ :: as₁) (b₂ :: as₂) below ⟨hb, has⟩ sc₁ sc₂ fs₁ fs₂ hs hf
-        generalize emitKids t₁ u₁ loc (b₁ :: as₁) sc₁ fs₁ = a₁ at ha' ⊢
-        generalize emitKids t₂ u₂ loc (b₂ :: as₂) sc₂ fs₂ = a₂ at ha' ⊢
-        obtain ⟨ts₁, sc₁', fs₁'⟩ := a₁
-        obtain ⟨ts₂, sc₂', fs₂'⟩ := a₂
-        obtain ⟨hts, hs', hf'⟩ := ha'
-        simp only at hts hs' hf'
-        subst hts
-        exact ⟨rfl, hs', hf'⟩
-      generalize n₁.op = op at hc ⊢
-      cases op <;> first | exact absurd rfl hc | (rw [emitRest, emitRest] <;> first | exact tail _ | (intro _ _ _ h; cases h))
+    have hss : as₁.toList.map t₁.sortAt = as₂.toList.map t₂.sortAt := by
+      have := has.map_sortAt
+      simpa [List.map_map, Function.comp_def] using this
+    rw [hss, hf'.get b₁ b₂ _ hb]
+    split
+    · exact ⟨rfl, hs', hf'⟩
+    · have he : EmitRel t₁ t₂
+          (t₁.emit (t₁.uses {} b₁ (Nat.lt_trans hb₁ hr.1) {}) true b₁ (Nat.lt_trans hb₁ hr.1) {} fs₁')
+          (t₂.emit (t₂.uses {} b₂ (Nat.lt_trans hb₂ hr.2.1) {}) true b₂ (Nat.lt_trans hb₂ hr.2.1) {} fs₂') :=
+        ih b₁ hb₁ b₂ _ _ true {} {} fs₁' fs₂' hb (uses_rel MapRel.empty b₁ b₂ {} {} hb MapRel.empty)
+          ScopeRel.empty hf'
+      generalize t₁.emit (t₁.uses {} b₁ (Nat.lt_trans hb₁ hr.1) {}) true b₁ (Nat.lt_trans hb₁ hr.1) {} fs₁' = r₁
+        at he ⊢
+      generalize t₂.emit (t₂.uses {} b₂ (Nat.lt_trans hb₂ hr.2.1) {}) true b₂ (Nat.lt_trans hb₂ hr.2.1) {} fs₂'
+        = r₂ at he ⊢
+      obtain ⟨e₁, l₁, g₁⟩ := r₁
+      obtain ⟨e₂, l₂, g₂⟩ := r₂
+      obtain ⟨he, hl, hg⟩ := he
+      simp only at he hl hg
+      subst he
+      refine ⟨by simp [hg.texts], hs', ?_⟩
+      rw [hb.sortAt, hl.defs]
+      exact hg.add hb _ _
+  | none =>
+    cases hc₂ : (t₂.node j hr.2.1).call? with
+    | some _ => rw [hc₁, hc₂] at hc; simp at hc
+    | none =>
+    rw [emitRest_none hc₁, emitRest_none hc₂]
+    have ha := kids ((t₁.node i hr.1).kids.attachWith _ fun _ => t₁.node_below hr.1)
+      ((t₂.node j hr.2.1).kids.attachWith _ fun _ => t₂.node_below hr.2.1) (by simpa using hk) sc₁ sc₂ fs₁ fs₂ hs hf
+    generalize t₁.emitKids u₁ loc i hr.1 ((t₁.node i hr.1).kids.attachWith _ fun _ => t₁.node_below hr.1) sc₁ fs₁ = a₁
+      at ha ⊢
+    generalize t₂.emitKids u₂ loc j hr.2.1 ((t₂.node j hr.2.1).kids.attachWith _ fun _ => t₂.node_below hr.2.1) sc₂
+      fs₂ = a₂ at ha ⊢
+    obtain ⟨⟨ts₁, sc₁', fs₁'⟩, hl₁⟩ := a₁
+    obtain ⟨⟨ts₂, sc₂', fs₂'⟩, hl₂⟩ := a₂
+    obtain ⟨hts, hs', hf'⟩ := ha
+    simp only at hts hs' hf' hl₁ hl₂ ⊢
+    subst hts
+    refine ⟨?_, hs', hf'⟩
+    simp only
+    congr 1
+    exact shape_setKids hsh ts₁ (by simpa using hl₁) (by simpa using hl₂)
 
 end TermTable
 

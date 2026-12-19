@@ -20,17 +20,18 @@ theorem ScriptPrefix.extend_append (p : ScriptPrefix) (as bs : List (Tm .bool)) 
 
 /-- A script that holds a tree script means its assertions. -/
 theorem Script.HasTrees.meaning {S : Script} {t : TreeScript} (h : S.HasTrees t) : S.meaning = t.asserts := by
-  have e := congrArg (List.map fun x : Σ s, Term s => Op.asSort .bool x) h.asserts
-  simp only [List.map_map, Function.comp_def, Op.asSort_self, List.map_id'] at e
+  have e := congrArg (List.map fun x : Σ s, Term s => Term.asSort .bool x) h.asserts
+  simp only [List.map_map, Function.comp_def, Term.asSort_self, List.map_id'] at e
   exact e
 
 /-- The trees the script asserts. -/
 noncomputable def Script.trees (s : Script) : List (Σ s, Term s) := s.asserts.map (s.tab.unfold ·.id)
 
-theorem Printed.addRoot_fields {t : TermTable} (p : Printed t) (i : Nat) :
-    ((p.addRoot i).1, (p.addRoot i).2.scope, (p.addRoot i).2.funs) = t.emit (t.uses p.scope.names i {}) false i p.scope p.funs := by
+theorem Printed.addRoot_fields {t : TermTable} (p : Printed t) {i : Nat} (hi : i < t.size) :
+    ((p.addRoot i).1, (p.addRoot i).2.scope, (p.addRoot i).2.funs) =
+      t.emit (t.uses p.scope.names i hi {}) false i hi p.scope p.funs := by
   obtain ⟨sc, fs, ok⟩ := p
-  simp only [Printed.addRoot]
+  simp only [Printed.addRoot, hi, ↓reduceDIte]
 
 /-- Two prefixes whose texts so far are one and whose printers relate their tables' ids that hold the same trees. -/
 structure PrefixRel (p₁ p₂ : ScriptPrefix) : Prop where
@@ -50,7 +51,7 @@ theorem PrefixRel.add {p₁ p₂ : ScriptPrefix} (h : PrefixRel p₁ p₂) {g₁
   subst hn hp hdg
   have he := TermTable.emit_rel g₁.id g₂.id _ _ false _ _ _ _ hg
     (TermTable.uses_rel hs.names g₁.id g₂.id {} {} hg TermTable.MapRel.empty) hs hf
-  rw [← printed₁.addRoot_fields, ← printed₂.addRoot_fields] at he
+  rw [← printed₁.addRoot_fields hg.1, ← printed₂.addRoot_fields hg.2.1] at he
   obtain ⟨he, hs', hf'⟩ := he
   simp only at he hs' hf'
   simp only [ScriptPrefix.add]

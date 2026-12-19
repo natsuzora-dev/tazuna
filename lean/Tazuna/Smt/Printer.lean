@@ -58,41 +58,51 @@ theorem _root_.Tazuna.Smt.IntArgs.denotes_fields (M : SolverModel) (f : Nat → 
   | .cons t ts => by simp only [IntArgs.denotes, Term.denote_fields M f g l t, IntArgs.denotes_fields M f g l ts]
 end
 
-namespace Op
+namespace NodeF
 
 /-- The term of a leaf: a node no definition names. -/
-def leafTerm : Op → Option STerm
-  | .var n => some (.var n)
-  | .int n => some (.int n)
-  | .str x => some (.str x)
-  | .bool b => some (.bool b)
-  | .param i => some (.param i)
+def leafTerm {κ : Type} : NodeF κ → Option STerm
+  | var _ n => some (.var n)
+  | param _ i => some (.param i)
+  | lit (.int n) => some (.int n)
+  | lit (.str x) => some (.str x)
+  | lit (.bool b) => some (.bool b)
   | _ => none
 
-/-- The term of a node that is no leaf and no call, from its children's terms. -/
-def sterm : Op → List STerm → STerm
-  | .not, [a] => .not a
-  | .and, [a, b] => .and a b
-  | .or, [a, b] => .or a b
-  | .ite, [c, a, b] => .ite c a b
-  | .eq, [a, b] => .eq a b
-  | .lt, [a, b] => .lt a b
-  | .le, [a, b] => .le a b
-  | .add, [a, b] => .add a b
-  | .sub, [a, b] => .sub a b
-  | .mul, [a, b] => .mul a b
-  | .div, [a, b] => .div a b
-  | .mod, [a, b] => .mod a b
-  | .len, [a] => .len a
-  | .cat, [a, b] => .cat a b
-  | .slt, [a, b] => .slt a b
-  | .ctor d k, as => .ctor d k as
-  | .is d k, [a] => .is d k a
-  | .sel d k j, [a] => .sel d k j a
-  | .app f, as => .app f as
-  | _, _ => .bool false
+/-- The term of a node that is no call, from its children's terms. -/
+def sterm : (n : NodeF STerm) → n.call? = none → STerm
+  | var _ n, _ => .var n
+  | param _ i, _ => .param i
+  | lit (.int n), _ => .int n
+  | lit (.str x), _ => .str x
+  | lit (.bool b), _ => .bool b
+  | not a, _ => .not a
+  | and a b, _ => .and a b
+  | or a b, _ => .or a b
+  | ite _ c a b, _ => .ite c a b
+  | eq _ a b, _ => .eq a b
+  | lt a b, _ => .lt a b
+  | le a b, _ => .le a b
+  | add a b, _ => .add a b
+  | sub a b, _ => .sub a b
+  | mul a b, _ => .mul a b
+  | div a b, _ => .div a b
+  | mod a b, _ => .mod a b
+  | len a, _ => .len a
+  | cat a b, _ => .cat a b
+  | slt a b, _ => .slt a b
+  | ctor d k as, _ => .ctor d k as.toList
+  | is d k a, _ => .is d k a
+  | sel _ d k j a, _ => .sel d k j a
+  | app f as, _ => .app f.num as.toList
+  | call .., h => absurd h (by simp [call?])
 
-end Op
+@[simp] theorem leafTerm_map {κ κ' : Type} (f : κ → κ') (n : NodeF κ) : (n.map f).leafTerm = n.leafTerm := by
+  cases n
+  case lit l => cases l <;> rfl
+  all_goals rfl
+
+end NodeF
 
 /-- The names one scope gives, the script's (`s<k>`) or a function's (`let`): node `i` is name `names[i]`, and name
 `k` is node `ids[k]`, with its sort and its text. -/
@@ -124,30 +134,30 @@ def Funs.add : Funs → (Nat × List SmtSort) → FunText → Funs
 def refTerm (loc : Bool) (k : Nat) : STerm := if loc then .lref k else .ref k
 
 /-- The children a node's region goes on to: all but a call's body, which is a function of its own. -/
-def regionKids (n : Node) : List Nat := match n.op with
-  | .call => n.kids.toList.drop 1
-  | _ => n.kids.toList
+def regionKids {κ : Type} (n : NodeF κ) : List κ := match n.call? with
+  | some (_, _, as) => as.toList
+  | none => n.kids
 
-theorem mem_regionKids {n : Node} {j : Nat} (h : j ∈ regionKids n) : j ∈ n.kids.toList := by
-  unfold regionKids at h; split at h
-  · exact List.mem_of_mem_drop h
+theorem mem_regionKids {κ : Type} {n : NodeF κ} {k : κ} (h : k ∈ regionKids n) : k ∈ n.kids := by
+  unfold regionKids at h
+  split at h
+  · rename_i hc; exact NodeF.call?_arg hc h
   · exact h
 
 namespace TermTable
 
 /-- `u` with the edges into each node of `i`'s region counted, the edge to `i` included. The region stops at leaves
 and at nodes `names` names. -/
-def uses (t : TermTable) (names : Std.HashMap Nat Nat) (i : Nat) (u : Std.HashMap Nat Nat) : Std.HashMap Nat Nat :=
-  match h : t.get? i with
-  | none => u
-  | some n =>
-    if n.op.leafTerm.isSome || names.contains i then u else
-    match u[i]? with
-    | some c => u.insert i (c + 1)
-    | none => (regionKids n).attach.foldl (fun u (x : {j // j ∈ regionKids n}) =>
-        have : x.1 < i := (t.wf.fits i n h).below x.1 (Array.mem_toList_iff.1 (mem_regionKids x.2))
-        t.uses names x.1 u) (u.insert i 1)
+def uses (t : TermTable) (names : Std.HashMap Nat Nat) (i : Nat) (hi : i < t.size) (u : Std.HashMap Nat Nat) :
+    Std.HashMap Nat Nat :=
+  let n := t.node i hi
+  if n.leafTerm.isSome || names.contains i then u else
+  match u[i]? with
+  | some c => u.insert i (c + 1)
+  | none => ((regionKids n).attachWith (· < i) fun _ h => t.node_below hi (mem_regionKids h)).foldl
+      (fun u (x : {j // j < i}) => t.uses names x.1 (Nat.lt_trans x.2 hi) u) (u.insert i 1)
 termination_by i
+decreasing_by exact x.2
 
 /-- The printer names a node used twice or more. -/
 def nameIf (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (s : SmtSort) (r : STerm × Scope × Funs) :
@@ -159,90 +169,90 @@ def nameIf (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (s : SmtSort) (r : S
     else r
   | none => r
 
-/-- One more than the largest id of `ks`: what the walks over `ks` recurse below. -/
-def kidsBound (ks : List Nat) : Nat := ks.foldr (fun j m => max (j + 1) m) 0
-
-theorem lt_kidsBound {ks : List Nat} {j : Nat} (h : j ∈ ks) : j < kidsBound ks := by
-  induction ks with
-  | nil => cases h
-  | cons a ks ih =>
-    simp only [kidsBound, List.foldr_cons] at ih ⊢
-    rcases List.mem_cons.1 h with rfl | h
-    · omega
-    · have := ih h; omega
-
-theorem kidsBound_cons (a : Nat) (ks : List Nat) : kidsBound ks ≤ kidsBound (a :: ks) := by
-  simp only [kidsBound, List.foldr_cons]; omega
-
-theorem kidsBound_le {ks : List Nat} {i : Nat} (h : ∀ j ∈ ks, j < i) : kidsBound ks ≤ i := by
-  induction ks with
-  | nil => simp [kidsBound]
-  | cons a ks ih =>
-    simp only [kidsBound, List.foldr_cons] at ih ⊢
-    have := h a List.mem_cons_self
-    have := ih fun j hj => h j (List.mem_cons_of_mem _ hj)
-    omega
-
 mutual
 
 /-- The text of node `i` in scope `sc`, with the functions `fs`, where `u` counts the uses in its region: a node with
 two uses or more gets a name, after its children and before its first user. -/
-def emit (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (sc : Scope) (fs : Funs) :
+def emit (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (hi : i < t.size) (sc : Scope) (fs : Funs) :
     STerm × Scope × Funs :=
-  match h : t.get? i with
-  | none => (.bool false, sc, fs)
-  | some n =>
-    match n.op.leafTerm with
-    | some x => (x, sc, fs)
-    | none =>
-      match sc.names[i]? with
-      | some k => (refTerm loc k, sc, fs)
-      | none =>
-        have : kidsBound n.kids.toList ≤ i :=
-          kidsBound_le fun j hj => (t.wf.fits i n h).below j (Array.mem_toList_iff.1 hj)
-        nameIf u loc i n.sort (t.emitRest u loc n.op n.kids.toList sc fs)
-termination_by (i, 2)
-decreasing_by
-  rcases Nat.lt_or_eq_of_le this with h | h
-  · exact Prod.Lex.left _ _ h
-  · rw [h]; exact Prod.Lex.right _ (by decide)
+  let n := t.node i hi
+  match n.leafTerm with
+  | some x => (x, sc, fs)
+  | none =>
+    match sc.names[i]? with
+    | some k => (refTerm loc k, sc, fs)
+    | none => nameIf u loc i n.sort (t.emitRest u loc i hi n (fun _ => t.node_below hi) sc fs)
+termination_by (i, 2, 0)
+decreasing_by exact Prod.Lex.right _ (Prod.Lex.left _ _ (by decide))
 
-/-- The text of a node of `op` over the children `ks`, neither a leaf nor named yet, before naming it. A call's body
-is the function the body and its parameter sorts key, printed the first time with a region and scope of its own. -/
-def emitRest (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (op : Op) (ks : List Nat) (sc : Scope)
-    (fs : Funs) : STerm × Scope × Funs :=
-  match ks, op with
-  | b :: as, .call =>
-    match t.emitKids u loc as sc fs with
-    | (ts, sc, fs) =>
-      match fs.index[(b, as.map t.sortAt)]? with
-      | some k => (.call k ts.reverse, sc, fs)
+/-- The text of node `i`, read as `n`, neither a leaf nor named yet, before naming it. A call's body is the function
+the body and its parameter sorts key, printed the first time with a region and scope of its own. -/
+def emitRest (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (hi : i < t.size)
+    (n : Node) (hk : ∀ j ∈ n.kids, j < i) (sc : Scope) (fs : Funs) : STerm × Scope × Funs :=
+  match hc : n.call? with
+  | some (_, b, as) =>
+    have hb : b < i := hk b (NodeF.call?_body hc)
+    match t.emitKids u loc i hi (as.toList.attachWith _ fun _ h => hk _ (NodeF.call?_arg hc h)) sc fs with
+    | ⟨(ts, sc, fs), _⟩ =>
+      match fs.index[(b, as.toList.map t.sortAt)]? with
+      | some k => (.call k ts, sc, fs)
       | none =>
-        match t.emit (t.uses {} b {}) true b {} fs with
+        match t.emit (t.uses {} b (Nat.lt_trans hb hi) {}) true b (Nat.lt_trans hb hi) {} fs with
         | (e, lsc, fs') =>
-          (.call fs'.texts.size ts.reverse, sc,
-            fs'.add (b, as.map t.sortAt) ⟨as.map t.sortAt, t.sortAt b, lsc.defs.map (·.2), e⟩)
-  | ks, op =>
-    match t.emitKids u loc ks sc fs with
-    | (ts, sc, fs) => (op.sterm ts.reverse, sc, fs)
-termination_by (kidsBound ks, 1)
+          (.call fs'.texts.size ts, sc, fs'.add (b, as.toList.map t.sortAt)
+            ⟨as.toList.map t.sortAt, t.sortAt b, lsc.defs.map (·.2), e⟩)
+  | none =>
+    match t.emitKids u loc i hi (n.kids.attachWith _ hk) sc fs with
+    | ⟨(ts, sc, fs), hl⟩ => ((n.setKids ts (by simpa using hl)).sterm (NodeF.call?_setKids hc ts _), sc, fs)
+termination_by (i, 1, 0)
 decreasing_by
-  · rcases Nat.lt_or_eq_of_le (kidsBound_cons b as) with h | h
-    · exact Prod.Lex.left _ _ h
-    · rw [h]; exact Prod.Lex.right _ (by decide)
-  · exact Prod.Lex.left _ _ (lt_kidsBound List.mem_cons_self)
-  · exact Prod.Lex.right _ (by decide)
+  · exact Prod.Lex.right _ (Prod.Lex.left _ _ (by decide))
+  · exact Prod.Lex.left _ _ hb
+  · exact Prod.Lex.right _ (Prod.Lex.left _ _ (by decide))
 
 /-- The printer's walk over a list of kids, in order. -/
-def emitKids (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (ks : List Nat) (sc : Scope) (fs : Funs) :
-    List STerm × Scope × Funs :=
-  ks.foldl (fun acc j => match acc with
-    | (ts, sc, fs) => match t.emit u loc j sc fs with
-      | (e, sc, fs) => (e :: ts, sc, fs)) ([], sc, fs)
-termination_by (kidsBound ks, 0)
-decreasing_by exact Prod.Lex.left _ _ (lt_kidsBound ‹_›)
+def emitKids (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (hi : i < t.size) :
+    (ks : List {j // j < i}) → Scope → Funs → {r : List STerm × Scope × Funs // r.1.length = ks.length}
+  | [], sc, fs => ⟨([], sc, fs), rfl⟩
+  | j :: ks, sc, fs =>
+    match t.emit u loc j.1 (Nat.lt_trans j.2 hi) sc fs with
+    | (e, sc, fs) => match t.emitKids u loc i hi ks sc fs with
+      | ⟨(ts, sc, fs), h⟩ => ⟨(e :: ts, sc, fs), by simp [h]⟩
+termination_by ks => (i, 0, ks.length)
+decreasing_by
+  · exact Prod.Lex.left _ _ j.2
+  · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
 
 end
+
+theorem emitRest_call {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size}
+    {n : Node} {hk : ∀ j ∈ n.kids, j < i} {sc : Scope} {fs : Funs} {s : SmtSort} {b : Nat} {as : Array Nat}
+    (hc : n.call? = some (s, b, as)) :
+    t.emitRest u loc i hi n hk sc fs =
+      match t.emitKids u loc i hi (as.toList.attachWith _ fun _ h => hk _ (NodeF.call?_arg hc h)) sc fs with
+      | ⟨(ts, sc, fs), _⟩ =>
+        match fs.index[(b, as.toList.map t.sortAt)]? with
+        | some k => (.call k ts, sc, fs)
+        | none =>
+          match t.emit (t.uses {} b (Nat.lt_trans (hk b (NodeF.call?_body hc)) hi) {}) true b
+              (Nat.lt_trans (hk b (NodeF.call?_body hc)) hi) {} fs with
+          | (e, lsc, fs') =>
+            (.call fs'.texts.size ts, sc, fs'.add (b, as.toList.map t.sortAt)
+              ⟨as.toList.map t.sortAt, t.sortAt b, lsc.defs.map (·.2), e⟩) := by
+  rw [emitRest]
+  split
+  · rename_i h; rw [hc] at h; cases h; rfl
+  · rename_i h; rw [hc] at h; cases h
+
+theorem emitRest_none {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size}
+    {n : Node} {hk : ∀ j ∈ n.kids, j < i} {sc : Scope} {fs : Funs} (hc : n.call? = none) :
+    t.emitRest u loc i hi n hk sc fs =
+      match t.emitKids u loc i hi (n.kids.attachWith _ hk) sc fs with
+      | ⟨(ts, sc, fs), hl⟩ => ((n.setKids ts (by simpa using hl)).sterm (NodeF.call?_setKids hc ts _), sc, fs) := by
+  rw [emitRest]
+  split
+  · rename_i h; rw [hc] at h; cases h
+  · rfl
 
 end TermTable
 
@@ -304,34 +314,26 @@ theorem den_lets (t : TermTable) (M : SolverModel) (l : Nat → Val) (i : Nat) :
 
 end TermTable
 
-theorem Op.leafTerm_denote {op : Op} {x : STerm} (h : op.leafTerm = some x) (M : SolverModel)
-    (fs : List (SolverModel → Val)) : x.denote M = op.eval M fs := by
-  cases op <;> simp [Op.leafTerm] at h <;> subst h <;> rfl
+theorem NodeF.leafTerm_denote {κ : Type} {n : NodeF κ} {x : STerm} (h : n.leafTerm = some x) (M : SolverModel)
+    (f : κ → SolverModel → Val) : x.denote M = (n.map f).eval M := by
+  cases n <;> simp [NodeF.leafTerm] at h
+  case lit l => cases l <;> simp at h <;> subst h <;> rfl
+  all_goals (subst h; rfl)
 
-/-- A node that is no leaf and no call with children reads as its children's terms do. -/
-theorem Op.sterm_denote (M : SolverModel) {op : Op} (hl : op.leafTerm = none) {ts : List STerm}
-    {fs : List (SolverModel → Val)} (hc : op = .call → fs = []) (h : ts.map (·.denote M) = fs.map (· M)) :
-    (op.sterm ts).denote M = op.eval M fs := by
-  cases op
-  case ctor d k =>
-    simp only [Op.sterm, Op.eval, STerm.denote, STerm.denotes_eq, h]
-  case app f =>
-    simp only [Op.sterm, Op.eval, STerm.denote, STerm.denotes_eq, h, List.map_map, Function.comp_def]
-  case call =>
-    have := hc rfl; subst this
-    rcases ts with _ | ⟨a, ts⟩
-    · rfl
-    · simp at h
-  all_goals first
-    | (simp [Op.leafTerm] at hl; done)
-    | skip
-  all_goals
-    rcases ts with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, ts⟩⟩⟩⟩ <;>
-    rcases fs with _ | ⟨fa, _ | ⟨fb, _ | ⟨fc, _ | ⟨fd, fs⟩⟩⟩⟩ <;>
-    simp only [List.map_nil, List.map_cons, List.cons.injEq, and_false,
-      List.nil_eq, List.cons_ne_nil, and_true] at h <;>
-    simp only [Op.sterm, Op.eval, STerm.denote, h]
-  all_goals (generalize fa M = v; cases v <;> rfl)
+/-- A node that is no call reads as its children's terms do. -/
+theorem NodeF.sterm_denote (M : SolverModel) (n : NodeF STerm) (h : n.call? = none) :
+    (n.sterm h).denote M = (n.map fun x _ => x.denote M).eval M := by
+  match n, h with
+  | .lit (.int _), _ | .lit (.str _), _ | .lit (.bool _), _ => rfl
+  | .is _ _ a, _ =>
+    simp only [NodeF.sterm, NodeF.map, NodeF.eval, STerm.denote]
+    generalize STerm.denote M a = v
+    cases v <;> rfl
+  | .call .., h => simp [NodeF.call?] at h
+  | .var .., _ | .param .., _ | .not .., _ | .and .., _ | .or .., _ | .ite .., _ | .eq .., _ | .lt .., _ | .le .., _
+  | .add .., _ | .sub .., _ | .mul .., _ | .div .., _ | .mod .., _ | .len .., _ | .cat .., _ | .slt .., _
+  | .ctor .., _ | .sel .., _ | .app .., _ =>
+    simp [NodeF.sterm, NodeF.map, NodeF.eval, STerm.denote, STerm.denotes_eq, Function.comp_def, Vector.toList_map]
 
 namespace Scope
 
@@ -496,26 +498,18 @@ structure EmitOk (t : TermTable) (loc : Bool) (i : Nat) (sc : Scope) (fs : Funs)
   den : ∀ M, Scope.Agree t loc r.2.1 M → r.2.2.Agree t M → r.1.denote M = t.den M i
 
 /-- The children's walk keeps names and functions sound, and their texts read as the children. -/
-def KidsOk (t : TermTable) (loc : Bool) (sc : Scope) (fs : Funs) (pre : List Nat)
+def KidsOk (t : TermTable) (loc : Bool) (sc : Scope) (fs : Funs) (ks : List Nat)
     (acc : List STerm × Scope × Funs) : Prop :=
   acc.2.1.Ok t loc acc.2.2 ∧ acc.2.2.Ok t ∧ sc.Ext acc.2.1 ∧ fs.Ext acc.2.2 ∧
-    ∀ M, Scope.Agree t loc acc.2.1 M → acc.2.2.Agree t M → acc.1.reverse.map (·.denote M) = pre.map (t.den M)
+    ∀ M, Scope.Agree t loc acc.2.1 M → acc.2.2.Agree t M → acc.1.map (·.denote M) = ks.map (t.den M)
 
-theorem List.foldl_inv {α β : Type} (P : List α → β → Prop) (f : β → α → β) :
-    (l pre : List α) → (b : β) → P pre b → (∀ x ∈ l, ∀ pre b, P pre b → P (pre ++ [x]) (f b x)) →
-      P (pre ++ l) (l.foldl f b)
-  | [], pre, b, h, _ => by simpa using h
-  | x :: l, pre, b, h, hs => by
-    have := List.foldl_inv P f l (pre ++ [x]) (f b x) (hs x (by simp) pre b h) fun y hy => hs y (by simp [hy])
-    simpa using this
-
-theorem KidsOk.step {t : TermTable} {loc : Bool} {sc : Scope} {fs : Funs} {pre : List Nat} {j : Nat}
-    {acc : List STerm × Scope × Funs} (h : KidsOk t loc sc fs pre acc) {r : STerm × Scope × Funs}
-    (hr : EmitOk t loc j acc.2.1 acc.2.2 r) : KidsOk t loc sc fs (pre ++ [j]) (r.1 :: acc.1, r.2.1, r.2.2) := by
-  obtain ⟨_, _, hs, hf, hd⟩ := h
-  refine ⟨hr.scope, hr.funs, hs.trans hr.sext, hf.trans hr.fext, fun M ha hfa => ?_⟩
-  simp only [List.reverse_cons, List.map_append, List.map_cons, List.map_nil]
-  rw [hd M (Scope.Agree.of_ext hr.sext ha) (Funs.Agree.of_ext hr.fext hfa), hr.den M ha hfa]
+theorem KidsOk.cons {t : TermTable} {loc : Bool} {sc : Scope} {fs : Funs} {j : Nat} {ks : List Nat}
+    {r : STerm × Scope × Funs} (hr : EmitOk t loc j sc fs r) {acc : List STerm × Scope × Funs}
+    (h : KidsOk t loc r.2.1 r.2.2 ks acc) : KidsOk t loc sc fs (j :: ks) (r.1 :: acc.1, acc.2.1, acc.2.2) := by
+  obtain ⟨hs, hf, hse, hfe, hd⟩ := h
+  refine ⟨hs, hf, hr.sext.trans hse, hr.fext.trans hfe, fun M ha hfa => ?_⟩
+  simp only [List.map_cons]
+  rw [hd M ha hfa, hr.den M (Scope.Agree.of_ext hse ha) (Funs.Agree.of_ext hfe hfa)]
 
 /-- Naming the node keeps `emit`'s guarantees. -/
 theorem EmitOk.name {t : TermTable} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs} {r : STerm × Scope × Funs}
@@ -538,33 +532,30 @@ structure Printed (t : TermTable) where
   ok : scope.Ok t false funs ∧ funs.Ok t
 
 
-theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (sc : Scope) (fs : Funs)
-    (hs : sc.Ok t loc fs) (hf : fs.Ok t) : EmitOk t loc i sc fs (t.emit u loc i sc fs) := by
+theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (hi : i < t.size)
+    (sc : Scope) (fs : Funs) (hs : sc.Ok t loc fs) (hf : fs.Ok t) : EmitOk t loc i sc fs (t.emit u loc i hi sc fs) := by
   induction i using Nat.strongRecOn generalizing u loc sc fs with
   | _ i ih =>
+  have kids : ∀ ks : List {j // j < i}, ∀ sc fs, sc.Ok t loc fs → fs.Ok t →
+      KidsOk t loc sc fs (ks.map Subtype.val) (t.emitKids u loc i hi ks sc fs).1 := by
+    intro ks
+    induction ks with
+    | nil => intro sc fs hs hf; rw [emitKids]; exact ⟨hs, hf, .refl _, .refl _, fun _ _ _ => rfl⟩
+    | cons j ks ihk =>
+      intro sc fs hs hf
+      rw [emitKids]
+      have hx := ih j.1 j.2 (hi := Nat.lt_trans j.2 hi) (u := u) (loc := loc) (sc := sc) (fs := fs) hs hf
+      generalize t.emit u loc j.1 (Nat.lt_trans j.2 hi) sc fs = r at hx ⊢
+      obtain ⟨e, sc1, fs1⟩ := r
+      have hk := ihk sc1 fs1 hx.scope hx.funs
+      dsimp only
+      generalize t.emitKids u loc i hi ks sc1 fs1 = r2 at hk ⊢
+      obtain ⟨⟨ts, sc2, fs2⟩, hl⟩ := r2
+      exact KidsOk.cons hx hk
   rw [TermTable.emit]
   split
-  · rename_i h
-    exact ⟨hs, hf, .refl _, .refl _, fun M _ _ => by simp [STerm.denote, den_none h]⟩
-  rename_i n h
-  have below : ∀ j ∈ n.kids.toList, j < i := fun j hj => (t.wf.fits i n h).below j (Array.mem_toList_iff.1 hj)
-  have kids : ∀ ks : List Nat, (∀ j ∈ ks, j < i) → KidsOk t loc sc fs ks (t.emitKids u loc ks sc fs) := by
-    intro ks hks
-    rw [emitKids]
-    have := List.foldl_inv (KidsOk t loc sc fs) (fun acc j => match acc with
-      | (ts, sc, fs) => match t.emit u loc j sc fs with
-        | (e, sc, fs) => (e :: ts, sc, fs)) ks [] ([], sc, fs)
-      ⟨hs, hf, .refl _, .refl _, fun _ _ _ => rfl⟩ fun x hx pre acc hacc => by
-        obtain ⟨ts, sc1, fs1⟩ := acc
-        have hx := ih x (hks x hx) u loc sc1 fs1 hacc.1 hacc.2.1
-        dsimp only
-        generalize t.emit u loc x sc1 fs1 = r at hx ⊢
-        obtain ⟨e, sc2, fs2⟩ := r
-        exact KidsOk.step hacc hx
-    simpa using this
-  split
   · rename_i x hx
-    exact ⟨hs, hf, .refl _, .refl _, fun M _ _ => by rw [den_get h]; exact Op.leafTerm_denote hx M _⟩
+    exact ⟨hs, hf, .refl _, .refl _, fun M _ _ => by rw [den_node hi]; exact NodeF.leafTerm_denote hx M _⟩
   rename_i hx
   split
   · rename_i k hk
@@ -572,18 +563,21 @@ theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool)
     have := ha k i (hs.names i k hk)
     cases loc <;> simpa [refTerm, STerm.denote, Scope.val] using this
   rename_i hnm
-  have hr : EmitOk t loc i sc fs (t.emitRest u loc n.op n.kids.toList sc fs) := by
+  have hr : EmitOk t loc i sc fs (t.emitRest u loc i hi (t.node i hi) (fun _ => t.node_below hi) sc fs) := by
     unfold emitRest
     split
-    · rename_i b as hk hop
-      have hks : ∀ j ∈ as, j < i := fun j hj => below j (by rw [hk]; exact List.mem_cons_of_mem _ hj)
-      have ha := kids as hks
-      generalize t.emitKids u loc as sc fs = a at ha ⊢
-      obtain ⟨ts, sc1, fs1⟩ := a
+    · rename_i s b as hc
+      have hn := NodeF.call?_some hc
+      have hb : b < i := t.node_below hi (NodeF.call?_body hc)
+      have ha := kids (as.toList.attachWith _ fun _ h => t.node_below hi (NodeF.call?_arg hc h)) sc fs hs hf
+      rw [List.attachWith_map_subtype_val] at ha
+      generalize t.emitKids u loc i hi (as.toList.attachWith _ fun _ h => t.node_below hi (NodeF.call?_arg hc h)) sc
+        fs = a at ha ⊢
+      obtain ⟨⟨ts, sc1, fs1⟩, hl⟩ := a
       obtain ⟨hs1, hf1, hse, hfe, hd⟩ := ha
       simp only at hs1 hf1 hse hfe hd ⊢
-      have hden : ∀ M, t.den M i = t.den (M.at (as.map (t.den M))) b := fun M => by
-        rw [den_get h, hk, hop]; simp [Op.eval, List.map_map, Function.comp_def]
+      have hden : ∀ M, t.den M i = t.den (M.at (as.toList.map (t.den M))) b := fun M => by
+        rw [den_node hi, hn]; simp [NodeF.map, NodeF.eval, List.map_map, Function.comp_def]
       split
       · rename_i k hk'
         refine ⟨hs1, hf1, hse, hfe, fun M ha hfa => ?_⟩
@@ -591,13 +585,12 @@ theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool)
         rw [hd M ha hfa, hden M]
         exact hfa k b (hf1.index _ k hk') _
       · rename_i hnone
-        have hb : b < i := below b (by rw [hk]; exact List.mem_cons_self)
-        have hi := ih b hb (t.uses {} b {}) true {} fs1 (Scope.ok_empty _ _ _) hf1
-        generalize t.emit (t.uses {} b {}) true b {} fs1 = r2 at hi ⊢
+        have hbt : b < t.size := Nat.lt_trans hb hi
+        have hi' := ih b hb (hi := hbt) (u := t.uses {} b hbt {}) (loc := true) (sc := {}) (fs := fs1) (Scope.ok_empty _ _ _) hf1
+        generalize t.emit (t.uses {} b hbt {}) true b hbt {} fs1 = r2 at hi' ⊢
         obtain ⟨e, lsc, fs2⟩ := r2
-        obtain ⟨hls, hf2, -, hfe2, hd2⟩ := hi
+        obtain ⟨hls, hf2, -, hfe2, hd2⟩ := hi'
         simp only at hls hf2 hfe2 hd2 ⊢
-        have hbt : b < t.size := by have := get?_lt h; omega
         refine ⟨hs1.funs (hfe2.trans (Funs.ext_add _ _ _)), hf2.add hbt ?_, hse,
           hfe.trans (hfe2.trans (Funs.ext_add _ _ _)), fun M ha hfa => ?_⟩
         · refine ⟨lsc.ids, by simp [hls.size], fun l i' hl => hls.valid l i' hl, fun M hc => ?_⟩
@@ -613,24 +606,25 @@ theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool)
         · simp only [STerm.denote, STerm.denotes_eq]
           rw [hd M ha (Funs.Agree.of_ext (hfe2.trans (Funs.ext_add _ _ _)) hfa), hden M]
           exact hfa _ b (by simp [← hf2.size]) _
-    · rename_i ks op' hne
-      have ha := kids n.kids.toList below
-      generalize t.emitKids u loc n.kids.toList sc fs = a at ha ⊢
-      obtain ⟨ts, sc1, fs1⟩ := a
+    · rename_i hc
+      have ha := kids ((t.node i hi).kids.attachWith _ fun _ => t.node_below hi) sc fs hs hf
+      rw [List.attachWith_map_subtype_val] at ha
+      generalize t.emitKids u loc i hi ((t.node i hi).kids.attachWith _ fun _ => t.node_below hi) sc fs = a at ha ⊢
+      obtain ⟨⟨ts, sc1, fs1⟩, hl⟩ := a
       obtain ⟨hs1, hf1, hse, hfe, hd⟩ := ha
       simp only at hs1 hf1 hse hfe hd ⊢
       refine ⟨hs1, hf1, hse, hfe, fun M ha hfa => ?_⟩
-      rw [den_get h]
-      exact Op.sterm_denote M hx (fun hop => by
-        rcases hl : n.kids.toList with _ | ⟨b, as⟩
-        · simp
-        · exact (hne b as hl hop).elim) (by rw [hd M ha hfa]; simp [List.map_map, Function.comp_def])
+      rw [NodeF.sterm_denote, NodeF.map_setKids, den_node hi, NodeF.eval_vals hc, NodeF.map_eq_setKids]
+      congr 1
+      refine NodeF.setKids_congr rfl ?_ _ _
+      have := congrArg (List.map fun v (_ : SolverModel) => v) (hd M ha hfa)
+      simpa [List.map_map, Function.comp_def] using this
   unfold nameIf
   split
   · split
-    · generalize t.emitRest u loc n.op n.kids.toList sc fs = r at hr ⊢
+    · generalize t.emitRest u loc i hi (t.node i hi) (fun _ => t.node_below hi) sc fs = r at hr ⊢
       obtain ⟨e, sc1, fs1⟩ := r
-      exact hr.name (get?_lt h) n.sort
+      exact hr.name hi (t.node i hi).sort
     · exact hr
   · exact hr
 
@@ -686,19 +680,27 @@ namespace Printed
 
 def empty (t : TermTable) : Printed t := ⟨{}, {}, Scope.ok_empty _ _ _, Funs.ok_empty _⟩
 
-/-- The text of assertion `i`, its region counted, and the state with the names it gave. -/
+/-- The text of assertion `i`, its region counted, and the state with the names it gave. An id past the table, which
+no handle the table gave is, reads `false`. -/
 def addRoot {t : TermTable} : Printed t → Nat → STerm × Printed t
   | ⟨sc, fs, ok⟩, i =>
-    have h := t.emit_ok (t.uses sc.names i {}) false i sc fs ok.1 ok.2
-    match e : t.emit (t.uses sc.names i {}) false i sc fs with
-    | (g, sc', fs') => (g, ⟨sc', fs', by rw [e] at h; exact ⟨h.scope, h.funs⟩⟩)
+    if hi : i < t.size then
+      have h := t.emit_ok (t.uses sc.names i hi {}) false i hi sc fs ok.1 ok.2
+      match e : t.emit (t.uses sc.names i hi {}) false i hi sc fs with
+      | (g, sc', fs') => (g, ⟨sc', fs', by rw [e] at h; exact ⟨h.scope, h.funs⟩⟩)
+    else (.bool false, ⟨sc, fs, ok⟩)
 
 theorem addRoot_ok {t : TermTable} (p : Printed t) (i : Nat) :
     EmitOk t false i p.scope p.funs ((p.addRoot i).1, (p.addRoot i).2.scope, (p.addRoot i).2.funs) := by
   obtain ⟨sc, fs, ok⟩ := p
-  have h := t.emit_ok (t.uses sc.names i {}) false i sc fs ok.1 ok.2
-  simp only [addRoot]
-  exact h
+  by_cases hi : i < t.size
+  · simp only [addRoot, hi, ↓reduceDIte]
+    exact t.emit_ok (t.uses sc.names i hi {}) false i hi sc fs ok.1 ok.2
+  · simp only [addRoot, hi, ↓reduceDIte]
+    refine ⟨ok.1, ok.2, .refl _, .refl _, fun M _ _ => ?_⟩
+    cases h : t.get? i with
+    | none => simp [STerm.denote, TermTable.den_none h]
+    | some _ => exact absurd (TermTable.get?_lt h) hi
 
 /-- The texts of assertions `is` in order, and the state with the names they gave. -/
 def addRoots {t : TermTable} : Printed t → List Nat → List STerm × Printed t

@@ -13,228 +13,194 @@ open Tazuna.Ir
 namespace TermTable
 
 /-- The id of field `j` of constructor `k` of datatype `d` at `i`, read through selectors of known constructors. -/
-def fieldAt (t : TermTable) (d k j : Nat) (i : Nat) : Option {r : Nat // r < i} :=
-  match h : t.get? i with
-  | some n =>
-    match n.op, hk : n.kids.toList with
-    | .ctor d' k', ks =>
-      if d' = d ∧ k' = k then
-        match hx : ks[j]? with
-        | some r => some ⟨r, (t.wf.fits i n h).below r (Array.mem_toList_iff.1 (hk ▸ List.mem_of_getElem? hx))⟩
-        | none => none
-      else none
-    | .sel d2 k2 j2, b :: _ =>
-      have hb : b < i := (t.wf.fits i n h).below b (Array.mem_toList_iff.1 (by rw [hk]; exact List.mem_cons_self))
-      match t.fieldAt d2 k2 j2 b with
-      | some y =>
-        have := y.2
-        (t.fieldAt d k j y.1).map fun x => ⟨x.1, by have := x.2; omega⟩
-      | none => none
-    | _, _ => none
-  | none => none
+def fieldAt (t : TermTable) (d k j : Nat) (i : Nat) (hi : i < t.size) : Option {r : Nat // r < i} :=
+  match h : t.node i hi with
+  | .ctor d' k' as =>
+    if d' = d ∧ k' = k then
+      if hj : j < as.size then some ⟨as[j], t.node_below hi (by simp [h, NodeF.kids])⟩ else none
+    else none
+  | .sel _ d2 k2 j2 b =>
+    have hb : b < i := t.node_below hi (by simp [h, NodeF.kids])
+    match t.fieldAt d2 k2 j2 b (Nat.lt_trans hb hi) with
+    | some y => (t.fieldAt d k j y.1 (Nat.lt_trans (Nat.lt_trans y.2 hb) hi)).map fun x =>
+        ⟨x.1, Nat.lt_trans x.2 (Nat.lt_trans y.2 hb)⟩
+    | none => none
+  | _ => none
 termination_by i
+decreasing_by
+  · exact hb
+  · exact Nat.lt_trans y.2 hb
 
-/-- The value of node `n` at `i` where it is a constant, the parameters' constants `ps`, reading a node `j` below `i`
-through `rec`: one step of `constAt`. -/
-def constOf (t : TermTable) (ps : List (Option Val)) (i : Nat) (n : Node) (h : t.get? i = some n)
-    (rec : List (Option Val) → (j : Nat) → j < i → Option Val) : Option Val :=
-  let below {r : Nat} (hr : r ∈ n.kids.toList) : r < i := (t.wf.fits i n h).below r (Array.mem_toList_iff.1 hr)
-  let kid (j : Nat) : Option Val :=
-    (n.kids.toList[j]?).pbind fun r hr => rec ps r (below (List.mem_of_getElem? (Option.mem_def.1 hr)))
-  let kids : List (Option Val) := n.kids.toList.attach.map fun r => rec ps r.1 (below r.2)
-  match n.op with
-  | .int x => some (.int x)
-  | .str x => some (.str x)
-  | .bool b => some (.bool b)
-  | .not => (kid 0).map fun w => .bool !w.toBool
-  | .and => match kid 0, kid 1 with
+/-- The value of the node `n` at `i` where it is a constant, the parameters' constants `ps`, reading a child `j` of
+`n` through `rec`: one step of `constAt`. -/
+def constOf (t : TermTable) (ps : List (Option Val)) (i : Nat) (hi : i < t.size) (n : Node)
+    (hk : ∀ j ∈ n.kids, j < i) (rec : List (Option Val) → (j : Nat) → j < i → Option Val) : Option Val :=
+  let kid (r : Nat) (hr : r ∈ n.kids) : Option Val := rec ps r (hk r hr)
+  match h : n with
+  | .lit l => some l.val
+  | .not a => (kid a (by simp [h, NodeF.kids])).map fun w => .bool !w.toBool
+  | .and a b => match kid a (by simp [h, NodeF.kids]), kid b (by simp [h, NodeF.kids]) with
     | some x, some y => some (.bool (x.toBool && y.toBool))
     | some x, none => if x.toBool then none else some (.bool false)
     | none, some y => if y.toBool then none else some (.bool false)
     | none, none => none
-  | .or => match kid 0, kid 1 with
+  | .or a b => match kid a (by simp [h, NodeF.kids]), kid b (by simp [h, NodeF.kids]) with
     | some x, some y => some (.bool (x.toBool || y.toBool))
     | some x, none => if x.toBool then some (.bool true) else none
     | none, some y => if y.toBool then some (.bool true) else none
     | none, none => none
-  | .ite => match kid 0 with
-    | some w => if w.toBool then kid 1 else kid 2
-    | none => match kid 1, kid 2 with
+  | .ite _ c a b => match kid c (by simp [h, NodeF.kids]) with
+    | some w => if w.toBool then kid a (by simp [h, NodeF.kids]) else kid b (by simp [h, NodeF.kids])
+    | none => match kid a (by simp [h, NodeF.kids]), kid b (by simp [h, NodeF.kids]) with
       | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
       | _, _ => none
-  | .ctor d k => (kids.mapM id).map (.ctor d k)
-  | .sel d k j => n.kids.toList.head?.pbind fun a ha =>
-      (t.fieldAt d k j a).bind fun x => rec ps x.1 (Nat.lt_trans x.2 (below (List.mem_of_mem_head? ha)))
-  | .param p => (ps[p]?).join
-  | .call => n.kids.toList.head?.pbind fun b hb => rec kids.tail b (below (List.mem_of_mem_head? hb))
+  | .ctor d k as => ((as.toList.attach.map fun r => kid r.1 (by rw [h]; exact r.2)).mapM id).map (.ctor d k)
+  | .sel _ d k j a =>
+    have ha : a < i := hk a (by simp [NodeF.kids])
+    (t.fieldAt d k j a (Nat.lt_trans ha hi)).bind fun x => rec ps x.1 (Nat.lt_trans x.2 ha)
+  | .param _ p => (ps[p]?).join
+  | .call _ b as =>
+    rec (as.toList.attach.map fun r => kid r.1 (by rw [h]; exact List.mem_cons_of_mem _ r.2)) b
+      (hk b (by simp [NodeF.kids]))
   | _ => none
 
-/-- The value of the node at `i` where it is a constant, the parameters' constants `ps`. -/
+/-- The value of the node at `i` where it is a constant, the parameters' constants `ps`; none past the table. -/
 def constAt (t : TermTable) (ps : List (Option Val)) (i : Nat) : Option Val :=
-  match h : t.get? i with
-  | none => none
-  | some n => t.constOf ps i n h fun ps j _ => t.constAt ps j
+  if hi : i < t.size then t.constOf ps i hi (t.node i hi) (fun _ => t.node_below hi) fun ps j _ => t.constAt ps j
+  else none
 termination_by i
 
-theorem constAt_of_get {t : TermTable} {ps : List (Option Val)} {i : Nat} {n : Node} (h : t.get? i = some n) :
-    t.constAt ps i = t.constOf ps i n h fun ps j _ => t.constAt ps j := by
-  rw [constAt]
-  split
-  · rename_i h'; rw [h] at h'; cases h'
-  · rename_i n' h'
-    rw [h] at h'
-    cases h'
-    rfl
+theorem constAt_node {t : TermTable} {ps : List (Option Val)} {i : Nat} (hi : i < t.size) {n : Node}
+    (hn : t.node i hi = n) :
+    t.constAt ps i = t.constOf ps i hi n (fun _ hj => t.node_below hi (hn ▸ hj)) fun ps j _ => t.constAt ps j := by
+  subst hn; rw [constAt]; simp only [hi, ↓reduceDIte]
 
-theorem constAt_of_none {t : TermTable} {ps : List (Option Val)} {i : Nat} (h : t.get? i = none) :
+theorem constAt_of_ge {t : TermTable} {ps : List (Option Val)} {i : Nat} (hi : ¬ i < t.size) :
     t.constAt ps i = none := by
-  rw [constAt]
-  split
-  · rfl
-  · rename_i h'; rw [h] at h'; cases h'
+  rw [constAt]; simp only [hi, ↓reduceDIte]
 
 mutual
 /-- `constAt ps i`, read through the memo `m` and recorded in it: a shared node is read once. -/
-def constAtM (t : TermTable) (ps : List (Option Val)) (i : Nat) (m : EqMemo (t.constAt ps)) :
+def constAtM (t : TermTable) (ps : List (Option Val)) (i : Nat) (hi : i < t.size) (m : EqMemo (t.constAt ps)) :
     {r // r = t.constAt ps i} × EqMemo (t.constAt ps) :=
   match m.find? i with
   | some r => (r, m)
   | none =>
-    let r : {r // r = t.constAt ps i} × EqMemo (t.constAt ps) := match h : t.get? i with
-      | none => (⟨none, (constAt_of_none h).symm⟩, m)
-      | some n =>
-        let kid (j : Nat) (m : EqMemo (t.constAt ps)) :
-            {x // x = (n.kids.toList[j]?).bind (t.constAt ps)} × EqMemo (t.constAt ps) :=
-          match hx : n.kids.toList[j]? with
-          | some r =>
-            have : r < i := (t.wf.fits i n h).below r (Array.mem_toList_iff.1 (List.mem_of_getElem? hx))
-            let (x, m) := t.constAtM ps r m
-            (⟨x.1, x.2⟩, m)
-          | none => (⟨none, rfl⟩, m)
-        let below : List {r // r < i} := n.kids.toList.attach.map fun r =>
-          ⟨r.1, (t.wf.fits i n h).below r.1 (Array.mem_toList_iff.1 r.2)⟩
-        have hbel : below.map Subtype.val = n.kids.toList := by simp [below]
-        have hbmap : below.map (fun x => t.constAt ps x.1) = n.kids.toList.map (t.constAt ps) := by
-          simp [below, Function.comp_def]
-        have hc := constAt_of_get (ps := ps) h
-        match hop : n.op with
-        | .int x => (⟨some (.int x), by rw [hc]; simp only [constOf, hop]⟩, m)
-        | .str x => (⟨some (.str x), by rw [hc]; simp only [constOf, hop]⟩, m)
-        | .bool b => (⟨some (.bool b), by rw [hc]; simp only [constOf, hop]⟩, m)
-        | .not => let (x, m) := kid 0 m; (⟨x.1.map fun w => .bool !w.toBool, by rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, x.2]⟩, m)
-        | .and =>
-          let (x, m) := kid 0 m
-          let (y, m) := kid 1 m
+    let kid (r : Nat) (hr : r < i) (m : EqMemo (t.constAt ps)) : {x // x = t.constAt ps r} × EqMemo (t.constAt ps) :=
+      t.constAtM ps r (Nat.lt_trans hr hi) m
+    let r : {r // r = t.constAt ps i} × EqMemo (t.constAt ps) := match hv : t.node i hi with
+      | .lit l => (⟨some l.val, by rw [constAt_node hi hv]; rfl⟩, m)
+      | .not a =>
+        let (x, m) := kid a (t.node_below hi (by simp [hv, NodeF.kids])) m
+        (⟨x.1.map fun w => .bool !w.toBool, by rw [constAt_node hi hv, x.2]; rfl⟩, m)
+      | .and a b =>
+        let (x, m) := kid a (t.node_below hi (by simp [hv, NodeF.kids])) m
+        let (y, m) := kid b (t.node_below hi (by simp [hv, NodeF.kids])) m
+        (⟨match x.1, y.1 with
+          | some x, some y => some (.bool (x.toBool && y.toBool))
+          | some x, none => if x.toBool then none else some (.bool false)
+          | none, some y => if y.toBool then none else some (.bool false)
+          | none, none => none, by rw [constAt_node hi hv, x.2, y.2]; rfl⟩, m)
+      | .or a b =>
+        let (x, m) := kid a (t.node_below hi (by simp [hv, NodeF.kids])) m
+        let (y, m) := kid b (t.node_below hi (by simp [hv, NodeF.kids])) m
+        (⟨match x.1, y.1 with
+          | some x, some y => some (.bool (x.toBool || y.toBool))
+          | some x, none => if x.toBool then some (.bool true) else none
+          | none, some y => if y.toBool then some (.bool true) else none
+          | none, none => none, by rw [constAt_node hi hv, x.2, y.2]; rfl⟩, m)
+      | .ite _ c a b =>
+        have ha : a < i := t.node_below hi (by simp [hv, NodeF.kids])
+        have hb : b < i := t.node_below hi (by simp [hv, NodeF.kids])
+        let (cv, m) := kid c (t.node_below hi (by simp [hv, NodeF.kids])) m
+        match hcv : cv.1 with
+        | some w =>
+          let (x, m) := kid (if w.toBool then a else b) (by split <;> assumption) m
+          (⟨x.1, by
+            rw [constAt_node hi hv, x.2]; simp only [constOf]; rw [← cv.2, hcv]
+            dsimp only
+            cases w.toBool <;> simp⟩, m)
+        | none =>
+          let (x, m) := kid a ha m
+          let (y, m) := kid b hb m
           (⟨match x.1, y.1 with
-            | some x, some y => some (.bool (x.toBool && y.toBool))
-            | some x, none => if x.toBool then none else some (.bool false)
-            | none, some y => if y.toBool then none else some (.bool false)
-            | none, none => none, by rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, x.2, y.2]⟩, m)
-        | .or =>
-          let (x, m) := kid 0 m
-          let (y, m) := kid 1 m
-          (⟨match x.1, y.1 with
-            | some x, some y => some (.bool (x.toBool || y.toBool))
-            | some x, none => if x.toBool then some (.bool true) else none
-            | none, some y => if y.toBool then some (.bool true) else none
-            | none, none => none, by rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, x.2, y.2]⟩, m)
-        | .ite =>
-          let (c, m) := kid 0 m
-          match hcv : c.1 with
-          | some w =>
-            let (x, m) := kid (if w.toBool then 1 else 2) m
-            (⟨x.1, by
-              rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind]; rw [← c.2, hcv, x.2]
-              dsimp only
-              cases w.toBool <;> simp⟩, m)
-          | none =>
-            let (x, m) := kid 1 m
-            let (y, m) := kid 2 m
-            (⟨match x.1, y.1 with
-              | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
-              | _, _ => none, by rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind]; rw [← c.2, hcv, x.2, y.2]⟩, m)
-        | .ctor d k =>
-          let (xs, m) := t.constsM ps i below m
-          (⟨(xs.1.mapM id).map (.ctor d k), by rw [hc]; simp only [constOf, hop, List.map_attach_eq_pmap, List.pmap_eq_map, xs.2, hbmap]⟩, m)
-        | .sel d k j => match hb : below with
-          | a :: _ => match hf : t.fieldAt d k j a.1 with
-            | some x =>
-              have := x.2
-              have := a.2
-              let (r, m) := t.constAtM ps x.1 m
-              (⟨r.1, by
-                rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, ← hbel, hb, List.map_cons, List.head?_cons, Option.bind_some, hf]
-                exact r.2⟩, m)
-            | none => (⟨none, by
-                rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, ← hbel, hb, List.map_cons, List.head?_cons, Option.bind_some, hf, Option.bind_none]⟩, m)
-          | [] => (⟨none, by rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, ← hbel, hb, List.map_nil, List.head?_nil, Option.bind_none]⟩, m)
-        | .param p => (⟨(ps[p]?).join, by rw [hc]; simp only [constOf, hop]⟩, m)
-        | .call => match hb : below with
-          | b :: args =>
-            let (xs, m) := t.constsM ps i args m
-            have := b.2
-            (⟨(t.constAtM xs.1 b.1 .empty).1.1, by
-              rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, List.map_attach_eq_pmap, List.pmap_eq_map, ← hbel, hb, List.map_cons, List.head?_cons, Option.bind_some, List.tail_cons, List.map_map]
-              rw [(t.constAtM xs.1 b.1 .empty).1.2, xs.2]
-              rfl⟩, m)
-          | [] => (⟨none, by rw [hc]; simp only [constOf, hop, Option.pbind_eq_bind, ← hbel, hb, List.map_nil, List.head?_nil, Option.bind_none]⟩, m)
-        | .var _ | .eq | .lt | .le | .add | .sub | .mul | .div | .mod | .len | .cat | .slt | .is _ _ | .app _ =>
-          (⟨none, by rw [hc]; simp only [constOf, hop]⟩, m)
+            | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
+            | _, _ => none, by rw [constAt_node hi hv]; simp only [constOf]; rw [← cv.2, hcv, x.2, y.2]⟩, m)
+      | .ctor d k as =>
+        let (xs, m) := t.constsM ps i hi (as.toList.attachWith _ fun _ h => t.node_below hi (by simp [hv, NodeF.kids, h])) m
+        (⟨(xs.1.mapM id).map (.ctor d k), by
+          rw [constAt_node hi hv, xs.2, List.attachWith_map_val]; simp only [constOf, List.attach_map_val]⟩, m)
+      | .sel _ d k j a =>
+        have ha : a < i := t.node_below hi (by simp [hv, NodeF.kids])
+        match hf : t.fieldAt d k j a (Nat.lt_trans ha hi) with
+        | some x =>
+          let (r, m) := t.constAtM ps x.1 (Nat.lt_trans (Nat.lt_trans x.2 ha) hi) m
+          (⟨r.1, by rw [constAt_node hi hv]; simp only [constOf, hf, Option.bind_some]; exact r.2⟩, m)
+        | none => (⟨none, by rw [constAt_node hi hv]; simp only [constOf, hf, Option.bind_none]⟩, m)
+      | .param _ p => (⟨(ps[p]?).join, by rw [constAt_node hi hv]; rfl⟩, m)
+      | .call _ b as =>
+        have hb : b < i := t.node_below hi (by simp [hv, NodeF.kids])
+        let (xs, m) := t.constsM ps i hi (as.toList.attachWith _ fun _ h => t.node_below hi (by simp [hv, NodeF.kids, h])) m
+        (⟨(t.constAtM xs.1 b (Nat.lt_trans hb hi) .empty).1.1, by
+          rw [constAt_node hi hv]; simp only [constOf, List.attach_map_val]
+          rw [(t.constAtM xs.1 b (Nat.lt_trans hb hi) .empty).1.2, xs.2, List.attachWith_map_val]⟩, m)
+      | .var .. | .eq .. | .lt .. | .le .. | .add .. | .sub .. | .mul .. | .div .. | .mod .. | .len _ | .cat ..
+      | .slt .. | .is .. | .app .. => (⟨none, by rw [constAt_node hi hv]; rfl⟩, m)
     (r.1, r.2.set i r.1.1 r.1.2)
 termination_by (i, 1, 0)
+decreasing_by
+  all_goals first
+    | exact Prod.Lex.right _ (Prod.Lex.left _ _ Nat.zero_lt_one)
+    | exact Prod.Lex.left _ _ hr
+    | exact Prod.Lex.left _ _ hb
+    | exact Prod.Lex.left _ _ (Nat.lt_trans x.2 ha)
 
 /-- `constAtM` of each of `xs`, left to right. -/
-def constsM (t : TermTable) (ps : List (Option Val)) (i : Nat) (xs : List {r // r < i}) (m : EqMemo (t.constAt ps)) :
-    {rs // rs = xs.map fun x => t.constAt ps x.1} × EqMemo (t.constAt ps) :=
+def constsM (t : TermTable) (ps : List (Option Val)) (i : Nat) (hi : i < t.size) (xs : List {r // r < i})
+    (m : EqMemo (t.constAt ps)) : {rs // rs = xs.map fun x => t.constAt ps x.1} × EqMemo (t.constAt ps) :=
   match xs with
   | [] => (⟨[], rfl⟩, m)
   | x :: xs =>
-    have := x.2
-    let (r, m) := t.constAtM ps x.1 m
-    let (rs, m) := t.constsM ps i xs m
+    let (r, m) := t.constAtM ps x.1 (Nat.lt_trans x.2 hi) m
+    let (rs, m) := t.constsM ps i hi xs m
     (⟨r.1 :: rs.1, by rw [r.2, rs.2]; rfl⟩, m)
 termination_by (i, 0, xs.length)
+decreasing_by
+  · exact Prod.Lex.left _ _ x.2
+  · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
 end
 
-theorem fieldAt_den {t : TermTable} {d k j : Nat} : ∀ {i : Nat} {x : {r // r < i}}, t.fieldAt d k j i = some x →
-    ∀ M, t.den M x.1 = M.sel d k j (t.den M i) := by
+theorem fieldAt_den {t : TermTable} {d k j : Nat} : ∀ {i : Nat} {hi : i < t.size} {x : {r // r < i}},
+    t.fieldAt d k j i hi = some x → ∀ M, t.den M x.1 = M.sel d k j (t.den M i) := by
   intro i
   induction i using Nat.strongRecOn generalizing d k j with
   | _ i ih =>
-    intro x h M
+    intro hi x h M
     rw [fieldAt] at h
+    rw [den_node hi M]
     split at h
-    · rename_i n hn
-      have hb : ∀ r ∈ n.kids.toList, r < i := fun r hr => (t.wf.fits i n hn).below r (Array.mem_toList_iff.1 hr)
-      have ht := (t.wf.fits i n hn).typed
+    · rename_i d' k' as hn
+      rw [hn]
       split at h
-      · rename_i _ d' k' hop
+      · rename_i hdk
+        obtain ⟨rfl, rfl⟩ := hdk
         split at h
-        · rename_i hdk
-          obtain ⟨rfl, rfl⟩ := hdk
-          split at h
-          · rename_i r hx
-            cases h
-            rw [den_get hn (M := M), hop]
-            simp only [Op.eval, List.map_map]
-            have hj : j < n.kids.toList.length := (List.getElem?_eq_some_iff.1 hx).1
-            rw [SolverModel.sel_self M (by simpa using hj)]
-            simp [(List.getElem?_eq_some_iff.1 hx).2]
-          · cases h
+        · rename_i hj
+          cases h
+          simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
+          rw [SolverModel.sel_self M (by simpa using hj)]
+          simp
         · cases h
-      · rename_i _ d2 k2 j2 b rest hop hk
-        rw [hop] at ht
-        simp only [Op.fits, hk, List.map_cons, List.cons.injEq, beq_iff_eq] at ht
-        have hrest : rest = [] := List.map_eq_nil_iff.1 ht.2
-        subst hrest
-        dsimp only at h
-        split at h
-        · rename_i y hy
-          obtain ⟨x', hx', rfl⟩ := Option.map_eq_some_iff.1 h
-          have hbi : b < i := hb b (by simp [hk])
-          rw [ih y.1 (Nat.lt_trans y.2 hbi) hx' M, ih b hbi hy M, den_get hn (M := M), hop, hk]
-          rfl
-        · cases h
+      · cases h
+    · rename_i s d2 k2 j2 b hn
+      have hb : b < i := t.node_below hi (by simp [hn, NodeF.kids])
+      rw [hn]
+      dsimp only at h
+      split at h
+      · rename_i y hy
+        obtain ⟨x', hx', rfl⟩ := Option.map_eq_some_iff.1 h
+        rw [ih y.1 (Nat.lt_trans y.2 hb) hx' M, ih b hb hy M]
+        rfl
       · cases h
     · cases h
 
@@ -244,126 +210,115 @@ theorem den_of_constAt {t : TermTable} : ∀ {i : Nat} (M : SolverModel) {ps : L
   induction i using Nat.strongRecOn with
   | _ i ih =>
     intro M ps w hps h
-    cases hn : t.get? i with
-    | none => rw [constAt_of_none hn] at h; cases h
-    | some n =>
-      have hb : ∀ r ∈ n.kids.toList, r < i := fun r hr => (t.wf.fits i n hn).below r (Array.mem_toList_iff.1 hr)
-      have ht := (t.wf.fits i n hn).typed
-      rw [constAt_of_get hn] at h
-      rw [den_get hn]
-      unfold constOf at h
-      simp only [Option.pbind_eq_bind, List.map_attach_eq_pmap, List.pmap_eq_map] at h
-      have kid : ∀ r ∈ n.kids.toList, ∀ w, t.constAt ps r = some w → t.den M r = w :=
-        fun r hr w hw => ih r (hb r hr) M hps hw
-      generalize n.kids.toList = l at hb ht h kid ⊢
-      have mapM_vals : ∀ (l : List Nat) (vs : List Val), (∀ r ∈ l, ∀ w, t.constAt ps r = some w → t.den M r = w) →
-          (l.map (t.constAt ps)).mapM id = some vs → vs = l.map (t.den M) := by
-        intro l
-        induction l with
-        | nil => intro vs _ h; simpa using h.symm
-        | cons r rs ihl =>
-          intro vs hk h
-          simp only [List.map_cons, List.mapM_cons, id] at h
-          cases hw : t.constAt ps r with
-          | none => simp [hw] at h
-          | some w =>
-          cases hws : (rs.map (t.constAt ps)).mapM id with
-          | none => simp [hw, hws] at h
-          | some ws =>
-          simp [hw, hws] at h
-          subst h
-          rw [List.map_cons, hk r List.mem_cons_self w hw,
-            ihl ws (fun r' hr' => hk r' (List.mem_cons_of_mem _ hr')) hws]
-      cases hop : n.op <;> rw [hop] at h ht <;> simp only [Op.fits] at ht <;> simp only at h
+    by_cases hi : i < t.size
+    case neg => rw [constAt_of_ge hi] at h; cases h
+    obtain ⟨n, hn⟩ : ∃ n, t.node i hi = n := ⟨_, rfl⟩
+    rw [constAt_node hi hn] at h
+    rw [den_node hi M, hn]
+    have hk : ∀ j ∈ n.kids, j < i := fun _ hj => t.node_below hi (hn ▸ hj)
+    have kid : ∀ r ∈ n.kids, ∀ w, t.constAt ps r = some w → t.den M r = w :=
+      fun r hr w hw => ih r (hk r hr) M hps hw
+    have mapM_vals : ∀ (l : List Nat) (vs : List Val), (∀ r ∈ l, ∀ w, t.constAt ps r = some w → t.den M r = w) →
+        (l.map (t.constAt ps)).mapM id = some vs → vs = l.map (t.den M) := by
+      intro l
+      induction l with
+      | nil => intro vs _ h; simpa using h.symm
+      | cons r rs ihl =>
+        intro vs hk h
+        simp only [List.map_cons, List.mapM_cons, id] at h
+        cases hw : t.constAt ps r with
+        | none => simp [hw] at h
+        | some w =>
+        cases hws : (rs.map (t.constAt ps)).mapM id with
+        | none => simp [hw, hws] at h
+        | some ws =>
+        simp [hw, hws] at h
+        subst h
+        rw [List.map_cons, hk r List.mem_cons_self w hw,
+          ihl ws (fun r' hr' => hk r' (List.mem_cons_of_mem _ hr')) hws]
+    unfold constOf at h
+    cases n <;> simp only [reduceCtorEq] at h
+    case lit l => cases h; simp [NodeF.map, NodeF.eval]
+    case not a =>
+      obtain ⟨w0, h0, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp only [NodeF.map, NodeF.eval, kid a (by simp [NodeF.kids]) w0 h0]
+    case and a b | or a b =>
+      simp only [NodeF.map, NodeF.eval]
+      cases ha : t.constAt ps a <;> cases hb' : t.constAt ps b <;> rw [ha, hb'] at h <;> dsimp only at h
+      · cases h
       all_goals first
-        | (simp only [reduceCtorEq] at h; done)
-        | skip
-      case int x | str x | bool x => cases h; rfl
-      case not =>
-        obtain _ | ⟨a, _ | ⟨_, _⟩⟩ := l <;> simp at ht
-        simp only [List.getElem?_cons_zero, Option.bind_some, Option.map_eq_some_iff] at h
-        obtain ⟨w0, h0, rfl⟩ := h
-        simp only [List.map_cons, List.map_nil, Op.eval, kid a List.mem_cons_self w0 h0]
-      case and | or =>
-        obtain _ | ⟨a, _ | ⟨b, _ | ⟨_, _⟩⟩⟩ := l <;> simp at ht
-        simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.bind_some] at h
-        simp only [List.map_cons, List.map_nil, Op.eval]
-        cases ha : t.constAt ps a <;> cases hb' : t.constAt ps b <;> rw [ha, hb'] at h <;> dsimp only at h
-        · cases h
-        all_goals first
-          | (rename_i y; rw [kid b (by simp) y hb']; split at h <;> simp_all)
-          | (rename_i x; rw [kid a (by simp) x ha]; split at h <;> simp_all)
-          | (rename_i x y; rw [kid a (by simp) x ha, kid b (by simp) y hb']; cases h; rfl)
-      case ite =>
-        obtain _ | ⟨c, _ | ⟨a, _ | ⟨b, _ | ⟨_, _⟩⟩⟩⟩ := l <;> simp at ht
-        simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.bind_some] at h
-        simp only [List.map_cons, List.map_nil, Op.eval]
-        cases hc : t.constAt ps c with
-        | some wc =>
-          rw [hc] at h
-          dsimp only at h
-          rw [kid c (by simp) wc hc]
+        | (rename_i y; rw [kid b (by simp [NodeF.kids]) y hb']; split at h <;> simp_all)
+        | (rename_i x; rw [kid a (by simp [NodeF.kids]) x ha]; split at h <;> simp_all)
+        | (rename_i x y; rw [kid a (by simp [NodeF.kids]) x ha, kid b (by simp [NodeF.kids]) y hb']; cases h; rfl)
+    case ite s c a b =>
+      simp only [NodeF.map, NodeF.eval]
+      cases hc : t.constAt ps c with
+      | some wc =>
+        rw [hc] at h
+        dsimp only at h
+        rw [kid c (by simp [NodeF.kids]) wc hc]
+        split at h
+        · rename_i hw; simp only [hw, ite_true]; exact kid a (by simp [NodeF.kids]) w h
+        · rename_i hw; simp only [hw, ite_false, Bool.false_eq_true]; exact kid b (by simp [NodeF.kids]) w h
+      | none =>
+        rw [hc] at h
+        dsimp only at h
+        split at h
+        · rename_i x y hx hy
           split at h
-          · rename_i hw; simp only [hw, ite_true]; exact kid a (by simp) w h
-          · rename_i hw; simp only [hw, ite_false, Bool.false_eq_true]; exact kid b (by simp) w h
-        | none =>
-          rw [hc] at h
-          dsimp only at h
-          split at h
-          · rename_i x y hx hy
-            split at h
-            · rename_i hxy
-              cases h; subst hxy
-              rw [kid a (by simp) _ hx, kid b (by simp) _ hy]
-              split <;> rfl
-            · cases h
+          · rename_i hxy
+            cases h; subst hxy
+            rw [kid a (by simp [NodeF.kids]) _ hx, kid b (by simp [NodeF.kids]) _ hy]
+            split <;> rfl
           · cases h
-      case ctor d k =>
-        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 h
-        rw [mapM_vals l vs kid hvs]
-        simp only [Op.eval, List.map_map]
-        rfl
-      case sel d k j =>
-        obtain _ | ⟨a, _ | ⟨_, _⟩⟩ := l <;> simp at ht
-        simp only [List.head?_cons, Option.bind_some, Option.bind_eq_some_iff] at h
-        obtain ⟨x, hx, hw⟩ := h
-        have hai : a < i := hb a (by simp)
-        simp only [List.map_cons, List.map_nil, Op.eval]
-        rw [← fieldAt_den hx M]
-        exact ih x.1 (Nat.lt_trans x.2 hai) M hps hw
-      case param p =>
-        simp only [Option.join_eq_some_iff] at h
-        exact hps p w h
-      case call =>
-        obtain _ | ⟨b, as⟩ := l
-        · simp at h
-        simp only [List.head?_cons, Option.bind_some, List.map_cons, List.tail_cons] at h
-        simp only [List.map_cons, Op.eval, List.map_map]
-        refine ih b (hb b (by simp)) _ (fun p w hp => ?_) h
-        simp only [List.getElem?_map, Option.map_eq_some_iff] at hp
-        obtain ⟨r, hr, hw⟩ := hp
-        refine SolverModel.at_params M ?_
-        simp only [List.getElem?_map, hr, Option.map_some, Function.comp_apply,
-          kid r (List.mem_cons_of_mem _ (List.mem_of_getElem? hr)) w hw]
+        · cases h
+    case ctor d k as =>
+      obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp only [List.attach_map_val] at hvs
+      rw [mapM_vals _ vs (fun r hr w hw => kid r (by simp [NodeF.kids, hr]) w hw) hvs]
+      simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
+      rfl
+    case sel s d k j a =>
+      obtain ⟨x, hx, hw⟩ := Option.bind_eq_some_iff.1 h
+      simp only [NodeF.map, NodeF.eval]
+      rw [← fieldAt_den hx M]
+      exact ih x.1 (Nat.lt_trans x.2 (hk a (by simp [NodeF.kids]))) M hps hw
+    case param s p =>
+      simp only [Option.join_eq_some_iff] at h
+      exact hps p w h
+    case call s b as =>
+      simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
+      simp only [List.attach_map_val] at h
+      refine ih b (hk b (by simp [NodeF.kids])) _ (fun p w hp => ?_) h
+      simp only [List.getElem?_map, Option.map_eq_some_iff] at hp
+      obtain ⟨r, hr, hw⟩ := hp
+      refine SolverModel.at_params M ?_
+      simp only [List.getElem?_map, hr, Option.map_some, Function.comp_apply,
+        kid r (List.mem_cons_of_mem _ (List.mem_of_getElem? hr)) w hw]
+
+/-- `constAtM` at a root handle, which may lie past the table: none there. -/
+def constRootM (t : TermTable) (ps : List (Option Val)) (i : Nat) (m : EqMemo (t.constAt ps)) :
+    {r // r = t.constAt ps i} × EqMemo (t.constAt ps) :=
+  if hi : i < t.size then t.constAtM ps i hi m else (⟨none, (constAt_of_ge hi).symm⟩, m)
 
 /-- Whether `g` folds to `false` with no parameters. -/
-def foldsFalse (t : TermTable) (g : Tm .bool) : Bool := ((t.constAtM [] g.id .empty).1.1.map Val.toBool) == some false
+def foldsFalse (t : TermTable) (g : Tm .bool) : Bool := ((t.constRootM [] g.id .empty).1.1.map Val.toBool) == some false
 
 /-- Whether each of `gs` folds to `false` with no parameters, shared nodes read once for all. -/
 def falses (t : TermTable) (gs : List (Tm .bool)) : List Bool :=
   (gs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
-    let (r, m) := t.constAtM [] g.id acc.2
+    let (r, m) := t.constRootM [] g.id acc.2
     ((r.1.map Val.toBool == some false) :: acc.1, m)) ([], .empty)).1.reverse
 
 theorem foldsFalse_eq (t : TermTable) (g : Tm .bool) :
     t.foldsFalse g = ((t.constAt [] g.id).map Val.toBool == some false) := by
-  simp only [foldsFalse, (t.constAtM [] g.id .empty).1.2]
+  simp only [foldsFalse, (t.constRootM [] g.id .empty).1.2]
 
 theorem falses_eq (t : TermTable) (gs : List (Tm .bool)) :
     t.falses gs = gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false := by
   have h : ∀ (gs : List (Tm .bool)) (acc : List Bool) (m : EqMemo (t.constAt [])),
       (gs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
-        let (r, m) := t.constAtM [] g.id acc.2
+        let (r, m) := t.constRootM [] g.id acc.2
         ((r.1.map Val.toBool == some false) :: acc.1, m)) (acc, m)).1 =
         (gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false).reverse ++ acc := by
     intro gs
@@ -371,7 +326,7 @@ theorem falses_eq (t : TermTable) (gs : List (Tm .bool)) :
     | nil => intro acc m; rfl
     | cons g gs ih =>
       intro acc m
-      simp only [List.foldl_cons, (t.constAtM [] g.id m).1.2, ih, List.map_cons, List.reverse_cons,
+      simp only [List.foldl_cons, (t.constRootM [] g.id m).1.2, ih, List.map_cons, List.reverse_cons,
         List.append_assoc, List.cons_append, List.nil_append]
   simp only [falses, h, List.append_nil, List.reverse_reverse]
 

@@ -60,28 +60,29 @@ end
 
 end Term
 
-/-- The string literal an operator is, if it is one. -/
-def Op.str? : Op → Option Str
-  | .str x => some x
-  | _ => none
-
 /-- `x` is a literal at or below node `i` of `t`. -/
 inductive TermTable.StrBelow (t : TermTable) : Nat → String → Prop
-  | here {i : Nat} {n : Node} {x : Str} : t.get? i = some n → n.op = .str x → t.StrBelow i x.val
-  | kid {i : Nat} {n : Node} {j : Nat} {x : String} : t.get? i = some n → j ∈ n.kids.toList → t.StrBelow j x →
+  | here {i : Nat} {x : Str} : t.litAt? i = some (.str x) → t.StrBelow i x.val
+  | kid {i : Nat} {n : Node} {j : Nat} {x : String} : t.get? i = some n → j ∈ n.kids → t.StrBelow j x →
     t.StrBelow i x
 
 theorem TermTable.StrBelow.of_le {t t' : TermTable} (h : t.Le t') {i : Nat} {x : String} (hx : t'.StrBelow i x)
     (hi : i < t.size) : t.StrBelow i x := by
   induction hx with
-  | here hg hs =>
-    obtain ⟨n', hn'⟩ := TermTable.get?_of_lt hi
-    rw [h _ _ hn'] at hg; cases hg
-    exact .here hn' hs
+  | here hs => exact .here (by rwa [TermTable.litAt?_le h hi] at hs)
   | kid hg hj _ ih =>
     obtain ⟨n', hn'⟩ := TermTable.get?_of_lt hi
     rw [h _ _ hn'] at hg; cases hg
-    exact .kid hn' hj (ih (Nat.lt_trans ((t.wf.fits _ _ hn').below _ (Array.mem_toList_iff.1 hj)) hi))
+    exact .kid hn' hj (ih (Nat.lt_trans (TermTable.below hn' hj) hi))
+
+/-- The literals below the node at `i` are those below its children, and its own if it is a string literal. -/
+theorem TermTable.strBelow_node {t : TermTable} {i : Nat} (hi : i < t.size) {x : String} (hx : t.StrBelow i x) :
+    (∃ y : Str, t.litAt? i = some (.str y) ∧ y.val = x) ∨ ∃ j ∈ (t.node i hi).kids, t.StrBelow j x := by
+  cases hx with
+  | here hs => exact .inl ⟨_, hs, rfl⟩
+  | kid hg hj hx' =>
+    rw [← TermTable.node_eq hg hi] at hj
+    exact .inr ⟨_, hj, hx'⟩
 
 /-- Where the literal walk over `t`'s nodes stands: the literals it met, and the nodes it walked, each with every
 literal at and below it met. -/
@@ -109,55 +110,56 @@ end LitWalk
 
 mutual
 /-- The literals at and below `i` added to `w`, each node walked once. -/
-def TermTable.litsAt (t : TermTable) (i : Nat) (w : LitWalk t) :
+def TermTable.litsAt (t : TermTable) (i : Nat) (hi : i < t.size) (w : LitWalk t) :
     {w' : LitWalk t // (∀ x ∈ w.lits, x ∈ w'.lits) ∧ ∀ x, t.StrBelow i x → x ∈ w'.lits} :=
   match w.seen.find? i with
   | some ⟨_, h⟩ => ⟨w, fun _ hx => hx, h.2⟩
   | none =>
-    match hg : t.get? i with
-    | none => ⟨w, fun _ hx => hx, fun x hx => by cases hx <;> simp_all⟩
-    | some n =>
-      let r := t.litsKids i n.kids.toList (fun j hj => (t.wf.fits i n hg).below j (Array.mem_toList_iff.1 hj)) w
-      have kids : ∀ x, t.StrBelow i x → (∀ y : Str, n.op = .str y → y.val = x → False) → x ∈ r.1.lits :=
-        fun x hx hs => by
-          cases hx with
-          | here hg' hop => rw [hg] at hg'; cases hg'; exact (hs _ hop rfl).elim
-          | kid hg' hj hx' => rw [hg] at hg'; cases hg'; exact r.2.2 _ hj x hx'
-      match hop : n.op.str? with
-      | some y =>
-        let w2 := r.1.add y.val
-        have hall : ∀ x, t.StrBelow i x → x ∈ w2.lits := fun x hx => by
-          by_cases e : x = y.val
-          · exact Std.HashSet.mem_insert.2 (.inl (by simp [e]))
-          · exact Std.HashSet.mem_insert.2 (.inr (kids x hx fun z hz hzx => e (by
-              rw [hz] at hop; cases hop; exact hzx.symm)))
-        ⟨⟨w2.lits, w2.seen.set i () ⟨TermTable.get?_lt hg, hall⟩⟩,
-          fun x hx => Std.HashSet.mem_insert.2 (.inr (r.2.1 x hx)), hall⟩
-      | none =>
-        have hall : ∀ x, t.StrBelow i x → x ∈ r.1.lits := fun x hx =>
-          kids x hx fun z hz _ => by rw [hz] at hop; cases hop
-        ⟨⟨r.1.lits, r.1.seen.set i () ⟨TermTable.get?_lt hg, hall⟩⟩, r.2.1, hall⟩
+    let n := t.node i hi
+    let r := t.litsKids i hi (n.kids.attachWith _ fun _ => t.node_below hi) w
+    have kids : ∀ x, t.StrBelow i x → (∀ y : Str, t.litAt? i = some (.str y) → y.val = x → False) → x ∈ r.1.lits :=
+      fun x hx hs => by
+        rcases TermTable.strBelow_node hi hx with ⟨y, hy, e⟩ | ⟨j, hj, hx'⟩
+        · exact (hs y hy e).elim
+        · exact r.2.2 ⟨j, t.node_below hi hj⟩ ((List.mem_attachWith _ _).2 hj) x hx'
+    let rest (hn : ∀ y : Str, t.litAt? i ≠ some (.str y)) :
+        {w' : LitWalk t // (∀ x ∈ w.lits, x ∈ w'.lits) ∧ ∀ x, t.StrBelow i x → x ∈ w'.lits} :=
+      have hall : ∀ x, t.StrBelow i x → x ∈ r.1.lits := fun x hx => kids x hx fun y hy _ => hn y hy
+      ⟨⟨r.1.lits, r.1.seen.set i () ⟨hi, hall⟩⟩, r.2.1, hall⟩
+    match hl : n.lit? with
+    | some (.str y) =>
+      have hy : t.litAt? i = some (.str y) := (TermTable.node_lit? hi).symm.trans hl
+      let w2 := r.1.add y.val
+      have hall : ∀ x, t.StrBelow i x → x ∈ w2.lits := fun x hx => by
+        by_cases e : x = y.val
+        · exact Std.HashSet.mem_insert.2 (.inl (by simp [e]))
+        · exact Std.HashSet.mem_insert.2 (.inr (kids x hx fun z hz hzx => e (by
+            rw [hy] at hz; cases hz; exact hzx.symm)))
+      ⟨⟨w2.lits, w2.seen.set i () ⟨hi, hall⟩⟩, fun x hx => Std.HashSet.mem_insert.2 (.inr (r.2.1 x hx)), hall⟩
+    | some (.int _) | some (.bool _) | none =>
+      rest fun y hy => by rw [← TermTable.node_lit? hi, hl] at hy; cases hy
 termination_by (i, 1, 0)
 
 /-- `litsAt` of each of `ks`, left to right. -/
-def TermTable.litsKids (t : TermTable) (i : Nat) : (ks : List Nat) → (∀ j ∈ ks, j < i) → (w : LitWalk t) →
-    {w' : LitWalk t // (∀ x ∈ w.lits, x ∈ w'.lits) ∧ ∀ j ∈ ks, ∀ x, t.StrBelow j x → x ∈ w'.lits}
-  | [], _, w => ⟨w, fun _ hx => hx, by simp⟩
-  | k :: ks, h, w =>
-    let r1 := t.litsAt k w
-    let r2 := t.litsKids i ks (fun j hj => h j (List.mem_cons_of_mem _ hj)) r1.1
+def TermTable.litsKids (t : TermTable) (i : Nat) (hi : i < t.size) : (ks : List {j // j < i}) → (w : LitWalk t) →
+    {w' : LitWalk t // (∀ x ∈ w.lits, x ∈ w'.lits) ∧ ∀ j ∈ ks, ∀ x, t.StrBelow j.1 x → x ∈ w'.lits}
+  | [], w => ⟨w, fun _ hx => hx, by simp⟩
+  | k :: ks, w =>
+    let r1 := t.litsAt k.1 (Nat.lt_trans k.2 hi) w
+    let r2 := t.litsKids i hi ks r1.1
     ⟨r2.1, fun x hx => r2.2.1 x (r1.2.1 x hx), by
       simp only [List.mem_cons, forall_eq_or_imp]
       exact ⟨fun x hx => r2.2.1 x (r1.2.2 x hx), r2.2.2⟩⟩
 termination_by ks => (i, 0, ks.length)
 decreasing_by
-  · exact Prod.Lex.left _ _ (h k List.mem_cons_self)
+  · exact Prod.Lex.left _ _ k.2
   · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
 end
 
-/-- The walk continued over the assertions `xs`. -/
-def TermTable.litsAdd (t : TermTable) (w : LitWalk t) (xs : List (Tm .bool)) : LitWalk t :=
-  xs.foldl (fun w x => (t.litsAt x.id w).1) w
+/-- The walk continued over the assertions `xs`; an id past the table has no literal below it. Irreducible, so that
+elaborating a question's claim never runs the walk on a symbolic table. -/
+@[irreducible] def TermTable.litsAdd (t : TermTable) (w : LitWalk t) (xs : List (Tm .bool)) : LitWalk t :=
+  xs.foldl (fun w x => if h : x.id < t.size then (t.litsAt x.id h w).1 else w) w
 
 /-- Whether a script of datatypes `dts` and variables `vars` with literals `lits` reads a string: a literal, a
 variable, or a datatype a variable's sort reaches. A datatype nothing reaches, such as the type of an unused local, leaves
@@ -206,14 +208,14 @@ theorem TreeScript.absWith_eq {lits : List String} {s s' : TreeScript} (h : s.ab
 /-! The variant on the table: a node's variant is built from its children's, so a node read twice is coded once, by
 its id. -/
 
-/-- The parameters' sorts each child of a node is coded at, from the children's sorts `ks`: a call's body at its
+/-- The parameters' sorts each child of a node is coded at, from the children's sorts: a call's body at its
 arguments' sorts, any other child at the node's `pars`. -/
-def Op.kidPars (pars : List SmtSort) : Op → List SmtSort → List (List SmtSort)
-  | .call, _ :: as => as :: as.map fun _ => pars
-  | _, ks => ks.map fun _ => pars
+def NodeF.kidPars (pars : List SmtSort) : NodeF SmtSort → List (List SmtSort)
+  | .call _ _ as => as.toList :: as.toList.map fun _ => pars
+  | n => n.kids.map fun _ => pars
 
-theorem Op.kidPars_length (pars : List SmtSort) (op : Op) (ks : List SmtSort) : (op.kidPars pars ks).length = ks.length := by
-  unfold Op.kidPars; split <;> simp
+theorem NodeF.kidPars_length (pars : List SmtSort) (n : NodeF SmtSort) : (n.kidPars pars).length = n.kids.length := by
+  cases n <;> simp [kidPars, kids]
 
 section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
@@ -222,23 +224,81 @@ variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Na
 def Term.scodeS (pars : List SmtSort) (x : Σ s, Term s) : Option (Σ s, Term s) :=
   (x.2.scode dts vars lit pars).map (⟨x.1.code, ·⟩)
 
-/-- The operator and sort of the variant of a node of sort `s` whose children's sorts are `ks`; none where the node
-has none, whatever its children's are. -/
-def Op.scode (pars : List SmtSort) : Op → SmtSort → List SmtSort → Option (Op × SmtSort)
-  | .var n, s, _ => if vars[n]? = some s then some (.var n, s.code) else none
-  | .param i, s, _ => if pars[i]? = some s then some (.param i, s.code) else none
-  | .str x, _, _ => (lit x).map fun i => (.var i, .int)
-  | .app _, _, _ => none
-  | .len, _, _ => some (.app 1, .int)
-  | .cat, _, _ => some (.app 0, .int)
-  | .slt, _, _ => some (.lt, .bool)
-  | .ctor e k, _, ks => if fieldsOf dts e k = some ks then some (.ctor e k, .dt e) else none
-  | .sel e k j, s, _ => if fieldSort? dts e k j = some s then some (.sel e k j, s.code) else none
-  | op, s, _ => some (op, s.code)
+/-- The variant of a node whose children are given with their sorts, over the same children; none where the node has
+none, whatever its children's are. -/
+def NodeF.scode {κ : Type} (pars : List SmtSort) : NodeF (κ × SmtSort) → Option (NodeF κ)
+  | .var s n => if vars[n]? = some s then some (.var s.code n) else none
+  | .param s i => if pars[i]? = some s then some (.param s.code i) else none
+  | .lit (.str x) => (lit x).map fun i => .var .int i
+  | .lit (.int n) => some (.lit (.int n))
+  | .lit (.bool b) => some (.lit (.bool b))
+  | .not a => some (.not a.1)
+  | .and a b => some (.and a.1 b.1)
+  | .or a b => some (.or a.1 b.1)
+  | .ite s c a b => some (.ite s.code c.1 a.1 b.1)
+  | .eq s a b => some (.eq s.code a.1 b.1)
+  | .lt a b => some (.lt a.1 b.1)
+  | .le a b => some (.le a.1 b.1)
+  | .add a b => some (.add a.1 b.1)
+  | .sub a b => some (.sub a.1 b.1)
+  | .mul a b => some (.mul a.1 b.1)
+  | .div a b => some (.div a.1 b.1)
+  | .mod a b => some (.mod a.1 b.1)
+  | .len a => some (.app .len #v[a.1])
+  | .cat a b => some (.app .cat #v[a.1, b.1])
+  | .slt a b => some (.lt a.1 b.1)
+  | .ctor d k as => if fieldsOf dts d k = some (as.toList.map (·.2)) then some (.ctor d k (as.map (·.1))) else none
+  | .is d k a => some (.is d k a.1)
+  | .sel s d k j a => if fieldSort? dts d k j = some s then some (.sel s.code d k j a.1) else none
+  | .app .. => none
+  | .call s b as => some (.call s.code b.1 (as.map (·.1)))
 
-/-- The variants of a node's children, each at the parameters' sorts `Op.kidPars` gives it. -/
-def Term.scodeKids (pars : List SmtSort) (op : Op) (ks : List (Σ s, Term s)) : Option (List (Σ s, Term s)) :=
-  (ks.zip (op.kidPars pars (ks.map (·.1)))).mapM fun x => Term.scodeS dts vars lit x.2 x.1
+variable {dts vars lit}
+
+theorem NodeF.scode_map {κ κ' : Type} {pars : List SmtSort} (f : κ → κ') (n : NodeF (κ × SmtSort)) :
+    NodeF.scode dts vars lit pars (n.map fun p => (f p.1, p.2)) = (NodeF.scode dts vars lit pars n).map (NodeF.map f) := by
+  cases n
+  case lit l =>
+    cases l <;> simp [scode, map]
+    cases lit _ <;> rfl
+  case ctor d k as =>
+    simp only [scode, map, Array.toList_map, List.map_map, Function.comp_def]
+    split <;> simp [Array.map_map, Function.comp_def, map]
+  case len => simp [scode, map]
+  case cat => simp [scode, map]
+  all_goals simp only [scode, map]
+  all_goals first | rfl | (split <;> rfl) | simp [Array.map_map, Function.comp_def, map]
+
+theorem NodeF.scode_kids {κ : Type} {pars : List SmtSort} {n : NodeF (κ × SmtSort)} {c : NodeF κ}
+    (h : NodeF.scode dts vars lit pars n = some c) : c.kids = n.kids.map (·.1) := by
+  cases n
+  case lit l => cases l <;> simp [scode] at h <;> (try obtain ⟨_, -, rfl⟩ := h) <;> (try subst h) <;> rfl
+  all_goals simp only [scode] at h
+  all_goals (try split at h) <;> simp at h <;> subst h <;> simp [kids, Vector.toList]
+
+theorem NodeF.scode_kidSorts {κ : Type} {pars : List SmtSort} {n : NodeF (κ × SmtSort)} {c : NodeF κ}
+    (h : NodeF.scode dts vars lit pars n = some c) : c.kidSorts = n.kidSorts.map (Option.map SmtSort.code) := by
+  cases n
+  case lit l => cases l <;> simp [scode] at h <;> (try obtain ⟨_, -, rfl⟩ := h) <;> (try subst h) <;> rfl
+  all_goals simp only [scode] at h
+  all_goals (try split at h) <;> simp at h <;> subst h <;> simp [kidSorts, Vector.toList, Function.comp_def]
+
+theorem Term.scodeS_fst {pars : List SmtSort} {x y : Σ s, Term s} (h : Term.scodeS dts vars lit pars x = some y) :
+    y.1 = x.1.code := by
+  obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 h
+  rfl
+
+theorem Term.mapM_scodeS_fst : {zs : List ((Σ s, Term s) × List SmtSort)} → {ys : List (Σ s, Term s)} →
+    zs.mapM (fun p => Term.scodeS dts vars lit p.2 p.1) = some ys → ys.map (·.1) = zs.map (·.1.1.code)
+  | [], ys, h => by cases h; rfl
+  | z :: zs, ys, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨y, hy, ys, hys, rfl⟩ := h
+    simp [Term.scodeS_fst hy, Term.mapM_scodeS_fst hys]
+
+theorem Term.mapM_scodeS_length : {zs : List ((Σ s, Term s) × List SmtSort)} → {ys : List (Σ s, Term s)} →
+    zs.mapM (fun p => Term.scodeS dts vars lit p.2 p.1) = some ys → ys.length = zs.length := fun h => by
+  simpa using congrArg List.length (Term.mapM_scodeS_fst h)
 
 theorem Term.scodes_map {pars : List SmtSort} : (ks : List (Σ s, Term s)) →
     (Term.scodes dts vars lit pars ks).map (List.map fun y => ⟨y.1.code, y.2⟩) = ks.mapM (Term.scodeS dts vars lit pars)
@@ -263,85 +323,252 @@ theorem mapM_zip_const {α β γ : Type} (g : β → α → Option γ) (p : β) 
   | [] => rfl
   | k :: ks => by simp only [List.map_cons, List.zip_cons_cons, List.mapM_cons, mapM_zip_const g p ks]
 
-/-- A node's variant is its operator's variant over its children's. -/
-theorem Term.scodeS_build (pars : List SmtSort) {op : Op} {s : SmtSort} {ks : List (Σ s, Term s)}
-    (h : op.fits s (ks.map (·.1)) = true) :
-    Term.scodeS dts vars lit pars (op.build s ks) = (Op.scode dts vars lit pars op s (ks.map (·.1))).bind fun r =>
-      (Term.scodeKids dts vars lit pars op ks).map (r.1.build r.2) := by
-  cases op
-  case ctor d k =>
-    simp only [Op.fits, beq_iff_eq] at h
-    subst h
-    have hm := Term.scodes_map dts vars lit (pars := pars) ks
-    simp only [Term.scodeKids, Op.kidPars, List.map_map, Function.comp_def, mapM_zip_const]
-    rw [← hm]
-    simp only [Op.build, Term.scodeS, Term.scode, Op.scode]
-    rcases hs : Term.scodes dts vars lit pars ks with _ | ys
-    · split <;> simp
-    · have := Term.scodes_fst dts vars lit ks ys hs
-      simp only [Option.bind_some, Option.map_some, this]
-      split <;> simp [Op.build]
-  case call =>
-    rcases ks with _ | ⟨⟨sb, b⟩, as⟩
-    · simp [Op.fits] at h
-    simp only [Op.fits, List.map_cons, List.head?_cons, beq_iff_eq, Option.some.injEq] at h
-    subst h
-    have hm := Term.scodes_map dts vars lit (pars := pars) as
-    simp only [Term.scodeKids, Op.kidPars, List.map_cons, List.zip_cons_cons, List.mapM_cons, List.map_map,
-      Function.comp_def, mapM_zip_const]
-    rw [← hm]
-    simp only [Op.build, Op.asSort_self, Term.scodeS, Term.scode, Op.scode, Option.bind_some]
-    cases Term.scodes dts vars lit pars as <;> cases b.scode dts vars lit (as.map (·.1)) <;> simp [Op.build]
-  all_goals
-    rcases ks with _ | ⟨⟨s₁, a⟩, _ | ⟨⟨s₂, b⟩, _ | ⟨⟨s₃, c⟩, ks⟩⟩⟩ <;> simp [Op.fits] at h <;>
-      repeat' (first | (obtain ⟨h₁, h⟩ := h; subst h₁) | subst h)
-  all_goals (try (rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩))
-  all_goals simp only [Term.scodeS, Op.scode, Term.scodeKids, Op.kidPars, List.map_nil, List.map_cons, List.zip_nil_left,
-    List.zip_cons_cons, List.mapM_nil, List.mapM_cons]
-  case str.nil x => rcases hl : lit x.1 with _ | v <;> simp [Op.build, Term.scode, hl]
+/-- A child's variant, read at the sort its node wants of it. -/
+theorem Term.scode_cast {pars : List SmtSort} {a b : Σ s, Term s} {s : SmtSort}
+    (h : Term.scodeS dts vars lit pars a = some b) (ha : a.1 = s) :
+    (a.2.cast ha).scode dts vars lit pars = some (b.2.cast (by rw [Term.scodeS_fst h, ha])) := by
+  obtain ⟨sa, a⟩ := a
+  obtain ⟨sb, b⟩ := b
+  dsimp only at ha
+  subst ha
+  have e := Term.scodeS_fst h
+  dsimp only at e
+  subst e
+  obtain ⟨x, hx, e⟩ := Option.map_eq_some_iff.1 h
+  cases e
+  exact hx
+
+theorem Term.scode_cast_none {pars : List SmtSort} {a : Σ s, Term s} {s : SmtSort}
+    (h : Term.scodeS dts vars lit pars a = none) (ha : a.1 = s) : (a.2.cast ha).scode dts vars lit pars = none := by
+  obtain ⟨sa, a⟩ := a
+  dsimp only at ha
+  subst ha
+  exact Option.map_eq_none_iff.1 h
+
+theorem map_zip_fst {α β γ : Type} (f : α → γ) : (l₁ : List α) → (l₂ : List β) → l₁.length ≤ l₂.length →
+    (l₁.zip l₂).map (fun x => f x.1) = l₁.map f
+  | [], _, _ => rfl
+  | _ :: _, [], h => by simp at h
+  | a :: l₁, _ :: l₂, h => by simp [map_zip_fst f l₁ l₂ (by simpa using h)]
+
+theorem mapM_cons_some {α β : Type} {f : α → Option β} {x : α} {xs : List α} {y : β} {ys : List β} :
+    (x :: xs).mapM f = some (y :: ys) ↔ f x = some y ∧ xs.mapM f = some ys := by
+  simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq,
+    List.cons.injEq]
+  constructor
+  · rintro ⟨a, ha, as, has, rfl, rfl⟩; exact ⟨ha, has⟩
+  · rintro ⟨ha, has⟩; exact ⟨y, ha, ys, has, rfl, rfl⟩
+
+theorem mapM_cons_none {α β : Type} {f : α → Option β} {x : α} {xs : List α} :
+    (x :: xs).mapM f = none ↔ f x = none ∨ xs.mapM f = none := by
+  simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def]
+  cases f x <;> cases xs.mapM f <;> simp
+
+/-- A node whose operator has no variant has none. -/
+theorem Term.scodeS_none {pars : List SmtSort} {m : NodeF (Σ s, Term s)} (hm : m.Typed)
+    (hc : NodeF.scode dts vars lit pars (m.map fun x => (x, x.1)) = none) :
+    Term.scodeS dts vars lit pars ⟨m.sort, m.tree hm⟩ = none := by
+  rw [Term.scodeS, Option.map_eq_none_iff]
+  cases m
+  case lit l =>
+    cases l <;> simp only [NodeF.map, NodeF.scode] at hc <;> try cases hc
+    simp only [NodeF.tree, Lit.term, Term.scode, Option.map_eq_none_iff.1 hc]; rfl
+  case ctor d k as =>
+    simp only [NodeF.map, NodeF.scode, Array.toList_map, List.map_map] at hc
+    split at hc
+    · cases hc
+    rename_i hf
+    simp only [NodeF.tree, Term.scode]
+    rcases hs : Term.scodes dts vars lit pars as.toList with _ | ys
+    · rfl
+    · have hf' : ¬ fieldsOf dts d k = some (ys.map (·.1)) := by
+        rw [Term.scodes_fst _ _ hs]; simpa [Function.comp_def] using hf
+      simp only [hf', ↓reduceIte, Option.bind_some]; rfl
+  case app f as => cases f <;> rfl
+  all_goals simp only [NodeF.map, NodeF.scode] at hc
+  all_goals (try split at hc) <;> (try cases hc)
+  all_goals simp [NodeF.tree, Term.scode, NodeF.sort, *]
+
+/-- A node with a child that has no variant has none. -/
+theorem Term.scodeS_kids_none {pars : List SmtSort} {m : NodeF (Σ s, Term s)} (hm : m.Typed)
+    (hk : (m.kids.zip (NodeF.kidPars pars (m.map (·.1)))).mapM (fun p => Term.scodeS dts vars lit p.2 p.1) = none) :
+    Term.scodeS dts vars lit pars ⟨m.sort, m.tree hm⟩ = none := by
+  rw [Term.scodeS, Option.map_eq_none_iff]
+  cases m
+  case ctor d k as =>
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, Array.toList_map, List.map_map, Function.comp_def] at hk
+    rw [mapM_zip_const (fun p x => Term.scodeS dts vars lit p x), ← Term.scodes_map, Option.map_eq_none_iff] at hk
+    simp only [NodeF.tree, Term.scode, hk, Option.bind_none]; rfl
+  case call s b as =>
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, Array.toList_map, List.zip_cons_cons, List.map_map,
+      Function.comp_def] at hk
+    rw [mapM_cons_none, mapM_zip_const (fun p x => Term.scodeS dts vars lit p x), ← Term.scodes_map,
+      Option.map_eq_none_iff] at hk
+    simp only [NodeF.tree, Term.scode]
+    rcases hk with hk | hk
+    · rw [Term.scode_cast_none hk]
+      cases Term.scodes dts vars lit pars as.toList <;> rfl
+    · rw [hk]; rfl
+  case app f as => cases f <;> rfl
+  case lit l => cases l <;> simp [NodeF.kids, NodeF.kidPars, NodeF.map] at hk
+  all_goals simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+    List.zip_nil_left, List.mapM_nil] at hk
+  all_goals simp only [mapM_cons_none, List.mapM_nil, Option.pure_def, reduceCtorEq, or_false] at hk
+  all_goals simp only [NodeF.tree, Term.scode]
+  case ite => rcases hk with hk | hk | hk <;> (simp [Term.scode_cast_none hk]; try rfl)
   all_goals first
-    | (split <;> simp_all [Op.build, Term.scode]; done)
-    | (simp [Op.build, Term.scode]; done)
-    | (rcases ha : Term.scode dts vars lit pars a with _ | _ <;> simp [Op.build, Term.scode, ha]; done)
-    | (rcases ha : Term.scode dts vars lit pars a with _ | _ <;> simp [Op.build, Term.scode, ha]; split <;> simp [*])
-    | (rcases ha : Term.scode dts vars lit pars a with _ | _ <;> rcases hb : Term.scode dts vars lit pars b with _ | _ <;>
-        simp [Op.build, Term.scode, ha, hb]; done)
-    | (rcases ha : Term.scode dts vars lit pars a with _ | _ <;> rcases hb : Term.scode dts vars lit pars b with _ | _ <;>
-        rcases hc : Term.scode dts vars lit pars c with _ | _ <;> simp [Op.build, Term.scode, ha, hb, hc]; done)
+    | (rw [Term.scode_cast_none hk]; rfl)
+    | (rcases hk with hk | hk <;> (simp [Term.scode_cast_none hk]; try rfl))
 
-theorem Term.scodeS_fst {pars : List SmtSort} {x y : Σ s, Term s} (h : Term.scodeS dts vars lit pars x = some y) :
-    y.1 = x.1.code := by
-  obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 h
-  rfl
-
-theorem Term.scodeKids_fst {pars : List SmtSort} {op : Op} {ks cs : List (Σ s, Term s)}
-    (h : Term.scodeKids dts vars lit pars op ks = some cs) : cs.map (·.1) = ks.map (·.1.code) := by
-  have hz : ∀ (zs : List ((Σ s, Term s) × List SmtSort)) (cs : List (Σ s, Term s)),
-      zs.mapM (fun x => Term.scodeS dts vars lit x.2 x.1) = some cs → cs.map (·.1) = zs.map (·.1.1.code) := by
-    intro zs
-    induction zs with
-    | nil => intro cs h; cases h; rfl
-    | cons z zs ih =>
-      intro cs h
-      simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at h
-      obtain ⟨y, hy, ys, hys, rfl⟩ := h
-      simp [Term.scodeS_fst dts vars lit hy, ih ys hys]
-  have := hz _ cs h
-  rw [this, show (fun x : (Σ s, Term s) × List SmtSort => x.1.1.code) = (fun x : Σ s, Term s => x.1.code) ∘ Prod.fst
-    from rfl, ← List.map_map, List.map_fst_zip (by simp [Op.kidPars_length])]
-
-/-- A node's variant is well typed where the node is. -/
-theorem Op.scode_fits {pars : List SmtSort} {op : Op} {s : SmtSort} {ks : List SmtSort} {r : Op × SmtSort}
-    (h : op.fits s ks = true) (hs : Op.scode dts vars lit pars op s ks = some r) :
-    r.1.fits r.2 (ks.map SmtSort.code) = true ∧ r.2 = s.code := by
-  cases op
-  all_goals simp only [Op.scode] at hs
-  case str => obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hs; simp_all [Op.fits]
-  case app => cases hs
-  all_goals (try split at hs) <;> (try (simp only [Option.some.injEq] at hs; subst hs))
-  all_goals first
-    | (cases hs; done)
-    | (rcases ks with _ | ⟨a, _ | ⟨b, _ | ⟨c, ks⟩⟩⟩ <;> simp_all [Op.fits])
+/-- A node's variant is its operator's variant over its children's: where the operator's variant is `c` and the
+children's are the children of `m'`, a node shaped as `c`, the variant is `m'`'s tree. -/
+theorem Term.scodeS_tree {pars : List SmtSort} {m m' c : NodeF (Σ s, Term s)} (hm : m.Typed) (hm' : m'.Typed)
+    (hc : NodeF.scode dts vars lit pars (m.map fun x => (x, x.1)) = some c)
+    (hk : (m.kids.zip (NodeF.kidPars pars (m.map (·.1)))).mapM (fun p => Term.scodeS dts vars lit p.2 p.1) =
+      some m'.kids)
+    (hs : m'.map (fun _ => ()) = c.map (fun _ => ())) :
+    Term.scodeS dts vars lit pars ⟨m.sort, m.tree hm⟩ = some ⟨m'.sort, m'.tree hm'⟩ := by
+  cases m
+  case lit l =>
+    cases l <;> simp only [NodeF.map, NodeF.scode] at hc
+    case str x =>
+      obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 hc
+      cases m' <;> simp [NodeF.map] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      simp [Term.scodeS, NodeF.tree, Lit.term, Term.scode, hv, NodeF.sort, Lit.sort]
+    all_goals
+      cases hc
+      cases m' <;> simp [NodeF.map] at hs
+      subst hs; rfl
+  case ctor d k as =>
+    simp only [NodeF.map, NodeF.scode, Array.toList_map, List.map_map, Function.comp_def] at hc
+    split at hc
+    · rename_i hf
+      cases hc
+      cases m' <;> simp [NodeF.map] at hs
+      obtain ⟨rfl, rfl, has⟩ := hs
+      rename_i as'
+      simp only [NodeF.kidPars, NodeF.map, NodeF.kids, Array.toList_map, List.map_map, Function.comp_def] at hk
+      rw [mapM_zip_const (fun p x => Term.scodeS dts vars lit p x), ← Term.scodes_map] at hk
+      obtain ⟨ys, hys, e⟩ := Option.map_eq_some_iff.1 hk
+      simp only [Term.scodeS, NodeF.tree, Term.scode, hys, Option.bind_some, Term.scodes_fst _ _ hys, hf, ↓reduceIte,
+        e]
+      rfl
+    · cases hc
+  case call s b as =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    obtain ⟨rfl, -⟩ := hs
+    rename_i b' as'
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, Array.toList_map, List.zip_cons_cons, List.map_map,
+      Function.comp_def, mapM_cons_some] at hk
+    obtain ⟨hb, hk⟩ := hk
+    rw [mapM_zip_const (fun p x => Term.scodeS dts vars lit p x), ← Term.scodes_map] at hk
+    obtain ⟨ys, hys, e⟩ := Option.map_eq_some_iff.1 hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode]
+    rw [Term.scode_cast hb, hys]
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.map_some, e]
+    rfl
+  case app f as => cases f <;> simp [NodeF.map, NodeF.scode] at hc
+  case len a =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    rename_i n f as'
+    cases f <;> simp at hs
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, NodeF.vector_one, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode, Term.scode_cast hk, Option.map_some]
+    rfl
+  case cat a b =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    rename_i n f as'
+    cases f <;> simp at hs
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, NodeF.vector_two, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode, Term.scode_cast hk.1, Term.scode_cast hk.2, Option.pure_def]
+    rfl
+  case ite s x a b =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    subst hs
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode]
+    rw [Term.scode_cast hk.1, Term.scode_cast hk.2.1, Term.scode_cast hk.2.2]
+    rfl
+  case var s n =>
+    simp only [NodeF.map, NodeF.scode] at hc
+    split at hc
+    · rename_i hv
+      cases hc
+      cases m' <;> simp [NodeF.map] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      simp [Term.scodeS, NodeF.tree, Term.scode, hv, NodeF.sort]
+    · cases hc
+  case param s n =>
+    simp only [NodeF.map, NodeF.scode] at hc
+    split at hc
+    · rename_i hv
+      cases hc
+      cases m' <;> simp [NodeF.map] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      simp [Term.scodeS, NodeF.tree, Term.scode, hv, NodeF.sort]
+    · cases hc
+  case sel s d k j a =>
+    simp only [NodeF.map, NodeF.scode] at hc
+    split at hc
+    · rename_i hv
+      cases hc
+      cases m' <;> simp [NodeF.map] at hs
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := hs
+      simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+        List.zip_nil_left, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+      simp only [Term.scodeS, NodeF.tree, Term.scode]
+      rw [Term.scode_cast hk]
+      simp [hv, NodeF.sort]
+    · cases hc
+  case is d k a =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    obtain ⟨rfl, rfl⟩ := hs
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode]
+    rw [Term.scode_cast hk]
+    rfl
+  case eq s a b =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    subst hs
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode]
+    rw [Term.scode_cast hk.1, Term.scode_cast hk.2]
+    rfl
+  case not a =>
+    simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+    subst hc
+    cases m' <;> simp [NodeF.map] at hs
+    simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+    simp only [Term.scodeS, NodeF.tree, Term.scode]
+    rw [Term.scode_cast hk]
+    rfl
+  all_goals simp only [NodeF.map, NodeF.scode, Option.some.injEq] at hc
+  all_goals subst hc
+  all_goals cases m' <;> simp [NodeF.map] at hs
+  all_goals simp only [NodeF.kidPars, NodeF.map, NodeF.kids, List.map_cons, List.map_nil, List.zip_cons_cons,
+      List.zip_nil_left, mapM_cons_some, List.mapM_nil, Option.pure_def, and_true] at hk
+  all_goals simp only [Term.scodeS, NodeF.tree, Term.scode]
+  all_goals rw [Term.scode_cast hk.1, Term.scode_cast hk.2]
+  all_goals rfl
 
 end
 
@@ -408,56 +635,72 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
   match st.memo.find? (i, pars) with
   | some ⟨r, hr⟩ => ⟨(st, r), TermTable.Le.refl _, hr.2.1, hr.2.2⟩
   | none =>
-    match hn : E.get? i with
-    | none => absurd hn (by obtain ⟨n, h⟩ := TermTable.get?_of_lt hi; simp [h])
-    | some n =>
-      let ks := n.kids.toList.map E.sortAt
-      have hks : (n.kids.toList.map E.unfold).map (·.1) = ks := by
-        simp [ks, List.map_map, Function.comp_def, TermTable.unfold_fst]
-      have hE : Term.scodeS dts vars lit pars (E.unfold i) = (Op.scode dts vars lit pars n.op n.sort ks).bind fun r =>
-          ((n.kids.toList.zip (n.op.kidPars pars ks)).mapM fun p => Term.scodeS dts vars lit p.2 (E.unfold p.1)).map
-            (r.1.build r.2) := by
-        rw [TermTable.unfold_get hn, Term.scodeS_build dts vars lit pars (TermTable.fits_unfold hn), hks,
-          Term.scodeKids, hks, List.zip_map_left, List.mapM_map]
+    let n := E.node i hi
+    have hT := TermTable.typed_node hi
+    have hu := TermTable.unfold_node hi
+    have hsv : ((n.map E.unfold).map fun x => (x, x.1)) =
+        (n.map fun j => (j, E.sortAt j)).map fun p => (E.unfold p.1, p.2) := by
+      simp only [NodeF.map_map, Function.comp_def, TermTable.unfold_fst]
+    match hc : NodeF.scode dts vars lit pars (n.map fun j => (j, E.sortAt j)) with
+    | none =>
+      have he : Term.scodeS dts vars lit pars (E.unfold i) = none := by
+        rw [hu]; exact Term.scodeS_none hT (by rw [hsv, NodeF.scode_map E.unfold, hc]; rfl)
+      ⟨(⟨st.tab, st.memo.set (i, pars) none ⟨hi, by simp, he⟩⟩, none), TermTable.Le.refl _, by simp, he⟩
+    | some c =>
+      let kp := NodeF.kidPars pars (n.map E.sortAt)
+      let ps := n.kids.zip kp
+      have hb : ∀ p ∈ ps, p.1 < i := fun p hp => E.node_below hi (List.of_mem_zip hp).1
+      have hkeq : ((n.map E.unfold).kids.zip
+          (NodeF.kidPars pars ((n.map E.unfold).map (·.1)))).mapM
+            (fun p => Term.scodeS dts vars lit p.2 p.1) =
+          ps.mapM (fun p => Term.scodeS dts vars lit p.2 (E.unfold p.1)) := by
+        simp only [ps, kp, NodeF.kids_map, NodeF.map_map, Function.comp_def, TermTable.unfold_fst, List.zip_map_left,
+          List.mapM_map]
         rfl
-      match ho : Op.scode dts vars lit pars n.op n.sort ks with
-      | none =>
-        have he : Term.scodeS dts vars lit pars (E.unfold i) = none := by rw [hE, ho]; rfl
-        ⟨(⟨st.tab, st.memo.set (i, pars) none ⟨hi, by simp, he⟩⟩, none), TermTable.Le.refl _, by simp, he⟩
-      | some r =>
-        have hb : ∀ p ∈ n.kids.toList.zip (n.op.kidPars pars ks), p.1 < i := fun p hp =>
-          (E.wf.fits i n hn).below p.1 (Array.mem_toList_iff.1 (List.of_mem_zip hp).1)
-        match SCoding.codeAll dts vars lit i (fun st' p hp => st'.code p.2 p.1 (by omega)) st
-            (n.kids.toList.zip (n.op.kidPars pars ks)) hb with
-        | ⟨(s1, none), h1⟩ =>
-          have he : Term.scodeS dts vars lit pars (E.unfold i) = none := by rw [hE, ho, h1.2.2]; rfl
-          ⟨(⟨s1.tab, s1.memo.set (i, pars) none ⟨hi, by simp, he⟩⟩, none), h1.1, by simp, he⟩
-        | ⟨(s1, some cs), h1⟩ =>
-          have hcs : ∀ j ∈ cs, j < s1.tab.size := h1.2.1 cs rfl
-          have hk : Term.scodeKids dts vars lit pars n.op (n.kids.toList.map E.unfold) = some (cs.map s1.tab.unfold) := by
-            rw [Term.scodeKids, hks, List.zip_map_left, List.mapM_map]
-            exact h1.2.2
-          have hfit := Op.scode_fits dts vars lit (by rw [← hks]; exact TermTable.fits_unfold hn) ho
-          have ha : s1.tab.accepts r.1 r.2 cs.toArray = true := by
-            simp only [TermTable.accepts, Bool.and_eq_true, List.all_toArray, List.all_eq_true, decide_eq_true_eq]
-            refine ⟨hcs, ?_⟩
-            have e : cs.map s1.tab.sortAt = ks.map SmtSort.code := by
-              have := Term.scodeKids_fst dts vars lit hk
-              simp only [List.map_map, Function.comp_def, ← TermTable.sortAt_eq] at this
-              rw [this]
-              simp [ks, List.map_map, Function.comp_def]
-            rw [e]; exact hfit.1
-          match hmk : s1.tab.mk r.1 r.2 cs.toArray ha with
-          | ⟨(tab', j), hle, hget⟩ =>
-            have hu : tab'.unfold j = r.1.build r.2 (cs.map s1.tab.unfold) := by
-              have e := s1.tab.unfold_mk r.1 r.2 cs.toArray ha
-              rw [hmk] at e
-              simpa using e
-            have he : Term.scodeS dts vars lit pars (E.unfold i) = some (tab'.unfold j) := by
-              rw [hE, ho, h1.2.2, hu]; rfl
-            have hj : j < tab'.size := TermTable.get?_lt hget
-            ⟨(⟨tab', (s1.memo.grow (TermTable.Le.refl _) hle).set (i, pars) (some j)
-              ⟨hi, by simpa using hj, he⟩⟩, some j), h1.1.trans hle, by simpa using hj, he⟩
+      match SCoding.codeAll dts vars lit i (fun st' p hp => st'.code p.2 p.1 (by omega)) st ps hb with
+      | ⟨(s1, none), h1⟩ =>
+        have he : Term.scodeS dts vars lit pars (E.unfold i) = none := by
+          rw [hu]; exact Term.scodeS_kids_none hT (by rw [hkeq, h1.2.2]; rfl)
+        ⟨(⟨s1.tab, s1.memo.set (i, pars) none ⟨hi, by simp, he⟩⟩, none), h1.1, by simp, he⟩
+      | ⟨(s1, some cs), h1⟩ =>
+        have hcs : ∀ j ∈ cs, j < s1.tab.size := h1.2.1 cs rfl
+        have hk : ((n.map E.unfold).kids.zip
+            (NodeF.kidPars pars ((n.map E.unfold).map (·.1)))).mapM
+              (fun p => Term.scodeS dts vars lit p.2 p.1) = some (cs.map s1.tab.unfold) := by
+          rw [hkeq, h1.2.2]; rfl
+        have hl : cs.length = c.kids.length := by
+          have := Term.mapM_scodeS_length hk
+          simp only [List.length_map, List.length_zip, NodeF.kids_map, NodeF.kidPars_length] at this
+          rw [NodeF.scode_kids hc, NodeF.kids_map, List.length_map, List.length_map, this, Nat.min_self]
+        have hsorts : cs.map s1.tab.sortAt = n.kids.map fun j => (E.sortAt j).code := by
+          have := Term.mapM_scodeS_fst hk
+          rw [map_zip_fst (fun x : Σ s, Term s => x.1.code) _ _ (by simp [NodeF.kidPars_length])] at this
+          simpa [List.map_map, Function.comp_def, ← TermTable.sortAt_eq] using this
+        have ha : s1.tab.accepts (c.setKids cs hl) = true := by
+          refine TermTable.accepts_of fun p hp => ?_
+          simp only [NodeF.wants, NodeF.kids_setKids, NodeF.kidSorts_setKids] at hp
+          refine ⟨hcs _ (List.of_mem_zip hp).1, fun s hs => ?_⟩
+          have hp' := List.mem_map_of_mem (f := Prod.map s1.tab.sortAt id) hp
+          rw [← List.zip_map_left, hsorts, NodeF.scode_kidSorts hc, NodeF.kidSorts_map, List.zip_map] at hp'
+          obtain ⟨q, hq, e⟩ := List.mem_map.1 hp'
+          simp only [Prod.map, Prod.mk.injEq, id] at e
+          obtain ⟨e1, e2⟩ := e
+          rw [← e2] at hs
+          obtain ⟨s0, hs0, rfl⟩ := Option.map_eq_some_iff.1 hs
+          rw [← e1, TermTable.node_typed hi q hq s0 hs0]
+        match s1.tab.mk (c.setKids cs hl) ha with
+        | ⟨(tab', j), hle, hget⟩ =>
+          have he : Term.scodeS dts vars lit pars (E.unfold i) = some (tab'.unfold j) := by
+            rw [hu, TermTable.unfold_get hget]
+            refine Term.scodeS_tree hT (TermTable.typed_unfold hget) (c := c.map E.unfold)
+              (by rw [hsv, NodeF.scode_map E.unfold, hc]; rfl) ?_ ?_
+            · rw [hk, NodeF.kids_map, NodeF.kids_setKids]
+              exact congrArg some (List.map_congr_left fun j hj => (TermTable.unfold_le hle (hcs j hj)).symm)
+            · rw [NodeF.map_map, NodeF.map_map]
+              exact NodeF.setKids_shape c cs hl
+          have hj : j < tab'.size := TermTable.get?_lt hget
+          ⟨(⟨tab', (s1.memo.grow (TermTable.Le.refl _) hle).set (i, pars) (some j)
+            ⟨hi, by simpa using hj, he⟩⟩, some j), h1.1.trans hle, by simpa using hj, he⟩
 termination_by i
 
 /-- `E`'s nodes `ids` coded at no parameters, up to the first that has no variant. -/
@@ -471,12 +714,8 @@ namespace TermTable
 
 /-- The integer variable `n`, in `t`. -/
 def intVar (t : TermTable) (n : Nat) : {r : TermTable × Nat // t.Le r.1 ∧ r.2 < r.1.size ∧ r.1.unfold r.2 = ⟨.int, .var n⟩} :=
-  have ha : t.accepts (.var n) .int #[] = true := by simp [accepts, Op.fits]
-  match h : t.mk (.var n) .int #[] ha with
-  | ⟨(t', i), hle, hget⟩ => ⟨(t', i), hle, get?_lt hget, by
-      have e := t.unfold_mk (.var n) .int #[] ha
-      rw [h] at e
-      simpa [Op.build] using e⟩
+  match t.mk (.var .int n) (by simp [accepts, NodeF.wants, NodeF.kids]) with
+  | ⟨(t', i), hle, hget⟩ => ⟨(t', i), hle, get?_lt hget, by rw [unfold_get hget]; rfl⟩
 
 /-- `var a < var b`, in `t`. -/
 def ltVars (t : TermTable) (a b : Nat) :
@@ -485,13 +724,18 @@ def ltVars (t : TermTable) (a b : Nat) :
   | ⟨(t1, ia), h1⟩ => match t1.intVar b with
     | ⟨(t2, ib), h2⟩ =>
       have ua : t2.unfold ia = ⟨.int, .var a⟩ := (unfold_le h2.1 h1.2.1).trans h1.2.2
-      have ha : t2.accepts .lt .bool #[ia, ib] = true := by
-        simp [accepts, Op.fits, h2.1.lt h1.2.1, h2.2.1, sortAt_eq, ua, h2.2.2]
-      match h : t2.mk .lt .bool #[ia, ib] ha with
+      have ha : t2.accepts (.lt ia ib) = true := accepts_of fun p hp => by
+        simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+          List.not_mem_nil, or_false] at hp
+        rcases hp with rfl | rfl
+        · exact ⟨h2.1.lt h1.2.1, fun s hs => by cases hs; rw [sortAt_eq, ua]⟩
+        · exact ⟨h2.2.1, fun s hs => by cases hs; rw [sortAt_eq, h2.2.2]⟩
+      match t2.mk (.lt ia ib) ha with
       | ⟨(t3, i), hle, hget⟩ => ⟨(t3, i), h1.1.trans (h2.1.trans hle), get?_lt hget, by
-          have e := t2.unfold_mk .lt .bool #[ia, ib] ha
-          rw [h] at e
-          simpa [Op.build, ua, h2.2.2] using e⟩
+          rw [unfold_get hget]
+          exact (sigma_tree (m' := .lt ⟨.int, .var a⟩ ⟨.int, .var b⟩) (by
+            simp only [NodeF.map, unfold_le hle (h2.1.lt h1.2.1), unfold_le hle h2.2.1, ua, h2.2.2]) _
+            (by intro p hp s hs; simp [NodeF.wants, NodeF.kids, NodeF.kidSorts] at hp; rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hs <;> rfl)).trans rfl⟩
 
 /-- The comparisons `litOrder` asserts of the pairs `ps`, in `t`. -/
 def orderIds (lits : List String) (base : Nat) (t : TermTable) : (ps : List (String × String)) →

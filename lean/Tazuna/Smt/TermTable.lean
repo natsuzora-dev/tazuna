@@ -9,201 +9,491 @@ deriving instance Hashable for SmtSort
 
 instance : Hashable Str := ⟨fun x => hash x.1⟩
 
-/-- An operator with its non-term payload. A node's children are ids, so comparing two nodes is O(arity). `app f` is
-`UFn` number `f`; a `call`'s first child is its body and the rest are its arguments. -/
-inductive Op where
-  | var (n : Nat)
+deriving instance DecidableEq, Hashable for UFn
+
+instance {α : Type} [Hashable α] {n : Nat} : Hashable (Vector α n) := ⟨fun v => hash v.toArray⟩
+
+/-- A node's fixed value. -/
+inductive Lit where
   | int (n : Int)
   | str (x : Str)
   | bool (b : Bool)
-  | not
-  | and
-  | or
-  | ite
-  | eq
-  | lt
-  | le
-  | add
-  | sub
-  | mul
-  | div
-  | mod
-  | len
-  | cat
-  | slt
-  | ctor (d k : Nat)
-  | is (d k : Nat)
-  | sel (d k j : Nat)
-  | app (f : Nat)
-  | param (i : Nat)
-  | call
 deriving DecidableEq, Hashable
 
-namespace Op
+namespace Lit
 
-/-- Whether a node of sort `s` with children of sorts `ks` is well typed, as `Term`'s constructors are. -/
-def fits : Op → SmtSort → List SmtSort → Bool
-  | .var _, _, ks | .param _, _, ks => ks == []
-  | .int _, s, ks => s == .int && ks == []
-  | .str _, s, ks => s == .str && ks == []
-  | .bool _, s, ks => s == .bool && ks == []
-  | .not, s, ks => s == .bool && ks == [.bool]
-  | .and, s, ks | .or, s, ks => s == .bool && ks == [.bool, .bool]
-  | .ite, s, ks => ks == [.bool, s, s]
-  | .eq, s, ks => s == .bool && match ks with
-    | [a, b] => a == b
-    | _ => false
-  | .lt, s, ks | .le, s, ks => s == .bool && ks == [.int, .int]
-  | .add, s, ks | .sub, s, ks | .mul, s, ks | .div, s, ks | .mod, s, ks => s == .int && ks == [.int, .int]
-  | .len, s, ks => s == .int && ks == [.str]
-  | .cat, s, ks => s == .str && ks == [.str, .str]
-  | .slt, s, ks => s == .bool && ks == [.str, .str]
-  | .ctor d _, s, _ => s == .dt d
-  | .is d _, s, ks => s == .bool && ks == [.dt d]
-  | .sel d _ _, _, ks => ks == [.dt d]
-  | .app f, s, ks => s == .int && (f == 0 && ks == [.int, .int] || f == 1 && ks == [.int])
-  | .call, s, ks => ks.head? == some s
+def sort : Lit → SmtSort
+  | int _ => .int
+  | str _ => .str
+  | bool _ => .bool
 
-/-- A child's tree at the sort its parent reads it at, or a `var` where the sorts differ, which `fits` rules out. -/
-def asSort (s : SmtSort) : (Σ s, Term s) → Term s
-  | ⟨s', t⟩ => if h : s' = s then h ▸ t else .var 0
+def val : Lit → Val
+  | int n => .int n
+  | str x => .str x
+  | bool b => .bool b
 
-@[simp] theorem asSort_self (s : SmtSort) (t : Term s) : asSort s ⟨s, t⟩ = t := by simp [asSort]
+def term : (l : Lit) → Term l.sort
+  | int n => .int n
+  | str x => .str x
+  | bool b => .bool b
 
-/-- The tree of a node of sort `s` whose children's trees are `ks`. A node that does not `fits` gets a `var` of its
-sort, or a tree with such a `var` inside, and no table holds one. -/
-def build : Op → SmtSort → List (Σ s, Term s) → Σ s, Term s
-  | .var n, s, [] => ⟨s, .var n⟩
-  | .param i, s, [] => ⟨s, .param i⟩
-  | .int n, _, [] => ⟨_, .int n⟩
-  | .str x, _, [] => ⟨_, .str x⟩
-  | .bool b, _, [] => ⟨_, .bool b⟩
-  | .not, _, [a] => ⟨_, .not (asSort _ a)⟩
-  | .and, _, [a, b] => ⟨_, .and (asSort _ a) (asSort _ b)⟩
-  | .or, _, [a, b] => ⟨_, .or (asSort _ a) (asSort _ b)⟩
-  | .ite, s, [c, a, b] => ⟨s, .ite (asSort _ c) (asSort s a) (asSort s b)⟩
-  | .eq, _, [a, b] => ⟨_, .eq a.2 (asSort a.1 b)⟩
-  | .lt, _, [a, b] => ⟨_, .lt (asSort _ a) (asSort _ b)⟩
-  | .le, _, [a, b] => ⟨_, .le (asSort _ a) (asSort _ b)⟩
-  | .add, _, [a, b] => ⟨_, .add (asSort _ a) (asSort _ b)⟩
-  | .sub, _, [a, b] => ⟨_, .sub (asSort _ a) (asSort _ b)⟩
-  | .mul, _, [a, b] => ⟨_, .mul (asSort _ a) (asSort _ b)⟩
-  | .div, _, [a, b] => ⟨_, .div (asSort _ a) (asSort _ b)⟩
-  | .mod, _, [a, b] => ⟨_, .mod (asSort _ a) (asSort _ b)⟩
-  | .len, _, [a] => ⟨_, .len (asSort _ a)⟩
-  | .cat, _, [a, b] => ⟨_, .cat (asSort _ a) (asSort _ b)⟩
-  | .slt, _, [a, b] => ⟨_, .slt (asSort _ a) (asSort _ b)⟩
-  | .ctor d k, _, ks => ⟨_, .ctor d k ks⟩
-  | .is d k, _, [a] => ⟨_, .is d k (asSort _ a)⟩
-  | .sel d k j, s, [a] => ⟨s, .sel d k j (asSort (.dt d) a)⟩
-  | .app _, _, [a, b] => ⟨_, .app .cat (.cons (asSort _ a) (.cons (asSort _ b) .nil))⟩
-  | .app _, _, [a] => ⟨_, .app .len (.cons (asSort _ a) .nil)⟩
-  | .call, s, b :: as => ⟨s, .call (asSort s b) as⟩
-  | _, s, _ => ⟨s, .var 0⟩
+end Lit
+
+/-- One node of a term: `Term`'s constructors with children of type `κ` (ids in a table, trees, or values), so a
+traversal is a fold of one algebra. A sort is stored only where the operator leaves it free; `eq` stores its operands'
+sort, so the sort each child must have is a function of the node alone. -/
+inductive NodeF (κ : Type) where
+  | var (s : SmtSort) (n : Nat)
+  | param (s : SmtSort) (i : Nat)
+  | lit (l : Lit)
+  | not (a : κ)
+  | and (a b : κ)
+  | or (a b : κ)
+  | ite (s : SmtSort) (c a b : κ)
+  | eq (s : SmtSort) (a b : κ)
+  | lt (a b : κ)
+  | le (a b : κ)
+  | add (a b : κ)
+  | sub (a b : κ)
+  | mul (a b : κ)
+  | div (a b : κ)
+  | mod (a b : κ)
+  | len (a : κ)
+  | cat (a b : κ)
+  | slt (a b : κ)
+  | ctor (d k : Nat) (args : Array κ)
+  | is (d k : Nat) (a : κ)
+  | sel (s : SmtSort) (d k j : Nat) (a : κ)
+  | app {n : Nat} (f : UFn n) (args : Vector κ n)
+  /-- `body` read at `args`: its `param i` is the `i`-th argument. -/
+  | call (s : SmtSort) (body : κ) (args : Array κ)
+deriving DecidableEq, Hashable
+
+namespace NodeF
+
+variable {κ κ' κ'' : Type}
+
+/-- The children, in `Term`'s order. -/
+def kids : NodeF κ → List κ
+  | var .. | param .. | lit _ => []
+  | not a | len a | is _ _ a | sel _ _ _ _ a => [a]
+  | and a b | or a b | eq _ a b | lt a b | le a b | add a b | sub a b | mul a b | div a b | mod a b | cat a b
+  | slt a b => [a, b]
+  | ite _ c a b => [c, a, b]
+  | ctor _ _ as => as.toList
+  | app _ as => as.toList
+  | call _ b as => b :: as.toList
+
+/-- The sort each child must have, where the node fixes one: a constructor's and a call's arguments are free. -/
+def kidSorts : NodeF κ → List (Option SmtSort)
+  | var .. | param .. | lit _ => []
+  | not _ => [some .bool]
+  | and .. | or .. => [some .bool, some .bool]
+  | ite s .. => [some .bool, some s, some s]
+  | eq s .. => [some s, some s]
+  | lt .. | le .. | add .. | sub .. | mul .. | div .. | mod .. => [some .int, some .int]
+  | len _ => [some .str]
+  | cat .. | slt .. => [some .str, some .str]
+  | ctor _ _ as => as.toList.map fun _ => none
+  | is d .. | sel _ d .. => [some (.dt d)]
+  | app _ as => as.toList.map fun _ => some .int
+  | call s _ as => some s :: as.toList.map fun _ => none
+
+/-- Each child with the sort it must have. -/
+def wants (n : NodeF κ) : List (κ × Option SmtSort) := n.kids.zip n.kidSorts
+
+/-- The node's sort: the operator's, or the stored one where the operator leaves it free. -/
+def sort : NodeF κ → SmtSort
+  | var s _ | param s _ | ite s .. | sel s .. | call s .. => s
+  | lit l => l.sort
+  | not _ | and .. | or .. | eq .. | lt .. | le .. | slt .. | is .. => .bool
+  | add .. | sub .. | mul .. | div .. | mod .. | len _ | app .. => .int
+  | cat .. => .str
+  | ctor d .. => .dt d
+
+def map (f : κ → κ') : NodeF κ → NodeF κ'
+  | var s i => var s i
+  | param s i => param s i
+  | lit l => lit l
+  | not a => not (f a)
+  | and a b => and (f a) (f b)
+  | or a b => or (f a) (f b)
+  | ite s c a b => ite s (f c) (f a) (f b)
+  | eq s a b => eq s (f a) (f b)
+  | lt a b => lt (f a) (f b)
+  | le a b => le (f a) (f b)
+  | add a b => add (f a) (f b)
+  | sub a b => sub (f a) (f b)
+  | mul a b => mul (f a) (f b)
+  | div a b => div (f a) (f b)
+  | mod a b => mod (f a) (f b)
+  | len a => len (f a)
+  | cat a b => cat (f a) (f b)
+  | slt a b => slt (f a) (f b)
+  | ctor d k as => ctor d k (as.map f)
+  | is d k a => is d k (f a)
+  | sel s d k j a => sel s d k j (f a)
+  | app g as => app g (as.map f)
+  | call s b as => call s (f b) (as.map f)
+
+/-- `map` with each child's membership: what a recursion over children below a node reads. -/
+@[inline] def pmap : (n : NodeF κ) → ((k : κ) → k ∈ n.kids → κ') → NodeF κ'
+  | var s i, _ => var s i
+  | param s i, _ => param s i
+  | lit l, _ => lit l
+  | not a, f => not (f a (by simp [kids]))
+  | and a b, f => and (f a (by simp [kids])) (f b (by simp [kids]))
+  | or a b, f => or (f a (by simp [kids])) (f b (by simp [kids]))
+  | ite s c a b, f => ite s (f c (by simp [kids])) (f a (by simp [kids])) (f b (by simp [kids]))
+  | eq s a b, f => eq s (f a (by simp [kids])) (f b (by simp [kids]))
+  | lt a b, f => lt (f a (by simp [kids])) (f b (by simp [kids]))
+  | le a b, f => le (f a (by simp [kids])) (f b (by simp [kids]))
+  | add a b, f => add (f a (by simp [kids])) (f b (by simp [kids]))
+  | sub a b, f => sub (f a (by simp [kids])) (f b (by simp [kids]))
+  | mul a b, f => mul (f a (by simp [kids])) (f b (by simp [kids]))
+  | div a b, f => div (f a (by simp [kids])) (f b (by simp [kids]))
+  | mod a b, f => mod (f a (by simp [kids])) (f b (by simp [kids]))
+  | len a, f => len (f a (by simp [kids]))
+  | cat a b, f => cat (f a (by simp [kids])) (f b (by simp [kids]))
+  | slt a b, f => slt (f a (by simp [kids])) (f b (by simp [kids]))
+  | ctor d k as, f => ctor d k (as.attach.map fun x => f x.1 (by simpa [kids] using x.2))
+  | is d k a, f => is d k (f a (by simp [kids]))
+  | sel s d k j a, f => sel s d k j (f a (by simp [kids]))
+  | app g as, f => app g (as.attach.map fun x => f x.1 (by simpa [kids] using x.2))
+  | call s b as, f => call s (f b (by simp [kids])) (as.attach.map fun x => f x.1 (by simp [kids, x.2]))
+
+/-- The node with children `ks`, in `kids`' order. -/
+def setKids : (n : NodeF κ) → (ks : List κ') → ks.length = n.kids.length → NodeF κ'
+  | var s i, _, _ => var s i
+  | param s i, _, _ => param s i
+  | lit l, _, _ => lit l
+  | not _, ks, h => not (ks[0]'(by simp [kids] at h; omega))
+  | and .., ks, h => and (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | or .., ks, h => or (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | ite s .., ks, h =>
+    ite s (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega)) (ks[2]'(by simp [kids] at h; omega))
+  | eq s .., ks, h => eq s (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | lt .., ks, h => lt (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | le .., ks, h => le (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | add .., ks, h => add (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | sub .., ks, h => sub (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | mul .., ks, h => mul (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | div .., ks, h => div (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | mod .., ks, h => mod (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | len _, ks, h => len (ks[0]'(by simp [kids] at h; omega))
+  | cat .., ks, h => cat (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | slt .., ks, h => slt (ks[0]'(by simp [kids] at h; omega)) (ks[1]'(by simp [kids] at h; omega))
+  | ctor d k _, ks, _ => ctor d k ks.toArray
+  | is d k _, ks, h => is d k (ks[0]'(by simp [kids] at h; omega))
+  | sel s d k j _, ks, h => sel s d k j (ks[0]'(by simp [kids] at h; omega))
+  | app g _, ks, h => app g ⟨ks.toArray, by simpa [kids] using h⟩
+  | call s .., ks, h => call s (ks[0]'(by simp [kids] at h; omega)) (ks.drop 1).toArray
 
 /-- A node's value from its children's, each read in the model it is given: a `call` reads its body in the model
 whose parameters are its arguments. -/
-def eval (M : SolverModel) : Op → List (SolverModel → Val) → Val
-  | .var n, _ => M.vars n
-  | .param i, _ => M.params i
-  | .int n, _ => .int n
-  | .str x, _ => .str x
-  | .bool b, _ => .bool b
-  | .not, [a] => .bool !(a M).toBool
-  | .and, [a, b] => .bool ((a M).toBool && (b M).toBool)
-  | .or, [a, b] => .bool ((a M).toBool || (b M).toBool)
-  | .ite, [c, a, b] => if (c M).toBool then a M else b M
-  | .eq, [a, b] => .bool (a M == b M)
-  | .lt, [a, b] => .bool (decide ((a M).toInt < (b M).toInt))
-  | .le, [a, b] => .bool (decide ((a M).toInt ≤ (b M).toInt))
-  | .add, [a, b] => .int ((a M).toInt + (b M).toInt)
-  | .sub, [a, b] => .int ((a M).toInt - (b M).toInt)
-  | .mul, [a, b] => .int ((a M).toInt * (b M).toInt)
-  | .div, [a, b] =>
+def eval (M : SolverModel) : NodeF (SolverModel → Val) → Val
+  | var _ n => M.vars n
+  | param _ i => M.params i
+  | lit l => l.val
+  | not a => .bool !(a M).toBool
+  | and a b => .bool ((a M).toBool && (b M).toBool)
+  | or a b => .bool ((a M).toBool || (b M).toBool)
+  | ite _ c a b => if (c M).toBool then a M else b M
+  | eq _ a b => .bool (a M == b M)
+  | lt a b => .bool (decide ((a M).toInt < (b M).toInt))
+  | le a b => .bool (decide ((a M).toInt ≤ (b M).toInt))
+  | add a b => .int ((a M).toInt + (b M).toInt)
+  | sub a b => .int ((a M).toInt - (b M).toInt)
+  | mul a b => .int ((a M).toInt * (b M).toInt)
+  | div a b =>
     let x := (a M).toInt
     let y := (b M).toInt
     .int (if y = 0 then M.divZero x else x / y)
-  | .mod, [a, b] =>
+  | mod a b =>
     let x := (a M).toInt
     let y := (b M).toInt
     .int (if y = 0 then M.modZero x else x % y)
-  | .len, [a] => .int (a M).toStr.1.length
-  | .cat, [a, b] => .str ((a M).toStr ++ (b M).toStr)
-  | .slt, [a, b] => .bool (decide ((a M).toStr.1 < (b M).toStr.1))
-  | .ctor d k, as => .ctor d k (as.map (· M))
-  | .is d k, [a] => .bool (match a M with
+  | len a => .int (a M).toStr.1.length
+  | cat a b => .str ((a M).toStr ++ (b M).toStr)
+  | slt a b => .bool (decide ((a M).toStr.1 < (b M).toStr.1))
+  | ctor d k as => .ctor d k (as.toList.map (· M))
+  | is d k a => .bool (match a M with
     | .ctor d' k' _ => d' == d && k' == k
     | _ => false)
-  | .sel d k j, [a] => M.sel d k j (a M)
-  | .app f, as => .int (M.funs f (as.map fun a => (a M).toInt))
-  | .call, b :: as => b (M.at (as.map (· M)))
-  | _, _ => .bool false
+  | sel _ d k j a => M.sel d k j (a M)
+  | app f as => .int (M.funs f.num (as.toList.map fun a => (a M).toInt))
+  | call _ b as => b (M.at (as.toList.map (· M)))
 
-/-- Only a `call` reads a child in another model. -/
-theorem eval_vals (M : SolverModel) {op : Op} (h : op ≠ .call) (fs : List (SolverModel → Val)) :
-    op.eval M fs = op.eval M (fs.map fun f _ => f M) := by
-  cases op with
-  | call => exact absurd rfl h
-  | ctor d k => simp [eval, Function.comp_def]
-  | app f => simp [eval, Function.comp_def]
-  | _ => rcases fs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, fs⟩⟩⟩⟩ <;> rfl
+/-- Each child's tree has the sort the node wants of it. -/
+def Typed (n : NodeF (Σ s, Term s)) : Prop := ∀ p ∈ n.wants, ∀ s, p.2 = some s → p.1.1 = s
 
-end Op
+theorem mem_wants {n : NodeF κ} {k : κ} {o : Option SmtSort} (h : (k, o) ∈ n.wants) : k ∈ n.kids :=
+  (List.of_mem_zip h).1
 
-/-- A tree's operator and children: what `Op.build` takes apart again. -/
-def Term.parts : {s : SmtSort} → Term s → Op × List (Σ s, Term s)
-  | _, .var n => (.var n, [])
-  | _, .param i => (.param i, [])
-  | _, .int n => (.int n, [])
-  | _, .str x => (.str x, [])
-  | _, .bool b => (.bool b, [])
-  | _, .not a => (.not, [⟨_, a⟩])
-  | _, .and a b => (.and, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .or a b => (.or, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .ite c a b => (.ite, [⟨_, c⟩, ⟨_, a⟩, ⟨_, b⟩])
-  | _, .eq a b => (.eq, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .lt a b => (.lt, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .le a b => (.le, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .add a b => (.add, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .sub a b => (.sub, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .mul a b => (.mul, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .div a b => (.div, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .mod a b => (.mod, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .len a => (.len, [⟨_, a⟩])
-  | _, .cat a b => (.cat, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .slt a b => (.slt, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .ctor d k as => (.ctor d k, as)
-  | _, .is d k a => (.is d k, [⟨_, a⟩])
-  | _, .sel d k j a => (.sel d k j, [⟨_, a⟩])
-  | _, .app .cat (.cons a (.cons b .nil)) => (.app 0, [⟨_, a⟩, ⟨_, b⟩])
-  | _, .app .len (.cons a .nil) => (.app 1, [⟨_, a⟩])
-  | _, .call b as => (.call, ⟨_, b⟩ :: as)
+theorem mem_zip_map {β : Type} {f : κ → β} : {l : List κ} → {k : κ} → k ∈ l → (k, f k) ∈ l.zip (l.map f)
+  | a :: l, k, hk => by
+    rcases List.mem_cons.1 hk with rfl | h
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (mem_zip_map h)
 
-theorem Op.build_fst {op : Op} {s : SmtSort} {ks : List (Σ s, Term s)} (h : op.fits s (ks.map (·.1)) = true) :
-    (op.build s ks).1 = s := by
-  rcases ks with _ | ⟨⟨s₁, a⟩, _ | ⟨⟨s₂, b⟩, _ | ⟨⟨s₃, c⟩, ks⟩⟩⟩ <;> cases op <;> simp [Op.fits] at h <;>
-    repeat' (first | (obtain ⟨h₁, h⟩ := h; subst h₁) | subst h)
-  all_goals simp [Op.build]
+theorem mem_wants_app {n : Nat} {f : UFn n} {as : Vector κ n} {k : κ} (hk : k ∈ as.toList) :
+    (k, some SmtSort.int) ∈ (app f as).wants :=
+  mem_zip_map (f := fun _ => some SmtSort.int) hk
 
-theorem Op.parts_build {op : Op} {s : SmtSort} {ks : List (Σ s, Term s)} (h : op.fits s (ks.map (·.1)) = true) :
-    (op.build s ks).2.parts = (op, ks) := by
-  rcases ks with _ | ⟨⟨s₁, a⟩, _ | ⟨⟨s₂, b⟩, _ | ⟨⟨s₃, c⟩, ks⟩⟩⟩ <;> cases op <;> simp [Op.fits] at h <;>
-    repeat' (first | (obtain ⟨h₁, h⟩ := h; subst h₁) | subst h)
-  all_goals simp [Op.build, Term.parts]
+/-- The tree of a node whose children are trees of the sorts it wants. -/
+def tree : (n : NodeF (Σ s, Term s)) → n.Typed → Term n.sort
+  | var _ i, _ => .var i
+  | param _ i, _ => .param i
+  | lit l, _ => l.term
+  | not a, h => .not (a.2.cast (h (a, some .bool) (by simp [wants, kids, kidSorts]) _ rfl))
+  | and a b, h => .and (a.2.cast (h (a, some .bool) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .bool) (by simp [wants, kids, kidSorts]) _ rfl))
+  | or a b, h => .or (a.2.cast (h (a, some .bool) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .bool) (by simp [wants, kids, kidSorts]) _ rfl))
+  | ite s c a b, h => .ite (c.2.cast (h (c, some .bool) (by simp [wants, kids, kidSorts]) _ rfl))
+      (a.2.cast (h (a, some s) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some s) (by simp [wants, kids, kidSorts]) _ rfl))
+  | eq s a b, h => .eq (a.2.cast (h (a, some s) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some s) (by simp [wants, kids, kidSorts]) _ rfl))
+  | lt a b, h => .lt (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | le a b, h => .le (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | add a b, h => .add (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | sub a b, h => .sub (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | mul a b, h => .mul (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | div a b, h => .div (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | mod a b, h => .mod (a.2.cast (h (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl))
+  | len a, h => .len (a.2.cast (h (a, some .str) (by simp [wants, kids, kidSorts]) _ rfl))
+  | cat a b, h => .cat (a.2.cast (h (a, some .str) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .str) (by simp [wants, kids, kidSorts]) _ rfl))
+  | slt a b, h => .slt (a.2.cast (h (a, some .str) (by simp [wants, kids, kidSorts]) _ rfl))
+      (b.2.cast (h (b, some .str) (by simp [wants, kids, kidSorts]) _ rfl))
+  | ctor d k as, _ => .ctor d k as.toList
+  | is d k a, h => .is d k (a.2.cast (h (a, some (.dt d)) (by simp [wants, kids, kidSorts]) _ rfl))
+  | sel _ d k j a, h => .sel d k j (a.2.cast (h (a, some (.dt d)) (by simp [wants, kids, kidSorts]) _ rfl))
+  | app .cat as, h => .app .cat (.cons (as[0].2.cast (h (as[0], some .int) (mem_wants_app (by simp)) _ rfl))
+      (.cons (as[1].2.cast (h (as[1], some .int) (mem_wants_app (by simp)) _ rfl)) .nil))
+  | app .len as, h => .app .len (.cons (as[0].2.cast (h (as[0], some .int) (mem_wants_app (by simp)) _ rfl)) .nil)
+  | call s b as, h => .call (b.2.cast (h (b, some s) (by simp [wants, kids, kidSorts]) _ rfl)) as.toList
 
-theorem Op.denote_build (M : SolverModel) {op : Op} {s : SmtSort} {ks : List (Σ s, Term s)}
-    (h : op.fits s (ks.map (·.1)) = true) :
-    (op.build s ks).2.denote M = op.eval M (ks.map fun k M' => k.2.denote M') := by
-  rcases ks with _ | ⟨⟨s₁, a⟩, _ | ⟨⟨s₂, b⟩, _ | ⟨⟨s₃, c⟩, ks⟩⟩⟩ <;> cases op <;> simp [Op.fits] at h <;>
-    repeat' (first | (obtain ⟨h₁, h⟩ := h; subst h₁) | subst h)
-  all_goals simp [Op.build, Term.denote, Op.eval, IntArgs.denotes, UFn.num, Function.comp_def]
+end NodeF
+
+/-- A tree's top node: what `NodeF.tree` builds back. -/
+def Term.node : {s : SmtSort} → Term s → NodeF (Σ s, Term s)
+  | s, .var i => .var s i
+  | s, .param i => .param s i
+  | _, .int n => .lit (.int n)
+  | _, .str x => .lit (.str x)
+  | _, .bool b => .lit (.bool b)
+  | _, .not a => .not ⟨_, a⟩
+  | _, .and a b => .and ⟨_, a⟩ ⟨_, b⟩
+  | _, .or a b => .or ⟨_, a⟩ ⟨_, b⟩
+  | s, .ite c a b => .ite s ⟨_, c⟩ ⟨_, a⟩ ⟨_, b⟩
+  | _, @Term.eq s a b => .eq s ⟨_, a⟩ ⟨_, b⟩
+  | _, .lt a b => .lt ⟨_, a⟩ ⟨_, b⟩
+  | _, .le a b => .le ⟨_, a⟩ ⟨_, b⟩
+  | _, .add a b => .add ⟨_, a⟩ ⟨_, b⟩
+  | _, .sub a b => .sub ⟨_, a⟩ ⟨_, b⟩
+  | _, .mul a b => .mul ⟨_, a⟩ ⟨_, b⟩
+  | _, .div a b => .div ⟨_, a⟩ ⟨_, b⟩
+  | _, .mod a b => .mod ⟨_, a⟩ ⟨_, b⟩
+  | _, .len a => .len ⟨_, a⟩
+  | _, .cat a b => .cat ⟨_, a⟩ ⟨_, b⟩
+  | _, .slt a b => .slt ⟨_, a⟩ ⟨_, b⟩
+  | _, .ctor d k as => .ctor d k as.toArray
+  | _, .is d k a => .is d k ⟨_, a⟩
+  | s, .sel d k j a => .sel s d k j ⟨_, a⟩
+  | _, .app .cat (.cons a (.cons b .nil)) => .app .cat #v[⟨_, a⟩, ⟨_, b⟩]
+  | _, .app .len (.cons a .nil) => .app .len #v[⟨_, a⟩]
+  | s, .call b as => .call s ⟨_, b⟩ as.toArray
+
+namespace NodeF
+
+variable {κ κ' κ'' : Type}
+
+theorem sigma_cast {s : SmtSort} (t : Σ s, Term s) (e : t.1 = s) : (⟨s, t.2.cast e⟩ : Σ s, Term s) = t := by
+  obtain ⟨_, _⟩ := t; subst e; rfl
+
+@[simp] theorem denote_cast {s s' : SmtSort} (M : SolverModel) (t : Term s) (e : s = s') :
+    (t.cast e).denote M = t.denote M := by subst e; rfl
+
+theorem vector_two {α : Type} (as : Vector α 2) : as.toList = [as[0], as[1]] := by
+  apply List.ext_getElem <;> simp
+  intro n h1 _; match n, h1 with | 0, _ | 1, _ => rfl
+
+theorem vector_one {α : Type} (as : Vector α 1) : as.toList = [as[0]] := by
+  apply List.ext_getElem <;> simp
+  intro n h1; match n, h1 with | 0, _ => rfl
+
+theorem node_tree (n : NodeF (Σ s, Term s)) (h : n.Typed) : (n.tree h).node = n := by
+  cases n
+  case app f as =>
+    cases f
+    · simp only [tree, sort, Term.node, sigma_cast]
+      congr 1; apply Vector.ext; intro i hi; match i, hi with | 0, _ | 1, _ => rfl
+    · simp only [tree, sort, Term.node, sigma_cast]
+      congr 1; apply Vector.ext; intro i hi; match i, hi with | 0, _ => rfl
+  case lit l => cases l <;> rfl
+  case ite => simp only [tree, sort, Term.node]; congr 1 <;> exact sigma_cast _ _
+  case call => simp only [tree, sort, Term.node]; congr 1; exact sigma_cast _ _
+  all_goals simp [tree, sort, Term.node, sigma_cast]
+
+theorem tree_denote (M : SolverModel) (n : NodeF (Σ s, Term s)) (h : n.Typed) :
+    (n.tree h).denote M = (n.map fun p M' => p.2.denote M').eval M := by
+  cases n
+  case app f as =>
+    cases f
+    · simp [tree, map, eval, Term.denote, IntArgs.denotes, UFn.num, vector_two]
+    · simp [tree, map, eval, Term.denote, IntArgs.denotes, UFn.num, vector_one]
+  case lit l => cases l <;> rfl
+  case is a => simp only [tree, map, eval, Term.denote, denote_cast]; cases a.2.denote M <;> rfl
+  all_goals simp [tree, map, eval, Term.denote, Function.comp_def]
+
+/-- Cases on a node and on the length of a list of children for it. -/
+local macro "kids_cases" n:ident ks:ident h:ident : tactic => `(tactic|
+  (cases $n:ident <;> simp only [kids, List.length_cons, List.length_nil, Array.length_toList, Vector.length_toList] at $h:ident <;>
+    rcases $ks:ident with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _⟩⟩⟩⟩ <;> simp at $h:ident))
+
+@[simp] theorem kids_map (f : κ → κ') (n : NodeF κ) : (n.map f).kids = n.kids.map f := by
+  cases n <;> simp [map, kids, Vector.toList_map]
+
+@[simp] theorem kidSorts_map (f : κ → κ') (n : NodeF κ) : (n.map f).kidSorts = n.kidSorts := by
+  cases n <;> simp [map, kidSorts, Vector.toList_map]
+
+@[simp] theorem sort_map (f : κ → κ') (n : NodeF κ) : (n.map f).sort = n.sort := by cases n <;> rfl
+
+theorem wants_map (f : κ → κ') (n : NodeF κ) : (n.map f).wants = n.wants.map fun p => (f p.1, p.2) := by
+  simp [wants, List.zip_map_left]
+
+@[simp] theorem map_map (f : κ → κ') (g : κ' → κ'') (n : NodeF κ) : (n.map f).map g = n.map (g ∘ f) := by
+  cases n <;> simp [map]
+
+theorem map_congr {f g : κ → κ'} {n : NodeF κ} (h : ∀ k ∈ n.kids, f k = g k) : n.map f = n.map g := by
+  cases n <;> simp_all [map, kids]
+
+theorem kidSorts_length (n : NodeF κ) : n.kidSorts.length = n.kids.length := by
+  cases n <;> simp [kidSorts, kids]
+
+@[simp] theorem kids_setKids (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
+    (n.setKids ks h).kids = ks := by
+  kids_cases n ks h <;> simp [setKids, kids]
+
+@[simp] theorem kidSorts_setKids (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
+    (n.setKids ks h).kidSorts = n.kidSorts := by
+  cases n <;> simp only [kids, List.length_cons, Array.length_toList, Vector.length_toList] at h <;>
+    simp [setKids, kidSorts, List.map_const', h, Vector.toList]
+
+@[simp] theorem sort_setKids (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
+    (n.setKids ks h).sort = n.sort := by
+  cases n <;> rfl
+
+theorem setKids_map (g : κ → κ'') (n : NodeF κ) (ks : List κ') (h : ks.length = (n.map g).kids.length) :
+    (n.map g).setKids ks h = n.setKids ks (by simpa using h) := by
+  cases n <;> rfl
+
+theorem map_setKids (f : κ' → κ'') (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
+    (n.setKids ks h).map f = n.setKids (ks.map f) (by simpa using h) := by
+  kids_cases n ks h <;> simp [setKids, map]
+
+theorem setKids_kids (n : NodeF κ) : n.setKids n.kids rfl = n := by
+  cases n <;> simp [setKids, kids, Vector.toList]
+
+theorem setKids_congr {n m : NodeF κ} {ks ks' : List κ'} (hn : n = m) (hk : ks = ks') (h : ks.length = n.kids.length)
+    (h' : ks'.length = m.kids.length) : n.setKids ks h = m.setKids ks' h' := by
+  subst hn hk; rfl
+
+theorem ext {n m : NodeF κ} (hs : n.map (fun _ => ()) = m.map (fun _ => ())) (hk : n.kids = m.kids) : n = m := by
+  have e1 := setKids_map (fun _ => ()) n n.kids (by simp)
+  have e2 := setKids_map (fun _ => ()) m m.kids (by simp)
+  rw [setKids_kids] at e1 e2
+  rw [← e1, ← e2]
+  exact setKids_congr hs hk _ _
+
+theorem pmap_eq_map (f : κ → κ') (n : NodeF κ) : n.pmap (fun k _ => f k) = n.map f := by
+  cases n <;> simp [pmap, map]
+
+@[simp] theorem kids_pmap (n : NodeF κ) (f : (k : κ) → k ∈ n.kids → κ') :
+    (n.pmap f).kids = n.kids.attach.map fun k => f k.1 k.2 := by
+  cases n <;> simp [pmap, kids, List.map_map, Function.comp_def, Vector.toList_map, Vector.toList_attach]
+
+@[simp] theorem kidSorts_pmap (n : NodeF κ) (f : (k : κ) → k ∈ n.kids → κ') : (n.pmap f).kidSorts = n.kidSorts := by
+  cases n <;> simp [pmap, kidSorts, Vector.toList_map, Vector.toList_attach]
+
+@[simp] theorem sort_pmap (n : NodeF κ) (f : (k : κ) → k ∈ n.kids → κ') : (n.pmap f).sort = n.sort := by
+  cases n <;> rfl
+
+theorem map_eq_setKids (f : κ → κ') (n : NodeF κ) : n.map f = n.setKids (n.kids.map f) (by simp) := by
+  have := map_setKids f n n.kids rfl
+  rw [setKids_kids] at this
+  exact this
+
+@[simp] theorem setKids_shape (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
+    (n.setKids ks h).map (fun _ => ()) = n.map (fun _ => ()) := by
+  rw [map_setKids, map_eq_setKids (fun _ => ()) n]
+  exact setKids_congr rfl (by simp [List.map_const', h]) _ _
+
+theorem mem_wants_of_mem {n : NodeF κ} {k : κ} (h : k ∈ n.kids) : ∃ o, (k, o) ∈ n.wants := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem h
+  have hs : i < n.kidSorts.length := by rw [kidSorts_length]; exact hi
+  exact ⟨n.kidSorts[i], List.mem_iff_getElem.2 ⟨i, by simp [wants]; omega, by simp [wants]⟩⟩
+
+/-- The call a node is, if it is one: the only node that reads a child in another model. -/
+def call? : NodeF κ → Option (SmtSort × κ × Array κ)
+  | call s b as => some (s, b, as)
+  | _ => none
+
+/-- The literal a node is, if it is one. -/
+def lit? : NodeF κ → Option Lit
+  | lit l => some l
+  | _ => none
+
+theorem lit?_some {n : NodeF κ} {l : Lit} (h : n.lit? = some l) : n = lit l := by
+  cases n <;> simp [lit?] at h; rw [h]
+
+theorem call?_some {n : NodeF κ} {s : SmtSort} {b : κ} {as : Array κ} (h : n.call? = some (s, b, as)) :
+    n = call s b as := by
+  cases n <;> simp [call?] at h; obtain ⟨rfl, rfl, rfl⟩ := h; rfl
+
+theorem call?_body {n : NodeF κ} {s : SmtSort} {b : κ} {as : Array κ} (h : n.call? = some (s, b, as)) :
+    b ∈ n.kids := by
+  rw [call?_some h]; simp [kids]
+
+theorem call?_arg {n : NodeF κ} {s : SmtSort} {b : κ} {as : Array κ} (h : n.call? = some (s, b, as)) {k : κ}
+    (hk : k ∈ as.toList) : k ∈ n.kids := by
+  rw [call?_some h]; simp [kids, Array.mem_toList_iff.1 hk]
+
+theorem call?_map (f : κ → κ') (n : NodeF κ) :
+    (n.map f).call? = n.call?.map fun p => (p.1, f p.2.1, p.2.2.map f) := by
+  cases n <;> rfl
+
+theorem call?_setKids {n : NodeF κ} (h : n.call? = none) (ks : List κ') (hl : ks.length = n.kids.length) :
+    (n.setKids ks hl).call? = none := by
+  cases n <;> simp_all [call?, setKids]
+
+/-- A node other than a call or a parameter, its children's values given, reads nothing of the model a call sets. -/
+theorem eval_at_const {n : NodeF Val} (hc : n.call? = none) (hp : ∀ s i, n ≠ .param s i) (M : SolverModel)
+    (w : List Val) : (n.map fun v (_ : SolverModel) => v).eval (M.at w) = (n.map fun v _ => v).eval M := by
+  cases n <;> simp [call?] at hc
+  case param s i => exact absurd rfl (hp s i)
+  case ctor => simp [map, eval, Function.comp_def]
+  case app => simp [map, eval, Function.comp_def, Vector.toList_map]; rfl
   all_goals rfl
 
-structure Node where
-  op : Op
-  sort : SmtSort
-  kids : Array Nat
-deriving DecidableEq, Hashable
+/-- A node other than a call reads each child in the model it is read in. -/
+theorem eval_vals {n : NodeF κ} (h : n.call? = none) (M : SolverModel) (f : κ → SolverModel → Val) :
+    (n.map f).eval M = (n.map fun k _ => f k M).eval M := by
+  cases n <;> simp [call?] at h <;> simp [map, eval, Function.comp_def, Vector.toList_map]
+
+end NodeF
+
+/-- A node of the table: its children are ids. -/
+abbrev Node := NodeF Nat
 
 /-- One segment of a table: the nodes it adds, ids `start ..< start + nodes.size`, and its index. -/
 structure Seg where
@@ -244,7 +534,7 @@ def sortIn (get : Nat → Option Node) (j : Nat) : SmtSort := ((get j).map (·.s
 /-- A node at `i` among `get`: its children come before it, and it is typed as they say. -/
 structure Fits (get : Nat → Option Node) (i : Nat) (n : Node) : Prop where
   below : ∀ j ∈ n.kids, j < i
-  typed : n.op.fits n.sort (n.kids.toList.map (sortIn get)) = true
+  typed : ∀ p ∈ n.wants, ∀ s, p.2 = some s → ∃ m, get p.1 = some m ∧ m.sort = s
 
 structure Wf (gs : List Seg) : Prop where
   starts : Starts gs
@@ -303,10 +593,9 @@ theorem lookupIn_fork (gs : List Seg) (n : Node) : lookupIn (⟨sizeIn gs, #[], 
 
 theorem Fits.congr {get get' : Nat → Option Node} {i : Nat} {n : Node} (he : ∀ j < i, get' j = get j)
     (h : Fits get i n) : Fits get' i n := by
-  have hk : ∀ j ∈ n.kids.toList, get' j = get j := fun j hj => he j (h.below j (Array.mem_toList_iff.1 hj))
-  have e : n.kids.toList.map (sortIn get') = n.kids.toList.map (sortIn get) :=
-    List.map_congr_left fun j hj => by simp [sortIn, hk j hj]
-  exact ⟨h.below, e ▸ h.typed⟩
+  refine ⟨h.below, fun p hp s hs => ?_⟩
+  rw [he p.1 (h.below p.1 (NodeF.mem_wants hp))]
+  exact h.typed p hp s hs
 
 theorem Wf.unique {gs : List Seg} (hw : Wf gs) {i j : Nat} {n : Node} (hi : getIn gs i = some n)
     (hj : getIn gs j = some n) : i = j := by
@@ -390,9 +679,11 @@ def empty : TermTable := ⟨⟨0, #[], {}⟩, [], ⟨⟨rfl, trivial⟩, fun i n
 /-- A table whose new nodes go to a segment of their own, so `t` stays as it is. -/
 def fork (t : TermTable) : TermTable := ⟨⟨t.size, #[], {}⟩, t.segs, t.wf.fork⟩
 
-/-- Whether `mk` may add the node: its children are in `t` and it is typed. -/
-def accepts (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Bool :=
-  kids.all (· < t.size) && op.fits s (kids.toList.map t.sortAt)
+/-- Whether `mk` may add the node: each child is in `t`, at the sort the node wants of it. -/
+def accepts (t : TermTable) (n : Node) : Bool :=
+  n.wants.all fun p => match t.get? p.1 with
+    | some m => p.2.all (m.sort == ·)
+    | none => false
 
 theorem get?_lt {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) : i < t.size :=
   getIn_lt t.wf.starts h
@@ -402,10 +693,24 @@ theorem get?_of_lt {t : TermTable} {i : Nat} (h : i < t.size) : ∃ n, t.get? i 
 
 theorem get?_fork (t : TermTable) (i : Nat) : t.fork.get? i = t.get? i := getIn_fork t.wf.starts i
 
-theorem accepts_fits {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h : t.accepts op s kids = true) :
-    Fits t.get? t.size ⟨op, s, kids⟩ := by
-  simp only [accepts, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, decide_eq_true_eq] at h
-  exact ⟨h.1, h.2⟩
+/-- A node's children come before it. -/
+theorem below {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) {j : Nat} (hj : j ∈ n.kids) : j < i :=
+  (t.wf.fits i n h).below j hj
+
+theorem accepts_fits {t : TermTable} {n : Node} (h : t.accepts n = true) : Fits t.get? t.size n := by
+  simp only [accepts, List.all_eq_true] at h
+  have hk : ∀ p ∈ n.wants, ∃ m, t.get? p.1 = some m ∧ ∀ s, p.2 = some s → m.sort = s := fun p hp => by
+    have := h p hp
+    split at this
+    · rename_i m hm
+      exact ⟨m, hm, fun s hs => by simpa [hs] using this⟩
+    · cases this
+  refine ⟨fun j hj => ?_, fun p hp s hs => ?_⟩
+  · obtain ⟨o, ho⟩ := NodeF.mem_wants_of_mem hj
+    obtain ⟨m, hm, -⟩ := hk _ ho
+    exact get?_lt hm
+  · obtain ⟨m, hm, hs'⟩ := hk p hp
+    exact ⟨m, hm, hs' s hs⟩
 
 /-- `t` with `n` at id `t.size`. It takes `t` apart first, so the head segment is unshared and grows in place. -/
 def push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits t.get? t.size n) : TermTable :=
@@ -418,9 +723,8 @@ theorem get?_push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits
   exact getIn_push g gs n _ i
 
 /-- Intern: the node's id when `t` holds it, else a new id at the head. -/
-def mk (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) (h : t.accepts op s kids = true) :
-    {p : TermTable × Nat // t.Le p.1 ∧ p.1.get? p.2 = some ⟨op, s, kids⟩} :=
-  let n : Node := ⟨op, s, kids⟩
+def mk (t : TermTable) (n : Node) (h : t.accepts n = true) :
+    {p : TermTable × Nat // t.Le p.1 ∧ p.1.get? p.2 = some n} :=
   match hl : t.lookup n with
   | some i => ⟨(t, i), fun _ _ h => h, (t.wf.index n i).1 hl⟩
   | none =>
@@ -428,91 +732,95 @@ def mk (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) (h : t.accepts
     ⟨(t.push n hl (accepts_fits h), k), fun i m hm => by
       have := get?_lt hm
       rw [get?_push]; simp [show i ≠ t.size by omega, hm],
-      by rw [get?_push]; simp [n, k]⟩
+      by rw [get?_push]; simp [k]⟩
 
-/-- The tree at an id. Noncomputable on purpose, so no compiled code unfolds a DAG into a tree by accident. -/
-noncomputable def unfold (t : TermTable) (i : Nat) : Σ s, Term s :=
+theorem sortAt_get {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) : t.sortAt i = n.sort := by
+  simp [sortAt, sortIn, h]
+
+/-- The children's trees of a node of `t`, each at its id's sort, are the trees the node wants. -/
+theorem typed_of {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) {f : Nat → Σ s, Term s}
+    (hf : ∀ j ∈ n.kids, (f j).1 = t.sortAt j) : (n.map f).Typed := by
+  intro p hp s hs
+  rw [NodeF.wants_map, List.mem_map] at hp
+  obtain ⟨⟨j, o⟩, hjo, rfl⟩ := hp
+  dsimp only at hs ⊢
+  obtain ⟨m, hm, ms⟩ := (t.wf.fits i n h).typed _ hjo _ hs
+  rw [hf j (NodeF.mem_wants hjo), sortAt_get hm, ms]
+
+theorem typed_pmap {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n)
+    {f : (j : Nat) → j ∈ n.kids → Σ s, Term s} (hf : ∀ j hj, (f j hj).1 = t.sortAt j) : (n.pmap f).Typed := by
+  intro p hp s hs
+  simp only [NodeF.wants, NodeF.kids_pmap, NodeF.kidSorts_pmap, List.zip_map_left, List.mem_map] at hp
+  obtain ⟨⟨k, o⟩, hko, rfl⟩ := hp
+  have hw : (k.1, o) ∈ n.wants := by
+    have := List.mem_map_of_mem (f := Prod.map Subtype.val id) hko
+    rwa [← List.zip_map_left, List.attach_map_subtype_val] at this
+  obtain ⟨m, hm, ms⟩ := (t.wf.fits i n h).typed _ hw _ hs
+  show (f k.1 k.2).1 = s
+  rw [hf, sortAt_get hm, ms]
+
+/-- The tree at an id, at the id's sort. Noncomputable on purpose, so no compiled code unfolds a DAG into a tree by
+accident. -/
+noncomputable def unfoldS (t : TermTable) (i : Nat) : {p : Σ s, Term s // p.1 = t.sortAt i} :=
   match h : t.get? i with
-  | none => ⟨.bool, .bool false⟩
-  | some n => n.op.build n.sort (n.kids.toList.attach.map fun (j : {j // j ∈ n.kids.toList}) =>
-      have : j.1 < i := (t.wf.fits i n h).below j.1 (Array.mem_toList_iff.1 j.2)
-      t.unfold j.1)
+  | none => ⟨⟨.bool, .bool false⟩, by simp [sortAt, sortIn, h]⟩
+  | some n =>
+    ⟨⟨(n.pmap fun j _ => (t.unfoldS j).1).sort, (n.pmap fun j _ => (t.unfoldS j).1).tree
+      (typed_pmap h fun j _ => (t.unfoldS j).2)⟩, (NodeF.sort_pmap _ _).trans (sortAt_get h).symm⟩
 termination_by i
+decreasing_by all_goals exact below h ‹_›
+
+/-- The tree at an id. -/
+noncomputable def unfold (t : TermTable) (i : Nat) : Σ s, Term s := (t.unfoldS i).1
 
 /-- The value at an id, by recursion on ids. Noncomputable on purpose: it reads a shared node once per use, so compiled
 code reads values through `denM`'s memo. -/
 noncomputable def den (t : TermTable) (M : SolverModel) (i : Nat) : Val :=
   match h : t.get? i with
   | none => .bool false
-  | some n => n.op.eval M (n.kids.toList.attach.map fun (j : {j // j ∈ n.kids.toList}) =>
-      have : j.1 < i := (t.wf.fits i n h).below j.1 (Array.mem_toList_iff.1 j.2)
-      fun M' => t.den M' j.1)
+  | some n => (n.pmap fun j hj => have : j < i := below h hj; fun M' => t.den M' j).eval M
 termination_by i
 
+theorem unfold_fst (t : TermTable) (i : Nat) : (t.unfold i).1 = t.sortAt i := (t.unfoldS i).2
+
+theorem typed_unfold {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) : (n.map t.unfold).Typed :=
+  typed_of h fun j _ => unfold_fst t j
+
 theorem unfold_none {t : TermTable} {i : Nat} (h : t.get? i = none) : t.unfold i = ⟨.bool, .bool false⟩ := by
-  rw [unfold]; split <;> simp_all
+  rw [unfold, unfoldS]; split <;> simp_all
+
+theorem sigma_tree {m m' : NodeF (Σ s, Term s)} (e : m = m') (h : m.Typed) (h' : m'.Typed) :
+    (⟨m.sort, m.tree h⟩ : Σ s, Term s) = ⟨m'.sort, m'.tree h'⟩ := by
+  subst e; rfl
 
 theorem unfold_get {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) :
-    t.unfold i = n.op.build n.sort (n.kids.toList.map t.unfold) := by
-  rw [unfold]
+    t.unfold i = ⟨(n.map t.unfold).sort, (n.map t.unfold).tree (typed_unfold h)⟩ := by
+  rw [unfold, unfoldS]
   split
-  · simp_all
+  · rename_i h'; rw [h] at h'; cases h'
   · rename_i n' h'
     rw [h] at h'; cases h'
-    simp
+    exact sigma_tree (NodeF.pmap_eq_map _ _) _ _
 
 theorem den_none {t : TermTable} {M : SolverModel} {i : Nat} (h : t.get? i = none) : t.den M i = .bool false := by
   rw [den]; split <;> simp_all
 
 theorem den_get {t : TermTable} {M : SolverModel} {i : Nat} {n : Node} (h : t.get? i = some n) :
-    t.den M i = n.op.eval M (n.kids.toList.map fun j M' => t.den M' j) := by
+    t.den M i = (n.map fun j M' => t.den M' j).eval M := by
   rw [den]
   split
-  · simp_all
+  · rename_i h'; rw [h] at h'; cases h'
   · rename_i n' h'
     rw [h] at h'; cases h'
-    simp
-
-theorem unfold_fst (t : TermTable) (i : Nat) : (t.unfold i).1 = t.sortAt i := by
-  induction i using Nat.strongRecOn with
-  | _ i ih =>
-    cases h : t.get? i with
-    | none => simp [unfold_none h, sortAt, sortIn, h]
-    | some n =>
-      have hf := t.wf.fits i n h
-      rw [unfold_get h, Op.build_fst]
-      · simp [sortAt, sortIn, h]
-      · simp only [List.map_map, Function.comp_def]
-        rw [List.map_congr_left fun j hj => ih j (hf.below j (Array.mem_toList_iff.1 hj))]
-        exact hf.typed
-
-theorem fits_unfold {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) :
-    n.op.fits n.sort ((n.kids.toList.map t.unfold).map (·.1)) = true := by
-  rw [List.map_map]
-  have : (fun j => (t.unfold j).1) = t.sortAt := funext (unfold_fst t)
-  simp only [Function.comp_def, this]
-  exact (t.wf.fits i n h).typed
+    rw [NodeF.pmap_eq_map]
 
 /-- Extending a table keeps the tree at every older id (`Std.Sat.AIG.LawfulOperator`). -/
 theorem unfold_le {t t' : TermTable} (hle : t.Le t') {i : Nat} (hi : i < t.size) : t'.unfold i = t.unfold i := by
   induction i using Nat.strongRecOn with
   | _ i ih =>
     obtain ⟨n, h⟩ := get?_of_lt hi
-    have hb := (t.wf.fits i n h).below
     rw [unfold_get (hle i n h), unfold_get h]
-    congr 1
-    exact List.map_congr_left fun j hj =>
-      have := hb j (Array.mem_toList_iff.1 hj)
-      ih j this (by omega)
-
-/-- `mk`'s id holds the node built from its children's trees. -/
-theorem unfold_mk (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) (h : t.accepts op s kids = true) :
-    (t.mk op s kids h).1.1.unfold (t.mk op s kids h).1.2 = op.build s (kids.toList.map t.unfold) := by
-  have ⟨hle, hget⟩ := (t.mk op s kids h).2
-  have hb := (accepts_fits h).below
-  rw [unfold_get hget]
-  congr 1
-  exact List.map_congr_left fun j hj => unfold_le hle (hb j (Array.mem_toList_iff.1 hj))
+    exact sigma_tree (NodeF.map_congr fun j hj => ih j (below h hj) (by have := below h hj; omega)) _ _
 
 theorem map_inj {α β : Type} {f : α → β} : {l₁ l₂ : List α} → (∀ a ∈ l₁, ∀ b ∈ l₂, f a = f b → a = b) →
     l₁.map f = l₂.map f → l₁ = l₂
@@ -531,20 +839,14 @@ theorem unfold_inj {t : TermTable} {i j : Nat} (hi : i < t.size) (hj : j < t.siz
   | _ i ih =>
     obtain ⟨n, hn⟩ := get?_of_lt hi
     obtain ⟨m, hm⟩ := get?_of_lt hj
-    have fn := t.wf.fits i n hn
-    have fm := t.wf.fits j m hm
     rw [unfold_get hn, unfold_get hm] at h
-    have hp := congrArg (fun x : Σ s, Term s => x.2.parts) h
-    simp only [Op.parts_build (fits_unfold hn), Op.parts_build (fits_unfold hm), Prod.mk.injEq] at hp
-    have hs : n.sort = m.sort := by
-      have := congrArg (·.1) h
-      simpa [Op.build_fst (fits_unfold hn), Op.build_fst (fits_unfold hm)] using this
-    have hk : n.kids.toList = m.kids.toList := map_inj (fun a ha b hb e =>
-      have := fn.below a (Array.mem_toList_iff.1 ha)
-      ih a this (by omega) (by have := fm.below b (Array.mem_toList_iff.1 hb); omega) e) hp.2
-    have hnm : n = m := by
-      cases n; cases m
-      simp_all [Array.toList_inj]
+    have hp := congrArg (fun x : Σ s, Term s => x.2.node) h
+    simp only [NodeF.node_tree] at hp
+    have hnm : n = m := NodeF.ext (by simpa using congrArg (NodeF.map fun _ => ()) hp) (by
+      have := congrArg NodeF.kids hp
+      simp only [NodeF.kids_map] at this
+      exact map_inj (fun a ha b hb e => ih a (below hn ha) (by have := below hn ha; omega)
+        (by have := below hm hb; omega) e) this)
     subst hnm
     exact t.wf.unique hn hm
 
@@ -554,13 +856,42 @@ theorem den_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.den M i = (t.unfo
   | _ i ih =>
     cases h : t.get? i with
     | none =>
-      rw [unfold_none h, den]
-      split <;> simp_all [Term.denote]
+      rw [unfold_none h, den_none h]; rfl
     | some n =>
-      have hb := (t.wf.fits i n h).below
-      rw [den_get h, unfold_get h, Op.denote_build M (fits_unfold h), List.map_map]
+      rw [den_get h, unfold_get h]
+      simp only [NodeF.tree_denote, NodeF.map_map]
       congr 1
-      exact List.map_congr_left fun j hj => funext fun M' => ih j (hb j (Array.mem_toList_iff.1 hj)) M'
+      exact NodeF.map_congr fun j hj => funext fun M' => ih j (below h hj) M'
+
+/-- The node at `i`, as the table stores it: its children are ids below `i` (`node_below`). -/
+def node (t : TermTable) (i : Nat) (hi : i < t.size) : Node :=
+  (t.get? i).get (Option.isSome_iff_exists.2 (get?_of_lt hi))
+
+theorem get?_node {t : TermTable} {i : Nat} (hi : i < t.size) : t.get? i = some (t.node i hi) := by
+  simp [node]
+
+theorem node_eq {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) (hi : i < t.size) : t.node i hi = n := by
+  simpa [get?_node hi] using h
+
+theorem node_below {t : TermTable} {i : Nat} (hi : i < t.size) {j : Nat} (hj : j ∈ (t.node i hi).kids) : j < i :=
+  below (get?_node hi) hj
+
+/-- Each child of the node at `i` has the sort the node wants of it. -/
+theorem node_typed {t : TermTable} {i : Nat} (hi : i < t.size) :
+    ∀ p ∈ (t.node i hi).wants, ∀ s, p.2 = some s → t.sortAt p.1 = s := fun p hp s hs => by
+  obtain ⟨m, hm, ms⟩ := (t.wf.fits i _ (get?_node hi)).typed _ hp _ hs
+  rw [sortAt_get hm, ms]
+
+theorem typed_node {t : TermTable} {i : Nat} (hi : i < t.size) : ((t.node i hi).map t.unfold).Typed :=
+  typed_unfold (get?_node hi)
+
+theorem unfold_node {t : TermTable} {i : Nat} (hi : i < t.size) :
+    t.unfold i = ⟨((t.node i hi).map t.unfold).sort, ((t.node i hi).map t.unfold).tree (typed_node hi)⟩ :=
+  unfold_get (get?_node hi)
+
+theorem den_node {t : TermTable} {i : Nat} (hi : i < t.size) (M : SolverModel) :
+    t.den M i = ((t.node i hi).map fun j M' => t.den M' j).eval M :=
+  den_get (get?_node hi)
 
 theorem den_le {t t' : TermTable} (hle : t.Le t') (M : SolverModel) {i : Nat} (hi : i < t.size) :
     t'.den M i = t.den M i := by
@@ -622,51 +953,62 @@ abbrev DenMemo (t : TermTable) (M : SolverModel) := EqMemo (t.den M)
 mutual
 /-- `den M i`, read through the memo `m` and recorded in it: a shared node is read once. A `call`'s body is read in
 its arguments' model, with a memo of its own. -/
-def denM (t : TermTable) (M : SolverModel) (i : Nat) (m : t.DenMemo M) : {v // v = t.den M i} × t.DenMemo M :=
+def denM (t : TermTable) (M : SolverModel) (i : Nat) (hi : i < t.size) (m : t.DenMemo M) :
+    {v // v = t.den M i} × t.DenMemo M :=
   match m.find? i with
   | some v => (v, m)
   | none =>
-    let r : {v // v = t.den M i} × t.DenMemo M := match h : t.get? i with
-      | none => (⟨.bool false, (den_none h).symm⟩, m)
-      | some n =>
-        let below : List {j // j < i} := n.kids.toList.attach.map fun j =>
-          ⟨j.1, (t.wf.fits i n h).below j.1 (Array.mem_toList_iff.1 j.2)⟩
-        have hbel : below.map Subtype.val = n.kids.toList := by simp [below]
-        if hc : n.op = .call then
-          match hb : below with
-          | b :: args =>
-            have := b.2
-            let (xs, m) := t.densM M i args m
-            (⟨(t.denM (M.at xs.1) b.1 .empty).1.1, by
-              rw [(t.denM (M.at xs.1) b.1 .empty).1.2, xs.2, den_get h, hc, ← hbel]
-              simp [Op.eval, Function.comp_def]⟩, m)
-          | [] => (⟨.bool false, by rw [den_get h, hc, ← hbel]; simp [Op.eval]⟩, m)
-        else
-          let (xs, m) := t.densM M i below m
-          (⟨n.op.eval M (xs.1.map fun v _ => v), by
-            rw [den_get h, Op.eval_vals M hc (n.kids.toList.map _), xs.2, ← hbel]
-            simp [Function.comp_def]⟩, m)
+    let n := t.node i hi
+    let r : {v // v = t.den M i} × t.DenMemo M := match hc : n.call? with
+      | some (_, b, args) =>
+        have hb : b < i := node_below hi (NodeF.call?_body hc)
+        let (xs, m) := t.densM M i hi (args.toList.attachWith _ fun _ hk => node_below hi (NodeF.call?_arg hc hk)) m
+        (⟨(t.denM (M.at xs.1) b (Nat.lt_trans hb hi) .empty).1.1, by
+          rw [(t.denM (M.at xs.1) b (Nat.lt_trans hb hi) .empty).1.2, xs.2, List.attachWith_map_val, den_node hi,
+            show t.node i hi = _ from NodeF.call?_some hc]
+          simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
+          rfl⟩, m)
+      | none =>
+        let (xs, m) := t.densM M i hi (n.kids.attachWith _ fun _ => node_below hi) m
+        (⟨(n.setKids (xs.1.map fun v _ => v) (by simp [xs.2])).eval M, by
+          rw [den_node hi, NodeF.eval_vals hc, NodeF.map_eq_setKids]
+          congr 2
+          rw [xs.2]
+          simp [Function.comp_def]⟩, m)
     (r.1, r.2.set i r.1.1 r.1.2)
 termination_by (i, 1, 0)
+decreasing_by
+  all_goals first
+    | exact Prod.Lex.left _ _ hb
+    | exact Prod.Lex.right _ (Prod.Lex.left _ _ (by omega))
 
 /-- `denM` of each of `xs`, left to right. -/
-def densM (t : TermTable) (M : SolverModel) (i : Nat) (xs : List {j // j < i}) (m : t.DenMemo M) :
+def densM (t : TermTable) (M : SolverModel) (i : Nat) (hi : i < t.size) (xs : List {j // j < i}) (m : t.DenMemo M) :
     {vs // vs = xs.map fun x => t.den M x.1} × t.DenMemo M :=
   match xs with
   | [] => (⟨[], rfl⟩, m)
   | x :: xs =>
-    have := x.2
-    let (v, m) := t.denM M x.1 m
-    let (vs, m) := t.densM M i xs m
+    let (v, m) := t.denM M x.1 (Nat.lt_trans x.2 hi) m
+    let (vs, m) := t.densM M i hi xs m
     (⟨v.1 :: vs.1, by rw [v.2, vs.2]; rfl⟩, m)
 termination_by (i, 0, xs.length)
+decreasing_by
+  · exact Prod.Lex.left _ _ x.2
+  · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
 end
 
 /-- `den M i`, as compiled code reads it. -/
-def denOf (t : TermTable) (M : SolverModel) (i : Nat) : Val := (t.denM M i .empty).1.1
+def denOf (t : TermTable) (M : SolverModel) (i : Nat) : Val :=
+  if hi : i < t.size then (t.denM M i hi .empty).1.1 else .bool false
 
-@[simp] theorem denOf_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.denOf M i = t.den M i :=
-  (t.denM M i .empty).1.2
+@[simp] theorem denOf_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.denOf M i = t.den M i := by
+  unfold denOf
+  split
+  · exact (t.denM M i _ .empty).1.2
+  · rename_i hi
+    exact (den_none (by cases h : t.get? i with
+      | none => rfl
+      | some n => exact absurd (get?_lt h) hi)).symm
 
 end TermTable
 

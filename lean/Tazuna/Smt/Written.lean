@@ -11,18 +11,18 @@ def andAll : List (Tm .bool) → B (Tm .bool)
   | c :: cs => do B.andT c (← andAll cs)
 
 def guardT (f c : Tm .bool) : B (Tm .bool) := fun st =>
-  if B.isTrue st c then tt st else (do B.or (← B.not f) c) st
+  if st.litAt? c.id = some (.bool true) then tt st else (do B.or (← B.not f) c) st
 
 /-- `ite c a b`, or `true` when both branches are; the condition is built only when it is read. -/
 def iteT (c : B (Tm .bool)) (a b : Tm .bool) : B (Tm .bool) := fun st =>
-  if B.isTrue st a && B.isTrue st b then tt st else (do B.ite (← c) a b) st
+  if st.litAt? a.id = some (.bool true) ∧ st.litAt? b.id = some (.bool true) then tt st else (do B.ite (← c) a b) st
 
 def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) (S : List (Slot ss)) : B (Tm .bool) :=
   match n with
   | some n => if n < k then do B.le (← sizeT S) (← B.int n) else tt
   | none => tt
 
-def asking (cs : List (Tm .bool)) : B (List (Tm .bool)) := fun st => (cs.filter fun c => !B.isTrue st c, st)
+def asking (cs : List (Tm .bool)) : B (List (Tm .bool)) := fun st => (cs.filter fun c => st.litAt? c.id != some (.bool true), st)
 
 def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) (S : List (Slot ss)) (item : SlotItems ss → B (Tm .bool)) :
     B (Tm .bool) := do
@@ -168,7 +168,7 @@ theorem guardT_made {f c : Tm .bool} {st : TermTable} (hf : f.Valid st) (hc : c.
   split
   · rename_i h
     exact tt_made.mono fun X r hX hr => ⟨hr.1, fun M _ _ => iff_of_true (holds_of_true hr.2 M) fun _ =>
-      (Holds.le (tt_made.le.trans hX) hc.1).2 (holds_of_isTrue h M)⟩
+      (Holds.le (tt_made.le.trans hX) hc.1).2 (holds_of_lit h M)⟩
   · refine Made.bind' (B.not_made hf) fun n st1 h1 hn => ?_
     have hm := B.or_made (hn _ (Le.refl _)).1 (hc.le h1)
     refine hm.mono fun X r hX hr => ⟨hr.1, fun M b hb => ?_⟩
@@ -185,12 +185,11 @@ theorem iteT_made {c : B (Tm .bool)} {a b : Tm .bool} {w : SolverModel → Val} 
   simp only [iteT]
   split
   · rename_i h
-    simp only [Bool.and_eq_true] at h
     refine tt_made.mono fun X r hX hr => ⟨hr.1, fun M => iff_of_true (holds_of_true hr.2 M) ?_⟩
     have l := tt_made.le.trans hX
     split
-    · exact (Holds.le l ha.1).2 (holds_of_isTrue h.1 M)
-    · exact (Holds.le l hb.1).2 (holds_of_isTrue h.2 M)
+    · exact (Holds.le l ha.1).2 (holds_of_lit h.1 M)
+    · exact (Holds.le l hb.1).2 (holds_of_lit h.2 M)
   · refine Made.bind' (hc st (Le.refl _)) fun y st1 h1 hy => ?_
     have hm := B.ite_made (hy _ (Le.refl _)).1 (ha.le h1) (hb.le h1)
     refine hm.mono fun X r hX hr => ⟨hr.1, fun M => ?_⟩

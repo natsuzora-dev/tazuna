@@ -105,7 +105,7 @@ theorem adtCtor_made {st : TermTable} {i : Nat} {args : List Ty} (v : Fin (TypeD
     have hc' := hc.2 X hX
     refine ⟨by simp only [Tm.ofFound]; exact hc'.1.cast _, fun M y hy => (RelWith_adt L).2 ⟨d, n, hf, ?_⟩⟩
     rw [Adt.toAlts_ofAlts]
-    simp only [Tm.ofFound, Tm.cast_id]
+    simp only [Tm.ofFound]
     erw [hc'.2 M]
     simpa [RelAlts] using relAlts_inj (L := L) d 0 v y _ hy
   · exact Made.pure' fun _ _ t ht => nomatch ht

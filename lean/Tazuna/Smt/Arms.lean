@@ -10,64 +10,58 @@ are built once, with the equation that defines each (`Term.Arms.ok`). -/
 
 namespace B
 
-/-- The node of `op` over `ks` at sort `s`, folded where an operand decides it. -/
-def foldNode (op : Op) (s : SmtSort) (ks : List Nat) : B (Tm s) := match op, ks with
-  | .not, [a] => (notK ⟨a⟩ : B (Tm .bool)) >>= fun r => pure ⟨r.id⟩
-  | .and, [a, b] => (andK ⟨a⟩ ⟨b⟩ : B (Tm .bool)) >>= fun r => pure ⟨r.id⟩
-  | .or, [a, b] => (orK ⟨a⟩ ⟨b⟩ : B (Tm .bool)) >>= fun r => pure ⟨r.id⟩
-  | .is d k, [a] => (isK d k ⟨a⟩ : B (Tm .bool)) >>= fun r => pure ⟨r.id⟩
-  | .sel d k j, [a] => selF (s := s) d k j ⟨a⟩
-  | op, ks => node op ks.toArray
+/-- The node `n`, folded where an operand decides it. -/
+def foldNode (n : Node) : B (Tm n.sort) := match n with
+  | .not a => notK ⟨a⟩
+  | .and a b => andK ⟨a⟩ ⟨b⟩
+  | .or a b => orK ⟨a⟩ ⟨b⟩
+  | .is d k a => isK d k ⟨a⟩
+  | .sel s d k j a => selF (s := s) d k j ⟨a⟩
+  | n => node n
 
 mutual
 /-- The node `i` read at the arguments `as`, folded where an operand is known: a tester or selector of a constructor,
 a branch on a literal, a connective with a literal. Each id is read once (the memo). -/
 def substId (as : List (Σ s, Tm s)) (i : Nat) (m : SubstMemo) : B (Nat × SubstMemo) := fun st =>
+  let done (r : Nat) (m : SubstMemo) (st : TermTable) : (Nat × SubstMemo) × TermTable := ((r, m.insert i r), st)
   match m[i]? with
   | some r => ((r, m), st)
   | none =>
     match h : st.get? i with
-    | some n =>
-      have hb : ∀ j ∈ n.kids.toList, j < i := fun j hj => (st.wf.fits _ _ h).below j (Array.mem_toList_iff.1 hj)
-      let done (r : Nat) (m : SubstMemo) (st : TermTable) : (Nat × SubstMemo) × TermTable := ((r, m.insert i r), st)
-      match n.op with
-      | .param p => match (paramAt (s := n.sort) as p) st with
-        | (r, st1) => done r.id m st1
-      | .var _ | .int _ | .str _ | .bool _ => ((i, m), st)
-      | .ite =>
-        if hk : n.kids.size = 3 then
-          have h0 : n.kids[0] < i := hb _ (Array.mem_toList_iff.2 (Array.getElem_mem _))
-          have h1 : n.kids[1] < i := hb _ (Array.mem_toList_iff.2 (Array.getElem_mem _))
-          have h2 : n.kids[2] < i := hb _ (Array.mem_toList_iff.2 (Array.getElem_mem _))
-          match substId as n.kids[0] m st with
-          | ((x, m), st1) => match litAt? st1 x with
-            | some true => match substId as n.kids[1] m st1 with
-              | ((r, m), st2) => done r m st2
-            | some false => match substId as n.kids[2] m st1 with
-              | ((r, m), st2) => done r m st2
-            | none => match substId as n.kids[1] m st1 with
-              | ((a, m), st2) => match substId as n.kids[2] m st2 with
-                | ((b, m), st3) => match st3.mkNode .ite n.sort #[x, a, b] with
-                  | (r, st4) => done r.id m st4
-        else ((i, m), st)
-      | .call =>
-        match n.kids.toList, hb with
-        | b :: xs, hb => match substKids as i xs (fun j hj => hb j (List.mem_cons_of_mem _ hj)) m st with
-          | ((xs, m), st1) => match st1.mkNode .call n.sort (b :: xs).toArray with
-            | (r, st2) => done r.id m st2
-        | [], _ => ((i, m), st)
-      | op => match substKids as i n.kids.toList hb m st with
-        | ((ks, m), st1) => match foldNode op n.sort ks st1 with
-          | (r, st2) => done r.id m st2
+    | some (.param s p) => match (paramAt (s := s) as p) st with
+      | (r, st1) => done r.id m st1
+    | some (.var ..) => ((i, m), st)
+    | some (.lit _) => ((i, m), st)
+    | some (.ite s c a b) =>
+      have h0 : c < i := TermTable.below h (by simp [NodeF.kids])
+      have h1 : a < i := TermTable.below h (by simp [NodeF.kids])
+      have h2 : b < i := TermTable.below h (by simp [NodeF.kids])
+      match substId as c m st with
+      | ((x, m), st1) => match st1.litAt? x with
+        | some (.bool true) => match substId as a m st1 with
+          | ((r, m), st2) => done r m st2
+        | some (.bool false) => match substId as b m st1 with
+          | ((r, m), st2) => done r m st2
+        | _ => match substId as a m st1 with
+          | ((a, m), st2) => match substId as b m st2 with
+            | ((b, m), st3) => match st3.mkNode (.ite s x a b) with
+              | (r, st4) => done r.id m st4
+    | some (.call s b xs) =>
+      match substKids as i xs.toList (fun j hj => TermTable.below h (by simp [NodeF.kids, hj])) m st with
+      | ((⟨ys, _⟩, m), st1) => match st1.mkNode (.call s b ys.toArray) with
+        | (r, st2) => done r.id m st2
+    | some n => match substKids as i n.kids (fun j hj => TermTable.below h hj) m st with
+      | ((⟨ks, hl⟩, m), st1) => match foldNode (n.setKids ks hl) st1 with
+        | (r, st2) => done r.id m st2
     | none => ((i, m), st)
 termination_by (i, 1, 0)
 def substKids (as : List (Σ s, Tm s)) (i : Nat) :
-    (ks : List Nat) → (∀ j ∈ ks, j < i) → SubstMemo → B (List Nat × SubstMemo)
-  | [], _, m => fun st => (([], m), st)
+    (ks : List Nat) → (∀ j ∈ ks, j < i) → SubstMemo → B ({rs : List Nat // rs.length = ks.length} × SubstMemo)
+  | [], _, m => fun st => ((⟨[], rfl⟩, m), st)
   | k :: ks, h, m => fun st =>
     match substId as k m st with
     | ((r, m), st1) => match substKids as i ks (fun j hj => h j (List.mem_cons_of_mem _ hj)) m st1 with
-      | ((rs, m), st2) => ((r :: rs, m), st2)
+      | ((⟨rs, hl⟩, m), st2) => ((⟨r :: rs, by simp [hl]⟩, m), st2)
 termination_by ks => (i, 0, ks.length)
 decreasing_by
   · exact Prod.Lex.left _ _ (h k List.mem_cons_self)
@@ -81,7 +75,7 @@ def substC {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun s
 /-- `t` read at the arguments `as`, which a constant needs no call for. -/
 def leafCall {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun st =>
   match st.get? t.id with
-  | some ⟨.bool _, _, _⟩ | some ⟨.int _, _, _⟩ | some ⟨.str _, _, _⟩ => (t, st)
+  | some (.lit _) => (t, st)
   | _ => call t as st
 
 def paramsFrom : List SmtSort → Nat → B (List (Σ s, Tm s))
@@ -101,42 +95,32 @@ section
 open TermTable Tazuna.Ir
 variable {st : TermTable}
 
-theorem foldNode_made {op : Op} {s : SmtSort} {ks : List Nat} (hacc : st.accepts op s ks.toArray = true) :
-    Made st (foldNode op s ks st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = op.eval M (ks.map fun j M' => T.den M' j) := by
-  have hk : ∀ j ∈ ks, j < st.size := by
-    simp only [accepts, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, decide_eq_true_eq] at hacc
-    simpa using hacc.1
-  have hf := (TermTable.accepts_iff hk).1 hacc
-  have node_ok : Made st ((node op ks.toArray : B (Tm s)) st) fun T r =>
-      r.Valid T ∧ ∀ M, T.den M r.id = op.eval M (ks.map fun j M' => T.den M' j) :=
-    (TermTable.mkNode_made hacc).mono fun T r _ h => ⟨h.1, fun M => by rw [h.2]⟩
-  unfold foldNode
-  split
-  · rename_i a
-    simp [Op.fits] at hf
-    obtain ⟨rfl, ha⟩ := hf
-    exact Made.bind' (notK_made (a := ⟨a⟩) ⟨hk a (by simp), ha⟩) fun r st1 h1 hr => Made.pure' fun T hT =>
-      ⟨(hr T hT).1, fun M => by rw [(hr T hT).2]; rfl⟩
-  · rename_i a b
-    simp [Op.fits] at hf
-    obtain ⟨rfl, ha, hb⟩ := hf
-    exact Made.bind' (andK_made (a := ⟨a⟩) (b := ⟨b⟩) ⟨hk a (by simp), ha⟩ ⟨hk b (by simp), hb⟩) fun r st1 h1 hr =>
-      Made.pure' fun T hT => ⟨(hr T hT).1, fun M => by rw [(hr T hT).2]; rfl⟩
-  · rename_i a b
-    simp [Op.fits] at hf
-    obtain ⟨rfl, ha, hb⟩ := hf
-    exact Made.bind' (orK_made (a := ⟨a⟩) (b := ⟨b⟩) ⟨hk a (by simp), ha⟩ ⟨hk b (by simp), hb⟩) fun r st1 h1 hr =>
-      Made.pure' fun T hT => ⟨(hr T hT).1, fun M => by rw [(hr T hT).2]; rfl⟩
-  · rename_i d k a
-    simp [Op.fits] at hf
-    obtain ⟨rfl, ha⟩ := hf
-    exact Made.bind' (isK_made (k := k) (a := ⟨a⟩) ⟨hk a (by simp), ha⟩) fun r st1 h1 hr =>
-      Made.pure' fun T hT => ⟨(hr T hT).1, fun M => by rw [(hr T hT).2]; rfl⟩
-  · rename_i d k j a
-    simp [Op.fits] at hf
-    exact (selF_made (s := s) (k := k) (j := j) (a := ⟨a⟩) ⟨hk a (by simp), hf⟩).mono fun T r _ h =>
+theorem foldNode_made {n : Node} (hacc : st.accepts n = true) :
+    Made st (foldNode n st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = (n.map fun j M' => T.den M' j).eval M := by
+  have hv := valid_of_accepts hacc
+  cases n
+  case not a =>
+    have ha := hv (a, some .bool) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    exact (notK_made (a := ⟨a⟩) ⟨ha.1, ha.2 _ rfl⟩).mono fun T r _ h => ⟨h.1, fun M => by rw [h.2]; rfl⟩
+  case and a b =>
+    have ha := hv (a, some .bool) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    have hb := hv (b, some .bool) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    exact (andK_made (a := ⟨a⟩) (b := ⟨b⟩) ⟨ha.1, ha.2 _ rfl⟩ ⟨hb.1, hb.2 _ rfl⟩).mono fun T r _ h =>
       ⟨h.1, fun M => by rw [h.2]; rfl⟩
-  · exact node_ok
+  case or a b =>
+    have ha := hv (a, some .bool) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    have hb := hv (b, some .bool) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    exact (orK_made (a := ⟨a⟩) (b := ⟨b⟩) ⟨ha.1, ha.2 _ rfl⟩ ⟨hb.1, hb.2 _ rfl⟩).mono fun T r _ h =>
+      ⟨h.1, fun M => by rw [h.2]; rfl⟩
+  case is d k a =>
+    have ha := hv (a, some (.dt d)) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    exact (isK_made (k := k) (a := ⟨a⟩) ⟨ha.1, ha.2 _ rfl⟩).mono fun T r _ h =>
+      ⟨h.1, fun M => by rw [h.2]; rfl⟩
+  case sel s d k j a =>
+    have ha := hv (a, some (.dt d)) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts])
+    exact (selF_made (s := s) (k := k) (j := j) (a := ⟨a⟩) ⟨ha.1, ha.2 _ rfl⟩).mono fun T r _ h =>
+      ⟨h.1, fun M => by rw [h.2]; rfl⟩
+  all_goals exact TermTable.mkNode_made hacc
 
 theorem substId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : TermTable}, st.AllValid as → i < st.size →
     ∀ {m : SubstMemo}, MemoOk st as m →
@@ -146,7 +130,7 @@ theorem substId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : TermTable}, 
   intro st has hi m hm
   have kids : ∀ (ks : List Nat) (hks : ∀ j ∈ ks, j < i) {st : TermTable}, st.AllValid as →
       (∀ j ∈ ks, j < st.size) → ∀ {m : SubstMemo}, MemoOk st as m →
-      Made st (substKids as i ks hks m st) fun T r => Forall2 (OpensAt T as) ks r.1 ∧ MemoOk T as r.2 := by
+      Made st (substKids as i ks hks m st) fun T r => Forall2 (OpensAt T as) ks r.1.1 ∧ MemoOk T as r.2 := by
     intro ks
     induction ks with
     | nil => intro _ st _ _ m hm; rw [substKids]; exact ⟨Le.refl _, fun T hT => ⟨trivial, hm.le hT⟩⟩
@@ -160,193 +144,162 @@ theorem substId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : TermTable}, 
       have h2 := ihk (fun j hj => hks j (List.mem_cons_of_mem _ hj)) (has.le h1.le)
         (fun j hj => h1.le.lt (hlt j (List.mem_cons_of_mem _ hj))) (h1.here.2)
       generalize substKids as i ks _ m1 st1 = r2 at h2
-      obtain ⟨⟨rs, m2⟩, st2⟩ := r2
+      obtain ⟨⟨⟨rs, _⟩, m2⟩, st2⟩ := r2
       dsimp only at h2 ⊢
       have e1 := Made.le h1
       have e2 := Made.le h2
       exact ⟨e1.trans e2, fun T hT =>
         ⟨⟨(Made.at_ h1 (e2.trans hT)).1, (Made.at_ h2 hT).1⟩, (Made.at_ h2 hT).2⟩⟩
+  -- a result `r` built from `st1` that opens `i` there: recorded in the memo
+  have done : ∀ {st1 : TermTable} {m1 : SubstMemo} {r : Nat}, st.Le st1 → MemoOk st1 as m1 →
+      (∀ T, st1.Le T → OpensAt T as i r) →
+      Made st ((r, m1.insert i r), st1) fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 :=
+    fun h1 hm1 hr => ⟨h1, fun T hT => ⟨hr T hT, (hm1.le hT).insert fun T' hT' => hr T' (hT.trans hT')⟩⟩
+  have same : (∀ T, st.Le T → ∀ M, T.den M i = T.den (M.at (T.dens M as)) i) →
+      Made st ((i, m), st) fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 := fun h =>
+    ⟨Le.refl _, fun T hT => ⟨⟨hT.lt hi, rfl, h T hT⟩, hm.le hT⟩⟩
   rw [substId]; dsimp only
   rcases hmi : m[i]? with _ | r
   · dsimp only
     split
-    · rename_i n hn
-      have hb := (st.wf.fits i n hn).below
-      have hty : n.op.fits n.sort (n.kids.toList.map st.sortAt) = true := (st.wf.fits i n hn).typed
-      have hsi : ∀ T, st.Le T → T.sortAt i = n.sort := fun T hT => by
-        simp [sortAt, Seg.sortIn, hT _ _ hn]
-      have hlt : ∀ j ∈ n.kids.toList, j < st.size := fun j hj => by
-        have := hb j (Array.mem_toList_iff.1 hj); omega
-      -- a result `r` built from `st1` that opens `i` there: recorded in the memo
-      have done : ∀ {st1 : TermTable} {m1 : SubstMemo} {r : Nat}, st.Le st1 → MemoOk st1 as m1 →
-          (∀ T, st1.Le T → OpensAt T as i r) →
-          Made st ((r, m1.insert i r), st1) fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 :=
-        fun h1 hm1 hr => ⟨h1, fun T hT => ⟨hr T hT, (hm1.le hT).insert fun T' hT' => hr T' (hT.trans hT')⟩⟩
-      have same : (∀ T, st.Le T → ∀ M, T.den M i = T.den (M.at (T.dens M as)) i) →
-          Made st ((i, m), st) fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 := fun h =>
-        ⟨Le.refl _, fun T hT => ⟨⟨hT.lt hi, rfl, h T hT⟩, hm.le hT⟩⟩
+    · rename_i s p hn
+      have h1 := paramAt_made (s := s) has p
+      generalize paramAt (s := s) as p st = r1 at h1
+      obtain ⟨r, st1⟩ := r1
+      refine done (Made.le h1) (hm.le (Made.le h1)) fun T hT => ?_
+      have hr := Made.at_ h1 hT
+      refine ⟨hr.1.1, by rw [hr.1.2, sortAt_get ((Made.le h1).trans hT _ _ hn)]; rfl, fun M => ?_⟩
+      rw [hr.2 M, den_get ((Made.le h1).trans hT _ _ hn)]
+      rfl
+    · rename_i s n hn; exact same fun T hT M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn)]; rfl
+    · rename_i l hn; exact same fun T hT M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn)]; rfl
+    · rename_i s c a b hn
+      have hvi : (⟨i⟩ : Tm s).Valid st := ⟨hi, sortAt_get hn⟩
+      obtain ⟨vc, va, vb, den_i⟩ := ite_node hvi hn
+      have k0 : c < i := below hn (by simp [NodeF.kids])
+      have k1 : a < i := below hn (by simp [NodeF.kids])
+      have k2 : b < i := below hn (by simp [NodeF.kids])
+      have h0 := ih c k0 has vc.1 hm
+      generalize substId as c m st = r0 at h0
+      obtain ⟨⟨x, m0⟩, st1⟩ := r0
+      dsimp only
+      have e0 := Made.le h0
+      have branch : ∀ (j : Nat), j < i → (⟨j⟩ : Tm s).Valid st →
+          (∀ T, st1.Le T → ∀ M : SolverModel, T.den (M.at (T.dens M as)) i = T.den (M.at (T.dens M as)) j) →
+          Made st (match substId as j m0 st1 with | ((r, m), st2) => ((r, m.insert i r), st2))
+            fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 := by
+        intro j hj vj hden
+        have h1 := ih j hj (has.le e0) (e0.lt vj.1) (Made.here h0).2
+        generalize substId as j m0 st1 = r1 at h1
+        obtain ⟨⟨r, m1⟩, st2⟩ := r1
+        have e1 := Made.le h1
+        dsimp only
+        exact done (e0.trans e1) (Made.here h1).2 fun T hT => by
+          have hr := (Made.at_ h1 hT).1
+          refine ⟨hr.1, ?_, fun M => by rw [hr.2.2 M, ← hden T (e1.trans hT)]⟩
+          rw [hr.2.1, (vj.le (e0.trans (e1.trans hT))).2, (hvi.le (e0.trans (e1.trans hT))).2]
+      have hx0 : ∀ T, st1.Le T → ∀ M : SolverModel,
+          T.den (M.at (T.dens M as)) c = T.den M x := fun T hT M => ((Made.at_ h0 hT).1.2.2 M).symm
       split
-      · rename_i p heq
-        have h1 := paramAt_made (s := n.sort) has p
-        generalize paramAt (s := n.sort) as p st = r1 at h1
-        obtain ⟨r, st1⟩ := r1
-        refine done (Made.le h1) (hm.le (Made.le h1)) fun T hT => ?_
-        have hr := Made.at_ h1 hT
-        refine ⟨hr.1.1, by rw [hr.1.2, hsi _ ((Made.le h1).trans hT)], fun M => ?_⟩
-        rw [hr.2 M, den_get ((Made.le h1).trans hT _ _ hn), heq]
-        rfl
-      · rename_i heq; exact same fun T hT M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn), heq]; rfl
-      · rename_i heq; exact same fun T hT M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn), heq]; rfl
-      · rename_i heq; exact same fun T hT M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn), heq]; rfl
-      · rename_i heq; exact same fun T hT M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn), heq]; rfl
-      · rename_i heq
-        split
-        · rename_i hk
-          have ek : n.kids.toList = [n.kids[0], n.kids[1], n.kids[2]] := by
-            apply List.ext_getElem <;> simp [hk]
-            intro j h1 h2; match j, h1 with | 0, _ | 1, _ | 2, _ => rfl
-          have hs3 := hty
-          rw [heq, ek] at hs3
-          simp [Op.fits] at hs3
-          have k0 : n.kids[0] < i := hb _ (Array.getElem_mem _)
-          have k1 : n.kids[1] < i := hb _ (Array.getElem_mem _)
-          have k2 : n.kids[2] < i := hb _ (Array.getElem_mem _)
-          have sk : ∀ T, st.Le T → T.sortAt n.kids[0] = .bool ∧ T.sortAt n.kids[1] = n.sort ∧
-              T.sortAt n.kids[2] = n.sort := fun T hT => by
-            simp only [sortAt_eq, unfold_le hT (show n.kids[0] < st.size by omega),
-              unfold_le hT (show n.kids[1] < st.size by omega), unfold_le hT (show n.kids[2] < st.size by omega)]
-            simp only [← sortAt_eq]; exact hs3
-          have den_i : ∀ T, st.Le T → ∀ M', T.den M' i =
-              if (T.den M' n.kids[0]).toBool then T.den M' n.kids[1] else T.den M' n.kids[2] := fun T hT M' => by
-            rw [den_get (hT _ _ hn), ek, heq]; rfl
-          have h0 := ih n.kids[0] k0 has (by omega) hm
-          generalize substId as n.kids[0] m st = r0 at h0
-          obtain ⟨⟨x, m0⟩, st1⟩ := r0
-          dsimp only
-          have e0 := Made.le h0
-          have branch : ∀ (j : Nat), j < i → (j = n.kids[1] ∨ j = n.kids[2]) →
-              (∀ T, st1.Le T → ∀ M : SolverModel, T.den (M.at (T.dens M as)) i = T.den (M.at (T.dens M as)) j) →
-              Made st (match substId as j m0 st1 with | ((r, m), st2) => ((r, m.insert i r), st2))
-                fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 := by
-            intro j hj hj12 hden
-            have h1 := ih j hj (has.le e0) (e0.lt (by omega)) (Made.here h0).2
-            generalize substId as j m0 st1 = r1 at h1
-            obtain ⟨⟨r, m1⟩, st2⟩ := r1
-            have e1 := Made.le h1
-            dsimp only
-            exact done (e0.trans e1) (Made.here h1).2 fun T hT => by
-              have hr := (Made.at_ h1 hT).1
-              refine ⟨hr.1, ?_, fun M => by rw [hr.2.2 M, ← hden T (e1.trans hT)]⟩
-              rw [hr.2.1, hsi T (e0.trans (e1.trans hT))]
-              rcases hj12 with rfl | rfl
-              · exact (sk T (e0.trans (e1.trans hT))).2.1
-              · exact (sk T (e0.trans (e1.trans hT))).2.2
-          have hx0 : ∀ T, st1.Le T → ∀ M : SolverModel,
-              T.den (M.at (T.dens M as)) n.kids[0] = T.den M x := fun T hT M => ((Made.at_ h0 hT).1.2.2 M).symm
-          split
-          · rename_i hl
-            exact branch _ k1 (.inl rfl) fun T hT M => by
-              rw [den_i T (e0.trans hT), hx0 T hT, litAt?_den hT hl]; rfl
-          · rename_i hl
-            exact branch _ k2 (.inr rfl) fun T hT M => by
-              rw [den_i T (e0.trans hT), hx0 T hT, litAt?_den hT hl]; rfl
-          · have h1 := ih n.kids[1] k1 (has.le e0) (e0.lt (by omega)) (Made.here h0).2
-            generalize substId as n.kids[1] m0 st1 = r1 at h1
-            obtain ⟨⟨a, m1⟩, st2⟩ := r1
-            dsimp only
-            have e1 := Made.le h1
-            have h2 := ih n.kids[2] k2 (has.le (e0.trans e1)) ((e0.trans e1).lt (by omega)) (Made.here h1).2
-            generalize substId as n.kids[2] m1 st2 = r2 at h2
-            obtain ⟨⟨b, m2⟩, st3⟩ := r2
-            dsimp only
-            have e2 := Made.le h2
-            have ox := (Made.at_ h0 (e1.trans e2)).1
-            have oa := (Made.at_ h1 e2).1
-            have ob := (Made.here h2).1
-            have sk3 := sk _ (e0.trans (e1.trans e2))
-            have hacc : st3.accepts .ite n.sort #[x, a, b] = true :=
-              (TermTable.accepts_iff (kids := [x, a, b]) (by simp [ox.1, oa.1, ob.1])).2
-                (by simp [Op.fits, ox.2.1, oa.2.1, ob.2.1, sk3])
-            have h3 := TermTable.mkNode_made hacc
-            generalize st3.mkNode .ite n.sort #[x, a, b] = r3 at h3
-            obtain ⟨r, st4⟩ := r3
-            have e3 := Made.le h3
-            exact done (e0.trans (e1.trans (e2.trans e3))) ((Made.here h2).2.le e3) fun T hT => by
-              have hr := Made.at_ h3 hT
-              refine ⟨hr.1.1, by rw [hr.1.2, hsi T (e0.trans (e1.trans (e2.trans (e3.trans hT))))], fun M => ?_⟩
-              rw [hr.2 M, den_get ((e0.trans (e1.trans (e2.trans (e3.trans hT)))) _ _ hn), ek, heq]
-              exact Op.eval_opens (by simp) (by simp) M _ (xs := [n.kids[0], n.kids[1], n.kids[2]]) (ys := [x, a, b])
-                ⟨((Made.at_ h0 (e1.trans (e2.trans (e3.trans hT)))).1.2.2 M),
-                  ((Made.at_ h1 (e2.trans (e3.trans hT))).1.2.2 M), ((Made.at_ h2 (e3.trans hT)).1.2.2 M), trivial⟩
-
-        · rename_i hk
-          exfalso
-          have := hty; rw [heq] at this
-          have hl := congrArg List.length (show n.kids.toList.map st.sortAt = [.bool, n.sort, n.sort] by
-            simpa [Op.fits] using this)
-          simp at hl; exact hk hl
-      · rename_i heq
-        have hf := hty; rw [heq] at hf
-        split
-        · rename_i b xs hbx hkb _
-          have hl' : ∀ j ∈ b :: xs, j < st.size := fun j hj => hlt j (hkb ▸ hj)
-          have hbs : st.sortAt b = n.sort := by simpa [hkb, Op.fits] using hf
-          have h1 := kids xs (fun j hj => hbx j (List.mem_cons_of_mem _ hj)) has
-            (fun j hj => hl' j (List.mem_cons_of_mem _ hj)) hm
-          generalize substKids as i xs _ m st = r1 at h1
-          obtain ⟨⟨ys, m1⟩, st1⟩ := r1
-          dsimp only
-          have e1 := Made.le h1
-          have ho := (Made.here h1).1
-          have hso := opensAt_sorts ho
-          have hacc : st1.accepts .call n.sort (b :: ys).toArray = true := by
-            refine (TermTable.accepts_iff ?_).2 ?_
-            · intro j hj
-              rcases List.mem_cons.1 hj with rfl | hj
-              · exact e1.lt (hl' j List.mem_cons_self)
-              · exact hso.2 j hj
-            · have : st1.sortAt b = n.sort := by
-                rw [sortAt_eq, unfold_le e1 (hl' b List.mem_cons_self), ← sortAt_eq]; exact hbs
-              simp [Op.fits, this]
-          have h2 := TermTable.mkNode_made hacc
-          generalize st1.mkNode .call n.sort (b :: ys).toArray = r2 at h2
-          obtain ⟨r, st2⟩ := r2
-          have e2 := Made.le h2
-          exact done (e1.trans e2) ((Made.here h1).2.le e2) fun T hT => by
-            have hr := Made.at_ h2 hT
-            refine ⟨hr.1.1, by rw [hr.1.2, hsi T (e1.trans (e2.trans hT))], fun M => ?_⟩
-            rw [hr.2 M, den_get ((e1.trans (e2.trans hT)) _ _ hn), hkb, heq]
-            have hm : ys.map (T.den M) = xs.map (T.den (M.at (T.dens M as))) :=
-              (Ir.forall2_map_eq _ _ (fun x y e => e.symm) (Ir.forall2_imp (fun x y h => h.2.2 M)
-                (Made.at_ h1 (e2.trans hT)).1)).symm
-            simp only [List.map_cons, Op.eval, List.map_map, Function.comp_def]
-            simp only [hm, SolverModel.at_at]
-        · rename_i hkb _
-          exfalso
-          simp [hkb, Op.fits] at hf
-      · rename_i hp _ _ _ _ _ hc
-        have h1 := kids n.kids.toList (fun j hj => hb j (Array.mem_toList_iff.1 hj)) has hlt hm
-        generalize substKids as i n.kids.toList _ m st = r1 at h1
-        obtain ⟨⟨ks, m1⟩, st1⟩ := r1
+      · rename_i hl
+        exact branch _ k1 va fun T hT M => by
+          rw [den_i T (e0.trans hT), hx0 T hT, litAt?_den hT hl]; rfl
+      · rename_i hl
+        exact branch _ k2 vb fun T hT M => by
+          rw [den_i T (e0.trans hT), hx0 T hT, litAt?_den hT hl]; rfl
+      · have h1 := ih a k1 (has.le e0) (e0.lt va.1) (Made.here h0).2
+        generalize substId as a m0 st1 = r1 at h1
+        obtain ⟨⟨a', m1⟩, st2⟩ := r1
         dsimp only
         have e1 := Made.le h1
-        have hso := opensAt_sorts (Made.here h1).1
-        have hacc : st1.accepts n.op n.sort ks.toArray = true := by
-          refine (TermTable.accepts_iff hso.2).2 ?_
-          rw [hso.1]
-          rw [List.map_congr_left fun j hj => (show st1.sortAt j = st.sortAt j by
-            rw [sortAt_eq, sortAt_eq, unfold_le e1 (hlt j hj)])]
-          exact hty
-        have h2 := foldNode_made hacc
-        generalize foldNode n.op n.sort ks st1 = r2 at h2
-        obtain ⟨r, st2⟩ := r2
+        have h2 := ih b k2 (has.le (e0.trans e1)) ((e0.trans e1).lt vb.1) (Made.here h1).2
+        generalize substId as b m1 st2 = r2 at h2
+        obtain ⟨⟨b', m2⟩, st3⟩ := r2
+        dsimp only
         have e2 := Made.le h2
-        exact done (e1.trans e2) ((Made.here h1).2.le e2) fun T hT => by
-          have hr := Made.at_ h2 hT
-          refine ⟨hr.1.1, by rw [hr.1.2, hsi T (e1.trans (e2.trans hT))], fun M => ?_⟩
-          rw [hr.2 M, den_get ((e1.trans (e2.trans hT)) _ _ hn)]
-          exact Op.eval_opens hc (fun p e => hp p e) M _
-            (Ir.forall2_imp (fun x y h => h.2.2 M) (Made.at_ h1 (e2.trans hT)).1)
+        have ox := (Made.at_ h0 (e1.trans e2)).1
+        have oa := (Made.at_ h1 e2).1
+        have ob := (Made.here h2).1
+        have hacc : st3.accepts (.ite s x a' b') = true := accepts_of (by
+          have sc := (vc.le (e0.trans (e1.trans e2))).2
+          have sa := (va.le (e0.trans (e1.trans e2))).2
+          have sb := (vb.le (e0.trans (e1.trans e2))).2
+          simp only at sc sa sb
+          simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, ox.1, oa.1, ob.1, ox.2.1, oa.2.1, ob.2.1, sc, sa, sb])
+        have h3 := TermTable.mkNode_made hacc
+        generalize st3.mkNode (.ite s x a' b') = r3 at h3
+        obtain ⟨r, st4⟩ := r3
+        have e3 := Made.le h3
+        exact done (e0.trans (e1.trans (e2.trans e3))) ((Made.here h2).2.le e3) fun T hT => by
+          have hr := Made.at_ h3 hT
+          refine ⟨hr.1.1, by rw [hr.1.2, (hvi.le (e0.trans (e1.trans (e2.trans (e3.trans hT))))).2]; rfl,
+            fun M => ?_⟩
+          rw [hr.2 M, den_i T (e0.trans (e1.trans (e2.trans (e3.trans hT))))]
+          simp only [NodeF.map, NodeF.eval]
+          rw [(Made.at_ h0 (e1.trans (e2.trans (e3.trans hT)))).1.2.2 M,
+            (Made.at_ h1 (e2.trans (e3.trans hT))).1.2.2 M, (Made.at_ h2 (e3.trans hT)).1.2.2 M]
+    · rename_i s b xs hn
+      have hw := wants_sorts hn (Le.refl _)
+      have hbs : st.sortAt b = s := hw (b, some s) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts]) s rfl
+      have hl' : ∀ j ∈ b :: xs.toList, j < st.size := fun j hj => by
+        have := below hn (by simpa [NodeF.kids] using hj); omega
+      have h1 := kids xs.toList (fun j hj => below hn (by simp [NodeF.kids, hj])) has
+        (fun j hj => hl' j (List.mem_cons_of_mem _ hj)) hm
+      generalize substKids as i xs.toList _ m st = r1 at h1
+      obtain ⟨⟨⟨ys, _⟩, m1⟩, st1⟩ := r1
+      dsimp only
+      have e1 := Made.le h1
+      have ho := (Made.here h1).1
+      have hso := opensAt_sorts ho
+      have hacc : st1.accepts (.call s b ys.toArray) = true := by
+        refine accepts_of fun p hp => ?_
+        simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.mem_cons] at hp
+        rcases hp with rfl | hp
+        · exact ⟨e1.lt (hl' b List.mem_cons_self), fun s' hs' => by
+            simp only [Option.some.injEq] at hs'; subst hs'
+            exact wants_sorts hn e1 (b, some s) (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts]) s rfl⟩
+        · refine ⟨hso.2 p.1 (by simpa using (List.of_mem_zip hp).1), fun s' hs' => ?_⟩
+          have := (List.of_mem_zip hp).2
+          simp [hs'] at this
+      have h2 := TermTable.mkNode_made hacc
+      generalize st1.mkNode (.call s b ys.toArray) = r2 at h2
+      obtain ⟨r, st2⟩ := r2
+      have e2 := Made.le h2
+      exact done (e1.trans e2) ((Made.here h1).2.le e2) fun T hT => by
+        have hr := Made.at_ h2 hT
+        refine ⟨hr.1.1, by rw [hr.1.2, sortAt_get ((e1.trans (e2.trans hT)) _ _ hn)]; rfl, fun M => ?_⟩
+        rw [hr.2 M, den_get ((e1.trans (e2.trans hT)) _ _ hn)]
+        have hm : ys.map (T.den M) = xs.toList.map (T.den (M.at (T.dens M as))) :=
+          (Ir.forall2_map_eq _ _ (fun x y e => e.symm) (Ir.forall2_imp (fun x y h => h.2.2 M)
+            (Made.at_ h1 (e2.trans hT)).1)).symm
+        simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map, Function.comp_def]
+        rw [show (ys.map fun j => T.den M j) = _ from hm]
+        rfl
+    · rename_i n hp _ _ _ hc hn
+      have hcall : n.call? = none := by
+        cases e : n.call? with
+        | none => rfl
+        | some q => obtain ⟨s, b, xs⟩ := q; exact absurd (NodeF.call?_some e) (hc s b xs)
+      have hpar : ∀ s i, n ≠ .param s i := fun s i e => hp s i e
+      have hlt : ∀ j ∈ n.kids, j < st.size := fun j hj => by have := below hn hj; omega
+      have h1 := kids n.kids (fun j hj => below hn hj) has hlt hm
+      generalize substKids as i n.kids _ m st = r1 at h1
+      obtain ⟨⟨⟨ks, hl⟩, m1⟩, st1⟩ := r1
+      dsimp only
+      have e1 := Made.le h1
+      have hso := opensAt_sorts (Made.here h1).1
+      have hacc : st1.accepts (n.setKids ks hl) = true :=
+        accepts_setKids (wants_sorts hn e1) hl hso.2 hso.1
+      have h2 := foldNode_made hacc
+      generalize foldNode (n.setKids ks hl) st1 = r2 at h2
+      obtain ⟨r, st2⟩ := r2
+      have e2 := Made.le h2
+      exact done (e1.trans e2) ((Made.here h1).2.le e2) fun T hT => by
+        have hr := Made.at_ h2 hT
+        refine ⟨hr.1.1, by rw [hr.1.2, NodeF.sort_setKids, sortAt_get ((e1.trans (e2.trans hT)) _ _ hn)],
+          fun M => ?_⟩
+        rw [hr.2 M, den_get ((e1.trans (e2.trans hT)) _ _ hn)]
+        exact den_opens hcall hpar M _ hl (Ir.forall2_imp (fun x y h => h.2.2 M) (Made.at_ h1 (e2.trans hT)).1)
     · rename_i hn; obtain ⟨n, hn'⟩ := get?_of_lt hi; rw [hn] at hn'; cases hn'
   · exact ⟨Le.refl _, fun T hT => ⟨hm i r hmi T hT, hm.le hT⟩⟩
 
@@ -367,14 +320,9 @@ theorem leafCall_made {s : SmtSort} {t : Tm s} {as : List (Σ s, Tm s)} (ht : t.
     (has : st.AllValid as) :
     Made st (leafCall t as st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M as)) t.id := by
   unfold leafCall
-  have lit : ∀ {n : Node}, st.get? t.id = some n → (∀ M M' ks, n.op.eval M ks = n.op.eval M' ks) →
-      Made st (t, st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M as)) t.id :=
-    fun hn hc => Made.pure' fun T hT => ⟨ht.le hT, fun M => by
-      rw [den_get (hT _ _ hn), den_get (hT _ _ hn)]; exact hc _ _ _⟩
   split
-  · rename_i hn; exact lit hn fun _ _ _ => rfl
-  · rename_i hn; exact lit hn fun _ _ _ => rfl
-  · rename_i hn; exact lit hn fun _ _ _ => rfl
+  · rename_i l hn
+    exact Made.pure' fun T hT => ⟨ht.le hT, fun M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn)]; rfl⟩
   · exact B.call_made ht has
 
 theorem paramsFrom_made : (ss : List SmtSort) → (i : Nat) → ∀ {st : TermTable},
@@ -453,15 +401,13 @@ branches; any other value calls the body. -/
 def Arms.call {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
     (as : List (Σ s, Tm s)) (t : Tm (.dt e)) : B (Tm s) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.ite, _, kids⟩ =>
-    if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      match A.call as ⟨kids[1]⟩ st with
-      | (ra, st1) => match A.call as ⟨kids[2]⟩ st1 with
-        | (rb, st2) => B.ite ⟨kids[0]⟩ ra rb st2
-    else B.call body (as ++ [⟨_, t⟩]) st
-  | some ⟨.ctor _ k, _, xs⟩ =>
+  | some (.ite _ c a b) =>
+    have ha : a < t.id := TermTable.below h (by simp [NodeF.kids])
+    have hb : b < t.id := TermTable.below h (by simp [NodeF.kids])
+    match A.call as ⟨a⟩ st with
+    | (ra, st1) => match A.call as ⟨b⟩ st1 with
+      | (rb, st2) => B.ite ⟨c⟩ ra rb st2
+  | some (.ctor _ k xs) =>
     let xs := xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s)
     match A.find? k (xs.map (·.1)) with
     | some b => B.leafCall b (as ++ xs) st
@@ -469,18 +415,20 @@ def Arms.call {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Ar
   | _ => B.call body (as ++ [⟨_, t⟩]) st
 termination_by t.id
 
-/-- Whether `t` builds a constructor in some branch: where an arm can stand for the body. -/
-def knownCtor (tab : TermTable) {d : Nat} (t : Tm (.dt d)) : Bool :=
-  match h : tab.get? t.id with
-  | some ⟨.ctor _ _, _, _⟩ => true
-  | some ⟨.ite, _, kids⟩ =>
-    if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      knownCtor tab (d := d) ⟨kids[1]⟩ || knownCtor tab (d := d) ⟨kids[2]⟩
-    else false
+/-- Whether node `i` builds a constructor in some branch: where an arm can stand for the body. -/
+def ctorBelow (tab : TermTable) (i : Nat) (hi : i < tab.size) : Bool :=
+  match h : tab.node i hi with
+  | .ctor .. => true
+  | .ite _ _ a b =>
+    have ha : a < i := tab.node_below hi (by simp [h, NodeF.kids])
+    have hb : b < i := tab.node_below hi (by simp [h, NodeF.kids])
+    ctorBelow tab a (Nat.lt_trans ha hi) || ctorBelow tab b (Nat.lt_trans hb hi)
   | _ => false
-termination_by t.id
+termination_by i
+
+/-- Whether `t` builds a constructor in some branch; a handle past the table builds none. -/
+def knownCtor (tab : TermTable) {d : Nat} (t : Tm (.dt d)) : Bool :=
+  if hi : t.id < tab.size then ctorBelow tab t.id hi else false
 
 /-- `body` called at the arguments `as` and the value `t`: `Arms.call` where `t` builds a constructor, else the one call. -/
 def Arms.dispatch {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
@@ -512,7 +460,7 @@ def LastArms.callOut {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .
 /-- `fits` called at `args` likewise; a constant stays a constant. -/
 def LastArms.callFits {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} (A : LastArms ss out fits)
     (args : List (Σ s, Tm s)) (h : args.map (·.1) = ss) : B (Tm .bool) := fun st =>
-  match B.litAt? st fits.id with
+  match st.litAt? fits.id with
   | some _ => (fits, st)
   | none => let (as, t) := lastOf A.pre args (h.trans A.sorts); A.fits.dispatch as t st
 
@@ -587,19 +535,16 @@ theorem Arms.call_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat
       T.den M r.id = T.den (M.at (T.dens M (as ++ [⟨.dt e, ⟨i⟩⟩]))) body.id := B.call_made hA.1 hat
   rw [Arms.call]
   split
-  · rename_i kids hn
-    split
-    · rename_i hk
-      obtain ⟨hc, ha, hb, hd⟩ := B.ite_node ht hn hk
-      have hb' := (st.wf.fits _ _ hn).below
+  · rename_i c a b hn
+    · obtain ⟨hc, ha, hb, hd⟩ := B.ite_node ht hn
       dsimp only
-      have g1 := ih kids[1] (hb' _ (Array.getElem_mem _)) hA has ha
-      generalize A.call as ⟨kids[1]⟩ st = r1 at g1
+      have g1 := ih a (below hn (by simp [NodeF.kids])) hA has ha
+      generalize A.call as ⟨a⟩ st = r1 at g1
       obtain ⟨ra, st1⟩ := r1
       dsimp only
       have h1 := Made.le g1
-      have g2 := ih kids[2] (hb' _ (Array.getElem_mem _)) (hA.le h1) (has.le h1) (hb.le h1)
-      generalize A.call as ⟨kids[2]⟩ st1 = r2 at g2
+      have g2 := ih b (below hn (by simp [NodeF.kids])) (hA.le h1) (has.le h1) (hb.le h1)
+      generalize A.call as ⟨b⟩ st1 = r2 at g2
       obtain ⟨rb, st2⟩ := r2
       dsimp only
       have h2 := Made.le g2
@@ -610,19 +555,20 @@ theorem Arms.call_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat
       simp only [dens, List.map_append, List.map_cons, List.map_nil]
       rw [hd T (h1.trans (h2.trans (e3.trans hT))) M]
       split <;> rfl
-    · exact dflt
-  · rename_i k _ xs hn
+  · rename_i d' k xs hn
     rw [B.ctor_dt ht hn] at hn
     dsimp only
     split
     · rename_i b hf
       have hm := (hA.2 k _ b (Arms.find?_spec hf))
-      have hb : ∀ j ∈ xs, j < i := (st.wf.fits _ _ hn).below
       have hxs : st.AllValid (as ++ xs.toList.map fun x => ⟨st.sortAt x, ⟨x⟩⟩) := by
         intro x hx; rcases List.mem_append.1 hx with hx | hx
         · exact has x hx
         · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-          exact ⟨show y < st.size by have := hb y (Array.mem_toList_iff.1 hy); omega, rfl⟩
+          exact ⟨show y < st.size by
+            have h1 : y < i := below hn (by simpa [NodeF.kids] using hy)
+            have h2 : i < st.size := ht.1
+            omega, rfl⟩
       refine (B.leafCall_made hm.1 hxs).mono fun T r hT h => ⟨h.1, fun M => ?_⟩
       have hle := (Made.le (B.leafCall_made hm.1 hxs)).trans hT
       rw [h.2, (hm.le hA.1 hle).2]
@@ -632,7 +578,7 @@ theorem Arms.call_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat
           (T.dens M (xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s))).length := by
         simp [dens]
       have hti : T.den M i = .ctor e k (T.dens M (xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s))) := by
-        rw [den_get (hle _ _ hn)]; simp [dens, Op.eval]
+        rw [den_get (hle _ _ hn)]; simp [dens, NodeF.map, NodeF.eval]
       rw [dens_append, hu, hw, params_append_left, params_append_right, dens_append,
         show T.dens M [⟨SmtSort.dt e, ⟨i⟩⟩] = [T.den M i] from rfl, hti]
     · exact dflt
@@ -691,7 +637,7 @@ theorem LastArms.callFits_made {s : SmtSort} {ss : List SmtSort} {out : Tm s} {f
   unfold LastArms.callFits
   split
   · rename_i b hl
-    exact Made.pure' fun T hT => ⟨hA.2.1.le hT, fun M => by rw [B.litAt?_den hT hl, B.litAt?_den hT hl]⟩
+    exact Made.pure' fun T hT => ⟨hA.2.1.le hT, fun M => by rw [litAt?_den hT hl, litAt?_den hT hl]⟩
   · have has' : st.AllValid ((lastOf A.pre args (h.trans A.sorts)).1 ++
         [⟨_, (lastOf A.pre args (h.trans A.sorts)).2⟩]) := h1 ▸ has
     refine (A.fits.dispatch_made h2 hA.2 (fun x hx => has' x (List.mem_append_left _ hx))

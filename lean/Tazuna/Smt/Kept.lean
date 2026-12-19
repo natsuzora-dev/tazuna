@@ -64,7 +64,7 @@ theorem Codes.sorted_sorts : (ps : List Ty) → (h : ps.all Ty.termCoded = true)
 
 /-- The condition a call fits the bounds under: a constant stays a constant. -/
 def callFits (c : Tm .bool) (args : List (Σ s, Tm s)) : B (Tm .bool) := fun st =>
-  match B.litAt? st c.id with
+  match st.litAt? c.id with
   | some _ => (c, st)
   | none => B.call c args st
 
@@ -248,7 +248,7 @@ theorem callFits_made {st : TermTable} {c : Tm .bool} {args : List (Σ s, Tm s)}
   unfold callFits
   split
   · rename_i b hl
-    exact Made.pure' fun T hT => ⟨hc.le hT, fun M => by rw [B.litAt?_den hT hl, B.litAt?_den hT hl]⟩
+    exact Made.pure' fun T hT => ⟨hc.le hT, fun M => by rw [TermTable.litAt?_den hT hl, TermTable.litAt?_den hT hl]⟩
   · exact B.call_made hc ha
 
 theorem lastArms_made (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) {out : Tm s} {fits : Tm .bool}
