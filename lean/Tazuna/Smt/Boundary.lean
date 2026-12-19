@@ -26,56 +26,60 @@ theorem within_lacksType {t : Ty} (h : t.within tb = true) : (lacksType T t).wit
 
 end
 
+theorem OTotal.mk_some_bind {α β : Type} {a : α} {f : α → OptionT B β} (h : OTotal (f a)) :
+    OTotal (OptionT.mk (Pure.pure (some a) : B (Option α)) >>= f) :=
+  h
+
 section
 variable {L : Layout} (hL : SortedLayout L T)
 include hL
 
-theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
+theorem collT_total {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
     {hs : L.sort c = .dt (L.dtOf c)} (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : ∀ u ∈ item, L.Has T u ∧ u.sorted T = true) (hlen : xs.length ≤ n) : (collT L T c item xs hs).isSome = true := by
+    (hi : ∀ u ∈ item, L.Has T u ∧ u.sorted T = true) (hlen : xs.length ≤ n) : OTotal (collT L T c item xs hs) := by
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
-  have hy : (defaultItems L T item).toOption = some ds := by simp [defaultItems, need_ok.2 hds, Except.toOption]
-  simp [collT, Layout.coll?_of hc hdt, hy, hlen]
+  unfold collT
+  rw [Layout.coll?_of hc hdt]
+  refine OTotal.mk_some_bind (OTotal.bind (fun st => ?_) fun _ => ?_)
+  · obtain ⟨x, hx⟩ := defaultItems_ok hL hi st
+    change (((defaultItems L T item).run st).1.toOption).isSome = true
+    rw [hx]; rfl
+  · simp only [hlen, ↓reduceIte]; otot
 
-theorem tablesOf_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
-    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → (initState.tablesOf L ms).isSome = true
-  | [], _ => rfl
+theorem tablesOf_total {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
+    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → OTotal (initState.tablesOf L ms)
+  | [], _ => OTotal.pure _
   | m :: ms, h => by
     obtain ⟨hh, hs⟩ := h m (by simp)
     obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have hst : m.key.sorted T = true ∧ m.state.sorted T = true := by
       simpa [MachineV.table] using hs
-    obtain ⟨t, htt⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) (hs := rfl) hd ht
-      (by simp [hk, hw, hst]) (by simp))
-    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome ms fun m' hm' => h m' (by simp [hm']))
-    simp only [initState.tablesOf, MachineV.table] at htt ⊢
-    simp only [htt, hu, Option.bind_some]; rfl
+    simp only [initState.tablesOf]
+    exact OTotal.bind (collT_total hL (xs := []) (hs := rfl) hd ht (by simp [hk, hw, hst]) (by simp)) fun _ =>
+      OTotal.bind (tablesOf_total ms fun m' hm' => h m' (by simp [hm'])) fun _ => OTotal.pure _
 
 end
 
 theorem initState_ofService (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services)
     (he : (embedV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
-    (initState (Layout.ofService lf bnd) lf).isSome = true := by
+    OTotal (initState (Layout.ofService lf bnd) lf) := by
   have hk := c.checked v hv
   have hs := stepTys_has (bnd := bnd) c.program.defs hk lf
   have hL := sorted_ofService (bnd := bnd) lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
   obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs (pendingTable T) (by simp [stepTys]))
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf1
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) (hs := rfl) hd ht1
-    (fun u hu => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
-      rcases hu with rfl | rfl
-      · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
-      · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩) (by simp))
-  obtain ⟨tb, htb⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome (lf.sortedLayout_pull hL) v.machines fun m hm =>
-    ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)
-  simp only [initState, pendingTable] at hq ⊢
-  simp [hr, hq, htb]
+  unfold initState
+  refine OTotal.bind (OTotal.mk_some (embedT_isSome.trans he)) fun _ => OTotal.bind (OTotal.lift _) fun _ =>
+    OTotal.bind (collT_total hL (xs := []) (hs := rfl) hd ht1 (fun u hu => ?_) (by simp)) fun _ =>
+    OTotal.bind (tablesOf_total (lf.sortedLayout_pull hL) v.machines fun m hm =>
+      ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩) fun _ => by otot
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+  rcases hu with rfl | rfl
+  · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
+  · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩
 
 theorem valueTys_keysKeyable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
     (inp : SymInput L v lf n) : ∀ t ∈ inp.valueTys, t.keysKeyable T = true := by
@@ -250,26 +254,23 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
   rcases ht with (((((rfl | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | rfl
   · exact ⟨avail_of_got hg.caller, hK _ (ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes]))⟩
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.command i (.var 0) (.var 1)) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.command i 0 1) (by simp [SymInput.valueTys, SymInput.slots])
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.query i (.var 0) (.var 1)) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.query i 0 1) (by simp [SymInput.valueTys, SymInput.slots])
   · obtain ⟨k, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.response k 0 (.var 0) (.var 1)) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.response k 0 0 1) (by simp [SymInput.valueTys, SymInput.slots])
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.event i (.var 0)) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.event i 0) (by simp [SymInput.valueTys, SymInput.slots])
   · obtain ⟨j, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.timer j (.var 0)) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.timer j 0) (by simp [SymInput.valueTys, SymInput.slots])
   · obtain ⟨-, -, -, ⟨-, hep⟩, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
     exact ⟨avail_of_got hg.event, hep⟩
 
 /-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
 theorem inputs_ofService :
-    ∀ r ∈ errorsOf (both (InputsCoded.check (Layout.ofService lf bnd) lf)
-      (Defined.of (need (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))),
-      r.Reportable T.layoutSize := by
-  intro r hr
-  rw [errorsOf_both, List.mem_append] at hr
-  rcases hr with hr | hr
+    AllReported T.layoutSize (bothAll (pure (InputsCoded.check (Layout.ofService lf bnd) lf))
+      (singleB (needO (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))) := by
+  refine allReported_bothAll (allReported_pure fun r hr => ?_) (allReported_singleB (p := fun _ => True) ?_)
   · unfold InputsCoded.check at hr
     split at hr
     · cases hr
@@ -277,13 +278,10 @@ theorem inputs_ofService :
       obtain ⟨t, ⟨ht, hn⟩, rfl⟩ := hr
       obtain ⟨ha, hk⟩ := kindTys_avail hv lf ht
       exact reportable_one (lacksType_reported ha hk (by simpa using hn))
-  · refine errorsOf_defined (sound_need (fun h0 => ?_) ?_) r hr
-    · unfold initGap; split
-      · rename_i he; have := initState_ofService c lf hv he; simp [h0] at this
-      · rfl
-    · unfold initGap; split
-      · rfl
-      · exact Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data
+  · unfold initGap
+    split
+    · rename_i he; exact soundM_needO (initState_ofService c lf hv he)
+    · exact soundM_needO_of ⟨rfl, Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data⟩ fun _ _ _ => trivial
 
 end
 

@@ -222,13 +222,15 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts
     (here : InputStep) : (q : Question L v lf senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown (T := T) q.target))
   | ⟨inp, none, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
-    match (SymState.vars (L := L) (v := v) 0).decode M L lf, inp.decode M L hc with
+    let (S, st) := SymState.vars (L := L) (v := v) 0 Interning.empty
+    match S.decode st.tab M L lf, inp.decode M L hc with
     | some _, some _ => .ok (.model ())
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {here.text} does not decode"
   | ⟨inp, some g, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (L := L) (v := v) 0).decode M L lf, inp.decode M L hc with
+    let (S, st) := SymState.vars (L := L) (v := v) 0 Interning.empty
+    match hS : S.decode st.tab M L lf, inp.decode M L hc with
     | some s, some x => match hr : ctiRejected v g s x with
       | some why => .ok (rejectedModel why)
       | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
@@ -239,7 +241,8 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutF
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
   questionAnswerOf fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (L := L) (v := v) 0).decode M L lf, inp.decode M L hc,
+    let (S, st) := SymState.vars (L := L) (v := v) 0 Interning.empty
+    match hS : S.decode st.tab M L lf, inp.decode M L hc,
         decodeV (T := T) L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_isStructureFree tr
@@ -267,10 +270,10 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
     let step := (inp.step? (responseStep sv.lf.shapes)).get (step?_of_proveInputs hinp)
-    let a := stepAsk sv.L c.P sv.v sv.senv sv.coded inp
+    let a := stepAsk sv.L c.P sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp
     { inp, mem := hinp, index := k, step, place := inp.place (responseStep sv.lf.shapes), kind := inp.unsplitKind,
       kind_eq := rfl,
-      ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L c.P sv.v sv.senv inp a, (questionsOf_eq _ _ _ _ sv.coded inp).symm⟩ }
+      ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L c.P sv.v sv.senv inp a, rfl⟩ }
 
 theorem map_mapFinIdx_fst {α β : Type} (l : List α) (f : (i : Nat) → α → i < l.length → β) :
     (l.mapFinIdx fun i x h => (x, f i x h)).map Prod.fst = l := by
@@ -285,32 +288,37 @@ theorem kindsOf_inputs (sv : CheckedService c) :
 /-- One deadline's questions at each input kind whose step encodes. -/
 def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v))
-    (deadline : DeadlineV T Nat sv.v.data sv.v.event) (dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline) :
-    DeadlineKinds sv :=
+    (deadline : DeadlineV T Nat sv.v.data sv.v.event) (dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline)
+    (hdc : dc.Ok sv.senv.tab) : DeadlineKinds sv :=
   { deadline,
     asks := kas.map fun ka =>
       { inp := ka.inp, index := ka.index, step := ka.step, place := ka.place, kind := ka.kind, kind_eq := ka.kind_eq,
-        qs := let ⟨a, ha⟩ := ka.ask
-          ⟨_, dc, a, ha, rfl⟩ },
+        qs := ⟨_, dc, hdc, (deadlineQuestions_ask sv.L (c.checked sv.v sv.mem) sv.coded sv.senv deadline dc hdc ka.inp
+          ka.ask.1 ka.ask.2).symm⟩ },
     inputs := by rw [List.map_map]; exact hk }
 
 /-- Each deadline's questions, in the deadlines' order, from the deadline's kept codes. -/
 def deadlinesOf (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) :
     {rks : List (DeadlineKinds sv) // rks.map (·.deadline) = sv.v.deadlines} :=
-  ⟨sv.senv.code.deadlines.toSigma.map fun ⟨deadline, dc⟩ =>
-    deadlineKinds c sv kas hk deadline dc, by
+  ⟨sv.senv.code.deadlines.toSigma.attach.map fun ⟨⟨deadline, dc⟩, h⟩ =>
+    deadlineKinds c sv kas hk deadline dc (sv.senv.ok.code.2.2.2.2.2.2.2 _ h), by
     rw [List.map_map]
-    exact (List.map_congr_left fun ⟨_, _⟩ _ => rfl).trans (PerItem.toSigma_fst _)⟩
+    refine (List.map_congr_left (g := fun x => x.1.1) fun ⟨⟨_, _⟩, _⟩ _ => rfl).trans ?_
+    rw [show (fun x : {x // x ∈ sv.senv.code.deadlines.toSigma} => x.1.1) = Sigma.fst ∘ Subtype.val from rfl,
+      ← List.map_map, List.attach_map_subtype_val]
+    exact PerItem.toSigma_fst _⟩
 
 /-- One step's dead questions about each of the behavior targets `gs`, in their order. -/
 structure KindShows (sv : CheckedService c) (gs : List BehaviorTarget) where
   ka : KindAsked sv
-  shows : {xs : Array (Option TypedScript) // xs = (gs.map fun g => showsAsk sv.L g c.P ka.inp ka.ask.1).toArray}
+  shows : {xs : Array (Option TypedScript) // xs = (showsAsks sv.L c.P gs ka.inp ka.ask.1).toArray}
 
-theorem getElem_toArray_map {α β : Type} {l : List α} {f : α → β} {xs : Array β} (hx : xs = (l.map f).toArray)
-    (j : Fin l.length) : xs[j.1]'(by subst hx; simp) = f l[j] := by
-  subst hx; simp
+theorem KindShows.get {sv : CheckedService c} {gs : List BehaviorTarget} (r : KindShows c sv gs) {j : Nat}
+    (hj : j < r.shows.1.size) : (showsAsks sv.L c.P gs r.ka.inp r.ka.ask.1)[j]? = some (r.shows.1[j]'hj) := by
+  rcases r with ⟨ka, ⟨xs, e⟩⟩
+  subst e
+  simp
 
 /-- Each behavior target with its dead questions, but a query's target's, which only a query's response shows. Each
 step's questions about all the targets are made together (`showsAsks`). -/
@@ -319,13 +327,14 @@ def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) :
     List (BehaviorAsked sv) :=
   let rows : List (KindShows c sv behaviors) := kas.map fun ka =>
-    ⟨ka, (showsAsks sv.L c.P behaviors ka.inp ka.ask.1).toArray, by rw [showsAsks_eq]⟩
+    ⟨ka, (showsAsks sv.L c.P behaviors ka.inp ka.ask.1).toArray, rfl⟩
   (List.finRange behaviors.length).map fun j =>
     let g := behaviors[j]
     if hq : g.byQuery = false then
       if o.keeps (.behavior g) then
-        .asked ⟨g, hq, rows.map fun r =>
-            ⟨r.ka.inp, r.ka.ask, r.shows.1[j.1]'(by rw [r.shows.2]; simp), (getElem_toArray_map r.shows.2 j).symm⟩,
+        .asked ⟨behaviors, j.1, j.2, hq, rows.map fun r =>
+            ⟨r.ka.inp, r.ka.ask, r.shows.1[j.1]'(by rw [r.shows.2]; simp [showsAsks_length]),
+              KindShows.get c r (j := j.1) (by rw [r.shows.2]; simp [showsAsks_length])⟩,
           by simp only [List.map_map, Function.comp_def, rows]; exact hk⟩
       else .unasked g
     else .unasked g
@@ -364,16 +373,16 @@ inductive KindHolds where
 inputs of the kind (`Answered.Takes`). -/
 def Answered.KindBacked (r : Answered T) (K : InputKind) : KindQuestion r.sv.v → KindHolds → Prop
   | .fault g, .proved => inputsFit r.sv.L r.sv.lf = true ∧
-    (∀ i ∈ r.Kinds, BoundObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧
-    ∀ inp, r.Takes K inp → FaultObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g False inp
+    (∀ i ∈ r.Kinds, BoundObligation r.sv.L r.c.P r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded False i) ∧
+    ∀ inp, r.Takes K inp → FaultObligation r.sv.L r.c.P r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded g False inp
   | .fault g, .withinBounds =>
-    ∀ F, F → ∀ inp, r.Takes K inp → FaultObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g F inp
+    ∀ F, F → ∀ inp, r.Takes K inp → FaultObligation r.sv.L r.c.P r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded g F inp
   | .deadline j, .proved => inputsFit r.sv.L r.sv.lf = true ∧
-    (∀ i ∈ r.Kinds, BoundObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧
-    ∀ inp, r.Takes K inp → DeadlineObligation r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp ∧
-      DeadlineBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp
+    (∀ i ∈ r.Kinds, BoundObligation r.sv.L r.c.P r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded False i) ∧
+    ∀ inp, r.Takes K inp → DeadlineObligation r.sv.L r.c.P (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp ∧
+      DeadlineBoundUnsat r.sv.L r.c.P (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp
   | .deadline j, .withinBounds =>
-    ∀ inp, r.Takes K inp → DeadlineObligation r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp
+    ∀ inp, r.Takes K inp → DeadlineObligation r.sv.L r.c.P (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp
   | _, _ => False
 
 section
@@ -460,10 +469,10 @@ theorem Answered.deadlineProof_within {K : InputKind} {j : Fin r.sv.v.deadlines.
         step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
           ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.notEnabled .unmatched), [], []⟩) →
       (StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
-        ∀ inp, r.Takes K inp → BoundObligation r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False inp) →
+        ∀ inp, r.Takes K inp → BoundObligation r.sv.L r.c.P r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded False inp) →
       ((∀ tr, (embedV (T := T) r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_isStructureFree tr)).isSome →
         DeadlineFits r.sv.L r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x tr) ∨
-        ∀ inp, r.Takes K inp → DeadlineBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp) →
+        ∀ inp, r.Takes K inp → DeadlineBoundUnsat r.sv.L r.c.P (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp) →
       r.sv.v.deadlines[j].Keeps (instFitsAt r.sv.L.count r.sv.v.machines)
         (fun tr => (embedV (T := T) r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_isStructureFree tr)).isSome)
         (run r.sv.v (Step.State.init r.sv.v) is).1 x := by
@@ -476,8 +485,6 @@ theorem Answered.deadlineProof_within {K : InputKind} {j : Fin r.sv.v.deadlines.
   exact state_keeps chk r.sv.senv (fun inp hm hof => hq inp (Answered.takes_of hk hm hof)) hinv hsupp hheld hkeys hW
     hxb hx (hfit.imp_right fun h inp hm hof => h inp (Answered.takes_of hk hm hof))
     (hrf.imp_right fun h inp hm hof => h inp (Answered.takes_of hk hm hof))
-
-
 
 end
 
@@ -971,21 +978,6 @@ theorem fault_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTa
   obtain ⟨e, he⟩ := this
   exact opens_ne_nil_of hK he
 
-theorem deadline_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin r.sv.v.deadlines.length}
-    (hk : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true)
-    (h : (firstModel (r.deadlineTargets K j)).isSome ∨ (firstUndecided (r.deadlineTargets K j)).isSome) :
-    r.opens (.deadline j) ≠ [] := by
-  have : ∃ e, kindEnd r ⟨K, hK⟩ (.deadline j) = some (.opened e) := by
-    unfold kindEnd
-    simp only [hk, dite_true]
-    split
-    · exact ⟨_, rfl⟩
-    · split
-      · exact ⟨_, rfl⟩
-      · simp_all
-  obtain ⟨e, he⟩ := this
-  exact opens_ne_nil_of hK he
-
 theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st = .undecided)
     (h : st ∈ meetingStatuses g (r.read.statuses.map (·.2))) (hw : r.o.keeps (.fault g) = true) :
     r.opens (.fault g) ≠ [] := by
@@ -1004,6 +996,21 @@ theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st =
   | model x => exact .inl (by obtain ⟨y, hy⟩ := firstModel_some hmem; simp [hy])
   | undecided u => exact .inr (firstUndecided_of hmem)
   | unsat => rcases hst with rfl | rfl <;> simp [QuestionAnswer.status] at hau
+
+theorem deadline_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin r.sv.v.deadlines.length}
+    (hk : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true)
+    (h : (firstModel (r.deadlineTargets K j)).isSome ∨ (firstUndecided (r.deadlineTargets K j)).isSome) :
+    r.opens (.deadline j) ≠ [] := by
+  have : ∃ e, kindEnd r ⟨K, hK⟩ (.deadline j) = some (.opened e) := by
+    unfold kindEnd
+    simp only [hk, dite_true]
+    split
+    · exact ⟨_, rfl⟩
+    · split
+      · exact ⟨_, rfl⟩
+      · simp_all
+  obtain ⟨e, he⟩ := this
+  exact opens_ne_nil_of hK he
 
 theorem deadlineRead_mem {j : Fin r.sv.v.deadlines.length} {rr : DeadlineRead r.sv r.o (r.read.deadline j).1.deadline}
     (hrr : rr ∈ (r.read.deadline j).1.asks) : rr.inp ∈ proveInputs r.sv.v r.sv.lf r.sv.senv.nT (stateWidth r.sv.v) := by
@@ -1114,11 +1121,11 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
       | .undecided u, _ => .undecided ⟨[u.whole .prove], by simp⟩
       | .unsat, hmem =>
         if hb : sr.boundsUnsat = true ∧ r.fits = true then
-          .unreachable rfl r fun t =>
-            ⟨sh.byQuery, r.sv.fits_eq ▸ hb.2, sh.showsObligation (t.2.2 _ hmem) rfl (sr.boundObligations t hb.1 False)⟩
+          .unreachable rfl r fun t => ⟨sh.gs, sh.j, sh.hj, rfl, sh.byQuery, r.sv.fits_eq ▸ hb.2,
+            sh.showsObligation (t.2.2 _ hmem) rfl (sr.boundObligations t hb.1 False)⟩
         else
-          .unreachableWithinBounds rfl r (fun t =>
-            ⟨sh.byQuery, fun _ hF => sh.showsObligation (t.2.2 _ hmem) rfl (fun _ _ => .inr hF)⟩) r.gap
+          .unreachableWithinBounds rfl r (fun t => ⟨sh.gs, sh.j, sh.hj, rfl, sh.byQuery,
+            fun _ hF => sh.showsObligation (t.2.2 _ hmem) rfl (fun _ _ => .inr hF)⟩) r.gap
   sr.behaviors.attach.map fun ⟨d, hd⟩ =>
     { toAimed := ⟨.behavior d.ask.target, ()⟩,
       flow := if o.keeps (.behavior d.ask.target) then

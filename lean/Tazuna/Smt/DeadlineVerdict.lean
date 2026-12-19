@@ -31,16 +31,16 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
   {deadline : DeadlineV T Nat v.data v.event} {coded : StateCoded L lf}
 
-def DeadlineStatus.Reads (L : Layout) (P : List (AnySite T)) (senv : ServiceEnv L P v lf)
+def DeadlineStatus.Reads (L : Layout) (P : List (AnySite T)) [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf)
     (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf senv.nT) (r : DeadlineStatus) : Prop :=
-  (r.target = .unsat → DeadlineObligation L P senv coded deadline inp) ∧
-    (r.bound = .unsat → DeadlineBoundUnsat L P senv coded deadline inp)
+  (r.target = .unsat → DeadlineObligation L P chk senv coded deadline inp) ∧
+    (r.bound = .unsat → DeadlineBoundUnsat L P chk senv coded deadline inp)
 
-def DeadlineStatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v}
+def DeadlineStatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (deadline : DeadlineV T Nat v.data v.event)
     (rs : List (SymInput L v lf senv.nT × DeadlineStatus)) : Prop :=
-  rs.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded deadline p.1
+  rs.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P chk senv coded deadline p.1
 
 theorem deadlineVerdict_open {rs : List DeadlineStatus} {fits : Bool} {ks : List KindStatus}
     (h : deadlineVerdict rs fits ks = .proved ∨ deadlineVerdict rs fits ks = .withinBounds) :
@@ -60,22 +60,22 @@ theorem deadlineVerdict_open {rs : List DeadlineStatus} {fits : Bool} {ks : List
   have h3 := hskip r hr
   cases ht : r.target <;> simp_all
 
-theorem deadlineVerdict_obligations {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool}
-    {ks : List KindStatus} (hr : DeadlineStatusesRead L P v senv coded deadline rs)
+theorem deadlineVerdict_obligations [Runnable v] {chk : Checked P v} {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool}
+    {ks : List KindStatus} (hr : DeadlineStatusesRead L P v chk senv coded deadline rs)
     (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds) :
-    ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), DeadlineObligation L P senv coded deadline inp := by
+    ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), DeadlineObligation L P chk senv coded deadline inp := by
   have hall := deadlineVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
   obtain ⟨⟨inp', r⟩, hp, rfl⟩ := List.mem_map.1 hinp
   exact (hr.2 _ hp).1 (hall r (List.mem_map_of_mem hp))
 
-theorem deadlineVerdict_proved_obligations {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool}
-    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
-    (hr : DeadlineStatusesRead L P v senv coded deadline rs) (h : deadlineVerdict (rs.map (·.2)) fits (ks.map
+theorem deadlineVerdict_proved_obligations [Runnable v] {chk : Checked P v} {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool}
+    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v chk senv coded ks)
+    (hr : DeadlineStatusesRead L P v chk senv coded deadline rs) (h : deadlineVerdict (rs.map (·.2)) fits (ks.map
     (·.2)) = .proved) :
-    fits = true ∧ (∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp) ∧
-      ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), DeadlineBoundUnsat L P senv coded deadline inp := by
+    fits = true ∧ (∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp) ∧
+      ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), DeadlineBoundUnsat L P chk senv coded deadline inp := by
   have hb : fits = true ∧ (ks.map (·.2)).all (·.bound == .unsat) = true ∧
       (rs.map (·.2)).all (·.bound == .unsat) = true := by
     unfold deadlineVerdict at h
@@ -102,8 +102,8 @@ theorem deadlineVerdict_proved_obligations {rs : List (SymInput L v lf senv.nT �
 
 theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event}
     {rs : List (SymInput L v lf senv.nT × DeadlineStatus)}
-    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
-    (hr : DeadlineStatusesRead L P v senv coded deadline rs)
+    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v chk senv coded ks)
+    (hr : DeadlineStatusesRead L P v chk senv coded deadline rs)
     (h0 : initFits L lf = true) (h : deadlineVerdict (rs.map (·.2)) (inputsFit L lf) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
@@ -113,11 +113,11 @@ theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivari
 
 theorem deadlineVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event}
     {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool} {ks : List KindStatus}
-    (hr : DeadlineStatusesRead L P v senv coded deadline rs)
+    (hr : DeadlineStatusesRead L P v chk senv coded deadline rs)
     (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs)
-    (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerStructureFree deadline) (Step.State.init v) xs) :
+    (hscope : Step.EachStep (DeadlineScope L P chk senv coded chk.callerStructureFree deadline) (Step.State.init v) xs) :
     ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) :=
   deadline_scoped chk he senv (deadlineVerdict_obligations hr h) hinit xs hvalid hscope
 

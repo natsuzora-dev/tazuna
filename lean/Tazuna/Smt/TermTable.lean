@@ -607,29 +607,27 @@ end TermTable
 
 /-- An explicit memo of `f` over ids: each value it holds is `f`'s at its id. -/
 structure IdMemo {α : Type} (f : Nat → α) where
-  vals : Array (Option α)
-  ok : ∀ i a, vals[i]? = some (some a) → a = f i
+  vals : Std.HashMap Nat α
+  ok : ∀ i a, vals[i]? = some a → a = f i
 
 namespace IdMemo
 
 variable {α : Type} {f : Nat → α}
 
-/-- Room for ids below `n`. -/
-def empty (n : Nat) : IdMemo f :=
-  ⟨Array.replicate n none, by intro i a h; rw [Array.getElem?_replicate] at h; split at h <;> simp at h⟩
+def empty : IdMemo f := ⟨{}, by intro i a h; simp at h⟩
 
 def find? (m : IdMemo f) (i : Nat) : Option {a // a = f i} :=
   match h : m.vals[i]? with
-  | some (some a) => some ⟨a, m.ok i a h⟩
-  | _ => none
+  | some a => some ⟨a, m.ok i a h⟩
+  | none => none
 
-/-- `m` with `a` at `i`, when `i` is below its room. -/
+/-- `m` with `a` at `i`. -/
 def set (m : IdMemo f) (i : Nat) (a : α) (h : a = f i) : IdMemo f :=
-  ⟨m.vals.setIfInBounds i (some a), by
+  ⟨m.vals.insert i a, by
     intro j b hj
-    rw [Array.getElem?_setIfInBounds] at hj
+    rw [Std.HashMap.getElem?_insert] at hj
     split at hj
-    · rename_i e; subst e; split at hj <;> simp_all
+    · rename_i e; cases hj; exact h.trans (congrArg f (eq_of_beq e))
     · exact m.ok j b hj⟩
 
 end IdMemo

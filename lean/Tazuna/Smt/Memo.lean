@@ -40,13 +40,6 @@ theorem errorsOf_both {ε α β : Type} (x : Except (List ε) α) (y : Except (L
 theorem errorsOf_map {ε α β : Type} (f : α → β) (x : Except (List ε) α) : errorsOf (f <$> x) = errorsOf x := by
   cases x <;> rfl
 
-theorem errorsOf_bind {ε α β : Type} {x : Except (List ε) α} {f : α → Except (List ε) β} :
-    ∀ r ∈ errorsOf (x >>= f), r ∈ errorsOf x ∨ ∃ a, r ∈ errorsOf (f a) := by
-  intro r hr
-  cases x with
-  | error es => exact .inl hr
-  | ok a => exact .inr ⟨a, hr⟩
-
 /-- A value of `β x` for each element `x` of a list, in its order. -/
 inductive PerItem {α : Type} (β : α → Type) : List α → Type where
   | nil : PerItem β []
@@ -60,16 +53,6 @@ def ofMemAll {ε : Type} : {xs : List α} → ((x : α) → x ∈ xs → Except 
   | [], _ => .ok .nil
   | _ :: _, f => (fun p => .cons p.1 p.2) <$>
     both (f _ List.mem_cons_self) (ofMemAll fun y hy => f y (List.mem_cons_of_mem _ hy))
-
-theorem errorsOf_ofMemAll {ε : Type} : {xs : List α} → (f : (x : α) → x ∈ xs → Except (List ε) (β x)) →
-    ∀ r ∈ errorsOf (ofMemAll f), ∃ x h, r ∈ errorsOf (f x h)
-  | [], _, r, hr => nomatch hr
-  | _ :: _, f, r, hr => by
-    rw [ofMemAll, errorsOf_map, errorsOf_both, List.mem_append] at hr
-    rcases hr with hr | hr
-    · exact ⟨_, _, hr⟩
-    · obtain ⟨x, h, hr⟩ := errorsOf_ofMemAll _ r hr
-      exact ⟨x, _, hr⟩
 
 def get : {xs : List α} → PerItem β xs → (i : Fin xs.length) → β (xs.get i)
   | _ :: _, .cons b _, ⟨0, _⟩ => b
@@ -87,6 +70,22 @@ def toSigma : {xs : List α} → PerItem β xs → List ((x : α) × β x)
 theorem toSigma_fst : {xs : List α} → (p : PerItem β xs) → p.toSigma.map (·.1) = xs
   | _, .nil => rfl
   | _, .cons _ bs => congrArg _ (toSigma_fst bs)
+
+theorem get_mem : {xs : List α} → (p : PerItem β xs) → (i : Fin xs.length) → ⟨xs.get i, p.get i⟩ ∈ p.toSigma
+  | _ :: _, .cons _ _, ⟨0, _⟩ => List.mem_cons_self
+  | _ :: _, .cons _ bs, ⟨i + 1, h⟩ => List.mem_cons_of_mem _ (get_mem bs ⟨i, Nat.lt_of_succ_lt_succ h⟩)
+
+theorem find_mem [DecidableEq α] : {xs : List α} → (p : PerItem β xs) → (x : α) → (h : x ∈ xs) →
+    ⟨x, p.find x h⟩ ∈ p.toSigma
+  | [], .nil, _, h => absurd h List.not_mem_nil
+  | y :: _, .cons b bs, x, h => by
+    simp only [find, toSigma]
+    by_cases hx : x = y
+    · subst hx
+      simp only [↓reduceDIte]
+      exact List.mem_cons_self
+    · simp only [hx, ↓reduceDIte]
+      exact List.mem_cons_of_mem _ (find_mem bs x _)
 
 end PerItem
 

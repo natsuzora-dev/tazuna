@@ -296,22 +296,11 @@ def varNum? {s : SmtSort} : Term s → Option Nat
   | .var n => some n
   | _ => none
 
-theorem varNum?_denote (M : SolverModel) {s : SmtSort} {t : Term s} {n : Nat} (h : t.varNum? = some n) :
-    t.denote M = M.vars n := by
-  cases t <;> simp_all [varNum?, Term.denote]
-
 def cast {s s' : SmtSort} (h : s = s') (t : Term s) : Term s' := h ▸ t
 
 def scale (t : Term .int) (k : Int) : Term .int := match t with
   | .int n => .int (n * k)
   | t => .mul t (.int k)
-
-@[simp] theorem denote_cast (M : SolverModel) {s s' : SmtSort} (h : s = s') (t : Term s) : (t.cast h).denote M = t.denote M := by
-  subst h; rfl
-
-@[simp] theorem denote_scale (M : SolverModel) (t : Term .int) (k : Int) :
-    (t.scale k).denote M = .int ((t.denote M).toInt * k) := by
-  unfold scale; split <;> simp [Term.denote, Val.toInt]
 
 
 mutual
@@ -359,16 +348,10 @@ def share {s : SmtSort} : Term s → Term s
   | .param i => .param i
   | t => .shared t.hash0 t
 
-@[simp] theorem denote_share (M : SolverModel) {s : SmtSort} (t : Term s) : t.share.denote M = t.denote M := by
-  cases t <;> simp only [share, Term.denote]
-
 /-- The term without its outermost sharing: a function's body is its definition's text, not a `let` of it. -/
 def unshared {s : SmtSort} : Term s → Term s
   | .shared _ t => t
   | t => t
-
-@[simp] theorem denote_unshared (M : SolverModel) {s : SmtSort} (t : Term s) : t.unshared.denote M = t.denote M := by
-  cases t <;> simp only [unshared, Term.denote]
 
 
 mutual

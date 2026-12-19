@@ -84,9 +84,9 @@ theorem instEntries_instOf {d e : Ty} (m : MachineV T d e) (l : List (m.key.den0
   simp only [instEntries, List.map_map]
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)
 
-theorem embedMachines_of_rel {M : SolverModel} {v : ServiceV T} :
-    {ms : List (MachineV T v.data v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    (∀ m ∈ ms, m.table.embeddable T = true) → MachinesRel M L ms xs sms → (embedMachines L sms).isSome
+theorem embedMachines_of_rel {X : TermTable} {M : SolverModel} {v : ServiceV T} :
+    {ms : List (MachineV T v.data v.event)} → (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
+    (∀ m ∈ ms, m.table.embeddable T = true) → MachinesRel X M L ms xs sms → (embedMachines L sms).isSome
   | [], .nil, .nil, _, _ => rfl
   | m :: _, .cons _ xs, .cons _ sms, he, h => by
     simp only [MachinesRel] at h
@@ -134,10 +134,10 @@ theorem _root_.Tazuna.Ir.Checked.embeddable {lf : LayoutFacts v} {P : List (AnyS
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1), fun m hm => (hms m hm).1⟩
 
-theorem within_of_rel {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {s : State v} {wr wp : Val}
-    {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
+theorem within_of_rel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {s : State v} {wr wp : Val}
+    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
     (hr : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) wr) (hp : PendingRel L lf wp s.pending)
-    (hm : MachinesRel M L v.machines xs s.machines) (hb : L.written.state s = true) : Within L lf s := by
+    (hm : MachinesRel X M L v.machines xs s.machines) (hb : L.written.state s = true) : Within L lf s := by
   obtain ⟨tbl, htbl, hperm⟩ := hp
   obtain ⟨l', hl', heq⟩ := perm_map_inv hperm.symm (l := tbl.1) rfl
   refine ⟨⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩, hb⟩
@@ -150,8 +150,8 @@ theorem within_of_rel {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v l
   cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
     cases embedPending L ⟨l', keysUnique_perm hl'.symm tbl.2⟩ <;> cases embedMachines L s.machines <;> simp
 
-theorem within_finished {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {fo : FinishOut L v lf} {s0 : State v}
-    {a : Step.Acc v} {r : Stepped v} (h : Finished M L lf fo s0 a r) (h0 : Within L lf s0) :
+theorem within_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {fo : FinishOut L v lf} {s0 : State v}
+    {a : Step.Acc v} {r : Stepped v} (h : Finished X M L lf fo s0 a r) (h0 : Within L lf s0) :
     Within L lf r.state := by
   obtain ⟨-, h⟩ := h
   split at h
@@ -162,8 +162,8 @@ theorem within_finished {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v
       rw [he'.result]
       exact within_of_rel he he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
-theorem within_stepRel {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {k : StepKind} {out : StepOut L v lf k} {s : State v}
-    {x : Input v} {r : Stepped v} (h : out.Rel M L lf s x r) (hs : Within L lf s) : Within L lf r.state := by
+theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {k : StepKind} {out : StepOut L v lf k} {s : State v}
+    {x : Input v} {r : Stepped v} (h : out.Rel X M L lf s x r) (hs : Within L lf s) : Within L lf r.state := by
   have hf : ∀ k, Within L lf ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
   cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h
   · split at h
@@ -423,19 +423,17 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L lf = true
 
 theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
     (hin : inputsFit L lf = true)
-    (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp)
+    (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L lf s) (x : Input v) (hxb : L.written.input x = true) :
     Within L lf (step v s x).state := by
   rcases inputs_fit chk hin hW x hxb with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
     rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
-    · have hun := hb inp hmem
-      have ha : stepAsk L P v senv coded inp = _ := rfl
-      obtain ⟨hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
-        r.case r.bounded r.inBounds (r.ask ha (hun.resolve_right id))
-      have E := (step_encode chk senv (decode_state r.state) r.inv r.input rfl).2 hcodes hsites r.case
-      have hW' := within_stepRel chk.embeddable (E.2.1 hcond) (within_front hW x)
+    · have ha : stepAsk L P v senv chk coded inp = _ := rfl
+      obtain ⟨-, -, -, hrel⟩ := stepAsk_step chk senv ha r.state r.inv r.supp r.keys r.held r.input r.case r.bounded
+        r.inBounds (.inl (r.ask ha ((hb inp hmem).resolve_right id)))
+      have hW' := within_stepRel chk.embeddable hrel (within_front hW x)
       rcases (Step.step_front s x).2.2.2 with he | ⟨-, he⟩
       · rw [← he]; exact hW'
       · rw [he]; exact hW
@@ -444,7 +442,7 @@ theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf
 
 theorem run_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     (hin : inputsFit L lf = true)
-    (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp)
+    (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L lf (run v (Step.State.init v) is).1 := by
@@ -465,11 +463,11 @@ theorem run_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
 theorem proved_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
-    (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), FaultObligation L P v senv coded g False inp)
+    (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), FaultObligation L P v chk senv coded g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
-  have hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v senv coded False inp :=
+  have hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp :=
     fun inp hm => (hq inp hm).2
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu

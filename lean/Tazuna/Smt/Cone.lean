@@ -45,15 +45,6 @@ end
 section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout}
 
-theorem decodeResponse_some {t : Ty} {to : Term .int} {value : Term (L.sort _)} {x : Input v} (h : decodeResponse M L t to value = some x) :
-    ∃ m y, x = .response m ⟨t, y⟩ := by
-  unfold decodeResponse at h
-  split at h
-  · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨m, -, y, -, rfl⟩ := h
-    exact ⟨m, _, rfl⟩
-  · cases h
-
 theorem responseEvs_some {P : List (AnySite T)} {i : Nat} {t : Ty} {ns : List Nat}
     (h : responseEvs P v i t = some ns) :
     v.quiet i = true ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ t.mentions T i = false ∧
@@ -86,7 +77,7 @@ theorem evs_entry {P : List (AnySite T)} {i : Nat} {inp : SymInput L v lf n} {ns
     · cases h
   | response k j to value =>
     obtain ⟨hq, hcas, ht, hs⟩ := responseEvs_some h
-    obtain ⟨m, y, rfl⟩ := decodeResponse_some hx
+    obtain ⟨-, m, y, rfl, -⟩ := decode_response hx
     exact ⟨quiet_facts hq, hcas, ⟨ht, hs⟩, rfl⟩
   | event k value =>
     simp only [SymInput.evs] at h
@@ -177,11 +168,11 @@ theorem liveJ_clock (hv : v.Reach P) {inp : SymInput L v lf n} (hcl : inp.isCloc
     Step.start_queue _ _ _ (fun _ h => by cases h)
       (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
-theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
+theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) {sc si : Nat} (s : State v)
     (caller : v.caller.den0 T) (payload : (v.commands.get k).payload.den0 T) {evs : List (v.event.den0 T)}
     (hdec : (v.commands.get k).decide.fn (Step.ctx s s.data caller payload, ()) = .inl (evs, ()))
     {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = a) :
-    (SymInput.command (lf := lf) (slots := n) k sc si).LiveJ P a := by
+    (SymInput.command (L := L) (lf := lf) (slots := n) k sc si).LiveJ P a := by
   refine liveJ_apply hv _ evs (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
   split at hns
@@ -200,10 +191,10 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) 
       simp [Ty.commandContext, Alt.tys, hin, hq.data, hq.caller]; have := prelude_length; unfold UserDecl at hUser; omega) _)) hdec
   · cases hns
 
-theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
+theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Nat} (s : State v)
     (value : (v.subscriptions.get k).event.den0 T) {a : Step.Acc v}
     (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = a) :
-    (SymInput.event (lf := lf) (slots := n) k sv).LiveJ P a := by
+    (SymInput.event (L := L) (lf := lf) (slots := n) k sv).LiveJ P a := by
   refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
   split at hns
@@ -234,12 +225,12 @@ theorem liveJ_onResponse [Runnable v] (hv : v.Reach P) {inp : SymInput L v lf n}
   have hf' := f.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 hev (oks_free _ (by simpa using hΓ) _)
   exact fn_events _ hps (value, ()) (Ok_list.1 (Ok_fn.1 hf' _ (oks_free _ (by simp [ht]) _)))
 
-theorem liveJ_response [Runnable v] (hv : v.Reach P) {k : Fin lf.shapes.length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)}
+theorem liveJ_response [Runnable v] (hv : v.Reach P) {k : Fin lf.shapes.length} {j : Fin n} {toT valT : Nat}
     (hin : lf.shapes[k].onResponse.any ∈ P) (s : State v)
     (value : (responseTy lf.shapes[k].result lf.shapes[k].rejection).den0 T)
     (env : (Ty.tuple lf.shapes[k].responseΓ).den0 T) {a : Step.Acc v}
     (h : Step.applyEvents { state := s } ((lf.shapes[k].onResponse.fn env).fn (value, ())) = a) :
-    (SymInput.response k j toT valT).LiveJ P a :=
+    (SymInput.response (L := L) k j toT valT).LiveJ P a :=
   liveJ_onResponse hv (fun _ _ h => by simpa [SymInput.evs] using h) (lf.shapes[k].onResponse.fn env) hin s value h
 
 end

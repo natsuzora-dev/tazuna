@@ -9,10 +9,15 @@ def reshared (depth : Nat) : TreeScript :=
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
-def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (d : Nat)
-    (goal : List (UnrollStep L v lf senv.nT) → Except EncodeGaps (Term .bool)) : Except EncodeGaps TypedScript := do
-  let B := unrollBase L P v senv (List.replicate d none)
-  pure (B.withGoal (← goal B.steps))
+/-- The run of `d` steps as search builds its depths (`depthChain`): each step added in a fork of the shorter run's
+table, its goal true. -/
+def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v}
+    (senv : ServiceEnv L P v lf) (d : Nat) : Script :=
+  let (U, tab) := (List.range d).foldl (fun (U, tab) _ =>
+    let r := extendBase L P v senv U [none] (Interning.on (TermTable.fork tab))
+    (r.1, r.2.tab)) (initBase L P v senv, senv.tab)
+  let (t, st) := B.lit true (Interning.on (TermTable.fork tab))
+  { datatypes := U.datatypes, vars := U.vars, shows := List.range U.tys.length, tab := st.tab, asserts := U.asserts ++ [t] }
 
 def nodes (s : Script) : Except String Nat := do
   let p := s.written []
@@ -23,21 +28,21 @@ def unrolledSum (d : Nat) : Except String Script := do
   let lf ← lfOf v
   let L := svcLayout lf 3
   let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
-  let u ← (unroll L (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
-  pure u.script
+  pure (unroll L (reachSites v) v senv d)
 
 def sizeRows : List (String × (Nat → Except String Script)) :=
-  let twice (L : Layout) : Except EncodeGaps (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L T twiceKey (.int 3) [⟨.int, .int 5⟩]
-  let queue := [twice, fun L => ownT L T nextKey (.int 3) []]
+  let twice (L : Layout) : EncM (Tm (L.sort (.dsl .request [dispSvc.event]))) := do
+    ownT L T twiceKey (← B.int 3) [⟨.int, ← B.int 5⟩]
+  let queue := [twice, fun L => do ownT L T nextKey (← B.int 3) []]
   [("event", writeScript),
-   ("event list", fun k => (·.shared.script) <$> eventsScript k),
+   ("event list", eventsScript),
    ("command", twiceScriptOf),
    ("response", responseMScriptOf),
    ("clock", clockFireScript),
-   ("own command step", fun k => (·.shared.script) <$> internalScriptOf k),
-   ("own request step (2 kinds)", fun k => (·.shared.script) <$> dispScriptOf k twice),
-   ("cascade of 2", fun k => (·.shared.script) <$> cascadeTermsOf k 2 queue),
-   ("cascade at 3 slots (bound, not slots)", fun k => (·.shared.script) <$> cascadeTermsOf 3 k queue),
+   ("own command step", internalScriptOf),
+   ("own request step (2 kinds)", fun k => dispScriptOf k twice),
+   ("cascade of 2", fun k => cascadeTermsOf k 2 queue),
+   ("cascade at 3 slots (bound, not slots)", fun k => cascadeTermsOf 3 k queue),
    ("event with a cascade of 1", cascEventTermsOf 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTermsOf 2),

@@ -12,7 +12,7 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
 
 theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds (L := L) v lf n ans, ∀ c, (p.2 c).tys.length = p.1 ∧
-      (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) := by
+      (p.2 c).terms = (List.range p.1).map (c + ·) := by
   intro p hp c
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
@@ -83,10 +83,10 @@ theorem unrollKinds_within {ans : Bool} {p : Nat × (Nat → SymInput L v lf n)}
       rintro t rfl; exact (lf.tys.machines _ (List.get_mem _ _)).1
 
 theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v lf n))) → (b : Nat) →
-    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →
+    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (c + ·)) →
     (placeKinds ks b).2 = b + ((placeKinds ks b).1.flatMap SymInput.tys).length ∧
     ∀ x ∈ (placeKinds ks b).1, (∃ p ∈ ks, ∃ c, x = p.2 c) ∧ ∃ j,
-      x.terms.map (·.2.varNum?) = (List.range x.tys.length).map (fun i => some (b + j + i)) ∧
+      x.terms = (List.range x.tys.length).map (b + j + ·) ∧
       ∀ i (h : i < x.tys.length), ((placeKinds ks b).1.flatMap SymInput.tys)[j + i]? = some x.tys[i]
   | [], b, _ => ⟨rfl, fun _ h => by cases h⟩
   | (w, f) :: ks, b, hk => by
@@ -107,29 +107,7 @@ end
 
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-
-
-theorem unrollOne_next (S : SymState L v) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (p : Option (PickKind v)) :
-    (unrollOne L P v senv .taken S shown i b p).next =
-      b + (unrollOne L P v senv .taken S shown i b p).tys.length := by
-  have hk := placeKinds_at (unrollKinds v lf senv.nT (i != 0)) (b + 1) (unrollKinds_terms (L := L))
-  rcases hp : placeKinds (unrollKinds v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
-  rw [hp] at hk
-  simp only [unrollOne, hp, List.length_append, List.length_cons, List.length_nil] at hk ⊢
-  have e1 : (inps.flatMap fun x => x.tys).length = (inps.flatMap SymInput.tys).length := rfl
-  omega
-
-theorem unrollKind_ok {goal : StepGoal L v lf senv.nT} {S : SymState L v} {shown : List (Term .bool × Term (L.sort .id))} {sel : Term .int}
-    {inp : SymInput L v lf senv.nT} {x : KindPart L v lf senv.nT}
-    (h : unrollKind L P v senv goal S shown sel inp = x) :
-    ∃ t, encodeStep L P v senv S inp = t ∧
-      x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
-        .or (.not (selectsT sel ⟨inp, t⟩))
-          (andT (inp.wfT senv.inputs) (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
-            (andT (goal S inp t.out) (andT (inp.validT L senv.inputs S.fresh) (inp.knownT L shown)))))))),
-        (t.out.after S inp).2⟩ :=
-  ⟨_, rfl, h.symm⟩
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
 
 end
 
@@ -139,42 +117,21 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 /-- What holds of every input kind's types holds of every constant's type some unrolled steps declare. -/
 theorem unrollSteps_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q : Ty → Prop} (h0 : Q .int)
     (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
-    (fs : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
-    ∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, Q t
-  | [], _, _, _, _ => fun _ h => by cases h
-  | f :: fs, S, shown, i, b => by
+    (fs : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Tm .bool × Tm (L.sort .id))) →
+    (i b : Nat) → (st : Interning) → ∀ t ∈ (unrollSteps L P v senv S shown i b fs st).1.tys, Q t
+  | [], _, _, _, _, _ => fun _ h => by cases h
+  | f :: fs, S, shown, i, b, st => by
     intro t ht
     have hk := placeKinds_at (unrollKinds v lf senv.nT (i != 0)) (b + 1) (unrollKinds_terms (L := L))
-    rcases hp : placeKinds (unrollKinds v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
-    rw [hp] at hk
-    simp only [unrollSteps, unrollOne, hp, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
-    rcases ht with (rfl | ⟨x, hx, ht⟩) | ht
-    · exact h0
-    · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hk.2 x hx
-      exact hq _ p hpk c t ht
-    · exact unrollSteps_tys_all h0 hq fs _ _ _ _ t ht
-
-/-- What holds of every input kind's types holds of every constant's type an unrolled run declares. -/
-theorem unrollBase_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q : Ty → Prop} (h0 : Q .int)
-    (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t)
-    {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) :
-    ∀ t ∈ B.tys, Q t := by
-  intro t ht
-  subst hB
-  simp only [unrollBase, extendBase, initBase, List.nil_append] at ht
-  exact unrollSteps_tys_all h0 hq fs _ _ _ _ t ht
-
-theorem unrollBase_within {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {fs : List (Option (PickKind v))}
-    {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) : ∀ t ∈ B.tys, t.within T.size = true :=
-  unrollBase_tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) hB
-
-theorem cube_sorts {lf : LayoutFacts v} (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (hc : v.caller.isStructureFree T = true)
-    {fs : List (Option (PickKind v))} {B : UnrollBase L v lf senv.nT} (hB : unrollBase L P v senv fs = B) :
-    SortsInhabited L lf.table B.tys :=
-  sorts_inhabited hL (unrollBase_dts L P v senv hB) (unrollBase_vars L P v senv hB) fun t ht => .inl
-    (lf.isStructureFree_push (unrollBase_within hB t ht)
-      (unrollBase_tys_all (Q := fun t => t.isStructureFree T = true) rfl
-        (fun _ _ hp c => unrollKinds_isStructureFree hc hp c) hB t ht))
+    simp only [unrollSteps, B.run_bind, B.run_pure, List.mem_append] at ht
+    rcases ht with ht | ht
+    · rw [(unrollOne_shape L P v senv .taken S shown i b f st).1] at ht
+      simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
+      rcases ht with rfl | ⟨x, hx, ht⟩
+      · exact h0
+      · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hk.2 x hx
+        exact hq _ p hpk c t ht
+    · exact unrollSteps_tys_all h0 hq fs _ _ _ _ _ t ht
 
 end
 

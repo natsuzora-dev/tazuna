@@ -51,7 +51,7 @@ and that every theorem is used by a root. -/
 
 /-! Compiled code runs a `csimp` lemma's fast side only where it was compiled after the lemma: a definition compiled
 before it keeps calling the slow side, with nothing to show for it but time (a constant test defined before
-`const?_eq_constFast` once took the determinism check from 3 s to over 300 s). So no compiled tazuna code calls the slow side
+its lemma once took the determinism check from 3 s to over 300 s). So no compiled tazuna code calls the slow side
 of a tazuna `csimp` lemma, but the slow side's own mutual block and the fast side, which may fall back to the slow
 side where it is cheap (`Term.beqS` on leaves). -/
 

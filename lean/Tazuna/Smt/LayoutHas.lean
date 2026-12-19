@@ -401,63 +401,69 @@ end Layout
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck} {T : TypeTable}
 
-theorem atomsFieldsMem_isSome (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (j : Nat) →
-    (f : (t : Ty) → t ∈ ts → Term (L.sort t) → Option (Term .bool)) →
-    (∀ t (h : t ∈ ts) y, (f t h y).isSome = true) → (atomsFieldsMem L d k ts x j f).isSome = true
-  | [], _, _, _, _ => rfl
+theorem atomsFieldsMem_total (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j : Nat) →
+    (f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)) →
+    (∀ t (h : t ∈ ts) y, OTotal (f t h y)) → OTotal (atomsFieldsMem L d k ts x j f)
+  | [], _, _, _, _ => OTotal.lift _
   | t :: ts, x, j, f, hf => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (hf t List.mem_cons_self (.sel d k j x))
-    simp only [atomsFieldsMem, hc, Option.bind_some, Option.isSome_map]
-    exact atomsFieldsMem_isSome d k ts x (j + 1) _ fun u h y => hf u _ y
+    simp only [atomsFieldsMem]
+    exact OTotal.bind (hf t _ _) fun _ => OTotal.bind (atomsFieldsMem_total d k ts x (j + 1) _ fun u h y => hf u _ y)
+      fun _ => OTotal.lift _
 
-theorem atomsAltsMem_isSome (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term (.dt d)) →
-    (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Term (L.sort t) → Option (Term .bool)) →
-    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) y, (f a ha t ht y).isSome = true) → (atomsAltsMem L W d k vs x f).isSome = true
-  | _, [], _, _, _ => rfl
+theorem atomsAltsMem_total (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Tm (.dt d)) →
+    (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)) →
+    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) y, OTotal (f a ha t ht y)) → OTotal (atomsAltsMem L W d k vs x f)
+  | _, [], _, _, _ => OTotal.lift _
   | k, a :: vs, x, f, hf => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
-      (atomsFieldsMem_isSome d k a.tys x 0 (f a List.mem_cons_self) (hf a List.mem_cons_self))
-    simp only [atomsAltsMem, hc, Option.bind_some, Option.isSome_map]
-    exact atomsAltsMem_isSome d (k + 1) vs x _ fun b h => hf b _
+    simp only [atomsAltsMem]
+    exact OTotal.bind (atomsFieldsMem_total d k a.tys x 0 _ (hf a List.mem_cons_self)) fun _ =>
+      OTotal.bind (atomsAltsMem_total d (k + 1) vs x _ fun b h => hf b _) fun _ =>
+        OTotal.bind (OTotal.lift _) fun _ => OTotal.lift _
 
-theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T = true → (W.keyed = true → t.keysKeyable T = true) →
-    (x : Term (L.sort t)) → (atomsT L W T t x).isSome = true
+/-- A type the layout holds, with SMT values and (for a keyed check) keyable keys, has an atoms check on every value. -/
+theorem atomsT_total : (t : Ty) → Layout.HasWith L D T t → t.embeddable T = true →
+    (W.keyed = true → t.keysKeyable T = true) → (x : B (Tm (L.sort t))) → OTotal (atomsT L W T t x)
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by
-    simp only [atomsT]; rfl
-  | .id, hh, _, _, _ => by simp only [atomsT, Option.isSome_map]; exact Layout.HasWith_id.1 hh
+    simp only [atomsT]; exact OTotal.lift _
+  | .id, hh, _, _, _ => by
+    simp only [atomsT]
+    refine OTotal.bind (OTotal.mk_some (Layout.HasWith_id.1 hh)) fun _ => ?_
+    otot
   | .dsl k a, _, he, _, x => by
-    simp only [Ty.embeddable_dsl, beq_iff_eq] at he; subst he; simp only [atomsT]; rfl
+    simp only [Ty.embeddable_dsl, beq_iff_eq] at he; subst he; simp only [atomsT]; otot
   | .adt i a, hh, he, hk, x => by
     obtain ⟨hvs, hf⟩ := Layout.HasWith_adt.1 hh
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have he := Ty.embeddable_adt.1 he
     simp only [Ty.keysKeyable_adt, List.all_eq_true] at hk
-    simp only [atomsT, hd, Option.bind_some]
-    exact atomsAltsMem_isSome _ 0 _ x _ fun v hv t ht y =>
-      atomsT_isSome t (hvs v hv t ht) (he v hv t ht) (fun h => hk h v hv t ht) y
+    simp only [atomsT]
+    refine OTotal.bind (OTotal.mk_some hf) fun _ => OTotal.bind (OTotal.lift _) fun _ => ?_
+    exact atomsAltsMem_total _ 0 _ _ _ fun v hv t ht y =>
+      atomsT_total t (hvs v hv t ht) (he v hv t ht) (fun h => hk h v hv t ht) y
   | .tuple ts, hh, he, hk, x => by
     obtain ⟨hts, hf⟩ := Layout.HasWith_tuple.1 hh
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have he := Ty.embeddable_tuple.1 he
     simp only [Ty.keysKeyable_tuple, Ty.keysKeyables_iff] at hk
-    simp only [atomsT, hd, Option.bind_some]
-    exact atomsFieldsMem_isSome _ 0 ts x 0 _ fun t ht y => atomsT_isSome t (hts t ht) (he t ht) (fun h => hk h t ht) y
+    simp only [atomsT]
+    refine OTotal.bind (OTotal.mk_some hf) fun _ => OTotal.bind (OTotal.lift _) fun _ => ?_
+    exact atomsFieldsMem_total _ 0 ts _ 0 _ fun t ht y => atomsT_total t (hts t ht) (he t ht) (fun h => hk h t ht) y
   | .bag t, hh, he, hk, x => by
     obtain ⟨ht, hf1, hf2⟩ := Layout.HasWith_bag.1 hh
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.sorted_bag, Ty.isStructureFree_bag, Ty.keysKeyable_bag] at he hk
-    simp only [atomsT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact (mapM_isSome_iff _ _).2 fun sl _ => by
-      rw [Option.isSome_map]; exact atomsT_isSome t ht (by simpa [Ty.embeddable] using he) hk _
+    simp only [atomsT, Layout.coll?_of hd hdt]
+    refine OTotal.bind (OTotal.lift _) fun _ => OTotal.bind (OTotal.lift _) fun _ => OTotal.bind
+      (OTotal.mapM (fun sl => OTotal.bind (OTotal.lift _) fun _ => OTotal.bind
+        (atomsT_total t ht (by simpa [Ty.embeddable] using he) hk _) fun _ => OTotal.lift _) _) fun _ => OTotal.lift _
   | .list t, hh, he, hk, x => by
     obtain ⟨ht, hf1, hf2⟩ := Layout.HasWith_list.1 hh
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.sorted_list, Ty.isStructureFree_list, Ty.keysKeyable_list] at he hk
-    simp only [atomsT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact (mapM_isSome_iff _ _).2 fun sl _ => by
-      rw [Option.isSome_map]; exact atomsT_isSome t ht (by simpa [Ty.embeddable] using he) hk _
+    simp only [atomsT, Layout.coll?_of hd hdt]
+    refine OTotal.bind (OTotal.lift _) fun _ => OTotal.bind (OTotal.lift _) fun _ => OTotal.bind
+      (OTotal.mapM (fun sl => OTotal.bind (OTotal.lift _) fun _ => OTotal.bind
+        (atomsT_total t ht (by simpa [Ty.embeddable] using he) hk _) fun _ => OTotal.lift _) _) fun _ => OTotal.lift _
   | .table k w, hh, he, hk, x => by
     obtain ⟨hk', hw, hf1, hf2⟩ := Layout.HasWith_table.1 hh
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
@@ -468,13 +474,15 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D T t → t.embeddable T =
       cases hW : W.keyed
       · simp
       · simp [eqable_of_isKeyable k he.1 (hk hW).1]
-    simp only [atomsT, Layout.coll?_of hd hdt, hq, ↓reduceIte, Option.isSome_map]
-    refine (mapM_isSome_iff _ _).2 fun sl _ => ?_
-    rw [Option.isSome_map]
-    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1
-      (atomsT_isSome k hk' he.1 (fun h => keysKeyable_of_isKeyable k (hk h).1) sl.2.1)
-    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome w hw he.2 (fun h => (hk h).2) sl.2.2.1)
-    simp [hck, hcw]
+    simp only [atomsT, Layout.coll?_of hd hdt, hq, ↓reduceIte]
+    refine OTotal.bind (OTotal.lift _) fun _ => OTotal.bind (OTotal.lift _) fun _ => OTotal.bind
+      (OTotal.mapM (fun sl => OTotal.bind
+        (atomsT_total k hk' he.1 (fun h => keysKeyable_of_isKeyable k (hk h).1) _) fun _ => OTotal.bind
+        (atomsT_total w hw he.2 (fun h => (hk h).2) _) fun _ => OTotal.bind (OTotal.lift _) fun _ =>
+          OTotal.bind (OTotal.lift _) fun _ => OTotal.lift _) _) fun _ => ?_
+    split
+    · exact OTotal.bind (OTotal.lift _) fun _ => OTotal.bind (OTotal.lift _) fun _ => OTotal.lift _
+    · exact OTotal.lift _
   | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable] at he
 termination_by t => t.size T
 

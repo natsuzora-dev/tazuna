@@ -54,20 +54,6 @@ theorem forall2_map_eq {R : α → β → Prop} (f : α → γ) (g : β → γ) 
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨hab, hs⟩ => by simp only [List.map_cons, h _ _ hab, forall2_map_eq f g h hs]
 
-theorem forall2_map_self (g : α → β) : (xs : List α) → Forall2 (fun x y => g x = y) xs (xs.map g)
-  | [] => trivial
-  | _ :: xs => ⟨rfl, forall2_map_self g xs⟩
-
-theorem forall2_map_map (g : α → γ) (p : γ → δ) : (S : List α) →
-    Forall2 (fun sl r => ∃ o, g sl = o ∧ r = p o) S ((S.map g).map p)
-  | [] => trivial
-  | _ :: S => ⟨⟨_, rfl, rfl⟩, forall2_map_map g p S⟩
-
-theorem forall2_snd {R : α → β × γ → Prop} : {as : List α} → {bs : List (β × γ)} → Forall2 R as bs →
-    Forall2 (fun a c => ∃ b, R a (b, c)) as (bs.map (·.2))
-  | [], [], _ => trivial
-  | _ :: _, (b, _) :: _, ⟨h, hs⟩ => ⟨⟨b, h⟩, forall2_snd hs⟩
-
 theorem forall2_of_pairs {R : α → β → Prop} : (ps : List (α × β)) → (∀ p ∈ ps, R p.1 p.2) →
     Forall2 R (ps.map (·.1)) (ps.map (·.2))
   | [], _ => trivial
@@ -182,21 +168,6 @@ theorem forall2_perm {R : α → β → Prop} {bs bs' : List β} (hp : bs.Perm b
     obtain ⟨as1, hp1, h1⟩ := ih1 h
     obtain ⟨as2, hp2, h2⟩ := ih2 h1
     exact ⟨as2, hp2.trans hp1, h2⟩
-
-theorem mapM_ok (g : α → Except ε β) : (xs : List α) → (ys : List β) → xs.mapM g = .ok ys →
-    Forall2 (fun x y => g x = .ok y) xs ys
-  | [], ys, h => by simp [List.mapM_nil, pure, Except.pure] at h; subst h; trivial
-  | x :: xs, ys, h => by
-    rw [List.mapM_cons] at h
-    cases hx : g x with
-    | error e => simp [hx, bind, Except.bind] at h
-    | ok y =>
-      cases hxs : xs.mapM g with
-      | error e => simp [hx, hxs, bind, Except.bind] at h
-      | ok ys' =>
-        simp [hx, hxs, bind, Except.bind, pure, Except.pure] at h
-        subst h
-        exact ⟨hx, mapM_ok g xs ys' hxs⟩
 
 theorem forall2_comp {r1 : α → β → Prop} {r2 : β → γ → Prop} :
     {xs : List α} → {ys : List β} → {zs : List γ} → Forall2 r1 xs ys → Forall2 r2 ys zs →

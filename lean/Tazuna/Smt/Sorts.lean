@@ -7,7 +7,6 @@ import Tazuna.Smt.Fire
 import Tazuna.Smt.Decide
 import Tazuna.Smt.Unsat
 import Tazuna.Smt.Cover
-import Tazuna.Smt.MachineReactExact
 import Tazuna.Smt.Unsat
 import Tazuna.Smt.LayoutCovers
 
@@ -180,18 +179,19 @@ theorem sorts_inhabited (hL : SortedLayout L T) (hd : L.datatypes? T = some dts)
     simp only [h, dite_true]
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
-theorem stepAsk_sorts {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hL : SortedLayout L lf.table)
-    {senv : ServiceEnv L P v lf} (coded : StateCoded L lf) {inp : SymInput L v lf senv.nT} (hc : v.caller.isStructureFree T = true)
+
+theorem stepAsk_sorts {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
+    (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (coded : StateCoded L lf) {inp : SymInput L v lf senv.nT}
     (hin : inp ∈ stepInputs v lf senv.nT (stateWidth v)) :
     SortsInhabited L lf.table (stateTys v ++ inp.tys) := by
-  have ok := stepAsk_ok (rfl : stepAsk L P v senv coded inp = _)
-  rw [← ok.tys]
-  refine sorts_inhabited hL ok.dts ok.vars fun t ht => .inl ?_
-  rw [ok.tys] at ht
-  rcases List.mem_append.1 ht with ht | ht
-  · exact stateTys_isStructureFree lf t ht
-  · exact lf.isStructureFree_push (stepInputs_within hin t ht) (stepInputs_isStructureFree hc hin t ht)
-
+  obtain ⟨q, hq, -, -⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
+  have ht := questions_tys rfl q hq
+  rw [← ht]
+  refine sorts_inhabited hL (questions_dts rfl q hq) (questions_vars rfl q hq) fun t ht' => .inl ?_
+  rw [ht] at ht'
+  rcases List.mem_append.1 ht' with ht' | ht'
+  · exact stateTys_isStructureFree lf t ht'
+  · exact lf.isStructureFree_push (stepInputs_within hin t ht') (stepInputs_isStructureFree chk.callerStructureFree hin t ht')
 end
 
 end Tazuna.Smt

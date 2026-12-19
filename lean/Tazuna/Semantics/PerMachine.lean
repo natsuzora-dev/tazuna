@@ -54,10 +54,21 @@ def map {β γ : MachineV T d e → Type} (f : {m : MachineV T d e} → β m →
   | _, .nil => .nil
   | _, .cons x xs => .cons (f x) (xs.map f)
 
+@[simp] theorem toSigma_map {β γ : MachineV T d e → Type} (f : {m : MachineV T d e} → β m → γ m) :
+    {ms : List (MachineV T d e)} → (xs : PerMachine β ms) → (xs.map f).toSigma = xs.toSigma.map fun p => ⟨p.1, f p.2⟩
+  | _, .nil => rfl
+  | _, .cons _ xs => by simp [map, toSigma_map f xs]
+
 def zipWith {β γ δ : MachineV T d e → Type} (f : {m : MachineV T d e} → β m → γ m → δ m) :
     {ms : List (MachineV T d e)} → PerMachine β ms → PerMachine γ ms → PerMachine δ ms
   | _, .nil, .nil => .nil
   | _, .cons x xs, .cons y ys => .cons (f x y) (zipWith f xs ys)
+
+def zipWithM {m' : Type → Type} [Monad m'] {β γ δ : MachineV T d e → Type}
+    (f : {m : MachineV T d e} → β m → γ m → m' (δ m)) :
+    {ms : List (MachineV T d e)} → PerMachine β ms → PerMachine γ ms → m' (PerMachine δ ms)
+  | _, .nil, .nil => pure .nil
+  | _, .cons x xs, .cons y ys => do pure (.cons (← f x y) (← zipWithM f xs ys))
 
 @[simp] theorem toList_nil : (PerMachine.nil : PerMachine (fun _ => β) ([] : List (MachineV T d e))).toList = [] := rfl
 

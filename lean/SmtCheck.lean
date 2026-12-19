@@ -336,26 +336,30 @@ def bagsAndTables (n : Nat) : Ty → Nat
   | .list _ => 0
   | _ => n
 
-def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × TreeScript) := do
+/-- The assertions `body` builds in a table of their own, with the variables `vars`, the first shown. -/
+def tableScript (L : Layout) (vars : List SmtSort) (body : SB (List (Tm .bool))) : Except String (Layout × Script) := do
+  let some dts := L.datatypes? T | throw "no datatypes"
+  match body.run Interning.empty with
+  | (.error m, _) => throw m
+  | (.ok asserts, st) => pure (L, { datatypes := dts, vars, tab := st.tab, asserts, shows := [0] })
+
+def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
-  match encode L (G := []) () e (), L.sort? t, L.datatypes? T with
-  | .ok (code, cond), some srt, some dts =>
+  let some srt := L.sort? t | throw "no sort"
+  tableScript L [srt] do
+    let (code, cond) ← encB (encode L (G := []) () e ())
     let some term := Code.sorted? t code | throw "no term"
-    pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond], shows := [0] })
-  | .error r, _, _ => throw s!"no encoding: {repr r}"
-  | _, _, _ => throw "no sort"
+    pure [← B.eq (← B.var _ 0) term, cond]
 
 def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
-def freshScript (step : Nat) (index : Str) : Except String (Layout × TreeScript) := do
+def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
   let L := Layout.addTys (fun _ => 3) T {} [.id]
-  match encode L (G := []) () (freshOf index) (.var 1, ()), L.sort? .id, L.datatypes? T with
-  | .ok (code, cond), some srt, some dts =>
-    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) code, .eq (.var 1) (.int step), cond],
-               shows := [0] })
-  | .error r, _, _ => throw s!"no encoding: {repr r}"
-  | _, _, _ => throw "no sort"
+  let some srt := L.sort? .id | throw "no sort"
+  tableScript L [srt, .int] do
+    let (code, cond) ← encB (encode L (G := []) () (freshOf index) (← B.var _ 1, ()))
+    pure [← B.eq (← B.var _ 0) code, ← B.eq (← B.var _ 1) (← B.int step), cond]
 
 def unsentSvc : ServiceV T :=
   { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "put" }, .ownCommand twiceOwnC] }
@@ -412,7 +416,7 @@ def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let built := (reshared depth).shared
     let s := built.script
-    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] built.lits).isSome, built.asserts.map (·.isFalse),
+    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] built.lits).isSome, s.asserts.map (s.tab.foldsFalse ·),
       built.asserts.map (·.denote rowModel) == s.asserts.map (s.tab.den rowModel ·.id))
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
@@ -550,31 +554,31 @@ def writeCheck : IO Bool := inTempDir fun _ => do
     IO.println "smt-check: a path too long to write had its directories created"; return false
   return true
 
-def familyQuestions : Except String (List (String × TypedScript)) := do
+def familyQuestions : Except String (List (String × Script × Script)) := do
   let v := evMSvc
   let lf ← lfOf v
   let L := svcLayout lf 3
   let senv ← (ServiceEnv.of L [] v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
-  let inp : SymInput L v lf senv.nT := .event evMI (.var (stateWidth v))
+  let inp : SymInput L v lf senv.nT := .event evMI (stateWidth v)
   let ⟨coded⟩ ← codedOf L lf
-  let (_, qs) := questions L [] v senv coded inp
+  let qs := stepQuestions L [] v senv coded inp
   let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
   let olf ← lfOf ov
   let oL := svcLayout olf 3
   let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down olf).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL olf
-  let (_, oqs) := questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))
-  let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
-  let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
-  pure [("step", target.ask), ("bound", bound.ask)]
+  let oqs := stepQuestions oL [] ov osenv ocoded (.event eventI (stateWidth ov))
+  let some (_, bc, bq) := oqs.find? (·.1.isNone) | throw "no bound question"
+  let some (_, tc, tq) := qs.find? (·.1 == some (.invariant none "small")) | throw "no question about small"
+  pure [("step", tc, tq), ("bound", bc, bq)]
 
 def familyCheck (solver : Solver) : IO Bool := do
   match familyQuestions with
   | .error m => IO.println s!"smt-check: question families: {m}"; return false
   | .ok fams =>
     let mut ok := true
-    for (name, q) in fams do
-      for (part, script) in [("context", q.contextScript), ("question", q.script)] do
+    for (name, c, q) in fams do
+      for (part, script) in [("context", c), ("question", q)] do
         match ← solver.runScript script with
         | .sat _ => pure ()
         | a => IO.println s!"smt-check: {name} family's {part} is not sat: {repr a}"; ok := false
@@ -587,7 +591,7 @@ def exprCheck (solver : Solver) : IO Bool := do
     for (name, ⟨t, e⟩) in list do
       match scriptOf slots e with
       | .ok (L, script) =>
-        match ← solver.run script with
+        match ← solver.runScript script with
         | .sat vs =>
           let same := match (vs.lookup 0).bind (decodeV L t) with
             | some y => Ty.deq T t y (ExprAt.eval (G := []) .nil Defs.nil.get e ())
@@ -604,7 +608,7 @@ def overflowCheck (solver : Solver) : IO Bool := do
     for (name, ⟨_, e⟩) in list do
       match scriptOf slots e with
       | .ok (_, script) =>
-        match ← solver.run script with
+        match ← solver.runScript script with
         | .unsat => pure ()
         | a => IO.println s!"smt-check: {name}: not unsat: {repr a}"; ok := false
       | .error m => IO.println s!"smt-check: {name}: {m}"; ok := false
@@ -615,7 +619,7 @@ def freshCheck (solver : Solver) : IO Bool := do
   for (step, index) in [(0, str! ""), (5, str! "order"), (2, str! "a b"), (40, str! "\"")] do
     match freshScript step index with
     | .ok (L, script) =>
-      match ← solver.run script with
+      match ← solver.runScript script with
       | .sat vs =>
         let back := ((vs.lookup 0).bind (decodeV (T := T) L .id)).bind (embedV L .id)
         if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval (G := []) .nil Defs.nil.get (step, ()))).map (·.toTerm.print) then
