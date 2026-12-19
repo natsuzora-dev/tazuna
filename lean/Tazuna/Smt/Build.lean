@@ -1,4 +1,4 @@
-import Tazuna.Smt.TermTable
+import Tazuna.Smt.Grown
 import Tazuna.Semantics.Lists
 
 /-! Building terms through the table: `B` threads the table. A builder checks its node as it runs; on handles valid in
@@ -9,20 +9,6 @@ namespace Tazuna.Smt
 
 /-- How the encoder builds terms. -/
 abbrev B := StateM TermTable
-
-namespace Tm
-
-/-- `x` names a node of sort `s` in `t`. -/
-def Valid {s : SmtSort} (t : TermTable) (x : Tm s) : Prop := x.id < t.size ∧ t.sortAt x.id = s
-
-theorem Valid.le {s : SmtSort} {t t' : TermTable} {x : Tm s} (h : x.Valid t) (hle : t.Le t') : x.Valid t' :=
-  ⟨hle.lt h.1, by rw [TermTable.sortAt_eq, TermTable.unfold_le hle h.1, ← TermTable.sortAt_eq]; exact h.2⟩
-
-end Tm
-
-namespace TermTable
-
-end TermTable
 
 /-- A tree at the sort it is read at, or a `var` where the sorts differ, which a valid handle rules out. -/
 def Term.asSort (s : SmtSort) : (Σ s, Term s) → Term s
@@ -76,7 +62,7 @@ namespace TermTable
 `t` as it is. Irreducible, so that elaborating a claim never runs a builder on a symbolic table. -/
 @[irreducible] def mkNode (t : TermTable) (n : Node) : Tm n.sort × TermTable :=
   if h : t.accepts n = true then
-    match t.mk n h with
+    match t.mk n (accepts_fits h) with
     | ⟨(t', i), _⟩ => (⟨i⟩, t')
   else (⟨t.size⟩, t)
 
@@ -582,6 +568,79 @@ theorem B.sumT_made : {st : TermTable} → {as : List (Tm .int)} → (∀ a ∈ 
     simp [Val.toInt]
 
 end
+
+/-! ## Builders typed by their table
+
+Each makes one node from handles of `t` and proves that the node fits, so nothing is checked at run time; its claim is
+the value of what it built. -/
+
+namespace G
+
+variable {t : TermTable} {s : SmtSort}
+
+/-- The node `n`, interned, from the proof that it fits at the end of `t`. -/
+@[inline] def node (n : Node) (h : Seg.Fits t.get? t.size n) : Grown t (TmIn · n.sort) :=
+  let r := t.mk n h
+  ⟨r.1.1, r.2.1, ⟨r.1.2, TermTable.get?_lt r.2.2, TermTable.sortAt_get r.2.2⟩⟩
+
+theorem node_den {n : Node} {h : Seg.Fits t.get? t.size n} (M : SolverModel) :
+    (node n h).den M = (n.map fun j M' => t.den M' j).eval M := by
+  have hg := (t.mk n h).2.2
+  have hle := (t.mk n h).2.1
+  simp only [node, Grown.den, TmIn.den]
+  rw [TermTable.den_get hg]
+  congr 1
+  exact NodeF.map_congr fun j hj => funext fun M' => TermTable.den_le hle M' (h.below j hj)
+
+def lit (b : Bool) : Grown t (TmIn · .bool) := node (.lit (.bool b)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+
+def ite (c : TmIn t .bool) (a b : TmIn t s) : Grown t (TmIn · s) :=
+  node (.ite s c.id a.id b.id) (TermTable.fits_of (by
+    simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, c.id_lt, c.sortAt_id, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
+
+def is (d k : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+  node (.is d k a.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id]))
+
+def sel (d k j : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · s) :=
+  node (.sel s d k j a.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id]))
+
+theorem lit_den (b : Bool) (M : SolverModel) : (lit (t := t) b).den M = .bool b := node_den M
+
+theorem ite_den (c : TmIn t .bool) (a b : TmIn t s) (M : SolverModel) :
+    (ite c a b).den M = if (c.den M).toBool then a.den M else b.den M := node_den M
+
+theorem is_den {d k : Nat} (a : TmIn t (.dt d)) (M : SolverModel) : (is d k a).den M = .bool ((a.den M).is d k) :=
+  node_den M
+
+theorem sel_den {d k j : Nat} (a : TmIn t (.dt d)) (M : SolverModel) :
+    (sel d k j a : Grown t (TmIn · s)).den M = M.sel d k j (a.den M) := node_den M
+
+end G
+
+/-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that
+keeps its handles valid reaches: how untyped callers reach typed readers until they are typed. -/
+@[inline] def B.typed {α : Type} {s : SmtSort} {F : TermTable → Type} (x : Tm s)
+    (f : {t : TermTable} → TmIn t s → Grown t F) (out : {t : TermTable} → F t → α) (other : B α) : B α := fun st =>
+  if h : x.Valid st then
+    let r := f ⟨x.id, h⟩
+    (out r.val, r.tab)
+  else other st
+
+theorem B.typed_made {α : Type} {s : SmtSort} {F : TermTable → Type} {x : Tm s} {st : TermTable} (h : x.Valid st)
+    {f : {t : TermTable} → TmIn t s → Grown t F} {out : {t : TermTable} → F t → α} {other : B α}
+    {P : TermTable → α → Prop} (hf : ∀ T, (f ⟨x.id, h⟩).tab.Le T → P T (out (f ⟨x.id, h⟩).val)) :
+    Made st (B.typed x f out other st) P := by
+  simp only [B.typed, h, dite_true]
+  exact ⟨(f _).le, hf⟩
+
+theorem B.typed_den {s s' : SmtSort} {x : Tm s} {st : TermTable} (h : x.Valid st)
+    {f : {t : TermTable} → TmIn t s → Grown t (TmIn · s')} {other : B (Tm s')} {V : SolverModel → Val → Val}
+    (hf : ∀ M, (f ⟨x.id, h⟩).den M = V M (st.den M x.id)) :
+    Made st (B.typed x f TmIn.tm other st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = V M (T.den M x.id) :=
+  B.typed_made h fun T hT => ⟨(f _).val.valid.le hT, fun M => by
+    show T.den M (f _).val.id = _
+    rw [TermTable.den_le hT M (f _).val.id_lt, TermTable.den_le ((f _).le.trans hT) M h.1]
+    exact hf M⟩
 
 section Examples
 

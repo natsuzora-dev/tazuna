@@ -16,12 +16,6 @@ namespace B
 /-- Whether the node at `g` is the literal `false`. -/
 def isFalse (t : TermTable) (g : Tm .bool) : Bool := t.litAt? g.id == some (.bool false)
 
-/-- Field `j` of the children `fs`, where it has sort `s`. -/
-def fieldAt? (t : TermTable) {s : SmtSort} (fs : Array Nat) (j : Nat) : Option (Tm s) :=
-  match fs[j]? with
-  | some f => if t.sortAt f = s then some ⟨f⟩ else none
-  | none => none
-
 /-- The argument `i` of `as`, where it has sort `s`; else the parameter called at `as`. -/
 def paramAt {s : SmtSort} (as : List (Σ s, Tm s)) (i : Nat) : B (Tm s) :=
   match as[i]? with
@@ -107,19 +101,6 @@ def orK (a b : Tm .bool) : B (Tm .bool) := fun st =>
   | some (.bool false), some (.bool false) => lit false st
   | _, _ => or a b st
 
-def isK (d k : Nat) (a : Tm (.dt d)) : B (Tm .bool) := fun st =>
-  match st.get? a.id with
-  | some (.ctor _ k' _) => lit (k' == k) st
-  | _ => is d k a st
-
-def selF {s : SmtSort} (d k j : Nat) (a : Tm (.dt d)) : B (Tm s) := fun st =>
-  match st.get? a.id with
-  | some (.ctor _ k' fs) =>
-    match k' == k, fieldAt? st (s := s) fs j with
-    | true, some x => (x, st)
-    | _, _ => sel d k j a st
-  | _ => sel d k j a st
-
 def iteG (c a b : Tm .bool) : B (Tm .bool) := fun st =>
   if isFalse st a && isFalse st b then lit false st else ite c a b st
 
@@ -128,45 +109,140 @@ other value where one flag is the literal `false`. -/
 def pick {α : Type} (mk : α → α → B α) (a b : Tm .bool) (x y : α) : B α := fun st =>
   if isFalse st b then (x, st) else if isFalse st a then (y, st) else mk x y st
 
-/-- The field `j` of constructor `k` of `t`, read through the branches and constructors `t` builds: its selector's
+end B
+
+/-- A node of datatype `d` built by a constructor is built by one of `d`'s. -/
+theorem B.ctor_dt {t : TermTable} {d : Nat} {a : Tm (.dt d)} (ha : a.Valid t) {d' k' : Nat}
+    {fs : Array Nat} (hn : t.get? a.id = some (.ctor d' k' fs)) : d' = d := by
+  have := ha.2; rw [TermTable.sortAt_get hn] at this; simpa [NodeF.sort] using this
+
+theorem B.ite_node {t : TermTable} {σ : SmtSort} {x : Tm σ} (hx : x.Valid t) {s' : SmtSort} {c a b : Nat}
+    (hn : t.get? x.id = some (.ite s' c a b)) :
+    (⟨c⟩ : Tm .bool).Valid t ∧ (⟨a⟩ : Tm σ).Valid t ∧ (⟨b⟩ : Tm σ).Valid t ∧
+      ∀ T, t.Le T → ∀ M, T.den M x.id = if (T.den M c).toBool then T.den M a else T.den M b := by
+  have hw := TermTable.wants_sorts hn (TermTable.Le.refl _)
+  have hs : s' = σ := by have := hx.2; rw [TermTable.sortAt_get hn] at this; exact this
+  subst hs
+  have hl : ∀ j ∈ [c, a, b], j < t.size := fun j hj => by
+    have := TermTable.below hn (by simpa [NodeF.kids] using hj); have := hx.1; omega
+  simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+    List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Option.some.injEq, forall_eq'] at hw
+  refine ⟨⟨hl c (by simp), hw.1⟩, ⟨hl a (by simp), hw.2.1⟩, ⟨hl b (by simp), hw.2.2⟩, fun T hT M => ?_⟩
+  rw [TermTable.den_get (hT _ _ hn)]
+  rfl
+
+namespace TmIn
+
+variable {t : TermTable} {σ : SmtSort}
+
+theorem get?_id (x : TmIn t σ) {n : Node} (h : x.node = n) : t.get? x.id = some n := by
+  rw [TermTable.get?_node x.id_lt]; exact congrArg some h
+
+/-- The branches of a handle whose node is an `ite`: handles below it, and its value from theirs. -/
+theorem ite_kids {x : TmIn t σ} {s' : SmtSort} {c a b : Nat} (h : x.node = .ite s' c a b) :
+    ((⟨c⟩ : Tm .bool).Valid t ∧ (⟨a⟩ : Tm σ).Valid t ∧ (⟨b⟩ : Tm σ).Valid t) ∧ (c < x.id ∧ a < x.id ∧ b < x.id) ∧
+      ∀ M, x.den M = if (t.den M c).toBool then t.den M a else t.den M b := by
+  obtain ⟨hc, ha, hb, hd⟩ := B.ite_node x.valid (x.get?_id h)
+  have hk : ∀ j ∈ [c, a, b], j < x.id := fun j hj => TermTable.below (x.get?_id h) (by simpa [NodeF.kids] using hj)
+  exact ⟨⟨hc, ha, hb⟩, ⟨hk c (by simp), hk a (by simp), hk b (by simp)⟩, hd t (TermTable.Le.refl _)⟩
+
+theorem kid_lt {x : TmIn t σ} {n : Node} (h : x.node = n) {j : Nat} (hj : j ∈ n.kids) : j < t.size :=
+  Nat.lt_trans (TermTable.below (x.get?_id h) hj) x.id_lt
+
+end TmIn
+
+namespace G
+
+variable {t : TermTable} {s : SmtSort}
+
+/-- Field `j` of the children `fs` of a node of `t`, where it has sort `s`. -/
+def fieldIn? (fs : Array Nat) (hfs : ∀ f ∈ fs, f < t.size) (j : Nat) : Option (TmIn t s) :=
+  match h : fs[j]? with
+  | some f => if hs : t.sortAt f = s then some ⟨f, hfs f (Array.mem_of_getElem? h), hs⟩ else none
+  | none => none
+
+def isK (d k : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+  match a.node with
+  | .ctor _ k' _ => lit (k' == k)
+  | _ => is d k a
+
+def selF (d k j : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · s) :=
+  match h : a.node with
+  | .ctor _ k' fs =>
+    match k' == k, fieldIn? (s := s) fs (fun f hf => TmIn.kid_lt h (by simpa [NodeF.kids] using hf)) j with
+    | true, some x => .pure x
+    | _, _ => sel d k j a
+  | _ => sel d k j a
+
+def iteG (c a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
+  if B.isFalse t a.tm && B.isFalse t b.tm then lit false else ite c a b
+
+/-- The branch between `x` (under the flag `a`) and `y` (under `b`), read only where its flag holds: the other value
+where one flag is the literal `false`. -/
+def pick (c a b : TmIn t .bool) (x y : TmIn t s) : Grown t (TmIn · s) :=
+  if B.isFalse t b.tm then .pure x else if B.isFalse t a.tm then .pure y else ite c x y
+
+/-- The field `j` of constructor `k` of `x`, read through the branches and constructors `x` builds: its selector's
 value. -/
-def selK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm s) := fun st =>
-  match h : st.get? t.id with
-  | some (.ite _ c a b) =>
-    have ha : a < t.id := TermTable.below h (by simp [NodeF.kids])
-    have hb : b < t.id := TermTable.below h (by simp [NodeF.kids])
-    match selK (s := s) d k j ⟨a⟩ st with
-    | (ra, st1) => match selK (s := s) d k j ⟨b⟩ st1 with
-      | (rb, st2) => ite ⟨c⟩ ra rb st2
-  | _ => selF d k j t st
-termination_by t.id
+def selK (d k j : Nat) {t : TermTable} (x : TmIn t (.dt d)) : Grown t (TmIn · s) :=
+  match h : x.node with
+  | .ite _ c a b =>
+    have hk := TmIn.ite_kids h
+    (selK d k j ⟨a, hk.1.2.1⟩).bind fun h1 ra =>
+    (selK d k j ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1)).bind fun h2 rb =>
+    ite (((⟨c, hk.1.1⟩ : TmIn t .bool).lift h1).lift h2) (ra.lift h2) rb
+  | _ => selF d k j x
+termination_by x.id
+decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
 
-/-- Whether `t` is built by constructor `k`, and its field `j` where it is: the tester's value, and the selector's
+/-- Whether `x` is built by constructor `k`, and its field `j` where it is: the tester's value, and the selector's
 where the tester holds. -/
-def caseK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm .bool × Tm s) := fun st =>
-  match h : st.get? t.id with
-  | some (.ite _ c a b) =>
-    have ha : a < t.id := TermTable.below h (by simp [NodeF.kids])
-    have hb : b < t.id := TermTable.below h (by simp [NodeF.kids])
-    match caseK (s := s) d k j ⟨a⟩ st with
-    | ((ga, xa), st1) => match caseK (s := s) d k j ⟨b⟩ st1 with
-      | ((gb, xb), st2) => match iteG ⟨c⟩ ga gb st2 with
-        | (g, st3) => match pick (ite ⟨c⟩) ga gb xa xb st3 with
-          | (x, st4) => ((g, x), st4)
-  | _ => (do pure (← isK d k t, ← selF d k j t)) st
-termination_by t.id
+def caseK (d k j : Nat) {t : TermTable} (x : TmIn t (.dt d)) : Grown t fun t' => TmIn t' .bool × TmIn t' s :=
+  match h : x.node with
+  | .ite _ c a b =>
+    have hk := TmIn.ite_kids h
+    (caseK d k j ⟨a, hk.1.2.1⟩).bind fun h1 ra =>
+    (caseK d k j ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1)).bind fun h2 rb =>
+    let c := ((⟨c, hk.1.1⟩ : TmIn t .bool).lift h1).lift h2
+    let ga := ra.1.lift h2
+    let xa := ra.2.lift h2
+    (iteG c ga rb.1).bind fun h3 g =>
+    (pick (c.lift h3) (ga.lift h3) (rb.1.lift h3) (xa.lift h3) (rb.2.lift h3)).bind fun h4 v =>
+    .pure (g.lift h4, v)
+  | _ =>
+    (isK d k x).bind fun h1 g =>
+    (selF d k j (x.lift h1)).bind fun h2 v =>
+    .pure (g.lift h2, v)
+termination_by x.id
+decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
 
-/-- Whether `t` is built by constructor `k`, read as `caseK` reads it: its flag. -/
-def testK (d k : Nat) (t : Tm (.dt d)) : B (Tm .bool) := fun st =>
-  match h : st.get? t.id with
-  | some (.ite _ c a b) =>
-    have ha : a < t.id := TermTable.below h (by simp [NodeF.kids])
-    have hb : b < t.id := TermTable.below h (by simp [NodeF.kids])
-    match testK d k ⟨a⟩ st with
-    | (ga, st1) => match testK d k ⟨b⟩ st1 with
-      | (gb, st2) => iteG ⟨c⟩ ga gb st2
-  | _ => isK d k t st
-termination_by t.id
+/-- Whether `x` is built by constructor `k`, read as `caseK` reads it: its flag. -/
+def testK (d k : Nat) {t : TermTable} (x : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+  match h : x.node with
+  | .ite _ c a b =>
+    have hk := TmIn.ite_kids h
+    (testK d k ⟨a, hk.1.2.1⟩).bind fun h1 ga =>
+    (testK d k ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1)).bind fun h2 gb =>
+    iteG (((⟨c, hk.1.1⟩ : TmIn t .bool).lift h1).lift h2) (ga.lift h2) gb
+  | _ => isK d k x
+termination_by x.id
+decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
+
+end G
+
+namespace B
+
+def isK (d k : Nat) (a : Tm (.dt d)) : B (Tm .bool) := B.typed a (G.isK d k) TmIn.tm (is d k a)
+
+def selF {s : SmtSort} (d k j : Nat) (a : Tm (.dt d)) : B (Tm s) := B.typed a (G.selF d k j) TmIn.tm (sel d k j a)
+
+def selK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm s) := B.typed t (G.selK d k j) TmIn.tm (sel d k j t)
+
+def caseK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm .bool × Tm s) :=
+  B.typed t (G.caseK d k j) (fun r => (r.1.tm, r.2.tm)) (do pure (← is d k t, ← sel d k j t))
+
+def testK (d k : Nat) (t : Tm (.dt d)) : B (Tm .bool) := B.typed t (G.testK d k) TmIn.tm (is d k t)
+
 
 def itemsOf? (t : TermTable) : (ss : List SmtSort) → List Nat → Option (SlotItems ss)
   | [], [] => some ()
@@ -232,16 +308,6 @@ theorem isFalse_den {t T : TermTable} (hle : t.Le T) {g : Tm .bool} (h : isFalse
     T.den M g.id = .bool false := by
   simp only [isFalse, beq_iff_eq] at h
   exact litAt?_den hle h M
-
-theorem fieldAt?_spec {t : TermTable} {s : SmtSort} {fs : Array Nat} {j : Nat} {x : Tm s}
-    (h : fieldAt? t (s := s) fs j = some x) : fs[j]? = some x.id ∧ t.sortAt x.id = s := by
-  unfold fieldAt? at h
-  split at h
-  · rename_i f hf
-    split at h
-    · cases h; exact ⟨hf, by assumption⟩
-    · cases h
-  · cases h
 
 theorem paramAt_made {s : SmtSort} {as : List (Σ s, Tm s)} (has : st.AllValid as) (i : Nat) :
     Made st (paramAt (s := s) as i st) fun T r =>
@@ -425,21 +491,6 @@ theorem openCall_made {s : SmtSort} {t : Tm s} {as : List (Σ s, Tm s)} (ht : t.
     have hr := (Made.at_ h1 hT).1
     exact ⟨⟨hr.1, by rw [hr.2.1, (ht.le (e.trans hT)).2]⟩, hr.2.2⟩⟩
 
-theorem ite_node {t : TermTable} {σ : SmtSort} {x : Tm σ} (hx : x.Valid t) {s' : SmtSort} {c a b : Nat}
-    (hn : t.get? x.id = some (.ite s' c a b)) :
-    (⟨c⟩ : Tm .bool).Valid t ∧ (⟨a⟩ : Tm σ).Valid t ∧ (⟨b⟩ : Tm σ).Valid t ∧
-      ∀ T, t.Le T → ∀ M, T.den M x.id = if (T.den M c).toBool then T.den M a else T.den M b := by
-  have hw := wants_sorts hn (Le.refl _)
-  have hs : s' = σ := by have := hx.2; rw [sortAt_get hn] at this; exact this
-  subst hs
-  have hl : ∀ j ∈ [c, a, b], j < t.size := fun j hj => by
-    have := below hn (by simpa [NodeF.kids] using hj); have := hx.1; omega
-  simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
-    List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Option.some.injEq, forall_eq'] at hw
-  refine ⟨⟨hl c (by simp), hw.1⟩, ⟨hl a (by simp), hw.2.1⟩, ⟨hl b (by simp), hw.2.2⟩, fun T hT M => ?_⟩
-  rw [den_get (hT _ _ hn)]
-  rfl
-
 theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : TermTable}, t.Valid st →
     Made st (openRes t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den M t.id := by
   obtain ⟨i⟩ := t
@@ -527,42 +578,66 @@ theorem orK_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
   · rename_i h1 h2; exact lit false fun T hT M => by rw [litAt?_den hT h1, litAt?_den hT h2]; rfl
   · exact B.or_made ha hb
 
-/-- A node of datatype `d` built by a constructor is built by one of `d`'s. -/
-theorem ctor_dt {t : TermTable} {d : Nat} {a : Tm (.dt d)} (ha : a.Valid t) {d' k' : Nat}
-    {fs : Array Nat} (hn : t.get? a.id = some (.ctor d' k' fs)) : d' = d := by
-  have := ha.2; rw [sortAt_get hn] at this; simpa [NodeF.sort] using this
+end B
 
-theorem isK_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
-    Made st (isK d k a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).is d k) := by
+namespace G
+
+variable {t : TermTable} {s : SmtSort}
+
+theorem fieldIn?_spec {fs : Array Nat} {hfs : ∀ f ∈ fs, f < t.size} {j : Nat} {x : TmIn t s}
+    (h : fieldIn? fs hfs j = some x) : fs[j]? = some x.id := by
+  unfold fieldIn? at h
+  split at h
+  · rename_i f hf
+    split at h
+    · cases h; exact hf
+    · cases h
+  · cases h
+
+theorem isK_den {d k : Nat} (a : TmIn t (.dt d)) (M : SolverModel) :
+    (isK d k a).den M = .bool ((a.den M).is d k) := by
   unfold isK
   split
   · rename_i d' k' fs hn
-    obtain rfl := ctor_dt ha hn
-    exact (B.lit_made _).mono fun T r hT h => ⟨h.1, fun M => by
-      rw [h.2, den_get (((Made.le (B.lit_made (st := st) (k' == k))).trans hT) _ _ hn)]
-      simp [NodeF.map, NodeF.eval, Val.is]⟩
-  · exact B.is_made ha
+    have hg := a.get?_id hn
+    obtain rfl := B.ctor_dt a.valid hg
+    rw [lit_den]
+    simp only [TmIn.den, TermTable.den_get hg]
+    simp [NodeF.map, NodeF.eval, Val.is]
+  · exact is_den a M
 
-theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
-    Made st (selF (s := s) d k j a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M a.id) := by
+theorem selF_den {d k j : Nat} (a : TmIn t (.dt d)) (M : SolverModel) :
+    (selF d k j a : Grown t (TmIn · s)).den M = M.sel d k j (a.den M) := by
   unfold selF
   split
   · rename_i d' k' fs hn
     split
     · rename_i x hk hx
-      obtain rfl := ctor_dt ha hn
+      have hg := a.get?_id hn
+      obtain rfl := B.ctor_dt a.valid hg
       obtain rfl : k' = k := by simpa using hk
-      obtain ⟨hj, hxs⟩ := fieldAt?_spec hx
-      have hxl : x.id < st.size := by
-        have := below hn (by simpa [NodeF.kids] using Array.mem_of_getElem? hj); have := ha.1; omega
-      refine Made.pure' fun T hT => ⟨(show x.Valid st from ⟨hxl, hxs⟩).le hT, fun M => ?_⟩
-      rw [den_get (hT _ _ hn)]
+      have hj := fieldIn?_spec hx
+      simp only [Grown.pure_den, TmIn.den]
+      rw [TermTable.den_get hg]
       obtain ⟨hl, he⟩ := Array.getElem?_eq_some_iff.1 hj
       simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map, Function.comp_def]
       rw [SolverModel.sel_self M (by simpa using hl)]
       simp [he]
-    · exact B.sel_made ha
-  · exact B.sel_made ha
+    · exact sel_den a M
+  · exact sel_den a M
+
+end G
+
+namespace B
+
+theorem isK_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
+    Made st (isK d k a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).is d k) :=
+  B.typed_den (V := fun _ v => .bool (v.is d k)) ha fun M => G.isK_den _ M
+
+theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
+    Made st (selF (s := s) d k j a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M a.id) :=
+  B.typed_den (V := fun M v => M.sel d k j v) ha fun M => G.selF_den _ M
+
 
 theorem iteG_made {c a b : Tm .bool} (hc : c.Valid st) (ha : a.Valid st) (hb : b.Valid st) :
     Made st (iteG c a b st) fun T r =>
@@ -601,34 +676,128 @@ theorem pick_made {α β : Type} {mk : α → α → B α} {c a b : Tm .bool} {x
       · rfl
     · exact hmk.mono fun T r _ h => ⟨h.1, fun M _ => h.2 M⟩
 
-theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (selK (s := s) d k j t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M t.id) := by
-  obtain ⟨i⟩ := t
-  induction i using Nat.strongRecOn with
+end B
+
+namespace G
+
+variable {t : TermTable} {s : SmtSort}
+
+theorem iteG_den (c a b : TmIn t .bool) (M : SolverModel) :
+    (iteG c a b).den M = if (c.den M).toBool then a.den M else b.den M := by
+  unfold iteG
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true] at h
+    have ea : a.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h.1 M
+    have eb : b.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h.2 M
+    rw [lit_den, ea, eb]
+    split <;> rfl
+  · exact ite_den c a b M
+
+theorem pick_den (c a b : TmIn t .bool) (x y : TmIn t s) (M : SolverModel)
+    (hg : (if (c.den M).toBool then a.den M else b.den M) = .bool true) :
+    (pick c a b x y).den M = if (c.den M).toBool then x.den M else y.den M := by
+  unfold pick
+  split
+  · rename_i h
+    have eb : b.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h M
+    split
+    · rfl
+    · rename_i hc; simp only [hc, Bool.false_eq_true, ite_false, eb] at hg; cases hg
+  · split
+    · rename_i _ h
+      have ea : a.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h M
+      split
+      · rename_i hc; simp only [hc, ite_true, ea] at hg; cases hg
+      · rfl
+    · exact ite_den c x y M
+
+theorem selK_den {d k j : Nat} (x : TmIn t (.dt d)) (M : SolverModel) :
+    (selK d k j x : Grown t (TmIn · s)).den M = M.sel d k j (x.den M) := by
+  obtain ⟨i, hv⟩ := x
+  induction i using Nat.strongRecOn generalizing t with
   | _ i ih =>
-  intro st ht
+  have ih' : ∀ {t : TermTable} (y : TmIn t (.dt d)), y.id < i →
+      (selK d k j y : Grown t (TmIn · s)).den M = M.sel d k j (y.den M) := fun y hy => by
+    obtain ⟨b, hb⟩ := y; exact ih b hy hb
   rw [selK]
   split
-  · rename_i c a b hn
-    · obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn
-      dsimp only
-      have g1 := ih a (below hn (by simp [NodeF.kids])) ha
-      generalize selK (s := s) d k j ⟨a⟩ st = r1 at g1
-      obtain ⟨ra, st1⟩ := r1
-      dsimp only
-      have h1 := Made.le g1
-      have g2 := ih b (below hn (by simp [NodeF.kids])) (hb.le h1)
-      generalize selK (s := s) d k j ⟨b⟩ st1 = r2 at g2
-      obtain ⟨rb, st2⟩ := r2
-      dsimp only
-      have h2 := Made.le g2
-      have g3 := B.ite_made (hc.le (h1.trans h2)) ((g1.2 _ h2).1) (g2.2 _ (Le.refl _)).1
-      refine Made.of_le (h1.trans h2) <| g3.mono fun T r hT h => ⟨h.1, fun M => ?_⟩
-      have e3 := Made.le g3
-      rw [h.2, (g1.2 T (h2.trans (e3.trans hT))).2, (g2.2 T (e3.trans hT)).2,
-        hd T (h1.trans (h2.trans (e3.trans hT))) M]
-      split <;> rfl
-  · exact selF_made ht
+  · rename_i c a b h
+    have hk := TmIn.ite_kids h
+    have ea : (selK d k j (⟨a, hk.1.2.1⟩ : TmIn t _) : Grown t (TmIn · s)).den M = M.sel d k j (t.den M a) :=
+      ih' _ hk.2.1.2.1
+    have eb : ∀ {t' : TermTable} (h1 : t.Le t'),
+        (selK d k j ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1) : Grown t' (TmIn · s)).den M = M.sel d k j (t.den M b) :=
+      fun h1 => (ih' ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1) hk.2.1.2.2).trans (by rw [TmIn.den_lift]; rfl)
+    simp only [Grown.bind_den, ite_den, TmIn.den_lift, Grown.val_den, ea, eb, hk.2.2 M]
+    simp only [TmIn.den]
+    split <;> simp_all
+  · exact selF_den _ M
+
+theorem testK_den {d k : Nat} (x : TmIn t (.dt d)) (M : SolverModel) :
+    (testK d k x).den M = .bool ((x.den M).is d k) := by
+  obtain ⟨i, hv⟩ := x
+  induction i using Nat.strongRecOn generalizing t with
+  | _ i ih =>
+  have ih' : ∀ {t : TermTable} (y : TmIn t (.dt d)), y.id < i →
+      (testK d k y).den M = .bool ((y.den M).is d k) := fun y hy => by
+    obtain ⟨b, hb⟩ := y; exact ih b hy hb
+  rw [testK]
+  split
+  · rename_i c a b h
+    have hk := TmIn.ite_kids h
+    have ea : (testK d k (⟨a, hk.1.2.1⟩ : TmIn t _) : Grown t (TmIn · .bool)).den M = .bool ((t.den M a).is d k) :=
+      ih' _ hk.2.1.2.1
+    have eb : ∀ {t' : TermTable} (h1 : t.Le t'),
+        (testK d k ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1) : Grown t' (TmIn · .bool)).den M = .bool ((t.den M b).is d k) :=
+      fun h1 => (ih' ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1) hk.2.1.2.2).trans (by rw [TmIn.den_lift]; rfl)
+    simp only [Grown.bind_den, iteG_den, TmIn.den_lift, Grown.val_den, ea, eb, hk.2.2 M]
+    simp only [TmIn.den]
+    split <;> simp_all
+  · exact isK_den _ M
+
+/-- `caseK`'s claim on what it built from a handle whose value is `v`: its flag is the tester's value, and where the
+flag holds its value is the selector's. -/
+def CaseIn (M : SolverModel) (d k j : Nat) (v : Val) {t' : TermTable} (r : TmIn t' .bool × TmIn t' s) : Prop :=
+  r.1.den M = .bool (v.is d k) ∧ (r.1.den M = .bool true → r.2.den M = M.sel d k j v)
+
+theorem caseK_sat {d k j : Nat} (x : TmIn t (.dt d)) (M : SolverModel) :
+    (caseK (s := s) d k j x).Sat (CaseIn M d k j (x.den M)) := by
+  obtain ⟨i, hv⟩ := x
+  induction i using Nat.strongRecOn generalizing t with
+  | _ i ih =>
+  have ih' : ∀ {t : TermTable} (y : TmIn t (.dt d)), y.id < i →
+      (caseK (s := s) d k j y).Sat (CaseIn M d k j (y.den M)) := fun y hy => by
+    obtain ⟨b, hb⟩ := y; exact ih b hy hb
+  rw [caseK]
+  split
+  · rename_i c a b h
+    have hk := TmIn.ite_kids h
+    have ea := ih' (⟨a, hk.1.2.1⟩ : TmIn t _) hk.2.1.2.1
+    have eb := ih' ((⟨b, hk.1.2.2⟩ : TmIn t _).lift (caseK (s := s) d k j ⟨a, hk.1.2.1⟩).le) hk.2.1.2.2
+    simp only [Grown.Sat, CaseIn, TmIn.den_lift] at ea eb
+    simp only [Grown.bind_sat]
+    simp only [Grown.Sat, Grown.pure, CaseIn, TmIn.den_lift, Grown.val_den, iteG_den]
+    rw [hk.2.2 M]
+    refine ⟨?_, fun hg => ?_⟩
+    · rw [ea.1, eb.1]; simp only [TmIn.den]; split <;> simp_all
+    · rw [pick_den _ _ _ _ _ M (by simpa only [TmIn.den_lift] using hg)]
+      simp only [TmIn.den_lift]
+      simp only [TmIn.den] at hg ea eb ⊢
+      split <;> rename_i hcv <;> simp only [hcv, ite_true, ite_false, Bool.false_eq_true] at hg ⊢
+      · exact ea.2 hg
+      · exact eb.2 hg
+  · simp only [Grown.bind_sat]
+    simp only [Grown.Sat, Grown.pure, CaseIn, TmIn.den_lift, Grown.val_den, isK_den, selF_den]
+    exact ⟨trivial, fun _ => trivial⟩
+
+end G
+
+namespace B
+
+theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
+    Made st (selK (s := s) d k j t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M t.id) :=
+  fun ht => B.typed_den (V := fun M v => M.sel d k j v) ht fun M => G.selK_den _ M
 
 /-- `caseK`'s contract: its flag is the tester's value, and where it holds its value is the selector's. -/
 def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm (.dt d)) (r : Tm .bool × Tm s) :
@@ -637,91 +806,20 @@ def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm
     (T.den M r.1.id = .bool true → T.den M r.2.id = M.sel d k j (T.den M t.id))
 
 theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (caseK (s := s) d k j t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, CaseOk T M d k j t r := by
-  obtain ⟨i⟩ := t
-  induction i using Nat.strongRecOn with
-  | _ i ih =>
-  intro st ht
-  have dflt : Made st ((do pure (← isK d k ⟨i⟩, ← selF (s := s) d k j ⟨i⟩) : B (Tm .bool × Tm s)) st) fun T r =>
-      (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, CaseOk T M d k j ⟨i⟩ r :=
-    Made.bind' (isK_made ht) fun g st1 h1 hg => Made.bind' (selF_made (ht.le h1)) fun x st2 h2 hx =>
-      Made.pure' fun T hT => ⟨⟨(hg T (h2.trans hT)).1, (hx T hT).1⟩, fun M =>
-        ⟨(hg T (h2.trans hT)).2 M, fun _ => (hx T hT).2 M⟩⟩
-  rw [caseK]
-  split
-  · rename_i c a b hn
-    · obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn
-      dsimp only
-      have g1 := ih a (below hn (by simp [NodeF.kids])) ha
-      generalize caseK (s := s) d k j ⟨a⟩ st = r1 at g1
-      obtain ⟨⟨ga, xa⟩, st1⟩ := r1
-      dsimp only
-      have h1 := Made.le g1
-      have g2 := ih b (below hn (by simp [NodeF.kids])) (hb.le h1)
-      generalize caseK (s := s) d k j ⟨b⟩ st1 = r2 at g2
-      obtain ⟨⟨gb, xb⟩, st2⟩ := r2
-      dsimp only
-      have h2 := Made.le g2
-      have va := (g1.2 _ h2).1
-      have vb := (g2.2 _ (Le.refl _)).1
-      have hc2 := hc.le (h1.trans h2)
-      have g3 := iteG_made hc2 va.1 vb.1
-      generalize iteG ⟨c⟩ ga gb st2 = r3 at g3
-      obtain ⟨g, st3⟩ := r3
-      dsimp only
-      have h3 := Made.le g3
-      have g4 := pick_made (mk := ite ⟨c⟩) (c := ⟨c⟩) (a := ga) (b := gb) (x := xa) (y := xb)
-        (st := st3) (fun T M x => T.den M x.id) (fun T x => x.Valid T)
-        (fun T hT => ⟨va.2.le (h3.trans hT), vb.2.le (h3.trans hT)⟩)
-        (B.ite_made (hc2.le h3) (va.2.le h3) (vb.2.le h3))
-      generalize pick (ite ⟨c⟩) ga gb xa xb st3 = r4 at g4
-      obtain ⟨x, st4⟩ := r4
-      dsimp only
-      have h4 := Made.le g4
-      refine ⟨h1.trans (h2.trans (h3.trans h4)), fun T hT => ⟨⟨(g3.2 T (h4.trans hT)).1, (g4.2 T hT).1⟩, fun M => ?_⟩⟩
-      have eg := (g3.2 T (h4.trans hT)).2 M
-      have ea := (g1.2 T (h2.trans (h3.trans (h4.trans hT)))).2 M
-      have eb := (g2.2 T (h3.trans (h4.trans hT))).2 M
-      have et := hd T (h1.trans (h2.trans (h3.trans (h4.trans hT)))) M
-      have ex := (g4.2 T hT).2 M
-      simp only at eg ex
-      refine ⟨?_, fun hg => ?_⟩
-      · rw [eg, ea.1, eb.1, et]; split <;> rfl
-      · rw [eg] at hg
-        rw [ex hg, et]
-        split <;> rename_i hcv <;> simp only [hcv, ite_true, ite_false, Bool.false_eq_true] at hg ⊢
-        · exact ea.2 hg
-        · exact eb.2 hg
-  · exact dflt
+    Made st (caseK (s := s) d k j t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, CaseOk T M d k j t r :=
+  fun {st} ht => B.typed_made ht fun T hT => by
+    have hle := (G.caseK (s := s) d k j ⟨t.id, ht⟩).le
+    refine ⟨⟨(G.caseK (s := s) d k j _).val.1.valid.le hT, (G.caseK (s := s) d k j _).val.2.valid.le hT⟩,
+      fun M => ?_⟩
+    have e := G.caseK_sat (s := s) (k := k) (j := j) (⟨t.id, ht⟩ : TmIn st _) M
+    simp only [Grown.Sat, G.CaseIn, TmIn.den] at e
+    simp only [CaseOk, TmIn.tm, TermTable.den_le hT M (TmIn.id_lt _), TermTable.den_le (hle.trans hT) M ht.1]
+    exact e
 
 theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (testK d k t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M t.id).is d k) := by
-  obtain ⟨i⟩ := t
-  induction i using Nat.strongRecOn with
-  | _ i ih =>
-  intro st ht
-  rw [testK]
-  split
-  · rename_i c a b hn
-    · obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn
-      dsimp only
-      have g1 := ih a (below hn (by simp [NodeF.kids])) ha
-      generalize testK d k ⟨a⟩ st = r1 at g1
-      obtain ⟨ga, st1⟩ := r1
-      dsimp only
-      have h1 := Made.le g1
-      have g2 := ih b (below hn (by simp [NodeF.kids])) (hb.le h1)
-      generalize testK d k ⟨b⟩ st1 = r2 at g2
-      obtain ⟨gb, st2⟩ := r2
-      dsimp only
-      have h2 := Made.le g2
-      have g3 := iteG_made (hc.le (h1.trans h2)) ((g1.2 _ h2).1) (g2.2 _ (Le.refl _)).1
-      refine Made.of_le (h1.trans h2) <| g3.mono fun T r hT h => ⟨h.1, fun M => ?_⟩
-      have e3 := Made.le g3
-      rw [h.2, (g1.2 T (h2.trans (e3.trans hT))).2, (g2.2 T (e3.trans hT)).2,
-        hd T (h1.trans (h2.trans (e3.trans hT))) M]
-      split <;> rfl
-  · exact isK_made ht
+    Made st (testK d k t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M t.id).is d k) :=
+  fun ht => B.typed_den (V := fun _ v => .bool (v.is d k)) ht fun M => G.testK_den _ M
+
 
 theorem itemsOf?_spec {t : TermTable} : (ss : List SmtSort) → (xs : List Nat) → {ys : SlotItems ss} →
     itemsOf? t ss xs = some ys → (∀ x ∈ xs, x < t.size) →

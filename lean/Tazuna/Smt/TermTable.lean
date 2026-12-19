@@ -712,6 +712,18 @@ theorem accepts_fits {t : TermTable} {n : Node} (h : t.accepts n = true) : Fits 
   · obtain ⟨m, hm, hs'⟩ := hk p hp
     exact ⟨m, hm, hs' s hs⟩
 
+/-- A node whose children are in `t` at the sorts it wants fits at the end of `t`. -/
+theorem fits_of {t : TermTable} {n : Node}
+    (h : ∀ p ∈ n.wants, p.1 < t.size ∧ ∀ s, p.2 = some s → t.sortAt p.1 = s) : Fits t.get? t.size n := by
+  refine ⟨fun j hj => ?_, fun p hp s hs => ?_⟩
+  · obtain ⟨o, ho⟩ := NodeF.mem_wants_of_mem hj
+    exact (h _ ho).1
+  · obtain ⟨m, hm⟩ := get?_of_lt (h p hp).1
+    refine ⟨m, hm, ?_⟩
+    have := (h p hp).2 s hs
+    simp only [sortAt, sortIn, hm, Option.map_some, Option.getD_some] at this
+    exact this
+
 /-- `t` with `n` at id `t.size`. It takes `t` apart first, so the head segment is unshared and grows in place. -/
 def push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits t.get? t.size n) : TermTable :=
   match t with
@@ -723,13 +735,13 @@ theorem get?_push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits
   exact getIn_push g gs n _ i
 
 /-- Intern: the node's id when `t` holds it, else a new id at the head. -/
-def mk (t : TermTable) (n : Node) (h : t.accepts n = true) :
+def mk (t : TermTable) (n : Node) (h : Fits t.get? t.size n) :
     {p : TermTable × Nat // t.Le p.1 ∧ p.1.get? p.2 = some n} :=
   match hl : t.lookup n with
   | some i => ⟨(t, i), fun _ _ h => h, (t.wf.index n i).1 hl⟩
   | none =>
     let k := t.size
-    ⟨(t.push n hl (accepts_fits h), k), fun i m hm => by
+    ⟨(t.push n hl h, k), fun i m hm => by
       have := get?_lt hm
       rw [get?_push]; simp [show i ≠ t.size by omega, hm],
       by rw [get?_push]; simp [k]⟩

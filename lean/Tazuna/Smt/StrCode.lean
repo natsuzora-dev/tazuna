@@ -676,8 +676,8 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
           have := Term.mapM_scodeS_fst hk
           rw [map_zip_fst (fun x : Σ s, Term s => x.1.code) _ _ (by simp [NodeF.kidPars_length])] at this
           simpa [List.map_map, Function.comp_def, ← TermTable.sortAt_eq] using this
-        have ha : s1.tab.accepts (c.setKids cs hl) = true := by
-          refine TermTable.accepts_of fun p hp => ?_
+        have ha : Seg.Fits s1.tab.get? s1.tab.size (c.setKids cs hl) := by
+          refine TermTable.fits_of fun p hp => ?_
           simp only [NodeF.wants, NodeF.kids_setKids, NodeF.kidSorts_setKids] at hp
           refine ⟨hcs _ (List.of_mem_zip hp).1, fun s hs => ?_⟩
           have hp' := List.mem_map_of_mem (f := Prod.map s1.tab.sortAt id) hp
@@ -714,7 +714,7 @@ namespace TermTable
 
 /-- The integer variable `n`, in `t`. -/
 def intVar (t : TermTable) (n : Nat) : {r : TermTable × Nat // t.Le r.1 ∧ r.2 < r.1.size ∧ r.1.unfold r.2 = ⟨.int, .var n⟩} :=
-  match t.mk (.var .int n) (by simp [accepts, NodeF.wants, NodeF.kids]) with
+  match t.mk (.var .int n) (fits_of (by simp [NodeF.wants, NodeF.kids])) with
   | ⟨(t', i), hle, hget⟩ => ⟨(t', i), hle, get?_lt hget, by rw [unfold_get hget]; rfl⟩
 
 /-- `var a < var b`, in `t`. -/
@@ -724,7 +724,7 @@ def ltVars (t : TermTable) (a b : Nat) :
   | ⟨(t1, ia), h1⟩ => match t1.intVar b with
     | ⟨(t2, ib), h2⟩ =>
       have ua : t2.unfold ia = ⟨.int, .var a⟩ := (unfold_le h2.1 h1.2.1).trans h1.2.2
-      have ha : t2.accepts (.lt ia ib) = true := accepts_of fun p hp => by
+      have ha : Seg.Fits t2.get? t2.size (.lt ia ib) := fits_of fun p hp => by
         simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
           List.not_mem_nil, or_false] at hp
         rcases hp with rfl | rfl
