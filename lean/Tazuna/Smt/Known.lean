@@ -18,7 +18,7 @@ def isFalse (t : TermTable) (g : Tm .bool) : Bool := (t.get? g.id).any (·.op ==
 
 /-- The literal at `i`, if its node is one. -/
 def litAt? (t : TermTable) (i : Nat) : Option Bool := match t.get? i with
-  | some ⟨.bool b, _, _, _⟩ => some b
+  | some ⟨.bool b, _, _⟩ => some b
   | _ => none
 
 /-- Field `j` of the children `fs`, where it has sort `s`. -/
@@ -79,11 +79,11 @@ def openCall {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun
 between calls. -/
 def openRes {s : SmtSort} (t : Tm s) : B (Tm s) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.call, _, kids, _⟩ =>
+  | some ⟨.call, _, kids⟩ =>
     match kids.toList with
     | b :: xs => openCall (s := s) ⟨b⟩ (xs.map fun x => ⟨st.sortAt x, ⟨x⟩⟩) st
     | [] => (t, st)
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -116,12 +116,12 @@ def orK (a b : Tm .bool) : B (Tm .bool) := fun st =>
 
 def isK (d k : Nat) (a : Tm (.dt d)) : B (Tm .bool) := fun st =>
   match st.get? a.id with
-  | some ⟨.ctor _ k', _, _, _⟩ => lit (k' == k) st
+  | some ⟨.ctor _ k', _, _⟩ => lit (k' == k) st
   | _ => is d k a st
 
 def selF {s : SmtSort} (d k j : Nat) (a : Tm (.dt d)) : B (Tm s) := fun st =>
   match st.get? a.id with
-  | some ⟨.ctor _ k', _, fs, _⟩ =>
+  | some ⟨.ctor _ k', _, fs⟩ =>
     match k' == k, fieldAt? st (s := s) fs j with
     | true, some x => (x, st)
     | _, _ => sel d k j a st
@@ -139,7 +139,7 @@ def pick {α : Type} (mk : α → α → B α) (a b : Tm .bool) (x y : α) : B �
 value. -/
 def selK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm s) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -154,7 +154,7 @@ termination_by t.id
 where the tester holds. -/
 def caseK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm .bool × Tm s) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -170,7 +170,7 @@ termination_by t.id
 /-- Whether `t` is built by constructor `k`, read as `caseK` reads it: its flag. -/
 def testK (d k : Nat) (t : Tm (.dt d)) : B (Tm .bool) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -194,7 +194,7 @@ def flagItems? (t : TermTable) (ss : List SmtSort) : List Nat → Option (Tm .bo
 where the flag holds. -/
 def slotK (dt : Nat) (ss : List SmtSort) (t : Tm (.dt dt)) : B (Slot ss) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -204,7 +204,7 @@ def slotK (dt : Nat) (ss : List SmtSort) (t : Tm (.dt dt)) : B (Slot ss) := fun 
           | (f, st3) => match pick (SlotItems.ite ⟨kids[0]⟩) fa fb xa xb st3 with
             | (x, st4) => ((f, x), st4)
     else slotSels dt ss t st
-  | some ⟨.ctor _ k, _, fs, _⟩ =>
+  | some ⟨.ctor _ k, _, fs⟩ =>
     match k == 0, flagItems? st ss fs.toList with
     | true, some r => (r, st)
     | _, _ => slotSels dt ss t st
@@ -254,7 +254,7 @@ theorem litAt?_den {t T : TermTable} (hle : t.Le T) {i : Nat} {b : Bool} (h : li
     T.den M i = .bool b := by
   unfold litAt? at h
   split at h
-  · rename_i b' _ _ _ hn
+  · rename_i b' _ _ hn
     cases h
     rw [den_get (hle _ _ hn)]
     rfl
@@ -487,7 +487,7 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : TermTable}, t.Valid st
     ⟨Le.refl _, fun T hT => ⟨ht.le hT, fun _ => rfl⟩⟩
   rw [openRes]
   split
-  · rename_i kids _ hn
+  · rename_i kids hn
     obtain ⟨hf, hs⟩ := node_sorts hn
     split
     · rename_i b xs hk
@@ -507,7 +507,7 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : TermTable}, t.Valid st
       simp only [hk, List.map_cons, Op.eval, dens, List.map_map]
       rfl
     · exact same
-  · rename_i kids _ hn
+  · rename_i kids hn
     split
     · rename_i hk
       obtain ⟨hf, hs⟩ := node_sorts hn
@@ -590,7 +590,7 @@ theorem orK_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
 
 /-- A node of datatype `d` built by a constructor is built by one of `d`'s. -/
 theorem ctor_dt {t : TermTable} {d : Nat} {a : Tm (.dt d)} (ha : a.Valid t) {d' k' : Nat} {s' : SmtSort}
-    {fs : Array Nat} {c : Bool} (hn : t.get? a.id = some ⟨.ctor d' k', s', fs, c⟩) : d' = d := by
+    {fs : Array Nat} (hn : t.get? a.id = some ⟨.ctor d' k', s', fs⟩) : d' = d := by
   obtain ⟨hf, hs⟩ := node_sorts hn
   have := ha.2; rw [hs] at this; subst this
   exact (by simpa [Op.fits] using hf : d = d').symm
@@ -599,7 +599,7 @@ theorem isK_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
     Made st (isK d k a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).is d k) := by
   unfold isK
   split
-  · rename_i k' _ fs _ hn
+  · rename_i k' _ fs hn
     obtain rfl := ctor_dt ha hn
     exact (B.lit_made _).mono fun T r hT h => ⟨h.1, fun M => by
       rw [h.2, den_get (((Made.le (B.lit_made (st := st) (k' == k))).trans hT) _ _ hn)]
@@ -610,7 +610,7 @@ theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st)
     Made st (selF (s := s) d k j a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M a.id) := by
   unfold selF
   split
-  · rename_i k' _ fs _ hn
+  · rename_i k' _ fs hn
     split
     · rename_i x hk hx
       obtain rfl := ctor_dt ha hn
@@ -666,7 +666,7 @@ theorem pick_made {α β : Type} {mk : α → α → B α} {c a b : Tm .bool} {x
     · exact hmk.mono fun T r _ h => ⟨h.1, fun M _ => h.2 M⟩
 
 theorem ite_node {t : TermTable} {σ : SmtSort} {x : Tm σ} (hx : x.Valid t) {s' : SmtSort} {kids : Array Nat}
-    {c : Bool} (hn : t.get? x.id = some ⟨.ite, s', kids, c⟩) (hk : kids.size = 3) :
+    (hn : t.get? x.id = some ⟨.ite, s', kids⟩) (hk : kids.size = 3) :
     (⟨kids[0]⟩ : Tm .bool).Valid t ∧ (⟨kids[1]⟩ : Tm σ).Valid t ∧ (⟨kids[2]⟩ : Tm σ).Valid t ∧
       ∀ T, t.Le T → ∀ M, T.den M x.id = if (T.den M kids[0]).toBool then T.den M kids[1] else T.den M kids[2] := by
   obtain ⟨hf, hs⟩ := node_sorts hn
@@ -691,7 +691,7 @@ theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermT
   intro st ht
   rw [selK]
   split
-  · rename_i kids _ hn
+  · rename_i kids hn
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
@@ -735,7 +735,7 @@ theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Term
         ⟨(hg T (h2.trans hT)).2 M, fun _ => (hx T hT).2 M⟩⟩
   rw [caseK]
   split
-  · rename_i kids _ hn
+  · rename_i kids hn
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
@@ -792,7 +792,7 @@ theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid 
   intro st ht
   rw [testK]
   split
-  · rename_i kids _ hn
+  · rename_i kids hn
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
@@ -850,7 +850,7 @@ theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : 
           ⟨(hf T (h2.trans hT)).2 M, fun _ => (hxs T hT).2 M⟩⟩
   rw [slotK]
   split
-  · rename_i kids _ hn
+  · rename_i kids hn
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
@@ -897,7 +897,7 @@ theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : 
         · exact ea.2 hg
         · exact eb.2 hg
     · exact dflt
-  · rename_i k _ fs _ hn
+  · rename_i k _ fs hn
     split
     · rename_i r hk hr
       obtain rfl : k = 0 := by simpa using hk

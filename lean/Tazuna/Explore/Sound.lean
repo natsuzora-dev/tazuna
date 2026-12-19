@@ -48,12 +48,6 @@ theorem Reach.inv [Runnable v] {P : List (AnySite T)} (hP : SitesUnique P) (hv :
   | init => exact init_inv
   | step _ _ hn ih => rw [move_next_state hn]; exact step_inv hP hv _ ih _
 
-section Valid
-
-variable {P : ValRen}
-
-end Valid
-
 structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes v x (move w n x).result, st.classes.has c = true
   faults : ∀ f, (move w n x).result.outcome = .halted (.fault f) → st.faults.has f = true

@@ -2,7 +2,7 @@ import Tazuna.Smt.Admit
 import Tazuna.Smt.Order
 import Tazuna.Smt.EncodeExact
 import Tazuna.Smt.RuleCode
-import Tazuna.Smt.Memo
+import Tazuna.Smt.Errors
 
 namespace Tazuna.Smt
 

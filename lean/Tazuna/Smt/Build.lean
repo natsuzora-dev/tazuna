@@ -77,7 +77,7 @@ theorem mkNode_le (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : t
   · exact Le.refl _
 
 theorem mkNode_get {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h : t.accepts op s kids = true) :
-    (t.mkNode op s kids).2.get? (t.mkNode op s kids).1.id = some (t.node op s kids) := by
+    (t.mkNode op s kids).2.get? (t.mkNode op s kids).1.id = some ⟨op, s, kids⟩ := by
   simp only [mkNode, h, dite_true]
   exact (t.mk op s kids _).2.2
 
@@ -86,7 +86,6 @@ theorem mkNode_den {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h
     (M : SolverModel) :
     (t.mkNode op s kids).2.den M (t.mkNode op s kids).1.id = op.eval M (kids.toList.map fun j M' => t.den M' j) := by
   rw [den_get (mkNode_get h)]
-  simp only [node]
   congr 1
   refine List.map_congr_left fun j hj => funext fun M' => den_le (mkNode_le t op s kids) M' ?_
   simp only [accepts, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, decide_eq_true_eq] at h
@@ -95,7 +94,7 @@ theorem mkNode_den {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h
 theorem mkNode_valid {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h : t.accepts op s kids = true) :
     (t.mkNode op s kids).1.Valid (t.mkNode op s kids).2 := by
   have hg := mkNode_get h
-  exact ⟨get?_lt hg, by simp [sortAt, Seg.sortIn, hg, node]⟩
+  exact ⟨get?_lt hg, by simp [sortAt, Seg.sortIn, hg]⟩
 
 theorem accepts_iff {t : TermTable} {op : Op} {s : SmtSort} {kids : List Nat} (hk : ∀ j ∈ kids, j < t.size) :
     t.accepts op s kids.toArray = true ↔ op.fits s (kids.map t.sortAt) = true := by
@@ -235,9 +234,7 @@ theorem mkNode_made {st : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} 
     Made st (st.mkNode op s kids) fun T r =>
       r.Valid T ∧ ∀ M, T.den M r.id = op.eval M (kids.toList.map fun j M' => T.den M' j) :=
   ⟨mkNode_le st op s kids, fun T hT =>
-    ⟨(mkNode_valid h).le hT, fun M => by
-      rw [den_get (hT _ _ (mkNode_get h))]
-      rfl⟩⟩
+    ⟨(mkNode_valid h).le hT, fun M => by rw [den_get (hT _ _ (mkNode_get h))]⟩⟩
 
 end TermTable
 
@@ -323,10 +320,6 @@ variable {st : TermTable}
 private theorem accepts_of {op : Op} {s : SmtSort} {kids : List Nat} (hk : ∀ j ∈ kids, j < st.size)
     (hf : op.fits s (kids.map st.sortAt) = true) : st.accepts op s kids.toArray = true :=
   (TermTable.accepts_iff hk).2 hf
-
-/-- What a node built over valid children means. -/
-abbrev Means {s : SmtSort} (T : TermTable) (r : Tm s) (v : SolverModel → Val) : Prop :=
-  r.Valid T ∧ ∀ M, T.den M r.id = v M
 
 theorem B.leaf_made {s : SmtSort} {op : Op} (hf : op.fits s [] = true) :
     Made st ((B.node op #[] : B (Tm s)) st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = op.eval M [] :=
@@ -539,5 +532,55 @@ theorem B.sumT_made : {st : TermTable} → {as : List (Tm .int)} → (∀ a ∈ 
     simp [Val.toInt]
 
 end
+
+section Examples
+
+/-- `x + 1`, built twice, then `f(p) = p + 1` called at `x`. -/
+private def sample : TermTable × List Nat :=
+  let b : B (List Nat) := do
+    let x : Tm .int ← B.var .int 0
+    let one ← B.int 1
+    let a ← B.add x one
+    let b ← B.add x one
+    let p : Tm .int ← B.param .int 0
+    let body ← B.add p one
+    let c : Tm .int ← B.node .call #[body.id, x.id]
+    pure [x.id, one.id, a.id, b.id, p.id, body.id, c.id]
+  let (ids, t) := b.run TermTable.empty
+  (t, ids)
+
+private def model : SolverModel :=
+  { vars := fun _ => .int 41, divZero := id, modZero := id, selOther := fun _ _ _ v => v, defs := fun _ => .bool false,
+    funs := fun _ _ => 0, params := fun _ => .bool false, calls := fun _ _ => .bool false, lets := fun _ => .bool false }
+
+-- A node built twice is one id, and the table holds it once.
+#guard match sample with
+  | (t, [_, _, a, b, _, _, _]) => a == b && t.size == 6
+  | _ => false
+
+-- `x + 1` and the call of `p + 1` at `x` both mean 42 where `x` is 41.
+#guard match sample with
+  | (t, [_, _, a, _, _, _, c]) => t.denOf model a == .int 42 && t.denOf model c == .int 42
+  | _ => false
+
+-- An ill-typed node is refused: `and` of two ints adds nothing and gets an id past the table.
+#guard match sample with
+  | (t, [x, one, _, _, _, _, _]) =>
+    let (r, t') := t.mkNode .and .bool #[x, one]
+    r.id == t.size && t'.size == t.size
+  | _ => false
+
+-- A fork adds to its own segment: the parent keeps its size and does not find the fork's node, two forks give the
+-- same node the same id, and a fork finds its parent's nodes at their ids.
+#guard match sample with
+  | (t, [x, one, a, _, _, _, _]) =>
+    let (k₁, f₁) := t.fork.mkNode (.int 2) .int #[]
+    let (k₂, _) := t.fork.mkNode (.int 2) .int #[]
+    let (a', _) := t.fork.mkNode .add .int #[x, one]
+    k₁.id == k₂.id && k₁.id == t.size && f₁.size == t.size + 1 && t.size == 6 && a'.id == a &&
+      (t.lookup ⟨.int 2, .int, #[]⟩).isNone && f₁.lookup ⟨.int 2, .int, #[]⟩ == some k₁.id
+  | _ => false
+
+end Examples
 
 end Tazuna.Smt

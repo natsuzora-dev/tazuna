@@ -31,9 +31,6 @@ def Fixing.goals (f : Fixing) (t : TermTable) : Goals t :=
   ⟨(f.build t.fork).2, (TermTable.le_fork t).trans (f.made t.fork).le, (f.build t.fork).1,
     fun x hx => ((f.made t.fork).here x hx).1⟩
 
-/-- The goals as goals after a prefix whose table `t'` the prefix's keeps. -/
-def Goals.relabel {t t' : TermTable} (g : Goals t) (h : t'.Le t) : Goals t' := ⟨g.tab, h.trans g.le, g.ids, g.lt⟩
-
 /-- `p` with the goals `g` added. -/
 def ScriptPrefix.ask (p : ScriptPrefix) (g : Goals p.script.tab) : ScriptPrefix := (p.rebase g.tab g.le).extend g.ids
 

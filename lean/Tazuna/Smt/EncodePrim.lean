@@ -430,7 +430,7 @@ theorem scaleT_made {st : TermTable} {t : Tm .int} (ht : t.Valid st) (k : Int) :
     Made st (scaleT t k st) fun X r => r.Valid X ∧ ∀ M, X.den M r.id = .int ((X.den M t.id).toInt * k) := by
   unfold scaleT
   split
-  · rename_i n _ _ _ hg
+  · rename_i n _ _ hg
     refine (B.int_made (st := st) (n * k)).mono fun X r hX h => ⟨h.1, fun M => ?_⟩
     have X0 := (Made.le (B.int_made (st := st) (n * k))).trans hX
     rw [h.2 M, TermTable.den_get (X0 _ _ hg)]

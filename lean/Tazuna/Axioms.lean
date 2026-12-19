@@ -42,61 +42,11 @@ import Tazuna.Trace.Examples
 import Tazuna.Version
 
 /-! The build's whole-program checks, here because this module reaches every module of the engine through its
-imports (scripts/layers), `Main` included: the trusted base, the order of the `csimp` lemmas against their callers,
-and that every theorem is used by a root. -/
+imports (scripts/layers), `Main` included: the trusted base and that every theorem is used by a root. -/
 
 #check_tazuna_axioms
 #check_tazuna_links Main
 #check_tazuna_writes Main
-
-/-! Compiled code runs a `csimp` lemma's fast side only where it was compiled after the lemma: a definition compiled
-before it keeps calling the slow side, with nothing to show for it but time (a constant test defined before
-its lemma once took the determinism check from 3 s to over 300 s). So no compiled tazuna code calls the slow side
-of a tazuna `csimp` lemma, but the slow side's own mutual block and the fast side. `#check_tazuna_links` refuses a
-`csimp` lemma in what an executable links; this check covers the modules no executable links. -/
-
-open Lean Elab Command in
-elab "#check_tazuna_csimp" : command => do
-  let env ← getEnv
-  -- A compiled call may name a copy the compiler made, such as `f._redArg` with fewer arguments or `f._boxed`.
-  let rec base : Name → Name
-    | .str p s => if s.startsWith "_" then base p else .str p s
-    | n => n
-  let calls (n : Name) : Array Name := match IR.findEnvDecl env n with
-    | some d => IR.collectUsedDecls env [d]
-    | none => #[]
-  let reach (g : Name) : NameSet := Id.run do
-    let mut seen : NameSet := {}
-    let mut todo := [g]
-    repeat
-      let n :: rest := todo | break
-      todo := rest
-      if seen.contains n || !(`Tazuna).isPrefixOf (privateToUserName n) then continue
-      seen := seen.insert n
-      todo := (calls n).toList ++ todo
-    return seen
-  let entries := (Compiler.CSimp.ext.getState env).map.fold (init := #[]) fun acc _ e =>
-    if (`Tazuna).isPrefixOf e.thmName then acc.push e else acc
-  let allowed : NameMap (List Name) := entries.foldl (init := {}) fun m e =>
-    let block := match env.find? e.fromDeclName with
-      | some (.defnInfo d) => d.all
-      | _ => [e.fromDeclName]
-    m.insert e.fromDeclName (block ++ (reach e.toDeclName).toList)
-  let mut checked := 0
-  let mut early := #[]
-  for hi : i in [:env.header.moduleNames.size] do
-    unless (`Tazuna).isPrefixOf env.header.moduleNames[i] do continue
-    for d in IR.declMapExt.getModuleEntries env i do
-      checked := checked + 1
-      for c in IR.collectUsedDecls env [d] do
-        let some ok := allowed.find? (base c) | continue
-        unless ok.any (·.isPrefixOf d.name) do early := early.push m!"{d.name} calls {c}"
-  if checked == 0 then throwError "no compiled Tazuna declarations found"
-  unless early.isEmpty do
-    throwError "these were compiled before the csimp lemma of what they call, so they run its slow definition; \
-      move each after the lemma, or make a proof-only definition noncomputable: {early.toList}"
-
-#check_tazuna_csimp
 
 def generatedTheorem (env : Lean.Environment) : Lean.Name → Bool
   | n@(.str p s) => s.startsWith "eq_" ||
@@ -159,11 +109,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
     ``Tazuna.Cli.Answered.deadlineProof_within, ``Tazuna.Cli.Answered.deadlineProof_proved,
     ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_isPlain,
-    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print] ++
-    -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
-    -- runs only through it.
-    ((Compiler.CSimp.ext.getState env).map.fold (init := []) fun acc _ e =>
-      if (`Tazuna).isPrefixOf e.thmName then e.thmName :: acc else acc)
+    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print]
   let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
     | .ok b => pure b
     | .error e => throwError "could not read the theorems explain names: {e}"

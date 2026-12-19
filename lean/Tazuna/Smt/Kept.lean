@@ -1,6 +1,6 @@
 import Tazuna.Smt.Wf
 import Tazuna.Smt.Arms
-import Tazuna.Smt.Memo
+import Tazuna.Smt.Errors
 import Tazuna.Semantics.Sites
 
 namespace Tazuna.Smt

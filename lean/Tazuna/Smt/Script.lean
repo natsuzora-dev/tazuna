@@ -1,4 +1,4 @@
-import Tazuna.Smt.Share
+import Tazuna.Smt.Printer
 import Tazuna.Smt.Build
 import Tazuna.Smt.Syntax
 import Tazuna.Sha256

@@ -140,11 +140,6 @@ theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys :
   subst ht; exact h.noModel M hM (hS _ _ hd hv)
 
 section
-variable {M : SolverModel}
-
-end
-
-section
 variable {X : TermTable} {M : SolverModel}
 
 theorem mem_brokenIn {rules : List (String × Tm .bool)} {n : String} (h : n ∈ brokenIn X M rules) :

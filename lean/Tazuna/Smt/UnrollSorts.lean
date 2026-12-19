@@ -107,11 +107,6 @@ end
 
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-
-end
-
-section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 /-- What holds of every input kind's types holds of every constant's type some unrolled steps declare. -/

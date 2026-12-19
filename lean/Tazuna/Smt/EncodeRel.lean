@@ -397,11 +397,6 @@ theorem relStructureFrees_up (ts : List Ty) (h : (Ty.tuple ts).isStructureFree T
 
 end
 
-section
-variable {M : SolverModel}
-
-end
-
 /-! ### Reading a value under an extended table
 
 A type within `T` means the same carrier under `T.push d` (`Ty.semWith_push`); `Ty.pullV` casts a value along it, and

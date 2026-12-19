@@ -317,16 +317,6 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
-
-end
-
-section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
 
 def SortedIf (L : Layout) (T : TypeTable) (t : Ty) (w : Val) : Prop :=
@@ -403,11 +393,6 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
       | exact someVals_sorted _
       | exact ⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, someVals_sorted _⟩
 
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
 
 end
 
@@ -557,11 +542,6 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
   obtain ⟨k0, hk0, rfl⟩ := List.mem_map.1 hm0
   have hpk0 : X.Holds M k0.picks := (h.picks k0 hk0 M).2 ⟨by rw [hb, hpe0], hhit0⟩
   exact h.cover M s seen x hR hinv hs ⟨k0, hk0, hpk0⟩ hpicked hxb hfit hsh hgoal
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
 
 end
 

@@ -155,11 +155,6 @@ def atomsT (T : TypeTable) : (t : Ty) → B (Tm (L.sort t)) → OptionT B (Tm .b
   | _, _ => failure
 termination_by t => t.size T
 
-abbrev atomsFields (T : TypeTable) (d k : Nat) (ts : List Ty) (x : Tm (.dt d)) (j : Nat) : OptionT B (Tm .bool) :=
-  atomsFieldsMem L d k ts x j fun t _ => atomsT L W T t
-abbrev atomsAlts (T : TypeTable) (d k : Nat) (vs : List (Alt Ty)) (x : Tm (.dt d)) : OptionT B (Tm .bool) :=
-  atomsAltsMem L W d k vs x fun _ _ t _ => atomsT L W T t
-
 /-- Values `ws` each in its sort by `r`, which gets each type's membership. -/
 def SortedVsMem : (ts : List Ty) → List Val → ((t : Ty) → t ∈ ts → Val → Prop) → Prop
   | [], [], _ => True

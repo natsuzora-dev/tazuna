@@ -81,7 +81,7 @@ def substC {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun s
 /-- `t` read at the arguments `as`, which a constant needs no call for. -/
 def leafCall {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun st =>
   match st.get? t.id with
-  | some ⟨.bool _, _, _, _⟩ | some ⟨.int _, _, _, _⟩ | some ⟨.str _, _, _, _⟩ => (t, st)
+  | some ⟨.bool _, _, _⟩ | some ⟨.int _, _, _⟩ | some ⟨.str _, _, _⟩ => (t, st)
   | _ => call t as st
 
 def paramsFrom : List SmtSort → Nat → B (List (Σ s, Tm s))
@@ -453,7 +453,7 @@ branches; any other value calls the body. -/
 def Arms.call {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
     (as : List (Σ s, Tm s)) (t : Tm (.dt e)) : B (Tm s) := fun st =>
   match h : st.get? t.id with
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -461,7 +461,7 @@ def Arms.call {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Ar
       | (ra, st1) => match A.call as ⟨kids[2]⟩ st1 with
         | (rb, st2) => B.ite ⟨kids[0]⟩ ra rb st2
     else B.call body (as ++ [⟨_, t⟩]) st
-  | some ⟨.ctor _ k, _, xs, _⟩ =>
+  | some ⟨.ctor _ k, _, xs⟩ =>
     let xs := xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s)
     match A.find? k (xs.map (·.1)) with
     | some b => B.leafCall b (as ++ xs) st
@@ -472,8 +472,8 @@ termination_by t.id
 /-- Whether `t` builds a constructor in some branch: where an arm can stand for the body. -/
 def knownCtor (tab : TermTable) {d : Nat} (t : Tm (.dt d)) : Bool :=
   match h : tab.get? t.id with
-  | some ⟨.ctor _ _, _, _, _⟩ => true
-  | some ⟨.ite, _, kids, _⟩ =>
+  | some ⟨.ctor _ _, _, _⟩ => true
+  | some ⟨.ite, _, kids⟩ =>
     if hk : kids.size = 3 then
       have ha : kids[1] < t.id := (tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
       have hb : kids[2] < t.id := (tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
@@ -587,7 +587,7 @@ theorem Arms.call_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat
       T.den M r.id = T.den (M.at (T.dens M (as ++ [⟨.dt e, ⟨i⟩⟩]))) body.id := B.call_made hA.1 hat
   rw [Arms.call]
   split
-  · rename_i kids _ hn
+  · rename_i kids hn
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := B.ite_node ht hn hk
@@ -611,7 +611,7 @@ theorem Arms.call_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat
       rw [hd T (h1.trans (h2.trans (e3.trans hT))) M]
       split <;> rfl
     · exact dflt
-  · rename_i k _ xs _ hn
+  · rename_i k _ xs hn
     rw [B.ctor_dt ht hn] at hn
     dsimp only
     split

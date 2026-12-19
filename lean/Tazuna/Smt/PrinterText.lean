@@ -1,4 +1,4 @@
-import Tazuna.Smt.Share
+import Tazuna.Smt.Printer
 
 /-! The printer's text is a function of the trees it prints. Two tables walked from ids that hold the same trees
 give the same texts, names and functions (`TermTable.emit_rel`): the printer reads an id only through its node and
@@ -220,44 +220,9 @@ theorem FunsRel.mono {t₁' : TermTable} {fs₁ fs₂ : Funs} (h : FunsRel t₁ 
   right key v hv := let ⟨i, hr⟩ := h.right key v hv; ⟨i, hr.mono hle⟩
   texts := h.texts
 
-/-- The printer's walk over a list of kids, in order. -/
-def emitKids (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (ks : List Nat) (sc : Scope) (fs : Funs) :
-    List STerm × Scope × Funs :=
-  ks.foldl (fun acc j => match acc with
-    | (ts, sc, fs) => match t.emit u loc j sc fs with
-      | (e, sc, fs) => (e :: ts, sc, fs)) ([], sc, fs)
-
-/-- The printer's text of a node that is neither a leaf nor named yet, before naming it. -/
-def emitRest (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (n : Node) (sc : Scope) (fs : Funs) :
-    STerm × Scope × Funs :=
-  match n.kids.toList, n.op with
-  | b :: as, .call =>
-    match emitKids t u loc as sc fs with
-    | (ts, sc, fs) =>
-      match fs.index[(b, as.map t.sortAt)]? with
-      | some k => (.call k ts.reverse, sc, fs)
-      | none =>
-        match t.emit (t.uses {} b {}) true b {} fs with
-        | (e, lsc, fs') =>
-          (.call fs'.texts.size ts.reverse, sc,
-            fs'.add (b, as.map t.sortAt) ⟨as.map t.sortAt, t.sortAt b, lsc.defs.map (·.2), e⟩)
-  | ks, op =>
-    match emitKids t u loc ks sc fs with
-    | (ts, sc, fs) => (op.sterm ts.reverse, sc, fs)
-
-/-- The printer names a node used twice or more. -/
-def nameIf (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (s : SmtSort) (r : STerm × Scope × Funs) :
-    STerm × Scope × Funs :=
-  match u[i]? with
-  | some c => if 2 ≤ c then
-      match r with
-      | (e, sc, fs) => (refTerm loc sc.defs.size, sc.add i s e, fs)
-    else r
-  | none => r
-
 theorem emit_some {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs}
     {n : Node} (h : t.get? i = some n) (hl : n.op.leafTerm = none) (hn : sc.names[i]? = none) :
-    t.emit u loc i sc fs = nameIf u loc i n.sort (emitRest t u loc n sc fs) := by
+    t.emit u loc i sc fs = nameIf u loc i n.sort (t.emitRest u loc n.op n.kids.toList sc fs) := by
   rw [emit]
   split
   · rename_i hn'; rw [h] at hn'; cases hn'
@@ -267,34 +232,6 @@ theorem emit_some {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Na
   · rename_i x hx; rw [hl] at hx; cases hx
   split
   · rename_i k hk; rw [hn] at hk; cases hk
-  extract_lets _ r
-  have hr : r = emitRest t u loc n sc fs := by
-    simp only [r]
-    unfold emitRest
-    split
-    · rename_i b as hk hop
-      rw [hk, hop]
-      simp only [emitKids]
-      rw [List.foldl_subtype (g := fun acc j => match acc with
-        | (ts, sc, fs) => match t.emit u loc j sc fs with
-          | (e, sc, fs) => (e :: ts, sc, fs)) (fun acc x h => by rcases acc with ⟨a, b, c⟩; simp only),
-        List.unattach_attach]
-      generalize List.foldl _ ([], sc, fs) as = a
-      obtain ⟨ts, sc1, fs1⟩ := a
-      simp only
-      split
-      · rename_i k hk'; rw [hk']
-      · rename_i hk'; rw [hk']
-    · rename_i op' hne
-      split
-      · rename_i b as hk hop; exact (hne b as hk hop).elim
-      simp only [emitKids]
-      rw [List.foldl_subtype (g := fun acc j => match acc with
-        | (ts, sc, fs) => match t.emit u loc j sc fs with
-          | (e, sc, fs) => (e :: ts, sc, fs)) (fun acc x h => by rcases acc with ⟨a, b, c⟩; simp only),
-        List.unattach_attach]
-  clear_value r
-  subst hr
   rfl
 
 theorem emit_leaf {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {sc : Scope} {fs : Funs}
@@ -371,8 +308,9 @@ theorem emit_rel (i : Nat) : ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat) (lo
   refine EmitRel.name ?_ hr (hu.get i j hr) loc n₂.sort
   have kids : ∀ (ks₁ ks₂ : List Nat), (∀ j ∈ ks₁, j < i) → Rels t₁ t₂ ks₁ ks₂ →
       ∀ (sc₁ sc₂ : Scope) (fs₁ fs₂ : Funs), ScopeRel t₁ t₂ sc₁ sc₂ → FunsRel t₁ t₂ fs₁ fs₂ →
-      KidsRel t₁ t₂ (emitKids t₁ u₁ loc ks₁ sc₁ fs₁) (emitKids t₂ u₂ loc ks₂ sc₂ fs₂) := by
+      KidsRel t₁ t₂ (t₁.emitKids u₁ loc ks₁ sc₁ fs₁) (t₂.emitKids u₂ loc ks₂ sc₂ fs₂) := by
     intro ks₁ ks₂ hks hrs sc₁ sc₂ fs₁ fs₂ hs hf
+    rw [emitKids, emitKids]
     refine foldl_rels (KidsRel t₁ t₂) _ _ ks₁ ks₂ hrs _ _ ⟨rfl, hs, hf⟩ fun x y a₁ a₂ hx hxy ha => ?_
     obtain ⟨ts₁, sc₁', fs₁'⟩ := a₁
     obtain ⟨ts₂, sc₂', fs₂'⟩ := a₂
@@ -389,19 +327,18 @@ theorem emit_rel (i : Nat) : ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat) (lo
     simp only at he hes hef
     subst he
     exact ⟨rfl, hes, hef⟩
-  unfold emitRest
   rw [← hop]
   generalize hK₁ : n₁.kids.toList = K₁ at hk below
   generalize hK₂ : n₂.kids.toList = K₂ at hk
   match K₁, K₂, hk with
   | [], [], _ =>
-    simp only [emitKids, List.foldl_nil]
+    simp only [emitRest, emitKids, List.foldl_nil]
     exact ⟨rfl, hs, hf⟩
   | b₁ :: as₁, b₂ :: as₂, ⟨hb, has⟩ =>
     have hks : ∀ j ∈ as₁, j < i := fun j hj => below j (List.mem_cons_of_mem _ hj)
     have ha := kids as₁ as₂ hks has sc₁ sc₂ fs₁ fs₂ hs hf
     by_cases hc : n₁.op = .call
-    · rw [hc]
+    · rw [hc, emitRest, emitRest]
       simp only
       generalize emitKids t₁ u₁ loc as₁ sc₁ fs₁ = a₁ at ha ⊢
       generalize emitKids t₂ u₂ loc as₂ sc₂ fs₂ = a₂ at ha ⊢
@@ -441,7 +378,7 @@ theorem emit_rel (i : Nat) : ∀ (j : Nat) (u₁ u₂ : Std.HashMap Nat Nat) (lo
         subst hts
         exact ⟨rfl, hs', hf'⟩
       generalize n₁.op = op at hc ⊢
-      cases op <;> first | exact absurd rfl hc | exact tail _
+      cases op <;> first | exact absurd rfl hc | (rw [emitRest, emitRest] <;> first | exact tail _ | (intro _ _ _ h; cases h))
 
 end TermTable
 

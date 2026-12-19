@@ -1233,7 +1233,7 @@ end
 
 /-- A step's questions as nodes of one table: its context, its side conditions, its held invariants, its condition,
 the bound question's assertion, and each target's goal. -/
-structure KindNodes where
+structure KindTable where
   tab : TermTable
   context : List (Tm .bool)
   side : Tm .bool
@@ -1241,8 +1241,6 @@ structure KindNodes where
   cond : Tm .bool
   bound : Tm .bool
   goals : List (Tm .bool)
-
-structure KindTable extends KindNodes where
   valid : ∀ x ∈ context ++ [side, held, cond, bound] ++ goals, x.Valid tab
 
 namespace KindTable
@@ -1269,19 +1267,22 @@ theorem valid_targetsContext {x : Tm .bool} (h : x ∈ K.targetsContext) : x.Val
 
 end KindTable
 
-
-section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-
-structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
-  t : EncodedStep L v lf k
-  /-- The state the step starts from: the solver variables from 0. -/
-  S : SymState L v
+/-- What a step's questions are built from. It holds no part of the encoded step, so a question's thunk, built from it
+alone, cannot keep the service's IR alive and make every later walk of the IR count references atomically. -/
+structure QuestionEnv where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
   /-- The step's questions' nodes, in a fork of the service's table. -/
   kind : KindTable
+
+section
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+
+structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) extends QuestionEnv where
+  t : EncodedStep L v lf k
+  /-- The state the step starts from: the solver variables from 0. -/
+  S : SymState L v
   valid : t.out.Valid kind.tab
 
 /-- The targets a step's questions are about, in their order. -/
@@ -1551,12 +1552,12 @@ def stepAsk [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : Sy
     StepAsk L v lf inp.stepKind :=
   match h : kindNodes L P v senv coded inp senv.tab.fork with
   | ((S, t, context, side, held, cond, bound, goals), st) =>
-    ⟨t, S, senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs,
-      ⟨⟨st, context, side, held, cond, bound, goals⟩, by
+    ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs,
+      ⟨st, context, side, held, cond, bound, goals, by
         have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
           (TermTable.le_fork _)).here
         rw [h] at hm
-        exact hm.valid⟩, by
+        exact hm.valid⟩⟩, t, S, by
       have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
         (TermTable.le_fork _)).here
       rw [h] at hm
@@ -1574,62 +1575,58 @@ noncomputable def held : Term .bool := a.kind.tab.tree a.kind.held
 noncomputable def cond : Term .bool := a.kind.tab.tree a.kind.cond
 noncomputable def boundT : Term .bool := a.kind.tab.tree a.kind.bound
 
+end StepAsk
+
+namespace QuestionEnv
+variable (q : QuestionEnv)
+
 /-- The question whether the step's side conditions fail, or its invariants hold and its condition does not. -/
 def bound : TypedScript :=
-  let k := a.kind
-  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ =>
-    ⟨k.tab, k.context, [k.bound], fun x hx => by
+  ⟨q.datatypes, q.tys, q.vars, Thunk.mk fun _ =>
+    ⟨q.kind.tab, q.kind.context, [q.kind.bound], fun x hx => by
       simp only [List.mem_append, List.mem_singleton] at hx
       rcases hx with hx | rfl
-      · exact k.valid_context hx
-      · exact k.valid_bound⟩⟩
-
-/-- What the step's questions about targets share: its context with its side conditions, its held invariants and its
-condition. -/
-def targetsAsked (K : KindTable) : Asked :=
-  ⟨K.tab, K.targetsContext, [], fun x hx => K.valid_targetsContext (by simpa using hx)⟩
+      · exact q.kind.valid_context hx
+      · exact q.kind.valid_bound⟩⟩
 
 /-- What `g` builds, in a fork of the step's table. -/
-@[irreducible] def goal {α : Type} (g : B α) : α × TermTable := g a.kind.tab.fork
+@[irreducible] def goal {α : Type} (g : B α) : α × TermTable := g q.kind.tab.fork
 
 /-- What `g` builds from every table that keeps the step's holds of what `goal` gives. -/
 theorem goal_made {α : Type} {g : B α} {P : TermTable → α → Prop}
-    (h : ∀ st : TermTable, a.kind.tab.Le st → Made st (g st) P) :
-    a.kind.tab.Le (a.goal g).2 ∧ P (a.goal g).2 (a.goal g).1 := by
-  have hm := h a.kind.tab.fork (TermTable.le_fork a.kind.tab)
+    (h : ∀ st : TermTable, q.kind.tab.Le st → Made st (g st) P) :
+    q.kind.tab.Le (q.goal g).2 ∧ P (q.goal g).2 (q.goal g).1 := by
+  have hm := h q.kind.tab.fork (TermTable.le_fork q.kind.tab)
   unfold goal
-  exact ⟨(TermTable.le_fork a.kind.tab).trans hm.le, hm.here⟩
+  exact ⟨(TermTable.le_fork q.kind.tab).trans hm.le, hm.here⟩
 
 /-- The question of a goal built in a fork of the step's table (`goal`), after the step's targets' prefix and `ctx`,
 built with it. -/
-def askWith (ctx : List (Tm .bool)) (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2)
+def askWith (ctx : List (Tm .bool)) (r : Tm .bool × TermTable) (hle : q.kind.tab.Le r.2)
     (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2) : TypedScript :=
-  let k := a.kind
-  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ => ⟨r.2, k.targetsContext ++ ctx, [r.1], fun x hx => by
+  ⟨q.datatypes, q.tys, q.vars, Thunk.mk fun _ => ⟨r.2, q.kind.targetsContext ++ ctx, [r.1], fun x hx => by
     rw [List.append_assoc] at hx
     rcases List.mem_append.1 hx with hx | hx
-    · exact (k.valid_targetsContext hx).le hle
+    · exact (q.kind.valid_targetsContext hx).le hle
     · exact hv x hx⟩⟩
 
 /-- The question of a goal built in a fork of the step's table (`goal`), after the step's targets' prefix. -/
-def ask (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2) (hv : r.1.Valid r.2) : TypedScript :=
-  a.askWith [] r hle fun x hx => by simp only [List.nil_append, List.mem_singleton] at hx; exact hx ▸ hv
+def ask (r : Tm .bool × TermTable) (hle : q.kind.tab.Le r.2) (hv : r.1.Valid r.2) : TypedScript :=
+  q.askWith [] r hle fun x hx => by simp only [List.nil_append, List.mem_singleton] at hx; exact hx ▸ hv
 
 /-- The question of the `j`th target's goal after the step's targets' prefix. -/
 def target (j : Nat) : TypedScript :=
-  let k := a.kind
-  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ =>
-    ⟨k.tab, k.targetsContext, k.goals[j]?.toList, fun x hx => by
+  ⟨q.datatypes, q.tys, q.vars, Thunk.mk fun _ =>
+    ⟨q.kind.tab, q.kind.targetsContext, q.kind.goals[j]?.toList, fun x hx => by
       simp only [List.mem_append, Option.mem_toList] at hx
       rcases hx with hx | hx
-      · exact k.valid_targetsContext hx
-      · exact k.valid_goal (List.mem_of_getElem? hx)⟩⟩
+      · exact q.kind.valid_targetsContext hx
+      · exact q.kind.valid_goal (List.mem_of_getElem? hx)⟩⟩
 
 /-- The script a step's questions about targets are asked after. -/
 def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
     (vars : List SmtSort) : Script :=
-  { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab,
-    asserts := (targetsAsked K).context }
+  { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab, asserts := K.targetsContext }
 
 /-- The goals of `n` questions, the first the bound's and the others the targets', each asked after the targets'
 prefix. -/
@@ -1649,11 +1646,13 @@ theorem _root_.Tazuna.Smt.KindTable.targetAsks_lt (K : KindTable) (datatypes : L
 
 /-- The prefix the step's questions about targets share, built where one of them is sent first. -/
 def sharedPrefix (header : List String) (n : Nat) : Thunk (SharedPrefix n) :=
-  let k := a.kind
-  let d := a.datatypes
-  let ts := a.tys
-  let vs := a.vars
-  Thunk.mk fun _ => (k.targetsScript d ts vs).sharedPrefix header n (k.targetAsks n) (k.targetAsks_lt d ts vs n)
+  Thunk.mk fun _ => (q.kind.targetsScript q.datatypes q.tys q.vars).sharedPrefix header n (q.kind.targetAsks n)
+    (q.kind.targetAsks_lt q.datatypes q.tys q.vars n)
+
+end QuestionEnv
+
+namespace StepAsk
+variable {L : Layout} {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k)
 
 theorem bound_trees : a.bound.context = a.context ∧ a.bound.asserts = [a.boundT] := ⟨rfl, rfl⟩
 
@@ -1682,13 +1681,6 @@ theorem target_trees (j : Nat) :
     cases a.kind.goals[j]? <;> rfl
 
 end StepAsk
-
-section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-
-variable {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
-
-end
 
 section
 variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)

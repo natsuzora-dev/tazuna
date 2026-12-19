@@ -1,5 +1,5 @@
 import Tazuna.Smt.Script
-import Tazuna.Smt.ShareText
+import Tazuna.Smt.PrinterText
 
 namespace Tazuna.Smt
 
@@ -40,8 +40,6 @@ structure PrefixRel (p₁ p₂ : ScriptPrefix) : Prop where
   digest : p₁.digest = p₂.digest
   scope : TermTable.ScopeRel p₁.script.tab p₂.script.tab p₁.printed.scope p₂.printed.scope
   funs : TermTable.FunsRel p₁.script.tab p₂.script.tab p₁.printed.funs p₂.printed.funs
-
-theorem ScriptPrefix.add_tab (p : ScriptPrefix) (g : Tm .bool) : (p.add g).script.tab = p.script.tab := rfl
 
 theorem PrefixRel.add {p₁ p₂ : ScriptPrefix} (h : PrefixRel p₁ p₂) {g₁ g₂ : Tm .bool}
     (hg : p₁.script.tab.Rel p₂.script.tab g₁.id g₂.id) : PrefixRel (p₁.add g₁) (p₂.add g₂) := by

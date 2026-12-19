@@ -77,11 +77,6 @@ end
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
 
-end
-
-section
-variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
-
 /-- A step's deadline questions are asked after the step's targets' prefix and the trigger's well-formedness, each about
 one of its goals, over the step's variables and the trigger's. -/
 theorem deadlineQuestions_trees {lf : LayoutFacts v} [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
@@ -101,7 +96,7 @@ theorem deadlineQuestions_trees {lf : LayoutFacts v} [Runnable v] {chk : Checked
   unfold deadlineQuestions
   simp only [StepAsk.deadlineAsks, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     addVar_trees, StepAsk.askWith_trees, List.map_cons, List.map_nil]
-  simp [TypedScript.addVar, StepAsk.askWith]
+  simp [TypedScript.addVar, QuestionEnv.askWith]
 
 /-- Where a step's deadline question fails at the model, with the step's context, side conditions, invariants and
 condition holding and the trigger decoding, the question's goal fails. -/
@@ -460,12 +455,6 @@ theorem deadline_holds {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he
   exact not_violated deadline _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys hord chk.idle) hvalid (scope_of_bounds chk he senv hin hb hrb xs _ Step.init_inv
       (Step.init_supp he) hinit (Step.init_keys hord chk.idle) (within_init h0) hvalid hib))
-
-end
-
-section
-variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
-
 
 end
 

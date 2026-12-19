@@ -5,7 +5,7 @@ import Tazuna.Semantics.Sites
 import Tazuna.Semantics.Bounded
 import Tazuna.Smt.TyPredicates
 import Std.Data.HashMap
-import Tazuna.Smt.Memo
+import Tazuna.Smt.Errors
 
 namespace Tazuna.Smt
 
@@ -467,7 +467,7 @@ def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Glob
 
 def scaleT (t : Tm .int) (k : Int) : B (Tm .int) := fun st =>
   match st.get? t.id with
-  | some ⟨.int n, _, _, _⟩ => B.int (n * k) st
+  | some ⟨.int n, _, _⟩ => B.int (n * k) st
   | _ => (do B.mul t (← B.int k)) st
 
 def absT (a : Tm .int) : B (Tm .int) := do

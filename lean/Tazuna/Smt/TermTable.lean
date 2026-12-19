@@ -64,25 +64,6 @@ def fits : Op → SmtSort → List SmtSort → Bool
   | .app f, s, ks => s == .int && (f == 0 && ks == [.int, .int] || f == 1 && ks == [.int])
   | .call, s, ks => ks.head? == some s
 
-/-- Whether a node reads no `param` outside a `call`'s body, from whether its children do. -/
-def closed : Op → List Bool → Bool
-  | .param _, _ => false
-  | .call, _ :: as => as.all id
-  | _, cs => cs.all id
-
-/-- `closed` over the children's ids, read by `f`, without building the list of them. -/
-def closedOf (op : Op) (f : Nat → Bool) (kids : Array Nat) : Bool := match op with
-  | .param _ => false
-  | .call => kids.toList.tail.all f
-  | _ => kids.all f
-
-theorem closedOf_eq (op : Op) (f : Nat → Bool) (kids : Array Nat) :
-    op.closedOf f kids = op.closed (kids.toList.map f) := by
-  rcases kids with ⟨l⟩
-  cases op
-  case call => cases l <;> simp [closedOf, closed]
-  all_goals simp [closedOf, closed]
-
 /-- A child's tree at the sort its parent reads it at, or a `var` where the sorts differ, which `fits` rules out. -/
 def asSort (s : SmtSort) : (Σ s, Term s) → Term s
   | ⟨s', t⟩ => if h : s' = s then h ▸ t else .var 0
@@ -222,8 +203,6 @@ structure Node where
   op : Op
   sort : SmtSort
   kids : Array Nat
-  /-- Set by `TermTable.mk` from the children, so it is a function of `op` and `kids`. -/
-  closed : Bool
 deriving DecidableEq, Hashable
 
 /-- One segment of a table: the nodes it adds, ids `start ..< start + nodes.size`, and its index. -/
@@ -262,15 +241,10 @@ def Starts : List Seg → Prop
 set_option linter.tazuna.silentDefault false in
 def sortIn (get : Nat → Option Node) (j : Nat) : SmtSort := ((get j).map (·.sort)).getD .bool
 
--- An id past the table is no child of any node (`Fits.below`).
-set_option linter.tazuna.silentDefault false in
-def closedIn (get : Nat → Option Node) (j : Nat) : Bool := ((get j).map (·.closed)).getD false
-
-/-- A node at `i` among `get`: its children come before it, and it is typed and closed as they say. -/
+/-- A node at `i` among `get`: its children come before it, and it is typed as they say. -/
 structure Fits (get : Nat → Option Node) (i : Nat) (n : Node) : Prop where
   below : ∀ j ∈ n.kids, j < i
   typed : n.op.fits n.sort (n.kids.toList.map (sortIn get)) = true
-  closed : n.closed = n.op.closed (n.kids.toList.map (closedIn get))
 
 structure Wf (gs : List Seg) : Prop where
   starts : Starts gs
@@ -330,11 +304,9 @@ theorem lookupIn_fork (gs : List Seg) (n : Node) : lookupIn (⟨sizeIn gs, #[], 
 theorem Fits.congr {get get' : Nat → Option Node} {i : Nat} {n : Node} (he : ∀ j < i, get' j = get j)
     (h : Fits get i n) : Fits get' i n := by
   have hk : ∀ j ∈ n.kids.toList, get' j = get j := fun j hj => he j (h.below j (Array.mem_toList_iff.1 hj))
-  have e₁ : n.kids.toList.map (sortIn get') = n.kids.toList.map (sortIn get) :=
+  have e : n.kids.toList.map (sortIn get') = n.kids.toList.map (sortIn get) :=
     List.map_congr_left fun j hj => by simp [sortIn, hk j hj]
-  have e₂ : n.kids.toList.map (closedIn get') = n.kids.toList.map (closedIn get) :=
-    List.map_congr_left fun j hj => by simp [closedIn, hk j hj]
-  exact ⟨h.below, e₁ ▸ h.typed, e₂ ▸ h.closed⟩
+  exact ⟨h.below, e ▸ h.typed⟩
 
 theorem Wf.unique {gs : List Seg} (hw : Wf gs) {i j : Nat} {n : Node} (hi : getIn gs i = some n)
     (hj : getIn gs j = some n) : i = j := by
@@ -409,8 +381,6 @@ def size (t : TermTable) : Nat := t.head.start + t.head.nodes.size
 
 def sortAt (t : TermTable) (i : Nat) : SmtSort := sortIn t.get? i
 
-def closedAt (t : TermTable) (i : Nat) : Bool := closedIn t.get? i
-
 /-- `t'` keeps every node of `t` at its id. -/
 def Le (t t' : TermTable) : Prop := ∀ i n, t.get? i = some n → t'.get? i = some n
 
@@ -419,10 +389,6 @@ def empty : TermTable := ⟨⟨0, #[], {}⟩, [], ⟨⟨rfl, trivial⟩, fun i n
 
 /-- A table whose new nodes go to a segment of their own, so `t` stays as it is. -/
 def fork (t : TermTable) : TermTable := ⟨⟨t.size, #[], {}⟩, t.segs, t.wf.fork⟩
-
-/-- The node `mk` adds: its closedness is its children's. -/
-def node (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Node :=
-  ⟨op, s, kids, op.closedOf t.closedAt kids⟩
 
 /-- Whether `mk` may add the node: its children are in `t` and it is typed. -/
 def accepts (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Bool :=
@@ -437,9 +403,9 @@ theorem get?_of_lt {t : TermTable} {i : Nat} (h : i < t.size) : ∃ n, t.get? i 
 theorem get?_fork (t : TermTable) (i : Nat) : t.fork.get? i = t.get? i := getIn_fork t.wf.starts i
 
 theorem accepts_fits {t : TermTable} {op : Op} {s : SmtSort} {kids : Array Nat} (h : t.accepts op s kids = true) :
-    Fits t.get? t.size (t.node op s kids) := by
+    Fits t.get? t.size ⟨op, s, kids⟩ := by
   simp only [accepts, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, decide_eq_true_eq] at h
-  exact ⟨h.1, h.2, Op.closedOf_eq _ _ _⟩
+  exact ⟨h.1, h.2⟩
 
 /-- `t` with `n` at id `t.size`. It takes `t` apart first, so the head segment is unshared and grows in place. -/
 def push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits t.get? t.size n) : TermTable :=
@@ -453,8 +419,8 @@ theorem get?_push (t : TermTable) (n : Node) (hl : t.lookup n = none) (hf : Fits
 
 /-- Intern: the node's id when `t` holds it, else a new id at the head. -/
 def mk (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) (h : t.accepts op s kids = true) :
-    {p : TermTable × Nat // t.Le p.1 ∧ p.1.get? p.2 = some (t.node op s kids)} :=
-  let n := t.node op s kids
+    {p : TermTable × Nat // t.Le p.1 ∧ p.1.get? p.2 = some ⟨op, s, kids⟩} :=
+  let n : Node := ⟨op, s, kids⟩
   match hl : t.lookup n with
   | some i => ⟨(t, i), fun _ _ h => h, (t.wf.index n i).1 hl⟩
   | none =>
@@ -545,7 +511,6 @@ theorem unfold_mk (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) (h 
   have ⟨hle, hget⟩ := (t.mk op s kids h).2
   have hb := (accepts_fits h).below
   rw [unfold_get hget]
-  simp only [node]
   congr 1
   exact List.map_congr_left fun j hj => unfold_le hle (hb j (Array.mem_toList_iff.1 hj))
 
@@ -578,8 +543,6 @@ theorem unfold_inj {t : TermTable} {i j : Nat} (hi : i < t.size) (hj : j < t.siz
       have := fn.below a (Array.mem_toList_iff.1 ha)
       ih a this (by omega) (by have := fm.below b (Array.mem_toList_iff.1 hb); omega) e) hp.2
     have hnm : n = m := by
-      have hc := fn.closed
-      rw [hp.1, hk, ← fm.closed] at hc
       cases n; cases m
       simp_all [Array.toList_inj]
     subst hnm
@@ -702,61 +665,6 @@ def denOf (t : TermTable) (M : SolverModel) (i : Nat) : Val := (t.denM M i .empt
 @[simp] theorem denOf_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.denOf M i = t.den M i :=
   (t.denM M i .empty).1.2
 
-/-- `mk` with the node checked as it runs: `none` where `t` does not accept it. -/
-def mk? (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Option (TermTable × Nat) :=
-  if h : t.accepts op s kids = true then some (t.mk op s kids h).1 else none
-
 end TermTable
-
-section Examples
-
-/-- `x + 1`, built twice, then `f(p) = p + 1` called at `x`. -/
-private def sample : Option (TermTable × List Nat) := do
-  let (t, x) ← TermTable.empty.mk? (.var 0) .int #[]
-  let (t, one) ← t.mk? (.int 1) .int #[]
-  let (t, a) ← t.mk? .add .int #[x, one]
-  let (t, b) ← t.mk? .add .int #[x, one]
-  let (t, p) ← t.mk? (.param 0) .int #[]
-  let (t, body) ← t.mk? .add .int #[p, one]
-  let (t, c) ← t.mk? .call .int #[body, x]
-  pure (t, [x, one, a, b, p, body, c])
-
-private def model : SolverModel :=
-  { vars := fun _ => .int 41, divZero := id, modZero := id, selOther := fun _ _ _ v => v, defs := fun _ => .bool false,
-    funs := fun _ _ => 0, params := fun _ => .bool false, calls := fun _ _ => .bool false, lets := fun _ => .bool false }
-
--- A node built twice is one id, and the table holds it once.
-#guard match sample with
-  | some (t, [_, _, a, b, _, _, _]) => a == b && t.size == 6
-  | _ => false
-
--- A body that reads a parameter is open, and its call is closed.
-#guard match sample with
-  | some (t, [_, _, _, _, _, body, c]) =>
-    (t.get? body).map (·.closed) == some false && (t.get? c).map (·.closed) == some true
-  | _ => false
-
--- `x + 1` and the call of `p + 1` at `x` both mean 42 where `x` is 41.
-#guard match sample with
-  | some (t, [_, _, a, _, _, _, c]) => t.denOf model a == .int 42 && t.denOf model c == .int 42
-  | _ => false
-
--- An ill-typed node is refused: `and` of two ints.
-#guard match sample with
-  | some (t, [x, one, _, _, _, _, _]) => (t.mk? .and .bool #[x, one]).isNone
-  | _ => false
-
--- A fork adds to its own segment: the parent keeps its size and does not find the fork's node, two forks give the
--- same node the same id, and a fork finds its parent's nodes at their ids.
-#guard match sample with
-  | some (t, [x, one, a, _, _, _, _]) =>
-    match t.fork.mk? (.int 2) .int #[], t.fork.mk? (.int 2) .int #[], t.fork.mk? .add .int #[x, one] with
-    | some (f₁, k₁), some (_, k₂), some (_, a') =>
-      k₁ == k₂ && k₁ == t.size && f₁.size == t.size + 1 && t.size == 6 && a' == a &&
-        (t.lookup (t.node (.int 2) .int #[])).isNone && (f₁.lookup (t.node (.int 2) .int #[])) == some k₁
-    | _, _, _ => false
-  | _ => false
-
-end Examples
 
 end Tazuna.Smt

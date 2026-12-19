@@ -274,15 +274,77 @@ elab "#tazuna_writes_checked " root:ident : command => do
   unless (writesChecked.getState (← getEnv)).contains root.getId do
     throwError "no module this one imports passes #check_tazuna_writes {root.getId}"
 
-/-- The toolchain's tests of pointer identity, whose answer depends on how values happen to be laid out in memory: a
-speed that rests on them rests on no proof. -/
-def pointerTest : Name → Bool
-  | n => n.components.contains `ShareCommon ||
-    [`withPtrEq, `withPtrEqDecEq, `withPtrAddr, `ptrEq, `ptrEqList, `ptrAddrUnsafe].contains n
+/-- The toolchain's primitive tests of pointer identity, whose answer depends on how values happen to be laid out in
+memory: a speed that rests on them rests on no proof. Every other test (`ptrEq`, `withPtrEq`, `List.mapMono`, ...) is
+built on one of these. -/
+def pointerPrimitive (n : Name) : Bool :=
+  n.components.contains `ShareCommon || [``ptrAddrUnsafe, ``ST.Prim.Ref.ptrEq].contains n
+
+/-- `ci` is an action of Lean's elaborator, a macro or a linter: it runs only while Lean elaborates a file, never in a
+compiled executable's run. -/
+def elaborates (ci : ConstantInfo) : Bool :=
+  [``Lean.Elab.Command.CommandElabM, ``Lean.Elab.Command.CommandElab, ``Lean.Elab.TermElabM, ``Lean.Elab.Term.TermElab,
+    ``Lean.Meta.MetaM, ``Lean.CoreM, ``Lean.Elab.Tactic.TacticM, ``Lean.Elab.Tactic.Tactic, ``Lean.MacroM, ``Lean.Macro,
+    ``Lean.Elab.Command.Linter].any ci.type.getForallBody.getAppFn.isConstOf
+
+/-- What running constant `c` may run: the constants its value names and its `implemented_by` code. A theorem
+runs nothing. -/
+def mayRun (env : Environment) (c : Name) : List Name :=
+  let value := match env.find? c with
+    | some (.thmInfo _) | none => []
+    | some ci => match ci.value? (allowOpaque := true) with
+      | some v => v.getUsedConstants.toList
+      | none => []
+  match Compiler.getImplementedBy? env c with
+  | some i => i :: value
+  | none => value
+
+/-- Each constant reached from `seeds` through `mayRun` that may run a pointer primitive, with the constant it runs
+next on the way there (none for a primitive). -/
+def pointerTests (env : Environment) (seeds : List Name) : NameMap (Option Name) := Id.run do
+  -- A constant no visited constant runs has no entry.
+  let mut users : NameMap (List Name) := {}
+  let usersOf (users : NameMap (List Name)) (d : Name) : List Name := match users.get? d with
+    | some cs => cs
+    | none => []
+  let mut seen : NameSet := {}
+  let mut todo := seeds
+  repeat
+    let c :: rest := todo | break
+    todo := rest
+    if seen.contains c then continue
+    seen := seen.insert c
+    for d in mayRun env c do
+      users := users.insert d (c :: usersOf users d)
+      unless seen.contains d do todo := d :: todo
+  let mut found : NameMap (Option Name) := {}
+  let mut queue : List Name := []
+  for c in seen do
+    if pointerPrimitive c then
+      found := found.insert c none
+      queue := c :: queue
+  repeat
+    let d :: rest := queue | break
+    queue := rest
+    for c in usersOf users d do
+      unless found.contains c do
+        found := found.insert c (some d)
+        queue := c :: queue
+  return found
+
+/-- The way from `c` to the pointer primitive it may run, no longer than `found` is large. -/
+def pointerPath (found : NameMap (Option Name)) (c : Name) : List Name := go found.size c
+where
+  go : Nat → Name → List Name
+    | k + 1, c => match found.find? c with
+      | some (some d) => c :: go k d
+      | _ => [c]
+    | 0, c => [c]
 
 /-- No declaration of a module the executable `root` links (the root and what it imports) runs code no proof sees:
 none is `unsafe`, `implemented_by` or `extern`, none is a `csimp` lemma (compiled code would run another definition
-than the one proofs read), none uses a test of pointer identity, none is opaque (a `partial def` is, and so is a value
+than the one proofs read), none outside the elaborator uses a test of pointer identity (Lean's elaborator runs them
+itself, as `Name.quickCmp` does), none is opaque (a `partial def` is, and so is a value
 an initializer sets), and none is an initializer, which runs at startup outside any proof, but one that only registers
 a linter or an option. -/
 elab "#check_tazuna_links " root:ident : command => do
@@ -291,17 +353,21 @@ elab "#check_tazuna_links " root:ident : command => do
   let linked := importClosure env root.getId
   let toolchain ← toolchainModules env
   let csimps := (Compiler.CSimp.ext.getState env).map.fold (init := ({} : NameSet)) fun acc _ e => acc.insert e.thmName
+  let own := env.constants.toList.filter fun (n, _) =>
+    ((env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?)).any fun m =>
+      linked.contains m && !toolchain.contains m
+  let pointer := pointerTests env (own.flatMap fun (_, ci) => ci.getUsedConstantsAsSet.toList)
   let mut bad : Array MessageData := #[]
-  for (n, ci) in env.constants.toList do
-    let some module := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue
-    unless linked.contains module && !toolchain.contains module do continue
+  for (n, ci) in own do
     if ci.isUnsafe then bad := bad.push m!"{n} is unsafe"
     if let some i := Compiler.getImplementedBy? env n then bad := bad.push m!"{n} is implemented by {i}"
     if isExtern env n then bad := bad.push m!"{n} is extern"
     if csimps.contains n then bad := bad.push m!"{n} is a csimp lemma"
-    for c in ci.getUsedConstantsAsSet.toList do
-      if pointerTest c then bad := bad.push m!"{n} uses {c}, a test of pointer identity"
     if registers env n then continue
+    unless elaborates ci do
+      for c in ci.getUsedConstantsAsSet.toList do
+        if pointer.contains c then
+          bad := bad.push m!"{n} uses {c}, which tests pointer identity through {pointerPath pointer c}"
     if ci matches .opaqueInfo _ then bad := bad.push m!"{n} is opaque, as a partial def or an initialized value is"
     if isIOUnitInitFn env n || hasInitAttr env n then bad := bad.push m!"{n} is an initializer"
   unless bad.isEmpty do throwError "{root.getId} links code no proof sees: {MessageData.joinSep bad.toList ", "}"

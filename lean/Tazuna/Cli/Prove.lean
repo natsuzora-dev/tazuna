@@ -1174,7 +1174,7 @@ def askOne {α : Type} (inputs : List String) (name : QName) (script : Prefixed)
   read <$> Asks.one [(directKey inputs name.words, Thunk.pure (some script))]
 
 /-- The service's questions, at its place, and what their answers make together. Each step's questions about targets
-are sent after one prefix, its `StepAsk.sharedPrefix` (`questions_sent`); every other question after its own. -/
+are sent after one prefix, its `QuestionEnv.sharedPrefix` (`questions_sent`); every other question after its own. -/
 def readService (inputs header : List String) {c : CheckedSpec T} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
     Asks (Except String (ServiceRead sv sc.o)) :=

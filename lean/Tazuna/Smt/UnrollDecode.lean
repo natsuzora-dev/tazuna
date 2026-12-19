@@ -1144,28 +1144,4 @@ end
 
 end
 
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
-
-variable {lf : LayoutFacts v}
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
-
-variable (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
-
-end
-
 end Tazuna.Smt

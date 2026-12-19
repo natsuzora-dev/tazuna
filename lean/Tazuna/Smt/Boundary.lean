@@ -3,7 +3,6 @@ import Tazuna.Smt.Unroll
 import Tazuna.Smt.Cti
 import Tazuna.Smt.InternalDispatch
 import Tazuna.Smt.Names
-import Tazuna.Smt.DecodeRel
 import Tazuna.Smt.CodeInjective
 import Tazuna.Smt.Fire
 import Tazuna.Smt.Decide

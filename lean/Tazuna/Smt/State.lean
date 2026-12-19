@@ -692,11 +692,6 @@ end
 
 
 section
-variable {M : SolverModel} {L : Layout} {v : ServiceV T}
-
-end
-
-section
 variable {L : Layout} {v : ServiceV T}
 open TermTable
 
