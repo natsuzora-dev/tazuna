@@ -81,6 +81,84 @@ end SlotItems
 
 abbrev Slot (ss : List SmtSort) := Tm .bool × SlotItems ss
 
+/-- Items in `t`: plain handles with one proof, so moving them to a table that keeps `t` costs nothing. -/
+structure ItemsIn (t : TermTable) (ss : List SmtSort) where
+  items : SlotItems ss
+  valid : items.Valid t
+
+namespace ItemsIn
+
+variable {t t' : TermTable} {ss : List SmtSort}
+
+@[inline] def lift (x : ItemsIn t ss) (h : t.Le t') : ItemsIn t' ss := ⟨x.items, x.valid.le h⟩
+
+noncomputable def dens (x : ItemsIn t ss) (M : SolverModel) : List Val := x.items.dens t M
+
+@[simp] theorem dens_lift (x : ItemsIn t ss) (h : t.Le t') (M : SolverModel) : (x.lift h).dens M = x.dens M :=
+  SlotItems.dens_le h M x.valid
+
+end ItemsIn
+
+/-- A slot in `t`: its flag and its items. -/
+structure SlotIn (t : TermTable) (ss : List SmtSort) where
+  flag : TmIn t .bool
+  items : ItemsIn t ss
+
+/-- The slot for layers not typed by their table yet. -/
+@[inline] def SlotIn.slot {t : TermTable} {ss : List SmtSort} (r : SlotIn t ss) : Slot ss := (r.flag.tm, r.items.items)
+
+namespace G
+
+/-- Each item `if c then` the one of `xs` `else` the one of `ys`. -/
+def itemsIte {t : TermTable} (c : TmIn t .bool) : {ss : List SmtSort} → ItemsIn t ss → ItemsIn t ss → Grown t (ItemsIn · ss)
+  | [], _, _ => .pure ⟨(), trivial⟩
+  | _ :: _, ⟨(a, xs), ha, hx⟩, ⟨(b, ys), hb, hy⟩ =>
+    (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).bind fun h1 x =>
+    (itemsIte (c.lift h1) ⟨xs, hx.le h1⟩ ⟨ys, hy.le h1⟩).bind fun h2 r =>
+    .pure ⟨((x.lift h2).tm, r.items), (x.lift h2).valid, r.valid⟩
+
+theorem itemsIte_sat {t : TermTable} (c : TmIn t .bool) (M : SolverModel) : {ss : List SmtSort} → (xs ys : ItemsIn t ss) →
+    (itemsIte c xs ys).Sat fun r => r.dens M = if (c.den M).toBool then xs.dens M else ys.dens M
+  | [], _, _ => by simp only [itemsIte, Grown.Sat, Grown.pure]; split <;> rfl
+  | _ :: _, ⟨(a, xs), ha, hx⟩, ⟨(b, ys), hb, hy⟩ => by
+    have ih := itemsIte_sat (c.lift (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le) M ⟨xs, hx.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩
+      ⟨ys, hy.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩
+    have hi := ite_den c ⟨a.id, ha⟩ ⟨b.id, hb⟩ M
+    simp only [Grown.Sat, ItemsIn.dens, TmIn.den_lift] at ih
+    simp only [itemsIte, Grown.Sat, Grown.bind, Grown.pure, ItemsIn.dens, SlotItems.dens, TmIn.tm, TmIn.lift_id]
+    rw [ih]
+    have e : (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).tab.Le (itemsIte (c.lift (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le)
+        ⟨xs, hx.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩ ⟨ys, hy.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩).tab :=
+      (itemsIte _ _ _).le
+    rw [TermTable.den_le e M (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).val.id_lt]
+    simp only [Grown.den, TmIn.den] at hi
+    rw [hi, SlotItems.dens_le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le M hx, SlotItems.dens_le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le M hy]
+    by_cases hc : (t.den M c.id).toBool = true <;> simp [TmIn.den, hc]
+
+/-- The fields of `x`, constructor `k` of datatype `dt`, from field `j` on. -/
+def sels (dt k : Nat) {t : TermTable} (x : TmIn t (.dt dt)) : (ss : List SmtSort) → Nat → Grown t (ItemsIn · ss)
+  | [], _ => .pure ⟨(), trivial⟩
+  | s :: ss, j =>
+    (sel (s := s) dt k j x).bind fun h1 a =>
+    (sels dt k (x.lift h1) ss (j + 1)).bind fun h2 r =>
+    .pure ⟨((a.lift h2).tm, r.items), (a.lift h2).valid, r.valid⟩
+
+theorem sels_sat (dt k : Nat) (M : SolverModel) : {t : TermTable} → (x : TmIn t (.dt dt)) → (ss : List SmtSort) →
+    (j : Nat) → (sels dt k x ss j).Sat fun r => r.dens M = (List.range' j ss.length).map fun i => M.sel dt k i (x.den M)
+  | _, _, [], _ => rfl
+  | t, x, s :: ss, j => by
+    have ih := sels_sat dt k M (x.lift (sel (s := s) dt k j x).le) ss (j + 1)
+    have hs := sel_den (s := s) (k := k) (j := j) x M
+    simp only [Grown.Sat, ItemsIn.dens, TmIn.den_lift] at ih
+    simp only [sels, Grown.Sat, Grown.bind, Grown.pure, ItemsIn.dens, SlotItems.dens, TmIn.tm, TmIn.lift_id]
+    rw [ih, TermTable.den_le (sels dt k (x.lift (sel (s := s) dt k j x).le) ss (j + 1)).le M
+      (sel (s := s) dt k j x).val.id_lt]
+    simp only [Grown.den, TmIn.den] at hs
+    rw [hs, List.length_cons, List.range'_succ, List.map_cons]
+    rfl
+
+end G
+
 /-- Each slot's flag and items name nodes of their sorts in `t`. -/
 def SlotsValid {ss : List SmtSort} (t : TermTable) (S : List (Slot ss)) : Prop := ∀ sl ∈ S, sl.1.Valid t ∧ sl.2.Valid t
 

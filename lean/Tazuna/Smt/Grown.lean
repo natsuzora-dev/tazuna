@@ -67,6 +67,12 @@ variable {t : TermTable} {F G : TermTable → Type} {s : SmtSort}
   let r := k x.le x.val
   ⟨r.tab, x.le.trans r.le, r.val⟩
 
+/-- `bind` whose continuation also gets the claim `hx` on the value, for values whose own proofs need it. -/
+@[inline] def bindSat {P : {t' : TermTable} → F t' → Prop} (x : Grown t F) (hx : P x.val)
+    (k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Grown t' G) : Grown t G :=
+  let r := k x.le x.val hx
+  ⟨r.tab, x.le.trans r.le, r.val⟩
+
 /-- The value at a built handle: an observation that does not depend on the table's type, so it rewrites through
 `bind`. -/
 noncomputable def den (x : Grown t (TmIn · s)) (M : SolverModel) : Val := x.val.den M
@@ -78,6 +84,10 @@ def Sat (x : Grown t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.v
 
 @[simp] theorem bind_den (x : Grown t F) (k : {t' : TermTable} → t.Le t' → F t' → Grown t' (TmIn · s))
     (M : SolverModel) : (x.bind k).den M = (k x.le x.val).den M := rfl
+
+@[simp] theorem bindSat_den {P : {t' : TermTable} → F t' → Prop} (x : Grown t F) (hx : P x.val)
+    (k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Grown t' (TmIn · s)) (M : SolverModel) :
+    (x.bindSat hx k).den M = (k x.le x.val hx).den M := rfl
 
 @[simp] theorem pure_den (a : TmIn t s) (M : SolverModel) : (Grown.pure (F := (TmIn · s)) a).den M = a.den M := rfl
 
