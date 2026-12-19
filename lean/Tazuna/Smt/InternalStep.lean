@@ -112,15 +112,15 @@ theorem encodeOwnCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     {d : SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)} (hd : d.Ok X0 site) {σ : Codes L Γ}
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} (hap : apply.Ok X0 v.apply.toClosure)
     {data : Tm (L.sort v.data)} {now fresh n q : Tm .int}
-    {si : Tm (L.sort x.payload)} {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : Interning}
-    (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab) (hσ : Codes.Valid st.tab Γ σ) (hdv : data.Valid st.tab)
-    (hnv : now.Valid st.tab) (hfv : fresh.Valid st.tab) (hn : n.Valid st.tab) (hq : q.Valid st.tab)
-    (hsi : si.Valid st.tab) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab) :
+    {si : Tm (L.sort x.payload)} {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : TermTable}
+    (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hσ : Codes.Valid st Γ σ) (hdv : data.Valid st)
+    (hnv : now.Valid st) (hfv : fresh.Valid st) (hn : n.Valid st) (hq : q.Valid st)
+    (hsi : si.Valid st) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st) :
     Made st (encodeOwnCommand L v lf senv x hx cc N R d σ apply data now fresh n q si xs st) fun X r =>
       r.1.callerOk.Valid X ∧ (∀ p ∈ r.1.rules, p.2.Valid X) ∧ r.1.decided.ok.Valid X ∧
       (∀ p ∈ r.1.decided.ensures, p.2.Valid X) ∧ r.1.done.Valid X ∧ r.2.Valid X ∧
       ∀ M, RuleV.fits L.count x.validates → (x.decide.toClosure.fits L.count).1 → RuleV.fits L.count x.ensures →
-        (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) payload env, Rels (T := T) M L st.tab Γ (Ty.up _ site.hΓ env) σ →
+        (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) payload env, Rels (T := T) M L st Γ (Ty.up _ site.hΓ env) σ →
         ∀ (f1 : Tm .int) (q0 : Nat),
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (X.den M data.id) →
         X.den M now.id = .int a.state.now → X.den M fresh.id = .int (Int.ofNat a.state.fresh) →
@@ -250,9 +250,9 @@ theorem encodeOwnCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     rw [(hrest X x17).2 M, holds_ite ((hi5 X x16).2 M), (ha5 X x15).2 M, (ha67 X x14).2 M]
     simp only [htX, implies_true, true_and]
   have l7 := hd3.1.le (l36.trans h7)
-  have hite' : ∀ M', st7.tab.den M' (R.term ite).id =
-      if (st7.tab.den M' dc.ok.id).toBool then st7.tab.den M' okc.id else st7.tab.den M' erc.id := hite7.2
-  have hacA : X.den M dc.ok.id = .bool true → Smt.Rel (T := T) M L st7.tab _ (Ty.up _ hrn Step.okNil)
+  have hite' : ∀ M', st7.den M' (R.term ite).id =
+      if (st7.den M' dc.ok.id).toBool then st7.den M' okc.id else st7.den M' erc.id := hite7.2
+  have hacA : X.den M dc.ok.id = .bool true → Smt.Rel (T := T) M L st7 _ (Ty.up _ hrn Step.okNil)
       (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ite)) := fun hokt => by
     refine (rel_ofSorted _).2 ⟨hite7.1.cast _, ?_⟩
     rw [hite', ← den_le x7 M l7.1, hokt, toBool_bool]
@@ -262,7 +262,7 @@ theorem encodeOwnCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     erw [up_okNil hrn]
     exact (hok5 _ (h6.trans h7)).2.2 M (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
   have hacR : ∀ j, RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M dc.rejection.id) →
-      X.den M dc.ok.id = .bool false → Smt.Rel (T := T) M L st7.tab _ (Ty.up _ hrn (.inr (.inl (j, ()))))
+      X.den M dc.ok.id = .bool false → Smt.Rel (T := T) M L st7 _ (Ty.up _ hrn (.inr (.inl (j, ()))))
         (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ite)) := fun j hrj hokf => by
     refine (rel_ofSorted _).2 ⟨hite7.1.cast _, ?_⟩
     rw [hite', ← den_le x7 M l7.1, hokf, toBool_bool]
@@ -271,7 +271,7 @@ theorem encodeOwnCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     erw [up_err hrn x.structureFree.rejection j]
     exact (her6 _ h7).2.2 M (Ty.up _ x.structureFree.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
   have OA := fun ans hac => (hE X x8).2.2.2 M env ans (hσR.le l07) hac
-  have etail : ∀ (s : State v) ans, Smt.Rel (T := T) M L st7.tab _ (Ty.up _ hrn ans)
+  have etail : ∀ (s : State v) ans, Smt.Rel (T := T) M L st7 _ (Ty.up _ hrn ans)
       (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ite)) → X.den M now.id = .int s.now →
       RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M dc.after.data.id) →
       MachinesRel X M L v.machines dc.after.tables s.machines →
@@ -288,7 +288,7 @@ theorem encodeOwnCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts
         have hc6 := (O.2.1 hc5).2 p6
         obtain ⟨sv, hS, hh⟩ := O.2.2 hc5 hc6
         exact ⟨hc5, hc6, (hoX.2.2.2 M hfA sv hS _ hh s hnw hr hm).1.2 p7⟩
-  have erel : ∀ (a2 : Step.Acc v) (q1 : Nat) ans, Smt.Rel (T := T) M L st7.tab _ (Ty.up _ hrn ans)
+  have erel : ∀ (a2 : Step.Acc v) (q1 : Nat) ans, Smt.Rel (T := T) M L st7 _ (Ty.up _ hrn ans)
       (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ite)) → X.den M now.id = .int a2.state.now →
       RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a2.state.data) (X.den M dc.after.data.id) →
       MachinesRel X M L v.machines dc.after.tables a2.state.machines →
@@ -427,13 +427,13 @@ theorem encodeOwnQuery_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     (hd : d.Ok X0 site) {σ : Codes L Γ} {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data}
     (hap : apply.Ok X0 v.apply.toClosure)
     {data : Tm (L.sort v.data)} {now n q : Tm .int} {si : Tm (L.sort x.payload)}
-    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : Interning} (h0 : X0.Le st.tab)
-    (hs0 : senv.tab.Le st.tab) (hσ : Codes.Valid st.tab Γ σ) (hdv : data.Valid st.tab) (hnv : now.Valid st.tab)
-    (hn : n.Valid st.tab) (hq : q.Valid st.tab) (hsi : si.Valid st.tab) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab) :
+    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : TermTable} (h0 : X0.Le st)
+    (hs0 : senv.tab.Le st) (hσ : Codes.Valid st Γ σ) (hdv : data.Valid st) (hnv : now.Valid st)
+    (hn : n.Valid st) (hq : q.Valid st) (hsi : si.Valid st) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st) :
     Made st (encodeOwnQuery L v lf senv x hx qc d σ apply data now n q si xs st) fun X r =>
       r.1.callerOk.Valid X ∧ (∀ p ∈ r.1.rules, p.2.Valid X) ∧ r.1.responded.Valid X ∧ r.2.Valid X ∧
       ∀ M, RuleV.fits L.count x.validates → (x.resolve.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
-        ∀ (a : Step.Acc v) payload env, Rels (T := T) M L st.tab Γ (Ty.up _ site.hΓ env) σ →
+        ∀ (a : Step.Acc v) payload env, Rels (T := T) M L st Γ (Ty.up _ site.hΓ env) σ →
         ∀ (fresh : Tm .int) (q0 : Nat),
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (X.den M data.id) →
         X.den M now.id = .int a.state.now → X.den M fresh.id = .int (Int.ofNat a.state.fresh) →

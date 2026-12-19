@@ -52,8 +52,8 @@ and that every theorem is used by a root. -/
 /-! Compiled code runs a `csimp` lemma's fast side only where it was compiled after the lemma: a definition compiled
 before it keeps calling the slow side, with nothing to show for it but time (a constant test defined before
 its lemma once took the determinism check from 3 s to over 300 s). So no compiled tazuna code calls the slow side
-of a tazuna `csimp` lemma, but the slow side's own mutual block and the fast side, which may fall back to the slow
-side where it is cheap (`Term.beqS` on leaves). -/
+of a tazuna `csimp` lemma, but the slow side's own mutual block and the fast side. `#check_tazuna_links` refuses a
+`csimp` lemma in what an executable links; this check covers the modules no executable links. -/
 
 open Lean Elab Command in
 elab "#check_tazuna_csimp" : command => do
@@ -77,7 +77,6 @@ elab "#check_tazuna_csimp" : command => do
     return seen
   let entries := (Compiler.CSimp.ext.getState env).map.fold (init := #[]) fun acc _ e =>
     if (`Tazuna).isPrefixOf e.thmName then acc.push e else acc
-  if entries.isEmpty then throwError "no Tazuna csimp lemmas found"
   let allowed : NameMap (List Name) := entries.foldl (init := {}) fun m e =>
     let block := match env.find? e.fromDeclName with
       | some (.defnInfo d) => d.all
@@ -134,7 +133,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.Script.plan_agrees, ``Tazuna.Smt.Script.written_plan,
-    ``Tazuna.Smt.Script.text_of_trees,
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Smt.embedState_ofService,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
@@ -145,8 +143,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.Answered.dead_within, ``Tazuna.Cli.Answered.dead_sound,
     ``Tazuna.Smt.cti_sound,
     ``Tazuna.Smt.deadline_cti,
-    ``Tazuna.Smt.TypedScript.exact_text, ``Tazuna.Smt.TypedScript.abs_text, ``Tazuna.Smt.whole_exact_text,
-    ``Tazuna.Smt.whole_abs_text, ``Tazuna.Smt.questions_sent, ``Tazuna.Smt.TypedScript.prefixed_sent,
+    ``Tazuna.Smt.TypedScript.exact_text, ``Tazuna.Smt.TypedScript.abs_text, ``Tazuna.Smt.questions_sent, ``Tazuna.Smt.TypedScript.prefixed_sent,
     ``Tazuna.Cli.DepthBase.cube_exact_text, ``Tazuna.Cli.DepthBase.cube_abs_text,
     ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,

@@ -15,7 +15,7 @@ def cubeGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj U 
 open TermTable in
 /-- A cube's goal holds where the assertions `U` adds to `Bj` and the goal `goal` hold. -/
 theorem cubeGoal_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj U : UnrollBase L v lf n)
-    {goal : Tm .bool} {st : Interning} (hU : ∀ a ∈ U.asserts, a.Valid st.tab) (hg : goal.Valid st.tab) :
+    {goal : Tm .bool} {st : TermTable} (hU : ∀ a ∈ U.asserts, a.Valid st) (hg : goal.Valid st) :
     Made st (cubeGoal Bj U goal st) fun X q => q.Valid X ∧
       ∀ M, (∀ a ∈ U.asserts.drop Bj.asserts.length, X.Holds M a) → X.Holds M goal → X.Holds M q := by
   unfold cubeGoal
@@ -108,7 +108,7 @@ def NoShowLast {n : Nat} (P : List (AnySite T)) (g : BehaviorTarget) (U : Unroll
   (U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.inp) = true
 
 theorem reachGoal_made [Runnable v] {senv : ServiceEnv L P v lf} (hc : v.caller.isStructureFree T = true)
-    (g : BehaviorTarget) (Bj U : UnrollBase L v lf senv.nT) {st : Interning} (hU : U.Valid st.tab) :
+    (g : BehaviorTarget) (Bj U : UnrollBase L v lf senv.nT) {st : TermTable} (hU : U.Valid st) :
     Made st (reachGoal L P v senv g Bj U st) fun X o =>
       (∀ q, o = some q → q.Valid X ∧ CubeGoal L X hc g Bj U q) ∧
         (o = none → NoShowLast P g U ∨ ∃ q, CubeGoal L X hc g Bj U q ∧ ∀ M, ¬ X.Holds M q) := by
@@ -121,7 +121,7 @@ theorem reachGoal_made [Runnable v] {senv : ServiceEnv L P v lf} (hc : v.caller.
       fun q st2 h2 hq => ?_
     have m := B.unlessFalse_made (hq _ (TermTable.Le.refl _)).1
     refine m.mono fun X o hX ho => ?_
-    have hl : st2.tab.Le X := m.le.trans hX
+    have hl : st2.Le X := m.le.trans hX
     have hG : CubeGoal L X hc g Bj U q := ⟨sg, (hsg X (h2.trans hl)).2, (hq X hl).2⟩
     refine ⟨fun q' h' => ?_, fun h' => .inr ⟨q, hG, ho.1 h'⟩⟩
     obtain rfl := ho.2 q' h'
@@ -131,7 +131,7 @@ theorem reachGoal_made [Runnable v] {senv : ServiceEnv L P v lf} (hc : v.caller.
 goal that means `CubeGoal`, none only where the last step shows nothing of `g` or the goal holds in no model. -/
 theorem reachRun_made [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : BehaviorTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) :
-    Made (Interning.on Bj.tab.fork) (reachRun L P v senv g Bj ps (Interning.on Bj.tab.fork)) fun X r =>
+    Made Bj.tab.fork (reachRun L P v senv g Bj ps Bj.tab.fork) fun X r =>
       r.1.Valid X ∧ (∃ r', OneChain (P := P) X chk.callerStructureFree senv Bj.base.last
           (Bj.base.steps.flatMap (·.shows)) Bj.base.steps.length Bj.base.tys.length (ps.map some) r' ∧
           r.1 = ⟨Bj.base.datatypes, Bj.base.tys ++ r'.tys, Bj.base.vars ++ r'.sorts, Bj.base.asserts ++ r'.asserts,
@@ -151,9 +151,9 @@ variable (L P v) in
 /-- The reach cube of `g` from the base `Bj`: `reachRun` in a fork of `Bj`'s table. -/
 def reachCube [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (g : BehaviorTarget) : CubeFn L P v senv :=
   fun Bj ps =>
-    let r := reachRun L P v senv g Bj ps (Interning.on Bj.tab.fork)
+    let r := reachRun L P v senv g Bj ps Bj.tab.fork
     have hm := reachRun_made chk g Bj ps
-    some ⟨r.1.1.steps, r.1.2, r.2.tab, (TermTable.le_fork _).trans hm.le, fun q h => (hm.here.2.2.1 q h).1⟩
+    some ⟨r.1.1.steps, r.1.2, r.2, (TermTable.le_fork _).trans hm.le, fun q h => (hm.here.2.2.1 q h).1⟩
 
 end
 
@@ -271,20 +271,20 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
     have hm := reachRun_made chk g Bj ps
     simp only [reachCube, Option.some.injEq] at hC
     subst hC
-    replace hq : (reachRun L P v senv g Bj ps (Interning.on Bj.tab.fork)).1.2 = none ∨ ∃ q h,
-        (reachRun L P v senv g Bj ps (Interning.on Bj.tab.fork)).1.2 = some q ∧
-          Unsat L lf.table (cubeAsk Bj.base Bd.base (reachRun L P v senv g Bj ps (Interning.on Bj.tab.fork)).2.tab q h) :=
+    replace hq : (reachRun L P v senv g Bj ps Bj.tab.fork).1.2 = none ∨ ∃ q h,
+        (reachRun L P v senv g Bj ps Bj.tab.fork).1.2 = some q ∧
+          Unsat L lf.table (cubeAsk Bj.base Bd.base (reachRun L P v senv g Bj ps Bj.tab.fork).2 q h) :=
       hq.imp id fun ⟨q, h, hu⟩ => ⟨q, _, h, hu⟩
-    generalize reachRun L P v senv g Bj ps (Interning.on Bj.tab.fork) = R at hm hq
+    generalize reachRun L P v senv g Bj ps Bj.tab.fork = R at hm hq
     obtain ⟨-, ⟨r', hr', hU⟩, hsome, hnone⟩ := hm.here
-    have hX : Bj.tab.Le R.2.tab := (TermTable.le_fork _).trans hm.le
-    obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv (d - ps.length) R.2.tab (hBj ▸ hX)
+    have hX : Bj.tab.Le R.2 := (TermTable.le_fork _).trans hm.le
+    obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv (d - ps.length) R.2 (hBj ▸ hX)
     rw [hBj] at hb
     rw [hb] at hr' hU
     have hrl := hr.length
     simp only [List.length_replicate] at hrl
     rw [hrl] at hr'
-    have hfull : OneChain (P := P) R.2.tab chk.callerStructureFree senv senv.init [] 0 0 (cubeFilters d ps)
+    have hfull : OneChain (P := P) R.2 chk.callerStructureFree senv senv.init [] 0 0 (cubeFilters d ps)
         (r.append r') := hr.append (by simpa using hr')
     have hpk := picksFit_cube hxl hx
     obtain ⟨rd, hrd, hbd⟩ := depthChain_chain chk senv d Bd.tab (hBd ▸ TermTable.Le.refl _)
@@ -293,17 +293,17 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
       rw [hbd]
       exact hrd.tys_eq hfull (by simp [cubeFilters]; omega)
     have hsteps : R.1.1.steps = (r.append r').steps := by rw [hU]; rfl
-    have hS0 : senv.tab.Le R.2.tab := Bj.ok.1.trans hX
-    have key : ∀ q, CubeGoal L R.2.tab chk.callerStructureFree g Bj.base R.1.1 q →
+    have hS0 : senv.tab.Le R.2 := Bj.ok.1.trans hX
+    have key : ∀ q, CubeGoal L R.2 chk.callerStructureFree g Bj.base R.1.1 q →
         (∀ M : SolverModel, (∀ n (h : n < Bd.base.tys.length), VarSorted L lf.table Bd.base.tys[n] (M.vars n)) →
-          LayoutSorted L lf.table Bd.base.tys M → ∃ a ∈ Bj.base.asserts ++ [q], ¬ R.2.tab.Holds M a) →
+          LayoutSorted L lf.table Bd.base.tys M → ∃ a ∈ Bj.base.asserts ++ [q], ¬ R.2.Holds M a) →
         ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
       rintro q ⟨sg, hsg, himp⟩ hno
       refine searchGoal_unreached chk senv hS0 hfull (q := sg) (hsteps ▸ hsg) (fun M hM hsel => ?_) hpk hin has
       rw [← htys] at hM hsel
       obtain ⟨a, ha, hna⟩ := hno M hM hsel
       refine Classical.byContradiction fun hne => hna ?_
-      have hA : ∀ a ∈ (r.append r').asserts ++ [sg], R.2.tab.Holds M a :=
+      have hA : ∀ a ∈ (r.append r').asserts ++ [sg], R.2.Holds M a :=
         fun a ha => Classical.byContradiction fun h => hne ⟨a, ha, h⟩
       rcases List.mem_append.1 ha with ha | ha
       · rw [hb] at ha

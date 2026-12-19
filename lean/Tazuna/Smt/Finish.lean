@@ -35,7 +35,7 @@ open TermTable
 /-- The rules over the data applied: what `RulesCode.apply_made` says, for data related to a value. -/
 theorem encodeInvariants_made {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructureFree T = true)
     {hdT : d.termCoded = true} {inv : RulesCode L d} {X0 : TermTable} (hinv : RulesCode.Ok X0 rs inv)
-    {data : Tm (L.sort d)} {st : Interning} (h0 : X0.Le st.tab) (hdv : data.Valid st.tab) :
+    {data : Tm (L.sort d)} {st : TermTable} (h0 : X0.Le st) (hdv : data.Valid st) :
     Made st (encodeInvariants L hdT inv data st) fun X a => a.2.Valid X ∧ (∀ p ∈ a.1, p.2.Valid X) ∧
       ∀ M, RuleV.fits L.count rs → ∀ dat, RelV (T := T) L d (Ty.up _ hd dat) (X.den M data.id) →
         (X.Holds M a.2 ↔ RuleV.appFits L.count rs dat) ∧
@@ -47,7 +47,7 @@ theorem encodeInvariants_made {d : Ty} (rs : List (RuleV T d)) (hd : d.isStructu
 /-- Each machine's instances function: the condition is exact for each one fitting at the data. -/
 theorem instFitsT_made {d e : Ty} (hd : d.isStructureFree T = true) {hdT : d.termCoded = true} {X0 : TermTable} :
     (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → (∀ p ∈ mes.toSigma, p.2.Ok X0) →
-    {data : Tm (L.sort d)} → {st : Interning} → X0.Le st.tab → data.Valid st.tab →
+    {data : Tm (L.sort d)} → {st : TermTable} → X0.Le st → data.Valid st →
     Made st (instFitsT L hdT ms mes data st) fun X c => c.Valid X ∧ ∀ M (dat : d.den0 T),
       RelV (T := T) L d (Ty.up _ hd dat) (X.den M data.id) → (X.Holds M c ↔ instFitsAt L.count ms dat)
   | [], .nil, _, data, st, _, _ => by
@@ -66,9 +66,9 @@ theorem instFitsT_made {d e : Ty} (hd : d.isStructureFree T = true) {hdT : d.ter
     have hm := B.andT_holds ((ha _ h3).1) (hr _ (Le.refl _)).1
     refine hm.mono fun X c hX hc => ⟨hc.1, fun M dat hdat => ?_⟩
     have l3 := hm.le.trans hX
-    have lX : st.tab.Le X := h1.trans (h2.trans (h3.trans l3))
+    have lX : st.Le X := h1.trans (h2.trans (h3.trans l3))
     have hargs : (Ty.tuple [d]).isStructureFree T = true := by simp [hd]
-    have hdc : Smt.Rel (T := T) M L st.tab d (Ty.up _ hd dat) (Code.ofSorted d data hdT) :=
+    have hdc : Smt.Rel (T := T) M L st d (Ty.up _ hd dat) (Code.ofSorted d data hdT) :=
       (rel_ofSorted _).2 ⟨hdv, by rw [← den_le lX M hdv.1]; exact hdat⟩
     have hfX : X.Holds M me.code.instances.fits ↔ (m.instances.toClosure.fits L.count).1 :=
       ((hic.le (h0.trans lX)).2 M).1
@@ -180,9 +180,9 @@ theorem encodeFinish_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    {now fresh : Tm .int} {pending : Tm (L.sort (pendingTable T))} {o : EventsOut L v lf} {st : Interning}
-    (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab) (hnv : now.Valid st.tab) (hfv : fresh.Valid st.tab)
-    (hpv : pending.Valid st.tab) (hov : o.Valid st.tab) :
+    {now fresh : Tm .int} {pending : Tm (L.sort (pendingTable T))} {o : EventsOut L v lf} {st : TermTable}
+    (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hnv : now.Valid st) (hfv : fresh.Valid st)
+    (hpv : pending.Valid st) (hov : o.Valid st) :
     Made st (encodeFinish L P live v lf senv apply inv now fresh pending o st) fun X r =>
       r.out.Valid X ∧ r.cond.Valid X ∧ (∃ rest, r.out.events = o.events ++ rest) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →

@@ -239,7 +239,7 @@ theorem brokenIn_nil (X : TermTable) (M : SolverModel) (rules : List (String × 
 
 theorem embedsMapM_made {c : Ty} (hc : c.isStructureFree T = true) : (callers : List (c.den0 T)) →
     (bs : List (B (Tm (L.sort c)))) → Forall2 (fun x b => embedT (T := T) L c (Ty.up c hc x) = some b) callers bs →
-    {st : Interning} → Made st (bs.mapM id st) fun X ks => (∀ k ∈ ks, k.Valid X) ∧
+    {st : TermTable} → Made st (bs.mapM id st) fun X ks => (∀ k ∈ ks, k.Valid X) ∧
       ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X.den M k.id)) callers ks
   | [], [], _, _ => by
     rw [List.mapM_nil]; exact Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => trivial⟩
@@ -256,7 +256,7 @@ theorem embedsMapM_made {c : Ty} (hc : c.isStructureFree T = true) : (callers : 
 
 /-- The callers' terms: each built in the table and related to its caller. -/
 theorem callerTerms_made {c : Ty} (hc : c.isStructureFree T = true) {callers : List (c.den0 T)}
-    {bks : B (List (Tm (L.sort c)))} (h : callerTerms (T := T) L hc callers = some bks) {st : Interning} :
+    {bks : B (List (Tm (L.sort c)))} (h : callerTerms (T := T) L hc callers = some bks) {st : TermTable} :
     Made st (bks st) fun X ks => (∀ k ∈ ks, k.Valid X) ∧
       ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X.den M k.id)) callers ks := by
   unfold callerTerms at h
@@ -266,7 +266,7 @@ theorem callerTerms_made {c : Ty} (hc : c.isStructureFree T = true) {callers : L
 /-- A constructor term of an ADT's variant `v`, through its layout entry `F`: related to the variant built from values
 related to its fields. -/
 theorem found_ctor_made {i : Nat} {args : List Ty} (F : Found L (.adt i args))
-    (v : Fin (TypeDecl.altsAt T i args).length) {fs : List (Σ s, Tm s)} {st : Interning} (hfs : st.tab.AllValid fs) :
+    (v : Fin (TypeDecl.altsAt T i args).length) {fs : List (Σ s, Tm s)} {st : TermTable} (hfs : st.AllValid fs) :
     Made st (B.ctor F.d v.val fs st) fun X c => (F.term c).Valid X ∧ ∀ M
       (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
       RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs) →
@@ -281,9 +281,9 @@ theorem found_ctor_made {i : Nat} {args : List Ty} (F : Found L (.adt i args))
 theorem encodeContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
     (hctx : (Ty.commandContext v.data v.caller i).isStructureFree T = true)
-    (C : Found L (Ty.commandContext v.data v.caller i)) {st : Interning} {data : Tm (L.sort v.data)}
+    (C : Found L (Ty.commandContext v.data v.caller i)) {st : TermTable} {data : Tm (L.sort v.data)}
     {now fresh : Tm .int} {sc : Tm (L.sort v.caller)} {si : Tm (L.sort i)}
-    (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩]) :
+    (hv : st.AllValid [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩]) :
     Made st (encodeContext L C data now fresh sc si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) caller payload,
       RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
       X.den M fresh.id = .int (Int.ofNat s.fresh) → RelV (T := T) L v.caller (Ty.up _ hc caller) (X.den M sc.id) →
@@ -299,9 +299,9 @@ theorem encodeContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFre
 
 theorem encodeOwnContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hctx : (Ty.ownCommandContext v.data i).isStructureFree T = true)
-    (C : Found L (Ty.ownCommandContext v.data i)) {st : Interning} {data : Tm (L.sort v.data)}
+    (C : Found L (Ty.ownCommandContext v.data i)) {st : TermTable} {data : Tm (L.sort v.data)}
     {now fresh : Tm .int} {si : Tm (L.sort i)}
-    (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩]) :
+    (hv : st.AllValid [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩]) :
     Made st (encodeOwnContext L C data now fresh si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) payload,
       RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
       X.den M fresh.id = .int (Int.ofNat s.fresh) → RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
@@ -317,9 +317,9 @@ theorem encodeOwnContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructure
 theorem encodeQueryContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
     (hctx : (Ty.queryContext v.data v.caller i).isStructureFree T = true)
-    (C : Found L (Ty.queryContext v.data v.caller i)) {st : Interning} {data : Tm (L.sort v.data)}
+    (C : Found L (Ty.queryContext v.data v.caller i)) {st : TermTable} {data : Tm (L.sort v.data)}
     {now : Tm .int} {sc : Tm (L.sort v.caller)} {si : Tm (L.sort i)}
-    (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩]) :
+    (hv : st.AllValid [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩]) :
     Made st (encodeQueryContext L C data now sc si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) caller payload,
       RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
       RelV (T := T) L v.caller (Ty.up _ hc caller) (X.den M sc.id) →
@@ -335,8 +335,8 @@ theorem encodeQueryContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructu
 
 theorem encodeOwnQueryContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hctx : (Ty.ownQueryContext v.data i).isStructureFree T = true)
-    (C : Found L (Ty.ownQueryContext v.data i)) {st : Interning} {data : Tm (L.sort v.data)}
-    {now : Tm .int} {si : Tm (L.sort i)} (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩]) :
+    (C : Found L (Ty.ownQueryContext v.data i)) {st : TermTable} {data : Tm (L.sort v.data)}
+    {now : Tm .int} {si : Tm (L.sort i)} (hv : st.AllValid [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩]) :
     Made st (encodeOwnQueryContext L C data now si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) payload,
       RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
       RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
@@ -350,8 +350,8 @@ theorem encodeOwnQueryContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStru
 
 theorem encodeAfter_made {d i : Ty} {s : Side} (hctx : (s.commandContext d i).isStructureFree T = true)
     (hd : d.isStructureFree T = true) (h : (s.after d i).isStructureFree T = true) (A : Found L (s.after d i))
-    {st : Interning} {ct : Tm (L.sort (s.commandContext d i))} {rt : Tm (L.sort d)}
-    (hv : st.tab.AllValid [⟨_, ct⟩, ⟨_, rt⟩]) :
+    {st : TermTable} {ct : Tm (L.sort (s.commandContext d i))} {rt : Tm (L.sort d)}
+    (hv : st.AllValid [⟨_, ct⟩, ⟨_, rt⟩]) :
     Made st (encodeAfter L A ct rt st) fun X cx => Code.Valid X _ cx ∧ ∀ M (c : (s.commandContext d i).den0 T)
       (data : d.den0 T), RelV (T := T) L _ (Ty.up _ hctx c) (X.den M ct.id) →
       RelV (T := T) L d (Ty.up _ hd data) (X.den M rt.id) →
@@ -374,7 +374,7 @@ theorem eqsMapM_made {c : Ty} (hc : c.isStructureFree T = true) {X0 : TermTable}
     (heq : ∀ M, EqOk T M L X0 c eq) {K : TermTable} {sc : Tm (L.sort c)} : (callers : List (c.den0 T)) →
     (ks : List (Tm (L.sort c))) → (∀ k ∈ ks, k.Valid K) →
     (∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (K.den M k.id)) callers ks) →
-    {st : Interning} → X0.Le st.tab → K.Le st.tab → sc.Valid st.tab →
+    {st : TermTable} → X0.Le st → K.Le st → sc.Valid st →
     Made st (ks.mapM (eq sc) st) fun X rs => (∀ r ∈ rs, r.Valid X) ∧ ∀ M caller,
       RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
       (rs.any fun r => (X.den M r.id).toBool) = callers.any ((Ty.semWith Dsl.base T c).2 caller)
@@ -407,8 +407,8 @@ theorem encodeAdmit_made {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.t
     {callers : List (c.den0 T)} {ks : List (Tm (L.sort c))}
     (hks : ∀ k ∈ ks, k.Valid X0)
     (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
-    {st : Interning} (hX : X0.Le st.tab) {sc : Tm (L.sort c)} {si : Tm (L.sort i)} (hsc : sc.Valid st.tab)
-    (hsi : si.Valid st.tab) :
+    {st : TermTable} (hX : X0.Le st) {sc : Tm (L.sort c)} {si : Tm (L.sort i)} (hsc : sc.Valid st)
+    (hsi : si.Valid st) :
     Made st (encodeAdmit L hit eq ac ks sc si st) fun X a => a.1.callerOk.Valid X ∧ (∀ p ∈ a.1.rules, p.2.Valid X) ∧
       a.2.Valid X ∧ (∀ M caller, RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
         X.den M a.1.callerOk.id = .bool (callers.any ((Ty.semWith Dsl.base T c).2 caller))) ∧
@@ -424,15 +424,15 @@ theorem encodeAdmit_made {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.t
   have l1 := h2.trans (h3.trans hX')
   refine ⟨(hr X hX').1, (hrc X l1).2.1, (hrc X l1).1, fun M caller hcal => ?_, fun M hfits payload hpay => ?_⟩
   · rw [(hr X hX').2 M, (hrs X (h3.trans hX')).2 M caller hcal]
-  · have hrel' : Smt.Rel (T := T) M L st.tab i (Ty.up i hi payload) (Code.ofSorted i si hit) :=
+  · have hrel' : Smt.Rel (T := T) M L st i (Ty.up i hi payload) (Code.ofSorted i si hit) :=
       (rel_ofSorted _).2 ⟨hsi, by rw [← den_le (h1.trans l1) M hsi.1]; exact hpay⟩
     exact (hrc X l1).2.2 M hfits payload hrel'
 
 /-- An own request's admission: its callers' check holds, and its rules are as `encodeAdmit_made` says. -/
 theorem encodeOwnAdmit_made {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
     {X0 : TermTable} {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
-    {st : Interning} (hX : X0.Le st.tab) {si : Tm (L.sort i)}
-    (hsi : si.Valid st.tab) :
+    {st : TermTable} (hX : X0.Le st) {si : Tm (L.sort i)}
+    (hsi : si.Valid st) :
     Made st (encodeOwnAdmit L hit ac si st) fun X a => a.1.callerOk.Valid X ∧ (∀ p ∈ a.1.rules, p.2.Valid X) ∧
       a.2.Valid X ∧ (∀ M, X.den M a.1.callerOk.id = .bool true) ∧
       ∀ M, RuleV.fits L.count validates → ∀ payload, RelV (T := T) L i (Ty.up i hi payload) (X.den M si.id) →
@@ -444,7 +444,7 @@ theorem encodeOwnAdmit_made {i : Ty} (hi : i.isStructureFree T = true) {hit : i.
   refine Made.bind' tt_made fun r st2 h2 hr => Made.pure' fun X hX' => ?_
   have l1 := h2.trans hX'
   refine ⟨(hr X hX').1, (hrc X l1).2.1, (hrc X l1).1, (hr X hX').2, fun M hfits payload hpay => ?_⟩
-  have hrel' : Smt.Rel (T := T) M L st.tab i (Ty.up i hi payload) (Code.ofSorted i si hit) :=
+  have hrel' : Smt.Rel (T := T) M L st i (Ty.up i hi payload) (Code.ofSorted i si hit) :=
     (rel_ofSorted _).2 ⟨hsi, by rw [← den_le (h1.trans l1) M hsi.1]; exact hpay⟩
   exact (hrc X l1).2.2 M hfits payload hrel'
 
@@ -466,8 +466,8 @@ theorem holds_ite {X : TermTable} {M : SolverModel} {r c a b : Tm .bool}
   unfold Holds; rw [h]; split <;> simp_all
 
 /-- A request is inadmissible where its callers' check or one of its rules fails. -/
-theorem AdmitOut.inadmissible_made {a : AdmitOut} {st : Interning} (hok : a.callerOk.Valid st.tab)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st.tab) :
+theorem AdmitOut.inadmissible_made {a : AdmitOut} {st : TermTable} (hok : a.callerOk.Valid st)
+    (hrs : ∀ p ∈ a.rules, p.2.Valid st) :
     Made st (a.inadmissible st) fun X r => r.Valid X ∧ ∀ M, (∃ b, X.den M r.id = .bool b) ∧
       (X.Holds M r ↔ ¬ X.Holds M a.callerOk ∨ ¬ ∀ p ∈ a.rules, X.Holds M p.2) := by
   simp only [AdmitOut.inadmissible]
@@ -490,8 +490,8 @@ theorem AdmitOut.inadmissible_made {a : AdmitOut} {st : Interning} (hok : a.call
 
 /-- The gate of a request's check `c` and its resolution's check `rest`: where the callers' check holds, `c` holds
 and, where no rule is broken, `rest` holds. -/
-theorem AdmitOut.gate_made {a : AdmitOut} {c rest : Tm .bool} {st : Interning} (hok : a.callerOk.Valid st.tab)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st.tab) (hc : c.Valid st.tab) (hr : rest.Valid st.tab) :
+theorem AdmitOut.gate_made {a : AdmitOut} {c rest : Tm .bool} {st : TermTable} (hok : a.callerOk.Valid st)
+    (hrs : ∀ p ∈ a.rules, p.2.Valid st) (hc : c.Valid st) (hr : rest.Valid st) :
     Made st (a.gate c rest st) fun X g => g.Valid X ∧ ∀ M, (X.Holds M g ↔
       (X.Holds M a.callerOk → X.Holds M c ∧ (brokenIn X M a.rules = [] → X.Holds M rest))) := by
   simp only [AdmitOut.gate]

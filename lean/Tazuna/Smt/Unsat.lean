@@ -52,26 +52,54 @@ theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (
   obtain ⟨a, ha, hna⟩ := h _ (hP f g l) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_fields M f g l a] using hh)⟩
 
-/-- `NoModel` of a tree script's script, read over its trees. -/
-theorem NoModel.none_tree {s : TreeScript} {P : SolverModel → Prop} (h : NoModel s.script P) (M : SolverModel)
-    (hP : ∀ f g l, P { M with defs := f, calls := g, lets := l }) (hS : WellSorted s.datatypes s.vars M) :
-    ∃ a ∈ s.asserts, ¬ Holds M a := by
-  obtain ⟨a, ha, hna⟩ := h.none M hP hS
-  rw [TreeScript.meaning_script] at ha
-  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ha
-  exact ⟨b, hb, by simpa [Holds] using hna⟩
+/-- `NoModel` of a script that holds a tree script, read over its trees. -/
+theorem NoModel.none_trees {V : Script} {t : TreeScript} (hV : V.HasTrees t) {P : SolverModel → Prop}
+    (h : NoModel V P) (M : SolverModel) (hP : ∀ f g l, P { M with defs := f, calls := g, lets := l })
+    (hS : WellSorted t.datatypes t.vars M) : ∃ a ∈ t.asserts, ¬ Holds M a := by
+  obtain ⟨a, ha, hna⟩ := h.none M hP (by rw [hV.datatypes, hV.vars]; exact hS)
+  rw [hV.meaning] at ha
+  exact ⟨a, ha, hna⟩
 
+/-- The question's script holds what it asks. -/
+theorem TypedScript.script_hasTrees (q : TypedScript) : q.script.HasTrees q.tree where
+  datatypes := rfl
+  vars := rfl
+  abstract := rfl
+  shows := rfl
+  lt x hx := (q.asked.get.valid x hx).1
+  asserts := by
+    simp only [TypedScript.script, TypedScript.tree, TypedScript.context, TypedScript.asserts, ← List.map_append,
+      List.map_map]
+    exact List.map_congr_left fun x hx => TermTable.unfold_tree (q.asked.get.valid x hx)
+
+/-- Z3's unsat answer to a question: no model of the question's script, or of a script that holds an abstract variant
+of it. -/
 structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
-  answered : NoModel q.tree.script (VarsSorted L T q) ∨
-    ∃ lits s, q.tree.absWith lits = some s ∧ NoModel s.script (AbstractSorted L T q)
+  answered : NoModel q.script (VarsSorted L T q) ∨
+    ∃ lits s, ∃ V : Script, q.tree.absWith lits = some s ∧ V.HasTrees s ∧ NoModel V (AbstractSorted L T q)
 
 /-- A question's goals asked after its context print the question's text. -/
 theorem TypedScript.exact_text (q : TypedScript) (header lits : List String)
     (g : Goals (q.contextScript.sentPrefix header lits).exact.get.script.tab)
     (hg : g.ids.map (g.tab.unfold ·.id) = q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id)) :
-    ((q.contextScript.sentPrefix header lits).exactAsk g).text () = q.tree.script.text header :=
-  Script.exact_text q.contextScript_hasTrees header lits g (hg.trans q.asserts_unfold)
+    ((q.contextScript.sentPrefix header lits).exactAsk g).text () = q.script.text header := by
+  have hc : ∀ x ∈ q.contextScript.asserts, x.id < q.contextScript.tab.size :=
+    fun x hx => (q.asked.get.valid x (List.mem_append_left _ hx)).1
+  have hle : q.contextScript.tab.Le g.tab := by
+    have h := g.le
+    simp only [Script.sentPrefix, SentPrefix.of, Thunk.get, Script.written_script] at h
+    exact h
+  rw [Script.exact_text _ hc]
+  refine Script.text_of_trees (s₁ := { q.contextScript with tab := g.tab, asserts := q.contextScript.asserts ++ g.ids })
+    (s₂ := q.script) ?_ (fun x hx => (q.asked.get.valid x hx).1) ?_ rfl rfl rfl rfl header
+  · simp only [List.mem_append]
+    rintro x (hx | hx)
+    · exact hle.lt (hc x hx)
+    · exact g.lt x hx
+  · simp only [Script.trees, TypedScript.script, List.map_append, hg]
+    congr 1
+    exact List.map_congr_left fun x hx => TermTable.unfold_le hle (hc x hx)
 
 /-- A question sent on its own is sent after its context, with its whole script's literals, and with its own goals:
 `TypedScript.exact_text` and `TypedScript.abs_text` give its texts. -/
@@ -90,7 +118,7 @@ theorem TypedScript.abs_text {q : TypedScript} {header lits : List String}
     (hg : g.ids.map (g.tab.unfold ·.id) = q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id))
     {a : AbstractPrefix (q.contextScript.sentPrefix header lits).exact.get} {k : Keyed}
     (h : (q.contextScript.sentPrefix header lits).absAsk g = some (a, k)) :
-    ∃ s, q.tree.absWith lits = some s ∧ k.text () = s.script.text header :=
+    ∃ s, ∃ V : Script, q.tree.absWith lits = some s ∧ V.HasTrees s ∧ k.text () = V.text header :=
   Script.abs_text q.contextScript_hasTrees (hg.trans q.asserts_unfold) h
 
 theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : SolverModel)
@@ -98,11 +126,11 @@ theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : Solv
     ∃ a ∈ q.tree.asserts, ¬ Holds M a := by
   refine Classical.byContradiction fun hno => ?_
   have hall : ∀ a ∈ q.tree.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
-  rcases h.answered with hn | ⟨_, s, hs, hn⟩
-  · obtain ⟨a, ha, hna⟩ := NoModel.none_tree (s := q.tree) hn M (fun _ _ _ => hM) hS
+  rcases h.answered with hn | ⟨_, s, V, hs, hV, hn⟩
+  · obtain ⟨a, ha, hna⟩ := NoModel.none_trees q.script_hasTrees hn M (fun _ _ _ => hM) hS
     exact hna (hall a ha)
   · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
-    obtain ⟨a, ha, hna⟩ := NoModel.none_tree hn M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
+    obtain ⟨a, ha, hna⟩ := NoModel.none_trees hV hn M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
 theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)

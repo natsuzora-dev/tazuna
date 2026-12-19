@@ -117,8 +117,8 @@ def OrdDen (X : TermTable) (M : SolverModel) (p : Tm .bool × Tm .bool) (o : Ord
 
 open TermTable
 
-theorem lexT_made {st : Interning} {a b : Tm .bool × Tm .bool} (ha1 : a.1.Valid st.tab) (ha2 : a.2.Valid st.tab)
-    (hb1 : b.1.Valid st.tab) (hb2 : b.2.Valid st.tab) :
+theorem lexT_made {st : TermTable} {a b : Tm .bool × Tm .bool} (ha1 : a.1.Valid st) (ha2 : a.2.Valid st)
+    (hb1 : b.1.Valid st) (hb2 : b.2.Valid st) :
     Made st (lexT a b st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧
       ∀ M o o', OrdDen X M a o → OrdDen X M b o' → OrdDen X M p (o.then o') := by
   simp only [lexT]
@@ -158,7 +158,7 @@ theorem val_str_beq (a b : Str) : (Val.str a == Val.str b) = decide (a.1 = b.1) 
   show Val.beq _ _ = _
   simp only [Val.beq]; rw [Bool.eq_iff_iff]; simp
 
-theorem intOrd_made {st : Interning} {x y : Tm .int} (hx : x.Valid st.tab) (hy : y.Valid st.tab) :
+theorem intOrd_made {st : TermTable} {x y : Tm .int} (hx : x.Valid st) (hy : y.Valid st) :
     Made st (intOrd x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M (a b : Int), X.den M x.id = .int a →
       X.den M y.id = .int b → OrdDen X M p (ErlangTerm.cmp (.int a) (.int b)) := by
   simp only [intOrd]
@@ -169,7 +169,7 @@ theorem intOrd_made {st : Interning} {x y : Tm .int} (hx : x.Valid st.tab) (hy :
   rw [(hr1 X (by le_chain)).2 M, (hr2 X hX).2 M, ha, hb]
   simp only [Val.toInt, ErlangTerm.cmp_int, (int_cmp a b).1, (int_cmp a b).2]; exact ⟨rfl, rfl⟩
 
-theorem strOrd_made {st : Interning} {x y : Tm .str} (hx : x.Valid st.tab) (hy : y.Valid st.tab) :
+theorem strOrd_made {st : TermTable} {x y : Tm .str} (hx : x.Valid st) (hy : y.Valid st) :
     Made st (strOrd x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M (a b : Str), X.den M x.id = .str a →
       X.den M y.id = .str b → OrdDen X M p (ErlangTerm.cmp (.bin a.1) (.bin b.1)) := by
   simp only [strOrd]
@@ -183,7 +183,7 @@ theorem strOrd_made {st : Interning} {x y : Tm .str} (hx : x.Valid st.tab) (hy :
   refine ⟨rfl, ?_⟩
   congr 1
 
-theorem intsMapM_made {α : Type} (g : α → Int) : (as : List α) → {st : Interning} →
+theorem intsMapM_made {α : Type} (g : α → Int) : (as : List α) → {st : TermTable} →
     Made st (as.mapM (fun a => B.int (g a)) st) fun X rs =>
       Forall2 (fun m r => r.Valid X ∧ ∀ M, X.den M r.id = .int m) (as.map g) rs
   | [], st => by rw [List.mapM_nil]; exact Made.pure' fun _ _ => trivial
@@ -193,11 +193,11 @@ theorem intsMapM_made {α : Type} (g : α → Int) : (as : List α) → {st : In
       Made.pure' fun X hX => ⟨hr X (h2.trans hX), hrs X hX⟩
 
 theorem byVariantT_made {s : SmtSort} {isK : Nat → Tm s → B (Tm .bool)} {z : Tm s} {n : Nat}
-    {kz : SolverModel → Nat} {Q : SolverModel → Prop} {st0 : Interning}
-    (hK : ∀ k < n, ∀ st : Interning, st0.tab.Le st.tab →
+    {kz : SolverModel → Nat} {Q : SolverModel → Prop} {st0 : TermTable}
+    (hK : ∀ k < n, ∀ st : TermTable, st0.Le st →
       Made st (isK k z st) fun X c => c.Valid X ∧ ∀ M, Q M → X.den M c.id = .bool (k == kz M)) :
-    (ns : List Int) → (rs : List (Tm .int)) → (k : Nat) → k + ns.length ≤ n → {st : Interning} → st0.tab.Le st.tab →
-    Forall2 (fun m r => r.Valid st.tab ∧ ∀ M, st.tab.den M r.id = .int m) ns rs →
+    (ns : List Int) → (rs : List (Tm .int)) → (k : Nat) → k + ns.length ≤ n → {st : TermTable} → st0.Le st →
+    Forall2 (fun m r => r.Valid st ∧ ∀ M, st.den M r.id = .int m) ns rs →
     Made st (byVariantT isK z rs k st) fun X r => r.Valid X ∧
       ∀ M, Q M → (h1 : k ≤ kz M) → (h2 : kz M < k + ns.length) → X.den M r.id = .int (ns[kz M - k]'(by omega))
   | [], [], k, _, st, _, _ =>
@@ -228,10 +228,10 @@ theorem byVariantT_made {s : SmtSort} {isK : Nat → Tm s → B (Tm .bool)} {z :
   | _ :: _ :: _, [_], _, _, _, _, h => h.2.elim
 
 theorem enumOrd_made {s : SmtSort} {isK : Nat → Tm s → B (Tm .bool)} {x y : Tm s} (ats : List String)
-    {kx ky : SolverModel → Nat} {Qx Qy : SolverModel → Prop} {st : Interning}
-    (hKx : ∀ k < ats.length, ∀ st' : Interning, st.tab.Le st'.tab →
+    {kx ky : SolverModel → Nat} {Qx Qy : SolverModel → Prop} {st : TermTable}
+    (hKx : ∀ k < ats.length, ∀ st' : TermTable, st.Le st' →
       Made st' (isK k x st') fun X c => c.Valid X ∧ ∀ M, Qx M → X.den M c.id = .bool (k == kx M))
-    (hKy : ∀ k < ats.length, ∀ st' : Interning, st.tab.Le st'.tab →
+    (hKy : ∀ k < ats.length, ∀ st' : TermTable, st.Le st' →
       Made st' (isK k y st') fun X c => c.Valid X ∧ ∀ M, Qy M → X.den M c.id = .bool (k == ky M)) :
     Made st (enumOrd isK ats x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M, Qx M → Qy M →
       (hkx : kx M < ats.length) → (hky : ky M < ats.length) → OrdDen X M p (compare ats[kx M] ats[ky M]) := by
@@ -257,7 +257,7 @@ theorem enumOrd_made {s : SmtSort} {isK : Nat → Tm s → B (Tm .bool)} {x y : 
     refine ⟨trivial, ?_⟩
     exact congrArg Val.bool (decide_eq_decide.2 ⟨fun h' => h'.elim id (fun e => absurd (rank_inj mx my e) h), .inl⟩)
 
-theorem idOrd_made {d : Nat} {st : Interning} {x y : Tm (.dt d)} (hx : x.Valid st.tab) (hy : y.Valid st.tab) :
+theorem idOrd_made {d : Nat} {st : TermTable} {x y : Tm (.dt d)} (hx : x.Valid st) (hy : y.Valid st) :
     Made st (idOrd d x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M (a b : IdV), X.den M x.id = idVal d a →
       X.den M y.id = idVal d b → OrdDen X M p (Ty.cmp (T := T) .id a b) := by
   simp only [idOrd]
@@ -276,12 +276,12 @@ theorem idOrd_made {d : Nat} {st : Interning} {x y : Tm (.dt d)} (hx : x.Valid s
   refine Made.bind' (B.sel_made (k := 1) (j := 0) (by valid_chain)) fun nx st12 h12 hnx => ?_
   refine Made.bind' (B.sel_made (k := 1) (j := 0) (by valid_chain)) fun ny st13 h13 hny => ?_
   refine Made.bind' (strOrd_made (hnx _ h13).1 (hny _ (Le.refl _)).1) fun nr st14 h14 hnr => ?_
-  have vt := ht st14.tab (by le_chain)
-  have vf := hf st14.tab (by le_chain)
-  have vfx := hfx st14.tab (by le_chain)
-  have vfy := hfy st14.tab (by le_chain)
-  have vfr := hfr st14.tab (by le_chain)
-  have vnr := hnr st14.tab (Le.refl _)
+  have vt := ht st14 (by le_chain)
+  have vf := hf st14 (by le_chain)
+  have vfx := hfx st14 (by le_chain)
+  have vfy := hfy st14 (by le_chain)
+  have vfr := hfr st14 (by le_chain)
+  have vnr := hnr st14 (Le.refl _)
   refine Made.bind' (B.ite_made vfy.1 vfr.1 vt.1) fun a1 st15 h15 ha1 => ?_
   refine Made.bind' (B.ite_made (vfy.1.le h15) (vf.1.le h15) (vnr.1.le h15)) fun a2 st16 h16 ha2 => ?_
   refine Made.bind' (B.ite_made (vfx.1.le (h15.trans h16)) (ha1 _ h16).1 (ha2 _ (Le.refl _)).1)
@@ -290,8 +290,8 @@ theorem idOrd_made {d : Nat} {st : Interning} {x y : Tm (.dt d)} (hx : x.Valid s
   refine Made.bind' (B.ite_made (st := st18) (vfy.1.le (by le_chain)) (vf.1.le (by le_chain)) (vnr.2.1.le (by le_chain))) fun b2 st19 h19 hb2 => ?_
   refine Made.bind' (B.ite_made (st := st19) (vfx.1.le (by le_chain)) (hb1 _ h19).1 (hb2 _ (Le.refl _)).1) fun p2 st20 h20 hp2 =>
     Made.pure' fun X hX => ⟨(hp1 X (by le_chain)).1, (hp2 X hX).1, fun M a b ha hb => ?_⟩
-  have hsel {s : SmtSort} {k j : Nat} {z : Tm (.dt d)} {r : Tm s} {sti : Interning}
-      (hr : ∀ T, sti.tab.Le T → r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M z.id)) (hle : sti.tab.Le X)
+  have hsel {s : SmtSort} {k j : Nat} {z : Tm (.dt d)} {r : Tm s} {sti : TermTable}
+      (hr : ∀ T, sti.Le T → r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M z.id)) (hle : sti.Le X)
       {c : IdV} (hz : X.den M z.id = idVal d c) : X.den M r.id = M.sel d k j (idVal d c) := by
     rw [(hr X hle).2 M, hz]
   unfold OrdDen
@@ -355,7 +355,7 @@ theorem variant_cmp_same (a : String) (xs ys : List ErlangTerm) (hl : xs.length 
 variable (T) in
 /-- An order's tests on any two valid terms: built valid, and for values related to the terms, their order. -/
 def OrdOk (L : Layout) (t : Ty) (o : OrdT (L.sort t)) : Prop :=
-  ∀ (st : Interning) (x y : Tm (L.sort t)), x.Valid st.tab → y.Valid st.tab →
+  ∀ (st : TermTable) (x y : Tm (L.sort t)), x.Valid st → y.Valid st →
     Made st (o x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M (ht : t.isStructureFree T = true) (a b : t.den0 T),
       RelV (T := T) L t (Ty.up t ht a) (X.den M x.id) → RelV (T := T) L t (Ty.up t ht b) (X.den M y.id) →
       OrdDen X M p (Ty.cmp t a b)
@@ -363,7 +363,7 @@ def OrdOk (L : Layout) (t : Ty) (o : OrdT (L.sort t)) : Prop :=
 theorem ordFieldsBy_made (L : Layout) (d : Nat) : (ts : List Ty) → (o : (t : Ty) → t ∈ ts → Option (OrdT (L.sort t))) →
     (∀ t (ht : t ∈ ts) f, o t ht = some f → OrdOk T L t f) →
     (j : Nat) → (f : OrdT (.dt d)) → ordFieldsBy L d ts o j = some f →
-    {st : Interning} → (x y : Tm (.dt d)) → x.Valid st.tab → y.Valid st.tab →
+    {st : TermTable} → (x y : Tm (.dt d)) → x.Valid st → y.Valid st →
     Made st (f x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M (hts : (Ty.tuple ts).isStructureFree T = true)
       (a b : (Ty.tuple ts).den0 T) (xv yv : List Val), RelVs (T := T) L ts (Ty.up _ hts a) xv →
       RelVs (T := T) L ts (Ty.up _ hts b) yv →
@@ -392,7 +392,7 @@ theorem ordFieldsBy_made (L : Layout) (d : Nat) : (ts : List Ty) → (o : (t : T
     have vq1 := hq1 _ g4
     have vl := lexT_made vq1.1 vq1.2.1 (hq2 _ (Le.refl _)).1 (hq2 _ (Le.refl _)).2.1
     refine vl.mono fun X p hX hp => ⟨hp.1, hp.2.1, fun M hts a b xv yv ha hb hxs hys => ?_⟩
-    have lX : st4.tab.Le X := vl.le.trans hX
+    have lX : st4.Le X := vl.le.trans hX
     have ht : t.isStructureFree T = true := by
       simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hts; exact hts.1
     have hts' : (Ty.tuple ts).isStructureFree T = true := by
@@ -420,26 +420,26 @@ def ctorIdx : Val → Nat
   | .ctor _ k _ => k
   | _ => 0
 
-theorem is_ctor_made (d : Nat) {k : Nat} {st st' : Interning} {x : Tm (.dt d)} (hx : x.Valid st.tab)
-    (hle : st.tab.Le st'.tab) :
+theorem is_ctor_made (d : Nat) {k : Nat} {st st' : TermTable} {x : Tm (.dt d)} (hx : x.Valid st)
+    (hle : st.Le st') :
     Made st' (B.is d k x st') fun X c => c.Valid X ∧
-      ∀ M, (∃ j, st.tab.den M x.id = .ctor d j []) → X.den M c.id = .bool (k == ctorIdx (st.tab.den M x.id)) :=
+      ∀ M, (∃ j, st.den M x.id = .ctor d j []) → X.den M c.id = .bool (k == ctorIdx (st.den M x.id)) :=
   (B.is_made (k := k) (hx.le hle)).mono fun X c hX hc => ⟨hc.1, fun M ⟨j, hj⟩ => by
     rw [hc.2 M, den_le ((B.is_made (k := k) (hx.le hle)).le.trans hX |> hle.trans) M hx.1, hj]
     simp only [Val.is, ctorIdx, beq_self_eq_true, Bool.true_and]
     rw [Bool.beq_comm]⟩
 
 /-- An enumeration's order on constructor values without fields: the order of their variants' names. -/
-theorem enumAdt_made (d : Nat) (ats : List String) {st : Interning} {x y : Tm (.dt d)} (hx : x.Valid st.tab)
-    (hy : y.Valid st.tab) :
+theorem enumAdt_made (d : Nat) (ats : List String) {st : TermTable} {x y : Tm (.dt d)} (hx : x.Valid st)
+    (hy : y.Valid st) :
     Made st (enumOrd (B.is d) ats x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M kx ky,
       X.den M x.id = .ctor d kx [] → X.den M y.id = .ctor d ky [] → (hkx : kx < ats.length) →
       (hky : ky < ats.length) → OrdDen X M p (compare ats[kx] ats[ky]) := by
   have hm := enumOrd_made (isK := B.is d) (x := x) (y := y) ats
-    (kx := fun M => ctorIdx (st.tab.den M x.id)) (ky := fun M => ctorIdx (st.tab.den M y.id))
+    (kx := fun M => ctorIdx (st.den M x.id)) (ky := fun M => ctorIdx (st.den M y.id))
     (fun k _ st' hle => is_ctor_made d hx hle) (fun k _ st' hle => is_ctor_made d hy hle)
   refine hm.mono fun X p hX hp => ⟨hp.1, hp.2.1, fun M kx ky ex ey hkx hky => ?_⟩
-  have lX : st.tab.Le X := hm.le.trans hX
+  have lX : st.Le X := hm.le.trans hX
   rw [den_le lX M hx.1] at ex
   rw [den_le lX M hy.1] at ey
   have := hp.2.2 M ⟨_, ex⟩ ⟨_, ey⟩ (by simp only [ex, ctorIdx]; exact hkx) (by simp only [ey, ctorIdx]; exact hky)
@@ -448,8 +448,8 @@ theorem enumAdt_made (d : Nat) (ats : List String) {st : Interning} {x y : Tm (.
 theorem ordAltsBy_made (L : Layout) (d : Nat) (vs : List (Alt Ty))
     (o : (v : Alt Ty) → v ∈ vs → (t : Ty) → t ∈ v.tys → Option (OrdT (L.sort t)))
     (ih : ∀ v (hv : v ∈ vs) t (ht : t ∈ v.tys) f, o v hv t ht = some f → OrdOk T L t f)
-    (f : OrdT (.dt d)) (hf : ordAltsBy L d vs o = some f) {st : Interning} (x y : Tm (.dt d)) (hx : x.Valid st.tab)
-    (hy : y.Valid st.tab) :
+    (f : OrdT (.dt d)) (hf : ordAltsBy L d vs o = some f) {st : TermTable} (x y : Tm (.dt d)) (hx : x.Valid st)
+    (hy : y.Valid st) :
     Made st (f x y st) fun X p => p.1.Valid X ∧ p.2.Valid X ∧ ∀ M (h : Ty.isStructureFreess T vs = true)
       (a b : (Ty.semAltsWith Dsl.base T vs).1),
       RelAlts (T := T) L d 0 vs (Ty.upAlts vs h a) (X.den M x.id) →
@@ -507,10 +507,10 @@ theorem ordAltsBy_made (L : Layout) (d : Nat) (vs : List (Alt Ty))
       rw [ErlangTerm.cmp_atom]; exact this
     · cases hf
 
-theorem boolIs_made {st st' : Interning} {x : Tm .bool} (hx : x.Valid st.tab) (hle : st.tab.Le st'.tab) {k : Nat}
+theorem boolIs_made {st st' : TermTable} {x : Tm .bool} (hx : x.Valid st) (hle : st.Le st') {k : Nat}
     (hk : k < 2) :
     Made st' (boolIs k x st') fun X c => c.Valid X ∧
-      ∀ M, (∃ u, st.tab.den M x.id = .bool u) → X.den M c.id = .bool (k == cond (st.tab.den M x.id).toBool 0 1) := by
+      ∀ M, (∃ u, st.den M x.id = .bool u) → X.den M c.id = .bool (k == cond (st.den M x.id).toBool 0 1) := by
   match k, hk with
   | 0, _ =>
     exact Made.pure' fun X hX => ⟨hx.le (hle.trans hX), fun M ⟨u, hu⟩ => by
@@ -570,12 +570,12 @@ theorem ordOf_made (L : Layout) : (t : Ty) → (f : OrdT (L.sort t)) → ordOf? 
     simp only [ordOf?, Option.some.injEq] at h; subst h
     intro st x y hx hy
     have hm := enumOrd_made (isK := boolIs) (x := x) (y := y) ["true", "false"]
-      (kx := fun M => cond (st.tab.den M x.id).toBool 0 1) (ky := fun M => cond (st.tab.den M y.id).toBool 0 1)
+      (kx := fun M => cond (st.den M x.id).toBool 0 1) (ky := fun M => cond (st.den M y.id).toBool 0 1)
       (fun k hk st' hle => boolIs_made hx hle hk) (fun k hk st' hle => boolIs_made hy hle hk)
     refine hm.mono fun X p hX hp => ⟨hp.1, hp.2.1, fun M _ a b ha hb => ?_⟩
-    have lX : st.tab.Le X := hm.le.trans hX
-    have hsx : st.tab.den M x.id = .bool a := by rw [← den_le lX M hx.1]; exact (RelWith_bool (D := Dsl.val T) L).1 ha
-    have hsy : st.tab.den M y.id = .bool b := by rw [← den_le lX M hy.1]; exact (RelWith_bool (D := Dsl.val T) L).1 hb
+    have lX : st.Le X := hm.le.trans hX
+    have hsx : st.den M x.id = .bool a := by rw [← den_le lX M hx.1]; exact (RelWith_bool (D := Dsl.val T) L).1 ha
+    have hsy : st.den M y.id = .bool b := by rw [← den_le lX M hy.1]; exact (RelWith_bool (D := Dsl.val T) L).1 hb
     have := hp.2.2 M ⟨a, hsx⟩ ⟨b, hsy⟩ (by simp only [hsx, Val.toBool]; cases a <;> decide)
       (by simp only [hsy, Val.toBool]; cases b <;> decide)
     simp only [hsx, hsy, Val.toBool] at this

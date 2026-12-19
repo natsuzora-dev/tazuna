@@ -101,8 +101,8 @@ section
 variable {L : Layout} {e : Ty}
 open TermTable
 
-theorem AdmitOut.admitted_made {a : AdmitOut} {st : Interning} (hok : a.callerOk.Valid st.tab)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st.tab) :
+theorem AdmitOut.admitted_made {a : AdmitOut} {st : TermTable} (hok : a.callerOk.Valid st)
+    (hrs : ∀ p ∈ a.rules, p.2.Valid st) :
     Made st (a.admitted st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔
       X.Holds M a.callerOk ∧ ∀ p ∈ a.rules, X.Holds M p.2) := by
   unfold AdmitOut.admitted
@@ -111,7 +111,7 @@ theorem AdmitOut.admitted_made {a : AdmitOut} {st : Interning} (hok : a.callerOk
   refine vo.mono fun X r hX hr => ⟨hr.1, fun M => ?_⟩
   rw [hr.2 M, (hal X (vo.le.trans hX)).2 M]
 
-theorem entryIds_exact {d : Nat} {entry : Tm (.dt d)} {st : Interning} (he : entry.Valid st.tab) :
+theorem entryIds_exact {d : Nat} {entry : Tm (.dt d)} {st : TermTable} (he : entry.Valid st) :
     (shs : List (PendingShape T e)) → (k0 : Nat) →
     Made st (entryIds L d entry shs k0 st) fun X ps => PairsValid X ps ∧ ∀ M,
       (∀ j vals, X.den M entry.id = .ctor d j vals → j < k0 → IdsExact (T := T) X M L ps []) ∧
@@ -124,11 +124,11 @@ theorem entryIds_exact {d : Nat} {entry : Tm (.dt d)} {st : Interning} (he : ent
   | sh :: shs, k0 => by
     simp only [entryIds]
     have hb : BuildsValWhen st (do pure (← B.caseK (s := L.sort sh.payload) d k0 1 entry).2)
-        (fun M => True ∧ (st.tab.den M entry.id).is d k0 = true) fun M => M.sel d k0 1 (st.tab.den M entry.id) :=
+        (fun M => True ∧ (st.den M entry.id).is d k0 = true) fun M => M.sel d k0 1 (st.den M entry.id) :=
       ((buildsVal_pure he).when fun _ => True).caseSnd
     refine Made.bind' (ids_exact sh.payload hb) fun ps st1 h1 hps => ?_
-    have hg : ∀ st', st1.tab.Le st'.tab → Made st' (B.testK d k0 entry st') fun X c => c.Valid X ∧
-        ∀ M, True → (X.Holds M c ↔ (st.tab.den M entry.id).is d k0 = true) := fun st' h' => by
+    have hg : ∀ st', st1.Le st' → Made st' (B.testK d k0 entry st') fun X c => c.Valid X ∧
+        ∀ M, True → (X.Holds M c ↔ (st.den M entry.id).is d k0 = true) := fun st' h' => by
       have hm := B.testK_made (k := k0) entry (he.le (h1.trans h'))
       refine hm.mono fun X c hX hc => ⟨hc.1, fun M _ => ?_⟩
       rw [TermTable.Holds, hc.2 M, den_le (h1.trans (h'.trans (hm.le.trans hX))) M he.1]
@@ -137,11 +137,11 @@ theorem entryIds_exact {d : Nat} {entry : Tm (.dt d)} {st : Interning} (he : ent
     refine Made.bind' (entryIds_exact (he.le (h1.trans h2)) shs (k0 + 1)) fun rs st3 h3 hrs => ?_
     refine Made.pure' fun X hX => ⟨(hqs X (h3.trans hX)).1.append (hrs X hX).1, fun M => ⟨fun j vals hw hj => ?_,
       fun id x hv => ?_⟩⟩
-    · have hden : st.tab.den M entry.id = .ctor d j vals := by
+    · have hden : st.den M entry.id = .ctor d j vals := by
         rw [← den_le (h1.trans (h2.trans (h3.trans hX))) M he.1, hw]
       simpa using (((hqs X (h3.trans hX)).2 M trivial).1 (by simp [hden, Val.is]; omega)).append
         (((hrs X hX).2 M).1 j vals hw (by omega))
-    · have hden : X.den M entry.id = st.tab.den M entry.id := den_le (h1.trans (h2.trans (h3.trans hX))) M he.1
+    · have hden : X.den M entry.id = st.den M entry.id := den_le (h1.trans (h2.trans (h3.trans hX))) M he.1
       cases x with
       | inl fx =>
         obtain ⟨vals, hx, hvs⟩ := hv
@@ -151,7 +151,7 @@ theorem entryIds_exact {d : Nat} {entry : Tm (.dt d)} {st : Interning} (he : ent
         rw [hden] at hx
         have h := (((hqs X (h3.trans hX)).2 M trivial).2 _ (by simp [hx, Val.is])
           ((hps X (h2.trans (h3.trans hX))).2 M ⟨trivial, by simp [hx, Val.is]⟩ _ (by
-            show RelV _ _ _ (M.sel d k0 1 (st.tab.den M entry.id)); rw [hx]; simpa using hw1))).append
+            show RelV _ _ _ (M.sel d k0 1 (st.den M entry.id)); rw [hx]; simpa using hw1))).append
           (((hrs X hX).2 M).1 k0 _ (by rw [hden, hx]) (by omega))
         simp only [List.append_nil] at h
         exact h.congr fun i => (pending_ids id fx i).symm
@@ -161,12 +161,12 @@ theorem entryIds_exact {d : Nat} {entry : Tm (.dt d)} {st : Interning} (he : ent
           (((hrs X hX).2 M).2 id y hv)
         simpa [pendingOf] using h
 
-theorem events_exact {v : ServiceV T} {S : List (Slot [L.sort v.event])} {st : Interning} (hS : SlotsValid st.tab S) :
+theorem events_exact {v : ServiceV T} {S : List (Slot [L.sort v.event])} {st : TermTable} (hS : SlotsValid st S) :
     Made st ((S.flatMapM fun (sl : Slot [L.sort v.event]) => do guardIds (pure sl.1) (← idsT L T v.event (pure sl.2.1))) st)
       fun X ps =>
       PairsValid X ps ∧ ∀ M evs, EventsRel X M L S evs → IdsExact (T := T) X M L ps (evs.flatMap (Ir.idsOf v.event)) := by
   have hm := Made.flatMapM (R := SlotIds (T := T) (EBag (T := T) L v.event) (idsV v.event)) S
-    fun (sl : Slot [L.sort v.event]) (hsl : sl ∈ S) (st' : Interning) (h' : st.tab.Le st'.tab) =>
+    fun (sl : Slot [L.sort v.event]) (hsl : sl ∈ S) (st' : TermTable) (h' : st.Le st') =>
     idsSlot1_made sl ((hS sl hsl).1.le h') ((hS sl hsl).2.le h') fun hy => ids_exact _ hy
   refine hm.mono fun X qs hX ⟨yss, hf, he⟩ => ?_
   subst he
@@ -177,8 +177,8 @@ theorem events_exact {v : ServiceV T} {S : List (Slot [L.sort v.event])} {st : I
   · exact (mem_flatMap_map (Ty.up v.event v.event_isStructureFree)
       (fun y => idsOf_up v.event v.event_isStructureFree y i) evs).symm
 
-theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {news : List (PendingSlot L T)} {st : Interning}
-    (hn : SlotsValid st.tab (news.map PendingSlot.slot)) :
+theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {news : List (PendingSlot L T)} {st : TermTable}
+    (hn : SlotsValid st (news.map PendingSlot.slot)) :
     Made st (newsIdsT L lf news st) fun X ps => PairsValid X ps ∧ ∀ M ds reqs n0 written,
       NewsRel X M L lf ds news reqs n0 → Forall2 (Step.Writes ds) (reqs.zipIdx n0) written →
       IdsExact (T := T) X M L ps (linesIds written) := by
@@ -203,7 +203,7 @@ theorem news_exact {v : ServiceV T} {lf : LayoutFacts v} {news : List (PendingSl
     have hm := Made.flatMapM (R := fun (ps : PendingSlot L T) => SlotIds (T := T)
         (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) f ps.slot)
         (f := fun ps => do guardIds (pure ps.flag) (← entryIds L (L.dtOf (pendingEntry T)) ps.entry lf.shapes 0)) news
-      fun (ps : PendingSlot L T) (hps : ps ∈ news) (st' : Interning) (h' : st.tab.Le st'.tab) => by
+      fun (ps : PendingSlot L T) (hps : ps ∈ news) (st' : TermTable) (h' : st.Le st') => by
         have hv := hn ps.slot (List.mem_map_of_mem hps)
         refine Made.bind' (entryIds_exact (hv.2.2.1.le h') lf.shapes 0) fun es st2 h2 hes =>
           guardSlot_made (hv.1.le (h'.trans h2)) (hes _ (Le.refl _)).1 fun X hX M z ⟨zk, zv, hz, _, hrv⟩ => ?_
@@ -256,7 +256,7 @@ theorem eventsRel_wrapped {v : ServiceV T} {X : TermTable} {M : SolverModel} {i 
 
 /-- The ids a step's end shows, of the event slots `S` that hold the events the input `x` writes. -/
 theorem finish_exact {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {S : List (Slot [L.sort v.event])}
-    {st : Interning} (hfo : fo.Valid st.tab) (hS : SlotsValid st.tab S) :
+    {st : TermTable} (hfo : fo.Valid st) (hS : SlotsValid st S) :
     Made st (fo.shownT L lf S st) fun X ps => PairsValid X ps ∧ ∀ M (s0 : State v) a r, Finished X M L lf fo s0 a r →
       (∀ f, r.outcome ≠ .halted (.fault f)) → a.events = [] → a.out = [] → ∀ x : Input v,
       (∀ evs, EventsRel X M L fo.events evs → EventsRel X M L S (x.shownEvents evs)) →
@@ -278,15 +278,15 @@ theorem finish_exact {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v l
 
 
 /-- A guard on a term built in `st`: it holds where the term holds in `st`. -/
-theorem guard_pure {c : Tm .bool} {st : Interning} (hc : c.Valid st.tab) :
-    ∀ st', st.tab.Le st'.tab → Made st' ((pure c : B (Tm .bool)) st') fun X c' => c'.Valid X ∧
-      ∀ M, True → (X.Holds M c' ↔ st.tab.Holds M c) := fun _ h' =>
+theorem guard_pure {c : Tm .bool} {st : TermTable} (hc : c.Valid st) :
+    ∀ st', st.Le st' → Made st' ((pure c : B (Tm .bool)) st') fun X c' => c'.Valid X ∧
+      ∀ M, True → (X.Holds M c' ↔ st.Holds M c) := fun _ h' =>
   Made.pure' fun _ hX => ⟨hc.le (h'.trans hX), fun _ _ => Holds.le (h'.trans hX) hc.1⟩
 
-theorem AdmitOut.admitted_guard {a : AdmitOut} {st : Interning} (hok : a.callerOk.Valid st.tab)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st.tab) :
-    ∀ st', st.tab.Le st'.tab → Made st' (a.admitted st') fun X c => c.Valid X ∧
-      ∀ M, True → (X.Holds M c ↔ st.tab.Holds M a.callerOk ∧ ∀ p ∈ a.rules, st.tab.Holds M p.2) := fun _ h' => by
+theorem AdmitOut.admitted_guard {a : AdmitOut} {st : TermTable} (hok : a.callerOk.Valid st)
+    (hrs : ∀ p ∈ a.rules, p.2.Valid st) :
+    ∀ st', st.Le st' → Made st' (a.admitted st') fun X c => c.Valid X ∧
+      ∀ M, True → (X.Holds M c ↔ st.Holds M a.callerOk ∧ ∀ p ∈ a.rules, st.Holds M p.2) := fun _ h' => by
   have hm := AdmitOut.admitted_made (hok.le h') fun p hp => (hrs p hp).le h'
   refine hm.mono fun X c hX hc => ⟨hc.1, fun M _ => ?_⟩
   have l := h'.trans (hm.le.trans hX)
@@ -294,7 +294,7 @@ theorem AdmitOut.admitted_guard {a : AdmitOut} {st : Interning} (hok : a.callerO
   exact and_congr Iff.rfl (forall₂_congr fun p hp => Holds.le l (hrs p hp).1)
 
 theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput L v lf n} {o : StepOut L v lf inp.stepKind} {st : Interning} (ho : o.Valid st.tab) :
+    {inp : SymInput L v lf n} {o : StepOut L v lf inp.stepKind} {st : TermTable} (ho : o.Valid st) :
     Made st (o.shownT L inp st) fun X ps => PairsValid X ps ∧ ∀ M (x : Input v) (s : State v),
       inp.decode M L hc = some x → o.Rel X M L lf s x (step v s x) →
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L ps ((step v s x).shownIds x) := by
@@ -308,9 +308,9 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     have vadm := (hadm _ (Le.refl _)).1
     refine Made.bind' (ids_exact (v.commands.get i).rejection ((buildsVal_pure (vrej.le h1)).when fun _ => True))
       fun rp st2 h2 hrp => ?_
-    have hg1 : ∀ st', st2.tab.Le st'.tab → Made st' ((do B.andT adm (← B.not co.decided.ok)) st') fun X c =>
-        c.Valid X ∧ ∀ M, True → (X.Holds M c ↔ (st.tab.Holds M co.callerOk ∧ ∀ p ∈ co.rules, st.tab.Holds M p.2) ∧
-          ¬ st.tab.Holds M co.decided.ok) := fun st' h' => by
+    have hg1 : ∀ st', st2.Le st' → Made st' ((do B.andT adm (← B.not co.decided.ok)) st') fun X c =>
+        c.Valid X ∧ ∀ M, True → (X.Holds M c ↔ (st.Holds M co.callerOk ∧ ∀ p ∈ co.rules, st.Holds M p.2) ∧
+          ¬ st.Holds M co.decided.ok) := fun st' h' => by
       refine Made.bind' (B.not_made (vdok.le (h1.trans (h2.trans h')))) fun nt st'' h'' hnt => ?_
       have hm := B.andT_holds (vadm.le (h2.trans (h'.trans h''))) (hnt _ (Le.refl _)).1
       refine hm.mono fun X c hX hc => ⟨hc.1, fun M _ => ?_⟩
@@ -323,10 +323,10 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     refine Made.bind' (guardIds_made (T := T) hg1 (hrp _ (Le.refl _)).1) fun rej st3 h3 hrej => ?_
     refine Made.bind' (finish_exact (vfin.le (h1.trans (h2.trans h3))) (vfin.2.2.1.le (h1.trans (h2.trans h3))))
       fun fp st4 h4 hfp => ?_
-    have hg2 : ∀ st', st4.tab.Le st'.tab → Made st'
+    have hg2 : ∀ st', st4.Le st' → Made st'
         ((do B.andT adm (← B.andT co.decided.ok (← B.allT (co.decided.ensures.map Prod.snd)))) st') fun X c =>
-        c.Valid X ∧ ∀ M, True → (X.Holds M c ↔ (st.tab.Holds M co.callerOk ∧ ∀ p ∈ co.rules, st.tab.Holds M p.2) ∧
-          st.tab.Holds M co.decided.ok ∧ ∀ p ∈ co.decided.ensures, st.tab.Holds M p.2) := fun st' h' => by
+        c.Valid X ∧ ∀ M, True → (X.Holds M c ↔ (st.Holds M co.callerOk ∧ ∀ p ∈ co.rules, st.Holds M p.2) ∧
+          st.Holds M co.decided.ok ∧ ∀ p ∈ co.decided.ensures, st.Holds M p.2) := fun st' h' => by
       have l0 := h1.trans (h2.trans (h3.trans (h4.trans h')))
       refine Made.bind' (allT_rules_made fun p hp => (vens p hp).le l0) fun al st5 h5 hal => ?_
       refine Made.bind' (B.andT_holds (vdok.le (l0.trans h5)) (hal _ (Le.refl _)).1) fun b st6 h6 hb => ?_
@@ -343,9 +343,9 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     have l := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans hX))))
     have eok := Holds.le l vok.1 (M := M)
     have edok := Holds.le l vdok.1 (M := M)
-    have ers : (∀ p ∈ co.rules, X.Holds M p.2) ↔ ∀ p ∈ co.rules, st.tab.Holds M p.2 :=
+    have ers : (∀ p ∈ co.rules, X.Holds M p.2) ↔ ∀ p ∈ co.rules, st.Holds M p.2 :=
       forall₂_congr fun p hp => Holds.le l (vrs p hp).1
-    have eens : (∀ p ∈ co.decided.ensures, X.Holds M p.2) ↔ ∀ p ∈ co.decided.ensures, st.tab.Holds M p.2 :=
+    have eens : (∀ p ∈ co.decided.ensures, X.Holds M p.2) ↔ ∀ p ∈ co.decided.ensures, st.Holds M p.2 :=
       forall₂_congr fun p hp => Holds.le l (vens p hp).1
     have R1 := (hrej X (h4.trans (h5.trans hX))).2 M trivial
     have R2 := (hfin X hX).2 M trivial
@@ -357,19 +357,19 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
       at hrel hnf ⊢
     split at hrel
     · rename_i hco
-      have hco' : st.tab.Holds M co.callerOk := eok.1 hco
+      have hco' : st.Holds M co.callerOk := eok.1 hco
       split at hrel
       · rename_i n ns hb
         subst hrel
-        have hbr : ¬ ∀ p ∈ co.rules, st.tab.Holds M p.2 := fun h => by
+        have hbr : ¬ ∀ p ∈ co.rules, st.Holds M p.2 := fun h => by
           rw [← ers, ← brokenIn_nil, hb] at h; cases h
         exact ((R1.1 fun h => hbr h.1.2).append (R2.1 fun h => hbr h.1.2)).congr
           (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
       · rename_i hb
-        have hrs' : ∀ p ∈ co.rules, st.tab.Holds M p.2 := ers.1 ((brokenIn_nil _ _ _).1 hb)
+        have hrs' : ∀ p ∈ co.rules, st.Holds M p.2 := ers.1 ((brokenIn_nil _ _ _).1 hb)
         split at hrel
         · rename_i hok
-          have hok' : st.tab.Holds M co.decided.ok := edok.1 hok
+          have hok' : st.Holds M co.decided.ok := edok.1 hok
           split at hrel
           · subst hrel; exact absurd rfl (hnf _)
           · rename_i he
@@ -382,9 +382,9 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
           obtain ⟨-, j, hout, hj⟩ := hrel
           have hq : r.events = [] ∧ r.out = [] := by
             rw [← hr]; exact Step.step_quiet (by rw [hr, hout]; nofun)
-          have hok' : ¬ st.tab.Holds M co.decided.ok := fun h => hok (edok.2 h)
+          have hok' : ¬ st.Holds M co.decided.ok := fun h => hok (edok.2 h)
           refine ((R1.2 _ ⟨⟨hco', hrs'⟩, hok'⟩ ((hrp X (h3.trans (h4.trans (h5.trans hX)))).2 M trivial _ (by
-              show RelV _ _ _ (st1.tab.den M co.decided.rejection.id)
+              show RelV _ _ _ (st1.den M co.decided.rejection.id)
               rw [← den_le (h2.trans (h3.trans (h4.trans (h5.trans hX)))) M (vrej.le h1).1]; exact hj))).append
             (R2.1 fun h => hok' h.2.1)).congr fun i => ?_
           simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte, hout, hq.1, hq.2,
@@ -392,7 +392,7 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
           exact (idsOf_up _ _ j i).symm
     · rename_i hco
       subst hrel
-      have hco' : ¬ st.tab.Holds M co.callerOk := fun h => hco (eok.2 h)
+      have hco' : ¬ st.Holds M co.callerOk := fun h => hco (eok.2 h)
       exact ((R1.1 fun h => hco' h.1.1).append (R2.1 fun h => hco' h.1.1)).congr
         (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
   | query i ci ii =>
@@ -407,7 +407,7 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     refine hm.mono fun X gs hX hgs => ⟨hgs.1, fun M x s hdec hrel hnf => ?_⟩
     have l := h1.trans (hm.le.trans hX)
     have eok := Holds.le l vok.1 (M := M)
-    have ers : (∀ p ∈ qo.rules, X.Holds M p.2) ↔ ∀ p ∈ qo.rules, st.tab.Holds M p.2 :=
+    have ers : (∀ p ∈ qo.rules, X.Holds M p.2) ↔ ∀ p ∈ qo.rules, st.Holds M p.2 :=
       forall₂_congr fun p hp => Holds.le l (vrs p hp).1
     have R := hgs.2 M trivial
     simp only [SymInput.decode] at hdec
@@ -424,7 +424,7 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     | halted out =>
       cases out with
       | invalid ns =>
-        have hg : ¬ ((st.tab.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, st.tab.Holds M p.2)) := fun h => by
+        have hg : ¬ ((st.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, st.Holds M p.2)) := fun h => by
           simp only [QueryOut.Rel, AdmitOut.invalid, show (X.den M qo.callerOk.id).toBool = true from eok.2 h.1,
             (brokenIn_nil _ _ _).2 (ers.2 h.2), ite_true] at hrel
           cases hrel
@@ -435,7 +435,7 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
         obtain ⟨t, y⟩ := w
         obtain ⟨hinv, ht, hy⟩ := hrel
         subst ht
-        have hg : st.tab.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, st.tab.Holds M p.2 := by
+        have hg : st.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, st.Holds M p.2 := by
           simp only [AdmitOut.invalid] at hinv
           split at hinv
           · rename_i hco
@@ -444,7 +444,7 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
             · cases hinv
           · cases hinv
         refine (R.2 _ hg ((hrp X (hm.le.trans hX)).2 M trivial _ (by
-            show RelV _ _ _ (st.tab.den M qo.result.id); rw [← den_le l M vres.1]; exact hy))).congr fun i => ?_
+            show RelV _ _ _ (st.den M qo.result.id); rw [← den_le l M vres.1]; exact hy))).congr fun i => ?_
         simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte]
         rw [hout, hq1, hq2]
         simp only [List.flatMap_nil, List.append_nil]
@@ -489,8 +489,8 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     obtain ⟨vti, vfd, vfin⟩ := ho
     simp only [StepOut.shownT]
     refine Made.bind' (finish_exact vfin vfin.2.2.1) fun fp st1 h1 hfp => ?_
-    have hg : ∀ st', st1.tab.Le st'.tab → Made st' (ClockOut.taken L co st') fun X c => c.Valid X ∧
-        ∀ M, True → (X.Holds M c ↔ st.tab.Holds M co.timely ∧ st.tab.Holds M co.found) := fun st' h' => by
+    have hg : ∀ st', st1.Le st' → Made st' (ClockOut.taken L co st') fun X c => c.Valid X ∧
+        ∀ M, True → (X.Holds M c ↔ st.Holds M co.timely ∧ st.Holds M co.found) := fun st' h' => by
       have hm := B.andT_holds (vti.le (h1.trans h')) (vfd.le (h1.trans h'))
       refine hm.mono fun X c hX hc => ⟨hc.1, fun M _ => ?_⟩
       rw [hc.2 M, Holds.le (h1.trans (h'.trans (hm.le.trans hX))) vti.1,
@@ -519,8 +519,8 @@ theorem shown_exact {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat}
     obtain ⟨vti, vfd, vfin⟩ := ho
     simp only [StepOut.shownT]
     refine Made.bind' (finish_exact vfin vfin.2.2.1) fun fp st1 h1 hfp => ?_
-    have hg : ∀ st', st1.tab.Le st'.tab → Made st' (ClockOut.taken L co st') fun X c => c.Valid X ∧
-        ∀ M, True → (X.Holds M c ↔ st.tab.Holds M co.timely ∧ st.tab.Holds M co.found) := fun st' h' => by
+    have hg : ∀ st', st1.Le st' → Made st' (ClockOut.taken L co st') fun X c => c.Valid X ∧
+        ∀ M, True → (X.Holds M c ↔ st.Holds M co.timely ∧ st.Holds M co.found) := fun st' h' => by
       have hm := B.andT_holds (vti.le (h1.trans h')) (vfd.le (h1.trans h'))
       refine hm.mono fun X c hX hc => ⟨hc.1, fun M _ => ?_⟩
       rw [hc.2 M, Holds.le (h1.trans (h'.trans (hm.le.trans hX))) vti.1,

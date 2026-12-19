@@ -36,7 +36,7 @@ theorem CommandEnv.Ok.le {X X' : TermTable} {x : CommandV T v.data v.event v.cal
     rw [TermTable.den_le hle M (h.2.1 _ hk).1]; exact hr) (h.2.2 M)⟩
 
 theorem CommandEnv.of_made (x : CommandV T v.data v.event v.caller) (hp : x.payload.termCoded = true)
-    (st : Interning) :
+    (st : TermTable) :
     MadeOk st ((CommandEnv.of L v x hp).run st) fun X a => a.1.Ok X ∧ a.2.Valid X ∧ ∀ M, (X.Holds M a.2 ↔
       RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures) := by
   simp only [CommandEnv.of]
@@ -120,7 +120,7 @@ theorem DeadlineCode.Ok.le {X X' : TermTable} {d e : Ty} {hd : d.termCoded = tru
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
 theorem DeadlineCode.of_made {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true)
-    (deadline : DeadlineV T Nat d e) (st : Interning) :
+    (deadline : DeadlineV T Nat d e) (st : TermTable) :
     MadeAll st (DeadlineCode.of L hd he deadline st) fun X dc => dc.Ok X := by
   simp only [DeadlineCode.of]
   exact MadeAll.map ((MadeAll.bothAll (MadeAll.bothAll
@@ -159,7 +159,7 @@ theorem HandlerCodes.Ok.le {X X' : TermTable} {tys : TermTys v} {hc : HandlerCod
     fun p hp => (h.2.2.2.2.2.1 p hp).le hle, fun p hp => (h.2.2.2.2.2.2.1 p hp).le hle,
     fun p hp => (h.2.2.2.2.2.2.2 p hp).le hle⟩
 
-theorem HandlerCodes.of_made (tys : TermTys v) (st : Interning) :
+theorem HandlerCodes.of_made (tys : TermTys v) (st : TermTable) :
     MadeAll st (HandlerCodes.of L v tys st) fun X hc => hc.Ok X := by
   simp only [HandlerCodes.of]
   refine MadeAll.map ((MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll

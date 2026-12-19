@@ -68,7 +68,7 @@ theorem DepthBase.cubeScript_hasTrees {j d : Nat} (Bj : DepthBase s j) (Bd : Dep
 theorem cubeGoals_trees {Bj : BaseIn s.L c.P s.v s.senv} (t : TermTable) (ht : t = Bj.tab) (C : CubeRun Bj)
     {q : Tm .bool} (hq : C.goal = some q) :
     (cubeGoals s t ht C hq).ids.map ((cubeGoals s t ht C hq).tab.unfold ·.id) =
-      [C.tab.tree q].map fun a => ⟨.bool, a.strip⟩ := by
+      [C.tab.tree q].map (⟨.bool, ·⟩) := by
   simp only [cubeGoals, List.map_cons, List.map_nil, List.cons.injEq, and_true]
   exact TermTable.unfold_tree (C.valid q hq)
 
@@ -77,17 +77,18 @@ theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBa
     (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q)
     (ht : ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.script.tab = Bj.tab) :
     (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals s _ ht C hq)).text () =
-      (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).tree.script.text header :=
-  Script.exact_text (Bj.cubeScript_hasTrees s Bd C hq) header lits _ (cubeGoals_trees s _ ht C hq)
+      (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.text header :=
+  Script.exact_text _ (fun x hx => (Bj.ok.2.1 x hx).1) header lits _
 
-/-- A cube's abstract question, sent after its prefix, is the text of `cubeAsk`'s abstract variant. -/
+/-- A cube's abstract question, sent after its prefix, is the text of a script that holds `cubeAsk`'s abstract
+variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
     (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q)
     (ht : ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.script.tab = Bj.tab)
     {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
     (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ ht C hq) = some (a, k)) :
-    ∃ v, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).tree.absWith lits = some v ∧
-      k.text () = v.script.text header :=
+    ∃ v, ∃ V : Script, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).tree.absWith lits = some v ∧ V.HasTrees v ∧
+      k.text () = V.text header :=
   Script.abs_text (Bj.cubeScript_hasTrees s Bd C hq) (cubeGoals_trees s _ ht C hq) h
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/

@@ -94,9 +94,9 @@ open TermTable
 machine step's and the started requests are each reacting key's. -/
 theorem encodeMachine_made (m : MachineV T d e) (hor : m.key.orderable T = true) {X0 : TermTable}
     {me : MachineEnv L m} (hme : me.Ok X0) {hd : d.termCoded = true} {he : e.termCoded = true}
-    {tbl : Tm (L.sort m.table)} {data : Tm (L.sort d)} {now : Tm .int} {ev : Tm (L.sort e)} {st : Interning}
-    (h0 : X0.Le st.tab) (htv : tbl.Valid st.tab) (hdv : data.Valid st.tab) (hnv : now.Valid st.tab)
-    (hev : ev.Valid st.tab) :
+    {tbl : Tm (L.sort m.table)} {data : Tm (L.sort d)} {now : Tm .int} {ev : Tm (L.sort e)} {st : TermTable}
+    (h0 : X0.Le st) (htv : tbl.Valid st) (hdv : data.Valid st) (hnv : now.Valid st)
+    (hev : ev.Valid st) :
     Made st (encodeMachine L hd he m me tbl data now ev st) fun X r =>
       r.1.table.Valid X ∧ SlotsValid X (r.1.starts.map StartSlot.slot) ∧ r.2.Valid X ∧
       ∀ M (dat : d.den0 T) (tnow : Int) (evv : e.den0 T) (tblv : m.table.den0 T),
@@ -139,8 +139,8 @@ theorem encodeMachines_made {hd : v.data.termCoded = true} {he : v.event.termCod
     {data : Tm (L.sort v.data)} {now : Tm .int} {ev : Tm (L.sort v.event)} :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (∀ m ∈ ms, m.key.orderable T = true) →
-    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : Interning} → X0.Le st.tab → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
-    data.Valid st.tab → now.Valid st.tab → ev.Valid st.tab →
+    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : TermTable} → X0.Le st → (∀ p ∈ xs.toSigma, p.2.Valid st) →
+    data.Valid st → now.Valid st → ev.Valid st →
     Made st (encodeMachines L hd he ms mes xs data now ev st) fun X r =>
       (∀ p ∈ (r.1.map (·.table)).toSigma, p.2.Valid X) ∧
       (∀ p ∈ (r.1.map (·.starts)).toSigma, SlotsValid X (p.2.map StartSlot.slot)) ∧ r.2.Valid X ∧
@@ -192,8 +192,8 @@ theorem encodeMachines_made {hd : v.data.termCoded = true} {he : v.event.termCod
 each instance; where it holds, the broken rules read off the checks are the instances'. -/
 theorem encodeInstChecks_made {X0 : TermTable} {data : Tm (L.sort v.data)} {now : Tm .int} :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : Interning} →
-    X0.Le st.tab → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) → data.Valid st.tab → now.Valid st.tab →
+    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : TermTable} →
+    X0.Le st → (∀ p ∈ xs.toSigma, p.2.Valid st) → data.Valid st → now.Valid st →
     Made st (encodeInstChecks L ms mes xs data now st) fun X r =>
       (∀ p ∈ r.1.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ q ∈ c.rules, q.2.Valid X) ∧
       r.2.Valid X ∧
@@ -215,7 +215,7 @@ theorem encodeInstChecks_made {X0 : TermTable} {data : Tm (L.sort v.data)} {now 
     have hinv := hcode.2.2.1
     have hc0v := hcode.2.2.2.1
     have hc0 := hcode.2.2.2.2
-    have hx : x.Valid st.tab := hxs ⟨m, x⟩ (by simp)
+    have hx : x.Valid st := hxs ⟨m, x⟩ (by simp)
     refine Made.bind' (encodeInstInvariants_made m me hinv (Le.refl _) hx hdv hnv) fun r1 st1 h1 hr1 => ?_
     obtain ⟨cs, c1⟩ := r1
     have hr := encodeInstChecks_made ms mes xs (fun p hp => hme p (by simp [hp])) (h0.trans h1)

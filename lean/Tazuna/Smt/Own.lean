@@ -109,7 +109,7 @@ theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .reque
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
 
 theorem isOwn_made (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
-    {t : Tm (L.sort (.dsl .request [e]))} {st : Interning} (ht : t.Valid st.tab) :
+    {t : Tm (L.sort (.dsl .request [e]))} {st : TermTable} (ht : t.Valid st) :
     Made st (isOwnT K t st) fun X r => r.Valid X ∧ ∀ M (x : RequestV T e),
       RelV L (.dsl .request [e]) x (X.den M t.id) → X.den M r.id = .bool !x.isExternal := by
   unfold isOwnT
@@ -176,16 +176,16 @@ theorem gate_den {X : TermTable} {own : Bool} : {S S' : List (Slot [L.sort (.dsl
   | [], [], _, _ :: _, _, h, _ | _ :: _, _ :: _, _, [], _, h, _ => h.elim
 
 theorem gateOwn_made (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) (own : Bool)
-    {st : Interning} {S : List (Slot [L.sort (.dsl .request [e])])} (hS : SlotsValid st.tab S) :
+    {st : TermTable} {S : List (Slot [L.sort (.dsl .request [e])])} (hS : SlotsValid st S) :
     Made st (gateOwn K own S st) fun X S' => SlotsValid X S' ∧ Forall2 (GateOk (T := T) X own) S S' := by
   refine (Made.mapM (R := fun sl X sl' => sl'.1.Valid X ∧ sl'.2.Valid X ∧ GateOk (T := T) X own sl sl') S
     fun sl hsl st' h' => ?_).mono fun X S' _ h => ⟨fun sl' hsl' => ?_, forall2_imp (fun _ _ h => h.2.2) h⟩
   · obtain ⟨f, t, ⟨⟩⟩ := sl
-    have hv := slotsValid_cons.1 (show SlotsValid st.tab [(f, t, ())] from fun x hx => hS x (by simp at hx; exact hx ▸ hsl))
-    have hf : f.Valid st'.tab := hv.1.1.le h'
-    have ht : t.Valid st'.tab := hv.1.2.1.le h'
+    have hv := slotsValid_cons.1 (show SlotsValid st [(f, t, ())] from fun x hx => hS x (by simp at hx; exact hx ▸ hsl))
+    have hf : f.Valid st' := hv.1.1.le h'
+    have ht : t.Valid st' := hv.1.2.1.le h'
     refine Made.bind' (isOwn_made (T := T) K hE ht) fun o st1 h1 ho => ?_
-    have hfx : ∀ {r : Tm .bool} {X : TermTable}, st1.tab.Le X → r.Valid X →
+    have hfx : ∀ {r : Tm .bool} {X : TermTable}, st1.Le X → r.Valid X →
         (∀ M (x : RequestV T e), RelV L (.dsl .request [e]) x (X.den M t.id) → X.den M r.id = .bool (own == !x.isExternal)) →
         ∀ {g : Tm .bool}, g.Valid X → (∀ M, X.den M g.id = .bool ((X.den M f.id).toBool && (X.den M r.id).toBool)) →
         GateOk (T := T) X own (f, t, ()) (g, t, ()) := by
@@ -212,8 +212,8 @@ theorem gateOwn_made (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .re
   · obtain ⟨sl, -, h1⟩ := forall2_mem_right h sl' hsl'
     exact ⟨h1.1, h1.2.1⟩
 
-theorem ownSlots_made : {st : Interning} → (S : List (Slot [L.sort (.dsl .request [e])])) → {q : Tm .int} →
-    SlotsValid st.tab S → q.Valid st.tab →
+theorem ownSlots_made : {st : TermTable} → (S : List (Slot [L.sort (.dsl .request [e])])) → {q : Tm .int} →
+    SlotsValid st S → q.Valid st →
     Made st (ownSlots S q st) fun X r => SlotsValid X (r.1.map OwnSlot.slot) ∧ r.2.Valid X ∧
       ∀ M sv (os : List (RequestV T e)) (q0 : Nat), SlotsDen X M S sv → Holds2 (EBag L (.dsl .request [e])) os sv →
         (os ≠ [] → X.den M q.id = .int q0) →
@@ -229,7 +229,7 @@ theorem ownSlots_made : {st : Interning} → (S : List (Slot [L.sort (.dsl .requ
   | st, (f, x, ()) :: S, q, hS, hq => by
     have hS' := slotsValid_cons.1 hS
     have hf := hS'.1.1
-    have hx : x.Valid st.tab := hS'.1.2.1
+    have hx : x.Valid st := hS'.1.2.1
     simp only [ownSlots]
     refine Made.bind' (B.int_made 1) fun one st1 h1 hone => ?_
     refine Made.bind' (B.int_made 0) fun zero st2 h2 hzero => ?_
@@ -238,8 +238,8 @@ theorem ownSlots_made : {st : Interning} → (S : List (Slot [L.sort (.dsl .requ
     refine Made.bind' (B.add_made (hq.le (h1.trans (h2.trans h3))) (hi _ (TermTable.Le.refl _)).1) fun q' st4 h4 hq' => ?_
     refine Made.bind' (ownSlots_made S (hS'.2.le (h1.trans (h2.trans (h3.trans h4)))) (hq' _ (TermTable.Le.refl _)).1)
       fun rest st5 h5 hrest => Made.pure' fun X hX => ?_
-    have l4 : st4.tab.Le X := h5.trans hX
-    have l0 : st.tab.Le X := h1.trans (h2.trans (h3.trans (h4.trans l4)))
+    have l4 : st4.Le X := h5.trans hX
+    have l0 : st.Le X := h1.trans (h2.trans (h3.trans (h4.trans l4)))
     obtain ⟨hv, hr2, hr⟩ := hrest X hX
     refine ⟨?_, hr2, fun M sv os q0 hSd hh hq0 => ?_⟩
     · exact slotsValid_cons.2 ⟨⟨hf.le l0, hq.le l0, hx.le l0, trivial⟩, hv⟩
@@ -282,8 +282,8 @@ theorem hits_zip {α : Type} {ss : List SmtSort} {s : SmtSort} (g : α → Slot 
     simp only [List.map_cons, List.zipWith_cons_cons, ← hits_zip g R hr]
     exact congrArg (· :: _) hh
 
-theorem queueAt_made (dflt : Tm (L.sort (.dsl .request [e]))) {st : Interning} (hd : dflt.Valid st.tab)
-    {S : List (OwnSlot L e)} (hS : SlotsValid st.tab (S.map OwnSlot.slot)) (k : Int) :
+theorem queueAt_made (dflt : Tm (L.sort (.dsl .request [e]))) {st : TermTable} (hd : dflt.Valid st)
+    {S : List (OwnSlot L e)} (hS : SlotsValid st (S.map OwnSlot.slot)) (k : Int) :
     Made st (queueAt dflt S k st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧ ∀ M (os : List (RequestV T e)) (q0 i : Nat),
       OwnAt X M L S (os.zipIdx q0) → k = ((q0 + i : Nat) : Int) →
       X.den M r.1.id = .bool (decide (i < os.length)) ∧
@@ -297,7 +297,7 @@ theorem queueAt_made (dflt : Tm (L.sort (.dsl .request [e]))) {st : Interning} (
     refine Made.bind' (B.eq_made (hv.2.1.le (h1.trans h')) (hkt _ h').1) fun q st3 h3 hq =>
       Made.pure' fun X hX => ⟨rfl, (hq X hX).1, fun M => by rw [(hq X hX).2 M, (hkt X (h'.trans (h3.trans hX))).2 M]⟩
   have hshape := hits_zip OwnSlot.slot (fun xs => xs.2.1) (forall2_imp (fun _ _ h => h.1) (hhs _ (TermTable.Le.refl _)))
-  have hqs : QsValid st2.tab (hs.map (·.2.1)) := fun q hq => by
+  have hqs : QsValid st2 (hs.map (·.2.1)) := fun q hq => by
     obtain ⟨h, hh, rfl⟩ := List.mem_map.1 hq
     obtain ⟨_, -, hr⟩ := forall2_mem_right (hhs _ (TermTable.Le.refl _)) h hh
     exact hr.2.1
@@ -308,11 +308,11 @@ theorem queueAt_made (dflt : Tm (L.sort (.dsl .request [e]))) {st : Interning} (
     obtain ⟨f, c, r⟩ := h
     simp only at hr
     obtain ⟨he, hc, -⟩ := hr
-    have hf : f.Valid st'.tab := by
+    have hf : f.Valid st' := by
       simp only [Prod.mk.injEq] at he
       rw [he.1]; exact ((hS _ (List.mem_map_of_mem hsl)).1.le (h1.trans (h2.trans h')))
     exact (B.and_made hf (hc.le h')).mono fun X a _ ha => ha
-  have hasv : ∀ a ∈ as, a.Valid st3.tab := fun a ha => by
+  have hasv : ∀ a ∈ as, a.Valid st3 := fun a ha => by
     obtain ⟨_, -, hr⟩ := forall2_mem_right (has _ (TermTable.Le.refl _)) a ha
     exact hr.1
   refine Made.bind' (B.anyT_made hasv) fun any st4 h4 hany => ?_
@@ -324,7 +324,7 @@ theorem queueAt_made (dflt : Tm (L.sort (.dsl .request [e]))) {st : Interning} (
     exact (hS _ (List.mem_map_of_mem ho)).2.2.1.le (h1.trans (h2.trans (h3.trans h4)))
   refine Made.pure' fun X hX => ⟨(hany X (h5.trans hX)).1, (hpk X hX SolverModel.arbitrary).1, fun M os q0 i hown hk => ?_⟩
   obtain ⟨sv, zs, hSd, -, hh, hp⟩ := hown
-  have l2 : st2.tab.Le X := h3.trans (h4.trans (h5.trans hX))
+  have l2 : st2.Le X := h3.trans (h4.trans (h5.trans hX))
   have hA : Aligned X M (EOwn L e) (fun z : RequestV T e × Nat => (z.2 : Int) == k) (S.map OwnSlot.slot)
       (hs.map (·.2.1)) sv zs := by
     refine aligned_forall2 (fun sl q => ∃ o : OwnSlot L e, sl = o.slot ∧

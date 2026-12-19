@@ -15,7 +15,7 @@ def Tazuna.Smt.Solver.runScript (s : Solver) (script : Script) : IO Answer := do
   | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
 
-def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := s.runScript script.script
+def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := s.runScript script.toScript
 
 def optI : Ty := Ty.option .int
 def shape : Ty := .adt prelude.length []
@@ -260,7 +260,6 @@ partial def kindsIn {s : SmtSort} (t : Term s) : List String :=
     | .len a => kindsIn a
     | .is _ _ a => kindsIn a
     | .sel _ _ _ a => kindsIn a
-    | .shared _ a => kindsIn a
     | .and a b | .or a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b => kindsIn a ++ kindsIn b
     | .cat a b | .slt a b => kindsIn a ++ kindsIn b
     | .eq a b => kindsIn a ++ kindsIn b
@@ -283,7 +282,7 @@ def topStr : Str := ⟨String.singleton (Char.ofNat 0x2FFFF), by decide⟩
 
 def termRows : List (String × Σ s, Term s) :=
   let A (n : Int) (s : Str) : Term (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str s⟩]
-  let sq : Term .int := (Term.mul (.param 1) (.param 1)).share
+  let sq : Term .int := Term.mul (.param 1) (.param 1)
   let f : Term .int := .add (.add (.param 0) sq) sq
   let g : Term .str := .ite (.is 0 0 (.param 0)) (.sel 0 0 1 (.param 0)) (.str (str! "none"))
   let h : Term .int := .call f [⟨.int, .param 0⟩, ⟨.int, .int 1⟩]
@@ -307,7 +306,7 @@ def termRows : List (String × Σ s, Term s) :=
     ("a constructor without fields", ⟨.dt 0, .ctor 0 1 []⟩),
     ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 (str! "x"))) (.int 0) (.sel 0 0 0 (A 4 (str! "x")))⟩),
     ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [⟨_, tenT⟩, ⟨_, tenT⟩]⟩),
-    ("a shared term", ⟨.int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share⟩),
+    ("a term used twice", ⟨.int, .add (Term.add (.int 20) (.int 1)) (Term.add (.int 20) (.int 1))⟩),
     ("an uninterpreted function", ⟨.int, .add (Term.app .len (.cons (.int 1) .nil)) (.int 1)⟩),
     ("a defined function called twice, a let in its body", ⟨.int,
       .add (.call f [⟨.int, .int 3⟩, ⟨.int, .int 4⟩]) (.call f [⟨.int, .int (-1)⟩, ⟨.int, .int 2⟩])⟩),
@@ -339,9 +338,9 @@ def bagsAndTables (n : Nat) : Ty → Nat
 /-- The assertions `body` builds in a table of their own, with the variables `vars`, the first shown. -/
 def tableScript (L : Layout) (vars : List SmtSort) (body : SB (List (Tm .bool))) : Except String (Layout × Script) := do
   let some dts := L.datatypes? T | throw "no datatypes"
-  match body.run Interning.empty with
+  match body.run TermTable.empty with
   | (.error m, _) => throw m
-  | (.ok asserts, st) => pure (L, { datatypes := dts, vars, tab := st.tab, asserts, shows := [0] })
+  | (.ok asserts, st) => pure (L, { datatypes := dts, vars, tab := st, asserts, shows := [0] })
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
@@ -409,19 +408,17 @@ def perSendCheck : IO Bool := do
   return false
 
 /-- The chain's levels each hold two equal terms built apart. What reads a script's terms once reads them so here
-too: the script's text and abstract variant, and the constant check and a model's value of the assertion as the
-encoder built it. None where the check did not finish in 30 s: its task still runs, so only exiting the process ends
-it. -/
+too: the script's text and abstract variant, and the constant check and a model's value of the assertion. None where
+the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
-    let built := (reshared depth).shared
-    let s := built.script
-    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] built.lits).isSome, s.asserts.map (s.tab.foldsFalse ·),
-      built.asserts.map (·.denote rowModel) == s.asserts.map (s.tab.denOf rowModel ·.id))
+    let (s, base) := reshared depth
+    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] (s.tab.litsAdd {} s.asserts).sorted).isSome,
+      s.asserts.map (s.tab.foldsFalse ·), s.asserts.map (s.tab.denOf rowModel ·.id) == [s.tab.denOf rowModel base.id])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
-    IO.println "smt-check: re-shared chain: did not finish in 30 s (equal terms built apart compared as trees?)"
+    IO.println "smt-check: re-shared chain: did not finish in 30 s (a node read once per use?)"
     return none
   let (defs, abs, constant, valued) := task.get
   if defs != depth + 1 then
@@ -431,17 +428,17 @@ def reshareCheck (depth : Nat) : IO (Option Bool) := do
   if constant != [false] then
     IO.println "smt-check: re-shared chain: the constant check calls an assertion over a variable false"; return some false
   if !valued then
-    IO.println "smt-check: re-shared chain: a model's value differs once equal terms are merged"; return some false
+    IO.println "smt-check: re-shared chain: the assertion's value differs from its base's"; return some false
   return some true
 
 def layoutCheck (solver : Solver) : IO Bool := do
-  let x := (Term.add (.var 0) (.int 1)).share
+  let x := Term.add (.var 0) (.int 1)
   let s : TreeScript := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
   let mut ok := true
-  if s.script.text [] != want then
-    IO.println s!"smt-check: layout: printed {repr (s.script.text [])}, want {repr want}"; ok := false
+  if s.toScript.text [] != want then
+    IO.println s!"smt-check: layout: printed {repr (s.toScript.text [])}, want {repr want}"; ok := false
   match ← solver.run s with
   | .sat _ => pure ()
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false

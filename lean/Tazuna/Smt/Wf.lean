@@ -393,17 +393,17 @@ end
 
 section
 open TermTable
-variable {st : Interning}
+variable {st : TermTable}
 
 mutual
-theorem Val.tm_made : (w : Val) → {st : Interning} → Made st (Val.tm w st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = w
+theorem Val.tm_made : (w : Val) → {st : TermTable} → Made st (Val.tm w st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = w
   | .int n, _ => B.int_made n
   | .bool b, _ => B.lit_made b
   | .str s, _ => B.str_made s
   | .ctor d k args, _ => Made.bind' (Val.tms_made args) fun _ _ _ hxs => by
       have hc := B.ctor_made (d := d) (k := k) (hxs _ (Le.refl _)).1
       exact hc.mono fun T _ hT h => ⟨h.1, fun M => by rw [h.2 M, (hxs T (hc.le.trans hT)).2 M]⟩
-theorem Val.tms_made : (ws : List Val) → {st : Interning} →
+theorem Val.tms_made : (ws : List Val) → {st : TermTable} →
     Made st (Val.tms ws st) fun T xs => T.AllValid xs ∧ ∀ M, T.dens M xs = ws
   | [], _ => Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => rfl⟩
   | w :: ws, _ => by
@@ -435,19 +435,19 @@ open TermTable
 variable {L : Layout}
 
 /-- A builder that, run from any table after `st`'s, gives a term whose value is `w` in every model. -/
-def BuildsVal {s : SmtSort} (st : Interning) (x : B (Tm s)) (w : SolverModel → Val) : Prop :=
-  ∀ st', st.tab.Le st'.tab → Made st' (x st') fun X y => y.Valid X ∧ ∀ M, X.den M y.id = w M
+def BuildsVal {s : SmtSort} (st : TermTable) (x : B (Tm s)) (w : SolverModel → Val) : Prop :=
+  ∀ st', st.Le st' → Made st' (x st') fun X y => y.Valid X ∧ ∀ M, X.den M y.id = w M
 
-theorem BuildsVal.le {s : SmtSort} {st st' : Interning} {x : B (Tm s)} {w : SolverModel → Val} (h : BuildsVal st x w)
-    (hle : st.tab.Le st'.tab) : BuildsVal st' x w :=
+theorem BuildsVal.le {s : SmtSort} {st st' : TermTable} {x : B (Tm s)} {w : SolverModel → Val} (h : BuildsVal st x w)
+    (hle : st.Le st') : BuildsVal st' x w :=
   fun st'' h' => h st'' (hle.trans h')
 
-theorem buildsVal_pure {s : SmtSort} {st : Interning} {y : Tm s} (hy : y.Valid st.tab) :
-    BuildsVal st (pure y) fun M => st.tab.den M y.id :=
+theorem buildsVal_pure {s : SmtSort} {st : TermTable} {y : Tm s} (hy : y.Valid st) :
+    BuildsVal st (pure y) fun M => st.den M y.id :=
   fun _ h' => Made.pure' fun _ hT => ⟨hy.le (h'.trans hT), fun M => den_le (h'.trans hT) M hy.1⟩
 
-theorem buildsVal_sel {s : SmtSort} {st : Interning} {d k j : Nat} {x : Tm (.dt d)} (hx : x.Valid st.tab) :
-    BuildsVal st (B.sel (s := s) d k j x) fun M => M.sel d k j (st.tab.den M x.id) := fun _ h' => by
+theorem buildsVal_sel {s : SmtSort} {st : TermTable} {d k j : Nat} {x : Tm (.dt d)} (hx : x.Valid st) :
+    BuildsVal st (B.sel (s := s) d k j x) fun M => M.sel d k j (st.den M x.id) := fun _ h' => by
   have hm := B.sel_made (s := s) (k := k) (j := j) (hx.le h')
   exact hm.mono fun _ _ hT h => ⟨h.1, fun M => by rw [h.2 M, den_le (h'.trans (hm.le.trans hT)) M hx.1]⟩
 
@@ -462,9 +462,9 @@ def WfClaim (t : Ty) (w : SolverModel → Val) (X : TermTable) (c : Tm .bool) : 
   c.Valid X ∧ ∀ M, Sorted L T t (w M) → (X.Holds M c ↔ (decodeV (T := T) L t (w M)).isSome = true)
 
 theorem wfFields_made (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j : Nat) →
-    {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : Interning} →
-    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) w st', st.tab.Le st'.tab → BuildsVal st' y w →
-      MadeO st' ((f t ht y).run st') (WfClaim (L := L) (T := T) t w)) → x.Valid st.tab →
+    {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : TermTable} →
+    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) w st', st.Le st' → BuildsVal st' y w →
+      MadeO st' ((f t ht y).run st') (WfClaim (L := L) (T := T) t w)) → x.Valid st →
     MadeO st ((atomsFieldsMem L d k ts x j f).run st) fun X c => c.Valid X ∧ ∀ M vs, X.den M x.id = .ctor d k vs →
       SortedVs L T ts (vs.drop j) → (X.Holds M c ↔ (decodeVs (T := T) L ts (vs.drop j)).isSome = true)
   | [], x, j, f, st, _, hx => by
@@ -489,7 +489,7 @@ theorem wfFields_made (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j :
       have hj : vs[j]? = some w := by
         have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
       have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-      have hsel : M.sel d k j (st.tab.den M x.id) = w := by
+      have hsel : M.sel d k j (st.den M x.id) = w := by
         rw [← den_le (h1.trans (h2.trans l2X)) M hx.1, hxv]; simp [hj]
       have e1 := (hc X (h2.trans l2X)).2 M (by simp only [hsel]; exact hw)
       have e2 := (hr X l2X).2 M vs hxv (hj1 ▸ hws)
@@ -499,9 +499,9 @@ theorem wfFields_made (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j :
       cases decodeV L t w <;> cases decodesMem ts ws (fun t _ => decodeV (T := T) L t) <;> simp <;> rfl
 
 theorem wfAlts_made (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Tm (.dt d)) →
-    {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : Interning} →
-    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) w st', st.tab.Le st'.tab → BuildsVal st' y w →
-      MadeO st' ((f a ha t ht y).run st') (WfClaim (L := L) (T := T) t w)) → x.Valid st.tab →
+    {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : TermTable} →
+    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) w st', st.Le st' → BuildsVal st' y w →
+      MadeO st' ((f a ha t ht y).run st') (WfClaim (L := L) (T := T) t w)) → x.Valid st →
     MadeO st ((atomsAltsMem L .wf d k vs x f).run st) fun X c => c.Valid X ∧ ∀ M, SortedAlts L T d k vs (X.den M x.id) →
       (X.Holds M c ↔ (decodeAlts (T := T) L d k vs (X.den M x.id)).isSome = true)
   | _, [], x, f, st, _, hx => by
@@ -571,7 +571,7 @@ theorem distinctRow_holds {s1 s2 : SmtSort} {X : TermTable} {M : SolverModel} {f
   | [], [], _, _ :: _, h | _ :: _, _ :: _, _, [], h => h.elim
 
 /-- No two occupied slots hold the same key. -/
-theorem distinctT_made {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {st : Interning} → SlotsValid st.tab S →
+theorem distinctT_made {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {st : TermTable} → SlotsValid st S →
     Made st (distinctT S st) fun X c => c.Valid X ∧ ∀ M sv, SlotsDen X M S sv →
       (X.Holds M c ↔ (occupied sv).Pairwise fun a b =>
         ∀ ka ∈ a.head?, ∀ kb ∈ b.head?, (ka == kb) = false ∧ (kb == ka) = false)
@@ -625,9 +625,9 @@ theorem holds_or_not {X : TermTable} {M : SolverModel} {r f c : Tm .bool} {b : B
   cases b <;> simp [Holds, h, hf, Val.toBool]
 
 /-- One slot's check `¬flag ∨ g items`, from the claim of `g` on the slot's items. -/
-theorem slotCheck_made {ss : List SmtSort} {sl : Slot ss} {st : Interning} (hsl : sl.1.Valid st.tab)
+theorem slotCheck_made {ss : List SmtSort} {sl : Slot ss} {st : TermTable} (hsl : sl.1.Valid st)
     {g : OptionT B (Tm .bool)} {C : SolverModel → Prop} {P : SolverModel → Prop}
-    (hg : ∀ st', st.tab.Le st'.tab → MadeO st' (g.run st') fun X c => c.Valid X ∧ ∀ M, C M → (X.Holds M c ↔ P M)) :
+    (hg : ∀ st', st.Le st' → MadeO st' (g.run st') fun X c => c.Valid X ∧ ∀ M, C M → (X.Holds M c ↔ P M)) :
     MadeO st ((do B.or (← B.not sl.1) (← g) : OptionT B (Tm .bool)).run st) fun X c => c.Valid X ∧ ∀ M b,
       X.den M sl.1.id = .bool b → (b = true → C M) → (X.Holds M c ↔ (b = true → P M)) := by
   refine MadeO.bind (MadeO.ofB (B.not_made hsl)) fun n st1 h1 hn => ?_
@@ -642,7 +642,7 @@ theorem slotCheck_made {ss : List SmtSort} {sl : Slot ss} {st : Interning} (hsl 
   | false => simp
   | true => simp only [forall_const]; exact (hc X l2).2 M (hC rfl)
 
-theorem wfAtom_made {st : Interning} {y : Tm .int} (hy : y.Valid st.tab) :
+theorem wfAtom_made {st : TermTable} {y : Tm .int} (hy : y.Valid st) :
     Made st (AtomCheck.wf.atom y st) fun X a => a.Valid X ∧ ∀ M,
       X.den M a.id = .bool (decide (0 ≤ (X.den M y.id).toInt)) := by
   simp only [AtomCheck.wf]
@@ -651,8 +651,8 @@ theorem wfAtom_made {st : Interning} {y : Tm .int} (hy : y.Valid st.tab) :
   exact vl.mono fun X a hX ha => ⟨ha.1, fun M => by rw [ha.2 M, (hz X (vl.le.trans hX)).2 M]; rfl⟩
 
 /-- The checks of a one-item collection's slots: exact for whether every occupied slot's item decodes. -/
-theorem wfSlots1_made {t : Ty} {D dt n : Nat} {st : Interning} {y : Tm (.dt D)} (hy : y.Valid st.tab)
-    (hrec : ∀ {st' : Interning} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+theorem wfSlots1_made {t : Ty} {D dt n : Nat} {st : TermTable} {y : Tm (.dt D)} (hy : y.Valid st)
+    (hrec : ∀ {st' : TermTable} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
       MadeO st' ((atomsT L .wf T t y').run st') (WfClaim (L := L) (T := T) t w')) :
     MadeO st ((do
         let S ← slotsOf D dt n [L.sort t] y
@@ -691,7 +691,7 @@ theorem wfSlots1_made {t : Ty} {D dt n : Nat} {st : Interning} {y : Tm (.dt D)} 
     exact h.2 M b hb fun hb' => by obtain ⟨z, hz, hs⟩ := hQ' hb'; cases hz; exact hs
 
 /-- The well-formedness check of a value: what `WfClaim` says, in every table after. -/
-theorem wfT_made : (t : Ty) → {st : Interning} → {x : B (Tm (L.sort t))} → {w : SolverModel → Val} → BuildsVal st x w →
+theorem wfT_made : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} → {w : SolverModel → Val} → BuildsVal st x w →
     MadeO st ((atomsT L .wf T t x).run st) (WfClaim (L := L) (T := T) t w)
   | .int, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ => by
     rw [atomsT]
@@ -845,7 +845,7 @@ theorem wfT_made : (t : Ty) → {st : Interning} → {x : B (Tm (L.sort t))} →
         have vo := B.or_made ((hn _ h6).1) (ha _ (Le.refl _)).1
         refine MadeO.ofB (vo.mono fun X c hX hc => ⟨hc.1, fun M b hb hC => ?_⟩)
         have l6 := vo.le.trans hX
-        have l2X : st2.tab.Le X := h'.trans (h3.trans (h4.trans (h5.trans (h6.trans l6))))
+        have l2X : st2.Le X := h'.trans (h3.trans (h4.trans (h5.trans (h6.trans l6))))
         have e1 := den_le l2X M hv.2.1.1
         have e2 := den_le l2X M hv.2.2.1.1
         rw [e1, e2] at hC ⊢

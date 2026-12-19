@@ -35,8 +35,8 @@ section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 open TermTable
 
-theorem UnrollStep.pickedT_made {dflt : Tm .bool} {st : Interning} (hd : dflt.Valid st.tab) :
-    (ts : List (KindStep L v lf n × Tm .bool)) → (∀ p ∈ ts, p.1.picks.Valid st.tab ∧ p.2.Valid st.tab) →
+theorem UnrollStep.pickedT_made {dflt : Tm .bool} {st : TermTable} (hd : dflt.Valid st) :
+    (ts : List (KindStep L v lf n × Tm .bool)) → (∀ p ∈ ts, p.1.picks.Valid st ∧ p.2.Valid st) →
     Made st (UnrollStep.pickedT dflt ts st) fun X c => c.Valid X ∧ ∀ M,
       X.den M c.id = match ts.find? fun p => (X.den M p.1.picks.id).toBool with
         | some p => X.den M p.2.id
@@ -68,9 +68,9 @@ theorem find?_forall2 {α : Type} {R : KindStep L v lf n → α → Prop} {f : K
 
 /-- The goal of the step's taken kind: false where the step takes no kind. -/
 theorem UnrollStep.takenT_made (stp : UnrollStep L v lf n) {h : KindStep L v lf n → B (Tm .bool)}
-    {R : KindStep L v lf n → TermTable → Tm .bool → Prop} {st : Interning}
-    (hk : ∀ k ∈ stp.kinds, k.picks.Valid st.tab)
-    (hh : ∀ k ∈ stp.kinds, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (h k st') fun X c => c.Valid X ∧ R k X c) :
+    {R : KindStep L v lf n → TermTable → Tm .bool → Prop} {st : TermTable}
+    (hk : ∀ k ∈ stp.kinds, k.picks.Valid st)
+    (hh : ∀ k ∈ stp.kinds, ∀ st' : TermTable, st.Le st' → Made st' (h k st') fun X c => c.Valid X ∧ R k X c) :
     Made st (stp.takenT h st) fun X c => c.Valid X ∧ ∀ M, (stp.taken X M = none → ¬ X.Holds M c) ∧
       ∀ k, stp.taken X M = some k → ∃ c', R k X c' ∧ (X.Holds M c ↔ X.Holds M c') := by
   unfold UnrollStep.takenT ff
@@ -190,8 +190,8 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (vs : List (Alt Ty)) →
 
 open TermTable in
 /-- The disjunction of terms made from a list holds where one of the list's elements' does. -/
-theorem B.anyMap_made {α : Type} {f : α → B (Tm .bool)} {Q : TermTable → SolverModel → α → Prop} {st : Interning}
-    (ks : List α) (hf : ∀ k ∈ ks, ∀ st' : Interning, st.tab.Le st'.tab →
+theorem B.anyMap_made {α : Type} {f : α → B (Tm .bool)} {Q : TermTable → SolverModel → α → Prop} {st : TermTable}
+    (ks : List α) (hf : ∀ k ∈ ks, ∀ st' : TermTable, st.Le st' →
       Made st' (f k st') fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ Q X M k)) :
     Made st ((do B.anyT (← ks.mapM f)) st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ ∃ k ∈ ks, Q X M k) := by
   refine Made.bind' (Made.mapM ks hf) fun cs st1 h1 hcs => ?_
@@ -203,7 +203,7 @@ theorem B.anyMap_made {α : Type} {f : α → B (Tm .bool)} {Q : TermTable → S
 
 open TermTable in
 /-- The variant test holds of a value of the variant. -/
-theorem variantT_made (t : Ty) (V : Option String) {x : Tm (L.sort t)} {st : Interning} (hx : x.Valid st.tab) :
+theorem variantT_made (t : Ty) (V : Option String) {x : Tm (L.sort t)} {st : TermTable} (hx : x.Valid st) :
     Made st (variantT L T t V x st) fun X c => c.Valid X ∧ ∀ M (h : t.isStructureFree T = true) (y : t.den0 T),
       RelV (T := T) L t (Ty.up _ h y) (X.den M x.id) → variantOf t y = V → X.Holds M c := by
   match t, x, hx with
@@ -242,8 +242,8 @@ theorem variantT_made (t : Ty) (V : Option String) {x : Tm (L.sort t)} {st : Int
       simp only [variantOf] at hV; subst hV; simp [TermTable.Holds, hc.2 M, Val.toBool]⟩
 
 open TermTable in
-theorem invalidT_made {callerOk : Tm .bool} {rules : List (String × Tm .bool)} {st : Interning}
-    (hc : callerOk.Valid st.tab) (hr : ∀ p ∈ rules, p.2.Valid st.tab) (r : String) :
+theorem invalidT_made {callerOk : Tm .bool} {rules : List (String × Tm .bool)} {st : TermTable}
+    (hc : callerOk.Valid st) (hr : ∀ p ∈ rules, p.2.Valid st) (r : String) :
     Made st (invalidT callerOk rules r st) fun X c => c.Valid X ∧
       ∀ M, (X.Holds M c ↔ X.Holds M callerOk ∧ ∃ p ∈ rules, p.1 = r ∧ ¬ X.Holds M p.2) := by
   unfold invalidT
@@ -541,8 +541,8 @@ theorem slots_some {ss : List SmtSort} {α : Type} {E : α → List Val → Prop
 /-- The disjunction over slots of each flag and a test of its items holds where some slot's flag holds and its items
 meet what the test claims. -/
 theorem anySlots_made {ss : List SmtSort} {Q : SlotItems ss → B (Tm .bool)}
-    {R : TermTable → SolverModel → SlotItems ss → Prop} {st : Interning} (S : List (Slot ss)) (hS : SlotsValid st.tab S)
-    (hq : ∀ sl ∈ S, ∀ st' : Interning, st.tab.Le st'.tab →
+    {R : TermTable → SolverModel → SlotItems ss → Prop} {st : TermTable} (S : List (Slot ss)) (hS : SlotsValid st S)
+    (hq : ∀ sl ∈ S, ∀ st' : TermTable, st.Le st' →
       Made st' (Q sl.2 st') fun X c => c.Valid X ∧ ∀ M, R X M sl.2 → X.Holds M c) :
     Made st ((do B.anyT (← S.mapM fun (sl : Slot ss) => do B.andT sl.1 (← Q sl.2))) st) fun X c => c.Valid X ∧
       ∀ M, (∃ sl ∈ S, X.Holds M sl.1 ∧ R X M sl.2) → X.Holds M c := by
@@ -558,7 +558,7 @@ theorem anySlots_made {ss : List SmtSort} {Q : SlotItems ss → B (Tm .bool)}
   exact (holds_anyT_iff (hc.2 M)).2 ⟨c', hc', h.2 M hf hr⟩
 
 /-- The event test holds where the slots hold events and one of them is of the variant. -/
-theorem eventsHitT_made {S : List (Slot [L.sort v.event])} {st : Interning} (hS : SlotsValid st.tab S)
+theorem eventsHitT_made {S : List (Slot [L.sort v.event])} {st : TermTable} (hS : SlotsValid st S)
     (V : Option String) :
     Made st (eventsHitT L v S V st) fun X c => c.Valid X ∧ ∀ M (evs : List (v.event.den0 T)), EventsRel X M L S evs →
       ∀ ev ∈ evs, variantOf v.event ev = V → X.Holds M c := by
@@ -574,8 +574,8 @@ theorem eventsHitT_made {S : List (Slot [L.sort v.event])} {st : Interning} (hS 
   exact hc.2 M ⟨_, hsl, hf, v.event_isStructureFree, ev, hz ▸ hr, hV⟩
 
 /-- The shape test holds of an entry made by a shape of the external and name. -/
-theorem shapeIsT_made {lf : LayoutFacts v} (e n : String) {x : Tm (L.sort (pendingEntry T))} {st : Interning}
-    (hx : x.Valid st.tab) :
+theorem shapeIsT_made {lf : LayoutFacts v} (e n : String) {x : Tm (L.sort (pendingEntry T))} {st : TermTable}
+    (hx : x.Valid st) :
     Made st (shapeIsT L lf e n x st) fun X c => c.Valid X ∧ ∀ M j sh dP nP vals, lf.shapes[j]? = some sh →
       sh.external = e → sh.name = n → L.find? (pendingEntry T) = some (dP, nP) → X.den M x.id = .ctor dP j vals →
       X.Holds M c := by
@@ -593,8 +593,8 @@ theorem shapeIsT_made {lf : LayoutFacts v} (e n : String) {x : Tm (L.sort (pendi
     simp [hv, Val.is, Layout.dtOf_eq hf]
 
 /-- The request test holds where the slots hold requests written and one of them goes to the external and name. -/
-theorem requestHitT_made {lf : LayoutFacts v} {news : List (PendingSlot L T)} {st : Interning}
-    (hN : SlotsValid st.tab (news.map PendingSlot.slot)) (e n : String) :
+theorem requestHitT_made {lf : LayoutFacts v} {news : List (PendingSlot L T)} {st : TermTable}
+    (hN : SlotsValid st (news.map PendingSlot.slot)) (e n : String) :
     Made st (requestHitT L lf news e n st) fun X c => c.Valid X ∧ ∀ M reqs n0 (ps : List (Step.Pending T v.event)),
       NewsRel X M L lf v.declared news reqs n0 → Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps →
       ∀ p ∈ ps, p.external = e → p.request.name = n → X.Holds M c := by
@@ -646,23 +646,23 @@ def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarg
   | _, _ => False
 
 theorem responseHitT_made (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {st : Interning} (ho : out.Valid st.tab) :
+    {out : StepOut L v lf inp.stepKind} {st : TermTable} (ho : out.Valid st) :
     Made st (responseHitT L g inp out st) fun X c => c.Valid X ∧ ∀ M, ResponseHit X M L g inp out → X.Holds M c := by
   have hff : ∀ {Q : TermTable → SolverModel → Prop}, (∀ X M, ¬ Q X M) →
       Made st (ff st) fun X c => c.Valid X ∧ ∀ M, Q X M → X.Holds M c :=
     fun hQ => (B.lit_made false).mono fun X c _ h => ⟨h.1, fun M hq => (hQ X M hq).elim⟩
-  have inv : ∀ {a : AdmitOut} (r : String), a.callerOk.Valid st.tab → (∀ p ∈ a.rules, p.2.Valid st.tab) →
+  have inv : ∀ {a : AdmitOut} (r : String), a.callerOk.Valid st → (∀ p ∈ a.rules, p.2.Valid st) →
       Made st (invalidT a.callerOk a.rules r st) fun X c => c.Valid X ∧
         ∀ M, X.Holds M a.callerOk ∧ (∃ p ∈ a.rules, p.1 = r ∧ ¬ X.Holds M p.2) → X.Holds M c :=
     fun r h1 h2 => (invalidT_made h1 h2 r).mono fun X c _ hc => ⟨hc.1, fun M h => (hc.2 M).2 h⟩
-  have notc : ∀ {a : AdmitOut}, a.callerOk.Valid st.tab →
+  have notc : ∀ {a : AdmitOut}, a.callerOk.Valid st →
       Made st (B.not a.callerOk st) fun X c => c.Valid X ∧ ∀ M, ¬ X.Holds M a.callerOk → X.Holds M c :=
     fun h1 => (B.not_holds h1).mono fun X c _ hc => ⟨hc.1, fun M h => (hc.2 M).2 h⟩
   cases inp with
   | command i sc si =>
     cases out with
     | command o =>
-      have hv : o.Valid st.tab := ho
+      have hv : o.Valid st := ho
       cases g with
       | accepted c =>
         simp only [responseHitT]
@@ -713,7 +713,7 @@ theorem responseHitT_made (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
   | query i sc si =>
     cases out with
     | query o =>
-      have hv : o.callerOk.Valid st.tab ∧ (∀ p ∈ o.rules, p.2.Valid st.tab) ∧ o.result.Valid st.tab := ho
+      have hv : o.callerOk.Valid st ∧ (∀ p ∈ o.rules, p.2.Valid st) ∧ o.result.Valid st := ho
       cases g with
       | resolved c =>
         simp only [responseHitT]
@@ -860,7 +860,7 @@ theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind} (out : StepOut L
 
 /-- The kind test holds where the step it tests, from a state whose terms are its own, hits the target. -/
 theorem kindHitT_made [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat}
-    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {st : Interning} (ho : out.Valid st.tab) :
+    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {st : TermTable} (ho : out.Valid st) :
     Made st (kindHitT L g inp out st) fun X c => c.Valid X ∧ ∀ hc M s x, inp.decode M L hc = some x →
       out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
       Hits v g x (step v s x) → X.Holds M c := by
@@ -925,8 +925,8 @@ def HitsGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isStruct
     Hits v g x (step v s x) → X.Holds M q
 
 theorem searchGoal_made [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat}
-    (hc : v.caller.isStructureFree T = true) {sts : List (UnrollStep L v lf n)} {st : Interning}
-    (hv : ∀ stp ∈ sts, stp.Valid st.tab) :
+    (hc : v.caller.isStructureFree T = true) {sts : List (UnrollStep L v lf n)} {st : TermTable}
+    (hv : ∀ stp ∈ sts, stp.Valid st) :
     Made st (searchGoal L g sts st) fun X q => q.Valid X ∧ HitsGoal X hc g sts q := by
   unfold searchGoal
   rcases hl : sts.getLast? with _ | stp

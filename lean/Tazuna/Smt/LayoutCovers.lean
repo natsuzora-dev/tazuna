@@ -242,7 +242,7 @@ theorem sorted_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T 
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
 theorem stepEnv_ofService {G : List Ty} (defs : Defs T G) {v : ServiceV T} {bnd : BoundsV T Nat v.data}
-    (hk : Checked defs.sites v) (lf : LayoutFacts v) (st : Interning) :
+    (hk : Checked defs.sites v) (lf : LayoutFacts v) (st : TermTable) :
     ∃ senv, ((StepEnv.of (Layout.ofService lf bnd) lf).run st).1 = .ok senv := by
   have hs := stepTys_has (bnd := bnd) defs hk lf
   have hL := sorted_ofService (bnd := bnd) lf

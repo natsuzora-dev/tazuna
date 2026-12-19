@@ -50,9 +50,9 @@ theorem up_mctx (m : MachineV T d e) (h : (Ty.machineContext d m.key m.state).is
 
 open TermTable
 
-theorem instContextT_made (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state)) {st : Interning}
+theorem instContextT_made (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state)) {st : TermTable}
     {key : Tm (L.sort m.key)} {state : Tm (L.sort m.state)} {data : Tm (L.sort d)} {now : Tm .int}
-    (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩, ⟨_, now⟩]) :
+    (hv : st.AllValid [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩, ⟨_, now⟩]) :
     Made st (instContextT L m F key state data now st) fun X cx => Code.Valid X _ cx ∧ ∀ M dat k0 e0 tnow,
       RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) →
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M key.id) →
@@ -71,8 +71,8 @@ instance, the condition is exact for the invariants' fittings on its context and
 broken are the ones broken there. -/
 theorem instCheckAt_made (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state))
     {inv : RulesCode L (Ty.machineContext d m.key m.state)} {X0 : TermTable} (hinv : RulesCode.Ok X0 m.invariants inv)
-    {st : Interning} (hX : X0.Le st.tab) {data : Tm (L.sort d)} {now : Tm .int} (hdata : data.Valid st.tab) (hnow : now.Valid st.tab) (sl : InstanceSlot L m)
-    (hf : sl.flag.Valid st.tab) (hk : sl.key.Valid st.tab) (he : sl.entry.Valid st.tab) :
+    {st : TermTable} (hX : X0.Le st) {data : Tm (L.sort d)} {now : Tm .int} (hdata : data.Valid st) (hnow : now.Valid st) (sl : InstanceSlot L m)
+    (hf : sl.flag.Valid st) (hk : sl.key.Valid st) (he : sl.entry.Valid st) :
     Made st (instCheckAt L m F inv data now sl st) fun X cc => cc.1.occupied = sl.flag ∧ cc.1.key = sl.key ∧
       (∀ p ∈ cc.1.rules, p.2.Valid X) ∧ cc.2.Valid X ∧ (∀ M, ¬ X.Holds M sl.flag → X.Holds M cc.2) ∧ ∀ M, RuleV.fits L.count m.invariants → ∀ dat tnow k0 e0,
         RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
@@ -82,7 +82,7 @@ theorem instCheckAt_made (m : MachineV T d e) (F : Found L (Ty.machineContext d 
         (X.Holds M sl.flag → X.Holds M cc.2 →
           brokenIn X M cc.1.rules = Step.broken (rulesAt m.invariants (.inl (dat, k0, e0, tnow, ())))) := by
   obtain ⟨f, key, entry⟩ := sl
-  have hv : st.tab.AllValid [⟨_, data⟩, ⟨_, key⟩, ⟨_, entry⟩, ⟨_, now⟩] := by
+  have hv : st.AllValid [⟨_, data⟩, ⟨_, key⟩, ⟨_, entry⟩, ⟨_, now⟩] := by
     intro x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl
@@ -101,7 +101,7 @@ theorem instCheckAt_made (m : MachineV T d e) (F : Found L (Ty.machineContext d 
       fun M hnf => ?_, fun M hfits dat tnow k0 e0 hd hn hk' he' => ?_⟩
   · rw [holds_ite ((hg X hX').2 M)]
     exact ⟨fun hf' => absurd hf' hnf, fun _ => by simp [Holds, (ht X (by le_chain)).2 M, Val.toBool]⟩
-  have l1 : st1.tab.Le X := by le_chain
+  have l1 : st1.Le X := by le_chain
   have hctx := (hcx _ (Le.refl _)).2 M dat k0 e0 tnow
     (by rw [← den_le l1 M (hdata.le h1).1]; exact hd) (by rw [← den_le l1 M (hk.le h1).1]; exact hk')
     (by rw [← den_le l1 M (he.le h1).1]; exact he') (by rw [← den_le l1 M (hnow.le h1).1]; exact hn)
@@ -138,8 +138,8 @@ theorem slots_holds2 {ss : List SmtSort} {X : TermTable} {M : SolverModel} {α :
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
   | [], [], _, _, _, _ :: _, h | _ :: _, _ :: _, _, _, _, [], h => by simp [Forall2] at h
 
-theorem instSlotsOf_made (m : MachineV T d e) {dx dt n : Nat} {s : Tm (.dt dx)} {st : Interning}
-    (hs : s.Valid st.tab) :
+theorem instSlotsOf_made (m : MachineV T d e) {dx dt n : Nat} {s : Tm (.dt dx)} {st : TermTable}
+    (hs : s.Valid st) :
     Made st (instSlotsOf L m dx dt n s st) fun X S => SlotsValid X (S.map InstanceSlot.slot) ∧ S.length = n ∧
       ∀ M sv, X.den M s.id = slotsVal dx dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = 2) →
         SlotsDen X M (S.map InstanceSlot.slot) sv := by
@@ -187,9 +187,9 @@ theorem occupied_checks {X : TermTable} {M : SolverModel} (m : MachineV T d e)
 and, where it holds, the rules reported broken are the instances' broken rules in key order. -/
 theorem encodeInstInvariants_made (m : MachineV T d e) (me : MachineEnv L m)
     {inv : RulesCode L (Ty.machineContext d m.key m.state)} {X0 : TermTable} (hinv : RulesCode.Ok X0 m.invariants inv)
-    {st : Interning} (hX : X0.Le st.tab) {tbl : Tm (L.sort m.table)}
-    {data : Tm (L.sort d)} {now : Tm .int} (htbl : tbl.Valid st.tab) (hdata : data.Valid st.tab)
-    (hnow : now.Valid st.tab) :
+    {st : TermTable} (hX : X0.Le st) {tbl : Tm (L.sort m.table)}
+    {data : Tm (L.sort d)} {now : Tm .int} (htbl : tbl.Valid st) (hdata : data.Valid st)
+    (hnow : now.Valid st) :
     Made st (encodeInstInvariants L m me inv tbl data now st) fun X r =>
       (∀ c ∈ r.1.slots, c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ p ∈ c.rules, p.2.Valid X) ∧ r.2.Valid X ∧
       ∀ M, RuleV.fits L.count m.invariants → ∀ dat tnow (tb : m.table.den0 T), RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) →
@@ -207,7 +207,7 @@ theorem encodeInstInvariants_made (m : MachineV T d e) (me : MachineEnv L m)
     simp only [InstanceSlot.slot, SlotItems.Valid] at hv
     exact instCheckAt_made m me.checks.context.1 hinv (hX.trans (h1.trans h')) (hdata.le (h1.trans h'))
       (hnow.le (h1.trans h')) sl (hv.1.le h') (hv.2.1.le h') (hv.2.2.1.le h')) fun checks st2 h2 hch => ?_
-  have hv2 : ∀ a ∈ checks.map (·.2), a.Valid st2.tab := by
+  have hv2 : ∀ a ∈ checks.map (·.2), a.Valid st2 := by
     intro a ha
     obtain ⟨cc, hcc, rfl⟩ := List.mem_map.1 ha
     obtain ⟨sl, -, h⟩ := forall2_mem_right (hch _ (Le.refl _)) cc hcc
@@ -220,7 +220,7 @@ theorem encodeInstInvariants_made (m : MachineV T d e) (me : MachineEnv L m)
     simp only [InstanceSlot.slot, SlotItems.Valid] at hv
     exact ⟨h.1 ▸ hv.1, h.2.1 ▸ hv.2.1, h.2.2.1⟩
   intro M hfits dat tnow tb hd hn ht
-  have lX : st2.tab.Le X := h3.trans hX'
+  have lX : st2.Le X := h3.trans hX'
   have hch' := hch X lX
   have htb : Smt.Rel M L X (.table m.key m.state) (Ty.up _ m.table_isStructureFree tb) tbl :=
     ⟨htbl.le (h1.trans (h2.trans lX)), ht⟩
@@ -277,10 +277,10 @@ theorem encodeInstInvariants_made (m : MachineV T d e) (me : MachineEnv L m)
     (fun c hc _ _ h => ⟨hkv c hc, h⟩) hQ'
   have hsort := forall2_mergeSort (le := keyLEIn X M me.checks.order.1) (le' := keyLE m) hQ'' (by
     intro a b i j ⟨va, ha, _⟩ ⟨vb, hb, _⟩
-    have ho := me.checks.order_ok (Interning.on X) a.key b.key va vb
+    have ho := me.checks.order_ok X a.key b.key va vb
     unfold keyLEIn
     revert ho
-    generalize me.checks.order.1 a.key b.key (Interning.on X) = r
+    generalize me.checks.order.1 a.key b.key X = r
     obtain ⟨p, st'⟩ := r
     intro ho
     have := ho.here.2.2 M m.key_isStructureFree i.key j.key (by rw [den_le ho.le M va.1]; exact ha)

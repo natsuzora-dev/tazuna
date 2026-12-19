@@ -39,7 +39,7 @@ def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : EncM (StepEn
   | _, _, .error r => throw r
 
 /-- The defaults a step reads are built in every table after. -/
-theorem StepEnv.of_made (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (st : Interning) :
+theorem StepEnv.of_made (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (st : TermTable) :
     MadeOk st ((StepEnv.of L lf).run st) fun X s => s.dflt.Valid X ∧ s.pdflt.Valid X := by
   unfold StepEnv.of
   split
@@ -66,7 +66,7 @@ def machineEnvs (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCo
 
 /-- Each machine's environment holds what `MachineEnv.Ok` says in every table after. -/
 theorem machineEnvs_made (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) :
-    (ms : List (MachineV T d e)) → (hk : ∀ m ∈ ms, m.key.termCoded = true) → (st : Interning) →
+    (ms : List (MachineV T d e)) → (hk : ∀ m ∈ ms, m.key.termCoded = true) → (st : TermTable) →
     MadeAll st (machineEnvs L hd he ms hk st) fun X mes => ∀ p ∈ mes.toSigma, p.2.Ok X
   | [], _, _ => MadeAll.pure fun a ha _ _ p hp => by cases ha; simp [PerMachine.toSigma] at hp
   | m :: ms, hk, st => by
@@ -181,13 +181,13 @@ theorem OwnShape.ResponseOk.le {X X' : TermTable} {key : OwnKey} {sh : OwnShape 
   | command => exact SiteDef.Ok.le h hle
   | query => exact SiteDef.Ok.le h hle
 
-theorem OwnShape.code_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : Interning) :
+theorem OwnShape.code_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : TermTable) :
     MadeOk st ((sh.code L tys).run st) fun X c => sh.CodeOk X c := by
   cases sh with
   | command x hx => exact CommandCode.of_made x (tys.ownCommands x hx) st
   | query x hx => exact QueryCode.of_made x (tys.ownQueries x hx) st
 
-theorem OwnShape.respond_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : Interning) :
+theorem OwnShape.respond_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : TermTable) :
     MadeOk st ((sh.respond L tys).run st) fun X d => sh.ResponseOk X d := by
   cases sh with
   | command _ _ _ site => exact site.define_made _ rfl st
@@ -197,7 +197,7 @@ theorem OwnShape.respond_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v 
 def OwnEntry.Ok (X : TermTable) {tys : TermTys v} {key : OwnKey} (e : OwnEntry L P v tys key) : Prop :=
   e.shape.CodeOk X e.code ∧ e.shape.ResponseOk X e.onResponse
 
-theorem OwnEntry.of_made (tys : TermTys v) (key : OwnKey) (st : Interning) :
+theorem OwnEntry.of_made (tys : TermTys v) (key : OwnKey) (st : TermTable) :
     MadeAll st (OwnEntry.of L P v tys key st) fun X e => e.Ok X := by
   generalize hy : OwnEntry.of L P v tys key = y
   unfold OwnEntry.of at hy
@@ -243,7 +243,7 @@ def EnsuresOk (X : TermTable) {e : Ty} (sh : ExternalShape T e)
     ∃ Γ es dΓ, sh.ensures.get? = some ⟨Γ, es⟩ ∧ d = some ⟨Γ, dΓ⟩ ∧ SiteDef.Ok X es dΓ
 
 theorem ensuresDefine_made {e : Ty} (sh : ExternalShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (st : Interning) :
+    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (st : TermTable) :
     MadeOk st ((sh.ensuresDefine L hsh).run st) fun X d => EnsuresOk X sh d := by
   unfold ExternalShape.ensuresDefine
   split
@@ -257,7 +257,7 @@ def ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T e} (rd : Respo
   SiteDef.Ok X sh.onResponse rd.onResponse ∧ EnsuresOk X sh.toExternalShape rd.ensures
 
 theorem ResponseDefs.of_made {e : Ty} (sh : PendingShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (st : Interning) :
+    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (st : TermTable) :
     MadeAll st (ResponseDefs.of L sh hsh st) fun X rd => rd.Ok X :=
   MadeAll.map (MadeAll.bothAll (MadeAll.singleB (sh.onResponse.define_made _ rfl st))
     fun st' _ => MadeAll.singleB (ensuresDefine_made sh.toExternalShape hsh st'))
@@ -285,7 +285,7 @@ def atomsOf {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomC
 
 /-- What a run of `atomsT` claims, its `atomsOf` claims. -/
 theorem atomsOf_made {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : B (Tm (L.sort t)))
-    {st : Interning} {P : TermTable → Tm .bool → Prop} (hm : MadeO st ((atomsT L W T t x).run st) P) :
+    {st : TermTable} {P : TermTable → Tm .bool → Prop} (hm : MadeO st ((atomsT L W T t x).run st) P) :
     Made st (atomsOf h W x st) P := by
   unfold atomsOf
   split
@@ -397,13 +397,13 @@ section
 variable {M : SolverModel}
 
 /-- The well-formedness check of a value read from variable `n`: holds where the value decodes. -/
-theorem atomsOf_var_made {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (n : Nat) {st : Interning} :
+theorem atomsOf_var_made {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (n : Nat) {st : TermTable} :
     Made st (atomsOf h .wf (B.var _ n) st) fun X c => c.Valid X ∧ ∀ M, (∃ y : t.den T, decodeV L t (M.vars n) = some y) →
       X.Holds M c :=
   (atomsOf_made h .wf _ (wfT_made (L := L) (T := T) t fun _ _ => B.var_made _ n)).mono fun _ _ _ hc =>
     ⟨hc.1, fun _ ⟨_, hd⟩ => hc.holds_of_decode hd⟩
 
-theorem natOf_le_made (n : Nat) {st : Interning} :
+theorem natOf_le_made (n : Nat) {st : TermTable} :
     Made st ((do B.le (← B.int 0) (← B.var _ n) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M, (∃ k, natOf (M.vars n) = some k) →
       X.Holds M c :=
   Made.bind' (B.int_made 0) fun z _ _ hz => Made.bind' (B.var_made _ n) fun x st2 h2 hx =>
@@ -413,16 +413,16 @@ theorem natOf_le_made (n : Nat) {st : Interning} :
 
 /-- The well-formedness check of an input: holds wherever the input decodes. -/
 theorem SymInput.wfT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf)
-    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {st : Interning} :
+    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {st : TermTable} :
     Made st (inp.wfT h st) fun X c => c.Valid X ∧ ∀ M x, inp.decode M L hc = some x → X.Holds M c := by
-  have hand : ∀ {st : Interning} {a b : Tm .bool} {Pa Pb : SolverModel → Prop}, (∀ X, st.tab.Le X → a.Valid X ∧
-      ∀ M, Pa M → X.Holds M a) → (∀ X, st.tab.Le X → b.Valid X ∧ ∀ M, Pb M → X.Holds M b) →
+  have hand : ∀ {st : TermTable} {a b : Tm .bool} {Pa Pb : SolverModel → Prop}, (∀ X, st.Le X → a.Valid X ∧
+      ∀ M, Pa M → X.Holds M a) → (∀ X, st.Le X → b.Valid X ∧ ∀ M, Pb M → X.Holds M b) →
       Made st (B.andT a b st) fun X c => c.Valid X ∧ ∀ M, Pa M → Pb M → X.Holds M c :=
     fun ha hb => by
       have hm := B.andT_holds (ha _ (TermTable.Le.refl _)).1 (hb _ (TermTable.Le.refl _)).1
       exact hm.mono fun X _ hX hc => ⟨hc.1, fun M pa pb =>
         (hc.2 M).2 ⟨(ha X (hm.1.trans hX)).2 M pa, (hb X (hm.1.trans hX)).2 M pb⟩⟩
-  have pair : ∀ {st : Interning} {x y : B (Tm .bool)} {Pa Pb : SolverModel → Prop},
+  have pair : ∀ {st : TermTable} {x y : B (Tm .bool)} {Pa Pb : SolverModel → Prop},
       (∀ st, Made st (x st) fun X c => c.Valid X ∧ ∀ M, Pa M → X.Holds M c) →
       (∀ st, Made st (y st) fun X c => c.Valid X ∧ ∀ M, Pb M → X.Holds M c) →
       Made st ((do B.andT (← x) (← y) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M, Pa M → Pb M → X.Holds M c :=
@@ -462,13 +462,13 @@ theorem SymInput.wfT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n 
 
 /-- The well-formedness check of a value read from variable `n`: where it holds of a value in its sort, the value
 decodes. -/
-theorem atomsOf_var_total {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (n : Nat) {st : Interning} :
+theorem atomsOf_var_total {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (n : Nat) {st : TermTable} :
     Made st (atomsOf h .wf (B.var _ n) st) fun X c => ∀ M, Sorted L T t (M.vars n) → X.Holds M c →
       ∃ y : t.den T, decodeV L t (M.vars n) = some y :=
   (atomsOf_made h .wf _ (wfT_made (L := L) (T := T) t fun _ _ => B.var_made _ n)).mono fun _ _ _ hc M hs hH =>
     Option.isSome_iff_exists.1 ((hc.2 M hs).1 hH)
 
-theorem natOf_le_total (n : Nat) {st : Interning} :
+theorem natOf_le_total (n : Nat) {st : TermTable} :
     Made st ((do B.le (← B.int 0) (← B.var _ n) : B (Tm .bool)) st) fun X c => ∀ M, (∃ i, M.vars n = .int i) →
       X.Holds M c → ∃ k, natOf (M.vars n) = some k :=
   Made.bind' (B.int_made 0) fun z _ _ hz => Made.bind' (B.var_made _ n) fun x st2 h2 hx =>
@@ -480,10 +480,10 @@ theorem natOf_le_total (n : Nat) {st : Interning} :
 
 /-- The well-formedness check of an input: where it holds of values in their sorts, the input decodes. -/
 theorem SymInput.wfT_total {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf)
-    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {st : Interning} :
+    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {st : TermTable} :
     Made st (inp.wfT h st) fun X c => ∀ M, Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.terms →
       X.Holds M c → ∃ x, inp.decode M L hc = some x := by
-  have pair : ∀ {st : Interning} {x y : B (Tm .bool)} {Pa Pb : SolverModel → Prop},
+  have pair : ∀ {st : TermTable} {x y : B (Tm .bool)} {Pa Pb : SolverModel → Prop},
       (∀ st, Made st (x st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c → Pa M) →
       (∀ st, Made st (y st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c → Pb M) →
       Made st ((do B.andT (← x) (← y) : B (Tm .bool)) st) fun X c => ∀ M, X.Holds M c → Pa M ∧ Pb M :=
@@ -492,12 +492,12 @@ theorem SymInput.wfT_total {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n
       exact hm.mono fun X _ hX hc M hH => by
         obtain ⟨h1, h2'⟩ := (hc.2 M).1 hH
         exact ⟨(ha X (h2.trans (hm.1.trans hX))).2 M h1, (hb X (hm.1.trans hX)).2 M h2'⟩
-  have atoms : ∀ {t : Ty} (ht : TyCoded L T t) (k : Nat) (st : Interning),
+  have atoms : ∀ {t : Ty} (ht : TyCoded L T t) (k : Nat) (st : TermTable),
       Made st (atomsOf ht .wf (B.var _ k) st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c →
         Sorted L T t (M.vars k) → ∃ y : t.den T, decodeV L t (M.vars k) = some y :=
     fun ht k _ => (Made.and (atomsOf_var_made ht k) (atomsOf_var_total ht k)).mono
       fun _ _ _ h => ⟨h.1.1, fun M hH hs => h.2 M hs hH⟩
-  have nat : ∀ (k : Nat) (st : Interning),
+  have nat : ∀ (k : Nat) (st : TermTable),
       Made st ((do B.le (← B.int 0) (← B.var _ k) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c →
         (∃ i, M.vars k = .int i) → ∃ m, natOf (M.vars k) = some m :=
     fun k _ => (Made.and (natOf_le_made k) (natOf_le_total k)).mono fun _ _ _ h => ⟨h.1.1, fun M hH hs => h.2 M hs hH⟩
@@ -585,7 +585,7 @@ private theorem slotsDen_free {ss : List SmtSort} {X : TermTable} {M : SolverMod
 /-- A collection's term holds its items' and its defaults' nodes; its value is the collection whose occupied slots
 are the items'. -/
 theorem collT_made (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
-    (hs : L.sort c = .dt (L.dtOf c)) {st : Interning} (hx : ∀ x ∈ xs, x.Valid st.tab) :
+    (hs : L.sort c = .dt (L.dtOf c)) {st : TermTable} (hx : ∀ x ∈ xs, x.Valid st) :
     MadeO st ((collT L T c item xs hs).run st) fun X r => r.Valid X ∧ ∀ M, ∃ d n dt sv,
       L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧ X.den M r.id = slotsVal d dt sv ∧
       (∀ p ∈ sv, p.2.length = item.length) ∧ occupied sv = xs.map (·.dens X M) := by
@@ -635,7 +635,7 @@ theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree T = tr
   rw [Ty.up_table k w h hk hw, List.length_map]
 
 theorem initState_tablesOf_made {v : ServiceV T} (lf : LayoutFacts v) :
-    (ms : List (MachineV T v.data v.event)) → (st : Interning) →
+    (ms : List (MachineV T v.data v.event)) → (st : TermTable) →
     MadeO st ((initState.tablesOf L ms).run st) fun X ts => (∀ p ∈ ts.toSigma, p.2.Valid X) ∧
       ∀ M, MachinesRel X M L ms ts (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [], _ => MadeO.pure fun _ _ => ⟨fun _ h => (nomatch h), fun _ => trivial⟩
@@ -655,7 +655,7 @@ theorem initState_tablesOf_made {v : ServiceV T} (lf : LayoutFacts v) :
         simp [instancesIn, instancesOf]⟩, (hts X hX).2 M⟩
 
 /-- The initial state's terms are built in every table after, and mean the initial state there. -/
-theorem initState_made {v : ServiceV T} (lf : LayoutFacts v) (st : Interning) :
+theorem initState_made {v : ServiceV T} (lf : LayoutFacts v) (st : TermTable) :
     MadeO st ((initState L lf).run st) fun X S => S.Valid X ∧ ∀ M, StateRel X M L lf S (Step.State.init v) := by
   unfold initState
   refine MadeO.mk_bind fun y hy => ?_
@@ -781,7 +781,7 @@ def ServiceParts.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : 
   | none => throw [(EncodeGap.layout (.type v.data) : EncodeGaps)]
 
 /-- The caller equality, where admission reads it, compares callers in every table after. -/
-theorem callerEqOf_made (L : Layout) (v : ServiceV T) (st : Interning) :
+theorem callerEqOf_made (L : Layout) (v : ServiceV T) (st : TermTable) :
     MadeAll st (callerEqOf L T v st) fun X ce => ∀ h M, EqOk T M L X v.caller (ce h) := by
   unfold callerEqOf
   split
@@ -807,7 +807,7 @@ structure ServiceParts.Ok (X : TermTable) (p : ServiceParts L P v lf) : Prop whe
   callerEq : ∀ h M, EqOk T M L X v.caller (p.callerEq h)
 
 theorem ServiceParts.of_made (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v)
-    (lf : LayoutFacts v) (st : Interning) :
+    (lf : LayoutFacts v) (st : TermTable) :
     MadeAll st (ServiceParts.of L P v tys lf st) fun X p => p.Ok X := by
   unfold ServiceParts.of
   refine MadeAll.bindE (MadeAll.singleB (StepEnv.of_made L lf st)) fun s st1 _ hs => ?_
@@ -842,9 +842,9 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
 /-- The service's environment, or its parts' gaps (`ServiceParts.of`). -/
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except (List EncodeGaps) (ServiceEnv L P v lf) :=
-  match h : ServiceParts.of L P v tys lf Interning.empty with
-  | (.ok p, st) => .ok ⟨p, st.tab, by
-      have hm := (ServiceParts.of_made L P v tys lf Interning.empty).here
+  match h : ServiceParts.of L P v tys lf TermTable.empty with
+  | (.ok p, st) => .ok ⟨p, st, by
+      have hm := (ServiceParts.of_made L P v tys lf TermTable.empty).here
       rw [h] at hm
       exact hm p rfl⟩
   | (.error e, _) => .error e

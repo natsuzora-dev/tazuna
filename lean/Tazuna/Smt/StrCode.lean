@@ -23,7 +23,6 @@ mutual
 `str.len` is `u1`. None where a variable is used at a sort other than its declaration's, a constructor's arguments or a
 selector's result have sorts other than the datatype's declaration, a literal has no variable, or a function occurs. -/
 def scode (pars : List SmtSort) {s : SmtSort} : Term s → Option (Term s.code)
-  | .shared h t => t.scode pars |>.map (Term.shared h)
   | .var n => if vars[n]? = some s then some (.var n) else none
   | .int n => some (.int n)
   | .bool b => some (.bool b)
@@ -59,38 +58,7 @@ end
 
 end
 
-mutual
-def litsInto {s : SmtSort} : Term s → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
-  | .str x, (seen, acc) => (seen, acc.insert x)
-  | .shared h t, (seen, acc) => if seen.contains h then (seen, acc) else t.litsInto (seen.insert h, acc)
-  | .not a, st | .len a, st | .is _ _ a, st | .sel _ _ _ a, st => a.litsInto st
-  | .and a b, st | .or a b, st | .lt a b, st | .le a b, st | .add a b, st | .sub a b, st
-  | .mul a b, st | .div a b, st | .mod a b, st | .cat a b, st | .slt a b, st => b.litsInto (a.litsInto st)
-  | .eq a b, st => b.litsInto (a.litsInto st)
-  | .ite c a b, st => b.litsInto (a.litsInto (c.litsInto st))
-  | .ctor _ _ args, st => Term.litsIntos args st
-  | .app _ args, st => args.litsIntos st
-  | .call b args, st => Term.litsIntos args (b.litsInto st)
-  | .var _, st | .int _, st | .bool _, st | .param _, st => st
-def litsIntos : List (Σ s, Term s) → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
-  | [], st => st
-  | ⟨_, t⟩ :: ts, st => Term.litsIntos ts (t.litsInto st)
-def _root_.Tazuna.Smt.IntArgs.litsIntos {n : Nat} : IntArgs n → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
-  | .nil, st => st
-  | .cons t ts, st => ts.litsIntos (t.litsInto st)
-end
-
 end Term
-
-/-- Where the literal walk over assertions stands: the `shared` terms it walked, by hash, and the literals it met. -/
-abbrev LitWalk := Std.HashSet UInt64 × Std.HashSet String
-
-def LitWalk.add (w : LitWalk) (ts : List (Term .bool)) : LitWalk := ts.foldl (fun st t => t.litsInto st) w
-
-/-- The literals met, sorted. -/
-def LitWalk.lits (w : LitWalk) : List String := (w.2.toArray.qsort (· < ·)).toList
-
-def TreeScript.lits (s : TreeScript) : List String := (LitWalk.add ({}, {}) s.asserts).lits
 
 /-- Where the literal walk over a table's nodes stands: the ids it walked and the literals it met. -/
 structure IdLitWalk where
@@ -302,57 +270,6 @@ theorem Op.scode_fits {pars : List SmtSort} {op : Op} {s : SmtSort} {ks : List S
     | (cases hs; done)
     | (rcases ks with _ | ⟨a, _ | ⟨b, _ | ⟨c, ks⟩⟩⟩ <;> simp_all [Op.fits])
 
-theorem Term.strips_eq : (ts : List (Σ s, Term s)) → Term.strips ts = ts.map fun x => ⟨x.1, x.2.strip⟩
-  | [] => rfl
-  | ⟨_, _⟩ :: ts => by simp [Term.strips, Term.strips_eq ts]
-
-mutual
-/-- Coding a tree without its `shared` markers codes the tree and drops them. -/
-theorem Term.scode_strip (pars : List SmtSort) {s : SmtSort} : (t : Term s) →
-    t.strip.scode dts vars lit pars = (t.scode dts vars lit pars).map Term.strip
-  | .shared _ t => by
-    simp only [Term.strip, Term.scode, Term.scode_strip pars t, Option.map_map]; rfl
-  | .var _ | .param _ => by
-    simp only [Term.strip, Term.scode]; split <;> simp [Term.strip]
-  | .int _ | .bool _ => rfl
-  | .str _ => by simp only [Term.strip, Term.scode]; cases lit _ <;> rfl
-  | .app .. => rfl
-  | .not a | .len a | .is _ _ a => by
-    simp only [Term.strip, Term.scode, Term.scode_strip pars a]; cases a.scode dts vars lit pars <;> rfl
-  | .sel _ _ _ a => by
-    simp only [Term.strip, Term.scode, Term.scode_strip pars a]
-    cases a.scode dts vars lit pars with
-    | none => rfl
-    | some _ => simp only [Option.map_some, Option.bind_some]; split <;> rfl
-  | .and a b | .or a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b | .cat a b
-  | .slt a b | .eq a b => by
-    simp only [Term.strip, Term.scode, Term.scode_strip pars a, Term.scode_strip pars b]
-    cases a.scode dts vars lit pars <;> cases b.scode dts vars lit pars <;> rfl
-  | .ite c a b => by
-    simp only [Term.strip, Term.scode, Term.scode_strip pars a, Term.scode_strip pars b, Term.scode_strip pars c]
-    cases c.scode dts vars lit pars <;> cases a.scode dts vars lit pars <;> cases b.scode dts vars lit pars <;> rfl
-  | .ctor _ _ args => by
-    simp only [Term.strip, Term.scode, Term.scodes_strips pars args]
-    cases Term.scodes dts vars lit pars args with
-    | none => rfl
-    | some _ =>
-      simp only [Option.map_some, Option.bind_some, List.map_map, Function.comp_def]
-      split <;> simp [Term.strip, Term.strips_eq]
-  | .call b args => by
-    simp only [Term.strip, Term.scode, Term.scodes_strips pars args]
-    rw [show (Term.strips args).map (·.1) = args.map (·.1) by simp [Term.strips_eq]]
-    rw [Term.scode_strip (args.map (·.1)) b]
-    cases Term.scodes dts vars lit pars args <;> cases b.scode dts vars lit (args.map (·.1)) <;>
-      simp [Term.strip, Term.strips_eq]
-theorem Term.scodes_strips (pars : List SmtSort) : (ts : List (Σ s, Term s)) →
-    Term.scodes dts vars lit pars (Term.strips ts) =
-      (Term.scodes dts vars lit pars ts).map (List.map fun y => ⟨y.1, y.2.strip⟩)
-  | [] => rfl
-  | ⟨_, t⟩ :: ts => by
-    simp only [Term.strips, Term.scodes, Term.scode_strip pars t, Term.scodes_strips pars ts]
-    cases t.scode dts vars lit pars <;> cases Term.scodes dts vars lit pars ts <;> rfl
-end
-
 end
 
 /-- Variants coded so far, by a node's id and the parameters' sorts it was coded at: the id of its variant, or none
@@ -559,42 +476,31 @@ end TermTable
 section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
 
-/-- Coding the trees of a script's assertions, which hold no `shared` markers, is coding its assertions. -/
-theorem Term.scodeS_strips : (ctx : List (Term .bool)) →
-    (ctx.map fun c => (⟨.bool, c.strip⟩ : Σ s, Term s)).mapM (Term.scodeS dts vars lit []) =
-      (ctx.mapM (fun c : Term .bool => c.scode dts vars lit [])).map (List.map fun y => ⟨.bool, y.strip⟩)
+/-- Coding the trees of a script's assertions is coding its assertions. -/
+theorem Term.scodeS_trees : (ctx : List (Term .bool)) →
+    (ctx.map fun c => (⟨.bool, c⟩ : Σ s, Term s)).mapM (Term.scodeS dts vars lit []) =
+      (ctx.mapM (fun c : Term .bool => c.scode dts vars lit [])).map (List.map (⟨.bool, ·⟩))
   | [] => rfl
   | c :: ctx => by
-    simp only [List.map_cons, List.mapM_cons, Term.scodeS_strips ctx, Term.scodeS, Term.scode_strip]
+    simp only [List.map_cons, List.mapM_cons, Term.scodeS_trees ctx, Term.scodeS]
     cases c.scode dts vars lit [] <;> cases ctx.mapM (fun c : Term .bool => c.scode dts vars lit []) <;> rfl
 
 /-- Where `E`'s nodes `ids` hold the trees of `ctx` and their variants, coded at no parameters, are `cs`, the trees at
 `cs` are those of `ctx`'s variants. -/
 theorem Term.scodeRoots_trees {E A : TermTable} {ids cs : List Nat} {ctx : List (Term .bool)}
-    (hm : ids.map E.unfold = ctx.map fun c => ⟨.bool, c.strip⟩)
+    (hm : ids.map E.unfold = ctx.map (⟨.bool, ·⟩))
     (e : (ids.map (·, [])).mapM (fun p => Term.scodeS dts vars lit p.2 (E.unfold p.1)) = some (cs.map A.unfold)) :
     ∃ ps, ctx.mapM (fun c : Term .bool => c.scode dts vars lit []) = some ps ∧
-      cs.map A.unfold = ps.map fun y => ⟨.bool, y.strip⟩ := by
+      cs.map A.unfold = ps.map (⟨.bool, ·⟩) := by
   rw [List.mapM_map] at e
   simp only [Function.comp_def] at e
   rw [show (fun x : Nat => Term.scodeS dts vars lit [] (E.unfold x)) = Term.scodeS dts vars lit [] ∘ E.unfold from rfl,
-    ← List.mapM_map, hm, Term.scodeS_strips] at e
+    ← List.mapM_map, hm, Term.scodeS_trees] at e
   rcases hp : ctx.mapM (fun c : Term .bool => c.scode dts vars lit []) with _ | ps
   · rw [hp] at e; cases e
   · rw [hp] at e
     exact ⟨ps, rfl, (Option.some.inj e).symm⟩
 
 end
-
-theorem litOrder_strip (lits : List String) (base : Nat) : (litOrder lits base).map Term.strip = litOrder lits base := by
-  unfold litOrder
-  rw [List.map_filterMap]
-  congr 1
-  funext p
-  obtain ⟨a, b⟩ := p
-  dsimp only
-  split
-  · cases litVar lits base a <;> cases litVar lits base b <;> rfl
-  · rfl
 
 end Tazuna.Smt

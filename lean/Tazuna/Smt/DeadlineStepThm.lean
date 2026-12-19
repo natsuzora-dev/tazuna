@@ -91,12 +91,12 @@ theorem deadlineQuestions_trees {lf : LayoutFacts v} [Runnable v] {chk : Checked
     (∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1,
         (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2],
       q.context = a.context ++ [a.side, a.held, a.cond] ++
-        [(deadlineGoals L senv deadline dc inp a).2.tab.tree (deadlineGoals L senv deadline dc inp a).1.1] ∧
+        [(deadlineGoals L senv deadline dc inp a).2.tree (deadlineGoals L senv deadline dc inp a).1.1] ∧
       q.datatypes = a.datatypes ∧ q.tys = a.tys ++ [v.event] ∧ q.vars = a.vars ++ [senv.inputs.trigger.sort]) ∧
     (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1.asserts =
-      [(deadlineGoals L senv deadline dc inp a).2.tab.tree (deadlineGoals L senv deadline dc inp a).1.2.1] ∧
+      [(deadlineGoals L senv deadline dc inp a).2.tree (deadlineGoals L senv deadline dc inp a).1.2.1] ∧
     (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.asserts =
-      [(deadlineGoals L senv deadline dc inp a).2.tab.tree (deadlineGoals L senv deadline dc inp a).1.2.2] := by
+      [(deadlineGoals L senv deadline dc inp a).2.tree (deadlineGoals L senv deadline dc inp a).1.2.2] := by
   subst ha
   unfold deadlineQuestions
   simp only [StepAsk.deadlineAsks, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
@@ -117,7 +117,7 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
     {j : Bool} (hun : ∃ c ∈ (if j then (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2
       else (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1).tree.asserts, ¬ Holds M c) :
-    ¬ (deadlineGoals L senv deadline dc inp a).2.tab.Holds M
+    ¬ (deadlineGoals L senv deadline dc inp a).2.Holds M
       (if j then (deadlineGoals L senv deadline dc inp a).1.2.2 else (deadlineGoals L senv deadline dc inp a).1.2.1) := by
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp a ha
   obtain ⟨hall, h1, h2⟩ := deadlineQuestions_trees (hdc := hdc) ha
@@ -126,13 +126,13 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     subst ha
     rw [StepAsk.holds_cond, (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).condEq]
     exact hcond
-  have htwf : (deadlineGoals L senv deadline dc inp a).2.tab.Holds M (deadlineGoals L senv deadline dc inp a).1.1 :=
+  have htwf : (deadlineGoals L senv deadline dc inp a).2.Holds M (deadlineGoals L senv deadline dc inp a).1.1 :=
     (hG.2.2.2.2.1.2 M (decode_sorted _ _ _ htr)).2 (by simp [htr])
   have key : ∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1,
       (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2], ∀ g : Tm .bool,
-      g.Valid (deadlineGoals L senv deadline dc inp a).2.tab →
-      q.asserts = [(deadlineGoals L senv deadline dc inp a).2.tab.tree g] → (∃ c ∈ q.tree.asserts, ¬ Holds M c) →
-      ¬ (deadlineGoals L senv deadline dc inp a).2.tab.Holds M g := by
+      g.Valid (deadlineGoals L senv deadline dc inp a).2 →
+      q.asserts = [(deadlineGoals L senv deadline dc inp a).2.tree g] → (∃ c ∈ q.tree.asserts, ¬ Holds M c) →
+      ¬ (deadlineGoals L senv deadline dc inp a).2.Holds M g := by
     intro q hq g hgv hqa hun hg
     obtain ⟨c, hc', hna⟩ := TypedScript.own (by
       rw [(hall q hq).1]
@@ -515,7 +515,7 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     have := hM (trigVar inp) hlt
     rw [heq] at this
     exact (lf.Sorted_push _ lf.tys.event _).1 (sorted_of_varSorted hev this)
-  have htwf := hctx ((deadlineGoals L senv deadline dc inp (stepAsk L P v senv chk coded inp)).2.tab.tree
+  have htwf := hctx ((deadlineGoals L senv deadline dc inp (stepAsk L P v senv chk coded inp)).2.tree
     (deadlineGoals L senv deadline dc inp (stepAsk L P v senv chk coded inp)).1.1) (by rw [hq]; simp)
   unfold Holds at htwf
   have hsome := (hG.2.2.2.2.1.2 M hsrt).1 ((TermTable.holds_tree hG.2.1 M).1 htwf)

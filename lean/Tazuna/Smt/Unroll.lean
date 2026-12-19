@@ -69,8 +69,8 @@ variable {L : Layout} {v : ServiceV T}
 open TermTable
 
 theorem machinesIte_made {c : Tm .bool} : {ms : List (MachineV T v.data v.event)} →
-    {a b : PerMachine (fun m => Tm (L.sort m.table)) ms} → {st : Interning} → c.Valid st.tab →
-    (∀ p ∈ a.toSigma, p.2.Valid st.tab) → (∀ p ∈ b.toSigma, p.2.Valid st.tab) →
+    {a b : PerMachine (fun m => Tm (L.sort m.table)) ms} → {st : TermTable} → c.Valid st →
+    (∀ p ∈ a.toSigma, p.2.Valid st) → (∀ p ∈ b.toSigma, p.2.Valid st) →
     Made st (PerMachine.zipWithM (fun x y => B.ite c x y) a b st) fun X r => (∀ p ∈ r.toSigma, p.2.Valid X) ∧
       ∀ M sms, (X.Holds M c → MachinesRel X M L ms a sms → MachinesRel X M L ms r sms) ∧
         (¬ X.Holds M c → MachinesRel X M L ms b sms → MachinesRel X M L ms r sms)
@@ -99,8 +99,8 @@ theorem machinesIte_made {c : Tm .bool} : {ms : List (MachineV T v.data v.event)
           rw [hr'.2 M, show (X.den M c.id).toBool = false from Bool.eq_false_iff.2 h]; exact ht
 
 /-- The state `SymState.ite` builds is `a`'s where `c` holds and `b`'s elsewhere. -/
-theorem SymState.ite_made {c : Tm .bool} {a b : SymState L v} {st : Interning} (hc : c.Valid st.tab)
-    (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem SymState.ite_made {c : Tm .bool} {a b : SymState L v} {st : TermTable} (hc : c.Valid st)
+    (ha : a.Valid st) (hb : b.Valid st) :
     Made st (SymState.ite c a b st) fun X S => S.Valid X ∧ ∀ (lf : LayoutFacts v) M s,
       (X.Holds M c → StateRel X M L lf a s → StateRel X M L lf S s) ∧
         (¬ X.Holds M c → StateRel X M L lf b s → StateRel X M L lf S s) := by
@@ -146,8 +146,8 @@ def FinishOut.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : Finish
 open TermTable in
 /-- The finish is ok where its cascade neither faults nor overflows, every invariant holds and no instance check is
 broken. -/
-theorem FinishOut.ok_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {st : Interning}
-    (hf : fo.Valid st.tab) :
+theorem FinishOut.ok_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {st : TermTable}
+    (hf : fo.Valid st) :
     Made st (fo.ok st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔
       ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧ (∀ p ∈ fo.invariants, X.Holds M p.2) ∧
         ∀ cs ∈ fo.checks.toList, instBroken X M cs = []) := by
@@ -266,8 +266,8 @@ def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (sel :
 open TermTable in
 /-- The selector takes the kind where it names the kind's input kind and the model is in the kind's case. -/
 theorem selectsT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {sel : Tm .int}
-    {inp : SymInput L v lf n} {t : EncodedStep L v lf inp.stepKind} {st : Interning} (hs : sel.Valid st.tab)
-    (ht : t.out.Valid st.tab) :
+    {inp : SymInput L v lf n} {t : EncodedStep L v lf inp.stepKind} {st : TermTable} (hs : sel.Valid st)
+    (ht : t.out.Valid st) :
     Made st (selectsT sel inp t st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔
       X.den M sel.id = .int inp.kind.pick ∧ t.out.Hit X M) := by
   unfold selectsT
@@ -285,8 +285,8 @@ theorem selectsT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
 
 open TermTable in
 /-- The `i`th condition `firstPicks` builds holds where `before` and the `i`th of `ps` hold and none before it does. -/
-theorem firstPicks_made : (ps : List (Tm .bool)) → (before : Tm .bool) → {st : Interning} →
-    (∀ p ∈ ps, p.Valid st.tab) → before.Valid st.tab →
+theorem firstPicks_made : (ps : List (Tm .bool)) → (before : Tm .bool) → {st : TermTable} →
+    (∀ p ∈ ps, p.Valid st) → before.Valid st →
     Made st (firstPicks ps before st) fun X fs => fs.length = ps.length ∧ (∀ f ∈ fs, f.Valid X) ∧
       ∀ M i (hi : i < fs.length) (hp : i < ps.length), (X.Holds M fs[i] ↔
         X.Holds M before ∧ X.Holds M ps[i] ∧ ∀ j (hj : j < i), ¬ X.Holds M ps[j])
@@ -415,7 +415,7 @@ def unrollSteps (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id))) 
 
 /-- The constants a step part declares and the constant after them are its placed kinds', whatever the run. -/
 theorem unrollOne_shape (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id)))
-    (i b : Nat) (p : Option (PickKind v)) (st : Interning) :
+    (i b : Nat) (p : Option (PickKind v)) (st : TermTable) :
     (unrollOne L P v senv goal S shown i b p st).1.tys =
         [.int] ++ (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).1.flatMap (·.tys) ∧
       (unrollOne L P v senv goal S shown i b p st).1.sorts =
@@ -427,7 +427,7 @@ theorem unrollOne_shape (goal : StepGoal L v lf senv.nT) (S : SymState L v) (sho
   exact ⟨trivial, trivial, trivial⟩
 
 theorem unrollOne_sorts (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id)))
-    (i b : Nat) (p : Option (PickKind v)) (st : Interning) :
+    (i b : Nat) (p : Option (PickKind v)) (st : TermTable) :
     (unrollOne L P v senv goal S shown i b p st).1.tys.mapM L.sort? =
       some (unrollOne L P v senv goal S shown i b p st).1.sorts := by
   rw [(unrollOne_shape L P v senv goal S shown i b p st).1, (unrollOne_shape L P v senv goal S shown i b p st).2.1,
@@ -435,7 +435,7 @@ theorem unrollOne_sorts (goal : StepGoal L v lf senv.nT) (S : SymState L v) (sho
   rfl
 
 theorem unrollSteps_sorts : (fs : List (Option (PickKind v))) → (S : SymState L v) →
-    (shown : List (Tm .bool × Tm (L.sort .id))) → (i b : Nat) → (st : Interning) →
+    (shown : List (Tm .bool × Tm (L.sort .id))) → (i b : Nat) → (st : TermTable) →
     (unrollSteps L P v senv S shown i b fs st).1.tys.mapM L.sort? = some (unrollSteps L P v senv S shown i b fs st).1.sorts
   | [], _, _, _, _, _ => rfl
   | p :: fs, S, shown, i, b, st => by

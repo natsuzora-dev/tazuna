@@ -227,20 +227,20 @@ theorem PairsValid.le {X Y : TermTable} {ps : List (Tm .bool × Tm (L.sort .id))
 
 /-- A builder that, run from any table after `st`'s, gives a term whose value is `w` in every model where `E`
 holds. -/
-def BuildsValWhen {s : SmtSort} (st : Interning) (x : B (Tm s)) (E : SolverModel → Prop) (w : SolverModel → Val) :
+def BuildsValWhen {s : SmtSort} (st : TermTable) (x : B (Tm s)) (E : SolverModel → Prop) (w : SolverModel → Val) :
     Prop :=
-  ∀ st', st.tab.Le st'.tab → Made st' (x st') fun X y => y.Valid X ∧ ∀ M, E M → X.den M y.id = w M
+  ∀ st', st.Le st' → Made st' (x st') fun X y => y.Valid X ∧ ∀ M, E M → X.den M y.id = w M
 
-theorem BuildsValWhen.le {s : SmtSort} {st st' : Interning} {x : B (Tm s)} {E : SolverModel → Prop}
-    {w : SolverModel → Val} (h : BuildsValWhen st x E w) (hle : st.tab.Le st'.tab) : BuildsValWhen st' x E w :=
+theorem BuildsValWhen.le {s : SmtSort} {st st' : TermTable} {x : B (Tm s)} {E : SolverModel → Prop}
+    {w : SolverModel → Val} (h : BuildsValWhen st x E w) (hle : st.Le st') : BuildsValWhen st' x E w :=
   fun st'' h' => h st'' (hle.trans h')
 
-theorem BuildsVal.when {s : SmtSort} {st : Interning} {x : B (Tm s)} {w : SolverModel → Val} (h : BuildsVal st x w)
+theorem BuildsVal.when {s : SmtSort} {st : TermTable} {x : B (Tm s)} {w : SolverModel → Val} (h : BuildsVal st x w)
     (E : SolverModel → Prop) : BuildsValWhen st x E w :=
   fun st' h' => (h st' h').mono fun _ _ _ hy => ⟨hy.1, fun M _ => hy.2 M⟩
 
 theorem BuildsValWhen.caseSnd {s : SmtSort} {d k j : Nat} {x : B (Tm (.dt d))} {E : SolverModel → Prop}
-    {w : SolverModel → Val} {st : Interning} (hx : BuildsValWhen st x E w) :
+    {w : SolverModel → Val} {st : TermTable} (hx : BuildsValWhen st x E w) :
     BuildsValWhen st (do pure (← B.caseK (s := s) d k j (← x)).2) (fun M => E M ∧ (w M).is d k = true)
       fun M => M.sel d k j (w M) := fun st' h' => by
   refine Made.bind' (hx st' h') fun y st1 h1 hy => ?_
@@ -251,8 +251,8 @@ theorem BuildsValWhen.caseSnd {s : SmtSort} {d k j : Nat} {x : B (Tm (.dt d))} {
   rw [hc.2 (by rw [hc.1, hyv, hE.2]), hyv]
 
 theorem BuildsValWhen.testK {d k : Nat} {x : B (Tm (.dt d))} {E : SolverModel → Prop} {w : SolverModel → Val}
-    {st : Interning} (hx : BuildsValWhen st x E w) :
-    ∀ st', st.tab.Le st'.tab → Made st' ((do B.testK d k (← x)) st') fun X c =>
+    {st : TermTable} (hx : BuildsValWhen st x E w) :
+    ∀ st', st.Le st' → Made st' ((do B.testK d k (← x)) st') fun X c =>
       c.Valid X ∧ ∀ M, E M → (X.Holds M c ↔ (w M).is d k = true) := fun st' h' => by
   refine Made.bind' (hx st' h') fun y st1 h1 hy => ?_
   have hm := B.testK_made (k := k) y (hy _ (Le.refl _)).1
@@ -267,9 +267,9 @@ def IdsClaim (t : Ty) (g : t.den T → List IdV) (E : SolverModel → Prop) (w :
   PairsValid X ps ∧ ∀ M, E M → ∀ v, RelV (T := T) L t v (w M) → IdsExact (T := T) X M L ps (g v)
 
 /-- Guarding pairs by `g`: where `g` holds the guarded pairs find what the pairs find, elsewhere nothing. -/
-theorem guardIds_made {g : B (Tm .bool)} {E G : SolverModel → Prop} {st : Interning}
-    (hg : ∀ st', st.tab.Le st'.tab → Made st' (g st') fun X c => c.Valid X ∧ ∀ M, E M → (X.Holds M c ↔ G M)) :
-    {ps : List (Tm .bool × Tm (L.sort .id))} → PairsValid st.tab ps →
+theorem guardIds_made {g : B (Tm .bool)} {E G : SolverModel → Prop} {st : TermTable}
+    (hg : ∀ st', st.Le st' → Made st' (g st') fun X c => c.Valid X ∧ ∀ M, E M → (X.Holds M c ↔ G M)) :
+    {ps : List (Tm .bool × Tm (L.sort .id))} → PairsValid st ps →
     Made st (guardIds g ps st) fun X qs => PairsValid X qs ∧ ∀ M, E M →
       (¬ G M → IdsExact (T := T) X M L qs []) ∧ ∀ l, G M → IdsExact (T := T) X M L ps l → IdsExact (T := T) X M L qs l
   | [], _ => by
@@ -305,10 +305,10 @@ abbrev SlotIds {α : Type} {ss : List SmtSort} (E : α → List Val → Prop) (f
     (X.Holds M sl.1 → ∀ a, E a (sl.2.dens X M) → IdsExact (T := T) X M L qs (f a))
 
 theorem guardSlot_made {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {f : α → List IdV} {sl : Slot ss}
-    {st : Interning} (hsl : sl.1.Valid st.tab) {ps : List (Tm .bool × Tm (L.sort .id))} (hps : PairsValid st.tab ps)
-    (he : ∀ X, st.tab.Le X → ∀ M a, E a (sl.2.dens X M) → IdsExact (T := T) X M L ps (f a)) :
+    {st : TermTable} (hsl : sl.1.Valid st) {ps : List (Tm .bool × Tm (L.sort .id))} (hps : PairsValid st ps)
+    (he : ∀ X, st.Le X → ∀ M a, E a (sl.2.dens X M) → IdsExact (T := T) X M L ps (f a)) :
     Made st (guardIds (pure sl.1) ps st) (SlotIds (T := T) E f sl) := by
-  have hm := guardIds_made (T := T) (E := fun _ => True) (G := fun M => st.tab.Holds M sl.1)
+  have hm := guardIds_made (T := T) (E := fun _ => True) (G := fun M => st.Holds M sl.1)
     (fun st' h' => Made.pure' fun X hX => ⟨hsl.le (h'.trans hX), fun M _ => Holds.le (h'.trans hX) hsl.1⟩) hps
   refine hm.mono fun X qs hX hq => ⟨hq.1, fun M => ⟨fun hn => (hq.2 M trivial).1 fun h =>
     hn ((Holds.le (hm.le.trans hX) hsl.1).2 h), fun hc a ha => (hq.2 M trivial).2 _
@@ -341,9 +341,9 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {X : TermTable} {M : SolverMod
 
 /-- The guarded pairs of every slot of a collection value. -/
 theorem slotsIds_made {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {f : α → List IdV}
-    {h : Slot ss → B (List (Tm .bool × Tm (L.sort .id)))} {d dt n : Nat} {y : Tm (.dt d)} {st : Interning}
-    (hy : y.Valid st.tab)
-    (hh : ∀ sl st', st.tab.Le st'.tab → sl.1.Valid st'.tab → sl.2.Valid st'.tab →
+    {h : Slot ss → B (List (Tm .bool × Tm (L.sort .id)))} {d dt n : Nat} {y : Tm (.dt d)} {st : TermTable}
+    (hy : y.Valid st)
+    (hh : ∀ sl st', st.Le st' → sl.1.Valid st' → sl.2.Valid st' →
       Made st' (h sl st') (SlotIds (T := T) E f sl)) :
     Made st ((do (← slotsOf d dt n ss y).flatMapM h) st) fun X qs => PairsValid X qs ∧ ∀ M sv ys,
       X.den M y.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → Holds2 E ys sv →
@@ -361,8 +361,8 @@ theorem slotsIds_made {α : Type} {ss : List SmtSort} {E : α → List Val → P
 theorem idsFields_exact (d k : Nat) : (ts : List Ty) → {x : B (Tm (.dt d))} → (j : Nat) →
     {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → B (List (Tm .bool × Tm (L.sort .id)))} →
     {g : (t : Ty) → t ∈ ts → t.den T → List IdV} → {E : SolverModel → Prop} → {w : SolverModel → Val} →
-    {st : Interning} →
-    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) E' w' st', st.tab.Le st'.tab → BuildsValWhen st' y E' w' →
+    {st : TermTable} →
+    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) E' w' st', st.Le st' → BuildsValWhen st' y E' w' →
       Made st' (f t ht y st') (IdsClaim (T := T) (L := L) t (g t ht) E' w')) → BuildsValWhen st x E w →
     Made st (idsFieldsMem L d k ts x j f st) fun X ps => PairsValid X ps ∧ ∀ M, E M → ∀ vs, w M = .ctor d k vs →
       ∀ v : Ty.dens T ts, RelVs (T := T) L ts v (vs.drop j) → IdsExact (T := T) X M L ps (idsVsMem ts v g)
@@ -388,8 +388,8 @@ theorem idsFields_exact (d k : Nat) : (ts : List Ty) → {x : B (Tm (.dt d))} �
 theorem idsAlts_exact (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {x : B (Tm (.dt d))} →
     {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → B (List (Tm .bool × Tm (L.sort .id)))} →
     {g : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → t.den T → List IdV} → {E : SolverModel → Prop} →
-    {w : SolverModel → Val} → {st : Interning} →
-    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) E' w' st', st.tab.Le st'.tab →
+    {w : SolverModel → Val} → {st : TermTable} →
+    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) E' w' st', st.Le st' →
       BuildsValWhen st' y E' w' → Made st' (f a ha t ht y st') (IdsClaim (T := T) (L := L) t (g a ha t ht) E' w')) →
     BuildsValWhen st x E w →
     Made st (idsAltsMem L d k vs x f st) fun X ps => PairsValid X ps ∧ ∀ M, E M →
@@ -422,23 +422,23 @@ theorem idsAlts_exact (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {x : B 
           (((hrs X hX).2 M hE).2 v hv)
 
 theorem idsClaim_nil {t : Ty} {g : t.den T → List IdV} {E : SolverModel → Prop} {w : SolverModel → Val}
-    {st : Interning} (h : ∀ M, E M → ∀ v, RelV (T := T) L t v (w M) → g v = []) :
+    {st : TermTable} (h : ∀ M, E M → ∀ v, RelV (T := T) L t v (w M) → g v = []) :
     Made st ((pure [] : B (List (Tm .bool × Tm (L.sort .id)))) st) (IdsClaim (T := T) (L := L) t g E w) :=
   Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun M hE v hv => by rw [h M hE v hv]; exact .nil⟩
 
 /-- The guarded ids of one slot of a single-item collection, given the ids builder of its item type. -/
-theorem idsSlot1_made {t : Ty} (sl : Slot [L.sort t]) {st : Interning} (v1 : sl.1.Valid st.tab)
-    (v2 : sl.2.Valid st.tab) (hrec : ∀ {y : B (Tm (L.sort t))} {E w} {st' : Interning}, BuildsValWhen st' y E w →
+theorem idsSlot1_made {t : Ty} (sl : Slot [L.sort t]) {st : TermTable} (v1 : sl.1.Valid st)
+    (v2 : sl.2.Valid st) (hrec : ∀ {y : B (Tm (L.sort t))} {E w} {st' : TermTable}, BuildsValWhen st' y E w →
       Made st' (idsT L T t y st') (IdsClaim (T := T) (L := L) t (idsV t) E w)) :
     Made st ((do guardIds (pure sl.1) (← idsT L T t (pure sl.2.1))) st) (SlotIds (T := T) (EBag (T := T) L t) (idsV t) sl) :=
   Made.bind' (hrec ((buildsVal_pure v2.1).when fun _ => True)) fun ps st2 h2 hps =>
     guardSlot_made (v1.le h2) (hps _ (Le.refl _)).1 fun X hX M a ⟨z, hz, hr⟩ => (hps X hX).2 M trivial a (by
       simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
-      show RelV (T := T) L t a (st.tab.den M sl.2.1.id)
+      show RelV (T := T) L t a (st.den M sl.2.1.id)
       rw [← den_le (h2.trans hX) M v2.1.1, hz]; exact hr)
 
 theorem ids_exact : (t : Ty) → {x : B (Tm (L.sort t))} → {E : SolverModel → Prop} → {w : SolverModel → Val} →
-    {st : Interning} → BuildsValWhen st x E w → Made st (idsT L T t x st) (IdsClaim (T := T) (L := L) t (idsV t) E w)
+    {st : TermTable} → BuildsValWhen st x E w → Made st (idsT L T t x st) (IdsClaim (T := T) (L := L) t (idsV t) E w)
   | .id, x, E, w, st, hx => by
     rw [idsT]
     refine Made.bind' tt_made fun c st1 h1 hc => Made.bind' (hx st1 h1) fun y st2 h2 hy => Made.pure' fun X hX => ?_
@@ -508,8 +508,8 @@ theorem ids_exact : (t : Ty) → {x : B (Tm (L.sort t))} → {E : SolverModel �
     rcases hco : L.coll? (.table k u) [k, u] with _ | ⟨d, m, dt⟩
     · refine idsClaim_nil fun _ _ _ hv => ?_
       obtain ⟨_, _, _, _, hco', -⟩ := (RelWith_table L).1 hv; simp_all
-    · have hslot : ∀ (sl : Slot [L.sort k, L.sort u]) st', st.tab.Le st'.tab → sl.1.Valid st'.tab →
-          sl.2.Valid st'.tab →
+    · have hslot : ∀ (sl : Slot [L.sort k, L.sort u]) st', st.Le st' → sl.1.Valid st' →
+          sl.2.Valid st' →
           Made st' ((do guardIds (pure sl.1) ((← idsT L T k (pure sl.2.1)) ++ (← idsT L T u (pure sl.2.2.1)))) st')
             (SlotIds (T := T) (ETab (T := T) L k u) (fun e => idsV k e.1 ++ idsV u e.2) sl) :=
         fun sl st' _ v1 v2 => Made.bind' (ids_exact k ((buildsVal_pure v2.1).when fun _ => True)) fun ps st2 h2 hps =>
@@ -518,10 +518,10 @@ theorem ids_exact : (t : Ty) → {x : B (Tm (L.sort t))} → {E : SolverModel �
             fun X hX M a ⟨zk, zv, hz, hrk, hrv⟩ => by
               simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
               exact ((hps X (h3.trans hX)).2 M trivial a.1 (by
-                show RelV (T := T) L k a.1 (st'.tab.den M sl.2.1.id)
+                show RelV (T := T) L k a.1 (st'.den M sl.2.1.id)
                 rw [← den_le (h2.trans (h3.trans hX)) M v2.1.1, hz.1]; exact hrk)).append
                 ((hqs X hX).2 M trivial a.2 (by
-                  show RelV (T := T) L u a.2 (st2.tab.den M sl.2.2.1.id)
+                  show RelV (T := T) L u a.2 (st2.den M sl.2.2.1.id)
                   rw [← den_le (h3.trans hX) M (v2.2.1.le h2).1, hz.2]; exact hrv))
       refine Made.bind' (hx st (Le.refl _)) fun y st1 h1 hy => ?_
       have hm := slotsIds_made (n := m) (dt := dt) (d := L.dtOf (.table k u)) (hy _ (Le.refl _)).1 fun sl st' h' =>
@@ -536,8 +536,8 @@ termination_by t => t.size T
 
 
 /-- One pair of `knownT`: its flag fails, its id is a named one, or a shown pair holds that id. -/
-theorem knownPair_made {shown : List (Tm .bool × Tm (L.sort .id))} {p : Tm .bool × Tm (L.sort .id)} {st : Interning}
-    (hs : PairsValid st.tab shown) (hp : p.1.Valid st.tab ∧ p.2.Valid st.tab) :
+theorem knownPair_made {shown : List (Tm .bool × Tm (L.sort .id))} {p : Tm .bool × Tm (L.sort .id)} {st : TermTable}
+    (hs : PairsValid st shown) (hp : p.1.Valid st ∧ p.2.Valid st) :
     Made st ((do
       let seen ← B.anyT (← shown.mapM fun q => do B.andT q.1 (← B.eq q.2 p.2))
       B.or (← B.not p.1) (← B.or (← B.not (← B.is (L.dtOf .id) 0 p.2)) seen) : B (Tm .bool)) st) fun X r => r.Valid X ∧ ∀ M,
@@ -554,7 +554,7 @@ theorem knownPair_made {shown : List (Tm .bool × Tm (L.sort .id))} {p : Tm .boo
     refine ⟨fun h => Val.eq_of_beq _ _ (by simp only [Val.toBool] at h; exact h), fun h => ?_⟩
     show Val.beq _ _ = true
     rw [h]; exact Val.beq_refl _
-  have hav : ∀ a ∈ as, a.Valid st1.tab := fun a ha => by
+  have hav : ∀ a ∈ as, a.Valid st1 := fun a ha => by
     obtain ⟨_, _, h⟩ := forall2_mem_right (has _ (Le.refl _)) a ha; exact h.1
   refine Made.bind' (B.anyT_made hav) fun sn st2 h2 hsn => ?_
   refine Made.bind' (B.not_made (hp.1.le (h1.trans h2))) fun n1 st3 h3 hn1 => ?_
@@ -580,8 +580,8 @@ theorem knownPair_made {shown : List (Tm .bool × Tm (L.sort .id))} {p : Tm .boo
     (hsn X (h3.trans (h4.trans (h5.trans (h6.trans l6))))).2 M, ← hany]
   simp [TermTable.Holds, Val.toBool]
 
-theorem knownT_iff {shown : List (Tm .bool × Tm (L.sort .id))} {t : Ty} {x : Tm (L.sort t)} {st : Interning}
-    (hs : PairsValid st.tab shown) (hx : x.Valid st.tab) :
+theorem knownT_iff {shown : List (Tm .bool × Tm (L.sort .id))} {t : Ty} {x : Tm (L.sort t)} {st : TermTable}
+    (hs : PairsValid st shown) (hx : x.Valid st) :
     Made st (knownT L T shown t x st) fun X r => r.Valid X ∧ ∀ M seen (v : t.den T),
       IdsExact (T := T) X M L shown seen → RelV (T := T) L t v (X.den M x.id) →
       (X.Holds M r ↔ ∀ i ∈ idsV t v, i.Known seen) := by
@@ -591,7 +591,7 @@ theorem knownT_iff {shown : List (Tm .bool × Tm (L.sort .id))} {t : Ty} {x : Tm
       (by simp [TermTable.Holds, hr.2 M, Val.toBool]) fun i hi => ?_⟩
     have hm := ids_exact (L := L) (T := T) (st := st) t ((buildsVal_pure hx).when fun _ => True)
     obtain ⟨p, -, -, hr⟩ := ((hm.here).2 M trivial v (by
-      show RelV _ _ _ (st.tab.den M x.id); rwa [← den_le ((Made.le (tt_made (st := st))).trans hX) M hx.1])).2 i hi
+      show RelV _ _ _ (st.den M x.id); rwa [← den_le ((Made.le (tt_made (st := st))).trans hX) M hx.1])).2 i hi
     obtain ⟨d', n', hf, -⟩ := (RelWith_id L).1 hr
     exact absurd (hd.symm.trans hf) (by simp)
   refine Made.bind' (ids_exact t ((buildsVal_pure hx).when fun _ => True)) fun ps st1 h1 hps => ?_
@@ -605,7 +605,7 @@ theorem knownT_iff {shown : List (Tm .bool × Tm (L.sort .id))} {t : Ty} {x : Tm
   refine ha.mono fun X r hX hr => ⟨hr.1, fun M seen v hsn hv => ?_⟩
   have l2 := ha.le.trans hX
   have hx' := (hps X (h2.trans l2)).2 M trivial v (by
-    show RelV _ _ _ (st.tab.den M x.id); rwa [← den_le (h1.trans (h2.trans l2)) M hx.1])
+    show RelV _ _ _ (st.den M x.id); rwa [← den_le (h1.trans (h2.trans l2)) M hx.1])
   rw [(hr.2 M)]
   have hall : (∀ a ∈ rs, X.Holds M a) ↔ ∀ p ∈ ps, ¬ X.Holds M p.1 ∨ (X.den M p.2.id).is (L.dtOf .id) 0 = false ∨
       ∃ q ∈ shown, X.Holds M q.1 ∧ X.den M q.2.id = X.den M p.2.id := by

@@ -118,7 +118,7 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 theorem unrollSteps_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q : Ty → Prop} (h0 : Q .int)
     (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
     (fs : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Tm .bool × Tm (L.sort .id))) →
-    (i b : Nat) → (st : Interning) → ∀ t ∈ (unrollSteps L P v senv S shown i b fs st).1.tys, Q t
+    (i b : Nat) → (st : TermTable) → ∀ t ∈ (unrollSteps L P v senv S shown i b fs st).1.tys, Q t
   | [], _, _, _, _, _ => fun _ h => by cases h
   | f :: fs, S, shown, i, b, st => by
     intro t ht

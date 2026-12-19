@@ -129,7 +129,7 @@ def StepOut.Hit (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L v l
   | .response o => X.Holds M o.hit
   | _ => True
 
-theorem StepOut.case_made {k : StepKind} {o : StepOut L v lf k} {st : Interning} (ho : o.Valid st.tab) :
+theorem StepOut.case_made {k : StepKind} {o : StepOut L v lf k} {st : TermTable} (ho : o.Valid st) :
     Made st (o.case st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ o.Hit X M) := by
   have htt : Made st (tt st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ True) :=
     tt_made.mono fun X _ _ h => ⟨h.1, fun M => iff_of_true (holds_of_true h.2 M) trivial⟩
@@ -158,7 +158,7 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
 open TermTable
 
 theorem encodeStep_service (senv : ServiceEnv L P v lf) (S : SymState L v) (inp : SymInput L v lf senv.nT)
-    (st : Interning) : (encodeStep L P v senv S inp st).1.service = senv.code.service := by
+    (st : TermTable) : (encodeStep L P v senv S inp st).1.service = senv.code.service := by
   cases inp <;> simp only [encodeStep, B.run_bind, B.run_pure]
 
 /-- What a step's terms mean (`encodeStep_made`): its codes' condition is exact for the input kind's handlers fitting
@@ -187,7 +187,7 @@ def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput L
 fitting; where both hold and the case holds, its condition is exact for the step fitting and, where it holds, the
 terms read off are the step's (`StepOut.Rel`) and a step that begins a cascade begins it with a coded queue. -/
 theorem encodeStep_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {S : SymState L v}
-    (inp : SymInput L v lf senv.nT) {st : Interning} (hs0 : senv.tab.Le st.tab) (hS : S.Valid st.tab) :
+    (inp : SymInput L v lf senv.nT) {st : TermTable} (hs0 : senv.tab.Le st) (hS : S.Valid st) :
     Made st (encodeStep L P v senv S inp st) fun X t =>
       t.out.Valid X ∧ t.cond.Valid X ∧ t.codes.Valid X ∧ t.sites.Valid X ∧ StepMeans P X S inp t ∧
         ∀ M, (t.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.pending.id) = true) := by

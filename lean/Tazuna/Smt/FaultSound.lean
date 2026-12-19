@@ -488,8 +488,8 @@ theorem stepAsk_goal [Runnable v] (chk : Checked P v)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hside : a.kind.tab.Holds M a.kind.side) (hheld : a.kind.tab.Holds M a.kind.held)
-    (hcond : a.kind.tab.Holds M a.t.cond) {r : Tm .bool × Interning} {hle : a.kind.tab.Le r.2.tab}
-    {hv : r.1.Valid r.2.tab} (hun : ∃ c ∈ (a.ask r hle hv).tree.asserts, ¬ Holds M c) : ¬ r.2.tab.Holds M r.1 :=
+    (hcond : a.kind.tab.Holds M a.t.cond) {r : Tm .bool × TermTable} {hle : a.kind.tab.Le r.2}
+    {hv : r.1.Valid r.2} (hun : ∃ c ∈ (a.ask r hle hv).tree.asserts, ¬ Holds M c) : ¬ r.2.Holds M r.1 :=
   fun h => stepAsk_goalOf chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheld hcond (a.ask_trees r hle hv) hun
     ((TermTable.holds_tree hv M).2 h)
 

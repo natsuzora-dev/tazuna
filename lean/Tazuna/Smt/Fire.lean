@@ -92,7 +92,7 @@ theorem timer_view (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
 
 /-- A machine's timer handler's condition: exact for its timers' fitting (true without timers). -/
 theorem TimerDef.fits_made {m : MachineV T d e} {X0 : TermTable} {td : TimerDef L m} (htd : td.Ok X0)
-    {st : Interning} (hX : X0.Le st.tab) :
+    {st : TermTable} (hX : X0.Le st) :
     Made st (td.fits st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ m.timerFits L.count) := by
   cases td with
   | due h =>
@@ -110,10 +110,10 @@ theorem TimerDef.fits_made {m : MachineV T d e} {X0 : TermTable} {td : TimerDef 
 /-- A machine's timer handler applied to an instance's context: where the timers fit, its condition is exact for
 their fitting at the context, and where it holds, its result is the instance's timer. -/
 theorem TimerDef.callOpen_made {m : MachineV T d e} {X0 : TermTable} {td : TimerDef L m} (htd : td.Ok X0)
-    {st : Interning} (hX : X0.Le st.tab) {cx : Code L (Ty.timerContext d m.key m.state)}
-    (hcx : Code.Valid st.tab _ cx) :
+    {st : TermTable} (hX : X0.Le st) {cx : Code L (Ty.timerContext d m.key m.state)}
+    (hcx : Code.Valid st _ cx) :
     Made st (td.callOpen (cx, ()) st) fun X oc => Code.Valid X _ oc.1 ∧ oc.2.Valid X ∧ ∀ M, m.timerFits L.count →
-      ∀ x, Smt.Rel (T := T) M L st.tab _ (Ty.up _ m.tctx_isStructureFree x) cx →
+      ∀ x, Smt.Rel (T := T) M L st _ (Ty.up _ m.tctx_isStructureFree x) cx →
       (X.Holds M oc.2 ↔ m.timerAppFits L.count x) ∧
       (X.Holds M oc.2 → Smt.Rel (T := T) M L X _ (Ty.up _ m.timer_isStructureFree (m.timerFn (x, ()))) oc.1) := by
   cases td with
@@ -150,7 +150,7 @@ theorem TimerDef.callOpen_made {m : MachineV T d e} {X0 : TermTable} {td : Timer
 /-- A timer read built on a timer option: what it reads of every timer related to the option. -/
 theorem timerRead_made (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
-    {tm : Tm (.dt dopt)} {st : Interning} (htm : tm.Valid st.tab) :
+    {tm : Tm (.dt dopt)} {st : TermTable} (htm : tm.Valid st) :
     Made st (timerRead (s := L.sort m.state) dopt dtm tm st) fun X r =>
       r.isSet.Valid X ∧ r.due.Valid X ∧ r.target.Valid X ∧
       ∀ M a, RelV (T := T) L _ (Ty.up _ m.timer_isStructureFree a) (X.den M tm.id) → TimerRel X M L m a r := by
@@ -170,8 +170,8 @@ theorem timerRead_made (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
   obtain ⟨hdl, htg'⟩ := hsel dl tg' h
   exact ⟨by rw [(hdu X (by le_chain)).2 M, ht]; exact hdl, by rw [(htg X hX).2 M, ht]; exact htg'⟩
 
-theorem dueT_made {s : SmtSort} {r : TimerRead s} {now : Tm .int} {st : Interning} (hi : r.isSet.Valid st.tab)
-    (hd : r.due.Valid st.tab) (hn : now.Valid st.tab) :
+theorem dueT_made {s : SmtSort} {r : TimerRead s} {now : Tm .int} {st : TermTable} (hi : r.isSet.Valid st)
+    (hd : r.due.Valid st) (hn : now.Valid st) :
     Made st (dueT r now st) fun X u => u.Valid X ∧ ∀ M, X.den M u.id =
       .bool ((X.den M r.isSet.id).toBool && decide ((X.den M r.due.id).toInt ≤ (X.den M now.id).toInt)) := by
   simp only [dueT]
@@ -343,8 +343,8 @@ theorem etab_inst (m : MachineV T d e) {X : TermTable} {sl : InstanceSlot L m} {
 for its instance's timer fitting and, where it holds, the read is that instance's timer. -/
 theorem timerSlot_made (m : MachineV T d e) {X0 : TermTable} {td : TimerDef L m} (htd : td.Ok X0)
     (F : Found L (Ty.timerContext d m.key m.state)) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
-    (h2 : L.find? (Ty.timer m.state) = some (dtm, n2)) {data : Tm (L.sort d)} {st : Interning}
-    (h0 : X0.Le st.tab) (hdv : data.Valid st.tab) (sl : InstanceSlot L m) (hsl : SlotsValid st.tab [sl.slot]) :
+    (h2 : L.find? (Ty.timer m.state) = some (dtm, n2)) {data : Tm (L.sort d)} {st : TermTable}
+    (h0 : X0.Le st) (hdv : data.Valid st) (sl : InstanceSlot L m) (hsl : SlotsValid st [sl.slot]) :
     Made st (timerSlot L m F O dtm td data sl st) fun X o => o.1.1 = sl ∧ o.1.2.Valid X ∧ o.2.Valid X ∧
       ∀ M, m.timerFits L.count → ∀ dat, RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) →
         (X.den M sl.flag.id = .bool false → X.Holds M o.2) ∧
@@ -354,9 +354,9 @@ theorem timerSlot_made (m : MachineV T d e) {X0 : TermTable} {td : TimerDef L m}
             o.1.2) := by
   have hv := (slotsValid_cons.1 hsl).1
   obtain ⟨f, key, ent⟩ := sl
-  have hf : f.Valid st.tab := hv.1
-  have hk : key.Valid st.tab := hv.2.1
-  have he : ent.Valid st.tab := hv.2.2.1
+  have hf : f.Valid st := hv.1
+  have hk : key.Valid st := hv.2.1
+  have he : ent.Valid st := hv.2.2.1
   simp only [timerSlot]
   refine Made.bind' (timerContextT_made m F (st := st) (key := key) (state := ent) (data := data) (by
     intro y hy
@@ -372,11 +372,11 @@ theorem timerSlot_made (m : MachineV T d e) {X0 : TermTable} {td : TimerDef L m}
   have hi := B.ite_made (hf.le (h1.trans (h2'.trans (h3.trans h4)))) (hac2.2.1.le (h3.trans h4)) (ht _ (Le.refl _)).1
   refine Made.bind' hi fun g st5 h5 hg' => Made.pure' fun X hX => ?_
   have hg := hg' X hX
-  have l4X : st4.tab.Le X := h5.trans hX
-  have l3X : st3.tab.Le X := h4.trans l4X
-  have l2X : st2.tab.Le X := h3.trans l3X
-  have l1X : st1.tab.Le X := h2'.trans l2X
-  have l0X : st.tab.Le X := h1.trans l1X
+  have l4X : st4.Le X := h5.trans hX
+  have l3X : st3.Le X := h4.trans l4X
+  have l2X : st2.Le X := h3.trans l3X
+  have l1X : st1.Le X := h2'.trans l2X
+  have l0X : st.Le X := h1.trans l1X
   have hrX := hr X l3X
   refine ⟨rfl, ⟨hrX.1, hrX.2.1, hrX.2.2.1⟩, hg.1, fun M hfit dat hdat => ?_⟩
   have hgM : X.Holds M g ↔ (X.Holds M f → X.Holds M c) := by
@@ -385,10 +385,10 @@ theorem timerSlot_made (m : MachineV T d e) {X0 : TermTable} {td : TimerDef L m}
     simp [this]
   refine ⟨fun hff => hgM.2 fun h => by simp [TermTable.Holds, hff, Val.toBool] at h, fun y hft hy => ?_⟩
   have hfH : X.Holds M f := by simp [TermTable.Holds, hft, Val.toBool]
-  have hcH : X.Holds M g ↔ st2.tab.Holds M c := by
+  have hcH : X.Holds M g ↔ st2.Holds M c := by
     rw [hgM, Holds.le l2X hac2.2.1.1]; simp [hfH]
   obtain ⟨hki, hsi⟩ := etab_inst m hy
-  have hdat1 : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (st1.tab.den M data.id) := by
+  have hdat1 : RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (st1.den M data.id) := by
     rw [← den_le l1X M (hdv.le h1).1]; exact hdat
   have hctx := hcx1.2 M dat _ _ hdat1 (by rw [← den_le l1X M (hk.le h1).1]; exact hki)
     (by rw [← den_le l1X M (he.le h1).1]; exact hsi)
@@ -400,8 +400,8 @@ theorem timerSlot_made (m : MachineV T d e) {X0 : TermTable} {td : TimerDef L m}
 /-- The timers of a machine's table: the reads follow the table's slots; where the timers fit, the condition is exact
 for every instance's timer fitting and, where it holds, each occupied slot's read is its instance's timer. -/
 theorem encodeTimers_made (m : MachineV T d e) {X0 : TermTable} (me : MachineEnv L m) {td : TimerDef L m}
-    (htd : td.Ok X0) {tbl : Tm (L.sort m.table)} {data : Tm (L.sort d)} {st : Interning} (h0 : X0.Le st.tab)
-    (htv : tbl.Valid st.tab) (hdv : data.Valid st.tab) :
+    (htd : td.Ok X0) {tbl : Tm (L.sort m.table)} {data : Tm (L.sort d)} {st : TermTable} (h0 : X0.Le st)
+    (htv : tbl.Valid st) (hdv : data.Valid st) :
     Made st (encodeTimers L m me td tbl data st) fun X r =>
       SlotsValid X (r.1.map (·.1.slot)) ∧ (∀ p ∈ r.1, p.2.Valid X) ∧ r.2.Valid X ∧
       ∀ M (tblv : m.table.den0 T), RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tblv) (X.den M tbl.id) →
@@ -476,8 +476,8 @@ def KeyCodeRel (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d 
 /-- Whether an instance's timer fires: a key is asked and the instance has it, and the timer is due. -/
 theorem firesT_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : TermTable} {eq : EqT (L.sort m.key)}
     (heq : ∀ M, EqOk T M L X0 m.key eq) {kt? : Option (Tm (L.sort m.key))} {key : Tm (L.sort m.key)}
-    {r : TimerRead (L.sort m.state)} {now : Tm .int} {st : Interning} (h0 : X0.Le st.tab)
-    (hkt : ∀ kt ∈ kt?, kt.Valid st.tab) (hk : key.Valid st.tab) (hr : r.Valid st.tab) (hn : now.Valid st.tab) :
+    {r : TimerRead (L.sort m.state)} {now : Tm .int} {st : TermTable} (h0 : X0.Le st)
+    (hkt : ∀ kt ∈ kt?, kt.Valid st) (hk : key.Valid st) (hr : r.Valid st) (hn : now.Valid st) :
     Made st (firesT L m eq kt? key r now st) fun X f => f.Valid X ∧ ∀ M (dat : d.den0 T) (tnow : Int) k?
       (i : Step.Instance m), KeyCodeRel X M L m kt? k? →
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree i.key) (X.den M key.id) → X.den M now.id = .int tnow →
@@ -489,7 +489,7 @@ theorem firesT_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : 
     match k?, hkc with
     | none, _ => rw [hf.2 M]; rfl
   | some kt =>
-    have hktv : kt.Valid st.tab := hkt kt rfl
+    have hktv : kt.Valid st := hkt kt rfl
     simp only [firesT]
     refine Made.bind' (Made.forall_models fun M => heq M st key kt h0 hk hktv) fun q st1 h1 hq => ?_
     refine Made.bind' (dueT_made (hr.1.le h1) (hr.2.1.le h1) (hn.le h1)) fun u st2 h2 hu => ?_
@@ -497,8 +497,8 @@ theorem firesT_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : 
     refine ha.mono fun X f hX hf => ⟨hf.1, fun M dat tnow k? i hkc hki hnow htr => ?_⟩
     match k?, hkc with
     | some k, hkc =>
-    have l2X : st2.tab.Le X := ha.le.trans hX
-    have l1X : st1.tab.Le X := h2.trans l2X
+    have l2X : st2.Le X := ha.le.trans hX
+    have l1X : st1.Le X := h2.trans l2X
     have hkc' : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M kt.id) := hkc
     have hqv := (hq X l1X M).2 _ _ hki hkc'
     have hd : Ty.deq T m.key (Ty.up _ m.key_isStructureFree i.key) (Ty.up _ m.key_isStructureFree k) =
@@ -532,14 +532,14 @@ theorem fireAt_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : 
     (heq : ∀ M, EqOk T M L X0 m.key eq) (F : Found L (Ty.machineContext d m.key m.state))
     {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
     (hfx : fx.Ok X0 m.entry.toClosure) {kt? : Option (Tm (L.sort m.key))} {data : Tm (L.sort d)} {now : Tm .int}
-    {nilT : Tm (L.sort (.list (.dsl .request [e])))} {st : Interning} (h0 : X0.Le st.tab)
-    (hkt : ∀ kt ∈ kt?, kt.Valid st.tab) (hdv : data.Valid st.tab) (hnv : now.Valid st.tab) (hnil : nilT.Valid st.tab)
-    (p : InstanceSlot L m × TimerRead (L.sort m.state)) (hsl : SlotsValid st.tab [p.1.slot]) (hr : p.2.Valid st.tab) :
+    {nilT : Tm (L.sort (.list (.dsl .request [e])))} {st : TermTable} (h0 : X0.Le st)
+    (hkt : ∀ kt ∈ kt?, kt.Valid st) (hdv : data.Valid st) (hnv : now.Valid st) (hnil : nilT.Valid st)
+    (p : InstanceSlot L m × TimerRead (L.sort m.state)) (hsl : SlotsValid st [p.1.slot]) (hr : p.2.Valid st) :
     Made st (fireAt L m eq F fx kt? data now nilT p st) (FireAtOk L m kt? data now nilT p) := by
   have hv := (slotsValid_cons.1 hsl).1
   obtain ⟨⟨fl, key, ent⟩, r⟩ := p
-  have hk : key.Valid st.tab := hv.2.1
-  have he : ent.Valid st.tab := hv.2.2.1
+  have hk : key.Valid st := hv.2.1
+  have he : ent.Valid st := hv.2.2.1
   simp only [fireAt]
   refine Made.bind' (firesT_made m ho heq h0 hkt hk hr hnv) fun fi st1 h1 hfi => ?_
   have hfi1 := (hfi _ (Le.refl _)).1
@@ -550,21 +550,21 @@ theorem fireAt_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : 
   obtain ⟨x, cx'⟩ := xc
   have hx3 := hxc _ (Le.refl _)
   have hxv := hx3.1.sorted (Code.sorted?_eq (h := rfl))
-  have l13 : st1.tab.Le st3.tab := h2.trans h3
-  have l03 : st.tab.Le st3.tab := h1.trans l13
+  have l13 : st1.Le st3 := h2.trans h3
+  have l03 : st.Le st3 := h1.trans l13
   refine Made.bind' (B.ite_made (hfi1.le l13) (hr.2.2.le l03) (he.le l03)) fun q st4 h4 hq => ?_
   refine Made.bind' (B.ite_made (hfi1.le (l13.trans h4)) (hxv.le h4) (hnil.le (l03.trans h4))) fun xq st5 h5 hxq => ?_
   refine Made.bind' tt_made fun t st6 h6 ht => ?_
   refine Made.bind' (B.ite_made (hfi1.le (l13.trans (h4.trans (h5.trans h6)))) (hx3.2.1.le (h4.trans (h5.trans h6)))
     (ht _ (Le.refl _)).1) fun cq st7 h7 hcq => Made.pure' fun X hX => ?_
-  have l7X : st7.tab.Le X := hX
-  have l6X : st6.tab.Le X := h7.trans l7X
-  have l5X : st5.tab.Le X := h6.trans l6X
-  have l4X : st4.tab.Le X := h5.trans l5X
-  have l3X : st3.tab.Le X := h4.trans l4X
-  have l2X : st2.tab.Le X := h3.trans l3X
-  have l1X : st1.tab.Le X := h2.trans l2X
-  have l0X : st.tab.Le X := h1.trans l1X
+  have l7X : st7.Le X := hX
+  have l6X : st6.Le X := h7.trans l7X
+  have l5X : st5.Le X := h6.trans l6X
+  have l4X : st4.Le X := h5.trans l5X
+  have l3X : st3.Le X := h4.trans l4X
+  have l2X : st2.Le X := h3.trans l3X
+  have l1X : st1.Le X := h2.trans l2X
+  have l0X : st.Le X := h1.trans l1X
   have hqX := hq X l4X
   have hxqX := hxq X l5X
   have hcqX := hcq X l7X
@@ -598,7 +598,7 @@ theorem fireAt_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : 
         (by rw [← tr (hr.2.2.le (h1.trans h2)) l2X]; exact htg)
         (by rw [← tr (hnv.le (h1.trans h2)) l2X]; exact hnow)
       obtain ⟨e1, e2⟩ := hx3.2.2 M hfit _ hctx
-      have hcH : X.Holds M cq ↔ st3.tab.Holds M cx' := by
+      have hcH : X.Holds M cq ↔ st3.Holds M cx' := by
         rw [← Holds.le l3X hx3.2.1.1]; simp only [TermTable.Holds, hc0]
       refine ⟨?_, fun hc => ⟨?_, ?_⟩⟩
       · rw [hcH, e1]
@@ -637,9 +637,9 @@ instance's. -/
 theorem encodeFire_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X0 : TermTable} {me : MachineEnv L m}
     (hme : me.Ok X0) {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
     (hfx : fx.Ok X0 m.entry.toClosure) {St : List (InstanceSlot L m × TimerRead (L.sort m.state))}
-    {kt? : Option (Tm (L.sort m.key))} {data : Tm (L.sort d)} {now : Tm .int} {st : Interning} (h0 : X0.Le st.tab)
-    (hS : SlotsValid st.tab (St.map (·.1.slot))) (hSr : ∀ p ∈ St, p.2.Valid st.tab)
-    (hkt : ∀ kt ∈ kt?, kt.Valid st.tab) (hdv : data.Valid st.tab) (hnv : now.Valid st.tab) :
+    {kt? : Option (Tm (L.sort m.key))} {data : Tm (L.sort d)} {now : Tm .int} {st : TermTable} (h0 : X0.Le st)
+    (hS : SlotsValid st (St.map (·.1.slot))) (hSr : ∀ p ∈ St, p.2.Valid st)
+    (hkt : ∀ kt ∈ kt?, kt.Valid st) (hdv : data.Valid st) (hnv : now.Valid st) :
     Made st (encodeFire L m me fx St kt? data now st) fun X r =>
       r.1.table.Valid X ∧ r.1.hit.Valid X ∧ SlotsValid X (r.1.starts.map StartSlot.slot) ∧ r.2.Valid X ∧
       ∀ M, (m.entry.toClosure.fits L.count).1 → ∀ (dat : d.den0 T) (tnow : Int) k? (tbl : m.table.den0 T) sv ys,
@@ -658,7 +658,7 @@ theorem encodeFire_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X
             Holds2 (EList (L := L) m Step.Instance.key
               (fun i => firedList m dat tnow (Step.firesOpt m dat tnow k? i) i)) E svX ∧
             E.Perm (instancesOf m tbl)) := by
-  have hnil : me.checks.nil.1.Valid st.tab := hme.2.1.2.1.le h0
+  have hnil : me.checks.nil.1.Valid st := hme.2.1.2.1.le h0
   simp only [encodeFire]
   refine Made.bind' (Made.mapM (R := FireAtOk L m kt? data now me.checks.nil.1)
     St fun p hp st' h' =>
@@ -668,8 +668,8 @@ theorem encodeFire_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X
         have := hS _ (List.mem_map_of_mem hp)
         exact ⟨this.1.le h', this.2.le h'⟩) ((hSr p hp).le h')) fun outs st1 h1 houts => ?_
   have hO1 := houts _ (Le.refl _)
-  have hval : ∀ o ∈ outs, o.entry.Valid st1.tab ∧ o.requests.Valid st1.tab ∧ o.cond.Valid st1.tab ∧
-      o.fires.Valid st1.tab := fun o ho => by
+  have hval : ∀ o ∈ outs, o.entry.Valid st1 ∧ o.requests.Valid st1 ∧ o.cond.Valid st1 ∧
+      o.fires.Valid st1 := fun o ho => by
     obtain ⟨_, _, h⟩ := forall2_mem_right hO1 o ho
     exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
   have hS1 := hS.le h1
@@ -678,7 +678,7 @@ theorem encodeFire_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X
     (qs := outs.map (·.entry)) (fun q hq => by obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hq; exact (hval o ho).1)
     (fun p q h hq => ⟨h.1, h.2, hq, trivial⟩)
   refine Made.bind' (slotsTerm_made (d := L.dtOf m.table) (dt := me.table.dt) hZv) fun tb st2 h2 htb => ?_
-  have hfv : ∀ q ∈ outs.map (·.fires), q.Valid st2.tab := fun q hq => by
+  have hfv : ∀ q ∈ outs.map (·.fires), q.Valid st2 := fun q hq => by
     obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hq; exact (hval o ho).2.2.2.le h2
   have hany := Made.forall (anySlotT_made (E := ETab (T := T) L m.key m.state) (P := fun _ => true) (hS1.le h2) hfv)
     fun (i : d.den0 T × Int × Option (m.key.den0 T)) => anySlotT_made (E := ETab L m.key m.state)
@@ -687,10 +687,10 @@ theorem encodeFire_made (m : MachineV T d e) (ho : m.key.comparable T = true) {X
   refine Made.bind' (guardsT_made (hS1.le (h2.trans h3)) fun q hq => by
     obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hq; exact (hval o ho).2.2.1.le (h2.trans h3)) fun g st4 h4 hg =>
     Made.pure' fun X hX => ?_
-  have l3X : st3.tab.Le X := h4.trans hX
-  have l2X : st2.tab.Le X := h3.trans l3X
-  have l1X : st1.tab.Le X := h2.trans l2X
-  have l0X : st.tab.Le X := h1.trans l1X
+  have l3X : st3.Le X := h4.trans hX
+  have l2X : st2.Le X := h3.trans l3X
+  have l1X : st1.Le X := h2.trans l2X
+  have l0X : st.Le X := h1.trans l1X
   have hOX := houts X l1X
   refine ⟨(htb X l2X).1, (hhit X l3X).1.1,
     zipSlots_valid (fun s q => (⟨s.1.flag, s.1.key, q⟩ : StartSlot L m)) StartSlot.slot (hS1.le l1X)

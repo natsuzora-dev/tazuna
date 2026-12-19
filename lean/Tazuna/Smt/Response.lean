@@ -123,8 +123,8 @@ the check fitting, and where it holds the term is whether the check holds. -/
 theorem ensuresTerm_made {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
     {ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)}
     {X0 : TermTable} (hed : EnsuresOk X0 sh.toExternalShape ed) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat)
-    {entry : Tm (.dt de)} {vc : Code L (responseTy sh.result sh.rejection)} {st : Interning} (h0 : X0.Le st.tab)
-    (hent : entry.Valid st.tab) (hvc : Code.Valid st.tab _ vc) (hd1 : sh.payload.isStructureFree T = true)
+    {entry : Tm (.dt de)} {vc : Code L (responseTy sh.result sh.rejection)} {st : TermTable} (h0 : X0.Le st)
+    (hent : entry.Valid st) (hvc : Code.Valid st _ vc) (hd1 : sh.payload.isStructureFree T = true)
     (hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true)
     (hans : (responseTy sh.result sh.rejection).isStructureFree T = true) :
     Made st (ensuresTerm L sh hi ed E de k entry vc st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧
@@ -132,7 +132,7 @@ theorem ensuresTerm_made {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termC
         (a : (responseTy sh.result sh.rejection).den0 T) (v0 v1 v2 v3 : Val),
         X.den M entry.id = .ctor de k [v0, v1, v2, v3] →
         RelV (T := T) L sh.payload (Ty.up _ hd1 x) v1 → RelV (T := T) L (.tuple sh.ensuresΓ) (Ty.up _ hd2 env) v2 →
-        Smt.Rel (T := T) M L st.tab _ (Ty.up _ hans a) vc →
+        Smt.Rel (T := T) M L st _ (Ty.up _ hans a) vc →
         (X.Holds M r.2 ↔ ensuresFits L.count (sh.ensures.fn env).get? x a) ∧
         (X.Holds M r.2 → (X.den M r.1.id).toBool = ensuresHolds (sh.ensures.fn env).get? x a) := by
   obtain ⟨⟨_, _, si, so, sj, ens, _, _, _⟩, _, _, _⟩ := sh
@@ -164,14 +164,14 @@ theorem ensuresTerm_made {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termC
     refine Made.bind' (B.andT_holds ho4.2.1 ho4.2.2.1) fun c st5 h5 hc => Made.pure' fun X hX => ?_
     have hoX := ho X (h5.trans hX)
     refine ⟨hoX.1 _ rfl, (hc X hX).1, fun M x env a v0 v1 v2 v3 hen hx henv ha => ?_⟩
-    have l3X : st3.tab.Le X := by le_chain
-    have hen3 : st3.tab.den M entry.id = .ctor de k [v0, v1, v2, v3] := by
+    have l3X : st3.Le X := by le_chain
+    have hen3 : st3.den M entry.id = .ctor de k [v0, v1, v2, v3] := by
       rw [← den_le l3X M (hent.le (by le_chain)).1]; exact hen
     obtain ⟨dn, nn, vals, hfe, hv2e, hrel2⟩ := (RelWith_tuple L).1 henv
     obtain rfl := find_det hfe E.h
-    have hσe : Rels M L st3.tab Γ' (Ty.up _ es.hΓ env) σe := (hσ st3.tab h3).2 M [] vals _
-      (by rw [(hb2 st3.tab (h2.trans h3)).2 M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
-    have hic : Smt.Rel (T := T) M L st3.tab si (Ty.up _ hd1 x) (Code.ofSorted si b1 hi) :=
+    have hσe : Rels M L st3 Γ' (Ty.up _ es.hΓ env) σe := (hσ st3 h3).2 M [] vals _
+      (by rw [(hb2 st3 (h2.trans h3)).2 M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
+    have hic : Smt.Rel (T := T) M L st3 si (Ty.up _ hd1 x) (Code.ofSorted si b1 hi) :=
       (rel_ofSorted _).2 ⟨hb13.1, by rw [hb13.2 M, hen3, SolverModel.sel_self _ (by simp)]; exact hx⟩
     have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree T = true := by simp [hd1, hans]
     have hargs := rels2 hd1 hans hte2 hic (ha.le (by le_chain))
@@ -273,8 +273,8 @@ theorem encodeResponse_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     (J : Step.Acc v → Prop) (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hans : (responseTy sh.result sh.rejection).isStructureFree T = true)
-    {S : SymState L v} {toT : Tm .int} {valT : Tm (L.sort (responseTy sh.result sh.rejection))} {st : Interning}
-    (hs0 : senv.tab.Le st.tab) (hS : S.Valid st.tab) (htov : toT.Valid st.tab) (hvv : valT.Valid st.tab) :
+    {S : SymState L v} {toT : Tm .int} {valT : Tm (L.sort (responseTy sh.result sh.rejection))} {st : TermTable}
+    (hs0 : senv.tab.Le st) (hS : S.Valid st) (htov : toT.Valid st) (hvv : valT.Valid st) :
     Made st (encodeResponse L P live lf k sh hm hsh rd senv j fin S toT valT st) fun X e =>
       e.out.Valid X ∧ e.cond.Valid X ∧
       (∀ M, X.den M e.out.hit.id =
@@ -310,7 +310,7 @@ theorem encodeResponse_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     fun sl st2 h2 hslb => ?_
   have hsl := fun X h => (hslb X h).1
   have hsl2 := hsl _ (Le.refl _)
-  have hev : (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).Valid st2.tab := found_view_valid _ hsl2.1.2.2.1
+  have hev : (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).Valid st2 := found_view_valid _ hsl2.1.2.2.1
   refine Made.bind' (B.eq_made hsl2.1.2.1 (htov.le (by le_chain))) fun eqT st3 h3 heq => ?_
   refine Made.bind' (B.is_made (k := k) (hev.le h3)) fun isT st4 h4 his => ?_
   refine Made.bind' (B.and_made ((heq _ h4).1) ((his _ (Le.refl _)).1)) fun a1 st5 h5 ha1 => ?_
@@ -319,7 +319,7 @@ theorem encodeResponse_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     fun b3 st7 h7 hb3 => ?_
   refine Made.bind' (tupleCodes_made sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF 0 (hb3 _ (Le.refl _)).1)
     fun σa st8 h8 hσa => ?_
-  have hvc8 : Code.Valid st8.tab _ (Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT
+  have hvc8 : Code.Valid st8 _ (Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT
       (responseTy_termCoded hsh.2 _)) := Code.Valid.ofSorted _ (hvv.le (by le_chain))
   refine Made.bind' (encodeOnResponse_made senv.events sh.onResponse hrd.1 hev0 hans (X0 := senv.tab) (by le_chain)
     (hσa _ (Le.refl _)).1 hvc8) fun oe st9 h9 hoe => ?_
@@ -330,15 +330,15 @@ theorem encodeResponse_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   obtain ⟨holds, c3⟩ := en
   have hen10 := hen _ (Le.refl _)
   refine Made.bind' (B.int_made 0) fun q st11 h11 hq => ?_
-  have hS11 := hS.le (by le_chain : st.tab.Le st11.tab)
-  have hevs11 : SlotsValid st11.tab evs := hoe9.1.le (by le_chain)
+  have hS11 := hS.le (by le_chain : st.Le st11)
+  have hevs11 : SlotsValid st11 evs := hoe9.1.le (by le_chain)
   have hxs11 := hS11.2.2.2.2.2
   refine Made.bind' (Made.and (encodeEvents_made chk hshs hshp senv hfin.1 evs (by le_chain) (by le_chain) hevs11
     hS11.2.1 hS11.1 hxs11 hS11.2.2.2.1 (hq _ (Le.refl _)).1) (loop_acc chk hshs hshp senv hfin.1 evs (by le_chain)
     (by le_chain) hevs11 hS11.2.1 hS11.1 hxs11 hS11.2.2.2.1 (hq _ (Le.refl _)).1)) fun eo st12 h12 heo => ?_
   obtain ⟨o, c4⟩ := eo
   have heo12 := (heo _ (Le.refl _)).1
-  have hPS12 : SlotsValid st12.tab PS := hPS1.1.le (by le_chain)
+  have hPS12 : SlotsValid st12 PS := hPS1.1.le (by le_chain)
   refine Made.bind' (Made.forall_models fun M => keepQs_made (T := lf.table) (M := M) (X0 := senv.tab) (k := .dsl .fresh [])
     (w := pendingEntry T) (eqOk_eq (by simp)) (by le_chain) (htov.le (by le_chain)) hPS12) fun qs st13 h13 hqs => ?_
   have hqs13 := (hqs _ (Le.refl _) SolverModel.arbitrary).1
@@ -364,29 +364,29 @@ theorem encodeResponse_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   refine Made.bind' (B.andT_holds (hoe9.2.1.le (by le_chain)) (ha2 _ (Le.refl _)).1) fun a1' st22 h22 ha1' => ?_
   refine Made.bind' (B.ite_made ((hhit _ (by le_chain)).1) (ha1' _ (Le.refl _)).1 (ht17.le (by le_chain)))
     fun cond st23 h23 hcond => Made.pure' fun X hX => ?_
-  have x22 : st22.tab.Le X := by le_chain
-  have x21 : st21.tab.Le X := by le_chain
-  have x20 : st20.tab.Le X := by le_chain
-  have x19 : st19.tab.Le X := by le_chain
-  have x18 : st18.tab.Le X := by le_chain
-  have x17 : st17.tab.Le X := by le_chain
-  have x16 : st16.tab.Le X := by le_chain
-  have x15 : st15.tab.Le X := by le_chain
-  have x14 : st14.tab.Le X := by le_chain
-  have x13 : st13.tab.Le X := by le_chain
-  have x12 : st12.tab.Le X := by le_chain
-  have x11 : st11.tab.Le X := by le_chain
-  have x10 : st10.tab.Le X := by le_chain
-  have x9 : st9.tab.Le X := by le_chain
-  have x8 : st8.tab.Le X := by le_chain
-  have x7 : st7.tab.Le X := by le_chain
-  have x6 : st6.tab.Le X := by le_chain
-  have x5 : st5.tab.Le X := by le_chain
-  have x4 : st4.tab.Le X := by le_chain
-  have x3 : st3.tab.Le X := by le_chain
-  have x2 : st2.tab.Le X := by le_chain
-  have x1 : st1.tab.Le X := by le_chain
-  have x0 : st.tab.Le X := by le_chain
+  have x22 : st22.Le X := by le_chain
+  have x21 : st21.Le X := by le_chain
+  have x20 : st20.Le X := by le_chain
+  have x19 : st19.Le X := by le_chain
+  have x18 : st18.Le X := by le_chain
+  have x17 : st17.Le X := by le_chain
+  have x16 : st16.Le X := by le_chain
+  have x15 : st15.Le X := by le_chain
+  have x14 : st14.Le X := by le_chain
+  have x13 : st13.Le X := by le_chain
+  have x12 : st12.Le X := by le_chain
+  have x11 : st11.Le X := by le_chain
+  have x10 : st10.Le X := by le_chain
+  have x9 : st9.Le X := by le_chain
+  have x8 : st8.Le X := by le_chain
+  have x7 : st7.Le X := by le_chain
+  have x6 : st6.Le X := by le_chain
+  have x5 : st5.Le X := by le_chain
+  have x4 : st4.Le X := by le_chain
+  have x3 : st3.Le X := by le_chain
+  have x2 : st2.Le X := by le_chain
+  have x1 : st1.Le X := by le_chain
+  have x0 : st.Le X := by le_chain
   refine ⟨⟨(hhit X (by le_chain)).1, (hen X (by le_chain)).1, (hfr X (by le_chain)).1⟩, (hcond X hX).1,
     fun M => ?_, fun M hfA hfI hcfx s hsinv hR to value hto hval hJ => ?_⟩
   · have hD := (hslb X x2).2 M
@@ -467,13 +467,13 @@ theorem encodeResponse_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     rw [hdown]
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := (RelWith_tuple L).1 hv3
   obtain rfl := find_det hfa (senv.responseΓs sh hm).h
-  have l8X : st8.tab.Le X := x8
-  have hent8 : st8.tab.den M (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).id =
+  have l8X : st8.Le X := x8
+  have hent8 : st8.den M (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).id =
       .ctor senv.dP j' [v0, v1, v2, v3] := by
     rw [← den_le l8X M (hev.le (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8)))))).1]; exact hentX
-  have hσa8 : Rels M L st8.tab sh.responseΓ f3 σa := (hσa st8.tab (Le.refl _)).2 M [] vals3 f3
-    (by rw [(hb3 st8.tab h8).2 M, hent8, SolverModel.sel_self _ (by simp)]; simpa using hv3e) rfl hrel3
-  have hvcR8 : Smt.Rel M L st8.tab _ (Ty.up _ hans value)
+  have hσa8 : Rels M L st8 sh.responseΓ f3 σa := (hσa st8 (Le.refl _)).2 M [] vals3 f3
+    (by rw [(hb3 st8 h8).2 M, hent8, SolverModel.sel_self _ (by simp)]; simpa using hv3e) rfl hrel3
+  have hvcR8 : Smt.Rel M L st8 _ (Ty.up _ hans value)
       (Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT (responseTy_termCoded hsh.2 _)) :=
     (rel_ofSorted _).2 ⟨hvv.le (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))))), by rw [← den_le l8X M (hvv.le (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8)))))))).1]; exact hval⟩
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by

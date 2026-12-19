@@ -86,8 +86,8 @@ theorem gated_on {X : TermTable} {ss : List SmtSort} {g : Tm .bool} (hg : X.den 
 /-- A start's request slots: none where its flag is off, its requests' where on. -/
 theorem startItems_made {dx nl dt : Nat}
     (hc : collD L T (.list (.dsl .request [e])) [.dsl .request [e]] = .ok (dx, nl, dt))
-    {m : MachineV T d e} (w : StartSlot L m) {st : Interning} (hf : w.flag.Valid st.tab)
-    (hr : w.requests.Valid st.tab) :
+    {m : MachineV T d e} (w : StartSlot L m) {st : TermTable} (hf : w.flag.Valid st)
+    (hr : w.requests.Valid st) :
     Made st (startItems dt nl w st) fun X S => SlotsValid X S ∧ ∀ M (b : Bool) (xs : List (RequestV T e)),
       X.den M w.flag.id = .bool b → (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
       ∃ sv, SlotsDen X M S sv ∧ Holds2 (EBag L (.dsl .request [e])) (if b then xs else []) sv := by
@@ -199,8 +199,8 @@ theorem rank_sum {X : TermTable} (m : MachineV T d e) {α : Type} (κ : α → m
 
 /-- A start's base index: `n` plus the counts of the starts whose keys are below its key. -/
 theorem rankBase_made (m : MachineV T d e) {ord : OrdT (L.sort m.key)} (hord : OrdOk T L m.key ord) {n : Tm .int}
-    {all : List (StartSlot L m × Tm .int)} {s : StartSlot L m} {st : Interning} (hn : n.Valid st.tab)
-    (hall : ∀ p ∈ all, p.1.key.Valid st.tab ∧ p.2.Valid st.tab) (hs : s.key.Valid st.tab) :
+    {all : List (StartSlot L m × Tm .int)} {s : StartSlot L m} {st : TermTable} (hn : n.Valid st)
+    (hall : ∀ p ∈ all, p.1.key.Valid st ∧ p.2.Valid st) (hs : s.key.Valid st) :
     Made st (rankBase ord n all s st) fun X r => r.Valid X ∧ ∀ M (k0 : m.key.den0 T),
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M s.key.id) →
       ∀ {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (W : α → Nat) sv E,
@@ -224,7 +224,7 @@ theorem rankBase_made (m : MachineV T d e) {ord : OrdT (L.sort m.key)} (hord : O
     · rw [hr.2 M, ((ho X (hi.le.trans hX)).2.2 M m.key_isStructureFree a k0 ha hk0).1,
         (hz X (h'.trans (h3.trans (hi.le.trans hX)))).2 M]
       cases Ty.cmp m.key a k0 <;> rfl
-  have hv : ∀ r ∈ rs, r.Valid st2.tab := fun r hr => by
+  have hv : ∀ r ∈ rs, r.Valid st2 := fun r hr => by
     obtain ⟨_, _, h⟩ := forall2_mem_right (hrs _ (Le.refl _)) r hr; exact h.1
   refine Made.bind' (B.sumT_made hv) fun sm st3 h3 hsm => ?_
   have ha := B.add_made (hn.le (h1.trans (h2.trans h3))) (hsm _ (Le.refl _)).1

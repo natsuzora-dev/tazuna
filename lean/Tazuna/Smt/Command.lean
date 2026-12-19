@@ -66,7 +66,7 @@ theorem CommandCode.Ok.le {X X' : TermTable} {d e : Ty} {s : Side} {x : CommandE
 
 /-- A command's handlers: each means its function, and the condition is exact for all their fittings. -/
 theorem CommandCode.of_made {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp : x.payload.termCoded = true)
-    (st : Interning) :
+    (st : TermTable) :
     MadeOk st ((CommandCode.of L x hp).run st) fun X a => a.1.Ok X ∧ a.2.Valid X ∧ ∀ M, (X.Holds M a.2 ↔
       RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures) := by
   simp only [CommandCode.of]
@@ -81,10 +81,10 @@ theorem CommandCode.of_made {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp
   have ha4 := hac _ (h2.trans (h3.trans h4))
   refine MadeOk.bind (MadeOk.ofB (B.andT_holds ha4.2.1 (hc _ (Le.refl _)).1)) fun c' st5 h5 hc' =>
     MadeOk.pure fun X hX => ?_
-  have l4X : st4.tab.Le X := h5.trans hX
-  have l3X : st3.tab.Le X := h4.trans l4X
-  have l2X : st2.tab.Le X := h3.trans l3X
-  have l1X : st1.tab.Le X := h2.trans l2X
+  have l4X : st4.Le X := h5.trans hX
+  have l3X : st3.Le X := h4.trans l4X
+  have l2X : st2.Le X := h3.trans l3X
+  have l1X : st1.Le X := h2.trans l2X
   refine ⟨⟨(hac X l1X).1, hdx X l2X, (hnc X l3X).1⟩, (hc' X hX).1, fun M => ?_⟩
   rw [(hc' X hX).2 M, (hc X l4X).2 M, (hac X l1X).2.2 M, ((hdx X l2X).2 M).1, (hnc X l3X).2.2 M]
 

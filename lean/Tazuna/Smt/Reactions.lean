@@ -78,8 +78,8 @@ abbrev reactionRequests (xs : List (ReactionV T d e)) (ev : e.den0 T) (dat : d.d
   xs.flatMap fun x => (x.requestsAt ev dat tnow).map (.reaction x.name, ·)
 
 theorem reactionContextT_made (hrd : d.isStructureFree T = true) (h : (Ty.reactionContext d).isStructureFree T = true)
-    (F : Found L (Ty.reactionContext d)) {data : Tm (L.sort d)} {now : Tm .int} {st : Interning}
-    (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, now⟩]) :
+    (F : Found L (Ty.reactionContext d)) {data : Tm (L.sort d)} {now : Tm .int} {st : TermTable}
+    (hv : st.AllValid [⟨_, data⟩, ⟨_, now⟩]) :
     Made st (reactionContextT L F data now st) fun X c => c.Valid X ∧ ∀ M (dat : d.den0 T) (tnow : Int),
       RelV (T := T) L d (Ty.up _ hrd dat) (X.den M data.id) → X.den M now.id = .int tnow →
       RelV (T := T) L (Ty.reactionContext d) (Ty.up _ h (.inl (dat, tnow, ()))) (X.den M c.id) := by
@@ -90,8 +90,8 @@ theorem reactionContextT_made (hrd : d.isStructureFree T = true) (h : (Ty.reacti
   exact (hc X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, (RelWith_point L).2 hn, rfl⟩
 
 theorem applyContextT_made (hrd : d.isStructureFree T = true) (h : (Ty.applyContext d).isStructureFree T = true)
-    (F : Found L (Ty.applyContext d)) {data : Tm (L.sort d)} {now : Tm .int} {st : Interning}
-    (hv : st.tab.AllValid [⟨_, data⟩, ⟨_, now⟩]) :
+    (F : Found L (Ty.applyContext d)) {data : Tm (L.sort d)} {now : Tm .int} {st : TermTable}
+    (hv : st.AllValid [⟨_, data⟩, ⟨_, now⟩]) :
     Made st (applyContextT L F data now st) fun X c => c.Valid X ∧ ∀ M (dat : d.den0 T) (tnow : Int),
       RelV (T := T) L d (Ty.up _ hrd dat) (X.den M data.id) → X.den M now.id = .int tnow →
       RelV (T := T) L (Ty.applyContext d) (Ty.up _ h (.inl (dat, tnow, ()))) (X.den M c.id) := by
@@ -109,15 +109,15 @@ theorem reactionSlots_made {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUn
     {evc : Code L v.event} {heT : v.event.termCoded = true} {X0 : TermTable}
     (hctx : (Ty.reactionContext d).isStructureFree T = true) (hed : v.event.isStructureFree T = true) :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
-    (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {st : Interning} → X0.Le st.tab →
-    Code.Valid st.tab _ cx → Code.Valid st.tab v.event evc → senv.pdflt.Valid st.tab → {n q : Tm .int} →
-    n.Valid st.tab → q.Valid st.tab →
+    (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {st : TermTable} → X0.Le st →
+    Code.Valid st _ cx → Code.Valid st v.event evc → senv.pdflt.Valid st → {n q : Tm .int} →
+    n.Valid st → q.Valid st →
     Made st (reactionSlots L lf os senv E cx evc xs rcs n q st) fun X r =>
       SlotsValid X (r.1.map PendingSlot.slot) ∧ r.2.1.Valid X ∧ SlotsValid X (r.2.2.1.map OwnSlot.slot) ∧
       r.2.2.2.1.Valid X ∧ r.2.2.2.2.Valid X ∧
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
-        Smt.Rel (T := T) M L st.tab _ (Ty.up _ hctx (.inl (dat, tnow, ()))) cx →
-        Smt.Rel (T := T) M L st.tab v.event (Ty.up _ hed ev) evc →
+        Smt.Rel (T := T) M L st _ (Ty.up _ hctx (.inl (dat, tnow, ()))) cx →
+        Smt.Rel (T := T) M L st v.event (Ty.up _ hed ev) evc →
         (X.Holds M r.2.2.2.2 ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧
           x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) ∧
         ((∀ x ∈ xs, x.Reach P) →
@@ -137,11 +137,11 @@ theorem reactionSlots_made {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUn
   | x :: xs, .cons rc rcs, hcode, st, h0, hcx, hev, hpd, n, q, hn, hq => by
     simp only [reactionSlots]
     have hrc : HandlerDef.Ok X0 x.react.toClosure rc := hcode ⟨x, rc⟩ (by simp [PerItem.toSigma])
-    have hcs : Codes.Valid st.tab [Ty.reactionContext d, v.event] (cx, evc, ()) := ⟨hcx, hev, trivial⟩
+    have hcs : Codes.Valid st [Ty.reactionContext d, v.event] (cx, evc, ()) := ⟨hcx, hev, trivial⟩
     refine Made.bind' (HandlerDef.callOpen_exact hrc h0 hcs) fun lc st1 h1 hlc => ?_
     obtain ⟨l, c1⟩ := lc
     have hl1 := hlc _ (TermTable.Le.refl _)
-    have hlv : Tm.Valid st1.tab (s := L.sort (.list (.dsl .request [v.event]))) l :=
+    have hlv : Tm.Valid st1 (s := L.sort (.list (.dsl .request [v.event]))) l :=
       hl1.1.sorted (Code.sorted?_eq (h := rfl))
     refine Made.bind' (knownSlots_made hlv) fun LS st2 h2 hLS => ?_
     refine Made.bind' (splitItems_made (T := T) senv.requests senv.hE (hLS _ (TermTable.Le.refl _)).1)
@@ -165,13 +165,13 @@ theorem reactionSlots_made {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUn
       (hr _ (TermTable.Le.refl _)).2.2.2.2.1) fun c12 st7 h7 hc12 => ?_
     refine Made.bind' (B.andT_holds (hfits.le h7) (hc12 _ (TermTable.Le.refl _)).1) fun c st8 h8 hc =>
       Made.pure' fun X hX => ?_
-    have l8 : st8.tab.Le X := hX
-    have l7 : st7.tab.Le X := h8.trans l8
-    have l6 : st6.tab.Le X := h7.trans l7
-    have l5 : st5.tab.Le X := h6.trans l6
-    have l4 : st4.tab.Le X := h5.trans l5
-    have l3 : st3.tab.Le X := h4.trans l4
-    have l1 : st1.tab.Le X := h2.trans (h3.trans l3)
+    have l8 : st8.Le X := hX
+    have l7 : st7.Le X := h8.trans l8
+    have l6 : st6.Le X := h7.trans l7
+    have l5 : st5.Le X := h6.trans l6
+    have l4 : st4.Le X := h5.trans l5
+    have l3 : st3.Le X := h4.trans l4
+    have l1 : st1.Le X := h2.trans (h3.trans l3)
     obtain ⟨hSv, -, hSrel⟩ := hSn X l4
     obtain ⟨hOv, -, hOrel⟩ := hOq X l5
     obtain ⟨hrv1, hrv2, hrv3, hrv4, -, hrr⟩ := hr X l6
@@ -255,9 +255,9 @@ theorem encodeReactions_made {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
     (hed : v.event.isStructureFree T = true) {data : Tm (L.sort d)} {now : Tm .int} {ev : Tm (L.sort v.event)} :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
     (R : xs ≠ [] → ReactionsEnv L T d v.event) →
-    (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {st : Interning} → X0.Le st.tab →
-    data.Valid st.tab → now.Valid st.tab → ev.Valid st.tab → senv.pdflt.Valid st.tab → {n q : Tm .int} →
-    n.Valid st.tab → q.Valid st.tab →
+    (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {st : TermTable} → X0.Le st →
+    data.Valid st → now.Valid st → ev.Valid st → senv.pdflt.Valid st → {n q : Tm .int} →
+    n.Valid st → q.Valid st →
     Made st (encodeReactions L lf os senv heT xs rcs R data now ev n q st) fun X r =>
       SlotsValid X (r.1.map PendingSlot.slot) ∧ r.2.1.Valid X ∧ SlotsValid X (r.2.2.1.map OwnSlot.slot) ∧
       r.2.2.2.1.Valid X ∧ r.2.2.2.2.Valid X ∧
@@ -292,7 +292,7 @@ theorem encodeReactions_made {v : ServiceV T} {P : List (AnySite T)} (hP : Sites
       (h0.trans h1) (Code.Valid.ofSorted (t := Ty.reactionContext d) rfl hc1.1) (Code.Valid.ofSorted heT (hev.le h1))
       (hpd.le h1) (hn.le h1) (hq.le h1)
     refine hs.mono fun X r hX hr => ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, fun M dat tnow evv hd hnw he => ?_⟩
-    have l1 : st1.tab.Le X := hs.le.trans hX
+    have l1 : st1.Le X := hs.le.trans hX
     refine hr.2.2.2.2.2 M dat tnow evv ((rel_ofSorted? (t := Ty.reactionContext d) rfl _).2 ⟨hc1.1, ?_⟩)
       ((rel_ofSorted? Code.ofSorted?_some _).2 ⟨hev.le h1, ?_⟩)
     · refine hc1.2 M dat tnow ?_ ?_

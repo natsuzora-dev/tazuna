@@ -86,10 +86,10 @@ and writing the external requests' entries gives `applyEvents`'. -/
 theorem loop_apply [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
     (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf)
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {X0 : TermTable}
-    (hap : apply.Ok X0 v.apply.toClosure) {now : Tm .int} (S : List (Slot [L.sort v.event])) {st : Interning}
-    (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab) (hSv : SlotsValid st.tab S) (hnv : now.Valid st.tab)
-    {data : Tm (L.sort v.data)} (hdv : data.Valid st.tab) {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
-    (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab) {n q : Tm .int} (hn : n.Valid st.tab) (hq : q.Valid st.tab) :
+    (hap : apply.Ok X0 v.apply.toClosure) {now : Tm .int} (S : List (Slot [L.sort v.event])) {st : TermTable}
+    (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hSv : SlotsValid st S) (hnv : now.Valid st)
+    {data : Tm (L.sort v.data)} (hdv : data.Valid st) {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
+    (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st) {n q : Tm .int} (hn : n.Valid st) (hq : q.Valid st) :
     Made st (encodeEvents L v lf senv apply now S data xs n q st) fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) sv, SlotsDen X M S sv →
         ∀ evs : List (v.event.den0 T),
@@ -154,10 +154,10 @@ theorem AccRel.queueCoded {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L
 theorem loop_acc [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
     (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf)
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {X0 : TermTable}
-    (hap : apply.Ok X0 v.apply.toClosure) {now : Tm .int} (S : List (Slot [L.sort v.event])) {st : Interning}
-    (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab) (hSv : SlotsValid st.tab S) (hnv : now.Valid st.tab)
-    {data : Tm (L.sort v.data)} (hdv : data.Valid st.tab) {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
-    (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab) {n q : Tm .int} (hn : n.Valid st.tab) (hq : q.Valid st.tab) :
+    (hap : apply.Ok X0 v.apply.toClosure) {now : Tm .int} (S : List (Slot [L.sort v.event])) {st : TermTable}
+    (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hSv : SlotsValid st S) (hnv : now.Valid st)
+    {data : Tm (L.sort v.data)} (hdv : data.Valid st) {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
+    (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st) {n q : Tm .int} (hn : n.Valid st) (hq : q.Valid st) :
     Made st (encodeEvents L v lf senv apply now S data xs n q st) fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) sv, SlotsDen X M S sv →
         ∀ evs : List (v.event.den0 T),
@@ -298,14 +298,14 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (hap : apply.Ok X0 v.apply.toClosure) (D : Found L (Ty.result (.list v.event) x.rejection))
     (A : Found L (side.after v.data x.payload)) {ctx : Code L (side.commandContext v.data x.payload)}
     {now : Tm .int} {data : Tm (L.sort v.data)} {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
-    {n q : Tm .int} {st : Interning} (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab) (hctx : Code.Valid st.tab _ ctx)
-    (hnv : now.Valid st.tab) (hdv : data.Valid st.tab) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab)
-    (hn : n.Valid st.tab) (hq : q.Valid st.tab) :
+    {n q : Tm .int} {st : TermTable} (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hctx : Code.Valid st _ ctx)
+    (hnv : now.Valid st) (hdv : data.Valid st) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st)
+    (hn : n.Valid st) (hq : q.Valid st) :
     Made st (encodeDecide L v lf senv x cc D A apply ctx now data xs n q st) fun X r =>
       r.1.ok.Valid X ∧ r.1.rejection.Valid X ∧ r.1.after.Valid X ∧ (∀ p ∈ r.1.ensures, p.2.Valid X) ∧
       r.2.Valid X ∧
       ∀ M, (x.decide.toClosure.fits L.count).1 → RuleV.fits L.count x.ensures → (v.apply.toClosure.fits L.count).1 →
-        ∀ (a : Step.Acc v) cv, Smt.Rel (T := T) M L st.tab _ (Ty.up _ x.structureFree.context cv) ctx →
+        ∀ (a : Step.Acc v) cv, Smt.Rel (T := T) M L st _ (Ty.up _ x.structureFree.context cv) ctx →
         ∀ (fresh : Tm .int) (q0 : Nat), X.den M now.id = .int a.state.now →
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (X.den M data.id) →
         MachinesRel X M L v.machines xs a.state.machines → X.den M n.id = .int (Int.ofNat a.state.nextId) →
@@ -328,7 +328,7 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Made.bind' (HandlerDef.callOpen_exact hcc.2.1 h0 (cs := (ctx, ())) ⟨hctx, trivial⟩) fun oc st1 h1 hoc => ?_
   obtain ⟨o, c2⟩ := oc
   have ho1 := hoc _ (Le.refl _)
-  have hov : Tm.Valid st1.tab (s := L.sort (Ty.result (.list v.event) x.rejection)) o :=
+  have hov : Tm.Valid st1 (s := L.sort (Ty.result (.list v.event) x.rejection)) o :=
     ho1.1.sorted (Code.sorted?_eq (h := rfl))
   have hrv := found_view_valid D hov (hs := rfl)
   refine Made.bind' (B.testK_made _ hrv) fun ok st2 h2 hok => ?_
@@ -342,7 +342,7 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   obtain ⟨o1, c3⟩ := oc
   have ho4 := (hoc4 _ (Le.refl _)).1
   have l04 := l03.trans h4
-  have hcs : (Code.sorted _ ctx (Side.commandContext_termCoded side)).Valid st4.tab :=
+  have hcs : (Code.sorted _ ctx (Side.commandContext_termCoded side)).Valid st4 :=
     (hctx.le l04).sorted Code.sorted?_eq
   refine Made.bind' (encodeAfter_made x.structureFree.context v.data_isStructureFree x.structureFree.after A
     (by simp [AllValid, hcs, ho4.2.1.1])) fun af st5 h5 haf => ?_
@@ -391,7 +391,7 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have EV := fun sv hS' evs hev => (hoc4 X x4).1.2.2.2 M hfA sv hS' evs hev a.state hnow hdata hms
   have LA := fun sv hS' evs hev => (hoc4 X x4).2 M hfA a sv hS' evs hev hnow hdata hms fresh q0 hn0 hq0 hfresh
   have hctx5 : RelV (T := T) L _ (Ty.up _ x.structureFree.context cv)
-      (st5.tab.den M (Code.sorted _ ctx (Side.commandContext_termCoded side)).id) := by
+      (st5.den M (Code.sorted _ ctx (Side.commandContext_termCoded side)).id) := by
     obtain ⟨hv0, hr0⟩ := (rel_sorted _).1 hctxR
     rw [den_le (l04.trans h5) M hv0.1]; exact hr0
   have key : X.Holds M c2 →
@@ -435,7 +435,7 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         intro hc3
         obtain ⟨r1, -⟩ := E3.2 _ _ hn0 hq0 hc3
         have r1' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state events).1.data)
-            (st5.tab.den M o1.data.id) := by
+            (st5.den M o1.data.id) := by
           rw [← den_le x5 M (ho4.2.1.1.le h5).1]; exact r1
         exact (hec X x6).2.2 M hfE _ (haf5.2 M cv _ hctx5 r1')
       refine ⟨?_, fun ⟨hc3, hc4⟩ => ?_⟩

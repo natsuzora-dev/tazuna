@@ -17,12 +17,12 @@ def breakAnyT {L : Layout} (inp : SymInput L v lf n) (out : StepOut L v lf inp.s
 
 open TermTable in
 theorem anyBreaks_made {L : Layout} {k : StepKind} {out : StepOut L v lf k} (cmd : Option String)
-    (gs : List FaultTarget) {st : Interning} (ho : out.Valid st.tab) :
+    (gs : List FaultTarget) {st : TermTable} (ho : out.Valid st) :
     Made st ((do B.anyT (← gs.mapM (out.breaks cmd)) : B (Tm .bool)) st) fun X c => c.Valid X ∧
       ∀ M, (∃ g ∈ gs, out.Breaks X M cmd g) → X.Holds M c := by
   refine Made.bind' (Made.mapM (R := fun g X x => x.Valid X ∧ ∀ M, (X.Holds M x ↔ out.Breaks X M cmd g)) gs
     fun g _ st' h' => StepOut.breaks_made cmd g (ho.le h')) fun cs st1 h1 hcs => ?_
-  have hv : ∀ c ∈ cs, c.Valid st1.tab := fun c hc => by
+  have hv : ∀ c ∈ cs, c.Valid st1 := fun c hc => by
     obtain ⟨_, _, h⟩ := forall2_mem_right (hcs _ (Le.refl _)) c hc
     exact h.1
   refine (B.anyT_made hv).mono fun X c hX hc => ⟨hc.1, fun M ⟨g, hg, hb⟩ => ?_⟩
@@ -41,7 +41,7 @@ def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v 
     out.Rel X M L lf s x (step v s x) → (step v s x).outcome = Outcome.halted (.fault f) → g.covers f = true → X.Holds M c
 
 theorem breakT_made [Runnable v] {L : Layout} (g : FaultTarget) {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {st : Interning} (ho : out.Valid st.tab) :
+    {out : StepOut L v lf inp.stepKind} {st : TermTable} (ho : out.Valid st) :
     Made st (breakT g inp out st) fun X c => c.Valid X ∧ BreaksBy L X g inp out c :=
   (anyBreaks_made inp.command? _ ho).mono fun X c _ hc => ⟨hc.1, by
     intro M s x f hcmd hrel hf hg
@@ -49,7 +49,7 @@ theorem breakT_made [Runnable v] {L : Layout} (g : FaultTarget) {inp : SymInput 
     exact hc.2 M ⟨g', List.mem_filter.2 ⟨hg', by simp [hm']⟩, hb⟩⟩
 
 theorem breakAnyT_made [Runnable v] {L : Layout} {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {st : Interning} (ho : out.Valid st.tab) :
+    {out : StepOut L v lf inp.stepKind} {st : TermTable} (ho : out.Valid st) :
     Made st (breakAnyT inp out st) fun X c => c.Valid X ∧ ∀ g, BreaksBy L X g inp out c :=
   (anyBreaks_made inp.command? _ ho).mono fun X c _ hc => ⟨hc.1, by
     intro g M s x f hcmd hrel hf hg
@@ -73,7 +73,7 @@ variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} [Runnable 
 /-- Whether the step's goal of breaking `g` folds to false in the step's fork. -/
 def StepAsk.breakFolds : Bool :=
   let r := a.goal (breakT g inp a.t.out)
-  r.2.tab.foldsFalse r.1
+  r.2.foldsFalse r.1
 
 /-- The question whether the step breaks a target of `g`. -/
 def StepAsk.breakQ : TypedScript :=
@@ -103,7 +103,7 @@ def breakGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj U
 
 open TermTable in
 theorem breakGoal_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj U : UnrollBase L v lf n)
-    {brk : List (Tm .bool)} {st : Interning} (hU : ∀ a ∈ U.asserts, a.Valid st.tab) (hb : ∀ a ∈ brk, a.Valid st.tab) :
+    {brk : List (Tm .bool)} {st : TermTable} (hU : ∀ a ∈ U.asserts, a.Valid st) (hb : ∀ a ∈ brk, a.Valid st) :
     Made st (breakGoal Bj U brk st) fun X q => q.Valid X ∧
       ∀ M, (∀ a ∈ U.asserts.drop Bj.asserts.length, X.Holds M a) → (∀ a ∈ brk, X.Holds M a) → X.Holds M q := by
   unfold breakGoal
@@ -138,7 +138,7 @@ claim of the breaking step after it, and a goal that holds where both their asse
 no model. -/
 theorem breakRun_made [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) (k : PickKind v) :
-    Made (Interning.on Bj.tab.fork) (breakRun L P v senv g Bj ps k (Interning.on Bj.tab.fork)) fun X r =>
+    Made Bj.tab.fork (breakRun L P v senv g Bj ps k Bj.tab.fork) fun X r =>
       (∃ r', OneChain (P := P) X chk.callerStructureFree senv Bj.base.last
           (Bj.base.steps.flatMap (·.shows)) Bj.base.steps.length Bj.base.tys.length (ps.map some) r' ∧
           r.1 = ⟨Bj.base.datatypes, Bj.base.tys ++ r'.tys, Bj.base.vars ++ r'.sorts, Bj.base.asserts ++ r'.asserts,
@@ -161,19 +161,19 @@ theorem breakRun_made [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v 
     fun q st3 h3 hq => ?_
   have m := B.unlessFalse_made (hq _ (TermTable.Le.refl _)).1
   refine Made.bind' m fun o st4 h4 ho => Made.pure' fun X hX => ?_
-  have l3 : st3.tab.Le X := h4.trans hX
+  have l3 : st3.Le X := h4.trans hX
   exact ⟨(hU X (h2.trans (h3.trans l3))).2, hbrk X (h3.trans l3), q, (hq X l3).2, (ho X hX).1,
     fun q' h => ⟨(ho X hX).2 q' h, (hq X l3).1⟩⟩
 
 theorem breakRun_le [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) (k : PickKind v) {r}
-    (hr : breakRun L P v senv g Bj ps k (Interning.on Bj.tab.fork) = r) : Bj.tab.Le r.2.tab :=
+    (hr : breakRun L P v senv g Bj ps k Bj.tab.fork = r) : Bj.tab.Le r.2 :=
   hr ▸ (TermTable.le_fork _).trans (breakRun_made chk g Bj ps k).le
 
 theorem breakRun_valid [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) (k : PickKind v) {r}
-    (hr : breakRun L P v senv g Bj ps k (Interning.on Bj.tab.fork) = r) (q : Tm .bool) (h : r.1.2.2 = some q) :
-    q.Valid r.2.tab := by
+    (hr : breakRun L P v senv g Bj ps k Bj.tab.fork = r) (q : Tm .bool) (h : r.1.2.2 = some q) :
+    q.Valid r.2 := by
   subst hr
   obtain ⟨-, -, q0, -, -, hs⟩ := (breakRun_made chk g Bj ps k).here
   obtain ⟨rfl, hv⟩ := hs q h
@@ -184,9 +184,9 @@ variable (L P v) in
 in a fork of `Bj`'s table. -/
 def breakCube [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (g : FaultTarget) : CubeFn L P v senv :=
   fun Bj ps => ps.getLast?.map fun k =>
-    match hr : breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork) with
+    match hr : breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork with
     | ((U, brk, q), st) =>
-      ⟨U.steps ++ [brk.step], q, st.tab, breakRun_le chk g Bj ps.dropLast k hr, breakRun_valid chk g Bj ps.dropLast k hr⟩
+      ⟨U.steps ++ [brk.step], q, st, breakRun_le chk g Bj ps.dropLast k hr, breakRun_valid chk g Bj ps.dropLast k hr⟩
 
 end
 
@@ -196,15 +196,15 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
 theorem breakCube_eq [Runnable v] {chk : Checked P v} {senv : ServiceEnv L P v lf} {g : FaultTarget}
     {Bj : BaseIn L P v senv} {ps : List (PickKind v)} {C : CubeRun Bj} (h : breakCube L P v chk senv g Bj ps = some C) :
     ∃ k, ps.getLast? = some k ∧
-      C.goal = (breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork)).1.2.2 ∧
-      C.tab = (breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork)).2.tab := by
+      C.goal = (breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork).1.2.2 ∧
+      C.tab = (breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork).2 := by
   unfold breakCube at h
   obtain ⟨k, hk, hC⟩ := Option.map_eq_some_iff.1 h
   refine ⟨k, hk, ?_⟩
   split at hC
   rename_i U brk q st hr
   subst hC
-  show q = _ ∧ st.tab = _
+  show q = _ ∧ st = _
   rw [hr]
   exact ⟨rfl, rfl⟩
 
@@ -218,9 +218,9 @@ theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P v) (senv : ServiceEnv L
     (hx : inp.decode M L hc = some x) (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true) (hb : StepFits L P v s x)
     (hM : ∀ n (h : n < (stateTys v ++ inp.tys).length), VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n))
-    (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Tm .bool × Interning} {hle : a.kind.tab.Le r.2.tab}
-    {hv : r.1.Valid r.2.tab} (hu : Unsat L lf.table (a.ask r hle hv))
-    (hhold : a.t.out.Rel r.2.tab M L lf s x (step v s x) → r.2.tab.Holds M r.1) : False := by
+    (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Tm .bool × TermTable} {hle : a.kind.tab.Le r.2}
+    {hv : r.1.Valid r.2} (hu : Unsat L lf.table (a.ask r hle hv))
+    (hhold : a.t.out.Rel r.2 M L lf s x (step v s x) → r.2.Holds M r.1) : False := by
   have hrel := stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inr hb) hle
   obtain ⟨hside, hheld', hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inr hb)
   have hfs := stepAsk_fields L P v senv chk coded inp
@@ -285,24 +285,24 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       simp only [List.map_cons, List.map_nil, List.getLast?_concat, hk, Option.some.injEq] at h2
       exact ⟨h1, h2⟩
     have hm := breakRun_made chk g Bj ps.dropLast k
-    replace hq : (breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork)).1.2.2 = none ∨ ∃ q h,
-        (breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork)).1.2.2 = some q ∧
+    replace hq : (breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork).1.2.2 = none ∨ ∃ q h,
+        (breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork).1.2.2 = some q ∧
           Unsat L lf.table (cubeAsk Bj.base Bd.base
-            (breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork)).2.tab q h) := by
+            (breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork).2 q h) := by
       rcases hq with h | ⟨q, h, hu⟩
       · exact .inl (hgoal ▸ h)
       · exact .inr ⟨q, htab ▸ C.ask_valid h, hgoal ▸ h, cubeAsk_tab htab ▸ hu⟩
     clear hC hgoal htab
-    generalize breakRun L P v senv g Bj ps.dropLast k (Interning.on Bj.tab.fork) = R at hm hq
+    generalize breakRun L P v senv g Bj ps.dropLast k Bj.tab.fork = R at hm hq
     obtain ⟨⟨r', hr', hU⟩, hbrk, q0, himp, hnone, hsome⟩ := hm.here
-    have hX : Bj.tab.Le R.2.tab := (TermTable.le_fork _).trans hm.le
-    obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv (d - ps.length) R.2.tab (hBj ▸ hX)
+    have hX : Bj.tab.Le R.2 := (TermTable.le_fork _).trans hm.le
+    obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv (d - ps.length) R.2 (hBj ▸ hX)
     rw [hBj] at hb
     rw [hb] at hr' hU
     have hrl := hr.length
     simp only [List.length_replicate] at hrl
     rw [hrl] at hr'
-    have hfull : OneChain (P := P) R.2.tab chk.callerStructureFree senv senv.init [] 0 0
+    have hfull : OneChain (P := P) R.2 chk.callerStructureFree senv senv.init [] 0 0
         (List.replicate (d - ps.length) none ++ ps.dropLast.map some) (r.append r') := hr.append (by simpa using hr')
     have hflen : (List.replicate (d - ps.length) none ++ ps.dropLast.map some).length = ys.length := by
       simp only [List.length_append, List.length_replicate, List.length_map, List.length_dropLast]; omega
@@ -318,7 +318,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     have hsl : (r.append r').steps.length = ys.length := hfull.length.trans hflen
     rw [hU] at hbrk
     simp only at hbrk
-    have hbrk' : OneClaim (P := P) R.2.tab chk.callerStructureFree senv (fun X inp out _ c => BreaksBy L X g inp out c)
+    have hbrk' : OneClaim (P := P) R.2 chk.callerStructureFree senv (fun X inp out _ c => BreaksBy L X g inp out c)
         (r.append r').last ((r.append r').steps.flatMap (·.shows)) ys.length (r.append r').tys.length (some k) R.1.2.1 := by
       rw [← hsl]
       simpa [UnrollPart.append] using hbrk
@@ -344,7 +344,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
         rw [List.getElem?_append_right (by omega), show (r.append r').tys.length + q -
           (runVals L v lf chk.callerStructureFree senv.nT 0 0 ys).length = q by omega]
         exact List.getElem?_eq_getElem h)
-    have hq0 : R.2.tab.Holds M q0 := by
+    have hq0 : R.2.Holds M q0 := by
       refine himp M (fun c hc => ?_) hc1.1
       rw [hU, hb] at hc
       simp only [List.drop_left] at hc
@@ -364,7 +364,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
         congr 1
         omega
       rw [e] at hrd
-      have hb2 : OneClaim (P := P) R.2.tab chk.callerStructureFree senv (fun X inp out _ c => BreaksBy L X g inp out c)
+      have hb2 : OneClaim (P := P) R.2 chk.callerStructureFree senv (fun X inp out _ c => BreaksBy L X g inp out c)
           (r.append r').last ((r.append r').steps.flatMap (·.shows))
           (0 + (List.replicate (d - ps.length) none ++ ps.dropLast.map some).length) (0 + (r.append r').tys.length)
           (some k) R.1.2.1 := by

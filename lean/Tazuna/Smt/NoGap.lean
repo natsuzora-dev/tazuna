@@ -135,14 +135,14 @@ theorem soundM_liftB {b : B α} : SoundM tb (fun _ => True) (monadLift b : EncM 
 theorem soundM_gap {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) : SoundM tb p (gap r : EncM α) :=
   fun _ => reportable_one h
 
-theorem EncM.run_bind_ok {x : EncM α} {f : α → EncM β} {st : Interning} {b : β} (h : ((x >>= f).run st).1 = .ok b) :
+theorem EncM.run_bind_ok {x : EncM α} {f : α → EncM β} {st : TermTable} {b : β} (h : ((x >>= f).run st).1 = .ok b) :
     ∃ a, (x.run st).1 = .ok a ∧ ((f a).run (x.run st).2).1 = .ok b := by
   rw [EncM.run_bind] at h
   rcases hx : x.run st with ⟨_ | a, st'⟩
   · rw [hx] at h; cases h
   · rw [hx] at h; exact ⟨a, rfl, h⟩
 
-theorem EncM.ok_bind {x : EncM α} {f : α → EncM β} {st : Interning} {a : α} (h : (x.run st).1 = .ok a) :
+theorem EncM.ok_bind {x : EncM α} {f : α → EncM β} {st : TermTable} {a : α} (h : (x.run st).1 = .ok a) :
     (x >>= f).run st = (f a).run (x.run st).2 := by
   rw [EncM.run_bind]
   rcases hx : x.run st with ⟨_ | b, st'⟩
@@ -152,7 +152,7 @@ theorem EncM.ok_bind {x : EncM α} {f : α → EncM β} {st : Interning} {a : α
 theorem EncM.liftOk_bind {a : α} {f : α → EncM β} : (liftM (Except.ok a : Except EncodeGaps α) >>= f : EncM β) = f a :=
   rfl
 
-theorem placedB_ok {x : EncM α} {pl : SpecPlace} {st : Interning} {a : α} (h : ((placedB pl x).run st).1 = .ok a) :
+theorem placedB_ok {x : EncM α} {pl : SpecPlace} {st : TermTable} {a : α} (h : ((placedB pl x).run st).1 = .ok a) :
     (x.run st).1 = .ok a := by
   rw [placedB_run] at h; revert h; cases (x.run st).1 <;> simp [Except.mapError]
 
@@ -528,7 +528,7 @@ theorem defaultsS_total (hL : SortedLayout L T) : {item : List Ty} → (∀ t �
     exact OTotal.bind (defaultT_total hL (h t (by simp)).1 (h t (by simp)).2) fun _ =>
       OTotal.bind (defaultsS_total hL (item := ts) fun u hu => h u (by simp [hu])) fun _ => OTotal.pure _
 
-theorem needO_ok {α : Type} {r : EncodeGap} {x : OptionT B α} (hx : OTotal x) (st : Interning) :
+theorem needO_ok {α : Type} {r : EncodeGap} {x : OptionT B α} (hx : OTotal x) (st : TermTable) :
     ∃ a, ((needO r x).run st).1 = .ok a := by
   have h := hx st
   rcases hr : x.run st with ⟨_ | a, st'⟩
@@ -540,7 +540,7 @@ theorem needO_ok {α : Type} {r : EncodeGap} {x : OptionT B α} (hx : OTotal x) 
       rw [B.run_bind, hr]; rfl
     rw [e]; rfl
 
-theorem FoundDefault.of_ok (hL : SortedLayout L T) {t : Ty} (h : L.Has T t) (hs : t.sorted T = true) (st : Interning) :
+theorem FoundDefault.of_ok (hL : SortedLayout L T) {t : Ty} (h : L.Has T t) (hs : t.sorted T = true) (st : TermTable) :
     ∃ a, ((FoundDefault.of L T t).run st).1 = .ok a := by
   obtain ⟨a, ha⟩ := needO_ok (r := lacks T t) (x := defaultS L T t) (defaultT_total hL h hs) st
   exact ⟨⟨a⟩, by simp only [FoundDefault.of]; rw [EncM.ok_bind ha]; rfl⟩
@@ -549,11 +549,11 @@ theorem soundM_needO {α : Type} {r : EncodeGap} {x : OptionT B α} (hx : OTotal
   fun st => by obtain ⟨a, ha⟩ := needO_ok hx st; rw [ha]; trivial
 
 theorem defaultItems_ok (hL : SortedLayout L T) {item : List Ty} (h : ∀ t ∈ item, L.Has T t ∧ t.sorted T = true)
-    (st : Interning) : ∃ x, ((defaultItems L T item).run st).1 = .ok x :=
+    (st : TermTable) : ∃ x, ((defaultItems L T item).run st).1 = .ok x :=
   needO_ok (defaultsS_total hL h) st
 
 theorem emptySlots_ok (hL : SortedLayout L T) {item : List Ty} (h : ∀ t ∈ item, L.Has T t ∧ t.sorted T = true) (n : Nat)
-    (st : Interning) : ∃ x, ((emptySlots L T item n).run st).1 = .ok x := by
+    (st : TermTable) : ∃ x, ((emptySlots L T item n).run st).1 = .ok x := by
   obtain ⟨x, hx⟩ := defaultItems_ok hL h st
   simp only [emptySlots, EncM.run_bind]
   rcases hr : (defaultItems L T item).run st with ⟨_ | a, st'⟩
@@ -1439,7 +1439,7 @@ theorem ExprsAt.mem_tys {G Γ : List Ty} : {ts : List Ty} → (es : Exprs T G Γ
     | tail _ h => simp [ExprsAt.tys, ExprsAt.mem_tys es t h]
 
 /-- A choice between two codes, where it is built, is fit as the first is. -/
-theorem codeOk_ite {r : Ty} {m : Tm .bool} {a b : Code L r} (ha : CodeOk tb L P ds H r a) (st : Interning) {c : Code L r}
+theorem codeOk_ite {r : Ty} {m : Tm .bool} {a b : Code L r} (ha : CodeOk tb L P ds H r a) (st : TermTable) {c : Code L r}
     (h : (Code.ite? r m a b st).1 = some c) : CodeOk tb L P ds H r c := by
   unfold Code.ite? at h
   cases hx : Code.sorted? r a with
@@ -1481,7 +1481,7 @@ theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr T G 
   · cases hi
 
 theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes L Γ) (oa : Expr T G Γ (.dsl .closure [u])) {s : SiteId}
-    (hs : oa.closeSite? = some s) (st : Interning) :
+    (hs : oa.closeSite? = some s) (st : TermTable) :
     ∀ p, ((encode L gs oa σ).run st).1 = .ok p → (show ClosureCode from p.1).key.site = s := by
   unfold ExprAt.closeSite? at hs
   split at hs
@@ -1501,7 +1501,7 @@ theorem sitesOf_filter {P : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × St
     (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.source.site == s)) t :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
-theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr T G Γ t} {es : Exprs T G Γ ts} {σ : Codes L Γ} {st : Interning}
+theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr T G Γ t} {es : Exprs T G Γ ts} {σ : Codes L Γ} {st : TermTable}
     {x : Codes L (t :: ts) × Tm .bool} (h : ((encodes L gs (.cons e es) σ).run st).1 = .ok x) :
     ∃ a b, ((encode L gs e σ).run st).1 = .ok a ∧ ((encodes L gs es σ).run ((encode L gs e σ).run st).2).1 = .ok b ∧
       x.1 = (a.1, b.1) := by
@@ -1843,7 +1843,7 @@ variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDecl
 
 theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : Defs T G) → {t : Ty} → {K : List HandleSite} →
     (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail tb L T u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
-    (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) → (st : Interning) →
+    (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) → (st : TermTable) →
     SoundM tb (fun p => CodeOk tb L P ds K t p.1) (v.enc (defs.encode L st).1)
   | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw, st => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC,
@@ -1871,7 +1871,7 @@ def UsesOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × 
   (∀ u ∈ e.uses tysC D, Avail tb L T u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
 
 theorem globs_of_uses (hC : Covers tb L P ds) {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t}
-    (hu : UsesOk tb L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) (st : Interning) :
+    (hu : UsesOk tb L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) (st : TermTable) :
     GlobsOk tb L P ds H D (D.encode L st).1 e.globals :=
   fun w hi => ⟨fun h hm => hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
     fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),

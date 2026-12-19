@@ -291,7 +291,7 @@ noncomputable abbrev entryVal (X : TermTable) (M : SolverModel) (dE dP dk : Nat)
     M.sel dE i 2 (X.den M req.id)]
 
 theorem entryAt_made (dE dP dk : Nat) {keyT : List (Σ s, Tm s)} {req : Tm (.dt dE)} (key : ExternalKey) (i j : Nat)
-    {st : Interning} (hk : st.tab.AllValid keyT) (hr : req.Valid st.tab) :
+    {st : TermTable} (hk : st.AllValid keyT) (hr : req.Valid st) :
     Made st (entryAt L dE dP dk keyT req key i j st) fun X r =>
       r.Valid X ∧ ∀ M, X.den M r.id = entryVal X M dE dP dk keyT req i j := by
   simp only [entryAt]
@@ -301,8 +301,8 @@ theorem entryAt_made (dE dP dk : Nat) {keyT : List (Σ s, Tm s)} {req : Tm (.dt 
     fun s1 st3 h3 hs1 => ?_
   refine Made.bind' (B.sel_made (s := L.sort (.tuple key.response.Γ)) (k := i) (j := 2)
     (hr.le (h1.trans (h2.trans h3)))) fun s2 st4 h4 hs2 => ?_
-  have hc4 := (hc st4.tab (h2.trans (h3.trans h4))).1
-  have hall : st4.tab.AllValid [⟨_, c⟩, ⟨_, s0⟩, ⟨_, s1⟩, ⟨_, s2⟩] := by
+  have hc4 := (hc st4 (h2.trans (h3.trans h4))).1
+  have hall : st4.AllValid [⟨_, c⟩, ⟨_, s0⟩, ⟨_, s1⟩, ⟨_, s2⟩] := by
     intro y hy
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl | rfl
@@ -312,7 +312,7 @@ theorem entryAt_made (dE dP dk : Nat) {keyT : List (Σ s, Tm s)} {req : Tm (.dt 
     · exact (hs2 _ (Le.refl _)).1
   have hm := B.ctor_made (d := dP) (k := j) hall
   refine hm.mono fun X r hX hr' => ⟨hr'.1, fun M => ?_⟩
-  have l4 : st4.tab.Le X := hm.le.trans hX
+  have l4 : st4.Le X := hm.le.trans hX
   rw [hr'.2 M]
   simp only [TermTable.dens, List.map_cons, List.map_nil]
   rw [(hc X (h2.trans (h3.trans (h4.trans l4)))).2 M, (hs0 X (h3.trans (h4.trans l4))).2 M, (hs1 X (h4.trans l4)).2 M,
@@ -320,7 +320,7 @@ theorem entryAt_made (dE dP dk : Nat) {keyT : List (Σ s, Tm s)} {req : Tm (.dt 
 
 /-- The pending entry for a request: at the constructor `i0 + i` the request has, the entry of its shape. -/
 theorem entryT_made (dE dP dk : Nat) {dflt : Tm (.dt dP)} {keyT : List (Σ s, Tm s)} {req : Tm (.dt dE)} :
-    {st : Interning} → dflt.Valid st.tab → st.tab.AllValid keyT → req.Valid st.tab →
+    {st : TermTable} → dflt.Valid st → st.AllValid keyT → req.Valid st →
     (i0 : Nat) → (js : List (ExternalKey × Option Nat)) →
     Made st (entryT L dE dP dk dflt keyT req i0 js st) fun X r => r.Valid X ∧ ∀ M vals i key j,
       X.den M req.id = .ctor dE (i0 + i) vals → js[i]? = some (key, some j) →
@@ -349,7 +349,7 @@ theorem entryT_made (dE dP dk : Nat) {dflt : Tm (.dt dP)} {keyT : List (Σ s, Tm
       (hr.le (h1.trans h2)) (i0 + 1) (j2 :: js)) fun b st3 h3 hb => ?_
     have hi := B.ite_made ((hg _ (Le.refl _)).1.le (h2.trans h3)) ((ha _ (Le.refl _)).1.le h3) (hb _ (Le.refl _)).1
     refine hi.mono fun X r hX hr' => ⟨hr'.1, fun M vals i key' j' he hj => ?_⟩
-    have l3 : st3.tab.Le X := hi.le.trans hX
+    have l3 : st3.Le X := hi.le.trans hX
     rw [hr'.2 M, (hg X (h2.trans (h3.trans l3))).2 M, he]
     cases i with
     | zero =>

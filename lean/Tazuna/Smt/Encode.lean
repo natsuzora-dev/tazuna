@@ -466,7 +466,7 @@ def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Glob
   | _ :: _, _, .there v, (_, ss) => v.enc ss
 
 def scaleT (t : Tm .int) (k : Int) : B (Tm .int) := fun st =>
-  match st.tab.get? t.id with
+  match st.get? t.id with
   | some ⟨.int n, _, _, _⟩ => B.int (n * k) st
   | _ => (do B.mul t (← B.int k)) st
 

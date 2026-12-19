@@ -32,7 +32,7 @@ def instSlotsOf (L : Layout) {d e : Ty} (m : MachineV T d e) (dx dt n : Nat) (s 
   pure ((← slotsOf dx dt n [L.sort m.key, L.sort m.state] s).map fun (f, k, x, ()) => ⟨f, k, x⟩)
 
 theorem instSlotsOf_slot (L : Layout) {d e : Ty} (m : MachineV T d e) (dx dt n : Nat) (s : Tm (.dt dx))
-    (st : Interning) :
+    (st : TermTable) :
     ((instSlotsOf L m dx dt n s st).1.map InstanceSlot.slot, (instSlotsOf L m dx dt n s st).2) =
       slotsOf dx dt n [L.sort m.key, L.sort m.state] s st := by
   show (((slotsOf dx dt n _ s st).1.map _).map InstanceSlot.slot, (slotsOf dx dt n _ s st).2) = _
@@ -157,7 +157,7 @@ theorem TimerDef.Ok.le {X X' : TermTable} {m : MachineV T d e} {td : TimerDef L 
   | due h' => obtain ⟨t, ht, hd⟩ := h; exact ⟨t, ht, hd.le hle⟩
   | none _ => exact h
 
-theorem timerDefine_made (m : MachineV T d e) (st : Interning) :
+theorem timerDefine_made (m : MachineV T d e) (st : TermTable) :
     MadeOk st ((m.timerDefine L).run st) fun X td => td.Ok X := by
   unfold MachineV.timerDefine
   split
@@ -181,7 +181,7 @@ theorem MachineCode.Ok.le {X X' : TermTable} {hd : d.termCoded = true} {he : e.t
     rw [Holds.le hle (h.2.2.2.1).1]; exact h.2.2.2.2 M⟩
 
 theorem MachineCode.of_made (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
-    (st : Interning) : MadeAll st (MachineCode.of L hd he m st) fun X mc => mc.Ok X := by
+    (st : TermTable) : MadeAll st (MachineCode.of L hd he m st) fun X mc => mc.Ok X := by
   simp only [MachineCode.of]
   refine MadeAll.map ((MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll
     (MadeAll.singleB (m.instances.toClosure.define_made _ rfl st))
@@ -232,7 +232,7 @@ variable {d e : Ty} {L : Layout}
 open TermTable
 
 theorem MachineCode.react_made {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    {mc : MachineCode L hd he m} {X0 : TermTable} (h : mc.Ok X0) {st : Interning} (hX : X0.Le st.tab) :
+    {mc : MachineCode L hd he m} {X0 : TermTable} (h : mc.Ok X0) {st : TermTable} (hX : X0.Le st) :
     Made st (mc.react st) fun X rc => rc.1.Ok X ∧ rc.2.Valid X ∧ ∀ M, (X.Holds M rc.2 ↔
       (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1) := by
   have hr := h.1.le hX
@@ -258,7 +258,7 @@ theorem MachineChecks.Ok.le {X X' : TermTable} {m : MachineV T d e} {mc : Machin
 theorem MachineChecks.order_ok {m : MachineV T d e} (mc : MachineChecks L m) : OrdOk T L m.key mc.order.1 :=
   ordOf_made L m.key _ (need_ok.1 mc.order.2)
 
-theorem initT_made (m : MachineV T d e) (st : Interning) :
+theorem initT_made (m : MachineV T d e) (st : TermTable) :
     MadeOk st ((MachineV.initT L m).run st) fun X x => x.Valid X ∧
       ∀ M, RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (X.den M x.id) := by
   simp only [MachineV.initT]
@@ -267,7 +267,7 @@ theorem initT_made (m : MachineV T d e) (st : Interning) :
   obtain ⟨w, hw, hmade⟩ := embedT_made (st := st1) (hb _ (Le.refl _))
   exact MadeOk.ofB (hmade.mono fun X x _ hx => ⟨hx.1, fun M => by rw [hx.2 M]; exact embed_rel _ _ _ hw⟩)
 
-theorem MachineChecks.of_made (m : MachineV T d e) (st : Interning) :
+theorem MachineChecks.of_made (m : MachineV T d e) (st : TermTable) :
     MadeAll st (MachineChecks.of L m st) fun X mc => mc.Ok X := by
   simp only [MachineChecks.of]
   refine MadeAll.map ((MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll
@@ -290,14 +290,14 @@ theorem MachineEnv.Ok.le {X X' : TermTable} {m : MachineV T d e} {me : MachineEn
     (hle : X.Le X') : me.Ok X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩
 
-theorem FoundDefault.of_made (t : Ty) (st : Interning) :
+theorem FoundDefault.of_made (t : Ty) (st : TermTable) :
     MadeOk st ((FoundDefault.of L T t).run st) fun X x => x.term.Valid X := by
   simp only [FoundDefault.of]
   exact MadeOk.bind (MadeOk.needO (defaultS_made t st)) fun x _ _ hx => MadeOk.pure hx
 
 theorem MachineEnv.of_made (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e)
     (hk : m.key.termCoded = true) {code : MachineCode L hd he m} {checks : MachineChecks L m} {X0 : TermTable}
-    (hc : code.Ok X0) (hch : checks.Ok X0) {st : Interning} (hX : X0.Le st.tab) :
+    (hc : code.Ok X0) (hch : checks.Ok X0) {st : TermTable} (hX : X0.Le st) :
     MadeOk st ((MachineEnv.of L hd he m hk code checks).run st) fun X me => me.Ok X := by
   simp only [MachineEnv.of]
   refine MadeOk.bind (MadeOk.ofExcept (P := fun _ _ => True) fun _ _ _ _ => trivial) fun _ st1 h1 _ => ?_
@@ -406,8 +406,8 @@ def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : Machine
 
 /-- Whether `a`'s key is at most `b`'s in the model: the order built in a table after `X`, then read. -/
 noncomputable def keyLEIn {s : SmtSort} (X : TermTable) (M : SolverModel) (order : OrdT s) (a b : InstanceCheck s) : Bool :=
-  match order a.key b.key (Interning.on X) with
-  | (p, st) => (st.tab.den M p.2.id).toBool
+  match order a.key b.key X with
+  | (p, st) => (st.den M p.2.id).toBool
 
 noncomputable def instBroken (X : TermTable) (M : SolverModel) (checks : InstanceChecks) : List String :=
   ((checks.slots.filter fun c => (X.den M c.occupied.id).toBool).mergeSort (keyLEIn X M checks.order)).flatMap

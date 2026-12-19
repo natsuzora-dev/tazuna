@@ -52,7 +52,7 @@ theorem QueryCode.Ok.le {X X' : TermTable} {L : Layout} {d : Ty} {s : Side} {q :
 
 /-- A query's definitions: what `QueryCode.Ok` says, and a condition exact for the fittings of its rules and its
 resolution. -/
-theorem QueryCode.of_made {L : Layout} {d : Ty} {s : Side} (q : QueryEntry T d s) (hq) (st : Interning) :
+theorem QueryCode.of_made {L : Layout} {d : Ty} {s : Side} (q : QueryEntry T d s) (hq) (st : TermTable) :
     MadeOk st ((QueryCode.of L q hq).run st) fun X a => a.1.Ok X ∧ a.2.Valid X ∧
       ∀ M, (X.Holds M a.2 ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1) := by
   simp only [QueryCode.of]
@@ -86,7 +86,7 @@ theorem QueryEnv.Ok.le {X X' : TermTable} {L : Layout} {d c : Ty} {q : QueryV T 
   ⟨h.1.le hle, fun k hk => (h.2.1 k hk).le hle, fun M => forall2_imp_mem (fun _ _ _ hk hr => by
     rw [TermTable.den_le hle M (h.2.1 _ hk).1]; exact hr) (h.2.2 M)⟩
 
-theorem QueryEnv.of_made {L : Layout} {d c : Ty} (q : QueryV T d c) (hq) (st : Interning) :
+theorem QueryEnv.of_made {L : Layout} {d c : Ty} (q : QueryV T d c) (hq) (st : TermTable) :
     MadeOk st ((QueryEnv.of L q hq).run st) fun X a => a.1.Ok X ∧ a.2.Valid X ∧
       ∀ M, (X.Holds M a.2 ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1) := by
   simp only [QueryEnv.of]
@@ -137,8 +137,8 @@ theorem encodeQuery_made {v : ServiceV T} [Runnable v] (i : Fin v.queries.length
     {qe : QueryEnv L (v.queries.get i)} {X0 : TermTable} (hqe : qe.Ok X0)
     {eq : EqT (L.sort v.caller)} (heq : ∀ M, EqOk T M L X0 v.caller eq)
     {C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)} {lf : LayoutFacts v} {S : SymState L v}
-    {st : Interning} (hX : X0.Le st.tab) (hS : S.Valid st.tab) {sc : Tm (L.sort v.caller)}
-    {si : Tm (L.sort (v.queries.get i).payload)} (hsc : sc.Valid st.tab) (hsi : si.Valid st.tab) :
+    {st : TermTable} (hX : X0.Le st) (hS : S.Valid st) {sc : Tm (L.sort v.caller)}
+    {si : Tm (L.sort (v.queries.get i).payload)} (hsc : sc.Valid st) (hsi : si.Valid st) :
     Made st (encodeQuery L eq (v.queries.get i) C hq qe S sc si st) fun X oc =>
       oc.1.callerOk.Valid X ∧ (∀ p ∈ oc.1.rules, p.2.Valid X) ∧ oc.1.result.Valid X ∧ oc.2.Valid X ∧
       ∀ M, RuleV.fits L.count (v.queries.get i).validates ∧ ((v.queries.get i).resolve.fits L.count).1 →
@@ -154,7 +154,7 @@ theorem encodeQuery_made {v : ServiceV T} [Runnable v] (i : Fin v.queries.length
   refine Made.bind' (encodeAdmit_made hsf.payload hcf heq hqe.1.1 hqe.2.1 hqe.2.2 hX hsc hsi)
     fun ac st1 h1 hac => ?_
   obtain ⟨a, c1⟩ := ac
-  have hv1 : st1.tab.AllValid [⟨_, S.data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, S.now⟩] := by
+  have hv1 : st1.AllValid [⟨_, S.data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, S.now⟩] := by
     intro x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl
@@ -179,13 +179,13 @@ theorem encodeQuery_made {v : ServiceV T} [Runnable v] (i : Fin v.queries.length
     fun M hfit s caller payload hR hcal hpay => ?_⟩
   have hok := haX.2.2.2.1 M caller hcal
   have hrules := haX.2.2.2.2 M hfit.1 payload hpay
-  have hd2 : RelV (T := T) L v.data (Ty.up _ hsf.data s.data) (st2.tab.den M S.data.id) := by
+  have hd2 : RelV (T := T) L v.data (Ty.up _ hsf.data s.data) (st2.den M S.data.id) := by
     rw [← TermTable.den_le l2 M (hS.1.le (h1.trans h2)).1]; exact hR.data
-  have hn2 : st2.tab.den M S.now.id = .int s.now := by
+  have hn2 : st2.den M S.now.id = .int s.now := by
     rw [← TermTable.den_le l2 M (hS.2.1.le (h1.trans h2)).1]; exact hR.now
-  have hc2 : RelV (T := T) L v.caller (Ty.up _ hcf caller) (st2.tab.den M sc.id) := by
+  have hc2 : RelV (T := T) L v.caller (Ty.up _ hcf caller) (st2.den M sc.id) := by
     rw [← TermTable.den_le l2 M (hsc.le (h1.trans h2)).1]; exact hcal
-  have hp2 : RelV (T := T) L _ (Ty.up _ hsf.payload payload) (st2.tab.den M si.id) := by
+  have hp2 : RelV (T := T) L _ (Ty.up _ hsf.payload payload) (st2.den M si.id) := by
     rw [← TermTable.den_le l2 M (hsi.le (h1.trans h2)).1]; exact hpay
   have hctx := (hcx _ (TermTable.Le.refl _)).2 M s caller payload hd2 hn2 hc2 hp2
   have hres := hoX.2.2 M (((hqe.1.2.2 M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)

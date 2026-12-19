@@ -53,8 +53,8 @@ theorem slotsDen_of_range {X : TermTable} {M : SolverModel} {d dt : Nat} {ss : L
   | _, 0, _ :: _, h, _, _, _, _ | _, _ + 1, [], h, _, _, _, _ => h.elim
   | _, 0, [], _, _ :: _, hl, _, _ | _, _ + 1, _ :: _, _, [], hl, _, _ => by simp at hl
 
-theorem pendingSlotAt_made (L : Layout) (T : TypeTable) {d dt : Nat} {s : Tm (.dt d)} {st : Interning}
-    (hs : s.Valid st.tab) (i : Nat) :
+theorem pendingSlotAt_made (L : Layout) (T : TypeTable) {d dt : Nat} {s : Tm (.dt d)} {st : TermTable}
+    (hs : s.Valid st) (i : Nat) :
     Made st (pendingSlotAt L T d dt i s st) fun X p => (p.slot.1.Valid X ∧ p.slot.2.Valid X) ∧ ∀ M b vs,
       M.sel d 0 i (X.den M s.id) = .ctor dt 0 (.bool b :: vs) → vs.length = 2 →
       X.den M p.slot.1.id = .bool b ∧ p.slot.2.dens X M = vs := by
@@ -78,8 +78,8 @@ theorem pendingSlotAt_made (L : Layout) (T : TypeTable) {d dt : Nat} {s : Tm (.d
 def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val :=
   (M.sel dt 0 0 (M.sel d 0 i w), M.sel dt 0 1 (M.sel d 0 i w), M.sel dt 0 2 (M.sel d 0 i w))
 
-theorem pendingSlotAt_den (L : Layout) (T : TypeTable) {d dt : Nat} {s : Tm (.dt d)} {st : Interning}
-    (hs : s.Valid st.tab) (i : Nat) :
+theorem pendingSlotAt_den (L : Layout) (T : TypeTable) {d dt : Nat} {s : Tm (.dt d)} {st : TermTable}
+    (hs : s.Valid st) (i : Nat) :
     Made st (pendingSlotAt L T d dt i s st) fun X p => ∀ M,
       (X.den M p.flag.id, X.den M p.id.id, X.den M p.entry.id) = pendingSlotV M d dt i (X.den M s.id) := by
   simp only [pendingSlotAt]
@@ -93,8 +93,8 @@ theorem pendingSlotAt_den (L : Layout) (T : TypeTable) {d dt : Nat} {s : Tm (.dt
   simp only [pendingSlotV, (hf X (h3.trans (h4.trans hX))).2 M, (ha X (h4.trans hX)).2 M, (hc X hX).2 M, ex]
 
 /-- The pending table's slots, read from its term `s`. -/
-theorem pendingSlotsOf_made (L : Layout) (T : TypeTable) {d dt n : Nat} {s : Tm (.dt d)} {st : Interning}
-    (hs : s.Valid st.tab) :
+theorem pendingSlotsOf_made (L : Layout) (T : TypeTable) {d dt n : Nat} {s : Tm (.dt d)} {st : TermTable}
+    (hs : s.Valid st) :
     Made st (pendingSlotsOf L T d dt n s st) fun X ps => SlotsValid X (ps.map PendingSlot.slot) ∧ ∀ M sv,
       X.den M s.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = 2) →
       SlotsDen X M (ps.map PendingSlot.slot) sv := by
@@ -240,8 +240,8 @@ end
 theorem pendingSlot_made {v : ServiceV T} (K : RequestKeys L v.event) {dE dP dk : Nat}
     (hE : L.dtOf (.dsl .request [v.event]) = dE) (hP : L.dtOf (pendingEntry T) = dP) {dflt : Tm (L.sort (pendingEntry T))}
     (js : List (Option Nat)) {keyT : List (Σ s, Tm s)} (f : Tm .bool) (id : Tm .int)
-    {req : Tm (L.sort (.dsl .request [v.event]))} {st : Interning} (hd : dflt.Valid st.tab) (hk : st.tab.AllValid keyT)
-    (hr : req.Valid st.tab) :
+    {req : Tm (L.sort (.dsl .request [v.event]))} {st : TermTable} (hd : dflt.Valid st) (hk : st.AllValid keyT)
+    (hr : req.Valid st) :
     Made st (pendingSlot L T K dE dP dk hE hP dflt js keyT f id req st) fun X p => p.flag = f ∧ p.id = id ∧
       p.entry.Valid X ∧ ∀ M vals i key j, X.den M req.id = .ctor dE (0 + i) vals →
         ((L.externalsOf v.event).zip js)[i]? = some (key, some j) →
@@ -258,8 +258,8 @@ theorem externalSlots_made {v : ServiceV T} {lf : LayoutFacts v} (K : RequestKey
     {os : Owners L v.event ds} {js : List (Option Nat)} (hjs : shapeIdxs lf.shapes os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [v.event]) = some (dE, nE))
     (hPE : L.find? (pendingEntry T) = some (dP, nP)) (dflt : Tm (L.sort (pendingEntry T))) (keyT : List (Σ s, Tm s)) :
-    {st : Interning} → (S : List (Slot [L.sort (.dsl .request [v.event])])) → {n : Tm .int} →
-    dflt.Valid st.tab → st.tab.AllValid keyT → SlotsValid st.tab S → n.Valid st.tab →
+    {st : TermTable} → (S : List (Slot [L.sort (.dsl .request [v.event])])) → {n : Tm .int} →
+    dflt.Valid st → st.AllValid keyT → SlotsValid st S → n.Valid st →
     Made st (externalSlots L T K dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n st) fun X r =>
       SlotsValid X (r.1.map PendingSlot.slot) ∧ r.2.Valid X ∧ ∀ M (snd : Requester T) sv (reqs : List (RequestV T v.event)) (n0 : Nat),
       SlotsDen X M S sv → Holds2 (EBag L (.dsl .request [v.event])) reqs sv → (∀ x ∈ reqs, x.Reach P) →
@@ -280,7 +280,7 @@ theorem externalSlots_made {v : ServiceV T} {lf : LayoutFacts v} (K : RequestKey
   | st, (f, x, ()) :: S, n, hd, hk, hS, hn => by
     have hS' := slotsValid_cons.1 hS
     have hf := hS'.1.1
-    have hx : x.Valid st.tab := hS'.1.2.1
+    have hx : x.Valid st := hS'.1.2.1
     simp only [externalSlots]
     refine Made.bind' (pendingSlot_made K (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) js f n hd hk hx)
       fun p st0 h0 hp => ?_
@@ -290,12 +290,12 @@ theorem externalSlots_made {v : ServiceV T} {lf : LayoutFacts v} (K : RequestKey
       fun i st3 h3 hi => ?_
     refine Made.bind' (B.add_made (hn.le (h0.trans (h1.trans (h2.trans h3)))) (hi _ (TermTable.Le.refl _)).1)
       fun n' st4 h4 hn' => ?_
-    have l04 : st.tab.Le st4.tab := h0.trans (h1.trans (h2.trans (h3.trans h4)))
+    have l04 : st.Le st4 := h0.trans (h1.trans (h2.trans (h3.trans h4)))
     refine Made.bind' (externalSlots_made K hP sd hshs hjs hE hPE dflt keyT S (hd.le l04)
       (TermTable.AllValid.le hk l04) (hS'.2.le l04) (hn' _ (TermTable.Le.refl _)).1)
       fun rest st5 h5 hrest => Made.pure' fun X hX => ?_
-    have l4 : st4.tab.Le X := h5.trans hX
-    have l0 : st0.tab.Le X := h1.trans (h2.trans (h3.trans (h4.trans l4)))
+    have l4 : st4.Le X := h5.trans hX
+    have l0 : st0.Le X := h1.trans (h2.trans (h3.trans (h4.trans l4)))
     obtain ⟨hpf, hpi, hpv, hpe⟩ := hp X l0
     obtain ⟨hv, hr2, hr⟩ := hrest X hX
     have hslot : p.slot = (f, n, p.entry, ()) := by simp [PendingSlot.slot, hpf, hpi]
@@ -342,7 +342,7 @@ theorem externalSlots_made {v : ServiceV T} {lf : LayoutFacts v} (K : RequestKey
 
 /-- A start's requests split into the external ones and the service's own. -/
 theorem splitItems_made {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
-    {st : Interning} {LS : List (Slot [L.sort (.dsl .request [e])])} (hS : SlotsValid st.tab LS) :
+    {st : TermTable} {LS : List (Slot [L.sort (.dsl .request [e])])} (hS : SlotsValid st LS) :
     Made st (splitItems K LS st) fun X SP => SlotsValid X SP.1 ∧ SlotsValid X SP.2 ∧ ∀ M sv (reqs : List (RequestV T e)),
       SlotsDen X M LS sv → Holds2 (EBag L (.dsl .request [e])) reqs sv →
       ∃ sv1 sv2, SlotsDen X M SP.1 sv1 ∧ Holds2 (EBag L (.dsl .request [e])) (reqs.filter (·.isExternal)) sv1 ∧
@@ -373,8 +373,8 @@ theorem splitItems_made {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.fin
 
 /-- A start's requests, split: the external ones and the service's own, each in its slots. -/
 theorem startSplit_made {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
-    {m : MachineV T d e} (me : MachineEnv L m) (w : StartSlot L m) {st : Interning} (hf : w.flag.Valid st.tab)
-    (hr : w.requests.Valid st.tab) :
+    {m : MachineV T d e} (me : MachineEnv L m) (w : StartSlot L m) {st : TermTable} (hf : w.flag.Valid st)
+    (hr : w.requests.Valid st) :
     Made st (startSplit L K me w st) fun X SP => SlotsValid X SP.1 ∧ SlotsValid X SP.2 ∧ ∀ M (b : Bool)
       (xs : List (RequestV T e)), X.den M w.flag.id = .bool b →
       (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
@@ -383,7 +383,7 @@ theorem startSplit_made {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.fin
   simp only [startSplit]
   refine Made.bind' (startItems_made me.requests.h w hf hr) fun S st1 h1 hS => ?_
   refine (splitItems_made (T := T) K hE (hS _ (TermTable.Le.refl _)).1).mono fun X SP hX h => ⟨h.1, h.2.1, fun M b xs hb hx => ?_⟩
-  have l1 : st1.tab.Le X := (splitItems_made (T := T) K hE (hS _ (TermTable.Le.refl _)).1).le.trans hX
+  have l1 : st1.Le X := (splitItems_made (T := T) K hE (hS _ (TermTable.Le.refl _)).1).le.trans hX
   obtain ⟨sv, hSd, hh⟩ := (hS X l1).2 M b xs hb hx
   exact h.2.2 M sv _ hSd hh
 
@@ -403,26 +403,26 @@ theorem countOk_of_sizes {X : TermTable} {M : SolverModel} {m : MachineV T d e} 
   rfl
 
 theorem startExternals_made {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (w : StartSlot L m) {st : Interning} (hf : w.flag.Valid st.tab) (hr : w.requests.Valid st.tab) :
+    (me : MachineEnv L m) (w : StartSlot L m) {st : TermTable} (hf : w.flag.Valid st) (hr : w.requests.Valid st) :
     Made st ((do sizeT (← startSplit L senv.requests me w).1 : B (Tm .int)) st) fun X c => c.Valid X ∧
       ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T v.event)),
         CountOk X M L m κ F (fun a => (Step.externalRequests (sentList m κ F a)).length) w c := by
   refine Made.bind' (startSplit_made senv.requests senv.hE me w hf hr) fun SP st1 h1 hSP => ?_
   refine (sizeT_made (hSP _ (TermTable.Le.refl _)).1).mono fun X c hX hc => ⟨hc.1, fun M α κ F => ?_⟩
-  have l1 : st1.tab.Le X := (sizeT_made (hSP _ (TermTable.Le.refl _)).1).le.trans hX
+  have l1 : st1.Le X := (sizeT_made (hSP _ (TermTable.Le.refl _)).1).le.trans hX
   refine countOk_of_sizes w (·.isExternal) κ F _ (fun a => by rw [Step.externalRequests, sentList, List.filter_map, List.length_map]; rfl)
     fun b xs hb hx => ?_
   obtain ⟨sv1, -, hS1, hh1, -⟩ := (hSP X l1).2.2 M b xs hb hx
   rw [hc.2 M sv1 hS1, ← holds2_length hh1]; rfl
 
 theorem startOwns_made {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (w : StartSlot L m) {st : Interning} (hf : w.flag.Valid st.tab) (hr : w.requests.Valid st.tab) :
+    (me : MachineEnv L m) (w : StartSlot L m) {st : TermTable} (hf : w.flag.Valid st) (hr : w.requests.Valid st) :
     Made st ((do sizeT (← startSplit L senv.requests me w).2 : B (Tm .int)) st) fun X c => c.Valid X ∧
       ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T v.event)),
         CountOk X M L m κ F (fun a => (Step.queuedOf (sentList m κ F a)).length) w c := by
   refine Made.bind' (startSplit_made senv.requests senv.hE me w hf hr) fun SP st1 h1 hSP => ?_
   refine (sizeT_made (hSP _ (TermTable.Le.refl _)).2.1).mono fun X c hX hc => ⟨hc.1, fun M α κ F => ?_⟩
-  have l1 : st1.tab.Le X := (sizeT_made (hSP _ (TermTable.Le.refl _)).2.1).le.trans hX
+  have l1 : st1.Le X := (sizeT_made (hSP _ (TermTable.Le.refl _)).2.1).le.trans hX
   refine countOk_of_sizes w (!·.isExternal) κ F _ (fun a => by rw [Step.length_queuedOf, sentList, List.filter_map, List.length_map]; rfl)
     fun b xs hb hx => ?_
   obtain ⟨sv1, sv2, -, -, hS2, hh2⟩ := (hSP X l1).2.2 M b xs hb hx
@@ -437,8 +437,8 @@ theorem external_of_list (ho : L.ownsOf e = []) {xs : List (RequestV T e)} {z : 
 
 /-- The starts' count of external requests. -/
 theorem reqCount_made {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (ws : List (StartSlot L m)) {st : Interning}
-    (hws : ∀ w ∈ ws, w.flag.Valid st.tab ∧ w.requests.Valid st.tab) :
+    (me : MachineEnv L m) (ws : List (StartSlot L m)) {st : TermTable}
+    (hws : ∀ w ∈ ws, w.flag.Valid st ∧ w.requests.Valid st) :
     Made st (reqCount L senv.requests me ws st) fun X r => r.Valid X ∧ ∀ M {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) svX (E : List α), SlotsDen X M (ws.map StartSlot.slot) svX →
       Holds2 (EList (L := L) m κ F) E svX →
@@ -447,7 +447,7 @@ theorem reqCount_made {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf
   refine Made.bind' (Made.mapM ws fun w hw st' h' =>
     startExternals_made senv me w ((hws w hw).1.le h') ((hws w hw).2.le h')) fun cs st1 h1 hcs => ?_
   have hsum := B.sumT_made fun c hc => by
-      obtain ⟨_, -, hw⟩ := forall2_mem_right (hcs _ (TermTable.Le.refl st1.tab)) c hc; exact hw.1
+      obtain ⟨_, -, hw⟩ := forall2_mem_right (hcs _ (TermTable.Le.refl st1)) c hc; exact hw.1
   refine hsum.mono fun X r hX hr => ⟨hr.1, fun M α κ F svX E hS hE => ?_⟩
   rw [hr.2 M, count_sum m κ F _ ws cs svX E hS hE (forall2_imp (fun _ _ h => h.2 M κ F) (hcs X (hsum.le.trans hX)))]
 
@@ -463,8 +463,8 @@ theorem queued_zero (K : RequestKeys L e) (ho : K.owns.isEmpty = true) {m : Mach
 
 /-- The starts' count of the service's own requests. -/
 theorem ownCount_made {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (ws : List (StartSlot L m)) {st : Interning}
-    (hws : ∀ w ∈ ws, w.flag.Valid st.tab ∧ w.requests.Valid st.tab) :
+    (me : MachineEnv L m) (ws : List (StartSlot L m)) {st : TermTable}
+    (hws : ∀ w ∈ ws, w.flag.Valid st ∧ w.requests.Valid st) :
     Made st (ownCount L senv.requests me ws st) fun X r => r.Valid X ∧ ∀ M {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) svX (E : List α), SlotsDen X M (ws.map StartSlot.slot) svX →
       Holds2 (EList (L := L) m κ F) E svX →
@@ -477,7 +477,7 @@ theorem ownCount_made {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf
   · refine Made.bind' (Made.mapM ws fun w hw st' h' =>
       startOwns_made senv me w ((hws w hw).1.le h') ((hws w hw).2.le h')) fun cs st1 h1 hcs => ?_
     have hsum := B.sumT_made fun c hc => by
-      obtain ⟨_, -, hw⟩ := forall2_mem_right (hcs _ (TermTable.Le.refl st1.tab)) c hc; exact hw.1
+      obtain ⟨_, -, hw⟩ := forall2_mem_right (hcs _ (TermTable.Le.refl st1)) c hc; exact hw.1
     refine hsum.mono fun X r hX hr => ⟨hr.1, fun M α κ F svX E hS hE => ?_⟩
     rw [hr.2 M, count_sum m κ F _ ws cs svX E hS hE (forall2_imp (fun _ _ h => h.2 M κ F) (hcs X (hsum.le.trans hX)))]
 
@@ -489,9 +489,9 @@ include hP hshs hjs
 
 /-- A start's new pending entries: none when its flag is off, else its item's external requests numbered from the
 base `nb` builds. -/
-theorem startNews_made (w : StartSlot L m) {nb : B (Tm .int)} {NB : TermTable → Tm .int → Prop} {st : Interning}
-    (hpd : senv.pdflt.Valid st.tab) (hf : w.flag.Valid st.tab) (hk : w.key.Valid st.tab) (hr : w.requests.Valid st.tab)
-    (hnb : ∀ st' : Interning, st.tab.Le st'.tab → Made st' (nb st') fun X r => r.Valid X ∧ NB X r) :
+theorem startNews_made (w : StartSlot L m) {nb : B (Tm .int)} {NB : TermTable → Tm .int → Prop} {st : TermTable}
+    (hpd : senv.pdflt.Valid st) (hf : w.flag.Valid st) (hk : w.key.Valid st) (hr : w.requests.Valid st)
+    (hnb : ∀ st' : TermTable, st.Le st' → Made st' (nb st') fun X r => r.Valid X ∧ NB X r) :
     Made st ((do pure (← externalSlots L T senv.requests senv.dE senv.dP me.keyTuple.d (Layout.dtOf_eq senv.hE)
         (Layout.dtOf_eq senv.hPE) senv.pdflt js [⟨_, w.key⟩] (← startSplit L senv.requests me w).1 (← nb)).1 :
         B (List (PendingSlot L T))) st) fun X ps => SlotsValid X (ps.map PendingSlot.slot) ∧ ∀ M,
@@ -508,7 +508,7 @@ theorem startNews_made (w : StartSlot L m) {nb : B (Tm .int)} {NB : TermTable �
     [⟨_, w.key⟩] SP.1 (hpd.le (h1.trans h2)) (by simpa [TermTable.AllValid] using hk.le (h1.trans h2)) hS1
     (hrn _ (TermTable.Le.refl _)).1
   refine Made.bind' hes fun r st3 h3 hr3 => Made.pure' fun X hX => ?_
-  have l2 : st2.tab.Le X := h3.trans hX
+  have l2 : st2.Le X := h3.trans hX
   obtain ⟨hv, -, hrel⟩ := hr3 X hX
   refine ⟨hv, fun M => ⟨fun hb => ?_, fun κ F a n0 hb ha hsent hN => ?_⟩⟩
   · obtain ⟨sv1, -, hd1, hh1, -⟩ := (hSP X (h2.trans l2)).2.2 M false [] hb (fun h => nomatch h)
@@ -531,9 +531,9 @@ theorem startNews_made (w : StartSlot L m) {nb : B (Tm .int)} {NB : TermTable �
 omit hP hshs hjs in
 /-- A start's own requests: none when its flag is off, else its item's own requests placed from the base `qb`
 builds. -/
-theorem startOwnSlots_made (w : StartSlot L m) {qb : B (Tm .int)} {NQ : TermTable → Tm .int → Prop} {st : Interning}
-    (hf : w.flag.Valid st.tab) (hr : w.requests.Valid st.tab)
-    (hqb : ∀ st' : Interning, st.tab.Le st'.tab → Made st' (qb st') fun X r => r.Valid X ∧ NQ X r) :
+theorem startOwnSlots_made (w : StartSlot L m) {qb : B (Tm .int)} {NQ : TermTable → Tm .int → Prop} {st : TermTable}
+    (hf : w.flag.Valid st) (hr : w.requests.Valid st)
+    (hqb : ∀ st' : TermTable, st.Le st' → Made st' (qb st') fun X r => r.Valid X ∧ NQ X r) :
     Made st ((do pure (← ownSlots (← startSplit L senv.requests me w).2 (← qb)).1 : B (List (OwnSlot L v.event))) st)
       fun X os => SlotsValid X (os.map OwnSlot.slot) ∧ ∀ M,
       (X.den M w.flag.id = .bool false → OwnAt (T := T) X M L os []) ∧
@@ -545,7 +545,7 @@ theorem startOwnSlots_made (w : StartSlot L m) {qb : B (Tm .int)} {NQ : TermTabl
   refine Made.bind' (hqb st1 h1) fun rq st2 h2 hrq => ?_
   refine Made.bind' (ownSlots_made (T := T) SP.2 (hSP _ h2).2.1 (hrq _ (TermTable.Le.refl _)).1) fun r st3 h3 hr3 =>
     Made.pure' fun X hX => ?_
-  have l2 : st2.tab.Le X := h3.trans hX
+  have l2 : st2.Le X := h3.trans hX
   obtain ⟨hv, -, hrel⟩ := hr3 X hX
   refine ⟨hv, fun M => ⟨fun hb => ?_, fun κ F a q0 hb ha hQ => ?_⟩⟩
   · obtain ⟨-, sv2, -, -, hd2, hh2⟩ := (hSP X (h2.trans l2)).2.2 M false [] hb (fun h => nomatch h)
@@ -562,10 +562,10 @@ theorem startOwnSlots_made (w : StartSlot L m) {qb : B (Tm .int)} {NQ : TermTabl
 
 /-- The starts' new pending entries and own requests, item by item in the order the start slots hold them. -/
 theorem startParts_made {nb qb : StartSlot L m → B (Tm .int)} {NB NQ : StartSlot L m → TermTable → Tm .int → Prop}
-    (ws : List (StartSlot L m)) {st : Interning} (hpd : senv.pdflt.Valid st.tab)
-    (hws : ∀ w ∈ ws, w.flag.Valid st.tab ∧ w.key.Valid st.tab ∧ w.requests.Valid st.tab)
-    (hnb : ∀ w ∈ ws, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (nb w st') fun X r => r.Valid X ∧ NB w X r)
-    (hqb : ∀ w ∈ ws, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (qb w st') fun X r => r.Valid X ∧ NQ w X r) :
+    (ws : List (StartSlot L m)) {st : TermTable} (hpd : senv.pdflt.Valid st)
+    (hws : ∀ w ∈ ws, w.flag.Valid st ∧ w.key.Valid st ∧ w.requests.Valid st)
+    (hnb : ∀ w ∈ ws, ∀ st' : TermTable, st.Le st' → Made st' (nb w st') fun X r => r.Valid X ∧ NB w X r)
+    (hqb : ∀ w ∈ ws, ∀ st' : TermTable, st.Le st' → Made st' (qb w st') fun X r => r.Valid X ∧ NQ w X r) :
     Made st (startParts L senv me js nb qb ws st) fun X r => SlotsValid X (r.1.map PendingSlot.slot) ∧
       SlotsValid X (r.2.map OwnSlot.slot) ∧ ∀ M {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) (na qa : α → Nat) svX (E : List α),
@@ -655,8 +655,8 @@ theorem machines_starts {v : ServiceV T} {hd : v.data.termCoded = true} {he : v.
     {X0 : TermTable} {data : Tm (L.sort v.data)} {now : Tm .int} {ev : Tm (L.sort v.event)} :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (∀ m ∈ ms, m.key.orderable T = true) →
-    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : Interning} → X0.Le st.tab → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
-    data.Valid st.tab → now.Valid st.tab → ev.Valid st.tab →
+    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : TermTable} → X0.Le st → (∀ p ∈ xs.toSigma, p.2.Valid st) →
+    data.Valid st → now.Valid st → ev.Valid st →
     Made st (encodeMachines L hd he ms mes xs data now ev st) fun X r =>
       ∀ M (dat : v.data.den0 T) (tnow : Int) (evv : v.event.den0 T) (sms : Step.Machines ms),
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
@@ -747,10 +747,10 @@ theorem slotsValid_append_map {ss : List SmtSort} {X : TermTable} {α : Type} {f
 /-- The next own request's place after the starts': `q` moved past the starts' own requests, read by the rest `K` of
 the run. -/
 theorem ownNext_bind {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (ws : List (StartSlot L m)) {q : Tm .int} {st : Interning} (hq : q.Valid st.tab)
-    (hws : ∀ w ∈ ws, w.flag.Valid st.tab ∧ w.requests.Valid st.tab) {β : Type} {K : Tm .int → B β}
+    (me : MachineEnv L m) (ws : List (StartSlot L m)) {q : Tm .int} {st : TermTable} (hq : q.Valid st)
+    (hws : ∀ w ∈ ws, w.flag.Valid st ∧ w.requests.Valid st) {β : Type} {K : Tm .int → B β}
     {Q : TermTable → β → Prop}
-    (hK : ∀ q' st', st.tab.Le st'.tab → (∀ X, st'.tab.Le X → q'.Valid X ∧ ∀ M {α : Type} (κ : α → m.key.den0 T)
+    (hK : ∀ q' st', st.Le st' → (∀ X, st'.Le X → q'.Valid X ∧ ∀ M {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) svX (E : List α) (q0 : Nat), SlotsDen X M (ws.map StartSlot.slot) svX →
       Holds2 (EList (L := L) m κ F) E svX → X.den M q.id = .int q0 →
       X.den M q'.id = .int ((q0 + (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum : Nat) : Int)) →
@@ -773,9 +773,9 @@ theorem encodeStarts_made {P : List (AnySite T)} (hP : SitesUnique P) {v : Servi
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {st : Interning} → senv.pdflt.Valid st.tab →
-    (∀ p ∈ sts.toSigma, SlotsValid st.tab (p.2.map StartSlot.slot)) → {n q : Tm .int} → n.Valid st.tab →
-    q.Valid st.tab →
+    (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {st : TermTable} → senv.pdflt.Valid st →
+    (∀ p ∈ sts.toSigma, SlotsValid st (p.2.map StartSlot.slot)) → {n q : Tm .int} → n.Valid st →
+    q.Valid st →
     Made st (encodeStarts L lf os senv ms mes sts n q st) fun X r =>
       SlotsValid X (r.1.map PendingSlot.slot) ∧ r.2.1.Valid X ∧ SlotsValid X (r.2.2.1.map OwnSlot.slot) ∧
       r.2.2.2.Valid X ∧ ∀ M (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms),
@@ -794,12 +794,12 @@ theorem encodeStarts_made {P : List (AnySite T)} (hP : SitesUnique P) {v : Servi
     exact ⟨by simpa using hn0, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
       by simpa using hq0, ownRel_nil q0⟩
   | m :: ms, .cons me mes, .cons ws sts, st, hpd, hsts, n, q, hn, hq => by
-    have hws0 : SlotsValid st.tab (ws.map StartSlot.slot) := hsts ⟨m, ws⟩ (by simp)
-    have hws : ∀ {X : TermTable}, st.tab.Le X → ∀ w ∈ ws, w.flag.Valid X ∧ w.key.Valid X ∧ w.requests.Valid X :=
+    have hws0 : SlotsValid st (ws.map StartSlot.slot) := hsts ⟨m, ws⟩ (by simp)
+    have hws : ∀ {X : TermTable}, st.Le X → ∀ w ∈ ws, w.flag.Valid X ∧ w.key.Valid X ∧ w.requests.Valid X :=
       fun hle w hw => have h := slotsValid_of_mem (hws0.le hle) hw; ⟨h.1, h.2.1, h.2.2.1⟩
     have hord := me.checks.order_ok
     simp only [encodeStarts]
-    have hcR : ∀ st' : Interning, st.tab.Le st'.tab →
+    have hcR : ∀ st' : TermTable, st.Le st' →
         Made st' ((ws.mapM (fun s => do pure (s, ← sizeT (← startSplit L senv.requests me s).1)) :
           B (List (StartSlot L m × Tm .int))) st')
           fun X cs => Forall2 (fun s (p : StartSlot L m × Tm .int) => p.1 = s ∧ p.2.Valid X ∧ ∀ M {α : Type}
@@ -813,7 +813,7 @@ theorem encodeStarts_made {P : List (AnySite T)} (hP : SitesUnique P) {v : Servi
         rw [e]
         exact Made.bind' (startExternals_made senv me w hw'.1 hw'.2.2) fun c _ _ hc =>
           Made.pure' fun X hX => ⟨rfl, (hc X hX).1, fun M α κ F => (hc X hX).2 M κ F⟩
-    have hcO : ∀ st' : Interning, st.tab.Le st'.tab →
+    have hcO : ∀ st' : TermTable, st.Le st' →
         Made st' ((ws.mapM (fun s => do pure (s, ← sizeT (← startSplit L senv.requests me s).2)) :
           B (List (StartSlot L m × Tm .int))) st')
           fun X cs => Forall2 (fun s (p : StartSlot L m × Tm .int) => p.1 = s ∧ p.2.Valid X ∧ ∀ M {α : Type}
@@ -831,10 +831,10 @@ theorem encodeStarts_made {P : List (AnySite T)} (hP : SitesUnique P) {v : Servi
     refine Made.bind' (hcO st1 h1) fun cO st2 h2 hcO2 => ?_
     have hfR := forall2_fst (hcR1 _ (TermTable.Le.refl _))
     have hfO := forall2_fst (hcO2 _ (TermTable.Le.refl _))
-    have hvR : ∀ {X : TermTable}, st1.tab.Le X → ∀ p ∈ cR, p.1.key.Valid X ∧ p.2.Valid X := fun hle p hp => by
+    have hvR : ∀ {X : TermTable}, st1.Le X → ∀ p ∈ cR, p.1.key.Valid X ∧ p.2.Valid X := fun hle p hp => by
       obtain ⟨w, hw, rfl, hv, -⟩ := forall2_mem_right (hcR1 _ hle) p hp
       exact ⟨(hws (h1.trans hle) _ hw).2.1, hv⟩
-    have hvO : ∀ {X : TermTable}, st2.tab.Le X → ∀ p ∈ cO, p.1.key.Valid X ∧ p.2.Valid X := fun hle p hp => by
+    have hvO : ∀ {X : TermTable}, st2.Le X → ∀ p ∈ cO, p.1.key.Valid X ∧ p.2.Valid X := fun hle p hp => by
       obtain ⟨w, hw, rfl, hv, -⟩ := forall2_mem_right (hcO2 _ hle) p hp
       exact ⟨(hws (h1.trans (h2.trans hle)) _ hw).2.1, hv⟩
     have l01 := h1.trans h2
@@ -855,12 +855,12 @@ theorem encodeStarts_made {P : List (AnySite T)} (hP : SitesUnique P) {v : Servi
       ((hq' _ (TermTable.Le.refl _)).1.le (h5.trans h6))) fun r st7 h7 hr => ?_
     obtain ⟨rest, n', orest, q''⟩ := r
     refine Made.pure' fun X hX => ?_
-    have l7 : st7.tab.Le X := hX
-    have l6 : st6.tab.Le X := h7.trans l7
-    have l5 : st5.tab.Le X := h6.trans l6
-    have l4 : st4.tab.Le X := h5.trans l5
-    have l3 : st3.tab.Le X := h4.trans l4
-    have l2 : st2.tab.Le X := h3.trans l3
+    have l7 : st7.Le X := hX
+    have l6 : st6.Le X := h7.trans l7
+    have l5 : st5.Le X := h6.trans l6
+    have l4 : st4.Le X := h5.trans l5
+    have l3 : st3.Le X := h4.trans l4
+    have l2 : st2.Le X := h3.trans l3
     obtain ⟨hSO1, hSO2, hSO⟩ := hSO X l3
     obtain ⟨hr1, hr2, hr3, hr4, hr⟩ := hr X l7
     refine ⟨slotsValid_append_map hSO1 hr1, hr2, slotsValid_append_map hSO2 hr3, hr4,
@@ -936,8 +936,8 @@ end
 /-- The pending table after the step: the new entries moved into the free slots. The condition is exact for the
 entries fitting; where it holds, the table holds the old entries and one written entry per new request. -/
 theorem encodePending_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))}
-    (senv : StepEnv L lf) {pending : Tm (L.sort (pendingTable T))} {news : List (PendingSlot L T)} {st : Interning}
-    (hp : pending.Valid st.tab) (hn : SlotsValid st.tab (news.map PendingSlot.slot)) :
+    (senv : StepEnv L lf) {pending : Tm (L.sort (pendingTable T))} {news : List (PendingSlot L T)} {st : TermTable}
+    (hp : pending.Valid st) (hn : SlotsValid st (news.map PendingSlot.slot)) :
     Made st (encodePending L senv pending news st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧
       ∀ M (ps0 : List (Step.Pending T v.event)) (reqs : List (Requester T × RequestV T v.event)) sv
         (zs : List ((Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table))
@@ -1024,8 +1024,8 @@ def pendingBelowT {v : ServiceV T} (lf : LayoutFacts v) (pending : Tm (L.sort (p
 
 
 /-- The condition that every occupied slot's id is below `n`. -/
-theorem belowT_made {L : Layout} {T' : TypeTable} {w : Ty} {n : Tm .int} {st : Interning} (hn : n.Valid st.tab)
-    {S : List (PendingSlot L T)} (hS : SlotsValid st.tab (S.map PendingSlot.slot)) :
+theorem belowT_made {L : Layout} {T' : TypeTable} {w : Ty} {n : Tm .int} {st : TermTable} (hn : n.Valid st)
+    {S : List (PendingSlot L T)} (hS : SlotsValid st (S.map PendingSlot.slot)) :
     Made st (belowT S n st) fun X r => r.Valid X ∧ ∀ M (n0 : Nat) sv (ys : List ((Ty.dsl .fresh []).den T' × w.den T')),
       X.den M n.id = .int (n0 : Int) → SlotsDen X M (S.map PendingSlot.slot) sv →
       Holds2 (ETab (T := T') L (.dsl .fresh []) w) ys sv → (X.Holds M r ↔ ∀ y ∈ ys, @LT.lt Nat _ y.1 n0) := by
@@ -1080,7 +1080,7 @@ theorem belowT_made {L : Layout} {T' : TypeTable} {w : Ty} {n : Tm .int} {st : I
 
 /-- The condition that every pending entry's id is below `nextId`. -/
 theorem pendingBelowT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {pending : Tm (L.sort (pendingTable T))}
-    {nextId : Tm .int} {st : Interning} (hp : pending.Valid st.tab) (hn : nextId.Valid st.tab) :
+    {nextId : Tm .int} {st : TermTable} (hp : pending.Valid st) (hn : nextId.Valid st) :
     MadeOk st ((pendingBelowT L lf pending nextId).run st) fun X t => t.Valid X ∧ ∀ M
       (ps0 : List (Step.Pending T v.event)) (n0 : Nat), PendingRel L lf (X.den M pending.id) ps0 →
       X.den M nextId.id = .int (n0 : Int) → (X.Holds M t ↔ ∀ p ∈ ps0, p.id < n0) := by

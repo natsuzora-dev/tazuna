@@ -43,12 +43,12 @@ def openId (as : List (Σ s, Tm s)) (i : Nat) (m : SubstMemo) : B (Nat × SubstM
   match m[i]? with
   | some r => ((r, m), st)
   | none =>
-    match h : st.tab.get? i with
+    match h : st.get? i with
     | some n =>
       match n.op with
       | .ite | .ctor _ _ =>
         match openKids as i n.kids.toList
-            (fun j hj => (st.tab.wf.fits _ _ h).below j (Array.mem_toList_iff.1 hj)) m st with
+            (fun j hj => (st.wf.fits _ _ h).below j (Array.mem_toList_iff.1 hj)) m st with
         | ((ks, m), st1) => match st1.mkNode n.op n.sort ks.toArray with
           | (r, st2) => ((r.id, m.insert i r.id), st2)
       | .param p => match (paramAt (s := n.sort) as p) st with
@@ -78,15 +78,15 @@ def openCall {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun
 /-- A handler's result with each call in it opened (`openCall`), through the branches an arm dispatch builds
 between calls. -/
 def openRes {s : SmtSort} (t : Tm s) : B (Tm s) := fun st =>
-  match h : st.tab.get? t.id with
+  match h : st.get? t.id with
   | some ⟨.call, _, kids, _⟩ =>
     match kids.toList with
-    | b :: xs => openCall (s := s) ⟨b⟩ (xs.map fun x => ⟨st.tab.sortAt x, ⟨x⟩⟩) st
+    | b :: xs => openCall (s := s) ⟨b⟩ (xs.map fun x => ⟨st.sortAt x, ⟨x⟩⟩) st
     | [] => (t, st)
   | some ⟨.ite, _, kids, _⟩ =>
     if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       match openRes (s := s) ⟨kids[1]⟩ st with
       | (ra, st1) => match openRes (s := s) ⟨kids[2]⟩ st1 with
         | (rb, st2) => ite ⟨kids[0]⟩ ra rb st2
@@ -98,51 +98,51 @@ termination_by t.id
 it. Both the readers through a call's skeleton below and `substC` fold with these. -/
 
 def notK (a : Tm .bool) : B (Tm .bool) := fun st =>
-  match litAt? st.tab a.id with
+  match litAt? st a.id with
   | some b => lit (!b) st
   | none => not a st
 
 def andK (a b : Tm .bool) : B (Tm .bool) := fun st =>
-  match litAt? st.tab a.id, litAt? st.tab b.id with
+  match litAt? st a.id, litAt? st b.id with
   | some false, _ | _, some false => lit false st
   | some true, some true => lit true st
   | _, _ => and a b st
 
 def orK (a b : Tm .bool) : B (Tm .bool) := fun st =>
-  match litAt? st.tab a.id, litAt? st.tab b.id with
+  match litAt? st a.id, litAt? st b.id with
   | some true, _ | _, some true => lit true st
   | some false, some false => lit false st
   | _, _ => or a b st
 
 def isK (d k : Nat) (a : Tm (.dt d)) : B (Tm .bool) := fun st =>
-  match st.tab.get? a.id with
+  match st.get? a.id with
   | some ⟨.ctor _ k', _, _, _⟩ => lit (k' == k) st
   | _ => is d k a st
 
 def selF {s : SmtSort} (d k j : Nat) (a : Tm (.dt d)) : B (Tm s) := fun st =>
-  match st.tab.get? a.id with
+  match st.get? a.id with
   | some ⟨.ctor _ k', _, fs, _⟩ =>
-    match k' == k, fieldAt? st.tab (s := s) fs j with
+    match k' == k, fieldAt? st (s := s) fs j with
     | true, some x => (x, st)
     | _, _ => sel d k j a st
   | _ => sel d k j a st
 
 def iteG (c a b : Tm .bool) : B (Tm .bool) := fun st =>
-  if isFalse st.tab a && isFalse st.tab b then lit false st else ite c a b st
+  if isFalse st a && isFalse st b then lit false st else ite c a b st
 
 /-- A branch between `x` (under the flag `a`) and `y` (under `b`), built by `mk`, read only where its flag holds: the
 other value where one flag is the literal `false`. -/
 def pick {α : Type} (mk : α → α → B α) (a b : Tm .bool) (x y : α) : B α := fun st =>
-  if isFalse st.tab b then (x, st) else if isFalse st.tab a then (y, st) else mk x y st
+  if isFalse st b then (x, st) else if isFalse st a then (y, st) else mk x y st
 
 /-- The field `j` of constructor `k` of `t`, read through the branches and constructors `t` builds: its selector's
 value. -/
 def selK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm s) := fun st =>
-  match h : st.tab.get? t.id with
+  match h : st.get? t.id with
   | some ⟨.ite, _, kids, _⟩ =>
     if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       match selK (s := s) d k j ⟨kids[1]⟩ st with
       | (ra, st1) => match selK (s := s) d k j ⟨kids[2]⟩ st1 with
         | (rb, st2) => ite ⟨kids[0]⟩ ra rb st2
@@ -153,11 +153,11 @@ termination_by t.id
 /-- Whether `t` is built by constructor `k`, and its field `j` where it is: the tester's value, and the selector's
 where the tester holds. -/
 def caseK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm .bool × Tm s) := fun st =>
-  match h : st.tab.get? t.id with
+  match h : st.get? t.id with
   | some ⟨.ite, _, kids, _⟩ =>
     if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       match caseK (s := s) d k j ⟨kids[1]⟩ st with
       | ((ga, xa), st1) => match caseK (s := s) d k j ⟨kids[2]⟩ st1 with
         | ((gb, xb), st2) => match iteG ⟨kids[0]⟩ ga gb st2 with
@@ -169,11 +169,11 @@ termination_by t.id
 
 /-- Whether `t` is built by constructor `k`, read as `caseK` reads it: its flag. -/
 def testK (d k : Nat) (t : Tm (.dt d)) : B (Tm .bool) := fun st =>
-  match h : st.tab.get? t.id with
+  match h : st.get? t.id with
   | some ⟨.ite, _, kids, _⟩ =>
     if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       match testK d k ⟨kids[1]⟩ st with
       | (ga, st1) => match testK d k ⟨kids[2]⟩ st1 with
         | (gb, st2) => iteG ⟨kids[0]⟩ ga gb st2
@@ -193,11 +193,11 @@ def flagItems? (t : TermTable) (ss : List SmtSort) : List Nat → Option (Tm .bo
 /-- A slot's flag and its items through the branches and constructors `t` builds: the flag's value, and the items'
 where the flag holds. -/
 def slotK (dt : Nat) (ss : List SmtSort) (t : Tm (.dt dt)) : B (Slot ss) := fun st =>
-  match h : st.tab.get? t.id with
+  match h : st.get? t.id with
   | some ⟨.ite, _, kids, _⟩ =>
     if hk : kids.size = 3 then
-      have ha : kids[1] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
-      have hb : kids[2] < t.id := (st.tab.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have ha : kids[1] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
+      have hb : kids[2] < t.id := (st.wf.fits _ _ h).below _ (Array.getElem_mem _)
       match slotK dt ss ⟨kids[1]⟩ st with
       | ((fa, xa), st1) => match slotK dt ss ⟨kids[2]⟩ st1 with
         | ((fb, xb), st2) => match iteG ⟨kids[0]⟩ fa fb st2 with
@@ -205,7 +205,7 @@ def slotK (dt : Nat) (ss : List SmtSort) (t : Tm (.dt dt)) : B (Slot ss) := fun 
             | (x, st4) => ((f, x), st4)
     else slotSels dt ss t st
   | some ⟨.ctor _ k, _, fs, _⟩ =>
-    match k == 0, flagItems? st.tab ss fs.toList with
+    match k == 0, flagItems? st ss fs.toList with
     | true, some r => (r, st)
     | _, _ => slotSels dt ss t st
   | _ => slotSels dt ss t st
@@ -218,7 +218,7 @@ end B
 
 /-- The slots whose flag is not the literal `false`. -/
 def liveSlots {ss : List SmtSort} (S : List (Slot ss)) : B (List (Slot ss)) := fun st =>
-  (S.filter fun sl => !B.isFalse st.tab sl.1, st)
+  (S.filter fun sl => !B.isFalse st sl.1, st)
 
 /-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`) read through the constructors it
 builds. -/
@@ -239,7 +239,7 @@ def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : Tm (.dt d)) : B (Lis
 
 section
 open TermTable
-variable {st : Interning} {M : SolverModel}
+variable {st : TermTable} {M : SolverModel}
 
 namespace B
 
@@ -270,7 +270,7 @@ theorem fieldAt?_spec {t : TermTable} {s : SmtSort} {fs : Array Nat} {j : Nat} {
     · cases h
   · cases h
 
-theorem paramAt_made {s : SmtSort} {as : List (Σ s, Tm s)} (has : st.tab.AllValid as) (i : Nat) :
+theorem paramAt_made {s : SmtSort} {as : List (Σ s, Tm s)} (has : st.AllValid as) (i : Nat) :
     Made st (paramAt (s := s) as i st) fun T r =>
       r.Valid T ∧ ∀ M, T.den M r.id = (M.at (T.dens M as)).params i := by
   have hcall : Made st ((do call (← param s i) as : B (Tm s)) st) fun T r =>
@@ -350,14 +350,14 @@ theorem _root_.Tazuna.Smt.Op.eval_opens {T : TermTable} {op : Op} (hc : op ≠ .
     op.eval M (ys.map fun j M' => T.den M' j) = op.eval (M.at v) (xs.map fun j M' => T.den M' j) :=
   Op.eval_at hc hp M v (by simp only [List.map_map, Function.comp_def]; exact (Ir.forall2_map_eq _ _ (fun x y e => e.symm) h).symm)
 
-theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : Interning}, st.tab.AllValid as → i < st.tab.size →
-    ∀ {m : SubstMemo}, MemoOk st.tab as m →
+theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : TermTable}, st.AllValid as → i < st.size →
+    ∀ {m : SubstMemo}, MemoOk st as m →
     Made st (openId as i m st) fun T r => OpensAt T as i r.1 ∧ MemoOk T as r.2 := by
   induction i using Nat.strongRecOn with
   | _ i ih =>
   intro st has hi m hm
-  have kids : ∀ (ks : List Nat) (hks : ∀ j ∈ ks, j < i) {st : Interning}, st.tab.AllValid as →
-      (∀ j ∈ ks, j < st.tab.size) → ∀ {m : SubstMemo}, MemoOk st.tab as m →
+  have kids : ∀ (ks : List Nat) (hks : ∀ j ∈ ks, j < i) {st : TermTable}, st.AllValid as →
+      (∀ j ∈ ks, j < st.size) → ∀ {m : SubstMemo}, MemoOk st as m →
       Made st (openKids as i ks hks m st) fun T r => Forall2 (OpensAt T as) ks r.1 ∧ MemoOk T as r.2 := by
     intro ks
     induction ks with
@@ -383,9 +383,9 @@ theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : Interning}, s
   · dsimp only
     split
     · rename_i n hn
-      have hb := (st.tab.wf.fits i n hn).below
-      have hty : n.op.fits n.sort (n.kids.toList.map st.tab.sortAt) = true := (st.tab.wf.fits i n hn).typed
-      have hsi : ∀ T, st.tab.Le T → T.sortAt i = n.sort := fun T hT => by
+      have hb := (st.wf.fits i n hn).below
+      have hty : n.op.fits n.sort (n.kids.toList.map st.sortAt) = true := (st.wf.fits i n hn).typed
+      have hsi : ∀ T, st.Le T → T.sortAt i = n.sort := fun T hT => by
         simp [sortAt, Seg.sortIn, hT _ _ hn]
       have opn : n.op = .ite ∨ (∃ d k, n.op = .ctor d k) → Made st
           (match openKids as i n.kids.toList (fun j hj => hb j (Array.mem_toList_iff.1 hj)) m st with
@@ -399,13 +399,13 @@ theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : Interning}, s
         dsimp only at h1 ⊢
         have hk := Made.here h1
         have hso := opensAt_sorts hk.1
-        have hacc : st1.tab.accepts n.op n.sort ks.toArray = true := by
-          refine (Interning.accepts_iff hso.2).2 ?_
+        have hacc : st1.accepts n.op n.sort ks.toArray = true := by
+          refine (TermTable.accepts_iff hso.2).2 ?_
           rw [hso.1]
-          rw [List.map_congr_left fun j hj => (show st1.tab.sortAt j = st.tab.sortAt j by
+          rw [List.map_congr_left fun j hj => (show st1.sortAt j = st.sortAt j by
             rw [sortAt_eq, sortAt_eq, unfold_le (Made.le h1) (by have := hb j (Array.mem_toList_iff.1 hj); omega)])]
           exact hty
-        have h2 := Interning.mkNode_made hacc
+        have h2 := TermTable.mkNode_made hacc
         generalize st1.mkNode n.op n.sort ks.toArray = r2 at h2
         obtain ⟨r, st2⟩ := r2
         have e1 := Made.le h1
@@ -426,7 +426,7 @@ theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : Interning}, s
             rw [hr.2 M, den_get (e1.trans (e2.trans (hT.trans hT')) _ _ hn)]
             exact Op.eval_opens (by rcases hop with h | ⟨_, _, h⟩ <;> rw [h] <;> simp) (by rcases hop with h | ⟨_, _, h⟩ <;> rw [h] <;> simp) M _ (Ir.forall2_imp (fun x y h => h.2.2 M) (Made.at_ h1 (e2.trans (hT.trans hT'))).1)
           · exact (Made.at_ h1 (e2.trans hT)).2 k j hkj T' hT'
-      have lit : (∀ M M', st.tab.den M i = st.tab.den M' i) →
+      have lit : (∀ M M', st.den M i = st.den M' i) →
           Made st ((i, m), st) fun T r => OpensAt T as i r.fst ∧ MemoOk T as r.snd := fun hc =>
         ⟨Le.refl _, fun T hT => ⟨⟨hT.lt hi, rfl, fun M => by
           rw [den_le hT M hi, den_le hT _ hi]; exact hc _ _⟩, hm.le hT⟩⟩
@@ -438,7 +438,7 @@ theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : Interning}, s
         generalize paramAt (s := n.sort) as p st = r1 at h1
         obtain ⟨r, st1⟩ := r1
         have e1 := Made.le h1
-        have key : ∀ T, st1.tab.Le T → OpensAt T as i r.id := fun T hT => by
+        have key : ∀ T, st1.Le T → OpensAt T as i r.id := fun T hT => by
           have hr := Made.at_ h1 hT
           refine ⟨hr.1.1, by rw [hr.1.2, hsi _ (e1.trans hT)], fun M => ?_⟩
           rw [hr.2 M, den_get (e1.trans hT _ _ hn), heq]
@@ -447,23 +447,23 @@ theorem openId_made {as : List (Σ s, Tm s)} (i : Nat) : ∀ {st : Interning}, s
       · rename_i heq; exact lit fun M M' => by rw [den_get hn, den_get hn, heq]; rfl
       · rename_i heq; exact lit fun M M' => by rw [den_get hn, den_get hn, heq]; rfl
       · rename_i heq; exact lit fun M M' => by rw [den_get hn, den_get hn, heq]; rfl
-      · have hv : (⟨i⟩ : Tm n.sort).Valid st.tab := ⟨hi, hsi _ (Le.refl _)⟩
+      · have hv : (⟨i⟩ : Tm n.sort).Valid st := ⟨hi, hsi _ (Le.refl _)⟩
         have h1 := B.call_made hv has
         generalize call (s := n.sort) ⟨i⟩ as st = r1 at h1
         obtain ⟨r, st1⟩ := r1
         have e1 := Made.le h1
-        have key : ∀ T, st1.tab.Le T → OpensAt T as i r.id := fun T hT => by
+        have key : ∀ T, st1.Le T → OpensAt T as i r.id := fun T hT => by
           have hr := Made.at_ h1 hT
           exact ⟨hr.1.1, by rw [hr.1.2, hsi _ (e1.trans hT)], hr.2⟩
         exact ⟨e1, fun T hT => ⟨key T hT, (hm.le (e1.trans hT)).insert fun T' hT' => key T' (hT.trans hT')⟩⟩
     · rename_i hn; obtain ⟨n, hn'⟩ := get?_of_lt hi; rw [hn] at hn'; cases hn'
   · exact ⟨Le.refl _, fun T hT => ⟨hm i r hmi T hT, hm.le hT⟩⟩
 
-theorem openCall_made {s : SmtSort} {t : Tm s} {as : List (Σ s, Tm s)} (ht : t.Valid st.tab)
-    (has : st.tab.AllValid as) :
+theorem openCall_made {s : SmtSort} {t : Tm s} {as : List (Σ s, Tm s)} (ht : t.Valid st)
+    (has : st.AllValid as) :
     Made st (openCall t as st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M as)) t.id := by
   unfold openCall
-  have h1 := openId_made t.id has ht.1 (memoOk_empty st.tab as)
+  have h1 := openId_made t.id has ht.1 (memoOk_empty st as)
   generalize openId as t.id {} st = r1 at h1
   obtain ⟨⟨r, m⟩, st1⟩ := r1
   dsimp only
@@ -476,13 +476,13 @@ theorem node_sorts {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) 
     n.op.fits n.sort (n.kids.toList.map t.sortAt) = true ∧ t.sortAt i = n.sort :=
   ⟨(t.wf.fits i n h).typed, by simp [sortAt, Seg.sortIn, h]⟩
 
-theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : Interning}, t.Valid st.tab →
+theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : TermTable}, t.Valid st →
     Made st (openRes t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den M t.id := by
   obtain ⟨i⟩ := t
   induction i using Nat.strongRecOn with
   | _ i ih =>
   intro st ht
-  have hi : i < st.tab.size := ht.1
+  have hi : i < st.size := ht.1
   have same : Made st ((⟨i⟩ : Tm s), st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den M i :=
     ⟨Le.refl _, fun T hT => ⟨ht.le hT, fun _ => rfl⟩⟩
   rw [openRes]
@@ -492,13 +492,13 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : Interning}, t.Valid st
     split
     · rename_i b xs hk
       simp only [hk, List.map_cons] at hf
-      have hbs : st.tab.sortAt b = s := by
+      have hbs : st.sortAt b = s := by
         have := ht.2; rw [hs] at this; subst this
         simpa [Op.fits] using hf
-      have hb : ∀ j ∈ kids, j < i := (st.tab.wf.fits _ _ hn).below
-      have hlt : ∀ j ∈ b :: xs, j < st.tab.size := fun j hj => by
+      have hb : ∀ j ∈ kids, j < i := (st.wf.fits _ _ hn).below
+      have hlt : ∀ j ∈ b :: xs, j < st.size := fun j hj => by
         have := hb j (Array.mem_toList_iff.1 (hk ▸ hj)); omega
-      have has : st.tab.AllValid (xs.map fun x => ⟨st.tab.sortAt x, ⟨x⟩⟩) := by
+      have has : st.AllValid (xs.map fun x => ⟨st.sortAt x, ⟨x⟩⟩) := by
         intro x hx
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
         exact ⟨hlt y (List.mem_cons_of_mem _ hy), rfl⟩
@@ -511,16 +511,16 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : Interning}, t.Valid st
     split
     · rename_i hk
       obtain ⟨hf, hs⟩ := node_sorts hn
-      have hb : ∀ j ∈ kids, j < i := (st.tab.wf.fits _ _ hn).below
+      have hb : ∀ j ∈ kids, j < i := (st.wf.fits _ _ hn).below
       have hlt : ∀ j : Fin 3, kids[j] < i := fun j => hb _ (Array.getElem_mem _)
-      have hsorts : st.tab.sortAt kids[0] = .bool ∧ st.tab.sortAt kids[1] = s ∧ st.tab.sortAt kids[2] = s := by
+      have hsorts : st.sortAt kids[0] = .bool ∧ st.sortAt kids[1] = s ∧ st.sortAt kids[2] = s := by
         have e : kids.toList = [kids[0], kids[1], kids[2]] := by
           apply List.ext_getElem <;> simp [hk]
           intro n h1 h2; match n, h1 with | 0, _ | 1, _ | 2, _ => rfl
         rw [e] at hf
         have := ht.2; rw [hs] at this; subst this
         simpa [Op.fits] using hf
-      have v : ∀ j : Fin 3, kids[j] < st.tab.size := fun j => by have := hlt j; omega
+      have v : ∀ j : Fin 3, kids[j] < st.size := fun j => by have := hlt j; omega
       dsimp only
       have g1 := ih kids[1] (hlt 1) (st := st) ⟨v 1, hsorts.2.1⟩
       generalize openRes (s := s) ⟨kids[1]⟩ st = r1 at g1
@@ -529,13 +529,13 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : Interning}, t.Valid st
       have h1 := Made.le g1
       have hra := g1.2
       have g2 := ih kids[2] (hlt 2) (st := st1)
-        (Tm.Valid.le (show (⟨kids[2]⟩ : Tm s).Valid st.tab from ⟨v 2, hsorts.2.2⟩) h1)
+        (Tm.Valid.le (show (⟨kids[2]⟩ : Tm s).Valid st from ⟨v 2, hsorts.2.2⟩) h1)
       generalize openRes (s := s) ⟨kids[2]⟩ st1 = r2 at g2
       obtain ⟨rb, st2⟩ := r2
       dsimp only
       have h2 := Made.le g2
       have hrb := g2.2
-      have hc : (⟨kids[0]⟩ : Tm .bool).Valid st2.tab := (show (⟨kids[0]⟩ : Tm .bool).Valid st.tab from ⟨v 0, hsorts.1⟩).le (h1.trans h2)
+      have hc : (⟨kids[0]⟩ : Tm .bool).Valid st2 := (show (⟨kids[0]⟩ : Tm .bool).Valid st from ⟨v 0, hsorts.1⟩).le (h1.trans h2)
       refine Made.of_le (h1.trans h2) <| (B.ite_made hc ((hra _ h2).1) (hrb _ (Le.refl _)).1).mono fun T r hT h =>
         ⟨h.1, fun M => ?_⟩
       have e3 := Made.le (B.ite_made hc ((hra _ h2).1) (hrb _ (Le.refl _)).1)
@@ -549,7 +549,7 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : Interning}, t.Valid st
     · exact same
   · exact same
 
-theorem notK_made {a : Tm .bool} (ha : a.Valid st.tab) :
+theorem notK_made {a : Tm .bool} (ha : a.Valid st) :
     Made st (notK a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool !(T.den M a.id).toBool := by
   unfold notK
   split
@@ -558,11 +558,11 @@ theorem notK_made {a : Tm .bool} (ha : a.Valid st.tab) :
       rw [h.2, litAt?_den ((Made.le (B.lit_made (st := st) (!b))).trans hT) hb]; rfl⟩
   · exact B.not_made ha
 
-theorem andK_made {a b : Tm .bool} (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem andK_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
     Made st (andK a b st) fun T r =>
       r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool && (T.den M b.id).toBool) := by
   unfold andK
-  have lit : ∀ v : Bool, (∀ T, st.tab.Le T → ∀ M, ((T.den M a.id).toBool && (T.den M b.id).toBool) = v) →
+  have lit : ∀ v : Bool, (∀ T, st.Le T → ∀ M, ((T.den M a.id).toBool && (T.den M b.id).toBool) = v) →
       Made st (lit v st) fun T r =>
         r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool && (T.den M b.id).toBool) := fun v hv =>
     (B.lit_made v).mono fun T r hT h => ⟨h.1, fun M => by
@@ -573,11 +573,11 @@ theorem andK_made {a b : Tm .bool} (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
   · rename_i h1 h2; exact lit true fun T hT M => by rw [litAt?_den hT h1, litAt?_den hT h2]; rfl
   · exact B.and_made ha hb
 
-theorem orK_made {a b : Tm .bool} (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem orK_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
     Made st (orK a b st) fun T r =>
       r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool || (T.den M b.id).toBool) := by
   unfold orK
-  have lit : ∀ v : Bool, (∀ T, st.tab.Le T → ∀ M, ((T.den M a.id).toBool || (T.den M b.id).toBool) = v) →
+  have lit : ∀ v : Bool, (∀ T, st.Le T → ∀ M, ((T.den M a.id).toBool || (T.den M b.id).toBool) = v) →
       Made st (lit v st) fun T r =>
         r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool || (T.den M b.id).toBool) := fun v hv =>
     (B.lit_made v).mono fun T r hT h => ⟨h.1, fun M => by
@@ -595,7 +595,7 @@ theorem ctor_dt {t : TermTable} {d : Nat} {a : Tm (.dt d)} (ha : a.Valid t) {d' 
   have := ha.2; rw [hs] at this; subst this
   exact (by simpa [Op.fits] using hf : d = d').symm
 
-theorem isK_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st.tab) :
+theorem isK_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
     Made st (isK d k a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).is d k) := by
   unfold isK
   split
@@ -606,7 +606,7 @@ theorem isK_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st.tab) :
       simp [Op.eval, Val.is]⟩
   · exact B.is_made ha
 
-theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st.tab) :
+theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
     Made st (selF (s := s) d k j a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M a.id) := by
   unfold selF
   split
@@ -616,10 +616,10 @@ theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st.
       obtain rfl := ctor_dt ha hn
       obtain rfl : k' = k := by simpa using hk
       obtain ⟨hj, hxs⟩ := fieldAt?_spec hx
-      have hb := (st.tab.wf.fits _ _ hn).below
-      have hxl : x.id < st.tab.size := by
+      have hb := (st.wf.fits _ _ hn).below
+      have hxl : x.id < st.size := by
         have := hb _ (Array.mem_of_getElem? hj); have := ha.1; omega
-      refine Made.pure' fun T hT => ⟨(show x.Valid st.tab from ⟨hxl, hxs⟩).le hT, fun M => ?_⟩
+      refine Made.pure' fun T hT => ⟨(show x.Valid st from ⟨hxl, hxs⟩).le hT, fun M => ?_⟩
       rw [den_get (hT _ _ hn)]
       obtain ⟨hl, he⟩ := Array.getElem?_eq_some_iff.1 hj
       simp only [Op.eval, List.map_map, Function.comp_def]
@@ -628,7 +628,7 @@ theorem selF_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st.
     · exact B.sel_made ha
   · exact B.sel_made ha
 
-theorem iteG_made {c a b : Tm .bool} (hc : c.Valid st.tab) (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem iteG_made {c a b : Tm .bool} (hc : c.Valid st) (ha : a.Valid st) (hb : b.Valid st) :
     Made st (iteG c a b st) fun T r =>
       r.Valid T ∧ ∀ M, T.den M r.id = if (T.den M c.id).toBool then T.den M a.id else T.den M b.id := by
   unfold iteG
@@ -644,7 +644,7 @@ theorem iteG_made {c a b : Tm .bool} (hc : c.Valid st.tab) (ha : a.Valid st.tab)
 branch for. -/
 theorem pick_made {α β : Type} {mk : α → α → B α} {c a b : Tm .bool} {x y : α} (D : TermTable → SolverModel → α → β)
     (V : TermTable → α → Prop)
-    (hxy : ∀ T, st.tab.Le T → V T x ∧ V T y)
+    (hxy : ∀ T, st.Le T → V T x ∧ V T y)
     (hmk : Made st (mk x y st) fun T r =>
       V T r ∧ ∀ M, D T M r = if (T.den M c.id).toBool then D T M x else D T M y) :
     Made st (pick mk a b x y st) fun T r => V T r ∧ ∀ M,
@@ -683,7 +683,7 @@ theorem ite_node {t : TermTable} {σ : SmtSort} {x : Tm σ} (hx : x.Valid t) {s'
   rw [den_get (hT _ _ hn), e]
   rfl
 
-theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Interning}, t.Valid st.tab →
+theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
     Made st (selK (s := s) d k j t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M t.id) := by
   obtain ⟨i⟩ := t
   induction i using Nat.strongRecOn with
@@ -695,7 +695,7 @@ theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Inter
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
-      have hb' := (st.tab.wf.fits _ _ hn).below
+      have hb' := (st.wf.fits _ _ hn).below
       dsimp only
       have g1 := ih kids[1] (hb' _ (Array.getElem_mem _)) ha
       generalize selK (s := s) d k j ⟨kids[1]⟩ st = r1 at g1
@@ -722,7 +722,7 @@ def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm
   T.den M r.1.id = .bool ((T.den M t.id).is d k) ∧
     (T.den M r.1.id = .bool true → T.den M r.2.id = M.sel d k j (T.den M t.id))
 
-theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Interning}, t.Valid st.tab →
+theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
     Made st (caseK (s := s) d k j t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, CaseOk T M d k j t r := by
   obtain ⟨i⟩ := t
   induction i using Nat.strongRecOn with
@@ -739,7 +739,7 @@ theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Inte
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
-      have hb' := (st.tab.wf.fits _ _ hn).below
+      have hb' := (st.wf.fits _ _ hn).below
       dsimp only
       have g1 := ih kids[1] (hb' _ (Array.getElem_mem _)) ha
       generalize caseK (s := s) d k j ⟨kids[1]⟩ st = r1 at g1
@@ -784,7 +784,7 @@ theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Inte
     · exact dflt
   · exact dflt
 
-theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : Interning}, t.Valid st.tab →
+theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
     Made st (testK d k t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M t.id).is d k) := by
   obtain ⟨i⟩ := t
   induction i using Nat.strongRecOn with
@@ -796,7 +796,7 @@ theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : Interning}, t.Valid 
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
-      have hb' := (st.tab.wf.fits _ _ hn).below
+      have hb' := (st.wf.fits _ _ hn).below
       dsimp only
       have g1 := ih kids[1] (hb' _ (Array.getElem_mem _)) ha
       generalize testK d k ⟨kids[1]⟩ st = r1 at g1
@@ -837,7 +837,7 @@ def SlotOk {ss : List SmtSort} (T : TermTable) (M : SolverModel) (dt : Nat) (v :
   T.den M r.1.id = M.sel dt 0 0 v ∧
     (T.den M r.1.id = .bool true → r.2.dens T M = (List.range' 1 ss.length).map fun i => M.sel dt 0 i v)
 
-theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : Interning}, t.Valid st.tab →
+theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : TermTable}, t.Valid st →
     Made st (slotK dt ss t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, SlotOk T M dt (T.den M t.id) r := by
   obtain ⟨i⟩ := t
   induction i using Nat.strongRecOn with
@@ -854,7 +854,7 @@ theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : 
     split
     · rename_i hk
       obtain ⟨hc, ha, hb, hd⟩ := ite_node ht hn hk
-      have hb' := (st.tab.wf.fits _ _ hn).below
+      have hb' := (st.wf.fits _ _ hn).below
       dsimp only
       have g1 := ih kids[1] (hb' _ (Array.getElem_mem _)) ha
       generalize slotK dt ss ⟨kids[1]⟩ st = r1 at g1
@@ -902,8 +902,8 @@ theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : 
     · rename_i r hk hr
       obtain rfl : k = 0 := by simpa using hk
       rw [ctor_dt ht hn] at hn
-      have hb : ∀ j ∈ fs, j < i := (st.tab.wf.fits _ _ hn).below
-      have hl : ∀ j ∈ fs.toList, j < st.tab.size := fun j hj => by
+      have hb : ∀ j ∈ fs, j < i := (st.wf.fits _ _ hn).below
+      have hl : ∀ j ∈ fs.toList, j < st.size := fun j hj => by
         have := hb j (Array.mem_toList_iff.1 hj); have := ht.1; simp only at this; omega
       generalize hfs : fs.toList = l at hr hl
       match l, hr, hl with
@@ -913,7 +913,7 @@ theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : 
         · rename_i hfb
           obtain ⟨ys, hy, rfl⟩ := Option.map_eq_some_iff.1 hr
           obtain ⟨hlen, hv, hd⟩ := itemsOf?_spec ss xs hy fun y hy => hl y (List.mem_cons_of_mem _ hy)
-          refine Made.pure' fun T hT => ⟨⟨(show (⟨f⟩ : Tm .bool).Valid st.tab from
+          refine Made.pure' fun T hT => ⟨⟨(show (⟨f⟩ : Tm .bool).Valid st from
             ⟨hl f List.mem_cons_self, hfb⟩).le hT, hv.le hT⟩, fun M => ?_⟩
           have et : T.den M i = .ctor dt 0 (T.den M f :: xs.map (T.den M)) := by
             rw [den_get (hT _ _ hn)]; simp [Op.eval, hfs]
@@ -994,7 +994,7 @@ theorem slotReads_of {T : TermTable} {M : SolverModel} {d dt : Nat} {ss : List S
   rw [hs.2 (by rw [hs.1]; simp [hb]), sels_ctor M 1 ss.length (by simp [hw _ (List.getElem_mem hi)]; omega)]
   simp
 
-theorem knownSlotsAll_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (hl : lst.Valid st.tab) :
+theorem knownSlotsAll_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (hl : lst.Valid st) :
     Made st (knownSlotsAll d dt n ss lst st) fun T S => SlotsValid T S ∧ S.length = n ∧ ∀ M sv,
       T.den M lst.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
       Forall2 (B.SlotReads T M) sv S := by
@@ -1009,7 +1009,7 @@ theorem knownSlotsAll_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)}
     have := (hx T ((Made.le (B.slotK_made (ss := ss) x (hx _ (Le.refl _)).1)).trans hT)).2 M
     rw [← this]; exact hs.2 M⟩
 
-theorem knownSlots_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (hl : lst.Valid st.tab) :
+theorem knownSlots_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (hl : lst.Valid st) :
     Made st (knownSlots d dt n ss lst st) fun T S => SlotsValid T S ∧ ∀ M sv,
       T.den M lst.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
       ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv := by
@@ -1018,7 +1018,7 @@ theorem knownSlots_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (h
   refine Made.pure' fun T hT => ⟨fun sl hsl => (hS T hT).1 sl (List.mem_filter.1 hsl).1, fun M sv hv hn hw =>
     slotReads_live hT ((hS T hT).2.2 M sv hv hn hw)⟩
 
-theorem knownOkSlots_made {d dl dt n : Nat} {ss : List SmtSort} {r : Tm (.dt d)} (hr : r.Valid st.tab) :
+theorem knownOkSlots_made {d dl dt n : Nat} {ss : List SmtSort} {r : Tm (.dt d)} (hr : r.Valid st) :
     Made st (knownOkSlots d dl dt n ss r st) fun T S => SlotsValid T S ∧ ∀ M,
       ((T.den M r.id).is d 0 = false → ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = []) ∧
       ∀ sv, M.sel d 0 0 (T.den M r.id) = slotsVal dl dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →

@@ -82,8 +82,8 @@ theorem encodeCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     {fin : ServiceCode L v} (hce : ce.Ok senv.tab) (hfin : fin.Ok senv.tab) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    {S : SymState L v} {sc : Tm (L.sort v.caller)} {si : Tm (L.sort (v.commands.get i).payload)} {st : Interning}
-    (hs0 : senv.tab.Le st.tab) (hS : S.Valid st.tab) (hscv : sc.Valid st.tab) (hsiv : si.Valid st.tab) :
+    {S : SymState L v} {sc : Tm (L.sort v.caller)} {si : Tm (L.sort (v.commands.get i).payload)} {st : TermTable}
+    (hs0 : senv.tab.Le st) (hS : S.Valid st) (hscv : sc.Valid st) (hsiv : si.Valid st) :
     Made st (encodeCommand L P live v lf senv (v.commands.get i) hx ce fin S sc si st) fun X r =>
       r.out.Valid X ∧ r.cond.Valid X ∧
       ∀ M, RuleV.fits L.count (v.commands.get i).validates → ((v.commands.get i).decide.toClosure.fits L.count).1 →
@@ -137,10 +137,10 @@ theorem encodeCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Made.bind' (B.ite_made ((hgood _ (by le_chain)).1) (hfr7.2.1.le (by le_chain)) (ht _ (Le.refl _)).1)
     fun ie st11 h11 hie => ?_
   refine Made.bind' (B.andT_holds (hd4.2.2.2.2.1.le (by le_chain)) (hie _ (Le.refl _)).1) fun rest st12 h12 hrest => ?_
-  have ha12 := hac st12.tab (by le_chain)
+  have ha12 := hac st12 (by le_chain)
   refine Made.bind' (AdmitOut.gate_made ha12.1 ha12.2.1 ha12.2.2.1 (hrest _ (Le.refl _)).1) fun g st13 h13 hg =>
     Made.pure' fun X hX => ?_
-  have x3 : st3.tab.Le X := by le_chain
+  have x3 : st3.Le X := by le_chain
   have haX := hac X (by le_chain)
   have hdX := hdd X (by le_chain)
   refine ⟨⟨haX.1, haX.2.1, hdX.1, hdX.2.1, hdX.2.2.2.1, hdX.2.2.1, (hfr X (by le_chain)).1⟩, (hg X hX).1,
@@ -151,8 +151,8 @@ theorem encodeCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have hokH : X.Holds M adm.callerOk ↔ (v.commands.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true := by
     unfold Holds; rw [hok]; rfl
   have hrules := haX.2.2.2.2 M hfV payload hsiR
-  have l3 : st.tab.Le st3.tab := h1.trans (h2.trans h3)
-  have hctxR := (hcx st3.tab h3).2 M s caller payload (by rw [← den_le x3 M (hS.1.le l3).1]; exact hR.data)
+  have l3 : st.Le st3 := h1.trans (h2.trans h3)
+  have hctxR := (hcx st3 h3).2 M s caller payload (by rw [← den_le x3 M (hS.1.le l3).1]; exact hR.data)
     (by rw [← den_le x3 M (hS.2.1.le l3).1]; exact hR.now)
     (by rw [← den_le x3 M (hS.2.2.1.le l3).1]; exact hR.fresh)
     (by rw [← den_le x3 M (hscv.le l3).1]; exact hscR)

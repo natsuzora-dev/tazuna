@@ -18,11 +18,10 @@ theorem ScriptPrefix.extend_append (p : ScriptPrefix) (as bs : List (Tm .bool)) 
     p.extend (as ++ bs) = (p.extend as).extend bs := by
   simp [ScriptPrefix.extend, List.foldl_append]
 
-theorem TreeScript.meaning_script (s : TreeScript) : s.script.meaning = s.asserts.map Term.strip := by
-  have h := (TermTable.empty.internAll s.asserts).2.2.2
-  simp only [Script.meaning, TreeScript.script]
-  have e := congrArg (List.map (Op.asSort .bool)) h
-  simp only [List.map_map, Function.comp_def, Op.asSort_self] at e
+/-- A script that holds a tree script means its assertions. -/
+theorem Script.HasTrees.meaning {S : Script} {t : TreeScript} (h : S.HasTrees t) : S.meaning = t.asserts := by
+  have e := congrArg (List.map fun x : Σ s, Term s => Op.asSort .bool x) h.asserts
+  simp only [List.map_map, Function.comp_def, Op.asSort_self, List.map_id'] at e
   exact e
 
 /-- The trees the script asserts. -/

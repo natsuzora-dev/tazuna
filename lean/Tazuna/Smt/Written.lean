@@ -11,18 +11,18 @@ def andAll : List (Tm .bool) → B (Tm .bool)
   | c :: cs => do B.andT c (← andAll cs)
 
 def guardT (f c : Tm .bool) : B (Tm .bool) := fun st =>
-  if B.isTrue st.tab c then tt st else (do B.or (← B.not f) c) st
+  if B.isTrue st c then tt st else (do B.or (← B.not f) c) st
 
 /-- `ite c a b`, or `true` when both branches are; the condition is built only when it is read. -/
 def iteT (c : B (Tm .bool)) (a b : Tm .bool) : B (Tm .bool) := fun st =>
-  if B.isTrue st.tab a && B.isTrue st.tab b then tt st else (do B.ite (← c) a b) st
+  if B.isTrue st a && B.isTrue st b then tt st else (do B.ite (← c) a b) st
 
 def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) (S : List (Slot ss)) : B (Tm .bool) :=
   match n with
   | some n => if n < k then do B.le (← sizeT S) (← B.int n) else tt
   | none => tt
 
-def asking (cs : List (Tm .bool)) : B (List (Tm .bool)) := fun st => (cs.filter fun c => !B.isTrue st.tab c, st)
+def asking (cs : List (Tm .bool)) : B (List (Tm .bool)) := fun st => (cs.filter fun c => !B.isTrue st c, st)
 
 def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) (S : List (Slot ss)) (item : SlotItems ss → B (Tm .bool)) :
     B (Tm .bool) := do
@@ -149,7 +149,7 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
   rw [List.all_eq_true]
   exact ⟨fun hy x hx => hy x (h.mem_iff.2 hx), fun hx y hy => hx y (h.mem_iff.1 hy)⟩
 
-theorem andAll_made : {st : Interning} → {cs : List (Tm .bool)} → (∀ c ∈ cs, c.Valid st.tab) →
+theorem andAll_made : {st : TermTable} → {cs : List (Tm .bool)} → (∀ c ∈ cs, c.Valid st) →
     Made st (andAll cs st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ∀ c ∈ cs, X.Holds M c)
   | st, [], _ => tt_made.mono fun X r _ h => ⟨h.1, fun M => iff_of_true (holds_of_true h.2 M) (by simp)⟩
   | st, c :: cs, h => by
@@ -161,7 +161,7 @@ theorem andAll_made : {st : Interning} → {cs : List (Tm .bool)} → (∀ c ∈
     simp
 
 open TermTable in
-theorem guardT_made {f c : Tm .bool} {st : Interning} (hf : f.Valid st.tab) (hc : c.Valid st.tab) :
+theorem guardT_made {f c : Tm .bool} {st : TermTable} (hf : f.Valid st) (hc : c.Valid st) :
     Made st (guardT f c st) fun X r => r.Valid X ∧
       ∀ M b, X.den M f.id = .bool b → (X.Holds M r ↔ (b = true → X.Holds M c)) := by
   simp only [guardT]
@@ -178,8 +178,8 @@ theorem guardT_made {f c : Tm .bool} {st : Interning} (hf : f.Valid st.tab) (hc 
 
 open TermTable in
 /-- `iteT` on a lazily built condition of value `w`. -/
-theorem iteT_made {c : B (Tm .bool)} {a b : Tm .bool} {w : SolverModel → Val} {st : Interning} (hc : BuildsVal st c w)
-    (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem iteT_made {c : B (Tm .bool)} {a b : Tm .bool} {w : SolverModel → Val} {st : TermTable} (hc : BuildsVal st c w)
+    (ha : a.Valid st) (hb : b.Valid st) :
     Made st (iteT c a b st) fun X r => r.Valid X ∧
       ∀ M, (X.Holds M r ↔ if (w M).toBool then X.Holds M a else X.Holds M b) := by
   simp only [iteT]
@@ -197,19 +197,19 @@ theorem iteT_made {c : B (Tm .bool)} {a b : Tm .bool} {w : SolverModel → Val} 
     simp only [Holds, hr.2 M, (hy X (hm.le.trans hX)).2 M]
     split <;> rfl
 
-theorem buildsVal_bindSel {s : SmtSort} {st : Interning} {d k j : Nat} {x : B (Tm (.dt d))} {w : SolverModel → Val}
+theorem buildsVal_bindSel {s : SmtSort} {st : TermTable} {d k j : Nat} {x : B (Tm (.dt d))} {w : SolverModel → Val}
     (hx : BuildsVal st x w) : BuildsVal st (do B.sel (s := s) d k j (← x)) fun M => M.sel d k j (w M) := fun st' h' => by
   refine Made.bind' (hx st' h') fun y st1 h1 hy => ?_
   have hm := B.sel_made (s := s) (k := k) (j := j) (hy _ (TermTable.Le.refl _)).1
   exact hm.mono fun X r hX hr => ⟨hr.1, fun M => by rw [hr.2 M, (hy X (hm.le.trans hX)).2 M]⟩
 
-theorem buildsVal_bindIs {st : Interning} {d k : Nat} {x : B (Tm (.dt d))} {w : SolverModel → Val}
+theorem buildsVal_bindIs {st : TermTable} {d k : Nat} {x : B (Tm (.dt d))} {w : SolverModel → Val}
     (hx : BuildsVal st x w) : BuildsVal st (do B.is d k (← x)) fun M => .bool ((w M).is d k) := fun st' h' => by
   refine Made.bind' (hx st' h') fun y st1 h1 hy => ?_
   have hm := B.is_made (k := k) (hy _ (TermTable.Le.refl _)).1
   exact hm.mono fun X r hX hr => ⟨hr.1, fun M => by rw [hr.2 M, (hy X (hm.le.trans hX)).2 M]⟩
 
-theorem sizeLeT_made {ss : List SmtSort} {S : List (Slot ss)} {st : Interning} (hS : SlotsValid st.tab S)
+theorem sizeLeT_made {ss : List SmtSort} {S : List (Slot ss)} {st : TermTable} (hS : SlotsValid st S)
     (n : Option Nat) (k : Nat) :
     Made st (sizeLeT n k S st) fun X r => r.Valid X ∧ ∀ M sv, SlotsDen X M S sv → sv.length = k →
       (X.Holds M r ↔ Written.le n (occupied sv).length = true) := by
@@ -258,8 +258,8 @@ theorem guards_holds {α : Type} {ss : List SmtSort} {X : TermTable} {M : Solver
   | [], [], _, _ :: _, h, _, _ | _ :: _, _ :: _, _, [], h, _, _ => h.elim
 
 theorem slotsCapT_made {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {item : SlotItems ss → B (Tm .bool)}
-    {P : α → Prop} {top : Option Nat} {k : Nat} {S : List (Slot ss)} {st : Interning} (hS : SlotsValid st.tab S)
-    (hitem : ∀ sl ∈ S, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (item sl.2 st') fun X c => c.Valid X ∧
+    {P : α → Prop} {top : Option Nat} {k : Nat} {S : List (Slot ss)} {st : TermTable} (hS : SlotsValid st S)
+    (hitem : ∀ sl ∈ S, ∀ st' : TermTable, st.Le st' → Made st' (item sl.2 st') fun X c => c.Valid X ∧
       ∀ M y, E y (sl.2.dens X M) → (X.Holds M c ↔ P y)) :
     Made st (slotsCapT top k S item st) fun X r => r.Valid X ∧ ∀ M sv ys, SlotsDen X M S sv → sv.length = k →
       Holds2 E ys sv → (X.Holds M r ↔ Written.le top ys.length = true ∧ ∀ y ∈ ys, P y) := by
@@ -285,8 +285,8 @@ theorem slotsCapT_made {α : Type} {ss : List SmtSort} {E : α → List Val → 
 
 /-- A bound check over the slots of a collection value: exact for its items' bound given each item's. -/
 theorem capSlots_made {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} {Q : α → Prop} {D dt n : Nat}
-    {top : Option Nat} {st : Interning} {y : Tm (.dt D)} (hy : y.Valid st.tab) {item : SlotItems ss → B (Tm .bool)}
-    (hitem : ∀ (xs : SlotItems ss) {st' : Interning}, xs.Valid st'.tab → Made st' (item xs st') fun X c => c.Valid X ∧
+    {top : Option Nat} {st : TermTable} {y : Tm (.dt D)} (hy : y.Valid st) {item : SlotItems ss → B (Tm .bool)}
+    (hitem : ∀ (xs : SlotItems ss) {st' : TermTable}, xs.Valid st' → Made st' (item xs st') fun X c => c.Valid X ∧
       ∀ M e, E e (xs.dens X M) → (X.Holds M c ↔ Q e)) :
     Made st ((slotsOf D dt n ss y >>= fun S => slotsCapT top n S item) st) fun X c => c.Valid X ∧ ∀ M sv es,
       X.den M y.id = slotsVal D dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → Holds2 E es sv →
@@ -305,26 +305,26 @@ def CapClaim (P : (t : Ty) → t.den0 T → Bool) (t : Ty) (w : SolverModel → 
   c.Valid X ∧ ∀ M (y : t.den0 T), RelStructureFree L t y (w M) → (X.Holds M c ↔ P t y = true)
 
 theorem item1_made {t : Ty} {g : B (Tm (L.sort t)) → B (Tm .bool)} {P : (t : Ty) → t.den0 T → Bool}
-    (hg : ∀ {st' : Interning} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+    (hg : ∀ {st' : TermTable} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
       Made st' (g y' st') (CapClaim L P t w'))
-    (xs : SlotItems [L.sort t]) {st : Interning} (hxs : xs.Valid st.tab) :
+    (xs : SlotItems [L.sort t]) {st : TermTable} (hxs : xs.Valid st) :
     Made st (g (pure xs.1) st) fun X c => c.Valid X ∧ ∀ M (e : t.den0 T),
       (∃ z, xs.dens X M = [z] ∧ RelStructureFree L t e z) → (X.Holds M c ↔ P t e = true) := by
   have hm := hg (buildsVal_pure hxs.1)
   refine hm.mono fun X c hX hc => ⟨hc.1, fun M e ⟨z, hz, hez⟩ => hc.2 M e ?_⟩
   obtain ⟨a, ⟨⟩⟩ := xs
   simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
-  change RelStructureFree L t e (st.tab.den M a.id)
+  change RelStructureFree L t e (st.den M a.id)
   rw [← TermTable.den_le (hm.le.trans hX) M hxs.1.1, hz]
   exact hez
 
 theorem item2_made {k w : Ty} {g1 : B (Tm (L.sort k)) → B (Tm .bool)} {g2 : B (Tm (L.sort w)) → B (Tm .bool)}
     {P : (t : Ty) → t.den0 T → Bool}
-    (h1 : ∀ {st' : Interning} {y' : B (Tm (L.sort k))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+    (h1 : ∀ {st' : TermTable} {y' : B (Tm (L.sort k))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
       Made st' (g1 y' st') (CapClaim L P k w'))
-    (h2 : ∀ {st' : Interning} {y' : B (Tm (L.sort w))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+    (h2 : ∀ {st' : TermTable} {y' : B (Tm (L.sort w))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
       Made st' (g2 y' st') (CapClaim L P w w'))
-    (xs : SlotItems [L.sort k, L.sort w]) {st : Interning} (hxs : xs.Valid st.tab) :
+    (xs : SlotItems [L.sort k, L.sort w]) {st : TermTable} (hxs : xs.Valid st) :
     Made st ((do B.andT (← g1 (pure xs.1)) (← g2 (pure xs.2.1))) st) fun X c => c.Valid X ∧
       ∀ M (e : k.den0 T × w.den0 T), (∃ zk zv, xs.dens X M = [zk, zv] ∧ RelStructureFree L k e.1 zk ∧
         RelStructureFree L w e.2 zv) → (X.Holds M c ↔ (P k e.1 && P w e.2) = true) := by
@@ -335,12 +335,12 @@ theorem item2_made {k w : Ty} {g1 : B (Tm (L.sort k)) → B (Tm .bool)} {g2 : B 
   have lX := hm.le.trans hX
   obtain ⟨a, b, ⟨⟩⟩ := xs
   simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
-  rw [hc.2 M, (hc1 X (l2.trans lX)).2 M e.1 (by change RelStructureFree L k e.1 (st.tab.den M a.id); rw [← TermTable.den_le (l1.trans (l2.trans lX)) M hxs.1.1, hz.1]; exact hk),
-    (hc2 X lX).2 M e.2 (by change RelStructureFree L w e.2 (st1.tab.den M b.id); rw [← TermTable.den_le (l2.trans lX) M (hxs.2.1.le l1).1, hz.2]; exact hv), Bool.and_eq_true]
+  rw [hc.2 M, (hc1 X (l2.trans lX)).2 M e.1 (by change RelStructureFree L k e.1 (st.den M a.id); rw [← TermTable.den_le (l1.trans (l2.trans lX)) M hxs.1.1, hz.1]; exact hk),
+    (hc2 X lX).2 M e.2 (by change RelStructureFree L w e.2 (st1.den M b.id); rw [← TermTable.den_le (l2.trans lX) M (hxs.2.1.le l1).1, hz.2]; exact hv), Bool.and_eq_true]
 
 theorem capFieldsWith_made {P : (t : Ty) → t.den0 T → Bool} (d k : Nat) : (ts : List Ty) →
     {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → B (Tm .bool)} → {x : B (Tm (.dt d))} → {w : SolverModel → Val} →
-    {st : Interning} → (∀ t (h : t ∈ ts) (y : B (Tm (L.sort t))) w' (st' : Interning), st.tab.Le st'.tab →
+    {st : TermTable} → (∀ t (h : t ∈ ts) (y : B (Tm (L.sort t))) w' (st' : TermTable), st.Le st' →
       BuildsVal st' y w' → Made st' (f t h y st') (CapClaim L P t w')) → BuildsVal st x w → (j : Nat) →
     Made st (capFieldsWith L d k ts f x j st) fun X c => c.Valid X ∧ ∀ M vals, w M = .ctor d k vals →
       ∀ y : (Ty.semsWith Dsl.base T ts).1, RelStructureFrees L ts y (vals.drop j) →
@@ -369,8 +369,8 @@ theorem capFieldsWith_made {P : (t : Ty) → t.den0 T → Bool} (d k : Nat) : (t
 
 theorem capAltsWith_made {P : (t : Ty) → t.den0 T → Bool} (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → B (Tm .bool)} →
-    {x : B (Tm (.dt d))} → {w : SolverModel → Val} → {st : Interning} →
-    (∀ a (ha : a ∈ vs) t (h : t ∈ a.tys) (y : B (Tm (L.sort t))) w' (st' : Interning), st.tab.Le st'.tab →
+    {x : B (Tm (.dt d))} → {w : SolverModel → Val} → {st : TermTable} →
+    (∀ a (ha : a ∈ vs) t (h : t ∈ a.tys) (y : B (Tm (L.sort t))) w' (st' : TermTable), st.Le st' →
       BuildsVal st' y w' → Made st' (f a ha t h y st') (CapClaim L P t w')) → BuildsVal st x w →
     Made st (capAltsWith L d k vs f x st) fun X c => c.Valid X ∧ ∀ M (y : (Ty.semAltsWith Dsl.base T vs).1),
       RelStructureFreeAlts L d k vs y (w M) → (X.Holds M c ↔ Dens.all _ (Alts.view y).2 (fun t _ z => P t z) = true)
@@ -400,8 +400,8 @@ theorem capAltsWith_made {P : (t : Ty) → t.den0 T → Bool} (d : Nat) : (k : N
 /-- The bound check over a list's slots, from its items' checks `g`. -/
 theorem listCap_made {t : Ty} {d k dt : Nat} (hc : L.coll? (.list t) [t] = some (d, k, dt))
     {g : B (Tm (L.sort t)) → B (Tm .bool)} {P : (t : Ty) → t.den0 T → Bool}
-    (hg : ∀ {st' : Interning} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
-      Made st' (g y' st') (CapClaim L P t w')) (top : Option Nat) {st : Interning} {x : B (Tm (L.sort (.list t)))}
+    (hg : ∀ {st' : TermTable} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+      Made st' (g y' st') (CapClaim L P t w')) (top : Option Nat) {st : TermTable} {x : B (Tm (L.sort (.list t)))}
     {w : SolverModel → Val} (hx : BuildsVal st x w) :
     Made st ((do slotsCapT top k (← slotsOf (L.dtOf (.list t)) dt k [L.sort t] (← x)) fun xs => g (pure xs.1)) st)
       fun X c => c.Valid X ∧ ∀ M (xs : List (t.den0 T)), RelStructureFree L (.list t) xs (w M) →
@@ -421,8 +421,8 @@ theorem listCap_made {t : Ty} {d k dt : Nat} (hc : L.coll? (.list t) [t] = some 
 /-- The bound check over a bag's slots, from its items' checks `g`. -/
 theorem bagCap_made {t : Ty} {d k dt : Nat} (hc : L.coll? (.bag t) [t] = some (d, k, dt))
     {g : B (Tm (L.sort t)) → B (Tm .bool)} {P : (t : Ty) → t.den0 T → Bool}
-    (hg : ∀ {st' : Interning} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
-      Made st' (g y' st') (CapClaim L P t w')) (top : Option Nat) {st : Interning} {x : B (Tm (L.sort (.bag t)))}
+    (hg : ∀ {st' : TermTable} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+      Made st' (g y' st') (CapClaim L P t w')) (top : Option Nat) {st : TermTable} {x : B (Tm (L.sort (.bag t)))}
     {w : SolverModel → Val} (hx : BuildsVal st x w) :
     Made st ((do slotsCapT top k (← slotsOf (L.dtOf (.bag t)) dt k [L.sort t] (← x)) fun xs => g (pure xs.1)) st)
       fun X c => c.Valid X ∧ ∀ M (xs : List (t.den0 T)), RelStructureFree L (.bag t) xs (w M) →
@@ -442,11 +442,11 @@ theorem bagCap_made {t : Ty} {d k dt : Nat} (hc : L.coll? (.bag t) [t] = some (d
 /-- The bound check over a table's slots, from its keys' checks `g1` and values' checks `g2`. -/
 theorem tableCap_made {k w : Ty} {d m dt : Nat} (hc : L.coll? (.table k w) [k, w] = some (d, m, dt))
     {g1 : B (Tm (L.sort k)) → B (Tm .bool)} {g2 : B (Tm (L.sort w)) → B (Tm .bool)} {P : (t : Ty) → t.den0 T → Bool}
-    (h1 : ∀ {st' : Interning} {y' : B (Tm (L.sort k))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+    (h1 : ∀ {st' : TermTable} {y' : B (Tm (L.sort k))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
       Made st' (g1 y' st') (CapClaim L P k w'))
-    (h2 : ∀ {st' : Interning} {y' : B (Tm (L.sort w))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
-      Made st' (g2 y' st') (CapClaim L P w w')) (top : Option Nat) {st : Interning} {y : Tm (L.sort (.table k w))}
-    (hy : y.Valid st.tab) :
+    (h2 : ∀ {st' : TermTable} {y' : B (Tm (L.sort w))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+      Made st' (g2 y' st') (CapClaim L P w w')) (top : Option Nat) {st : TermTable} {y : Tm (L.sort (.table k w))}
+    (hy : y.Valid st) :
     Made st ((do slotsCapT top m (← slotsOf (L.dtOf (.table k w)) dt m [L.sort k, L.sort w] y) fun xs => do
         B.andT (← g1 (pure xs.1)) (← g2 (pure xs.2.1))) st)
       fun X c => c.Valid X ∧ ∀ M (tb : (Ty.table k w).den0 T), RelStructureFree L (.table k w) tb (X.den M y.id) →
@@ -462,7 +462,7 @@ theorem tableCap_made {k w : Ty} {d m dt : Nat} (hc : L.coll? (.table k w) [k, w
   have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
   rw [hc'.2 M sv ys (by rw [hv, e]) hl (by simpa using hw) hh, Bool.and_eq_true, ← all_perm hp, hp.length_eq]
 
-theorem capT_made (n : Option Nat) : (t : Ty) → {st : Interning} → {x : B (Tm (L.sort t))} →
+theorem capT_made (n : Option Nat) : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     {w : SolverModel → Val} → BuildsVal st x w →
     Made st (capT L T n t x st) (CapClaim (T := T) L (fun t y => Ty.maxItemsOk n t y) t w)
   | .list t, st, x, w, hx => by
@@ -528,7 +528,7 @@ theorem capT_made (n : Option Nat) : (t : Ty) → {st : Interning} → {x : B (T
     exact tt_made.mono fun X c _ h => ⟨h.1, fun M y _ => by simp [holds_of_true h.2 M, Ty.maxItemsOk]⟩
 termination_by t => t.size T
 
-theorem namedT_made (n : Option Nat) (m : Nat) : (t : Ty) → {st : Interning} → {x : B (Tm (L.sort t))} →
+theorem namedT_made (n : Option Nat) (m : Nat) : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     {w : SolverModel → Val} → BuildsVal st x w →
     Made st (namedT L T n m t x st) (CapClaim (T := T) L (fun t y => Ty.named n m t y) t w)
   | .list t, st, x, w, hx => by
@@ -564,7 +564,7 @@ theorem namedT_made (n : Option Nat) (m : Nat) : (t : Ty) → {st : Interning} �
     simp only [namedT]
     exact capT_made n _ hx
 
-theorem fieldBoundT_made (w : Written) (j : Nat) (t : Ty) {st : Interning} {x : B (Tm (L.sort t))}
+theorem fieldBoundT_made (w : Written) (j : Nat) (t : Ty) {st : TermTable} {x : B (Tm (L.sort t))}
     {wv : SolverModel → Val} (hx : BuildsVal st x wv) :
     Made st (fieldBoundT L T w j t x st) (CapClaim (T := T) L (fun t y => w.field j t y) t wv) := by
   unfold fieldBoundT
@@ -575,7 +575,7 @@ theorem fieldBoundT_made (w : Written) (j : Nat) (t : Ty) {st : Interning} {x : 
       rw [h.2 M y hy]; simp [Written.field, hl]⟩
 
 theorem fieldsRT_made (w : Written) (d k : Nat) : (ts : List Ty) → {x : B (Tm (.dt d))} → {wv : SolverModel → Val} →
-    {st : Interning} → BuildsVal st x wv → (j : Nat) →
+    {st : TermTable} → BuildsVal st x wv → (j : Nat) →
     Made st (fieldsRT L T w d k ts x j st) fun X c => c.Valid X ∧ ∀ M vals, wv M = .ctor d k vals →
       ∀ y : (Ty.semsWith Dsl.base T ts).1, RelStructureFrees L ts y (vals.drop j) →
       (X.Holds M c ↔ w.fieldsFrom j ts y = true)
@@ -601,7 +601,7 @@ theorem fieldsRT_made (w : Written) (d k : Nat) : (ts : List Ty) → {x : B (Tm 
     simp only [Written.fieldsFrom, Bool.and_eq_true]
 
 theorem altsRT_made (w : Written) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {x : B (Tm (.dt d))} →
-    {wv : SolverModel → Val} → {st : Interning} → BuildsVal st x wv →
+    {wv : SolverModel → Val} → {st : TermTable} → BuildsVal st x wv →
     Made st (altsRT L T w d k vs x st) fun X c => c.Valid X ∧ ∀ M (y : (Ty.semAltsWith Dsl.base T vs).1),
       RelStructureFreeAlts L d k vs y (wv M) → (X.Holds M c ↔ w.alts vs y = true)
   | _, [], x, wv, st, _ => by
@@ -627,7 +627,7 @@ theorem altsRT_made (w : Written) (d : Nat) : (k : Nat) → (vs : List (Alt Ty))
       simp only [hne, toBool_bool, Bool.false_eq_true, ite_false, Written.alts]
       exact (hca X l2).2 M y hy
 
-theorem dataT_made (w : Written) : (t : Ty) → {st : Interning} → {x : B (Tm (L.sort t))} →
+theorem dataT_made (w : Written) : (t : Ty) → {st : TermTable} → {x : B (Tm (L.sort t))} →
     {wv : SolverModel → Val} → BuildsVal st x wv →
     Made st (dataT L T w t x st) (CapClaim (T := T) L (fun t y => w.data t y) t wv)
   | .adt i a, st, x, wv, hx => by
@@ -663,7 +663,7 @@ theorem instancesOf_all {d e : Ty} (m : MachineV T d e) (tbl : m.table.den0 T)
     exact h e he
 
 theorem instancesT_made (w : Written) {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : Interning} → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
+    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : TermTable} → (∀ p ∈ xs.toSigma, p.2.Valid st) →
     Made st (instancesT L w ms xs st) fun X c => c.Valid X ∧ ∀ M (sms : Step.Machines ms),
       MachinesRel X M L ms xs sms → (X.Holds M c ↔ w.instances ms sms = true)
   | [], .nil, st, _ => by
@@ -672,8 +672,8 @@ theorem instancesT_made (w : Written) {v : ServiceV T} : (ms : List (MachineV T 
       cases sms; exact iff_of_true (holds_of_true h.2 M) rfl⟩
   | m :: ms, .cons x xs, st, hv => by
     rw [instancesT]
-    have hx : x.Valid st.tab := hv ⟨_, x⟩ List.mem_cons_self
-    have rest : ∀ c st1, st.tab.Le st1.tab → (∀ X, st1.tab.Le X → c.Valid X ∧ ∀ M (tb : m.table.den0 T),
+    have hx : x.Valid st := hv ⟨_, x⟩ List.mem_cons_self
+    have rest : ∀ c st1, st.Le st1 → (∀ X, st1.Le X → c.Valid X ∧ ∀ M (tb : m.table.den0 T),
         RelStructureFree L (.table m.key m.state) tb (X.den M x.id) →
         (X.Holds M c ↔ (Written.le (w.machine m.name) tb.1.length && tb.1.all fun e =>
           Ty.maxItemsOk w.maxItems m.key e.1 && Ty.maxItemsOk w.maxItems m.state e.2) = true)) →
@@ -706,8 +706,8 @@ theorem instancesT_made (w : Written) {v : ServiceV T} : (ms : List (MachineV T 
           (fun hb => capT_made w.maxItems m.key hb) (fun hb => capT_made w.maxItems m.state hb) _ hx) rest
 
 theorem boundsT_made {v : ServiceV T} {data : Tm (L.sort v.data)}
-    {tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : Interning} (hd : data.Valid st.tab)
-    (ht : ∀ p ∈ tables.toSigma, p.2.Valid st.tab) :
+    {tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : TermTable} (hd : data.Valid st)
+    (ht : ∀ p ∈ tables.toSigma, p.2.Valid st) :
     Made st (boundsT L data tables st) fun X c => c.Valid X ∧ ∀ M (r : v.data.den0 T) (sms : Step.Machines v.machines),
       RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree r) (X.den M data.id) →
       MachinesRel X M L v.machines tables sms →
@@ -723,10 +723,10 @@ theorem boundsT_made {v : ServiceV T} {data : Tm (L.sort v.data)}
   rw [hc.2 M, (hc1 X (h2.trans l2)).2 M r hr', (hc2 X l2).2 M sms hms, Bool.and_eq_true]
 
 theorem inputT_made {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    (inp : SymInput L v lf n) {st : Interning} :
+    (inp : SymInput L v lf n) {st : TermTable} :
     Made st (inputT L inp st) fun X c => c.Valid X ∧ ∀ M (x : Input v), inp.decode M L hc = some x →
       (X.Holds M c ↔ L.written.input x = true) := by
-  have var := fun {t : Ty} {k : Nat} {st : Interning} =>
+  have var := fun {t : Ty} {k : Nat} {st : TermTable} =>
     (show BuildsVal st (B.var (L.sort t) k) fun M => M.vars k from fun st' _ =>
       (B.var_made _ k).mono fun _ _ _ h => h)
   cases inp with

@@ -36,7 +36,7 @@ def Plan.Sat (M : SolverModel) (p : Plan) : Prop :=
 mutual
 @[simp] theorem Term.denote_fields (M : SolverModel) (f : Nat → Val) (g : Nat → List Val → Val) (l : Nat → Val)
     {s : SmtSort} : (t : Term s) → t.denote { M with defs := f, calls := g, lets := l } = t.denote M
-  | .shared _ a | .not a | .len a | .is _ _ a => by simp only [Term.denote, Term.denote_fields M f g l a]
+  | .not a | .len a | .is _ _ a => by simp only [Term.denote, Term.denote_fields M f g l a]
   | .sel _ _ _ a => by simp only [Term.denote, Term.denote_fields M f g l a]; rfl
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => by simp only [Term.denote, Term.denote_fields M f g l a, Term.denote_fields M f g l b]

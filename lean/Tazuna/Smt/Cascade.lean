@@ -107,9 +107,9 @@ theorem encodeSettle_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     {dflt : Tm (L.sort (.dsl .request [v.event]))} {now : Tm .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
-    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → {st : Interning} →
-    X0.Le st.tab → senv.tab.Le st.tab → dflt.Valid st.tab → now.Valid st.tab →
-    SlotsValid st.tab (S.map OwnSlot.slot) → t.Valid st.tab →
+    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v lf) → {st : TermTable} →
+    X0.Le st → senv.tab.Le st → dflt.Valid st → now.Valid st →
+    SlotsValid st (S.map OwnSlot.slot) → t.Valid st →
     Made st (encodeSettle L P live v lf senv apply dflt now fuel k S t st) fun X r =>
       r.out.Valid X ∧ r.cond.Valid X ∧ ∀ M, (v.apply.toClosure.fits L.count).1 →
         (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
@@ -172,7 +172,7 @@ theorem encodeSettle_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       (hqa1.2.1.le (h2.trans h3)) htv3.2.1.2.1) fun oc st4 h4 hoc => ?_
     obtain ⟨o, c⟩ := oc
     have ho4 := hoc _ (Le.refl _)
-    have hbase : StepTerms.Valid st4.tab
+    have hbase : StepTerms.Valid st4
         (⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩ : StepTerms L v lf) := by
       have h := htv3.le h4
       exact ⟨h.1, ⟨h.2.1.1, h.2.1.2.1, h.2.1.2.2.1, by simp [SlotsValid], by simp [SlotsValid], h.2.1.2.2.2.2.2.1,
@@ -347,7 +347,7 @@ theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key :
   | command => exact ⟨hok.2.1, hok.2.2⟩
   | query => exact ⟨hok.2.1, hok.2.2⟩
 
-theorem sitesT_made {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {st : Interning} (hs0 : senv.tab.Le st.tab) :
+theorem sitesT_made {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {st : TermTable} (hs0 : senv.tab.Le st) :
     Made st (sitesT L P v senv st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ SitesFit L P v) := by
   unfold sitesT SitesFit
   split

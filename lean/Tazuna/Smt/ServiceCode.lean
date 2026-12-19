@@ -32,7 +32,7 @@ def ServiceCode.Ok (X : TermTable) (fin : ServiceCode L v) : Prop :=
 theorem ServiceCode.Ok.le {X X' : TermTable} {fin : ServiceCode L v} (h : fin.Ok X) (hle : X.Le X') : fin.Ok X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun M => by rw [Holds.le hle h.2.2.1.1]; exact h.2.2.2 M⟩
 
-theorem ServiceCode.of_made (hd : v.data.termCoded = true) (he : v.event.termCoded = true) (st : Interning) :
+theorem ServiceCode.of_made (hd : v.data.termCoded = true) (he : v.event.termCoded = true) (st : TermTable) :
     MadeOk st ((ServiceCode.of L v hd he).run st) fun X fin => fin.Ok X := by
   simp only [ServiceCode.of]
   refine MadeOk.bind (v.apply.toClosure.define_made _ _ st) fun a st1 _ ha => ?_
@@ -41,8 +41,8 @@ theorem ServiceCode.of_made (hd : v.data.termCoded = true) (he : v.event.termCod
   exact MadeOk.pure fun X hX => ⟨ha X (h2.trans hX), (hic X hX).1, (hic X hX).2.1, (hic X hX).2.2⟩
 
 /-- The service's condition: exact for `apply`'s fitting and its invariants'. -/
-theorem ServiceCode.fits_made {X0 : TermTable} {fin : ServiceCode L v} (h : fin.Ok X0) {st : Interning}
-    (hX : X0.Le st.tab) :
+theorem ServiceCode.fits_made {X0 : TermTable} {fin : ServiceCode L v} (h : fin.Ok X0) {st : TermTable}
+    (hX : X0.Le st) :
     Made st (fin.fits st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔
       (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants) := by
   have h' := h.le hX

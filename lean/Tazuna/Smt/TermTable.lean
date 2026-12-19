@@ -196,7 +196,6 @@ def Term.parts : {s : SmtSort} → Term s → Op × List (Σ s, Term s)
   | _, .sel d k j a => (.sel d k j, [⟨_, a⟩])
   | _, .app .cat (.cons a (.cons b .nil)) => (.app 0, [⟨_, a⟩, ⟨_, b⟩])
   | _, .app .len (.cons a .nil) => (.app 1, [⟨_, a⟩])
-  | _, .shared _ t => (.call, [⟨_, t⟩])
   | _, .call b as => (.call, ⟨_, b⟩ :: as)
 
 theorem Op.build_fst {op : Op} {s : SmtSort} {ks : List (Σ s, Term s)} (h : op.fits s (ks.map (·.1)) = true) :

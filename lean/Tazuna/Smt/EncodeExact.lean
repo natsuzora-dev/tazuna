@@ -61,12 +61,12 @@ end
 /-- What the encodings of the globals, built once in `X`, claim: each is built in `X`, and is related and exact. -/
 def GlobalFitsRel (X : TermTable) (M : SolverModel) (L : Layout) {G : List Ty} (look : {t : Ty} → Var G t → t.den T)
     (gf : {t : Ty} → Var G t → Prop × Fitting T t) (gs : GlobalEncodings L G) : Prop :=
-  ∀ (t : Ty) (v : Var G t) s c (st : Interning), ((v.enc gs).run st).1 = .ok (s, c) →
+  ∀ (t : Ty) (v : Var G t) s c (st : TermTable), ((v.enc gs).run st).1 = .ok (s, c) →
     c.Valid X ∧ Code.Valid X t s ∧ (X.Holds M c → Rel M L X t (look v) s) ∧ (X.Holds M c ↔ (gf v).1) ∧
       (X.Holds M c → FRel M L X t (look v) (gf v).2 s)
 
 theorem Var.enc_run {L : Layout} : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (gs : GlobalEncodings L Γ) →
-    (st : Interning) → ((v.enc gs).run st).2 = st
+    (st : TermTable) → ((v.enc gs).run st).2 = st
   | _ :: _, _, .here, (_, _), _ => rfl
   | _ :: _, _, .there v, (_, _), st => Var.enc_run v _ st
 
@@ -188,9 +188,9 @@ set_option linter.unusedSectionVars false
 mutual
 /-- An expression's code, built from codes `σ` valid at the start: built in the end table, and for every related
 environment, related to the expression's value and exact for its fitting. -/
-theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Codes L Γ) → (st : Interning) →
-    X.Le st.tab → Codes.Valid st.tab Γ σ →
-    MadeOk st ((encode L gs e σ).run st) (EncClaim M L st.tab · σ (ExprAt.eval D look e) (ExprAt.fits L.count D look gf e))
+theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Codes L Γ) → (st : TermTable) →
+    X.Le st → Codes.Valid st Γ σ →
+    MadeOk st ((encode L gs e σ).run st) (EncClaim M L st · σ (ExprAt.eval D look e) (ExprAt.fits L.count D look gf e))
   | .int n, _, _, _, _ => (MadeOk.withTT (B.int_made n)).mono fun Y sc _ h =>
       ⟨h.1, fun _ e => Option.some.inj e ▸ h.2.2.1, fun _ _ =>
         ⟨fun _ => ⟨h.2.2.1, (RelWith_int L).2 (h.2.2.2.1 M)⟩, fun _ _ => tt_fits rfl h.2.2.2.2⟩⟩
@@ -276,7 +276,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     exact congrArg Val.int (by omega)
   | .bin op l r pl, σ, st, hX, hσ => by
     simp only [encode]
-    refine MadeOk.placedB (MadeOk.bind (MadeOk.bothB (Q := fun Y => EncClaim M L st.tab Y σ (ExprAt.eval D look r)
+    refine MadeOk.placedB (MadeOk.bind (MadeOk.bothB (Q := fun Y => EncClaim M L st Y σ (ExprAt.eval D look r)
       (ExprAt.fits L.count D look gf r)) (encode_exact l σ st hX hσ) fun st' h' =>
       (encode_exact r σ st' (hX.trans h') (hσ.le h')).mono fun _ _ _ h => EncClaim.rebase h' h) fun ab st1 h1 hab => ?_)
     obtain ⟨⟨x, c1⟩, ⟨y, c2⟩⟩ := ab
@@ -304,13 +304,13 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     have hcY := hc Y hY
     have back := TermTable.Holds.le (h2.trans (h3.trans hY)) (M := M) he1.1.1
     refine ⟨hcY.1, hb.2.1, fun ρ hρ => ?_⟩
-    have hrel1 : st1.tab.Holds M c1 → Rels M L st1.tab (_ :: Γ) (ExprAt.eval D look e ρ, ρ) (s, σ) :=
+    have hrel1 : st1.Holds M c1 → Rels M L st1 (_ :: Γ) (ExprAt.eval D look e ρ, ρ) (s, σ) :=
       fun h => ⟨(he1.2.2 ρ hρ).1 h, Rels.le h1 hρ⟩
     refine ⟨fun hh => ?_, fun φ hφ => ?_⟩
     · have hh' := (hcY.2 M).1 hh
       exact (hb.2.2 _ (hrel1 (back.1 hh'.1))).1 hh'.2
     · have hf1 := (he1.2.2 ρ hρ).2 φ hφ
-      have hfr : st1.tab.Holds M c1 → FRels M L st1.tab (_ :: Γ) (ExprAt.eval D look e ρ, ρ)
+      have hfr : st1.Holds M c1 → FRels M L st1 (_ :: Γ) (ExprAt.eval D look e ρ, ρ)
           ((ExprAt.fits L.count D look gf e ρ φ).2, φ) (s, σ) := fun h => ⟨hf1.2 h, FRels.le h1 hφ⟩
       refine ⟨(hcY.2 M).trans ⟨fun ⟨p1, p2⟩ => ?_, fun ⟨p1, p2⟩ => ?_⟩, fun hh => ?_⟩
       · have q1 := back.1 p1
@@ -322,17 +322,17 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
         exact ((hb.2.2 _ (hrel1 q1)).2 _ (hfr q1)).2 hh'.2
   | .call f args, σ, st, hX, hσ => by
     simp only [encode]
-    refine MadeOk.bind (MadeOk.bothB (Q := fun Y => EncsClaim M L st.tab Y σ (ExprsAt.eval D look args)
+    refine MadeOk.bind (MadeOk.bothB (Q := fun Y => EncsClaim M L st Y σ (ExprsAt.eval D look args)
       (ExprsAt.fits L.count D look gf args)) (encode_exact f σ st hX hσ) fun st' h' =>
       (encodes_exact args σ st' (hX.trans h') (hσ.le h')).mono fun _ _ _ h => EncsClaim.rebase h' h)
       fun ab st1 h1 hab => ?_
     obtain ⟨⟨sf, c1⟩, ⟨ss, c2⟩⟩ := ab
     have hab1 := hab _ (TermTable.Le.refl _)
     obtain ⟨⟨hv1, hvf, hf⟩, ⟨hv2, hvs, ha⟩⟩ := hab1
-    have hrun := MadeOk.forall_imp (C := fun ρφ : Ty.dens T Γ × Fittings T Γ => Rels M L st.tab Γ ρφ.1 σ ∧
-        FRels M L st.tab Γ ρφ.1 ρφ.2 σ ∧ st1.tab.Holds M c1 ∧ st1.tab.Holds M c2)
-      (MadeOk.forall_imp (C := fun ρ : Ty.dens T Γ => Rels M L st.tab Γ ρ σ ∧ st1.tab.Holds M c1 ∧
-        st1.tab.Holds M c2) (hvf st1 ss (TermTable.Le.refl _) hvs) fun ρ ⟨hρ, q1, q2⟩ =>
+    have hrun := MadeOk.forall_imp (C := fun ρφ : Ty.dens T Γ × Fittings T Γ => Rels M L st Γ ρφ.1 σ ∧
+        FRels M L st Γ ρφ.1 ρφ.2 σ ∧ st1.Holds M c1 ∧ st1.Holds M c2)
+      (MadeOk.forall_imp (C := fun ρ : Ty.dens T Γ => Rels M L st Γ ρ σ ∧ st1.Holds M c1 ∧
+        st1.Holds M c2) (hvf st1 ss (TermTable.Le.refl _) hvs) fun ρ ⟨hρ, q1, q2⟩ =>
         ((hf ρ hρ).1 q1 st1 ss (TermTable.Le.refl _) hvs).mono fun _ _ _ h => h.2.2 _ ((ha ρ hρ).1 q2))
       fun ρφ ⟨hρ, hφ, q1, q2⟩ =>
         (((hf ρφ.1 hρ).2 ρφ.2 hφ).2 q1 st1 ss (TermTable.Le.refl _) hvs).mono fun _ _ _ h =>
@@ -346,7 +346,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     have hrY := hrc Y (h3.trans (h4.trans hY))
     have hcY := hc Y hY
     have h23Y := h23 Y (h4.trans hY)
-    have hle : st1.tab.Le Y := h2.trans (h3.trans (h4.trans hY))
+    have hle : st1.Le Y := h2.trans (h3.trans (h4.trans hY))
     have b1 := TermTable.Holds.le hle (M := M) hv1.1
     have b2 := TermTable.Holds.le hle (M := M) hv2.1
     have split : Y.Holds M c ↔ Y.Holds M c1 ∧ Y.Holds M c2 ∧ Y.Holds M c3 := by rw [hcY.2 M, h23Y.2 M]
@@ -522,7 +522,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
     have back := TermTable.Holds.le (h2.trans (h3.trans hY)) (M := M) he1.1.1
     refine ⟨hcY.1, hb.2.1, fun ρ hρ => ?_⟩
     have hsx := hcs.sound (ExprAt.eval D look e ρ)
-    have hrel1 : st1.tab.Holds M c1 → Rel M L st1.tab _ (ExprAt.eval D look e ρ) s := (he1.2.2 ρ hρ).1
+    have hrel1 : st1.Holds M c1 → Rel M L st1 _ (ExprAt.eval D look e ρ) s := (he1.2.2 ρ hρ).1
     have hρ1 := Rels.le h1 hρ
     refine ⟨fun hh => ?_, fun φ hφ => ?_⟩
     · have hh' := (hcY.2 M).1 hh
@@ -537,12 +537,12 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (σ : Cod
       · have hh' := (hcY.2 M).1 hh
         have q1 := back.1 hh'.1
         exact ((hb.2.2 ρ _ hρ1 (hrel1 q1) hsx).2 φ _ hφ1 (hf1.2 q1)).2 hh'.2
-theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) → (σ : Codes L Γ) → (st : Interning) →
-    X.Le st.tab → Codes.Valid st.tab Γ σ → (d : Nat) → (x : Tm (.dt d)) → (j : Nat) → x.Valid st.tab →
+theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) → (σ : Codes L Γ) → (st : TermTable) →
+    X.Le st → Codes.Valid st Γ σ → (d : Nat) → (x : Tm (.dt d)) → (j : Nat) → x.Valid st →
     MadeOk st ((encodePatch L gs p σ d x j).run st) fun Y yc => Y.AllValid yc.1 ∧ yc.2.Valid Y ∧
-      ∀ ρ, Rels M L st.tab Γ ρ σ → (Y.Holds M yc.2 → ∀ xs vals, Y.den M x.id = .ctor d 0 vals →
+      ∀ ρ, Rels M L st Γ ρ σ → (Y.Holds M yc.2 → ∀ xs vals, Y.den M x.id = .ctor d 0 vals →
         RelVs L ts xs (vals.drop j) → RelVs L ts (PatchAt.eval D look p ρ xs) (Y.dens M yc.1)) ∧
-        ∀ φ, FRels M L st.tab Γ ρ φ σ → (Y.Holds M yc.2 ↔ PatchAt.fits L.count D look gf p ρ φ)
+        ∀ φ, FRels M L st Γ ρ φ σ → (Y.Holds M yc.2 ↔ PatchAt.fits L.count D look gf p ρ φ)
   | .nil, _, _, _, _, _, _, _, _ => MadeOk.pureTT.mono fun Y sc _ h => by
       obtain ⟨sc1, sc2⟩ := sc
       obtain ⟨hc, -, e, htt⟩ := h
@@ -571,13 +571,13 @@ theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) 
       exact hv
   | @PatchAt.set _ _ _ _ t _ e rest, σ, st, hX, hσ, d, x, j, hx => by
     simp only [encodePatch]
-    refine MadeOk.bind (MadeOk.bothB (P := fun Y yc => yc.1.Valid Y ∧ yc.2.Valid Y ∧ ∀ ρ, Rels M L st.tab Γ ρ σ →
+    refine MadeOk.bind (MadeOk.bothB (P := fun Y yc => yc.1.Valid Y ∧ yc.2.Valid Y ∧ ∀ ρ, Rels M L st Γ ρ σ →
         (Y.Holds M yc.2 → RelV L t (ExprAt.eval D look e ρ) (Y.den M yc.1.id)) ∧
-        ∀ φ, FRels M L st.tab Γ ρ φ σ → (Y.Holds M yc.2 ↔ (ExprAt.fits L.count D look gf e ρ φ).1))
+        ∀ φ, FRels M L st Γ ρ φ σ → (Y.Holds M yc.2 ↔ (ExprAt.fits L.count D look gf e ρ φ).1))
       (Q := fun Y yc => Y.AllValid yc.1 ∧ yc.2.Valid Y ∧
-        ∀ ρ, Rels M L st.tab Γ ρ σ → (Y.Holds M yc.2 → ∀ xs vals, Y.den M x.id = .ctor d 0 vals →
+        ∀ ρ, Rels M L st Γ ρ σ → (Y.Holds M yc.2 → ∀ xs vals, Y.den M x.id = .ctor d 0 vals →
           RelVs L _ xs (vals.drop (j + 1)) → RelVs L _ (PatchAt.eval D look rest ρ xs) (Y.dens M yc.1)) ∧
-          ∀ φ, FRels M L st.tab Γ ρ φ σ → (Y.Holds M yc.2 ↔ PatchAt.fits L.count D look gf rest ρ φ))
+          ∀ φ, FRels M L st Γ ρ φ σ → (Y.Holds M yc.2 ↔ PatchAt.fits L.count D look gf rest ρ φ))
       (MadeOk.bind (encode_exact e σ st hX hσ) fun sc st1 h1 hsc => ?_)
       fun st' h' => (encodePatch_exact rest σ st' (hX.trans h') (hσ.le h') d x (j + 1) (hx.le h')).mono
         fun _ _ _ h => ⟨h.1, h.2.1, fun ρ hρ => ⟨(h.2.2 ρ (Rels.le h' hρ)).1,
@@ -604,10 +604,10 @@ theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) 
         obtain ⟨-, hd⟩ := drop_eq_cons e'
         exact ⟨_, _, rfl, (he ρ hρ).1 hh'.1, (hrest ρ hρ).1 hh'.2 xs vals ev (hd ▸ hvs)⟩
       · rw [hcY.2 M, ((he ρ hρ).2 φ hφ), (hrest ρ hρ).2 φ hφ]; rfl
-theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) → (σ : Codes L Γ) → (st : Interning) →
-    X.Le st.tab → Codes.Valid st.tab Γ σ →
+theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) → (σ : Codes L Γ) → (st : TermTable) →
+    X.Le st → Codes.Valid st Γ σ →
     MadeOk st ((encodes L gs es σ).run st)
-      (EncsClaim M L st.tab · σ (ExprsAt.eval D look es) (ExprsAt.fits L.count D look gf es))
+      (EncsClaim M L st · σ (ExprsAt.eval D look es) (ExprsAt.fits L.count D look gf es))
   | .nil, _, _, _, _ => MadeOk.pureTT.mono fun Y sc _ h => by
       obtain ⟨sc1, sc2⟩ := sc
       obtain ⟨hc, -, e, htt⟩ := h
@@ -616,7 +616,7 @@ theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) →
       exact ⟨hc, trivial, fun _ _ => ⟨fun _ => trivial, fun _ _ => ⟨⟨fun _ => trivial, fun _ => htt M⟩, fun _ => trivial⟩⟩⟩
   | .cons e es, σ, st, hX, hσ => by
     simp only [encodes]
-    refine MadeOk.bind (MadeOk.bothB (Q := fun Y => EncsClaim M L st.tab Y σ (ExprsAt.eval D look es)
+    refine MadeOk.bind (MadeOk.bothB (Q := fun Y => EncsClaim M L st Y σ (ExprsAt.eval D look es)
       (ExprsAt.fits L.count D look gf es)) (encode_exact e σ st hX hσ) fun st' h' =>
       (encodes_exact es σ st' (hX.trans h') (hσ.le h')).mono fun _ _ _ h => EncsClaim.rebase h' h) fun ab st1 h1 hab => ?_
     obtain ⟨⟨s, c1⟩, ⟨ss, c2⟩⟩ := ab
@@ -629,10 +629,10 @@ theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) →
     · rw [(hc Y hY).2 M, ((he ρ hρ).2 φ hφ).1, ((hes ρ hρ).2 φ hφ).1]; rfl
     · have hh' := ((hc Y hY).2 M).1 hh
       exact ⟨((he ρ hρ).2 φ hφ).2 hh'.1, ((hes ρ hρ).2 φ hφ).2 hh'.2⟩
-theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (σ : Codes L Γ) → (st : Interning) →
-    X.Le st.tab → Codes.Valid st.tab Γ σ →
+theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (σ : Codes L Γ) → (st : TermTable) →
+    X.Le st → Codes.Valid st Γ σ →
     MadeOk st ((encodeItems L gs items σ).run st)
-      (ItemsClaim M L st.tab · σ (ItemsAt.eval D look items) (ItemsAt.fits L.count D look gf items))
+      (ItemsClaim M L st · σ (ItemsAt.eval D look items) (ItemsAt.fits L.count D look gf items))
   | .nil, _, _, _, _ => MadeOk.pureTT.mono fun Y sc _ h => by
       obtain ⟨sc1, sc2⟩ := sc
       obtain ⟨hc, -, e, htt⟩ := h
@@ -641,7 +641,7 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) →
       exact ⟨hc, fun _ h => by simp at h, fun _ => rfl, fun _ _ => ⟨fun _ => trivial, fun _ _ => ⟨fun _ => trivial, fun _ => htt M⟩⟩⟩
   | .cons e es, σ, st, hX, hσ => by
     simp only [encodeItems]
-    refine MadeOk.bind (MadeOk.bothB (Q := fun Y => ItemsClaim M L st.tab Y σ (ItemsAt.eval D look es)
+    refine MadeOk.bind (MadeOk.bothB (Q := fun Y => ItemsClaim M L st Y σ (ItemsAt.eval D look es)
       (ItemsAt.fits L.count D look gf es)) (encode_exact e σ st hX hσ) fun st' h' =>
       (encodeItems_exact es σ st' (hX.trans h') (hσ.le h')).mono fun _ _ _ h => ItemsClaim.rebase h' h) fun ab st1 h1 hab => ?_
     obtain ⟨⟨s, c1⟩, ⟨ss, c2⟩⟩ := ab
@@ -656,9 +656,9 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) →
       exact ⟨(he ρ hρ).1 hh'.1, (hes ρ hρ).1 hh'.2⟩
     · rw [(hc Y hY).2 M, ((he ρ hρ).2 φ hφ).1, (hes ρ hρ).2 φ hφ]; rfl
 theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
-    (σ : Codes L Γ) → (s : Code L t) → (st : Interning) → X.Le st.tab → Codes.Valid st.tab Γ σ →
-    Code.Valid st.tab t s → MadeOk st ((encodeClauses L gs cs σ s).run st)
-      (ClausesClaim M L st.tab · σ s (ClausesAt.eval D look cs) (ClausesAt.fits L.count D look gf cs))
+    (σ : Codes L Γ) → (s : Code L t) → (st : TermTable) → X.Le st → Codes.Valid st Γ σ →
+    Code.Valid st t s → MadeOk st ((encodeClauses L gs cs σ s).run st)
+      (ClausesClaim M L st · σ s (ClausesAt.eval D look cs) (ClausesAt.fits L.count D look gf cs))
   | .nil, _, _, _, _, _, _ => by
     simp only [encodeClauses]
     exact MadeOk.pure fun _ _ => ⟨fun _ => rfl, fun _ _ h => nomatch h⟩
@@ -666,9 +666,9 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
     simp only [encodeClauses]
     refine MadeOk.bind (MadeOk.bothB
       (P := fun Y (a : Tm .bool × Code L r × Tm .bool) => a.1.Valid Y ∧
-        (∀ x, Rel M L st.tab t x s → Y.den M a.1.id = .bool (p.match x).isSome) ∧
-        ArmClaim M L st.tab Y p σ s (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body) a.2)
-      (Q := fun Y => ClausesClaim M L st.tab Y σ s (ClausesAt.eval D look rest) (ClausesAt.fits L.count D look gf rest)) ?_
+        (∀ x, Rel M L st t x s → Y.den M a.1.id = .bool (p.match x).isSome) ∧
+        ArmClaim M L st Y p σ s (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body) a.2)
+      (Q := fun Y => ClausesClaim M L st Y σ s (ClausesAt.eval D look rest) (ClausesAt.fits L.count D look gf rest)) ?_
       fun st' h' => (encodeClauses_exact rest σ s st' (hX.trans h') (hσ.le h') (hs.le h')).mono
         fun _ _ _ h => ClausesClaim.rebase h' h) fun ab st1 h1 hab => ?_
     · refine MadeOk.bind (encodePat_made (M := M) p s hs) fun mδ st1 h1 hmδ => ?_
@@ -733,17 +733,17 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
     simp only [encodeClauses]
     refine MadeOk.bind (MadeOk.bothB
       (P := fun Y (a : Tm .bool × (Code L .bool × Tm .bool) × Code L r × Tm .bool) => a.1.Valid Y ∧
-        (∀ x, Rel M L st.tab t x s → Y.den M a.1.id = .bool (p.match x).isSome) ∧
-        ArmClaim M L st.tab Y p σ s (ExprAt.eval D look g) (ExprAt.fits L.count D look gf g) a.2.1 ∧
-        ArmClaim M L st.tab Y p σ s (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body) a.2.2)
-      (Q := fun Y => ClausesClaim M L st.tab Y σ s (ClausesAt.eval D look rest) (ClausesAt.fits L.count D look gf rest)) ?_
+        (∀ x, Rel M L st t x s → Y.den M a.1.id = .bool (p.match x).isSome) ∧
+        ArmClaim M L st Y p σ s (ExprAt.eval D look g) (ExprAt.fits L.count D look gf g) a.2.1 ∧
+        ArmClaim M L st Y p σ s (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body) a.2.2)
+      (Q := fun Y => ClausesClaim M L st Y σ s (ClausesAt.eval D look rest) (ClausesAt.fits L.count D look gf rest)) ?_
       fun st' h' => (encodeClauses_exact rest σ s st' (hX.trans h') (hσ.le h') (hs.le h')).mono
         fun _ _ _ h => ClausesClaim.rebase h' h) fun ab st1 h1 hab => ?_
     · refine MadeOk.bind (encodePat_made (M := M) p s hs) fun mδ st1 h1 hmδ => ?_
       obtain ⟨m, δs⟩ := mδ
       have hp1 := hmδ _ (TermTable.Le.refl _)
       have hσ1 := codes_valid_append hp1.2.1 (hσ.le h1)
-      refine MadeOk.bind (MadeOk.bothB (Q := fun Y => EncClaim M L st1.tab Y (Codes.append δs σ)
+      refine MadeOk.bind (MadeOk.bothB (Q := fun Y => EncClaim M L st1 Y (Codes.append δs σ)
         (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body))
         (encode_exact g (Codes.append δs σ) st1 (hX.trans h1) hσ1) fun st' h' =>
         (encode_exact body (Codes.append δs σ) st' (hX.trans (h1.trans h')) (hσ1.le h')).mono
@@ -864,14 +864,14 @@ variable {L : Layout}
 open TermTable
 
 /-- The globals' encodings, built in order: in every table after, each claims what `GlobalFitsRel` says. -/
-theorem Defs.encode_made : {G : List Ty} → (defs : Defs T G) → (st : Interning) →
+theorem Defs.encode_made : {G : List Ty} → (defs : Defs T G) → (st : TermTable) →
     Made st (defs.encode L st) fun X gs => ∀ M, GlobalFitsRel X M L defs.get (defs.fits L.count) gs
   | [], .nil, _ => Made.pure' fun _ _ _ _ v => nomatch v
   | _ :: _, .snoc defs _ body, st => by
     simp only [Defs.encode]
     refine Made.bind' (Defs.encode_made defs st) fun gs st1 _ hgs => ?_
     refine Made.bind' (MadeOk.forall_models fun M => encode_exact (M := M) defs defs.get gs (defs.fits L.count)
-      st1.tab (hgs _ (Le.refl _) M) body () st1 (Le.refl _) trivial) fun e st2 h2 he =>
+      st1 (hgs _ (Le.refl _) M) body () st1 (Le.refl _) trivial) fun e st2 h2 he =>
       Made.pure' fun T hT M t v s c sx hv => ?_
     cases v with
     | here =>
@@ -880,18 +880,18 @@ theorem Defs.encode_made : {G : List Ty} → (defs : Defs T G) → (st : Interni
     | there v => exact hgs T (h2.trans hT) M t v s c sx hv
 
 /-- A site's body at codes `σ`: in every model, what `encode_exact` claims. -/
-theorem _root_.Tazuna.Ir.Site.code_made {Γ : List Ty} {t : Ty} (s : Site T Γ t) {st : Interning} {σ : Codes L Γ}
-    (hσ : Codes.Valid st.tab Γ σ) :
-    MadeOk st ((s.code L σ).run st) fun Y sc => ∀ M, EncClaim M L st.tab Y σ (ExprAt.eval s.defs s.defs.get s.body)
+theorem _root_.Tazuna.Ir.Site.code_made {Γ : List Ty} {t : Ty} (s : Site T Γ t) {st : TermTable} {σ : Codes L Γ}
+    (hσ : Codes.Valid st Γ σ) :
+    MadeOk st ((s.code L σ).run st) fun Y sc => ∀ M, EncClaim M L st Y σ (ExprAt.eval s.defs s.defs.get s.body)
       (ExprAt.fits L.count s.defs s.defs.get (s.defs.fits L.count) s.body) sc := by
   simp only [Site.code]
   exact MadeOk.bind (MadeOk.ofB (Defs.encode_made s.defs st)) fun gs st1 h1 hgs => MadeOk.forall_models fun M =>
-    (encode_exact (M := M) s.defs s.defs.get gs (s.defs.fits L.count) st1.tab (hgs _ (Le.refl _) M) s.body σ st1
+    (encode_exact (M := M) s.defs s.defs.get gs (s.defs.fits L.count) st1 (hgs _ (Le.refl _) M) s.body σ st1
       (Le.refl _) (hσ.le h1)).mono fun _ _ _ h => EncClaim.rebase h1 h
 
 /-- A closure's body: built in the table, its condition exact for the closure's fitting, and where it holds, related
 to and exact for the closure's value. -/
-theorem _root_.Tazuna.Ir.Closure.body_made {t : Ty} (f : Closure T t) (st : Interning) :
+theorem _root_.Tazuna.Ir.Closure.body_made {t : Ty} (f : Closure T t) (st : TermTable) :
     MadeOk st ((f.body L).run st) fun Y sc => sc.2.Valid Y ∧ Code.Valid Y t sc.1 ∧ ∀ M,
       (Y.Holds M sc.2 ↔ (f.fits L.count).1) ∧
       (Y.Holds M sc.2 → Rel M L Y t f.eval sc.1 ∧ FRel M L Y t f.eval (f.fits L.count).2 sc.1) := by
@@ -925,7 +925,7 @@ theorem _root_.Tazuna.Smt.HandlerDef.Ok.le {ps : List Ty} {r : Ty} {X X' : TermT
 
 /-- A handler's definition: what `HandlerDef.Ok` says, in every table after. -/
 theorem _root_.Tazuna.Ir.Closure.define_made {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r))
-    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) (st : Interning) :
+    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) (st : TermTable) :
     MadeOk st ((f.define L hps hr).run st) fun X d => d.Ok X f := by
   simp only [Closure.define]
   refine MadeOk.bind (f.body_made st) fun sc st1 _ hsc => ?_
@@ -933,10 +933,10 @@ theorem _root_.Tazuna.Ir.Closure.define_made {ps : List Ty} {r : Ty} (f : Closur
   have hb1 := hsc _ (Le.refl _)
   refine MadeOk.bind (MadeOk.ofB (paramCodes_made (T := T) ps hps 0)) fun pcs st2 h2 hpcs => ?_
   have hp2 := hpcs _ (Le.refl _)
-  have hrun := MadeOk.forall_imp (C := fun M : SolverModel => st1.tab.Holds M c1)
-    (P := fun M T' sc => (sc.2.Valid T' ∧ Code.Valid T' r sc.1 ∧ ∀ xs, Rels M L st2.tab ps xs pcs →
-      T'.Holds M sc.2 → Rel M L T' r (f.eval xs) sc.1) ∧ ∀ xs φs, Rels M L st2.tab ps xs pcs →
-      FRels M L st2.tab ps xs φs pcs → (T'.Holds M sc.2 ↔ ((f.fits L.count).2 xs φs).1) ∧
+  have hrun := MadeOk.forall_imp (C := fun M : SolverModel => st1.Holds M c1)
+    (P := fun M T' sc => (sc.2.Valid T' ∧ Code.Valid T' r sc.1 ∧ ∀ xs, Rels M L st2 ps xs pcs →
+      T'.Holds M sc.2 → Rel M L T' r (f.eval xs) sc.1) ∧ ∀ xs φs, Rels M L st2 ps xs pcs →
+      FRels M L st2 ps xs φs pcs → (T'.Holds M sc.2 ↔ ((f.fits L.count).2 xs φs).1) ∧
         (T'.Holds M sc.2 → FRel M L T' r (f.eval xs) ((f.fits L.count).2 xs φs).2 sc.1))
     (hb1.2.1 st2 pcs h2 hp2.1) fun M hM => by
       have hrel := ((hb1.2.2 M).2 hM).1
@@ -953,7 +953,7 @@ theorem _root_.Tazuna.Ir.Closure.define_made {ps : List Ty} {r : Ty} (f : Closur
   obtain ⟨hc1, -, hm1⟩ := hsc X l1X
   refine ⟨⟨ho.sorted (Code.sorted?_eq (h := hr)), hc1, hc2, fun A' e => hA X hX A' e⟩, fun M => ⟨(hm1 M).1,
     fun hh xs vals hv => ?_⟩⟩
-  have hM' : st1.tab.Holds (M.at vals) c1 :=
+  have hM' : st1.Holds (M.at vals) c1 :=
     (Holds.le l1X hb1.1.1).1 ((hm1 (M.at vals)).1.2 ((hm1 M).1.1 hh))
   have hrels := hp2.2 (M.at vals) xs vals (fun j v hj => by rw [Nat.zero_add]; exact SolverModel.at_params M hj) hv
   obtain ⟨⟨-, -, hR⟩, hF⟩ := hmo (M.at vals) hM'
@@ -982,19 +982,19 @@ theorem _root_.Tazuna.Smt.HandlerDef.Ok.means {ps : List Ty} {r : Ty} {X S T' : 
   exact e2 (hf.1 ho)
 
 theorem _root_.Tazuna.Smt.HandlerDef.call_exact {ps : List Ty} {r : Ty} {X : TermTable} {f : Closure T (.fn ps r)}
-    {d : HandlerDef L ps r} (hd : d.Ok X f) {st : Interning} (hX : X.Le st.tab) {cs : Codes L ps}
-    (hcs : Codes.Valid st.tab ps cs) :
+    {d : HandlerDef L ps r} (hd : d.Ok X f) {st : TermTable} (hX : X.Le st) {cs : Codes L ps}
+    (hcs : Codes.Valid st ps cs) :
     Made st (d.call cs st) fun T' oc => Code.Valid T' r oc.1 ∧ oc.2.Valid T' ∧ ∀ M, X.Holds M d.fits →
-      ∀ xs, Rels M L st.tab ps xs cs → (T'.Holds M oc.2 ↔ ((f.fits L.count).2 xs (Fittings.dflt ps)).1) ∧
+      ∀ xs, Rels M L st ps xs cs → (T'.Holds M oc.2 ↔ ((f.fits L.count).2 xs (Fittings.dflt ps)).1) ∧
         (T'.Holds M oc.2 → Rel M L T' r (f.eval xs) oc.1) :=
   (HandlerDef.call_made ((hd.le hX).1) hcs).mono fun _ _ hT h =>
     ⟨h.1, h.2.1, hd.means hX ((HandlerDef.call_made ((hd.le hX).1) hcs).le.trans hT) hcs h⟩
 
 theorem _root_.Tazuna.Smt.HandlerDef.callOpen_exact {ps : List Ty} {r : Ty} {X : TermTable} {f : Closure T (.fn ps r)}
-    {d : HandlerDef L ps r} (hd : d.Ok X f) {st : Interning} (hX : X.Le st.tab) {cs : Codes L ps}
-    (hcs : Codes.Valid st.tab ps cs) :
+    {d : HandlerDef L ps r} (hd : d.Ok X f) {st : TermTable} (hX : X.Le st) {cs : Codes L ps}
+    (hcs : Codes.Valid st ps cs) :
     Made st (d.callOpen cs st) fun T' oc => Code.Valid T' r oc.1 ∧ oc.2.Valid T' ∧ ∀ M, X.Holds M d.fits →
-      ∀ xs, Rels M L st.tab ps xs cs → (T'.Holds M oc.2 ↔ ((f.fits L.count).2 xs (Fittings.dflt ps)).1) ∧
+      ∀ xs, Rels M L st ps xs cs → (T'.Holds M oc.2 ↔ ((f.fits L.count).2 xs (Fittings.dflt ps)).1) ∧
         (T'.Holds M oc.2 → Rel M L T' r (f.eval xs) oc.1) :=
   (HandlerDef.callOpen_made ((hd.le hX).1) hcs).mono fun _ _ hT h =>
     ⟨h.1, h.2.1, hd.means hX ((HandlerDef.callOpen_made ((hd.le hX).1) hcs).le.trans hT) hcs h⟩
@@ -1024,7 +1024,7 @@ theorem SiteDef.Ok.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {s : Structu
 
 /-- A site's definition: what `SiteDef.Ok` says, in every table after. -/
 theorem _root_.Tazuna.Ir.StructureFreeSite.define_made {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
-    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) (st : Interning) :
+    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) (st : TermTable) :
     MadeOk st ((s.define L hps hr).run st) fun X d => d.Ok X s := by
   simp only [StructureFreeSite.define]
   refine MadeOk.bind (MadeOk.ofB (paramCodes_made (T := T) Γ (all_termCoded_of_env s.hΓ s.hF) 0))
@@ -1036,10 +1036,10 @@ theorem _root_.Tazuna.Ir.StructureFreeSite.define_made {Γ ps : List Ty} {r : Ty
   refine MadeOk.bind (MadeOk.ofB (paramCodes_made (T := T) ps hps Γ.length)) fun pcs st3 h3 hpcs => ?_
   have hp3 := hpcs _ (Le.refl _)
   have hrun := MadeOk.forall_imp
-    (C := fun i : SolverModel × Ty.dens T Γ => Rels i.1 L st1.tab Γ i.2 σ ∧ st2.tab.Holds i.1 c1)
-    (P := fun i T' sc => (sc.2.Valid T' ∧ Code.Valid T' r sc.1 ∧ ∀ xs, Rels i.1 L st3.tab ps xs pcs →
+    (C := fun i : SolverModel × Ty.dens T Γ => Rels i.1 L st1 Γ i.2 σ ∧ st2.Holds i.1 c1)
+    (P := fun i T' sc => (sc.2.Valid T' ∧ Code.Valid T' r sc.1 ∧ ∀ xs, Rels i.1 L st3 ps xs pcs →
       T'.Holds i.1 sc.2 → Rel i.1 L T' r (ExprAt.eval s.defs s.defs.get s.body i.2 xs) sc.1) ∧
-      ∀ xs φs, Rels i.1 L st3.tab ps xs pcs → FRels i.1 L st3.tab ps xs φs pcs →
+      ∀ xs φs, Rels i.1 L st3 ps xs pcs → FRels i.1 L st3 ps xs φs pcs →
         (T'.Holds i.1 sc.2 ↔ ((ExprAt.fits L.count s.defs s.defs.get (s.defs.fits L.count) s.body i.2
           (Fittings.dflt Γ)).2 xs φs).1) ∧ (T'.Holds i.1 sc.2 → FRel i.1 L T' r
             (ExprAt.eval s.defs s.defs.get s.body i.2 xs)
@@ -1068,7 +1068,7 @@ theorem _root_.Tazuna.Ir.StructureFreeSite.define_made {Γ ps : List Ty} {r : Ty
   have hm := (hm1 (M.at (vs ++ ws))).2.2 _ hρ
   have hfit := hm.2 _ (frels_of_notFn (notFn_of_holdsFns s.hF) _ (Fittings.dflt Γ) σ)
   refine ⟨hfit.1, fun hh => ?_⟩
-  have hc' : st2.tab.Holds (M.at (vs ++ ws)) c1 := (Holds.le l2X (hf2 M).1.1).1 hh
+  have hc' : st2.Holds (M.at (vs ++ ws)) c1 := (Holds.le l2X (hf2 M).1.1).1 hh
   obtain ⟨⟨-, -, hR⟩, hF⟩ := hmo (M.at (vs ++ ws), Ty.up _ s.hΓ env) ⟨hρ, hc'⟩
   have hF' := hF xs (Fittings.dflt ps) hrels (frels_of_notFn (notFn_of_termCoded hps) _ _ _)
   exact ⟨hF'.1, fun h => ((rel_sorted (h := hr) _).1 (hR xs hrels h)).2⟩
@@ -1103,10 +1103,10 @@ theorem SiteDef.Ok.means {Γ ps : List Ty} {r : Ty} {X S T' : TermTable} {s : St
   exact (e2 (hf1.1 h1)).2 (hf2.1 h2)
 
 theorem SiteDef.call_exact {Γ ps : List Ty} {r : Ty} {X : TermTable} {s : StructureFreeSite T Γ (.fn ps r)}
-    {d : SiteDef T L Γ ps r} (hd : d.Ok X s) {st : Interning} (hX : X.Le st.tab) {σ : Codes L Γ}
-    (hσ : Codes.Valid st.tab Γ σ) {cs : Codes L ps} (hcs : Codes.Valid st.tab ps cs) :
+    {d : SiteDef T L Γ ps r} (hd : d.Ok X s) {st : TermTable} (hX : X.Le st) {σ : Codes L Γ}
+    (hσ : Codes.Valid st Γ σ) {cs : Codes L ps} (hcs : Codes.Valid st ps cs) :
     Made st (d.call σ cs st) fun T' oc => Code.Valid T' r oc.1 ∧ oc.2.1.Valid T' ∧ oc.2.2.Valid T' ∧
-      ∀ M env, Rels M L st.tab Γ (Ty.up _ s.hΓ env) σ → ∀ xs, Rels M L st.tab ps xs cs →
+      ∀ M env, Rels M L st Γ (Ty.up _ s.hΓ env) σ → ∀ xs, Rels M L st ps xs cs →
         (T'.Holds M oc.2.1 ↔ ((s.fn env).fits L.count).1) ∧
         (T'.Holds M oc.2.1 → (T'.Holds M oc.2.2 ↔ (((s.fn env).fits L.count).2 xs (Fittings.dflt ps)).1)) ∧
         (T'.Holds M oc.2.1 → T'.Holds M oc.2.2 → Rel M L T' r ((s.fn env).eval xs) oc.1) :=
@@ -1114,10 +1114,10 @@ theorem SiteDef.call_exact {Γ ps : List Ty} {r : Ty} {X : TermTable} {s : Struc
     ⟨h.1, h.2.1, h.2.2.1, hd.means hX ((SiteDef.call_made (hd.le hX).1 hσ hcs).le.trans hT) hσ hcs h⟩
 
 theorem SiteDef.callOpen_exact {Γ ps : List Ty} {r : Ty} {X : TermTable} {s : StructureFreeSite T Γ (.fn ps r)}
-    {d : SiteDef T L Γ ps r} (hd : d.Ok X s) {st : Interning} (hX : X.Le st.tab) {σ : Codes L Γ}
-    (hσ : Codes.Valid st.tab Γ σ) {cs : Codes L ps} (hcs : Codes.Valid st.tab ps cs) :
+    {d : SiteDef T L Γ ps r} (hd : d.Ok X s) {st : TermTable} (hX : X.Le st) {σ : Codes L Γ}
+    (hσ : Codes.Valid st Γ σ) {cs : Codes L ps} (hcs : Codes.Valid st ps cs) :
     Made st (d.callOpen σ cs st) fun T' oc => Code.Valid T' r oc.1 ∧ oc.2.1.Valid T' ∧ oc.2.2.Valid T' ∧
-      ∀ M env, Rels M L st.tab Γ (Ty.up _ s.hΓ env) σ → ∀ xs, Rels M L st.tab ps xs cs →
+      ∀ M env, Rels M L st Γ (Ty.up _ s.hΓ env) σ → ∀ xs, Rels M L st ps xs cs →
         (T'.Holds M oc.2.1 ↔ ((s.fn env).fits L.count).1) ∧
         (T'.Holds M oc.2.1 → (T'.Holds M oc.2.2 ↔ (((s.fn env).fits L.count).2 xs (Fittings.dflt ps)).1)) ∧
         (T'.Holds M oc.2.1 → T'.Holds M oc.2.2 → Rel M L T' r ((s.fn env).eval xs) oc.1) :=

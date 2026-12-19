@@ -67,7 +67,7 @@ def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]
 end
 
 section
-variable {L : Layout} {M : SolverModel} {e : Ty} {X : TermTable} {ss : List SmtSort} {st : Interning}
+variable {L : Layout} {M : SolverModel} {e : Ty} {X : TermTable} {ss : List SmtSort} {st : TermTable}
 open TermTable
 
 /-- A request's `on_response` call: its environment condition is exact for the closure's fitting at the environment;
@@ -76,17 +76,17 @@ events the closure returns. -/
 theorem encodeOnResponse_made {t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e])
     (site : StructureFreeSite T Γ (Ty.fn [t] (.list e))) {d : SiteDef T L Γ [t] (.list e)} {X0 : TermTable}
     (hd : d.Ok X0 site) (he : e.isStructureFree T = true) (ht : t.isStructureFree T = true) {σ : Codes L Γ}
-    {ac : Code L t} (hX : X0.Le st.tab) (hσ : Codes.Valid st.tab Γ σ) (hac : Code.Valid st.tab t ac) :
+    {ac : Code L t} (hX : X0.Le st) (hσ : Codes.Valid st Γ σ) (hac : Code.Valid st t ac) :
     Made st (encodeOnResponse L EL d σ ac st) fun X r => SlotsValid X r.1 ∧ r.2.1.Valid X ∧ r.2.2.Valid X ∧
-      ∀ M env (a : t.den0 T), Rels (T := T) M L st.tab Γ (Ty.up _ site.hΓ env) σ →
-        Smt.Rel (T := T) M L st.tab t (Ty.up _ ht a) ac →
+      ∀ M env (a : t.den0 T), Rels (T := T) M L st Γ (Ty.up _ site.hΓ env) σ →
+        Smt.Rel (T := T) M L st t (Ty.up _ ht a) ac →
         (X.Holds M r.2.1 ↔ ((site.fn env).fits L.count).1) ∧
         (X.Holds M r.2.1 → (X.Holds M r.2.2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
         (X.Holds M r.2.1 → X.Holds M r.2.2 →
           ∃ sv, SlotsDen X M r.1 sv ∧ Holds2 (EBag (T := T) L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
   simp only [encodeOnResponse]
   refine Made.bind' (SiteDef.callOpen_exact hd hX hσ (cs := (ac, ())) ⟨hac, trivial⟩) fun o st1 h1 ho => ?_
-  have hlv : Tm.Valid st1.tab (s := L.sort (.list e)) o.1 := (ho _ (Le.refl _)).1.sorted (Code.sorted?_eq (h := rfl))
+  have hlv : Tm.Valid st1 (s := L.sort (.list e)) o.1 := (ho _ (Le.refl _)).1.sorted (Code.sorted?_eq (h := rfl))
   refine Made.bind' (knownSlots_made hlv) fun LS st2 h2 hLS => Made.pure' fun X hX => ?_
   have hoX := ho X (h2.trans hX)
   refine ⟨(hLS X hX).1, hoX.2.1, hoX.2.2.1, fun M env a hσr hacr => ?_⟩
@@ -123,8 +123,8 @@ theorem gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) : {S S' : Li
 theorem occupied_false {α : Type} (g : α → List Val) (S : List α) : occupied (S.map fun a => (false, g a)) = [] := by
   induction S <;> simp [occupied]
 
-theorem gatePending_made {f : Tm .bool} (hf : f.Valid st.tab) {S : List (PendingSlot L T)}
-    (hS : SlotsValid st.tab (S.map PendingSlot.slot)) :
+theorem gatePending_made {f : Tm .bool} (hf : f.Valid st) {S : List (PendingSlot L T)}
+    (hS : SlotsValid st (S.map PendingSlot.slot)) :
     Made st (gatePending f S st) fun X S' => SlotsValid X (S'.map PendingSlot.slot) ∧
       Gated X f (S.map PendingSlot.slot) (S'.map PendingSlot.slot) := by
   unfold gatePending
@@ -139,8 +139,8 @@ theorem gatePending_made {f : Tm .bool} (hf : f.Valid st.tab) {S : List (Pending
   exact Made.bind' (B.and_made (hf.le h') (hv.1.le h')) fun g st1 h1 hg => Made.pure' fun X hX =>
     ⟨⟨(hg X hX).1, hv.2.le (h'.trans (h1.trans hX))⟩, rfl, (hg X hX).2⟩
 
-theorem gateOwns_made {f : Tm .bool} (hf : f.Valid st.tab) {S : List (OwnSlot L e)}
-    (hS : SlotsValid st.tab (S.map OwnSlot.slot)) :
+theorem gateOwns_made {f : Tm .bool} (hf : f.Valid st) {S : List (OwnSlot L e)}
+    (hS : SlotsValid st (S.map OwnSlot.slot)) :
     Made st (gateOwns f S st) fun X S' => SlotsValid X (S'.map OwnSlot.slot) ∧
       Gated X f (S.map OwnSlot.slot) (S'.map OwnSlot.slot) := by
   unfold gateOwns
@@ -189,7 +189,7 @@ theorem ownRel_gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) {S S'
 /-- Each table the one of `as` where `f` holds and of `xs` where not. -/
 theorem pickTables_made {v : ServiceV T} {f : Tm .bool} :
     (ms : List (MachineV T v.data v.event)) → (as xs : PerMachine (fun m => Tm (L.sort m.table)) ms) →
-    {st : Interning} → f.Valid st.tab → (∀ p ∈ as.toSigma, p.2.Valid st.tab) → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
+    {st : TermTable} → f.Valid st → (∀ p ∈ as.toSigma, p.2.Valid st) → (∀ p ∈ xs.toSigma, p.2.Valid st) →
     Made st (PerMachine.zipWithM (fun a x => B.ite f a x) as xs st) fun X ys => (∀ p ∈ ys.toSigma, p.2.Valid X) ∧
       ∀ M b, X.den M f.id = .bool b → ∀ sms, MachinesRel X M L ms (if b then as else xs) sms →
         MachinesRel X M L ms ys sms
@@ -237,10 +237,10 @@ theorem encodeEvents_made {P : List (AnySite T)} (chk : Checked P v) {lf : Layou
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf)
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {X0 : TermTable}
     (hap : apply.Ok X0 v.apply.toClosure) {now : Tm .int} :
-    (S : List (Slot [L.sort v.event])) → {st : Interning} → X0.Le st.tab → senv.tab.Le st.tab → SlotsValid st.tab S →
-    now.Valid st.tab → {data : Tm (L.sort v.data)} → data.Valid st.tab →
-    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
-    {n q : Tm .int} → n.Valid st.tab → q.Valid st.tab →
+    (S : List (Slot [L.sort v.event])) → {st : TermTable} → X0.Le st → senv.tab.Le st → SlotsValid st S →
+    now.Valid st → {data : Tm (L.sort v.data)} → data.Valid st →
+    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} → (∀ p ∈ xs.toSigma, p.2.Valid st) →
+    {n q : Tm .int} → n.Valid st → q.Valid st →
     Made st (encodeEvents L v lf senv apply now S data xs n q st) fun X r =>
       r.1.events = S ∧ r.1.Valid X ∧ r.2.Valid X ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ sv, SlotsDen X M S sv → ∀ evs : List (v.event.den0 T),
@@ -287,7 +287,7 @@ theorem encodeEvents_made {P : List (AnySite T)} (chk : Checked P v) {lf : Layou
       ⟨Code.Valid.ofSorted rfl hc1.1, Code.Valid.ofSorted senv.tys.event (hyv.le h1), trivial⟩) fun rca st2 h2 hrca => ?_
     obtain ⟨r', ca⟩ := rca
     have hr2 := hrca _ (Le.refl _)
-    have hrtv : (Code.sorted v.data r' senv.tys.data).Valid st2.tab := hr2.1.sorted Code.sorted?_eq
+    have hrtv : (Code.sorted v.data r' senv.tys.data).Valid st2 := hr2.1.sorted Code.sorted?_eq
     have l02 := h1.trans h2
     have hm := Made.and (encodeMachines_made (hd := senv.tys.data) (he := senv.tys.event) (X0 := senv.tab) v.machines
       senv.machines xs chk.keys hok.machines (hs0.trans l02) (fun p hp => (hxs p hp).le l02) hrtv (hnv.le l02)
@@ -408,13 +408,13 @@ theorem encodeEvents_made {P : List (AnySite T)} (chk : Checked P v) {lf : Layou
       simp only [SlotItems.dens, List.cons.injEq, and_true] at h
       exact h ▸ hez
     let dat' := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
-    have hdata1 : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (st1.tab.den M data.id) := by
+    have hdata1 : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (st1.den M data.id) := by
       rw [← den_le x1 M (hdv.le h1).1]; exact hdata
-    have hnow1 : st1.tab.den M now.id = .int s.now := by rw [← den_le x1 M (hnv.le h1).1]; exact hnow
-    have hrc : Smt.Rel M L st1.tab (Ty.applyContext v.data) (Ty.up _ hcd (.inl (s.data, s.now, ())))
+    have hnow1 : st1.den M now.id = .int s.now := by rw [← den_le x1 M (hnv.le h1).1]; exact hnow
+    have hrc : Smt.Rel M L st1 (Ty.applyContext v.data) (Ty.up _ hcd (.inl (s.data, s.now, ())))
         (Code.ofSorted (Ty.applyContext v.data) cT rfl) :=
       (rel_ofSorted? Code.ofSorted?_some _).2 ⟨hc1.1, hc1.2 M s.data s.now hdata1 hnow1⟩
-    have hec : Smt.Rel M L st1.tab v.event (Ty.up _ v.event_isStructureFree ev)
+    have hec : Smt.Rel M L st1 v.event (Ty.up _ v.event_isStructureFree ev)
         (Code.ofSorted v.event y senv.tys.event) :=
       (rel_ofSorted? Code.ofSorted?_some _).2 ⟨hyv.le h1, by rw [← den_le x1 M (hyv.le h1).1]; exact hevX⟩
     have hargs : (Ty.tuple [Ty.applyContext v.data, v.event]).isStructureFree T = true := v.apply.args_isStructureFree

@@ -147,7 +147,6 @@ end
 mutual
 def Term.sltStrs (M : SolverModel) {s : SmtSort} : Term s → List String
   | .slt a b => [(a.denote M).toStr.1, (b.denote M).toStr.1] ++ a.sltStrs M ++ b.sltStrs M
-  | .shared _ a => a.sltStrs M
   | .not a => a.sltStrs M
   | .len a => a.sltStrs M
   | .is _ _ a => a.sltStrs M
@@ -326,10 +325,6 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
     obtain ⟨hv, hl⟩ := hlit y i hi
     simp [Term.denote, scodedModel, hv, hl, scodeV]
   | pars, M, .app .., _, h, _ => by simp [Term.scode] at h
-  | pars, M, .shared _ a, x, h, hs => by
-    simp only [Term.scode, Option.map_eq_some_iff] at h
-    obtain ⟨a', ha, rfl⟩ := h
-    simpa [Term.denote] using scode_denote h0 hlit pars M a a' ha hs
   | pars, M, .not a, x, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨a', ha, rfl⟩ := h

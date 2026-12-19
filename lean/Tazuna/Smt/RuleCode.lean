@@ -53,7 +53,7 @@ theorem rels1 {M : SolverModel} {X : TermTable} {a : Ty} (ha : a.isStructureFree
 
 /-- The rules' definitions: each means its rule's function, and the condition is exact for all the rules' fittings. -/
 theorem RuleV.codes_made {t : Ty} (ht : t.termCoded = true) :
-    (rs : List (RuleV T t)) → (st : Interning) →
+    (rs : List (RuleV T t)) → (st : TermTable) →
     MadeOk st ((RuleV.codes L ht rs).run st) fun X a => RulesCode.Ok X rs a.1 ∧ a.2.Valid X ∧
       ∀ M, (X.Holds M a.2 ↔ RuleV.fits L.count rs)
   | [], st => MadeOk.bind (MadeOk.ofB tt_made) fun _ _ _ hc => MadeOk.pure fun X hX =>
@@ -83,10 +83,10 @@ theorem brokenIn_cons (X : TermTable) (M : SolverModel) (n : String) (b : Tm .bo
 exact for the rules' fittings at it and, where that holds, the rules each code reports broken are the rules broken
 at it. -/
 theorem RulesCode.apply_made {X : TermTable} {t : Ty} (ht : t.isStructureFree T = true) {rs : List (RuleV T t)}
-    {fs : RulesCode L t} (hfs : RulesCode.Ok X rs fs) {st : Interning} (hX : X.Le st.tab) {xc : Code L t}
-    (hxc : Code.Valid st.tab t xc) :
+    {fs : RulesCode L t} (hfs : RulesCode.Ok X rs fs) {st : TermTable} (hX : X.Le st) {xc : Code L t}
+    (hxc : Code.Valid st t xc) :
     Made st (RulesCode.apply xc fs st) fun T' a => a.2.Valid T' ∧ (∀ p ∈ a.1, p.2.Valid T') ∧
-      ∀ M, RuleV.fits L.count rs → ∀ x, Smt.Rel M L st.tab t (Ty.up t ht x) xc →
+      ∀ M, RuleV.fits L.count rs → ∀ x, Smt.Rel M L st t (Ty.up t ht x) xc →
         (T'.Holds M a.2 ↔ RuleV.appFits L.count rs x) ∧
         (T'.Holds M a.2 → brokenIn T' M a.1 = Step.broken (rulesAt rs x)) := by
   match rs, fs, hfs with

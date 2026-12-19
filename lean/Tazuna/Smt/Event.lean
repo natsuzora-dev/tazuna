@@ -44,7 +44,7 @@ term is the event the wrap makes. -/
 theorem encodeWrap_made {v : ServiceV T} (i : Fin v.subscriptions.length) (tys : TermTys v)
     {w : HandlerDef L [(v.subscriptions.get i).event] v.event} {X0 : TermTable}
     (hw : w.Ok X0 (v.subscriptions.get i).wrap.toClosure) {value : Tm (L.sort (v.subscriptions.get i).event)}
-    {st : Interning} (h0 : X0.Le st.tab) (hv : value.Valid st.tab) :
+    {st : TermTable} (h0 : X0.Le st) (hv : value.Valid st) :
     Made st (encodeWrap tys w value st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧
       ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → ∀ x : (v.subscriptions.get i).event.den0 T,
         RelV (T := T) L _ (Ty.up _ (v.eventStructureFree i).value x) (X.den M value.id) →
@@ -59,7 +59,7 @@ theorem encodeWrap_made {v : ServiceV T} (i : Fin v.subscriptions.length) (tys :
   obtain ⟨ev, c⟩ := oc
   have hoX := hoc X hX
   refine ⟨hoX.1.sorted (Code.sorted?_eq (h := tys.event)), hoX.2.1, fun M hf x hx => ?_⟩
-  have hx0 : Smt.Rel (T := T) M L st.tab _ (Ty.up _ hd.value x)
+  have hx0 : Smt.Rel (T := T) M L st _ (Ty.up _ hd.value x)
       (Code.ofSorted _ value (tys.subscriptions _ (List.get_mem _ i))) :=
     (rel_ofSorted _).2 ⟨hv, by rw [← den_le (h1.trans hX) M hv.1]; exact hx⟩
   obtain ⟨e1, e2⟩ := hoX.2.2 M (((hw.2 M).1).2 hf) _ (rels1 hd.value hd.wrapArgs hx0)
@@ -106,8 +106,8 @@ theorem encodeEvent_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    {S : SymState L v} {sv : Tm (L.sort (v.subscriptions.get i).event)} {st : Interning}
-    (hs0 : senv.tab.Le st.tab) (hS : S.Valid st.tab) (hsv : sv.Valid st.tab) :
+    {S : SymState L v} {sv : Tm (L.sort (v.subscriptions.get i).event)} {st : TermTable}
+    (hs0 : senv.tab.Le st) (hS : S.Valid st) (hsv : sv.Valid st) :
     Made st (encodeEvent L P live v lf senv fin w S sv st) fun X e =>
       e.out.Valid X ∧ e.cond.Valid X ∧
       (∃ f y rest, e.out.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
@@ -127,8 +127,8 @@ theorem encodeEvent_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have hwr1 := hwr _ (Le.refl _)
   refine Made.bind' (B.lit_made true) fun f st2 h2 hf => ?_
   refine Made.bind' (B.int_made 0) fun q st3 h3 hq => ?_
-  have hS3 := hS.le (by le_chain : st.tab.Le st3.tab)
-  have hev3 : SlotsValid st3.tab ([(f, et, ())] : List (Slot [L.sort v.event])) := by
+  have hS3 := hS.le (by le_chain : st.Le st3)
+  have hev3 : SlotsValid st3 ([(f, et, ())] : List (Slot [L.sort v.event])) := by
     exact slotsValid_cons.2 ⟨⟨(hf _ h3).1, hwr1.1.le (by le_chain), trivial⟩, slotsValid_nil⟩
   have hxs3 := hS3.2.2.2.2.2
   refine Made.bind' (Made.and (encodeEvents_made chk hshs hshp senv hfin.1 [(f, et, ())] (by le_chain) (by le_chain)
@@ -144,12 +144,12 @@ theorem encodeEvent_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Made.bind' (B.andT_holds (heo4.2.2.1.le h5) hfr5.2.1) fun a st6 h6 ha => ?_
   refine Made.bind' (B.andT_holds (hwr1.2.1.le (by le_chain)) (ha _ (Le.refl _)).1) fun cond st7 h7 hcond =>
     Made.pure' fun X hX => ?_
-  have x6 : st6.tab.Le X := h7.trans hX
-  have x5 : st5.tab.Le X := h6.trans x6
-  have x4 : st4.tab.Le X := h5.trans x5
-  have x3 : st3.tab.Le X := h4.trans x4
-  have x2 : st2.tab.Le X := h3.trans x3
-  have x1 : st1.tab.Le X := h2.trans x2
+  have x6 : st6.Le X := h7.trans hX
+  have x5 : st5.Le X := h6.trans x6
+  have x4 : st4.Le X := h5.trans x5
+  have x3 : st3.Le X := h4.trans x4
+  have x2 : st2.Le X := h3.trans x3
+  have x1 : st1.Le X := h2.trans x2
   have hfrX := hfr X x5
   obtain ⟨rest, hrest⟩ := hfrX.2.2.1
   refine ⟨hfrX.1, (hcond X hX).1, ⟨f, et, rest, by rw [hrest, (heo X x4).1.1]; rfl, (hf X x2).2⟩,

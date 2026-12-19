@@ -104,10 +104,10 @@ then each target's, each with the context it is asked after and the script that 
 def stepQuestions (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     List (Option FaultTarget × Script × Script) :=
-  match kindNodes L P v senv coded inp (Interning.on senv.tab.fork) with
+  match kindNodes L P v senv coded inp senv.tab.fork with
   | ((_, t, context, side, held, cond, bound, goals), st) =>
     let base : Script := { datatypes := senv.datatypes, vars := stateSorts lf coded ++ inp.sorts senv.inputs,
-                           shows := List.range (stateTys v ++ inp.tys).length, tab := st.tab }
+                           shows := List.range (stateTys v ++ inp.tys).length, tab := st }
     let tctx := context ++ [side, held, cond]
     (none, { base with asserts := context }, { base with asserts := context ++ [bound] }) ::
       (stepTargets L v t).zipIdx.map fun (g, j) =>
@@ -131,9 +131,9 @@ def overState (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutF
     let wf ← optB "no well-formedness" (S.wf L lf)
     let below ← encB (pendingBelowT L lf S.pending S.nextId)
     pure (wf :: below :: (← body S))
-  match run.run (Interning.on senv.tab.fork) with
+  match run.run senv.tab.fork with
   | (.error m, _) => throw m
-  | (.ok asserts, st) => pure { datatypes := senv.datatypes, vars, tab := st.tab, asserts }
+  | (.ok asserts, st) => pure { datatypes := senv.datatypes, vars, tab := st, asserts }
 
 def responseAt {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (k j : Nat) (toVar valueVar : Nat) (slots : Nat) :
     Except String (SymInput L v lf slots) :=

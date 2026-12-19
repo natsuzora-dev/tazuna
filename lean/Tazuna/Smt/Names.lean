@@ -67,9 +67,9 @@ def NamesClaim (n : Tm .int) (t : Ty) (w : SolverModel → Val) (X : TermTable) 
     (X.Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
 
 theorem namesFields_made {n : Tm .int} (d k : Nat) : (ts : List Ty) → (x : Tm (.dt d)) → (j : Nat) →
-    {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : Interning} →
-    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) w st', st.tab.Le st'.tab → BuildsVal st' y w →
-      MadeO st' ((f t ht y).run st') (NamesClaim (L := L) (T := T) n t w)) → x.Valid st.tab →
+    {f : (t : Ty) → t ∈ ts → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : TermTable} →
+    (∀ t (ht : t ∈ ts) (y : B (Tm (L.sort t))) w st', st.Le st' → BuildsVal st' y w →
+      MadeO st' ((f t ht y).run st') (NamesClaim (L := L) (T := T) n t w)) → x.Valid st →
     MadeO st ((atomsFieldsMem L d k ts x j f).run st) fun X c => c.Valid X ∧ ∀ M (N : Nat),
       X.den M n.id = .int (N : Int) → ∀ vs, X.den M x.id = .ctor d k vs → ∀ {v : Ty.dens T ts},
       RelVs L ts v (vs.drop j) → (X.Holds M c ↔ Ty.relsV (PartialBijection.below N) ts v v)
@@ -90,16 +90,16 @@ theorem namesFields_made {n : Tm .int} (d k : Nat) : (ts : List Ty) → (x : Tm 
     have hj : vs[j]? = some w := by
       have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    have hsel : M.sel d k j (st.tab.den M x.id) = w := by
+    have hsel : M.sel d k j (st.den M x.id) = w := by
       rw [← den_le (h1.trans (h2.trans l2X)) M hx.1, hxv]; simp [hj]
     rw [holds_and (ha.2 M), (hc X (h2.trans l2X)).2 M N hn (by dsimp only; rw [hsel]; exact hw),
       (hr X l2X).2 M N hn vs hxv (hj1 ▸ hws)]
     rfl
 
 theorem namesAlts_made {n : Tm .int} (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Tm (.dt d)) →
-    {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : Interning} →
-    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) w st', st.tab.Le st'.tab → BuildsVal st' y w →
-      MadeO st' ((f a ha t ht y).run st') (NamesClaim (L := L) (T := T) n t w)) → x.Valid st.tab →
+    {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → B (Tm (L.sort t)) → OptionT B (Tm .bool)} → {st : TermTable} →
+    (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) (y : B (Tm (L.sort t))) w st', st.Le st' → BuildsVal st' y w →
+      MadeO st' ((f a ha t ht y).run st') (NamesClaim (L := L) (T := T) n t w)) → x.Valid st →
     MadeO st ((atomsAltsMem L (.names n) d k vs x f).run st) fun X c => c.Valid X ∧ ∀ M (N : Nat),
       X.den M n.id = .int (N : Int) → ∀ {v : Ty.alts T vs}, RelAlts L d k vs v (X.den M x.id) →
       (X.Holds M c ↔ Alts.Rel2 (fun _ x y => Ty.relsV (PartialBijection.below N) _ x y) v v)
@@ -132,10 +132,10 @@ theorem namesAlts_made {n : Tm .int} (d : Nat) : (k : Nat) → (vs : List (Alt T
       exact (hr X l2X).2 M N hn hv
 
 /-- The names checks of a one-item collection's slots: exact for every item's fresh ids being below the counter. -/
-theorem names_slots1 {n : Tm .int} {t : Ty} {D dt m : Nat} {st : Interning} {y : Tm (.dt D)} (hy : y.Valid st.tab)
-    (hn : n.Valid st.tab)
-    (hrec : ∀ {st' : Interning} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
-      n.Valid st'.tab → MadeO st' ((atomsT L (.names n) T t y').run st') (NamesClaim (L := L) (T := T) n t w')) :
+theorem names_slots1 {n : Tm .int} {t : Ty} {D dt m : Nat} {st : TermTable} {y : Tm (.dt D)} (hy : y.Valid st)
+    (hn : n.Valid st)
+    (hrec : ∀ {st' : TermTable} {y' : B (Tm (L.sort t))} {w' : SolverModel → Val}, BuildsVal st' y' w' →
+      n.Valid st' → MadeO st' ((atomsT L (.names n) T t y').run st') (NamesClaim (L := L) (T := T) n t w')) :
     MadeO st ((do
         let S ← slotsOf D dt m [L.sort t] y
         B.allT (← S.mapM fun sl => do B.or (← B.not sl.1) (← atomsT L (.names n) T t (pure sl.2.1))) :
@@ -179,8 +179,8 @@ theorem names_slots1 {n : Tm .int} {t : Ty} {D dt m : Nat} {st : Interning} {y :
   simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
   exact (h.2 M N hN b hb).2 y hbt (hz ▸ hyz)
 
-theorem namesT_made {n : Tm .int} : (t : Ty) → t.comparable T = true → {st : Interning} → {x : B (Tm (L.sort t))} →
-    {w : SolverModel → Val} → BuildsVal st x w → n.Valid st.tab →
+theorem namesT_made {n : Tm .int} : (t : Ty) → t.comparable T = true → {st : TermTable} → {x : B (Tm (L.sort t))} →
+    {w : SolverModel → Val} → BuildsVal st x w → n.Valid st →
     MadeO st ((atomsT L (.names n) T t x).run st) (NamesClaim (L := L) (T := T) n t w)
   | .int, _, _, _, _, _, _ => by
     rw [atomsT]
@@ -333,7 +333,7 @@ theorem namesT_made {n : Tm .int} : (t : Ty) → t.comparable T = true → {st :
         have vo := B.or_made ((hnn _ h6).1) (ha _ (Le.refl _)).1
         refine MadeO.ofB (vo.mono fun X c hX hc' => ⟨hc'.1, fun M N hN b hb => ?_⟩)
         have l6 := vo.le.trans hX
-        have l2X : st2.tab.Le X := h'.trans (h3.trans (h4.trans (h5.trans (h6.trans l6))))
+        have l2X : st2.Le X := h'.trans (h3.trans (h4.trans (h5.trans (h6.trans l6))))
         have e1 := den_le l2X M hv.2.1.1
         have e2 := den_le l2X M hv.2.2.1.1
         have eo : X.den M c.id = .bool (!(X.den M sl.1.id).toBool || (X.den M a.id).toBool) := by
@@ -413,8 +413,8 @@ open TermTable
 
 theorem machines_names {n : Tm .int} {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
     (∀ m ∈ ms, m.key.comparable T = true ∧ m.state.comparable T = true) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : Interning} → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
-    n.Valid st.tab →
+    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : TermTable} → (∀ p ∈ xs.toSigma, p.2.Valid st) →
+    n.Valid st →
     MadeO st ((atomsMachinesT L (.names n) ms xs).run st) fun X c => c.Valid X ∧ ∀ M (N : Nat),
       X.den M n.id = .int (N : Int) → ∀ sms, MachinesRel X M L ms xs sms →
       Step.Machines.Rel (PartialBijection.below N) sms sms → X.Holds M c
@@ -427,7 +427,7 @@ theorem machines_names {n : Tm .int} {v : ServiceV T} : (ms : List (MachineV T v
     have htc : m.table.comparable T = true := by
       simp only [MachineV.table, Ty.comparable_table, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
-    have hx : x.Valid st.tab := hxs _ List.mem_cons_self
+    have hx : x.Valid st := hxs _ List.mem_cons_self
     refine MadeO.bind (namesT_made m.table htc (buildsVal_pure hx) hn) fun c1 st1 h1 hc1 => ?_
     refine MadeO.bind (machines_names ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) xs
       (fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1) (hn.le h1)) fun c2 st2 h2 hc2 => ?_
@@ -445,7 +445,7 @@ theorem machines_names {n : Tm .int} {v : ServiceV T} : (ms : List (MachineV T v
 end
 
 theorem stateBelowCounter_names {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {S : SymState L v}
-    {st : Interning} (hS : S.Valid st.tab) (hrc : v.data.comparable T = true)
+    {st : TermTable} (hS : S.Valid st) (hrc : v.data.comparable T = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable T = true ∧ m.state.comparable T = true) :
     MadeO st ((namesStateT L S).run st) fun X c => c.Valid X ∧ ∀ M (s : State v), StateRel X M L lf S s →
       Step.StateBelowCounter s → X.Holds M c := by

@@ -225,7 +225,7 @@ open TermTable in
 /-- Picking between two steps' terms on `c`: where `c` holds the pick agrees with `a`, given that `b` adds nothing;
 elsewhere it agrees with `b`, and adds nothing more than `b` does. -/
 theorem pickTerms_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {c : Tm .bool} {a b : StepTerms L v lf}
-    {st : Interning} (hc : c.Valid st.tab) (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+    {st : TermTable} (hc : c.Valid st) (ha : a.Valid st) (hb : b.Valid st) :
     Made st (pickTerms c a b st) fun X t => t.Valid X ∧ ∀ M,
       (X.den M c.id = .bool true → b.Quiet X M L → Agrees X M L t a) ∧
       (X.den M c.id = .bool false → Agrees X M L t b ∧ (b.Quiet X M L → t.Quiet X M L)) := by
@@ -293,8 +293,8 @@ open TermTable in
 quiet; where exactly the kind at `j` holds, it agrees with that kind's terms. -/
 theorem foldPick_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {β : Type}
     (g : β → Tm .bool × StepTerms L v lf) (base : StepTerms L v lf) :
-    (ks : List β) → {st : Interning} → (∀ k ∈ ks, (g k).1.Valid st.tab ∧ (g k).2.Valid st.tab) →
-    base.Valid st.tab →
+    (ks : List β) → {st : TermTable} → (∀ k ∈ ks, (g k).1.Valid st ∧ (g k).2.Valid st) →
+    base.Valid st →
     Made st (ks.foldrM (fun k t => pickTerms (g k).1 (g k).2 t) base st) fun X t => t.Valid X ∧ ∀ M,
       base.Quiet X M L →
       ((∀ k ∈ ks, X.den M (g k).1.id = .bool false) → Agrees X M L t base ∧ t.Quiet X M L) ∧
@@ -355,9 +355,9 @@ theorem encodeOwnKind_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (hap : apply.Ok X0 v.apply.toClosure)
     {data : Tm (L.sort v.data)} {now fresh n q : Tm .int} {req : Tm (.dt senv.dE)}
     {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event)
-    {st : Interning} (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab)
-    (hdv : data.Valid st.tab) (hnv : now.Valid st.tab) (hfv : fresh.Valid st.tab) (hn : n.Valid st.tab)
-    (hq : q.Valid st.tab) (hrq : req.Valid st.tab) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab) :
+    {st : TermTable} (h0 : X0.Le st) (hs0 : senv.tab.Le st)
+    (hdv : data.Valid st) (hnv : now.Valid st) (hfv : fresh.Valid st) (hn : n.Valid st)
+    (hq : q.Valid st) (hrq : req.Valid st) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st) :
     Made st (encodeOwnKind L P v lf senv (L.externalsOf v.event).length apply data now fresh n q req xs j key hk st)
       fun X r => OwnKindOk P senv data now fresh n q req xs j key X r := by
   have hok := senv.owns_ok key hk
@@ -429,7 +429,7 @@ theorem encodeOwnKind_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       rw [Bool.eq_iff_iff, ← fault_command x.name o hc, ← eR, ← eE]
       simp only [Holds, (hnc X x8).2 M, (ho1 X x11).2 M, (hnr X x10).2 M, (hbad X x7).2 M, (hne X x6).2 M,
         toBool_bool, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true, Bool.not_eq_true]
-    have hreq1 : st1.tab.den M req.id = X.den M req.id := (den_le x1 M (hrq.le h1).1).symm
+    have hreq1 : st1.den M req.id = X.den M req.id := (den_le x1 M (hrq.le h1).1).symm
     obtain ⟨xo, hxok⟩ := xo
     cases key with
     | query e name i oo a0 =>
@@ -462,7 +462,7 @@ theorem encodeOwnKind_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
-    have htup3 : st3.tab.den M tup.id = .ctor d' 0 ([] ++ vals') := by
+    have htup3 : st3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
       rw [(htup _ (h2.trans h3)).2 M, ← den_le x3 M (hrq.le l3).1, hreq]
       exact SolverModel.sel_self M (by simp)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
@@ -562,7 +562,7 @@ theorem encodeOwnKind_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
-    have htup3 : st3.tab.den M tup.id = .ctor d' 0 ([] ++ vals') := by
+    have htup3 : st3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
       rw [(htup _ (h2.trans h3)).2 M, ← den_le x3 M (hrq.le l3).1, hreq]
       exact SolverModel.sel_self M (by simp)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
@@ -625,10 +625,10 @@ theorem encodeOwnStep_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {X0 : TermTable}
     (hap : apply.Ok X0 v.apply.toClosure)
     {data : Tm (L.sort v.data)} {now fresh n q : Tm .int} {req : Tm (L.sort (.dsl .request [v.event]))}
-    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : Interning}
-    (h0 : X0.Le st.tab) (hs0 : senv.tab.Le st.tab) (hdv : data.Valid st.tab) (hnv : now.Valid st.tab)
-    (hfv : fresh.Valid st.tab) (hn : n.Valid st.tab) (hq : q.Valid st.tab) (hrq : req.Valid st.tab)
-    (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st.tab) :
+    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : TermTable}
+    (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hdv : data.Valid st) (hnv : now.Valid st)
+    (hfv : fresh.Valid st) (hn : n.Valid st) (hq : q.Valid st) (hrq : req.Valid st)
+    (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st) :
     Made st (encodeOwnStep L P live v lf senv K apply data now fresh n q req xs st) fun X r =>
       (∀ k ∈ r.out.kinds, k.1.Valid X ∧ k.2.Valid X) ∧ r.out.terms.Valid X ∧ r.cond.Valid X ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → (∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
@@ -646,7 +646,7 @@ theorem encodeOwnStep_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
           | none => AccRel X M L lf a r.out.terms.done r.out.terms.fresh q0 (Step.runOwn a x)) := by
   obtain ⟨_, _, _, rfl, _, rfl⟩ := K
   simp only [encodeOwnStep]
-  have hrq' : (Found.view (⟨senv.dE, senv.nE, senv.hE⟩ : Found L (.dsl .request [v.event])) req).Valid st.tab :=
+  have hrq' : (Found.view (⟨senv.dE, senv.nE, senv.hE⟩ : Found L (.dsl .request [v.event])) req).Valid st :=
     hrq.cast _
   refine Made.bind' (Made.mapM (R := fun (k : Fin (L.ownsOf v.event).length) X
       (y : Tm .bool × Encoded (OwnKindStep L v lf)) => y.1.Valid X ∧
@@ -661,7 +661,7 @@ theorem encodeOwnStep_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       Made.pure' fun X hX => ⟨(hc X (e2.trans hX)).1, (hc X (e2.trans hX)).2, hkr X hX⟩) fun ls st1 h1 hls => ?_
   have hls1 := hls _ (Le.refl _)
   refine Made.bind' tt_made fun tb st2 h2 htb => ?_
-  have hlsV : ∀ k ∈ ls, (k.1, k.2.out.terms).1.Valid st2.tab ∧ (k.1, k.2.out.terms).2.Valid st2.tab := fun k hk => by
+  have hlsV : ∀ k ∈ ls, (k.1, k.2.out.terms).1.Valid st2 ∧ (k.1, k.2.out.terms).2.Valid st2 := fun k hk => by
     obtain ⟨_, -, hR⟩ := forall2_mem_right hls1 k hk
     exact ⟨hR.1.le h2, hR.2.2.2.1.le h2⟩
   refine Made.bind' (foldPick_made (fun k : Tm .bool × Encoded (OwnKindStep L v lf) => (k.1, k.2.out.terms))

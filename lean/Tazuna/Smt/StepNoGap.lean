@@ -18,7 +18,7 @@ theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk
   hf xs hxs hr
 
 theorem paramCodes_ok : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (i : Nat) → (∀ u ∈ ps, Avail tb L T u) →
-    (st : Interning) → CodesOk tb L P ds H ps (paramCodes (L := L) ps h i st).1
+    (st : TermTable) → CodesOk tb L P ds H ps (paramCodes (L := L) ps h i st).1
   | [], _, _, _, _ => trivial
   | t :: ts, h, i, ha, st =>
     ⟨codeOk_ofSorted? Code.ofSorted?_some (ha t (by simp)),
@@ -148,7 +148,7 @@ theorem key : Got tb L T m.key := (got_table h.table).1
 theorem entry : Got tb L T m.state := (got_table h.table).2.1
 theorem timerOne : Got tb L T (Ty.timer m.state) := got_adt h.timer ⟨"Some", [⟨none, Ty.timer m.state⟩]⟩ (by simp) _ (by simp [Alt.tys])
 theorem env (hL : SortedLayout L T) {hd : d.termCoded = true} {he : e.termCoded = true} (hk : m.key.termCoded = true)
-    (code : MachineCode L hd he m) (checks : MachineChecks L m) (st : Interning) :
+    (code : MachineCode L hd he m) (checks : MachineChecks L m) (st : TermTable) :
     ∃ me, ((MachineEnv.of L hd he m hk code checks).run st).1 = .ok me := by
   obtain ⟨⟨dd, n, dt⟩, hT⟩ : ∃ x, collD L T m.table [m.key, m.state] = .ok x := collD_of_has_table h.table.1
   obtain ⟨⟨dn, nn⟩, hn⟩ : ∃ x, L.find? (Ty.next m.state) = some x := Option.isSome_iff_exists.1 (has_find h.next.1)
@@ -1285,7 +1285,7 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
   split at hr
   · cases hr
   · rename_i h
-    exact hP Interning.empty r (by rw [h]; exact hr)
+    exact hP TermTable.empty r (by rw [h]; exact hr)
 
 theorem externalKey_within {k : ExternalKey} (hk : k ∈ (Layout.kindsOf lf).externals) :
     ∀ t ∈ k.fields, t.within T.size = true := by

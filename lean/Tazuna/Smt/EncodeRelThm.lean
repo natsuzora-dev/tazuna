@@ -48,7 +48,7 @@ theorem relAlts_proj (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact hi
 
-theorem selItems_made {d k : Nat} {x : Tm (.dt d)} : {st : Interning} → x.Valid st.tab → (ts : List Ty) → (j : Nat) →
+theorem selItems_made {d k : Nat} {x : Tm (.dt d)} : {st : TermTable} → x.Valid st → (ts : List Ty) → (j : Nat) →
     Made st (selItems (L := L) d k x ts j st) fun X r =>
       r.Valid X ∧ ∀ M, r.dens X M = (List.range' j ts.length).map fun i => M.sel d k i (X.den M x.id)
   | _, _, [], _ => Made.pure' fun _ _ => ⟨trivial, fun _ => rfl⟩
@@ -65,7 +65,7 @@ theorem selItems_ctor {ts : List Ty} {d k : Nat} {x : Tm (.dt d)} {X : TermTable
     {vals : List Val} (hx : X.den M x.id = .ctor d k vals) (hl : ts.length = vals.length) : r.dens X M = vals := by
   rw [hr M, hx, sels_ctor M 0 ts.length (by omega), List.drop_zero]
 
-theorem fieldT_made {s : SmtSort} (d j : Nat) {x : Tm (.dt d)} : (k n : Nat) → {st : Interning} → x.Valid st.tab →
+theorem fieldT_made {s : SmtSort} (d j : Nat) {x : Tm (.dt d)} : (k n : Nat) → {st : TermTable} → x.Valid st →
     Made st ((fieldT (s := s) d j x k n) st) fun X r => r.Valid X ∧ ∀ M i vals w,
       X.den M x.id = .ctor d i vals → vals[j]? = some w → k ≤ i → i ≤ k + n → X.den M r.id = w
   | k, 0, st, hx => (B.sel_made (s := s) (k := k) (j := j) hx).mono fun X r _ h => ⟨h.1, fun M i vals w he hw h1 h2 => by
@@ -90,8 +90,8 @@ theorem fieldT_made {s : SmtSort} (d j : Nat) {x : Tm (.dt d)} : (k n : Nat) →
       simp only [Val.is, BEq.rfl, Bool.true_and, this, Val.toBool, Bool.false_eq_true, ite_false]
       exact (hb X e).2 M i vals w he hw (by omega) (by omega)
 
-theorem adtCtor_made {st : Interning} {i : Nat} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length)
-    {fs : List (Σ s, Tm s)} (hfs : st.tab.AllValid fs) :
+theorem adtCtor_made {st : TermTable} {i : Nat} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length)
+    {fs : List (Σ s, Tm s)} (hfs : st.AllValid fs) :
     Made st ((adtCtor L T i args v.val fs).run st) fun X e => ∀ t, e = .ok t → t.Valid X ∧ ∀ M
       (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
       RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs) →
@@ -110,8 +110,8 @@ theorem adtCtor_made {st : Interning} {i : Nat} {args : List Ty} (v : Fin (TypeD
     simpa [RelAlts] using relAlts_inj (L := L) d 0 v y _ hy
   · exact Made.pure' fun _ _ t ht => nomatch ht
 
-theorem ctorOf_made {st : Interning} {i : Nat} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length)
-    {fs : List (Σ s, Tm s)} (hfs : st.tab.AllValid fs) :
+theorem ctorOf_made {st : TermTable} {i : Nat} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length)
+    {fs : List (Σ s, Tm s)} (hfs : st.AllValid fs) :
     Made st ((ctorOf L T (.adt i args) v.val fs).run st) fun X e => ∀ t, e = .ok t → t.Valid X ∧ ∀ M
       (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
       RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs) →
@@ -172,11 +172,11 @@ theorem found_view_valid {t : Ty} (F : Found L t) {X : TermTable} {s : Tm (L.sor
 open TermTable
 
 mutual
-theorem encodePat_made {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → {st : Interning} → (s : Code L t) →
-    Code.Valid st.tab t s → MadeOk st ((encodePat L p s).run st) fun X r =>
-      r.1.Valid X ∧ Codes.Valid X Δ r.2 ∧ (∀ x, Rel M L st.tab t x s →
+theorem encodePat_made {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → {st : TermTable} → (s : Code L t) →
+    Code.Valid st t s → MadeOk st ((encodePat L p s).run st) fun X r =>
+      r.1.Valid X ∧ Codes.Valid X Δ r.2 ∧ (∀ x, Rel M L st t x s →
         X.den M r.1.id = .bool (p.match x).isSome ∧ ∀ δ, p.match x = some δ → Rels M L X Δ δ r.2) ∧
-      (t.isFn = false → ∀ u ∈ Δ, u.isFn = false) ∧ ∀ x φ, FRel M L st.tab t x φ s → ∀ δ, p.match x = some δ →
+      (t.isFn = false → ∀ u ∈ Δ, u.isFn = false) ∧ ∀ x φ, FRel M L st t x φ s → ∀ δ, p.match x = some δ →
         FRels M L X Δ δ (p.fts φ) r.2
   | .wild, st, _, _ => by
     simp only [encodePat]
@@ -289,7 +289,7 @@ theorem encodePat_made {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → {st : Inte
       rw [hp] at hcv
       obtain ⟨vals, e, hv⟩ := hfields y hp
       have hl := relVs_length _ _ hv
-      have hy : Rels M L st3.tab _ y fs := by
+      have hy : Rels M L st3 _ y fs := by
         refine rels_ofItems (hfs _ (TermTable.Le.refl _)) y (hxs _ h3).1 ?_
         rw [selItems_ctor (hxs _ h3).2 (by
           simp [Found.view]; rw [← den_le (h4.trans hX5) M ((hs s rfl).le (h1.trans (h2.trans h3))).1]; exact e) hl.symm]
@@ -319,9 +319,9 @@ theorem encodePat_made {t : Ty} {Δ : List Ty} : (p : Pat T t Δ) → {st : Inte
     simp only [Pat.match, Option.map_eq_some_iff] at hδ
     obtain ⟨a, ha, rfl⟩ := hδ
     exact rels_append _ _ _ _ (hd a ha) ⟨Rel.le (h1.trans hX) hx, trivial⟩
-theorem encodePats_made {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → {st : Interning} → (ss : Codes L ts) →
-    Codes.Valid st.tab ts ss → MadeOk st ((encodePats L ps ss).run st) fun X r =>
-      r.1.Valid X ∧ Codes.Valid X Δ r.2 ∧ (∀ xs, Rels M L st.tab ts xs ss →
+theorem encodePats_made {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → {st : TermTable} → (ss : Codes L ts) →
+    Codes.Valid st ts ss → MadeOk st ((encodePats L ps ss).run st) fun X r =>
+      r.1.Valid X ∧ Codes.Valid X Δ r.2 ∧ (∀ xs, Rels M L st ts xs ss →
         X.den M r.1.id = .bool (ps.match xs).isSome ∧ ∀ δ, ps.match xs = some δ → Rels M L X Δ δ r.2) ∧
       ((∀ u ∈ ts, u.isFn = false) → ∀ u ∈ Δ, u.isFn = false)
   | .nil, st, (), _ => by
@@ -418,7 +418,7 @@ theorem toBool_ofBool (b : Bool) : Ty.toBool (Ty.ofBool (T := T) b) = b := by ca
 theorem find_det {t : Ty} {d n d' n' : Nat} (h : L.find? t = some (d, n)) (h' : L.find? t = some (d', n')) :
     d = d' := by rw [h] at h'; cases h'; rfl
 
-theorem absT_made {st : Interning} {a : Tm .int} (ha : a.Valid st.tab) :
+theorem absT_made {st : TermTable} {a : Tm .int} (ha : a.Valid st) :
     Made st (absT a st) fun X r => r.Valid X ∧ ∀ M (n : Nat), (X.den M a.id = .int n ∨ X.den M a.id = .int (-(n : Int))) →
       X.den M r.id = .int n := by
   unfold absT
@@ -431,7 +431,7 @@ theorem absT_made {st : Interning} {a : Tm .int} (ha : a.Valid st.tab) :
   rw [h.2 M, (hl X (h3.trans e)).2 M, (hd X e).2 M, (hz X (h2.trans (h3.trans e))).2 M]
   (rcases hn with hn | hn <;> simp only [hn, Val.toInt, Val.toBool] <;> split <;> simp_all); omega
 
-theorem tdivT_made {st : Interning} {a b : Tm .int} (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem tdivT_made {st : TermTable} {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
     Made st (tdivT a b st) fun X r => r.Valid X ∧ ∀ M (x y : Int), X.den M a.id = .int x → X.den M b.id = .int y →
       X.den M r.id = .int (Gleam.div x y) := by
   unfold tdivT
@@ -479,7 +479,7 @@ theorem tdivT_made {st : Interning} {a b : Tm .int} (ha : a.Valid st.tab) (hb : 
       simp [Int.neg_tdiv, Int.tdiv_neg] <;>
       rcases Nat.eq_zero_or_pos m with rfl | hm <;> simp_all [Int.not_lt.mpr (Int.natCast_nonneg _)]
 
-theorem tmodT_made {st : Interning} {a b : Tm .int} (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem tmodT_made {st : TermTable} {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
     Made st (tmodT a b st) fun X r => r.Valid X ∧ ∀ M (x y : Int), X.den M a.id = .int x → X.den M b.id = .int y →
       X.den M r.id = .int (Gleam.mod x y) := by
   unfold tmodT
@@ -602,13 +602,13 @@ theorem sum_perm {l l' : List Int} (h : l.Perm l') : l.sum = l'.sum := by
 /-- Each slot's items run through a related closure: built terms, and where the items are related and the condition
 holds, a related result. -/
 theorem slotTerms_made {ps : List Ty} {r : Ty} {ss : List SmtSort} {xf : (Ty.fn ps r).den T} {sf : Code L (.fn ps r)}
-    {X0 : TermTable} (hf : Rel M L X0 (.fn ps r) xf sf) {hss : ps.map L.sort = ss} {st : Interning}
-    (h0 : X0.Le st.tab) {S : List (Slot ss)} (hS : SlotsValid st.tab S) :
+    {X0 : TermTable} (hf : Rel M L X0 (.fn ps r) xf sf) {hss : ps.map L.sort = ss} {st : TermTable}
+    (h0 : X0.Le st) {S : List (Slot ss)} (hS : SlotsValid st S) :
     MadeOk st ((slotTerms sf S hss).run st) fun X R => Forall2 (fun sl rc => rc.1.Valid X ∧ rc.2.Valid X ∧
       ∀ y, RelVs L ps y (sl.2.dens X M) → X.Holds M rc.2 → RelV L r (xf y) (X.den M rc.1.id)) S R := by
   unfold slotTerms
   refine MadeOk.mapM S fun sl hsl st' h' => ?_
-  have hv : (sl.2.cast hss.symm).Valid st'.tab := SlotItems.Valid.cast _ ((hS sl hsl).2.le h')
+  have hv : (sl.2.cast hss.symm).Valid st' := SlotItems.Valid.cast _ ((hS sl hsl).2.le h')
   simp only [slotApply]
   refine MadeOk.bind (P := fun X vc => vc.2.Valid X ∧ Code.Valid X r vc.1 ∧ ∀ y, RelVs L ps y (sl.2.dens X M) →
       X.Holds M vc.2 → Rel M L X r (xf y) vc.1)
@@ -629,12 +629,12 @@ theorem slotTerms_made {ps : List Ty} {r : Ty} {ss : List SmtSort} {xf : (Ty.fn 
   exact ⟨hvv.sorted ht', hc, fun y hy hh => ((rel_sorted? ht' (xf y)).1 (hrel y hy hh)).2⟩
 
 theorem slotTerms_valid {ps : List Ty} {r : Ty} {ss : List SmtSort} {sf : Code L (.fn ps r)} {X0 : TermTable}
-    (hf : Code.Valid X0 (.fn ps r) sf) {hss : ps.map L.sort = ss} {st : Interning} (h0 : X0.Le st.tab)
-    {S : List (Slot ss)} (hS : SlotsValid st.tab S) :
+    (hf : Code.Valid X0 (.fn ps r) sf) {hss : ps.map L.sort = ss} {st : TermTable} (h0 : X0.Le st)
+    {S : List (Slot ss)} (hS : SlotsValid st S) :
     MadeOk st ((slotTerms sf S hss).run st) fun X R => Forall2 (fun _ rc => rc.1.Valid X ∧ rc.2.Valid X) S R := by
   unfold slotTerms
   refine MadeOk.mapM S fun sl hsl st' h' => ?_
-  have hv : (sl.2.cast hss.symm).Valid st'.tab := SlotItems.Valid.cast _ ((hS sl hsl).2.le h')
+  have hv : (sl.2.cast hss.symm).Valid st' := SlotItems.Valid.cast _ ((hS sl hsl).2.le h')
   simp only [slotApply]
   refine MadeOk.bind (P := fun X vc => vc.2.Valid X ∧ Code.Valid X r vc.1)
     (MadeOk.bind (MadeOk.ofExcept (P := fun _ cs => Codes.ofItems? ps (sl.2.cast hss.symm) = some cs)
@@ -650,8 +650,8 @@ theorem slotTerms_valid {ps : List Ty} {r : Ty} {ss : List SmtSort} {sf : Code L
 /-- Each slot's items run through a closure built in `X0`: built terms, and for each closure value related to it, the
 meaning `slotTerms_made` gives. -/
 theorem slotTerms_ok {ps : List Ty} {r : Ty} {ss : List SmtSort} {sf : Code L (.fn ps r)} {X0 : TermTable}
-    (hf : Code.Valid X0 (.fn ps r) sf) {hss : ps.map L.sort = ss} {st : Interning} (h0 : X0.Le st.tab)
-    {S : List (Slot ss)} (hS : SlotsValid st.tab S) :
+    (hf : Code.Valid X0 (.fn ps r) sf) {hss : ps.map L.sort = ss} {st : TermTable} (h0 : X0.Le st)
+    {S : List (Slot ss)} (hS : SlotsValid st S) :
     MadeOk st ((slotTerms sf S hss).run st) fun X R => Forall2 (fun _ rc => rc.1.Valid X ∧ rc.2.Valid X) S R ∧
       ∀ xf : (Ty.fn ps r).den T, Rel M L X0 (.fn ps r) xf sf → Forall2 (fun sl rc => rc.1.Valid X ∧ rc.2.Valid X ∧
         ∀ y, RelVs L ps y (sl.2.dens X M) → X.Holds M rc.2 → RelV L r (xf y) (X.den M rc.1.id)) S R :=
@@ -663,12 +663,12 @@ theorem relV_bool (x : Ty.bool.den T) (v : Val) : RelV L Ty.bool x v ↔ v = .bo
 the closure's fitting holds. -/
 theorem slotTerms_exact {ps : List Ty} {r : Ty} {ss : List SmtSort} {xf : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)}
     {sf : Code L (.fn ps r)} {X0 : TermTable} (hf : FRel M L X0 (.fn ps r) xf φ sf) {hss : ps.map L.sort = ss}
-    {st : Interning} (h0 : X0.Le st.tab) {S : List (Slot ss)} (hS : SlotsValid st.tab S) :
+    {st : TermTable} (h0 : X0.Le st) {S : List (Slot ss)} (hS : SlotsValid st S) :
     MadeOk st ((slotTerms sf S hss).run st) fun X R => Forall2 (fun sl rc =>
       ∀ y φs, RelVs L ps y (sl.2.dens X M) → (X.Holds M rc.2 ↔ (φ y φs).1)) S R := by
   unfold slotTerms
   refine MadeOk.mapM S fun sl hsl st' h' => ?_
-  have hv : (sl.2.cast hss.symm).Valid st'.tab := SlotItems.Valid.cast _ ((hS sl hsl).2.le h')
+  have hv : (sl.2.cast hss.symm).Valid st' := SlotItems.Valid.cast _ ((hS sl hsl).2.le h')
   simp only [slotApply]
   refine MadeOk.bind (P := fun X vc => ∀ y φs, RelVs L ps y (sl.2.dens X M) → (X.Holds M vc.2 ↔ (φ y φs).1))
     (MadeOk.bind (MadeOk.ofExcept (P := fun _ cs => Codes.ofItems? ps (sl.2.cast hss.symm) = some cs)
@@ -686,8 +686,8 @@ theorem slotTerms_exact {ps : List Ty} {r : Ty} {ss : List SmtSort} {xf : (Ty.fn
 
 /-- `slotTerms_ok` with, for each closure value and fitting exact at `X0`, the exactness `slotTerms_exact` gives. -/
 theorem slotTerms_fits {ps : List Ty} {r : Ty} {ss : List SmtSort} {sf : Code L (.fn ps r)} {X0 : TermTable}
-    (hf : Code.Valid X0 (.fn ps r) sf) {hss : ps.map L.sort = ss} {st : Interning} (h0 : X0.Le st.tab)
-    {S : List (Slot ss)} (hS : SlotsValid st.tab S) :
+    (hf : Code.Valid X0 (.fn ps r) sf) {hss : ps.map L.sort = ss} {st : TermTable} (h0 : X0.Le st)
+    {S : List (Slot ss)} (hS : SlotsValid st S) :
     MadeOk st ((slotTerms sf S hss).run st) fun X R => (Forall2 (fun _ rc => rc.1.Valid X ∧ rc.2.Valid X) S R ∧
       ∀ xf : (Ty.fn ps r).den T, Rel M L X0 (.fn ps r) xf sf → Forall2 (fun sl rc => rc.1.Valid X ∧ rc.2.Valid X ∧
         ∀ y, RelVs L ps y (sl.2.dens X M) → X.Holds M rc.2 → RelV L r (xf y) (X.den M rc.1.id)) S R) ∧
@@ -737,15 +737,15 @@ theorem guards_forall2 {ss : List SmtSort} {T : TermTable} {M : SolverModel} : {
     exact Iff.rfl
 
 /-- Each occupied slot's guard holds: what `guardsT` means. -/
-theorem guardsT_made {ss : List SmtSort} {st : Interning} {S : List (Slot ss)} {cs : List (Tm .bool)} (hS : SlotsValid st.tab S)
-    (hc : QsValid st.tab cs) :
+theorem guardsT_made {ss : List SmtSort} {st : TermTable} {S : List (Slot ss)} {cs : List (Tm .bool)} (hS : SlotsValid st S)
+    (hc : QsValid st cs) :
     Made st (guardsT S cs st) fun T r => r.Valid T ∧ ∀ M, (T.Holds M r ↔ GuardsHold T M S cs) := by
   simp only [guardsT]
   refine Made.bind' (Made.mapM (R := fun p T o => o.Valid T ∧ ∀ M, (T.Holds M o ↔ (T.Holds M p.1 → T.Holds M p.2)))
     (List.zipWith (fun (f, _) c => (f, c)) S cs) fun p hp st' h' => ?_) fun os st1 h1 hos => ?_
   · obtain ⟨sl, hsl, c, hc', rfl⟩ := mem_zipWith_of hp
     obtain ⟨f, xs⟩ := sl
-    have hf : f.Valid st'.tab := (hS _ hsl).1.le h'
+    have hf : f.Valid st' := (hS _ hsl).1.le h'
     have hcv := (hc c hc').le h'
     refine Made.bind' (B.not_made hf) fun nf st2 h2 hnf => ?_
     have ho := B.or_made (hnf _ (TermTable.Le.refl _)).1 (hcv.le h2)
@@ -815,7 +815,7 @@ theorem insertVals_rel {α : Type} {E : α → List Val → Prop} {w : Nat} {sv 
   exact ⟨ys', hl, hw', hperm, hh⟩
 
 theorem moveAll_made {α : Type} (E : α → List Val → Prop) (d dt : Nat) {ss : List SmtSort} :
-    {st : Interning} → {S : List (Slot ss)} → SlotsValid st.tab S → {U : List (Slot ss)} → SlotsValid st.tab U →
+    {st : TermTable} → {S : List (Slot ss)} → SlotsValid st S → {U : List (Slot ss)} → SlotsValid st U →
     Made st (moveAll d dt U S st) fun X r => SlotsValid X r.1 ∧ r.2.Valid X ∧ (∀ M sv ys tv zs,
       SlotsDen X M S sv → (∀ p ∈ sv, p.2.length = ss.length) → Holds2 E ys sv →
       SlotsDen X M U tv → (∀ p ∈ tv, p.2.length = ss.length) → Holds2 E zs tv → X.Holds M r.2 →
@@ -931,8 +931,8 @@ theorem moveAll_made {α : Type} (E : α → List Val → Prop) (d dt : Nat) {ss
       refine ⟨tv2, zs2, r1, r2.trans hl1, r3, r4.trans ?_, r5⟩
       exact (List.Perm.append_left ys' hp1).trans List.perm_middle
 
-theorem resize_made {α : Type} (E : α → List Val → Prop) (d dt n : Nat) {ss : List SmtSort} {st : Interning}
-    {dflt : SlotItems ss} (hd : dflt.Valid st.tab) {S : List (Slot ss)} (hS : SlotsValid st.tab S) :
+theorem resize_made {α : Type} (E : α → List Val → Prop) (d dt n : Nat) {ss : List SmtSort} {st : TermTable}
+    {dflt : SlotItems ss} (hd : dflt.Valid st) {S : List (Slot ss)} (hS : SlotsValid st S) :
     Made st (resizeSlots d dt dflt n S st) fun X r => SlotsValid X r.1 ∧ r.2.Valid X ∧ (∀ M sv ys,
       SlotsDen X M S sv → (∀ p ∈ sv, p.2.length = ss.length) → Holds2 E ys sv → X.Holds M r.2 →
       ∃ sv' ys', SlotsDen X M r.1 sv' ∧ sv'.length = n ∧ (∀ p ∈ sv', p.2.length = ss.length) ∧ ys'.Perm ys ∧
@@ -944,7 +944,7 @@ theorem resize_made {α : Type} (E : α → List Val → Prop) (d dt n : Nat) {s
     rw [hp.2, SlotItems.length_dens]
   unfold resizeSlots
   refine Made.bind' (B.lit_made false) fun ff st1 h1 hff => ?_
-  have hrep : ∀ X, st1.tab.Le X → SlotsValid X (List.replicate n (ff, dflt)) := fun X hX =>
+  have hrep : ∀ X, st1.Le X → SlotsValid X (List.replicate n (ff, dflt)) := fun X hX =>
     slotsValid_replicate (sl := (ff, dflt)) ⟨(hff X hX).1, hd.le (h1.trans hX)⟩ n
   by_cases hle : S.length ≤ n
   · simp only [hle, ↓reduceIte]
@@ -979,7 +979,7 @@ theorem resize_made {α : Type} (E : α → List Val → Prop) (d dt n : Nat) {s
 /-- `eq`, run from any table that keeps `X0` (the one it was built in) on terms valid there, builds the equality of
 related values. -/
 def EqOk (T : Ir.TypeTable) (M : SolverModel) (L : Layout) (X0 : TermTable) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
-  ∀ (st : Interning) (a b : Tm (L.sort t)), X0.Le st.tab → a.Valid st.tab → b.Valid st.tab → Made st (eq a b st) fun X r =>
+  ∀ (st : TermTable) (a b : Tm (L.sort t)), X0.Le st → a.Valid st → b.Valid st → Made st (eq a b st) fun X r =>
     r.Valid X ∧ ∀ (x y : t.den T), RelV L t x (X.den M a.id) → RelV L t y (X.den M b.id) →
       X.den M r.id = .bool (Ty.deq T t x y)
 
@@ -1088,10 +1088,10 @@ termination_by t => t.size T
 end
 
 /-- What an optional builder builds, claimed when it gives a value. -/
-abbrev MadeO {α : Type} (st : Interning) (r : Option α × Interning) (P : TermTable → α → Prop) : Prop :=
+abbrev MadeO {α : Type} (st : TermTable) (r : Option α × TermTable) (P : TermTable → α → Prop) : Prop :=
   Made st r fun T o => ∀ a, o = some a → P T a
 
-theorem OptionT.run_bind' {α β : Type} (y : OptionT B α) (f : α → OptionT B β) (st : Interning) :
+theorem OptionT.run_bind' {α β : Type} (y : OptionT B α) (f : α → OptionT B β) (st : TermTable) :
     (y >>= f).run st = match y.run st with
       | (some a, st') => (f a).run st'
       | (none, st') => (none, st') := by
@@ -1099,10 +1099,10 @@ theorem OptionT.run_bind' {α β : Type} (y : OptionT B α) (f : α → OptionT 
   rcases y st with ⟨_ | _, _⟩ <;> rfl
 
 namespace MadeO
-variable {α β : Type} {st : Interning} {P Q : TermTable → α → Prop}
+variable {α β : Type} {st : TermTable} {P Q : TermTable → α → Prop}
 
 theorem bind {R : TermTable → β → Prop} {y : OptionT B α} {f : α → OptionT B β} (hy : MadeO st (y.run st) P)
-    (hf : ∀ a st', st.tab.Le st'.tab → (∀ T, st'.tab.Le T → P T a) → MadeO st' ((f a).run st') R) :
+    (hf : ∀ a st', st.Le st' → (∀ T, st'.Le T → P T a) → MadeO st' ((f a).run st') R) :
     MadeO st ((y >>= f).run st) R := by
   rw [OptionT.run_bind']
   revert hy
@@ -1118,7 +1118,7 @@ theorem bind {R : TermTable → β → Prop} {y : OptionT B α} {f : α → Opti
 theorem ofB {x : B α} (hx : Made st (x st) P) : MadeO st ((monadLift x : OptionT B α).run st) P :=
   ⟨hx.1, fun T hT a h => by cases h; exact hx.2 T hT⟩
 
-theorem pure {a : α} (h : ∀ T, st.tab.Le T → P T a) : MadeO st ((Pure.pure a : OptionT B α).run st) P :=
+theorem pure {a : α} (h : ∀ T, st.Le T → P T a) : MadeO st ((Pure.pure a : OptionT B α).run st) P :=
   ⟨TermTable.Le.refl _, fun T hT b hb => by cases hb; exact h T hT⟩
 
 theorem failure : MadeO st ((failure : OptionT B α).run st) P :=
@@ -1127,13 +1127,13 @@ theorem failure : MadeO st ((failure : OptionT B α).run st) P :=
 theorem mk {o : Option α} : MadeO st ((OptionT.mk (Pure.pure o : B (Option α))).run st) fun _ _ => True :=
   ⟨TermTable.Le.refl _, fun _ _ _ _ => trivial⟩
 
-theorem mono {r : Option α × Interning} (h : MadeO st r P) (hq : ∀ T a, r.2.tab.Le T → P T a → Q T a) :
+theorem mono {r : Option α × TermTable} (h : MadeO st r P) (hq : ∀ T a, r.2.Le T → P T a → Q T a) :
     MadeO st r Q :=
   ⟨h.1, fun T hT a ha => hq T a hT (h.2 T hT a ha)⟩
 
 theorem mapMemM {β' : Type} {R : TermTable → β' → Prop} :
-    {st : Interning} → (xs : List α) → {f : (x : α) → x ∈ xs → OptionT B β'} →
-    (∀ x (hx : x ∈ xs), ∀ st' : Interning, st.tab.Le st'.tab → MadeO st' ((f x hx).run st') R) →
+    {st : TermTable} → (xs : List α) → {f : (x : α) → x ∈ xs → OptionT B β'} →
+    (∀ x (hx : x ∈ xs), ∀ st' : TermTable, st.Le st' → MadeO st' ((f x hx).run st') R) →
     MadeO st ((Tazuna.Smt.mapMemM xs f).run st) fun X ys => ∀ y ∈ ys, R X y
   | st, [], _, _ => MadeO.pure fun _ _ _ h => nomatch h
   | st, x :: xs, f, h => by
@@ -1154,8 +1154,8 @@ theorem mk_bind {o : Option α} {f : α → OptionT B β} {R : TermTable → β 
   | none => exact ⟨TermTable.Le.refl _, fun _ _ _ h => nomatch h⟩
   | some a => exact h a rfl
 
-theorem mapM {β' : Type} {f : α → OptionT B β'} {R : α → TermTable → β' → Prop} : {st : Interning} → (xs : List α) →
-    (∀ x ∈ xs, ∀ st' : Interning, st.tab.Le st'.tab → MadeO st' ((f x).run st') (R x)) →
+theorem mapM {β' : Type} {f : α → OptionT B β'} {R : α → TermTable → β' → Prop} : {st : TermTable} → (xs : List α) →
+    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → MadeO st' ((f x).run st') (R x)) →
     MadeO st ((xs.mapM f).run st) fun X ys => Forall2 (fun x y => R x X y) xs ys
   | st, [], _ => by
     rw [List.mapM_nil]
@@ -1233,7 +1233,7 @@ theorem defaultWith_made (hdsl : ∀ k a st, MadeO st ((dsl k a).run st) fun X x
 termination_by t => t.size T
 
 theorem defaultsWith_made (hdsl : ∀ k a st, MadeO st ((dsl k a).run st) fun X x => x.Valid X) (ts : List Ty)
-    (st : Interning) : MadeO st ((defaultsWith L dsl T ts).run st) fun X ys => X.AllValid ys :=
+    (st : TermTable) : MadeO st ((defaultsWith L dsl T ts).run st) fun X ys => X.AllValid ys :=
   MadeO.mapMemM (R := fun X (x : Σ s, Tm s) => x.2.Valid X) ts fun u _ st' _ =>
     MadeO.bind (defaultWith_made hdsl u st') fun _ _ _ hy => MadeO.pure fun X hX => hy X hX
 
@@ -1242,7 +1242,7 @@ end
 section
 variable {T : TypeTable} {L : Layout}
 
-theorem freshDefault_made (k : Dsl) (a : List Ty) (st : Interning) :
+theorem freshDefault_made (k : Dsl) (a : List Ty) (st : TermTable) :
     MadeO st ((freshDefault L k a).run st) fun X x => x.Valid X := by
   cases k <;> simp only [freshDefault]
   all_goals first
@@ -1250,7 +1250,7 @@ theorem freshDefault_made (k : Dsl) (a : List Ty) (st : Interning) :
     | exact MadeO.ofB ((B.int_made 0).mono fun _ _ _ h => h.1)
     | exact MadeO.ofB ((B.lit_made false).mono fun _ _ _ h => h.1)
 
-theorem requestDefault_made (e : Ty) (st : Interning) :
+theorem requestDefault_made (e : Ty) (st : TermTable) :
     MadeO st ((requestDefault L T e).run st) fun X x => x.Valid X := by
   simp only [requestDefault]
   refine MadeO.bind MadeO.mk fun _ st1 _ _ => ?_
@@ -1259,7 +1259,7 @@ theorem requestDefault_made (e : Ty) (st : Interning) :
   · refine MadeO.bind (defaultsWith_made (freshDefault_made (L := L)) _ st1) fun ys st2 _ hys => ?_
     exact MadeO.ofB ((B.ctor_made (hys _ (TermTable.Le.refl _))).mono fun _ _ _ h => h.1)
 
-theorem defaultT_made (t : Ty) (st : Interning) : MadeO st ((defaultT L T t).run st) fun X x => x.Valid X := by
+theorem defaultT_made (t : Ty) (st : TermTable) : MadeO st ((defaultT L T t).run st) fun X x => x.Valid X := by
   unfold defaultT
   refine defaultWith_made (fun k a st => ?_) t st
   split
@@ -1268,7 +1268,7 @@ theorem defaultT_made (t : Ty) (st : Interning) : MadeO st ((defaultT L T t).run
   · exact MadeO.ofB ((B.lit_made false).mono fun _ _ _ h => h.1)
   · exact MadeO.failure
 
-theorem defaultsS_made : (item : List Ty) → (st : Interning) →
+theorem defaultsS_made : (item : List Ty) → (st : TermTable) →
     MadeO st ((defaultsS L T item).run st) fun X xs => xs.Valid X
   | [], st => MadeO.pure fun _ _ => trivial
   | t :: ts, st => by
@@ -1277,7 +1277,7 @@ theorem defaultsS_made : (item : List Ty) → (st : Interning) →
     refine MadeO.bind (defaultsS_made ts st1) fun ys st2 h2 hys => MadeO.pure fun X hX => ?_
     exact ⟨hy X (h2.trans hX), hys X hX⟩
 
-theorem MadeOk.needO {α : Type} {st : Interning} {P : TermTable → α → Prop} {r : EncodeGap} {x : OptionT B α}
+theorem MadeOk.needO {α : Type} {st : TermTable} {P : TermTable → α → Prop} {r : EncodeGap} {x : OptionT B α}
     (hx : MadeO st (x.run st) P) : MadeOk st ((needO r x).run st) P := by
   simp only [Tazuna.Smt.needO]
   refine MadeOk.bind (MadeOk.ofB hx) fun o st1 _ ho => ?_
@@ -1285,21 +1285,21 @@ theorem MadeOk.needO {α : Type} {st : Interning} {P : TermTable → α → Prop
   | some a => exact MadeOk.pure fun T hT => ho T hT a rfl
   | none => exact MadeOk.throw
 
-theorem MadeOk.needB {α : Type} {st : Interning} {P : TermTable → α → Prop} {r : EncodeGap} {o : Option α}
-    (h : ∀ a, o = some a → ∀ T, st.tab.Le T → P T a) : MadeOk st ((Tazuna.Smt.needB r o).run st) P := by
+theorem MadeOk.needB {α : Type} {st : TermTable} {P : TermTable → α → Prop} {r : EncodeGap} {o : Option α}
+    (h : ∀ a, o = some a → ∀ T, st.Le T → P T a) : MadeOk st ((Tazuna.Smt.needB r o).run st) P := by
   cases o with
   | some a => exact MadeOk.pure (h a rfl)
   | none => exact MadeOk.throw
 
-theorem defaultItems_made (item : List Ty) (st : Interning) :
+theorem defaultItems_made (item : List Ty) (st : TermTable) :
     MadeOk st ((defaultItems L T item).run st) fun X xs => xs.Valid X :=
   MadeOk.needO (defaultsS_made item st)
 
-theorem defaultS_made (t : Ty) (st : Interning) : MadeO st ((defaultS L T t).run st) fun X x => x.Valid X :=
+theorem defaultS_made (t : Ty) (st : TermTable) : MadeO st ((defaultS L T t).run st) fun X x => x.Valid X :=
   defaultT_made t st
 
 theorem collOf_made {α : Type} (E : α → List Val → Prop) {c : Ty} {item : List Ty}
-    {S : List (Slot (item.map L.sort))} {hs : L.sort c = .dt (L.dtOf c)} {st : Interning} (hS : SlotsValid st.tab S) :
+    {S : List (Slot (item.map L.sort))} {hs : L.sort c = .dt (L.dtOf c)} {st : TermTable} (hS : SlotsValid st S) :
     MadeOk st ((collOf L T c item S hs).run st) fun X rc => rc.1.Valid X ∧ rc.2.Valid X ∧ (∀ M sv ys,
       SlotsDen X M S sv → (∀ p ∈ sv, p.2.length = item.length) → Holds2 E ys sv → X.Holds M rc.2 →
       ∃ d n dt sv' ys', collD L T c item = .ok (d, n, dt) ∧ X.den M rc.1.id = slotsVal (L.dtOf c) dt sv' ∧
@@ -1425,8 +1425,8 @@ theorem forall2_qsValid {β : Type} {s : SmtSort} {G : β → Tm s → Prop} {X 
     · exact forall2_qsValid hG hs q hq
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem keepQs_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk T M L X0 k eq) {kt : Tm (L.sort k)} {st : Interning} (h0 : X0.Le st.tab)
-    (hkt : kt.Valid st.tab) {S : List (Slot [L.sort k, L.sort w])} (hS : SlotsValid st.tab S) :
+theorem keepQs_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk T M L X0 k eq) {kt : Tm (L.sort k)} {st : TermTable} (h0 : X0.Le st)
+    (hkt : kt.Valid st) {S : List (Slot [L.sort k, L.sort w])} (hS : SlotsValid st S) :
     Made st (keepQs eq kt S st) fun X qs => QsValid X qs ∧ qs.length = S.length ∧ ∀ key sv ys,
       RelV L k key (X.den M kt.id) → SlotsDen X M S sv → Holds2 (ETab L k w) ys sv →
       Aligned X M (ETab L k w) (fun e => !(k.deq T key e.1 || k.deq T e.1 key)) S qs sv ys := by
@@ -1437,7 +1437,7 @@ theorem keepQs_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : EqO
       (Ir.forall2_length h).symm, fun key sv ys hk hSd hy => aligned_forall2 _ (fun _ _ e hq _ he => by
         rw [hq.2 key e hk he]) hSd hy h⟩
   obtain ⟨f, kx, vx, ⟨⟩⟩ := sl
-  have hkx : kx.Valid st'.tab := ((hS _ hsl).2.1).le h'
+  have hkx : kx.Valid st' := ((hS _ hsl).2.1).le h'
   dsimp only
   refine Made.bind' (heq st' kt kx (h0.trans h') (hkt.le h') hkx) fun a st1 h1 ha => ?_
   refine Made.bind' (heq st1 kx kt (h0.trans (h'.trans h1)) (hkx.le h1) (hkt.le (h'.trans h1))) fun b st2 h2 hb => ?_
@@ -1456,7 +1456,7 @@ end
 section
 variable {ss : List SmtSort}
 
-theorem filterSlots_length : {S : List (Slot ss)} → {qs : List (Tm .bool)} → qs.length = S.length → (st : Interning) →
+theorem filterSlots_length : {S : List (Slot ss)} → {qs : List (Tm .bool)} → qs.length = S.length → (st : TermTable) →
     (filterSlots S qs st).1.length = S.length
   | [], [], _, _ => rfl
   | (f, xs) :: S, q :: qs, h, st => by
@@ -1464,8 +1464,8 @@ theorem filterSlots_length : {S : List (Slot ss)} → {qs : List (Tm .bool)} →
     rw [filterSlots_length (by simpa using h)]
   | [], _ :: _, h, _ | _ :: _, [], h, _ => by simp at h
 
-theorem iteSlots_made {f : Tm .bool} : {st : Interning} → f.Valid st.tab → {T S : List (Slot ss)} →
-    SlotsValid st.tab T → SlotsValid st.tab S → T.length = S.length →
+theorem iteSlots_made {f : Tm .bool} : {st : TermTable} → f.Valid st → {T S : List (Slot ss)} →
+    SlotsValid st T → SlotsValid st S → T.length = S.length →
     Made st (iteSlots f T S st) fun X R => SlotsValid X R ∧ R.length = S.length ∧ ∀ M b,
       X.den M f.id = .bool b → (∀ tv, b = true → SlotsDen X M T tv → SlotsDen X M R tv) ∧
         (∀ sv, b = false → SlotsDen X M S sv → SlotsDen X M R sv)
@@ -1499,11 +1499,11 @@ theorem iteSlots_made {f : Tm .bool} : {st : Interning} → f.Valid st.tab → {
 
 end
 
-theorem Made.and {α : Type} {st : Interning} {r : α × Interning} {P Q : TermTable → α → Prop}
+theorem Made.and {α : Type} {st : TermTable} {r : α × TermTable} {P Q : TermTable → α → Prop}
     (h1 : Made st r P) (h2 : Made st r Q) : Made st r fun T a => P T a ∧ Q T a :=
   ⟨h1.1, fun T hT => ⟨h1.2 T hT, h2.2 T hT⟩⟩
 
-theorem Made.forall {α ι : Type} {st : Interning} {r : α × Interning} {Q : TermTable → α → Prop}
+theorem Made.forall {α ι : Type} {st : TermTable} {r : α × TermTable} {Q : TermTable → α → Prop}
     {P : ι → TermTable → α → Prop} (h0 : Made st r Q) (h : ∀ i, Made st r (P i)) :
     Made st r fun T a => Q T a ∧ ∀ i, P i T a :=
   ⟨h0.1, fun T hT => ⟨h0.2 T hT, fun i => (h i).2 T hT⟩⟩
@@ -1512,8 +1512,8 @@ section
 variable {T : TypeTable} {M : SolverModel} {L : Layout}
 
 theorem putSlots_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk T M L X0 k eq) {kt : Tm (L.sort k)}
-    {vt : Tm (L.sort w)} {st : Interning} (h0 : X0.Le st.tab) (hkt : kt.Valid st.tab) (hvt : vt.Valid st.tab)
-    {S : List (Slot [L.sort k, L.sort w])} (hS : SlotsValid st.tab S) :
+    {vt : Tm (L.sort w)} {st : TermTable} (h0 : X0.Le st) (hkt : kt.Valid st) (hvt : vt.Valid st)
+    {S : List (Slot [L.sort k, L.sort w])} (hS : SlotsValid st S) :
     Made st (putSlots eq S kt vt st) fun X r => SlotsValid X r.1 ∧ r.2.Valid X ∧ r.1.length = S.length ∧
       (∀ (t0 : (Ty.table k w).den T) sv ys key val, SlotsDen X M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 →
         Holds2 (ETab L k w) ys sv → RelV L k key (X.den M kt.id) → RelV L w val (X.den M vt.id) → X.Holds M r.2 →
@@ -1533,7 +1533,7 @@ theorem putSlots_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : E
     ⟨hF0.1, fun _ _ => filterSlots_length hq2.2.1 st2⟩
   refine Made.bind' (Made.forall (Made.and hF0 hL) hF) fun S' st3 h3 hS' => ?_
   have hS'3 := (hS' _ (TermTable.Le.refl _)).1.1.1
-  have hx : SlotItems.Valid (ss := [L.sort k, L.sort w]) st3.tab (kt, vt, ()) := by
+  have hx : SlotItems.Valid (ss := [L.sort k, L.sort w]) st3 (kt, vt, ()) := by
     simp only [SlotItems.Valid]; exact ⟨hkt.le (h1.trans (h2.trans h3)), hvt.le (h1.trans (h2.trans h3)), trivial⟩
   refine Made.bind' (insertSlots_made hx ((htr _ (h2.trans h3)).1) hS'3) fun r1 st4 h4 hr1 => ?_
   obtain ⟨S'', p⟩ := r1
@@ -1577,7 +1577,7 @@ theorem putSlots_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : E
     simp only [Builtin.tableInsert, Ty.eqV_eq]
     exact ((hperm.filter _).cons _).trans (List.perm_append_singleton _ _).symm
 
-theorem B.andT_holds {st : Interning} {a b : Tm .bool} (ha : a.Valid st.tab) (hb : b.Valid st.tab) :
+theorem B.andT_holds {st : TermTable} {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
     Made st (B.andT a b st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M a ∧ X.Holds M b) := by
   obtain ⟨⟨hle, hv⟩, hh⟩ := B.andT_spec ha hb
   refine ⟨hle, fun X hX => ⟨hv.le hX, fun M => ?_⟩⟩
@@ -1585,8 +1585,8 @@ theorem B.andT_holds {st : Interning} {a b : Tm .bool} (ha : a.Valid st.tab) (hb
 
 theorem putFrom_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk T M L X0 k eq) (d dt dp : Nat)
     (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
-    {st : Interning} → X0.Le st.tab → {P : List (Slot [.dt dp])} → SlotsValid st.tab P → {S : List (Slot [L.sort k, L.sort w])} →
-    SlotsValid st.tab S →
+    {st : TermTable} → X0.Le st → {P : List (Slot [.dt dp])} → SlotsValid st P → {S : List (Slot [L.sort k, L.sort w])} →
+    SlotsValid st S →
     Made st (putFrom eq d dt dp S P st) fun X r => SlotsValid X r.1 ∧ r.2.Valid X ∧ r.1.length = S.length ∧
       (∀ lv pairs (t0 : (Ty.table k w).den T) sv ys, SlotsDen X M P lv → Holds2 (EBag L (.tuple [k, w])) pairs lv →
         SlotsDen X M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 → Holds2 (ETab L k w) ys sv →
@@ -1614,7 +1614,7 @@ theorem putFrom_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (hk : EqO
         exact ⟨fun _ => trivial, fun _ => rfl⟩
   | st, h0, (f, x0, ()) :: P, hPv, S, hS => by
     have hP' := slotsValid_cons.1 hPv
-    have hx0 : x0.Valid st.tab := hP'.1.2.1
+    have hx0 : x0.Valid st := hP'.1.2.1
     simp only [putFrom]
     refine Made.bind' (B.sel_made (s := L.sort k) (k := 0) (j := 0) hx0) fun a st1 h1 ha => ?_
     refine Made.bind' (B.sel_made (s := L.sort w) (k := 0) (j := 1) (hx0.le h1)) fun b st2 h2 hb => ?_
@@ -1744,7 +1744,7 @@ theorem putFrom_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (hk : EqO
       exact hrest sv ys t0 hI rfl hw hp hh pairs (by simpa [Holds2, occupied] using hpr)
 
 theorem hitQs_made {X0 : TermTable} {k : Ty} {ss : List SmtSort} {eq : EqT (L.sort k)} (heq : EqOk T M L X0 k eq) {kt : Tm (L.sort k)}
-    {st : Interning} (h0 : X0.Le st.tab) (hkt : kt.Valid st.tab) {S : List (Slot (L.sort k :: ss))} (hS : SlotsValid st.tab S)
+    {st : TermTable} (h0 : X0.Le st) (hkt : kt.Valid st) {S : List (Slot (L.sort k :: ss))} (hS : SlotsValid st S)
     {α : Type} {E : α → List Val → Prop} (π : α → k.den T)
     (hE : ∀ y vs, E y vs → ∃ z rest, vs = z :: rest ∧ RelV L k (π y) z) :
     Made st (hitQs eq kt S st) fun X qs => QsValid X qs ∧ qs.length = S.length ∧ ∀ key sv ys,
@@ -1757,7 +1757,7 @@ theorem hitQs_made {X0 : TermTable} {k : Ty} {ss : List SmtSort} {eq : EqT (L.so
       (Ir.forall2_length h).symm, fun key sv ys hk hSd hy => aligned_forall2 _ (fun _ _ y hq _ he => by
         rw [hq.2 key y hk he]) hSd hy h⟩
   obtain ⟨f, kx, rest⟩ := sl
-  have hkx : kx.Valid st'.tab := ((hS _ hsl).2.1).le h'
+  have hkx : kx.Valid st' := ((hS _ hsl).2.1).le h'
   refine (heq st' kt kx (h0.trans h') (hkt.le h') hkx).mono fun X q _ hq => ⟨hq.1, fun key y hk he => ?_⟩
   obtain ⟨z, r, hz, hzr⟩ := hE y _ he
   simp only [SlotItems.dens, List.cons.injEq] at hz
@@ -1766,8 +1766,8 @@ theorem hitQs_made {X0 : TermTable} {k : Ty} {ss : List SmtSort} {eq : EqT (L.so
 
 theorem pickT_made {ss : List SmtSort} {s : SmtSort} {α : Type} {E : α → List Val → Prop} {P : α → Bool}
     (R : SlotItems ss → Tm s) (V : α → Val → Prop) {dflt : Tm s} :
-    {st : Interning} → dflt.Valid st.tab → {S : List (Slot ss)} → {qs : List (Tm .bool)} → SlotsValid st.tab S →
-    QsValid st.tab qs → (∀ sl ∈ S, (R sl.2).Valid st.tab) →
+    {st : TermTable} → dflt.Valid st → {S : List (Slot ss)} → {qs : List (Tm .bool)} → SlotsValid st S →
+    QsValid st qs → (∀ sl ∈ S, (R sl.2).Valid st) →
     Made st (pickT dflt (List.zipWith (fun sl q => (sl.1, q, R sl.2)) S qs) st) fun X r => r.Valid X ∧
       ∀ sv ys, Aligned X M E P S qs sv ys → (∀ y (xs : SlotItems ss), E y (xs.dens X M) → V y (X.den M (R xs).id)) →
         ∀ y, ys.find? P = some y → V y (X.den M r.id)
@@ -1806,8 +1806,8 @@ theorem pickT_made {ss : List SmtSort} {s : SmtSort} {α : Type} {E : α → Lis
     | (true, _) :: _, h => exact (by cases ys <;> exact h.elim)
 
 theorem lookupT_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk T M L X0 k eq) (hc : k.comparable T = true)
-    {kt : Tm (L.sort k)} {dv : Tm (L.sort w)} {st : Interning} (h0 : X0.Le st.tab) (hkt : kt.Valid st.tab) (hdv : dv.Valid st.tab)
-    {S : List (Slot [L.sort k, L.sort w])} (hS : SlotsValid st.tab S) :
+    {kt : Tm (L.sort k)} {dv : Tm (L.sort w)} {st : TermTable} (h0 : X0.Le st) (hkt : kt.Valid st) (hdv : dv.Valid st)
+    {S : List (Slot [L.sort k, L.sort w])} (hS : SlotsValid st S) :
     Made st (lookupT eq kt dv S st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧ ∀ (x : (Ty.table k w).den T) key sv ys,
       SlotsDen X M S sv → ys.Perm x.1 → Holds2 (ETab L k w) ys sv → RelV L k key (X.den M kt.id) →
       X.den M r.1.id = .bool (lookupBy (Ty.deq T k) key x.1).isSome ∧
@@ -1821,7 +1821,7 @@ theorem lookupT_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : Eq
   have hA := fun key => anySlotT_made (E := ETab (T := T) L k w) (P := Pk key) (hS.le h1) hq1.1
   have hA0 := anySlotT_made (E := ETab (T := T) L k w) (P := fun _ => true) (hS.le h1) hq1.1
   refine Made.bind' (Made.forall hA0 hA) fun a st2 h2 ha => ?_
-  have hR : ∀ sl ∈ S, (sl.2.2.1 : Tm (L.sort w)).Valid st2.tab := fun sl hsl => ((hS sl hsl).2.2.1).le (h1.trans h2)
+  have hR : ∀ sl ∈ S, (sl.2.2.1 : Tm (L.sort w)).Valid st2 := fun sl hsl => ((hS sl hsl).2.2.1).le (h1.trans h2)
   have hP := fun key => pickT_made (M := M) (E := ETab (T := T) L k w) (P := Pk key)
     (fun (xs : SlotItems [L.sort k, L.sort w]) => xs.2.1) (fun y v => RelV L w y.2 v) (hdv.le (h1.trans h2))
     (hS.le (h1.trans h2)) (hq1.1.le h2) hR
@@ -1858,8 +1858,8 @@ theorem lookupT_made {X0 : TermTable} {k w : Ty} {eq : EqT (L.sort k)} (heq : Eq
     simp only [SlotItems.dens, List.cons.injEq] at hxs
     rw [hxs.2.1]; exact hzv
 
-theorem countEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk T M L X0 a eq) {x : Tm (L.sort a)} {st : Interning} (h0 : X0.Le st.tab)
-    (hx : x.Valid st.tab) {S : List (Slot [L.sort a])} (hS : SlotsValid st.tab S) :
+theorem countEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk T M L X0 a eq) {x : Tm (L.sort a)} {st : TermTable} (h0 : X0.Le st)
+    (hx : x.Valid st) {S : List (Slot [L.sort a])} (hS : SlotsValid st S) :
     Made st (countEqT eq x S st) fun X r => r.Valid X ∧ ∀ z sv ys, RelV L a z (X.den M x.id) → SlotsDen X M S sv →
       Holds2 (EBag L a) ys sv → X.den M r.id = .int (ys.filter (Ty.deq T a z)).length := by
   simp only [countEqT]
@@ -1873,7 +1873,7 @@ theorem countEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqO
   exact (h.2 z).2 M sv ys ((hqs X (hC0.1.trans hX)).2.2 z sv ys hz hSd hh)
 
 theorem fieldsEqT_made {X0 : TermTable} (d k : Nat) : (ts : List Ty) → {fs : EqFns L ts} → EqsOk T M L X0 ts fs → (j : Nat) →
-    {st : Interning} → X0.Le st.tab → {a b : Tm (.dt d)} → a.Valid st.tab → b.Valid st.tab →
+    {st : TermTable} → X0.Le st → {a b : Tm (.dt d)} → a.Valid st → b.Valid st →
     Made st (fieldsEqT L d k j ts fs a b st) fun X r => r.Valid X ∧ ∀ (x y : Ty.dens T ts) (pa pb va vb : List Val),
       X.den M a.id = .ctor d k (pa ++ va) → X.den M b.id = .ctor d k (pb ++ vb) → pa.length = j → pb.length = j →
       RelVs L ts x va → RelVs L ts y vb → X.den M r.id = .bool ((Ty.semsWith (Dsl.val T) T ts).2 x y)
@@ -1904,7 +1904,7 @@ theorem fieldsEqT_made {X0 : TermTable} (d k : Nat) : (ts : List Ty) → {fs : E
     rw [ho.2 M, e, hfe]; rfl
 
 theorem altsEqT_made {X0 : TermTable} (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {fss : EqFnss L vs} → EqssOk T M L X0 vs fss →
-    {st : Interning} → X0.Le st.tab → {a b : Tm (.dt d)} → a.Valid st.tab → b.Valid st.tab →
+    {st : TermTable} → X0.Le st → {a b : Tm (.dt d)} → a.Valid st → b.Valid st →
     Made st (altsEqT L d k vs fss a b st) fun X r => r.Valid X ∧
       (((∃ j vs, X.den M a.id = .ctor d j vs ∧ j < k) ∨ (∃ j vs, X.den M b.id = .ctor d j vs ∧ j < k)) →
         X.den M r.id = .bool false) ∧
@@ -1961,8 +1961,8 @@ theorem altsEqT_made {X0 : TermTable} (d : Nat) : (k : Nat) → (vs : List (Alt 
         have e := (hr X X6).2.1 (.inr ⟨k, vb, by simpa using eb, by omega⟩)
         simp [ea, eb, e, Val.toBool, Val.is, Ty.semAltsWith_cons, Carrier.sum, show j ≠ k by omega]
 
-theorem bagEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk T M L X0 a eq) {st : Interning} (h0 : X0.Le st.tab)
-    {A B' : List (Slot [L.sort a])} (hA : SlotsValid st.tab A) (hB : SlotsValid st.tab B') :
+theorem bagEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk T M L X0 a eq) {st : TermTable} (h0 : X0.Le st)
+    {A B' : List (Slot [L.sort a])} (hA : SlotsValid st A) (hB : SlotsValid st B') :
     Made st (bagEqT eq A B' st) fun X r => r.Valid X ∧ ∀ svA ysA svB ysB, SlotsDen X M A svA →
       Holds2 (EBag L a) ysA svA → SlotsDen X M B' svB → Holds2 (EBag L a) ysB svB →
       X.den M r.id = .bool (bagBeq (Ty.deq T a) ysA ysB) := by
@@ -1975,7 +1975,7 @@ theorem bagEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk 
       RelV L a z (X.den M sl.2.1.id) → SlotsDen X M A svA → Holds2 (EBag L a) ysA svA → SlotsDen X M B' svB →
       Holds2 (EBag L a) ysB svB → X.den M q.id = .bool (countBy (Ty.deq T a) z ysA == countBy (Ty.deq T a) z ysB))
     (TermTable.Le.refl _) A fun sl hsl st' h' => ?_) fun qs st4 h4 hqs => ?_
-  · have hx : (sl.2.1 : Tm (L.sort a)).Valid st'.tab := ((hA sl hsl).2.1).le (l3.trans h')
+  · have hx : (sl.2.1 : Tm (L.sort a)).Valid st' := ((hA sl hsl).2.1).le (l3.trans h')
     refine Made.bind' (countEqT_made heq (h0.trans (l3.trans h')) hx (hA.le (l3.trans h'))) fun c1 st5 h5 hc1 => ?_
     refine Made.bind' (countEqT_made heq (h0.trans (l3.trans (h'.trans h5))) (hx.le h5) (hB.le (l3.trans (h'.trans h5)))) fun c2 st6 h6 hc2 => ?_
     refine (B.eq_made ((hc1 _ h6).1) (hc2 _ (TermTable.Le.refl _)).1).mono fun X q hX hq =>
@@ -1985,7 +1985,7 @@ theorem bagEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk 
     show Val.bool (Val.beq _ _) = _
     simp only [Val.beq, countBy, natCast_beq]
   have hq4 := hqs _ (TermTable.Le.refl _)
-  have hqv : QsValid st4.tab qs := forall2_qsValid (fun _ _ h => h.1) hq4
+  have hqv : QsValid st4 qs := forall2_qsValid (fun _ _ h => h.1) hq4
   let Pz : List (a.den T) → List (a.den T) → a.den T → Bool := fun ysA ysB z =>
     countBy (Ty.deq T a) z ysA == countBy (Ty.deq T a) z ysB
   have hAl := fun (p : List (a.den T) × List (a.den T)) =>
@@ -2032,8 +2032,8 @@ abbrev entryIn {k v : Ty} (y : (Ty.table k v).den T) (e : k.den T × v.den T) : 
   | none => false
 
 theorem tableEqT_made {X0 : TermTable} {k v : Ty} {keq : EqT (L.sort k)} {eq : EqT (L.sort v)} (hkeq : EqOk T M L X0 k keq)
-    (hc : k.comparable T = true) (heq : EqOk T M L X0 v eq) {dv : Tm (L.sort v)} {st : Interning} (h0 : X0.Le st.tab) (hdv : dv.Valid st.tab)
-    {A B' : List (Slot [L.sort k, L.sort v])} (hA : SlotsValid st.tab A) (hB : SlotsValid st.tab B') :
+    (hc : k.comparable T = true) (heq : EqOk T M L X0 v eq) {dv : Tm (L.sort v)} {st : TermTable} (h0 : X0.Le st) (hdv : dv.Valid st)
+    {A B' : List (Slot [L.sort k, L.sort v])} (hA : SlotsValid st A) (hB : SlotsValid st B') :
     Made st (tableEqT keq eq dv A B' st) fun X r => r.Valid X ∧ ∀ (y : (Ty.table k v).den T) svA ysA svB ysB,
       SlotsDen X M A svA → Holds2 (ETab L k v) ysA svA → SlotsDen X M B' svB → ysB.Perm y.1 →
       Holds2 (ETab L k v) ysB svB → X.den M r.id = .bool (ysA.length == ysB.length && ysA.all (entryIn y)) := by
@@ -2046,8 +2046,8 @@ theorem tableEqT_made {X0 : TermTable} {k v : Ty} {keq : EqT (L.sort k)} {eq : E
       RelV L k e.1 (X.den M sl.2.1.id) → RelV L v e.2 (X.den M sl.2.2.1.id) → SlotsDen X M B' svB →
       ysB.Perm y.1 → Holds2 (ETab L k v) ysB svB → X.den M q.id = .bool (entryIn y e))
     (TermTable.Le.refl _) A fun sl hsl st' h' => ?_) fun qs st4 h4 hqs => ?_
-  · have hk : (sl.2.1 : Tm (L.sort k)).Valid st'.tab := ((hA sl hsl).2.1).le (l3.trans h')
-    have hv : (sl.2.2.1 : Tm (L.sort v)).Valid st'.tab := ((hA sl hsl).2.2.1).le (l3.trans h')
+  · have hk : (sl.2.1 : Tm (L.sort k)).Valid st' := ((hA sl hsl).2.1).le (l3.trans h')
+    have hv : (sl.2.2.1 : Tm (L.sort v)).Valid st' := ((hA sl hsl).2.2.1).le (l3.trans h')
     refine Made.bind' (lookupT_made hkeq hc (h0.trans (l3.trans h')) hk (hdv.le (l3.trans h')) (hB.le (l3.trans h'))) fun hv1 st5 h5 hlk => ?_
     obtain ⟨hit, w⟩ := hv1
     dsimp only
@@ -2063,7 +2063,7 @@ theorem tableEqT_made {X0 : TermTable} {k v : Ty} {keq : EqT (L.sort k)} {eq : E
     | some w' =>
       rw [(he2 X X6).2 e.2 w' hev (hh2 w' hl)]
       simp [Val.toBool, entryIn, hl]
-  have hqv : QsValid st4.tab qs := forall2_qsValid (fun _ _ h => h.1) (hqs _ (TermTable.Le.refl _))
+  have hqv : QsValid st4 qs := forall2_qsValid (fun _ _ h => h.1) (hqs _ (TermTable.Le.refl _))
   have hAl := fun (y : (Ty.table k v).den T) =>
     allSlotT_made (E := ETab (T := T) L k v) (P := entryIn y) (hA.le (l3.trans h4)) hqv
   have hAl0 := allSlotT_made (E := ETab (T := T) L k v) (P := fun _ => true) (hA.le (l3.trans h4)) hqv
@@ -2111,8 +2111,8 @@ theorem tableEq_ok {X0 : TermTable} {k v : Ty} {kf : EqT (L.sort k)} {f : EqT (L
   cases lookupBy (Ty.deq T k) a y.1 <;> rfl
 
 
-theorem nthT_made {a : Ty} {dv : Tm (L.sort a)} (k : Nat) : {st : Interning} → dv.Valid st.tab → {r : Tm .int} →
-    r.Valid st.tab → {S : List (Slot [L.sort a])} → SlotsValid st.tab S →
+theorem nthT_made {a : Ty} {dv : Tm (L.sort a)} (k : Nat) : {st : TermTable} → dv.Valid st → {r : Tm .int} →
+    r.Valid st → {S : List (Slot [L.sort a])} → SlotsValid st S →
     Made st (nthT dv k r S st) fun X res => res.Valid X ∧ ∀ sv (ys : List (a.den T)) (c : Nat), SlotsDen X M S sv →
       Holds2 (EBag L a) ys sv → X.den M r.id = .int c → (hc : c ≤ k) → (hk : k < c + ys.length) →
       RelV L a (ys[k - c]'(by omega)) (X.den M res.id)
@@ -2132,7 +2132,7 @@ theorem nthT_made {a : Ty} {dv : Tm (L.sort a)} (k : Nat) : {st : Interning} →
     refine Made.bind' (B.add_made (hr.le (l3.trans h4)) (ho _ (TermTable.Le.refl _)).1) fun r' st5 h5 hr' => ?_
     have l5 := l3.trans (h4.trans h5)
     refine Made.bind' (nthT_made k (hdv.le l5) (hr' _ (TermTable.Le.refl _)).1 (hS'.2.le l5)) fun rest st6 h6 hrest => ?_
-    have hx : x.Valid st6.tab := hS'.1.2.1.le (l5.trans h6)
+    have hx : x.Valid st6 := hS'.1.2.1.le (l5.trans h6)
     refine (B.ite_made ((hhere _ (h4.trans (h5.trans h6))).1) hx (hrest _ (TermTable.Le.refl _)).1).mono
       fun X res hX hres => ⟨hres.1, fun sv ys c hSd hh hrc hc hk => ?_⟩
     have X6 := (Made.le (B.ite_made ((hhere _ (h4.trans (h5.trans h6))).1) hx
@@ -2190,8 +2190,8 @@ theorem forall2_all {α β : Type} {R : α → β → Prop} {Q : β → Prop} {Q
 
 
 theorem listEqT_made {X0 : TermTable} {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk T M L X0 a eq) {dv : Tm (L.sort a)}
-    {st : Interning} (h0 : X0.Le st.tab) (hdv : dv.Valid st.tab) {A B' : List (Slot [L.sort a])}
-    (hA : SlotsValid st.tab A) (hB : SlotsValid st.tab B') :
+    {st : TermTable} (h0 : X0.Le st) (hdv : dv.Valid st) {A B' : List (Slot [L.sort a])}
+    (hA : SlotsValid st A) (hB : SlotsValid st B') :
     Made st (listEqT eq dv A B' st) fun X r => r.Valid X ∧ ∀ svA (x : List (a.den T)) svB (y : List (a.den T)),
       SlotsDen X M A svA → Holds2 (EBag L a) x svA → SlotsDen X M B' svB → Holds2 (EBag L a) y svB →
       X.den M r.id = .bool (listBeq (Ty.deq T a) x y) := by
@@ -2299,7 +2299,7 @@ theorem listEq_ok {X0 : TermTable} {a : Ty} {f : EqT (L.sort a)} (heq : EqOk T M
   exact hr.2 svA x svB y ((hSA X (h2.trans X2)).2.2 M svA eA hlA hwA) hhA ((hSB X X2).2.2 M svB eB hlB hwB) hhB
 
 
-theorem EqFns.build_made : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → EncM (EqT (L.sort t))} → {st : Interning} →
+theorem EqFns.build_made : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → EncM (EqT (L.sort t))} → {st : TermTable} →
     (∀ t (ht : t ∈ ts) st', MadeOk st' ((f t ht).run st') fun X g => t.comparable T = true ∧ EqOk T M L X t g) →
     MadeOk st ((EqFns.build ts f).run st) fun X fs => (∀ t ∈ ts, t.comparable T = true) ∧ EqsOk T M L X ts fs
   | [], _, _, _ => MadeOk.pure fun _ _ => ⟨fun _ h => (nomatch h), trivial⟩
@@ -2316,7 +2316,7 @@ theorem EqFns.build_made : {ts : List Ty} → {f : (t : Ty) → t ∈ ts → Enc
     · exact hcs t ht
 
 theorem EqFnss.build_made : {vs : List (Alt Ty)} → {f : (a : Alt Ty) → a ∈ vs → EncM (EqFns L a.tys)} →
-    {st : Interning} → (∀ a (ha : a ∈ vs) st', MadeOk st' ((f a ha).run st') fun X g =>
+    {st : TermTable} → (∀ a (ha : a ∈ vs) st', MadeOk st' ((f a ha).run st') fun X g =>
       (∀ t ∈ a.tys, t.comparable T = true) ∧ EqsOk T M L X a.tys g) →
     MadeOk st ((EqFnss.build vs f).run st) fun X fss =>
       (∀ a ∈ vs, ∀ t ∈ a.tys, t.comparable T = true) ∧ EqssOk T M L X vs fss
@@ -2334,7 +2334,7 @@ theorem EqFnss.build_made : {vs : List (Alt Ty)} → {f : (a : Alt Ty) → a ∈
     · exact hcs a ha
 
 
-theorem eqFn_made : (t : Ty) → (st : Interning) →
+theorem eqFn_made : (t : Ty) → (st : TermTable) →
     MadeOk st ((eqFn L T t).run st) fun X f => t.comparable T = true ∧ EqOk T M L X t f
   | .int, st | .str, st | .point _, st | .id, st | .span, st | .bool, st => by
     rw [eqFn]; exact MadeOk.pure fun _ _ => ⟨rfl, eqOk_eq (by simp)⟩
@@ -2416,8 +2416,8 @@ theorem eqFn_made : (t : Ty) → (st : Interning) →
 termination_by t => t.size T
 
 
-theorem eqCode_made {t : Ty} {sx sy : Code L t} {st : Interning} (hvx : Code.Valid st.tab t sx)
-    (hvy : Code.Valid st.tab t sy) :
+theorem eqCode_made {t : Ty} {sx sy : Code L t} {st : TermTable} (hvx : Code.Valid st t sx)
+    (hvy : Code.Valid st t sy) :
     MadeOk st ((eqCode L T t sx sy).run st) fun X r => r.Valid X ∧ ∀ x y, Rel M L X t x sx → Rel M L X t y sy →
       X.den M r.id = .bool (Ty.deq T t x y) := by
   simp only [eqCode]
@@ -2433,8 +2433,8 @@ theorem eqCode_made {t : Ty} {sx sy : Code L t} {st : Interning} (hvx : Code.Val
     ((hvy.sorted hty').le (h1.trans (h2.trans h3)))).mono fun X r _ h => ⟨h.1, fun x y hx hy => ?_⟩)
   exact h.2 x y ((rel_sorted? htx' x).1 hx).2 ((rel_sorted? hty' y).1 hy).2
 
-theorem lookupCode_made {k w : Ty} {t : Tm (L.sort (.table k w))} {kt : Tm (L.sort k)} {st : Interning}
-    (ht : t.Valid st.tab) (hkt : kt.Valid st.tab) :
+theorem lookupCode_made {k w : Ty} {t : Tm (L.sort (.table k w))} {kt : Tm (L.sort k)} {st : TermTable}
+    (ht : t.Valid st) (hkt : kt.Valid st) :
     MadeOk st ((lookupCode L T k w t kt).run st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧
       ∀ (x : (Ty.table k w).den T) key, Rel M L X (.table k w) x t → RelV L k key (X.den M kt.id) →
         X.den M r.1.id = .bool (lookupBy (Ty.deq T k) key x.1).isSome ∧
@@ -2459,8 +2459,8 @@ theorem lookupCode_made {k w : Ty} {t : Tm (L.sort (.table k w))} {kt : Tm (L.so
   exact h.2.2 x key sv ys ((hS X X4).2.2 M sv e hl hw) hperm hh hk
 
 
-theorem encodeBin_made {a b c : Ty} (op : BinOp T a b c) {sx : Code L a} {sy : Code L b} {st : Interning}
-    (hvx : Code.Valid st.tab a sx) (hvy : Code.Valid st.tab b sy) :
+theorem encodeBin_made {a b c : Ty} (op : BinOp T a b c) {sx : Code L a} {sy : Code L b} {st : TermTable}
+    (hvx : Code.Valid st a sx) (hvy : Code.Valid st b sy) :
     MadeOk st ((encodeBin L op sx sy).run st) fun X r => Code.Valid X c r ∧ ∀ x y, Rel M L X a x sx →
       Rel M L X b y sy → Rel M L X c (op.eval x y) r := by
   cases op with
@@ -2597,7 +2597,7 @@ theorem items_ebag {X : TermTable} {t : Ty} : {xs : List (t.den T)} → {ts : Li
   | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨_, rfl, h⟩, items_ebag hs⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem listOf_made {t : Ty} {items : List (Tm (L.sort t))} {st : Interning} (hi : ∀ x ∈ items, x.Valid st.tab) :
+theorem listOf_made {t : Ty} {items : List (Tm (L.sort t))} {st : TermTable} (hi : ∀ x ∈ items, x.Valid st) :
     MadeOk st ((listOf L T t items).run st) fun X rc => rc.1.Valid X ∧ rc.2.Valid X ∧ (∀ xs : List (t.den T),
       Forall2 (fun x tm => RelV L t x (X.den M tm.id)) xs items → X.Holds M rc.2 → Rel M L X (.list t) xs rc.1) ∧
       (X.Holds M rc.2 ↔ items.length ≤ L.count (.list t)) := by
@@ -2612,7 +2612,7 @@ theorem listOf_made {t : Ty} {items : List (Tm (L.sort t))} {st : Interning} (hi
     refine MadeOk.bind (MadeOk.ofB (B.lit_made true)) fun tr st3 h3 htr => ?_
     refine MadeOk.bind (MadeOk.ofB (B.lit_made false)) fun ff st4 h4 hff => ?_
     have l4 := h1.trans (h2.trans (h3.trans h4))
-    have hS : SlotsValid st4.tab ((items.map ((tr, ·, ())) : List (Slot [L.sort t])) ++
+    have hS : SlotsValid st4 ((items.map ((tr, ·, ())) : List (Slot [L.sort t])) ++
         List.replicate (n - items.length) (ff, dflt, ())) := by
       refine slotsValid_append.2 ⟨fun sl hsl => ?_, slotsValid_replicate ⟨(hff _ (TermTable.Le.refl _)).1,
         by simp only [SlotItems.Valid]; exact ⟨(hd _ (h3.trans h4)), trivial⟩⟩ _⟩

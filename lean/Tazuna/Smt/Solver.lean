@@ -147,7 +147,7 @@ has no verdict, it decides nothing (none), and the exact script is the caller's 
 variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script asked is
 cached by its own text. -/
 def Solver.overApprox (s : Solver) (dts : List Datatype) (vars : List SmtSort)
-    (lits : List String) (abs : Keyed) (fixed : List (Term .bool) → Keyed) : IO (Option (Answer × Keyed)) := do
+    (lits : List String) (abs : Keyed) (fixed : Fixing → Keyed) : IO (Option (Answer × Keyed)) := do
   match ← s.runKeyed abs with
   | .unsat => return some (.unsat, abs)
   | .failed out => return some (.failed out, abs)
@@ -185,10 +185,6 @@ structure Prefixed where
   {n : Nat}
   pre : Thunk (SharedPrefix n)
   place : Fin n
-
-/-- The script as a question of its own: its prefix holds no assertion. -/
-def TreeScript.prefixed (s : TreeScript) (header : List String) : Prefixed :=
-  ⟨Thunk.mk fun _ => s.sharedPrefix header, ⟨0, by simp⟩⟩
 
 def Solver.runCached (s : Solver) (q : Prefixed) : IO (Answer × Keyed) :=
   let r := q.pre.get.sentFor q.place

@@ -274,15 +274,23 @@ elab "#tazuna_writes_checked " root:ident : command => do
   unless (writesChecked.getState (← getEnv)).contains root.getId do
     throwError "no module this one imports passes #check_tazuna_writes {root.getId}"
 
+/-- The toolchain's tests of pointer identity, whose answer depends on how values happen to be laid out in memory: a
+speed that rests on them rests on no proof. -/
+def pointerTest : Name → Bool
+  | n => n.components.contains `ShareCommon ||
+    [`withPtrEq, `withPtrEqDecEq, `withPtrAddr, `ptrEq, `ptrEqList, `ptrAddrUnsafe].contains n
+
 /-- No declaration of a module the executable `root` links (the root and what it imports) runs code no proof sees:
-none is `unsafe`, `implemented_by` or `extern`, none is opaque (a `partial def` is, and so is a value an initializer
-sets), and none is an initializer, which runs at startup outside any proof, but one that only registers a linter or an
-option. -/
+none is `unsafe`, `implemented_by` or `extern`, none is a `csimp` lemma (compiled code would run another definition
+than the one proofs read), none uses a test of pointer identity, none is opaque (a `partial def` is, and so is a value
+an initializer sets), and none is an initializer, which runs at startup outside any proof, but one that only registers
+a linter or an option. -/
 elab "#check_tazuna_links " root:ident : command => do
   let env ← getEnv
   unless env.header.moduleNames.contains root.getId do throwError "this module does not import {root.getId}"
   let linked := importClosure env root.getId
   let toolchain ← toolchainModules env
+  let csimps := (Compiler.CSimp.ext.getState env).map.fold (init := ({} : NameSet)) fun acc _ e => acc.insert e.thmName
   let mut bad : Array MessageData := #[]
   for (n, ci) in env.constants.toList do
     let some module := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue
@@ -290,6 +298,9 @@ elab "#check_tazuna_links " root:ident : command => do
     if ci.isUnsafe then bad := bad.push m!"{n} is unsafe"
     if let some i := Compiler.getImplementedBy? env n then bad := bad.push m!"{n} is implemented by {i}"
     if isExtern env n then bad := bad.push m!"{n} is extern"
+    if csimps.contains n then bad := bad.push m!"{n} is a csimp lemma"
+    for c in ci.getUsedConstantsAsSet.toList do
+      if pointerTest c then bad := bad.push m!"{n} uses {c}, a test of pointer identity"
     if registers env n then continue
     if ci matches .opaqueInfo _ then bad := bad.push m!"{n} is opaque, as a partial def or an initialized value is"
     if isIOUnitInitFn env n || hasInitAttr env n then bad := bad.push m!"{n} is an initializer"

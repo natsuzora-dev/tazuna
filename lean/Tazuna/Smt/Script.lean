@@ -103,7 +103,7 @@ def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat)
   (List.range' k (nm.back.size - k)).filterMap fun l => nm.back[l]?.bind fun g =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
-/-- A script whose assertions are trees, as the encoder still builds them; `TreeScript.script` interns them. -/
+/-- What a script means: its declarations and the trees it asserts. A `Script` holds them (`Script.HasTrees`). -/
 structure TreeScript where
   datatypes : List Datatype := []
   vars : List SmtSort := []
@@ -124,14 +124,14 @@ structure Script where
 /-- What the script asserts: the trees at its assertions. -/
 noncomputable def Script.meaning (s : Script) : List (Term .bool) := s.asserts.map s.tab.tree
 
-/-- The script of a tree script: its assertions interned in a table of their own. -/
-def TreeScript.script (s : TreeScript) : Script :=
-  let r := TermTable.empty.internAll s.asserts
-  { datatypes := s.datatypes, vars := s.vars, abstract := s.abstract, shows := s.shows, tab := r.1.1, asserts := r.1.2 }
-
-/-- The tree script with equal subterms merged, so its goals point into its context. Part of the bridge until the
-encoder builds into the table (G1.10): the interning memo finds a subterm by its pointer. -/
-def TreeScript.shared (s : TreeScript) : TreeScript := { s with asserts := ShareCommon.shareCommon' s.asserts }
+/-- The script `S` holds the tree script `t`: the same declarations, and at its assertions the trees of `t`'s. -/
+structure Script.HasTrees (S : Script) (t : TreeScript) : Prop where
+  datatypes : S.datatypes = t.datatypes
+  vars : S.vars = t.vars
+  abstract : S.abstract = t.abstract
+  shows : S.shows = t.shows
+  lt : ∀ x ∈ S.asserts, x.id < S.tab.size
+  asserts : S.asserts.map (S.tab.unfold ·.id) = t.asserts.map (⟨.bool, ·⟩)
 
 def defineLines (dts : List Datatype) : DatatypeNames → Nat → List (SmtSort × STerm) → List String × DatatypeNames
   | nm, _, [] => ([], nm)

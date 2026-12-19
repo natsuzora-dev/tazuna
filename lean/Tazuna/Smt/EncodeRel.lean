@@ -26,7 +26,7 @@ def AltsRelMem (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWit
 end
 
 /-- What an encoder step builds, claimed when it succeeds. -/
-abbrev MadeOk {α : Type} (st : Interning) (r : Except EncodeGaps α × Interning) (P : TermTable → α → Prop) : Prop :=
+abbrev MadeOk {α : Type} (st : TermTable) (r : Except EncodeGaps α × TermTable) (P : TermTable → α → Prop) : Prop :=
   Made st r fun T e => ∀ a, e = .ok a → P T a
 
 section
@@ -43,7 +43,7 @@ mutual
 /-- A code built in `X`: the terms it holds are in `X`. A closure, run from any state whose table extends `X` on codes
 built there, succeeds or fails, and what it builds is built in every table after it. -/
 def Code.Valid (X : TermTable) : (t : Ty) → Code L t → Prop
-  | .fn ps r, sf => ∀ (st : Interning) ss, X.Le st.tab → Codes.Valid st.tab ps ss →
+  | .fn ps r, sf => ∀ (st : TermTable) ss, X.Le st → Codes.Valid st ps ss →
       MadeOk st ((sf ss).run st) fun T' sc => sc.2.Valid T' ∧ Code.Valid T' r sc.1
   | .dsl k _, c => k.coding.Valid X c
   | t, c => ∀ x, Code.sorted? t c = some x → x.Valid X
@@ -225,9 +225,9 @@ mutual
 table extending `X` (`Rel.le`). At `.fn`, the closure runs from any state whose table extends `X` on codes built there,
 builds codes and a condition, and on codes related there what it builds is related in every table after it. -/
 def Rel (X : TermTable) : (t : Ty) → t.den T → Code L t → Prop
-  | .fn ps r, f, sf => ∀ (st : Interning) ss, X.Le st.tab → Codes.Valid st.tab ps ss →
+  | .fn ps r, f, sf => ∀ (st : TermTable) ss, X.Le st → Codes.Valid st ps ss →
       MadeOk st ((sf ss).run st) fun T' sc => sc.2.Valid T' ∧ Code.Valid T' r sc.1 ∧
-        ∀ xs, Rels st.tab ps xs ss → T'.Holds M sc.2 → Rel T' r (f xs) sc.1
+        ∀ xs, Rels st ps xs ss → T'.Holds M sc.2 → Rel T' r (f xs) sc.1
   | .list t, x, s => Tm.Valid X s ∧ RelV L (.list t) x (X.den M s.id)
   | .int, x, s => Tm.Valid X s ∧ RelV (T := T) L .int x (X.den M s.id)
   | .span, x, s => Tm.Valid X s ∧ RelV (T := T) L .span x (X.den M s.id)
@@ -601,14 +601,14 @@ section
 variable {M : SolverModel} {L : Layout} {X : TermTable}
 open TermTable
 
-theorem EncM.run_bind {α β : Type} (y : EncM α) (f : α → EncM β) (st : Interning) :
+theorem EncM.run_bind {α β : Type} (y : EncM α) (f : α → EncM β) (st : TermTable) :
     (y >>= f).run st = match y.run st with
       | (.ok a, st') => (f a).run st'
       | (.error e, st') => (.error e, st') := by
   simp only [bind, ExceptT.bind, ExceptT.run, ExceptT.mk, ExceptT.bindCont, StateT.bind]
   rcases y st with ⟨_ | _, _⟩ <;> rfl
 
-theorem placedB_run {α : Type} (pl : SpecPlace) (x : EncM α) (st : Interning) :
+theorem placedB_run {α : Type} (pl : SpecPlace) (x : EncM α) (st : TermTable) :
     (placedB pl x).run st = (((x.run st).1).mapError (EncodeGaps.at pl), (x.run st).2) := rfl
 
 /-- Some model: a claim that holds in every model gives its facts that read no model from this one. -/
@@ -617,12 +617,12 @@ def SolverModel.arbitrary : SolverModel :=
     fun _ _ => .bool false, fun _ => .bool false⟩
 
 /-- A claim for every model from one claim per model: what a run builds reads no model. -/
-theorem Made.forall_models {α : Type} {st : Interning} {r : α × Interning} {P : SolverModel → TermTable → α → Prop}
+theorem Made.forall_models {α : Type} {st : TermTable} {r : α × TermTable} {P : SolverModel → TermTable → α → Prop}
     (h : ∀ M, Made st r (P M)) : Made st r fun T a => ∀ M, P M T a :=
   ⟨(h SolverModel.arbitrary).1, fun T hT M => (h M).2 T hT⟩
 
-theorem Made.mapM {α β : Type} {f : α → B β} {R : α → TermTable → β → Prop} : {st : Interning} → (xs : List α) →
-    (∀ x ∈ xs, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (f x st') (R x)) →
+theorem Made.mapM {α β : Type} {f : α → B β} {R : α → TermTable → β → Prop} : {st : TermTable} → (xs : List α) →
+    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → Made st' (f x st') (R x)) →
     Made st (xs.mapM f st) fun X ys => Forall2 (fun x y => R x X y) xs ys
   | st, [], _ => by rw [List.mapM_nil]; exact Made.pure' fun _ _ => trivial
   | st, x :: xs, h => by
@@ -632,8 +632,8 @@ theorem Made.mapM {α β : Type} {f : α → B β} {R : α → TermTable → β 
       fun ys st2 h2 hys => Made.pure' fun X hX => ⟨hy X (h2.trans hX), hys X hX⟩
 
 theorem Made.flatMapM_loop {α β : Type} {f : α → B (List β)} {R : α → TermTable → List β → Prop} :
-    {st : Interning} → (xs : List α) → (acc : List (List β)) →
-    (∀ x ∈ xs, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (f x st') (R x)) →
+    {st : TermTable} → (xs : List α) → (acc : List (List β)) →
+    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → Made st' (f x st') (R x)) →
     Made st (List.flatMapM.loop f xs acc st) fun X ys => ∃ yss, Forall2 (fun x y => R x X y) xs yss ∧
       ys = (acc.reverse ++ yss).flatten
   | st, [], acc, _ => by
@@ -645,16 +645,16 @@ theorem Made.flatMapM_loop {α β : Type} {f : α → B (List β)} {R : α → T
     have hr := Made.flatMapM_loop xs (y :: acc) fun z hz st' h' => h z (List.mem_cons_of_mem _ hz) st' (h1.trans h')
     exact hr.mono fun X ys hX ⟨yss, hf, he⟩ => ⟨y :: yss, ⟨hy X ((Made.le hr).trans hX), hf⟩, by simp [he]⟩
 
-theorem Made.flatMapM {α β : Type} {f : α → B (List β)} {R : α → TermTable → List β → Prop} {st : Interning}
-    (xs : List α) (h : ∀ x ∈ xs, ∀ st' : Interning, st.tab.Le st'.tab → Made st' (f x st') (R x)) :
+theorem Made.flatMapM {α β : Type} {f : α → B (List β)} {R : α → TermTable → List β → Prop} {st : TermTable}
+    (xs : List α) (h : ∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → Made st' (f x st') (R x)) :
     Made st (xs.flatMapM f st) fun X ys => ∃ yss, Forall2 (fun x y => R x X y) xs yss ∧ ys = yss.flatten :=
   (Made.flatMapM_loop xs [] h).mono fun _ _ _ ⟨yss, hf, he⟩ => ⟨yss, hf, by simpa using he⟩
 
 namespace MadeOk
-variable {α β : Type} {st : Interning} {P Q : TermTable → α → Prop}
+variable {α β : Type} {st : TermTable} {P Q : TermTable → α → Prop}
 
 theorem bind {R : TermTable → β → Prop} {y : EncM α} {f : α → EncM β} (hy : MadeOk st (y.run st) P)
-    (hf : ∀ a st', st.tab.Le st'.tab → (∀ T, st'.tab.Le T → P T a) → MadeOk st' ((f a).run st') R) :
+    (hf : ∀ a st', st.Le st' → (∀ T, st'.Le T → P T a) → MadeOk st' ((f a).run st') R) :
     MadeOk st ((y >>= f).run st) R := by
   rw [EncM.run_bind]
   revert hy
@@ -670,22 +670,22 @@ theorem bind {R : TermTable → β → Prop} {y : EncM α} {f : α → EncM β} 
 theorem ofB {x : B α} (hx : Made st (x st) P) : MadeOk st ((monadLift x : EncM α).run st) P :=
   ⟨hx.1, fun T hT a h => by cases h; exact hx.2 T hT⟩
 
-theorem pure {a : α} (h : ∀ T, st.tab.Le T → P T a) : MadeOk st ((Pure.pure a : EncM α).run st) P :=
+theorem pure {a : α} (h : ∀ T, st.Le T → P T a) : MadeOk st ((Pure.pure a : EncM α).run st) P :=
   ⟨TermTable.Le.refl _, fun T hT b hb => by cases hb; exact h T hT⟩
 
 theorem throw {e : EncodeGaps} : MadeOk st ((throw e : EncM α).run st) P :=
   ⟨TermTable.Le.refl _, fun _ _ _ h => nomatch h⟩
 
-theorem ofExcept {e : Except EncodeGaps α} (h : ∀ a, e = .ok a → ∀ T, st.tab.Le T → P T a) :
+theorem ofExcept {e : Except EncodeGaps α} (h : ∀ a, e = .ok a → ∀ T, st.Le T → P T a) :
     MadeOk st ((monadLift e : EncM α).run st) P :=
   ⟨TermTable.Le.refl _, fun T hT a ha => h a ha T hT⟩
 
-theorem mono {r : Except EncodeGaps α × Interning} (h : MadeOk st r P) (hq : ∀ T a, r.2.tab.Le T → P T a → Q T a) :
+theorem mono {r : Except EncodeGaps α × TermTable} (h : MadeOk st r P) (hq : ∀ T a, r.2.Le T → P T a → Q T a) :
     MadeOk st r Q :=
   ⟨h.1, fun T hT a ha => hq T a hT (h.2 T hT a ha)⟩
 
-theorem mapM {β' : Type} {f : α → EncM β'} {R : α → TermTable → β' → Prop} : {st : Interning} → (xs : List α) →
-    (∀ x ∈ xs, ∀ st' : Interning, st.tab.Le st'.tab → MadeOk st' ((f x).run st') (R x)) →
+theorem mapM {β' : Type} {f : α → EncM β'} {R : α → TermTable → β' → Prop} : {st : TermTable} → (xs : List α) →
+    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → MadeOk st' ((f x).run st') (R x)) →
     MadeOk st ((xs.mapM f).run st) fun X ys => Forall2 (fun x y => R x X y) xs ys
   | st, [], _ => by
     rw [List.mapM_nil]
@@ -696,12 +696,12 @@ theorem mapM {β' : Type} {f : α → EncM β'} {R : α → TermTable → β' �
     refine MadeOk.bind (mapM xs fun z hz st' h' => h z (List.mem_cons_of_mem _ hz) st' (h1.trans h')) fun ys st2 h2 hys =>
       MadeOk.pure fun X hX => ⟨hy X (h2.trans hX), hys X hX⟩
 
-theorem bothB_run {β' : Type} (x : EncM α) (y : EncM β') (st : Interning) :
+theorem bothB_run {β' : Type} (x : EncM α) (y : EncM β') (st : TermTable) :
     (Smt.bothB x y).run st = (bothE (x.run st).1 (y.run (x.run st).2).1, (y.run (x.run st).2).2) := rfl
 
 /-- Both run, the second from where the first ends whatever the first gives. -/
 theorem bothB {β' : Type} {Q : TermTable → β' → Prop} {x : EncM α} {y : EncM β'} (hx : MadeOk st (x.run st) P)
-    (hy : ∀ st', st.tab.Le st'.tab → MadeOk st' (y.run st') Q) :
+    (hy : ∀ st', st.Le st' → MadeOk st' (y.run st') Q) :
     MadeOk st ((Smt.bothB x y).run st) fun X ab => P X ab.1 ∧ Q X ab.2 := by
   rw [bothB_run]
   have h2 := hy _ hx.1
@@ -734,17 +734,17 @@ theorem map {γ : Type} {f : α → γ} {x : EncM α} {P : TermTable → γ → 
   | ok a => intro hc h2; simp only [Except.map, Except.ok.injEq] at hc; subst hc; exact h2 a rfl
   | error _ => intro hc; simp [Except.map] at hc
 
-theorem and {r : Except EncodeGaps α × Interning} (h1 : MadeOk st r P) (h2 : MadeOk st r Q) :
+theorem and {r : Except EncodeGaps α × TermTable} (h1 : MadeOk st r P) (h2 : MadeOk st r Q) :
     MadeOk st r fun X a => P X a ∧ Q X a :=
   ⟨h1.1, fun T hT a ha => ⟨h1.2 T hT a ha, h2.2 T hT a ha⟩⟩
 
-theorem forall_models {P : SolverModel → TermTable → α → Prop} {r : Except EncodeGaps α × Interning}
+theorem forall_models {P : SolverModel → TermTable → α → Prop} {r : Except EncodeGaps α × TermTable}
     (h : ∀ M, MadeOk st r (P M)) : MadeOk st r fun X a => ∀ M, P M X a :=
   (Made.forall_models h).mono fun _ _ _ h a ha M => h M a ha
 
 /-- A run's claim for any inputs joined with its claims under each condition: one run, the meaning only where the
 condition (say, a related closure) holds. -/
-theorem forall_imp {ι : Sort _} {C : ι → Prop} {P : ι → TermTable → α → Prop} {r : Except EncodeGaps α × Interning}
+theorem forall_imp {ι : Sort _} {C : ι → Prop} {P : ι → TermTable → α → Prop} {r : Except EncodeGaps α × TermTable}
     (hq : MadeOk st r Q) (hp : ∀ i, C i → MadeOk st r (P i)) :
     MadeOk st r fun X a => Q X a ∧ ∀ i, C i → P i X a :=
   ⟨hq.1, fun T hT a ha => ⟨hq.2 T hT a ha, fun i hi => (hp i hi).2 T hT a ha⟩⟩
@@ -752,11 +752,11 @@ theorem forall_imp {ι : Sort _} {C : ι → Prop} {P : ι → TermTable → α 
 end MadeOk
 
 /-- A claim on what a run that gathers every gap gives, where it gives a value. -/
-def MadeAll {ε α : Type} (st : Interning) (r : Except (List ε) α × Interning) (P : TermTable → α → Prop) : Prop :=
+def MadeAll {ε α : Type} (st : TermTable) (r : Except (List ε) α × TermTable) (P : TermTable → α → Prop) : Prop :=
   Made st r fun X e => ∀ a, e = .ok a → P X a
 
 namespace MadeAll
-variable {α β : Type} {st : Interning} {P : TermTable → α → Prop}
+variable {α β : Type} {st : TermTable} {P : TermTable → α → Prop}
 
 theorem singleB {x : EncM α} (h : MadeOk st (x.run st) P) : MadeAll st (Smt.singleB x st) P := by
   show Made st ((x.run >>= fun r => Pure.pure (single r)) st) _
@@ -766,7 +766,7 @@ theorem singleB {x : EncM α} (h : MadeOk st (x.run st) P) : MadeAll st (Smt.sin
   | error _ => simp [single, Except.mapError] at ha
 
 theorem bothAll {ε : Type} {Q : TermTable → β → Prop} {x : B (Except (List ε) α)} {y : B (Except (List ε) β)}
-    (hx : MadeAll st (x st) P) (hy : ∀ st', st.tab.Le st'.tab → MadeAll st' (y st') Q) :
+    (hx : MadeAll st (x st) P) (hy : ∀ st', st.Le st' → MadeAll st' (y st') Q) :
     MadeAll st (Smt.bothAll x y st) fun X ab => P X ab.1 ∧ Q X ab.2 := by
   show Made st ((x >>= fun a => y >>= fun b => Pure.pure (both a b)) st) _
   refine Made.bind' hx fun a st1 h1 ha => Made.bind' (hy st1 h1) fun b st2 h2 hb => Made.pure' fun X hX ab hab => ?_
@@ -774,7 +774,7 @@ theorem bothAll {ε : Type} {Q : TermTable → β → Prop} {x : B (Except (List
   cases hab
   exact ⟨ha X (h2.trans hX) _ rfl, hb X hX _ rfl⟩
 
-theorem pure {ε : Type} {e : Except (List ε) α} (h : ∀ a, e = .ok a → ∀ T, st.tab.Le T → P T a) :
+theorem pure {ε : Type} {e : Except (List ε) α} (h : ∀ a, e = .ok a → ∀ T, st.Le T → P T a) :
     MadeAll st ((Pure.pure e : B _) st) P :=
   Made.pure' fun T hT a ha => h a ha T hT
 
@@ -785,11 +785,11 @@ theorem map {ε γ : Type} {f : α → γ} {x : B (Except (List ε) α)} {R : Te
   | ok a => simp only [Functor.map, Except.map, Except.ok.injEq] at hc; subst hc; exact hr X hX a rfl
   | error _ => simp [Functor.map, Except.map] at hc
 
-theorem mono {ε : Type} {Q : TermTable → α → Prop} {r : Except (List ε) α × Interning} (h : MadeAll st r P)
-    (hq : ∀ T a, r.2.tab.Le T → P T a → Q T a) : MadeAll st r Q :=
+theorem mono {ε : Type} {Q : TermTable → α → Prop} {r : Except (List ε) α × TermTable} (h : MadeAll st r P)
+    (hq : ∀ T a, r.2.Le T → P T a → Q T a) : MadeAll st r Q :=
   Made.mono h fun T _ hT he a ha => hq T a hT (he a ha)
 
-theorem run_bind {ε : Type} (y : ExceptT (List ε) B α) (f : α → ExceptT (List ε) B β) (st : Interning) :
+theorem run_bind {ε : Type} (y : ExceptT (List ε) B α) (f : α → ExceptT (List ε) B β) (st : TermTable) :
     (y >>= f).run st = match y.run st with
       | (.ok a, st') => (f a).run st'
       | (.error e, st') => (.error e, st') := by
@@ -799,7 +799,7 @@ theorem run_bind {ε : Type} (y : ExceptT (List ε) B α) (f : α → ExceptT (L
 /-- `bind` in `ExceptT (List ε) B`, the monad that collects every gap. -/
 theorem bindE {ε : Type} {R : TermTable → β → Prop} {y : ExceptT (List ε) B α} {f : α → ExceptT (List ε) B β}
     (hy : MadeAll st (y.run st) P)
-    (hf : ∀ a st', st.tab.Le st'.tab → (∀ T, st'.tab.Le T → P T a) → MadeAll st' ((f a).run st') R) :
+    (hf : ∀ a st', st.Le st' → (∀ T, st'.Le T → P T a) → MadeAll st' ((f a).run st') R) :
     MadeAll st ((y >>= f).run st) R := by
   rw [run_bind]
   revert hy
@@ -812,11 +812,11 @@ theorem bindE {ε : Type} {R : TermTable → β → Prop} {y : ExceptT (List ε)
     have h := hf a st1 hy.1 fun T hT => hy.2 T hT a rfl
     exact ⟨hy.1.trans h.1, h.2⟩
 
-theorem ofExcept {ε : Type} {e : Except (List ε) α} (h : ∀ a, e = .ok a → ∀ T, st.tab.Le T → P T a) :
+theorem ofExcept {ε : Type} {e : Except (List ε) α} (h : ∀ a, e = .ok a → ∀ T, st.Le T → P T a) :
     MadeAll st ((monadLift e : ExceptT (List ε) B α).run st) P :=
   ⟨TermTable.Le.refl _, fun T hT a ha => h a ha T hT⟩
 
-theorem pureE {ε : Type} {a : α} (h : ∀ T, st.tab.Le T → P T a) :
+theorem pureE {ε : Type} {a : α} (h : ∀ T, st.Le T → P T a) :
     MadeAll st ((Pure.pure a : ExceptT (List ε) B α).run st) P :=
   ⟨TermTable.Le.refl _, fun T hT b hb => by cases hb; exact h T hT⟩
 
@@ -827,8 +827,8 @@ end MadeAll
 
 /-- Each item built, every one meaning what `P` says of it. -/
 theorem PerItem.ofMemAllB_made {ε α : Type} {β : α → Type} {P : TermTable → (x : α) → β x → Prop} :
-    {xs : List α} → (f : (x : α) → x ∈ xs → B (Except (List ε) (β x))) → {st : Interning} →
-    (∀ x h (st' : Interning), st.tab.Le st'.tab → MadeAll st' (f x h st') fun X b => P X x b) →
+    {xs : List α} → (f : (x : α) → x ∈ xs → B (Except (List ε) (β x))) → {st : TermTable} →
+    (∀ x h (st' : TermTable), st.Le st' → MadeAll st' (f x h st') fun X b => P X x b) →
     MadeAll st (PerItem.ofMemAllB f st) fun X p => ∀ q ∈ p.toSigma, P X q.1 q.2
   | [], _, _, _ => MadeAll.pure fun a ha _ _ q hq => by cases ha; simp [PerItem.toSigma] at hq
   | x :: xs, f, st, h => by
@@ -1098,7 +1098,7 @@ theorem rels_append : {a b : List Ty} → (x : Ty.dens T a) → (y : Ty.dens T b
   | [], _, (), _, (), _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, h1, h2 => ⟨h1.1, rels_append _ _ _ _ h1.2 h2⟩
 
-theorem tt_made {st : Interning} : Made st (tt st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool true :=
+theorem tt_made {st : TermTable} : Made st (tt st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool true :=
   B.lit_made true
 
 end
@@ -1109,8 +1109,8 @@ variable (M : SolverModel) (L : Layout)
 mutual
 /-- At `.fn`, as `Rel`: the closure runs from any state whose table extends `X` on codes built there. -/
 def FRel (X : TermTable) : (t : Ty) → t.den T → Fitting T t → Code L t → Prop
-  | .fn ps r, f, φ, sf => ∀ (st : Interning) ss, X.Le st.tab → Codes.Valid st.tab ps ss →
-      MadeOk st ((sf ss).run st) fun T' sc => ∀ xs φs, Rels M L st.tab ps xs ss → FRels st.tab ps xs φs ss →
+  | .fn ps r, f, φ, sf => ∀ (st : TermTable) ss, X.Le st → Codes.Valid st ps ss →
+      MadeOk st ((sf ss).run st) fun T' sc => ∀ xs φs, Rels M L st ps xs ss → FRels st ps xs φs ss →
         (T'.Holds M sc.2 ↔ (φ xs φs).1) ∧ (T'.Holds M sc.2 → FRel T' r (f xs) (φ xs φs).2 sc.1)
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
   | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => True
@@ -1201,10 +1201,10 @@ theorem frels_append : {a b : List Ty} → (x : Ty.dens T a) → (y : Ty.dens T 
 /-- A closure's relation and exactness from one claim about each run. -/
 theorem rel_frel_fn {X : TermTable} {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)}
     {sf : Code L (.fn ps r)}
-    (h : ∀ (st : Interning) ss, X.Le st.tab → Codes.Valid st.tab ps ss → MadeOk st ((sf ss).run st) fun T' sc =>
+    (h : ∀ (st : TermTable) ss, X.Le st → Codes.Valid st ps ss → MadeOk st ((sf ss).run st) fun T' sc =>
       (sc.2.Valid T' ∧ Code.Valid T' r sc.1 ∧
-        ∀ xs, Rels M L st.tab ps xs ss → T'.Holds M sc.2 → Rel M L T' r (f xs) sc.1) ∧
-      ∀ xs φs, Rels M L st.tab ps xs ss → FRels M L st.tab ps xs φs ss →
+        ∀ xs, Rels M L st ps xs ss → T'.Holds M sc.2 → Rel M L T' r (f xs) sc.1) ∧
+      ∀ xs φs, Rels M L st ps xs ss → FRels M L st ps xs φs ss →
         (T'.Holds M sc.2 ↔ (φ xs φs).1) ∧ (T'.Holds M sc.2 → FRel M L T' r (f xs) (φ xs φs).2 sc.1)) :
     Rel M L X (.fn ps r) f sf ∧ FRel M L X (.fn ps r) f φ sf :=
   ⟨by rw [Rel]; exact fun st ss hX hs => (h st ss hX hs).mono fun _ _ _ h => h.1,
@@ -1218,8 +1218,8 @@ theorem tt_fits {X : TermTable} {r : Ty} (hr : r.isFn = false) {c : Tm .bool} (h
     {φ : Fitting T r} {s : Code L r} : (X.Holds M c ↔ True) ∧ (X.Holds M c → FRel M L X r x φ s) :=
   ⟨⟨fun _ => trivial, fun _ => hc M⟩, fun _ => frel_of_notFn hr x φ s⟩
 
-theorem ite?_made {st : Interning} {t : Ty} {c : Tm .bool} {a b : Code L t} (hc : c.Valid st.tab)
-    (ha : ∀ x, Code.sorted? t a = some x → x.Valid st.tab) (hb : ∀ x, Code.sorted? t b = some x → x.Valid st.tab) :
+theorem ite?_made {st : TermTable} {t : Ty} {c : Tm .bool} {a b : Code L t} (hc : c.Valid st)
+    (ha : ∀ x, Code.sorted? t a = some x → x.Valid st) (hb : ∀ x, Code.sorted? t b = some x → x.Valid st) :
     Made st (Code.ite? t c a b st) fun X r => ∀ s, r = some s → t.isFn = false ∧ Code.Valid X t s ∧ (∀ M (v : t.den T),
       Rel M L X t v (if (X.den M c.id).toBool then a else b) → Rel M L X t v s) := by
   unfold Code.ite?

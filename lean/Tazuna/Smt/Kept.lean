@@ -64,7 +64,7 @@ theorem Codes.sorted_sorts : (ps : List Ty) → (h : ps.all Ty.termCoded = true)
 
 /-- The condition a call fits the bounds under: a constant stays a constant. -/
 def callFits (c : Tm .bool) (args : List (Σ s, Tm s)) : B (Tm .bool) := fun st =>
-  match B.litAt? st.tab c.id with
+  match B.litAt? st c.id with
   | some _ => (c, st)
   | none => B.call c args st
 
@@ -207,7 +207,7 @@ theorem Code.Valid.ofSorted {X : TermTable} {t : Ty} {x : Tm (L.sort t)} (ht : t
 
 /-- An environment's codes: built in the table, each the term of its value. -/
 theorem envCodes_made : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) → (hf : Ty.holdsFns T Γ = false) →
-    (ρ : Ty.dens T Γ) → (st : Interning) →
+    (ρ : Ty.dens T Γ) → (st : TermTable) →
     MadeOk st ((envCodes L Γ hd hf ρ).run st) fun X σ => Codes.Valid X Γ σ ∧ ∀ M, Rels M L X Γ ρ σ
   | [], _, _, (), _ => MadeOk.pure fun _ _ => ⟨trivial, fun _ => trivial⟩
   | t :: Γ, hd, hf, (x, xs), st => by
@@ -224,7 +224,7 @@ theorem envCodes_made : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true
 
 /-- The parameters' codes from `i` on: built in the table, and in a model whose parameters from `i` on are `vals`,
 related to what `vals` relate to. -/
-theorem paramCodes_made : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (i : Nat) → {st : Interning} →
+theorem paramCodes_made : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (i : Nat) → {st : TermTable} →
     Made st (paramCodes (L := L) ps h i st) fun X ss => Codes.Valid X ps ss ∧
       ∀ M (xs : Ty.dens T ps) vals, (∀ j v, vals[j]? = some v → M.params (i + j) = v) → RelVs L ps xs vals →
         Rels M L X ps xs ss
@@ -242,8 +242,8 @@ theorem paramCodes_made : (ps : List Ty) → (h : ps.all Ty.termCoded = true) �
     · rw [show i + 1 + j = i + (j + 1) by omega]; exact hp (j + 1) v hj
 
 /-- `callFits` is the call: a constant reads no parameter. -/
-theorem callFits_made {st : Interning} {c : Tm .bool} {args : List (Σ s, Tm s)} (hc : c.Valid st.tab)
-    (ha : st.tab.AllValid args) :
+theorem callFits_made {st : TermTable} {c : Tm .bool} {args : List (Σ s, Tm s)} (hc : c.Valid st)
+    (ha : st.AllValid args) :
     Made st (callFits c args st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M args)) c.id := by
   unfold callFits
   split
@@ -252,7 +252,7 @@ theorem callFits_made {st : Interning} {c : Tm .bool} {args : List (Σ s, Tm s)}
   · exact B.call_made hc ha
 
 theorem lastArms_made (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) {out : Tm s} {fits : Tm .bool}
-    {st : Interning} (ho : out.Valid st.tab) (hf : fits.Valid st.tab) :
+    {st : TermTable} (ho : out.Valid st) (hf : fits.Valid st) :
     Made st (lastArms L tt ss out fits st) fun T o => ∀ A, o = some A → A.Ok T := by
   suffices h : ∀ b, b = lastArms L tt ss out fits → Made st (b st) fun T o => ∀ A, o = some A → A.Ok T from
     h _ rfl
@@ -285,8 +285,8 @@ abbrev CallMeans {r : Ty} (T : TermTable) (hr : r.termCoded = true) (out : Tm (L
   Code.Valid T r oc.1 ∧ oc.2.Valid T ∧ ∀ M, T.den M (Code.sorted r oc.1 hr).id = T.den (M.at (T.dens M args)) out.id ∧
     T.den M oc.2.id = T.den (M.at (T.dens M args)) appFits.id
 
-theorem HandlerDef.call_made {ps : List Ty} {r : Ty} {st : Interning} {d : HandlerDef L ps r} (hd : d.Built st.tab)
-    {xs : Codes L ps} (hxs : Codes.Valid st.tab ps xs) :
+theorem HandlerDef.call_made {ps : List Ty} {r : Ty} {st : TermTable} {d : HandlerDef L ps r} (hd : d.Built st)
+    {xs : Codes L ps} (hxs : Codes.Valid st ps xs) :
     Made st (d.call xs st) (CallMeans · d.hr d.out d.appFits (Codes.sorted ps d.hps xs)) := by
   have ha := hxs.sorted (h := d.hps)
   unfold HandlerDef.call
@@ -308,8 +308,8 @@ theorem HandlerDef.call_made {ps : List Ty} {r : Ty} {st : Interning} {d : Handl
     rw [sorted_ofSorted]
     exact hoT.2 M
 
-theorem HandlerDef.callOpen_made {ps : List Ty} {r : Ty} {st : Interning} {d : HandlerDef L ps r} (hd : d.Built st.tab)
-    {xs : Codes L ps} (hxs : Codes.Valid st.tab ps xs) :
+theorem HandlerDef.callOpen_made {ps : List Ty} {r : Ty} {st : TermTable} {d : HandlerDef L ps r} (hd : d.Built st)
+    {xs : Codes L ps} (hxs : Codes.Valid st ps xs) :
     Made st (d.callOpen xs st) (CallMeans · d.hr d.out d.appFits (Codes.sorted ps d.hps xs)) := by
   unfold HandlerDef.callOpen
   refine Made.bind' (HandlerDef.call_made hd hxs) fun oc st1 _ hoc => ?_
@@ -338,10 +338,10 @@ abbrev SiteCallMeans {r : Ty} (T : TermTable) (hr : r.termCoded = true) (out : T
     T.den M (Code.sorted r oc.1 hr).id = T.den (M.at (T.dens M args)) out.id ∧
     T.den M oc.2.1.id = T.den (M.at (T.dens M args)) fits.id ∧ T.den M oc.2.2.id = T.den (M.at (T.dens M args)) appFits.id
 
-theorem SiteDef.call_made {Γ ps : List Ty} {r : Ty} {st : Interning} {d : SiteDef T L Γ ps r} (hd : d.Built st.tab)
-    {σ : Codes L Γ} (hσ : Codes.Valid st.tab Γ σ) {xs : Codes L ps} (hxs : Codes.Valid st.tab ps xs) :
+theorem SiteDef.call_made {Γ ps : List Ty} {r : Ty} {st : TermTable} {d : SiteDef T L Γ ps r} (hd : d.Built st)
+    {σ : Codes L Γ} (hσ : Codes.Valid st Γ σ) {xs : Codes L ps} (hxs : Codes.Valid st ps xs) :
     Made st (d.call σ xs st) (SiteCallMeans · d.hr d.out d.fits d.appFits (d.args σ xs)) := by
-  have ha : st.tab.AllValid (d.args σ xs) := fun x hx => by
+  have ha : st.AllValid (d.args σ xs) := fun x hx => by
     rcases List.mem_append.1 hx with hx | hx
     · exact hσ.sorted x hx
     · exact hxs.sorted x hx
@@ -356,8 +356,8 @@ theorem SiteDef.call_made {Γ ps : List Ty} {r : Ty} {st : Interning} {d : SiteD
   rw [sorted_ofSorted]
   exact hoT.2 M
 
-theorem SiteDef.callOpen_made {Γ ps : List Ty} {r : Ty} {st : Interning} {d : SiteDef T L Γ ps r} (hd : d.Built st.tab)
-    {σ : Codes L Γ} (hσ : Codes.Valid st.tab Γ σ) {xs : Codes L ps} (hxs : Codes.Valid st.tab ps xs) :
+theorem SiteDef.callOpen_made {Γ ps : List Ty} {r : Ty} {st : TermTable} {d : SiteDef T L Γ ps r} (hd : d.Built st)
+    {σ : Codes L Γ} (hσ : Codes.Valid st Γ σ) {xs : Codes L ps} (hxs : Codes.Valid st ps xs) :
     Made st (d.callOpen σ xs st) (SiteCallMeans · d.hr d.out d.fits d.appFits (d.args σ xs)) := by
   unfold SiteDef.callOpen
   refine Made.bind' (SiteDef.call_made hd hσ hxs) fun oc st1 _ hoc => ?_
@@ -392,7 +392,7 @@ open TermTable
 /-- The fields of a tuple from position `i` on as codes: built in the table, and where the tuple's value holds
 `vals` from `i` on, related to what `vals` relate to. -/
 theorem tupleCodes_made {d : Nat} {x : Tm (.dt d)} : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) →
-    (hf : Ty.holdsFns T Γ = false) → (i : Nat) → {st : Interning} → x.Valid st.tab →
+    (hf : Ty.holdsFns T Γ = false) → (i : Nat) → {st : TermTable} → x.Valid st →
     Made st (tupleCodes (L := L) d Γ hd hf x i st) fun X σ => Codes.Valid X Γ σ ∧
       ∀ M pre vals (ρ : Ty.dens T Γ), X.den M x.id = .ctor d 0 (pre ++ vals) → pre.length = i → RelVs L Γ ρ vals →
         Rels M L X Γ ρ σ

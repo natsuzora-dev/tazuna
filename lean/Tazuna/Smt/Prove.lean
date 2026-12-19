@@ -399,10 +399,10 @@ theorem not_holds_of_folds {t : TermTable} {g : Tm .bool}
 end TermTable
 
 /-- `q`, none where it folds to `false` in the table it is built in. -/
-def B.unlessFalse (q : Tm .bool) : B (Option (Tm .bool)) := fun st => (if st.tab.foldsFalse q then none else some q, st)
+def B.unlessFalse (q : Tm .bool) : B (Option (Tm .bool)) := fun st => (if st.foldsFalse q then none else some q, st)
 
 /-- `unlessFalse` gives `q` itself, or none where `q` holds in no model. -/
-theorem B.unlessFalse_made {st : Interning} {q : Tm .bool} (hq : q.Valid st.tab) :
+theorem B.unlessFalse_made {st : TermTable} {q : Tm .bool} (hq : q.Valid st) :
     Made st (B.unlessFalse q st) fun X o => (o = none → ∀ M, ¬ X.Holds M q) ∧ ∀ q', o = some q' → q' = q := by
   refine ⟨TermTable.Le.refl _, fun X hX => ?_⟩
   unfold B.unlessFalse
@@ -629,8 +629,8 @@ theorem instBroken_nil (X : TermTable) (M : SolverModel) (ic : InstanceChecks) :
     instBroken X M ic = [] ↔ ∀ c ∈ ic.slots, X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2 := by
   simp only [instBroken, List.flatMap_eq_nil_iff, List.mem_mergeSort, List.mem_filter, brokenIn_nil, and_imp, Holds]
 
-theorem instHoldT_made {st : Interning} {ic : InstanceChecks}
-    (hv : ∀ c ∈ ic.slots, c.occupied.Valid st.tab ∧ ∀ q ∈ c.rules, q.2.Valid st.tab) :
+theorem instHoldT_made {st : TermTable} {ic : InstanceChecks}
+    (hv : ∀ c ∈ ic.slots, c.occupied.Valid st ∧ ∀ q ∈ c.rules, q.2.Valid st) :
     Made st (instHoldT ic st) fun X h => h.Valid X ∧ ∀ M, (X.Holds M h ↔ instBroken X M ic = []) := by
   unfold instHoldT
   refine Made.bind' (Made.mapM (R := fun (c : InstanceCheck ic.s) X a => a.Valid X ∧ ∀ M,
@@ -656,8 +656,8 @@ theorem instHoldT_made {st : Interning} {ic : InstanceChecks}
   rw [(hh.2 M), instBroken_nil]
   exact forall2_all_iff (fun c a hr => hr.2 M) (has X (vo.le.trans hX))
 
-theorem boundT_made {side held cond : Tm .bool} {st : Interning} (hs : side.Valid st.tab) (hh : held.Valid st.tab)
-    (hc : cond.Valid st.tab) :
+theorem boundT_made {side held cond : Tm .bool} {st : TermTable} (hs : side.Valid st) (hh : held.Valid st)
+    (hc : cond.Valid st) :
     Made st (boundT side held cond st) fun X b => b.Valid X ∧
       ∀ M, (X.Holds M b ↔ ¬ X.Holds M side ∨ (X.Holds M held ∧ ¬ X.Holds M cond)) := by
   unfold boundT
@@ -672,11 +672,11 @@ theorem boundT_made {side held cond : Tm .bool} {st : Interning} (hs : side.Vali
   have e3 : X.Holds M b ↔ X.Holds M ns ∨ X.Holds M a := by simp [Holds, hb.2 M, Val.toBool]
   rw [e3, e1, (ha X (by le_chain)).2 M, e2]
 
-theorem asking_made {cs : List (Tm .bool)} {st : Interning} : Made st (asking cs st) fun _ as => ∀ c ∈ as, c ∈ cs :=
+theorem asking_made {cs : List (Tm .bool)} {st : TermTable} : Made st (asking cs st) fun _ as => ∀ c ∈ as, c ∈ cs :=
   ⟨Le.refl _, fun _ _ _ hc => (List.mem_filter.1 hc).1⟩
 
-theorem brokenT_made {sel : String} {rules : List (String × Tm .bool)} {st : Interning}
-    (hv : ∀ p ∈ rules, p.2.Valid st.tab) :
+theorem brokenT_made {sel : String} {rules : List (String × Tm .bool)} {st : TermTable}
+    (hv : ∀ p ∈ rules, p.2.Valid st) :
     Made st (brokenT sel rules st) fun X b => b.Valid X ∧
       ∀ M, (X.Holds M b ↔ ∃ p ∈ rules, p.1 = sel ∧ ¬ X.Holds M p.2) := by
   unfold brokenT
@@ -690,13 +690,13 @@ theorem brokenT_made {sel : String} {rules : List (String × Tm .bool)} {st : In
     (fun p n h => by simp [Holds, h.2 M, Val.toBool]) (hns X (vo.le.trans hX))]
   simp [List.mem_filter, and_assoc]
 
-theorem instBrokenT_made {sel : String} {checks : List InstanceChecks} {st : Interning}
-    (hv : ∀ cs ∈ checks, ∀ c ∈ cs.slots, c.occupied.Valid st.tab ∧ ∀ q ∈ c.rules, q.2.Valid st.tab) :
+theorem instBrokenT_made {sel : String} {checks : List InstanceChecks} {st : TermTable}
+    (hv : ∀ cs ∈ checks, ∀ c ∈ cs.slots, c.occupied.Valid st ∧ ∀ q ∈ c.rules, q.2.Valid st) :
     Made st (instBrokenT sel checks st) fun X b => b.Valid X ∧ ∀ M, (X.Holds M b ↔
       ∃ cs ∈ checks, ∃ c ∈ cs.slots, X.Holds M c.occupied ∧ ∃ p ∈ c.rules, p.1 = sel ∧ ¬ X.Holds M p.2) := by
   unfold instBrokenT
   have hv' : ∀ pr ∈ checks.flatMap (fun cs => cs.slots.map fun c => (c.occupied, c.rules)),
-      pr.1.Valid st.tab ∧ ∀ q ∈ pr.2, q.2.Valid st.tab := by
+      pr.1.Valid st ∧ ∀ q ∈ pr.2, q.2.Valid st := by
     intro pr hpr
     obtain ⟨cs, hcs, hpr⟩ := List.mem_flatMap.1 hpr
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hpr
@@ -720,11 +720,11 @@ theorem instBrokenT_made {sel : String} {checks : List InstanceChecks} {st : Int
   · rintro ⟨_, ⟨cs, hcs, c, hc, rfl⟩, h⟩; exact ⟨cs, hcs, c, hc, h⟩
   · rintro ⟨cs, hcs, c, hc, h⟩; exact ⟨_, ⟨cs, hcs, c, hc, rfl⟩, h⟩
 
-theorem lit_false_made {st : Interning} :
+theorem lit_false_made {st : TermTable} :
     Made st (B.lit false st) fun X b => b.Valid X ∧ ∀ M, (X.Holds M b ↔ False) :=
   (B.lit_made false).mono fun _ _ _ h => ⟨h.1, fun M => by simp [Holds, h.2 M, Val.toBool]⟩
 
-theorem allT_rules_made {ps : List (String × Tm .bool)} {st : Interning} (hv : ∀ p ∈ ps, p.2.Valid st.tab) :
+theorem allT_rules_made {ps : List (String × Tm .bool)} {st : TermTable} (hv : ∀ p ∈ ps, p.2.Valid st) :
     Made st (B.allT (ps.map (·.2)) st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ∀ p ∈ ps, X.Holds M p.2) :=
   (B.allT_made fun a ha => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact hv p hp).mono
     fun _ _ _ h => ⟨h.1, fun M => by
@@ -732,8 +732,8 @@ theorem allT_rules_made {ps : List (String × Tm .bool)} {st : Interning} (hv : 
       exact ⟨fun h' p hp => h' _ (List.mem_map_of_mem hp), fun h' a ha => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact h' p hp⟩⟩
 
-theorem AdmitOut.admittedAnd_made {a : AdmitOut} {rest : Tm .bool} {st : Interning} (hok : a.callerOk.Valid st.tab)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st.tab) (hr : rest.Valid st.tab) :
+theorem AdmitOut.admittedAnd_made {a : AdmitOut} {rest : Tm .bool} {st : TermTable} (hok : a.callerOk.Valid st)
+    (hrs : ∀ p ∈ a.rules, p.2.Valid st) (hr : rest.Valid st) :
     Made st (a.admittedAnd rest st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔
       X.Holds M a.callerOk ∧ (∀ p ∈ a.rules, X.Holds M p.2) ∧ X.Holds M rest) := by
   unfold AdmitOut.admittedAnd
@@ -755,7 +755,7 @@ def StepOut.Reached (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L
   | .clock o => X.Holds M o.timely ∧ X.Holds M o.found
   | _ => True
 
-theorem StepOut.reached_made {k : StepKind} {o : StepOut L v lf k} {st : Interning} (ho : o.Valid st.tab) :
+theorem StepOut.reached_made {k : StepKind} {o : StepOut L v lf k} {st : TermTable} (ho : o.Valid st) :
     Made st (o.reached st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ o.Reached X M) := by
   cases o with
   | command o =>
@@ -772,7 +772,7 @@ theorem StepOut.reached_made {k : StepKind} {o : StepOut L v lf k} {st : Interni
   | event o => exact tt_made.mono fun _ _ _ h => ⟨h.1, fun M => by simp [StepOut.Reached, Holds, h.2 M, Val.toBool]⟩
   | clock o => exact (B.andT_holds ho.1 ho.2.1).mono fun _ _ _ h => ⟨h.1, h.2⟩
 
-theorem SettleOut.faultT_made {o : SettleOut L v lf} {st : Interning} (ho : o.Valid st.tab) :
+theorem SettleOut.faultT_made {o : SettleOut L v lf} {st : TermTable} (ho : o.Valid st) :
     Made st (o.faultT st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M o.terms.fault ∨ X.Holds M o.over) :=
   (B.or_made ho.2.2.1 ho.2.1).mono fun _ _ _ h => ⟨h.1, fun M => by simp [Holds, h.2 M, Val.toBool]⟩
 
@@ -785,7 +785,7 @@ def OwnKindOut.Breaks (X : TermTable) (M : SolverModel) : OwnKindOut L v lf → 
   | .query name o, .ownRequest c => name = c ∧ (¬ X.Holds M o.callerOk ∨ ¬ ∀ p ∈ o.rules, X.Holds M p.2)
   | _, _ => False
 
-theorem OwnKindOut.breaks_made {k : OwnKindOut L v lf} (g : FaultTarget) {st : Interning} (hk : k.Valid st.tab) :
+theorem OwnKindOut.breaks_made {k : OwnKindOut L v lf} (g : FaultTarget) {st : TermTable} (hk : k.Valid st) :
     Made st (k.breaks g st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ k.Breaks X M g) := by
   have lf0 : ∀ {P : TermTable → SolverModel → Prop}, (∀ X M, ¬ P X M) →
       Made st (B.lit false st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ P X M) :=
@@ -793,7 +793,7 @@ theorem OwnKindOut.breaks_made {k : OwnKindOut L v lf} (g : FaultTarget) {st : I
       refine (lit_false_made (st := st)).mono ?_
       intro X r _ h
       exact ⟨h.1, fun M => by rw [h.2 M]; exact iff_of_false id (hP X M)⟩
-  have inad : ∀ {name c : String} {a : AdmitOut}, a.callerOk.Valid st.tab → (∀ p ∈ a.rules, p.2.Valid st.tab) →
+  have inad : ∀ {name c : String} {a : AdmitOut}, a.callerOk.Valid st → (∀ p ∈ a.rules, p.2.Valid st) →
       Made st ((if name = c then a.inadmissible else B.lit false) st) fun X r => r.Valid X ∧ ∀ M,
         (X.Holds M r ↔ name = c ∧ (¬ X.Holds M a.callerOk ∨ ¬ ∀ p ∈ a.rules, X.Holds M p.2)) := by
     intro name c a h1 h2
@@ -834,7 +834,7 @@ def SettleOut.Breaks (X : TermTable) (M : SolverModel) (o : SettleOut L v lf) : 
   | .cascade => X.Holds M o.over
   | g => ∃ s ∈ o.steps, X.Holds M s.1 ∧ ∃ k ∈ s.2.kinds, X.Holds M k.1 ∧ k.2.Breaks X M g
 
-theorem SettleOut.breaks_made {o : SettleOut L v lf} (g : FaultTarget) {st : Interning} (ho : o.Valid st.tab) :
+theorem SettleOut.breaks_made {o : SettleOut L v lf} (g : FaultTarget) {st : TermTable} (ho : o.Valid st) :
     Made st (o.breaks g st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ o.Breaks X M g) := by
   have gen : Made st ((do
       B.anyT (← o.steps.mapM fun (s : Tm .bool × OwnStepOut L v lf) => do
@@ -902,8 +902,8 @@ def FinishOut.Broken (X : TermTable) (M : SolverModel) (fo : FinishOut L v lf) :
   | some m, rule => ∃ cs ∈ machineChecks m fo.checks, ∃ c ∈ cs.slots, X.Holds M c.occupied ∧
       ∃ p ∈ c.rules, p.1 = rule ∧ ¬ X.Holds M p.2
 
-theorem FinishOut.broken_made {fo : FinishOut L v lf} (mach : Option String) (rule : String) {st : Interning}
-    (hfo : fo.Valid st.tab) :
+theorem FinishOut.broken_made {fo : FinishOut L v lf} (mach : Option String) (rule : String) {st : TermTable}
+    (hfo : fo.Valid st) :
     Made st (fo.broken mach rule st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ fo.Broken X M mach rule) := by
   cases mach with
   | none => exact brokenT_made hfo.2.2.2.2.1
@@ -918,8 +918,8 @@ theorem FinishOut.broken_made {fo : FinishOut L v lf} (mach : Option String) (ru
     · cases he
 
 theorem AdmitOut.ensuresBroken_made {a : AdmitOut} {rej : Ty} {d : DecideOut L v lf rej} (rule : String)
-    {st : Interning} (hok : a.callerOk.Valid st.tab) (hrs : ∀ p ∈ a.rules, p.2.Valid st.tab) (hd : d.ok.Valid st.tab)
-    (hen : ∀ p ∈ d.ensures, p.2.Valid st.tab) :
+    {st : TermTable} (hok : a.callerOk.Valid st) (hrs : ∀ p ∈ a.rules, p.2.Valid st) (hd : d.ok.Valid st)
+    (hen : ∀ p ∈ d.ensures, p.2.Valid st) :
     Made st (a.ensuresBroken d rule st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M a.callerOk ∧
       (∀ p ∈ a.rules, X.Holds M p.2) ∧ X.Holds M d.ok ∧ ∃ p ∈ d.ensures, p.1 = rule ∧ ¬ X.Holds M p.2) := by
   unfold AdmitOut.ensuresBroken
@@ -948,7 +948,7 @@ def StepOut.Breaks (X : TermTable) (M : SolverModel) {k : StepKind} (o : StepOut
   | g => o.TopBreaks X M cmd g ∨ ∃ fo, o.finish? = some fo ∧ o.Reached X M ∧ fo.settle.Breaks X M g
 
 theorem StepOut.topBreaks_made {k : StepKind} {o : StepOut L v lf k} (cmd : Option String) (g : FaultTarget)
-    {st : Interning} (ho : o.Valid st.tab) :
+    {st : TermTable} (ho : o.Valid st) :
     Made st (o.topBreaks cmd g st) fun X l => (∀ x ∈ l, x.Valid X) ∧
       ∀ M, ((∃ x ∈ l, X.Holds M x) ↔ o.TopBreaks X M cmd g) := by
   have none0 : ∀ {P : TermTable → SolverModel → Prop}, (∀ X M, ¬ P X M) →
@@ -973,7 +973,7 @@ theorem StepOut.topBreaks_made {k : StepKind} {o : StepOut L v lf k} (cmd : Opti
   | _ => exact none0 fun _ _ h => h
 
 theorem StepOut.breaks_made {k : StepKind} {o : StepOut L v lf k} (cmd : Option String) (g : FaultTarget)
-    {st : Interning} (ho : o.Valid st.tab) :
+    {st : TermTable} (ho : o.Valid st) :
     Made st (o.breaks cmd g st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ o.Breaks X M cmd g) := by
   cases g
   case invariant mach rule =>
@@ -1013,7 +1013,7 @@ theorem StepOut.breaks_made {k : StepKind} {o : StepOut L v lf k} (cmd : Option 
       refine Made.bind' (SettleOut.breaks_made _ (hfv.1.le h2)) fun b st3 h3 hb => ?_
       refine Made.bind' (B.andT_holds ((hr _ (Le.refl _)).1.le h3) (hb _ (Le.refl _)).1) fun a st4 h4 ha => ?_
       show Made st4 (B.anyT (top ++ [a]) st4) _
-      have hv : ∀ x ∈ top ++ [a], x.Valid st4.tab := by
+      have hv : ∀ x ∈ top ++ [a], x.Valid st4 := by
         intro x hx
         rcases List.mem_append.1 hx with hx | hx
         · exact (htop _ (h2.trans (h3.trans h4))).1 x hx
@@ -1104,7 +1104,7 @@ theorem contextScript_hasTrees : q.contextScript.HasTrees { q.tree with asserts 
       TermTable.unfold_tree (q.asked.get.valid x (List.mem_append_left _ hx))
 
 theorem asserts_unfold :
-    q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id) = q.asserts.map fun a => ⟨.bool, a.strip⟩ := by
+    q.asked.get.asserts.map (q.asked.get.tab.unfold ·.id) = q.asserts.map (⟨.bool, ·⟩) := by
   simp only [asserts, List.map_map]
   exact List.map_congr_left fun x hx => TermTable.unfold_tree (q.asked.get.valid x (List.mem_append_right _ hx))
 
@@ -1167,7 +1167,7 @@ theorem namesStateT_total (lf : LayoutFacts v) (coded : StateCoded L lf) (S : Sy
       S.machines) fun _ => OTotal.lift _
 
 theorem pendingBelowT_total {lf : LayoutFacts v} (coded : StateCoded L lf) (pending : Tm (L.sort (pendingTable T)))
-    (nextId : Tm .int) (st : Interning) : (((pendingBelowT L lf pending nextId).run st).1).toOption.isSome = true := by
+    (nextId : Tm .int) (st : TermTable) : (((pendingBelowT L lf pending nextId).run st).1).toOption.isSome = true := by
   obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable T) (by simp [stepTys]))
   simp only [pendingBelowT, pendingTable] at hx ⊢
   rw [hx]
@@ -1177,7 +1177,7 @@ def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L 
   pure ⟨← B.getO (S.wf L lf) (wf_total lf coded S), ← B.getE (pendingBelowT L lf S.pending S.nextId)
     (pendingBelowT_total coded _ _), ← B.getO (namesStateT L S) (namesStateT_total lf coded S)⟩
 
-theorem B.getO_made {α : Type} {x : OptionT B α} {h : ∀ st, ((x.run st).1).isSome = true} {st : Interning}
+theorem B.getO_made {α : Type} {x : OptionT B α} {h : ∀ st, ((x.run st).1).isSome = true} {st : TermTable}
     {P : TermTable → α → Prop} (hx : MadeO st (x.run st) P) : Made st (B.getO x h st) P := by
   unfold B.getO
   split
@@ -1187,7 +1187,7 @@ theorem B.getO_made {α : Type} {x : OptionT B α} {h : ∀ st, ((x.run st).1).i
   · rename_i hr
     exact absurd (h st) (by simp [hr])
 
-theorem B.getE_made {α : Type} {x : EncM α} {h : ∀ st, ((x.run st).1).toOption.isSome = true} {st : Interning}
+theorem B.getE_made {α : Type} {x : EncM α} {h : ∀ st, ((x.run st).1).toOption.isSome = true} {st : TermTable}
     {P : TermTable → α → Prop} (hx : MadeOk st (x.run st) P) : Made st (B.getE x h st) P := by
   unfold B.getE
   split
@@ -1199,7 +1199,7 @@ theorem B.getE_made {α : Type} {x : EncM α} {h : ∀ st, ((x.run st).1).toOpti
 
 /-- The state's context: where the state terms decode to a state whose names stay below its counter, it holds. -/
 theorem stateContext_made (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {S : SymState L v}
-    {st : Interning} (hS : S.Valid st.tab) :
+    {st : TermTable} (hS : S.Valid st) :
     Made st (stateContext lf coded S st) fun X c => c.wf.Valid X ∧ c.below.Valid X ∧ c.names.Valid X ∧
       ∀ M s, S.decode X M L lf = some s → Step.StateBelowCounter s →
         X.Holds M c.wf ∧ X.Holds M c.below ∧ X.Holds M c.names := by
@@ -1216,7 +1216,7 @@ theorem stateContext_made (chk : Checked P v) {lf : LayoutFacts v} (coded : Stat
 
 /-- The state's checks: where they hold of terms in their sorts, the state decodes. -/
 theorem stateContext_total (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {S : SymState L v}
-    {st : Interning} (hS : S.Valid st.tab) :
+    {st : TermTable} (hS : S.Valid st) :
     Made st (stateContext lf coded S st) fun X c => ∀ M, Sorted L T v.data (X.den M S.data.id) →
       PendingSorted L lf (X.den M S.pending.id) → MachinesSorted X M L v.machines S.machines →
       (∃ n, X.den M S.now.id = .int n) → (∃ n, X.den M S.fresh.id = .int n) → (∃ n, X.den M S.nextId.id = .int n) →
@@ -1380,7 +1380,7 @@ theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
 
 open TermTable in
 theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
-    {st : Interning} (hs0 : senv.tab.Le st.tab) :
+    {st : TermTable} (hs0 : senv.tab.Le st) :
     Made st (kindNodes L P v senv coded inp st) fun X r =>
       KindMeans L P v senv chk X r.1 inp r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2.1 r.2.2.2.2.2.1 r.2.2.2.2.2.2.1
         r.2.2.2.2.2.2.2 := by
@@ -1394,7 +1394,7 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
     t.service = senv.code.service)
     ⟨hstep.1, fun X hX => ⟨hstep.2 X hX, encodeStep_service senv S inp st1⟩⟩ fun t st2 h2 ht' => ?_
   have hsvc := (ht' _ (Le.refl _)).2
-  have ht : ∀ X, st2.tab.Le X → _ := fun X hX => (ht' X hX).1
+  have ht : ∀ X, st2.Le X → _ := fun X hX => (ht' X hX).1
   have htv := ht _ (Le.refl _)
   refine Made.bind' (Made.and (stateContext_made chk coded (hSv.le h2)) (stateContext_total chk coded (hSv.le h2)))
     fun ctx st3 h3 hctxb => ?_
@@ -1404,7 +1404,7 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
     (SymInput.wfT_total senv.inputs (hc := chk.callerStructureFree) inp)) fun iwf st4 h4 hiwfb => ?_
   have hiwf := fun X h => (hiwfb X h).1
   refine Made.bind' (StepOut.case_made (htv.1.le (h3.trans h4))) fun case st5 h5 hcase => ?_
-  have l15 : st1.tab.Le st5.tab := h2.trans (h3.trans (h4.trans h5))
+  have l15 : st1.Le st5 := h2.trans (h3.trans (h4.trans h5))
   have hS5 := hSv.le l15
   have hm0 := hok.machines
   refine Made.bind' (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hm0 S.machines
@@ -1413,7 +1413,7 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
   refine Made.bind' (boundsT_made (hS6.1) hS6.2.2.2.2.2) fun bc st7 h7 hbc => ?_
   refine Made.bind' (inputT_made (hc := chk.callerStructureFree) inp) fun ic st8 h8 hic => ?_
   refine Made.bind' asking_made fun asked st9 h9 hasked => ?_
-  have l59 : st5.tab.Le st9.tab := h6.trans (h7.trans (h8.trans h9))
+  have l59 : st5.Le st9 := h6.trans (h7.trans (h8.trans h9))
   have hS9 := hS5.le l59
   have hrc : RulesCode.Ok senv.tab v.invariants t.service.invariants := by
     rw [hsvc]; exact hok.code.1.2.1
@@ -1429,8 +1429,8 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
   dsimp only
   have hri11 := hri _ h11
   have hck11 := hrc' _ (Le.refl _)
-  have l2_11 : st2.tab.Le st11.tab := h3.trans (h4.trans (h5.trans (l59.trans h10 |>.trans h11)))
-  have hfits : t.service.invariantsFits.Valid st11.tab := by
+  have l2_11 : st2.Le st11 := h3.trans (h4.trans (h5.trans (l59.trans h10 |>.trans h11)))
+  have hfits : t.service.invariantsFits.Valid st11 := by
     rw [hsvc]; exact hok.code.1.2.2.1.le ((((hs0.trans h1).trans h2).trans l2_11))
   refine Made.bind' (B.andT_holds hri11.1 hck11.2.1) fun a1 st12 h12 ha1 => ?_
   refine Made.bind' (B.andT_holds (hfits.le h12) (ha1 _ (Le.refl _)).1) fun a2 st13 h13 ha2 => ?_
@@ -1438,9 +1438,9 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
     fun a3 st14 h14 ha3 => ?_
   refine Made.bind' (B.andT_holds ((htv.2.2.1.le l2_11).le (h12.trans (h13.trans h14))) (ha3 _ (Le.refl _)).1)
     fun side st15 h15 hside => ?_
-  have l11_15 : st11.tab.Le st15.tab := h12.trans (h13.trans (h14.trans h15))
+  have l11_15 : st11.Le st15 := h12.trans (h13.trans (h14.trans h15))
   refine Made.bind' (allT_rules_made fun p hp => (hri11.2.1 p hp).le l11_15) fun hr st16 h16 hhr => ?_
-  have hchk16 : ∀ cs ∈ checks.toList, ∀ c ∈ cs.slots, c.occupied.Valid st16.tab ∧ ∀ q ∈ c.rules, q.2.Valid st16.tab := by
+  have hchk16 : ∀ cs ∈ checks.toList, ∀ c ∈ cs.slots, c.occupied.Valid st16 ∧ ∀ q ∈ c.rules, q.2.Valid st16 := by
     intro cs hcs c hc
     obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList checks cs hcs
     have h := hck11.1 p hp c hc
@@ -1449,14 +1449,14 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
     checks.toList fun cs hcs st' hle => instHoldT_made fun c hc =>
       ⟨(hchk16 cs hcs c hc).1.le hle, fun q hq => ((hchk16 cs hcs c hc).2 q hq).le hle⟩) fun hcs st17 h17 hhcs => ?_
   have hhcs17 := hhcs _ (Le.refl _)
-  have hhcsv : ∀ x ∈ hcs, x.Valid st17.tab :=
-    (forall2_all (Q := fun x => x.Valid st17.tab) (Q' := fun _ => True) (fun _ _ h => iff_of_true h.1 trivial)
+  have hhcsv : ∀ x ∈ hcs, x.Valid st17 :=
+    (forall2_all (Q := fun x => x.Valid st17) (Q' := fun _ => True) (fun _ _ h => iff_of_true h.1 trivial)
       hhcs17).2 fun _ _ => trivial
   refine Made.bind' (B.allT_made hhcsv) fun hc2 st18 h18 hhc2 => ?_
   refine Made.bind' (B.andT_holds ((hhr _ (Le.refl _)).1.le (h17.trans h18)) (hhc2 _ (Le.refl _)).1)
     fun held st19 h19 hheld => ?_
-  have l15_19 : st15.tab.Le st19.tab := h16.trans (h17.trans (h18.trans h19))
-  have l2_19 : st2.tab.Le st19.tab := l2_11.trans (l11_15.trans l15_19)
+  have l15_19 : st15.Le st19 := h16.trans (h17.trans (h18.trans h19))
+  have l2_19 : st2.Le st19 := l2_11.trans (l11_15.trans l15_19)
   refine Made.bind' (boundT_made ((hside _ (Le.refl _)).1.le l15_19) (hheld _ (Le.refl _)).1
     (htv.2.1.le l2_19)) fun bound st20 h20 hbound => ?_
   have hout20 := htv.1.le (l2_19.trans h20)
@@ -1549,15 +1549,15 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
 /-- The step's questions, its nodes built in a fork of the service's table. -/
 def stepAsk [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     StepAsk L v lf inp.stepKind :=
-  match h : kindNodes L P v senv coded inp (Interning.on senv.tab.fork) with
+  match h : kindNodes L P v senv coded inp senv.tab.fork with
   | ((S, t, context, side, held, cond, bound, goals), st) =>
     ⟨t, S, senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs,
-      ⟨⟨st.tab, context, side, held, cond, bound, goals⟩, by
-        have hm := (kindNodes_made L P v senv chk coded inp (st := Interning.on senv.tab.fork)
+      ⟨⟨st, context, side, held, cond, bound, goals⟩, by
+        have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
           (TermTable.le_fork _)).here
         rw [h] at hm
         exact hm.valid⟩, by
-      have hm := (kindNodes_made L P v senv chk coded inp (st := Interning.on senv.tab.fork)
+      have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
         (TermTable.le_fork _)).here
       rw [h] at hm
       exact hm.out.1⟩
@@ -1590,29 +1590,29 @@ def targetsAsked (K : KindTable) : Asked :=
   ⟨K.tab, K.targetsContext, [], fun x hx => K.valid_targetsContext (by simpa using hx)⟩
 
 /-- What `g` builds, in a fork of the step's table. -/
-@[irreducible] def goal {α : Type} (g : B α) : α × Interning := g (Interning.on a.kind.tab.fork)
+@[irreducible] def goal {α : Type} (g : B α) : α × TermTable := g a.kind.tab.fork
 
 /-- What `g` builds from every table that keeps the step's holds of what `goal` gives. -/
 theorem goal_made {α : Type} {g : B α} {P : TermTable → α → Prop}
-    (h : ∀ st : Interning, a.kind.tab.Le st.tab → Made st (g st) P) :
-    a.kind.tab.Le (a.goal g).2.tab ∧ P (a.goal g).2.tab (a.goal g).1 := by
-  have hm := h (Interning.on a.kind.tab.fork) (TermTable.le_fork a.kind.tab)
+    (h : ∀ st : TermTable, a.kind.tab.Le st → Made st (g st) P) :
+    a.kind.tab.Le (a.goal g).2 ∧ P (a.goal g).2 (a.goal g).1 := by
+  have hm := h a.kind.tab.fork (TermTable.le_fork a.kind.tab)
   unfold goal
   exact ⟨(TermTable.le_fork a.kind.tab).trans hm.le, hm.here⟩
 
 /-- The question of a goal built in a fork of the step's table (`goal`), after the step's targets' prefix and `ctx`,
 built with it. -/
-def askWith (ctx : List (Tm .bool)) (r : Tm .bool × Interning) (hle : a.kind.tab.Le r.2.tab)
-    (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2.tab) : TypedScript :=
+def askWith (ctx : List (Tm .bool)) (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2)
+    (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2) : TypedScript :=
   let k := a.kind
-  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ => ⟨r.2.tab, k.targetsContext ++ ctx, [r.1], fun x hx => by
+  ⟨a.datatypes, a.tys, a.vars, Thunk.mk fun _ => ⟨r.2, k.targetsContext ++ ctx, [r.1], fun x hx => by
     rw [List.append_assoc] at hx
     rcases List.mem_append.1 hx with hx | hx
     · exact (k.valid_targetsContext hx).le hle
     · exact hv x hx⟩⟩
 
 /-- The question of a goal built in a fork of the step's table (`goal`), after the step's targets' prefix. -/
-def ask (r : Tm .bool × Interning) (hle : a.kind.tab.Le r.2.tab) (hv : r.1.Valid r.2.tab) : TypedScript :=
+def ask (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2) (hv : r.1.Valid r.2) : TypedScript :=
   a.askWith [] r hle fun x hx => by simp only [List.nil_append, List.mem_singleton] at hx; exact hx ▸ hv
 
 /-- The question of the `j`th target's goal after the step's targets' prefix. -/
@@ -1657,17 +1657,17 @@ def sharedPrefix (header : List String) (n : Nat) : Thunk (SharedPrefix n) :=
 
 theorem bound_trees : a.bound.context = a.context ∧ a.bound.asserts = [a.boundT] := ⟨rfl, rfl⟩
 
-theorem askWith_trees (ctx : List (Tm .bool)) (r : Tm .bool × Interning) (hle : a.kind.tab.Le r.2.tab)
-    (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2.tab) :
-    (a.askWith ctx r hle hv).context = a.context ++ [a.side, a.held, a.cond] ++ ctx.map r.2.tab.tree ∧
-      (a.askWith ctx r hle hv).asserts = [r.2.tab.tree r.1] := by
+theorem askWith_trees (ctx : List (Tm .bool)) (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2)
+    (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2) :
+    (a.askWith ctx r hle hv).context = a.context ++ [a.side, a.held, a.cond] ++ ctx.map r.2.tree ∧
+      (a.askWith ctx r hle hv).asserts = [r.2.tree r.1] := by
   refine ⟨?_, rfl⟩
-  show (a.kind.targetsContext ++ ctx).map r.2.tab.tree = _
+  show (a.kind.targetsContext ++ ctx).map r.2.tree = _
   rw [List.map_append, List.map_congr_left fun x hx => TermTable.tree_le hle (a.kind.valid_targetsContext hx).1]
   simp [KindTable.targetsContext, context, side, held, cond]
 
-theorem ask_trees (r : Tm .bool × Interning) (hle : a.kind.tab.Le r.2.tab) (hv : r.1.Valid r.2.tab) :
-    (a.ask r hle hv).context = a.context ++ [a.side, a.held, a.cond] ∧ (a.ask r hle hv).asserts = [r.2.tab.tree r.1] := by
+theorem ask_trees (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2) (hv : r.1.Valid r.2) :
+    (a.ask r hle hv).context = a.context ++ [a.side, a.held, a.cond] ∧ (a.ask r hle hv).asserts = [r.2.tree r.1] := by
   have h := a.askWith_trees [] r hle
   simp only [List.map_nil, List.append_nil] at h
   exact h _
@@ -1724,7 +1724,7 @@ theorem stepAsk_means [Runnable v] (chk : Checked P v) (coded : StateCoded L lf)
   unfold stepAsk
   split
   rename_i h
-  have hm := (kindNodes_made L P v senv chk coded inp (st := Interning.on senv.tab.fork) (TermTable.le_fork _)).2
+  have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _)).2
   rw [h] at hm
   exact hm X
 
@@ -1734,7 +1734,7 @@ theorem stepAsk_le [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (i
   unfold stepAsk
   split
   rename_i h
-  have hm := (kindNodes_made L P v senv chk coded inp (st := Interning.on senv.tab.fork) (TermTable.le_fork _)).le
+  have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _)).le
   rw [h] at hm
   exact (TermTable.le_fork _).trans hm
 

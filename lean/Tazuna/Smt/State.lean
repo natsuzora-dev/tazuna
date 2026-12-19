@@ -240,7 +240,7 @@ def SymState.IsVars (X : TermTable) (b : Nat) (S : SymState L v) : Prop :=
     X.den M S.pending.id = M.vars (b + StateField.pending.index) ∧
     X.dens M (tableTerms S.machines) = (List.range v.machines.length).map fun j => M.vars (b + StateField.all.length + j)
 
-theorem machineVars_made {d e : Ty} : (ms : List (MachineV T d e)) → (k : Nat) → {st : Interning} →
+theorem machineVars_made {d e : Ty} : (ms : List (MachineV T d e)) → (k : Nat) → {st : TermTable} →
     Made st (machineVars (L := L) ms k st) fun X xs => (∀ p ∈ xs.toSigma, p.2.Valid X) ∧
       ∀ M, X.dens M (tableTerms xs) = (List.range ms.length).map fun j => M.vars (k + j)
   | [], _, _ => Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => rfl⟩
@@ -261,7 +261,7 @@ theorem machineVars_made {d e : Ty} : (ms : List (MachineV T d e)) → (k : Nat)
       congr 1
       omega
 
-theorem SymState.vars_made (b : Nat) {st : Interning} :
+theorem SymState.vars_made (b : Nat) {st : TermTable} :
     Made st ((SymState.vars (L := L) (v := v) b) st) fun X S => S.Valid X ∧ S.IsVars X b := by
   simp only [SymState.vars]
   refine Made.bind' (B.var_made _ _) fun x1 _ _ h1 => Made.bind' (B.var_made _ _) fun x2 _ l2 h2 =>
@@ -707,7 +707,7 @@ theorem WfClaim.holds_of_decode {t : Ty} {w : SolverModel → Val} {X : TermTabl
 
 /-- The machines' tables' checks: exact for whether every table decodes, where each is in its sort. -/
 theorem wfMachines_made : (ms : List (MachineV T v.data v.event)) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : Interning} → (∀ p ∈ xs.toSigma, p.2.Valid st.tab) →
+    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {st : TermTable} → (∀ p ∈ xs.toSigma, p.2.Valid st) →
     MadeO st ((atomsMachinesT L .wf ms xs).run st) fun X c => c.Valid X ∧ ∀ M, MachinesSorted X M L ms xs →
       (X.Holds M c ↔ (decodeMachines X M L ms xs).isSome = true)
   | [], .nil, st, _ => by
@@ -731,7 +731,7 @@ theorem wfMachines_made : (ms : List (MachineV T v.data v.event)) →
 
 /-- The state's well-formedness check: where each value is in its sort and the counters are integers, exact for
 whether the state decodes. -/
-theorem SymState.wf_made {lf : LayoutFacts v} {S : SymState L v} {st : Interning} (hS : S.Valid st.tab) :
+theorem SymState.wf_made {lf : LayoutFacts v} {S : SymState L v} {st : TermTable} (hS : S.Valid st) :
     MadeO st ((S.wf L lf).run st) fun X c => c.Valid X ∧ ∀ M, Sorted L T v.data (X.den M S.data.id) →
       PendingSorted L lf (X.den M S.pending.id) → MachinesSorted X M L v.machines S.machines →
       (∃ n, X.den M S.now.id = .int n) → (∃ n, X.den M S.fresh.id = .int n) →

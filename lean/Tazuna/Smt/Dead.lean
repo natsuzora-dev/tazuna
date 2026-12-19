@@ -59,7 +59,7 @@ open TermTable
 /-- The hits of the targets `gs` at one step, each the kind test where the step may show the target and false
 elsewhere: each holds where the step, from a state whose terms are its own, hits its target. -/
 theorem showsHits_made [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} (ev : Option (Option (List Nat))) {st : Interning} (ho : out.Valid st.tab) :
+    {out : StepOut L v lf inp.stepKind} (ev : Option (Option (List Nat))) {st : TermTable} (ho : out.Valid st) :
     Made st (gs.mapM (fun g => if mayShowBy ev g inp then kindHitT L g inp out else ff) st) fun X hits =>
       Forall2 (fun g hit => hit.Valid X ∧ (mayShowBy ev g inp = true → ∀ hc M s x, inp.decode M L hc = some x →
         out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
@@ -78,7 +78,7 @@ def showsAsks [Runnable v] {lf : LayoutFacts v} (P : List (AnySite T)) (gs : Lis
   let ev := (eventDecl v).map (inp.evs P ·)
   let r := a.goal (gs.mapM fun g => if mayShowBy ev g inp then kindHitT L g inp a.t.out else ff)
   have hr := a.goal_made fun _ h => showsHits_made L gs ev (a.valid.le h)
-  (r.1.attach.zip (r.2.tab.falses r.1)).map fun p =>
+  (r.1.attach.zip (r.2.falses r.1)).map fun p =>
     if p.2 then none else some (a.ask (p.1.1, r.2) hr.1 (by
       obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ p.1.2
       exact h.1))
@@ -89,9 +89,9 @@ built in a table that keeps the step's, which holds where the step hits the targ
 theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
     (a : StepAsk L v lf inp.stepKind) {j : Nat} (hj : j < gs.length) :
     ∃ hit st hle hv, (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
-        a.t.out.Rel st.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
-        Hits v gs[j] x (step v s x) → st.tab.Holds M hit) ∧
-      ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ st.tab.Holds M hit) ∨
+        a.t.out.Rel st M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+        Hits v gs[j] x (step v s x) → st.Holds M hit) ∧
+      ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ st.Holds M hit) ∨
         (showsAsks L P gs inp a)[j]? = some (some (a.ask (hit, st) hle hv))) := by
   have hm := a.goal_made fun _ h => showsHits_made L gs ((eventDecl v).map (inp.evs P ·)) (a.valid.le h)
   obtain ⟨hit, hhj, hR⟩ := forall2_getElem? hm.2 (List.getElem?_eq_getElem hj)
