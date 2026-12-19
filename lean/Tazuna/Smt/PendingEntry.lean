@@ -285,7 +285,7 @@ variable {L : Layout} {e : Ty}
 open TermTable
 
 /-- The pending entry value built for the request `req` at constructor `i` whose shape index is `j`. -/
-abbrev entryVal (X : TermTable) (M : SolverModel) (dE dP dk : Nat) (keyT : List (Σ s, Tm s)) (req : Tm (.dt dE))
+noncomputable abbrev entryVal (X : TermTable) (M : SolverModel) (dE dP dk : Nat) (keyT : List (Σ s, Tm s)) (req : Tm (.dt dE))
     (i j : Nat) : Val :=
   .ctor dP j [.ctor dk 0 (X.dens M keyT), M.sel dE i 0 (X.den M req.id), M.sel dE i 1 (X.den M req.id),
     M.sel dE i 2 (X.den M req.id)]

@@ -743,7 +743,7 @@ theorem unrollOne_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
   · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
     exact hpicks x hx
   · intro M s seen y hR hinv hsn hA hy
-    simp only [UnrollStep.decode, UnrollStep.taken, Option.bind_eq_bind, Option.bind_eq_some_iff] at hy
+    simp only [UnrollStep.decode, UnrollStep.taken, TermTable.denOf_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at hy
     obtain ⟨k, hk, hy⟩ := hy
     rw [List.find?_map] at hk
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hk
@@ -752,7 +752,7 @@ theorem unrollOne_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     obtain ⟨_, -, hK⟩ := hkX x hxm
     obtain ⟨hrel, hshw, a, g, haf, ha2, hG, hg⟩ :=
       hK.sound M s seen y hR hinv hsn (hA _ (List.mem_append_left _ (List.mem_map_of_mem hxm))) hxp hy
-    refine ⟨x.kind, by simp only [UnrollStep.taken]; rw [List.find?_map, hx]; rfl, hy, hrel, hshw, fun hnf => ?_,
+    refine ⟨x.kind, by simp only [UnrollStep.taken, TermTable.denOf_eq]; rw [List.find?_map, hx]; rfl, hy, hrel, hshw, fun hnf => ?_,
       a, g, haf, fun s' h => hS'X.2 M s' x hx (ha2 ▸ h), hG, hg⟩
     obtain ⟨i, hi, hxi, hbefore⟩ := find?_getElem oks hx
     have hlen : firsts.length = oks.length := by rw [hfsX.1, List.length_map]
@@ -784,7 +784,7 @@ theorem unrollOne_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
         obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
         simp only [TermTable.Holds, honeX.2 M, Val.toBool, List.any_map, List.any_eq_true, Function.comp_apply]
         exact ⟨x, hx, hkp⟩
-    · simp only [UnrollStep.decode, UnrollStep.taken, Option.bind_eq_bind]
+    · simp only [UnrollStep.decode, UnrollStep.taken, TermTable.denOf_eq, Option.bind_eq_bind]
       obtain ⟨k', hk'⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := fun k => (X.den M k.picks.id).toBool)).2 ⟨k, hk, by exact hkp⟩)
       rw [hk']
       exact hof k' (List.mem_of_find?_eq_some hk') (by simpa [TermTable.Holds] using List.find?_some hk')

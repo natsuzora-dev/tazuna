@@ -325,7 +325,7 @@ def embedPending {lf : LayoutFacts v} (tbl : PendingVal lf) : Option Val := embe
 def decodeMachines : (ms : List (MachineV T v.data v.event)) → PerMachine (fun m => Tm (L.sort m.table)) ms →
     Option (Step.Machines ms)
   | [], .nil => some .nil
-  | m :: _, .cons x xs => (decodeV (T := T) L m.table (X.den M x.id)).bind fun tbl =>
+  | m :: _, .cons x xs => (decodeV (T := T) L m.table (X.denOf M x.id)).bind fun tbl =>
     (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down (T := T) _ m.table_isStructureFree tbl)))
 
 def atomsMachinesT (W : AtomCheck) {d e : Ty} : (ms : List (MachineV T d e)) → PerMachine (fun m => Tm (L.sort m.table)) ms →
@@ -366,11 +366,11 @@ structure StateRel (lf : LayoutFacts v) (S : SymState L v) (s : State v) : Prop 
 and the instances in the canonical order; none where a pending wire id is not below the next
 one, which a question asserts (`pendingBelowT`). -/
 def SymState.decode (lf : LayoutFacts v) (S : SymState L v) : Option (State v) :=
-  (decodeV (T := T) L v.data (X.den M S.data.id)).bind fun r =>
-  (intOf (X.den M S.now.id)).bind fun now =>
-  (natOf (X.den M S.fresh.id)).bind fun fresh =>
-  (natOf (X.den M S.nextId.id)).bind fun nextId =>
-  (decodeV (T := lf.table) L (pendingTable T) (X.den M S.pending.id)).bind fun tbl =>
+  (decodeV (T := T) L v.data (X.denOf M S.data.id)).bind fun r =>
+  (intOf (X.denOf M S.now.id)).bind fun now =>
+  (natOf (X.denOf M S.fresh.id)).bind fun fresh =>
+  (natOf (X.denOf M S.nextId.id)).bind fun nextId =>
+  (decodeV (T := lf.table) L (pendingTable T) (X.denOf M S.pending.id)).bind fun tbl =>
   (decodeMachines X M L v.machines S.machines).bind fun machines =>
   if h : ∀ p ∈ pendingList lf tbl, p.id < nextId then
     some { data := Ty.down (T := T) _ v.data_isStructureFree r, machines, pending := pendingList lf tbl, now, fresh, nextId,
@@ -530,6 +530,7 @@ theorem decode_machines {X : TermTable} : (ms : List (MachineV T v.data v.event)
   | m :: ms, .cons x xs, _, h => by
     obtain ⟨tbl, ht, h⟩ := bind_some.1 h
     obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
+    rw [TermTable.denOf_eq] at ht
     exact ⟨⟨Ty.down _ m.table_isStructureFree tbl, by rw [Ty.up_down]; exact decode_rel _ _ _ ht, rfl⟩,
       decode_machines ms xs hrest⟩
 
@@ -541,6 +542,7 @@ theorem decode_state {X : TermTable} {lf : LayoutFacts v} {S : SymState L v} {s 
   obtain ⟨ni, hni, h⟩ := bind_some.1 h
   obtain ⟨tbl, htbl, h⟩ := bind_some.1 h
   obtain ⟨sms, hsms, h⟩ := bind_some.1 h
+  simp only [TermTable.denOf_eq] at hdata hnow hfr hni htbl
   split at h <;> cases h
   refine ⟨?_, intOf_eq hnow, natOf_eq hfr, natOf_eq hni, ⟨tbl, decode_rel _ _ _ htbl, .refl _⟩,
     decode_machines _ _ hsms⟩
@@ -558,7 +560,7 @@ theorem decode_embedMachines {X : TermTable} : {ms : List (MachineV T v.data v.e
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
     simp only [TermTable.dens, tableTerms, List.map_cons, List.cons.injEq] at hx
     have hrest := decode_embedMachines sms (fun sm h => hok sm (by simp [h])) xs ws' hws' hx.2
-    simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
+    simp only [decodeMachines, TermTable.denOf_eq, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries m insts (hok ⟨m, insts⟩ (by simp))]
 
 /-- A state whose values a model gives the solver variables from `b` decodes, from the state's terms, to itself. -/
@@ -590,7 +592,7 @@ theorem decode_embedState (b : Nat) {lf : LayoutFacts v} (s : State v)
     simp only [List.getElem_map, List.getElem_range, Nat.add_assoc]
     simpa [eq_comm] using this
   have hdm := decode_embedMachines (X := X) (M := M) s.machines hok S.machines ws hws hx
-  simp only [SymState.decode, e1, e2, e3, e4, e5, hf, StateField.val, decode_embed _ _ _ hdata, Option.bind_some,
+  simp only [SymState.decode, TermTable.denOf_eq, e1, e2, e3, e4, e5, hf, StateField.val, decode_embed _ _ _ hdata, Option.bind_some,
     intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast, decode_embed _ _ _ hp, hdm,
     Ty.down_up]
   have hpv' : pendingList lf pv = s.pending := hpv
@@ -623,6 +625,7 @@ theorem sorted_of_decodeMachines {X : TermTable} : (ms : List (MachineV T v.data
   | _ :: ms, .cons _ xs, _, h => by
     obtain ⟨tbl, ht, h⟩ := bind_some.1 h
     obtain ⟨_, hrest, -⟩ := map_some.1 h
+    rw [TermTable.denOf_eq] at ht
     exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines ms xs hrest⟩
 
 theorem decode_query {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
@@ -723,7 +726,7 @@ theorem wfMachines_made : (ms : List (MachineV T v.data v.event)) →
     dsimp only at e
     rw [← den_le (h1.trans (h2.trans l2)) M hv.1.1] at e
     rw [holds_and (ha.2 M), e hs.1, (hr X l2).2 M hs.2]
-    simp only [decodeMachines]
+    simp only [decodeMachines, TermTable.denOf_eq]
     cases decodeV L m.table (X.den M x.id) <;> cases decodeMachines X M L ms xs <;> simp
 
 /-- The state's well-formedness check: where each value is in its sort and the counters are integers, exact for
@@ -785,7 +788,7 @@ theorem SymState.wf_made {lf : LayoutFacts v} {S : SymState L v} {st : Interning
     fun ps h h0 p hp => by
       have := hb ps h ni.toNat (by rw [hni, Int.toNat_of_nonneg h0]) p hp
       omega
-  simp only [SymState.decode, hnow, hfr, hni, intOf, natOf, Option.bind_some]
+  simp only [SymState.decode, TermTable.denOf_eq, hnow, hfr, hni, intOf, natOf, Option.bind_some]
   rcases hpd : decodeV (T := lf.table) L (pendingTable T) (X.den M S.pending.id) with _ | tbl <;>
     cases decodeV L v.data (X.den M S.data.id) <;> cases decodeMachines X M L v.machines S.machines <;>
     simp [decodePending, hpd]
@@ -808,6 +811,7 @@ theorem SymState.wf_of_decode {lf : LayoutFacts v} {S : SymState L v} {X : TermT
   obtain ⟨ni, hni, h⟩ := bind_some.1 h
   obtain ⟨tbl, htbl, h⟩ := bind_some.1 h
   obtain ⟨sms, hsms, h⟩ := bind_some.1 h
+  simp only [TermTable.denOf_eq] at hdata hnow hfr hni htbl
   split at h
   case isFalse => cases h
   rename_i hlt

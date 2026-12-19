@@ -417,7 +417,7 @@ def reshareCheck (depth : Nat) : IO (Option Bool) := do
     let built := (reshared depth).shared
     let s := built.script
     ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] built.lits).isSome, s.asserts.map (s.tab.foldsFalse ·),
-      built.asserts.map (·.denote rowModel) == s.asserts.map (s.tab.den rowModel ·.id))
+      built.asserts.map (·.denote rowModel) == s.asserts.map (s.tab.denOf rowModel ·.id))
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do

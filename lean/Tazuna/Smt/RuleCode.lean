@@ -24,7 +24,7 @@ def RulesCode.apply {L : Layout} {t : Ty} (x : Code L t) : RulesCode L t → B (
     let (rest, c2) ← RulesCode.apply x fs
     pure ((n, b) :: rest, ← B.andT c1 c2)
 
-def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
+noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
 def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1

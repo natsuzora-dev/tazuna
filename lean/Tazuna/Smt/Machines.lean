@@ -405,11 +405,11 @@ def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : Machine
     ← B.andT c0 (← B.allT (slots.map (·.2))))
 
 /-- Whether `a`'s key is at most `b`'s in the model: the order built in a table after `X`, then read. -/
-def keyLEIn {s : SmtSort} (X : TermTable) (M : SolverModel) (order : OrdT s) (a b : InstanceCheck s) : Bool :=
+noncomputable def keyLEIn {s : SmtSort} (X : TermTable) (M : SolverModel) (order : OrdT s) (a b : InstanceCheck s) : Bool :=
   match order a.key b.key (Interning.on X) with
   | (p, st) => (st.tab.den M p.2.id).toBool
 
-def instBroken (X : TermTable) (M : SolverModel) (checks : InstanceChecks) : List String :=
+noncomputable def instBroken (X : TermTable) (M : SolverModel) (checks : InstanceChecks) : List String :=
   ((checks.slots.filter fun c => (X.den M c.occupied.id).toBool).mergeSort (keyLEIn X M checks.order)).flatMap
     (brokenIn X M ·.rules)
 

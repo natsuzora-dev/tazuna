@@ -11,7 +11,7 @@ structure SettleOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   over : Tm .bool
   terms : StepTerms L v lf
 
-def SettleOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
+noncomputable def SettleOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
     (o : SettleOut L v lf) : Option Fault :=
   match o.steps.find? fun s => (X.den M s.1.id).toBool && (X.den M s.2.terms.fault.id).toBool with
   | some s => s.2.fault? X M

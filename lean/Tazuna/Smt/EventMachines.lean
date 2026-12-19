@@ -33,7 +33,7 @@ def encodeInstChecks : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L
     let (rest, c2) ← encodeInstChecks ms mes xs data now
     pure (.cons cs rest, ← B.andT c0 (← B.andT c1 c2))
 
-def checksBroken (X : TermTable) (M : SolverModel) :
+noncomputable def checksBroken (X : TermTable) (M : SolverModel) :
     (ms : List (MachineV T d e)) → PerMachine (fun _ => InstanceChecks) ms → List InvariantRule
   | [], .nil => []
   | m :: ms, .cons cs rest => (instBroken X M cs).map (InvariantRule.mk (some m.name)) ++ checksBroken X M ms rest

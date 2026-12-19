@@ -557,7 +557,7 @@ variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- What `foundT` reads in `X`: the selected machine's hit, or true when no timer is selected. -/
-def foundB {d e : Ty} (X : TermTable) (M : SolverModel) : (ms : List (MachineV T d e)) → PerMachine (FireOut L) ms →
+noncomputable def foundB {d e : Ty} (X : TermTable) (M : SolverModel) : (ms : List (MachineV T d e)) → PerMachine (FireOut L) ms →
     Option ((j : Fin ms.length) × Tm (L.sort (ms.get j).key)) → Bool
   | [], .nil, _ => true
   | _ :: ms, .cons o os, tm => ((splitTerm tm).1.isNone || (X.den M o.hit.id).toBool) && foundB X M ms os (splitTerm tm).2

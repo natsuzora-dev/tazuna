@@ -88,11 +88,11 @@ theorem UnrollStep.takenT_made (stp : UnrollStep L v lf n) {h : KindStep L v lf 
   have hd' := (hd X (h2.trans (hm.le.trans hX))).2 M
   refine ⟨fun hn => ?_, fun k hk' => ?_⟩
   · have e : ps.find? (fun p => (X.den M p.1.picks.id).toBool) = none := by
-      have := hf.1; rw [UnrollStep.taken] at hn; rw [hn] at this
+      have := hf.1; simp only [UnrollStep.taken, TermTable.denOf_eq] at hn; rw [hn] at this
       exact Option.map_eq_none_iff.1 this
     rw [TermTable.Holds, hc.2 M, e]
     simp [hd', Val.toBool]
-  · have e := hf.1; rw [UnrollStep.taken] at hk'; rw [hk'] at e
+  · have e := hf.1; simp only [UnrollStep.taken, TermTable.denOf_eq] at hk'; rw [hk'] at e
     obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 e
     exact ⟨p.2, (hf.2 p hp).2, by simp [TermTable.Holds, hc.2 M, hp]⟩
 

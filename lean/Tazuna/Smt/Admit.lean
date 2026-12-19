@@ -112,7 +112,7 @@ def encodeOwnQueryContext {d i : Ty} (C : Found L (Ty.ownQueryContext d i)) (dat
 
 end
 
-def AdmitOut.invalid (X : TermTable) (M : SolverModel) (o : AdmitOut) : Option Inadmissible :=
+noncomputable def AdmitOut.invalid (X : TermTable) (M : SolverModel) (o : AdmitOut) : Option Inadmissible :=
   if (X.den M o.callerOk.id).toBool then
     match brokenIn X M o.rules with
     | [] => none

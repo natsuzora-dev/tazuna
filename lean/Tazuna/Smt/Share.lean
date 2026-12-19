@@ -248,9 +248,6 @@ theorem STerm.denotes_eq (M : SolverModel) : (ts : List STerm) → STerm.denotes
 
 namespace TermTable
 
-theorem den_none {t : TermTable} {M : SolverModel} {i : Nat} (h : t.get? i = none) : t.den M i = .bool false := by
-  rw [den]; split <;> simp_all
-
 theorem den_fields (t : TermTable) (M : SolverModel) (f : Nat → Val) (g : Nat → List Val → Val) (l : Nat → Val)
     (i : Nat) : t.den { M with defs := f, calls := g, lets := l } i = t.den M i := by
   rw [den_eq, den_eq, Term.denote_fields]

@@ -452,7 +452,7 @@ end
 
 def UnrollStep.taken {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (X : TermTable) (M : SolverModel)
     (st : UnrollStep L v lf n) : Option (KindStep L v lf n) :=
-  st.kinds.find? fun k => (X.den M k.picks.id).toBool
+  st.kinds.find? fun k => (X.denOf M k.picks.id).toBool
 
 def UnrollStep.decode {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (X : TermTable) (M : SolverModel) (L : Layout)
     (hc : v.caller.isStructureFree T = true) (st : UnrollStep L v lf n) : Option (Input v) := do

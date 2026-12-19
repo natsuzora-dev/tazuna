@@ -348,7 +348,7 @@ end B
 namespace TermTable
 
 /-- The values at a list of handles. -/
-def dens (t : TermTable) (M : SolverModel) (xs : List (Σ s, Tm s)) : List Val := xs.map fun x => t.den M x.2.id
+noncomputable def dens (t : TermTable) (M : SolverModel) (xs : List (Σ s, Tm s)) : List Val := xs.map fun x => t.den M x.2.id
 
 /-- Each of `xs` names a node of its sort in `t`. -/
 def AllValid (t : TermTable) (xs : List (Σ s, Tm s)) : Prop := ∀ x ∈ xs, x.2.Valid t

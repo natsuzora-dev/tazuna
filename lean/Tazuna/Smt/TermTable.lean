@@ -158,6 +158,15 @@ def eval (M : SolverModel) : Op → List (SolverModel → Val) → Val
   | .call, b :: as => b (M.at (as.map (· M)))
   | _, _ => .bool false
 
+/-- Only a `call` reads a child in another model. -/
+theorem eval_vals (M : SolverModel) {op : Op} (h : op ≠ .call) (fs : List (SolverModel → Val)) :
+    op.eval M fs = op.eval M (fs.map fun f _ => f M) := by
+  cases op with
+  | call => exact absurd rfl h
+  | ctor d k => simp [eval, Function.comp_def]
+  | app f => simp [eval, Function.comp_def]
+  | _ => rcases fs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, fs⟩⟩⟩⟩ <;> rfl
+
 end Op
 
 /-- A tree's operator and children: what `Op.build` takes apart again. -/
@@ -465,8 +474,9 @@ noncomputable def unfold (t : TermTable) (i : Nat) : Σ s, Term s :=
       t.unfold j.1)
 termination_by i
 
-/-- The value at an id, by recursion on ids. -/
-def den (t : TermTable) (M : SolverModel) (i : Nat) : Val :=
+/-- The value at an id, by recursion on ids. Noncomputable on purpose: it reads a shared node once per use, so compiled
+code reads values through `denM`'s memo. -/
+noncomputable def den (t : TermTable) (M : SolverModel) (i : Nat) : Val :=
   match h : t.get? i with
   | none => .bool false
   | some n => n.op.eval M (n.kids.toList.attach.map fun (j : {j // j ∈ n.kids.toList}) =>
@@ -485,6 +495,9 @@ theorem unfold_get {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) 
   · rename_i n' h'
     rw [h] at h'; cases h'
     simp
+
+theorem den_none {t : TermTable} {M : SolverModel} {i : Nat} (h : t.get? i = none) : t.den M i = .bool false := by
+  rw [den]; split <;> simp_all
 
 theorem den_get {t : TermTable} {M : SolverModel} {i : Nat} {n : Node} (h : t.get? i = some n) :
     t.den M i = n.op.eval M (n.kids.toList.map fun j M' => t.den M' j) := by
@@ -605,34 +618,90 @@ theorem sortAt_eq (t : TermTable) (i : Nat) : t.sortAt i = (t.unfold i).1 := (un
 
 end TermTable
 
-/-- An explicit memo of `f` over ids: each value it holds is `f`'s at its id. -/
-structure IdMemo {α : Type} (f : Nat → α) where
+/-- An explicit memo over ids: each value it holds is related by `R` to its id. `R` and not a function, so that the
+memo of a noncomputable function (`TermTable.den`) compiles: a relation is erased. -/
+structure IdMemo {α : Type} (R : Nat → α → Prop) where
   vals : Std.HashMap Nat α
-  ok : ∀ i a, vals[i]? = some a → a = f i
+  ok : ∀ i a, vals[i]? = some a → R i a
+
+/-- A memo of `f`: each value it holds is `f`'s at its id. -/
+abbrev EqMemo {α : Type} (f : Nat → α) := IdMemo fun i a => a = f i
 
 namespace IdMemo
 
-variable {α : Type} {f : Nat → α}
+variable {α : Type} {R : Nat → α → Prop}
 
-def empty : IdMemo f := ⟨{}, by intro i a h; simp at h⟩
+def empty : IdMemo R := ⟨{}, by intro i a h; simp at h⟩
 
-def find? (m : IdMemo f) (i : Nat) : Option {a // a = f i} :=
+def find? (m : IdMemo R) (i : Nat) : Option {a // R i a} :=
   match h : m.vals[i]? with
   | some a => some ⟨a, m.ok i a h⟩
   | none => none
 
 /-- `m` with `a` at `i`. -/
-def set (m : IdMemo f) (i : Nat) (a : α) (h : a = f i) : IdMemo f :=
+def set (m : IdMemo R) (i : Nat) (a : α) (h : R i a) : IdMemo R :=
   ⟨m.vals.insert i a, by
     intro j b hj
     rw [Std.HashMap.getElem?_insert] at hj
     split at hj
-    · rename_i e; cases hj; exact h.trans (congrArg f (eq_of_beq e))
+    · rename_i e; cases hj; exact eq_of_beq e ▸ h
     · exact m.ok j b hj⟩
 
 end IdMemo
 
 namespace TermTable
+
+/-- An explicit memo of `den M` over ids. -/
+abbrev DenMemo (t : TermTable) (M : SolverModel) := EqMemo (t.den M)
+
+mutual
+/-- `den M i`, read through the memo `m` and recorded in it: a shared node is read once. A `call`'s body is read in
+its arguments' model, with a memo of its own. -/
+def denM (t : TermTable) (M : SolverModel) (i : Nat) (m : t.DenMemo M) : {v // v = t.den M i} × t.DenMemo M :=
+  match m.find? i with
+  | some v => (v, m)
+  | none =>
+    let r : {v // v = t.den M i} × t.DenMemo M := match h : t.get? i with
+      | none => (⟨.bool false, (den_none h).symm⟩, m)
+      | some n =>
+        let below : List {j // j < i} := n.kids.toList.attach.map fun j =>
+          ⟨j.1, (t.wf.fits i n h).below j.1 (Array.mem_toList_iff.1 j.2)⟩
+        have hbel : below.map Subtype.val = n.kids.toList := by simp [below]
+        if hc : n.op = .call then
+          match hb : below with
+          | b :: args =>
+            have := b.2
+            let (xs, m) := t.densM M i args m
+            (⟨(t.denM (M.at xs.1) b.1 .empty).1.1, by
+              rw [(t.denM (M.at xs.1) b.1 .empty).1.2, xs.2, den_get h, hc, ← hbel]
+              simp [Op.eval, Function.comp_def]⟩, m)
+          | [] => (⟨.bool false, by rw [den_get h, hc, ← hbel]; simp [Op.eval]⟩, m)
+        else
+          let (xs, m) := t.densM M i below m
+          (⟨n.op.eval M (xs.1.map fun v _ => v), by
+            rw [den_get h, Op.eval_vals M hc (n.kids.toList.map _), xs.2, ← hbel]
+            simp [Function.comp_def]⟩, m)
+    (r.1, r.2.set i r.1.1 r.1.2)
+termination_by (i, 1, 0)
+
+/-- `denM` of each of `xs`, left to right. -/
+def densM (t : TermTable) (M : SolverModel) (i : Nat) (xs : List {j // j < i}) (m : t.DenMemo M) :
+    {vs // vs = xs.map fun x => t.den M x.1} × t.DenMemo M :=
+  match xs with
+  | [] => (⟨[], rfl⟩, m)
+  | x :: xs =>
+    have := x.2
+    let (v, m) := t.denM M x.1 m
+    let (vs, m) := t.densM M i xs m
+    (⟨v.1 :: vs.1, by rw [v.2, vs.2]; rfl⟩, m)
+termination_by (i, 0, xs.length)
+end
+
+/-- `den M i`, as compiled code reads it. -/
+def denOf (t : TermTable) (M : SolverModel) (i : Nat) : Val := (t.denM M i .empty).1.1
+
+@[simp] theorem denOf_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.denOf M i = t.den M i :=
+  (t.denM M i .empty).1.2
 
 /-- `mk` with the node checked as it runs: `none` where `t` does not accept it. -/
 def mk? (t : TermTable) (op : Op) (s : SmtSort) (kids : Array Nat) : Option (TermTable × Nat) :=
@@ -670,7 +739,7 @@ private def model : SolverModel :=
 
 -- `x + 1` and the call of `p + 1` at `x` both mean 42 where `x` is 41.
 #guard match sample with
-  | some (t, [_, _, a, _, _, _, c]) => t.den model a == .int 42 && t.den model c == .int 42
+  | some (t, [_, _, a, _, _, _, c]) => t.denOf model a == .int 42 && t.denOf model c == .int 42
   | _ => false
 
 -- An ill-typed node is refused: `and` of two ints.

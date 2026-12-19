@@ -12,7 +12,7 @@ open Tazuna.Ir (Forall2)
 namespace SlotItems
 
 /-- The items' values in `T`. -/
-def dens (T : TermTable) (M : SolverModel) : {ss : List SmtSort} → SlotItems ss → List Val
+noncomputable def dens (T : TermTable) (M : SolverModel) : {ss : List SmtSort} → SlotItems ss → List Val
   | [], _ => []
   | _ :: _, (a, xs) => T.den M a.id :: dens T M xs
 

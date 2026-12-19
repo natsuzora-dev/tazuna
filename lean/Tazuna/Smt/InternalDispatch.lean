@@ -21,7 +21,7 @@ inductive OwnKindOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v lf rej)
   | query (name : String) (o : OwnQueryOut L v lf)
 
-def OwnKindOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel) :
+noncomputable def OwnKindOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel) :
     OwnKindOut L v lf → Option Fault
   | .command name o =>
     match brokenIn X M o.rules with
@@ -57,7 +57,7 @@ structure OwnStepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   kinds : List (Tm .bool × OwnKindOut L v lf)
   terms : StepTerms L v lf
 
-def OwnStepOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
+noncomputable def OwnStepOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
     (o : OwnStepOut L v lf) : Option Fault :=
   (o.kinds.find? fun k => (X.den M k.1.id).toBool).bind fun k => k.2.fault? X M
 

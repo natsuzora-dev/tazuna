@@ -107,16 +107,16 @@ theorem constAt_of_none {t : TermTable} {ps : List (Option Val)} {i : Nat} (h : 
 
 mutual
 /-- `constAt ps i`, read through the memo `m` and recorded in it: a shared node is read once. -/
-def constAtM (t : TermTable) (ps : List (Option Val)) (i : Nat) (m : IdMemo (t.constAt ps)) :
-    {r // r = t.constAt ps i} × IdMemo (t.constAt ps) :=
+def constAtM (t : TermTable) (ps : List (Option Val)) (i : Nat) (m : EqMemo (t.constAt ps)) :
+    {r // r = t.constAt ps i} × EqMemo (t.constAt ps) :=
   match m.find? i with
   | some r => (r, m)
   | none =>
-    let r : {r // r = t.constAt ps i} × IdMemo (t.constAt ps) := match h : t.get? i with
+    let r : {r // r = t.constAt ps i} × EqMemo (t.constAt ps) := match h : t.get? i with
       | none => (⟨none, (constAt_of_none h).symm⟩, m)
       | some n =>
-        let kid (j : Nat) (m : IdMemo (t.constAt ps)) :
-            {x // x = (n.kids.toList[j]?).bind (t.constAt ps)} × IdMemo (t.constAt ps) :=
+        let kid (j : Nat) (m : EqMemo (t.constAt ps)) :
+            {x // x = (n.kids.toList[j]?).bind (t.constAt ps)} × EqMemo (t.constAt ps) :=
           match hx : n.kids.toList[j]? with
           | some r =>
             have : r < i := (t.wf.fits i n h).below r (Array.mem_toList_iff.1 (List.mem_of_getElem? hx))
@@ -196,8 +196,8 @@ def constAtM (t : TermTable) (ps : List (Option Val)) (i : Nat) (m : IdMemo (t.c
 termination_by (i, 1, 0)
 
 /-- `constAtM` of each of `xs`, left to right. -/
-def constsM (t : TermTable) (ps : List (Option Val)) (i : Nat) (xs : List {r // r < i}) (m : IdMemo (t.constAt ps)) :
-    {rs // rs = xs.map fun x => t.constAt ps x.1} × IdMemo (t.constAt ps) :=
+def constsM (t : TermTable) (ps : List (Option Val)) (i : Nat) (xs : List {r // r < i}) (m : EqMemo (t.constAt ps)) :
+    {rs // rs = xs.map fun x => t.constAt ps x.1} × EqMemo (t.constAt ps) :=
   match xs with
   | [] => (⟨[], rfl⟩, m)
   | x :: xs =>
@@ -363,7 +363,7 @@ def foldsFalse (t : TermTable) (g : Tm .bool) : Bool := ((t.constAtM [] g.id .em
 
 /-- Whether each of `gs` folds to `false` with no parameters, shared nodes read once for all. -/
 def falses (t : TermTable) (gs : List (Tm .bool)) : List Bool :=
-  (gs.foldl (fun (acc : List Bool × IdMemo (t.constAt [])) g =>
+  (gs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
     let (r, m) := t.constAtM [] g.id acc.2
     ((r.1.map Val.toBool == some false) :: acc.1, m)) ([], .empty)).1.reverse
 
@@ -373,8 +373,8 @@ theorem foldsFalse_eq (t : TermTable) (g : Tm .bool) :
 
 theorem falses_eq (t : TermTable) (gs : List (Tm .bool)) :
     t.falses gs = gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false := by
-  have h : ∀ (gs : List (Tm .bool)) (acc : List Bool) (m : IdMemo (t.constAt [])),
-      (gs.foldl (fun (acc : List Bool × IdMemo (t.constAt [])) g =>
+  have h : ∀ (gs : List (Tm .bool)) (acc : List Bool) (m : EqMemo (t.constAt [])),
+      (gs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
         let (r, m) := t.constAtM [] g.id acc.2
         ((r.1.map Val.toBool == some false) :: acc.1, m)) (acc, m)).1 =
         (gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false).reverse ++ acc := by
