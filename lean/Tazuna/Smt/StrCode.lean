@@ -60,31 +60,104 @@ end
 
 end Term
 
-/-- Where the literal walk over a table's nodes stands: the ids it walked and the literals it met. -/
-structure IdLitWalk where
-  seen : Std.HashSet Nat := {}
-  lits : Std.HashSet String := {}
+/-- The string literal an operator is, if it is one. -/
+def Op.str? : Op → Option Str
+  | .str x => some x
+  | _ => none
+
+/-- `x` is a literal at or below node `i` of `t`. -/
+inductive TermTable.StrBelow (t : TermTable) : Nat → String → Prop
+  | here {i : Nat} {n : Node} {x : Str} : t.get? i = some n → n.op = .str x → t.StrBelow i x.val
+  | kid {i : Nat} {n : Node} {j : Nat} {x : String} : t.get? i = some n → j ∈ n.kids.toList → t.StrBelow j x →
+    t.StrBelow i x
+
+theorem TermTable.StrBelow.of_le {t t' : TermTable} (h : t.Le t') {i : Nat} {x : String} (hx : t'.StrBelow i x)
+    (hi : i < t.size) : t.StrBelow i x := by
+  induction hx with
+  | here hg hs =>
+    obtain ⟨n', hn'⟩ := TermTable.get?_of_lt hi
+    rw [h _ _ hn'] at hg; cases hg
+    exact .here hn' hs
+  | kid hg hj _ ih =>
+    obtain ⟨n', hn'⟩ := TermTable.get?_of_lt hi
+    rw [h _ _ hn'] at hg; cases hg
+    exact .kid hn' hj (ih (Nat.lt_trans ((t.wf.fits _ _ hn').below _ (Array.mem_toList_iff.1 hj)) hi))
+
+/-- Where the literal walk over `t`'s nodes stands: the literals it met, and the nodes it walked, each with every
+literal at and below it met. -/
+structure LitWalk (t : TermTable) where
+  lits : Std.HashSet String
+  seen : IdMemo Nat Unit fun i _ => i < t.size ∧ ∀ x, t.StrBelow i x → x ∈ lits
+
+namespace LitWalk
+variable {t : TermTable}
+
+def empty : LitWalk t := ⟨{}, .empty⟩
 
 /-- The literals met, sorted. -/
-def IdLitWalk.sorted (w : IdLitWalk) : List String := (w.lits.toArray.qsort (· < ·)).toList
+def sorted (w : LitWalk t) : List String := (w.lits.toArray.qsort (· < ·)).toList
 
+/-- `w` with the literal `x` met. -/
+def add (w : LitWalk t) (x : String) : LitWalk t :=
+  ⟨w.lits.insert x, w.seen.weaken fun _ _ h => ⟨h.1, fun y hy => Std.HashSet.mem_insert.2 (.inr (h.2 y hy))⟩⟩
+
+/-- The walk in a table that keeps `t`: a node it walked has the same literals below it there. -/
+def grow {t' : TermTable} (w : LitWalk t) (h : t.Le t') : LitWalk t' :=
+  ⟨w.lits, w.seen.weaken fun _ _ hs => ⟨h.lt hs.1, fun x hx => hs.2 x (hx.of_le h hs.1)⟩⟩
+
+end LitWalk
+
+mutual
 /-- The literals at and below `i` added to `w`, each node walked once. -/
-def TermTable.litsAt (t : TermTable) (i : Nat) (w : IdLitWalk) : IdLitWalk :=
-  if w.seen.contains i then w
-  else match h : t.get? i with
-    | none => w
+def TermTable.litsAt (t : TermTable) (i : Nat) (w : LitWalk t) :
+    {w' : LitWalk t // (∀ x ∈ w.lits, x ∈ w'.lits) ∧ ∀ x, t.StrBelow i x → x ∈ w'.lits} :=
+  match w.seen.find? i with
+  | some ⟨_, h⟩ => ⟨w, fun _ hx => hx, h.2⟩
+  | none =>
+    match hg : t.get? i with
+    | none => ⟨w, fun _ hx => hx, fun x hx => by cases hx <;> simp_all⟩
     | some n =>
-      let w := n.kids.toList.attach.foldl (fun w (j : {j // j ∈ n.kids.toList}) =>
-        have : j.1 < i := (t.wf.fits i n h).below j.1 (Array.mem_toList_iff.1 j.2)
-        t.litsAt j.1 w) { w with seen := w.seen.insert i }
-      match n.op with
-      | .str x => { w with lits := w.lits.insert x }
-      | _ => w
-termination_by i
+      let r := t.litsKids i n.kids.toList (fun j hj => (t.wf.fits i n hg).below j (Array.mem_toList_iff.1 hj)) w
+      have kids : ∀ x, t.StrBelow i x → (∀ y : Str, n.op = .str y → y.val = x → False) → x ∈ r.1.lits :=
+        fun x hx hs => by
+          cases hx with
+          | here hg' hop => rw [hg] at hg'; cases hg'; exact (hs _ hop rfl).elim
+          | kid hg' hj hx' => rw [hg] at hg'; cases hg'; exact r.2.2 _ hj x hx'
+      match hop : n.op.str? with
+      | some y =>
+        let w2 := r.1.add y.val
+        have hall : ∀ x, t.StrBelow i x → x ∈ w2.lits := fun x hx => by
+          by_cases e : x = y.val
+          · exact Std.HashSet.mem_insert.2 (.inl (by simp [e]))
+          · exact Std.HashSet.mem_insert.2 (.inr (kids x hx fun z hz hzx => e (by
+              rw [hz] at hop; cases hop; exact hzx.symm)))
+        ⟨⟨w2.lits, w2.seen.set i () ⟨TermTable.get?_lt hg, hall⟩⟩,
+          fun x hx => Std.HashSet.mem_insert.2 (.inr (r.2.1 x hx)), hall⟩
+      | none =>
+        have hall : ∀ x, t.StrBelow i x → x ∈ r.1.lits := fun x hx =>
+          kids x hx fun z hz _ => by rw [hz] at hop; cases hop
+        ⟨⟨r.1.lits, r.1.seen.set i () ⟨TermTable.get?_lt hg, hall⟩⟩, r.2.1, hall⟩
+termination_by (i, 1, 0)
+
+/-- `litsAt` of each of `ks`, left to right. -/
+def TermTable.litsKids (t : TermTable) (i : Nat) : (ks : List Nat) → (∀ j ∈ ks, j < i) → (w : LitWalk t) →
+    {w' : LitWalk t // (∀ x ∈ w.lits, x ∈ w'.lits) ∧ ∀ j ∈ ks, ∀ x, t.StrBelow j x → x ∈ w'.lits}
+  | [], _, w => ⟨w, fun _ hx => hx, by simp⟩
+  | k :: ks, h, w =>
+    let r1 := t.litsAt k w
+    let r2 := t.litsKids i ks (fun j hj => h j (List.mem_cons_of_mem _ hj)) r1.1
+    ⟨r2.1, fun x hx => r2.2.1 x (r1.2.1 x hx), by
+      simp only [List.mem_cons, forall_eq_or_imp]
+      exact ⟨fun x hx => r2.2.1 x (r1.2.2 x hx), r2.2.2⟩⟩
+termination_by ks => (i, 0, ks.length)
+decreasing_by
+  · exact Prod.Lex.left _ _ (h k List.mem_cons_self)
+  · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
+end
 
 /-- The walk continued over the assertions `xs`. -/
-def TermTable.litsAdd (t : TermTable) (w : IdLitWalk) (xs : List (Tm .bool)) : IdLitWalk :=
-  xs.foldl (fun w x => t.litsAt x.id w) w
+def TermTable.litsAdd (t : TermTable) (w : LitWalk t) (xs : List (Tm .bool)) : LitWalk t :=
+  xs.foldl (fun w x => (t.litsAt x.id w).1) w
 
 /-- Whether a script of datatypes `dts` and variables `vars` with literals `lits` reads a string: a literal, a
 variable, or a datatype a variable's sort reaches. A datatype nothing reaches, such as the type of an unused local, leaves
@@ -272,47 +345,26 @@ theorem Op.scode_fits {pars : List SmtSort} {op : Op} {s : SmtSort} {ks : List S
 
 end
 
-/-- Variants coded so far, by a node's id and the parameters' sorts it was coded at: the id of its variant, or none
-where it has none. -/
-abbrev SCodeMemo := Std.HashMap (Nat × List SmtSort) (Option Nat)
-
 section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
 
-/-- The memo is true of `E` and `A`: each node it holds is in `E`, and its variant's tree in `A` is the variant of its
-tree in `E` (`Term.scodeS`). -/
-def SCodeMemo.Ok (E A : TermTable) (m : SCodeMemo) : Prop :=
-  ∀ i pars r, m[(i, pars)]? = some r →
-    i < E.size ∧ (∀ j ∈ r, j < A.size) ∧ Term.scodeS dts vars lit pars (E.unfold i) = r.map A.unfold
-
-theorem SCodeMemo.ok_empty (E A : TermTable) : SCodeMemo.Ok dts vars lit E A {} := by
-  intro i pars r h; simp at h
+/-- Variants of `E`'s nodes coded in `A` so far, by a node's id and the parameters' sorts it was coded at: the id of
+its variant, or none where it has none; its variant's tree in `A` is the variant of its tree in `E`
+(`Term.scodeS`). -/
+abbrev SCodeMemo (E A : TermTable) :=
+  IdMemo (Nat × List SmtSort) (Option Nat) fun k r =>
+    k.1 < E.size ∧ (∀ j ∈ r, j < A.size) ∧ Term.scodeS dts vars lit k.2 (E.unfold k.1) = r.map A.unfold
 
 variable {dts vars lit}
 
-theorem SCodeMemo.Ok.le {E E' A A' : TermTable} {m : SCodeMemo} (h : SCodeMemo.Ok dts vars lit E A m)
-    (hE : E.Le E') (hA : A.Le A') : SCodeMemo.Ok dts vars lit E' A' m := by
-  intro i pars r hr
-  obtain ⟨hi, hj, he⟩ := h i pars r hr
-  refine ⟨hE.lt hi, fun j hj' => hA.lt (hj j hj'), ?_⟩
-  rw [TermTable.unfold_le hE hi, he]
-  cases r with
-  | none => rfl
-  | some j => simp [TermTable.unfold_le hA (hj j rfl)]
-
-theorem SCodeMemo.Ok.insert {E A : TermTable} {m : SCodeMemo} (h : SCodeMemo.Ok dts vars lit E A m) {i : Nat}
-    {pars : List SmtSort} {r : Option Nat} (hi : i < E.size) (hj : ∀ j ∈ r, j < A.size)
-    (he : Term.scodeS dts vars lit pars (E.unfold i) = r.map A.unfold) :
-    SCodeMemo.Ok dts vars lit E A (m.insert (i, pars) r) := by
-  intro i' pars' r' hr
-  rw [Std.HashMap.getElem?_insert] at hr
-  split at hr
-  · rename_i e
-    simp only [beq_iff_eq, Prod.mk.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    cases hr
-    exact ⟨hi, hj, he⟩
-  · exact h i' pars' r' hr
+/-- The memo in tables that keep `E` and `A`. -/
+def SCodeMemo.grow {E E' A A' : TermTable} (m : SCodeMemo dts vars lit E A) (hE : E.Le E') (hA : A.Le A') :
+    SCodeMemo dts vars lit E' A' :=
+  m.weaken fun k r ⟨hi, hj, he⟩ => ⟨hE.lt hi, fun j hj' => hA.lt (hj j hj'), by
+    rw [TermTable.unfold_le hE hi, he]
+    cases r with
+    | none => rfl
+    | some j => simp [TermTable.unfold_le hA (hj j rfl)]⟩
 
 variable (dts vars lit)
 
@@ -320,8 +372,7 @@ variable (dts vars lit)
 both. -/
 structure SCoding (E : TermTable) where
   tab : TermTable
-  memo : SCodeMemo
-  ok : SCodeMemo.Ok dts vars lit E tab memo
+  memo : SCodeMemo dts vars lit E tab
 
 /-- `st` grown to hold the variant of `E`'s node `i` at the parameters' sorts `pars`, where it has one. -/
 abbrev SCoded {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtSort) (i : Nat) :=
@@ -354,8 +405,8 @@ def SCoding.codeAll {E : TermTable} (b : Nat)
 `st`'s table and remembered. -/
 def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtSort) (i : Nat) (hi : i < E.size) :
     SCoded dts vars lit st pars i :=
-  match hm : st.memo[(i, pars)]? with
-  | some r => ⟨(st, r), TermTable.Le.refl _, (st.ok i pars r hm).2.1, (st.ok i pars r hm).2.2⟩
+  match st.memo.find? (i, pars) with
+  | some ⟨r, hr⟩ => ⟨(st, r), TermTable.Le.refl _, hr.2.1, hr.2.2⟩
   | none =>
     match hn : E.get? i with
     | none => absurd hn (by obtain ⟨n, h⟩ := TermTable.get?_of_lt hi; simp [h])
@@ -372,7 +423,7 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
       match ho : Op.scode dts vars lit pars n.op n.sort ks with
       | none =>
         have he : Term.scodeS dts vars lit pars (E.unfold i) = none := by rw [hE, ho]; rfl
-        ⟨(⟨st.tab, st.memo.insert (i, pars) none, st.ok.insert hi (by simp) he⟩, none), TermTable.Le.refl _, by simp, he⟩
+        ⟨(⟨st.tab, st.memo.set (i, pars) none ⟨hi, by simp, he⟩⟩, none), TermTable.Le.refl _, by simp, he⟩
       | some r =>
         have hb : ∀ p ∈ n.kids.toList.zip (n.op.kidPars pars ks), p.1 < i := fun p hp =>
           (E.wf.fits i n hn).below p.1 (Array.mem_toList_iff.1 (List.of_mem_zip hp).1)
@@ -380,7 +431,7 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
             (n.kids.toList.zip (n.op.kidPars pars ks)) hb with
         | ⟨(s1, none), h1⟩ =>
           have he : Term.scodeS dts vars lit pars (E.unfold i) = none := by rw [hE, ho, h1.2.2]; rfl
-          ⟨(⟨s1.tab, s1.memo.insert (i, pars) none, s1.ok.insert hi (by simp) he⟩, none), h1.1, by simp, he⟩
+          ⟨(⟨s1.tab, s1.memo.set (i, pars) none ⟨hi, by simp, he⟩⟩, none), h1.1, by simp, he⟩
         | ⟨(s1, some cs), h1⟩ =>
           have hcs : ∀ j ∈ cs, j < s1.tab.size := h1.2.1 cs rfl
           have hk : Term.scodeKids dts vars lit pars n.op (n.kids.toList.map E.unfold) = some (cs.map s1.tab.unfold) := by
@@ -405,8 +456,8 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
             have he : Term.scodeS dts vars lit pars (E.unfold i) = some (tab'.unfold j) := by
               rw [hE, ho, h1.2.2, hu]; rfl
             have hj : j < tab'.size := TermTable.get?_lt hget
-            ⟨(⟨tab', s1.memo.insert (i, pars) (some j), (s1.ok.le (TermTable.Le.refl _) hle).insert hi
-              (by simpa using hj) he⟩, some j), h1.1.trans hle, by simpa using hj, he⟩
+            ⟨(⟨tab', (s1.memo.grow (TermTable.Le.refl _) hle).set (i, pars) (some j)
+              ⟨hi, by simpa using hj, he⟩⟩, some j), h1.1.trans hle, by simpa using hj, he⟩
 termination_by i
 
 /-- `E`'s nodes `ids` coded at no parameters, up to the first that has no variant. -/

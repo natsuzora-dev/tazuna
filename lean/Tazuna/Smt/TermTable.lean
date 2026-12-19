@@ -580,34 +580,37 @@ theorem sortAt_eq (t : TermTable) (i : Nat) : t.sortAt i = (t.unfold i).1 := (un
 
 end TermTable
 
-/-- An explicit memo over ids: each value it holds is related by `R` to its id. `R` and not a function, so that the
+/-- An explicit in-run memo: each value it holds is related by `R` to its key. `R` and not a function, so that the
 memo of a noncomputable function (`TermTable.den`) compiles: a relation is erased. -/
-structure IdMemo {α : Type} (R : Nat → α → Prop) where
-  vals : Std.HashMap Nat α
-  ok : ∀ i a, vals[i]? = some a → R i a
+structure IdMemo (κ α : Type) [BEq κ] [Hashable κ] (R : κ → α → Prop) where
+  vals : Std.HashMap κ α
+  ok : ∀ k a, vals[k]? = some a → R k a
 
 /-- A memo of `f`: each value it holds is `f`'s at its id. -/
-abbrev EqMemo {α : Type} (f : Nat → α) := IdMemo fun i a => a = f i
+abbrev EqMemo {α : Type} (f : Nat → α) := IdMemo Nat α fun i a => a = f i
 
 namespace IdMemo
 
-variable {α : Type} {R : Nat → α → Prop}
+variable {κ α : Type} [BEq κ] [LawfulBEq κ] [Hashable κ] {R R' : κ → α → Prop}
 
-def empty : IdMemo R := ⟨{}, by intro i a h; simp at h⟩
+def empty : IdMemo κ α R := ⟨{}, by intro k a h; simp at h⟩
 
-def find? (m : IdMemo R) (i : Nat) : Option {a // R i a} :=
-  match h : m.vals[i]? with
-  | some a => some ⟨a, m.ok i a h⟩
+def find? (m : IdMemo κ α R) (k : κ) : Option {a // R k a} :=
+  match h : m.vals[k]? with
+  | some a => some ⟨a, m.ok k a h⟩
   | none => none
 
-/-- `m` with `a` at `i`. -/
-def set (m : IdMemo R) (i : Nat) (a : α) (h : R i a) : IdMemo R :=
-  ⟨m.vals.insert i a, by
+/-- `m` with `a` at `k`. -/
+def set (m : IdMemo κ α R) (k : κ) (a : α) (h : R k a) : IdMemo κ α R :=
+  ⟨m.vals.insert k a, by
     intro j b hj
     rw [Std.HashMap.getElem?_insert] at hj
     split at hj
     · rename_i e; cases hj; exact eq_of_beq e ▸ h
     · exact m.ok j b hj⟩
+
+/-- `m` under a weaker relation, as a memo follows its table to one that keeps it: the map is kept. -/
+def weaken (m : IdMemo κ α R) (h : ∀ k a, R k a → R' k a) : IdMemo κ α R' := ⟨m.vals, fun k a e => h k a (m.ok k a e)⟩
 
 end IdMemo
 

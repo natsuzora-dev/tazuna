@@ -413,7 +413,7 @@ the check did not finish in 30 s: its task still runs, so only exiting the proce
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let (s, base) := reshared depth
-    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] (s.tab.litsAdd {} s.asserts).sorted).isSome,
+    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] (s.tab.litsAdd .empty s.asserts).sorted).isSome,
       s.asserts.map (s.tab.foldsFalse ·), s.asserts.map (s.tab.denOf rowModel ·.id) == [s.tab.denOf rowModel base.id])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10

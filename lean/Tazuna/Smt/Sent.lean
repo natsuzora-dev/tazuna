@@ -39,8 +39,7 @@ variants of `q`'s nodes in its table, and the literals' order, which is asserted
 structure AbstractPrefix (q : ScriptPrefix) where
   lits : List String
   pre : ScriptPrefix
-  memo : SCodeMemo
-  ok : memo.Ok q.script.datatypes q.script.vars (litVar lits q.script.vars.length) q.script.tab pre.script.tab
+  memo : SCodeMemo q.script.datatypes q.script.vars (litVar lits q.script.vars.length) q.script.tab pre.script.tab
   order : List (Tm .bool)
 
 theorem Script.written_script (s : Script) (header : List String) : (s.written header).script = s := by
@@ -55,7 +54,7 @@ datatypes, variables and literals `TreeScript.absBase` declares; none where `Tre
 def ScriptPrefix.absPrefix (q : ScriptPrefix) (header lits : List String) : Option (AbstractPrefix q) :=
   let s := q.script
   if h : (!s.abstract && hasStrings s.datatypes s.vars lits && s.asserts.all (·.id < s.tab.size)) = true then
-    match (SCoding.mk .empty {} (SCodeMemo.ok_empty _ _ _ _ _) : SCoding s.datatypes s.vars
+    match (SCoding.mk .empty .empty : SCoding s.datatypes s.vars
       (litVar lits s.vars.length) s.tab).codeRoots _ _ _ (s.asserts.map (·.id)) (by simp_all) with
     | ⟨(_, none), _⟩ => none
     | ⟨(c, some ps), _⟩ =>
@@ -64,14 +63,14 @@ def ScriptPrefix.absPrefix (q : ScriptPrefix) (header lits : List String) : Opti
         let abs : Script :=
           { datatypes := s.datatypes.map Datatype.code, vars := s.vars.map SmtSort.code ++ lits.map fun _ => .int,
             abstract := true, shows := List.range (s.vars.length + lits.length), tab, asserts := ps.map (⟨·⟩) }
-        some ⟨lits, abs.written header, c.memo, by rw [Script.written_script]; exact c.ok.le (.refl _) ho.1,
+        some ⟨lits, abs.written header, c.memo.grow (.refl _) (by rw [Script.written_script]; exact ho.1),
           os.map (⟨·⟩)⟩
   else none
 
 /-- The question of the goals `g` after the variant: their variants coded in a fork of the variant's table from the
 variant's memo. -/
 def AbstractPrefix.ask {q : ScriptPrefix} (a : AbstractPrefix q) (g : Goals q.script.tab) : Option ScriptPrefix :=
-  match (⟨a.pre.script.tab.fork, a.memo, a.ok.le g.le (TermTable.le_fork _)⟩ :
+  match (⟨a.pre.script.tab.fork, a.memo.grow g.le (TermTable.le_fork _)⟩ :
       SCoding q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) g.tab).codeRoots _ _ _
       (g.ids.map (·.id)) (by simpa using g.lt) with
   | ⟨(_, none), _⟩ => none
@@ -135,22 +134,22 @@ and the prefix as sent with the walk's literals. A question whose goals add a li
 own; its exact prefix is the shared one. -/
 structure SharedPrefix (t : TermTable) where
   header : List String
-  walk : IdLitWalk
+  walk : LitWalk t
   sent : SentPrefix t
 
 /-- The script `S` as a prefix that questions share. -/
 def Script.sharedPrefix (S : Script) (header : List String) : SharedPrefix S.tab :=
-  let walk := S.tab.litsAdd {} S.asserts
+  let walk := S.tab.litsAdd .empty S.asserts
   ⟨header, walk, S.sentPrefix header walk.sorted⟩
 
 /-- The question of the goals `g` after the prefix, with its whole script's literals. -/
 def SharedPrefix.ask {t : TermTable} (p : SharedPrefix t) (g : Goals t) : Prefixed :=
-  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd p.walk g.ids).sorted, g⟩
+  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd (p.walk.grow g.le) g.ids).sorted, g⟩
 
 /-- Asking goals after a shared prefix sends what the script's own prefix would, with the literals of its assertions
 and the goals. -/
 theorem Script.sharedPrefix_ask (S : Script) (header : List String) (g : Goals S.tab) :
-    (S.sharedPrefix header).ask g = ⟨S.sentPrefix header (g.tab.litsAdd (S.tab.litsAdd {} S.asserts) g.ids).sorted, g⟩ :=
+    (S.sharedPrefix header).ask g = ⟨S.sentPrefix header (g.tab.litsAdd ((S.tab.litsAdd .empty S.asserts).grow g.le) g.ids).sorted, g⟩ :=
   congrArg (fun p => (⟨p, g⟩ : Prefixed)) (SentPrefix.relit_of _ _ _ _)
 
 theorem ScriptPrefix.extend_tab (p : ScriptPrefix) (gs : List (Tm .bool)) : (p.extend gs).script.tab = p.script.tab := by
@@ -238,7 +237,7 @@ theorem AbstractPrefix.ask_text {q : ScriptPrefix} {header lits : List String} {
     have h := (TermTable.le_fork _).trans hc2.1
     dsimp only at h
     exact h
-  have hle' : A1.Le c2.tab := by rwa [Script.written_script] at hle
+  have hle' : A1.Le c2.tab := (congrArg (fun x => TermTable.Le x c2.tab) (Script.written_tab abs header)).mp hle
   have hb2 : ∀ x ∈ cs.map (⟨·⟩ : Nat → Tm .bool) ++ os.map (⟨·⟩ : Nat → Tm .bool), x.id < c2.tab.size := by
     simp only [List.mem_append, List.mem_map]
     rintro _ (⟨j, hj, rfl⟩ | ⟨j, hj, rfl⟩)

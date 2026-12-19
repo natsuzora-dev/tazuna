@@ -90,7 +90,7 @@ theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
-  let lits := (b.tab.litsAdd {} b.base.asserts).sorted
+  let lits := (b.tab.litsAdd .empty b.base.asserts).sorted
   { b with
     prefixes := Vector.ofFn fun j =>
       let S := (shorter j).toDepthBase.cubeScript s b
