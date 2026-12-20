@@ -67,7 +67,7 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
 theorem stepAsk_goal_of_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     {X : TermTable} (hX : a.kind.tab.Le X) {M : SolverModel} {g : FaultTarget}
-    (hg : g ∈ a.t.out.targets inp.command?) (hb : a.t.out.Breaks X M inp.command? g) :
+    (hg : g ∈ a.t.val.out.targets inp.command?) (hb : a.t.val.out.Breaks X M inp.command? g) :
     ∃ x, (g, x) ∈ a.targets.zip a.kind.val.goals ∧ X.Holds M x := by
   subst ha
   have hK := stepAsk_means L P v senv chk coded inp hX
@@ -87,7 +87,7 @@ theorem stepAsk_goal_of_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) 
 theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     (g : FaultTarget) :
-    BreaksBy L (a.anyGoal (a.goalsOf_goals g)).tab g inp a.t.out (a.anyGoal (a.goalsOf_goals g)).val.tm := by
+    BreaksBy L (a.anyGoal (a.goalsOf_goals g)).tab g inp a.t.val.out (a.anyGoal (a.goalsOf_goals g)).val.tm := by
   intro M s x f hcmd hrel hf hg
   obtain ⟨g', hg', rfl, hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
   obtain ⟨c, hc, hh⟩ := stepAsk_goal_of_breaks chk senv ha (a.anyGoal _).le hg' hb
@@ -100,7 +100,7 @@ theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded :
 /-- The goal of breaking any target holds wherever the step breaks one. -/
 theorem stepAsk_breaksAny (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a) :
-    ∀ g, BreaksBy L (a.anyGoal fun _ h => h).tab g inp a.t.out (a.anyGoal fun _ h => h).val.tm := by
+    ∀ g, BreaksBy L (a.anyGoal fun _ h => h).tab g inp a.t.val.out (a.anyGoal fun _ h => h).val.tm := by
   intro g M s x f hcmd hrel hf hg
   obtain ⟨g', hg', rfl, hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
   obtain ⟨c, hc, hh⟩ := stepAsk_goal_of_breaks chk senv ha (a.anyGoal _).le hg' hb
@@ -239,14 +239,14 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts 
 holds wherever the step's out is the step. -/
 theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    {M : SolverModel} {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {M : SolverModel} {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = []) {hc : v.caller.isStructureFree T = true} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true)
+    (hx : inp.decode M L hc = some x) (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true) (hb : StepFits L P v s x)
     (hM : ∀ n (h : n < (stateTys v ++ inp.tys).length), VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n))
     (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Grown a.kind.tab (TmIn · .bool)}
-    (hu : Unsat L lf.table (a.ask r)) (hhold : a.t.out.Rel r.tab M L lf s x (step v s x) → r.tab.Holds M r.val.tm) :
+    (hu : Unsat L lf.table (a.ask r)) (hhold : a.t.val.out.Rel r.tab M L lf s x (step v s x) → r.tab.Holds M r.val.tm) :
     False := by
   have hrel := stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inr hb) r.le
   obtain ⟨hside, hheld', hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inr hb)

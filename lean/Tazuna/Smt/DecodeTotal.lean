@@ -119,7 +119,7 @@ theorem questions_decode [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n))
     (hctx : ∀ a ∈ q.ask.contextScript.tree.asserts, Holds M a) :
-    ∃ s x, (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
+    ∃ s x, (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
       inp.decode M L chk.callerStructureFree = some x := by
   have htys := questions_tys hq q hqm
   rw [htys] at hM
@@ -137,7 +137,7 @@ theorem questions_decode [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (
     · exact hctx'
     · exact fun c h => hctx' c (List.mem_append_left _ h)
   rw [hcx] at hX
-  obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars.2 htot (hX wf (by simp)) (hX below (by simp)) hst
+  obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars htot (hX wf (by simp)) (hX below (by simp)) hst
   have hterms := stepInputs_terms hmem
   obtain ⟨x, hx⟩ := hitot M (by
     rw [hterms]; exact forall2_range_vars inp.tys _ hip') (hX iwf (by simp))

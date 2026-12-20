@@ -300,10 +300,10 @@ theorem sites_of_decode [Runnable v] {X : TermTable} {S : SymState L v} {n : Nat
 
 theorem stepAsk_context [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true) :
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true) :
     ∀ c ∈ a.kind.val.context, a.kind.tab.Holds M c := by
   subst ha
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
@@ -336,7 +336,7 @@ theorem TypedScript.own {q : TypedScript} (hctx : ∀ c ∈ q.asked.val.context,
 
 theorem stepAsk_side [Runnable v] {chk : Checked P v} {senv : ServiceEnv L P v lf} {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a) (h : a.kind.tab.Holds M a.kind.val.side) :
-    a.kind.tab.Holds M a.t.codes ∧ a.kind.tab.Holds M a.t.sites := by
+    a.kind.tab.Holds M a.t.val.codes ∧ a.kind.tab.Holds M a.t.val.sites := by
   subst ha
   obtain ⟨_, _, _, _, -, -, -, -, hsd, -⟩ := (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).sideMeans
   rw [hsd] at h
@@ -371,14 +371,14 @@ theorem KindMeans.held_iff [Runnable v] {chk : Checked P v} {senv : ServiceEnv L
 theorem stepAsk_step [Runnable v] (chk : Checked P v)
     (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L P v s x) :
-    a.kind.tab.Holds M a.kind.val.side ∧ a.kind.tab.Holds M a.kind.val.held ∧ a.kind.tab.Holds M a.t.cond ∧
-      a.t.out.Rel a.kind.tab M L lf s x (step v s x) := by
+    a.kind.tab.Holds M a.kind.val.side ∧ a.kind.tab.Holds M a.kind.val.held ∧ a.kind.tab.Holds M a.t.val.cond ∧
+      a.t.val.out.Rel a.kind.tab M L lf s x (step v s x) := by
   have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb
   subst ha
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
@@ -386,7 +386,7 @@ theorem stepAsk_step [Runnable v] (chk : Checked P v)
   have hR := decode_state hS
   have hsc : (stepAsk L P v senv chk coded inp).kind.tab.Holds M (stepAsk L P v senv chk coded inp).kind.val.side ∧
       ((stepAsk L P v senv chk coded inp).kind.tab.Holds M (stepAsk L P v senv chk coded inp).kind.val.held →
-        (stepAsk L P v senv chk coded inp).kind.tab.Holds M (stepAsk L P v senv chk coded inp).t.cond) := by
+        (stepAsk L P v senv chk coded inp).kind.tab.Holds M (stepAsk L P v senv chk coded inp).t.val.cond) := by
     rcases hb with hb | ⟨hcf, hsf, hif, haf, hkf, hstf⟩
     · obtain ⟨c, hc', hna⟩ := TypedScript.own (q := (stepAsk L P v senv chk coded inp).bound) hctx hb
       have hna : ¬ (stepAsk L P v senv chk coded inp).kind.tab.Holds M (stepAsk L P v senv chk coded inp).kind.val.bound :=
@@ -412,33 +412,32 @@ is about. -/
 theorem stepAsk_rel_at [Runnable v] (chk : Checked P v)
     (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L P v s x) {X : TermTable} (hX : a.kind.tab.Le X) :
-    a.t.out.Rel X M L lf s x (step v s x) := by
+    a.t.val.out.Rel X M L lf s x (step v s x) := by
   obtain ⟨hside, -, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
   have hparts := stepAsk_side ha hside
   subst ha
   have K := stepAsk_means L P v senv chk coded inp hX
   have K0 := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
-  have hR := StateRel.le hX K0.vars.1 (decode_state hS)
-  have hcv : (stepAsk L P v senv chk coded inp).t.cond.Valid (stepAsk L P v senv chk coded inp).kind.tab :=
-    K0.condEq ▸ (stepAsk L P v senv chk coded inp).kind.valid_cond
-  have hhit : (stepAsk L P v senv chk coded inp).t.out.Hit X M := by
-    rw [K.hit M, TermTable.den_le hX M K0.vars.1.2.2.2.2.1.1]
+  have hv := (stepAsk L P v senv chk coded inp).t.valid
+  have hR := StateRel.le hX (stepAsk L P v senv chk coded inp).S.valid (decode_state hS)
+  have hhit : (stepAsk L P v senv chk coded inp).t.val.out.Hit X M := by
+    rw [K.hit M, TermTable.den_le hX M (stepAsk L P v senv chk coded inp).S.valid.2.2.2.2.1.1]
     exact (K0.hit M).1 hcase
-  exact ((K.step M).2.2 s x hc hR hinv hx ((TermTable.Holds.le hX K0.out.2.1.1).2 hparts.1)
-    ((TermTable.Holds.le hX K0.out.2.2.1).2 hparts.2) hhit).2.1 ((TermTable.Holds.le hX hcv.1).2 hcond)
+  exact ((K.step M).2.2 s x hc hR hinv hx ((TermTable.Holds.le hX hv.2.2.1.1).2 hparts.1)
+    ((TermTable.Holds.le hX hv.2.2.2.1).2 hparts.2) hhit).2.1 ((TermTable.Holds.le hX hv.2.1.1).2 hcond)
 
 /-- Where the step's context, side conditions, invariants and condition hold, so does what its questions about targets
 are asked after. -/
 theorem stepAsk_targetsContext [Runnable v] {chk : Checked P v} {senv : ServiceEnv L P v lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     (hctx : ∀ c ∈ a.kind.val.context, a.kind.tab.Holds M c) (hside : a.kind.tab.Holds M a.kind.val.side)
-    (hheld : a.kind.tab.Holds M a.kind.val.held) (hcond : a.kind.tab.Holds M a.t.cond) :
+    (hheld : a.kind.tab.Holds M a.kind.val.held) (hcond : a.kind.tab.Holds M a.t.val.cond) :
     ∀ c ∈ a.kind.targetsContext, a.kind.tab.Holds M c := by
   have hcond' : a.kind.tab.Holds M a.kind.val.cond := by
     subst ha
@@ -457,12 +456,12 @@ conditions, invariants and condition hold, the goal fails. -/
 theorem stepAsk_goalOf [Runnable v] (chk : Checked P v)
     (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hside : a.kind.tab.Holds M a.kind.val.side) (hheld : a.kind.tab.Holds M a.kind.val.held)
-    (hcond : a.kind.tab.Holds M a.t.cond) {q : TypedScript} (hle : a.kind.tab.Le q.asked.tab) {goal : Tm .bool}
+    (hcond : a.kind.tab.Holds M a.t.val.cond) {q : TypedScript} (hle : a.kind.tab.Le q.asked.tab) {goal : Tm .bool}
     (hq : q.asked.val.context = a.kind.targetsContext ∧ q.asked.val.asserts = [goal])
     (hun : q.Refuted M) : ¬ q.asked.tab.Holds M goal := by
   have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb
@@ -478,12 +477,12 @@ theorem stepAsk_goalOf [Runnable v] (chk : Checked P v)
 theorem stepAsk_goal [Runnable v] (chk : Checked P v)
     (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hside : a.kind.tab.Holds M a.kind.val.side) (hheld : a.kind.tab.Holds M a.kind.val.held)
-    (hcond : a.kind.tab.Holds M a.t.cond) {r : Grown a.kind.tab (TmIn · .bool)} (hun : (a.ask r).Refuted M) :
+    (hcond : a.kind.tab.Holds M a.t.val.cond) {r : Grown a.kind.tab (TmIn · .bool)} (hun : (a.ask r).Refuted M) :
     ¬ r.tab.Holds M r.val.tm :=
   stepAsk_goalOf chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheld hcond (q := a.ask r) r.le
     ⟨List.append_nil _, rfl⟩ hun
@@ -504,11 +503,11 @@ theorem question_fault [Runnable v] (chk : Checked P v)
     (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs))
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
     (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → q.ask.Refuted M) :
@@ -516,21 +515,21 @@ theorem question_fault [Runnable v] (chk : Checked P v)
   intro hfault
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
   obtain ⟨g, hg, hn, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault g0 (List.contains_iff_mem.1 hf)
-  have hgm : g ∈ stepTargets L v a.t := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
+  have hgm : g ∈ stepTargets L v a.t.val := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hgm
   subst ha
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
   have hlen := forall2_length K.goalsMean
   obtain ⟨gj, hgj', hgj⟩ := forall2_getElem? K.goalsMean (List.getElem?_eq_getElem hj)
   have hlenf : (stepAsk L P v senv chk coded inp).kind.falses.length =
-      (stepTargets L v (stepAsk L P v senv chk coded inp).t).length := by
+      (stepTargets L v (stepAsk L P v senv chk coded inp).t.val).length := by
     rw [KindTable.falses, TermTable.falses_eq, List.length_map, hlen]
-  have hjz : j < ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
+  have hjz : j < ((stepTargets L v (stepAsk L P v senv chk coded inp).t.val).zip
       (stepAsk L P v senv chk coded inp).kind.falses).length := by
     simp [List.length_zip, hlenf, hj]
-  have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv chk coded inp).t)[j], .target j,
+  have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv chk coded inp).t.val)[j], .target j,
       (stepAsk L P v senv chk coded inp).target j,
-      ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
+      ((stepTargets L v (stepAsk L P v senv chk coded inp).t.val).zip
         (stepAsk L P v senv chk coded inp).kind.falses)[j].2⟩ :
         Question L v lf senv.nT) ∈ qs := by
     simp only [questions, questionsOf] at hq

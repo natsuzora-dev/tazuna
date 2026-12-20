@@ -1173,9 +1173,8 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
     Grown a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (deadlineGoal L chk.callerStructureFree senv deadline dc hdc inp (t := a.kind.tab.fork)
-    (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _)) a.S
-    (by subst ha; exact (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1.le (TermTable.le_fork _))
-    a.t.out (by subst ha; exact (stepAsk L P v senv chk coded inp).valid.le (TermTable.le_fork _))).weaken
+    (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _)) a.S.val
+    (a.S.valid.le (TermTable.le_fork _)) a.t.val.out (a.t.valid.1.le (TermTable.le_fork _))).weaken
     (TermTable.le_fork _)
 
 theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
@@ -1183,7 +1182,7 @@ theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked P v
     (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
     (deadlineGoals L chk coded senv deadline dc hdc inp a ha).Keeps fun X r =>
-      DeadlineGoalMeans chk.callerStructureFree deadline inp a.S a.t.out X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
+      DeadlineGoalMeans chk.callerStructureFree deadline inp a.S.val a.t.val.out X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
   unfold deadlineGoals
   exact (deadlineGoal_keeps chk.callerStructureFree senv deadline hdc inp _ _ _).weaken _
 

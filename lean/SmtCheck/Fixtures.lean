@@ -139,18 +139,18 @@ def Fixture.command (f : Fixture) {L : Layout} {slots : Nat} (i : Nat) : Except 
   if h : i < f.v.commands.length then pure (.command ⟨i, h⟩ (stateWidth f.v) (stateWidth f.v + 1))
   else throw s!"{f.v.name}: no command {i}"
 
-/-- A step's questions as prove asks them (`questionsOf`), built by the nodes prove's `stepAsk` builds: the bound's,
-then each target's, each with the context it is asked after and the script that adds its goal. -/
+/-- A step's questions as prove asks them (`questionsOf`), read off prove's `stepAsk`: the bound's, then each
+target's, each with the context it is asked after and the script that adds its goal. -/
 def stepQuestions (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (coded : StateCoded L f.lf)
     (inp : SymInput L f.v f.lf senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
-  match kindNodes L f.c.P f.v senv coded inp senv.tab.fork with
-  | ((_, t, context, side, held, cond, bound, goals), st) =>
-    let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.sorts senv.inputs) false
-      (List.range (stateTys f.v ++ inp.tys).length) st
-    let tctx := context ++ [side, held, cond]
-    return (none, ← base context, ← base (context ++ [bound])) ::
-      (← (stepTargets L f.v t).zipIdx.mapM fun (g, j) => do
-        pure (some g, ← base tctx, ← base (tctx ++ goals[j]?.toList)))
+  have : Runnable f.v := f.c.runnable f.hv
+  let a := stepAsk L f.c.P f.v senv (f.c.checked f.v f.hv) coded inp
+  let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.sorts senv.inputs) false
+    (List.range (stateTys f.v ++ inp.tys).length) a.kind.tab
+  let tctx := a.kind.val.context ++ [a.kind.val.side, a.kind.val.held, a.kind.val.cond]
+  return (none, ← base a.kind.val.context, ← base (a.kind.val.context ++ [a.kind.val.bound])) ::
+    (← (stepTargets L f.v a.t.val).zipIdx.mapM fun (g, j) => do
+      pure (some g, ← base tctx, ← base (tctx ++ a.kind.val.goals[j]?.toList)))
 
 /-- The bound question of the step of the input `inp`, at `slots` slots. -/
 def boundScript (f : Fixture) (slots : Nat)

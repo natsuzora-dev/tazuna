@@ -491,9 +491,9 @@ def CoveredWith (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v
     (∀ j (h : j < (stateTys v ++ inp.tys ++ etys).length),
       Sorted L lf.table (stateTys v ++ inp.tys ++ etys)[j] (M.vars j)) ∧
     LayoutSorted L lf.table (stateTys v ++ inp.tys ++ etys) M ∧
-    (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
+    (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
     inp.decode M L hc = some x ∧
-    (stepAsk L P v senv chk coded inp).t.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M ∧
+    (stepAsk L P v senv chk coded inp).t.val.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M ∧
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
 
 abbrev Covered (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
@@ -528,11 +528,11 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
   have hext : ∀ j (hj : j < ws.length), M.vars (stateWidth v + ivs.length + j) = ws[j] := fun j hj =>
     coverModel_vars (by rw [List.getElem?_append_right (by simp; omega), List.length_append, hlen,
       Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj])
-  have hS : ∀ inp, (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf =
+  have hS : ∀ inp, (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf =
       some s := fun inp =>
-    decode_embedState 0 s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.2
+    decode_embedState 0 s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars
   have hcase : ∀ inp : SymInput L v lf senv.nT, (∀ k j to w, inp ≠ .response k j to w) →
-      (stepAsk L P v senv chk coded inp).t.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M := fun inp hr =>
+      (stepAsk L P v senv chk coded inp).t.val.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M := fun inp hr =>
     ((stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).hit M).2 (by cases inp <;> first | rfl | exact absurd rfl (hr _ _ _ _))
   have hsorted := embedState_sorted lf hvals
   have hsrt := embedState_inTypeSort lf hvals
@@ -684,7 +684,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
         hinT _ (by simp [mem_stepInputs]) ⟨inTypeSort_int (Sorted_int _), embedV_inTypeSort hw, trivial⟩, hS _, ?_,
             ((stepAsk_means L P v senv chk coded _ (TermTable.Le.refl _)).hit M).2 (by
               simp only [SymInput.hits]
-              rw [((stepAsk_means L P v senv chk coded _ (TermTable.Le.refl _)).vars.2 M).2.2.2.2.1, hden, h0]
+              rw [((stepAsk_means L P v senv chk coded _ (TermTable.Le.refl _)).vars M).2.2.2.2.1, hden, h0]
               exact hhit),
             fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
           simp [SymInput.decode, decodeResponse, h0, h1, natOf]
@@ -769,9 +769,9 @@ structure ReachedAt (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnab
     {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
     (M : SolverModel) (s : State v) (x : Input v) : Prop where
   caller : v.caller.isStructureFree T = true
-  state : (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s
+  state : (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s
   input : inp.decode M L caller = some x
-  case : (stepAsk L P v senv chk coded inp).t.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M
+  case : (stepAsk L P v senv chk coded inp).t.val.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M
   inv : Step.PendingInv P s
   supp : Step.StateBelowCounter s
   keys : Step.KeysOk s

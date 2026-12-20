@@ -63,7 +63,7 @@ may show the target, and false elsewhere; the step's events are read once. -/
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Grown a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)
   (G.mapT (t := a.kind.tab.fork) gs fun hle g _ =>
-    if mayShowBy ev g inp then kindHitT L g inp a.t.out (a.valid.le ((TermTable.le_fork _).trans hle))
+    if mayShowBy ev g inp then kindHitT L g inp a.t.val.out (a.t.valid.1.le ((TermTable.le_fork _).trans hle))
     else G.lit false).weaken (TermTable.le_fork _)
 
 variable {L} in
@@ -71,7 +71,7 @@ variable {L} in
 theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
     (showsHits L P gs inp a).Keeps fun X r => Forall2 (fun g hit => mayShow P g inp = true → ∀ hc M s x,
-      inp.decode M L hc = some x → a.t.out.Rel X M L lf s x (step v s x) →
+      inp.decode M L hc = some x → a.t.val.out.Rel X M L lf s x (step v s x) →
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → Hits v g x (step v s x) → X.Holds M hit) gs r.ids := by
   unfold showsHits
   exact G.mapT_keeps gs _ fun g _ _ hle => by
@@ -95,7 +95,7 @@ built in a table that keeps the step's, which holds where the step hits the targ
 theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
     (a : StepAsk L v lf inp.stepKind) {j : Nat} (hj : j < gs.length) :
     ∃ r : Grown a.kind.tab (TmIn · .bool), (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
-        a.t.out.Rel r.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+        a.t.val.out.Rel r.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
         Hits v gs[j] x (step v s x) → r.tab.Holds M r.val.tm) ∧
       ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ r.tab.Holds M r.val.tm) ∨
         (showsAsks L P gs inp a)[j]? = some (some (a.ask r))) := by
@@ -235,10 +235,10 @@ theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     (hshow : ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) → q.Refuted M)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L P v s x)
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) : ¬ Hits v gs[j] x (step v s x) := by
   cases hmay : mayShow P gs[j] inp

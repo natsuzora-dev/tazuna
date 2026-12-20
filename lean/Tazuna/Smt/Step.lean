@@ -124,6 +124,16 @@ def StepOut.Valid (X : TermTable) {k : StepKind} : StepOut L v lf k → Prop
   | .event o => o.Valid X
   | .clock o => o.timely.Valid X ∧ o.found.Valid X ∧ o.finish.Valid X
 
+/-- The terms a step is read through are in `X`: its out lines, its condition and its codes' and sites' conditions. -/
+def EncodedStep.Valid (X : TermTable) {k : StepKind} (t : EncodedStep L v lf k) : Prop :=
+  t.out.Valid X ∧ t.cond.Valid X ∧ t.codes.Valid X ∧ t.sites.Valid X
+
+variable (L v lf) in
+/-- An encoded step whose terms are in `u`: the plain step with one proof. -/
+structure EncodedIn (k : StepKind) (u : TermTable) where
+  val : EncodedStep L v lf k
+  valid : val.Valid u
+
 /-- The case `StepOut.case` builds holds in `M`. -/
 def StepOut.Hit (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L v lf k → Prop
   | .response o => X.Holds M o.hit

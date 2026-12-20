@@ -97,11 +97,11 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     {coded : StateCoded L lf} {deadline : DeadlineV T Nat v.data v.event}
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} {hdc : dc.Ok senv.tab} {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hside : a.kind.tab.Holds M a.kind.val.side) (hheld : a.kind.tab.Holds M a.kind.val.held)
-    (hcond : a.kind.tab.Holds M a.t.cond) {tr : v.event.den0 T}
+    (hcond : a.kind.tab.Holds M a.t.val.cond) {tr : v.event.den0 T}
     (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
     {j : Bool} (hun : (if j then (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2 else (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1).Refuted M) :
     ¬ (deadlineGoals L chk coded senv deadline dc hdc inp a ha).tab.Holds M (if j then (deadlineGoals L chk coded senv deadline dc hdc inp a ha).val.2.2.tm else (deadlineGoals L chk coded senv deadline dc hdc inp a ha).val.2.1.tm) := by
@@ -137,10 +137,10 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} (hdc : dc.Ok senv.tab) {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     (hunT : (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.Refuted M)
-    {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
+    {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
+    (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L P v s x) (htime : Step.timelyAt s x = true)
     {tr : v.event.den0 T} (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
     (hunB : (∃ dc' : DeadlineCode L senv.tys.data senv.tys.event deadline, ∃ hdc' : dc'.Ok senv.tab,
@@ -151,15 +151,14 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
   let E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
   have hG := And.intro E.le (deadlineGoals_keeps L chk coded senv deadline dc hdc inp a ha _ (TermTable.Le.refl _))
   have hrel := stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb hG.1
-  have K0 : a.S.Valid a.kind.tab ∧ StepMeans P a.kind.tab a.S inp a.t := by
+  have K0 : StepMeans P a.kind.tab a.S.val inp a.t.val := by
     subst ha
-    have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
-    exact ⟨K.vars.1, K.step⟩
+    exact (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).step
   have hR0 := decode_state hS
-  have hR := StateRel.le hG.1 K0.1 hR0
+  have hR := StateRel.le hG.1 a.S.valid hR0
   have hst : stepFits L.count L.written s x := by
     obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
-    exact ((K0.2 M).2.2 s x hc hR0 hinv hx hcodes hsites hcase).1.1 hcond
+    exact ((K0 M).2.2 s x hc hR0 hinv hx hcodes hsites hcase).1.1 hcond
   have htv : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tr) (M.vars (trigVar inp)) :=
     decode_rel _ _ _ htr
   have E := hG.2.2 M s x tr hR hx hrel htv
@@ -175,7 +174,7 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     have hn := deadline_own (j := false) (hdc := hdc') chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond
       htr (by simpa using hun)
     simp only [Bool.false_eq_true, ite_false] at hn
-    rwa [(hG'.2.2 M s x tr (StateRel.le hG'.1 K0.1 hR0) hx
+    rwa [(hG'.2.2 M s x tr (StateRel.le hG'.1 a.S.valid hR0) hx
       (stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb hG'.1) htv).1] at hn
   have hgT := own true hunT
   simp only [ite_true] at hgT
@@ -453,7 +452,7 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     (hM : ∀ n (h : n < (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.tys.length),
       VarSorted L lf.table (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.tys[n] (M.vars n))
     (hctx : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.tree.asserts, Holds M c) :
-    ∃ s x tr, (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
+    ∃ s x tr, (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
       inp.decode M L chk.callerStructureFree = some x ∧ decodeV (T := T) L v.event (M.vars (trigVar inp)) = some tr := by
   obtain ⟨ht, -, -⟩ := deadlineQuestions_facts (hdc := hdc) _ (List.mem_cons_of_mem _ List.mem_cons_self)
   obtain ⟨hall, -, -⟩ := deadlineQuestions_asked (hdc := hdc) (rfl : stepAsk L P v senv chk coded inp = _)
@@ -483,7 +482,7 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     (TermTable.Holds.le hG.1 ((stepAsk L P v senv chk coded inp).kind.valid_context hc).1).1
       (hctx' c (by rw [hq]; exact List.mem_append_left _ (List.mem_append_left _ hc)))
   rw [hcx] at hX
-  obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars.2 htot (hX wf (by simp)) (hX below (by simp)) hst
+  obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars htot (hX wf (by simp)) (hX below (by simp)) hst
   obtain ⟨x, hx⟩ := hitot M (by rw [stepInputs_terms hmem]; exact forall2_range_vars inp.tys _ hip) (hX iwf (by simp))
   have hev : v.event.isStructureFree lf.table = true :=
     lf.isStructureFree_push lf.tys.event v.event_isStructureFree
@@ -503,7 +502,7 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} {hdc : dc.Ok senv.tab} {inp : SymInput L v lf senv.nT}
     (hM : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.script.tree.asserts, Holds M c)
     {s : State v}
-    (hS : (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s)
+    (hS : (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {tr : v.event.den0 T} (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr)) :
     deadline.breaks s x tr ≠ [] := by
@@ -514,9 +513,7 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   obtain ⟨-, -, hgoal, hrel⟩ := ask_soundOf chk senv rfl (q := (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2) (by rw [htab]; exact hG.1) ⟨hq, h2⟩
     (((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.script.holds_iff M).1 hM) hS hx hG.1
   rw [htab] at hgoal
-  have hS0 : (stepAsk L P v senv chk coded inp).S.Valid (stepAsk L P v senv chk coded inp).kind.tab :=
-    (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1
-  have hR := StateRel.le hG.1 hS0 (decode_state hS)
+  have hR := StateRel.le hG.1 (stepAsk L P v senv chk coded inp).S.valid (decode_state hS)
   have E := hG.2.2 M s x tr hR hx hrel (decode_rel _ _ _ htr)
   obtain ⟨-, -, -, -, hb⟩ := E.2.1 hgoal
   intro hnil
