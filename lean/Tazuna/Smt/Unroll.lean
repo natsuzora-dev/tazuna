@@ -182,28 +182,64 @@ theorem FinishOut.ok_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo
   · obtain ⟨cs, hcs, hcy⟩ := forall2_mem_right hhsX a ha
     exact (hcy.2 M).2 (h cs hcs)
 
+theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
+    {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
+  ⟨hf.1.2.2.2.1.1, hn, hf.1.2.2.2.2, hf.1.2.2.2.1.2.2.1, hf.2.1, hf.1.2.2.2.1.2.1⟩
+
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
 notEnabled, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
 end's; a rejected command's is the state past one counter (`Step.haltState`); elsewhere it is Invalid, notEnabled, a
 fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
 enable are notEnabled, so no run takes them. -/
-def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (S : SymState L v) :
-    (inp : SymInput L v lf n) → StepOut L v lf inp.stepKind → B (Tm .bool × SymState L v)
-  | .command .., .command o => do
-    let rules ← B.allT (o.rules.map (·.2))
-    let admitted ← B.andT o.callerOk (← B.andT rules o.decided.ok)
-    let ensured ← B.allT (o.decided.ensures.map (·.2))
-    let reached ← B.andT admitted ensured
-    let rejected ← B.andT o.callerOk (← B.andT rules (← B.not o.decided.ok))
-    let taken ← B.andT (← B.or (← B.not admitted) ensured) (← B.or (← B.not reached) (← o.finish.ok))
-    let fresh ← B.ite rejected (← B.add S.fresh (← B.int 1)) S.fresh
-    pure (taken, ← SymState.ite reached (o.finish.state S.now) { S with fresh })
-  | .query .., .query _ => do pure (← tt, S)
-  | .response .., .response o => do pure (← B.andT o.holds (← o.finish.ok), o.finish.state S.now)
-  | .event .., .event o => do pure (← o.ok, o.state S.now)
-  | .clock advance, .clock o => do
-    pure (← B.andT (← o.taken) (← o.finish.ok), o.finish.state (← B.add S.now (← B.var _ advance)))
-  | .timer .., .clock o => do pure (← B.andT (← o.taken) (← o.finish.ok), o.finish.state S.now)
+def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
+    (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Grown t (fun u => TmIn u .bool × StateIn L v u) :=
+  fun inp o => match inp, o.val, o.valid with
+  | .command .., .command o, ho =>
+    (G.allT (o.rules.map (·.2)) fun a ha => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact ho.2.1 p hp).bind fun h1 rules =>
+    (G.andT rules ⟨o.decided.ok.id, ho.2.2.1.le h1⟩).bind fun h2 a1 =>
+    (G.andT ⟨o.callerOk.id, ho.1.le (by le_chain)⟩ a1).bind fun h3 adm =>
+    (G.allT (o.decided.ensures.map (·.2)) fun a ha => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ho.2.2.2.2.1 p hp).le (by le_chain)).bind fun h4 ens =>
+    (G.andT (adm.lift h4) ens).bind fun h5 rea =>
+    (G.not ⟨o.decided.ok.id, ho.2.2.1.le (by le_chain)⟩).bind fun h6 nok =>
+    (G.andT (rules.lift (by le_chain)) nok).bind fun h7 r1 =>
+    (G.andT ⟨o.callerOk.id, ho.1.le (by le_chain)⟩ r1).bind fun h8 rej =>
+    (G.not (adm.lift (by le_chain))).bind fun h9 nad =>
+    (G.or nad (ens.lift (by le_chain))).bind fun h10 o1 =>
+    (G.not (rea.lift (by le_chain))).bind fun h11 nre =>
+    (B.grown _ (FinishOut.ok_made (ho.2.2.2.2.2.2.le (by le_chain)))).bind fun h12 fok =>
+    (G.or (nre.lift h12) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h13 o2 =>
+    (G.andT (o1.lift (by le_chain)) o2).bind fun h14 tk =>
+    (G.int 1).bind fun h15 one =>
+    (G.add ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩ one).bind fun h16 sf =>
+    (G.ite (rej.lift (by le_chain)) sf ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩).bind fun h17 fr =>
+    have l17 : t.Le _ := by le_chain
+    (B.grown _ (SymState.ite_made (b := { S.val with fresh := fr.tm }) (rea.lift (by le_chain)).valid
+      (FinishOut.state_valid (ho.2.2.2.2.2.2.le l17) (S.valid.2.1.le l17))
+      ⟨S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17, S.valid.2.2.2.2.1.le l17,
+        fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩)).bind fun h18 S' =>
+    .pure (tk.lift (by le_chain), ⟨S'.val, (S'.holds _ (.refl _)).1⟩)
+  | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (c, ⟨S.val, S.valid.le h1⟩)
+  | .response .., .response o, ho =>
+    (B.grown _ (FinishOut.ok_made ho.2.2)).bind fun h1 fok =>
+    (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h2 c =>
+    .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (h1.trans h2)) (S.valid.2.1.le (h1.trans h2))⟩)
+  | .event .., .event o, ho =>
+    (B.grown _ (FinishOut.ok_made ho)).bind fun h1 fok =>
+    .pure (⟨fok.val.id, (fok.holds _ (.refl _)).1⟩, ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
+  | .clock advance, .clock o, ho =>
+    (B.grown o.taken (B.andT_holds ho.1 ho.2.1)).bind fun h1 tk =>
+    (B.grown _ (FinishOut.ok_made (ho.2.2.le h1))).bind fun h2 fok =>
+    (G.andT ⟨tk.val.id, (tk.holds _ h2).1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
+    (G.var .int advance).bind fun h4 av =>
+    (G.add ⟨S.val.now.id, S.valid.2.1.le (by le_chain)⟩ av).bind fun h5 nw =>
+    .pure (c.lift (h4.trans h5), ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
+  | .timer .., .clock o, ho =>
+    (B.grown o.taken (B.andT_holds ho.1 ho.2.1)).bind fun h1 tk =>
+    (B.grown _ (FinishOut.ok_made (ho.2.2.le h1))).bind fun h2 fok =>
+    (G.andT ⟨tk.val.id, (tk.holds _ h2).1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
+    .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
 
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}

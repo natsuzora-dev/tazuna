@@ -674,7 +674,7 @@ theorem OneChain.covers [Runnable v] {X : TermTable}
         exact List.getElem_append_left h
       obtain ⟨hvs, hxb, hfit1, hsh, hno⟩ := hfit
       have hc1 := ho.covers chk senv hR hinv h0 hs hvs hxb hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
-        (fun _ _ _ hdec a g haf hg hrel => hg ▸ (haf.2.2 M s x hR hdec hrel).1.2 hno) hf hvars1
+        (fun _ _ _ hdec a g haf hg hrel => hg ▸ (haf M s x hR hdec hrel).1.2 hno) hf hvars1
       obtain ⟨hat, -, hshows⟩ := ho.at_ hR hinv hs hc1.1 hc1.2
       have ih' := ih hfs hat.2.2.1 (step_inv chk.sites chk.reach s hinv x) (fun h => by omega) (hs.append hshows)
         hfits fun q h => by
