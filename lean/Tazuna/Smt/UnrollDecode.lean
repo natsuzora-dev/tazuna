@@ -457,23 +457,22 @@ def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v 
 /-- Whether the step breaks a target equal to `g`: any of its targets equal to `g` is broken. -/
 def breakT {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOutIn L v lf inp.stepKind t) :
     Grown t (TmIn · .bool) :=
-  (B.grown _ (Made.mapM (R := fun g X x => x.Valid X ∧ ∀ M, (X.Holds M x ↔ out.val.Breaks X M inp.command? g))
-    ((out.val.targets inp.command?).filter (· == g))
-    fun g _ _ h' => StepOut.breaks_made inp.command? g (out.valid.le h'))).bind fun {t1} _ cs =>
-  G.anyT cs.val ((forall2_all (Q := fun x => x.Valid t1) (Q' := fun _ => True)
-    (fun _ _ h => iff_of_true h.1 trivial) (cs.holds t1 (.refl _))).2 fun _ _ => trivial)
+  (G.mapT ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
+    StepOutIn.breaks ⟨out.val, out.valid.le hle⟩ inp.command? g).bind fun _ cs =>
+  G.anyT cs.ids cs.valid
 
 theorem breakT_keeps [Runnable v] {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n)
     (out : StepOutIn L v lf inp.stepKind t) :
     (breakT g inp out).Keeps fun X c => BreaksBy L X g inp out.val c.tm := by
   unfold breakT
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 cs hcs => ?_
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun g X x => ∀ M, (X.Holds M x ↔ out.val.Breaks X M inp.command? g))
+    _ _ fun g _ _ hle => StepOutIn.breaks_keeps _ _ g) fun h1 cs hcs => ?_
   refine (G.anyT_holds _ _).mono fun X hX hc => ?_
   intro M s x f hcmd hrel hf hg
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
   obtain ⟨c', hc', hm⟩ := forall2_mem_left (hcs X ((G.anyT _ _).le.trans hX))
     g' (List.mem_filter.2 ⟨hg', by simp [hm']⟩)
-  exact (hc M).2 ⟨c', hc', (hm.2 M).2 hb⟩
+  exact (hc M).2 ⟨c', hc', (hm M).2 hb⟩
 
 variable (L) in
 /-- What a step goal claims of the term `c` it builds for a step with terms `o` that does `a`. -/
