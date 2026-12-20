@@ -72,40 +72,39 @@ def NoShowLast {n : Nat} (P : List (AnySite T)) (g : BehaviorTarget) (U : Unroll
 
 /-- A cube's goal of a goal `sg` that hits `g` at `U`'s last step means `CubeGoal`. -/
 theorem cubeGoal_hits [Runnable v] (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget) {n : Nat}
-    {t : TermTable} (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t)
-    (sg : Claimed (fun X q => q.Valid X ∧ HitsGoal X hc g U.steps q) t) :
-    CubeGoal L (cubeGoal Bj U hU ⟨sg.val.id, (sg.holds _ (.refl _)).1⟩).tab hc g Bj U
-      (cubeGoal Bj U hU ⟨sg.val.id, (sg.holds _ (.refl _)).1⟩).val.tm := by
-  have hle := (cubeGoal Bj U hU ⟨sg.val.id, (sg.holds _ (.refl _)).1⟩).le
-  refine ⟨sg.val, (sg.holds _ hle).2, fun M hA hS => ?_⟩
-  refine (cubeGoal_den Bj U hU ⟨sg.val.id, (sg.holds _ (.refl _)).1⟩ M).trans ?_
+    {t : TermTable} (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (sg : TmIn t .bool)
+    (hsg : ∀ X, t.Le X → HitsGoal X hc g U.steps sg.tm) :
+    CubeGoal L (cubeGoal Bj U hU sg).tab hc g Bj U (cubeGoal Bj U hU sg).val.tm := by
+  have hle := (cubeGoal Bj U hU sg).le
+  refine ⟨sg.tm, hsg _ hle, fun M hA hS => ?_⟩
+  refine (cubeGoal_den Bj U hU sg M).trans ?_
   rw [Bool.and_eq_true, List.all_eq_true]
   exact ⟨fun a ha => (TermTable.Holds.le hle (hU a (List.mem_of_mem_drop ha)).1).1 (hA a ha),
-    (TermTable.Holds.le hle (sg.holds _ (.refl _)).1.1).1 hS⟩
+    (TermTable.Holds.le hle sg.id_lt).1 hS⟩
 
 variable (L P) in
 /-- The reach cube's run after the base `Bj` extended to `U`: `U`'s steps, and the goal that `U`'s added assertions
 hold and its last step hits `g`; none where that step shows nothing of `g` or the goal folds to false. -/
-def reachGoal [Runnable v] (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget) {n : Nat} {t : TermTable}
+def reachGoal (g : BehaviorTarget) {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Grown t (CubeRoots L v lf n) :=
   if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.inp then .pure ⟨U.steps, none⟩
   else
-    (B.grown (searchGoal L g U.steps) (searchGoal_made g hc hU.2.2)).bind fun hl sg =>
-      (cubeGoal Bj U (fun a ha => (hU.1 a ha).le hl) ⟨sg.val.id, (sg.holds _ (.refl _)).1⟩).bind fun _ q =>
+    (searchGoal L g U.steps hU.2.2).bind fun hl sg =>
+      (cubeGoal Bj U (fun a ha => (hU.1 a ha).le hl) sg).bind fun _ q =>
         .pure ⟨U.steps, q.unlessFalse⟩
 
 /-- A reach cube's run has a goal that means `CubeGoal` in its table, none only where the last step
 shows nothing of `g` or the goal holds in no model. -/
 theorem reachGoal_means [Runnable v] (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget) {n : Nat}
     {t : TermTable} (Bj U : UnrollBase L v lf n) (hU : U.Valid t) :
-    (reachGoal L P hc g Bj U hU).Sat fun {u} c => (∀ q, c.goal = some q → CubeGoal L u hc g Bj U q.tm) ∧
+    (reachGoal L P g Bj U hU).Sat fun {u} c => (∀ q, c.goal = some q → CubeGoal L u hc g Bj U q.tm) ∧
       (c.goal = none → NoShowLast P g U ∨ ∃ q, CubeGoal L u hc g Bj U q ∧ ∀ M, ¬ u.Holds M q) := by
   unfold reachGoal
   split
   · rename_i h
     exact ⟨fun _ h => (by cases h), fun _ => Or.inl h⟩
-  · let S := B.grown (searchGoal L g U.steps) (searchGoal_made g hc hU.2.2)
-    have h := cubeGoal_hits hc g Bj U (fun a ha => (hU.1 a ha).le S.le) S.val
+  · let S := searchGoal L g U.steps hU.2.2
+    have h := cubeGoal_hits hc g Bj U (fun a ha => (hU.1 a ha).le S.le) S.val (searchGoal_keeps g hc hU.2.2)
     simp only [Grown.Sat, Grown.pure]
     refine ⟨fun q hq => ?_, fun hq => .inr ⟨_, h, TmIn.unlessFalse_none hq⟩⟩
     obtain rfl := TmIn.unlessFalse_some hq
@@ -120,7 +119,7 @@ def reachRun [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (g : 
   .weaken hf <|
     (B.grown (extendBase L P v senv Bj.val.base (ps.map some))
       (extendBase_made chk senv (ps.map some) (Bj.le.trans hf) (Bj.val.valid.le hf))).bind fun _ U =>
-      reachGoal L P chk.callerStructureFree g Bj.val.base U.val (U.holds _ (.refl _)).1
+      reachGoal L P g Bj.val.base U.val (U.holds _ (.refl _)).1
 
 /-- A reach cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, and a goal that means `CubeGoal`, none only where the last step shows nothing of `g` or the goal holds in no
 model. -/
@@ -139,11 +138,11 @@ theorem reachRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v
     (extendBase_made chk senv (ps.map some) (Bj.le.trans hf) (Bj.val.valid.le hf))
   have hU := (E.val.holds _ (.refl _)).1
   have e : reachRun L P v chk senv g Bj ps =
-      .weaken (hf.trans E.le) (reachGoal L P chk.callerStructureFree g Bj.val.base E.val.val hU) := by
+      .weaken (hf.trans E.le) (reachGoal L P g Bj.val.base E.val.val hU) := by
     unfold reachRun
     rfl
   rw [e]
-  obtain ⟨-, r', hr', hU'⟩ := E.val.holds _ (reachGoal L P chk.callerStructureFree g Bj.val.base E.val.val hU).le
+  obtain ⟨-, r', hr', hU'⟩ := E.val.holds _ (reachGoal L P g Bj.val.base E.val.val hU).le
   exact ⟨_, r', hr', hU', reachGoal_means chk.callerStructureFree g Bj.val.base E.val.val hU⟩
 
 variable (L P v) in

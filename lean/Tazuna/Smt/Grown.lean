@@ -50,6 +50,10 @@ noncomputable def den (x : TmIn t s) (M : SolverModel) : Val := t.den M x.id
 @[simp] theorem den_lift (x : TmIn t s) (h : t.Le t') (M : SolverModel) : (x.lift h).den M = x.den M :=
   TermTable.den_le h M x.valid.1
 
+/-- A handle's value read in a table that keeps its own. -/
+theorem den_at (x : TmIn t s) (h : t.Le t') (M : SolverModel) : t'.den M x.id = x.den M :=
+  TermTable.den_le h M x.valid.1
+
 end TmIn
 
 /-- A value built from `t`: the table it is in, which keeps `t`'s nodes. -/
@@ -102,6 +106,19 @@ def Sat (x : Grown t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.v
 
 @[simp] theorem bind_sat (x : Grown t F) (k : {t' : TermTable} → t.Le t' → F t' → Grown t' G)
     (P : {t' : TermTable} → G t' → Prop) : (x.bind k).Sat P ↔ (k x.le x.val).Sat P := Iff.rfl
+
+/-- The claim `Q` on the built value, in every table that keeps the one it is in: the form of a claim that speaks of
+tables, read where later values are built. -/
+def Keeps (x : Grown t F) (Q : {u : TermTable} → TermTable → F u → Prop) : Prop := ∀ X, x.tab.Le X → Q X x.val
+
+variable {Q Q' : {u : TermTable} → TermTable → F u → Prop}
+
+/-- A claim on what a `bind` builds is one on what its continuation builds. -/
+theorem keeps_bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' → Grown t' G}
+    {Q : {u : TermTable} → TermTable → G u → Prop} (h : (k x.le x.val).Keeps Q) : (x.bind k).Keeps Q := h
+
+theorem Keeps.mono {x : Grown t F} (h : x.Keeps Q) (hq : ∀ X, x.tab.Le X → Q X x.val → Q' X x.val) : x.Keeps Q' :=
+  fun X hX => hq X hX (h X hX)
 
 end Grown
 

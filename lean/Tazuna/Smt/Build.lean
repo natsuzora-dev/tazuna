@@ -572,6 +572,11 @@ structure ArgsIn (t : TermTable) where
 
 @[simp] theorem ArgsIn.lift_args {t t' : TermTable} (as : ArgsIn t) (h : t.Le t') : (as.lift h).args = as.args := rfl
 
+/-- Boolean handles in `t`: plain handles with one proof, as `ArgsIn`. -/
+structure GoalsIn (t : TermTable) where
+  ids : List (Tm .bool)
+  valid : ∀ x ∈ ids, x.Valid t
+
 namespace G
 
 variable {t : TermTable} {s : SmtSort}
@@ -613,6 +618,10 @@ def or (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
   node (.or a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
+def eq (a b : TmIn t s) : Grown t (TmIn · .bool) :=
+  node (.eq s a.id b.id) (TermTable.fits_of (by
+    simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
+
 def param (s : SmtSort) (i : Nat) : Grown t (TmIn · s) :=
   node (.param s i) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
@@ -652,6 +661,8 @@ theorem and_den (a b : TmIn t .bool) (M : SolverModel) :
 
 theorem or_den (a b : TmIn t .bool) (M : SolverModel) :
     (or a b).den M = .bool ((a.den M).toBool || (b.den M).toBool) := node_den M
+
+theorem eq_den (a b : TmIn t s) (M : SolverModel) : (eq a b).den M = .bool (a.den M == b.den M) := node_den M
 
 theorem param_den (i : Nat) (M : SolverModel) : (param (t := t) s i).den M = M.params i := node_den M
 
@@ -710,6 +721,77 @@ theorem andT_den (a b : TmIn t .bool) (M : SolverModel) :
       rw [Grown.pure_den, lit b h, toBool_bool, Bool.and_true]
     · rw [and_den]
       rfl
+
+/-! What the boolean builders' values mean, read as `Holds` in a table that keeps theirs. -/
+
+theorem _root_.Tazuna.Smt.TmIn.holds_at {X : TermTable} (x : TmIn t .bool) (h : t.Le X) (M : SolverModel) :
+    X.Holds M x.tm ↔ (x.den M).toBool = true := by
+  show (X.den M x.id).toBool = true ↔ _
+  rw [TmIn.den_at x h]
+
+theorem lit_holds (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ b = true) := fun X hX M => by
+  rw [TmIn.holds_at _ hX, Grown.val_den, lit_den, toBool_bool]
+
+theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
+  fun X hX M => by
+    rw [TmIn.holds_at _ hX, Grown.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]
+    simp
+
+theorem andT_holds (a b : TmIn t .bool) :
+    (andT a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) := fun X hX M => by
+  rw [TmIn.holds_at _ hX, Grown.val_den, andT_den, TmIn.holds_at a ((andT a b).le.trans hX),
+    TmIn.holds_at b ((andT a b).le.trans hX), Bool.and_eq_true]
+
+theorem ite_den_at {X : TermTable} (c : TmIn t .bool) (a b : TmIn t s) (hX : (ite c a b).tab.Le X) (M : SolverModel) :
+    X.den M (ite c a b).val.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := by
+  have hle := (ite c a b).le.trans hX
+  rw [TmIn.den_at _ hX, Grown.val_den, ite_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
+
+theorem anyT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
+    (anyT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ a ∈ as, X.Holds M a) := fun X hX M => by
+  rw [TmIn.holds_at _ hX, Grown.val_den, anyT_den, toBool_bool, List.any_eq_true]
+  exact exists_congr fun a => and_congr_right fun ha => by
+    rw [TermTable.Holds, TermTable.den_le ((anyT as h).le.trans hX) M (h a ha).1]
+
+theorem allT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
+    (allT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∀ a ∈ as, X.Holds M a) := fun X hX M => by
+  rw [TmIn.holds_at _ hX, Grown.val_den, allT_den, toBool_bool, List.all_eq_true]
+  exact forall_congr' fun a => imp_congr_right fun ha => by
+    rw [TermTable.Holds, TermTable.den_le ((allT as h).le.trans hX) M (h a ha).1]
+
+/-- What `f` builds of each of `rest`, left to right, from a table that keeps `f`'s. -/
+def mapT.go {α : Type} {t : TermTable} {ks : List α}
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) {s : TermTable} :
+    (rest : List α) → (∀ k ∈ rest, k ∈ ks) → t.Le s → Grown s GoalsIn
+  | [], _, _ => .pure ⟨[], fun _ h => nomatch h⟩
+  | k :: rest, hsub, hs => (f hs k (hsub k (.head _))).bind fun hl x =>
+    (mapT.go f rest (fun k' hk => hsub k' (.tail _ hk)) (hs.trans hl)).bind fun hl' xs =>
+    .pure ⟨(x.lift hl').tm :: xs.ids, fun y hy => by
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact (x.lift hl').valid
+      · exact xs.valid y hy⟩
+
+/-- What `f` builds of each of `ks`, left to right. `f` is passed down unchanged, not rewrapped per element. -/
+def mapT {α : Type} {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t GoalsIn :=
+  mapT.go f ks (fun _ h => h) (.refl t)
+
+theorem mapT.go_keeps {α : Type} {R : α → TermTable → Tm .bool → Prop} {t : TermTable} {ks : List α}
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X c.tm) :
+    {s : TermTable} → (rest : List α) → (hsub : ∀ k ∈ rest, k ∈ ks) → (hs : t.Le s) →
+    (mapT.go f rest hsub hs).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) rest r.ids
+  | _, [], _, _ => fun _ _ => trivial
+  | _, k :: rest, hsub, hs => fun X hX => by
+    have ih := mapT.go_keeps f hf rest (fun k' hk => hsub k' (.tail _ hk)) (hs.trans (f hs k (hsub k (.head _))).le)
+    exact ⟨hf k _ hs X ((mapT.go f rest _ _).le.trans hX), ih X hX⟩
+
+/-- Each of `mapT`'s handles meets what its builder claims of it, in every table that keeps theirs. -/
+theorem mapT_keeps {α : Type} {R : α → TermTable → Tm .bool → Prop} {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X c.tm) :
+    (mapT ks f).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) ks r.ids :=
+  mapT.go_keeps f hf ks _ _
 
 end G
 

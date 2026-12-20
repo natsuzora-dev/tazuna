@@ -56,34 +56,38 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 open TermTable
 
-/-- The hits of the targets `gs` at one step, each the kind test where the step may show the target and false
-elsewhere: each holds where the step, from a state whose terms are its own, hits its target. -/
-theorem showsHits_made [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} (ev : Option (Option (List Nat))) {st : TermTable} (ho : out.Valid st) :
-    Made st (gs.mapM (fun g => if mayShowBy ev g inp then kindHitT L g inp out else ff) st) fun X hits =>
-      Forall2 (fun g hit => hit.Valid X ∧ (mayShowBy ev g inp = true → ∀ hc M s x, inp.decode M L hc = some x →
-        out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
-        Hits v g x (step v s x) → X.Holds M hit)) gs hits := by
-  refine Made.mapM gs fun g _ st' h' => ?_
-  split
-  · exact kindHitT_made g (ho.le h') |>.mono fun X c _ hc => ⟨hc.1, fun _ => hc.2⟩
-  · rename_i hm
-    exact (B.lit_made false).mono fun X c _ hc => ⟨hc.1, fun h => absurd h hm⟩
-
-/-- The dead question of each target in `gs` at one step: the step's events read once, and the targets' hits built
-in one fork of the step's table and judged false together (`TermTable.falses`); none where the target's hit folds
-to false. -/
-def showsAsks [Runnable v] {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : List (Option TypedScript) :=
+/-- The hits of the targets `gs` at one step, built in a fork of the step's table: each the kind test where the step
+may show the target, and false elsewhere; the step's events are read once. -/
+-- Irreducible, as is `QuestionEnv.goal`: types name it.
+@[irreducible] def showsHits {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
+    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Grown a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)
-  let r := a.goal (gs.mapM fun g => if mayShowBy ev g inp then kindHitT L g inp a.t.out else ff)
-  have hr := a.goal_made fun _ h => showsHits_made L gs ev (a.valid.le h)
-  (r.1.attach.zip (r.2.falses r.1 fun x hx => by
-      obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ hx
-      exact h.1)).map fun p =>
-    if p.2 then none else some (a.ask ⟨r.2, hr.1, ⟨p.1.1.id, by
-      obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ p.1.2
-      exact h.1⟩⟩)
+  (G.mapT (t := a.kind.tab.fork) gs fun hle g _ =>
+    if mayShowBy ev g inp then kindHitT L g inp a.t.out (a.valid.le ((TermTable.le_fork _).trans hle))
+    else G.lit false).weaken (TermTable.le_fork _)
+
+variable {L} in
+/-- Each hit holds where the step, from a state whose terms are its own, hits its target and may show it. -/
+theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
+    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
+    (showsHits L P gs inp a).Keeps fun X r => Forall2 (fun g hit => mayShow P g inp = true → ∀ hc M s x,
+      inp.decode M L hc = some x → a.t.out.Rel X M L lf s x (step v s x) →
+      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → Hits v g x (step v s x) → X.Holds M hit) gs r.ids := by
+  unfold showsHits
+  exact G.mapT_keeps gs _ fun g _ _ hle => by
+    split
+    · rename_i hm
+      exact (kindHitT_hits g _).mono fun X _ hc hmay => hc
+    · rename_i hm
+      exact fun X _ hmay => absurd (by rw [mayShowBy_eq]; exact hmay) hm
+
+/-- The dead question of each target in `gs` at one step: the targets' hits (`showsHits`) judged false together
+(`TermTable.falses`); none where the target's hit folds to false. -/
+def showsAsks {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
+    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : List (Option TypedScript) :=
+  let r := showsHits L P gs inp a
+  (r.val.ids.attach.zip (r.tab.falses r.val.ids r.val.valid)).map fun p =>
+    if p.2 then none else some (a.ask ⟨r.tab, r.le, ⟨p.1.1.id, r.val.valid _ p.1.2⟩⟩)
 
 variable {L} in
 /-- The `j`th dead question at a step is none where its hit holds in no model, or the question of its hit: a term
@@ -95,11 +99,12 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
         Hits v gs[j] x (step v s x) → r.tab.Holds M r.val.tm) ∧
       ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ r.tab.Holds M r.val.tm) ∨
         (showsAsks L P gs inp a)[j]? = some (some (a.ask r))) := by
-  have hm := a.goal_made fun _ h => showsHits_made L gs ((eventDecl v).map (inp.evs P ·)) (a.valid.le h)
-  obtain ⟨hit, hhj, hR⟩ := forall2_getElem? hm.2 (List.getElem?_eq_getElem hj)
-  have hjl : j < (a.goal (gs.mapM fun g => if mayShowBy ((eventDecl v).map (inp.evs P ·)) g inp then
-      kindHitT L g inp a.t.out else ff)).1.length := (List.getElem?_eq_some_iff.1 hhj).1
-  refine ⟨⟨_, hm.1, ⟨hit.id, hR.1⟩⟩, fun hmay => hR.2 (by rw [mayShowBy_eq]; exact hmay), ?_⟩
+  let R := showsHits L P gs inp a
+  have hm := showsHits_keeps (P := P) gs inp a R.tab (.refl _)
+  simp only [] at hm
+  obtain ⟨hit, hhj, hR⟩ := forall2_getElem? hm (List.getElem?_eq_getElem hj)
+  have hjl : j < R.val.ids.length := (List.getElem?_eq_some_iff.1 hhj).1
+  refine ⟨⟨R.tab, R.le, ⟨hit.id, R.val.valid hit (List.mem_of_getElem? hhj)⟩⟩, hR, ?_⟩
   unfold showsAsks
   simp only [List.getElem?_map, TermTable.falses_eq]
   rw [List.getElem?_eq_getElem (by simpa using hjl)]
@@ -108,15 +113,14 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
   split
   · rename_i hf
     exact .inl ⟨rfl, fun M => TermTable.not_holds_of_folds (e ▸ hf) M⟩
-  · exact .inr (by simp only [e])
+  · exact .inr (by simp only [e]; rfl)
 
 variable {L} in
 theorem showsAsks_length [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : (showsAsks L P gs inp a).length = gs.length := by
-  have hm := a.goal_made fun _ h => showsHits_made L gs ((eventDecl v).map (inp.evs P ·)) (a.valid.le h)
   unfold showsAsks
   simp only [List.length_map, List.length_zip, List.length_attach, TermTable.falses_eq, Nat.min_self]
-  exact (forall2_length hm.2).symm
+  exact (forall2_length (showsHits_keeps (P := P) gs inp a _ (.refl _))).symm
 
 end
 
