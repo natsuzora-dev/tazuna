@@ -414,7 +414,7 @@ def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun (s, base) =>
     ((s.written []).printed.scope.defs.size,
       ((s.written []).absPrefix [] (s.tab.litsAdd .empty s.asserts s.valid).sorted).isSome,
-      s.asserts.map (s.tab.foldsFalse ·), s.asserts.map (s.tab.denOf rowModel ·.id) == [s.tab.denOf rowModel base.id])
+      s.asserts.attach.map (fun x => s.tab.foldsFalse x.1 (s.valid x.1 x.2)), s.asserts.map (s.tab.denOf rowModel ·.id) == [s.tab.denOf rowModel base.id])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do

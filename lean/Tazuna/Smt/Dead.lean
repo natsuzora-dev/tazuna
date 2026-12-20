@@ -78,7 +78,9 @@ def showsAsks [Runnable v] {lf : LayoutFacts v} (P : List (AnySite T)) (gs : Lis
   let ev := (eventDecl v).map (inp.evs P ·)
   let r := a.goal (gs.mapM fun g => if mayShowBy ev g inp then kindHitT L g inp a.t.out else ff)
   have hr := a.goal_made fun _ h => showsHits_made L gs ev (a.valid.le h)
-  (r.1.attach.zip (r.2.falses r.1)).map fun p =>
+  (r.1.attach.zip (r.2.falses r.1 fun x hx => by
+      obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ hx
+      exact h.1)).map fun p =>
     if p.2 then none else some (a.ask (p.1.1, r.2) hr.1 (by
       obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ p.1.2
       exact h.1))

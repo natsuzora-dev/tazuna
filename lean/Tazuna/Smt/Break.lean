@@ -58,7 +58,7 @@ theorem StepGoal.breaks_spec {L : Layout} {v : ServiceV T} [Runnable v] {lf : La
 /-- Whether the step's goal of breaking a target equal to `g` folds to false in the step's fork. -/
 def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
   let r := q.anyGoal (q.goalsOf g)
-  r.2.foldsFalse r.1
+  r.2.foldsFalse r.1 (q.anyGoal_made (q.goalsOf_goals g)).2.1
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
@@ -445,7 +445,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       · exact stepAsk_goal_unsat chk senv ha hS hinvs hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 hinX.2.2 hM' hsel
           (r := a.anyGoal a.kind.goals) (hle := hba.1) (hv := hba.2.1) hu fun hrel => hba.2.2 g M _ x f (command?_of_decode hxd) hrel hf hg
       · have hrel := stepAsk_rel_at chk senv ha hS hinvs hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2) hb.1
-        exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ ▸ hf0) M
+        exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ (a.anyGoal_made (a.goalsOf_goals g)).2.1 ▸ hf0) M
           (hb.2.2 M _ x f (command?_of_decode hxd) hrel hf hg)
     · exact h.1 f hf
   | @split ps hp _ ih =>

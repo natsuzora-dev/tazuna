@@ -296,39 +296,36 @@ theorem den_of_constAt {t : TermTable} : ∀ {i : Nat} (M : SolverModel) {ps : L
       simp only [List.getElem?_map, hr, Option.map_some, Function.comp_apply,
         kid r (List.mem_cons_of_mem _ (List.mem_of_getElem? hr)) w hw]
 
-/-- `constAtM` at a root handle, which may lie past the table: none there. -/
-def constRootM (t : TermTable) (ps : List (Option Val)) (i : Nat) (m : EqMemo (t.constAt ps)) :
-    {r // r = t.constAt ps i} × EqMemo (t.constAt ps) :=
-  if hi : i < t.size then t.constAtM ps i hi m else (⟨none, (constAt_of_ge hi).symm⟩, m)
+/-- Whether `g`, a node of `t`, folds to `false` with no parameters. -/
+def foldsFalse (t : TermTable) (g : Tm .bool) (hg : g.Valid t) : Bool :=
+  ((t.constAtM [] g.id hg.1 .empty).1.1.map Val.toBool) == some false
 
-/-- Whether `g` folds to `false` with no parameters. -/
-def foldsFalse (t : TermTable) (g : Tm .bool) : Bool := ((t.constRootM [] g.id .empty).1.1.map Val.toBool) == some false
-
-/-- Whether each of `gs` folds to `false` with no parameters, shared nodes read once for all. -/
-def falses (t : TermTable) (gs : List (Tm .bool)) : List Bool :=
-  (gs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
-    let (r, m) := t.constRootM [] g.id acc.2
+/-- Whether each of `gs`, nodes of `t`, folds to `false` with no parameters, shared nodes read once for all. -/
+def falses (t : TermTable) (gs : List (Tm .bool)) (h : ∀ g ∈ gs, g.Valid t) : List Bool :=
+  (gs.attach.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
+    let (r, m) := t.constAtM [] g.1.id (h g.1 g.2).1 acc.2
     ((r.1.map Val.toBool == some false) :: acc.1, m)) ([], .empty)).1.reverse
 
-theorem foldsFalse_eq (t : TermTable) (g : Tm .bool) :
-    t.foldsFalse g = ((t.constAt [] g.id).map Val.toBool == some false) := by
-  simp only [foldsFalse, (t.constRootM [] g.id .empty).1.2]
+theorem foldsFalse_eq (t : TermTable) (g : Tm .bool) (hg : g.Valid t) :
+    t.foldsFalse g hg = ((t.constAt [] g.id).map Val.toBool == some false) := by
+  simp only [foldsFalse, (t.constAtM [] g.id hg.1 .empty).1.2]
 
-theorem falses_eq (t : TermTable) (gs : List (Tm .bool)) :
-    t.falses gs = gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false := by
-  have h : ∀ (gs : List (Tm .bool)) (acc : List Bool) (m : EqMemo (t.constAt [])),
-      (gs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
-        let (r, m) := t.constRootM [] g.id acc.2
+theorem falses_eq (t : TermTable) (gs : List (Tm .bool)) (hgs : ∀ g ∈ gs, g.Valid t) :
+    t.falses gs hgs = gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false := by
+  have h : ∀ (xs : List {g // g ∈ gs}) (acc : List Bool) (m : EqMemo (t.constAt [])),
+      (xs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
+        let (r, m) := t.constAtM [] g.1.id (hgs g.1 g.2).1 acc.2
         ((r.1.map Val.toBool == some false) :: acc.1, m)) (acc, m)).1 =
-        (gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false).reverse ++ acc := by
-    intro gs
-    induction gs with
+        (xs.map fun g => (t.constAt [] g.1.id).map Val.toBool == some false).reverse ++ acc := by
+    intro xs
+    induction xs with
     | nil => intro acc m; rfl
-    | cons g gs ih =>
+    | cons g xs ih =>
       intro acc m
-      simp only [List.foldl_cons, (t.constRootM [] g.id m).1.2, ih, List.map_cons, List.reverse_cons,
+      simp only [List.foldl_cons, (t.constAtM [] g.1.id (hgs g.1 g.2).1 m).1.2, ih, List.map_cons, List.reverse_cons,
         List.append_assoc, List.cons_append, List.nil_append]
   simp only [falses, h, List.append_nil, List.reverse_reverse]
+  exact List.map_attach_eq_pmap.trans (List.pmap_eq_map (f := fun g : Tm .bool => (t.constAt [] g.id).map Val.toBool == some false) _)
 
 /-- A node that folds to `false` with no parameters holds in no model. -/
 theorem not_holds_of_folds {t : TermTable} {g : Tm .bool}
@@ -342,16 +339,18 @@ theorem not_holds_of_folds {t : TermTable} {g : Tm .bool}
 end TermTable
 
 /-- `q`, none where it folds to `false` in the table it is built in. -/
-def B.unlessFalse (q : Tm .bool) : B (Option (Tm .bool)) := fun st => (if st.foldsFalse q then none else some q, st)
+def B.unlessFalse (q : Tm .bool) : B (Option (Tm .bool)) := fun st =>
+  (if h : q.Valid st then if st.foldsFalse q h then none else some q else some q, st)
 
 /-- `unlessFalse` gives `q` itself, or none where `q` holds in no model. -/
 theorem B.unlessFalse_made {st : TermTable} {q : Tm .bool} (hq : q.Valid st) :
     Made st (B.unlessFalse q st) fun X o => (o = none → ∀ M, ¬ X.Holds M q) ∧ ∀ q', o = some q' → q' = q := by
   refine ⟨TermTable.Le.refl _, fun X hX => ?_⟩
   unfold B.unlessFalse
+  simp only [hq, dite_true]
   split
   · rename_i h
-    exact ⟨fun _ M hh => TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ ▸ h) M
+    exact ⟨fun _ M hh => TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ hq ▸ h) M
       ((TermTable.Holds.le hX hq.1).1 hh), fun _ h => nomatch h⟩
   · exact ⟨fun h => (nomatch h), fun _ h => (Option.some.inj h).symm⟩
 
@@ -1161,6 +1160,9 @@ theorem valid_goal {x : Tm .bool} (h : x ∈ K.goals) : x.Valid K.tab := K.valid
 are asked after. -/
 def targetsContext : List (Tm .bool) := K.context ++ [K.side, K.held, K.cond]
 
+/-- Whether each goal folds to `false` with no parameters (`TermTable.falses`). -/
+def falses : List Bool := K.tab.falses K.goals fun _ h => K.valid_goal h
+
 theorem valid_targetsContext {x : Tm .bool} (h : x ∈ K.targetsContext) : x.Valid K.tab := by
   simp only [targetsContext, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with h | rfl | rfl | rfl
@@ -1607,7 +1609,7 @@ variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts 
 
 def questionsOf (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) :
     List FaultTarget × List (Question L v lf senv.nT) :=
-  let fs := a.kind.tab.falses a.kind.goals
+  let fs := a.kind.falses
   (a.targets, ⟨inp, none, .bound, a.script .bound, false⟩ ::
     (a.targets.zip fs).mapIdx fun j (g, f) => ⟨inp, some g, .target j, a.script (.target j), f⟩)
 
@@ -1662,7 +1664,7 @@ theorem mem_questions [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (h : q ∈ qs) :
     q = ⟨inp, none, .bound, (stepAsk L P v senv chk coded inp).bound, false⟩ ∨
       ∃ j g f, ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
-          ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals))[j]? =
+          (stepAsk L P v senv chk coded inp).kind.falses)[j]? =
           some (g, f) ∧
         q = ⟨inp, some g, .target j, (stepAsk L P v senv chk coded inp).target j, f⟩ := by
   simp only [questions, questionsOf, Prod.mk.injEq] at hq

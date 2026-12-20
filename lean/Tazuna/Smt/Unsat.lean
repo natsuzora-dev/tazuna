@@ -204,7 +204,7 @@ theorem questions_goalFalse [Runnable v] {chk : Checked P v} {coded : StateCoded
   · cases hd
   · rw [List.getElem?_zip_eq_some] at hj
     obtain ⟨-, hf⟩ := hj
-    rw [TermTable.falses_eq, List.getElem?_map, Option.map_eq_some_iff] at hf
+    rw [KindTable.falses, TermTable.falses_eq, List.getElem?_map, Option.map_eq_some_iff] at hf
     obtain ⟨x, hx, rfl⟩ := hf
     refine ⟨x, ?_, TermTable.not_holds_of_folds hd M⟩
     simp only [QuestionEnv.target, List.mem_append, hx, Option.toList_some, List.mem_singleton,

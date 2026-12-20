@@ -522,16 +522,16 @@ theorem question_fault [Runnable v] (chk : Checked P v)
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
   have hlen := forall2_length K.goalsMean
   obtain ⟨gj, hgj', hgj⟩ := forall2_getElem? K.goalsMean (List.getElem?_eq_getElem hj)
-  have hlenf : ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals).length =
+  have hlenf : (stepAsk L P v senv chk coded inp).kind.falses.length =
       (stepTargets L v (stepAsk L P v senv chk coded inp).t).length := by
-    rw [TermTable.falses_eq, List.length_map, hlen]
+    rw [KindTable.falses, TermTable.falses_eq, List.length_map, hlen]
   have hjz : j < ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
-      ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals)).length := by
+      (stepAsk L P v senv chk coded inp).kind.falses).length := by
     simp [List.length_zip, hlenf, hj]
   have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv chk coded inp).t)[j], .target j,
       (stepAsk L P v senv chk coded inp).target j,
       ((stepTargets L v (stepAsk L P v senv chk coded inp).t).zip
-        ((stepAsk L P v senv chk coded inp).kind.tab.falses (stepAsk L P v senv chk coded inp).kind.goals))[j].2⟩ :
+        (stepAsk L P v senv chk coded inp).kind.falses)[j].2⟩ :
         Question L v lf senv.nT) ∈ qs := by
     simp only [questions, questionsOf] at hq
     obtain ⟨-, rfl⟩ := hq
