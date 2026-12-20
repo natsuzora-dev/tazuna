@@ -87,7 +87,7 @@ variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} [Runnable v] {chk 
 inductive CubeLeaf where
   | missing
   | settled
-  | asks (q : Tm .bool)
+  | asks
 
 def cubeLeaf (cube : CubeFn L P v senv) (base : DepthBases L P v chk senv) (d : Nat)
     (ps : List (PickKind v)) : CubeLeaf :=
@@ -96,9 +96,9 @@ def cubeLeaf (cube : CubeFn L P v senv) (base : DepthBases L P v chk senv) (d : 
   | some Bj =>
     match cube Bj.1 ps with
     | some C =>
-      match C.goal with
+      match C.val.goal with
       | none => .settled
-      | some q => .asks q
+      | some _ => .asks
     | _ => .missing
 
 def depthOk (cube : CubeFn L P v senv) (dead : PickKind v → Bool) (base : DepthBases L P v chk senv) (d : Nat)
@@ -106,7 +106,7 @@ def depthOk (cube : CubeFn L P v senv) (dead : PickKind v → Bool) (base : Dept
   match base d with
   | some _ =>
     c.check v d (fun ps => ps.getLast?.any dead || cubeLeaf cube base d ps matches .settled)
-      (fun ps => cubeLeaf cube base d ps matches .asks _) []
+      (fun ps => cubeLeaf cube base d ps matches .asks) []
   | none => false
 
 def certOk (cube : CubeFn L P v senv) (dead : PickKind v → Bool) (base : DepthBases L P v chk senv) :
@@ -116,7 +116,7 @@ def certOk (cube : CubeFn L P v senv) (dead : PickKind v → Bool) (base : Depth
 
 def CubeAnswered (cube : CubeFn L P v senv) (base : DepthBases L P v chk senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
-    cube Bj.1 ps = some C → (h : C.goal = some q) → Unsat L lf.table (cubeAsk Bj.1.base Bd.1.base C.tab q (C.ask_valid h))
+    cube Bj.1 ps = some C → C.val.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1.base C q)
 
 theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv} {dead : PickKind v → Bool}
     {base : DepthBases L P v chk senv} {d : Nat}
@@ -127,9 +127,9 @@ theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv} {d
   case h_2 => cases hok
   rename_i Bd hBd
   have hread : ∀ ps l, cubeLeaf cube base d ps = l → l ≠ .missing → ∃ Bj C, base (d - ps.length) = some Bj ∧
-      cube Bj.1 ps = some C ∧ (match C.goal with
+      cube Bj.1 ps = some C ∧ (match C.val.goal with
         | none => .settled
-        | some q => .asks q) = l := by
+        | some _ => .asks) = l := by
     intro ps l h hl
     subst h
     unfold cubeLeaf at hl ⊢
@@ -142,7 +142,7 @@ theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv} {d
       · exact absurd rfl hl
   have hleaf : ∀ ps (Bj : {B // depthChain L P v chk senv (d - ps.length) = B}) C,
       base (d - ps.length) = some Bj → cube Bj.1 ps = some C →
-      (C.goal = none ∨ ∃ q, ∃ h : C.goal = some q, Unsat L lf.table (cubeAsk Bj.1.base Bd.1.base C.tab q (C.ask_valid h))) →
+      (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1.base C q)) →
       CubeClosed L chk cube d ps := fun ps Bj C _ hC hq => ⟨Bj.1, Bd.1, C, Bj.2, Bd.2, hC, hq⟩
   refine CoverCert.cover (Answered := CubeAnswered cube base d) (fun ps hl hs => ?_) (fun ps hl ha hu => ?_) c []
     hok hans
@@ -151,12 +151,12 @@ theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv} {d
       exact .dead hk (hdead k hd)
     · obtain ⟨Bj, C, hBj, hC, hg⟩ := hread ps _ rfl (by intro h; rw [h] at hs; cases hs)
       rw [← hg] at hs
-      cases hgoal : C.goal with
+      cases hgoal : C.val.goal with
       | some _ => rw [hgoal] at hs; cases hs
       | none => exact .leaf hl (hleaf ps Bj C hBj hC (.inl hgoal))
   · obtain ⟨Bj, C, hBj, hC, hg⟩ := hread ps _ rfl (by intro h; rw [h] at ha; cases ha)
     rw [← hg] at ha
-    cases hgoal : C.goal with
+    cases hgoal : C.val.goal with
     | none => rw [hgoal] at ha; cases ha
     | some q =>
       exact .leaf hl (hleaf ps Bj C hBj hC (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))

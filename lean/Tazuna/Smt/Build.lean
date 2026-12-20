@@ -676,7 +676,54 @@ theorem anyT_den {t : TermTable} : (as : List (Tm .bool)) → (h : ∀ a ∈ as,
     simp only [TmIn.den, TermTable.den_le (anyT r fun x hx => h x (.tail _ hx)).le M (h a (.head _)).1,
       List.any_cons, Val.toBool]
 
+/-- `allT`: `true`, and each one before it. -/
+def allT {t : TermTable} : (as : List (Tm .bool)) → (∀ a ∈ as, a.Valid t) → Grown t (TmIn · .bool)
+  | [], _ => lit true
+  | a :: r, h => (allT r fun x hx => h x (.tail _ hx)).bind fun hl rest => and ⟨a.id, (h a (.head _)).le hl⟩ rest
+
+theorem allT_den {t : TermTable} : (as : List (Tm .bool)) → (h : ∀ a ∈ as, a.Valid t) → (M : SolverModel) →
+    (allT as h).den M = .bool (as.all fun a => (t.den M a.id).toBool)
+  | [], _, M => lit_den true M
+  | a :: r, h, M => by
+    have ih := allT_den r (fun x hx => h x (.tail _ hx)) M
+    rw [allT, Grown.bind_den, and_den, Grown.val_den, ih]
+    simp only [TmIn.den, TermTable.den_le (allT r fun x hx => h x (.tail _ hx)).le M (h a (.head _)).1,
+      List.all_cons, Val.toBool]
+
+/-- `and`, where a `true` side gives the other. -/
+def andT (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
+  if a.node.lit? = some (.bool true) then .pure b
+  else if b.node.lit? = some (.bool true) then .pure a
+  else and a b
+
+theorem andT_den (a b : TmIn t .bool) (M : SolverModel) :
+    ((andT a b).den M).toBool = ((a.den M).toBool && (b.den M).toBool) := by
+  have lit : ∀ x : TmIn t .bool, x.node.lit? = some (.bool true) → x.den M = .bool true := fun x h =>
+    TermTable.litAt?_den (i := x.id) (l := .bool true) (.refl t) (by rw [TermTable.litAt?, TermTable.get?_node x.id_lt]; exact h) M
+  unfold andT
+  split
+  · rename_i h
+    rw [Grown.pure_den, lit a h]
+    rfl
+  · split
+    · rename_i h
+      rw [Grown.pure_den, lit b h, toBool_bool, Bool.and_true]
+    · rw [and_den]
+      rfl
+
 end G
+
+/-- A value an untyped builder gave, with its claim in every table that keeps the one it is in. -/
+structure Claimed {α : Type} (P : TermTable → α → Prop) (u : TermTable) where
+  val : α
+  holds : ∀ T, u.Le T → P T val
+
+/-- What the untyped builder `x` builds from `t`, with the claim `h` of it: how typed builders reach untyped layers
+until those are typed. -/
+@[inline, irreducible] def B.grown {α : Type} {P : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P) :
+    Grown t (Claimed P) :=
+  let r := x t
+  ⟨r.2, h.1, ⟨r.1, h.2⟩⟩
 
 /-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that
 keeps its handles valid reaches: how untyped callers reach typed readers until they are typed. -/

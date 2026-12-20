@@ -881,9 +881,6 @@ def SlotReads {ss : List SmtSort} (T : TermTable) (M : SolverModel) (p : Bool ×
 
 end B
 
-theorem toBool_eq_true {v : Val} (h : v.toBool = true) : v = .bool true := by
-  cases v <;> simp_all [Val.toBool]
-
 theorem slotReads_den {ss : List SmtSort} {T : TermTable} {M : SolverModel} : {sv : List (Bool × List Val)} →
     {S : List (Slot ss)} → Forall2 (B.SlotReads T M) sv S → ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv
   | [], [], _ => ⟨[], trivial, rfl⟩

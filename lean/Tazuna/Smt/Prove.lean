@@ -338,21 +338,23 @@ theorem not_holds_of_folds {t : TermTable} {g : Tm .bool}
 
 end TermTable
 
-/-- `q`, none where it folds to `false` in the table it is built in. -/
-def B.unlessFalse (q : Tm .bool) : B (Option (Tm .bool)) := fun st =>
-  (if h : q.Valid st then if st.foldsFalse q h then none else some q else some q, st)
+/-- `q`, none where it folds to `false` in its table. -/
+def TmIn.unlessFalse {t : TermTable} (q : TmIn t .bool) : Option (TmIn t .bool) :=
+  if t.foldsFalse q.tm q.valid then none else some q
 
-/-- `unlessFalse` gives `q` itself, or none where `q` holds in no model. -/
-theorem B.unlessFalse_made {st : TermTable} {q : Tm .bool} (hq : q.Valid st) :
-    Made st (B.unlessFalse q st) fun X o => (o = none → ∀ M, ¬ X.Holds M q) ∧ ∀ q', o = some q' → q' = q := by
-  refine ⟨TermTable.Le.refl _, fun X hX => ?_⟩
-  unfold B.unlessFalse
-  simp only [hq, dite_true]
-  split
-  · rename_i h
-    exact ⟨fun _ M hh => TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ hq ▸ h) M
-      ((TermTable.Holds.le hX hq.1).1 hh), fun _ h => nomatch h⟩
-  · exact ⟨fun h => (nomatch h), fun _ h => (Option.some.inj h).symm⟩
+theorem TmIn.unlessFalse_none {t : TermTable} {q : TmIn t .bool} (h : q.unlessFalse = none) (M : SolverModel) :
+    ¬ (q.den M).toBool = true := by
+  unfold TmIn.unlessFalse at h
+  split at h
+  · rename_i hf
+    exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ q.valid ▸ hf) M
+  · cases h
+
+theorem TmIn.unlessFalse_some {t : TermTable} {q q' : TmIn t .bool} (h : q.unlessFalse = some q') : q' = q := by
+  unfold TmIn.unlessFalse at h
+  split at h
+  · cases h
+  · exact (Option.some.inj h).symm
 
 def ruleNames (rules : List (String × Tm .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
