@@ -14,8 +14,7 @@ def G.anyMap {α : Type} {t : TermTable} (ks : List α)
 
 def invalidT {t : TermTable} (callerOk : TmIn t .bool) (rules : List (String × Tm .bool))
     (hr : ∀ p ∈ rules, p.2.Valid t) (r : String) : Grown t (TmIn · .bool) :=
-  (B.grown (brokenT r rules) (brokenT_made hr)).bind fun hl b =>
-    G.andT (callerOk.lift hl) ⟨b.val.id, (b.holds _ (.refl _)).1⟩
+  (brokenT r rules hr).bind fun hl b => G.andT (callerOk.lift hl) b
 
 def variantT (L : Layout) (T : TypeTable) {t : TermTable} :
     (ty : Ty) → Option String → TmIn t (L.sort ty) → Grown t (TmIn · .bool)
@@ -307,12 +306,10 @@ theorem invalidT_holds {t : TermTable} (callerOk : TmIn t .bool) {rules : List (
     (hr : ∀ p ∈ rules, p.2.Valid t) (r : String) :
     (invalidT callerOk rules hr r).Keeps fun X c =>
       ∀ M, (X.Holds M c.tm ↔ X.Holds M callerOk.tm ∧ ∃ p ∈ rules, p.1 = r ∧ ¬ X.Holds M p.2) := by
-  let E := B.grown (brokenT r rules) (brokenT_made hr)
-  let F := G.andT (t := E.tab) (callerOk.lift E.le) ⟨E.val.val.id, (E.val.holds _ (.refl _)).1⟩
-  refine Grown.keeps_bind ?_
-  show F.Keeps _
-  intro X hX M
-  exact ((G.andT_holds _ _) X hX M).trans (and_congr_right fun _ => (E.val.holds X (F.le.trans hX)).2 M)
+  unfold invalidT
+  refine Grown.Keeps.bind (brokenT_keeps _ _ _) fun _ b hb => ?_
+  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
+  rw [hc M, TmIn.lift_tm, hb X ((G.andT _ _).le.trans hX) M]
 
 def ResponseHits (v : ServiceV T) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ responseClasses v x r.outcome, g = c
