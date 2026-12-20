@@ -679,6 +679,8 @@ theorem eq_den (a b : TmIn t s) (M : SolverModel) : (eq a b).den M = .bool (a.de
 
 theorem param_den (i : Nat) (M : SolverModel) : (param (t := t) s i).den M = M.params i := node_den M
 
+theorem var_den (n : Nat) (M : SolverModel) : (var (t := t) s n).den M = M.vars n := node_den M
+
 theorem ctor_den (d k : Nat) (as : ArgsIn t) (M : SolverModel) : (ctor d k as).den M = .ctor d k (t.dens M as.args) := by
   exact (node_den M).trans (by simp [NodeF.map, NodeF.eval, TermTable.dens])
 
@@ -745,10 +747,18 @@ theorem _root_.Tazuna.Smt.TmIn.holds_at {X : TermTable} (x : TmIn t .bool) (h : 
 theorem lit_holds (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ b = true) := fun X hX M => by
   rw [TmIn.holds_at _ hX, Grown.val_den, lit_den, toBool_bool]
 
+theorem var_keeps (s : SmtSort) (n : Nat) : (var (t := t) s n).Keeps fun X c => ∀ M, X.den M c.id = M.vars n :=
+  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, var_den]
+
 theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
   fun X hX M => by
     rw [TmIn.holds_at _ hX, Grown.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]
     simp
+
+theorem or_holds (a b : TmIn t .bool) :
+    (or a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∨ X.Holds M b.tm) := fun X hX M => by
+  rw [TmIn.holds_at _ hX, Grown.val_den, or_den, toBool_bool, TmIn.holds_at a ((or a b).le.trans hX),
+    TmIn.holds_at b ((or a b).le.trans hX), Bool.or_eq_true]
 
 theorem andT_holds (a b : TmIn t .bool) :
     (andT a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) := fun X hX M => by
@@ -819,6 +829,10 @@ until those are typed. -/
     Grown t (Claimed P) :=
   let r := x t
   ⟨r.2, h.1, ⟨r.1, h.2⟩⟩
+
+theorem B.grown_keeps {α : Type} {P : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P) :
+    (B.grown x h).Keeps fun X r => P X r.val :=
+  fun X hX => (B.grown x h).val.holds X hX
 
 theorem B.grown_val {α : Type} {P : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P) :
     (B.grown x h).val.val = (x t).1 := by

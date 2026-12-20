@@ -990,21 +990,52 @@ def trigVar {L : Layout} {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt] }
 
-/-- A step's deadline goals, built in a fork of the step's table at the step's state `S` and out `out`: the trigger
-variable's well-formedness, the goal that the deadline's functions do not fit there, and the goal that the step breaks
-the deadline. -/
-def deadlineGoal {lf : LayoutFacts v} {n : Nat} (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (inp : SymInput L v lf n) (S : SymState L v)
-    (out : StepOut L v lf inp.stepKind) : B (Tm .bool × Tm .bool × Tm .bool) := do
-  let tr : Tm (L.sort v.event) ← B.var _ (trigVar inp)
-  let twf ← atomsOf senv.inputs.trigger .wf (pure tr)
-  let tm ← kindTimelyT L senv.machines S inp
-  let (gOpen, gKeep, c) ← deadlineGoalT L dc.after dc.then_ dc.at_ (deadline.within : Int) senv.tys senv.optMs S inp out tr
-  let fits ← instFitsT L senv.tys.data v.machines senv.machines S.data
-  let codes ← B.andT dc.after.fits (← B.andT dc.then_.fits dc.at_.fits)
-  let fails ← B.andT tm (← B.or (← B.not codes) (← B.andT (← acceptedT out) (← B.not c)))
-  let breaks ← B.andT tm (← B.andT codes (← B.andT c (← B.or gOpen (← B.andT fits gKeep))))
-  pure (twf, fails, breaks)
+/-- A step's deadline goals at the step's state `S` and out `out`: the trigger variable's well-formedness, the goal
+that the deadline's functions do not fit there, and the goal that the step breaks the deadline. -/
+def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isStructureFree T = true)
+    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
+    {t : TermTable} (h0 : senv.tab.Le t) (S : SymState L v) (hS : S.Valid t) (out : StepOut L v lf inp.stepKind)
+    (ho : out.Valid t) : Grown t fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
+  (G.var (L.sort v.event) (trigVar inp)).bindSat
+    (P := fun {u} (c : TmIn u _) => ∀ X, u.Le X → ∀ M, X.den M c.id = M.vars (trigVar inp)) (G.var_keeps _ _)
+    fun h1 tr htr =>
+  (B.grown (atomsOf senv.inputs.trigger .wf (pure tr.tm)) (atomsOf_made senv.inputs.trigger .wf (pure tr.tm)
+    (wfT_made (L := L) (T := T) v.event (w := fun M => M.vars (trigVar inp)) fun _ h' =>
+      Made.pure' fun X hX => ⟨tr.valid.le (h'.trans hX), htr X (h'.trans hX)⟩))).bind fun h2 twf =>
+  have l2 := h1.trans h2
+  (B.grown (kindTimelyT L senv.machines S inp) (kindTimelyT_made hc senv.ok.machines inp (h0.trans l2) (hS.le l2))).bind
+    fun h3 tm =>
+  have l3 := l2.trans h3
+  (B.grown (deadlineGoalT L dc.after dc.then_ dc.at_ (deadline.within : Int) senv.tys senv.optMs S inp out tr.tm)
+    (deadlineGoalT_made hc deadline senv.tys senv.optMs hdc.1 hdc.2.1 hdc.2.2 (h0.trans l3) (hS.le l3) (ho.le l3)
+      (tr.valid.le (h2.trans h3)))).bind fun h4 g =>
+  have l4 := l3.trans h4
+  (B.grown (instFitsT L senv.tys.data v.machines senv.machines S.data)
+    (instFitsT_made v.data_isStructureFree v.machines senv.machines senv.ok.machines (h0.trans l4) (hS.1.le l4))).bind
+    fun h5 fits =>
+  have l5 := h0.trans (l4.trans h5)
+  (G.andT ⟨dc.then_.fits.id, hdc.2.1.1.2.1.le l5⟩ ⟨dc.at_.fits.id, hdc.2.2.1.2.1.le l5⟩).bind fun h6 a0 =>
+  (G.andT ⟨dc.after.fits.id, hdc.1.1.2.1.le (l5.trans h6)⟩ a0).bind fun h7 codes =>
+  (G.not codes).bind fun h8 nc =>
+  have l48 := h5.trans (h6.trans (h7.trans h8))
+  (B.grown (acceptedT out) (acceptedT_made (ho.le (l4.trans l48)))).bind fun h9 acc =>
+  (G.not ⟨g.val.2.2.id, (g.holds _ (l48.trans h9)).2.2.1⟩).bind fun h10 ncc =>
+  (G.andT ⟨acc.val.id, (acc.holds _ h10).1⟩ ncc).bind fun h11 a1 =>
+  (G.or (nc.lift (h9.trans (h10.trans h11))) a1).bind fun h12 o =>
+  have l3_12 := h4.trans (l48.trans (h9.trans (h10.trans (h11.trans h12))))
+  (G.andT ⟨tm.val.id, (tm.holds _ l3_12).1⟩ o).bind fun h13 fails =>
+  have l5_13 := h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13))))))
+  (G.andT ⟨fits.val.id, (fits.holds _ l5_13).1⟩ ⟨g.val.2.1.id, (g.holds _ (h5.trans l5_13)).2.1⟩).bind fun h14 a2 =>
+  (G.or ⟨g.val.1.id, (g.holds _ (h5.trans (l5_13.trans h14))).1⟩ a2).bind fun h15 o2 =>
+  (G.andT ⟨g.val.2.2.id, (g.holds _ (h5.trans (l5_13.trans (h14.trans h15)))).2.2.1⟩ o2).bind fun h16 a3 =>
+  (G.andT (codes.lift (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans (h13.trans (h14.trans (h15.trans h16)))))))))
+    a3).bind fun h17 a4 =>
+  (G.andT ⟨tm.val.id, (tm.holds _ (l3_12.trans (h13.trans (h14.trans (h15.trans (h16.trans h17)))))).1⟩ a4).bind
+    fun h18 breaks =>
+  .pure (⟨twf.val.id, (twf.holds _ (h3.trans (h4.trans (l48.trans (h9.trans (h10.trans (h11.trans (h12.trans (h13.trans
+    (h14.trans (h15.trans (h16.trans (h17.trans h18))))))))))))).1⟩,
+    fails.lift (h14.trans (h15.trans (h16.trans (h17.trans h18)))), breaks)
 
 end
 
@@ -1019,7 +1050,7 @@ deadline. -/
 def DeadlineGoalMeans [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
     (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf n) (S : SymState L v)
     (out : StepOut L v lf inp.stepKind) (X : TermTable) (r : Tm .bool × Tm .bool × Tm .bool) : Prop :=
-  r.1.Valid X ∧ r.2.1.Valid X ∧ r.2.2.Valid X ∧ WfClaim (L := L) (T := T) v.event (fun M => M.vars (trigVar inp)) X r.1 ∧
+  WfClaim (L := L) (T := T) v.event (fun M => M.vars (trigVar inp)) X r.1 ∧
   ∀ M s x tv, StateRel X M L lf S s → inp.decode M L hc = some x → out.Rel X M L lf s x (step v s x) →
     RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (M.vars (trigVar inp)) →
     (X.Holds M r.2.1 ↔ (ClockFits L s x ∧ Step.timelyAt s x = true) ∧
@@ -1031,91 +1062,80 @@ def DeadlineGoalMeans [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructu
       (deadline.broken s x tv .opensLate = true ∨ (instFitsAt L.count v.machines s.data ∧
         (deadline.broken s x tv .movesLater = true ∨ deadline.broken s x tv .passes = true))))
 
-theorem deadlineGoal_made [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
+theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
     {S : SymState L v} {out : StepOut L v lf inp.stepKind} {st : TermTable} (h0 : senv.tab.Le st)
     (hS : S.Valid st) (ho : out.Valid st) :
-    Made st (deadlineGoal L senv deadline dc inp S out st) (DeadlineGoalMeans hc deadline inp S out) := by
+    (deadlineGoal L hc senv deadline dc hdc inp h0 S hS out ho).Keeps fun X r =>
+      DeadlineGoalMeans hc deadline inp S out X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
   unfold deadlineGoal
-  refine Made.bind' (B.var_made (L.sort v.event) (trigVar inp)) fun tr st1 h1 htr => ?_
-  have htr1 := htr _ (Le.refl _)
-  refine Made.bind' (atomsOf_made senv.inputs.trigger .wf (pure tr) (wfT_made (L := L) (T := T) v.event
-    (w := fun M => M.vars (trigVar inp)) fun st' h' => Made.pure' fun X hX => ⟨htr1.1.le (h'.trans hX),
-      fun M => (htr X (h'.trans hX)).2 M⟩)) fun twf st2 h2 htwf => ?_
-  have l02 := h0.trans (h1.trans h2)
-  refine Made.bind' (kindTimelyT_made hc senv.ok.machines inp l02 (hS.le (h1.trans h2))) fun tm st3 h3 htm => ?_
-  have l03 := l02.trans h3
-  have l3 : st.Le st3 := h1.trans (h2.trans h3)
-  refine Made.bind' (deadlineGoalT_made hc deadline senv.tys senv.optMs hdc.1 hdc.2.1 hdc.2.2 l03 (hS.le l3) (ho.le l3)
-    (htr1.1.le (h2.trans h3))) fun g st4 h4 hg => ?_
-  obtain ⟨gOpen, gKeep, c⟩ := g
-  have hg4 := hg _ (Le.refl _)
-  have l4 : st.Le st4 := l3.trans h4
-  refine Made.bind' (instFitsT_made v.data_isStructureFree v.machines senv.machines senv.ok.machines
-    (h0.trans l4) (hS.1.le l4)) fun fits st5 h5 hfits => ?_
-  have l05 := h0.trans (l4.trans h5)
-  refine Made.bind' (B.andT_holds (hdc.2.1.1.2.1.le l05) (hdc.2.2.1.2.1.le l05)) fun a0 st6 h6 ha0 => ?_
-  refine Made.bind' (B.andT_holds (hdc.1.1.2.1.le (l05.trans h6)) (ha0 _ (Le.refl _)).1) fun codes st7 h7 hcodes => ?_
-  refine Made.bind' (B.not_holds (hcodes _ (Le.refl _)).1) fun nc st8 h8 hnc => ?_
-  have l48 : st4.Le st8 := h5.trans (h6.trans (h7.trans h8))
-  refine Made.bind' (acceptedT_made (ho.le (l4.trans l48))) fun acc st9 h9 hacc => ?_
-  refine Made.bind' (B.not_holds (hg4.2.2.1.le (l48.trans h9))) fun ncc st10 h10 hncc => ?_
-  refine Made.bind' (B.andT_holds ((hacc _ h10).1) (hncc _ (Le.refl _)).1) fun a1 st11 h11 ha1 => ?_
-  refine Made.bind' (B.or_holds ((hnc _ (h9.trans (h10.trans h11))).1) (ha1 _ (Le.refl _)).1) fun o st12 h12 ho' => ?_
-  have l3_12 : st3.Le st12 := h4.trans (l48.trans (h9.trans (h10.trans (h11.trans h12))))
-  refine Made.bind' (B.andT_holds ((htm _ (Le.refl _)).1.le l3_12) (ho' _ (Le.refl _)).1) fun fails st13 h13 hfails => ?_
-  have l5_13 : st5.Le st13 := h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13))))))
-  refine Made.bind' (B.andT_holds ((hfits _ (Le.refl _)).1.le l5_13) (hg4.2.1.le (h5.trans l5_13)))
-    fun a2 st14 h14 ha2 => ?_
-  refine Made.bind' (B.or_holds (hg4.1.le (h5.trans (l5_13.trans h14))) (ha2 _ (Le.refl _)).1) fun o2 st15 h15 ho2 => ?_
-  refine Made.bind' (B.andT_holds (hg4.2.2.1.le (h5.trans (l5_13.trans (h14.trans h15)))) (ho2 _ (Le.refl _)).1)
-    fun a3 st16 h16 ha3 => ?_
-  refine Made.bind' (B.andT_holds ((hcodes _ (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans (h13.trans
-    (h14.trans (h15.trans h16))))))))).1) (ha3 _ (Le.refl _)).1) fun a4 st17 h17 ha4 => ?_
-  refine Made.bind' (B.andT_holds ((htm _ (Le.refl _)).1.le (l3_12.trans (h13.trans (h14.trans (h15.trans
-    (h16.trans h17)))))) (ha4 _ (Le.refl _)).1) fun breaks st18 h18 hbreaks => Made.pure' fun X hX => ?_
-  have x17 : st17.Le X := h18.trans hX
-  have x16 : st16.Le X := h17.trans x17
-  have x15 : st15.Le X := h16.trans x16
-  have x14 : st14.Le X := h15.trans x15
-  have x13 : st13.Le X := h14.trans x14
-  have x12 : st12.Le X := h13.trans x13
-  have x11 : st11.Le X := h12.trans x12
-  have x10 : st10.Le X := h11.trans x11
-  have x9 : st9.Le X := h10.trans x10
-  have x8 : st8.Le X := h9.trans x9
-  have x7 : st7.Le X := h8.trans x8
-  have x6 : st6.Le X := h7.trans x7
-  have x5 : st5.Le X := h6.trans x6
-  have x4 : st4.Le X := h5.trans x5
-  have x3 : st3.Le X := h4.trans x4
-  have x2 : st2.Le X := h3.trans x3
+  refine Grown.Keeps.bindSat fun h1 tr htr => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 twf htwf => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 tm htm => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 g hg => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 fits hfits => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h6 a0 ha0 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 codes hcodes => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h8 nc hnc => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h9 acc hacc => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h10 ncc hncc => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a1 ha1 => ?_
+  refine Grown.Keeps.bind (G.or_holds _ _) fun h12 o ho' => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 fails hfails => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 a2 ha2 => ?_
+  refine Grown.Keeps.bind (G.or_holds _ _) fun h15 o2 ho2 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h16 a3 ha3 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h17 a4 ha4 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h18 breaks hbreaks => ?_
+  intro X hX
+  have x17 := h18.trans hX
+  have x16 := h17.trans x17
+  have x15 := h16.trans x16
+  have x14 := h15.trans x15
+  have x13 := h14.trans x14
+  have x12 := h13.trans x13
+  have x11 := h12.trans x12
+  have x10 := h11.trans x11
+  have x9 := h10.trans x10
+  have x8 := h9.trans x9
+  have x7 := h8.trans x8
+  have x6 := h7.trans x7
+  have x5 := h6.trans x6
+  have x4 := h5.trans x5
+  have x3 := h4.trans x4
+  have x2 := h3.trans x3
   have lX : senv.tab.Le X := h0.trans (h1.trans (h2.trans x2))
-  refine ⟨(htwf X x2).1, (hfails X x13).1, (hbreaks X hX).1, htwf X x2, fun M s x tv hR hx hrel htv => ?_⟩
-  have hcodesH : X.Holds M codes ↔ (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧
+  have hg4 := hg X x4
+  have htr' : ∀ M, X.den M tr.id = M.vars (trigVar inp) := htr X (h2.trans x2)
+  refine ⟨htwf X x2, fun M s x tv hR hx hrel htv => ?_⟩
+  have hcodesH : X.Holds M codes.tm ↔ (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧
       (deadline.at_.fits L.count).1 := by
-    rw [(hcodes X x7).2 M, (ha0 X x6).2 M, ((hdc.le lX).1.2 M).1, ((hdc.le lX).2.1.2 M).1, ((hdc.le lX).2.2.2 M).1]
+    rw [hcodes X x7 M, ha0 X x6 M]
+    simp only [TmIn.tm_mk]
+    rw [((hdc.le lX).1.2 M).1, ((hdc.le lX).2.1.2 M).1, ((hdc.le lX).2.2.2 M).1]
   have htmH := (htm X x3).2 M s x hR hx
   have hfitsH := (hfits X x5).2 M s.data hR.data
   have htvX : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id) := by
-    rw [(htr X (h2.trans x2)).2 M]; exact htv
+    rw [htr' M]; exact htv
   have hlow : ∀ {c : Tm .bool}, c.Valid senv.tab → X.Holds M c → senv.tab.Holds M c :=
     fun hv h => (Holds.le lX hv.1).1 h
-  have hacc' : X.Holds M acc ↔ (step v s x).outcome = .accepted := by
+  have hacc' : X.Holds M acc.val ↔ (step v s x).outcome = .accepted := by
     refine ⟨fun h => accepted_of_holds hrel (((hacc X x9).2 M).1 h) hx, fun h => ?_⟩
     obtain ⟨fo, hfo, hacm, -⟩ := accepted_end hx hrel h
     exact ((hacc X x9).2 M).2 ⟨fo, hfo, hacm⟩
-  have hgacc := (hg X x4).2.2.2.1 M s x hx hrel
-  have hfailsH : X.Holds M fails ↔ X.Holds M tm ∧ (¬ X.Holds M codes ∨ (X.Holds M acc ∧ ¬ X.Holds M c)) := by
-    rw [(hfails X x13).2 M, (ho' X x12).2 M, (hnc X x8).2 M, (ha1 X x11).2 M, (hncc X x10).2 M]
-  have hbreaksH : X.Holds M breaks ↔ X.Holds M tm ∧ X.Holds M codes ∧ X.Holds M c ∧
-      (X.Holds M gOpen ∨ (X.Holds M fits ∧ X.Holds M gKeep)) := by
-    rw [(hbreaks X hX).2 M, (ha4 X x17).2 M, (ha3 X x16).2 M, (ho2 X x15).2 M, (ha2 X x14).2 M]
+  have hgacc := hg4.2.2.2.1 M s x hx hrel
+  have hfailsH : X.Holds M fails.tm ↔ X.Holds M tm.val ∧
+      (¬ X.Holds M codes.tm ∨ (X.Holds M acc.val ∧ ¬ X.Holds M g.val.2.2)) := by
+    simp only [hfails X x13 M, ho' X x12 M, TmIn.lift_tm, hnc X x8 M, ha1 X x11 M, hncc X x10 M, TmIn.tm_mk]
+  have hbreaksH : X.Holds M breaks.tm ↔ X.Holds M tm.val ∧ X.Holds M codes.tm ∧ X.Holds M g.val.2.2 ∧
+      (X.Holds M g.val.1 ∨ (X.Holds M fits.val ∧ X.Holds M g.val.2.1)) := by
+    simp only [hbreaks X hX M, ha4 X x17 M, TmIn.lift_tm, ha3 X x16 M, ho2 X x15 M, ha2 X x14 M, TmIn.tm_mk]
+  dsimp only [Grown.pure, TmIn.lift_tm]
   rw [hfailsH, hbreaksH, htmH, hcodesH, hacc', hfitsH]
   by_cases hA : (step v s x).outcome = .accepted
   · by_cases hF : (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1
-    · have E := (hg X x4).2.2.2.2 M (hlow hdc.1.1.2.1 (((hdc.le lX).1.2 M).1.2 hF.1))
+    · have E := hg4.2.2.2.2 M (hlow hdc.1.1.2.1 (((hdc.le lX).1.2 M).1.2 hF.1))
         (hlow hdc.2.1.1.2.1 (((hdc.le lX).2.1.2 M).1.2 hF.2.1)) (hlow hdc.2.2.1.2.1 (((hdc.le lX).2.2.2 M).1.2 hF.2.2))
         s x tv hR hx hrel hA htvX
       rw [E.1]
@@ -1151,13 +1171,21 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
-    Grown a.kind.tab (Claimed (DeadlineGoalMeans chk.callerStructureFree deadline inp a.S a.t.out)) :=
-  (B.grown (t := a.kind.tab.fork) (deadlineGoal L senv deadline dc inp a.S a.t.out) (by
-    subst ha
-    exact deadlineGoal_made chk.callerStructureFree senv deadline hdc inp
-      ((stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _))
-      ((stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1.le (TermTable.le_fork _))
-      ((stepAsk L P v senv chk coded inp).valid.le (TermTable.le_fork _)))).weaken (TermTable.le_fork _)
+    Grown a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
+  (deadlineGoal L chk.callerStructureFree senv deadline dc hdc inp (t := a.kind.tab.fork)
+    (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _)) a.S
+    (by subst ha; exact (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1.le (TermTable.le_fork _))
+    a.t.out (by subst ha; exact (stepAsk L P v senv chk coded inp).valid.le (TermTable.le_fork _))).weaken
+    (TermTable.le_fork _)
+
+theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
+    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
+    (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
+    (deadlineGoals L chk coded senv deadline dc hdc inp a ha).Keeps fun X r =>
+      DeadlineGoalMeans chk.callerStructureFree deadline inp a.S a.t.out X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
+  unfold deadlineGoals
+  exact (deadlineGoal_keeps chk.callerStructureFree senv deadline hdc inp _ _ _).weaken _
 
 /-- A step's two deadline questions about its goals (`deadlineGoals`): whether the deadline's functions fail to fit,
 and whether the step breaks the deadline; each after the step's targets' prefix and the trigger's well-formedness,
@@ -1167,11 +1195,10 @@ def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (cod
     (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) : TypedScript × TypedScript :=
   have E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
-  have h := E.val.holds E.tab (TermTable.Le.refl _)
-  ((a.askWith [E.val.val.1] ⟨E.tab, E.le, ⟨E.val.val.2.1.id, h.2.1⟩⟩ fun _ hx =>
-      List.mem_singleton.1 hx ▸ h.1).addVar v.event senv.inputs.trigger.sort,
-    (a.askWith [E.val.val.1] ⟨E.tab, E.le, ⟨E.val.val.2.2.id, h.2.2.1⟩⟩ fun _ hx =>
-      List.mem_singleton.1 hx ▸ h.1).addVar v.event senv.inputs.trigger.sort)
+  ((a.askWith [E.val.1.tm] ⟨E.tab, E.le, E.val.2.1⟩ fun _ hx =>
+      List.mem_singleton.1 hx ▸ E.val.1.valid).addVar v.event senv.inputs.trigger.sort,
+    (a.askWith [E.val.1.tm] ⟨E.tab, E.le, E.val.2.2⟩ fun _ hx =>
+      List.mem_singleton.1 hx ▸ E.val.1.valid).addVar v.event senv.inputs.trigger.sort)
 
 /-- The questions built after any copy of the step's ask are those built after the ask itself. -/
 theorem deadlineQuestions_ask [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)

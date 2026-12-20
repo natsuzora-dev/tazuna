@@ -38,6 +38,8 @@ variable {t t' : TermTable} {s : SmtSort}
 
 @[simp] theorem lift_id (x : TmIn t s) (h : t.Le t') : (x.lift h).id = x.id := rfl
 
+@[simp] theorem lift_tm (x : TmIn t s) (h : t.Le t') : (x.lift h).tm = x.tm := rfl
+
 theorem id_lt (x : TmIn t s) : x.id < t.size := x.valid.1
 
 theorem sortAt_id (x : TmIn t s) : t.sortAt x.id = s := x.valid.2
@@ -119,6 +121,21 @@ theorem keeps_bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' �
 
 theorem Keeps.mono {x : Grown t F} (h : x.Keeps Q) (hq : ∀ X, x.tab.Le X → Q X x.val → Q' X x.val) : x.Keeps Q' :=
   fun X hX => hq X hX (h X hX)
+
+theorem Keeps.weaken {t₀ : TermTable} {x : Grown t F} (h : x.Keeps Q) (hle : t₀.Le t) : (x.weaken hle).Keeps Q := h
+
+/-- A claim on what a `bind` builds, from the claim `hx` on what it binds, which the continuation's proof gets. -/
+theorem Keeps.bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' → Grown t' G}
+    {Q : {u : TermTable} → TermTable → G u → Prop} (hx : x.Keeps Q')
+    (hk : ∀ {t' : TermTable} (h : t.Le t') (a : F t'), (∀ X, t'.Le X → Q' X a) → (k h a).Keeps Q) :
+    (x.bind k).Keeps Q :=
+  hk x.le x.val hx
+
+/-- A claim on what a `bindSat` builds. -/
+theorem Keeps.bindSat {P : {t' : TermTable} → F t' → Prop} {x : Grown t F} {hx : P x.val}
+    {k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Grown t' G} {Q : {u : TermTable} → TermTable → G u → Prop}
+    (hk : ∀ {t' : TermTable} (h : t.Le t') (a : F t') (ha : P a), (k h a ha).Keeps Q) : (x.bindSat hx k).Keeps Q :=
+  hk x.le x.val hx
 
 end Grown
 
