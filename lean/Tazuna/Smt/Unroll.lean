@@ -379,13 +379,11 @@ structure UnrollBase (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
   last : SymState L v
 
 /-- What an unrolled step asserts of the step its taken kind makes, beside its encoding, from the step's terms and what
-it does (`StepOut.after`): that it takes place, for a step of a run (`StepGoal.taken`), or that it breaks a target, for
-search's break step (`breakT`). -/
-abbrev StepGoal (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) :=
-  (inp : SymInput L v lf n) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v → B (Tm .bool)
-
-def StepGoal.taken {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : StepGoal L v lf n :=
-  fun _ _ after => pure after.1
+it does (`StepOut.after`): that it takes place, for a step of a run, or that it breaks a target equal to `g`, for search's
+break step (`breakT`). Data, not a builder: the step builds its term from it (`StepGoal.build`). -/
+inductive StepGoal where
+  | taken
+  | breaks (g : FaultTarget)
 
 structure KindPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   kind : KindStep L v lf n

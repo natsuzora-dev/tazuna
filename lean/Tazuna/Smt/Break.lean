@@ -6,55 +6,6 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-section
-variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-
-def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind) : B (Tm .bool) := do
-  B.anyT (← ((out.targets inp.command?).filter (· == g)).mapM (out.breaks inp.command?))
-
-open TermTable in
-theorem anyBreaks_made {L : Layout} {k : StepKind} {out : StepOut L v lf k} (cmd : Option String)
-    (gs : List FaultTarget) {st : TermTable} (ho : out.Valid st) :
-    Made st ((do B.anyT (← gs.mapM (out.breaks cmd)) : B (Tm .bool)) st) fun X c => c.Valid X ∧
-      ∀ M, (∃ g ∈ gs, out.Breaks X M cmd g) → X.Holds M c := by
-  refine Made.bind' (Made.mapM (R := fun g X x => x.Valid X ∧ ∀ M, (X.Holds M x ↔ out.Breaks X M cmd g)) gs
-    fun g _ st' h' => StepOut.breaks_made cmd g (ho.le h')) fun cs st1 h1 hcs => ?_
-  have hv : ∀ c ∈ cs, c.Valid st1 := fun c hc => by
-    obtain ⟨_, _, h⟩ := forall2_mem_right (hcs _ (Le.refl _)) c hc
-    exact h.1
-  refine (B.anyT_made hv).mono fun X c hX hc => ⟨hc.1, fun M ⟨g, hg, hb⟩ => ?_⟩
-  obtain ⟨c', hc', hm⟩ := forall2_mem_left (hcs X ((B.anyT_made hv).le.trans hX)) g hg
-  show (X.den M c.id).toBool = true
-  rw [hc.2 M]
-  simp only [Val.toBool, List.any_eq_true]
-  exact ⟨c', hc', (hm.2 M).2 hb⟩
-
-variable (L : Layout) in
-/-- A step's out breaks a target of `g`: from `s` with input `x`, where `x`'s command is the step's, the step faults
-with a fault `g` covers. -/
-def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind)
-    (c : Tm .bool) : Prop :=
-  ∀ M s x f, (∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name) →
-    out.Rel X M L lf s x (step v s x) → (step v s x).outcome = Outcome.halted (.fault f) → g.covers f = true → X.Holds M c
-
-theorem breakT_made [Runnable v] {L : Layout} (g : FaultTarget) {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {st : TermTable} (ho : out.Valid st) :
-    Made st (breakT g inp out st) fun X c => c.Valid X ∧ BreaksBy L X g inp out c :=
-  (anyBreaks_made inp.command? _ ho).mono fun X c _ hc => ⟨hc.1, by
-    intro M s x f hcmd hrel hf hg
-    obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
-    exact hc.2 M ⟨g', List.mem_filter.2 ⟨hg', by simp [hm']⟩, hb⟩⟩
-
-end
-
-def StepGoal.breaks {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (g : FaultTarget) : StepGoal L v lf n :=
-  fun inp out _ => breakT g inp out
-
-theorem StepGoal.breaks_spec {L : Layout} {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} {n : Nat}
-    (g : FaultTarget) :
-    (StepGoal.breaks (L := L) (lf := lf) (n := n) g).Spec fun X inp out _ c => BreaksBy L X g inp out c :=
-  fun _ _ _ _ ho _ _ => (breakT_made g ho).mono fun _ _ _ h => h
-
 /-- Whether the step's goal of breaking a target equal to `g` folds to false in the step's fork. -/
 def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
   let r := q.anyGoal (q.goalsOf_goals g)
@@ -120,7 +71,7 @@ variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts 
 -- Irreducible so that unifying the runs built on it does not evaluate it.
 @[irreducible] def breakAfter {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (k : PickKind v)
     (g : FaultTarget) : Grown t (StepPartIn L v lf senv.nT) :=
-  unrollOne L P v chk senv (.breaks g) (StepGoal.breaks_spec g) h0 ⟨U.base.last, U.valid.2.1⟩
+  unrollOne L P v chk senv (.breaks g) h0 ⟨U.base.last, U.valid.2.1⟩
     (U.base.steps.flatMap (·.shows))
     (PairsValid.flatten fun ys hys => by
       obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
@@ -132,7 +83,7 @@ theorem breakAfter_keeps {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v
       (fun X inp out _ c => BreaksBy L X g inp out c) U.base.last (U.base.steps.flatMap (·.shows)) U.base.steps.length
       U.base.tys.length (some k) o.val := by
   unfold breakAfter
-  exact unrollOne_keeps chk senv _ _ _ _ _ _ _ _ _
+  exact unrollOne_keeps chk senv _ _ _ _ _ _ _ _
 
 end
 
