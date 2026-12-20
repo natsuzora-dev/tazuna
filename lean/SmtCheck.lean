@@ -9,8 +9,8 @@ def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withT
   IO.Process.setCurrentDir dir
   try f dir finally IO.Process.setCurrentDir cwd
 
-def Tazuna.Smt.Solver.runScript (s : Solver) (script : Script) : IO Answer := do
-  let p := script.written s.header
+def Tazuna.Smt.Solver.runScript (s : Solver) (script : AnyScript) : IO Answer := do
+  let p := script.2.written s.header
   match ← s.runText p.parts.text with
   | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
@@ -336,13 +336,13 @@ def bagsAndTables (n : Nat) : Ty → Nat
   | _ => n
 
 /-- The assertions `body` builds in a table of their own, with the variables `vars`, the first shown. -/
-def tableScript (L : Layout) (vars : List SmtSort) (body : SB (List (Tm .bool))) : Except String (Layout × Script) := do
+def tableScript (L : Layout) (vars : List SmtSort) (body : SB (List (Tm .bool))) : Except String (Layout × AnyScript) := do
   let some dts := L.datatypes? T | throw "no datatypes"
   match body.run TermTable.empty with
   | (.error m, _) => throw m
   | (.ok asserts, st) => pure (L, ← Script.ofNodes dts vars false [0] st asserts)
 
-def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
+def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × AnyScript) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
   let some srt := L.sort? t | throw "no sort"
   tableScript L [srt] do
@@ -353,7 +353,7 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
 def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
-def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
+def freshScript (step : Nat) (index : Str) : Except String (Layout × AnyScript) := do
   let L := Layout.addTys (fun _ => 3) T {} [.id]
   let some srt := L.sort? .id | throw "no sort"
   tableScript L [srt, .int] do
@@ -411,10 +411,10 @@ def perSendCheck : IO Bool := do
 too: the script's text and abstract variant, and the constant check and a model's value of the assertion. None where
 the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
-  let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun (s, base) =>
+  let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun (⟨t, s⟩, base) =>
     ((s.written []).printed.scope.defs.size,
-      ((s.written []).absPrefix [] (s.tab.litsAdd .empty s.asserts s.valid).sorted).isSome,
-      s.asserts.attach.map (fun x => s.tab.foldsFalse x.1 (s.valid x.1 x.2)), s.asserts.map (s.tab.denOf rowModel ·.id) == [s.tab.denOf rowModel base.id])
+      ((s.written []).absPrefix [] (t.litsAdd .empty s.asserts s.valid).sorted).isSome,
+      s.asserts.attach.map (fun x => t.foldsFalse x.1 (s.valid x.1 x.2)), s.asserts.map (t.denOf rowModel ·.id) == [t.denOf rowModel base.id])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
@@ -437,7 +437,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
   let mut ok := true
-  let text := (← IO.ofExcept s.toScript).text []
+  let text := (← IO.ofExcept s.toScript).2.text []
   if text != want then
     IO.println s!"smt-check: layout: printed {repr text}, want {repr want}"; ok := false
   match ← solver.run s with
@@ -552,7 +552,7 @@ def writeCheck : IO Bool := inTempDir fun _ => do
     IO.println "smt-check: a path too long to write had its directories created"; return false
   return true
 
-def familyQuestions : Except String (List (String × Script × Script)) := do
+def familyQuestions : Except String (List (String × AnyScript × AnyScript)) := do
   let v := evMSvc
   let lf ← lfOf v
   let L := svcLayout lf 3

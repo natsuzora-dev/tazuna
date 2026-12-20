@@ -3,15 +3,15 @@ import Tazuna.Smt.PrinterText
 
 namespace Tazuna.Smt
 
-theorem Script.append_append (s : Script) (as bs : List (Tm .bool)) (h₁ : ∀ g ∈ as, g.Valid s.tab)
-    (h₂ : ∀ g ∈ bs, g.Valid s.tab) (h : ∀ g ∈ as ++ bs, g.Valid s.tab) :
+theorem Script.append_append {t : TermTable} (s : Script t) (as bs : List (Tm .bool)) (h₁ : ∀ g ∈ as, g.Valid t)
+    (h₂ : ∀ g ∈ bs, g.Valid t) (h : ∀ g ∈ as ++ bs, g.Valid t) :
     (s.append as h₁).append bs h₂ = s.append (as ++ bs) h := by
   unfold Script.append
   congr 1
   exact List.append_assoc _ _ _
 
-theorem ScriptPrefix.extend_script : (p : ScriptPrefix) → (goals : List (Tm .bool)) →
-    (h : ∀ g ∈ goals, g.Valid p.script.tab) → (p.extend goals h).script = p.script.append goals h
+theorem ScriptPrefix.extend_script {t : TermTable} : (p : ScriptPrefix t) → (goals : List (Tm .bool)) →
+    (h : ∀ g ∈ goals, g.Valid t) → (p.extend goals h).script = p.script.append goals h
   | p, [], _ => by
     show p.script = _
     unfold Script.append
@@ -21,13 +21,9 @@ theorem ScriptPrefix.extend_script : (p : ScriptPrefix) → (goals : List (Tm .b
       (Script.append_append script [g] gs (fun _ hx => (List.mem_singleton.1 hx) ▸ h g List.mem_cons_self)
         (fun x hx => h x (List.mem_cons_of_mem _ hx)) h)
 
-theorem ScriptPrefix.extend_tab (p : ScriptPrefix) (gs : List (Tm .bool)) (h : ∀ g ∈ gs, g.Valid p.script.tab) :
-    (p.extend gs h).script.tab = p.script.tab := by
-  rw [ScriptPrefix.extend_script]; rfl
-
-theorem ScriptPrefix.extend_append : (p : ScriptPrefix) → (as bs : List (Tm .bool)) →
-    (h : ∀ g ∈ as ++ bs, g.Valid p.script.tab) → (h₁ : ∀ g ∈ as, g.Valid p.script.tab) →
-    (h₂ : ∀ g ∈ bs, g.Valid (p.extend as h₁).script.tab) → p.extend (as ++ bs) h = (p.extend as h₁).extend bs h₂
+theorem ScriptPrefix.extend_append {t : TermTable} : (p : ScriptPrefix t) → (as bs : List (Tm .bool)) →
+    (h : ∀ g ∈ as ++ bs, g.Valid t) → (h₁ : ∀ g ∈ as, g.Valid t) →
+    (h₂ : ∀ g ∈ bs, g.Valid t) → p.extend (as ++ bs) h = (p.extend as h₁).extend bs h₂
   | _, [], _, _, _, _ => rfl
   | p, a :: as, bs, _, _, h₂ => ScriptPrefix.extend_append (p.add a _) as bs _ _ h₂
 
@@ -45,17 +41,18 @@ theorem Tm.valid_of_unfold {t : TermTable} {js : List Nat} {ts : List (Term .boo
   exact ⟨hlt j hj, by rw [TermTable.sortAt_eq, ← hc]⟩
 
 /-- What a script means, read at its nodes: the trees of its assertions are the trees its table unfolds them to. -/
-theorem Script.unfold_asserts (S : Script) : S.asserts.map (S.tab.unfold ·.id) = S.tree.asserts.map (⟨.bool, ·⟩) := by
+theorem Script.unfold_asserts {t : TermTable} (S : Script t) :
+    S.asserts.map (t.unfold ·.id) = S.tree.asserts.map (⟨.bool, ·⟩) := by
   have h := Tm.unfold_ids S.valid
   rw [List.map_map] at h
   exact h
 
-theorem Script.tree_rebase (S : Script) (t : TermTable) (h : S.tab.Le t) : (S.rebase t h).tree = S.tree := by
+theorem Script.tree_rebase {t t' : TermTable} (S : Script t) (h : t.Le t') : (S.rebase h).tree = S.tree := by
   simp only [Script.tree, Script.rebase, TreeScript.mk.injEq, and_true, true_and]
   exact List.map_congr_left fun x hx => TermTable.tree_le h (S.valid x hx).1
 
-theorem Script.tree_append (S : Script) (gs : List (Tm .bool)) (h : ∀ g ∈ gs, g.Valid S.tab) :
-    (S.append gs h).tree = { S.tree with asserts := S.tree.asserts ++ gs.map S.tab.tree } := by
+theorem Script.tree_append {t : TermTable} (S : Script t) (gs : List (Tm .bool)) (h : ∀ g ∈ gs, g.Valid t) :
+    (S.append gs h).tree = { S.tree with asserts := S.tree.asserts ++ gs.map t.tree } := by
   simp only [Script.tree, Script.append, List.map_append]
 
 theorem Printed.addRoot_fields {t : TermTable} (p : Printed t) {i : Nat} (hi : i < t.size) :
@@ -65,16 +62,16 @@ theorem Printed.addRoot_fields {t : TermTable} (p : Printed t) {i : Nat} (hi : i
   simp only [Printed.addRoot]
 
 /-- Two prefixes whose texts so far are one and whose printers relate their tables' ids that hold the same trees. -/
-structure PrefixRel (p₁ p₂ : ScriptPrefix) : Prop where
+structure PrefixRel {t₁ t₂ : TermTable} (p₁ : ScriptPrefix t₁) (p₂ : ScriptPrefix t₂) : Prop where
   datatypes : p₁.script.datatypes = p₂.script.datatypes
   names : p₁.names = p₂.names
   parts : p₁.parts = p₂.parts
   digest : p₁.digest = p₂.digest
-  scope : TermTable.ScopeRel p₁.script.tab p₂.script.tab p₁.printed.scope p₂.printed.scope
-  funs : TermTable.FunsRel p₁.script.tab p₂.script.tab p₁.printed.funs p₂.printed.funs
+  scope : TermTable.ScopeRel t₁ t₂ p₁.printed.scope p₂.printed.scope
+  funs : TermTable.FunsRel t₁ t₂ p₁.printed.funs p₂.printed.funs
 
-theorem PrefixRel.add {p₁ p₂ : ScriptPrefix} (h : PrefixRel p₁ p₂) {g₁ g₂ : Tm .bool} (hg₁ : g₁.Valid p₁.script.tab)
-    (hg₂ : g₂.Valid p₂.script.tab) (hg : p₁.script.tab.Rel p₂.script.tab g₁.id g₂.id) :
+theorem PrefixRel.add {t₁ t₂ : TermTable} {p₁ : ScriptPrefix t₁} {p₂ : ScriptPrefix t₂} (h : PrefixRel p₁ p₂)
+    {g₁ g₂ : Tm .bool} (hg₁ : g₁.Valid t₁) (hg₂ : g₂.Valid t₂) (hg : t₁.Rel t₂ g₁.id g₂.id) :
     PrefixRel (p₁.add g₁ hg₁) (p₂.add g₂ hg₂) := by
   obtain ⟨script₁, names₁, printed₁, parts₁, digest₁⟩ := p₁
   obtain ⟨script₂, names₂, printed₂, parts₂, digest₂⟩ := p₂
@@ -96,26 +93,25 @@ theorem PrefixRel.add {p₁ p₂ : ScriptPrefix} (h : PrefixRel p₁ p₂) {g₁
   exact ⟨hd, by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs], by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs],
     by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs], hs', hf'⟩
 
-theorem PrefixRel.extend : {p₁ p₂ : ScriptPrefix} → PrefixRel p₁ p₂ → (gs₁ gs₂ : List (Tm .bool)) →
-    (h₁ : ∀ g ∈ gs₁, g.Valid p₁.script.tab) → (h₂ : ∀ g ∈ gs₂, g.Valid p₂.script.tab) →
-    TermTable.Rels p₁.script.tab p₂.script.tab (gs₁.map (·.id)) (gs₂.map (·.id)) →
-    PrefixRel (p₁.extend gs₁ h₁) (p₂.extend gs₂ h₂)
+theorem PrefixRel.extend {t₁ t₂ : TermTable} : {p₁ : ScriptPrefix t₁} → {p₂ : ScriptPrefix t₂} → PrefixRel p₁ p₂ →
+    (gs₁ gs₂ : List (Tm .bool)) → (h₁ : ∀ g ∈ gs₁, g.Valid t₁) → (h₂ : ∀ g ∈ gs₂, g.Valid t₂) →
+    TermTable.Rels t₁ t₂ (gs₁.map (·.id)) (gs₂.map (·.id)) → PrefixRel (p₁.extend gs₁ h₁) (p₂.extend gs₂ h₂)
   | _, _, h, [], [], _, _, _ => h
   | _, _, h, g₁ :: gs₁, g₂ :: gs₂, h₁, h₂, ⟨hg, hs⟩ => by
     exact PrefixRel.extend (h.add _ _ hg) gs₁ gs₂ _ _ hs
 
-theorem PrefixRel.text {p₁ p₂ : ScriptPrefix} (h : PrefixRel p₁ p₂) : p₁.parts.text = p₂.parts.text := by
+theorem PrefixRel.text {t₁ t₂ : TermTable} {p₁ : ScriptPrefix t₁} {p₂ : ScriptPrefix t₂} (h : PrefixRel p₁ p₂) : p₁.parts.text = p₂.parts.text := by
   rw [h.parts]
 
-theorem PrefixRel.start {s₁ s₂ : Script} (hd : s₁.datatypes = s₂.datatypes) (hv : s₁.vars = s₂.vars)
+theorem PrefixRel.start {t₁ t₂ : TermTable} {s₁ : Script t₁} {s₂ : Script t₂} (hd : s₁.datatypes = s₂.datatypes) (hv : s₁.vars = s₂.vars)
     (ha : s₁.abstract = s₂.abstract) (hs : s₁.shows = s₂.shows) (header : List String) :
     PrefixRel (s₁.start header) (s₂.start header) := by
   simp only [Script.start]
   rw [hd, hv, ha, hs]
   exact ⟨rfl, rfl, rfl, rfl, TermTable.ScopeRel.empty, TermTable.FunsRel.empty⟩
 
-theorem PrefixRel.rebase {p₁ p₂ : ScriptPrefix} (h : PrefixRel p₁ p₂) (t : TermTable) (hle : p₁.script.tab.Le t) :
-    PrefixRel (p₁.rebase t hle) p₂ := by
+theorem PrefixRel.rebase {t₁ t₂ t : TermTable} {p₁ : ScriptPrefix t₁} {p₂ : ScriptPrefix t₂} (h : PrefixRel p₁ p₂)
+    (hle : t₁.Le t) : PrefixRel (p₁.rebase hle) p₂ := by
   obtain ⟨script₁, names₁, ⟨sc, fs, ok⟩, parts₁, digest₁⟩ := p₁
   obtain ⟨hd, hn, hp, hdg, hs, hf⟩ := h
   exact ⟨hd, hn, hp, hdg, hs.mono hle, hf.mono hle⟩
@@ -127,16 +123,16 @@ theorem rels_ids {t₁ t₂ : TermTable} {as₁ as₂ : List (Tm .bool)} (h₁ :
     (by simpa [List.map_map, Function.comp_def] using ht)
 
 /-- A script's text is a function of what it means, not of the ids its table gave its assertions. -/
-theorem Script.text_of_trees {s₁ s₂ : Script} (h : s₁.tree = s₂.tree) (header : List String) :
+theorem Script.text_of_trees {t₁ t₂ : TermTable} {s₁ : Script t₁} {s₂ : Script t₂} (h : s₁.tree = s₂.tree) (header : List String) :
     s₁.text header = s₂.text header :=
   ((PrefixRel.start (congrArg TreeScript.datatypes h) (congrArg TreeScript.vars h) (congrArg TreeScript.abstract h)
     (congrArg TreeScript.shows h) header).extend s₁.asserts s₂.asserts _ _
     (rels_ids s₁.valid s₂.valid (by
-      change s₁.asserts.map (s₁.tab.unfold ·.id) = s₂.asserts.map (s₂.tab.unfold ·.id)
+      change s₁.asserts.map (t₁.unfold ·.id) = s₂.asserts.map (t₂.unfold ·.id)
       rw [s₁.unfold_asserts, s₂.unfold_asserts, h]))).text
 
-theorem ScriptPrefix.extend_printed : (p : ScriptPrefix) → (gs : List (Tm .bool)) →
-    (h : ∀ g ∈ gs, g.Valid p.script.tab) → (p.extend gs h).printed.plan =
+theorem ScriptPrefix.extend_printed {t : TermTable} : (p : ScriptPrefix t) → (gs : List (Tm .bool)) →
+    (h : ∀ g ∈ gs, g.Valid t) → (p.extend gs h).printed.plan =
       (p.printed.addRoots (gs.map (·.id)) (Tm.ids_lt h)).2.plan
   | _, [], _ => rfl
   | ⟨script, names, printed, parts, digest⟩, g :: gs, h =>
@@ -144,17 +140,17 @@ theorem ScriptPrefix.extend_printed : (p : ScriptPrefix) → (gs : List (Tm .boo
       (h g List.mem_cons_self)) gs fun x hx => h x (List.mem_cons_of_mem _ hx)
 
 /-- The definitions the script's text gives are its plan's. -/
-theorem Script.written_plan (s : Script) (header : List String) : (s.written header).printed.plan = s.plan :=
+theorem Script.written_plan {t : TermTable} (s : Script t) (header : List String) : (s.written header).printed.plan = s.plan :=
   ScriptPrefix.extend_printed (s.start header) s.asserts s.valid
 
 /-- Wherever a model satisfies the script's plan, each assertion's text reads as its node. -/
-theorem Script.plan_agrees (s : Script) (M : SolverModel) (hs : s.plan.Sat M) :
-    s.roots.1.map (·.denote M) = s.asserts.map (s.tab.den M ·.id) := by
-  have := Printed.addRoots_den (Printed.empty s.tab) (s.asserts.map (Tm.id)) _ M hs
+theorem Script.plan_agrees {t : TermTable} (s : Script t) (M : SolverModel) (hs : s.plan.Sat M) :
+    s.roots.1.map (·.denote M) = s.asserts.map (t.den M ·.id) := by
+  have := Printed.addRoots_den (Printed.empty t) (s.asserts.map (Tm.id)) _ M hs
   simpa [Script.roots, Function.comp_def] using this
 
 /-- Every model extends, in its definitions, functions and `let`s alone, to one that satisfies the script's plan. -/
-theorem Script.plan_conservative (s : Script) (M : SolverModel) :
+theorem Script.plan_conservative {t : TermTable} (s : Script t) (M : SolverModel) :
     ∃ f g l, s.plan.Sat { M with defs := f, calls := g, lets := l } :=
   s.roots.2.conservative M
 

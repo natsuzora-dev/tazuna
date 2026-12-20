@@ -1007,16 +1007,16 @@ namespace TypedScript
 variable (q : TypedScript)
 
 /-- The question's script: its assertions as nodes of its table. -/
-def script : Script :=
-  { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length, tab := q.asked.tab,
+def script : Script q.asked.tab :=
+  { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length,
     asserts := q.asked.context ++ q.asked.asserts, valid := q.asked.valid }
 
 /-- The prefix the question's own assertions are asked after. -/
-def contextScript : Script :=
+def contextScript : Script q.asked.tab :=
   { q.script with asserts := q.asked.context, valid := fun x hx => q.asked.valid x (List.mem_append_left _ hx) }
 
 /-- The question's own assertions, as goals after its context. -/
-def goals : Goals q.contextScript.tab :=
+def goals : Goals q.asked.tab :=
   ⟨q.asked.tab, .refl _, q.asked.asserts, fun x hx => q.asked.valid x (List.mem_append_right _ hx)⟩
 
 /-- The question sent after its context. -/
@@ -1522,8 +1522,8 @@ def target (j : Nat) : TypedScript :=
 
 /-- The script a step's questions about targets are asked after. -/
 def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
-    (vars : List SmtSort) : Script :=
-  { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab, asserts := K.targetsContext,
+    (vars : List SmtSort) : Script K.tab :=
+  { datatypes := datatypes, vars := vars, shows := List.range tys.length, asserts := K.targetsContext,
     valid := fun _ hx => K.valid_targetsContext hx }
 
 /-- The goals of the step's targets equal to `g`. -/

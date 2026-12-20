@@ -171,8 +171,8 @@ variant decides nothing it leaves the exact script unasked (none): a cube that c
 def Solver.askOrSplit {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
     IO (Option (Answer × Keyed)) := do
   let some (a, k) := p.absAsk goals | some <$> s.askExact p goals
-  let q := p.exact.get.1
-  s.overApprox q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
+  let q := p.exact.get.script
+  s.overApprox q.datatypes q.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
 def Solver.askPrefixed {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
     IO (Answer × Keyed) := do

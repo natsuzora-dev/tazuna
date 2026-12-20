@@ -39,8 +39,8 @@ def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
       congrArg (BaseIn.extend s.L c.P s.v (c.checked s.v s.mem) s.senv) p.eq⟩
 
 /-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
-def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script :=
-  { datatypes := Bd.base.datatypes, vars := Bd.base.vars, shows := List.range Bd.base.tys.length, tab := Bj.tab,
+def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script Bj.tab :=
+  { datatypes := Bd.base.datatypes, vars := Bd.base.vars, shows := List.range Bd.base.tys.length,
     asserts := Bj.base.asserts, valid := fun x hx => Bj.ok.2.1 x hx }
 
 /-- A cube's goal `q`, of its run `C` from the base `Bj`, as goals after a prefix held in `Bj`'s table. -/
@@ -66,9 +66,9 @@ theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBa
 variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
     (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q)
-    {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.1} {k : Keyed}
+    {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
     (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ rfl C hq) = some (a, k)) :
-    ∃ V : Script, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.tree.absWith lits = some V.tree ∧
+    ∃ u, ∃ V : Script u, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.tree.absWith lits = some V.tree ∧
       k.text () = V.text header :=
   TypedScript.abs_text (Bj.cubeScript_tree s Bd C hq) rfl h
 
@@ -77,8 +77,7 @@ def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → Depth
   let lits := (b.tab.litsAdd .empty b.base.asserts fun x hx => b.ok.2.1 x hx).sorted
   { b with
     prefixes := Vector.ofFn fun j =>
-      let S := (shorter j).toDepthBase.cubeScript s b
-      ⟨S.tab, S.sentPrefix solver.header lits⟩
+      ⟨_, ((shorter j).toDepthBase.cubeScript s b).sentPrefix solver.header lits⟩
     prefixes_tab := fun j => by
       simp only [Vector.getElem_ofFn]
       exact congrArg BaseIn.tab (shorter j).eq.symm }
