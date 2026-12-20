@@ -637,38 +637,6 @@ theorem OneChain.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFre
       simp only [runVals]
       exact ⟨forall2_append h1.1 ih'.1, fun t ht => (List.mem_append.1 ht).elim (h1.2 t) (ih'.2 t)⟩
 
-theorem OneClaim.within [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
-      Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o) :
-    ∀ t ∈ o.tys, t.within T.size = true := by
-  have hat := placeKinds_at _ (b + 1) (unrollKinds_terms (L := L) (v := v) (lf := lf) (n := senv.nT) (ans := i != 0))
-  intro t ht
-  rw [h.tys] at ht
-  simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
-  rcases ht with rfl | ⟨y, hy, ht⟩
-  · rfl
-  · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-    exact unrollKinds_within hpk c t ht
-
-theorem OneChain.within [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X hc senv S shown i b fs r) :
-    ∀ t ∈ r.tys, t.within T.size = true := by
-  induction h with
-  | nil => exact fun _ h => nomatch h
-  | cons ho _ ih => exact fun t ht => (List.mem_append.1 ht).elim (ho.within senv t) (ih t)
-
-theorem OneChain.sorts [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X hc senv S shown i b fs r) :
-    r.tys.mapM L.sort? = some r.sorts := by
-  induction h with
-  | nil => rfl
-  | cons ho _ ih =>
-    rw [List.mapM_append, ih, ho.tys, ho.sorts, List.mapM_append, mapM_flatMap_some (SymInput.sorts_eq senv.inputs)]
-    rfl
-
 /-- Unrolled steps cover a run that fits: where their constants take the run's values (`runVals`), their assertions
 hold, they are the run, their last state is the run's and the ids they show are the run's. -/
 theorem OneChain.covers [Runnable v] {X : TermTable}
@@ -744,12 +712,13 @@ theorem runs_covered [Runnable v] {X : TermTable} (hX : senv.tab.Le X) {fs : Lis
       LayoutSorted L lf.table r.tys M ∧ UnrollRun L X M chk.callerStructureFree (Step.State.init v) r.steps xs ∧
       ∀ a ∈ r.asserts, X.Holds M a := by
   have hv := h.vals senv (forall2_length hpk)
-  have hsrt : ∀ t ∈ r.tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [h.sorts senv]; rfl)
+  have hsrt : ∀ t ∈ r.tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [h.sorts]; rfl)
   have hc := h.covers (M := coverModel L lf.table (runVals L v lf chk.callerStructureFree senv.nT 0 0 xs))
     chk senv hpk ((senv.ok.init.2 _).le hX senv.ok.init.1) Step.init_inv (fun _ => rfl) IdsExact.nil hfits fun q h => by
       rw [Nat.zero_add]
       exact coverModel_vars (List.getElem?_eq_getElem h)
-  obtain ⟨hM, hS⟩ := coverModel_sorted senv.hdatatypes hv.1 hv.2 (h.within senv) hsrt
+  obtain ⟨hM, hS⟩ := coverModel_sorted senv.hdatatypes hv.1 hv.2
+    (h.tys_all (Q := fun t => t.within T.size = true) rfl fun _ _ hp c => unrollKinds_within hp c) hsrt
   exact ⟨_, hM, hS, hc.2.1, hc.1⟩
 
 end

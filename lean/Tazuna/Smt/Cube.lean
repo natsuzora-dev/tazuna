@@ -116,10 +116,8 @@ table. -/
 def reachRun [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (Bj : BaseIn L P v senv)
     (ps : List (PickKind v)) : CubeRun Bj :=
   have hf := TermTable.le_fork Bj.tab
-  .weaken hf <|
-    (B.grown (extendBase L P v senv Bj.val.base (ps.map some))
-      (extendBase_made chk senv (ps.map some) (Bj.le.trans hf) (Bj.val.valid.le hf))).bind fun _ U =>
-      reachGoal L P g Bj.val.base U.val (U.holds _ (.refl _)).1
+  .weaken hf <| (extendBase L P v chk senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some)).bind fun _ U =>
+    reachGoal L P g Bj.val.base U.base U.valid
 
 /-- A reach cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, and a goal that means `CubeGoal`, none only where the last step shows nothing of `g` or the goal holds in no
 model. -/
@@ -134,16 +132,15 @@ theorem reachRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v
         ∃ q, CubeGoal L C.tab chk.callerStructureFree g Bj.val.base U q ∧ ∀ M, ¬ C.tab.Holds M q) := by
   subst hC
   have hf := TermTable.le_fork Bj.tab
-  let E := B.grown (extendBase L P v senv Bj.val.base (ps.map some))
-    (extendBase_made chk senv (ps.map some) (Bj.le.trans hf) (Bj.val.valid.le hf))
-  have hU := (E.val.holds _ (.refl _)).1
+  let E := extendBase L P v chk senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some)
   have e : reachRun L P v chk senv g Bj ps =
-      .weaken (hf.trans E.le) (reachGoal L P g Bj.val.base E.val.val hU) := by
+      .weaken (hf.trans E.le) (reachGoal L P g Bj.val.base E.val.base E.val.valid) := by
     unfold reachRun
     rfl
   rw [e]
-  obtain ⟨-, r', hr', hU'⟩ := E.val.holds _ (reachGoal L P g Bj.val.base E.val.val hU).le
-  exact ⟨_, r', hr', hU', reachGoal_means chk.callerStructureFree g Bj.val.base E.val.val hU⟩
+  obtain ⟨r', hr', hU'⟩ := extendBase_keeps chk senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some) _
+    (reachGoal L P g Bj.val.base E.val.base E.val.valid).le
+  exact ⟨_, r', hr', hU', reachGoal_means chk.callerStructureFree g Bj.val.base E.val.base E.val.valid⟩
 
 variable (L P v) in
 /-- The reach cube of `g`: `reachRun` for every cube. -/

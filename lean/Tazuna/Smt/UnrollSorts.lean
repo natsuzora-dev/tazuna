@@ -105,29 +105,4 @@ theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v lf n))) → (b 
 
 end
 
-
-section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
-
-/-- What holds of every input kind's types holds of every constant's type some unrolled steps declare. -/
-theorem unrollSteps_tys_all {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {Q : Ty → Prop} (h0 : Q .int)
-    (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
-    (fs : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Tm .bool × Tm (L.sort .id))) →
-    (i b : Nat) → (st : TermTable) → ∀ t ∈ (unrollSteps L P v senv S shown i b fs st).1.tys, Q t
-  | [], _, _, _, _, _ => fun _ h => by cases h
-  | f :: fs, S, shown, i, b, st => by
-    intro t ht
-    have hk := placeKinds_at (unrollKinds v lf senv.nT (i != 0)) (b + 1) (unrollKinds_terms (L := L))
-    simp only [unrollSteps, B.run_bind, B.run_pure, List.mem_append] at ht
-    rcases ht with ht | ht
-    · rw [(unrollOne_shape L P v senv .taken S shown i b f st).1] at ht
-      simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
-      rcases ht with rfl | ⟨x, hx, ht⟩
-      · exact h0
-      · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hk.2 x hx
-        exact hq _ p hpk c t ht
-    · exact unrollSteps_tys_all h0 hq fs _ _ _ _ _ t ht
-
-end
-
 end Tazuna.Smt

@@ -14,13 +14,12 @@ def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
   let ((r, base), tab) := build TermTable.empty
   return (← Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] tab [r], base)
 
-/-- The run of `d` steps as search builds its depths (`depthChain`): each step added in a fork of the shorter run's
-table, its goal true. -/
+/-- Search's run of `d` steps (`depthChain`), its goal true. -/
 def unroll (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (d : Nat) : Except String AnyScript :=
-  let (U, tab) := (List.range d).foldl (fun (U, tab) _ =>
-    let r := extendBase L f.c.P f.v senv U [none] ((TermTable.fork tab))
-    (r.1, r.2)) (initBase L f.c.P f.v senv, senv.tab)
-  let (t, st) := B.lit true ((TermTable.fork tab))
+  have : Runnable f.v := f.c.runnable f.hv
+  let p := depthChain L f.c.P f.v (f.c.checked f.v f.hv) senv d
+  let U := p.val.base
+  let (t, st) := B.lit true p.tab.fork
   Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) st (U.asserts ++ [t])
 
 def nodes (s : AnyScript) : Except String Nat := do

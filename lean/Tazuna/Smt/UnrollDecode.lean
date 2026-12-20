@@ -652,18 +652,16 @@ variable {lf : LayoutFacts v}
 open TermTable
 
 /-- What `unrollOne` claims of the step part `o` it builds from `S`, after steps whose out lines show `shown`, with the
-selector at the constant `b`, whose step goal claims `G`: its terms are built, its kinds are the placed input kinds
-of the pick, each picked exactly where the selector names it and the case holds; where its assertions hold and its
-step decodes (`sound`), the picked kind's terms are its step's, the input is shown, the ids shown are the step's, and
-the goal holds of what the step does, whose state is the step's after state; where exactly the kinds of an input are
-picked and the step fits and meets the goal (`cover`), the assertions hold and the step decodes to the input. -/
+selector at the constant `b`, whose step goal claims `G`: its kinds are the placed input kinds of the pick, each picked
+exactly where the selector names it and the case holds; where its assertions hold and its step decodes (`sound`), the
+picked kind's terms are its step's, the input is shown, the ids shown are the step's, and the goal holds of what the
+step does, whose state is the step's after state; where exactly the kinds of an input are picked and the step fits and
+meets the goal (`cover`), the assertions hold and the step decodes to the input. -/
 structure OneClaim [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree T = true) (senv : ServiceEnv L P v lf)
     (G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
       Tm .bool → Prop)
     (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id))) (i b : Nat) (p : Option (PickKind v))
     (o : StepPart L v lf senv.nT) : Prop where
-  valid : o.step.sel.Valid X ∧ o.step.after.Valid X ∧ PairsValid X o.step.shows ∧ (∀ a ∈ o.asserts, a.Valid X) ∧
-    ∀ k ∈ o.step.kinds, k.picks.Valid X ∧ k.step.out.Valid X
   before : o.step.before = S
   tys : o.tys = [.int] ++ (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).1.flatMap (·.tys)
   sorts : o.sorts = [.int] ++
@@ -689,56 +687,107 @@ structure OneClaim [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree T
       G X k.inp k.step.out a g → k.step.out.Rel X M L lf s y (step v s y) → X.Holds M g) →
     (∀ a ∈ o.asserts, X.Holds M a) ∧ o.step.decode X M L hc = some y
 
-theorem unrollOne_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {goal : StepGoal L v lf senv.nT}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
-      Tm .bool → Prop} (hgoal : goal.Spec G) {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))}
-    (i b : Nat) (p : Option (PickKind v)) {st : TermTable} (hs0 : senv.tab.Le st) (hS : S.Valid st)
-    (hsh : PairsValid st shown) :
-    Made st (unrollOne L P v senv goal S shown i b p st)
-      (OneClaim (P := P) · chk.callerStructureFree senv G S shown i b p) := by
+/-- The terms a step of an unrolled run is read through are in `X`: the ids it shows and each kind's pick and step
+terms. -/
+def UnrollStep.Valid {n : Nat} (X : TermTable) (st : UnrollStep L v lf n) : Prop :=
+  PairsValid X st.shows ∧ ∀ k ∈ st.kinds, k.picks.Valid X ∧ k.step.out.Valid X
+
+theorem UnrollStep.Valid.le {n : Nat} {X X' : TermTable} {st : UnrollStep L v lf n} (h : st.Valid X) (hle : X.Le X') :
+    st.Valid X' :=
+  ⟨h.1.le hle, fun k hk => ⟨(h.2 k hk).1.le hle, (h.2 k hk).2.le hle⟩⟩
+
+/-- The terms a step part is read through are in `X`: the state its step leaves, its step's, and its assertions. -/
+def StepPart.Valid {n : Nat} (X : TermTable) (o : StepPart L v lf n) : Prop :=
+  o.step.after.Valid X ∧ o.step.Valid X ∧ ∀ a ∈ o.asserts, a.Valid X
+
+variable (L v lf) in
+/-- A step part whose terms are in `u`. -/
+structure StepPartIn (n : Nat) (u : TermTable) where
+  val : StepPart L v lf n
+  valid : val.Valid u
+
+variable (L P v) in
+/-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
+at the constant `b`, then its kinds' inputs: the types of its constants, its assertions (each kind's, whose step meets
+`goal`, then that one kind is taken), the step, and the constant after its last. The state after is the taken kind's
+(`S` where none is, which the last assertion rules out), and so are the ids it shows. Responses are no kind of the first
+step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
+pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
+def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal L v lf senv.nT)
+    {R : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
+      Tm .bool → Prop} (hgoal : goal.Spec R) {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t)
+    (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (i b : Nat) (p : Option (PickKind v)) :
+    Grown t (StepPartIn L v lf senv.nT) :=
+  let pk := placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
+  (G.var .int b).bind fun {t1} h1 sel =>
+  (B.grown (t := t1) ((pk.1.filter fun inp => p.all (· == inp.kind)).mapM fun inp =>
+      unrollKind L P v senv goal S.val shown sel.tm inp)
+    (Made.mapM (R := fun inp X x => KindClaim (P := P) X chk.callerStructureFree senv R S.val shown sel.tm inp x) _
+      fun inp _ _ h' => unrollKind_made chk senv hgoal inp (h0.trans (h1.trans h')) (S.valid.le (h1.trans h'))
+        (hsh.le (h1.trans h')) (sel.valid.le h'))).bind fun {t2} h2 oks =>
+  have hk : ∀ x ∈ oks.val,
+      x.kind.step.out.Valid t2 ∧ x.kind.picks.Valid t2 ∧ x.assert.Valid t2 ∧ x.after.Valid t2 :=
+    fun x hx => by obtain ⟨_, -, h⟩ := forall2_mem_right (oks.holds t2 (.refl _)) x hx; exact h.valid
+  -- The fold of `SymState.ite` is read off its claim; spelled out here it unifies only after unfolding `foldrM`.
+  (B.grown (t := t2) _
+    (foldrIte_made oks.val (fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩) (S.valid.le (h1.trans h2)))).bind
+    fun {t3} h3 S' =>
+  (G.lit true).bind fun {t4} h4 tv =>
+  (B.grown (t := t4) (firstPicks (oks.val.map (·.kind.picks)) tv.tm)
+    (firstPicks_made _ _ (fun q hq => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (h3.trans h4)) tv.valid)).bind
+    fun {t5} h5 firsts =>
+  (B.grown (t := t5) ((oks.val.zip firsts.val).flatMapM (m := B) fun (x, g) => do
+      guardIds (pure g) (← x.kind.step.out.shownT L x.kind.inp))
+    (showsOf_made chk.callerStructureFree oks.val firsts.val (fun x hx => (hk x hx).1.le (h3.trans (h4.trans h5)))
+      (firsts.holds _ (.refl _)).2.1)).bind fun h6 shows =>
+  have l6 := h3.trans (h4.trans (h5.trans h6))
+  (G.anyT (oks.val.map (·.kind.picks)) fun q hq => by
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le l6).bind fun h7 one =>
+  .pure ⟨⟨[.int] ++ pk.1.flatMap (·.tys), [.int] ++ pk.1.flatMap (·.sorts senv.inputs),
+      oks.val.map (·.assert) ++ [one.tm], ⟨sel.tm, S.val, S'.val, oks.val.map (·.kind), shows.val⟩, pk.2⟩,
+    (S'.holds _ (.refl _)).1.le (h4.trans (h5.trans (h6.trans h7))),
+    ⟨(shows.holds _ (.refl _)).1.le h7, fun k hk' => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk'
+      exact ⟨(hk x hx).2.1.le (l6.trans h7), (hk x hx).1.le (l6.trans h7)⟩⟩,
+    fun a ha => by
+      rcases List.mem_append.1 ha with ha | ha
+      · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
+        exact (hk x hx).2.2.1.le (l6.trans h7)
+      · rw [List.mem_singleton.1 ha]; exact one.valid⟩
+
+theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal L v lf senv.nT)
+    {R : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
+      Tm .bool → Prop} (hgoal : goal.Spec R) {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t)
+    (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (i b : Nat) (p : Option (PickKind v)) :
+    (unrollOne L P v chk senv goal hgoal h0 S shown hsh i b p).Keeps fun X o =>
+      OneClaim (P := P) X chk.callerStructureFree senv R S.val shown i b p o.val := by
   have hc := chk.callerStructureFree
-  rcases hpk : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   unfold unrollOne
-  rw [hpk]
-  refine Made.bind' (B.var_made _ b) fun sel st1 h1 hsel => ?_
-  refine Made.bind' (Made.mapM (R := fun inp X x => KindClaim (P := P) X hc senv G S shown sel inp x) _
-    fun inp _ st' h' => unrollKind_made chk senv hgoal inp (hs0.trans (h1.trans h')) (hS.le (h1.trans h'))
-      (hsh.le (h1.trans h')) ((hsel _ (Le.refl _)).1.le h')) fun oks st2 h2 hoks => ?_
-  have hk2 := forall2_mem_right (hoks _ (Le.refl _))
-  refine Made.bind' (foldrIte_made oks (fun x hx => by
-    obtain ⟨_, -, h⟩ := hk2 x hx; exact ⟨h.valid.2.1, h.valid.2.2.2⟩) (hS.le (by le_chain))) fun S' st3 h3 hS' => ?_
-  refine Made.bind' tt_made fun tv st4 h4 htv => ?_
-  refine Made.bind' (firstPicks_made (oks.map (·.kind.picks)) tv (fun q hq => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; obtain ⟨_, -, h⟩ := hk2 x hx; exact h.valid.2.1.le (by le_chain))
-    (htv _ (Le.refl _)).1) fun firsts st5 h5 hfs => ?_
-  refine Made.bind' (showsOf_made hc oks firsts (fun x hx => by
-    obtain ⟨_, -, h⟩ := hk2 x hx; exact h.valid.1.le (by le_chain)) (hfs _ (Le.refl _)).2.1) fun shows st6 h6 hsw => ?_
-  refine Made.bind' (B.anyT_made (as := oks.map (·.kind.picks)) fun q hq => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; obtain ⟨_, -, h⟩ := hk2 x hx; exact h.valid.2.1.le (by le_chain))
-    fun one st7 h7 hone => Made.pure' fun X hX => ?_
-  have hkX : ∀ x ∈ oks, ∃ inp ∈ inps.filter (fun inp => p.all (· == inp.kind)),
-      KindClaim (P := P) X hc senv G S shown sel inp x := fun x hx => forall2_mem_right (hoks X (by le_chain)) x hx
+  refine Grown.Keeps.bind (G.var_keeps _ b) fun h1 sel hsel => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 oks hoks => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 S' hS' => ?_
+  refine Grown.Keeps.bind (G.lit_holds true) fun h4 tv htv => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 firsts hfs => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 shows hsw => ?_
+  refine Grown.Keeps.bind (G.anyT_holds _ _) fun h7 one hone => ?_
+  intro X hX
+  dsimp only [Grown.pure]
+  have hkX : ∀ x ∈ oks.val, ∃ inp ∈ (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).1.filter
+      (fun inp => p.all (· == inp.kind)), KindClaim (P := P) X hc senv R S.val shown sel.tm inp x :=
+    fun x hx => forall2_mem_right (hoks X (by le_chain)) x hx
   have hseX := hsel X (by le_chain)
   have hS'X := hS' X (by le_chain)
   have hfsX := hfs X (by le_chain)
   have hswX := hsw X (by le_chain)
-  have honeX := hone X hX
-  have hpicks : ∀ x ∈ oks, ∀ M, (X.Holds M x.kind.picks ↔ M.vars b = .int x.kind.inp.kind.pick ∧
-      x.kind.inp.hits senv.toStepEnv M (X.den M S.pending.id) = true) := fun x hx M => by
+  have hpicks : ∀ x ∈ oks.val, ∀ M, (X.Holds M x.kind.picks ↔ M.vars b = .int x.kind.inp.kind.pick ∧
+      x.kind.inp.hits senv.toStepEnv M (X.den M S.val.pending.id) = true) := fun x hx M => by
     obtain ⟨_, -, h⟩ := hkX x hx
-    rw [h.picks M, h.hit M, hseX.2 M]
-  refine ⟨⟨hseX.1, hS'X.1, hswX.1, fun a ha => ?_, fun k hk => ?_⟩, rfl, by rw [hpk], by rw [hpk], by rw [hpk],
-    hseX.2, ?_, fun k hk => ?_, ?_, ?_⟩
-  · rcases List.mem_append.1 ha with ha | ha
-    · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
-      obtain ⟨_, -, h⟩ := hkX x hx
-      exact h.valid.2.2.1
-    · rw [List.mem_singleton.1 ha]; exact honeX.1
-  · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
-    obtain ⟨_, -, h⟩ := hkX x hx
-    exact ⟨h.valid.2.1, h.valid.1⟩
-  · show (oks.map (·.kind)).map (·.inp) = _
-    rw [List.map_map, hpk]
+    rw [h.picks M, h.hit M]
+    exact and_congr_left' (by rw [show sel.tm.id = sel.id from rfl, hseX M])
+  refine ⟨rfl, rfl, rfl, rfl, hseX, ?_, fun k hk => ?_, ?_, ?_⟩
+  · show (oks.val.map (·.kind)).map (·.inp) = _
+    rw [List.map_map]
     exact (forall2_map_eq _ id (fun inp x h => h.inp) (forall2_flip (hoks X (by le_chain)))).trans (List.map_id _)
   · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
     exact hpicks x hx
@@ -747,25 +796,26 @@ theorem unrollOne_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     obtain ⟨k, hk, hy⟩ := hy
     rw [List.find?_map] at hk
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hk
-    have hxm : x ∈ oks := List.mem_of_find?_eq_some hx
+    have hxm : x ∈ oks.val := List.mem_of_find?_eq_some hx
     have hxp : X.Holds M x.kind.picks := by simpa [TermTable.Holds] using List.find?_some hx
     obtain ⟨_, -, hK⟩ := hkX x hxm
     obtain ⟨hrel, hshw, a, g, haf, ha2, hG, hg⟩ :=
       hK.sound M s seen y hR hinv hsn (hA _ (List.mem_append_left _ (List.mem_map_of_mem hxm))) hxp hy
-    refine ⟨x.kind, by simp only [UnrollStep.taken, TermTable.denOf_eq]; rw [List.find?_map, hx]; rfl, hy, hrel, hshw, fun hnf => ?_,
-      a, g, haf, fun s' h => hS'X.2 M s' x hx (ha2 ▸ h), hG, hg⟩
-    obtain ⟨i, hi, hxi, hbefore⟩ := find?_getElem oks hx
-    have hlen : firsts.length = oks.length := by rw [hfsX.1, List.length_map]
-    have hi' : i < firsts.length := by omega
-    have hpk : ∀ j (hj : j < oks.length), (oks.map (·.kind.picks))[j]'(by simpa using hj) = oks[j].kind.picks :=
+    refine ⟨x.kind, by simp only [UnrollStep.taken, TermTable.denOf_eq]; rw [List.find?_map, hx]; rfl, hy, hrel, hshw,
+      fun hnf => ?_, a, g, haf, fun s' h => hS'X.2 M s' x hx (ha2 ▸ h), hG, hg⟩
+    obtain ⟨i, hi, hxi, hbefore⟩ := find?_getElem oks.val hx
+    have hlen : firsts.val.length = oks.val.length := by rw [hfsX.1, List.length_map]
+    have hi' : i < firsts.val.length := by omega
+    have hpk : ∀ j (hj : j < oks.val.length),
+        (oks.val.map (·.kind.picks))[j]'(by simpa using hj) = oks.val[j].kind.picks :=
       fun j hj => List.getElem_map ..
-    refine hswX.2 M i hi hi' ((hfsX.2.2 M i hi' (by simpa using hi)).2 ⟨holds_of_true (htv X (by le_chain)).2 M,
+    refine hswX.2 M i hi hi' ((hfsX.2.2 M i hi' (by simpa using hi)).2 ⟨(htv X (by le_chain) M).2 rfl,
       by rw [hpk i hi, hxi]; exact hxp, fun j hj => ?_⟩) (fun j hj hne h => ?_) s y (by rw [hxi]; exact hy)
       (by rw [hxi]; exact hrel) hnf
     · rw [hpk j (by omega)]
       have := hbefore j hj
       simpa [TermTable.Holds] using this
-    · have hj' : j < oks.length := by omega
+    · have hj' : j < oks.val.length := by omega
       have hh := (hfsX.2.2 M j hj (by simpa using hj')).1 h
       rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
       · have := hbefore j hlt
@@ -782,10 +832,10 @@ theorem unrollOne_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
             a g haf hg hrel⟩
       · rw [List.mem_singleton.1 ha]
         obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
-        simp only [TermTable.Holds, honeX.2 M, Val.toBool, List.any_map, List.any_eq_true, Function.comp_apply]
-        exact ⟨x, hx, hkp⟩
+        exact (hone X hX M).2 ⟨_, List.mem_map_of_mem hx, hkp⟩
     · simp only [UnrollStep.decode, UnrollStep.taken, TermTable.denOf_eq, Option.bind_eq_bind]
-      obtain ⟨k', hk'⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := fun k => (X.den M k.picks.id).toBool)).2 ⟨k, hk, by exact hkp⟩)
+      obtain ⟨k', hk'⟩ := Option.isSome_iff_exists.1
+        ((List.find?_isSome (p := fun k => (X.den M k.picks.id).toBool)).2 ⟨k, hk, by exact hkp⟩)
       rw [hk']
       exact hof k' (List.mem_of_find?_eq_some hk') (by simpa [TermTable.Holds] using List.find?_some hk')
 
@@ -801,42 +851,55 @@ taken), each from the state the one before leaves, and the result made of them. 
 inductive OneChain [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree T = true) (senv : ServiceEnv L P v lf) :
     SymState L v → List (Tm .bool × Tm (L.sort .id)) → Nat → Nat → List (Option (PickKind v)) →
       UnrollPart L v lf senv.nT → Prop
-  | nil {S shown i b} : S.Valid X → PairsValid X shown → OneChain X hc senv S shown i b [] ⟨[], [], [], [], S⟩
+  | nil {S shown i b} : OneChain X hc senv S shown i b [] ⟨[], [], [], [], S⟩
   | cons {S shown i b p fs} {o : StepPart L v lf senv.nT} {r : UnrollPart L v lf senv.nT} :
     OneClaim (P := P) X hc senv (fun _ _ _ a g => g = a.1) S shown i b p o →
     OneChain X hc senv o.step.after (shown ++ o.step.shows) (i + 1) o.next fs r →
     OneChain X hc senv S shown i b (p :: fs)
       ⟨o.tys ++ r.tys, o.sorts ++ r.sorts, o.asserts ++ r.asserts, o.step :: r.steps, r.last⟩
 
-theorem unrollSteps_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
-    (fs : List (Option (PickKind v))) → {S : SymState L v} → {shown : List (Tm .bool × Tm (L.sort .id))} →
-    {i b : Nat} → {st : TermTable} → senv.tab.Le st → S.Valid st → PairsValid st shown →
-    Made st (unrollSteps L P v senv S shown i b fs st) (OneChain (P := P) · chk.callerStructureFree senv S shown i b fs)
-  | [], S, shown, i, b, st, _, hS, hsh => by
+/-- The terms some unrolled steps are read through are in `X`: their assertions, the state they leave and their
+steps'. -/
+def UnrollPart.Valid {n : Nat} (X : TermTable) (r : UnrollPart L v lf n) : Prop :=
+  (∀ a ∈ r.asserts, a.Valid X) ∧ r.last.Valid X ∧ ∀ st ∈ r.steps, st.Valid X
+
+variable (L v lf) in
+/-- Unrolled steps whose terms are in `u`. -/
+structure UnrollPartIn (n : Nat) (u : TermTable) where
+  val : UnrollPart L v lf n
+  valid : val.Valid u
+
+variable (L P v) in
+/-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
+lines show `shown`, with the first selector at the constant `b`. -/
+def unrollSteps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
+    List (Option (PickKind v)) → {t : TermTable} → senv.tab.Le t → StateIn L v t →
+      (shown : List (Tm .bool × Tm (L.sort .id))) → PairsValid t shown → Nat → Nat →
+        Grown t (UnrollPartIn L v lf senv.nT)
+  | [], _, _, S, _, _, _, _ => .pure ⟨⟨[], [], [], [], S.val⟩, nofun, S.valid, nofun⟩
+  | p :: fs, _, h0, S, shown, hsh, i, b =>
+    (unrollOne L P v chk senv .taken StepGoal.taken_spec h0 S shown hsh i b p).bind fun h1 o =>
+    let after := o.val.step.after
+    let shows := o.val.step.shows
+    (unrollSteps chk senv fs (h0.trans h1) ⟨after, o.valid.1⟩ (shown ++ shows) ((hsh.le h1).append o.valid.2.1.1)
+      (i + 1) o.val.next).bind fun h2 r =>
+    .pure ⟨⟨o.val.tys ++ r.val.tys, o.val.sorts ++ r.val.sorts, o.val.asserts ++ r.val.asserts,
+        o.val.step :: r.val.steps, r.val.last⟩,
+      fun a ha => (List.mem_append.1 ha).elim (fun ha => (o.valid.2.2 a ha).le h2) (r.valid.1 a), r.valid.2.1,
+      fun st hst => (List.mem_cons.1 hst).elim (fun e => e ▸ o.valid.2.1.le h2) (r.valid.2.2 st)⟩
+
+theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
+    (fs : List (Option (PickKind v))) → {t : TermTable} → (h0 : senv.tab.Le t) → (S : StateIn L v t) →
+    (shown : List (Tm .bool × Tm (L.sort .id))) → (hsh : PairsValid t shown) → (i b : Nat) →
+    (unrollSteps L P v chk senv fs h0 S shown hsh i b).Keeps fun X r =>
+      OneChain (P := P) X chk.callerStructureFree senv S.val shown i b fs r.val
+  | [], _, _, _, _, _, _, _ => fun _ _ => .nil
+  | p :: fs, _, h0, S, shown, hsh, i, b => by
     unfold unrollSteps
-    exact Made.pure' fun X hX => .nil (hS.le hX) (hsh.le hX)
-  | p :: fs, S, shown, i, b, st, hs0, hS, hsh => by
-    unfold unrollSteps
-    refine Made.bind' (unrollOne_made chk senv StepGoal.taken_spec i b p hs0 hS hsh) fun o st1 h1 ho => ?_
-    have ho1 := ho _ (Le.refl _)
-    refine Made.bind' (unrollSteps_made chk senv fs (hs0.trans h1) ho1.valid.2.1
-      ((hsh.le h1).append ho1.valid.2.2.1)) fun r st2 h2 hr => Made.pure' fun X hX => ?_
+    refine Grown.Keeps.bind (unrollOne_keeps chk senv _ _ h0 S shown hsh i b p) fun h1 o ho => ?_
+    refine Grown.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun h2 r hr => ?_
+    intro X hX
     exact .cons (ho X (h2.trans hX)) (hr X hX)
-
-end
-
-section
-variable {lf : LayoutFacts v}
-open TermTable
-
-/-- The terms a step of an unrolled run is read through are in `X`: the ids it shows and each kind's pick and step
-terms. -/
-def UnrollStep.Valid {n : Nat} (X : TermTable) (st : UnrollStep L v lf n) : Prop :=
-  PairsValid X st.shows ∧ ∀ k ∈ st.kinds, k.picks.Valid X ∧ k.step.out.Valid X
-
-theorem UnrollStep.Valid.le {n : Nat} {X X' : TermTable} {st : UnrollStep L v lf n} (h : st.Valid X) (hle : X.Le X') :
-    st.Valid X' :=
-  ⟨h.1.le hle, fun k hk => ⟨(h.2 k hk).1.le hle, (h.2 k hk).2.le hle⟩⟩
 
 /-- The terms an unrolled base builds on are in `X`: its assertions, its last state and its steps'. -/
 def UnrollBase.Valid {n : Nat} (X : TermTable) (U : UnrollBase L v lf n) : Prop :=
@@ -846,38 +909,44 @@ theorem UnrollBase.Valid.le {n : Nat} {X X' : TermTable} {U : UnrollBase L v lf 
     U.Valid X' :=
   ⟨fun a ha => (h.1 a ha).le hle, h.2.1.le hle, fun st hst => (h.2.2 st hst).le hle⟩
 
-theorem OneChain.valid [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {senv : ServiceEnv L P v lf} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X hc senv S shown i b fs r) :
-    (∀ a ∈ r.asserts, a.Valid X) ∧ r.last.Valid X ∧ ∀ st ∈ r.steps, st.Valid X := by
-  induction h with
-  | nil hS _ => exact ⟨fun _ h => (nomatch h), hS, fun _ h => (nomatch h)⟩
-  | cons ho _ ih =>
-    refine ⟨fun a ha => ?_, ih.2.1, fun st hst => ?_⟩
-    · rcases List.mem_append.1 ha with ha | ha
-      · exact ho.valid.2.2.2.1 a ha
-      · exact ih.1 a ha
-    · rcases List.mem_cons.1 hst with rfl | hst
-      · exact ⟨ho.valid.2.2.1, ho.valid.2.2.2.2⟩
-      · exact ih.2.2 st hst
+variable (L v lf) in
+/-- An unrolled base whose terms are in the table `u`. -/
+structure BaseRoots (n : Nat) (u : TermTable) where
+  base : UnrollBase L v lf n
+  valid : base.Valid u
+
+/-- The base in a table that keeps its own. -/
+@[inline] def BaseRoots.lift {n : Nat} {u u' : TermTable} (U : BaseRoots L v lf n u) (h : u.Le u') :
+    BaseRoots L v lf n u' :=
+  ⟨U.base, U.valid.le h⟩
+
+variable (L P v) in
+/-- `U` with the steps `unrollSteps` builds from its last state, one per pick of `fs`. -/
+-- Irreducible so that unifying the runs built on it does not evaluate it.
+@[irreducible] def extendBase [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {t : TermTable}
+    (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
+    Grown t (BaseRoots L v lf senv.nT) :=
+  (unrollSteps L P v chk senv fs h0 ⟨U.base.last, U.valid.2.1⟩ (U.base.steps.flatMap (·.shows))
+    (PairsValid.flatten fun ys hys => by
+      obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
+    U.base.steps.length U.base.tys.length).bind fun h r =>
+  .pure ⟨⟨U.base.datatypes, U.base.tys ++ r.val.tys, U.base.vars ++ r.val.sorts, U.base.asserts ++ r.val.asserts,
+      U.base.steps ++ r.val.steps, r.val.last⟩,
+    fun a ha => (List.mem_append.1 ha).elim (fun ha => (U.valid.1 a ha).le h) (r.valid.1 a), r.valid.2.1,
+    fun st hst => (List.mem_append.1 hst).elim (fun hst => (U.valid.2.2 st hst).le h) (r.valid.2.2 st)⟩
 
 /-- `extendBase` adds to `U` the steps `unrollSteps` builds from its last state. -/
-theorem extendBase_made [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {U : UnrollBase L v lf senv.nT}
-    (fs : List (Option (PickKind v))) {st : TermTable} (hs0 : senv.tab.Le st) (hU : U.Valid st) :
-    Made st (extendBase L P v senv U fs st) fun X U' => U'.Valid X ∧ ∃ r,
-      OneChain (P := P) X chk.callerStructureFree senv U.last (U.steps.flatMap (·.shows)) U.steps.length U.tys.length
-        fs r ∧ U' = ⟨U.datatypes, U.tys ++ r.tys, U.vars ++ r.sorts, U.asserts ++ r.asserts, U.steps ++ r.steps, r.last⟩ := by
+theorem extendBase_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {t : TermTable}
+    (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
+    (extendBase L P v chk senv h0 U fs).Keeps fun X U' => ∃ r,
+      OneChain (P := P) X chk.callerStructureFree senv U.base.last (U.base.steps.flatMap (·.shows))
+        U.base.steps.length U.base.tys.length fs r ∧
+      U'.base = ⟨U.base.datatypes, U.base.tys ++ r.tys, U.base.vars ++ r.sorts, U.base.asserts ++ r.asserts,
+        U.base.steps ++ r.steps, r.last⟩ := by
   unfold extendBase
-  refine Made.bind' (unrollSteps_made chk senv fs hs0 hU.2.1 (PairsValid.flatten fun ys hys => by
-    obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (hU.2.2 st' hst).1)) fun r st1 h1 hr => Made.pure' fun X hX => ?_
-  have hc := (hr X hX).valid
-  refine ⟨⟨fun a ha => ?_, hc.2.1, fun st' hst => ?_⟩, r, hr X hX, rfl⟩
-  · rcases List.mem_append.1 ha with ha | ha
-    · exact (hU.1 a ha).le (h1.trans hX)
-    · exact hc.1 a ha
-  · rcases List.mem_append.1 hst with hst | hst
-    · exact (hU.2.2 st' hst).le (h1.trans hX)
-    · exact hc.2.2 st' hst
+  refine Grown.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun _ r hr => ?_
+  intro X hX
+  exact ⟨r.val, hr X hX, rfl⟩
 
 end
 
@@ -950,7 +1019,7 @@ theorem OneChain.append [Runnable v] {X : TermTable} {hc : v.caller.isStructureF
     OneChain (P := P) X hc senv r.last (shown ++ r.steps.flatMap (·.shows)) (i + fs.length) (b + r.tys.length) gs r' →
     OneChain (P := P) X hc senv S shown i b (fs ++ gs) (r.append r') := by
   induction h with
-  | nil hS hsh =>
+  | nil =>
     intro gs r' h'
     simpa [UnrollPart.append] using h'
   | @cons S shown i b p fs o r1 ho _ ih =>
@@ -1021,12 +1090,46 @@ theorem OneChain.tys_snoc [Runnable v] {X X' X'' : TermTable} {hc : v.caller.isS
         rw [ho2.tys, ho1.tys, this]
         simp only [List.append_assoc]
 
-end
+/-- What holds of every input kind's types holds of every constant's type a step part declares. -/
+theorem OneClaim.tys_all [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
+    {senv : ServiceEnv L P v lf}
+    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
+      Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
+    {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
+    {Q : Ty → Prop} (h0 : Q .int)
+    (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
+    ∀ t ∈ o.tys, Q t := by
+  have hat := placeKinds_at _ (b + 1) (unrollKinds_terms (L := L) (v := v) (lf := lf) (n := senv.nT) (ans := i != 0))
+  intro t ht
+  rw [h.tys] at ht
+  simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
+  rcases ht with rfl | ⟨y, hy, ht⟩
+  · exact h0
+  · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
+    exact hq _ p hpk c t ht
 
-/-- An unrolled base whose terms are in the table `u`. -/
-structure BaseRoots (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (u : TermTable) where
-  base : UnrollBase L v lf n
-  valid : base.Valid u
+/-- What holds of every input kind's types holds of every constant's type some unrolled steps declare. -/
+theorem OneChain.tys_all [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
+    {senv : ServiceEnv L P v lf} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
+    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X hc senv S shown i b fs r)
+    {Q : Ty → Prop} (h0 : Q .int)
+    (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
+    ∀ t ∈ r.tys, Q t := by
+  induction h with
+  | nil => exact fun _ h => nomatch h
+  | cons ho _ ih => exact fun t ht => (List.mem_append.1 ht).elim (ho.tys_all h0 hq t) (ih t)
+
+theorem OneChain.sorts [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
+    {senv : ServiceEnv L P v lf} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
+    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X hc senv S shown i b fs r) :
+    r.tys.mapM L.sort? = some r.sorts := by
+  induction h with
+  | nil => rfl
+  | cons ho _ ih =>
+    rw [List.mapM_append, ih, ho.tys, ho.sorts, List.mapM_append, mapM_flatMap_some (SymInput.sorts_eq senv.inputs)]
+    rfl
+
+end
 
 /-- An unrolled base in a table that keeps the service's. -/
 abbrev BaseIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :=
@@ -1036,10 +1139,7 @@ abbrev BaseIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutF
 def BaseIn.extend (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v)
     {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (p : BaseIn L P v senv) : BaseIn L P v senv :=
   have hf := TermTable.le_fork p.tab
-  .weaken (p.le.trans hf) <|
-    (B.grown (extendBase L P v senv p.val.base [none])
-      (extendBase_made chk senv [none] (p.le.trans hf) (p.val.valid.le hf))).bind fun _ U =>
-      .pure ⟨U.val, (U.holds _ (.refl _)).1⟩
+  .weaken (p.le.trans hf) (extendBase L P v chk senv (p.le.trans hf) (p.val.lift hf) [none])
 
 /-- Search's base of `d` steps and its table: the base of one step fewer with a step added (`BaseIn.extend`); no steps
 in the service's table. -/
@@ -1049,73 +1149,47 @@ def depthChain (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v]
   | d + 1 => (depthChain L P v chk senv d).extend L P v chk senv
 
 section
-variable {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-
-theorem extendBase_shape (U : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v))) (st : TermTable) :
-    (extendBase L P v senv U fs st).1.datatypes = U.datatypes ∧
-      (extendBase L P v senv U fs st).1.tys =
-        U.tys ++ (unrollSteps L P v senv U.last (U.steps.flatMap (·.shows)) U.steps.length U.tys.length fs st).1.tys ∧
-      (extendBase L P v senv U fs st).1.vars =
-        U.vars ++ (unrollSteps L P v senv U.last (U.steps.flatMap (·.shows)) U.steps.length U.tys.length fs st).1.sorts := by
-  simp only [extendBase, B.run_bind, B.run_pure]
-  exact ⟨trivial, trivial, trivial⟩
-
-end
-
-section
 variable {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
-
-theorem depthChain_succ_base (d : Nat) : (depthChain L P v chk senv (d + 1)).val.base =
-    (extendBase L P v senv (depthChain L P v chk senv d).val.base [none]
-      ((depthChain L P v chk senv d).tab.fork)).1 :=
-  B.grown_val _ _
 
 /-- Search's base of `d` steps is a chain of `d` steps from the initial state, in every table that keeps its own. -/
 theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v chk senv d).tab.Le X → ∃ r,
     OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 (List.replicate d none) r ∧
       (depthChain L P v chk senv d).val.base = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
-  | 0, X, hX => ⟨⟨[], [], [], [], senv.init⟩, .nil (senv.ok.init.1.le hX) (fun _ h => nomatch h), rfl⟩
+  | 0, X, hX => ⟨⟨[], [], [], [], senv.init⟩, .nil, rfl⟩
   | d + 1, X, hX => by
-    rw [depthChain] at hX ⊢
-    generalize hp : depthChain L P v chk senv d = p at hX ⊢
-    have hf := TermTable.le_fork p.tab
-    let E := B.grown (extendBase L P v senv p.val.base [none])
-      (extendBase_made chk senv [none] (p.le.trans hf) (p.val.valid.le hf))
-    obtain ⟨-, r', hr', hU⟩ := E.val.holds X hX
-    obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hp ▸ hf.trans (E.le.trans hX))
-    show ∃ r, _ ∧ E.val.val = _
-    rw [hp] at hb
-    rw [hU, hb]
-    rw [hb] at hr'
+    have hf := TermTable.le_fork (depthChain L P v chk senv d).tab
+    have hX' : (extendBase L P v chk senv ((depthChain L P v chk senv d).le.trans hf)
+        ((depthChain L P v chk senv d).val.lift hf) [none]).tab.Le X := hX
+    obtain ⟨r', hr', hU⟩ := extendBase_keeps chk senv _ _ [none] X hX'
+    obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hf.trans ((extendBase L P v chk senv _ _ [none]).le.trans hX'))
+    show ∃ r, _ ∧ (extendBase L P v chk senv ((depthChain L P v chk senv d).le.trans hf)
+      ((depthChain L P v chk senv d).val.lift hf) [none]).val.base = _
+    rw [hU]
+    simp only [BaseRoots.lift] at hr' ⊢
+    rw [hb] at hr' ⊢
     have hlen := hr.length
     simp only [List.length_replicate] at hlen
     rw [hlen] at hr'
     exact ⟨r.append r', by rw [List.replicate_succ']; exact hr.append (by simpa using hr'), rfl⟩
 
-theorem depthChain_dts : (d : Nat) → L.datatypes? lf.table = some (depthChain L P v chk senv d).val.base.datatypes
-  | 0 => senv.hdatatypes
-  | d + 1 => by
-    rw [depthChain_succ_base chk senv, (extendBase_shape senv _ _ _).1]
-    exact depthChain_dts d
+theorem depthChain_dts (d : Nat) : L.datatypes? lf.table = some (depthChain L P v chk senv d).val.base.datatypes := by
+  obtain ⟨r, -, hb⟩ := depthChain_chain chk senv d _ (.refl _)
+  rw [hb]
+  exact senv.hdatatypes
 
-theorem depthChain_vars : (d : Nat) →
-    (depthChain L P v chk senv d).val.base.tys.mapM L.sort? = some (depthChain L P v chk senv d).val.base.vars
-  | 0 => rfl
-  | d + 1 => by
-    rw [depthChain_succ_base chk senv, (extendBase_shape senv _ _ _).2.1, (extendBase_shape senv _ _ _).2.2, List.mapM_append, depthChain_vars d,
-      unrollSteps_sorts]
-    rfl
+theorem depthChain_vars (d : Nat) :
+    (depthChain L P v chk senv d).val.base.tys.mapM L.sort? = some (depthChain L P v chk senv d).val.base.vars := by
+  obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv d _ (.refl _)
+  rw [hb]
+  exact hr.sorts
 
 /-- What holds of every input kind's types holds of every constant's type search's base of `d` steps declares. -/
 theorem depthChain_tys_all {Q : Ty → Prop} (h0 : Q .int)
-    (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
-    (d : Nat) → ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, Q t
-  | 0 => fun _ h => (nomatch h)
-  | d + 1 => fun t ht => by
-    rw [depthChain_succ_base chk senv, (extendBase_shape senv _ _ _).2.1, List.mem_append] at ht
-    rcases ht with ht | ht
-    · exact depthChain_tys_all h0 hq d t ht
-    · exact unrollSteps_tys_all h0 hq _ _ _ _ _ _ t ht
+    (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) (d : Nat) :
+    ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, Q t := by
+  obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv d _ (.refl _)
+  rw [hb]
+  exact hr.tys_all h0 hq
 
 theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, t.within T.size = true :=
   depthChain_tys_all chk senv (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) d

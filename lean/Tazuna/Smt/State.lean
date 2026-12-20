@@ -231,6 +231,12 @@ def SymState.Valid (X : TermTable) (S : SymState L v) : Prop :=
 theorem SymState.Valid.le {X X' : TermTable} {S : SymState L v} (h : S.Valid X) (hle : X.Le X') : S.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.1.le hle, h.2.2.2.2.1.le hle, fun p hp => (h.2.2.2.2.2 p hp).le hle⟩
 
+variable (L v) in
+/-- A state whose terms are in `u`: plain handles with one proof. -/
+structure StateIn (u : TermTable) where
+  val : SymState L v
+  valid : val.Valid u
+
 /-- The state's terms are the solver variables from `b`: the fields in `StateField` order, then the machines'
 tables. -/
 def SymState.IsVars (X : TermTable) (b : Nat) (S : SymState L v) : Prop :=

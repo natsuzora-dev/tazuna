@@ -113,10 +113,26 @@ theorem stepAsk_breaksAny (chk : Checked P v) (senv : ServiceEnv L P v lf) {code
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} [Runnable v] (chk : Checked P v)
+  (senv : ServiceEnv L P v lf)
 
-def breakAfter (U : UnrollBase L v lf senv.nT) (k : PickKind v) (g : FaultTarget) : B (StepPart L v lf senv.nT) :=
-  unrollOne L P v senv (.breaks g) U.last (U.steps.flatMap (·.shows)) U.steps.length U.tys.length (some k)
+/-- The step after `U` that takes `k` and breaks `g`. -/
+-- Irreducible so that unifying the runs built on it does not evaluate it.
+@[irreducible] def breakAfter {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (k : PickKind v)
+    (g : FaultTarget) : Grown t (StepPartIn L v lf senv.nT) :=
+  unrollOne L P v chk senv (.breaks g) (StepGoal.breaks_spec g) h0 ⟨U.base.last, U.valid.2.1⟩
+    (U.base.steps.flatMap (·.shows))
+    (PairsValid.flatten fun ys hys => by
+      obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
+    U.base.steps.length U.base.tys.length (some k)
+
+theorem breakAfter_keeps {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (k : PickKind v)
+    (g : FaultTarget) :
+    (breakAfter L P v chk senv h0 U k g).Keeps fun X o => OneClaim (P := P) X chk.callerStructureFree senv
+      (fun X inp out _ c => BreaksBy L X g inp out c) U.base.last (U.base.steps.flatMap (·.shows)) U.base.steps.length
+      U.base.tys.length (some k) o.val := by
+  unfold breakAfter
+  exact unrollOne_keeps chk senv _ _ _ _ _ _ _ _ _
 
 end
 
@@ -174,15 +190,9 @@ def breakRun [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (g : 
     (ps : List (PickKind v)) (k : PickKind v) : CubeRun Bj :=
   have hf := TermTable.le_fork Bj.tab
   have hs0 := Bj.le.trans hf
-  .weaken hf <|
-    (B.grown (extendBase L P v senv Bj.val.base (ps.map some))
-      (extendBase_made chk senv (ps.map some) hs0 (Bj.val.valid.le hf))).bind fun hl U =>
-      have hU := (U.holds _ (.refl _)).1
-      (B.grown (breakAfter L P v senv U.val k g)
-        (unrollOne_made chk senv (StepGoal.breaks_spec g) U.val.steps.length U.val.tys.length (some k) (hs0.trans hl)
-          hU.2.1 (PairsValid.flatten fun ys hys => by
-            obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (hU.2.2 st' hst).1))).bind fun hl' brk =>
-        breakAt Bj.val.base U.val (fun a ha => (hU.1 a ha).le hl') brk.val (brk.holds _ (.refl _)).valid.2.2.2.1
+  .weaken hf <| (extendBase L P v chk senv hs0 (Bj.val.lift hf) (ps.map some)).bind fun hl U =>
+    (breakAfter L P v chk senv (hs0.trans hl) U k g).bind fun hl' brk =>
+      breakAt Bj.val.base U.base (fun a ha => (U.valid.1 a ha).le hl') brk.val brk.valid.2.2
 
 /-- A break cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, the claim of
 the breaking step `brk` after it, and a goal that holds where both their assertions do, none only where it holds in
@@ -202,23 +212,18 @@ theorem breakRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v
   subst hC
   have hf := TermTable.le_fork Bj.tab
   have hs0 := Bj.le.trans hf
-  let E := B.grown (extendBase L P v senv Bj.val.base (ps.map some))
-    (extendBase_made chk senv (ps.map some) hs0 (Bj.val.valid.le hf))
-  have hU := (E.val.holds _ (.refl _)).1
-  let K := B.grown (breakAfter L P v senv E.val.val k g)
-    (unrollOne_made chk senv (StepGoal.breaks_spec g) E.val.val.steps.length E.val.val.tys.length (some k)
-      (hs0.trans E.le) hU.2.1 (PairsValid.flatten fun ys hys => by
-        obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (hU.2.2 st' hst).1))
-  have hb := (K.val.holds _ (.refl _)).valid.2.2.2.1
-  have hU' : ∀ a ∈ E.val.val.asserts, a.Valid K.tab := fun a ha => (hU.1 a ha).le K.le
-  have hle := (breakAt Bj.val.base E.val.val hU' K.val.val hb).le
+  let E := extendBase L P v chk senv hs0 (Bj.val.lift hf) (ps.map some)
+  let K := breakAfter L P v chk senv (hs0.trans E.le) E.val k g
+  have hU' : ∀ a ∈ E.val.base.asserts, a.Valid K.tab := fun a ha => (E.val.valid.1 a ha).le K.le
+  have hle := (breakAt Bj.val.base E.val.base hU' K.val.val K.val.valid.2.2).le
   have e : breakRun L P v chk senv g Bj ps k =
-      .weaken (hf.trans (E.le.trans K.le)) (breakAt Bj.val.base E.val.val hU' K.val.val hb) := by
+      .weaken (hf.trans (E.le.trans K.le)) (breakAt Bj.val.base E.val.base hU' K.val.val K.val.valid.2.2) := by
     unfold breakRun
     rfl
   rw [e]
-  obtain ⟨-, r', hr', hU''⟩ := E.val.holds _ (K.le.trans hle)
-  exact ⟨_, _, r', hr', hU'', K.val.holds _ hle, breakAt_means Bj.val.base E.val.val hU' K.val.val hb⟩
+  obtain ⟨r', hr', hU''⟩ := extendBase_keeps chk senv hs0 (Bj.val.lift hf) (ps.map some) _ (K.le.trans hle)
+  exact ⟨_, _, r', hr', hU'', breakAfter_keeps L P v chk senv _ _ k g _ hle,
+    breakAt_means Bj.val.base E.val.base hU' K.val.val K.val.valid.2.2⟩
 
 variable (L P v) in
 /-- The break cube of `g` from the base `Bj`: none for no picks, else `breakRun` of all but the last pick and the last. -/
@@ -394,7 +399,9 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
         exact (List.mem_append.1 ht).elim (hv.2 t) (hvb.2 t))
       (fun t ht => by
         rw [htys] at ht
-        exact (List.mem_append.1 ht).elim (hfull.within senv t) (hbrk'.within senv t)) hsrt
+        exact (List.mem_append.1 ht).elim
+          (hfull.tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)
+          (hbrk'.tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)) hsrt
     obtain ⟨a, ha, hna⟩ := cubeAsk_noModel hu hd hvars M hM hS
     rcases List.mem_append.1 ha with ha | ha
     · rw [hb] at ha

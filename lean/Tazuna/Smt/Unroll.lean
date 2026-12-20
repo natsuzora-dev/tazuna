@@ -385,68 +385,7 @@ def unrollKind (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List
     (← B.andT g (← B.andT valid known))))))
   pure ⟨⟨inp, t, picks⟩, ← B.or (← B.not picks) holds, after.2⟩
 
-/-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
-at the constant `b`, then its kinds' inputs: the types of its constants, its assertions (each kind's, whose step meets
-`goal`, then that one kind is taken), the step, and the constant after its last. The state after is the taken kind's (`S`
-where none is, which the last assertion rules out), and so are the ids it shows. Responses are no kind of the first
-step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
-pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
-def unrollOne (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id)))
-    (i b : Nat) (p : Option (PickKind v)) : B (StepPart L v lf senv.nT) := do
-  let sel : Tm .int ← B.var _ b
-  let (inps, e) := placeKinds (unrollKinds v lf senv.nT (i != 0)) (b + 1)
-  let oks ← (inps.filter fun inp => p.all (· == inp.kind)).mapM fun inp => unrollKind L P v senv goal S shown sel inp
-  let S' ← oks.foldrM (fun x r => SymState.ite x.kind.picks x.after r) S
-  let firsts ← firstPicks (oks.map (·.kind.picks)) (← tt)
-  let shows ← (oks.zip firsts).flatMapM fun (x, g) => do guardIds (pure g) (← x.kind.step.out.shownT L x.kind.inp)
-  let one ← B.anyT (oks.map (·.kind.picks))
-  pure ⟨[.int] ++ inps.flatMap (·.tys), [.int] ++ inps.flatMap (·.sorts senv.inputs), oks.map (·.assert) ++ [one],
-    ⟨sel, S, S', oks.map (·.kind), shows⟩, e⟩
-
-/-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
-lines show `shown`, with the first selector at the constant `b`. -/
-def unrollSteps (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id))) (i b : Nat) :
-    List (Option (PickKind v)) → B (UnrollPart L v lf senv.nT)
-  | [] => pure ⟨[], [], [], [], S⟩
-  | p :: fs => do
-    let o ← unrollOne L P v senv .taken S shown i b p
-    let r ← unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
-    pure ⟨o.tys ++ r.tys, o.sorts ++ r.sorts, o.asserts ++ r.asserts, o.step :: r.steps, r.last⟩
-
-/-- The constants a step part declares and the constant after them are its placed kinds', whatever the run. -/
-theorem unrollOne_shape (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id)))
-    (i b : Nat) (p : Option (PickKind v)) (st : TermTable) :
-    (unrollOne L P v senv goal S shown i b p st).1.tys =
-        [.int] ++ (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).1.flatMap (·.tys) ∧
-      (unrollOne L P v senv goal S shown i b p st).1.sorts =
-        [.int] ++ (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).1.flatMap (·.sorts senv.inputs) ∧
-      (unrollOne L P v senv goal S shown i b p st).1.next =
-        (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).2 := by
-  rcases hp : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
-  simp only [unrollOne, B.run_bind, B.run_pure, hp]
-  exact ⟨trivial, trivial, trivial⟩
-
-theorem unrollOne_sorts (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id)))
-    (i b : Nat) (p : Option (PickKind v)) (st : TermTable) :
-    (unrollOne L P v senv goal S shown i b p st).1.tys.mapM L.sort? =
-      some (unrollOne L P v senv goal S shown i b p st).1.sorts := by
-  rw [(unrollOne_shape L P v senv goal S shown i b p st).1, (unrollOne_shape L P v senv goal S shown i b p st).2.1,
-    List.mapM_append, mapM_flatMap_some (SymInput.sorts_eq senv.inputs)]
-  rfl
-
-theorem unrollSteps_sorts : (fs : List (Option (PickKind v))) → (S : SymState L v) →
-    (shown : List (Tm .bool × Tm (L.sort .id))) → (i b : Nat) → (st : TermTable) →
-    (unrollSteps L P v senv S shown i b fs st).1.tys.mapM L.sort? = some (unrollSteps L P v senv S shown i b fs st).1.sorts
-  | [], _, _, _, _, _ => rfl
-  | p :: fs, S, shown, i, b, st => by
-    simp only [unrollSteps, B.run_bind, B.run_pure, List.mapM_append, unrollOne_sorts, unrollSteps_sorts fs]
-    rfl
-
 def initBase : UnrollBase L v lf senv.nT := ⟨senv.datatypes, [], [], [], [], senv.init⟩
-
-def extendBase (U : UnrollBase L v lf senv.nT) (fs : List (Option (PickKind v))) : B (UnrollBase L v lf senv.nT) := do
-  let r ← unrollSteps L P v senv U.last (U.steps.flatMap (·.shows)) U.steps.length U.tys.length fs
-  pure ⟨U.datatypes, U.tys ++ r.tys, U.vars ++ r.sorts, U.asserts ++ r.asserts, U.steps ++ r.steps, r.last⟩
 
 end
 
