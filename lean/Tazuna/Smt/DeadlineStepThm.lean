@@ -84,9 +84,9 @@ theorem deadlineQuestions_asked {lf : LayoutFacts v} [Runnable v] {chk : Checked
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} {hdc : dc.Ok senv.tab} {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a) :
     (∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1, (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2],
-      q.asked.tab = (deadlineGoals L senv deadline dc inp a).2 ∧ q.asked.context = a.kind.targetsContext ++ [(deadlineGoals L senv deadline dc inp a).1.1] ∧
+      q.asked.tab = (deadlineGoals L senv deadline dc inp a).2 ∧ q.asked.val.context = a.kind.targetsContext ++ [(deadlineGoals L senv deadline dc inp a).1.1] ∧
       q.datatypes = a.datatypes ∧ q.tys = a.tys ++ [v.event] ∧ q.vars = a.vars ++ [senv.inputs.trigger.sort]) ∧
-    (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1.asked.asserts = [(deadlineGoals L senv deadline dc inp a).1.2.1] ∧ (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.asked.asserts = [(deadlineGoals L senv deadline dc inp a).1.2.2] := by
+    (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1.asked.val.asserts = [(deadlineGoals L senv deadline dc inp a).1.2.1] ∧ (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.asked.val.asserts = [(deadlineGoals L senv deadline dc inp a).1.2.2] := by
   subst ha
   unfold deadlineQuestions
   simp [StepAsk.deadlineAsks, TypedScript.addVar, QuestionEnv.askWith]
@@ -100,7 +100,7 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
-    (hside : a.kind.tab.Holds M a.kind.side) (hheld : a.kind.tab.Holds M a.kind.held)
+    (hside : a.kind.tab.Holds M a.kind.val.side) (hheld : a.kind.tab.Holds M a.kind.val.held)
     (hcond : a.kind.tab.Holds M a.t.cond) {tr : v.event.den0 T}
     (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
     {j : Bool} (hun : (if j then (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2 else (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1).Refuted M) :
@@ -110,7 +110,7 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   have hT := stepAsk_targetsContext ha (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb) hside hheld hcond
   have htwf : (deadlineGoals L senv deadline dc inp a).2.Holds M (deadlineGoals L senv deadline dc inp a).1.1 :=
     (hG.2.2.2.2.1.2 M (decode_sorted _ _ _ htr)).2 (by simp [htr])
-  have key : ∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1, (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2], ∀ g : Tm .bool, q.asked.asserts = [g] → q.Refuted M →
+  have key : ∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1, (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2], ∀ g : Tm .bool, q.asked.val.asserts = [g] → q.Refuted M →
       ¬ (deadlineGoals L senv deadline dc inp a).2.Holds M g := by
     intro q hq g hqa hun hg
     obtain ⟨htab, hctxq, -⟩ := hall q hq
@@ -456,9 +456,11 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
   obtain ⟨hall, -, -⟩ := deadlineQuestions_asked (hdc := hdc) (rfl : stepAsk L P v senv chk coded inp = _)
   obtain ⟨htab, hq, -⟩ := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp _ rfl
-  have hctx' : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.context, (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.tab.Holds M c :=
-    ((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.holds_iff M).1 hctx
-  rw [htab] at hctx'
+  -- Rewritten per assertion: in the whole statement, `rw` would try every other table projection against `htab`.
+  have hctx' : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.val.context,
+      (deadlineGoals L senv deadline dc inp _).2.Holds M c := fun c hc => by
+    have h := ((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.holds_iff M).1 hctx c hc
+    rwa [htab] at h
   rw [ht] at hM
   have hin := stepInputs_isStructureFree chk.callerStructureFree hmem
   have hst := sorted_append_left (B := inp.tys ++ [v.event]) (by simpa using hM) (stateTys_isStructureFree lf)
@@ -472,7 +474,7 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip0 n h)
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
   obtain ⟨wf, iwf, below, _, _, _, _, _, _, hcx, -, -, htot, -, hitot, -⟩ := K.contextMeans
-  have hX : ∀ c ∈ (stepAsk L P v senv chk coded inp).kind.context,
+  have hX : ∀ c ∈ (stepAsk L P v senv chk coded inp).kind.val.context,
       (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := fun c hc =>
     (TermTable.Holds.le hG.1 ((stepAsk L P v senv chk coded inp).kind.valid_context hc).1).1
       (hctx' c (by rw [hq]; exact List.mem_append_left _ (List.mem_append_left _ hc)))

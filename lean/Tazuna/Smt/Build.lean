@@ -662,6 +662,20 @@ theorem call_den (body : TmIn t s) (as : ArgsIn t) (M : SolverModel) :
     (call body as).den M = body.den (M.at (t.dens M as.args)) := by
   exact (node_den M).trans (by simp only [NodeF.map, NodeF.eval, List.map_toArray, List.map_map]; rfl)
 
+/-- `anyT`: `false`, or each one before it. -/
+def anyT {t : TermTable} : (as : List (Tm .bool)) → (∀ a ∈ as, a.Valid t) → Grown t (TmIn · .bool)
+  | [], _ => lit false
+  | a :: r, h => (anyT r fun x hx => h x (.tail _ hx)).bind fun hl rest => or ⟨a.id, (h a (.head _)).le hl⟩ rest
+
+theorem anyT_den {t : TermTable} : (as : List (Tm .bool)) → (h : ∀ a ∈ as, a.Valid t) → (M : SolverModel) →
+    (anyT as h).den M = .bool (as.any fun a => (t.den M a.id).toBool)
+  | [], _, M => lit_den false M
+  | a :: r, h, M => by
+    have ih := anyT_den r (fun x hx => h x (.tail _ hx)) M
+    rw [anyT, Grown.bind_den, or_den, Grown.val_den, ih]
+    simp only [TmIn.den, TermTable.den_le (anyT r fun x hx => h x (.tail _ hx)).le M (h a (.head _)).1,
+      List.any_cons, Val.toBool]
+
 end G
 
 /-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that

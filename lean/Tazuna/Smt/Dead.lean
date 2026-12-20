@@ -81,25 +81,25 @@ def showsAsks [Runnable v] {lf : LayoutFacts v} (P : List (AnySite T)) (gs : Lis
   (r.1.attach.zip (r.2.falses r.1 fun x hx => by
       obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ hx
       exact h.1)).map fun p =>
-    if p.2 then none else some (a.ask (p.1.1, r.2) hr.1 (by
+    if p.2 then none else some (a.ask ⟨r.2, hr.1, ⟨p.1.1.id, by
       obtain ⟨_, _, h⟩ := forall2_mem_right hr.2 _ p.1.2
-      exact h.1))
+      exact h.1⟩⟩)
 
 variable {L} in
 /-- The `j`th dead question at a step is none where its hit holds in no model, or the question of its hit: a term
 built in a table that keeps the step's, which holds where the step hits the target and may show it. -/
 theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
     (a : StepAsk L v lf inp.stepKind) {j : Nat} (hj : j < gs.length) :
-    ∃ hit st hle hv, (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
-        a.t.out.Rel st M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
-        Hits v gs[j] x (step v s x) → st.Holds M hit) ∧
-      ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ st.Holds M hit) ∨
-        (showsAsks L P gs inp a)[j]? = some (some (a.ask (hit, st) hle hv))) := by
+    ∃ r : Grown a.kind.tab (TmIn · .bool), (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
+        a.t.out.Rel r.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+        Hits v gs[j] x (step v s x) → r.tab.Holds M r.val.tm) ∧
+      ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ r.tab.Holds M r.val.tm) ∨
+        (showsAsks L P gs inp a)[j]? = some (some (a.ask r))) := by
   have hm := a.goal_made fun _ h => showsHits_made L gs ((eventDecl v).map (inp.evs P ·)) (a.valid.le h)
   obtain ⟨hit, hhj, hR⟩ := forall2_getElem? hm.2 (List.getElem?_eq_getElem hj)
   have hjl : j < (a.goal (gs.mapM fun g => if mayShowBy ((eventDecl v).map (inp.evs P ·)) g inp then
       kindHitT L g inp a.t.out else ff)).1.length := (List.getElem?_eq_some_iff.1 hhj).1
-  refine ⟨hit, _, hm.1, hR.1, fun hmay => hR.2 (by rw [mayShowBy_eq]; exact hmay), ?_⟩
+  refine ⟨⟨_, hm.1, ⟨hit.id, hR.1⟩⟩, fun hmay => hR.2 (by rw [mayShowBy_eq]; exact hmay), ?_⟩
   unfold showsAsks
   simp only [List.getElem?_map, TermTable.falses_eq]
   rw [List.getElem?_eq_getElem (by simpa using hjl)]
@@ -108,7 +108,7 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
   split
   · rename_i hf
     exact .inl ⟨rfl, fun M => TermTable.not_holds_of_folds (e ▸ hf) M⟩
-  · exact .inr (by congr 3; exact Prod.ext e rfl)
+  · exact .inr (by simp only [e])
 
 variable {L} in
 theorem showsAsks_length [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
@@ -241,8 +241,8 @@ theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   · exact mayShow_sound hmay hx hinv
   intro hhit
   obtain ⟨hside, hheldH, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
-  obtain ⟨hit, st, hle, hv, hmean, hq⟩ := showsAsks_get gs a hj
-  have hh := hmean hmay hc M s x hx (stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb hle)
+  obtain ⟨hit, hmean, hq⟩ := showsAsks_get gs a hj
+  have hh := hmean hmay hc M s x hx (stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb hit.le)
     hno hhit
   rcases hq with ⟨-, hf⟩ | hq
   · exact hf M hh
@@ -278,8 +278,8 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v
     have hfs := stepAsk_fields L P v senv chk coded inp
     refine step_unshown chk senv gs hj ha (fun q hq => ?_) r.state r.inv r.supp r.keys r.held
       r.input r.case r.bounded r.inBounds (hor.imp (r.ask ha) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
-    obtain ⟨hit, st, hle, hv, -, hq'⟩ := showsAsks_get (P := P) gs (stepAsk L P v senv chk coded inp) hj
-    obtain rfl : q = (stepAsk L P v senv chk coded inp).ask (hit, st) hle hv := by
+    obtain ⟨hit, -, hq'⟩ := showsAsks_get (P := P) gs (stepAsk L P v senv chk coded inp) hj
+    obtain rfl : q = (stepAsk L P v senv chk coded inp).ask hit := by
       rcases hq' with ⟨h, -⟩ | h <;> rw [h] at hq <;> cases hq; rfl
     refine r.unsat _ hfs.2.1 (hfs.1.symm ▸ senv.hdatatypes :
       L.datatypes? lf.table = some (stepAsk L P v senv chk coded inp).datatypes) ?_ (hshow _ hq)

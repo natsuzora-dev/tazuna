@@ -69,20 +69,20 @@ namespace TypedScript
 
 /-- One of the question's assertions fails in `M`, read in its table. -/
 def Refuted (q : TypedScript) (M : SolverModel) : Prop :=
-  ∃ x ∈ q.asked.context ++ q.asked.asserts, ¬ q.asked.tab.Holds M x
+  ∃ x ∈ q.asked.val.context ++ q.asked.val.asserts, ¬ q.asked.tab.Holds M x
 
 theorem refuted_iff (q : TypedScript) (M : SolverModel) : q.Refuted M ↔ ∃ a ∈ q.script.tree.asserts, ¬ Holds M a := by
   simp only [Refuted, Script.tree, script]
   constructor
   · rintro ⟨x, hx, hn⟩
-    exact ⟨_, List.mem_map_of_mem hx, fun h => hn ((TermTable.holds_tree (q.asked.valid x hx) M).1 h)⟩
+    exact ⟨_, List.mem_map_of_mem hx, fun h => hn ((TermTable.holds_tree (q.asked.val.valid x hx) M).1 h)⟩
   · rintro ⟨_, ha, hn⟩
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
-    exact ⟨x, hx, fun h => hn ((TermTable.holds_tree (q.asked.valid x hx) M).2 h)⟩
+    exact ⟨x, hx, fun h => hn ((TermTable.holds_tree (q.asked.val.valid x hx) M).2 h)⟩
 
 /-- A question's goals asked after a prefix that means its context print the question's text. -/
 theorem exact_text (q : TypedScript) {t : TermTable} {S : Script t} (hS : S.tree = q.contextScript.tree)
-    (header lits : List String) (g : Goals t) (hg : g.ids.map g.tab.tree = q.asked.asserts.map q.asked.tab.tree) :
+    (header lits : List String) (g : Goals t) (hg : g.ids.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree) :
     ((S.sentPrefix header lits).exactAsk g).text () = q.script.text header := by
   rw [Script.exact_text]
   refine Script.text_of_trees ?_ header
@@ -94,7 +94,7 @@ theorem exact_text (q : TypedScript) {t : TermTable} {S : Script t} (hS : S.tree
 /-- A question's goals asked after the abstract variant of a prefix that means its context print the text of a script
 that means the question's abstract variant. -/
 theorem abs_text {q : TypedScript} {t : TermTable} {S : Script t} (hS : S.tree = q.contextScript.tree)
-    {header lits : List String} {g : Goals t} (hg : g.ids.map g.tab.tree = q.asked.asserts.map q.asked.tab.tree)
+    {header lits : List String} {g : Goals t} (hg : g.ids.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree)
     {a : AbstractPrefix (S.sentPrefix header lits).exact.get} {k : Keyed}
     (h : (S.sentPrefix header lits).absAsk g = some (a, k)) :
     ∃ u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ k.text () = V.text header := by
@@ -108,10 +108,10 @@ end TypedScript
 
 /-- What a request sends: its question's goals after a prefix that means the question's context. -/
 theorem Request.sent (r : Request) : ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t),
-    S.tree = r.script.contextScript.tree ∧ g.ids.map g.tab.tree = r.script.asked.asserts.map r.script.asked.tab.tree ∧
+    S.tree = r.script.contextScript.tree ∧ g.ids.map g.tab.tree = r.script.asked.val.asserts.map r.script.asked.tab.tree ∧
       r.prefixed = ⟨S.sentPrefix r.header lits, g⟩ := by
   have own (s : TypedScript) (header : List String) : ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t),
-      S.tree = s.contextScript.tree ∧ g.ids.map g.tab.tree = s.asked.asserts.map s.asked.tab.tree ∧
+      S.tree = s.contextScript.tree ∧ g.ids.map g.tab.tree = s.asked.val.asserts.map s.asked.tab.tree ∧
         s.prefixed header = ⟨S.sentPrefix header lits, g⟩ :=
     ⟨_, _, _, s.goals, rfl, rfl, Script.sharedPrefix_ask _ _ _⟩
   rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
@@ -207,7 +207,7 @@ theorem questions_goalFalse [Runnable v] {chk : Checked P v} {coded : StateCoded
     rw [KindTable.falses, TermTable.falses_eq, List.getElem?_map, Option.map_eq_some_iff] at hf
     obtain ⟨x, hx, rfl⟩ := hf
     refine ⟨x, ?_, TermTable.not_holds_of_folds hd M⟩
-    simp only [QuestionEnv.target, List.mem_append, hx, Option.toList_some, List.mem_singleton,
+    simp only [QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.toList_some, List.mem_singleton,
       or_true]
 
 end

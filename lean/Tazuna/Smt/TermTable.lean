@@ -919,6 +919,8 @@ theorem Le.lt {t t' : TermTable} (h : t.Le t') {i : Nat} (hi : i < t.size) : i <
 
 theorem le_fork (t : TermTable) : t.Le t.fork := fun i n h => by rw [get?_fork]; exact h
 
+theorem empty_le (t : TermTable) : TermTable.empty.Le t := fun i n h => by simp [empty, get?] at h
+
 theorem sortAt_eq (t : TermTable) (i : Nat) : t.sortAt i = (t.unfold i).1 := (unfold_fst t i).symm
 
 end TermTable

@@ -31,7 +31,7 @@ theorem cubeGoal_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
 the table `tab`. -/
 def cubeAsk {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (Bj Bd : UnrollBase L v lf n) (tab : TermTable)
     (q : Tm .bool) (h : ∀ x ∈ Bj.asserts ++ [q], x.Valid tab) : TypedScript :=
-  ⟨Bd.datatypes, Bd.tys, Bd.vars, ⟨tab, Bj.asserts, [q], h⟩⟩
+  ⟨Bd.datatypes, Bd.tys, Bd.vars, .of tab ⟨Bj.asserts, [q], h⟩⟩
 
 /-- An unsatisfiable cube question has, in each model whose constants are in their sorts, an assertion of `Bj` or the
 goal that does not hold. -/

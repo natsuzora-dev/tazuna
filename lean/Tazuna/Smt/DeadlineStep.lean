@@ -1170,16 +1170,8 @@ trigger's variable, of sort `srt`, added. -/
 def StepAsk.deadlineAsks {lf : LayoutFacts v} {k : StepKind} (a : StepAsk L v lf k)
     (r : (Tm .bool × Tm .bool × Tm .bool) × TermTable) (hle : a.kind.tab.Le r.2) (h1 : r.1.1.Valid r.2)
     (h2 : r.1.2.1.Valid r.2) (h3 : r.1.2.2.Valid r.2) (srt : SmtSort) : TypedScript × TypedScript :=
-  ((a.askWith [r.1.1] (r.1.2.1, r.2) hle fun x hx => by
-      rw [List.singleton_append, List.mem_cons, List.mem_singleton] at hx
-      rcases hx with h | h <;> rw [h]
-      · exact h1
-      · exact h2).addVar v.event srt,
-    (a.askWith [r.1.1] (r.1.2.2, r.2) hle fun x hx => by
-      rw [List.singleton_append, List.mem_cons, List.mem_singleton] at hx
-      rcases hx with h | h <;> rw [h]
-      · exact h1
-      · exact h3).addVar v.event srt)
+  ((a.askWith [r.1.1] ⟨r.2, hle, ⟨r.1.2.1.id, h2⟩⟩ fun _ hx => List.mem_singleton.1 hx ▸ h1).addVar v.event srt,
+    (a.askWith [r.1.1] ⟨r.2, hle, ⟨r.1.2.2.id, h3⟩⟩ fun _ hx => List.mem_singleton.1 hx ▸ h1).addVar v.event srt)
 
 /-- A step's deadline questions (`StepAsk.deadlineAsks`) about its goals (`deadlineGoals`): whether the deadline's
 functions fail to fit, and whether the step breaks the deadline. -/

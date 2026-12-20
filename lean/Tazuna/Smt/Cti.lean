@@ -49,8 +49,8 @@ theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {X : TermTable} {S : 
 theorem ask_soundOf [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     {q : TypedScript} (hle : a.kind.tab.Le q.asked.tab) {goal : Tm .bool} {ctx : List (Tm .bool)}
-    (hq : q.asked.context = a.kind.targetsContext ++ ctx ∧ q.asked.asserts = [goal])
-    (hM : ∀ c ∈ q.asked.context ++ q.asked.asserts, q.asked.tab.Holds M c)
+    (hq : q.asked.val.context = a.kind.targetsContext ++ ctx ∧ q.asked.val.asserts = [goal])
+    (hM : ∀ c ∈ q.asked.val.context ++ q.asked.val.asserts, q.asked.tab.Holds M c)
     {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {X : TermTable} (hX : a.kind.tab.Le X) :
@@ -65,9 +65,9 @@ theorem ask_soundOf [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (sen
       (hM c (by rw [hq.1]; exact List.mem_append_left _ (List.mem_append_left _ h)))
   have hcaseH : (stepAsk L P v senv chk coded inp).t.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M :=
     (hcs M).1 (hA case (by simp [KindTable.targetsContext, hcx]))
-  have hside := hA (stepAsk L P v senv chk coded inp).kind.side (by simp [KindTable.targetsContext])
+  have hside := hA (stepAsk L P v senv chk coded inp).kind.val.side (by simp [KindTable.targetsContext])
   have hcond : (stepAsk L P v senv chk coded inp).kind.tab.Holds M (stepAsk L P v senv chk coded inp).t.cond := by
-    rw [← K.condEq]; exact hA (stepAsk L P v senv chk coded inp).kind.cond (by simp [KindTable.targetsContext])
+    rw [← K.condEq]; exact hA (stepAsk L P v senv chk coded inp).kind.val.cond (by simp [KindTable.targetsContext])
   obtain ⟨hcodes, hsites⟩ := stepAsk_side rfl hside
   have hR := decode_state hS
   have hinv := decode_inv chk.reach hS
@@ -78,7 +78,7 @@ theorem ask_soundOf [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (sen
   have hhit : (stepAsk L P v senv chk coded inp).t.out.Hit X M := by
     rw [KX.hit M, TermTable.den_le hX M K.vars.1.2.2.2.2.1.1]
     exact (K.hit M).1 hcaseH
-  exact ⟨hinv, (K.held_iff hS hside).1 (hA (stepAsk L P v senv chk coded inp).kind.held (by simp [KindTable.targetsContext])),
+  exact ⟨hinv, (K.held_iff hS hside).1 (hA (stepAsk L P v senv chk coded inp).kind.val.held (by simp [KindTable.targetsContext])),
     hM goal (by rw [hq.2]; simp), ((KX.step M).2.2 s x hc hRX hinv hx ((TermTable.Holds.le hX K.out.2.1.1).2 hcodes)
       ((TermTable.Holds.le hX K.out.2.2.1).2 hsites) hhit).2.1 ((TermTable.Holds.le hX hcv.1).2 hcond)⟩
 
@@ -94,7 +94,7 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
         (step v s x) := by
   rcases mem_questions hq hmem with rfl | ⟨j, g', f, hj, rfl⟩
   · cases hg
-  have hgoal : ∃ gj, (stepAsk L P v senv chk coded inp).kind.goals[j]? = some gj := by
+  have hgoal : ∃ gj, (stepAsk L P v senv chk coded inp).kind.val.goals[j]? = some gj := by
     have hlen := forall2_length (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).goalsMean
     have hj' := (List.getElem?_eq_some_iff.1 hj).1
     simp only [List.length_zip] at hj'
@@ -102,7 +102,7 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
   obtain ⟨gj, hgj⟩ := hgoal
   obtain ⟨hinv, hheld, -, hrel⟩ := ask_soundOf chk senv rfl (q := (stepAsk L P v senv chk coded inp).target j)
     (TermTable.Le.refl _) (goal := gj) (ctx := [])
-    ⟨(List.append_nil _).symm, by show (stepAsk L P v senv chk coded inp).kind.goals[j]?.toList = _; rw [hgj]; rfl⟩
+    ⟨(List.append_nil _).symm, by show (stepAsk L P v senv chk coded inp).kind.val.goals[j]?.toList = _; rw [hgj]; rfl⟩
     ((Script.holds_iff _ M).1 hM) hS hx (TermTable.Le.refl _)
   exact ⟨hinv, hheld, hrel⟩
 

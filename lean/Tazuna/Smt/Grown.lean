@@ -34,6 +34,8 @@ variable {t t' : TermTable} {s : SmtSort}
 
 @[inline] def lift (x : TmIn t s) (h : t.Le t') : TmIn t' s := ⟨x.id, x.valid.le h⟩
 
+@[simp] theorem tm_mk (x : Tm s) (h : (⟨x.id⟩ : Tm s).Valid t) : (⟨x.id, h⟩ : TmIn t s).tm = x := rfl
+
 @[simp] theorem lift_id (x : TmIn t s) (h : t.Le t') : (x.lift h).id = x.id := rfl
 
 theorem id_lt (x : TmIn t s) : x.id < t.size := x.valid.1
@@ -77,6 +79,13 @@ variable {t : TermTable} {F G : TermTable → Type} {s : SmtSort}
 `bind`. -/
 noncomputable def den (x : Grown t (TmIn · s)) (M : SolverModel) : Val := x.val.den M
 
+/-- `x` as built from a table that `x`'s start keeps: from a fork, whose nodes go to a segment of their own, or from
+the empty table, for a value whose start no reader needs (`Rooted`). -/
+@[inline] def weaken {t₀ : TermTable} (h : t₀.Le t) (x : Grown t F) : Grown t₀ F := ⟨x.tab, h.trans x.le, x.val⟩
+
+@[simp] theorem weaken_den {t₀ : TermTable} (h : t₀.Le t) (x : Grown t (TmIn · s)) (M : SolverModel) :
+    (x.weaken h).den M = x.den M := rfl
+
 /-- A claim on the built value. -/
 def Sat (x : Grown t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.val
 
@@ -95,5 +104,15 @@ def Sat (x : Grown t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.v
     (P : {t' : TermTable} → G t' → Prop) : (x.bind k).Sat P ↔ (k x.le x.val).Sat P := Iff.rfl
 
 end Grown
+
+/-- Values whose nodes are in a table of their own, with no start a reader needs. -/
+abbrev Rooted (F : TermTable → Type) := Grown .empty F
+
+/-- `a` with its table. -/
+@[inline] def Rooted.of {F : TermTable → Type} (t : TermTable) (a : F t) : Rooted F := ⟨t, TermTable.empty_le t, a⟩
+
+@[simp] theorem Rooted.of_tab {F : TermTable → Type} (t : TermTable) (a : F t) : (Rooted.of t a).tab = t := rfl
+
+@[simp] theorem Rooted.of_val {F : TermTable → Type} (t : TermTable) (a : F t) : (Rooted.of t a).val = a := rfl
 
 end Tazuna.Smt
