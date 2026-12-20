@@ -2,7 +2,8 @@
 //// scripts/check to load in the engine, and the IR of the meaning corpus to
 //// build/meaning.ir.json with the value BEAM computes for each of its cases
 //// to build/meaning.beam.jsonl, for scripts/check to compare with the values
-//// the engine computes.
+//// the engine computes, and the IR of the step fixtures to build/steps.ir.json,
+//// for smt-check.
 
 import corpus/meaning
 import gleam/list
@@ -55,6 +56,7 @@ pub fn main() -> Nil {
     "corpus/meaning",
     "build/meaning.ir.json",
   )
+  write_ir([source("dev", "steps")], "corpus/steps", "build/steps.ir.json")
   let beam =
     list.flatten([
       lines("ints", meaning.ints(), json.Int),

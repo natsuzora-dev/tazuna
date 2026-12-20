@@ -552,26 +552,23 @@ def writeCheck : IO Bool := inTempDir fun _ => do
     IO.println "smt-check: a path too long to write had its directories created"; return false
   return true
 
-def familyQuestions : Except String (List (String × AnyScript × AnyScript)) := do
-  let v := evMSvc
-  let lf ← lfOf v
-  let L := svcLayout lf 3
-  let senv ← (ServiceEnv.of L [] v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
-  let inp : SymInput L v lf senv.nT := .event evMI (stateWidth v)
-  let ⟨coded⟩ ← codedOf L lf
-  let qs ← stepQuestions L [] v senv coded inp
-  let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
-  let olf ← lfOf ov
-  let oL := svcLayout olf 3
-  let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down olf).mapError fun r => s!"no step environment: {repr r}"
-  let ⟨ocoded⟩ ← codedOf oL olf
-  let oqs ← stepQuestions oL [] ov osenv ocoded (.event eventI (stateWidth ov))
+/-- The questions of an event step of `name`'s service at 3 slots. -/
+def eventQuestions (s : Steps) (name : String) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) := do
+  let f ← s.service name
+  let L := svcLayout f.lf 3
+  let senv ← f.senv L
+  let ⟨coded⟩ ← codedOf L f.lf
+  stepQuestions f L senv coded (← f.event 0)
+
+def familyQuestions (s : Steps) : Except String (List (String × AnyScript × AnyScript)) := do
+  let qs ← eventQuestions s "calm"
+  let oqs ← eventQuestions s "open"
   let some (_, bc, bq) := oqs.find? (·.1.isNone) | throw "no bound question"
   let some (_, tc, tq) := qs.find? (·.1 == some (.invariant none "small")) | throw "no question about small"
   pure [("step", tc, tq), ("bound", bc, bq)]
 
-def familyCheck (solver : Solver) : IO Bool := do
-  match familyQuestions with
+def familyCheck (s : Steps) (solver : Solver) : IO Bool := do
+  match familyQuestions s with
   | .error m => IO.println s!"smt-check: question families: {m}"; return false
   | .ok fams =>
     let mut ok := true
@@ -631,8 +628,8 @@ def falseCheck (solver : Solver) : IO Bool := do
   | .unsat => return true
   | a => IO.println s!"smt-check: false is not unsat: {repr a}"; return false
 
-def checks : List (Solver → IO Bool) :=
-  [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
+def checks (s : Steps) : List (Solver → IO Bool) :=
+  [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck s,
    fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => scratchCheck, fun _ => writeCheck]
 
 /-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
@@ -660,17 +657,22 @@ def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
     IO.println s!"smt-check: a z3 that hangs on a question stopped without naming the safety net: {e}"
     return false
 
-def check (z3 : String) : IO Bool := do
+def check (s : Steps) (z3 : String) : IO Bool := do
   let solver ← Solver.new (← Z3.verified z3)
   let mut ok := (← otherBuildCheck) && (← hangCheck solver)
-  for c in checks do
+  for c in checks s do
     unless ← c solver do ok := false
   let some reshared ← reshareCheck 40 | IO.Process.exit 1
   return ok && reshared
 
+def readSteps (path : System.FilePath) : IO Steps := do
+  IO.ofExcept ((Steps.read (← IO.FS.readFile path)).mapError fun m => s!"smt-check: the step fixtures: {m}")
+
 def main (args : List String) : IO UInt32 := do
   match args with
-  | ["--sizes"] => sizes none
-  | ["--sizes", budget] => sizes (some budget)
-  | [z3] => inTempDir fun _ => return if ← check z3 then 0 else 1
-  | _ => IO.eprintln "usage: smt-check <z3 executable> | smt-check --sizes [budget file]"; return 3
+  | ["--sizes", steps] => sizes (← readSteps steps) none
+  | ["--sizes", steps, budget] => sizes (← readSteps steps) (some budget)
+  | [z3, steps] => let s ← readSteps steps; inTempDir fun _ => return if ← check s z3 then 0 else 1
+  | _ =>
+    IO.eprintln "usage: smt-check <z3 executable> <step fixtures' IR> | smt-check --sizes <step fixtures' IR> [budget file]"
+    return 3

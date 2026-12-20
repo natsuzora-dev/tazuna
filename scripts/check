@@ -37,11 +37,11 @@ lean/.lake/build/bin/gleam-meaning gleam/build/meaning.ir.json corpus/meaning >g
 diff gleam/build/meaning.beam.jsonl gleam/build/meaning.engine.jsonl ||
   { echo "Lean's meaning of a case in gleam/dev/corpus/meaning.gleam differs from Gleam on Erlang (<: BEAM, >: engine)."; exit 1; }
 
-lean/.lake/build/bin/smt-check "$PWD/lean/.lake/build/bin/z3" || { echo "The solver check failed."; exit 1; }
+lean/.lake/build/bin/smt-check "$PWD/lean/.lake/build/bin/z3" "$PWD/gleam/build/steps.ir.json" || { echo "The solver check failed."; exit 1; }
 
 # A term built twice instead of shared grows the scripts without failing a proof, so the sizes have a
 # budget. Raise a budget only with the cause of the growth in the commit message.
-sizes=$(lean/.lake/build/bin/smt-check --sizes lean/sizes-budget.txt) || {
+sizes=$(lean/.lake/build/bin/smt-check --sizes gleam/build/steps.ir.json lean/sizes-budget.txt) || {
   echo "$sizes" | grep '^smt-check:'
   echo "The step scripts grew past lean/sizes-budget.txt."
   exit 1
