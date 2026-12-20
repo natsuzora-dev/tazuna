@@ -632,6 +632,10 @@ def add (a b : TmIn t .int) : Grown t (TmIn · .int) :=
   node (.add a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
+def le (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
+  node (.le a.id b.id) (TermTable.fits_of (by
+    simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
+
 def param (s : SmtSort) (i : Nat) : Grown t (TmIn · s) :=
   node (.param s i) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
@@ -685,6 +689,9 @@ theorem eq_den (a b : TmIn t s) (M : SolverModel) : (eq a b).den M = .bool (a.de
 
 theorem add_den (a b : TmIn t .int) (M : SolverModel) :
     (add a b).den M = .int ((a.den M).toInt + (b.den M).toInt) := node_den M
+
+theorem le_den (a b : TmIn t .int) (M : SolverModel) :
+    (le a b).den M = .bool (decide ((a.den M).toInt ≤ (b.den M).toInt)) := node_den M
 
 theorem param_den (i : Nat) (M : SolverModel) : (param (t := t) s i).den M = M.params i := node_den M
 
@@ -764,6 +771,15 @@ theorem add_keeps (a b : TmIn t .int) :
   fun X hX M => by
     rw [TmIn.den_at _ hX, Grown.val_den, add_den, TmIn.den_at a ((add a b).le.trans hX),
       TmIn.den_at b ((add a b).le.trans hX)]
+
+theorem int_keeps (n : Int) : (int (t := t) n).Keeps fun X c => ∀ M, X.den M c.id = .int n :=
+  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, int_den]
+
+theorem le_keeps (a b : TmIn t .int) :
+    (le a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt ≤ (X.den M b.id).toInt)) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, le_den, TmIn.den_at a ((le a b).le.trans hX),
+      TmIn.den_at b ((le a b).le.trans hX)]
 
 theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
   fun X hX M => by

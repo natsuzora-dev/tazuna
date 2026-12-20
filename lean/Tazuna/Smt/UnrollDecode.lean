@@ -156,10 +156,6 @@ section
 variable {lf : LayoutFacts v}
 open TermTable
 
-theorem B.or_holds {st : TermTable} {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.or a b st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M a ∨ X.Holds M b) :=
-  (B.or_made ha hb).mono fun _ _ _ h => ⟨h.1, fun M => by simp [TermTable.Holds, h.2 M, Val.toBool]⟩
-
 theorem B.not_holds {st : TermTable} {a : Tm .bool} (ha : a.Valid st) :
     Made st (B.not a st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ¬ X.Holds M a) :=
   (B.not_made ha).mono fun _ _ _ h => ⟨h.1, fun M => by simp [TermTable.Holds, h.2 M, Val.toBool]⟩

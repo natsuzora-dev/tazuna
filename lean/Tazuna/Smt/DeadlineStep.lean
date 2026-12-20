@@ -18,22 +18,6 @@ def predT {e : Ty} (he : e.termCoded = true) (f : HandlerDef L [e] Ty.bool) (ev 
     B (Tm .bool × Tm .bool) :=
   f.call (Code.ofSorted e ev he, ())
 
-def slotHitsT {s : SmtSort} (pred : Tm s → B (Tm .bool × Tm .bool)) : List (Slot [s]) → B (Tm .bool × Tm .bool)
-  | [] => do pure (← ff, ← tt)
-  | (f, x, ()) :: S => do
-    let (t, c) ← pred x
-    let (h, k) ← slotHitsT pred S
-    pure (← B.or (← B.andT f t) h, ← B.andT (← B.or (← B.not f) c) k)
-
-def kindHitsT {L : Layout} {lf : LayoutFacts v} (pred : Tm (L.sort v.event) → B (Tm .bool × Tm .bool)) {k : StepKind}
-    (out : StepOut L v lf k) : B (Tm .bool × Tm .bool) :=
-  match out.finish? with
-  | some fo => do
-    let (h, c) ← slotHitsT pred fo.events
-    let r ← out.reached
-    pure (← B.andT r h, ← B.or (← B.not r) c)
-  | none => do pure (← ff, ← tt)
-
 section
 variable (L : Layout) {P : List (AnySite T)}
 
@@ -58,13 +42,17 @@ section
 variable {L : Layout} {v : ServiceV T} {n : Nat}
 open TermTable
 
-/-- What a predicate's call on the event `ev`, built in `X`, means for each `i` where `G i` holds of the table and
+/-- What a predicate's call on the event `ev`, read in `X`, means for each `i` where `G i` holds of the table and
 model: its condition is exact for `F i` at the event `ev` relates to and, where it holds, its result is `p i`'s there. -/
+def PredHolds {I : Type} (G : I → TermTable → SolverModel → Prop) (p : I → v.event.den0 T → Bool)
+    (F : I → v.event.den0 T → Prop) (X : TermTable) (ev : Tm (L.sort v.event)) (r : Tm .bool × Tm .bool) : Prop :=
+  ∀ i M, G i X M → ∀ x, RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree x) (X.den M ev.id) →
+    (X.Holds M r.2 ↔ F i x) ∧ (X.Holds M r.2 → (X.Holds M r.1 ↔ p i x = true))
+
+/-- A predicate's call on the event `ev`, built in `X`: valid there, and meaning `p` and `F` (`PredHolds`). -/
 def PredMeans {I : Type} (G : I → TermTable → SolverModel → Prop) (p : I → v.event.den0 T → Bool)
     (F : I → v.event.den0 T → Prop) (X : TermTable) (ev : Tm (L.sort v.event)) (r : Tm .bool × Tm .bool) : Prop :=
-  r.1.Valid X ∧ r.2.Valid X ∧ ∀ i M, G i X M → ∀ x,
-    RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree x) (X.den M ev.id) →
-    (X.Holds M r.2 ↔ F i x) ∧ (X.Holds M r.2 → (X.Holds M r.1 ↔ p i x = true))
+  r.1.Valid X ∧ r.2.Valid X ∧ PredHolds G p F X ev r
 
 /-- A predicate builder whose call on every event built after `X0` means `p` and `F` (`PredMeans`). -/
 def PredSpec {I : Type} (G : I → TermTable → SolverModel → Prop) (p : I → v.event.den0 T → Bool)
@@ -124,80 +112,6 @@ theorem pred2T_spec (deadline : DeadlineV T Nat v.data v.event) {X0 : TermTable}
   erw [hb.2]
   exact toBool_up_bool _ rfl
 
-/-- The events of slots `S`: valid, and where `G` holds, the condition is exact for `F` at each event the slots hold and,
-where it holds, the result is whether `p` holds of one. -/
-theorem slotHitsT_made {I : Type} {G : I → TermTable → SolverModel → Prop} {p : I → v.event.den0 T → Bool}
-    {F : I → v.event.den0 T → Prop} {X0 : TermTable}
-    {pred : Tm (L.sort v.event) → B (Tm .bool × Tm .bool)} (hp : PredSpec G p F X0 pred) :
-    (S : List (Slot [L.sort v.event])) → {st : TermTable} → X0.Le st → SlotsValid st S →
-    Made st (slotHitsT pred S st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧ ∀ i M, G i X M → ∀ evs, EventsRel X M L S evs →
-      (X.Holds M r.2 ↔ ∀ ev ∈ evs, F i ev) ∧ (X.Holds M r.2 → (X.Holds M r.1 ↔ ∃ ev ∈ evs, p i ev = true))
-  | [], st, _, _ => by
-    simp only [slotHitsT]
-    refine Made.bind' (B.lit_made false) fun f st1 h1 hf => Made.bind' tt_made fun t _ h2 ht =>
-      Made.pure' fun X hX => ⟨(hf X (h2.trans hX)).1, (ht X hX).1, fun _ M _ evs ⟨sv, hS, he⟩ => ?_⟩
-    cases sv with
-    | cons _ _ => exact hS.elim
-    | nil =>
-      have : evs = [] := by
-        cases evs with
-        | nil => rfl
-        | cons _ _ => simp [Holds2, occupied, Forall2] at he
-      subst this
-      simp [TermTable.Holds, (ht X hX).2 M, (hf X (h2.trans hX)).2 M, Val.toBool]
-  | (f, a, ()) :: S, st, h0, hS => by
-    obtain ⟨⟨hfv, hav, -⟩, hSv⟩ := slotsValid_cons.1 hS
-    simp only [slotHitsT]
-    refine Made.bind' (hp h0 hav) fun tc st1 h1 htc => ?_
-    obtain ⟨t, c⟩ := tc
-    have htc1 := htc _ (Le.refl _)
-    refine Made.bind' (slotHitsT_made hp S (h0.trans h1) (hSv.le h1)) fun hk st2 h2 hhk => ?_
-    obtain ⟨h, k⟩ := hk
-    have hhk2 := hhk _ (Le.refl _)
-    refine Made.bind' (B.andT_holds (hfv.le (h1.trans h2)) (htc1.1.le h2)) fun ft st3 h3 hft => ?_
-    refine Made.bind' (B.or_holds (hft _ (Le.refl _)).1 (hhk2.1.le h3)) fun o1 st4 h4 ho1 => ?_
-    refine Made.bind' (B.not_holds (hfv.le (h1.trans (h2.trans (h3.trans h4))))) fun nf st5 h5 hnf => ?_
-    refine Made.bind' (B.or_holds (hnf _ (Le.refl _)).1 (htc1.2.1.le (h2.trans (h3.trans (h4.trans h5)))))
-      fun o2 st6 h6 ho2 => ?_
-    refine Made.bind' (B.andT_holds (ho2 _ (Le.refl _)).1 (hhk2.2.1.le (h3.trans (h4.trans (h5.trans h6)))))
-      fun o3 st7 h7 ho3 => Made.pure' fun X hX => ?_
-    have x6 : st6.Le X := h7.trans hX
-    have x5 : st5.Le X := h6.trans x6
-    have x4 : st4.Le X := h5.trans x5
-    have x3 : st3.Le X := h4.trans x4
-    have x2 : st2.Le X := h3.trans x3
-    have x1 : st1.Le X := h2.trans x2
-    refine ⟨(ho1 X x4).1, (ho3 X hX).1, fun i M hG evs ⟨sv, hsv, he⟩ => ?_⟩
-    obtain ⟨⟨b, vs⟩, sv, rfl⟩ : ∃ q sv', sv = q :: sv' := by
-      cases sv with
-      | nil => exact hsv.elim
-      | cons q sv' => exact ⟨q, sv', rfl⟩
-    obtain ⟨hf, hx, hS'⟩ := hsv
-    have hfb : X.Holds M f ↔ b = true := by simp [TermTable.Holds, hf, Val.toBool]
-    have ehc : X.Holds M o3 ↔ (¬ X.Holds M f ∨ X.Holds M c) ∧ X.Holds M k := by
-      rw [(ho3 X hX).2 M, (ho2 X x6).2 M, (hnf X x5).2 M]
-    have ehh : X.Holds M o1 ↔ (X.Holds M f ∧ X.Holds M t) ∨ X.Holds M h := by
-      rw [(ho1 X x4).2 M, (hft X x3).2 M]
-    rw [ehc, ehh, hfb]
-    cases b with
-    | false =>
-      have ih := (hhk X x2).2.2 i M hG evs ⟨sv, hS', by simpa [Holds2, occupied] using he⟩
-      simpa using ih
-    | true =>
-      simp only [Holds2, occupied, ite_true, List.filterMap_cons] at he
-      match evs, he with
-      | ev :: evs', ⟨⟨z, hz, hr⟩, he'⟩ =>
-        have ih := (hhk X x2).2.2 i M hG evs' ⟨sv, hS', he'⟩
-        simp only [SlotItems.dens] at hx
-        subst hx
-        simp only [List.cons.injEq, and_true] at hz
-        subst hz
-        have e1 := (htc X x1).2.2 i M hG ev hr
-        simp only [not_true_eq_false, false_or, true_and, List.mem_cons, forall_eq_or_imp, exists_eq_or_imp]
-        rw [e1.1, ih.1]
-        refine ⟨Iff.rfl, fun ⟨hc, hk⟩ => ?_⟩
-        rw [e1.2 ((e1.1).2 hc), ih.2 ((ih.1).2 hk)]
-
 theorem events_nil {lf : LayoutFacts v} [Runnable v] {X : TermTable} {M : SolverModel}
     {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
@@ -207,47 +121,6 @@ theorem events_nil {lf : LayoutFacts v} [Runnable v] {X : TermTable} {M : Solver
   obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl hne)
   exact h fo hfo hre
 
-/-- A step's events: valid, and where `G` holds and the step does not fault, the condition is exact for `F` at each
-event the step emits and, where it holds, the result is whether `p` holds of one. -/
-theorem kindHitsT_made {lf : LayoutFacts v} [Runnable v] {I : Type} {G : I → TermTable → SolverModel → Prop}
-    {p : I → v.event.den0 T → Bool} {F : I → v.event.den0 T → Prop} {X0 : TermTable} {pred : Tm (L.sort v.event) → B (Tm .bool × Tm .bool)}
-    (hp : PredSpec G p F X0 pred) (hc : v.caller.isStructureFree T = true) {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {st : TermTable} (h0 : X0.Le st) (ho : out.Valid st) :
-    Made st (kindHitsT pred out st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧ ∀ i M, G i X M → ∀ s x,
-      inp.decode M L hc = some x → out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
-      (X.Holds M r.2 ↔ ∀ ev ∈ (step v s x).events, F i ev) ∧
-      (X.Holds M r.2 → (X.Holds M r.1 ↔ ∃ ev ∈ (step v s x).events, p i ev = true)) := by
-  rcases hfo : out.finish? with _ | fo
-  · simp only [kindHitsT, hfo]
-    refine Made.bind' (B.lit_made false) fun f st1 h1 hf => Made.bind' tt_made fun t _ h2 ht =>
-      Made.pure' fun X hX => ⟨(hf X (h2.trans hX)).1, (ht X hX).1, fun _ M _ s x hx hrel hno => ?_⟩
-    have hnil := events_nil hx hrel hno fun fo' hfo' => by rw [hfo] at hfo'; cases hfo'
-    rw [hnil]
-    simp [TermTable.Holds, (ht X hX).2 M, (hf X (h2.trans hX)).2 M, Val.toBool]
-  · simp only [kindHitsT, hfo]
-    have hfv : fo.Valid st := StepOut.finish?_valid ho hfo
-    refine Made.bind' (slotHitsT_made hp fo.events h0 hfv.2.2.1) fun hc1 st1 h1 hh1 => ?_
-    obtain ⟨h, c⟩ := hc1
-    refine Made.bind' (StepOut.reached_made (ho.le h1)) fun r st2 h2 hr => ?_
-    have hh2 := hh1 _ h2
-    refine Made.bind' (B.andT_holds (hr _ (Le.refl _)).1 (hh2.1.le (Le.refl _))) fun a st3 h3 ha => ?_
-    refine Made.bind' (B.not_holds ((hr _ h3).1)) fun nr st4 h4 hnr => ?_
-    refine Made.bind' (B.or_holds (hnr _ (Le.refl _)).1 (hh2.2.1.le (h3.trans h4))) fun b st5 h5 hb =>
-      Made.pure' fun X hX => ?_
-    have x4 : st4.Le X := h5.trans hX
-    have x3 : st3.Le X := h4.trans x4
-    have x2 : st2.Le X := h3.trans x3
-    refine ⟨(ha X x3).1, (hb X hX).1, fun i M hG s x hx hrel hno => ?_⟩
-    rw [(hb X hX).2 M, (hnr X x4).2 M, (hr X x2).2 M, (ha X x3).2 M, (hr X x2).2 M]
-    by_cases hre : out.Reached X M
-    · obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
-      obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
-      rw [hevs, hae, List.nil_append]
-      have e := (hh1 X (h2.trans x2)).2.2 i M hG evs hE
-      simpa [hre] using e
-    · have hnil := events_nil hx hrel hno fun fo' hfo' => by rw [hfo] at hfo'; cases hfo'; exact hre
-      rw [hnil]
-      simp [hre]
 end
 
 
@@ -262,28 +135,9 @@ def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
   let (has, dl) ← B.caseK (s := .int) O.d 0 0 (O.view o)
   pure (has, dl, c)
 
-variable {L} in
-def acceptedT {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v lf k) : B (Tm .bool) :=
-  match out.finish? with
-  | some fo => do B.andT (← out.reached) (← fo.ok)
-  | none => ff
-
 def SymInput.nowAfter {L : Layout} {lf : LayoutFacts v} {n : Nat} (S : SymState L v) : SymInput L v lf n → B (Tm .int)
   | .clock advance => do B.add S.now (← B.var _ advance)
   | _ => pure S.now
-
-section
-variable (fa : HandlerDef L [v.event] Ty.bool) (fq : HandlerDef L [v.event, v.event] Ty.bool)
-  (fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))) (within : Int)
-
-def lateOpenAt {lf : LayoutFacts v} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind}
-    (out : StepOut L v lf k) (data : Tm (L.sort v.data)) (now : Tm .int) (ev : Tm (L.sort v.event)) :
-    B (Tm .bool × Tm .bool) := do
-  let (o, co) ← predT tys.event fa ev
-  let (an, can) ← kindHitsT (pred2T tys.event fq ev) out
-  let (has, dl, cd) ← deadlineT L tys O fd data ev
-  let late ← B.not (← B.andT has (← B.le dl (← B.add now (← B.int within))))
-  pure (← B.andT o (← B.andT (← B.not an) late), ← B.andT co (← B.andT can cd))
 
 /-- Whether a clock step moves time from `now` to `now'` past the due time `d` the flag `has` says there is. -/
 def pastT {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n) (has : Tm .bool) (d now now' : Tm .int) :
@@ -291,26 +145,6 @@ def pastT {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n) (has : Tm .bo
   match inp with
   | .clock _ => do B.andT has (← B.andT (← B.lt d now') (← B.not (← B.eq now' now)))
   | _ => ff
-
-def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {lf : LayoutFacts v} {n : Nat}
-    (S : SymState L v) (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind)
-    (tr : Tm (L.sort v.event)) : B (Tm .bool × Tm .bool × Tm .bool) :=
-  match out.finish? with
-  | none => do pure (← ff, ← ff, ← tt)
-  | some fo => do
-    let data' := fo.settle.terms.done.data
-    let now' ← inp.nowAfter S
-    let acc ← acceptedT out
-    let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within tys O out data' now') out
-    let (has, d, c1) ← deadlineT L tys O fd S.data tr
-    let (an, can) ← kindHitsT (pred2T tys.event fq tr) out
-    let (has', d', c2) ← deadlineT L tys O fd data' tr
-    let moved ← B.andT has (← B.andT (← B.not an) (← B.not (← B.andT has' (← B.le d' d))))
-    let past ← pastT L inp has d S.now now'
-    pure (← B.andT acc opens, ← B.andT acc (← B.or moved past), ← B.andT co (← B.andT c1 (← B.andT can c2)))
-
-end
-
 end
 
 section
@@ -470,23 +304,6 @@ theorem deadlineT_made (deadline : DeadlineV T Nat v.data v.event) (tys : TermTy
   have hgT : X.den M g.id = .bool true := by rw [hK.1, hvo, his]; simp [DeadlineV.dueTime] at hdl; simp [hdl]
   rw [hK.2 hgT, hvo]
   exact hsel d hdl
-
-theorem acceptedT_made {lf : LayoutFacts v} {k : StepKind} {out : StepOut L v lf k} {st : TermTable}
-    (ho : out.Valid st) :
-    Made st (acceptedT out st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ∃ fo, out.finish? = some fo ∧
-      out.Reached X M ∧ ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧
-      (∀ p ∈ fo.invariants, X.Holds M p.2) ∧ ∀ cs ∈ fo.checks.toList, instBroken X M cs = []) := by
-  rcases hfo : out.finish? with _ | fo
-  · simp only [acceptedT, hfo]
-    exact (B.lit_made false).mono fun X r _ h => ⟨h.1, fun M => by simp [TermTable.Holds, h.2 M, Val.toBool]⟩
-  · simp only [acceptedT, hfo]
-    have hfv : fo.Valid st := StepOut.finish?_valid ho hfo
-    refine Made.bind' (StepOut.reached_made ho) fun r st1 h1 hr => ?_
-    refine Made.bind' (FinishOut.ok_made (hfv.le h1)) fun c st2 h2 hc => ?_
-    refine (B.andT_holds ((hr _ h2).1) (hc _ (Le.refl _)).1).mono fun X a hX ha => ⟨ha.1, fun M => ?_⟩
-    have x2 : st2.Le X := (B.andT_holds ((hr _ h2).1) (hc _ (Le.refl _)).1).le.trans hX
-    rw [ha.2 M, (hr X (h2.trans x2)).2 M, (hc X x2).2 M]
-    simp
 
 theorem SymInput.nowAfter_made {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true) {S : SymState L v}
     (inp : SymInput L v lf n) {st : TermTable} (hS : S.now.Valid st) :
@@ -655,104 +472,6 @@ section
 variable {L : Layout} {v : ServiceV T} {n : Nat}
 open TermTable
 
-/-- The flag of a step's late-opened triggers, read at each of the step's events: where the deadline's functions'
-closures fit and the step of `x` from `s` is the step the terms relate to, with `data` and `now` its end's data and
-time, the condition is exact for the deadline's functions fitting at the event and, where it holds, the flag is
-whether the event opens the deadline late. -/
-theorem lateOpenAt_spec [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
-    (deadline : DeadlineV T Nat v.data v.event) (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {X0 : TermTable}
-    {fa : HandlerDef L [v.event] Ty.bool} {fq : HandlerDef L [v.event, v.event] Ty.bool}
-    {fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))} (hfa : fa.Ok X0 deadline.after.toClosure)
-    (hfq : fq.Ok X0 deadline.then_.toClosure) (hfd : fd.Ok X0 deadline.at_.toClosure) {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {data : Tm (L.sort v.data)} {now : Tm .int} (ho : out.Valid X0)
-    (hdv : data.Valid X0) (hnv : now.Valid X0) :
-    PredSpec (L := L) (I := State v × Input v)
-      (fun i X M => X0.Holds M fa.fits ∧ X0.Holds M fq.fits ∧ X0.Holds M fd.fits ∧ inp.decode M L hc = some i.2 ∧
-        out.Rel X M L lf i.1 i.2 (step v i.1 i.2) ∧ (∀ f, (step v i.1 i.2).outcome ≠ .halted (.fault f)) ∧
-        RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (step v i.1 i.2).state.data) (X.den M data.id) ∧
-        X.den M now.id = .int (step v i.1 i.2).state.now)
-      (fun i ev => deadline.opens ev && !deadline.meets ev (step v i.1 i.2).moment &&
-        !(match deadline.dueTime (step v i.1 i.2).state.data ev with
-          | some dl => decide (dl ≤ (step v i.1 i.2).state.now + (deadline.within : Int))
-          | none => false))
-      (fun i ev => deadline.after.appFits L.count (ev, ()) ∧
-        (∀ ev' ∈ (step v i.1 i.2).events, deadline.then_.appFits L.count (ev, ev', ())) ∧
-        deadline.at_.appFits L.count ((step v i.1 i.2).state.data, ev, ()))
-      X0 (lateOpenAt L fa fq fd (deadline.within : Int) tys O out data now) := by
-  intro st ev h0 hev
-  unfold lateOpenAt
-  refine Made.bind' (predT_spec deadline hfa tys.event h0 hev) fun oc st1 h1 hoc => ?_
-  obtain ⟨o, co⟩ := oc
-  have l01 := h0.trans h1
-  refine Made.bind' (kindHitsT_made (pred2T_spec deadline (hfq.le l01) tys.event (hev.le h1)) hc (Le.refl _)
-    (ho.le l01)) fun ac st2 h2 hac => ?_
-  obtain ⟨an, can⟩ := ac
-  have l02 := l01.trans h2
-  refine Made.bind' (deadlineT_made deadline tys O (hfd.le l02) (Le.refl _) (hdv.le l02) (hev.le (h1.trans h2)))
-    fun hd st3 h3 hhd => ?_
-  obtain ⟨has, dl, cd⟩ := hd
-  have hd3 := hhd _ (Le.refl _)
-  refine Made.bind' (B.int_made (deadline.within : Int)) fun w st4 h4 hw => ?_
-  refine Made.bind' (B.add_made (hnv.le (l02.trans (h3.trans h4))) (hw _ (Le.refl _)).1) fun t st5 h5 ht => ?_
-  refine Made.bind' (B.le_made (hd3.2.1.le (h4.trans h5)) (ht _ (Le.refl _)).1) fun le st6 h6 hle => ?_
-  refine Made.bind' (B.andT_holds (hd3.1.le (h4.trans (h5.trans h6))) (hle _ (Le.refl _)).1) fun a1 st7 h7 ha1 => ?_
-  refine Made.bind' (B.not_holds (ha1 _ (Le.refl _)).1) fun late st8 h8 hlate => ?_
-  have l28 : st2.Le st8 := h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))
-  refine Made.bind' (B.not_holds ((hac _ (Le.refl _)).1.le l28)) fun na st9 h9 hna => ?_
-  refine Made.bind' (B.andT_holds (hna _ (Le.refl _)).1 ((hlate _ (Le.refl _)).1.le h9)) fun a2 st10 h10 ha2 => ?_
-  have l1_10 : st1.Le st10 := h2.trans (l28.trans (h9.trans h10))
-  refine Made.bind' (B.andT_holds ((hoc _ (Le.refl _)).1.le l1_10) (ha2 _ (Le.refl _)).1) fun r1 st11 h11 hr1 => ?_
-  have l3_11 : st3.Le st11 := h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans h11))))))
-  refine Made.bind' (B.andT_holds ((hac _ (Le.refl _)).2.1.le (h3.trans l3_11)) (hd3.2.2.1.le l3_11))
-    fun a3 st12 h12 ha3 => ?_
-  refine Made.bind' (B.andT_holds ((hoc _ (Le.refl _)).2.1.le (l1_10.trans (h11.trans h12))) (ha3 _ (Le.refl _)).1)
-    fun r2 st13 h13 hr2 => Made.pure' fun X hX => ?_
-  have x12 : st12.Le X := h13.trans hX
-  have x11 : st11.Le X := h12.trans x12
-  have x10 : st10.Le X := h11.trans x11
-  have x9 : st9.Le X := h10.trans x10
-  have x8 : st8.Le X := h9.trans x9
-  have x7 : st7.Le X := h8.trans x8
-  have x6 : st6.Le X := h7.trans x7
-  have x5 : st5.Le X := h6.trans x6
-  have x4 : st4.Le X := h5.trans x5
-  have x3 : st3.Le X := h4.trans x4
-  have x2 : st2.Le X := h3.trans x3
-  have x1 : st1.Le X := h2.trans x2
-  refine ⟨(hr1 X x11).1, (hr2 X hX).1, fun ⟨s, x⟩ M ⟨hca, hcq, hcd, hx, hrel, hno, hdat, hnow⟩ y hy => ?_⟩
-  have E1 := (hoc X x1).2.2 () M hca y hy
-  have E2 := (hac X x2).2.2 y M ⟨(Holds.le l01 hfq.1.2.1.1).2 hcq, hy⟩ s x hx hrel hno
-  have E3 := (hhd X x3).2.2.2 M ((Holds.le l02 hfd.1.2.1.1).2 hcd) _ y hdat hy
-  have ehr2 : X.Holds M r2 ↔ X.Holds M co ∧ X.Holds M can ∧ X.Holds M cd := by
-    rw [(hr2 X hX).2 M, (ha3 X x12).2 M]
-  rw [ehr2, E1.1, E2.1, E3.1]
-  refine ⟨Iff.rfl, fun ⟨hco, hcan, hcd'⟩ => ?_⟩
-  have ehr1 : X.Holds M r1 ↔ X.Holds M o ∧ ¬ X.Holds M an ∧ ¬ (X.Holds M has ∧ X.Holds M le) := by
-    rw [(hr1 X x11).2 M, (ha2 X x10).2 M, (hna X x9).2 M, (hlate X x8).2 M, (ha1 X x7).2 M]
-  have hmeets : X.Holds M an ↔ deadline.meets y (step v s x).moment = true := by
-    rw [(E2.2 ((E2.1).2 hcan))]
-    simp [DeadlineV.meets, Stepped.moment, List.any_eq_true]
-  have htD : X.den M t.id = .int ((step v s x).state.now + (deadline.within : Int)) := by
-    rw [(ht X x5).2 M, hnow, (hw X (h5.trans x5)).2 M]; rfl
-  rw [ehr1, (E1.2 ((E1.1).2 hco)), hmeets]
-  have E3' := E3.2 ((E3.1).2 hcd')
-  simp only [DeadlineV.opens, Bool.and_eq_true, Bool.not_eq_true']
-  cases hdue : deadline.dueTime (step v s x).state.data y with
-  | none =>
-    have hnh : ¬ X.Holds M has := fun h => by simpa [hdue] using E3'.1.1 h
-    simp [hnh]
-  | some d =>
-    have hh : X.Holds M has := E3'.1.2 (by simp [hdue])
-    have hle' : X.Holds M le ↔ d ≤ (step v s x).state.now + (deadline.within : Int) := by
-      simp [TermTable.Holds, (hle X x6).2 M, E3'.2 d hdue, htD, Val.toInt, Val.toBool]
-    simp [hh, hle', and_assoc]
-
-end
-
-section
-variable {L : Layout} {v : ServiceV T} {n : Nat}
-open TermTable
-
 theorem pastT_made {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true) (inp : SymInput L v lf n)
     {has : Tm .bool} {d now now' : Tm .int} {st : TermTable} (hh : has.Valid st) (hd : d.Valid st)
     (hn : now.Valid st) (hn' : now'.Valid st) :
@@ -817,164 +536,516 @@ theorem pastT_made {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
       have hk : ∀ k, x ≠ .clock k := by obtain ⟨-, _, _, rfl, -⟩ := decode_response hx; intro k h'; cases h'
       exact ⟨(h.2 M t x hk).1, fun dv _ hh => (h.2 M t x hk).2 dv hh⟩⟩
 
-/-- A step's deadline goals: valid, and where the deadline's functions' closures fit and the step of `x` from `s` the
-terms relate to is accepted, with `tv` the trigger `tr` relates to, the condition is exact for the deadline's
-functions fitting at the step and, where it holds, the first goal holds exactly where the step opens the deadline
-late and the second exactly where it moves the trigger's due time later or passes it. -/
-theorem deadlineGoalT_made [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
-    (deadline : DeadlineV T Nat v.data v.event) (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {X0 : TermTable}
-    {fa : HandlerDef L [v.event] Ty.bool} {fq : HandlerDef L [v.event, v.event] Ty.bool}
-    {fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))} (hfa : fa.Ok X0 deadline.after.toClosure)
-    (hfq : fq.Ok X0 deadline.then_.toClosure) (hfd : fd.Ok X0 deadline.at_.toClosure) {S : SymState L v}
-    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {tr : Tm (L.sort v.event)} {st : TermTable}
-    (h0 : X0.Le st) (hS : S.Valid st) (ho : out.Valid st) (htr : tr.Valid st) :
-    Made st (deadlineGoalT L fa fq fd (deadline.within : Int) tys O S inp out tr st) fun X r =>
-      r.1.Valid X ∧ r.2.1.Valid X ∧ r.2.2.Valid X ∧
-      (∀ M s x, inp.decode M L hc = some x → out.Rel X M L lf s x (step v s x) → X.Holds M r.1 ∨ X.Holds M r.2.1 →
-        (step v s x).outcome = .accepted) ∧ ∀ M, X0.Holds M fa.fits → X0.Holds M fq.fits →
-        X0.Holds M fd.fits → ∀ s x tv, StateRel X M L lf S s → inp.decode M L hc = some x →
-        out.Rel X M L lf s x (step v s x) → (step v s x).outcome = .accepted →
+end
+
+section
+variable {L : Layout} {v : ServiceV T}
+
+/-- What a step's events are tested with: the deadline's `then_` after the trigger `tr`, or whether the event opens
+the deadline late at the step's end data `data` and time `now`. -/
+inductive HitPred (L : Layout) (v : ServiceV T) (t : TermTable) where
+  | same (tr : TmIn t (L.sort v.event))
+  | lateOpen (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
+
+/-- How deep a predicate's build nests: `lateOpen` tests the step's events with `same` at each event. -/
+@[simp] def HitPred.depth {t : TermTable} : HitPred L v t → Nat
+  | .same _ => 0
+  | .lateOpen .. => 1
+
+variable {deadline : DeadlineV T Nat v.data v.event} (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
+  {dc : DeadlineCode L tys.data tys.event deadline} {lf : LayoutFacts v} {k : StepKind} {t0 : TermTable}
+  (hdc : dc.Ok t0) (o : StepOutIn L v lf k t0)
+
+/-- The deadline's `then_` at the trigger `tr` and the event `ev`. -/
+def samePredT {tp : TermTable} (htp : t0.Le tp) (tr : TmIn tp (L.sort v.event)) {u : TermTable} (hp : tp.Le u)
+    (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+  (B.grown (pred2T tys.event dc.then_ tr.tm ev.tm)
+    (pred2T_spec deadline (hdc.2.1.le htp) tys.event tr.valid hp ev.valid)).bind fun _ r =>
+  .pure (⟨r.val.1.id, (r.holds _ (.refl _)).1⟩, ⟨r.val.2.id, (r.holds _ (.refl _)).2.1⟩)
+
+mutual
+
+/-- What the predicate `p` builds at the event `ev`. -/
+def HitPred.build {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u)
+    (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+  match p with
+  | .same tr => samePredT tys hdc htp tr hp ev
+  | .lateOpen data now => lateOpenAt htp data now hp ev
+termination_by (p.depth, 1, 0)
+
+/-- Whether the slots `S` hold an event `p` holds of, and whether `p`'s condition holds at each event they hold. -/
+def slotHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u)
+    (S : List (Slot [L.sort v.event])) (hS : SlotsValid u S) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+  match S, hS with
+  | [], _ => (G.lit false).bind fun _ f => (G.lit true).bind fun h2 c => .pure (f.lift h2, c)
+  | (f, x, ()) :: S', hS =>
+    have hf := (slotsValid_cons.1 hS).1
+    (p.build htp hp ⟨x.id, hf.2.1⟩).bind fun h1 tc =>
+    (slotHitsT htp p (hp.trans h1) S' ((slotsValid_cons.1 hS).2.le h1)).bind fun h2 hk =>
+    (G.andT ⟨f.id, hf.1.le (h1.trans h2)⟩ (tc.1.lift h2)).bind fun h3 ft =>
+    (G.or ft (hk.1.lift h3)).bind fun h4 o1 =>
+    (G.not ⟨f.id, hf.1.le (h1.trans (h2.trans (h3.trans h4)))⟩).bind fun h5 nf =>
+    (G.or nf (tc.2.lift (h2.trans (h3.trans (h4.trans h5))))).bind fun h6 o2 =>
+    (G.andT o2 (hk.2.lift (h3.trans (h4.trans (h5.trans h6))))).bind fun h7 o3 =>
+    .pure (o1.lift (h5.trans (h6.trans h7)), o3)
+termination_by (p.depth, 2, S.length)
+
+/-- Whether the step got past its admission and emits an event `p` holds of, and whether `p`'s condition holds at
+each event it emits. -/
+def kindHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u) :
+    Grown u fun w => TmIn w .bool × TmIn w .bool :=
+  match h : o.val.finish? with
+  | some fo =>
+    (slotHitsT htp p hp fo.events ((StepOut.finish?_valid o.valid h).2.2.1.le (htp.trans hp))).bind fun h1 hc =>
+    (B.grown o.val.reached (StepOut.reached_made (o.valid.le (htp.trans (hp.trans h1))))).bind fun h2 r =>
+    (G.andT ⟨r.val.id, (r.holds _ (.refl _)).1⟩ (hc.1.lift h2)).bind fun h3 a =>
+    (G.not ⟨r.val.id, (r.holds _ h3).1⟩).bind fun h4 nr =>
+    (G.or nr (hc.2.lift (h2.trans (h3.trans h4)))).bind fun h5 b =>
+    .pure (a.lift (h4.trans h5), b)
+  | none => (G.lit false).bind fun _ f => (G.lit true).bind fun h2 c => .pure (f.lift h2, c)
+termination_by (p.depth, 3, 0)
+
+/-- Whether the event `ev` opens the deadline late at the step's end data `data` and time `now`: it opens the
+deadline, no event of the step meets it, and its due time is not within the deadline from `now`. -/
+def lateOpenAt {tp : TermTable} (htp : t0.Le tp) (data : TmIn tp (L.sort v.data)) (now : TmIn tp .int) {u : TermTable}
+    (hp : tp.Le u) (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+  (B.grown (predT tys.event dc.after ev.tm)
+    (predT_spec deadline (hdc.1.le (htp.trans hp)) tys.event (.refl _) ev.valid)).bind fun h1 oc =>
+  (kindHitsT (htp.trans hp) (.same ev) h1).bind fun h2 ac =>
+  (B.grown (deadlineT L tys O dc.at_ data.tm ev.tm)
+    (deadlineT_made deadline tys O (hdc.2.2.le (htp.trans (hp.trans (h1.trans h2)))) (.refl _)
+      (data.valid.le (hp.trans (h1.trans h2))) (ev.valid.le (h1.trans h2)))).bind fun h3 hd =>
+  (G.int (deadline.within : Int)).bind fun h4 w =>
+  (G.add (now.lift (hp.trans (h1.trans (h2.trans (h3.trans h4))))) w).bind fun h5 tm =>
+  (G.le ⟨hd.val.2.1.id, (hd.holds _ (h4.trans h5)).2.1⟩ tm).bind fun h6 le =>
+  (G.andT ⟨hd.val.1.id, (hd.holds _ (h4.trans (h5.trans h6))).1⟩ le).bind fun h7 a1 =>
+  (G.not a1).bind fun h8 late =>
+  (G.not (ac.1.lift (by le_chain))).bind fun h9 na =>
+  (G.andT na (late.lift h9)).bind fun h10 a2 =>
+  (G.andT ⟨oc.val.1.id, (oc.holds _ (by le_chain)).1⟩ a2).bind fun h11 r1 =>
+  (G.andT (ac.2.lift (by le_chain)) ⟨hd.val.2.2.id, (hd.holds _ (by le_chain)).2.2.1⟩).bind fun h12 a3 =>
+  (G.andT ⟨oc.val.2.id, (oc.holds _ (by le_chain)).2.1⟩ a3).bind fun h13 r2 =>
+  .pure (r1.lift (h12.trans h13), r2)
+termination_by (1, 0, 0)
+
+end
+
+/-- Whether the step is accepted: it got past its admission and its finish is ok. -/
+def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .bool) :=
+  match h : o.val.finish? with
+  | some fo =>
+    (B.grown o.val.reached (StepOut.reached_made o.valid)).bind fun h1 r =>
+    (B.grown fo.ok (FinishOut.ok_made ((StepOut.finish?_valid o.valid h).le h1))).bind fun h2 c =>
+    G.andT ⟨r.val.id, (r.holds _ h2).1⟩ ⟨c.val.id, (c.holds _ (.refl _)).1⟩
+  | none => G.lit false
+
+/-- A step's deadline goals: whether it opens the deadline late, whether it moves the trigger `tr`'s due time later
+or passes it, and the deadline's functions' fitting conditions at the step. -/
+def deadlineGoalT (hc : v.caller.isStructureFree T = true) {n : Nat} (inp : SymInput L v lf n) (S : SymState L v)
+    (hS : S.Valid t0) (tr : TmIn t0 (L.sort v.event)) :
+    Grown t0 fun w => TmIn w .bool × TmIn w .bool × TmIn w .bool :=
+  match h : o.val.finish? with
+  | none => (G.lit false).bind fun _ f1 => (G.lit false).bind fun h2 f2 => (G.lit true).bind fun h3 c =>
+    .pure (f1.lift (h2.trans h3), f2.lift h3, c)
+  | some fo =>
+    have hfv := StepOut.finish?_valid o.valid h
+    (B.grown (inp.nowAfter S) (SymInput.nowAfter_made hc inp hS.2.1)).bind fun h1 nw =>
+    (acceptedT ⟨o.val, o.valid.le h1⟩).bind fun h2 acc =>
+    (kindHitsT tys O hdc o h1 (.lateOpen ⟨fo.settle.terms.done.data.id, hfv.1.2.2.2.1.1.le h1⟩
+      ⟨nw.val.id, (nw.holds _ (.refl _)).1⟩) h2).bind fun h3 oc =>
+    (B.grown (deadlineT L tys O dc.at_ S.data tr.tm)
+      (deadlineT_made deadline tys O (hdc.2.2.le (by le_chain)) (.refl _) (hS.1.le (by le_chain))
+        (tr.valid.le (by le_chain)))).bind fun h4 r1 =>
+    (kindHitsT tys O hdc o (.refl _) (.same tr) (by le_chain)).bind fun h5 ac =>
+    (B.grown (deadlineT L tys O dc.at_ fo.settle.terms.done.data tr.tm)
+      (deadlineT_made deadline tys O (hdc.2.2.le (by le_chain)) (.refl _) (hfv.1.2.2.2.1.1.le (by le_chain))
+        (tr.valid.le (by le_chain)))).bind fun h6 r2 =>
+    (G.not (ac.1.lift h6)).bind fun h7 n1 =>
+    (G.le ⟨r2.val.2.1.id, (r2.holds _ h7).2.1⟩ ⟨r1.val.2.1.id, (r1.holds _ (by le_chain)).2.1⟩).bind fun h8 le =>
+    (G.andT ⟨r2.val.1.id, (r2.holds _ (by le_chain)).1⟩ le).bind fun h9 a1 =>
+    (G.not a1).bind fun h10 n2 =>
+    (G.andT (n1.lift (by le_chain)) n2).bind fun h11 a2 =>
+    (G.andT ⟨r1.val.1.id, (r1.holds _ (by le_chain)).1⟩ a2).bind fun h12 mv =>
+    (B.grown (pastT L inp r1.val.1 r1.val.2.1 S.now nw.val)
+      (pastT_made hc inp (r1.holds _ (by le_chain)).1 (r1.holds _ (by le_chain)).2.1 (hS.2.1.le (by le_chain))
+        (nw.holds _ (by le_chain)).1)).bind fun h13 ps =>
+    (G.andT (acc.lift (by le_chain)) (oc.1.lift (by le_chain))).bind fun h14 g1 =>
+    (G.or (mv.lift (by le_chain)) ⟨ps.val.id, (ps.holds _ h14).1⟩).bind fun h15 o2 =>
+    (G.andT (acc.lift (by le_chain)) o2).bind fun h16 g2 =>
+    (G.andT (ac.2.lift (by le_chain)) ⟨r2.val.2.2.id, (r2.holds _ (by le_chain)).2.2.1⟩).bind fun h17 a3 =>
+    (G.andT ⟨r1.val.2.2.id, (r1.holds _ (by le_chain)).2.2.1⟩ a3).bind fun h18 a4 =>
+    (G.andT (oc.2.lift (by le_chain)) a4).bind fun h19 g3 =>
+    .pure (g1.lift (by le_chain), g2.lift (by le_chain), g3)
+
+end
+
+section
+variable {L : Layout} {v : ServiceV T} {n : Nat}
+  {deadline : DeadlineV T Nat v.data v.event} (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
+  {dc : DeadlineCode L tys.data tys.event deadline} {lf : LayoutFacts v} {t0 : TermTable} (hdc : dc.Ok t0)
+open TermTable
+
+/-- What `p` builds at each event built after its table means `pf` and `F` where `G` holds (`PredHolds`). -/
+def HitSpec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp)
+    {I : Type} (G : I → TermTable → SolverModel → Prop) (pf : I → v.event.den0 T → Bool)
+    (F : I → v.event.den0 T → Prop) : Prop :=
+  ∀ {u : TermTable} (hp : tp.Le u) (ev : TmIn u (L.sort v.event)),
+    (p.build tys O hdc o htp hp ev).Keeps fun X r => PredHolds G pf F X ev.tm (r.1.tm, r.2.tm)
+
+theorem samePredT_spec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTable} (htp : t0.Le tp)
+    (tr : TmIn tp (L.sort v.event)) :
+    HitSpec tys O hdc o htp (.same tr) (fun tv X M => tp.Holds M dc.then_.fits ∧
+        RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id))
+      (fun tv x => Ty.toBool (deadline.then_.fn (tv, x, ()))) (fun tv x => deadline.then_.appFits L.count (tv, x, ())) := by
+  intro u hp ev
+  rw [HitPred.build]
+  unfold samePredT
+  exact Grown.Keeps.bind (B.grown_keeps _ _) fun _ r hr X hX => (hr X hX).2.2
+
+/-- The slots `S`: where `G` holds, the condition is exact for `F` at each event the slots hold and, where it holds,
+the result is whether `pf` holds of one. -/
+theorem slotHitsT_keeps {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTable} (htp : t0.Le tp)
+    (p : HitPred L v tp) {I : Type} {Gp : I → TermTable → SolverModel → Prop} {pf : I → v.event.den0 T → Bool}
+    {F : I → v.event.den0 T → Prop} (hpd : HitSpec tys O hdc o htp p Gp pf F) :
+    {u : TermTable} → (hp : tp.Le u) → (S : List (Slot [L.sort v.event])) → (hS : SlotsValid u S) →
+    (slotHitsT tys O hdc o htp p hp S hS).Keeps fun X r => ∀ i M, Gp i X M → ∀ evs, EventsRel X M L S evs →
+      (X.Holds M r.2.tm ↔ ∀ ev ∈ evs, F i ev) ∧ (X.Holds M r.2.tm → (X.Holds M r.1.tm ↔ ∃ ev ∈ evs, pf i ev = true))
+  | _, hp, [], hS => by
+    unfold slotHitsT
+    refine Grown.Keeps.bind (G.lit_holds false) fun h1 f hf => ?_
+    refine Grown.Keeps.bind (G.lit_holds true) fun h2 c hc X hX i M _ evs ⟨sv, hsv, he⟩ => ?_
+    dsimp only [Grown.pure, TmIn.lift_tm]
+    cases sv with
+    | cons _ _ => exact hsv.elim
+    | nil =>
+      have : evs = [] := by
+        cases evs with
+        | nil => rfl
+        | cons _ _ => simp [Holds2, occupied, Forall2] at he
+      subst this
+      simp [hc X hX M, hf X (h2.trans hX) M]
+  | _, hp, (f, a, ()) :: S, hS => by
+    unfold slotHitsT
+    refine Grown.Keeps.bind (hpd hp _) fun h1 tc htc => ?_
+    refine Grown.Keeps.bind (slotHitsT_keeps o htp p hpd _ S _) fun h2 hk hhk => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 ft hft => ?_
+    refine Grown.Keeps.bind (G.or_holds _ _) fun h4 o1 ho1 => ?_
+    refine Grown.Keeps.bind (G.not_holds _) fun h5 nf hnf => ?_
+    refine Grown.Keeps.bind (G.or_holds _ _) fun h6 o2 ho2 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 o3 ho3 X hX i M hG evs ⟨sv, hsv, he⟩ => ?_
+    dsimp only [Grown.pure, TmIn.lift_tm]
+    have x6 := h7.trans hX
+    have x5 := h6.trans x6
+    have x4 := h5.trans x5
+    have x3 := h4.trans x4
+    have x2 := h3.trans x3
+    have x1 := h2.trans x2
+    obtain ⟨⟨b, vs⟩, sv, rfl⟩ : ∃ q sv', sv = q :: sv' := by
+      cases sv with
+      | nil => exact hsv.elim
+      | cons q sv' => exact ⟨q, sv', rfl⟩
+    obtain ⟨hf, hx, hS'⟩ := hsv
+    have hfb : X.Holds M f ↔ b = true := by simp [TermTable.Holds, hf, Val.toBool]
+    have ehc : X.Holds M o3.tm ↔ (¬ X.Holds M f ∨ X.Holds M tc.2.tm) ∧ X.Holds M hk.2.tm := by
+      simp only [ho3 X hX M, ho2 X x6 M, hnf X x5 M, TmIn.tm_mk, TmIn.lift_tm]
+    have ehh : X.Holds M o1.tm ↔ (X.Holds M f ∧ X.Holds M tc.1.tm) ∨ X.Holds M hk.1.tm := by
+      simp only [ho1 X x4 M, hft X x3 M, TmIn.tm_mk, TmIn.lift_tm]
+    rw [ehc, ehh, hfb]
+    cases b with
+    | false =>
+      have ih := hhk X x2 i M hG evs ⟨sv, hS', by simpa [Holds2, occupied] using he⟩
+      simpa using ih
+    | true =>
+      simp only [Holds2, occupied, ite_true, List.filterMap_cons] at he
+      match evs, he with
+      | ev :: evs', ⟨⟨z, hz, hr⟩, he'⟩ =>
+        have ih := hhk X x2 i M hG evs' ⟨sv, hS', he'⟩
+        simp only [SlotItems.dens] at hx
+        subst hx
+        simp only [List.cons.injEq, and_true] at hz
+        subst hz
+        have e1 := htc X x1 i M hG ev hr
+        simp only [not_true_eq_false, false_or, true_and, List.mem_cons, forall_eq_or_imp, exists_eq_or_imp]
+        rw [e1.1, ih.1]
+        refine ⟨Iff.rfl, fun ⟨hc, hk⟩ => ?_⟩
+        rw [e1.2 ((e1.1).2 hc), ih.2 ((ih.1).2 hk)]
+
+/-- A step's events: where `G` holds and the step does not fault, the condition is exact for `F` at each event the
+step emits and, where it holds, the result is whether `pf` holds of one. -/
+theorem kindHitsT_keeps [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L v lf inp.stepKind t0)
+    (hc : v.caller.isStructureFree T = true) {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {I : Type}
+    {Gp : I → TermTable → SolverModel → Prop} {pf : I → v.event.den0 T → Bool} {F : I → v.event.den0 T → Prop}
+    (hpd : HitSpec tys O hdc o htp p Gp pf F) {u : TermTable} (hp : tp.Le u) :
+    (kindHitsT tys O hdc o htp p hp).Keeps fun X r => ∀ i M, Gp i X M → ∀ s x,
+      inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+      (X.Holds M r.2.tm ↔ ∀ ev ∈ (step v s x).events, F i ev) ∧
+      (X.Holds M r.2.tm → (X.Holds M r.1.tm ↔ ∃ ev ∈ (step v s x).events, pf i ev = true)) := by
+  rw [kindHitsT]
+  split
+  · rename_i fo hfo
+    refine Grown.Keeps.bind (slotHitsT_keeps tys O hdc o htp p hpd _ _ _) fun h1 hcs hhc => ?_
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 r hr => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
+    refine Grown.Keeps.bind (G.not_holds _) fun h4 nr hnr => ?_
+    refine Grown.Keeps.bind (G.or_holds _ _) fun h5 b hb X hX i M hG s x hx hrel hno => ?_
+    dsimp only [Grown.pure, TmIn.lift_tm]
+    have x4 := h5.trans hX
+    have x3 := h4.trans x4
+    have x2 := h3.trans x3
+    simp only [hb X hX M, hnr X x4 M, ha X x3 M, TmIn.tm_mk, TmIn.lift_tm, (hr X x2).2 M]
+    by_cases hre : o.val.Reached X M
+    · obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
+      obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
+      rw [hevs, hae, List.nil_append]
+      have e := hhc X (h2.trans x2) i M hG evs hE
+      simpa [hre] using e
+    · have hnil := events_nil hx hrel hno fun fo' hfo' => by rw [hfo] at hfo'; cases hfo'; exact hre
+      rw [hnil]
+      simp [hre]
+  · rename_i hfo
+    refine Grown.Keeps.bind (G.lit_holds false) fun h1 f hf => ?_
+    refine Grown.Keeps.bind (G.lit_holds true) fun h2 c hc' X hX i M _ s x hx hrel hno => ?_
+    dsimp only [Grown.pure, TmIn.lift_tm]
+    have hnil := events_nil hx hrel hno fun fo' hfo' => by rw [hfo] at hfo'; cases hfo'
+    rw [hnil]
+    simp [hc' X hX M, hf X (h2.trans hX) M]
+
+/-- Whether the step's events open the deadline late: where the deadline's functions' closures fit and the step of
+`x` from `s` is the step the terms relate to, with `data` and `now` its end's data and time, the condition is exact
+for the deadline's functions fitting at the event and, where it holds, the flag is whether the event opens the
+deadline late. -/
+theorem lateOpenAt_spec [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L v lf inp.stepKind t0)
+    (hc : v.caller.isStructureFree T = true) {tp : TermTable} (htp : t0.Le tp) (data : TmIn tp (L.sort v.data))
+    (now : TmIn tp .int) :
+    HitSpec tys O hdc o htp (.lateOpen data now) (I := State v × Input v)
+      (fun i X M => tp.Holds M dc.after.fits ∧ tp.Holds M dc.then_.fits ∧ tp.Holds M dc.at_.fits ∧
+        inp.decode M L hc = some i.2 ∧ o.val.Rel X M L lf i.1 i.2 (step v i.1 i.2) ∧
+        (∀ f, (step v i.1 i.2).outcome ≠ .halted (.fault f)) ∧
+        RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (step v i.1 i.2).state.data) (X.den M data.id) ∧
+        X.den M now.id = .int (step v i.1 i.2).state.now)
+      (fun i ev => deadline.opens ev && !deadline.meets ev (step v i.1 i.2).moment &&
+        !(match deadline.dueTime (step v i.1 i.2).state.data ev with
+          | some dl => decide (dl ≤ (step v i.1 i.2).state.now + (deadline.within : Int))
+          | none => false))
+      (fun i ev => deadline.after.appFits L.count (ev, ()) ∧
+        (∀ ev' ∈ (step v i.1 i.2).events, deadline.then_.appFits L.count (ev, ev', ())) ∧
+        deadline.at_.appFits L.count ((step v i.1 i.2).state.data, ev, ())) := by
+  intro u hp ev
+  rw [HitPred.build]
+  unfold lateOpenAt
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 oc hoc => ?_
+  refine Grown.Keeps.bind (kindHitsT_keeps tys O hdc o hc (htp.trans hp) (.same ev)
+    (samePredT_spec tys O hdc o (htp.trans hp) ev) h1) fun h2 ac hac => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 hd hhd => ?_
+  refine Grown.Keeps.bind (G.int_keeps _) fun h4 w hw => ?_
+  refine Grown.Keeps.bind (G.add_keeps _ _) fun h5 tm htm => ?_
+  refine Grown.Keeps.bind (G.le_keeps _ _) fun h6 le hle => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 a1 ha1 => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h8 late hlate => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h9 na hna => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h10 a2 ha2 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 r1 hr1 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a3 ha3 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 r2 hr2 X hX => ?_
+  dsimp only [Grown.pure, TmIn.lift_tm]
+  have x12 := h13.trans hX
+  have x11 := h12.trans x12
+  have x10 := h11.trans x11
+  have x9 := h10.trans x10
+  have x8 := h9.trans x9
+  have x7 := h8.trans x8
+  have x6 := h7.trans x7
+  have x5 := h6.trans x6
+  have x4 := h5.trans x5
+  have x3 := h4.trans x4
+  have x2 := h3.trans x3
+  have x1 := h2.trans x2
+  rintro ⟨s, x⟩ M ⟨hca, hcq, hcd, hx, hrel, hno, hdat, hnow⟩ y hy
+  have hca' := (Holds.le hp (hdc.1.le htp).1.2.1.1).2 hca
+  have hcq' := (Holds.le hp (hdc.2.1.le htp).1.2.1.1).2 hcq
+  have hcd' := (Holds.le (hp.trans (h1.trans h2)) (hdc.2.2.le htp).1.2.1.1).2 hcd
+  have E1 := (hoc X x1).2.2 () M hca' y hy
+  have E2 := hac X x2 y M ⟨hcq', hy⟩ s x hx hrel hno
+  have E3 := (hhd X x3).2.2.2 M hcd' _ y hdat hy
+  have ehr2 : X.Holds M r2.tm ↔ X.Holds M oc.val.2 ∧ X.Holds M ac.2.tm ∧ X.Holds M hd.val.2.2 := by
+    simp only [hr2 X hX M, ha3 X x12 M, TmIn.tm_mk, TmIn.lift_tm]
+  rw [ehr2, E1.1, E2.1, E3.1]
+  refine ⟨Iff.rfl, fun ⟨hco, hcan, hcd''⟩ => ?_⟩
+  have ehr1 : X.Holds M r1.tm ↔ X.Holds M oc.val.1 ∧ ¬ X.Holds M ac.1.tm ∧
+      ¬ (X.Holds M hd.val.1 ∧ X.Holds M le.tm) := by
+    simp only [hr1 X x11 M, ha2 X x10 M, hna X x9 M, hlate X x8 M, ha1 X x7 M, TmIn.tm_mk, TmIn.lift_tm]
+  have hmeets : X.Holds M ac.1.tm ↔ deadline.meets y (step v s x).moment = true := by
+    rw [(E2.2 ((E2.1).2 hcan))]
+    simp [DeadlineV.meets, Stepped.moment, List.any_eq_true]
+  have htD : X.den M tm.id = .int ((step v s x).state.now + (deadline.within : Int)) := by
+    rw [htm X x5 M, TmIn.lift_id, hnow, hw X (h5.trans x5) M]; rfl
+  rw [ehr1, (E1.2 ((E1.1).2 hco)), hmeets]
+  have E3' := E3.2 ((E3.1).2 hcd'')
+  simp only [DeadlineV.opens, Bool.and_eq_true, Bool.not_eq_true']
+  cases hdue : deadline.dueTime (step v s x).state.data y with
+  | none =>
+    have hnh : ¬ X.Holds M hd.val.1 := fun h => by simpa [hdue] using E3'.1.1 h
+    simp [hnh]
+  | some d =>
+    have hh : X.Holds M hd.val.1 := E3'.1.2 (by simp [hdue])
+    have hle' : X.Holds M le.tm ↔ d ≤ (step v s x).state.now + (deadline.within : Int) := by
+      simp [TermTable.Holds, TmIn.tm, hle X x6 M, E3'.2 d hdue, htD, Val.toInt, Val.toBool]
+    simp [hh, hle', and_assoc]
+
+theorem acceptedT_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
+    (acceptedT o).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ fo, o.val.finish? = some fo ∧
+      o.val.Reached X M ∧ ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧
+      (∀ p ∈ fo.invariants, X.Holds M p.2) ∧ ∀ cs ∈ fo.checks.toList, instBroken X M cs = []) := by
+  unfold acceptedT
+  split
+  · rename_i fo hfo
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 r hr => ?_
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 c hc => ?_
+    refine (G.andT_holds _ _).mono fun X hX ha M => ?_
+    have x2 := (G.andT _ _).le.trans hX
+    rw [ha M, TmIn.tm_mk, TmIn.tm_mk, (hr X (h2.trans x2)).2 M, (hc X x2).2 M]
+    simp [hfo]
+  · rename_i hfo
+    intro X hX M
+    rw [G.lit_holds false X hX M]
+    simp [hfo]
+
+/-- A step's deadline goals: where the deadline's functions' closures fit and the step of `x` from `s` the terms
+relate to is accepted, with `tv` the trigger `tr` relates to, the condition is exact for the deadline's functions
+fitting at the step and, where it holds, the first goal holds exactly where the step opens the deadline late and the
+second exactly where it moves the trigger's due time later or passes it. -/
+theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) (inp : SymInput L v lf n)
+    (o : StepOutIn L v lf inp.stepKind t0) {S : SymState L v} (hS : S.Valid t0) (tr : TmIn t0 (L.sort v.event)) :
+    (deadlineGoalT tys O hdc o hc inp S hS tr).Keeps fun X r =>
+      (∀ M s x, inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) →
+        X.Holds M r.1.tm ∨ X.Holds M r.2.1.tm → (step v s x).outcome = .accepted) ∧
+      ∀ M, t0.Holds M dc.after.fits → t0.Holds M dc.then_.fits → t0.Holds M dc.at_.fits →
+        ∀ s x tv, StateRel X M L lf S s → inp.decode M L hc = some x →
+        o.val.Rel X M L lf s x (step v s x) → (step v s x).outcome = .accepted →
         RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id) →
-        (X.Holds M r.2.2 ↔ DeadlineAppFits L deadline s x tv) ∧
-        (X.Holds M r.2.2 → (X.Holds M r.1 ↔ deadline.broken s x tv .opensLate = true) ∧
-          (X.Holds M r.2.1 ↔ deadline.broken s x tv .movesLater = true ∨ deadline.broken s x tv .passes = true)) := by
-  rcases hfo : out.finish? with _ | fo
-  · simp only [deadlineGoalT, hfo]
-    refine Made.bind' (B.lit_made false) fun f1 st1 h1 hf1 => Made.bind' (B.lit_made false) fun f2 st2 h2 hf2 =>
-      Made.bind' tt_made fun t _ h3 ht => Made.pure' fun X hX =>
-        ⟨(hf1 X (h2.trans (h3.trans hX))).1, (hf2 X (h3.trans hX)).1, (ht X hX).1, fun M s x _ _ h => ?_,
-          fun M _ _ _ s x tv _ hx hrel hacc _ => ?_⟩
+        (X.Holds M r.2.2.tm ↔ DeadlineAppFits L deadline s x tv) ∧
+        (X.Holds M r.2.2.tm → (X.Holds M r.1.tm ↔ deadline.broken s x tv .opensLate = true) ∧
+          (X.Holds M r.2.1.tm ↔ deadline.broken s x tv .movesLater = true ∨
+            deadline.broken s x tv .passes = true)) := by
+  unfold deadlineGoalT
+  split
+  · rename_i hfo
+    refine Grown.Keeps.bind (G.lit_holds false) fun h1 f1 hf1 => ?_
+    refine Grown.Keeps.bind (G.lit_holds false) fun h2 f2 hf2 => ?_
+    refine Grown.Keeps.bind (G.lit_holds true) fun h3 c hc' X hX => ?_
+    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine ⟨fun M s x _ _ h => ?_, fun M _ _ _ s x tv _ hx hrel hacc _ => ?_⟩
     · exfalso
       rcases h with h | h
-      · simp [TermTable.Holds, (hf1 X (h2.trans (h3.trans hX))).2 M, Val.toBool] at h
-      · simp [TermTable.Holds, (hf2 X (h3.trans hX)).2 M, Val.toBool] at h
+      · simpa using (hf1 X (h2.trans (h3.trans hX)) M).1 h
+      · simpa using (hf2 X (h3.trans hX) M).1 h
     obtain ⟨fo', hfo', -⟩ := accepted_end hx hrel hacc
     rw [hfo] at hfo'; cases hfo'
-  · simp only [deadlineGoalT, hfo]
-    have hfv : fo.Valid st := StepOut.finish?_valid ho hfo
-    refine Made.bind' (SymInput.nowAfter_made hc inp hS.2.1) fun nw st1 h1 hnw => ?_
-    have hnw1 := hnw _ (Le.refl _)
-    refine Made.bind' (acceptedT_made (ho.le h1)) fun acc st2 h2 hacc => ?_
-    have l02 := h0.trans (h1.trans h2)
-    refine Made.bind' (kindHitsT_made (lateOpenAt_spec hc deadline tys O (hfa.le l02) (hfq.le l02) (hfd.le l02)
-      (ho.le (h1.trans h2)) (hfv.1.2.2.2.1.1.le (h1.trans h2)) (hnw1.1.le h2)) hc (Le.refl _) (ho.le (h1.trans h2)))
-      fun oc st3 h3 hoc => ?_
-    obtain ⟨opens, co⟩ := oc
-    have l03 := l02.trans h3
-    have l3 : st.Le st3 := h1.trans (h2.trans h3)
-    refine Made.bind' (deadlineT_made deadline tys O (hfd.le l03) (Le.refl _) (hS.1.le l3) (htr.le l3))
-      fun r1 st4 h4 hr1 => ?_
-    obtain ⟨has, d, c1⟩ := r1
-    have l04 := l03.trans h4
-    refine Made.bind' (kindHitsT_made (pred2T_spec deadline (hfq.le l04) tys.event (htr.le (l3.trans h4))) hc
-      (Le.refl _) (ho.le (l3.trans h4))) fun ac st5 h5 hac => ?_
-    obtain ⟨an, can⟩ := ac
-    have l05 := l04.trans h5
-    have l5 : st.Le st5 := l3.trans (h4.trans h5)
-    refine Made.bind' (deadlineT_made deadline tys O (hfd.le l05) (Le.refl _) (hfv.1.2.2.2.1.1.le l5) (htr.le l5))
-      fun r2 st6 h6 hr2 => ?_
-    obtain ⟨has', d', c2⟩ := r2
-    have hr16 := hr1 _ (h5.trans h6)
-    have hr26 := hr2 _ (Le.refl _)
-    refine Made.bind' (B.not_holds ((hac _ h6).1)) fun n1 st7 h7 hn1 => ?_
-    refine Made.bind' (B.le_made (hr26.2.1.le h7) (hr16.2.1.le h7)) fun le st8 h8 hle => ?_
-    refine Made.bind' (B.andT_holds (hr26.1.le (h7.trans h8)) (hle _ (Le.refl _)).1) fun a1 st9 h9 ha1 => ?_
-    refine Made.bind' (B.not_holds (ha1 _ (Le.refl _)).1) fun n2 st10 h10 hn2 => ?_
-    refine Made.bind' (B.andT_holds ((hn1 _ (h8.trans (h9.trans h10))).1) (hn2 _ (Le.refl _)).1)
-      fun a2 st11 h11 ha2 => ?_
-    have l6_11 : st6.Le st11 := h7.trans (h8.trans (h9.trans (h10.trans h11)))
-    refine Made.bind' (B.andT_holds (hr16.1.le l6_11) (ha2 _ (Le.refl _)).1) fun mv st12 h12 hmv => ?_
-    have l1_12 : st1.Le st12 := h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (l6_11.trans h12)))))
-    refine Made.bind' (pastT_made hc inp (hr16.1.le (l6_11.trans h12)) (hr16.2.1.le (l6_11.trans h12))
-      (hS.2.1.le (h1.trans l1_12)) (hnw1.1.le l1_12)) fun ps st13 h13 hps => ?_
-    have l2_13 : st2.Le st13 := h3.trans (h4.trans (h5.trans (h6.trans (l6_11.trans (h12.trans h13)))))
-    refine Made.bind' (B.andT_holds ((hacc _ (Le.refl _)).1.le l2_13) ((hoc _ (Le.refl _)).1.le
-      (h4.trans (h5.trans (h6.trans (l6_11.trans (h12.trans h13))))))) fun g1 st14 h14 hg1 => ?_
-    refine Made.bind' (B.or_holds ((hmv _ (Le.refl _)).1.le (h13.trans h14)) ((hps _ (Le.refl _)).1.le h14))
-      fun o st15 h15 ho' => ?_
-    refine Made.bind' (B.andT_holds ((hacc _ (Le.refl _)).1.le (l2_13.trans (h14.trans h15))) (ho' _ (Le.refl _)).1)
-      fun g2 st16 h16 hg2 => ?_
-    have l6_16 : st6.Le st16 := l6_11.trans (h12.trans (h13.trans (h14.trans (h15.trans h16))))
-    refine Made.bind' (B.andT_holds ((hac _ (Le.refl _)).2.1.le (h6.trans l6_16)) (hr26.2.2.1.le l6_16))
-      fun a3 st17 h17 ha3 => ?_
-    refine Made.bind' (B.andT_holds ((hr1 _ (Le.refl _)).2.2.1.le (h5.trans (h6.trans (l6_16.trans h17))))
-      (ha3 _ (Le.refl _)).1) fun a4 st18 h18 ha4 => ?_
-    refine Made.bind' (B.andT_holds ((hoc _ (Le.refl _)).2.1.le
-      (h4.trans (h5.trans (h6.trans (l6_16.trans (h17.trans h18)))))) (ha4 _ (Le.refl _)).1)
-      fun g3 st19 h19 hg3 => Made.pure' fun X hX => ?_
-    have x18 : st18.Le X := h19.trans hX
-    have x17 : st17.Le X := h18.trans x18
-    have x16 : st16.Le X := h17.trans x17
-    have x15 : st15.Le X := h16.trans x16
-    have x14 : st14.Le X := h15.trans x15
-    have x13 : st13.Le X := h14.trans x14
-    have x12 : st12.Le X := h13.trans x13
-    have x11 : st11.Le X := h12.trans x12
-    have x10 : st10.Le X := h11.trans x11
-    have x9 : st9.Le X := h10.trans x10
-    have x8 : st8.Le X := h9.trans x9
-    have x7 : st7.Le X := h8.trans x8
-    have x6 : st6.Le X := h7.trans x7
-    have x5 : st5.Le X := h6.trans x6
-    have x4 : st4.Le X := h5.trans x5
-    have x3 : st3.Le X := h4.trans x4
-    have x2 : st2.Le X := h3.trans x3
-    have x1 : st1.Le X := h2.trans x2
-    refine ⟨(hg1 X x14).1, (hg2 X x16).1, (hg3 X hX).1, fun M s x hx hrel h => ?_,
-      fun M hca hcq hcd s x tv hR hx hrel hac' htv => ?_⟩
-    · have ha : X.Holds M acc := by
+  · rename_i fo hfo
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 nw hnw => ?_
+    refine Grown.Keeps.bind (acceptedT_keeps _) fun h2 acc hacc => ?_
+    refine Grown.Keeps.bind (kindHitsT_keeps tys O hdc o hc h1 _ (lateOpenAt_spec tys O hdc o hc h1 _ _) h2)
+      fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 r1 hr1 => ?_
+    refine Grown.Keeps.bind (kindHitsT_keeps tys O hdc o hc (.refl _) _ (samePredT_spec tys O hdc o (.refl _) tr) _)
+      fun h5 ac hac => ?_
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 r2 hr2 => ?_
+    refine Grown.Keeps.bind (G.not_holds _) fun h7 n1 hn1 => ?_
+    refine Grown.Keeps.bind (G.le_keeps _ _) fun h8 le hle => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h9 a1 ha1 => ?_
+    refine Grown.Keeps.bind (G.not_holds _) fun h10 n2 hn2 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a2 ha2 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 mv hmv => ?_
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h13 ps hps => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 g1 hg1 => ?_
+    refine Grown.Keeps.bind (G.or_holds _ _) fun h15 o' ho' => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h16 g2 hg2 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h17 a3 ha3 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h18 a4 ha4 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h19 g3 hg3 X hX => ?_
+    dsimp only [Grown.pure, TmIn.lift_tm]
+    have x18 := h19.trans hX
+    have x17 := h18.trans x18
+    have x16 := h17.trans x17
+    have x15 := h16.trans x16
+    have x14 := h15.trans x15
+    have x13 := h14.trans x14
+    have x12 := h13.trans x13
+    have x11 := h12.trans x12
+    have x10 := h11.trans x11
+    have x9 := h10.trans x10
+    have x8 := h9.trans x9
+    have x7 := h8.trans x8
+    have x6 := h7.trans x7
+    have x5 := h6.trans x6
+    have x4 := h5.trans x5
+    have x3 := h4.trans x4
+    have x2 := h3.trans x3
+    have x1 := h2.trans x2
+    have hacc' : ∀ M, X.Holds M acc.tm ↔ ∃ fo, o.val.finish? = some fo ∧ (o.val.Reached X M ∧
+        ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧ (∀ p ∈ fo.invariants, X.Holds M p.2) ∧
+        ∀ cs ∈ fo.checks.toList, instBroken X M cs = []) := fun M => hacc X x2 M
+    have hg1' : ∀ M, X.Holds M g1.tm ↔ X.Holds M acc.tm ∧ X.Holds M oc.1.tm := fun M => by
+      simp only [hg1 X x14 M, TmIn.lift_tm]
+    have hg2' : ∀ M, X.Holds M g2.tm ↔ X.Holds M acc.tm ∧ (X.Holds M mv.tm ∨ X.Holds M ps.val) := fun M => by
+      simp only [hg2 X x16 M, ho' X x15 M, TmIn.lift_tm, TmIn.tm_mk]
+    refine ⟨fun M s x hx hrel h => ?_, fun M hca hcq hcd s x tv hR hx hrel hac' htv => ?_⟩
+    · have ha : X.Holds M acc.tm := by
         rcases h with h | h
-        · exact (((hg1 X x14).2 M).1 h).1
-        · exact (((hg2 X x16).2 M).1 h).1
-      exact accepted_of_holds hrel (((hacc X x2).2 M).1 ha) hx
+        · exact ((hg1' M).1 h).1
+        · exact ((hg2' M).1 h).1
+      exact accepted_of_holds hrel ((hacc' M).1 ha) hx
     obtain ⟨fo', hfo', hacm, hdat', hnow', -⟩ := accepted_end hx hrel hac'
     rw [hfo] at hfo'; cases hfo'
     have hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hac'] at h; cases h
-    have hnwX : X.den M nw.id = .int (x.nowAfter s.now) := (hnw X x1).2 M s.now x hR.now hx
-    have haccH : X.Holds M acc := ((hacc X x2).2 M).2 ⟨fo, hfo, hacm⟩
-    have hlift : ∀ {Y : TermTable} {c : Tm .bool}, X0.Le Y → c.Valid X0 → X0.Holds M c → Y.Holds M c :=
+    have hnwX : X.den M nw.val.id = .int (x.nowAfter s.now) := (hnw X x1).2 M s.now x hR.now hx
+    have haccH : X.Holds M acc.tm := (hacc' M).2 ⟨fo, hfo, hacm⟩
+    have hlift : ∀ {Y : TermTable} {c : Tm .bool}, t0.Le Y → c.Valid t0 → t0.Holds M c → Y.Holds M c :=
       fun hY hv h => (Holds.le hY hv.1).2 h
-    have EO := (hoc X x3).2.2 (s, x) M ⟨hlift l02 hfa.1.2.1 hca, hlift l02 hfq.1.2.1 hcq, hlift l02 hfd.1.2.1 hcd,
+    have EO := hoc X x3 (s, x) M ⟨hlift h1 hdc.1.1.2.1 hca, hlift h1 hdc.2.1.1.2.1 hcq, hlift h1 hdc.2.2.1.2.1 hcd,
       hx, hrel, hno, hdat', by rw [hnwX, hnow']⟩ s x hx hrel hno
-    have E1 := (hr1 X x4).2.2.2 M (hlift l03 hfd.1.2.1 hcd) s.data tv hR.data htv
-    have E2 := (hac X x5).2.2 tv M ⟨hlift l04 hfq.1.2.1 hcq, htv⟩ s x hx hrel hno
-    have E3 := (hr2 X x6).2.2.2 M (hlift l05 hfd.1.2.1 hcd) _ tv hdat' htv
-    have ehc : X.Holds M g3 ↔ X.Holds M co ∧ X.Holds M c1 ∧ X.Holds M can ∧ X.Holds M c2 := by
-      rw [(hg3 X hX).2 M, (ha4 X x18).2 M, (ha3 X x17).2 M]
+    have E1 := (hr1 X x4).2.2.2 M (hlift (h1.trans (h2.trans h3)) hdc.2.2.1.2.1 hcd) s.data tv hR.data htv
+    have E2 := hac X x5 tv M ⟨hcq, htv⟩ s x hx hrel hno
+    have E3 := (hr2 X x6).2.2.2 M (hlift (h1.trans (h2.trans (h3.trans (h4.trans h5)))) hdc.2.2.1.2.1 hcd) _ tv hdat' htv
+    have ehc : X.Holds M g3.tm ↔ X.Holds M oc.2.tm ∧ X.Holds M r1.val.2.2 ∧ X.Holds M ac.2.tm ∧
+        X.Holds M r2.val.2.2 := by
+      simp only [hg3 X hX M, ha4 X x18 M, ha3 X x17 M, TmIn.lift_tm, TmIn.tm_mk]
     rw [ehc, EO.1, E1.1, E2.1, E3.1]
     refine ⟨Iff.rfl, fun ⟨hco, hc1, hcan, hc2⟩ => ⟨?_, ?_⟩⟩
-    · rw [(hg1 X x14).2 M, EO.2 ((EO.1).2 hco)]
+    · rw [hg1' M, EO.2 ((EO.1).2 hco)]
       simp only [haccH, true_and, DeadlineV.broken, List.any_eq_true]
       refine exists_congr fun ev => and_congr_right fun _ => ?_
       cases deadline.dueTime (step v s x).state.data ev <;> simp [Int.not_le]
     · have E1' := E1.2 ((E1.1).2 hc1)
       have E3' := E3.2 ((E3.1).2 hc2)
-      have hmeets : X.Holds M an ↔ deadline.meets tv (step v s x).moment = true := by
+      have hmeets : X.Holds M ac.1.tm ↔ deadline.meets tv (step v s x).moment = true := by
         rw [(E2.2 ((E2.1).2 hcan))]
         simp [DeadlineV.meets, Stepped.moment, List.any_eq_true]
       have EP := (hps X x13).2 M s.now x hx hR.now hnwX
-      rw [(hg2 X x16).2 M, (ho' X x15).2 M, (hmv X x12).2 M, (ha2 X x11).2 M, (hn1 X x7).2 M, (hn2 X x10).2 M,
-        (ha1 X x9).2 M, hmeets]
+      have hmvH : X.Holds M mv.tm ↔ X.Holds M r1.val.1 ∧ ¬ X.Holds M ac.1.tm ∧
+          ¬ (X.Holds M r2.val.1 ∧ X.Holds M le.tm) := by
+        simp only [hmv X x12 M, ha2 X x11 M, hn1 X x7 M, hn2 X x10 M, ha1 X x9 M, TmIn.lift_tm, TmIn.tm_mk]
+      rw [hg2' M, hmvH, hmeets]
       simp only [haccH, true_and, DeadlineV.broken]
       cases hdue : deadline.dueTime s.data tv with
       | none =>
-        have hnh : ¬ X.Holds M has := fun h => by simpa [hdue] using E1'.1.1 h
+        have hnh : ¬ X.Holds M r1.val.1 := fun h => by simpa [hdue] using E1'.1.1 h
         simp only [hnh, false_and, false_or, Bool.false_eq_true, or_false]
         exact iff_false_intro fun h => hnh (EP.1 h)
       | some dv =>
-        have hh : X.Holds M has := E1'.1.2 (by simp [hdue])
+        have hh : X.Holds M r1.val.1 := E1'.1.2 (by simp [hdue])
         have hdD := E1'.2 dv hdue
         rw [EP.2 dv hdD hh, ← hnow']
         simp only [hh, true_and, Bool.not_eq_true', Step.Stays, decide_eq_false_iff_not]
         refine or_congr ?_ Iff.rfl
         cases hdue' : deadline.dueTime (step v s x).state.data tv with
         | none =>
-          have hnh' : ¬ X.Holds M has' := fun h => by simpa [hdue'] using E3'.1.1 h
+          have hnh' : ¬ X.Holds M r2.val.1 := fun h => by simpa [hdue'] using E3'.1.1 h
           simp [hnh']
         | some dv' =>
-          have hh' : X.Holds M has' := E3'.1.2 (by simp [hdue'])
-          have hle' : X.Holds M le ↔ dv' ≤ dv := by
-            simp [TermTable.Holds, (hle X x8).2 M, E3'.2 dv' hdue', hdD, Val.toInt, Val.toBool]
+          have hh' : X.Holds M r2.val.1 := E3'.1.2 (by simp [hdue'])
+          have hle' : X.Holds M le.tm ↔ dv' ≤ dv := by
+            simp [TermTable.Holds, TmIn.tm, hle X x8 M, E3'.2 dv' hdue', hdD, Val.toInt, Val.toBool]
           simp [hh', hle', Int.not_le]
 
 end
@@ -1007,9 +1078,8 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isSt
   (B.grown (kindTimelyT L senv.machines S inp) (kindTimelyT_made hc senv.ok.machines inp (h0.trans l2) (hS.le l2))).bind
     fun h3 tm =>
   have l3 := l2.trans h3
-  (B.grown (deadlineGoalT L dc.after dc.then_ dc.at_ (deadline.within : Int) senv.tys senv.optMs S inp out tr.tm)
-    (deadlineGoalT_made hc deadline senv.tys senv.optMs hdc.1 hdc.2.1 hdc.2.2 (h0.trans l3) (hS.le l3) (ho.le l3)
-      (tr.valid.le (h2.trans h3)))).bind fun h4 g =>
+  (deadlineGoalT senv.tys senv.optMs (hdc.le (h0.trans l3)) ⟨out, ho.le l3⟩ hc inp S (hS.le l3)
+    (tr.lift (h2.trans h3))).bind fun h4 g =>
   have l4 := l3.trans h4
   (B.grown (instFitsT L senv.tys.data v.machines senv.machines S.data)
     (instFitsT_made v.data_isStructureFree v.machines senv.machines senv.ok.machines (h0.trans l4) (hS.1.le l4))).bind
@@ -1019,16 +1089,16 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isSt
   (G.andT ⟨dc.after.fits.id, hdc.1.1.2.1.le (l5.trans h6)⟩ a0).bind fun h7 codes =>
   (G.not codes).bind fun h8 nc =>
   have l48 := h5.trans (h6.trans (h7.trans h8))
-  (B.grown (acceptedT out) (acceptedT_made (ho.le (l4.trans l48)))).bind fun h9 acc =>
-  (G.not ⟨g.val.2.2.id, (g.holds _ (l48.trans h9)).2.2.1⟩).bind fun h10 ncc =>
-  (G.andT ⟨acc.val.id, (acc.holds _ h10).1⟩ ncc).bind fun h11 a1 =>
+  (acceptedT ⟨out, ho.le (l4.trans l48)⟩).bind fun h9 acc =>
+  (G.not (g.2.2.lift (l48.trans h9))).bind fun h10 ncc =>
+  (G.andT (acc.lift h10) ncc).bind fun h11 a1 =>
   (G.or (nc.lift (h9.trans (h10.trans h11))) a1).bind fun h12 o =>
   have l3_12 := h4.trans (l48.trans (h9.trans (h10.trans (h11.trans h12))))
   (G.andT ⟨tm.val.id, (tm.holds _ l3_12).1⟩ o).bind fun h13 fails =>
   have l5_13 := h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13))))))
-  (G.andT ⟨fits.val.id, (fits.holds _ l5_13).1⟩ ⟨g.val.2.1.id, (g.holds _ (h5.trans l5_13)).2.1⟩).bind fun h14 a2 =>
-  (G.or ⟨g.val.1.id, (g.holds _ (h5.trans (l5_13.trans h14))).1⟩ a2).bind fun h15 o2 =>
-  (G.andT ⟨g.val.2.2.id, (g.holds _ (h5.trans (l5_13.trans (h14.trans h15)))).2.2.1⟩ o2).bind fun h16 a3 =>
+  (G.andT ⟨fits.val.id, (fits.holds _ l5_13).1⟩ (g.2.1.lift (h5.trans l5_13))).bind fun h14 a2 =>
+  (G.or (g.1.lift (h5.trans (l5_13.trans h14))) a2).bind fun h15 o2 =>
+  (G.andT (g.2.2.lift (h5.trans (l5_13.trans (h14.trans h15)))) o2).bind fun h16 a3 =>
   (G.andT (codes.lift (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans (h13.trans (h14.trans (h15.trans h16)))))))))
     a3).bind fun h17 a4 =>
   (G.andT ⟨tm.val.id, (tm.holds _ (l3_12.trans (h13.trans (h14.trans (h15.trans (h16.trans h17)))))).1⟩ a4).bind
@@ -1072,13 +1142,13 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
   unfold deadlineGoal
   refine Grown.Keeps.bindSat fun h1 tr htr => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 twf htwf => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 tm htm => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 g hg => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 tm htm => ?_
+  refine Grown.Keeps.bind (deadlineGoalT_keeps _ _ _ hc inp _ _ _) fun h4 g hg => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 fits hfits => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h6 a0 ha0 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 codes hcodes => ?_
   refine Grown.Keeps.bind (G.not_holds _) fun h8 nc hnc => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h9 acc hacc => ?_
+  refine Grown.Keeps.bind (acceptedT_keeps _) fun h9 acc hacc => ?_
   refine Grown.Keeps.bind (G.not_holds _) fun h10 ncc hncc => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a1 ha1 => ?_
   refine Grown.Keeps.bind (G.or_holds _ _) fun h12 o ho' => ?_
@@ -1118,24 +1188,24 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
   have hfitsH := (hfits X x5).2 M s.data hR.data
   have htvX : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id) := by
     rw [htr' M]; exact htv
-  have hlow : ∀ {c : Tm .bool}, c.Valid senv.tab → X.Holds M c → senv.tab.Holds M c :=
-    fun hv h => (Holds.le lX hv.1).1 h
-  have hacc' : X.Holds M acc.val ↔ (step v s x).outcome = .accepted := by
-    refine ⟨fun h => accepted_of_holds hrel (((hacc X x9).2 M).1 h) hx, fun h => ?_⟩
+  have hlow : ∀ {c : Tm .bool}, c.Valid senv.tab → X.Holds M c → t3.Holds M c :=
+    fun hv h => (Holds.le x3 (hv.le (h0.trans (h1.trans (h2.trans h3)))).1).1 h
+  have hacc' : X.Holds M acc.tm ↔ (step v s x).outcome = .accepted := by
+    refine ⟨fun h => accepted_of_holds hrel ((hacc X x9 M).1 h) hx, fun h => ?_⟩
     obtain ⟨fo, hfo, hacm, -⟩ := accepted_end hx hrel h
-    exact ((hacc X x9).2 M).2 ⟨fo, hfo, hacm⟩
-  have hgacc := hg4.2.2.2.1 M s x hx hrel
+    exact (hacc X x9 M).2 ⟨fo, hfo, hacm⟩
+  have hgacc := hg4.1 M s x hx hrel
   have hfailsH : X.Holds M fails.tm ↔ X.Holds M tm.val ∧
-      (¬ X.Holds M codes.tm ∨ (X.Holds M acc.val ∧ ¬ X.Holds M g.val.2.2)) := by
+      (¬ X.Holds M codes.tm ∨ (X.Holds M acc.tm ∧ ¬ X.Holds M g.2.2.tm)) := by
     simp only [hfails X x13 M, ho' X x12 M, TmIn.lift_tm, hnc X x8 M, ha1 X x11 M, hncc X x10 M, TmIn.tm_mk]
-  have hbreaksH : X.Holds M breaks.tm ↔ X.Holds M tm.val ∧ X.Holds M codes.tm ∧ X.Holds M g.val.2.2 ∧
-      (X.Holds M g.val.1 ∨ (X.Holds M fits.val ∧ X.Holds M g.val.2.1)) := by
+  have hbreaksH : X.Holds M breaks.tm ↔ X.Holds M tm.val ∧ X.Holds M codes.tm ∧ X.Holds M g.2.2.tm ∧
+      (X.Holds M g.1.tm ∨ (X.Holds M fits.val ∧ X.Holds M g.2.1.tm)) := by
     simp only [hbreaks X hX M, ha4 X x17 M, TmIn.lift_tm, ha3 X x16 M, ho2 X x15 M, ha2 X x14 M, TmIn.tm_mk]
   dsimp only [Grown.pure, TmIn.lift_tm]
   rw [hfailsH, hbreaksH, htmH, hcodesH, hacc', hfitsH]
   by_cases hA : (step v s x).outcome = .accepted
   · by_cases hF : (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1
-    · have E := hg4.2.2.2.2 M (hlow hdc.1.1.2.1 (((hdc.le lX).1.2 M).1.2 hF.1))
+    · have E := hg4.2 M (hlow hdc.1.1.2.1 (((hdc.le lX).1.2 M).1.2 hF.1))
         (hlow hdc.2.1.1.2.1 (((hdc.le lX).2.1.2 M).1.2 hF.2.1)) (hlow hdc.2.2.1.2.1 (((hdc.le lX).2.2.2 M).1.2 hF.2.2))
         s x tv hR hx hrel hA htvX
       rw [E.1]
