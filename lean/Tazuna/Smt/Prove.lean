@@ -1201,8 +1201,8 @@ def stepTargets {lf : LayoutFacts v} {n : Nat} {inp : SymInput L v lf n} (t : En
 
 /-- The step's questions' nodes: the step encoded at the state's variables, its context, side conditions, held
 invariants, condition, bound and each target's goal, built in `st`. -/
--- Irreducible, as is `goal`: a type that names a step's questions (`{p // questions .. = p}`) would otherwise make the
--- elaborator run the whole encoder while it unfolds the type.
+-- Irreducible: a type that names a step's questions (`{p // questions .. = p}`) would otherwise make the elaborator
+-- run the whole encoder while it unfolds the type.
 @[irreducible] def kindNodes (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     B (SymState L v × EncodedStep L v lf inp.stepKind × List (Tm .bool) × Tm .bool × Tm .bool × Tm .bool × Tm .bool ×
       List (Tm .bool)) := do
@@ -1459,18 +1459,13 @@ theorem kindNodes_made [Runnable v] (chk : Checked P v) (coded : StateCoded L lf
 /-- The step's questions, its nodes built in a fork of the service's table. -/
 def stepAsk [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     StepAsk L v lf inp.stepKind :=
-  match h : kindNodes L P v senv coded inp senv.tab.fork with
-  | ((S, t, context, side, held, cond, bound, goals), st) =>
-    ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs,
-      .of st ⟨context, side, held, cond, bound, goals, by
-        have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
-          (TermTable.le_fork _)).here
-        rw [h] at hm
-        exact hm.valid⟩, stepTargets L v t⟩, t, S, by
-      have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork)
-        (TermTable.le_fork _)).here
-      rw [h] at hm
-      exact hm.out.1⟩
+  have E := (B.grown (t := senv.tab.fork) (kindNodes L P v senv coded inp)
+    (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _))).weaken (TermTable.le_fork _)
+  let r := E.val.val
+  have K := E.val.holds E.tab (TermTable.Le.refl _)
+  ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs,
+    .of E.tab ⟨r.2.2.1, r.2.2.2.1, r.2.2.2.2.1, r.2.2.2.2.2.1, r.2.2.2.2.2.2.1, r.2.2.2.2.2.2.2, K.valid⟩,
+    stepTargets L v r.2.1⟩, r.2.1, r.1, K.out.1⟩
 
 end
 
@@ -1485,17 +1480,6 @@ def bound : TypedScript :=
       rcases hx with hx | rfl
       · exact q.kind.valid_context hx
       · exact q.kind.valid_bound⟩⟩
-
-/-- What `g` builds, in a fork of the step's table. -/
-@[irreducible] def goal {α : Type} (g : B α) : α × TermTable := g q.kind.tab.fork
-
-/-- What `g` builds from every table that keeps the step's holds of what `goal` gives. -/
-theorem goal_made {α : Type} {g : B α} {P : TermTable → α → Prop}
-    (h : ∀ st : TermTable, q.kind.tab.Le st → Made st (g st) P) :
-    q.kind.tab.Le (q.goal g).2 ∧ P (q.goal g).2 (q.goal g).1 := by
-  have hm := h q.kind.tab.fork (TermTable.le_fork q.kind.tab)
-  unfold goal
-  exact ⟨(TermTable.le_fork q.kind.tab).trans hm.le, hm.here⟩
 
 /-- The question of the goal `r`, built from the step's table, after the step's targets' prefix and `ctx`, built with
 it. -/
@@ -1626,15 +1610,11 @@ def questions [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : 
 theorem stepAsk_fields [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     (stepAsk L P v senv chk coded inp).datatypes = senv.datatypes ∧
       (stepAsk L P v senv chk coded inp).tys = stateTys v ++ inp.tys ∧
-      (stepAsk L P v senv chk coded inp).vars = stateSorts lf coded ++ inp.sorts senv.inputs := by
-  unfold stepAsk
-  split
-  exact ⟨rfl, rfl, rfl⟩
+      (stepAsk L P v senv chk coded inp).vars = stateSorts lf coded ++ inp.sorts senv.inputs :=
+  ⟨rfl, rfl, rfl⟩
 
 theorem stepAsk_targets [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
-    (stepAsk L P v senv chk coded inp).targets = stepTargets L v (stepAsk L P v senv chk coded inp).t := by
-  unfold stepAsk
-  split
+    (stepAsk L P v senv chk coded inp).targets = stepTargets L v (stepAsk L P v senv chk coded inp).t :=
   rfl
 
 /-- What the step's questions' nodes mean, in the table they are built in (`KindMeans`). -/
@@ -1644,24 +1624,15 @@ theorem stepAsk_means [Runnable v] (chk : Checked P v) (coded : StateCoded L lf)
       (stepAsk L P v senv chk coded inp).t
       (stepAsk L P v senv chk coded inp).kind.val.context (stepAsk L P v senv chk coded inp).kind.val.side
       (stepAsk L P v senv chk coded inp).kind.val.held (stepAsk L P v senv chk coded inp).kind.val.cond
-      (stepAsk L P v senv chk coded inp).kind.val.bound (stepAsk L P v senv chk coded inp).kind.val.goals := by
-  revert hX
-  unfold stepAsk
-  split
-  rename_i h
-  have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _)).2
-  rw [h] at hm
-  exact hm X
+      (stepAsk L P v senv chk coded inp).kind.val.bound (stepAsk L P v senv chk coded inp).kind.val.goals :=
+  (B.grown (t := senv.tab.fork) (kindNodes L P v senv coded inp)
+    (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _))).val.holds X hX
 
 /-- The step's questions' nodes are built in a fork of the service's table. -/
 theorem stepAsk_le [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
-    senv.tab.Le (stepAsk L P v senv chk coded inp).kind.tab := by
-  unfold stepAsk
-  split
-  rename_i h
-  have hm := (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _)).le
-  rw [h] at hm
-  exact (TermTable.le_fork _).trans hm
+    senv.tab.Le (stepAsk L P v senv chk coded inp).kind.tab :=
+  (TermTable.le_fork _).trans (B.grown (t := senv.tab.fork) (kindNodes L P v senv coded inp)
+    (kindNodes_made L P v senv chk coded inp (st := senv.tab.fork) (TermTable.le_fork _))).le
 
 variable {L P v senv} in
 theorem mem_questions [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}

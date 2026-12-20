@@ -58,7 +58,7 @@ open TermTable
 
 /-- The hits of the targets `gs` at one step, built in a fork of the step's table: each the kind test where the step
 may show the target, and false elsewhere; the step's events are read once. -/
--- Irreducible, as is `QuestionEnv.goal`: types name it.
+-- Irreducible: types name it, and `simp` would otherwise evaluate it.
 @[irreducible] def showsHits {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Grown a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)

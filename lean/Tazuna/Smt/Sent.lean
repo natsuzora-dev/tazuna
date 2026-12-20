@@ -14,26 +14,19 @@ structure Keyed where
 def ScriptPrefix.keyed {t : TermTable} (p : ScriptPrefix t) : Keyed :=
   ⟨p.digest, fun _ => p.parts.text, p.names, p.script.shows, p.parts.head.utf8ByteSize + p.parts.body.utf8ByteSize + p.parts.tail.utf8ByteSize⟩
 
-/-- Goals asked after a prefix whose table is `t`: nodes of a table that keeps `t`'s. -/
-structure Goals (t : TermTable) where
-  tab : TermTable
-  le : t.Le tab
-  ids : List (Tm .bool)
-  valid : ∀ x ∈ ids, x.Valid tab
+/-- Goals asked after a prefix whose table is `t`: boolean handles grown from `t`. -/
+abbrev Goals (t : TermTable) := Grown t GoalsIn
 
-/-- Goals to ask after a question, each valid in every table it is built from. -/
+/-- Goals to ask after a question, built from any table. -/
 structure Fixing where
-  build : B (List (Tm .bool))
-  made : ∀ st, Made st (build st) fun T r => ∀ x ∈ r, x.Valid T
+  build : (t : TermTable) → Goals t
 
 /-- The fixing's goals, built in a fork of `t`. -/
-def Fixing.goals (f : Fixing) (t : TermTable) : Goals t :=
-  ⟨(f.build t.fork).2, (TermTable.le_fork t).trans (f.made t.fork).le, (f.build t.fork).1,
-    fun x hx => (f.made t.fork).here x hx⟩
+def Fixing.goals (f : Fixing) (t : TermTable) : Goals t := (f.build t.fork).weaken (TermTable.le_fork t)
 
 /-- `p` with the goals `g` added. -/
 def ScriptPrefix.ask {t : TermTable} (p : ScriptPrefix t) (g : Goals t) : ScriptPrefix g.tab :=
-  (p.rebase g.le).extend g.ids g.valid
+  (p.rebase g.le).extend g.val.ids g.val.valid
 
 /-- The abstract variant of the exact prefix `q`, with the literals `lits`: the variant's table and prefix, the memo
 of the variants of `q`'s nodes in that table, and the literals' order, which is asserted after a question's goals. -/
@@ -85,12 +78,12 @@ variant's memo. -/
 def AbstractPrefix.ask {t : TermTable} {q : ScriptPrefix t} (a : AbstractPrefix q) (g : Goals t) : Option Keyed :=
   match (⟨a.tab.fork, a.memo.grow g.le (TermTable.le_fork _)⟩ :
       SCoding q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) g.tab).codeRoots _ _ _
-      (g.ids.map (·.id)) (Tm.ids_lt g.valid) with
+      (g.val.ids.map (·.id)) (Tm.ids_lt g.val.valid) with
   | ⟨(_, none), _⟩ => none
   | ⟨(c, some cs), hc⟩ =>
     have hle : a.tab.Le c.tab := (TermTable.le_fork _).trans hc.1
     some ((a.pre.rebase hle).extend (cs.map (⟨·⟩) ++ a.order) fun x hx =>
-      (List.mem_append.1 hx).elim (SCoding.coded_valid g.valid hc rfl x) fun hx => (a.order_valid x hx).le hle).keyed
+      (List.mem_append.1 hx).elim (SCoding.coded_valid g.val.valid hc rfl x) fun hx => (a.order_valid x hx).le hle).keyed
 
 /-- A prefix over the table `t`, kept to send questions after it: its exact text and its abstract variant, each built
 where first read. -/
@@ -151,13 +144,13 @@ def Script.sharedPrefix {t : TermTable} (S : Script t) (header : List String) : 
 
 /-- The question of the goals `g` after the prefix, with its whole script's literals. -/
 def SharedPrefix.ask {t : TermTable} (p : SharedPrefix t) (g : Goals t) : Prefixed :=
-  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd (p.walk.grow g.le) g.ids g.valid).sorted, g⟩
+  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd (p.walk.grow g.le) g.val.ids g.val.valid).sorted, g⟩
 
 /-- Asking goals after a shared prefix sends what the script's own prefix would, with the literals of its assertions
 and the goals. -/
 theorem Script.sharedPrefix_ask {t : TermTable} (S : Script t) (header : List String) (g : Goals t) :
     (S.sharedPrefix header).ask g =
-      ⟨S.sentPrefix header (g.tab.litsAdd ((t.litsAdd .empty S.asserts S.valid).grow g.le) g.ids g.valid).sorted, g⟩ :=
+      ⟨S.sentPrefix header (g.tab.litsAdd ((t.litsAdd .empty S.asserts S.valid).grow g.le) g.val.ids g.val.valid).sorted, g⟩ :=
   congrArg (fun p => (⟨p, g⟩ : Prefixed)) (SentPrefix.relit_of _ _ _ _)
 
 /-- A written script, moved to a table that keeps its own and extended by `gs`, prints the text of the script it
@@ -177,14 +170,14 @@ theorem Script.rebase_text {t t' : TermTable} (S : Script t) (header : List Stri
   exact h3.text
 
 theorem Script.exact_text {t : TermTable} (S : Script t) (header lits : List String) (g : Goals t) :
-    ((S.sentPrefix header lits).exactAsk g).text () = ((S.rebase g.le).append g.ids g.valid).text header :=
-  Script.rebase_text S header g.le g.ids g.valid
+    ((S.sentPrefix header lits).exactAsk g).text () = ((S.rebase g.le).append g.val.ids g.val.valid).text header :=
+  Script.rebase_text S header g.le g.val.ids g.val.valid
 
 /-- An abstract question's text is the text of a script that means the abstract variant of the prefix's script with
 the trees of the question's goals added. -/
 theorem AbstractPrefix.ask_text {t : TermTable} {q : ScriptPrefix t} {header lits : List String}
     {a : AbstractPrefix q} (ha : q.absPrefix header lits = some a) {g : Goals t} {k : Keyed} (hp : a.ask g = some k) :
-    ∃ u, ∃ V : Script u, ({ q.script.tree with asserts := q.script.tree.asserts ++ g.ids.map g.tab.tree } :
+    ∃ u, ∃ V : Script u, ({ q.script.tree with asserts := q.script.tree.asserts ++ g.val.ids.map g.tab.tree } :
       TreeScript).absWith lits = some V.tree ∧ k.text () = V.text header := by
   dsimp only [ScriptPrefix.absPrefix] at ha
   split at ha
@@ -204,7 +197,7 @@ theorem AbstractPrefix.ask_text {t : TermTable} {q : ScriptPrefix t} {header lit
   rename_i c2 cs hc2 _
   cases hp
   obtain ⟨P1, hP1, hu1⟩ := Term.scodeRoots_trees _ _ _ (Tm.unfold_ids q.script.valid) hc.2.2
-  obtain ⟨P2, hP2, hu2⟩ := Term.scodeRoots_trees _ _ _ (Tm.unfold_ids g.valid) hc2.2.2
+  obtain ⟨P2, hP2, hu2⟩ := Term.scodeRoots_trees _ _ _ (Tm.unfold_ids g.val.valid) hc2.2.2
   let abs : Script A1 :=
     { datatypes := q.script.datatypes.map Datatype.code,
       vars := q.script.vars.map SmtSort.code ++ lits.map fun _ => .int, abstract := true,
@@ -212,7 +205,7 @@ theorem AbstractPrefix.ask_text {t : TermTable} {q : ScriptPrefix t} {header lit
       valid := fun x hx => (SCoding.coded_valid q.script.valid hc rfl x hx).le ho.1 }
   have hle : A1.Le c2.tab := (TermTable.le_fork _).trans hc2.1
   have hb2 : ∀ x ∈ cs.map (⟨·⟩ : Nat → Tm .bool) ++ os.map (⟨·⟩ : Nat → Tm .bool), x.Valid c2.tab := fun x hx =>
-    (List.mem_append.1 hx).elim (SCoding.coded_valid g.valid hc2 rfl x)
+    (List.mem_append.1 hx).elim (SCoding.coded_valid g.val.valid hc2 rfl x)
       fun hx => (Tm.valid_of_unfold ho.2.1 ho.2.2 x hx).le hle
   refine ⟨c2.tab, (abs.rebase hle).append _ hb2, ?_, Script.rebase_text abs header hle _ hb2⟩
   have hts : ∀ {t : TermTable} {js : List Nat} {ts : List (Term .bool)} (hlt : ∀ j ∈ js, j < t.size)
@@ -236,7 +229,7 @@ theorem AbstractPrefix.ask_text {t : TermTable} {q : ScriptPrefix t} {header lit
 theorem Script.abs_text {t : TermTable} {S : Script t} {header lits : List String} {g : Goals t}
     {a : AbstractPrefix (S.sentPrefix header lits).exact.get} {k : Keyed}
     (h : (S.sentPrefix header lits).absAsk g = some (a, k)) :
-    ∃ u, ∃ V : Script u, ({ S.tree with asserts := S.tree.asserts ++ g.ids.map g.tab.tree } : TreeScript).absWith
+    ∃ u, ∃ V : Script u, ({ S.tree with asserts := S.tree.asserts ++ g.val.ids.map g.tab.tree } : TreeScript).absWith
       lits = some V.tree ∧ k.text () = V.text header := by
   unfold SentPrefix.absAsk at h
   rcases ha : (S.sentPrefix header lits).abs.get with _ | a'

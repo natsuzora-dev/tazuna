@@ -577,6 +577,12 @@ structure GoalsIn (t : TermTable) where
   ids : List (Tm .bool)
   valid : ∀ x ∈ ids, x.Valid t
 
+@[inline] def GoalsIn.lift {t t' : TermTable} (g : GoalsIn t) (h : t.Le t') : GoalsIn t' :=
+  ⟨g.ids, fun x hx => (g.valid x hx).le h⟩
+
+instance {t : TermTable} : Append (GoalsIn t) where
+  append a b := ⟨a.ids ++ b.ids, fun x hx => (List.mem_append.1 hx).elim (a.valid x) (b.valid x)⟩
+
 namespace G
 
 variable {t : TermTable} {s : SmtSort}
@@ -624,6 +630,13 @@ def eq (a b : TmIn t s) : Grown t (TmIn · .bool) :=
 
 def param (s : SmtSort) (i : Nat) : Grown t (TmIn · s) :=
   node (.param s i) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+
+def var (s : SmtSort) (n : Nat) : Grown t (TmIn · s) :=
+  node (.var s n) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+
+def int (n : Int) : Grown t (TmIn · .int) := node (.lit (.int n)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+
+def str (x : Str) : Grown t (TmIn · .str) := node (.lit (.str x)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
 def ctor (d k : Nat) (as : ArgsIn t) : Grown t (TmIn · (.dt d)) :=
   node (.ctor d k (as.args.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by

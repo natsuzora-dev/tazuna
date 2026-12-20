@@ -49,8 +49,8 @@ def strictStrings (litCodes : List (Int × String)) (codes : List Int) : List (I
   out := out ++ left.zipIdx.map fun (n, j) => (n, top ++ List.replicate (j + 1) 'z')
   return out.map fun (n, s) => (n, String.ofList s)
 
-/-- A builder of one term, valid in each table it is built from. -/
-abbrev ValidB (s : SmtSort) := {b : B (Tm s) // ∀ st, Made st (b st) fun T r => r.Valid T}
+/-- A builder of one constant, from any table. -/
+abbrev ConstB (s : SmtSort) := (t : TermTable) → Grown t (TmIn · s)
 
 section
 variable (dts : List Datatype)
@@ -58,93 +58,55 @@ variable (dts : List Datatype)
 mutual
 /-- The constant at sort `s` whose value is `w`, the string of code `n` being `str n`; none where `w` is not of
 sort `s`. -/
-def fixTerm (str : Int → Option Str) : (s : SmtSort) → Val → Option (ValidB s)
-  | .str, .int n => (str n).map fun x => ⟨B.str x, fun _ => (B.str_made x).mono fun _ _ _ h => h.1⟩
-  | .int, .int n => some ⟨B.int n, fun _ => (B.int_made n).mono fun _ _ _ h => h.1⟩
-  | .bool, .bool b => some ⟨B.lit b, fun _ => (B.lit_made b).mono fun _ _ _ h => h.1⟩
+def fixTerm (str : Int → Option Str) : (s : SmtSort) → Val → Option (ConstB s)
+  | .str, .int n => (str n).map fun x _ => G.str x
+  | .int, .int n => some fun _ => G.int n
+  | .bool, .bool b => some fun _ => G.lit b
   | .dt d, .ctor e k ws => do
     let fs ← fieldsOf dts e k
     guard (fs.length = ws.length)
-    if h : e = d then
+    if e = d then
       let args ← fixTerms str fs ws
-      pure ⟨(args.1 >>= B.ctor e k) >>= fun x => pure (x.cast (by rw [h])), fun st =>
-        Made.bind' (Made.bind' (args.2 st) fun as st1 _ has => (B.ctor_made (has st1 (.refl _))).mono
-          fun _ _ _ h => h.1) fun x _ _ hx => Made.pure' fun T hT => Tm.Valid.cast _ (hx T hT)⟩
+      pure fun t => (args t).bind fun _ as => G.ctor d k as
     else none
   | _, _ => none
 /-- The constants at sorts `fs` whose values are `ws`, as `fixTerm` gives each. -/
-def fixTerms (str : Int → Option Str) : List SmtSort → List Val →
-    Option {b : B (List (Σ s, Tm s)) // ∀ st, Made st (b st) fun T r => T.AllValid r}
+def fixTerms (str : Int → Option Str) : List SmtSort → List Val → Option ((t : TermTable) → Grown t ArgsIn)
   | f :: fs, w :: ws => do
     let a ← fixTerm str f w
     let as ← fixTerms str fs ws
-    pure ⟨do pure (⟨f, ← a.1⟩ :: (← as.1)), fun st =>
-      Made.bind' (a.2 st) fun x st1 _ hx => Made.bind' (as.2 st1) fun xs st2 h2 hxs =>
-        Made.pure' fun T hT y hy => by
-          rcases List.mem_cons.1 hy with rfl | hy
-          · exact hx T (h2.trans hT)
-          · exact hxs T hT y hy⟩
-  | _, _ => some ⟨pure [], fun _ => Made.pure' fun _ _ _ h => by cases h⟩
+    pure fun t => (a t).bind fun _ x => (as _).bind fun hl xs =>
+      .pure ⟨⟨f, (x.lift hl).tm⟩ :: xs.args, fun y hy => by
+        rcases List.mem_cons.1 hy with rfl | hy
+        · exact (x.lift hl).valid
+        · exact xs.valid y hy⟩
+  | _, _ => some fun _ => .pure ⟨[], fun _ h => nomatch h⟩
 end
 
 mutual
-/-- Assertions that fix `t`, of sort `s`, to the value `w` where it is not a string, field by field. -/
-def looseFix : (s : SmtSort) → Tm s → Val → B (List (Tm .bool))
-  | .int, t, .int n => do pure [← B.eq t (← B.int n)]
-  | .bool, t, .bool b => do pure [← B.eq t (← B.lit b)]
-  | .dt d, t, .ctor e k ws => if e = d then match fieldsOf dts d k with
-      | some fs => do pure ((← B.is d k t) :: (← looseFixes d k t 0 fs ws))
-      | none => pure []
-    else pure []
-  | _, _, _ => pure []
-def looseFixes (d k : Nat) (t : Tm (.dt d)) : Nat → List SmtSort → List Val → B (List (Tm .bool))
-  | j, f :: fs, w :: ws => do pure ((← looseFix f (← B.sel d k j t) w) ++ (← looseFixes d k t (j + 1) fs ws))
-  | _, _, _ => pure []
+/-- Assertions that fix `x`, of sort `s`, to the value `w` where it is not a string, field by field. -/
+def looseFix {t : TermTable} : (s : SmtSort) → TmIn t s → Val → Grown t GoalsIn
+  | .int, x, .int n => (G.int n).bind fun hl i => (G.eq (x.lift hl) i).bind fun _ e => .pure ⟨[e.tm], fun _ h =>
+      List.mem_singleton.1 h ▸ e.valid⟩
+  | .bool, x, .bool b => (G.lit b).bind fun hl i => (G.eq (x.lift hl) i).bind fun _ e => .pure ⟨[e.tm], fun _ h =>
+      List.mem_singleton.1 h ▸ e.valid⟩
+  | .dt d, x, .ctor e k ws => if e = d then match fieldsOf dts d k with
+      | some fs => (G.is d k x).bind fun hl i => (looseFixes d k (x.lift hl) 0 fs ws).bind fun hl' xs =>
+        .pure (⟨[(i.lift hl').tm], fun _ h => List.mem_singleton.1 h ▸ (i.lift hl').valid⟩ ++ xs)
+      | none => .pure ⟨[], fun _ h => nomatch h⟩
+    else .pure ⟨[], fun _ h => nomatch h⟩
+  | _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
+def looseFixes {t : TermTable} (d k : Nat) (x : TmIn t (.dt d)) : Nat → List SmtSort → List Val → Grown t GoalsIn
+  | j, f :: fs, w :: ws => (G.sel (s := f) d k j x).bind fun hl y => (looseFix f y w).bind fun hl' as =>
+    (looseFixes d k (x.lift (hl.trans hl')) (j + 1) fs ws).bind fun hl'' bs => .pure (as.lift hl'' ++ bs)
+  | _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
 end
 
-mutual
-theorem looseFix_made : (s : SmtSort) → (t : Tm s) → (w : Val) → ∀ {st : TermTable}, t.Valid st →
-    Made st (looseFix dts s t w st) fun T r => ∀ x ∈ r, x.Valid T
-  | .int, t, .int n, st, ht => by
-    simp only [looseFix]
-    exact Made.bind' (B.int_made n) fun i st1 h1 hi => Made.bind' (B.eq_made (ht.le h1) (hi st1 (.refl _)).1)
-      fun e st2 h2 he => Made.pure' fun T hT x hx => by
-        rw [List.mem_singleton.1 hx]; exact (he T hT).1
-  | .bool, t, .bool b, st, ht => by
-    simp only [looseFix]
-    exact Made.bind' (B.lit_made b) fun i st1 h1 hi => Made.bind' (B.eq_made (ht.le h1) (hi st1 (.refl _)).1)
-      fun e st2 h2 he => Made.pure' fun T hT x hx => by
-        rw [List.mem_singleton.1 hx]; exact (he T hT).1
-  | .dt d, t, .ctor e k ws, st, ht => by
-    simp only [looseFix]
-    split
-    · cases fieldsOf dts d k with
-      | some fs =>
-        exact Made.bind' (B.is_made ht) fun i st1 h1 hi =>
-          Made.bind' (looseFixes_made d k t 0 fs ws (ht.le h1)) fun xs st2 h2 hxs => Made.pure' fun T hT x hx => by
-            rcases List.mem_cons.1 hx with rfl | hx
-            · exact (hi T (h2.trans hT)).1
-            · exact hxs T hT x hx
-      | none => exact Made.pure' fun _ _ _ h => by cases h
-    · exact Made.pure' fun _ _ _ h => by cases h
-  | .int, _, .bool _, _, _ | .int, _, .str _, _, _ | .int, _, .ctor .., _, _
-  | .bool, _, .int _, _, _ | .bool, _, .str _, _, _ | .bool, _, .ctor .., _, _
-  | .str, _, _, _, _ | .dt _, _, .int _, _, _ | .dt _, _, .bool _, _, _ | .dt _, _, .str _, _, _ => by
-    simp only [looseFix]; exact Made.pure' fun _ _ _ h => by cases h
-theorem looseFixes_made (d k : Nat) (t : Tm (.dt d)) : (j : Nat) → (fs : List SmtSort) → (ws : List Val) →
-    ∀ {st : TermTable}, t.Valid st → Made st (looseFixes dts d k t j fs ws st) fun T r => ∀ x ∈ r, x.Valid T
-  | j, f :: fs, w :: ws, st, ht => by
-    simp only [looseFixes]
-    exact Made.bind' (B.sel_made (s := f) (j := j) ht) fun x st1 h1 hx =>
-      Made.bind' (looseFix_made f x w (hx st1 (.refl _)).1) fun as st2 h2 has =>
-        Made.bind' (looseFixes_made d k t (j + 1) fs ws (ht.le (h1.trans h2))) fun bs st3 h3 hbs =>
-          Made.pure' fun T hT y hy => by
-            rcases List.mem_append.1 hy with hy | hy
-            · exact has T (h3.trans hT) y hy
-            · exact hbs T hT y hy
-  | _, [], _, _, _ | _, _ :: _, [], _, _ => by
-    simp only [looseFixes]; exact Made.pure' fun _ _ _ h => by cases h
-end
+/-- The loose fixings of the inputs `ins`, each read as its variable, in order. -/
+def looseAll {t : TermTable} : List (Nat × SmtSort × Val) → Grown t GoalsIn
+  | [] => .pure ⟨[], fun _ h => nomatch h⟩
+  | (n, s, w) :: ins => (G.var s n).bind fun _ x => (looseFix dts s x w).bind fun _ as =>
+    (looseAll ins).bind fun hl bs => .pure (as.lift hl ++ bs)
 
 def strCodes : SmtSort → Val → List Int
   | .str, .int n => [n]
@@ -169,20 +131,10 @@ def confirmations (vars : List SmtSort) (lits : List String) (vs : List (Nat × 
   let codes := inputs.flatMap fun (_, s, w) => strCodes dts s w
   let named := strictStrings litCodes codes
   let strict := inputs.mapM fun (n, s, w) =>
-    (fixTerm dts (fun c => (named.lookup c).bind Str.of?) s w).map fun b => (⟨s, n, b⟩ : Σ s, Nat × ValidB s)
-  let loose : Fixing := ⟨do pure (← B.mapL (fun (n, s, w) => do looseFix dts s (← B.var s n) w) inputs).flatten,
-    fun st => Made.bind' (B.mapL_made (P := fun _ T r => ∀ x ∈ r, x.Valid T) (.refl st) inputs
-      fun (n, s, w) _ st' _ => Made.bind' (B.var_made s n) fun x st1 _ hx => looseFix_made dts s x w (hx st1 (.refl _)).1)
-      fun ls _ _ hls => Made.pure' fun T hT x hx => by
-        obtain ⟨l, hl, hx⟩ := List.mem_flatten.1 hx
-        obtain ⟨p, -, hp⟩ := Ir.Forall2.mem_right (hls T hT) hl
-        exact hp x hx⟩
-  let strictFix (xs : List (Σ s, Nat × ValidB s)) : Fixing :=
-    ⟨B.mapL (fun ⟨s, n, b⟩ => do B.eq (← B.var s n) (← b.1)) xs,
-      fun st => (B.mapL_made (P := fun _ T r => r.Valid T) (.refl st) xs fun ⟨s, n, b⟩ _ st' _ =>
-        Made.bind' (B.var_made s n) fun x st1 h1 hx => Made.bind' (b.2 st1) fun y st2 h2 hy =>
-          (B.eq_made ((hx st1 (.refl _)).1.le h2) (hy st2 (.refl _))).mono fun _ _ _ h => h.1).mono
-        fun T r _ h x hx => by obtain ⟨_, _, hp⟩ := Ir.Forall2.mem_right h hx; exact hp⟩
+    (fixTerm dts (fun c => (named.lookup c).bind Str.of?) s w).map fun b => (⟨s, n, b⟩ : Σ s, Nat × ConstB s)
+  let loose : Fixing := ⟨fun _ => looseAll dts inputs⟩
+  let strictFix (xs : List (Σ s, Nat × ConstB s)) : Fixing :=
+    ⟨fun _ => G.mapT xs fun _ p _ => (G.var p.1 p.2.1).bind fun _ x => (p.2.2 _).bind fun hl y => G.eq (x.lift hl) y⟩
   (if inputs.length = vars.length && litCodes.length = lits.length then (strict.map strictFix).toList else []) ++ [loose]
 
 end

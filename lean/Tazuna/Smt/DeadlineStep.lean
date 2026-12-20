@@ -1146,41 +1146,32 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
 /-- A step's deadline goals, built in a fork of the step's table. -/
-def deadlineGoals [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (deadline : DeadlineV T Nat v.data v.event) (dc : DeadlineCode L senv.tys.data senv.tys.event deadline)
-    (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) : (Tm .bool × Tm .bool × Tm .bool) × TermTable :=
-  a.goal (deadlineGoal L senv deadline dc inp a.S a.t.out)
-
-theorem deadlineGoals_made [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
+-- Irreducible, as is `Dead.showsHits`: types name it.
+@[irreducible] def deadlineGoals [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
+    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
-    a.kind.tab.Le (deadlineGoals L senv deadline dc inp a).2 ∧
-      DeadlineGoalMeans chk.callerStructureFree deadline inp a.S a.t.out (deadlineGoals L senv deadline dc inp a).2
-        (deadlineGoals L senv deadline dc inp a).1 := by
-  subst ha
-  exact (stepAsk L P v senv chk coded inp).goal_made fun _ h => deadlineGoal_made chk.callerStructureFree senv
-    deadline hdc inp ((stepAsk_le L P v senv chk coded inp).trans h)
-    ((stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1.le h)
-    ((stepAsk L P v senv chk coded inp).valid.le h)
+    Grown a.kind.tab (Claimed (DeadlineGoalMeans chk.callerStructureFree deadline inp a.S a.t.out)) :=
+  (B.grown (t := a.kind.tab.fork) (deadlineGoal L senv deadline dc inp a.S a.t.out) (by
+    subst ha
+    exact deadlineGoal_made chk.callerStructureFree senv deadline hdc inp
+      ((stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _))
+      ((stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1.le (TermTable.le_fork _))
+      ((stepAsk L P v senv chk coded inp).valid.le (TermTable.le_fork _)))).weaken (TermTable.le_fork _)
 
-/-- The two deadline questions of a step's goals `r` (the trigger's well-formedness, the failing goal, the breaking
-goal) built in a fork of the step's table, each after the step's targets' prefix and the well-formedness and with the
-trigger's variable, of sort `srt`, added. -/
-def StepAsk.deadlineAsks {lf : LayoutFacts v} {k : StepKind} (a : StepAsk L v lf k)
-    (r : (Tm .bool × Tm .bool × Tm .bool) × TermTable) (hle : a.kind.tab.Le r.2) (h1 : r.1.1.Valid r.2)
-    (h2 : r.1.2.1.Valid r.2) (h3 : r.1.2.2.Valid r.2) (srt : SmtSort) : TypedScript × TypedScript :=
-  ((a.askWith [r.1.1] ⟨r.2, hle, ⟨r.1.2.1.id, h2⟩⟩ fun _ hx => List.mem_singleton.1 hx ▸ h1).addVar v.event srt,
-    (a.askWith [r.1.1] ⟨r.2, hle, ⟨r.1.2.2.id, h3⟩⟩ fun _ hx => List.mem_singleton.1 hx ▸ h1).addVar v.event srt)
-
-/-- A step's deadline questions (`StepAsk.deadlineAsks`) about its goals (`deadlineGoals`): whether the deadline's
-functions fail to fit, and whether the step breaks the deadline. -/
+/-- A step's two deadline questions about its goals (`deadlineGoals`): whether the deadline's functions fail to fit,
+and whether the step breaks the deadline; each after the step's targets' prefix and the trigger's well-formedness,
+with the trigger's variable added. -/
 def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) : TypedScript × TypedScript :=
-  have h := deadlineGoals_made L chk coded senv deadline hdc inp a ha
-  a.deadlineAsks L (deadlineGoals L senv deadline dc inp a) h.1 h.2.1 h.2.2.1 h.2.2.2.1 senv.inputs.trigger.sort
+  have E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
+  have h := E.val.holds E.tab (TermTable.Le.refl _)
+  ((a.askWith [E.val.val.1] ⟨E.tab, E.le, ⟨E.val.val.2.1.id, h.2.1⟩⟩ fun _ hx =>
+      List.mem_singleton.1 hx ▸ h.1).addVar v.event senv.inputs.trigger.sort,
+    (a.askWith [E.val.val.1] ⟨E.tab, E.le, ⟨E.val.val.2.2.id, h.2.2.1⟩⟩ fun _ hx =>
+      List.mem_singleton.1 hx ▸ h.1).addVar v.event senv.inputs.trigger.sort)
 
 /-- The questions built after any copy of the step's ask are those built after the ask itself. -/
 theorem deadlineQuestions_ask [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)

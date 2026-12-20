@@ -17,17 +17,6 @@ theorem forall2_length {R : α → β → Prop} : {as : List α} → {bs : List 
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨_, h⟩ => congrArg (· + 1) (forall2_length h)
 
-theorem Forall2.mem_right {R : α → β → Prop} : {as : List α} → {bs : List β} → Forall2 R as bs → ∀ {b}, b ∈ bs →
-    ∃ a ∈ as, R a b
-  | [], [], _, _, hb => by cases hb
-  | [], _ :: _, h, _, _ => h.elim
-  | _ :: _, [], h, _, _ => h.elim
-  | _ :: _, _ :: _, ⟨h, hs⟩, _, hb => by
-    rcases List.mem_cons.1 hb with rfl | hb
-    · exact ⟨_, List.mem_cons_self, h⟩
-    · obtain ⟨a, ha, h'⟩ := Forall2.mem_right hs hb
-      exact ⟨a, List.mem_cons_of_mem _ ha, h'⟩
-
 theorem forall2_drop {R : α → β → Prop} : (n : Nat) → {as : List α} → {bs : List β} → Forall2 R as bs →
     Forall2 R (as.drop n) (bs.drop n)
   | 0, _, _, h => h
