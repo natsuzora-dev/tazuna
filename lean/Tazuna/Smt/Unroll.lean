@@ -233,14 +233,6 @@ def SymInput.knownT {lf : LayoutFacts v} (shown : List (Tm .bool × Tm (L.sort .
 
 end
 
-/-- Each condition and-ed with none of the ones before it holding: the first that holds is the only one whose result
-holds. -/
-def firstPicks : List (Tm .bool) → Tm .bool → B (List (Tm .bool))
-  | [], _ => pure []
-  | p :: ps, before => do
-    let here ← B.andT before p
-    pure (here :: (← firstPicks ps (← B.andT before (← B.not p))))
-
 /-- A kind a step of an unrolled run may take: its input, its step's terms, and whether the step takes it
 (`selectsT`). -/
 structure KindStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
@@ -257,72 +249,88 @@ structure UnrollStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
   kinds : List (KindStep L v lf n)
   shows : List (Tm .bool × Tm (L.sort .id))
 
-/-- Whether the selector `sel` takes the kind: it names the kind's input kind and the model is in the case the kind's
-terms ask about (for a response, that its slot holds the request). -/
-def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (sel : Tm .int) (inp : SymInput L v lf n)
-    (t : EncodedStep L v lf inp.stepKind) : B (Tm .bool) := do
-  B.andT (← B.eq sel (← B.int inp.kind.pick)) (← t.out.case)
+/-- Whether the selector `sel` takes the kind of `inp`, whose step has the terms `o`: it names the kind and the model
+is in the case the terms ask about (for a response, that its slot holds the request). -/
+def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
+    (inp : SymInput L v lf n) (o : StepOut L v lf inp.stepKind) (ho : o.Valid t) : Grown t (TmIn · .bool) :=
+  (G.int inp.kind.pick).bind fun h1 k =>
+  (G.eq (sel.lift h1) k).bind fun {t2} h2 e =>
+  (B.grown (t := t2) _ (StepOut.case_made (ho.le (h1.trans h2)))).bind fun h3 c =>
+  G.andT (e.lift h3) ⟨c.val.id, (c.holds _ (.refl _)).1⟩
 
 open TermTable in
 /-- The selector takes the kind where it names the kind's input kind and the model is in the kind's case. -/
-theorem selectsT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {sel : Tm .int}
-    {inp : SymInput L v lf n} {t : EncodedStep L v lf inp.stepKind} {st : TermTable} (hs : sel.Valid st)
-    (ht : t.out.Valid st) :
-    Made st (selectsT sel inp t st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔
-      X.den M sel.id = .int inp.kind.pick ∧ t.out.Hit X M) := by
+theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
+    (inp : SymInput L v lf n) (o : StepOut L v lf inp.stepKind) (ho : o.Valid t) :
+    (selectsT sel inp o ho).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
+      X.den M sel.id = .int inp.kind.pick ∧ o.Hit X M) := by
   unfold selectsT
-  refine Made.bind' (B.int_made _) fun k st1 h1 hk => ?_
-  refine Made.bind' (B.eq_made (hs.le h1) (hk _ (Le.refl _)).1) fun e st2 h2 he => ?_
-  refine Made.bind' (StepOut.case_made (ht.le (h1.trans h2))) fun c st3 h3 hc => ?_
-  have m := B.andT_holds ((he _ h3).1) (hc _ (Le.refl _)).1
-  refine m.mono fun X r hX hr => ⟨hr.1, fun M => ?_⟩
-  have lX := m.le.trans hX
-  rw [hr.2 M, (hc X lX).2 M]
+  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int inp.kind.pick)
+    (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h1 k hk => ?_
+  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .bool (X.den M sel.id == X.den M k.id))
+    (fun X hX M => by
+      have l := (G.eq (sel.lift h1) k).le.trans hX
+      rw [TmIn.den_at _ hX M, Grown.val_den, G.eq_den, TmIn.den_lift, ← TmIn.den_at sel (h1.trans l),
+        ← TmIn.den_at k l]) fun h2 e he => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 c hc => ?_
+  refine (G.andT_holds _ _).mono fun X hX hr M => ?_
+  have lX := (G.andT _ _).le.trans hX
+  rw [hr M, TmIn.lift_tm, TmIn.tm_mk, (hc X lX).2 M]
   refine and_congr ?_ Iff.rfl
-  have hk' := (hk X (h2.trans (h3.trans lX))).2 M
-  simp only [TermTable.Holds, (he X (h3.trans lX)).2 M, hk', Val.toBool]
+  simp only [TermTable.Holds, TmIn.tm, he X (h3.trans lX) M, hk X (h2.trans (h3.trans lX)) M, Val.toBool]
   exact val_beq_iff
+
+/-- Each of `ps` and-ed with `before` and with none of the ones before it holding: the first that holds is the only
+one whose condition holds. -/
+def firstPicks : (ps : List (Tm .bool)) → {t : TermTable} → (∀ p ∈ ps, p.Valid t) → TmIn t .bool → Grown t GoalsIn
+  | [], _, _, _ => .pure ⟨[], nofun⟩
+  | p :: ps, _, hps, before =>
+    (G.andT before ⟨p.id, hps p (.head _)⟩).bind fun h1 here =>
+    (G.not ⟨p.id, (hps p (.head _)).le h1⟩).bind fun h2 np =>
+    (G.andT (before.lift (h1.trans h2)) np).bind fun h3 nb =>
+    (firstPicks ps (fun q hq => (hps q (.tail _ hq)).le (h1.trans (h2.trans h3))) nb).bind fun h4 fs =>
+    .pure ⟨(here.lift (h2.trans (h3.trans h4))).tm :: fs.ids, fun f hf => (List.mem_cons.1 hf).elim
+      (fun e => e ▸ (here.lift (h2.trans (h3.trans h4))).valid) (fs.valid f)⟩
 
 open TermTable in
 /-- The `i`th condition `firstPicks` builds holds where `before` and the `i`th of `ps` hold and none before it does. -/
-theorem firstPicks_made : (ps : List (Tm .bool)) → (before : Tm .bool) → {st : TermTable} →
-    (∀ p ∈ ps, p.Valid st) → before.Valid st →
-    Made st (firstPicks ps before st) fun X fs => fs.length = ps.length ∧ (∀ f ∈ fs, f.Valid X) ∧
-      ∀ M i (hi : i < fs.length) (hp : i < ps.length), (X.Holds M fs[i] ↔
-        X.Holds M before ∧ X.Holds M ps[i] ∧ ∀ j (hj : j < i), ¬ X.Holds M ps[j])
-  | [], _, _, _, _ => Made.pure' fun _ _ => ⟨rfl, fun _ h => (nomatch h), fun _ _ hi => (nomatch hi)⟩
-  | p :: ps, before, st, hps, hb => by
-    show Made st ((do let here ← B.andT before p; pure (here :: (← firstPicks ps (← B.andT before (← B.not p))))) st) _
-    have hp := hps p List.mem_cons_self
-    refine Made.bind' (B.andT_holds hb hp) fun here st1 h1 hh => ?_
-    refine Made.bind' (B.not_made (hp.le h1)) fun np st2 h2 hnp => ?_
-    refine Made.bind' (B.andT_holds (hb.le (h1.trans h2)) (hnp _ (Le.refl _)).1) fun nb st3 h3 hnb => ?_
-    have l3 := h1.trans (h2.trans h3)
-    refine Made.bind' (firstPicks_made ps nb (fun q hq => (hps q (List.mem_cons_of_mem _ hq)).le l3)
-      (hnb _ (Le.refl _)).1) fun fs st4 h4 hfs => Made.pure' fun X hX => ?_
+theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps : ∀ p ∈ ps, p.Valid t) →
+    (before : TmIn t .bool) →
+    (firstPicks ps hps before).Keeps fun X fs => fs.ids.length = ps.length ∧
+      ∀ M i (hi : i < fs.ids.length) (hp : i < ps.length), (X.Holds M fs.ids[i] ↔
+        X.Holds M before.tm ∧ X.Holds M ps[i] ∧ ∀ j (hj : j < i), ¬ X.Holds M ps[j])
+  | [], _, _, _ => fun _ _ => ⟨rfl, fun _ _ hi => (nomatch hi)⟩
+  | p :: ps, t, hps, before => by
+    unfold firstPicks
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h1 here hh => ?_
+    refine Grown.Keeps.bind (G.not_holds _) fun h2 np hnp => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 nb hnb => ?_
+    refine Grown.Keeps.bind (firstPicks_keeps ps _ nb) fun h4 fs hfs => ?_
+    intro X hX
+    dsimp only [Grown.pure]
     have hfs' := hfs X hX
     have hh' := hh X (h2.trans (h3.trans (h4.trans hX)))
     have hnb' := hnb X (h4.trans hX)
-    have hnp' := (hnp X (h3.trans (h4.trans hX))).2
-    refine ⟨by simp [hfs'.1], fun f hf => ?_, fun M i hi hpi => ?_⟩
-    · rcases List.mem_cons.1 hf with rfl | hf
-      · exact hh'.1
-      · exact hfs'.2.1 f hf
-    · cases i with
-      | zero => simp only [List.getElem_cons_zero]; rw [hh'.2 M]; simp
-      | succ i =>
-        simp only [List.getElem_cons_succ]
-        rw [hfs'.2.2 M i (by simpa using hi) (by simpa using hpi), hnb'.2 M]
-        have hn : X.Holds M np ↔ ¬ X.Holds M p := by simp [TermTable.Holds, hnp' M, Val.toBool]
-        rw [hn]
-        constructor
-        · rintro ⟨⟨hb', hnp⟩, hq, hj⟩
-          refine ⟨hb', hq, fun j hj' => ?_⟩
-          cases j with
-          | zero => exact hnp
-          | succ j => exact hj j (by omega)
-        · rintro ⟨hb', hq, hj⟩
-          exact ⟨⟨hb', hj 0 (by omega)⟩, hq, fun j hj' => hj (j + 1) (by omega)⟩
+    have hnp' := hnp X (h3.trans (h4.trans hX))
+    refine ⟨by simp [hfs'.1], fun M i hi hpi => ?_⟩
+    cases i with
+    | zero =>
+      simp only [List.getElem_cons_zero, TmIn.lift_tm]
+      rw [hh' M]
+      simp only [TmIn.tm_mk]
+      exact ⟨fun h => ⟨h.1, h.2, fun j hj => absurd hj (Nat.not_lt_zero j)⟩, fun h => ⟨h.1, h.2.1⟩⟩
+    | succ i =>
+      simp only [List.getElem_cons_succ]
+      rw [hfs'.2 M i (by simpa using hi) (by simpa using hpi), hnb' M, hnp' M]
+      simp only [TmIn.lift_tm, TmIn.tm_mk]
+      constructor
+      · rintro ⟨⟨hb', hnp⟩, hq, hj⟩
+        refine ⟨hb', hq, fun j hj' => ?_⟩
+        cases j with
+        | zero => exact hnp
+        | succ j => exact hj j (by omega)
+      · rintro ⟨hb', hq, hj⟩
+        exact ⟨⟨hb', hj 0 (by omega)⟩, hq, fun j hj' => hj (j + 1) (by omega)⟩
 
 /-- An unrolled run before its goal: the datatypes, the types and sorts of its constants, its assertions, its steps,
 and the state its last step leaves (the initial state where it has none). -/
@@ -366,24 +374,6 @@ structure UnrollPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
 
 section
 variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-
-/-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
-lines show `shown`: the kind with the condition that it is the one taken, the assertion that where it is taken its step
-from `S` holds with a well-formed input within the written bounds of valid names whose made ids are shown, stays within
-the bounds and meets `goal`, and the state its step leaves. -/
-def unrollKind (goal : StepGoal L v lf senv.nT) (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id)))
-    (sel : Tm .int) (inp : SymInput L v lf senv.nT) : B (KindPart L v lf senv.nT) := do
-  let t ← encodeStep L P v senv S inp
-  let picks ← selectsT sel inp t
-  let wf ← inp.wfT senv.inputs
-  let written ← inputT L inp
-  let after ← t.out.after S inp
-  let g ← goal inp t.out after
-  let valid ← inp.validT L senv.inputs S.fresh
-  let known ← inp.knownT L shown
-  let holds ← B.andT wf (← B.andT written (← B.andT t.codes (← B.andT t.sites (← B.andT t.cond
-    (← B.andT g (← B.andT valid known))))))
-  pure ⟨⟨inp, t, picks⟩, ← B.or (← B.not picks) holds, after.2⟩
 
 def initBase : UnrollBase L v lf senv.nT := ⟨senv.datatypes, [], [], [], [], senv.init⟩
 

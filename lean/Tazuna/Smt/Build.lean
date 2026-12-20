@@ -658,6 +658,8 @@ def call (body : TmIn t s) (as : ArgsIn t) : Grown t (TmIn · s) :=
 
 theorem lit_den (b : Bool) (M : SolverModel) : (lit (t := t) b).den M = .bool b := node_den M
 
+theorem int_den (n : Int) (M : SolverModel) : (int (t := t) n).den M = .int n := node_den M
+
 theorem ite_den (c : TmIn t .bool) (a b : TmIn t s) (M : SolverModel) :
     (ite c a b).den M = if (c.den M).toBool then a.den M else b.den M := node_den M
 
