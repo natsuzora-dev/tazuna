@@ -503,8 +503,8 @@ def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (go
     (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (sel : TmIn t .int)
     (inp : SymInput L v lf senv.nT) : Grown t (KindPartIn L v lf senv.nT) :=
   have hc := chk.callerStructureFree
-  (B.grown (t := t) _ (encodeStep_made chk senv inp h0 S.valid)).bind fun {t1} h1 es =>
-  have he := es.holds t1 (.refl _)
+  (encodeStep L P v chk senv inp h0 S).bind fun h1 es =>
+  have he := es.valid
   (selectsT (sel.lift h1) inp es.val.out he.1).bind fun {t2} h2 pk =>
   (B.grown (t := t2) _ (SymInput.wfT_made senv.inputs (hc := hc) inp)).bind fun {t3} h3 wf =>
   (B.grown (t := t3) _ (inputT_made (L := L) (hc := hc) inp)).bind fun {t4} h4 wr =>
@@ -523,7 +523,7 @@ def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (go
   (G.andT ⟨g.val.id, (g.holds _ l69).1⟩ a6).bind fun h10 a5 =>
   have l1_10 := l14.trans (h5.trans (h6.trans (l69.trans h10)))
   (G.andT ⟨es.val.cond.id, he.2.1.le l1_10⟩ a5).bind fun h11 a4 =>
-  (G.andT ⟨es.val.sites.id, he.2.2.2.1.le (l1_10.trans h11)⟩ a4).bind fun h12 a3 =>
+  (G.andT ⟨es.val.sites.id, he.2.2.2.le (l1_10.trans h11)⟩ a4).bind fun h12 a3 =>
   (G.andT ⟨es.val.codes.id, he.2.2.1.le (l1_10.trans (h11.trans h12))⟩ a3).bind fun h13 a2 =>
   have l4_13 := h5.trans (h6.trans (l69.trans (h10.trans (h11.trans (h12.trans h13)))))
   (G.andT ⟨wr.val.id, (wr.holds _ l4_13).1⟩ a2).bind fun h14 a1 =>
@@ -545,7 +545,7 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
       KindClaim (P := P) X chk.callerStructureFree senv R S.val shown sel.tm inp x.val := by
   have hc := chk.callerStructureFree
   unfold unrollKind
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 es hes => ?_
+  refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h1 es hes => ?_
   refine Grown.Keeps.bind (selectsT_keeps _ _ _ _) fun h2 pk hpk => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 wf hwf => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 wr hwr => ?_
@@ -592,18 +592,18 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     exact ⟨fun h hp => h.resolve_left (fun hn => hn hp), fun h => (Classical.em _).elim (fun hp => .inr (h hp)) .inl⟩
   have hpicks : ∀ M, (X.Holds M pk.tm ↔ X.den M sel.id = .int inp.kind.pick ∧ es.val.out.Hit X M) :=
     hpkX
-  refine ⟨rfl, hpicks, htX.2.2.2.2.2, ?_, ?_⟩
+  refine ⟨rfl, hpicks, htX.2, ?_, ?_⟩
   · intro M s seen y hR hinv hsn hA hP hy
     obtain ⟨-, -, hcd, hst, hcond, hgM, hvaM, hknM⟩ := (hasrX M).1 hA hP
-    have hm := (htX.2.2.2.2.1 M).2.2 s y hc hR hinv hy hcd hst ((hpicks M).1 hP).2
+    have hm := (htX.1 M).2.2 s y hc hR hinv hy hcd hst ((hpicks M).1 hP).2
     refine ⟨hm.2.1 hcond, ⟨((hva X x7).2 M s y hR.fresh hy).1 hvaM,
       ((hkn X x8).2 M seen y hsn hy).1 hknM⟩, af.val, g.val, hafX, rfl, hgX.2, hgM⟩
   · intro M s seen y hR hinv hsn H
     refine (hasrX M).2 fun hP => ?_
     obtain ⟨hy, hwrit, hfit, hshw, hG⟩ := H hP
-    have hcd : X.Holds M es.val.codes := ((htX.2.2.2.2.1 M).1).2 (codesFit_of_decode hy hfit.1)
-    have hst : X.Holds M es.val.sites := sites_of_decode htX.2.2.2.2.1 hy hfit.2.1
-    have hm := (htX.2.2.2.2.1 M).2.2 s y hc hR hinv hy hcd hst ((hpicks M).1 hP).2
+    have hcd : X.Holds M es.val.codes := ((htX.1 M).1).2 (codesFit_of_decode hy hfit.1)
+    have hst : X.Holds M es.val.sites := sites_of_decode htX.1 hy hfit.2.1
+    have hm := (htX.1 M).2.2 s y hc hR hinv hy hcd hst ((hpicks M).1 hP).2
     have hcond : X.Holds M es.val.cond := hm.1.2 hfit.2.2.2.2.2
     exact ⟨(hwf X x3).2 M y hy, ((hwr X x4).2 M y hy).2 hwrit, hcd, hst, hcond,
       hG af.val g.val hafX rfl hgX.2 (hm.2.1 hcond), ((hva X x7).2 M s y hR.fresh hy).2 hshw.1,

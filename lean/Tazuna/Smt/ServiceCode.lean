@@ -18,8 +18,6 @@ def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) 
   let (inv, ci) ← RuleV.codes L hd v.invariants
   pure ⟨apply, inv, ci⟩
 
-def ServiceCode.fits {L : Layout} {v : ServiceV T} (fin : ServiceCode L v) : B (Tm .bool) := B.andT fin.apply.fits fin.invariantsFits
-
 section
 variable {L : Layout} {v : ServiceV T}
 open TermTable
@@ -40,15 +38,19 @@ theorem ServiceCode.of_made (hd : v.data.termCoded = true) (he : v.event.termCod
   obtain ⟨inv, ci⟩ := ic
   exact MadeOk.pure fun X hX => ⟨ha X (h2.trans hX), (hic X hX).1, (hic X hX).2.1, (hic X hX).2.2⟩
 
-/-- The service's condition: exact for `apply`'s fitting and its invariants'. -/
-theorem ServiceCode.fits_made {X0 : TermTable} {fin : ServiceCode L v} (h : fin.Ok X0) {st : TermTable}
-    (hX : X0.Le st) :
-    Made st (fin.fits st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔
-      (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants) := by
-  have h' := h.le hX
-  refine (B.andT_holds h'.1.1.2.1 h'.2.2.1).mono fun X c hX' hc => ⟨hc.1, fun M => ?_⟩
-  have h'' := h.le (hX.trans ((B.andT_holds h'.1.1.2.1 h'.2.2.1).le.trans hX'))
-  rw [hc.2 M, (h''.1.2 M).1, h''.2.2.2 M]
+/-- The service's condition: `apply`'s fitting and its invariants', built from `t`. -/
+def ServiceCode.fits {X0 : TermTable} (fin : ServiceCode L v) (h : fin.Ok X0) {t : TermTable} (hX : X0.Le t) :
+    Grown t (TmIn · .bool) :=
+  G.andT ⟨fin.apply.fits.id, (h.le hX).1.1.2.1⟩ ⟨fin.invariantsFits.id, (h.le hX).2.2.1⟩
+
+/-- The service's condition is exact for `apply`'s fitting and its invariants'. -/
+theorem ServiceCode.fits_keeps {X0 : TermTable} {fin : ServiceCode L v} (h : fin.Ok X0) {t : TermTable}
+    (hX : X0.Le t) :
+    (fin.fits h hX).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
+      (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants) := fun X hX' M => by
+  have h'' := h.le (hX.trans ((fin.fits h hX).le.trans hX'))
+  unfold ServiceCode.fits at hX' ⊢
+  rw [G.andT_holds _ _ X hX' M, TmIn.tm_mk, TmIn.tm_mk, (h''.1.2 M).1, h''.2.2.2 M]
 
 end
 

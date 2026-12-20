@@ -326,11 +326,6 @@ end
 def SitesFit (L : Layout) (P : List (AnySite T)) (v : ServiceV T) : Prop :=
   v.cascadeLimit ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
 
-def sitesT (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
-    B (Tm .bool) :=
-  if v.cascadeLimit = 0 then tt
-  else B.allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L P v senv k.1 k.2)
-
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
@@ -347,21 +342,25 @@ theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key :
   | command => exact ⟨hok.2.1, hok.2.2⟩
   | query => exact ⟨hok.2.1, hok.2.2⟩
 
-theorem sitesT_made {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {st : TermTable} (hs0 : senv.tab.Le st) :
-    Made st (sitesT L P v senv st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ SitesFit L P v) := by
+/-- The own requests' condition, built from `t`: each owned key's codes fitting, where the service cascades. -/
+def sitesT {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
+    Grown t (TmIn · .bool) :=
+  if v.cascadeLimit = 0 then G.lit true
+  else G.allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L P v senv k.1 k.2) fun y hy => by
+    obtain ⟨k, -, rfl⟩ := List.mem_map.1 hy
+    exact (ownCodesT_exact hs0).1
+
+theorem sitesT_keeps {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
+    (sitesT senv hs0).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ SitesFit L P v) := by
   unfold sitesT SitesFit
   split
-  · exact tt_made.mono fun X r _ h => ⟨h.1, fun M => iff_of_true (holds_of_true h.2 M) fun h' => absurd ‹_› h'⟩
-  · refine (B.allT_made fun y hy => ?_).mono fun X r hX h => ⟨h.1, fun M => ?_⟩
-    · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hy
-      exact (ownCodesT_exact hs0).1
-    · have hX' := hs0.trans ((B.allT_made fun y hy => by
-        obtain ⟨k, -, rfl⟩ := List.mem_map.1 hy
-        exact (ownCodesT_exact hs0).1).le.trans hX)
-      rw [h.2 M]
-      simp only [List.mem_map]
-      exact ⟨fun h _ key hk => ((ownCodesT_exact hX').2 M).1 (h _ ⟨⟨key, hk⟩, List.mem_attach _ _, rfl⟩),
-        fun h _ ⟨k, _, he⟩ => he ▸ ((ownCodesT_exact hX').2 M).2 (h ‹_› k.1 k.2)⟩
+  · exact (G.lit_holds true).mono fun X _ h M => (h M).trans (iff_of_true rfl fun h' => absurd ‹_› h')
+  · refine (G.allT_holds _ _).mono fun X hX h M => ?_
+    have hX' := hs0.trans ((G.allT _ _).le.trans hX)
+    rw [h M]
+    simp only [List.mem_map]
+    exact ⟨fun h _ key hk => ((ownCodesT_exact hX').2 M).1 (h _ ⟨⟨key, hk⟩, List.mem_attach _ _, rfl⟩),
+      fun h _ ⟨k, _, he⟩ => he ▸ ((ownCodesT_exact hX').2 M).2 (h ‹_› k.1 k.2)⟩
 
 end
 
