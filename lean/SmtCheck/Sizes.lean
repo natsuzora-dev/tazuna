@@ -5,24 +5,24 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 
 /-- Levels each built of two equal terms made apart, which the table holds as one node: the assertion and the chain's
 base. -/
-def reshared (depth : Nat) : Script × Tm .bool :=
+def reshared (depth : Nat) : Except String (Script × Tm .bool) :=
   let build : B (Tm .bool × Tm .bool) := do
     let base ← B.eq (← B.var .str 0) (← B.str (str! "a"))
     let (a, b) ← (List.range depth).foldlM (fun (p : Tm .bool × Tm .bool) _ => do
       pure (← B.and p.1 p.2, ← B.and p.2 p.1)) (base, base)
     pure (← B.and a b, base)
   let ((r, base), tab) := build TermTable.empty
-  ({ datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], tab, asserts := [r] }, base)
+  return (← Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] tab [r], base)
 
 /-- The run of `d` steps as search builds its depths (`depthChain`): each step added in a fork of the shorter run's
 table, its goal true. -/
 def unroll {T : TypeTable} (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v}
-    (senv : ServiceEnv L P v lf) (d : Nat) : Script :=
+    (senv : ServiceEnv L P v lf) (d : Nat) : Except String Script :=
   let (U, tab) := (List.range d).foldl (fun (U, tab) _ =>
     let r := extendBase L P v senv U [none] ((TermTable.fork tab))
     (r.1, r.2)) (initBase L P v senv, senv.tab)
   let (t, st) := B.lit true ((TermTable.fork tab))
-  { datatypes := U.datatypes, vars := U.vars, shows := List.range U.tys.length, tab := st, asserts := U.asserts ++ [t] }
+  Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) st (U.asserts ++ [t])
 
 def nodes (s : Script) : Except String Nat := do
   let p := s.written []
@@ -33,7 +33,7 @@ def unrolledSum (d : Nat) : Except String Script := do
   let lf ← lfOf v
   let L := svcLayout lf 3
   let senv ← (ServiceEnv.of L (reachSites v) v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
-  pure (unroll L (reachSites v) v senv d)
+  unroll L (reachSites v) v senv d
 
 def sizeRows : List (String × (Nat → Except String Script)) :=
   let twice (L : Layout) : EncM (Tm (L.sort (.dsl .request [dispSvc.event]))) := do
@@ -51,7 +51,7 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
    ("event with a cascade of 1", cascEventTermsOf 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTermsOf 2),
-   ("re-shared chain (levels, not slots)", fun k => pure (reshared k).1),
+   ("re-shared chain (levels, not slots)", fun k => Prod.fst <$> reshared k),
    ("unrolled run of sum (depth, not slots)", unrolledSum)]
 
 def sizes (budget : Option System.FilePath) : IO UInt32 := do

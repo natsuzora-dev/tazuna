@@ -52,26 +52,18 @@ theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (
   obtain ⟨a, ha, hna⟩ := h _ (hP f g l) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_fields M f g l a] using hh)⟩
 
-/-- `NoModel` of a script that holds a tree script, read over its trees. -/
-theorem NoModel.none_trees {V : Script} {t : TreeScript} (hV : V.HasTrees t) {P : SolverModel → Prop}
-    (h : NoModel V P) (M : SolverModel) (hP : ∀ f g l, P { M with defs := f, calls := g, lets := l })
-    (hS : WellSorted t.datatypes t.vars M) : ∃ a ∈ t.asserts, ¬ Holds M a := by
-  obtain ⟨a, ha, hna⟩ := h.none M hP (by rw [hV.datatypes, hV.vars]; exact hS)
-  rw [hV.tree] at ha
-  exact ⟨a, ha, hna⟩
-
-/-- Z3's unsat answer to a question: no model of the question's script, or of a script that holds an abstract variant
+/-- Z3's unsat answer to a question: no model of the question's script, or of a script that means an abstract variant
 of it. -/
 structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
   answered : NoModel q.script (VarsSorted L T q) ∨
-    ∃ lits s, ∃ V : Script, q.script.tree.absWith lits = some s ∧ V.HasTrees s ∧ NoModel V (AbstractSorted L T q)
+    ∃ lits, ∃ V : Script, q.script.tree.absWith lits = some V.tree ∧ NoModel V (AbstractSorted L T q)
 
 /-- A script's assertions hold in `M`, read over its trees or in its table alike. -/
-theorem Script.holds_iff (S : Script) (h : ∀ x ∈ S.asserts, x.Valid S.tab) (M : SolverModel) :
+theorem Script.holds_iff (S : Script) (M : SolverModel) :
     (∀ a ∈ S.tree.asserts, Holds M a) ↔ ∀ x ∈ S.asserts, S.tab.Holds M x := by
   simp only [Script.tree, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
-  exact forall₂_congr fun x hx => TermTable.holds_tree (h x hx) M
+  exact forall₂_congr fun x hx => TermTable.holds_tree (S.valid x hx) M
 
 namespace TypedScript
 
@@ -88,59 +80,50 @@ theorem refuted_iff (q : TypedScript) (M : SolverModel) : q.Refuted M ↔ ∃ a 
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
     exact ⟨x, hx, fun h => hn ((TermTable.holds_tree (q.asked.valid x hx) M).2 h)⟩
 
-/-- A question's goals asked after a prefix that holds its context print the question's text. -/
-theorem exact_text (q : TypedScript) {S : Script} (hS : S.HasTrees q.contextScript.tree) (header lits : List String)
-    (g : Goals S.tab) (hg : g.ids.map (g.tab.unfold ·.id) = q.asked.asserts.map (q.asked.tab.unfold ·.id)) :
+/-- A question's goals asked after a prefix that means its context print the question's text. -/
+theorem exact_text (q : TypedScript) {S : Script} (hS : S.tree = q.contextScript.tree) (header lits : List String)
+    (g : Goals S.tab) (hg : g.ids.map g.tab.tree = q.asked.asserts.map q.asked.tab.tree) :
     ((S.sentPrefix header lits).exactAsk g).text () = q.script.text header := by
-  rw [Script.exact_text _ hS.lt]
-  refine Script.text_of_trees (s₁ := { S with tab := g.tab, asserts := S.asserts ++ g.ids }) (s₂ := q.script) ?_
-    (fun x hx => (q.asked.valid x hx).1) ?_ hS.datatypes hS.vars hS.abstract hS.shows header
-  · simp only [List.mem_append]
-    rintro x (hx | hx)
-    · exact g.le.lt (hS.lt x hx)
-    · exact g.lt x hx
-  · show (S.asserts ++ g.ids).map (g.tab.unfold ·.id) = (q.asked.context ++ q.asked.asserts).map (q.asked.tab.unfold ·.id)
-    rw [List.map_append, List.map_append, hg,
-      List.map_congr_left fun x hx => TermTable.unfold_le g.le (hS.lt x hx), hS.asserts]
-    exact congrArg (· ++ _) (q.contextScript.hasTrees_tree q.contextScript_valid).asserts.symm
+  rw [Script.exact_text]
+  refine Script.text_of_trees ?_ header
+  rw [Script.tree_append (S.rebase g.tab g.le) g.ids g.valid, Script.tree_rebase, hS]
+  dsimp only [Script.rebase]
+  rw [hg]
+  simp only [Script.tree, contextScript, script, List.map_append]
 
-/-- A question's goals asked after the abstract variant of a prefix that holds its context print the text of a script
-that holds the question's abstract variant. -/
-theorem abs_text {q : TypedScript} {S : Script} (hS : S.HasTrees q.contextScript.tree) {header lits : List String}
-    {g : Goals S.tab} (hg : g.ids.map (g.tab.unfold ·.id) = q.asked.asserts.map (q.asked.tab.unfold ·.id))
+/-- A question's goals asked after the abstract variant of a prefix that means its context print the text of a script
+that means the question's abstract variant. -/
+theorem abs_text {q : TypedScript} {S : Script} (hS : S.tree = q.contextScript.tree) {header lits : List String}
+    {g : Goals S.tab} (hg : g.ids.map g.tab.tree = q.asked.asserts.map q.asked.tab.tree)
     {a : AbstractPrefix (S.sentPrefix header lits).exact.get.1} {k : Keyed}
     (h : (S.sentPrefix header lits).absAsk g = some (a, k)) :
-    ∃ s, ∃ V : Script, q.script.tree.absWith lits = some s ∧ V.HasTrees s ∧ k.text () = V.text header := by
-  have hg' : g.ids.map (g.tab.unfold ·.id) = (q.asked.asserts.map q.asked.tab.tree).map (⟨.bool, ·⟩) := by
-    rw [hg, List.map_map]
-    exact List.map_congr_left fun x hx => TermTable.unfold_tree (q.asked.valid x (List.mem_append_right _ hx))
-  have e : ({ q.contextScript.tree with asserts := q.contextScript.tree.asserts ++ q.asked.asserts.map q.asked.tab.tree } :
-      TreeScript) = q.script.tree := by
+    ∃ V : Script, q.script.tree.absWith lits = some V.tree ∧ k.text () = V.text header := by
+  have e : ({ S.tree with asserts := S.tree.asserts ++ g.ids.map g.tab.tree } : TreeScript) = q.script.tree := by
+    rw [hS, hg]
     simp only [Script.tree, contextScript, script, List.map_append]
   rw [← e]
-  exact Script.abs_text hS hg' h
+  exact Script.abs_text h
 
 end TypedScript
 
-/-- What a request sends: its question's goals after a prefix that holds the question's context. -/
+/-- What a request sends: its question's goals after a prefix that means the question's context. -/
 theorem Request.sent (r : Request) : ∃ (S : Script) (lits : List String) (g : Goals S.tab),
-    S.HasTrees r.script.contextScript.tree ∧
-      g.ids.map (g.tab.unfold ·.id) = r.script.asked.asserts.map (r.script.asked.tab.unfold ·.id) ∧
+    S.tree = r.script.contextScript.tree ∧ g.ids.map g.tab.tree = r.script.asked.asserts.map r.script.asked.tab.tree ∧
       r.prefixed = ⟨S.sentPrefix r.header lits, g⟩ := by
   have own (s : TypedScript) (header : List String) : ∃ (S : Script) (lits : List String) (g : Goals S.tab),
-      S.HasTrees s.contextScript.tree ∧ g.ids.map (g.tab.unfold ·.id) = s.asked.asserts.map (s.asked.tab.unfold ·.id) ∧
+      S.tree = s.contextScript.tree ∧ g.ids.map g.tab.tree = s.asked.asserts.map s.asked.tab.tree ∧
         s.prefixed header = ⟨S.sentPrefix header lits, g⟩ :=
-    ⟨_, _, s.goals, s.contextScript.hasTrees_tree s.contextScript_valid, rfl, Script.sharedPrefix_ask _ _ _⟩
+    ⟨_, _, s.goals, rfl, rfl, Script.sharedPrefix_ask _ _ _⟩
   rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
   · cases r with
     | bound => exact own q.bound header
     | target j => exact own (q.target j) header
     | breaks g =>
-      refine ⟨_, ?lits, q.anyGoals (q.goalsOf_goals g), q.targets_hasTrees (q.goalsOf_goals g), rfl, ?_⟩
+      refine ⟨_, ?lits, q.anyGoals (q.goalsOf_goals g), q.targets_tree (q.goalsOf_goals g), rfl, ?_⟩
       rotate_left
       exact Script.sharedPrefix_ask (q.kind.targetsScript q.datatypes q.tys q.vars) header _
     | breaksAny =>
-      refine ⟨_, ?anyLits, q.anyGoals fun _ h => h, q.targets_hasTrees fun _ h => h, rfl, ?_⟩
+      refine ⟨_, ?anyLits, q.anyGoals fun _ h => h, q.targets_tree fun _ h => h, rfl, ?_⟩
       rotate_left
       exact Script.sharedPrefix_ask (q.kind.targetsScript q.datatypes q.tys q.vars) header _
   · exact own s header
@@ -152,11 +135,11 @@ theorem Request.exact_text (r : Request) :
   rw [he]
   exact r.script.exact_text hS r.header lits g hg
 
-/-- A request's abstract variant, where it sends one, is the text of a script that holds its question's abstract
+/-- A request's abstract variant, where it sends one, is the text of a script that means its question's abstract
 variant. -/
 theorem Request.abs_text (r : Request) {a : AbstractPrefix r.prefixed.pre.exact.get.1} {k : Keyed}
     (h : r.prefixed.pre.absAsk r.prefixed.goals = some (a, k)) :
-    ∃ lits s, ∃ V : Script, r.script.script.tree.absWith lits = some s ∧ V.HasTrees s ∧ k.text () = V.text r.header := by
+    ∃ lits, ∃ V : Script, r.script.script.tree.absWith lits = some V.tree ∧ k.text () = V.text r.header := by
   obtain ⟨S, lits, g, hS, hg, he⟩ := r.sent
   revert a h
   rw [he]
@@ -171,11 +154,11 @@ theorem Unsat.refutes {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : Solv
   refine (q.refuted_iff M).2 (Classical.byContradiction fun hno => ?_)
   have hall : ∀ a ∈ q.script.tree.asserts, Holds M a := fun a ha =>
     Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
-  rcases h.answered with hn | ⟨_, s, V, hs, hV, hn⟩
+  rcases h.answered with hn | ⟨_, V, hs, hn⟩
   · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ _ _ => hM) hS
     exact hna (hall a ha)
   · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
-    obtain ⟨a, ha, hna⟩ := NoModel.none_trees hV hn M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
+    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
 theorem Unsat.refutes_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)

@@ -457,7 +457,7 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
   obtain ⟨htab, hq, -⟩ := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp _ rfl
   have hctx' : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.context, (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.tab.Holds M c :=
-    ((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.holds_iff (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript_valid M).1 hctx
+    ((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.holds_iff M).1 hctx
   rw [htab] at hctx'
   rw [ht] at hM
   have hin := stepInputs_isStructureFree chk.callerStructureFree hmem
@@ -505,7 +505,7 @@ theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   obtain ⟨htab, hq, -⟩ := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp _ rfl
   obtain ⟨-, -, hgoal, hrel⟩ := ask_soundOf chk senv rfl (q := (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2) (by rw [htab]; exact hG.1) ⟨hq, h2⟩
-    (((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.script.holds_iff (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.valid M).1 hM) hS hx hG.1
+    (((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.script.holds_iff M).1 hM) hS hx hG.1
   rw [htab] at hgoal
   have hS0 : (stepAsk L P v senv chk coded inp).S.Valid (stepAsk L P v senv chk coded inp).kind.tab :=
     (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1

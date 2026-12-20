@@ -1,4 +1,5 @@
 import Tazuna.Smt.Step
+import SmtCheck.Trees
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
 import Tazuna.Smt.Bounds
@@ -104,22 +105,22 @@ def codedOf (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except String (
 then each target's, each with the context it is asked after and the script that adds its goal. -/
 def stepQuestions (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
-    List (Option FaultTarget × Script × Script) :=
+    Except String (List (Option FaultTarget × Script × Script)) :=
   match kindNodes L P v senv coded inp senv.tab.fork with
   | ((_, t, context, side, held, cond, bound, goals), st) =>
-    let base : Script := { datatypes := senv.datatypes, vars := stateSorts lf coded ++ inp.sorts senv.inputs,
-                           shows := List.range (stateTys v ++ inp.tys).length, tab := st }
+    let base := Script.ofNodes senv.datatypes (stateSorts lf coded ++ inp.sorts senv.inputs) false
+      (List.range (stateTys v ++ inp.tys).length) st
     let tctx := context ++ [side, held, cond]
-    (none, { base with asserts := context }, { base with asserts := context ++ [bound] }) ::
-      (stepTargets L v t).zipIdx.map fun (g, j) =>
-        (some g, { base with asserts := tctx }, { base with asserts := tctx ++ goals[j]?.toList })
+    return (none, ← base context, ← base (context ++ [bound])) ::
+      (← (stepTargets L v t).zipIdx.mapM fun (g, j) => do
+        pure (some g, ← base tctx, ← base (tctx ++ goals[j]?.toList)))
 
 def boundScript (L : Layout) (P : List (AnySite T)) (v : ServiceV T)
     (inp : (lf : LayoutFacts v) → (slots : Nat) → Except String (SymInput L v lf slots)) : Except String Script := do
   let lf ← lfOf v
   let senv ← encs (ServiceEnv.of L P v (← termTysOf v).down lf)
   let ⟨coded⟩ ← codedOf L lf
-  let some (_, _, q) := (stepQuestions L P v senv coded (← inp lf senv.nT)).head? | throw "no bound question"
+  let some (_, _, q) := (← stepQuestions L P v senv coded (← inp lf senv.nT)).head? | throw "no bound question"
   pure q
 
 /-- The assertions `body` builds at the state's variables, after the state's well-formedness and its pending ids'
@@ -134,7 +135,7 @@ def overState (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutF
     pure (wf :: below :: (← body S))
   match run.run senv.tab.fork with
   | (.error m, _) => throw m
-  | (.ok asserts, st) => pure { datatypes := senv.datatypes, vars, tab := st, asserts }
+  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
 
 def responseAt {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (k j : Nat) (toVar valueVar : Nat) (slots : Nat) :
     Except String (SymInput L v lf slots) :=

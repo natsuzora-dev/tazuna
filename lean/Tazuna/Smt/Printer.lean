@@ -680,43 +680,34 @@ namespace Printed
 
 def empty (t : TermTable) : Printed t := ⟨{}, {}, Scope.ok_empty _ _ _, Funs.ok_empty _⟩
 
-/-- The text of assertion `i`, its region counted, and the state with the names it gave. An id past the table, which
-no handle the table gave is, reads `false`. -/
-def addRoot {t : TermTable} : Printed t → Nat → STerm × Printed t
-  | ⟨sc, fs, ok⟩, i =>
-    if hi : i < t.size then
-      have h := t.emit_ok (t.uses sc.names i hi {}) false i hi sc fs ok.1 ok.2
-      match e : t.emit (t.uses sc.names i hi {}) false i hi sc fs with
-      | (g, sc', fs') => (g, ⟨sc', fs', by rw [e] at h; exact ⟨h.scope, h.funs⟩⟩)
-    else (.bool false, ⟨sc, fs, ok⟩)
+/-- The text of assertion `i`, its region counted, and the state with the names it gave. -/
+def addRoot {t : TermTable} : Printed t → (i : Nat) → i < t.size → STerm × Printed t
+  | ⟨sc, fs, ok⟩, i, hi =>
+    have h := t.emit_ok (t.uses sc.names i hi {}) false i hi sc fs ok.1 ok.2
+    match e : t.emit (t.uses sc.names i hi {}) false i hi sc fs with
+    | (g, sc', fs') => (g, ⟨sc', fs', by rw [e] at h; exact ⟨h.scope, h.funs⟩⟩)
 
-theorem addRoot_ok {t : TermTable} (p : Printed t) (i : Nat) :
-    EmitOk t false i p.scope p.funs ((p.addRoot i).1, (p.addRoot i).2.scope, (p.addRoot i).2.funs) := by
+theorem addRoot_ok {t : TermTable} (p : Printed t) (i : Nat) (hi : i < t.size) :
+    EmitOk t false i p.scope p.funs ((p.addRoot i hi).1, (p.addRoot i hi).2.scope, (p.addRoot i hi).2.funs) := by
   obtain ⟨sc, fs, ok⟩ := p
-  by_cases hi : i < t.size
-  · simp only [addRoot, hi, ↓reduceDIte]
-    exact t.emit_ok (t.uses sc.names i hi {}) false i hi sc fs ok.1 ok.2
-  · simp only [addRoot, hi, ↓reduceDIte]
-    refine ⟨ok.1, ok.2, .refl _, .refl _, fun M _ _ => ?_⟩
-    cases h : t.get? i with
-    | none => simp [STerm.denote, TermTable.den_none h]
-    | some _ => exact absurd (TermTable.get?_lt h) hi
+  simp only [addRoot]
+  exact t.emit_ok (t.uses sc.names i hi {}) false i hi sc fs ok.1 ok.2
 
 /-- The texts of assertions `is` in order, and the state with the names they gave. -/
-def addRoots {t : TermTable} : Printed t → List Nat → List STerm × Printed t
-  | p, [] => ([], p)
-  | p, i :: is =>
-    let r := p.addRoot i
-    let rs := r.2.addRoots is
+def addRoots {t : TermTable} : Printed t → (is : List Nat) → (∀ i ∈ is, i < t.size) → List STerm × Printed t
+  | p, [], _ => ([], p)
+  | p, i :: is, h =>
+    let r := p.addRoot i (h i List.mem_cons_self)
+    let rs := r.2.addRoots is fun j hj => h j (List.mem_cons_of_mem _ hj)
     (r.1 :: rs.1, rs.2)
 
-theorem addRoots_ext {t : TermTable} (p : Printed t) :
-    (is : List Nat) → p.scope.Ext (p.addRoots is).2.scope ∧ p.funs.Ext (p.addRoots is).2.funs
-  | [] => ⟨.refl _, .refl _⟩
-  | i :: is => by
-    have h := addRoot_ok p i
-    have ih := addRoots_ext (p.addRoot i).2 is
-    exact ⟨h.sext.trans ih.1, h.fext.trans ih.2⟩
+theorem addRoots_ext {t : TermTable} (p : Printed t) : (is : List Nat) → (h : ∀ i ∈ is, i < t.size) →
+    p.scope.Ext (p.addRoots is h).2.scope ∧ p.funs.Ext (p.addRoots is h).2.funs
+  | [], _ => ⟨.refl _, .refl _⟩
+  | i :: is, h => by
+    have h1 := addRoot_ok p i (h i List.mem_cons_self)
+    have ih := addRoots_ext (p.addRoot i (h i List.mem_cons_self)).2 is fun j hj => h j (List.mem_cons_of_mem _ hj)
+    exact ⟨h1.sext.trans ih.1, h1.fext.trans ih.2⟩
 
 def plan {t : TermTable} (p : Printed t) : Plan := ⟨p.scope.defs, p.funs.texts⟩
 
@@ -791,16 +782,16 @@ theorem conservative {t : TermTable} (p : Printed t) (M : SolverModel) :
     exact hF k _ hb vs
 
 /-- The texts of assertions `is` read as their nodes wherever the plan holds. -/
-theorem addRoots_den {t : TermTable} (p : Printed t) : (is : List Nat) → ∀ M, (p.addRoots is).2.plan.Sat M →
-    (p.addRoots is).1.map (·.denote M) = is.map (t.den M)
-  | [], _, _ => rfl
-  | i :: is, M, hs => by
-    have h := addRoot_ok p i
-    have hx := addRoots_ext (p.addRoot i).2 is
-    have ih := addRoots_den (p.addRoot i).2 is M hs
+theorem addRoots_den {t : TermTable} (p : Printed t) : (is : List Nat) → (h : ∀ i ∈ is, i < t.size) → ∀ M,
+    (p.addRoots is h).2.plan.Sat M → (p.addRoots is h).1.map (·.denote M) = is.map (t.den M)
+  | [], _, _, _ => rfl
+  | i :: is, h, M, hs => by
+    have h1 := addRoot_ok p i (h i List.mem_cons_self)
+    have hx := addRoots_ext (p.addRoot i (h i List.mem_cons_self)).2 is fun j hj => h j (List.mem_cons_of_mem _ hj)
+    have ih := addRoots_den (p.addRoot i (h i List.mem_cons_self)).2 is (fun j hj => h j (List.mem_cons_of_mem _ hj)) M hs
     have ha := agrees _ hs
     simp only [addRoots, List.map_cons]
-    rw [ih, h.den M (Scope.Agree.of_ext hx.1 ha.1) (Funs.Agree.of_ext hx.2 ha.2)]
+    rw [ih, h1.den M (Scope.Agree.of_ext hx.1 ha.1) (Funs.Agree.of_ext hx.2 ha.2)]
 
 /-- The state over a table that keeps every node of `t`. -/
 def rebase {t t' : TermTable} : Printed t → t.Le t' → Printed t'

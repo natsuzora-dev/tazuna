@@ -15,7 +15,7 @@ def Tazuna.Smt.Solver.runScript (s : Solver) (script : Script) : IO Answer := do
   | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
 
-def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := s.runScript script.toScript
+def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := do s.runScript (← IO.ofExcept script.toScript)
 
 def optI : Ty := Ty.option .int
 def shape : Ty := .adt prelude.length []
@@ -340,7 +340,7 @@ def tableScript (L : Layout) (vars : List SmtSort) (body : SB (List (Tm .bool)))
   let some dts := L.datatypes? T | throw "no datatypes"
   match body.run TermTable.empty with
   | (.error m, _) => throw m
-  | (.ok asserts, st) => pure (L, { datatypes := dts, vars, tab := st, asserts, shows := [0] })
+  | (.ok asserts, st) => pure (L, ← Script.ofNodes dts vars false [0] st asserts)
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
@@ -411,16 +411,16 @@ def perSendCheck : IO Bool := do
 too: the script's text and abstract variant, and the constant check and a model's value of the assertion. None where
 the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
-  let task := Task.spawn (prio := .dedicated) fun _ =>
-    let (s, base) := reshared depth
-    ((s.written []).printed.scope.defs.size, ((s.written []).absPrefix [] (s.tab.litsAdd .empty s.asserts).sorted).isSome,
+  let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun (s, base) =>
+    ((s.written []).printed.scope.defs.size,
+      ((s.written []).absPrefix [] (s.tab.litsAdd .empty s.asserts s.valid).sorted).isSome,
       s.asserts.map (s.tab.foldsFalse ·), s.asserts.map (s.tab.denOf rowModel ·.id) == [s.tab.denOf rowModel base.id])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
     IO.println "smt-check: re-shared chain: did not finish in 30 s (a node read once per use?)"
     return none
-  let (defs, abs, constant, valued) := task.get
+  let (defs, abs, constant, valued) ← IO.ofExcept task.get
   if defs != depth + 1 then
     IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth + 1}"; return some false
   if !abs then
@@ -437,8 +437,9 @@ def layoutCheck (solver : Solver) : IO Bool := do
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
   let mut ok := true
-  if s.toScript.text [] != want then
-    IO.println s!"smt-check: layout: printed {repr (s.toScript.text [])}, want {repr want}"; ok := false
+  let text := (← IO.ofExcept s.toScript).text []
+  if text != want then
+    IO.println s!"smt-check: layout: printed {repr text}, want {repr want}"; ok := false
   match ← solver.run s with
   | .sat _ => pure ()
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false
@@ -447,7 +448,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
 def unknownCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let x : Term .int := .var 0
   let hard : TreeScript := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
-  let k := hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header
+  let k ← IO.ofExcept (hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header)
   match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed k with
   | .solverUnknown .resourceLimit =>
     unless ← (Dir.BuildFile.answer solver.z3.digest (.of k.key)).place.path.pathExists do
@@ -485,8 +486,8 @@ def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) :
 
 def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let header := solver.header
-  let abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : TreeScript).keyed header
-  let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : TreeScript).keyed header
+  let abs ← IO.ofExcept (({ vars := [.bool], asserts := [.var 0], shows := [0] } : TreeScript).keyed header)
+  let conf ← IO.ofExcept (({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : TreeScript).keyed header)
   let mut ok := true
   let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
   let asked (s : Solver) (abs : Keyed) : IO (Option (Answer × Keyed)) :=
@@ -518,7 +519,7 @@ def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
     ("another spec", inputs "engine" "ir 2", unsat, false)]
   let mut ok := true
   for (what, ins, script, wantSat) in cases do
-    match ← solver.ask (directKey ins name) (script.prefixed solver.header) with
+    match ← solver.ask (directKey ins name) (← IO.ofExcept (script.prefixed solver.header)) with
     | .sat _ => if !wantSat then IO.println s!"smt-check: direct key, {what}: sat, want unsat"; ok := false
     | .unsat => if wantSat then IO.println s!"smt-check: direct key, {what}: unsat, want sat"; ok := false
     | a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false
@@ -558,13 +559,13 @@ def familyQuestions : Except String (List (String × Script × Script)) := do
   let senv ← (ServiceEnv.of L [] v (← termTysOf v).down lf).mapError fun r => s!"no step environment: {repr r}"
   let inp : SymInput L v lf senv.nT := .event evMI (stateWidth v)
   let ⟨coded⟩ ← codedOf L lf
-  let qs := stepQuestions L [] v senv coded inp
+  let qs ← stepQuestions L [] v senv coded inp
   let ov : ServiceV T := { eventSvc with name := "open", invariants := [] }
   let olf ← lfOf ov
   let oL := svcLayout olf 3
   let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down olf).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL olf
-  let oqs := stepQuestions oL [] ov osenv ocoded (.event eventI (stateWidth ov))
+  let oqs ← stepQuestions oL [] ov osenv ocoded (.event eventI (stateWidth ov))
   let some (_, bc, bq) := oqs.find? (·.1.isNone) | throw "no bound question"
   let some (_, tc, tq) := qs.find? (·.1 == some (.invariant none "small")) | throw "no question about small"
   pure [("step", tc, tq), ("bound", bc, bq)]

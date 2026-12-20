@@ -130,7 +130,7 @@ theorem questions_decode [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (
     (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
   obtain ⟨wf, iwf, below, _, _, _, _, _, _, hcx, -, -, htot, -, hitot, -⟩ := K.contextMeans
-  have hctx' := (q.ask.contextScript.holds_iff q.ask.contextScript_valid M).1 hctx
+  have hctx' := (q.ask.contextScript.holds_iff M).1 hctx
   have hX : ∀ c ∈ (stepAsk L P v senv chk coded inp).kind.context,
       (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := by
     rcases mem_questions hq hqm with rfl | ⟨j, g, f, -, rfl⟩

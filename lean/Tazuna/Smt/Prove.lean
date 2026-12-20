@@ -1010,22 +1010,18 @@ variable (q : TypedScript)
 /-- The question's script: its assertions as nodes of its table. -/
 def script : Script :=
   { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length, tab := q.asked.tab,
-    asserts := q.asked.context ++ q.asked.asserts }
+    asserts := q.asked.context ++ q.asked.asserts, valid := q.asked.valid }
 
 /-- The prefix the question's own assertions are asked after. -/
-def contextScript : Script := { q.script with asserts := q.asked.context }
-
-theorem asserts_lt : ∀ x ∈ q.asked.asserts, x.id < q.contextScript.tab.size :=
-  fun x hx => (q.asked.valid x (List.mem_append_right _ hx)).1
+def contextScript : Script :=
+  { q.script with asserts := q.asked.context, valid := fun x hx => q.asked.valid x (List.mem_append_left _ hx) }
 
 /-- The question's own assertions, as goals after its context. -/
-def goals : Goals q.contextScript.tab := ⟨q.asked.tab, .refl _, q.asked.asserts, q.asserts_lt⟩
+def goals : Goals q.contextScript.tab :=
+  ⟨q.asked.tab, .refl _, q.asked.asserts, fun x hx => q.asked.valid x (List.mem_append_right _ hx)⟩
 
 /-- The question sent after its context. -/
 def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix header).ask q.goals
-
-theorem contextScript_valid : ∀ x ∈ q.contextScript.asserts, x.Valid q.contextScript.tab :=
-  fun x hx => q.asked.valid x (List.mem_append_left _ hx)
 
 end TypedScript
 
@@ -1525,7 +1521,8 @@ def target (j : Nat) : TypedScript :=
 /-- The script a step's questions about targets are asked after. -/
 def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
     (vars : List SmtSort) : Script :=
-  { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab, asserts := K.targetsContext }
+  { datatypes := datatypes, vars := vars, shows := List.range tys.length, tab := K.tab, asserts := K.targetsContext,
+    valid := fun _ hx => K.valid_targetsContext hx }
 
 /-- The goals of the step's targets equal to `g`. -/
 def goalsOf (g : FaultTarget) : List (Tm .bool) := ((q.targets.zip q.kind.goals).filter (·.1 == g)).map (·.2)
@@ -1548,16 +1545,13 @@ theorem anyGoal_made {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goal
 def askAny {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) : TypedScript :=
   q.ask (q.anyGoal gs) (q.anyGoal_made h).1 (q.anyGoal_made h).2.1
 
-/-- The step's targets' prefix holds the context of `askAny`'s question. -/
-theorem targets_hasTrees {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) :
-    (q.kind.targetsScript q.datatypes q.tys q.vars).HasTrees (q.askAny h).contextScript.tree := by
-  have e : (q.kind.targetsScript q.datatypes q.tys q.vars).tree = (q.askAny h).contextScript.tree := by
-    simp only [Script.tree, KindTable.targetsScript, askAny, ask, askWith, TypedScript.contextScript,
-      TypedScript.script, List.append_nil, TreeScript.mk.injEq, and_true, true_and]
-    exact List.map_congr_left fun x hx =>
-      (TermTable.tree_le (q.anyGoal_made h).1 (q.kind.valid_targetsContext hx).1).symm
-  rw [← e]
-  exact Script.hasTrees_tree _ fun x hx => q.kind.valid_targetsContext hx
+/-- The step's targets' prefix means the context of `askAny`'s question. -/
+theorem targets_tree {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) :
+    (q.kind.targetsScript q.datatypes q.tys q.vars).tree = (q.askAny h).contextScript.tree := by
+  simp only [Script.tree, KindTable.targetsScript, askAny, ask, askWith, TypedScript.contextScript,
+    TypedScript.script, List.append_nil, TreeScript.mk.injEq, and_true, true_and]
+  exact List.map_congr_left fun x hx =>
+    (TermTable.tree_le (q.anyGoal_made h).1 (q.kind.valid_targetsContext hx).1).symm
 
 /-- The step's question that `r` names. -/
 def script : KindRequest → TypedScript
@@ -1572,8 +1566,7 @@ def targetsPrefix (header : List String) : Thunk (SharedPrefix q.kind.tab) :=
 
 /-- The goal of `askAny`, as goals after the step's targets' prefix. -/
 def anyGoals {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) : Goals q.kind.tab :=
-  ⟨(q.anyGoal gs).2, (q.anyGoal_made h).1, [(q.anyGoal gs).1], fun x hx => by
-    rw [List.mem_singleton.1 hx]; exact (q.anyGoal_made h).2.1.1⟩
+  ⟨(q.anyGoal gs).2, (q.anyGoal_made h).1, [(q.anyGoal gs).1], fun _ hx => (List.mem_singleton.1 hx) ▸ (q.anyGoal_made h).2.1⟩
 
 /-- The step's question that `r` names as sent: the bound's after its own context, every other after the step's
 targets' prefix `targets`. -/

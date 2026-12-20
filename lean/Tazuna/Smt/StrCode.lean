@@ -156,10 +156,11 @@ decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
 end
 
-/-- The walk continued over the assertions `xs`; an id past the table has no literal below it. Irreducible, so that
-elaborating a question's claim never runs the walk on a symbolic table. -/
-@[irreducible] def TermTable.litsAdd (t : TermTable) (w : LitWalk t) (xs : List (Tm .bool)) : LitWalk t :=
-  xs.foldl (fun w x => if h : x.id < t.size then (t.litsAt x.id h w).1 else w) w
+/-- The walk continued over the assertions `xs`, nodes of `t`. Irreducible, so that elaborating a question's claim never
+runs the walk on a symbolic table. -/
+@[irreducible] def TermTable.litsAdd (t : TermTable) (w : LitWalk t) (xs : List (Tm .bool)) (h : ∀ x ∈ xs, x.Valid t) :
+    LitWalk t :=
+  xs.attach.foldl (fun w x => (t.litsAt x.1.id (h x.1 x.2).1 w).1) w
 
 /-- Whether a script of datatypes `dts` and variables `vars` with literals `lits` reads a string: a literal, a
 variable, or a datatype a variable's sort reaches. A datatype nothing reaches, such as the type of an unused local, leaves

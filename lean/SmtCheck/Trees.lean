@@ -38,12 +38,21 @@ def Tazuna.Smt.Term.builds : List (Σ s, Term s) → B (List Nat)
   | ⟨_, t⟩ :: ts => do pure ((← t.build).id :: (← Term.builds ts))
 end
 
-def Tazuna.Smt.TreeScript.toScript (s : TreeScript) : Script :=
-  let (asserts, tab) := B.mapL Term.build s.asserts TermTable.empty
-  { datatypes := s.datatypes, vars := s.vars, abstract := s.abstract, shows := s.shows, tab, asserts }
+/-- The script of the assertions `asserts` built in `tab`, which a fixture's untyped builder gave: checked to be
+boolean nodes of `tab`. -/
+def Tazuna.Smt.Script.ofNodes (datatypes : List Datatype) (vars : List SmtSort) (abstract : Bool) (shows : List Nat)
+    (tab : TermTable) (asserts : List (Tm .bool)) : Except String Script :=
+  if h : ∀ x ∈ asserts, x.Valid tab then pure ⟨datatypes, vars, abstract, shows, tab, asserts, h⟩
+  else throw "a fixture's assertion is no boolean node of its table"
 
-def Tazuna.Smt.TreeScript.keyed (s : TreeScript) (header : List String) : Keyed := (s.toScript.written header).keyed
+def Tazuna.Smt.TreeScript.toScript (s : TreeScript) : Except String Script :=
+  let (asserts, tab) := B.mapL Term.build s.asserts TermTable.empty
+  Script.ofNodes s.datatypes s.vars s.abstract s.shows tab asserts
+
+def Tazuna.Smt.TreeScript.keyed (s : TreeScript) (header : List String) : Except String Keyed := do
+  pure ((← s.toScript).written header).keyed
 
 /-- The script as a question of its own. -/
-def Tazuna.Smt.TreeScript.prefixed (s : TreeScript) (header : List String) : Prefixed :=
-  (s.toScript.sharedPrefix header).ask ⟨s.toScript.tab, .refl _, [], by simp⟩
+def Tazuna.Smt.TreeScript.prefixed (s : TreeScript) (header : List String) : Except String Prefixed := do
+  let S ← s.toScript
+  pure ((S.sharedPrefix header).ask ⟨S.tab, .refl _, [], by simp⟩)

@@ -41,43 +41,40 @@ def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
 /-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
 def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script :=
   { datatypes := Bd.base.datatypes, vars := Bd.base.vars, shows := List.range Bd.base.tys.length, tab := Bj.tab,
-    asserts := Bj.base.asserts }
+    asserts := Bj.base.asserts, valid := fun x hx => Bj.ok.2.1 x hx }
 
 /-- A cube's goal `q`, of its run `C` from the base `Bj`, as goals after a prefix held in `Bj`'s table. -/
 def cubeGoals {Bj : BaseIn s.L c.P s.v s.senv} (t : TermTable) (ht : t = Bj.tab) (C : CubeRun Bj) {q : Tm .bool}
     (hq : C.goal = some q) : Goals t :=
-  ⟨C.tab, ht ▸ C.le, [q], fun x hx => by rw [List.mem_singleton.1 hx]; exact (C.valid q hq).1⟩
+  ⟨C.tab, ht ▸ C.le, [q], fun _ hx => (List.mem_singleton.1 hx) ▸ C.valid q hq⟩
 
-theorem DepthBase.cubeScript_hasTrees {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (C : CubeRun Bj.toBaseIn)
+theorem DepthBase.cubeScript_tree {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (C : CubeRun Bj.toBaseIn)
     {q : Tm .bool} (hq : C.goal = some q) :
-    (Bj.cubeScript s Bd).HasTrees (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).contextScript.tree := by
-  have e : (Bj.cubeScript s Bd).tree = (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).contextScript.tree := by
-    simp only [Script.tree, DepthBase.cubeScript, cubeAsk, TypedScript.contextScript, TypedScript.script,
-      TreeScript.mk.injEq, and_true, true_and]
-    exact List.map_congr_left fun x hx => (TermTable.tree_le C.le (Bj.ok.2.1 x hx).1).symm
-  rw [← e]
-  exact Script.hasTrees_tree _ fun x hx => Bj.ok.2.1 x hx
+    (Bj.cubeScript s Bd).tree = (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).contextScript.tree := by
+  simp only [Script.tree, DepthBase.cubeScript, cubeAsk, TypedScript.contextScript, TypedScript.script,
+    TreeScript.mk.injEq, and_true, true_and]
+  exact List.map_congr_left fun x hx => (TermTable.tree_le C.le (Bj.ok.2.1 x hx).1).symm
 
 /-- A cube's question, sent after its prefix in the shorter base's table, is the text of `cubeAsk`. -/
 theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
     (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q) :
     (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals s _ rfl C hq)).text () =
       (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.text header :=
-  Script.exact_text _ (fun x hx => (Bj.ok.2.1 x hx).1) header lits _
+  TypedScript.exact_text _ (Bj.cubeScript_tree s Bd C hq) header lits _ rfl
 
-/-- A cube's abstract question, sent after its prefix, is the text of a script that holds `cubeAsk`'s abstract
+/-- A cube's abstract question, sent after its prefix, is the text of a script that means `cubeAsk`'s abstract
 variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
     (C : CubeRun Bj.toBaseIn) {q : Tm .bool} (hq : C.goal = some q)
     {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get.1} {k : Keyed}
     (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ rfl C hq) = some (a, k)) :
-    ∃ v, ∃ V : Script, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.tree.absWith lits = some v ∧
-      V.HasTrees v ∧ k.text () = V.text header :=
-  TypedScript.abs_text (Bj.cubeScript_hasTrees s Bd C hq) rfl h
+    ∃ V : Script, (cubeAsk Bj.base Bd.base C.tab q (C.ask_valid hq)).script.tree.absWith lits = some V.tree ∧
+      k.text () = V.text header :=
+  TypedScript.abs_text (Bj.cubeScript_tree s Bd C hq) rfl h
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
-  let lits := (b.tab.litsAdd .empty b.base.asserts).sorted
+  let lits := (b.tab.litsAdd .empty b.base.asserts fun x hx => b.ok.2.1 x hx).sorted
   { b with
     prefixes := Vector.ofFn fun j =>
       let S := (shorter j).toDepthBase.cubeScript s b

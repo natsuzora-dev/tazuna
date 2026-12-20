@@ -103,7 +103,7 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
   obtain ⟨hinv, hheld, -, hrel⟩ := ask_soundOf chk senv rfl (q := (stepAsk L P v senv chk coded inp).target j)
     (TermTable.Le.refl _) (goal := gj) (ctx := [])
     ⟨(List.append_nil _).symm, by show (stepAsk L P v senv chk coded inp).kind.goals[j]?.toList = _; rw [hgj]; rfl⟩
-    ((Script.holds_iff _ ((stepAsk L P v senv chk coded inp).target j).asked.valid M).1 hM) hS hx (TermTable.Le.refl _)
+    ((Script.holds_iff _ M).1 hM) hS hx (TermTable.Le.refl _)
   exact ⟨hinv, hheld, hrel⟩
 
 end
