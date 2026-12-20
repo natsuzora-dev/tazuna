@@ -251,7 +251,7 @@ theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P v) (senv : ServiceEnv L
   have hfs := stepAsk_fields L P v senv chk coded inp
   subst ha
   refine stepAsk_goal chk senv rfl hS hsupp hkeys hx hcase hsb hxb hside hheld' hcond
-    (hu.noModel_at hfs.2.1 (by
+    (hu.refutes_at hfs.2.1 (by
       show L.datatypes? lf.table = some (stepAsk L P v senv chk coded inp).datatypes
       rw [hfs.1]; exact senv.hdatatypes) ?_ M hM hsel) (hhold hrel)
   show (stepAsk L P v senv chk coded inp).tys.mapM L.sort? = some (stepAsk L P v senv chk coded inp).vars

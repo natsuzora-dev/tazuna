@@ -103,7 +103,7 @@ def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat)
   (List.range' k (nm.back.size - k)).filterMap fun l => nm.back[l]?.bind fun g =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
-/-- What a script means: its declarations and the trees it asserts. A `Script` holds them (`Script.HasTrees`). -/
+/-- What a script means: its declarations and the trees it asserts (`Script.tree`). -/
 structure TreeScript where
   datatypes : List Datatype := []
   vars : List SmtSort := []
@@ -121,8 +121,10 @@ structure Script where
   tab : TermTable := .empty
   asserts : List (Tm .bool) := []
 
-/-- What the script asserts: the trees at its assertions. -/
-noncomputable def Script.meaning (s : Script) : List (Term .bool) := s.asserts.map s.tab.tree
+/-- What the script means: its declarations and the trees at its assertions. -/
+noncomputable def Script.tree (s : Script) : TreeScript :=
+  { datatypes := s.datatypes, vars := s.vars, abstract := s.abstract, asserts := s.asserts.map s.tab.tree,
+    shows := s.shows }
 
 /-- The script `S` holds the tree script `t`: the same declarations, and at its assertions the trees of `t`'s. -/
 structure Script.HasTrees (S : Script) (t : TreeScript) : Prop where

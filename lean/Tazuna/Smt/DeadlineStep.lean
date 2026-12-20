@@ -1198,9 +1198,5 @@ theorem deadlineQuestions_ask [Runnable v] {lf : LayoutFacts v} (chk : Checked P
     deadlineQuestions L chk coded senv deadline dc hdc inp a ha = deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl := by
   subst ha; rfl
 
-/-- Adding the trigger's variable keeps the question's terms. -/
-theorem addVar_trees (q : TypedScript) (ty : Ty) (srt : SmtSort) :
-    (q.addVar ty srt).context = q.context ∧ (q.addVar ty srt).asserts = q.asserts := ⟨rfl, rfl⟩
-
 end
 end Tazuna.Smt

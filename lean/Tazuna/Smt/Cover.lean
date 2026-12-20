@@ -779,12 +779,12 @@ structure ReachedAt (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnab
   bounded : L.written.state s = true
   inBounds : L.written.input x = true
   unsat : ∀ q : TypedScript, q.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.datatypes →
-    q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → ∃ c ∈ q.tree.asserts, ¬ Holds M c
+    q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → q.Refuted M
 
 theorem ReachedAt.ask [Runnable v] {chk : Checked P v} {inp : SymInput L v lf senv.nT} {M : SolverModel} {s : State v}
     {x : Input v} (r : ReachedAt L P v chk senv coded inp M s x) {a : StepAsk L v lf inp.stepKind}
     (ha : stepAsk L P v senv chk coded inp = a) (hu : Unsat L lf.table a.bound) :
-    ∃ c ∈ a.bound.tree.asserts, ¬ Holds M c := by
+    a.bound.Refuted M := by
   subst ha
   obtain ⟨q, hq, -, hqa⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
   have ht := questions_tys rfl q hq
@@ -806,7 +806,7 @@ theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v l
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
   exact ⟨inp, hmem, M, hc, hS, hxd, hcase, Step.front_inv hinv x, Step.front_supp hsupp x, Step.KeysOk.congr hkeys hm hr,
     by rw [Step.front_invariants]; exact hheld, by simpa [Written.state, hr, hm] using hs.2, hxb,
-    fun q ht hd hv hu => hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
+    fun q ht hd hv hu => hu.refutes_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
 
 def FaultObligation (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (g : FaultTarget) (F : Prop) (inp : SymInput L v lf senv.nT) : Prop :=
@@ -825,8 +825,8 @@ theorem kind_fault [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
   have ha : stepAsk L P v senv chk coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
-  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → ∃ a ∈ q.tree.asserts, ¬ Holds M a := fun q hq' hu =>
-    hu.elim (fun hu => hu.noModel_at (questions_tys hqs q hq') (questions_dts hqs q hq')
+  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → q.ask.Refuted M := fun q hq' hu =>
+    hu.elim (fun hu => hu.refutes_at (questions_tys hqs q hq') (questions_dts hqs q hq')
       (questions_vars hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       (fun hd => questions_goalFalse hqs q hq' hd M)
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
@@ -838,7 +838,7 @@ theorem kind_fault [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
   rcases hor with hb | hfit
   · obtain ⟨q, hq, -, hqa⟩ := questions_bound hqs
     have hn := hno q hq (.inl (hqa ▸ hb))
-    rw [Question.tree, hqa] at hn
+    rw [hqa] at hn
     exact .inl hn
   · exact .inr (stepFits_front.2 hfit)
 

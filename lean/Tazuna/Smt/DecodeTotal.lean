@@ -118,7 +118,7 @@ theorem questions_decode [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (
     {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs))
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n))
-    (hctx : ∀ a ∈ q.ask.context, Holds M a) :
+    (hctx : ∀ a ∈ q.ask.contextScript.tree.asserts, Holds M a) :
     ∃ s x, (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
       inp.decode M L chk.callerStructureFree = some x := by
   have htys := questions_tys hq q hqm
@@ -130,15 +130,12 @@ theorem questions_decode [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (
     (lf.Sorted_push _ (stepInputs_within hmem _ (List.getElem_mem h)) _).1 (hip n h)
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
   obtain ⟨wf, iwf, below, _, _, _, _, _, _, hcx, -, -, htot, -, hitot, -⟩ := K.contextMeans
-  have hsub : ∀ c ∈ (stepAsk L P v senv chk coded inp).context, c ∈ q.ask.context := by
-    rcases mem_questions hq hqm with rfl | ⟨j, g, f, -, rfl⟩
-    · exact fun _ h => h
-    · exact fun _ h => by rw [((stepAsk L P v senv chk coded inp).target_trees j).1]; exact List.mem_append_left _ h
+  have hctx' := (q.ask.contextScript.holds_iff q.ask.contextScript_valid M).1 hctx
   have hX : ∀ c ∈ (stepAsk L P v senv chk coded inp).kind.context,
-      (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := fun c hc => by
-    have := hctx _ (hsub _ (List.mem_map_of_mem hc))
-    unfold Holds at this
-    exact (TermTable.holds_tree (K.valid c (by simp [hc])) M).1 this
+      (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := by
+    rcases mem_questions hq hqm with rfl | ⟨j, g, f, -, rfl⟩
+    · exact hctx'
+    · exact fun c h => hctx' c (List.mem_append_left _ h)
   rw [hcx] at hX
   obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars.2 htot (hX wf (by simp)) (hX below (by simp)) hst
   have hterms := stepInputs_terms hmem

@@ -228,12 +228,12 @@ end
 theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    (hshow : ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) → ∃ c ∈ q.tree.asserts, ¬ Holds M c)
+    (hshow : ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) → q.Refuted M)
     {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x)
+    (hb : a.bound.Refuted M ∨ StepFits L P v s x)
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) : ¬ Hits v gs[j] x (step v s x) := by
   cases hmay : mayShow P gs[j] inp
   · exact mayShow_sound hmay hx hinv

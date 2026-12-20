@@ -77,26 +77,19 @@ end
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
 
-/-- A step's deadline questions are asked after the step's targets' prefix and the trigger's well-formedness, each about
-one of its goals, over the step's variables and the trigger's. -/
-theorem deadlineQuestions_trees {lf : LayoutFacts v} [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
+/-- A step's deadline questions are asked in the table of the step's deadline goals, after the step's targets' prefix
+and the trigger's well-formedness, each about one of its goals, over the step's variables and the trigger's. -/
+theorem deadlineQuestions_asked {lf : LayoutFacts v} [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
     {senv : ServiceEnv L P v lf} {deadline : DeadlineV T Nat v.data v.event}
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} {hdc : dc.Ok senv.tab} {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a) :
-    (∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1,
-        (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2],
-      q.context = a.context ++ [a.side, a.held, a.cond] ++
-        [(deadlineGoals L senv deadline dc inp a).2.tree (deadlineGoals L senv deadline dc inp a).1.1] ∧
+    (∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1, (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2],
+      q.asked.tab = (deadlineGoals L senv deadline dc inp a).2 ∧ q.asked.context = a.kind.targetsContext ++ [(deadlineGoals L senv deadline dc inp a).1.1] ∧
       q.datatypes = a.datatypes ∧ q.tys = a.tys ++ [v.event] ∧ q.vars = a.vars ++ [senv.inputs.trigger.sort]) ∧
-    (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1.asserts =
-      [(deadlineGoals L senv deadline dc inp a).2.tree (deadlineGoals L senv deadline dc inp a).1.2.1] ∧
-    (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.asserts =
-      [(deadlineGoals L senv deadline dc inp a).2.tree (deadlineGoals L senv deadline dc inp a).1.2.2] := by
+    (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1.asked.asserts = [(deadlineGoals L senv deadline dc inp a).1.2.1] ∧ (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.asked.asserts = [(deadlineGoals L senv deadline dc inp a).1.2.2] := by
   subst ha
   unfold deadlineQuestions
-  simp only [StepAsk.deadlineAsks, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    addVar_trees, StepAsk.askWith_trees, List.map_cons, List.map_nil]
-  simp [TypedScript.addVar, QuestionEnv.askWith]
+  simp [StepAsk.deadlineAsks, TypedScript.addVar, QuestionEnv.askWith]
 
 /-- Where a step's deadline question fails at the model, with the step's context, side conditions, invariants and
 condition holding and the trigger decoding, the question's goal fails. -/
@@ -110,41 +103,30 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
     (hside : a.kind.tab.Holds M a.kind.side) (hheld : a.kind.tab.Holds M a.kind.held)
     (hcond : a.kind.tab.Holds M a.t.cond) {tr : v.event.den0 T}
     (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
-    {j : Bool} (hun : ∃ c ∈ (if j then (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2
-      else (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1).tree.asserts, ¬ Holds M c) :
-    ¬ (deadlineGoals L senv deadline dc inp a).2.Holds M
-      (if j then (deadlineGoals L senv deadline dc inp a).1.2.2 else (deadlineGoals L senv deadline dc inp a).1.2.1) := by
+    {j : Bool} (hun : (if j then (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2 else (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1).Refuted M) :
+    ¬ (deadlineGoals L senv deadline dc inp a).2.Holds M (if j then (deadlineGoals L senv deadline dc inp a).1.2.2 else (deadlineGoals L senv deadline dc inp a).1.2.1) := by
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp a ha
-  obtain ⟨hall, h1, h2⟩ := deadlineQuestions_trees (hdc := hdc) ha
-  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb
-  have hcond' : Holds M a.cond := by
-    subst ha
-    rw [StepAsk.holds_cond, (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).condEq]
-    exact hcond
+  obtain ⟨hall, h1, h2⟩ := deadlineQuestions_asked (hdc := hdc) ha
+  have hT := stepAsk_targetsContext ha (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb) hside hheld hcond
   have htwf : (deadlineGoals L senv deadline dc inp a).2.Holds M (deadlineGoals L senv deadline dc inp a).1.1 :=
     (hG.2.2.2.2.1.2 M (decode_sorted _ _ _ htr)).2 (by simp [htr])
-  have key : ∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1,
-      (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2], ∀ g : Tm .bool,
-      g.Valid (deadlineGoals L senv deadline dc inp a).2 →
-      q.asserts = [(deadlineGoals L senv deadline dc inp a).2.tree g] → (∃ c ∈ q.tree.asserts, ¬ Holds M c) →
+  have key : ∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1, (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2], ∀ g : Tm .bool, q.asked.asserts = [g] → q.Refuted M →
       ¬ (deadlineGoals L senv deadline dc inp a).2.Holds M g := by
-    intro q hq g hgv hqa hun hg
-    obtain ⟨c, hc', hna⟩ := TypedScript.own (by
-      rw [(hall q hq).1]
-      intro c hc'
-      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
-      rcases hc' with (hc' | rfl | rfl | rfl) | rfl
-      · exact hctx c hc'
-      · exact a.holds_side.2 hside
-      · exact a.holds_held.2 hheld
-      · exact hcond'
-      · exact (TermTable.holds_tree hG.2.1 M).2 htwf) hun
+    intro q hq g hqa hun hg
+    obtain ⟨htab, hctxq, -⟩ := hall q hq
+    obtain ⟨c, hc', hna⟩ := TypedScript.own (q := q) (fun c hc' => by
+      rw [hctxq, List.mem_append] at hc'
+      rw [htab]
+      rcases hc' with hc' | hc'
+      · exact (TermTable.Holds.le hG.1 (a.kind.valid_targetsContext hc').1).2 (hT c hc')
+      · rw [List.mem_singleton.1 hc']; exact htwf) hun
     rw [hqa, List.mem_singleton] at hc'
     subst hc'
-    exact hna ((TermTable.holds_tree hgv M).2 hg)
+    rw [htab] at hna
+    exact hna hg
   cases j
-  · exact key _ (by simp) _ hG.2.2.1 h1 (by simpa using hun)
-  · exact key _ (by simp) _ hG.2.2.2.1 h2 (by simpa using hun)
+  · exact key _ (by simp) _ h1 (by simpa using hun)
+  · exact key _ (by simp) _ h2 (by simpa using hun)
 
 /-- A step whose deadline questions fail at the model, from a state that decodes and keeps the step's
 assumptions, with the deadline's functions fitting there or the question whether they fail failing too, breaks the
@@ -153,15 +135,15 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
     {coded : StateCoded L lf} {deadline : DeadlineV T Nat v.data v.event}
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} (hdc : dc.Ok senv.tab) {inp : SymInput L v lf senv.nT}
     {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    (hunT : ∃ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.tree.asserts, ¬ Holds M c)
+    (hunT : (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2.Refuted M)
     {s : State v} (hS : a.S.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : a.t.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x) (htime : Step.timelyAt s x = true)
+    (hb : a.bound.Refuted M ∨ StepFits L P v s x) (htime : Step.timelyAt s x = true)
     {tr : v.event.den0 T} (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr))
     (hunB : (∃ dc' : DeadlineCode L senv.tys.data senv.tys.event deadline, ∃ hdc' : dc'.Ok senv.tab,
-        ∃ c ∈ (deadlineQuestions L chk coded senv deadline dc' hdc' inp a ha).1.tree.asserts, ¬ Holds M c) ∨
+        (deadlineQuestions L chk coded senv deadline dc' hdc' inp a ha).1.Refuted M) ∨
       DeadlineFits L deadline s x tr) :
     ∀ p ∈ deadline.breaks s x tr, p.waiting = true ∧ ¬ instFitsAt L.count v.machines s.data := by
   obtain ⟨hside, hheldH, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
@@ -181,7 +163,7 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv :
   have E := hG.2.2.2.2.2 M s x tr hR hx hrel htv
   have own := fun j => deadline_own (j := j) (hdc := hdc) chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond htr
   have ownB : ∀ (dc' : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc' : dc'.Ok senv.tab),
-      (∃ c ∈ (deadlineQuestions L chk coded senv deadline dc' hdc' inp a ha).1.tree.asserts, ¬ Holds M c) →
+      ((deadlineQuestions L chk coded senv deadline dc' hdc' inp a ha).1.Refuted M) →
       ¬ ((ClockFits L s x ∧ Step.timelyAt s x = true) ∧
         (¬ ((deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1) ∨
           ((step v s x).outcome = .accepted ∧ ¬ DeadlineAppFits L deadline s x tr))) := by
@@ -232,7 +214,7 @@ theorem deadlineQuestions_facts {lf : LayoutFacts v} [Runnable v] {chk : Checked
       q.tys = stateTys v ++ inp.tys ++ [v.event] ∧ L.datatypes? lf.table = some q.datatypes ∧
       q.tys.mapM L.sort? = some q.vars := by
   intro q hq
-  obtain ⟨-, hd, ht, hv⟩ := (deadlineQuestions_trees (hdc := hdc) rfl).1 q hq
+  obtain ⟨-, -, hd, ht, hv⟩ := (deadlineQuestions_asked (hdc := hdc) rfl).1 q hq
   obtain ⟨fd, ft, fv⟩ := stepAsk_fields L P v senv chk coded inp
   refine ⟨by rw [ht, ft], by rw [hd, fd]; exact senv.hdatatypes, ?_⟩
   rw [ht, hv, ft, fv, List.mapM_append, List.mapM_append, stateSorts_eq, SymInput.sorts_eq senv.inputs]
@@ -297,7 +279,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
       (∀ j (h : j < (stateTys v ++ inp.tys ++ more).length),
         Sorted L lf.table (stateTys v ++ inp.tys ++ more)[j] (M.vars j)) →
       LayoutSorted L lf.table (stateTys v ++ inp.tys ++ more) M →
-      (∃ c ∈ (stepAsk L P v senv chk coded inp).bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x := by
+      (stepAsk L P v senv chk coded inp).bound.Refuted M ∨ StepFits L P v s x := by
     intro inp hmem hcv M more vs hvs hM hsel
     rcases hfit with hfit | hbu
     · exact .inr hfit
@@ -311,7 +293,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
           some (stepAsk L P v senv chk coded inp).bound.vars := by
         show _ = some (stepAsk L P v senv chk coded inp).vars
         rw [hbt, fv, List.mapM_append, stateSorts_eq, SymInput.sorts_eq senv.inputs]; rfl
-      refine .inl (hu.noModel_at hbt hbd hbv M
+      refine .inl (hu.refutes_at hbt hbd hbv M
         (fun n h => varSorted_of_sorted (by
           have := hM n (by simp at h ⊢; omega)
           rwa [List.getElem_append_left (by simpa using h)] at this))
@@ -326,16 +308,16 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
       obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, hext⟩ := hcw
       obtain ⟨dc, hdc, hu⟩ := hl inp hmem hcv
       obtain ⟨ht, hd, hv⟩ := deadlineQuestions_facts (hdc := hdc) _ (List.mem_cons_of_mem _ List.mem_cons_self)
-      have hun := hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
+      have hun := hu.refutes_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
       have hvar : M.vars (trigVar inp) = tw := by simpa [trigVar] using hext 0 (by simp)
       have hunB : (∃ dc' : DeadlineCode L senv.tys.data senv.tys.event deadline, ∃ hdc' : dc'.Ok senv.tab,
-          ∃ c ∈ (deadlineQuestions L chk coded senv deadline dc' hdc' inp _ rfl).1.tree.asserts, ¬ Holds M c) ∨
+          (deadlineQuestions L chk coded senv deadline dc' hdc' inp _ rfl).1.Refuted M) ∨
           DeadlineFits L deadline s x tr := by
         rcases hrf with hf | hbu
         · exact .inr (hf tr (by rw [htw]; rfl))
         · obtain ⟨dc', hdc', hu'⟩ := hbu inp hmem hcv
           obtain ⟨hbt, hbd, hbv⟩ := deadlineQuestions_facts (hdc := hdc') _ List.mem_cons_self
-          exact .inl ⟨dc', hdc', hu'.noModel_at hbt hbd hbv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
+          exact .inl ⟨dc', hdc', hu'.refutes_at hbt hbd hbv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
       obtain ⟨fd, ft, fv⟩ := stepAsk_fields L P v senv chk coded inp
       exact step_keeps chk senv hdc rfl hun hS hinv hsupp hkeys hheld hxd hcase hW.2 hxb
         (bnd inp hmem hcv M [v.event] _ (by rw [← ht]; exact hv) hM hsel) htime
@@ -350,7 +332,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) 
   · rw [hfix] at hcv hcw
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
     simp only [List.append_nil] at hM hsel
-    have hb : (∃ c ∈ (stepAsk L P v senv chk coded inp).bound.tree.asserts, ¬ Holds M c) ∨ StepFits L P v s x := by
+    have hb : (stepAsk L P v senv chk coded inp).bound.Refuted M ∨ StepFits L P v s x := by
       obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v ++ inp.tys ++ []).mapM L.sort? = some vs :=
         ⟨_, by rw [List.append_nil, List.mapM_append, stateSorts_eq lf coded, SymInput.sorts_eq senv.inputs]; rfl⟩
       exact bnd inp hmem hcv M [] vs hvs (by simpa using hM) (by simpa using hsel)
@@ -467,13 +449,16 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     {hdc : dc.Ok senv.tab}
     (hM : ∀ n (h : n < (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.tys.length),
       VarSorted L lf.table (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.tys[n] (M.vars n))
-    (hctx : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.context, Holds M c) :
+    (hctx : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.tree.asserts, Holds M c) :
     ∃ s x tr, (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
       inp.decode M L chk.callerStructureFree = some x ∧ decodeV (T := T) L v.event (M.vars (trigVar inp)) = some tr := by
   obtain ⟨ht, -, -⟩ := deadlineQuestions_facts (hdc := hdc) _ (List.mem_cons_of_mem _ List.mem_cons_self)
-  obtain ⟨hall, -, -⟩ := deadlineQuestions_trees (hdc := hdc) (rfl : stepAsk L P v senv chk coded inp = _)
-  have hq := (hall _ (List.mem_cons_of_mem _ List.mem_cons_self)).1
+  obtain ⟨hall, -, -⟩ := deadlineQuestions_asked (hdc := hdc) (rfl : stepAsk L P v senv chk coded inp = _)
+  obtain ⟨htab, hq, -⟩ := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp _ rfl
+  have hctx' : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.context, (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.tab.Holds M c :=
+    ((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript.holds_iff (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.contextScript_valid M).1 hctx
+  rw [htab] at hctx'
   rw [ht] at hM
   have hin := stepInputs_isStructureFree chk.callerStructureFree hmem
   have hst := sorted_append_left (B := inp.tys ++ [v.event]) (by simpa using hM) (stateTys_isStructureFree lf)
@@ -488,10 +473,9 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
   have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
   obtain ⟨wf, iwf, below, _, _, _, _, _, _, hcx, -, -, htot, -, hitot, -⟩ := K.contextMeans
   have hX : ∀ c ∈ (stepAsk L P v senv chk coded inp).kind.context,
-      (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := fun c hc => by
-    have := hctx _ (by rw [hq]; exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem hc)))
-    unfold Holds at this
-    exact (TermTable.holds_tree (K.valid c (by simp [hc])) M).1 this
+      (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := fun c hc =>
+    (TermTable.Holds.le hG.1 ((stepAsk L P v senv chk coded inp).kind.valid_context hc).1).1
+      (hctx' c (by rw [hq]; exact List.mem_append_left _ (List.mem_append_left _ hc)))
   rw [hcx] at hX
   obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars.2 htot (hX wf (by simp)) (hX below (by simp)) hst
   obtain ⟨x, hx⟩ := hitot M (by rw [stepInputs_terms hmem]; exact forall2_range_vars inp.tys _ hip) (hX iwf (by simp))
@@ -504,31 +488,30 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     have := hM (trigVar inp) hlt
     rw [heq] at this
     exact (lf.Sorted_push _ lf.tys.event _).1 (sorted_of_varSorted hev this)
-  have htwf := hctx ((deadlineGoals L senv deadline dc inp (stepAsk L P v senv chk coded inp)).2.tree
-    (deadlineGoals L senv deadline dc inp (stepAsk L P v senv chk coded inp)).1.1) (by rw [hq]; simp)
-  unfold Holds at htwf
-  have hsome := (hG.2.2.2.2.1.2 M hsrt).1 ((TermTable.holds_tree hG.2.1 M).1 htwf)
+  have hsome := (hG.2.2.2.2.1.2 M hsrt).1 (hctx' _ (by rw [hq]; simp))
   obtain ⟨tr, htr⟩ := Option.isSome_iff_exists.1 hsome
   exact ⟨s, x, tr, hs, hx, htr⟩
 
 theorem deadline_cti {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} {deadline : DeadlineV T Nat v.data v.event}
     {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} {hdc : dc.Ok senv.tab} {inp : SymInput L v lf senv.nT}
-    (hM : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.tree.asserts, Holds M c)
+    (hM : ∀ c ∈ (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.script.tree.asserts, Holds M c)
     {s : State v}
     (hS : (stepAsk L P v senv chk coded inp).S.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {tr : v.event.den0 T} (htr : decodeV (T := T) L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_isStructureFree tr)) :
     deadline.breaks s x tr ≠ [] := by
-  obtain ⟨hall, -, h2⟩ := deadlineQuestions_trees (hdc := hdc) (rfl : stepAsk L P v senv chk coded inp = _)
-  have hq := (hall _ (List.mem_cons_of_mem _ List.mem_cons_self)).1
+  obtain ⟨hall, -, h2⟩ := deadlineQuestions_asked (hdc := hdc) (rfl : stepAsk L P v senv chk coded inp = _)
+  obtain ⟨htab, hq, -⟩ := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have hG := deadlineGoals_made L chk coded senv deadline hdc inp _ rfl
-  obtain ⟨-, -, hgoal, hrel⟩ := ask_soundOf chk senv rfl ⟨hq, h2⟩ hM hS hx hG.1
+  obtain ⟨-, -, hgoal, hrel⟩ := ask_soundOf chk senv rfl (q := (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2) (by rw [htab]; exact hG.1) ⟨hq, h2⟩
+    (((deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.script.holds_iff (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).2.asked.valid M).1 hM) hS hx hG.1
+  rw [htab] at hgoal
   have hS0 : (stepAsk L P v senv chk coded inp).S.Valid (stepAsk L P v senv chk coded inp).kind.tab :=
     (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars.1
   have hR := StateRel.le hG.1 hS0 (decode_state hS)
   have E := hG.2.2.2.2.2 M s x tr hR hx hrel (decode_rel _ _ _ htr)
-  obtain ⟨-, -, -, -, hb⟩ := E.2.1 ((TermTable.holds_tree hG.2.2.2.1 M).1 hgoal)
+  obtain ⟨-, -, -, -, hb⟩ := E.2.1 hgoal
   intro hnil
   have hun : ∀ p, deadline.broken s x tr p = false := fun p => by
     simp only [DeadlineV.breaks, List.filter_eq_nil_iff, List.mem_cons, List.not_mem_nil, or_false] at hnil

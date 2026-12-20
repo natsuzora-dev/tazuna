@@ -40,12 +40,8 @@ theorem cubeAsk_noModel {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : 
     (hu : Unsat L lf.table (cubeAsk Bj Bd tab q h)) (hd : L.datatypes? lf.table = some Bd.datatypes)
     (hv : Bd.tys.mapM L.sort? = some Bd.vars) (M : SolverModel)
     (hM : ∀ n (h : n < Bd.tys.length), VarSorted L lf.table Bd.tys[n] (M.vars n))
-    (hS : LayoutSorted L lf.table Bd.tys M) : ∃ x ∈ Bj.asserts ++ [q], ¬ tab.Holds M x := by
-  obtain ⟨a, ha, hna⟩ := hu.noModel_at rfl hd hv M hM hS
-  simp only [TypedScript.tree, TypedScript.context, TypedScript.asserts, cubeAsk, ← List.map_append]
-    at ha
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
-  exact ⟨x, hx, fun hh => hna ((TermTable.holds_tree (h x hx) M).2 hh)⟩
+    (hS : LayoutSorted L lf.table Bd.tys M) : ∃ x ∈ Bj.asserts ++ [q], ¬ tab.Holds M x :=
+  hu.refutes_at rfl hd hv M hM hS
 
 theorem cubeAsk_tab {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {Bj Bd : UnrollBase L v lf n}
     {tab tab' : TermTable} {q : Tm .bool} (e : tab = tab') {h : ∀ x ∈ Bj.asserts ++ [q], x.Valid tab}

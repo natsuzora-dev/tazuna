@@ -18,11 +18,24 @@ theorem ScriptPrefix.extend_append (p : ScriptPrefix) (as bs : List (Tm .bool)) 
     p.extend (as ++ bs) = (p.extend as).extend bs := by
   simp [ScriptPrefix.extend, List.foldl_append]
 
-/-- A script that holds a tree script means its assertions. -/
-theorem Script.HasTrees.meaning {S : Script} {t : TreeScript} (h : S.HasTrees t) : S.meaning = t.asserts := by
+/-- A script that holds a tree script means it. -/
+theorem Script.HasTrees.tree {S : Script} {t : TreeScript} (h : S.HasTrees t) : S.tree = t := by
   have e := congrArg (List.map fun x : Σ s, Term s => Term.asSort .bool x) h.asserts
   simp only [List.map_map, Function.comp_def, Term.asSort_self, List.map_id'] at e
-  exact e
+  obtain ⟨td, tv, ta, tas, tsh⟩ := t
+  simp only [Script.tree, h.datatypes, h.vars, h.abstract, h.shows]
+  exact congrArg (TreeScript.mk td tv ta · tsh) e
+
+/-- A script whose assertions are nodes of its table holds what it means. -/
+theorem Script.hasTrees_tree (S : Script) (h : ∀ x ∈ S.asserts, x.Valid S.tab) : S.HasTrees S.tree where
+  datatypes := rfl
+  vars := rfl
+  abstract := rfl
+  shows := rfl
+  lt x hx := (h x hx).1
+  asserts := by
+    simp only [Script.tree, List.map_map]
+    exact List.map_congr_left fun x hx => TermTable.unfold_tree (h x hx)
 
 /-- The trees the script asserts. -/
 noncomputable def Script.trees (s : Script) : List (Σ s, Term s) := s.asserts.map (s.tab.unfold ·.id)

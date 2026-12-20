@@ -1015,16 +1015,6 @@ def script : Script :=
 /-- The prefix the question's own assertions are asked after. -/
 def contextScript : Script := { q.script with asserts := q.asked.context }
 
-/-- The context, as trees. -/
-noncomputable def context : List (Term .bool) := q.asked.context.map q.asked.tab.tree
-
-/-- The question's own assertions, as trees. -/
-noncomputable def asserts : List (Term .bool) := q.asked.asserts.map q.asked.tab.tree
-
-/-- What the question asks, as trees. -/
-noncomputable def tree : TreeScript :=
-  { datatypes := q.datatypes, vars := q.vars, asserts := q.context ++ q.asserts, shows := List.range q.tys.length }
-
 theorem asserts_lt : ∀ x ∈ q.asked.asserts, x.id < q.contextScript.tab.size :=
   fun x hx => (q.asked.valid x (List.mem_append_right _ hx)).1
 
@@ -1034,22 +1024,8 @@ def goals : Goals q.contextScript.tab := ⟨q.asked.tab, .refl _, q.asked.assert
 /-- The question sent after its context. -/
 def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix header).ask q.goals
 
-/-- The context holds the trees it was built from. -/
-theorem contextScript_hasTrees : q.contextScript.HasTrees { q.tree with asserts := q.context } where
-  datatypes := rfl
-  vars := rfl
-  abstract := rfl
-  shows := rfl
-  lt x hx := (q.asked.valid x (List.mem_append_left _ hx)).1
-  asserts := by
-    simp only [contextScript, script, context, List.map_map]
-    exact List.map_congr_left fun x hx =>
-      TermTable.unfold_tree (q.asked.valid x (List.mem_append_left _ hx))
-
-theorem asserts_unfold :
-    q.asked.asserts.map (q.asked.tab.unfold ·.id) = q.asserts.map (⟨.bool, ·⟩) := by
-  simp only [asserts, List.map_map]
-  exact List.map_congr_left fun x hx => TermTable.unfold_tree (q.asked.valid x (List.mem_append_right _ hx))
+theorem contextScript_valid : ∀ x ∈ q.contextScript.asserts, x.Valid q.contextScript.tab :=
+  fun x hx => q.asked.valid x (List.mem_append_left _ hx)
 
 end TypedScript
 
@@ -1068,10 +1044,6 @@ structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) 
   request : KindRequest
   ask : TypedScript
   goalFalse : Bool
-
-noncomputable abbrev Question.tree {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-    (q : Question L v lf n) : TreeScript :=
-  q.ask.tree
 
 def stateTys (v : ServiceV T) : List Ty :=
   StateField.all.map (StateField.ty v) ++ v.machines.map (·.table)
@@ -1504,18 +1476,6 @@ def stepAsk [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : Sy
 
 end
 
-namespace StepAsk
-variable {L : Layout} {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k)
-
-/-- The step's context, as trees. -/
-noncomputable def context : List (Term .bool) := a.kind.context.map a.kind.tab.tree
-noncomputable def side : Term .bool := a.kind.tab.tree a.kind.side
-noncomputable def held : Term .bool := a.kind.tab.tree a.kind.held
-noncomputable def cond : Term .bool := a.kind.tab.tree a.kind.cond
-noncomputable def boundT : Term .bool := a.kind.tab.tree a.kind.bound
-
-end StepAsk
-
 namespace QuestionEnv
 variable (q : QuestionEnv)
 
@@ -1590,20 +1550,14 @@ def askAny {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) : Typed
 
 /-- The step's targets' prefix holds the context of `askAny`'s question. -/
 theorem targets_hasTrees {gs : List (Tm .bool)} (h : ∀ x ∈ gs, x ∈ q.kind.goals) :
-    (q.kind.targetsScript q.datatypes q.tys q.vars).HasTrees
-      { (q.askAny h).tree with asserts := (q.askAny h).context } where
-  datatypes := rfl
-  vars := rfl
-  abstract := rfl
-  shows := rfl
-  lt x hx := (q.kind.valid_targetsContext hx).1
-  asserts := by
-    have e : (q.kind.targetsContext ++ []).map (fun x : Tm .bool => (q.anyGoal gs).2.unfold x.id) = (q.askAny h).context.map (⟨.bool, ·⟩) :=
-      (q.askAny h).contextScript_hasTrees.asserts
-    rw [List.append_nil] at e
-    show q.kind.targetsContext.map (fun x : Tm .bool => q.kind.tab.unfold x.id) = _
-    exact (List.map_congr_left fun x hx =>
-      (TermTable.unfold_le (q.anyGoal_made h).1 (q.kind.valid_targetsContext hx).1).symm).trans e
+    (q.kind.targetsScript q.datatypes q.tys q.vars).HasTrees (q.askAny h).contextScript.tree := by
+  have e : (q.kind.targetsScript q.datatypes q.tys q.vars).tree = (q.askAny h).contextScript.tree := by
+    simp only [Script.tree, KindTable.targetsScript, askAny, ask, askWith, TypedScript.contextScript,
+      TypedScript.script, List.append_nil, TreeScript.mk.injEq, and_true, true_and]
+    exact List.map_congr_left fun x hx =>
+      (TermTable.tree_le (q.anyGoal_made h).1 (q.kind.valid_targetsContext hx).1).symm
+  rw [← e]
+  exact Script.hasTrees_tree _ fun x hx => q.kind.valid_targetsContext hx
 
 /-- The step's question that `r` names. -/
 def script : KindRequest → TypedScript
@@ -1654,37 +1608,6 @@ def prefixed : Request → Prefixed
   | .own s header => s.prefixed header
 
 end Request
-
-namespace StepAsk
-variable {L : Layout} {w : ServiceV T} {lf : LayoutFacts w} {k : StepKind} (a : StepAsk L w lf k)
-
-theorem bound_trees : a.bound.context = a.context ∧ a.bound.asserts = [a.boundT] := ⟨rfl, rfl⟩
-
-theorem askWith_trees (ctx : List (Tm .bool)) (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2)
-    (hv : ∀ x ∈ ctx ++ [r.1], x.Valid r.2) :
-    (a.askWith ctx r hle hv).context = a.context ++ [a.side, a.held, a.cond] ++ ctx.map r.2.tree ∧
-      (a.askWith ctx r hle hv).asserts = [r.2.tree r.1] := by
-  refine ⟨?_, rfl⟩
-  show (a.kind.targetsContext ++ ctx).map r.2.tree = _
-  rw [List.map_append, List.map_congr_left fun x hx => TermTable.tree_le hle (a.kind.valid_targetsContext hx).1]
-  simp [KindTable.targetsContext, context, side, held, cond]
-
-theorem ask_trees (r : Tm .bool × TermTable) (hle : a.kind.tab.Le r.2) (hv : r.1.Valid r.2) :
-    (a.ask r hle hv).context = a.context ++ [a.side, a.held, a.cond] ∧ (a.ask r hle hv).asserts = [r.2.tree r.1] := by
-  have h := a.askWith_trees [] r hle
-  simp only [List.map_nil, List.append_nil] at h
-  exact h _
-
-theorem target_trees (j : Nat) :
-    (a.target j).context = a.context ++ [a.side, a.held, a.cond] ∧
-      (a.target j).asserts = (a.kind.goals[j]?.map a.kind.tab.tree).toList := by
-  refine ⟨?_, ?_⟩
-  · show a.kind.targetsContext.map a.kind.tab.tree = _
-    simp [KindTable.targetsContext, context, side, held, cond]
-  · show a.kind.goals[j]?.toList.map a.kind.tab.tree = _
-    cases a.kind.goals[j]? <;> rfl
-
-end StepAsk
 
 section
 variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
