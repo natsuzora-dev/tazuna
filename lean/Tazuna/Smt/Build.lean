@@ -725,6 +725,11 @@ until those are typed. -/
   let r := x t
   ⟨r.2, h.1, ⟨r.1, h.2⟩⟩
 
+theorem B.grown_val {α : Type} {P : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P) :
+    (B.grown x h).val.val = (x t).1 := by
+  unfold B.grown
+  rfl
+
 /-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that
 keeps its handles valid reaches: how untyped callers reach typed readers until they are typed. -/
 @[inline] def B.typed {α : Type} {s : SmtSort} {F : TermTable → Type} (x : Tm s)

@@ -116,7 +116,7 @@ def certOk (cube : CubeFn L P v senv) (dead : PickKind v → Bool) (base : Depth
 
 def CubeAnswered (cube : CubeFn L P v senv) (base : DepthBases L P v chk senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
-    cube Bj.1 ps = some C → C.val.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1.base C q)
+    cube Bj.1 ps = some C → C.val.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1.val.base C q)
 
 theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv} {dead : PickKind v → Bool}
     {base : DepthBases L P v chk senv} {d : Nat}
@@ -142,7 +142,7 @@ theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv} {d
       · exact absurd rfl hl
   have hleaf : ∀ ps (Bj : {B // depthChain L P v chk senv (d - ps.length) = B}) C,
       base (d - ps.length) = some Bj → cube Bj.1 ps = some C →
-      (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1.base C q)) →
+      (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1.val.base C q)) →
       CubeClosed L chk cube d ps := fun ps Bj C _ hC hq => ⟨Bj.1, Bd.1, C, Bj.2, Bd.2, hC, hq⟩
   refine CoverCert.cover (Answered := CubeAnswered cube base d) (fun ps hl hs => ?_) (fun ps hl ha hu => ?_) c []
     hok hans

@@ -1023,33 +1023,29 @@ theorem OneChain.tys_snoc [Runnable v] {X X' X'' : TermTable} {hc : v.caller.isS
 
 end
 
-/-- An unrolled base and the table its terms are in, which keeps the service's. -/
-structure BaseIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) where
-  base : UnrollBase L v lf senv.nT
-  tab : TermTable
-  ok : senv.tab.Le tab ∧ base.Valid tab
+/-- An unrolled base whose terms are in the table `u`. -/
+structure BaseRoots (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (u : TermTable) where
+  base : UnrollBase L v lf n
+  valid : base.Valid u
 
-theorem BaseIn.extend_ok [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (p : BaseIn L P v senv) :
-    senv.tab.Le (extendBase L P v senv p.base [none] p.tab.fork).2 ∧
-      (extendBase L P v senv p.base [none] p.tab.fork).1.Valid
-        (extendBase L P v senv p.base [none] p.tab.fork).2 := by
-  have hf := TermTable.le_fork p.tab
-  have hm := extendBase_made chk senv [none] (U := p.base) (st := p.tab.fork) (p.ok.1.trans hf)
-    (p.ok.2.le hf)
-  exact ⟨(p.ok.1.trans hf).trans hm.le, hm.here.1⟩
+/-- An unrolled base in a table that keeps the service's. -/
+abbrev BaseIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :=
+  Grown senv.tab (BaseRoots L v lf senv.nT)
 
 /-- The base `p` with a step added, built in a fork of its table. -/
 def BaseIn.extend (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v)
     {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (p : BaseIn L P v senv) : BaseIn L P v senv :=
-  ⟨(extendBase L P v senv p.base [none] p.tab.fork).1,
-    (extendBase L P v senv p.base [none] p.tab.fork).2, BaseIn.extend_ok chk senv p⟩
+  have hf := TermTable.le_fork p.tab
+  .weaken (p.le.trans hf) <|
+    (B.grown (extendBase L P v senv p.val.base [none])
+      (extendBase_made chk senv [none] (p.le.trans hf) (p.val.valid.le hf))).bind fun _ U =>
+      .pure ⟨U.val, (U.holds _ (.refl _)).1⟩
 
 /-- Search's base of `d` steps and its table: the base of one step fewer with a step added (`BaseIn.extend`); no steps
 in the service's table. -/
 def depthChain (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v)
     {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) : Nat → BaseIn L P v senv
-  | 0 => ⟨initBase L P v senv, senv.tab, TermTable.Le.refl _, fun _ h => (nomatch h), senv.ok.init.1, fun _ h => (nomatch h)⟩
+  | 0 => .pure ⟨initBase L P v senv, fun _ h => (nomatch h), senv.ok.init.1, fun _ h => (nomatch h)⟩
   | d + 1 => (depthChain L P v chk senv d).extend L P v chk senv
 
 section
@@ -1069,34 +1065,25 @@ end
 section
 variable {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
 
-theorem BaseIn.extend_base (p : BaseIn L P v senv) : (p.extend L P v chk senv).base =
-    (extendBase L P v senv p.base [none] p.tab.fork).1 := by
-  simp only [BaseIn.extend]
-
-theorem BaseIn.extend_tab (p : BaseIn L P v senv) : (p.extend L P v chk senv).tab =
-    (extendBase L P v senv p.base [none] p.tab.fork).2 := by
-  simp only [BaseIn.extend]
-
-theorem depthChain_succ_base (d : Nat) : (depthChain L P v chk senv (d + 1)).base =
-    (extendBase L P v senv (depthChain L P v chk senv d).base [none]
-      ((depthChain L P v chk senv d).tab.fork)).1 := by
-  rw [depthChain, BaseIn.extend_base]
+theorem depthChain_succ_base (d : Nat) : (depthChain L P v chk senv (d + 1)).val.base =
+    (extendBase L P v senv (depthChain L P v chk senv d).val.base [none]
+      ((depthChain L P v chk senv d).tab.fork)).1 :=
+  B.grown_val _ _
 
 /-- Search's base of `d` steps is a chain of `d` steps from the initial state, in every table that keeps its own. -/
 theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v chk senv d).tab.Le X → ∃ r,
     OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 (List.replicate d none) r ∧
-      (depthChain L P v chk senv d).base = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
+      (depthChain L P v chk senv d).val.base = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
   | 0, X, hX => ⟨⟨[], [], [], [], senv.init⟩, .nil (senv.ok.init.1.le hX) (fun _ h => nomatch h), rfl⟩
   | d + 1, X, hX => by
     rw [depthChain] at hX ⊢
-    rw [BaseIn.extend_tab] at hX
-    rw [BaseIn.extend_base]
     generalize hp : depthChain L P v chk senv d = p at hX ⊢
     have hf := TermTable.le_fork p.tab
-    have hm := extendBase_made chk senv [none] (U := p.base) (st := p.tab.fork) (p.ok.1.trans hf)
-      (p.ok.2.le hf)
-    obtain ⟨-, r', hr', hU⟩ := hm.2 X hX
-    obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hp ▸ hf.trans (hm.le.trans hX))
+    let E := B.grown (extendBase L P v senv p.val.base [none])
+      (extendBase_made chk senv [none] (p.le.trans hf) (p.val.valid.le hf))
+    obtain ⟨-, r', hr', hU⟩ := E.val.holds X hX
+    obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hp ▸ hf.trans (E.le.trans hX))
+    show ∃ r, _ ∧ E.val.val = _
     rw [hp] at hb
     rw [hU, hb]
     rw [hb] at hr'
@@ -1105,14 +1092,14 @@ theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v chk senv d).ta
     rw [hlen] at hr'
     exact ⟨r.append r', by rw [List.replicate_succ']; exact hr.append (by simpa using hr'), rfl⟩
 
-theorem depthChain_dts : (d : Nat) → L.datatypes? lf.table = some (depthChain L P v chk senv d).base.datatypes
+theorem depthChain_dts : (d : Nat) → L.datatypes? lf.table = some (depthChain L P v chk senv d).val.base.datatypes
   | 0 => senv.hdatatypes
   | d + 1 => by
     rw [depthChain_succ_base chk senv, (extendBase_shape senv _ _ _).1]
     exact depthChain_dts d
 
 theorem depthChain_vars : (d : Nat) →
-    (depthChain L P v chk senv d).base.tys.mapM L.sort? = some (depthChain L P v chk senv d).base.vars
+    (depthChain L P v chk senv d).val.base.tys.mapM L.sort? = some (depthChain L P v chk senv d).val.base.vars
   | 0 => rfl
   | d + 1 => by
     rw [depthChain_succ_base chk senv, (extendBase_shape senv _ _ _).2.1, (extendBase_shape senv _ _ _).2.2, List.mapM_append, depthChain_vars d,
@@ -1122,7 +1109,7 @@ theorem depthChain_vars : (d : Nat) →
 /-- What holds of every input kind's types holds of every constant's type search's base of `d` steps declares. -/
 theorem depthChain_tys_all {Q : Ty → Prop} (h0 : Q .int)
     (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) :
-    (d : Nat) → ∀ t ∈ (depthChain L P v chk senv d).base.tys, Q t
+    (d : Nat) → ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, Q t
   | 0 => fun _ h => (nomatch h)
   | d + 1 => fun t ht => by
     rw [depthChain_succ_base chk senv, (extendBase_shape senv _ _ _).2.1, List.mem_append] at ht
@@ -1130,11 +1117,11 @@ theorem depthChain_tys_all {Q : Ty → Prop} (h0 : Q .int)
     · exact depthChain_tys_all h0 hq d t ht
     · exact unrollSteps_tys_all h0 hq _ _ _ _ _ _ t ht
 
-theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v chk senv d).base.tys, t.within T.size = true :=
+theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, t.within T.size = true :=
   depthChain_tys_all chk senv (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) d
 
 theorem cube_sorts (hL : SortedLayout L lf.table) (d : Nat) :
-    SortsInhabited L lf.table (depthChain L P v chk senv d).base.tys :=
+    SortsInhabited L lf.table (depthChain L P v chk senv d).val.base.tys :=
   sorts_inhabited hL (depthChain_dts chk senv d) (depthChain_vars chk senv d) fun t ht => .inl
     (lf.isStructureFree_push (depthChain_within chk senv d t ht)
       (depthChain_tys_all chk senv (Q := fun t => t.isStructureFree T = true) rfl
