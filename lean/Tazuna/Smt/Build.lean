@@ -775,6 +775,11 @@ theorem or_holds (a b : TmIn t .bool) :
   rw [TmIn.holds_at _ hX, Grown.val_den, or_den, toBool_bool, TmIn.holds_at a ((or a b).le.trans hX),
     TmIn.holds_at b ((or a b).le.trans hX), Bool.or_eq_true]
 
+theorem and_holds (a b : TmIn t .bool) :
+    (and a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) := fun X hX M => by
+  rw [TmIn.holds_at _ hX, Grown.val_den, and_den, toBool_bool, TmIn.holds_at a ((and a b).le.trans hX),
+    TmIn.holds_at b ((and a b).le.trans hX), Bool.and_eq_true]
+
 theorem andT_holds (a b : TmIn t .bool) :
     (andT a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) := fun X hX M => by
   rw [TmIn.holds_at _ hX, Grown.val_den, andT_den, TmIn.holds_at a ((andT a b).le.trans hX),
