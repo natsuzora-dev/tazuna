@@ -70,8 +70,8 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
 
 def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInput L v lf n) →
-    (out : StepOut L v lf inp.stepKind) → out.Valid t → Grown t (TmIn · .bool)
-  | .command i _ _, .command o, ho =>
+    StepOutIn L v lf inp.stepKind t → Grown t (TmIn · .bool)
+  | .command i _ _, ⟨.command o, ho⟩ =>
     let x := v.commands.get i
     match g with
     | .accepted c => if c == x.name then
@@ -94,7 +94,7 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
     | .invalidRules .command c r =>
       if c == x.name then invalidT ⟨o.callerOk.id, ho.1⟩ o.rules ho.2.1 r else G.lit false
     | _ => G.lit false
-  | .query i _ _, .query o, ho =>
+  | .query i _ _, ⟨.query o, ho⟩ =>
     let q := v.queries.get i
     match g with
     | .resolved c => if c == q.name then
@@ -105,7 +105,7 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
     | .invalidRules .query c r =>
       if c == q.name then invalidT ⟨o.callerOk.id, ho.1⟩ o.rules ho.2.1 r else G.lit false
     | _ => G.lit false
-  | _, _, _ => G.lit false
+  | _, _ => G.lit false
 
 variable {L} in
 /-- The event slots of a step's end whose events are out lines: all but the first of an event line's step, which holds
@@ -125,27 +125,28 @@ theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind} (out : StepOut L
 
 variable {L} in
 /-- That the step got past its admission and decision, and what `hit` builds of its end; false where it has none. -/
-def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOut L v lf k) (ho : out.Valid t)
+def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOutIn L v lf k t)
     (hit : {u : TermTable} → t.Le u → (fo : FinishOut L v lf) → fo.Valid u → Grown u (TmIn · .bool)) :
     Grown t (TmIn · .bool) :=
-  match hfo : out.finish? with
-  | some fo => (B.grown out.reached (StepOut.reached_made ho)).bind fun h1 re =>
-    (hit h1 fo ((StepOut.finish?_valid ho hfo).le h1)).bind fun h2 c => G.andT ⟨re.val.id, (re.holds _ h2).1⟩ c
+  match hfo : out.val.finish? with
+  | some fo => (B.grown out.val.reached (StepOut.reached_made out.valid)).bind fun h1 re =>
+    (hit h1 fo ((StepOut.finish?_valid out.valid hfo).le h1)).bind fun h2 c =>
+    G.andT ⟨re.val.id, (re.holds _ h2).1⟩ c
   | none => G.lit false
 
 def kindHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
-    (out : StepOut L v lf inp.stepKind) (ho : out.Valid t) : Grown t (TmIn · .bool) :=
+    (out : StepOutIn L v lf inp.stepKind t) : Grown t (TmIn · .bool) :=
   match g with
-  | .event V => endHitT out ho fun _ fo hf => eventsHitT L v (out.shown fo) (out.shown_valid hf) V
-  | .request e n => endHitT out ho fun _ fo hf => requestHitT L lf fo.news hf.2.2.2.1 e n
-  | _ => responseHitT L g inp out ho
+  | .event V => endHitT out fun _ fo hf => eventsHitT L v (out.val.shown fo) (out.val.shown_valid hf) V
+  | .request e n => endHitT out fun _ fo hf => requestHitT L lf fo.news hf.2.2.2.1 e n
+  | _ => responseHitT L g inp out
 
 def searchGoal {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sts : List (UnrollStep L v lf n))
     (hv : ∀ stp ∈ sts, stp.Valid t) : Grown t (TmIn · .bool) :=
   match h : sts.getLast? with
   | some st =>
     have hs := hv st (List.mem_of_getLast? h)
-    st.takenT (fun k hk => (hs.2 k hk).1) fun hle k hk => kindHitT L g k.inp k.step.out ((hs.2 k hk).2.le hle)
+    st.takenT (fun k hk => (hs.2 k hk).1) fun hle k hk => kindHitT L g k.inp ⟨k.step.out, (hs.2 k hk).2.le hle⟩
   | none => G.lit false
 
 end
@@ -697,12 +698,13 @@ def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarg
   | _, _ => False
 
 theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {inp : SymInput L v lf n}
-    {out : StepOut L v lf inp.stepKind} {t : TermTable} (ho : out.Valid t) :
-    (responseHitT L g inp out ho).Keeps fun X c => ∀ M, ResponseHit X M L g inp out → X.Holds M c.tm := by
+    {t : TermTable} (out : StepOutIn L v lf inp.stepKind t) :
+    (responseHitT L g inp out).Keeps fun X c => ∀ M, ResponseHit X M L g inp out.val → X.Holds M c.tm := by
   have hff : ∀ {Q : TermTable → SolverModel → Prop}, (∀ X M, ¬ Q X M) →
       (G.lit (t := t) false).Keeps fun X c => ∀ M, Q X M → X.Holds M c.tm := fun hQ X _ M hq => (hQ X M hq).elim
   cases inp with
   | command i sc si =>
+    obtain ⟨out, ho⟩ := out
     cases out with
     | command o =>
       cases g with
@@ -769,6 +771,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
         | query => refine hff ?_; intro X M h; exact h
       | resolved _ | event _ | request _ _ => refine hff ?_; intro X M h; exact h
   | query i sc si =>
+    obtain ⟨out, ho⟩ := out
     cases out with
     | query o =>
       cases g with
@@ -803,10 +806,10 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
             refine hff ?_; intro X M h; exact hne (by simp [h.1])
         | command => refine hff ?_; intro X M h; exact h
       | accepted _ | rejected _ _ | event _ | request _ _ => refine hff ?_; intro X M h; exact h
-  | response => cases out; refine hff ?_; intro X M h; exact h
-  | event => cases out; refine hff ?_; intro X M h; exact h
-  | clock => cases out; refine hff ?_; intro X M h; exact h
-  | timer => cases out; refine hff ?_; intro X M h; exact h
+  | response => obtain ⟨out, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
+  | event => obtain ⟨out, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
+  | clock => obtain ⟨out, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
+  | timer => obtain ⟨out, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
 
 /-- A step that hits a response target makes the response test's condition hold. -/
 theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n : Nat}
@@ -917,12 +920,12 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
 
 /-- The kind test holds where the step it tests, from a state whose terms are its own, hits the target. -/
 theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat}
-    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {t : TermTable} (ho : out.Valid t) :
-    (kindHitT L g inp out ho).Keeps fun X c => ∀ hc M s x, inp.decode M L hc = some x →
-      out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+    {inp : SymInput L v lf n} {t : TermTable} (out : StepOutIn L v lf inp.stepKind t) :
+    (kindHitT L g inp out).Keeps fun X c => ∀ hc M s x, inp.decode M L hc = some x →
+      out.val.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
       Hits v g x (step v s x) → X.Holds M c.tm := by
-  have hnone : out.finish? = none → (G.lit (t := t) false).Keeps fun X c => ∀ hc M s x,
-      inp.decode M L hc = some x → out.Rel X M L lf s x (step v s x) →
+  have hnone : out.val.finish? = none → (G.lit (t := t) false).Keeps fun X c => ∀ hc M s x,
+      inp.decode M L hc = some x → out.val.Rel X M L lf s x (step v s x) →
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → ((step v s x).events ≠ [] ∨ (step v s x).out ≠ []) →
       X.Holds M c.tm := fun hfo X _ _ M s x hx hrel hno hne => by
     obtain ⟨fo, hfo', -⟩ := (rel_end hx hrel hno).2 hne
@@ -932,8 +935,8 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     simp only [kindHitT, endHitT]
     split
     next fo hfo =>
-      let E := B.grown out.reached (StepOut.reached_made ho)
-      let H := eventsHitT L v (out.shown fo) (out.shown_valid ((StepOut.finish?_valid ho hfo).le E.le)) V
+      let E := B.grown out.val.reached (StepOut.reached_made out.valid)
+      let H := eventsHitT L v (out.val.shown fo) (out.val.shown_valid ((StepOut.finish?_valid out.valid hfo).le E.le)) V
       let F := G.andT (t := H.tab) ⟨E.val.val.id, (E.val.holds _ H.le).1⟩ H.val
       refine Grown.keeps_bind (Grown.keeps_bind ?_)
       show F.Keeps _
@@ -955,8 +958,8 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     simp only [kindHitT, endHitT]
     split
     next fo hfo =>
-      let E := B.grown out.reached (StepOut.reached_made ho)
-      let H := requestHitT L lf fo.news ((StepOut.finish?_valid ho hfo).le E.le).2.2.2.1 e n
+      let E := B.grown out.val.reached (StepOut.reached_made out.valid)
+      let H := requestHitT L lf fo.news ((StepOut.finish?_valid out.valid hfo).le E.le).2.2.2.1 e n
       let F := G.andT (t := H.tab) ⟨E.val.val.id, (E.val.holds _ H.le).1⟩ H.val
       refine Grown.keeps_bind (Grown.keeps_bind ?_)
       show F.Keeps _
@@ -977,7 +980,7 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
       exact hc _ M s x hx hrel hno (.inr (List.ne_nil_of_mem ho'))
   | accepted _ | rejected _ _ | invalidCallers _ _ | invalidRules _ _ _ | resolved _ =>
     simp only [kindHitT]
-    exact (responseHitT_hits _ ho).mono fun X _ hc _ M s x hx hrel hno hhit =>
+    exact (responseHitT_hits _ out).mono fun X _ hc _ M s x hx hrel hno hhit =>
       hc M (responseHit_of hx hrel hno ((hits_response (fun _ h => by cases h) (fun _ _ h => by cases h)).1 hhit))
 
 variable (X) in
@@ -997,7 +1000,7 @@ theorem searchGoal_keeps [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} 
   next stp hl =>
     refine (stp.takenT_keeps _ (R := fun k X c => ∀ hc M s x, k.inp.decode M L hc = some x →
         k.step.out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
-        Hits v g x (step v s x) → X.Holds M c) fun k hk u hle => kindHitT_hits g _).mono
+        Hits v g x (step v s x) → X.Holds M c) fun k hk u hle => kindHitT_hits g ⟨k.step.out, _⟩).mono
       fun X _ hc' M stp' hl' k hk => ?_
     rw [hl] at hl'; cases hl'
     obtain ⟨c', hc'', hiff⟩ := (hc' M).2 k hk

@@ -21,12 +21,6 @@ inductive StepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : StepKind 
   | event (o : FinishOut L v lf) : StepOut L v lf .event
   | clock (o : ClockOut L v lf) : StepOut L v lf .clock
 
-/-- The case a script asks about, which its theorems assume: for a response, that the slot holds the request it names
-(`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOut.case {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} : StepOut L v lf k → B (Tm .bool)
-  | .response o => pure o.hit
-  | _ => tt
-
 structure EncodedStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) where
   out : StepOut L v lf k
   cond : Tm .bool
@@ -114,21 +108,39 @@ structure EncodedIn (k : StepKind) (u : TermTable) where
 @[simp] theorem EncodedIn.lift_val {k : StepKind} {u u' : TermTable} (e : EncodedIn L v lf k u) (h : u.Le u') :
     (e.lift h).val = e.val := rfl
 
-/-- The case `StepOut.case` builds holds in `M`. -/
+variable (L v lf) in
+/-- A step's out lines whose terms are in `u`: the plain lines with one proof. -/
+structure StepOutIn (k : StepKind) (u : TermTable) where
+  val : StepOut L v lf k
+  valid : val.Valid u
+
+@[inline] def EncodedIn.out {k : StepKind} {u : TermTable} (e : EncodedIn L v lf k u) : StepOutIn L v lf k u :=
+  ⟨e.val.out, e.valid.1⟩
+
+/-- The case `StepOutIn.case` builds holds in `M`. -/
 def StepOut.Hit (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L v lf k → Prop
   | .response o => X.Holds M o.hit
   | _ => True
 
-theorem StepOut.case_made {k : StepKind} {o : StepOut L v lf k} {st : TermTable} (ho : o.Valid st) :
-    Made st (o.case st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ o.Hit X M) := by
-  have htt : Made st (tt st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔ True) :=
-    tt_made.mono fun X _ _ h => ⟨h.1, fun M => iff_of_true (holds_of_true h.2 M) trivial⟩
+/-- The case a script asks about, which its theorems assume: for a response, that the slot holds the request it names
+(`hit`) or that no slot holds one of its type; other kinds have one case. -/
+def StepOutIn.case {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .bool) :=
+  match o.val, o.valid with
+  | .response r, h => .pure ⟨r.hit.id, h.1⟩
+  | _, _ => G.lit true
+
+theorem StepOutIn.case_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
+    o.case.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Hit X M) := by
+  have hlit : (G.lit (t := t) true).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ True) :=
+    (G.lit_holds true).mono fun _ _ h M => iff_of_true ((h M).2 rfl) trivial
+  obtain ⟨o, ho⟩ := o
+  unfold StepOutIn.case
   cases o with
-  | response o => exact Made.pure' fun X hX => ⟨ho.1.le hX, fun M => Iff.rfl⟩
-  | command => exact htt
-  | query => exact htt
-  | event => exact htt
-  | clock => exact htt
+  | response o => exact fun _ _ _ => Iff.rfl
+  | command => exact hlit
+  | query => exact hlit
+  | event => exact hlit
+  | clock => exact hlit
 
 def StepOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (s : State v)
     {k : StepKind} : StepOut L v lf k → Input v → Stepped v → Prop

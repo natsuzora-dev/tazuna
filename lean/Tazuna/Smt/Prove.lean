@@ -1220,7 +1220,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
     (stateContext_total chk coded (hS.le h2)))).bind fun {t3} h3 ctx =>
   (B.grown (t := t3) _ (Made.and (SymInput.wfT_made senv.inputs (hc := hc) inp)
     (SymInput.wfT_total senv.inputs (hc := hc) inp))).bind fun {t4} h4 iwf =>
-  (B.grown (t := t4) _ (StepOut.case_made (he.1.le (h3.trans h4)))).bind fun {t5} h5 case =>
+  (StepOutIn.case ⟨es.val.out, he.1.le (h3.trans h4)⟩).bind fun {t5} h5 case =>
   have l15 := h2.trans (h3.trans (h4.trans h5))
   have hS5 := hS.le l15
   (B.grown (t := t5) _ (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hok.machines S.val.machines
@@ -1293,9 +1293,9 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   have hgv := (forall2_all (Q := fun x => x.Valid t21) (Q' := fun _ => True) (fun _ _ h => iff_of_true h.1 trivial)
     (goals.holds t21 (.refl _))).2 fun _ _ => trivial
   .pure ⟨⟨S.val, hS.le e1⟩, es.lift e2,
-    ⟨[ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.val, shape.val] ++ asked.val, side.tm, held.tm,
+    ⟨[ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val] ++ asked.val, side.tm, held.tm,
       es.val.cond, bound.val, goals.val,
-      kindRoots_valid hctx.1 ((iwf.holds t21 e4).1.1) hctx.2.1 hctx.2.2.1 ((case.holds t21 e5).1)
+      kindRoots_valid hctx.1 ((iwf.holds t21 e4).1.1) hctx.2.1 hctx.2.2.1 (case.lift e5).valid
         ((shape.holds t21 e6).1)
         (fun x hx => (List.mem_cons.1 (asked.holds t21 e9 x hx)).elim (fun e => e ▸ (bc.holds t21 e7).1)
           fun hx' => (List.mem_singleton.1 hx') ▸ (ic.holds t21 e8).1)
@@ -1369,7 +1369,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h2 es hes => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 ctx hctx => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 iwf hiwf => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 case hcase => ?_
+  refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h5 case hcase => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 shape hshape => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h7 bc hbc => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h8 ic hic => ?_
@@ -1415,8 +1415,8 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hckX := hrc X e11
   have hasked9 := hasked X e9
   refine ⟨(hS X e1).2, htX.1, htX.2, rfl, ?_, ?_, (hbound X e20).2, ?_⟩
-  · refine ⟨ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.val, shape.val, bc.val, ic.val, asked.val, rfl,
-      fun c hc => ?_, hctxX.1.2.2.2, hctxX.2, hiwfX.1.2, hiwfX.2, (hcase X e5).2, (hshape X e6).2, (hbc X e7).2,
+  · refine ⟨ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val, bc.val, ic.val, asked.val, rfl,
+      fun c hc => ?_, hctxX.1.2.2.2, hctxX.2, hiwfX.1.2, hiwfX.2, hcase X e5, (hshape X e6).2, (hbc X e7).2,
       (hic X e8).2⟩
     rcases List.mem_cons.1 (hasked9 c hc) with h | h
     · exact .inl h

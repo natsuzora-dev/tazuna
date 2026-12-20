@@ -505,7 +505,7 @@ def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (go
   have hc := chk.callerStructureFree
   (encodeStep L P v chk senv inp h0 S).bind fun h1 es =>
   have he := es.valid
-  (selectsT (sel.lift h1) inp es.val.out he.1).bind fun {t2} h2 pk =>
+  (selectsT (sel.lift h1) inp es.out).bind fun {t2} h2 pk =>
   (B.grown (t := t2) _ (SymInput.wfT_made senv.inputs (hc := hc) inp)).bind fun {t3} h3 wf =>
   (B.grown (t := t3) _ (inputT_made (L := L) (hc := hc) inp)).bind fun {t4} h4 wr =>
   have l14 := h2.trans (h3.trans h4)
@@ -546,7 +546,7 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   have hc := chk.callerStructureFree
   unfold unrollKind
   refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h1 es hes => ?_
-  refine Grown.Keeps.bind (selectsT_keeps _ _ _ _) fun h2 pk hpk => ?_
+  refine Grown.Keeps.bind (selectsT_keeps _ _ _) fun h2 pk hpk => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 wf hwf => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 wr hwr => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 af haf => ?_

@@ -252,18 +252,18 @@ structure UnrollStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
 /-- Whether the selector `sel` takes the kind of `inp`, whose step has the terms `o`: it names the kind and the model
 is in the case the terms ask about (for a response, that its slot holds the request). -/
 def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
-    (inp : SymInput L v lf n) (o : StepOut L v lf inp.stepKind) (ho : o.Valid t) : Grown t (TmIn · .bool) :=
+    (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) : Grown t (TmIn · .bool) :=
   (G.int inp.kind.pick).bind fun h1 k =>
-  (G.eq (sel.lift h1) k).bind fun {t2} h2 e =>
-  (B.grown (t := t2) _ (StepOut.case_made (ho.le (h1.trans h2)))).bind fun h3 c =>
-  G.andT (e.lift h3) ⟨c.val.id, (c.holds _ (.refl _)).1⟩
+  (G.eq (sel.lift h1) k).bind fun h2 e =>
+  (StepOutIn.case ⟨o.val, o.valid.le (h1.trans h2)⟩).bind fun h3 c =>
+  G.andT (e.lift h3) c
 
 open TermTable in
 /-- The selector takes the kind where it names the kind's input kind and the model is in the kind's case. -/
 theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
-    (inp : SymInput L v lf n) (o : StepOut L v lf inp.stepKind) (ho : o.Valid t) :
-    (selectsT sel inp o ho).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
-      X.den M sel.id = .int inp.kind.pick ∧ o.Hit X M) := by
+    (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) :
+    (selectsT sel inp o).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
+      X.den M sel.id = .int inp.kind.pick ∧ o.val.Hit X M) := by
   unfold selectsT
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int inp.kind.pick)
     (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h1 k hk => ?_
@@ -272,10 +272,10 @@ theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : N
       have l := (G.eq (sel.lift h1) k).le.trans hX
       rw [TmIn.den_at _ hX M, Grown.val_den, G.eq_den, TmIn.den_lift, ← TmIn.den_at sel (h1.trans l),
         ← TmIn.den_at k l]) fun h2 e he => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 c hc => ?_
+  refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h3 c hc => ?_
   refine (G.andT_holds _ _).mono fun X hX hr M => ?_
   have lX := (G.andT _ _).le.trans hX
-  rw [hr M, TmIn.lift_tm, TmIn.tm_mk, (hc X lX).2 M]
+  rw [hr M, TmIn.lift_tm, hc X lX M]
   refine and_congr ?_ Iff.rfl
   simp only [TermTable.Holds, TmIn.tm, he X (h3.trans lX) M, hk X (h2.trans (h3.trans lX)) M, Val.toBool]
   exact val_beq_iff
