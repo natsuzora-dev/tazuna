@@ -278,6 +278,10 @@ theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) {P : List (
     (hv : v.Reach P) : ShapesHold lf.shapes v.declared :=
   lf.shapes_eq ▸ shapesHold_shapes hP hv
 
+theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} (hv : v.Reach P) :
+    ∀ sh ∈ lf.shapes, sh.InSites P :=
+  fun _ h => shapes_inSites hv (lf.mem_shapes h)
+
 end
 
 section

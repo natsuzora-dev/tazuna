@@ -763,6 +763,9 @@ theorem _root_.Tazuna.Smt.TmIn.holds_at {X : TermTable} (x : TmIn t .bool) (h : 
 theorem lit_holds (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ b = true) := fun X hX M => by
   rw [TmIn.holds_at _ hX, Grown.val_den, lit_den, toBool_bool]
 
+theorem lit_keeps (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, X.den M c.id = .bool b :=
+  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, lit_den]
+
 theorem var_keeps (s : SmtSort) (n : Nat) : (var (t := t) s n).Keeps fun X c => ∀ M, X.den M c.id = M.vars n :=
   fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, var_den]
 

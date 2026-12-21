@@ -75,20 +75,35 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeEventWith (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (events : EventsFn L v lf) (finish : FinishFn L v lf)
-    {i : Fin v.subscriptions.length} (w : HandlerDef L [(v.subscriptions.get i).event] v.event)
-    (S : SymState L v) (value : Tm (L.sort (v.subscriptions.get i).event)) : B (Encoded (FinishOut L v lf)) := do
-  let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← events S.now [(← B.lit true, et, ())] S.data S.machines S.nextId (← B.int 0)
-  let ⟨fo, cf⟩ ← finish S.now S.fresh S.pending o
-  pure ⟨fo, ← B.andT cw (← B.andT c cf)⟩
-
-def encodeEvent (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : HandlerDef L [(v.subscriptions.get i).event] v.event)
-    (S : SymState L v) (value : Tm (L.sort (v.subscriptions.get i).event)) : B (Encoded (FinishOut L v lf)) :=
-  encodeEventWith L P v lf senv (encodeEvents L v lf senv fin.apply)
-    (encodeFinish L P live v lf senv fin.apply fin.invariants) w S value
+/-- An event line's step from `S`: the wrap's event, flagged true, as the only event slot, then the second half. -/
+def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    (i : Fin v.subscriptions.length) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
+    Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
+  have hshs := lf.inSites chk.reach
+  have hshp := lf.shapesHold chk.sites chk.reach
+  have hfin := senv.ok.code.1
+  have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
+  (B.grown _ (encodeWrap_made i senv.tys hw h0 sv.valid)).bind fun h1 wr =>
+  (G.lit true).bind fun h2 f =>
+  (G.int 0).bind fun h3 q =>
+  have l3 := h1.trans (h2.trans h3)
+  have hS3 := S.valid.le l3
+  have hev3 : SlotsValid _ ([(f.tm, wr.val.1, ())] : List (Slot [L.sort v.event])) :=
+    slotsValid_cons.2 ⟨⟨(f.lift h3).valid, (wr.holds _ (h2.trans h3)).1, trivial⟩, slotsValid_nil⟩
+  (B.grown _ (Made.and (encodeEvents_made chk hshs hshp senv hfin.1 _ (h0.trans l3) (h0.trans l3) hev3 hS3.2.1
+    hS3.1 hS3.2.2.2.2.2 hS3.2.2.2.1 q.valid) (loop_acc chk hshs hshp senv hfin.1 _ (h0.trans l3) (h0.trans l3) hev3
+    hS3.2.1 hS3.1 hS3.2.2.2.2.2 hS3.2.2.2.1 q.valid))).bind fun h4 eo =>
+  have heo := (eo.holds _ (.refl _)).1
+  have l4 := l3.trans h4
+  (B.grown _ (encodeFinish_made (live := live) chk hshs hshp senv hfin.1 hfin.2.1 J hJl hJr (h0.trans l4)
+    (h0.trans l4) (S.valid.2.1.le l4) (S.valid.2.2.1.le l4) (S.valid.2.2.2.2.1.le l4) heo.2.1)).bind fun h5 fr =>
+  have hfr := fr.holds _ (.refl _)
+  (G.andT ⟨eo.val.2.id, heo.2.2.1.le h5⟩ ⟨fr.val.cond.id, hfr.2.1⟩).bind fun h6 a =>
+  (G.andT ⟨wr.val.2.id, (wr.holds _ (h2.trans (h3.trans (h4.trans (h5.trans h6))))).2.1⟩ a).bind fun h7 cond =>
+  .pure (⟨fr.val.out, (hfr.1).le (h6.trans h7)⟩, cond)
 
 end
 
@@ -99,76 +114,62 @@ open TermTable
 /-- An event line's step: the condition is exact for the wrap, the event and the second half fitting; where it holds,
 the terms read off are the step's (`Finished`) and its queue is coded. The first event slot is the wrap's event,
 flagged true in every model. -/
-theorem encodeEvent_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf)
-    (i : Fin v.subscriptions.length) {fin : ServiceCode L v} (hfin : fin.Ok senv.tab)
-    {w : HandlerDef L [(v.subscriptions.get i).event] v.event} (hw : w.Ok senv.tab (v.subscriptions.get i).wrap.toClosure)
-    {live : Option (List SiteId)} (J : Step.Acc v → Prop)
+theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    (i : Fin v.subscriptions.length) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    {S : SymState L v} {sv : Tm (L.sort (v.subscriptions.get i).event)} {st : TermTable}
-    (hs0 : senv.tab.Le st) (hS : S.Valid st) (hsv : sv.Valid st) :
-    Made st (encodeEvent L P live v lf senv fin w S sv st) fun X e =>
-      e.out.Valid X ∧ e.cond.Valid X ∧
-      (∃ f y rest, e.out.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
+    (encodeEvent L chk senv i J hJl hJr h0 S sv).Keeps fun X r =>
+      (∃ f y rest, r.1.val.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
       ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
         RuleV.fits L.count v.invariants → SitesFit L P v →
-      ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S s → ∀ value,
+      ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ value,
         RelV (T := T) L _ (Ty.up _ (v.eventStructureFree i).value value) (X.den M sv.id) →
         J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]) →
         let ev := (v.subscriptions.get i).wrap.fn (value, ())
-        (X.Holds M e.cond ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count s [ev] ∧
+        (X.Holds M r.2.tm ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count s [ev] ∧
           finishFits L.count L.written (Step.applyEvents { state := s } [ev])) ∧
-        (X.Holds M e.cond → Finished X M L lf e.out s { state := s } (step v s (.event i value))) ∧
-        (X.Holds M e.cond → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
-  simp only [encodeEvent, encodeEventWith]
-  refine Made.bind' (encodeWrap_made i senv.tys hw hs0 hsv) fun wr st1 h1 hwr => ?_
-  obtain ⟨et, cw⟩ := wr
-  have hwr1 := hwr _ (Le.refl _)
-  refine Made.bind' (B.lit_made true) fun f st2 h2 hf => ?_
-  refine Made.bind' (B.int_made 0) fun q st3 h3 hq => ?_
-  have hS3 := hS.le (by le_chain : st.Le st3)
-  have hev3 : SlotsValid st3 ([(f, et, ())] : List (Slot [L.sort v.event])) := by
-    exact slotsValid_cons.2 ⟨⟨(hf _ h3).1, hwr1.1.le (by le_chain), trivial⟩, slotsValid_nil⟩
-  have hxs3 := hS3.2.2.2.2.2
-  refine Made.bind' (Made.and (encodeEvents_made chk hshs hshp senv hfin.1 [(f, et, ())] (by le_chain) (by le_chain)
-    hev3 hS3.2.1 hS3.1 hxs3 hS3.2.2.2.1 (hq _ (Le.refl _)).1) (loop_acc chk hshs hshp senv hfin.1 [(f, et, ())]
-    (by le_chain) (by le_chain) hev3 hS3.2.1 hS3.1 hxs3 hS3.2.2.2.1 (hq _ (Le.refl _)).1)) fun eo st4 h4 heo => ?_
-  obtain ⟨o, c⟩ := eo
-  have heo4 := (heo _ (Le.refl _)).1
-  refine Made.bind' (encodeFinish_made chk hshs hshp senv hfin.1 hfin.2.1 J hJl hJr (by le_chain)
-    (by le_chain) (hS.2.1.le (by le_chain)) (hS.2.2.1.le (by le_chain)) (hS.2.2.2.2.1.le (by le_chain))
-    heo4.2.1) fun fr st5 h5 hfr => ?_
-  obtain ⟨fo, cf⟩ := fr
-  have hfr5 := hfr _ (Le.refl _)
-  refine Made.bind' (B.andT_holds (heo4.2.2.1.le h5) hfr5.2.1) fun a st6 h6 ha => ?_
-  refine Made.bind' (B.andT_holds (hwr1.2.1.le (by le_chain)) (ha _ (Le.refl _)).1) fun cond st7 h7 hcond =>
-    Made.pure' fun X hX => ?_
-  have x6 : st6.Le X := h7.trans hX
-  have x5 : st5.Le X := h6.trans x6
-  have x4 : st4.Le X := h5.trans x5
-  have x3 : st3.Le X := h4.trans x4
-  have x2 : st2.Le X := h3.trans x3
-  have x1 : st1.Le X := h2.trans x2
+        (X.Holds M r.2.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
+        (X.Holds M r.2.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
+  unfold encodeEvent
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 wr hwr => ?_
+  refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
+  refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 eo heo => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 fr hfr => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
+  dsimp only [Grown.pure]
+  obtain ⟨⟨et, cw⟩, wrh⟩ := wr
+  obtain ⟨⟨o, c⟩, eoh⟩ := eo
+  obtain ⟨⟨fo, cf⟩, frh⟩ := fr
+  have x6 : t6.Le X := h7.trans hX
+  have x5 : t5.Le X := h6.trans x6
+  have x4 : t4.Le X := h5.trans x5
+  have x3 : t3.Le X := h4.trans x4
+  have x2 : t2.Le X := h3.trans x3
+  have x1 : t1.Le X := h2.trans x2
   have hfrX := hfr X x5
   obtain ⟨rest, hrest⟩ := hfrX.2.2.1
-  refine ⟨hfrX.1, (hcond X hX).1, ⟨f, et, rest, by rw [hrest, (heo X x4).1.1]; rfl, (hf X x2).2⟩,
+  refine ⟨⟨f.tm, et, rest, by rw [hrest, (heo X x4).1.1]; rfl, hf X x2⟩,
     fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
   have ew := (hwr X x1).2.2 M hfW value hsv
   have hevT : X.Holds M cw → Holds2 (EBag (T := T) L v.event) ([ev].map (Ty.up _ v.event_isStructureFree))
       [(true, [X.den M et.id])] := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
-  have hSD : SlotsDen X M ([(f, et, ())] : List (Slot [L.sort v.event])) [(true, [X.den M et.id])] := ⟨(hf X x2).2 M, rfl, trivial⟩
-  have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := (hq X x3).2 M
+  have hSD : SlotsDen X M ([(f.tm, et, ())] : List (Slot [L.sort v.event])) [(true, [X.den M et.id])] :=
+    ⟨hf X x2 M, rfl, trivial⟩
+  have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x3 M
   have e2 : ∀ hcw : X.Holds M cw, (X.Holds M c ↔ eventsFit L.count s [ev]) := fun hcw =>
     ((heo X x4).1.2.2.2 M hfA _ hSD [ev] (hevT hcw) s hR.now hR.data hR.machines).1
   have hacc := fun (hcw : X.Holds M cw) (hc : X.Holds M c) =>
-    (heo X x4).2 M hfA { state := s } _ hSD [ev] (hevT hcw) hR.now hR.data hR.machines S.fresh 0 hR.nextId hq0
+    (heo X x4).2 M hfA { state := s } _ hSD [ev] (hevT hcw) hR.now hR.data hR.machines S.val.fresh 0 hR.nextId hq0
       hR.fresh hc
   have hok := applyEvents_ok chk.sites chk.reach { state := s } rfl hinv [ev]
   have ef := fun (hcw : X.Holds M cw) (hc : X.Holds M c) =>
     hfrX.2.2.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ
-  rw [(hcond X hX).2 M, (ha X x6).2 M]
+  rw [hcond X hX M, ha X x6 M]
+  simp only [TmIn.tm_mk]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,
     fun ⟨hcw, hc, hcf⟩ => (ef hcw hc).2 hcf, fun ⟨hcw, hc, _⟩ => (hacc hcw hc).queueCoded rfl _ rfl⟩
   have hcw := ew.1.2 p1

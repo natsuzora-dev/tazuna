@@ -10,10 +10,6 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} (hv : v.Reach P) :
-    ∀ sh ∈ lf.shapes, sh.InSites P :=
-  fun _ h => shapes_inSites hv (lf.mem_shapes h)
-
 inductive StepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : StepKind → Type where
   | command {rej : Ty} (o : CommandOut L v lf rej) : StepOut L v lf (.command rej)
   | query {out : Ty} (o : QueryOut L out) : StepOut L v lf (.query out)
@@ -71,7 +67,7 @@ open TermTable
 
 def StepOut.Valid (X : TermTable) {k : StepKind} : StepOut L v lf k → Prop
   | .command o => o.Valid X
-  | .query o => o.toAdmitOut.Valid X ∧ o.result.Valid X
+  | .query o => o.Valid X
   | .response o => o.Valid X
   | .event o => o.Valid X
   | .clock o => o.timely.Valid X ∧ o.found.Valid X ∧ o.finish.Valid X
@@ -86,7 +82,7 @@ theorem StepOut.Valid.le {k : StepKind} {o : StepOut L v lf k} {X X' : TermTable
   | command o =>
     exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2.1 p hp).le hle, h.2.2.2.2.1.le hle,
       h.2.2.2.2.2.le hle⟩
-  | query o => exact ⟨h.1.le hle, h.2.le hle⟩
+  | query o => exact QueryOut.Valid.le h hle
   | response o => exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
   | event o => exact FinishOut.Valid.le h hle
   | clock o => exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
@@ -197,25 +193,25 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
     have hce := senv.ok.code.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort v.caller) caller).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.commands.get i).payload) payload).bind fun {t2} h2 si =>
-    (B.grown (t := t2) _ (encodeCommand_made chk hshs hshp senv i (hx := List.get_mem _ i) hce.1 hfin _ hJl hJr
-      (h0.trans (h1.trans h2)) (S.valid.le (h1.trans h2)) (sc.lift h2).valid si.valid)).bind fun {t3} h3 oc =>
+    (encodeCommand L chk senv i _ hJl hJr (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩ (sc.lift h2)
+      si).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (G.andT ⟨(senv.code.commands.get i).2.2.id, hce.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4))))⟩ ff).bind
       fun {t5} h5 cd =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans h5)))))).bind fun {t6} h6 sT =>
-    have hoc := oc.holds t6 (h4.trans (h5.trans h6))
-    .pure ⟨⟨.command oc.val.out, oc.val.cond, cd.tm, sT.tm⟩, hoc.1, hoc.2.1, (cd.lift h6).valid, sT.valid⟩
+    have l6 := h4.trans (h5.trans h6)
+    .pure ⟨⟨.command oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le l6, (oc.2.lift l6).valid, (cd.lift h6).valid,
+      sT.valid⟩
   | .query i caller payload =>
     have hqe := senv.ok.code.2.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort v.caller) caller).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.queries.get i).payload) payload).bind fun {t2} h2 si =>
-    (B.grown (t := t2) _ (encodeQuery_made (lf := lf) i (hq := senv.tys.queries _ (List.get_mem _ i)) hqe.1
+    (encodeQuery L i (hq := senv.tys.queries _ (List.get_mem _ i)) _ hqe.1
       (eq := senv.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))) (fun M => senv.ok.callerEq _ M)
-      (C := senv.queryContexts _ (List.get_mem _ i)) (h0.trans (h1.trans h2)) (S.valid.le (h1.trans h2))
-      (sc.lift h2).valid si.valid)).bind fun {t3} h3 oc =>
+      (senv.queryContexts _ (List.get_mem _ i)) (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩
+      (sc.lift h2) si).bind fun {t3} h3 oc =>
     (G.lit true).bind fun {t4} h4 tT =>
-    have hoc := oc.holds t4 h4
-    .pure ⟨⟨.query oc.val.1, oc.val.2, (senv.code.queries.get i).2.2, tT.tm⟩, ⟨⟨hoc.1, hoc.2.1⟩, hoc.2.2.1⟩, hoc.2.2.2.1,
+    .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2.2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
       hqe.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4)))), tT.valid⟩
   | .response k j to value =>
     have hk : lf.shapes[(k : Nat)]? = some lf.shapes[k] := List.getElem?_eq_getElem k.2
@@ -233,14 +229,13 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .event i value =>
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort (v.subscriptions.get i).event) value).bind fun {t1} h1 vT =>
-    (B.grown (t := t1) _ (encodeEvent_made chk hshs hshp senv i hfin hw _ hJl hJr (h0.trans h1) (S.valid.le h1)
-      vT.valid)).bind fun {t2} h2 oc =>
+    (encodeEvent L chk senv i _ hJl hJr (h0.trans h1) ⟨S.val, S.valid.le h1⟩ vT).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
     (G.andT ⟨(senv.code.wraps.get i).2.fits.id, hw.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ ff).bind
       fun {t4} h4 cd =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
-    have hoc := oc.holds t5 (h3.trans (h4.trans h5))
-    .pure ⟨⟨.event oc.val.out, oc.val.cond, cd.tm, sT.tm⟩, hoc.1, hoc.2.1, (cd.lift h5).valid, sT.valid⟩
+    .pure ⟨⟨.event oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (h3.trans (h4.trans h5)),
+      (oc.2.lift (h3.trans (h4.trans h5))).valid, (cd.lift h5).valid, sT.valid⟩
   | .clock advance =>
     (G.var .int advance).bind fun {t1} h1 aT =>
     (G.add ⟨S.val.now.id, S.valid.2.1.le h1⟩ aT).bind fun {t2} h2 tT =>
@@ -274,7 +269,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeCommand_keeps _ _ _ _ _ _ _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 cd hcd => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h6 sT hsT => fun X hX => ?_
@@ -288,15 +283,15 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     refine ⟨fun M => ⟨hcodes M, hsT X hX M, fun s x hc hR hinv hx hcd' hsT' _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
     obtain ⟨caller, payload, rfl, hscR, hsiR⟩ := decode_command hx
     obtain ⟨⟨hfV, hfD, hfE⟩, hfA, hfI⟩ := (hcodes M).1 hcd'
-    have ex := hoX.2.2 M hfV hfD hfE hfA hfI ((hsT X hX M).1 hsT') s hinv hR caller payload
-      (by dsimp only [TmIn.lift_id]; rw [hsc X (by le_chain) M]; exact hscR) (by dsimp only [TmIn.lift_id]; rw [hsi X (by le_chain) M]; exact hsiR)
+    have ex := hoX M hfV hfD hfE hfA hfI ((hsT X hX M).1 hsT') s hinv hR caller payload
+      (by dsimp only [TmIn.lift_id]; rw [hsc X (by le_chain) M]; exact hscR) (by rw [hsi X (by le_chain) M]; exact hsiR)
       (fun _ hdec => liveJ_command chk.reach i s _ payload hdec rfl)
     exact ⟨ex.1, ex.2.1, fun hcond a hb => ex.2.2 hcond a (Step.begins_inv hb).1 (Step.begins_inv hb).2⟩
   | query i sc si =>
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeQuery_keeps (lf := lf) _ _ _ _ _ _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun h4 tT htT => fun X hX => ?_
     dsimp only [Grown.pure]
     have hqeX := (senv.ok.code.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans hX))))))
@@ -305,8 +300,8 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     refine ⟨fun M => ⟨hqeX.2.2 M, iff_of_true ((htT X hX M).2 rfl) trivial,
       fun s x hc hR hinv hx hcq _ _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
     obtain ⟨caller, payload, rfl, hscR, hsiR⟩ := decode_query hx
-    have ex := hoX.2.2.2.2 M ((hqeX.2.2 M).1 hcq) s caller payload hR
-      (by dsimp only [TmIn.lift_id]; rw [hsc X (by le_chain) M]; exact hscR) (by dsimp only [TmIn.lift_id]; rw [hsi X (by le_chain) M]; exact hsiR)
+    have ex := hoX M ((hqeX.2.2 M).1 hcq) s caller payload hR
+      (by dsimp only [TmIn.lift_id]; rw [hsc X (by le_chain) M]; exact hscR) (by rw [hsi X (by le_chain) M]; exact hsiR)
     exact ⟨ex.1, ex.2, fun _ _ hb => (Step.begins_inv hb).elim⟩
   | response k j toT valT =>
     unfold encodeStep
@@ -337,7 +332,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 vT hvT => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeEvent_keeps _ _ _ _ _ _ _ _ _) fun h2 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h4 cd hcd => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
@@ -347,12 +342,12 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     have hcodes : ∀ M, (X.Holds M cd.tm ↔
         codesFit L.count (SymInput.event (L := L) (lf := lf) (slots := senv.nT) i sv)) :=
       fun M => by rw [hcd X (h5.trans hX) M, TmIn.tm_mk, (hwX.2 M).1, hff X (h4.trans (h5.trans hX)) M]; exact Iff.rfl
-    obtain ⟨f, y, rest, hev, hf⟩ := hoX.2.2.1
+    obtain ⟨f, y, rest, hev, hf⟩ := hoX.1
     refine ⟨fun M => ⟨hcodes M, hsT X hX M, fun s x hc hR hinv hx hcd' hsT' _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     obtain ⟨hfW, hfA, hfI⟩ := (hcodes M).1 hcd'
-    have ex := hoX.2.2.2 M hfW hfA hfI ((hsT X hX M).1 hsT') s hinv hR value
-      (by dsimp only [TmIn.lift_id]; rw [hvT X (by le_chain) M]; exact hsv) (liveJ_event chk.reach i s value rfl)
+    have ex := hoX.2 M hfW hfA hfI ((hsT X hX M).1 hsT') s hinv hR value
+      (by rw [hvT X (by le_chain) M]; exact hsv) (liveJ_event chk.reach i s value rfl)
     refine ⟨ex.1, fun hcond => ⟨⟨f, y, rest, hev, hf M⟩, ex.2.1 hcond⟩, fun hcond a hb => ?_⟩
     obtain rfl := Step.begins_inv hb
     exact ex.2.2 hcond
