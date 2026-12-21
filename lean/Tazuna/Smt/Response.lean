@@ -284,13 +284,12 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   (B.grown _ (slotsTerm_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT)
     (kept.holds _ (.refl _)).1.1)).bind fun {t15} h15 pT =>
   have l15 := l12.trans (h13.trans (h14.trans h15))
-  (B.grown _ (encodeFinish_made (live := live) chk hshs hshp senv hfin.1 hfin.2.1 J hJl hJr (h0.trans l15)
-    (h0.trans l15) (S.valid.2.1.le l15) (S.valid.2.2.1.le l15) (pT.holds _ (.refl _)).1
-    (heo12.1.le (h13.trans (h14.trans h15))))).bind fun {t16} h16 fr =>
-  have hfr16 : fr.val.out.Valid t16 ∧ fr.val.cond.Valid t16 := ⟨(fr.holds _ (.refl _)).1, (fr.holds _ (.refl _)).2.1⟩
+  (encodeFinish L chk senv J hJl hJr (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
+    ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ ⟨pT.val.id, (pT.holds _ (.refl _)).1⟩
+    ⟨_, heo12.1.le (h13.trans (h14.trans h15))⟩).bind fun {t16} h16 fr =>
   (G.lit true).bind fun {t17} h17 tu =>
   have l12_17 := h13.trans (h14.trans (h15.trans (h16.trans h17)))
-  (G.andT ⟨eo.val.2.id, heo12.2.le l12_17⟩ ⟨fr.val.cond.id, hfr16.2.le h17⟩).bind fun {t18} h18 a4 =>
+  (G.andT ⟨eo.val.2.id, heo12.2.le l12_17⟩ (fr.2.lift h17)).bind fun {t18} h18 a4 =>
   have l10_18 := h11.trans (h12.trans (l12_17.trans h18))
   (G.ite ⟨en.val.1.id, hen10.1.le l10_18⟩ a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
   (G.andT ⟨en.val.2.id, hen10.2.le (l10_18.trans h19)⟩ i1).bind fun {t20} h20 a3 =>
@@ -300,9 +299,9 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   have l6_22 := h7.trans (h8.trans (h9.trans (h10.trans (l10_18.trans (h19.trans (h20.trans (h21.trans h22)))))))
   (G.ite (hit.lift l6_22) a1' (tu.lift (h18.trans (h19.trans (h20.trans (h21.trans h22)))))).bind
     fun {t23} h23 cond =>
-  .pure (⟨⟨hit.tm, en.val.1, fr.val.out⟩, (hit.lift (l6_22.trans h23)).valid,
+  .pure (⟨⟨hit.tm, en.val.1, fr.1.val⟩, (hit.lift (l6_22.trans h23)).valid,
     hen10.1.le (l10_18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))),
-    hfr16.1.le (h17.trans (h18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))))⟩, cond)
+    fr.1.valid.le (h17.trans (h18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))))⟩, cond)
 
 end
 
@@ -399,7 +398,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t14} h14 kept hkept => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t15} h15 pT hpT => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t16} h16 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps _ _ _ _ _ _ _ _ _ _) fun {t16} h16 fr hfr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
@@ -421,7 +420,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨qs, qsh⟩ := qs
   obtain ⟨kept, kepth⟩ := kept
   obtain ⟨pT, pTh⟩ := pT
-  obtain ⟨⟨fo, cf⟩, frh⟩ := fr
+  obtain ⟨⟨fo, hfoV⟩, cf⟩ := fr
   have hsl := fun X h => (hslb X h).1
   have hsl2 := hsl _ (Le.refl _)
   have hev : (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).Valid t2 := found_view_valid _ hsl2.1.2.2.1
@@ -552,7 +551,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (by rw [Ty.up_down]; exact hv1) (by rw [Ty.up_down]; exact hv2) (hvcR8.le h9)
   have EV := (heo X x12).1.2.2.2 M hfA
   have LA := (heo X x12).2 M hfA
-  have FN := (hfr X x16).2.2.2 M hfA hfI hcfx s
+  have FN := (hfr X x16).2 M hfA hfI hcfx s
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x11 M
   have hrem : PendingRel L lf (X.den M pT.id) (s.pending.filter (·.id != to)) := by
     have hkeyR : RelV (T := lf.table) L (.dsl .fresh []) (show (Ty.dsl .fresh []).den lf.table from to)
@@ -640,7 +639,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       rw [hb]
       split <;> rfl
     have hnil : (sh.pending to (f0, f1, f2, f3, ())).request.holds value = true →
-        X.Holds M cf ∧ AccRel X M L lf { state := s' } o S.val.fresh 0
+        X.Holds M cf.tm ∧ AccRel X M L lf { state := s' } o S.val.fresh 0
           (.ok (Step.applyEvents { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onResponse.fn
             (value, ())))) := by
       intro hhold

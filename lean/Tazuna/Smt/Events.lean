@@ -30,6 +30,11 @@ theorem EventsOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
   ⟨h.1.le hle, fun p hp => (h.2.1 p hp).le hle, h.2.2.1.le hle, h.2.2.2.1.le hle, h.2.2.2.2.1.le hle,
     h.2.2.2.2.2.1.le hle, h.2.2.2.2.2.2.le hle⟩
 
+/-- The events' output whose terms are in `u`: the plain record with one proof. -/
+structure EventsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
+  val : EventsOut L v lf
+  valid : val.Valid u
+
 section
 variable (L : Layout) {P : List (AnySite T)}
 

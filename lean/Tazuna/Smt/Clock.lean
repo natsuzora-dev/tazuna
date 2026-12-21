@@ -729,8 +729,6 @@ def encodeClock {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
     Grown t (fun u => ClockIn L v lf u × TmIn u .bool) :=
   have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
-  have hfin := senv.ok.code.1
   let tm0 : Option ((j : Fin v.machines.length) × Tm (L.sort (v.machines.get j).key)) := tm.map fun k => ⟨k.1, k.2.tm⟩
   have htm0 : ∀ k ∈ tm0, k.2.Valid t := fun k hk => by
     obtain ⟨k', -, rfl⟩ := Option.map_eq_some_iff.1 hk
@@ -760,26 +758,25 @@ def encodeClock {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
     ⟨R.val.newsCount.id, hR5.2.1.le h6⟩).bind fun h7 nid =>
   have l07 := l04.trans (h5.trans (h6.trans h7))
   have l37 := h4.trans (h5.trans (h6.trans h7))
-  (B.grown _ (encodeFinish_made (live := live) chk hshs hshp senv hfin.1 hfin.2.1 J hJl hJr (h0.trans l07)
-    (h0.trans l07) (time.valid.le l07) (S.valid.2.2.1.le l07) (S.valid.2.2.2.2.1.le l07)
-    (o := ⟨S.val.data, rf.val.1.map (·.table), nid.tm, R.val.news, R.val.owns, R.val.ownsCount, []⟩)
+  (encodeFinish L chk senv J hJl hJr (h0.trans l07) (time.lift l07) ⟨S.val.fresh.id, S.valid.2.2.1.le l07⟩
+    ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l07⟩
+    ⟨⟨S.val.data, rf.val.1.map (·.table), nid.tm, R.val.news, R.val.owns, R.val.ownsCount, []⟩,
     ⟨S.valid.1.le l07, fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
       exact (hrf3.1 q hq).1.le l37, nid.valid, hR5.1.le (h6.trans h7), hR5.2.2.1.le (h6.trans h7),
-      hR5.2.2.2.1.le (h6.trans h7), slotsValid_nil⟩)).bind fun h8 fr =>
-  have hfr8 := fr.holds _ (.refl _)
+      hR5.2.2.2.1.le (h6.trans h7), slotsValid_nil⟩⟩).bind fun h8 fr =>
   (B.grown _ (timelyT_made (v := v) (S.valid.2.1.le (l07.trans h8)) (time.valid.le (l07.trans h8))
     fun l hl => (lt.holds _ (h3.trans (l37.trans h8))).1 l hl)).bind fun h9 tl =>
   (G.lit true).bind fun h10 u =>
-  (G.ite ⟨fd.val.id, (fd.holds _ (h7.trans (h8.trans (h9.trans h10)))).1⟩ ⟨fr.val.cond.id, hfr8.2.1.le (h9.trans h10)⟩
+  (G.ite ⟨fd.val.id, (fd.holds _ (h7.trans (h8.trans (h9.trans h10)))).1⟩ (fr.2.lift (h9.trans h10))
     u).bind fun h11 ci =>
   have l7_11 := h8.trans (h9.trans (h10.trans h11))
   (G.andT ⟨rf.val.2.id, (rf.holds _ (h4.trans (h5.trans (h6.trans (h7.trans l7_11))))).2.1⟩ ci).bind fun h12 c2 =>
   (G.andT ⟨r0.val.2.id, hr01.2.1.le (h2.trans (h3.trans (l37.trans (l7_11.trans h12))))⟩ c2).bind fun h13 cond =>
   have l9_13 := h10.trans (h11.trans (h12.trans h13))
-  .pure (⟨⟨tl.val, fd.val, fr.val.out⟩, (tl.holds _ l9_13).1,
-    (fd.holds _ (h7.trans (h8.trans (h9.trans l9_13)))).1, (fr.holds _ (h9.trans l9_13)).1⟩, cond)
+  .pure (⟨⟨tl.val, fd.val, fr.1.val⟩, (tl.holds _ l9_13).1,
+    (fd.holds _ (h7.trans (h8.trans (h9.trans l9_13)))).1, fr.1.valid.le (h9.trans l9_13)⟩, cond)
 
 end
 
@@ -824,11 +821,11 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 R hRS => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t6} h6 fd hfd => ?_
   refine Grown.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t8} h8 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps _ _ _ _ _ _ _ _ _ _) fun {t8} h8 fr hfr => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t9} h9 tl htl => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M fd.val.id).toBool then X.den M fr.val.cond.id else X.den M u.id)
+      if (X.den M fd.val.id).toBool then X.den M fr.2.id else X.den M u.id)
     (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t11} h11 ci hci => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 c2 hc2 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 cond hcond => fun X hX => ?_
@@ -838,7 +835,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   obtain ⟨⟨os, cf⟩, rfh⟩ := rf
   obtain ⟨⟨news, n, owns, no⟩, Rh⟩ := R
   obtain ⟨found, fdh⟩ := fd
-  obtain ⟨⟨fo, cfin⟩, frh⟩ := fr
+  obtain ⟨⟨fo, hfoV⟩, cfin⟩ := fr
   obtain ⟨tl, tlh⟩ := tl
   intro M hfA hfI hcfx s hinv hR t tr htime htm hJ
   have x12 : t12.Le X := h13.trans hX
@@ -858,7 +855,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   obtain ⟨-, -, hFs⟩ := hrf X x3
   obtain ⟨-, -, -, -, hRSs⟩ := hRS X x5
   obtain ⟨-, hfds⟩ := hfd X x6
-  obtain ⟨-, -, -, hfins⟩ := hfr X x8
+  obtain ⟨-, hfins⟩ := hfr X x8
   obtain ⟨-, htls⟩ := htl X x9
   have hz0 : X.den M z.id = .int ((0 : Nat) : Int) := hz X x4 M
   have ET := hTs M s.data s.machines hR.data hR.machines
@@ -896,8 +893,8 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
       Step.RequestsReach P reqs → Step.RequestsFrom v reqs →
       AccRel X M L lf { state := { s with now := t } } ⟨S.val.data, os.map (·.table), nid.tm, news, owns, no, []⟩ S.val.fresh 0
         (.ok (Step.start { state := s' } reqs hok)) →
-      (X.Holds M cfin ↔ finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
-      (X.Holds M cfin → Finished X M L lf fo s { state := { s with now := t } }
+      (X.Holds M cfin.tm ↔ finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
+      (X.Holds M cfin.tm → Finished X M L lf fo s { state := { s with now := t } }
         (Step.finish s (Step.start { state := s' } reqs hok))) :=
     fun s' reqs hok hfire hinv' hreach hfrom hdone =>
       hfins M hfA hfI hcfx s { state := { s with now := t } } _ rfl htime hR.pending hdone
@@ -905,9 +902,9 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
         (Step.start_queue { state := s' } reqs hok (by simp [Step.QueueOk]) hreach) (hJ s' reqs hok hfire)
   have ec : X.Holds M cond.tm ↔ X.Holds M ct ∧ X.Holds M cf ∧ X.Holds M ci.tm := by
     rw [hcond X hX M, TmIn.tm_mk, hc2 X x12 M, TmIn.tm_mk]
-  have eci : X.Holds M ci.tm ↔ (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true → X.Holds M cfin) := by
+  have eci : X.Holds M ci.tm ↔ (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true → X.Holds M cfin.tm) := by
     show (X.den M ci.id).toBool = true ↔ _
-    simp only [TermTable.Holds, hci X x11 M, hfds M, hu X x10 M, toBool_bool]
+    simp only [TermTable.Holds, hci X x11 M, hfds M, hu X x10 M, toBool_bool, show cfin.tm.id = cfin.id from rfl]
     cases foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) <;> simp [Val.toBool]
   refine ⟨?_, fun hc => ?_, fun hc s' reqs hfire hok => ?_⟩
   · rw [ec, ET.1, eci]

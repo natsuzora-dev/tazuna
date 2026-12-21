@@ -106,19 +106,70 @@ structure FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (t : TermT
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeFinish (P : List (AnySite T)) (live : Option (List SiteId)) (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (inv : RulesCode L v.data)
-    (now : Tm .int) (fresh : Tm .int) (pending : Tm (L.sort (pendingTable T))) (o : EventsOut L v lf) :
-    B (Encoded (FinishOut L v lf)) := do
-  let ⟨so, cs⟩ ← encodeSettle L P live v lf senv apply senv.dflt now v.cascadeLimit 0 o.owns
-    ⟨← B.lit false, o, fresh⟩
-  let (pT, cp) ← encodePending L senv.toStepEnv pending (o.news ++ so.terms.done.news)
-  let (rules, ci) ← encodeInvariants L senv.tys.data inv so.terms.done.data
-  let (checks, ck) ← encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.data now
-  let cf ← instFitsT L senv.tys.data v.machines senv.machines so.terms.done.data
-  let cb ← boundsT L so.terms.done.data so.terms.done.tables
-  pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
-    ← B.andT cs (← B.ite (← so.faultT) (← tt) (← B.andT cp (← B.andT ci (← B.andT ck (← B.andT cf cb)))))⟩
+/-- A step's second half from the events' output `o`: the cascade settled from it, the pending table, the invariants,
+the instances' checks and fittings and the written bounds. -/
+def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    {live : Option (List SiteId)} (J : Step.Acc v → Prop)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
+    Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
+  have hshs := lf.inSites chk.reach
+  have hshp := lf.shapesHold chk.sites chk.reach
+  have hfin := senv.ok.code.1
+  (G.lit false).bind fun {t1} h1 f0 =>
+  have l1 : senv.tab.Le t1 := h0.trans h1
+  (B.grown _ (encodeSettle_made (live := live) chk hshs hshp senv hfin.1 J hJl hJr v.cascadeLimit 0 o.val.owns
+    ⟨f0.tm, o.val, fresh.tm⟩ l1 l1 (senv.ok.dflt.le l1) (now.valid.le h1) (o.valid.2.2.2.2.1.le h1)
+    ⟨f0.valid, o.valid.le h1, fresh.valid.le h1⟩)).bind fun {t2} h2 sc =>
+  have hso : sc.val.out.Valid t2 ∧ sc.val.cond.Valid t2 := ⟨(sc.holds _ (.refl _)).1, (sc.holds _ (.refl _)).2.1⟩
+  have hdone : sc.val.out.terms.done.Valid t2 := hso.1.2.2.2.1
+  have l02 : t.Le t2 := h1.trans h2
+  (B.grown _ (encodePending_made (ds := v.declared) senv.toStepEnv (pending.valid.le l02)
+    (by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le l02, hdone.2.2.2.1⟩))).bind fun {t3} h3 pp =>
+  have hpp : pp.val.1.Valid t3 ∧ pp.val.2.Valid t3 := ⟨(pp.holds _ (.refl _)).1, (pp.holds _ (.refl _)).2.1⟩
+  (B.grown _ (encodeInvariants_made v.invariants v.data_isStructureFree (hdT := senv.tys.data) hfin.2.1 (l1.trans (h2.trans h3))
+    (hdone.1.le h3))).bind fun {t4} h4 ri =>
+  have hri : ri.val.2.Valid t4 ∧ ∀ p ∈ ri.val.1, p.2.Valid t4 := ⟨(ri.holds _ (.refl _)).1, (ri.holds _ (.refl _)).2.1⟩
+  have l24 : t2.Le t4 := h3.trans h4
+  (B.grown _ (encodeInstChecks_made (X0 := senv.tab) v.machines senv.machines sc.val.out.terms.done.tables
+    senv.ok.machines (l1.trans (h2.trans l24)) (fun p hp => (hdone.2.1 p hp).le l24) (hdone.1.le l24)
+    (now.valid.le (l02.trans l24)))).bind fun {t5} h5 rk =>
+  have hrk : (∀ p ∈ rk.val.1.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid t5 ∧ c.key.Valid t5 ∧
+      ∀ q ∈ c.rules, q.2.Valid t5) ∧ rk.val.2.Valid t5 := ⟨(rk.holds _ (.refl _)).1, (rk.holds _ (.refl _)).2.1⟩
+  have l25 : t2.Le t5 := l24.trans h5
+  (B.grown _ (instFitsT_made v.data_isStructureFree (hdT := senv.tys.data) v.machines senv.machines senv.ok.machines
+    (l1.trans (h2.trans l25)) (hdone.1.le l25))).bind fun {t6} h6 cf =>
+  have hcf : cf.val.Valid t6 := (cf.holds _ (.refl _)).1
+  have l26 : t2.Le t6 := l25.trans h6
+  (B.grown _ (boundsT_made (hdone.1.le l26) (fun p hp => (hdone.2.1 p hp).le l26))).bind fun {t7} h7 cb =>
+  have hcb : cb.val.Valid t7 := (cb.holds _ (.refl _)).1
+  have l27 : t2.Le t7 := l26.trans h7
+  (B.grown _ (SettleOut.faultT_made (hso.1.le l27))).bind fun {t8} h8 ft =>
+  (G.lit true).bind fun {t9} h9 tu =>
+  have l79 : t7.Le t9 := h8.trans h9
+  (G.andT ⟨cf.val.id, hcf.le (h7.trans l79)⟩ ⟨cb.val.id, hcb.le l79⟩).bind fun {t10} h10 a1 =>
+  have l5_10 : t5.Le t10 := h6.trans (h7.trans (l79.trans h10))
+  (G.andT ⟨rk.val.2.id, hrk.2.le l5_10⟩ a1).bind fun {t11} h11 a2 =>
+  have l4_11 : t4.Le t11 := h5.trans (l5_10.trans h11)
+  (G.andT ⟨ri.val.2.id, hri.1.le l4_11⟩ a2).bind fun {t12} h12 a3 =>
+  have l3_12 : t3.Le t12 := h4.trans (l4_11.trans h12)
+  (G.andT ⟨pp.val.2.id, hpp.2.le l3_12⟩ a3).bind fun {t13} h13 a4 =>
+  have l9_13 : t9.Le t13 := h10.trans (h11.trans (h12.trans h13))
+  (G.ite ⟨ft.val.id, (ft.holds _ (h9.trans l9_13)).1⟩ (tu.lift l9_13) a4).bind fun {t14} h14 a5 =>
+  have l2_14 : t2.Le t14 := h3.trans (l3_12.trans (h13.trans h14))
+  (G.andT ⟨sc.val.cond.id, hso.2.le l2_14⟩ a5).bind fun {t15} h15 c =>
+  have l2_15 : t2.Le t15 := l2_14.trans h15
+  have l4_15 : t4.Le t15 := l4_11.trans (h12.trans (h13.trans (h14.trans h15)))
+  .pure (⟨⟨sc.val.out, pp.val.1, o.val.events ++ sc.val.out.terms.done.events,
+      o.val.news ++ sc.val.out.terms.done.news, ri.val.1, rk.val.1⟩,
+    hso.1.le l2_15, hpp.1.le (l3_12.trans (h13.trans (h14.trans h15))),
+    by rw [slotsValid_append]; exact ⟨o.valid.2.2.2.2.2.2.le (l02.trans l2_15), hdone.2.2.2.2.2.2.le l2_15⟩,
+    by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le (l02.trans l2_15), hdone.2.2.2.1.le l2_15⟩,
+    fun p hp => (hri.2 p hp).le l4_15,
+    fun p hp c hc' => let h := hrk.1 p hp c hc'; have l := h6.trans (h7.trans (l79.trans
+      (h10.trans (h11.trans (h12.trans (h13.trans (h14.trans h15)))))))
+      ⟨h.1.le l, h.2.1.le l, fun q hq => (h.2.2 q hq).le l⟩⟩, c)
 
 end
 
@@ -179,96 +230,64 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
 open TermTable in
 /-- A step's second half: the condition is exact for the cascade, the pending table, the invariants and the
 instances fitting and the state staying written; where it holds, the terms read off are `Step.finish`'s. -/
-theorem encodeFinish_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {inv : RulesCode L v.data} {X0 : TermTable}
-    (hap : apply.Ok X0 v.apply.toClosure) (hinv : RulesCode.Ok X0 v.invariants inv)
+theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    {now fresh : Tm .int} {pending : Tm (L.sort (pendingTable T))} {o : EventsOut L v lf} {st : TermTable}
-    (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hnv : now.Valid st) (hfv : fresh.Valid st)
-    (hpv : pending.Valid st) (hov : o.Valid st) :
-    Made st (encodeFinish L P live v lf senv apply inv now fresh pending o st) fun X r =>
-      r.out.Valid X ∧ r.cond.Valid X ∧ (∃ rest, r.out.events = o.events ++ rest) ∧
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
+    (encodeFinish L chk senv J hJl hJr h0 now fresh pending o).Keeps fun X r =>
+      (∃ rest, r.1.val.events = o.val.events ++ rest) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s0 : State v) (a r1 : Step.Acc v), a.own = [] → X.den M now.id = .int a.state.now →
-        PendingRel L lf (X.den M pending.id) a.state.pending → AccRel X M L lf a o fresh 0 (.ok r1) →
+        PendingRel L lf (X.den M pending.id) a.state.pending → AccRel X M L lf a o.val fresh.tm 0 (.ok r1) →
         Step.PendingInv P r1.state → Step.QueueOk P r1 → J r1 →
-        (X.Holds M r.cond ↔ finishFits L.count L.written r1) ∧
-        (X.Holds M r.cond → Finished X M L lf r.out s0 a (Step.finish s0 r1)) := by
-  simp only [encodeFinish, SettleOut.faultT]
-  refine Made.bind' (B.lit_made false) fun f0 st1 h1 hf0 => ?_
-  have hf01 := hf0 _ (Le.refl _)
-  refine Made.bind' (encodeSettle_made chk hshs hshp senv hap J hJl hJr v.cascadeLimit 0 o.owns ⟨f0, o, fresh⟩
-    (by le_chain) (by le_chain) (senv.ok.dflt.le (by le_chain)) (hnv.le h1) (hov.2.2.2.2.1.le h1)
-    ⟨hf01.1, hov.le h1, hfv.le h1⟩) fun sc st2 h2 hsc => ?_
-  obtain ⟨so, cs⟩ := sc
-  have hsc2 := hsc _ (Le.refl _)
-  have hso := hsc2.1
-  have hdone := hso.2.2.2.1
-  refine Made.bind' (encodePending_made (ds := v.declared) senv.toStepEnv (hpv.le (by le_chain))
-    (by rw [List.map_append, slotsValid_append]; exact ⟨hov.2.2.2.1.le (by le_chain), hdone.2.2.2.1⟩))
-    fun pp st3 h3 hpp => ?_
-  obtain ⟨pT, cp⟩ := pp
-  have hpp3 := hpp _ (Le.refl _)
-  refine Made.bind' (encodeInvariants_made v.invariants v.data_isStructureFree hinv (by le_chain)
-    (hdone.1.le h3)) fun ri st4 h4 hri => ?_
-  obtain ⟨rules, ci⟩ := ri
-  have hri4 := hri _ (Le.refl _)
-  refine Made.bind' (encodeInstChecks_made (X0 := senv.tab) v.machines senv.machines so.terms.done.tables
-    senv.ok.machines (by le_chain) (fun p hp => (hdone.2.1 p hp).le (by le_chain)) (hdone.1.le (by le_chain))
-    (hnv.le (by le_chain))) fun rk st5 h5 hrk => ?_
-  obtain ⟨checks, ck⟩ := rk
-  have hrk5 := hrk _ (Le.refl _)
-  refine Made.bind' (instFitsT_made v.data_isStructureFree v.machines senv.machines senv.ok.machines
-    (by le_chain) (hdone.1.le (by le_chain))) fun cf st6 h6 hcf => ?_
-  have hcf6 := hcf _ (Le.refl _)
-  refine Made.bind' (boundsT_made (hdone.1.le (by le_chain)) (fun p hp => (hdone.2.1 p hp).le (by le_chain)))
-    fun cb st7 h7 hcb => ?_
-  have hcb7 := hcb _ (Le.refl _)
-  refine Made.bind' (B.or_made (hso.2.2.1.le (by le_chain)) (hso.2.1.le (by le_chain))) fun ft st8 h8 hft => ?_
-  have hft8 := hft _ (Le.refl _)
-  refine Made.bind' tt_made fun t1 st9 h9 ht1 => ?_
-  have ht19 := ht1 _ (Le.refl _)
-  refine Made.bind' (B.andT_holds (hcf6.1.le (by le_chain)) (hcb7.1.le (by le_chain))) fun a1 st10 h10 ha1 => ?_
-  have ha1' := ha1 _ (Le.refl _)
-  refine Made.bind' (B.andT_holds (hrk5.2.1.le (by le_chain)) ha1'.1) fun a2 st11 h11 ha2 => ?_
-  have ha2' := ha2 _ (Le.refl _)
-  refine Made.bind' (B.andT_holds (hri4.1.le (by le_chain)) ha2'.1) fun a3 st12 h12 ha3 => ?_
-  have ha3' := ha3 _ (Le.refl _)
-  refine Made.bind' (B.andT_holds (hpp3.2.1.le (by le_chain)) ha3'.1) fun a4 st13 h13 ha4 => ?_
-  have ha4' := ha4 _ (Le.refl _)
-  refine Made.bind' (B.ite_made (hft8.1.le (by le_chain)) (ht19.1.le (by le_chain)) ha4'.1) fun a5 st14 h14 ha5 => ?_
-  have ha5' := ha5 _ (Le.refl _)
-  refine Made.bind' (B.andT_holds (hsc2.2.1.le (by le_chain)) ha5'.1) fun c st15 h15 hc => Made.pure' fun X hX => ?_
-  have hcX := hc X hX
-  refine ⟨⟨hso.le (by le_chain), hpp3.1.le (by le_chain),
-    by rw [slotsValid_append]; exact ⟨hov.2.2.2.2.2.2.le (by le_chain), hdone.2.2.2.2.2.2.le (by le_chain)⟩,
-    by rw [List.map_append, slotsValid_append]; exact ⟨hov.2.2.2.1.le (by le_chain), hdone.2.2.2.1.le (by le_chain)⟩,
-    fun p hp => (hri4.2.1 p hp).le (by le_chain),
-    fun p hp c hc' => let h := hrk5.1 p hp c hc'; ⟨h.1.le (by le_chain), h.2.1.le (by le_chain),
-      fun q hq => (h.2.2 q hq).le (by le_chain)⟩⟩, hcX.1, ⟨_, rfl⟩, fun M hfA hfI hcx s0 a r1 hown hnow hpend hacc hinv1 hq1 hJ1 => ?_⟩
+        (X.Holds M r.2.tm ↔ finishFits L.count L.written r1) ∧
+        (X.Holds M r.2.tm → Finished X M L lf r.1.val s0 a (Step.finish s0 r1)) := by
+  unfold encodeFinish
+  refine Grown.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 sc hsc => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 pp hpp => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 ri hri => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 rk hrk => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t6} h6 cf hcf => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t7} h7 cb hcb => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t8} h8 ft hft => ?_
+  refine Grown.Keeps.bind (G.lit_holds _) fun {t9} h9 tu htu => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a1 ha1 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 a3 ha3 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 a4 ha4 => ?_
+  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
+      if (X.den M ft.val.id).toBool then X.den M tu.id else X.den M a4.id)
+    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t14} h14 a5 ha5 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t15} h15 c hc => fun X hX => ?_
+  dsimp only [Grown.pure]
+  obtain ⟨⟨so, cs⟩, sch⟩ := sc
+  obtain ⟨⟨pT, cp⟩, pph⟩ := pp
+  obtain ⟨⟨rules, ci⟩, rih⟩ := ri
+  obtain ⟨⟨checks, ck⟩, rkh⟩ := rk
+  obtain ⟨cfT, cfh⟩ := cf
+  obtain ⟨cbT, cbh⟩ := cb
+  refine ⟨⟨_, rfl⟩, fun M hfA hfI hcx s0 a r1 hown hnow hpend hacc hinv1 hq1 hJ1 => ?_⟩
   obtain ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hacc
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
   have hra := Except.ok.inj (hr1 ps1 hps1)
   subst hra
-  have hf0X : X.den M f0.id = .bool false := by rw [den_le (by le_chain) M hf01.1.1]; exact hf01.2 M
+  have hf0X : X.den M f0.id = .bool false := hf0 X (by le_chain) M
   obtain ⟨-, hset⟩ := (hsc X (by le_chain)).2.2 M hfA hcx
   have hS := hset _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow hf0X e1 e2 e3 (by rw [e4, ← hl1]; rfl)
     (by simpa [hown] using e6)
-  have hftX : X.den M ft.id = .bool ((X.den M so.terms.fault.id).toBool || (X.den M so.over.id).toBool) := by
-    have e := (hft X (by le_chain)).2 M
-    rw [e, den_le (by le_chain) M (hso.2.2.1.le (by le_chain)).1, den_le (by le_chain) M (hso.2.1.le (by le_chain)).1]
-  have ht1X : X.Holds M t1 := holds_of_true (ht1 X (by le_chain)).2 M
-  have hcond : X.Holds M c ↔ X.Holds M cs ∧ (¬ X.Holds M ft → X.Holds M cp ∧ X.Holds M ci ∧ X.Holds M ck ∧
-      X.Holds M cf ∧ X.Holds M cb) := by
-    rw [hcX.2 M, holds_ite ((ha5 X (by le_chain)).2 M), (ha4 X (by le_chain)).2 M,
-      (ha3 X (by le_chain)).2 M, (ha2 X (by le_chain)).2 M, (ha1 X (by le_chain)).2 M]
+  have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
+  have hcond : X.Holds M c.tm ↔ X.Holds M cs ∧ (¬ X.Holds M ft.val → X.Holds M cp ∧ X.Holds M ci ∧ X.Holds M ck ∧
+      X.Holds M cfT ∧ X.Holds M cbT) := by
+    rw [hc X hX M, TmIn.tm_mk, holds_ite (r := a5.tm) (c := ft.val) (a := tu.tm) (b := a4.tm) (ha5 X (by le_chain) M),
+      ha4 X (by le_chain) M, TmIn.tm_mk, ha3 X (by le_chain) M, TmIn.tm_mk, ha2 X (by le_chain) M, TmIn.tm_mk,
+      ha1 X (by le_chain) M, TmIn.tm_mk, TmIn.tm_mk]
     simp only [ht1X, implies_true, true_and]
-  have hftH : X.Holds M cs → (X.Holds M ft ↔ (so.fault? X M).isSome = true) := fun hcs => by
-    unfold Holds; rw [hftX, ← (hS.2 hcs).1]; rfl
+  have hftH : X.Holds M cs → (X.Holds M ft.val ↔ (so.fault? X M).isSome = true) := fun hcs => by
+    rw [(hft X (by le_chain)).2 M]
+    unfold Holds; rw [← Bool.or_eq_true, ← (hS.2 hcs).1]
   refine ⟨?_, fun hc => ?_⟩
   · have congr : ∀ {p q p' q' : Prop}, (p ↔ p') → (p → (q ↔ q')) → (p ∧ q ↔ p' ∧ q') :=
       fun h1 h2 => ⟨fun ⟨x, y⟩ => ⟨h1.1 x, (h2 x).1 y⟩, fun ⟨x, y⟩ => ⟨h1.2 x, (h2 (h1.2 x)).2 y⟩⟩
@@ -286,7 +305,7 @@ theorem encodeFinish_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     | none =>
       intro hm
       rw [hfo] at hF
-      have hnf : ¬ X.Holds M ft := fun h => by simpa using hF.1 h
+      have hnf : ¬ X.Holds M ft.val := fun h => by simpa using hF.1 h
       obtain ⟨dat2, ms2, fr2, evs2, reqs2, os2, hr2, f1, f2, f3, f4, f5, -, -, -⟩ := hm
       obtain ⟨ps2, hps2⟩ := newsRel_writes f5
       have hl2 := forall2_zipIdx_length _ _ hps2
@@ -317,7 +336,7 @@ theorem encodeFinish_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     | none =>
       intro hm
       rw [hfo] at hF
-      have hnf : ¬ X.Holds M ft := fun h => by simpa using hF.1 h
+      have hnf : ¬ X.Holds M ft.val := fun h => by simpa using hF.1 h
       obtain ⟨dat2, ms2, fr2, evs2, reqs2, os2, hr2, f1, f2, f3, f4, f5, -, -, f8⟩ := hm
       obtain ⟨ps2, hps2⟩ := newsRel_writes f5
       have hl2 := forall2_zipIdx_length _ _ hps2

@@ -104,12 +104,11 @@ def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
     hS3.2.1 hS3.1 hS3.2.2.2.2.2 hS3.2.2.2.1 q.valid))).bind fun h4 eo =>
   have heo := (eo.holds _ (.refl _)).1
   have l4 := l3.trans h4
-  (B.grown _ (encodeFinish_made (live := live) chk hshs hshp senv hfin.1 hfin.2.1 J hJl hJr (h0.trans l4)
-    (h0.trans l4) (S.valid.2.1.le l4) (S.valid.2.2.1.le l4) (S.valid.2.2.2.2.1.le l4) heo.2.1)).bind fun h5 fr =>
-  have hfr := fr.holds _ (.refl _)
-  (G.andT ⟨eo.val.2.id, heo.2.2.1.le h5⟩ ⟨fr.val.cond.id, hfr.2.1⟩).bind fun h6 a =>
+  (encodeFinish L chk senv J hJl hJr (h0.trans l4) ⟨S.val.now.id, S.valid.2.1.le l4⟩
+    ⟨S.val.fresh.id, S.valid.2.2.1.le l4⟩ ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l4⟩ ⟨_, heo.2.1⟩).bind fun h5 fr =>
+  (G.andT ⟨eo.val.2.id, heo.2.2.1.le h5⟩ fr.2).bind fun h6 a =>
   (G.andT (wr.2.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))) a).bind fun h7 cond =>
-  .pure (⟨fr.val.out, (hfr.1).le (h6.trans h7)⟩, cond)
+  .pure (⟨fr.1.val, fr.1.valid.le (h6.trans h7)⟩, cond)
 
 end
 
@@ -142,13 +141,13 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 eo heo => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps _ _ _ _ _ _ _ _ _ _) fun {t5} h5 fr hfr => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨et, cw⟩ := wr
   obtain ⟨⟨o, c⟩, eoh⟩ := eo
-  obtain ⟨⟨fo, cf⟩, frh⟩ := fr
+  obtain ⟨fo, cf⟩ := fr
   have x6 : t6.Le X := h7.trans hX
   have x5 : t5.Le X := h6.trans x6
   have x4 : t4.Le X := h5.trans x5
@@ -156,7 +155,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   have x2 : t2.Le X := h3.trans x3
   have x1 : t1.Le X := h2.trans x2
   have hfrX := hfr X x5
-  obtain ⟨rest, hrest⟩ := hfrX.2.2.1
+  obtain ⟨rest, hrest⟩ := hfrX.1
   refine ⟨⟨f.tm, et.tm, rest, by rw [hrest, (heo X x4).1.1]; rfl, hf X x2⟩,
     fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
@@ -173,7 +172,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
       hR.fresh hc
   have hok := applyEvents_ok chk.sites chk.reach { state := s } rfl hinv [ev]
   have ef := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c) =>
-    hfrX.2.2.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ
+    hfrX.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ
   rw [hcond X hX M, ha X x6 M]
   simp only [TmIn.tm_mk]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,

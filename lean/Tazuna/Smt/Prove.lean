@@ -658,10 +658,6 @@ theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L 
   | clock c =>
     exact ClockIn.taken_holds _
 
-theorem SettleOut.faultT_made {o : SettleOut L v lf} {st : TermTable} (ho : o.Valid st) :
-    Made st (o.faultT st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M o.terms.fault ∨ X.Holds M o.over) :=
-  (B.or_made ho.2.2.1 ho.2.1).mono fun _ _ _ h => ⟨h.1, fun M => by simp [Holds, h.2 M, Val.toBool]⟩
-
 /-- What `OwnKindOut.breaks` builds means: the own request named by the target got past its rules and decision and
 broke the ensures rule, or was inadmissible. -/
 def OwnKindOut.Breaks (X : TermTable) (M : SolverModel) : OwnKindOut L v lf → FaultTarget → Prop

@@ -53,6 +53,12 @@ theorem SettleOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
   ⟨fun s hs => ⟨(h.1 s hs).1.le hle, fun k hk => ⟨((h.1 s hs).2.1 k hk).1.le hle, ((h.1 s hs).2.1 k hk).2.le hle⟩,
     (h.1 s hs).2.2.le hle⟩, h.2.1.le hle, h.2.2.le hle⟩
 
+open TermTable in
+theorem SettleOut.faultT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {o : SettleOut L v lf}
+    {st : TermTable} (ho : o.Valid st) :
+    Made st (o.faultT st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M o.terms.fault ∨ X.Holds M o.over) :=
+  (B.or_made ho.2.2.1 ho.2.1).mono fun _ _ _ h => ⟨h.1, fun M => by simp [Holds, h.2 M, Val.toBool]⟩
+
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T} {live : Option (List SiteId)}
   {X : TermTable}
