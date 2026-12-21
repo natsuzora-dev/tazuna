@@ -563,6 +563,8 @@ def samePredT {tp : TermTable} (htp : t0.Le tp) (tr : TmIn tp (L.sort v.event)) 
     (pred2T_spec deadline (hdc.2.1.le htp) tys.event tr.valid hp ev.valid)).bind fun _ r =>
   .pure (⟨r.val.1.id, (r.holds _ (.refl _)).1⟩, ⟨r.val.2.id, (r.holds _ (.refl _)).2.1⟩)
 
+-- One block, not strata by depth: `lateOpen`'s stratum would need its own `slotHitsT` and `kindHitsT` beside the
+-- `same` ones, two builders of one claim, or would take the predicate's builder as a closure.
 mutual
 
 /-- What the predicate `p` builds at the event `ev`. -/
