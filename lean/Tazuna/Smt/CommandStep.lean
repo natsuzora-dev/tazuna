@@ -52,7 +52,7 @@ end
 
 def CommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : CommandOut L v lf rej) : Prop :=
-  o.callerOk.Valid X ∧ (∀ p ∈ o.rules, p.2.Valid X) ∧ o.decided.ok.Valid X ∧ o.decided.rejection.Valid X ∧
+  o.toAdmitOut.Valid X ∧ o.decided.ok.Valid X ∧ o.decided.rejection.Valid X ∧
     (∀ p ∈ o.decided.ensures, p.2.Valid X) ∧ o.decided.after.Valid X ∧ o.finish.Valid X
 
 def CommandOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v)
@@ -143,7 +143,7 @@ theorem encodeCommand_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have x3 : st3.Le X := by le_chain
   have haX := hac X (by le_chain)
   have hdX := hdd X (by le_chain)
-  refine ⟨⟨haX.1, haX.2.1, hdX.1, hdX.2.1, hdX.2.2.2.1, hdX.2.2.1, (hfr X (by le_chain)).1⟩, (hg X hX).1,
+  refine ⟨⟨⟨haX.1, haX.2.1⟩, hdX.1, hdX.2.1, hdX.2.2.2.1, hdX.2.2.1, (hfr X (by le_chain)).1⟩, (hg X hX).1,
     fun M hfV hfD hfE hfA hfI hcfx s hsinv hR caller payload hscR hsiR hJ => ?_⟩
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl

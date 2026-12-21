@@ -457,9 +457,9 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
   match o.val, o.valid with
   | .command co, ho =>
     (G.allT (co.decided.ensures.map (·.2)) fun x hx => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact ho.2.2.2.2.1 p hp).bind fun h1 al =>
-    (G.andT ⟨co.decided.ok.id, ho.2.2.1.le h1⟩ al).bind fun h2 b =>
-    co.admittedAnd b (ho.1.le (h1.trans h2)) fun p hp => (ho.2.1 p hp).le (h1.trans h2)
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact ho.2.2.2.1 p hp).bind fun h1 al =>
+    (G.andT ⟨co.decided.ok.id, ho.2.1.le h1⟩ al).bind fun h2 b =>
+    AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.1.le (h1.trans h2)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.2.1⟩
   | .clock c, ho => (B.grown c.taken (B.andT_holds ho.1 ho.2.1)).bind fun _ tk =>
     .pure ⟨tk.val.id, (tk.holds _ (.refl _)).1⟩
@@ -617,11 +617,10 @@ theorem instBrokenT_keeps (sel : String) (checks : List InstanceChecks) {t : Ter
   · rintro ⟨_, ⟨cs, hm, c, hc, rfl⟩, h⟩; exact ⟨cs, hm, c, hc, h⟩
   · rintro ⟨cs, hm, c, hc, h⟩; exact ⟨_, ⟨cs, hm, c, hc, rfl⟩, h⟩
 
-theorem AdmitOut.admittedAnd_keeps {t : TermTable} (a : AdmitOut) (rest : TmIn t .bool) (hok : a.callerOk.Valid t)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid t) :
-    (a.admittedAnd rest hok hrs).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
-      X.Holds M a.callerOk ∧ (∀ p ∈ a.rules, X.Holds M p.2) ∧ X.Holds M rest.tm) := by
-  unfold AdmitOut.admittedAnd
+theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) :
+    (a.admittedAnd rest).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
+      X.Holds M a.val.callerOk ∧ (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M rest.tm) := by
+  unfold AdmitIn.admittedAnd
   refine Grown.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
@@ -650,8 +649,8 @@ theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L 
   | command co =>
     refine Grown.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
-    refine (AdmitOut.admittedAnd_keeps _ _ _ _).mono fun X hX hc M => ?_
-    have x2 := (AdmitOut.admittedAnd _ _ _ _).le.trans hX
+    refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hc M => ?_
+    have x2 := (AdmitIn.admittedAnd _ _).le.trans hX
     rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (h2.trans x2) M, List.forall_mem_map]
     rfl
   | query => exact htrue
@@ -787,56 +786,53 @@ theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Va
 theorem StepOut.finish?_valid {k : StepKind} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X)
     {fo : FinishOut L v lf} (h : o.finish? = some fo) : fo.Valid X := by
   cases o with
-  | command o => cases h; exact ho.2.2.2.2.2.2
+  | command o => cases h; exact ho.2.2.2.2.2
   | query o => cases h
   | response o => cases h; exact ho.2.2
   | event o => cases h; exact ho
   | clock o => cases h; exact ho.2.2
 
-/-- What `FinishOut.broken` builds means: an invariant rule of the service, or of an occupied instance of the
+/-- What `FinishIn.broken` builds means: an invariant rule of the service, or of an occupied instance of the
 machine, named `rule` fails. -/
 def FinishOut.Broken (X : TermTable) (M : SolverModel) (fo : FinishOut L v lf) : Option String → String → Prop
   | none, rule => ∃ p ∈ fo.invariants, p.1 = rule ∧ ¬ X.Holds M p.2
   | some m, rule => ∃ cs ∈ machineChecks m fo.checks, ∃ c ∈ cs.slots, X.Holds M c.occupied ∧
       ∃ p ∈ c.rules, p.1 = rule ∧ ¬ X.Holds M p.2
 
-def FinishOut.broken {t : TermTable} (fo : FinishOut L v lf) (hfo : fo.Valid t) : Option String → String →
-    Grown t (TmIn · .bool)
-  | none, rule => brokenT rule fo.invariants hfo.2.2.2.2.1
-  | some m, rule => instBrokenT rule (machineChecks m fo.checks) fun cs hcs c hc => by
+def FinishIn.broken {t : TermTable} (fo : FinishIn L v lf t) : Option String → String → Grown t (TmIn · .bool)
+  | none, rule => brokenT rule fo.val.invariants fo.valid.2.2.2.2.1
+  | some m, rule => instBrokenT rule (machineChecks m fo.val.checks) fun cs hcs c hc => by
     obtain ⟨⟨m', cs'⟩, hp, he⟩ := List.mem_filterMap.1 hcs
     dsimp only at he
     split at he
     · cases he
-      have h := hfo.2.2.2.2.2 _ hp c hc
+      have h := fo.valid.2.2.2.2.2 _ hp c hc
       exact ⟨h.1, h.2.2⟩
     · cases he
 
-theorem FinishOut.broken_keeps {t : TermTable} (fo : FinishOut L v lf) (hfo : fo.Valid t) (mach : Option String)
-    (rule : String) : (fo.broken hfo mach rule).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ fo.Broken X M mach rule) := by
-  unfold FinishOut.broken
+theorem FinishIn.broken_keeps {t : TermTable} (fo : FinishIn L v lf t) (mach : Option String) (rule : String) :
+    (fo.broken mach rule).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ fo.val.Broken X M mach rule) := by
+  unfold FinishIn.broken
   cases mach with
   | none => exact brokenT_keeps _ _ _
   | some m => exact instBrokenT_keeps _ _ _
 
-def AdmitOut.ensuresBroken {rej : Ty} {t : TermTable} (a : AdmitOut) (d : DecideOut L v lf rej) (rule : String)
-    (hok : a.callerOk.Valid t) (hrs : ∀ p ∈ a.rules, p.2.Valid t) (hd : d.ok.Valid t)
-    (hen : ∀ p ∈ d.ensures, p.2.Valid t) : Grown t (TmIn · .bool) :=
+def AdmitIn.ensuresBroken {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej) (rule : String)
+    (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) : Grown t (TmIn · .bool) :=
   (brokenT rule d.ensures hen).bind fun h1 br =>
   (G.andT ⟨d.ok.id, hd.le h1⟩ br).bind fun h2 b =>
-  a.admittedAnd b (hok.le (h1.trans h2)) fun p hp => (hrs p hp).le (h1.trans h2)
+  AdmitIn.admittedAnd ⟨a.val, a.valid.le (h1.trans h2)⟩ b
 
-theorem AdmitOut.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitOut) (d : DecideOut L v lf rej)
-    (rule : String) (hok : a.callerOk.Valid t) (hrs : ∀ p ∈ a.rules, p.2.Valid t) (hd : d.ok.Valid t)
-    (hen : ∀ p ∈ d.ensures, p.2.Valid t) :
-    (a.ensuresBroken d rule hok hrs hd hen).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.callerOk ∧
-      (∀ p ∈ a.rules, X.Holds M p.2) ∧ X.Holds M d.ok ∧ ∃ p ∈ d.ensures, p.1 = rule ∧ ¬ X.Holds M p.2) := by
-  unfold AdmitOut.ensuresBroken
+theorem AdmitIn.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej)
+    (rule : String) (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) :
+    (a.ensuresBroken d rule hd hen).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧
+      (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M d.ok ∧ ∃ p ∈ d.ensures, p.1 = rule ∧ ¬ X.Holds M p.2) := by
+  unfold AdmitIn.ensuresBroken
   refine Grown.Keeps.bind (brokenT_keeps _ _ _) fun h1 br hbr => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
-  refine (AdmitOut.admittedAnd_keeps _ _ _ _).mono fun X hX hr M => ?_
-  rw [hr M, hb X ((AdmitOut.admittedAnd _ _ _ _).le.trans hX) M, TmIn.tm_mk,
-    hbr X (h2.trans ((AdmitOut.admittedAnd _ _ _ _).le.trans hX)) M]
+  refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hr M => ?_
+  rw [hr M, hb X ((AdmitIn.admittedAnd _ _).le.trans hX) M, TmIn.tm_mk,
+    hbr X (h2.trans ((AdmitIn.admittedAnd _ _).le.trans hX)) M]
 
 /-- The top-level target the command's own ensures rule names: the command ran past its admission and decision and
 broke it. -/
@@ -860,7 +856,7 @@ def StepOutIn.topBreaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t
   | .ensures c rule => match o.val, o.valid with
     | .command co, ho =>
       if cmd = some c then
-        (co.ensuresBroken co.decided rule ho.1 ho.2.1 ho.2.2.1 ho.2.2.2.2.1).bind fun _ x =>
+        (AdmitIn.ensuresBroken ⟨co.toAdmitOut, ho.1⟩ co.decided rule ho.2.1 ho.2.2.2.1).bind fun _ x =>
         .pure ⟨[x.tm], fun _ hy => (List.mem_singleton.1 hy) ▸ x.valid⟩
       else .pure ⟨[], fun _ h => nomatch h⟩
     | _, _ => .pure ⟨[], fun _ h => nomatch h⟩
@@ -882,7 +878,7 @@ theorem StepOutIn.topBreaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn 
       dsimp only
       split
       · rename_i hc
-        refine Grown.Keeps.bind (AdmitOut.ensuresBroken_keeps _ _ _ _ _ _ _) fun _ x hx X hX M => ?_
+        refine Grown.Keeps.bind (AdmitIn.ensuresBroken_keeps _ _ _ _ _) fun _ x hx X hX M => ?_
         simp only [Grown.pure, List.mem_singleton, exists_eq_left, StepOut.TopBreaks, hc, true_and]
         exact hx X hX M
       · rename_i hc
@@ -899,7 +895,7 @@ def StepOutIn.breaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) (
       o.reached.bind fun h1 r =>
       (B.grown _ (SettleOut.faultT_made (hfv.1.le h1))).bind fun h2 f =>
       (G.not ⟨f.val.id, (f.holds _ (.refl _)).1⟩).bind fun h3 nf =>
-      (fo.broken (hfv.le (h1.trans (h2.trans h3))) mach rule).bind fun h4 b =>
+      (FinishIn.broken ⟨fo, hfv.le (h1.trans (h2.trans h3))⟩ mach rule).bind fun h4 b =>
       (G.andT (nf.lift h4) b).bind fun h5 a =>
       G.andT (r.lift (h2.trans (h3.trans (h4.trans h5)))) a
     | none => G.lit false
@@ -926,7 +922,7 @@ theorem StepOutIn.breaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v
       refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
       refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 f hf => ?_
       refine Grown.Keeps.bind (G.not_holds _) fun h3 nf hnf => ?_
-      refine Grown.Keeps.bind (FinishOut.broken_keeps _ _ _ _) fun h4 b hb => ?_
+      refine Grown.Keeps.bind (FinishIn.broken_keeps _ _ _) fun h4 b hb => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 a ha => ?_
       refine (G.andT_holds _ _).mono fun X hX hx M => ?_
       have l5 := (G.andT _ _).le.trans hX

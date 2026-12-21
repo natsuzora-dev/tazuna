@@ -98,6 +98,11 @@ theorem FinishOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {f
     fun p hp c hc => ⟨(h.2.2.2.2.2 p hp c hc).1.le hle, (h.2.2.2.2.2 p hp c hc).2.1.le hle,
       fun q hq => ((h.2.2.2.2.2 p hp c hc).2.2 q hq).le hle⟩⟩
 
+/-- A step's second half whose terms are in `t`: the plain record with one proof. -/
+structure FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (t : TermTable) where
+  val : FinishOut L v lf
+  valid : val.Valid t
+
 /-- A step's second half, from the time, the counter before it, the pending table and the first half's events: the
 cascade of own requests, the pending table, the invariants and the instance checks (`encodeFinish`). -/
 abbrev FinishFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=

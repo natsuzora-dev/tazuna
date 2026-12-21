@@ -71,7 +71,7 @@ open TermTable
 
 def StepOut.Valid (X : TermTable) {k : StepKind} : StepOut L v lf k → Prop
   | .command o => o.Valid X
-  | .query o => o.callerOk.Valid X ∧ (∀ p ∈ o.rules, p.2.Valid X) ∧ o.result.Valid X
+  | .query o => o.toAdmitOut.Valid X ∧ o.result.Valid X
   | .response o => o.Valid X
   | .event o => o.Valid X
   | .clock o => o.timely.Valid X ∧ o.found.Valid X ∧ o.finish.Valid X
@@ -84,9 +84,9 @@ theorem StepOut.Valid.le {k : StepKind} {o : StepOut L v lf k} {X X' : TermTable
     o.Valid X' := by
   cases o with
   | command o =>
-    exact ⟨h.1.le hle, fun p hp => (h.2.1 p hp).le hle, h.2.2.1.le hle, h.2.2.2.1.le hle,
-      fun p hp => (h.2.2.2.2.1 p hp).le hle, h.2.2.2.2.2.1.le hle, h.2.2.2.2.2.2.le hle⟩
-  | query o => exact ⟨h.1.le hle, fun p hp => (h.2.1 p hp).le hle, h.2.2.le hle⟩
+    exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2.1 p hp).le hle, h.2.2.2.2.1.le hle,
+      h.2.2.2.2.2.le hle⟩
+  | query o => exact ⟨h.1.le hle, h.2.le hle⟩
   | response o => exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
   | event o => exact FinishOut.Valid.le h hle
   | clock o => exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
@@ -215,7 +215,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
       (sc.lift h2).valid si.valid)).bind fun {t3} h3 oc =>
     (G.lit true).bind fun {t4} h4 tT =>
     have hoc := oc.holds t4 h4
-    .pure ⟨⟨.query oc.val.1, oc.val.2, (senv.code.queries.get i).2.2, tT.tm⟩, ⟨hoc.1, hoc.2.1, hoc.2.2.1⟩, hoc.2.2.2.1,
+    .pure ⟨⟨.query oc.val.1, oc.val.2, (senv.code.queries.get i).2.2, tT.tm⟩, ⟨⟨hoc.1, hoc.2.1⟩, hoc.2.2.1⟩, hoc.2.2.2.1,
       hqe.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4)))), tT.valid⟩
   | .response k j to value =>
     have hk : lf.shapes[(k : Nat)]? = some lf.shapes[k] := List.getElem?_eq_getElem k.2

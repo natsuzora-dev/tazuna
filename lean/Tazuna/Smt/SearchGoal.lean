@@ -12,9 +12,8 @@ def G.anyMap {α : Type} {t : TermTable} (ks : List α)
     (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
   (G.mapT ks f).bind fun _ r => G.anyT r.ids r.valid
 
-def invalidT {t : TermTable} (callerOk : TmIn t .bool) (rules : List (String × Tm .bool))
-    (hr : ∀ p ∈ rules, p.2.Valid t) (r : String) : Grown t (TmIn · .bool) :=
-  (brokenT r rules hr).bind fun hl b => G.andT (callerOk.lift hl) b
+def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Grown t (TmIn · .bool) :=
+  (brokenT r a.val.rules a.valid.2).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.1.le hl⟩ b
 
 def variantT (L : Layout) (T : TypeTable) {t : TermTable} :
     (ty : Ty) → Option String → TmIn t (L.sort ty) → Grown t (TmIn · .bool)
@@ -74,32 +73,32 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
     let x := v.commands.get i
     match g with
     | .accepted c => if c == x.name then
-        (o.admitted ho.1 ho.2.1).bind fun h1 ad =>
+        (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
         (G.allT (o.decided.ensures.map (·.2)) fun _ hq => by
           obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
-          exact (ho.2.2.2.2.1 p hp).le h1).bind fun h2 al =>
-        (G.andT ⟨o.decided.ok.id, ho.2.2.1.le (h1.trans h2)⟩ al).bind fun h3 b =>
+          exact (ho.2.2.2.1 p hp).le h1).bind fun h2 al =>
+        (G.andT ⟨o.decided.ok.id, ho.2.1.le (h1.trans h2)⟩ al).bind fun h3 b =>
         G.andT (ad.lift (h2.trans h3)) b
       else G.lit false
     | .rejected c V =>
       if c == x.name then
-        (o.admitted ho.1 ho.2.1).bind fun h1 ad =>
-        (G.not ⟨o.decided.ok.id, ho.2.2.1.le h1⟩).bind fun h2 nk =>
-        (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.2.2.2.1.le (h1.trans h2)⟩).bind fun h3 va =>
+        (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
+        (G.not ⟨o.decided.ok.id, ho.2.1.le h1⟩).bind fun h2 nk =>
+        (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.2.2.1.le (h1.trans h2)⟩).bind fun h3 va =>
         (G.andT (nk.lift h3) va).bind fun h4 b =>
         G.andT (ad.lift (h2.trans (h3.trans h4))) b
       else G.lit false
-    | .invalidCallers .command c => if c == x.name then G.not ⟨o.callerOk.id, ho.1⟩ else G.lit false
+    | .invalidCallers .command c => if c == x.name then G.not ⟨o.callerOk.id, ho.1.1⟩ else G.lit false
     | .invalidRules .command c r =>
-      if c == x.name then invalidT ⟨o.callerOk.id, ho.1⟩ o.rules ho.2.1 r else G.lit false
+      if c == x.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.1⟩ r else G.lit false
     | _ => G.lit false
   | .query i _ _, ⟨.query o, ho⟩ =>
     let q := v.queries.get i
     match g with
-    | .resolved c => if c == q.name then o.admitted ho.1 ho.2.1 else G.lit false
-    | .invalidCallers .query c => if c == q.name then G.not ⟨o.callerOk.id, ho.1⟩ else G.lit false
+    | .resolved c => if c == q.name then AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩ else G.lit false
+    | .invalidCallers .query c => if c == q.name then G.not ⟨o.callerOk.id, ho.1.1⟩ else G.lit false
     | .invalidRules .query c r =>
-      if c == q.name then invalidT ⟨o.callerOk.id, ho.1⟩ o.rules ho.2.1 r else G.lit false
+      if c == q.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.1⟩ r else G.lit false
     | _ => G.lit false
   | _, _ => G.lit false
 
@@ -299,14 +298,13 @@ theorem variantT_hits (ty : Ty) (V : Option String) {t : TermTable} (x : TmIn t 
       simp only [variantOf] at hV; subst hV; exact (hc M).2 rfl
 
 open TermTable in
-theorem invalidT_holds {t : TermTable} (callerOk : TmIn t .bool) {rules : List (String × Tm .bool)}
-    (hr : ∀ p ∈ rules, p.2.Valid t) (r : String) :
-    (invalidT callerOk rules hr r).Keeps fun X c =>
-      ∀ M, (X.Holds M c.tm ↔ X.Holds M callerOk.tm ∧ ∃ p ∈ rules, p.1 = r ∧ ¬ X.Holds M p.2) := by
-  unfold invalidT
+theorem AdmitIn.invalidT_holds {t : TermTable} (a : AdmitIn t) (r : String) :
+    (a.invalidT r).Keeps fun X c =>
+      ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∃ p ∈ a.val.rules, p.1 = r ∧ ¬ X.Holds M p.2) := by
+  unfold AdmitIn.invalidT
   refine Grown.Keeps.bind (brokenT_keeps _ _ _) fun _ b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  rw [hc M, TmIn.lift_tm, hb X ((G.andT _ _).le.trans hX) M]
+  rw [hc M, TmIn.tm_mk, hb X ((G.andT _ _).le.trans hX) M]
 
 def ResponseHits (v : ServiceV T) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ responseClasses v x r.outcome, g = c
@@ -706,7 +704,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
         show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.commands.get i).name) = true
         · rw [ite_eq_left hne]
-          refine Grown.Keeps.bind (AdmitOut.admitted_keeps _ _ _) fun h1 ad had => ?_
+          refine Grown.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
           refine Grown.Keeps.bind (G.allT_holds _ _) fun h2 al hal => ?_
           refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
           refine (G.andT_holds _ _).mono fun X hX hc M hh => ?_
@@ -722,7 +720,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
         show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.commands.get i).name) = true
         · rw [ite_eq_left hne]
-          refine Grown.Keeps.bind (AdmitOut.admitted_keeps _ _ _) fun h1 ad had => ?_
+          refine Grown.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
           refine Grown.Keeps.bind (G.not_holds _) fun h2 nk hnk => ?_
           refine Grown.Keeps.bind (variantT_hits _ V _) fun h3 va hva => ?_
           refine Grown.Keeps.bind (G.andT_holds _ _) fun h4 b hb => ?_
@@ -750,7 +748,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
           show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
           by_cases hne : (c == (v.commands.get i).name) = true
           · rw [ite_eq_left hne]
-            exact (invalidT_holds _ _ r).mono fun X _ hc M h => (hc M).2 h.2
+            exact (AdmitIn.invalidT_holds _ r).mono fun X _ hc M h => (hc M).2 h.2
           · rw [ite_eq_right hne]
             refine hff ?_; intro X M h; exact hne (by simp [h.1])
         | query => refine hff ?_; intro X M h; exact h
@@ -764,7 +762,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
         show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.queries.get i).name) = true
         · rw [ite_eq_left hne]
-          exact (AdmitOut.admitted_keeps _ _ _).mono fun X _ hc M h => (hc M).2 h.2
+          exact (AdmitIn.admitted_keeps _).mono fun X _ hc M h => (hc M).2 h.2
         · rw [ite_eq_right hne]
           refine hff ?_; intro X M h; exact hne (by simp [h.1])
       | invalidCallers k c =>
@@ -783,7 +781,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
           show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
           by_cases hne : (c == (v.queries.get i).name) = true
           · rw [ite_eq_left hne]
-            exact (invalidT_holds _ _ r).mono fun X _ hc M h => (hc M).2 h.2
+            exact (AdmitIn.invalidT_holds _ r).mono fun X _ hc M h => (hc M).2 h.2
           · rw [ite_eq_right hne]
             refine hff ?_; intro X M h; exact hne (by simp [h.1])
         | command => refine hff ?_; intro X M h; exact h

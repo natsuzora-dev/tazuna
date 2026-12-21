@@ -65,18 +65,28 @@ structure AdmitOut where
   callerOk : Tm .bool
   rules : List (String × Tm .bool)
 
-def AdmitOut.admitted {t : TermTable} (a : AdmitOut) (hok : a.callerOk.Valid t) (hrs : ∀ p ∈ a.rules, p.2.Valid t) :
-    Grown t (TmIn · .bool) :=
-  (G.allT (a.rules.map (·.2)) fun x hx => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact hrs p hp).bind
-    fun h1 al =>
-  G.andT ⟨a.callerOk.id, hok.le h1⟩ al
+/-- The admission's terms are in `X`: its callers' check and its rules. -/
+def AdmitOut.Valid (X : TermTable) (a : AdmitOut) : Prop := a.callerOk.Valid X ∧ ∀ p ∈ a.rules, p.2.Valid X
 
-def AdmitOut.admittedAnd {t : TermTable} (a : AdmitOut) (rest : TmIn t .bool) (hok : a.callerOk.Valid t)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid t) : Grown t (TmIn · .bool) :=
-  (G.allT (a.rules.map (·.2)) fun x hx => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact hrs p hp).bind
-    fun h1 al =>
+theorem AdmitOut.Valid.le {a : AdmitOut} {X X' : TermTable} (h : a.Valid X) (hle : X.Le X') : a.Valid X' :=
+  ⟨h.1.le hle, fun p hp => (h.2 p hp).le hle⟩
+
+/-- An admission whose terms are in `t`: the plain record with one proof. -/
+structure AdmitIn (t : TermTable) where
+  val : AdmitOut
+  valid : val.Valid t
+
+theorem AdmitIn.rules_valid {t : TermTable} (a : AdmitIn t) : ∀ x ∈ a.val.rules.map (·.2), x.Valid t := fun x hx => by
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact a.valid.2 p hp
+
+def AdmitIn.admitted {t : TermTable} (a : AdmitIn t) : Grown t (TmIn · .bool) :=
+  (G.allT (a.val.rules.map (·.2)) a.rules_valid).bind fun h1 al =>
+  G.andT ⟨a.val.callerOk.id, a.valid.1.le h1⟩ al
+
+def AdmitIn.admittedAnd {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) : Grown t (TmIn · .bool) :=
+  (G.allT (a.val.rules.map (·.2)) a.rules_valid).bind fun h1 al =>
   (G.andT al (rest.lift h1)).bind fun h2 b =>
-  G.andT ⟨a.callerOk.id, hok.le (h1.trans h2)⟩ b
+  G.andT ⟨a.val.callerOk.id, a.valid.1.le (h1.trans h2)⟩ b
 
 def AdmitOut.inadmissible (a : AdmitOut) : B (Tm .bool) := do
   B.or (← B.not a.callerOk) (← B.not (← B.allT (a.rules.map (·.2))))
