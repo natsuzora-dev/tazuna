@@ -728,54 +728,69 @@ theorem foldrIte_made : (oks : List (KindPart L v lf n)) → {S : SymState L v} 
       exact (hS'.2 lf M s).2 (by simpa [TermTable.Holds] using hp)
         ((hr X ((SymState.ite_made (hx.1.le h1) (hx.2.le h1) (hr _ (Le.refl _)).1).le.trans hX)).2 M s y hy hR)
 
-/-- The ids the steps' out lines show, each kind's guarded by its condition in `firsts`: where the `i`th condition is
-the only one that holds and the `i`th kind's terms are its step's, they are exactly the ids that step shows. -/
-theorem showsOf_made [Runnable v] (hc : v.caller.isStructureFree T = true) (oks : List (KindPart L v lf n))
-    (firsts : List (Tm .bool)) {st : TermTable} (hv : ∀ x ∈ oks, x.kind.step.out.Valid st)
-    (hf : ∀ f ∈ firsts, f.Valid st) :
-    Made st ((oks.zip firsts).flatMapM (m := B) (fun (x, g) => do guardIds (pure g) (← x.kind.step.out.shownT L x.kind.inp))
-      st) fun X ys => PairsValid X ys ∧ ∀ M i (hi : i < oks.length) (hi' : i < firsts.length),
-        X.Holds M firsts[i] → (∀ j (hj : j < firsts.length), j ≠ i → ¬ X.Holds M firsts[j]) →
-        ∀ s y, oks[i].kind.inp.decode M L hc = some y → oks[i].kind.step.out.Rel X M L lf s y (step v s y) →
-          (∀ f, (step v s y).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L ys ((step v s y).shownIds y) := by
-  refine (Made.flatMapM (R := fun p X qs => PairsValid X qs ∧ ∀ M, (¬ X.Holds M p.2 → IdsExact (T := T) X M L qs []) ∧
-      (X.Holds M p.2 → ∀ s y, p.1.kind.inp.decode M L hc = some y → p.1.kind.step.out.Rel X M L lf s y (step v s y) →
-        (∀ f, (step v s y).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L qs ((step v s y).shownIds y)))
-      _ fun p hp st' h' => ?_).mono fun X ys _ ⟨yss, hyss, he⟩ => ?_
-  · obtain ⟨x, g⟩ := p
-    have hm := List.of_mem_zip hp
-    show Made st' ((do guardIds (pure g) (← x.kind.step.out.shownT L x.kind.inp)) st') _
-    refine Made.bind' (shown_exact (hc := hc) ((hv x hm.1).le h')) fun ps st1 h1 hps => ?_
-    have hg := (hf g hm.2).le (h'.trans h1)
-    have hgm := guardIds_made (T := T) (E := fun _ => True) (G := fun M => st1.Holds M g)
-      (fun st2 h2 => Made.pure' fun X hX => ⟨hg.le (h2.trans hX), fun M _ =>
-        TermTable.Holds.le (h2.trans hX) hg.1⟩) (hps _ (Le.refl _)).1
-    refine hgm.mono fun X qs hX hq => ⟨hq.1, fun M => ⟨fun hn => (hq.2 M trivial).1 fun h => hn ?_,
-      fun hh s y hy hrel hnf => (hq.2 M trivial).2 _ ?_ ((hps X (hgm.le.trans hX)).2 M y s hy hrel hnf)⟩⟩
-    · exact (TermTable.Holds.le (hgm.le.trans hX) hg.1).2 h
-    · exact (TermTable.Holds.le (hgm.le.trans hX) hg.1).1 hh
-  · subst he
-    have hlen := forall2_length hyss
-    simp only [List.length_zip] at hlen
-    have hat : ∀ j (hj : j < yss.length), ∃ (h1 : j < oks.length) (h2 : j < firsts.length),
-        PairsValid X yss[j] ∧ ∀ M, (¬ X.Holds M firsts[j] → IdsExact (T := T) X M L yss[j] []) ∧
-          (X.Holds M firsts[j] → ∀ s y, oks[j].kind.inp.decode M L hc = some y →
-            oks[j].kind.step.out.Rel X M L lf s y (step v s y) → (∀ f, (step v s y).outcome ≠ .halted (.fault f)) →
-            IdsExact (T := T) X M L yss[j] ((step v s y).shownIds y)) := fun j hj => by
-      have h1 : j < oks.length := by omega
-      have h2 : j < firsts.length := by omega
-      obtain ⟨b, hb, hR⟩ := forall2_getElem? hyss (i := j) (a := (oks[j], firsts[j]))
-        (by rw [List.getElem?_eq_getElem (by simp; omega)]; simp)
-      rw [List.getElem?_eq_getElem hj] at hb
-      cases hb
-      exact ⟨h1, h2, hR⟩
-    refine ⟨PairsValid.flatten fun ys hys => ?_, fun M i hi hi' hfi hno s y hy hrel hnf => ?_⟩
-    · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 hys
-      exact (hat j hj).2.2.1
-    · have hiy : i < yss.length := by omega
-      refine ids_flatten_one yss i hiy (((hat i hiy).2.2.2 M).2 hfi s y hy hrel hnf) fun j hj hne => ?_
-      obtain ⟨_, h2, _, hjm⟩ := hat j hj
-      exact (hjm M).1 (hno j h2 hne)
+/-- The ids the steps' out lines show, each kind's guarded by its condition. -/
+def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
+    (∀ p ∈ ps, p.1.kind.step.out.Valid t ∧ p.2.Valid t) → Grown t (PairsIn L)
+  | [], _ => .pure ⟨[], nofun⟩
+  | (x, g) :: ps, hv =>
+    (StepOutIn.shownT x.kind.inp ⟨x.kind.step.out, (hv _ List.mem_cons_self).1⟩).bind fun h1 sh =>
+    (guardPairs (T := T) ⟨g.id, (hv _ List.mem_cons_self).2.le h1⟩ sh).bind fun h2 qs =>
+    (showsT ps fun p hp => ⟨(hv p (List.mem_cons_of_mem _ hp)).1.le (h1.trans h2),
+      (hv p (List.mem_cons_of_mem _ hp)).2.le (h1.trans h2)⟩).bind fun h3 rs =>
+    .pure ⟨qs.val ++ rs.val, (qs.valid.le h3).append rs.valid⟩
+
+/-- What `showsT` claims of the pairs `qs` of the kind `p.1` under its condition `p.2`: none where the condition
+fails, else the ids its step shows. -/
+def KindShows [Runnable v] (hc : v.caller.isStructureFree T = true) (X : TermTable) (p : KindPart L v lf n × Tm .bool)
+    (qs : List (Tm .bool × Tm (L.sort .id))) : Prop :=
+  ∀ M, (¬ X.Holds M p.2 → IdsExact (T := T) X M L qs []) ∧
+    (X.Holds M p.2 → ∀ s y, p.1.kind.inp.decode M L hc = some y → p.1.kind.step.out.Rel X M L lf s y (step v s y) →
+      (∀ f, (step v s y).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L qs ((step v s y).shownIds y))
+
+theorem showsT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) {t : TermTable} :
+    (ps : List (KindPart L v lf n × Tm .bool)) → (hv : ∀ p ∈ ps, p.1.kind.step.out.Valid t ∧ p.2.Valid t) →
+    (showsT ps hv).Keeps fun X ys => ∃ yss, Forall2 (KindShows hc X) ps yss ∧ ys.val = yss.flatten
+  | [], _ => fun _ _ => ⟨[], trivial, rfl⟩
+  | (x, g) :: ps, hv => by
+    unfold showsT
+    refine Grown.Keeps.bind (StepOutIn.shownT_keeps hc _ _) fun h1 sh hsh => ?_
+    refine Grown.Keeps.bind (guardPairs_keeps _ _) fun h2 qs hqs => ?_
+    refine Grown.Keeps.bind (showsT_keeps hc ps _) fun h3 rs hrs => ?_
+    intro X hX
+    obtain ⟨yss, hf, he⟩ := hrs X hX
+    refine ⟨qs.val :: yss, ⟨fun M => ⟨(hqs X (h3.trans hX) M).1, fun hg s y hy hrel hnf =>
+      (hqs X (h3.trans hX) M).2 _ hg (hsh X (h2.trans (h3.trans hX)) M y s hy hrel hnf)⟩, hf⟩, ?_⟩
+    show qs.val ++ rs.val = (qs.val :: yss).flatten
+    rw [he]
+    rfl
+
+/-- The ids the kinds show, each under its condition in `firsts`: where the `i`th condition is the only one that holds
+and the `i`th kind's terms are its step's, they are exactly the ids that step shows. -/
+theorem shows_exact [Runnable v] {hc : v.caller.isStructureFree T = true} {oks : List (KindPart L v lf n)}
+    {firsts : List (Tm .bool)} {ys : List (Tm .bool × Tm (L.sort .id))}
+    (h : ∃ yss, Forall2 (KindShows hc X) (oks.zip firsts) yss ∧ ys = yss.flatten) :
+    ∀ M i (hi : i < oks.length) (hi' : i < firsts.length),
+      X.Holds M firsts[i] → (∀ j (hj : j < firsts.length), j ≠ i → ¬ X.Holds M firsts[j]) →
+      ∀ s y, oks[i].kind.inp.decode M L hc = some y → oks[i].kind.step.out.Rel X M L lf s y (step v s y) →
+        (∀ f, (step v s y).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L ys ((step v s y).shownIds y) := by
+  obtain ⟨yss, hyss, he⟩ := h
+  subst he
+  have hlen := forall2_length hyss
+  simp only [List.length_zip] at hlen
+  have hat : ∀ j (hj : j < yss.length), ∃ (h1 : j < oks.length) (h2 : j < firsts.length),
+      KindShows hc X (oks[j], firsts[j]) yss[j] := fun j hj => by
+    have h1 : j < oks.length := by omega
+    have h2 : j < firsts.length := by omega
+    obtain ⟨b, hb, hR⟩ := forall2_getElem? hyss (i := j) (a := (oks[j], firsts[j]))
+      (by rw [List.getElem?_eq_getElem (by simp; omega)]; simp)
+    rw [List.getElem?_eq_getElem hj] at hb
+    cases hb
+    exact ⟨h1, h2, hR⟩
+  intro M i hi hi' hfi hno s y hy hrel hnf
+  have hiy : i < yss.length := by omega
+  refine ids_flatten_one yss i hiy (((hat i hiy).2.2 M).2 hfi s y hy hrel hnf) fun j hj hne => ?_
+  obtain ⟨_, h2, hjm⟩ := hat j hj
+  exact (hjm M).1 (hno j h2 hne)
 
 end
 
@@ -875,17 +890,15 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
   (G.lit true).bind fun {t4} h4 tv =>
   (firstPicks (oks.val.map (·.kind.picks)) (fun q hq => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (h3.trans h4)) tv).bind fun {t5} h5 firsts =>
-  (B.grown (t := t5) ((oks.val.zip firsts.ids).flatMapM (m := B) fun (x, g) => do
-      guardIds (pure g) (← x.kind.step.out.shownT L x.kind.inp))
-    (showsOf_made chk.callerStructureFree oks.val firsts.ids (fun x hx => (hk x hx).1.le (h3.trans (h4.trans h5)))
-      firsts.valid)).bind fun h6 shows =>
+  (showsT (oks.val.zip firsts.ids) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).1.le (h3.trans (h4.trans h5)),
+    firsts.valid _ (List.of_mem_zip hq).2⟩).bind fun h6 shows =>
   have l6 := h3.trans (h4.trans (h5.trans h6))
   (G.anyT (oks.val.map (·.kind.picks)) fun q hq => by
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le l6).bind fun h7 one =>
   .pure ⟨⟨[.int] ++ pk.1.flatMap (·.tys), [.int] ++ pk.1.flatMap (·.sorts senv.inputs),
       oks.val.map (·.assert) ++ [one.tm], ⟨sel.tm, S.val, S'.val, oks.val.map (·.kind), shows.val⟩, pk.2⟩,
     (S'.holds _ (.refl _)).1.le (h4.trans (h5.trans (h6.trans h7))),
-    ⟨(shows.holds _ (.refl _)).1.le h7, fun k hk' => by
+    ⟨shows.valid.le h7, fun k hk' => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk'
       exact ⟨(hk x hx).2.1.le (l6.trans h7), (hk x hx).1.le (l6.trans h7)⟩⟩,
     fun a ha => by
@@ -905,7 +918,7 @@ theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 S' hS' => ?_
   refine Grown.Keeps.bind (G.lit_holds true) fun h4 tv htv => ?_
   refine Grown.Keeps.bind (firstPicks_keeps _ _ _) fun h5 firsts hfs => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 shows hsw => ?_
+  refine Grown.Keeps.bind (showsT_keeps hc _ _) fun h6 shows hsw => ?_
   refine Grown.Keeps.bind (G.anyT_holds _ _) fun h7 one hone => ?_
   intro X hX
   dsimp only [Grown.pure]
@@ -945,7 +958,7 @@ theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     have hpk : ∀ j (hj : j < oks.val.length),
         (oks.val.map (·.kind.picks))[j]'(by simpa using hj) = oks.val[j].kind.picks :=
       fun j hj => List.getElem_map ..
-    refine hswX.2 M i hi hi' ((hfsX.2 M i hi' (by simpa using hi)).2 ⟨(htv X (by le_chain) M).2 rfl,
+    refine shows_exact hswX M i hi hi' ((hfsX.2 M i hi' (by simpa using hi)).2 ⟨(htv X (by le_chain) M).2 rfl,
       by rw [hpk i hi, hxi]; exact hxp, fun j hj => ?_⟩) (fun j hj hne h => ?_) s y (by rw [hxi]; exact hy)
       (by rw [hxi]; exact hrel) hnf
     · rw [hpk j (by omega)]

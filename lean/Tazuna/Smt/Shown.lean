@@ -225,6 +225,14 @@ theorem PairsValid.flatten {X : TermTable} {yss : List (List (Tm .bool × Tm (L.
 theorem PairsValid.le {X Y : TermTable} {ps : List (Tm .bool × Tm (L.sort .id))} (h : PairsValid X ps)
     (hle : X.Le Y) : PairsValid Y ps := fun p hp => ⟨(h p hp).1.le hle, (h p hp).2.le hle⟩
 
+variable (L) in
+/-- Flags and ids in `t`: the plain pairs with one proof. -/
+structure PairsIn (t : TermTable) where
+  val : List (Tm .bool × Tm (L.sort .id))
+  valid : PairsValid t val
+
+@[inline] def PairsIn.lift {t t' : TermTable} (ps : PairsIn L t) (h : t.Le t') : PairsIn L t' := ⟨ps.val, ps.valid.le h⟩
+
 /-- A builder that, run from any table after `st`'s, gives a term whose value is `w` in every model where `E`
 holds. -/
 def BuildsValWhen {s : SmtSort} (st : TermTable) (x : B (Tm s)) (E : SolverModel → Prop) (w : SolverModel → Val) :

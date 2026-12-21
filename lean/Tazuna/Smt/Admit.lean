@@ -65,7 +65,11 @@ structure AdmitOut where
   callerOk : Tm .bool
   rules : List (String × Tm .bool)
 
-def AdmitOut.admitted (a : AdmitOut) : B (Tm .bool) := do B.andT a.callerOk (← B.allT (a.rules.map (·.2)))
+def AdmitOut.admitted {t : TermTable} (a : AdmitOut) (hok : a.callerOk.Valid t) (hrs : ∀ p ∈ a.rules, p.2.Valid t) :
+    Grown t (TmIn · .bool) :=
+  (G.allT (a.rules.map (·.2)) fun x hx => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact hrs p hp).bind
+    fun h1 al =>
+  G.andT ⟨a.callerOk.id, hok.le h1⟩ al
 
 def AdmitOut.admittedAnd {t : TermTable} (a : AdmitOut) (rest : TmIn t .bool) (hok : a.callerOk.Valid t)
     (hrs : ∀ p ∈ a.rules, p.2.Valid t) : Grown t (TmIn · .bool) :=

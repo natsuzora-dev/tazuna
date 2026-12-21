@@ -617,14 +617,6 @@ theorem instBrokenT_keeps (sel : String) (checks : List InstanceChecks) {t : Ter
   · rintro ⟨_, ⟨cs, hm, c, hc, rfl⟩, h⟩; exact ⟨cs, hm, c, hc, h⟩
   · rintro ⟨cs, hm, c, hc, h⟩; exact ⟨_, ⟨cs, hm, c, hc, rfl⟩, h⟩
 
-theorem allT_rules_made {ps : List (String × Tm .bool)} {st : TermTable} (hv : ∀ p ∈ ps, p.2.Valid st) :
-    Made st (B.allT (ps.map (·.2)) st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ∀ p ∈ ps, X.Holds M p.2) :=
-  (B.allT_made fun a ha => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact hv p hp).mono
-    fun _ _ _ h => ⟨h.1, fun M => by
-      rw [h.2 M]
-      exact ⟨fun h' p hp => h' _ (List.mem_map_of_mem hp), fun h' a ha => by
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact h' p hp⟩⟩
-
 theorem AdmitOut.admittedAnd_keeps {t : TermTable} (a : AdmitOut) (rest : TmIn t .bool) (hok : a.callerOk.Valid t)
     (hrs : ∀ p ∈ a.rules, p.2.Valid t) :
     (a.admittedAnd rest hok hrs).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
