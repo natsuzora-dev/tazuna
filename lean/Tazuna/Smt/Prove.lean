@@ -572,7 +572,7 @@ theorem asking_made {cs : List (Tm .bool)} {st : TermTable} : Made st (asking cs
 
 def brokenT (sel : String) (rules : List (String × Tm .bool)) {t : TermTable} (hr : ∀ p ∈ rules, p.2.Valid t) :
     Grown t (TmIn · .bool) :=
-  (G.mapT (rules.filter fun r => r.1 = sel) fun hle p hp =>
+  (G.mapT TmIn.plain Tm.Valid.le (rules.filter fun r => r.1 = sel) fun hle p hp =>
     G.not ⟨p.2.id, (hr p (List.mem_filter.1 hp).1).le hle⟩).bind fun _ ns =>
   G.anyT ns.ids ns.valid
 
@@ -593,7 +593,7 @@ def instBrokenT (sel : String) (checks : List InstanceChecks) {t : TermTable}
     obtain ⟨cs, hcs, hpr⟩ := List.mem_flatMap.1 hpr
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hpr
     exact hv cs hcs c hc
-  (G.mapT (checks.flatMap fun cs => cs.slots.map fun c => (c.occupied, c.rules)) fun hle pr hpr =>
+  (G.mapT TmIn.plain Tm.Valid.le (checks.flatMap fun cs => cs.slots.map fun c => (c.occupied, c.rules)) fun hle pr hpr =>
     (brokenT sel pr.2 fun q hq => ((hv' pr hpr).2 q hq).le hle).bind fun h1 b =>
     G.and ⟨pr.1.id, (hv' pr hpr).1.le (hle.trans h1)⟩ b).bind fun _ cs =>
   G.anyT cs.ids cs.valid
@@ -746,8 +746,8 @@ def SettleOut.breaks {t : TermTable} (o : SettleOut L v lf) (ho : o.Valid t) (g 
   match g with
   | .cascade => .pure ⟨o.over.id, ho.2.1⟩
   | _ =>
-    (G.mapT o.steps fun hle s hs =>
-      (G.mapT s.2.kinds fun hle' k hk =>
+    (G.mapT TmIn.plain Tm.Valid.le o.steps fun hle s hs =>
+      (G.mapT TmIn.plain Tm.Valid.le s.2.kinds fun hle' k hk =>
         (k.2.breaks (((ho.1 s hs).2.1 k hk).2.le (hle.trans hle')) g).bind fun h1 b =>
         G.andT ⟨k.1.id, ((ho.1 s hs).2.1 k hk).1.le (hle.trans (hle'.trans h1))⟩ b).bind fun h2 bs =>
       (G.anyT bs.ids bs.valid).bind fun h3 y =>
@@ -1251,7 +1251,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   (B.grown (t := t19) _ (boundT_made (side.lift l15_19).valid held.valid (he.2.1.le l2_19))).bind
     fun {t20} h20 bound =>
   have hout := he.1.le (l2_19.trans h20)
-  (G.mapT (stepTargets L v es.val) fun hle g _ => StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ inp.command? g).bind
+  (G.mapT TmIn.plain Tm.Valid.le (stepTargets L v es.val) fun hle g _ => StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ inp.command? g).bind
     fun {t21} h21 goals =>
   have e20 := h21
   have e19 := h20.trans e20

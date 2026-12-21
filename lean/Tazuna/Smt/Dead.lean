@@ -62,7 +62,7 @@ may show the target, and false elsewhere; the step's events are read once. -/
 @[irreducible] def showsHits {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Grown a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)
-  (G.mapT (t := a.kind.tab.fork) gs fun hle g _ =>
+  (G.mapT TmIn.plain Tm.Valid.le (t := a.kind.tab.fork) gs fun hle g _ =>
     if mayShowBy ev g inp then kindHitT L g inp ⟨a.t.val.out, a.t.valid.1.le ((TermTable.le_fork _).trans hle)⟩
     else G.lit false).weaken (TermTable.le_fork _)
 

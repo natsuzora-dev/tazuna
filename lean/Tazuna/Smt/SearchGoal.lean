@@ -10,7 +10,7 @@ open Tazuna.Ir
 /-- The disjunction of what `f` builds of each of `ks`. -/
 def G.anyMap {α : Type} {t : TermTable} (ks : List α)
     (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
-  (G.mapT ks f).bind fun _ r => G.anyT r.ids r.valid
+  (G.mapT TmIn.plain Tm.Valid.le ks f).bind fun _ r => G.anyT r.ids r.valid
 
 def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Grown t (TmIn · .bool) :=
   (brokenT r a.val.rules a.valid.2).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.1.le hl⟩ b
@@ -39,7 +39,7 @@ def UnrollStep.pickedT {L : Layout} {t : TermTable} (dflt : TmIn t .bool) :
 def UnrollStep.takenT {L : Layout} {t : TermTable} (st : UnrollStep L v lf n) (hk : ∀ k ∈ st.kinds, k.picks.Valid t)
     (h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ st.kinds → Grown u (TmIn · .bool)) :
     Grown t (TmIn · .bool) :=
-  (G.lit false).bind fun h0 d => (G.mapT st.kinds fun hle k hk' => h (h0.trans hle) k hk').bind fun h1 hs =>
+  (G.lit false).bind fun h0 d => (G.mapT TmIn.plain Tm.Valid.le st.kinds fun hle k hk' => h (h0.trans hle) k hk').bind fun h1 hs =>
     UnrollStep.pickedT (d.lift h1) (st.kinds.zip hs.ids) fun _ hp =>
       ⟨(hk _ (List.of_mem_zip hp).1).le (h0.trans h1), hs.valid _ (List.of_mem_zip hp).2⟩
 
@@ -196,7 +196,7 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
     (stp.takenT hk h).Keeps fun X c => ∀ M, (stp.taken X M = none → ¬ X.Holds M c.tm) ∧
       ∀ k, stp.taken X M = some k → ∃ c', R k X c' ∧ (X.Holds M c.tm ↔ X.Holds M c') := by
   let D := G.lit (t := t) false
-  let H := G.mapT stp.kinds fun hle k hk' => h (D.le.trans hle) k hk'
+  let H := G.mapT TmIn.plain Tm.Valid.le stp.kinds fun hle k hk' => h (D.le.trans hle) k hk'
   let P := UnrollStep.pickedT (D.val.lift H.le) (stp.kinds.zip H.val.ids) fun p hp =>
     ⟨(hk _ (List.of_mem_zip hp).1).le (D.le.trans H.le), H.val.valid _ (List.of_mem_zip hp).2⟩
   refine Grown.keeps_bind (Grown.keeps_bind ?_)
@@ -251,10 +251,10 @@ theorem G.anyMap_holds {α : Type} {Q : TermTable → SolverModel → α → Pro
       (f hle k hk).Keeps fun X c => ∀ M, Q X M k → X.Holds M c.tm) :
     (G.anyMap ks f).Keeps fun X c => ∀ M, (∃ k ∈ ks, Q X M k) → X.Holds M c.tm := by
   intro X hX M ⟨k, hk, hq⟩
-  have hle := (G.anyT (G.mapT ks f).val.ids (G.mapT ks f).val.valid).le
+  have hle := (G.anyT (G.mapT TmIn.plain Tm.Valid.le ks f).val.ids (G.mapT TmIn.plain Tm.Valid.le ks f).val.valid).le
   obtain ⟨x, hx, h⟩ := forall2_mem_left (G.mapT_keeps (R := fun k X c => ∀ M, Q X M k → X.Holds M c) ks f hf X
     (hle.trans hX)) k hk
-  exact (G.anyT_holds (G.mapT ks f).val.ids (G.mapT ks f).val.valid X hX M).2 ⟨x, hx, h M hq⟩
+  exact (G.anyT_holds (G.mapT TmIn.plain Tm.Valid.le ks f).val.ids (G.mapT TmIn.plain Tm.Valid.le ks f).val.valid X hX M).2 ⟨x, hx, h M hq⟩
 
 open TermTable in
 /-- The variant test holds of a value of the variant. -/

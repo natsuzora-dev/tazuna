@@ -572,10 +572,13 @@ structure ArgsIn (t : TermTable) where
 
 @[simp] theorem ArgsIn.lift_args {t t' : TermTable} (as : ArgsIn t) (h : t.Le t') : (as.lift h).args = as.args := rfl
 
-/-- Boolean handles in `t`: plain handles with one proof, as `ArgsIn`. -/
-structure GoalsIn (t : TermTable) where
-  ids : List (Tm .bool)
-  valid : ∀ x ∈ ids, x.Valid t
+/-- Plain values in `t` with one proof, as `ArgsIn`: `V` says that a value's handles are in a table. -/
+structure ListIn {β : Type} (V : TermTable → β → Prop) (t : TermTable) where
+  ids : List β
+  valid : ∀ x ∈ ids, V t x
+
+/-- Boolean handles in `t`. -/
+abbrev GoalsIn := ListIn (@Tm.Valid .bool)
 
 @[inline] def GoalsIn.lift {t t' : TermTable} (g : GoalsIn t) (h : t.Le t') : GoalsIn t' :=
   ⟨g.ids, fun x hx => (g.valid x hx).le h⟩
@@ -853,39 +856,50 @@ theorem allT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
   exact forall_congr' fun a => imp_congr_right fun ha => by
     rw [TermTable.Holds, TermTable.den_le ((allT as h).le.trans hX) M (h a ha).1]
 
-/-- What `f` builds of each of `rest`, left to right, from a table that keeps `f`'s. -/
-def mapT.go {α : Type} {t : TermTable} {ks : List α}
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) {s : TermTable} :
-    (rest : List α) → (∀ k ∈ rest, k ∈ ks) → t.Le s → Grown s GoalsIn
+/-- What `f` builds of each of `rest`, left to right, from a table that keeps `f`'s, each read by `out` as a plain value
+whose handles `V` keeps in later tables. -/
+def mapT.go {α β : Type} {V : TermTable → β → Prop} {F : TermTable → Type}
+    (out : {u : TermTable} → F u → {b : β // V u b}) (hV : ∀ {u u' : TermTable} {b : β}, V u b → u.Le u' → V u' b)
+    {t : TermTable} {ks : List α} (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F) {s : TermTable} :
+    (rest : List α) → (∀ k ∈ rest, k ∈ ks) → t.Le s → Grown s (ListIn V)
   | [], _, _ => .pure ⟨[], fun _ h => nomatch h⟩
   | k :: rest, hsub, hs => (f hs k (hsub k (.head _))).bind fun hl x =>
-    (mapT.go f rest (fun k' hk => hsub k' (.tail _ hk)) (hs.trans hl)).bind fun hl' xs =>
-    .pure ⟨(x.lift hl').tm :: xs.ids, fun y hy => by
+    -- Read before the rest: `out` takes the table, which must not stay referenced while the rest grows it.
+    let b := out x
+    (mapT.go out hV f rest (fun k' hk => hsub k' (.tail _ hk)) (hs.trans hl)).bind fun hl' xs =>
+    .pure ⟨b.1 :: xs.ids, fun y hy => by
       rcases List.mem_cons.1 hy with rfl | hy
-      · exact (x.lift hl').valid
+      · exact hV b.2 hl'
       · exact xs.valid y hy⟩
 
-/-- What `f` builds of each of `ks`, left to right. `f` is passed down unchanged, not rewrapped per element. -/
-def mapT {α : Type} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t GoalsIn :=
-  mapT.go f ks (fun _ h => h) (.refl t)
+/-- What `f` builds of each of `ks`, left to right, read by `out`. `f` is passed down unchanged, not rewrapped per
+element. -/
+def mapT {α β : Type} {V : TermTable → β → Prop} {F : TermTable → Type}
+    (out : {u : TermTable} → F u → {b : β // V u b}) (hV : ∀ {u u' : TermTable} {b : β}, V u b → u.Le u' → V u' b)
+    {t : TermTable} (ks : List α) (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F) : Grown t (ListIn V) :=
+  mapT.go out hV f ks (fun _ h => h) (.refl t)
 
-theorem mapT.go_keeps {α : Type} {R : α → TermTable → Tm .bool → Prop} {t : TermTable} {ks : List α}
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
-    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X c.tm) :
+theorem mapT.go_keeps {α β : Type} {V : TermTable → β → Prop} {F : TermTable → Type}
+    {out : {u : TermTable} → F u → {b : β // V u b}} {hV : ∀ {u u' : TermTable} {b : β}, V u b → u.Le u' → V u' b}
+    {R : α → TermTable → β → Prop} {t : TermTable} {ks : List α}
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F)
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X (out c).1) :
     {s : TermTable} → (rest : List α) → (hsub : ∀ k ∈ rest, k ∈ ks) → (hs : t.Le s) →
-    (mapT.go f rest hsub hs).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) rest r.ids
+    (mapT.go out hV f rest hsub hs).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) rest r.ids
   | _, [], _, _ => fun _ _ => trivial
   | _, k :: rest, hsub, hs => fun X hX => by
-    have ih := mapT.go_keeps f hf rest (fun k' hk => hsub k' (.tail _ hk)) (hs.trans (f hs k (hsub k (.head _))).le)
-    exact ⟨hf k _ hs X ((mapT.go f rest _ _).le.trans hX), ih X hX⟩
+    have ih := mapT.go_keeps (V := V) (out := out) (hV := hV) (R := R) f hf rest (fun k' hk => hsub k' (.tail _ hk))
+      (hs.trans (f hs k (hsub k (.head _))).le)
+    exact ⟨hf k _ hs X ((mapT.go out hV f rest _ _).le.trans hX), ih X hX⟩
 
-/-- Each of `mapT`'s handles meets what its builder claims of it, in every table that keeps theirs. -/
-theorem mapT_keeps {α : Type} {R : α → TermTable → Tm .bool → Prop} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
-    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X c.tm) :
-    (mapT ks f).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) ks r.ids :=
-  mapT.go_keeps f hf ks _ _
+/-- Each of `mapT`'s values meets what its builder claims of it, in every table that keeps theirs. -/
+theorem mapT_keeps {α β : Type} {V : TermTable → β → Prop} {F : TermTable → Type}
+    {out : {u : TermTable} → F u → {b : β // V u b}} {hV : ∀ {u u' : TermTable} {b : β}, V u b → u.Le u' → V u' b}
+    {R : α → TermTable → β → Prop} {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F)
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X (out c).1) :
+    (mapT out hV ks f).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) ks r.ids :=
+  mapT.go_keeps (V := V) (out := out) (hV := hV) (R := R) f hf ks _ _
 
 end G
 

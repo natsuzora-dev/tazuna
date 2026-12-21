@@ -22,13 +22,11 @@ def SettleOut.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (o : Set
 
 
 def SettleOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : SettleOut L v lf) : Prop :=
-  (∀ s ∈ o.steps, s.1.Valid X ∧ (∀ k ∈ s.2.kinds, k.1.Valid X ∧ k.2.Valid X) ∧ s.2.terms.Valid X) ∧ o.over.Valid X ∧
-    o.terms.Valid X
+  (∀ s ∈ o.steps, s.1.Valid X ∧ s.2.Valid X) ∧ o.over.Valid X ∧ o.terms.Valid X
 
 theorem SettleOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {o : SettleOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨fun s hs => ⟨(h.1 s hs).1.le hle, fun k hk => ⟨((h.1 s hs).2.1 k hk).1.le hle, ((h.1 s hs).2.1 k hk).2.le hle⟩,
-    (h.1 s hs).2.2.le hle⟩, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨fun s hs => ⟨(h.1 s hs).1.le hle, (h.1 s hs).2.le hle⟩, h.2.1.le hle, h.2.2.le hle⟩
 
 /-- A cascade's out lines whose terms are in `u`: the plain record with one proof. -/
 structure SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
@@ -53,21 +51,17 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
       by simp, ov.valid.le h4, htv.1, ⟨htv.2.1.1, htv.2.1.2.1, htv.2.1.2.2.1, by simp [SlotsValid],
         by simp [SlotsValid], htv.2.1.2.2.2.2.2.1, by simp [SlotsValid]⟩, htv.2.2⟩, c)
   | f + 1, k, _, hs0, now, S, tm =>
-    have hshs := lf.inSites chk.reach
-    have hshp := lf.shapesHold chk.sites chk.reach
     (B.grown _ (queueAt_made (T := T) senv.dflt (senv.ok.dflt.le hs0) S.valid k)).bind fun h1 qa =>
     have hqa : qa.val.1.Valid _ ∧ qa.val.2.Valid _ := ⟨(qa.holds _ (.refl _)).1, (qa.holds _ (.refl _)).2.1⟩
     (G.not ⟨tm.val.fault.id, tm.valid.1.le h1⟩).bind fun h2 nf =>
     (G.and nf ⟨qa.val.1.id, hqa.1.le h2⟩).bind fun h3 act =>
     have l3 := h1.trans (h2.trans h3)
     have htv := tm.valid.le l3
-    (B.grown _ (encodeOwnStep_made chk hshs hshp senv live senv.requests senv.ok.code.1.1 (hs0.trans l3)
-      (hs0.trans l3) htv.2.1.1 (now.valid.le l3) htv.2.2 htv.2.1.2.2.1 htv.2.1.2.2.2.2.2.1 (hqa.2.le (h2.trans h3))
-      htv.2.1.2.1)).bind fun h4 oc =>
-    have ho : (∀ k ∈ oc.val.out.kinds, k.1.Valid _ ∧ k.2.Valid _) ∧ oc.val.out.terms.Valid _ ∧ oc.val.cond.Valid _ :=
-      ⟨(oc.holds _ (.refl _)).1, (oc.holds _ (.refl _)).2.1, (oc.holds _ (.refl _)).2.2.1⟩
+    (encodeOwnStep L chk senv live (hs0.trans l3) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift l3)
+      ⟨tm.val.fresh.id, htv.2.2⟩ ⟨tm.val.done.nextId.id, htv.2.1.2.2.1⟩ ⟨tm.val.done.queued.id, htv.2.1.2.2.2.2.2.1⟩
+      ⟨qa.val.2.id, hqa.2.le (h2.trans h3)⟩ ⟨tm.val.done.tables, htv.2.1.2.1⟩).bind fun h4 oc =>
     have hb := htv.le h4
-    (B.grown _ (pickTerms_made (act.valid.le h4) ho.2.1
+    (B.grown _ (pickTerms_made (act.valid.le h4) oc.1.valid.2
       (b := ⟨tm.val.fault, { tm.val.done with news := [], owns := [], events := [] }, tm.val.fresh⟩)
       ⟨hb.1, ⟨hb.2.1.1, hb.2.1.2.1, hb.2.1.2.2.1, by simp [SlotsValid], by simp [SlotsValid], hb.2.1.2.2.2.2.2.1,
         by simp [SlotsValid]⟩, hb.2.2⟩)).bind fun h5 t1 =>
@@ -77,7 +71,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
       ⟨S.val ++ t1.val.done.owns, slotsValid_append_map (S.valid.le l5) ht1.2.1.2.2.2.2.1⟩ ⟨t1.val, ht1⟩).bind
       fun h6 rc =>
     (G.lit true).bind fun h7 tb =>
-    (G.ite (act.lift (h4.trans (h5.trans (h6.trans h7)))) ⟨oc.val.cond.id, ho.2.2.le (h5.trans (h6.trans h7))⟩
+    (G.ite (act.lift (h4.trans (h5.trans (h6.trans h7)))) (oc.2.lift (h5.trans (h6.trans h7)))
       tb).bind fun h8 it =>
     (G.andT it (rc.2.lift (h7.trans h8))).bind fun h9 cc =>
     have l6 := h7.trans (h8.trans h9)
@@ -85,13 +79,12 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     have hr := rc.1.valid.le l6
     have hrv := hr.2.2
     have ht1v := ht1.le (h6.trans l6)
-    .pure (⟨⟨(act.tm, oc.val.out) :: rc.1.val.steps, rc.1.val.over,
+    .pure (⟨⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over,
         { rc.1.val.terms with done := { rc.1.val.terms.done with
             news := t1.val.done.news ++ rc.1.val.terms.done.news,
             owns := t1.val.done.owns ++ rc.1.val.terms.done.owns,
             events := t1.val.done.events ++ rc.1.val.terms.done.events } }⟩,
-      List.forall_mem_cons.2 ⟨⟨act.valid.le (h4.trans l4), fun k hk => ⟨(ho.1 k hk).1.le l4, (ho.1 k hk).2.le l4⟩,
-        ho.2.1.le l4⟩, hr.1⟩, hr.2.1, hrv.1,
+      List.forall_mem_cons.2 ⟨⟨act.valid.le (h4.trans l4), oc.1.valid.le l4⟩, hr.1⟩, hr.2.1, hrv.1,
       ⟨hrv.2.1.1, hrv.2.1.2.1, hrv.2.1.2.2.1, slotsValid_append_map ht1v.2.1.2.2.2.1 hrv.2.1.2.2.2.1,
         slotsValid_append_map ht1v.2.1.2.2.2.2.1 hrv.2.1.2.2.2.2.1, hrv.2.1.2.2.2.2.2.1,
         slotsValid_append.2 ⟨ht1v.2.1.2.2.2.2.2.2, hrv.2.1.2.2.2.2.2.2⟩⟩, hrv.2.2⟩, cc)
@@ -210,12 +203,12 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
         .bool ((X.den M nf.id).toBool && (X.den M qa.val.1.id).toBool)) (fun X hX M => G.and_den_at _ _ hX M)
       fun {t3} h3 act hact => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _ _ _ _) fun {t4} h4 oc hoc => ?_
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 t1 ht1 => ?_
     refine Grown.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun {t7} h7 tb htb => ?_
     refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-        if (X.den M act.id).toBool then X.den M oc.val.cond.id else X.den M tb.id)
+        if (X.den M act.id).toBool then X.den M oc.2.id else X.den M tb.id)
       (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t8} h8 it hit => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
     dsimp only [Grown.pure]
@@ -229,9 +222,9 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       ⟨fun _ _ => newsRel_nil, fun q0 => ownRel_nil q0, eventsRel_nil⟩
     have hactd : X.den M act.id = .bool (!(X.den M tm.val.fault.id).toBool && (X.den M qa.val.1.id).toBool) := by
       rw [hact X (by le_chain) M, hnf X (by le_chain) M]; rfl
-    have hcond : X.Holds M cc.tm ↔ (X.Holds M act.tm → X.Holds M oc.val.cond) ∧ (¬ X.Holds M act.tm → X.Holds M tb.tm) ∧
+    have hcond : X.Holds M cc.tm ↔ (X.Holds M act.tm → X.Holds M oc.2.tm) ∧ (¬ X.Holds M act.tm → X.Holds M tb.tm) ∧
         X.Holds M rc.2.tm := by
-      rw [hcc X hX M, holds_ite (r := it.tm) (c := act.tm) (a := oc.val.cond) (b := tb.tm) (hit X (by le_chain) M),
+      rw [hcc X hX M, holds_ite (r := it.tm) (c := act.tm) (a := oc.2.tm) (b := tb.tm) (hit X (by le_chain) M),
         TmIn.lift_tm, and_assoc]
     have htbX : X.Holds M tb.tm := (htb X (by le_chain) M).2 rfl
     refine ⟨fun htf => ?_, fun a hinv hqok hJ hS hnow htf hdata hms hfr hn hq => ?_⟩
@@ -246,19 +239,19 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     · have hactT : X.den M act.id = .bool true := by rw [hactd']; simp [hlt]
       have hact' : X.Holds M act.tm := by simp [Holds, TmIn.tm, hactT]
       have hmem := List.getElem_mem hlt
-      have KM := hoX.2.2.2 M hfA (hfit (Nat.succ_ne_zero f)) a a.own.length a.own[k]
+      have KM := hoX M hfA (hfit (Nat.succ_ne_zero f)) a a.own.length a.own[k]
         (by simpa using hk.2 (by simpa using hlt)) (hqok _ hmem) (hJl a hJ _ hmem) hdata hnow hfr hn hq hms
       have hag := (ht1X.2 M).1 hactT hquiet
       have hsem : Step.settleFrom (f + 1) k a = Step.runOwn a a.own[k] >>= Step.settleFrom f (k + 1) :=
         Step.settleFrom.eq_3 k a a.own[k] f (List.getElem?_eq_getElem hlt)
-      have hcc' : X.Holds M cc.tm ↔ X.Holds M oc.val.cond ∧ X.Holds M rc.2.tm := by
+      have hcc' : X.Holds M cc.tm ↔ X.Holds M oc.2.tm ∧ X.Holds M rc.2.tm := by
         rw [hcond]; exact ⟨fun h => ⟨h.1 hact', h.2.2⟩, fun h => ⟨fun _ => h.1, fun h' => (h' hact').elim, h.2⟩⟩
-      have tail : X.Holds M oc.val.cond → (X.Holds M rc.2.tm ↔
+      have tail : X.Holds M oc.2.tm → (X.Holds M rc.2.tm ↔
             ∀ a', Step.runOwn a a.own[k] = .ok a' → settleFits L.count f (k + 1) a') ∧
           (X.Holds M rc.2.tm →
             ((X.den M rc.1.val.terms.fault.id).toBool || (X.den M rc.1.val.over.id).toBool) =
-              (SettleOut.fault? X M ⟨(act.tm, oc.val.out) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩).isSome ∧
-            match SettleOut.fault? X M ⟨(act.tm, oc.val.out) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩ with
+              (SettleOut.fault? X M ⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩).isSome ∧
+            match SettleOut.fault? X M ⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩ with
             | some f' => Step.settleFrom (f + 1) k a = .error f'
             | none => AccRel X M L lf a
                 { rc.1.val.terms.done with news := t1.val.done.news ++ rc.1.val.terms.done.news,
@@ -268,13 +261,13 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         intro hc
         obtain ⟨hfault, hrun⟩ := KM.2 hc
         revert hrun
-        cases hof : oc.val.out.fault? X M with
+        cases hof : oc.1.val.fault? X M with
         | some f' =>
           intro hrun
           have hft : X.den M t1.val.fault.id = .bool true := by rw [hag.fault, hfault, hof]; rfl
           obtain ⟨hc', hfl⟩ := hrX.1 hft
-          have hof' : (X.den M oc.val.out.terms.fault.id).toBool = true := by rw [hfault, hof]; rfl
-          have hfo : SettleOut.fault? X M ⟨(act.tm, oc.val.out) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩ =
+          have hof' : (X.den M oc.1.val.terms.fault.id).toBool = true := by rw [hfault, hof]; rfl
+          have hfo : SettleOut.fault? X M ⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩ =
               some f' := by
             simp only [SettleOut.fault?, List.find?_cons, TmIn.tm, hactT, toBool_bool, hof', Bool.and_self, hof]
           refine ⟨iff_of_true hc' fun a' h => (by rw [hrun] at h; cases h), fun _ => ?_⟩
@@ -286,7 +279,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
           have hA1 := AccRel.congr hag hdone
           obtain ⟨a1, hrun0⟩ := hA1.ok
           obtain ⟨r1, r2, r3, r4, rnow, os0, hown1, r5, r6⟩ := (hrun0 ▸ hA1).ends
-          have hff : (X.den M oc.val.out.terms.fault.id).toBool = false := by rw [hfault, hof]; rfl
+          have hff : (X.den M oc.1.val.terms.fault.id).toBool = false := by rw [hfault, hof]; rfl
           obtain ⟨E, R⟩ := hrX.2 a1 (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
             (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ hmem hrun0)
             (by rw [hown1, List.map_append]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)

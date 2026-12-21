@@ -453,7 +453,7 @@ def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v 
 /-- Whether the step breaks a target equal to `g`: any of its targets equal to `g` is broken. -/
 def breakT {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOutIn L v lf inp.stepKind t) :
     Grown t (TmIn · .bool) :=
-  (G.mapT ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
+  (G.mapT TmIn.plain Tm.Valid.le ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
     StepOutIn.breaks ⟨out.val, out.valid.le hle⟩ inp.command? g).bind fun _ cs =>
   G.anyT cs.ids cs.valid
 

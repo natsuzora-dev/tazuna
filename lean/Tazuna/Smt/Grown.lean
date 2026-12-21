@@ -34,6 +34,9 @@ variable {t t' : TermTable} {s : SmtSort}
 
 @[inline] def lift (x : TmIn t s) (h : t.Le t') : TmIn t' s := ⟨x.id, x.valid.le h⟩
 
+/-- The plain handle with its proof, as lists of handles hold it. -/
+@[inline, reducible] def plain (x : TmIn t s) : {y : Tm s // y.Valid t} := ⟨x.tm, x.valid⟩
+
 @[simp] theorem tm_mk (x : Tm s) (h : (⟨x.id⟩ : Tm s).Valid t) : (⟨x.id, h⟩ : TmIn t s).tm = x := rfl
 
 @[simp] theorem lift_id (x : TmIn t s) (h : t.Le t') : (x.lift h).id = x.id := rfl

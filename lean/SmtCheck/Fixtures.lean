@@ -397,18 +397,38 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
       pure [code.2, apply.fits, cond]
   | _ => throw "own: put_own is no own command whose response captures one Int"
 
+/-- The own request row's nodes, built from a table that keeps the service's: the state's variables, the request's
+variable, and the request's own step. -/
+def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
+    Grown t (fun _ => SymState L f.v × Tm (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
+  have : Runnable f.v := f.c.runnable f.hv
+  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
+  have hS := (S.holds _ (.refl _)).1
+  (G.var (L.sort (.dsl .request [f.v.event])) (stateWidth f.v)).bind fun h2 req =>
+  (G.int 0).bind fun h3 q =>
+  have l13 := h2.trans h3
+  have hS3 := hS.le l13
+  (encodeOwnStep L (f.c.checked f.v f.hv) senv none (h0.trans (h1.trans l13)) ⟨S.val.data.id, hS3.1⟩
+    ⟨S.val.now.id, hS3.2.1⟩ ⟨S.val.fresh.id, hS3.2.2.1⟩ ⟨S.val.nextId.id, hS3.2.2.2.1⟩ q (req.lift h3)
+    ⟨S.val.machines, hS3.2.2.2.2.2⟩).bind fun _ r =>
+  .pure (S.val, req.tm, r.2.tm)
+
 def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnyScript := do
   let f ← s.service "dispatch"
   let L := svcLayout f.lf slots
   let senv ← f.senv L
   let request ← f.ownRequest L name
-  let apply := senv.code.service.apply
-  overState L senv [.dsl .request [f.v.event]] fun S => do
-    let req : Tm (L.sort (.dsl .request [f.v.event])) ← B.var _ (stateWidth f.v)
-    let ⟨_, cond⟩ ← encodeOwnStep L f.c.P none f.v f.lf senv senv.requests apply S.data S.now
-      S.fresh S.nextId (← B.int 0) req S.machines
+  let some vars := (stateTys f.v ++ [Ty.dsl .request [f.v.event]]).mapM L.sort? | throw "no sort"
+  let r := dispRun f L senv (TermTable.le_fork senv.tab)
+  let (S, req, cond) := r.val
+  let tail : SB (List (Tm .bool)) := do
+    let wf ← optB "no well-formedness" (S.wf L f.lf)
+    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
     let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
-    pure [apply.fits, codes, cond, ← B.eq req (← encB request.1)]
+    pure [wf, below, senv.code.service.apply.fits, codes, cond, ← B.eq req (← encB request.1)]
+  match tail.run r.tab with
+  | (.error m, _) => throw m
+  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
 
 def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except String AnyScript := do
   let f ← s.service "dispatch"
