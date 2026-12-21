@@ -229,16 +229,16 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (B.grown _ (FinishOut.ok_made ho)).bind fun h1 fok =>
     .pure (⟨fok.val.id, (fok.holds _ (.refl _)).1⟩, ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
   | .clock advance, .clock o, ho =>
-    (B.grown o.taken (B.andT_holds ho.1 ho.2.1)).bind fun h1 tk =>
+    (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (B.grown _ (FinishOut.ok_made (ho.2.2.le h1))).bind fun h2 fok =>
-    (G.andT ⟨tk.val.id, (tk.holds _ h2).1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
+    (G.andT (tk.lift h2) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
     (G.var .int advance).bind fun h4 av =>
     (G.add ⟨S.val.now.id, S.valid.2.1.le (by le_chain)⟩ av).bind fun h5 nw =>
     .pure (c.lift (h4.trans h5), ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
   | .timer .., .clock o, ho =>
-    (B.grown o.taken (B.andT_holds ho.1 ho.2.1)).bind fun h1 tk =>
+    (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (B.grown _ (FinishOut.ok_made (ho.2.2.le h1))).bind fun h2 fok =>
-    (G.andT ⟨tk.val.id, (tk.holds _ h2).1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
+    (G.andT (tk.lift h2) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
     .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
 
 section

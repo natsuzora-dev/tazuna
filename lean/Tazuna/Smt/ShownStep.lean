@@ -331,8 +331,8 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTa
     match fp.val with
     | [] => Grown.pure ⟨[], nofun⟩
     | _ :: _ =>
-      (B.grown co.taken (B.andT_holds (ho.1.le h1) (ho.2.1.le h1))).bind fun h2 tk =>
-      guardPairs (T := T) ⟨tk.val.id, (tk.holds _ (.refl _)).1⟩ (fp.lift h2)
+      (ClockIn.taken ⟨co, ClockOut.Valid.le ho h1⟩).bind fun h2 tk =>
+      guardPairs (T := T) tk (fp.lift h2)
 
 theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {t : TermTable}
     (hc : v.caller.isStructureFree T = true) (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) :
@@ -530,9 +530,9 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
           IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
     · split
       · rename_i heq; exact nilGuard_keeps _ heq
-      · refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 tk htk => ?_
+      · refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h2 tk htk => ?_
         refine (guardPairs_keeps _ _).mono fun X hX hq M => ?_
-        have e := (htk X ((guardPairs _ _).le.trans hX)).2 M
+        have e := htk X ((guardPairs _ _).le.trans hX) M
         exact ⟨fun hn => (hq M).1 fun h => hn (e.1 h), fun l hG h => (hq M).2 l (e.2 hG) h⟩
     have R := hgs M
     obtain ⟨_, rfl, -⟩ := decode_clock hdec
@@ -560,9 +560,9 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
           IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
     · split
       · rename_i heq; exact nilGuard_keeps _ heq
-      · refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 tk htk => ?_
+      · refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h2 tk htk => ?_
         refine (guardPairs_keeps _ _).mono fun X hX hq M => ?_
-        have e := (htk X ((guardPairs _ _).le.trans hX)).2 M
+        have e := htk X ((guardPairs _ _).le.trans hX) M
         exact ⟨fun hn => (hq M).1 fun h => hn (e.1 h), fun l hG h => (hq M).2 l (e.2 hG) h⟩
     have R := hgs M
     obtain ⟨_, rfl, -⟩ := decode_timer hdec

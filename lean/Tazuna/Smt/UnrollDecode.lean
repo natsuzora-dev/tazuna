@@ -380,7 +380,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | clock o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 tk htk => ?_
+      refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
       refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 fk hfk => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => ?_
       refine Grown.Keeps.bind (G.var_keeps _ a) fun h4 av hav => ?_
@@ -391,7 +391,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.val := by
-        rw [hcc X (by le_chain) M, TmIn.tm_mk, TmIn.tm_mk, (htk X (by le_chain)).2 M]
+        rw [hcc X (by le_chain) M, TmIn.lift_tm, TmIn.tm_mk, htk X (by le_chain) M]
       have hnow : X.den M nw.id = .int (s.now + n) := by
         rw [hnw X hX M, hav X (by le_chain) M, show (⟨S.val.now.id, _⟩ : TmIn _ _).id = S.val.now.id from rfl,
           hR.now, ha]; rfl
@@ -412,7 +412,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | clock o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 tk htk => ?_
+      refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
       refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 fk hfk => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => fun X hX => ?_
       dsimp only [Grown.pure]
@@ -421,7 +421,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.val := by
-        rw [hcc X hX M, TmIn.tm_mk, TmIn.tm_mk, (htk X (by le_chain)).2 M]
+        rw [hcc X hX M, TmIn.lift_tm, TmIn.tm_mk, htk X (by le_chain) M]
       rw [hcM]
       split at hrel
       · rename_i hti

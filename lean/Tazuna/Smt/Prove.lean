@@ -461,8 +461,7 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
     (G.andT ⟨co.decided.ok.id, ho.2.1.le h1⟩ al).bind fun h2 b =>
     AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.1.le (h1.trans h2)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.2.1⟩
-  | .clock c, ho => (B.grown c.taken (B.andT_holds ho.1 ho.2.1)).bind fun _ tk =>
-    .pure ⟨tk.val.id, (tk.holds _ (.refl _)).1⟩
+  | .clock c, ho => ClockIn.taken ⟨c, ho⟩
   | _, _ => G.lit true
 
 def StepOut.finish? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} : StepOut L v lf k → Option (FinishOut L v lf)
@@ -657,7 +656,7 @@ theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L 
   | response r => exact fun _ _ _ => Iff.rfl
   | event => exact htrue
   | clock c =>
-    exact Grown.Keeps.bind (B.grown_keeps _ _) fun _ tk htk X hX M => (htk X hX).2 M
+    exact ClockIn.taken_holds _
 
 theorem SettleOut.faultT_made {o : SettleOut L v lf} {st : TermTable} (ho : o.Valid st) :
     Made st (o.faultT st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M o.terms.fault ∨ X.Holds M o.over) :=
