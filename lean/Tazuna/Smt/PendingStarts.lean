@@ -171,13 +171,6 @@ def encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ex
     let (rest, n', orest, q'') ← encodeStarts lf os senv ms mes sts (← B.add n (← reqCount L senv.requests me st)) q'
     pure (SO.1 ++ rest, n', SO.2 ++ orest, q'')
 
-def encodePending {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (pending : Tm (L.sort (pendingTable T)))
-    (news : List (PendingSlot L T)) : B (Tm (L.sort (pendingTable T)) × Tm .bool) := do
-  let mv ← moveAll senv.dT senv.dtT
-    (← slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending)
-    (news.map PendingSlot.slot)
-  pure (← slotsTerm (L.dtOf (pendingTable T)) senv.dtT mv.1, mv.2)
-
 end
 
 section
@@ -933,31 +926,45 @@ theorem zipIdx_snd {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
 
 end
 
-/-- The pending table after the step: the new entries moved into the free slots. The condition is exact for the
-entries fitting; where it holds, the table holds the old entries and one written entry per new request. -/
-theorem encodePending_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))}
-    (senv : StepEnv L lf) {pending : Tm (L.sort (pendingTable T))} {news : List (PendingSlot L T)} {st : TermTable}
-    (hp : pending.Valid st) (hn : SlotsValid st (news.map PendingSlot.slot)) :
-    Made st (encodePending L senv pending news st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧
+/-- The pending table after the step, in place: the new entries moved into the free slots, and the condition that
+they fit. -/
+def encodePending (L : Layout) {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {t : TermTable}
+    (pending : TmIn t (L.sort (pendingTable T))) (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) :
+    Grown t (fun u => TmIn u (L.sort (pendingTable T)) × TmIn u .bool) :=
+  (B.grown _ (slotsOf_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT) (n := senv.nT)
+    (ss := [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) pending.valid)).bind fun h1 U =>
+  (B.grown _ (moveAll_made (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) senv.dT senv.dtT
+    (news.valid.le h1) (U.holds _ (.refl _)).1)).bind fun _ mv =>
+  have hmv : SlotsValid _ mv.val.1 ∧ mv.val.2.Valid _ := ⟨(mv.holds _ (.refl _)).1, (mv.holds _ (.refl _)).2.1⟩
+  (B.grown _ (slotsTerm_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT) hmv.1)).bind fun h3 r =>
+  .pure (⟨r.val.id, (r.holds _ (.refl _)).1⟩, ⟨mv.val.2.id, hmv.2.le h3⟩)
+
+/-- The pending table after the step: the condition is exact for the new entries fitting; where it holds, the table
+holds the old entries and one written entry per new request. -/
+theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))}
+    (senv : StepEnv L lf) {t : TermTable} (pending : TmIn t (L.sort (pendingTable T)))
+    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) :
+    (encodePending L senv pending news).Keeps fun X r =>
       ∀ M (ps0 : List (Step.Pending T v.event)) (reqs : List (Requester T × RequestV T v.event)) sv
         (zs : List ((Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table))
         (xs : List ((Requester T × RequestV T v.event) × Nat)) (n0 : Nat),
-        PendingRel L lf (X.den M pending.id) ps0 → SlotsDen X M (news.map PendingSlot.slot) sv →
+        PendingRel L lf (X.den M pending.id) ps0 → SlotsDen X M news.val sv →
         (∀ p ∈ sv, p.2.length = 2) → Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv →
         xs.Perm (reqs.zipIdx n0) → Forall2 (WritesEntry lf ds) xs zs →
-        (X.Holds M r.2 ↔ ps0.length + reqs.length ≤ L.count (pendingTable T)) ∧
-        (X.Holds M r.2 → (∀ p ∈ ps0, p.id < n0) → (ps0.map (·.id)).Nodup →
+        (X.Holds M r.2.tm ↔ ps0.length + reqs.length ≤ L.count (pendingTable T)) ∧
+        (X.Holds M r.2.tm → (∀ p ∈ ps0, p.id < n0) → (ps0.map (·.id)).Nodup →
           ∃ ps, Forall2 (Step.Writes ds) (reqs.zipIdx n0) ps ∧ PendingRel L lf (X.den M r.1.id) (ps0 ++ ps)) := by
-  simp only [encodePending]
+  unfold encodePending
   have h1 := senv.hT
   have hdt := collD_dtOf h1
-  refine Made.bind' (slotsOf_made hp) fun U st1 h1' hU => ?_
-  refine Made.bind' (moveAll_made (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) _ _ (hn.le h1')
-    (hU _ (TermTable.Le.refl _)).1) fun mv st2 h2 hmv => ?_
-  refine Made.bind' (slotsTerm_made (hmv _ (TermTable.Le.refl _)).1) fun t st3 h3 ht => Made.pure' fun X hX => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1' U hU => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 mv hmv => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 r ht => fun X hX => ?_
+  dsimp only [Grown.pure]
+  simp only [TmIn.tm_mk]
   obtain ⟨-, hmv2, hmove, hexact⟩ := hmv X (h3.trans hX)
   obtain ⟨-, -, hUd⟩ := hU X (h2.trans (h3.trans hX))
-  refine ⟨(ht X hX).1, hmv2, fun M ps0 reqs sv zs xs n0 hpend hS hw hh hxs hq => ?_⟩
+  intro M ps0 reqs sv zs xs n0 hpend hS hw hh hxs hq
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
   obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0

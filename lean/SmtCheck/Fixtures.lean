@@ -259,21 +259,43 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "clock"
   boundScript f slots fun _ => f.timer 0
 
+/-- The event list row's nodes up to the pending table, built from a table that keeps the service's: the state's
+variables, the event list's slots, the events' run, and the pending table after it. -/
+def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
+    (h0 : senv.tab.Le t) : Grown t (fun _ => SymState L f.v × Tm (L.sort (.list f.v.event)) × Tm .bool × Tm .bool) :=
+  have chk := f.c.checked f.v f.hv
+  have hfin := senv.ok.code.1
+  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
+  have hS := (S.holds _ (.refl _)).1
+  (B.grown _ (B.var_made (L.sort (.list f.v.event)) (stateWidth f.v))).bind fun h2 ev =>
+  (B.grown _ (slotsOf_made (d := L.dtOf (.list f.v.event)) (dt := dlt) (n := nl) (ss := [L.sort f.v.event])
+    (ev.holds _ (.refl _)).1)).bind fun h3 sl =>
+  (G.int 0).bind fun h4 q =>
+  have l14 := h2.trans (h3.trans h4)
+  have hS4 := hS.le l14
+  (B.grown _ (encodeEvents_made chk (f.lf.inSites chk.reach) (f.lf.shapesHold chk.sites chk.reach) senv hfin.1
+    sl.val (h0.trans (h1.trans l14)) (h0.trans (h1.trans l14)) ((sl.holds _ (.refl _)).1.le h4) hS4.2.1 hS4.1
+    hS4.2.2.2.2.2 hS4.2.2.2.1 q.valid)).bind fun h5 eo =>
+  (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.2.2.2.2.1.le h5⟩
+    ⟨eo.val.1.news.map PendingSlot.slot, (eo.holds _ (.refl _)).2.1.2.2.2.1⟩).bind fun _ pp =>
+  .pure (S.val, ev.val, eo.val.2, pp.2.tm)
+
 def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
   let L := svcLayout f.lf slots [] [(.list f.v.event, slots)]
   let (_, nl, dlt) ← enc (collD L f.lf.table (.list f.v.event) [f.v.event])
   let senv ← f.senv L
-  let apply := senv.code.service.apply
-  overState L senv [.list f.v.event] fun S => do
-    let events : Tm (L.sort (.list f.v.event)) ← B.var _ (stateWidth f.v)
-    let (o, c) ← encodeEvents L f.v f.lf senv apply S.now
-      (← slotsOf (L.dtOf (.list f.v.event)) dlt nl [L.sort f.v.event] events) S.data S.machines S.nextId
-      (← B.int 0)
-    let (_, cp) ← encodePending L senv.toStepEnv S.pending o.news
-    let wfl ← optB "no list well-formedness"
-      ((atomsT L .wf f.lf.table (.list f.v.event)).map (· (B.var _ (stateWidth f.v))))
-    pure [wfl, apply.fits, c, cp]
+  let some vars := (stateTys f.v ++ [Ty.list f.v.event]).mapM L.sort? | throw "no sort"
+  let r := eventsRun f L senv nl dlt (TermTable.le_fork senv.tab)
+  let (S, ev, c, cp) := r.val
+  let tail : SB (List (Tm .bool)) := do
+    let wf ← optB "no well-formedness" (S.wf L f.lf)
+    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
+    let wfl ← optB "no list well-formedness" ((atomsT L .wf f.lf.table (.list f.v.event)).map (· (pure ev)))
+    pure [wf, below, wfl, senv.code.service.apply.fits, c, cp]
+  match tail.run r.tab with
+  | (.error m, _) => throw m
+  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
 
 def octxT : Ty := Ty.ownCommandContext dataT .int
 

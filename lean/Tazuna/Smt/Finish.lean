@@ -133,9 +133,8 @@ def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
   have hso : sc.val.out.Valid t2 ∧ sc.val.cond.Valid t2 := ⟨(sc.holds _ (.refl _)).1, (sc.holds _ (.refl _)).2.1⟩
   have hdone : sc.val.out.terms.done.Valid t2 := hso.1.2.2.2.1
   have l02 : t.Le t2 := h1.trans h2
-  (B.grown _ (encodePending_made (ds := v.declared) senv.toStepEnv (pending.valid.le l02)
-    (by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le l02, hdone.2.2.2.1⟩))).bind fun {t3} h3 pp =>
-  have hpp : pp.val.1.Valid t3 ∧ pp.val.2.Valid t3 := ⟨(pp.holds _ (.refl _)).1, (pp.holds _ (.refl _)).2.1⟩
+  (encodePending L senv.toStepEnv (pending.lift l02) ⟨(o.val.news ++ sc.val.out.terms.done.news).map PendingSlot.slot,
+    by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le l02, hdone.2.2.2.1⟩⟩).bind fun {t3} h3 pp =>
   (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hfin.2.1
     (l1.trans (h2.trans h3)) ⟨sc.val.out.terms.done.data.id, hdone.1.le h3⟩).bind fun {t4} h4 ri =>
   have l24 : t2.Le t4 := h3.trans h4
@@ -159,16 +158,16 @@ def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
   have l4_11 : t4.Le t11 := h5.trans (l5_10.trans h11)
   (G.andT (ri.2.lift l4_11) a2).bind fun {t12} h12 a3 =>
   have l3_12 : t3.Le t12 := h4.trans (l4_11.trans h12)
-  (G.andT ⟨pp.val.2.id, hpp.2.le l3_12⟩ a3).bind fun {t13} h13 a4 =>
+  (G.andT (pp.2.lift l3_12) a3).bind fun {t13} h13 a4 =>
   have l9_13 : t9.Le t13 := h10.trans (h11.trans (h12.trans h13))
   (G.ite ⟨ft.val.id, (ft.holds _ (h9.trans l9_13)).1⟩ (tu.lift l9_13) a4).bind fun {t14} h14 a5 =>
   have l2_14 : t2.Le t14 := h3.trans (l3_12.trans (h13.trans h14))
   (G.andT ⟨sc.val.cond.id, hso.2.le l2_14⟩ a5).bind fun {t15} h15 c =>
   have l2_15 : t2.Le t15 := l2_14.trans h15
   have l4_15 : t4.Le t15 := l4_11.trans (h12.trans (h13.trans (h14.trans h15)))
-  .pure (⟨⟨sc.val.out, pp.val.1, o.val.events ++ sc.val.out.terms.done.events,
+  .pure (⟨⟨sc.val.out, pp.1.tm, o.val.events ++ sc.val.out.terms.done.events,
       o.val.news ++ sc.val.out.terms.done.news, ri.1.val, rk.1.val⟩,
-    hso.1.le l2_15, hpp.1.le (l3_12.trans (h13.trans (h14.trans h15))),
+    hso.1.le l2_15, pp.1.valid.le (l3_12.trans (h13.trans (h14.trans h15))),
     by rw [slotsValid_append]; exact ⟨o.valid.2.2.2.2.2.2.le (l02.trans l2_15), hdone.2.2.2.2.2.2.le l2_15⟩,
     by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le (l02.trans l2_15), hdone.2.2.2.1.le l2_15⟩,
     fun p hp => (ri.1.valid p hp).le l4_15,
@@ -251,7 +250,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   unfold encodeFinish
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 sc hsc => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 pp hpp => ?_
+  refine Grown.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
   refine Grown.Keeps.bind (encodeInvariants_keeps _ _ _ _ _) fun {t4} h4 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t6} h6 cf hcf => ?_
@@ -268,7 +267,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t15} h15 c hc => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨so, cs⟩, sch⟩ := sc
-  obtain ⟨⟨pT, cp⟩, pph⟩ := pp
+  obtain ⟨pT, cp⟩ := pp
   obtain ⟨⟨rules, rih⟩, ci⟩ := ri
   obtain ⟨⟨checks, rkh⟩, ck⟩ := rk
   obtain ⟨cfT, cfh⟩ := cf
@@ -283,7 +282,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have hS := hset _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow hf0X e1 e2 e3 (by rw [e4, ← hl1]; rfl)
     (by simpa [hown] using e6)
   have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
-  have hcond : X.Holds M c.tm ↔ X.Holds M cs ∧ (¬ X.Holds M ft.val → X.Holds M cp ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
+  have hcond : X.Holds M c.tm ↔ X.Holds M cs ∧ (¬ X.Holds M ft.val → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
       X.Holds M cfT ∧ X.Holds M cb.tm) := by
     rw [hc X hX M, TmIn.tm_mk, holds_ite (r := a5.tm) (c := ft.val) (a := tu.tm) (b := a4.tm) (ha5 X (by le_chain) M),
       ha4 X (by le_chain) M, ha3 X (by le_chain) M, ha2 X (by le_chain) M, ha1 X (by le_chain) M]
@@ -313,7 +312,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       obtain ⟨ps2, hps2⟩ := newsRel_writes f5
       have hl2 := forall2_zipIdx_length _ _ hps2
       obtain ⟨sv, zs, hSd, hw, hh, xs, hp, hq⟩ := newsRel_append e5 (by simpa [hl1] using f5)
-      have ep := ((hpp X (by le_chain)).2.2 M _ _ sv zs xs _ hpend hSd hw hh hp hq).1
+      have ep := ((hpp X (by le_chain)) M _ _ sv zs xs _ hpend hSd hw hh hp hq).1
       have ei := ((hri X (by le_chain)) M hfI dat2 f1).1
       have ek := ((hrk X (by le_chain)) M dat2 a.state.now ms2 f1 hnow f2).1
       have ef := (hcf X (by le_chain)).2 M dat2 f1
@@ -349,7 +348,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       have hnews := newsRel_append e5 (by simpa [hl1] using f5)
       have hnews' := hnews
       obtain ⟨sv, zs, hSd, hw, hh, xs, hp, hq⟩ := hnews
-      obtain ⟨ps, hps0, hrelP⟩ := ((hpp X (by le_chain)).2.2 M _ _ sv zs xs _ hpend hSd hw hh hp hq).2 hcp
+      obtain ⟨ps, hps0, hrelP⟩ := ((hpp X (by le_chain)) M _ _ sv zs xs _ hpend hSd hw hh hp hq).2 hcp
         a.state.pending_lt a.state.pending_nodup
       have hps := hps0
       rw [List.zipIdx_append] at hps

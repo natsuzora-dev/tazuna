@@ -166,6 +166,11 @@ theorem SlotsValid.le {ss : List SmtSort} {t t' : TermTable} {S : List (Slot ss)
     SlotsValid t' S :=
   fun sl hs => ⟨(h sl hs).1.le hle, (h sl hs).2.le hle⟩
 
+/-- Slots in `u`: the plain slots with one proof. -/
+structure SlotsIn (u : TermTable) (ss : List SmtSort) where
+  val : List (Slot ss)
+  valid : SlotsValid u val
+
 @[simp] theorem slotsValid_nil {ss : List SmtSort} {t : TermTable} : SlotsValid t ([] : List (Slot ss)) := by
   simp [SlotsValid]
 
