@@ -835,6 +835,14 @@ theorem anyT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
   exact exists_congr fun a => and_congr_right fun ha => by
     rw [TermTable.Holds, TermTable.den_le ((anyT as h).le.trans hX) M (h a ha).1]
 
+theorem anyT_keeps (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
+    (anyT as h).Keeps fun X c => ∀ M, X.den M c.id = .bool (as.any fun a => (X.den M a.id).toBool) := fun X hX M => by
+  rw [TmIn.den_at _ hX, Grown.val_den, anyT_den]
+  congr 1
+  refine Bool.eq_iff_iff.2 ?_
+  simp only [List.any_eq_true]
+  exact exists_congr fun a => and_congr_right fun ha => by rw [TermTable.den_le ((anyT as h).le.trans hX) M (h a ha).1]
+
 theorem allT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
     (allT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∀ a ∈ as, X.Holds M a) := fun X hX M => by
   rw [TmIn.holds_at _ hX, Grown.val_den, allT_den, toBool_bool, List.all_eq_true]

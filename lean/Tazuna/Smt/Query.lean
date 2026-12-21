@@ -126,8 +126,8 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.queries.get i).payload)) :
     Grown t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
   have hsf := (v.queries.get i).structureFree
-  (B.grown _ (encodeAdmit_made (hit := hq.1) hsf.payload (v.queries.get i).caller_isStructureFree heq hqe.1.1
-    hqe.2.1 hqe.2.2 hX sc.valid si.valid)).bind fun h1 ac =>
+  (encodeAdmit L hsf.payload (hit := hq.1) (v.queries.get i).caller_isStructureFree eq heq _ hqe.1.1 _ hqe.2.1
+    hqe.2.2 hX sc si).bind fun h1 ac =>
   (B.grown _ (encodeQueryContext_made hsf.data hsf.payload (v.queries.get i).caller_isStructureFree hsf.context C
     (data := S.val.data) (now := S.val.now) (sc := sc.tm) (si := si.tm) fun x hx => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
@@ -138,10 +138,10 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
       · exact S.valid.2.1.le h1)).bind fun h2 cx =>
   (B.grown _ (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) (cs := (cx.val, ()))
     ⟨(cx.holds _ (.refl _)).1, trivial⟩)).bind fun h3 oc =>
-  have ha := ac.holds _ (h2.trans h3)
-  (B.grown _ (AdmitOut.gate_made ha.1 ha.2.1 ha.2.2.1 (oc.holds _ (.refl _)).2.1)).bind fun h4 g =>
-  have ha4 := ac.holds _ (h2.trans (h3.trans h4))
-  .pure (⟨⟨ac.val.1, Code.sorted (v.queries.get i).result oc.val.1 hq.2⟩, ⟨ha4.1, ha4.2.1⟩,
+  have la := h2.trans h3
+  (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le la) (fun p hp => (ac.1.valid.2 p hp).le la) (ac.2.valid.le la)
+    (oc.holds _ (.refl _)).2.1)).bind fun h4 g =>
+  .pure (⟨⟨ac.1.val, Code.sorted (v.queries.get i).result oc.val.1 hq.2⟩, ac.1.valid.le (la.trans h4),
     (oc.holds _ h4).1.sorted (Code.sorted?_eq (h := hq.2))⟩, ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
 
 end
@@ -182,12 +182,12 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hsf := (v.queries.get i).structureFree
   have hcf := (v.queries.get i).caller_isStructureFree
   unfold encodeQuery
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 ac hac => ?_
+  refine Grown.Keeps.bind (encodeAdmit_keeps _ _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 cx hcx => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 oc hoc => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Grown.pure]
-  obtain ⟨⟨a, c1⟩, ach⟩ := ac
+  obtain ⟨⟨a, haV⟩, c1⟩ := ac
   obtain ⟨⟨o, c2⟩, och⟩ := oc
   intro M hfit s caller payload hR hcal hpay
   simp only [TmIn.tm_mk]
@@ -196,8 +196,8 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have l1 := h2.trans l2
   have haX := hac X l1
   have hoX := hoc X l3
-  have hok := haX.2.2.2.1 M caller hcal
-  have hrules := haX.2.2.2.2 M hfit.1 payload hpay
+  have hok := haX.1 M caller hcal
+  have hrules := haX.2 M hfit.1 payload hpay
   have hd2 : RelV (T := T) L v.data (Ty.up _ hsf.data s.data) (t2.den M S.val.data.id) := by
     rw [← TermTable.den_le l2 M (S.valid.1.le (h1.trans h2)).1]; exact hR.data
   have hn2 : t2.den M S.val.now.id = .int s.now := by

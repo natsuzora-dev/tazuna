@@ -95,12 +95,6 @@ def AdmitOut.gate (a : AdmitOut) (c rest : Tm .bool) : B (Tm .bool) := do
   let t ← tt
   B.ite a.callerOk (← B.andT c (← B.ite (← B.allT (a.rules.map (·.2))) rest t)) t
 
-def encodeAdmit {i c : Ty} (hi : i.termCoded = true) (eq : EqT (L.sort c))
-    (validates : RulesCode L i) (callers : List (Tm (L.sort c))) (caller : Tm (L.sort c)) (payload : Tm (L.sort i)) :
-    B (AdmitOut × Tm .bool) := do
-  let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
-  pure (⟨← B.anyT (← callers.mapM (eq caller)), rules⟩, c1)
-
 /-- An own request's admission: no callers list refuses it, so only its rules judge the payload. -/
 def encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) (validates : RulesCode L i) (payload : Tm (L.sort i)) :
     B (AdmitOut × Tm .bool) := do
@@ -416,37 +410,49 @@ theorem eqsMapM_made {c : Ty} (hc : c.isStructureFree T = true) {X0 : TermTable}
   | [], _ :: _, _, h, _, _, _, _ => (h SolverModel.arbitrary).elim
   | _ :: _, [], _, h, _, _, _, _ => (h SolverModel.arbitrary).elim
 
+variable (L) in
+/-- A request's admission from outside, in place: whether the caller is one of `ks`, the rules at the payload, and
+their condition. -/
+def encodeAdmit {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
+    (hc : c.isStructureFree T = true) {X0 : TermTable} (eq : EqT (L.sort c)) (heq : ∀ M, EqOk T M L X0 c eq)
+    {validates : List (RuleV T i)} (ac : RulesCode L i) (hac : RulesCode.Ok X0 validates ac)
+    {callers : List (c.den0 T)} (ks : List (Tm (L.sort c))) (hks : ∀ k ∈ ks, k.Valid X0)
+    (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
+    {t : TermTable} (hX : X0.Le t) (sc : TmIn t (L.sort c)) (si : TmIn t (L.sort i)) :
+    Grown t (fun u => AdmitIn u × TmIn u .bool) :=
+  (B.grown _ (RulesCode.apply_made hi hac hX (Code.Valid.ofSorted hit si.valid))).bind fun h1 rc =>
+  (B.grown _ (eqsMapM_made hc heq callers ks hks hrel (hX.trans h1) (hX.trans h1) (sc.valid.le h1))).bind fun h2 rs =>
+  (G.anyT rs.val (rs.holds _ (.refl _)).1).bind fun h3 r =>
+  have hr := rc.holds _ (h2.trans h3)
+  .pure (⟨⟨r.tm, rc.val.1⟩, r.valid, hr.2.1⟩, ⟨rc.val.2.id, hr.1⟩)
+
 /-- A request's admission from outside: its callers' check is whether the caller is one of them, and its rules'
 condition is exact for the rules' fittings at the payload and, where it holds, the rules reported broken are the
 rules broken at the payload. -/
-theorem encodeAdmit_made {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
-    (hc : c.isStructureFree T = true) {X0 : TermTable} {eq : EqT (L.sort c)} (heq : ∀ M, EqOk T M L X0 c eq)
-    {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
-    {callers : List (c.den0 T)} {ks : List (Tm (L.sort c))}
-    (hks : ∀ k ∈ ks, k.Valid X0)
+theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
+    (hc : c.isStructureFree T = true) {X0 : TermTable} (eq : EqT (L.sort c)) (heq : ∀ M, EqOk T M L X0 c eq)
+    {validates : List (RuleV T i)} (ac : RulesCode L i) (hac : RulesCode.Ok X0 validates ac)
+    {callers : List (c.den0 T)} (ks : List (Tm (L.sort c))) (hks : ∀ k ∈ ks, k.Valid X0)
     (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
-    {st : TermTable} (hX : X0.Le st) {sc : Tm (L.sort c)} {si : Tm (L.sort i)} (hsc : sc.Valid st)
-    (hsi : si.Valid st) :
-    Made st (encodeAdmit L hit eq ac ks sc si st) fun X a => a.1.callerOk.Valid X ∧ (∀ p ∈ a.1.rules, p.2.Valid X) ∧
-      a.2.Valid X ∧ (∀ M caller, RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
-        X.den M a.1.callerOk.id = .bool (callers.any ((Ty.semWith Dsl.base T c).2 caller))) ∧
+    {t : TermTable} (hX : X0.Le t) (sc : TmIn t (L.sort c)) (si : TmIn t (L.sort i)) :
+    (encodeAdmit L hi (hit := hit) hc eq heq ac hac ks hks hrel hX sc si).Keeps fun X r =>
+      (∀ M caller, RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
+        X.den M r.1.val.callerOk.id = .bool (callers.any ((Ty.semWith Dsl.base T c).2 caller))) ∧
       ∀ M, RuleV.fits L.count validates → ∀ payload, RelV (T := T) L i (Ty.up i hi payload) (X.den M si.id) →
-        (X.Holds M a.2 ↔ RuleV.appFits L.count validates payload) ∧
-        (X.Holds M a.2 → brokenIn X M a.1.rules = Step.broken (rulesAt validates payload)) := by
-  simp only [encodeAdmit]
-  refine Made.bind' (RulesCode.apply_made hi hac hX (Code.Valid.ofSorted hit hsi)) fun rc st1 h1 hrc => ?_
-  obtain ⟨rules, c1⟩ := rc
-  refine Made.bind' (eqsMapM_made hc heq callers ks hks hrel (hX.trans h1) (hX.trans h1) (hsc.le h1))
-    fun rs st2 h2 hrs => ?_
-  refine Made.bind' (B.anyT_made (hrs _ (Le.refl _)).1) fun r st3 h3 hr => Made.pure' fun X hX' => ?_
-  have l1 := h2.trans (h3.trans hX')
-  refine ⟨(hr X hX').1, (hrc X l1).2.1, (hrc X l1).1, fun M caller hcal => ?_, fun M hfits payload hpay => ?_⟩
-  · rw [(hr X hX').2 M, (hrs X (h3.trans hX')).2 M caller hcal]
-  · have hrel' : Smt.Rel (T := T) M L st i (Ty.up i hi payload) (Code.ofSorted i si hit) :=
-      (rel_ofSorted _).2 ⟨hsi, by rw [← den_le (h1.trans l1) M hsi.1]; exact hpay⟩
-    exact (hrc X l1).2.2 M hfits payload hrel'
+        (X.Holds M r.2.tm ↔ RuleV.appFits L.count validates payload) ∧
+        (X.Holds M r.2.tm → brokenIn X M r.1.val.rules = Step.broken (rulesAt validates payload)) := by
+  unfold encodeAdmit
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 rc hrc => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 rs hrs => ?_
+  refine Grown.Keeps.bind (G.anyT_keeps _ _) fun {t3} h3 r hr => fun X hX => ?_
+  dsimp only [Grown.pure]
+  refine ⟨fun M caller hcal => ?_, fun M hfits payload hpay => ?_⟩
+  · erw [hr X hX M, (hrs X (h3.trans hX)).2 M caller hcal]
+  · have hrel' : Smt.Rel (T := T) M L t i (Ty.up i hi payload) (Code.ofSorted i si.tm hit) :=
+      (rel_ofSorted _).2 ⟨si.valid, by erw [← TermTable.den_le (h1.trans (h2.trans (h3.trans hX))) M si.valid.1]; exact hpay⟩
+    exact (hrc X (h2.trans (h3.trans hX))).2.2 M hfits payload hrel'
 
-/-- An own request's admission: its callers' check holds, and its rules are as `encodeAdmit_made` says. -/
+/-- An own request's admission: its callers' check holds, and its rules are as `encodeAdmit_keeps` says. -/
 theorem encodeOwnAdmit_made {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
     {X0 : TermTable} {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
     {st : TermTable} (hX : X0.Le st) {si : Tm (L.sort i)}

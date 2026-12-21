@@ -54,9 +54,9 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   have hfin := senv.ok.code.1
   have hx := List.get_mem v.commands i
   have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
-  (B.grown _ (encodeAdmit_made (hit := senv.tys.commands _ hx) (eq := senv.callerEq (.inl (List.ne_nil_of_mem hx)))
-    ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree
-    (fun M => senv.ok.callerEq _ M) hce.1.1 hce.2.1 hce.2.2 h0 sc.valid si.valid)).bind fun h1 ac =>
+  (encodeAdmit L ((v.commands.get i).structureFree).payload (hit := senv.tys.commands _ hx)
+    (v.commands.get i).caller_isStructureFree (senv.callerEq (.inl (List.ne_nil_of_mem hx)))
+    (fun M => senv.ok.callerEq _ M) _ hce.1.1 _ hce.2.1 hce.2.2 h0 sc si).bind fun h1 ac =>
   (B.grown _ (encodeContext_made v.data_isStructureFree ((v.commands.get i).structureFree).payload
     (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context (senv.commandContexts _ hx)
     (data := S.val.data) (now := S.val.now) (fresh := S.val.fresh) (sc := sc.tm) (si := si.tm)
@@ -90,12 +90,12 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (G.ite (good.lift h10) ⟨fr.val.cond.id, hfr.2.1⟩ tt).bind fun h11 ie =>
   (G.andT ⟨dd.val.2.id, hd.2.2.2.2.1.le (l47.trans (h8.trans (h9.trans (h10.trans h11))))⟩ ie).bind fun h12 rest =>
   have l412 := l47.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))
-  have ha := ac.holds _ (h2.trans (h3.trans (h4.trans l412)))
-  (B.grown _ (AdmitOut.gate_made ha.1 ha.2.1 (ha.2.2.1) rest.valid)).bind fun h13 g =>
+  have la := h2.trans (h3.trans (h4.trans l412))
+  (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le la) (fun p hp => (ac.1.valid.2 p hp).le la) (ac.2.valid.le la)
+    rest.valid)).bind fun h13 g =>
   have hfr13 := fr.holds _ (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13)))))
-  have ha13 := ac.holds _ (h2.trans (h3.trans (h4.trans (l412.trans h13))))
   have hd13 := dd.holds _ (l412.trans h13)
-  .pure (⟨⟨ac.val.1, dd.val.1, fr.val.out⟩, ⟨ha13.1, ha13.2.1⟩, hd13.1, hd13.2.1, hd13.2.2.2.1, hd13.2.2.1,
+  .pure (⟨⟨ac.1.val, dd.val.1, fr.val.out⟩, ac.1.valid.le (la.trans h13), hd13.1, hd13.2.1, hd13.2.2.2.1, hd13.2.2.1,
     hfr13.1⟩, ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
 
 end
@@ -147,7 +147,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
         (X.Holds M r.2.tm → ∀ a, Step.admit x.callers x.validates caller payload = none →
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
   unfold encodeCommand
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 ac hac => ?_
+  refine Grown.Keeps.bind (encodeAdmit_keeps _ _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 cx hcx => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 dd hdd => ?_
@@ -163,7 +163,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 rest hrest => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
-  obtain ⟨⟨adm, c1⟩, ach⟩ := ac
+  obtain ⟨⟨adm, hadmV⟩, c1⟩ := ac
   obtain ⟨⟨dc, cd⟩, ddh⟩ := dd
   obtain ⟨⟨fo, cf⟩, frh⟩ := fr
   intro M hfV hfD hfE hfA hfI hcfx s hsinv hR caller payload hscR hsiR hJ
@@ -173,10 +173,10 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   have hdX := hdd X (by le_chain)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
-  have hok := haX.2.2.2.1 M caller hscR
+  have hok := haX.1 M caller hscR
   have hokH : X.Holds M adm.callerOk ↔ (v.commands.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true := by
     unfold Holds; rw [hok]; rfl
-  have hrules := haX.2.2.2.2 M hfV payload hsiR
+  have hrules := haX.2 M hfV payload hsiR
   have l3 : t.Le t3 := h1.trans (h2.trans h3)
   have hctxR := (hcx t3 h3).2 M s caller payload (by rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
     (by rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
@@ -206,7 +206,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
   · rw [hgH, hokH]
     refine imp_congr_right fun _ => ?_
-    have hrestC : X.Holds M c1 → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
+    have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
         (Step.broken (rulesAt (v.commands.get i).validates payload) = [] →
           (v.commands.get i).decide.appFits L.count ((Step.ctx s s.data caller payload), ()) ∧ decidedFits L.count L.written s1 (v.commands.get i) (Step.ctx s s.data caller payload) ((v.commands.get i).decide.fn ((Step.ctx s s.data caller payload), ())))) :=
         fun hc1 => by
