@@ -799,6 +799,10 @@ theorem sel_keeps {d k j : Nat} (a : TmIn t (.dt d)) :
   fun X hX M => by
     rw [TmIn.den_at _ hX, Grown.val_den, sel_den, TmIn.den_at a ((sel d k j a : Grown t (TmIn · s)).le.trans hX)]
 
+theorem not_keeps (a : TmIn t .bool) :
+    (not a).Keeps fun X c => ∀ M, X.den M c.id = .bool !(X.den M a.id).toBool :=
+  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, not_den, TmIn.den_at a ((not a).le.trans hX)]
+
 theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
   fun X hX M => by
     rw [TmIn.holds_at _ hX, Grown.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]

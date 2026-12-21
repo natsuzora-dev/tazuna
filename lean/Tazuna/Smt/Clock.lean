@@ -722,9 +722,7 @@ variable (L : Layout) {P : List (AnySite T)}
 /-- A tick's step from `S` at `time`, firing the timer `tm` names if any: its timeliness, whether the timer is due,
 the second half, and its condition. -/
 def encodeClock {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
     Grown t (fun u => ClockIn L v lf u × TmIn u .bool) :=
@@ -758,7 +756,7 @@ def encodeClock {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
     ⟨R.val.newsCount.id, hR5.2.1.le h6⟩).bind fun h7 nid =>
   have l07 := l04.trans (h5.trans (h6.trans h7))
   have l37 := h4.trans (h5.trans (h6.trans h7))
-  (encodeFinish L chk senv J hJl hJr (h0.trans l07) (time.lift l07) ⟨S.val.fresh.id, S.valid.2.2.1.le l07⟩
+  (encodeFinish L chk senv live (h0.trans l07) (time.lift l07) ⟨S.val.fresh.id, S.valid.2.2.1.le l07⟩
     ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l07⟩
     ⟨⟨S.val.data, rf.val.1.map (·.table), nid.tm, R.val.news, R.val.owns, R.val.ownsCount, []⟩,
     ⟨S.valid.1.le l07, fun p hp => by
@@ -799,7 +797,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
-    (encodeClock L chk senv J hJl hJr h0 S time tm).Keeps fun X r =>
+    (encodeClock L chk senv live h0 S time tm).Keeps fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (t : Int) (tr : Option (TimerRef v)),
         X.den M time.id = .int t → TimerDen X M L v.machines (tm.map fun k => ⟨k.1, k.2.tm⟩) tr →
@@ -821,7 +819,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 R hRS => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t6} h6 fd hfd => ?_
   refine Grown.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps _ _ _ _ _ _ _ _ _ _) fun {t8} h8 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t8} h8 fr hfr => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t9} h9 tl htl => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =

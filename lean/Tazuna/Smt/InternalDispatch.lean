@@ -184,6 +184,11 @@ theorem StepTerms.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
     (h : t.Valid X) (hle : X.Le X') : t.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
+/-- A step's terms whose nodes are in `u`: the plain record with one proof. -/
+structure StepTermsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
+  val : StepTerms L v lf
+  valid : val.Valid u
+
 /-- Two steps' terms agree in a model: what is related to `b`'s outputs is related to `a`'s. -/
 structure Agrees (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} {lf : LayoutFacts v}
     (a b : StepTerms L v lf) : Prop where

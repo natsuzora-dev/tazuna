@@ -213,9 +213,7 @@ variable (L : Layout) {P : List (AnySite T)}
 /-- A response step from `S`, answering with `valT` the request `toT` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
 def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (k : Fin lf.shapes.length) (j : Fin senv.nT) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (toT : TmIn t .int)
     (valT : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     Grown t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
@@ -284,7 +282,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   (B.grown _ (slotsTerm_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT)
     (kept.holds _ (.refl _)).1.1)).bind fun {t15} h15 pT =>
   have l15 := l12.trans (h13.trans (h14.trans h15))
-  (encodeFinish L chk senv J hJl hJr (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
+  (encodeFinish L chk senv live (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
     ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ ⟨pT.val.id, (pT.holds _ (.refl _)).1⟩
     ⟨_, heo12.1.le (h13.trans (h14.trans h15))⟩).bind fun {t16} h16 fr =>
   (G.lit true).bind fun {t17} h17 tu =>
@@ -345,7 +343,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (toT : TmIn t .int)
     (valT : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
-    (encodeResponse L chk senv k j J hJl hJr h0 S toT valT).Keeps fun X r =>
+    (encodeResponse L chk senv k j live h0 S toT valT).Keeps fun X r =>
       (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j
         (X.den M S.val.pending.id) (X.den M toT.id))) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
@@ -398,7 +396,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t14} h14 kept hkept => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t15} h15 pT hpT => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps _ _ _ _ _ _ _ _ _ _) fun {t16} h16 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t16} h16 fr hfr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =

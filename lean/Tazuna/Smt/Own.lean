@@ -16,6 +16,11 @@ structure OwnSlot (L : Layout) (e : Ty) where
 
 def OwnSlot.slot {L : Layout} {e : Ty} (s : OwnSlot L e) : Slot [.int, L.sort (.dsl .request [e])] := (s.flag, s.place, s.request, ())
 
+/-- Own requests' slots whose terms are in `u`: the plain slots with one proof. -/
+structure OwnsIn (L : Layout) (e : Ty) (u : TermTable) where
+  val : List (OwnSlot L e)
+  valid : SlotsValid u (val.map OwnSlot.slot)
+
 def gateOwns {L : Layout} {e : Ty} (f : Tm .bool) (S : List (OwnSlot L e)) : B (List (OwnSlot L e)) :=
   S.mapM fun s => do pure { s with flag := ← B.and f s.flag }
 
