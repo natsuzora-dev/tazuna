@@ -83,7 +83,7 @@ theorem StepOut.Valid.le {k : StepKind} {o : StepOut L v lf k} {X X' : TermTable
     exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2.1 p hp).le hle, h.2.2.2.2.1.le hle,
       h.2.2.2.2.2.le hle⟩
   | query o => exact QueryOut.Valid.le h hle
-  | response o => exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+  | response o => exact ResponseOut.Valid.le h hle
   | event o => exact FinishOut.Valid.le h hle
   | clock o => exact ClockOut.Valid.le h hle
 
@@ -182,8 +182,6 @@ variable (L P v) in
 handlers and the service fitting) and its sites' (the own requests fitting). -/
 def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) : Grown t (EncodedIn L v lf inp.stepKind) :=
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
   have hfin := senv.ok.code.1
   have hJl : ∀ b, inp.LiveJ P b → ∀ o ∈ b.own, ∀ l, inp.live P = some l → o.1.site ∈ l := fun _ hb => liveJ_site hb
   have hJr : ∀ b o b', inp.LiveJ P b → o ∈ b.own → Step.runOwn b o = .ok b' → inp.LiveJ P b' :=
@@ -214,18 +212,15 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
     .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2.2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
       hqe.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4)))), tT.valid⟩
   | .response k j to value =>
-    have hk : lf.shapes[(k : Nat)]? = some lf.shapes[k] := List.getElem?_eq_getElem k.2
-    have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
     (G.var .int to).bind fun {t1} h1 tT =>
     (G.var (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection)) value).bind fun {t2} h2 vT =>
-    (B.grown (t := t2) _ (encodeResponse_made chk hshs hshp senv hk (hm := List.getElem_mem _)
-      (hsh := senv.tys.shapes _ (lf.mem_shapes (List.getElem_mem _))) hrd j hfin _ hJl hJr
-      lf.shapes[k].response_isStructureFree (h0.trans (h1.trans h2)) (S.valid.le (h1.trans h2)) (tT.lift h2).valid
-      vT.valid)).bind fun {t3} h3 oc =>
+    (encodeResponse L chk senv k j _ hJl hJr (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩ (tT.lift h2)
+      vT).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
-    have hoc := oc.holds t5 (h4.trans h5)
-    .pure ⟨⟨.response oc.val.out, oc.val.cond, ff.tm, sT.tm⟩, by exact hoc.1, hoc.2.1, (ff.lift h5).valid, sT.valid⟩
+    have l5 := h4.trans h5
+    .pure ⟨⟨.response oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le l5, (oc.2.lift l5).valid, (ff.lift h5).valid,
+      sT.valid⟩
   | .event i value =>
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort (v.subscriptions.get i).event) value).bind fun {t1} h1 vT =>
@@ -307,7 +302,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 tT htT => ?_
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 vT hvT => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeResponse_keeps _ _ _ _ _ _ _ _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]
@@ -315,14 +310,14 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     refine ⟨fun M => ⟨hff X (h5.trans hX) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites hhit => ?_⟩,
       fun M => ?_⟩
     rotate_right
-    · show X.Holds M oc.val.out.hit ↔ _
-      rw [TermTable.Holds, hoX.2.2.1 M]; dsimp only [TmIn.lift_id]; rw [htT X (by le_chain) M]
+    · show X.Holds M oc.1.val.hit ↔ _
+      rw [TermTable.Holds, hoX.1 M]; dsimp only [TmIn.lift_id]; rw [htT X (by le_chain) M]
       simp only [toBool_bool]; rfl
     have hx' : decodeResponse M L (responseTy lf.shapes[k].result lf.shapes[k].rejection) toT valT = some x := hx
     obtain ⟨_, to, value, rfl, hto, hval⟩ := decode_response hx'
     obtain ⟨hfA, hfI⟩ := (hff X (h5.trans hX) M).1 hcodes
-    have ex := hoX.2.2.2 M hfA hfI ((hsT X hX M).1 hsites) s hinv hR to value
-      (by dsimp only [TmIn.lift_id]; rw [htT X (by le_chain) M]; exact hto) (by dsimp only [TmIn.lift_id]; rw [hvT X (by le_chain) M]; exact hval)
+    have ex := hoX.2 M hfA hfI ((hsT X hX M).1 hsites) s hinv hR to value
+      (by erw [htT X (by le_chain) M]; exact hto) (by erw [hvT X (by le_chain) M]; exact hval)
       (fun env => liveJ_response chk.reach (lf.inSites chk.reach _ (List.getElem_mem _)).1 _ value env rfl)
     refine ⟨by rw [ex.1]; exact ⟨fun h => h hhit, fun h _ => h⟩, fun hcond => (ex.2 hcond hhit).1,
       fun hcond a hb => ?_⟩

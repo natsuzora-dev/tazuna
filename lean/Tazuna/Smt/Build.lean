@@ -784,6 +784,21 @@ theorem le_keeps (a b : TmIn t .int) :
     rw [TmIn.den_at _ hX, Grown.val_den, le_den, TmIn.den_at a ((le a b).le.trans hX),
       TmIn.den_at b ((le a b).le.trans hX)]
 
+theorem eq_keeps (a b : TmIn t s) :
+    (eq a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (X.den M a.id == X.den M b.id) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, eq_den, TmIn.den_at a ((eq a b).le.trans hX),
+      TmIn.den_at b ((eq a b).le.trans hX)]
+
+theorem is_keeps {d k : Nat} (a : TmIn t (.dt d)) :
+    (is d k a).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).is d k) :=
+  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, is_den, TmIn.den_at a ((is d k a).le.trans hX)]
+
+theorem sel_keeps {d k j : Nat} (a : TmIn t (.dt d)) :
+    (sel d k j a : Grown t (TmIn · s)).Keeps fun X c => ∀ M, X.den M c.id = M.sel d k j (X.den M a.id) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, sel_den, TmIn.den_at a ((sel d k j a : Grown t (TmIn · s)).le.trans hX)]
+
 theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
   fun X hX M => by
     rw [TmIn.holds_at _ hX, Grown.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]
@@ -808,6 +823,11 @@ theorem ite_den_at {X : TermTable} (c : TmIn t .bool) (a b : TmIn t s) (hX : (it
     X.den M (ite c a b).val.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := by
   have hle := (ite c a b).le.trans hX
   rw [TmIn.den_at _ hX, Grown.val_den, ite_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
+
+theorem and_den_at {X : TermTable} (a b : TmIn t .bool) (hX : (and a b).tab.Le X) (M : SolverModel) :
+    X.den M (and a b).val.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := by
+  have hle := (and a b).le.trans hX
+  rw [TmIn.den_at _ hX, Grown.val_den, and_den, TmIn.den_at a hle, TmIn.den_at b hle]
 
 theorem anyT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
     (anyT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ a ∈ as, X.Holds M a) := fun X hX M => by

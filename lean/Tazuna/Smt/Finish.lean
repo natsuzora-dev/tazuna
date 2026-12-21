@@ -103,11 +103,6 @@ structure FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (t : TermT
   val : FinishOut L v lf
   valid : val.Valid t
 
-/-- A step's second half, from the time, the counter before it, the pending table and the first half's events: the
-cascade of own requests, the pending table, the invariants and the instance checks (`encodeFinish`). -/
-abbrev FinishFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=
-  Tm .int → Tm .int → Tm (L.sort (pendingTable T)) → EventsOut L v lf → B (Encoded (FinishOut L v lf))
-
 section
 variable (L : Layout) {P : List (AnySite T)}
 
