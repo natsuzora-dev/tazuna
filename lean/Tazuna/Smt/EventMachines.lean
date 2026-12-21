@@ -24,15 +24,6 @@ def encodeMachines (hd : d.termCoded = true) (he : e.termCoded = true) :
     let (as, cs) ← encodeMachines hd he ms mes xs data now ev
     pure (.cons a as, ← B.andT c cs)
 
-def encodeInstChecks : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Tm (L.sort m.table)) ms →
-    (data : Tm (L.sort d)) → (now : Tm .int) → B (PerMachine (fun _ => InstanceChecks) ms × Tm .bool)
-  | [], .nil, .nil, _, _ => do pure (.nil, ← tt)
-  | m :: ms, .cons me mes, .cons x xs, data, now => do
-    let (inv, c0) := me.code.invariants
-    let (cs, c1) ← encodeInstInvariants L m me inv x data now
-    let (rest, c2) ← encodeInstChecks ms mes xs data now
-    pure (.cons cs rest, ← B.andT c0 (← B.andT c1 c2))
-
 noncomputable def checksBroken (X : TermTable) (M : SolverModel) :
     (ms : List (MachineV T d e)) → PerMachine (fun _ => InstanceChecks) ms → List InvariantRule
   | [], .nil => []
@@ -188,58 +179,78 @@ theorem encodeMachines_made {hd : v.data.termCoded = true} {he : v.event.termCod
       obtain ⟨tbl', ht', hi'⟩ := (E.2 hc1).1
       exact ⟨⟨tbl', ht', hi'.symm⟩, IH.2 hc2⟩
 
+/-- Instance checks per machine in `u`: the plain checks with one proof. -/
+structure ChecksIn {d e : Ty} (ms : List (MachineV T d e)) (u : TermTable) where
+  val : PerMachine (fun _ => InstanceChecks) ms
+  valid : ∀ p ∈ val.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid u ∧ c.key.Valid u ∧ ∀ q ∈ c.rules, q.2.Valid u
+
+variable (L) in
+/-- The machines' instance invariants: each machine's checks over its table, and their condition. -/
+def encodeInstChecks {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort v.data) →
+    TmIn t .int → Grown t (fun u => ChecksIn ms u × TmIn u .bool)
+  | [], .nil, _, _, _, _, _, _ => (G.lit true).bind fun _ c => .pure (⟨.nil, fun _ h => nomatch h⟩, c)
+  | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now =>
+    have hcode := (hme ⟨m, me⟩ List.mem_cons_self).1.le h0
+    (B.grown _ (encodeInstInvariants_made m me hcode.2.2.1 (Le.refl _) (hxs ⟨m, x⟩ List.mem_cons_self) data.valid
+      now.valid)).bind fun h1 r1 =>
+    (encodeInstChecks ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (h0.trans h1)
+      ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1) (now.lift h1)).bind fun h2 r2 =>
+    have hr1 : (∀ c ∈ r1.val.1.slots, c.occupied.Valid _ ∧ c.key.Valid _ ∧ ∀ q ∈ c.rules, q.2.Valid _) ∧
+        r1.val.2.Valid _ := ⟨(r1.holds _ h2).1, (r1.holds _ h2).2.1⟩
+    (G.andT ⟨r1.val.2.id, hr1.2⟩ r2.2).bind fun h3 a =>
+    (G.andT ⟨me.code.invariants.2.id, hcode.2.2.2.1.le (h1.trans (h2.trans h3))⟩ a).bind fun h4 c =>
+    .pure (⟨.cons r1.val.1 r2.1.val, fun p hp c' hc' => by
+      have l := h3.trans h4
+      rw [PerMachine.toSigma_cons, List.mem_cons] at hp
+      rcases hp with rfl | hp
+      · have h := hr1.1 c' hc'
+        exact ⟨h.1.le l, h.2.1.le l, fun q hq => (h.2.2 q hq).le l⟩
+      · have h := r2.1.valid p hp c' hc'
+        exact ⟨h.1.le l, h.2.1.le l, fun q hq => (h.2.2 q hq).le l⟩⟩, c)
+
 /-- The machines' instance invariants: the condition is exact for every machine's invariants fitting and holding of
 each instance; where it holds, the broken rules read off the checks are the instances'. -/
-theorem encodeInstChecks_made {X0 : TermTable} {data : Tm (L.sort v.data)} {now : Tm .int} :
-    (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : TermTable} →
-    X0.Le st → (∀ p ∈ xs.toSigma, p.2.Valid st) → data.Valid st → now.Valid st →
-    Made st (encodeInstChecks L ms mes xs data now st) fun X r =>
-      (∀ p ∈ r.1.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ q ∈ c.rules, q.2.Valid X) ∧
-      r.2.Valid X ∧
+theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
+    (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
+    (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (now : TmIn t .int) →
+    (encodeInstChecks L ms mes hme h0 xs data now).Keeps fun X r =>
       ∀ M (dat : v.data.den0 T) (tnow : Int) (sms : Step.Machines ms),
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
-        MachinesRel X M L ms xs sms →
-        (X.Holds M r.2 ↔ instChecksFit L.count dat tnow sms) ∧
-        ((∀ m ∈ ms, m.key.comparable T = true) → X.Holds M r.2 →
-          checksBroken X M ms r.1 = instancesBroken dat tnow sms)
-  | [], .nil, .nil, _, st, _, _, _, _ => by
-    simp only [encodeInstChecks]
-    exact Made.bind' tt_made fun t st1 h1 ht => Made.pure' fun X hX => ⟨by simp, (ht X hX).1,
-      fun M dat tnow sms _ _ _ => by
-        cases sms
-        exact ⟨by simp [instChecksFit, TermTable.Holds, (ht X hX).2 M, Val.toBool], fun _ _ => rfl⟩⟩
-  | m :: ms, .cons me mes, .cons x xs, hme, st, h0, hxs, hdv, hnv => by
-    simp only [encodeInstChecks]
-    have hcode := (hme ⟨m, me⟩ (by simp)).1.le h0
-    have hinv := hcode.2.2.1
-    have hc0v := hcode.2.2.2.1
-    have hc0 := hcode.2.2.2.2
-    have hx : x.Valid st := hxs ⟨m, x⟩ (by simp)
-    refine Made.bind' (encodeInstInvariants_made m me hinv (Le.refl _) hx hdv hnv) fun r1 st1 h1 hr1 => ?_
-    obtain ⟨cs, c1⟩ := r1
-    have hr := encodeInstChecks_made ms mes xs (fun p hp => hme p (by simp [hp])) (h0.trans h1)
-      (fun p hp => (hxs p (by simp [hp])).le h1) (hdv.le h1) (hnv.le h1)
-    refine Made.bind' hr fun r2 st2 h2 hr2 => ?_
-    obtain ⟨rest, c2⟩ := r2
-    refine Made.bind' (B.andT_holds ((hr1 _ (Le.refl _)).2.1.le h2) (hr2 _ (Le.refl _)).2.1)
-      fun a st3 h3 ha => ?_
-    refine Made.bind' (B.andT_holds (hc0v.le (h1.trans (h2.trans h3))) (ha _ (Le.refl _)).1)
-      fun c st4 h4 hc => Made.pure' fun X hX => ?_
+        MachinesRel X M L ms xs.val sms →
+        (X.Holds M r.2.tm ↔ instChecksFit L.count dat tnow sms) ∧
+        ((∀ m ∈ ms, m.key.comparable T = true) → X.Holds M r.2.tm →
+          checksBroken X M ms r.1.val = instancesBroken dat tnow sms)
+  | [], .nil, _, _, _, _, _, _ => by
+    unfold encodeInstChecks
+    refine Grown.Keeps.bind (G.lit_holds _) fun {t1} h1 c hc => fun X hX => ?_
+    dsimp only [Grown.pure]
+    intro M dat tnow sms _ _ _
+    cases sms
+    exact ⟨by simp [instChecksFit, hc X hX M], fun _ _ => rfl⟩
+  | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now => by
+    unfold encodeInstChecks
+    have hc0 := ((hme ⟨m, me⟩ List.mem_cons_self).1.le h0).2.2.2.2
+    refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 r1 hr1 => ?_
+    refine Grown.Keeps.bind (encodeInstChecks_keeps ms mes _ _ _ _ _) fun {t2} h2 r2 hr2 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t3} h3 a ha => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t4} h4 c hc => fun X hX => ?_
+    dsimp only [Grown.pure]
     have hA := hr1 X (h2.trans (h3.trans (h4.trans hX)))
     have hR := hr2 X (h3.trans (h4.trans hX))
     have hc0X : ∀ M, (X.Holds M me.code.invariants.2 ↔ RuleV.fits L.count m.invariants) := fun M => by
-      rw [Holds.le (h1.trans (h2.trans (h3.trans (h4.trans hX)))) hc0v.1]; exact hc0 M
-    refine ⟨?_, (hc X hX).1, fun M dat tnow sms hdat hnw hms => ?_⟩
-    · simp only [PerMachine.toSigma_cons, List.mem_cons, forall_eq_or_imp]
-      exact ⟨hA.1, hR.1⟩
+      rw [Holds.le (h1.trans (h2.trans (h3.trans (h4.trans hX)))) (((hme ⟨m, me⟩ List.mem_cons_self).1.le h0).2.2.2.1).1]
+      exact hc0 M
+    intro M dat tnow sms hdat hnw hms
     cases sms with
     | cons insts sms =>
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := hms
     subst hsm
-    have IH := hR.2.2 M dat tnow sms hdat hnw hrest
-    have hcX : X.Holds M c ↔ X.Holds M me.code.invariants.2 ∧ X.Holds M c1 ∧ X.Holds M c2 := by
-      rw [(hc X hX).2 M, (ha X (h4.trans hX)).2 M]
+    have hdat' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (X.den M (data.lift h1).id) := hdat
+    have hnw' : X.den M (now.lift h1).id = .int tnow := hnw
+    have IH := hR M dat tnow sms hdat' hnw' hrest
+    have hcX : X.Holds M c.tm ↔ X.Holds M me.code.invariants.2 ∧ X.Holds M r1.val.2 ∧ X.Holds M r2.2.tm := by
+      rw [hc X hX M, TmIn.tm_mk, ha X (h4.trans hX) M, TmIn.tm_mk]
     refine ⟨?_, fun hko hcH => ?_⟩
     · simp only [instChecksFit]
       rw [hcX, hc0X M, IH.1]

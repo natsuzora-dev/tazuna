@@ -115,10 +115,6 @@ def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → PerMa
       | none => tt
     B.andT c (← instancesT w ms xs)
 
-def boundsT {v : ServiceV T} (data : Tm (L.sort v.data)) (tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines) :
-    B (Tm .bool) := do
-  B.andT (← dataT L T L.written v.data (pure data)) (← instancesT L L.written v.machines tables)
-
 def inputT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} : SymInput L v lf n → B (Tm .bool)
   | .command i caller payload => do
     B.andT (← capT L T L.written.maxItems v.caller (B.var _ caller))
@@ -704,22 +700,29 @@ theorem instancesT_made (w : Written) {v : ServiceV T} : (ms : List (MachineV T 
         (tableCap_made (T := T) (P := fun t y => Ty.maxItemsOk w.maxItems t y) hcl
           (fun hb => capT_made w.maxItems m.key hb) (fun hb => capT_made w.maxItems m.state hb) _ hx) rest
 
-theorem boundsT_made {v : ServiceV T} {data : Tm (L.sort v.data)}
-    {tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {st : TermTable} (hd : data.Valid st)
-    (ht : ∀ p ∈ tables.toSigma, p.2.Valid st) :
-    Made st (boundsT L data tables st) fun X c => c.Valid X ∧ ∀ M (r : v.data.den0 T) (sms : Step.Machines v.machines),
+variable (L) in
+/-- Whether the data and the machines' tables stay within the written bounds. -/
+def boundsT {v : ServiceV T} {t : TermTable} (data : TmIn t (L.sort v.data)) (tables : TablesIn L v.machines t) :
+    Grown t (TmIn · .bool) :=
+  (B.grown _ (dataT_made (T := T) L.written v.data (buildsVal_pure data.valid))).bind fun h1 c1 =>
+  (B.grown _ (instancesT_made L.written v.machines tables.val fun p hp => (tables.valid p hp).le h1)).bind
+    fun h2 c2 =>
+  G.andT ⟨c1.val.id, (c1.holds _ h2).1⟩ ⟨c2.val.id, (c2.holds _ (.refl _)).1⟩
+
+theorem boundsT_keeps {v : ServiceV T} {t : TermTable} (data : TmIn t (L.sort v.data))
+    (tables : TablesIn L v.machines t) :
+    (boundsT L data tables).Keeps fun X c => ∀ M (r : v.data.den0 T) (sms : Step.Machines v.machines),
       RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree r) (X.den M data.id) →
-      MachinesRel X M L v.machines tables sms →
-      (X.Holds M c ↔ (L.written.data v.data r && L.written.instances v.machines sms) = true) := by
+      MachinesRel X M L v.machines tables.val sms →
+      (X.Holds M c.tm ↔ (L.written.data v.data r && L.written.instances v.machines sms) = true) := by
   unfold boundsT
-  refine Made.bind' (dataT_made L.written v.data (buildsVal_pure hd)) fun c1 st1 h1 hc1 => ?_
-  refine Made.bind' (instancesT_made L.written v.machines tables fun p hp => (ht p hp).le h1) fun c2 st2 h2 hc2 => ?_
-  have hm := B.andT_holds ((hc1 _ h2).1) (hc2 _ (TermTable.Le.refl _)).1
-  refine hm.mono fun X c hX hc => ⟨hc.1, fun M r sms hr hms => ?_⟩
-  have l2 := hm.le.trans hX
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 c1 hc1 => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 c2 hc2 => ?_
+  refine (G.andT_holds _ _).mono fun X hX hc M r sms hr hms => ?_
+  have l2 : t2.Le X := TermTable.Le.trans (Grown.le _) hX
   have hr' := relV_up _ v.data_isStructureFree r _ hr
-  rw [TermTable.den_le (h1.trans (h2.trans l2)) M hd.1] at hr'
-  rw [hc.2 M, (hc1 X (h2.trans l2)).2 M r hr', (hc2 X l2).2 M sms hms, Bool.and_eq_true]
+  erw [TermTable.den_le (h1.trans (h2.trans l2)) M data.valid.1] at hr'
+  rw [hc M, TmIn.tm_mk, TmIn.tm_mk, (hc1 X (h2.trans l2)).2 M r hr', (hc2 X l2).2 M sms hms, Bool.and_eq_true]
 
 theorem inputT_made {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
     (inp : SymInput L v lf n) {st : TermTable} :

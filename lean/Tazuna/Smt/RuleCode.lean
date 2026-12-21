@@ -27,6 +27,11 @@ def RulesCode.apply {L : Layout} {t : Ty} (x : Code L t) : RulesCode L t → B (
 noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
+/-- Named rule conditions in `u`: the plain list with one proof. -/
+structure RulesIn (u : TermTable) where
+  val : List (String × Tm .bool)
+  valid : ∀ p ∈ val, p.2.Valid u
+
 def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1
 
 def _root_.Tazuna.Ir.RuleV.appFits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) : Prop :=

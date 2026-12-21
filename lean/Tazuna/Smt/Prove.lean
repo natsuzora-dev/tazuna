@@ -1214,36 +1214,34 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   (B.grown (t := t5) _ (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hok.machines S.val.machines
     ((h0.trans h1).trans l15) hS5.1 hS5.2.2.2.2.2)).bind fun {t6} h6 shape =>
   have hS6 := hS5.le h6
-  (B.grown (t := t6) _ (boundsT_made hS6.1 hS6.2.2.2.2.2)).bind fun {t7} h7 bc =>
+  (boundsT L ⟨S.val.data.id, hS6.1⟩ ⟨S.val.machines, hS6.2.2.2.2.2⟩).bind fun {t7} h7 bc =>
   (B.grown (t := t7) _ (inputT_made (hc := hc) inp)).bind fun {t8} h8 ic =>
-  (B.grown (t := t8) _ (asking_made (cs := [bc.val, ic.val]))).bind fun {t9} h9 asked =>
+  (B.grown (t := t8) _ (asking_made (cs := [bc.tm, ic.val]))).bind fun {t9} h9 asked =>
   have l59 := h6.trans (h7.trans (h8.trans h9))
   have hS9 := hS5.le l59
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.1.2.1
-  (B.grown (t := t9) _ (encodeInvariants_made v.invariants v.data_isStructureFree (hdT := senv.tys.data) hrc
-    (((h0.trans h1).trans l15).trans l59) hS9.1)).bind fun {t10} h10 ri =>
-  have hri := ri.holds t10 (.refl _)
+  (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
+    (((h0.trans h1).trans l15).trans l59) ⟨S.val.data.id, hS9.1⟩).bind fun {t10} h10 ri =>
   have hS10 := hS9.le h10
-  (B.grown (t := t10) _ (encodeInstChecks_made v.machines senv.machines S.val.machines hok.machines
-    ((((h0.trans h1).trans l15).trans l59).trans h10) hS10.2.2.2.2.2 hS10.1 hS10.2.1)).bind fun {t11} h11 rc =>
-  have hck := rc.holds t11 (.refl _)
+  (encodeInstChecks L v.machines senv.machines hok.machines ((((h0.trans h1).trans l15).trans l59).trans h10)
+    ⟨S.val.machines, hS10.2.2.2.2.2⟩ ⟨S.val.data.id, hS10.1⟩ ⟨S.val.now.id, hS10.2.1⟩).bind fun {t11} h11 rc =>
   have l2_11 := h3.trans (h4.trans (h5.trans (l59.trans (h10.trans h11))))
   have hfits : senv.code.service.invariantsFits.Valid t11 :=
     hok.code.1.2.2.1.le (((h0.trans h1).trans h2).trans l2_11)
-  (G.andT ⟨ri.val.2.id, hri.1.le h11⟩ ⟨rc.val.2.id, hck.2.1⟩).bind fun {t12} h12 a1 =>
+  (G.andT (ri.2.lift h11) rc.2).bind fun {t12} h12 a1 =>
   (G.andT ⟨senv.code.service.invariantsFits.id, hfits.le h12⟩ a1).bind fun {t13} h13 a2 =>
   (G.andT ⟨es.val.sites.id, he.2.2.2.le (l2_11.trans (h12.trans h13))⟩ a2).bind fun {t14} h14 a3 =>
   (G.andT ⟨es.val.codes.id, he.2.2.1.le (l2_11.trans (h12.trans (h13.trans h14)))⟩ a3).bind fun {t15} h15 side =>
   have l11_15 := h12.trans (h13.trans (h14.trans h15))
-  (G.allT (ri.val.1.map (·.2)) fun a ha => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (hri.2.1 p hp).le (h11.trans l11_15)).bind fun {t16} h16 hr =>
-  have hchk : ∀ cs ∈ rc.val.1.toList, ∀ c ∈ cs.slots, c.occupied.Valid t16 ∧ ∀ q ∈ c.rules, q.2.Valid t16 :=
+  (G.allT (ri.1.val.map (·.2)) fun a ha => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ri.1.valid p hp).le (h11.trans l11_15)).bind fun {t16} h16 hr =>
+  have hchk : ∀ cs ∈ rc.1.val.toList, ∀ c ∈ cs.slots, c.occupied.Valid t16 ∧ ∀ q ∈ c.rules, q.2.Valid t16 :=
     fun cs hcs c hc => by
-      obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList rc.val.1 cs hcs
-      have h := hck.1 p hp c hc
+      obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList rc.1.val cs hcs
+      have h := rc.1.valid p hp c hc
       exact ⟨h.1.le (l11_15.trans h16), fun q hq => (h.2.2 q hq).le (l11_15.trans h16)⟩
   (B.grown (t := t16) _ (Made.mapM (R := fun cs X h => h.Valid X ∧ ∀ M, (X.Holds M h ↔ instBroken X M cs = []))
-    rc.val.1.toList fun cs hcs st' hle => instHoldT_made fun c hc =>
+    rc.1.val.toList fun cs hcs st' hle => instHoldT_made fun c hc =>
       ⟨(hchk cs hcs c hc).1.le hle, fun q hq => ((hchk cs hcs c hc).2 q hq).le hle⟩)).bind fun {t17} h17 hcs =>
   (G.allT hcs.val ((forall2_all (Q := fun x => x.Valid t17) (Q' := fun _ => True)
     (fun _ _ h => iff_of_true h.1 trivial) (hcs.holds t17 (.refl _))).2 fun _ _ => trivial)).bind fun {t18} h18 hc2 =>
@@ -1281,7 +1279,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
       es.val.cond, bound.val, goals.ids,
       kindRoots_valid hctx.1 ((iwf.holds t21 e4).1.1) hctx.2.1 hctx.2.2.1 (case.lift e5).valid
         ((shape.holds t21 e6).1)
-        (fun x hx => (List.mem_cons.1 (asked.holds t21 e9 x hx)).elim (fun e => e ▸ (bc.holds t21 e7).1)
+        (fun x hx => (List.mem_cons.1 (asked.holds t21 e9 x hx)).elim (fun e => e ▸ (bc.lift e7).valid)
           fun hx' => (List.mem_singleton.1 hx') ▸ (ic.holds t21 e8).1)
         (side.lift e15).valid (held.lift e19).valid (he.2.1.le e2) (bound.holds t21 e20).1 goals.valid⟩⟩
 
@@ -1355,11 +1353,11 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 iwf hiwf => ?_
   refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h5 case hcase => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 shape hshape => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h7 bc hbc => ?_
+  refine Grown.Keeps.bind (boundsT_keeps _ _) fun h7 bc hbc => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h8 ic hic => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h9 asked hasked => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h10 ri hri => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h11 rc hrc => ?_
+  refine Grown.Keeps.bind (encodeInvariants_keeps _ _ _ _ _) fun h10 ri hri => ?_
+  refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun h11 rc hrc => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a1 ha1 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 a3 ha3 => ?_
@@ -1400,18 +1398,19 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hckX := hrc X e11
   have hasked9 := hasked X e9
   refine ⟨(hS X e1).2, htX.1, htX.2, rfl, ?_, ?_, (hbound X e20).2, ?_⟩
-  · refine ⟨ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val, bc.val, ic.val, asked.val, rfl,
-      fun c hc => ?_, hctxX.1.2.2.2, hctxX.2, hiwfX.1.2, hiwfX.2, hcase X e5, (hshape X e6).2, (hbc X e7).2,
+  · refine ⟨ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val, bc.tm, ic.val, asked.val, rfl,
+      fun c hc => ?_, hctxX.1.2.2.2, hctxX.2, hiwfX.1.2, hiwfX.2, hcase X e5, (hshape X e6).2, hbc X e7,
       (hic X e8).2⟩
     rcases List.mem_cons.1 (hasked9 c hc) with h | h
     · exact .inl h
     · exact .inr (List.mem_singleton.1 h)
   · have hfitsX : ∀ M, X.Holds M senv.code.service.invariantsFits ↔ RuleV.fits L.count v.invariants :=
       (hok.code.1.le ((h0.trans h1).trans e1)).2.2.2
-    refine ⟨ri.val.1, ri.val.2, rc.val.1, rc.val.2, hriX.1, hriX.2.1, hckX.1, hckX.2.1, fun M => ?_, fun M => ?_,
-      hriX.2.2, hckX.2.2⟩
+    refine ⟨ri.1.val, ri.2.tm, rc.1.val, rc.2.tm, (ri.2.lift e10).valid, fun p hp => (ri.1.valid p hp).le e10,
+      fun p hp c hc => let h := rc.1.valid p hp c hc; ⟨h.1.le e11, h.2.1.le e11, fun q hq => (h.2.2 q hq).le e11⟩,
+      (rc.2.lift e11).valid, fun M => ?_, fun M => ?_, hriX, hckX⟩
     · rw [hside X e15 M, TmIn.tm_mk, ha3 X e14 M, TmIn.tm_mk, ha2 X e13 M, TmIn.tm_mk, hfitsX M, ha1 X e12 M,
-        TmIn.tm_mk, TmIn.tm_mk]
+        TmIn.lift_tm]
     · rw [hheld X e19 M, TmIn.lift_tm, hhr X e16 M, hhc2 X e18 M]
       refine and_congr ⟨fun h p hp => h _ (List.mem_map_of_mem hp), fun h a ha => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact h p hp⟩ ?_
