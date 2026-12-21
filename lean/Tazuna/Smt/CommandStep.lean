@@ -57,21 +57,11 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (encodeAdmit L ((v.commands.get i).structureFree).payload (hit := senv.tys.commands _ hx)
     (v.commands.get i).caller_isStructureFree (senv.callerEq (.inl (List.ne_nil_of_mem hx)))
     (fun M => senv.ok.callerEq _ M) _ hce.1.1 _ hce.2.1 hce.2.2 h0 sc si).bind fun h1 ac =>
-  (B.grown _ (encodeContext_made v.data_isStructureFree ((v.commands.get i).structureFree).payload
-    (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context (senv.commandContexts _ hx)
-    (data := S.val.data) (now := S.val.now) (fresh := S.val.fresh) (sc := sc.tm) (si := si.tm)
-    fun x hx => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl | rfl | rfl
-      · exact S.valid.1.le h1
-      · exact sc.valid.le h1
-      · exact si.valid.le h1
-      · exact S.valid.2.1.le h1
-      · exact S.valid.2.2.1.le h1)).bind fun h2 cx =>
+  (encodeContext L (senv.commandContexts _ hx) ⟨S.val, S.valid.le h1⟩ (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
   (B.grown _ (encodeDecide_made chk hshs hshp (v.commands.get i) hce.1 senv hfin.1 (senv.commandResults _ hx)
-    (senv.afters _ hx) (h0.trans l3) (h0.trans l3) ((cx.holds _ h3).1) (S.valid.2.1.le l3) (S.valid.1.le l3)
+    (senv.afters _ hx) (h0.trans l3) (h0.trans l3) (cx.valid.le h3) (S.valid.2.1.le l3) (S.valid.1.le l3)
     (fun p hp => (S.valid.2.2.2.2.2 p hp).le l3) (S.valid.2.2.2.1.le l3) q.valid)).bind fun h4 dd =>
   have hd := dd.holds _ (.refl _)
   (G.int 1).bind fun h5 one =>
@@ -148,7 +138,9 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
   unfold encodeCommand
   refine Grown.Keeps.bind (encodeAdmit_keeps _ _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 cx hcx => ?_
+  refine Grown.Keeps.bind (encodeContext_keeps v.data_isStructureFree ((v.commands.get i).structureFree).payload
+    (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context _ _ _ _)
+    fun {t2} h2 cx hcx => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 dd hdd => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
@@ -178,11 +170,12 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     unfold Holds; rw [hok]; rfl
   have hrules := haX.2 M hfV payload hsiR
   have l3 : t.Le t3 := h1.trans (h2.trans h3)
-  have hctxR := (hcx t3 h3).2 M s caller payload (by rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
-    (by rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
-    (by rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
-    (by rw [← den_le x3 M (show sc.tm.id < t3.size from (sc.valid.le l3).1)]; exact hscR)
-    (by rw [← den_le x3 M (show si.tm.id < t3.size from (si.valid.le l3).1)]; exact hsiR)
+  have hctxR := hcx t3 h3 M s caller payload
+    (by dsimp only; rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
+    (by dsimp only; rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
+    (by dsimp only; rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
+    (by rw [TmIn.lift_id, ← den_le x3 M (sc.valid.le l3).1]; exact hscR)
+    (by rw [TmIn.lift_id, ← den_le x3 M (si.valid.le l3).1]; exact hsiR)
   have hf1X : X.den M f1.id = .int (Int.ofNat s1.fresh) := by
     rw [hf1 X (by le_chain) M]
     dsimp only

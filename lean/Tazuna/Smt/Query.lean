@@ -128,16 +128,9 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
   have hsf := (v.queries.get i).structureFree
   (encodeAdmit L hsf.payload (hit := hq.1) (v.queries.get i).caller_isStructureFree eq heq _ hqe.1.1 _ hqe.2.1
     hqe.2.2 hX sc si).bind fun h1 ac =>
-  (B.grown _ (encodeQueryContext_made hsf.data hsf.payload (v.queries.get i).caller_isStructureFree hsf.context C
-    (data := S.val.data) (now := S.val.now) (sc := sc.tm) (si := si.tm) fun x hx => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl | rfl
-      · exact S.valid.1.le h1
-      · exact sc.valid.le h1
-      · exact si.valid.le h1
-      · exact S.valid.2.1.le h1)).bind fun h2 cx =>
+  (encodeQueryContext L C ⟨S.val, S.valid.le h1⟩ (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (B.grown _ (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) (cs := (cx.val, ()))
-    ⟨(cx.holds _ (.refl _)).1, trivial⟩)).bind fun h3 oc =>
+    ⟨cx.valid, trivial⟩)).bind fun h3 oc =>
   have la := h2.trans h3
   (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le la) (fun p hp => (ac.1.valid.2 p hp).le la) (ac.2.valid.le la)
     (oc.holds _ (.refl _)).2.1)).bind fun h4 g =>
@@ -183,7 +176,8 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hcf := (v.queries.get i).caller_isStructureFree
   unfold encodeQuery
   refine Grown.Keeps.bind (encodeAdmit_keeps _ _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 cx hcx => ?_
+  refine Grown.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
+    fun {t2} h2 cx hcx => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 oc hoc => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Grown.pure]
@@ -206,7 +200,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
     rw [← TermTable.den_le l2 M (show sc.id < t2.size from (sc.valid.le (h1.trans h2)).1)]; exact hcal
   have hp2 : RelV (T := T) L _ (Ty.up _ hsf.payload payload) (t2.den M si.id) := by
     rw [← TermTable.den_le l2 M (show si.id < t2.size from (si.valid.le (h1.trans h2)).1)]; exact hpay
-  have hctx := (hcx _ (TermTable.Le.refl _)).2 M s caller payload hd2 hn2 hc2 hp2
+  have hctx := hcx _ (TermTable.Le.refl _) M s caller payload hd2 hn2 hc2 hp2
   have hres := hoX.2.2 M (((hqe.1.2.2 M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)
   have hgate := (hg' X hX').2 M
   have hokH : X.Holds M a.callerOk ↔

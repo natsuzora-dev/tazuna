@@ -938,6 +938,12 @@ theorem Codes.Valid.le {X' : TermTable} (hle : X.Le X') : {ts : List Ty} → {cs
   | [], _, _ => trivial
   | _ :: _, _, ⟨h1, h2⟩ => ⟨h1.le hle, Codes.Valid.le hle h2⟩
 
+variable (L) in
+/-- A code whose terms are in `u`: the plain code with one proof. -/
+structure CodeIn (ty : Ty) (u : TermTable) where
+  val : Code L ty
+  valid : Code.Valid u ty val
+
 theorem dslRel_valid {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T} {c : DslCode L k a} (h : DslRel X M L k a x c) :
     k.coding.Valid X c := by
   cases k

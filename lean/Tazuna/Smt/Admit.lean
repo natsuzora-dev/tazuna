@@ -101,10 +101,6 @@ def encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) (validates : RulesCode L i
   let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
   pure (⟨← tt, rules⟩, c1)
 
-def encodeContext {d i c : Ty} (C : Found L (Ty.commandContext d c i)) (data : Tm (L.sort d)) (now : Tm .int) (fresh : Tm .int) (caller : Tm (L.sort c)) (payload : Tm (L.sort i)) :
-    B (Code L (Ty.commandContext d c i)) := do
-  pure (Code.ofSorted (Ty.commandContext d c i) (C.term (← B.ctor C.d 0 [⟨_, data⟩, ⟨_, caller⟩, ⟨_, payload⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
-
 def encodeOwnContext {d i : Ty} (C : Found L (Ty.ownCommandContext d i)) (data : Tm (L.sort d)) (now : Tm .int) (fresh : Tm .int) (payload : Tm (L.sort i)) :
     B (Code L (Ty.ownCommandContext d i)) := do
   pure (Code.ofSorted (Ty.ownCommandContext d i) (C.term (← B.ctor C.d 0 [⟨_, data⟩, ⟨_, payload⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
@@ -113,10 +109,6 @@ def encodeAfter {d i : Ty} : {s : Side} → Found L (s.after d i) → Tm (L.sort
     Tm (L.sort d) → B (Code L (s.after d i))
   | .outside c, A, ctx, data => do pure (Code.ofSorted (Ty.after d c i) (A.term (← B.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
   | .own, A, ctx, data => do pure (Code.ofSorted (Ty.ownAfter d i) (A.term (← B.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
-
-def encodeQueryContext {d i c : Ty} (C : Found L (Ty.queryContext d c i)) (data : Tm (L.sort d)) (now : Tm .int) (caller : Tm (L.sort c)) (payload : Tm (L.sort i)) :
-    B (Code L (Ty.queryContext d c i)) := do
-  pure (Code.ofSorted (Ty.queryContext d c i) (C.term (← B.ctor C.d 0 [⟨_, data⟩, ⟨_, caller⟩, ⟨_, payload⟩, ⟨_, now⟩])))
 
 def encodeOwnQueryContext {d i : Ty} (C : Found L (Ty.ownQueryContext d i)) (data : Tm (L.sort d)) (now : Tm .int) (payload : Tm (L.sort i)) :
     B (Code L (Ty.ownQueryContext d i)) := do
@@ -290,20 +282,36 @@ theorem found_ctor_made {i : Nat} {args : List Ty} (F : Found L (.adt i args))
       erw [h.2 M]
       simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩⟩
 
-theorem encodeContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
+variable (L) in
+/-- A command's context: the state's data, the caller, the payload, the state's time and fresh counter. -/
+def encodeContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.commandContext v.data v.caller i)) {t : TermTable}
+    (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
+    Grown t (CodeIn L (Ty.commandContext v.data v.caller i)) :=
+  (B.grown _ (found_ctor_made (T := T) C ⟨0, by simp⟩
+    (fs := [⟨_, S.val.data⟩, ⟨_, sc.tm⟩, ⟨_, si.tm⟩, ⟨_, S.val.now⟩, ⟨_, S.val.fresh⟩]) fun x hx => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl | rfl | rfl
+      · exact S.valid.1
+      · exact sc.valid
+      · exact si.valid
+      · exact S.valid.2.1
+      · exact S.valid.2.2.1)).bind fun _ c =>
+  .pure ⟨Code.ofSorted _ (C.term c.val), Code.Valid.ofSorted rfl (c.holds _ (.refl _)).1⟩
+
+theorem encodeContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
     (hctx : (Ty.commandContext v.data v.caller i).isStructureFree T = true)
-    (C : Found L (Ty.commandContext v.data v.caller i)) {st : TermTable} {data : Tm (L.sort v.data)}
-    {now fresh : Tm .int} {sc : Tm (L.sort v.caller)} {si : Tm (L.sort i)}
-    (hv : st.AllValid [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩]) :
-    Made st (encodeContext L C data now fresh sc si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) caller payload,
-      RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
-      X.den M fresh.id = .int (Int.ofNat s.fresh) → RelV (T := T) L v.caller (Ty.up _ hc caller) (X.den M sc.id) →
+    (C : Found L (Ty.commandContext v.data v.caller i)) {t : TermTable} (S : StateIn L v t)
+    (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
+    (encodeContext L C S sc si).Keeps fun X cx => ∀ M (s : State v) caller payload,
+      RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M S.val.data.id) → X.den M S.val.now.id = .int s.now →
+      X.den M S.val.fresh.id = .int (Int.ofNat s.fresh) → RelV (T := T) L v.caller (Ty.up _ hc caller) (X.den M sc.id) →
       RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
-      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.ctx s s.data caller payload)) cx := by
-  simp only [encodeContext]
-  refine Made.bind' (found_ctor_made (T := T) C ⟨0, by simp⟩ hv) fun c st1 h1 hc' => Made.pure' fun X hX =>
-    ⟨Code.Valid.ofSorted rfl (hc' X hX).1, fun M s caller payload hd hn hf hsc hsi => ?_⟩
+      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.ctx s s.data caller payload)) cx.val := by
+  unfold encodeContext
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 c hc' => fun X hX => ?_
+  dsimp only [Grown.pure]
+  intro M s caller payload hd hn hf hsc hsi
   refine (rel_ofSorted _).2 ⟨(hc' X hX).1, ?_⟩
   erw [up_ctx hr hi hc hctx]
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
@@ -326,20 +334,35 @@ theorem encodeOwnContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructure
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
 
-theorem encodeQueryContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
+variable (L) in
+/-- A query's context: the state's data, the caller, the payload and the state's time. -/
+def encodeQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.queryContext v.data v.caller i)) {t : TermTable}
+    (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
+    Grown t (CodeIn L (Ty.queryContext v.data v.caller i)) :=
+  (B.grown _ (found_ctor_made (T := T) C ⟨0, by simp⟩
+    (fs := [⟨_, S.val.data⟩, ⟨_, sc.tm⟩, ⟨_, si.tm⟩, ⟨_, S.val.now⟩]) fun x hx => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl | rfl
+      · exact S.valid.1
+      · exact sc.valid
+      · exact si.valid
+      · exact S.valid.2.1)).bind fun _ c =>
+  .pure ⟨Code.ofSorted _ (C.term c.val), Code.Valid.ofSorted rfl (c.holds _ (.refl _)).1⟩
+
+theorem encodeQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
     (hctx : (Ty.queryContext v.data v.caller i).isStructureFree T = true)
-    (C : Found L (Ty.queryContext v.data v.caller i)) {st : TermTable} {data : Tm (L.sort v.data)}
-    {now : Tm .int} {sc : Tm (L.sort v.caller)} {si : Tm (L.sort i)}
-    (hv : st.AllValid [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩]) :
-    Made st (encodeQueryContext L C data now sc si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) caller payload,
-      RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
+    (C : Found L (Ty.queryContext v.data v.caller i)) {t : TermTable} (S : StateIn L v t)
+    (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
+    (encodeQueryContext L C S sc si).Keeps fun X cx => ∀ M (s : State v) caller payload,
+      RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M S.val.data.id) → X.den M S.val.now.id = .int s.now →
       RelV (T := T) L v.caller (Ty.up _ hc caller) (X.den M sc.id) →
       RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
-      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.queryContext s s.data caller payload)) cx := by
-  simp only [encodeQueryContext]
-  refine Made.bind' (found_ctor_made (T := T) C ⟨0, by simp⟩ hv) fun c st1 h1 hc' => Made.pure' fun X hX =>
-    ⟨Code.Valid.ofSorted rfl (hc' X hX).1, fun M s caller payload hd hn hsc hsi => ?_⟩
+      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.queryContext s s.data caller payload)) cx.val := by
+  unfold encodeQueryContext
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 c hc' => fun X hX => ?_
+  dsimp only [Grown.pure]
+  intro M s caller payload hd hn hsc hsi
   refine (rel_ofSorted _).2 ⟨(hc' X hX).1, ?_⟩
   erw [up_queryContext hr hi hc hctx]
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
