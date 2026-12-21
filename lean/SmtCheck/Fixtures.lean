@@ -39,8 +39,6 @@ def svcLayout {T : TypeTable} {v : ServiceV T} (lf : LayoutFacts v) (slots : Nat
   Layout.addTys (stepSlots v b (heldColls lf) (reachLits v ++ lits) (reachCaps v)) lf.table K
     ((stepTys v ++ reachTys v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
 
-def siteTys {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : List Ty := Γ ++ Tazuna.Ir.ExprAt.tys s.body
-
 def dataT : Ty := .table .int .int
 def qctxT : Ty := Ty.queryContext dataT .str .int
 
@@ -56,20 +54,6 @@ def encB {α : Type} (x : EncM α) : SB α := ExceptT.mk do pure ((← x.run).ma
 def optB {α : Type} (what : String) : Option (B α) → SB α
   | some b => ExceptT.mk do pure (.ok (← b))
   | none => throw what
-
-def lift {α : Type} (x : Except String α) : SB α := ExceptT.mk (pure x)
-
-def termTysOf {T : TypeTable} (v : ServiceV T) : Except String (PLift (TermTys v)) :=
-  if h : v.data.termCoded = true ∧ v.event.termCoded = true ∧ v.caller.termCoded = true ∧
-      (∀ m ∈ v.machines, m.key.termCoded = true) ∧ (∀ x ∈ v.commands, x.payload.termCoded = true) ∧
-      (∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true) ∧
-      (∀ s ∈ v.subscriptions, s.event.termCoded = true) ∧
-      (∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true) then
-    if h' : (∀ x ∈ v.ownCommands, x.payload.termCoded = true) ∧
-        (∀ q ∈ v.ownQueries, q.payload.termCoded = true ∧ q.result.termCoded = true) then
-      .ok ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h'.1, h'.2, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
-    else .error s!"{v.name}: an own request's type is not coded by terms"
-  else .error s!"{v.name}: a state or wire type is not coded by terms"
 
 theorem declaredTys_iff {T : TypeTable} {Q : Ty → Prop} {d e c : Ty} {decl : DeclaredV T d e c} :
     decl.TysWithin Q ↔ ∀ t ∈ decl.wireTypes, Q t := by
@@ -163,7 +147,7 @@ def boundScript (f : Fixture) (slots : Nat)
 
 /-- The assertions `body` builds at the state's variables, after the state's well-formedness and its pending ids'
 bound, built in a fork of the service's table. -/
-def overState (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def overState {T : TypeTable} (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (inputs : List Ty) (body : SymState L v → SB (List (Tm .bool))) : Except String AnyScript := do
   let some vars := (stateTys v ++ inputs).mapM L.sort? | throw "no sort"
   let run : SB (List (Tm .bool)) := do
@@ -204,10 +188,6 @@ def invariantsE : E (.fn [dataT] .bool) :=
   .lam (.bin .lt (.call (.prim .tableSize [.int, .int] rfl default) (.cons (.var .here) .nil)) (.int 3) default)
 
 def invariantsR : List (RuleV T dataT) := [{ name := str! "small", holds := .closed invariantsE, place := default }]
-
-def cctxT : Ty := Ty.commandContext dataT .str .int
-
-def payloadOf : Expr T [] [cctxT] .int := .field (ft := .int) "payload" 2 (by simp) (.var .here) default
 
 def boolCase {Γ : List Ty} {r : Ty} (c : Expr T [] Γ Ty.bool) (yes no : Expr T [] Γ r) : Expr T [] Γ r :=
   .case c (.cons (.bool true) yes
@@ -271,8 +251,6 @@ def writeSvcOf (m : MachineV T dataT .int) : ServiceV T :=
 
 def writeSvc : ServiceV T := writeSvcOf startM
 
-def writeSites : List (AnySite T) := Tazuna.Ir.ExprAt.sites .nil startRequestE
-
 def writeScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
   boundScript f slots fun _ => f.event 0
@@ -281,27 +259,21 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "clock"
   boundScript f slots fun _ => f.timer 0
 
-def eventsScript (slots : Nat) : Except String AnyScript := do
-  let lf ← lfOf writeSvc
-  let L := svcLayout lf slots [] [(.list .int, slots)]
-  let (_, nl, dlt) ← enc (collD L lf.table (.list .int) [.int])
-  let senv ← encs (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down lf)
+def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
+  let f ← s.service "write"
+  let L := svcLayout f.lf slots [] [(.list f.v.event, slots)]
+  let (_, nl, dlt) ← enc (collD L f.lf.table (.list f.v.event) [f.v.event])
+  let senv ← f.senv L
   let apply := senv.code.service.apply
-  overState L senv [.list .int] fun S => do
-    let events : Tm (L.sort (.list writeSvc.event)) ← B.var _ (stateWidth writeSvc)
-    let (o, c) ← encodeEvents L writeSvc lf senv apply S.now
-      (← slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events) S.data S.machines S.nextId
+  overState L senv [.list f.v.event] fun S => do
+    let events : Tm (L.sort (.list f.v.event)) ← B.var _ (stateWidth f.v)
+    let (o, c) ← encodeEvents L f.v f.lf senv apply S.now
+      (← slotsOf (L.dtOf (.list f.v.event)) dlt nl [L.sort f.v.event] events) S.data S.machines S.nextId
       (← B.int 0)
     let (_, cp) ← encodePending L senv.toStepEnv S.pending o.news
-    let wfl ← optB "no list well-formedness" ((atomsT L .wf lf.table (.list .int)).map (· (B.var _ (stateWidth writeSvc))))
+    let wfl ← optB "no list well-formedness"
+      ((atomsT L .wf f.lf.table (.list f.v.event)).map (· (B.var _ (stateWidth f.v))))
     pure [wfl, apply.fits, c, cp]
-
-def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
-  .lam (.ctor ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
-
-def twiceC : CommandV T dataT .int .str :=
-  { handle := "twice", payload := .int, rejection := .str, callers := ⟨[str! "alice"], by simp⟩, validates := validatesR,
-    decide := .closed twiceDecideE, ensures := [], place := default }
 
 def octxT : Ty := Ty.ownCommandContext dataT .int
 
@@ -312,10 +284,6 @@ def twiceOwnDecideE : E (.fn [octxT] (Ty.result (.list .int) .str)) :=
 def twiceOwnC : OwnCommandV T dataT .int :=
   { handle := "twice", payload := .int, rejection := .str, callers := (), validates := validatesR,
     decide := .closed twiceOwnDecideE, ensures := [], place := default }
-
-def twiceSvc : ServiceV T := { writeSvc with name := "t", declarations := [.command twiceC] }
-
-def ownSvc : ServiceV T := { writeSvc with name := "w", declarations := [.ownCommand twiceOwnC] }
 
 def twiceScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "twice"
@@ -332,76 +300,66 @@ def putHandleE {Γ : List Ty} : Expr T [] Γ (.dsl .ownCommand [dataT, .int, .in
       (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceOwnDecideE)
         (.cons (.list .nil default) .nil)))
 
-def responseFiveE : Expr T [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil) default)
+/-- The own key of the layout `L` whose handle is `name`. -/
+def Fixture.ownKey (f : Fixture) (L : Layout) (name : String) : Except String { k // k ∈ L.ownsOf f.v.event } :=
+  match (L.ownsOf f.v.event).attach.find? (·.1.name.name == name) with
+  | some k => pure k
+  | none => throw s!"{f.v.name}: the layout has no own request {name}"
 
-def responseFive : StructureFreeSite T [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseFiveE⟩, rfl⟩
+/-- The request of the own command or query `name` at the payload 3, each value its response captures 5. -/
+def Fixture.ownRequest (f : Fixture) (L : Layout) (name : String) :
+    Except String (EncM (Tm (L.sort (.dsl .request [f.v.event])))) := do
+  let ⟨key, _⟩ ← f.ownKey L name
+  if h : key.event = f.v.event ∧ key.payload = .int ∧ ∀ t ∈ key.response.Γ, t = .int then
+    pure do
+      let r ← ownT L f.T key (h.2.1 ▸ (← B.int 3)) (← key.response.Γ.mapM fun _ => do pure ⟨.int, ← B.int 5⟩)
+      pure (h.1 ▸ r)
+  else throw s!"{f.v.name}: {name} is no own request of Int payload whose response captures Ints"
 
-def internalScriptOf (slots : Nat) : Except String AnyScript := do
-  let lf ← lfOf ownSvc
-  let L := svcLayout lf slots (siteTys responseFive)
-  let senv ← encs (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down lf)
+def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
+  let f ← s.service "own"
+  let L := svcLayout f.lf slots
+  let senv ← f.senv L
+  let ⟨key, hk⟩ ← f.ownKey L "put_own"
+  match senv.owns key hk with
+  | ⟨.command x hx [.int] _ htys, _, code, d⟩ =>
+    let apply := senv.code.service.apply
+    overState L senv [x.payload] fun S => do
+      let five := Code.ofSorted (L := L) .int (← B.int 5)
+      let (_, cond) ← encodeOwnCommand L f.v f.lf senv x hx code.1 (senv.own hk (by simp [htys]))
+        (senv.own hk (by simp [htys])) d (five, ()) apply S.data S.now S.fresh S.nextId (← B.int 0)
+        (← B.var _ (stateWidth f.v)) S.machines
+      pure [code.2, apply.fits, cond]
+  | _ => throw "own: put_own is no own command whose response captures one Int"
+
+def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnyScript := do
+  let f ← s.service "dispatch"
+  let L := svcLayout f.lf slots
+  let senv ← f.senv L
+  let request ← f.ownRequest L name
   let apply := senv.code.service.apply
-  let N ← enc (Found.of L lf.table Ty.nil)
-  let R ← enc (Found.of L lf.table (Ty.result Ty.nil twiceOwnC.rejection))
-  overState L senv [.int] fun S => do
-    let (cc, cx) ← encB (CommandCode.of L twiceOwnC rfl)
-    let d ← encB (responseFive.define L rfl rfl)
-    let five := Code.ofSorted (L := L) .int (← B.int 5)
-    let (_, cond) ← encodeOwnCommand L ownSvc lf senv twiceOwnC
-      (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R d (five, ()) apply
-      S.data S.now S.fresh S.nextId (← B.int 0) (← B.var _ (stateWidth ownSvc)) S.machines
-    pure [cx, apply.fits, cond]
-
-def nextResolveE : E (.fn [Ty.ownQueryContext dataT .int] .int) :=
-  .lam (.bin .add (.field (ft := .int) "payload" 1 (by simp) (.var .here) default) (.int 1) default)
-
-def nextQ : OwnQueryV T dataT :=
-  { handle := "next", payload := .int, result := .int, callers := (), validates := validatesR,
-    resolve := .closed nextResolveE, place := default }
-
-def responseIsEventE : Expr T [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
-
-def responseIsEvent : StructureFreeSite T [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseIsEventE⟩, rfl⟩
-
-def dispSvc : ServiceV T := { twiceSvc with name := "o", declarations := [.ownCommand twiceOwnC, .ownQuery nextQ] }
-
-def dispSites : List (AnySite T) := writeSites ++ [responseFive.any, responseIsEvent.any]
-
-def twiceKey : OwnKey := .command .int "twice" .int .str ⟨responseFive.site, [.int]⟩
-def nextKey : OwnKey := .query .int "next" .int .int ⟨responseIsEvent.site, []⟩
-def dispLayoutOf (lf : LayoutFacts dispSvc) (slots : Nat) : Layout :=
-  let L := svcLayout lf slots (siteTys responseFive ++ siteTys responseIsEvent ++
-    [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
-  Layout.addTys (fun _ => slots) lf.table { L with owns := L.owns ++ [twiceKey, nextKey] } []
-
-def dispScriptOf (slots : Nat) (request : (L : Layout) → EncM (Tm (L.sort (.dsl .request [dispSvc.event])))) :
-    Except String AnyScript := do
-  let lf ← lfOf dispSvc
-  let L := dispLayoutOf lf slots
-  let senv ← encs (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
-  let apply := senv.code.service.apply
-  overState L senv [.dsl .request [.int]] fun S => do
-    let req : Tm (L.sort (.dsl .request [dispSvc.event])) ← B.var _ (stateWidth dispSvc)
-    let ⟨_, cond⟩ ← encodeOwnStep L dispSites none dispSvc lf senv senv.requests apply S.data S.now
+  overState L senv [.dsl .request [f.v.event]] fun S => do
+    let req : Tm (L.sort (.dsl .request [f.v.event])) ← B.var _ (stateWidth f.v)
+    let ⟨_, cond⟩ ← encodeOwnStep L f.c.P none f.v f.lf senv senv.requests apply S.data S.now
       S.fresh S.nextId (← B.int 0) req S.machines
-    let codes ← B.allT ((L.ownsOf dispSvc.event).attach.map fun k => ownCodesT L dispSites dispSvc senv k.1 k.2)
-    pure [apply.fits, codes, cond, ← B.eq req (← encB (request L))]
+    let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
+    pure [apply.fits, codes, cond, ← B.eq req (← encB request)]
 
-def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → EncM (Tm (L.sort (.dsl .request [dispSvc.event])))))
-    : Except String AnyScript := do
-  let lf ← lfOf dispSvc
-  let L := dispLayoutOf lf slots
-  let senv ← encs (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down lf)
+def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except String AnyScript := do
+  let f ← s.service "dispatch"
+  let L := svcLayout f.lf slots
+  let senv ← f.senv L
+  let requests ← names.mapM (f.ownRequest L)
   let apply := senv.code.service.apply
   overState L senv [] fun S => do
-    let reqs ← requests.mapM fun f => encB (f L)
+    let reqs ← requests.mapM encB
     let e :: _ := reqs | throw "no request"
-    let queue : List (OwnSlot L dispSvc.event) ← reqs.zipIdx.mapM fun (e, j) => do
+    let queue : List (OwnSlot L f.v.event) ← reqs.zipIdx.mapM fun (e, j) => do
       pure ⟨← B.lit true, ← B.int j, e⟩
-    let t : StepTerms L dispSvc lf :=
+    let t : StepTerms L f.v f.lf :=
       ⟨← B.lit false, ⟨S.data, S.machines, S.nextId, [], [], ← B.int reqs.length, []⟩, S.fresh⟩
-    let ⟨_, cond⟩ ← encodeSettle L dispSites none dispSvc lf senv apply e S.now fuel 0 queue t
-    let codes ← B.allT ((L.ownsOf dispSvc.event).attach.map fun k => ownCodesT L dispSites dispSvc senv k.1 k.2)
+    let ⟨_, cond⟩ ← encodeSettle L f.c.P none f.v f.lf senv apply e S.now fuel 0 queue t
+    let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
     pure [apply.fits, codes, cond]
 
 def onceBodyE : Expr T [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil default)

@@ -32,18 +32,16 @@ def unrolledSum (s : Steps) (d : Nat) : Except String AnyScript := do
   unroll f L (← f.senv L) d
 
 def sizeRows (s : Steps) : List (String × (Nat → Except String AnyScript)) :=
-  let twice (L : Layout) : EncM (Tm (L.sort (.dsl .request [dispSvc.event]))) := do
-    ownT L T twiceKey (← B.int 3) [⟨.int, ← B.int 5⟩]
-  let queue := [twice, fun L => do ownT L T nextKey (← B.int 3) []]
+  let queue := ["put_dispatch", "next"]
   [("event", writeScript s),
-   ("event list", eventsScript),
+   ("event list", eventsScript s),
    ("command", twiceScriptOf s),
    ("response", responseMScriptOf s),
    ("clock", clockFireScript s),
-   ("own command step", internalScriptOf),
-   ("own request step (2 kinds)", fun k => dispScriptOf k twice),
-   ("cascade of 2", fun k => cascadeTermsOf k 2 queue),
-   ("cascade at 3 slots (bound, not slots)", fun k => cascadeTermsOf 3 k queue),
+   ("own command step", internalScriptOf s),
+   ("own request step (2 kinds)", fun k => dispScriptOf s k "put_dispatch"),
+   ("cascade of 2", fun k => cascadeTermsOf s k 2 queue),
+   ("cascade at 3 slots (bound, not slots)", fun k => cascadeTermsOf s 3 k queue),
    ("event with a cascade of 1", cascEventTermsOf s 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf s k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTerms s),

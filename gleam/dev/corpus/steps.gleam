@@ -24,6 +24,8 @@ pub fn spec() -> tazuna.Spec {
       tazuna.any_service(sum()),
       tazuna.any_service(pairs_service("calm", [calm()], [small()])),
       tazuna.any_service(pairs_service("open", [], [])),
+      tazuna.any_service(own_service()),
+      tazuna.any_service(dispatch()),
     ],
     externals: [
       tazuna.external(name: "mail", declarations: [
@@ -330,6 +332,88 @@ pub fn once8() -> tazuna.Reaction(table.Table(Int, Int), Int) {
 
 pub fn once16() -> tazuna.Reaction(table.Table(Int, Int), Int) {
   tazuna.reaction(react: fn(_ctx, n: Int) { below_five(put16(), n) })
+}
+
+/// A reaction requests the own command `put_own`, whose response gives back
+/// the number the reaction captured.
+fn own_service() -> tazuna.Service(table.Table(Int, Int)) {
+  rows_service(
+    "own",
+    [tazuna.declare_own_command(put_own())],
+    [start()],
+    [requests_own()],
+    0,
+  )
+}
+
+pub fn put_own() -> tazuna.OwnCommand(table.Table(Int, Int), Int, Int, Refused) {
+  tazuna.own_command(validates: [positive()], decide: doubled, ensures: [])
+}
+
+pub fn requests_own() -> tazuna.Reaction(table.Table(Int, Int), Int) {
+  tazuna.reaction(react: fn(_ctx, n: Int) {
+    case n < 5 {
+      True -> [
+        tazuna.request_command(
+          command: put_own(),
+          payload: n + 10,
+          on_response: fn(_r) { [n] },
+        ),
+      ]
+      False -> []
+    }
+  })
+}
+
+/// A reaction requests an own command and an own query: an own request of
+/// two kinds.
+fn dispatch() -> tazuna.Service(table.Table(Int, Int)) {
+  rows_service(
+    "dispatch",
+    [
+      tazuna.declare_own_command(put_dispatch()),
+      tazuna.declare_own_query(next()),
+    ],
+    [start()],
+    [requests_both()],
+    0,
+  )
+}
+
+pub fn put_dispatch() -> tazuna.OwnCommand(
+  table.Table(Int, Int),
+  Int,
+  Int,
+  Refused,
+) {
+  tazuna.own_command(validates: [positive()], decide: doubled, ensures: [])
+}
+
+pub fn next() -> tazuna.OwnQuery(table.Table(Int, Int), Int, Int) {
+  tazuna.own_query(
+    validates: [positive()],
+    resolve: fn(ctx: tazuna.OwnQueryContext(table.Table(Int, Int), Int)) {
+      ctx.payload + 1
+    },
+  )
+}
+
+pub fn requests_both() -> tazuna.Reaction(table.Table(Int, Int), Int) {
+  tazuna.reaction(react: fn(_ctx, n: Int) {
+    case n < 5 {
+      True -> [
+        tazuna.request_command(
+          command: put_dispatch(),
+          payload: n + 10,
+          on_response: fn(_r) { [n] },
+        ),
+        tazuna.request_query(query: next(), payload: n, on_response: fn(m) {
+          [m]
+        }),
+      ]
+      False -> []
+    }
+  })
 }
 
 /// Events of two numbers, a row each.
