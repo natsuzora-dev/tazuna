@@ -128,9 +128,9 @@ def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOutIn
     (hit : {u : TermTable} → t.Le u → (fo : FinishOut L v lf) → fo.Valid u → Grown u (TmIn · .bool)) :
     Grown t (TmIn · .bool) :=
   match hfo : out.val.finish? with
-  | some fo => (B.grown out.val.reached (StepOut.reached_made out.valid)).bind fun h1 re =>
+  | some fo => out.reached.bind fun h1 re =>
     (hit h1 fo ((StepOut.finish?_valid out.valid hfo).le h1)).bind fun h2 c =>
-    G.andT ⟨re.val.id, (re.holds _ h2).1⟩ c
+    G.andT (re.lift h2) c
   | none => G.lit false
 
 def kindHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
@@ -932,21 +932,18 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     simp only [kindHitT, endHitT]
     split
     next fo hfo =>
-      let E := B.grown out.val.reached (StepOut.reached_made out.valid)
-      let H := eventsHitT L v (out.val.shown fo) (out.val.shown_valid ((StepOut.finish?_valid out.valid hfo).le E.le)) V
-      let F := G.andT (t := H.tab) ⟨E.val.val.id, (E.val.holds _ H.le).1⟩ H.val
-      refine Grown.keeps_bind (Grown.keeps_bind ?_)
-      show F.Keeps _
+      refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
+      refine Grown.Keeps.bind (eventsHitT_hits _ _) fun h2 c hch => ?_
       intro X hX _ M s x hx hrel hno hhit
-      have lH := F.le.trans hX
+      have lH := (G.andT _ _).le.trans hX
       obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
       obtain ⟨fo', hfo', hre'⟩ := (rel_end hx hrel hno).2 (.inl (List.ne_nil_of_mem (x.shownEvents_sub hev)))
       rw [hfo] at hfo'; cases hfo'
       obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre'
       obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
       rw [hevs, hae, List.nil_append] at hev
-      exact ((G.andT_holds _ _) X hX M).2 ⟨((E.val.holds X (H.le.trans lH)).2 M).2 hre',
-        eventsHitT_hits _ _ X lH M _ (shown_rel hx hrel hfo hE) ev hev rfl⟩
+      exact ((G.andT_holds _ _) X hX M).2 ⟨(hre X (h2.trans lH) M).2 hre',
+        hch X lH M _ (shown_rel hx hrel hfo hE) ev hev rfl⟩
     next hfo =>
       refine (hnone hfo).mono fun X _ hc _ M s x hx hrel hno hhit => ?_
       obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
@@ -955,13 +952,10 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     simp only [kindHitT, endHitT]
     split
     next fo hfo =>
-      let E := B.grown out.val.reached (StepOut.reached_made out.valid)
-      let H := requestHitT L lf fo.news ((StepOut.finish?_valid out.valid hfo).le E.le).2.2.2.1 e n
-      let F := G.andT (t := H.tab) ⟨E.val.val.id, (E.val.holds _ H.le).1⟩ H.val
-      refine Grown.keeps_bind (Grown.keeps_bind ?_)
-      show F.Keeps _
+      refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
+      refine Grown.Keeps.bind (requestHitT_hits _ e n) fun h2 c hch => ?_
       intro X hX _ M s x hx hrel hno hhit
-      have lH := F.le.trans hX
+      have lH := (G.andT _ _).le.trans hX
       obtain ⟨o, ho', he, hn⟩ := hits_request.1 hhit
       obtain ⟨fo', hfo', hre'⟩ := (rel_end hx hrel hno).2 (.inr (List.ne_nil_of_mem ho'))
       rw [hfo] at hfo'; cases hfo'
@@ -969,8 +963,8 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
       obtain ⟨ps, reqs, hout, hN, hW⟩ := finished_out hf hno
       rw [hout, hao, List.nil_append] at ho'
       obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho'
-      exact ((G.andT_holds _ _) X hX M).2 ⟨((E.val.holds X (H.le.trans lH)).2 M).2 hre',
-        requestHitT_hits _ e n X lH M reqs _ ps hN hW p hpm he hn⟩
+      exact ((G.andT_holds _ _) X hX M).2 ⟨(hre X (h2.trans lH) M).2 hre',
+        hch X lH M reqs _ ps hN hW p hpm he hn⟩
     next hfo =>
       refine (hnone hfo).mono fun X _ hc _ M s x hx hrel hno hhit => ?_
       obtain ⟨o, ho', -, -⟩ := hits_request.1 hhit

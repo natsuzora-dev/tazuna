@@ -597,9 +597,9 @@ def kindHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTa
   match h : o.val.finish? with
   | some fo =>
     (slotHitsT htp p hp fo.events ((StepOut.finish?_valid o.valid h).2.2.1.le (htp.trans hp))).bind fun h1 hc =>
-    (B.grown o.val.reached (StepOut.reached_made (o.valid.le (htp.trans (hp.trans h1))))).bind fun h2 r =>
-    (G.andT ⟨r.val.id, (r.holds _ (.refl _)).1⟩ (hc.1.lift h2)).bind fun h3 a =>
-    (G.not ⟨r.val.id, (r.holds _ h3).1⟩).bind fun h4 nr =>
+    (StepOutIn.reached ⟨o.val, o.valid.le (htp.trans (hp.trans h1))⟩).bind fun h2 r =>
+    (G.andT r (hc.1.lift h2)).bind fun h3 a =>
+    (G.not (r.lift h3)).bind fun h4 nr =>
     (G.or nr (hc.2.lift (h2.trans (h3.trans h4)))).bind fun h5 b =>
     .pure (a.lift (h4.trans h5), b)
   | none => (G.lit false).bind fun _ f => (G.lit true).bind fun h2 c => .pure (f.lift h2, c)
@@ -634,9 +634,9 @@ end
 def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .bool) :=
   match h : o.val.finish? with
   | some fo =>
-    (B.grown o.val.reached (StepOut.reached_made o.valid)).bind fun h1 r =>
+    o.reached.bind fun h1 r =>
     (B.grown fo.ok (FinishOut.ok_made ((StepOut.finish?_valid o.valid h).le h1))).bind fun h2 c =>
-    G.andT ⟨r.val.id, (r.holds _ h2).1⟩ ⟨c.val.id, (c.holds _ (.refl _)).1⟩
+    G.andT (r.lift h2) ⟨c.val.id, (c.holds _ (.refl _)).1⟩
   | none => G.lit false
 
 /-- A step's deadline goals: whether it opens the deadline late, whether it moves the trigger `tr`'s due time later
@@ -784,7 +784,7 @@ theorem kindHitsT_keeps [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
   split
   · rename_i fo hfo
     refine Grown.Keeps.bind (slotHitsT_keeps tys O hdc o htp p hpd _ _ _) fun h1 hcs hhc => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 r hr => ?_
+    refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h2 r hr => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
     refine Grown.Keeps.bind (G.not_holds _) fun h4 nr hnr => ?_
     refine Grown.Keeps.bind (G.or_holds _ _) fun h5 b hb X hX i M hG s x hx hrel hno => ?_
@@ -792,7 +792,7 @@ theorem kindHitsT_keeps [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
     have x4 := h5.trans hX
     have x3 := h4.trans x4
     have x2 := h3.trans x3
-    simp only [hb X hX M, hnr X x4 M, ha X x3 M, TmIn.tm_mk, TmIn.lift_tm, (hr X x2).2 M]
+    simp only [hb X hX M, hnr X x4 M, ha X x3 M, TmIn.lift_tm, hr X x2 M]
     by_cases hre : o.val.Reached X M
     · obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
       obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
@@ -899,11 +899,11 @@ theorem acceptedT_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t
   unfold acceptedT
   split
   · rename_i fo hfo
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 r hr => ?_
+    refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 c hc => ?_
     refine (G.andT_holds _ _).mono fun X hX ha M => ?_
     have x2 := (G.andT _ _).le.trans hX
-    rw [ha M, TmIn.tm_mk, TmIn.tm_mk, (hr X (h2.trans x2)).2 M, (hc X x2).2 M]
+    rw [ha M, TmIn.lift_tm, TmIn.tm_mk, hr X (h2.trans x2) M, (hc X x2).2 M]
     simp [hfo]
   · rename_i hfo
     intro X hX M
