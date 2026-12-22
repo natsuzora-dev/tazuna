@@ -367,11 +367,11 @@ def boundT {t : TermTable} (side held cond : TmIn t .bool) : Grown t (TmIn · .b
 
 def instHoldT {t : TermTable} (checks : InstanceChecks)
     (hv : ∀ c ∈ checks.slots, c.occupied.Valid t ∧ ∀ q ∈ c.rules, q.2.Valid t) : Grown t (TmIn · .bool) :=
-  (G.mapT TmIn.plain Tm.Valid.le checks.slots fun hle c hc =>
+  G.allMap checks.slots fun hle c hc =>
     (G.not ⟨c.occupied.id, (hv c hc).1.le hle⟩).bind fun h1 n =>
     (G.allT (c.rules.map (·.2)) fun q hq => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ((hv c hc).2 p hp).le (hle.trans h1)).bind fun h2 a =>
-    G.or (n.lift h2) a).bind fun _ as => G.allT as.ids as.valid
+    G.or (n.lift h2) a
 
 theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
     {ms : List (MachineV T d e)} → (xs : PerMachine (fun _ => β) ms) → ∀ b ∈ xs.toList, ∃ p ∈ xs.toSigma, p.2 = b
@@ -384,10 +384,10 @@ theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
 
 /-- Whether no machine's instance checks are broken. -/
 def ChecksIn.holdT {d e : Ty} {ms : List (MachineV T d e)} {t : TermTable} (cs : ChecksIn ms t) : Grown t (TmIn · .bool) :=
-  (G.mapT TmIn.plain Tm.Valid.le cs.val.toList fun hle ic hic => instHoldT ic fun c hc => by
+  G.allMap cs.val.toList fun hle ic hic => instHoldT ic fun c hc => by
     obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList cs.val ic hic
     have h := cs.valid p hp c hc
-    exact ⟨h.1.le hle, fun q hq => (h.2.2 q hq).le hle⟩).bind fun _ as => G.allT as.ids as.valid
+    exact ⟨h.1.le hle, fun q hq => (h.2.2 q hq).le hle⟩
 
 def invariantTargets {v : ServiceV T} (rules : List (String × Tm .bool)) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List FaultTarget :=
@@ -526,21 +526,6 @@ def StepOut.targets {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOu
 
 end
 
-theorem forall2_all_iff {α β : Type} {R : α → β → Prop} {P : α → Prop} {Q : β → Prop} (h : ∀ a b, R a b → (Q b ↔ P a)) :
-    {as : List α} → {bs : List β} → Forall2 R as bs → ((∀ b ∈ bs, Q b) ↔ ∀ a ∈ as, P a)
-  | [], [], _ => by simp
-  | a :: as, b :: bs, ⟨hab, hr⟩ => by
-    simp only [List.mem_cons, forall_eq_or_imp]; rw [h a b hab, forall2_all_iff h hr]
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
-theorem forall2_exists_iff {α β : Type} {R : α → β → Prop} {P : α → Prop} {Q : β → Prop}
-    (h : ∀ a b, R a b → (Q b ↔ P a)) :
-    {as : List α} → {bs : List β} → Forall2 R as bs → ((∃ b ∈ bs, Q b) ↔ ∃ a ∈ as, P a)
-  | [], [], _ => by simp
-  | a :: as, b :: bs, ⟨hab, hr⟩ => by
-    simp only [List.mem_cons, exists_eq_or_imp]; rw [h a b hab, forall2_exists_iff h hr]
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
 section
 open TermTable
 
@@ -552,29 +537,20 @@ theorem instHoldT_holds {t : TermTable} (ic : InstanceChecks)
     (hv : ∀ c ∈ ic.slots, c.occupied.Valid t ∧ ∀ q ∈ c.rules, q.2.Valid t) :
     (instHoldT ic hv).Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ instBroken X M ic = []) := by
   unfold instHoldT
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (c : InstanceCheck ic.s) X a => ∀ M,
-      (X.Holds M a ↔ (X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2))) _ _ fun c hc _ hle => ?_)
-    fun h1 as has => ?_
-  · refine Grown.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
-    refine Grown.Keeps.bind (G.allT_holds _ _) fun h2 a ha => ?_
-    refine (G.or_holds _ _).mono fun X hX hr M => ?_
-    have x2 := (G.or _ _).le.trans hX
-    refine (hr M).trans ?_
-    rw [TmIn.lift_tm, hn X (h2.trans x2) M, TmIn.tm_mk, ha X x2 M, List.forall_mem_map]
-    simp only [Holds]
-    exact Decidable.imp_iff_not_or.symm
-  refine (G.allT_holds _ _).mono fun X hX hh M => ?_
-  rw [hh M, instBroken_nil]
-  exact forall2_all_iff (fun c a hr => hr M) (has X ((G.allT _ _).le.trans hX))
+  refine (G.allMap_iff (fun (c : InstanceCheck ic.s) X M => X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2) _ _
+    fun c hc _ hle => ?_).mono fun X _ h M => (h M).trans (instBroken_nil _ _ _).symm
+  refine Grown.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
+  refine Grown.Keeps.bind (G.allT_holds _ _) fun h2 a ha => ?_
+  refine (G.or_holds _ _).mono fun X hX hr M => ?_
+  have x2 := (G.or _ _).le.trans hX
+  refine (hr M).trans ?_
+  rw [TmIn.lift_tm, hn X (h2.trans x2) M, TmIn.tm_mk, ha X x2 M, List.forall_mem_map]
+  simp only [Holds]
+  exact Decidable.imp_iff_not_or.symm
 
 theorem ChecksIn.holdT_holds {d e : Ty} {ms : List (MachineV T d e)} {t : TermTable} (cs : ChecksIn ms t) :
-    cs.holdT.Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ ∀ ic ∈ cs.val.toList, instBroken X M ic = []) := by
-  unfold ChecksIn.holdT
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun ic X a => ∀ M, (X.Holds M a ↔ instBroken X M ic = [])) _ _
-    fun ic _ _ _ => instHoldT_holds ic _) fun h1 as has => ?_
-  refine (G.allT_holds _ _).mono fun X hX hh M => ?_
-  rw [hh M]
-  exact forall2_all_iff (fun _ _ hr => hr M) (has X ((G.allT _ _).le.trans hX))
+    cs.holdT.Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ ∀ ic ∈ cs.val.toList, instBroken X M ic = []) :=
+  G.allMap_iff (fun ic X M => instBroken X M ic = []) _ _ fun ic _ _ _ => instHoldT_holds ic _
 
 theorem boundT_holds {t : TermTable} (side held cond : TmIn t .bool) :
     (boundT side held cond).Keeps fun X b =>

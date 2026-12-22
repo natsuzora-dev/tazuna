@@ -92,6 +92,10 @@ variable {t t' : TermTable} {ss : List SmtSort}
 
 @[inline] def lift (x : ItemsIn t ss) (h : t.Le t') : ItemsIn t' ss := ⟨x.items, x.valid.le h⟩
 
+@[inline] def fst {s : SmtSort} (x : ItemsIn t (s :: ss)) : TmIn t s := ⟨x.items.1.id, x.valid.1⟩
+
+@[inline] def snd {s s' : SmtSort} (x : ItemsIn t (s :: s' :: ss)) : TmIn t s' := ⟨x.items.2.1.id, x.valid.2.1⟩
+
 noncomputable def dens (x : ItemsIn t ss) (M : SolverModel) : List Val := x.items.dens t M
 
 @[simp] theorem dens_lift (x : ItemsIn t ss) (h : t.Le t') (M : SolverModel) : (x.lift h).dens M = x.dens M :=
@@ -157,6 +161,12 @@ theorem sels_sat (dt k : Nat) (M : SolverModel) : {t : TermTable} → (x : TmIn 
     rw [hs, List.length_cons, List.range'_succ, List.map_cons]
     rfl
 
+theorem sels_keeps (dt k : Nat) {t : TermTable} (x : TmIn t (.dt dt)) (ss : List SmtSort) (j : Nat) :
+    (sels dt k x ss j).Keeps fun X r =>
+      ∀ M, r.items.dens X M = (List.range' j ss.length).map fun i => M.sel dt k i (X.den M x.id) := fun X hX M => by
+  rw [SlotItems.dens_le hX M (sels dt k x ss j).val.valid, TmIn.den_at x ((sels dt k x ss j).le.trans hX)]
+  exact sels_sat dt k M x ss j
+
 end G
 
 /-- Each slot's flag and items name nodes of their sorts in `t`. -/
@@ -204,18 +214,6 @@ theorem SlotItems.ite_made {c : Tm .bool} : {st : TermTable} → c.Valid st → 
     simp only [SlotItems.dens, (hxm T (h2.trans hT)).2 M, (hr T hT).2 M]
     split <;> rfl
 
-theorem SlotItems.sels_made {dt k : Nat} {x : Tm (.dt dt)} : {st : TermTable} → x.Valid st →
-    (ss : List SmtSort) → (j : Nat) → Made st (SlotItems.sels dt k x ss j st) fun T r =>
-      r.Valid T ∧ ∀ M, r.dens T M = (List.range' j ss.length).map fun i => M.sel dt k i (T.den M x.id)
-  | _, _, [], _ => Made.pure' fun _ _ => ⟨trivial, fun _ => rfl⟩
-  | st, hx, s :: ss, j => by
-    simp only [SlotItems.sels]
-    refine Made.bind' (B.sel_made (s := s) (k := k) (j := j) hx) fun a st1 h1 ha => ?_
-    refine Made.bind' (SlotItems.sels_made (hx.le h1) ss (j + 1)) fun r st2 h2 hr => ?_
-    refine Made.pure' fun T hT => ⟨⟨(ha T (h2.trans hT)).1, (hr T hT).1⟩, fun M => ?_⟩
-    simp only [SlotItems.dens, (ha T (h2.trans hT)).2 M, (hr T hT).2 M, List.length_cons, List.range'_succ,
-      List.map_cons]
-
 theorem sels_ctor (M : SolverModel) {dt k : Nat} {vals : List Val} (j n : Nat) (hl : j + n = vals.length) :
     ((List.range' j n).map fun i => M.sel dt k i (.ctor dt k vals)) = vals.drop j := by
   induction n generalizing j with
@@ -226,21 +224,32 @@ theorem sels_ctor (M : SolverModel) {dt k : Nat} {vals : List Val} (j n : Nat) (
 
 end
 
-def slotAt (d dt : Nat) (ss : List SmtSort) (s : Tm (.dt d)) (m : Nat) : B (Slot ss) := do
-  let x ← (B.sel d 0 m s : B (Tm (.dt dt)))
-  let f ← B.sel dt 0 0 x
-  let xs ← SlotItems.sels dt 0 x ss 1
-  pure (f, xs)
+namespace G
+
+def slotAt (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) (m : Nat) : Grown t (SlotIn · ss) :=
+  (sel (s := .dt dt) d 0 m s).bind fun _ x =>
+  (sel dt 0 0 x).bind fun h1 f =>
+  (sels dt 0 (x.lift h1) ss 1).bind fun h2 xs =>
+  .pure ⟨f.lift h2, xs⟩
 
 /-- The slots `k ..< k + n` of the collection `s`. -/
-def slotsFrom (d dt : Nat) (ss : List SmtSort) (s : Tm (.dt d)) : Nat → Nat → B (List (Slot ss))
-  | _, 0 => pure []
-  | k, n + 1 => do
-    let sl ← slotAt d dt ss s k
-    let S ← slotsFrom d dt ss s (k + 1) n
-    pure (sl :: S)
+def slotsFrom (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) : Nat → Nat → Grown t (SlotsIn · ss)
+  | _, 0 => .pure ⟨[], slotsValid_nil⟩
+  | k, n + 1 =>
+    (slotAt d dt ss s k).bind fun h1 sl =>
+    -- Read before the rest, which must not find the table still referenced.
+    let b := sl.slot
+    (slotsFrom d dt ss (s.lift h1) (k + 1) n).bind fun h2 S =>
+    .pure ⟨b :: S.val, slotsValid_cons.2 ⟨⟨sl.flag.valid.le h2, sl.items.valid.le h2⟩, S.valid⟩⟩
 
-def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Tm (.dt d)) : B (List (Slot ss)) := slotsFrom d dt ss s 0 n
+def slotsOf (d dt n : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) : Grown t (SlotsIn · ss) :=
+  slotsFrom d dt ss s 0 n
+
+end G
+
+/-- `G.slotsOf` for the expression encoder, until it is typed. -/
+@[irreducible] def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Tm (.dt d)) : B (List (Slot ss)) :=
+  B.typed s (G.slotsOf d dt n ss) SlotsIn.val (pure [])
 
 /-- The slots `S`, each flag also requiring `f`. -/
 def gateSlots {ss : List SmtSort} (f : Tm .bool) (S : List (Slot ss)) : B (List (Slot ss)) :=
@@ -299,46 +308,50 @@ theorem slotsDen_length : {S : List (Slot ss)} → {sv : List (Bool × List Val)
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨_, _, h⟩ => by simp [slotsDen_length h]
 
-theorem slotAt_made {d dt : Nat} {s : Tm (.dt d)} (hs : s.Valid st) (m : Nat) :
-    Made st (slotAt d dt ss s m st) fun T sl => (sl.1.Valid T ∧ sl.2.Valid T) ∧ ∀ M b vs,
-      M.sel d 0 m (T.den M s.id) = .ctor dt 0 (.bool b :: vs) → vs.length = ss.length →
-      T.den M sl.1.id = .bool b ∧ sl.2.dens T M = vs := by
-  simp only [slotAt]
-  refine Made.bind' (B.sel_made (s := .dt dt) (k := 0) (j := m) hs) fun x st1 h1 hx => ?_
-  refine Made.bind' (B.sel_made (s := .bool) (k := 0) (j := 0) (hx _ (Le.refl _)).1) fun f st2 h2 hf => ?_
-  refine Made.bind' (SlotItems.sels_made (k := 0) ((hx _ (Le.refl _)).1.le h2) ss 1) fun xs st3 h3 hxs => ?_
-  refine Made.pure' fun T hT => ⟨⟨(hf T (h3.trans hT)).1, (hxs T hT).1⟩, fun M b vs he hl => ?_⟩
-  have ex := (hx T (h2.trans (h3.trans hT))).2 M
+theorem _root_.Tazuna.Smt.G.slotAt_keeps {d dt : Nat} (s : TmIn st (.dt d)) (m : Nat) :
+    (G.slotAt d dt ss s m).Keeps fun X sl => ∀ M b vs,
+      M.sel d 0 m (X.den M s.id) = .ctor dt 0 (.bool b :: vs) → vs.length = ss.length →
+      X.den M sl.flag.id = .bool b ∧ sl.items.items.dens X M = vs := by
+  unfold G.slotAt
+  refine Grown.Keeps.bind (G.sel_keeps _) fun _ x hx => ?_
+  refine Grown.Keeps.bind (G.sel_keeps _) fun h1 f hf => ?_
+  refine Grown.Keeps.bind (G.sels_keeps _ _ _ _ _) fun h2 xs hxs X hX M b vs he hl => ?_
+  have ex := hx X (by le_chain) M
   rw [he] at ex
-  refine ⟨by rw [(hf T (h3.trans hT)).2 M, ex]; simp [SolverModel.sel], ?_⟩
-  rw [(hxs T hT).2 M, ex, sels_ctor M 1 ss.length (by simp [hl]; omega)]
+  refine ⟨((hf X (by le_chain) M).trans (by rw [ex]; simp [SolverModel.sel])), ?_⟩
+  refine (hxs X hX M).trans ?_
+  rw [TmIn.lift_id, ex, sels_ctor M 1 ss.length (by simp [hl]; omega)]
   rfl
 
-theorem slotsFrom_made {d dt : Nat} {s : Tm (.dt d)} : {st : TermTable} → s.Valid st → (k n : Nat) →
-    Made st (slotsFrom d dt ss s k n st) fun T S => SlotsValid T S ∧ S.length = n ∧ ∀ M (sv : List (Bool × List Val)),
-      sv.length = n → (∀ i (h : i < sv.length),
-        M.sel d 0 (k + i) (T.den M s.id) = .ctor dt 0 (.bool sv[i].1 :: sv[i].2)) →
-      (∀ p ∈ sv, p.2.length = ss.length) → SlotsDen T M S sv
-  | _, _, _, 0 => Made.pure' fun _ _ => ⟨slotsValid_nil, rfl, fun M sv hl _ _ => by
-      rw [List.length_eq_zero_iff.1 hl]; trivial⟩
-  | st, hs, k, n + 1 => by
-    simp only [slotsFrom]
-    refine Made.bind' (slotAt_made hs k) fun sl st1 h1 hsl => ?_
-    refine Made.bind' (slotsFrom_made (hs.le h1) (k + 1) n) fun S st2 h2 hS => ?_
-    refine Made.pure' fun T hT => ⟨slotsValid_cons.2 ⟨(hsl T (h2.trans hT)).1, (hS T hT).1⟩,
-      by simp [(hS T hT).2.1], fun M sv hl hi hw => ?_⟩
+theorem _root_.Tazuna.Smt.G.slotsFrom_keeps {d dt : Nat} : (n : Nat) → {st : TermTable} → (s : TmIn st (.dt d)) →
+    (k : Nat) → (G.slotsFrom d dt ss s k n).Keeps fun X S => S.val.length = n ∧
+      ∀ M (sv : List (Bool × List Val)), sv.length = n → (∀ i (h : i < sv.length),
+        M.sel d 0 (k + i) (X.den M s.id) = .ctor dt 0 (.bool sv[i].1 :: sv[i].2)) →
+      (∀ p ∈ sv, p.2.length = ss.length) → SlotsDen X M S.val sv
+  | 0, _, _, _ => fun _ _ => ⟨rfl, fun M sv hl _ _ => by rw [List.length_eq_zero_iff.1 hl]; trivial⟩
+  | n + 1, _, s, k => by
+    unfold G.slotsFrom
+    refine Grown.Keeps.bind (G.slotAt_keeps _ _) fun h1 sl hsl => ?_
+    refine Grown.Keeps.bind (G.slotsFrom_keeps n _ _) fun h2 S hS X hX => ⟨?_, fun M sv hl hi hw => ?_⟩
+    · exact congrArg (· + 1) (hS X hX).1
     match sv, hl with
     | p :: sv, hl =>
-      have e := (hsl T (h2.trans hT)).2 M p.1 p.2 (by have := hi 0 (by simp); simpa using this) (hw p (by simp))
-      exact ⟨e.1, e.2, (hS T hT).2.2 M sv (by simpa using hl) (fun i h => by
+      have e := hsl X (by le_chain) M p.1 p.2 (by have := hi 0 (by simp); simpa using this) (hw p (by simp))
+      exact ⟨e.1, e.2, (hS X hX).2 M sv (by simpa using hl) (fun i h => by
         have := hi (i + 1) (by simp; omega); rw [show k + (i + 1) = k + 1 + i by omega] at this; simpa using this)
         fun q hq => hw q (by simp [hq])⟩
 
+theorem _root_.Tazuna.Smt.G.slotsOf_keeps {d dt n : Nat} (s : TmIn st (.dt d)) :
+    (G.slotsOf d dt n ss s).Keeps fun X S => S.val.length = n ∧ ∀ M sv,
+      X.den M s.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → SlotsDen X M S.val sv :=
+  (G.slotsFrom_keeps n s 0).mono fun _ _ h => ⟨h.1, fun M sv hsv hl hw =>
+    h.2 M sv hl (fun i hi => by simp [hsv, slotsVal, SolverModel.sel, hi]) hw⟩
+
 theorem slotsOf_made {d dt n : Nat} {s : Tm (.dt d)} (hs : s.Valid st) :
     Made st (slotsOf d dt n ss s st) fun T S => SlotsValid T S ∧ S.length = n ∧ ∀ M sv,
-      T.den M s.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → SlotsDen T M S sv :=
-  (slotsFrom_made hs 0 n).mono fun T S _ h => ⟨h.1, h.2.1, fun M sv hsv hl hw =>
-    h.2.2 M sv hl (fun i hi => by simp [hsv, slotsVal, SolverModel.sel, hi]) hw⟩
+      T.den M s.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → SlotsDen T M S sv := by
+  unfold slotsOf
+  exact B.typed_made hs fun T hT => ⟨(G.slotsOf d dt n ss _).val.valid.le hT, G.slotsOf_keeps (⟨s.id, hs⟩ : TmIn st _) T hT⟩
 
 theorem slotsValid_of_forall2 {α : Type} {R : α → Slot ss → Prop} (h : ∀ x sl, R x sl → sl.1.Valid T ∧ sl.2.Valid T) :
     {xs : List α} → {S : List (Slot ss)} → Forall2 R xs S → SlotsValid T S

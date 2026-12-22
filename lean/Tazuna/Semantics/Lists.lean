@@ -131,6 +131,21 @@ theorem forall2_getElem? {R : α → β → Prop} : {as : List α} → {bs : Lis
   | _ :: _, _ :: _, ⟨hab, _⟩, 0, _, h => by cases h; exact ⟨_, rfl, hab⟩
   | _ :: _, _ :: _, ⟨_, hs⟩, i + 1, _, h => forall2_getElem? hs (i := i) (by simpa using h)
 
+theorem forall2_all_iff {α β : Type} {R : α → β → Prop} {P : α → Prop} {Q : β → Prop} (h : ∀ a b, R a b → (Q b ↔ P a)) :
+    {as : List α} → {bs : List β} → Forall2 R as bs → ((∀ b ∈ bs, Q b) ↔ ∀ a ∈ as, P a)
+  | [], [], _ => by simp
+  | a :: as, b :: bs, ⟨hab, hr⟩ => by
+    simp only [List.mem_cons, forall_eq_or_imp]; rw [h a b hab, forall2_all_iff h hr]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem forall2_exists_iff {α β : Type} {R : α → β → Prop} {P : α → Prop} {Q : β → Prop}
+    (h : ∀ a b, R a b → (Q b ↔ P a)) :
+    {as : List α} → {bs : List β} → Forall2 R as bs → ((∃ b ∈ bs, Q b) ↔ ∃ a ∈ as, P a)
+  | [], [], _ => by simp
+  | a :: as, b :: bs, ⟨hab, hr⟩ => by
+    simp only [List.mem_cons, exists_eq_or_imp]; rw [h a b hab, forall2_exists_iff h hr]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
 theorem forall2_mem_left {R : α → β → Prop} : {as : List α} → {bs : List β} → Forall2 R as bs → ∀ a ∈ as,
     ∃ b ∈ bs, R a b
   | [], [], _, _, ha => by simp at ha

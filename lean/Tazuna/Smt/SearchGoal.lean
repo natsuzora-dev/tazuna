@@ -7,11 +7,6 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-/-- The disjunction of what `f` builds of each of `ks`. -/
-def G.anyMap {α : Type} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
-  (G.mapT TmIn.plain Tm.Valid.le ks f).bind fun _ r => G.anyT r.ids r.valid
-
 def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Grown t (TmIn · .bool) :=
   (brokenT r a.val.rules a.valid.2).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.1.le hl⟩ b
 

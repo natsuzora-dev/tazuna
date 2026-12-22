@@ -921,7 +921,64 @@ theorem mapT_keeps {α β : Type} {V : TermTable → β → Prop} {F : TermTable
     (mapT out hV ks f).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) ks r.ids :=
   mapT.go_keeps (V := V) (out := out) (hV := hV) (R := R) f hf ks _ _
 
+/-- The disjunction of what `f` builds of each of `ks`. -/
+def anyMap {α : Type} {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
+  (mapT TmIn.plain Tm.Valid.le ks f).bind fun _ r => anyT r.ids r.valid
+
+/-- The conjunction of what `f` builds of each of `ks`. -/
+def allMap {α : Type} {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
+  (mapT TmIn.plain Tm.Valid.le ks f).bind fun _ r => allT r.ids r.valid
+
+theorem anyMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u),
+      (f hle k hk).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ Q k X M)) :
+    (anyMap ks f).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ k ∈ ks, Q k X M) := by
+  unfold anyMap
+  refine Grown.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
+  refine (anyT_holds _ _).mono fun X hX hc M => ?_
+  rw [hc M]
+  exact Ir.forall2_exists_iff (fun _ _ h => h M) (hr X ((anyT _ _).le.trans hX))
+
+theorem allMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {t : TermTable} (ks : List α)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u),
+      (f hle k hk).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ Q k X M)) :
+    (allMap ks f).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∀ k ∈ ks, Q k X M) := by
+  unfold allMap
+  refine Grown.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
+  refine (allT_holds _ _).mono fun X hX hc M => ?_
+  rw [hc M]
+  exact Ir.forall2_all_iff (fun _ _ h => h M) (hr X ((allT _ _).le.trans hX))
+
 end G
+
+/-- A value read where it is needed: `build` makes its nodes in the table there is by then, and nothing does where no
+one reads it. -/
+structure Read (t : TermTable) (s : SmtSort) where
+  build : {u : TermTable} → t.Le u → Grown u (TmIn · s)
+
+namespace Read
+
+variable {t t' : TermTable} {s : SmtSort}
+
+@[inline] def of (x : TmIn t s) : Read t s := ⟨fun h => .pure (x.lift h)⟩
+
+@[inline] def lift (x : Read t s) (h : t.Le t') : Read t' s := ⟨fun h' => x.build (h.trans h')⟩
+
+/-- The value read is `w` in every model where `E` holds. -/
+def When (x : Read t s) (E : SolverModel → Prop) (w : SolverModel → Val) : Prop :=
+  ∀ {u : TermTable} (h : t.Le u), (x.build h).Keeps fun X y => ∀ M, E M → X.den M y.id = w M
+
+theorem When.lift {x : Read t s} {E : SolverModel → Prop} {w : SolverModel → Val} (hx : x.When E w) (h : t.Le t') :
+    (x.lift h).When E w := fun h' => hx (h.trans h')
+
+theorem when_of (x : TmIn t s) (E : SolverModel → Prop) : (Read.of x).When E x.den :=
+  fun h _ hX M _ => x.den_at (h.trans hX) M
+
+end Read
 
 /-- A value an untyped builder gave, with its claim in every table that keeps the one it is in. -/
 structure Claimed {α : Type} (P : TermTable → α → Prop) (u : TermTable) where

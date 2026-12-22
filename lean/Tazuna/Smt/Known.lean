@@ -144,9 +144,6 @@ def selK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm s) := B.typed t (G
 def caseK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm .bool × Tm s) :=
   B.typed t (G.caseK d k j) (fun r => (r.1.tm, r.2.tm)) (do pure (← is d k t, ← sel d k j t))
 
-def testK (d k : Nat) (t : Tm (.dt d)) : B (Tm .bool) := B.typed t (G.testK d k) TmIn.tm (is d k t)
-
-
 end B
 
 namespace G
@@ -860,11 +857,6 @@ theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : Term
   fun {st} ht => B.typed_made ht fun T hT =>
     ⟨⟨(G.caseK (s := s) d k j _).val.1.valid.le hT, (G.caseK (s := s) d k j _).val.2.valid.le hT⟩,
       G.caseK_keeps (⟨t.id, ht⟩ : TmIn st _) T hT⟩
-
-theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (testK d k t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M t.id).is d k) :=
-  fun ht => B.typed_den (V := fun _ v => .bool (v.is d k)) ht fun M => G.testK_den _ M
-
 
 /-- `slotK`'s contract: its flag is the slot's flag, and where it holds its items are the slot's. -/
 def SlotOk {ss : List SmtSort} (T : TermTable) (M : SolverModel) (dt : Nat) (v : Val) (r : Slot ss) : Prop :=

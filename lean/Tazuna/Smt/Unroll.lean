@@ -238,18 +238,20 @@ def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) (fresh : Tm .int
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
-def SymInput.knownT {lf : LayoutFacts v} (shown : List (Tm .bool × Tm (L.sort .id))) : SymInput L v lf n → B (Tm .bool)
-  | .command i caller payload => do
-    B.andT (← Smt.knownT L T shown v.caller (← B.var _ caller))
-      (← Smt.knownT L T shown (v.commands.get i).payload (← B.var _ payload))
-  | .query i caller payload => do
-    B.andT (← Smt.knownT L T shown v.caller (← B.var _ caller))
-      (← Smt.knownT L T shown (v.queries.get i).payload (← B.var _ payload))
-  | .response k _ _ value => do
-    Smt.knownT L T shown (responseTy lf.shapes[k].result lf.shapes[k].rejection) (← B.var _ value)
-  | .event i value => do Smt.knownT L T shown (v.subscriptions.get i).event (← B.var _ value)
-  | .timer j k => do Smt.knownT L T shown (v.machines.get j).key (← B.var _ k)
-  | .clock _ => tt
+def SymInput.knownT {lf : LayoutFacts v} {t : TermTable} (shown : PairsIn L t) : SymInput L v lf n → Grown t (TmIn · .bool)
+  | .command i caller payload => knownVars v.caller (v.commands.get i).payload caller payload
+  | .query i caller payload => knownVars v.caller (v.queries.get i).payload caller payload
+  | .response k _ _ value => knownVar shown (responseTy lf.shapes[k].result lf.shapes[k].rejection) value
+  | .event i value => knownVar shown (v.subscriptions.get i).event value
+  | .timer j k => knownVar shown (v.machines.get j).key k
+  | .clock _ => G.lit true
+where
+  knownVar {t : TermTable} (shown : PairsIn L t) (s : Ty) (k : Nat) : Grown t (TmIn · .bool) :=
+    (G.var _ k).bind fun h x => Smt.knownT L T (shown.lift h) s x
+  knownVars (s₁ s₂ : Ty) (k₁ k₂ : Nat) : Grown t (TmIn · .bool) :=
+    (knownVar shown s₁ k₁).bind fun h1 a =>
+    (knownVar (shown.lift h1) s₂ k₂).bind fun h2 b =>
+    G.andT (a.lift h2) b
 
 end
 

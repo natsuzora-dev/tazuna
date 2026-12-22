@@ -34,19 +34,31 @@ theorem ids_known_down {t : Ty} (hd : t.isStructureFree T = true) (y : t.den T) 
     (∀ i ∈ idsV t y, K i) ↔ ∀ i ∈ Ir.idsOf t (Ty.down t hd y), K i :=
   ⟨fun h' i hi => h' i ((idsOf_down hd y i).1 hi), fun h' i hi => h' i ((idsOf_down hd y i).2 hi)⟩
 
-open TermTable in
 /-- The known check of a value read from variable `k`: where `shown` is exactly `seen` and the value decodes, it holds
 exactly where every id the value carries is known. -/
-theorem known_var_made {shown : List (Tm .bool × Tm (L.sort .id))} {t : Ty} (hd : t.isStructureFree T = true)
-    (k : Nat) {st : TermTable} (hs : PairsValid st shown) :
-    Made st ((do Smt.knownT L T shown t (← B.var _ k) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M seen (y : t.den T),
-      IdsExact (T := T) X M L shown seen → decodeV L t (M.vars k) = some y →
-      (X.Holds M c ↔ ∀ i ∈ Ir.idsOf t (Ty.down t hd y), i.Known seen) :=
-  Made.bind' (B.var_made _ k) fun x st1 h1 hx => by
-    have hm := knownT_iff (T := T) (hs.le h1) (hx _ (Le.refl _)).1
-    refine hm.mono fun X c hX hc => ⟨hc.1, fun M seen y hsn hy => ?_⟩
-    refine (hc.2 M seen y hsn ?_).trans (ids_known_down hd y)
-    rw [(hx X (hm.le.trans hX)).2 M]; exact decode_rel t _ y hy
+theorem knownVar_holds {s : Ty} (hd : s.isStructureFree T = true) (k : Nat) {t : TermTable} (shown : PairsIn L t) :
+    (SymInput.knownT.knownVar (T := T) L shown s k).Keeps fun X c => ∀ M seen (y : s.den T),
+      IdsExact (T := T) X M L shown.val seen → decodeV L s (M.vars k) = some y →
+      (X.Holds M c.tm ↔ ∀ i ∈ Ir.idsOf s (Ty.down s hd y), i.Known seen) := by
+  unfold SymInput.knownT.knownVar
+  refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 x hx => ?_
+  refine (knownT_holds _ _ _).mono fun X hX hc M seen y hsn hy => ?_
+  refine (hc M seen y hsn ?_).trans (ids_known_down hd y)
+  rw [hx X ((Grown.le _).trans hX) M]; exact decode_rel s _ y hy
+
+theorem knownVars_holds {s₁ s₂ : Ty} (hd₁ : s₁.isStructureFree T = true) (hd₂ : s₂.isStructureFree T = true)
+    (k₁ k₂ : Nat) {t : TermTable} (shown : PairsIn L t) :
+    (SymInput.knownT.knownVars (T := T) L shown s₁ s₂ k₁ k₂).Keeps fun X c => ∀ M seen (y₁ : s₁.den T) (y₂ : s₂.den T),
+      IdsExact (T := T) X M L shown.val seen → decodeV L s₁ (M.vars k₁) = some y₁ → decodeV L s₂ (M.vars k₂) = some y₂ →
+      (X.Holds M c.tm ↔ ∀ i ∈ Ir.idsOf s₁ (Ty.down s₁ hd₁ y₁) ++ Ir.idsOf s₂ (Ty.down s₂ hd₂ y₂), i.Known seen) := by
+  unfold SymInput.knownT.knownVars
+  refine Grown.Keeps.bind (knownVar_holds hd₁ k₁ shown) fun h1 a ha => ?_
+  refine Grown.Keeps.bind (knownVar_holds hd₂ k₂ _) fun h2 b hb => ?_
+  refine (G.andT_holds _ _).mono fun X hX hc M seen y₁ y₂ hsn hy₁ hy₂ => ?_
+  have l := (G.andT _ _).le.trans hX
+  rw [hc M, TmIn.lift_tm, ha X (h2.trans l) M seen y₁ hsn hy₁, hb X l M seen y₂ hsn hy₂]
+  simp only [List.mem_append]
+  exact ⟨fun ⟨p, q⟩ i hi => hi.elim (p i) (q i), fun r => ⟨fun i hi => r i (.inl hi), fun i hi => r i (.inr hi)⟩⟩
 
 section
 variable {lf : LayoutFacts v} {n : Nat}
@@ -91,64 +103,43 @@ theorem SymInput.validT_made (h : InputsCoded L lf) {hc : v.caller.isStructureFr
 
 /-- The known check of an input: where `shown` is exactly `seen` and the input decodes, it holds exactly where every id
 the input carries is known (the second half of `Input.Shown`). -/
-theorem SymInput.knownT_made {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n)
-    {shown : List (Tm .bool × Tm (L.sort .id))} {st : TermTable} (hs : PairsValid st shown) :
-    Made st (inp.knownT L shown st) fun X c => c.Valid X ∧ ∀ M seen x, IdsExact (T := T) X M L shown seen →
-      inp.decode M L hc = some x → (X.Holds M c ↔ ∀ i ∈ x.ids, i.Known seen) := by
-  have two : ∀ {t₁ t₂ : Ty} (hd₁ : t₁.isStructureFree T = true) (hd₂ : t₂.isStructureFree T = true) (k₁ k₂ : Nat),
-      Made st ((do B.andT (← Smt.knownT L T shown t₁ (← B.var _ k₁)) (← Smt.knownT L T shown t₂ (← B.var _ k₂)) :
-        B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M seen (y₁ : t₁.den T) (y₂ : t₂.den T),
-        IdsExact (T := T) X M L shown seen → decodeV L t₁ (M.vars k₁) = some y₁ →
-        decodeV L t₂ (M.vars k₂) = some y₂ → (X.Holds M c ↔ ∀ i ∈ Ir.idsOf t₁ (Ty.down t₁ hd₁ y₁) ++
-          Ir.idsOf t₂ (Ty.down t₂ hd₂ y₂), i.Known seen) := fun hd₁ hd₂ k₁ k₂ => by
-    refine Made.bind' (B.var_made _ k₁) fun a st1 h1 ha => ?_
-    refine Made.bind' (knownT_iff (T := T) (hs.le h1) (ha _ (Le.refl _)).1) fun c1 st2 h2 hc1 => ?_
-    refine Made.bind' (B.var_made _ k₂) fun b st3 h3 hb => ?_
-    refine Made.bind' (knownT_iff (T := T) (hs.le (h1.trans (h2.trans h3))) (hb _ (Le.refl _)).1)
-      fun c2 st4 h4 hc2 => ?_
-    have hm := B.andT_holds ((hc1 _ (h3.trans h4)).1) (hc2 _ (Le.refl _)).1
-    refine hm.mono fun X c hX hcX => ⟨hcX.1, fun M seen y₁ y₂ hsn hy₁ hy₂ => ?_⟩
-    have l := hm.le.trans hX
-    rw [hcX.2 M, (hc1 X (h3.trans (h4.trans l))).2 M seen y₁ hsn
-        (by rw [(ha X (h2.trans (h3.trans (h4.trans l)))).2 M]; exact decode_rel _ _ y₁ hy₁),
-      (hc2 X l).2 M seen y₂ hsn (by rw [(hb X (h4.trans l)).2 M]; exact decode_rel _ _ y₂ hy₂),
-      ids_known_down hd₁ y₁, ids_known_down hd₂ y₂]
-    simp only [List.mem_append]
-    exact ⟨fun ⟨p, q⟩ i hi => hi.elim (p i) (q i), fun r => ⟨fun i hi => r i (.inl hi), fun i hi => r i (.inr hi)⟩⟩
+theorem SymInput.knownT_holds {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {t : TermTable}
+    (shown : PairsIn L t) :
+    (inp.knownT L shown).Keeps fun X c => ∀ M seen x, IdsExact (T := T) X M L shown.val seen →
+      inp.decode M L hc = some x → (X.Holds M c.tm ↔ ∀ i ∈ x.ids, i.Known seen) := by
   cases inp with
   | command i caller payload =>
-    refine (two hc (v.commands.get i).payload_isStructureFree caller payload).mono
-      fun X c _ hcX => ⟨hcX.1, fun M seen x hsn hx => ?_⟩
+    refine (knownVars_holds hc (v.commands.get i).payload_isStructureFree caller payload shown).mono
+      fun X _ hcX M seen x hsn hx => ?_
     obtain ⟨y1, hy1, hx⟩ := Option.bind_eq_some_iff.1 hx
     obtain ⟨y2, hy2, rfl⟩ := Option.map_eq_some_iff.1 hx
-    exact hcX.2 M seen y1 y2 hsn hy1 hy2
+    exact hcX M seen y1 y2 hsn hy1 hy2
   | query i caller payload =>
-    refine (two hc (v.queries.get i).payload_isStructureFree caller payload).mono
-      fun X c _ hcX => ⟨hcX.1, fun M seen x hsn hx => ?_⟩
+    refine (knownVars_holds hc (v.queries.get i).payload_isStructureFree caller payload shown).mono
+      fun X _ hcX M seen x hsn hx => ?_
     obtain ⟨y1, hy1, hx⟩ := Option.bind_eq_some_iff.1 hx
     obtain ⟨y2, hy2, rfl⟩ := Option.map_eq_some_iff.1 hx
-    exact hcX.2 M seen y1 y2 hsn hy1 hy2
+    exact hcX M seen y1 y2 hsn hy1 hy2
   | response k j to value =>
-    refine (known_var_made lf.shapes[k].response_isStructureFree value hs).mono
-      fun X c _ hcX => ⟨hcX.1, fun M seen x hsn hx => ?_⟩
+    refine (knownVar_holds lf.shapes[k].response_isStructureFree value shown).mono
+      fun X _ hcX M seen x hsn hx => ?_
     simp only [SymInput.decode, decodeResponse, lf.shapes[k].response_isStructureFree, dite_true] at hx
     obtain ⟨_, -, hx⟩ := Option.bind_eq_some_iff.1 hx
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
-    exact hcX.2 M seen y hsn hy
+    exact hcX M seen y hsn hy
   | event i value =>
-    refine (known_var_made (v.subscriptions.get i).event_isStructureFree value hs).mono
-      fun X c _ hcX => ⟨hcX.1, fun M seen x hsn hx => ?_⟩
+    refine (knownVar_holds (v.subscriptions.get i).event_isStructureFree value shown).mono
+      fun X _ hcX M seen x hsn hx => ?_
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
-    exact hcX.2 M seen y hsn hy
+    exact hcX M seen y hsn hy
   | timer j k =>
-    refine (known_var_made (v.machines.get j).key_isStructureFree k hs).mono
-      fun X c _ hcX => ⟨hcX.1, fun M seen x hsn hx => ?_⟩
+    refine (knownVar_holds (v.machines.get j).key_isStructureFree k shown).mono
+      fun X _ hcX M seen x hsn hx => ?_
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
-    exact hcX.2 M seen y hsn hy
+    exact hcX M seen y hsn hy
   | clock a =>
-    exact (tt_made (st := st)).mono fun X c _ hc => ⟨hc.1, fun M seen x _ hx => iff_of_true
-      (by simp [TermTable.Holds, hc.2 M, Val.toBool]) (by
-        obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hx; nofun)⟩
+    exact (G.lit_holds true).mono fun X _ hc M seen x _ hx => iff_of_true ((hc M).2 rfl) (by
+        obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hx; nofun)
 
 end
 
@@ -556,10 +547,9 @@ def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (go
   (goal.build inp ⟨es.val.out, he.1.le (l14.trans h5)⟩ af).bind fun {t6} h6 g =>
   have l16 := h1.trans (l14.trans (h5.trans h6))
   (B.grown (t := t6) _ (SymInput.validT_made senv.inputs (hc := hc) inp (S.valid.2.2.1.le l16))).bind
-    fun {t7} h7 va =>
-  (B.grown (t := t7) _ (SymInput.knownT_made (hc := hc) inp (hsh.le (l16.trans h7)))).bind
-    fun h8 kn =>
-  (G.andT ⟨va.val.id, (va.holds _ h8).1⟩ ⟨kn.val.id, (kn.holds _ (.refl _)).1⟩).bind fun h9 a6 =>
+    fun h7 va =>
+  (inp.knownT L ⟨shown, hsh.le (l16.trans h7)⟩).bind fun h8 kn =>
+  (G.andT ⟨va.val.id, (va.holds _ h8).1⟩ kn).bind fun h9 a6 =>
   have l69 := h7.trans (h8.trans h9)
   (G.andT (g.lift l69) a6).bind fun h10 a5 =>
   have l1_10 := l14.trans (h5.trans (h6.trans (l69.trans h10)))
@@ -592,7 +582,7 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   refine Grown.Keeps.bind (StepOut.after_keeps hc _ _ _) fun h5 af haf => ?_
   refine Grown.Keeps.bind (StepGoal.build_keeps _ _ _ _) fun h6 g hg => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h7 va hva => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h8 kn hkn => ?_
+  refine Grown.Keeps.bind (SymInput.knownT_holds (hc := hc) _ _) fun h8 kn hkn => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h9 a6 ha6 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h10 a5 ha5 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a4 ha4 => ?_
@@ -626,7 +616,7 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   have hgX := hg X x6
   have hasrX : ∀ M, X.Holds M asr.tm ↔ (X.Holds M pk.tm → X.Holds M wf.val ∧ X.Holds M wr.val ∧
       X.Holds M es.val.codes ∧ X.Holds M es.val.sites ∧ X.Holds M es.val.cond ∧ X.Holds M g.tm ∧ X.Holds M va.val ∧
-      X.Holds M kn.val) := fun M => by
+      X.Holds M kn.tm) := fun M => by
     simp only [hasr X hX M, hnp X x16 M, TmIn.lift_tm, hhd X x15 M, ha1 X x14 M, ha2 X x13 M, ha3 X x12 M,
       ha4 X x11 M, ha5 X x10 M, ha6 X x9 M, TmIn.tm_mk]
     exact ⟨fun h hp => h.resolve_left (fun hn => hn hp), fun h => (Classical.em _).elim (fun hp => .inr (h hp)) .inl⟩
@@ -637,7 +627,7 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     obtain ⟨-, -, hcd, hst, hcond, hgM, hvaM, hknM⟩ := (hasrX M).1 hA hP
     have hm := (htX.1 M).2.2 s y hc hR hinv hy hcd hst ((hpicks M).1 hP).2
     refine ⟨hm.2.1 hcond, ⟨((hva X x7).2 M s y hR.fresh hy).1 hvaM,
-      ((hkn X x8).2 M seen y hsn hy).1 hknM⟩, (af.1.tm, af.2.val), g.tm, hafX, rfl, hgX, hgM⟩
+      (hkn X x8 M seen y hsn hy).1 hknM⟩, (af.1.tm, af.2.val), g.tm, hafX, rfl, hgX, hgM⟩
   · intro M s seen y hR hinv hsn H
     refine (hasrX M).2 fun hP => ?_
     obtain ⟨hy, hwrit, hfit, hshw, hG⟩ := H hP
@@ -647,7 +637,7 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     have hcond : X.Holds M es.val.cond := hm.1.2 hfit.2.2.2.2.2
     exact ⟨(hwf X x3).2 M y hy, ((hwr X x4).2 M y hy).2 hwrit, hcd, hst, hcond,
       hG (af.1.tm, af.2.val) g.tm hafX rfl hgX (hm.2.1 hcond), ((hva X x7).2 M s y hR.fresh hy).2 hshw.1,
-      ((hkn X x8).2 M seen y hsn hy).2 hshw.2⟩
+      (hkn X x8 M seen y hsn hy).2 hshw.2⟩
 
 variable (L P v) in
 def kindParts [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
@@ -730,7 +720,7 @@ def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
   | [], _ => .pure ⟨[], nofun⟩
   | (x, g) :: ps, hv =>
     (StepOutIn.shownT x.kind.inp ⟨x.kind.step.out, (hv _ List.mem_cons_self).1⟩).bind fun h1 sh =>
-    (guardPairs (T := T) ⟨g.id, (hv _ List.mem_cons_self).2.le h1⟩ sh).bind fun h2 qs =>
+    (guardIds (.of ⟨g.id, (hv _ List.mem_cons_self).2.le h1⟩) sh).bind fun h2 qs =>
     (showsT ps fun p hp => ⟨(hv p (List.mem_cons_of_mem _ hp)).1.le (h1.trans h2),
       (hv p (List.mem_cons_of_mem _ hp)).2.le (h1.trans h2)⟩).bind fun h3 rs =>
     .pure ⟨qs.val ++ rs.val, (qs.valid.le h3).append rs.valid⟩
@@ -750,12 +740,13 @@ theorem showsT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) {t : 
   | (x, g) :: ps, hv => by
     unfold showsT
     refine Grown.Keeps.bind (StepOutIn.shownT_keeps hc _ _) fun h1 sh hsh => ?_
-    refine Grown.Keeps.bind (guardPairs_keeps _ _) fun h2 qs hqs => ?_
+    refine Grown.Keeps.bind (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => X.Holds M g) _ _
+      fun X hX M _ => Iff.rfl) fun h2 qs hqs => ?_
     refine Grown.Keeps.bind (showsT_keeps hc ps _) fun h3 rs hrs => ?_
     intro X hX
     obtain ⟨yss, hf, he⟩ := hrs X hX
-    refine ⟨qs.val :: yss, ⟨fun M => ⟨(hqs X (h3.trans hX) M).1, fun hg s y hy hrel hnf =>
-      (hqs X (h3.trans hX) M).2 _ hg (hsh X (h2.trans (h3.trans hX)) M y s hy hrel hnf)⟩, hf⟩, ?_⟩
+    refine ⟨qs.val :: yss, ⟨fun M => ⟨(hqs X (h3.trans hX) M trivial).1, fun hg s y hy hrel hnf =>
+      (hqs X (h3.trans hX) M trivial).2 _ hg (hsh X (h2.trans (h3.trans hX)) M y s hy hrel hnf)⟩, hf⟩, ?_⟩
     show qs.val ++ rs.val = (qs.val :: yss).flatten
     rw [he]
     rfl
