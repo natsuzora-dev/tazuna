@@ -26,13 +26,11 @@ end
 
 def CommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : CommandOut L v lf rej) : Prop :=
-  o.toAdmitOut.Valid X ∧ o.decided.ok.Valid X ∧ o.decided.rejection.Valid X ∧
-    (∀ p ∈ o.decided.ensures, p.2.Valid X) ∧ o.decided.after.Valid X ∧ o.finish.Valid X
+  o.toAdmitOut.Valid X ∧ o.decided.Valid X ∧ o.finish.Valid X
 
 theorem CommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : CommandOut L v lf rej}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2.1 p hp).le hle, h.2.2.2.2.1.le hle,
-    h.2.2.2.2.2.le hle⟩
+  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
 /-- A command's out lines whose terms are in `u`: the plain record with one proof. -/
 structure CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
@@ -76,8 +74,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   have l412 := l47.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))
   have la := h2.trans (h3.trans (h4.trans l412))
   (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le la⟩ (ac.2.lift la) rest).bind fun h13 g =>
-  have hd13 := hd.le (l412.trans h13)
-  .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (la.trans h13), hd13.1, hd13.2.1, hd13.2.2.2, hd13.2.2.1,
+  .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (la.trans h13), hd.le (l412.trans h13),
     fr.1.valid.le (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13)))))⟩, g)
 
 end

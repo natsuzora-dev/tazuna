@@ -457,8 +457,8 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
   match o.val, o.valid with
   | .command co, ho =>
     (G.allT (co.decided.ensures.map (·.2)) fun x hx => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact ho.2.2.2.1 p hp).bind fun h1 al =>
-    (G.andT ⟨co.decided.ok.id, ho.2.1.le h1⟩ al).bind fun h2 b =>
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact ho.2.1.2.2.2 p hp).bind fun h1 al =>
+    (G.andT ⟨co.decided.ok.id, ho.2.1.1.le h1⟩ al).bind fun h2 b =>
     AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.1.le (h1.trans h2)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.2.1⟩
   | .clock c, ho => ClockIn.taken ⟨c, ho⟩
@@ -777,7 +777,7 @@ theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Va
 theorem StepOut.finish?_valid {k : StepKind} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X)
     {fo : FinishOut L v lf} (h : o.finish? = some fo) : fo.Valid X := by
   cases o with
-  | command o => cases h; exact ho.2.2.2.2.2
+  | command o => cases h; exact ho.2.2
   | query o => cases h
   | response o => cases h; exact ho.2.2
   | event o => cases h; exact ho
@@ -847,7 +847,7 @@ def StepOutIn.topBreaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t
   | .ensures c rule => match o.val, o.valid with
     | .command co, ho =>
       if cmd = some c then
-        (AdmitIn.ensuresBroken ⟨co.toAdmitOut, ho.1⟩ co.decided rule ho.2.1 ho.2.2.2.1).bind fun _ x =>
+        (AdmitIn.ensuresBroken ⟨co.toAdmitOut, ho.1⟩ co.decided rule ho.2.1.1 ho.2.1.2.2.2).bind fun _ x =>
         .pure ⟨[x.tm], fun _ hy => (List.mem_singleton.1 hy) ▸ x.valid⟩
       else .pure ⟨[], fun _ h => nomatch h⟩
     | _, _ => .pure ⟨[], fun _ h => nomatch h⟩

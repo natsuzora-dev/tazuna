@@ -197,18 +197,18 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
   | .command .., .command o, ho =>
     (G.allT (o.rules.map (·.2)) fun a ha => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact ho.1.2 p hp).bind fun h1 rules =>
-    (G.andT rules ⟨o.decided.ok.id, ho.2.1.le h1⟩).bind fun h2 a1 =>
+    (G.andT rules ⟨o.decided.ok.id, ho.2.1.1.le h1⟩).bind fun h2 a1 =>
     (G.andT ⟨o.callerOk.id, ho.1.1.le (by le_chain)⟩ a1).bind fun h3 adm =>
     (G.allT (o.decided.ensures.map (·.2)) fun a ha => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ho.2.2.2.1 p hp).le (by le_chain)).bind fun h4 ens =>
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ho.2.1.2.2.2 p hp).le (by le_chain)).bind fun h4 ens =>
     (G.andT (adm.lift h4) ens).bind fun h5 rea =>
-    (G.not ⟨o.decided.ok.id, ho.2.1.le (by le_chain)⟩).bind fun h6 nok =>
+    (G.not ⟨o.decided.ok.id, ho.2.1.1.le (by le_chain)⟩).bind fun h6 nok =>
     (G.andT (rules.lift (by le_chain)) nok).bind fun h7 r1 =>
     (G.andT ⟨o.callerOk.id, ho.1.1.le (by le_chain)⟩ r1).bind fun h8 rej =>
     (G.not (adm.lift (by le_chain))).bind fun h9 nad =>
     (G.or nad (ens.lift (by le_chain))).bind fun h10 o1 =>
     (G.not (rea.lift (by le_chain))).bind fun h11 nre =>
-    (B.grown _ (FinishOut.ok_made (ho.2.2.2.2.2.le (by le_chain)))).bind fun h12 fok =>
+    (B.grown _ (FinishOut.ok_made (ho.2.2.le (by le_chain)))).bind fun h12 fok =>
     (G.or (nre.lift h12) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h13 o2 =>
     (G.andT (o1.lift (by le_chain)) o2).bind fun h14 tk =>
     (G.int 1).bind fun h15 one =>
@@ -216,7 +216,7 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (G.ite (rej.lift (by le_chain)) sf ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩).bind fun h17 fr =>
     have l17 : t.Le _ := by le_chain
     (B.grown _ (SymState.ite_made (b := { S.val with fresh := fr.tm }) (rea.lift (by le_chain)).valid
-      (FinishOut.state_valid (ho.2.2.2.2.2.le l17) (S.valid.2.1.le l17))
+      (FinishOut.state_valid (ho.2.2.le l17) (S.valid.2.1.le l17))
       ⟨S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17, S.valid.2.2.2.2.1.le l17,
         fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩)).bind fun h18 S' =>
     .pure (tk.lift (by le_chain), ⟨S'.val, (S'.holds _ (.refl _)).1⟩)

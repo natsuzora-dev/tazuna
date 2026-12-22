@@ -360,9 +360,9 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
       (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
     have ho := oc.1.valid
     (G.allT (oc.1.val.decided.ensures.map (·.2)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.2.1 p hp).bind fun {t5} h5 ae =>
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.1.2.2.2 p hp).bind fun {t5} h5 ae =>
     (G.not ae).bind fun {t6} h6 ne =>
-    (G.and ⟨oc.1.val.decided.ok.id, ho.2.1.le (h5.trans h6)⟩ ne).bind fun {t7} h7 bad =>
+    (G.and ⟨oc.1.val.decided.ok.id, ho.2.1.1.le (h5.trans h6)⟩ ne).bind fun {t7} h7 bad =>
     have l47 := h5.trans (h6.trans h7)
     (G.not ⟨oc.1.val.callerOk.id, ho.1.1.le l47⟩).bind fun {t8} h8 nc =>
     (G.allT (oc.1.val.rules.map (·.2)) fun y hy => by
@@ -375,8 +375,8 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     (G.add (fresh.lift (l3.trans (h4.trans (l47.trans (h8.trans l813))))) one).bind fun {t14} h14 f1 =>
     have l414 := l47.trans (h8.trans (l813.trans h14))
     have hoX := ho.le l414
-    .pure (⟨⟨.command x.name oc.1.val, ⟨fl.tm, oc.1.val.done, f1.tm⟩⟩, ⟨hoX.1.1, hoX.1.2, hoX.2.1, hoX.2.2.1⟩,
-      fl.valid.le (h13.trans h14), hoX.2.2.2, f1.valid⟩, oc.2.lift l414)
+    .pure (⟨⟨.command x.name oc.1.val, ⟨fl.tm, oc.1.val.done, f1.tm⟩⟩, ⟨hoX.1.1, hoX.1.2, hoX.2.1.1, hoX.2.1.2.2.2⟩,
+      fl.valid.le (h13.trans h14), hoX.2.2, f1.valid⟩, oc.2.lift l414)
   | ⟨.query x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>

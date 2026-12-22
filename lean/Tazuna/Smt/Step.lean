@@ -79,9 +79,7 @@ def EncodedStep.Valid (X : TermTable) {k : StepKind} (t : EncodedStep L v lf k) 
 theorem StepOut.Valid.le {k : StepKind} {o : StepOut L v lf k} {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') :
     o.Valid X' := by
   cases o with
-  | command o =>
-    exact ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2.1 p hp).le hle, h.2.2.2.2.1.le hle,
-      h.2.2.2.2.2.le hle⟩
+  | command o => exact CommandOut.Valid.le h hle
   | query o => exact QueryOut.Valid.le h hle
   | response o => exact ResponseOut.Valid.le h hle
   | event o => exact FinishOut.Valid.le h hle

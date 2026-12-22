@@ -124,14 +124,14 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
   · obtain ⟨sv, hS, hh⟩ := O.2.2 hc.1 hc.2.1
     exact ((hoc X hX).2 M hfA a sv hS _ hh hnow hdata hms).2 f q0 hn hq hf hc.2.2 |>.1
 
-/-- The own command's terms are in `X`: its admission, its decision's test and `ensures`, and its outputs. -/
+/-- The own command's terms are in `X`: its admission, its decision and its outputs. -/
 def OwnCommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : OwnCommandOut L v lf rej) : Prop :=
-  o.toAdmitOut.Valid X ∧ o.decided.ok.Valid X ∧ (∀ p ∈ o.decided.ensures, p.2.Valid X) ∧ o.done.Valid X
+  o.toAdmitOut.Valid X ∧ o.decided.Valid X ∧ o.done.Valid X
 
 theorem OwnCommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty}
     {o : OwnCommandOut L v lf rej} {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, fun p hp => (h.2.2.1 p hp).le hle, h.2.2.2.le hle⟩
+  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
 /-- An own command's outputs whose terms are in `u`: the plain record with one proof. -/
 structure OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
@@ -186,7 +186,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   have hA := hdd.2.2.1.le (l316.trans (h17.trans h18))
   have hO := oe.1.valid.le (l913.trans (h14.trans (h15.trans (h16.trans (h17.trans h18)))))
   .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (l117.trans h18),
-    hdd.1.le (l316.trans (h17.trans h18)), fun p hp => (hdd.2.2.2 p hp).le (l316.trans (h17.trans h18)),
+    hdd.le (l316.trans (h17.trans h18)),
     ⟨hO.1, hO.2.1, hO.2.2.1, slotsValid_append_map hA.2.2.2.1 hO.2.2.2.1, slotsValid_append_map hA.2.2.2.2.1 hO.2.2.2.2.1,
       hO.2.2.2.2.2.1, slotsValid_append.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, g)
 

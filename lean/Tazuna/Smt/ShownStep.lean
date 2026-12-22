@@ -296,22 +296,22 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTa
   | .command i _ _, .command co, ho =>
     (AdmitIn.admitted ⟨co.toAdmitOut, ho.1⟩).bind fun h1 ad =>
     (B.grown _ (ids_exact (T := T) (v.commands.get i).rejection
-      (((buildsVal_pure ho.2.2.1).when fun _ => True).le h1))).bind fun h2 rp =>
+      (((buildsVal_pure ho.2.1.2.1).when fun _ => True).le h1))).bind fun h2 rp =>
     (match rp.val with
       | [] => Grown.pure ⟨[], nofun⟩
       | _ :: _ =>
-        (G.not ⟨co.decided.ok.id, ho.2.1.le (h1.trans h2)⟩).bind fun h3 nk =>
+        (G.not ⟨co.decided.ok.id, ho.2.1.1.le (h1.trans h2)⟩).bind fun h3 nk =>
         (G.andT (ad.lift (h2.trans h3)) nk).bind fun h4 g =>
         guardPairs (T := T) g ⟨rp.val, (rp.holds _ (h3.trans h4)).1⟩ : Grown _ (PairsIn L)).bind fun h5 rej =>
     have l5 := h1.trans (h2.trans h5)
-    (FinishIn.shownT co.finish.events ⟨co.finish, ho.2.2.2.2.2.le l5⟩ (ho.2.2.2.2.2.2.2.1.le l5)).bind
+    (FinishIn.shownT co.finish.events ⟨co.finish, ho.2.2.le l5⟩ (ho.2.2.2.2.1.le l5)).bind
       fun h6 fp =>
     (match fp.val with
       | [] => Grown.pure ⟨[], nofun⟩
       | _ :: _ =>
         (G.allT (co.decided.ensures.map (·.2)) fun x hx => by
-          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact (ho.2.2.2.1 p hp).le (l5.trans h6)).bind fun h7 al =>
-        (G.andT ⟨co.decided.ok.id, ho.2.1.le (l5.trans (h6.trans h7))⟩ al).bind fun h8 b =>
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact (ho.2.1.2.2.2 p hp).le (l5.trans h6)).bind fun h7 al =>
+        (G.andT ⟨co.decided.ok.id, ho.2.1.1.le (l5.trans (h6.trans h7))⟩ al).bind fun h8 b =>
         (G.andT (ad.lift (h2.trans (h5.trans (h6.trans (h7.trans h8))))) b).bind fun h9 g =>
         guardPairs (T := T) g (fp.lift (h7.trans (h8.trans h9))) : Grown _ (PairsIn L)).bind fun h10 fin =>
     .pure ⟨rej.val ++ fin.val, (rej.valid.le (h6.trans h10)).append fin.valid⟩
@@ -419,7 +419,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
             rw [← hr]; exact Step.step_quiet (by rw [hr, hout]; nofun)
           refine ((R1.2 _ ⟨⟨hco, hrs'⟩, hok⟩ ((hrp X (h5.trans (h6.trans (h10.trans hX)))).2 M trivial _ (by
               show RelV _ _ _ (t.den M co.decided.rejection.id)
-              rw [← den_le l M ho.2.2.1.1]; exact hj))).append
+              rw [← den_le l M ho.2.1.2.1.1]; exact hj))).append
             (R2.1 fun h => hok h.2.1)).congr fun i => ?_
           simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte, hout, hq.1, hq.2,
             List.flatMap_nil, List.append_nil]

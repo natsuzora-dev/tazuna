@@ -76,15 +76,15 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
         (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
         (G.allT (o.decided.ensures.map (·.2)) fun _ hq => by
           obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
-          exact (ho.2.2.2.1 p hp).le h1).bind fun h2 al =>
-        (G.andT ⟨o.decided.ok.id, ho.2.1.le (h1.trans h2)⟩ al).bind fun h3 b =>
+          exact (ho.2.1.2.2.2 p hp).le h1).bind fun h2 al =>
+        (G.andT ⟨o.decided.ok.id, ho.2.1.1.le (h1.trans h2)⟩ al).bind fun h3 b =>
         G.andT (ad.lift (h2.trans h3)) b
       else G.lit false
     | .rejected c V =>
       if c == x.name then
         (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
-        (G.not ⟨o.decided.ok.id, ho.2.1.le h1⟩).bind fun h2 nk =>
-        (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.2.2.1.le (h1.trans h2)⟩).bind fun h3 va =>
+        (G.not ⟨o.decided.ok.id, ho.2.1.1.le h1⟩).bind fun h2 nk =>
+        (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.2.1.2.1.le (h1.trans h2)⟩).bind fun h3 va =>
         (G.andT (nk.lift h3) va).bind fun h4 b =>
         G.andT (ad.lift (h2.trans (h3.trans h4))) b
       else G.lit false
