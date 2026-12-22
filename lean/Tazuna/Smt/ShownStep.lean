@@ -288,8 +288,6 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
       refine (((hps X (h2.trans hX)).2 M _ (hSx _ hE.events)).append ((hqs X hX).2 M _ _ _ _ hn hw)).congr fun i => ?_
       simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
-/-- The ids a step's out lines show, each under the condition that the step gets that far. A guard is built only for
-pairs it guards. -/
 def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
     (o : StepOutIn L v lf inp.stepKind t) : Grown t (PairsIn L) :=
   match inp, o.val, o.valid with

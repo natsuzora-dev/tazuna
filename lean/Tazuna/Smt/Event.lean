@@ -81,7 +81,6 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- An event line's step from `S`: the wrap's event, flagged true, as the only event slot, then the second half. -/
 def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
@@ -109,9 +108,6 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 open TermTable
 
-/-- An event line's step: the condition is exact for the wrap, the event and the second half fitting; where it holds,
-the terms read off are the step's (`Finished`) and its queue is coded. The first event slot is the wrap's event,
-flagged true in every model. -/
 theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.subscriptions.length) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
@@ -133,7 +129,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (encodeWrap_keeps _ _ _ _ _ _) fun {t1} h1 wr hwr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
+  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
   refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_

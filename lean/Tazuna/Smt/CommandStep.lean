@@ -40,7 +40,6 @@ structure CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- A command's step from `S`: its admission, decision and second half, and its condition. -/
 def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.commands.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
@@ -98,8 +97,6 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 open TermTable
 
-/-- A command step: the condition is exact for the step fitting where the caller may call, and where it holds the
-terms read off are the step's (`CommandOut.Rel`) and an accepted command's queue is coded. -/
 theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.commands.length) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

@@ -101,7 +101,6 @@ def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Grown
   (G.andT (c.lift (h1.trans (h2.trans h3))) i).bind fun h4 b =>
   G.ite ⟨a.val.callerOk.id, a.valid.1.le (h1.trans (h2.trans (h3.trans h4)))⟩ b (tt.lift (h2.trans (h3.trans h4)))
 
-/-- An own request's admission: no callers list refuses it, so only its rules judge the payload. -/
 def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i) →
     (ctx : TmIn t (L.sort (s.commandContext d i))) → (data : TmIn t (L.sort d)) → Grown t (CodeIn L (s.after d i))
   | .outside c, A, ctx, data =>
@@ -279,7 +278,6 @@ theorem found_ctor_made {i : Nat} {args : List Ty} (F : Found L (.adt i args))
       erw [h.2 M]
       simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩⟩
 
-/-- What the constructor of a found type builds, in every table that keeps it. -/
 theorem found_ctor_keeps {i : Nat} {args : List Ty} (F : Found L (.adt i args))
     (v : Fin (TypeDecl.altsAt T i args).length) {t : TermTable} (as : ArgsIn t) :
     (G.ctor F.d v.val as).Keeps fun X c => ∀ M (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
@@ -293,7 +291,6 @@ theorem found_ctor_keeps {i : Nat} {args : List Ty} (F : Found L (.adt i args))
     simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩
 
 variable (L) in
-/-- A command's context: the state's data, the caller, the payload, the state's time and fresh counter. -/
 def encodeContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.commandContext v.data v.caller i)) {t : TermTable}
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.commandContext v.data v.caller i)) :=
@@ -321,7 +318,6 @@ theorem encodeContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFr
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
 
 variable (L) in
-/-- An own command's context: the state's data, the payload, the state's time and fresh counter. -/
 def encodeOwnContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownCommandContext v.data i)) {t : TermTable}
     (data : TmIn t (L.sort v.data)) (now fresh : TmIn t .int) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.ownCommandContext v.data i)) :=
@@ -346,7 +342,6 @@ theorem encodeOwnContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructur
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
 
 variable (L) in
-/-- A query's context: the state's data, the caller, the payload and the state's time. -/
 def encodeQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.queryContext v.data v.caller i)) {t : TermTable}
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.queryContext v.data v.caller i)) :=
@@ -487,8 +482,6 @@ theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.
     exact (hrc X (h2.trans (h3.trans hX))).2.2 M hfits payload hrel'
 
 variable (L) in
-/-- An own request's admission, in place: its callers' check, which always holds, its rules at the payload, and their
-condition. -/
 def encodeOwnAdmit {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {X0 : TermTable}
     {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
     (hX : X0.Le t) (si : TmIn t (L.sort i)) : Grown t (fun u => AdmitIn u × TmIn u .bool) :=
@@ -497,7 +490,6 @@ def encodeOwnAdmit {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded
   have hrc := rc.holds _ h2
   .pure (⟨⟨r.tm, rc.val.1⟩, r.valid, hrc.2.1⟩, ⟨rc.val.2.id, hrc.1⟩)
 
-/-- An own request's admission: its callers' check holds, and its rules are as `encodeAdmit_keeps` says. -/
 theorem encodeOwnAdmit_keeps {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {X0 : TermTable}
     {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
     (hX : X0.Le t) (si : TmIn t (L.sort i)) :
@@ -527,7 +519,6 @@ theorem rels2 {M : SolverModel} {X : TermTable} {a b : Ty} (ha : a.isStructureFr
   show Smt.Rel M L X _ (Ty.up (.tuple [b]) (by simp [hb]) (y, ())).1 cy ∧ True
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
 
-/-- A request is inadmissible where its callers' check or one of its rules fails. -/
 theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
     a.inadmissible.Keeps fun X r => ∀ M, (∃ b, X.den M r.id = .bool b) ∧
       (X.Holds M r.tm ↔ ¬ X.Holds M a.val.callerOk ∨ ¬ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
@@ -540,8 +531,6 @@ theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
   rw [G.or_holds _ _ X hX M, TmIn.lift_tm, hnc X (h2.trans (h3.trans l3)) M, TmIn.tm_mk, hnr X l3 M,
     hal X (h3.trans l3) M, List.forall_mem_map]
 
-/-- The gate of a request's check `c` and its resolution's check `rest`: where the callers' check holds, `c` holds
-and, where no rule is broken, `rest` holds. -/
 theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) :
     (a.gate c rest).Keeps fun X g => ∀ M, (X.Holds M g.tm ↔
       (X.Holds M a.val.callerOk → X.Holds M c.tm ∧ (brokenIn X M a.val.rules = [] → X.Holds M rest.tm))) := by

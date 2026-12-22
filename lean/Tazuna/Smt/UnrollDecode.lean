@@ -213,7 +213,6 @@ def AfterMeans [Runnable v] {n : Nat} (X : TermTable) (hc : v.caller.isStructure
     o.Rel X M L lf s x (step v s x) → (X.Holds M a.1 ↔ (step v s x).outcome.taken = true) ∧
       (X.Holds M a.1 → StateRel X M L lf a.2 (step v s x).state)
 
-/-- What a step of the kind does, read off its terms (`StepOut.after`). -/
 theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFree T = true) {t : TermTable}
     (S : StateIn L v t) (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) :
     (StepOut.after S inp o).Keeps fun X a => AfterMeans X hc S.val inp o.val (a.1.tm, a.2.val) := by
@@ -651,7 +650,6 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
       ((hkn X x8).2 M seen y hsn hy).2 hshw.2⟩
 
 variable (L P v) in
-/-- What `unrollKind` builds of each of `inps`, left to right. -/
 def kindParts [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     (shown : List (Tm .bool × Tm (L.sort .id))) :
     List (SymInput L v lf senv.nT) → {t : TermTable} → senv.tab.Le t → StateIn L v t → PairsValid t shown →

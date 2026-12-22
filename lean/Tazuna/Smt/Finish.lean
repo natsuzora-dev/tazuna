@@ -226,8 +226,6 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
       w.state a2.state = true
 
 open TermTable in
-/-- A step's second half: the condition is exact for the cascade, the pending table, the invariants and the
-instances fitting and the state staying written; where it holds, the terms read off are `Step.finish`'s. -/
 theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

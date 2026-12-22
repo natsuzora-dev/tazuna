@@ -245,8 +245,6 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "clock"
   boundScript f slots fun _ => f.timer 0
 
-/-- The event list row's nodes up to the pending table, built from a table that keeps the service's: the state's
-variables, the event list's slots, the events' run, and the pending table after it. -/
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Grown t (fun _ => SymState L f.v × Tm (L.sort (.list f.v.event)) × Tm .bool × Tm .bool) :=
   have chk := f.c.checked f.v f.hv
@@ -264,8 +262,6 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
     ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun _ pp =>
   .pure (S.val, ev.val, eo.2.tm, pp.2.tm)
 
-/-- The script over the table `t`: the state `S` is well-formed and its pending ids are below its next id, and what
-`rest` asserts. -/
 def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (t : TermTable) (S : SymState L f.v)
     (vars : List SmtSort) (rest : SB (List (Tm .bool))) : Except String AnyScript :=
   let asserts : SB (List (Tm .bool)) := do
@@ -372,8 +368,6 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
         by simp [SlotsValid]⟩, hS4.2.2.1⟩).bind fun _ sc =>
   .pure (S.val, sc.2.tm)
 
-/-- The own command row's nodes, built from a table that keeps the service's: the state's variables, the response's
-capture 5, the payload's variable, and the command from an empty queue. -/
 def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}
     (hx : x ∈ f.v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab) (N : Found L Ty.nil)
     (R : Found L (Ty.result Ty.nil x.rejection))

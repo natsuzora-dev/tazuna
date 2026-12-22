@@ -789,8 +789,6 @@ def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
     else r = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩
   else r = ⟨s, .halted (.notEnabled .timerLate), [], []⟩
 
-/-- A clock step: the condition is exact for the timers and the firing fitting and, where a timer fires, the step's
-second half fitting; where it holds, the outputs read off are the tick's, and the fired requests are coded. -/
 theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

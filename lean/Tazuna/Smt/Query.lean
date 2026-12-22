@@ -118,7 +118,6 @@ structure QueryIn (L : Layout) (out : Ty) (u : TermTable) where
 section
 variable (L : Layout)
 
-/-- A query's step from `S`: its out lines and its condition. -/
 def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true} (qe : QueryEnv L (v.queries.get i))
     {X0 : TermTable} (hqe : qe.Ok X0) {eq : EqT (L.sort v.caller)} (heq : ∀ M, EqOk T M L X0 v.caller eq)
@@ -154,8 +153,6 @@ def queryFits (S : Ty → Nat) {v : ServiceV T} (s : State v) (q : QueryV T v.da
       (Step.broken (rulesAt q.validates payload) = [] →
         q.resolve.appFits S (Step.queryContext s s.data caller payload, ()))
 
-/-- A query's step: its condition is exact for `queryFits`, and where it holds the query keeps the state and its
-output is related to the query's outcome. -/
 theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.length)
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true}
     (qe : QueryEnv L (v.queries.get i)) {X0 : TermTable} (hqe : qe.Ok X0)

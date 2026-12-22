@@ -141,9 +141,6 @@ theorem settleFits_none [Runnable v] (S : Ty → Nat) (fuel k : Nat) (a : Step.A
   | succ f => simp only [settleFits, h]
 
 open TermTable in
-/-- The cascade from queue place `k`: where the fault before it holds, its condition holds and the fault stays;
-otherwise its condition is exact for the cascade fitting, and where it holds the fault terms say whether the cascade
-faults and otherwise the outputs are those of the cascade. -/
 theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (J : Step.Acc v → Prop) (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :

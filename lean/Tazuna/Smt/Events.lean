@@ -59,9 +59,6 @@ section
 variable {L : Layout} {M : SolverModel} {e : Ty} {X : TermTable} {ss : List SmtSort} {st : TermTable}
 open TermTable
 
-/-- A request's `on_response` call: its environment condition is exact for the closure's fitting at the environment;
-where that holds, its application condition for the closure's at the answer; where both hold, the slots hold the
-events the closure returns. -/
 theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) {X0 : TermTable}
     {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
     (he : e.isStructureFree T = true) (hr : r.isStructureFree T = true) {t : TermTable} (h0 : X0.Le t) {σ : Codes L Γ}
@@ -219,8 +216,6 @@ def eventsFit (S : Ty → Nat) : State v → List (v.event.den0 T) → Prop
 
 end
 
-/-- One event's step, in `u`: the data, tables, next id and queue after it, the pending entries and own requests it
-adds, and the conditions that the service's `apply`, its machines and its reactions fit. -/
 structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
   data : TmIn u (L.sort v.data)
   tables : TablesIn L v.machines u
@@ -236,8 +231,6 @@ structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : Te
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- The event `ev` from the state's terms: `apply` at the data, each machine's step, the requests they start and the
-reactions'. -/
 def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event))
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
@@ -293,8 +286,6 @@ def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (s
     ⟨rr.val.2.1.id, hrr.2.1⟩, ⟨sr.val.2.2.1 ++ rr.val.2.2.1, howns⟩, ⟨rr.val.2.2.2.1.id, hrr.2.2.2.1⟩,
     ⟨rca.val.2.id, hrc.2.le l35⟩, ⟨oc.val.2.id, hoc.2.2.le l45⟩, ⟨rr.val.2.2.2.2.id, hrr.2.2.2.2⟩⟩
 
-/-- The events' slots in order: each slot's event steps the state, and where the slot is not occupied its step is
-passed over. -/
 def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
     (data : TmIn t (L.sort v.data)) → (xs : TablesIn L v.machines t) → (n q : TmIn t .int) →
@@ -349,8 +340,6 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 open TermTable
 
-/-- One event at the state `s`: the conditions are exact for the event fitting there; where they hold, the terms are
-those of reacting to it. -/
 theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (y : TmIn t (L.sort v.event))
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
@@ -469,9 +458,6 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
     congr 2
     omega
 
-/-- The events' slots in order: the condition is exact for each occupied slot's event fitting at the state its
-predecessors reached; where it holds, the data, tables, next id, new pending entries, queue and own requests are those
-of reacting to the events in turn. -/
 theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → (h0 : senv.tab.Le t) → (hS : SlotsValid t S) →
     (now : TmIn t .int) → (data : TmIn t (L.sort v.data)) → (xs : TablesIn L v.machines t) → (n q : TmIn t .int) →

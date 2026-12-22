@@ -93,9 +93,7 @@ theorem AccRel.queueCoded {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L
   cases hr
   simpa [QueueCoded, hown] using ownRel_coded e7
 
-/-- `encodeEvents_keeps` at an accumulator: the condition is exact for the events fitting; where it holds, the outputs
-are those of applying them, which leaves the data and tables of reacting to them. -/
-theorem loop_acc [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeEvents_acc [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (S : List (Slot [L.sort v.event])) {t : TermTable} (h0 : senv.tab.Le t) (hSv : SlotsValid t S) (now : TmIn t .int)
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     (encodeEvents L chk senv S h0 hSv now data xs n q).Keeps fun X r => r.1.val.events = S ∧
@@ -236,12 +234,10 @@ theorem result_view {e rej : Ty} (hle : (Ty.list e).isStructureFree T = true) (h
 
 end
 
-/-- The decision's terms are in `X`: its test, its rejection, the outputs of its events and its `ensures`. -/
 def DecideOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : DecideOut L v lf rej) : Prop :=
   o.ok.Valid X ∧ o.rejection.Valid X ∧ o.after.Valid X ∧ ∀ p ∈ o.ensures, p.2.Valid X
 
-/-- A decision's outputs whose terms are in `u`: the plain record with one proof. -/
 structure DecideIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
   val : DecideOut L v lf rej
   valid : val.Valid u
@@ -253,8 +249,6 @@ theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {r
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- A command's decision at the context `ctx`, and the events it returns applied to the state's terms, with the
-condition that both and its `ensures` fit. -/
 def encodeDecide {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
@@ -300,9 +294,6 @@ section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 open TermTable in
-/-- A command's decision and the events it returns: the condition is exact for the decision fitting at the context
-and, where it returns events, for their fitting and the ensures' at the state after; where it holds, `ok` tells which
-it returned, and the events' outputs, the broken ensures and the rejection are the decision's. -/
 theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
@@ -335,7 +326,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
   refine Grown.Keeps.bind (B.grown_holds _ _ (knownOkSlots_made (TmIn.valid _))) fun {t3} h3 S hS => ?_
   have l03 := h1.trans (h2.trans h3)
-  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo hoc4 => ?_
+  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo hoc4 => ?_
   have l04 := l03.trans h4
   have ho4 := eo.1.valid
   refine Grown.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)

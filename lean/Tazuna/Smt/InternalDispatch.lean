@@ -156,7 +156,6 @@ structure StepTermsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : Te
 def OwnKindStep.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (k : OwnKindStep L v lf) :
     Prop := k.kind.Valid X ∧ k.terms.Valid X
 
-/-- An own kind's step whose terms are in `u`: the plain record with one proof. -/
 structure OwnKindIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
   val : OwnKindStep L v lf
   valid : val.Valid u
@@ -316,9 +315,6 @@ theorem foldPick_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {β : T
         exact (hP.2 hnc).1.trans (htX.2 j y (by simpa using hy)
           fun i z hz => by simpa using hts (i + 1) z (by simpa using hz))
 
-/-- What one own kind's step means in `X`: where the request is that kind's, its condition is exact for the kind's run
-fitting, and where it holds its fault term says whether the kind faults and otherwise its outputs are those of the
-run. -/
 abbrev OwnKindMeans [Runnable v] (P : List (AnySite T)) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (data : Tm (L.sort v.data)) (now fresh n q : Tm .int) (req : Tm (.dt senv.dE))
     (xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines) (j : Nat) (key : OwnKey) (X : TermTable)
@@ -341,8 +337,6 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- One own kind's step from the state's terms: the command or query it runs, read off the request `req`, with its fault
-and its outputs, and the condition that its run fits. -/
 def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data)) (now fresh n q : TmIn t .int)
     (req : TmIn t (.dt senv.dE)) (xs : TablesIn L v.machines t) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
@@ -630,8 +624,6 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- An own request's step from the state's terms: each live own kind's test on the request with its step, the terms
-of the kind whose test holds, and the condition that its run fits. -/
 def encodeOwnStep {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (req : TmIn t (L.sort (.dsl .request [v.event]))) (xs : TablesIn L v.machines t) :
@@ -675,8 +667,6 @@ section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
-/-- An own request's step: its condition is exact for the request's run fitting, and where it holds the fault term
-says whether the run faults and otherwise the outputs are those of the run. -/
 theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (req : TmIn t (L.sort (.dsl .request [v.event]))) (xs : TablesIn L v.machines t) :

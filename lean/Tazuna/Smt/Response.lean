@@ -324,9 +324,6 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
     (X.Holds M c ↔ (X.Holds M h → B)) ∧ (X.Holds M c → X.Holds M h → C) :=
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
-/-- A response step: where the slot holds the request the response names, the condition is exact for the step
-fitting, and where it holds the terms read off are the step's (`ResponseOut.Rel`) and an accepted response's queue is
-coded. -/
 theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
@@ -376,7 +373,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t10} h10 en hen => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
-  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
+  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t14} h14 kept hkept => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t15} h15 pT hpT => ?_

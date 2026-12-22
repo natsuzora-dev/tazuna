@@ -939,7 +939,6 @@ theorem B.grown_keeps {α : Type} {P : TermTable → α → Prop} {t : TermTable
     (B.grown x h).Keeps fun X r => P X r.val :=
   fun X hX => (B.grown x h).val.holds X hX
 
-/-- What `x` builds from `t` keeps every claim made of it, also one its claim `h` leaves out. -/
 theorem B.grown_holds {α : Type} {P Q : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P)
     (hQ : Made t (x t) Q) : (B.grown x h).Keeps fun X r => Q X r.val := by
   unfold B.grown; exact hQ.2

@@ -85,8 +85,6 @@ def encodeOwnAnswer {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layo
 
 end
 
-/-- Where `ac` is the code of an answer `y`, the conditions are exact for the closure at `y` and the events it returns
-fitting the state, and where they hold the outputs are those of applying the events. -/
 theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {r : Ty} (hr : r.isStructureFree T = true) {Γ : List Ty} {site : StructureFreeSite T Γ (Ty.fn [r] (.list v.event))}
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
@@ -109,7 +107,7 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
   unfold encodeOwnAnswer
   refine Grown.Keeps.bind (encodeOnResponse_keeps senv.events hd v.event_isStructureFree hr h0 hσ ac)
     fun {t1} h1 oe hE => ?_
-  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t2} h2 eo hoc => fun X hX => ?_
+  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t2} h2 eo hoc => fun X hX => ?_
   intro M hfA env y hσR hy
   have O := hE X (h2.trans hX) M env y hσR hy
   refine ⟨fun s hnow hdata hms => ⟨?_, ?_⟩, fun a f q0 hnow hdata hms hf hn hq hc => ?_⟩
@@ -124,7 +122,6 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
   · obtain ⟨sv, hS, hh⟩ := O.2.2 hc.1 hc.2.1
     exact ((hoc X hX).2 M hfA a sv hS _ hh hnow hdata hms).2 f q0 hn hq hf hc.2.2 |>.1
 
-/-- The own command's terms are in `X`: its admission, its decision and its outputs. -/
 def OwnCommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : OwnCommandOut L v lf rej) : Prop :=
   o.toAdmitOut.Valid X ∧ o.decided.Valid X ∧ o.done.Valid X
@@ -133,7 +130,6 @@ theorem OwnCommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v
     {o : OwnCommandOut L v lf rej} {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
-/-- An own command's outputs whose terms are in `u`: the plain record with one proof. -/
 structure OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
   val : OwnCommandOut L v lf rej
   valid : val.Valid u
@@ -141,8 +137,6 @@ structure OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej :
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- An own command from the state's terms and its payload `si`: its admission, its decision, and its `on_response` at
-the captures `σ`, with the condition that its run fits. -/
 def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
@@ -193,9 +187,6 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
 end
 
 open TermTable in
-/-- An own command: its callers' check holds; the condition is exact for its validations and, where none is broken,
-for its decision and what follows it; where it holds, a broken validation or `ensures` rule is the command's fault and
-otherwise the outputs are those of the decision's events and then its `on_response` events. -/
 theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
@@ -420,7 +411,6 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
 
 end
 
-/-- The own query's terms are in `X`: its admission and its outputs. -/
 def OwnQueryOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : OwnQueryOut L v lf) :
     Prop := o.toAdmitOut.Valid X ∧ o.responded.Valid X
 
@@ -428,7 +418,6 @@ theorem OwnQueryOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} 
     {o : OwnQueryOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.1.le hle, h.2.le hle⟩
 
-/-- An own query's outputs whose terms are in `u`: the plain record with one proof. -/
 structure OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
   val : OwnQueryOut L v lf
   valid : val.Valid u
@@ -436,8 +425,6 @@ structure OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : Ter
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- An own query from the state's terms and its payload `si`: its admission, its resolution, and its `on_response` at
-the captures `σ`, with the condition that its run fits. -/
 def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
@@ -468,9 +455,6 @@ section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 
 open TermTable in
-/-- An own query: its callers' check holds; the condition is exact for its validations and, where none is broken,
-for its resolution, its `on_response` and the events it returns fitting; where it holds, a broken validation is the
-query's fault and otherwise the outputs are those of applying the events. -/
 theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
