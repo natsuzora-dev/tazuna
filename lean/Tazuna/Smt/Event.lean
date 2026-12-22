@@ -133,8 +133,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (encodeWrap_keeps _ _ _ _ _ _) fun {t1} h1 wr hwr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
-    (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t4} h4 eo heo => ?_
+  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
   refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
@@ -150,7 +149,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   have x1 : t1.Le X := h2.trans x2
   have hfrX := hfr X x5
   obtain ⟨rest, hrest⟩ := hfrX.1
-  refine ⟨⟨f.tm, et.tm, rest, by rw [hrest, (heo X x4).1.1]; rfl, hf X x2⟩,
+  refine ⟨⟨f.tm, et.tm, rest, by rw [hrest, (heo X x4).1]; rfl, hf X x2⟩,
     fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
   have ew := hwr X x1 M hfW value hsv
@@ -160,10 +159,10 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
     ⟨hf X x2 M, rfl, trivial⟩
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x3 M
   have e2 : ∀ hcw : X.Holds M cw.tm, (X.Holds M c.tm ↔ eventsFit L.count s [ev]) := fun hcw =>
-    ((heo X x4).1.2 M hfA _ hSD [ev] (hevT hcw) s hR.now hR.data hR.machines).1
+    ((heo X x4).2 M hfA { state := s } _ hSD [ev] (hevT hcw) hR.now hR.data hR.machines).1
   have hacc := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
-    (heo X x4).2 M hfA { state := s } _ hSD [ev] (hevT hcw) hR.now hR.data hR.machines S.val.fresh 0 hR.nextId hq0
-      hR.fresh hc
+    (((heo X x4).2 M hfA { state := s } _ hSD [ev] (hevT hcw) hR.now hR.data hR.machines).2 S.val.fresh 0 hR.nextId
+      hq0 hR.fresh hc).1
   have hok := applyEvents_ok chk.sites chk.reach { state := s } rfl hinv [ev]
   have ef := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
     hfrX.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ

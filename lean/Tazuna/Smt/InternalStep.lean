@@ -109,21 +109,20 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
   unfold encodeOwnAnswer
   refine Grown.Keeps.bind (encodeOnResponse_keeps senv.events hd v.event_isStructureFree hr h0 hσ ac)
     fun {t1} h1 oe hE => ?_
-  refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
-    (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t2} h2 eo hoc => fun X hX => ?_
+  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t2} h2 eo hoc => fun X hX => ?_
   intro M hfA env y hσR hy
   have O := hE X (h2.trans hX) M env y hσR hy
   refine ⟨fun s hnow hdata hms => ⟨?_, ?_⟩, fun a f q0 hnow hdata hms hf hn hq hc => ?_⟩
   · rintro ⟨hc1, hc2, hc3⟩
     obtain ⟨sv, hS, hh⟩ := O.2.2 hc1 hc2
-    exact ⟨O.1.1 hc1, (O.2.1 hc1).1 hc2, ((hoc X hX).1.2 M hfA sv hS _ hh s hnow hdata hms).1.1 hc3⟩
+    exact ⟨O.1.1 hc1, (O.2.1 hc1).1 hc2, ((hoc X hX).2 M hfA { state := s } sv hS _ hh hnow hdata hms).1.1 hc3⟩
   · rintro ⟨p1, p2, p3⟩
     have hc1 := O.1.2 p1
     have hc2 := (O.2.1 hc1).2 p2
     obtain ⟨sv, hS, hh⟩ := O.2.2 hc1 hc2
-    exact ⟨hc1, hc2, ((hoc X hX).1.2 M hfA sv hS _ hh s hnow hdata hms).1.2 p3⟩
+    exact ⟨hc1, hc2, ((hoc X hX).2 M hfA { state := s } sv hS _ hh hnow hdata hms).1.2 p3⟩
   · obtain ⟨sv, hS, hh⟩ := O.2.2 hc.1 hc.2.1
-    exact (hoc X hX).2 M hfA a sv hS _ hh hnow hdata hms f q0 hn hq hf hc.2.2
+    exact ((hoc X hX).2 M hfA a sv hS _ hh hnow hdata hms).2 f q0 hn hq hf hc.2.2 |>.1
 
 /-- The own command's terms are in `X`: its admission, its decision's test and `ensures`, and its outputs. -/
 def OwnCommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)

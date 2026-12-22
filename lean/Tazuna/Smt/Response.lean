@@ -380,8 +380,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t10} h10 en hen => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
-  refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
-    (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t12} h12 eo heo => ?_
+  refine Grown.Keeps.bind (loop_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t14} h14 kept hkept => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t15} h15 pT hpT => ?_
@@ -536,8 +535,6 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have OA := hoe X x9 M (Ty.down _ hd3 f3) value (by rw [Ty.up_down]; exact hσa8) hvcR8
   have hens := (hen X x10).2.2 M (Ty.down _ hd1 f1) (Ty.down _ hd2 f2) value v0 v1 v2 v3 hentX
     (by rw [Ty.up_down]; exact hv1) (by rw [Ty.up_down]; exact hv2) (hvcR8.le h9)
-  have EV := (heo X x12).1.2 M hfA
-  have LA := (heo X x12).2 M hfA
   have FN := (hfr X x16).2 M hfA hfI hcfx s
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x11 M
   have hrem : PendingRel L lf (X.den M pT.id) (s.pending.filter (·.id != to)) := by
@@ -557,6 +554,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       (hperm.filter _) hh'
     exact ⟨tbl', hrel.2, (List.Perm.of_eq (filter_pendingList lf to tbl.1)).trans (hlist.filter _)⟩
   let s' : State v := s.filterPending (·.id != to)
+  have EV := (heo X x12).2 M hfA { state := s' }
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _
   have hok' := applyEvents_ok chk.sites chk.reach { state := s' } rfl hinv'
   have hb : X.Holds M c3 → (X.Holds M holds ↔
@@ -583,9 +581,9 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       rw [hi1H, hb hc3]
       refine imp_congr_right fun _ => ?_
       rw [ha4H]
-      have e4 := (EV svl hSl _ hhl s' hR.now hR.data hR.machines).1
-      have ef := fun hc4 => (FN { state := s' } _ rfl hR.now hrem (LA { state := s' } svl hSl _ hhl hR.now hR.data
-        hR.machines S.val.fresh 0 hR.nextId hq0 hR.fresh hc4) (hok' _).1 (hok' _).2 (hJ _)).1
+      have e4 := (EV svl hSl _ hhl hR.now hR.data hR.machines).1
+      have ef := fun hc4 => (FN { state := s' } _ rfl hR.now hrem ((EV svl hSl _ hhl hR.now hR.data
+        hR.machines).2 S.val.fresh 0 hR.nextId hq0 hR.fresh hc4).1 (hok' _).1 (hok' _).2 (hJ _)).1
       constructor
       · rintro ⟨hc4, hcf⟩
         exact ⟨e4.1 hc4, (ef hc4).1 hcf⟩
@@ -632,7 +630,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       intro hhold
       have hhH : X.Holds M holds := by unfold Holds; rw [hbroken, hhold]
       obtain ⟨hc4, hcf⟩ := ha4H.1 (hi1H.1 hc45 hhH)
-      exact ⟨hcf, LA { state := s' } svl hSl _ hhl hR.now hR.data hR.machines S.val.fresh 0 hR.nextId hq0 hR.fresh hc4⟩
+      exact ⟨hcf, ((EV svl hSl _ hhl hR.now hR.data hR.machines).2 S.val.fresh 0 hR.nextId hq0 hR.fresh hc4).1⟩
     refine ⟨?_, fun p hp h hhold => ?_⟩
     · show ResponseOut.Rel X M L lf s to ⟨hit.tm, holds, fo⟩ _
       rw [ResponseOut.Rel, hstep]
