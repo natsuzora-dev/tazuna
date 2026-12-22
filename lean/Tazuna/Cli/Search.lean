@@ -12,7 +12,7 @@ def cubeChunk : Nat := 4
 
 /-- Search's base of `d` steps with its table, `depthChain`'s. -/
 structure DepthBase {c : CheckedSpec T} (s : CheckedService c) (d : Nat) extends BaseIn s.L c.P s.v s.senv where
-  eq : depthChain s.L c.P s.v s.senv d = toGrown
+  eq : depthChain s.L c.P s.v s.senv d = toBuild
 
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
 it, each held in that shorter base's table. -/
@@ -35,7 +35,7 @@ def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
   | 0, _ => ⟨depthChain s.L c.P s.v s.senv 0, rfl⟩
   | d + 1, shorter =>
     let p := (shorter ⟨d, by omega⟩).toDepthBase
-    ⟨BaseIn.extend s.L c.P s.v s.senv p.toGrown,
+    ⟨BaseIn.extend s.L c.P s.v s.senv p.toBuild,
       congrArg (BaseIn.extend s.L c.P s.v s.senv) p.eq⟩
 
 /-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
@@ -48,27 +48,27 @@ def cubeGoals {Bj : BaseIn s.L c.P s.v s.senv} (t : TermTable) (ht : t = Bj.tab)
     Goals t :=
   ⟨C.tab, ht ▸ C.le, [q.tm], fun _ hx => (List.mem_singleton.1 hx) ▸ q.valid⟩
 
-theorem DepthBase.cubeScript_tree {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (C : CubeRun Bj.toGrown)
+theorem DepthBase.cubeScript_tree {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (C : CubeRun Bj.toBuild)
     (q : TmIn C.tab .bool) :
-    (Bj.cubeScript s Bd).tree = (cubeAsk Bj.toGrown Bd.val.base C q).contextScript.tree := by
+    (Bj.cubeScript s Bd).tree = (cubeAsk Bj.toBuild Bd.val.base C q).contextScript.tree := by
   simp only [Script.tree, DepthBase.cubeScript, cubeAsk, TypedScript.contextScript, TypedScript.script,
     TreeScript.mk.injEq, and_true, true_and]
   exact List.map_congr_left fun x hx => (TermTable.tree_le C.le (Bj.val.valid.1 x hx).1).symm
 
 /-- A cube's question, sent after its prefix in the shorter base's table, is the text of `cubeAsk`. -/
 theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
-    (C : CubeRun Bj.toGrown) (q : TmIn C.tab .bool) :
+    (C : CubeRun Bj.toBuild) (q : TmIn C.tab .bool) :
     (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals s _ rfl C q)).text () =
-      (cubeAsk Bj.toGrown Bd.val.base C q).script.text header :=
+      (cubeAsk Bj.toBuild Bd.val.base C q).script.text header :=
   TypedScript.exact_text _ (Bj.cubeScript_tree s Bd C q) header lits _ rfl
 
 /-- A cube's abstract question, sent after its prefix, is the text of a script that means `cubeAsk`'s abstract
 variant. -/
 theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) {header lits : List String}
-    (C : CubeRun Bj.toGrown) (q : TmIn C.tab .bool)
+    (C : CubeRun Bj.toBuild) (q : TmIn C.tab .bool)
     {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
     (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ rfl C q) = some (a, k)) :
-    ∃ u, ∃ V : Script u, (cubeAsk Bj.toGrown Bd.val.base C q).script.tree.absWith lits = some V.tree ∧
+    ∃ u, ∃ V : Script u, (cubeAsk Bj.toBuild Bd.val.base C q).script.tree.absWith lits = some V.tree ∧
       k.text () = V.text header :=
   TypedScript.abs_text (Bj.cubeScript_tree s Bd C q) rfl h
 
@@ -80,7 +80,7 @@ def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → Depth
       ⟨_, ((shorter j).toDepthBase.cubeScript s b).sentPrefix solver.header lits⟩
     prefixes_tab := fun j => by
       simp only [Vector.getElem_ofFn]
-      exact congrArg Grown.tab (shorter j).eq.symm }
+      exact congrArg Build.tab (shorter j).eq.symm }
 
 include solver in
 theorem DepthRun.nonempty (d : Nat) : Nonempty (DepthRun s d) :=
@@ -116,7 +116,7 @@ def depthBases (rs : (j : Fin (s.b.maxSteps + 1)) → DepthRun s j) :
     DepthBases s.L c.P s.v s.senv := fun j =>
   if h : j < s.b.maxSteps + 1 then
     let r := rs ⟨j, h⟩
-    some ⟨r.toGrown, r.eq⟩
+    some ⟨r.toBuild, r.eq⟩
   else none
 
 end
@@ -194,7 +194,7 @@ def certOf {v : ServiceV T} (outcomes : Std.HashMap (List (PickKind v)) Bool) : 
 structure Prepared {c : CheckedSpec T} {s : CheckedService c} {d : Nat} (rs : (j : Fin (d + 1)) → DepthRun s j) where
   ps : Cube s.v
   hps : ps.1.length ≤ d
-  C : CubeRun (rs ⟨d - ps.1.length, by omega⟩).toGrown
+  C : CubeRun (rs ⟨d - ps.1.length, by omega⟩).toBuild
   q : TmIn C.tab .bool
 
 section
@@ -218,10 +218,10 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       let ⟨ps, hps⟩ := ps
       if ps.1.getLast?.any dead then none else
       let rj := rs ⟨d - ps.1.length, by omega⟩
-      have henc : (cube rj.toGrown ps.1).isSome := by
-        obtain ⟨_, hC⟩ := hcube rj.toGrown ps
+      have henc : (cube rj.toBuild ps.1).isSome := by
+        obtain ⟨_, hC⟩ := hcube rj.toBuild ps
         rw [hC]; rfl
-      let C := (cube rj.toGrown ps.1).get henc
+      let C := (cube rj.toBuild ps.1).get henc
       C.val.goal.map fun q => ⟨ps, hps, C, q⟩
     let ask (asked : Prepared rs) :
         IO (Except (Except String (SearchEnd s cube dead α))
@@ -232,7 +232,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       have hjd : j < d := by omega
       let pre := (rd.prefixes[j]'hjd).2
       have ht : (rd.prefixes[j]'hjd).1 = (rs ⟨j, by omega⟩).tab :=
-        (rd.prefixes_tab ⟨j, hjd⟩).trans (congrArg Grown.tab (rs ⟨j, by omega⟩).eq)
+        (rd.prefixes_tab ⟨j, hjd⟩).trans (congrArg Build.tab (rs ⟨j, by omega⟩).eq)
       let goals := cubeGoals s _ ht C q
       let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre goals else
         match ← solver.askOrSplit pre goals with

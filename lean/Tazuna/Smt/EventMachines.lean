@@ -69,7 +69,7 @@ open TermTable
 /-- A machine's reaction and the condition its handlers and their applications fit under. -/
 def encodeMachine {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me.Ok X0) {t : TermTable}
     (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) (now : TmIn t .int)
-    (ev : TmIn t (L.sort e)) : Grown t fun u => In (ReactOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
+    (ev : TmIn t (L.sort e)) : Build t fun u => In (ReactOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
   (ReactCode.fitsIn hme.1.1 h0).bind fun h1 c0 =>
   (encodeReact hme hme.1.1 (by le_chain) (tbl.lift h1) (data.lift h1) (now.lift h1) (ev.lift h1)).bind fun h2 o =>
   (G.andT (c0.lift h2) o.2).bind fun h3 c => .pure (o.1.lift h3, c)
@@ -125,7 +125,7 @@ theorem ReactOutsValid.starts {ms : List (MachineV T d e)} {u : TermTable} {x : 
 /-- The machines' reactions and their condition. -/
 def encodeMachines {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) → TmIn t .int →
-    TmIn t (L.sort e) → Grown t fun u => In (ReactOutsValid (L := L) (ms := ms)) u × TmIn u .bool
+    TmIn t (L.sort e) → Build t fun u => In (ReactOutsValid (L := L) (ms := ms)) u × TmIn u .bool
   | [], .nil, _, _, _, _, _, _, _ => (G.lit true).bind fun _ c => .pure (⟨.nil, fun _ h => nomatch h⟩, c)
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now, ev =>
     (encodeMachine (hme ⟨m, me⟩ List.mem_cons_self) h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data now ev).bind
@@ -194,7 +194,7 @@ variable (L) in
 /-- The machines' instance invariants: each machine's checks over its table, and their condition. -/
 def encodeInstChecks {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort v.data) →
-    TmIn t .int → Grown t (fun u => ChecksIn ms u × TmIn u .bool)
+    TmIn t .int → Build t (fun u => ChecksIn ms u × TmIn u .bool)
   | [], .nil, _, _, _, _, _, _ => (G.lit true).bind fun _ c => .pure (⟨.nil, fun _ h => nomatch h⟩, c)
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now =>
     have hcode := (hme ⟨m, me⟩ List.mem_cons_self).1
@@ -223,19 +223,19 @@ theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data 
           checksBroken X M ms r.1.val = instancesBroken dat tnow sms)
   | [], .nil, _, _, _, _, _, _ => by
     unfold encodeInstChecks
-    refine Grown.Keeps.bind (G.lit_holds _) fun {t1} h1 c hc => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.lit_holds _) fun {t1} h1 c hc => fun X hX => ?_
+    dsimp only [Build.pure]
     intro M dat tnow sms _ _ _
     cases sms
     exact ⟨by simp [instChecksFit, hc X hX M], fun _ _ => rfl⟩
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now => by
     unfold encodeInstChecks
     have hc0 := ((hme ⟨m, me⟩ List.mem_cons_self).1.le h0).2.2.2.2
-    refine Grown.Keeps.bind (encodeInstInvariants_keeps me _ _ _ _ _) fun {t1} h1 r1 hr1 => ?_
-    refine Grown.Keeps.bind (encodeInstChecks_keeps ms mes _ _ _ _ _) fun {t2} h2 r2 hr2 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t3} h3 a ha => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t4} h4 c hc => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (encodeInstInvariants_keeps me _ _ _ _ _) fun {t1} h1 r1 hr1 => ?_
+    refine Build.Keeps.bind (encodeInstChecks_keeps ms mes _ _ _ _ _) fun {t2} h2 r2 hr2 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun {t3} h3 a ha => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun {t4} h4 c hc => fun X hX => ?_
+    dsimp only [Build.pure]
     have hA := hr1 X (by le_chain)
     have hR := hr2 X (by le_chain)
     have hc0X : ∀ M, (X.Holds M me.code.invariants.2 ↔ RuleV.fits L.count m.invariants) := fun M => by

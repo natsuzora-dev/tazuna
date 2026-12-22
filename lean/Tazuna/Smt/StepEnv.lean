@@ -6,7 +6,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 /-- What one step's encoding reads of the layout for the service `v`: the request and pending entry datatypes, the
 pending table, and their defaults. The pending entry type is read under the service's layout table `lf.table`. -/
@@ -27,7 +27,7 @@ structure StepEnv (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) where
   requests : RequestKeys L v.event
 
 def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} :
-    GrownE t (In fun X (s : StepEnv L lf) => s.dflt.Valid X ∧ s.pdflt.Valid X) :=
+    BuildE t (In fun X (s : StepEnv L lf) => s.dflt.Valid X ∧ s.pdflt.Valid X) :=
   match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
     hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT) =>
@@ -142,12 +142,12 @@ theorem OwnShape.ResponseOk.le {X X' : TermTable} {key : OwnKey} {sh : OwnShape 
   cases sh <;> exact SiteDef.Ok.le h hle
 
 def OwnShape.code (L : Layout) {key : OwnKey} (tys : TermTys v) {t : TermTable} :
-    (sh : OwnShape v key) → GrownE t (In fun X (c : sh.Code L × Tm .bool) => sh.CodeOk X c)
+    (sh : OwnShape v key) → BuildE t (In fun X (c : sh.Code L × Tm .bool) => sh.CodeOk X c)
   | .command x hx .. => CommandCode.of L x (tys.ownCommands x hx)
   | .query x hx .. => QueryCode.of L x (tys.ownQueries x hx)
 
 def OwnShape.respond (L : Layout) {key : OwnKey} (tys : TermTys v) {t : TermTable} :
-    (sh : OwnShape v key) → GrownE t (In fun X (d : sh.Response L) => sh.ResponseOk X d)
+    (sh : OwnShape v key) → BuildE t (In fun X (d : sh.Response L) => sh.ResponseOk X d)
   | .command _ _ _ site _ => site.define L rfl rfl
   | .query x hx _ site _ => site.define L (by simp [(tys.ownQueries x hx).2]) rfl
 
@@ -187,7 +187,7 @@ def EnsuresOk (X : TermTable) {e : Ty} (sh : ExternalShape T e)
 
 /-- A request's `ensures` defined once, if it has one. -/
 def _root_.Tazuna.Ir.ExternalShape.ensuresDefine (L : Layout) {e : Ty} (sh : ExternalShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) {t : TermTable} : GrownE t (In fun X d => EnsuresOk (L := L) X sh d) :=
+    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) {t : TermTable} : BuildE t (In fun X d => EnsuresOk (L := L) X sh d) :=
   match h : sh.ensures.get? with
   | none => .pure (.ok ⟨none, .inl ⟨h, rfl⟩⟩)
   | some ⟨Γ, es⟩ => bindE (es.define L (by simp [hsh.1, responseTy_termCoded hsh.2]) rfl) fun _ d =>
@@ -316,14 +316,14 @@ def InputsCoded.check (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Excep
   else .error (((kindTys v lf).filter fun t => !decide (TyCoded L T t)).map fun t => (lacksType T t : EncodeGaps))
 
 /-- That the variable `n` is a natural number. -/
-def natT {t : TermTable} (n : Nat) : Grown t (TmIn · .bool) :=
+def natT {t : TermTable} (n : Nat) : Build t (TmIn · .bool) :=
   (G.int 0).bind fun _ z =>
   (G.var _ n).bind fun h2 x =>
   G.le (z.lift h2) x
 
 /-- What the input's values hold where they are well formed (`SymInput.wf`), total over coded input types. -/
 def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) {t : TermTable} :
-    SymInput L v lf n → Grown t (TmIn · .bool)
+    SymInput L v lf n → Build t (TmIn · .bool)
   | .command i caller payload => both (wf h.caller caller) (wf (h.command i) payload)
   | .query i caller payload => both (wf h.caller caller) (wf (h.query i) payload)
   | .response k _ to value => both (natT to) (wf (h.response k) value)
@@ -331,10 +331,10 @@ def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h
   | .clock advance => natT advance
   | .timer j k => wf (h.key j) k
 where
-  wf {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (k : Nat) : Grown t (TmIn · .bool) :=
+  wf {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (k : Nat) : Build t (TmIn · .bool) :=
     atomsOf h .wf (.refl t) (.var _ k)
-  both {t : TermTable} (a : Grown t (TmIn · .bool)) (b : {u : TermTable} → Grown u (TmIn · .bool)) :
-      Grown t (TmIn · .bool) :=
+  both {t : TermTable} (a : Build t (TmIn · .bool)) (b : {u : TermTable} → Build u (TmIn · .bool)) :
+      Build t (TmIn · .bool) :=
     a.bind fun _ a => b.bind fun h2 b => G.andT (a.lift h2) b
 
 section
@@ -350,8 +350,8 @@ theorem natT_keeps (n : Nat) {t : TermTable} :
     (natT (t := t) n).Keeps fun X c => ∀ M, ((∃ k, natOf (M.vars n) = some k) → X.Holds M c.tm) ∧
       ((∃ i, M.vars n = .int i) → X.Holds M c.tm → ∃ k, natOf (M.vars n) = some k) := by
   unfold natT
-  refine Grown.Keeps.bind (G.int_keeps 0) fun h1 z hz => ?_
-  refine Grown.Keeps.bind (G.var_keeps _ n) fun h2 x hx => ?_
+  refine Build.Keeps.bind (G.int_keeps 0) fun h1 z hz => ?_
+  refine Build.Keeps.bind (G.var_keeps _ n) fun h2 x hx => ?_
   refine (G.le_keeps _ _).mono fun X hX hc M => ?_
   have l2 := (G.le _ _).le.trans hX
   have e : ∀ i, M.vars n = .int i → (X.Holds M (G.le (z.lift h2) x).val.tm ↔ 0 ≤ i) := fun i hi => by
@@ -360,16 +360,16 @@ theorem natT_keeps (n : Nat) {t : TermTable} :
   exact ⟨fun ⟨k, hk⟩ => (e _ (natOf_eq hk)).2 (Int.natCast_nonneg k), fun ⟨i, hi⟩ hH =>
     ⟨i.toNat, by simp [natOf, hi, (e i hi).1 hH]⟩⟩
 
-theorem SymInput.wfT.both_keeps {t : TermTable} {a : Grown t (TmIn · .bool)}
-    {b : {u : TermTable} → Grown u (TmIn · .bool)} {D1 D2 S1 S2 : SolverModel → Prop}
+theorem SymInput.wfT.both_keeps {t : TermTable} {a : Build t (TmIn · .bool)}
+    {b : {u : TermTable} → Build u (TmIn · .bool)} {D1 D2 S1 S2 : SolverModel → Prop}
     (ha : a.Keeps fun X c => ∀ M, (D1 M → X.Holds M c.tm) ∧ (S1 M → X.Holds M c.tm → D1 M))
     (hb : ∀ {u : TermTable}, (b (u := u)).Keeps fun X c => ∀ M, (D2 M → X.Holds M c.tm) ∧
       (S2 M → X.Holds M c.tm → D2 M)) :
     (SymInput.wfT.both a b).Keeps fun X c => ∀ M, (D1 M ∧ D2 M → X.Holds M c.tm) ∧
       (S1 M ∧ S2 M → X.Holds M c.tm → D1 M ∧ D2 M) := by
   unfold SymInput.wfT.both
-  refine Grown.Keeps.bind ha fun h1 a ha => ?_
-  refine Grown.Keeps.bind hb fun h2 b hb => ?_
+  refine Build.Keeps.bind ha fun h1 a ha => ?_
+  refine Build.Keeps.bind hb fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   have l2 := (G.andT _ _).le.trans hX
   have ha := ha X (by le_chain) M

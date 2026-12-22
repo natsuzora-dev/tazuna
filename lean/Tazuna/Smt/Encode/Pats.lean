@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.Rels
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 variable {T : TypeTable} {M : SolverModel} {L : Layout}
 
 theorem selItems_keeps {d k : Nat} : {t : TermTable} → (x : TmIn t (.dt d)) → (ts : List Ty) → (j : Nat) →
@@ -32,7 +32,7 @@ theorem holds_of_den {X : TermTable} {c : Tm .bool} {b : Bool} (h : X.den M c.id
   rw [TermTable.Holds, h]; rfl
 
 theorem str_keeps {t : TermTable} (s : Str) : (G.str (t := t) s).Keeps fun X c => ∀ M, X.den M c.id = .str s :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den]; exact G.node_den M
+  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den]; exact G.node_den M
 
 mutual
 theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : TermTable} → (s : CodeIn L a t) →

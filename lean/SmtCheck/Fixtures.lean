@@ -237,7 +237,7 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   boundScript f slots fun _ => f.timer 0
 
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
-    (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
+    (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
   (G.var (L.sort (.list f.v.event)) (stateWidth f.v)).bind fun h2 ev =>
@@ -307,13 +307,13 @@ def Fixture.ownKey (f : Fixture) (L : Layout) (name : String) : Except String { 
   | none => throw s!"{f.v.name}: the layout has no own request {name}"
 
 /-- The Int 5, `n` times. -/
-def fives : (n : Nat) → {t : TermTable} → Grown t ArgsIn
+def fives : (n : Nat) → {t : TermTable} → Build t ArgsIn
   | 0, _ => .pure .nil
   | n + 1, _ => (G.int 5).bind fun _ x => (fives n).bind fun h xs => .pure (.cons (x.lift h) xs)
 
 /-- The request of the own command or query `name` at the payload 3, each value its response captures 5. -/
 def Fixture.ownRequest (f : Fixture) (L : Layout) (name : String) :
-    Except String ((t : TermTable) → GrownE t (TmIn · (L.sort (.dsl .request [f.v.event])))) := do
+    Except String ((t : TermTable) → BuildE t (TmIn · (L.sort (.dsl .request [f.v.event])))) := do
   let ⟨key, _⟩ ← f.ownKey L name
   if h : key.event = f.v.event ∧ key.payload = .int ∧ ∀ t ∈ key.response.Γ, t = .int then
     pure fun _ => h.1 ▸ (G.int 3).bind fun _ x => (fives key.response.Γ.length).bind fun h2 ys =>
@@ -321,14 +321,14 @@ def Fixture.ownRequest (f : Fixture) (L : Layout) (name : String) :
   else throw s!"{f.v.name}: {name} is no own request of Int payload whose response captures Ints"
 
 /-- The requests `rs`, in order. -/
-def requestsT {s : SmtSort} : (rs : List ((t : TermTable) → GrownE t (TmIn · s))) → {t : TermTable} → GrownE t (TmsIn s)
+def requestsT {s : SmtSort} : (rs : List ((t : TermTable) → BuildE t (TmIn · s))) → {t : TermTable} → BuildE t (TmsIn s)
   | [], _ => .pure (.ok ⟨[], nofun⟩)
   | r :: rs, t => .bindE (r t) fun _ x => .bindE (requestsT rs) fun h xs =>
     .pure (.ok ⟨x.tm :: xs.val, List.forall_mem_cons.2 ⟨x.valid.le h, xs.valid⟩⟩)
 
 /-- The own requests' queue at the places from `j`, each slot occupied. -/
 def queueOf {L : Layout} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))) → (j : Nat) → {t : TermTable} →
-    (∀ r ∈ rs, r.Valid t) → Grown t (OwnsIn L e)
+    (∀ r ∈ rs, r.Valid t) → Build t (OwnsIn L e)
   | [], _, _, _ => .pure ⟨[], by simp [SlotsValid]⟩
   | r :: rs, j, _, hrs =>
     (G.lit true).bind fun h1 fl =>
@@ -342,7 +342,7 @@ def queueOf {L : Layout} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))
 variables, the requests' queue from place 0, the terms before the cascade, and the cascade over `fuel` own steps. -/
 def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (fuel : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) (rs : List (Tm (L.sort (.dsl .request [f.v.event])))) (hrs : ∀ r ∈ rs, r.Valid t) :
-    Grown t (fun u => StateIn L f.v u × Tm .bool) :=
+    Build t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
@@ -363,7 +363,7 @@ def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
     (R : Found L (Ty.result Ty.nil x.rejection))
     {site : StructureFreeSite f.T [.int] (Ty.fn [Ty.result Ty.nil x.rejection] (.list f.v.event))}
     {d : SiteDef f.T L [.int] [Ty.result Ty.nil x.rejection] (.list f.v.event)} (hd : d.Ok senv.tab site)
-    {t : TermTable} (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × Tm .bool) :=
+    {t : TermTable} (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
@@ -395,7 +395,7 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
 /-- The own request row's nodes, built from a table that keeps the service's: the state's variables, the request's
 variable, and the request's own step. -/
 def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
-    Grown t (fun u => StateIn L f.v u × TmIn u (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
+    Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
@@ -418,7 +418,7 @@ def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnySc
   let (S, req, cond) := r.val
   stateScript f L senv S vars fun hle =>
     let b := (sitesT senv ((TermTable.le_fork senv.tab).trans (r.le.trans hle))).bind fun h1 codes =>
-      GrownE.bindE (request _) fun h2 x => .ofG ((G.eq (req.lift (hle.trans (h1.trans h2))) x).bind fun h3 e =>
+      BuildE.bindE (request _) fun h2 x => .ofG ((G.eq (req.lift (hle.trans (h1.trans h2))) x).bind fun h3 e =>
         .pure (codes.lift (h2.trans h3), e))
     (enc b.val |>.map fun (codes, e) => [senv.code.service.apply.fits, codes.tm, cond, e.tm], b.tab)
 

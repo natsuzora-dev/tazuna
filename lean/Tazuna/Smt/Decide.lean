@@ -244,7 +244,7 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    Grown t (fun u => DecideIn L v lf x.rejection u × TmIn u .bool) :=
+    Build t (fun u => DecideIn L v lf x.rejection u × TmIn u .bool) :=
   (HandlerDef.callOpen hcc.2.1.1 h0 ctx.single).bind fun h1 oc =>
   have r : TmIn _ (.dt D.d) := D.viewT (oc.1.term rfl)
   (G.testK D.d 0 r).bind fun h2 ok =>
@@ -297,22 +297,22 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
             AccRel X M L lf a r.1.val.after fresh q0 (.ok a)
           | .inr (.inr e) => e.elim) := by
   unfold encodeDecide
-  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hcc.2.1 h0 ctx.single) fun {t1} h1 oc hoc => ?_
-  refine Grown.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
-  refine Grown.Keeps.bind (G.knownOkSlots_keeps _) fun {t3} h3 S hS => ?_
+  refine Build.Keeps.bind (HandlerDef.callOpen_exact hcc.2.1 h0 ctx.single) fun {t1} h1 oc hoc => ?_
+  refine Build.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
+  refine Build.Keeps.bind (G.knownOkSlots_keeps _) fun {t3} h3 S hS => ?_
   have l03 := h1.trans (h2.trans h3)
-  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo hoc4 => ?_
+  refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo hoc4 => ?_
   have l04 := l03.trans h4
   have ho4 := eo.1.valid
-  refine Grown.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)
+  refine Build.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)
     fun {t5} h5 af haf => ?_
-  refine Grown.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.2.2 (by le_chain) af) fun {t6} h6 ec hec => ?_
-  refine Grown.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
-  refine Grown.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
-  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t9} h9 i hi => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.2.2 (by le_chain) af) fun {t6} h6 ec hec => ?_
+  refine Build.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
+  refine Build.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
+  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t9} h9 i hi => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨o, ov⟩, c2⟩ := oc
   obtain ⟨⟨o1, eov⟩, c3⟩ := eo
   obtain ⟨⟨ensures, ecv⟩, c4⟩ := ec

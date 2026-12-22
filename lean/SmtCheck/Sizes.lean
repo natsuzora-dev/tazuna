@@ -6,7 +6,7 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 /-- Levels each built of two equal terms made apart, which the table holds as one node: the assertion and the chain's
 base. -/
 def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
-  let rec levels : Nat → {t : TermTable} → TmIn t .bool → TmIn t .bool → Grown t (TmIn · .bool)
+  let rec levels : Nat → {t : TermTable} → TmIn t .bool → TmIn t .bool → Build t (TmIn · .bool)
     | 0, _, a, b => G.and a b
     | n + 1, _, a, b => (G.and a b).bind fun h x => (G.and (b.lift h) (a.lift h)).bind fun h' y => levels n (x.lift h') y
   let built := (G.var .str 0).bind (t := TermTable.empty) fun _ x => (G.str (str! "a")).bind fun h a =>

@@ -38,14 +38,14 @@ theorem TimerRead.Valid.le {s : SmtSort} {X X' : TermTable} {r : TimerRead s} (h
 instance {s : SmtSort} : Stays (α := TimerRead s) TimerRead.Valid := ⟨fun h hle => h.le hle⟩
 
 def timerRead {s : SmtSort} (dopt dtm : Nat) {t : TermTable} (tm : TmIn t (.dt dopt)) :
-    Grown t (In (TimerRead.Valid (s := s))) :=
+    Build t (In (TimerRead.Valid (s := s))) :=
   (G.caseK (s := .dt dtm) dopt 0 0 tm).bind fun _ g =>
   (G.selK (s := .int) dtm 0 0 g.2).bind fun h2 du =>
   (G.selK (s := s) dtm 0 1 (g.2.lift h2)).bind fun h3 tg =>
   .pure ⟨⟨g.1.tm, du.tm, tg.tm⟩, g.1.valid.le (by le_chain), du.valid.le h3, tg.valid⟩
 
 /-- Whether the timer read is due at `now`. -/
-def dueT {s : SmtSort} {t : TermTable} (r : In (TimerRead.Valid (s := s)) t) (now : TmIn t .int) : Grown t (TmIn · .bool) :=
+def dueT {s : SmtSort} {t : TermTable} (r : In (TimerRead.Valid (s := s)) t) (now : TmIn t .int) : Build t (TmIn · .bool) :=
   (G.le ⟨r.val.due.id, r.valid.2.1⟩ now).bind fun h1 l => G.andK ⟨r.val.isSet.id, r.valid.1.le h1⟩ l
 
 /-- What a timer read says of the instance's timer `a`. -/
@@ -106,7 +106,7 @@ theorem timer_view (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
 
 /-- Whether a machine's timer handler fits. -/
 def TimerDef.fitsIn {m : MachineV T d e} {X0 : TermTable} : {td : TimerDef L m} → td.Ok X0 → {t : TermTable} → X0.Le t →
-    Grown t (TmIn · .bool)
+    Build t (TmIn · .bool)
   | .due h, htd, _, hX => .pure ⟨h.fits.id, htd.due.1.2.1.le hX⟩
   | .none _, _, _, _ => G.lit true
 
@@ -129,7 +129,7 @@ theorem TimerDef.fitsIn_keeps {m : MachineV T d e} {X0 : TermTable} {td : TimerD
 application's fitting condition. -/
 def TimerDef.callOpenIn {m : MachineV T d e} {X0 : TermTable} : {td : TimerDef L m} → td.Ok X0 → {t : TermTable} →
     X0.Le t → TmIn t (L.sort (Ty.timerContext d m.key m.state)) →
-    Grown t fun u => TmIn u (L.sort (Ty.option (Ty.timer m.state))) × TmIn u .bool
+    Build t fun u => TmIn u (L.sort (Ty.option (Ty.timer m.state))) × TmIn u .bool
   | .due _, htd, _, hX, cx => HandlerDef.callOpenIn htd.due hX ⟨(cx.tm, ()), cx.valid, trivial⟩
   | .none F, _, _, _, _ => (G.ctor F.d 1 .nil).bind fun _ c => (G.lit true).bind fun h2 t => .pure ((F.termT c).lift h2, t)
 
@@ -159,7 +159,7 @@ theorem TimerDef.callOpenIn_keeps {m : MachineV T d e} {X0 : TermTable} {td : Ti
   | none F =>
     unfold TimerDef.callOpenIn
     refine .bind (Q' := fun {u} X (c : TmIn u (.dt F.d)) => ∀ M, X.den M c.id = .ctor F.d 1 []) (fun X hX' M => by
-      rw [TmIn.den_at _ hX', Grown.val_den, G.ctor_den]; rfl) fun h1 c hc =>
+      rw [TmIn.den_at _ hX', Build.val_den, G.ctor_den]; rfl) fun h1 c hc =>
       .bind (G.lit_holds true) fun h2 tt htt X hX' M _ x _ => ?_
     unfold MachineV.timerAppFits MachineV.timerFn; rw [show m.timers = Option.none from htd]
     refine ⟨(htt X hX' M).trans (by simp), fun _ => (RelWith_adt L).2 ⟨F.d, F.n, F.h, ?_⟩⟩
@@ -189,7 +189,7 @@ theorem dueT_keeps {s : SmtSort} {t : TermTable} (r : In (TimerRead.Valid (s := 
     (dueT r now).Keeps fun X u => ∀ M, X.den M u.id =
       .bool ((X.den M r.val.isSet.id).toBool && decide ((X.den M r.val.due.id).toInt ≤ (X.den M now.id).toInt)) :=
   .bind (G.le_keeps _ _) fun _ _ hl => (G.andK_keeps _ _).mono fun X hX hu M => (hu M).trans (by
-    rw [hl X ((Grown.le _).trans hX) M]; rfl)
+    rw [hl X ((Build.le _).trans hX) M]; rfl)
 
 /-- A timer read related to an instance's timer: its due flag is whether the timer is due at `tnow`, and its target is
 the timer's state. -/
@@ -324,7 +324,7 @@ theorem etab_inst (m : MachineV T d e) {X : TermTable} {sl : InstanceSlot L m} {
 def timerSlot {m : MachineV T d e} {X0 : TermTable} {td : TimerDef L m} (htd : td.Ok X0)
     (F : Found L (Ty.timerContext d m.key m.state)) (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat)
     {t : TermTable} (h0 : X0.Le t) (data : TmIn t (L.sort d)) (sl : InstIn L m t) :
-    Grown t (In (BothIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m))) (TimerRead.Valid (s := L.sort m.state)))
+    Build t (In (BothIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m))) (TimerRead.Valid (s := L.sort m.state)))
       (@Tm.Valid .bool))) :=
   (timerContextT F sl.key sl.entry data).bind fun h1 cx =>
   (TimerDef.callOpenIn htd (by le_chain) cx).bind fun h2 a =>
@@ -365,7 +365,7 @@ theorem timerSlot_keeps {m : MachineV T d e} {X0 : TermTable} {td : TimerDef L m
 /-- The timers of a machine's table, and their handler's condition. -/
 def encodeTimers {m : MachineV T d e} (me : MachineEnv L m) {X0 : TermTable} {td : TimerDef L m} (htd : td.Ok X0)
     {t : TermTable} (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) :
-    Grown t fun u => TimersIn L m u × TmIn u .bool :=
+    Build t fun u => TimersIn L m u × TmIn u .bool :=
   (instSlotsOf me tbl).bind fun h1 S =>
   (G.mapT (fun o => o) S.val fun h _ hsl => timerSlot htd me.checks.timerContext.1 me.timerOption me.timer.d
     (by le_chain) (data.lift (by le_chain)) (slotMem S h hsl)).bind fun _ outs =>
@@ -441,7 +441,7 @@ abbrev FireKeyIn (L : Layout) (m : MachineV T d e) := In (OptIn (@Tm.Valid (L.so
 
 /-- Whether an instance's timer fires: a key is asked and the instance has it, and the timer is due. -/
 def firesT {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (key : TmIn t (L.sort m.key))
-    (r : In (TimerRead.Valid (s := L.sort m.state)) t) (now : TmIn t .int) : FireKeyIn L m t → Grown t (TmIn · .bool)
+    (r : In (TimerRead.Valid (s := L.sort m.state)) t) (now : TmIn t .int) : FireKeyIn L m t → Build t (TmIn · .bool)
   | ⟨none, _⟩ => G.lit false
   | ⟨some kt, h⟩ =>
     (eq.app (key, ⟨kt.id, h kt rfl⟩)).bind fun h1 q =>
@@ -466,7 +466,7 @@ theorem firesT_keeps {m : MachineV T d e} (ho : m.key.comparable T = true) {t : 
         fun X hX hf M dat tnow k? i hkc hki hnow htr => ?_
     match k?, hkc with
     | some k, hkc =>
-    have l2X := (Grown.le _).trans hX
+    have l2X := (Build.le _).trans hX
     have hkc' : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M kt.id) := hkc
     have hqv := hq X (by le_chain) M _ _ hki hkc'
     have hd : Ty.deq T m.key (Ty.up _ m.key_isStructureFree i.key) (Ty.up _ m.key_isStructureFree k) =
@@ -502,7 +502,7 @@ def fireAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t)
     {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
     (hfx : fx.Ok X0 m.entry.toClosure) (h0 : X0.Le t) (kt? : FireKeyIn L m t) (data : TmIn t (L.sort d))
     (now : TmIn t .int) (nilT : TmIn t (L.sort (.list (.dsl .request [e])))) (sl : InstIn L m t)
-    (r : In (TimerRead.Valid (s := L.sort m.state)) t) : Grown t (In (FireSlot.Valid (L := L) (m := m))) :=
+    (r : In (TimerRead.Valid (s := L.sort m.state)) t) : Build t (In (FireSlot.Valid (L := L) (m := m))) :=
   have tg : TmIn t (L.sort m.state) := ⟨r.val.target.id, r.valid.2.2⟩
   (firesT eq sl.key r now kt?).bind fun h1 f =>
   (instContextT F (sl.key.lift h1) (tg.lift h1) (data.lift h1) (now.lift h1)).bind fun h2 cx =>
@@ -595,7 +595,7 @@ def encodeFire {m : MachineV T d e} {X0 : TermTable} {me : MachineEnv L m} (hme 
     {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
     (hfx : fx.Ok X0 m.entry.toClosure) {t : TermTable} (h0 : X0.Le t) (St : TimersIn L m t) (kt? : FireKeyIn L m t)
     (data : TmIn t (L.sort d)) (now : TmIn t .int) :
-    Grown t fun u => In (FireOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
+    Build t fun u => In (FireOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
   (G.mapT (fun o => o) St.val fun h p hp =>
     have hv := St.valid p hp
     fireAt ((MachineChecks.eqIn hme.2.1).lift (by le_chain)) me.checks.context.1 hfx (by le_chain) (kt?.lift h) (data.lift h)

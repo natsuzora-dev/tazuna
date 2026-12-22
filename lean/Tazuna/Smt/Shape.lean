@@ -11,7 +11,7 @@ variable {L : Layout} {d e : Ty}
 
 /-- Whether a table slot is free or its key is among the bag's. -/
 def inBagAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (SB : SlotsIn t [L.sort m.key])
-    (sl : InstIn L m t) : Grown t (TmIn · .bool) :=
+    (sl : InstIn L m t) : Build t (TmIn · .bool) :=
   (G.not sl.flag).bind fun h1 nf =>
   (prevEqs (eq.lift h1) (SB.lift h1) (sl.key.lift h1)).bind fun h2 qs =>
   (G.mapT TmIn.plain qs.val fun h q hq => G.not ⟨q.id, (qs.valid q hq).le h⟩).bind fun h3 ns =>
@@ -20,7 +20,7 @@ def inBagAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (S
 
 /-- Whether a bag slot is free or its key is among the table's. -/
 def inTableAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (So : InstsIn L m t)
-    (f : TmIn t .bool) (key : TmIn t (L.sort m.key)) : Grown t (TmIn · .bool) :=
+    (f : TmIn t .bool) (key : TmIn t (L.sort m.key)) : Build t (TmIn · .bool) :=
   (G.not f).bind fun h1 nf =>
   (G.keyQs (eq.lift h1) (slotsBy (So.lift h1)) (key.lift h1)).bind fun h2 qs =>
   (G.anyBothT (slotsBy (So.lift (by le_chain))) qs).bind fun h3 found => G.or (nf.lift (by le_chain)) found
@@ -28,7 +28,7 @@ def inTableAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) 
 /-- Whether the machine's table holds an instance exactly at each key its instances function gives, where that function
 fits and applies. -/
 def shapeT {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me.Ok X0) {t : TermTable} (h0 : X0.Le t)
-    (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) : Grown t (TmIn · .bool) :=
+    (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) : Build t (TmIn · .bool) :=
   have hic : me.code.instances.Ok X0 m.instances.toClosure := hme.1.1.1
   have heq := MachineChecks.eqIn hme.2.1
   (HandlerDef.callOpenIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 b =>
@@ -48,7 +48,7 @@ def shapeT {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me
 /-- Whether every machine's table holds exactly the instances its data asks for. -/
 def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) →
-    Grown t (TmIn · .bool)
+    Build t (TmIn · .bool)
   | [], .nil, _, _, _, _, _ => G.lit true
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data =>
     (shapeT (hme ⟨m, me⟩ List.mem_cons_self) h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data).bind fun h1 a =>
@@ -106,7 +106,7 @@ theorem inBagAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort m.
     fun q hq _ h => G.not_keeps _) fun h3 ns hns => ?_
   refine .bind (G.allT_holds _ _) fun h4 all hall => ?_
   refine .bind (G.not_holds _) fun h5 na hna => (G.or_keeps _ _).mono fun X hX ht M => ?_
-  have x5 := (Grown.le _).trans hX
+  have x5 := (Build.le _).trans hX
   have x4 := h5.trans x5
   have x3 := h4.trans x4
   have x2 := h3.trans x3
@@ -132,7 +132,7 @@ theorem inTableAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort 
     (fun X hX M => G.keyQs_keeps (eq := In.lift eq h1) (heq M) (slotsBy (So.lift h1)) (key.lift h1) Prod.fst
       (fun _ _ ⟨z, _, h, hk, _⟩ => ⟨z, _, h, hk⟩) X hX) fun h2 qs hqs => ?_
   refine .bind (G.anyBothT_keeps _ _) fun h3 found hf => (G.or_keeps _ _).mono fun X hX ht M => ?_
-  have x3 := (Grown.le _).trans hX
+  have x3 := (Build.le _).trans hX
   have ht : X.den M _ = .bool ((X.den M nf.id).toBool || (X.den M found.id).toBool) := ht M
   refine ⟨fun hf0 => ?_, fun k sv ys hkey hSd hy hany => ?_⟩
   · have hnf : X.den M nf.id = .bool !(X.den M f.id).toBool := hnf X (by le_chain) M
@@ -211,7 +211,7 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
   refine .bind (G.allT_holds _ _) fun h7 all hall => ?_
   refine .bind (G.lit_holds true) fun h8 tt ht => (G.ite_holds _ _ _).mono fun X hX hr M dat tblv hor hdat htb hk => ?_
   have hpl := Ty.isKeyable_of_orderable _ hor
-  have x8 := (Grown.le _).trans hX
+  have x8 := (Build.le _).trans hX
   have x7 := h8.trans x8
   have x6 := h7.trans x7
   have x5 := h6.trans x6
@@ -268,7 +268,7 @@ theorem shapesT_keeps {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV T
     | .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩ =>
       subst hsm
       have hm := hor m List.mem_cons_self
-      have x2 := (Grown.le _).trans hX
+      have x2 := (Build.le _).trans hX
       exact (ht M).2 ⟨ha X (by le_chain) M dat tbl hm hdat htbl
         (keys_of_erls m hm (hsh ⟨m, instancesIn m tbl⟩ (by simp [PerMachine.toSigma_cons]))),
         hb X x2 M dat sms (fun m' h' => hor m' (List.mem_cons_of_mem _ h')) hdat hrest

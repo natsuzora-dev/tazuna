@@ -1,6 +1,6 @@
 import Tazuna.Smt.Encode.Eq
 
-/-! Equality of lists, tuples and variants on typed handles. -/
+/-! Equality of lists, tuples and variants. -/
 
 namespace Tazuna.Smt
 
@@ -10,7 +10,7 @@ namespace G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
 
 /-- The `k`th occupied slot's item, counting on from `r`, else `dv`. -/
-def nthT (k : Nat) : {t : TermTable} → TmIn t s → TmIn t .int → (S : List (Slot [s])) → SlotsValid t S → Grown t (TmIn · s)
+def nthT (k : Nat) : {t : TermTable} → TmIn t s → TmIn t .int → (S : List (Slot [s])) → SlotsValid t S → Build t (TmIn · s)
   | _, dv, _, [], _ => .pure dv
   | _, dv, r, sl :: S, hS =>
     have hS' := slotsValid_cons.1 hS
@@ -35,7 +35,7 @@ theorem nthT_keeps {a : Ty} (k : Nat) : {t : TermTable} → (dv : TmIn t (L.sort
     refine .bind (int_keeps _) fun h1 ik hik => .bind (eq_keeps _ _) fun h2 e he => .bind (and_keeps _ _) fun h3 here hhere =>
       .bind (oneIf_keeps _) fun h4 o ho => .bind (add_keeps _ _) fun h5 r' hr' => .bind (nthT_keeps k _ _ S _)
       fun h6 rest hrest X hX sv ys c hSd hh hrc hc hk => ?_
-    have h7 := (Grown.le _).trans hX
+    have h7 := (Build.le _).trans hX
     have hr'v := hr' X (by le_chain) M
     rw [TmIn.lift_id, hrc, ho X (by le_chain) M] at hr'v
     rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, hhere X (by le_chain) M, he X (by le_chain) M, hik X (by le_chain) M,
@@ -65,7 +65,7 @@ theorem nthT_keeps {a : Ty} (k : Nat) : {t : TermTable} → (dv : TmIn t (L.sort
     | (true, _) :: _, [], _ => simp [Holds2, occupied, Forall2] at hh
 
 /-- Whether the `k`th items of two lists are equal, when the first is `n` long and longer than `k`. -/
-def nthEqT (eq : EqIn s t) (dv : TmIn t s) (n z : TmIn t .int) (A B' : SlotsIn t [s]) (k : Nat) : Grown t (TmIn · .bool) :=
+def nthEqT (eq : EqIn s t) (dv : TmIn t s) (n z : TmIn t .int) (A B' : SlotsIn t [s]) (k : Nat) : Build t (TmIn · .bool) :=
   (int k).bind fun h1 ik => (lt ik (n.lift h1)).bind fun h2 l => (not l).bind fun h3 nl =>
   have h := h1.trans (h2.trans h3)
   (nthT k (dv.lift h) (z.lift h) A.val (A.valid.le h)).bind fun h4 a =>
@@ -81,7 +81,7 @@ theorem nthEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M
   refine .bind (int_keeps _) fun h1 ik hik => .bind (lt_keeps _ _) fun h2 l hlt => .bind (not_keeps _) fun h3 nl hnl =>
     .bind (nthT_keeps (T := T) (M := M) k _ _ _ _) fun h4 na hna => .bind (nthT_keeps (T := T) (M := M) k _ _ _ _)
     fun h5 nb hnb => .bind (heq _ _ _) fun h6 e he X hX svA x svB y hSA hhA hSB hhB hn hz hl => ?_
-  have h7 := (Grown.le _).trans hX
+  have h7 := (Build.le _).trans hX
   refine (iff_of_eq (congrArg (Val.toBool · = true) (or_keeps _ _ X hX M))).trans ?_
   rw [TmIn.lift_id, hnl X (by le_chain) M, hlt X (by le_chain) M, hik X (by le_chain) M, TmIn.lift_id, hn]
   simp only [Val.toInt, Val.toBool, Bool.or_eq_true, Bool.not_eq_true']
@@ -101,7 +101,7 @@ theorem nthEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M
 
 /-- A conjunction holds where every reading `Q` of its members does, given only that one is the case. -/
 theorem allMap_at {α ι : Type} (Q : ι → α → Prop) (H : ι → TermTable → Prop) (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))
     (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => ∀ i, H i X → (X.Holds M c.tm ↔ Q i k)) :
     (allMap ks f).Keeps fun X c => ∀ i, H i X → (X.Holds M c.tm ↔ ∀ k ∈ ks, Q i k) :=
   .bind (mapT_keeps (R := fun k X c => ∀ i, H i X → (X.Holds M c ↔ Q i k)) ks f hf) fun _ _ hr =>
@@ -109,7 +109,7 @@ theorem allMap_at {α ι : Type} (Q : ι → α → Prop) (H : ι → TermTable 
       (hc M).trans (forall2_all_iff (fun _ _ h => h i hi) (hr X ((allT _ _).le.trans hX)))
 
 /-- Whether two lists of one length `n` hold equal items. -/
-def nthsEqT (eq : EqIn s t) (dv : TmIn t s) (n z : TmIn t .int) (A B' : SlotsIn t [s]) : Grown t (TmIn · .bool) :=
+def nthsEqT (eq : EqIn s t) (dv : TmIn t s) (n z : TmIn t .int) (A B' : SlotsIn t [s]) : Build t (TmIn · .bool) :=
   allMap (List.range A.val.length) fun h k _ =>
     nthEqT (eq.lift h) (dv.lift h) (n.lift h) (z.lift h) (A.lift h) (B'.lift h) k
 
@@ -128,7 +128,7 @@ theorem nthsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
     fun X _ h svA x svB y h1 h2 h3 h4 h5 h6 hl => h ⟨(x, y), hl⟩ ⟨svA, svB, h1, h2, h3, h4, h5, h6⟩
 
 /-- Whether two lists hold equal items in one order. -/
-def listEqT (eq : EqIn s t) (dv : TmIn t s) (A B' : SlotsIn t [s]) : Grown t (TmIn · .bool) :=
+def listEqT (eq : EqIn s t) (dv : TmIn t s) (A B' : SlotsIn t [s]) : Build t (TmIn · .bool) :=
   (sizeT A).bind fun h1 n => (int 0).bind fun h2 z => (sizeT (B'.lift (by le_chain))).bind fun h3 nB =>
   (G.eq (n.lift (by le_chain)) nB).bind fun h4 e1 =>
   have h := h1.trans (h2.trans (h3.trans h4))
@@ -144,7 +144,7 @@ theorem listEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
   have h := h1.trans (h2.trans (h3.trans h4))
   have hs := nthsEqT_keeps (eq := eq.lift h) heq (dv.lift h) (n.lift (by le_chain)) (z.lift (by le_chain)) (A.lift h) (B'.lift h)
   refine .bind hs fun h5 al hal X hX svA x svB y hSA hhA hSB hhB => ?_
-  have h6 := (Grown.le _).trans hX
+  have h6 := (Build.le _).trans hX
   have hnv : X.den M n.id = .int x.length := by rw [hn X (by le_chain) M svA hSA, ← holds2_length hhA]
   rw [and_keeps _ _ X hX M, TmIn.lift_id, he1 X (by le_chain) M, TmIn.lift_id, hnv, hnB X (by le_chain) M svB hSB,
     ← holds2_length hhB]
@@ -207,7 +207,7 @@ variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- Whether the fields of `x` and `y` from the `j`th on, of the types `ts`, are equal. -/
 def fieldsEqT (d k : Nat) : {t : TermTable} → Nat → (ts : List Ty) → (fs : EqFns L ts) → fs.Valid t → TmIn t (.dt d) →
-    TmIn t (.dt d) → Grown t (TmIn · .bool)
+    TmIn t (.dt d) → Build t (TmIn · .bool)
   | _, _, [], _, _, _, _ => lit true
   | _, j, _ :: ts, (f, fs), hf, x, y =>
     (sel d k j x).bind fun h1 a => (sel d k j (y.lift h1)).bind fun h2 b =>
@@ -225,7 +225,7 @@ theorem fieldsEqT_keeps (d k : Nat) : {t : TermTable} → (j : Nat) → (ts : Li
     rw [fieldsEqT]
     refine .bind (sel_keeps _) fun h1 sa hsa => .bind (sel_keeps _) fun h2 sb hsb => .bind (hm.1 _ _ _) fun h3 e he =>
       .bind (fieldsEqT_keeps d k (j + 1) ts fs _ hm.2 _ _) fun h4 r hr X hX x y pa pb va vb ea eb hpa hpb hx hy => ?_
-    have h5 := (Grown.le _).trans hX
+    have h5 := (Build.le _).trans hX
     obtain ⟨x, xs⟩ := x
     obtain ⟨y, ys⟩ := y
     obtain ⟨v, va, rfl, hx, hxs⟩ := hx
@@ -240,7 +240,7 @@ theorem fieldsEqT_keeps (d k : Nat) : {t : TermTable} → (j : Nat) → (ts : Li
 
 /-- Whether `x` and `y` are of one variant from the `k`th on, `vs`, with equal fields. -/
 def altsEqT (d : Nat) : {t : TermTable} → Nat → (vs : List (Alt Ty)) → (fss : EqFnss L vs) → fss.Valid t → TmIn t (.dt d) →
-    TmIn t (.dt d) → Grown t (TmIn · .bool)
+    TmIn t (.dt d) → Build t (TmIn · .bool)
   | _, _, [], _, _, _, _ => lit false
   | _, k, a :: vs, (fs, fss), hf, x, y =>
     (is d k x).bind fun h1 ix => (is d k (y.lift h1)).bind fun h2 iy =>
@@ -263,7 +263,7 @@ theorem altsEqT_keeps (d : Nat) : {t : TermTable} → (k : Nat) → (vs : List (
     refine .bind (is_keeps _) fun h1 ia hia => .bind (is_keeps _) fun h2 ib hib =>
       .bind (fieldsEqT_keeps d k 0 _ gs _ hm.1 _ _) fun h3 fe hfe => .bind (and_keeps _ _) fun h4 c1 hc1 =>
       .bind (and_keeps _ _) fun h5 c2 hc2 => .bind (altsEqT_keeps d (k + 1) vs fss _ hm.2 _ _) fun h6 r hr X hX => ?_
-    have h7 := (Grown.le _).trans hX
+    have h7 := (Build.le _).trans hX
     have hfe := hfe X (by le_chain)
     have hr := hr X h7
     simp only [TmIn.lift_id] at hfe hr

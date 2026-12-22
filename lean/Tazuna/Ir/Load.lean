@@ -308,7 +308,7 @@ def _root_.Tazuna.Ir.Elab.Resolved.lift {G0 G : List Ty} {d0 : Defs T G0} {d : D
   | .prim p => .prim p
   | .global ⟨t, v⟩ => .global ⟨t, v.liftPre pre⟩
 
-structure Grown {c : LoadContext} {T : TypeTable} {g : Bool} {G0 : List Ty} {base : Defs T G0} (bound : Nat)
+structure Build {c : LoadContext} {T : TypeTable} {g : Bool} {G0 : List Ty} {base : Defs T G0} (bound : Nat)
     (s : LoadState c T g base) (F : List Ty → Type) where
   st : LoadState c T g base
   pre : Defs.Prefix s.defs st.defs
@@ -367,20 +367,20 @@ section Resolve
 variable {c : LoadContext} {T : TypeTable} {g : Bool} {G0 : List Ty} {base : Defs T G0} {k : Nat}
   {P : Fin k → List SurfaceTy → Ty → Prop} {R : Fin k → List SurfaceTy → Prop}
   (dem : (j : Fin k) → (targs : List SurfaceTy) → R j targs → At → (s : LoadState c T g base) →
-    Except LoadError (Grown k s fun G => {v : AnyVar G // P j targs v.1}))
+    Except LoadError (Build k s fun G => {v : AnyVar G // P j targs v.1}))
 
 include dem
 
 mutual
 def resolveE (s : LoadState c T g base) (e : Typed.Expr (Elab.Ref k) SurfaceTy) (hR : RefsR R e.globals) :
-    Except LoadError (Grown k s fun G => {e' : ZExpr k G // e'.mapRefs Prod.fst = e ∧ RefsOk P e'.globals}) :=
+    Except LoadError (Build k s fun G => {e' : ZExpr k G // e'.mapRefs Prod.fst = e ∧ RefsOk P e'.globals}) :=
   match e with
   | .mk pos node => do
     let ⟨s', p, f, n, hn, ho⟩ ← resolveN s pos node hR
     pure ⟨s', p, f, .mk pos n, by simp only [Typed.Expr.mapRefs, hn], ho⟩
 def resolveN (s : LoadState c T g base) (pos : At) (n : Typed.Node (Elab.Ref k) SurfaceTy)
     (hR : RefsR R (Typed.Node.globals pos n)) :
-    Except LoadError (Grown k s fun G => {n' : Typed.Node (Elab.Ref k × Resolved G) SurfaceTy //
+    Except LoadError (Build k s fun G => {n' : Typed.Node (Elab.Ref k × Resolved G) SurfaceTy //
       n'.mapRefs Prod.fst = n ∧ RefsOk P (Typed.Node.globals pos n')}) :=
   match n with
   | .int t => pure ⟨s, .refl, fun _ he => .inl he, .int t, rfl, fun _ h => nomatch h⟩
@@ -442,7 +442,7 @@ def resolveN (s : LoadState c T g base) (pos : At) (n : Typed.Node (Elab.Ref k) 
     pure ⟨s', p, f, .un op e', by simp only [Typed.Node.mapRefs, he], ho⟩
 def resolveL (s : LoadState c T g base) (es : List (Typed.Expr (Elab.Ref k) SurfaceTy))
     (hR : RefsR R (Typed.Expr.globalss es)) :
-    Except LoadError (Grown k s fun G => {es' : List (ZExpr k G) //
+    Except LoadError (Build k s fun G => {es' : List (ZExpr k G) //
       Typed.Expr.mapRefss Prod.fst es' = es ∧ RefsOk P (Typed.Expr.globalss es')}) :=
   match es with
   | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
@@ -454,7 +454,7 @@ def resolveL (s : LoadState c T g base) (es : List (Typed.Expr (Elab.Ref k) Surf
       simp only [Typed.Expr.globalss, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
 def resolveO (s : LoadState c T g base) (es : List (Option (Typed.Expr (Elab.Ref k) SurfaceTy)))
     (hR : RefsR R (Typed.Expr.globalsOpts es)) :
-    Except LoadError (Grown k s fun G => {es' : List (Option (ZExpr k G)) //
+    Except LoadError (Build k s fun G => {es' : List (Option (ZExpr k G)) //
       Typed.Expr.mapRefOpts Prod.fst es' = es ∧ RefsOk P (Typed.Expr.globalsOpts es')}) :=
   match es with
   | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
@@ -469,7 +469,7 @@ def resolveO (s : LoadState c T g base) (es : List (Option (Typed.Expr (Elab.Ref
       simp only [Typed.Expr.globalsOpts, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
 def resolveS (s : LoadState c T g base) (ss : List (Typed.Stmt (Elab.Ref k) SurfaceTy))
     (hR : RefsR R (Typed.Stmt.globalss ss)) :
-    Except LoadError (Grown k s fun G => {ss' : List (Typed.Stmt (Elab.Ref k × Resolved G) SurfaceTy) //
+    Except LoadError (Build k s fun G => {ss' : List (Typed.Stmt (Elab.Ref k × Resolved G) SurfaceTy) //
       Typed.Stmt.mapRefss Prod.fst ss' = ss ∧ RefsOk P (Typed.Stmt.globalss ss')}) :=
   match ss with
   | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
@@ -487,7 +487,7 @@ def resolveS (s : LoadState c T g base) (ss : List (Typed.Stmt (Elab.Ref k) Surf
       simp only [Typed.Stmt.globalss, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
 def resolveC (s : LoadState c T g base) (cs : List (Typed.Clause (Elab.Ref k) SurfaceTy))
     (hR : RefsR R (Typed.Clause.globalss cs)) :
-    Except LoadError (Grown k s fun G => {cs' : List (Typed.Clause (Elab.Ref k × Resolved G) SurfaceTy) //
+    Except LoadError (Build k s fun G => {cs' : List (Typed.Clause (Elab.Ref k × Resolved G) SurfaceTy) //
       Typed.Clause.mapRefss Prod.fst cs' = cs ∧ RefsOk P (Typed.Clause.globalss cs')}) :=
   match cs with
   | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
@@ -562,7 +562,7 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
     (hargs : ∀ a ∈ args, Ty.Ok T gr a) (hfree : ∀ a ∈ args, a.keptFree = true)
     (hcanon : gr = true → ∀ a ∈ args, a.Built T) (hlen : args.length = (c.globals.get i hi).sig.tvars.length)
     (st : LoadState c T gr base) :
-    Except LoadError (Grown (i + 1) st fun G => {v : AnyVar G // c.TypeAt T i args v.1}) := do
+    Except LoadError (Build (i + 1) st fun G => {v : AnyVar G // c.TypeAt T i args v.1}) := do
   match hglob : st.glob i args with
   | some ⟨t, v, ⟨ht⟩⟩ => return ⟨st, .refl, fun _ h => .inl h, ⟨t, v⟩, ht⟩
   | none =>
@@ -582,7 +582,7 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
   let R (j : Fin i) (targs : List SurfaceTy) : Prop :=
     (∀ t ∈ targs, ∃ u, toTy T σ t = .ok u) ∧ ∃ s, Typed.refO T g.sigAt (.global j) targs s
   let dem (j : Fin i) (targs : List SurfaceTy) (hR : R j targs) (_ : At) (s : LoadState c T gr base) :
-      Except LoadError (Grown i s fun G => {v : AnyVar G // P j targs v.1}) := do
+      Except LoadError (Build i s fun G => {v : AnyVar G // P j targs v.1}) := do
     let ⟨args', hargs', hmap⟩ := toTysBuilt (cxAt s) hσc targs hR.1
     have hlen' : args'.length = (c.globals.get j (Nat.lt_trans j.isLt hi)).sig.tvars.length := by
       obtain ⟨_, sig, hsig, hl, -⟩ := hR.2
@@ -682,7 +682,7 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
         let ve := ve.castTy hvt
         pure (⟨want, ve, hve, by rw [hgb] at hsigTy; rw [show g.sig.ty = s from hsigTy]; exact hwt⟩ :
           Out T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
-      pure ⟨st, pre, fr, e⟩ : Except LoadError (Grown i st fun G => Out T gr G [] fun t => toTy T σ g.sig.ty = .ok t))
+      pure ⟨st, pre, fr, e⟩ : Except LoadError (Build i st fun G => Out T gr G [] fun t => toTy T σ g.sig.ty = .ok t))
   have hnew : ∀ e ∈ st'.done, e.applied ≠ ⟨i, args⟩ := fun e he hk =>
     (fr e he).elim (fun h => LoadState.glob_none hglob e h hk) fun h => by rw [hk] at h; exact Nat.lt_irrefl _ h
   let body0 := body

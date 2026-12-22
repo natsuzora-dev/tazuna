@@ -20,7 +20,7 @@ variable (L : Layout) {P : List (AnySite T)}
 /-- Whether the input comes in time: a clock step's time is timely and its timers fit; any other input always does. -/
 def kindTimelyT {lf : LayoutFacts v} {X0 : TermTable} {mes : PerMachine (MachineEnv L) v.machines}
     (hmes : ∀ p ∈ mes.toSigma, p.2.Ok X0) {t : TermTable} (h0 : X0.Le t) (S : StateIn L v t) :
-    SymInput L v lf n → Grown t (TmIn · .bool)
+    SymInput L v lf n → Build t (TmIn · .bool)
   | .clock advance =>
     (timersAll v.machines mes hmes h0 ⟨S.val.machines, S.valid.2.2.2.2.2⟩ S.data).bind fun h1 r =>
     (G.var .int advance).bind fun h2 a =>
@@ -73,20 +73,20 @@ variable {L} in
 def dueTimeT (O : Found L (Ty.option (.point .ms))) {deadline : DeadlineV T Nat v.data v.event}
     {fd : HandlerDef L [v.data, v.event] (Ty.option (.point .ms))} {X0 : TermTable}
     (hd : fd.Ok X0 deadline.at_.toClosure) {t : TermTable} (h0 : X0.Le t) (data : TmIn t (L.sort v.data))
-    (tr : TmIn t (L.sort v.event)) : Grown t DueIn :=
+    (tr : TmIn t (L.sort v.event)) : Build t DueIn :=
   (HandlerDef.callOpenIn hd h0 ⟨(data.tm, tr.tm, ()), data.valid, tr.valid, trivial⟩).bind fun _ o =>
   (G.caseK O.d 0 0 ⟨(O.view o.1.tm).id, found_view_valid O (hs := rfl) o.1.valid⟩).bind fun h2 g =>
   .pure ⟨g.1, g.2, o.2.lift h2⟩
 
 /-- The time the step ends at: a clock input's advance moves it. -/
 def SymInput.nowAfter {L : Layout} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (now : TmIn t .int) :
-    SymInput L v lf n → Grown t (TmIn · .int)
+    SymInput L v lf n → Build t (TmIn · .int)
   | .clock advance => (G.var _ advance).bind fun h w => G.add (now.lift h) w
   | _ => .pure now
 
 /-- Whether a clock step moves time from `now` to `now'` past the due time `d` the flag `has` says there is. -/
 def pastT {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n) {t : TermTable} (has : TmIn t .bool)
-    (d now now' : TmIn t .int) : Grown t (TmIn · .bool) :=
+    (d now now' : TmIn t .int) : Build t (TmIn · .bool) :=
   match inp with
   | .clock _ =>
     (G.lt d now').bind fun h1 l =>
@@ -131,7 +131,7 @@ theorem kindTimelyT_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureFree T 
     (S : StateIn L v t) (inp : SymInput L v lf n) :
     (kindTimelyT L hmes h0 S inp).Keeps fun X t => ∀ M s x, StateRel X M L lf S.val s →
       inp.decode M L hc = some x → (X.Holds M t.tm ↔ ClockFits L s x ∧ Step.timelyAt s x = true) := by
-  have hothers : (G.lit true : Grown t (TmIn · .bool)).Keeps fun X t => ∀ M s (x : Input v), (∀ k, x ≠ .clock k) →
+  have hothers : (G.lit true : Build t (TmIn · .bool)).Keeps fun X t => ∀ M s (x : Input v), (∀ k, x ≠ .clock k) →
       (X.Holds M t.tm ↔ ClockFits L s x ∧ Step.timelyAt s x = true) :=
     (G.lit_holds true).mono fun X _ ht M s x hk => by
       refine iff_of_true ((ht M).2 rfl) ?_
@@ -146,7 +146,7 @@ theorem kindTimelyT_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureFree T 
     refine .bind (G.add_keeps _ _) fun h3 time htime => ?_
     refine .bind (lateAll_keeps _ mes S.val.machines _ _) fun h4 ls hls => ?_
     refine .bind (timelyT_keeps (v := v) _ _ _) fun h5 tl htl => (G.andT_holds _ _).mono fun X hX ht M s x hR hx => ?_
-    have x5 := (Grown.le _).trans hX
+    have x5 := (Build.le _).trans hX
     have x4 := h5.trans x5
     have x3 := h4.trans x4
     obtain ⟨k, rfl, hk⟩ := decode_clock hx
@@ -213,9 +213,9 @@ theorem dueTimeT_keeps (O : Found L (Ty.option (.point .ms))) {deadline : Deadli
         ∀ dl, deadline.dueTime dat ev = some dl → X.den M r.time.id = .int dl) := by
   have hod : (Ty.option (.point .ms)).isStructureFree T = true := by simp [Ty.option]
   unfold dueTimeT
-  refine Grown.Keeps.bind (HandlerDef.callOpenIn_keeps hd hod h0 _) fun h1 o ho => ?_
-  refine Grown.Keeps.bind (G.caseK_keeps _) fun h2 g hg X hX M hf dat ev hdat hev => ?_
-  dsimp only [Grown.pure, TmIn.lift_tm]
+  refine Build.Keeps.bind (HandlerDef.callOpenIn_keeps hd hod h0 _) fun h1 o ho => ?_
+  refine Build.Keeps.bind (G.caseK_keeps _) fun h2 g hg X hX M hf dat ev hdat hev => ?_
+  dsimp only [Build.pure, TmIn.lift_tm]
   obtain ⟨e1, e2⟩ := ho X (by le_chain) M hf (dat, ev, ())
     ⟨_, _, rfl, relV_up _ _ _ _ hdat, _, _, rfl, relV_up _ _ _ _ hev, rfl⟩
   refine ⟨e1, fun hc => ?_⟩
@@ -236,10 +236,10 @@ theorem SymInput.nowAfter_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureF
   unfold SymInput.nowAfter
   cases inp with
   | clock a =>
-    refine Grown.Keeps.bind (G.var_keeps _ a) fun h1 w hw => (G.add_keeps _ _).mono ?_
+    refine Build.Keeps.bind (G.var_keeps _ a) fun h1 w hw => (G.add_keeps _ _).mono ?_
     intro X hX hr M n0 x hn hx
     obtain ⟨k, rfl, hk⟩ := decode_clock hx
-    rw [hr M, TmIn.lift_id, hn, hw X ((Grown.le _).trans hX) M, hk]
+    rw [hr M, TmIn.lift_id, hn, hw X ((Build.le _).trans hX) M, hk]
     rfl
   | timer j key => exact fun X _ M n0 x hn hx => by obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hn
   | command i a b => exact fun X _ M n0 x hn hx => by obtain ⟨_, _, rfl, -⟩ := decode_command hx; exact hn
@@ -405,13 +405,13 @@ theorem pastT_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true
   unfold pastT
   cases inp with
   | clock a =>
-    refine Grown.Keeps.bind (G.lt_keeps _ _) fun h1 l hl => ?_
-    refine Grown.Keeps.bind (G.eq_keeps _ _) fun h2 e he => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h3 ne hne => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h4 a1 ha1 => ?_
+    refine Build.Keeps.bind (G.lt_keeps _ _) fun h1 l hl => ?_
+    refine Build.Keeps.bind (G.eq_keeps _ _) fun h2 e he => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h3 ne hne => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h4 a1 ha1 => ?_
     refine (G.andT_holds _ _).mono ?_
     intro X hX hr M n0 x hx hnow hnow'
-    have x4 := (Grown.le _).trans hX
+    have x4 := (Build.le _).trans hX
     replace hr := fun M => (hr M).trans (by rw [TmIn.lift_tm, ha1 X x4 M, TmIn.lift_tm, hne X (by le_chain) M])
     refine ⟨fun h => ((hr M).1 h).1, fun dv hdv hhas => ?_⟩
     have hlH : X.Holds M l.tm ↔ dv < x.nowAfter n0 := by
@@ -453,7 +453,7 @@ variable {deadline : DeadlineV T Nat v.data v.event} (O : Found L (Ty.option (.p
 
 /-- The deadline's `then_` at the trigger `tr` and the event `ev`. -/
 def samePredT {tp : TermTable} (htp : t0.Le tp) (tr : TmIn tp (L.sort v.event)) {u : TermTable} (hp : tp.Le u)
-    (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+    (ev : TmIn u (L.sort v.event)) : Build u fun w => TmIn w .bool × TmIn w .bool :=
   HandlerDef.callIn hdc.2.1 (by le_chain) ⟨(tr.tm, ev.tm, ()), tr.valid.le hp, ev.valid, trivial⟩
 
 -- One block, not strata by depth: `lateOpen`'s stratum would need its own `slotHitsT` and `kindHitsT` beside the
@@ -462,7 +462,7 @@ mutual
 
 /-- What the predicate `p` builds at the event `ev`. -/
 def HitPred.build {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u)
-    (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+    (ev : TmIn u (L.sort v.event)) : Build u fun w => TmIn w .bool × TmIn w .bool :=
   match p with
   | .same tr => samePredT hdc htp tr hp ev
   | .lateOpen data now => lateOpenAt htp data now hp ev
@@ -470,7 +470,7 @@ termination_by (p.depth, 1, 0)
 
 /-- Whether the slots `S` hold an event `p` holds of, and whether `p`'s condition holds at each event they hold. -/
 def slotHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u)
-    (S : List (Slot [L.sort v.event])) (hS : SlotsValid u S) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+    (S : List (Slot [L.sort v.event])) (hS : SlotsValid u S) : Build u fun w => TmIn w .bool × TmIn w .bool :=
   match S, hS with
   | [], _ => (G.lit false).bind fun _ f => (G.lit true).bind fun h2 c => .pure (f.lift h2, c)
   | (f, x, ()) :: S', hS =>
@@ -488,7 +488,7 @@ termination_by (p.depth, 2, S.length)
 /-- Whether the step got past its admission and emits an event `p` holds of, and whether `p`'s condition holds at
 each event it emits. -/
 def kindHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u) :
-    Grown u fun w => TmIn w .bool × TmIn w .bool :=
+    Build u fun w => TmIn w .bool × TmIn w .bool :=
   match h : o.val.finish? with
   | some fo =>
     (slotHitsT htp p hp fo.events ((StepOut.finish?_valid o.valid h).2.2.1.le (by le_chain))).bind fun h1 hc =>
@@ -503,7 +503,7 @@ termination_by (p.depth, 3, 0)
 /-- Whether the event `ev` opens the deadline late at the step's end data `data` and time `now`: it opens the
 deadline, no event of the step meets it, and its due time is not within the deadline from `now`. -/
 def lateOpenAt {tp : TermTable} (htp : t0.Le tp) (data : TmIn tp (L.sort v.data)) (now : TmIn tp .int) {u : TermTable}
-    (hp : tp.Le u) (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
+    (hp : tp.Le u) (ev : TmIn u (L.sort v.event)) : Build u fun w => TmIn w .bool × TmIn w .bool :=
   (HandlerDef.callIn hdc.1 (by le_chain) ⟨(ev.tm, ()), ev.valid, trivial⟩).bind fun h1 oc =>
   (kindHitsT (by le_chain) (.same ev) h1).bind fun h2 ac =>
   (dueTimeT O hdc.2.2 (by le_chain) (data.lift (by le_chain)) (ev.lift (by le_chain))).bind fun h3 due =>
@@ -523,7 +523,7 @@ termination_by (1, 0, 0)
 end
 
 /-- Whether the step is accepted: it got past its admission and its finish is ok. -/
-def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .bool) :=
+def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match h : o.val.finish? with
   | some fo =>
     o.reached.bind fun h1 r =>
@@ -534,7 +534,7 @@ def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .boo
 /-- A step's deadline goals: whether it opens the deadline late, whether it moves the trigger `tr`'s due time later
 or passes it, and the deadline's functions' fitting conditions at the step. -/
 def deadlineGoalT {n : Nat} (inp : SymInput L v lf n) (S : StateIn L v t0)
-    (tr : TmIn t0 (L.sort v.event)) : Grown t0 fun w => TmIn w .bool × TmIn w .bool × TmIn w .bool :=
+    (tr : TmIn t0 (L.sort v.event)) : Build t0 fun w => TmIn w .bool × TmIn w .bool × TmIn w .bool :=
   match h : o.val.finish? with
   | none => (G.lit false).bind fun _ f1 => (G.lit false).bind fun h2 f2 => (G.lit true).bind fun h3 c =>
     .pure (f1.lift (by le_chain), f2.lift h3, c)
@@ -600,9 +600,9 @@ theorem slotHitsT_keeps {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTab
       (X.Holds M r.2.tm ↔ ∀ ev ∈ evs, F i ev) ∧ (X.Holds M r.2.tm → (X.Holds M r.1.tm ↔ ∃ ev ∈ evs, pf i ev = true))
   | _, hp, [], hS => by
     unfold slotHitsT
-    refine Grown.Keeps.bind (G.lit_holds false) fun h1 f hf => ?_
-    refine Grown.Keeps.bind (G.lit_holds true) fun h2 c hc X hX i M _ evs ⟨sv, hsv, he⟩ => ?_
-    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine Build.Keeps.bind (G.lit_holds false) fun h1 f hf => ?_
+    refine Build.Keeps.bind (G.lit_holds true) fun h2 c hc X hX i M _ evs ⟨sv, hsv, he⟩ => ?_
+    dsimp only [Build.pure, TmIn.lift_tm]
     cases sv with
     | cons _ _ => exact hsv.elim
     | nil =>
@@ -614,14 +614,14 @@ theorem slotHitsT_keeps {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTab
       simp [hc X hX M, hf X (by le_chain) M]
   | _, hp, (f, a, ()) :: S, hS => by
     unfold slotHitsT
-    refine Grown.Keeps.bind (hpd hp _) fun h1 tc htc => ?_
-    refine Grown.Keeps.bind (slotHitsT_keeps o htp p hpd _ S _) fun h2 hk hhk => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 ft hft => ?_
-    refine Grown.Keeps.bind (G.or_holds _ _) fun h4 o1 ho1 => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h5 nf hnf => ?_
-    refine Grown.Keeps.bind (G.or_holds _ _) fun h6 o2 ho2 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 o3 ho3 X hX i M hG evs ⟨sv, hsv, he⟩ => ?_
-    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine Build.Keeps.bind (hpd hp _) fun h1 tc htc => ?_
+    refine Build.Keeps.bind (slotHitsT_keeps o htp p hpd _ S _) fun h2 hk hhk => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h3 ft hft => ?_
+    refine Build.Keeps.bind (G.or_holds _ _) fun h4 o1 ho1 => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h5 nf hnf => ?_
+    refine Build.Keeps.bind (G.or_holds _ _) fun h6 o2 ho2 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h7 o3 ho3 X hX i M hG evs ⟨sv, hsv, he⟩ => ?_
+    dsimp only [Build.pure, TmIn.lift_tm]
     have x6 := h7.trans hX
     have x5 := h6.trans x6
     have x4 := h5.trans x5
@@ -671,12 +671,12 @@ theorem kindHitsT_keeps [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
   rw [kindHitsT]
   split
   · rename_i fo hfo
-    refine Grown.Keeps.bind (slotHitsT_keeps O hdc o htp p hpd _ _ _) fun h1 hcs hhc => ?_
-    refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h2 r hr => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h4 nr hnr => ?_
-    refine Grown.Keeps.bind (G.or_holds _ _) fun h5 b hb X hX i M hG s x hx hrel hno => ?_
-    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine Build.Keeps.bind (slotHitsT_keeps O hdc o htp p hpd _ _ _) fun h1 hcs hhc => ?_
+    refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h2 r hr => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h4 nr hnr => ?_
+    refine Build.Keeps.bind (G.or_holds _ _) fun h5 b hb X hX i M hG s x hx hrel hno => ?_
+    dsimp only [Build.pure, TmIn.lift_tm]
     have x4 := h5.trans hX
     have x3 := h4.trans x4
     have x2 := h3.trans x3
@@ -691,9 +691,9 @@ theorem kindHitsT_keeps [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
       rw [hnil]
       simp [hre]
   · rename_i hfo
-    refine Grown.Keeps.bind (G.lit_holds false) fun h1 f hf => ?_
-    refine Grown.Keeps.bind (G.lit_holds true) fun h2 c hc' X hX i M _ s x hx hrel hno => ?_
-    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine Build.Keeps.bind (G.lit_holds false) fun h1 f hf => ?_
+    refine Build.Keeps.bind (G.lit_holds true) fun h2 c hc' X hX i M _ s x hx hrel hno => ?_
+    dsimp only [Build.pure, TmIn.lift_tm]
     have hnil := events_nil hx hrel hno fun fo' hfo' => by rw [hfo] at hfo'; cases hfo'
     rw [hnil]
     simp [hc' X hX M, hf X (by le_chain) M]
@@ -721,21 +721,21 @@ theorem lateOpenAt_spec [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
   intro u hp ev
   rw [HitPred.build]
   unfold lateOpenAt
-  refine Grown.Keeps.bind (HandlerDef.callIn_keeps hdc.1 rfl _ _) fun h1 oc hoc => ?_
-  refine Grown.Keeps.bind (kindHitsT_keeps O hdc o hc (by le_chain) (.same ev)
+  refine Build.Keeps.bind (HandlerDef.callIn_keeps hdc.1 rfl _ _) fun h1 oc hoc => ?_
+  refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc (by le_chain) (.same ev)
     (samePredT_spec O hdc o (by le_chain) ev) h1) fun h2 ac hac => ?_
-  refine Grown.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h3 due hdue' => ?_
-  refine Grown.Keeps.bind (G.int_keeps _) fun h4 w hw => ?_
-  refine Grown.Keeps.bind (G.add_keeps _ _) fun h5 tm htm => ?_
-  refine Grown.Keeps.bind (G.le_keeps _ _) fun h6 le hle => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 a1 ha1 => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h8 late hlate => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h9 na hna => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h10 a2 ha2 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 r1 hr1 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 r2 hr2 X hX => ?_
-  dsimp only [Grown.pure, TmIn.lift_tm]
+  refine Build.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h3 due hdue' => ?_
+  refine Build.Keeps.bind (G.int_keeps _) fun h4 w hw => ?_
+  refine Build.Keeps.bind (G.add_keeps _ _) fun h5 tm htm => ?_
+  refine Build.Keeps.bind (G.le_keeps _ _) fun h6 le hle => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h7 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h8 late hlate => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h9 na hna => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h10 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h11 r1 hr1 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h12 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h13 r2 hr2 X hX => ?_
+  dsimp only [Build.pure, TmIn.lift_tm]
   have x12 := h13.trans hX
   have x11 := h12.trans x12
   have x10 := h11.trans x11
@@ -785,8 +785,8 @@ theorem acceptedT_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t
   unfold acceptedT
   split
   · rename_i fo hfo
-    refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
-    refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h2 c hc => ?_
+    refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
+    refine Build.Keeps.bind (FinishIn.ok_holds _) fun h2 c hc => ?_
     refine (G.andT_holds _ _).mono fun X hX ha M => ?_
     have x2 := (G.andT _ _).le.trans hX
     rw [ha M, TmIn.lift_tm, hr X (by le_chain) M, hc X x2 M]
@@ -816,10 +816,10 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
   unfold deadlineGoalT
   split
   · rename_i hfo
-    refine Grown.Keeps.bind (G.lit_holds false) fun h1 f1 hf1 => ?_
-    refine Grown.Keeps.bind (G.lit_holds false) fun h2 f2 hf2 => ?_
-    refine Grown.Keeps.bind (G.lit_holds true) fun h3 c hc' X hX => ?_
-    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine Build.Keeps.bind (G.lit_holds false) fun h1 f1 hf1 => ?_
+    refine Build.Keeps.bind (G.lit_holds false) fun h2 f2 hf2 => ?_
+    refine Build.Keeps.bind (G.lit_holds true) fun h3 c hc' X hX => ?_
+    dsimp only [Build.pure, TmIn.lift_tm]
     refine ⟨fun M s x _ _ h => ?_, fun M _ _ _ s x tv _ hx hrel hacc _ => ?_⟩
     · exfalso
       rcases h with h | h
@@ -828,28 +828,28 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
     obtain ⟨fo', hfo', -⟩ := accepted_end hx hrel hacc
     rw [hfo] at hfo'; cases hfo'
   · rename_i fo hfo
-    refine Grown.Keeps.bind (SymInput.nowAfter_keeps hc _ inp) fun h1 nw hnw => ?_
-    refine Grown.Keeps.bind (acceptedT_keeps _) fun h2 acc hacc => ?_
-    refine Grown.Keeps.bind (kindHitsT_keeps O hdc o hc h1 _ (lateOpenAt_spec O hdc o hc h1 _ _) h2)
+    refine Build.Keeps.bind (SymInput.nowAfter_keeps hc _ inp) fun h1 nw hnw => ?_
+    refine Build.Keeps.bind (acceptedT_keeps _) fun h2 acc hacc => ?_
+    refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc h1 _ (lateOpenAt_spec O hdc o hc h1 _ _) h2)
       fun h3 oc hoc => ?_
-    refine Grown.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h4 due hr1 => ?_
-    refine Grown.Keeps.bind (kindHitsT_keeps O hdc o hc (.refl _) _ (samePredT_spec O hdc o (.refl _) tr) _)
+    refine Build.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h4 due hr1 => ?_
+    refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc (.refl _) _ (samePredT_spec O hdc o (.refl _) tr) _)
       fun h5 ac hac => ?_
-    refine Grown.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h6 due' hr2 => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h7 n1 hn1 => ?_
-    refine Grown.Keeps.bind (G.le_keeps _ _) fun h8 le hle => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h9 a1 ha1 => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h10 n2 hn2 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a2 ha2 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 mv hmv => ?_
-    refine Grown.Keeps.bind (pastT_keeps hc inp _ _ _ _) fun h13 ps hps => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 g1 hg1 => ?_
-    refine Grown.Keeps.bind (G.or_holds _ _) fun h15 o' ho' => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h16 g2 hg2 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h17 a3 ha3 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h18 a4 ha4 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h19 g3 hg3 X hX => ?_
-    dsimp only [Grown.pure, TmIn.lift_tm]
+    refine Build.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h6 due' hr2 => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h7 n1 hn1 => ?_
+    refine Build.Keeps.bind (G.le_keeps _ _) fun h8 le hle => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h9 a1 ha1 => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h10 n2 hn2 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h11 a2 ha2 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h12 mv hmv => ?_
+    refine Build.Keeps.bind (pastT_keeps hc inp _ _ _ _) fun h13 ps hps => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h14 g1 hg1 => ?_
+    refine Build.Keeps.bind (G.or_holds _ _) fun h15 o' ho' => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h16 g2 hg2 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h17 a3 ha3 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h18 a4 ha4 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h19 g3 hg3 X hX => ?_
+    dsimp only [Build.pure, TmIn.lift_tm]
     have x18 := h19.trans hX
     have x17 := h18.trans x18
     have x16 := h17.trans x17
@@ -950,7 +950,7 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (o : StepOutIn L v lf inp.stepKind t) :
-    Grown t fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
+    Build t fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (G.var (L.sort v.event) (trigVar inp)).bind fun h1 tr =>
   (atomsOf senv.inputs.trigger .wf (.refl _) (.of tr)).bind fun h2 twf =>
   (kindTimelyT L senv.ok.machines (by le_chain) (S.lift (by le_chain)) inp).bind fun h3 tm =>
@@ -1006,25 +1006,25 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
     (deadlineGoal L senv deadline dc hdc inp h0 S o).Keeps fun X r =>
       DeadlineGoalMeans hc deadline inp S.val o.val X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
   unfold deadlineGoal
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 tr htr => ?_
-  refine Grown.Keeps.bind (wfT_keeps v.event _ (atomsOf_eq _ _) _ (w := fun M => M.vars (trigVar inp))
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h1 tr htr => ?_
+  refine Build.Keeps.bind (wfT_keeps v.event _ (atomsOf_eq _ _) _ (w := fun M => M.vars (trigVar inp))
     fun _ h _ hX M _ => htr _ (by le_chain) M) fun h2 twf htwf => ?_
-  refine Grown.Keeps.bind (kindTimelyT_keeps hc _ _ _ _) fun {t3} h3 tm htm => ?_
-  refine Grown.Keeps.bind (deadlineGoalT_keeps _ _ hc inp _ _ _) fun h4 g hg => ?_
-  refine Grown.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun h5 fits hfits => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h6 a0 ha0 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 codes hcodes => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h8 nc hnc => ?_
-  refine Grown.Keeps.bind (acceptedT_keeps _) fun h9 acc hacc => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h10 ncc hncc => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a1 ha1 => ?_
-  refine Grown.Keeps.bind (G.or_holds _ _) fun h12 o1 ho' => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 fails hfails => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 a2 ha2 => ?_
-  refine Grown.Keeps.bind (G.or_holds _ _) fun h15 o2 ho2 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h16 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h17 a4 ha4 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h18 breaks hbreaks => ?_
+  refine Build.Keeps.bind (kindTimelyT_keeps hc _ _ _ _) fun {t3} h3 tm htm => ?_
+  refine Build.Keeps.bind (deadlineGoalT_keeps _ _ hc inp _ _ _) fun h4 g hg => ?_
+  refine Build.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun h5 fits hfits => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h6 a0 ha0 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h7 codes hcodes => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h8 nc hnc => ?_
+  refine Build.Keeps.bind (acceptedT_keeps _) fun h9 acc hacc => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h10 ncc hncc => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h11 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.or_holds _ _) fun h12 o1 ho' => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h13 fails hfails => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h14 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.or_holds _ _) fun h15 o2 ho2 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h16 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h17 a4 ha4 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h18 breaks hbreaks => ?_
   intro X hX
   have x17 := h18.trans hX
   have x16 := h17.trans x17
@@ -1068,7 +1068,7 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
   have hbreaksH : X.Holds M breaks.tm ↔ X.Holds M tm.tm ∧ X.Holds M codes.tm ∧ X.Holds M g.2.2.tm ∧
       (X.Holds M g.1.tm ∨ (X.Holds M fits.tm ∧ X.Holds M g.2.1.tm)) := by
     simp only [hbreaks X hX M, ha4 X x17 M, TmIn.lift_tm, ha3 X x16 M, ho2 X x15 M, ha2 X x14 M]
-  dsimp only [Grown.pure, TmIn.lift_tm]
+  dsimp only [Build.pure, TmIn.lift_tm]
   rw [hfailsH, hbreaksH, htmH, hcodesH, hacc', hfitsH]
   by_cases hA : (step v s x).outcome = .accepted
   · by_cases hF : (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1
@@ -1108,7 +1108,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
-    Grown a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
+    Build a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (deadlineGoal L senv deadline dc hdc inp (t := a.kind.tab.fork)
     (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _))
     (a.S.lift (TermTable.le_fork _)) ⟨a.t.val.out, a.t.valid.1.le (TermTable.le_fork _)⟩).weaken

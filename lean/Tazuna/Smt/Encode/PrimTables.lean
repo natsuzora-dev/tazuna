@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.PrimSlots
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- The slots of an empty table hold nothing. -/
@@ -26,7 +26,7 @@ theorem tableNew_ok : PrimOk T M L .tableNew := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs a _ => .look fun (d, n, dt) hc => .bind (emptySlots_keeps _ n) fun h1 S hS => one_keeps ((slotsTerm_keeps _).mono fun X hX h => ?_)
-  have hS := hS X ((Grown.le _).trans hX)
+  have hS := hS X ((Build.le _).trans hX)
   exact TabAt.rel (tabAt_empty (hS.2 M)) hc hS.1 (h M)
 
 theorem tableRemove_ok : PrimOk T M L .tableRemove := by
@@ -36,7 +36,7 @@ theorem tableRemove_ok : PrimOk T M L .tableRemove := by
     onTable_keeps (Rel.here (c := xs.hd.up h1) (Rel.le h1 hx)) fun h2 d dt S hc hS => one_keeps ?_
   refine .bind (keepQs_keeps (eq := eq.lift h2) (E := ETab L (argOf args 0) (argOf args 1)) (heq _ (.refl _)).2 _ S Prod.fst etab_first) fun h3 qs hqs =>
     .bind (filterSlots_keeps _ _ _ _) fun h4 S' hS' => (slotsTerm_keeps _).mono fun X hX hr => ?_
-  have hX := (Grown.le _).trans hX
+  have hX := (Build.le _).trans hX
   obtain ⟨sv, ys, hSd, hw, hp, hh⟩ := hS X (by le_chain)
   have ha := (hqs X (by le_chain)).2 k sv ys (hkt X (by le_chain) k (Rel.le (by le_chain) hk)) hSd hh
   obtain ⟨sv', h1', h2', h3'⟩ := (hS' X hX).2 M sv ys ha

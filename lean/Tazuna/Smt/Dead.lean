@@ -60,7 +60,7 @@ open TermTable
 may show the target, and false elsewhere; the step's events are read once. -/
 -- Irreducible: types name it, and `simp` would otherwise evaluate it.
 @[irreducible] def showsHits {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Grown a.kind.tab GoalsIn :=
+    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Build a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)
   (G.mapT TmIn.plain (t := a.kind.tab.fork) gs fun hle g _ =>
     if mayShowBy ev g inp then kindHitT L g inp ⟨a.t.val.out, a.t.valid.1.le ((TermTable.le_fork _).trans hle)⟩
@@ -94,7 +94,7 @@ variable {L} in
 built in a table that keeps the step's, which holds where the step hits the target and may show it. -/
 theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
     (a : StepAsk L v lf inp.stepKind) {j : Nat} (hj : j < gs.length) :
-    ∃ r : Grown a.kind.tab (TmIn · .bool), (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
+    ∃ r : Build a.kind.tab (TmIn · .bool), (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
         a.t.val.out.Rel r.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
         Hits v gs[j] x (step v s x) → r.tab.Holds M r.val.tm) ∧
       ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ r.tab.Holds M r.val.tm) ∨

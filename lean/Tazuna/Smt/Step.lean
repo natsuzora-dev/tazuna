@@ -111,7 +111,7 @@ def StepOut.Hit (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L v l
 
 /-- The case a script asks about, which its theorems assume: for a response, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOutIn.case {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .bool) :=
+def StepOutIn.case {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .response r, h => .pure ⟨r.hit.id, h.1⟩
   | _, _ => G.lit true
@@ -170,7 +170,7 @@ def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput L
 
 variable (L P v) in
 def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
-    {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) : Grown t (EncodedIn L v lf inp.stepKind) :=
+    {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) : Build t (EncodedIn L v lf inp.stepKind) :=
   have hfin := senv.ok.code.1
   match inp with
   | .command i caller payload =>
@@ -248,13 +248,13 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   cases inp with
   | command i sc si =>
     unfold encodeStep
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Grown.Keeps.bind (encodeCommand_keeps chk _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
-    refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 cd hcd => ?_
-    refine Grown.Keeps.bind (sitesT_keeps _ _) fun h6 sT hsT => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
+    refine Build.Keeps.bind (encodeCommand_keeps chk _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h5 cd hcd => ?_
+    refine Build.Keeps.bind (sitesT_keeps _ _) fun h6 sT hsT => fun X hX => ?_
+    dsimp only [Build.pure]
     have hceX := (senv.ok.code.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans hX))))))))
       |>.2.1 _ (PerItem.get_mem _ i)
     have hoX := hoc X (h4.trans (h5.trans (h6.trans hX)))
@@ -270,11 +270,11 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     exact ⟨ex.1, ex.2.1, fun hcond a hb => ex.2.2 hcond a (Step.begins_inv hb).1 (Step.begins_inv hb).2⟩
   | query i sc si =>
     unfold encodeStep
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Grown.Keeps.bind (encodeQuery_keeps (lf := lf) _ _ _ (senv.ok.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))).2 _ _ _ _ _) fun h3 oc hoc => ?_
-    refine Grown.Keeps.bind (G.lit_holds _) fun h4 tT htT => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
+    refine Build.Keeps.bind (encodeQuery_keeps (lf := lf) _ _ _ (senv.ok.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))).2 _ _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (G.lit_holds _) fun h4 tT htT => fun X hX => ?_
+    dsimp only [Build.pure]
     have hqeX := (senv.ok.code.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans hX))))))
       |>.2.2.1 _ (PerItem.get_mem _ i)
     have hoX := hoc X (h4.trans hX)
@@ -286,12 +286,12 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     exact ⟨ex.1, ex.2, fun _ _ hb => (Step.begins_inv hb).elim⟩
   | response k j toT valT =>
     unfold encodeStep
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 tT htT => ?_
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 vT hvT => ?_
-    refine Grown.Keeps.bind (encodeResponse_keeps chk _ _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
-    refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
-    refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h1 tT htT => ?_
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h2 vT hvT => ?_
+    refine Build.Keeps.bind (encodeResponse_keeps chk _ _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
+    refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
+    dsimp only [Build.pure]
     have hoX := hoc X (by le_chain)
     refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites hhit => ?_⟩,
       fun M => ?_⟩
@@ -312,12 +312,12 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   | event i sv =>
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     unfold encodeStep
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 vT hvT => ?_
-    refine Grown.Keeps.bind (encodeEvent_keeps chk _ _ _ hJl hJr _ _ _) fun h2 oc hoc => ?_
-    refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h4 cd hcd => ?_
-    refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h1 vT hvT => ?_
+    refine Build.Keeps.bind (encodeEvent_keeps chk _ _ _ hJl hJr _ _ _) fun h2 oc hoc => ?_
+    refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h4 cd hcd => ?_
+    refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
+    dsimp only [Build.pure]
     have hwX := hw.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans hX))))))
     have hoX := hoc X (h3.trans (h4.trans (h5.trans hX)))
     have hcodes : ∀ M, (X.Holds M cd.tm ↔
@@ -334,12 +334,12 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     exact ex.2.2 hcond
   | clock a =>
     unfold encodeStep
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 aT haT => ?_
-    refine Grown.Keeps.bind (G.add_keeps _ _) fun h2 tT htT => ?_
-    refine Grown.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
-    refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
-    refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h1 aT haT => ?_
+    refine Build.Keeps.bind (G.add_keeps _ _) fun h2 tT htT => ?_
+    refine Build.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
+    refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
+    dsimp only [Build.pure]
     have hoX := hoc X (by le_chain)
     refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
       fun M => iff_of_true trivial rfl⟩
@@ -354,11 +354,11 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     exact ex.2.2 hcond s' reqs hf _
   | timer j k =>
     unfold encodeStep
-    refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 kT hkT => ?_
-    refine Grown.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h2 oc hoc => ?_
-    refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
-    refine Grown.Keeps.bind (sitesT_keeps _ _) fun h4 sT hsT => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.var_keeps _ _) fun h1 kT hkT => ?_
+    refine Build.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h2 oc hoc => ?_
+    refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
+    refine Build.Keeps.bind (sitesT_keeps _ _) fun h4 sT hsT => fun X hX => ?_
+    dsimp only [Build.pure]
     have hoX := hoc X (by le_chain)
     refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
       fun M => iff_of_true trivial rfl⟩

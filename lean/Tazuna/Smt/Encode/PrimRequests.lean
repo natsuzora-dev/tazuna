@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.PrimSteps
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- A built-in whose code is there without a term of its own, and always fits. -/

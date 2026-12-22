@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 structure CommandEnv (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) where
   code : CommandCode L x
@@ -29,7 +29,7 @@ instance {x : CommandV T v.data v.event v.caller} {φ : Prop} : Stays fun X (c :
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 def CommandEnv.of (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) (hp : x.payload.termCoded = true)
-    {t : TermTable} : GrownE t (In fun X (e : CommandEnv L v x × Tm .bool) => e.1.Ok X ∧ Decides (x.fits L.count) X e.2) :=
+    {t : TermTable} : BuildE t (In fun X (e : CommandEnv L v x × Tm .bool) => e.1.Ok X ∧ Decides (x.fits L.count) X e.2) :=
   bindE (CommandCode.of L x hp) fun _ cc => bindE (callersOf x.caller_isStructureFree x.callers) fun h ks =>
   .pure (.ok ⟨(⟨cc.val.1, ks.val⟩, cc.val.2), ⟨cc.valid.1.le h, ks.valid⟩, cc.valid.2.le h⟩)
 

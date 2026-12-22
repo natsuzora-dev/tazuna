@@ -1,6 +1,6 @@
 import Tazuna.Smt.Encode.SlotOps
 
-/-! Equality, lookups and puts on typed handles. -/
+/-! Equality, lookups and puts. -/
 
 namespace Tazuna.Smt
 
@@ -14,11 +14,11 @@ namespace G
 variable {T : TypeTable} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
 
 /-- Of each slot, whether its first item equals `key`. -/
-def hitQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Grown t (TmsIn .bool) :=
+def hitQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Build t (TmsIn .bool) :=
   mapT TmIn.plain S.val fun h sl hsl => (eq.lift h).app (key.lift h, firstT sl (Stays.le (V := SlotOf _) (S.valid sl hsl) h))
 
 /-- Of each slot, whether its first item differs from `key`, read both ways. -/
-def keepQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Grown t (TmsIn .bool) :=
+def keepQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Build t (TmsIn .bool) :=
   mapT TmIn.plain S.val fun h sl hsl =>
     let x := firstT sl (Stays.le (V := SlotOf _) (S.valid sl hsl) h)
     ((eq.lift h).app (key.lift h, x)).bind fun h1 a =>
@@ -63,7 +63,7 @@ theorem keepQs_keeps {k : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T) M
         obtain ⟨z, r, hz, hzr⟩ := hE y _ he
         obtain ⟨f, c, rest⟩ := sl
         simp only [SlotItems.dens, List.cons.injEq] at hz
-        have h4 := (Grown.le _).trans hX
+        have h4 := (Build.le _).trans hX
         refine (not_keeps _ X hX M).trans ?_
         rw [ho X h4 M]
         rw [TmIn.lift_id, ha X (by le_chain) x (π y) hx (hz.1 ▸ hzr), hb X (by le_chain) (π y) x (hz.1 ▸ hzr) hx]; rfl).mono
@@ -71,7 +71,7 @@ theorem keepQs_keeps {k : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T) M
 
 /-- Whether `key` is a key of the table `S`, and its value there, else `dv`. -/
 def lookupT {sk sv : SmtSort} (eq : EqIn sk t) (key : TmIn t sk) (dv : TmIn t sv) (S : SlotsIn t [sk, sv]) :
-    Grown t fun u => TmIn u .bool × TmIn u sv :=
+    Build t fun u => TmIn u .bool × TmIn u sv :=
   (hitQs eq key S).bind fun h1 qs =>
   (anySlotT (S.lift h1) qs).bind fun h2 a =>
   (pickT secondT (dv.lift (by le_chain)) S.val (S.valid.le (by le_chain)) qs.val (qs.lift h2).valid).bind fun h3 r =>
@@ -90,8 +90,8 @@ theorem lookupT_keeps {k w : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T
   refine .bind (hitQs_keeps (ss := [L.sort w]) (E := ETab L k w) heq key S Prod.fst etab_first) fun h1 qs hqs => ?_
   intro X hX x kv sv ys hSd hperm hh hk
   let Pk : k.den T × w.den T → Bool := fun e => k.deq T kv e.1
-  have hX3 := (Grown.le (pickT ..)).trans hX
-  have hal := (hqs X ((Grown.le _).trans hX3)).2 kv sv ys hk hSd hh
+  have hX3 := (Build.le (pickT ..)).trans hX
+  have hal := (hqs X ((Build.le _).trans hX3)).2 kv sv ys hk hSd hh
   have ha := anySlotT_keeps (S := S.lift h1) qs X hX3 (E := ETab (T := T) L k w) (P := Pk) M
   have hr := pickT_keeps (M := M) (E := ETab (T := T) L k w) (P := Pk) (V := fun y v => RelV L w y.2 v)
     (R := secondT) (fun {u X} _ sl _ y he => by
@@ -117,7 +117,7 @@ theorem lookupT_keeps {k w : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T
 
 /-- The table `S` with `k ↦ v`, any old entry of `k` freed first; whether it found a slot. -/
 def putSlots {sk sv : SmtSort} (eq : EqIn sk t) (S : SlotsIn t [sk, sv]) (k : TmIn t sk) (v : TmIn t sv) :
-    Grown t fun u => SlotsIn u [sk, sv] × TmIn u .bool :=
+    Build t fun u => SlotsIn u [sk, sv] × TmIn u .bool :=
   (lit true).bind fun h1 tr =>
   (keepQs (eq.lift h1) (k.lift h1) (S.lift h1)).bind fun h2 qs =>
   (filterSlots S.val qs.val (S.valid.le (by le_chain)) qs.valid).bind fun h3 S' =>
@@ -182,7 +182,7 @@ theorem putSlots_keeps {k w : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := 
     omega
 
 /-- How many of the bag `S`'s items equal `x`. -/
-def countEqT (eq : EqIn s t) (x : TmIn t s) (S : SlotsIn t [s]) : Grown t (TmIn · .int) :=
+def countEqT (eq : EqIn s t) (x : TmIn t s) (S : SlotsIn t [s]) : Build t (TmIn · .int) :=
   (hitQs eq x S).bind fun h1 qs => countT (S.lift h1) qs
 
 theorem ebag_first {a : Ty} (y : a.den T) (vs : List Val) (h : EBag L a y vs) : ∃ z rest, vs = z :: rest ∧ RelV L a (id y) z :=
@@ -193,10 +193,10 @@ theorem countEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T)
       SlotsDen X M S.val sv → Holds2 (EBag L a) ys sv → X.den M r.id = .int (countBy (Ty.deq T a) z ys) :=
   .bind (hitQs_keeps (ss := []) (E := EBag L a) heq x S id ebag_first) fun h1 qs hqs X hX z sv ys hz hS hh =>
     countT_keeps (S := S.lift h1) qs X hX M sv ys
-      ((hqs X ((Grown.le _).trans hX)).2 z sv ys hz hS hh)
+      ((hqs X ((Build.le _).trans hX)).2 z sv ys hz hS hh)
 
 /-- Whether `x` is as often in `A` as in `B'`. -/
-def sameCountT (eq : EqIn s t) (A B' : SlotsIn t [s]) (x : TmIn t s) : Grown t (TmIn · .bool) :=
+def sameCountT (eq : EqIn s t) (A B' : SlotsIn t [s]) (x : TmIn t s) : Build t (TmIn · .bool) :=
   (countEqT eq x A).bind fun h1 c1 => (countEqT (eq.lift h1) (x.lift h1) (B'.lift h1)).bind fun h2 c2 => G.eq (c1.lift h2) c2
 
 theorem sameCountT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M L a eq.val) (A B' : SlotsIn t [L.sort a])
@@ -205,7 +205,7 @@ theorem sameCountT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := 
       X.den M r.id = .bool (countBy (Ty.deq T a) z ysA == countBy (Ty.deq T a) z ysB) := by
   refine .bind (countEqT_keeps heq _ _) fun h1 c1 hc1 => .bind (countEqT_keeps (eq := eq.lift h1) heq _ _)
     fun h2 c2 hc2 X hX z svA ysA svB ysB hz hSA hhA hSB hhB => ?_
-  have h3 := (Grown.le _).trans hX
+  have h3 := (Build.le _).trans hX
   refine (eq_keeps _ _ X hX M).trans ?_
   rw [TmIn.lift_id, hc1 X (by le_chain) z svA ysA hz hSA hhA, hc2 X h3 z svB ysB hz hSB hhB]
   show Val.bool (Val.beq _ _) = _
@@ -213,8 +213,8 @@ theorem sameCountT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := 
 
 /-- Whether `A` and `B'` hold as many items, and `one` holds of each of `A`'s. -/
 def sameSizeAnd (A B' : SlotsIn t ss)
-    (one : {u : TermTable} → t.Le u → (sl : Slot ss) → SlotOf (fun sl : Slot ss => sl) u sl → Grown u (TmIn · .bool)) :
-    Grown t (TmIn · .bool) :=
+    (one : {u : TermTable} → t.Le u → (sl : Slot ss) → SlotOf (fun sl : Slot ss => sl) u sl → Build u (TmIn · .bool)) :
+    Build t (TmIn · .bool) :=
   (sizeT A).bind fun h1 sA =>
   (sizeT (B'.lift h1)).bind fun h2 sB =>
   (G.eq (sA.lift h2) sB).bind fun h3 e1 =>
@@ -224,7 +224,7 @@ def sameSizeAnd (A B' : SlotsIn t ss)
   (allSlotT (A.lift (by le_chain)) qs).bind fun h5 al => and (e1.lift (by le_chain)) al
 
 theorem sameSizeAnd_keeps {A B' : SlotsIn t ss}
-    {one : {u : TermTable} → t.Le u → (sl : Slot ss) → SlotOf (fun sl : Slot ss => sl) u sl → Grown u (TmIn · .bool)}
+    {one : {u : TermTable} → t.Le u → (sl : Slot ss) → SlotOf (fun sl : Slot ss => sl) u sl → Build u (TmIn · .bool)}
     (R : Slot ss → TermTable → Nat → Prop)
     (hone : ∀ {u} (h : t.Le u) sl (hs : SlotOf (fun sl : Slot ss => sl) u sl), (one h sl hs).Keeps fun X r => R sl X r.id) :
     (sameSizeAnd A B' one).Keeps fun X r => ∀ {α β : Type} {E : α → List Val → Prop} {E' : β → List Val → Prop}
@@ -234,7 +234,7 @@ theorem sameSizeAnd_keeps {A B' : SlotsIn t ss}
   refine .bind (sizeT_keeps _) fun h1 sA hsA => .bind (sizeT_keeps _) fun h2 sB hsB => .bind (eq_keeps _ _) fun h3 e1 he1 =>
     .bind (mapT_keeps (R := fun sl X q => R sl X q.id) _ _ fun sl hsl _ h => hone _ _ _)
       fun h4 qs hqs => .bind (allSlotT_keeps _) fun h5 al hal X hX α β E E' P svA ysA svB ysB hSA hhA hSB hhB hR => ?_
-  have h6 := (Grown.le _).trans hX
+  have h6 := (Build.le _).trans hX
   have hal' : Aligned X M E P A.val qs.val svA ysA :=
     aligned_forall2 _ (fun sl q y hq _ he => hR sl q.id y hq he) hSA hhA (hqs X (by le_chain))
   rw [and_keeps _ _ X hX M, TmIn.lift_id, he1 X (by le_chain) M, TmIn.lift_id, hsA X (by le_chain) M svA hSA,
@@ -243,7 +243,7 @@ theorem sameSizeAnd_keeps {A B' : SlotsIn t ss}
   simp only [Val.beq, Val.toBool, natCast_beq]
 
 /-- Whether two bags hold the same items as often. -/
-def bagEqT (eq : EqIn s t) (A B' : SlotsIn t [s]) : Grown t (TmIn · .bool) :=
+def bagEqT (eq : EqIn s t) (A B' : SlotsIn t [s]) : Build t (TmIn · .bool) :=
   sameSizeAnd A B' fun h sl hs => sameCountT (eq.lift h) (A.lift h) (B'.lift h) (firstT sl hs)
 
 theorem bagEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M L a eq.val) (A B' : SlotsIn t [L.sort a]) :
@@ -262,7 +262,7 @@ theorem bagEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M
 
 /-- Whether `key ↦ v` is in the table `S`. -/
 def entryT {sk sv : SmtSort} (keq : EqIn sk t) (eq : EqIn sv t) (dv : TmIn t sv) (S : SlotsIn t [sk, sv]) (key : TmIn t sk)
-    (v : TmIn t sv) : Grown t (TmIn · .bool) :=
+    (v : TmIn t sv) : Build t (TmIn · .bool) :=
   (lookupT keq key dv S).bind fun h1 r => ((eq.lift h1).app (v.lift h1, r.2)).bind fun h2 e => and (r.1.lift h2) e
 
 theorem entryT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort v) t}
@@ -273,7 +273,7 @@ theorem entryT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort v) 
       X.den M r.id = .bool (entryIn y e) := by
   refine .bind (lookupT_keeps hkeq hc _ _ _) fun h1 r hr => .bind (heq _ _ _)
     fun h2 e2 he2 X hX y e sv ys hek hev hS hp hh => ?_
-  have h3 := (Grown.le _).trans hX
+  have h3 := (Build.le _).trans hX
   obtain ⟨hh1, hh2⟩ := hr X (by le_chain) y e.1 sv ys hS hp hh hek
   refine (and_keeps _ _ X hX M).trans ?_
   rw [TmIn.lift_id, hh1]
@@ -285,7 +285,7 @@ theorem entryT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort v) 
 
 /-- Whether two tables have as many entries, and each of `A`'s is in `B'`. -/
 def tableEqT {sk sv : SmtSort} (keq : EqIn sk t) (eq : EqIn sv t) (dv : TmIn t sv) (A B' : SlotsIn t [sk, sv]) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   sameSizeAnd A B' fun h sl hs =>
     entryT (keq.lift h) (eq.lift h) (dv.lift h) (B'.lift h) (firstT sl hs) (secondT sl hs)
 

@@ -42,7 +42,7 @@ variable (L : Layout) {P : List (AnySite T)}
 def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.commands.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
-    Grown t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
+    Build t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
   have hx := List.get_mem v.commands i
   have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
   (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (.inl (List.ne_nil_of_mem hx))).1⟩ hce.1.1 hce.2.1 h0
@@ -117,24 +117,24 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
   have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
   unfold encodeCommand
-  refine Grown.Keeps.bind (encodeAdmit_keeps ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree
+  refine Build.Keeps.bind (encodeAdmit_keeps ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree
     (senv.ok.callerEq (.inl (List.ne_nil_of_mem (List.get_mem v.commands i)))).2 hce.1.1 hce.2 _ _ _) fun {t1} h1 ac hac => ?_
-  refine Grown.Keeps.bind (encodeContext_keeps v.data_isStructureFree ((v.commands.get i).structureFree).payload
+  refine Build.Keeps.bind (encodeContext_keeps v.data_isStructureFree ((v.commands.get i).structureFree).payload
     (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
-  refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Grown.Keeps.bind (encodeDecide_keeps chk senv (v.commands.get i) hce.1 _ _ _ _ _ _ _ _ _)
+  refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
+  refine Build.Keeps.bind (encodeDecide_keeps chk senv (v.commands.get i) hce.1 _ _ _ _ _ _ _ _ _)
     fun {t4} h4 dd hdd => ?_
-  refine Grown.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
-  refine Grown.Keeps.bind (G.add_keeps _ _) fun {t6} h6 f1 hf1 => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t7} h7 fr hfr => ?_
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun {t8} h8 al hal => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
-  refine Grown.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_
-  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t11} h11 ie hie => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 rest hrest => ?_
-  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t13} h13 g hg => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
+  refine Build.Keeps.bind (G.add_keeps _ _) fun {t6} h6 f1 hf1 => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t7} h7 fr hfr => ?_
+  refine Build.Keeps.bind (G.allT_holds _ _) fun {t8} h8 al hal => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
+  refine Build.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_
+  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t11} h11 ie hie => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t12} h12 rest hrest => ?_
+  refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t13} h13 g hg => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨adm, hadmV⟩, c1⟩ := ac
   obtain ⟨⟨dc, ddh⟩, cd⟩ := dd
   obtain ⟨fo, cf⟩ := fr

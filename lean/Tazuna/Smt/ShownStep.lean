@@ -9,7 +9,7 @@ open Tazuna.Ir
 section
 variable (L : Layout) {e : Ty}
 
-def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingShape T e) → Nat → Grown t (PairsIn L)
+def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingShape T e) → Nat → Build t (PairsIn L)
   | [], _ => .pure .nil
   | sh :: shs, k =>
     (idsT L T sh.payload ((Read.of entry).field k 1)).bind fun h1 ps =>
@@ -18,7 +18,7 @@ def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingS
     .pure ((qs.lift h3).append rs)
 
 def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable}
-    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) : Grown t (PairsIn L) :=
+    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) : Build t (PairsIn L) :=
   match L.find? (pendingEntry T) with
   | some _ => slotsIds news fun xs => entryIds L (L.dtOf (pendingEntry T)) xs.snd lf.shapes 0
   | none => .pure .nil
@@ -86,7 +86,7 @@ open TermTable
 theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
     a.admitted.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
   unfold AdmitIn.admitted
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
+  refine Build.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   rw [hc M, TmIn.tm_mk, hal X ((G.andT _ _).le.trans hX) M, List.forall_mem_map]
 
@@ -99,12 +99,12 @@ theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T e)) → (k0 : Nat
   | [], _, _, _ => fun _ _ _ => ⟨fun _ _ _ _ => .nil, fun _ x => nomatch x⟩
   | sh :: shs, k0, t, entry => by
     unfold entryIds
-    refine Grown.Keeps.bind (ids_keeps sh.payload ((Read.when_of entry fun _ => True).field k0 1)) fun h1 ps hps => ?_
-    refine Grown.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (entry.den M).is d k0 = true)
+    refine Build.Keeps.bind (ids_keeps sh.payload ((Read.when_of entry fun _ => True).field k0 1)) fun h1 ps hps => ?_
+    refine Build.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (entry.den M).is d k0 = true)
       (E := fun _ => True) fun X hX M hE => ?_) fun h2 qs hqs => ?_
     · rw [← TmIn.den_lift entry h1]
       exact ((Read.when_of (entry.lift h1) fun _ => True).test k0 (.refl _)) X hX M hE
-    refine Grown.Keeps.bind (entryIds_keeps shs (k0 + 1) _) fun h3 rs hrs X hX M => ?_
+    refine Build.Keeps.bind (entryIds_keeps shs (k0 + 1) _) fun h3 rs hrs X hX M => ?_
     have hden : X.den M entry.id = entry.den M := entry.den_at (by le_chain) M
     have hqs := hqs X (by le_chain) M trivial
     have hrs := hrs X hX M
@@ -204,7 +204,7 @@ theorem eventsRel_wrapped {v : ServiceV T} {X : TermTable} {M : SolverModel} {i 
 
 /-- The ids a step's end shows: those of the event slots `S` that are out lines, and of the requests it sends. -/
 def FinishIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (S : List (Slot [L.sort v.event]))
-    (fo : FinishIn L v lf t) (hS : SlotsValid t S) : Grown t (PairsIn L) :=
+    (fo : FinishIn L v lf t) (hS : SlotsValid t S) : Build t (PairsIn L) :=
   (slotsIds ⟨S, hS⟩ fun xs => idsT L T v.event (.of xs.fst)).bind fun h1 ps =>
   (newsIdsT L lf ⟨fo.val.news.map PendingSlot.slot, fo.valid.2.2.2.1.le h1⟩).bind fun h2 qs =>
   .pure ((ps.lift h2).append qs)
@@ -217,8 +217,8 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
       (∀ evs, EventsRel X M L fo.val.events evs → EventsRel X M L S (x.shownEvents evs)) →
       IdsExact (T := T) X M L ps.val (r.shownIds x) := by
   unfold FinishIn.shownT
-  refine Grown.Keeps.bind (eventIds_keeps ⟨S, hS⟩) fun h1 ps hps => ?_
-  refine Grown.Keeps.bind (newsIdsT_keeps _) fun h2 qs hqs => ?_
+  refine Build.Keeps.bind (eventIds_keeps ⟨S, hS⟩) fun h1 ps hps => ?_
+  refine Build.Keeps.bind (newsIdsT_keeps _) fun h2 qs hqs => ?_
   intro X hX M s0 a r hF hnf ha ho x hSx
   obtain ⟨-, hF⟩ := hF
   split at hF
@@ -233,7 +233,7 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
 
 /-- The ids the step's output shows. Every guard is built only where there are ids to show under it. -/
 def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
-    (o : StepOutIn L v lf inp.stepKind t) : Grown t (PairsIn L) :=
+    (o : StepOutIn L v lf inp.stepKind t) : Build t (PairsIn L) :=
   match inp, o.val, o.valid with
   | .command i _ _, .command co, ho =>
     (AdmitIn.admitted ⟨co.toAdmitOut, ho.1⟩).bind fun h1 ad =>
@@ -269,9 +269,9 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     rename_i co
     unfold StepOutIn.shownT
     dsimp only
-    refine Grown.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
-    refine Grown.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h2 rp hrp => ?_
-    refine Grown.Keeps.bind (Q' := fun X (rej : PairsIn L _) => ∀ M,
+    refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
+    refine Build.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h2 rp hrp => ?_
+    refine Build.Keeps.bind (Q' := fun X (rej : PairsIn L _) => ∀ M,
         (¬ ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ ¬ X.Holds M co.decided.ok) →
           IdsExact (T := T) X M L rej.val []) ∧
         ∀ l, ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ ¬ X.Holds M co.decided.ok) →
@@ -279,12 +279,12 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     · refine (guardIds_keeps (E := fun _ => True) (C := fun X M => (X.Holds M co.callerOk ∧
         ∀ p ∈ co.rules, X.Holds M p.2) ∧ ¬ X.Holds M co.decided.ok) _ _ ?_).mono fun X _ h M => h M trivial
       dsimp only
-      refine Grown.Keeps.bind (G.not_holds _) fun h3 nk hnk X hX M _ => ?_
-      have x3 := (Grown.le _).trans hX
+      refine Build.Keeps.bind (G.not_holds _) fun h3 nk hnk X hX M _ => ?_
+      have x3 := (Build.le _).trans hX
       rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M, hnk X x3 M]
       rfl
-    refine Grown.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h6 fp hfp => ?_
-    refine Grown.Keeps.bind (Q' := fun X (fin : PairsIn L _) => ∀ M,
+    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h6 fp hfp => ?_
+    refine Build.Keeps.bind (Q' := fun X (fin : PairsIn L _) => ∀ M,
         (¬ ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧
           ∀ p ∈ co.decided.ensures, X.Holds M p.2) → IdsExact (T := T) X M L fin.val []) ∧
         ∀ l, ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧
@@ -294,9 +294,9 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
         ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧ ∀ p ∈ co.decided.ensures, X.Holds M p.2) _ _ ?_).mono
         fun X _ h M => h M trivial
       dsimp only
-      refine Grown.Keeps.bind (G.allT_holds _ _) fun h7 al hal => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h8 b hb X hX M _ => ?_
-      have x8 := (Grown.le _).trans hX
+      refine Build.Keeps.bind (G.allT_holds _ _) fun h7 al hal => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h8 b hb X hX M _ => ?_
+      have x8 := (Build.le _).trans hX
       rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M,
         hb X x8 M, hal X (by le_chain) M, List.forall_mem_map]
       rfl
@@ -350,14 +350,14 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     rename_i qo
     unfold StepOutIn.shownT
     dsimp only
-    refine Grown.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h1 rp hrp => ?_
-    refine Grown.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
+    refine Build.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h1 rp hrp => ?_
+    refine Build.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
         (¬ (X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2) → IdsExact (T := T) X M L qs.val []) ∧
         ∀ l, (X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2) → IdsExact (T := T) X M L rp.val l →
           IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
     · exact (guardIds_keeps (E := fun _ => True) (C := fun X M => X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2)
         _ _ ((AdmitIn.admitted_keeps _).mono fun _ _ h M _ => h M)).mono fun X _ h M => h M trivial
-    have l1 := (Grown.le _).trans hX
+    have l1 := (Build.le _).trans hX
     have l : t.Le X := h1.trans l1
     have R := hgs M
     simp only [SymInput.decode] at hdec
@@ -405,7 +405,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     rename_i ao
     unfold StepOutIn.shownT
     dsimp only
-    refine Grown.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
+    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
     refine (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => X.Holds M ao.holds) _ _
       fun X hX M _ => Iff.rfl).mono fun X hX hgs M x s hdec hrel hnf => ?_
     have R := hgs M trivial
@@ -416,7 +416,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
       simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       split at hrel
       · rename_i hb
-        exact R.2 _ hb (hfp X ((Grown.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
+        exact R.2 _ hb (hfp X ((Build.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
       · rename_i hb
         rw [hrel] at hnf ⊢
         exact (R.1 hb).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
@@ -437,8 +437,8 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     rename_i co
     unfold StepOutIn.shownT
     dsimp only
-    refine Grown.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
-    refine Grown.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
+    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
+    refine Build.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
         (¬ (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L qs.val []) ∧
         ∀ l, (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L fp.val l →
           IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
@@ -451,7 +451,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     · rename_i hti
       split at hrel
       · rename_i hfd
-        exact R.2 _ ⟨hti, hfd⟩ (hfp X ((Grown.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
+        exact R.2 _ ⟨hti, hfd⟩ (hfp X ((Build.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
       · rename_i hfd
         rw [hrel] at hnf ⊢
         exact (R.1 fun h => hfd h.2).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
@@ -463,8 +463,8 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     rename_i co
     unfold StepOutIn.shownT
     dsimp only
-    refine Grown.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
-    refine Grown.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
+    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
+    refine Build.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
         (¬ (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L qs.val []) ∧
         ∀ l, (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L fp.val l →
           IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
@@ -477,7 +477,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     · rename_i hti
       split at hrel
       · rename_i hfd
-        exact R.2 _ ⟨hti, hfd⟩ (hfp X ((Grown.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
+        exact R.2 _ ⟨hti, hfd⟩ (hfp X ((Build.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
       · rename_i hfd
         rw [hrel] at hnf ⊢
         exact (R.1 fun h => hfd h.2).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])

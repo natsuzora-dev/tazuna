@@ -482,7 +482,7 @@ theorem stepAsk_goal [Runnable v] (chk : Checked P v)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hside : a.kind.tab.Holds M a.kind.val.side) (hheld : a.kind.tab.Holds M a.kind.val.held)
-    (hcond : a.kind.tab.Holds M a.t.val.cond) {r : Grown a.kind.tab (TmIn · .bool)} (hun : (a.ask r).Refuted M) :
+    (hcond : a.kind.tab.Holds M a.t.val.cond) {r : Build a.kind.tab (TmIn · .bool)} (hun : (a.ask r).Refuted M) :
     ¬ r.tab.Holds M r.val.tm :=
   stepAsk_goalOf chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheld hcond (q := a.ask r) r.le
     ⟨List.append_nil _, rfl⟩ hun

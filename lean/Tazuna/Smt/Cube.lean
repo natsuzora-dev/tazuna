@@ -10,7 +10,7 @@ open Tazuna.Ir
 
 /-- A cube's goal: the assertions `U` adds to `Bj`, and `goal`. -/
 def cubeGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
-    (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) : Grown t (TmIn · .bool) :=
+    (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) : Build t (TmIn · .bool) :=
   (G.allT (U.asserts.drop Bj.asserts.length) fun a ha => hU a (List.mem_of_mem_drop ha)).bind fun hl all =>
     G.andT all (goal.lift hl)
 
@@ -18,7 +18,7 @@ theorem cubeGoal_den {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat
     (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) (M : SolverModel) :
     ((cubeGoal Bj U hU goal).den M).toBool =
       ((U.asserts.drop Bj.asserts.length).all (fun a => (t.den M a.id).toBool) && (goal.den M).toBool) := by
-  rw [cubeGoal, Grown.bind_den, G.andT_den, Grown.val_den, G.allT_den, TmIn.den_lift, toBool_bool]
+  rw [cubeGoal, Build.bind_den, G.andT_den, Build.val_den, G.allT_den, TmIn.den_lift, toBool_bool]
 
 /-- A cube's run in the table `u`: its steps, and its goal, none where it folds to false. -/
 structure CubeRoots (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (u : TermTable) where
@@ -28,7 +28,7 @@ structure CubeRoots (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat)
 /-- A cube's run from the base `Bj`, in a table that keeps `Bj`'s. -/
 abbrev CubeRun {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     (Bj : BaseIn L P v senv) :=
-  Grown Bj.tab (CubeRoots L v lf senv.nT)
+  Build Bj.tab (CubeRoots L v lf senv.nT)
 
 /-- The question of the goal `q` of the cube run `C` from the base `Bj`: `Bj`'s assertions and `q`, with the
 declarations of `Bd`. -/
@@ -86,7 +86,7 @@ variable (L P) in
 /-- The reach cube's run after the base `Bj` extended to `U`: `U`'s steps, and the goal that `U`'s added assertions
 hold and its last step hits `g`; none where that step shows nothing of `g` or the goal folds to false. -/
 def reachGoal (g : BehaviorTarget) {n : Nat} {t : TermTable}
-    (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Grown t (CubeRoots L v lf n) :=
+    (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Build t (CubeRoots L v lf n) :=
   if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.inp then .pure ⟨U.steps, none⟩
   else
     (searchGoal L g U.steps hU.2.2).bind fun hl sg =>
@@ -105,7 +105,7 @@ theorem reachGoal_means [Runnable v] (hc : v.caller.isStructureFree T = true) (g
     exact ⟨fun _ h => (by cases h), fun _ => Or.inl h⟩
   · let S := searchGoal L g U.steps hU.2.2
     have h := cubeGoal_hits hc g Bj U (fun a ha => (hU.1 a ha).le S.le) S.val (searchGoal_keeps g hc hU.2.2)
-    simp only [Grown.Sat, Grown.pure]
+    simp only [Build.Sat, Build.pure]
     refine ⟨fun q hq => ?_, fun hq => .inr ⟨_, h, TmIn.unlessFalse_none hq⟩⟩
     obtain rfl := TmIn.unlessFalse_some hq
     exact h

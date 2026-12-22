@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.ExprSteps
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 section
@@ -20,7 +20,7 @@ theorem Under.lift {Γ : List Ty} {σ : CodesIn L Γ t} {Φ : Type} {fi : Ty.den
   fun ρ hρ => (H ρ (hρ.le hu)).along id fun _ hφ => hφ.le hu
 
 theorem KeepsOk.unlift {Γ : List Ty} {σ : CodesIn L Γ t} {Φ : Type} {fi : Ty.dens T Γ → Fittings T Γ → Prop × Φ} {u : TermTable} {hu : t.Le u}
-    {F : TermTable → Type} {x : GrownE u F} {R : {v : TermTable} → TermTable → F v → Ty.dens T Γ → Prop}
+    {F : TermTable → Type} {x : BuildE u F} {R : {v : TermTable} → TermTable → F v → Ty.dens T Γ → Prop}
     {E : {v : TermTable} → TermTable → F v → Ty.dens T Γ → Φ → Prop} {h : {v : TermTable} → TermTable → F v → Prop}
     (H : KeepsOk x fun X o => Under M (σ.lift hu) fi (R X o) (E X o) (h X o)) : KeepsOk x fun X o => Under M σ fi (R X o) (E X o) (h X o) :=
   fun X hX a e => (H X hX a e).lift
@@ -121,7 +121,7 @@ theorem shapes_nil {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} : Cla
   | .nil, _ => rfl
 
 /-- An expression that builds one term under `true`. -/
-theorem one_ok {Γ : List Ty} {σ : CodesIn L Γ t} {a : Ty} {x : Grown t (TmIn · (L.sort a))} {h : a.termCoded = true} {v : a.den T}
+theorem one_ok {Γ : List Ty} {σ : CodesIn L Γ t} {a : Ty} {x : Build t (TmIn · (L.sort a))} {h : a.termCoded = true} {v : a.den T}
     (hx : x.Keeps fun X y => RelV L a v (X.den M y.id)) : KeepsOk (one x h) (ExprOk M σ (fun _ => v) fun _ _ => (True, Fitting.dflt _)) :=
   (one_keeps hx).mono fun _ _ _ h' _ _ => .always h'.1 h'.2 fun _ _ => ⟨trivial, frel_of_notFn (Ty.notFn_of_termCoded h) _ _ _⟩
 

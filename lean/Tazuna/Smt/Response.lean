@@ -77,7 +77,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
     (ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool))
     (hed : ∀ d, ed = some d → d.2.Built X0) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) {t : TermTable}
     (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy sh.result sh.rejection) t) :
-    Grown t fun u => TmIn u .bool × TmIn u .bool :=
+    Build t fun u => TmIn u .bool × TmIn u .bool :=
   match ed, hed with
   | none, _ => (G.lit true).bind fun _ b => .pure (b, b)
   | some ⟨Γ, d⟩, hd =>
@@ -155,7 +155,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     simp only [ensuresTerm]
     refine .bind (G.lit_keeps true) fun _ b hb => fun X hX M x env a _ _ _ _ _ _ _ _ =>
       ⟨iff_of_true (holds_of_true (c := b.tm) (hb X hX) M) trivial, fun _ => ?_⟩
-    dsimp only [Grown.pure]
+    dsimp only [Build.pure]
     simp [hb X hX M, ensuresHolds, Ensures.fn, Ensures.get?]
   | query es =>
     have hb := hed.built
@@ -171,7 +171,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
     refine .bind (SiteDef.call_exact hd (by le_chain) _ _) fun {t4} h4 o ho => ?_
     refine .bind (G.andT_holds _ _) fun {t5} h5 c hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
-    dsimp only [Grown.pure]
+    dsimp only [Build.pure]
     have l3X : t3.Le X := by le_chain
     have l3 : t.Le t3 := by le_chain
     have hen3 : t3.den M entry.id = .ctor de k [v0, v1, v2, v3] := by
@@ -221,7 +221,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (k : Fin lf.shapes.length) (j : Fin senv.nT) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (toT : TmIn t .int)
     (valT : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
-    Grown t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
   have hm : lf.shapes[k] ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
   have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
@@ -349,32 +349,32 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   replace hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd2
   replace hd3 : (Ty.tuple sh.responseΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd3
   unfold encodeResponse
-  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1 PS hPS => ?_
-  refine Grown.Keeps.bind (pendingSlotAt_keeps L T _ _) fun {t2} h2 sl hslb => ?_
-  refine Grown.Keeps.bind (G.eq_keeps _ _) fun {t3} h3 eqT heq => ?_
-  refine Grown.Keeps.bind (G.is_keeps _) fun {t4} h4 isT his => ?_
-  refine Grown.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
-  refine Grown.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
-  refine Grown.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
-  refine Grown.Keeps.bind (tupleCodes_keeps _ _ _ b3 0) fun {t8} h8 σa hσa => ?_
-  refine Grown.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
-  refine Grown.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.2 (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
+  refine Build.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1 PS hPS => ?_
+  refine Build.Keeps.bind (pendingSlotAt_keeps L T _ _) fun {t2} h2 sl hslb => ?_
+  refine Build.Keeps.bind (G.eq_keeps _ _) fun {t3} h3 eqT heq => ?_
+  refine Build.Keeps.bind (G.is_keeps _) fun {t4} h4 isT his => ?_
+  refine Build.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
+  refine Build.Keeps.bind (tupleCodes_keeps _ _ _ b3 0) fun {t8} h8 σa hσa => ?_
+  refine Build.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
+  refine Build.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.2 (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
     fun {t10} h10 en hen => ?_
-  refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
-  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
-  refine Grown.Keeps.bind (.forall fun M => G.keepQs_keeps (T := lf.table) (M := M) (k := .dsl .fresh []) (eq := .made fun _ p => G.eq p.1 p.2)
+  refine Build.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
+  refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
+  refine Build.Keeps.bind (.forall fun M => G.keepQs_keeps (T := lf.table) (M := M) (k := .dsl .fresh []) (eq := .made fun _ p => G.eq p.1 p.2)
     (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
-  refine Grown.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
-  refine Grown.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t16} h16 fr hfr => ?_
-  refine Grown.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
-  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t19} h19 i1 hi1 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t20} h20 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t21} h21 a2 ha2 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t22} h22 a1' ha1' => ?_
-  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t23} h23 cond hcond => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
+  refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t16} h16 fr hfr => ?_
+  refine Build.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
+  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t19} h19 i1 hi1 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t20} h20 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t21} h21 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t22} h22 a1' ha1' => ?_
+  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t23} h23 cond hcond => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨PS, PSh⟩ := PS
   obtain ⟨sl, slh⟩ := sl
   obtain ⟨evs, c1, c2⟩ := oe

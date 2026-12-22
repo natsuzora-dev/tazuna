@@ -11,7 +11,7 @@ abbrev LtLe (t : TermTable) := TmIn t .bool × TmIn t .bool
 def LtLe.lift {t u : TermTable} (p : LtLe t) (h : t.Le u) : LtLe u := (p.1.lift h, p.2.lift h)
 
 /-- `a`'s tests, then `b`'s where `a` finds the two equal. -/
-def lexT {t : TermTable} (a b : LtLe t) : Grown t LtLe :=
+def lexT {t : TermTable} (a b : LtLe t) : Build t LtLe :=
   (G.not a.1).bind fun h1 n =>
   (G.and (a.2.lift h1) n).bind fun h2 eq =>
   (G.and eq (b.1.lift (by le_chain))).bind fun h3 e1 =>
@@ -53,8 +53,8 @@ theorem rank_inj {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) 
     · exact String.le_antisymm hts hst
 
 /-- Of `rs`, the one at `z`'s variant, counted from `k`. -/
-def byVariantT {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Grown u (TmIn · .bool)) :
-    {t : TermTable} → TmIn t s → (rs : List (Tm .int)) → AllIn (@Tm.Valid .int) t rs → Nat → Grown t (TmIn · .int)
+def byVariantT {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Build u (TmIn · .bool)) :
+    {t : TermTable} → TmIn t s → (rs : List (Tm .int)) → AllIn (@Tm.Valid .int) t rs → Nat → Build t (TmIn · .int)
   | _, _, [], _, _ => G.int 0
   | _, _, [r], h, _ => .pure ⟨r.id, h r (.head _)⟩
   | _, z, r :: r' :: rs, h, k =>
@@ -63,11 +63,11 @@ def byVariantT {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Gro
     G.ite (c.lift h2) ⟨r.id, (h r (.head _)).le (by le_chain)⟩ b
 
 /-- An order of a sort's terms, in any table. -/
-abbrev OrdT (s : SmtSort) := (t : TermTable) → TmIn t s → TmIn t s → Grown t LtLe
+abbrev OrdT (s : SmtSort) := (t : TermTable) → TmIn t s → TmIn t s → Build t LtLe
 
 /-- The rank of `z`'s variant's name among `ats`. -/
-def variantRankT {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Grown u (TmIn · .bool)) (ats : List String)
-    {t : TermTable} (z : TmIn t s) : Grown t (TmIn · .int) :=
+def variantRankT {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Build u (TmIn · .bool)) (ats : List String)
+    {t : TermTable} (z : TmIn t s) : Build t (TmIn · .int) :=
   (G.mapT TmIn.plain ats fun _ a _ => G.int (rank ats a)).bind fun h rs => byVariantT isK (z.lift h) rs.val rs.valid 0
 
 /-- The order of integers. -/
@@ -75,7 +75,7 @@ def intOrd : OrdT .int := fun _ x y =>
   (G.lt x y).bind fun h1 a =>
   (G.le (x.lift h1) (y.lift h1)).bind fun h2 b => .pure (a.lift h2, b)
 
-def enumOrd {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Grown u (TmIn · .bool)) (ats : List String) :
+def enumOrd {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Build u (TmIn · .bool)) (ats : List String) :
     OrdT s := fun _ x y =>
   (variantRankT isK ats x).bind fun h1 rx =>
   (variantRankT isK ats (y.lift h1)).bind fun h2 ry => intOrd _ (rx.lift h2) ry
@@ -110,7 +110,7 @@ def idOrd (d : Nat) : OrdT (.dt d) := fun _ x y =>
   (G.ite (fx.lift (by le_chain)) (b1.lift h19) b2).bind fun h20 le =>
   .pure (lt.lift (by le_chain), le)
 
-def boolIs {t : TermTable} (k : Nat) (x : TmIn t .bool) : Grown t (TmIn · .bool) := if k = 0 then .pure x else G.not x
+def boolIs {t : TermTable} (k : Nat) (x : TmIn t .bool) : Build t (TmIn · .bool) := if k = 0 then .pure x else G.not x
 
 section
 variable (L : Layout)
@@ -168,7 +168,7 @@ theorem lexT_keeps {t : TermTable} (a b : LtLe t) : (lexT a b).Keeps fun X p =>
   refine .bind (G.and_keeps _ _) fun h5 e2 he2 => ?_
   refine .bind (G.or_keeps _ _) fun h6 r2 hr2 X hX M o o' hA hB => ?_
   unfold OrdDen at hA hB ⊢
-  simp only [Grown.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr2 X hX M, he1 X (by le_chain) M,
+  simp only [Build.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr2 X hX M, he1 X (by le_chain) M,
     he2 X (by le_chain) M, he X (by le_chain) M, hn X (by le_chain) M, hA.1, hA.2, hB.1, hB.2]
   cases o <;> cases o' <;> exact ⟨rfl, rfl⟩
 
@@ -201,7 +201,7 @@ theorem intOrd_keeps {t : TermTable} (x y : TmIn t .int) : (intOrd t x y).Keeps 
   unfold intOrd
   refine .bind (G.lt_keeps _ _) fun h1 r1 hr1 => .bind (G.le_keeps _ _) fun h2 r2 hr2 X hX M a b ha hb => ?_
   unfold OrdDen
-  simp only [Grown.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr2 X hX M, ha, hb]
+  simp only [Build.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr2 X hX M, ha, hb]
   simp only [Val.toInt, ErlangTerm.cmp_int, (int_cmp a b).1, (int_cmp a b).2]; exact ⟨rfl, rfl⟩
 
 theorem strOrd_keeps {t : TermTable} (x y : TmIn t .str) : (strOrd t x y).Keeps fun X p =>
@@ -211,13 +211,13 @@ theorem strOrd_keeps {t : TermTable} (x y : TmIn t .str) : (strOrd t x y).Keeps 
   refine .bind (G.slt_keeps _ _) fun h1 r1 hr1 => .bind (G.eq_keeps _ _) fun h2 r2 hr2 =>
     .bind (G.or_keeps _ _) fun h3 r3 hr3 X hX M a b ha hb => ?_
   unfold OrdDen
-  simp only [Grown.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr3 X hX M, hr2 X (by le_chain) M, ha, hb]
+  simp only [Build.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr3 X hX M, hr2 X (by le_chain) M, ha, hb]
   simp only [Val.toStr, ErlangTerm.cmp_bin, (string_cmp a.1 b.1).1, (string_cmp a.1 b.1).2, val_str_beq, Val.toBool]
   refine ⟨rfl, ?_⟩
   congr 1
 
 section
-variable {s : SmtSort} {isK : {u : TermTable} → Nat → TmIn u s → Grown u (TmIn · .bool)} {Q : Val → Prop} {κ : Val → Nat}
+variable {s : SmtSort} {isK : {u : TermTable} → Nat → TmIn u s → Build u (TmIn · .bool)} {Q : Val → Prop} {κ : Val → Nat}
   {n : Nat} (hK : ∀ {u : TermTable} (z : TmIn u s) (k : Nat), k < n → (isK k z).Keeps fun X c =>
     ∀ M, Q (X.den M z.id) → X.den M c.id = .bool (k == κ (X.den M z.id)))
 include hK
@@ -239,7 +239,7 @@ theorem byVariantT_keeps : {t : TermTable} → (z : TmIn t s) → (ns : List Int
     refine .bind (byVariantT_keeps _ (m' :: ms) (r' :: rs) _ (k + 1) (by simp; omega)
       fun X hX => (hrs X (by le_chain)).2) fun h2 b hb => ?_
     refine (G.ite_keeps _ _ _).mono fun X hX hx M hQ hk m0 hm => ?_
-    have lX := (Grown.le _).trans hX
+    have lX := (Build.le _).trans hX
     rw [hx M]
     simp only [TmIn.lift_id, hc X (by le_chain) M hQ]
     by_cases e : k = κ (X.den M z.id)
@@ -274,7 +274,7 @@ theorem enumOrd_keeps (ats : List String) (hn : ats.length ≤ n) {t : TermTable
   unfold enumOrd
   refine .bind (variantRankT_keeps hK ats hn _) fun h1 rx hrx => .bind (variantRankT_keeps hK ats hn _)
     fun h2 ry hry => (intOrd_keeps _ _).mono fun X hX hp M qx qy hkx hky => ?_
-  have lX := (Grown.le _).trans hX
+  have lX := (Build.le _).trans hX
   have hp := hp M _ _ (hrx X (by le_chain) M qx hkx) (hry X lX M qy hky)
   have mx := List.getElem_mem hkx
   have my := List.getElem_mem hky
@@ -320,7 +320,7 @@ theorem idOrd_keeps {d : Nat} {t : TermTable} (x y : TmIn t (.dt d)) : (idOrd d 
   have hny := hny X (by le_chain) M
   simp only [TmIn.lift_id, ha, hb] at hsx hsy hix hiy hnx hny
   unfold OrdDen
-  simp only [Grown.pure, TmIn.lift_id, hp1 X (by le_chain) M, hp2 X hX M, ha1 X (by le_chain) M, ha2 X (by le_chain) M,
+  simp only [Build.pure, TmIn.lift_id, hp1 X (by le_chain) M, hp2 X hX M, ha1 X (by le_chain) M, ha2 X (by le_chain) M,
     hb1 X (by le_chain) M, hb2 X (by le_chain) M, hfx X (by le_chain) M, hfy X (by le_chain) M,
     ht X (by le_chain) M, hf X (by le_chain) M, ha, hb]
   cases a with
@@ -408,7 +408,7 @@ theorem ordFieldsBy_keeps (L : Layout) (d : Nat) : (ts : List Ty) → (o : (t : 
     refine .bind (ordFieldsBy_keeps L d ts _ (fun u hu => ih u (List.mem_cons_of_mem _ hu)) (j + 1) p2 hp2 _ _)
       fun g4 q2 hq2 => ?_
     refine (lexT_keeps _ _).mono fun X hX hp M hts a b xv yv ha hb hxs hys => ?_
-    have lX := (Grown.le _).trans hX
+    have lX := (Build.le _).trans hX
     have ht : t.isStructureFree T = true := by
       simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hts; exact hts.1
     have hts' : (Ty.tuple ts).isStructureFree T = true := by

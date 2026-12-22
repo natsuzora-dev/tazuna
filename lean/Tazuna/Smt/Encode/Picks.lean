@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Arith
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 theorem adt_keeps (M : SolverModel) {i : Nat} {args : List Ty} {hs : L.sort (.adt i args) = .dt (L.dtOf (.adt i args))}
@@ -46,7 +46,7 @@ theorem ownT_keeps {key : OwnKey} {it : TmIn t (L.sort key.payload)} {ans : Args
 section
 variable {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (wins : Int → Int → Bool) (key : α → Int)
 
-theorem winsT_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Grown u (TmIn · .bool)}
+theorem winsT_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Build u (TmIn · .bool)}
     (hlt : ∀ {u} (a b : TmIn u .int), (lt a b).Keeps fun X r => ∀ M, X.den M r.id = .bool (wins (X.den M a.id).toInt (X.den M b.id).toInt))
     (S : SlotsIn t ss) (k : TmIn t .int) (ks : TmsIn .int t) :
     (pickCode.winsT S lt k ks).Keeps fun X w => ∀ kv sv ys, X.den M k.id = .int kv →
@@ -55,9 +55,9 @@ theorem winsT_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Gr
   .bind (mapT_keeps (R := fun k' X q => ∀ M, X.den M q.id = .bool (!wins (X.den M k.id).toInt (X.den M k'.id).toInt)) _ _
       fun k' hk _ h => .bind (hlt _ _) fun h1 c hc X hX M => by
         refine (not_keeps _ X hX M).trans ?_
-        rw [hc X ((Grown.le _).trans hX) M]; rfl) fun h1 qs hqs =>
+        rw [hc X ((Build.le _).trans hX) M]; rfl) fun h1 qs hqs =>
     .bind (countT_keeps _) fun h2 n hn => .bind (int_keeps 1) fun h3 o ho X hX kv sv ys ek hA => by
-      have hX' := (Grown.le _).trans hX
+      have hX' := (Build.le _).trans hX
       rw [eq_keeps _ _ X hX M, TmIn.lift_id, ho X hX' M,
         hn X (by le_chain) (P := fun z => !wins kv (key z)) M sv ys (alignedV_forall2q _ (fun y _ _ hG hv => by
           rw [hG M, ek, hv]; rfl) (hqs X (by le_chain)) hA)]
@@ -67,7 +67,7 @@ theorem winsT_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Gr
       (cases e : (List.filter (fun z => !wins kv (key z)) ys).length == 1 <;> simp_all); omega
 end
 
-theorem pickCode_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Grown u (TmIn · .bool)} (wins : Int → Int → Bool)
+theorem pickCode_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Build u (TmIn · .bool)} (wins : Int → Int → Bool)
     (hlt : ∀ {u} (a b : TmIn u .int), (lt a b).Keeps fun X r => ∀ M, X.den M r.id = .bool (wins (X.den M a.id).toInt (X.den M b.id).toInt))
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)

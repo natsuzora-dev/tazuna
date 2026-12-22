@@ -1,6 +1,6 @@
 import Tazuna.Smt.SlotBuild
 
-/-! The slot builders on typed handles. -/
+/-! The slot builders. -/
 
 namespace Tazuna.Smt
 
@@ -10,14 +10,14 @@ open Tazuna.Ir (Forall2)
 namespace G
 variable {ss : List SmtSort} {t : TermTable} {s r : SmtSort} {β : Type}
 
-def countT (S : SlotsIn t ss) (qs : TmsIn .bool t) : Grown t (TmIn · .int) :=
+def countT (S : SlotsIn t ss) (qs : TmsIn .bool t) : Build t (TmIn · .int) :=
   foldSlots (fun f q => (and f q).bind fun _ c => oneIf c) add (int 0) S qs
 
 /-- Each occupied slot's `q` holds. -/
-def allSlotT (S : SlotsIn t ss) (qs : TmsIn .bool t) : Grown t (TmIn · .bool) :=
+def allSlotT (S : SlotsIn t ss) (qs : TmsIn .bool t) : Build t (TmIn · .bool) :=
   foldSlots (fun f q => (not f).bind fun h nf => or nf (q.lift h)) and (lit true) S qs
 
-def sumSlotT (S : SlotsIn t ss) (qs : TmsIn .int t) : Grown t (TmIn · .int) :=
+def sumSlotT (S : SlotsIn t ss) (qs : TmsIn .int t) : Build t (TmIn · .int) :=
   foldSlots (fun f q => (int 0).bind fun h z => ite (f.lift h) (q.lift h) z) add (int 0) S qs
 
 section
@@ -28,7 +28,7 @@ theorem countT_keeps (qs : TmsIn .bool t) : (countT S qs).Keeps fun X r => ∀ {
   (foldSlots_keeps (E := E) (V := fun y v => v = .bool (P y)) (oneV := fun f q => .int (if (f.toBool && q.toBool) then 1 else 0))
     (opV := fun a b => .int (a.toInt + b.toInt)) (φ := fun n : Nat => .int n) (fun y n => if P y then n + 1 else n) 0
     (fun f q => .bind (and_keeps f q) fun h c hc X hX M => by
-      rw [oneIf_keeps c X hX M, hc X ((Grown.le _).trans hX) M]; rfl)
+      rw [oneIf_keeps c X hX M, hc X ((Build.le _).trans hX) M]; rfl)
     add_keeps (int_keeps 0) (fun _ _ => by simp [Val.toBool, Val.toInt])
     (fun y q n h => by subst h; cases P y <;> simp [Val.toBool, Val.toInt]; omega) S qs X hX M sv ys hA).trans
     (congrArg (fun n : Nat => Val.int n) (by
@@ -42,7 +42,7 @@ theorem allSlotT_keeps (qs : TmsIn .bool t) : (allSlotT S qs).Keeps fun X r => �
     (oneV := fun f q => .bool (!f.toBool || q.toBool)) (opV := fun a b => .bool (a.toBool && b.toBool)) (φ := .bool)
     (fun y b => P y && b) true
     (fun f q => .bind (not_keeps f) fun h c hc X hX M => by
-      rw [or_keeps _ _ X hX M, hc X ((Grown.le _).trans hX) M]; rfl)
+      rw [or_keeps _ _ X hX M, hc X ((Build.le _).trans hX) M]; rfl)
     and_keeps (lit_keeps true) (fun _ _ => rfl) (fun y q n h => by subst h; rfl) S qs X hX M sv ys hA).trans
     (congrArg _ (by clear hA; induction ys with
         | nil => rfl
@@ -53,7 +53,7 @@ theorem sumSlotT_keeps (qs : TmsIn .int t) : (sumSlotT S qs).Keeps fun X r =>
     AlignedV X M E (fun y v => v = .int (g y)) S.val qs.val sv ys → X.den M r.id = .int (ys.map g).sum := fun X hX _ E g M sv ys hA =>
   (foldSlots_keeps (E := E) (V := fun y v => v = .int (g y)) (oneV := fun f q => if f.toBool then q else .int 0) (opV := fun a b => .int (a.toInt + b.toInt)) (φ := .int) (fun y n => g y + n) 0
     (fun f q => .bind (int_keeps 0) fun h z hz X hX M => by
-      rw [ite_keeps _ _ _ X hX M, hz X ((Grown.le _).trans hX) M]; rfl)
+      rw [ite_keeps _ _ _ X hX M, hz X ((Build.le _).trans hX) M]; rfl)
     add_keeps (int_keeps 0) (fun _ _ => by simp [Val.toBool, Val.toInt])
     (fun y q n h => by subst h; simp [Val.toBool, Val.toInt]) S qs X hX M sv ys hA).trans
     (by rw [List.sum, List.foldr_map])
@@ -67,7 +67,7 @@ theorem allSlotT_holds (S : SlotsIn t ss) (qs : TmsIn .bool t) : (allSlotT S qs)
     (oneV := fun X M p => .bool (!(X.den M p.1.1.id).toBool || (X.den M p.2.id).toBool))
     (opV := fun a b => .bool (a.toBool && b.toBool))
     (fun x => .bind (not_keeps _) fun h c hc X hX M => by
-      rw [or_keeps _ _ X hX M, hc X ((Grown.le _).trans hX) M]; rfl)
+      rw [or_keeps _ _ X hX M, hc X ((Build.le _).trans hX) M]; rfl)
     and_keeps (lit_keeps true) _ (zip_valid S.valid qs.valid)).mono fun X _ h M => by
       refine (iff_of_eq (congrArg (Val.toBool · = true) (h M))).trans ?_
       generalize S.val = S; generalize qs.val = qs
@@ -82,7 +82,7 @@ theorem allSlotT_holds (S : SlotsIn t ss) (qs : TmsIn .bool t) : (allSlotT S qs)
 
 /-- The slots, occupied where they were and their `q` holds. -/
 def filterSlots : {t : TermTable} → (S : List (Slot ss)) → (qs : List (Tm .bool)) → SlotsValid t S → QsValid t qs →
-    Grown t (SlotsIn · ss)
+    Build t (SlotsIn · ss)
   | _, sl :: S, q :: qs, hS, hq =>
     have hS' := slotsValid_cons.1 hS
     (and ⟨sl.1.id, hS'.1.1⟩ ⟨q.id, hq q (.head _)⟩).bind fun h1 c =>
@@ -97,7 +97,7 @@ theorem filterSlots_keeps : {t : TermTable} → (S : List (Slot ss)) →
   | _, sl :: S, q :: qs, hS, hq => by
     rw [filterSlots]
     refine .bind (and_keeps _ _) fun h1 c hc => .bind (filterSlots_keeps S qs _ _) fun h2 r hr X hX => ?_
-    replace hX := (Grown.le _).trans hX
+    replace hX := (Build.le _).trans hX
     refine ⟨fun h => congrArg (· + 1) ((hr X hX).1 (by simpa using h)), fun {α E P} M sv ys hA => ?_⟩
     have ec := hc X (by le_chain) M
     match sv, ys, hA with
@@ -123,7 +123,7 @@ theorem filterSlots_keeps : {t : TermTable} → (S : List (Slot ss)) →
 second result is whether it still waits after the last slot. Each slot's flag holds every earlier slot's, and its
 `here` guards every item. -/
 def insertSlots : {t : TermTable} → ItemsIn t ss → TmIn t .bool → (S : List (Slot ss)) → SlotsValid t S →
-    Grown t fun u => SlotsIn u ss × TmIn u .bool
+    Build t fun u => SlotsIn u ss × TmIn u .bool
   | _, _, p, [], _ => .pure (⟨[], slotsValid_nil⟩, p)
   | _, x, p, sl :: S, hS =>
     have hS' := slotsValid_cons.1 hS
@@ -140,7 +140,7 @@ theorem itemsIte_keeps (c : TmIn t .bool) (xs ys : ItemsIn t ss) : (itemsIte c x
     r.items.dens X M = if (X.den M c.id).toBool then xs.items.dens X M else ys.items.dens X M := fun X hX M => by
   have hle := (itemsIte c xs ys).le.trans hX
   have h := itemsIte_sat c M xs ys
-  unfold Grown.Sat ItemsIn.dens at h
+  unfold Build.Sat ItemsIn.dens at h
   rw [SlotItems.dens_le hX M (itemsIte c xs ys).val.valid, h, TmIn.den_at c hle, SlotItems.dens_le hle M xs.valid,
     SlotItems.dens_le hle M ys.valid]
 
@@ -172,7 +172,7 @@ theorem insertSlots_keeps : {t : TermTable} → (x : ItemsIn t ss) → (p : TmIn
 /-- The slots `U` with the items of each occupied slot of `S` in the first free slot in turn, read again from the
 collection after each insertion; the second result is that each found one. -/
 def moveAll (d dt : Nat) : {t : TermTable} → SlotsIn t ss → (S : List (Slot ss)) → SlotsValid t S →
-    Grown t fun u => SlotsIn u ss × TmIn u .bool
+    Build t fun u => SlotsIn u ss × TmIn u .bool
   | _, U, [], _ => (lit true).bind fun h1 c => .pure (U.lift h1, c)
   | _, U, sl :: S, hS =>
     have hS' := slotsValid_cons.1 hS
@@ -186,7 +186,7 @@ def moveAll (d dt : Nat) : {t : TermTable} → SlotsIn t ss → (S : List (Slot 
 /-- The slots `S` carried into `n` slots of the collection datatype `d`: padded with free slots holding `dflt` when
 they fit, else moved one by one into `n` free slots, with the condition that the occupied ones fit. -/
 def resizeSlots (d dt : Nat) (dflt : ItemsIn t ss) (n : Nat) (S : SlotsIn t ss) :
-    Grown t fun u => SlotsIn u ss × TmIn u .bool :=
+    Build t fun u => SlotsIn u ss × TmIn u .bool :=
   (lit false).bind fun h1 ff =>
   have hf : (ff.tm, dflt.items).1.Valid _ ∧ (ff.tm, dflt.items).2.Valid _ := ⟨ff.valid, dflt.valid.le h1⟩
   if S.val.length ≤ n then
@@ -305,7 +305,7 @@ theorem resizeSlots_keeps {α : Type} (E : α → List Val → Prop) (d dt : Nat
       rw [← slotsDen_length hSd] at this
       exact ⟨fun _ => by omega, fun _ => congrArg Val.toBool (htr X (by le_chain) M)⟩
   · refine (moveAll_keeps E d dt _ _ _).mono fun X hX h => ⟨fun M sv ys hSd hw hy hc => ?_, fun M sv hSd hw => ?_⟩
-    all_goals have he := empty_den (T := X) (M := ‹SolverModel›) (ff := ff.tm) (fun M => hff X ((Grown.le _).trans hX) M) dflt.items n
+    all_goals have he := empty_den (T := X) (M := ‹SolverModel›) (ff := ff.tm) (fun M => hff X ((Build.le _).trans hX) M) dflt.items n
     · obtain ⟨tv, zs, r1, r2, r3, r4, r5⟩ := h.1 M sv ys _ [] hSd hw hy he (hfree X M n)
         (by simp [Holds2, occupied_empty, Forall2]) hc
       exact ⟨tv, zs, r1, by simpa using r2, r3, by simpa using r4, r5⟩

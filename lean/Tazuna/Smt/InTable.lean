@@ -1,7 +1,7 @@
 import Tazuna.Smt.TermTable
 
 /-! Handles typed by the table they are in, and values built from a table. A builder takes handles of `t` and gives a
-`Grown t F`: the bigger table, the proof that it keeps `t`, and its value typed by that table. A handle moves to a
+`Build t F`: the bigger table, the proof that it keeps `t`, and its value typed by that table. A handle moves to a
 table that keeps its own with `lift`, which costs nothing at run time and keeps its value (`TmIn.den_lift`), so what a
 claim says of a built value holds in every later table without restating it. -/
 
@@ -61,7 +61,7 @@ namespace TmIn
 
 variable {t t' : TermTable} {s : SmtSort}
 
-/-- The handle for layers not typed by their table yet. -/
+/-- The handle without its table, as the records that keep one proof for all their handles hold it. -/
 @[inline] def tm (x : TmIn t s) : Tm s := ⟨x.id⟩
 
 @[inline] def lift (x : TmIn t s) (h : t.Le t') : TmIn t' s := ⟨x.id, x.valid.le h⟩
@@ -97,96 +97,96 @@ theorem den_at (x : TmIn t s) (h : t.Le t') (M : SolverModel) : t'.den M x.id = 
 end TmIn
 
 /-- A value built from `t`: the table it is in, which keeps `t`'s nodes. -/
-structure Grown (t : TermTable) (F : TermTable → Type) where
+structure Build (t : TermTable) (F : TermTable → Type) where
   tab : TermTable
   le : t.Le tab
   val : F tab
 
-namespace Grown
+namespace Build
 
 variable {t : TermTable} {F G : TermTable → Type} {s : SmtSort}
 
-@[inline] def pure (a : F t) : Grown t F := ⟨t, .refl t, a⟩
+@[inline] def pure (a : F t) : Build t F := ⟨t, .refl t, a⟩
 
 /-- The continuation gets the growth proof, with which it lifts the handles it still uses. -/
-@[inline] def bind (x : Grown t F) (k : {t' : TermTable} → t.Le t' → F t' → Grown t' G) : Grown t G :=
+@[inline] def bind (x : Build t F) (k : {t' : TermTable} → t.Le t' → F t' → Build t' G) : Build t G :=
   let r := k x.le x.val
   ⟨r.tab, x.le.trans r.le, r.val⟩
 
 /-- `bind` whose continuation also gets the claim `hx` on the value, for values whose own proofs need it. -/
-@[inline] def bindSat {P : {t' : TermTable} → F t' → Prop} (x : Grown t F) (hx : P x.val)
-    (k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Grown t' G) : Grown t G :=
+@[inline] def bindSat {P : {t' : TermTable} → F t' → Prop} (x : Build t F) (hx : P x.val)
+    (k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Build t' G) : Build t G :=
   let r := k x.le x.val hx
   ⟨r.tab, x.le.trans r.le, r.val⟩
 
 /-- The value at a built handle: an observation that does not depend on the table's type, so it rewrites through
 `bind`. -/
-noncomputable def den (x : Grown t (TmIn · s)) (M : SolverModel) : Val := x.val.den M
+noncomputable def den (x : Build t (TmIn · s)) (M : SolverModel) : Val := x.val.den M
 
 /-- `x` as built from a table that `x`'s start keeps: from a fork, whose nodes go to a segment of their own, or from
 the empty table, for a value whose start no reader needs (`Rooted`). -/
-@[inline] def weaken {t₀ : TermTable} (h : t₀.Le t) (x : Grown t F) : Grown t₀ F := ⟨x.tab, h.trans x.le, x.val⟩
+@[inline] def weaken {t₀ : TermTable} (h : t₀.Le t) (x : Build t F) : Build t₀ F := ⟨x.tab, h.trans x.le, x.val⟩
 
-@[simp] theorem weaken_den {t₀ : TermTable} (h : t₀.Le t) (x : Grown t (TmIn · s)) (M : SolverModel) :
+@[simp] theorem weaken_den {t₀ : TermTable} (h : t₀.Le t) (x : Build t (TmIn · s)) (M : SolverModel) :
     (x.weaken h).den M = x.den M := rfl
 
 /-- A claim on the built value. -/
-def Sat (x : Grown t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.val
+def Sat (x : Build t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.val
 
-@[simp] theorem val_den (x : Grown t (TmIn · s)) (M : SolverModel) : x.val.den M = x.den M := rfl
+@[simp] theorem val_den (x : Build t (TmIn · s)) (M : SolverModel) : x.val.den M = x.den M := rfl
 
-@[simp] theorem bind_den (x : Grown t F) (k : {t' : TermTable} → t.Le t' → F t' → Grown t' (TmIn · s))
+@[simp] theorem bind_den (x : Build t F) (k : {t' : TermTable} → t.Le t' → F t' → Build t' (TmIn · s))
     (M : SolverModel) : (x.bind k).den M = (k x.le x.val).den M := rfl
 
-@[simp] theorem bindSat_den {P : {t' : TermTable} → F t' → Prop} (x : Grown t F) (hx : P x.val)
-    (k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Grown t' (TmIn · s)) (M : SolverModel) :
+@[simp] theorem bindSat_den {P : {t' : TermTable} → F t' → Prop} (x : Build t F) (hx : P x.val)
+    (k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Build t' (TmIn · s)) (M : SolverModel) :
     (x.bindSat hx k).den M = (k x.le x.val hx).den M := rfl
 
-@[simp] theorem pure_den (a : TmIn t s) (M : SolverModel) : (Grown.pure (F := (TmIn · s)) a).den M = a.den M := rfl
+@[simp] theorem pure_den (a : TmIn t s) (M : SolverModel) : (Build.pure (F := (TmIn · s)) a).den M = a.den M := rfl
 
-@[simp] theorem bind_sat (x : Grown t F) (k : {t' : TermTable} → t.Le t' → F t' → Grown t' G)
+@[simp] theorem bind_sat (x : Build t F) (k : {t' : TermTable} → t.Le t' → F t' → Build t' G)
     (P : {t' : TermTable} → G t' → Prop) : (x.bind k).Sat P ↔ (k x.le x.val).Sat P := Iff.rfl
 
 /-- The claim `Q` on the built value, in every table that keeps the one it is in: the form of a claim that speaks of
 tables, read where later values are built. -/
-def Keeps (x : Grown t F) (Q : {u : TermTable} → TermTable → F u → Prop) : Prop := ∀ X, x.tab.Le X → Q X x.val
+def Keeps (x : Build t F) (Q : {u : TermTable} → TermTable → F u → Prop) : Prop := ∀ X, x.tab.Le X → Q X x.val
 
 variable {Q Q' : {u : TermTable} → TermTable → F u → Prop}
 
 /-- What is built, with a claim that holds of it. -/
-@[inline] def sure (x : Grown t F) {P : {u : TermTable} → F u → Prop} (h : x.Sat P) : Grown t fun u => { a : F u // P a } :=
+@[inline] def sure (x : Build t F) {P : {u : TermTable} → F u → Prop} (h : x.Sat P) : Build t fun u => { a : F u // P a } :=
   ⟨x.tab, x.le, x.val, h⟩
 
 /-- A claim on what a `bind` builds is one on what its continuation builds. -/
-theorem keeps_bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' → Grown t' G}
+theorem keeps_bind {x : Build t F} {k : {t' : TermTable} → t.Le t' → F t' → Build t' G}
     {Q : {u : TermTable} → TermTable → G u → Prop} (h : (k x.le x.val).Keeps Q) : (x.bind k).Keeps Q := h
 
-theorem Keeps.mono {x : Grown t F} (h : x.Keeps Q) (hq : ∀ X, x.tab.Le X → Q X x.val → Q' X x.val) : x.Keeps Q' :=
+theorem Keeps.mono {x : Build t F} (h : x.Keeps Q) (hq : ∀ X, x.tab.Le X → Q X x.val → Q' X x.val) : x.Keeps Q' :=
   fun X hX => hq X hX (h X hX)
 
-theorem Keeps.and {x : Grown t F} (h : x.Keeps Q) (h' : x.Keeps Q') : x.Keeps fun X r => Q X r ∧ Q' X r :=
+theorem Keeps.and {x : Build t F} (h : x.Keeps Q) (h' : x.Keeps Q') : x.Keeps fun X r => Q X r ∧ Q' X r :=
   fun X hX => ⟨h X hX, h' X hX⟩
 
 /-- A claim of each `i`, as one claim of them all. -/
-theorem Keeps.forall {ι : Type} {x : Grown t F} {Q : ι → {t' : TermTable} → TermTable → F t' → Prop} (h : ∀ i, x.Keeps (Q i)) :
+theorem Keeps.forall {ι : Type} {x : Build t F} {Q : ι → {t' : TermTable} → TermTable → F t' → Prop} (h : ∀ i, x.Keeps (Q i)) :
     x.Keeps fun X r => ∀ i, Q i X r := fun X hX i => h i X hX
 
-theorem Keeps.weaken {t₀ : TermTable} {x : Grown t F} (h : x.Keeps Q) (hle : t₀.Le t) : (x.weaken hle).Keeps Q := h
+theorem Keeps.weaken {t₀ : TermTable} {x : Build t F} (h : x.Keeps Q) (hle : t₀.Le t) : (x.weaken hle).Keeps Q := h
 
 /-- A claim on what a `bind` builds, from the claim `hx` on what it binds, which the continuation's proof gets. -/
-theorem Keeps.bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' → Grown t' G}
+theorem Keeps.bind {x : Build t F} {k : {t' : TermTable} → t.Le t' → F t' → Build t' G}
     {Q : {u : TermTable} → TermTable → G u → Prop} (hx : x.Keeps Q')
     (hk : ∀ {t' : TermTable} (h : t.Le t') (a : F t'), (∀ X, t'.Le X → Q' X a) → (k h a).Keeps Q) :
     (x.bind k).Keeps Q :=
   hk x.le x.val hx
 
-end Grown
+end Build
 
 /-- A build that any table can take. -/
-abbrev Make (F : TermTable → Type) := (t : TermTable) → Grown t F
+abbrev Make (F : TermTable → Type) := (t : TermTable) → Build t F
 
 /-- Values whose nodes are in a table of their own, with no start a reader needs. -/
-abbrev Rooted (F : TermTable → Type) := Grown .empty F
+abbrev Rooted (F : TermTable → Type) := Build .empty F
 
 /-- `a` with its table. -/
 @[inline] def Rooted.of {F : TermTable → Type} (t : TermTable) (a : F t) : Rooted F := ⟨t, TermTable.empty_le t, a⟩

@@ -200,7 +200,7 @@ theorem shapeIdxs_getElem? {shs : List (PendingShape T e)} {ds : List (String ×
 
 variable (L) in
 def entryAt {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.dt dE)) (key : ExternalKey) (i j : Nat) :
-    Grown t (TmIn · (.dt dP)) :=
+    Build t (TmIn · (.dt dP)) :=
   (G.ctor dk 0 keyT).bind fun h1 k =>
   (G.sel (s := L.sort key.payload) dE i 0 (req.lift h1)).bind fun h2 a =>
   (G.sel (s := L.sort (.tuple key.ensures.keyΓ)) dE i 1 (req.lift (by le_chain))).bind fun h3 b =>
@@ -210,8 +210,8 @@ def entryAt {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.d
 /-- A term by the constructor `i` of `dE` that `req` has: `one` of it and the number `js` gives it, or `dflt` where `js`
 gives it none. `one` is a parameter so that this unfolds without it. -/
 def byConstructor {α : Type} {s : SmtSort} (dE : Nat)
-    (one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Grown u (TmIn · s)) :
-    {t : TermTable} → TmIn t s → ArgsIn t → TmIn t (.dt dE) → Nat → List (α × Option Nat) → Grown t (TmIn · s)
+    (one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Build u (TmIn · s)) :
+    {t : TermTable} → TmIn t s → ArgsIn t → TmIn t (.dt dE) → Nat → List (α × Option Nat) → Build t (TmIn · s)
   | _, dflt, _, _, _, [] => .pure dflt
   | _, dflt, as, req, i, (_, none) :: js => byConstructor dE one dflt as req (i + 1) js
   | _, _, as, req, i, [(key, some j)] => one as req key i j
@@ -224,7 +224,7 @@ def byConstructor {α : Type} {s : SmtSort} (dE : Nat)
 variable (L) in
 /-- A request's pending entry: at each constructor `js` gives a shape, the entry of that shape. -/
 def entryT {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (keyT : ArgsIn t) (req : TmIn t (.dt dE))
-    (js : List (ExternalKey × Option Nat)) : Grown t (TmIn · (.dt dP)) :=
+    (js : List (ExternalKey × Option Nat)) : Build t (TmIn · (.dt dP)) :=
   byConstructor dE (entryAt L dE dP dk) dflt keyT req 0 js
 
 def ShapedFrom (shs : List (PendingShape T e)) (ds : List (String × (ExternalDeclaredV T))) (snd : Requester T) (req : RequestV T e) :
@@ -314,7 +314,7 @@ theorem entryAt_keeps {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : 
   unfold entryAt
   refine .bind (G.ctor_keeps _ _ _) fun h1 k hk => .bind (G.sel_keeps _) fun h2 a ha => .bind (G.sel_keeps _) fun h3 b hb =>
     .bind (G.sel_keeps _) fun h4 c hc X hX M => ?_
-  have h5 := (Grown.le _).trans hX
+  have h5 := (Build.le _).trans hX
   have e := G.ctor_keeps _ _ _ X hX M
   refine e.trans ?_
   have e1 := hk X (by le_chain) M
@@ -326,7 +326,7 @@ theorem entryAt_keeps {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : 
   rw [e1, e2, e3, e4]; rfl
 
 theorem byConstructor_keeps {α : Type} {s : SmtSort} {dE : Nat} {V : TermTable → SolverModel → List (Σ s, Tm s) → Tm (.dt dE) → Nat → Nat → Val}
-    {one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Grown u (TmIn · s)}
+    {one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Build u (TmIn · s)}
     (hone : ∀ {u : TermTable} (as : ArgsIn u) (req : TmIn u (.dt dE)) key i j, (one as req key i j).Keeps fun X r =>
       ∀ M, X.den M r.id = V X M as.args req.tm i j) :
     {t : TermTable} → (dflt : TmIn t s) → (as : ArgsIn t) → (req : TmIn t (.dt dE)) → (i0 : Nat) →
@@ -352,7 +352,7 @@ theorem byConstructor_keeps {α : Type} {s : SmtSort} {dE : Nat} {V : TermTable 
     rw [byConstructor]
     · refine .bind (G.is_keeps _) fun h1 g hg => .bind (hone _ _ _ _ _) fun h2 a ha =>
         .bind (byConstructor_keeps hone _ _ _ (i0 + 1) (j2 :: js)) fun h3 b hb X hX M vals i key' j' he hj => ?_
-      have l3 := (Grown.le _).trans hX
+      have l3 := (Build.le _).trans hX
       rw [G.ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, hg X (by le_chain) M, he]
       cases i with
       | zero =>

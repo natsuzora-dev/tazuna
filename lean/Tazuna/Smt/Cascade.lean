@@ -32,7 +32,7 @@ abbrev SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := 
 
 /-- Whether the cascade faults or is left with a queue when its fuel is out. -/
 def SettleIn.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   G.or ⟨o.val.terms.fault.id, o.valid.2.2.1⟩ ⟨o.val.over.id, o.valid.2.1⟩
 
 theorem SettleIn.faultT_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
@@ -46,7 +46,7 @@ variable (L : Layout) {P : List (AnySite T)}
 the condition it runs on, the fault of a queue left when the fuel is out, and the terms after. -/
 def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
-    OwnsIn L v.event t → StepTermsIn L v lf t → Grown t (fun u => SettleIn L v lf u × TmIn u .bool)
+    OwnsIn L v.event t → StepTermsIn L v lf t → Build t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, tm =>
     (G.not ⟨tm.val.fault.id, tm.valid.1⟩).bind fun h1 nf =>
     (OwnsIn.at (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (by le_chain)⟩ k).bind fun h2 qa =>
@@ -156,11 +156,11 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
             | none => AccRel X M L lf a r.1.val.terms.done r.1.val.terms.fresh a.own.length (Step.settleFrom fuel k a))
   | 0, k, t, hs0, now, S, tm => by
     unfold encodeSettle
-    refine Grown.Keeps.bind (G.not_keeps _) fun {t1} h1 nf hnf => ?_
-    refine Grown.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t2} h2 qa hqa => ?_
-    refine Grown.Keeps.bind (G.and_keeps _ _) fun {t3} h3 ov hov => ?_
-    refine Grown.Keeps.bind (G.lit_holds _) fun {t4} h4 c hc => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (G.not_keeps _) fun {t1} h1 nf hnf => ?_
+    refine Build.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t2} h2 qa hqa => ?_
+    refine Build.Keeps.bind (G.and_keeps _ _) fun {t3} h3 ov hov => ?_
+    refine Build.Keeps.bind (G.lit_holds _) fun {t4} h4 c hc => fun X hX => ?_
+    dsimp only [Build.pure]
     intro M _ _
     refine ⟨fun htf => ⟨(hc X hX M).2 rfl, htf⟩, fun a _ _ _ hS _ htf hdata hms hfr hn hq => ?_⟩
     have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
@@ -182,16 +182,16 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       exact AccRel.stay hdata hms hfr hn hq newsRel_nil (ownRel_nil _) eventsRel_nil
   | f + 1, k, t, hs0, now, S, tm => by
     unfold encodeSettle
-    refine Grown.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t1} h1 qa hqa => ?_
-    refine Grown.Keeps.bind (G.not_keeps _) fun {t2} h2 nf hnf => ?_
-    refine Grown.Keeps.bind (G.and_keeps _ _) fun {t3} h3 act hact => ?_
-    refine Grown.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _ _ _ _) fun {t4} h4 oc hoc => ?_
-    refine Grown.Keeps.bind (StepTermsIn.pick_keeps _ _ _) fun {t5} h5 t1 ht1 => ?_
-    refine Grown.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
-    refine Grown.Keeps.bind (G.lit_holds _) fun {t7} h7 tb htb => ?_
-    refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t8} h8 it hit => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t1} h1 qa hqa => ?_
+    refine Build.Keeps.bind (G.not_keeps _) fun {t2} h2 nf hnf => ?_
+    refine Build.Keeps.bind (G.and_keeps _ _) fun {t3} h3 act hact => ?_
+    refine Build.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _ _ _ _) fun {t4} h4 oc hoc => ?_
+    refine Build.Keeps.bind (StepTermsIn.pick_keeps _ _ _) fun {t5} h5 t1 ht1 => ?_
+    refine Build.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
+    refine Build.Keeps.bind (G.lit_holds _) fun {t7} h7 tb htb => ?_
+    refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t8} h8 it hit => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
+    dsimp only [Build.pure]
     intro M hfA hfit
     have hoX := hoc X (by le_chain)
     have ht1X := ht1 X (by le_chain)
@@ -336,7 +336,7 @@ theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key :
 
 /-- The own requests' condition, built from `t`: each owned key's codes fitting, where the service cascades. -/
 def sitesT {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   if v.cascadeLimit = 0 then G.lit true
   else G.allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L P v senv k.1 k.2) fun y hy => by
     obtain ⟨k, -, rfl⟩ := List.mem_map.1 hy

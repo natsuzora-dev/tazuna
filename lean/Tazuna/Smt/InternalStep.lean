@@ -77,7 +77,7 @@ def encodeOwnAnswer {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : S
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     (σ : CodesIn L Γ t) (ac : CodeIn L r t) (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    Grown t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
+    Build t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
   (encodeOnResponse L senv.events hd h0 σ ac).bind fun h1 oe =>
   (encodeEvents L senv oe.1.val (by le_chain) oe.1.valid (now.lift h1) (data.lift h1)
     (xs.lift h1) (n.lift h1) (q.lift h1)).bind fun h2 eo =>
@@ -105,9 +105,9 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
           X.Holds M o.2.1.tm ∧ X.Holds M o.2.2.1.tm ∧ X.Holds M o.2.2.2.tm →
           AccRel X M L lf a o.1.val f q0 (.ok (Step.applyEvents a ((site.fn env).fn ⟨y, ()⟩))) := by
   unfold encodeOwnAnswer
-  refine Grown.Keeps.bind (encodeOnResponse_keeps senv.events hd v.event_isStructureFree hr h0 σ ac)
+  refine Build.Keeps.bind (encodeOnResponse_keeps senv.events hd v.event_isStructureFree hr h0 σ ac)
     fun {t1} h1 oe hE => ?_
-  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t2} h2 eo hoc => fun X hX => ?_
+  refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t2} h2 eo hoc => fun X hX => ?_
   intro M hfA env y hσR hy
   have O := hE X (by le_chain) M env y hσR hy
   refine ⟨fun s hnow hdata hms => ⟨?_, ?_⟩, fun a f q0 hnow hdata hms hf hn hq hc => ?_⟩
@@ -143,7 +143,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
     {d : SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable}
     (h0 : senv.tab.Le t) (σ : CodesIn L Γ t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (si : TmIn t (L.sort x.payload)) (xs : TablesIn L v.machines t) :
-    Grown t (fun u => OwnCommandIn L v lf x.rejection u × TmIn u .bool) :=
+    Build t (fun u => OwnCommandIn L v lf x.rejection u × TmIn u .bool) :=
   (encodeOwnAdmit L (senv.tys.ownCommands x hx) hcc.1 h0 si).bind fun {t1} h1 ac =>
   (encodeOwnContext L (senv.ownCommandContexts x hx) (data.lift h1) (now.lift h1) (fresh.lift h1) (si.lift h1)).bind
     fun {t2} h2 cx =>
@@ -211,27 +211,27 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
             | true, n :: ns => Step.runCommand a x payload (site.fn env) = .error (.ensures x.name (n :: ns))
             | _, _ => AccRel X M L lf a r.1.val.done f1 q0 (Step.runCommand a x payload (site.fn env))) := by
   unfold encodeOwnCommand
-  refine Grown.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hcc.1 h0 si) fun {t1} h1 ac hac => ?_
-  refine Grown.Keeps.bind (encodeOwnContext_keeps v.data_isStructureFree x.structureFree.payload x.structureFree.context
+  refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hcc.1 h0 si) fun {t1} h1 ac hac => ?_
+  refine Build.Keeps.bind (encodeOwnContext_keeps v.data_isStructureFree x.structureFree.payload x.structureFree.context
     _ _ _ _ _) fun {t2} h2 cx hcx => ?_
   have l2 := h1.trans h2
-  refine Grown.Keeps.bind (encodeDecide_keeps chk senv x hcc _ _ _ _ _ _ _ _ _) fun {t3} h3 dd hdd => ?_
-  refine Grown.Keeps.bind (found_ctor_keeps (T := T) N ⟨0, by simp⟩ _) fun {t4} h4 cn hcn => ?_
-  refine Grown.Keeps.bind (found_ctor_keeps (T := T) R ⟨0, by simp⟩ _) fun {t5} h5 okc hok5 => ?_
-  refine Grown.Keeps.bind (found_ctor_keeps (T := T) R ⟨1, by simp⟩ _) fun {t6} h6 erc her6 => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t7} h7 ans hans => ?_
-  refine Grown.Keeps.bind (encodeOwnAnswer_keeps chk senv (ownAnswer_isStructureFree x) hd _ _ _ _ _ _ _ _)
+  refine Build.Keeps.bind (encodeDecide_keeps chk senv x hcc _ _ _ _ _ _ _ _ _) fun {t3} h3 dd hdd => ?_
+  refine Build.Keeps.bind (found_ctor_keeps (T := T) N ⟨0, by simp⟩ _) fun {t4} h4 cn hcn => ?_
+  refine Build.Keeps.bind (found_ctor_keeps (T := T) R ⟨0, by simp⟩ _) fun {t5} h5 okc hok5 => ?_
+  refine Build.Keeps.bind (found_ctor_keeps (T := T) R ⟨1, by simp⟩ _) fun {t6} h6 erc her6 => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t7} h7 ans hans => ?_
+  refine Build.Keeps.bind (encodeOwnAnswer_keeps chk senv (ownAnswer_isStructureFree x) hd _ _ _ _ _ _ _ _)
     fun {t9} h9 oe hE => ?_
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun {t10} h10 al hal => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun {t11} h11 nal hnal => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun {t12} h12 bad hbad => ?_
-  refine Grown.Keeps.bind (G.lit_holds _) fun {t13} h13 tt htt => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t14} h14 a67 ha67 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t15} h15 a5 ha5 => ?_
-  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t16} h16 i5 hi5 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t17} h17 rest hrest => ?_
-  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t18} h18 g hg => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.allT_holds _ _) fun {t10} h10 al hal => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun {t11} h11 nal hnal => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t12} h12 bad hbad => ?_
+  refine Build.Keeps.bind (G.lit_holds _) fun {t13} h13 tt htt => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t14} h14 a67 ha67 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t15} h15 a5 ha5 => ?_
+  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t16} h16 i5 hi5 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t17} h17 rest hrest => ?_
+  refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t18} h18 g hg => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac
   obtain ⟨⟨dc, ddh⟩, cd⟩ := dd
   obtain ⟨⟨o2, ho2⟩, c5, c6, c7⟩ := oe
@@ -420,7 +420,7 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) (σ : CodesIn L Γ t)
     (data : TmIn t (L.sort v.data)) (now n q : TmIn t .int) (si : TmIn t (L.sort x.payload))
-    (xs : TablesIn L v.machines t) : Grown t (fun u => OwnQueryIn L v lf u × TmIn u .bool) :=
+    (xs : TablesIn L v.machines t) : Build t (fun u => OwnQueryIn L v lf u × TmIn u .bool) :=
   (encodeOwnAdmit L (senv.tys.ownQueries x hx).1 hqc.1 h0 si).bind fun h1 ac =>
   (encodeOwnQueryContext L (senv.ownQueryContexts x hx) (data.lift h1) (now.lift h1) (si.lift h1)).bind fun h2 cx =>
   (HandlerDef.callOpen hqc.2.1 (by le_chain) cx.single).bind fun h3 oc =>
@@ -464,17 +464,17 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
           | n :: ns => Step.runQuery a x payload (site.fn env) = .error (.invalidOwnRequest x.name (n :: ns))
           | [] => AccRel X M L lf a r.1.val.responded fresh q0 (Step.runQuery a x payload (site.fn env))) := by
   unfold encodeOwnQuery
-  refine Grown.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hqc.1 h0 si) fun {t1} h1 ac hac => ?_
-  refine Grown.Keeps.bind (encodeOwnQueryContext_keeps v.data_isStructureFree x.structureFree.payload
+  refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hqc.1 h0 si) fun {t1} h1 ac hac => ?_
+  refine Build.Keeps.bind (encodeOwnQueryContext_keeps v.data_isStructureFree x.structureFree.payload
     x.structureFree.context _ _ _ _) fun {t2} h2 cx hcx => ?_
-  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqc.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
-  refine Grown.Keeps.bind (encodeOwnAnswer_keeps chk senv x.structureFree.result hd _ _ _ _ _ _ _ _)
+  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqc.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Build.Keeps.bind (encodeOwnAnswer_keeps chk senv x.structureFree.result hd _ _ _ _ _ _ _ _)
     fun {t4} h4 oe hE => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t5} h5 a45 ha45 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a35 ha35 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 a25 ha25 => ?_
-  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t8} h8 g hg => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t5} h5 a45 ha45 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a35 ha35 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t7} h7 a25 ha25 => ?_
+  refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t8} h8 g hg => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac
   obtain ⟨out, c2⟩ := oc
   obtain ⟨⟨o1, ho1⟩, c3, c4, c5⟩ := oe

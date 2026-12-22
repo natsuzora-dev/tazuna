@@ -1,6 +1,6 @@
 import Tazuna.Smt.Encode.EqFns
 
-/-! Default values on typed handles. -/
+/-! Default values. -/
 
 namespace Tazuna.Smt
 
@@ -18,14 +18,14 @@ def mapMemP {α : Type} : (xs : List α) → ((x : α) → x ∈ xs → Option (
       simp only [TermTable.AllValid, List.mem_cons, forall_eq_or_imp]; exact ⟨y.2.valid.le h, ys.valid⟩⟩
 
 /-- A collection whose `n` slots are all free and hold `xs`. -/
-def freeSlotsTerm {ss : List SmtSort} {t : TermTable} (d dt n : Nat) (xs : ItemsIn t ss) : Grown t (TmIn · (.dt d)) :=
+def freeSlotsTerm {ss : List SmtSort} {t : TermTable} (d dt n : Nat) (xs : ItemsIn t ss) : Build t (TmIn · (.dt d)) :=
   (lit false).bind fun h ff => slotsTerm d dt ⟨List.replicate n (ff.tm, xs.items), fun sl hsl => by
     rw [(List.mem_replicate.1 hsl).2]; exact ⟨ff.valid, xs.valid.le h⟩⟩
 
 theorem freeSlotsTerm_keeps {ss : List SmtSort} {t : TermTable} {d dt n : Nat} (xs : ItemsIn t ss) : (freeSlotsTerm d dt n xs).Keeps
     fun X r => ∀ M, X.den M r.id = slotsVal d dt (List.replicate n (false, xs.items.dens X M)) :=
   .bind (lit_keeps false) fun _ ff hff => (slotsTerm_keeps _).mono fun X hX hr M =>
-    hr M _ (empty_den (ff := ff.tm) (fun M => hff X ((Grown.le _).trans hX) M) xs.items n)
+    hr M _ (empty_den (ff := ff.tm) (fun M => hff X ((Build.le _).trans hX) M) xs.items n)
 
 variable (L : Layout)
 

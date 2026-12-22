@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.PrimCodeThm
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- Whether a function fits every item of a bag. -/
@@ -19,7 +19,7 @@ variable {r o : Ty} {ho : o.termCoded = true} {X : TermTable}
 
 theorem bagOver_ok {a : Ty} {f : (Ty.fn [.bag a, .fn [a] r] o).den T} {φ : Fitting T (.fn [.bag a, .fn [a] r] o)}
     (hφ : ∀ x g φs, (φ (x, g, ()) φs).1 ↔ bagFits x φs.2.1)
-    {use : Nat → {u : TermTable} → SlotsIn u [L.sort a] → TmsIn (L.sort r) u → Grown u (TmIn · (L.sort o))}
+    {use : Nat → {u : TermTable} → SlotsIn u [L.sort a] → TmsIn (L.sort r) u → Build u (TmIn · (L.sort o))}
     (huse : ∀ {u} (xs : (Ty.bag a).den T) (g : (Ty.fn [a] r).den T) d dt (S : SlotsIn u [L.sort a]) (qs : TmsIn (L.sort r) u),
       collD L T (.bag a) [a] = .ok (d, S.val.length, dt) →
       (use dt S qs).Keeps fun X x => ∀ sv ys, (∀ p ∈ sv, p.2.length = 1) → ys.Perm xs →
@@ -34,7 +34,7 @@ theorem bagOver_ok {a : Ty} {f : (Ty.fn [.bag a, .fn [a] r] o).den T} {φ : Fitt
 
 theorem tableOver_ok {k w : Ty} {f : (Ty.fn [.table k w, .fn [k, w] r] o).den T} {φ : Fitting T (.fn [.table k w, .fn [k, w] r] o)}
     (hφ : ∀ x g φs, (φ (x, g, ()) φs).1 ↔ tableFits x φs.2.1)
-    {use : Nat → {u : TermTable} → SlotsIn u [L.sort k, L.sort w] → TmsIn (L.sort r) u → Grown u (TmIn · (L.sort o))}
+    {use : Nat → {u : TermTable} → SlotsIn u [L.sort k, L.sort w] → TmsIn (L.sort r) u → Build u (TmIn · (L.sort o))}
     (huse : ∀ {u} (x : (Ty.table k w).den T) (g : (Ty.fn [k, w] r).den T) d dt (S : SlotsIn u [L.sort k, L.sort w]) (qs : TmsIn (L.sort r) u),
       collD L T (.table k w) [k, w] = .ok (d, S.val.length, dt) →
       (use dt S qs).Keeps fun X c => ∀ sv ys, (∀ p ∈ sv, p.2.length = 2) → ys.Perm x.1 →
@@ -63,7 +63,7 @@ theorem keptT_keeps {ss : List SmtSort} {d dt : Nat} {S : SlotsIn t ss} {qs : Tm
     (keptT d dt S qs).Keeps fun X r => ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} sv ys, Aligned X M E P S.val qs.val sv ys →
       ∃ sv', X.den M r.id = slotsVal d dt sv' ∧ sv'.length = S.val.length ∧ Holds2 E (ys.filter P) sv' ∧ sv'.map (·.2) = sv.map (·.2) :=
   .bind (filterSlots_keeps _ _ _ _) fun h1 S' hS' => (slotsTerm_keeps _).mono fun X hX hr α E P sv ys hA => by
-    obtain ⟨sv', h1', h2', h3'⟩ := (hS' X ((Grown.le _).trans hX)).2 M sv ys hA
+    obtain ⟨sv', h1', h2', h3'⟩ := (hS' X ((Build.le _).trans hX)).2 M sv ys hA
     refine ⟨sv', hr M sv' h1', ?_, h2', h3'⟩
     have hl : sv'.length = sv.length := by simpa using congrArg List.length h3'
     exact hl.trans (alignedV_length hA).symm
@@ -77,14 +77,14 @@ theorem bagSize_ok : PrimOk T M L .bagSize := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs (x, _) ⟨hx, _⟩ => onBag_keeps (Rel.here (c := xs.hd) hx) fun h1 d dt S hc hS => one_keeps ((sizeT_keeps _).mono fun X hX h => ?_)
-  obtain ⟨sv, ys, hSd, -, hp, hh⟩ := hS X ((Grown.le _).trans hX)
+  obtain ⟨sv, ys, hSd, -, hp, hh⟩ := hS X ((Build.le _).trans hX)
   exact (RelWith_int L).2 ((h M sv hSd).trans (by rw [← holds2_length hh, hp.length_eq]; rfl))
 
 theorem tableSize_ok : PrimOk T M L .tableSize := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs (x, _) ⟨hx, _⟩ => onTable_keeps (Rel.here (c := xs.hd) hx) fun h1 d dt S hc hS => one_keeps ((sizeT_keeps _).mono fun X hX h => ?_)
-  obtain ⟨sv, ys, hSd, -, hp, hh⟩ := hS X ((Grown.le _).trans hX)
+  obtain ⟨sv, ys, hSd, -, hp, hh⟩ := hS X ((Build.le _).trans hX)
   exact (RelWith_int L).2 ((h M sv hSd).trans (by rw [← holds2_length hh, hp.length_eq]; rfl))
 
 theorem bagCount_ok : PrimOk T M L .bagCount := by

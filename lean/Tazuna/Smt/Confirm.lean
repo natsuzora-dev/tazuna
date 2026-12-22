@@ -50,7 +50,7 @@ def strictStrings (litCodes : List (Int × String)) (codes : List Int) : List (I
   return out.map fun (n, s) => (n, String.ofList s)
 
 /-- A builder of one constant, from any table. -/
-abbrev ConstB (s : SmtSort) := (t : TermTable) → Grown t (TmIn · s)
+abbrev ConstB (s : SmtSort) := (t : TermTable) → Build t (TmIn · s)
 
 section
 variable (dts : List Datatype)
@@ -71,7 +71,7 @@ def fixTerm (str : Int → Option Str) : (s : SmtSort) → Val → Option (Const
     else none
   | _, _ => none
 /-- The constants at sorts `fs` whose values are `ws`, as `fixTerm` gives each. -/
-def fixTerms (str : Int → Option Str) : List SmtSort → List Val → Option ((t : TermTable) → Grown t ArgsIn)
+def fixTerms (str : Int → Option Str) : List SmtSort → List Val → Option ((t : TermTable) → Build t ArgsIn)
   | f :: fs, w :: ws => do
     let a ← fixTerm str f w
     let as ← fixTerms str fs ws
@@ -85,7 +85,7 @@ end
 
 mutual
 /-- Assertions that fix `x`, of sort `s`, to the value `w` where it is not a string, field by field. -/
-def looseFix {t : TermTable} : (s : SmtSort) → TmIn t s → Val → Grown t GoalsIn
+def looseFix {t : TermTable} : (s : SmtSort) → TmIn t s → Val → Build t GoalsIn
   | .int, x, .int n => (G.int n).bind fun hl i => (G.eq (x.lift hl) i).bind fun _ e => .pure ⟨[e.tm], fun _ h =>
       List.mem_singleton.1 h ▸ e.valid⟩
   | .bool, x, .bool b => (G.lit b).bind fun hl i => (G.eq (x.lift hl) i).bind fun _ e => .pure ⟨[e.tm], fun _ h =>
@@ -96,14 +96,14 @@ def looseFix {t : TermTable} : (s : SmtSort) → TmIn t s → Val → Grown t Go
       | none => .pure ⟨[], fun _ h => nomatch h⟩
     else .pure ⟨[], fun _ h => nomatch h⟩
   | _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
-def looseFixes {t : TermTable} (d k : Nat) (x : TmIn t (.dt d)) : Nat → List SmtSort → List Val → Grown t GoalsIn
+def looseFixes {t : TermTable} (d k : Nat) (x : TmIn t (.dt d)) : Nat → List SmtSort → List Val → Build t GoalsIn
   | j, f :: fs, w :: ws => (G.sel (s := f) d k j x).bind fun hl y => (looseFix f y w).bind fun hl' as =>
     (looseFixes d k (x.lift (by le_chain)) (j + 1) fs ws).bind fun hl'' bs => .pure (as.lift hl'' ++ bs)
   | _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
 end
 
 /-- The loose fixings of the inputs `ins`, each read as its variable, in order. -/
-def looseAll {t : TermTable} : List (Nat × SmtSort × Val) → Grown t GoalsIn
+def looseAll {t : TermTable} : List (Nat × SmtSort × Val) → Build t GoalsIn
   | [] => .pure ⟨[], fun _ h => nomatch h⟩
   | (n, s, w) :: ins => (G.var s n).bind fun _ x => (looseFix dts s x w).bind fun _ as =>
     (looseAll ins).bind fun hl bs => .pure (as.lift hl ++ bs)

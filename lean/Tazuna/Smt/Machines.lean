@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 structure InstanceCheck (s : SmtSort) where
   occupied : Tm .bool
@@ -128,7 +128,7 @@ theorem TimerDef.Ok.due {X : TermTable} {m : MachineV T d e}
 instance {m : MachineV T d e} : Stays fun X (td : TimerDef L m) => td.Ok X := ⟨.le⟩
 
 def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) {t : TermTable} :
-    GrownE t (In fun X (td : TimerDef L m) => td.Ok X) :=
+    BuildE t (In fun X (td : TimerDef L m) => td.Ok X) :=
   match h : m.timers with
   | some x => bindE (x.due.define L rfl rfl) fun _ d => .pure (.ok ⟨.due d.val, x, h, d.valid⟩)
   | none => look (Found.of L T (Ty.option (Ty.timer m.state))) fun F _ => .pure (.ok ⟨.none F, h⟩)
@@ -177,15 +177,15 @@ open TermTable
 
 /-- Whether a machine's reaction handlers fit. -/
 def ReactCode.fitsIn {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0) {t : TermTable}
-    (h0 : X0.Le t) : Grown t (TmIn · .bool) :=
+    (h0 : X0.Le t) : Build t (TmIn · .bool) :=
   (G.andT ⟨rc.on.fits.id, h.2.1.1.2.1.le h0⟩ ⟨rc.entry.fits.id, h.2.2.1.2.1.le h0⟩).bind fun h1 a =>
   G.andT ⟨rc.instances.fits.id, h.1.1.2.1.le (by le_chain)⟩ a
 
 theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0)
     {t : TermTable} (h0 : X0.Le t) : (ReactCode.fitsIn h h0).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1) := by
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h1 a ha => (G.andT_holds _ _).mono fun X hX hc M => ?_
-  have l := (Grown.le _).trans hX
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h1 a ha => (G.andT_holds _ _).mono fun X hX hc M => ?_
+  have l := (Build.le _).trans hX
   have hl := h0.trans (h1.trans l)
   rw [hc M, ha X l M]
   exact and_congr ((h.1.le hl).2 M).1 (and_congr ((h.2.1.le hl).2 M).1 ((h.2.2.le hl).2 M).1)
@@ -210,7 +210,7 @@ theorem MachineChecks.order_ok {m : MachineV T d e} (mc : MachineChecks L m) : O
 
 /-- Whether the key `a` is below the key `b`. -/
 def MachineChecks.keyLt {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (a b : TmIn t (L.sort m.key)) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   (mc.order.1 t a b).bind fun _ r => .pure r.1
 
 theorem MachineChecks.keyLt_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable}
@@ -222,7 +222,7 @@ theorem MachineChecks.keyLt_keeps {m : MachineV T d e} (mc : MachineChecks L m) 
 
 /-- The type's equality with what it means. -/
 def eqOf (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} :
-    GrownE t (In fun X (eq : EqT (L.sort a)) => eq.ok X ∧ ∀ M, EqMeans (T := T) M L a eq) :=
+    BuildE t (In fun X (eq : EqT (L.sort a)) => eq.ok X ∧ ∀ M, EqMeans (T := T) M L a eq) :=
   sure (bindE (G.eqFn L T a) fun _ eq => .pure (.ok eq.val)) (.bind (KeepsOk.forall fun M => G.eqFn_keeps (M := M) a) fun _ eq h X hX _ e => by
     cases e; exact ⟨eq.val.keep eq.valid hX, fun M => (h _ (.refl _) M).2⟩)
 
@@ -239,13 +239,13 @@ instance {a : Ty} {x : a.den T} : Stays (TermOf L a x) := TermOf.stays
 
 /-- The empty list of a type's values. -/
 def nilOf (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} :
-    GrownE t (In (TermOf (T := T) L (.list a) [])) :=
+    BuildE t (In (TermOf (T := T) L (.list a) [])) :=
   sure (bindE (G.listOf L T a ⟨[], fun _ h => nomatch h⟩) fun _ r => .pure (.ok r.1.tm))
     (.bind (KeepsOk.forall fun M => G.listOf_keeps (M := M) _) fun _ r h X hX _ e => by
       cases e; exact ⟨r.1.valid.le hX, fun M => (h X hX M).1 [] trivial ((h X hX M).2.2 (Nat.zero_le _))⟩)
 
 /-- The machine's initial state. -/
-def MachineV.initT (L : Layout) (m : MachineV T d e) {t : TermTable} : GrownE t (In (TermOf (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))) :=
+def MachineV.initT (L : Layout) (m : MachineV T d e) {t : TermTable} : BuildE t (In (TermOf (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))) :=
   bindE (orGap (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))) fun _ x =>
     .pure (.ok ⟨x.1.tm, x.1.valid, x.2⟩)
 
@@ -267,7 +267,7 @@ def MachineEnv.Ok (X : TermTable) {m : MachineV T d e} (me : MachineEnv L m) : P
 /-- A machine's once-built values from its definitions and checks, or the first gap. -/
 def MachineEnv.of (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (hk : m.key.termCoded = true) {t : TermTable}
     (code : In (fun X (mc : MachineCode L hd he m) => mc.Ok X) t) (checks : In (fun X (mc : MachineChecks L m) => mc.Ok X) t) :
-    GrownE t (In fun X (me : MachineEnv L m) => me.Ok X) :=
+    BuildE t (In fun X (me : MachineEnv L m) => me.Ok X) :=
   look (FoundColl.of L T m.table [m.key, m.state]) fun table _ =>
   look (Found.of L T (Ty.next m.state)) fun next _ =>
   look (FoundColl.of L T (.bag m.key) [m.key]) fun instances _ =>

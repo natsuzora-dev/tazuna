@@ -7,84 +7,84 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- What `x` builds, or the gaps it meets; the nodes built before a gap stay. -/
-abbrev GrownE (t : TermTable) (F : TermTable → Type) := Grown t fun u => Except EncodeGaps (F u)
+abbrev BuildE (t : TermTable) (F : TermTable → Type) := Build t fun u => Except EncodeGaps (F u)
 
-namespace GrownE
+namespace BuildE
 variable {t : TermTable} {F G : TermTable → Type}
 
 /-- What follows a build that may meet a gap. -/
-@[inline] def bindE (x : GrownE t F) (k : {u : TermTable} → t.Le u → F u → GrownE u G) : GrownE t G :=
+@[inline] def bindE (x : BuildE t F) (k : {u : TermTable} → t.Le u → F u → BuildE u G) : BuildE t G :=
   x.bind fun h r => match r with
     | .ok a => k h a
     | .error e => .pure (.error e)
 
 /-- A build that meets no gap. -/
-@[inline] def ofG (x : Grown t F) : GrownE t F := x.bind fun _ a => .pure (.ok a)
+@[inline] def ofG (x : Build t F) : BuildE t F := x.bind fun _ a => .pure (.ok a)
 
 /-- What follows a value read before anything is built, or its gap. -/
-@[inline] def look {α : Type} (x : Except EncodeGaps α) (k : (a : α) → x = .ok a → GrownE t G) : GrownE t G :=
+@[inline] def look {α : Type} (x : Except EncodeGaps α) (k : (a : α) → x = .ok a → BuildE t G) : BuildE t G :=
   match x, k with
   | .ok a, k => k a rfl
   | .error e, _ => .pure (.error e)
 
 /-- A builder decided before anything is built, read as the gap `r` where there is none. -/
-@[inline] def orGap (r : EncodeGap) : Option (Make F) → GrownE t F
+@[inline] def orGap (r : EncodeGap) : Option (Make F) → BuildE t F
   | some b => ofG (b t)
   | none => .pure (.error r)
 
 /-- `Q` of what is built, in every table that keeps it, where no gap was met. -/
-def KeepsOk (x : GrownE t F) (Q : {u : TermTable} → TermTable → F u → Prop) : Prop :=
+def KeepsOk (x : BuildE t F) (Q : {u : TermTable} → TermTable → F u → Prop) : Prop :=
   x.Keeps fun X r => ∀ a, r = .ok a → Q X a
 
-theorem KeepsOk.bind {x : GrownE t F} {k : {u : TermTable} → t.Le u → F u → GrownE u G}
+theorem KeepsOk.bind {x : BuildE t F} {k : {u : TermTable} → t.Le u → F u → BuildE u G}
     {P : {u : TermTable} → TermTable → F u → Prop} {Q : {u : TermTable} → TermTable → G u → Prop} (hx : KeepsOk x P)
     (hk : ∀ {u : TermTable} (h : t.Le u) (a : F u), (∀ X, u.Le X → P X a) → KeepsOk (k h a) Q) : KeepsOk (bindE x k) Q := by
   rcases x with ⟨u, h, e | a⟩
   · exact fun _ _ _ h => nomatch h
   · exact hk h a fun X hX => hx X hX a rfl
 
-theorem KeepsOk.after {x : Grown t F} {k : {u : TermTable} → t.Le u → F u → GrownE u G}
+theorem KeepsOk.after {x : Build t F} {k : {u : TermTable} → t.Le u → F u → BuildE u G}
     {Q : {u : TermTable} → TermTable → G u → Prop} (hk : ∀ {u : TermTable} (h : t.Le u) (a : F u), KeepsOk (k h a) Q) :
     KeepsOk (x.bind k) Q := hk x.le x.val
 
-theorem KeepsOk.ofG {x : Grown t F} {Q : {u : TermTable} → TermTable → F u → Prop} (hx : x.Keeps Q) : KeepsOk (ofG x) Q :=
+theorem KeepsOk.ofG {x : Build t F} {Q : {u : TermTable} → TermTable → F u → Prop} (hx : x.Keeps Q) : KeepsOk (ofG x) Q :=
   fun X hX _ h => by cases h; exact hx X hX
 
-theorem KeepsOk.look {α : Type} {x : Except EncodeGaps α} {k : (a : α) → x = .ok a → GrownE t G}
+theorem KeepsOk.look {α : Type} {x : Except EncodeGaps α} {k : (a : α) → x = .ok a → BuildE t G}
     {Q : {u : TermTable} → TermTable → G u → Prop} (hk : ∀ a h, KeepsOk (k a h) Q) : KeepsOk (look x k) Q := by
   cases x with
   | ok a => exact hk a rfl
   | error e => exact fun _ _ _ h => nomatch h
 
-theorem KeepsOk.forall {ι : Type} {x : GrownE t F} {Q : ι → {u : TermTable} → TermTable → F u → Prop} (h : ∀ i, KeepsOk x (Q i)) :
+theorem KeepsOk.forall {ι : Type} {x : BuildE t F} {Q : ι → {u : TermTable} → TermTable → F u → Prop} (h : ∀ i, KeepsOk x (Q i)) :
     KeepsOk x fun X a => ∀ i, Q i X a := fun X hX a e i => h i X hX a e
 
-theorem KeepsOk.trivial {x : GrownE t F} : KeepsOk x fun _ _ => True := fun _ _ _ _ => True.intro
+theorem KeepsOk.trivial {x : BuildE t F} : KeepsOk x fun _ _ => True := fun _ _ _ _ => True.intro
 
-theorem KeepsOk.mono {x : GrownE t F} {Q Q' : {u : TermTable} → TermTable → F u → Prop} (h : KeepsOk x Q)
+theorem KeepsOk.mono {x : BuildE t F} {Q Q' : {u : TermTable} → TermTable → F u → Prop} (h : KeepsOk x Q)
     (hq : ∀ X, x.tab.Le X → ∀ a : F x.tab, Q X a → Q' X a) : KeepsOk x Q' := fun X hX a e => hq X hX a (h X hX a e)
 
 /-- A plain value built, with a claim that holds of it where no gap was met. -/
-@[inline] def sure {α : Type} {P : TermTable → α → Prop} (x : GrownE t fun _ => α) (h : KeepsOk x P) : GrownE t (In P) :=
+@[inline] def sure {α : Type} {P : TermTable → α → Prop} (x : BuildE t fun _ => α) (h : KeepsOk x P) : BuildE t (In P) :=
   ⟨x.tab, x.le, match h' : x.val with | .ok a => .ok ⟨a, h _ (.refl _) a h'⟩ | .error e => .error e⟩
-end GrownE
+end BuildE
 
 namespace G
 variable (L : Layout) {t : TermTable}
-open GrownE
+open BuildE
 
-def defaultItems (T : TypeTable) (item : List Ty) : GrownE t (ItemsIn · (item.map L.sort)) :=
+def defaultItems (T : TypeTable) (item : List Ty) : BuildE t (ItemsIn · (item.map L.sort)) :=
   orGap (lacks T (.tuple item)) (defaultsS L T item)
 
 /-- `n` free slots. -/
-def emptySlots (T : TypeTable) (item : List Ty) (n : Nat) : GrownE t (SlotsIn · (item.map L.sort)) :=
+def emptySlots (T : TypeTable) (item : List Ty) (n : Nat) : BuildE t (SlotsIn · (item.map L.sort)) :=
   bindE (defaultItems L T item) fun _ xs => ofG ((lit false).bind fun h ff =>
     .pure ⟨List.replicate n (ff.tm, xs.items), fun sl hsl => by
       rw [(List.mem_replicate.1 hsl).2]; exact ⟨ff.valid, xs.valid.le h⟩⟩)
 
 /-- The collection of `c` that holds the occupied slots of `S`, where they fit. -/
 def collOf (T : TypeTable) (c : Ty) (item : List Ty) (S : SlotsIn t (item.map L.sort))
-    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : GrownE t fun u => TmIn u (L.sort c) × TmIn u .bool :=
+    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : BuildE t fun u => TmIn u (L.sort c) × TmIn u .bool :=
   look (collD L T c item) fun (d, n, dt) _ =>
   bindE (defaultItems L T item) fun h dflt =>
   ofG ((resizeSlots d dt dflt n (S.lift h)).bind fun _ rs =>
@@ -92,7 +92,7 @@ def collOf (T : TypeTable) (c : Ty) (item : List Ty) (S : SlotsIn t (item.map L.
 
 /-- The list of `items`, where they fit. -/
 def listOf (T : TypeTable) (a : Ty) (items : TmsIn (L.sort a) t) :
-    GrownE t fun u => TmIn u (L.sort (.list a)) × TmIn u .bool :=
+    BuildE t fun u => TmIn u (L.sort (.list a)) × TmIn u .bool :=
   look (collD L T (.list a) [a]) fun (_, n, dt) _ =>
   bindE (orGap (lacks T a) (defaultT L T a)) fun h dflt =>
   ofG (if items.val.length ≤ n then
@@ -109,24 +109,24 @@ def listOf (T : TypeTable) (a : Ty) (items : TmsIn (L.sort a) t) :
 end G
 
 /-- Code made in `t`: it runs in the tables that keep `t`. -/
-@[inline] def FnIn.made {A F : TermTable → Type} {t : TermTable} (f : {u : TermTable} → t.Le u → A u → Grown u F) : FnIn A F t :=
+@[inline] def FnIn.made {A F : TermTable → Type} {t : TermTable} (f : {u : TermTable} → t.Le u → A u → Build u F) : FnIn A F t :=
   ⟨⟨t.Le, .trans, f⟩, .refl _⟩
 
 /-- The tests of a list of types, each built by `f` (which may use the type's membership). -/
 def EqFns.build {L : Layout} {t : TermTable} : (ts : List Ty) →
-    ({u : TermTable} → (a : Ty) → a ∈ ts → GrownE u (EqIn (L.sort a))) → GrownE t (In (EqFns.Valid (L := L) (ts := ts)))
+    ({u : TermTable} → (a : Ty) → a ∈ ts → BuildE u (EqIn (L.sort a))) → BuildE t (In (EqFns.Valid (L := L) (ts := ts)))
   | [], _ => .pure (.ok ⟨(), trivial⟩)
-  | a :: ts, f => GrownE.bindE (f a List.mem_cons_self) fun _ g =>
-      GrownE.bindE (EqFns.build ts fun b h => f b (List.mem_cons_of_mem _ h)) fun h gs =>
+  | a :: ts, f => BuildE.bindE (f a List.mem_cons_self) fun _ g =>
+      BuildE.bindE (EqFns.build ts fun b h => f b (List.mem_cons_of_mem _ h)) fun h gs =>
         .pure (.ok ⟨(g.val, gs.val), g.val.keep g.valid h, gs.valid⟩)
 
 /-- The tests of each variant's fields. -/
 def EqFnss.build {L : Layout} {t : TermTable} : (vs : List (Alt Ty)) →
-    ({u : TermTable} → (a : Alt Ty) → a ∈ vs → GrownE u (In (EqFns.Valid (L := L) (ts := a.tys)))) →
-    GrownE t (In (EqFnss.Valid (L := L) (vs := vs)))
+    ({u : TermTable} → (a : Alt Ty) → a ∈ vs → BuildE u (In (EqFns.Valid (L := L) (ts := a.tys)))) →
+    BuildE t (In (EqFnss.Valid (L := L) (vs := vs)))
   | [], _ => .pure (.ok ⟨(), trivial⟩)
-  | a :: vs, f => GrownE.bindE (f a List.mem_cons_self) fun _ g =>
-      GrownE.bindE (EqFnss.build vs fun b h => f b (List.mem_cons_of_mem _ h)) fun h gs =>
+  | a :: vs, f => BuildE.bindE (f a List.mem_cons_self) fun _ g =>
+      BuildE.bindE (EqFnss.build vs fun b h => f b (List.mem_cons_of_mem _ h)) fun h gs =>
         .pure (.ok ⟨(g.val, gs.val), Stays.le (V := EqFns.Valid) g.valid h, gs.valid⟩)
 
 /-- A term of a declared type, tuple or structure at its datatype. -/
@@ -138,24 +138,24 @@ section
 variable {t : TermTable} {d : Nat} {s sk sv : SmtSort}
 
 /-- Whether two bags' terms, of `n` slots of the datatype `dt`, hold the same items as often. -/
-def bagsEqT (dt n : Nat) (eq : EqIn s t) (x y : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+def bagsEqT (dt n : Nat) (eq : EqIn s t) (x y : TmIn t (.dt d)) : Build t (TmIn · .bool) :=
   (slotsOf d dt n [s] x).bind fun h1 A => (slotsOf d dt n [s] (y.lift h1)).bind fun h2 B' =>
   bagEqT (eq.lift (by le_chain)) (A.lift h2) B'
 
-def tablesEqT (dt n : Nat) (keq : EqIn sk t) (eq : EqIn sv t) (dv : TmIn t sv) (x y : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+def tablesEqT (dt n : Nat) (keq : EqIn sk t) (eq : EqIn sv t) (dv : TmIn t sv) (x y : TmIn t (.dt d)) : Build t (TmIn · .bool) :=
   (slotsOf d dt n [sk, sv] x).bind fun h1 A => (slotsOf d dt n [sk, sv] (y.lift h1)).bind fun h2 B' =>
   tableEqT (keq.lift (by le_chain)) (eq.lift (by le_chain)) (dv.lift (by le_chain)) (A.lift h2) B'
 
-def listsEqT (dt n : Nat) (eq : EqIn s t) (dv : TmIn t s) (x y : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+def listsEqT (dt n : Nat) (eq : EqIn s t) (dv : TmIn t s) (x y : TmIn t (.dt d)) : Build t (TmIn · .bool) :=
   (slotsOf d dt n [s] x).bind fun h1 A => (slotsOf d dt n [s] (y.lift h1)).bind fun h2 B' =>
   listEqT (eq.lift (by le_chain)) (dv.lift (by le_chain)) (A.lift h2) B'
 end
 
 variable (L : Layout)
-open GrownE
+open BuildE
 
 /-- The test of a type's equality; its default values are built once, here. -/
-def eqFn (T : TypeTable) : (a : Ty) → {t : TermTable} → GrownE t (EqIn (L.sort a))
+def eqFn (T : TypeTable) : (a : Ty) → {t : TermTable} → BuildE t (EqIn (L.sort a))
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => .pure (.ok (FnIn.made fun _ p => G.eq p.1 p.2))
   | .dsl k a, _ => if k == .fresh then .pure (.ok (FnIn.made fun _ p => G.eq p.1 p.2)) else
       .pure (.error (EncodeGap.unencodable (.equality (.dsl k a))))

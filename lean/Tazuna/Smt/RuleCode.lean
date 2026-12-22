@@ -4,7 +4,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 /-- Each rule's name and the definition of its function. -/
 abbrev RulesCode (L : Layout) (t : Ty) := List (String × HandlerDef L [t] .bool)
@@ -50,7 +50,7 @@ instance {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)} : Stays fun X (d : H
 
 /-- The rules' definitions, each its rule's function, with a condition exact for all the rules' fittings. -/
 def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {a : Ty} (ha : a.termCoded = true) : (rs : List (RuleV T a)) → {t : TermTable} →
-    GrownE t (In fun X (r : RulesCode L a × Tm .bool) => RulesCode.Ok X rs r.1 ∧ Decides (RuleV.fits L.count rs) X r.2)
+    BuildE t (In fun X (r : RulesCode L a × Tm .bool) => RulesCode.Ok X rs r.1 ∧ Decides (RuleV.fits L.count rs) X r.2)
   | [], _ => ofG (Exact.true.bind fun _ c => .pure ⟨([], c.val), trivial, (c.of_iff (iff_of_true trivial fun _ h => nomatch h)).valid⟩)
   | r :: rs, _ => bindE (r.holds.define L (by simp [ha]) rfl) fun _ f => bindE (Tazuna.Ir.RuleV.codes L ha rs) fun h1 fs =>
     ofG (((DefIn.fits (f.lift h1)).and ⟨fs.val.2, fs.valid.2⟩).bind fun h2 c =>
@@ -69,7 +69,7 @@ theorem RulesCode.Ok.built {X : TermTable} {t : Ty} {rs : List (RuleV T t)} {fs 
 
 /-- The rules applied to a code: each rule's condition by name, and their fitting condition. -/
 def RulesCode.apply {a : Ty} {X0 t : TermTable} : (fs : RulesCode L a) → (∀ f ∈ fs, f.2.Built X0) → X0.Le t →
-    CodeIn L a t → Grown t fun u => RulesIn u × TmIn u .bool
+    CodeIn L a t → Build t fun u => RulesIn u × TmIn u .bool
   | [], _, _, _ => (G.lit true).bind fun _ c => .pure (⟨[], fun _ h => nomatch h⟩, c)
   | (n, _) :: fs, hf, h0, x =>
     (HandlerDef.call (hf _ List.mem_cons_self) h0 x.single).bind fun h1 bc =>
@@ -103,7 +103,7 @@ theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree 
         rw [← Ty.up_down _ r.holds.ht r.holds.eval] at hb
         erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
         exact (relV_bool _ _).1 ((rel_term rfl _ (by le_chain)).1 hb)
-    dsimp only [Grown.pure]
+    dsimp only [Build.pure]
     rw [hc X hX M, TmIn.lift_tm]
     refine ⟨?_, fun ⟨h1', h2'⟩ => ?_⟩
     · rw [e1, e3]
@@ -119,7 +119,7 @@ theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree 
 /-- `apply` on a term. -/
 def RulesCode.applyIn {a : Ty} (hat : a.termCoded = true) {rs : List (RuleV T a)} {X0 : TermTable} {fs : RulesCode L a}
     (hfs : RulesCode.Ok X0 rs fs) {t : TermTable} (h0 : X0.Le t) (x : TmIn t (L.sort a)) :
-    Grown t (fun u => RulesIn u × TmIn u .bool) :=
+    Build t (fun u => RulesIn u × TmIn u .bool) :=
   RulesCode.apply fs hfs.built h0 (CodeIn.ofTerm hat x)
 
 theorem RulesCode.applyIn_keeps {a : Ty} (ha : a.isStructureFree T = true) {hat : a.termCoded = true}
@@ -130,7 +130,7 @@ theorem RulesCode.applyIn_keeps {a : Ty} (ha : a.isStructureFree T = true) {hat 
         (X.Holds M r.2.tm ↔ RuleV.appFits L.count rs y) ∧
         (X.Holds M r.2.tm → brokenIn X M r.1.val = Step.broken (rulesAt rs y)) :=
   (RulesCode.apply_keeps ha hfs h0 _).mono fun X hX h M hf y hy => h M hf y ((rel_ofTerm (.refl _)).2 (by
-    rw [← TermTable.den_le ((Grown.le _).trans hX) M x.valid.1]; exact hy))
+    rw [← TermTable.den_le ((Build.le _).trans hX) M x.valid.1]; exact hy))
 
 end
 

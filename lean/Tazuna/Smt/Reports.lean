@@ -20,11 +20,11 @@ variable {φ ψ : Prop}
 
 @[inline, reducible] def term (c : Exact φ t) : TmIn t .bool := ⟨c.val.id, c.valid.1⟩
 
-def true : Grown t (Exact True) :=
+def true : Build t (Exact True) :=
   let r := G.lit (t := t) .true
   ⟨r.tab, r.le, r.val.tm, r.val.valid, fun M => iff_of_true ((G.lit_holds .true _ (.refl _) M).2 rfl) trivial⟩
 
-def and (a : Exact φ t) (b : Exact ψ t) : Grown t (Exact (φ ∧ ψ)) :=
+def and (a : Exact φ t) (b : Exact ψ t) : Build t (Exact (φ ∧ ψ)) :=
   let r := G.andT a.term b.term
   ⟨r.tab, r.le, r.val.tm, r.val.valid, fun M => (G.andT_holds _ _ _ (.refl _) M).trans (and_congr ((a.valid.le r.le).2 M) ((b.valid.le r.le).2 M))⟩
 
@@ -32,7 +32,7 @@ def and (a : Exact φ t) (b : Exact ψ t) : Grown t (Exact (φ ∧ ψ)) :=
 end Exact
 
 /-- A build that reports every gap it meets. -/
-abbrev Report (t : TermTable) (F : TermTable → Type) := Grown t fun u => Except (List EncodeGaps) (F u)
+abbrev Report (t : TermTable) (F : TermTable → Type) := Build t fun u => Except (List EncodeGaps) (F u)
 
 /-- Each element's value is what `P` says. -/
 def AllItems {α : Type} {β : α → Type} (P : TermTable → (x : α) → β x → Prop) {xs : List α} (X : TermTable) (p : PerItem β xs) : Prop :=
@@ -47,7 +47,7 @@ variable {α β : Type} {P : TermTable → α → Prop} {Q : TermTable → β �
 instance : Stays fun _ (_ : α) => True := ⟨fun _ _ => trivial⟩
 
 /-- A build, its gap as a one-element list. -/
-@[inline] def one {F : TermTable → Type} (x : GrownE t F) : Report t F := ⟨x.tab, x.le, single x.val⟩
+@[inline] def one {F : TermTable → Type} (x : BuildE t F) : Report t F := ⟨x.tab, x.le, single x.val⟩
 
 /-- A value checked before anything is built. -/
 @[inline] def check (x : Except (List EncodeGaps) α) : Report t (In fun _ (_ : α) => True) :=

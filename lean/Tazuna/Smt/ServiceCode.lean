@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 structure ServiceCode (L : Layout) (v : ServiceV T) where
   apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data
@@ -27,13 +27,13 @@ theorem ServiceCode.Ok.le {X X' : TermTable} {fin : ServiceCode L v} (h : fin.Ok
 instance : Stays fun X (c : ServiceCode L v) => c.Ok X := ⟨.le⟩
 
 def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) {t : TermTable} :
-    GrownE t (In fun X (c : ServiceCode L v) => c.Ok X) :=
+    BuildE t (In fun X (c : ServiceCode L v) => c.Ok X) :=
   bindE (v.apply.define L (by simp [Ty.applyContext, he]; rfl) hd) fun _ a => bindE (RuleV.codes L hd v.invariants) fun h i =>
   .pure (.ok ⟨⟨a.val, i.val.1, i.val.2⟩, a.valid.le h, i.valid⟩)
 
 /-- The service's condition: `apply`'s fitting and its invariants', built from `t`. -/
 def ServiceCode.fits {X0 : TermTable} (fin : ServiceCode L v) (h : fin.Ok X0) {t : TermTable} (hX : X0.Le t) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   G.andT ⟨fin.apply.fits.id, (h.le hX).1.1.2.1⟩ ⟨fin.invariantsFits.id, (h.le hX).2.2.1⟩
 
 /-- The service's condition is exact for `apply`'s fitting and its invariants'. -/

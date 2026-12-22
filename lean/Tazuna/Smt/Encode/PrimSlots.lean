@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.PrimColls
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 theorem bagMap_ok : PrimOk T M L .bagMap := by
@@ -89,8 +89,8 @@ theorem bagContains_ok : PrimOk T M L .bagContains := by
     onBag_keeps (Rel.here (c := xs.hd.up h1) (Rel.le h1 hb)) fun h2 d dt S hc hS => one_keeps ?_
   refine .bind (hitQs_keeps (eq := eq.lift h2) (E := EBag L (argOf args 0)) (heq _ (.refl _)).2 _ S id ebag_first) fun h3 qs hqs =>
     (anySlotT_keeps _).mono fun X hX hr => ?_
-  obtain ⟨sv, ys, hSd, -, hp, hh⟩ := hS X (h3.trans ((Grown.le _).trans hX))
-  have ha := (hqs X ((Grown.le _).trans hX)).2 x sv ys (hxt X (h2.trans (h3.trans ((Grown.le _).trans hX))) x (Rel.le (h1.trans (h2.trans (h3.trans ((Grown.le _).trans hX)))) hx)) hSd hh
+  obtain ⟨sv, ys, hSd, -, hp, hh⟩ := hS X (h3.trans ((Build.le _).trans hX))
+  have ha := (hqs X ((Build.le _).trans hX)).2 x sv ys (hxt X (h2.trans (h3.trans ((Build.le _).trans hX))) x (Rel.le (h1.trans (h2.trans (h3.trans ((Build.le _).trans hX)))) hx)) hSd hh
   refine (relV_bool _ _).2 ((hr M sv ys ha).trans ?_)
   rw [hp.any_eq]
   simp only [Prim.den, Ty.eqV_eq]

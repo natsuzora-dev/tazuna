@@ -4,7 +4,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 structure QueryCode (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) where
   validates : RulesCode L q.payload
@@ -53,7 +53,7 @@ instance {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} {φ : Prop} : S
 
 /-- A query's definitions, each its function, with a condition exact for all their fittings. -/
 def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    {t : TermTable} : GrownE t (In fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2) :=
+    {t : TermTable} : BuildE t (In fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2) :=
   bindE (RuleV.codes L hq.1 q.validates) fun _ a => bindE (q.resolve.define L (by cases s <;> rfl) hq.2) fun h1 x =>
   ofG ((Exact.and ⟨a.val.2, a.valid.2.le h1⟩ (DefIn.fits x)).bind fun h2 c =>
     .pure ⟨(⟨a.val.1, x.val⟩, c.val), ⟨a.valid.1.le (by le_chain), x.valid.le h2⟩, c.valid⟩)
@@ -74,7 +74,7 @@ instance {L : Layout} {d c : Ty} {q : QueryV T d c} {φ : Prop} : Stays fun X (e
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 def QueryEnv.of (L : Layout) {d c : Ty} (q : QueryV T d c) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    {t : TermTable} : GrownE t (In fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides (q.fits L.count) X e.2) :=
+    {t : TermTable} : BuildE t (In fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides (q.fits L.count) X e.2) :=
   bindE (QueryCode.of L q hq) fun _ qc => bindE (callersOf q.caller_isStructureFree q.callers) fun h ks =>
   .pure (.ok ⟨(⟨qc.val.1, ks.val⟩, qc.val.2), ⟨qc.valid.1.le h, ks.valid⟩, qc.valid.2.le h⟩)
 
@@ -100,7 +100,7 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     {X0 : TermTable} (hqe : qe.Ok X0) (eq : EqIn (L.sort v.caller) X0)
     (C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)) {t : TermTable} (hX : X0.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.queries.get i).payload)) :
-    Grown t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
+    Build t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
   (encodeAdmit L hq.1 eq hqe.1.1 hqe.2.1 hX sc si).bind fun h1 ac =>
   (encodeQueryContext L C (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (HandlerDef.callOpen hqe.1.2.1 (by le_chain) cx.single).bind fun h3 oc =>
@@ -144,12 +144,12 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hsf := (v.queries.get i).structureFree
   have hcf := (v.queries.get i).caller_isStructureFree
   unfold encodeQuery
-  refine Grown.Keeps.bind (encodeAdmit_keeps hsf.payload hcf heq hqe.1.1 hqe.2 _ _ _) fun {t1} h1 ac hac => ?_
-  refine Grown.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
+  refine Build.Keeps.bind (encodeAdmit_keeps hsf.payload hcf heq hqe.1.1 hqe.2 _ _ _) fun {t1} h1 ac hac => ?_
+  refine Build.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
-  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqe.1.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
-  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqe.1.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨a, haV⟩, c1⟩ := ac
   obtain ⟨o, c2⟩ := oc
   intro M hfit s caller payload hR hcal hpay

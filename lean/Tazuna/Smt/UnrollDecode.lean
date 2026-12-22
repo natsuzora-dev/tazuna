@@ -26,7 +26,7 @@ theorem names_holds {t : Ty} (h : TyCoded L T t) (hd : t.isStructureFree T = tru
   have hcomp := Ty.comparable_of_sorted t (sorted_of_embeddable t h.2.1) hd
   refine (namesT_keeps t hcomp _ (atomsOf_eq h _) _ (Read.gives_var _ k)).mono fun X hX hc M N y hN hy => ?_
   refine (names_rel0 hcomp hc (relV_up_down hd _ (decode_rel t _ y hy))).trans ?_
-  rw [fresh.bound_eq ((Grown.le _).trans hX) hN]
+  rw [fresh.bound_eq ((Build.le _).trans hX) hN]
   exact ⟨fun h' _ hP => Ty.self_of_below hP t hcomp h', fun h' => h' _ (PartialBijection.below_fixes N)⟩
 
 theorem ids_known_down {t : Ty} (hd : t.isStructureFree T = true) (y : t.den T) {K : IdV → Prop} :
@@ -40,10 +40,10 @@ theorem knownVar_holds {s : Ty} (hd : s.isStructureFree T = true) (k : Nat) {t :
       IdsExact (T := T) X M L shown.val seen → decodeV L s (M.vars k) = some y →
       (X.Holds M c.tm ↔ ∀ i ∈ Ir.idsOf s (Ty.down s hd y), i.Known seen) := by
   unfold SymInput.knownT.knownVar
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 x hx => ?_
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h1 x hx => ?_
   refine (knownT_holds _ _ _).mono fun X hX hc M seen y hsn hy => ?_
   refine (hc M seen y hsn ?_).trans (ids_known_down hd y)
-  rw [hx X ((Grown.le _).trans hX) M]; exact decode_rel s _ y hy
+  rw [hx X ((Build.le _).trans hX) M]; exact decode_rel s _ y hy
 
 theorem knownVars_holds {s₁ s₂ : Ty} (hd₁ : s₁.isStructureFree T = true) (hd₂ : s₂.isStructureFree T = true)
     (k₁ k₂ : Nat) {t : TermTable} (shown : PairsIn L t) :
@@ -51,8 +51,8 @@ theorem knownVars_holds {s₁ s₂ : Ty} (hd₁ : s₁.isStructureFree T = true)
       IdsExact (T := T) X M L shown.val seen → decodeV L s₁ (M.vars k₁) = some y₁ → decodeV L s₂ (M.vars k₂) = some y₂ →
       (X.Holds M c.tm ↔ ∀ i ∈ Ir.idsOf s₁ (Ty.down s₁ hd₁ y₁) ++ Ir.idsOf s₂ (Ty.down s₂ hd₂ y₂), i.Known seen) := by
   unfold SymInput.knownT.knownVars
-  refine Grown.Keeps.bind (knownVar_holds hd₁ k₁ shown) fun h1 a ha => ?_
-  refine Grown.Keeps.bind (knownVar_holds hd₂ k₂ _) fun h2 b hb => ?_
+  refine Build.Keeps.bind (knownVar_holds hd₁ k₁ shown) fun h1 a ha => ?_
+  refine Build.Keeps.bind (knownVar_holds hd₂ k₂ _) fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M seen y₁ y₂ hsn hy₁ hy₂ => ?_
   have l := (G.andT _ _).le.trans hX
   rw [hc M, TmIn.lift_tm, ha X (by le_chain) M seen y₁ hsn hy₁, hb X l M seen y₂ hsn hy₂]
@@ -72,8 +72,8 @@ theorem SymInput.validT_holds (h : InputsCoded L lf) {hc : v.caller.isStructureF
   cases inp with
   | command i caller payload =>
     unfold SymInput.validT
-    refine Grown.Keeps.bind (names_holds h.caller hc fresh caller) fun h1 a ha => ?_
-    refine Grown.Keeps.bind (names_holds (h.command i) (v.commands.get i).payload_isStructureFree _ payload)
+    refine Build.Keeps.bind (names_holds h.caller hc fresh caller) fun h1 a ha => ?_
+    refine Build.Keeps.bind (names_holds (h.command i) (v.commands.get i).payload_isStructureFree _ payload)
       fun h2 b hb => ?_
     refine (G.andT_holds _ _).mono fun X hX hcX M s x hN hx => ?_
     have l2 := (G.andT _ _).le.trans hX
@@ -208,27 +208,27 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | command o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (G.allT_holds _ _) fun h1 rules hru => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 a1 ha1 => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 adm hadm => ?_
-      refine Grown.Keeps.bind (G.allT_holds _ _) fun h4 ens hens => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 rea hrea => ?_
-      refine Grown.Keeps.bind (G.not_holds _) fun h6 nok hnok => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 r1 hr1 => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h8 rej hrej => ?_
-      refine Grown.Keeps.bind (G.not_holds _) fun h9 nad hnad => ?_
-      refine Grown.Keeps.bind (G.or_holds _ _) fun h10 o1 ho1 => ?_
-      refine Grown.Keeps.bind (G.not_holds _) fun h11 nre hnre => ?_
-      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h12 fok hfok => ?_
-      refine Grown.Keeps.bind (G.or_holds _ _) fun h13 o2 ho2 => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 tk htk => ?_
-      refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int 1)
+      refine Build.Keeps.bind (G.allT_holds _ _) fun h1 rules hru => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a1 ha1 => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h3 adm hadm => ?_
+      refine Build.Keeps.bind (G.allT_holds _ _) fun h4 ens hens => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h5 rea hrea => ?_
+      refine Build.Keeps.bind (G.not_holds _) fun h6 nok hnok => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h7 r1 hr1 => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h8 rej hrej => ?_
+      refine Build.Keeps.bind (G.not_holds _) fun h9 nad hnad => ?_
+      refine Build.Keeps.bind (G.or_holds _ _) fun h10 o1 ho1 => ?_
+      refine Build.Keeps.bind (G.not_holds _) fun h11 nre hnre => ?_
+      refine Build.Keeps.bind (FinishIn.ok_holds _) fun h12 fok hfok => ?_
+      refine Build.Keeps.bind (G.or_holds _ _) fun h13 o2 ho2 => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h14 tk htk => ?_
+      refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int 1)
         (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h15 one hone => ?_
-      refine Grown.Keeps.bind (G.add_keeps _ _) fun h16 sf hsf => ?_
-      refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h17 fr hfr => ?_
-      refine Grown.Keeps.bind (StateIn.ite_keeps lf _ _ _) fun h18 S' hS' => ?_
+      refine Build.Keeps.bind (G.add_keeps _ _) fun h16 sf hsf => ?_
+      refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h17 fr hfr => ?_
+      refine Build.Keeps.bind (StateIn.ite_keeps lf _ _ _) fun h18 S' hS' => ?_
       intro X hX
-      dsimp only [Grown.pure, TmIn.lift_tm]
+      dsimp only [Build.pure, TmIn.lift_tm]
       have hru' := hru X (by le_chain)
       have ha1' := ha1 X (by le_chain)
       have hadm' := hadm X (by le_chain)
@@ -319,8 +319,8 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | query o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (G.lit_holds true) fun h1 c hcc => fun X hX => ?_
-      dsimp only [Grown.pure]
+      refine Build.Keeps.bind (G.lit_holds true) fun h1 c hcc => fun X hX => ?_
+      dsimp only [Build.pure]
       intro M s x hR hx hrel
       obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
       have htaken : (step v s (.query i caller payload)).outcome.taken = true := by
@@ -334,9 +334,9 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | response o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h1 fk hfk => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 c hcc => fun X hX => ?_
-      dsimp only [Grown.pure]
+      refine Build.Keeps.bind (FinishIn.ok_holds _) fun h1 fk hfk => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h2 c hcc => fun X hX => ?_
+      dsimp only [Build.pure]
       intro M s x hR hx hrel
       obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
       generalize step v s _ = r at hrel ⊢
@@ -354,8 +354,8 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | event o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h1 c hcc => fun X hX => ?_
-      dsimp only [Grown.pure, TmIn.tm_mk]
+      refine Build.Keeps.bind (FinishIn.ok_holds _) fun h1 c hcc => fun X hX => ?_
+      dsimp only [Build.pure, TmIn.tm_mk]
       intro M s x hR hx hrel
       obtain ⟨value, rfl, -⟩ := decode_event hx
       exact finished_after hrel.2 hR.now (hcc X hX M)
@@ -363,12 +363,12 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | clock o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
-      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => ?_
-      refine Grown.Keeps.bind (G.var_keeps _ a) fun h4 av hav => ?_
-      refine Grown.Keeps.bind (G.add_keeps _ _) fun h5 nw hnw => fun X hX => ?_
-      dsimp only [Grown.pure, TmIn.lift_tm]
+      refine Build.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
+      refine Build.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => ?_
+      refine Build.Keeps.bind (G.var_keeps _ a) fun h4 av hav => ?_
+      refine Build.Keeps.bind (G.add_keeps _ _) fun h5 nw hnw => fun X hX => ?_
+      dsimp only [Build.pure, TmIn.lift_tm]
       intro M s x hR hx hrel
       obtain ⟨n, rfl, ha⟩ := decode_clock hx
       generalize step v s _ = r at hrel ⊢
@@ -395,10 +395,10 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | clock o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
-      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
-      refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => fun X hX => ?_
-      dsimp only [Grown.pure]
+      refine Build.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
+      refine Build.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
+      refine Build.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => fun X hX => ?_
+      dsimp only [Build.pure]
       intro M s x hR hx hrel
       obtain ⟨t, rfl, -⟩ := decode_timer hx
       generalize step v s _ = r at hrel ⊢
@@ -435,7 +435,7 @@ def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v 
 
 /-- Whether the step breaks a target equal to `g`: any of its targets equal to `g` is broken. -/
 def breakT {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOutIn L v lf inp.stepKind t) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   (G.mapT TmIn.plain ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
     StepOutIn.breaks (out.lift hle) inp.command? g).bind fun _ cs =>
   G.anyT cs.val cs.valid
@@ -444,7 +444,7 @@ theorem breakT_keeps [Runnable v] {t : TermTable} (g : FaultTarget) (inp : SymIn
     (out : StepOutIn L v lf inp.stepKind t) :
     (breakT g inp out).Keeps fun X c => BreaksBy L X g inp out.val c.tm := by
   unfold breakT
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun g X x => ∀ M, (X.Holds M x ↔ out.val.Breaks X M inp.command? g))
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun g X x => ∀ M, (X.Holds M x ↔ out.val.Breaks X M inp.command? g))
     _ _ fun g _ _ hle => StepOutIn.breaks_keeps _ _ g) fun h1 cs hcs => ?_
   refine (G.anyT_holds _ _).mono fun X hX hc => ?_
   intro M s x f hcmd hrel hf hg
@@ -462,7 +462,7 @@ def StepGoal.Means [Runnable v] : StepGoal → TermTable → (inp : SymInput L v
 
 /-- The term the goal asks of a step with terms `o` that does `a`. -/
 def StepGoal.build {t : TermTable} : StepGoal → (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t →
-    TmIn t .bool × StateIn L v t → Grown t (TmIn · .bool)
+    TmIn t .bool × StateIn L v t → Build t (TmIn · .bool)
   | .taken, _, _, a => .pure a.1
   | .breaks g, inp, o, _ => breakT g inp o
 
@@ -526,7 +526,7 @@ the bounds and meets `goal`, and the state its step leaves. -/
 def unrollKind [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
     (hsh : PairsValid t shown) (sel : TmIn t .int)
-    (inp : SymInput L v lf senv.nT) : Grown t (KindPartIn L v lf senv.nT) :=
+    (inp : SymInput L v lf senv.nT) : Build t (KindPartIn L v lf senv.nT) :=
   (encodeStep L P v senv inp h0 S).bind fun h1 es =>
   have he := es.valid
   (selectsT (sel.lift h1) inp es.out).bind fun h2 pk =>
@@ -556,25 +556,25 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
       KindClaim (P := P) X chk.callerStructureFree senv (goal.Means L) S.val shown sel.tm inp x.val := by
   have hc := chk.callerStructureFree
   unfold unrollKind
-  refine Grown.Keeps.bind (encodeStep_keeps chk _ _ _ _) fun h1 es hes => ?_
-  refine Grown.Keeps.bind (selectsT_keeps _ _ _) fun h2 pk hpk => ?_
-  refine Grown.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := hc) inp) fun h3 wf hwf => ?_
-  refine Grown.Keeps.bind (inputT_keeps (hc := hc) inp) fun h4 wr hwr => ?_
-  refine Grown.Keeps.bind (StepOut.after_keeps hc _ _ _) fun h5 af haf => ?_
-  refine Grown.Keeps.bind (StepGoal.build_keeps _ _ _ _) fun h6 g hg => ?_
-  refine Grown.Keeps.bind (SymInput.validT_holds senv.inputs (hc := hc) inp _) fun h7 va hva => ?_
-  refine Grown.Keeps.bind (SymInput.knownT_holds (hc := hc) _ _) fun h8 kn hkn => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h9 a6 ha6 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h10 a5 ha5 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h11 a4 ha4 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 a1 ha1 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h15 hd hhd => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h16 np hnp => ?_
-  refine Grown.Keeps.bind (G.or_holds _ _) fun h17 asr hasr => ?_
+  refine Build.Keeps.bind (encodeStep_keeps chk _ _ _ _) fun h1 es hes => ?_
+  refine Build.Keeps.bind (selectsT_keeps _ _ _) fun h2 pk hpk => ?_
+  refine Build.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := hc) inp) fun h3 wf hwf => ?_
+  refine Build.Keeps.bind (inputT_keeps (hc := hc) inp) fun h4 wr hwr => ?_
+  refine Build.Keeps.bind (StepOut.after_keeps hc _ _ _) fun h5 af haf => ?_
+  refine Build.Keeps.bind (StepGoal.build_keeps _ _ _ _) fun h6 g hg => ?_
+  refine Build.Keeps.bind (SymInput.validT_holds senv.inputs (hc := hc) inp _) fun h7 va hva => ?_
+  refine Build.Keeps.bind (SymInput.knownT_holds (hc := hc) _ _) fun h8 kn hkn => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h9 a6 ha6 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h10 a5 ha5 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h11 a4 ha4 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h12 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h14 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h15 hd hhd => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h16 np hnp => ?_
+  refine Build.Keeps.bind (G.or_holds _ _) fun h17 asr hasr => ?_
   intro X hX
-  dsimp only [Grown.pure]
+  dsimp only [Build.pure]
   have x16 := h17.trans hX
   have x15 := h16.trans x16
   have x14 := h15.trans x15
@@ -624,7 +624,7 @@ variable (L P v) in
 def kindParts [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     (shown : List (Tm .bool × Tm (L.sort .id))) :
     List (SymInput L v lf senv.nT) → {t : TermTable} → senv.tab.Le t → StateIn L v t → PairsValid t shown →
-      TmIn t .int → Grown t (KindPartsIn L v lf senv.nT)
+      TmIn t .int → Build t (KindPartsIn L v lf senv.nT)
   | [], _, _, _, _, _ => .pure ⟨[], nofun⟩
   | inp :: inps, _, h0, S, hsh, sel =>
     (unrollKind L P v senv goal h0 S shown hsh sel inp).bind fun h1 x =>
@@ -641,8 +641,8 @@ theorem kindParts_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
   | [], _, _, _, _, _ => fun _ _ => trivial
   | inp :: inps, _, h0, S, hsh, sel => by
     unfold kindParts
-    refine Grown.Keeps.bind (unrollKind_keeps chk senv goal h0 S shown hsh sel inp) fun h1 x hx => ?_
-    refine Grown.Keeps.bind (kindParts_keeps chk senv goal shown inps _ _ _ _) fun h2 xs hxs => ?_
+    refine Build.Keeps.bind (unrollKind_keeps chk senv goal h0 S shown hsh sel inp) fun h1 x hx => ?_
+    refine Build.Keeps.bind (kindParts_keeps chk senv goal shown inps _ _ _ _) fun h2 xs hxs => ?_
     exact fun X hX => ⟨hx X (by le_chain), hxs X hX⟩
 
 end
@@ -673,7 +673,7 @@ theorem ids_flatten_one {l : List IdV} : (yss : List (List (Tm .bool × Tm (L.so
 
 /-- The state after the first of `ps` whose kind is picked, `S` where none is; picked from the last. -/
 def stateAfter {t : TermTable} (S : StateIn L v t) : (ps : List (KindPart L v lf n)) →
-    (∀ x ∈ ps, x.kind.picks.Valid t ∧ x.after.Valid t) → Grown t (StateIn L v)
+    (∀ x ∈ ps, x.kind.picks.Valid t ∧ x.after.Valid t) → Build t (StateIn L v)
   | [], _ => .pure S
   | x :: ps, hv =>
     (stateAfter S ps fun y hy => hv y (List.mem_cons_of_mem _ hy)).bind fun h1 r =>
@@ -687,7 +687,7 @@ theorem stateAfter_keeps {t : TermTable} (S : StateIn L v t) : (ps : List (KindP
   | [], _ => fun _ _ _ _ _ h => by cases h
   | x :: ps, hv => by
     unfold stateAfter
-    refine Grown.Keeps.bind (stateAfter_keeps S ps _) fun h1 r hr => (StateIn.ite_keeps lf _ _ _).mono ?_
+    refine Build.Keeps.bind (stateAfter_keeps S ps _) fun h1 r hr => (StateIn.ite_keeps lf _ _ _).mono ?_
     intro X hX hS' M s y hy hR
     rw [List.find?_cons] at hy
     split at hy
@@ -695,11 +695,11 @@ theorem stateAfter_keeps {t : TermTable} (S : StateIn L v t) : (ps : List (KindP
       cases hy
       exact (hS' M s).1 hp hR
     · rename_i hp
-      exact (hS' M s).2 (Bool.eq_false_iff.1 hp) (hr X ((Grown.le _).trans hX) M s y hy hR)
+      exact (hS' M s).2 (Bool.eq_false_iff.1 hp) (hr X ((Build.le _).trans hX) M s y hy hR)
 
 /-- The ids the steps' out lines show, each kind's guarded by its condition. -/
 def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
-    (∀ p ∈ ps, p.1.kind.step.out.Valid t ∧ p.2.Valid t) → Grown t (PairsIn L)
+    (∀ p ∈ ps, p.1.kind.step.out.Valid t ∧ p.2.Valid t) → Build t (PairsIn L)
   | [], _ => .pure ⟨[], nofun⟩
   | (x, g) :: ps, hv =>
     (StepOutIn.shownT x.kind.inp ⟨x.kind.step.out, (hv _ List.mem_cons_self).1⟩).bind fun h1 sh =>
@@ -722,10 +722,10 @@ theorem showsT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) {t : 
   | [], _ => fun _ _ => ⟨[], trivial, rfl⟩
   | (x, g) :: ps, hv => by
     unfold showsT
-    refine Grown.Keeps.bind (StepOutIn.shownT_keeps hc _ _) fun h1 sh hsh => ?_
-    refine Grown.Keeps.bind (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => X.Holds M g) _ _
+    refine Build.Keeps.bind (StepOutIn.shownT_keeps hc _ _) fun h1 sh hsh => ?_
+    refine Build.Keeps.bind (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => X.Holds M g) _ _
       fun X hX M _ => Iff.rfl) fun h2 qs hqs => ?_
-    refine Grown.Keeps.bind (showsT_keeps hc ps _) fun h3 rs hrs => ?_
+    refine Build.Keeps.bind (showsT_keeps hc ps _) fun h3 rs hrs => ?_
     intro X hX
     obtain ⟨yss, hf, he⟩ := hrs X hX
     refine ⟨qs.val :: yss, ⟨fun M => ⟨(hqs X (by le_chain) M trivial).1, fun hg s y hy hrel hnf =>
@@ -845,7 +845,7 @@ step, since no request waits in the initial state. A step whose pick `p` is fixe
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
 def unrollOne [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (i b : Nat) (p : Option (PickKind v)) :
-    Grown t (StepPartIn L v lf senv.nT) :=
+    Build t (StepPartIn L v lf senv.nT) :=
   let pk := placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
   (G.var .int b).bind fun {t1} h1 sel =>
   (kindParts L P v senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (by le_chain)
@@ -877,15 +877,15 @@ theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
       OneClaim (P := P) X chk.callerStructureFree senv (goal.Means L) S.val shown i b p o.val := by
   have hc := chk.callerStructureFree
   unfold unrollOne
-  refine Grown.Keeps.bind (G.var_keeps _ b) fun h1 sel hsel => ?_
-  refine Grown.Keeps.bind (kindParts_keeps chk senv goal shown _ _ _ _ _) fun h2 oks hoks => ?_
-  refine Grown.Keeps.bind (stateAfter_keeps _ _ _) fun h3 S' hS' => ?_
-  refine Grown.Keeps.bind (G.lit_holds true) fun h4 tv htv => ?_
-  refine Grown.Keeps.bind (firstPicks_keeps _ _ _) fun h5 firsts hfs => ?_
-  refine Grown.Keeps.bind (showsT_keeps hc _ _) fun h6 shows hsw => ?_
-  refine Grown.Keeps.bind (G.anyT_holds _ _) fun h7 one hone => ?_
+  refine Build.Keeps.bind (G.var_keeps _ b) fun h1 sel hsel => ?_
+  refine Build.Keeps.bind (kindParts_keeps chk senv goal shown _ _ _ _ _) fun h2 oks hoks => ?_
+  refine Build.Keeps.bind (stateAfter_keeps _ _ _) fun h3 S' hS' => ?_
+  refine Build.Keeps.bind (G.lit_holds true) fun h4 tv htv => ?_
+  refine Build.Keeps.bind (firstPicks_keeps _ _ _) fun h5 firsts hfs => ?_
+  refine Build.Keeps.bind (showsT_keeps hc _ _) fun h6 shows hsw => ?_
+  refine Build.Keeps.bind (G.anyT_holds _ _) fun h7 one hone => ?_
   intro X hX
-  dsimp only [Grown.pure]
+  dsimp only [Build.pure]
   have hkX : ∀ x ∈ oks.val, ∃ inp ∈ (placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)).1.filter
       (fun inp => p.all (· == inp.kind)), KindClaim (P := P) X hc senv (goal.Means L) S.val shown sel.tm inp x :=
     fun x hx => forall2_mem_right (hoks X (by le_chain)) x hx
@@ -986,7 +986,7 @@ lines show `shown`, with the first selector at the constant `b`. -/
 def unrollSteps [Runnable v] (senv : ServiceEnv L P v lf) :
     List (Option (PickKind v)) → {t : TermTable} → senv.tab.Le t → StateIn L v t →
       (shown : List (Tm .bool × Tm (L.sort .id))) → PairsValid t shown → Nat → Nat →
-        Grown t (UnrollPartIn L v lf senv.nT)
+        Build t (UnrollPartIn L v lf senv.nT)
   | [], _, _, S, _, _, _, _ => .pure ⟨⟨[], [], [], [], S.val⟩, nofun, S.valid, nofun⟩
   | p :: fs, _, h0, S, shown, hsh, i, b =>
     (unrollOne L P v senv .taken h0 S shown hsh i b p).bind fun h1 o =>
@@ -1008,8 +1008,8 @@ theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L 
   | [], _, _, _, _, _, _, _ => fun _ _ => .nil
   | p :: fs, _, h0, S, shown, hsh, i, b => by
     unfold unrollSteps
-    refine Grown.Keeps.bind (unrollOne_keeps chk senv _ h0 S shown hsh i b p) fun h1 o ho => ?_
-    refine Grown.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun h2 r hr => ?_
+    refine Build.Keeps.bind (unrollOne_keeps chk senv _ h0 S shown hsh i b p) fun h1 o ho => ?_
+    refine Build.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun h2 r hr => ?_
     intro X hX
     exact .cons (ho X (by le_chain)) (hr X hX)
 
@@ -1037,7 +1037,7 @@ variable (L P v) in
 -- Irreducible so that unifying the runs built on it does not evaluate it.
 @[irreducible] def extendBase [Runnable v] (senv : ServiceEnv L P v lf) {t : TermTable}
     (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
-    Grown t (BaseRoots L v lf senv.nT) :=
+    Build t (BaseRoots L v lf senv.nT) :=
   (unrollSteps L P v senv fs h0 ⟨U.base.last, U.valid.2.1⟩ (U.base.steps.flatMap (·.shows))
     (PairsValid.flatten fun ys hys => by
       obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
@@ -1056,7 +1056,7 @@ theorem extendBase_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
       U'.base = ⟨U.base.datatypes, U.base.tys ++ r.tys, U.base.vars ++ r.sorts, U.base.asserts ++ r.asserts,
         U.base.steps ++ r.steps, r.last⟩ := by
   unfold extendBase
-  refine Grown.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun _ r hr => ?_
+  refine Build.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun _ r hr => ?_
   intro X hX
   exact ⟨r.val, hr X hX, rfl⟩
 
@@ -1245,7 +1245,7 @@ end
 
 /-- An unrolled base in a table that keeps the service's. -/
 abbrev BaseIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :=
-  Grown senv.tab (BaseRoots L v lf senv.nT)
+  Build senv.tab (BaseRoots L v lf senv.nT)
 
 /-- The base `p` with a step added, built in a fork of its table. -/
 def BaseIn.extend (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v]

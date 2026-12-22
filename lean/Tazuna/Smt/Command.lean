@@ -4,7 +4,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 structure CommandCode (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) where
   validates : RulesCode L x.payload
@@ -66,7 +66,7 @@ instance {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry T d e s} {φ : Pro
 
 /-- A command's handlers, each its function, with a condition exact for all their fittings. -/
 def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) {t : TermTable} :
-    GrownE t (In fun X (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2) :=
+    BuildE t (In fun X (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2) :=
   bindE (RuleV.codes L hp x.validates) fun _ a => bindE (x.decide.define L (by cases s <;> rfl) rfl) fun h1 dx =>
   bindE (RuleV.codes L (by cases s <;> rfl) x.ensures) fun h2 n =>
   ofG (((DefIn.fits (dx.lift h2)).and ⟨n.val.2, n.valid.2⟩).bind fun h3 c =>

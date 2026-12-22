@@ -21,7 +21,7 @@ end StartIn
 
 /-- A start's request slots, each flag also requiring the start's. -/
 def startItems {L : Layout} {d e : Ty} {m : MachineV T d e} (dt n : Nat) {t : TermTable} (s : StartIn L m t) :
-    Grown t (SlotsIn · [L.sort (.dsl .request [e])]) :=
+    Build t (SlotsIn · [L.sort (.dsl .request [e])]) :=
   (G.knownSlots (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).bind fun h S =>
   G.gateSlots (s.flag.lift h) S
 
@@ -31,7 +31,7 @@ abbrev CountsIn (L : Layout) {d e : Ty} (m : MachineV T d e) :=
 
 /-- `n` plus the counts of the starts of `all` whose keys are below `key`. -/
 def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (n : TmIn t .int)
-    (all : CountsIn L m t) (key : TmIn t (L.sort m.key)) : Grown t (TmIn · .int) :=
+    (all : CountsIn L m t) (key : TmIn t (L.sort m.key)) : Build t (TmIn · .int) :=
   (G.int 0).bind fun h1 z =>
   (G.mapT TmIn.plain all.val fun h p hp =>
     have hv := all.valid p hp
@@ -118,7 +118,7 @@ theorem startItems_keeps {dx nl dt : Nat}
     rw [List.filterMap_eq_nil_iff.2 fun _ _ => rfl]
     trivial
   | true =>
-    obtain ⟨sv', hS', hh'⟩ := hK X ((Grown.le _).trans hX) M xs (hx rfl)
+    obtain ⟨sv', hS', hh'⟩ := hK X ((Build.le _).trans hX) M xs (hx rfl)
     exact ⟨sv', gate_true hb hS hS', hh'⟩
 
 abbrev sentList (m : MachineV T d e) {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (a : α) :
@@ -226,7 +226,7 @@ theorem rankBase_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTa
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M key.id) → RankOk X M m k0 p r) _ _
     fun p hp _ h => ?_) fun h2 rs hrs => ?_
   · refine .bind (mc.keyLt_keeps _ _) fun h' lt hlt X hX M k0 hk0 => ?_
-    have l := (Grown.le _).trans hX
+    have l := (Build.le _).trans hX
     have hr := G.ite_keeps _ _ _ X hX M
     have hz' : X.den M z.id = .int 0 := hz X (by le_chain) M
     simp only [TmIn.lift_id, hz'] at hr
@@ -235,7 +235,7 @@ theorem rankBase_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTa
     · refine hr.trans ?_; rw [hlt X l M a k0 ha hk0]
       cases Ty.cmp m.key a k0 <;> rfl
   refine .bind (G.sumT_keeps _) fun h3 sm hsm X hX M k0 hk0 α κ F W sv E hS hE hc => ?_
-  have l := (Grown.le _).trans hX
+  have l := (Build.le _).trans hX
   rw [G.add_keeps _ _ X hX M, hsm X l M,
     rank_sum m κ F W k0 all.val rs.val sv E hS hE hc (forall2_imp (fun _ _ h => h M k0 hk0) (hrs X (by le_chain)))]
   rfl

@@ -22,8 +22,8 @@ theorem When.field {s : SmtSort} {d : Nat} {x : Read t (.dt d)} {E : SolverModel
     (hx : x.When E w) (k j : Nat) :
     (x.field k j : Read t s).When (fun M => E M ∧ (w M).is d k = true) fun M => M.sel d k j (w M) := fun _ h => by
   dsimp only [Read.field]
-  refine Grown.Keeps.bind (hx h) fun _ y hy => ?_
-  refine Grown.Keeps.bind (G.caseK_keeps _) fun h2 r hr X hX M hE => ?_
+  refine Build.Keeps.bind (hx h) fun _ y hy => ?_
+  refine Build.Keeps.bind (G.caseK_keeps _) fun h2 r hr X hX M hE => ?_
   have hc := hr X hX M
   have hyv : X.den M y.tm.id = w M := hy X (by le_chain) M hE.1
   exact (hc.2 (by rw [hc.1, hyv, hE.2])).trans (by rw [hyv])
@@ -32,10 +32,10 @@ theorem When.test {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w :
     (k : Nat) {u : TermTable} (h : t.Le u) :
     ((x.test k).build h).Keeps fun X c => ∀ M, E M → (X.Holds M c.tm ↔ (w M).is d k = true) := by
   dsimp only [Read.test]
-  refine Grown.Keeps.bind (hx h) fun _ y hy => ?_
+  refine Build.Keeps.bind (hx h) fun _ y hy => ?_
   refine (G.testK_keeps _).mono fun X hX hc M hE => ?_
   simp only [TermTable.Holds, TmIn.tm]
-  rw [hc M, hy X ((Grown.le _).trans hX) M hE]
+  rw [hc M, hy X ((Build.le _).trans hX) M hE]
   rfl
 
 end Read
@@ -65,7 +65,7 @@ abbrev PairsIn := In (AllIn (PairValid (L := L)))
 @[inline] def PairsIn.nil {t : TermTable} : PairsIn L t := ⟨[], nofun⟩
 
 /-- Each pair of `ps` under the guard `g`, built only when there is one. -/
-def guardIds {t : TermTable} (g : Read t .bool) (ps : PairsIn L t) : Grown t (PairsIn L) :=
+def guardIds {t : TermTable} (g : Read t .bool) (ps : PairsIn L t) : Build t (PairsIn L) :=
   match ps.val, ps.valid with
   | [], _ => .pure .nil
   | p :: qs, hv => (g.build (.refl t)).bind fun h1 c =>
@@ -75,7 +75,7 @@ def guardIds {t : TermTable} (g : Read t .bool) (ps : PairsIn L t) : Grown t (Pa
 
 /-- The ids `f` finds in each slot of `S`, each under the slot's flag. -/
 def slotsIds {ss : List SmtSort} {t : TermTable} (S : SlotsIn t ss)
-    (f : {u : TermTable} → ItemsIn u ss → Grown u (PairsIn L)) : Grown t (PairsIn L) :=
+    (f : {u : TermTable} → ItemsIn u ss → Build u (PairsIn L)) : Build t (PairsIn L) :=
   (G.mapT (F := PairsIn L) (fun y => y) S.val fun hle sl hsl =>
     (f ⟨sl.2, (S.valid sl hsl).2.le hle⟩).bind fun h1 ps =>
     guardIds (.of ⟨sl.1.id, (S.valid sl hsl).1.le (by le_chain)⟩) ps).bind fun _ r =>
@@ -89,7 +89,7 @@ variable (L : Layout)
 /-- The ids `f` finds in the fields from position `j` of constructor `k` of datatype `d`, read through the branches
 and constructors `x` builds; `f` gets each field's membership, and reads the field only where it needs it. -/
 def idsFieldsMem (d k : Nat) : (ts : List Ty) → {t : TermTable} → Read t (.dt d) → Nat →
-    ((s : Ty) → s ∈ ts → {u : TermTable} → Read u (L.sort s) → Grown u (PairsIn L)) → Grown t (PairsIn L)
+    ((s : Ty) → s ∈ ts → {u : TermTable} → Read u (L.sort s) → Build u (PairsIn L)) → Build t (PairsIn L)
   | [], _, _, _, _ => .pure .nil
   | s :: ts, _, x, j, f =>
     (f s List.mem_cons_self (x.field k j)).bind fun h1 ps =>
@@ -99,8 +99,8 @@ def idsFieldsMem (d k : Nat) : (ts : List Ty) → {t : TermTable} → Read t (.d
 /-- The ids `f` finds in whichever variant from constructor `k` on the value `x` of datatype `d` holds, each under
 its variant's tester. -/
 def idsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → {t : TermTable} → Read t (.dt d) →
-    ((a : Alt Ty) → a ∈ vs → (s : Ty) → s ∈ a.tys → {u : TermTable} → Read u (L.sort s) → Grown u (PairsIn L)) →
-    Grown t (PairsIn L)
+    ((a : Alt Ty) → a ∈ vs → (s : Ty) → s ∈ a.tys → {u : TermTable} → Read u (L.sort s) → Build u (PairsIn L)) →
+    Build t (PairsIn L)
   | _, [], _, _, _ => .pure .nil
   | k, a :: vs, _, x, f =>
     (idsFieldsMem L d k a.tys x 0 (f a List.mem_cons_self)).bind fun h1 ps =>
@@ -108,7 +108,7 @@ def idsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) → {t : TermTable} → 
     (idsAltsMem d (k + 1) vs (x.lift (by le_chain)) fun b h => f b (List.mem_cons_of_mem _ h)).bind fun h3 rs =>
     .pure ((qs.lift h3).append rs)
 
-def idsT (T : TypeTable) : (s : Ty) → {t : TermTable} → Read t (L.sort s) → Grown t (PairsIn L)
+def idsT (T : TypeTable) : (s : Ty) → {t : TermTable} → Read t (L.sort s) → Build t (PairsIn L)
   | .id, _, x =>
     (G.lit true).bind fun h1 c =>
     (x.build h1).bind fun h2 y =>
@@ -145,7 +145,7 @@ termination_by s => s.size T
 
 /-- One pair of `knownT`: its flag fails, its id is a named one, or a shown pair holds that id. -/
 def knownPairT {t : TermTable} (shown : PairsIn L t) (c : TmIn t .bool) (i : TmIn t (L.sort .id)) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   (G.anyMap shown.val fun hle q hq =>
     (G.eq ⟨q.2.id, (shown.valid q hq).2.le hle⟩ (i.lift hle)).bind fun h1 e =>
     G.andT ⟨q.1.id, (shown.valid q hq).1.le (by le_chain)⟩ e).bind fun h1 seen =>
@@ -156,7 +156,7 @@ def knownPairT {t : TermTable} (shown : PairsIn L t) (c : TmIn t .bool) (i : TmI
   G.or (nc.lift (by le_chain)) r
 
 def knownT (T : TypeTable) {t : TermTable} (shown : PairsIn L t) (s : Ty) (x : TmIn t (L.sort s)) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   match L.find? .id with
   | some _ =>
     (idsT L T s (.of x)).bind fun h1 ps =>
@@ -321,11 +321,11 @@ theorem guardIds_keeps {t : TermTable} (g : Read t .bool) (ps : PairsIn L t) {E 
   | nil => exact fun _ _ _ _ => ⟨fun _ => .nil, fun _ _ h => h⟩
   | cons p ps =>
     unfold guardIds
-    refine Grown.Keeps.bind hg fun h1 c hc => ?_
+    refine Build.Keeps.bind hg fun h1 c hc => ?_
     refine (G.mapT_keeps (R := fun (p : Tm .bool × Tm (L.sort .id)) X q => q.2 = p.2 ∧
       ∀ M, (X.Holds M q.1 ↔ X.Holds M c.tm ∧ X.Holds M p.1)) _ _ fun p _ _ hle => ?_).mono fun X hX hqs M hE => ?_
-    · refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 a ha X hX => ⟨rfl, ha X hX⟩
-    have hcX := hc X ((Grown.le _).trans hX) M hE
+    · refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a ha X hX => ⟨rfl, ha X hX⟩
+    have hcX := hc X ((Build.le _).trans hX) M hE
     refine ⟨fun hC => ⟨fun q hq hq1 => ?_, nofun⟩, fun l hC h => ⟨fun q hq hq1 => ?_, fun i hi => ?_⟩⟩
     · obtain ⟨p', -, hr⟩ := forall2_mem_right hqs q hq
       exact absurd (hcX.1 ((hr.2 M).1 hq1).1) hC
@@ -363,23 +363,23 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {X : TermTable} {M : SolverMod
 
 /-- The guarded ids of slots, given what the ids builder of their items finds in each value `E` relates to them. -/
 theorem slotsIds_keeps {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {g : α → List IdV} {t : TermTable}
-    (S : SlotsIn t ss) (f : {u : TermTable} → ItemsIn u ss → Grown u (PairsIn L))
+    (S : SlotsIn t ss) (f : {u : TermTable} → ItemsIn u ss → Build u (PairsIn L))
     (hf : ∀ {u : TermTable} (xs : ItemsIn u ss), (f xs).Keeps fun X ps =>
       ∀ M a, E a (xs.items.dens X M) → IdsExact (T := T) X M L ps.val (g a)) :
     (slotsIds S f).Keeps fun X qs => ∀ M sv ys, SlotsDen X M S.val sv → Holds2 E ys sv →
       IdsExact (T := T) X M L qs.val (ys.flatMap g) := by
   unfold slotsIds
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot ss) X qs => ∀ M,
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot ss) X qs => ∀ M,
       (¬ X.Holds M sl.1 → IdsExact (T := T) X M L qs []) ∧
       (X.Holds M sl.1 → ∀ a, E a (sl.2.dens X M) → IdsExact (T := T) X M L qs (g a))) _ _ fun sl hsl _ hle => ?_)
     fun _ r hr X hX M sv ys hS hh => slots_ids S.val r.val (forall2_imp (fun _ _ h => h M) (hr X hX)) sv hS ys hh
-  refine Grown.Keeps.bind (hf _) fun h1 ps hps => ?_
+  refine Build.Keeps.bind (hf _) fun h1 ps hps => ?_
   refine (guardIds_keeps (T := T) _ _ (E := fun _ => True) (C := fun X M => X.Holds M sl.1)
     fun X hX M _ => Iff.rfl).mono fun X hX h M => ⟨(h M trivial).1, fun hc a ha =>
       (h M trivial).2 _ hc (hps X ((guardIds _ _).le.trans hX) M a ha)⟩
 
 theorem idsFields_keeps (d k : Nat) : (ts : List Ty) → {t : TermTable} → {x : Read t (.dt d)} → (j : Nat) →
-    {f : (s : Ty) → s ∈ ts → {u : TermTable} → Read u (L.sort s) → Grown u (PairsIn L)} →
+    {f : (s : Ty) → s ∈ ts → {u : TermTable} → Read u (L.sort s) → Build u (PairsIn L)} →
     {g : (s : Ty) → s ∈ ts → s.den T → List IdV} → {E : SolverModel → Prop} → {w : SolverModel → Val} →
     (∀ s (hs : s ∈ ts) {u : TermTable} (y : Read u (L.sort s)) E' w', y.When E' w' →
       (f s hs y).Keeps fun X ps => IdsClaim (T := T) (L := L) s (g s hs) E' w' X ps.val) → x.When E w →
@@ -388,8 +388,8 @@ theorem idsFields_keeps (d k : Nat) : (ts : List Ty) → {t : TermTable} → {x 
   | [], _, _, _, _, _, _, _, _, _ => fun _ _ _ _ _ _ _ _ => .nil
   | s :: ts, _, x, j, f, g, E, w, hf, hx => by
     unfold idsFieldsMem
-    refine Grown.Keeps.bind (hf s List.mem_cons_self _ _ _ (hx.field k j)) fun h1 ps hps => ?_
-    refine Grown.Keeps.bind (idsFields_keeps d k ts (j + 1) (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (hx.lift h1))
+    refine Build.Keeps.bind (hf s List.mem_cons_self _ _ _ (hx.field k j)) fun h1 ps hps => ?_
+    refine Build.Keeps.bind (idsFields_keeps d k ts (j + 1) (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (hx.lift h1))
       fun h2 qs hqs X hX M hE vs hw v hv => ?_
     obtain ⟨v1, vr⟩ := v
     obtain ⟨w1, ws, hdr, hw1, hws⟩ := hv
@@ -401,7 +401,7 @@ theorem idsFields_keeps (d k : Nat) : (ts : List Ty) → {t : TermTable} → {x 
       (by show RelV _ _ _ (M.sel d k j (w M)); rw [hsel]; exact hw1)).append (hqs X hX M hE vs hw vr (hj1 ▸ hws))
 
 theorem idsAlts_keeps (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {t : TermTable} → {x : Read t (.dt d)} →
-    {f : (a : Alt Ty) → a ∈ vs → (s : Ty) → s ∈ a.tys → {u : TermTable} → Read u (L.sort s) → Grown u (PairsIn L)} →
+    {f : (a : Alt Ty) → a ∈ vs → (s : Ty) → s ∈ a.tys → {u : TermTable} → Read u (L.sort s) → Build u (PairsIn L)} →
     {g : (a : Alt Ty) → a ∈ vs → (s : Ty) → s ∈ a.tys → s.den T → List IdV} → {E : SolverModel → Prop} →
     {w : SolverModel → Val} →
     (∀ a (ha : a ∈ vs) s (hs : s ∈ a.tys) {u : TermTable} (y : Read u (L.sort s)) E' w', y.When E' w' →
@@ -412,10 +412,10 @@ theorem idsAlts_keeps (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {t : Te
   | _, [], _, _, _, _, _, _, _, _ => fun _ _ _ _ => ⟨fun _ _ _ _ => .nil, fun v => nomatch v⟩
   | k, a :: vs, _, x, f, g, E, w, hf, hx => by
     unfold idsAltsMem
-    refine Grown.Keeps.bind (idsFields_keeps d k a.tys 0 (hf a List.mem_cons_self) hx) fun h1 ps hps => ?_
-    refine Grown.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (w M).is d k = true)
+    refine Build.Keeps.bind (idsFields_keeps d k a.tys 0 (hf a List.mem_cons_self) hx) fun h1 ps hps => ?_
+    refine Build.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (w M).is d k = true)
       ((hx.lift h1).test k (.refl _))) fun h2 qs hqs => ?_
-    refine Grown.Keeps.bind (idsAlts_keeps d (k + 1) vs (fun b hb => hf b (List.mem_cons_of_mem _ hb))
+    refine Build.Keeps.bind (idsAlts_keeps d (k + 1) vs (fun b hb => hf b (List.mem_cons_of_mem _ hb))
       (hx.lift (by le_chain))) fun h3 rs hrs X hX M hE => ?_
     have hqs := hqs X (by le_chain) M hE
     have hrs := hrs X hX M hE
@@ -433,7 +433,7 @@ theorem idsAlts_keeps (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {t : Te
 
 theorem idsClaim_nil {s : Ty} {g : s.den T → List IdV} {E : SolverModel → Prop} {w : SolverModel → Val}
     {t : TermTable} (h : ∀ M, E M → ∀ v, RelV (T := T) L s v (w M) → g v = []) :
-    (Grown.pure (t := t) (F := PairsIn L) .nil).Keeps fun X ps => IdsClaim (T := T) (L := L) s g E w X ps.val :=
+    (Build.pure (t := t) (F := PairsIn L) .nil).Keeps fun X ps => IdsClaim (T := T) (L := L) s g E w X ps.val :=
   fun _ _ M hE v hv => by rw [h M hE v hv]; exact .nil
 
 /-- The ids of a single-item collection's slots, given those of its item type. -/
@@ -445,16 +445,16 @@ theorem idsSlots1_keeps {s : Ty} {t : TermTable} (S : SlotsIn t [L.sort s])
   slotsIds_keeps S _ fun xs => (hrec (Read.when_of xs.fst fun _ => True)).mono fun X hX h M a ⟨z, hz, hr⟩ =>
     h M trivial a (by
       simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
-      rw [← TmIn.den_at xs.fst ((Grown.le _).trans hX), show X.den M xs.fst.id = z from hz]; exact hr)
+      rw [← TmIn.den_at xs.fst ((Build.le _).trans hX), show X.den M xs.fst.id = z from hz]; exact hr)
 
 theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} → {E : SolverModel → Prop} →
     {w : SolverModel → Val} → x.When E w →
     (idsT L T s x).Keeps fun X ps => IdsClaim (T := T) (L := L) s (idsV s) E w X ps.val
   | .id, t, x, E, w, hx => by
     rw [idsT]
-    refine Grown.Keeps.bind (G.lit_holds _) fun h1 c hc => ?_
-    refine Grown.Keeps.bind (hx h1) fun h2 y hy X hX M hE v hv => ⟨fun p hp _ => ?_, fun i hi => ?_⟩
-    · simp only [Grown.pure, List.mem_singleton] at hp; subst hp
+    refine Build.Keeps.bind (G.lit_holds _) fun h1 c hc => ?_
+    refine Build.Keeps.bind (hx h1) fun h2 y hy X hX M hE v hv => ⟨fun p hp _ => ?_, fun i hi => ?_⟩
+    · simp only [Build.pure, List.mem_singleton] at hp; subst hp
       exact ⟨v, by rw [idsV]; exact List.mem_singleton_self _, (congrArg (RelV (T := T) L .id v) (hy X hX M hE)).mpr hv⟩
     · have hi' : i = v := by rw [idsV] at hi; exact List.mem_singleton.1 hi
       subst hi'
@@ -490,10 +490,10 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
     rcases hco : L.coll? (.bag s) [s] with _ | ⟨d, m, dt⟩
     · refine idsClaim_nil fun _ _ _ hv => ?_
       obtain ⟨_, _, _, _, hco', -⟩ := (RelWith_bag L).1 hv; simp_all
-    · refine Grown.Keeps.bind (hx (.refl t)) fun h1 y hy => ?_
-      refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
+    · refine Build.Keeps.bind (hx (.refl t)) fun h1 y hy => ?_
+      refine Build.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
       refine (idsSlots1_keeps S (ids_keeps s)).mono fun X hX h M hE v hv => ?_
-      have l2 := (Grown.le _).trans hX
+      have l2 := (Build.le _).trans hX
       obtain ⟨d', m', dt', sv, hco', hm', hw, hl, ys, hp, hh⟩ := (RelWith_bag L).1 hv
       rw [hco] at hco'; cases hco'
       rw [idsV]
@@ -504,10 +504,10 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
     rcases hco : L.coll? (.list s) [s] with _ | ⟨d, m, dt⟩
     · refine idsClaim_nil fun _ _ _ hv => ?_
       obtain ⟨_, _, _, _, hco', -⟩ := (RelWith_list L).1 hv; simp_all
-    · refine Grown.Keeps.bind (hx (.refl t)) fun h1 y hy => ?_
-      refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
+    · refine Build.Keeps.bind (hx (.refl t)) fun h1 y hy => ?_
+      refine Build.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
       refine (idsSlots1_keeps S (ids_keeps s)).mono fun X hX h M hE v hv => ?_
-      have l2 := (Grown.le _).trans hX
+      have l2 := (Build.le _).trans hX
       obtain ⟨d', m', dt', sv, hco', hm', hw, hl, hh⟩ := (RelWith_list L).1 hv
       rw [hco] at hco'; cases hco'
       rw [idsV]
@@ -518,12 +518,12 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
     rcases hco : L.coll? (.table k u) [k, u] with _ | ⟨d, m, dt⟩
     · refine idsClaim_nil fun _ _ _ hv => ?_
       obtain ⟨_, _, _, _, hco', -⟩ := (RelWith_table L).1 hv; simp_all
-    · refine Grown.Keeps.bind (hx (.refl t)) fun h1 y hy => ?_
-      refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
+    · refine Build.Keeps.bind (hx (.refl t)) fun h1 y hy => ?_
+      refine Build.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
       refine (slotsIds_keeps (T := T) (E := ETab (T := T) L k u) (g := fun e => idsV k e.1 ++ idsV u e.2) S _ fun xs => ?_).mono
         fun X hX h M hE v hv => ?_
-      · refine Grown.Keeps.bind (ids_keeps k (Read.when_of xs.fst fun _ => True)) fun l1 ps hps => ?_
-        refine Grown.Keeps.bind (ids_keeps u (Read.when_of (xs.snd.lift l1) fun _ => True))
+      · refine Build.Keeps.bind (ids_keeps k (Read.when_of xs.fst fun _ => True)) fun l1 ps hps => ?_
+        refine Build.Keeps.bind (ids_keeps u (Read.when_of (xs.snd.lift l1) fun _ => True))
           fun l2 qs hqs X hX M a ⟨zk, zv, hz, hrk, hrv⟩ => ?_
         simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
         exact (hps X (by le_chain) M trivial a.1 (by
@@ -531,7 +531,7 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
           (hqs X hX M trivial a.2 (by
             rw [← TmIn.den_at (xs.snd.lift l1) (l2.trans hX), show X.den M (xs.snd.lift l1).id = zv from hz.2]
             exact hrv))
-      have l2 := (Grown.le _).trans hX
+      have l2 := (Build.le _).trans hX
       obtain ⟨d', m', dt', sv, hco', hm', hw, hl, ys, hp, hh⟩ := (RelWith_table L).1 hv
       rw [hco] at hco'; cases hco'
       rw [idsV]
@@ -543,18 +543,18 @@ theorem knownPairT_holds {t : TermTable} (shown : PairsIn L t) (c : TmIn t .bool
     (knownPairT L shown c i).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ ¬ X.Holds M c.tm ∨
       (X.den M i.id).is (L.dtOf .id) 0 = false ∨ ∃ q ∈ shown.val, X.Holds M q.1 ∧ X.den M q.2.id = X.den M i.id) := by
   unfold knownPairT
-  refine Grown.Keeps.bind (G.anyMap_iff (fun (q : Tm .bool × Tm (L.sort .id)) X M =>
+  refine Build.Keeps.bind (G.anyMap_iff (fun (q : Tm .bool × Tm (L.sort .id)) X M =>
       X.Holds M q.1 ∧ X.den M q.2.id = X.den M i.id) _ _ fun q _ _ hle => ?_) fun h1 seen hseen => ?_
-  · refine Grown.Keeps.bind (G.eq_keeps _ _) fun h1 e he => ?_
+  · refine Build.Keeps.bind (G.eq_keeps _ _) fun h1 e he => ?_
     refine (G.andT_holds _ _).mono fun X hX ha M => (ha M).trans (and_congr Iff.rfl ?_)
     rw [TermTable.Holds, show X.den M e.tm.id = _ from he X ((G.andT _ _).le.trans hX) M]
     exact ⟨fun h => Val.eq_of_beq _ _ h, fun h => by
       show Val.beq (X.den M q.2.id) (X.den M i.id) = true
       rw [h]; exact Val.beq_refl _⟩
-  refine Grown.Keeps.bind (G.not_holds _) fun h2 nc hnc => ?_
-  refine Grown.Keeps.bind (G.is_keeps _) fun h3 fresh hfresh => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h4 named hnamed => ?_
-  refine Grown.Keeps.bind (G.or_holds _ _) fun h5 r hr => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h2 nc hnc => ?_
+  refine Build.Keeps.bind (G.is_keeps _) fun h3 fresh hfresh => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h4 named hnamed => ?_
+  refine Build.Keeps.bind (G.or_holds _ _) fun h5 r hr => ?_
   refine (G.or_holds _ _).mono fun X hX ho M => ?_
   have x5 := (G.or _ _).le.trans hX
   have hi : X.Holds M fresh.tm ↔ (X.den M i.id).is (L.dtOf .id) 0 = true := by
@@ -571,14 +571,14 @@ theorem knownT_holds {t : TermTable} (shown : PairsIn L t) (s : Ty) (x : TmIn t 
   rcases hd : L.find? .id with _ | ⟨d, nd⟩
   · refine (G.lit_holds true).mono fun X hX hr M seen v hsn hv => iff_of_true ((hr M).2 rfl) fun i hi => ?_
     obtain ⟨p, -, -, hr⟩ := (hx _ (.refl _) M trivial v (by
-      rwa [← TmIn.den_at x ((Grown.le _).trans hX)])).2 i hi
+      rwa [← TmIn.den_at x ((Build.le _).trans hX)])).2 i hi
     obtain ⟨d', n', hf, -⟩ := (RelWith_id L).1 hr
     exact absurd (hd.symm.trans hf) (by simp)
-  refine Grown.Keeps.bind hx fun h1 ps hps => ?_
+  refine Build.Keeps.bind hx fun h1 ps hps => ?_
   refine (G.allMap_iff (fun (p : Tm .bool × Tm (L.sort .id)) X M => ¬ X.Holds M p.1 ∨
       (X.den M p.2.id).is (L.dtOf .id) 0 = false ∨ ∃ q ∈ shown.val, X.Holds M q.1 ∧ X.den M q.2.id = X.den M p.2.id)
     _ _ fun p _ _ _ => knownPairT_holds _ _ _).mono fun X hX hr M seen v hsn hv => ?_
-  have l1 := (Grown.le _).trans hX
+  have l1 := (Build.le _).trans hX
   have hx' := hps X l1 M trivial v (by rwa [← TmIn.den_at x (h1.trans l1)])
   rw [hr M]
   have hid : ∀ i w, RelV (T := T) L .id i w → w = idVal d i := fun i w h => by

@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.CollsThm
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 
 namespace G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable} {ss : List SmtSort}
@@ -32,7 +32,7 @@ theorem emptySlots_keeps (item : List Ty) (n : Nat) : KeepsOk (emptySlots L T it
       empty_den (ff := ff.tm) (fun M => hff X hX M) xs.items n⟩⟩)
 
 /-- Where `f` holds, the slots `S`; else `S'`. Both are as many. -/
-def iteSlots : {t : TermTable} → TmIn t .bool → (S S' : List (Slot ss)) → SlotsValid t S → SlotsValid t S' → Grown t (SlotsIn · ss)
+def iteSlots : {t : TermTable} → TmIn t .bool → (S S' : List (Slot ss)) → SlotsValid t S → SlotsValid t S' → Build t (SlotsIn · ss)
   | _, f, a :: S, b :: S', hS, hS' =>
     have h := slotsValid_cons.1 hS
     have h' := slotsValid_cons.1 hS'
@@ -67,7 +67,7 @@ def TabAt {k w : Ty} (M : SolverModel) (L : Layout) (X : TermTable) (S : List (S
 /-- The table `S` with `a ↦ b` where `f` holds; its slots read back from one term, so the next put starts from terms of
 one size. Whether it found a slot. -/
 def putWhere {sk sv : SmtSort} (eq : EqIn sk t) (d dt : Nat) (f : TmIn t .bool) (S : SlotsIn t [sk, sv]) (a : TmIn t sk)
-    (b : TmIn t sv) : Grown t fun u => SlotsIn u [sk, sv] × TmIn u .bool :=
+    (b : TmIn t sv) : Build t fun u => SlotsIn u [sk, sv] × TmIn u .bool :=
   (putSlots eq S a b).bind fun h1 r =>
   (iteSlots (f.lift h1) r.1.val S.val r.1.valid (S.valid.le h1)).bind fun h2 R =>
   (slotsTerm d dt R).bind fun h3 x => (slotsOf d dt R.val.length [sk, sv] x).bind fun h4 S2 =>
@@ -98,7 +98,7 @@ theorem putWhere_keeps {k w : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := 
 
 /-- The table `S` with the entries `P` holds, put in order; whether each found a slot. -/
 def putFrom {sk sv : SmtSort} (d dt dp : Nat) : {t : TermTable} → EqIn sk t → SlotsIn t [sk, sv] →
-    (P : List (Slot [.dt dp])) → SlotsValid t P → Grown t fun u => SlotsIn u [sk, sv] × TmIn u .bool
+    (P : List (Slot [.dt dp])) → SlotsValid t P → Build t fun u => SlotsIn u [sk, sv] × TmIn u .bool
   | _, _, S, [], _ => (lit true).bind fun h c => .pure (S.lift h, c)
   | _, eq, S, sl :: P, hP =>
     have hP' := slotsValid_cons.1 hP
@@ -208,7 +208,7 @@ theorem listOf_keeps {a : Ty} (items : TmsIn (L.sort a) t) : KeepsOk (listOf L T
 
 /-- Whether `key` is in the table `x`, and its value there, else some value. -/
 def lookupCode (L : Layout) (T : TypeTable) (k v : Ty) (x : TmIn t (L.sort (.table k v))) (key : TmIn t (L.sort k)) :
-    GrownE t fun u => TmIn u .bool × TmIn u (L.sort v) :=
+    BuildE t fun u => TmIn u .bool × TmIn u (L.sort v) :=
   look (collD L T (.table k v) [k, v]) fun (_, n, dt) _ =>
   bindE (eqFn L T k) fun h1 eq => bindE (orGap (lacks T v) (defaultT L T v)) fun h2 dv =>
   ofG ((slotsOf (L.dtOf (.table k v)) dt n [L.sort k, L.sort v] (x.lift (h1.trans h2))).bind fun h3 S =>
@@ -223,6 +223,6 @@ theorem lookupCode_keeps {k v : Ty} (x : TmIn t (L.sort (.table k v))) (key : Tm
   obtain ⟨hc, he⟩ := heq _ (.refl _)
   refine (lookupT_keeps (eq := eq.lift (h2.trans h3)) he hc _ _ _).mono fun X hX h y kv hy hk => ?_
   obtain ⟨sv, ys, e, hl, hw, hperm, hh⟩ := table_val hy hp
-  exact h y kv sv ys ((hS X ((Grown.le _).trans hX)).2 M sv e hl hw) hperm hh hk
+  exact h y kv sv ys ((hS X ((Build.le _).trans hX)).2 M sv e hl hw) hperm hh hk
 end G
 end Tazuna.Smt

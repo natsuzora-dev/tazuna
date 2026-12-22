@@ -1,8 +1,8 @@
-import Tazuna.Smt.Grown
+import Tazuna.Smt.InTable
 import Tazuna.Semantics.Lists
 
 /-! Building terms in the table: each builder of `G` makes one node from handles its table holds, so the node fits by
-its type and nothing is checked at run time. `Grown` carries the table and that it keeps the one built from. -/
+its type and nothing is checked at run time. `Build` carries the table and that it keeps the one built from. -/
 
 namespace Tazuna.Smt
 
@@ -187,7 +187,7 @@ namespace G
 variable {t : TermTable} {s : SmtSort}
 
 /-- The node `n`, interned, from the proof that it fits at the end of `t`. -/
-@[inline] def node (n : Node) (h : Seg.Fits t.get? t.size n) : Grown t (TmIn · n.sort) :=
+@[inline] def node (n : Node) (h : Seg.Fits t.get? t.size n) : Build t (TmIn · n.sort) :=
   let r := t.mk n h
   ⟨r.1.1, r.2.1, ⟨r.1.2, TermTable.get?_lt r.2.2, TermTable.sortAt_get r.2.2⟩⟩
 
@@ -195,69 +195,69 @@ theorem node_den {n : Node} {h : Seg.Fits t.get? t.size n} (M : SolverModel) :
     (node n h).den M = (n.map fun j M' => t.den M' j).eval M := by
   have hg := (t.mk n h).2.2
   have hle := (t.mk n h).2.1
-  simp only [node, Grown.den, TmIn.den]
+  simp only [node, Build.den, TmIn.den]
   rw [TermTable.den_get hg]
   congr 1
   exact NodeF.map_congr fun j hj => funext fun M' => TermTable.den_le hle M' (h.below j hj)
 
-def lit (b : Bool) : Grown t (TmIn · .bool) := node (.lit (.bool b)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+def lit (b : Bool) : Build t (TmIn · .bool) := node (.lit (.bool b)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
-def ite (c : TmIn t .bool) (a b : TmIn t s) : Grown t (TmIn · s) :=
+def ite (c : TmIn t .bool) (a b : TmIn t s) : Build t (TmIn · s) :=
   node (.ite s c.id a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, c.id_lt, c.sortAt_id, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def is (d k : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
+def is (d k : Nat) (a : TmIn t (.dt d)) : Build t (TmIn · .bool) :=
   node (.is d k a.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id]))
 
-def sel (d k j : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · s) :=
+def sel (d k j : Nat) (a : TmIn t (.dt d)) : Build t (TmIn · s) :=
   node (.sel s d k j a.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id]))
 
-def not (a : TmIn t .bool) : Grown t (TmIn · .bool) :=
+def not (a : TmIn t .bool) : Build t (TmIn · .bool) :=
   node (.not a.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id]))
 
-def and (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
+def and (a b : TmIn t .bool) : Build t (TmIn · .bool) :=
   node (.and a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def or (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
+def or (a b : TmIn t .bool) : Build t (TmIn · .bool) :=
   node (.or a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def eq (a b : TmIn t s) : Grown t (TmIn · .bool) :=
+def eq (a b : TmIn t s) : Build t (TmIn · .bool) :=
   node (.eq s a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def add (a b : TmIn t .int) : Grown t (TmIn · .int) :=
+def add (a b : TmIn t .int) : Build t (TmIn · .int) :=
   node (.add a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def sub (a b : TmIn t .int) : Grown t (TmIn · .int) :=
+def sub (a b : TmIn t .int) : Build t (TmIn · .int) :=
   node (.sub a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def lt (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
+def lt (a b : TmIn t .int) : Build t (TmIn · .bool) :=
   node (.lt a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def slt (a b : TmIn t .str) : Grown t (TmIn · .bool) :=
+def slt (a b : TmIn t .str) : Build t (TmIn · .bool) :=
   node (.slt a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def le (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
+def le (a b : TmIn t .int) : Build t (TmIn · .bool) :=
   node (.le a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
-def param (s : SmtSort) (i : Nat) : Grown t (TmIn · s) :=
+def param (s : SmtSort) (i : Nat) : Build t (TmIn · s) :=
   node (.param s i) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
-def var (s : SmtSort) (n : Nat) : Grown t (TmIn · s) :=
+def var (s : SmtSort) (n : Nat) : Build t (TmIn · s) :=
   node (.var s n) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
-def int (n : Int) : Grown t (TmIn · .int) := node (.lit (.int n)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+def int (n : Int) : Build t (TmIn · .int) := node (.lit (.int n)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
-def str (x : Str) : Grown t (TmIn · .str) := node (.lit (.str x)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
+def str (x : Str) : Build t (TmIn · .str) := node (.lit (.str x)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
-def ctor (d k : Nat) (as : ArgsIn t) : Grown t (TmIn · (.dt d)) :=
+def ctor (d k : Nat) (as : ArgsIn t) : Build t (TmIn · (.dt d)) :=
   node (.ctor d k (as.args.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by
     have h1 := (List.of_mem_zip hp).1
     have h2 := (List.of_mem_zip hp).2
@@ -265,7 +265,7 @@ def ctor (d k : Nat) (as : ArgsIn t) : Grown t (TmIn · (.dt d)) :=
     exact ⟨e ▸ (as.valid x hx).1, fun s hs => by simp [NodeF.kidSorts, hs] at h2⟩)
 
 /-- `body` read at `as`: its `param i` is the `i`-th argument. -/
-def call (body : TmIn t s) (as : ArgsIn t) : Grown t (TmIn · s) :=
+def call (body : TmIn t s) (as : ArgsIn t) : Build t (TmIn · s) :=
   node (.call s body.id (as.args.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by
     simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.mem_cons] at hp
     rcases hp with rfl | hp
@@ -286,7 +286,7 @@ theorem is_den {d k : Nat} (a : TmIn t (.dt d)) (M : SolverModel) : (is d k a).d
   node_den M
 
 theorem sel_den {d k j : Nat} (a : TmIn t (.dt d)) (M : SolverModel) :
-    (sel d k j a : Grown t (TmIn · s)).den M = M.sel d k j (a.den M) := node_den M
+    (sel d k j a : Build t (TmIn · s)).den M = M.sel d k j (a.den M) := node_den M
 
 theorem not_den (a : TmIn t .bool) (M : SolverModel) : (not a).den M = .bool !(a.den M).toBool := node_den M
 
@@ -323,7 +323,7 @@ theorem call_den (body : TmIn t s) (as : ArgsIn t) (M : SolverModel) :
   exact (node_den M).trans (by simp only [NodeF.map, NodeF.eval, List.map_toArray, List.map_map]; rfl)
 
 /-- `anyT`: `false`, or each one before it. -/
-def anyT {t : TermTable} : (as : List (Tm .bool)) → (∀ a ∈ as, a.Valid t) → Grown t (TmIn · .bool)
+def anyT {t : TermTable} : (as : List (Tm .bool)) → (∀ a ∈ as, a.Valid t) → Build t (TmIn · .bool)
   | [], _ => lit false
   | a :: r, h => (anyT r fun x hx => h x (.tail _ hx)).bind fun hl rest => or ⟨a.id, (h a (.head _)).le hl⟩ rest
 
@@ -332,12 +332,12 @@ theorem anyT_den {t : TermTable} : (as : List (Tm .bool)) → (h : ∀ a ∈ as,
   | [], _, M => lit_den false M
   | a :: r, h, M => by
     have ih := anyT_den r (fun x hx => h x (.tail _ hx)) M
-    rw [anyT, Grown.bind_den, or_den, Grown.val_den, ih]
+    rw [anyT, Build.bind_den, or_den, Build.val_den, ih]
     simp only [TmIn.den, TermTable.den_le (anyT r fun x hx => h x (.tail _ hx)).le M (h a (.head _)).1,
       List.any_cons, Val.toBool]
 
 /-- `allT`: `true`, and each one before it. -/
-def allT {t : TermTable} : (as : List (Tm .bool)) → (∀ a ∈ as, a.Valid t) → Grown t (TmIn · .bool)
+def allT {t : TermTable} : (as : List (Tm .bool)) → (∀ a ∈ as, a.Valid t) → Build t (TmIn · .bool)
   | [], _ => lit true
   | a :: r, h => (allT r fun x hx => h x (.tail _ hx)).bind fun hl rest => and ⟨a.id, (h a (.head _)).le hl⟩ rest
 
@@ -346,7 +346,7 @@ theorem allT_den {t : TermTable} : (as : List (Tm .bool)) → (h : ∀ a ∈ as,
   | [], _, M => lit_den true M
   | a :: r, h, M => by
     have ih := allT_den r (fun x hx => h x (.tail _ hx)) M
-    rw [allT, Grown.bind_den, and_den, Grown.val_den, ih]
+    rw [allT, Build.bind_den, and_den, Build.val_den, ih]
     simp only [TmIn.den, TermTable.den_le (allT r fun x hx => h x (.tail _ hx)).le M (h a (.head _)).1,
       List.all_cons, Val.toBool]
 
@@ -355,7 +355,7 @@ theorem _root_.Tazuna.Smt.TmIn.den_lit {s : SmtSort} (x : TmIn t s) {l : Lit} (h
   TermTable.litAt?_den (.refl t) (by rw [← TermTable.node_lit? x.id_lt]; exact h) M
 
 /-- `and`, where a `true` side gives the other. -/
-def andT (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
+def andT (a b : TmIn t .bool) : Build t (TmIn · .bool) :=
   if a.node.lit? = some (.bool true) then .pure b
   else if b.node.lit? = some (.bool true) then .pure a
   else and a b
@@ -365,11 +365,11 @@ theorem andT_den (a b : TmIn t .bool) (M : SolverModel) :
   unfold andT
   split
   · rename_i h
-    rw [Grown.pure_den, a.den_lit h]
+    rw [Build.pure_den, a.den_lit h]
     rfl
   · split
     · rename_i h
-      rw [Grown.pure_den, b.den_lit h, Lit.val, toBool_bool, Bool.and_true]
+      rw [Build.pure_den, b.den_lit h, Lit.val, toBool_bool, Bool.and_true]
     · rw [and_den]
       rfl
 
@@ -381,96 +381,96 @@ theorem _root_.Tazuna.Smt.TmIn.holds_at {X : TermTable} (x : TmIn t .bool) (h : 
   rw [TmIn.den_at x h]
 
 theorem lit_holds (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ b = true) := fun X hX M => by
-  rw [TmIn.holds_at _ hX, Grown.val_den, lit_den, toBool_bool]
+  rw [TmIn.holds_at _ hX, Build.val_den, lit_den, toBool_bool]
 
 theorem lit_keeps (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, X.den M c.id = .bool b :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, lit_den]
+  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, lit_den]
 
 theorem var_keeps (s : SmtSort) (n : Nat) : (var (t := t) s n).Keeps fun X c => ∀ M, X.den M c.id = M.vars n :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, var_den]
+  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, var_den]
 
 theorem add_keeps (a b : TmIn t .int) :
     (add a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt + (X.den M b.id).toInt) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, add_den, TmIn.den_at a ((add a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, add_den, TmIn.den_at a ((add a b).le.trans hX),
       TmIn.den_at b ((add a b).le.trans hX)]
 
 theorem sub_keeps (a b : TmIn t .int) :
     (sub a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt - (X.den M b.id).toInt) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, sub_den, TmIn.den_at a ((sub a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, sub_den, TmIn.den_at a ((sub a b).le.trans hX),
       TmIn.den_at b ((sub a b).le.trans hX)]
 
 theorem int_keeps (n : Int) : (int (t := t) n).Keeps fun X c => ∀ M, X.den M c.id = .int n :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, int_den]
+  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, int_den]
 
 theorem lt_keeps (a b : TmIn t .int) :
     (lt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt < (X.den M b.id).toInt)) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, lt_den, TmIn.den_at a ((lt a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, lt_den, TmIn.den_at a ((lt a b).le.trans hX),
       TmIn.den_at b ((lt a b).le.trans hX)]
 
 theorem slt_keeps (a b : TmIn t .str) :
     (slt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toStr.1 < (X.den M b.id).toStr.1)) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, slt_den, TmIn.den_at a ((slt a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, slt_den, TmIn.den_at a ((slt a b).le.trans hX),
       TmIn.den_at b ((slt a b).le.trans hX)]
 
 theorem le_keeps (a b : TmIn t .int) :
     (le a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt ≤ (X.den M b.id).toInt)) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, le_den, TmIn.den_at a ((le a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, le_den, TmIn.den_at a ((le a b).le.trans hX),
       TmIn.den_at b ((le a b).le.trans hX)]
 
 theorem eq_keeps (a b : TmIn t s) :
     (eq a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (X.den M a.id == X.den M b.id) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, eq_den, TmIn.den_at a ((eq a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, eq_den, TmIn.den_at a ((eq a b).le.trans hX),
       TmIn.den_at b ((eq a b).le.trans hX)]
 
 theorem is_keeps {d k : Nat} (a : TmIn t (.dt d)) :
     (is d k a).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).is d k) :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, is_den, TmIn.den_at a ((is d k a).le.trans hX)]
+  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, is_den, TmIn.den_at a ((is d k a).le.trans hX)]
 
 theorem sel_keeps {d k j : Nat} (a : TmIn t (.dt d)) :
-    (sel d k j a : Grown t (TmIn · s)).Keeps fun X c => ∀ M, X.den M c.id = M.sel d k j (X.den M a.id) :=
+    (sel d k j a : Build t (TmIn · s)).Keeps fun X c => ∀ M, X.den M c.id = M.sel d k j (X.den M a.id) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, sel_den, TmIn.den_at a ((sel d k j a : Grown t (TmIn · s)).le.trans hX)]
+    rw [TmIn.den_at _ hX, Build.val_den, sel_den, TmIn.den_at a ((sel d k j a : Build t (TmIn · s)).le.trans hX)]
 
 theorem not_keeps (a : TmIn t .bool) :
     (not a).Keeps fun X c => ∀ M, X.den M c.id = .bool !(X.den M a.id).toBool :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, not_den, TmIn.den_at a ((not a).le.trans hX)]
+  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, not_den, TmIn.den_at a ((not a).le.trans hX)]
 
 theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
   fun X hX M => by
-    rw [TmIn.holds_at _ hX, Grown.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]
+    rw [TmIn.holds_at _ hX, Build.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]
     simp
 
 theorem or_keeps (a b : TmIn t .bool) :
     (or a b).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).toBool || (X.den M b.id).toBool) :=
   fun X hX M => by
-    rw [TmIn.den_at _ hX, Grown.val_den, or_den, TmIn.den_at a ((or a b).le.trans hX),
+    rw [TmIn.den_at _ hX, Build.val_den, or_den, TmIn.den_at a ((or a b).le.trans hX),
       TmIn.den_at b ((or a b).le.trans hX)]
 
 theorem or_holds (a b : TmIn t .bool) :
     (or a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∨ X.Holds M b.tm) := fun X hX M => by
-  rw [TmIn.holds_at _ hX, Grown.val_den, or_den, toBool_bool, TmIn.holds_at a ((or a b).le.trans hX),
+  rw [TmIn.holds_at _ hX, Build.val_den, or_den, toBool_bool, TmIn.holds_at a ((or a b).le.trans hX),
     TmIn.holds_at b ((or a b).le.trans hX), Bool.or_eq_true]
 
 theorem and_holds (a b : TmIn t .bool) :
     (and a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) := fun X hX M => by
-  rw [TmIn.holds_at _ hX, Grown.val_den, and_den, toBool_bool, TmIn.holds_at a ((and a b).le.trans hX),
+  rw [TmIn.holds_at _ hX, Build.val_den, and_den, toBool_bool, TmIn.holds_at a ((and a b).le.trans hX),
     TmIn.holds_at b ((and a b).le.trans hX), Bool.and_eq_true]
 
 theorem andT_holds (a b : TmIn t .bool) :
     (andT a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) := fun X hX M => by
-  rw [TmIn.holds_at _ hX, Grown.val_den, andT_den, TmIn.holds_at a ((andT a b).le.trans hX),
+  rw [TmIn.holds_at _ hX, Build.val_den, andT_den, TmIn.holds_at a ((andT a b).le.trans hX),
     TmIn.holds_at b ((andT a b).le.trans hX), Bool.and_eq_true]
 
 theorem ite_keeps (c : TmIn t .bool) (a b : TmIn t s) : (ite c a b).Keeps fun X r =>
     ∀ M, X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := fun X hX M => by
   have hle := (ite c a b).le.trans hX
-  rw [TmIn.den_at _ hX, Grown.val_den, ite_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
+  rw [TmIn.den_at _ hX, Build.val_den, ite_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
 
 theorem ite_holds (c a b : TmIn t .bool) : (ite c a b).Keeps fun X r =>
     ∀ M, (X.Holds M r.tm ↔ (X.Holds M c.tm → X.Holds M a.tm) ∧ (¬ X.Holds M c.tm → X.Holds M b.tm)) :=
@@ -479,17 +479,17 @@ theorem ite_holds (c a b : TmIn t .bool) : (ite c a b).Keeps fun X r =>
 theorem and_keeps (a b : TmIn t .bool) : (and a b).Keeps fun X r =>
     ∀ M, X.den M r.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := fun X hX M => by
   have hle := (and a b).le.trans hX
-  rw [TmIn.den_at _ hX, Grown.val_den, and_den, TmIn.den_at a hle, TmIn.den_at b hle]
+  rw [TmIn.den_at _ hX, Build.val_den, and_den, TmIn.den_at a hle, TmIn.den_at b hle]
 
 theorem anyT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
     (anyT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ a ∈ as, X.Holds M a) := fun X hX M => by
-  rw [TmIn.holds_at _ hX, Grown.val_den, anyT_den, toBool_bool, List.any_eq_true]
+  rw [TmIn.holds_at _ hX, Build.val_den, anyT_den, toBool_bool, List.any_eq_true]
   exact exists_congr fun a => and_congr_right fun ha => by
     rw [TermTable.Holds, TermTable.den_le ((anyT as h).le.trans hX) M (h a ha).1]
 
 theorem anyT_keeps (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
     (anyT as h).Keeps fun X c => ∀ M, X.den M c.id = .bool (as.any fun a => (X.den M a.id).toBool) := fun X hX M => by
-  rw [TmIn.den_at _ hX, Grown.val_den, anyT_den]
+  rw [TmIn.den_at _ hX, Build.val_den, anyT_den]
   congr 1
   refine Bool.eq_iff_iff.2 ?_
   simp only [List.any_eq_true]
@@ -497,7 +497,7 @@ theorem anyT_keeps (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
 
 theorem allT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
     (allT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∀ a ∈ as, X.Holds M a) := fun X hX M => by
-  rw [TmIn.holds_at _ hX, Grown.val_den, allT_den, toBool_bool, List.all_eq_true]
+  rw [TmIn.holds_at _ hX, Build.val_den, allT_den, toBool_bool, List.all_eq_true]
   exact forall_congr' fun a => imp_congr_right fun ha => by
     rw [TermTable.Holds, TermTable.den_le ((allT as h).le.trans hX) M (h a ha).1]
 
@@ -505,8 +505,8 @@ theorem allT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
 in its table. -/
 def mapT.go {α β : Type} {V : TermTable → β → Prop} [Stays V] {F : TermTable → Type}
     (out : {u : TermTable} → F u → In V u)
-    {t : TermTable} {ks : List α} (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F) {s : TermTable} :
-    (rest : List α) → (∀ k ∈ rest, k ∈ ks) → t.Le s → Grown s (In (AllIn V))
+    {t : TermTable} {ks : List α} (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u F) {s : TermTable} :
+    (rest : List α) → (∀ k ∈ rest, k ∈ ks) → t.Le s → Build s (In (AllIn V))
   | [], _, _ => .pure ⟨[], fun _ h => nomatch h⟩
   | k :: rest, hsub, hs => (f hs k (hsub k (.head _))).bind fun hl x =>
     -- Read before the rest: `out` takes the table, which must not stay referenced while the rest grows it.
@@ -521,14 +521,14 @@ def mapT.go {α β : Type} {V : TermTable → β → Prop} [Stays V] {F : TermTa
 element. -/
 def mapT {α β : Type} {V : TermTable → β → Prop} [Stays V] {F : TermTable → Type}
     (out : {u : TermTable} → F u → In V u)
-    {t : TermTable} (ks : List α) (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F) :
-    Grown t (In (AllIn V)) :=
+    {t : TermTable} (ks : List α) (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u F) :
+    Build t (In (AllIn V)) :=
   mapT.go out f ks (fun _ h => h) (.refl t)
 
 theorem mapT.go_keeps {α β : Type} {V : TermTable → β → Prop} [Stays V] {F : TermTable → Type}
     {out : {u : TermTable} → F u → In V u}
     {R : α → TermTable → β → Prop} {t : TermTable} {ks : List α}
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u F)
     (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X (out c).val) :
     {s : TermTable} → (rest : List α) → (hsub : ∀ k ∈ rest, k ∈ ks) → (hs : t.Le s) →
     (mapT.go out f rest hsub hs).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) rest r.val
@@ -542,39 +542,39 @@ theorem mapT.go_keeps {α β : Type} {V : TermTable → β → Prop} [Stays V] {
 theorem mapT_keeps {α β : Type} {V : TermTable → β → Prop} [Stays V] {F : TermTable → Type}
     {out : {u : TermTable} → F u → In V u}
     {R : α → TermTable → β → Prop} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u F)
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u F)
     (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => R k X (out c).val) :
     (mapT out ks f).Keeps fun X r => Ir.Forall2 (fun k x => R k X x) ks r.val :=
   mapT.go_keeps (V := V) (out := out) (R := R) f hf ks _ _
 
 /-- The disjunction of what `f` builds of each of `ks`. -/
 def anyMap {α : Type} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool)) : Build t (TmIn · .bool) :=
   (mapT TmIn.plain ks f).bind fun _ r => anyT r.val r.valid
 
 /-- The conjunction of what `f` builds of each of `ks`. -/
 def allMap {α : Type} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool)) : Build t (TmIn · .bool) :=
   (mapT TmIn.plain ks f).bind fun _ r => allT r.val r.valid
 
 theorem anyMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))
     (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u),
       (f hle k hk).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ Q k X M)) :
     (anyMap ks f).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ k ∈ ks, Q k X M) := by
   unfold anyMap
-  refine Grown.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
+  refine Build.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
   refine (anyT_holds _ _).mono fun X hX hc M => ?_
   rw [hc M]
   exact Ir.forall2_exists_iff (fun _ _ h => h M) (hr X ((anyT _ _).le.trans hX))
 
 theorem allMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))
     (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u),
       (f hle k hk).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ Q k X M)) :
     (allMap ks f).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∀ k ∈ ks, Q k X M) := by
   unfold allMap
-  refine Grown.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
+  refine Build.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
   refine (allT_holds _ _).mono fun X hX hc M => ?_
   rw [hc M]
   exact Ir.forall2_all_iff (fun _ _ h => h M) (hr X ((allT _ _).le.trans hX))
@@ -589,7 +589,7 @@ theorem TmIn.holds_of_lit {t : TermTable} (a : TmIn t .bool) (h : a.node.lit? = 
 /-- A value read where it is needed: `build` makes its nodes in the table there is by then, and nothing does where no
 one reads it. -/
 structure Read (t : TermTable) (s : SmtSort) where
-  build : {u : TermTable} → t.Le u → Grown u (TmIn · s)
+  build : {u : TermTable} → t.Le u → Build u (TmIn · s)
 
 namespace Read
 
@@ -621,8 +621,8 @@ theorem gives_of (x : TmIn t s) : (Read.of x).Gives x.den := when_of x _
 theorem When.sel {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w : SolverModel → Val} (hx : x.When E w)
     (k j : Nat) : (x.sel k j : Read t s).When E fun M => M.sel d k j (w M) := fun _ h => by
   dsimp only [Read.sel]
-  exact Grown.Keeps.bind (hx h) fun _ y hy => (G.sel_keeps y).mono fun X hX hr M hE => by
-    rw [hr M, hy X ((Grown.le _).trans hX) M hE]
+  exact Build.Keeps.bind (hx h) fun _ y hy => (G.sel_keeps y).mono fun X hX hr M hE => by
+    rw [hr M, hy X ((Build.le _).trans hX) M hE]
 
 /-- Whether constructor `k` builds the value. -/
 @[inline] def is {d : Nat} (x : Read t (.dt d)) (k : Nat) : Read t .bool :=
@@ -631,8 +631,8 @@ theorem When.sel {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w : 
 theorem When.is {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w : SolverModel → Val} (hx : x.When E w)
     (k : Nat) : (x.is k).When E fun M => .bool ((w M).is d k) := fun _ h => by
   dsimp only [Read.is]
-  exact Grown.Keeps.bind (hx h) fun _ y hy => (G.is_keeps y).mono fun X hX hr M hE => by
-    rw [hr M, hy X ((Grown.le _).trans hX) M hE]
+  exact Build.Keeps.bind (hx h) fun _ y hy => (G.is_keeps y).mono fun X hX hr M hE => by
+    rw [hr M, hy X ((Build.le _).trans hX) M hE]
 
 /-- The variable `n`. -/
 @[inline] def var (s : SmtSort) (n : Nat) : Read t s := ⟨fun _ => G.var s n⟩
@@ -646,7 +646,7 @@ section Examples
 
 /-- `x + 1`, built twice, then `f(p) = p + 1` called at `x`. -/
 private def sample : TermTable × List Nat :=
-  let b : Grown TermTable.empty fun _ => List Nat :=
+  let b : Build TermTable.empty fun _ => List Nat :=
     (G.var .int 0).bind fun _ x =>
     (G.int 1).bind fun h2 one =>
     (G.add (x.lift h2) one).bind fun h3 a =>

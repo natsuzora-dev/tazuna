@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.Puts
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 variable {T : TypeTable}
 
 /-- A type's codes and what it is for one's handles to be in a table. -/
@@ -16,7 +16,7 @@ structure Coded where
 structure FnCode (Args : TermTable → Type) (Res : TermTable → Type) where
   ok : TermTable → Prop
   keep : ∀ {t u : TermTable}, ok t → t.Le u → ok u
-  run : {t : TermTable} → ok t → Args t → GrownE t fun u => Res u × TmIn u .bool
+  run : {t : TermTable} → ok t → Args t → BuildE t fun u => Res u × TmIn u .bool
 
 def term (s : SmtSort) : Coded := ⟨Tm s, fun t x => x.Valid t⟩
 def plain (α : Type) : Coded := ⟨α, fun _ _ => True⟩
@@ -104,7 +104,7 @@ def CodesIn.terms : (ts : List Ty) → termsCoded ts → CodesIn L ts t → Args
       simp only [TermTable.AllValid, List.mem_cons, forall_eq_or_imp]; exact ⟨x.valid, xs.valid⟩⟩
 
 /-- `x`'s fields from the `j`th on, of the types `ts`. -/
-def selItems (d k : Nat) : {t : TermTable} → TmIn t (.dt d) → (ts : List Ty) → Nat → Grown t (ItemsIn · (ts.map L.sort))
+def selItems (d k : Nat) : {t : TermTable} → TmIn t (.dt d) → (ts : List Ty) → Nat → Build t (ItemsIn · (ts.map L.sort))
   | _, _, [], _ => .pure ⟨(), trivial⟩
   | _, x, _ :: ts, j => (G.sel d k j x).bind fun h a => (selItems d k (x.lift h) ts (j + 1)).bind fun h' xs =>
       .pure ⟨(a.tm, xs.items), a.valid.le h', xs.valid⟩
@@ -115,10 +115,10 @@ def lookupVar : {Γ : List Ty} → {a : Ty} → Var Γ a → CodesIn L Γ t → 
 end
 
 /-- `k` where `p` holds, else the gap `r`. -/
-@[inline] def needs {t : TermTable} {F : TermTable → Type} (p : Prop) [Decidable p] (r : EncodeGap) (k : p → GrownE t F) : GrownE t F :=
+@[inline] def needs {t : TermTable} {F : TermTable → Type} (p : Prop) [Decidable p] (r : EncodeGap) (k : p → BuildE t F) : BuildE t F :=
   if h : p then k h else .pure (.error r)
 
-theorem _root_.Tazuna.Smt.GrownE.KeepsOk.needs {t : TermTable} {F : TermTable → Type} {p : Prop} [Decidable p] {r : EncodeGap} {k : p → GrownE t F}
+theorem _root_.Tazuna.Smt.BuildE.KeepsOk.needs {t : TermTable} {F : TermTable → Type} {p : Prop} [Decidable p] {r : EncodeGap} {k : p → BuildE t F}
     {Q : {u : TermTable} → TermTable → F u → Prop} (h : ∀ hp, KeepsOk (k hp) Q) : KeepsOk (needs p r k) Q := by
   unfold Tazuna.Smt.needs; split
   · exact h _
@@ -132,7 +132,7 @@ variable (L : Layout)
 
 mutual
 /-- Whether `p` matches the code, and the codes it binds. -/
-def encodePat {a : Ty} {Δ : List Ty} {t : TermTable} : Pat T a Δ → CodeIn L a t → GrownE t fun u => TmIn u .bool × CodesIn L Δ u
+def encodePat {a : Ty} {Δ : List Ty} {t : TermTable} : Pat T a Δ → CodeIn L a t → BuildE t fun u => TmIn u .bool × CodesIn L Δ u
   | .wild, _ => ofG ((G.lit true).bind fun _ c => .pure (c, ⟨(), trivial⟩))
   | .bind, s => ofG ((G.lit true).bind fun h c => .pure (c, ⟨(s.val, ()), (s.lift h).valid, trivial⟩))
   | .int n, s => ofG ((G.int n).bind fun h x => (G.eq (TmIn.lift ⟨s.val.id, s.valid⟩ h) x).bind fun _ c => .pure (c, ⟨(), trivial⟩))
@@ -151,7 +151,7 @@ def encodePat {a : Ty} {Δ : List Ty} {t : TermTable} : Pat T a Δ → CodeIn L 
     bindE (encodePats ps (.ofItems a.tys h xs)) fun h2 r => ofG ((G.is F.d v (x.lift (by le_chain))).bind fun h3 c =>
       (G.andT c (r.1.lift h3)).bind fun h4 m => .pure (m, r.2.lift (by le_chain)))
   | .as p, s => bindE (encodePat p s) fun h r => .pure (.ok (r.1, CodesIn.append r.2 ⟨(s.val, ()), (s.lift h).valid, trivial⟩))
-def encodePats {ts Δ : List Ty} {t : TermTable} : Pats T ts Δ → CodesIn L ts t → GrownE t fun u => TmIn u .bool × CodesIn L Δ u
+def encodePats {ts Δ : List Ty} {t : TermTable} : Pats T ts Δ → CodesIn L ts t → BuildE t fun u => TmIn u .bool × CodesIn L Δ u
   | .nil, _ => ofG ((G.lit true).bind fun _ c => .pure (c, ⟨(), trivial⟩))
   | .cons p ps, s =>
     bindE (encodePat p ⟨s.val.1, s.valid.1⟩) fun h1 r1 =>

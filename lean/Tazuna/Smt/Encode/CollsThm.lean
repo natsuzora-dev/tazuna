@@ -8,10 +8,10 @@ open Tazuna.Ir
 
 section
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
-open GrownE
+open BuildE
 
 theorem EqFns.build_keeps : {t : TermTable} → {ts : List Ty} →
-    {f : {u : TermTable} → (a : Ty) → a ∈ ts → GrownE u (EqIn (L.sort a))} →
+    {f : {u : TermTable} → (a : Ty) → a ∈ ts → BuildE u (EqIn (L.sort a))} →
     (∀ {u} a (ha : a ∈ ts), KeepsOk (f (u := u) a ha) fun _ g => a.comparable T = true ∧ EqMeans (T := T) M L a g.val) →
     KeepsOk (EqFns.build (t := t) ts f) fun _ fs => (∀ a ∈ ts, a.comparable T = true) ∧ EqFns.Means T M L ts fs.val
   | _, [], _, _ => fun _ _ _ h => by cases h; exact ⟨(fun _ h => nomatch h), trivial⟩
@@ -23,7 +23,7 @@ theorem EqFns.build_keeps : {t : TermTable} → {ts : List Ty} →
         exact ⟨List.forall_mem_cons.2 ⟨hc, hcs⟩, he, hes⟩
 
 theorem EqFnss.build_keeps : {t : TermTable} → {vs : List (Alt Ty)} →
-    {f : {u : TermTable} → (a : Alt Ty) → a ∈ vs → GrownE u (In (EqFns.Valid (L := L) (ts := a.tys)))} →
+    {f : {u : TermTable} → (a : Alt Ty) → a ∈ vs → BuildE u (In (EqFns.Valid (L := L) (ts := a.tys)))} →
     (∀ {u} a (ha : a ∈ vs), KeepsOk (f (u := u) a ha) fun _ g =>
       (∀ b ∈ a.tys, b.comparable T = true) ∧ EqFns.Means T M L a.tys g.val) →
     KeepsOk (EqFnss.build (t := t) vs f) fun _ fs =>
@@ -81,7 +81,7 @@ theorem bagsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
       RelV L (.bag a) vy (X.den M y.id) → X.den M r.id = .bool (Ty.deq T (.bag a) vx vy) := by
   refine .bind (slotsOf_keeps _) fun h1 A hA => .bind (slotsOf_keeps _) fun h2 B' hB =>
     (bagEqT_keeps (eq := eq.lift (h1.trans h2)) heq _ _).mono fun X hX h vx vy hx hy => ?_
-  have h3 := (Grown.le _).trans hX
+  have h3 := (Build.le _).trans hX
   obtain ⟨svA, ysA, eA, hlA, hwA, hpA, hhA⟩ := bag_val hx hc
   obtain ⟨svB, ysB, eB, hlB, hwB, hpB, hhB⟩ := bag_val hy hc
   rw [h svA ysA svB ysB ((hA X (by le_chain)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hhB]
@@ -96,7 +96,7 @@ theorem tablesEqT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort 
   refine .bind (slotsOf_keeps _) fun h1 A hA => .bind (slotsOf_keeps _) fun h2 B' hB =>
     (tableEqT_keeps (keq := keq.lift (h1.trans h2)) (eq := eq.lift (h1.trans h2)) hkeq hck heq _ _ _).mono
       fun X hX h vx vy hx hy => ?_
-  have h3 := (Grown.le _).trans hX
+  have h3 := (Build.le _).trans hX
   obtain ⟨svA, ysA, eA, hlA, hwA, hpA, hhA⟩ := table_val hx hc
   obtain ⟨svB, ysB, eB, hlB, hwB, hpB, hhB⟩ := table_val hy hc
   rw [h vy svA ysA svB ysB ((hA X (by le_chain)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hpB hhB]
@@ -114,7 +114,7 @@ theorem listsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T)
       RelV L (.list a) vy (X.den M y.id) → X.den M r.id = .bool (Ty.deq T (.list a) vx vy) := by
   refine .bind (slotsOf_keeps _) fun h1 A hA => .bind (slotsOf_keeps _) fun h2 B' hB =>
     (listEqT_keeps (eq := eq.lift (h1.trans h2)) heq _ _ _).mono fun X hX h vx vy hx hy => ?_
-  have h3 := (Grown.le _).trans hX
+  have h3 := (Build.le _).trans hX
   obtain ⟨svA, eA, hlA, hwA, hhA⟩ := list_val hx hc
   obtain ⟨svB, eB, hlB, hwB, hhB⟩ := list_val hy hc
   exact h svA vx svB vy ((hA X (by le_chain)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hhB

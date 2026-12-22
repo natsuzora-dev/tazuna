@@ -43,7 +43,7 @@ theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded :
   obtain ⟨g', hg', rfl, hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
   obtain ⟨c, hc, hh⟩ := stepAsk_goal_of_breaks chk senv ha (a.anyGoal _).le hg' hb
   show ((a.anyGoal (a.goalsOf_goals g')).val.den M).toBool = true
-  rw [Grown.val_den, a.anyGoal_den]
+  rw [Build.val_den, a.anyGoal_den]
   simp only [Val.toBool, List.any_eq_true]
   exact ⟨c, List.mem_map.2 ⟨(g', c), List.mem_filter.2 ⟨hc, by simp⟩, rfl⟩,
     (TermTable.Holds.le (a.anyGoal _).le (a.kind.valid_goal (List.of_mem_zip hc).2).1).1 hh⟩
@@ -56,7 +56,7 @@ theorem stepAsk_breaksAny (chk : Checked P v) (senv : ServiceEnv L P v lf) {code
   obtain ⟨g', hg', rfl, hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
   obtain ⟨c, hc, hh⟩ := stepAsk_goal_of_breaks chk senv ha (a.anyGoal _).le hg' hb
   show ((a.anyGoal fun _ h => h).val.den M).toBool = true
-  rw [Grown.val_den, a.anyGoal_den]
+  rw [Build.val_den, a.anyGoal_den]
   simp only [Val.toBool, List.any_eq_true]
   exact ⟨c, (List.of_mem_zip hc).2,
     (TermTable.Holds.le (a.anyGoal _).le (a.kind.valid_goal (List.of_mem_zip hc).2).1).1 hh⟩
@@ -70,7 +70,7 @@ variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts 
 /-- The step after `U` that takes `k` and breaks `g`. -/
 -- Irreducible so that unifying the runs built on it does not evaluate it.
 @[irreducible] def breakAfter {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (k : PickKind v)
-    (g : FaultTarget) : Grown t (StepPartIn L v lf senv.nT) :=
+    (g : FaultTarget) : Build t (StepPartIn L v lf senv.nT) :=
   unrollOne L P v senv (.breaks g) h0 ⟨U.base.last, U.valid.2.1⟩
     (U.base.steps.flatMap (·.shows))
     (PairsValid.flatten fun ys hys => by
@@ -89,7 +89,7 @@ end
 
 /-- A break cube's goal: the assertions `U` adds to `Bj`, and those of the breaking step, `brk`. -/
 def breakGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
-    (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : List (Tm .bool)) (hb : ∀ a ∈ brk, a.Valid t) : Grown t (TmIn · .bool) :=
+    (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : List (Tm .bool)) (hb : ∀ a ∈ brk, a.Valid t) : Build t (TmIn · .bool) :=
   (G.allT (U.asserts.drop Bj.asserts.length) fun a ha => hU a (List.mem_of_mem_drop ha)).bind fun hl all =>
     (G.allT brk fun a ha => (hb a ha).le hl).bind fun hl' b => G.andT (all.lift hl') b
 
@@ -99,7 +99,7 @@ theorem breakGoal_den {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
     ((breakGoal Bj U hU brk hb).den M).toBool =
       ((U.asserts.drop Bj.asserts.length).all (fun a => (t.den M a.id).toBool) &&
         brk.all fun a => (t.den M a.id).toBool) := by
-  rw [breakGoal, Grown.bind_den, Grown.bind_den, G.andT_den, TmIn.den_lift, Grown.val_den, Grown.val_den, G.allT_den,
+  rw [breakGoal, Build.bind_den, Build.bind_den, G.andT_den, TmIn.den_lift, Build.val_den, Build.val_den, G.allT_den,
     G.allT_den, toBool_bool, toBool_bool]
   congr 1
   rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
@@ -111,7 +111,7 @@ theorem breakGoal_den {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
 of both, none where it folds to false. -/
 def breakAt {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
     (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : StepPart L v lf n) (hb : ∀ a ∈ brk.asserts, a.Valid t) :
-    Grown t (CubeRoots L v lf n) :=
+    Build t (CubeRoots L v lf n) :=
   (breakGoal Bj U hU brk.asserts hb).bind fun _ q => .pure ⟨U.steps ++ [brk.step], q.unlessFalse⟩
 
 /-- A break cube's run has a goal that holds where `U`'s added assertions and the breaking step's do, none only where
@@ -196,7 +196,7 @@ theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P v) (senv : ServiceEnv L
     (hx : inp.decode M L hc = some x) (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true) (hb : StepFits L P v s x)
     (hM : ∀ n (h : n < (stateTys v ++ inp.tys).length), VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n))
-    (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Grown a.kind.tab (TmIn · .bool)}
+    (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Build a.kind.tab (TmIn · .bool)}
     (hu : Unsat L lf.table (a.ask r)) (hhold : a.t.val.out.Rel r.tab M L lf s x (step v s x) → r.tab.Holds M r.val.tm) :
     False := by
   have hrel := stepAsk_rel_at chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inr hb) r.le

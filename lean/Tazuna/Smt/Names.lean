@@ -36,7 +36,7 @@ def NamesClaim {b : TermTable} (n : TmIn b .int) (t : Ty) (w : SolverModel → V
 
 theorem namesFields_keeps {b : TermTable} {n : TmIn b .int} (d k : Nat) : (ts : List Ty) →
     {f : (t : Ty) → t ∈ ts → Option (Check b (L.sort t))} →
-    {g : Nat → {u : TermTable} → b.Le u → TmIn u (.dt d) → Grown u (TmIn · .bool)} → atomsFieldsMem L d k ts f = some g →
+    {g : Nat → {u : TermTable} → b.Le u → TmIn u (.dt d) → Build u (TmIn · .bool)} → atomsFieldsMem L d k ts f = some g →
     (∀ t (ht : t ∈ ts) p, f t ht = some p → ∀ {u : TermTable} (h : b.Le u) {y : Read u (L.sort t)} {w},
       y.Gives w → (p h y).Keeps fun X c => NamesClaim (L := L) (T := T) n t w X c.tm) →
     (j : Nat) → {u : TermTable} → (h : b.Le u) → (x : TmIn u (.dt d)) →
@@ -49,8 +49,8 @@ theorem namesFields_keeps {b : TermTable} {n : TmIn b .int} (d k : Nat) : (ts : 
     simp only [atomsFieldsMem, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hg
     obtain ⟨p, hp, q, hq, rfl⟩ := hg
-    refine Grown.Keeps.bind (hf t List.mem_cons_self p hp h ((Read.gives_of x).sel k j)) fun h1 a ha => ?_
-    refine Grown.Keeps.bind (namesFields_keeps d k ts hq (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (j + 1)
+    refine Build.Keeps.bind (hf t List.mem_cons_self p hp h ((Read.gives_of x).sel k j)) fun h1 a ha => ?_
+    refine Build.Keeps.bind (namesFields_keeps d k ts hq (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (j + 1)
       (by le_chain) (x.lift h1)) fun h2 as has => ?_
     refine (G.and_holds _ _).mono fun X hX hr M vs hxv v hv => ?_
     have l2 := (G.and _ _).le.trans hX
@@ -67,7 +67,7 @@ theorem namesFields_keeps {b : TermTable} {n : TmIn b .int} (d k : Nat) : (ts : 
 
 theorem namesAlts_keeps {b : TermTable} {n : TmIn b .int} (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (Check b (L.sort t))} →
-    {g : {u : TermTable} → b.Le u → TmIn u (.dt d) → Grown u (TmIn · .bool)} →
+    {g : {u : TermTable} → b.Le u → TmIn u (.dt d) → Build u (TmIn · .bool)} →
     atomsAltsMem L (.names n) d k vs f = some @g →
     (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) p, f a ha t ht = some p → ∀ {u : TermTable} (h : b.Le u)
       {y : Read u (L.sort t)} {w}, y.Gives w → (p h y).Keeps fun X c => NamesClaim (L := L) (T := T) n t w X c.tm) →
@@ -81,10 +81,10 @@ theorem namesAlts_keeps {b : TermTable} {n : TmIn b .int} (d : Nat) : (k : Nat) 
     simp only [atomsAltsMem, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hg
     obtain ⟨p, hp, q, hq, rfl⟩ := hg
-    refine Grown.Keeps.bind (namesFields_keeps d k a.tys hp (hf a List.mem_cons_self) 0 h x) fun h1 c hc => ?_
-    refine Grown.Keeps.bind (namesAlts_keeps d (k + 1) vs hq (fun b hb => hf b (List.mem_cons_of_mem _ hb))
+    refine Build.Keeps.bind (namesFields_keeps d k a.tys hp (hf a List.mem_cons_self) 0 h x) fun h1 c hc => ?_
+    refine Build.Keeps.bind (namesAlts_keeps d (k + 1) vs hq (fun b hb => hf b (List.mem_cons_of_mem _ hb))
       (by le_chain) (x.lift h1)) fun h2 r hr => ?_
-    refine Grown.Keeps.bind (G.is_keeps _) fun h3 i hi => ?_
+    refine Build.Keeps.bind (G.is_keeps _) fun h3 i hi => ?_
     refine (G.ite_holds _ _ _).mono fun X hX ho M v hv => ?_
     have l3 := (G.ite _ _ _).le.trans hX
     have hiM : X.Holds M i.tm ↔ (X.den M x.id).is d k = true := by
@@ -128,20 +128,20 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
   | .dsl k _, hc, g, hg, _, h, x, w, hx => by
     cases k <;> simp at hc
     simp only [atomsT, Option.some.injEq] at hg; subst hg
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
     refine (namesAtom_keeps n _ y).mono fun X hX hc' M v hv => ?_
     have hv' := (RelWith_dsl L).1 hv
     change _ = Val.int (Int.ofNat v) at hv'
-    rw [hc' M v (by rw [hy X ((Grown.le _).trans hX) M trivial]; exact hv'), Ty.relV, Ty.relWith_dsl]
+    rw [hc' M v (by rw [hy X ((Build.le _).trans hX) M trivial]; exact hv'), Ty.relV, Ty.relWith_dsl]
     exact ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩
   | .id, _, g, hg, _, h, x, w, hx => by
     simp only [atomsT, Option.map_eq_some_iff] at hg
     obtain ⟨dn, hf, rfl⟩ := hg
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
-    refine Grown.Keeps.bind (G.is_keeps _) fun h2 i hi => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h3 nn hnn => ?_
-    refine Grown.Keeps.bind (G.sel_keeps _) fun h4 e he => ?_
-    refine Grown.Keeps.bind (namesAtom_keeps n _ e) fun h5 a ha => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (G.is_keeps _) fun h2 i hi => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h3 nn hnn => ?_
+    refine Build.Keeps.bind (G.sel_keeps _) fun h4 e he => ?_
+    refine Build.Keeps.bind (namesAtom_keeps n _ e) fun h5 a ha => ?_
     refine (G.or_holds _ _).mono fun X hX hc M v hv => ?_
     have l5 := (G.or _ _).le.trans hX
     have hyv := hy X (by le_chain) M trivial
@@ -169,24 +169,24 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
     obtain ⟨dn, hf, p, hp, rfl⟩ := hg
     have ho := Ty.comparable_adt_iff.1 hc
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
     refine (namesAlts_keeps (L := L) (T := T) _ 0 (TypeDecl.altsAt T i as) hp
       (fun a ha t ht p' hp' _ h' _ _ hy' => namesT_keeps (n := n) t (ho a ha t ht) p' hp' h' hy') _ y).mono
       fun X hX hr M v hv => ?_
     obtain ⟨d, _, hf', hv⟩ := (RelWith_adt L).1 hv
     rw [hf] at hf'; cases hf'
     rw [Ty.relV, Ty.relWith_adt]
-    exact hr M (by rw [hy X ((Grown.le _).trans hX) M trivial, Layout.dtOf_eq hf]; exact hv)
+    exact hr M (by rw [hy X ((Build.le _).trans hX) M trivial, Layout.dtOf_eq hf]; exact hv)
   | .tuple ts, hc, g, hg, _, h, x, w, hx => by
     simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
     obtain ⟨dn, hf, p, hp, rfl⟩ := hg
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
     refine (namesFields_keeps (L := L) (T := T) _ 0 ts hp (fun t ht p' hp' _ h' _ _ hy' =>
       namesT_keeps (n := n) t (Ty.comparables_iff.1 hc t ht) p' hp' h' hy') 0 _ y).mono fun X hX hr M v hv => ?_
     obtain ⟨d, _, vals, hf', hw, hvs⟩ := (RelWith_tuple L).1 hv
     rw [hf] at hf'; cases hf'
     rw [Ty.relV, Ty.relWith_tuple]
-    exact hr M vals (by rw [hy X ((Grown.le _).trans hX) M trivial, hw, Layout.dtOf_eq hf]) (by simpa using hvs)
+    exact hr M vals (by rw [hy X ((Build.le _).trans hX) M trivial, hw, Layout.dtOf_eq hf]) (by simpa using hvs)
   | .bag t, hc, g, hg, _, h, x, w, hx => by
     simp only [Ty.comparable_bag] at hc
     rw [atomsT] at hg
@@ -197,7 +197,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     refine (itemsCheck_keeps (α := t.den T) (E := RelV L t)
       (R := fun M v => Ty.relV (PartialBijection.below (n.bound M)) t v v) h hx fun h' y =>
       (namesT_keeps t hc p hi h' (Read.gives_of y)).mono fun X hX hr M v hv =>
-        hr M (by rw [← y.den_at ((Grown.le _).trans hX) M]; exact hv)).mono fun X _ hr M v hv => ?_
+        hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact hv)).mono fun X _ hr M v hv => ?_
     obtain ⟨d', m', dt', sv, hco', hm', hw, hl, ys, hp, hh⟩ := (RelWith_bag L).1 hv
     rw [hco] at hco'; cases hco'
     rw [Ty.relV, Ty.relWith_bag, hr M sv ys (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl
@@ -215,7 +215,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     refine (itemsCheck_keeps (α := t.den T) (E := RelV L t)
       (R := fun M v => Ty.relV (PartialBijection.below (n.bound M)) t v v) h hx fun h' y =>
       (namesT_keeps t hc p hi h' (Read.gives_of y)).mono fun X hX hr M v hv =>
-        hr M (by rw [← y.den_at ((Grown.le _).trans hX) M]; exact hv)).mono fun X _ hr M v hv => ?_
+        hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact hv)).mono fun X _ hr M v hv => ?_
     obtain ⟨d', m', dt', sv, hco', hm', hw, hl, hh⟩ := (RelWith_list L).1 hv
     rw [hco] at hco'; cases hco'
     rw [Ty.relV, Ty.relWith_list, hr M sv v (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl
@@ -233,9 +233,9 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
       (R1 := fun M e => Ty.relV (PartialBijection.below (n.bound M)) k e.1 e.1)
       (R2 := fun M e => Ty.relV (PartialBijection.below (n.bound M)) v e.2 e.2) h hx
       (fun h' y => (namesT_keeps k hc.1 pk hik h' (Read.gives_of y)).mono fun X hX hr M e he =>
-        hr M (by rw [← y.den_at ((Grown.le _).trans hX) M]; exact he))
+        hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact he))
       (fun h' y => (namesT_keeps v hc.2 pv hiv h' (Read.gives_of y)).mono fun X hX hr M e he =>
-        hr M (by rw [← y.den_at ((Grown.le _).trans hX) M]; exact he))).mono fun X _ hr M e he => ?_
+        hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact he))).mono fun X _ hr M e he => ?_
     obtain ⟨d', m', dt', sv, hco', hm', hw, hl, ys, hp, hh⟩ := (RelWith_table L).1 he
     rw [hco] at hco'; cases hco'
     rw [Ty.relV, Ty.relWith_table, hr M sv ys (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl hh]
@@ -259,7 +259,7 @@ end
 section
 variable (L : Layout)
 
-def namesStateT {v : ServiceV T} {t : TermTable} (S : StateIn L v t) : Option (Grown t (TmIn · .bool)) := do
+def namesStateT {v : ServiceV T} {t : TermTable} (S : StateIn L v t) : Option (Build t (TmIn · .bool)) := do
   let f ← atomsT L (.names S.fresh) T v.data
   let r ← atomsMachinesT L (.names S.fresh) v.machines
   pure ((f (.refl t) (.of S.data)).bind fun h1 c =>
@@ -301,8 +301,8 @@ theorem machines_names {b : TermTable} {n : TmIn b .int} {v : ServiceV T} : (ms 
     have htc : m.table.comparable T = true := by
       simp only [MachineV.table, Ty.comparable_table, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
-    refine Grown.Keeps.bind (namesT_keeps m.table htc f hf h (Read.gives_of _)) fun h1 c hc1 => ?_
-    refine Grown.Keeps.bind (machines_names ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) r hr _ _)
+    refine Build.Keeps.bind (namesT_keeps m.table htc f hf h (Read.gives_of _)) fun h1 c hc1 => ?_
+    refine Build.Keeps.bind (machines_names ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) r hr _ _)
       fun h2 cs hcs => ?_
     refine (G.and_holds _ _).mono fun X hX ha M sms hR hrel => ?_
     have l2 := (G.and _ _).le.trans hX
@@ -317,13 +317,13 @@ end
 
 theorem stateBelowCounter_names {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t}
     (hrc : v.data.comparable T = true)
-    (hms : ∀ m ∈ v.machines, m.key.comparable T = true ∧ m.state.comparable T = true) {b : Grown t (TmIn · .bool)}
+    (hms : ∀ m ∈ v.machines, m.key.comparable T = true ∧ m.state.comparable T = true) {b : Build t (TmIn · .bool)}
     (hb : namesStateT L S = some b) : b.Keeps fun X c => ∀ M (s : State v), StateRel X M L lf S.val s →
       Step.StateBelowCounter s → X.Holds M c.tm := by
   simp only [namesStateT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
   obtain ⟨f, hf, r, hr, rfl⟩ := hb
-  refine Grown.Keeps.bind (namesT_keeps v.data hrc f hf _ (Read.gives_of _)) fun h1 c hc => ?_
-  refine Grown.Keeps.bind (machines_names v.machines hms r hr _ _) fun h2 cs hcs => ?_
+  refine Build.Keeps.bind (namesT_keeps v.data hrc f hf _ (Read.gives_of _)) fun h1 c hc => ?_
+  refine Build.Keeps.bind (machines_names v.machines hms r hr _ _) fun h2 cs hcs => ?_
   refine (G.and_holds _ _).mono fun X hX ha M s hR hs => ?_
   obtain ⟨hr, hm, -⟩ := hs (PartialBijection.below s.fresh) (PartialBijection.below_fixes _)
   have l2 := (G.and _ _).le.trans hX

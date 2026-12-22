@@ -208,7 +208,7 @@ def StepTermsIn.bare {t : TermTable} (a : StepTermsIn L v lf t) : StepTermsIn L 
       slotsValid_nil⟩, a.valid.2.2⟩
 
 /-- The terms `a` where `c` holds, else `b`: `a`'s requests, own requests and events are kept, gated, before `b`'s. -/
-def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v lf t) : Grown t (StepTermsIn L v lf) :=
+def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v lf t) : Build t (StepTermsIn L v lf) :=
   have ha := a.valid
   have hb := b.valid
   (G.ite c ⟨a.val.fault.id, ha.1⟩ ⟨b.val.fault.id, hb.1⟩).bind fun h1 fault =>
@@ -240,15 +240,15 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
       (X.den M c.id = .bool true → b.val.Quiet X M L → Agrees X M L r.val a.val) ∧
       (X.den M c.id = .bool false → Agrees X M L r.val b.val ∧ (b.val.Quiet X M L → r.val.Quiet X M L)) := by
   unfold StepTermsIn.pick
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h1 fault hf => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h2 data hd => ?_
-  refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h3 tables ht => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h4 nextId hn => ?_
-  refine Grown.Keeps.bind (gatePending_keeps _ _) fun h5 news hw => ?_
-  refine Grown.Keeps.bind (gateOwns_keeps _ _) fun h6 owns ho => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h7 queued hq => ?_
-  refine Grown.Keeps.bind (G.gate_keeps _ _ _ _ _) fun h8 events he => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h9 fresh hr X hX M => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h1 fault hf => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h2 data hd => ?_
+  refine Build.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h3 tables ht => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h4 nextId hn => ?_
+  refine Build.Keeps.bind (gatePending_keeps _ _) fun h5 news hw => ?_
+  refine Build.Keeps.bind (gateOwns_keeps _ _) fun h6 owns ho => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h7 queued hq => ?_
+  refine Build.Keeps.bind (G.gate_keeps _ _ _ _ _) fun h8 events he => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h9 fresh hr X hX M => ?_
   replace hf := hf X (by le_chain) M
   replace hd := hd X (by le_chain) M
   replace ht := ht X (by le_chain) M
@@ -258,7 +258,7 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
   replace hq := hq X (by le_chain) M
   replace he : Gated X _ _ _ := List.map_id a.val.done.events ▸ List.map_id events.1 ▸ he X (by le_chain)
   replace hr := hr X hX M
-  dsimp only [Grown.pure, TmIn.lift_id, TmIn.lift_tm, In.lift, id] at *
+  dsimp only [Build.pure, TmIn.lift_id, TmIn.lift_tm, In.lift, id] at *
   refine ⟨fun hc hb => ?_, fun hc => ?_⟩ <;>
     simp only [hc, toBool_bool, ite_true, Bool.false_eq_true, ite_false] at hf hd ht hn hq hr
   · refine ⟨hf, hr, hd, hn, hq, fun sms h => ht sms h, fun ds reqs n0 h => ?_, fun os q0 h => ?_, fun evs h => ?_⟩
@@ -279,7 +279,7 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
 
 /-- The first of `ks` whose test holds, else `base`; picked from the last. -/
 def StepTermsIn.pickFirst {β : Type} {t : TermTable} (test : β → Tm .bool) (terms : β → StepTerms L v lf) :
-    (ks : List β) → (∀ k ∈ ks, (test k).Valid t ∧ (terms k).Valid t) → StepTermsIn L v lf t → Grown t (StepTermsIn L v lf)
+    (ks : List β) → (∀ k ∈ ks, (test k).Valid t ∧ (terms k).Valid t) → StepTermsIn L v lf t → Build t (StepTermsIn L v lf)
   | [], _, base => .pure base
   | k :: ks, hks, base =>
     (pickFirst test terms ks (fun k' hk => hks k' (List.mem_cons_of_mem _ hk)) base).bind fun h1 r =>
@@ -298,9 +298,9 @@ theorem StepTermsIn.pickFirst_keeps {β : Type} {t : TermTable} (test : β → T
   | [], _ => fun X _ M hq => ⟨fun _ => ⟨Agrees.refl _, hq⟩, fun _ _ h => by simp at h⟩
   | k :: ks, hks => by
     unfold pickFirst
-    refine Grown.Keeps.bind (pickFirst_keeps test terms base ks _) fun h1 r hr => (StepTermsIn.pick_keeps _ _ _).mono ?_
+    refine Build.Keeps.bind (pickFirst_keeps test terms base ks _) fun h1 r hr => (StepTermsIn.pick_keeps _ _ _).mono ?_
     intro X hX hP M hq
-    have htX := hr X ((Grown.le _).trans hX) M hq
+    have htX := hr X ((Build.le _).trans hX) M hq
     replace hP := hP M
     refine ⟨fun hall => ?_, fun j y hy hts => ?_⟩
     · obtain ⟨hA, hQ⟩ := htX.1 fun k' hk' => hall k' (List.mem_cons_of_mem _ hk')
@@ -346,7 +346,7 @@ variable (L : Layout) {P : List (AnySite T)}
 def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data)) (now fresh n q : TmIn t .int)
     (req : TmIn t (.dt senv.dE)) (xs : TablesIn L v.machines t) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
-    Grown t (fun u => OwnKindIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => OwnKindIn L v lf u × TmIn u .bool) :=
   match senv.owns key hk, senv.owns_ok key hk with
   | ⟨.command x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
@@ -407,22 +407,22 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   cases sh with
   | command x hx Γ site htys =>
     dsimp only
-    refine Grown.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Grown.Keeps.bind (tupleCodes_keeps Γ site.hΓ site.hF tup 0) fun {t2} h2 σ hσ => ?_
-    refine Grown.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
-    refine Grown.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.1.1 _ _ hok.2 _ _ _ _ _ _ _ _ _)
+    refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps Γ site.hΓ site.hF tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
+    refine Build.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.1.1 _ _ hok.2 _ _ _ _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
-    refine Grown.Keeps.bind (G.allT_holds _ _) fun {t5} h5 ae hae => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun {t6} h6 ne hne => ?_
-    refine Grown.Keeps.bind (G.and_holds _ _) fun {t7} h7 bad hbad => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun {t8} h8 nc hnc => ?_
-    refine Grown.Keeps.bind (G.allT_holds _ _) fun {t9} h9 ar har => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun {t10} h10 nr hnr => ?_
-    refine Grown.Keeps.bind (G.or_holds _ _) fun {t11} h11 o1 ho1 => ?_
-    refine Grown.Keeps.bind (G.or_keeps _ _) fun {t12} h12 fl hfl => ?_
-    refine Grown.Keeps.bind (G.int_keeps _) fun {t13} h13 one hone => ?_
-    refine Grown.Keeps.bind (G.add_keeps _ _) fun {t14} h14 f1 hf1 => fun X hX => ?_
-    dsimp only [Grown.pure] at hX ⊢
+    refine Build.Keeps.bind (G.allT_holds _ _) fun {t5} h5 ae hae => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun {t6} h6 ne hne => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t7} h7 bad hbad => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun {t8} h8 nc hnc => ?_
+    refine Build.Keeps.bind (G.allT_holds _ _) fun {t9} h9 ar har => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun {t10} h10 nr hnr => ?_
+    refine Build.Keeps.bind (G.or_holds _ _) fun {t11} h11 o1 ho1 => ?_
+    refine Build.Keeps.bind (G.or_keeps _ _) fun {t12} h12 fl hfl => ?_
+    refine Build.Keeps.bind (G.int_keeps _) fun {t13} h13 one hone => ?_
+    refine Build.Keeps.bind (G.add_keeps _ _) fun {t14} h14 f1 hf1 => fun X hX => ?_
+    dsimp only [Build.pure] at hX ⊢
     have x3 : t3.Le X := by le_chain
     obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
@@ -510,13 +510,13 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
         exact H
   | query x hx Γ site htys =>
     dsimp only
-    refine Grown.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Grown.Keeps.bind (tupleCodes_keeps Γ site.hΓ site.hF tup 0) fun {t2} h2 σ hσ => ?_
-    refine Grown.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
-    refine Grown.Keeps.bind (encodeOwnQuery_keeps chk senv x hx hok.1.1 hok.2 _ _ _ _ _ _ _ _)
+    refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps Γ site.hΓ site.hF tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
+    refine Build.Keeps.bind (encodeOwnQuery_keeps chk senv x hx hok.1.1 hok.2 _ _ _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
-    refine Grown.Keeps.bind (AdmitIn.inadmissible_keeps _) fun {t5} h5 fl hfl => fun X hX => ?_
-    dsimp only [Grown.pure] at hX ⊢
+    refine Build.Keeps.bind (AdmitIn.inadmissible_keeps _) fun {t5} h5 fl hfl => fun X hX => ?_
+    dsimp only [Build.pure] at hX ⊢
     have x3 : t3.Le X := by le_chain
     obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
@@ -634,7 +634,7 @@ instance {v : ServiceV T} {lf : LayoutFacts v} : Stays (KindTested (L := L) (v :
 def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (req : TmIn t (L.sort (.dsl .request [v.event]))) (xs : TablesIn L v.machines t) :
-    Grown t (fun u => OwnStepIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => OwnStepIn L v lf u × TmIn u .bool) :=
   have hrq : (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).Valid t := req.valid.cast _
   (G.mapT (F := In (KindTested (L := L) (v := v) (lf := lf))) (fun y => y)
     ((List.finRange senv.requests.owns.length).filter fun k => ownLive live senv.requests.owns[k])
@@ -685,26 +685,26 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
           | some f => Step.runOwn a x = .error f
           | none => AccRel X M L lf a r.1.val.terms.done r.1.val.terms.fresh q0 (Step.runOwn a x)) := by
   unfold encodeOwnStep
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (k : Fin senv.requests.owns.length) X
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun (k : Fin senv.requests.owns.length) X
       (y : Tm .bool × Encoded (OwnKindStep L v lf)) =>
       (∀ M, X.den M y.1.id = .bool ((X.den M req.id).is senv.dE ((L.externalsOf v.event).length + k))) ∧
       OwnKindMeans P senv data.tm now.tm fresh.tm n.tm q.tm (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm) xs.val k
         senv.requests.owns[k] X y.2)
     _ _ ?_) fun {t1} h1 ls hls => ?_
   · intro k _ u hle
-    refine Grown.Keeps.bind (G.is_keeps _) fun {u1} e1 c hc => ?_
-    refine Grown.Keeps.bind (encodeOwnKind_keeps chk _ _ _ _ _ _ _ _ _ _ _ _) fun {u2} e2 kr hkr => fun X hX => ?_
-    dsimp only [Grown.pure] at hX ⊢
+    refine Build.Keeps.bind (G.is_keeps _) fun {u1} e1 c hc => ?_
+    refine Build.Keeps.bind (encodeOwnKind_keeps chk _ _ _ _ _ _ _ _ _ _ _ _) fun {u2} e2 kr hkr => fun X hX => ?_
+    dsimp only [Build.pure] at hX ⊢
     exact ⟨fun M => (hc X (by le_chain) M).trans (by rw [senv.requests.hexternals]; rfl), hkr X hX⟩
-  refine Grown.Keeps.bind (G.lit_keeps true) fun {t2} h2 tb htb => ?_
-  refine Grown.Keeps.bind (StepTermsIn.pickFirst_keeps _ _ _ _ _) fun {t3} h3 terms hterms => ?_
-  refine Grown.Keeps.bind (G.lit_keeps true) fun {t4} h4 tt htt => ?_
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (k : Tm .bool × Encoded (OwnKindStep L v lf)) X (y : Tm .bool) =>
+  refine Build.Keeps.bind (G.lit_keeps true) fun {t2} h2 tb htb => ?_
+  refine Build.Keeps.bind (StepTermsIn.pickFirst_keeps _ _ _ _ _) fun {t3} h3 terms hterms => ?_
+  refine Build.Keeps.bind (G.lit_keeps true) fun {t4} h4 tt htt => ?_
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun (k : Tm .bool × Encoded (OwnKindStep L v lf)) X (y : Tm .bool) =>
       ∀ M, X.den M y.id = if (X.den M k.1.id).toBool then X.den M k.2.cond.id else X.den M tt.id) _ _ ?_)
     fun {t5} h5 cs hcs => ?_
   · exact fun k hk u hle X hX M => G.ite_keeps _ _ _ X hX M
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun {t6} h6 al hal => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.allT_holds _ _) fun {t6} h6 al hal => fun X hX => ?_
+  dsimp only [Build.pure]
   intro M hfA hfit a q0 x hx hreach hlive hdata hnow hfresh hn0 hq0 hms
   have hlsX := hls X (by le_chain)
   obtain ⟨d, nn, hd, k, key, vals, hk, heff, hkey⟩ := (RelWith_dsl L).1 hx

@@ -12,7 +12,7 @@ def dueOf {d e : Ty} {m : MachineV T d e} (dat : d.den0 T) (now : Int) (i : Step
 
 /-- Of each instance slot, whether it is occupied and its timer is due at `now`. -/
 def dueSlots {L : Layout} {d e : Ty} {m : MachineV T d e} {t : TermTable} (St : TimersIn L m t) (now : TmIn t .int) :
-    Grown t (TmsIn .bool) :=
+    Build t (TmsIn .bool) :=
   G.mapT TmIn.plain St.val fun h x hx =>
     have hv := St.valid x hx
     (dueT ⟨x.2, hv.2.le h⟩ (now.lift h)).bind fun h1 u => G.and ⟨x.1.flag.id, hv.1.1.le (by le_chain)⟩ u
@@ -89,7 +89,7 @@ theorem dueSlots_keeps {m : MachineV T d e} {t : TermTable} (St : TimersIn L m t
   (G.mapT_keeps (R := fun x X t => ∀ M, X.den M t.id = .bool ((X.den M x.1.flag.id).toBool &&
       ((X.den M x.2.isSet.id).toBool && decide ((X.den M x.2.due.id).toInt ≤ (X.den M now.id).toInt)))) _ _
     fun x hx _ h => .bind (dueT_keeps _ _) fun h1 u hu => (G.and_keeps _ _).mono fun X hX ht M => (ht M).trans (by
-      rw [hu X ((Grown.le _).trans hX) M]; rfl)).mono fun X _ h M dat tnow hnow sv ys hSd hT hy =>
+      rw [hu X ((Build.le _).trans hX) M]; rfl)).mono fun X _ h M dat tnow hnow sv ys hSd hT hy =>
     dues_rel (now := now.tm) m dat hnow (Ir.forall2_imp (fun _ _ h => h M) h) hSd hT hy
 
 end
@@ -108,7 +108,7 @@ instance {ms : List (MachineV T d e)} : Stays (TimersValid (L := L) (ms := ms)) 
 /-- The machines' timer reads and their condition. -/
 def timersAll {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) →
-    Grown t fun u => In (TimersValid (L := L) (ms := ms)) u × TmIn u .bool
+    Build t fun u => In (TimersValid (L := L) (ms := ms)) u × TmIn u .bool
   | [], .nil, _, _, _, _, _ => (G.lit true).bind fun _ c => .pure (⟨.nil, fun _ h => nomatch h⟩, c)
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data =>
     have hm := (hme ⟨m, me⟩ List.mem_cons_self).1.2.1
@@ -123,7 +123,7 @@ def timersAll {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMach
 
 /-- Of each instance of the machines with a bound, whether its timer is late at `time`. -/
 def lateAll : (ms : List (MachineV T d e)) → {t : TermTable} → In (TimersValid (L := L) (ms := ms)) t → TmIn t .int →
-    Grown t (TmsIn .bool)
+    Build t (TmsIn .bool)
   | [], _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
   | m :: ms, _, ⟨.cons St tmss, h⟩, time => match m.bound with
     | none => lateAll ms ⟨tmss, fun p hp => h p (List.mem_cons_of_mem _ hp)⟩ time
@@ -135,7 +135,7 @@ def lateAll : (ms : List (MachineV T d e)) → {t : TermTable} → In (TimersVal
       .pure ⟨ds.val ++ ls.val, fun a ha => (List.mem_append.1 ha).elim (fun h => (ds.valid a h).le h4) (ls.valid a)⟩
 
 /-- Whether the clock may read `time`: it is `now`, or no timer is late at it. -/
-def timelyT {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .bool t) : Grown t (TmIn · .bool) :=
+def timelyT {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .bool t) : Build t (TmIn · .bool) :=
   (G.eq time now).bind fun h1 q =>
   (G.anyT lates.val fun a ha => (lates.valid a ha).le h1).bind fun h2 a =>
   (G.not a).bind fun h3 n => G.or (q.lift (by le_chain)) n
@@ -285,7 +285,7 @@ theorem timelyT_keeps {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .b
   unfold timelyT
   refine .bind (G.eq_keeps _ _) fun h1 q hq => .bind (G.anyT_keeps _ _) fun h2 a ha => .bind (G.not_keeps _) fun h3 na hna =>
     (G.or_keeps _ _).mono fun X hX hr M s t os hnow htime hF hP => ?_
-  have x3 := (Grown.le _).trans hX
+  have x3 := (Build.le _).trans hX
   have hhas := anyDue_den hF
   have hE : (os.filterMap id).isEmpty = (Step.lates s.data s.machines.toSigma t).isEmpty := by
     cases h1 : os.filterMap id <;> cases h2 : Step.lates s.data s.machines.toSigma t <;>
@@ -309,7 +309,7 @@ structure RoundIn (L : Layout) (T : TypeTable) (e : Ty) (t : TermTable) where
 
 /-- How many own requests the starts send: `0` where the layout has none. -/
 def ownCount (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t) :
-    Grown t (TmIn · .int) :=
+    Build t (TmIn · .int) :=
   if K.owns.isEmpty then G.int 0 else (startCounts L K true me ws).bind fun _ cs => G.sumT cs
 
 /-- What the fired instances' starts send, all numbered from `nid` and placed from `q`: at most one of them sends. -/
@@ -318,7 +318,7 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
     (∀ p ∈ sts.toSigma, SlotsValid t (p.2.map StartSlot.slot)) → TmIn t (L.sort (pendingEntry T)) → (nid q : TmIn t .int) →
-    Grown t (RoundIn L T v.event)
+    Build t (RoundIn L T v.event)
   | [], .nil, .nil, _, _, _, _, _ => (G.int 0).bind fun _ z => .pure ⟨⟨[], slotsValid_nil⟩, z, ⟨[], slotsValid_nil⟩, z⟩
   | m :: ms, .cons me mes, .cons st sts, _, h, dflt, nid, q =>
     let ws : StartsIn L m _ := ⟨st, h ⟨m, st⟩ (by simp)⟩
@@ -360,7 +360,7 @@ theorem ownCount_keeps {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.find
   · rename_i ho
     exact (G.int_keeps 0).mono fun X _ h M α κ F E sv _ hE' => by rw [h M, queued_zero K ho hE']; rfl
   · refine .bind (startCounts_keeps K hE true me ws) fun _ cs hcs X hX M α κ F E sv hS hE' => ?_
-    rw [G.sumT_keeps _ X hX M, count_sum m κ F _ ws.val cs.val sv E hS hE' (hcs X ((Grown.le _).trans hX) M κ F)]
+    rw [G.sumT_keeps _ X hX M, count_sum m κ F _ ws.val cs.val sv E hS hE' (hcs X ((Build.le _).trans hX) M κ F)]
 
 /-- Where at most one item sends, numbering every item from `n0` numbers the items' requests in order. -/
 theorem once_perm {α β : Type} (H : α → List β) {E items : List α} (hEp : E.Perm items)
@@ -397,7 +397,7 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
     refine .bind (roundStarts_keeps hP hshs os senv ms mes sts _ _ _ _) fun h8 R hR => ?_
     refine .bind (G.add_keeps _ _) fun h9 k hk => .bind (G.add_keeps _ _) fun h10 ko hko X hX => ?_
     intro M reqss hst hreach hshaped n0 q0 hn0 hq0
-    have x10 := (Grown.le _).trans hX
+    have x10 := (Build.le _).trans hX
     have x9 := h10.trans x10
     have x8 := h9.trans x9
     have x7 := h8.trans x8
@@ -502,7 +502,7 @@ theorem splitTerm_valid {m : MachineV T d e} {ms : List (MachineV T d e)} {X : T
 def encodeFires {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → In (TimersValid (L := L) (ms := ms)) t →
     ClockKeyIn L ms t → TmIn t (L.sort d) → TmIn t .int →
-    Grown t fun u => In (FireOutsValid L (ms := ms)) u × TmIn u .bool
+    Build t fun u => In (FireOutsValid L (ms := ms)) u × TmIn u .bool
   | [], .nil, _, _, _, _, _, _, _ => (G.lit true).bind fun _ c => .pure (⟨.nil, fun _ h => nomatch h⟩, c)
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons St tmss, hv⟩, tm, data, now =>
     have hm := hme ⟨m, me⟩ List.mem_cons_self
@@ -518,7 +518,7 @@ def encodeFires {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMa
 
 /-- Whether the timer the step fires, if it fires one, is due. -/
 def foundT : (ms : List (MachineV T d e)) → {t : TermTable} → In (FireOutsValid L (ms := ms)) t →
-    Option ((j : Fin ms.length) × Tm (L.sort (ms.get j).key)) → Grown t (TmIn · .bool)
+    Option ((j : Fin ms.length) × Tm (L.sort (ms.get j).key)) → Build t (TmIn · .bool)
   | [], _, _, _ => G.lit true
   | _ :: ms, _, ⟨.cons o os, h⟩, tm =>
     have hs := fun p hp => h p (List.mem_cons_of_mem _ hp)
@@ -549,7 +549,7 @@ abbrev ClockIn (v : ServiceV T) (lf : LayoutFacts v) := In (α := ClockOut L v l
 variable {L} in
 /-- Whether the tick is taken: timely, and the timer it names, if any, is due. -/
 def ClockIn.taken {v : ServiceV T} {lf : LayoutFacts v} {u : TermTable} (o : ClockIn L v lf u) :
-    Grown u (TmIn · .bool) :=
+    Build u (TmIn · .bool) :=
   G.andT ⟨o.val.timely.id, o.valid.1⟩ ⟨o.val.found.id, o.valid.2.1⟩
 
 variable {L} in
@@ -593,7 +593,7 @@ theorem foundT_keeps {d e : Ty} : (ms : List (MachineV T d e)) → {t : TermTabl
     rcases (splitTerm tm).1 with _ | k
     · exact (foundT_keeps ms ⟨os, _⟩ _).mono fun X _ h M => by rw [h M]; rfl
     · refine .bind (foundT_keeps ms ⟨os, _⟩ _) fun h1 f hf => (G.and_keeps _ _).mono fun X hX hr M => ?_
-      rw [hr M, hf X ((Grown.le _).trans hX) M]
+      rw [hr M, hf X ((Build.le _).trans hX) M]
       rfl
 
 theorem timerDen_cons {d e : Ty} {m : MachineV T d e} {ms : List (MachineV T d e)} {X : TermTable} :
@@ -659,7 +659,7 @@ theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.eve
     obtain ⟨sv, ys, hSd, hlen, hl2, hp, hh⟩ := hview tbl htbl
     have ec : X.Holds M c'.tm ↔ (m.entry.toClosure.fits L.count).1 ∧ X.Holds M c.tm ∧ X.Holds M cs.tm :=
       (hc' X hX M).trans (and_congr (hfxX.2 M).1 (hcc X x3 M))
-    dsimp only [Grown.pure]
+    dsimp only [Build.pure]
     simp only [firesFit, foundB]
     rw [Step.fireOpt_cons]
     dsimp only at hsem1
@@ -717,7 +717,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
-    Grown t (fun u => ClockIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => ClockIn L v lf u × TmIn u .bool) :=
   let tm0 : ClockKeyIn L v.machines t := ⟨tm.map fun k => ⟨k.1, k.2.tm⟩, fun k hk => by
     obtain ⟨k', -, rfl⟩ := Option.map_eq_some_iff.1 hk
     exact k'.2.valid⟩
@@ -787,20 +787,20 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   have hshs := lf.inSites chk.reach
   have hshp := lf.shapesHold chk.sites chk.reach
   unfold encodeClock
-  refine Grown.Keeps.bind (timersAll_keeps _ _ _ _ _ _) fun {t1} h1 r0 hr0 => ?_
-  refine Grown.Keeps.bind (lateAll_keeps _ senv.machines S.val.machines _ _) fun {t2} h2 lt hlt => ?_
-  refine Grown.Keeps.bind (encodeFires_keeps _ _ _ (fun m hm => chk.keyComparable m hm) _ _ _ _ _) fun {t3} h3 rf hrf => ?_
-  refine Grown.Keeps.bind (G.int_keeps _) fun {t4} h4 z hz => ?_
-  refine Grown.Keeps.bind (roundStarts_keeps chk.sites hshs _ _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
-  refine Grown.Keeps.bind (foundT_keeps _ _ _) fun {t6} h6 fd hfd => ?_
-  refine Grown.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t8} h8 fr hfr => ?_
-  refine Grown.Keeps.bind (timelyT_keeps (v := v) _ _ _) fun {t9} h9 tl htl => ?_
-  refine Grown.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t11} h11 ci hci => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 c2 hc2 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 cond hcond => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (timersAll_keeps _ _ _ _ _ _) fun {t1} h1 r0 hr0 => ?_
+  refine Build.Keeps.bind (lateAll_keeps _ senv.machines S.val.machines _ _) fun {t2} h2 lt hlt => ?_
+  refine Build.Keeps.bind (encodeFires_keeps _ _ _ (fun m hm => chk.keyComparable m hm) _ _ _ _ _) fun {t3} h3 rf hrf => ?_
+  refine Build.Keeps.bind (G.int_keeps _) fun {t4} h4 z hz => ?_
+  refine Build.Keeps.bind (roundStarts_keeps chk.sites hshs _ _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
+  refine Build.Keeps.bind (foundT_keeps _ _ _) fun {t6} h6 fd hfd => ?_
+  refine Build.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t8} h8 fr hfr => ?_
+  refine Build.Keeps.bind (timelyT_keeps (v := v) _ _ _) fun {t9} h9 tl htl => ?_
+  refine Build.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t11} h11 ci hci => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t12} h12 c2 hc2 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t13} h13 cond hcond => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨tmss, r0h⟩, ct⟩ := r0
   obtain ⟨⟨os, rfh⟩, cf⟩ := rf
   obtain ⟨news, n, owns, no⟩ := R

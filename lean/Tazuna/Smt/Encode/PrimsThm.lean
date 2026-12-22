@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.Prims
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- What a run answers at `a`: where its condition holds its code stands for `y`, and, where the arguments fit as `φs`
@@ -15,19 +15,19 @@ def Answers (M : SolverModel) (L : Layout) {r : Ty} (u : TermTable) (ps : List T
 
 /-- A function's code stands for it, and exactly where it fits, where each run answers. -/
 theorem rel_closed {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)}
-    {run : {u : TermTable} → CodesIn L ps u → GrownE u (CondIn L r)}
+    {run : {u : TermTable} → CodesIn L ps u → BuildE u (CondIn L r)}
     (h : ∀ {u} (xs : CodesIn L ps u) (a : Ty.dens T ps), Rels M L u ps a xs.val →
       KeepsOk (run xs) fun X o => Answers M L u ps a xs.val (f a) (fun φs => (φ a φs).1) X o) {X : TermTable} :
     Rel M L X (.fn ps r) f (closed run (t := t)).val ∧ FRel M L X (.fn ps r) f φ (closed run (t := t)).val :=
   ⟨⟨trivial, fun _ _ xs Y hY o e a ha hc => (h xs a ha Y hY o e).1 hc⟩,
     ⟨trivial, fun _ _ xs Y hY o e a φs ha hφ => ⟨(h xs a ha Y hY o e).2 φs hφ, fun _ => frel_of_notFn hr _ _ _⟩⟩⟩
 
-theorem always_keeps {r : Ty} {x : Grown t (CodeIn L r)} {y : r.den T} (hx : x.Keeps fun X c => Rel M L X r y c.val) :
+theorem always_keeps {r : Ty} {x : Build t (CodeIn L r)} {y : r.den T} (hx : x.Keeps fun X c => Rel M L X r y c.val) :
     KeepsOk (always x) fun X o => X.Holds M o.2.tm ∧ Rel M L X r y o.1.val :=
   .ofG (.bind hx fun _ _ hc => .bind (lit_keeps true) fun h _ ht X hX =>
     ⟨congrArg Val.toBool (ht X hX M), hc X (by le_chain)⟩)
 
-theorem one_keeps {r : Ty} {x : Grown t (TmIn · (L.sort r))} {h : r.termCoded = true} {y : r.den T}
+theorem one_keeps {r : Ty} {x : Build t (TmIn · (L.sort r))} {h : r.termCoded = true} {y : r.den T}
     (hx : x.Keeps fun X v => RelV L r y (X.den M v.id)) :
     KeepsOk (one x h) fun X o => X.Holds M o.2.tm ∧ Rel M L X r y o.1.val :=
   always_keeps (.bind hx fun _ _ hv X hX => (rel_ofTerm (h := h) hX).2 (hv X hX))
@@ -44,7 +44,7 @@ theorem CodeIn.app_keeps {ps : List Ty} {r : Ty} {f : CodeIn L (.fn ps r) t} {g 
         (X.Holds M o.2.tm ↔ (φ a φs).1) ∧ (X.Holds M o.2.tm → FRel M L X r (g a) (φ a φs).2 o.1.val) :=
   fun X hX o e => ⟨hf.2 t (.refl t) xs X hX o e a ha, fun _ φs hφ hs => hφ.2 t (.refl t) xs X hX o e a φs ha hs⟩
 
-theorem termOf_keeps {F : TermTable → Type} {a : Ty} {c : CodeIn L a t} {k : TmIn t (L.sort a) → GrownE t F}
+theorem termOf_keeps {F : TermTable → Type} {a : Ty} {c : CodeIn L a t} {k : TmIn t (L.sort a) → BuildE t F}
     {Q : {u : TermTable} → TermTable → F u → Prop}
     (hk : ∀ x, a.termCoded = true → (∀ X, t.Le X → ∀ v : a.den T, Rel M L X a v c.val → RelV L a v (X.den M x.id)) → KeepsOk (k x) Q) :
     KeepsOk (termOf c k) Q :=
@@ -53,7 +53,7 @@ theorem termOf_keeps {F : TermTable → Type} {a : Ty} {c : CodeIn L a t} {k : T
 theorem ctor_keeps (d k : Nat) (fs : ArgsIn t) : (ctor d k fs).Keeps fun X x => ∀ M, X.den M x.id = .ctor d k (X.dens M fs.args) :=
   fun X hX M => by
     have hle := (ctor d k fs).le.trans hX
-    rw [TmIn.den_at _ hX, Grown.val_den, ctor_den, TermTable.dens_le hle M fs.valid]
+    rw [TmIn.den_at _ hX, Build.val_den, ctor_den, TermTable.dens_le hle M fs.valid]
 
 theorem variant_keeps {a : Ty} {k : Nat} {fs : ArgsIn t} {hs : L.sort a = .dt (L.dtOf a)} :
     KeepsOk (variant T a k fs hs) fun X x => ∃ F : Found L a, X.den M x.id = .ctor F.d k (X.dens M fs.args) :=
@@ -78,7 +78,7 @@ theorem slotTerms_keeps {ps : List Ty} {r : Ty} {ss : List SmtSort} {g : (Ty.fn 
       have hs : Rels M L t ps y (CodesIn.ofItems ps hp ⟨sl.2.cast hss.symm, SlotItems.Valid.cast _ hS'.1.2⟩).val :=
         rels_ofItems (.refl t) (by
           show RelVs L ps y ((sl.2.cast hss.symm).dens t M)
-          rw [SlotItems.dens_cast, ← SlotItems.dens_le ((Grown.le _).trans hX) M hS'.1.2]; exact hy)
+          rw [SlotItems.dens_cast, ← SlotItems.dens_le ((Build.le _).trans hX) M hS'.1.2]; exact hy)
       have h := CodeIn.app_keeps hf _ y hs X hX o e
       exact ⟨h.1, fun φ hφ φs => (h.2 φ φs hφ (frels_of_notFn (fun a ha => Ty.notFn_of_termCoded (hp a ha)) _ _ _)).1⟩
     · cases e
@@ -105,22 +105,22 @@ theorem CollAt.table {k w : Ty} {v : Val} {x : (Ty.table k w).den T} (h : CollAt
   (RelWith_table L).2 ⟨d, n, dt, sv, collD_coll hc, hl, collD_dtOf hc ▸ e, hw, ys, hp, hh⟩
 
 theorem onBag_keeps {F : TermTable → Type} {a : Ty} {b : TmIn t (L.sort (.bag a))} {xs : (Ty.bag a).den T}
-    (hb : RelV L (.bag a) xs (t.den M b.id)) {k : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort a] → GrownE u F}
+    (hb : RelV L (.bag a) xs (t.den M b.id)) {k : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort a] → BuildE u F}
     {Q : {u : TermTable} → TermTable → F u → Prop}
     (hk : ∀ {u} (h : t.Le u) d dt (S : SlotsIn u [L.sort a]), collD L T (.bag a) [a] = .ok (d, S.val.length, dt) →
       (∀ X, u.Le X → SlotsAt M X (EBag L a) 1 S.val xs) → KeepsOk (k h dt S) Q) : KeepsOk (onBag T a b k) Q :=
-  .look fun (d, n, dt) hc => Grown.Keeps.bind (slotsOf_keeps _) fun h S hS => by
+  .look fun (d, n, dt) hc => Build.Keeps.bind (slotsOf_keeps _) fun h S hS => by
     obtain rfl := (hS _ (.refl _)).1
     refine hk h d dt S hc fun X hX => ?_
     obtain ⟨sv, ys, e, hl, hw, hp, hh⟩ := bag_val hb hc
     exact ⟨sv, ys, (hS X hX).2 M sv ((b.den_at (by le_chain) M).trans e) hl hw, hw, hp, hh⟩
 
 theorem onTable_keeps {F : TermTable → Type} {k w : Ty} {b : TmIn t (L.sort (.table k w))} {x : (Ty.table k w).den T}
-    (hb : RelV L (.table k w) x (t.den M b.id)) {g : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort k, L.sort w] → GrownE u F}
+    (hb : RelV L (.table k w) x (t.den M b.id)) {g : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort k, L.sort w] → BuildE u F}
     {Q : {u : TermTable} → TermTable → F u → Prop}
     (hk : ∀ {u} (h : t.Le u) d dt (S : SlotsIn u [L.sort k, L.sort w]), collD L T (.table k w) [k, w] = .ok (d, S.val.length, dt) →
       (∀ X, u.Le X → SlotsAt M X (ETab L k w) 2 S.val x.1) → KeepsOk (g h dt S) Q) : KeepsOk (onTable T k w b g) Q :=
-  .look fun (d, n, dt) hc => Grown.Keeps.bind (slotsOf_keeps _) fun h S hS => by
+  .look fun (d, n, dt) hc => Build.Keeps.bind (slotsOf_keeps _) fun h S hS => by
     obtain rfl := (hS _ (.refl _)).1
     refine hk h d dt S hc fun X hX => ?_
     obtain ⟨sv, ys, e, hl, hw, hp, hh⟩ := table_val hb hc
@@ -139,13 +139,13 @@ theorem slotTerms_at (toD : α → Ty.dens T ps) (toF : Fittings T ps) (hE : ∀
       ∀ φ, FRel M L t (.fn ps r) g φ f.val → (GuardsHold X M S.val (R.val.map (·.2)) ↔ allFit xs fun x => (φ (toD x) toF).1) :=
   fun X hX R e => by
     have hR := slotTerms_keeps hss hf S.val S.valid X hX R e
-    obtain ⟨sv, ys, hSd, hw, hp, hh⟩ := hS X ((Grown.le _).trans hX)
+    obtain ⟨sv, ys, hSd, hw, hp, hh⟩ := hS X ((Build.le _).trans hX)
     refine ⟨sv, ys, hSd, hw, hp, hh, fun hg => aligned_of _ (fun _ _ y h _ he hc => (h (toD y) (hE y _ he)).1 hc) hSd hh hR hg,
       fun φ hφ => ?_⟩
     exact (guards_exact (P := fun y => (φ (toD y) toF).1) _ (fun _ _ y h _ he => (h (toD y) (hE y _ he)).2 φ hφ toF) hSd hh hR).trans
       (allFit_perm hp)
 
-theorem overSlots_keeps {o : Ty} {use : {u : TermTable} → SlotsIn u ss → TmsIn (L.sort r) u → Grown u (TmIn · (L.sort o))}
+theorem overSlots_keeps {o : Ty} {use : {u : TermTable} → SlotsIn u ss → TmsIn (L.sort r) u → Build u (TmIn · (L.sort o))}
     {ho : o.termCoded = true} (toD : α → Ty.dens T ps) (toF : Fittings T ps) (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs)
     (hf : Rel M L t (.fn ps r) g f.val) (hS : ∀ X, t.Le X → SlotsAt M X E w S.val xs) {out : o.den T}
     (huse : ∀ {u} (h : t.Le u) (qs : TmsIn (L.sort r) u), (use (S.lift h) qs).Keeps fun X x => ∀ sv ys, (∀ p ∈ sv, p.2.length = w) →

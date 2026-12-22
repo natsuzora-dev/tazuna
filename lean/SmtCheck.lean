@@ -339,7 +339,7 @@ def termsIn {t : TermTable} (xs : List (TmIn t .bool)) : TmsIn .bool t :=
   ⟨xs.map (·.tm), fun _ h => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 h; exact x.valid⟩
 
 /-- The assertions `body` builds in a table of their own, with the variables `vars`, the first shown. -/
-def tableScript (L : Layout) (vars : List SmtSort) (body : GrownE TermTable.empty (TmsIn .bool)) :
+def tableScript (L : Layout) (vars : List SmtSort) (body : BuildE TermTable.empty (TmsIn .bool)) :
     Except String (Layout × AnyScript) := do
   let some dts := L.datatypes? T | throw "no datatypes"
   let asserts ← enc body.val

@@ -18,7 +18,7 @@ def PendingSlot.slot {L : Layout} (s : PendingSlot L T) :
 
 /-- The pending slots `S`, each flag also requiring `f`. -/
 def gatePending {L : Layout} {t : TermTable} (f : TmIn t .bool)
-    (S : SlotsBy (PendingSlot.slot (L := L) (T := T)) t) : Grown t (SlotsBy (PendingSlot.slot (L := L) (T := T))) :=
+    (S : SlotsBy (PendingSlot.slot (L := L) (T := T)) t) : Build t (SlotsBy (PendingSlot.slot (L := L) (T := T))) :=
   G.gate PendingSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S
 
 theorem gatePending_keeps {L : Layout} {t : TermTable} (f : TmIn t .bool)
@@ -32,7 +32,7 @@ def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val 
 
 /-- The slot `i` of the pending table `s`. -/
 def pendingSlotAt (L : Layout) (T : TypeTable) (d dt i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
-    Grown t (In (SlotOf (PendingSlot.slot (L := L) (T := T)))) :=
+    Build t (In (SlotOf (PendingSlot.slot (L := L) (T := T)))) :=
   (G.sel (s := .dt dt) d 0 i s).bind fun _ x =>
   (G.sel (s := .bool) dt 0 0 x).bind fun h2 f =>
   (G.sel (s := L.sort (.dsl .fresh [])) dt 0 1 (x.lift h2)).bind fun h3 id =>
@@ -43,16 +43,16 @@ theorem pendingSlotAt_keeps (L : Layout) (T : TypeTable) {d dt : Nat} (i : Nat) 
     (pendingSlotAt L T d dt i s).Keeps fun X p => ∀ M,
       (X.den M p.val.flag.id, X.den M p.val.id.id, X.den M p.val.entry.id) = pendingSlotV M d dt i (X.den M s.id) := by
   unfold pendingSlotAt
-  refine Grown.Keeps.bind (G.sel_keeps _) fun h1 x hx => ?_
-  refine Grown.Keeps.bind (G.sel_keeps _) fun h2 f hf => ?_
-  refine Grown.Keeps.bind (G.sel_keeps _) fun h3 id hid => ?_
-  refine Grown.Keeps.bind (G.sel_keeps _) fun h4 e he X hX M => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun h1 x hx => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun h2 f hf => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun h3 id hid => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun h4 e he X hX M => ?_
   have e1 := hx X (by le_chain) M
   have e2 := hf X (by le_chain) M
   have e3 := hid X (by le_chain) M
   have e4 := he X hX M
   simp only [TmIn.lift_id, e1] at e2 e3 e4
-  simp only [Grown.pure, pendingSlotV, TmIn.tm, e2, e3, e4]
+  simp only [Build.pure, pendingSlotV, TmIn.tm, e2, e3, e4]
 
 /-- What a run of requests adds to a step: the new pending entries and own requests, and the id and place after them. -/
 structure SendsIn (L : Layout) (T : TypeTable) (e : Ty) (t : TermTable) where
@@ -84,7 +84,7 @@ request constructor its entry's shape, and `keyT` the fields of the requester's 
 def externalSlots {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (dk : Nat) (js : List (Option Nat)) :
     {t : TermTable} → TmIn t (L.sort (pendingEntry T)) → ArgsIn t →
     (S : List (Slot [L.sort (.dsl .request [v.event])])) → SlotsValid t S → TmIn t .int →
-    Grown t (fun u => SlotsBy (PendingSlot.slot (L := L) (T := T)) u × TmIn u .int)
+    Build t (fun u => SlotsBy (PendingSlot.slot (L := L) (T := T)) u × TmIn u .int)
   | _, _, _, [], _, n => .pure (⟨[], slotsValid_nil⟩, n)
   | _, dflt, keyT, (f, x, ()) :: S, hS, n =>
     have hv := slotsValid_cons.1 hS
@@ -99,24 +99,24 @@ def externalSlots {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (d
 
 /-- A start's external requests, and the service's own. -/
 def splitStart (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (w : StartIn L m t) :
-    Grown t (fun u => RequestsIn L e u × RequestsIn L e u) :=
+    Build t (fun u => RequestsIn L e u × RequestsIn L e u) :=
   (startItems me.requests.dt me.requests.n w).bind fun _ S => splitItems K S
 
 /-- How many requests each start holds: the service's own with `own`, else the external ones. -/
 def startCounts (K : RequestKeys L e) (own : Bool) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable}
-    (ws : StartsIn L m t) : Grown t (TmsIn .int) :=
+    (ws : StartsIn L m t) : Build t (TmsIn .int) :=
   G.mapT TmIn.plain ws.val fun h _ hw =>
     (splitStart L K me (slotMem ws h hw)).bind fun _ SP => G.sizeT (if own then SP.2 else SP.1)
 
 /-- The number after the starts' own requests, `cs` of each: `q` where the layout has none. -/
-def ownNext (K : RequestKeys L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn .int t) : Grown t (TmIn · .int) :=
+def ownNext (K : RequestKeys L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn .int t) : Build t (TmIn · .int) :=
   if K.owns.isEmpty then .pure q else (G.sumT cs).bind fun h c => G.add (q.lift h) c
 
 /-- The starts' new pending entries, each start's numbered from what `nb` builds. -/
 def startNews {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
     (me : MachineEnv L m) (js : List (Option Nat)) {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T)))
-    (ws : StartsIn L m t) (nb : {u : TermTable} → t.Le u → StartIn L m u → Grown u (TmIn · .int)) :
-    Grown t (SlotsBy (PendingSlot.slot (L := L) (T := T))) :=
+    (ws : StartsIn L m t) (nb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)) :
+    Build t (SlotsBy (PendingSlot.slot (L := L) (T := T))) :=
   (G.mapT (fun s => s) ws.val fun h _ hw =>
     (splitStart L senv.requests me (slotMem ws h hw)).bind fun h1 SP =>
     (nb (by le_chain) (slotMem ws (by le_chain) hw)).bind fun h2 n =>
@@ -125,8 +125,8 @@ def startNews {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : M
 
 /-- The starts' own requests, each start's placed from what `qb` builds. -/
 def startOwns (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable}
-    (ws : StartsIn L m t) (qb : {u : TermTable} → t.Le u → StartIn L m u → Grown u (TmIn · .int)) :
-    Grown t (OwnsIn L e) :=
+    (ws : StartsIn L m t) (qb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)) :
+    Build t (OwnsIn L e) :=
   (G.mapT (fun s => s) ws.val fun h _ hw =>
     (splitStart L K me (slotMem ws h hw)).bind fun h1 SP =>
     (qb (by le_chain) (slotMem ws (by le_chain) hw)).bind fun h2 q =>
@@ -135,7 +135,7 @@ def startOwns (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {
 /-- What one machine's starts send: within the machine by key, numbered from `n` and `q`. -/
 def machineSends {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
     (me : MachineEnv L m) (js : List (Option Nat)) {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T)))
-    (ws : StartsIn L m t) (n q : TmIn t .int) : Grown t (SendsIn L T v.event) :=
+    (ws : StartsIn L m t) (n q : TmIn t .int) : Build t (SendsIn L T v.event) :=
   (startCounts L senv.requests false me ws).bind fun h1 cR =>
   (startCounts L senv.requests true me (ws.lift h1)).bind fun h2 cO =>
   have hw := List.forall_mem_map.1 (ws.valid.le (by le_chain))
@@ -156,7 +156,7 @@ def encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ex
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
     (∀ p ∈ sts.toSigma, SlotsValid t (p.2.map StartSlot.slot)) → TmIn t (L.sort (pendingEntry T)) → (n q : TmIn t .int) →
-    Grown t (SendsIn L T v.event)
+    Build t (SendsIn L T v.event)
   | [], .nil, .nil, _, _, _, n, q => .pure (.none n q)
   | m :: ms, .cons me mes, .cons st sts, _, h, dflt, n, q =>
     (machineSends L senv me (shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩) dflt ⟨st, h ⟨m, st⟩ (by simp)⟩
@@ -316,7 +316,7 @@ theorem externalSlots_keeps {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEn
     rw [externalSlots]
     refine .bind (entryT_keeps _ _ _ _ _ _ _) fun h1 en hen => .bind (G.nextT_keeps _ _) fun h2 n' hn' =>
       .bind (externalSlots_keeps senv hP sd hshs hjs dk _ _ S _ _) fun h3 rest hrest X hX => ?_
-    have l3 := (Grown.le _).trans hX
+    have l3 := (Build.le _).trans hX
     intro M snd sv reqs n0 hSd hh hreach hat hrq hK hn0
     have hr := hrest X l3 M snd
     have hnd := hn' X (by le_chain) M n0
@@ -383,7 +383,7 @@ theorem splitItems_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl
       exact ⟨[], trivial, (congrArg (fun l => Holds2 (EBag L (.dsl .request [e])) l []) h2).mpr trivial⟩
   · refine .bind (gateOwn_keeps (T := T) K hE false S) fun h1 A hA => .bind (gateOwn_keeps (T := T) K hE true _)
       fun h2 B hB X hX M sv reqs hSd hh own => ?_
-    have l2 := (Grown.le _).trans hX
+    have l2 := (Build.le _).trans hX
     cases own with
     | false => exact gate_den (hA X (by le_chain)) hSd hh
     | true => exact gate_den (hB X l2) hSd hh
@@ -402,7 +402,7 @@ theorem splitStart_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl
     (me : MachineEnv L m) {t : TermTable} (w : StartIn L m t) :
     (splitStart L K me w).Keeps fun X SP => ∀ own : Bool, SplitAt X L own w.val (if own then SP.2 else SP.1).val :=
   .bind (startItems_keeps me.requests.h w) fun _ S hS => fun X hX own M b xs hb hx => by
-    obtain ⟨sv, hSd, hh⟩ := hS X ((Grown.le _).trans hX) M b xs hb hx
+    obtain ⟨sv, hSd, hh⟩ := hS X ((Build.le _).trans hX) M b xs hb hx
     exact splitItems_keeps K hE S X hX M sv _ hSd hh own
 
 /-- The starts' counts of one side's requests. -/
@@ -417,7 +417,7 @@ theorem startCounts_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.ds
             (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
             X.den M (TmIn.plain (G.sizeT (if own then SP.2 else SP.1)).val).val.id =
               .int (sideOf own (if b then xs else [])).length := fun b xs hb hx => by
-          obtain ⟨sv, hS, hh⟩ := hSP X ((Grown.le _).trans hX) own M b xs hb hx
+          obtain ⟨sv, hS, hh⟩ := hSP X ((Build.le _).trans hX) own M b xs hb hx
           exact (G.sizeT_keeps _ X hX M sv hS).trans
             (congrArg (fun n : Nat => Val.int n) (holds2_length hh).symm)
         refine ⟨fun hb => by simpa using hsz false [] hb (fun h => nomatch h), fun a hb ha => ?_⟩
@@ -447,7 +447,7 @@ theorem ownNext_keeps (K : RequestKeys L e) {t : TermTable} (q : TmIn t .int) (c
     intro X _ M α κ F E ws sv q0 _ hE _ hq
     rw [queued_zero K ho hE]; exact hq
   · refine .bind (G.sumT_keeps _) fun h c hc X hX M α κ F E ws sv q0 hS hE hcs hq => ?_
-    rw [G.add_keeps _ _ X hX M, TmIn.lift_id, hq, hc X ((Grown.le _).trans hX) M, count_sum m κ F _ ws cs.val sv E hS hE hcs]
+    rw [G.add_keeps _ _ X hX M, TmIn.lift_id, hq, hc X ((Build.le _).trans hX) M, count_sum m κ F _ ws cs.val sv E hS hE hcs]
     simp [Val.toInt]
 
 /-- Lists built start by start stand for the items' lists, item by item in the order the start slots hold them. -/
@@ -468,7 +468,7 @@ theorem starts_flatten {X : TermTable} {α β γ : Type} {κ : α → m.key.den0
 /-- The starts' own requests, each start's placed from the base `qb` builds. -/
 theorem startOwns_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
     (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t)
-    {qb : {u : TermTable} → t.Le u → StartIn L m u → Grown u (TmIn · .int)} {NQ : StartSlot L m → TermTable → Nat → Prop}
+    {qb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)} {NQ : StartSlot L m → TermTable → Nat → Prop}
     (hqb : ∀ {u : TermTable} (h : t.Le u) w, (qb h w).Keeps fun X r => NQ w.val X r.id) :
     (startOwns L K me ws qb).Keeps fun X os => ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e))
       (qa : α → Nat) sv (E : List α), SlotsDen X M (ws.val.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
@@ -488,7 +488,7 @@ theorem startOwns_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl 
     | true => exact hN rfl _ (hq X (by le_chain))
   · intro M α κ F qa sv E hS hE' hN
     refine starts_flatten (At := OwnAt X M L) (ownRel_nil 0) ownAt_append _ ws.val os.val sv E hS hE' ?_
-    refine forall2_imp_mem (fun w hw os _ h => ⟨fun hb => ?_, fun a ha hb hl => ?_⟩) (hos X ((Grown.le _).trans hX))
+    refine forall2_imp_mem (fun w hw os _ h => ⟨fun hb => ?_, fun a ha hb hl => ?_⟩) (hos X ((Build.le _).trans hX))
     · exact h M false [] 0 hb (fun h => nomatch h) (fun h => nomatch h)
     · rw [queuedOf_from]
       have hN := hN w hw a ha hl
@@ -506,7 +506,7 @@ include hP hshs hjs
 
 /-- The starts' new pending entries, each start's numbered from the base `nb` builds. -/
 theorem startNews_keeps {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T))) (ws : StartsIn L m t)
-    {nb : {u : TermTable} → t.Le u → StartIn L m u → Grown u (TmIn · .int)} {NB : StartSlot L m → TermTable → Nat → Prop}
+    {nb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)} {NB : StartSlot L m → TermTable → Nat → Prop}
     (hnb : ∀ {u : TermTable} (h : t.Le u) w, (nb h w).Keeps fun X r => NB w.val X r.id) :
     (startNews L senv me js dflt ws nb).Keeps fun X ps => ∀ M {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) (na : α → Nat) sv (E : List α), SlotsDen X M (ws.val.map StartSlot.slot) sv →
@@ -540,7 +540,7 @@ theorem startNews_keeps {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T))
   · intro M α κ F na sv E hS hE hsent hN
     refine starts_flatten (At := NewsAt X M L lf ds) newsAt_nil newsAt_append _ ws.val ps.val sv E hS hE ?_
     exact forall2_imp_mem (fun w hw ps _ h => ⟨(h M).1, fun a ha hb hl => (h M).2 κ F a (na a) hb hl (hsent a ha) (hN w hw a ha hl)⟩)
-      (hps X ((Grown.le _).trans hX))
+      (hps X ((Build.le _).trans hX))
 
 end
 
@@ -669,7 +669,7 @@ theorem machineSends_keeps {P : List (AnySite T)} (hP : SitesUnique P) {v : Serv
     fun _ _ => rankBase_keeps _ _ _ _) fun h4 os hos => ?_
   refine .bind (ownNext_keeps (m := m) _ _ _) fun h5 q' hq' => .bind (G.sumT_keeps _) fun h6 c hc =>
     .bind (G.add_keeps _ _) fun h7 n' hn' X hX M reqs hst hreach hshaped n0 q0 hn0 hq0 => ?_
-  have l7 := (Grown.le _).trans hX
+  have l7 := (Build.le _).trans hX
   obtain ⟨α, κ, F, E, items, sv, hS, hE, hEp, hks, -, rfl⟩ := hst
   have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom lf.shapes ds (.machine m.name ⟨m.key, κ a⟩) x := by
     intro a ha x hx
@@ -725,7 +725,7 @@ theorem encodeStarts_keeps {P : List (AnySite T)} (hP : SitesUnique P) {v : Serv
     rw [encodeStarts]
     refine .bind (machineSends_keeps hP hshs senv rfl me _ _ _ _) fun h1 a ha =>
       .bind (encodeStarts_keeps hP hshs os senv ms mes sts _ _ _ _) fun h2 b hb X hX M reqss hst hreach hshaped n0 q0 hn0 hq0 => ?_
-    have l2 := (Grown.le _).trans hX
+    have l2 := (Build.le _).trans hX
     cases reqss with
     | cons reqs reqss =>
     rw [PerMachine.toList_cons, List.flatten_cons] at hreach hshaped ⊢
@@ -749,7 +749,7 @@ end
 they fit. -/
 def encodePending (L : Layout) {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {t : TermTable}
     (pending : TmIn t (L.sort (pendingTable T))) (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) :
-    Grown t (fun u => TmIn u (L.sort (pendingTable T)) × TmIn u .bool) :=
+    Build t (fun u => TmIn u (L.sort (pendingTable T)) × TmIn u .bool) :=
   (G.slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending).bind fun h1 U =>
   (G.moveAll senv.dT senv.dtT U news.val (news.valid.le h1)).bind fun _ mv =>
   (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT mv.1).bind fun h3 r => .pure (r, mv.2.lift h3)
@@ -772,10 +772,10 @@ theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   unfold encodePending
   have h1 := senv.hT
   have hdt := collD_dtOf h1
-  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1' U hU => ?_
-  refine Grown.Keeps.bind (G.moveAll_keeps (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) _ _ _ _ _) fun {t2} h2 mv hmv => ?_
-  refine Grown.Keeps.bind (G.slotsTerm_keeps _) fun {t3} h3 r ht => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1' U hU => ?_
+  refine Build.Keeps.bind (G.moveAll_keeps (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) _ _ _ _ _) fun {t2} h2 mv hmv => ?_
+  refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t3} h3 r ht => fun X hX => ?_
+  dsimp only [Build.pure]
   simp only [TmIn.lift_tm]
   obtain ⟨hmove, hexact⟩ := hmv X (by le_chain)
   have hUd := (hU X (by le_chain)).2
@@ -838,14 +838,14 @@ variable (L : Layout) {e : Ty}
 
 /-- That every pending entry's id is below `nextId`. -/
 def pendingBelowT {t : TermTable} (pending : TmIn t (L.sort (pendingTable T))) (nextId : TmIn t .int) :
-    Option (Grown t (TmIn · .bool)) :=
+    Option (Build t (TmIn · .bool)) :=
   (L.coll? (pendingTable T) [.dsl .fresh [], pendingEntry T]).map fun (_, n, dt) =>
     itemsCheck (L.dtOf (pendingTable T)) dt n [L.sort (pendingEntry T)]
       (fun {u} h x => (x.build (.refl u)).bind fun h1 y => (AtomCheck.names nextId).atom (by le_chain) y) (.refl t)
       (.of pending)
 
 theorem pendingBelowT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable}
-    {pending : TmIn t (L.sort (pendingTable T))} {nextId : TmIn t .int} {b : Grown t (TmIn · .bool)}
+    {pending : TmIn t (L.sort (pendingTable T))} {nextId : TmIn t .int} {b : Build t (TmIn · .bool)}
     (hb : pendingBelowT L pending nextId = some b) : b.Keeps fun X c => ∀ M (ps0 : List (Step.Pending T v.event)) (n0 : Nat),
       PendingRel L lf (X.den M pending.id) ps0 → X.den M nextId.id = .int (n0 : Int) →
       (X.Holds M c.tm ↔ ∀ p ∈ ps0, p.id < n0) := by
@@ -854,12 +854,12 @@ theorem pendingBelowT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   refine (itemsCheck_keeps (α := (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table)
     (E := fun y => RelV L (.dsl .fresh []) y.1) (R := fun M y => @LT.lt Nat _ y.1 (nextId.bound M)) (.refl t)
     (Read.gives_of _) fun h y => ?_).mono fun X hX hr M ps0 n0 hpend hn0 => ?_
-  · refine Grown.Keeps.bind (Read.gives_of y (.refl _)) fun h1 y' hy' => ?_
+  · refine Build.Keeps.bind (Read.gives_of y (.refl _)) fun h1 y' hy' => ?_
     refine (namesAtom_keeps nextId _ y').mono fun X hX hr M a ha => hr M a.1 ?_
-    have l1 := (Grown.le _).trans hX
+    have l1 := (Build.le _).trans hX
     rw [hy' X l1 M trivial, ← y.den_at (h1.trans l1) M]
     exact (RelWith_dsl L).1 ha
-  have l0 := (Grown.le _).trans hX
+  have l0 := (Build.le _).trans hX
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
   obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det hc hc0

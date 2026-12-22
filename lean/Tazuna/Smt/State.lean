@@ -262,7 +262,7 @@ def SymState.IsVars (X : TermTable) (b : Nat) (S : SymState L v) : Prop :=
     X.dens M (tableTerms S.machines) = (List.range v.machines.length).map fun j => M.vars (b + StateField.all.length + j)
 
 /-- The machines' tables as the solver variables from `k`. -/
-def TablesIn.vars {d e : Ty} {t : TermTable} : (ms : List (MachineV T d e)) → (k : Nat) → Grown t (TablesIn L ms)
+def TablesIn.vars {d e : Ty} {t : TermTable} : (ms : List (MachineV T d e)) → (k : Nat) → Build t (TablesIn L ms)
   | [], _ => .pure ⟨.nil, fun _ h => nomatch h⟩
   | m :: ms, k =>
     (G.var (L.sort m.table) k).bind fun _ x =>
@@ -275,10 +275,10 @@ theorem TablesIn.vars_keeps {d e : Ty} {t : TermTable} : (ms : List (MachineV T 
   | [], _ => fun _ _ _ => rfl
   | _ :: ms, k => by
     unfold TablesIn.vars
-    refine Grown.Keeps.bind (G.var_keeps _ k) fun h1 x hx => ?_
-    refine Grown.Keeps.bind (TablesIn.vars_keeps ms (k + 1)) fun h2 xs hxs X hX M => ?_
+    refine Build.Keeps.bind (G.var_keeps _ k) fun h1 x hx => ?_
+    refine Build.Keeps.bind (TablesIn.vars_keeps ms (k + 1)) fun h2 xs hxs X hX M => ?_
     have e := hxs X hX M
-    simp only [dens, tableTerms, List.map_cons, Grown.pure] at e ⊢
+    simp only [dens, tableTerms, List.map_cons, Build.pure] at e ⊢
     rw [show X.den M x.tm.id = _ from hx X (by le_chain) M, e, List.length_cons, List.range_succ_eq_map, List.map_cons,
       List.map_map, Nat.add_zero]
     congr 1
@@ -288,7 +288,7 @@ theorem TablesIn.vars_keeps {d e : Ty} {t : TermTable} : (ms : List (MachineV T 
     omega
 
 /-- The state as the solver variables from `b`. -/
-def StateIn.vars {t : TermTable} (b : Nat) : Grown t (StateIn L v) :=
+def StateIn.vars {t : TermTable} (b : Nat) : Build t (StateIn L v) :=
   (G.var (L.sort v.data) (b + StateField.data.index)).bind fun h1 data =>
   (G.var .int (b + StateField.now.index)).bind fun h2 now =>
   (G.var .int (b + StateField.fresh.index)).bind fun h3 fresh =>
@@ -302,12 +302,12 @@ def StateIn.vars {t : TermTable} (b : Nat) : Grown t (StateIn L v) :=
 theorem StateIn.vars_keeps {t : TermTable} (b : Nat) :
     (StateIn.vars (L := L) (v := v) (t := t) b).Keeps fun X S => S.val.IsVars X b := by
   unfold StateIn.vars
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 data hdata => ?_
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 now hnow => ?_
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h3 fresh hfresh => ?_
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h4 nextId hnextId => ?_
-  refine Grown.Keeps.bind (G.var_keeps _ _) fun h5 pending hpending => ?_
-  refine Grown.Keeps.bind (TablesIn.vars_keeps _ _) fun h6 machines hmachines X hX M => ?_
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h1 data hdata => ?_
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h2 now hnow => ?_
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h3 fresh hfresh => ?_
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h4 nextId hnextId => ?_
+  refine Build.Keeps.bind (G.var_keeps _ _) fun h5 pending hpending => ?_
+  refine Build.Keeps.bind (TablesIn.vars_keeps _ _) fun h6 machines hmachines X hX M => ?_
   exact ⟨hdata X (by le_chain) M, hnow X (by le_chain) M, hfresh X (by le_chain) M, hnextId X (by le_chain) M,
     hpending X (by le_chain) M, hmachines X hX M⟩
 
@@ -360,7 +360,7 @@ def decodeMachines : (ms : List (MachineV T v.data v.event)) → PerMachine (fun
     (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down (T := T) _ m.table_isStructureFree tbl)))
 
 def atomsMachinesT {b : TermTable} (W : AtomCheck b) {d e : Ty} : (ms : List (MachineV T d e)) →
-    Option ({u : TermTable} → b.Le u → TablesIn L ms u → Grown u (TmIn · .bool))
+    Option ({u : TermTable} → b.Le u → TablesIn L ms u → Build u (TmIn · .bool))
   | [] => some fun {_} _ _ => G.lit true
   | m :: ms => do
     let f ← atomsT L W T m.table
@@ -389,7 +389,7 @@ def MachinesRel : (ms : List (MachineV T v.data v.event)) → PerMachine (fun m 
 variable {L} in
 /-- Each machine's table: `a`'s where `c` holds, else `b`'s. -/
 def TablesIn.ite {d e : Ty} {t : TermTable} (c : TmIn t .bool) : {ms : List (MachineV T d e)} → TablesIn L ms t →
-    TablesIn L ms t → Grown t (TablesIn L ms)
+    TablesIn L ms t → Build t (TablesIn L ms)
   | [], _, _ => .pure ⟨.nil, fun _ h => nomatch h⟩
   | _ :: _, a, b =>
     (G.ite c a.uncons.1 b.uncons.1).bind fun h1 x =>
@@ -403,8 +403,8 @@ theorem TablesIn.ite_keeps {t : TermTable} (c : TmIn t .bool) : {ms : List (Mach
   | [], _, _ => fun _ _ _ sms _ => by cases sms; trivial
   | _ :: _, ⟨.cons a as, ha⟩, ⟨.cons b bs, hb⟩ => by
     unfold TablesIn.ite
-    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h1 x hx => ?_
-    refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h2 xs hxs X hX M sms h => ?_
+    refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h1 x hx => ?_
+    refine Build.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h2 xs hxs X hX M sms h => ?_
     have hx : X.den M x.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := hx X (by le_chain) M
     have hxs : ∀ sms, MachinesRel X M L _ (if (X.den M c.id).toBool then as else bs) sms → MachinesRel X M L _ xs.val sms :=
       hxs X hX M
@@ -439,7 +439,7 @@ def SymState.decode (lf : LayoutFacts v) (S : SymState L v) : Option (State v) :
            pending_lt := h, pending_nodup := pendingList_nodup lf tbl }
   else none
 
-def StateIn.wf (lf : LayoutFacts v) {t : TermTable} (S : StateIn L v t) : Option (Grown t (TmIn · .bool)) := do
+def StateIn.wf (lf : LayoutFacts v) {t : TermTable} (S : StateIn L v t) : Option (Build t (TmIn · .bool)) := do
   let fd ← atomsT L .wf T v.data
   let fp ← atomsT L .wf lf.table (pendingTable T)
   let fm ← atomsMachinesT L .wf v.machines
@@ -783,8 +783,8 @@ theorem wfMachines_keeps {b : TermTable} : (ms : List (MachineV T v.data v.event
     simp only [atomsMachinesT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hg
     obtain ⟨f, hf, r, hr, rfl⟩ := hg
-    refine Grown.Keeps.bind (wfT_keeps (T := T) m.table f hf h (Read.gives_of _)) fun h1 c hc => ?_
-    refine Grown.Keeps.bind (wfMachines_keeps ms r hr _ _) fun h2 cs hcs => ?_
+    refine Build.Keeps.bind (wfT_keeps (T := T) m.table f hf h (Read.gives_of _)) fun h1 c hc => ?_
+    refine Build.Keeps.bind (wfMachines_keeps ms r hr _ _) fun h2 cs hcs => ?_
     refine (G.and_holds _ _).mono fun X hX ha M hs => ?_
     have l2 := (G.and _ _).le.trans hX
     have e := hc X (h2.trans l2) M
@@ -795,7 +795,7 @@ theorem wfMachines_keeps {b : TermTable} : (ms : List (MachineV T v.data v.event
 
 /-- The state's well-formedness check: where each value is in its sort and the counters are integers, exact for
 whether the state decodes. -/
-theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t} {b : Grown t (TmIn · .bool)}
+theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t} {b : Build t (TmIn · .bool)}
     (hb : S.wf L lf = some b) : b.Keeps fun X c => ∀ M, Sorted L T v.data (X.den M S.val.data.id) →
       PendingSorted L lf (X.den M S.val.pending.id) → MachinesSorted X M L v.machines S.val.machines →
       (∃ n, X.den M S.val.now.id = .int n) → (∃ n, X.den M S.val.fresh.id = .int n) →
@@ -805,15 +805,15 @@ theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t
       (X.Holds M c.tm ↔ (S.val.decode X M L lf).isSome = true) := by
   simp only [StateIn.wf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
   obtain ⟨fd, hfd, fp, hfp, fm, hfm, rfl⟩ := hb
-  refine Grown.Keeps.bind (wfT_keeps (T := T) v.data fd hfd _ (Read.gives_of _)) fun h1 cr hcr => ?_
-  refine Grown.Keeps.bind (wfT_keeps (T := lf.table) (pendingTable T) fp hfp _ (Read.gives_of _)) fun h2 cp hcp => ?_
-  refine Grown.Keeps.bind (wfMachines_keeps v.machines fm hfm _ _) fun h3 cm hcm => ?_
-  refine Grown.Keeps.bind (G.int_keeps 0) fun h4 z hz => ?_
-  refine Grown.Keeps.bind (G.le_keeps _ _) fun h5 a1 ha1 => ?_
-  refine Grown.Keeps.bind (G.le_keeps _ _) fun h6 a2 ha2 => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun h7 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun h8 a4 ha4 => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun h9 a5 ha5 => ?_
+  refine Build.Keeps.bind (wfT_keeps (T := T) v.data fd hfd _ (Read.gives_of _)) fun h1 cr hcr => ?_
+  refine Build.Keeps.bind (wfT_keeps (T := lf.table) (pendingTable T) fp hfp _ (Read.gives_of _)) fun h2 cp hcp => ?_
+  refine Build.Keeps.bind (wfMachines_keeps v.machines fm hfm _ _) fun h3 cm hcm => ?_
+  refine Build.Keeps.bind (G.int_keeps 0) fun h4 z hz => ?_
+  refine Build.Keeps.bind (G.le_keeps _ _) fun h5 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.le_keeps _ _) fun h6 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h7 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h8 a4 ha4 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h9 a5 ha5 => ?_
   refine (G.and_holds _ _).mono fun X hX hc M hs hps hms hnow hfr hni hb => ?_
   have l9 := (G.and _ _).le.trans hX
   have ecr := hcr X (by le_chain) M

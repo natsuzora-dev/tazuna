@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.PrimRequests
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- What a build under the condition `h` claims for values of fitting `f k` wherever `F k`: `R` where the condition holds,
@@ -44,20 +44,20 @@ theorem and (H1 : Stands F f R E h1) {g : κ → Prop × Φ'} (H2 : Stands F g R
     fun p => ⟨(H1.2 k hk).2 (hh.1 p).1, (H2.2 k hk).2 (hh.1 p).2⟩⟩⟩
 end Stands
 
-theorem bothE_keeps {F G H : TermTable → Type} {x : GrownE t F} {y : {u : TermTable} → t.Le u → GrownE u G}
-    {k : {u v : TermTable} → t.Le u → F u → u.Le v → G v → GrownE v H} {P : {u : TermTable} → TermTable → F u → Prop}
+theorem bothE_keeps {F G H : TermTable → Type} {x : BuildE t F} {y : {u : TermTable} → t.Le u → BuildE u G}
+    {k : {u v : TermTable} → t.Le u → F u → u.Le v → G v → BuildE v H} {P : {u : TermTable} → TermTable → F u → Prop}
     {Q : {u : TermTable} → TermTable → G u → Prop} {R : {u : TermTable} → TermTable → H u → Prop} (hx : KeepsOk x P)
     (hy : ∀ {u : TermTable} (h : t.Le u), KeepsOk (y h) Q)
     (hk : ∀ {u v : TermTable} (h : t.Le u) (a : F u) (h' : u.Le v) (b : G v), (∀ X, u.Le X → P X a) → (∀ X, v.Le X → Q X b) →
       KeepsOk (k h a h' b) R) : KeepsOk (bothE x y k) R := by
-  refine Grown.Keeps.bind hx fun h r hr => Grown.Keeps.bind (hy h) fun h' r' hr' => ?_
+  refine Build.Keeps.bind hx fun h r hr => Build.Keeps.bind (hy h) fun h' r' hr' => ?_
   rcases r with e | a <;> rcases r' with e' | b
   · exact fun _ _ _ h => nomatch h
   · exact fun _ _ _ h => nomatch h
   · exact fun _ _ _ h => nomatch h
   · exact hk h a h' b (fun X hX => hr X hX a rfl) fun X hX => hr' X hX b rfl
 
-theorem placed_keeps {F : TermTable → Type} {pl : SpecPlace} {x : GrownE t F} {Q : {u : TermTable} → TermTable → F u → Prop}
+theorem placed_keeps {F : TermTable → Type} {pl : SpecPlace} {x : BuildE t F} {Q : {u : TermTable} → TermTable → F u → Prop}
     (h : KeepsOk x Q) : KeepsOk (placed pl x) Q := by
   rcases x with ⟨u, hu, e | a⟩
   · exact fun _ _ _ h => nomatch h
@@ -76,10 +76,10 @@ theorem eqCode_keeps {a : Ty} (x y : CodeIn L a t) : KeepsOk (eqCode T a x y) fu
     Rel M L t a v x.val → Rel M L t a w y.val → X.den M r.id = .bool (Ty.deq T a v w) := by
   refine .bind (eqFn_keeps (M := M) a) fun h eq heq => ?_
   refine termOf_keeps (T := T) (M := M) fun x' _ hx => termOf_keeps (T := T) (M := M) fun y' _ hy => .ofG fun X hX v w hv hw => ?_
-  have hX' := (Grown.le _).trans hX
+  have hX' := (Build.le _).trans hX
   exact (heq _ (.refl _)).2 _ x' y' X hX v w (hx X hX' v (hv.le (by le_chain))) (hy X hX' w (hw.le (by le_chain)))
 
-theorem int2_keeps {r : Ty} {op : TmIn t .int → TmIn t .int → Grown t (TmIn · (L.sort r))} {x y : CodeIn L .int t} {hr : r.termCoded = true}
+theorem int2_keeps {r : Ty} {op : TmIn t .int → TmIn t .int → Build t (TmIn · (L.sort r))} {x y : CodeIn L .int t} {hr : r.termCoded = true}
     (g : Int → Int → r.den T) (h : (op (x.term rfl) (y.term rfl)).Keeps fun X z => ∀ v w : Int,
       X.den M (x.term rfl).id = .int v → X.den M (y.term rfl).id = .int w → RelV L r (g v w) (X.den M z.id)) :
     KeepsOk (encodeBin.int2 op x y hr) fun X c => ∀ v w : Int, Rel (T := T) M L t .int v x.val → Rel (T := T) M L t .int w y.val →

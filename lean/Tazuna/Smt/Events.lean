@@ -44,7 +44,7 @@ its environment's fitting condition, and its application's. -/
 def encodeOnResponse {e r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) {X0 : TermTable}
     {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
     {t : TermTable} (h0 : X0.Le t) (σ : CodesIn L Γ t) (ans : CodeIn L r t) :
-    Grown t (fun u => SlotsIn u [L.sort e] × TmIn u .bool × TmIn u .bool) :=
+    Build t (fun u => SlotsIn u [L.sort e] × TmIn u .bool × TmIn u .bool) :=
   (SiteDef.callOpen hd.1 h0 σ ans.single).bind fun _ o =>
   (G.knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] (CodeIn.term rfl o.1)).bind fun h2 S =>
   .pure (S, o.2.1.lift h2, o.2.2.lift h2)
@@ -67,9 +67,9 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
         (X.Holds M o.2.1.tm → X.Holds M o.2.2.tm →
           ∃ sv, SlotsDen X M o.1.val sv ∧ Holds2 (EBag (T := T) L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
   unfold encodeOnResponse
-  refine Grown.Keeps.bind (SiteDef.callOpen_exact hd h0 σ ans.single) fun h1 o ho => ?_
-  refine Grown.Keeps.bind (G.knownList_keeps EL.h _) fun h2 LS hLS => fun X hX M env a hσr hacr => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (SiteDef.callOpen_exact hd h0 σ ans.single) fun h1 o ho => ?_
+  refine Build.Keeps.bind (G.knownList_keeps EL.h _) fun h2 LS hLS => fun X hX M env a hσr hacr => ?_
+  dsimp only [Build.pure]
   have hX1 := h2.trans hX
   have hta : (Ty.tuple [r]).isStructureFree T = true := by simp [hr]
   have hle : (Ty.list e).isStructureFree T = true := by simp [he]
@@ -78,7 +78,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
   have hevs := c3 h1 h2
   have e0 : (site.fn env).eval = Ty.up _ (site.fn env).ht (site.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
   erw [e0, Ty.up_fn _ _ _ hta hle] at hevs
-  obtain ⟨sv, hS, hh⟩ := hLS X ((Grown.le _).trans hX) M _ ((rel_term rfl _ hX1).1 hevs)
+  obtain ⟨sv, hS, hh⟩ := hLS X ((Build.le _).trans hX) M _ ((rel_term rfl _ hX1).1 hevs)
   erw [Ty.up_list _ _ he] at hh
   exact ⟨sv, hS, hh⟩
 
@@ -144,7 +144,7 @@ variable (L : Layout) {P : List (AnySite T)}
 def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event))
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    Grown t (EventStepIn L v lf) :=
+    Build t (EventStepIn L v lf) :=
   have hok := senv.ok
   (applyContextT L senv.applyContext data now).bind fun h1 cT =>
   (HandlerDef.callIn hok.code.1.1 (by le_chain) ⟨(cT.tm, ev.tm, ()), cT.valid, ev.valid.le h1, trivial⟩).bind fun h2 rca =>
@@ -161,7 +161,7 @@ def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P
 def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
     (data : TmIn t (L.sort v.data)) → (xs : TablesIn L v.machines t) → (n q : TmIn t .int) →
-    Grown t (fun u => EventsIn L v lf u × TmIn u .bool)
+    Build t (fun u => EventsIn L v lf u × TmIn u .bool)
   | [], _, _, _, _, data, xs, n, q =>
     (G.lit true).bind fun h1 c => .pure (⟨⟨data.tm, xs.val, n.tm, [], [], q.tm, []⟩, data.valid.le h1,
       fun p hp => (xs.valid p hp).le h1, n.valid.le h1, slotsValid_nil, slotsValid_nil, q.valid.le h1,
@@ -225,7 +225,7 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
   refine .bind (encodeReactions_keeps chk.sites hshs senv.owners senv.toStepEnv v.data_isStructureFree
     v.event_isStructureFree v.reactions senv.code.reactions _ _ _ _ _ _ _ _ _) fun h5 rr hrr X hX => ?_
   intro M hfits s ev hevX hnow hdata hms
-  have x5 := (Grown.le _).trans hX
+  have x5 := (Build.le _).trans hX
   have x4 := h5.trans x5
   have x3 := h4.trans x4
   have x2 := h3.trans x3
@@ -273,7 +273,7 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
           OwnRel X M L r.1.val.owns (Step.queuedOf (Step.reactAll s evs).2) q0)
   | [], t, _, _, _, data, xs, n, q => by
     simp only [encodeEvents]
-    refine Grown.Keeps.bind (G.lit_holds _) fun {t1} h1 c hc => fun X hX =>
+    refine Build.Keeps.bind (G.lit_holds _) fun {t1} h1 c hc => fun X hX =>
       ⟨rfl, fun M _ sv hS evs hev s _ hdata hms => ?_⟩
     cases sv with
     | cons _ _ => exact hS.elim
@@ -281,7 +281,7 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     cases evs with
     | cons _ _ => exact hev.elim
     | nil =>
-    dsimp only [Grown.pure]
+    dsimp only [Build.pure]
     refine ⟨by simp [hc X hX M, eventsFit], fun n0 q0 hn0 hq0 _ => ?_⟩
     exact ⟨hdata, hms, by show X.den M n.id = _; simpa [Step.reactAll] using hn0, ⟨[], [], trivial, by simp,
       by simp [Holds2, occupied, Forall2], [], by simp [Step.reactAll], trivial⟩,
@@ -289,22 +289,22 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
   | (f, ev, ()) :: S, t, h0, hS, now, data, xs, n, q => by
     have hv := slotsValid_cons.1 hS
     simp only [encodeEvents]
-    refine Grown.Keeps.bind (encodeEventStep_keeps chk senv h0 now
+    refine Build.Keeps.bind (encodeEventStep_keeps chk senv h0 now
       ⟨ev.id, hv.1.2.1⟩ data xs n q) fun {t1} h1 e hE => ?_
-    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t2} h2 dI hdI => ?_
-    refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun {t3} h3 xI hxI => ?_
-    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t4} h4 nI hnI => ?_
-    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t5} h5 qI hqI => ?_
-    refine Grown.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
+    refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t2} h2 dI hdI => ?_
+    refine Build.Keeps.bind (TablesIn.ite_keeps _ _ _) fun {t3} h3 xI hxI => ?_
+    refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t4} h4 nI hnI => ?_
+    refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t5} h5 qI hqI => ?_
+    refine Build.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
-    refine Grown.Keeps.bind (gatePending_keeps _ _) fun {t7} h7 gN hgN => ?_
-    refine Grown.Keeps.bind (gateOwns_keeps _ _) fun {t8} h8 gO hgO => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_
-    refine Grown.Keeps.bind (G.lit_holds _) fun {t11} h11 tu htu => ?_
-    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t12} h12 c3 hc3 => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 c4 hc4 => fun X hX => ?_
-    dsimp only [Grown.pure]
+    refine Build.Keeps.bind (gatePending_keeps _ _) fun {t7} h7 gN hgN => ?_
+    refine Build.Keeps.bind (gateOwns_keeps _ _) fun {t8} h8 gO hgO => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_
+    refine Build.Keeps.bind (G.lit_holds _) fun {t11} h11 tu htu => ?_
+    refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t12} h12 c3 hc3 => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun {t13} h13 c4 hc4 => fun X hX => ?_
+    dsimp only [Build.pure]
     have x12 := h13.trans hX
     have x11 := h12.trans x12
     have x10 := h11.trans x11

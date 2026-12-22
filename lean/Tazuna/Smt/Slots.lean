@@ -92,13 +92,13 @@ structure SlotIn (t : TermTable) (ss : List SmtSort) where
   flag : TmIn t .bool
   items : ItemsIn t ss
 
-/-- The slot for layers not typed by their table yet. -/
+/-- The slot without its table (`TmIn.tm`). -/
 @[inline] def SlotIn.slot {t : TermTable} {ss : List SmtSort} (r : SlotIn t ss) : Slot ss := (r.flag.tm, r.items.items)
 
 namespace G
 
 /-- Each item `if c then` the one of `xs` `else` the one of `ys`. -/
-def itemsIte {t : TermTable} (c : TmIn t .bool) : {ss : List SmtSort} → ItemsIn t ss → ItemsIn t ss → Grown t (ItemsIn · ss)
+def itemsIte {t : TermTable} (c : TmIn t .bool) : {ss : List SmtSort} → ItemsIn t ss → ItemsIn t ss → Build t (ItemsIn · ss)
   | [], _, _ => .pure ⟨(), trivial⟩
   | _ :: _, ⟨(a, xs), ha, hx⟩, ⟨(b, ys), hb, hy⟩ =>
     (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).bind fun h1 x =>
@@ -107,24 +107,24 @@ def itemsIte {t : TermTable} (c : TmIn t .bool) : {ss : List SmtSort} → ItemsI
 
 theorem itemsIte_sat {t : TermTable} (c : TmIn t .bool) (M : SolverModel) : {ss : List SmtSort} → (xs ys : ItemsIn t ss) →
     (itemsIte c xs ys).Sat fun r => r.dens M = if (c.den M).toBool then xs.dens M else ys.dens M
-  | [], _, _ => by simp only [itemsIte, Grown.Sat, Grown.pure]; split <;> rfl
+  | [], _, _ => by simp only [itemsIte, Build.Sat, Build.pure]; split <;> rfl
   | _ :: _, ⟨(a, xs), ha, hx⟩, ⟨(b, ys), hb, hy⟩ => by
     have ih := itemsIte_sat (c.lift (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le) M ⟨xs, hx.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩
       ⟨ys, hy.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩
     have hi := ite_den c ⟨a.id, ha⟩ ⟨b.id, hb⟩ M
-    simp only [Grown.Sat, ItemsIn.dens, TmIn.den_lift] at ih
-    simp only [itemsIte, Grown.Sat, Grown.bind, Grown.pure, ItemsIn.dens, SlotItems.dens, TmIn.tm, TmIn.lift_id]
+    simp only [Build.Sat, ItemsIn.dens, TmIn.den_lift] at ih
+    simp only [itemsIte, Build.Sat, Build.bind, Build.pure, ItemsIn.dens, SlotItems.dens, TmIn.tm, TmIn.lift_id]
     rw [ih]
     have e : (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).tab.Le (itemsIte (c.lift (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le)
         ⟨xs, hx.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩ ⟨ys, hy.le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le⟩).tab :=
       (itemsIte _ _ _).le
     rw [TermTable.den_le e M (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).val.id_lt]
-    simp only [Grown.den, TmIn.den] at hi
+    simp only [Build.den, TmIn.den] at hi
     rw [hi, SlotItems.dens_le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le M hx, SlotItems.dens_le (ite c ⟨a.id, ha⟩ ⟨b.id, hb⟩).le M hy]
     by_cases hc : (t.den M c.id).toBool = true <;> simp [TmIn.den, hc]
 
 /-- The fields of `x`, constructor `k` of datatype `dt`, from field `j` on. -/
-def sels (dt k : Nat) {t : TermTable} (x : TmIn t (.dt dt)) : (ss : List SmtSort) → Nat → Grown t (ItemsIn · ss)
+def sels (dt k : Nat) {t : TermTable} (x : TmIn t (.dt dt)) : (ss : List SmtSort) → Nat → Build t (ItemsIn · ss)
   | [], _ => .pure ⟨(), trivial⟩
   | s :: ss, j =>
     (sel (s := s) dt k j x).bind fun h1 a =>
@@ -137,11 +137,11 @@ theorem sels_sat (dt k : Nat) (M : SolverModel) : {t : TermTable} → (x : TmIn 
   | t, x, s :: ss, j => by
     have ih := sels_sat dt k M (x.lift (sel (s := s) dt k j x).le) ss (j + 1)
     have hs := sel_den (s := s) (k := k) (j := j) x M
-    simp only [Grown.Sat, ItemsIn.dens, TmIn.den_lift] at ih
-    simp only [sels, Grown.Sat, Grown.bind, Grown.pure, ItemsIn.dens, SlotItems.dens, TmIn.tm, TmIn.lift_id]
+    simp only [Build.Sat, ItemsIn.dens, TmIn.den_lift] at ih
+    simp only [sels, Build.Sat, Build.bind, Build.pure, ItemsIn.dens, SlotItems.dens, TmIn.tm, TmIn.lift_id]
     rw [ih, TermTable.den_le (sels dt k (x.lift (sel (s := s) dt k j x).le) ss (j + 1)).le M
       (sel (s := s) dt k j x).val.id_lt]
-    simp only [Grown.den, TmIn.den] at hs
+    simp only [Build.den, TmIn.den] at hs
     rw [hs, List.length_cons, List.range'_succ, List.map_cons]
     rfl
 
@@ -202,14 +202,14 @@ end
 
 namespace G
 
-def slotAt (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) (m : Nat) : Grown t (SlotIn · ss) :=
+def slotAt (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) (m : Nat) : Build t (SlotIn · ss) :=
   (sel (s := .dt dt) d 0 m s).bind fun _ x =>
   (sel dt 0 0 x).bind fun h1 f =>
   (sels dt 0 (x.lift h1) ss 1).bind fun h2 xs =>
   .pure ⟨f.lift h2, xs⟩
 
 /-- The slots `k ..< k + n` of the collection `s`. -/
-def slotsFrom (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) : Nat → Nat → Grown t (SlotsIn · ss)
+def slotsFrom (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) : Nat → Nat → Build t (SlotsIn · ss)
   | _, 0 => .pure ⟨[], slotsValid_nil⟩
   | k, n + 1 =>
     (slotAt d dt ss s k).bind fun h1 sl =>
@@ -218,7 +218,7 @@ def slotsFrom (d dt : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt 
     (slotsFrom d dt ss (s.lift h1) (k + 1) n).bind fun h2 S =>
     .pure ⟨b :: S.val, slotsValid_cons.2 ⟨⟨sl.flag.valid.le h2, sl.items.valid.le h2⟩, S.valid⟩⟩
 
-def slotsOf (d dt n : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) : Grown t (SlotsIn · ss) :=
+def slotsOf (d dt n : Nat) (ss : List SmtSort) {t : TermTable} (s : TmIn t (.dt d)) : Build t (SlotsIn · ss) :=
   slotsFrom d dt ss s 0 n
 
 end G
@@ -247,9 +247,9 @@ theorem _root_.Tazuna.Smt.G.slotAt_keeps {d dt : Nat} (s : TmIn st (.dt d)) (m :
       M.sel d 0 m (X.den M s.id) = .ctor dt 0 (.bool b :: vs) → vs.length = ss.length →
       X.den M sl.flag.id = .bool b ∧ sl.items.items.dens X M = vs := by
   unfold G.slotAt
-  refine Grown.Keeps.bind (G.sel_keeps _) fun _ x hx => ?_
-  refine Grown.Keeps.bind (G.sel_keeps _) fun h1 f hf => ?_
-  refine Grown.Keeps.bind (G.sels_keeps _ _ _ _ _) fun h2 xs hxs X hX M b vs he hl => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun _ x hx => ?_
+  refine Build.Keeps.bind (G.sel_keeps _) fun h1 f hf => ?_
+  refine Build.Keeps.bind (G.sels_keeps _ _ _ _ _) fun h2 xs hxs X hX M b vs he hl => ?_
   have ex := hx X (by le_chain) M
   rw [he] at ex
   refine ⟨((hf X (by le_chain) M).trans (by rw [ex]; simp [SolverModel.sel])), ?_⟩
@@ -265,8 +265,8 @@ theorem _root_.Tazuna.Smt.G.slotsFrom_keeps {d dt : Nat} : (n : Nat) → {st : T
   | 0, _, _, _ => fun _ _ => ⟨rfl, fun M sv hl _ _ => by rw [List.length_eq_zero_iff.1 hl]; trivial⟩
   | n + 1, _, s, k => by
     unfold G.slotsFrom
-    refine Grown.Keeps.bind (G.slotAt_keeps _ _) fun h1 sl hsl => ?_
-    refine Grown.Keeps.bind (G.slotsFrom_keeps n _ _) fun h2 S hS X hX => ⟨?_, fun M sv hl hi hw => ?_⟩
+    refine Build.Keeps.bind (G.slotAt_keeps _ _) fun h1 sl hsl => ?_
+    refine Build.Keeps.bind (G.slotsFrom_keeps n _ _) fun h2 S hS X hX => ⟨?_, fun M sv hl hi hw => ?_⟩
     · exact congrArg (· + 1) (hS X hX).1
     match sv, hl with
     | p :: sv, hl =>
@@ -296,7 +296,7 @@ instance {α : Type} {ss : List SmtSort} {slot : α → Slot ss} : Stays (SlotOf
 /-- `S` with the flag of each one's slot also requiring `f`. -/
 def G.gate {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (set : α → Tm .bool → α)
     (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool)
-    (S : SlotsBy slot t) : Grown t (SlotsBy slot) :=
+    (S : SlotsBy slot t) : Build t (SlotsBy slot) :=
   (G.mapT (F := In (SlotOf slot)) (fun y => y) S.val fun hle s hs =>
       have hv := S.valid _ (List.mem_map_of_mem hs)
       (G.and (f.lift hle) ⟨(slot s).1.id, hv.1.le hle⟩).bind fun h1 g =>
@@ -308,12 +308,12 @@ theorem G.gate_keeps {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (se
     (S : SlotsBy slot t) :
     (G.gate slot set hset f S).Keeps fun X r => Gated X f.tm (S.val.map slot) (r.val.map slot) := by
   unfold G.gate
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun s X s' => (slot s').2 = (slot s).2 ∧ ∀ M,
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun s X s' => (slot s').2 = (slot s).2 ∧ ∀ M,
     X.den M (slot s').1.id = .bool ((X.den M f.id).toBool && (X.den M (slot s).1.id).toBool)) _ _ ?_)
     fun _ r hr X hX => Ir.forall2_map2 (f := slot) (g := slot) (fun _ _ h => h) (hr X hX)
   intro s hs u hle
-  refine Grown.Keeps.bind (G.and_keeps _ _) fun h1 g hg X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.and_keeps _ _) fun h1 g hg X hX => ?_
+  dsimp only [Build.pure]
   rw [hset]
   exact ⟨rfl, fun M => hg X hX M⟩
 

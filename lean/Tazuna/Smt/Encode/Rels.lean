@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.Codes
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE
+open Tazuna.Ir BuildE
 variable {T : TypeTable}
 
 section

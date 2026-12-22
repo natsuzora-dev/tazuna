@@ -8,13 +8,13 @@ open Tazuna.Ir
 
 mutual
 /-- A value's term, with what it means. -/
-def Val.term {t : TermTable} : (w : Val) → Grown t fun u => { x : TmIn u w.sort // ∀ M, x.den M = w }
+def Val.term {t : TermTable} : (w : Val) → Build t fun u => { x : TmIn u w.sort // ∀ M, x.den M = w }
   | .int n => (G.int n).sure (G.int_den n)
   | .bool b => (G.lit b).sure (G.lit_den b)
   | .str s => (G.str s).sure G.node_den
   | .ctor d k args => (Val.terms args).bind fun _ xs => (G.ctor d k xs.1).sure fun M =>
       (G.ctor_den d k xs.1 M).trans (congrArg (Val.ctor d k) (xs.2 M))
-def Val.terms {t : TermTable} : (ws : List Val) → Grown t fun u => { xs : ArgsIn u // ∀ M, u.dens M xs.args = ws }
+def Val.terms {t : TermTable} : (ws : List Val) → Build t fun u => { xs : ArgsIn u // ∀ M, u.dens M xs.args = ws }
   | [] => .pure ⟨⟨[], fun _ h => nomatch h⟩, fun _ => rfl⟩
   | w :: ws => (Val.term w).bind fun _ x => (Val.terms ws).bind fun h xs => .pure ⟨.cons (x.1.lift h) xs.1, fun M =>
       (congrArg (· :: _) ((x.1.den_at h M).trans (x.2 M))).trans (congrArg (w :: ·) (xs.2 M))⟩
@@ -79,7 +79,7 @@ section
 variable (L : Layout)
 
 /-- That two slots of flags `f` and `g` are not both occupied with keys `x` and `y` the same. -/
-def otherKeyT {s : SmtSort} {t : TermTable} (f g : TmIn t .bool) (x y : TmIn t s) : Grown t (TmIn · .bool) :=
+def otherKeyT {s : SmtSort} {t : TermTable} (f g : TmIn t .bool) (x y : TmIn t s) : Build t (TmIn · .bool) :=
   (G.and f g).bind fun h1 both =>
   (G.eq (x.lift h1) (y.lift h1)).bind fun h2 e =>
   (G.eq (y.lift (by le_chain)) (x.lift (by le_chain))).bind fun h3 e' =>
@@ -88,7 +88,7 @@ def otherKeyT {s : SmtSort} {t : TermTable} (f g : TmIn t .bool) (x y : TmIn t s
   G.not r
 
 /-- That no two occupied slots of `S` hold the same key. -/
-def distinctT {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {t : TermTable} → SlotsValid t S → Grown t (TmIn · .bool)
+def distinctT {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {t : TermTable} → SlotsValid t S → Build t (TmIn · .bool)
   | [], _, _ => G.lit true
   | (f, xs) :: S, _, hv =>
     have hv := slotsValid_cons.1 hv
@@ -98,13 +98,13 @@ def distinctT {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {t : TermTable}
     G.and (a.lift h2) r
 
 /-- A check of a value of sort `s`, which it builds only where it reads it, in any table that keeps `b`. -/
-abbrev Check (b : TermTable) (s : SmtSort) := {u : TermTable} → b.Le u → Read u s → Grown u (TmIn · .bool)
+abbrev Check (b : TermTable) (s : SmtSort) := {u : TermTable} → b.Le u → Read u s → Build u (TmIn · .bool)
 
 /-- What a walk over the fresh ids and counters a value holds asks (`atomsT`): `atom` of each counter and each fresh
 id's number, `empty` for a value of a datatype with no constructors, and, where `keyed`, that no two occupied slots of
 a table hold the same key, which asks that the keys' `==` is SMT-LIB's `=`. -/
 structure AtomCheck (b : TermTable) where
-  atom : {u : TermTable} → b.Le u → TmIn u .int → Grown u (TmIn · .bool)
+  atom : {u : TermTable} → b.Le u → TmIn u .int → Build u (TmIn · .bool)
   empty : Bool
   keyed : Bool
 
@@ -115,15 +115,15 @@ def AtomCheck.wf {b : TermTable} : AtomCheck b :=
 def AtomCheck.names {b : TermTable} (n : TmIn b .int) : AtomCheck b := ⟨fun h x => G.lt x (n.lift h), true, false⟩
 
 /-- The check `f` of a slot's item where the slot's flag holds. -/
-def itemCheck {t : TermTable} (flag : TmIn t .bool) (f : {u : TermTable} → t.Le u → Grown u (TmIn · .bool)) :
-    Grown t (TmIn · .bool) :=
+def itemCheck {t : TermTable} (flag : TmIn t .bool) (f : {u : TermTable} → t.Le u → Build u (TmIn · .bool)) :
+    Build t (TmIn · .bool) :=
   (G.not flag).bind fun h1 n =>
   (f h1).bind fun h2 c =>
   G.or (n.lift h2) c
 
 /-- The checks `f` and `g` of a slot's key and value where the slot's flag holds. -/
-def entryCheck {t : TermTable} (flag : TmIn t .bool) (f g : {u : TermTable} → t.Le u → Grown u (TmIn · .bool)) :
-    Grown t (TmIn · .bool) :=
+def entryCheck {t : TermTable} (flag : TmIn t .bool) (f g : {u : TermTable} → t.Le u → Build u (TmIn · .bool)) :
+    Build t (TmIn · .bool) :=
   (f (.refl t)).bind fun h1 ck =>
   (g h1).bind fun h2 cw =>
   (G.not (flag.lift (by le_chain))).bind fun h3 n =>
@@ -135,7 +135,7 @@ variable {b : TermTable} (W : AtomCheck b)
 /-- What `f` asks of the fields from position `j` of constructor `k` of datatype `d`; `f` has, for each field, a
 check, which builds the field only where it reads it; none where a field has none. -/
 def atomsFieldsMem (d k : Nat) : (ts : List Ty) → ((t : Ty) → t ∈ ts → Option (Check b (L.sort t))) →
-    Option (Nat → {u : TermTable} → b.Le u → TmIn u (.dt d) → Grown u (TmIn · .bool))
+    Option (Nat → {u : TermTable} → b.Le u → TmIn u (.dt d) → Build u (TmIn · .bool))
   | [], _ => some fun _ {_} _ _ => G.lit true
   | t :: ts, f => do
     let c ← f t List.mem_cons_self
@@ -148,7 +148,7 @@ def atomsFieldsMem (d k : Nat) : (ts : List Ty) → ((t : Ty) → t ∈ ts → O
 /-- What `f` asks of the fields of whichever variant from constructor `k` on a value of datatype `d` holds. -/
 def atomsAltsMem (d : Nat) : Nat → (vs : List (Alt Ty)) →
     ((a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (Check b (L.sort t))) →
-    Option ({u : TermTable} → b.Le u → TmIn u (.dt d) → Grown u (TmIn · .bool))
+    Option ({u : TermTable} → b.Le u → TmIn u (.dt d) → Build u (TmIn · .bool))
   | _, [], _ => some fun {_} _ _ => G.lit W.empty
   | k, a :: vs, f => do
     let c ← atomsFieldsMem L d k a.tys (f a List.mem_cons_self)
@@ -452,7 +452,7 @@ def WfClaim (t : Ty) (w : SolverModel → Val) (X : TermTable) (c : Tm .bool) : 
 
 theorem wfFields_keeps {b : TermTable} (d k : Nat) : (ts : List Ty) →
     {f : (t : Ty) → t ∈ ts → Option (Check b (L.sort t))} →
-    {g : Nat → {u : TermTable} → b.Le u → TmIn u (.dt d) → Grown u (TmIn · .bool)} → atomsFieldsMem L d k ts f = some g →
+    {g : Nat → {u : TermTable} → b.Le u → TmIn u (.dt d) → Build u (TmIn · .bool)} → atomsFieldsMem L d k ts f = some g →
     (∀ t (ht : t ∈ ts) p, f t ht = some p → ∀ {u : TermTable} (h : b.Le u) {y : Read u (L.sort t)} {w},
       y.Gives w → (p h y).Keeps fun X c => WfClaim (L := L) (T := T) t w X c.tm) →
     (j : Nat) → {u : TermTable} → (h : b.Le u) → (x : TmIn u (.dt d)) →
@@ -468,8 +468,8 @@ theorem wfFields_keeps {b : TermTable} (d k : Nat) : (ts : List Ty) →
     simp only [atomsFieldsMem, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hg
     obtain ⟨p, hp, q, hq, rfl⟩ := hg
-    refine Grown.Keeps.bind (hf t List.mem_cons_self p hp h ((Read.gives_of x).sel k j)) fun h1 a ha => ?_
-    refine Grown.Keeps.bind (wfFields_keeps d k ts hq (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (j + 1)
+    refine Build.Keeps.bind (hf t List.mem_cons_self p hp h ((Read.gives_of x).sel k j)) fun h1 a ha => ?_
+    refine Build.Keeps.bind (wfFields_keeps d k ts hq (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (j + 1)
       (by le_chain) (x.lift h1)) fun h2 as has => ?_
     refine (G.and_holds _ _).mono fun X hX hr M vs hxv hs => ?_
     have l2 := (G.and _ _).le.trans hX
@@ -492,7 +492,7 @@ theorem wfFields_keeps {b : TermTable} (d k : Nat) : (ts : List Ty) →
 
 theorem wfAlts_keeps {b : TermTable} (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     {f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (Check b (L.sort t))} →
-    {g : {u : TermTable} → b.Le u → TmIn u (.dt d) → Grown u (TmIn · .bool)} → atomsAltsMem L .wf d k vs f = some @g →
+    {g : {u : TermTable} → b.Le u → TmIn u (.dt d) → Build u (TmIn · .bool)} → atomsAltsMem L .wf d k vs f = some @g →
     (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys) p, f a ha t ht = some p → ∀ {u : TermTable} (h : b.Le u)
       {y : Read u (L.sort t)} {w}, y.Gives w → (p h y).Keeps fun X c => WfClaim (L := L) (T := T) t w X c.tm) →
     {u : TermTable} → (h : b.Le u) → (x : TmIn u (.dt d)) →
@@ -506,10 +506,10 @@ theorem wfAlts_keeps {b : TermTable} (d : Nat) : (k : Nat) → (vs : List (Alt T
     simp only [atomsAltsMem, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hg
     obtain ⟨p, hp, q, hq, rfl⟩ := hg
-    refine Grown.Keeps.bind (wfFields_keeps d k a.tys hp (hf a List.mem_cons_self) 0 h x) fun h1 c hc => ?_
-    refine Grown.Keeps.bind (wfAlts_keeps d (k + 1) vs hq (fun b hb => hf b (List.mem_cons_of_mem _ hb))
+    refine Build.Keeps.bind (wfFields_keeps d k a.tys hp (hf a List.mem_cons_self) 0 h x) fun h1 c hc => ?_
+    refine Build.Keeps.bind (wfAlts_keeps d (k + 1) vs hq (fun b hb => hf b (List.mem_cons_of_mem _ hb))
       (by le_chain) (x.lift h1)) fun h2 r hr => ?_
-    refine Grown.Keeps.bind (G.is_keeps _) fun h3 i hi => ?_
+    refine Build.Keeps.bind (G.is_keeps _) fun h3 i hi => ?_
     refine (G.ite_holds _ _ _).mono fun X hX ho M hs => ?_
     have l3 := (G.ite _ _ _).le.trans hX
     have hiM : X.Holds M i.tm ↔ (X.den M x.id).is d k = true := by
@@ -571,11 +571,11 @@ theorem otherKeyT_holds {s : SmtSort} {t : TermTable} (f g : TmIn t .bool) (x y 
     (otherKeyT f g x y).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ (X.Holds M f.tm → X.Holds M g.tm →
       (X.den M x.id == X.den M y.id) = false ∧ (X.den M y.id == X.den M x.id) = false)) := by
   unfold otherKeyT
-  refine Grown.Keeps.bind (G.and_holds _ _) fun h1 bo hb => ?_
-  refine Grown.Keeps.bind (G.eq_keeps _ _) fun h2 e he => ?_
-  refine Grown.Keeps.bind (G.eq_keeps _ _) fun h3 e' he' => ?_
-  refine Grown.Keeps.bind (G.or_holds _ _) fun h4 o ho => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun h5 r hr => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h1 bo hb => ?_
+  refine Build.Keeps.bind (G.eq_keeps _ _) fun h2 e he => ?_
+  refine Build.Keeps.bind (G.eq_keeps _ _) fun h3 e' he' => ?_
+  refine Build.Keeps.bind (G.or_holds _ _) fun h4 o ho => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h5 r hr => ?_
   refine (G.not_holds _).mono fun X hX hc M => ?_
   have l5 := (G.not _).le.trans hX
   have e1 : X.Holds M e.tm ↔ (X.den M x.id == X.den M y.id) = true := by
@@ -598,10 +598,10 @@ theorem distinctT_holds {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {t : 
       | cons => exact hS.elim)
   | (f, xs) :: S, t, hv => by
     unfold distinctT
-    refine Grown.Keeps.bind (G.allMap_iff (fun (sl : Slot [s1, s2]) X M => X.Holds M f → X.Holds M sl.1 →
+    refine Build.Keeps.bind (G.allMap_iff (fun (sl : Slot [s1, s2]) X M => X.Holds M f → X.Holds M sl.1 →
       (X.den M xs.1.id == X.den M sl.2.1.id) = false ∧ (X.den M sl.2.1.id == X.den M xs.1.id) = false) _ _
       fun sl _ _ _ => otherKeyT_holds _ _ _ _) fun h1 a ha => ?_
-    refine Grown.Keeps.bind (distinctT_holds S _) fun h2 r hr => ?_
+    refine Build.Keeps.bind (distinctT_holds S _) fun h2 r hr => ?_
     refine (G.and_holds _ _).mono fun X hX hc M sv hS => ?_
     have l2 := (G.and _ _).le.trans hX
     match sv, hS with
@@ -622,12 +622,12 @@ theorem distinctT_holds {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {t : 
 
 /-- A slot's check holds where its flag holds only if its item's does. -/
 theorem itemCheck_keeps {t : TermTable} {flag : TmIn t .bool}
-    {f : {u : TermTable} → t.Le u → Grown u (TmIn · .bool)} {Q : TermTable → Tm .bool → Prop}
+    {f : {u : TermTable} → t.Le u → Build u (TmIn · .bool)} {Q : TermTable → Tm .bool → Prop}
     (hf : ∀ {u : TermTable} (h : t.Le u), (f h).Keeps fun X c => Q X c.tm) :
     (itemCheck flag f).Keeps fun X r => ∃ c, Q X c ∧ ∀ M, (X.Holds M r.tm ↔ (X.Holds M flag.tm → X.Holds M c)) := by
   unfold itemCheck
-  refine Grown.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
-  refine Grown.Keeps.bind (hf h1) fun h2 c hc => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
+  refine Build.Keeps.bind (hf h1) fun h2 c hc => ?_
   refine (G.or_holds _ _).mono fun X hX hr => ?_
   have l2 := (G.or _ _).le.trans hX
   exact ⟨c.tm, hc X l2, fun M => by
@@ -635,16 +635,16 @@ theorem itemCheck_keeps {t : TermTable} {flag : TmIn t .bool}
     exact Classical.or_iff_not_imp_left.trans (imp_congr_left Classical.not_not)⟩
 
 theorem entryCheck_keeps {t : TermTable} {flag : TmIn t .bool}
-    {f g : {u : TermTable} → t.Le u → Grown u (TmIn · .bool)} {P Q : TermTable → Tm .bool → Prop}
+    {f g : {u : TermTable} → t.Le u → Build u (TmIn · .bool)} {P Q : TermTable → Tm .bool → Prop}
     (hf : ∀ {u : TermTable} (h : t.Le u), (f h).Keeps fun X c => P X c.tm)
     (hg : ∀ {u : TermTable} (h : t.Le u), (g h).Keeps fun X c => Q X c.tm) :
     (entryCheck flag f g).Keeps fun X r => ∃ a c, P X a ∧ Q X c ∧
       ∀ M, (X.Holds M r.tm ↔ (X.Holds M flag.tm → X.Holds M a ∧ X.Holds M c)) := by
   unfold entryCheck
-  refine Grown.Keeps.bind (hf _) fun h1 ck hck => ?_
-  refine Grown.Keeps.bind (hg _) fun h2 cw hcw => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h3 n hn => ?_
-  refine Grown.Keeps.bind (G.and_holds _ _) fun h4 a ha => ?_
+  refine Build.Keeps.bind (hf _) fun h1 ck hck => ?_
+  refine Build.Keeps.bind (hg _) fun h2 cw hcw => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h3 n hn => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h4 a ha => ?_
   refine (G.or_holds _ _).mono fun X hX hr => ?_
   have l4 := (G.or _ _).le.trans hX
   exact ⟨ck.tm, cw.tm, hck X (by le_chain), hcw X (by le_chain), fun M => by
@@ -654,8 +654,8 @@ theorem entryCheck_keeps {t : TermTable} {flag : TmIn t .bool}
 theorem wfAtom_keeps {b u : TermTable} (h : b.Le u) (y : TmIn u .int) :
     (AtomCheck.wf.atom h y).Keeps fun X a => ∀ M, (X.Holds M a.tm ↔ 0 ≤ (X.den M y.id).toInt) := by
   dsimp only [AtomCheck.wf]
-  refine Grown.Keeps.bind (G.int_keeps 0) fun h1 z hz => (G.le_keeps _ _).mono fun X hX ha M => ?_
-  simp [Holds, TmIn.tm, ha M, hz X ((Grown.le _).trans hX) M, Val.toBool, Val.toInt]
+  refine Build.Keeps.bind (G.int_keeps 0) fun h1 z hz => (G.le_keeps _ _).mono fun X hX ha M => ?_
+  simp [Holds, TmIn.tm, ha M, hz X ((Build.le _).trans hX) M, Val.toBool, Val.toInt]
 
 /-- The counter `n` in the model `M`: the bound its names check asks of fresh ids. -/
 noncomputable def TmIn.bound {b : TermTable} (n : TmIn b .int) (M : SolverModel) : Nat := (n.den M).toInt.toNat
@@ -669,7 +669,7 @@ theorem namesAtom_keeps {b u : TermTable} (n : TmIn b .int) (h : b.Le u) (y : Tm
       (X.Holds M a.tm ↔ m < n.bound M) :=
   (G.lt_keeps _ _).mono fun X hX ha M m hm => by
     simp only [Holds, TmIn.tm]
-    rw [ha M, hm, TmIn.lift_id, n.den_at (h.trans ((Grown.le _).trans hX)) M]
+    rw [ha M, hm, TmIn.lift_id, n.den_at (h.trans ((Build.le _).trans hX)) M]
     simp only [Val.toBool, Val.toInt, TmIn.bound, Int.lt_toNat]
     exact decide_eq_true_iff
 
@@ -683,9 +683,9 @@ theorem itemsCheck_keeps {α : Type} {b u : TermTable} {d dt n : Nat} {s : SmtSo
       (∀ p ∈ sv, p.2.length = ss.length + 1) → Holds2 (fun y vs => ∀ z ∈ vs.head?, E y z) ys sv →
       (X.Holds M c.tm ↔ ∀ y ∈ ys, R M y) := by
   unfold itemsCheck
-  refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
-  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot (s :: ss)) X c => ∀ M, (¬ X.Holds M sl.1 → X.Holds M c) ∧
+  refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
+  refine Build.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot (s :: ss)) X c => ∀ M, (¬ X.Holds M sl.1 → X.Holds M c) ∧
       (X.Holds M sl.1 → ∀ a, E a (X.den M sl.2.1.id) → (X.Holds M c ↔ R M a))) _ _
     fun sl hsl _ hle => (itemCheck_keeps (Q := fun X c => ∀ M a, E a (X.den M sl.2.1.id) → (X.Holds M c ↔ R M a))
       fun h' => hf _ _).mono fun X _ ⟨c, hc, hr⟩ M => ⟨fun hn => (hr M).2 fun hy => absurd hy hn, fun hy a ha =>
@@ -712,15 +712,15 @@ theorem entriesCheck_keeps {α : Type} {b u : TermTable} {d dt n : Nat} {keyed :
       (X.Holds M c.tm ↔ (∀ y ∈ ys, R1 M y ∧ R2 M y) ∧ (keyed = true → (occupied sv).Pairwise fun a b =>
         ∀ ka ∈ a.head?, ∀ kb ∈ b.head?, (ka == kb) = false ∧ (kb == ka) = false)) := by
   unfold entriesCheck
-  refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
-  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
+  refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
+  refine Build.Keeps.bind (G.slotsOf_keeps _) fun h2 S hS => ?_
   have hcs : (G.allMap S.val fun hle sl hsl => entryCheck ⟨sl.1.id, (S.valid sl hsl).1.le hle⟩
       (fun h' => fk (by le_chain) (.of ⟨sl.2.1.id, (S.valid sl hsl).2.1.le (by le_chain)⟩))
       (fun h' => fw (by le_chain) (.of ⟨sl.2.2.1.id, (S.valid sl hsl).2.2.1.le (by le_chain)⟩))).Keeps
       fun X c => ∀ M sv ys, SlotsDen X M S.val sv →
         Holds2 (fun y vs => ∃ z z', vs = [z, z'] ∧ E1 y z ∧ E2 y z') ys sv →
         (X.Holds M c.tm ↔ ∀ y ∈ ys, R1 M y ∧ R2 M y) := by
-    refine Grown.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot [s1, s2]) X c => ∀ M,
+    refine Build.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot [s1, s2]) X c => ∀ M,
         (¬ X.Holds M sl.1 → X.Holds M c) ∧ (X.Holds M sl.1 → ∀ a, E1 a (X.den M sl.2.1.id) →
           E2 a (X.den M sl.2.2.1.id) → (X.Holds M c ↔ R1 M a ∧ R2 M a))) _ _
       fun sl hsl _ hle => (entryCheck_keeps (P := fun X c => ∀ M a, E1 a (X.den M sl.2.1.id) → (X.Holds M c ↔ R1 M a))
@@ -735,7 +735,7 @@ theorem entriesCheck_keeps {α : Type} {b u : TermTable} {d dt n : Nat} {keyed :
     obtain ⟨_, _, _, ⟨⟩⟩ := sl
     simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
     exact (h M).2 hy a (hz.1 ▸ ha) (hz.2 ▸ ha')
-  refine Grown.Keeps.bind hcs fun h3 cs hcs => ?_
+  refine Build.Keeps.bind hcs fun h3 cs hcs => ?_
   have hSD : ∀ {X : TermTable}, _ → ∀ M sv, w M = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = 2) →
       SlotsDen X M S.val sv := fun {X} l3 M sv hw hl h1' =>
     (hS X (h3.trans l3)).2 M sv (by rw [hy X (h2.trans (h3.trans l3)) M trivial, hw]) hl h1'
@@ -745,7 +745,7 @@ theorem entriesCheck_keeps {α : Type} {b u : TermTable} {d dt n : Nat} {keyed :
       ⟨fun h => ⟨h, nofun⟩, fun h => h.1⟩
   | true =>
     rw [ite_eq_left rfl]
-    refine Grown.Keeps.bind (distinctT_holds _ _) fun h4 r hr => ?_
+    refine Build.Keeps.bind (distinctT_holds _ _) fun h4 r hr => ?_
     refine (G.and_holds _ _).mono fun X hX hc M sv ys hw hl h1' hh => ?_
     have l4 := (G.and _ _).le.trans hX
     have hS' := hSD (h4.trans l4) M sv hw hl h1'
@@ -764,7 +764,7 @@ theorem wfItems_keeps {t : Ty} {b u : TermTable} {d dt n : Nat} {f : Check b (L.
   refine (itemsCheck_keeps (α := List Val) (E := fun vs z => vs = [z] ∧ Sorted L T t z)
     (R := fun _ vs => ∀ z, vs = [z] → (decodeV (T := T) L t z).isSome = true) h hx fun h y =>
       (hrec h (Read.gives_of y)).mono fun X hX hc M vs ⟨hv, hs⟩ => ?_).mono fun X _ hc M sv hw hl h1 hQ g hg => ?_
-  · have e := y.den_at ((Grown.le _).trans hX) M
+  · have e := y.den_at ((Build.le _).trans hX) M
     rw [e] at hs hv
     refine (hc M hs).trans ⟨fun h z hz => ?_, fun h => h _ hv⟩
     cases hv.symm.trans hz; exact h
@@ -791,10 +791,10 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
     cases k
     case fresh =>
       simp only [atomsT, Option.some.injEq] at hg; subst hg
-      refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
+      refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
       refine (wfAtom_keeps _ y).mono fun X hX hc M hs => ?_
       rw [Sorted] at hs; obtain ⟨n, hn⟩ := hs
-      rw [hc M, hy X ((Grown.le _).trans hX) M trivial, hn, decodeV]
+      rw [hc M, hy X ((Build.le _).trans hX) M trivial, hn, decodeV]
       simp only [Val.toInt]
       split <;> simp_all; rfl
     all_goals simp [atomsT] at hg
@@ -802,11 +802,11 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
   | .id, g, hg, _, h, x, w, hx => by
     simp only [atomsT, Option.map_eq_some_iff] at hg
     obtain ⟨dn, hf, rfl⟩ := hg
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
-    refine Grown.Keeps.bind (G.is_keeps _) fun h2 i hi => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h3 n hn => ?_
-    refine Grown.Keeps.bind (G.sel_keeps _) fun h4 e he => ?_
-    refine Grown.Keeps.bind (wfAtom_keeps _ e) fun h5 a ha => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (G.is_keeps _) fun h2 i hi => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h3 n hn => ?_
+    refine Build.Keeps.bind (G.sel_keeps _) fun h4 e he => ?_
+    refine Build.Keeps.bind (wfAtom_keeps _ e) fun h5 a ha => ?_
     refine (G.or_holds _ _).mono fun X hX hc M hs => ?_
     have l5 := (G.or _ _).le.trans hX
     have hyv := hy X (by le_chain) M trivial
@@ -825,26 +825,26 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
   | .adt i as, g, hg, _, h, x, w, hx => by
     simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
     obtain ⟨dn, hf, p, hp, rfl⟩ := hg
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
     refine (wfAlts_keeps (L := L) (T := T) _ 0 (TypeDecl.altsAt T i as) hp
       (fun a ha t ht p' hp' _ h' _ _ hy' => wfT_keeps t p' hp' h' hy') _ y).mono fun X hX hc M hs => ?_
     rw [Sorted] at hs
     obtain ⟨d, n, hf', hs⟩ := hs
     rw [hf] at hf'; cases hf'
     have e := hc M
-    rw [hy X ((Grown.le _).trans hX) M trivial, Layout.dtOf_eq hf] at e
+    rw [hy X ((Build.le _).trans hX) M trivial, Layout.dtOf_eq hf] at e
     rw [e hs, decodeV]
     simp only [hf, Option.isSome_map]
   | .tuple ts, g, hg, _, h, x, w, hx => by
     simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
     obtain ⟨dn, hf, p, hp, rfl⟩ := hg
-    refine Grown.Keeps.bind (hx _) fun h1 y hy => ?_
+    refine Build.Keeps.bind (hx _) fun h1 y hy => ?_
     refine (wfFields_keeps (L := L) (T := T) _ 0 ts hp (fun t ht p' hp' _ h' _ _ hy' => wfT_keeps t p' hp' h' hy')
       0 _ y).mono fun X hX hc M hs => ?_
     rw [Sorted] at hs
     obtain ⟨d, n, vals, hf', hw, hs⟩ := hs
     rw [hf] at hf'; cases hf'
-    have e := hc M vals (by rw [hy X ((Grown.le _).trans hX) M trivial, hw, Layout.dtOf_eq hf]) (by simpa using hs)
+    have e := hc M vals (by rw [hy X ((Build.le _).trans hX) M trivial, hw, Layout.dtOf_eq hf]) (by simpa using hs)
     simp only [List.drop_zero] at e
     rw [e, hw, decodeV]
     simp [hf]; rfl
@@ -881,7 +881,7 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
       (fun h' y => (wfT_keeps v pv hiv h' (Read.gives_of y)).mono fun X hX hc M vs ⟨hz, hs⟩ => ?_)).mono
       fun X _ hc M hs => ?_
     case refine_1 | refine_2 =>
-      rw [y.den_at ((Grown.le _).trans hX) M] at hs hz
+      rw [y.den_at ((Build.le _).trans hX) M] at hs hz
       exact (hc M hs).trans ⟨fun h z hz' => by cases hz.symm.trans hz'; exact h, fun h => h _ hz⟩
     rw [Sorted] at hs
     obtain ⟨d', n', dt', sv, hco', hsv, hQ⟩ := hs

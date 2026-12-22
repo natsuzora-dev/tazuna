@@ -10,11 +10,11 @@ section
 variable (L : Layout) {d e : Ty}
 
 def reactionContextT (F : Found L (Ty.reactionContext d)) {t : TermTable} (data : TmIn t (L.sort d)) (now : TmIn t .int) :
-    Grown t (TmIn · (L.sort (Ty.reactionContext d))) :=
+    Build t (TmIn · (L.sort (Ty.reactionContext d))) :=
   (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termT c)
 
 def applyContextT (F : Found L (Ty.applyContext d)) {t : TermTable} (data : TmIn t (L.sort d)) (now : TmIn t .int) :
-    Grown t (TmIn · (L.sort (Ty.applyContext d))) :=
+    Build t (TmIn · (L.sort (Ty.applyContext d))) :=
   (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termT c)
 
 /-- What the reactions send, called on the context `cx` and the event `ev`, and their fitting condition. -/
@@ -23,7 +23,7 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     {X0 : TermTable} : (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → X0.Le t →
     TmIn t (L.sort (Ty.reactionContext d)) → TmIn t (L.sort v.event) → TmIn t (L.sort (pendingEntry T)) →
-    (n q : TmIn t .int) → Grown t (fun u => SendsIn L T v.event u × TmIn u .bool)
+    (n q : TmIn t .int) → Build t (fun u => SendsIn L T v.event u × TmIn u .bool)
   | [], .nil, _, _, _, _, _, _, n, q => (G.lit true).bind fun h c => .pure (.none (n.lift h) (q.lift h), c)
   | x :: xs, .cons rc rcs, hcs, _, h0, cx, ev, dflt, n, q =>
     have hrc : HandlerDef.Ok X0 x.react.toClosure rc := hcs ⟨x, rc⟩ (by simp [PerItem.toSigma])
@@ -46,7 +46,7 @@ def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × 
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (xs ≠ [] → ReactionsEnv L T d v.event) →
     {t : TermTable} → X0.Le t → TmIn t (L.sort d) → TmIn t .int → TmIn t (L.sort v.event) →
-    TmIn t (L.sort (pendingEntry T)) → (n q : TmIn t .int) → Grown t (fun u => SendsIn L T v.event u × TmIn u .bool)
+    TmIn t (L.sort (pendingEntry T)) → (n q : TmIn t .int) → Build t (fun u => SendsIn L T v.event u × TmIn u .bool)
   | [], _, _, _, _, _, _, _, _, _, n, q => (G.lit true).bind fun h c => .pure (.none (n.lift h) (q.lift h), c)
   | x :: xs, rcs, hcs, R, _, h0, data, now, ev, dflt, n, q =>
     let E := R (List.cons_ne_nil x xs)
@@ -145,7 +145,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     refine .bind (reactionSlots_keeps hP hshs os senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_
     refine .bind (G.andT_holds _ _) fun h7 c hc => .bind (G.andT_holds _ _) fun h8 c' hc' X hX => ?_
     intro M dat tnow ev hcx hev
-    have x8 := (Grown.le _).trans hX
+    have x8 := (Build.le _).trans hX
     have x7 := h8.trans x8
     have x6 := h7.trans x7
     have x5 := h6.trans x6
@@ -207,7 +207,7 @@ theorem encodeReactions_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : Site
     rw [encodeReactions]
     refine .bind (reactionContextT_keeps hrd hctx _ _ _) fun h1 cx hcx => fun X hX M dat tnow ev hd hn he => ?_
     exact reactionSlots_keeps hP hshs os senv _ hctx hed (x :: xs) rcs hcs _ _ _ _ _ _ X hX M dat tnow ev
-      (hcx X ((Grown.le _).trans hX) M dat tnow hd hn) he
+      (hcx X ((Build.le _).trans hX) M dat tnow hd hn) he
 
 end
 

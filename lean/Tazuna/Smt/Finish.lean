@@ -14,7 +14,7 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- Whether each machine's instances function fits at the data. -/
 def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
-    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TmIn t (L.sort d) → Grown t (TmIn · .bool)
+    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TmIn t (L.sort d) → Build t (TmIn · .bool)
   | [], .nil, _, _, _, _ => G.lit true
   | m :: ms, .cons me mes, hme, _, h0, data =>
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
@@ -44,11 +44,11 @@ theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermT
   | m :: ms, .cons me mes, hme, _, h0, data => by
     unfold instFitsT
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
-    refine Grown.Keeps.bind (HandlerDef.callIn_keeps hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 a ha => ?_
-    refine Grown.Keeps.bind (instFitsT_keeps hd ms mes _ _ _) fun h3 r hr => ?_
+    refine Build.Keeps.bind (HandlerDef.callIn_keeps hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a ha => ?_
+    refine Build.Keeps.bind (instFitsT_keeps hd ms mes _ _ _) fun h3 r hr => ?_
     refine (G.andT_holds _ _).mono fun X hX hc M dat hdat => ?_
-    have l3 := (Grown.le _).trans hX
+    have l3 := (Build.le _).trans hX
     have hfX : X.Holds M me.code.instances.fits ↔ (m.instances.toClosure.fits L.count).1 :=
       ((hic.le (show X0.Le X by le_chain)).2 M).1
     have E := fun hf => (ho X (by le_chain) M ((hic.2 M).1.2 hf) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).1
@@ -91,7 +91,7 @@ the instances' checks and fittings and the written bounds. -/
 def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
-    Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hfin := senv.ok.code.1
   (G.lit false).bind fun {t1} h1 f0 =>
   (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.2.2.2.2.1.le h1⟩
@@ -195,22 +195,22 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         (X.Holds M r.2.tm ↔ finishFits L.count L.written r1) ∧
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s0 a (Step.finish s0 r1)) := by
   unfold encodeFinish
-  refine Grown.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
-  refine Grown.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
-  refine Grown.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
-  refine Grown.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun {t4} h4 ri hri => ?_
-  refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
-  refine Grown.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
-  refine Grown.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_
-  refine Grown.Keeps.bind (SettleIn.faultT_holds _) fun {t8} h8 ft hft => ?_
-  refine Grown.Keeps.bind (G.lit_holds _) fun {t9} h9 tu htu => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a1 ha1 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 a3 ha3 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 a4 ha4 => ?_
-  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t14} h14 a5 ha5 => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t15} h15 c hc => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
+  refine Build.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
+  refine Build.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
+  refine Build.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun {t4} h4 ri hri => ?_
+  refine Build.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
+  refine Build.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
+  refine Build.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_
+  refine Build.Keeps.bind (SettleIn.faultT_holds _) fun {t8} h8 ft hft => ?_
+  refine Build.Keeps.bind (G.lit_holds _) fun {t9} h9 tu htu => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t12} h12 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t13} h13 a4 ha4 => ?_
+  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t14} h14 a5 ha5 => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t15} h15 c hc => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨⟨so, sov⟩, cs⟩ := sc
   obtain ⟨pT, cp⟩ := pp
   obtain ⟨⟨rules, rih⟩, ci⟩ := ri

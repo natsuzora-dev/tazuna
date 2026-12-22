@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.Prims
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {L : Layout} {t : TermTable}
 
 /-- The `i`th type argument. -/

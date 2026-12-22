@@ -12,7 +12,7 @@ variable (L : Layout) {P : List (AnySite T)}
 def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
-    Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
   (HandlerDef.callOpenIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
@@ -52,15 +52,15 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
         (X.Holds M r.2.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   unfold encodeEvent
-  refine Grown.Keeps.bind (HandlerDef.callOpenIn_keeps (senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i))
+  refine Build.Keeps.bind (HandlerDef.callOpenIn_keeps (senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i))
     v.event_isStructureFree h0 _) fun {t1} h1 wr hwr => ?_
-  refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
-  refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
-  dsimp only [Grown.pure]
+  refine Build.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
+  refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
+  refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
+  dsimp only [Build.pure]
   obtain ⟨et, cw⟩ := wr
   obtain ⟨⟨o, eoh⟩, c⟩ := eo
   obtain ⟨fo, cf⟩ := fr

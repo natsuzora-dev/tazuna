@@ -7,11 +7,11 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Grown t (TmIn · .bool) :=
+def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Build t (TmIn · .bool) :=
   (brokenT r a.val.rules a.valid.2).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.1.le hl⟩ b
 
 def variantT (L : Layout) (T : TypeTable) {t : TermTable} :
-    (ty : Ty) → Option String → TmIn t (L.sort ty) → Grown t (TmIn · .bool)
+    (ty : Ty) → Option String → TmIn t (L.sort ty) → Build t (TmIn · .bool)
   | .bool, V, x => G.anyMap ((List.range 2).filter fun k => variantName Ty.boolAlts k == V) fun hle k _ =>
     (G.lit (k == 0)).bind fun hl l => G.eq ((x.lift hle).lift hl) l
   | .adt i a, V, x => match L.find? (.adt i a) with
@@ -25,15 +25,15 @@ variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 /-- The term paired with the first kind whose pick holds, `dflt` where none does. -/
 def UnrollStep.pickedT {L : Layout} {t : TermTable} (dflt : TmIn t .bool) :
-    (ps : List (KindStep L v lf n × Tm .bool)) → (∀ p ∈ ps, p.1.picks.Valid t ∧ p.2.Valid t) → Grown t (TmIn · .bool)
+    (ps : List (KindStep L v lf n × Tm .bool)) → (∀ p ∈ ps, p.1.picks.Valid t ∧ p.2.Valid t) → Build t (TmIn · .bool)
   | [], _ => .pure dflt
   | (k, c) :: ps, h => (UnrollStep.pickedT dflt ps fun p hp => h p (.tail _ hp)).bind fun hl r =>
     G.ite ⟨k.picks.id, (h _ (.head _)).1.le hl⟩ ⟨c.id, (h _ (.head _)).2.le hl⟩ r
 
 /-- What `h` builds of the kind the step takes, false where it takes none. -/
 def UnrollStep.takenT {L : Layout} {t : TermTable} (st : UnrollStep L v lf n) (hk : ∀ k ∈ st.kinds, k.picks.Valid t)
-    (h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ st.kinds → Grown u (TmIn · .bool)) :
-    Grown t (TmIn · .bool) :=
+    (h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ st.kinds → Build u (TmIn · .bool)) :
+    Build t (TmIn · .bool) :=
   (G.lit false).bind fun h0 d => (G.mapT TmIn.plain st.kinds fun hle k hk' => h (by le_chain) k hk').bind fun h1 hs =>
     UnrollStep.pickedT (d.lift h1) (st.kinds.zip hs.val) fun _ hp =>
       ⟨(hk _ (List.of_mem_zip hp).1).le (by le_chain), hs.valid _ (List.of_mem_zip hp).2⟩
@@ -41,12 +41,12 @@ def UnrollStep.takenT {L : Layout} {t : TermTable} (st : UnrollStep L v lf n) (h
 end
 
 def eventsHitT (L : Layout) (v : ServiceV T) {t : TermTable} (S : List (Slot [L.sort v.event])) (hS : SlotsValid t S)
-    (V : Option String) : Grown t (TmIn · .bool) :=
+    (V : Option String) : Build t (TmIn · .bool) :=
   G.anyMap S fun hle sl hsl => (variantT L T v.event V ⟨sl.2.1.id, (hS sl hsl).2.1.le hle⟩).bind fun hl c =>
     G.andT ⟨sl.1.id, (hS sl hsl).1.le (by le_chain)⟩ c
 
 def shapeIsT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {t : TermTable}
-    (x : TmIn t (L.sort (pendingEntry T))) : Grown t (TmIn · .bool) :=
+    (x : TmIn t (L.sort (pendingEntry T))) : Build t (TmIn · .bool) :=
   match L.find? (pendingEntry T) with
   | some (_, _) => G.anyMap ((List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
     | some sh => sh.external == e && sh.name == n
@@ -54,7 +54,7 @@ def shapeIsT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {
   | none => G.lit false
 
 def requestHitT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} (news : List (PendingSlot L T))
-    (hN : SlotsValid t (news.map PendingSlot.slot)) (e n : String) : Grown t (TmIn · .bool) :=
+    (hN : SlotsValid t (news.map PendingSlot.slot)) (e n : String) : Build t (TmIn · .bool) :=
   G.anyMap (news.map PendingSlot.slot) fun hle sl hsl =>
     (shapeIsT L lf e n ⟨sl.2.2.1.id, (hN sl hsl).2.2.1.le hle⟩).bind fun hl c =>
     G.andT ⟨sl.1.id, (hN sl hsl).1.le (by le_chain)⟩ c
@@ -63,7 +63,7 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
 
 def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInput L v lf n) →
-    StepOutIn L v lf inp.stepKind t → Grown t (TmIn · .bool)
+    StepOutIn L v lf inp.stepKind t → Build t (TmIn · .bool)
   | .command i _ _, ⟨.command o, ho⟩ =>
     let x := v.commands.get i
     match g with
@@ -116,8 +116,8 @@ theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind} (out : StepOut L
 variable {L} in
 /-- That the step got past its admission and decision, and what `hit` builds of its end; false where it has none. -/
 def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOutIn L v lf k t)
-    (hit : {u : TermTable} → t.Le u → (fo : FinishOut L v lf) → fo.Valid u → Grown u (TmIn · .bool)) :
-    Grown t (TmIn · .bool) :=
+    (hit : {u : TermTable} → t.Le u → (fo : FinishOut L v lf) → fo.Valid u → Build u (TmIn · .bool)) :
+    Build t (TmIn · .bool) :=
   match hfo : out.val.finish? with
   | some fo => out.reached.bind fun h1 re =>
     (hit h1 fo ((StepOut.finish?_valid out.valid hfo).le h1)).bind fun h2 c =>
@@ -125,14 +125,14 @@ def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOutIn
   | none => G.lit false
 
 def kindHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
-    (out : StepOutIn L v lf inp.stepKind t) : Grown t (TmIn · .bool) :=
+    (out : StepOutIn L v lf inp.stepKind t) : Build t (TmIn · .bool) :=
   match g with
   | .event V => endHitT out fun _ fo hf => eventsHitT L v (out.val.shown fo) (out.val.shown_valid hf) V
   | .request e n => endHitT out fun _ fo hf => requestHitT L lf fo.news hf.2.2.2.1 e n
   | _ => responseHitT L g inp out
 
 def searchGoal {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sts : List (UnrollStep L v lf n))
-    (hv : ∀ stp ∈ sts, stp.Valid t) : Grown t (TmIn · .bool) :=
+    (hv : ∀ stp ∈ sts, stp.Valid t) : Build t (TmIn · .bool) :=
   match h : sts.getLast? with
   | some st =>
     have hs := hv st (List.mem_of_getLast? h)
@@ -185,7 +185,7 @@ theorem forall2_zip_pairs {α β : Type} {R : α → β → Prop} : {xs : List �
 
 /-- The goal of the step's taken kind: false where the step takes no kind. -/
 theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk : ∀ k ∈ stp.kinds, k.picks.Valid t)
-    {h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ stp.kinds → Grown u (TmIn · .bool)}
+    {h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ stp.kinds → Build u (TmIn · .bool)}
     {R : KindStep L v lf n → TermTable → Tm .bool → Prop}
     (hh : ∀ k (hk' : k ∈ stp.kinds) {u : TermTable} (hle : t.Le u), (h hle k hk').Keeps fun X c => R k X c.tm) :
     (stp.takenT hk h).Keeps fun X c => ∀ M, (stp.taken X M = none → ¬ X.Holds M c.tm) ∧
@@ -194,14 +194,14 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
   let H := G.mapT TmIn.plain stp.kinds fun hle k hk' => h (D.le.trans hle) k hk'
   let P := UnrollStep.pickedT (D.val.lift H.le) (stp.kinds.zip H.val.val) fun p hp =>
     ⟨(hk _ (List.of_mem_zip hp).1).le (D.le.trans H.le), H.val.valid _ (List.of_mem_zip hp).2⟩
-  refine Grown.keeps_bind (Grown.keeps_bind ?_)
+  refine Build.keeps_bind (Build.keeps_bind ?_)
   show P.Keeps _
   intro X hX M
   have hP := UnrollStep.pickedT_keeps _ _ _ X hX M
   have hf := find?_forall2 (R := fun k c => R k X c) (f := fun k => (X.den M k.picks.id).toBool)
     (forall2_zip_pairs (G.mapT_keeps stp.kinds _ (fun k hk' _ hle => hh k hk' (D.le.trans hle)) X (P.le.trans hX)))
   have hd : X.den M D.val.id = .bool false := by
-    rw [TmIn.den_at _ (H.le.trans (P.le.trans hX)), Grown.val_den, G.lit_den]
+    rw [TmIn.den_at _ (H.le.trans (P.le.trans hX)), Build.val_den, G.lit_den]
   refine ⟨fun hn => ?_, fun k hk' => ?_⟩
   · have e : (stp.kinds.zip H.val.val).find? (fun p => (X.den M p.1.picks.id).toBool) = none := by
       have := hf.1; simp only [UnrollStep.taken, TermTable.denOf_eq] at hn; rw [hn] at this
@@ -241,7 +241,7 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (vs : List (Alt Ty)) →
 open TermTable in
 /-- The disjunction of what `f` builds of a list holds where one element meets what its term's claim needs. -/
 theorem G.anyMap_holds {α : Type} {Q : TermTable → SolverModel → α → Prop} {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Grown u (TmIn · .bool))
+    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))
     (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u),
       (f hle k hk).Keeps fun X c => ∀ M, Q X M k → X.Holds M c.tm) :
     (G.anyMap ks f).Keeps fun X c => ∀ M, (∃ k ∈ ks, Q X M k) → X.Holds M c.tm := by
@@ -268,7 +268,7 @@ theorem variantT_hits (ty : Ty) (V : Option String) {t : TermTable} (x : TmIn t 
     · simp only
       refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id).is (L.dtOf (.adt i a)) k = true) _ _
         fun k _ u hle X hX M hq => ?_).mono fun X _ hc M h y hr hV => ?_
-      · rw [TmIn.holds_at _ hX, Grown.val_den, G.testK_den, TmIn.den_lift,
+      · rw [TmIn.holds_at _ hX, Build.val_den, G.testK_den, TmIn.den_lift,
           ← TmIn.den_at x (hle.trans ((G.testK _ k (x.lift hle)).le.trans hX))]
         simpa [Val.toBool] using hq
       obtain ⟨d, n, hf', hra⟩ := (RelWith_adt L).1 hr
@@ -281,7 +281,7 @@ theorem variantT_hits (ty : Ty) (V : Option String) {t : TermTable} (x : TmIn t 
     simp only [variantT]
     refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id == .bool (k == 0)) = true) _ _
       fun k _ u hle X hX M hq => ?_).mono fun X _ hc M h y hr hV => ?_
-    · rw [TmIn.holds_at _ hX, Grown.val_den, Grown.bind_den, G.eq_den, TmIn.den_lift, TmIn.den_lift, Grown.val_den,
+    · rw [TmIn.holds_at _ hX, Build.val_den, Build.bind_den, G.eq_den, TmIn.den_lift, TmIn.den_lift, Build.val_den,
         G.lit_den, ← TmIn.den_at x (hle.trans (((G.lit (k == 0)).bind fun hl l => G.eq ((x.lift hle).lift hl) l).le.trans hX))]
       simpa [Val.toBool] using hq
     · have hr' : X.den M x.id = .bool y := (RelWith_bool (D := Dsl.val T) (dsl := RelDsl.val L) L).1 hr
@@ -298,7 +298,7 @@ theorem AdmitIn.invalidT_holds {t : TermTable} (a : AdmitIn t) (r : String) :
     (a.invalidT r).Keeps fun X c =>
       ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∃ p ∈ a.val.rules, p.1 = r ∧ ¬ X.Holds M p.2) := by
   unfold AdmitIn.invalidT
-  refine Grown.Keeps.bind (brokenT_keeps _ _ _) fun _ b hb => ?_
+  refine Build.Keeps.bind (brokenT_keeps _ _ _) fun _ b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   rw [hc M, TmIn.tm_mk, hb X ((G.andT _ _).le.trans hX) M]
 
@@ -598,7 +598,7 @@ theorem eventsHitT_hits {S : List (Slot [L.sort v.event])} {t : TermTable} (hS :
     fun sl hsl u hle => ?_).mono fun X _ hc M evs hE ev hev hV => ?_
   · let C := variantT L T v.event V ⟨sl.2.1.id, (hS sl hsl).2.1.le hle⟩
     let F := G.andT (t := C.tab) ⟨sl.1.id, (hS sl hsl).1.le (hle.trans C.le)⟩ C.val
-    refine Grown.keeps_bind ?_
+    refine Build.keeps_bind ?_
     show F.Keeps _
     intro X hX M ⟨hf, h, y, hr, hV⟩
     exact ((G.andT_holds _ _) X hX M).2 ⟨hf, variantT_hits v.event V _ X (F.le.trans hX) M h y hr hV⟩
@@ -620,8 +620,8 @@ theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : T
     refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id).is (L.dtOf (pendingEntry T)) k = true) _ _
       fun k _ u hle X hX M hq => ?_).mono fun X _ hc M j sh dP nP vals hj he hn hf' hv => ?_
     · have e := G.is_den (d := L.dtOf (pendingEntry T)) (k := k) (x.lift hle) M
-      have hux : u.Le X := (Grown.le _).trans hX
-      rw [TmIn.holds_at _ hX, Grown.val_den, e]
+      have hux : u.Le X := (Build.le _).trans hX
+      rw [TmIn.holds_at _ hX, Build.val_den, e]
       simp only [TmIn.den, TmIn.lift, toBool_bool]
       rw [TermTable.den_le hle M x.id_lt]
       rw [TermTable.den_le (by le_chain) M x.id_lt] at hq
@@ -643,7 +643,7 @@ theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t
     fun sl hsl u hle => ?_).mono fun X _ hc M reqs n0 ps hNr hW p hpm he hn => ?_
   · let C := shapeIsT L lf e n ⟨sl.2.2.1.id, (hN sl hsl).2.2.1.le hle⟩
     let F := G.andT (t := C.tab) ⟨sl.1.id, (hN sl hsl).1.le (hle.trans C.le)⟩ C.val
-    refine Grown.keeps_bind ?_
+    refine Build.keeps_bind ?_
     show F.Keeps _
     intro X hX M ⟨hf, j, sh, dP, nP, vals, hj, he, hn, hfP, hv⟩
     exact ((G.andT_holds _ _) X hX M).2 ⟨hf, shapeIsT_hits e n _ X (F.le.trans hX) M j sh dP nP vals hj he hn hfP hv⟩
@@ -697,12 +697,12 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
     | command o =>
       cases g with
       | accepted c =>
-        show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+        show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.commands.get i).name) = true
         · rw [ite_eq_left hne]
-          refine Grown.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
-          refine Grown.Keeps.bind (G.allT_holds _ _) fun h2 al hal => ?_
-          refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
+          refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
+          refine Build.Keeps.bind (G.allT_holds _ _) fun h2 al hal => ?_
+          refine Build.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
           refine (G.andT_holds _ _).mono fun X hX hc M hh => ?_
           obtain ⟨_, h1', h2', h3', h4⟩ := hh
           have lK := (G.andT _ _).le.trans hX
@@ -713,13 +713,13 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
         · rw [ite_eq_right hne]
           refine hff ?_; intro X M h; exact hne (by simp [h.1])
       | rejected c V =>
-        show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+        show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.commands.get i).name) = true
         · rw [ite_eq_left hne]
-          refine Grown.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
-          refine Grown.Keeps.bind (G.not_holds _) fun h2 nk hnk => ?_
-          refine Grown.Keeps.bind (variantT_hits _ V _) fun h3 va hva => ?_
-          refine Grown.Keeps.bind (G.andT_holds _ _) fun h4 b hb => ?_
+          refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
+          refine Build.Keeps.bind (G.not_holds _) fun h2 nk hnk => ?_
+          refine Build.Keeps.bind (variantT_hits _ V _) fun h3 va hva => ?_
+          refine Build.Keeps.bind (G.andT_holds _ _) fun h4 b hb => ?_
           refine (G.andT_holds _ _).mono fun X hX hc M hh => ?_
           obtain ⟨_, h1', h2', h3', h, y, hy, hV⟩ := hh
           have lK := (G.andT _ _).le.trans hX
@@ -729,7 +729,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
       | invalidCallers k c =>
         cases k with
         | command =>
-          show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+          show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
           by_cases hne : (c == (v.commands.get i).name) = true
           · rw [ite_eq_left hne]
             exact (G.not_holds _).mono fun X _ hc M h => (hc M).2 h.2
@@ -739,7 +739,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
       | invalidRules k c r =>
         cases k with
         | command =>
-          show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+          show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
           by_cases hne : (c == (v.commands.get i).name) = true
           · rw [ite_eq_left hne]
             exact (AdmitIn.invalidT_holds _ r).mono fun X _ hc M h => (hc M).2 h.2
@@ -753,7 +753,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
     | query o =>
       cases g with
       | resolved c =>
-        show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+        show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.queries.get i).name) = true
         · rw [ite_eq_left hne]
           exact (AdmitIn.admitted_keeps _).mono fun X _ hc M h => (hc M).2 h.2
@@ -762,7 +762,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
       | invalidCallers k c =>
         cases k with
         | query =>
-          show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+          show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
           by_cases hne : (c == (v.queries.get i).name) = true
           · rw [ite_eq_left hne]
             exact (G.not_holds _).mono fun X _ hc M h => (hc M).2 h.2
@@ -772,7 +772,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
       | invalidRules k c r =>
         cases k with
         | query =>
-          show Grown.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
+          show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
           by_cases hne : (c == (v.queries.get i).name) = true
           · rw [ite_eq_left hne]
             exact (AdmitIn.invalidT_holds _ r).mono fun X _ hc M h => (hc M).2 h.2
@@ -909,8 +909,8 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     simp only [kindHitT, endHitT]
     split
     next fo hfo =>
-      refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
-      refine Grown.Keeps.bind (eventsHitT_hits _ _) fun h2 c hch => ?_
+      refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
+      refine Build.Keeps.bind (eventsHitT_hits _ _) fun h2 c hch => ?_
       intro X hX _ M s x hx hrel hno hhit
       have lH := (G.andT _ _).le.trans hX
       obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
@@ -929,8 +929,8 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     simp only [kindHitT, endHitT]
     split
     next fo hfo =>
-      refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
-      refine Grown.Keeps.bind (requestHitT_hits _ e n) fun h2 c hch => ?_
+      refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
+      refine Build.Keeps.bind (requestHitT_hits _ e n) fun h2 c hch => ?_
       intro X hX _ M s x hx hrel hno hhit
       have lH := (G.andT _ _).le.trans hX
       obtain ⟨o, ho', he, hn⟩ := hits_request.1 hhit

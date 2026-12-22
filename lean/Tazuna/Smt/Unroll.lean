@@ -65,7 +65,7 @@ variable {L : Layout} {v : ServiceV T}
 open TermTable
 
 /-- The state `a` where `c` holds, else `b`. -/
-def StateIn.ite {t : TermTable} (c : TmIn t .bool) (a b : StateIn L v t) : Grown t (StateIn L v) :=
+def StateIn.ite {t : TermTable} (c : TmIn t .bool) (a b : StateIn L v t) : Build t (StateIn L v) :=
   (G.ite c a.data b.data).bind fun h1 data =>
   (G.ite (c.lift h1) (a.now.lift h1) (b.now.lift h1)).bind fun h2 now =>
   (G.ite (c.lift (by le_chain)) (a.fresh.lift (by le_chain)) (b.fresh.lift (by le_chain))).bind fun h3 fresh =>
@@ -82,12 +82,12 @@ theorem StateIn.ite_keeps (lf : LayoutFacts v) {t : TermTable} (c : TmIn t .bool
       (X.Holds M c.tm → StateRel X M L lf a.val s → StateRel X M L lf S.val s) ∧
         (¬ X.Holds M c.tm → StateRel X M L lf b.val s → StateRel X M L lf S.val s) := by
   unfold StateIn.ite
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h1 data hdata => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h2 now hnow => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h3 fresh hfresh => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h4 nextId hnextId => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h5 pending hpending => ?_
-  refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h6 machines hmachines X hX M s => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h1 data hdata => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h2 now hnow => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h3 fresh hfresh => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h4 nextId hnextId => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h5 pending hpending => ?_
+  refine Build.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h6 machines hmachines X hX M s => ?_
   have e1 := hdata X (by le_chain) M
   have e2 := hnow X (by le_chain) M
   have e3 := hfresh X (by le_chain) M
@@ -106,7 +106,7 @@ def FinishOut.state {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : Fin
 
 /-- Whether the cascade neither faults nor overflows, every invariant holds and no instance check is broken. -/
 def FinishIn.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
-    Grown t (TmIn · .bool) :=
+    Build t (TmIn · .bool) :=
   (SettleIn.faultT ⟨fo.val.settle, fo.valid.1⟩).bind fun h1 ft =>
   (G.not ft).bind fun h2 nf =>
   (G.allT (fo.val.invariants.map (·.2)) fun a ha => by
@@ -121,11 +121,11 @@ theorem FinishIn.ok_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t 
       ¬ (X.Holds M fo.val.settle.terms.fault ∨ X.Holds M fo.val.settle.over) ∧
         (∀ p ∈ fo.val.invariants, X.Holds M p.2) ∧ ∀ cs ∈ fo.val.checks.toList, instBroken X M cs = []) := by
   unfold FinishIn.ok
-  refine Grown.Keeps.bind (SettleIn.faultT_holds _) fun h1 ft hft => ?_
-  refine Grown.Keeps.bind (G.not_holds _) fun h2 nf hnf => ?_
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun h3 iv hiv => ?_
-  refine Grown.Keeps.bind (ChecksIn.holdT_holds _) fun h4 ck hck => ?_
-  refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 r hr => ?_
+  refine Build.Keeps.bind (SettleIn.faultT_holds _) fun h1 ft hft => ?_
+  refine Build.Keeps.bind (G.not_holds _) fun h2 nf hnf => ?_
+  refine Build.Keeps.bind (G.allT_holds _ _) fun h3 iv hiv => ?_
+  refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h4 ck hck => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h5 r hr => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   have x5 := (G.andT _ _).le.trans hX
   rw [hc M, TmIn.lift_tm, hnf X (by le_chain) M, hft X (by le_chain) M, hr X x5 M, TmIn.lift_tm, hiv X (by le_chain) M,
@@ -141,7 +141,7 @@ end's; a rejected command's is the state past one counter (`Step.haltState`); el
 fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
 enable are notEnabled, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
-    (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Grown t (fun u => TmIn u .bool × StateIn L v u) :=
+    (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Build t (fun u => TmIn u .bool × StateIn L v u) :=
   fun inp o => match inp, o.val, o.valid with
   | .command .., .command o, ho =>
     (G.allT (o.rules.map (·.2)) fun a ha => by
@@ -194,7 +194,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} (fresh : TmIn t .int) :
-    SymInput L v lf n → Grown t (TmIn · .bool)
+    SymInput L v lf n → Build t (TmIn · .bool)
   | .command i caller payload =>
     (names h.caller fresh caller).bind fun h1 a =>
     (names (h.command i) (fresh.lift h1) payload).bind fun h2 b =>
@@ -203,12 +203,12 @@ def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} 
   | .response k _ _ value => names (h.response k) fresh value
   | .event i value => names (h.event i) fresh value
 where
-  names {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (fresh : TmIn t .int) (k : Nat) : Grown t (TmIn · .bool) :=
+  names {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (fresh : TmIn t .int) (k : Nat) : Build t (TmIn · .bool) :=
     atomsOf h (.names fresh) (.refl t) (.var _ k)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
-def SymInput.knownT {lf : LayoutFacts v} {t : TermTable} (shown : PairsIn L t) : SymInput L v lf n → Grown t (TmIn · .bool)
+def SymInput.knownT {lf : LayoutFacts v} {t : TermTable} (shown : PairsIn L t) : SymInput L v lf n → Build t (TmIn · .bool)
   | .command i caller payload => knownVars v.caller (v.commands.get i).payload caller payload
   | .query i caller payload => knownVars v.caller (v.queries.get i).payload caller payload
   | .response k _ _ value => knownVar shown (responseTy lf.shapes[k].result lf.shapes[k].rejection) value
@@ -216,9 +216,9 @@ def SymInput.knownT {lf : LayoutFacts v} {t : TermTable} (shown : PairsIn L t) :
   | .timer j k => knownVar shown (v.machines.get j).key k
   | .clock _ => G.lit true
 where
-  knownVar {t : TermTable} (shown : PairsIn L t) (s : Ty) (k : Nat) : Grown t (TmIn · .bool) :=
+  knownVar {t : TermTable} (shown : PairsIn L t) (s : Ty) (k : Nat) : Build t (TmIn · .bool) :=
     (G.var _ k).bind fun h x => Smt.knownT L T (shown.lift h) s x
-  knownVars (s₁ s₂ : Ty) (k₁ k₂ : Nat) : Grown t (TmIn · .bool) :=
+  knownVars (s₁ s₂ : Ty) (k₁ k₂ : Nat) : Build t (TmIn · .bool) :=
     (knownVar shown s₁ k₁).bind fun h1 a =>
     (knownVar (shown.lift h1) s₂ k₂).bind fun h2 b =>
     G.andT (a.lift h2) b
@@ -244,7 +244,7 @@ structure UnrollStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
 /-- Whether the selector `sel` takes the kind of `inp`, whose step has the terms `o`: it names the kind and the model
 is in the case the terms ask about (for a response, that its slot holds the request). -/
 def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
-    (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) : Grown t (TmIn · .bool) :=
+    (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) : Build t (TmIn · .bool) :=
   (G.int inp.kind.pick).bind fun h1 k =>
   (G.eq (sel.lift h1) k).bind fun h2 e =>
   (StepOutIn.case (o.lift (by le_chain))).bind fun h3 c =>
@@ -257,14 +257,14 @@ theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : N
     (selectsT sel inp o).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       X.den M sel.id = .int inp.kind.pick ∧ o.val.Hit X M) := by
   unfold selectsT
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int inp.kind.pick)
+  refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int inp.kind.pick)
     (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h1 k hk => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .bool (X.den M sel.id == X.den M k.id))
+  refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .bool (X.den M sel.id == X.den M k.id))
     (fun X hX M => by
       have l := (G.eq (sel.lift h1) k).le.trans hX
-      rw [TmIn.den_at _ hX M, Grown.val_den, G.eq_den, TmIn.den_lift, ← TmIn.den_at sel (h1.trans l),
+      rw [TmIn.den_at _ hX M, Build.val_den, G.eq_den, TmIn.den_lift, ← TmIn.den_at sel (h1.trans l),
         ← TmIn.den_at k l]) fun h2 e he => ?_
-  refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h3 c hc => ?_
+  refine Build.Keeps.bind (StepOutIn.case_keeps _) fun h3 c hc => ?_
   refine (G.andT_holds _ _).mono fun X hX hr M => ?_
   have lX := (G.andT _ _).le.trans hX
   rw [hr M, TmIn.lift_tm, hc X lX M]
@@ -274,7 +274,7 @@ theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : N
 
 /-- Each of `ps` and-ed with `before` and with none of the ones before it holding: the first that holds is the only
 one whose condition holds. -/
-def firstPicks : (ps : List (Tm .bool)) → {t : TermTable} → (∀ p ∈ ps, p.Valid t) → TmIn t .bool → Grown t GoalsIn
+def firstPicks : (ps : List (Tm .bool)) → {t : TermTable} → (∀ p ∈ ps, p.Valid t) → TmIn t .bool → Build t GoalsIn
   | [], _, _, _ => .pure ⟨[], nofun⟩
   | p :: ps, _, hps, before =>
     (G.andT before ⟨p.id, hps p (.head _)⟩).bind fun h1 here =>
@@ -294,12 +294,12 @@ theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps :
   | [], _, _, _ => fun _ _ => ⟨rfl, fun _ _ hi => (nomatch hi)⟩
   | p :: ps, t, hps, before => by
     unfold firstPicks
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h1 here hh => ?_
-    refine Grown.Keeps.bind (G.not_holds _) fun h2 np hnp => ?_
-    refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 nb hnb => ?_
-    refine Grown.Keeps.bind (firstPicks_keeps ps _ nb) fun h4 fs hfs => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h1 here hh => ?_
+    refine Build.Keeps.bind (G.not_holds _) fun h2 np hnp => ?_
+    refine Build.Keeps.bind (G.andT_holds _ _) fun h3 nb hnb => ?_
+    refine Build.Keeps.bind (firstPicks_keeps ps _ nb) fun h4 fs hfs => ?_
     intro X hX
-    dsimp only [Grown.pure]
+    dsimp only [Build.pure]
     have hfs' := hfs X hX
     have hh' := hh X (by le_chain)
     have hnb' := hnb X (by le_chain)

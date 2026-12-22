@@ -1061,7 +1061,7 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
 its input types and initial state are (`inputs_ofService`): the layout's parts all have their values there. -/
 theorem serviceEnv_ofService {lf : LayoutFacts v}
     (hin : ∀ t, AllReported T.layoutSize ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
-      .one (GrownE.orGap (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))) :
+      .one (BuildE.orGap (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))) :
     ∀ r ∈ errorsOf (ServiceEnv.of (Layout.ofService lf bnd) c.P v (c.checked v hv).termTys lf),
       r.Reportable T.layoutSize := by
   have hL : SortedLayout (Layout.ofService lf bnd) lf.table := sorted_ofService lf

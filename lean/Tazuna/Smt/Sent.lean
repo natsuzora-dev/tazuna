@@ -14,8 +14,8 @@ structure Keyed where
 def ScriptPrefix.keyed {t : TermTable} (p : ScriptPrefix t) : Keyed :=
   ⟨p.digest, fun _ => p.parts.text, p.names, p.script.shows, p.parts.head.utf8ByteSize + p.parts.body.utf8ByteSize + p.parts.tail.utf8ByteSize⟩
 
-/-- Goals asked after a prefix whose table is `t`: boolean handles grown from `t`. -/
-abbrev Goals (t : TermTable) := Grown t GoalsIn
+/-- Goals asked after a prefix whose table is `t`: boolean handles built from `t`. -/
+abbrev Goals (t : TermTable) := Build t GoalsIn
 
 /-- Goals to ask after a question, built from any table. -/
 structure Fixing where

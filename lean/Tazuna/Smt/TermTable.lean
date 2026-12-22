@@ -650,7 +650,7 @@ structure TermTable where
   rest : List Seg
   wf : Wf (head :: rest)
 
-/-- A typed handle into a table, valid where `id < size` and `sortAt id = s`. -/
+/-- A handle into a table, valid where `id < size` and `sortAt id = s`. -/
 structure Tm (s : SmtSort) where
   id : Nat
 

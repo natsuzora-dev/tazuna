@@ -4,7 +4,7 @@ import Tazuna.Smt.Encode.PrimTables
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- What a function's code answers at one term. -/
@@ -15,7 +15,7 @@ theorem CodeIn.item_keeps {a r : Ty} (ha : a.termCoded = true) {f : CodeIn L (.f
       ∀ φ, FRel M L t (.fn [a] r) g φ f.val → (X.Holds M o.2.tm ↔ (φ (v, ()) (Fitting.dflt _, ())).1) := by
   intro X hX o eo v hv
   have hs : Rels M L t [a] (v, ()) (CodesIn.cons (.ofTerm ha x) .nil).val :=
-    ⟨(rel_ofTerm (h := ha) (.refl _)).2 (by rw [TmIn.den_at x ((Grown.le _).trans hX) M] at hv; exact hv), trivial⟩
+    ⟨(rel_ofTerm (h := ha) (.refl _)).2 (by rw [TmIn.den_at x ((Build.le _).trans hX) M] at hv; exact hv), trivial⟩
   have h := CodeIn.app_keeps hf _ (v, ()) hs X hX o eo
   exact ⟨h.1, fun φ hφ => (h.2 φ (Fitting.dflt _, ()) hφ ⟨frel_of_notFn (Ty.notFn_of_termCoded ha) _ _ _, trivial⟩).1⟩
 
@@ -42,7 +42,7 @@ theorem require_ok : PrimOk T M L .require := by
   refine fun xs (c, e, n, _) ⟨hc, he, hn, _⟩ => .bind (CodeIn.app_keeps (f := xs.tl.tl.hd) hn .nil () trivial) fun h1 v hv =>
     termOf_keeps (T := T) (M := M) fun r _ hr => .bind (adt_keeps M (i := 1) (args := [argOf args 0, argOf args 1]) ⟨1, by simp⟩) fun h2 err herr =>
     .ofG <| .mono (choose_keeps (T := T) (M := M) (Ty.toBool c)) fun X hX h => ?_
-  have hX := (Grown.le _).trans hX
+  have hX := (Build.le _).trans hX
   obtain ⟨hex, hrel⟩ := h (Rel.bool (c := xs.hd) hc (h1.trans (h2.trans hX)))
   have hv := hv X (by le_chain)
   have he := hr X (h2.trans hX) e (Rel.le (h1.trans (h2.trans hX)) he)
@@ -64,7 +64,7 @@ theorem tableGet_ok : PrimOk T M L .tableGet := by
     .bind (adt_keeps M (i := 1) (args := [argOf args 1, Ty.nil]) ⟨0, by simp⟩) fun h2 ok hok =>
     .bind (adt_keeps M (i := 0) (args := []) ⟨0, by simp⟩) fun h3 nil hnil =>
     .bind (adt_keeps M (i := 1) (args := [argOf args 1, Ty.nil]) ⟨1, by simp⟩) fun h4 err herr => one_keeps ((ite_keeps _ _ _).mono fun X hX h => ?_)
-  have hX := (Grown.le _).trans hX
+  have hX := (Build.le _).trans hX
   obtain ⟨hhit, hval⟩ := hr X (by le_chain) x k (Rel.term (c := xs.hd) hx rfl (by le_chain)) (hkt X (by le_chain) k (Rel.le (by le_chain) hk))
   rw [h M]
   simp only [Prim.den, Ty.eqV_eq, TmIn.lift_id, hhit]
@@ -83,7 +83,7 @@ theorem tableLookup_ok : PrimOk T M L .tableLookup := by
     .bind (CodeIn.item_keeps hv1 (Rel.le h1 hn) r.2) fun h2 v hv =>
     termOf_keeps (T := T) (M := M) fun rj _ hrj => .bind (adt_keeps M (i := 1) (args := [argOf args 2, argOf args 3]) ⟨1, by simp⟩) fun h3 err herr =>
     .ofG <| .mono (choose_keeps (T := T) (M := M) (lookupBy (Ty.deq T _) k x.1).isSome) fun X hX h => ?_
-  have hX := (Grown.le _).trans hX
+  have hX := (Build.le _).trans hX
   have hX2 := h2.trans (h3.trans hX)
   have hk := hkt X (h1.trans hX2) k (Rel.le (h1.trans hX2) hk)
   have hx := Rel.term (c := xs.hd) hx rfl (h1.trans hX2)

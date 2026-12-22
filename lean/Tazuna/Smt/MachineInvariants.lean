@@ -54,7 +54,7 @@ variable {m : MachineV T d e}
 /-- A machine's context at an instance. -/
 def instContextT (F : Found L (Ty.machineContext d m.key m.state)) {t : TermTable} (key : TmIn t (L.sort m.key))
     (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) (now : TmIn t .int) :
-    Grown t (TmIn · (L.sort (Ty.machineContext d m.key m.state))) :=
+    Build t (TmIn · (L.sort (Ty.machineContext d m.key m.state))) :=
   (G.ctor F.d 0 (.cons data <| .cons key <| .cons state <| .cons now .nil)).bind fun _ c =>
   .pure (F.termT c)
 
@@ -66,7 +66,7 @@ theorem instContextT_keeps (F : Found L (Ty.machineContext d m.key m.state)) {t 
       RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0) (X.den M state.id) → X.den M now.id = .int tnow →
       RelV (T := T) L _ (Ty.up _ m.ctx_isStructureFree (.inl (dat, k0, e0, tnow, ()))) (X.den M cx.id) := by
   unfold instContextT
-  refine Grown.Keeps.bind (found_ctor_keeps (T := T) F ⟨0, by simp⟩ _) fun _ c hc X hX M dat k0 e0 tnow hd hk he hn => ?_
+  refine Build.Keeps.bind (found_ctor_keeps (T := T) F ⟨0, by simp⟩ _) fun _ c hc X hX M dat k0 e0 tnow hd hk he hn => ?_
   rw [up_mctx m m.ctx_isStructureFree]
   exact hc X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hk, _, _, rfl, he, _, _, rfl, (RelWith_point L).2 hn, rfl⟩
 
@@ -74,7 +74,7 @@ theorem instContextT_keeps (F : Found L (Ty.machineContext d m.key m.state)) {t 
 def instCheckAt (F : Found L (Ty.machineContext d m.key m.state)) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     {X0 : TermTable} (hinv : RulesCode.Ok X0 m.invariants inv) {t : TermTable} (h0 : X0.Le t)
     (data : TmIn t (L.sort d)) (now : TmIn t .int) (sl : InstIn L m t) :
-    Grown t (In (BothIn (InstanceCheck.Valid (s := L.sort m.key)) (@Tm.Valid .bool))) :=
+    Build t (In (BothIn (InstanceCheck.Valid (s := L.sort m.key)) (@Tm.Valid .bool))) :=
   (instContextT F sl.key sl.entry data now).bind fun h1 cx =>
   (RulesCode.applyIn rfl hinv (by le_chain) cx).bind fun h2 a =>
   (G.lit true).bind fun h3 tr =>
@@ -96,10 +96,10 @@ theorem instCheckAt_keeps (F : Found L (Ty.machineContext d m.key m.state))
         (X.Holds M cc.val.2 ↔ (X.Holds M sl.val.flag → RuleV.appFits L.count m.invariants (.inl (dat, k0, e0, tnow, ())))) ∧
         (X.Holds M sl.val.flag → X.Holds M cc.val.2 →
           brokenIn X M cc.val.1.rules = Step.broken (rulesAt m.invariants (.inl (dat, k0, e0, tnow, ())))) := by
-  refine Grown.Keeps.bind (instContextT_keeps F _ _ _ _) fun h1 cx hcx => ?_
-  refine Grown.Keeps.bind (RulesCode.applyIn_keeps m.ctx_isStructureFree hinv _ cx) fun h2 a ha => ?_
-  refine Grown.Keeps.bind (G.lit_holds true) fun h3 tr htr => ?_
-  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h4 c hc X hX => ⟨rfl, rfl, ?_⟩
+  refine Build.Keeps.bind (instContextT_keeps F _ _ _ _) fun h1 cx hcx => ?_
+  refine Build.Keeps.bind (RulesCode.applyIn_keeps m.ctx_isStructureFree hinv _ cx) fun h2 a ha => ?_
+  refine Build.Keeps.bind (G.lit_holds true) fun h3 tr htr => ?_
+  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h4 c hc X hX => ⟨rfl, rfl, ?_⟩
   have hgate : ∀ M, (X.Holds M c.tm ↔ (X.Holds M sl.val.flag → X.Holds M a.2.tm)) := fun M => by
     rw [holds_ite (c := sl.flag.tm) (a := a.2.tm) (b := tr.tm) (r := c.tm) (hc X hX M)]
     exact ⟨fun h hf => h.1 hf, fun h => ⟨h, fun _ => (htr X (by le_chain) M).2 rfl⟩⟩
@@ -134,7 +134,7 @@ theorem slots_holds2 {ss : List SmtSort} {X : TermTable} {M : SolverModel} {α :
   | [], [], _, _, _, _ :: _, h | _ :: _, _ :: _, _, _, _, [], h => by simp [Forall2] at h
 
 /-- The instance slots of the table `x`. -/
-def instSlotsOf (me : MachineEnv L m) {t : TermTable} (x : TmIn t (L.sort m.table)) : Grown t (InstsIn L m) :=
+def instSlotsOf (me : MachineEnv L m) {t : TermTable} (x : TmIn t (L.sort m.table)) : Build t (InstsIn L m) :=
   (G.slotsOf (L.dtOf (.table m.key m.state)) me.table.dt me.table.n [L.sort m.key, L.sort m.state] x).bind fun _ S =>
   .pure ⟨S.val.map fun (f, k, x, ()) => ⟨f, k, x⟩, by rw [List.map_map, List.map_id'' fun ⟨_, _, _, ()⟩ => rfl]; exact S.valid⟩
 
@@ -144,10 +144,10 @@ theorem instSlotsOf_keeps (me : MachineEnv L m) {t : TermTable} (x : TmIn t (L.s
       RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tb) (X.den M x.id) →
       ∃ sv ys, SlotsDen X M (S.val.map InstanceSlot.slot) sv ∧ sv.length = me.table.n ∧ (∀ p ∈ sv, p.2.length = 2) ∧
         ys.Perm (Ty.up _ m.table_isStructureFree tb).1 ∧ Holds2 (ETab L m.key m.state) ys sv := by
-  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h1 S hS X hX M tb htb => ?_
+  refine Build.Keeps.bind (G.slotsOf_keeps _) fun h1 S hS X hX M tb htb => ?_
   obtain ⟨sv, ys, hsv, hl, hw, hp, hh⟩ := table_val htb me.table.h
   refine ⟨sv, ys, ?_, hl, hw, hp, hh⟩
-  dsimp only [Grown.pure]
+  dsimp only [Build.pure]
   rw [List.map_map, List.map_id'' fun ⟨_, _, _, ()⟩ => rfl]
   exact (hS X hX).2 M sv hsv hl hw
 
@@ -189,7 +189,7 @@ theorem occupied_checks {X : TermTable} {M : SolverModel} (m : MachineV T d e)
 def encodeInstInvariants (me : MachineEnv L m) {inv : RulesCode L (Ty.machineContext d m.key m.state)} {X0 : TermTable}
     (hinv : RulesCode.Ok X0 m.invariants inv) {t : TermTable} (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table))
     (data : TmIn t (L.sort d)) (now : TmIn t .int) :
-    Grown t fun u => In (fun u (c : InstanceChecks) => AllIn InstanceCheck.Valid u c.slots) u × TmIn u .bool :=
+    Build t fun u => In (fun u (c : InstanceChecks) => AllIn InstanceCheck.Valid u c.slots) u × TmIn u .bool :=
   (instSlotsOf me tbl).bind fun h1 S =>
   (G.mapT (fun o => o) S.val fun h _ hsl => instCheckAt me.checks.context.1 hinv (by le_chain)
     (data.lift (by le_chain)) (now.lift (by le_chain)) (slotMem S h hsl)).bind fun _ cs =>
@@ -209,8 +209,8 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
           ∀ i ∈ instancesOf m tb, RuleV.appFits L.count m.invariants (.inl (dat, i.key, i.state, tnow, ()))) ∧
         (m.key.comparable T = true → X.Holds M r.2.tm → instBroken X M r.1.val =
           (instancesOf m tb).flatMap fun i => Step.broken (rulesAt m.invariants (.inl (dat, i.key, i.state, tnow, ())))) := by
-  refine Grown.Keeps.bind (instSlotsOf_keeps me tbl) fun h1 S hS => ?_
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun sl X cc => cc.1.occupied = sl.flag ∧ cc.1.key = sl.key ∧
+  refine Build.Keeps.bind (instSlotsOf_keeps me tbl) fun h1 S hS => ?_
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun sl X cc => cc.1.occupied = sl.flag ∧ cc.1.key = sl.key ∧
       (∀ M, ¬ X.Holds M sl.flag → X.Holds M cc.2) ∧ ∀ M, RuleV.fits L.count m.invariants → ∀ dat tnow k0 e0,
         RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
         RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M sl.key.id) →
@@ -219,7 +219,7 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
         (X.Holds M sl.flag → X.Holds M cc.2 →
           brokenIn X M cc.1.rules = Step.broken (rulesAt m.invariants (.inl (dat, k0, e0, tnow, ()))))) _ _
     fun _ hsl _ h => instCheckAt_keeps me.checks.context.1 hinv _ _ _ (slotMem S h hsl)) fun h2 cs hch => ?_
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun h3 c hc X hX' => ?_
+  refine Build.Keeps.bind (G.allT_holds _ _) fun h3 c hc X hX' => ?_
   intro M hfits dat tnow tb hd hn ht
   obtain ⟨S, hSv⟩ := S
   obtain ⟨checks, hcv⟩ := cs
@@ -278,7 +278,7 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
       (by rw [den_le l M va.1]; exact ha) (by rw [den_le l M vb.1]; exact hb)).2
     simp only [keyLEIn, va, vb, and_self, dite_true, keyLE, this, Val.toBool])
   unfold instBroken
-  dsimp only [Grown.pure]
+  dsimp only [Build.pure]
   rw [forall2_flatMap (fun c i h => h.2.2) hsort]
   congr 1
   have trans : ∀ a b c : Step.Instance m, keyLE m a b = true → keyLE m b c = true → keyLE m a c = true :=

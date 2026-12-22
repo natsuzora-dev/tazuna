@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Picks
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir GrownE G
+open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- What the term of an argument's code stands for in every later table. -/
@@ -32,14 +32,14 @@ end
 
 /-- A built-in that builds one term and always fits. -/
 theorem rel_one {ps : List Ty} {r : Ty} {hr : r.termCoded = true} {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)}
-    (hφ : ∀ a φs, (φ a φs).1) {run : {u : TermTable} → CodesIn L ps u → GrownE u (CondIn L r)}
+    (hφ : ∀ a φs, (φ a φs).1) {run : {u : TermTable} → CodesIn L ps u → BuildE u (CondIn L r)}
     (h : ∀ {u} (xs : CodesIn L ps u) (a : Ty.dens T ps), Rels M L u ps a xs.val →
       KeepsOk (run xs) fun X o => X.Holds M o.2.tm ∧ Rel M L X r (f a) o.1.val) {X : TermTable} :
     Rel M L X (.fn ps r) f (closed run (t := t)).val ∧ FRel M L X (.fn ps r) f φ (closed run (t := t)).val :=
   rel_closed (Ty.notFn_of_termCoded hr) (fun xs a ha => (h xs a ha).mono fun _ _ _ h => .always (hφ a) h)
 
 /-- What a build of two terms means where they are known. -/
-theorem at_keeps {s s1 s2 : SmtSort} {x : Grown t (TmIn · s)} {a : TmIn t s1} {b : TmIn t s2} {v w : Val} (op : Val → Val → Val)
+theorem at_keeps {s s1 s2 : SmtSort} {x : Build t (TmIn · s)} {a : TmIn t s1} {b : TmIn t s2} {v w : Val} (op : Val → Val → Val)
     (hx : x.Keeps fun X c => ∀ M, X.den M c.id = op (X.den M a.id) (X.den M b.id)) (ha : ∀ X, t.Le X → X.den M a.id = v)
     (hb : ∀ X, t.Le X → X.den M b.id = w) : x.Keeps fun X c => X.den M c.id = op v w :=
   fun X hX => by
@@ -114,19 +114,19 @@ theorem durationSeconds_ok : PrimOk T M L .durationSeconds := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   exact fun xs (x, _) ⟨hx, _⟩ => one_keeps ((scaleT_keeps _ _).mono fun X hX h => (RelWith_span L).2 <|
-    (h M).trans (congrArg (fun v : Val => Val.int (v.toInt * _)) ((Rel.int (c := xs.hd) hx ((Grown.le _).trans hX)))))
+    (h M).trans (congrArg (fun v : Val => Val.int (v.toInt * _)) ((Rel.int (c := xs.hd) hx ((Build.le _).trans hX)))))
 
 theorem durationMinutes_ok : PrimOk T M L .durationMinutes := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   exact fun xs (x, _) ⟨hx, _⟩ => one_keeps ((scaleT_keeps _ _).mono fun X hX h => (RelWith_span L).2 <|
-    (h M).trans (congrArg (fun v : Val => Val.int (v.toInt * _)) ((Rel.int (c := xs.hd) hx ((Grown.le _).trans hX)))))
+    (h M).trans (congrArg (fun v : Val => Val.int (v.toInt * _)) ((Rel.int (c := xs.hd) hx ((Build.le _).trans hX)))))
 
 theorem durationHours_ok : PrimOk T M L .durationHours := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   exact fun xs (x, _) ⟨hx, _⟩ => one_keeps ((scaleT_keeps _ _).mono fun X hX h => (RelWith_span L).2 <|
-    (h M).trans (congrArg (fun v : Val => Val.int (v.toInt * _)) ((Rel.int (c := xs.hd) hx ((Grown.le _).trans hX)))))
+    (h M).trans (congrArg (fun v : Val => Val.int (v.toInt * _)) ((Rel.int (c := xs.hd) hx ((Build.le _).trans hX)))))
 
 theorem fresh_ok : PrimOk T M L .fresh := by
   intro pl args hp t s h X; cases h
