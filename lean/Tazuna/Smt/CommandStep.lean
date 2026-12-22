@@ -7,7 +7,6 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 structure CommandOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) extends AdmitOut where
-  /-- The command's name, which its ensures' faults name. -/
   name : String
   decided : DecideOut L v lf rej
   finish : FinishOut L v lf

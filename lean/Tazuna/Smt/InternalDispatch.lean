@@ -360,7 +360,6 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- The step of the queued own request `req` where it is of the own kind `key`, and its condition. -/
 def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int) (R : RunningIn L v t)
     (req : TmIn t (.dt senv.dE)) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :

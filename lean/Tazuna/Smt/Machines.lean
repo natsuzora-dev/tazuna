@@ -196,7 +196,6 @@ theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : T
   rw [hc M, ha X l M]
   exact and_congr ((h.instances.le hl).means M).1 (and_congr ((h.on.le hl).means M).1 ((h.entry.le hl).means M).1)
 
-/-- The term `k` is built in `X` and means the value `x` there. -/
 structure TermOf (L : Layout) (a : Ty) (x : a.den T) (X : TermTable) (k : Tm (L.sort a)) : Prop where
   valid : k.Valid X
   means : ∀ M, RelV L a x (X.den M k.id)

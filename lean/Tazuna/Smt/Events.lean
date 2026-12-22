@@ -51,7 +51,6 @@ variable {t : TermTable} (R : RunningIn L v t)
 @[inline] def nextId : TmIn t .int := ⟨R.val.nextId.id, R.valid.nextId⟩
 @[inline] def queued : TmIn t .int := ⟨R.val.queued.id, R.valid.queued⟩
 
-/-- `R` where the condition holds, `R'` elsewhere. -/
 def ite (c : TmIn t .bool) (R R' : RunningIn L v t) : Build t (RunningIn L v) :=
   (G.ite c R.data R'.data).bind fun h1 d =>
   (TablesIn.ite (c.lift h1) (R.tables.lift h1) (R'.tables.lift h1)).bind fun h2 x =>
@@ -70,7 +69,6 @@ structure Running.Reads (X : TermTable) (M : SolverModel) (L : Layout) {v : Serv
   data : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M R.data.id)
   machines : MachinesRel X M L v.machines R.tables s.machines
 
-/-- `R`'s counters are `n` and `q` in `M`. -/
 structure Running.Counts (X : TermTable) (M : SolverModel) (R : Running L v) (n q : Nat) : Prop where
   nextId : X.den M R.nextId.id = .int (n : Int)
   queued : X.den M R.queued.id = .int (q : Int)
@@ -240,7 +238,6 @@ structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : Te
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- One event applied: the data `apply` gives, the machines' tables after they react, and what the reactions send. -/
 def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event)) (R : RunningIn L v t) :
     Build t (EventStepIn L v lf) :=

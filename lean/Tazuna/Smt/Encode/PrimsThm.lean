@@ -202,7 +202,6 @@ theorem viewOver_keeps {α β : Type} {E : α → List Val → Prop} {E' : β �
 theorem Rel.term {a : Ty} {v : a.den T} {c : CodeIn L a t} (h : Rel M L t a v c.val) (ha : a.termCoded = true := by rfl)
     {X : TermTable} (hX : t.Le X) : RelV L a v (X.den M (c.term ha).id) := (rel_term ha v hX).1 (h.le hX)
 
-/-- As `Rel.term`, in the code's own table. -/
 theorem Rel.here {a : Ty} {v : a.den T} {c : CodeIn L a t} (h : Rel M L t a v c.val) (ha : a.termCoded = true := by rfl) :
     RelV L a v (t.den M (c.term ha).id) := h.term ha (.refl t)
 

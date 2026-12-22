@@ -58,9 +58,7 @@ theorem newsRel_writes {lf : LayoutFacts v} {ds : List (String × (ExternalDecla
   obtain ⟨ps, -, h2⟩ := forall2_perm hp (forall2_flip h1)
   exact ⟨ps, forall2_flip h2⟩
 
-/-- What running from an account adds to it: the data, machines and fresh name it ends with, the events it takes, and the
-requests it sends out and queues. -/
-structure Added (v : ServiceV T) where
+structure RunResult (v : ServiceV T) where
   data : v.data.den0 T
   machines : Step.Machines v.machines
   fresh : Nat
@@ -68,9 +66,8 @@ structure Added (v : ServiceV T) where
   requests : List (Requester T × RequestV T v.event)
   own : List (OwnSend v)
 
-/-- `r` is `a` with `w` added, and the output `o` with the fresh name `fresh` says `w` in `M`. -/
 structure AccMeans (X : TermTable) (M : SolverModel) (L : Layout) (lf : LayoutFacts v) (a : Step.Acc v)
-    (o : EventsOut L v lf) (fresh : Tm .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) (w : Added v) : Prop where
+    (o : EventsOut L v lf) (fresh : Tm .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) (w : RunResult v) : Prop where
   run : ∀ ps, (hps : Forall2 (Step.Writes v.declared) (w.requests.zipIdx a.state.nextId) ps) →
     r = .ok { state := { a.state with data := w.data, machines := w.machines, fresh := w.fresh,
                                        pending := a.state.pending ++ ps, nextId := a.state.nextId + ps.length,
@@ -94,7 +91,6 @@ def AccRel (X : TermTable) (M : SolverModel) (L : Layout) (lf : LayoutFacts v) (
     (o : EventsOut L v lf) (fresh : Tm .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ w, AccMeans X M L lf a o fresh q0 r w
 
-/-- What `AccRel` says of the account it ends in: `a'` queues `os` over `a`, and the output says its state. -/
 structure AccEnds (X : TermTable) (M : SolverModel) (L : Layout) {lf : LayoutFacts v} (a a' : Step.Acc v) (o : EventsOut L v lf)
     (fresh : Tm .int) (q0 : Nat) (os : List (OwnSend v)) : Prop where
   own : a'.own = a.own ++ os
@@ -184,7 +180,6 @@ theorem AccRel.ok {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L v lf} {
   obtain ⟨ps, hps⟩ := newsRel_writes h.news
   exact ⟨_, h.run ps hps⟩
 
-/-- `o` with what `o'` sent, queued and took put before it. -/
 def EventsOut.after {lf : LayoutFacts v} (o o' : EventsOut L v lf) : EventsOut L v lf :=
   { o with news := o'.news ++ o.news, owns := o'.owns ++ o.owns, events := o'.events ++ o.events }
 

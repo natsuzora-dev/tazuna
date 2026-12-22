@@ -1,7 +1,5 @@
 import Tazuna.Smt.Encode.EqFns
 
-/-! Default values. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir

@@ -14,7 +14,6 @@ def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
 
-/-- The goal of breaking a target that meets `p` holds wherever the step breaks a target of `g`, where `g` meets it. -/
 theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     {p : FaultTarget → Bool} {g : FaultTarget} (hp : p g = true) :

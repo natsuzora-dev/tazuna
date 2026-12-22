@@ -7,7 +7,6 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
-/-- Whether a function fits every entry of a table. -/
 def tableFits {k w r : Ty} (x : (Ty.table k w).den T) (ψ : Fitting T (.fn [k, w] r)) : Prop :=
   allFit x.1 fun e : k.den T × w.den T => (ψ (e.1, e.2, ()) (Fitting.dflt _, Fitting.dflt _, ())).1
 

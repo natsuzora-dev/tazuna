@@ -7,7 +7,6 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE
 variable {T : TypeTable} {M : SolverModel} {L : Layout}
 
-/-- The fields of a value built by constructor `k`. -/
 theorem dens_sels {ts : List Ty} {d k : Nat} {t X : TermTable} {x : TmIn t (.dt d)} {r : SlotItems (ts.map L.sort)}
     (hr : ∀ M, r.dens X M = (List.range' 0 (ts.map L.sort).length).map fun i => M.sel d k i (X.den M x.id))
     {vals : List Val} (hx : X.den M x.id = .ctor d k vals) (hl : ts.length = vals.length) : r.dens X M = vals := by

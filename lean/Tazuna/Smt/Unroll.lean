@@ -140,7 +140,6 @@ theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
   ⟨hf.settle.terms.done.data, hn, hf.settle.terms.fresh, hf.settle.terms.done.nextId, hf.pending, hf.settle.terms.done.tables⟩
 
-/-- What a step does to the state before it: whether it takes place, and the state after it. -/
 structure StepAfter (L : Layout) (v : ServiceV T) where
   taken : Tm .bool
   state : SymState L v

@@ -65,7 +65,6 @@ abbrev Slot (ss : List SmtSort) := Tm .bool × SlotItems ss
 
 instance (ss : List SmtSort) : Stays (α := no_index (SlotItems ss)) fun t xs => xs.Valid t := ⟨fun h hle => SlotItems.Valid.le hle h⟩
 
-/-- Items in `t`. -/
 abbrev ItemsIn (t : TermTable) (ss : List SmtSort) := In (α := SlotItems ss) (fun t xs => xs.Valid t) t
 
 namespace ItemsIn
@@ -83,7 +82,6 @@ structure SlotIn (t : TermTable) (ss : List SmtSort) where
   flag : TmIn t .bool
   items : ItemsIn t ss
 
-/-- The slot without its table (`TmIn.tm`). -/
 @[inline] def SlotIn.slot {t : TermTable} {ss : List SmtSort} (r : SlotIn t ss) : Slot ss := (r.flag.tm, r.items.val)
 
 namespace G
@@ -127,10 +125,8 @@ theorem sels_keeps (dt k : Nat) : {t : TermTable} → (x : TmIn t (.dt dt)) → 
 
 end G
 
-/-- A slot's flag and items name nodes of their sorts in `t`. -/
 def SlotValid {ss : List SmtSort} (t : TermTable) (sl : Slot ss) : Prop := sl.1.Valid t ∧ sl.2.Valid t
 
-/-- `x`'s slot is in `t`. -/
 def SlotOf {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (t : TermTable) (x : α) : Prop := SlotValid t (slot x)
 
 instance {ss : List SmtSort} : Stays (α := no_index (Slot ss)) SlotValid := ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
@@ -139,7 +135,6 @@ instance {α : Type} {ss : List SmtSort} {slot : α → Slot ss} : Stays (SlotOf
 
 abbrev SlotsValid {ss : List SmtSort} : TermTable → List (Slot ss) → Prop := AllIn SlotValid
 
-/-- Slots in `u`: the plain slots with one proof. -/
 abbrev SlotsIn (u : TermTable) (ss : List SmtSort) := In (SlotsValid (ss := ss)) u
 
 /-- Values that each stand for a slot, all in the table. -/
@@ -169,7 +164,6 @@ namespace G
 def slotSels (dt : Nat) (ss : List SmtSort) {t : TermTable} (x : TmIn t (.dt dt)) : Build t (SlotIn · ss) :=
   (sel dt 0 0 x).bind fun h1 f => (sels dt 0 (x.lift h1) ss 1).bind fun h2 xs => .pure ⟨f.lift h2, xs⟩
 
-/-- What reading a slot of value `v` claims: its flag is the slot's, and its items are the slot's. -/
 theorem slotSels_keeps {dt : Nat} {ss : List SmtSort} {t : TermTable} (x : TmIn t (.dt dt)) :
     (slotSels dt ss x).Keeps fun X r => ∀ M, X.den M r.flag.id = M.sel dt 0 0 (X.den M x.id) ∧
       r.items.val.dens X M = (List.range' 1 ss.length).map fun i => M.sel dt 0 i (X.den M x.id) :=

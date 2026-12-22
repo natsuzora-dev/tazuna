@@ -12,7 +12,6 @@ abbrev RulesCode (L : Layout) (t : Ty) := List (String × HandlerDef L [t] .bool
 noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
-/-- The term of a condition named by an `α` is in `t`. -/
 def RuleValid {α : Type} (t : TermTable) (p : α × Tm .bool) : Prop := p.2.Valid t
 
 instance {α : Type} : Stays (RuleValid (α := α)) := ⟨fun h hle => Tm.Valid.le h hle⟩
@@ -20,7 +19,6 @@ instance {α : Type} : Stays (RuleValid (α := α)) := ⟨fun h hle => Tm.Valid.
 /-- Named rule conditions in `u`: the plain list with one proof. -/
 abbrev RulesIn := In (AllIn (RuleValid (α := String)))
 
-/-- Whether every rule holds. -/
 def RulesIn.all {t : TermTable} (r : RulesIn t) : Build t (TmIn · .bool) := G.allT (r.val.map (·.2)) fun _ h =>
   have ⟨p, hp, e⟩ := List.mem_map.1 h; e ▸ r.valid p hp
 

@@ -38,7 +38,6 @@ section
 variable {L : Layout} {v : ServiceV T} {n : Nat}
 open TermTable
 
-/-- A flag `hit` read off handler calls, and whether those calls' applications fit. -/
 structure HitIn (t : TermTable) where
   hit : TmIn t .bool
   fits : TmIn t .bool
@@ -536,14 +535,11 @@ def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Build t (TmIn · .boo
     G.andT (r.lift h2) c
   | none => G.lit false
 
-/-- How a step breaks a deadline: whether it opens the deadline late, whether it moves the trigger's due time later or
-passes it, and whether the deadline's functions fit at the step. -/
 structure LateIn (t : TermTable) where
   opens : TmIn t .bool
-  moves : TmIn t .bool
+  waits : TmIn t .bool
   fits : TmIn t .bool
 
-/-- How a step breaks the deadline whose waiting trigger is `tr`. -/
 def deadlineGoalT {n : Nat} (inp : SymInput L v lf n) (S : StateIn L v t0)
     (tr : TmIn t0 (L.sort v.event)) : Build t0 LateIn :=
   match h : o.val.finish? with
@@ -815,14 +811,14 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
     (o : StepOutIn L v lf inp.stepKind t0) (S : StateIn L v t0) (tr : TmIn t0 (L.sort v.event)) :
     (deadlineGoalT O hdc o inp S tr).Keeps fun X r =>
       (∀ M s x, inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) →
-        X.Holds M r.opens.tm ∨ X.Holds M r.moves.tm → (step v s x).outcome = .accepted) ∧
+        X.Holds M r.opens.tm ∨ X.Holds M r.waits.tm → (step v s x).outcome = .accepted) ∧
       ∀ M, t0.Holds M dc.after.fits → t0.Holds M dc.then_.fits → t0.Holds M dc.at_.fits →
         ∀ s x tv, StateRel X M L lf S.val s → inp.decode M L hc = some x →
         o.val.Rel X M L lf s x (step v s x) → (step v s x).outcome = .accepted →
         RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id) →
         (X.Holds M r.fits.tm ↔ DeadlineAppFits L deadline s x tv) ∧
         (X.Holds M r.fits.tm → (X.Holds M r.opens.tm ↔ deadline.broken s x tv .opensLate = true) ∧
-          (X.Holds M r.moves.tm ↔ deadline.broken s x tv .movesLater = true ∨
+          (X.Holds M r.waits.tm ↔ deadline.broken s x tv .movesLater = true ∨
             deadline.broken s x tv .passes = true)) := by
   unfold deadlineGoalT
   split
@@ -955,14 +951,11 @@ def trigVar {L : Layout} {lf : LayoutFacts v} {n : Nat} (inp : SymInput L v lf n
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt] }
 
-/-- A step's deadline goals: the trigger variable's well-formedness, the bound question's goal, that the deadline's
-functions do not fit at the step, and the target question's, that the step breaks the deadline. -/
 structure DeadlineGoalIn (t : TermTable) where
   trigger : TmIn t .bool
   bound : TmIn t .bool
   target : TmIn t .bool
 
-/-- A step's deadline goals at the step's state `S` and out `o`. -/
 def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
@@ -983,7 +976,7 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
   (G.andT (acc.lift h10) ncc).bind fun h11 a1 =>
   (G.or (nc.lift (by le_chain)) a1).bind fun h12 o1 =>
   (G.andT (tm.lift (by le_chain)) o1).bind fun h13 fails =>
-  (G.andT (fits.lift (by le_chain)) (g.moves.lift (by le_chain))).bind fun h14 a2 =>
+  (G.andT (fits.lift (by le_chain)) (g.waits.lift (by le_chain))).bind fun h14 a2 =>
   (G.or (g.opens.lift (by le_chain)) a2).bind fun h15 o2 =>
   (G.andT (g.fits.lift (by le_chain)) o2).bind fun h16 a3 =>
   (G.andT (codes.lift (by le_chain)) a3).bind fun h17 a4 =>
@@ -1082,7 +1075,7 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
       (¬ X.Holds M codes.tm ∨ (X.Holds M acc.tm ∧ ¬ X.Holds M g.fits.tm)) := by
     simp only [hfails X x13 M, ho' X x12 M, TmIn.lift_tm, hnc X x8 M, ha1 X x11 M, hncc X x10 M]
   have hbreaksH : X.Holds M breaks.tm ↔ X.Holds M tm.tm ∧ X.Holds M codes.tm ∧ X.Holds M g.fits.tm ∧
-      (X.Holds M g.opens.tm ∨ (X.Holds M fits.tm ∧ X.Holds M g.moves.tm)) := by
+      (X.Holds M g.opens.tm ∨ (X.Holds M fits.tm ∧ X.Holds M g.waits.tm)) := by
     simp only [hbreaks X hX M, ha4 X x17 M, TmIn.lift_tm, ha3 X x16 M, ho2 X x15 M, ha2 X x14 M]
   dsimp only [Build.pure, TmIn.lift_tm]
   rw [hfailsH, hbreaksH, htmH, hcodesH, hacc', hfitsH]

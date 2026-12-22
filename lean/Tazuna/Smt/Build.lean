@@ -134,7 +134,6 @@ macro_rules
   | `(tactic| le_chain) =>
     `(tactic| first | exact TermTable.Le.refl _ | assumption | exact TermTable.Le.trans ‹_› (by le_chain))
 
-/-- A handle of any sort is in `t`. -/
 def ArgValid (t : TermTable) (x : Σ s, Tm s) : Prop := x.2.Valid t
 
 instance : Stays ArgValid := ⟨fun h hle => Tm.Valid.le h hle⟩
@@ -159,7 +158,6 @@ end TermTable
 Each makes one node from handles of `t` and proves that the node fits, so nothing is checked at run time; its claim is
 the value of what it built. -/
 
-/-- Arguments in `t`. -/
 abbrev ArgsIn := In (AllIn ArgValid)
 
 @[inline] def ArgsIn.nil {t : TermTable} : ArgsIn t := ⟨[], fun _ h => nomatch h⟩
@@ -167,7 +165,6 @@ abbrev ArgsIn := In (AllIn ArgValid)
 @[inline] def ArgsIn.cons {t : TermTable} {s : SmtSort} (x : TmIn t s) (as : ArgsIn t) : ArgsIn t :=
   ⟨⟨s, x.tm⟩ :: as.val, List.forall_mem_cons.2 ⟨x.valid, as.valid⟩⟩
 
-/-- `as` with `x` after them. -/
 def ArgsIn.snoc {t : TermTable} {s : SmtSort} (as : ArgsIn t) (x : TmIn t s) : ArgsIn t :=
   ⟨as.val ++ [(⟨s, x.tm⟩ : Σ s, Tm s)], AllIn.append_iff.2 ⟨as.valid, (ArgsIn.cons x .nil).valid⟩⟩
 

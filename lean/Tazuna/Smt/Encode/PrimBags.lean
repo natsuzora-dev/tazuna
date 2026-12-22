@@ -7,7 +7,6 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
-/-- Whether a function fits every item of a bag. -/
 def bagFits {a r : Ty} (xs : (Ty.bag a).den T) (ψ : Fitting T (.fn [a] r)) : Prop := allFit xs fun x : a.den T => (ψ (x, ()) (Fitting.dflt _, ())).1
 
 theorem bagOver_ok {r o : Ty} {ho : o.termCoded = true} {X : TermTable} {a : Ty} {f : (Ty.fn [.bag a, .fn [a] r] o).den T} {φ : Fitting T (.fn [.bag a, .fn [a] r] o)}

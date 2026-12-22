@@ -1385,7 +1385,6 @@ theorem anyGoal_holds (p : FaultTarget → Bool) {M : SolverModel} {g : FaultTar
   refine List.any_eq_true.2 ⟨g.2, List.mem_map_of_mem (List.mem_filter.2 ⟨hg, hp⟩), ?_⟩
   exact (TermTable.Holds.le (TermTable.le_fork _) (q.kind.val.valid_goals g hg).1).2 h
 
-/-- The question whether one of the targets that meet `p` is broken, after the step's targets' prefix. -/
 def askAny (p : FaultTarget → Bool) : TypedScript := q.ask (q.anyGoal p)
 
 /-- The step's targets' prefix means the context of `askAny`'s question. -/

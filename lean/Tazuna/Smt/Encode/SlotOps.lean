@@ -1,7 +1,5 @@
 import Tazuna.Smt.SlotBuild
 
-/-! The slot builders. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir (Forall2)
