@@ -99,19 +99,10 @@ def AdmitOut.gate (a : AdmitOut) (c rest : Tm .bool) : B (Tm .bool) := do
   B.ite a.callerOk (← B.andT c (← B.ite (← B.allT (a.rules.map (·.2))) rest t)) t
 
 /-- An own request's admission: no callers list refuses it, so only its rules judge the payload. -/
-def encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) (validates : RulesCode L i) (payload : Tm (L.sort i)) :
-    B (AdmitOut × Tm .bool) := do
-  let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
-  pure (⟨← tt, rules⟩, c1)
-
 def encodeAfter {d i : Ty} : {s : Side} → Found L (s.after d i) → Tm (L.sort (s.commandContext d i)) →
     Tm (L.sort d) → B (Code L (s.after d i))
   | .outside c, A, ctx, data => do pure (Code.ofSorted (Ty.after d c i) (A.term (← B.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
   | .own, A, ctx, data => do pure (Code.ofSorted (Ty.ownAfter d i) (A.term (← B.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
-
-def encodeOwnQueryContext {d i : Ty} (C : Found L (Ty.ownQueryContext d i)) (data : Tm (L.sort d)) (now : Tm .int) (payload : Tm (L.sort i)) :
-    B (Code L (Ty.ownQueryContext d i)) := do
-  pure (Code.ofSorted (Ty.ownQueryContext d i) (C.term (← B.ctor C.d 0 [⟨_, data⟩, ⟨_, payload⟩, ⟨_, now⟩])))
 
 end
 
@@ -382,17 +373,31 @@ theorem encodeQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStruct
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, rfl⟩)
 
-theorem encodeOwnQueryContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
+variable (L) in
+def encodeOwnQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownQueryContext v.data i)) {t : TermTable}
+    (data : TmIn t (L.sort v.data)) (now : TmIn t .int) (si : TmIn t (L.sort i)) :
+    Grown t (CodeIn L (Ty.ownQueryContext v.data i)) :=
+  (B.grown _ (found_ctor_made (T := T) C ⟨0, by simp⟩ (fs := [⟨_, data.tm⟩, ⟨_, si.tm⟩, ⟨_, now.tm⟩])
+    fun x hx => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl
+      · exact data.valid
+      · exact si.valid
+      · exact now.valid)).bind fun _ c =>
+  .pure ⟨Code.ofSorted _ (C.term c.val), Code.Valid.ofSorted rfl (c.holds _ (.refl _)).1⟩
+
+theorem encodeOwnQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hctx : (Ty.ownQueryContext v.data i).isStructureFree T = true)
-    (C : Found L (Ty.ownQueryContext v.data i)) {st : TermTable} {data : Tm (L.sort v.data)}
-    {now : Tm .int} {si : Tm (L.sort i)} (hv : st.AllValid [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩]) :
-    Made st (encodeOwnQueryContext L C data now si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) payload,
+    (C : Found L (Ty.ownQueryContext v.data i)) {t : TermTable} (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
+    (si : TmIn t (L.sort i)) :
+    (encodeOwnQueryContext L C data now si).Keeps fun X cx => ∀ M (s : State v) payload,
       RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
       RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
-      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.ownQueryContext s s.data payload)) cx := by
-  simp only [encodeOwnQueryContext]
-  refine Made.bind' (found_ctor_made (T := T) C ⟨0, by simp⟩ hv) fun c st1 h1 hc' => Made.pure' fun X hX =>
-    ⟨Code.Valid.ofSorted rfl (hc' X hX).1, fun M s payload hd hn hsi => ?_⟩
+      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.ownQueryContext s s.data payload)) cx.val := by
+  unfold encodeOwnQueryContext
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 c hc' => fun X hX => ?_
+  dsimp only [Grown.pure]
+  intro M s payload hd hn hsi
   refine (rel_ofSorted _).2 ⟨(hc' X hX).1, ?_⟩
   erw [up_ownQueryContext hr hi hctx]
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsi, _, _, rfl, (RelWith_point L).2 hn, rfl⟩)
@@ -489,24 +494,33 @@ theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.
       (rel_ofSorted _).2 ⟨si.valid, by erw [← TermTable.den_le (h1.trans (h2.trans (h3.trans hX))) M si.valid.1]; exact hpay⟩
     exact (hrc X (h2.trans (h3.trans hX))).2.2 M hfits payload hrel'
 
+variable (L) in
+/-- An own request's admission, in place: its callers' check, which always holds, its rules at the payload, and their
+condition. -/
+def encodeOwnAdmit {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {X0 : TermTable}
+    {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
+    (hX : X0.Le t) (si : TmIn t (L.sort i)) : Grown t (fun u => AdmitIn u × TmIn u .bool) :=
+  (B.grown _ (RulesCode.apply_made hi hac hX (Code.Valid.ofSorted hit si.valid))).bind fun _ rc =>
+  (G.lit true).bind fun h2 r =>
+  have hrc := rc.holds _ h2
+  .pure (⟨⟨r.tm, rc.val.1⟩, r.valid, hrc.2.1⟩, ⟨rc.val.2.id, hrc.1⟩)
+
 /-- An own request's admission: its callers' check holds, and its rules are as `encodeAdmit_keeps` says. -/
-theorem encodeOwnAdmit_made {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
-    {X0 : TermTable} {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
-    {st : TermTable} (hX : X0.Le st) {si : Tm (L.sort i)}
-    (hsi : si.Valid st) :
-    Made st (encodeOwnAdmit L hit ac si st) fun X a => a.1.callerOk.Valid X ∧ (∀ p ∈ a.1.rules, p.2.Valid X) ∧
-      a.2.Valid X ∧ (∀ M, X.den M a.1.callerOk.id = .bool true) ∧
+theorem encodeOwnAdmit_keeps {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {X0 : TermTable}
+    {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
+    (hX : X0.Le t) (si : TmIn t (L.sort i)) :
+    (encodeOwnAdmit L hi (hit := hit) hac hX si).Keeps fun X a => (∀ M, X.den M a.1.val.callerOk.id = .bool true) ∧
       ∀ M, RuleV.fits L.count validates → ∀ payload, RelV (T := T) L i (Ty.up i hi payload) (X.den M si.id) →
-        (X.Holds M a.2 ↔ RuleV.appFits L.count validates payload) ∧
-        (X.Holds M a.2 → brokenIn X M a.1.rules = Step.broken (rulesAt validates payload)) := by
-  simp only [encodeOwnAdmit]
-  refine Made.bind' (RulesCode.apply_made hi hac hX (Code.Valid.ofSorted hit hsi)) fun rc st1 h1 hrc => ?_
-  obtain ⟨rules, c1⟩ := rc
-  refine Made.bind' tt_made fun r st2 h2 hr => Made.pure' fun X hX' => ?_
+        (X.Holds M a.2.tm ↔ RuleV.appFits L.count validates payload) ∧
+        (X.Holds M a.2.tm → brokenIn X M a.1.val.rules = Step.broken (rulesAt validates payload)) := by
+  unfold encodeOwnAdmit
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 rc hrc => ?_
+  refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 r hr => fun X hX' => ?_
+  dsimp only [Grown.pure]
   have l1 := h2.trans hX'
-  refine ⟨(hr X hX').1, (hrc X l1).2.1, (hrc X l1).1, (hr X hX').2, fun M hfits payload hpay => ?_⟩
-  have hrel' : Smt.Rel (T := T) M L st i (Ty.up i hi payload) (Code.ofSorted i si hit) :=
-    (rel_ofSorted _).2 ⟨hsi, by rw [← den_le (h1.trans l1) M hsi.1]; exact hpay⟩
+  refine ⟨hr X hX', fun M hfits payload hpay => ?_⟩
+  have hrel' : Smt.Rel (T := T) M L t i (Ty.up i hi payload) (Code.ofSorted i si.tm hit) :=
+    (rel_ofSorted _).2 ⟨si.valid, by erw [← TermTable.den_le (h1.trans l1) M si.valid.1]; exact hpay⟩
   exact (hrc X l1).2.2 M hfits payload hrel'
 
 theorem rels2 {M : SolverModel} {X : TermTable} {a b : Ty} (ha : a.isStructureFree T = true)

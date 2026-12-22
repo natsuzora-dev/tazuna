@@ -347,8 +347,6 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data)) (now fresh n q : TmIn t .int)
     (req : TmIn t (.dt senv.dE)) (xs : TablesIn L v.machines t) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
     Grown t (fun u => OwnKindIn L v lf u × TmIn u .bool) :=
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
   match senv.owns key hk, senv.owns_ok key hk with
   | ⟨.command x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
@@ -386,14 +384,12 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (h1.trans h2))).bind
       fun {t3} h3 si =>
     have l3 := h1.trans (h2.trans h3)
-    (B.grown _ (encodeOwnQuery_made chk hshs hshp senv x hx hok.1.1 site hok.2 senv.ok.code.1.1 (hs0.trans l3)
-      (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.valid.le l3) (now.valid.le l3) (n.valid.le l3)
-      (q.valid.le l3) si.valid (fun p hp => (xs.valid p hp).le l3))).bind fun {t4} h4 oc =>
-    have ho := oc.holds _ (.refl _)
-    (AdmitIn.inadmissible ⟨oc.val.1.toAdmitOut, ho.1, ho.2.1⟩).bind fun {t5} h5 fl =>
-    have hoX := oc.holds _ h5
-    .pure (⟨⟨.query x.name oc.val.1, ⟨fl.tm, oc.val.1.responded, fresh.tm⟩⟩, ⟨hoX.1, hoX.2.1⟩, fl.valid, hoX.2.2.1,
-      fresh.valid.le (l3.trans (h4.trans h5))⟩, ⟨oc.val.2.id, hoX.2.2.2.1⟩)
+    (encodeOwnQuery L chk senv x hx hok.1.1 hok.2 (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3)
+      (now.lift l3) (n.lift l3) (q.lift l3) si ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩).bind fun {t4} h4 oc =>
+    (AdmitIn.inadmissible ⟨oc.1.val.toAdmitOut, oc.1.valid.1⟩).bind fun {t5} h5 fl =>
+    have hoX := oc.1.valid.le h5
+    .pure (⟨⟨.query x.name oc.1.val, ⟨fl.tm, oc.1.val.responded, fresh.tm⟩⟩, hoX.1, fl.valid, hoX.2,
+      fresh.valid.le (l3.trans (h4.trans h5))⟩, oc.2.lift h5)
 
 end
 
@@ -523,12 +519,13 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     refine Grown.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 σ hσ => ?_
     refine Grown.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeOwnQuery_keeps chk senv x hx hok.1.1 hok.2 _ _ _ _ _ _ _ _)
+      fun {t4} h4 oc hoc => ?_
     refine Grown.Keeps.bind (AdmitIn.inadmissible_keeps _) fun {t5} h5 fl hfl => fun X hX => ?_
     dsimp only [Grown.pure] at hX ⊢
     have x3 : t3.Le X := by le_chain
     have l3 := h1.trans (h2.trans h3)
-    obtain ⟨⟨o, c⟩, hocv⟩ := oc
+    obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
     intro M hfA hfit a q0 xo hreach vals hreq hkey hdata hnow hfresh hn0 hq0 hms
     replace hreq : X.den M req.id = _ := hreq
@@ -583,7 +580,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
       rw [hsi X x3 M, TmIn.lift_id, hreq, SolverModel.sel_self M (by simp)]
       exact relStructureFree_up _ _ _ _ hvi
-    have E := hoX.2.2.2.2 M hfV hfR hfA a value oenv hσR fresh.tm q0 hdata hnow hfresh hn0 hq0 hms hpay
+    have E := hoX M hfV hfR hfA a value oenv hσR fresh.tm q0 hdata hnow hfresh hn0 hq0 hms hpay
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun T _) = site.fn oenv from hA]
     refine ⟨E.2.1, fun hc => ⟨hfault E.1, ?_⟩⟩
