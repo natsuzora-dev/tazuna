@@ -221,7 +221,6 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
   have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
   have hans := lf.shapes[k].response_isStructureFree
-  have hev0 : v.event.isStructureFree T = true := v.event_isStructureFree
   have hd : lf.shapes[k].payload.isStructureFree T = true ∧ (Ty.tuple lf.shapes[k].ensuresΓ).isStructureFree T = true := by
     have h := lf.shapes[k].hfields
     simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
@@ -353,8 +352,6 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
             QueueCoded L (Step.applyEvents { state := s.filterPending (·.id != to) }
               (p.request.onResponse.fn (h ▸ value, ())))) := by
   let sh := lf.shapes[k]
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
   have hk : lf.shapes[(k : Nat)]? = some sh := List.getElem?_eq_getElem k.2
   have hm : sh ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)

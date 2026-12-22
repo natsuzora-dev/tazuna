@@ -264,6 +264,18 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
     ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun _ pp =>
   .pure (S.val, ev.val, eo.2.tm, pp.2.tm)
 
+/-- The script over the table `t`: the state `S` is well-formed and its pending ids are below its next id, and what
+`rest` asserts. -/
+def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (t : TermTable) (S : SymState L f.v)
+    (vars : List SmtSort) (rest : SB (List (Tm .bool))) : Except String AnyScript :=
+  let asserts : SB (List (Tm .bool)) := do
+    let wf ← optB "no well-formedness" (S.wf L f.lf)
+    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
+    pure (wf :: below :: (← rest))
+  match asserts.run t with
+  | (.error m, _) => throw m
+  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+
 def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
   let L := svcLayout f.lf slots [] [(.list f.v.event, slots)]
@@ -272,14 +284,9 @@ def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let some vars := (stateTys f.v ++ [Ty.list f.v.event]).mapM L.sort? | throw "no sort"
   let r := eventsRun f L senv nl dlt (TermTable.le_fork senv.tab)
   let (S, ev, c, cp) := r.val
-  let tail : SB (List (Tm .bool)) := do
-    let wf ← optB "no well-formedness" (S.wf L f.lf)
-    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
+  stateScript f L senv r.tab S vars do
     let wfl ← optB "no list well-formedness" ((atomsT L .wf f.lf.table (.list f.v.event)).map (· (pure ev)))
-    pure [wf, below, wfl, senv.code.service.apply.fits, c, cp]
-  match tail.run r.tab with
-  | (.error m, _) => throw m
-  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+    pure [wfl, senv.code.service.apply.fits, c, cp]
 
 def octxT : Ty := Ty.ownCommandContext dataT .int
 
@@ -399,13 +406,7 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
     let r := ownCommandRun f L senv hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
       (TermTable.le_fork senv.tab)
     let (S, cond) := r.val
-    let tail : SB (List (Tm .bool)) := do
-      let wf ← optB "no well-formedness" (S.wf L f.lf)
-      let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
-      pure [wf, below, code.2, senv.code.service.apply.fits, cond]
-    match tail.run r.tab with
-    | (.error m, _) => throw m
-    | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+    stateScript f L senv r.tab S vars (pure [code.2, senv.code.service.apply.fits, cond])
   | _, _ => throw "own: put_own is no own command whose response captures one Int"
 
 /-- The own request row's nodes, built from a table that keeps the service's: the state's variables, the request's
@@ -432,14 +433,9 @@ def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnySc
   let some vars := (stateTys f.v ++ [Ty.dsl .request [f.v.event]]).mapM L.sort? | throw "no sort"
   let r := dispRun f L senv (TermTable.le_fork senv.tab)
   let (S, req, cond) := r.val
-  let tail : SB (List (Tm .bool)) := do
-    let wf ← optB "no well-formedness" (S.wf L f.lf)
-    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
+  stateScript f L senv r.tab S vars do
     let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
-    pure [wf, below, senv.code.service.apply.fits, codes, cond, ← B.eq req (← encB request.1)]
-  match tail.run r.tab with
-  | (.error m, _) => throw m
-  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+    pure [senv.code.service.apply.fits, codes, cond, ← B.eq req (← encB request.1)]
 
 def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except String AnyScript := do
   let f ← s.service "dispatch"
@@ -455,14 +451,9 @@ def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except
       ((forall2_all (Q := fun y : Tm (L.sort (.dsl .request [f.v.event])) => y.Valid built.tab) (Q' := fun _ => True)
         (fun _ _ h => iff_of_true h trivial) (built.val.holds _ (.refl _) rs hb)).2 fun _ _ => trivial)
     let (S, cond) := r.val
-    let tail : SB (List (Tm .bool)) := do
-      let wf ← optB "no well-formedness" (S.wf L f.lf)
-      let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
+    stateScript f L senv r.tab S vars do
       let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
-      pure [wf, below, senv.code.service.apply.fits, codes, cond]
-    match tail.run r.tab with
-    | (.error m, _) => throw m
-    | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+      pure [senv.code.service.apply.fits, codes, cond]
 
 def onceBodyE : Expr T [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil default)
 

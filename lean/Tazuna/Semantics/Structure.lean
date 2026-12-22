@@ -799,6 +799,9 @@ theorem ServiceIn.event_isStructureFree {O N : Type} (v : ServiceIn T O N) : v.e
   have h := v.apply.ht
   simp at h
   simp [h]
+theorem ServiceIn.applyContext_isStructureFree {O N : Type} (v : ServiceIn T O N) :
+    (Ty.applyContext v.data).isStructureFree T = true := by
+  simp [Ty.applyContext, v.data_isStructureFree]
 theorem CommandEntry.payload_isStructureFree {d e : Ty} {s : Side} (x : CommandEntry T d e s) :
     x.payload.isStructureFree T = true := by
   have h := x.decide.ht

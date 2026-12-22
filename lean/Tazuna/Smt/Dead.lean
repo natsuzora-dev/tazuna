@@ -176,10 +176,7 @@ theorem silent_step [Runnable v] {inp : SymInput L v lf n} (h : inp.silent = tru
 theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {inp : SymInput L v lf n}
     (h : mayShow P g inp = false) {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits v g x (step v s x) := by
-  have hed : v.event.isStructureFree T = true := by
-    have := v.apply.ht
-    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_true, Bool.and_eq_true] at this
-    exact this.1.2
+  have hed := v.event_isStructureFree
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step v s x).events = [] := by
     intro i hi hns
     obtain ⟨hUser, a, hev⟩ := eventDecl_some hi

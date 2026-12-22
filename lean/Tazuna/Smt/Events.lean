@@ -113,37 +113,34 @@ theorem gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) : {S S' : Li
 theorem occupied_false {α : Type} (g : α → List Val) (S : List α) : occupied (S.map fun a => (false, g a)) = [] := by
   induction S <;> simp [occupied]
 
-theorem gatePending_made {f : Tm .bool} (hf : f.Valid st) {S : List (PendingSlot L T)}
-    (hS : SlotsValid st (S.map PendingSlot.slot)) :
-    Made st (gatePending f S st) fun X S' => SlotsValid X (S'.map PendingSlot.slot) ∧
-      Gated X f (S.map PendingSlot.slot) (S'.map PendingSlot.slot) := by
-  unfold gatePending
-  refine (Made.mapM (R := fun s X s' => (s'.slot.1.Valid X ∧ s'.slot.2.Valid X) ∧ s'.slot.2 = s.slot.2 ∧ ∀ M,
-      X.den M s'.slot.1.id = .bool ((X.den M f.id).toBool && (X.den M s.slot.1.id).toBool)) S
+theorem gate_made {α : Type} (slot : α → Slot ss) (set : α → Tm .bool → α)
+    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {f : Tm .bool} (hf : f.Valid st) {S : List α}
+    (hS : SlotsValid st (S.map slot)) :
+    Made st ((S.mapM fun s => do pure (set s (← B.and f (slot s).1)) : B (List α)) st) fun X S' =>
+      SlotsValid X (S'.map slot) ∧ Gated X f (S.map slot) (S'.map slot) := by
+  refine (Made.mapM (R := fun s X s' => ((slot s').1.Valid X ∧ (slot s').2.Valid X) ∧ (slot s').2 = (slot s).2 ∧ ∀ M,
+      X.den M (slot s').1.id = .bool ((X.den M f.id).toBool && (X.den M (slot s).1.id).toBool)) S
     fun s hs st' h' => ?_).mono fun X S' _ h => by
       have h2 := forall2_map2 (r' := fun sl sl' : Slot _ => (sl'.1.Valid X ∧ sl'.2.Valid X) ∧ sl'.2 = sl.2 ∧ ∀ M,
         X.den M sl'.1.id = .bool ((X.den M f.id).toBool && (X.den M sl.1.id).toBool))
-        (f := PendingSlot.slot) (g := PendingSlot.slot) (fun _ _ h => h) h
+        (f := slot) (g := slot) (fun _ _ h => h) h
       exact ⟨slotsValid_of_forall2 (fun _ _ h => h.1) h2, forall2_imp (fun _ _ h => h.2) h2⟩
   have hv := hS _ (List.mem_map_of_mem hs)
-  exact Made.bind' (B.and_made (hf.le h') (hv.1.le h')) fun g st1 h1 hg => Made.pure' fun X hX =>
-    ⟨⟨(hg X hX).1, hv.2.le (h'.trans (h1.trans hX))⟩, rfl, (hg X hX).2⟩
+  exact Made.bind' (B.and_made (hf.le h') (hv.1.le h')) fun g st1 h1 hg => Made.pure' fun X hX => by
+    rw [hset]
+    exact ⟨⟨(hg X hX).1, hv.2.le (h'.trans (h1.trans hX))⟩, rfl, (hg X hX).2⟩
+
+theorem gatePending_made {f : Tm .bool} (hf : f.Valid st) {S : List (PendingSlot L T)}
+    (hS : SlotsValid st (S.map PendingSlot.slot)) :
+    Made st (gatePending f S st) fun X S' => SlotsValid X (S'.map PendingSlot.slot) ∧
+      Gated X f (S.map PendingSlot.slot) (S'.map PendingSlot.slot) :=
+  gate_made PendingSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) hf hS
 
 theorem gateOwns_made {f : Tm .bool} (hf : f.Valid st) {S : List (OwnSlot L e)}
     (hS : SlotsValid st (S.map OwnSlot.slot)) :
     Made st (gateOwns f S st) fun X S' => SlotsValid X (S'.map OwnSlot.slot) ∧
-      Gated X f (S.map OwnSlot.slot) (S'.map OwnSlot.slot) := by
-  unfold gateOwns
-  refine (Made.mapM (R := fun s X s' => (s'.slot.1.Valid X ∧ s'.slot.2.Valid X) ∧ s'.slot.2 = s.slot.2 ∧ ∀ M,
-      X.den M s'.slot.1.id = .bool ((X.den M f.id).toBool && (X.den M s.slot.1.id).toBool)) S
-    fun s hs st' h' => ?_).mono fun X S' _ h => by
-      have h2 := forall2_map2 (r' := fun sl sl' : Slot _ => (sl'.1.Valid X ∧ sl'.2.Valid X) ∧ sl'.2 = sl.2 ∧ ∀ M,
-        X.den M sl'.1.id = .bool ((X.den M f.id).toBool && (X.den M sl.1.id).toBool))
-        (f := OwnSlot.slot) (g := OwnSlot.slot) (fun _ _ h => h) h
-      exact ⟨slotsValid_of_forall2 (fun _ _ h => h.1) h2, forall2_imp (fun _ _ h => h.2) h2⟩
-  have hv := hS _ (List.mem_map_of_mem hs)
-  exact Made.bind' (B.and_made (hf.le h') (hv.1.le h')) fun g st1 h1 hg => Made.pure' fun X hX =>
-    ⟨⟨(hg X hX).1, hv.2.le (h'.trans (h1.trans hX))⟩, rfl, (hg X hX).2⟩
+      Gated X f (S.map OwnSlot.slot) (S'.map OwnSlot.slot) :=
+  gate_made OwnSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) hf hS
 
 theorem newsRel_gate {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))} {f : Tm .bool}
     (hf : X.den M f.id = .bool true) {S S' : List (PendingSlot L T)}
@@ -250,15 +247,13 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- The event `ev` from the state's terms: `apply` at the data, each machine's step, the requests they start and the
 reactions'. -/
-def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
-    (senv : ServiceEnv L P v lf) {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int)
-    (ev : TmIn t (L.sort v.event)) (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
+def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event))
+    (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Grown t (EventStepIn L v lf) :=
   have hok := senv.ok
-  have hcd : (Ty.applyContext v.data).isStructureFree T = true := by
-    have h := v.apply.ht
-    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
-    exact h.1.1
+  have hshs := lf.inSites chk.reach
+  have hcd := v.applyContext_isStructureFree
   (B.grown (P := fun X c => c.Valid X) (applyContextT L senv.applyContext data.tm now.tm)
     ((applyContextT_made v.data_isStructureFree hcd senv.applyContext
       (by simpa [TermTable.AllValid] using ⟨data.valid, now.valid⟩)).mono fun _ _ _ h => h.1)).bind fun h1 cT =>
@@ -317,7 +312,7 @@ def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv
       slotsValid_nil⟩, c)
   | (f, ev, ()) :: S, _, h0, hS, now, data, xs, n, q =>
     have hv := slotsValid_cons.1 hS
-    (encodeEventStep L chk (lf.inSites chk.reach) senv h0 now ⟨ev.id, hv.1.2.1⟩ data xs n q).bind fun h1 e =>
+    (encodeEventStep L chk senv h0 now ⟨ev.id, hv.1.2.1⟩ data xs n q).bind fun h1 e =>
     have he := e.valid
     (G.ite ⟨f.id, hv.1.1.le h1⟩ ⟨e.val.data.id, he.1⟩ (data.lift h1)).bind fun h2 dI =>
     have l2 := h1.trans h2
@@ -365,11 +360,10 @@ open TermTable
 
 /-- One event at the state `s`: the conditions are exact for the event fitting there; where they hold, the terms are
 those of reacting to it. -/
-theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
-    (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf) {t : TermTable} (h0 : senv.tab.Le t)
-    (now : TmIn t .int) (y : TmIn t (L.sort v.event)) (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t)
-    (n q : TmIn t .int) :
-    (encodeEventStep L chk hshs senv h0 now y data xs n q).Keeps fun X o =>
+theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (y : TmIn t (L.sort v.event))
+    (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
+    (encodeEventStep L chk senv h0 now y data xs n q).Keeps fun X o =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (s : State v) (ev : v.event.den0 T),
         RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ev) (X.den M y.id) → X.den M now.id = .int s.now →
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M data.id) →
@@ -384,10 +378,9 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (hshs : �
             X.den M o.val.queued.id = .int ((q0 + (Step.queuedOf (Step.react s ev).2).length : Nat) : Int) ∧
             OwnRel X M L o.val.owns (Step.queuedOf (Step.react s ev).2) q0) := by
   have hok := senv.ok
-  have hcd : (Ty.applyContext v.data).isStructureFree T = true := by
-    have h := v.apply.ht
-    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
-    exact h.1.1
+  have hshs := lf.inSites chk.reach
+  have hshp := lf.shapesHold chk.sites chk.reach
+  have hcd := v.applyContext_isStructureFree
   unfold encodeEventStep
   refine Grown.Keeps.bind (B.grown_holds _ _ (applyContextT_made v.data_isStructureFree hcd senv.applyContext
     (by simpa [AllValid] using ⟨data.valid, now.valid⟩))) fun {t1} h1 cT hcT => ?_
@@ -525,7 +518,7 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
   | (f, ev, ()) :: S, t, h0, hS, now, data, xs, n, q => by
     have hv := slotsValid_cons.1 hS
     simp only [encodeEvents]
-    refine Grown.Keeps.bind (encodeEventStep_keeps chk _ (lf.shapesHold chk.sites chk.reach) senv h0 now
+    refine Grown.Keeps.bind (encodeEventStep_keeps chk senv h0 now
       ⟨ev.id, hv.1.2.1⟩ data xs n q) fun {t1} h1 e hE => ?_
     have he := e.valid
     refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.val.data.id
