@@ -127,13 +127,6 @@ def RulesListed (v : ServiceV T) (rules : RuleNames) : Prop :=
   (∀ i : Fin v.queries.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.queries.get i).validates payload),
     n ∈ rules (v.queries.get i).name)
 
-theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree T = true)
-    (hr : r.isStructureFree T = true) (xs : (Ty.tuple ps).den0 T) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
-  have := Ty.up_fn (T := T) ps r f.ht hps hr f.fn xs
-  rw [Fun.fn, Ty.up_down] at this
-  rw [this, Ty.down_up]
-  rfl
-
 def ruleNamesOf (v : ServiceV T) : RuleNames := fun name =>
   dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (RuleV.names ·.validates) ++
     (v.queries.filter (·.name == name)).flatMap (RuleV.names ·.validates))

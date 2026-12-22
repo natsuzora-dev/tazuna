@@ -1,6 +1,7 @@
 import Tazuna.Smt.Cascade
 import Tazuna.Smt.Written
 import Tazuna.Smt.ServiceCode
+import Tazuna.Smt.HandlerCall
 
 namespace Tazuna.Smt
 
@@ -11,13 +12,17 @@ open Tazuna.Ir
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def instFitsT {d e : Ty} (hd : d.termCoded = true) : (ms : List (MachineV T d e)) → PerMachine (MachineEnv L) ms →
-    (data : Tm (L.sort d)) → B (Tm .bool)
-  | [], .nil, _ => tt
-  | _ :: ms, .cons me mes, data => do
-    let ic := me.code.instances
-    let (_, c0) ← ic.call (Code.ofSorted d data hd, ())
-    B.andT (← B.andT ic.fits c0) (← instFitsT hd ms mes data)
+/-- Whether each machine's instances function fits at the data. -/
+def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
+    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TmIn t (L.sort d) → Grown t (TmIn · .bool)
+  | [], .nil, _, _, _, _ => G.lit true
+  | m :: ms, .cons me mes, hme, _, h0, data =>
+    have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
+    (HandlerDef.callIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 o =>
+    (G.andT ⟨me.code.instances.fits.id, hic.1.2.1.le (h0.trans h1)⟩ o.2).bind fun h2 a =>
+    (instFitsT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain) (data.lift (h1.trans h2))).bind
+      fun h3 r =>
+    G.andT (a.lift h3) r
 
 end
 
@@ -52,38 +57,28 @@ theorem encodeInvariants_keeps {d : Ty} (hd : d.isStructureFree T = true) {hdT :
   exact (hr X hX).2.2 M hf dat ((rel_ofSorted _).2 ⟨data.valid, by
     erw [← TermTable.den_le (h1.trans hX) M data.valid.1]; exact hdat⟩)
 
-/-- Each machine's instances function: the condition is exact for each one fitting at the data. -/
-theorem instFitsT_made {d e : Ty} (hd : d.isStructureFree T = true) {hdT : d.termCoded = true} {X0 : TermTable} :
-    (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → (∀ p ∈ mes.toSigma, p.2.Ok X0) →
-    {data : Tm (L.sort d)} → {st : TermTable} → X0.Le st → data.Valid st →
-    Made st (instFitsT L hdT ms mes data st) fun X c => c.Valid X ∧ ∀ M (dat : d.den0 T),
-      RelV (T := T) L d (Ty.up _ hd dat) (X.den M data.id) → (X.Holds M c ↔ instFitsAt L.count ms dat)
-  | [], .nil, _, data, st, _, _ => by
-    rw [instFitsT]
-    exact tt_made.mono fun X c _ h => ⟨h.1, fun M _ _ => iff_of_true (holds_of_true h.2 M)
-      (fun _ h => nomatch h)⟩
-  | m :: ms, .cons me mes, hme, data, st, h0, hdv => by
-    rw [instFitsT]
+theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermTable} :
+    (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) →
+    {t : TermTable} → (h0 : X0.Le t) → (data : TmIn t (L.sort d)) →
+    (instFitsT L ms mes hme h0 data).Keeps fun X c => ∀ M (dat : d.den0 T),
+      RelV (T := T) L d (Ty.up _ hd dat) (X.den M data.id) → (X.Holds M c.tm ↔ instFitsAt L.count ms dat)
+  | [], .nil, _, _, _, _ => by
+    unfold instFitsT
+    exact (G.lit_holds true).mono fun X _ h M _ _ => iff_of_true ((h M).2 rfl) fun _ h => nomatch h
+  | m :: ms, .cons me mes, hme, _, h0, data => by
+    unfold instFitsT
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
-    refine Made.bind' (HandlerDef.call_exact hic h0 (cs := (Code.ofSorted d data hdT, ()))
-      ⟨Code.Valid.ofSorted hdT hdv, trivial⟩) fun oc st1 h1 hoc => ?_
-    obtain ⟨o, c0⟩ := oc
-    refine Made.bind' (B.andT_holds ((hic.le (h0.trans h1)).1.2.1) (hoc _ (Le.refl _)).2.1) fun a st2 h2 ha => ?_
-    refine Made.bind' (instFitsT_made hd ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp))
-      (h0.trans (h1.trans h2)) (hdv.le (h1.trans h2))) fun r st3 h3 hr => ?_
-    have hm := B.andT_holds ((ha _ h3).1) (hr _ (Le.refl _)).1
-    refine hm.mono fun X c hX hc => ⟨hc.1, fun M dat hdat => ?_⟩
-    have l3 := hm.le.trans hX
-    have lX : st.Le X := h1.trans (h2.trans (h3.trans l3))
-    have hargs : (Ty.tuple [d]).isStructureFree T = true := by simp [hd]
-    have hdc : Smt.Rel (T := T) M L st d (Ty.up _ hd dat) (Code.ofSorted d data hdT) :=
-      (rel_ofSorted _).2 ⟨hdv, by rw [← den_le lX M hdv.1]; exact hdat⟩
+    refine Grown.Keeps.bind (HandlerDef.callIn_keeps hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 a ha => ?_
+    refine Grown.Keeps.bind (instFitsT_keeps hd ms mes _ _ _) fun h3 r hr => ?_
+    refine (G.andT_holds _ _).mono fun X hX hc M dat hdat => ?_
+    have l3 := (Grown.le _).trans hX
     have hfX : X.Holds M me.code.instances.fits ↔ (m.instances.toClosure.fits L.count).1 :=
-      ((hic.le (h0.trans lX)).2 M).1
-    have E := fun hf => (hoc X (h2.trans (h3.trans l3))).2.2 M (((hic.2 M).1).2 hf) _ (rels1 hd hargs hdc)
-    rw [hc.2 M, (ha X (h3.trans l3)).2 M, (hr X l3).2 M dat hdat, hfX]
+      ((hic.le (show X0.Le X by le_chain)).2 M).1
+    have E := fun hf => (ho X (by le_chain) M ((hic.2 M).1.2 hf) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).1
+    rw [hc M, TmIn.lift_tm, ha X (h3.trans l3) M, hr X l3 M dat hdat, TmIn.tm_mk, hfX]
     simp only [instFitsAt, List.mem_cons, forall_eq_or_imp]
-    exact and_congr_left fun _ => ⟨fun ⟨hf, hc0⟩ => ⟨hf, (E hf).1.1 hc0⟩, fun ⟨hf, hf0⟩ => ⟨hf, (E hf).1.2 hf0⟩⟩
+    exact and_congr_left fun _ => and_congr_right fun hf => E hf
 
 end
 
@@ -132,14 +127,13 @@ def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
   (encodeInstChecks L v.machines senv.machines senv.ok.machines (by le_chain)
     ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
     (now.lift (by le_chain))).bind fun {t5} h5 rk =>
-  (B.grown _ (instFitsT_made v.data_isStructureFree (hdT := senv.tys.data) v.machines senv.machines senv.ok.machines
-    (by le_chain) (hdone.1.le (by le_chain)))).bind fun {t6} h6 cf =>
-  have hcf : cf.val.Valid t6 := (cf.holds _ (.refl _)).1
+  (instFitsT L v.machines senv.machines senv.ok.machines (by le_chain)
+    ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩).bind fun {t6} h6 cf =>
   (boundsT L ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
     ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩).bind fun {t7} h7 cb =>
   (SettleIn.faultT ⟨sc.1.val, sc.1.valid.le (by le_chain)⟩).bind fun {t8} h8 ft =>
   (G.lit true).bind fun {t9} h9 tu =>
-  (G.andT ⟨cf.val.id, hcf.le (by le_chain)⟩ (cb.lift (by le_chain))).bind fun {t10} h10 a1 =>
+  (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t10} h10 a1 =>
   (G.andT (rk.2.lift (by le_chain)) a1).bind fun {t11} h11 a2 =>
   (G.andT (ri.2.lift (by le_chain)) a2).bind fun {t12} h12 a3 =>
   (G.andT (pp.2.lift (by le_chain)) a3).bind fun {t13} h13 a4 =>
@@ -230,7 +224,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
   refine Grown.Keeps.bind (encodeInvariants_keeps _ _ _ _ _) fun {t4} h4 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t6} h6 cf hcf => ?_
+  refine Grown.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
   refine Grown.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_
   refine Grown.Keeps.bind (SettleIn.faultT_holds _) fun {t8} h8 ft hft => ?_
   refine Grown.Keeps.bind (G.lit_holds _) fun {t9} h9 tu htu => ?_
@@ -245,7 +239,6 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   obtain ⟨pT, cp⟩ := pp
   obtain ⟨⟨rules, rih⟩, ci⟩ := ri
   obtain ⟨⟨checks, rkh⟩, ck⟩ := rk
-  obtain ⟨cfT, cfh⟩ := cf
   refine ⟨⟨_, rfl⟩, fun M hfA hfI hcx s0 a r1 hown hnow hpend hacc hinv1 hq1 hJ1 => ?_⟩
   obtain ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hacc
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
@@ -258,9 +251,9 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (by simpa [hown] using e6)
   have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
   have hcond : X.Holds M c.tm ↔ X.Holds M cs.tm ∧ (¬ X.Holds M ft.tm → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
-      X.Holds M cfT ∧ X.Holds M cb.tm) := by
+      X.Holds M cf.tm ∧ X.Holds M cb.tm) := by
     rw [hc X hX M, ha5 X (by le_chain) M, ha4 X (by le_chain) M, ha3 X (by le_chain) M, ha2 X (by le_chain) M, ha1 X (by le_chain) M]
-    simp only [TmIn.tm_mk, TmIn.lift_tm, ht1X, implies_true, true_and]
+    simp only [TmIn.lift_tm, ht1X, implies_true, true_and]
   have hftH : X.Holds M cs.tm → (X.Holds M ft.tm ↔ (so.fault? X M).isSome = true) := fun hcs => by
     rw [hft X (by le_chain) M]
     unfold Holds; rw [← Bool.or_eq_true, ← (hS.2 hcs).1]
@@ -289,7 +282,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       have ep := ((hpp X (by le_chain)) M _ _ sv zs xs _ hpend hSd hw hh hp hq).1
       have ei := ((hri X (by le_chain)) M hfI dat2 f1).1
       have ek := ((hrk X (by le_chain)) M dat2 a.state.now ms2 f1 hnow f2).1
-      have ef := (hcf X (by le_chain)).2 M dat2 f1
+      have ef := hcf X (by le_chain) M dat2 f1
       have eb := (hcb X (by le_chain)) M dat2 ms2 f1 f2
       have hall : ∀ a2, Step.settleFrom v.cascadeLimit 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
         rw [hr2 ps2 hps2]; exact ⟨fun h => by cases h; rfl, fun h => by rw [h]⟩
@@ -342,7 +335,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       | cons n ns => rfl
       | nil =>
         refine ⟨⟨dat2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ⟨_, hps0⟩, ?_, f1, f2, f3, ?_, hrelP,
-          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, ((hcf X (by le_chain)).2 M dat2 f1).1 hcf',
+          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (hcf X (by le_chain) M dat2 f1).1 hcf',
           ((hcb X (by le_chain)) M dat2 ms2 f1 f2).1 hcbH⟩
         · simp [EndVals.result, hl1, hl2, Nat.add_assoc]
         · rw [f4]; simp [hl1, hl2, Nat.add_assoc]

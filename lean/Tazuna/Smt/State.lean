@@ -258,6 +258,7 @@ namespace StateIn
 variable {t : TermTable} (S : StateIn L v t)
 
 @[inline] def data : TmIn t (L.sort v.data) := ⟨S.val.data.id, S.valid.1⟩
+@[inline] def now : TmIn t .int := ⟨S.val.now.id, S.valid.2.1⟩
 @[inline] def fresh : TmIn t .int := ⟨S.val.fresh.id, S.valid.2.2.1⟩
 @[inline] def nextId : TmIn t .int := ⟨S.val.nextId.id, S.valid.2.2.2.1⟩
 @[inline] def pending : TmIn t (L.sort (pendingTable T)) := ⟨S.val.pending.id, S.valid.2.2.2.2.1⟩

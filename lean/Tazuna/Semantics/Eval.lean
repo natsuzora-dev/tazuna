@@ -116,6 +116,13 @@ def Closure.eval {t : Ty} (f : Closure T t) : t.den T :=
 
 def Fun.fn {t : Ty} (f : Fun T t) : t.den0 T := Ty.down t f.ht f.eval
 
+theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree T = true)
+    (hr : r.isStructureFree T = true) (xs : (Ty.tuple ps).den0 T) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
+  have := Ty.up_fn (T := T) ps r f.ht hps hr f.fn xs
+  rw [Fun.fn, Ty.up_down] at this
+  rw [this, Ty.down_up]
+  rfl
+
 def RequestFun.apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (xs : (Ty.tuple ps).den0 T) : r.den T :=
   f.eval (Ty.up _ f.hps xs)
 

@@ -146,10 +146,6 @@ section
 variable {lf : LayoutFacts v}
 open TermTable
 
-theorem B.not_holds {st : TermTable} {a : Tm .bool} (ha : a.Valid st) :
-    Made st (B.not a st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ¬ X.Holds M a) :=
-  (B.not_made ha).mono fun _ _ _ h => ⟨h.1, fun M => by simp [TermTable.Holds, h.2 M, Val.toBool]⟩
-
 /-- Where a finish is the step's, a condition that means its ok (`FinishIn.ok_holds`) holds exactly where the step is
 taken, and then the state read off at the step's time `now` is the step's. -/
 theorem finished_after {X : TermTable} {M : SolverModel} {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v}

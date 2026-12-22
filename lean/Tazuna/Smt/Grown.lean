@@ -134,12 +134,6 @@ theorem Keeps.bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' �
     (x.bind k).Keeps Q :=
   hk x.le x.val hx
 
-/-- A claim on what a `bindSat` builds. -/
-theorem Keeps.bindSat {P : {t' : TermTable} → F t' → Prop} {x : Grown t F} {hx : P x.val}
-    {k : {t' : TermTable} → t.Le t' → (a : F t') → P a → Grown t' G} {Q : {u : TermTable} → TermTable → G u → Prop}
-    (hk : ∀ {t' : TermTable} (h : t.Le t') (a : F t') (ha : P a), (k h a ha).Keeps Q) : (x.bindSat hx k).Keeps Q :=
-  hk x.le x.val hx
-
 end Grown
 
 /-- Values whose nodes are in a table of their own, with no start a reader needs. -/
