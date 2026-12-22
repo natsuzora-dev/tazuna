@@ -40,10 +40,18 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
 its environment's fitting condition, and its application's. -/
-def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))
-    (σ : Codes L Γ) (ans : Code L t) : B (List (Slot [L.sort e]) × Tm .bool × Tm .bool) := do
-  let o ← d.callOpen σ (ans, ())
-  pure (← knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] o.1, o.2.1, o.2.2)
+def encodeOnResponse {e r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) {X0 : TermTable}
+    {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
+    {t : TermTable} (h0 : X0.Le t) {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (ans : CodeIn L r t) :
+    Grown t (fun u => SlotsIn u [L.sort e] × TmIn u .bool × TmIn u .bool) :=
+  (B.grown (P := fun X o => Code.Valid X (.list e) o.1 ∧ o.2.1.Valid X ∧ o.2.2.Valid X) (d.callOpen σ (ans.val, ()))
+    ((SiteDef.callOpen_exact hd h0 hσ (cs := (ans.val, ())) ⟨ans.valid, trivial⟩).mono
+      fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩)).bind fun _ o =>
+  have ho := o.holds _ (.refl _)
+  have hl : Tm.Valid _ (s := L.sort (.list e)) o.val.1 := ho.1.sorted (Code.sorted?_eq (h := rfl))
+  (B.grown (P := fun X S => SlotsValid X S) (knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] o.val.1)
+    ((knownSlots_made hl).mono fun _ _ _ h => h.1)).bind fun h2 S =>
+  .pure (⟨S.val, S.holds _ (.refl _)⟩, ⟨o.val.2.1.id, ho.2.1.le h2⟩, ⟨o.val.2.2.id, ho.2.2.le h2⟩)
 
 end
 
@@ -54,26 +62,27 @@ open TermTable
 /-- A request's `on_response` call: its environment condition is exact for the closure's fitting at the environment;
 where that holds, its application condition for the closure's at the answer; where both hold, the slots hold the
 events the closure returns. -/
-theorem encodeOnResponse_made {t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e])
-    (site : StructureFreeSite T Γ (Ty.fn [t] (.list e))) {d : SiteDef T L Γ [t] (.list e)} {X0 : TermTable}
-    (hd : d.Ok X0 site) (he : e.isStructureFree T = true) (ht : t.isStructureFree T = true) {σ : Codes L Γ}
-    {ac : Code L t} (hX : X0.Le st) (hσ : Codes.Valid st Γ σ) (hac : Code.Valid st t ac) :
-    Made st (encodeOnResponse L EL d σ ac st) fun X r => SlotsValid X r.1 ∧ r.2.1.Valid X ∧ r.2.2.Valid X ∧
-      ∀ M env (a : t.den0 T), Rels (T := T) M L st Γ (Ty.up _ site.hΓ env) σ →
-        Smt.Rel (T := T) M L st t (Ty.up _ ht a) ac →
-        (X.Holds M r.2.1 ↔ ((site.fn env).fits L.count).1) ∧
-        (X.Holds M r.2.1 → (X.Holds M r.2.2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
-        (X.Holds M r.2.1 → X.Holds M r.2.2 →
-          ∃ sv, SlotsDen X M r.1 sv ∧ Holds2 (EBag (T := T) L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
-  simp only [encodeOnResponse]
-  refine Made.bind' (SiteDef.callOpen_exact hd hX hσ (cs := (ac, ())) ⟨hac, trivial⟩) fun o st1 h1 ho => ?_
-  have hlv : Tm.Valid st1 (s := L.sort (.list e)) o.1 := (ho _ (Le.refl _)).1.sorted (Code.sorted?_eq (h := rfl))
-  refine Made.bind' (knownSlots_made hlv) fun LS st2 h2 hLS => Made.pure' fun X hX => ?_
-  have hoX := ho X (h2.trans hX)
-  refine ⟨(hLS X hX).1, hoX.2.1, hoX.2.2.1, fun M env a hσr hacr => ?_⟩
-  have hta : (Ty.tuple [t]).isStructureFree T = true := by simp [ht]
+theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) {X0 : TermTable}
+    {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
+    (he : e.isStructureFree T = true) (hr : r.isStructureFree T = true) {t : TermTable} (h0 : X0.Le t) {σ : Codes L Γ}
+    (hσ : Codes.Valid t Γ σ) (ans : CodeIn L r t) :
+    (encodeOnResponse L EL hd h0 hσ ans).Keeps fun X o =>
+      ∀ M env (a : r.den0 T), Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ →
+        Smt.Rel (T := T) M L t r (Ty.up _ hr a) ans.val →
+        (X.Holds M o.2.1.tm ↔ ((site.fn env).fits L.count).1) ∧
+        (X.Holds M o.2.1.tm → (X.Holds M o.2.2.tm ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
+        (X.Holds M o.2.1.tm → X.Holds M o.2.2.tm →
+          ∃ sv, SlotsDen X M o.1.val sv ∧ Holds2 (EBag (T := T) L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
+  unfold encodeOnResponse
+  refine Grown.Keeps.bind (B.grown_holds _ _ (SiteDef.callOpen_exact hd h0 hσ (cs := (ans.val, ()))
+    ⟨ans.valid, trivial⟩)) fun h1 o ho => ?_
+  have hl : Tm.Valid _ (s := L.sort (.list e)) o.val.1 :=
+    (o.holds _ (.refl _)).1.sorted (Code.sorted?_eq (h := rfl))
+  refine Grown.Keeps.bind (B.grown_holds _ _ (knownSlots_made hl)) fun h2 LS hLS => fun X hX M env a hσr hacr => ?_
+  dsimp only [Grown.pure]
+  have hta : (Ty.tuple [r]).isStructureFree T = true := by simp [hr]
   have hle : (Ty.list e).isStructureFree T = true := by simp [he]
-  obtain ⟨c1, c2, c3⟩ := hoX.2.2.2 M env hσr _ (rels1 ht hta hacr)
+  obtain ⟨c1, c2, c3⟩ := (ho X (h2.trans hX)).2.2.2 M env hσr _ (rels1 hr hta hacr)
   refine ⟨c1, c2, fun h1 h2 => ?_⟩
   have hevs := c3 h1 h2
   have e0 : (site.fn env).eval = Ty.up _ (site.fn env).ht (site.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]

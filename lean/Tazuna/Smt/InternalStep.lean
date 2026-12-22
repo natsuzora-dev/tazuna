@@ -73,19 +73,15 @@ variable (L : Layout) {P : List (AnySite T)}
 /-- An own request's answer `ac`: its `on_response` at the captures `σ`, and the events it returns applied to the
 state's terms, with the conditions that the closure fits, that its application does and that the events do. -/
 def encodeOwnAnswer {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    {r : Ty} (hr : r.isStructureFree T = true) {Γ : List Ty} {site : StructureFreeSite T Γ (Ty.fn [r] (.list v.event))}
+    {r : Ty} {Γ : List Ty} {site : StructureFreeSite T Γ (Ty.fn [r] (.list v.event))}
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (ac : CodeIn L r t) (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Grown t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
-  (B.grown (P := fun X o => SlotsValid X o.1 ∧ o.2.1.Valid X ∧ o.2.2.Valid X)
-    (encodeOnResponse L senv.events d σ ac.val)
-    ((encodeOnResponse_made senv.events site hd v.event_isStructureFree hr h0 hσ ac.valid).mono
-      fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩)).bind fun h1 oe =>
-  have hoe := oe.holds _ (.refl _)
-  (encodeEvents L chk senv oe.val.1 (h0.trans h1) hoe.1 (now.lift h1) (data.lift h1)
+  (encodeOnResponse L senv.events hd h0 hσ ac).bind fun h1 oe =>
+  (encodeEvents L chk senv oe.1.val (h0.trans h1) oe.1.valid (now.lift h1) (data.lift h1)
     ⟨xs.val, fun p hp => (xs.valid p hp).le h1⟩ (n.lift h1) (q.lift h1)).bind fun h2 eo =>
-  .pure (eo.1, ⟨oe.val.2.1.id, hoe.2.1.le h2⟩, ⟨oe.val.2.2.id, hoe.2.2.le h2⟩, eo.2)
+  .pure (eo.1, oe.2.1.lift h2, oe.2.2.lift h2, eo.2)
 
 end
 
@@ -96,7 +92,7 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (ac : CodeIn L r t) (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    (encodeOwnAnswer L chk senv hr hd h0 hσ ac data now xs n q).Keeps fun X o =>
+    (encodeOwnAnswer L chk senv hd h0 hσ ac data now xs n q).Keeps fun X o =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ env y, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ →
         Smt.Rel (T := T) M L t r (Ty.up _ hr y) ac.val →
         (∀ s : State v, X.den M now.id = .int s.now →
@@ -111,12 +107,12 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
           X.Holds M o.2.1.tm ∧ X.Holds M o.2.2.1.tm ∧ X.Holds M o.2.2.2.tm →
           AccRel X M L lf a o.1.val f q0 (.ok (Step.applyEvents a ((site.fn env).fn ⟨y, ()⟩))) := by
   unfold encodeOwnAnswer
-  refine Grown.Keeps.bind (B.grown_holds _ _
-    (encodeOnResponse_made senv.events site hd v.event_isStructureFree hr h0 hσ ac.valid)) fun {t1} h1 oe hE => ?_
+  refine Grown.Keeps.bind (encodeOnResponse_keeps senv.events hd v.event_isStructureFree hr h0 hσ ac)
+    fun {t1} h1 oe hE => ?_
   refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
     (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t2} h2 eo hoc => fun X hX => ?_
   intro M hfA env y hσR hy
-  have O := (hE X (h2.trans hX)).2.2.2 M env y hσR hy
+  have O := hE X (h2.trans hX) M env y hσR hy
   refine ⟨fun s hnow hdata hms => ⟨?_, ?_⟩, fun a f q0 hnow hdata hms hf hn hq hc => ?_⟩
   · rintro ⟨hc1, hc2, hc3⟩
     obtain ⟨sv, hS, hh⟩ := O.2.2 hc1 hc2
@@ -176,7 +172,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
     ⟨erc.val.id, erc.holds _ (.refl _)⟩).bind fun {t7} h7 ans =>
   have l7 := l2.trans (h3.trans (l36.trans h7))
   have hA7 := hdd.2.2.1.le (l36.trans h7)
-  (encodeOwnAnswer L chk senv (ownAnswer_isStructureFree x) hd (h0.trans l7) (hσ.le l7)
+  (encodeOwnAnswer L chk senv hd (h0.trans l7) (hσ.le l7)
     ⟨Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm), Code.Valid.ofSorted rfl (ans.valid.cast _)⟩
     ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift l7) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
     ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
@@ -474,7 +470,7 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
       fun _ _ _ h => ⟨h.1, h.2.1⟩)).bind fun h3 oc =>
   have hoc := oc.holds _ (.refl _)
   have l3 := l2.trans h3
-  (encodeOwnAnswer L chk senv x.structureFree.result hd (h0.trans l3) (hσ.le l3) ⟨oc.val.1, hoc.1⟩ (data.lift l3)
+  (encodeOwnAnswer L chk senv hd (h0.trans l3) (hσ.le l3) ⟨oc.val.1, hoc.1⟩ (data.lift l3)
     (now.lift l3) ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩ (n.lift l3) (q.lift l3)).bind fun h4 oe =>
   (G.andT oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
   (G.andT (oe.2.1.lift h5) a45).bind fun h6 a35 =>

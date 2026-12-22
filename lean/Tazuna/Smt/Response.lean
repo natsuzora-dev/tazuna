@@ -247,17 +247,15 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
     b3.valid)).bind fun {t8} h8 σa =>
   have hvc8 : Code.Valid t8 _ (Code.ofSorted (L := L) (responseTy lf.shapes[k].result lf.shapes[k].rejection) valT.tm
       (responseTy_termCoded hsh.2 _)) := Code.Valid.ofSorted _ (valT.valid.le (by le_chain))
-  (B.grown _ (encodeOnResponse_made senv.events lf.shapes[k].onResponse hrd.1 hev0 hans (X0 := senv.tab)
-    (by le_chain) (σa.holds _ (.refl _)).1 hvc8)).bind fun {t9} h9 oe =>
-  have hoe9 : SlotsValid t9 oe.val.1 ∧ oe.val.2.1.Valid t9 ∧ oe.val.2.2.Valid t9 :=
-    ⟨(oe.holds _ (.refl _)).1, (oe.holds _ (.refl _)).2.1, (oe.holds _ (.refl _)).2.2.1⟩
+  (encodeOnResponse L senv.events hrd.1 (X0 := senv.tab) (h0.trans (by le_chain)) (σa.holds _ (.refl _)).1
+    ⟨_, hvc8⟩).bind fun {t9} h9 oe =>
   (B.grown _ (ensuresTerm_made lf.shapes[k] hsh.1 hrd.2 (senv.ensuresΓs _ hm) senv.dP k (by le_chain)
     (hev.le (by le_chain)) (hvc8.le h9) hd.1 hd.2 hans)).bind fun {t10} h10 en =>
   have hen10 : en.val.1.Valid t10 ∧ en.val.2.Valid t10 := ⟨(en.holds _ (.refl _)).1, (en.holds _ (.refl _)).2.1⟩
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
     (h10.trans h11)))))))))
-  (encodeEvents L chk senv oe.val.1 (h0.trans l11) (hoe9.1.le (h10.trans h11)) ⟨S.val.now.id, S.valid.2.1.le l11⟩
+  (encodeEvents L chk senv oe.1.val (h0.trans l11) (oe.1.valid.le (h10.trans h11)) ⟨S.val.now.id, S.valid.2.1.le l11⟩
     ⟨S.val.data.id, S.valid.1.le l11⟩ ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l11⟩
     ⟨S.val.nextId.id, S.valid.2.2.2.1.le l11⟩ q).bind fun {t12} h12 eo =>
   have l12 := l11.trans h12
@@ -284,8 +282,8 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   have l10_18 := h11.trans (h12.trans (l12_17.trans h18))
   (G.ite ⟨en.val.1.id, hen10.1.le l10_18⟩ a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
   (G.andT ⟨en.val.2.id, hen10.2.le (l10_18.trans h19)⟩ i1).bind fun {t20} h20 a3 =>
-  (G.andT ⟨oe.val.2.2.id, hoe9.2.2.le (h10.trans (l10_18.trans (h19.trans h20)))⟩ a3).bind fun {t21} h21 a2 =>
-  (G.andT ⟨oe.val.2.1.id, hoe9.2.1.le (h10.trans (l10_18.trans (h19.trans (h20.trans h21))))⟩ a2).bind
+  (G.andT (oe.2.2.lift (h10.trans (l10_18.trans (h19.trans h20)))) a3).bind fun {t21} h21 a2 =>
+  (G.andT (oe.2.1.lift (h10.trans (l10_18.trans (h19.trans (h20.trans h21))))) a2).bind
     fun {t22} h22 a1' =>
   have l6_22 := h7.trans (h8.trans (h9.trans (h10.trans (l10_18.trans (h19.trans (h20.trans (h21.trans h22)))))))
   (G.ite (hit.lift l6_22) a1' (tu.lift (h18.trans (h19.trans (h20.trans (h21.trans h22)))))).bind
@@ -382,7 +380,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     fun {t6} h6 hit hhit => ?_
   refine Grown.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t8} h8 σa hσa => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t9} h9 oe hoe => ?_
+  refine Grown.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t10} h10 en hen => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
@@ -406,7 +404,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨PS, PSh⟩ := PS
   obtain ⟨sl, slh⟩ := sl
   obtain ⟨σa, σah⟩ := σa
-  obtain ⟨⟨evs, c1, c2⟩, oeh⟩ := oe
+  obtain ⟨evs, c1, c2⟩ := oe
   obtain ⟨⟨holds, c3⟩, enh⟩ := en
   obtain ⟨⟨o, eoh⟩, c4⟩ := eo
   obtain ⟨qs, qsh⟩ := qs
@@ -538,7 +536,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by
     simp only [ExternalRequestV.holds, hEns, hValR]
     exact rfl
-  have OA := (hoe X x9).2.2.2 M (Ty.down _ hd3 f3) value (by rw [Ty.up_down]; exact hσa8) hvcR8
+  have OA := hoe X x9 M (Ty.down _ hd3 f3) value (by rw [Ty.up_down]; exact hσa8) hvcR8
   have hens := (hen X x10).2.2 M (Ty.down _ hd1 f1) (Ty.down _ hd2 f2) value v0 v1 v2 v3 hentX
     (by rw [Ty.up_down]; exact hv1) (by rw [Ty.up_down]; exact hv2) (hvcR8.le h9)
   have EV := (heo X x12).1.2 M hfA
@@ -577,7 +575,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
         value⟩
     simp only [responseFits, Ty_same_rfl]
     rw [hOA, hEns, hValR, hholds]
-    have e45 : X.Holds M c1 → X.Holds M c2 → X.Holds M c3 →
+    have e45 : X.Holds M c1.tm → X.Holds M c2.tm → X.Holds M c3 →
         (X.Holds M i1.tm ↔
         (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true →
           eventsFit L.count s' ((sh.onResponse.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
