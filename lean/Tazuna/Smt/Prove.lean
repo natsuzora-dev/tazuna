@@ -678,13 +678,11 @@ def OwnKindOut.breaks {t : TermTable} : (k : OwnKindOut L v lf) → k.Valid t �
     else G.lit false
   | .command name o, hk, .ownRequest c =>
     if name = c then
-      (B.grown _ (AdmitOut.inadmissible_made (a := o.toAdmitOut) hk.1 hk.2.1)).bind fun _ r =>
-      .pure ⟨r.val.id, (r.holds _ (.refl _)).1⟩
+      AdmitIn.inadmissible ⟨o.toAdmitOut, hk.1, hk.2.1⟩
     else G.lit false
   | .query name o, hk, .ownRequest c =>
     if name = c then
-      (B.grown _ (AdmitOut.inadmissible_made (a := o.toAdmitOut) hk.1 hk.2)).bind fun _ r =>
-      .pure ⟨r.val.id, (r.holds _ (.refl _)).1⟩
+      AdmitIn.inadmissible ⟨o.toAdmitOut, hk⟩
     else G.lit false
   | _, _, _ => G.lit false
 
@@ -714,9 +712,8 @@ theorem OwnKindOut.breaks_keeps {t : TermTable} (k : OwnKindOut L v lf) (hk : k.
       simp only [OwnKindOut.breaks]
       split
       · rename_i he
-        refine Grown.Keeps.bind (B.grown_keeps _ _) fun _ r hr X hX M => ?_
-        dsimp only [Grown.pure]
-        rw [TmIn.tm_mk, ((hr X hX).2 M).2]
+        refine (AdmitIn.inadmissible_keeps _).mono fun X _ hr M => ?_
+        rw [(hr M).2]
         simp [OwnKindOut.Breaks, he]
       · rename_i he
         exact lf0 fun _ _ h => he h.1
@@ -727,9 +724,8 @@ theorem OwnKindOut.breaks_keeps {t : TermTable} (k : OwnKindOut L v lf) (hk : k.
       simp only [OwnKindOut.breaks]
       split
       · rename_i he
-        refine Grown.Keeps.bind (B.grown_keeps _ _) fun _ r hr X hX M => ?_
-        dsimp only [Grown.pure]
-        rw [TmIn.tm_mk, ((hr X hX).2 M).2]
+        refine (AdmitIn.inadmissible_keeps _).mono fun X _ hr M => ?_
+        rw [(hr M).2]
         simp [OwnKindOut.Breaks, he]
       · rename_i he
         exact lf0 fun _ _ h => he h.1

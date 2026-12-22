@@ -88,8 +88,11 @@ def AdmitIn.admittedAnd {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) : 
   (G.andT al (rest.lift h1)).bind fun h2 b =>
   G.andT ⟨a.val.callerOk.id, a.valid.1.le (h1.trans h2)⟩ b
 
-def AdmitOut.inadmissible (a : AdmitOut) : B (Tm .bool) := do
-  B.or (← B.not a.callerOk) (← B.not (← B.allT (a.rules.map (·.2))))
+def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Grown t (TmIn · .bool) :=
+  (G.not ⟨a.val.callerOk.id, a.valid.1⟩).bind fun h1 nc =>
+  (G.allT (a.val.rules.map (·.2)) fun x hx => (a.rules_valid x hx).le h1).bind fun h2 al =>
+  (G.not al).bind fun h3 nr =>
+  G.or (nc.lift (h2.trans h3)) nr
 
 def AdmitOut.gate (a : AdmitOut) (c rest : Tm .bool) : B (Tm .bool) := do
   let t ← tt
@@ -513,27 +516,17 @@ theorem holds_ite {X : TermTable} {M : SolverModel} {r c a b : Tm .bool}
   unfold Holds; rw [h]; split <;> simp_all
 
 /-- A request is inadmissible where its callers' check or one of its rules fails. -/
-theorem AdmitOut.inadmissible_made {a : AdmitOut} {st : TermTable} (hok : a.callerOk.Valid st)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st) :
-    Made st (a.inadmissible st) fun X r => r.Valid X ∧ ∀ M, (∃ b, X.den M r.id = .bool b) ∧
-      (X.Holds M r ↔ ¬ X.Holds M a.callerOk ∨ ¬ ∀ p ∈ a.rules, X.Holds M p.2) := by
-  simp only [AdmitOut.inadmissible]
-  refine Made.bind' (B.not_made hok) fun n1 st1 h1 hn1 => ?_
-  refine Made.bind' (B.allT_made fun y hy => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy
-    exact (hrs p hp).le h1) fun al st2 h2 hal => ?_
-  refine Made.bind' (B.not_made (hal _ (Le.refl _)).1) fun n2 st3 h3 hn2 => ?_
-  have m := B.or_made ((hn1 _ (h2.trans h3)).1) (hn2 _ (Le.refl _)).1
-  refine m.mono fun X r hX hr => ⟨hr.1, fun M => ?_⟩
-  have l3 := m.le.trans hX
-  have eR : X.Holds M al ↔ ∀ p ∈ a.rules, X.Holds M p.2 := by
-    rw [(hal X (h3.trans l3)).2 M]
-    simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
-  refine ⟨⟨_, hr.2 M⟩, ?_⟩
-  rw [← eR]
-  unfold Holds
-  rw [hr.2 M, (hn1 X (h2.trans (h3.trans l3))).2 M, (hn2 X l3).2 M, toBool_bool, toBool_bool, toBool_bool]
-  cases (X.den M a.callerOk.id).toBool <;> cases (X.den M al.id).toBool <;> decide
+theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
+    a.inadmissible.Keeps fun X r => ∀ M, (∃ b, X.den M r.id = .bool b) ∧
+      (X.Holds M r.tm ↔ ¬ X.Holds M a.val.callerOk ∨ ¬ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
+  unfold AdmitIn.inadmissible
+  refine Grown.Keeps.bind (G.not_holds _) fun h1 nc hnc => ?_
+  refine Grown.Keeps.bind (G.allT_holds _ _) fun h2 al hal => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h3 nr hnr => fun X hX M => ?_
+  have l3 := (G.or _ _).le.trans hX
+  refine ⟨⟨_, G.or_keeps _ _ X hX M⟩, ?_⟩
+  rw [G.or_holds _ _ X hX M, TmIn.lift_tm, hnc X (h2.trans (h3.trans l3)) M, TmIn.tm_mk, hnr X l3 M,
+    hal X (h3.trans l3) M, List.forall_mem_map]
 
 /-- The gate of a request's check `c` and its resolution's check `rest`: where the callers' check holds, `c` holds
 and, where no rule is broken, `rest` holds. -/

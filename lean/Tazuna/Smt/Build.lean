@@ -811,6 +811,12 @@ theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds 
     rw [TmIn.holds_at _ hX, Grown.val_den, not_den, toBool_bool, TmIn.holds_at a ((not a).le.trans hX)]
     simp
 
+theorem or_keeps (a b : TmIn t .bool) :
+    (or a b).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).toBool || (X.den M b.id).toBool) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, or_den, TmIn.den_at a ((or a b).le.trans hX),
+      TmIn.den_at b ((or a b).le.trans hX)]
+
 theorem or_holds (a b : TmIn t .bool) :
     (or a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∨ X.Holds M b.tm) := fun X hX M => by
   rw [TmIn.holds_at _ hX, Grown.val_den, or_den, toBool_bool, TmIn.holds_at a ((or a b).le.trans hX),

@@ -175,12 +175,6 @@ theorem OwnShape.CodeOk.le {X X' : TermTable} {key : OwnKey} {sh : OwnShape v ke
   | command => exact ⟨h.1.le hle, h.2.1.le hle, fun M => (Holds.le hle h.2.1.1).trans (h.2.2 M)⟩
   | query => exact ⟨h.1.le hle, h.2.1.le hle, fun M => (Holds.le hle h.2.1.1).trans (h.2.2 M)⟩
 
-theorem OwnShape.ResponseOk.le {X X' : TermTable} {key : OwnKey} {sh : OwnShape v key} {d : sh.Response L}
-    (h : sh.ResponseOk X d) (hle : X.Le X') : sh.ResponseOk X' d := by
-  cases sh with
-  | command => exact SiteDef.Ok.le h hle
-  | query => exact SiteDef.Ok.le h hle
-
 theorem OwnShape.code_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : TermTable) :
     MadeOk st ((sh.code L tys).run st) fun X c => sh.CodeOk X c := by
   cases sh with
