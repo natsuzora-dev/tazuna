@@ -26,8 +26,6 @@ def both {ε α β : Type} : Except (List ε) α → Except (List ε) β → Exc
 
 theorem single_ok {ε α : Type} (a : α) : single (ε := ε) (.ok a) = .ok a := rfl
 
-theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) : (Except.ok a >>= f) = f a := rfl
-
 /-- The errors of `x`: none when it has a value. -/
 def errorsOf {ε α : Type} : Except (List ε) α → List ε
   | .ok _ => []
@@ -47,12 +45,6 @@ inductive PerItem {α : Type} (β : α → Type) : List α → Type where
 
 namespace PerItem
 variable {α : Type} {β : α → Type}
-
-/-- `f` at each element given its membership, or every element's errors. -/
-def ofMemAll {ε : Type} : {xs : List α} → ((x : α) → x ∈ xs → Except (List ε) (β x)) → Except (List ε) (PerItem β xs)
-  | [], _ => .ok .nil
-  | _ :: _, f => (fun p => .cons p.1 p.2) <$>
-    both (f _ List.mem_cons_self) (ofMemAll fun y hy => f y (List.mem_cons_of_mem _ hy))
 
 def get : {xs : List α} → PerItem β xs → (i : Fin xs.length) → β (xs.get i)
   | _ :: _, .cons b _, ⟨0, _⟩ => b

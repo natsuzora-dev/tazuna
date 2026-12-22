@@ -206,9 +206,9 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
   refine .bind (G.knownSlotsAll_keeps _) fun h2 SB hSB => ?_
   refine .bind (instSlotsOf_keeps me _) fun h3 So hSo => ?_
   refine .bind (G.mapT_keeps (R := fun sl X (t : Tm .bool) => ∀ M, InBagAt X M m SB.val sl t) _ _ fun _ hsl _ h =>
-    inBagAt_keeps (eq := In.lift _ _) (eqIn_means hme.2.1.1) (SB.lift _) (slotMem So h hsl)) fun h4 inBag hin => ?_
+    inBagAt_keeps (eq := In.lift _ _) hme.2.1.1.2 (SB.lift _) (slotMem So h hsl)) fun h4 inBag hin => ?_
   refine .bind (G.mapT_keeps (R := fun sl X (t : Tm .bool) => ∀ M, InTableAt X M m So.val sl t) _ _ fun _ _ _ _ =>
-    inTableAt_keeps (eq := In.lift _ _) (eqIn_means hme.2.1.1) (So.lift _) _ _) fun h5 inTable hint => ?_
+    inTableAt_keeps (eq := In.lift _ _) hme.2.1.1.2 (So.lift _) _ _) fun h5 inTable hint => ?_
   refine .bind (G.andT_holds _ _) fun h6 c hc => ?_
   refine .bind (G.allT_holds _ _) fun h7 all hall => ?_
   refine .bind (G.lit_holds true) fun h8 tt ht => (G.ite_holds _ _ _).mono fun X hX hr M dat tblv hor hdat htb hk => ?_
@@ -225,7 +225,7 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
   · obtain ⟨hfI, hc0⟩ := (hc X x6 M).1 hcT
     have hfC := ((hic.le (h0.trans (h1.trans x1))).2 M).1.1 hfI
     have hbagR := (hb X x1 M ((hic.2 M).1.2 hfC) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).2 hc0
-    obtain ⟨svb, ysB, hv, hl, hw, hpB, hh⟩ := bag_view (M := M) (X := X) ⟨b.1.valid.le x1, hbagR⟩ me.instances.h
+    obtain ⟨svb, ysB, hv, hl, hw, hpB, hh⟩ := bag_val hbagR me.instances.h
     obtain ⟨svB, hSBd, hyB⟩ := SlotsDen.holds2 (slotReads_den ((hSB X x2).2 M svb hv hl hw)) hh
     obtain ⟨sv, ys, hS, -, -, hp, hhT⟩ := hSo X x3 M tblv htb
     have hb : (ysB.map (Ty.down _ hkd)).Perm (m.instances.fn (dat, ())) := by

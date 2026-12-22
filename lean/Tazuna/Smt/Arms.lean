@@ -110,7 +110,7 @@ theorem call_fits {t1 : TermTable} {as : List (Σ s, Tm s)} {i : Nat} (hi : i < 
     (hn : t.node i hi = .call s b xs) (h1 : t.Le t1) {rs : List Nat} (hr : Forall2 (Opens t1 as) xs.toList rs) :
     Seg.Fits t1.get? t1.size (.call s b rs.toArray) := by
   have hg := hn ▸ TermTable.get?_node hi
-  have hso := B.opensAt_sorts (Ir.forall2_imp (fun _ _ o => o t1 (.refl _)) hr)
+  have hso := TermTable.opensAt_sorts (Ir.forall2_imp (fun _ _ o => o t1 (.refl _)) hr)
   refine TermTable.fits_of fun p hp => ?_
   simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.mem_cons] at hp
   rcases hp with rfl | hp
@@ -289,12 +289,6 @@ theorem leafCall_den (body : TmIn t s) (as : ArgsIn t) (M : SolverModel) :
 
 end G
 
-namespace B
-
-section
-open TermTable Tazuna.Ir
-variable {st : TermTable}
-
 /-- What `k`'s arm means: the body read at the parameters before and at `k` built from the fields' parameters after
 them. -/
 def ArmMeans {s : SmtSort} (T : TermTable) (body : Tm s) (pre : List SmtSort) (e k : Nat) (fs : List SmtSort)
@@ -302,34 +296,10 @@ def ArmMeans {s : SmtSort} (T : TermTable) (body : Tm s) (pre : List SmtSort) (e
   b.Valid T ∧ ∀ M, T.den M b.id = T.den (M.at ((List.range pre.length).map M.params ++
     [.ctor e k ((List.range' pre.length fs.length).map M.params)])) body.id
 
-def armOf {s : SmtSort} (body : Tm s) (pre : List SmtSort) (e k : Nat) (fs : List SmtSort) : B (Tm s) :=
-  B.typed body (fun b => G.armOf b pre e k fs) TmIn.tm (pure body)
-
-theorem armOf_made {s : SmtSort} {body : Tm s} (hb : body.Valid st) (pre : List SmtSort) (e k : Nat)
-    (fs : List SmtSort) : Made st (armOf body pre e k fs st) fun T b => ArmMeans T body pre e k fs b :=
-  B.typed_made hb fun T hT => ⟨(G.armOf _ pre e k fs).val.valid.le hT, fun M => by
-    show T.den M (G.armOf _ pre e k fs).val.id = _
-    rw [TermTable.den_le hT M (G.armOf _ pre e k fs).val.id_lt, TermTable.den_le ((G.armOf _ pre e k fs).le.trans hT) _ hb.1]
-    exact G.armOf_den _ pre e k fs M⟩
-
-end
-
-end B
-
 /-- Arms of `body` (a function of parameters of the sorts `pre` then a value of datatype `e`): the `k`-th, with its
-fields' sorts, is `B.armOf` at them. -/
+fields' sorts, is `G.armOf` at them. -/
 structure Arms {s : SmtSort} (body : Tm s) (pre : List SmtSort) (e : Nat) where
   arms : Array (List SmtSort × Tm s)
-
-namespace B
-
-/-- The arm at each constructor of `ctors`, the constructors' field sorts. -/
-def armsOf {s : SmtSort} (body : Tm s) (pre : List SmtSort) (e : Nat) (ctors : List (List SmtSort)) :
-    B (Arms body pre e) := do
-  let as ← mapL (fun (fs, k) => do pure (fs, ← armOf body pre e k fs)) ctors.zipIdx
-  pure ⟨as.toArray⟩
-
-end B
 
 /-- The arm of constructor `k` at the fields `xs`, where they have the arm's sorts. -/
 def Arms.find? {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e) (k : Nat)
@@ -362,33 +332,41 @@ section
 open TermTable Tazuna.Ir
 variable {st : TermTable}
 
-theorem B.ArmMeans.le {s : SmtSort} {t T : TermTable} {body : Tm s} {pre : List SmtSort} {e k : Nat}
-    {fs : List SmtSort} {b : Tm s} (hbody : body.Valid t) (h : B.ArmMeans t body pre e k fs b) (hle : t.Le T) :
-    B.ArmMeans T body pre e k fs b :=
+theorem ArmMeans.le {s : SmtSort} {t T : TermTable} {body : Tm s} {pre : List SmtSort} {e k : Nat}
+    {fs : List SmtSort} {b : Tm s} (hbody : body.Valid t) (h : ArmMeans t body pre e k fs b) (hle : t.Le T) :
+    ArmMeans T body pre e k fs b :=
   ⟨h.1.le hle, fun M => by rw [den_le hle M h.1.1, den_le hle _ hbody.1]; exact h.2 M⟩
 
-/-- Each arm means what `B.armOf` builds: the body read at its constructor. -/
+/-- Each arm means what `G.armOf` builds: the body read at its constructor. -/
 def Arms.Ok {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (T : TermTable) (A : Arms body pre e) : Prop :=
-  body.Valid T ∧ ∀ k fs b, A.arms[k]? = some (fs, b) → B.ArmMeans T body pre e k fs b
+  body.Valid T ∧ ∀ k fs b, A.arms[k]? = some (fs, b) → ArmMeans T body pre e k fs b
 
 theorem Arms.Ok.le {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} {t T : TermTable} {A : Arms body pre e}
     (h : A.Ok t) (hle : t.Le T) : A.Ok T :=
   ⟨h.1.le hle, fun k fs b hk => (h.2 k fs b hk).le h.1 hle⟩
 
-theorem armsOf_made {s : SmtSort} {body : Tm s} (hb : body.Valid st) (pre : List SmtSort) (e : Nat)
-    (ctors : List (List SmtSort)) : Made st (B.armsOf body pre e ctors st) fun T A => A.Ok T := by
-  unfold B.armsOf
-  refine Made.bind' (B.mapL_made (st0 := st) (P := fun c T y => y.1 = c.1 ∧ B.ArmMeans T body pre e c.2 c.1 y.2)
-    (Le.refl _) ctors.zipIdx fun c _ st' h' => ?_) fun as st1 h1 has => Made.pure' fun T hT => ⟨hb.le (h1.trans hT), ?_⟩
-  · obtain ⟨fs, k⟩ := c
-    exact Made.bind' (B.armOf_made (hb.le h') pre e k fs) fun b st2 h2 hb' => Made.pure' fun T hT => ⟨rfl, hb' T hT⟩
-  · intro k fs b hk
-    simp only [List.getElem?_toArray] at hk
-    obtain ⟨c, hc, hr⟩ := forall2_getElem? (Forall2.inv (fun a b h => h) (has T hT)) hk
-    simp only [List.getElem?_zipIdx, Option.map_eq_some_iff] at hc
-    obtain ⟨fs', -, rfl⟩ := hc
-    obtain ⟨rfl, hm⟩ := hr
-    simpa using hm
+theorem G.armOf_means {t : TermTable} {s : SmtSort} (body : TmIn t s) (pre : List SmtSort) (e k : Nat) (fs : List SmtSort) :
+    (G.armOf body pre e k fs).Sat fun {u} b => ArmMeans u body.tm pre e k fs b.tm :=
+  ⟨TmIn.valid _, fun M => (G.armOf_den body pre e k fs M).trans (body.den_at (Grown.le _) _).symm⟩
+
+/-- The arms of `body` at the constructors `ctors`, the constructors' field sorts, the first of them the `k`-th. -/
+def G.armsFrom {s : SmtSort} (pre : List SmtSort) (e : Nat) : {t : TermTable} → (body : TmIn t s) → (ctors : List (List SmtSort)) →
+    (k : Nat) → Grown t (In fun u (as : List (List SmtSort × Tm s)) =>
+      ∀ i fs b, as[i]? = some (fs, b) → ArmMeans u body.tm pre e (k + i) fs b)
+  | _, _, [], _ => .pure ⟨[], fun _ _ _ h => nomatch h⟩
+  | _, body, fs :: ctors, k =>
+    ((G.armOf body pre e k fs).sure (G.armOf_means body pre e k fs)).bind fun h1 a =>
+    (G.armsFrom pre e (body.lift h1) ctors (k + 1)).bind fun h2 as => .pure ⟨(fs, a.1.tm) :: as.val, by
+      intro i fs' b hi
+      cases i with
+      | zero => cases hi; exact a.2.le (body.valid.le h1) h2
+      | succ i => rw [← Nat.succ_add_eq_add_succ]; exact as.valid i fs' b hi⟩
+
+/-- The arm of `body` at each constructor of `ctors`, the constructors' field sorts. -/
+def G.armsOf {t : TermTable} {s : SmtSort} (body : TmIn t s) (pre : List SmtSort) (e : Nat) (ctors : List (List SmtSort)) :
+    Grown t (In (α := Arms body.tm pre e) Arms.Ok) :=
+  (G.armsFrom pre e body ctors 0).bind fun h as => .pure ⟨⟨as.val.toArray⟩, body.valid.le h, fun k fs b hk => by
+    simpa using as.valid k fs b (by simpa using hk)⟩
 
 theorem Arms.find?_spec {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} {A : Arms body pre e} {k : Nat}
     {xs : List SmtSort} {b : Tm s} (h : A.find? k xs = some b) : A.arms[k]? = some (xs, b) := by
@@ -495,7 +473,7 @@ theorem Arms.call_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.args.map (·.1) =
     split <;> rename_i hc <;> simp only [hc, ite_true, ite_false, Bool.false_eq_true] <;> rfl
   · rename_i d' k xs h
     have hn := TmIn.get?_id _ h
-    rw [B.ctor_dt hv hn] at hn
+    rw [TermTable.ctor_dt hv hn] at hn
     dsimp only
     split
     · rename_i b hf

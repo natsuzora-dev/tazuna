@@ -1,5 +1,4 @@
-import Tazuna.Smt.Encode
-import Tazuna.Smt.EncodeExact
+import Tazuna.Smt.Wf
 
 namespace Tazuna.Smt
 

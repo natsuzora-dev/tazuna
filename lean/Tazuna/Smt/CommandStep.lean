@@ -45,9 +45,8 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     Grown t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
   have hx := List.get_mem v.commands i
   have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
-  (encodeAdmit L (senv.tys.commands _ hx)
-    (v.commands.get i).caller_isStructureFree (senv.callerEq (.inl (List.ne_nil_of_mem hx)))
-    (fun M => senv.ok.callerEq _ M) _ hce.1.1 _ hce.2.1 hce.2.2 h0 sc si).bind fun h1 ac =>
+  (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (.inl (List.ne_nil_of_mem hx))).1⟩ hce.1.1 hce.2.1 h0
+    sc si).bind fun h1 ac =>
   (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
@@ -123,7 +122,8 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
   have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
   unfold encodeCommand
-  refine Grown.Keeps.bind (encodeAdmit_keeps ((v.commands.get i).structureFree).payload _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
+  refine Grown.Keeps.bind (encodeAdmit_keeps ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree
+    (senv.ok.callerEq (.inl (List.ne_nil_of_mem (List.get_mem v.commands i)))).2 hce.1.1 hce.2 _ _ _) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (encodeContext_keeps v.data_isStructureFree ((v.commands.get i).structureFree).payload
     (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context _ _ _ _)
     fun {t2} h2 cx hcx => ?_

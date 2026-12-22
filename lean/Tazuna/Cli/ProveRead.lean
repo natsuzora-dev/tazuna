@@ -259,7 +259,7 @@ structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   place : String
   kind : InputKind
   kind_eq : kind = inp.unsplitKind
-  qs : {p // ∃ dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline, ∃ hdc : dc.Ok sv.senv.tab,
+  qs : {p // ∃ dc : DeadlineCode sv.L deadline, ∃ hdc : dc.Ok sv.senv.tab,
     deadlineQuestions sv.L (c.checked sv.v sv.mem) sv.coded sv.senv deadline dc hdc inp _ rfl = p}
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof

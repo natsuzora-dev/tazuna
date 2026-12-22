@@ -1,14 +1,10 @@
 import Tazuna.Smt.Grown
 import Tazuna.Semantics.Lists
 
-/-! Building terms through the table: `B` threads the table. A builder checks its node as it runs; on handles valid in
-the table, which is all the encoder passes, the check holds, and each builder's lemma says what its result means
-there. -/
+/-! Building terms in the table: each builder of `G` makes one node from handles its table holds, so the node fits by
+its type and nothing is checked at run time. `Grown` carries the table and that it keeps the one built from. -/
 
 namespace Tazuna.Smt
-
-/-- How the encoder builds terms. -/
-abbrev B := StateM TermTable
 
 /-- A tree at the sort it is read at, or a `var` where the sorts differ, which a valid handle rules out. -/
 def Term.asSort (s : SmtSort) : (Σ s, Term s) → Term s
@@ -53,40 +49,6 @@ theorem unfold_tree {t : TermTable} {x : Tm .bool} (hx : x.Valid t) : t.unfold x
   dsimp only at hs
   subst hs
   simp
-
-end TermTable
-
-namespace TermTable
-
-/-- The node `n`, interned; where `t` does not accept it, which no valid children allow, an id past the table and
-`t` as it is. Irreducible, so that elaborating a claim never runs a builder on a symbolic table. -/
-@[irreducible] def mkNode (t : TermTable) (n : Node) : Tm n.sort × TermTable :=
-  if h : t.accepts n = true then
-    match t.mk n (accepts_fits h) with
-    | ⟨(t', i), _⟩ => (⟨i⟩, t')
-  else (⟨t.size⟩, t)
-
-theorem mkNode_le (t : TermTable) (n : Node) : t.Le (t.mkNode n).2 := by
-  simp only [mkNode]
-  split
-  · exact (t.mk n _).2.1
-  · exact Le.refl _
-
-theorem mkNode_get {t : TermTable} {n : Node} (h : t.accepts n = true) :
-    (t.mkNode n).2.get? (t.mkNode n).1.id = some n := by
-  simp only [mkNode, h, dite_true]
-  exact (t.mk n _).2.2
-
-/-- The children's values in the table that holds them, and what `mkNode` makes of them there. -/
-theorem mkNode_den {t : TermTable} {n : Node} (h : t.accepts n = true) (M : SolverModel) :
-    (t.mkNode n).2.den M (t.mkNode n).1.id = (n.map fun j M' => t.den M' j).eval M := by
-  rw [den_get (mkNode_get h)]
-  congr 1
-  exact NodeF.map_congr fun j hj => funext fun M' => den_le (mkNode_le t n) M' ((accepts_fits h).below j hj)
-
-theorem mkNode_valid {t : TermTable} {n : Node} (h : t.accepts n = true) : (t.mkNode n).1.Valid (t.mkNode n).2 :=
-  have hg := mkNode_get h
-  ⟨get?_lt hg, sortAt_get hg⟩
 
 /-- `t` accepts a node whose children are in `t` at the sorts it wants. -/
 theorem accepts_of {t : TermTable} {n : Node}
@@ -147,27 +109,6 @@ theorem node_lit? {t : TermTable} {i : Nat} (hi : i < t.size) : (t.node i hi).li
 
 end TermTable
 
-namespace B
-
-/-- The node `n`, interned. -/
-@[inline] def node (n : Node) : B (Tm n.sort) := fun st => st.mkNode n
-
-def lit (b : Bool) : B (Tm .bool) := node (.lit (.bool b))
-
-def not (a : Tm .bool) : B (Tm .bool) := node (.not a.id)
-
-def or (a b : Tm .bool) : B (Tm .bool) := node (.or a.id b.id)
-
-end B
-
-
-/-! ## Building the encoder's terms
-
-Each builder below makes one node as `Term`'s constructor of the same name does, or folds as the tree helper of the
-same name did, so the table holds the trees the encoder used to build. What a builder gives is stated with `Made`:
-the table only grows, and its claim holds in every table that keeps the one it built in, so a claim made once is read
-in the last table without moving it. -/
-
 @[simp] theorem toBool_bool (b : Bool) : (Val.bool b).toBool = b := rfl
 
 /-- Whether `v` is built by constructor `k` of datatype `d`: a tester's value. -/
@@ -187,121 +128,11 @@ theorem Valid.cast {s s' : SmtSort} {t : TermTable} {x : Tm s} (h : s = s') (hx 
 
 end Tm
 
-/-- Running a builder from `st` gave `r`: a table that keeps `st`'s, in each extension `T` of which `P T r.1` holds. -/
-def Made {α : Type} (st : TermTable) (r : α × TermTable) (P : TermTable → α → Prop) : Prop :=
-  st.Le r.2 ∧ ∀ T, r.2.Le T → P T r.1
-
 /-- Closes `a.Le b` along the chain of `Le` hypotheses a run of binds leaves. -/
 syntax "le_chain" : tactic
 macro_rules
   | `(tactic| le_chain) =>
     `(tactic| first | exact TermTable.Le.refl _ | assumption | exact TermTable.Le.trans ‹_› (by le_chain))
-
-/-- Closes `x.Valid t` from a validity of `x` at a table that a chain of `Le` hypotheses leads to `t` from. -/
-syntax "valid_chain" : tactic
-macro_rules
-  | `(tactic| valid_chain) => `(tactic| first | assumption | exact Tm.Valid.le ‹_› (by le_chain))
-
-namespace Made
-
-variable {α β : Type} {st : TermTable} {P Q : TermTable → α → Prop}
-
-theorem le {r : α × TermTable} (h : Made st r P) : st.Le r.2 := h.1
-
-/-- The claim in the table built. -/
-theorem here {r : α × TermTable} (h : Made st r P) : P r.2 r.1 := h.2 _ (TermTable.Le.refl _)
-
-theorem mono {r : α × TermTable} (h : Made st r P) (hq : ∀ T a, r.2.Le T → P T a → Q T a) : Made st r Q :=
-  ⟨h.1, fun T hT => hq T _ hT (h.2 T hT)⟩
-
-theorem pure' {a : α} (h : ∀ T, st.Le T → Q T a) : Made st ((pure a : B α) st) Q := ⟨TermTable.Le.refl _, h⟩
-
-theorem bind' {x : B α} {f : α → B β} {Q : TermTable → β → Prop} (hx : Made st (x st) P)
-    (hf : ∀ a st', st.Le st' → (∀ T, st'.Le T → P T a) → Made st' (f a st') Q) :
-    Made st ((x >>= f) st) Q := by
-  have h := hf (x st).1 (x st).2 hx.1 hx.2
-  exact ⟨hx.1.trans h.1, h.2⟩
-
-end Made
-
-theorem B.run_bind {α β : Type} (x : B α) (f : α → B β) (st : TermTable) : (x >>= f) st = f (x st).1 (x st).2 := rfl
-
-theorem B.run_pure {α : Type} (a : α) (st : TermTable) : (pure a : B α) st = (a, st) := rfl
-
-
-namespace B
-
-def var (s : SmtSort) (n : Nat) : B (Tm s) := node (.var s n)
-def param (s : SmtSort) (i : Nat) : B (Tm s) := node (.param s i)
-def int (n : Int) : B (Tm .int) := node (.lit (.int n))
-def str (x : Str) : B (Tm .str) := node (.lit (.str x))
-def and (a b : Tm .bool) : B (Tm .bool) := node (.and a.id b.id)
-def ite {s : SmtSort} (c : Tm .bool) (a b : Tm s) : B (Tm s) := node (.ite s c.id a.id b.id)
-def eq {s : SmtSort} (a b : Tm s) : B (Tm .bool) := node (.eq s a.id b.id)
-def lt (a b : Tm .int) : B (Tm .bool) := node (.lt a.id b.id)
-def le (a b : Tm .int) : B (Tm .bool) := node (.le a.id b.id)
-def add (a b : Tm .int) : B (Tm .int) := node (.add a.id b.id)
-def sub (a b : Tm .int) : B (Tm .int) := node (.sub a.id b.id)
-def mul (a b : Tm .int) : B (Tm .int) := node (.mul a.id b.id)
-def div (a b : Tm .int) : B (Tm .int) := node (.div a.id b.id)
-def mod (a b : Tm .int) : B (Tm .int) := node (.mod a.id b.id)
-def len (a : Tm .str) : B (Tm .int) := node (.len a.id)
-def cat (a b : Tm .str) : B (Tm .str) := node (.cat a.id b.id)
-def ctor (d k : Nat) (args : List (Σ s, Tm s)) : B (Tm (.dt d)) := node (.ctor d k (args.map (·.2.id)).toArray)
-def is (d k : Nat) (a : Tm (.dt d)) : B (Tm .bool) := node (.is d k a.id)
-def sel {s : SmtSort} (d k j : Nat) (a : Tm (.dt d)) : B (Tm s) := node (.sel s d k j a.id)
-
-/-- `andT`: a `true` side gives the other. -/
-def andT (a b : Tm .bool) : B (Tm .bool) := fun st =>
-  if st.litAt? a.id = some (.bool true) then (b, st)
-  else if st.litAt? b.id = some (.bool true) then (a, st)
-  else and a b st
-
-/-- What `f` builds of each of `xs`, left to right. -/
-def mapL {α β : Type} (f : α → B β) : List α → B (List β)
-  | [] => pure []
-  | x :: xs => do
-    let y ← f x
-    let ys ← mapL f xs
-    pure (y :: ys)
-
-/-- `allT`: `true`, and each one before it. -/
-def allT : List (Tm .bool) → B (Tm .bool)
-  | [] => lit true
-  | a :: r => do and a (← allT r)
-
-end B
-
-section
-open TermTable
-
-/-- What running a builder from `st` gives: a table that keeps `st`'s, and a valid result. -/
-structure Built {s : SmtSort} (st : TermTable) (r : Tm s × TermTable) : Prop where
-  le : st.Le r.2
-  valid : r.1.Valid r.2
-
-variable {st : TermTable} {M : SolverModel}
-
-theorem holds_of_lit {a : Tm .bool} (h : st.litAt? a.id = some (.bool true)) (M : SolverModel) : st.Holds M a := by
-  simp only [Holds, litAt?_den (Le.refl _) h]; rfl
-
-theorem B.andT_spec {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
-    Built st (B.andT a b st) ∧
-      ∀ M, ((B.andT a b st).2.Holds M (B.andT a b st).1 ↔ st.Holds M a ∧ st.Holds M b) := by
-  unfold B.andT
-  split
-  · rename_i h
-    exact ⟨⟨Le.refl _, hb⟩, fun M => ⟨fun hb' => ⟨holds_of_lit h M, hb'⟩, fun h' => h'.2⟩⟩
-  split
-  · rename_i h
-    exact ⟨⟨Le.refl _, ha⟩, fun M => ⟨fun ha' => ⟨ha', holds_of_lit h M⟩, fun h' => h'.1⟩⟩
-  · have hc : st.accepts (.and a.id b.id) = true :=
-      accepts_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, ha.1, ha.2, hb.1, hb.2])
-    refine ⟨⟨TermTable.mkNode_le _ _, TermTable.mkNode_valid hc⟩, fun M => ?_⟩
-    simp only [B.and, B.node, Holds, TermTable.mkNode_den hc M, NodeF.map, NodeF.eval, Val.toBool]
-    simp
-
-end
 
 namespace TermTable
 
@@ -323,176 +154,6 @@ theorem dens_le {t t' : TermTable} (hle : t.Le t') (M : SolverModel) {xs : List 
   List.map_congr_left fun x hx => den_le hle M (h x hx).1
 
 end TermTable
-
-section
-open TermTable
-variable {st : TermTable}
-
-theorem TermTable.mkNode_made {n : Node} (h : st.accepts n = true) :
-    Made st (st.mkNode n) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = (n.map fun j M' => T.den M' j).eval M :=
-  ⟨mkNode_le st n, fun T hT =>
-    ⟨(mkNode_valid h).le hT, fun M => by rw [den_get (hT _ _ (mkNode_get h))]⟩⟩
-
-/-- The made claim of a node whose children are valid at the sorts it wants: its value from theirs. -/
-theorem B.node_made {n : Node} (h : ∀ p ∈ n.wants, p.1 < st.size ∧ ∀ s, p.2 = some s → st.sortAt p.1 = s) :
-    Made st (B.node n st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = (n.map fun j M' => T.den M' j).eval M :=
-  TermTable.mkNode_made (accepts_of h)
-
-/-- Closes `node_made`'s hypothesis from the children's validity. -/
-syntax "wants_valid" : tactic
-macro_rules
-  | `(tactic| wants_valid) => `(tactic| (simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons,
-      List.zip_nil_left, List.mem_cons, List.mem_singleton, forall_eq_or_imp, forall_eq, List.not_mem_nil,
-      implies_true, and_true, Option.some.injEq, forall_eq'] <;>
-      simp_all [Tm.Valid]))
-
-theorem B.param_made (s : SmtSort) (i : Nat) : Made st (B.param s i st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.params i :=
-  B.node_made (by simp [NodeF.wants, NodeF.kids])
-
-theorem B.int_made (n : Int) : Made st (B.int n st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .int n :=
-  B.node_made (by simp [NodeF.wants, NodeF.kids])
-
-theorem B.str_made (x : Str) : Made st (B.str x st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .str x :=
-  B.node_made (by simp [NodeF.wants, NodeF.kids])
-
-theorem B.lit_made (b : Bool) : Made st (B.lit b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool b :=
-  B.node_made (by simp [NodeF.wants, NodeF.kids])
-
-theorem B.not_made {a : Tm .bool} (ha : a.Valid st) :
-    Made st (B.not a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool !(T.den M a.id).toBool :=
-  B.node_made (by wants_valid)
-
-theorem B.and_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.and a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool && (T.den M b.id).toBool) :=
-  B.node_made (by wants_valid)
-
-/-- `andT` folds a `true` side away; on boolean values it is their conjunction, and a `false` left side makes it
-`false` whatever the right side is. -/
-theorem B.andT_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.andT a b st) fun T r => r.Valid T ∧ (∀ M x y, T.den M a.id = .bool x → T.den M b.id = .bool y →
-      T.den M r.id = .bool (x && y)) ∧ ∀ M, T.den M a.id = .bool false → T.den M r.id = .bool false := by
-  unfold B.andT
-  split
-  · rename_i h
-    refine ⟨Le.refl _, fun T hT => ⟨hb.le hT, fun M x y hx hy => ?_, fun M hx => ?_⟩⟩
-    · have := holds_of_lit h M
-      rw [Holds, ← den_le hT M ha.1, hx] at this
-      simp only [Val.toBool] at this
-      rw [hy, this, Bool.true_and]
-    · have := holds_of_lit h M
-      rw [Holds, ← den_le hT M ha.1, hx] at this
-      simp [Val.toBool] at this
-  · split
-    · rename_i h
-      refine ⟨Le.refl _, fun T hT => ⟨ha.le hT, fun M x y hx hy => ?_, fun M hx => hx⟩⟩
-      have := holds_of_lit h M
-      rw [Holds, ← den_le hT M hb.1, hy] at this
-      simp only [Val.toBool] at this
-      rw [hx, this, Bool.and_true]
-    · refine (B.node_made (n := .and a.id b.id) (by wants_valid)).mono fun T r _ h =>
-        ⟨h.1, fun M x y hx hy => ?_, fun M hx => ?_⟩
-      · rw [h.2 M]
-        simp [NodeF.map, NodeF.eval, hx, hy, Val.toBool]
-      · rw [h.2 M]
-        simp [NodeF.map, NodeF.eval, hx, Val.toBool]
-
-theorem B.or_made {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.or a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool || (T.den M b.id).toBool) :=
-  B.node_made (by wants_valid)
-
-theorem B.ite_made {s : SmtSort} {c : Tm .bool} {a b : Tm s} (hc : c.Valid st) (ha : a.Valid st)
-    (hb : b.Valid st) :
-    Made st (B.ite c a b st) fun T r =>
-      r.Valid T ∧ ∀ M, T.den M r.id = if (T.den M c.id).toBool then T.den M a.id else T.den M b.id :=
-  B.node_made (by wants_valid)
-
-theorem B.eq_made {s : SmtSort} {a b : Tm s} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.eq a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool (T.den M a.id == T.den M b.id) :=
-  B.node_made (by wants_valid)
-
-theorem B.lt_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.lt a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool (decide ((T.den M a.id).toInt < (T.den M b.id).toInt)) :=
-  B.node_made (by wants_valid)
-
-theorem B.le_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.le a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool (decide ((T.den M a.id).toInt ≤ (T.den M b.id).toInt)) :=
-  B.node_made (by wants_valid)
-
-theorem B.add_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.add a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .int ((T.den M a.id).toInt + (T.den M b.id).toInt) :=
-  B.node_made (by wants_valid)
-
-theorem B.sub_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.sub a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .int ((T.den M a.id).toInt - (T.den M b.id).toInt) :=
-  B.node_made (by wants_valid)
-
-theorem B.mul_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.mul a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .int ((T.den M a.id).toInt * (T.den M b.id).toInt) :=
-  B.node_made (by wants_valid)
-
-theorem B.div_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.div a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id =
-      let x := (T.den M a.id).toInt
-      let y := (T.den M b.id).toInt
-      .int (if y = 0 then M.divZero x else x / y) :=
-  B.node_made (by wants_valid)
-
-theorem B.mod_made {a b : Tm .int} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.mod a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id =
-      let x := (T.den M a.id).toInt
-      let y := (T.den M b.id).toInt
-      .int (if y = 0 then M.modZero x else x % y) :=
-  B.node_made (by wants_valid)
-
-theorem B.len_made {a : Tm .str} (ha : a.Valid st) :
-    Made st (B.len a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .int (T.den M a.id).toStr.1.length :=
-  B.node_made (by wants_valid)
-
-theorem B.cat_made {a b : Tm .str} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.cat a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .str ((T.den M a.id).toStr ++ (T.den M b.id).toStr) :=
-  B.node_made (by wants_valid)
-
-theorem B.is_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
-    Made st (B.is d k a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).is d k) :=
-  B.node_made (by wants_valid)
-
-theorem B.sel_made {s : SmtSort} {d k j : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
-    Made st ((B.sel d k j a : B (Tm s)) st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M a.id) :=
-  B.node_made (by wants_valid)
-
-theorem B.ctor_made {d k : Nat} {args : List (Σ s, Tm s)} (ha : st.AllValid args) :
-    Made st (B.ctor d k args st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .ctor d k (T.dens M args) :=
-  (B.node_made fun p hp => by
-    have h1 := (List.of_mem_zip hp).1
-    have h2 := (List.of_mem_zip hp).2
-    obtain ⟨x, hx, e⟩ : ∃ x ∈ args, x.2.id = p.1 := by simpa [NodeF.kids] using h1
-    exact ⟨e ▸ (ha x hx).1, fun s hs => by simp [NodeF.kidSorts, hs] at h2⟩).mono
-    fun _ _ _ h => ⟨h.1, fun M => by rw [h.2]; simp [NodeF.map, NodeF.eval, TermTable.dens]⟩
-
-theorem B.mapL_made {α β : Type} {f : α → B β} {P : α → TermTable → β → Prop} {st0 : TermTable} :
-    {st : TermTable} → st0.Le st → (xs : List α) →
-    (∀ x ∈ xs, ∀ st', st0.Le st' → Made st' (f x st') (P x)) →
-    Made st (B.mapL f xs st) fun T ys => Ir.Forall2 (fun x y => P x T y) xs ys
-  | _, _, [], _ => Made.pure' fun _ _ => trivial
-  | st, h0, x :: xs, hf => by
-    show Made st ((f x >>= fun y => B.mapL f xs >>= fun ys => pure (y :: ys)) st) _
-    refine Made.bind' (hf x List.mem_cons_self st h0) fun y st1 h1 hy => ?_
-    refine Made.bind' (B.mapL_made (h0.trans h1) xs fun x' hx' st' h' =>
-      hf x' (List.mem_cons_of_mem _ hx') st' h') fun ys st2 h2 hys => ?_
-    exact Made.pure' fun T hT => ⟨hy T (h2.trans hT), hys T hT⟩
-
-theorem B.allT_made : {st : TermTable} → {as : List (Tm .bool)} → (∀ a ∈ as, a.Valid st) →
-    Made st (B.allT as st) fun T r => r.Valid T ∧ ∀ M, (T.Holds M r ↔ ∀ a ∈ as, T.Holds M a)
-  | st, [], _ => (B.lit_made true).mono fun T _ _ h => ⟨h.1, fun M => by simp [Holds, h.2, Val.toBool]⟩
-  | st, a :: r, h => by
-    show Made st ((B.allT r >>= fun t => B.and a t) st) _
-    refine Made.bind' (B.allT_made fun x hx => h x (List.mem_cons_of_mem _ hx)) fun t st1 h1 ht => ?_
-    refine (B.and_made ((h a List.mem_cons_self).le h1) (ht _ (Le.refl _)).1).mono fun T x hT hx => ⟨hx.1, fun M => ?_⟩
-    have := (ht T (Made.le (B.and_made ((h a List.mem_cons_self).le h1) (ht _ (Le.refl _)).1) |>.trans hT)).2 M
-    simp only [Holds, hx.2 M, Val.toBool, Bool.and_eq_true, List.mem_cons, forall_eq_or_imp] at this ⊢
-    exact and_congr Iff.rfl this
-
-end
 
 /-! ## Builders typed by their table
 
@@ -981,38 +642,6 @@ theorem gives_var (s : SmtSort) (n : Nat) : (Read.var (t := t) s n).Gives fun M 
 
 end Read
 
-/-- A value an untyped builder gave, with its claim in every table that keeps the one it is in. -/
-structure Claimed {α : Type} (P : TermTable → α → Prop) (u : TermTable) where
-  val : α
-  holds : ∀ T, u.Le T → P T val
-
-/-- What the untyped builder `x` builds from `t`, with the claim `h` of it: how typed builders reach untyped layers
-until those are typed. -/
-@[inline, irreducible] def B.grown {α : Type} {P : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P) :
-    Grown t (Claimed P) :=
-  let r := x t
-  ⟨r.2, h.1, ⟨r.1, h.2⟩⟩
-
-theorem B.grown_keeps {α : Type} {P : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P) :
-    (B.grown x h).Keeps fun X r => P X r.val :=
-  fun X hX => (B.grown x h).val.holds X hX
-
-/-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that
-keeps its handles valid reaches: how untyped callers reach typed readers until they are typed. -/
-@[inline] def B.typed {α : Type} {s : SmtSort} {F : TermTable → Type} (x : Tm s)
-    (f : {t : TermTable} → TmIn t s → Grown t F) (out : {t : TermTable} → F t → α) (other : B α) : B α := fun st =>
-  if h : x.Valid st then
-    let r := f ⟨x.id, h⟩
-    (out r.val, r.tab)
-  else other st
-
-theorem B.typed_made {α : Type} {s : SmtSort} {F : TermTable → Type} {x : Tm s} {st : TermTable} (h : x.Valid st)
-    {f : {t : TermTable} → TmIn t s → Grown t F} {out : {t : TermTable} → F t → α} {other : B α}
-    {P : TermTable → α → Prop} (hf : ∀ T, (f ⟨x.id, h⟩).tab.Le T → P T (out (f ⟨x.id, h⟩).val)) :
-    Made st (B.typed x f out other st) P := by
-  simp only [B.typed, h, dite_true]
-  exact ⟨(f _).le, hf⟩
-
 section Examples
 
 /-- `x + 1`, built twice, then `f(p) = p + 1` called at `x`. -/
@@ -1043,22 +672,15 @@ private def model : SolverModel :=
   | (t, [_, _, a, _, _, _, c]) => t.denOf model a == .int 42 && t.denOf model c == .int 42
   | _ => false
 
--- An ill-typed node is refused: `and` of two ints adds nothing and gets an id past the table.
-#guard match sample with
-  | (t, [x, one, _, _, _, _, _]) =>
-    let (r, t') := t.mkNode (.and x one)
-    r.id == t.size && t'.size == t.size
-  | _ => false
-
 -- A fork adds to its own segment: the parent keeps its size and does not find the fork's node, two forks give the
 -- same node the same id, and a fork finds its parent's nodes at their ids.
 #guard match sample with
-  | (t, [x, one, a, _, _, _, _]) =>
-    let (k₁, f₁) := t.fork.mkNode (.lit (.int 2))
-    let (k₂, _) := t.fork.mkNode (.lit (.int 2))
-    let (a', _) := t.fork.mkNode (.add x one)
-    k₁.id == k₂.id && k₁.id == t.size && f₁.size == t.size + 1 && t.size == 6 && a'.id == a &&
-      (t.lookup (.lit (.int 2))).isNone && f₁.lookup (.lit (.int 2)) == some k₁.id
+  | (t, [_, _, a, _, _, _, _]) =>
+    let k₁ := G.int 2 (t := t.fork)
+    let k₂ := G.int 2 (t := t.fork)
+    let a' := (G.var .int 0).bind (t := t.fork) fun _ x => (G.int 1).bind fun h one => G.add (x.lift h) one
+    k₁.val.id == k₂.val.id && k₁.val.id == t.size && k₁.tab.size == t.size + 1 && t.size == 6 && a'.val.id == a &&
+      (t.lookup (.lit (.int 2))).isNone && k₁.tab.lookup (.lit (.int 2)) == some k₁.val.id
   | _ => false
 
 end Examples

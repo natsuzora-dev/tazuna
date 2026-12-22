@@ -86,7 +86,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
     (G.sel de k 1 (entry.lift (h1.trans h2))).bind fun h3 b1 =>
     have l3 := h1.trans (h2.trans h3)
     let ic := CodeIn.ofTerm hi b1
-    (SiteDef.call (hd _ rfl) (h0.trans l3) (σe.lift h3) ⟨(ic.val, vc.val, ()), ic.valid, vc.valid.le l3, trivial⟩).bind
+    (SiteDef.call (hd _ rfl) (h0.trans l3) (σe.lift h3) (.cons ic (vc.up l3).single)).bind
       fun _ o =>
     (G.andT o.2.1 o.2.2).bind fun h5 c => .pure ((CodeIn.term rfl o.1).lift h5, c)
 
@@ -182,7 +182,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     have hσe : Rels M L t3 Γ' (Ty.up _ es.hΓ env) σe.val := hσ t3 h3 M [] vals _
       (by rw [hb2 t3 (h2.trans h3) M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
     have hic : Smt.Rel (T := T) M L t3 si (Ty.up _ hd1 x) (CodeIn.ofTerm hi b1).val :=
-      (CodeIn.ofTerm_rel b1 (.refl _)).2
+      (rel_ofTerm (.refl _)).2
         (by rw [hb1 t3 (.refl _) M, TmIn.lift_id, hen3, SolverModel.sel_self _ (by simp)]; exact hx)
     have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree T = true := by simp [hd1, hans]
     have E := ho X (h5.trans hX) M env hσe _ (rels2 hd1 hans hte2 hic (ha.le l3))
@@ -193,7 +193,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     · have hrs := E.2.2 hc3.1 hc3.2
       have e0 : (es.fn env).eval = Ty.up _ (es.fn env).ht (es.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
       erw [e0, Ty.up_fn _ Ty.bool _ hte2 rfl] at hrs
-      exact congrArg Val.toBool ((rel_bool _ _).1 hrs).2
+      exact congrArg Val.toBool ((RelWith_bool L).1 ((rel_term rfl _ (h5.trans hX)).1 hrs))
 
 end
 
@@ -260,20 +260,12 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   have l12 := l11.trans h12
   have hPS12 : SlotsValid t12 PS.val := PS.valid.le
     (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))))))))
-  (B.grown _ (Made.forall_models fun M => keepQs_made (T := lf.table) (M := M) (X0 := senv.tab)
-    (k := .dsl .fresh []) (w := pendingEntry T) (eq := B.eq) (kt := toT.tm) (eqOk_eq rfl) (h0.trans l12)
-    (toT.valid.le l12) hPS12)).bind fun {t13} h13 qs =>
-  have hqs13 := (qs.holds _ (.refl _) SolverModel.arbitrary).1
-  (B.grown _ (Made.forall (filterSlots_made (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T))
-    (P := fun _ => true) (hPS12.le h13) hqs13) fun key : (Ty.dsl .fresh []).den lf.table =>
-    filterSlots_made (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T))
-      (P := fun e => !((Ty.dsl .fresh []).deq lf.table key e.1 || (Ty.dsl .fresh []).deq lf.table e.1 key))
-      (hPS12.le h13) hqs13)).bind fun {t14} h14 kept =>
-  (B.grown _ (slotsTerm_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT)
-    (kept.holds _ (.refl _)).1.1)).bind fun {t15} h15 pT =>
+  (G.keepQs (.made fun _ p => G.eq p.1 p.2) (toT.lift l12) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
+  (G.filterSlots PS.val qs.val (hPS12.le h13) qs.valid).bind fun {t14} h14 kept =>
+  (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT kept).bind fun {t15} h15 pT =>
   have l15 := l12.trans (h13.trans (h14.trans h15))
   (encodeFinish L senv live (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
-    ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ ⟨pT.val.id, (pT.holds _ (.refl _)).1⟩
+    ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ pT
     (eo.1.lift (h13.trans (h14.trans h15)))).bind fun {t16} h16 fr =>
   (G.lit true).bind fun {t17} h17 tu =>
   have l12_17 := h13.trans (h14.trans (h15.trans (h16.trans h17)))
@@ -376,9 +368,10 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     fun {t10} h10 en hen => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t14} h14 kept hkept => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t15} h15 pT hpT => ?_
+  refine Grown.Keeps.bind (.forall fun M => G.keepQs_keeps (T := lf.table) (M := M) (k := .dsl .fresh []) (eq := .made fun _ p => G.eq p.1 p.2)
+    (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
+  refine Grown.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
+  refine Grown.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
   refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t16} h16 fr hfr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
@@ -395,7 +388,6 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨⟨o, eoh⟩, c4⟩ := eo
   obtain ⟨qs, qsh⟩ := qs
   obtain ⟨kept, kepth⟩ := kept
-  obtain ⟨pT, pTh⟩ := pT
   obtain ⟨⟨fo, hfoV⟩, cf⟩ := fr
   have hev : (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).Valid t2 := found_view_valid _ slh.2.2.1
   have x22 : t22.Le X := by le_chain
@@ -445,8 +437,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     his X x4 M, toBool_bool, Bool.and_eq_true] at hhb
   obtain ⟨hhf, hheq, hhis⟩ := hhb
   obtain ⟨tbl, htbl, hlist⟩ := hR.pending
-  obtain ⟨sv, ys, hv, hl, hw, hperm, hh⟩ := table_view (M := M) (X := X)
-    ⟨S.valid.2.2.2.2.1.le x0, htbl⟩ senv.hT
+  obtain ⟨sv, ys, hv, hl, hw, hperm, hh⟩ := table_val htbl senv.hT
   have hjl : (j : Nat) < sv.length := by rw [hl]; exact j.2
   have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
       pendingSlotV M (L.dtOf (pendingTable T)) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
@@ -521,7 +512,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have x08 : t.Le t8 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))))
   have hvcR8 : Smt.Rel M L t8 _ (Ty.up _ hans value)
       (CodeIn.ofTerm (L := L) (responseTy_termCoded hsh.2 _) (valT.lift x08)).val :=
-    (CodeIn.ofTerm_rel _ (.refl _)).2 (by erw [← den_le l8X M (valT.valid.le x08).1]; exact hval)
+    (rel_ofTerm (.refl _)).2 (by erw [← den_le l8X M (valT.valid.le x08).1]; exact hval)
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
     show sh.onResponse.fn _ = _; rw [hY3]
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
@@ -539,8 +530,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have hrem : PendingRel L lf (X.den M pT.id) (s.pending.filter (·.id != to)) := by
     have hkeyR : RelV (T := lf.table) L (.dsl .fresh []) (show (Ty.dsl .fresh []).den lf.table from to)
         (X.den M toT.id) := (RelWith_dsl L).2 hto
-    have hA := (hqs X x13 M).2.2 _ sv ys hkeyR ((hPS X x1).2 M sv hv hl hw) hh
-    obtain ⟨sv', hS', hh', hsnd⟩ := ((hkept X x14).2 _).2 M sv ys hA
+    have hA := (hqs X x13 M).2 _ sv ys hkeyR ((hPS X x1).2 M sv hv hl hw) hh
+    obtain ⟨sv', hS', hh', hsnd⟩ := (hkept X x14).2 M sv ys hA
     have hl' : sv'.length = senv.nT := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by
       have : p.2 ∈ sv.map (·.2) := hsnd ▸ List.mem_map_of_mem hp'
@@ -549,9 +540,9 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     let Q := fun (e : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table) =>
       !((Ty.dsl .fresh []).deq lf.table (to : Nat) e.1 || (Ty.dsl .fresh []).deq lf.table e.1 (to : Nat))
     let tbl' : PendingVal lf := ⟨tbl.1.filter Q, tbl.2.filter _⟩
-    have hrel := table_mk (x := tbl') senv.hT (hpT X x15).1 ((hpT X x15).2 M sv' hS') hl' hw'
+    have hrel := table_rel (x := tbl') senv.hT (hpT X x15 M sv' hS') hl' hw'
       (hperm.filter _) hh'
-    exact ⟨tbl', hrel.2, (List.Perm.of_eq (filter_pendingList lf to tbl.1)).trans (hlist.filter _)⟩
+    exact ⟨tbl', hrel, (List.Perm.of_eq (filter_pendingList lf to tbl.1)).trans (hlist.filter _)⟩
   let s' : State v := s.filterPending (·.id != to)
   have EV := (heo X x12).2 M hfA { state := s' }
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _

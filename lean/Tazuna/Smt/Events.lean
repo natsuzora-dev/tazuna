@@ -70,6 +70,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
   refine Grown.Keeps.bind (SiteDef.callOpen_exact hd h0 σ ans.single) fun h1 o ho => ?_
   refine Grown.Keeps.bind (G.knownList_keeps EL.h _) fun h2 LS hLS => fun X hX M env a hσr hacr => ?_
   dsimp only [Grown.pure]
+  have hX1 := h2.trans hX
   have hta : (Ty.tuple [r]).isStructureFree T = true := by simp [hr]
   have hle : (Ty.list e).isStructureFree T = true := by simp [he]
   obtain ⟨c1, c2, c3⟩ := ho X (h2.trans hX) M env hσr _ (rels1 hr hta hacr)
@@ -77,7 +78,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
   have hevs := c3 h1 h2
   have e0 : (site.fn env).eval = Ty.up _ (site.fn env).ht (site.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
   erw [e0, Ty.up_fn _ _ _ hta hle] at hevs
-  obtain ⟨sv, hS, hh⟩ := hLS X ((Grown.le _).trans hX) M _ ((rel_sorted (h := rfl) _).1 hevs).2
+  obtain ⟨sv, hS, hh⟩ := hLS X ((Grown.le _).trans hX) M _ ((rel_term rfl _ hX1).1 hevs)
   erw [Ty.up_list _ _ he] at hh
   exact ⟨sv, hS, hh⟩
 

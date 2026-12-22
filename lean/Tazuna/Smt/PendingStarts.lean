@@ -1,6 +1,5 @@
 import Tazuna.Smt.StepEnv
 import Tazuna.Smt.Own
-import Tazuna.Smt.EncodeExact
 import Tazuna.Semantics.Start
 
 namespace Tazuna.Smt
@@ -763,13 +762,9 @@ they fit. -/
 def encodePending (L : Layout) {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {t : TermTable}
     (pending : TmIn t (L.sort (pendingTable T))) (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) :
     Grown t (fun u => TmIn u (L.sort (pendingTable T)) × TmIn u .bool) :=
-  (B.grown _ (slotsOf_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT) (n := senv.nT)
-    (ss := [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) pending.valid)).bind fun h1 U =>
-  (B.grown _ (moveAll_made (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) senv.dT senv.dtT
-    (news.valid.le h1) (U.holds _ (.refl _)).1)).bind fun _ mv =>
-  have hmv : SlotsValid _ mv.val.1 ∧ mv.val.2.Valid _ := ⟨(mv.holds _ (.refl _)).1, (mv.holds _ (.refl _)).2.1⟩
-  (B.grown _ (slotsTerm_made (d := L.dtOf (pendingTable T)) (dt := senv.dtT) hmv.1)).bind fun h3 r =>
-  .pure (⟨r.val.id, (r.holds _ (.refl _)).1⟩, ⟨mv.val.2.id, hmv.2.le h3⟩)
+  (G.slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending).bind fun h1 U =>
+  (G.moveAll senv.dT senv.dtT U news.val (news.valid.le h1)).bind fun _ mv =>
+  (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT mv.1).bind fun h3 r => .pure (r, mv.2.lift h3)
 
 /-- The pending table after the step: the condition is exact for the new entries fitting; where it holds, the table
 holds the old entries and one written entry per new request. -/
@@ -789,13 +784,13 @@ theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   unfold encodePending
   have h1 := senv.hT
   have hdt := collD_dtOf h1
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1' U hU => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 mv hmv => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 r ht => fun X hX => ?_
+  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1' U hU => ?_
+  refine Grown.Keeps.bind (G.moveAll_keeps (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) _ _ _ _ _) fun {t2} h2 mv hmv => ?_
+  refine Grown.Keeps.bind (G.slotsTerm_keeps _) fun {t3} h3 r ht => fun X hX => ?_
   dsimp only [Grown.pure]
-  simp only [TmIn.tm_mk]
-  obtain ⟨-, hmv2, hmove, hexact⟩ := hmv X (h3.trans hX)
-  obtain ⟨-, -, hUd⟩ := hU X (h2.trans (h3.trans hX))
+  simp only [TmIn.lift_tm]
+  obtain ⟨hmove, hexact⟩ := hmv X (h3.trans hX)
+  have hUd := (hU X (h2.trans (h3.trans hX))).2
   intro M ps0 reqs sv zs xs n0 hpend hS hw hh hxs hq
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
@@ -842,8 +837,8 @@ theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
       exact beq_false_of_ne h1
     · change (@BEq.beq Nat _ b.1 a.1) = false
       exact beq_false_of_ne (Ne.symm h1)⟩
-  refine ⟨tbl', (table_mk (x := tbl') h1 (ht X hX).1 ((ht X hX).2 M tv' hS') (by rw [hl', hl]) hw'
-    (List.Perm.refl _) hh').2, ?_⟩
+  refine ⟨tbl', table_rel (x := tbl') h1 (ht X hX M tv' hS') (by rw [hl', hl]) hw'
+    (List.Perm.refl _) hh', ?_⟩
   simp only [pendingList]
   refine (hperm.map _).trans ?_
   rw [List.map_append]

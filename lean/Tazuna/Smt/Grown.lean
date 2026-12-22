@@ -69,6 +69,9 @@ variable {t t' : TermTable} {s : SmtSort}
 /-- The plain handle with its proof, as lists of handles hold it. -/
 @[inline, reducible] def plain (x : TmIn t s) : In (@Tm.Valid s) t := ⟨x.tm, x.valid⟩
 
+/-- The handle at a sort equal to its own. -/
+@[inline] def cast {s' : SmtSort} (h : s = s') (x : TmIn t s) : TmIn t s' := ⟨x.id, h ▸ x.valid⟩
+
 @[simp] theorem tm_mk (x : Tm s) (h : (⟨x.id⟩ : Tm s).Valid t) : (⟨x.id, h⟩ : TmIn t s).tm = x := rfl
 
 @[simp] theorem lift_id (x : TmIn t s) (h : t.Le t') : (x.lift h).id = x.id := rfl
@@ -150,6 +153,10 @@ def Keeps (x : Grown t F) (Q : {u : TermTable} → TermTable → F u → Prop) :
 
 variable {Q Q' : {u : TermTable} → TermTable → F u → Prop}
 
+/-- What is built, with a claim that holds of it. -/
+@[inline] def sure (x : Grown t F) {P : {u : TermTable} → F u → Prop} (h : x.Sat P) : Grown t fun u => { a : F u // P a } :=
+  ⟨x.tab, x.le, x.val, h⟩
+
 /-- A claim on what a `bind` builds is one on what its continuation builds. -/
 theorem keeps_bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' → Grown t' G}
     {Q : {u : TermTable} → TermTable → G u → Prop} (h : (k x.le x.val).Keeps Q) : (x.bind k).Keeps Q := h
@@ -159,6 +166,10 @@ theorem Keeps.mono {x : Grown t F} (h : x.Keeps Q) (hq : ∀ X, x.tab.Le X → Q
 
 theorem Keeps.and {x : Grown t F} (h : x.Keeps Q) (h' : x.Keeps Q') : x.Keeps fun X r => Q X r ∧ Q' X r :=
   fun X hX => ⟨h X hX, h' X hX⟩
+
+/-- A claim of each `i`, as one claim of them all. -/
+theorem Keeps.forall {ι : Type} {x : Grown t F} {Q : ι → {t' : TermTable} → TermTable → F t' → Prop} (h : ∀ i, x.Keeps (Q i)) :
+    x.Keeps fun X r => ∀ i, Q i X r := fun X hX i => h i X hX
 
 theorem Keeps.weaken {t₀ : TermTable} {x : Grown t F} (h : x.Keeps Q) (hle : t₀.Le t) : (x.weaken hle).Keeps Q := h
 
@@ -170,6 +181,9 @@ theorem Keeps.bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' �
   hk x.le x.val hx
 
 end Grown
+
+/-- A build that any table can take. -/
+abbrev Make (F : TermTable → Type) := (t : TermTable) → Grown t F
 
 /-- Values whose nodes are in a table of their own, with no start a reader needs. -/
 abbrev Rooted (F : TermTable → Type) := Grown .empty F

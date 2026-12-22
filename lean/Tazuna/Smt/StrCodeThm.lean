@@ -1,5 +1,5 @@
 import Tazuna.Smt.StrCode
-import Tazuna.Smt.EncodePrim
+import Tazuna.Smt.EncodeRelThm
 import Tazuna.Smt.Order
 
 namespace Tazuna.Smt

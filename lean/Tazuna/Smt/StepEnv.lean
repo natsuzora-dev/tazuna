@@ -6,7 +6,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir
+open Tazuna.Ir GrownE
 
 /-- What one step's encoding reads of the layout for the service `v`: the request and pending entry datatypes, the
 pending table, and their defaults. The pending entry type is read under the service's layout table `lf.table`. -/
@@ -26,62 +26,42 @@ structure StepEnv (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) where
   optMs : Found L (Ty.option (.point .ms))
   requests : RequestKeys L v.event
 
-def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : EncM (StepEnv L lf) :=
+def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} :
+    GrownE t (In fun X (s : StepEnv L lf) => s.dflt.Valid X ∧ s.pdflt.Valid X) :=
   match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
     hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] with
-  | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT) => do
-    let dflt ← needO (lacks T (.dsl .request [v.event])) (requestDefault L T v.event)
-    let pdflt ← needO (lacks lf.table (pendingEntry T)) (defaultT L lf.table (pendingEntry T))
-    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, pdflt, ← Found.of L T (Ty.option (.point .ms)),
-      RequestKeys.of L v.event⟩
-  | none, _, _ => gap (lacks T (.dsl .request [v.event]))
-  | _, none, _ => gap (lacks lf.table (pendingEntry T))
-  | _, _, .error r => throw r
+  | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT) =>
+    bindE (orGap (lacks T (.dsl .request [v.event])) (G.requestDefault L T v.event)) fun _ dflt =>
+    bindE (orGap (lacks lf.table (pendingEntry T)) (G.defaultT L lf.table (pendingEntry T))) fun h pdflt =>
+    look (Found.of L T (Ty.option (.point .ms))) fun optMs _ =>
+    .pure (.ok ⟨⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt.tm, pdflt.tm, optMs, RequestKeys.of L v.event⟩, dflt.valid.le h, pdflt.valid⟩)
+  | none, _, _ => .pure (.error (lacks T (.dsl .request [v.event])))
+  | _, none, _ => .pure (.error (lacks lf.table (pendingEntry T)))
+  | _, _, .error r => .pure (.error r)
 
-/-- The defaults a step reads are built in every table after. -/
-theorem StepEnv.of_made (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (st : TermTable) :
-    MadeOk st ((StepEnv.of L lf).run st) fun X s => s.dflt.Valid X ∧ s.pdflt.Valid X := by
-  unfold StepEnv.of
-  split
-  · refine MadeOk.bind (MadeOk.needO fun b hb => requestDefault_made _ b hb st) fun _ st1 _ hd => ?_
-    refine MadeOk.bind (MadeOk.needO fun b hb => defaultT_made _ b hb st1) fun _ st2 h2 hp => ?_
-    refine MadeOk.bind (MadeOk.ofExcept (P := fun _ _ => True) fun _ _ _ _ => trivial) fun _ st3 h3 _ => ?_
-    exact MadeOk.pure fun X hX => ⟨hd X (h2.trans (h3.trans hX)), hp X (h3.trans hX)⟩
-  · exact MadeOk.throw
-  · exact MadeOk.throw
-  · exact MadeOk.throw
+instance {L : Layout} {d e : Ty} {m : MachineV T d e} : Stays fun X (me : MachineEnv L m) => me.Ok X :=
+  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
+
+/-- What each machine's environment built in `X` means. -/
+def MachineEnvsOk {L : Layout} {d e : Ty} {ms : List (MachineV T d e)} (X : TermTable) (mes : PerMachine (MachineEnv L) ms) : Prop :=
+  ∀ p ∈ mes.toSigma, p.2.Ok X
+
+instance {L : Layout} {d e : Ty} {ms : List (MachineV T d e)} : Stays (MachineEnvsOk (L := L) (ms := ms)) :=
+  ⟨fun h hle p hp => Stays.le (V := fun X (me : MachineEnv L p.1) => me.Ok X) (h p hp) hle⟩
 
 /-- Each machine's environment, its handlers defined: every machine's errors, not only the first's. -/
 def machineEnvs (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) :
-    (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) →
-    B (Except (List EncodeGaps) (PerMachine (MachineEnv L) ms))
-  | [], _ => pure (.ok .nil)
-  | m :: ms, hk => do
-    let r ← bothAll (do
-        match ← bothAll (MachineCode.of L hd he m) (MachineChecks.of L m) with
-        | .ok (mc, ck) => singleB (MachineEnv.of L hd he m (hk m (by simp)) mc ck)
-        | .error e => pure (.error e))
-      (machineEnvs L hd he ms fun m' h => hk m' (by simp [h]))
-    pure ((fun p => .cons p.1 p.2) <$> r)
-
-/-- Each machine's environment holds what `MachineEnv.Ok` says in every table after. -/
-theorem machineEnvs_made (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) :
-    (ms : List (MachineV T d e)) → (hk : ∀ m ∈ ms, m.key.termCoded = true) → (st : TermTable) →
-    MadeAll st (machineEnvs L hd he ms hk st) fun X mes => ∀ p ∈ mes.toSigma, p.2.Ok X
-  | [], _, _ => MadeAll.pure fun a ha _ _ p hp => by cases ha; simp [PerMachine.toSigma] at hp
-  | m :: ms, hk, st => by
-    simp only [machineEnvs]
-    refine MadeAll.map (MadeAll.mono (MadeAll.bothAll (P := fun X (me : MachineEnv L m) => me.Ok X) ?_
-      fun st' _ => machineEnvs_made L hd he ms _ st') fun T p _ hp => ?_)
-    · refine Made.bind' (MadeAll.bothAll (MachineCode.of_made hd he m st) fun st' _ => MachineChecks.of_made m st')
-        fun r st1 _ hr => ?_
-      cases r with
-      | ok mc =>
-        have h := hr _ (TermTable.Le.refl _) _ rfl
-        exact MadeAll.singleB (MachineEnv.of_made hd he m _ h.1 h.2 (TermTable.Le.refl _))
-      | error _ => exact MadeAll.pure fun a ha => nomatch ha
-    · simp only [PerMachine.toSigma_cons, List.mem_cons, forall_eq_or_imp]
-      exact ⟨hp.1, hp.2⟩
+    (ms : List (MachineV T d e)) → (∀ m ∈ ms, m.key.termCoded = true) → {t : TermTable} →
+    Report t (In (MachineEnvsOk (L := L) (ms := ms)))
+  | [], _, _ => .pure (.ok ⟨.nil, fun _ h => nomatch h⟩)
+  | m :: ms, hk, _ =>
+    (Report.both (P := fun X (me : MachineEnv L m) => me.Ok X)
+      (((MachineCode.of L hd he m).both fun _ => MachineChecks.of L m).andThen fun _ r =>
+        .one (MachineEnv.of hd he m (hk m (by simp)) ⟨r.val.1, r.valid.1⟩ ⟨r.val.2, r.valid.2⟩))
+      fun _ => machineEnvs L hd he ms fun m' h => hk m' (by simp [h])).map (fun p => .cons p.1 p.2)
+    fun h => by
+      simp only [MachineEnvsOk, PerMachine.toSigma_cons, List.mem_cons, forall_eq_or_imp]
+      exact h
 
 def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite T Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
@@ -121,36 +101,18 @@ abbrev OwnShape.Code (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v k
   | .command x .. => CommandCode L x
   | .query x .. => QueryCode L x
 
-def OwnShape.code (L : Layout) {v : ServiceV T} {key : OwnKey} (tys : TermTys v) :
-    (sh : OwnShape v key) → EncM (sh.Code L × Tm .bool)
-  | .command x hx .. => CommandCode.of L x (tys.ownCommands x hx)
-  | .query x hx .. => QueryCode.of L x (tys.ownQueries x hx)
-
 /-- The definition of an own kind's `on_response`: its site's, applied to the command's result or the query's. -/
 abbrev OwnShape.Response (L : Layout) {v : ServiceV T} {key : OwnKey} : OwnShape v key → Type
   | .command x _ Γ _ _ => SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)
   | .query x _ Γ _ _ => SiteDef T L Γ [x.result] (.list v.event)
 
-def OwnShape.respond (L : Layout) {v : ServiceV T} {key : OwnKey} (tys : TermTys v) :
-    (sh : OwnShape v key) → EncM (sh.Response L)
-  | .command _ _ _ site _ => site.define L rfl rfl
-  | .query x hx _ site _ => site.define L (by simp [(tys.ownQueries x hx).2]) rfl
-
 /-- An own kind the service sends: its shape, its handlers' codes, and its `on_response`'s definition, each encoded
 once. -/
-structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) where
+structure OwnEntry (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (key : OwnKey) where
   shape : OwnShape v key
   shape_eq : ownShape v P key = some shape
-  code : DefOf (shape.code L tys)
-  onResponse : DefOf (shape.respond L tys)
-
-def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) :
-    B (Except (List EncodeGaps) (OwnEntry L P v tys key)) :=
-  match h : ownShape v P key with
-  | some sh => do
-    let r ← bothAll (singleB (sh.code L tys)) (singleB (sh.respond L tys))
-    pure ((fun (c, r) => ⟨sh, h, c, r⟩) <$> r)
-  | none => pure (.error [(EncodeGap.layout (.externalKind key.name.name) : EncodeGaps)])
+  code : shape.Code L × Tm .bool
+  onResponse : shape.Response L
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
@@ -159,10 +121,8 @@ open TermTable
 /-- What an own kind's handler codes built in `X` mean: its command's or query's definitions, and a condition exact
 for their fittings. -/
 def OwnShape.CodeOk (X : TermTable) {key : OwnKey} : (sh : OwnShape v key) → sh.Code L × Tm .bool → Prop
-  | .command x .., c => CommandCode.Ok X c.1 ∧ c.2.Valid X ∧ ∀ M, (X.Holds M c.2 ↔
-      RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures)
-  | .query x .., c => QueryCode.Ok X c.1 ∧ c.2.Valid X ∧ ∀ M, (X.Holds M c.2 ↔
-      RuleV.fits L.count x.validates ∧ (x.resolve.fits L.count).1)
+  | .command x .., c => CommandCode.Ok X c.1 ∧ Decides (x.fits L.count) X c.2
+  | .query x .., c => QueryCode.Ok X c.1 ∧ Decides (x.fits L.count) X c.2
 
 /-- What an own kind's `on_response` built in `X` means: its site's function. -/
 def OwnShape.ResponseOk (X : TermTable) {key : OwnKey} : (sh : OwnShape v key) → sh.Response L → Prop
@@ -172,34 +132,36 @@ def OwnShape.ResponseOk (X : TermTable) {key : OwnKey} : (sh : OwnShape v key) �
 theorem OwnShape.CodeOk.le {X X' : TermTable} {key : OwnKey} {sh : OwnShape v key} {c : sh.Code L × Tm .bool}
     (h : sh.CodeOk X c) (hle : X.Le X') : sh.CodeOk X' c := by
   cases sh with
-  | command => exact ⟨h.1.le hle, h.2.1.le hle, fun M => (Holds.le hle h.2.1.1).trans (h.2.2 M)⟩
-  | query => exact ⟨h.1.le hle, h.2.1.le hle, fun M => (Holds.le hle h.2.1.1).trans (h.2.2 M)⟩
+  | command => exact ⟨h.1.le hle, h.2.le hle⟩
+  | query => exact ⟨h.1.le hle, h.2.le hle⟩
 
-theorem OwnShape.code_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : TermTable) :
-    MadeOk st ((sh.code L tys).run st) fun X c => sh.CodeOk X c := by
-  cases sh with
-  | command x hx => exact CommandCode.of_made x (tys.ownCommands x hx) st
-  | query x hx => exact QueryCode.of_made x (tys.ownQueries x hx) st
+instance {key : OwnKey} {sh : OwnShape v key} : Stays fun X (c : sh.Code L × Tm .bool) => sh.CodeOk X c := ⟨.le⟩
 
-theorem OwnShape.respond_made (tys : TermTys v) {key : OwnKey} (sh : OwnShape v key) (st : TermTable) :
-    MadeOk st ((sh.respond L tys).run st) fun X d => sh.ResponseOk X d := by
-  cases sh with
-  | command _ _ _ site => exact site.define_made _ rfl st
-  | query _ _ _ site => exact site.define_made _ rfl st
+theorem OwnShape.ResponseOk.le {X X' : TermTable} {key : OwnKey} {sh : OwnShape v key} {d : sh.Response L}
+    (h : sh.ResponseOk X d) (hle : X.Le X') : sh.ResponseOk X' d := by
+  cases sh <;> exact SiteDef.Ok.le h hle
+
+def OwnShape.code (L : Layout) {key : OwnKey} (tys : TermTys v) {t : TermTable} :
+    (sh : OwnShape v key) → GrownE t (In fun X (c : sh.Code L × Tm .bool) => sh.CodeOk X c)
+  | .command x hx .. => CommandCode.of L x (tys.ownCommands x hx)
+  | .query x hx .. => QueryCode.of L x (tys.ownQueries x hx)
+
+def OwnShape.respond (L : Layout) {key : OwnKey} (tys : TermTys v) {t : TermTable} :
+    (sh : OwnShape v key) → GrownE t (In fun X (d : sh.Response L) => sh.ResponseOk X d)
+  | .command _ _ _ site _ => site.define L rfl rfl
+  | .query x hx _ site _ => site.define L (by simp [(tys.ownQueries x hx).2]) rfl
 
 /-- What an own kind's entry built in `X` means: its handlers' codes and its `on_response`. -/
-def OwnEntry.Ok (X : TermTable) {tys : TermTys v} {key : OwnKey} (e : OwnEntry L P v tys key) : Prop :=
+def OwnEntry.Ok (X : TermTable) {key : OwnKey} (e : OwnEntry L P v key) : Prop :=
   e.shape.CodeOk X e.code ∧ e.shape.ResponseOk X e.onResponse
 
-theorem OwnEntry.of_made (tys : TermTys v) (key : OwnKey) (st : TermTable) :
-    MadeAll st (OwnEntry.of L P v tys key st) fun X e => e.Ok X := by
-  generalize hy : OwnEntry.of L P v tys key = y
-  unfold OwnEntry.of at hy
-  split at hy <;> subst hy
-  · rename_i sh _
-    exact MadeAll.map (MadeAll.bothAll (MadeAll.singleB (sh.code_made tys st))
-      fun st' _ => MadeAll.singleB (sh.respond_made tys st'))
-  · exact MadeAll.pure fun _ ha => nomatch ha
+instance {key : OwnKey} : Stays fun X (e : OwnEntry L P v key) => e.Ok X := ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
+
+def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) {t : TermTable} :
+    Report t (In fun X (e : OwnEntry L P v key) => e.Ok X) :=
+  match h : ownShape v P key with
+  | some sh => (Report.one (sh.code L tys)).both (fun _ => .one (sh.respond L tys)) |>.map (fun (c, r) => ⟨sh, h, c, r⟩) id
+  | none => .pure (.error [(EncodeGap.layout (.externalKind key.name.name) : EncodeGaps)])
 
 end
 
@@ -207,24 +169,11 @@ theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty)
   | some _ => rfl
   | none => h
 
-/-- A request's `ensures` defined once, if it has one. -/
-def _root_.Tazuna.Ir.ExternalShape.ensuresDefine (L : Layout) {e : Ty} (sh : ExternalShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
-    EncM (Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)) :=
-  match sh.ensures.get? with
-  | none => pure none
-  | some ⟨Γ, es⟩ => (fun d => some ⟨Γ, d⟩) <$> es.define L (by simp [hsh.1, responseTy_termCoded hsh.2]) rfl
-
 /-- A pending request's response handlers, each defined once: its `on_response` and its `ensures`. -/
 structure ResponseDefs (L : Layout) {e : Ty} (sh : PendingShape T e) where
   hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true
-  onResponse : DefOf (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)
-  ensures : DefOf (sh.ensuresDefine L hsh)
-
-def ResponseDefs.of (L : Layout) {e : Ty} (sh : PendingShape T e) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
-    B (Except (List EncodeGaps) (ResponseDefs L sh)) := do
-  let r ← bothAll (singleB (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)) (singleB (sh.ensuresDefine L hsh))
-  pure ((fun (o, n) => ⟨hsh, o, n⟩) <$> r)
+  onResponse : SiteDef T L sh.responseΓ [responseTy sh.result sh.rejection] (.list e)
+  ensures : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)
 
 section
 variable {L : Layout}
@@ -236,25 +185,28 @@ def EnsuresOk (X : TermTable) {e : Ty} (sh : ExternalShape T e)
   (sh.ensures.get? = none ∧ d = none) ∨
     ∃ Γ es dΓ, sh.ensures.get? = some ⟨Γ, es⟩ ∧ d = some ⟨Γ, dΓ⟩ ∧ SiteDef.Ok X es dΓ
 
-theorem ensuresDefine_made {e : Ty} (sh : ExternalShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (st : TermTable) :
-    MadeOk st ((sh.ensuresDefine L hsh).run st) fun X d => EnsuresOk X sh d := by
-  unfold ExternalShape.ensuresDefine
-  split
-  · rename_i h
-    exact MadeOk.pure fun _ _ => .inl ⟨h, rfl⟩
-  · rename_i Γ es h
-    exact MadeOk.map ((es.define_made _ rfl st).mono fun _ dΓ _ hd => .inr ⟨Γ, es, dΓ, h, rfl, hd⟩)
+/-- A request's `ensures` defined once, if it has one. -/
+def _root_.Tazuna.Ir.ExternalShape.ensuresDefine (L : Layout) {e : Ty} (sh : ExternalShape T e)
+    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) {t : TermTable} : GrownE t (In fun X d => EnsuresOk (L := L) X sh d) :=
+  match h : sh.ensures.get? with
+  | none => .pure (.ok ⟨none, .inl ⟨h, rfl⟩⟩)
+  | some ⟨Γ, es⟩ => bindE (es.define L (by simp [hsh.1, responseTy_termCoded hsh.2]) rfl) fun _ d =>
+    .pure (.ok ⟨some ⟨Γ, d.val⟩, .inr ⟨Γ, es, d.val, h, rfl, d.valid⟩⟩)
 
 /-- What a pending request's response handlers defined in `X` mean: each its site's function. -/
 def ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T e} (rd : ResponseDefs L sh) : Prop :=
   SiteDef.Ok X sh.onResponse rd.onResponse ∧ EnsuresOk X sh.toExternalShape rd.ensures
 
-theorem ResponseDefs.of_made {e : Ty} (sh : PendingShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) (st : TermTable) :
-    MadeAll st (ResponseDefs.of L sh hsh st) fun X rd => rd.Ok X :=
-  MadeAll.map (MadeAll.bothAll (MadeAll.singleB (sh.onResponse.define_made _ rfl st))
-    fun st' _ => MadeAll.singleB (ensuresDefine_made sh.toExternalShape hsh st'))
+instance {e : Ty} {sh : ExternalShape T e} : Stays fun X d => EnsuresOk (L := L) X sh d :=
+  ⟨fun h hle => h.imp id fun ⟨Γ, es, d, h1, h2, h3⟩ => ⟨Γ, es, d, h1, h2, h3.le hle⟩⟩
+
+instance {e : Ty} {sh : PendingShape T e} : Stays fun X (rd : ResponseDefs L sh) => rd.Ok X :=
+  ⟨fun h hle => ⟨h.1.le hle, Stays.le (V := fun X d => EnsuresOk X _ d) h.2 hle⟩⟩
+
+def ResponseDefs.of (L : Layout) {e : Ty} (sh : PendingShape T e) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
+    {t : TermTable} : Report t (In fun X (rd : ResponseDefs L sh) => rd.Ok X) :=
+  (Report.one (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)).both (fun _ => .one (sh.ensuresDefine L hsh))
+  |>.map (fun (o, n) => ⟨hsh, o, n⟩) id
 
 end
 
@@ -474,151 +426,25 @@ theorem SymInput.wfT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)}
-
-/-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
-they do not fit. -/
-def collT (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
-    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : Option (B (Tm (L.sort c))) := do
-  let (_, n, dt) ← L.coll? c item
-  let dflt ← defaultsS L T item
-  if xs.length ≤ n then some do
-    let dflt ← dflt
-    let tr ← B.lit true
-    let ff ← B.lit false
-    pure ((← slotsTerm (L.dtOf c) dt (xs.map (tr, ·) ++ List.replicate (n - xs.length) (ff, dflt))).cast hs.symm)
-  else none
-
-def initState {v : ServiceV T} (lf : LayoutFacts v) : Option (B (SymState L v)) := do
-  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
-  let p ← collT L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] []
-  let tables ← tablesOf v.machines
-  pure do
-    let r ← r
-    let p ← p
-    let tables ← tables
-    let z ← B.int 0
-    pure ⟨r, z, z, z, p, tables⟩
-where
-  tablesOf : (ms : List (MachineV T v.data v.event)) → Option (B (PerMachine (fun m => Tm (L.sort m.table)) ms))
-    | [] => some (pure .nil)
-    | m :: ms => do
-      let t ← collT L T m.table [m.key, m.state] []
-      let ts ← tablesOf ms
-      pure do
-        let t ← t
-        pure (.cons t (← ts))
-
-end
-
-section
 variable {L : Layout}
 
-private theorem slotsDen_items {ss : List SmtSort} {X : TermTable} {M : SolverModel} {tr : Tm .bool}
-    (htr : X.den M tr.id = .bool true) {R : List (Slot ss)} {rv : List (Bool × List Val)} (hR : SlotsDen X M R rv) :
-    (xs : List (SlotItems ss)) →
-    SlotsDen X M (xs.map (tr, ·) ++ R) (xs.map (fun x => (true, x.dens X M)) ++ rv)
-  | [] => hR
-  | _ :: xs => ⟨htr, rfl, slotsDen_items htr hR xs⟩
-
-private theorem slotsDen_free {ss : List SmtSort} {X : TermTable} {M : SolverModel} {ff : Tm .bool}
-    (hff : X.den M ff.id = .bool false) (d : SlotItems ss) :
-    (k : Nat) → SlotsDen X M (List.replicate k (ff, d)) (List.replicate k (false, d.dens X M))
-  | 0 => trivial
-  | k + 1 => ⟨hff, rfl, slotsDen_free hff d k⟩
-
-/-- A collection's term holds its items' and its defaults' nodes; its value is the collection whose occupied slots
-are the items'. -/
-theorem collT_made (T : TypeTable) (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
-    (hs : L.sort c = .dt (L.dtOf c)) {st : TermTable} (hx : ∀ x ∈ xs, x.Valid st) {b : B (Tm (L.sort c))}
-    (hb : collT L T c item xs hs = some b) : Made st (b st) fun X r => r.Valid X ∧ ∀ M, ∃ d n dt sv,
-      L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧ X.den M r.id = slotsVal d dt sv ∧
-      (∀ p ∈ sv, p.2.length = item.length) ∧ occupied sv = xs.map (·.dens X M) := by
-  simp only [collT, Option.bind_eq_bind, Option.bind_eq_some_iff] at hb
-  obtain ⟨⟨d, n, dt⟩, hco, db, hdb, hb⟩ := hb
-  split at hb
-  case isFalse => cases hb
-  rename_i hle
-  dsimp only at hle
-  simp only [Option.some.injEq] at hb
-  subst hb
-  refine Made.bind' (defaultsS_made item db hdb st) fun dflt st1 h1 hd => ?_
-  refine Made.bind' (B.lit_made true) fun tr st2 h2 htr => ?_
-  refine Made.bind' (B.lit_made false) fun ff st3 h3 hff => ?_
-  refine Made.bind' (slotsTerm_made fun sl hsl => ?_) fun r st4 h4 hr =>
-    Made.pure' fun X hX => ⟨(hr X hX).1.cast _, fun M => ?_⟩
-  · simp only [List.mem_append, List.mem_map, List.mem_replicate] at hsl
-    rcases hsl with ⟨x, hxs, rfl⟩ | ⟨-, rfl⟩
-    · exact ⟨(htr _ h3).1, (hx x hxs).le (h1.trans (h2.trans h3))⟩
-    · exact ⟨(hff _ (TermTable.Le.refl _)).1, hd _ (h2.trans h3)⟩
-  · have l4 := h4.trans hX
-    refine ⟨d, n, dt, xs.map (fun x => (true, x.dens X M)) ++
-      List.replicate (n - xs.length) (false, dflt.dens X M), hco, by simp; omega, ?_, ?_, ?_⟩
-    · rw [Tm.cast_id, ← Layout.dtOf_eq (Layout.coll?_eq.1 hco).1, (hr X hX).2 M _ (slotsDen_items ((htr X (h3.trans l4)).2 M)
-        (slotsDen_free ((hff X l4).2 M) dflt _) xs)]
-    · intro p hp
-      simp only [List.mem_append, List.mem_map, List.mem_replicate] at hp
-      rcases hp with ⟨x, -, rfl⟩ | ⟨-, rfl⟩ <;> simp [SlotItems.length_dens]
-    · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
-
-/-- An empty table's term relates to the empty table. -/
-theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den T} (hx : x.1 = []) {X : TermTable} {M : SolverModel} {r : Tm (L.sort (.table k w))}
-    (h : ∃ d n dt sv, L.coll? (.table k w) [k, w] = some (d, n, dt) ∧ sv.length = n ∧ X.den M r.id = slotsVal d dt sv ∧
-      (∀ p ∈ sv, p.2.length = [k, w].length) ∧ occupied sv = ([] : List (SlotItems ([k, w].map L.sort))).map (·.dens X M)) :
-    RelV (T := T) L (.table k w) x (X.den M r.id) := by
-  obtain ⟨d, n, dt, sv, hco, hl, hv, hw, hocc⟩ := h
-  refine (RelWith_table L).2 ⟨d, n, dt, sv, hco, hl, hv, hw, x.1, .refl _, ?_⟩
-  unfold Holds2
-  rw [hocc, hx]
-  trivial
+/-- The term of a table with no rows; none where the layout lacks the table or a default of its columns. -/
+def emptyTable (L : Layout) (T : TypeTable) (k w : Ty) {x : (Ty.table k w).den T} (hx : x.1 = []) :
+    Option (Make (In (TermOf (T := T) L (.table k w) x))) :=
+  match hc : L.coll? (.table k w) [k, w], G.defaultsS L T [k, w] with
+  | some (d, n, dt), some b => some fun _ => (b _).bind fun _ xs =>
+    ((G.freeSlotsTerm (L.dtOf (.table k w)) dt n xs).sure (P := fun r => ∀ M, RelV L (.table k w) x (r.den M)) fun M => by
+      have e := G.freeSlotsTerm_keeps (d := L.dtOf (.table k w)) (dt := dt) (n := n) xs _ (.refl _) M
+      refine (RelWith_table L).2 ⟨d, n, dt, _, hc, List.length_replicate, e.trans (by rw [Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]), fun p hp => ?_, [], hx ▸ .refl _, ?_⟩
+      · rw [(List.mem_replicate.1 hp).2, SlotItems.length_dens]; rfl
+      · simp [Holds2, occupied, Forall2]).bind fun _ r => .pure ⟨r.1.tm, r.1.valid, r.2⟩
+  | _, _ => none
 
 theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree T = true) (x : (Ty.table k w).den0 T) :
     (Ty.up (T := T) (.table k w) h x).1.length = x.1.length := by
   have hk : k.isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).1
   have hw : w.isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).2
   rw [Ty.up_table k w h hk hw, List.length_map]
-
-theorem initState_tablesOf_made {v : ServiceV T} (lf : LayoutFacts v) :
-    (ms : List (MachineV T v.data v.event)) → (st : TermTable) → ∀ b, initState.tablesOf L ms = some b →
-    Made st (b st) fun X ts => (∀ p ∈ ts.toSigma, p.2.Valid X) ∧
-      ∀ M, MachinesRel X M L ms ts (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
-  | [], _, b, hb => by
-    simp only [initState.tablesOf, Option.some.injEq] at hb; subst hb
-    exact Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => trivial⟩
-  | m :: ms, st, b, hb => by
-    simp only [initState.tablesOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hb
-    obtain ⟨c, hc, cs, hcs, rfl⟩ := hb
-    refine Made.bind' (collT_made T m.table [m.key, m.state] [] rfl (fun _ h => nomatch h) hc) fun t st1 _ ht => ?_
-    refine Made.bind' (initState_tablesOf_made lf ms st1 cs hcs) fun ts st2 h2 hts => Made.pure' fun X hX => ⟨?_, fun M => ?_⟩
-    · intro x hx
-      simp only [PerMachine.toSigma, List.mem_cons] at hx
-      rcases hx with rfl | hx
-      · exact (ht X (h2.trans hX)).1
-      · exact (hts X hX).1 x hx
-    · have hnil : (Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩).1 = [] := by
-        have := Ty.up_table_length (T := T) m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩
-        exact List.eq_nil_of_length_eq_zero this
-      exact ⟨⟨⟨[], List.Pairwise.nil⟩, collT_nil_rel hnil ((ht X (h2.trans hX)).2 M), by
-        simp [instancesIn, instancesOf]⟩, (hts X hX).2 M⟩
-
-/-- The initial state's terms are built in every table after, and mean the initial state there. -/
-theorem initState_made {v : ServiceV T} (lf : LayoutFacts v) (st : TermTable) {b : B (SymState L v)}
-    (hb : initState L lf = some b) :
-    Made st (b st) fun X S => S.Valid X ∧ ∀ M, StateRel X M L lf S (Step.State.init v) := by
-  simp only [initState, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
-  obtain ⟨y, hy, pb, hpb, tb, htb, rfl⟩ := hb
-  obtain ⟨w, hw, hm⟩ := embedT_made (st := st) hy
-  refine Made.bind' hm fun r st1 _ hr => ?_
-  refine Made.bind' (collT_made lf.table (pendingTable T) _ [] rfl (fun _ h => nomatch h) hpb) fun p st2 h2 hp => ?_
-  refine Made.bind' (initState_tablesOf_made lf v.machines st2 tb htb) fun ts st3 h3 hts => ?_
-  refine Made.bind' (B.int_made 0) fun z st4 h4 hz => Made.pure' fun X hX => ?_
-  have hz' := hz X hX
-  have hrX := hr X (h2.trans (h3.trans (h4.trans hX)))
-  refine ⟨⟨hrX.1, hz'.1, hz'.1, hz'.1, (hp X (h3.trans (h4.trans hX))).1, (hts X (h4.trans hX)).1⟩, fun M =>
-    ⟨by rw [hrX.2 M]; exact embed_rel _ _ w hw, by rw [hz'.2 M]; rfl, by rw [hz'.2 M]; rfl, by rw [hz'.2 M]; rfl,
-      ⟨⟨[], List.Pairwise.nil⟩, collT_nil_rel rfl ((hp X (h3.trans (h4.trans hX))).2 M), .nil⟩,
-      (hts X (h4.trans hX)).2 M⟩⟩
 
 theorem MachinesRel.le {v : ServiceV T} {X X' : TermTable} {M : SolverModel} (hle : X.Le X') :
     (ms : List (MachineV T v.data v.event)) → (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) →
@@ -638,6 +464,37 @@ theorem StateRel.le {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable} {M 
   nextId := by rw [TermTable.den_le hle M hv.2.2.2.1.1]; exact h.nextId
   pending := by rw [TermTable.den_le hle M hv.2.2.2.2.1.1]; exact h.pending
   machines := MachinesRel.le hle _ _ _ hv.2.2.2.2.2 h.machines
+
+/-- What a state's terms built in `X` mean: the state `s`. -/
+def SymState.Of {v : ServiceV T} (lf : LayoutFacts v) (s : State v) (X : TermTable) (S : SymState L v) : Prop := S.Valid X ∧ ∀ M, StateRel X M L lf S s
+
+instance {v : ServiceV T} {lf : LayoutFacts v} {s : State v} : Stays (SymState.Of (L := L) lf s) :=
+  ⟨fun h hle => ⟨h.1.le hle, fun M => (h.2 M).le hle h.1⟩⟩
+
+/-- The tables of machines with no instance. -/
+def noInstances (L : Layout) {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
+    Option (Make (In fun X (ts : PerMachine (fun m => Tm (L.sort m.table)) ms) => (∀ p ∈ ts.toSigma, p.2.Valid X) ∧
+      ∀ M, MachinesRel X M L ms ts (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)))
+  | [] => some fun _ => .pure ⟨.nil, fun _ h => (nomatch h), fun _ => trivial⟩
+  | m :: ms => do
+    let b ← emptyTable L T m.key m.state (x := Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩)
+      (List.eq_nil_of_length_eq_zero (Ty.up_table_length m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩))
+    let bs ← noInstances L ms
+    pure fun _ => (b _).bind fun _ x => (bs _).bind fun h xs => .pure ⟨.cons x.val xs.val, by
+        simp only [PerMachine.toSigma, List.mem_cons, forall_eq_or_imp]; exact ⟨x.valid.1.le h, xs.valid.1⟩,
+      fun M => ⟨⟨⟨[], List.Pairwise.nil⟩, (TermOf.stays.le x.valid h).2 M, by simp [instancesIn, instancesOf]⟩, xs.valid.2 M⟩⟩
+
+/-- The initial state's terms; none where its data exceeds its slots or the layout lacks a type of it. -/
+def initState (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Option (Make (In (SymState.Of (L := L) lf (Step.State.init v)))) := do
+  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
+  let p ← emptyTable L lf.table (.dsl .fresh []) (pendingEntry T) (x := ⟨[], List.Pairwise.nil⟩) rfl
+  let tables ← noInstances L v.machines
+  pure fun _ => (r _).bind fun _ r => (p _).bind fun h1 p => (tables _).bind fun h2 ts => ((G.int 0).sure (P := fun z => ∀ M, z.den M = .int 0) (G.int_keeps 0 _ (.refl _))).bind fun h3 z =>
+    .pure ⟨⟨r.1.tm, z.1.tm, z.1.tm, z.1.tm, p.val, ts.val⟩,
+      ⟨r.1.valid.le (h1.trans (h2.trans h3)), z.1.valid, z.1.valid, z.1.valid, p.valid.1.le (h2.trans h3), fun q hq => (ts.valid.1 q hq).le h3⟩,
+      fun M => ⟨by
+        show RelV L _ _ (TermTable.den _ M r.1.id); rw [r.1.den_at (h1.trans (h2.trans h3)) M]; exact r.2 M, z.2 M, z.2 M, z.2 M,
+        ⟨⟨[], List.Pairwise.nil⟩, (TermOf.stays.le p.valid (h2.trans h3)).2 M, .nil⟩, .le h3 _ _ _ ts.valid.1 (ts.valid.2 M)⟩⟩
 
 end
 
@@ -662,10 +519,11 @@ def ReactionsEnv.of (L : Layout) (T : TypeTable) (d e : Ty) {α : Type} :
 
 /-- The caller type's equality, defined when a command or query admits callers: admission compares the caller with
 each one its handler lists. -/
-def callerEqOf (L : Layout) (T : TypeTable) (v : ServiceV T) :
-    B (Except (List EncodeGaps) (v.commands ≠ [] ∨ v.queries ≠ [] → DefOf (eqFn L T v.caller))) :=
-  if h : v.commands.isEmpty ∧ v.queries.isEmpty then pure (.ok fun h' => absurd h' (by simp_all [List.isEmpty_iff]))
-  else do pure ((fun e _ => e) <$> (← singleB (eqFn L T v.caller)))
+def callerEqOf (L : Layout) (T : TypeTable) (v : ServiceV T) {t : TermTable} :
+    Report t (In fun X (eq : v.commands ≠ [] ∨ v.queries ≠ [] → EqT (L.sort v.caller)) => ∀ h, (eq h).ok X ∧ ∀ M, EqMeans (T := T) M L v.caller (eq h)) :=
+  if h : v.commands.isEmpty ∧ v.queries.isEmpty then .pure (.ok ⟨fun h' => absurd h' (by simp_all [List.isEmpty_iff]),
+    fun h' => absurd h' (by simp_all [List.isEmpty_iff])⟩)
+  else (Report.one (eqOf L T v.caller)).map (fun e _ => e) fun h _ => h
 
 /-- What a service's questions read, each built once: its layout's parts, its handlers' definitions, its input types'
 coding and its initial state. -/
@@ -687,58 +545,14 @@ structure ServiceParts (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf 
   datatypes : List Datatype
   hdatatypes : L.datatypes? lf.table = some datatypes
   owners : Owners L v.event v.declared
-  ownEntries : PerItem (OwnEntry L P v tys) (L.ownsOf v.event)
+  ownEntries : PerItem (OwnEntry L P v) (L.ownsOf v.event)
   responses : PerItem (ResponseDefs L) lf.shapes
-  code : HandlerCodes L v tys
+  code : HandlerCodes L v
   inputs : InputsCoded L lf
   init : SymState L v
   applyContext : Found L (Ty.applyContext v.data)
   reactions : v.reactions ≠ [] → ReactionsEnv L T v.data v.event
-  callerEq : v.commands ≠ [] ∨ v.queries ≠ [] → DefOf (eqFn L T v.caller)
-
-/-- The service's parts, built from `st`. Its errors are the layout's first gap, or every handler's gap in the order the
-service lists them, then each input type's and the initial state's, then the apply and reaction contexts' and the caller
-equality's: check prints them. -/
-def ServiceParts.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
-    B (Except (List EncodeGaps) (ServiceParts L P v lf)) := ExceptT.run do
-  let s ← ExceptT.mk (singleB (StepEnv.of L lf))
-  let es ← single (FoundColl.of L T (.list v.event) [v.event])
-  let cs ← single (Found.all L T (fun x => Ty.commandContext v.data v.caller x.payload) v.commands)
-  let afs ← single (Found.all L T (fun x => Ty.after v.data v.caller x.payload) v.commands)
-  let rs ← single (Found.all L T (fun x => Ty.result (.list v.event) x.rejection) v.commands)
-  let qs ← single (Found.all L T (fun q => Ty.queryContext v.data v.caller q.payload) v.queries)
-  let ocs ← single (Found.all L T (fun x => Ty.ownCommandContext v.data x.payload) v.ownCommands)
-  let oafs ← single (Found.all L T (fun x => Ty.ownAfter v.data x.payload) v.ownCommands)
-  let ors ← single (Found.all L T (fun x => Ty.result (.list v.event) x.rejection) v.ownCommands)
-  let oqs ← single (Found.all L T (fun q => Ty.ownQueryContext v.data q.payload) v.ownQueries)
-  let os ← single (Found.all L T id ((L.ownsOf v.event).flatMap OwnKey.stepTys))
-  let as ← single (Found.all L T (fun sh => .tuple sh.responseΓ) lf.shapes)
-  let ns ← single (Found.all L T (fun sh => .tuple sh.ensuresΓ) lf.shapes)
-  let ow ← single (Owners.of L v.event v.declared)
-  match hd : L.datatypes? lf.table with
-  | some dts => do
-    let (((((hc, ms), oes), rds), ic, s0), (ac, rx), ce) ← ExceptT.mk (bothAll (bothAll (bothAll (bothAll (bothAll
-      (HandlerCodes.of L v tys)
-      (machineEnvs L tys.data tys.event v.machines tys.keys))
-      (PerItem.ofMemAllB fun key _ => OwnEntry.of L P v tys key))
-      (PerItem.ofMemAllB fun sh h => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h))))
-      (bothAll (pure (InputsCoded.check L lf)) (singleB (needO (initGap L v) (initState L lf)))))
-      (bothAll (pure (both (single (Found.of L T (Ty.applyContext v.data))) (ReactionsEnv.of L T v.data v.event v.reactions)))
-        (callerEqOf L T v)))
-    pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0, ac,
-      rx, ce⟩
-  | none => throw [(EncodeGap.layout (.type v.data) : EncodeGaps)]
-
-/-- The caller equality, where admission reads it, compares callers in every table after. -/
-theorem callerEqOf_made (L : Layout) (v : ServiceV T) (st : TermTable) :
-    MadeAll st (callerEqOf L T v st) fun X ce => ∀ h M, EqOk T M L X v.caller (ce h) := by
-  unfold callerEqOf
-  split
-  · rename_i hn
-    rw [List.isEmpty_iff, List.isEmpty_iff] at hn
-    exact MadeAll.pure fun _ _ _ _ h => absurd h (by simp [hn.1, hn.2])
-  · exact MadeAll.map (MadeAll.singleB ((MadeOk.forall_models fun M => eqFn_made (M := M) v.caller st).mono
-      fun _ _ _ h _ M => (h M).2))
+  callerEq : v.commands ≠ [] ∨ v.queries ≠ [] → EqT (L.sort v.caller)
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
@@ -749,38 +563,48 @@ structure ServiceParts.Ok (X : TermTable) (p : ServiceParts L P v lf) : Prop whe
   dflt : p.dflt.Valid X
   pdflt : p.pdflt.Valid X
   code : p.code.Ok X
-  machines : ∀ q ∈ p.machines.toSigma, q.2.Ok X
-  ownEntries : ∀ q ∈ p.ownEntries.toSigma, q.2.Ok X
-  responses : ∀ q ∈ p.responses.toSigma, q.2.Ok X
-  init : p.init.Valid X ∧ ∀ M, StateRel X M L lf p.init (Step.State.init v)
-  callerEq : ∀ h M, EqOk T M L X v.caller (p.callerEq h)
-
-theorem ServiceParts.of_made (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v)
-    (lf : LayoutFacts v) (st : TermTable) :
-    MadeAll st (ServiceParts.of L P v tys lf st) fun X p => p.Ok X := by
-  unfold ServiceParts.of
-  refine MadeAll.bindE (MadeAll.singleB (StepEnv.of_made L lf st)) fun s st1 _ hs => ?_
-  repeat refine MadeAll.bindE (MadeAll.ofExcept (P := fun _ _ => True) fun _ _ _ _ => trivial) fun _ _ _ _ => ?_
-  split
-  · refine MadeAll.bindE (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll (MadeAll.bothAll
-      (HandlerCodes.of_made tys _)
-      fun st' _ => machineEnvs_made L tys.data tys.event v.machines tys.keys st')
-      fun st' _ => PerItem.ofMemAllB_made (P := fun X (key : OwnKey) (e : OwnEntry L P v tys key) => e.Ok X) _
-        fun key _ st'' _ => OwnEntry.of_made tys key st'')
-      fun st' _ => PerItem.ofMemAllB_made (P := fun X (sh : PendingShape T v.event) (rd : ResponseDefs L sh) => rd.Ok X) _
-        fun sh h st'' _ => ResponseDefs.of_made sh (tys.shapes sh (lf.mem_shapes h)) st'')
-      fun st' _ => MadeAll.bothAll (MadeAll.pure (P := fun _ _ => True) fun _ _ _ _ => trivial)
-        fun st'' _ => MadeAll.singleB (MadeOk.needO fun b hb => initState_made lf st'' hb))
-      fun st' _ => MadeAll.bothAll (MadeAll.pure (P := fun _ _ => True) fun _ _ _ _ => trivial)
-        fun st'' _ => callerEqOf_made L v st'') fun a _ hle ha => ?_
-    obtain ⟨⟨⟨⟨⟨hc, ms⟩, oes⟩, rds⟩, ic, s0⟩, ⟨ac, rx⟩, ce⟩ := a
-    refine MadeAll.pureE fun X hX => ?_
-    have hA := ha X hX
-    exact ⟨(hs X (by le_chain)).1, (hs X (by le_chain)).2, hA.1.1.1.1.1, hA.1.1.1.1.2, hA.1.1.1.2, hA.1.1.2,
-      hA.1.2.2, hA.2.2⟩
-  · exact MadeAll.throwE
+  machines : MachineEnvsOk X p.machines
+  ownEntries : AllItems (fun X _ (e : OwnEntry L P v _) => e.Ok X) X p.ownEntries
+  responses : AllItems (fun X _ (rd : ResponseDefs L _) => rd.Ok X) X p.responses
+  init : p.init.Of lf (Step.State.init v) X
+  callerEq : ∀ h, (p.callerEq h).ok X ∧ ∀ M, EqMeans (T := T) M L v.caller (p.callerEq h)
 
 end
+
+/-- The service's parts. Its errors are the layout's first gap, or every handler's gap in the order the
+service lists them, then each input type's and the initial state's, then the apply and reaction contexts' and the caller
+equality's: check prints them. -/
+def ServiceParts.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) {t : TermTable} :
+    Report t (In fun X (p : ServiceParts L P v lf) => p.Ok X) :=
+  (Report.one (StepEnv.of L lf)).andThen fun _ s =>
+  .look (FoundColl.of L T (.list v.event) [v.event]) fun es =>
+  .look (Found.all L T (fun x => Ty.commandContext v.data v.caller x.payload) v.commands) fun cs =>
+  .look (Found.all L T (fun x => Ty.after v.data v.caller x.payload) v.commands) fun afs =>
+  .look (Found.all L T (fun x => Ty.result (.list v.event) x.rejection) v.commands) fun rs =>
+  .look (Found.all L T (fun q => Ty.queryContext v.data v.caller q.payload) v.queries) fun qs =>
+  .look (Found.all L T (fun x => Ty.ownCommandContext v.data x.payload) v.ownCommands) fun ocs =>
+  .look (Found.all L T (fun x => Ty.ownAfter v.data x.payload) v.ownCommands) fun oafs =>
+  .look (Found.all L T (fun x => Ty.result (.list v.event) x.rejection) v.ownCommands) fun ors =>
+  .look (Found.all L T (fun q => Ty.ownQueryContext v.data q.payload) v.ownQueries) fun oqs =>
+  .look (Found.all L T id ((L.ownsOf v.event).flatMap OwnKey.stepTys)) fun os =>
+  .look (Found.all L T (fun sh => .tuple sh.responseΓ) lf.shapes) fun as =>
+  .look (Found.all L T (fun sh => .tuple sh.ensuresΓ) lf.shapes) fun ns =>
+  .look (Owners.of L v.event v.declared) fun ow =>
+  match hd : L.datatypes? lf.table with
+  | some dts =>
+    (((((HandlerCodes.of L v tys).both
+      fun _ => machineEnvs L tys.data tys.event v.machines tys.keys).both
+      fun _ => .ofMemAll (P := fun X key (e : OwnEntry L P v key) => e.Ok X) fun key _ _ => OwnEntry.of L P v tys key).both
+      fun _ => .ofMemAll (P := fun X sh (rd : ResponseDefs L sh) => rd.Ok X)
+        fun sh h _ => ResponseDefs.of L sh (tys.shapes sh (lf.mem_shapes h))).both
+      fun _ => (Report.check (InputsCoded.check L lf)).both fun _ => .one (orGap (initGap L v) (initState L lf))).both
+      (fun _ => (Report.check (both (single (Found.of L T (Ty.applyContext v.data))) (ReactionsEnv.of L T v.data v.event v.reactions))).both
+        fun _ => callerEqOf L T v)
+    |>.andThen fun h r => .pure (match r with
+      | ⟨(((((hc, ms), oes), rds), ic, s0), (ac, rx), ce), hr⟩ =>
+        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0, ac, rx, ce⟩,
+          s.valid.1.le h, s.valid.2.le h, hr.1.1.1.1.1, hr.1.1.1.1.2, hr.1.1.1.2, hr.1.1.2, hr.1.2.2, hr.2.2⟩)
+  | none => .pure (.error [(EncodeGap.layout (.type v.data) : EncodeGaps)])
 
 /-- A service's environment: its parts, built once from the empty table, and the table they are built in. -/
 structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v)
@@ -791,15 +615,13 @@ structure ServiceEnv (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : 
 /-- The service's environment, or its parts' gaps (`ServiceParts.of`). -/
 def ServiceEnv.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) :
     Except (List EncodeGaps) (ServiceEnv L P v lf) :=
-  match h : ServiceParts.of L P v tys lf TermTable.empty with
-  | (.ok p, st) => .ok ⟨p, st, by
-      have hm := (ServiceParts.of_made L P v tys lf TermTable.empty).here
-      rw [h] at hm
-      exact hm p rfl⟩
-  | (.error e, _) => .error e
+  let r := ServiceParts.of L P v tys lf (t := .empty)
+  match r.val with
+  | .ok p => .ok ⟨p.val, r.tab, p.valid⟩
+  | .error e => .error e
 
 def ServiceEnv.owns {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v senv.tys key :=
+    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : OwnEntry L P v key :=
   senv.ownEntries.find key hk
 
 theorem ServiceEnv.owns_ok {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}

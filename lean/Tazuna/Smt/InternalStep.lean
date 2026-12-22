@@ -159,7 +159,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
   have l7 := l2.trans (h3.trans (l36.trans h7))
   have hA7 := hdd.2.2.1.le (l36.trans h7)
   (encodeOwnAnswer L senv hd (h0.trans l7) (σ.lift l7)
-    ⟨Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm), Code.Valid.ofSorted rfl (ans.valid.cast _)⟩
+    (.ofTerm rfl (R.termT ans))
     ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift l7) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
     ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
   have l39 := l36.trans (h7.trans h9)
@@ -272,8 +272,8 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   have hrj7 : dc.rejection.Valid t7 := ddh.2.1.le (by le_chain)
   have hans7 := hans t7 (.refl _)
   have hacA : X.den M dc.ok.id = .bool true → Smt.Rel (T := T) M L t7 _ (Ty.up _ hrn Step.okNil)
-      (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm)) := fun hokt => by
-    refine (rel_ofSorted _).2 ⟨ans.valid.cast _, ?_⟩
+      (CodeIn.ofTerm rfl (R.termT ans)).val := fun hokt => by
+    refine (rel_ofTerm (.refl _)).2 ?_
     refine (?_ : RelV (T := T) L _ _ (t7.den M ans.id))
     rw [hans7, ← den_le x7 M hok7.1, hokt, toBool_bool]
     simp only [↓reduceIte]
@@ -283,8 +283,8 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     exact hok5 _ (h6.trans h7) M (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
   have hacR : ∀ j, RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M dc.rejection.id) →
       X.den M dc.ok.id = .bool false → Smt.Rel (T := T) M L t7 _ (Ty.up _ hrn (.inr (.inl (j, ()))))
-        (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm)) := fun j hrj hokf => by
-    refine (rel_ofSorted _).2 ⟨ans.valid.cast _, ?_⟩
+        (CodeIn.ofTerm rfl (R.termT ans)).val := fun j hrj hokf => by
+    refine (rel_ofTerm (.refl _)).2 ?_
     refine (?_ : RelV (T := T) L _ _ (t7.den M ans.id))
     rw [hans7, ← den_le x7 M hok7.1, hokf, toBool_bool]
     simp only [Bool.false_eq_true, ↓reduceIte]

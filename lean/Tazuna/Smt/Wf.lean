@@ -7,18 +7,18 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 mutual
-def Val.tm : (w : Val) → B (Tm w.sort)
-  | .int n => B.int n
-  | .bool b => B.lit b
-  | .str s => B.str s
-  | .ctor d k args => do B.ctor d k (← Val.tms args)
-def Val.tms : List Val → B (List (Σ s, Tm s))
-  | [] => pure []
-  | w :: ws => do
-    let x ← Val.tm w
-    pure (⟨w.sort, x⟩ :: (← Val.tms ws))
+/-- A value's term, with what it means. -/
+def Val.term {t : TermTable} : (w : Val) → Grown t fun u => { x : TmIn u w.sort // ∀ M, x.den M = w }
+  | .int n => (G.int n).sure (G.int_den n)
+  | .bool b => (G.lit b).sure (G.lit_den b)
+  | .str s => (G.str s).sure G.node_den
+  | .ctor d k args => (Val.terms args).bind fun _ xs => (G.ctor d k xs.1).sure fun M =>
+      (G.ctor_den d k xs.1 M).trans (congrArg (Val.ctor d k) (xs.2 M))
+def Val.terms {t : TermTable} : (ws : List Val) → Grown t fun u => { xs : ArgsIn u // ∀ M, u.dens M xs.args = ws }
+  | [] => .pure ⟨⟨[], fun _ h => nomatch h⟩, fun _ => rfl⟩
+  | w :: ws => (Val.term w).bind fun _ x => (Val.terms ws).bind fun h xs => .pure ⟨.cons (x.1.lift h) xs.1, fun M =>
+      (congrArg (· :: _) ((x.1.den_at h M).trans (x.2 M))).trans (congrArg (w :: ·) (xs.2 M))⟩
 end
-
 
 theorem embedAltsMem_sort {w : Val} {d : Nat} : (k : Nat) → (vs : List (Alt Ty)) → (y : Ty.alts T vs) →
     (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → t.den T → Option Val) →
@@ -62,10 +62,11 @@ theorem embedV_sort {L : Layout} {t : Ty} {x : t.den T} {w : Val} (h : embedV L 
     · cases h
   | _ => simp [embedV] at h
 
-/-- The value's term where the type has one: whether it has one is read off the value (`embedV`), the term is built. -/
-def embedT (L : Layout) (t : Ty) (x : t.den T) : Option (B (Tm (L.sort t))) :=
+/-- The value's term where the type has one: whether it has one is read off the value (`embedV`), the term is built and
+related to it. -/
+def embedT (L : Layout) (t : Ty) (x : t.den T) : Option (Make fun u => { y : TmIn u (L.sort t) // ∀ M, RelV L t x (y.den M) }) :=
   match h : embedV L t x with
-  | some w => some do pure ((← w.tm).cast (embedV_sort h))
+  | some w => some fun _ => (Val.term w).bind fun _ y => .pure ⟨y.1.cast (embedV_sort h), fun M => (y.2 M).symm ▸ embed_rel _ _ w h⟩
   | none => none
 
 theorem embedT_eq_none {L : Layout} {t : Ty} {x : t.den T} : embedT L t x = none ↔ embedV L t x = none := by
@@ -439,45 +440,6 @@ termination_by t => t.size T
 
 end
 
-
-section
-open TermTable
-variable {st : TermTable}
-
-mutual
-theorem Val.tm_made : (w : Val) → {st : TermTable} → Made st (Val.tm w st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = w
-  | .int n, _ => B.int_made n
-  | .bool b, _ => B.lit_made b
-  | .str s, _ => B.str_made s
-  | .ctor d k args, _ => Made.bind' (Val.tms_made args) fun _ _ _ hxs => by
-      have hc := B.ctor_made (d := d) (k := k) (hxs _ (Le.refl _)).1
-      exact hc.mono fun T _ hT h => ⟨h.1, fun M => by rw [h.2 M, (hxs T (hc.le.trans hT)).2 M]⟩
-theorem Val.tms_made : (ws : List Val) → {st : TermTable} →
-    Made st (Val.tms ws st) fun T xs => T.AllValid xs ∧ ∀ M, T.dens M xs = ws
-  | [], _ => Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => rfl⟩
-  | w :: ws, _ => by
-    simp only [Val.tms]
-    refine Made.bind' (Val.tm_made w) fun x st1 _ hx => Made.bind' (Val.tms_made ws) fun xs _ h2 hxs =>
-      Made.pure' fun T hT => ⟨fun y hy => ?_, fun M => ?_⟩
-    · rcases List.mem_cons.1 hy with rfl | hy
-      · exact (hx T (h2.trans hT)).1
-      · exact (hxs T hT).1 y hy
-    · simp only [TermTable.dens, List.map_cons] at hxs ⊢
-      rw [(hx T (h2.trans hT)).2 M, (hxs T hT).2 M]
-end
-
-/-- A value's term means the value. -/
-theorem embedT_made {L : Layout} {t : Ty} {x : t.den T} {y : B (Tm (L.sort t))} (h : embedT L t x = some y) :
-    ∃ w, embedV L t x = some w ∧ Made st (y st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = w := by
-  unfold embedT at h
-  split at h
-  · rename_i w hw
-    cases h
-    exact ⟨w, hw, Made.bind' (Val.tm_made w) fun r _ _ hr => Made.pure' fun T hT =>
-      ⟨(hr T hT).1.cast _, fun M => by rw [Tm.cast_id]; exact (hr T hT).2 M⟩⟩
-  · cases h
-
-end
 
 section
 open TermTable

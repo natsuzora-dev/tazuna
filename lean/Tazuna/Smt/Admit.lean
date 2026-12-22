@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir
+open Tazuna.Ir GrownE
 
 structure FoundColl (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) where
   d : Nat
@@ -18,12 +18,12 @@ def FoundColl.of (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) : Excep
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r
 
-/-- A type's default value, built once (`defaultT`). -/
-structure FoundDefault (L : Layout) (T : TypeTable) (t : Ty) where
+/-- A type's default value, built once. -/
+structure FoundDefault (L : Layout) (t : Ty) where
   term : Tm (L.sort t)
 
-def FoundDefault.of (L : Layout) (T : TypeTable) (t : Ty) : EncM (FoundDefault L T t) := do
-  pure ⟨← needO (lacks T t) (defaultT L T t)⟩
+def FoundDefault.of (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} : GrownE t (In fun X (d : FoundDefault L a) => d.term.Valid X) :=
+  bindE (orGap (lacks T a) (G.defaultT L T a)) fun _ x => .pure (.ok ⟨⟨x.tm⟩, x.valid⟩)
 
 def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L t :=
   match e : L.find? t, h with
@@ -56,10 +56,6 @@ theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (
 
 section
 variable (L : Layout)
-
-/-- The callers' terms, where each caller has one. -/
-def callerTerms {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) : Option (B (List (Tm (L.sort c)))) :=
-  (callers.mapM fun x => embedT (T := T) L c (Ty.up c hc x)).map fun bs => bs.mapM id
 
 structure AdmitOut where
   callerOk : Tm .bool
@@ -105,10 +101,10 @@ def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i
     (ctx : TmIn t (L.sort (s.commandContext d i))) → (data : TmIn t (L.sort d)) → Grown t (CodeIn L (s.after d i))
   | .outside c, A, ctx, data =>
     (G.ctor A.d 0 (.cons ctx <| .cons data .nil)).bind fun _ x =>
-      .pure ⟨Code.ofSorted (Ty.after d c i) (A.term x.tm), Code.Valid.ofSorted rfl (x.valid.cast _)⟩
+      .pure (.ofTerm rfl (A.termT x))
   | .own, A, ctx, data =>
     (G.ctor A.d 0 (.cons ctx <| .cons data .nil)).bind fun _ x =>
-      .pure ⟨Code.ofSorted (Ty.ownAfter d i) (A.term x.tm), Code.Valid.ofSorted rfl (x.valid.cast _)⟩
+      .pure (.ofTerm rfl (A.termT x))
 
 end
 
@@ -237,51 +233,37 @@ theorem brokenIn_nil (X : TermTable) (M : SolverModel) (rules : List (String × 
     simp only [brokenIn, List.filterMap_cons, List.mem_cons, forall_eq_or_imp] at ih ⊢
     split <;> simp_all [Holds]
 
-theorem embedsMapM_made {c : Ty} (hc : c.isStructureFree T = true) : (callers : List (c.den0 T)) →
-    (bs : List (B (Tm (L.sort c)))) → Forall2 (fun x b => embedT (T := T) L c (Ty.up c hc x) = some b) callers bs →
-    {st : TermTable} → Made st (bs.mapM id st) fun X ks => (∀ k ∈ ks, k.Valid X) ∧
-      ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X.den M k.id)) callers ks
-  | [], [], _, _ => by
-    rw [List.mapM_nil]; exact Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => trivial⟩
-  | x :: xs, b :: bs, ⟨hb, hbs⟩, st => by
-    rw [List.mapM_cons]
-    obtain ⟨w, hw, hmade⟩ := embedT_made (st := st) hb
-    refine Made.bind' hmade fun k st1 h1 hk => Made.bind' (embedsMapM_made hc xs bs hbs) fun ks st2 h2 hks =>
-      Made.pure' fun X hX => ⟨fun k' hk' => ?_, fun M => ⟨?_, (hks X hX).2 M⟩⟩
-    · rcases List.mem_cons.1 hk' with rfl | hk'
-      · exact (hk X (h2.trans hX)).1
-      · exact (hks X hX).1 k' hk'
-    · dsimp only; rw [(hk X (h2.trans hX)).2 M]; exact embed_rel _ _ _ hw
-  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+/-- What the callers' terms mean in `X`: each built there and related to its caller. -/
+abbrev CallersOk {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) (X : TermTable) (ks : List (Tm (L.sort c))) : Prop :=
+  (∀ k ∈ ks, k.Valid X) ∧ ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X.den M k.id)) callers ks
 
-/-- The callers' terms: each built in the table and related to its caller. -/
-theorem callerTerms_made {c : Ty} (hc : c.isStructureFree T = true) {callers : List (c.den0 T)}
-    {bks : B (List (Tm (L.sort c)))} (h : callerTerms (T := T) L hc callers = some bks) {st : TermTable} :
-    Made st (bks st) fun X ks => (∀ k ∈ ks, k.Valid X) ∧
-      ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X.den M k.id)) callers ks := by
-  unfold callerTerms at h
-  obtain ⟨bs, hbs, rfl⟩ := map_some.1 h
-  exact embedsMapM_made hc callers bs (mapM_forall2 hbs)
+theorem CallersOk.le {c : Ty} {hc : c.isStructureFree T = true} {callers : List (c.den0 T)} {X X' : TermTable} {ks : List (Tm (L.sort c))}
+    (h : CallersOk hc callers X ks) (hle : X.Le X') : CallersOk hc callers X' ks :=
+  ⟨fun k hk => (h.1 k hk).le hle, fun M => forall2_imp_mem (fun _ _ _ hk hr => by
+    rw [TermTable.den_le hle M (h.1 _ hk).1]; exact hr) (h.2 M)⟩
 
-/-- A built term of the datatype as one of the type it was found for. -/
-def Found.termIn {t : Ty} (F : Found L t) {u : TermTable} (x : TmIn u (.dt F.d))
-    (hs : L.sort t = .dt (L.dtOf t) := by rfl) : TmIn u (L.sort t) :=
-  ⟨x.id, x.valid.cast (by rw [hs, Layout.dtOf_eq F.h])⟩
+variable (L) in
+/-- The callers' terms, where each caller has one. -/
+def callerTerms {c : Ty} (hc : c.isStructureFree T = true) : (callers : List (c.den0 T)) → Option (Make (In (CallersOk (L := L) hc callers)))
+  | [] => some fun _ => .pure ⟨[], ⟨(fun _ h => nomatch h), fun _ => trivial⟩⟩
+  | x :: xs => match embedT (T := T) L c (Ty.up c hc x), callerTerms hc xs with
+    | some b, some bs => some fun _ => (b _).bind fun _ k => (bs _).bind fun h ks => .pure ⟨k.1.tm :: ks.val,
+        List.forall_mem_cons.2 ⟨k.1.valid.le h, ks.valid.1⟩, fun M => ⟨by
+        show RelV L c _ (TermTable.den _ M k.1.id); rw [k.1.den_at h M]; exact k.2 M, ks.valid.2 M⟩⟩
+    | _, _ => none
 
-/-- A term of a type as one of the datatype found for it. -/
-def Found.viewIn {t : Ty} (F : Found L t) {u : TermTable} (x : TmIn u (L.sort t))
-    (hs : L.sort t = .dt (L.dtOf t) := by rfl) : TmIn u (.dt F.d) :=
-  ⟨x.id, x.valid.cast (by rw [hs, Layout.dtOf_eq F.h])⟩
+/-- `callerTerms`, or its gap. -/
+def callersOf {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) {t : TermTable} :
+    GrownE t (In (CallersOk (L := L) hc callers)) := orGap (.unencodable (.slots c)) (callerTerms L hc callers)
 
 theorem found_ctor_keeps {i : Nat} {args : List Ty} (F : Found L (.adt i args))
     (v : Fin (TypeDecl.altsAt T i args).length) {t : TermTable} (as : ArgsIn t) :
     (G.ctor F.d v.val as).Keeps fun X c => ∀ M (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
       RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M as.args) →
-      RelV L (.adt i args) (Adt.ofAlts (Alts.inj v y)) (X.den M (F.term c.tm).id) := fun X hX M y hy =>
+      RelV L (.adt i args) (Adt.ofAlts (Alts.inj v y)) (X.den M (F.termT c).id) := fun X hX M y hy =>
   (RelWith_adt L).2 ⟨F.d, F.n, F.h, by
     have hle := (G.ctor F.d v.val as).le.trans hX
     rw [Adt.toAlts_ofAlts]
-    simp only [Found.term, Tm.ofFound, Tm.cast_id, TmIn.tm]
     erw [TmIn.den_at _ hX, Grown.val_den, G.ctor_den, ← TermTable.dens_le hle M as.valid]
     simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩
 
@@ -291,7 +273,7 @@ def encodeContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.commandContext v.da
     Grown t (CodeIn L (Ty.commandContext v.data v.caller i)) :=
   (G.ctor C.d 0 (.cons ⟨S.val.data.id, S.valid.1⟩ <| .cons sc <| .cons si <|
     .cons ⟨S.val.now.id, S.valid.2.1⟩ <| .cons ⟨S.val.fresh.id, S.valid.2.2.1⟩ .nil)).bind fun _ c =>
-  .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
+  .pure (.ofTerm rfl (C.termT c))
 
 theorem encodeContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
@@ -307,7 +289,7 @@ theorem encodeContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFr
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) C ⟨0, by simp⟩ _) fun {t1} h1 c hc' => fun X hX => ?_
   dsimp only [Grown.pure]
   intro M s caller payload hd hn hf hsc hsi
-  refine (rel_ofSorted _).2 ⟨(c.valid.le hX).cast _, ?_⟩
+  refine (rel_ofTerm hX).2 ?_
   erw [up_ctx hr hi hc hctx]
   exact (hc' X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
@@ -317,7 +299,7 @@ def encodeOwnContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownCommandContex
     (data : TmIn t (L.sort v.data)) (now fresh : TmIn t .int) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.ownCommandContext v.data i)) :=
   (G.ctor C.d 0 (.cons data <| .cons si <| .cons now <| .cons fresh .nil)).bind fun _ c =>
-  .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
+  .pure (.ofTerm rfl (C.termT c))
 
 theorem encodeOwnContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hctx : (Ty.ownCommandContext v.data i).isStructureFree T = true)
@@ -331,7 +313,7 @@ theorem encodeOwnContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructur
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) C ⟨0, by simp⟩ _) fun {t1} h1 c hc' => fun X hX => ?_
   dsimp only [Grown.pure]
   intro M s payload hd hn hf hsi
-  refine (rel_ofSorted _).2 ⟨(c.valid.le hX).cast _, ?_⟩
+  refine (rel_ofTerm hX).2 ?_
   erw [up_ownCtx hr hi hctx]
   exact (hc' X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
@@ -342,7 +324,7 @@ def encodeQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.queryContext v
     Grown t (CodeIn L (Ty.queryContext v.data v.caller i)) :=
   (G.ctor C.d 0 (.cons ⟨S.val.data.id, S.valid.1⟩ <| .cons sc <| .cons si <|
     .cons ⟨S.val.now.id, S.valid.2.1⟩ .nil)).bind fun _ c =>
-  .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
+  .pure (.ofTerm rfl (C.termT c))
 
 theorem encodeQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
@@ -358,7 +340,7 @@ theorem encodeQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStruct
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) C ⟨0, by simp⟩ _) fun {t1} h1 c hc' => fun X hX => ?_
   dsimp only [Grown.pure]
   intro M s caller payload hd hn hsc hsi
-  refine (rel_ofSorted _).2 ⟨(c.valid.le hX).cast _, ?_⟩
+  refine (rel_ofTerm hX).2 ?_
   erw [up_queryContext hr hi hc hctx]
   exact (hc' X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, rfl⟩)
@@ -368,7 +350,7 @@ def encodeOwnQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownQueryCon
     (data : TmIn t (L.sort v.data)) (now : TmIn t .int) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.ownQueryContext v.data i)) :=
   (G.ctor C.d 0 (.cons data <| .cons si <| .cons now .nil)).bind fun _ c =>
-  .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
+  .pure (.ofTerm rfl (C.termT c))
 
 theorem encodeOwnQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hctx : (Ty.ownQueryContext v.data i).isStructureFree T = true)
@@ -382,7 +364,7 @@ theorem encodeOwnQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStr
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) C ⟨0, by simp⟩ _) fun {t1} h1 c hc' => fun X hX => ?_
   dsimp only [Grown.pure]
   intro M s payload hd hn hsi
-  refine (rel_ofSorted _).2 ⟨(c.valid.le hX).cast _, ?_⟩
+  refine (rel_ofTerm hX).2 ?_
   erw [up_ownQueryContext hr hi hctx]
   exact (hc' X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hsi, _, _, rfl, (RelWith_point L).2 hn, rfl⟩)
 
@@ -397,68 +379,50 @@ theorem encodeAfter_keeps {d i : Ty} {s : Side} (hctx : (s.commandContext d i).i
     simp only [encodeAfter]
     refine Grown.Keeps.bind (found_ctor_keeps (T := T) A ⟨0, by simp⟩ _) fun _ x hx => fun X hX M cx dat hc hrt => ?_
     dsimp only [Grown.pure]
-    rw [rel_ofSorted (t := Ty.after d c i) (h := rfl), up_after hctx hd h]
-    exact ⟨(x.valid.le hX).cast _, hx X hX M _ ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩⟩
+    refine (rel_ofTerm hX).2 ?_
+    erw [up_after hctx hd h]
+    exact hx X hX M _ ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩
   | own =>
     simp only [encodeAfter]
     refine Grown.Keeps.bind (found_ctor_keeps (T := T) A ⟨0, by simp⟩ _) fun _ x hx => fun X hX M cx dat hc hrt => ?_
     dsimp only [Grown.pure]
-    rw [rel_ofSorted (t := Ty.ownAfter d i) (h := rfl), up_ownAfter hctx hd h]
-    exact ⟨(x.valid.le hX).cast _, hx X hX M _ ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩⟩
+    refine (rel_ofTerm hX).2 ?_
+    erw [up_ownAfter hctx hd h]
+    exact hx X hX M _ ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩
 
-theorem eqsMapM_made {c : Ty} (hc : c.isStructureFree T = true) {X0 : TermTable} {eq : EqT (L.sort c)}
-    (heq : ∀ M, EqOk T M L X0 c eq) {K : TermTable} {sc : Tm (L.sort c)} : (callers : List (c.den0 T)) →
-    (ks : List (Tm (L.sort c))) → (∀ k ∈ ks, k.Valid K) →
-    (∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (K.den M k.id)) callers ks) →
-    {st : TermTable} → X0.Le st → K.Le st → sc.Valid st →
-    Made st (ks.mapM (eq sc) st) fun X rs => (∀ r ∈ rs, r.Valid X) ∧ ∀ M caller,
-      RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
-      (rs.any fun r => (X.den M r.id).toBool) = callers.any ((Ty.semWith Dsl.base T c).2 caller)
-  | [], [], _, _, _, _, _, _ => by
-    rw [List.mapM_nil]; exact Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ _ _ => rfl⟩
-  | x :: xs, k :: ks, hks, hrel, st, hX, hK, hsc => by
-    rw [List.mapM_cons]
-    have hk := (hks k List.mem_cons_self).le hK
-    refine Made.bind' (Made.forall_models fun M => heq M st sc k hX hsc hk) fun r st1 h1 hr => ?_
-    refine Made.bind' (eqsMapM_made hc heq xs ks (fun k' hk' => hks k' (List.mem_cons_of_mem _ hk'))
-      (fun M => (hrel M).2) (hX.trans h1) (hK.trans h1) (hsc.le h1)) fun rs st2 h2 hrs => Made.pure' fun X hX' =>
-        ⟨fun r' hr' => ?_, fun M caller hcal => ?_⟩
-    · rcases List.mem_cons.1 hr' with rfl | hr'
-      · exact (hr X (h2.trans hX') SolverModel.arbitrary).1
-      · exact (hrs X hX').1 r' hr'
-    · have hkx : RelV (T := T) L c (Ty.up c hc x) (X.den M k.id) := by
-        rw [den_le (hK.trans (h1.trans (h2.trans hX'))) M (hks k List.mem_cons_self).1]; exact (hrel M).1
-      rw [List.any_cons, List.any_cons, (hr X (h2.trans hX') M).2 _ _ hcal hkx, (hrs X hX').2 M caller hcal,
-        show Ty.deq T c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x]
-      rfl
-  | [], _ :: _, _, h, _, _, _, _ => (h SolverModel.arbitrary).elim
-  | _ :: _, [], _, h, _, _, _, _ => (h SolverModel.arbitrary).elim
+/-- Whether some test holds, where each is its caller's. -/
+theorem any_callers {α β : Type} {R : α → β → Prop} {g : α → Bool} {X : TermTable} {M : SolverModel} : {callers : List α} → {ks : List β} →
+    {rs : List (Tm .bool)} → Forall2 R callers ks → Forall2 (fun k r => ∀ x, R x k → X.den M r.id = .bool (g x)) ks rs →
+    (rs.any fun r => (X.den M r.id).toBool) = callers.any g
+  | [], [], [], _, _ => rfl
+  | _ :: _, _ :: _, _ :: _, ⟨h, hs⟩, ⟨h', hs'⟩ => by
+    rw [List.any_cons, List.any_cons, h' _ h, any_callers hs hs']; rfl
+  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
+  | [], [], _ :: _, _, h | _ :: _, _ :: _, [], _, h => h.elim
 
 variable (L) in
 /-- A request's admission from outside, in place: whether the caller is one of `ks`, the rules at the payload, and
 their condition. -/
-def encodeAdmit {i c : Ty} (hit : i.termCoded = true)
-    (hc : c.isStructureFree T = true) {X0 : TermTable} (eq : EqT (L.sort c)) (heq : ∀ M, EqOk T M L X0 c eq)
-    {validates : List (RuleV T i)} (ac : RulesCode L i) (hac : RulesCode.Ok X0 validates ac)
-    {callers : List (c.den0 T)} (ks : List (Tm (L.sort c))) (hks : ∀ k ∈ ks, k.Valid X0)
-    (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
+def encodeAdmit {i c : Ty} (hit : i.termCoded = true) {X0 : TermTable} (eq : EqIn (L.sort c) X0)
+    {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
+    {ks : List (Tm (L.sort c))} (hks : ∀ k ∈ ks, k.Valid X0)
     {t : TermTable} (hX : X0.Le t) (sc : TmIn t (L.sort c)) (si : TmIn t (L.sort i)) :
     Grown t (fun u => AdmitIn u × TmIn u .bool) :=
   (RulesCode.applyIn hit hac hX si).bind fun h1 rc =>
-  (B.grown _ (eqsMapM_made hc heq callers ks hks hrel (hX.trans h1) (hX.trans h1) (sc.valid.le h1))).bind fun h2 rs =>
-  (G.anyT rs.val (rs.holds _ (.refl _)).1).bind fun h3 r =>
+  (G.mapT TmIn.plain ks fun h k hk => (eq.lift (hX.trans (h1.trans h))).app
+    (sc.lift (h1.trans h), ⟨k.id, (hks k hk).le (hX.trans (h1.trans h))⟩)).bind fun h2 rs =>
+  (G.anyT rs.val rs.valid).bind fun h3 r =>
   .pure (⟨⟨r.tm, rc.1.val⟩, r.valid, fun p hp => (rc.1.valid p hp).le (h2.trans h3)⟩, rc.2.lift (h2.trans h3))
 
 /-- A request's admission from outside: its callers' check is whether the caller is one of them, and its rules'
 condition is exact for the rules' fittings at the payload and, where it holds, the rules reported broken are the
 rules broken at the payload. -/
 theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
-    (hc : c.isStructureFree T = true) {X0 : TermTable} (eq : EqT (L.sort c)) (heq : ∀ M, EqOk T M L X0 c eq)
-    {validates : List (RuleV T i)} (ac : RulesCode L i) (hac : RulesCode.Ok X0 validates ac)
-    {callers : List (c.den0 T)} (ks : List (Tm (L.sort c))) (hks : ∀ k ∈ ks, k.Valid X0)
-    (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
+    (hc : c.isStructureFree T = true) {X0 : TermTable} {eq : EqIn (L.sort c) X0} (heq : ∀ M, EqMeans (T := T) M L c eq.val)
+    {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
+    {callers : List (c.den0 T)} {ks : List (Tm (L.sort c))} (hks : CallersOk hc callers X0 ks)
     {t : TermTable} (hX : X0.Le t) (sc : TmIn t (L.sort c)) (si : TmIn t (L.sort i)) :
-    (encodeAdmit L hit hc eq heq ac hac ks hks hrel hX sc si).Keeps fun X r =>
+    (encodeAdmit L hit eq hac hks.1 hX sc si).Keeps fun X r =>
       (∀ M caller, RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
         X.den M r.1.val.callerOk.id = .bool (callers.any ((Ty.semWith Dsl.base T c).2 caller))) ∧
       ∀ M, RuleV.fits L.count validates → ∀ payload, RelV (T := T) L i (Ty.up i hi payload) (X.den M si.id) →
@@ -466,11 +430,14 @@ theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.
         (X.Holds M r.2.tm → brokenIn X M r.1.val.rules = Step.broken (rulesAt validates payload)) := by
   unfold encodeAdmit
   refine Grown.Keeps.bind (RulesCode.applyIn_keeps hi hac hX si) fun {t1} h1 rc hrc => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 rs hrs => ?_
-  refine Grown.Keeps.bind (G.anyT_keeps _ _) fun {t3} h3 r hr => fun X hX => ?_
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (k : Tm (L.sort c)) X (r : Tm .bool) => ∀ M x y, RelV L c x (X.den M sc.id) → RelV L c y (X.den M k.id) →
+    X.den M r.id = .bool (Ty.deq T c x y)) _ _ fun k hk _ h X hX M => heq M _ _ _ X hX) fun {t2} h2 rs hrs => ?_
+  refine Grown.Keeps.bind (G.anyT_keeps _ _) fun {t3} h3 r hr => fun X hX' => ?_
   dsimp only [Grown.pure]
-  refine ⟨fun M caller hcal => ?_, hrc X (h2.trans (h3.trans hX))⟩
-  erw [hr X hX M, (hrs X (h3.trans hX)).2 M caller hcal]
+  refine ⟨fun M caller hcal => ?_, hrc X (h2.trans (h3.trans hX'))⟩
+  have l := hX.trans (h1.trans (h2.trans (h3.trans hX')))
+  erw [hr X hX' M, any_callers ((hks.le l).2 M) (forall2_imp (fun k r h x hx => (h M _ _ hcal hx).trans
+    (congrArg Val.bool (Ty.deq_up c hc caller x))) (hrs X (h3.trans hX')))]
 
 variable (L) in
 def encodeOwnAdmit {i : Ty} (hit : i.termCoded = true) {X0 : TermTable}
@@ -491,16 +458,16 @@ theorem encodeOwnAdmit_keeps {i : Ty} (hi : i.isStructureFree T = true) {hit : i
   refine Grown.Keeps.bind (RulesCode.applyIn_keeps hi hac hX si) fun _ rc hrc => ?_
   exact Grown.Keeps.bind (G.lit_keeps _) fun h2 r hr => fun X hX => ⟨hr X hX, hrc X (h2.trans hX)⟩
 
-theorem rels2 {M : SolverModel} {X : TermTable} {a b : Ty} (ha : a.isStructureFree T = true)
+theorem rels2 {M : SolverModel} {X t : TermTable} {a b : Ty} (ha : a.isStructureFree T = true)
     (hb : b.isStructureFree T = true) (h : (Ty.tuple [a, b]).isStructureFree T = true) {x : a.den0 T} {y : b.den0 T}
-    {cx : Code L a} {cy : Code L b} (hx : Smt.Rel (T := T) M L X a (Ty.up a ha x) cx)
-    (hy : Smt.Rel (T := T) M L X b (Ty.up b hb y) cy) :
-    Smt.Rels (T := T) M L X [a, b] (Ty.up (.tuple [a, b]) h (x, y, ())) (cx, cy, ()) := by
-  show Smt.Rel M L X _ (Ty.up (.tuple [a, b]) h (x, y, ())).1 cx ∧
-    Smt.Rels M L X [b] (Ty.up (.tuple [a, b]) h (x, y, ())).2 (cy, ())
+    {cx : CodeIn L a t} {cy : CodeIn L b t} (hx : Smt.Rel (T := T) M L X a (Ty.up a ha x) cx.val)
+    (hy : Smt.Rel (T := T) M L X b (Ty.up b hb y) cy.val) :
+    Smt.Rels (T := T) M L X [a, b] (Ty.up (.tuple [a, b]) h (x, y, ())) (CodesIn.cons cx cy.single).val := by
+  show Smt.Rel M L X _ (Ty.up (.tuple [a, b]) h (x, y, ())).1 cx.val ∧
+    Smt.Rels M L X [b] (Ty.up (.tuple [a, b]) h (x, y, ())).2 cy.single.val
   erw [Ty.up_tuple _ _ _ ha (by simp [hb])]
   refine ⟨hx, ?_⟩
-  show Smt.Rel M L X _ (Ty.up (.tuple [b]) (by simp [hb]) (y, ())).1 cy ∧ True
+  show Smt.Rel M L X _ (Ty.up (.tuple [b]) (by simp [hb]) (y, ())).1 cy.val ∧ True
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
 
 theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :

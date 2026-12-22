@@ -282,7 +282,7 @@ theorem kindsOf_inputs (sv : CheckedService c) :
 /-- One deadline's questions at each input kind whose step encodes. -/
 def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v))
-    (deadline : DeadlineV T Nat sv.v.data sv.v.event) (dc : DeadlineCode sv.L sv.senv.tys.data sv.senv.tys.event deadline)
+    (deadline : DeadlineV T Nat sv.v.data sv.v.event) (dc : DeadlineCode sv.L deadline)
     (hdc : dc.Ok sv.senv.tab) : DeadlineKinds sv :=
   { deadline,
     asks := kas.map fun ka =>

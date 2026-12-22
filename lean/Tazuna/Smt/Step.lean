@@ -180,7 +180,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf 
     (encodeCommand L senv i (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (sc.lift h2)
       si).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
-    (G.andT ⟨(senv.code.commands.get i).2.2.id, hce.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4))))⟩ ff).bind
+    (G.andT ⟨(senv.code.commands.get i).2.id, hce.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4))))⟩ ff).bind
       fun {t5} h5 cd =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans h5)))))).bind fun {t6} h6 sT =>
     have l6 := h4.trans (h5.trans h6)
@@ -191,11 +191,11 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf 
     (G.var (L.sort v.caller) caller).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.queries.get i).payload) payload).bind fun {t2} h2 si =>
     (encodeQuery L i (hq := senv.tys.queries _ (List.get_mem _ i)) _ hqe.1
-      (eq := senv.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))) (fun M => senv.ok.callerEq _ M)
+      ⟨_, (senv.ok.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))).1⟩
       (senv.queryContexts _ (List.get_mem _ i)) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2))
       (sc.lift h2) si).bind fun {t3} h3 oc =>
     (G.lit true).bind fun {t4} h4 tT =>
-    .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2.2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
+    .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
       hqe.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4)))), tT.valid⟩
   | .response k j to value =>
     (G.var .int to).bind fun {t1} h1 tT =>
@@ -212,7 +212,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf 
     (G.var (L.sort (v.subscriptions.get i).event) value).bind fun {t1} h1 vT =>
     (encodeEvent L senv i (inp.live P) (h0.trans h1) (S.lift h1) vT).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
-    (G.andT ⟨(senv.code.wraps.get i).2.fits.id, hw.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ ff).bind
+    (G.andT ⟨(senv.code.wraps.get i).fits.id, hw.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ ff).bind
       fun {t4} h4 cd =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
     .pure ⟨⟨.event oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (h3.trans (h4.trans h5)),
@@ -275,7 +275,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Grown.Keeps.bind (encodeQuery_keeps (lf := lf) _ _ _ _ _ _ _ _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeQuery_keeps (lf := lf) _ _ _ (senv.ok.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))).2 _ _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun h4 tT htT => fun X hX => ?_
     dsimp only [Grown.pure]
     have hqeX := (senv.ok.code.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans hX))))))

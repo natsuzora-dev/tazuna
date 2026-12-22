@@ -5,18 +5,12 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir
+open Tazuna.Ir GrownE
 
 structure ServiceCode (L : Layout) (v : ServiceV T) where
   apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data
   invariants : RulesCode L v.data
   invariantsFits : Tm .bool
-
-def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) :
-    EncM (ServiceCode L v) := do
-  let apply ← v.apply.define L (by simp [Ty.applyContext, he]; rfl) hd
-  let (inv, ci) ← RuleV.codes L hd v.invariants
-  pure ⟨apply, inv, ci⟩
 
 section
 variable {L : Layout} {v : ServiceV T}
@@ -30,13 +24,12 @@ def ServiceCode.Ok (X : TermTable) (fin : ServiceCode L v) : Prop :=
 theorem ServiceCode.Ok.le {X X' : TermTable} {fin : ServiceCode L v} (h : fin.Ok X) (hle : X.Le X') : fin.Ok X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun M => by rw [Holds.le hle h.2.2.1.1]; exact h.2.2.2 M⟩
 
-theorem ServiceCode.of_made (hd : v.data.termCoded = true) (he : v.event.termCoded = true) (st : TermTable) :
-    MadeOk st ((ServiceCode.of L v hd he).run st) fun X fin => fin.Ok X := by
-  simp only [ServiceCode.of]
-  refine MadeOk.bind (v.apply.toClosure.define_made _ _ st) fun a st1 _ ha => ?_
-  refine MadeOk.bind (RuleV.codes_made hd v.invariants st1) fun ic st2 h2 hic => ?_
-  obtain ⟨inv, ci⟩ := ic
-  exact MadeOk.pure fun X hX => ⟨ha X (h2.trans hX), (hic X hX).1, (hic X hX).2.1, (hic X hX).2.2⟩
+instance : Stays fun X (c : ServiceCode L v) => c.Ok X := ⟨.le⟩
+
+def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) {t : TermTable} :
+    GrownE t (In fun X (c : ServiceCode L v) => c.Ok X) :=
+  bindE (v.apply.define L (by simp [Ty.applyContext, he]; rfl) hd) fun _ a => bindE (RuleV.codes L hd v.invariants) fun h i =>
+  .pure (.ok ⟨⟨a.val, i.val.1, i.val.2⟩, a.valid.le h, i.valid⟩)
 
 /-- The service's condition: `apply`'s fitting and its invariants', built from `t`. -/
 def ServiceCode.fits {X0 : TermTable} (fin : ServiceCode L v) (h : fin.Ok X0) {t : TermTable} (hX : X0.Le t) :

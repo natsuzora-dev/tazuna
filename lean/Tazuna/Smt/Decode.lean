@@ -1,4 +1,4 @@
-import Tazuna.Smt.EncodePrim
+import Tazuna.Smt.EncodeRelThm
 
 namespace Tazuna.Smt
 

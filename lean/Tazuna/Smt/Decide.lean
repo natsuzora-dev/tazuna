@@ -195,15 +195,6 @@ def decideFits (S : Ty → Nat) (s : State v) {side : Side} (x : CommandEntry T 
   | .inl (events, ()) => eventsFit S s events ∧ RuleV.appFits S x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.data)
   | .inr _ => True
 
-theorem list_viewV {t : Ty} {xs : (Ty.list t).den T} {w : Val} (hb : RelV L (.list t) xs w) {d n dt : Nat}
-    (hc : collD L T (.list t) [t] = .ok (d, n, dt)) :
-    ∃ sv, w = slotsVal (L.dtOf (.list t)) dt sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 1) ∧
-      Holds2 (EBag L t) xs sv := by
-  obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := (RelWith_list L).1 hb
-  rw [collD_coll hc] at hc'; cases hc'
-  obtain rfl := collD_dtOf hc
-  exact ⟨sv, hv, hl, hw, hh⟩
-
 /-- A value of a result type `Ok(list e) | Error(rej)`: its constructor and its field. -/
 theorem result_view {e rej : Ty} (hle : (Ty.list e).isStructureFree T = true) (hrj : rej.isStructureFree T = true)
     (h : (Ty.result (.list e) rej).isStructureFree T = true) {dn nn : Nat}
@@ -255,15 +246,14 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Grown t (fun u => DecideIn L v lf x.rejection u × TmIn u .bool) :=
   (HandlerDef.callOpen hcc.2.1.1 h0 ctx.single).bind fun h1 oc =>
-  have r : TmIn _ (.dt D.d) := ⟨(D.view oc.1.val).id, found_view_valid D (hs := rfl) (CodeIn.term rfl oc.1).valid⟩
+  have r : TmIn _ (.dt D.d) := D.viewT (oc.1.term rfl)
   (G.testK D.d 0 r).bind fun h2 ok =>
   (G.knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2)).bind fun h3 S =>
   have l3 := h1.trans (h2.trans h3)
   (encodeEvents L senv S.val (h0.trans l3) S.valid (now.lift l3) (data.lift l3)
     (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 eo =>
   have l4 := l3.trans h4
-  (encodeAfter L A ⟨(Code.sorted (side.commandContext v.data x.payload) ctx.val (Side.commandContext_termCoded side)).id,
-    (ctx.valid.le l4).sorted (Code.sorted?_eq (h := Side.commandContext_termCoded side))⟩
+  (encodeAfter L A ((ctx.term (Side.commandContext_termCoded side)).lift l4)
     ⟨eo.1.val.data.id, eo.1.valid.1⟩).bind fun h5 af =>
   (RulesCode.apply cc.ensures hcc.2.2.built (h0.trans (l4.trans h5)) af).bind fun h6 ec =>
   have l26 := h3.trans (h4.trans (h5.trans h6))
@@ -344,11 +334,11 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctxR
   obtain ⟨e2, e2r⟩ := hoc X x1 M (((hcc.2.1.2 M).1).2 hfD) _ hargs
   have hres : X.Holds M c2.tm → RelV (T := T) L _ (Ty.up _ x.structureFree.result (x.decide.fn (cv, ())))
-      (X.den M (D.view o).id) := fun hc2 => by
+      (X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id) := fun hc2 => by
     have hr := e2r hc2
     have e0 : x.decide.eval = Ty.up _ x.decide.ht x.decide.fn := by unfold Fun.fn; rw [Ty.up_down]
     erw [e0, Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hr
-    exact ((rel_sorted (h := rfl) _).1 hr).2
+    exact (rel_term rfl _ x1).1 hr
   have hA2 : X.Holds M a2.tm ↔ X.Holds M c2.tm ∧ X.Holds M c3.tm ∧ (X.den M ok.id = .bool true → X.Holds M c4.tm) := by
     rw [ha2 X hX M, ha3 X x10 M]
     refine and_congr Iff.rfl (and_congr Iff.rfl ?_)
@@ -358,9 +348,9 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     simp [htt]
   have EV := fun sv hS' evs hev => (hoc4 X x4).2 M hfA a sv hS' evs hev hnow hdata hms
   have hctx5 : RelV (T := T) L _ (Ty.up _ x.structureFree.context cv)
-      (t5.den M (Code.sorted _ ctx.val (Side.commandContext_termCoded side)).id) := by
-    obtain ⟨hv0, hr0⟩ := (rel_sorted _).1 hctxR
-    rw [den_le (l04.trans h5) M hv0.1]; exact hr0
+      (t5.den M (ctx.term (Side.commandContext_termCoded side)).id) := by
+    rw [den_le (l04.trans h5) M (ctx.term (Side.commandContext_termCoded side)).valid.1]
+    exact (rel_term (Side.commandContext_termCoded side) _ (.refl _)).1 hctxR
   have key : X.Holds M c2.tm →
       ((X.Holds M c3.tm ∧ (X.den M ok.id = .bool true → X.Holds M c4.tm)) ↔
         decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
@@ -379,7 +369,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         | .inr (.inr e) => e.elim) := by
     intro hc2
     have hres' := hres hc2
-    have hrd : X.den M (D.view o).id = X.den M o.id := rfl
+    have hrd : X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id = X.den M o.id := rfl
     have hle : (Ty.list v.event).isStructureFree T = true := by
       rw [Ty.isStructureFree_list]; exact v.event_isStructureFree
     rcases hdv : x.decide.fn (cv, ()) with ⟨events, ⟨⟩⟩ | ⟨j, ⟨⟩⟩ | y
@@ -387,9 +377,9 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       obtain ⟨u, hu, hur⟩ := result_view hle x.structureFree.rejection x.structureFree.result D.h _ _ hres'
       replace hu : X.den M o.id = _ := hu
       have hokT : X.den M ok.id = .bool true := by rw [hok X x2 M, hrd, hu]; simp [Val.is]
-      obtain ⟨sv, hsv, hl, hw, hh⟩ := list_viewV hur senv.events.h
+      obtain ⟨sv, hsv, hl, hw, hh⟩ := list_val hur senv.events.h
       erw [Ty.up_list _ _ v.event_isStructureFree] at hh
-      have hsel : M.sel D.d 0 0 (X.den M (D.view o).id) = slotsVal (L.dtOf (.list v.event)) senv.events.dt sv := by
+      have hsel : M.sel D.d 0 0 (X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id) = slotsVal (L.dtOf (.list v.event)) senv.events.dt sv := by
         erw [hu, SolverModel.sel_self M (by simp)]; exact hsv
       obtain ⟨sv', hS', hocc⟩ := (hS X x3 M).2 sv hsel hl hw (by erw [hu]; simp [Val.is])
       have hev : Holds2 (EBag (T := T) L v.event) (events.map (Ty.up _ v.event_isStructureFree)) sv' := by
@@ -429,7 +419,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       refine ⟨iff_of_true ⟨E3.1.2 trivial, fun h => absurd (hokF.symm.trans h) (by simp)⟩ trivial,
         fun ⟨hc3, _⟩ => ⟨hokF, ?_, (E3.2 fresh q0 hn0 hq0 hfresh hc3).1⟩⟩
       · have hg := hgj X x7 M
-        unfold B.CaseOk at hg
+        unfold TermTable.CaseOk at hg
         dsimp only [TmIn.tm] at hg
         erw [hu] at hg
         rw [hg.2 (by rw [hg.1]; simp [Val.is]), SolverModel.sel_self M (by simp)]

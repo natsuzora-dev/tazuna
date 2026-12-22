@@ -11,16 +11,16 @@ variable (L : Layout) {d e : Ty}
 
 def reactionContextT (F : Found L (Ty.reactionContext d)) {t : TermTable} (data : TmIn t (L.sort d)) (now : TmIn t .int) :
     Grown t (TmIn · (L.sort (Ty.reactionContext d))) :=
-  (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termIn c)
+  (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termT c)
 
 def applyContextT (F : Found L (Ty.applyContext d)) {t : TermTable} (data : TmIn t (L.sort d)) (now : TmIn t .int) :
     Grown t (TmIn · (L.sort (Ty.applyContext d))) :=
-  (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termIn c)
+  (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termT c)
 
 /-- What the reactions send, called on the context `cx` and the event `ev`, and their fitting condition. -/
 def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))}
-    (os : Owners L v.event ds) (senv : StepEnv L lf) (E : ReactionsEnv L T d v.event) {heT : v.event.termCoded = true}
-    {X0 : TermTable} : (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
+    (os : Owners L v.event ds) (senv : StepEnv L lf) (E : ReactionsEnv L T d v.event)
+    {X0 : TermTable} : (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → X0.Le t →
     TmIn t (L.sort (Ty.reactionContext d)) → TmIn t (L.sort v.event) → TmIn t (L.sort (pendingEntry T)) →
     (n q : TmIn t .int) → Grown t (fun u => SendsIn L T v.event u × TmIn u .bool)
@@ -44,8 +44,8 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
 
 /-- `reactionSlots` from the step's data, time and event. -/
 def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))}
-    (os : Owners L v.event ds) (senv : StepEnv L lf) {heT : v.event.termCoded = true} {X0 : TermTable} :
-    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
+    (os : Owners L v.event ds) (senv : StepEnv L lf) {X0 : TermTable} :
+    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (xs ≠ [] → ReactionsEnv L T d v.event) →
     {t : TermTable} → X0.Le t → TmIn t (L.sort d) → TmIn t .int → TmIn t (L.sort v.event) →
     TmIn t (L.sort (pendingEntry T)) → (n q : TmIn t .int) → Grown t (fun u => SendsIn L T v.event u × TmIn u .bool)
@@ -125,9 +125,9 @@ theorem ReactionsAt.nil {X : TermTable} {P : List (AnySite T)} {v : ServiceV T} 
 
 theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L lf) (E : ReactionsEnv L T d v.event) {heT : v.event.termCoded = true} {X0 : TermTable}
+    (senv : StepEnv L lf) (E : ReactionsEnv L T d v.event) {X0 : TermTable}
     (hctx : (Ty.reactionContext d).isStructureFree T = true) (hed : v.event.isStructureFree T = true) :
-    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
+    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (hcs : ∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → (h0 : X0.Le t) →
     (cx : TmIn t (L.sort (Ty.reactionContext d))) → (evT : TmIn t (L.sort v.event)) →
     (dflt : TmIn t (L.sort (pendingEntry T))) → (n q : TmIn t .int) →
@@ -189,9 +189,9 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
 
 theorem encodeReactions_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
-    (senv : StepEnv L lf) {heT : v.event.termCoded = true} {X0 : TermTable} (hrd : d.isStructureFree T = true)
+    (senv : StepEnv L lf) {X0 : TermTable} (hrd : d.isStructureFree T = true)
     (hed : v.event.isStructureFree T = true) :
-    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L heT) xs) →
+    (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (hcs : ∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (R : xs ≠ [] → ReactionsEnv L T d v.event) →
     {t : TermTable} → (h0 : X0.Le t) → (data : TmIn t (L.sort d)) → (now : TmIn t .int) → (evT : TmIn t (L.sort v.event)) →
     (dflt : TmIn t (L.sort (pendingEntry T))) → (n q : TmIn t .int) →

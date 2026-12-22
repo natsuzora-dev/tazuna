@@ -56,7 +56,7 @@ def instContextT (F : Found L (Ty.machineContext d m.key m.state)) {t : TermTabl
     (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) (now : TmIn t .int) :
     Grown t (TmIn · (L.sort (Ty.machineContext d m.key m.state))) :=
   (G.ctor F.d 0 (.cons data <| .cons key <| .cons state <| .cons now .nil)).bind fun _ c =>
-  .pure (F.termIn c)
+  .pure (F.termT c)
 
 theorem instContextT_keeps (F : Found L (Ty.machineContext d m.key m.state)) {t : TermTable}
     (key : TmIn t (L.sort m.key)) (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) (now : TmIn t .int) :
@@ -145,7 +145,7 @@ theorem instSlotsOf_keeps (me : MachineEnv L m) {t : TermTable} (x : TmIn t (L.s
       ∃ sv ys, SlotsDen X M (S.val.map InstanceSlot.slot) sv ∧ sv.length = me.table.n ∧ (∀ p ∈ sv, p.2.length = 2) ∧
         ys.Perm (Ty.up _ m.table_isStructureFree tb).1 ∧ Holds2 (ETab L m.key m.state) ys sv := by
   refine Grown.Keeps.bind (G.slotsOf_keeps _) fun h1 S hS X hX M tb htb => ?_
-  obtain ⟨sv, ys, hsv, hl, hw, hp, hh⟩ := table_view (b := x.tm) ⟨x.valid.le (h1.trans hX), htb⟩ me.table.h
+  obtain ⟨sv, ys, hsv, hl, hw, hp, hh⟩ := table_val htb me.table.h
   refine ⟨sv, ys, ?_, hl, hw, hp, hh⟩
   dsimp only [Grown.pure]
   rw [List.map_map, List.map_id'' fun ⟨_, _, _, ()⟩ => rfl]

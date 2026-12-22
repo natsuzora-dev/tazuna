@@ -335,20 +335,27 @@ def bagsAndTables (n : Nat) : Ty → Nat
   | .list _ => 0
   | _ => n
 
+def termsIn {t : TermTable} (xs : List (TmIn t .bool)) : TmsIn .bool t :=
+  ⟨xs.map (·.tm), fun _ h => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 h; exact x.valid⟩
+
 /-- The assertions `body` builds in a table of their own, with the variables `vars`, the first shown. -/
-def tableScript (L : Layout) (vars : List SmtSort) (body : SB (List (Tm .bool))) : Except String (Layout × AnyScript) := do
+def tableScript (L : Layout) (vars : List SmtSort) (body : GrownE TermTable.empty (TmsIn .bool)) :
+    Except String (Layout × AnyScript) := do
   let some dts := L.datatypes? T | throw "no datatypes"
-  match body.run TermTable.empty with
-  | (.error m, _) => throw m
-  | (.ok asserts, st) => pure (L, ← Script.ofNodes dts vars false [0] st asserts)
+  let asserts ← enc body.val
+  pure (L, ← Script.ofNodes dts vars false [0] body.tab asserts.val)
+
+/-- The slots of a type: `base`'s, or more where a list literal of `lits` is longer. -/
+def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) (t : Ty) : Nat := max (base t) (longestLit lits t)
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × AnyScript) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
   let some srt := L.sort? t | throw "no sort"
-  tableScript L [srt] do
-    let (code, cond) ← encB (encode L (G := []) () e ())
-    let some term := Code.sorted? t code | throw "no term"
-    pure [← B.eq (← B.var _ 0) term, cond]
+  if h : t.termCoded = true then
+    tableScript L [srt] <| .bindE (encode (L := L) e ⟨(), trivial⟩ ⟨(), trivial⟩) fun _ c =>
+      .ofG ((G.var _ 0).bind fun h1 v => (G.eq v ((c.1.term h).lift h1)).bind fun h2 r =>
+        .pure <| termsIn [r, c.2.lift (h1.trans h2)])
+  else throw "no term"
 
 def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
@@ -356,9 +363,11 @@ def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
 def freshScript (step : Nat) (index : Str) : Except String (Layout × AnyScript) := do
   let L := Layout.addTys (fun _ => 3) T {} [.id]
   let some srt := L.sort? .id | throw "no sort"
-  tableScript L [srt, .int] do
-    let (code, cond) ← encB (encode L (G := []) () (freshOf index) (← B.var _ 1, ()))
-    pure [← B.eq (← B.var _ 0) code, ← B.eq (← B.var _ 1) (← B.int step), cond]
+  tableScript L [srt, .int] <| .bindE (.ofG (G.var (L.sort (.dsl .fresh [])) 1)) fun _ source =>
+    .bindE (encode (L := L) (freshOf index) ⟨(), trivial⟩ (CodeIn.ofTerm (a := .dsl .fresh []) rfl source).single) fun h1 c =>
+      .ofG ((G.var _ 0).bind fun h2 v => (G.eq v ((c.1.term rfl).lift h2)).bind fun h3 r =>
+        (G.int step).bind fun h4 n => (G.eq (source.lift (by le_chain)) n).bind fun h5 q =>
+        .pure <| termsIn [r.lift (h4.trans h5), q, c.2.lift (by le_chain)])
 
 def unsentSvc : ServiceV T :=
   { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "put" }, .ownCommand twiceOwnC] }

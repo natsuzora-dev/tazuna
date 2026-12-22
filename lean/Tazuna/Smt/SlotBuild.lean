@@ -35,8 +35,6 @@ abbrev EqIn (s : SmtSort) := FnIn (fun t => TmIn t s × TmIn t s) (TmIn · .bool
 
 instance (ss : List SmtSort) : Stays (α := no_index (List (Slot ss))) (SlotsValid (ss := ss)) := ⟨fun h hle => h.le hle⟩
 
-@[inline] def TmIn.cast {t : TermTable} {s s' : SmtSort} (h : s = s') (x : TmIn t s) : TmIn t s' := ⟨x.id, x.valid.cast h⟩
-
 /-- Terms of one sort in `t`. -/
 abbrev TmsIn (s : SmtSort) := In (AllIn (@Tm.Valid s))
 
@@ -317,7 +315,7 @@ def knownSlot (d dt i : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Grown 
 
 theorem knownSlot_keeps {d dt i : Nat} (lst : TmIn t (.dt d)) : (knownSlot d dt i ss lst).Keeps fun X r =>
     ∀ M b vs, M.sel d 0 i (X.den M lst.id) = .ctor dt 0 (.bool b :: vs) → vs.length = ss.length →
-      B.SlotReads X M (b, vs) r.slot :=
+      TermTable.SlotReads X M (b, vs) r.slot :=
   .bind (selK_keeps _) fun _ y hy X hX M b vs hv hl => by
     have hle := (slotK dt ss y).le.trans hX
     have e := slotK_sat dt ss y M
@@ -336,16 +334,16 @@ def knownSlotsAll (d dt n : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Gr
 
 theorem knownSlotsAll_keeps {d dt n : Nat} (lst : TmIn t (.dt d)) :
     (knownSlotsAll d dt n ss lst).Keeps fun X S => S.val.length = n ∧ ∀ M sv, X.den M lst.id = slotsVal d dt sv →
-      sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → Forall2 (B.SlotReads X M) sv S.val :=
+      sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → Forall2 (TermTable.SlotReads X M) sv S.val :=
   (mapT_keeps (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss))
     (R := fun i X sl => ∀ M b vs, M.sel d 0 i (X.den M lst.id) = .ctor dt 0 (.bool b :: vs) →
-      vs.length = ss.length → B.SlotReads X M (b, vs) sl) _ _ fun _ _ _ _ => knownSlot_keeps _).mono
+      vs.length = ss.length → TermTable.SlotReads X M (b, vs) sl) _ _ fun _ _ _ _ => knownSlot_keeps _).mono
     fun X _ h => ⟨by simpa using (Ir.forall2_length h).symm, fun M sv hv hn hw =>
       slotReads_of hv hw (by rw [hn]; exact Ir.forall2_imp (fun _ _ h => h M) h)⟩
 
 /-- The slots whose flag is not the literal `false`. -/
 def liveSlots (S : SlotsIn t ss) : SlotsIn t ss :=
-  ⟨S.val.filter fun sl => !B.isFalse t sl.1, fun sl h => S.valid sl (List.mem_filter.1 h).1⟩
+  ⟨S.val.filter fun sl => !TermTable.isFalse t sl.1, fun sl h => S.valid sl (List.mem_filter.1 h).1⟩
 
 /-- `knownSlotsAll`, the ones whose flag is the literal `false` left out. -/
 def knownSlots (d dt n : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Grown t (SlotsIn · ss) :=
@@ -374,7 +372,7 @@ theorem knownOkSlots_keeps {d dl dt n : Nat} (r : TmIn t (.dt d)) :
   refine .bind (mapT_keeps (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (R := fun i X sl => ∀ M,
       (X.den M c.1.id = .bool false → X.den M sl.1.id = .bool false) ∧
       (X.den M c.1.id = .bool true → ∀ b vs, M.sel dl 0 i (X.den M c.2.id) = .ctor dt 0 (.bool b :: vs) →
-        vs.length = ss.length → B.SlotReads X M (b, vs) sl)) _ _ fun i _ u h =>
+        vs.length = ss.length → TermTable.SlotReads X M (b, vs) sl)) _ _ fun i _ u h =>
     .bind (knownSlot_keeps _) fun h1 sl hsl => .bind (andK_keeps _ _) fun h2 g hg X hX M => ?_) fun h3 S hS X hX M => ?_
   · have ea := hg X hX M
     refine ⟨fun hf => ea.trans (by rw [TmIn.lift_id, hf]; rfl), fun ht b vs hv hl => ?_⟩
@@ -383,7 +381,7 @@ theorem knownOkSlots_keeps {d dl dt n : Nat} (r : TmIn t (.dt d)) :
   · have hP := hS X hX
     have hc := hc X (h3.trans hX) M
     refine ⟨fun hf => ?_, fun sv hv hl hw ht => ?_⟩
-    · have hR : Forall2 (B.SlotReads X M) (List.replicate n (false, ([] : List Val))) S.val := by
+    · have hR : Forall2 (TermTable.SlotReads X M) (List.replicate n (false, ([] : List Val))) S.val := by
         rw [List.range_eq_range'] at hP
         exact forall2_range' 0 _ (by simpa using hP) fun i hi sl h =>
           ⟨by simpa using (h M).1 (hc.1.trans (congrArg _ hf)), fun h => by simp at h⟩

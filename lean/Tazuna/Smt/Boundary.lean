@@ -29,26 +29,32 @@ section
 variable {L : Layout} (hL : SortedLayout L T)
 include hL
 
-theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
-    {hs : L.sort c = .dt (L.dtOf c)} (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : ∀ u ∈ item, L.Has T u ∧ u.sorted T = true) (hlen : xs.length ≤ n) : (collT L T c item xs hs).isSome := by
+theorem emptyTable_isSome {k w : Ty} {x : (Ty.table k w).den T} {hx : x.1 = []} (hc : (L.find? (.table k w)).isSome = true)
+    (ht : (L.find? (.tuple (Ty.bool :: [k, w]))).isSome = true) (hi : ∀ u ∈ [k, w], L.Has T u ∧ u.sorted T = true) :
+    (emptyTable L T k w hx).isSome := by
+  obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  obtain ⟨db, hdb⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
-  simp [collT, Layout.coll?_of hc hdt, hdb, hlen]
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
+  have hc := Layout.coll?_of hd hdt
+  unfold emptyTable
+  split
+  · rfl
+  · rename_i hn
+    exact absurd hb (hn _ _ _ _ hc)
 
-theorem tablesOf_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
-    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → (initState.tablesOf L ms).isSome
+theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
+    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → (noInstances L ms).isSome
   | [], _ => rfl
   | m :: ms, h => by
     obtain ⟨hh, hs⟩ := h m (by simp)
     obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have hst : m.key.sorted T = true ∧ m.state.sorted T = true := by
       simpa [MachineV.table] using hs
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
-      (collT_isSome hL (c := m.table) (xs := []) (hs := rfl) hd ht (by simp [hk, hw, hst]) (by simp))
-    obtain ⟨cs, hcs⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome ms fun m' hm' => h m' (by simp [hm']))
-    simp [initState.tablesOf, hc, hcs]
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (emptyTable_isSome hL (x := Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩)
+      (hx := List.eq_nil_of_length_eq_zero (Ty.up_table_length m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩))
+      hf ht (by simp [hk, hw, hst]))
+    obtain ⟨cs, hcs⟩ := Option.isSome_iff_exists.1 (noInstances_isSome ms fun m' hm' => h m' (by simp [hm']))
+    simp [noInstances, hc, hcs]
 
 end
 
@@ -61,7 +67,6 @@ theorem initState_ofService (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFac
   have hL := sorted_ofService (bnd := bnd) lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs (pendingTable T) (by simp [stepTys]))
-  obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf1
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
   have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry T], (Layout.ofService lf bnd).Has lf.table u ∧ u.sorted lf.table = true := by
     intro u hu
@@ -70,8 +75,8 @@ theorem initState_ofService (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFac
     · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
     · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩
   obtain ⟨pb, hpb⟩ := Option.isSome_iff_exists.1
-    (collT_isSome hL (c := pendingTable T) (xs := []) (hs := rfl) hd ht1 hi (by simp))
-  obtain ⟨tb', htb⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome (lf.sortedLayout_pull hL) v.machines fun m hm =>
+    (emptyTable_isSome hL (x := ⟨[], List.Pairwise.nil⟩) (hx := rfl) hf1 ht1 hi)
+  obtain ⟨tb', htb⟩ := Option.isSome_iff_exists.1 (noInstances_isSome (lf.sortedLayout_pull hL) v.machines fun m hm =>
     ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)
   simp [initState, hy, hpb, htb]
 
@@ -198,21 +203,6 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
 end
 
 
-section
-variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
-  {lf : LayoutFacts v} (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf)
-include hv
-
-end
-
-section
-variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
-  (senv : ServiceEnv (Layout.ofService lf bnd) c.P v lf) {coded : StateCoded (Layout.ofService lf bnd) lf}
-include hv
-
-end
-
-
 def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
   | .unencodable l _, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
@@ -262,9 +252,9 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
 
 /-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
 theorem inputs_ofService :
-    AllReported T.layoutSize (bothAll (pure (InputsCoded.check (Layout.ofService lf bnd) lf))
-      (singleB (needO (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))) := by
-  refine allReported_bothAll (allReported_pure fun r hr => ?_) (allReported_singleB (p := fun _ => True) ?_)
+    ∀ t, AllReported T.layoutSize ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
+      .one (GrownE.orGap (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf))) := fun _ => by
+  refine allReported_both (allReported_check fun r hr => ?_) fun _ => allReported_one (p := fun _ => True) ?_
   · unfold InputsCoded.check at hr
     split at hr
     · cases hr
@@ -274,8 +264,8 @@ theorem inputs_ofService :
       exact reportable_one (lacksType_reported ha hk (by simpa using hn))
   · unfold initGap
     split
-    · rename_i he; exact soundM_needO (initState_ofService c lf hv he)
-    · exact soundM_needO_of ⟨rfl, Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data⟩ fun _ _ _ => trivial
+    · rename_i he; exact soundG_orGap (initState_ofService c lf hv he)
+    · exact soundG_orGap_of (fun _ => rfl) (Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data)
 
 end
 

@@ -1,5 +1,5 @@
 import Tazuna.Smt.RuleCode
-import Tazuna.Smt.SlotBuild
+import Tazuna.Smt.Encode.Eq
 
 /-! A handler's call on terms of a table, and what it claims, stated once, over structure-free values, for the
 builders that call a service's functions. -/
@@ -13,24 +13,8 @@ open Tazuna.Ir TermTable
 section
 variable {L : Layout} {ps : List Ty} {r : Ty}
 
-theorem Codes.ofItems?_isSome : (ps : List Ty) → ps.all Ty.termCoded = true → (xs : SlotItems (ps.map L.sort)) →
-    (Codes.ofItems? ps xs).isSome
-  | [], _, _ => rfl
-  | t :: ts, h, (x, xs) => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (Code.ofSorted?_isSome t (all_termCoded_cons h).1 x)
-    obtain ⟨cs, hcs⟩ := Option.isSome_iff_exists.1 (Codes.ofItems?_isSome ts (all_termCoded_cons h).2 xs)
-    simp only [Codes.ofItems?, hc, hcs]; rfl
-
 /-- A handler's arguments as codes. -/
-def HandlerDef.args (d : HandlerDef L ps r) (xs : SlotItems (ps.map L.sort)) : Codes L ps :=
-  (Codes.ofItems? ps xs).get (Codes.ofItems?_isSome ps d.hps xs)
-
-theorem HandlerDef.args_eq (d : HandlerDef L ps r) (xs : SlotItems (ps.map L.sort)) :
-    Codes.ofItems? ps xs = some (d.args xs) :=
-  (Option.some_get _).symm
-
-def HandlerDef.codes (d : HandlerDef L ps r) {t : TermTable} (xs : ItemsIn t (ps.map L.sort)) : CodesIn L ps t :=
-  ⟨d.args xs.items, codes_valid_ofItems (d.args_eq xs.items) xs.valid⟩
+def HandlerDef.codes (d : HandlerDef L ps r) {t : TermTable} (xs : ItemsIn t (ps.map L.sort)) : CodesIn L ps t := .ofItems ps d.hps xs
 
 /-- The handler `d`, defined in `X0`, called on `xs`: its result and its application's fitting condition. -/
 def HandlerDef.callIn {f : Closure T (.fn ps r)} {d : HandlerDef L ps r} {X0 : TermTable} (hd : d.Ok X0 f)
@@ -57,8 +41,8 @@ variable {f : Fun T (.fn ps r)} {d : HandlerDef L ps r} {X0 : TermTable}
 
 /-- What a call of the closure `f`'s definition claims at `X`, over structure-free arguments. -/
 theorem HandlerDef.term_eval {f : Closure T (.fn ps r)} (hps : (Ty.tuple ps).isStructureFree T = true)
-    {t u X : TermTable} (htX : t.Le X) (xs : ItemsIn t (ps.map L.sort)) {o : CodeIn L r u × TmIn u .bool}
-    (ho : ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs (d.args xs.items) →
+    {t u X : TermTable} (htX : t.Le X) (huX : u.Le X) (xs : ItemsIn t (ps.map L.sort)) {o : CodeIn L r u × TmIn u .bool}
+    (ho : ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs (d.codes xs).val →
       (X.Holds M o.2.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧
         (X.Holds M o.2.tm → Rel M L X r (f.eval vs) o.1.val))
     {M : SolverModel} (hf : X0.Holds M d.fits) (args : (Ty.tuple ps).den0 T)
@@ -67,16 +51,16 @@ theorem HandlerDef.term_eval {f : Closure T (.fn ps r)} (hps : (Ty.tuple ps).isS
     (X.Holds M o.2.tm →
       RelV (T := T) L r (f.eval (Ty.up (.tuple ps) hps args)) (X.den M (CodeIn.term d.hr o.1).id)) := by
   rw [SlotItems.dens_le htX M xs.valid] at hargs
-  obtain ⟨e1, e2⟩ := ho M hf _ (rels_ofItems (d.args_eq xs.items) _ xs.valid (relStructureFrees_up ps hps args _ hargs))
-  exact ⟨e1, fun hc => ((rel_sorted (h := d.hr) _).1 (e2 hc)).2⟩
+  obtain ⟨e1, e2⟩ := ho M hf _ (rels_ofItems (.refl _) (relStructureFrees_up ps hps args _ hargs))
+  exact ⟨e1, fun hc => (rel_term d.hr _ huX).1 (e2 hc)⟩
 
-theorem HandlerDef.term_means (hr : r.isStructureFree T = true) {t u X : TermTable} (htX : t.Le X)
+theorem HandlerDef.term_means (hr : r.isStructureFree T = true) {t u X : TermTable} (htX : t.Le X) (huX : u.Le X)
     (xs : ItemsIn t (ps.map L.sort)) {o : CodeIn L r u × TmIn u .bool}
-    (ho : ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs (d.args xs.items) →
+    (ho : ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs (d.codes xs).val →
       (X.Holds M o.2.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧
         (X.Holds M o.2.tm → Rel M L X r (f.eval vs) o.1.val)) :
     CallClaim f hr X0 d xs X (CodeIn.term d.hr o.1, o.2) := fun M hf args hargs => by
-  obtain ⟨e1, e2⟩ := term_eval f.args_isStructureFree htX xs ho hf args hargs
+  obtain ⟨e1, e2⟩ := term_eval f.args_isStructureFree htX huX xs ho hf args hargs
   refine ⟨e1, fun hc => ?_⟩
   rw [Fun.fn_app f f.args_isStructureFree hr, Ty.up_down]
   exact e2 hc
@@ -84,12 +68,12 @@ theorem HandlerDef.term_means (hr : r.isStructureFree T = true) {t u X : TermTab
 theorem HandlerDef.callIn_keeps (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callIn hd h0 xs).Keeps fun X o => CallClaim f hr X0 d xs X o :=
-  Grown.Keeps.bind (HandlerDef.call_exact hd h0 _) fun h1 _ ho X hX => term_means hr (h1.trans hX) xs (ho X hX)
+  Grown.Keeps.bind (HandlerDef.call_exact hd h0 _) fun h1 _ ho X hX => term_means hr (h1.trans hX) hX xs (ho X hX)
 
 theorem HandlerDef.callOpenIn_keeps (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callOpenIn hd h0 xs).Keeps fun X o => CallClaim f hr X0 d xs X o :=
-  Grown.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX => term_means hr (h1.trans hX) xs (ho X hX)
+  Grown.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX => term_means hr (h1.trans hX) hX xs (ho X hX)
 
 /-- `callOpenIn` of a function that gives requests: where the function's closure fits, the condition is exact for its
 application's fitting and, where it holds, the result is what it gives. -/
@@ -99,7 +83,7 @@ theorem HandlerDef.callOpenIn_apply {f : RequestFun T ps r} (hd : d.Ok X0 f.toCl
       RelStructureFrees L ps args (xs.items.dens X M) → (X.Holds M o.2.tm ↔ f.appFits L.count args) ∧
         (X.Holds M o.2.tm → RelV (T := T) L r (f.apply args) (X.den M o.1.id)) :=
   Grown.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX _ hf args hargs =>
-    term_eval f.hps (h1.trans hX) xs (ho X hX) hf args hargs
+    term_eval f.hps (h1.trans hX) hX xs (ho X hX) hf args hargs
 
 /-- A term of a boolean's value holds exactly where it is `true`. -/
 theorem holds_of_relV_bool {X : TermTable} {M : SolverModel} {x : Tm (L.sort Ty.bool)} {y : Ty.bool.den0 T}
@@ -107,31 +91,6 @@ theorem holds_of_relV_bool {X : TermTable} {M : SolverModel} {x : Tm (L.sort Ty.
   have hb := (RelWith_bool L).1 h
   simp only [Holds, hb]
   rcases y with _ | _ | e <;> rfl
-end
-
-section
-variable (M : SolverModel) (L : Layout)
-
-/-- `eq` tells related values' equality. -/
-def EqMeans (t : Ty) (eq : Fn (fun u => TmIn u (L.sort t) × TmIn u (L.sort t)) (TmIn · .bool)) : Prop := ∀ {u : TermTable} (h : eq.ok u) (a b : TmIn u (L.sort t)),
-  (eq.run h (a, b)).Keeps fun X r => ∀ (x y : t.den T), RelV L t x (X.den M a.id) → RelV L t y (X.den M b.id) →
-    X.den M r.id = .bool (Ty.deq T t x y)
-end
-
-section
-variable {L : Layout} {t : Ty} {X0 : TermTable} {eq : EqT (L.sort t)}
-
-/-- The equality `eq`, defined in `X0`, on terms of a table. -/
-def eqIn (heq : ∀ M, EqOk T M L X0 t eq) : EqIn (L.sort t) X0 :=
-  ⟨⟨fun u => X0.Le u, fun h hle => h.trans hle, fun {u} h p =>
-    (B.grown (eq p.1.tm p.2.tm) (Made.forall_models fun M => heq M u p.1.tm p.2.tm h p.1.valid p.2.valid)).bind fun _ r =>
-    .pure ⟨r.val.id, (r.holds _ (.refl _) .arbitrary).1⟩⟩, .refl X0⟩
-
-theorem eqIn_means (heq : ∀ M, EqOk T M L X0 t eq) (M : SolverModel) : EqMeans (T := T) M L t (eqIn heq).val :=
-  fun {_} _ _ _ => by
-    simp only [eqIn]
-    exact Grown.Keeps.bind (B.grown_keeps _ _) fun _ _ hr X hX => (hr X hX M).2
-
 end
 
 theorem G.keyQs_keeps {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {α : Type} {k : Ty}

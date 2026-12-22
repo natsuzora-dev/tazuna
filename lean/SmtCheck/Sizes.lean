@@ -6,21 +6,21 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 /-- Levels each built of two equal terms made apart, which the table holds as one node: the assertion and the chain's
 base. -/
 def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
-  let build : B (Tm .bool × Tm .bool) := do
-    let base ← B.eq (← B.var .str 0) (← B.str (str! "a"))
-    let (a, b) ← (List.range depth).foldlM (fun (p : Tm .bool × Tm .bool) _ => do
-      pure (← B.and p.1 p.2, ← B.and p.2 p.1)) (base, base)
-    pure (← B.and a b, base)
-  let ((r, base), tab) := build TermTable.empty
-  return (← Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] tab [r], base)
+  let rec levels : Nat → {t : TermTable} → TmIn t .bool → TmIn t .bool → Grown t (TmIn · .bool)
+    | 0, _, a, b => G.and a b
+    | n + 1, _, a, b => (G.and a b).bind fun h x => (G.and (b.lift h) (a.lift h)).bind fun h' y => levels n (x.lift h') y
+  let built := (G.var .str 0).bind (t := TermTable.empty) fun _ x => (G.str (str! "a")).bind fun h a =>
+    (G.eq (x.lift h) a).bind fun _ base => (levels depth base base).bind fun h r => .pure (r.tm, (base.lift h).tm)
+  let (r, base) := built.val
+  return (← Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] built.tab [r], base)
 
 /-- Search's run of `d` steps (`depthChain`), its goal true. -/
 def unroll (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (d : Nat) : Except String AnyScript :=
   have : Runnable f.v := f.c.runnable f.hv
   let p := depthChain L f.c.P f.v senv d
   let U := p.val.base
-  let (t, st) := B.lit true p.tab.fork
-  Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) st (U.asserts ++ [t])
+  let goal := G.lit true (t := p.tab.fork)
+  Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) goal.tab (U.asserts ++ [goal.val.tm])
 
 def nodes (s : AnyScript) : Except String Nat := do
   let p := s.2.written []

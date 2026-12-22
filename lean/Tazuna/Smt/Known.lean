@@ -11,19 +11,19 @@ read across branches keeps one value per branch, each under its branch's conditi
 another constructor: Rosette's symbolic unions. So each event slot of a step holds the constructor its handler
 builds, and a slot whose flag is the literal `false` is left out. -/
 
-namespace B
+namespace TermTable
 
 /-- Whether the node at `g` is the literal `false`. -/
 def isFalse (t : TermTable) (g : Tm .bool) : Bool := t.litAt? g.id == some (.bool false)
 
-end B
+end TermTable
 
 /-- A node of datatype `d` built by a constructor is built by one of `d`'s. -/
-theorem B.ctor_dt {t : TermTable} {d : Nat} {a : Tm (.dt d)} (ha : a.Valid t) {d' k' : Nat}
+theorem TermTable.ctor_dt {t : TermTable} {d : Nat} {a : Tm (.dt d)} (ha : a.Valid t) {d' k' : Nat}
     {fs : Array Nat} (hn : t.get? a.id = some (.ctor d' k' fs)) : d' = d := by
   have := ha.2; rw [TermTable.sortAt_get hn] at this; simpa [NodeF.sort] using this
 
-theorem B.ite_node {t : TermTable} {σ : SmtSort} {x : Tm σ} (hx : x.Valid t) {s' : SmtSort} {c a b : Nat}
+theorem TermTable.ite_node {t : TermTable} {σ : SmtSort} {x : Tm σ} (hx : x.Valid t) {s' : SmtSort} {c a b : Nat}
     (hn : t.get? x.id = some (.ite s' c a b)) :
     (⟨c⟩ : Tm .bool).Valid t ∧ (⟨a⟩ : Tm σ).Valid t ∧ (⟨b⟩ : Tm σ).Valid t ∧
       ∀ T, t.Le T → ∀ M, T.den M x.id = if (T.den M c).toBool then T.den M a else T.den M b := by
@@ -49,7 +49,7 @@ theorem get?_id (x : TmIn t σ) {n : Node} (h : x.node = n) : t.get? x.id = some
 theorem ite_kids {x : TmIn t σ} {s' : SmtSort} {c a b : Nat} (h : x.node = .ite s' c a b) :
     ((⟨c⟩ : Tm .bool).Valid t ∧ (⟨a⟩ : Tm σ).Valid t ∧ (⟨b⟩ : Tm σ).Valid t) ∧ (c < x.id ∧ a < x.id ∧ b < x.id) ∧
       ∀ M, x.den M = if (t.den M c).toBool then t.den M a else t.den M b := by
-  obtain ⟨hc, ha, hb, hd⟩ := B.ite_node x.valid (x.get?_id h)
+  obtain ⟨hc, ha, hb, hd⟩ := TermTable.ite_node x.valid (x.get?_id h)
   have hk : ∀ j ∈ [c, a, b], j < x.id := fun j hj => TermTable.below (x.get?_id h) (by simpa [NodeF.kids] using hj)
   exact ⟨⟨hc, ha, hb⟩, ⟨hk c (by simp), hk a (by simp), hk b (by simp)⟩, hd t (TermTable.Le.refl _)⟩
 
@@ -82,12 +82,12 @@ def selF (d k j : Nat) (a : TmIn t (.dt d)) : Grown t (TmIn · s) :=
   | _ => sel d k j a
 
 def iteG (c a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
-  if B.isFalse t a.tm && B.isFalse t b.tm then lit false else ite c a b
+  if TermTable.isFalse t a.tm && TermTable.isFalse t b.tm then lit false else ite c a b
 
 /-- The branch between `x` (under the flag `a`) and `y` (under `b`), read only where its flag holds: the other value
 where one flag is the literal `false`. -/
 def pick (c a b : TmIn t .bool) (x y : TmIn t s) : Grown t (TmIn · s) :=
-  if B.isFalse t b.tm then .pure x else if B.isFalse t a.tm then .pure y else ite c x y
+  if TermTable.isFalse t b.tm then .pure x else if TermTable.isFalse t a.tm then .pure y else ite c x y
 
 /-- The field `j` of constructor `k` of `x`, read through the branches and constructors `x` builds: its selector's
 value. -/
@@ -183,7 +183,7 @@ def flagItemsIn? (t : TermTable) (ss : List SmtSort) : (xs : List Nat) → (∀ 
 
 /-- `pick` for items. -/
 def pickItems (c a b : TmIn t .bool) (x y : ItemsIn t ss) : Grown t (ItemsIn · ss) :=
-  if B.isFalse t b.tm then .pure x else if B.isFalse t a.tm then .pure y else itemsIte c x y
+  if TermTable.isFalse t b.tm then .pure x else if TermTable.isFalse t a.tm then .pure y else itemsIte c x y
 
 /-- The slot `x` holds, read by its selectors. -/
 def slotSels (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) : Grown t (SlotIn · ss) :=
@@ -217,7 +217,7 @@ section
 open TermTable
 variable {st : TermTable} {M : SolverModel}
 
-namespace B
+namespace TermTable
 
 theorem isFalse_den {t T : TermTable} (hle : t.Le T) {g : Tm .bool} (h : isFalse t g = true) (M : SolverModel) :
     T.den M g.id = .bool false := by
@@ -260,7 +260,7 @@ theorem den_opens {T : TermTable} {n : Node} (hc : n.call? = none) (hp : ∀ s i
     intro s i e'; cases n <;> simp_all [NodeF.setKids]
   rw [hL, hR, NodeF.eval_at_const (NodeF.call?_setKids hc _ hl') hp']
 
-end B
+end TermTable
 
 namespace TmIn
 
@@ -324,7 +324,7 @@ theorem orK_den (a b : TmIn t .bool) (M : SolverModel) :
   · exact or_den a b M
 
 /-- `j` is `i` opened at `as` in every table that keeps `t`. -/
-def Opens (t : TermTable) (as : List (Σ s, Tm s)) (i j : Nat) : Prop := ∀ T, t.Le T → B.OpensAt T as i j
+def Opens (t : TermTable) (as : List (Σ s, Tm s)) (i j : Nat) : Prop := ∀ T, t.Le T → TermTable.OpensAt T as i j
 
 theorem Opens.le {t t' : TermTable} {as : List (Σ s, Tm s)} {i j : Nat} (o : Opens t as i j) (h : t.Le t') :
     Opens t' as i j :=
@@ -359,7 +359,7 @@ theorem opens_self {as : ArgsIn t} {i : Nat} (hi : i < t.size)
 theorem rebuild_fits {t t1 : TermTable} {as : List (Σ s, Tm s)} {i : Nat} {n : Node} (hg : t.get? i = some n)
     (h1 : t.Le t1) {rs : List Nat} (hr : Forall2 (Opens t1 as) n.kids rs) (hl : rs.length = n.kids.length) :
     Seg.Fits t1.get? t1.size (n.setKids rs hl) :=
-  have hso := B.opensAt_sorts (Ir.forall2_imp (fun _ _ o => o t1 (.refl _)) hr)
+  have hso := TermTable.opensAt_sorts (Ir.forall2_imp (fun _ _ o => o t1 (.refl _)) hr)
   TermTable.accepts_fits (TermTable.accepts_setKids (TermTable.wants_sorts hg h1) hl hso.2 hso.1)
 
 /-- A node other than a call or a parameter, rebuilt on ids that open its children, opens it. -/
@@ -370,7 +370,7 @@ theorem opens_rebuild {t t1 t2 : TermTable} {as : ArgsIn t} {i : Nat} {n : Node}
     Opens t2 as.args i x.id :=
   have hi := TermTable.get?_lt hg
   opens_of hi (h1.trans h2) x (by rw [NodeF.sort_setKids, TermTable.sortAt_get hg]) fun M => by
-    rw [hx M, B.den_opens hc hp M _ hl (Ir.forall2_imp (fun _ _ o => (o t1 (.refl _)).2.2 M) hr),
+    rw [hx M, TermTable.den_opens hc hp M _ hl (Ir.forall2_imp (fun _ _ o => (o t1 (.refl _)).2.2 M) hr),
       ← TermTable.den_get (h1 _ _ hg), TermTable.den_le h1 _ hi, TermTable.dens_le h1 M as.valid]
 
 /-- The argument `i` of `as`, where it has sort `s`; else the parameter called at `as`. -/
@@ -515,7 +515,7 @@ theorem isK_den {d k : Nat} (a : TmIn t (.dt d)) (M : SolverModel) :
   split
   · rename_i d' k' fs hn
     have hg := a.get?_id hn
-    obtain rfl := B.ctor_dt a.valid hg
+    obtain rfl := TermTable.ctor_dt a.valid hg
     rw [lit_den]
     simp only [TmIn.den, TermTable.den_get hg]
     simp [NodeF.map, NodeF.eval, Val.is]
@@ -529,7 +529,7 @@ theorem selF_den {d k j : Nat} (a : TmIn t (.dt d)) (M : SolverModel) :
     split
     · rename_i x hk hx
       have hg := a.get?_id hn
-      obtain rfl := B.ctor_dt a.valid hg
+      obtain rfl := TermTable.ctor_dt a.valid hg
       obtain rfl : k' = k := by simpa using hk
       have hj := fieldIn?_spec hx
       simp only [Grown.pure_den, TmIn.den]
@@ -553,8 +553,8 @@ theorem iteG_den (c a b : TmIn t .bool) (M : SolverModel) :
   split
   · rename_i h
     simp only [Bool.and_eq_true] at h
-    have ea : a.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h.1 M
-    have eb : b.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h.2 M
+    have ea : a.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h.1 M
+    have eb : b.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h.2 M
     rw [lit_den, ea, eb]
     split <;> rfl
   · exact ite_den c a b M
@@ -565,13 +565,13 @@ theorem pick_den (c a b : TmIn t .bool) (x y : TmIn t s) (M : SolverModel)
   unfold pick
   split
   · rename_i h
-    have eb : b.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h M
+    have eb : b.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h M
     split
     · rfl
     · rename_i hc; simp only [hc, Bool.false_eq_true, ite_false, eb] at hg; cases hg
   · split
     · rename_i _ h
-      have ea : a.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h M
+      have ea : a.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h M
       split
       · rename_i hc; simp only [hc, ite_true, ea] at hg; cases hg
       · rfl
@@ -691,14 +691,14 @@ theorem pickItems_sat (c a b : TmIn t .bool) (x y : ItemsIn t ss) (M : SolverMod
   unfold pickItems
   split
   · rename_i h
-    have eb : b.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h M
+    have eb : b.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h M
     show x.dens M = _
     split
     · rfl
     · rename_i hc; simp only [hc, Bool.false_eq_true, ite_false, eb] at hg; cases hg
   · split
     · rename_i _ h
-      have ea : a.den M = .bool false := B.isFalse_den (TermTable.Le.refl _) h M
+      have ea : a.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h M
       show y.dens M = _
       split
       · rename_i hc; simp only [hc, ite_true, ea] at hg; cases hg
@@ -750,7 +750,7 @@ theorem slotK_sat (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) (M : Solv
     · rename_i r hk0 hr
       obtain rfl : k = 0 := by simpa using hk0
       have hg := TmIn.get?_id _ h
-      obtain rfl := B.ctor_dt (a := ⟨i⟩) hv hg
+      obtain rfl := TermTable.ctor_dt (a := ⟨i⟩) hv hg
       obtain ⟨f, ys, hfs, hf, hlen, hd⟩ := flagItemsIn?_spec hr
       have et : t.den M i = .ctor d' 0 (t.den M f :: ys.map (t.den M)) := by
         rw [TermTable.den_get hg]; simp [NodeF.map, NodeF.eval, hfs]
@@ -763,7 +763,7 @@ theorem slotK_sat (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) (M : Solv
 
 end G
 
-namespace B
+namespace TermTable
 
 /-- `caseK`'s contract: its flag is the tester's value, and where it holds its value is the selector's. -/
 def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm (.dt d)) (r : Tm .bool × Tm s) :
@@ -796,10 +796,10 @@ theorem _root_.Tazuna.Smt.G.testK_keeps {d k : Nat} {t : TermTable} (x : TmIn t 
 def SlotReads {ss : List SmtSort} (T : TermTable) (M : SolverModel) (p : Bool × List Val) (sl : Slot ss) : Prop :=
   T.den M sl.1.id = .bool p.1 ∧ (p.1 = true → sl.2.dens T M = p.2)
 
-end B
+end TermTable
 
 theorem slotReads_den {ss : List SmtSort} {T : TermTable} {M : SolverModel} : {sv : List (Bool × List Val)} →
-    {S : List (Slot ss)} → Forall2 (B.SlotReads T M) sv S → ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv
+    {S : List (Slot ss)} → Forall2 (TermTable.SlotReads T M) sv S → ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv
   | [], [], _ => ⟨[], trivial, rfl⟩
   | (b, vs) :: sv, (f, xs) :: S, ⟨⟨hf, hx⟩, h⟩ => by
     obtain ⟨sv', h1, h2⟩ := slotReads_den h
@@ -810,15 +810,15 @@ theorem slotReads_den {ss : List SmtSort} {T : TermTable} {M : SolverModel} : {s
       rw [h2]
 
 theorem slotReads_live {ss : List SmtSort} {t T : TermTable} (hle : t.Le T) {M : SolverModel} :
-    {sv : List (Bool × List Val)} → {S : List (Slot ss)} → Forall2 (B.SlotReads T M) sv S →
-    ∃ sv', SlotsDen T M (S.filter fun sl => !B.isFalse t sl.1) sv' ∧ occupied sv' = occupied sv
+    {sv : List (Bool × List Val)} → {S : List (Slot ss)} → Forall2 (TermTable.SlotReads T M) sv S →
+    ∃ sv', SlotsDen T M (S.filter fun sl => !TermTable.isFalse t sl.1) sv' ∧ occupied sv' = occupied sv
   | [], [], _ => ⟨[], trivial, rfl⟩
   | (b, vs) :: sv, (f, xs) :: S, ⟨⟨hf, hx⟩, h⟩ => by
     obtain ⟨sv', h1, h2⟩ := slotReads_live hle h
     rw [List.filter_cons]
-    by_cases hl : B.isFalse t f = true
+    by_cases hl : TermTable.isFalse t f = true
     · simp only [hl, Bool.not_true, Bool.false_eq_true, ite_false]
-      have : b = false := by have := hf.symm.trans (B.isFalse_den hle hl M); cases this; rfl
+      have : b = false := by have := hf.symm.trans (TermTable.isFalse_den hle hl M); cases this; rfl
       subst this
       exact ⟨sv', h1, by simpa [occupied] using h2⟩
     · simp only [hl, Bool.not_false, ite_true]
@@ -849,8 +849,8 @@ theorem forall2_range' {α β : Type} {Q : Nat → β → Prop} {R : α → β �
 theorem slotReads_of {T : TermTable} {M : SolverModel} {d dt : Nat} {ss : List SmtSort} {v : Val}
     {sv : List (Bool × List Val)} (hv : v = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length)
     {S : List (Slot ss)} (h : Forall2 (fun i sl => ∀ b vs, M.sel d 0 i v = .ctor dt 0 (.bool b :: vs) →
-      vs.length = ss.length → B.SlotReads T M (b, vs) sl) (List.range sv.length) S) :
-    Forall2 (B.SlotReads T M) sv S := by
+      vs.length = ss.length → TermTable.SlotReads T M (b, vs) sl) (List.range sv.length) S) :
+    Forall2 (TermTable.SlotReads T M) sv S := by
   rw [List.range_eq_range'] at h
   exact forall2_range' 0 sv h fun i hi sl hs =>
     hs sv[i].1 sv[i].2 (by simp [hv, slotsVal, hi]) (hw _ (List.getElem_mem hi))

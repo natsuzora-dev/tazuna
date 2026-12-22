@@ -92,7 +92,7 @@ theorem next_rel (m : MachineV T d e) {dn nn : Nat} (hdn : L.find? (Ty.next m.st
 def timerContextT (F : Found L (Ty.timerContext d m.key m.state)) {t : TermTable} (key : TmIn t (L.sort m.key))
     (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) :
     Grown t (TmIn · (L.sort (Ty.timerContext d m.key m.state))) :=
-  (G.ctor F.d 0 (.cons data <| .cons key <| .cons state .nil)).bind fun _ c => .pure (F.termIn c)
+  (G.ctor F.d 0 (.cons data <| .cons key <| .cons state .nil)).bind fun _ c => .pure (F.termT c)
 
 theorem timerContextT_keeps (F : Found L (Ty.timerContext d m.key m.state)) {t : TermTable}
     (key : TmIn t (L.sort m.key)) (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) :
@@ -243,7 +243,7 @@ def reactAt (eq : EqIn (L.sort m.key) t) {X0 : TermTable} {rc : ReactCode L m} (
   (instanceAt eq So dflt key).bind fun h1 r =>
   (instContextT F (key.lift h1) r.2 (data.lift h1) (now.lift h1)).bind fun h2 cx =>
   (HandlerDef.callOpenIn hrc.2.1 (h0.trans (h1.trans h2)) ⟨(cx.tm, ev.tm, ()), cx.valid, ev.valid.le (h1.trans h2), trivial⟩).bind fun h3 o =>
-  (G.caseK (s := L.sort m.state) N.d 1 0 (N.viewIn o.1)).bind fun h4 g =>
+  (G.caseK (s := L.sort m.state) N.d 1 0 (N.viewT o.1)).bind fun h4 g =>
   have l4 := h2.trans (h3.trans h4)
   (G.ite g.1 g.2 (r.2.lift l4)).bind fun h5 a =>
   (G.ite (r.1.lift (l4.trans h5)) a (init.lift (h1.trans (l4.trans h5)))).bind fun h6 st =>
@@ -389,7 +389,7 @@ theorem reactAt_keeps {eq : EqIn (L.sort m.key) t} (heq : ∀ M, EqMeans (T := T
       have hst : ∀ hc1 : X.Holds M oc.2.tm, X.den M ent.id = .bool false ∧ X.den M stt.id = X.den M r.2.id := fun hc1 => by
         have h := hoR i.state hold' hc1; rw [hon2] at h
         have ho0 : X.den M oc.1.id = .ctor N.d 0 [] := next_rel m N.h _ _ h
-        have hg : X.den M gn.1.id = .bool false := hK.1.trans (by rw [show X.den M (N.viewIn oc.1).tm.id = _ from ho0]; simp [Val.is])
+        have hg : X.den M gn.1.id = .bool false := hK.1.trans (by rw [show X.den M (N.viewT oc.1).tm.id = _ from ho0]; simp [Val.is])
         refine ⟨by rw [hentX, hnfX, hfd, hg]; rfl, by rw [hstX, hfd, ha1X, hg]; rfl⟩
       have e2 : ∀ hc1 : X.Holds M oc.2.tm, X.Holds M b2.tm := fun hc1 => by
         simp only [TermTable.Holds, TmIn.tm, hb2X, (hst hc1).1, htX, Val.toBool]; rfl
@@ -406,11 +406,11 @@ theorem reactAt_keeps {eq : EqIn (L.sort m.key) t} (heq : ∀ M, EqMeans (T := T
           have h := hoR i.state hold' hc1; rw [hon2] at h
           obtain ⟨v, hv, hvr⟩ := next_rel m N.h _ _ h
           replace hv : X.den M oc.1.id = .ctor N.d 1 [v] := hv
-          have hg : X.den M gn.1.id = .bool true := hK.1.trans (by rw [show X.den M (N.viewIn oc.1).tm.id = _ from hv]; simp [Val.is])
+          have hg : X.den M gn.1.id = .bool true := hK.1.trans (by rw [show X.den M (N.viewT oc.1).tm.id = _ from hv]; simp [Val.is])
           refine ⟨by rw [hentX, hnfX, hfd, hg]; rfl, ?_⟩
           rw [hstX, hfd, ha1X, hg]
           simp only [Val.toBool, ite_true]
-          rw [show X.den M gn.2.id = _ from hK.2 hg, show X.den M (N.viewIn oc.1).tm.id = _ from hv]
+          rw [show X.den M gn.2.id = _ from hK.2 hg, show X.den M (N.viewT oc.1).tm.id = _ from hv]
           simpa [SolverModel.sel] using hvr
         have e2 : ∀ hc1 : X.Holds M oc.2.tm, X.Holds M b2.tm ↔ X.Holds M xc.2.tm := fun hc1 => by
           simp only [TermTable.Holds, TmIn.tm, hb2X, (hst hc1).1, Val.toBool, ite_true]
@@ -661,7 +661,7 @@ def encodeReact {X0 : TermTable} {me : MachineEnv L m} (hme : me.Ok X0) {rc : Re
   have l0 := h0.trans l4
   (reactSlots ((MachineChecks.eqIn hme.2.1).lift l0) hrc l0 me.checks.context.1 me.next (So.lift h4)
     ⟨me.checks.init.id, hme.2.1.2.2.2.1.le l0⟩ ⟨me.stateDefault.term.id, hme.2.2.1.le l0⟩
-    ⟨me.checks.nil.1.id, hme.2.1.2.1.le l0⟩ (data.lift l4) (now.lift l4) (ev.lift l4) (SB.lift (h3.trans h4)) firsts).bind
+    ⟨me.checks.nil.id, hme.2.1.2.1.le l0⟩ (data.lift l4) (now.lift l4) (ev.lift l4) (SB.lift (h3.trans h4)) firsts).bind
     fun h5 slots =>
   (G.lit false).bind fun h6 ff =>
   have l6 := l0.trans (h5.trans h6)
@@ -706,7 +706,7 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
   have hpl := Ty.isKeyable_of_orderable _ hor
   have hkd := m.key_isStructureFree
   have hbagT : (Ty.bag m.key).isStructureFree T = true := by simp [hkd]
-  have heq : ∀ M, EqMeans (T := T) M L m.key (MachineChecks.eqIn hme.2.1).val := eqIn_means hme.2.1.1
+  have heq : ∀ M, EqMeans (T := T) M L m.key (MachineChecks.eqIn hme.2.1).val := hme.2.1.1.2
   unfold encodeReact
   refine .bind (HandlerDef.callOpenIn_keeps hrc.1 hbagT _ _) fun h1 b hbc => ?_
   refine .bind (G.knownSlotsAll_keeps _) fun h2 SB hSB => ?_
@@ -717,7 +717,7 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
         RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
         RelV (T := T) L e (Ty.up _ m.event_isStructureFree evv) (X.den M ev.id) →
         RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (X.den M me.checks.init.id) →
-        RelV (T := T) L (.list (.dsl .request [e])) [] (X.den M me.checks.nil.1.id) →
+        RelV (T := T) L (.list (.dsl .request [e])) [] (X.den M me.checks.nil.id) →
         SlotsDen X M (So.val.map InstanceSlot.slot) sv → ys.Perm (Ty.up _ m.table_isStructureFree tbl).1 →
         Holds2 (ETab L m.key m.state) ys sv → SlotReacts X M m tbl dat tnow evv p o) _ _
     fun p hp _ h => reactAt_keeps (eq := In.lift _ _) heq hpl hrc _ _ _ _ _ _ _ _ _ _ _ _ _) fun h5 slots hsl => ?_
@@ -744,7 +744,7 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
   have hbagF : X.Holds M b.2.tm → ∃ svB ysB, SlotsDen X M SB svB ∧ Holds2 (EBag L m.key) ysB svB ∧
       ysB.Perm (Ty.up _ hbagT (m.instances.fn (dat, ()))) := by
     intro hc0
-    obtain ⟨sv, ys, hv, hl, hw, hp, hh⟩ := bag_view (b := b.1.tm) ⟨b.1.valid.le l1, hbagR hc0⟩ me.instances.h
+    obtain ⟨sv, ys, hv, hl, hw, hp, hh⟩ := bag_val (hbagR hc0) me.instances.h
     obtain ⟨svB, hSd, hHy⟩ := SlotsDen.holds2 (slotReads_den ((hSB X l2).2 M sv hv hl hw)) hh
     exact ⟨svB, ys, hSd, hHy, hp⟩
   obtain ⟨svT, ysT, hSoX, -, -, hpT, hhT⟩ := hSo X l3 M tblv htb
@@ -752,7 +752,7 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
   rw [← TermTable.den_le lX M hme.2.1.2.2.2.1.1] at hini
   have hreacts : Forall2 (SlotReacts X M m tblv dat tnow evv) (SB.zip firsts) slots :=
     forall2_imp (fun p o h => h M hon hen dat tnow evv tblv svT ysT hdat hnw hevr hini
-      ((hme.2.1.2.2.1 M).le lX).2 hSoX hpT hhT) (hsl X l5)
+      ((hme.2.1.le lX).2.2.1 M) hSoX hpT hhT) (hsl X l5)
   have Q : X.Holds M b.2.tm → ((∀ a ∈ slots.map (·.2), X.Holds M a) ↔
       allFit (m.instances.fn (dat, ())) (keyFits L.count m (instancesOf m tblv) dat tnow evv)) := by
     intro hc0
@@ -824,8 +824,8 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
   have hup : (Ty.up (T := T) _ m.table_isStructureFree (m.tableOf S)).1 =
       (instEntries m S.1).map fun p => (Ty.up (T := T) _ hkd p.1, Ty.up _ m.state_isStructureFree p.2) :=
     Ty.up_table (T := T) m.key m.state m.table_isStructureFree hkd m.state_isStructureFree (m.tableOf S)
-  refine (table_mk me.table.h (tb.valid.le l7 : Tm.Valid X tb.tm) hden ?_ ?_ (ys := E.map (entryUp m (instancesOf m tblv) dat tnow evv))
-    ?_ ?_).2
+  refine table_rel me.table.h hden ?_ ?_ (ys := E.map (entryUp m (instancesOf m tblv) dat tnow evv))
+    ?_ ?_
   · simp only [List.length_append, List.length_replicate, hlS]; have := me.hslots; omega
   · intro p hp
     rcases List.mem_append.1 hp with hp | hp

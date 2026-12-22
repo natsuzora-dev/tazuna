@@ -68,8 +68,6 @@ structure DueIn (t : TermTable) where
   time : TmIn t .int
   fits : TmIn t .bool
 
-def DueIn.lift {t t' : TermTable} (d : DueIn t) (h : t.Le t') : DueIn t' := ⟨d.has.lift h, d.time.lift h, d.fits.lift h⟩
-
 variable {L} in
 /-- The due time `deadline` gives for the data `data` and the trigger `tr`. -/
 def dueTimeT (O : Found L (Ty.option (.point .ms))) {deadline : DeadlineV T Nat v.data v.event}
@@ -449,8 +447,8 @@ inductive HitPred (L : Layout) (v : ServiceV T) (t : TermTable) where
   | .same _ => 0
   | .lateOpen .. => 1
 
-variable {deadline : DeadlineV T Nat v.data v.event} (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-  {dc : DeadlineCode L tys.data tys.event deadline} {lf : LayoutFacts v} {k : StepKind} {t0 : TermTable}
+variable {deadline : DeadlineV T Nat v.data v.event} (O : Found L (Ty.option (.point .ms)))
+  {dc : DeadlineCode L deadline} {lf : LayoutFacts v} {k : StepKind} {t0 : TermTable}
   (hdc : dc.Ok t0) (o : StepOutIn L v lf k t0)
 
 /-- The deadline's `then_` at the trigger `tr` and the event `ev`. -/
@@ -466,7 +464,7 @@ mutual
 def HitPred.build {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTable} (hp : tp.Le u)
     (ev : TmIn u (L.sort v.event)) : Grown u fun w => TmIn w .bool × TmIn w .bool :=
   match p with
-  | .same tr => samePredT tys hdc htp tr hp ev
+  | .same tr => samePredT hdc htp tr hp ev
   | .lateOpen data now => lateOpenAt htp data now hp ev
 termination_by (p.depth, 1, 0)
 
@@ -544,9 +542,9 @@ def deadlineGoalT {n : Nat} (inp : SymInput L v lf n) (S : StateIn L v t0)
     have hdone := (StepOut.finish?_valid o.valid h).1.2.2.2.1.1
     (inp.nowAfter S.now).bind fun h1 nw =>
     (acceptedT (o.lift h1)).bind fun h2 acc =>
-    (kindHitsT tys O hdc o h1 (.lateOpen ⟨fo.settle.terms.done.data.id, hdone.le h1⟩ nw) h2).bind fun h3 oc =>
+    (kindHitsT O hdc o h1 (.lateOpen ⟨fo.settle.terms.done.data.id, hdone.le h1⟩ nw) h2).bind fun h3 oc =>
     (dueTimeT O hdc.2.2 (by le_chain) (S.data.lift (by le_chain)) (tr.lift (by le_chain))).bind fun h4 due =>
-    (kindHitsT tys O hdc o (.refl _) (.same tr) (by le_chain)).bind fun h5 ac =>
+    (kindHitsT O hdc o (.refl _) (.same tr) (by le_chain)).bind fun h5 ac =>
     (dueTimeT O hdc.2.2 (by le_chain) ⟨fo.settle.terms.done.data.id, hdone.le (by le_chain)⟩
       (tr.lift (by le_chain))).bind fun h6 due' =>
     (G.not (ac.1.lift h6)).bind fun h7 n1 =>
@@ -569,8 +567,8 @@ end
 
 section
 variable {L : Layout} {v : ServiceV T} {n : Nat}
-  {deadline : DeadlineV T Nat v.data v.event} (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-  {dc : DeadlineCode L tys.data tys.event deadline} {lf : LayoutFacts v} {t0 : TermTable} (hdc : dc.Ok t0)
+  {deadline : DeadlineV T Nat v.data v.event} (O : Found L (Ty.option (.point .ms)))
+  {dc : DeadlineCode L deadline} {lf : LayoutFacts v} {t0 : TermTable} (hdc : dc.Ok t0)
 open TermTable
 
 /-- What `p` builds at each event built after its table means `pf` and `F` where `G` holds (`PredHolds`). -/
@@ -578,11 +576,11 @@ def HitSpec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTable} (htp : t
     {I : Type} (G : I → TermTable → SolverModel → Prop) (pf : I → v.event.den0 T → Bool)
     (F : I → v.event.den0 T → Prop) : Prop :=
   ∀ {u : TermTable} (hp : tp.Le u) (ev : TmIn u (L.sort v.event)),
-    (p.build tys O hdc o htp hp ev).Keeps fun X r => PredHolds G pf F X ev r
+    (p.build O hdc o htp hp ev).Keeps fun X r => PredHolds G pf F X ev r
 
 theorem samePredT_spec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTable} (htp : t0.Le tp)
     (tr : TmIn tp (L.sort v.event)) :
-    HitSpec tys O hdc o htp (.same tr) (fun tv X M => t0.Holds M dc.then_.fits ∧
+    HitSpec O hdc o htp (.same tr) (fun tv X M => t0.Holds M dc.then_.fits ∧
         RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id))
       (fun tv x => Ty.toBool (deadline.then_.fn (tv, x, ()))) (fun tv x => deadline.then_.appFits L.count (tv, x, ())) := by
   intro u hp ev
@@ -596,9 +594,9 @@ theorem samePredT_spec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTabl
 the result is whether `pf` holds of one. -/
 theorem slotHitsT_keeps {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTable} (htp : t0.Le tp)
     (p : HitPred L v tp) {I : Type} {Gp : I → TermTable → SolverModel → Prop} {pf : I → v.event.den0 T → Bool}
-    {F : I → v.event.den0 T → Prop} (hpd : HitSpec tys O hdc o htp p Gp pf F) :
+    {F : I → v.event.den0 T → Prop} (hpd : HitSpec O hdc o htp p Gp pf F) :
     {u : TermTable} → (hp : tp.Le u) → (S : List (Slot [L.sort v.event])) → (hS : SlotsValid u S) →
-    (slotHitsT tys O hdc o htp p hp S hS).Keeps fun X r => ∀ i M, Gp i X M → ∀ evs, EventsRel X M L S evs →
+    (slotHitsT O hdc o htp p hp S hS).Keeps fun X r => ∀ i M, Gp i X M → ∀ evs, EventsRel X M L S evs →
       (X.Holds M r.2.tm ↔ ∀ ev ∈ evs, F i ev) ∧ (X.Holds M r.2.tm → (X.Holds M r.1.tm ↔ ∃ ev ∈ evs, pf i ev = true))
   | _, hp, [], hS => by
     unfold slotHitsT
@@ -665,15 +663,15 @@ step emits and, where it holds, the result is whether `pf` holds of one. -/
 theorem kindHitsT_keeps [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L v lf inp.stepKind t0)
     (hc : v.caller.isStructureFree T = true) {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {I : Type}
     {Gp : I → TermTable → SolverModel → Prop} {pf : I → v.event.den0 T → Bool} {F : I → v.event.den0 T → Prop}
-    (hpd : HitSpec tys O hdc o htp p Gp pf F) {u : TermTable} (hp : tp.Le u) :
-    (kindHitsT tys O hdc o htp p hp).Keeps fun X r => ∀ i M, Gp i X M → ∀ s x,
+    (hpd : HitSpec O hdc o htp p Gp pf F) {u : TermTable} (hp : tp.Le u) :
+    (kindHitsT O hdc o htp p hp).Keeps fun X r => ∀ i M, Gp i X M → ∀ s x,
       inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
       (X.Holds M r.2.tm ↔ ∀ ev ∈ (step v s x).events, F i ev) ∧
       (X.Holds M r.2.tm → (X.Holds M r.1.tm ↔ ∃ ev ∈ (step v s x).events, pf i ev = true)) := by
   rw [kindHitsT]
   split
   · rename_i fo hfo
-    refine Grown.Keeps.bind (slotHitsT_keeps tys O hdc o htp p hpd _ _ _) fun h1 hcs hhc => ?_
+    refine Grown.Keeps.bind (slotHitsT_keeps O hdc o htp p hpd _ _ _) fun h1 hcs hhc => ?_
     refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h2 r hr => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
     refine Grown.Keeps.bind (G.not_holds _) fun h4 nr hnr => ?_
@@ -707,7 +705,7 @@ deadline late. -/
 theorem lateOpenAt_spec [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L v lf inp.stepKind t0)
     (hc : v.caller.isStructureFree T = true) {tp : TermTable} (htp : t0.Le tp) (data : TmIn tp (L.sort v.data))
     (now : TmIn tp .int) :
-    HitSpec tys O hdc o htp (.lateOpen data now) (I := State v × Input v)
+    HitSpec O hdc o htp (.lateOpen data now) (I := State v × Input v)
       (fun i X M => t0.Holds M dc.after.fits ∧ t0.Holds M dc.then_.fits ∧ t0.Holds M dc.at_.fits ∧
         inp.decode M L hc = some i.2 ∧ o.val.Rel X M L lf i.1 i.2 (step v i.1 i.2) ∧
         (∀ f, (step v i.1 i.2).outcome ≠ .halted (.fault f)) ∧
@@ -724,8 +722,8 @@ theorem lateOpenAt_spec [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
   rw [HitPred.build]
   unfold lateOpenAt
   refine Grown.Keeps.bind (HandlerDef.callIn_keeps hdc.1 rfl _ _) fun h1 oc hoc => ?_
-  refine Grown.Keeps.bind (kindHitsT_keeps tys O hdc o hc (htp.trans hp) (.same ev)
-    (samePredT_spec tys O hdc o (htp.trans hp) ev) h1) fun h2 ac hac => ?_
+  refine Grown.Keeps.bind (kindHitsT_keeps O hdc o hc (htp.trans hp) (.same ev)
+    (samePredT_spec O hdc o (htp.trans hp) ev) h1) fun h2 ac hac => ?_
   refine Grown.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h3 due hdue' => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun h4 w hw => ?_
   refine Grown.Keeps.bind (G.add_keeps _ _) fun h5 tm htm => ?_
@@ -804,7 +802,7 @@ fitting at the step and, where it holds, the first goal holds exactly where the 
 second exactly where it moves the trigger's due time later or passes it. -/
 theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) (inp : SymInput L v lf n)
     (o : StepOutIn L v lf inp.stepKind t0) (S : StateIn L v t0) (tr : TmIn t0 (L.sort v.event)) :
-    (deadlineGoalT tys O hdc o inp S tr).Keeps fun X r =>
+    (deadlineGoalT O hdc o inp S tr).Keeps fun X r =>
       (∀ M s x, inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) →
         X.Holds M r.1.tm ∨ X.Holds M r.2.1.tm → (step v s x).outcome = .accepted) ∧
       ∀ M, t0.Holds M dc.after.fits → t0.Holds M dc.then_.fits → t0.Holds M dc.at_.fits →
@@ -832,10 +830,10 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
   · rename_i fo hfo
     refine Grown.Keeps.bind (SymInput.nowAfter_keeps hc _ inp) fun h1 nw hnw => ?_
     refine Grown.Keeps.bind (acceptedT_keeps _) fun h2 acc hacc => ?_
-    refine Grown.Keeps.bind (kindHitsT_keeps tys O hdc o hc h1 _ (lateOpenAt_spec tys O hdc o hc h1 _ _) h2)
+    refine Grown.Keeps.bind (kindHitsT_keeps O hdc o hc h1 _ (lateOpenAt_spec O hdc o hc h1 _ _) h2)
       fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h4 due hr1 => ?_
-    refine Grown.Keeps.bind (kindHitsT_keeps tys O hdc o hc (.refl _) _ (samePredT_spec tys O hdc o (.refl _) tr) _)
+    refine Grown.Keeps.bind (kindHitsT_keeps O hdc o hc (.refl _) _ (samePredT_spec O hdc o (.refl _) tr) _)
       fun h5 ac hac => ?_
     refine Grown.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h6 due' hr2 => ?_
     refine Grown.Keeps.bind (G.not_holds _) fun h7 n1 hn1 => ?_
@@ -950,13 +948,13 @@ def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) : TypedScript
 that the deadline's functions do not fit there, and the goal that the step breaks the deadline. -/
 def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
+    (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (o : StepOutIn L v lf inp.stepKind t) :
     Grown t fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (G.var (L.sort v.event) (trigVar inp)).bind fun h1 tr =>
   (atomsOf senv.inputs.trigger .wf (.refl _) (.of tr)).bind fun h2 twf =>
   (kindTimelyT L senv.ok.machines (by le_chain) (S.lift (by le_chain)) inp).bind fun h3 tm =>
-  (deadlineGoalT senv.tys senv.optMs (hdc.le (by le_chain)) (o.lift (by le_chain)) inp (S.lift (by le_chain))
+  (deadlineGoalT senv.optMs (hdc.le (by le_chain)) (o.lift (by le_chain)) inp (S.lift (by le_chain))
     (tr.lift (h2.trans h3))).bind fun h4 g =>
   (instFitsT L v.machines senv.machines senv.ok.machines (by le_chain) (S.data.lift (by le_chain))).bind fun {t5} h5 fits =>
   have l5 : senv.tab.Le t5 := by le_chain
@@ -1003,7 +1001,7 @@ def DeadlineGoalMeans [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructu
 
 theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    {dc : DeadlineCode L senv.tys.data senv.tys.event deadline} (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
+    {dc : DeadlineCode L deadline} (hdc : dc.Ok senv.tab) (inp : SymInput L v lf n)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (o : StepOutIn L v lf inp.stepKind t) :
     (deadlineGoal L senv deadline dc hdc inp h0 S o).Keeps fun X r =>
       DeadlineGoalMeans hc deadline inp S.val o.val X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
@@ -1012,7 +1010,7 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
   refine Grown.Keeps.bind (wfT_keeps v.event _ (atomsOf_eq _ _) _ (w := fun M => M.vars (trigVar inp))
     fun _ h _ hX M _ => htr _ (h.trans hX) M) fun h2 twf htwf => ?_
   refine Grown.Keeps.bind (kindTimelyT_keeps hc _ _ _ _) fun {t3} h3 tm htm => ?_
-  refine Grown.Keeps.bind (deadlineGoalT_keeps _ _ _ hc inp _ _ _) fun h4 g hg => ?_
+  refine Grown.Keeps.bind (deadlineGoalT_keeps _ _ hc inp _ _ _) fun h4 g hg => ?_
   refine Grown.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun h5 fits hfits => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h6 a0 ha0 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h7 codes hcodes => ?_
@@ -1108,7 +1106,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 -- Irreducible, as is `Dead.showsHits`: types name it.
 @[irreducible] def deadlineGoals [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
+    (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
     Grown a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (deadlineGoal L senv deadline dc hdc inp (t := a.kind.tab.fork)
@@ -1118,7 +1116,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
 theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
+    (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
     (deadlineGoals L chk coded senv deadline dc hdc inp a ha).Keeps fun X r =>
       DeadlineGoalMeans chk.callerStructureFree deadline inp a.S.val a.t.val.out X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
@@ -1130,7 +1128,7 @@ and whether the step breaks the deadline; each after the step's targets' prefix 
 with the trigger's variable added. -/
 def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
+    (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) : TypedScript × TypedScript :=
   have E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
   ((a.askWith [E.val.1.tm] ⟨E.tab, E.le, E.val.2.1⟩ fun _ hx =>
@@ -1141,7 +1139,7 @@ def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (cod
 /-- The questions built after any copy of the step's ask are those built after the ask itself. -/
 theorem deadlineQuestions_ask [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)
     (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L senv.tys.data senv.tys.event deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
+    (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput L v lf senv.nT)
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
     deadlineQuestions L chk coded senv deadline dc hdc inp a ha = deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl := by
   subst ha; rfl

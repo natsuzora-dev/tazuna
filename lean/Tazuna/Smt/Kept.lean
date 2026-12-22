@@ -1,3 +1,4 @@
+import Tazuna.Smt.Encode.ExprThm
 import Tazuna.Smt.Wf
 import Tazuna.Smt.Arms
 import Tazuna.Smt.Errors
@@ -7,11 +8,9 @@ namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}
 
-open Tazuna.Ir
+open Tazuna.Ir GrownE
 
 section
-variable (L : Layout)
-
 theorem isStructureFrees_cons {t : Ty} {ts : List Ty} (h : Ty.isStructureFrees T (t :: ts) = true) : t.isStructureFree T = true ∧ Ty.isStructureFrees T ts = true :=
   by simpa using h
 
@@ -27,45 +26,9 @@ theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns T Γ = false → ∀ 
     · cases u <;> simp_all [Ty.isFn]
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
-
-def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → Ty.dens T Γ → EncM (Codes L Γ)
-  | [], _, _, () => pure ()
-  | t :: Γ, hd, hf, (x, xs) => do
-    let y ← ((← needB (lacks T t) (embedT L t x)) : B _)
-    pure (Code.ofSorted t y (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1),
-      ← envCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs)
-
-def _root_.Tazuna.Ir.Site.code {Γ : List Ty} {t : Ty} (s : Site T Γ t) (σ : Codes L Γ) : Enc (Code L t) := do
-  encode L (← (s.defs.encode L : B _)) s.body σ
-
 theorem all_termCoded_cons {t : Ty} {ts : List Ty} (h : (t :: ts).all Ty.termCoded = true) :
     t.termCoded = true ∧ ts.all Ty.termCoded = true := by
   simpa using h
-
-variable {L} in
-/-- The codes of a definition's parameters: the `i`-th is `.param i`. -/
-def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → Nat → B (Codes L ps)
-  | [], _, _ => pure ()
-  | t :: ts, h, i => do
-    let x ← B.param _ i
-    pure (Code.ofSorted t x (all_termCoded_cons h).1, ← paramCodes ts (all_termCoded_cons h).2 (i + 1))
-
-variable {L} in
-/-- The arguments of a call: each code as the one term of its sort. -/
-def Codes.sorted : (ps : List Ty) → ps.all Ty.termCoded = true → Codes L ps → List (Σ s, Tm s)
-  | [], _, () => []
-  | t :: ts, h, (c, cs) => ⟨L.sort t, Code.sorted t c (all_termCoded_cons h).1⟩ :: Codes.sorted ts (all_termCoded_cons h).2 cs
-
-variable {L} in
-theorem Codes.sorted_sorts : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (xs : Codes L ps) →
-    (Codes.sorted ps h xs).map (·.1) = ps.map L.sort
-  | [], _, () => rfl
-  | _ :: ts, _, (_, cs) => by simp only [Codes.sorted, List.map_cons, Codes.sorted_sorts ts _ cs]
-
-/-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
-def _root_.Tazuna.Ir.Closure.body {t : Ty} (f : Closure T t) : Enc (Code L t) := do
-  let σ ← envCodes (T := T) L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
-  f.source.code L σ
 
 theorem all_termCoded_of_env : {Γ : List Ty} → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false →
     Γ.all Ty.termCoded = true
@@ -75,141 +38,121 @@ theorem all_termCoded_of_env : {Γ : List Ty} → Ty.isStructureFrees T Γ = tru
     exact ⟨Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1,
       all_termCoded_of_env (isStructureFrees_cons hd).2 (holdsFns_cons hf).2⟩
 
+theorem termsCoded_of_all {ps : List Ty} (h : ps.all Ty.termCoded = true) : termsCoded ps := List.all_eq_true.1 h
+
+end
+
+section
+variable {L : Layout} {t : TermTable}
+
+theorem globalCode_here {a : Ty} {G : List Ty} {e : Except EncodeGaps ((coded L a).Code × Tm .bool)} {g : (globalCodes L G).Code}
+    {hv : (globalCodes L (a :: G)).Valid t (e, g)} {r : CondIn L a t} (h : globalCode (G := a :: G) .here ⟨(e, g), hv⟩ = .ok r) :
+    e = .ok (r.1.val, r.2.tm) := by
+  cases e <;> cases h; rfl
+
+/-- The definitions' codes, each standing for its value exactly where it fits. -/
+def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → (defs : Defs T G) → {t : TermTable} →
+    Grown t fun u => { gs : GlobalsIn L G u // ∀ M, GlobalsOk defs.get (defs.fits L.count) M gs }
+  | [], .nil, _ => .pure ⟨⟨(), trivial⟩, fun _ _ v => nomatch v⟩
+  | _ :: _, .snoc defs _ body, _ => (defs.encode L).bind fun _ gs =>
+    let e := Smt.encode body gs.1 .nil
+    ⟨e.tab, e.le, ⟨⟨(e.val.map fun o => (o.1.val, o.2.tm), gs.1.val), by
+        rintro r hr
+        cases h : e.val with
+        | error _ => rw [h] at hr; cases hr
+        | ok o => rw [h] at hr; cases hr; exact ⟨o.1.valid, o.2.valid⟩, (gs.1.lift e.le).valid⟩, by
+      intro M a v r hr
+      cases v with
+      | there v => exact GlobalsOk.lift (gs.2 M) e.le v r hr
+      | here =>
+        have H := encode_ok (D := defs) body (gs.2 M) .nil _ (.refl _)
+        have hr' := globalCode_here hr
+        obtain ⟨⟨_, _⟩, ⟨_, _⟩⟩ := r
+        cases h : e.val with
+        | error _ => rw [h] at hr'; cases hr'
+        | ok o => rw [h] at hr'; cases hr'; exact (H o h () trivial).along id fun _ _ => trivial⟩⟩
+
+/-- An environment's codes, or the gap of a value the layout holds no term of. -/
+def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → (ρ : Ty.dens T Γ) → {t : TermTable} →
+    GrownE t fun u => { σ : CodesIn L Γ u // ∀ M, Rels M L u Γ ρ σ.val }
+  | [], _, _, _, _ => .pure (.ok ⟨.nil, fun _ => trivial⟩)
+  | a :: Γ, hd, hf, (x, xs), _ => bindE (orGap (lacks T a) (embedT L a x)) fun _ y =>
+    bindE (envCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs) fun h ys =>
+    .pure (.ok ⟨.cons (.ofTerm (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1) (y.1.lift h)) ys.1,
+      fun M => ⟨(rel_ofTerm (.refl _)).2 ((y.1.den_at h M).symm ▸ y.2 M), ys.2 M⟩⟩)
+
+/-- A site's body at codes of its environment. -/
+def _root_.Tazuna.Ir.Site.code {Γ : List Ty} {a : Ty} (s : Site T Γ a) (σ : CodesIn L Γ t) : GrownE t (CondIn L a) :=
+  (s.defs.encode L).bind fun h gs => encode s.body gs.1 (σ.lift h)
+
+theorem _root_.Tazuna.Ir.Site.code_ok {M : SolverModel} {Γ : List Ty} {a : Ty} (s : Site T Γ a) (σ : CodesIn L Γ t) :
+    KeepsOk (s.code σ) (ExprOk M σ (ExprAt.eval s.defs s.defs.get s.body)
+      (ExprAt.fits L.count s.defs s.defs.get (s.defs.fits L.count) s.body)) :=
+  .after fun _ gs => KeepsOk.unlift (encode_ok s.body (gs.2 M) _)
+
+/-- The codes of a definition's parameters, the `j`-th `.param (i + j)`. -/
+def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → (i : Nat) → {t : TermTable} →
+    Grown t fun u => { σ : CodesIn L ps u // ∀ (M : SolverModel) (xs : Ty.dens T ps) vals,
+      (∀ j v, vals[j]? = some v → M.params (i + j) = v) → RelVs L ps xs vals → Rels M L u ps xs σ.val }
+  | [], _, _, _ => .pure ⟨.nil, fun _ _ _ _ _ => trivial⟩
+  | a :: ts, h, i, _ => ((G.param (L.sort a) i).sure (P := fun x => ∀ M, x.den M = M.params i) (G.param_den i)).bind fun _ x =>
+    (paramCodes ts (all_termCoded_cons h).2 (i + 1)).bind fun h' ys =>
+    .pure ⟨.cons (.ofTerm (all_termCoded_cons h).1 (x.1.lift h')) ys.1, fun M ⟨y, ys'⟩ vals hp hr => by
+      obtain ⟨w, ws, rfl, hw, hws⟩ := hr
+      refine ⟨(rel_ofTerm (.refl _)).2 ?_, ys.2 M ys' ws (fun j v hj => ?_) hws⟩
+      · rw [show TermTable.den _ M (x.1.lift h').id = _ from (x.1.den_at h' M).trans (x.2 M), show i = i + 0 from rfl, hp 0 w rfl]; exact hw
+      · rw [show i + 1 + j = i + (j + 1) by omega]; exact hp (j + 1) v hj⟩
+
+/-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
+def _root_.Tazuna.Ir.Closure.body {a : Ty} (f : Closure T a) : GrownE t (CondIn L a) :=
+  bindE (envCodes f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)) fun _ σ => f.source.code σ.1
+
+theorem _root_.Tazuna.Ir.Closure.body_ok {a : Ty} (f : Closure T a) (M : SolverModel) :
+    KeepsOk (f.body (L := L) (t := t)) fun X o => (X.Holds M o.2.tm ↔ (f.fits L.count).1) ∧
+      (X.Holds M o.2.tm → Rel M L X a f.eval o.1.val ∧ FRel M L X a f.eval (f.fits L.count).2 o.1.val) :=
+  .bind .trivial fun _ σ _ => (f.source.code_ok (M := M) σ.1).mono fun _ _ _ h => by
+    obtain ⟨hr, hk⟩ := h _ (σ.2 M)
+    obtain ⟨h1, h2⟩ := hk (Fittings.dflt _) (frels_of_notFn (notFn_of_holdsFns f.source.hF) _ _ _)
+    exact ⟨h1, fun hh => ⟨hr hh, h2 hh⟩⟩
+
 /-- A site's function as one definition of the script: its result, its environment's fitting condition and its
 application's, each a body over the environment's values as the first parameters and the arguments after them. A
 question calls it with a captured environment, so the body is encoded once however many requests capture one. -/
 structure SiteDef (T : TypeTable) (L : Layout) (Γ ps : List Ty) (r : Ty) where
   hΓ : Ty.isStructureFrees T Γ = true
   hF : Ty.holdsFns T Γ = false
-  hps : ps.all Ty.termCoded = true
+  hps : termsCoded ps
   hr : r.termCoded = true
   out : Tm (L.sort r)
   fits : Tm .bool
   appFits : Tm .bool
 
-/-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
-def _root_.Tazuna.Ir.StructureFreeSite.define {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
-    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : EncM (SiteDef T L Γ ps r) := do
-  let (f, c1) ← s.code L (← (paramCodes Γ (all_termCoded_of_env s.hΓ s.hF) 0 : B _))
-  let (o, c2) ← f (← (paramCodes ps hps Γ.length : B _))
-  pure ⟨s.hΓ, s.hF, hps, hr, Code.sorted r o hr, c1, c2⟩
-
-def lastArms (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : Tm s) (fits : Tm .bool) :
-    B (Option (LastArms ss out fits)) :=
+/-- The last argument's constructor arms of a definition's result `out` and condition `fits`. -/
+def lastArms (L : Layout) (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : TmIn t s) (fits : TmIn t .bool) :
+    Grown t (In (α := Option (LastArms ss out.tm fits.tm)) fun X o => ∀ A, o = some A → A.Ok X) :=
   match h : ss.getLast? with
   | some (.dt e) =>
     match L.types[e]? >>= L.datatype? tt with
     | some dt =>
-      if 2 ≤ dt.ctors.length then do
-        let o ← B.armsOf out ss.dropLast e dt.ctors
-        let f ← B.armsOf fits ss.dropLast e dt.ctors
-        pure (some ⟨ss.dropLast, e, by obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 h; simp, o, f⟩)
-      else pure none
-    | none => pure none
-  | _ => pure none
+      if 2 ≤ dt.ctors.length then
+        (G.armsOf out ss.dropLast e dt.ctors).bind fun h1 o =>
+        (G.armsOf (fits.lift h1) ss.dropLast e dt.ctors).bind fun h2 f =>
+        .pure ⟨some ⟨ss.dropLast, e, by obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 h; simp, o.val, f.val⟩,
+          fun _ hA => by cases hA; exact ⟨o.valid.le h2, f.valid⟩⟩
+      else .pure ⟨none, nofun⟩
+    | none => .pure ⟨none, nofun⟩
+  | _ => .pure ⟨none, nofun⟩
 
 /-- A top-level handler as one definition of the script: its result and its application's fitting condition, each a
 body over the arguments as parameters, and its closure's fitting condition, which reads no argument. Everything that
 can have no terms failed in building it, so a question applies it without failing. -/
 structure HandlerDef (L : Layout) (ps : List Ty) (r : Ty) where
-  hps : ps.all Ty.termCoded = true
+  hps : termsCoded ps
   hr : r.termCoded = true
   out : Tm (L.sort r)
   fits : Tm .bool
   appFits : Tm .bool
   arms : Option (LastArms (ps.map L.sort) out appFits)
-
-/-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
-def _root_.Tazuna.Ir.Closure.define {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
-    (hr : r.termCoded = true) : EncM (HandlerDef L ps r) := do
-  let (s, c1) ← f.body L
-  let (o, c2) ← s (← (paramCodes ps hps 0 : B _))
-  let out := Code.sorted r o hr
-  pure ⟨hps, hr, out, c1, c2, ← (lastArms L T (ps.map L.sort) out c2 : B _)⟩
-
-/-- A reaction's `react` defined once. -/
-abbrev ReactionDef {d e : Ty} (he : e.termCoded = true) (x : ReactionV T d e) : Type :=
-  DefOf (x.react.define L (by simp only [List.all_cons, List.all_nil, he, Bool.and_true]; rfl) rfl)
-
-end
-
-section
-variable {M : SolverModel} {L : Layout}
-open TermTable
-
-theorem Codes.sorted?_eq : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (ss : Codes L ps) →
-    Codes.sorted? ps ss = some (Codes.sorted ps h ss)
-  | [], _, () => rfl
-  | _ :: ts, h, (s, ss) => by
-    simp [Codes.sorted?, Codes.sorted, Code.sorted?_eq (h := (all_termCoded_cons h).1),
-      Codes.sorted?_eq ts (all_termCoded_cons h).2 ss]
-
-theorem Codes.Valid.sorted {X : TermTable} {ps : List Ty} {h : ps.all Ty.termCoded = true} {ss : Codes L ps}
-    (hv : Codes.Valid X ps ss) : X.AllValid (Codes.sorted ps h ss) :=
-  hv.allValid (Codes.sorted?_eq ps h ss)
-
-theorem sorted_ofSorted {t : Ty} (ht : t.termCoded = true) (x : Tm (L.sort t)) :
-    Code.sorted t (Code.ofSorted (L := L) t x ht) ht = x := by
-  simp [Code.sorted, Code.sorted?_ofSorted ht x]
-
-theorem Code.Valid.ofSorted {X : TermTable} {t : Ty} {x : Tm (L.sort t)} (ht : t.termCoded = true) (hx : x.Valid X) :
-    Code.Valid X t (Code.ofSorted t x ht) :=
-  Code.valid_of_sorted (Code.sorted?_ofSorted ht x) hx
-
-/-- An environment's codes: built in the table, each the term of its value. -/
-theorem envCodes_made : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) → (hf : Ty.holdsFns T Γ = false) →
-    (ρ : Ty.dens T Γ) → (st : TermTable) →
-    MadeOk st ((envCodes L Γ hd hf ρ).run st) fun X σ => Codes.Valid X Γ σ ∧ ∀ M, Rels M L X Γ ρ σ
-  | [], _, _, (), _ => MadeOk.pure fun _ _ => ⟨trivial, fun _ => trivial⟩
-  | t :: Γ, hd, hf, (x, xs), st => by
-    simp only [envCodes]
-    refine MadeOk.bind (MadeOk.needB (P := fun _ y => embedT L t x = some y) fun _ h _ _ => h)
-      fun yb st1 _ hyb => ?_
-    obtain ⟨w, hw, hm⟩ := embedT_made (st := st1) (hyb _ (Le.refl _))
-    refine MadeOk.bind (MadeOk.ofB hm) fun y st2 _ hy => ?_
-    refine MadeOk.bind (envCodes_made Γ _ _ xs st2) fun cs st3 h3 hcs => MadeOk.pure fun X hX => ?_
-    have hyX := hy X (h3.trans hX)
-    obtain ⟨hcv, hcr⟩ := hcs X hX
-    exact ⟨⟨Code.Valid.ofSorted _ hyX.1, hcv⟩,
-      fun M => ⟨(rel_ofSorted _).2 ⟨hyX.1, by rw [hyX.2 M]; exact embed_rel _ _ _ hw⟩, hcr M⟩⟩
-
-/-- The parameters' codes from `i` on: built in the table, and in a model whose parameters from `i` on are `vals`,
-related to what `vals` relate to. -/
-theorem paramCodes_made : (ps : List Ty) → (h : ps.all Ty.termCoded = true) → (i : Nat) → {st : TermTable} →
-    Made st (paramCodes (L := L) ps h i st) fun X ss => Codes.Valid X ps ss ∧
-      ∀ M (xs : Ty.dens T ps) vals, (∀ j v, vals[j]? = some v → M.params (i + j) = v) → RelVs L ps xs vals →
-        Rels M L X ps xs ss
-  | [], _, _, _ => Made.pure' fun _ _ => ⟨trivial, fun _ _ _ _ _ => trivial⟩
-  | t :: ts, h, i, _ => by
-    simp only [paramCodes]
-    refine Made.bind' (B.param_made _ i) fun x _ _ hx => Made.bind' (paramCodes_made ts _ (i + 1))
-      fun _ _ h2 hxs => Made.pure' fun X hX => ?_
-    have hxX := hx X (h2.trans hX)
-    obtain ⟨hv, hr⟩ := hxs X hX
-    refine ⟨⟨Code.Valid.ofSorted _ hxX.1, hv⟩, fun M ⟨y, ys⟩ vals hp hrv => ?_⟩
-    obtain ⟨w, ws, rfl, hw, hws⟩ := hrv
-    refine ⟨(rel_ofSorted _).2 ⟨hxX.1, ?_⟩, hr M ys ws (fun j v hj => ?_) hws⟩
-    · rw [hxX.2 M, show i = i + 0 from rfl, hp 0 w rfl]; exact hw
-    · rw [show i + 1 + j = i + (j + 1) by omega]; exact hp (j + 1) v hj
-
-theorem lastArms_made (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) {out : Tm s} {fits : Tm .bool}
-    {st : TermTable} (ho : out.Valid st) (hf : fits.Valid st) :
-    Made st (lastArms L tt ss out fits st) fun T o => ∀ A, o = some A → A.Ok T := by
-  suffices h : ∀ b, b = lastArms L tt ss out fits → Made st (b st) fun T o => ∀ A, o = some A → A.Ok T from
-    h _ rfl
-  intro b hb
-  unfold lastArms at hb
-  split at hb
-  · split at hb
-    · split at hb
-      · subst hb
-        refine Made.bind' (armsOf_made ho _ _ _) fun _ _ h1 hoA => Made.bind' (armsOf_made (hf.le h1) _ _ _)
-          fun _ _ h2 hfA => Made.pure' fun T hT A hA => ?_
-        cases hA
-        exact ⟨hoA T (h2.trans hT), hfA T hT⟩
-      · subst hb; exact Made.pure' fun _ _ _ h => nomatch h
-    · subst hb; exact Made.pure' fun _ _ _ h => nomatch h
-  · subst hb; exact Made.pure' fun _ _ _ h => nomatch h
 
 /-- A handler's definition built in `X`: its terms and its arms. -/
 def HandlerDef.Built {ps : List Ty} {r : Ty} (X : TermTable) (d : HandlerDef L ps r) : Prop :=
@@ -219,38 +162,143 @@ theorem HandlerDef.Built.le {ps : List Ty} {r : Ty} {X X' : TermTable} {d : Hand
     (hle : X.Le X') : d.Built X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun A hA => (h.2.2.2 A hA).le hle⟩
 
-/-- What a call of a handler builds: its body's result and application condition read at the arguments, whichever
-arm it takes. -/
-abbrev CallMeans {r : Ty} (T : TermTable) (hr : r.termCoded = true) (out : Tm (L.sort r)) (appFits : Tm .bool)
-    (args : List (Σ s, Tm s)) (oc : Code L r × Tm .bool) : Prop :=
-  ∀ M, T.den M (Code.sorted r oc.1 hr).id = T.den (M.at (T.dens M args)) out.id ∧
-    T.den M oc.2.id = T.den (M.at (T.dens M args)) appFits.id
+open TermTable
 
-/-- A term as the code of a value of its type. -/
-def CodeIn.ofTerm {r : Ty} {t : TermTable} (hr : r.termCoded = true) (x : TmIn t (L.sort r)) : CodeIn L r t :=
-  ⟨Code.ofSorted r x.tm hr, Code.Valid.ofSorted hr x.valid⟩
+def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun T (.fn ps r))
+    (xs : (Ty.tuple ps).den0 T) : Prop :=
+  ((f.fits S).2 (Ty.up _ f.args_isStructureFree xs) (Fittings.dflt ps)).1
 
-theorem CodeIn.ofTerm_rel {r : Ty} {t X : TermTable} {hr : r.termCoded = true} (x : TmIn t (L.sort r)) (h : t.Le X)
-    {a : r.den T} : Smt.Rel M L X r a (CodeIn.ofTerm hr x).val ↔ RelV L r a (X.den M x.id) :=
-  (rel_ofSorted (h := hr) a).trans ⟨fun h => h.2, fun ha => ⟨x.valid.le h, ha⟩⟩
+def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : RequestFun T ps r)
+    (xs : (Ty.tuple ps).den0 T) : Prop :=
+  ((f.fits S).2 (Ty.up _ f.hps xs) (Fittings.dflt ps)).1
 
-/-- A code as the one term of its sort. -/
-def CodeIn.term {r : Ty} {t : TermTable} (hr : r.termCoded = true) (c : CodeIn L r t) : TmIn t (L.sort r) :=
-  ⟨(Code.sorted r c.val hr).id, c.valid.sorted (Code.sorted?_eq (h := hr))⟩
+/-- What a handler's definition built in `X` means for the closure `f`: its closure's condition is exact for `f`'s
+fitting, and where that holds, in a model whose parameters are values related to arguments `xs`, its application
+condition is exact for `f`'s at `xs` and, where that holds, its result relates to `f xs`. -/
+def HandlerDef.Ok {ps : List Ty} {r : Ty} (X : TermTable) (f : Closure T (.fn ps r))
+    (d : HandlerDef L ps r) : Prop :=
+  d.Built X ∧ ∀ M, (X.Holds M d.fits ↔ (f.fits L.count).1) ∧ (X.Holds M d.fits → ∀ xs vals, RelVs L ps xs vals →
+    (X.Holds (M.at vals) d.appFits ↔ ((f.fits L.count).2 xs (Fittings.dflt ps)).1) ∧
+    (X.Holds (M.at vals) d.appFits → RelV L r (f.eval xs) (X.den (M.at vals) d.out.id)))
+
+theorem HandlerDef.Ok.le {ps : List Ty} {r : Ty} {X X' : TermTable} {f : Closure T (.fn ps r)}
+    {d : HandlerDef L ps r} (h : d.Ok X f) (hle : X.Le X') : d.Ok X' f := by
+  obtain ⟨hb, hm⟩ := h
+  refine ⟨hb.le hle, fun M => ?_⟩
+  have e1 := Holds.le hle (M := M) hb.2.1.1
+  refine ⟨e1.trans (hm M).1, fun hh xs vals hv => ?_⟩
+  have e2 := Holds.le hle (M := M.at vals) hb.2.2.1.1
+  obtain ⟨a, b⟩ := (hm M).2 (e1.1 hh) xs vals hv
+  exact ⟨e2.trans a, fun h => by rw [den_le hle _ hb.1.1]; exact b (e2.1 h)⟩
+
+/-- A site's definition built in `X`. -/
+def SiteDef.Built {Γ ps : List Ty} {r : Ty} (X : TermTable) (d : SiteDef T L Γ ps r) : Prop :=
+  d.out.Valid X ∧ d.fits.Valid X ∧ d.appFits.Valid X
+
+theorem SiteDef.Built.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {d : SiteDef T L Γ ps r} (h : d.Built X)
+    (hle : X.Le X') : d.Built X' :=
+  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+
+/-- What a site's definition built in `X` means for the site `s`: in a model whose parameters are values related to
+an environment `env` and then to arguments `xs`, its environment condition is exact for the closure's fitting at
+`env`, and where that holds, its application condition is exact for the closure's at `xs` and, where that holds, its
+result relates to the closure's at `xs`. -/
+def SiteDef.Ok {Γ ps : List Ty} {r : Ty} (X : TermTable) (s : StructureFreeSite T Γ (.fn ps r))
+    (d : SiteDef T L Γ ps r) : Prop :=
+  d.Built X ∧ ∀ (M : SolverModel) (env : (Ty.tuple Γ).den0 T) (vs : List Val) (xs : Ty.dens T ps) (ws : List Val),
+    RelVs L Γ (Ty.up _ s.hΓ env) vs → RelVs L ps xs ws →
+    (X.Holds (M.at (vs ++ ws)) d.fits ↔ ((s.fn env).fits L.count).1) ∧
+    (X.Holds (M.at (vs ++ ws)) d.fits →
+      (X.Holds (M.at (vs ++ ws)) d.appFits ↔ (((s.fn env).fits L.count).2 xs (Fittings.dflt ps)).1) ∧
+      (X.Holds (M.at (vs ++ ws)) d.appFits → RelV L r ((s.fn env).eval xs) (X.den (M.at (vs ++ ws)) d.out.id)))
+
+theorem SiteDef.Ok.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {s : StructureFreeSite T Γ (.fn ps r)}
+    {d : SiteDef T L Γ ps r} (h : d.Ok X s) (hle : X.Le X') : d.Ok X' s := by
+  obtain ⟨hb, hm⟩ := h
+  refine ⟨hb.le hle, fun M env vs xs ws hv hw => ?_⟩
+  have e1 := Holds.le hle (M := M.at (vs ++ ws)) hb.2.1.1
+  have e2 := Holds.le hle (M := M.at (vs ++ ws)) hb.2.2.1
+  obtain ⟨a, b⟩ := hm M env vs xs ws hv hw
+  exact ⟨e1.trans a, fun h => ⟨e2.trans (b (e1.1 h)).1, fun h' => by
+    rw [den_le hle _ hb.1.1]; exact (b (e1.1 h)).2 (e2.1 h')⟩⟩
+
+/-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
+def _root_.Tazuna.Ir.Closure.define (L : Layout) {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
+    (hr : r.termCoded = true) : GrownE t (In fun X (d : HandlerDef L ps r) => d.Ok X f) :=
+  sure (bindE f.body fun _ s => (paramCodes ps hps 0).bind fun h1 xs => bindE ((s.1.up h1).app xs.1) fun _ o =>
+      let out := o.1.term hr
+      (lastArms L T (ps.map L.sort) out o.2).bind fun _ A => .pure (.ok ⟨termsCoded_of_all hps, hr, out.tm, s.2.tm, o.2.tm, A.val⟩))
+    (.bind (KeepsOk.forall fun M => f.body_ok M) fun hs s hsc => .after fun h1 xs =>
+      .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (s.1.up h1) xs.1) fun h2 o ho =>
+      .after fun h3 A X hX d hd => by
+        cases hd
+        have l2 := h3.trans hX
+        have l1 := h1.trans (h2.trans l2)
+        refine ⟨⟨(o.1.term hr).valid.le l2, s.2.valid.le l1, o.2.valid.le l2, fun B e => (A.valid B e).le hX⟩, fun M => ?_⟩
+        refine ⟨(hsc X l1 M).1, fun hh xs' vals hv => ?_⟩
+        have hh := (hsc _ (.refl _) (M.at vals)).2 ((hsc _ (.refl _) (M.at vals)).1.2 ((hsc X l1 M).1.1 hh))
+        have hrels := xs.2 (M.at vals) xs' vals (fun j v hj => by rw [Nat.zero_add]; exact SolverModel.at_params M hj) hv
+        obtain ⟨hR, hF⟩ := ho X l2 (M.at vals) f.eval xs' (hh.1.le h1) hrels
+        obtain ⟨e1, -⟩ := hF ((f.fits L.count).2, Fittings.dflt ps) ⟨hh.2.le h1, frels_of_notFn (fun a ha => Ty.notFn_of_termCoded (termsCoded_of_all hps a ha)) _ _ _⟩
+        exact ⟨e1, fun h => (rel_term hr _ l2).1 (hR h)⟩)
+
+/-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
+def _root_.Tazuna.Ir.StructureFreeSite.define (L : Layout) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
+    (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : GrownE t (In fun X (d : SiteDef T L Γ ps r) => d.Ok X s) :=
+  sure ((paramCodes Γ (all_termCoded_of_env s.hΓ s.hF) 0).bind fun _ σ => bindE (s.toSite.code σ.1) fun _ f =>
+      (paramCodes ps hps Γ.length).bind fun h2 xs => bindE ((f.1.up h2).app xs.1) fun _ o =>
+      .pure (.ok ⟨s.hΓ, s.hF, termsCoded_of_all hps, hr, (o.1.term hr).tm, f.2.tm, o.2.tm⟩))
+    (.after fun {u0} _ σ =>
+      .bind (KeepsOk.forall fun M => s.toSite.code_ok (M := M) σ.1) fun h1 f hf =>
+      .after fun h2 xs =>
+      .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (f.1.up h2) xs.1) fun h3 o ho X hX d hd => by
+        cases hd
+        have l1 := h2.trans (h3.trans hX)
+        refine ⟨⟨(o.1.term hr).valid.le hX, f.2.valid.le l1, o.2.valid.le hX⟩, fun M env vs xs' ws hv hw => ?_⟩
+        have hlen := relVs_length _ _ hv
+        have hρ := σ.2 (M.at (vs ++ ws)) _ vs (fun j v hj => by
+          rw [Nat.zero_add]
+          exact SolverModel.at_params M (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hj).1]; exact hj)) hv
+        have hrels := xs.2 (M.at (vs ++ ws)) xs' ws (fun j v hj => SolverModel.at_params M (by
+          rw [List.getElem?_append_right (by omega), show Γ.length + j - vs.length = j by omega]; exact hj)) hw
+        have nf := frels_of_notFn (M := M.at (vs ++ ws)) (X := u0) (notFn_of_holdsFns s.hF) (Ty.up _ s.hΓ env) (Fittings.dflt Γ) σ.1.val
+        have e0 := ((hf X l1 (M.at (vs ++ ws)) _ hρ).2 _ nf).1
+        obtain ⟨hr1, hk1⟩ := hf _ (.refl _) (M.at (vs ++ ws)) _ hρ
+        refine ⟨e0, fun hh => ?_⟩
+        have hh1 := (hk1 _ nf).1.2 (e0.1 hh)
+        obtain ⟨hR, hF⟩ := ho X hX (M.at (vs ++ ws)) _ xs' ((hr1 hh1).le h2) hrels
+        obtain ⟨e1, -⟩ := hF (_, Fittings.dflt ps) ⟨((hk1 _ nf).2 hh1).le h2, frels_of_notFn (fun a ha => Ty.notFn_of_termCoded (termsCoded_of_all hps a ha)) _ _ _⟩
+        exact ⟨e1, fun h => (rel_term hr _ hX).1 (hR h)⟩)
+
+/-- A reaction's `react` defined once. -/
+abbrev ReactionDef (L : Layout) {d e : Ty} (_ : ReactionV T d e) := HandlerDef L [Ty.reactionContext d, e] (.list (.dsl .request [e]))
+
+end
+
+section
+variable {L : Layout}
+
+theorem CodesIn.terms_sorts : {ts : List Ty} → {h : termsCoded ts} → {t : TermTable} → {c : CodesIn L ts t} →
+    (c.terms ts h).args.map (·.1) = ts.map L.sort
+  | [], _, _, _ => rfl
+  | _ :: _, _, _, ⟨(_, _), _⟩ => congrArg (_ :: ·) CodesIn.terms_sorts
 
 /-- The codes of one argument. -/
-def CodeIn.single {a : Ty} {t : TermTable} (c : CodeIn L a t) : CodesIn L [a] t := ⟨(c.val, ()), c.valid, trivial⟩
-
-/-- The arguments of a call. -/
-def CodesIn.args {ps : List Ty} {t : TermTable} (h : ps.all Ty.termCoded = true) (xs : CodesIn L ps t) : ArgsIn t :=
-  ⟨Codes.sorted ps h xs.val, xs.valid.sorted⟩
+def CodeIn.single {a : Ty} {t : TermTable} (c : CodeIn L a t) : CodesIn L [a] t := .cons c .nil
 
 /-- A term built as `body` read at `as` stays that. -/
 theorem _root_.Tazuna.Smt.Grown.keeps_at {t : TermTable} {s : SmtSort} {x : Grown t (TmIn · s)} {body : Tm s} (hb : body.Valid t)
     (as : ArgsIn t) (h : ∀ M, x.den M = t.den (M.at (t.dens M as.args)) body.id) :
     x.Keeps fun X r => ∀ M, X.den M r.id = X.den (M.at (X.dens M as.args)) body.id := fun X hX M => by
   have hle := x.le.trans hX
-  rw [TmIn.den_at _ hX, Grown.val_den, h, dens_le hle M as.valid, den_le hle _ hb.1]
+  rw [TmIn.den_at _ hX, Grown.val_den, h, TermTable.dens_le hle M as.valid, TermTable.den_le hle _ hb.1]
+
+open TermTable
+
+/-- What a call builds in `u`: the result `o` and the application's condition `c`, each the definition's read at the arguments, whichever
+arm it takes. -/
+abbrev CallMeans (X : TermTable) {t u : TermTable} {s : SmtSort} (out : Tm s) (appFits : Tm .bool) (as : ArgsIn t) (o : TmIn u s) (c : TmIn u .bool) : Prop :=
+  ∀ M, X.den M o.id = X.den (M.at (X.dens M as.args)) out.id ∧ X.den M c.id = X.den (M.at (X.dens M as.args)) appFits.id
 
 section
 variable {ps : List Ty} {r : Ty} {d : HandlerDef L ps r} {X0 t : TermTable}
@@ -259,12 +307,12 @@ variable {ps : List Ty} {r : Ty} {d : HandlerDef L ps r} {X0 t : TermTable}
 argument's constructor where the argument builds one. -/
 def HandlerDef.call (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
     Grown t fun u => CodeIn L r u × TmIn u .bool :=
-  let as := CodesIn.args d.hps xs
+  let as := xs.terms ps d.hps
   have hd := hd.le h0
   match hA : d.arms with
   | some A =>
     have h := hd.2.2.2 A hA
-    have hs := Codes.sorted_sorts ps d.hps xs.val
+    have hs := CodesIn.terms_sorts (c := xs) (h := d.hps)
     (LastArms.callOut h as hs).bind fun h1 o =>
     (LastArms.callFits (h.le h1) (as.lift h1) hs).bind fun h2 f =>
     .pure (CodeIn.ofTerm d.hr (o.lift h2), f)
@@ -282,7 +330,7 @@ def HandlerDef.callOpen (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
 
 theorem HandlerDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
     (HandlerDef.call hd h0 xs).Keeps fun X o =>
-      CallMeans X d.hr d.out d.appFits (Codes.sorted ps d.hps xs.val) (o.1.val, o.2.tm) := by
+      CallMeans X d.out d.appFits (xs.terms ps d.hps) (o.1.term d.hr) o.2 := by
   unfold HandlerDef.call
   have hd' := hd.le h0
   dsimp only
@@ -292,44 +340,61 @@ theorem HandlerDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L p
     refine .bind (Grown.keeps_at hd'.1 _ (LastArms.callOut_den h _ _)) fun h1 _ ho => ?_
     refine .bind (Grown.keeps_at (hd'.2.2.1.le h1) _ (LastArms.callFits_den (h.le h1) _ _)) fun h2 _ hf =>
       fun X hX M => ⟨?_, hf X hX M⟩
-    exact (congrArg (fun y : Tm _ => X.den M y.id) (sorted_ofSorted d.hr _)).trans (ho X (h2.trans hX) M)
+    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (h2.trans hX) M)
   · refine .bind (Grown.keeps_at hd'.1 _ (G.call_den _ _)) fun h1 _ ho => ?_
     refine .bind (Grown.keeps_at (hd'.2.2.1.le h1) _ (G.leafCall_den _ _)) fun h2 f hf =>
       fun X hX M => ⟨?_, hf X hX M⟩
-    exact (congrArg (fun y : Tm _ => X.den M y.id) (sorted_ofSorted d.hr _)).trans (ho X (h2.trans hX) M)
+    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (h2.trans hX) M)
 
 theorem HandlerDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
     (HandlerDef.callOpen hd h0 xs).Keeps fun X o =>
-      CallMeans X d.hr d.out d.appFits (Codes.sorted ps d.hps xs.val) (o.1.val, o.2.tm) :=
+      CallMeans X d.out d.appFits (xs.terms ps d.hps) (o.1.term d.hr) o.2 :=
   .bind (HandlerDef.call_keeps hd h0 xs) fun _ oc hoc =>
   .bind (G.openRes_keeps (CodeIn.term d.hr oc.1)) fun h2 _ ho X hX M =>
-    ⟨((congrArg (fun y : Tm _ => X.den M y.id) (sorted_ofSorted d.hr _)).trans (ho X hX M)).trans
+    ⟨((congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X hX M)).trans
       (hoc X (h2.trans hX) M).1, (hoc X (h2.trans hX) M).2⟩
+
+/-- Where the closure's condition holds, for arguments related to the call's codes, its application condition is exact for the
+closure's at them and, where that holds, its result relates to the closure's. -/
+theorem HandlerDef.Ok.means {u X : TermTable} {f : Closure T (.fn ps r)} (hd : d.Ok X0 f) (h0 : X0.Le t) (hX : t.Le X) {xs : CodesIn L ps t}
+    {o : CodeIn L r u} {c : TmIn u .bool} (hu : u.Le X) (h : CallMeans X d.out d.appFits (xs.terms ps d.hps) (o.term d.hr) c) :
+    ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs xs.val →
+      (X.Holds M c.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧ (X.Holds M c.tm → Rel M L X r (f.eval vs) o.val) := by
+  intro M hh vs hvs
+  have hl := h0.trans hX
+  obtain ⟨e1, e2⟩ := ((hd.le hl).2 M).2 ((Holds.le hl hd.1.2.1.1).2 hh) vs _ (rels_terms (h := d.hps) hX (hvs.le hX))
+  have hf : X.Holds M c.tm ↔ X.Holds (M.at (X.dens M (xs.terms ps d.hps).args)) d.appFits := by
+    simp only [Holds]; exact (congrArg (Val.toBool · = true) (h M).2).to_iff
+  exact ⟨hf.trans e1, fun hc => (rel_term d.hr _ hu).2 ((h M).1 ▸ e2 (hf.1 hc))⟩
+
+theorem HandlerDef.call_exact {f : Closure T (.fn ps r)} (hd : d.Ok X0 f) (h0 : X0.Le t) (xs : CodesIn L ps t) :
+    (HandlerDef.call hd.1 h0 xs).Keeps fun Y o => ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs xs.val →
+      (Y.Holds M o.2.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧
+      (Y.Holds M o.2.tm → Rel M L Y r (f.eval vs) o.1.val) :=
+  (HandlerDef.call_keeps hd.1 h0 xs).mono fun _ hY h => hd.means h0 ((Grown.le _).trans hY) hY h
+
+theorem HandlerDef.callOpen_exact {f : Closure T (.fn ps r)} (hd : d.Ok X0 f) (h0 : X0.Le t) (xs : CodesIn L ps t) :
+    (HandlerDef.callOpen hd.1 h0 xs).Keeps fun Y o => ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs xs.val →
+      (Y.Holds M o.2.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧
+      (Y.Holds M o.2.tm → Rel M L Y r (f.eval vs) o.1.val) :=
+  (HandlerDef.callOpen_keeps hd.1 h0 xs).mono fun _ hY h => hd.means h0 ((Grown.le _).trans hY) hY h
 
 end
 
-/-- A site's definition built in `X`. -/
-def SiteDef.Built {Γ ps : List Ty} {r : Ty} (X : TermTable) (d : SiteDef T L Γ ps r) : Prop :=
-  d.out.Valid X ∧ d.fits.Valid X ∧ d.appFits.Valid X
-
-theorem SiteDef.Built.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {d : SiteDef T L Γ ps r} (h : d.Built X)
-    (hle : X.Le X') : d.Built X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
-
 /-- What a call of a site's definition builds: the result, the environment's and the application's conditions, each
 the definition's read at the arguments. -/
-abbrev SiteCallMeans {r : Ty} (T : TermTable) (hr : r.termCoded = true) (out : Tm (L.sort r)) (fits appFits : Tm .bool)
-    (args : List (Σ s, Tm s)) (oc : Code L r × Tm .bool × Tm .bool) : Prop :=
-  ∀ M, T.den M (Code.sorted r oc.1 hr).id = T.den (M.at (T.dens M args)) out.id ∧
-    T.den M oc.2.1.id = T.den (M.at (T.dens M args)) fits.id ∧ T.den M oc.2.2.id = T.den (M.at (T.dens M args)) appFits.id
+abbrev SiteCallMeans (X : TermTable) {t u : TermTable} {s : SmtSort} (out : Tm s) (fits appFits : Tm .bool) (as : ArgsIn t) (o : TmIn u s)
+    (c1 c2 : TmIn u .bool) : Prop :=
+  ∀ M, X.den M o.id = X.den (M.at (X.dens M as.args)) out.id ∧ X.den M c1.id = X.den (M.at (X.dens M as.args)) fits.id ∧
+    X.den M c2.id = X.den (M.at (X.dens M as.args)) appFits.id
 
 section
 variable {Γ ps : List Ty} {r : Ty} {d : SiteDef T L Γ ps r} {X0 t : TermTable}
 
 /-- A call's arguments: the environment's codes, then the arguments'. -/
 def SiteDef.args (d : SiteDef T L Γ ps r) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) : ArgsIn t :=
-  let as := CodesIn.args (all_termCoded_of_env d.hΓ d.hF) σ
-  let bs := CodesIn.args d.hps xs
+  let as := σ.terms Γ (termsCoded_of_all (all_termCoded_of_env d.hΓ d.hF))
+  let bs := xs.terms ps d.hps
   ⟨as.args ++ bs.args, fun x hx => (List.mem_append.1 hx).elim (as.valid x) (bs.valid x)⟩
 
 /-- The site's function at the environment `σ` applied to `xs`: its result, its environment's fitting condition, and
@@ -352,45 +417,67 @@ def SiteDef.callOpen (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs 
 
 theorem SiteDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
     (SiteDef.call hd h0 σ xs).Keeps fun X o =>
-      SiteCallMeans X d.hr d.out d.fits d.appFits (d.args σ xs).args (o.1.val, o.2.1.tm, o.2.2.tm) := by
+      SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.1.term d.hr) o.2.1 o.2.2 := by
   have hd' := hd.le h0
   unfold SiteDef.call
   refine .bind (Grown.keeps_at hd'.1 _ (G.call_den _ _)) fun h1 _ ho => ?_
   refine .bind (Grown.keeps_at (hd'.2.1.le h1) _ (G.leafCall_den _ _)) fun h2 f hf => ?_
   refine .bind (Grown.keeps_at (hd'.2.2.le (h1.trans h2)) _ (G.leafCall_den _ _)) fun h3 _ hg =>
     fun X hX M => ⟨?_, hf X (h3.trans hX) M, hg X hX M⟩
-  exact (congrArg (fun y : Tm _ => X.den M y.id) (sorted_ofSorted d.hr _)).trans (ho X (h2.trans (h3.trans hX)) M)
+  exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (h2.trans (h3.trans hX)) M)
 
 theorem SiteDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
     (SiteDef.callOpen hd h0 σ xs).Keeps fun X o =>
-      SiteCallMeans X d.hr d.out d.fits d.appFits (d.args σ xs).args (o.1.val, o.2.1.tm, o.2.2.tm) :=
+      SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.1.term d.hr) o.2.1 o.2.2 :=
   .bind (SiteDef.call_keeps hd h0 σ xs) fun _ oc hoc =>
   .bind (G.openRes_keeps (CodeIn.term d.hr oc.1)) fun h2 _ ho X hX M =>
-    ⟨((congrArg (fun y : Tm _ => X.den M y.id) (sorted_ofSorted d.hr _)).trans (ho X hX M)).trans
+    ⟨((congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X hX M)).trans
       (hoc X (h2.trans hX) M).1, (hoc X (h2.trans hX) M).2⟩
 
-end
+/-- For an environment and arguments related to the call's codes, its environment condition is exact for the closure's fitting, and where
+that holds, its application condition for the closure's at the arguments and, where that holds, its result relates to the closure's. -/
+theorem SiteDef.Ok.means {u X : TermTable} {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (hX : t.Le X)
+    {σ : CodesIn L Γ t} {xs : CodesIn L ps t} {o : CodeIn L r u} {c1 c2 : TmIn u .bool} (hu : u.Le X)
+    (h : SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.term d.hr) c1 c2) :
+    ∀ M env, Rels M L t Γ (Ty.up _ s.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
+      (X.Holds M c1.tm ↔ ((s.fn env).fits L.count).1) ∧
+      (X.Holds M c1.tm → (X.Holds M c2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
+      (X.Holds M c1.tm → X.Holds M c2.tm → Rel M L X r ((s.fn env).eval vs) o.val) := by
+  intro M env hρ vs hvs
+  obtain ⟨h1, h2, h3⟩ := h M
+  rw [show X.dens M (d.args σ xs).args = _ ++ _ from TermTable.dens_append _ _ _ _] at h1 h2 h3
+  obtain ⟨e1, e2⟩ := (hd.le (h0.trans hX)).2 M env _ vs _
+    (rels_terms (h := termsCoded_of_all (all_termCoded_of_env d.hΓ d.hF)) hX (hρ.le hX)) (rels_terms (h := d.hps) hX (hvs.le hX))
+  have f1 := (congrArg (Val.toBool · = true) h2).to_iff
+  have f2 := (congrArg (Val.toBool · = true) h3).to_iff
+  exact ⟨f1.trans e1, fun h' => f2.trans (e2 (f1.1 h')).1, fun h' h'' => (rel_term d.hr _ hu).2 (h1 ▸ (e2 (f1.1 h')).2 (f2.1 h''))⟩
+
+theorem SiteDef.call_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
+    (SiteDef.call hd.1 h0 σ xs).Keeps fun Y o =>
+      ∀ M env, Rels M L t Γ (Ty.up _ s.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
+        (Y.Holds M o.2.1.tm ↔ ((s.fn env).fits L.count).1) ∧
+        (Y.Holds M o.2.1.tm → (Y.Holds M o.2.2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
+        (Y.Holds M o.2.1.tm → Y.Holds M o.2.2.tm → Rel M L Y r ((s.fn env).eval vs) o.1.val) :=
+  (SiteDef.call_keeps hd.1 h0 σ xs).mono fun _ hY h => hd.means h0 ((Grown.le _).trans hY) hY h
+
+theorem SiteDef.callOpen_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
+    (SiteDef.callOpen hd.1 h0 σ xs).Keeps fun Y o =>
+      ∀ M env, Rels M L t Γ (Ty.up _ s.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
+        (Y.Holds M o.2.1.tm ↔ ((s.fn env).fits L.count).1) ∧
+        (Y.Holds M o.2.1.tm → (Y.Holds M o.2.2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
+        (Y.Holds M o.2.1.tm → Y.Holds M o.2.2.tm → Rel M L Y r ((s.fn env).eval vs) o.1.val) :=
+  (SiteDef.callOpen_keeps hd.1 h0 σ xs).mono fun _ hY h => hd.means h0 ((Grown.le _).trans hY) hY h
 
 end
-
-section
-variable {L : Layout}
 
 /-- The fields of a tuple from position `i` on as codes. -/
 def tupleCodes {t : TermTable} {d : Nat} : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false →
     TmIn t (.dt d) → Nat → Grown t (CodesIn L Γ)
-  | [], _, _, _, _ => .pure ⟨(), trivial⟩
+  | [], _, _, _, _ => .pure .nil
   | a :: Γ, hd, hf, x, i =>
     (G.sel (s := L.sort a) d 0 i x).bind fun h1 y =>
     (tupleCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 (x.lift h1) (i + 1)).bind fun h2 ys =>
-    let c := CodeIn.ofTerm (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1) (y.lift h2)
-    .pure ⟨(c.val, ys.val), c.valid, ys.valid⟩
-
-end
-
-section
-variable {M : SolverModel} {L : Layout}
-open TermTable
+    .pure (.cons (.ofTerm (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1) (y.lift h2)) ys)
 
 /-- Where the tuple's value holds `vals` from `i` on, its codes are related to what `vals` relate to. -/
 theorem tupleCodes_keeps {t : TermTable} {d : Nat} : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) →
@@ -405,7 +492,7 @@ theorem tupleCodes_keeps {t : TermTable} {d : Nat} : (Γ : List Ty) → (hd : Ty
     refine .bind (tupleCodes_keeps Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 (x.lift h1) (i + 1))
       fun h2 ys hys => fun X hX M pre vals ⟨z, zs⟩ hxv hl hrv => ?_
     obtain ⟨w, ws, rfl, hw, hws⟩ := hrv
-    refine ⟨(CodeIn.ofTerm_rel (y.lift h2) hX).2 ?_,
+    refine ⟨(rel_ofTerm hX).2 ?_,
       hys X hX M (pre ++ [w]) ws zs (by simpa using hxv) (by simp [hl]) hws⟩
     show RelV L a z (X.den M y.id)
     rw [hy X (h2.trans hX) M, hxv, ← hl, SolverModel.sel_self _ (by simp)]
