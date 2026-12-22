@@ -357,28 +357,28 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (h1.trans h2))).bind
       fun {t3} h3 si =>
     have l3 := h1.trans (h2.trans h3)
-    (B.grown _ (encodeOwnCommand_made chk hshs hshp senv x hx hok.1.1 (senv.own hk (by simp [htys]))
-      (senv.own hk (by simp [htys])) site hok.2 senv.ok.code.1.1 (hs0.trans l3) (hs0.trans l3)
-      ((σ.holds _ (.refl _)).1.le h3) (data.valid.le l3) (now.valid.le l3) (fresh.valid.le l3) (n.valid.le l3)
-      (q.valid.le l3) si.valid (fun p hp => (xs.valid p hp).le l3))).bind fun {t4} h4 oc =>
-    have ho := oc.holds _ (.refl _)
-    (G.allT (oc.val.1.decided.ensures.map (·.2)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.2.2.1 p hp).bind fun {t5} h5 ae =>
+    (encodeOwnCommand L chk senv x hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
+      (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3) (now.lift l3) (fresh.lift l3) (n.lift l3)
+      (q.lift l3) si ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩).bind fun {t4} h4 oc =>
+    have ho := oc.1.valid
+    (G.allT (oc.1.val.decided.ensures.map (·.2)) fun y hy => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.2.1 p hp).bind fun {t5} h5 ae =>
     (G.not ae).bind fun {t6} h6 ne =>
-    (G.and ⟨oc.val.1.decided.ok.id, ho.2.2.1.le (h5.trans h6)⟩ ne).bind fun {t7} h7 bad =>
+    (G.and ⟨oc.1.val.decided.ok.id, ho.2.1.le (h5.trans h6)⟩ ne).bind fun {t7} h7 bad =>
     have l47 := h5.trans (h6.trans h7)
-    (G.not ⟨oc.val.1.callerOk.id, ho.1.le l47⟩).bind fun {t8} h8 nc =>
-    (G.allT (oc.val.1.rules.map (·.2)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (ho.2.1 p hp).le (l47.trans h8)).bind fun {t9} h9 ar =>
+    (G.not ⟨oc.1.val.callerOk.id, ho.1.1.le l47⟩).bind fun {t8} h8 nc =>
+    (G.allT (oc.1.val.rules.map (·.2)) fun y hy => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (ho.1.2 p hp).le (l47.trans h8)).bind fun {t9} h9 ar =>
     (G.not ar).bind fun {t10} h10 nr =>
     (G.or nr (bad.lift (h8.trans (h9.trans h10)))).bind fun {t11} h11 o1 =>
     (G.or (nc.lift (h9.trans (h10.trans h11))) o1).bind fun {t12} h12 fl =>
     (G.int 1).bind fun {t13} h13 one =>
     have l813 := h9.trans (h10.trans (h11.trans (h12.trans h13)))
     (G.add (fresh.lift (l3.trans (h4.trans (l47.trans (h8.trans l813))))) one).bind fun {t14} h14 f1 =>
-    have hoX := oc.holds _ (l47.trans (h8.trans (l813.trans h14)))
-    .pure (⟨⟨.command x.name oc.val.1, ⟨fl.tm, oc.val.1.done, f1.tm⟩⟩, ⟨hoX.1, hoX.2.1, hoX.2.2.1, hoX.2.2.2.1⟩,
-      fl.valid.le (h13.trans h14), hoX.2.2.2.2.1, f1.valid⟩, ⟨oc.val.2.id, hoX.2.2.2.2.2.1⟩)
+    have l414 := l47.trans (h8.trans (l813.trans h14))
+    have hoX := ho.le l414
+    .pure (⟨⟨.command x.name oc.1.val, ⟨fl.tm, oc.1.val.done, f1.tm⟩⟩, ⟨hoX.1.1, hoX.1.2, hoX.2.1, hoX.2.2.1⟩,
+      fl.valid.le (h13.trans h14), hoX.2.2.2, f1.valid⟩, oc.2.lift l414)
   | ⟨.query x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
@@ -419,7 +419,8 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     refine Grown.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 σ hσ => ?_
     refine Grown.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.1.1 _ _ hok.2 _ _ _ _ _ _ _ _ _)
+      fun {t4} h4 oc hoc => ?_
     refine Grown.Keeps.bind (G.allT_holds _ _) fun {t5} h5 ae hae => ?_
     refine Grown.Keeps.bind (G.not_holds _) fun {t6} h6 ne hne => ?_
     refine Grown.Keeps.bind (G.and_holds _ _) fun {t7} h7 bad hbad => ?_
@@ -433,7 +434,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     dsimp only [Grown.pure] at hX ⊢
     have x3 : t3.Le X := by le_chain
     have l3 := h1.trans (h2.trans h3)
-    obtain ⟨⟨o, c⟩, hocv⟩ := oc
+    obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
     intro M hfA hfit a q0 xo hreach vals hreq hkey hdata hnow hfresh hn0 hq0 hms
     replace hreq : X.den M req.id = _ := hreq
@@ -492,7 +493,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
       rw [hsi X x3 M, TmIn.lift_id, hreq, SolverModel.sel_self M (by simp)]
       exact relStructureFree_up _ _ _ _ hvi
-    have E := hoX.2.2.2.2.2.2 M hfV hfD hfE hfA a value oenv hσR f1.tm q0 hdata hnow hfresh hn0 hq0 hms hpay hf1d
+    have E := hoX M hfV hfD hfE hfA a value oenv hσR f1.tm q0 hdata hnow hfresh hn0 hq0 hms hpay hf1d
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun T _) = site.fn oenv from hA]
     refine ⟨E.2.1, fun hc => ⟨hfault E.1, ?_⟩⟩

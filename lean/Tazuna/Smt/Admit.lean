@@ -104,10 +104,6 @@ def encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) (validates : RulesCode L i
   let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
   pure (⟨← tt, rules⟩, c1)
 
-def encodeOwnContext {d i : Ty} (C : Found L (Ty.ownCommandContext d i)) (data : Tm (L.sort d)) (now : Tm .int) (fresh : Tm .int) (payload : Tm (L.sort i)) :
-    B (Code L (Ty.ownCommandContext d i)) := do
-  pure (Code.ofSorted (Ty.ownCommandContext d i) (C.term (← B.ctor C.d 0 [⟨_, data⟩, ⟨_, payload⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
-
 def encodeAfter {d i : Ty} : {s : Side} → Found L (s.after d i) → Tm (L.sort (s.commandContext d i)) →
     Tm (L.sort d) → B (Code L (s.after d i))
   | .outside c, A, ctx, data => do pure (Code.ofSorted (Ty.after d c i) (A.term (← B.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
@@ -320,18 +316,33 @@ theorem encodeContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFr
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
 
-theorem encodeOwnContext_made {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
+variable (L) in
+/-- An own command's context: the state's data, the payload, the state's time and fresh counter. -/
+def encodeOwnContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownCommandContext v.data i)) {t : TermTable}
+    (data : TmIn t (L.sort v.data)) (now fresh : TmIn t .int) (si : TmIn t (L.sort i)) :
+    Grown t (CodeIn L (Ty.ownCommandContext v.data i)) :=
+  (B.grown _ (found_ctor_made (T := T) C ⟨0, by simp⟩ (fs := [⟨_, data.tm⟩, ⟨_, si.tm⟩, ⟨_, now.tm⟩, ⟨_, fresh.tm⟩])
+    fun x hx => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl | rfl
+      · exact data.valid
+      · exact si.valid
+      · exact now.valid
+      · exact fresh.valid)).bind fun _ c =>
+  .pure ⟨Code.ofSorted _ (C.term c.val), Code.Valid.ofSorted rfl (c.holds _ (.refl _)).1⟩
+
+theorem encodeOwnContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
     (hi : i.isStructureFree T = true) (hctx : (Ty.ownCommandContext v.data i).isStructureFree T = true)
-    (C : Found L (Ty.ownCommandContext v.data i)) {st : TermTable} {data : Tm (L.sort v.data)}
-    {now fresh : Tm .int} {si : Tm (L.sort i)}
-    (hv : st.AllValid [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩]) :
-    Made st (encodeOwnContext L C data now fresh si st) fun X cx => Code.Valid X _ cx ∧ ∀ M (s : State v) payload,
+    (C : Found L (Ty.ownCommandContext v.data i)) {t : TermTable} (data : TmIn t (L.sort v.data))
+    (now fresh : TmIn t .int) (si : TmIn t (L.sort i)) :
+    (encodeOwnContext L C data now fresh si).Keeps fun X cx => ∀ M (s : State v) payload,
       RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M data.id) → X.den M now.id = .int s.now →
       X.den M fresh.id = .int (Int.ofNat s.fresh) → RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
-      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.ownCtx s s.data payload)) cx := by
-  simp only [encodeOwnContext]
-  refine Made.bind' (found_ctor_made (T := T) C ⟨0, by simp⟩ hv) fun c st1 h1 hc' => Made.pure' fun X hX =>
-    ⟨Code.Valid.ofSorted rfl (hc' X hX).1, fun M s payload hd hn hf hsi => ?_⟩
+      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.ownCtx s s.data payload)) cx.val := by
+  unfold encodeOwnContext
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 c hc' => fun X hX => ?_
+  dsimp only [Grown.pure]
+  intro M s payload hd hn hf hsi
   refine (rel_ofSorted _).2 ⟨(hc' X hX).1, ?_⟩
   erw [up_ownCtx hr hi hctx]
   exact ((hc' X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hsi, _, _, rfl,

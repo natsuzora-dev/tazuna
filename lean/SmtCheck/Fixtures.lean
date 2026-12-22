@@ -145,20 +145,6 @@ def boundScript (f : Fixture) (slots : Nat)
   let some (_, _, q) := (← stepQuestions f L senv coded (← inp senv.nT)).head? | throw "no bound question"
   pure q
 
-/-- The assertions `body` builds at the state's variables, after the state's well-formedness and its pending ids'
-bound, built in a fork of the service's table. -/
-def overState {T : TypeTable} (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (inputs : List Ty) (body : SymState L v → SB (List (Tm .bool))) : Except String AnyScript := do
-  let some vars := (stateTys v ++ inputs).mapM L.sort? | throw "no sort"
-  let run : SB (List (Tm .bool)) := do
-    let S : SymState L v ← SymState.vars (L := L) 0
-    let wf ← optB "no well-formedness" (S.wf L lf)
-    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
-    pure (wf :: below :: (← body S))
-  match run.run senv.tab.fork with
-  | (.error m, _) => throw m
-  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
-
 def responseAt {T : TypeTable} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (k j : Nat) (toVar valueVar : Nat) (slots : Nat) :
     Except String (SymInput L v lf slots) :=
   if hk : k < lf.shapes.length then
@@ -381,21 +367,48 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
         by simp [SlotsValid]⟩, hS4.2.2.1⟩).bind fun _ sc =>
   .pure (S.val, sc.2.tm)
 
+/-- The own command row's nodes, built from a table that keeps the service's: the state's variables, the response's
+capture 5, the payload's variable, and the command from an empty queue. -/
+def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}
+    (hx : x ∈ f.v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab) (N : Found L Ty.nil)
+    (R : Found L (Ty.result Ty.nil x.rejection))
+    {site : StructureFreeSite f.T [.int] (Ty.fn [Ty.result Ty.nil x.rejection] (.list f.v.event))}
+    {d : SiteDef f.T L [.int] [Ty.result Ty.nil x.rejection] (.list f.v.event)} (hd : d.Ok senv.tab site)
+    {t : TermTable} (h0 : senv.tab.Le t) : Grown t (fun _ => SymState L f.v × Tm .bool) :=
+  have : Runnable f.v := f.c.runnable f.hv
+  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
+  have hS := (S.holds _ (.refl _)).1
+  (G.int 5).bind fun h2 five =>
+  (G.int 0).bind fun h3 q =>
+  (G.var (L.sort x.payload) (stateWidth f.v)).bind fun h4 si =>
+  have l24 := h2.trans (h3.trans h4)
+  have hS4 := hS.le l24
+  (encodeOwnCommand L (f.c.checked f.v f.hv) senv x hx hcc N R hd (h0.trans (h1.trans l24))
+    (σ := (Code.ofSorted (L := L) .int five.tm, ()))
+    ⟨Code.Valid.ofSorted (L := L) (t := .int) rfl (five.valid.le (h3.trans h4)), trivial⟩ ⟨S.val.data.id, hS4.1⟩
+    ⟨S.val.now.id, hS4.2.1⟩ ⟨S.val.fresh.id, hS4.2.2.1⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ (q.lift h4) si
+    ⟨S.val.machines, hS4.2.2.2.2.2⟩).bind fun _ r =>
+  .pure (S.val, r.2.tm)
+
 def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "own"
   let L := svcLayout f.lf slots
   let senv ← f.senv L
   let ⟨key, hk⟩ ← f.ownKey L "put_own"
-  match senv.owns key hk with
-  | ⟨.command x hx [.int] _ htys, _, code, d⟩ =>
-    let apply := senv.code.service.apply
-    overState L senv [x.payload] fun S => do
-      let five := Code.ofSorted (L := L) .int (← B.int 5)
-      let (_, cond) ← encodeOwnCommand L f.v f.lf senv x hx code.1 (senv.own hk (by simp [htys]))
-        (senv.own hk (by simp [htys])) d (five, ()) apply S.data S.now S.fresh S.nextId (← B.int 0)
-        (← B.var _ (stateWidth f.v)) S.machines
-      pure [code.2, apply.fits, cond]
-  | _ => throw "own: put_own is no own command whose response captures one Int"
+  show Except String AnyScript from match senv.owns key hk, senv.owns_ok key hk with
+  | ⟨.command x hx [.int] _ htys, _, code, _⟩, hok => do
+    let some vars := (stateTys f.v ++ [x.payload]).mapM L.sort? | throw "no sort"
+    let r := ownCommandRun f L senv hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
+      (TermTable.le_fork senv.tab)
+    let (S, cond) := r.val
+    let tail : SB (List (Tm .bool)) := do
+      let wf ← optB "no well-formedness" (S.wf L f.lf)
+      let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
+      pure [wf, below, code.2, senv.code.service.apply.fits, cond]
+    match tail.run r.tab with
+    | (.error m, _) => throw m
+    | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+  | _, _ => throw "own: put_own is no own command whose response captures one Int"
 
 /-- The own request row's nodes, built from a table that keeps the service's: the state's variables, the request's
 variable, and the request's own step. -/

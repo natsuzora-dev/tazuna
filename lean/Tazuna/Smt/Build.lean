@@ -925,6 +925,11 @@ theorem B.grown_keeps {α : Type} {P : TermTable → α → Prop} {t : TermTable
     (B.grown x h).Keeps fun X r => P X r.val :=
   fun X hX => (B.grown x h).val.holds X hX
 
+/-- What `x` builds from `t` keeps every claim made of it, also one its claim `h` leaves out. -/
+theorem B.grown_holds {α : Type} {P Q : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P)
+    (hQ : Made t (x t) Q) : (B.grown x h).Keeps fun X r => Q X r.val := by
+  unfold B.grown; exact hQ.2
+
 /-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that
 keeps its handles valid reaches: how untyped callers reach typed readers until they are typed. -/
 @[inline] def B.typed {α : Type} {s : SmtSort} {F : TermTable → Type} (x : Tm s)
