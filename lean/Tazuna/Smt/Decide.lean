@@ -274,7 +274,7 @@ def encodeDecide {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     ((knownOkSlots_made (r.lift h2).valid).mono fun _ _ _ h => h.1)).bind fun h3 S =>
   have l3 := h1.trans (h2.trans h3)
   (encodeEvents L chk senv S.val (h0.trans l3) (S.holds _ (.refl _)) (now.lift l3) (data.lift l3)
-    ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩ (n.lift l3) (q.lift l3)).bind fun h4 eo =>
+    (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 eo =>
   have l4 := l3.trans h4
   (encodeAfter L A ⟨(Code.sorted (side.commandContext v.data x.payload) ctx.val (Side.commandContext_termCoded side)).id,
     (ctx.valid.le l4).sorted (Code.sorted?_eq (h := Side.commandContext_termCoded side))⟩

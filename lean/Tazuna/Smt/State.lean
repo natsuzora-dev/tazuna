@@ -243,6 +243,12 @@ structure TablesIn {d e : Ty} (ms : List (MachineV T d e)) (u : TermTable) where
   val : PerMachine (fun m => Tm (L.sort m.table)) ms
   valid : ∀ p ∈ val.toSigma, p.2.Valid u
 
+@[inline] def StateIn.lift {t t' : TermTable} (S : StateIn L v t) (h : t.Le t') : StateIn L v t' :=
+  ⟨S.val, S.valid.le h⟩
+
+@[inline] def TablesIn.lift {d e : Ty} {ms : List (MachineV T d e)} {t t' : TermTable} (xs : TablesIn L ms t)
+    (h : t.Le t') : TablesIn L ms t' := ⟨xs.val, fun p hp => (xs.valid p hp).le h⟩
+
 /-- The state's terms are the solver variables from `b`: the fields in `StateField` order, then the machines'
 tables. -/
 def SymState.IsVars (X : TermTable) (b : Nat) (S : SymState L v) : Prop :=

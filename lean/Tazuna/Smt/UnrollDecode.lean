@@ -553,7 +553,7 @@ def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (go
   (B.grown (t := t2) _ (SymInput.wfT_made senv.inputs (hc := hc) inp)).bind fun {t3} h3 wf =>
   (B.grown (t := t3) _ (inputT_made (L := L) (hc := hc) inp)).bind fun h4 wr =>
   have l14 := h2.trans (h3.trans h4)
-  (StepOut.after ⟨S.val, S.valid.le (h1.trans l14)⟩ inp ⟨es.val.out, he.1.le l14⟩).bind fun h5 af =>
+  (StepOut.after (S.lift (h1.trans l14)) inp ⟨es.val.out, he.1.le l14⟩).bind fun h5 af =>
   (goal.build inp ⟨es.val.out, he.1.le (l14.trans h5)⟩ af).bind fun {t6} h6 g =>
   have l16 := h1.trans (l14.trans (h5.trans h6))
   (B.grown (t := t6) _ (SymInput.validT_made senv.inputs (hc := hc) inp (S.valid.2.2.1.le l16))).bind
@@ -659,7 +659,7 @@ def kindParts [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
   | [], _, _, _, _, _ => .pure ⟨[], nofun⟩
   | inp :: inps, _, h0, S, hsh, sel =>
     (unrollKind L P v chk senv goal h0 S shown hsh sel inp).bind fun h1 x =>
-    (kindParts chk senv goal shown inps (h0.trans h1) ⟨S.val, S.valid.le h1⟩ (hsh.le h1) (sel.lift h1)).bind
+    (kindParts chk senv goal shown inps (h0.trans h1) (S.lift h1) (hsh.le h1) (sel.lift h1)).bind
       fun h2 xs =>
     .pure ⟨x.val :: xs.val, fun y hy => (List.mem_cons.1 hy).elim (fun e => e ▸ x.valid.le h2) (xs.valid y)⟩
 
@@ -879,7 +879,7 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
   let pk := placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
   (G.var .int b).bind fun {t1} h1 sel =>
   (kindParts L P v chk senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (h0.trans h1)
-    ⟨S.val, S.valid.le h1⟩ (hsh.le h1) sel).bind fun {t2} h2 oks =>
+    (S.lift h1) (hsh.le h1) sel).bind fun {t2} h2 oks =>
   have hk := oks.valid
   -- The fold of `SymState.ite` is read off its claim; spelled out here it unifies only after unfolding `foldrM`.
   (B.grown (t := t2) _

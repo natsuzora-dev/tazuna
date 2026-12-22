@@ -188,7 +188,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
     have hce := senv.ok.code.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort v.caller) caller).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.commands.get i).payload) payload).bind fun {t2} h2 si =>
-    (encodeCommand L chk senv i (inp.live P) (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩ (sc.lift h2)
+    (encodeCommand L chk senv i (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (sc.lift h2)
       si).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (G.andT ⟨(senv.code.commands.get i).2.2.id, hce.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4))))⟩ ff).bind
@@ -203,7 +203,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
     (G.var (L.sort (v.queries.get i).payload) payload).bind fun {t2} h2 si =>
     (encodeQuery L i (hq := senv.tys.queries _ (List.get_mem _ i)) _ hqe.1
       (eq := senv.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))) (fun M => senv.ok.callerEq _ M)
-      (senv.queryContexts _ (List.get_mem _ i)) (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩
+      (senv.queryContexts _ (List.get_mem _ i)) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2))
       (sc.lift h2) si).bind fun {t3} h3 oc =>
     (G.lit true).bind fun {t4} h4 tT =>
     .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2.2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
@@ -211,7 +211,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .response k j to value =>
     (G.var .int to).bind fun {t1} h1 tT =>
     (G.var (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection)) value).bind fun {t2} h2 vT =>
-    (encodeResponse L chk senv k j (inp.live P) (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩ (tT.lift h2)
+    (encodeResponse L chk senv k j (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (tT.lift h2)
       vT).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
@@ -221,7 +221,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .event i value =>
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort (v.subscriptions.get i).event) value).bind fun {t1} h1 vT =>
-    (encodeEvent L chk senv i (inp.live P) (h0.trans h1) ⟨S.val, S.valid.le h1⟩ vT).bind fun {t2} h2 oc =>
+    (encodeEvent L chk senv i (inp.live P) (h0.trans h1) (S.lift h1) vT).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
     (G.andT ⟨(senv.code.wraps.get i).2.fits.id, hw.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ ff).bind
       fun {t4} h4 cd =>
@@ -231,7 +231,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .clock advance =>
     (G.var .int advance).bind fun {t1} h1 aT =>
     (G.add ⟨S.val.now.id, S.valid.2.1.le h1⟩ aT).bind fun {t2} h2 tT =>
-    (encodeClock L chk senv (inp.live P) (h0.trans (h1.trans h2)) ⟨S.val, S.valid.le (h1.trans h2)⟩ tT none).bind
+    (encodeClock L chk senv (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) tT none).bind
       fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
@@ -240,7 +240,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
       sT.valid⟩
   | .timer j key =>
     (G.var (L.sort (v.machines.get j).key) key).bind fun {t1} h1 kT =>
-    (encodeClock L chk senv (inp.live P) (h0.trans h1) ⟨S.val, S.valid.le h1⟩ ⟨S.val.now.id, S.valid.2.1.le h1⟩
+    (encodeClock L chk senv (inp.live P) (h0.trans h1) (S.lift h1) ⟨S.val.now.id, S.valid.2.1.le h1⟩
       (some ⟨j, kT⟩)).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 sT =>

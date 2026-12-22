@@ -357,7 +357,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     have l3 := h1.trans (h2.trans h3)
     (encodeOwnCommand L chk senv x hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
       (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3) (now.lift l3) (fresh.lift l3) (n.lift l3)
-      (q.lift l3) si ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩).bind fun {t4} h4 oc =>
+      (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
     have ho := oc.1.valid
     (G.allT (oc.1.val.decided.ensures.map (·.2)) fun y hy => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.2.1 p hp).bind fun {t5} h5 ae =>
@@ -385,7 +385,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
       fun {t3} h3 si =>
     have l3 := h1.trans (h2.trans h3)
     (encodeOwnQuery L chk senv x hx hok.1.1 hok.2 (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3)
-      (now.lift l3) (n.lift l3) (q.lift l3) si ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩).bind fun {t4} h4 oc =>
+      (now.lift l3) (n.lift l3) (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
     (AdmitIn.inadmissible ⟨oc.1.val.toAdmitOut, oc.1.valid.1⟩).bind fun {t5} h5 fl =>
     have hoX := oc.1.valid.le h5
     .pure (⟨⟨.query x.name oc.1.val, ⟨fl.tm, oc.1.val.responded, fresh.tm⟩⟩, hoX.1, fl.valid, hoX.2,
@@ -646,7 +646,7 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
         ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le hle⟩).bind fun h1 c =>
       have l1 := hle.trans h1
       (encodeOwnKind L chk senv (hs0.trans l1) (data.lift l1) (now.lift l1) (fresh.lift l1) (n.lift l1) (q.lift l1)
-        ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le l1⟩ ⟨xs.val, fun p hp => (xs.valid p hp).le l1⟩ k senv.requests.owns[k]
+        ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le l1⟩ (xs.lift l1) k senv.requests.owns[k]
         (senv.requests.mem_owns k)).bind fun h2 kr =>
       .pure ⟨(c.tm, ⟨kr.1.val, kr.2.tm⟩), c.valid.le h2, kr.1.valid.1, kr.1.valid.2, kr.2.valid⟩).bind fun {t1} h1 ls =>
   (G.lit true).bind fun {t2} h2 tb =>

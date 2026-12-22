@@ -220,7 +220,7 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
       ⟨S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17, S.valid.2.2.2.2.1.le l17,
         fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩)).bind fun h18 S' =>
     .pure (tk.lift (by le_chain), ⟨S'.val, (S'.holds _ (.refl _)).1⟩)
-  | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (c, ⟨S.val, S.valid.le h1⟩)
+  | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (c, (S.lift h1))
   | .response .., .response o, ho =>
     (B.grown _ (FinishOut.ok_made ho.2.2)).bind fun h1 fok =>
     (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h2 c =>

@@ -52,7 +52,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (encodeAdmit L ((v.commands.get i).structureFree).payload (hit := senv.tys.commands _ hx)
     (v.commands.get i).caller_isStructureFree (senv.callerEq (.inl (List.ne_nil_of_mem hx)))
     (fun M => senv.ok.callerEq _ M) _ hce.1.1 _ hce.2.1 hce.2.2 h0 sc si).bind fun h1 ac =>
-  (encodeContext L (senv.commandContexts _ hx) ⟨S.val, S.valid.le h1⟩ (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
+  (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
   (encodeDecide L chk senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (h0.trans l3)
@@ -163,9 +163,9 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   have hrules := haX.2 M hfV payload hsiR
   have l3 : t.Le t3 := h1.trans (h2.trans h3)
   have hctxR := hcx t3 h3 M s caller payload
-    (by dsimp only; rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
-    (by dsimp only; rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
-    (by dsimp only; rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
+    (by dsimp only [StateIn.lift]; rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
+    (by dsimp only [StateIn.lift]; rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
+    (by dsimp only [StateIn.lift]; rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
     (by rw [TmIn.lift_id, ← den_le x3 M (sc.valid.le l3).1]; exact hscR)
     (by rw [TmIn.lift_id, ← den_le x3 M (si.valid.le l3).1]; exact hsiR)
   have hf1X : X.den M f1.id = .int (Int.ofNat s1.fresh) := by

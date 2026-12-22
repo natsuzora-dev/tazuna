@@ -128,7 +128,7 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
   have hsf := (v.queries.get i).structureFree
   (encodeAdmit L hsf.payload (hit := hq.1) (v.queries.get i).caller_isStructureFree eq heq _ hqe.1.1 _ hqe.2.1
     hqe.2.2 hX sc si).bind fun h1 ac =>
-  (encodeQueryContext L C ⟨S.val, S.valid.le h1⟩ (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
+  (encodeQueryContext L C (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (B.grown _ (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) (cs := (cx.val, ()))
     ⟨cx.valid, trivial⟩)).bind fun h3 oc =>
   have la := h2.trans h3

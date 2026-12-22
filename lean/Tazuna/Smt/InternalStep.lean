@@ -80,7 +80,7 @@ def encodeOwnAnswer {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layo
     Grown t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
   (encodeOnResponse L senv.events hd h0 hσ ac).bind fun h1 oe =>
   (encodeEvents L chk senv oe.1.val (h0.trans h1) oe.1.valid (now.lift h1) (data.lift h1)
-    ⟨xs.val, fun p hp => (xs.valid p hp).le h1⟩ (n.lift h1) (q.lift h1)).bind fun h2 eo =>
+    (xs.lift h1) (n.lift h1) (q.lift h1)).bind fun h2 eo =>
   .pure (eo.1, oe.2.1.lift h2, oe.2.2.lift h2, eo.2)
 
 end
@@ -156,7 +156,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
     fun {t2} h2 cx =>
   have l2 := h1.trans h2
   (encodeDecide L chk senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
-    (data.lift l2) ⟨xs.val, fun p hp => (xs.valid p hp).le l2⟩ (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
+    (data.lift l2) (xs.lift l2) (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
   have hdd := dd.1.valid
   (G.ctor N.d 0 .nil).bind fun {t4} h4 cn =>
   (G.ctor R.d 0 (.cons cn .nil)).bind fun {t5} h5 okc =>
@@ -453,7 +453,7 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   have hoc := oc.holds _ (.refl _)
   have l3 := l2.trans h3
   (encodeOwnAnswer L chk senv hd (h0.trans l3) (hσ.le l3) ⟨oc.val.1, hoc.1⟩ (data.lift l3)
-    (now.lift l3) ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩ (n.lift l3) (q.lift l3)).bind fun h4 oe =>
+    (now.lift l3) (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 oe =>
   (G.andT oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
   (G.andT (oe.2.1.lift h5) a45).bind fun h6 a35 =>
   (G.andT ⟨oc.val.2.id, hoc.2.le (h4.trans (h5.trans h6))⟩ a35).bind fun h7 a25 =>
