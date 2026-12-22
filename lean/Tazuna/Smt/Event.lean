@@ -86,25 +86,20 @@ def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
     (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
-  have hfin := senv.ok.code.1
   have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
   (encodeWrap i senv.tys _ hw h0 sv).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
-  have hS3 := S.valid.le l3
   have hev3 : SlotsValid _ ([(f.tm, wr.1.tm, ())] : List (Slot [L.sort v.event])) :=
     slotsValid_cons.2 ⟨⟨(f.lift h3).valid, wr.1.valid.le (h2.trans h3), trivial⟩, slotsValid_nil⟩
-  (B.grown _ (Made.and (encodeEvents_made chk hshs hshp senv hfin.1 _ (h0.trans l3) (h0.trans l3) hev3 hS3.2.1
-    hS3.1 hS3.2.2.2.2.2 hS3.2.2.2.1 q.valid) (loop_acc chk hshs hshp senv hfin.1 _ (h0.trans l3) (h0.trans l3) hev3
-    hS3.2.1 hS3.1 hS3.2.2.2.2.2 hS3.2.2.2.1 q.valid))).bind fun h4 eo =>
-  have heo := (eo.holds _ (.refl _)).1
+  (encodeEvents L chk senv _ (h0.trans l3) hev3 ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
+    ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l3⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l3⟩ q).bind
+    fun h4 eo =>
   have l4 := l3.trans h4
   (encodeFinish L chk senv live (h0.trans l4) ⟨S.val.now.id, S.valid.2.1.le l4⟩
-    ⟨S.val.fresh.id, S.valid.2.2.1.le l4⟩ ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l4⟩ ⟨_, heo.2.1⟩).bind fun h5 fr =>
-  (G.andT ⟨eo.val.2.id, heo.2.2.1.le h5⟩ fr.2).bind fun h6 a =>
+    ⟨S.val.fresh.id, S.valid.2.2.1.le l4⟩ ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l4⟩ eo.1).bind fun h5 fr =>
+  (G.andT (eo.2.lift h5) fr.2).bind fun h6 a =>
   (G.andT (wr.2.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))) a).bind fun h7 cond =>
   .pure (⟨fr.1.val, fr.1.valid.le (h6.trans h7)⟩, cond)
 
@@ -138,13 +133,14 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (encodeWrap_keeps _ _ _ _ _ _) fun {t1} h1 wr hwr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 eo heo => ?_
+  refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
+    (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t4} h4 eo heo => ?_
   refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨et, cw⟩ := wr
-  obtain ⟨⟨o, c⟩, eoh⟩ := eo
+  obtain ⟨⟨o, eoh⟩, c⟩ := eo
   obtain ⟨fo, cf⟩ := fr
   have x6 : t6.Le X := h7.trans hX
   have x5 : t5.Le X := h6.trans x6
@@ -163,16 +159,15 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   have hSD : SlotsDen X M ([(f.tm, et.tm, ())] : List (Slot [L.sort v.event])) [(true, [X.den M et.id])] :=
     ⟨hf X x2 M, rfl, trivial⟩
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x3 M
-  have e2 : ∀ hcw : X.Holds M cw.tm, (X.Holds M c ↔ eventsFit L.count s [ev]) := fun hcw =>
-    ((heo X x4).1.2.2.2 M hfA _ hSD [ev] (hevT hcw) s hR.now hR.data hR.machines).1
-  have hacc := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c) =>
+  have e2 : ∀ hcw : X.Holds M cw.tm, (X.Holds M c.tm ↔ eventsFit L.count s [ev]) := fun hcw =>
+    ((heo X x4).1.2 M hfA _ hSD [ev] (hevT hcw) s hR.now hR.data hR.machines).1
+  have hacc := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
     (heo X x4).2 M hfA { state := s } _ hSD [ev] (hevT hcw) hR.now hR.data hR.machines S.val.fresh 0 hR.nextId hq0
       hR.fresh hc
   have hok := applyEvents_ok chk.sites chk.reach { state := s } rfl hinv [ev]
-  have ef := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c) =>
+  have ef := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
     hfrX.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ
   rw [hcond X hX M, ha X x6 M]
-  simp only [TmIn.tm_mk]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,
     fun ⟨hcw, hc, hcf⟩ => (ef hcw hc).2 hcf, fun ⟨hcw, hc, _⟩ => (hacc hcw hc).queueCoded rfl _ rfl⟩
   have hcw := ew.1.2 p1

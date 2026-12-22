@@ -217,9 +217,6 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
     (S : StateIn L v t) (toT : TmIn t .int)
     (valT : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     Grown t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
-  have hfin := senv.ok.code.1
   have hm : lf.shapes[k] ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
   have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
@@ -260,13 +257,9 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
     (h10.trans h11)))))))))
-  have hS11 := S.valid.le l11
-  have hevs11 : SlotsValid t11 oe.val.1 := hoe9.1.le (h10.trans h11)
-  (B.grown _ (Made.and (encodeEvents_made chk hshs hshp senv hfin.1 oe.val.1 (h0.trans l11) (h0.trans l11) hevs11
-    hS11.2.1 hS11.1 hS11.2.2.2.2.2 hS11.2.2.2.1 q.valid) (loop_acc chk hshs hshp senv hfin.1 oe.val.1 (h0.trans l11)
-    (h0.trans l11) hevs11 hS11.2.1 hS11.1 hS11.2.2.2.2.2 hS11.2.2.2.1 q.valid))).bind fun {t12} h12 eo =>
-  have heo12 : eo.val.1.Valid t12 ∧ eo.val.2.Valid t12 :=
-    ⟨(eo.holds _ (.refl _)).1.2.1, (eo.holds _ (.refl _)).1.2.2.1⟩
+  (encodeEvents L chk senv oe.val.1 (h0.trans l11) (hoe9.1.le (h10.trans h11)) ⟨S.val.now.id, S.valid.2.1.le l11⟩
+    ⟨S.val.data.id, S.valid.1.le l11⟩ ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l11⟩
+    ⟨S.val.nextId.id, S.valid.2.2.2.1.le l11⟩ q).bind fun {t12} h12 eo =>
   have l12 := l11.trans h12
   have hPS12 : SlotsValid t12 PS.val := (PS.holds _ (.refl _)).1.le
     (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))))))))
@@ -284,10 +277,10 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   have l15 := l12.trans (h13.trans (h14.trans h15))
   (encodeFinish L chk senv live (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
     ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ ⟨pT.val.id, (pT.holds _ (.refl _)).1⟩
-    ⟨_, heo12.1.le (h13.trans (h14.trans h15))⟩).bind fun {t16} h16 fr =>
+    ⟨eo.1.val, eo.1.valid.le (h13.trans (h14.trans h15))⟩).bind fun {t16} h16 fr =>
   (G.lit true).bind fun {t17} h17 tu =>
   have l12_17 := h13.trans (h14.trans (h15.trans (h16.trans h17)))
-  (G.andT ⟨eo.val.2.id, heo12.2.le l12_17⟩ (fr.2.lift h17)).bind fun {t18} h18 a4 =>
+  (G.andT (eo.2.lift l12_17) (fr.2.lift h17)).bind fun {t18} h18 a4 =>
   have l10_18 := h11.trans (h12.trans (l12_17.trans h18))
   (G.ite ⟨en.val.1.id, hen10.1.le l10_18⟩ a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
   (G.andT ⟨en.val.2.id, hen10.2.le (l10_18.trans h19)⟩ i1).bind fun {t20} h20 a3 =>
@@ -392,7 +385,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t9} h9 oe hoe => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t10} h10 en hen => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t12} h12 eo heo => ?_
+  refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
+    (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t12} h12 eo heo => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t14} h14 kept hkept => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t15} h15 pT hpT => ?_
@@ -414,7 +408,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨σa, σah⟩ := σa
   obtain ⟨⟨evs, c1, c2⟩, oeh⟩ := oe
   obtain ⟨⟨holds, c3⟩, enh⟩ := en
-  obtain ⟨⟨o, c4⟩, eoh⟩ := eo
+  obtain ⟨⟨o, eoh⟩, c4⟩ := eo
   obtain ⟨qs, qsh⟩ := qs
   obtain ⟨kept, kepth⟩ := kept
   obtain ⟨pT, pTh⟩ := pT
@@ -547,7 +541,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have OA := (hoe X x9).2.2.2 M (Ty.down _ hd3 f3) value (by rw [Ty.up_down]; exact hσa8) hvcR8
   have hens := (hen X x10).2.2 M (Ty.down _ hd1 f1) (Ty.down _ hd2 f2) value v0 v1 v2 v3 hentX
     (by rw [Ty.up_down]; exact hv1) (by rw [Ty.up_down]; exact hv2) (hvcR8.le h9)
-  have EV := (heo X x12).1.2.2.2 M hfA
+  have EV := (heo X x12).1.2 M hfA
   have LA := (heo X x12).2 M hfA
   have FN := (hfr X x16).2 M hfA hfI hcfx s
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x11 M

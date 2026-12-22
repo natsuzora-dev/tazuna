@@ -38,24 +38,6 @@ structure EventsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermT
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeEvents (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (now : Tm .int) :
-    List (Slot [L.sort v.event]) → (data : Tm (L.sort v.data)) → (xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines) → (n q : Tm .int) →
-    B (EventsOut L v lf × Tm .bool)
-  | [], data, xs, n, q => do pure (⟨data, xs, n, [], [], q, []⟩, ← tt)
-  | (f, ev, ()) :: S, data, xs, n, q => do
-    let rc := Code.ofSorted (Ty.applyContext v.data) (← applyContextT L senv.applyContext data now)
-    let (r', ca) ← apply.call (rc, Code.ofSorted v.event ev senv.tys.event, ())
-    let rt := Code.sorted v.data r' senv.tys.data
-    let (outs, cm) ← encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs rt now ev
-    let (news, nT, oS, qT) ← encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions
-      senv.reactions rt now ev nT qT
-    let (o, c) ← encodeEvents v lf senv apply now S (← B.ite f rt data)
-      (← PerMachine.zipWithM (fun a x => B.ite f a x) (outs.map (·.table)) xs) (← B.ite f nR n) (← B.ite f qR q)
-    pure (⟨o.data, o.tables, o.nextId, (← gatePending f (news ++ rnews)) ++ o.news, (← gateOwns f (oS ++ rown)) ++ o.owns,
-      o.queued, (f, ev, ()) :: o.events⟩, ← B.andT (← B.ite f (← B.andT ca (← B.andT cm cr)) (← tt)) c)
-
 /-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
 its environment's fitting condition, and its application's. -/
 def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))
@@ -219,136 +201,350 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
 
+def eventFits (S : Ty → Nat) (s : State v) (ev : v.event.den0 T) : Prop :=
+  v.apply.appFits S (.inl (s.data, s.now, ()), ev, ()) ∧
+    (∀ sm ∈ s.machines.toSigma, machineFits S sm (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) s.now ev) ∧
+    ∀ x ∈ v.reactions, (x.react.fits S).1 ∧
+      x.react.appFits S (.inl (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), s.now, ()), ev, ())
+
 def eventsFit (S : Ty → Nat) : State v → List (v.event.den0 T) → Prop
   | _, [] => True
-  | s, ev :: evs =>
-    (v.apply.appFits S (.inl (s.data, s.now, ()), ev, ()) ∧
-      (∀ sm ∈ s.machines.toSigma, machineFits S sm (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) s.now ev) ∧
-      ∀ x ∈ v.reactions, (x.react.fits S).1 ∧
-        x.react.appFits S (.inl (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), s.now, ()), ev, ())) ∧
-    eventsFit S (Step.react s ev).1 evs
+  | s, ev :: evs => eventFits S s ev ∧ eventsFit S (Step.react s ev).1 evs
 
-open TermTable in
+end
+
+/-- One event's step: the data, tables, next id and queue after it, the pending entries and own requests it adds, and
+the conditions that the service's `apply`, its machines and its reactions fit. -/
+structure EventStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+  data : Tm (L.sort v.data)
+  tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines
+  news : List (PendingSlot L T)
+  nextId : Tm .int
+  owns : List (OwnSlot L v.event)
+  queued : Tm .int
+  applied : Tm .bool
+  moved : Tm .bool
+  reacted : Tm .bool
+
+def EventStep.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : EventStep L v lf) : Prop :=
+  o.data.Valid X ∧ (∀ p ∈ o.tables.toSigma, p.2.Valid X) ∧ SlotsValid X (o.news.map PendingSlot.slot) ∧
+    o.nextId.Valid X ∧ SlotsValid X (o.owns.map OwnSlot.slot) ∧ o.queued.Valid X ∧ o.applied.Valid X ∧
+    o.moved.Valid X ∧ o.reacted.Valid X
+
+/-- One event's step whose terms are in `u`: the plain record with one proof. -/
+structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
+  val : EventStep L v lf
+  valid : val.Valid u
+
+section
+variable (L : Layout) {P : List (AnySite T)}
+
+/-- The event `ev` from the state's terms: `apply` at the data, each machine's step, the requests they start and the
+reactions'. -/
+def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
+    (senv : ServiceEnv L P v lf) {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int)
+    (ev : TmIn t (L.sort v.event)) (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
+    Grown t (EventStepIn L v lf) :=
+  have hok := senv.ok
+  have hcd : (Ty.applyContext v.data).isStructureFree T = true := by
+    have h := v.apply.ht
+    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
+    exact h.1.1
+  (B.grown (P := fun X c => c.Valid X) (applyContextT L senv.applyContext data.tm now.tm)
+    ((applyContextT_made v.data_isStructureFree hcd senv.applyContext
+      (by simpa [TermTable.AllValid] using ⟨data.valid, now.valid⟩)).mono fun _ _ _ h => h.1)).bind fun h1 cT =>
+  (B.grown (P := fun X o => Code.Valid X v.data o.1 ∧ o.2.Valid X)
+    (senv.code.service.apply.call (Code.ofSorted (Ty.applyContext v.data) cT.val,
+      Code.ofSorted v.event ev.tm senv.tys.event, ()))
+    ((HandlerDef.call_exact hok.code.1.1 (h0.trans h1)
+      (cs := (Code.ofSorted (Ty.applyContext v.data) cT.val rfl, Code.ofSorted v.event ev.tm senv.tys.event, ()))
+      ⟨Code.Valid.ofSorted rfl (cT.holds _ (.refl _)), Code.Valid.ofSorted senv.tys.event (ev.valid.le h1), trivial⟩).mono
+      fun _ _ _ h => ⟨h.1, h.2.1⟩)).bind fun h2 rca =>
+  have hrc := rca.holds _ (.refl _)
+  have rt : TmIn _ (L.sort v.data) := ⟨(Code.sorted v.data rca.val.1 senv.tys.data).id,
+    hrc.1.sorted (Code.sorted?_eq (h := senv.tys.data))⟩
+  have l2 := h1.trans h2
+  (B.grown (P := fun X (o : PerMachine (ReactOut L) v.machines × Tm .bool) =>
+      (∀ p ∈ (o.1.map (·.table)).toSigma, p.2.Valid X) ∧
+      (∀ p ∈ (o.1.map (·.starts)).toSigma, SlotsValid X (p.2.map StartSlot.slot)) ∧ o.2.Valid X)
+    (encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs.val rt.tm now.tm ev.tm)
+    ((encodeMachines_made (hd := senv.tys.data) (he := senv.tys.event) v.machines senv.machines xs.val chk.keys
+      hok.machines (h0.trans l2) (fun p hp => (xs.valid p hp).le l2) rt.valid (now.valid.le l2)
+      (ev.valid.le l2)).mono fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩)).bind fun h3 oc =>
+  have hoc := oc.holds _ (.refl _)
+  have l3 := l2.trans h3
+  (B.grown (P := fun X o => SlotsValid X (o.1.map PendingSlot.slot) ∧ o.2.1.Valid X ∧
+      SlotsValid X (o.2.2.1.map OwnSlot.slot) ∧ o.2.2.2.Valid X)
+    (encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (oc.val.1.map (·.starts)) n.tm q.tm)
+    ((encodeStarts_made chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines (oc.val.1.map (·.starts))
+      (hok.pdflt.le (h0.trans l3)) hoc.2.1 (n.valid.le l3) (q.valid.le l3)).mono
+      fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)).bind fun h4 sr =>
+  have hsr := sr.holds _ (.refl _)
+  have l4 := l3.trans h4
+  (B.grown (P := fun X o => SlotsValid X (o.1.map PendingSlot.slot) ∧ o.2.1.Valid X ∧
+      SlotsValid X (o.2.2.1.map OwnSlot.slot) ∧ o.2.2.2.1.Valid X ∧ o.2.2.2.2.Valid X)
+    (encodeReactions L lf senv.owners senv.toStepEnv senv.tys.event v.reactions senv.code.reactions senv.reactions rt.tm
+      now.tm ev.tm sr.val.2.1 sr.val.2.2.2)
+    ((encodeReactions_made chk.sites hshs senv.owners senv.toStepEnv v.data_isStructureFree v.event_isStructureFree
+      v.reactions senv.code.reactions senv.reactions hok.code.2.2.2.2.2.2.1 (h0.trans l4) (rt.valid.le (h3.trans h4))
+      (now.valid.le l4) (ev.valid.le l4) (hok.pdflt.le (h0.trans l4)) hsr.2.1 hsr.2.2.2).mono
+      fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩)).bind fun h5 rr =>
+  have hrr := rr.holds _ (.refl _)
+  .pure ⟨⟨rt.tm, oc.val.1.map (·.table), sr.val.1 ++ rr.val.1, rr.val.2.1, sr.val.2.2.1 ++ rr.val.2.2.1, rr.val.2.2.2.1,
+    rca.val.2, oc.val.2, rr.val.2.2.2.2⟩, rt.valid.le (h3.trans (h4.trans h5)),
+    fun p hp => (hoc.1 p hp).le (h4.trans h5), slotsValid_append_map (hsr.1.le h5) hrr.1, hrr.2.1,
+    slotsValid_append_map (hsr.2.2.1.le h5) hrr.2.2.1, hrr.2.2.2.1, hrc.2.le (h3.trans (h4.trans h5)),
+    hoc.2.2.le (h4.trans h5), hrr.2.2.2.2⟩
+
+/-- The events' slots in order: each slot's event steps the state, and where the slot is not occupied its step is
+passed over. -/
+def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
+    (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
+    (data : TmIn t (L.sort v.data)) → (xs : TablesIn L v.machines t) → (n q : TmIn t .int) →
+    Grown t (fun u => EventsIn L v lf u × TmIn u .bool)
+  | [], _, _, _, _, data, xs, n, q =>
+    (G.lit true).bind fun h1 c => .pure (⟨⟨data.tm, xs.val, n.tm, [], [], q.tm, []⟩, data.valid.le h1,
+      fun p hp => (xs.valid p hp).le h1, n.valid.le h1, slotsValid_nil, slotsValid_nil, q.valid.le h1,
+      slotsValid_nil⟩, c)
+  | (f, ev, ()) :: S, _, h0, hS, now, data, xs, n, q =>
+    have hv := slotsValid_cons.1 hS
+    (encodeEventStep L chk (lf.inSites chk.reach) senv h0 now ⟨ev.id, hv.1.2.1⟩ data xs n q).bind fun h1 e =>
+    have he := e.valid
+    (G.ite ⟨f.id, hv.1.1.le h1⟩ ⟨e.val.data.id, he.1⟩ (data.lift h1)).bind fun h2 dI =>
+    have l2 := h1.trans h2
+    (B.grown (P := fun X (ys : PerMachine (fun m => Tm (L.sort m.table)) v.machines) => ∀ p ∈ ys.toSigma, p.2.Valid X)
+      (PerMachine.zipWithM (fun a x => B.ite f a x) e.val.tables xs.val)
+      ((pickTables_made v.machines e.val.tables xs.val (hv.1.1.le l2) (fun p hp => (he.2.1 p hp).le h2)
+        (fun p hp => (xs.valid p hp).le l2)).mono fun _ _ _ h => h.1)).bind fun h3 xI =>
+    have l3 := l2.trans h3
+    (G.ite ⟨f.id, hv.1.1.le l3⟩ ⟨e.val.nextId.id, he.2.2.2.1.le (h2.trans h3)⟩ (n.lift l3)).bind fun h4 nI =>
+    have l4 := l3.trans h4
+    (G.ite ⟨f.id, hv.1.1.le l4⟩ ⟨e.val.queued.id, he.2.2.2.2.2.1.le (h2.trans (h3.trans h4))⟩ (q.lift l4)).bind
+      fun h5 qI =>
+    have l5 := l4.trans h5
+    (encodeEvents chk senv S (h0.trans l5) (hv.2.le l5) (now.lift l5) (dI.lift (h3.trans (h4.trans h5)))
+      ⟨xI.val, fun p hp => (xI.holds _ (.refl _) p hp).le (h4.trans h5)⟩ (nI.lift h5) qI).bind fun h6 o =>
+    have l6 := l5.trans h6
+    have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
+    (B.grown (P := fun X (N : List (PendingSlot L T)) => SlotsValid X (N.map PendingSlot.slot))
+      (gatePending f e.val.news)
+      ((gatePending_made (hv.1.1.le l6) (he.2.2.1.le e6)).mono fun _ _ _ h => h.1)).bind fun h7 gN =>
+    have l7 := l6.trans h7
+    (B.grown (P := fun X (O : List (OwnSlot L v.event)) => SlotsValid X (O.map OwnSlot.slot)) (gateOwns f e.val.owns)
+      ((gateOwns_made (hv.1.1.le l7) (he.2.2.2.2.1.le (e6.trans h7))).mono fun _ _ _ h => h.1)).bind fun h8 gO =>
+    have e8 := e6.trans (h7.trans h8)
+    (G.andT ⟨e.val.moved.id, he.2.2.2.2.2.2.2.1.le e8⟩ ⟨e.val.reacted.id, he.2.2.2.2.2.2.2.2.le e8⟩).bind fun h9 c1 =>
+    (G.andT ⟨e.val.applied.id, he.2.2.2.2.2.2.1.le (e8.trans h9)⟩ c1).bind fun h10 c2 =>
+    (G.lit true).bind fun h11 tu =>
+    have l6_11 := h7.trans (h8.trans (h9.trans (h10.trans h11)))
+    (G.ite ⟨f.id, hv.1.1.le (l6.trans l6_11)⟩ (c2.lift h11) tu).bind fun h12 c3 =>
+    (G.andT c3 (o.2.lift (l6_11.trans h12))).bind fun h13 c4 =>
+    have l6_13 := l6_11.trans (h12.trans h13)
+    have ho := o.1.valid.le l6_13
+    have l8_13 := h9.trans (h10.trans (h11.trans (h12.trans h13)))
+    .pure (⟨⟨o.1.val.data, o.1.val.tables, o.1.val.nextId, gN.val ++ o.1.val.news, gO.val ++ o.1.val.owns,
+      o.1.val.queued, (f, ev, ()) :: S⟩, ho.1, ho.2.1, ho.2.2.1,
+      slotsValid_append_map ((gN.holds _ (.refl _)).le (h8.trans l8_13)) ho.2.2.2.1,
+      slotsValid_append_map ((gO.holds _ (.refl _)).le l8_13) ho.2.2.2.2.1, ho.2.2.2.2.2.1,
+      hS.le (l6.trans l6_13)⟩, c4)
+
+end
+
+section
+variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+open TermTable
+
+/-- One event at the state `s`: the conditions are exact for the event fitting there; where they hold, the terms are
+those of reacting to it. -/
+theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (hshs : ∀ sh ∈ lf.shapes, sh.InSites P)
+    (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf) {t : TermTable} (h0 : senv.tab.Le t)
+    (now : TmIn t .int) (y : TmIn t (L.sort v.event)) (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t)
+    (n q : TmIn t .int) :
+    (encodeEventStep L chk hshs senv h0 now y data xs n q).Keeps fun X o =>
+      ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (s : State v) (ev : v.event.den0 T),
+        RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ev) (X.den M y.id) → X.den M now.id = .int s.now →
+        RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M data.id) →
+        MachinesRel X M L v.machines xs.val s.machines →
+        (X.Holds M o.val.applied ∧ X.Holds M o.val.moved ∧ X.Holds M o.val.reacted ↔ eventFits L.count s ev) ∧
+        (X.Holds M o.val.applied ∧ X.Holds M o.val.moved ∧ X.Holds M o.val.reacted →
+          RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.react s ev).1.data) (X.den M o.val.data.id) ∧
+          MachinesRel X M L v.machines o.val.tables (Step.react s ev).1.machines ∧
+          ∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 →
+            X.den M o.val.nextId.id = .int ((n0 + (Step.externalRequests (Step.react s ev).2).length : Nat) : Int) ∧
+            NewsRel X M L lf v.declared o.val.news (Step.externalRequests (Step.react s ev).2) n0 ∧
+            X.den M o.val.queued.id = .int ((q0 + (Step.queuedOf (Step.react s ev).2).length : Nat) : Int) ∧
+            OwnRel X M L o.val.owns (Step.queuedOf (Step.react s ev).2) q0) := by
+  have hok := senv.ok
+  have hcd : (Ty.applyContext v.data).isStructureFree T = true := by
+    have h := v.apply.ht
+    simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
+    exact h.1.1
+  unfold encodeEventStep
+  refine Grown.Keeps.bind (B.grown_holds _ _ (applyContextT_made v.data_isStructureFree hcd senv.applyContext
+    (by simpa [AllValid] using ⟨data.valid, now.valid⟩))) fun {t1} h1 cT hcT => ?_
+  refine Grown.Keeps.bind (B.grown_holds _ _ (HandlerDef.call_exact hok.code.1.1 (h0.trans h1)
+    (cs := (Code.ofSorted (Ty.applyContext v.data) cT.val rfl, Code.ofSorted v.event y.tm senv.tys.event, ()))
+    ⟨Code.Valid.ofSorted rfl (cT.holds _ (.refl _)), Code.Valid.ofSorted senv.tys.event (y.valid.le h1), trivial⟩))
+    fun {t2} h2 rca hrca => ?_
+  have l2 := h1.trans h2
+  have hrtv := (rca.holds _ (.refl _)).1.sorted (Code.sorted?_eq (h := senv.tys.data))
+  refine Grown.Keeps.bind (B.grown_holds _ _ (Made.and (encodeMachines_made (hd := senv.tys.data) (he := senv.tys.event)
+      v.machines senv.machines xs.val chk.keys hok.machines (h0.trans l2) (fun p hp => (xs.valid p hp).le l2) hrtv
+      (now.valid.le l2) (y.valid.le l2))
+    (machines_starts (hd := senv.tys.data) (he := senv.tys.event) v.machines senv.machines xs.val chk.keys hok.machines
+      (h0.trans l2) (fun p hp => (xs.valid p hp).le l2) hrtv (now.valid.le l2) (y.valid.le l2))))
+    fun {t3} h3 oc hoc => ?_
+  have ho3 := oc.holds _ (.refl _)
+  have l3 := l2.trans h3
+  refine Grown.Keeps.bind (B.grown_holds _ _ (encodeStarts_made chk.sites hshs senv.owners senv.toStepEnv v.machines
+    senv.machines (oc.val.1.map (·.starts)) (hok.pdflt.le (h0.trans l3)) ho3.2.1 (n.valid.le l3) (q.valid.le l3)))
+    fun {t4} h4 sr hsr => ?_
+  have hs4 := sr.holds _ (.refl _)
+  have l4 := l3.trans h4
+  refine Grown.Keeps.bind (B.grown_holds _ _ (encodeReactions_made chk.sites hshs senv.owners senv.toStepEnv
+    v.data_isStructureFree v.event_isStructureFree v.reactions senv.code.reactions senv.reactions
+    hok.code.2.2.2.2.2.2.1 (h0.trans l4) (hrtv.le (h3.trans h4)) (now.valid.le l4) (y.valid.le l4)
+    (hok.pdflt.le (h0.trans l4)) hs4.2.1 hs4.2.2.2)) fun {t5} h5 rr hrr => fun X x5 => ?_
+  dsimp only [Grown.pure, TmIn.tm_mk]
+  intro M hfits s ev hevX hnow hdata hms
+  have x4 := h5.trans x5
+  have x3 := h4.trans x4
+  have x2 := h3.trans x3
+  have x1 := h2.trans x2
+  let dat' := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
+  have hdata1 : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (t1.den M data.id) := by
+    rw [← den_le x1 M (data.valid.le h1).1]; exact hdata
+  have hnow1 : t1.den M now.id = .int s.now := by rw [← den_le x1 M (now.valid.le h1).1]; exact hnow
+  have hrc : Smt.Rel M L t1 (Ty.applyContext v.data) (Ty.up _ hcd (.inl (s.data, s.now, ())))
+      (Code.ofSorted (Ty.applyContext v.data) cT.val rfl) :=
+    (rel_ofSorted? Code.ofSorted?_some _).2 ⟨(hcT _ (.refl _)).1, (hcT _ (.refl _)).2 M s.data s.now hdata1 hnow1⟩
+  have hec : Smt.Rel M L t1 v.event (Ty.up _ v.event_isStructureFree ev)
+      (Code.ofSorted v.event y.tm senv.tys.event) :=
+    (rel_ofSorted? Code.ofSorted?_some _).2 ⟨y.valid.le h1, by
+      show RelV L v.event _ (t1.den M y.id); rw [← den_le x1 M (y.valid.le h1).1]; exact hevX⟩
+  have hargs : (Ty.tuple [Ty.applyContext v.data, v.event]).isStructureFree T = true := v.apply.args_isStructureFree
+  obtain ⟨e1, e2⟩ := (hrca X x2).2.2 M (((hok.code.1.1.2 M).1).2 hfits) _
+    (rels2 hcd v.event_isStructureFree hargs hrc hec)
+  have hrt : X.Holds M rca.val.2 → RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat')
+      (X.den M (Code.sorted v.data rca.val.1 senv.tys.data).id) := fun hca => by
+    have hr := e2 hca
+    have e0 : v.apply.eval = Ty.up _ v.apply.ht v.apply.fn := by unfold Fun.fn; rw [Ty.up_down]
+    erw [e0, Ty.up_fn _ _ _ hargs v.data_isStructureFree] at hr
+    exact ((rel_sorted _).1 hr).2
+  have EM := fun hca => (hoc X x3).1.2.2.2 M dat' s.now ev s.machines (hrt hca) hnow hevX hms
+  have ER := fun hca => (hrr X x5).2.2.2.2.2 M dat' s.now ev (hrt hca) hnow hevX
+  have hre := react_eq s ev
+  refine ⟨⟨fun ⟨p0, p1, p2⟩ => ⟨e1.1 p0, (EM p0).1.1 p1, (ER p0).1.1 p2⟩, fun ⟨p0, p1, p2⟩ =>
+    have hca := e1.2 p0
+    ⟨hca, (EM hca).1.2 p1, (ER hca).1.2 p2⟩⟩, fun ⟨hca, hcm, hcr⟩ => ⟨by rw [hre]; exact hrt hca, by
+      rw [hre]; exact (EM hca).2 hcm, fun n0 q0 hn0 hq0 => ?_⟩⟩
+  have hfl : ∀ a b : List (Requester T × RequestV T v.event),
+      Step.externalRequests (a ++ b) = Step.externalRequests a ++ Step.externalRequests b ∧
+      Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
+    simp [Step.externalRequests, Step.queuedOf, List.filter_append, List.filterMap_append]
+  obtain ⟨reqss, hstarts, hfls⟩ := (hoc X x3).2 M dat' s.now ev s.machines (hrt hca) hnow hevX hms hcm
+  have hreach : ∀ x ∈ reqss.toList.flatten, x.2.Reach P := by
+    intro x hx
+    rw [hfls] at hx
+    obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
+    obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
+    exact Step.machineStep_reach dat' s.now ev sm.1 sm.2 (chk.machines _ (PerMachine.fst_mem hsm)) x hx
+  have hshaped : ∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes v.declared x.1 x.2 := by
+    intro x hx
+    rw [hfls] at hx
+    obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
+    obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
+    exact hshp x (Step.machineStep_from dat' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
+  obtain ⟨hnT, hnews1, hqT, hown1⟩ := (hsr X x4).2.2.2.2 M reqss hstarts hreach hshaped n0 q0 hn0 hq0
+  rw [hfls] at hnT hnews1 hqT hown1
+  have hnews1' : NewsRel X M L lf v.declared sr.val.1 (Step.externalRequests (startedBy s dat' ev)) n0 := hnews1
+  have hown1' : OwnRel X M L sr.val.2.2.1 (Step.queuedOf (startedBy s dat' ev)) q0 := hown1
+  obtain ⟨hnR, hnews2, hqR, hown2⟩ := (ER hca).2 chk.reactions
+    (fun x hx req he => hshp _ (Step.reaction_from hx he)) _ _ hnT hqT hcr
+  have e1' : (Step.externalRequests (startedBy s dat' ev)).length =
+      (Step.externalRequests (s.machines.toSigma.map fun sm => (Step.machineStep dat' s.now ev sm.1 sm.2).2).flatten).length := rfl
+  have e2' : (Step.queuedOf (startedBy s dat' ev)).length =
+      (Step.queuedOf (s.machines.toSigma.map fun sm => (Step.machineStep dat' s.now ev sm.1 sm.2).2).flatten).length := rfl
+  have e3 : reactedBy s dat' ev = reactionRequests v.reactions ev dat' s.now := rfl
+  have hlen : (Step.react s ev).2 = startedBy s dat' ev ++ reactedBy s dat' ev := by rw [hre]
+  rw [hlen, (hfl _ _).1, (hfl _ _).2]
+  refine ⟨?_, newsRel_append hnews1' (e3 ▸ hnews2), ?_, ownRel_append hown1' (e3 ▸ hown2)⟩
+  · rw [hnR, List.length_append, e3]
+    congr 2
+    omega
+  · rw [hqR, List.length_append, e3]
+    congr 2
+    omega
+
 /-- The events' slots in order: the condition is exact for each occupied slot's event fitting at the state its
 predecessors reached; where it holds, the data, tables, next id, new pending entries, queue and own requests are those
 of reacting to the events in turn. -/
-theorem encodeEvents_made {P : List (AnySite T)} (chk : Checked P v) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) (senv : ServiceEnv L P v lf)
-    {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data} {X0 : TermTable}
-    (hap : apply.Ok X0 v.apply.toClosure) {now : Tm .int} :
-    (S : List (Slot [L.sort v.event])) → {st : TermTable} → X0.Le st → senv.tab.Le st → SlotsValid st S →
-    now.Valid st → {data : Tm (L.sort v.data)} → data.Valid st →
-    {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines} → (∀ p ∈ xs.toSigma, p.2.Valid st) →
-    {n q : Tm .int} → n.Valid st → q.Valid st →
-    Made st (encodeEvents L v lf senv apply now S data xs n q st) fun X r =>
-      r.1.events = S ∧ r.1.Valid X ∧ r.2.Valid X ∧
+theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
+    (S : List (Slot [L.sort v.event])) → {t : TermTable} → (h0 : senv.tab.Le t) → (hS : SlotsValid t S) →
+    (now : TmIn t .int) → (data : TmIn t (L.sort v.data)) → (xs : TablesIn L v.machines t) → (n q : TmIn t .int) →
+    (encodeEvents L chk senv S h0 hS now data xs n q).Keeps fun X r =>
+      r.1.val.events = S ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ sv, SlotsDen X M S sv → ∀ evs : List (v.event.den0 T),
         Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv → ∀ s : State v,
         X.den M now.id = .int s.now →
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M data.id) →
-        MachinesRel X M L v.machines xs s.machines →
-        (X.Holds M r.2 ↔ eventsFit L.count s evs) ∧
-        (∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → X.Holds M r.2 →
-          RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll s evs).1.data) (X.den M r.1.data.id) ∧
-          MachinesRel X M L v.machines r.1.tables (Step.reactAll s evs).1.machines ∧
-          X.den M r.1.nextId.id = .int ((n0 + (Step.externalRequests (Step.reactAll s evs).2).length : Nat) : Int) ∧
-          NewsRel X M L lf v.declared r.1.news (Step.externalRequests (Step.reactAll s evs).2) n0 ∧
-          X.den M r.1.queued.id = .int ((q0 + (Step.queuedOf (Step.reactAll s evs).2).length : Nat) : Int) ∧
-          OwnRel X M L r.1.owns (Step.queuedOf (Step.reactAll s evs).2) q0)
-  | [], st, _, _, _, _, data, hdv, xs, hxs, n, q, hn, hq => by
+        MachinesRel X M L v.machines xs.val s.machines →
+        (X.Holds M r.2.tm ↔ eventsFit L.count s evs) ∧
+        (∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → X.Holds M r.2.tm →
+          RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll s evs).1.data)
+            (X.den M r.1.val.data.id) ∧
+          MachinesRel X M L v.machines r.1.val.tables (Step.reactAll s evs).1.machines ∧
+          X.den M r.1.val.nextId.id = .int ((n0 + (Step.externalRequests (Step.reactAll s evs).2).length : Nat) : Int) ∧
+          NewsRel X M L lf v.declared r.1.val.news (Step.externalRequests (Step.reactAll s evs).2) n0 ∧
+          X.den M r.1.val.queued.id = .int ((q0 + (Step.queuedOf (Step.reactAll s evs).2).length : Nat) : Int) ∧
+          OwnRel X M L r.1.val.owns (Step.queuedOf (Step.reactAll s evs).2) q0)
+  | [], t, _, _, _, data, xs, n, q => by
     simp only [encodeEvents]
-    refine Made.bind' tt_made fun t st1 h1 ht => Made.pure' fun X hX => ⟨rfl, ⟨hdv.le (h1.trans hX),
-      fun p hp => (hxs p hp).le (h1.trans hX), hn.le (h1.trans hX), fun _ h => (nomatch h), fun _ h => (nomatch h),
-      hq.le (h1.trans hX), fun _ h => (nomatch h)⟩, (ht X hX).1, fun M _ sv hS evs hev s _ hdata hms => ?_⟩
+    refine Grown.Keeps.bind (G.lit_holds _) fun {t1} h1 c hc => fun X hX =>
+      ⟨rfl, fun M _ sv hS evs hev s _ hdata hms => ?_⟩
     cases sv with
     | cons _ _ => exact hS.elim
     | nil =>
     cases evs with
     | cons _ _ => exact hev.elim
     | nil =>
-    refine ⟨by simp [Holds, (ht X hX).2 M, eventsFit], fun n0 q0 hn0 hq0 _ => ?_⟩
-    exact ⟨hdata, hms, by simpa [Step.reactAll] using hn0, ⟨[], [], trivial, by simp,
-      by simp [Holds2, occupied, Forall2], [], by simp [Step.reactAll], trivial⟩, by simpa [Step.reactAll] using hq0,
-      ownRel_nil _⟩
-  | (f, y, ()) :: S, st, h0, hs0, hSv, hnv, data, hdv, xs, hxs, n, q, hn, hq => by
-    have hcd : (Ty.applyContext v.data).isStructureFree T = true := by
-      have h := v.apply.ht
-      simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
-      exact h.1.1
-    obtain ⟨⟨hfv, hyv, -⟩, hSv'⟩ := slotsValid_cons.1 hSv
-    have hok := senv.ok
+    dsimp only [Grown.pure]
+    refine ⟨by simp [hc X hX M, eventsFit], fun n0 q0 hn0 hq0 _ => ?_⟩
+    exact ⟨hdata, hms, by show X.den M n.id = _; simpa [Step.reactAll] using hn0, ⟨[], [], trivial, by simp,
+      by simp [Holds2, occupied, Forall2], [], by simp [Step.reactAll], trivial⟩,
+      by show X.den M q.id = _; simpa [Step.reactAll] using hq0, ownRel_nil _⟩
+  | (f, ev, ()) :: S, t, h0, hS, now, data, xs, n, q => by
+    have hv := slotsValid_cons.1 hS
     simp only [encodeEvents]
-    refine Made.bind' (applyContextT_made v.data_isStructureFree hcd senv.applyContext
-      (by simp [AllValid, hdv, hnv])) fun cT st1 h1 hcT => ?_
-    have hc1 := hcT _ (Le.refl _)
-    refine Made.bind' (HandlerDef.call_exact hap (h0.trans h1)
-      (cs := (Code.ofSorted (Ty.applyContext v.data) cT rfl, Code.ofSorted v.event y senv.tys.event, ()))
-      ⟨Code.Valid.ofSorted rfl hc1.1, Code.Valid.ofSorted senv.tys.event (hyv.le h1), trivial⟩) fun rca st2 h2 hrca => ?_
-    obtain ⟨r', ca⟩ := rca
-    have hr2 := hrca _ (Le.refl _)
-    have hrtv : (Code.sorted v.data r' senv.tys.data).Valid st2 := hr2.1.sorted Code.sorted?_eq
-    have l02 := h1.trans h2
-    have hm := Made.and (encodeMachines_made (hd := senv.tys.data) (he := senv.tys.event) (X0 := senv.tab) v.machines
-      senv.machines xs chk.keys hok.machines (hs0.trans l02) (fun p hp => (hxs p hp).le l02) hrtv (hnv.le l02)
-      (hyv.le l02)) (machines_starts (hd := senv.tys.data) (he := senv.tys.event) (X0 := senv.tab) v.machines
-      senv.machines xs chk.keys hok.machines (hs0.trans l02) (fun p hp => (hxs p hp).le l02) hrtv (hnv.le l02)
-      (hyv.le l02))
-    refine Made.bind' hm fun oc st3 h3 hoc => ?_
-    obtain ⟨outs, cm⟩ := oc
-    have ho3 := (hoc _ (Le.refl _)).1
-    have l03 := l02.trans h3
-    refine Made.bind' (encodeStarts_made chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines
-      (outs.map (·.starts)) (hok.pdflt.le (hs0.trans l03)) ho3.2.1 (hn.le l03) (hq.le l03)) fun sr st4 h4 hsr => ?_
-    obtain ⟨news, nT, oS, qT⟩ := sr
-    have hs4 := hsr _ (Le.refl _)
-    have l04 := l03.trans h4
-    refine Made.bind' (encodeReactions_made chk.sites hshs senv.owners senv.toStepEnv (X0 := senv.tab)
-      v.data_isStructureFree v.event_isStructureFree v.reactions senv.code.reactions senv.reactions
-      hok.code.2.2.2.2.2.2.1 (hs0.trans l04) (hrtv.le (h3.trans h4)) (hnv.le l04) (hyv.le l04)
-      (hok.pdflt.le (hs0.trans l04)) hs4.2.1 hs4.2.2.2.1) fun rr st5 h5 hrr => ?_
-    obtain ⟨rnews, nR, rown, qR, cr⟩ := rr
-    have hr5 := hrr _ (Le.refl _)
-    have l05 := l04.trans h5
-    refine Made.bind' (B.ite_made (hfv.le l05) (hrtv.le (h3.trans (h4.trans h5))) (hdv.le l05))
-      fun dI st6 h6 hdI => ?_
-    have l06 := l05.trans h6
-    refine Made.bind' (pickTables_made v.machines (outs.map (·.table)) xs (hfv.le l06)
-      (fun p hp => (ho3.1 p hp).le (h4.trans (h5.trans h6))) (fun p hp => (hxs p hp).le l06)) fun xI st7 h7 hxI => ?_
-    have l07 := l06.trans h7
-    refine Made.bind' (B.ite_made (hfv.le l07) (hr5.2.1.le (h6.trans h7)) (hn.le l07)) fun nI st8 h8 hnI => ?_
-    have l08 := l07.trans h8
-    refine Made.bind' (B.ite_made (hfv.le l08) (hr5.2.2.2.1.le (h6.trans (h7.trans h8))) (hq.le l08))
-      fun qI st9 h9 hqI => ?_
-    have l09 := l08.trans h9
-    refine Made.bind' (encodeEvents_made chk hshs hshp senv hap S (h0.trans l09) (hs0.trans l09) (hSv'.le l09)
-      (hnv.le l09) ((hdI _ (h7.trans (h8.trans h9))).1) ((hxI _ (h8.trans h9)).1) ((hnI _ h9).1)
-      ((hqI _ (Le.refl _)).1)) fun oc st10 h10 hoc' => ?_
-    obtain ⟨o, c⟩ := oc
-    have l010 := l09.trans h10
-    refine Made.bind' (gatePending_made (hfv.le l010)
-      (slotsValid_append_map (hs4.1.le (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans h10)))))) (hr5.1.le
-        (h6.trans (h7.trans (h8.trans (h9.trans h10))))))) fun gN st11 h11 hgN => ?_
-    have l011 := l010.trans h11
-    refine Made.bind' (gateOwns_made (hfv.le l011)
-      (slotsValid_append_map (hs4.2.2.1.le (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans h11)))))))
-        (hr5.2.2.1.le (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans h11)))))))) fun gO st12 h12 hgO => ?_
-    have l512 := h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans h12)))))
-    refine Made.bind' (B.andT_holds (ho3.2.2.1.le (h4.trans (h5.trans l512))) (hr5.2.2.2.2.1.le l512))
-      fun c1 st13 h13 hc1' => ?_
-    refine Made.bind' (B.andT_holds (hr2.2.1.le (h3.trans (h4.trans (h5.trans (l512.trans h13)))))
-      (hc1' _ (Le.refl _)).1) fun c2 st14 h14 hc2 => ?_
-    refine Made.bind' tt_made fun t st15 h15 ht => ?_
-    have l015 := l011.trans (h12.trans (h13.trans (h14.trans h15)))
-    refine Made.bind' (B.ite_made (hfv.le l015) ((hc2 _ (Le.refl _)).1.le h15) (ht _ (Le.refl _)).1)
-      fun c3 st16 h16 hc3 => ?_
-    refine Made.bind' (B.andT_holds (hc3 _ (Le.refl _)).1
-      (((hoc' _ (Le.refl _)).2.2.1).le (h11.trans (h12.trans (h13.trans (h14.trans (h15.trans h16)))))))
-      fun c4 st17 h17 hc4 => Made.pure' fun X hX => ?_
-    have x16 := h17.trans hX
-    have x15 := h16.trans x16
-    have x14 := h15.trans x15
-    have x13 := h14.trans x14
-    have x12 := h13.trans x13
+    refine Grown.Keeps.bind (encodeEventStep_keeps chk _ (lf.shapesHold chk.sites chk.reach) senv h0 now
+      ⟨ev.id, hv.1.2.1⟩ data xs n q) fun {t1} h1 e hE => ?_
+    have he := e.valid
+    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.val.data.id
+      else X.den M data.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t2} h2 dI hdI => ?_
+    have l2 := h1.trans h2
+    refine Grown.Keeps.bind (B.grown_holds _ _ (pickTables_made v.machines e.val.tables xs.val (hv.1.1.le l2)
+      (fun p hp => (he.2.1 p hp).le h2) (fun p hp => (xs.valid p hp).le l2))) fun {t3} h3 xI hxI => ?_
+    have l3 := l2.trans h3
+    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.val.nextId.id
+      else X.den M n.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t4} h4 nI hnI => ?_
+    have l4 := l3.trans h4
+    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.val.queued.id
+      else X.den M q.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t5} h5 qI hqI => ?_
+    refine Grown.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
+    have l6 := l4.trans (h5.trans h6)
+    have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
+    refine Grown.Keeps.bind (B.grown_holds _ _ (gatePending_made (hv.1.1.le l6) (he.2.2.1.le e6)))
+      fun {t7} h7 gN hgN => ?_
+    refine Grown.Keeps.bind (B.grown_holds _ _ (gateOwns_made (hv.1.1.le (l6.trans h7))
+      (he.2.2.2.2.1.le (e6.trans h7)))) fun {t8} h8 gO hgO => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_
+    refine Grown.Keeps.bind (G.lit_holds _) fun {t11} h11 tu htu => ?_
+    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M c2.id
+      else X.den M tu.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t12} h12 c3 hc3 => ?_
+    refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 c4 hc4 => fun X hX => ?_
+    dsimp only [Grown.pure]
+    have x12 := h13.trans hX
     have x11 := h12.trans x12
     have x10 := h11.trans x11
     have x9 := h10.trans x10
@@ -360,148 +556,64 @@ theorem encodeEvents_made {P : List (AnySite T)} (chk : Checked P v) {lf : Layou
     have x3 := h4.trans x4
     have x2 := h3.trans x3
     have x1 := h2.trans x2
-    have IH := hoc' X x10
-    have GN := hgN X x11
-    have GO := hgO X x12
-    obtain ⟨o1, o2, o3, o4, o5, o6, -⟩ := IH.2.1
-    refine ⟨by rw [IH.1], ⟨o1, o2, o3, slotsValid_append_map GN.1 o4, slotsValid_append_map GO.1 o5, o6, ?_⟩,
-      (hc4 X hX).1, fun M hfits sv hS evs hev s hnow hdata hms => ?_⟩
-    · show SlotsValid X ((f, y, ()) :: o.events)
-      rw [IH.1]
-      exact (slotsValid_cons.2 ⟨⟨hfv, hyv, trivial⟩, hSv'⟩).le (h1.trans x1)
+    refine ⟨rfl, fun M hfits sv hSD evs hev s hnow hdata hms => ?_⟩
     cases sv with
-    | nil => exact hS.elim
+    | nil => exact hSD.elim
     | cons p sv =>
     obtain ⟨b, vs⟩ := p
-    obtain ⟨hfb, hys, hS'⟩ := hS
-    have hc3H : X.Holds M c3 ↔ (b = true → X.Holds M c2) := by
-      unfold Holds; rw [(hc3 X x16).2 M, hfb, toBool_bool]; cases b <;> simp [(ht X x15).2 M]
-    have hc4H : X.Holds M c4 ↔ (b = true → X.Holds M ca ∧ X.Holds M cm ∧ X.Holds M cr) ∧ X.Holds M c := by
-      rw [(hc4 X hX).2 M, hc3H, (hc2 X x14).2 M, (hc1' X x13).2 M]
-    have hdI' : X.den M dI.id = if b then X.den M (Code.sorted v.data r' senv.tys.data).id else X.den M data.id := by
-      rw [(hdI X x6).2 M, hfb, toBool_bool]
-    have hnI' : X.den M nI.id = if b then X.den M nR.id else X.den M n.id := by
-      rw [(hnI X x8).2 M, hfb, toBool_bool]
-    have hqI' : X.den M qI.id = if b then X.den M qR.id else X.den M q.id := by
-      rw [(hqI X x9).2 M, hfb, toBool_bool]
-    have hxI := (hxI X x7).2 M b hfb
+    obtain ⟨hfb, hys, hS'⟩ := hSD
+    have GN := (hgN X x7).2
+    have GO := (hgO X x8).2
+    have hdI' := hdI X x2 M
+    have hnI' := hnI X x4 M
+    have hqI' := hqI X x5 M
+    have hc3' := hc3 X x12 M
+    have hxI' := (hxI X x3).2 M b hfb
+    rw [hfb, toBool_bool] at hdI' hnI' hqI' hc3'
+    have IH := (hO X x6).2 M hfits sv hS'
+    have hc4H := hc4 X hX M
+    simp only [TmIn.lift_tm] at hc4H
+    cases b with
+    | false =>
+      have hev' : Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv := hev
+      have H := IH evs hev' s hnow (by show RelV L v.data _ (X.den M dI.id); rw [hdI']; exact hdata) (hxI' _ hms)
+      have h3 : X.Holds M c3.tm := by
+        have := htu X x11 M
+        unfold Holds at this ⊢; rw [show c3.tm.id = c3.id from rfl, hc3']; exact this.2 rfl
+      rw [hc4H]
+      refine ⟨⟨fun h => H.1.1 h.2, fun h => ⟨h3, H.1.2 h⟩⟩, fun n0 q0 hn0 hq0 hc => ?_⟩
+      obtain ⟨r1, r2, r3, r4, r5, r6⟩ := H.2 n0 q0 (hnI'.trans hn0) (hqI'.trans hq0) hc.2
+      refine ⟨r1, r2, r3, ?_, r5, ?_⟩
+      · simpa using newsRel_append (newsRel_gate_false hfb GN n0) (by simpa using r4)
+      · simpa using ownRel_append (ownRel_gate_false hfb GO q0) (by simpa using r6)
+    | true =>
+    match evs, hev with
+    | e0 :: evs, ⟨⟨z, hz, hez⟩, hrest⟩ =>
+    have hevX : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree e0) (X.den M ev.id) := by
+      have h := hys.trans hz
+      simp only [SlotItems.dens, List.cons.injEq, and_true] at h
+      exact h ▸ hez
+    have EV := hE X x1 M hfits s e0 hevX hnow hdata hms
+    have h3 : X.Holds M c3.tm ↔ X.Holds M e.val.applied ∧ X.Holds M e.val.moved ∧ X.Holds M e.val.reacted := by
+      have h2' := hc2 X x10 M
+      have h1' := hc1 X x9 M
+      have h3' : X.Holds M c3.tm ↔ X.Holds M c2.tm := by
+        unfold Holds; rw [show c3.tm.id = c3.id from rfl, hc3']; exact Iff.rfl
+      rw [h3', h2', h1']; exact Iff.rfl
+    have H := fun hA => IH evs hrest (Step.react s e0).1 hnow
+      (by show RelV L v.data _ (X.den M dI.id); rw [hdI']; exact (EV.2 hA).1) (hxI' _ (EV.2 hA).2.1)
+    rw [hc4H, h3]
+    refine ⟨⟨fun ⟨hA, hc⟩ => ⟨EV.1.1 hA, (H hA).1.1 hc⟩, fun ⟨hA, hc⟩ => ⟨EV.1.2 hA, (H (EV.1.2 hA)).1.2 hc⟩⟩,
+      fun n0 q0 hn0 hq0 ⟨hA, hc⟩ => ?_⟩
+    obtain ⟨k1, k2, k3, k4⟩ := (EV.2 hA).2.2 n0 q0 hn0 hq0
+    obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (H hA).2 _ _ (hnI'.trans k1) (hqI'.trans k3) hc
     have hfl : ∀ a b : List (Requester T × RequestV T v.event),
         Step.externalRequests (a ++ b) = Step.externalRequests a ++ Step.externalRequests b ∧
         Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
       simp [Step.externalRequests, Step.queuedOf, List.filter_append, List.filterMap_append]
-    cases b with
-    | false =>
-      have hev' : Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv := by
-        simpa [Holds2, occupied] using hev
-      have E := IH.2.2.2 M hfits sv hS' evs hev' s hnow (by rw [hdI']; exact hdata) (hxI _ hms)
-      refine ⟨by rw [hc4H]; simp [E.1], fun n0 q0 hn0 hq0 hc => ?_⟩
-      obtain ⟨r1, r2, r3, r4, r5, r6⟩ := E.2 n0 q0 (by rw [hnI']; exact hn0) (by rw [hqI']; exact hq0) (hc4H.1 hc).2
-      refine ⟨r1, r2, r3, ?_, r5, ?_⟩
-      · simpa using newsRel_append (newsRel_gate_false hfb GN.2 n0) (by simpa using r4)
-      · simpa using ownRel_append (ownRel_gate_false hfb GO.2 q0) (by simpa using r6)
-    | true =>
-    match evs, hev with
-    | ev :: evs, ⟨⟨z, hz, hez⟩, hrest⟩ =>
-    have hevX : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree ev) (X.den M y.id) := by
-      have h := hys.trans hz
-      simp only [SlotItems.dens, List.cons.injEq, and_true] at h
-      exact h ▸ hez
-    let dat' := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
-    have hdata1 : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (st1.den M data.id) := by
-      rw [← den_le x1 M (hdv.le h1).1]; exact hdata
-    have hnow1 : st1.den M now.id = .int s.now := by rw [← den_le x1 M (hnv.le h1).1]; exact hnow
-    have hrc : Smt.Rel M L st1 (Ty.applyContext v.data) (Ty.up _ hcd (.inl (s.data, s.now, ())))
-        (Code.ofSorted (Ty.applyContext v.data) cT rfl) :=
-      (rel_ofSorted? Code.ofSorted?_some _).2 ⟨hc1.1, hc1.2 M s.data s.now hdata1 hnow1⟩
-    have hec : Smt.Rel M L st1 v.event (Ty.up _ v.event_isStructureFree ev)
-        (Code.ofSorted v.event y senv.tys.event) :=
-      (rel_ofSorted? Code.ofSorted?_some _).2 ⟨hyv.le h1, by rw [← den_le x1 M (hyv.le h1).1]; exact hevX⟩
-    have hargs : (Ty.tuple [Ty.applyContext v.data, v.event]).isStructureFree T = true := v.apply.args_isStructureFree
-    obtain ⟨e1, e2⟩ := (hrca X x2).2.2 M (((hap.2 M).1).2 hfits) _
-      (rels2 hcd v.event_isStructureFree hargs hrc hec)
-    have hrt : X.Holds M ca → RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat')
-        (X.den M (Code.sorted v.data r' senv.tys.data).id) := fun hca => by
-      have hr := e2 hca
-      have e0 : v.apply.eval = Ty.up _ v.apply.ht v.apply.fn := by unfold Fun.fn; rw [Ty.up_down]
-      erw [e0, Ty.up_fn _ _ _ hargs v.data_isStructureFree] at hr
-      exact ((rel_sorted _).1 hr).2
-    have EM := fun hca : X.Holds M ca => ((hoc X x3).1.2.2.2 M dat' s.now ev s.machines (hrt hca) hnow hevX hms)
-    have ER := fun hca : X.Holds M ca => (hrr X x5).2.2.2.2.2 M dat' s.now ev (hrt hca) hnow hevX
-    have hre := react_eq s ev
-    have IHs := fun (hca : X.Holds M ca) (hcm : X.Holds M cm) =>
-      IH.2.2.2 M hfits sv hS' evs hrest (Step.react s ev).1 hnow
-        (by rw [hre, hdI']; exact hrt hca) (hxI _ (by rw [hre]; simpa using (EM hca).2 hcm))
-    refine ⟨?_, fun n0 q0 hn0 hq0 hc => ?_⟩
-    · rw [hc4H]
-      simp only [true_implies, eventsFit]
-      constructor
-      · rintro ⟨⟨p0, p1, p2⟩, p3⟩
-        exact ⟨⟨e1.1 p0, ((EM p0).1).1 p1, ((ER p0).1).1 p2⟩, (IHs p0 p1).1.1 p3⟩
-      · rintro ⟨⟨p0, p1, p2⟩, p3⟩
-        have hca := e1.2 p0
-        have hcm := ((EM hca).1).2 p1
-        exact ⟨⟨hca, hcm, ((ER hca).1).2 p2⟩, (IHs hca hcm).1.2 p3⟩
-    obtain ⟨hc0, hc'⟩ := hc4H.1 hc
-    obtain ⟨hca, hcm, hcr⟩ := hc0 rfl
-    have hrtX := hrt hca
-    obtain ⟨reqss, hstarts, hfls⟩ := (hoc X x3).2 M dat' s.now ev s.machines hrtX hnow hevX hms hcm
-    have hreach : ∀ x ∈ reqss.toList.flatten, x.2.Reach P := by
-      intro x hx
-      rw [hfls] at hx
-      obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
-      obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
-      exact Step.machineStep_reach dat' s.now ev sm.1 sm.2 (chk.machines _ (PerMachine.fst_mem hsm)) x hx
-    have hshaped : ∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes v.declared x.1 x.2 := by
-      intro x hx
-      rw [hfls] at hx
-      obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
-      obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
-      exact hshp x (Step.machineStep_from dat' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
-    obtain ⟨hnT, hnews1, hqT, hown1⟩ := (hsr X x4).2.2.2.2 M reqss hstarts hreach hshaped n0 q0 hn0 hq0
-    rw [hfls] at hnT hnews1 hqT hown1
-    have hnews1' : NewsRel X M L lf v.declared news (Step.externalRequests (startedBy s dat' ev)) n0 := hnews1
-    have hown1' : OwnRel X M L oS (Step.queuedOf (startedBy s dat' ev)) q0 := hown1
-    obtain ⟨hnR, hnews2, hqR, hown2⟩ := (ER hca).2 chk.reactions
-      (fun x hx req he => hshp _ (Step.reaction_from hx he)) _ _ hnT hqT hcr
-    have e1' : (Step.externalRequests (startedBy s dat' ev)).length =
-        (Step.externalRequests (s.machines.toSigma.map fun sm => (Step.machineStep dat' s.now ev sm.1 sm.2).2).flatten).length := rfl
-    have e2' : (Step.queuedOf (startedBy s dat' ev)).length =
-        (Step.queuedOf (s.machines.toSigma.map fun sm => (Step.machineStep dat' s.now ev sm.1 sm.2).2).flatten).length := rfl
-    have e3 : reactedBy s dat' ev = reactionRequests v.reactions ev dat' s.now := rfl
-    have hn' : X.den M nI.id =
-        .int ((n0 + (Step.externalRequests (startedBy s dat' ev ++ reactedBy s dat' ev)).length : Nat) : Int) := by
-      simp only [hnI', ↓reduceIte]
-      rw [hnR, (hfl _ _).1, List.length_append, e3]
-      congr 2
-      omega
-    have hq' : X.den M qI.id =
-        .int ((q0 + (Step.queuedOf (startedBy s dat' ev ++ reactedBy s dat' ev)).length : Nat) : Int) := by
-      simp only [hqI', ↓reduceIte]
-      rw [hqR, (hfl _ _).2, List.length_append, e3]
-      congr 2
-      omega
-    have hlen : (Step.react s ev).2 = startedBy s dat' ev ++ reactedBy s dat' ev := by rw [hre]
-    obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (IHs hca hcm).2 _ _ (by rw [← hlen] at hn'; exact hn')
-      (by rw [← hlen] at hq'; exact hq') hc'
     simp only [Step.reactAll]
-    rw [(hfl _ _).1, (hfl _ _).2]
-    refine ⟨r1, r2, ?_, ?_, ?_, ?_⟩
-    · rw [r3, hlen]
-      simp only [List.length_append]
-      congr 2
-      omega
-    · rw [hlen]
-      have hA := newsRel_append hnews1' (e3 ▸ hnews2)
-      rw [← (hfl _ _).1] at hA
-      exact newsRel_append (newsRel_gate hfb GN.2 hA) (by rw [← hlen]; exact r4)
-    · rw [r5, hlen]
-      simp only [List.length_append]
-      congr 2
-      omega
-    · rw [hlen]
-      have hA := ownRel_append hown1' (e3 ▸ hown2)
-      rw [← (hfl _ _).2] at hA
-      exact ownRel_append (ownRel_gate hfb GO.2 hA) (by rw [← hlen]; exact r6)
+    rw [(hfl _ _).1, (hfl _ _).2, List.length_append, List.length_append, ← Nat.add_assoc, ← Nat.add_assoc]
+    exact ⟨r1, r2, r3, newsRel_append (newsRel_gate hfb GN k2) r4, r5, ownRel_append (ownRel_gate hfb GO k4) r6⟩
 
 end
 

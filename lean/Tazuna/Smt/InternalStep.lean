@@ -78,19 +78,14 @@ def encodeOwnAnswer {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layo
     {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (ac : CodeIn L r t) (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Grown t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
-  have hap : senv.code.service.apply.Ok senv.tab v.apply.toClosure := senv.ok.code.1.1
   (B.grown (P := fun X o => SlotsValid X o.1 ∧ o.2.1.Valid X ∧ o.2.2.Valid X)
     (encodeOnResponse L senv.events d σ ac.val)
     ((encodeOnResponse_made senv.events site hd v.event_isStructureFree hr h0 hσ ac.valid).mono
       fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩)).bind fun h1 oe =>
   have hoe := oe.holds _ (.refl _)
-  (B.grown (P := fun X o => o.1.Valid X ∧ o.2.Valid X)
-    (encodeEvents L v lf senv senv.code.service.apply now.tm oe.val.1 data.tm xs.val n.tm q.tm)
-    ((encodeEvents_made chk (lf.inSites chk.reach) (lf.shapesHold chk.sites chk.reach) senv hap oe.val.1 (h0.trans h1)
-      (h0.trans h1) hoe.1 (now.valid.le h1) (data.valid.le h1) (fun p hp => (xs.valid p hp).le h1) (n.valid.le h1)
-      (q.valid.le h1)).mono fun _ _ _ h => ⟨h.2.1, h.2.2.1⟩)).bind fun h2 eo =>
-  have heo := eo.holds _ (.refl _)
-  .pure (⟨eo.val.1, heo.1⟩, ⟨oe.val.2.1.id, hoe.2.1.le h2⟩, ⟨oe.val.2.2.id, hoe.2.2.le h2⟩, ⟨eo.val.2.id, heo.2⟩)
+  (encodeEvents L chk senv oe.val.1 (h0.trans h1) hoe.1 (now.lift h1) (data.lift h1)
+    ⟨xs.val, fun p hp => (xs.valid p hp).le h1⟩ (n.lift h1) (q.lift h1)).bind fun h2 eo =>
+  .pure (eo.1, ⟨oe.val.2.1.id, hoe.2.1.le h2⟩, ⟨oe.val.2.2.id, hoe.2.2.le h2⟩, eo.2)
 
 end
 
@@ -115,30 +110,22 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
           X.den M n.id = .int (Int.ofNat a.state.nextId) → X.den M q.id = .int q0 →
           X.Holds M o.2.1.tm ∧ X.Holds M o.2.2.1.tm ∧ X.Holds M o.2.2.2.tm →
           AccRel X M L lf a o.1.val f q0 (.ok (Step.applyEvents a ((site.fn env).fn ⟨y, ()⟩))) := by
-  have hap : senv.code.service.apply.Ok senv.tab v.apply.toClosure := senv.ok.code.1.1
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
   unfold encodeOwnAnswer
   refine Grown.Keeps.bind (B.grown_holds _ _
     (encodeOnResponse_made senv.events site hd v.event_isStructureFree hr h0 hσ ac.valid)) fun {t1} h1 oe hE => ?_
-  have hS := (oe.holds _ (.refl _)).1
-  have hxs := fun p hp => (xs.valid p hp).le h1
-  refine Grown.Keeps.bind (B.grown_holds _ _ (Made.and
-    (encodeEvents_made chk hshs hshp senv hap oe.val.1 (h0.trans h1) (h0.trans h1) hS (now.valid.le h1)
-      (data.valid.le h1) hxs (n.valid.le h1) (q.valid.le h1))
-    (loop_acc chk hshs hshp senv hap oe.val.1 (h0.trans h1) (h0.trans h1) hS (now.valid.le h1)
-      (data.valid.le h1) hxs (n.valid.le h1) (q.valid.le h1)))) fun {t2} h2 eo hoc => fun X hX => ?_
+  refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
+    (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t2} h2 eo hoc => fun X hX => ?_
   intro M hfA env y hσR hy
   have O := (hE X (h2.trans hX)).2.2.2 M env y hσR hy
   refine ⟨fun s hnow hdata hms => ⟨?_, ?_⟩, fun a f q0 hnow hdata hms hf hn hq hc => ?_⟩
   · rintro ⟨hc1, hc2, hc3⟩
     obtain ⟨sv, hS, hh⟩ := O.2.2 hc1 hc2
-    exact ⟨O.1.1 hc1, (O.2.1 hc1).1 hc2, ((hoc X hX).1.2.2.2 M hfA sv hS _ hh s hnow hdata hms).1.1 hc3⟩
+    exact ⟨O.1.1 hc1, (O.2.1 hc1).1 hc2, ((hoc X hX).1.2 M hfA sv hS _ hh s hnow hdata hms).1.1 hc3⟩
   · rintro ⟨p1, p2, p3⟩
     have hc1 := O.1.2 p1
     have hc2 := (O.2.1 hc1).2 p2
     obtain ⟨sv, hS, hh⟩ := O.2.2 hc1 hc2
-    exact ⟨hc1, hc2, ((hoc X hX).1.2.2.2 M hfA sv hS _ hh s hnow hdata hms).1.2 p3⟩
+    exact ⟨hc1, hc2, ((hoc X hX).1.2 M hfA sv hS _ hh s hnow hdata hms).1.2 p3⟩
   · obtain ⟨sv, hS, hh⟩ := O.2.2 hc.1 hc.2.1
     exact (hoc X hX).2 M hfA a sv hS _ hh hnow hdata hms f q0 hn hq hf hc.2.2
 

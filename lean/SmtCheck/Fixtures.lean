@@ -250,7 +250,6 @@ variables, the event list's slots, the events' run, and the pending table after 
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Grown t (fun _ => SymState L f.v × Tm (L.sort (.list f.v.event)) × Tm .bool × Tm .bool) :=
   have chk := f.c.checked f.v f.hv
-  have hfin := senv.ok.code.1
   (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
   have hS := (S.holds _ (.refl _)).1
   (B.grown _ (B.var_made (L.sort (.list f.v.event)) (stateWidth f.v))).bind fun h2 ev =>
@@ -259,12 +258,11 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
   (G.int 0).bind fun h4 q =>
   have l14 := h2.trans (h3.trans h4)
   have hS4 := hS.le l14
-  (B.grown _ (encodeEvents_made chk (f.lf.inSites chk.reach) (f.lf.shapesHold chk.sites chk.reach) senv hfin.1
-    sl.val (h0.trans (h1.trans l14)) (h0.trans (h1.trans l14)) ((sl.holds _ (.refl _)).1.le h4) hS4.2.1 hS4.1
-    hS4.2.2.2.2.2 hS4.2.2.2.1 q.valid)).bind fun h5 eo =>
+  (encodeEvents L chk senv sl.val (h0.trans (h1.trans l14)) ((sl.holds _ (.refl _)).1.le h4) ⟨S.val.now.id, hS4.2.1⟩
+    ⟨S.val.data.id, hS4.1⟩ ⟨S.val.machines, hS4.2.2.2.2.2⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ q).bind fun h5 eo =>
   (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.2.2.2.2.1.le h5⟩
-    ⟨eo.val.1.news.map PendingSlot.slot, (eo.holds _ (.refl _)).2.1.2.2.2.1⟩).bind fun _ pp =>
-  .pure (S.val, ev.val, eo.val.2, pp.2.tm)
+    ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun _ pp =>
+  .pure (S.val, ev.val, eo.2.tm, pp.2.tm)
 
 def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
