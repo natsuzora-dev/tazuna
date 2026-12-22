@@ -244,19 +244,18 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
   have chk := f.c.checked f.v f.hv
-  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
-  have hS := (S.holds _ (.refl _)).1
-  (B.grown _ (B.var_made (L.sort (.list f.v.event)) (stateWidth f.v))).bind fun h2 ev =>
-  (B.grown _ (slotsOf_made (d := L.dtOf (.list f.v.event)) (dt := dlt) (n := nl) (ss := [L.sort f.v.event])
-    (ev.holds _ (.refl _)).1)).bind fun h3 sl =>
+  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  have hS := S.valid
+  (G.var (L.sort (.list f.v.event)) (stateWidth f.v)).bind fun h2 ev =>
+  (G.slotsOf (L.dtOf (.list f.v.event)) dlt nl [L.sort f.v.event] ev).bind fun h3 sl =>
   (G.int 0).bind fun h4 q =>
   have l14 := h2.trans (h3.trans h4)
   have hS4 := hS.le l14
-  (encodeEvents L chk senv sl.val (h0.trans (h1.trans l14)) ((sl.holds _ (.refl _)).1.le h4) ⟨S.val.now.id, hS4.2.1⟩
+  (encodeEvents L chk senv sl.val (h0.trans (h1.trans l14)) (sl.valid.le h4) ⟨S.val.now.id, hS4.2.1⟩
     ⟨S.val.data.id, hS4.1⟩ ⟨S.val.machines, hS4.2.2.2.2.2⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ q).bind fun h5 eo =>
   (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.2.2.2.2.1.le h5⟩
     ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun h6 pp =>
-  .pure (⟨S.val, hS4.le (h5.trans h6)⟩, ⟨ev.val.id, (ev.holds _ (by le_chain)).1⟩, eo.2.lift h6, pp.2)
+  .pure (⟨S.val, hS4.le (h5.trans h6)⟩, ev.lift (by le_chain), eo.2.lift h6, pp.2)
 
 def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (S : StateIn L f.v t)
     (vars : List SmtSort) (rest : {u : TermTable} → t.Le u → Except String (List (Tm .bool)) × TermTable) :
@@ -352,8 +351,8 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
     (h0 : senv.tab.Le t) (rs : List (Tm (L.sort (.dsl .request [f.v.event])))) (hrs : ∀ r ∈ rs, r.Valid t) :
     Grown t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
-  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
-  have hS := (S.holds _ (.refl _)).1
+  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  have hS := S.valid
   (queueOf rs 0 fun r hr => (hrs r hr).le h1).bind fun h2 Q =>
   (G.lit false).bind fun h3 ff =>
   (G.int rs.length).bind fun h4 n =>
@@ -373,8 +372,8 @@ def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
     {d : SiteDef f.T L [.int] [Ty.result Ty.nil x.rejection] (.list f.v.event)} (hd : d.Ok senv.tab site)
     {t : TermTable} (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
-  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
-  have hS := (S.holds _ (.refl _)).1
+  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  have hS := S.valid
   (G.int 5).bind fun h2 five =>
   (G.int 0).bind fun h3 q =>
   (G.var (L.sort x.payload) (stateWidth f.v)).bind fun h4 si =>
@@ -406,8 +405,8 @@ variable, and the request's own step. -/
 def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
     Grown t (fun u => StateIn L f.v u × Tm (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
-  (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
-  have hS := (S.holds _ (.refl _)).1
+  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  have hS := S.valid
   (G.var (L.sort (.dsl .request [f.v.event])) (stateWidth f.v)).bind fun h2 req =>
   (G.int 0).bind fun h3 q =>
   have l13 := h2.trans h3

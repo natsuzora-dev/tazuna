@@ -60,79 +60,44 @@ def placeKinds : List (Nat × (Nat → SymInput L v lf n)) → Nat → List (Sym
 
 end
 
-def SymState.ite {L : Layout} {v : ServiceV T} (c : Tm .bool) (a b : SymState L v) : B (SymState L v) := do
-  pure ⟨← B.ite c a.data b.data, ← B.ite c a.now b.now, ← B.ite c a.fresh b.fresh, ← B.ite c a.nextId b.nextId,
-    ← B.ite c a.pending b.pending, ← PerMachine.zipWithM (fun x y => B.ite c x y) a.machines b.machines⟩
-
 section
 variable {L : Layout} {v : ServiceV T}
 open TermTable
 
-theorem machinesIte_made {c : Tm .bool} : {ms : List (MachineV T v.data v.event)} →
-    {a b : PerMachine (fun m => Tm (L.sort m.table)) ms} → {st : TermTable} → c.Valid st →
-    (∀ p ∈ a.toSigma, p.2.Valid st) → (∀ p ∈ b.toSigma, p.2.Valid st) →
-    Made st (PerMachine.zipWithM (fun x y => B.ite c x y) a b st) fun X r => (∀ p ∈ r.toSigma, p.2.Valid X) ∧
-      ∀ M sms, (X.Holds M c → MachinesRel X M L ms a sms → MachinesRel X M L ms r sms) ∧
-        (¬ X.Holds M c → MachinesRel X M L ms b sms → MachinesRel X M L ms r sms)
-  | [], .nil, .nil, _, _, _, _ => Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ sms => by cases sms; exact
-      ⟨fun _ h => h, fun _ h => h⟩⟩
-  | _ :: ms, .cons x xs, .cons y ys, st, hc, ha, hb => by
-    show Made st ((do pure (PerMachine.cons (← B.ite c x y) (← PerMachine.zipWithM (fun x y => B.ite c x y) xs ys))) st) _
-    refine Made.bind' (B.ite_made hc (ha ⟨_, x⟩ (by simp [PerMachine.toSigma])) (hb ⟨_, y⟩ (by simp [PerMachine.toSigma]))) fun r st1 h1 hr => ?_
-    refine Made.bind' (machinesIte_made (hc.le h1) (fun z hz => (ha z (by simp [PerMachine.toSigma, hz])).le h1)
-      (fun z hz => (hb z (by simp [PerMachine.toSigma, hz])).le h1)) fun rs st2 h2 hrs => Made.pure' fun X hX => ?_
-    have hr' := hr X (h2.trans hX)
-    have hrs' := hrs X hX
-    refine ⟨fun z hz => ?_, fun M sms => ?_⟩
-    · simp only [PerMachine.toSigma, List.mem_cons] at hz
-      rcases hz with rfl | hz
-      · exact hr'.1
-      · exact hrs'.1 z hz
-    · cases sms with
-      | cons insts sms =>
-        refine ⟨fun h hm => ?_, fun h hm => ?_⟩
-        · obtain ⟨⟨tbl, ht, he⟩, hm⟩ := hm
-          refine ⟨⟨tbl, ?_, he⟩, (hrs'.2 M sms).1 h hm⟩
-          rw [hr'.2 M, show (X.den M c.id).toBool = true from h]; exact ht
-        · obtain ⟨⟨tbl, ht, he⟩, hm⟩ := hm
-          refine ⟨⟨tbl, ?_, he⟩, (hrs'.2 M sms).2 h hm⟩
-          rw [hr'.2 M, show (X.den M c.id).toBool = false from Bool.eq_false_iff.2 h]; exact ht
+/-- The state `a` where `c` holds, else `b`. -/
+def StateIn.ite {t : TermTable} (c : TmIn t .bool) (a b : StateIn L v t) : Grown t (StateIn L v) :=
+  (G.ite c a.data b.data).bind fun h1 data =>
+  (G.ite (c.lift h1) ⟨a.val.now.id, a.valid.2.1.le h1⟩ ⟨b.val.now.id, b.valid.2.1.le h1⟩).bind fun h2 now =>
+  (G.ite (c.lift (by le_chain)) (a.fresh.lift (by le_chain)) (b.fresh.lift (by le_chain))).bind fun h3 fresh =>
+  (G.ite (c.lift (by le_chain)) (a.nextId.lift (by le_chain)) (b.nextId.lift (by le_chain))).bind fun h4 nextId =>
+  (G.ite (c.lift (by le_chain)) (a.pending.lift (by le_chain)) (b.pending.lift (by le_chain))).bind fun h5 pending =>
+  (TablesIn.ite (c.lift (by le_chain)) (a.tables.lift (by le_chain)) (b.tables.lift (by le_chain))).bind
+    fun h6 machines =>
+  .pure ⟨⟨data.tm, now.tm, fresh.tm, nextId.tm, pending.tm, machines.val⟩, data.valid.le (by le_chain),
+    now.valid.le (by le_chain), fresh.valid.le (by le_chain), nextId.valid.le (by le_chain), pending.valid.le h6,
+    machines.valid⟩
 
-/-- The state `SymState.ite` builds is `a`'s where `c` holds and `b`'s elsewhere. -/
-theorem SymState.ite_made {c : Tm .bool} {a b : SymState L v} {st : TermTable} (hc : c.Valid st)
-    (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (SymState.ite c a b st) fun X S => S.Valid X ∧ ∀ (lf : LayoutFacts v) M s,
-      (X.Holds M c → StateRel X M L lf a s → StateRel X M L lf S s) ∧
-        (¬ X.Holds M c → StateRel X M L lf b s → StateRel X M L lf S s) := by
-  unfold SymState.ite
-  refine Made.bind' (B.ite_made hc ha.1 hb.1) fun d st1 h1 hd => ?_
-  refine Made.bind' (B.ite_made (hc.le h1) (ha.2.1.le h1) (hb.2.1.le h1)) fun nw st2 h2 hnw => ?_
-  refine Made.bind' (B.ite_made (hc.le (h1.trans h2)) (ha.2.2.1.le (h1.trans h2)) (hb.2.2.1.le (h1.trans h2)))
-    fun fr st3 h3 hfr => ?_
-  have l3 := h1.trans (h2.trans h3)
-  refine Made.bind' (B.ite_made (hc.le l3) (ha.2.2.2.1.le l3) (hb.2.2.2.1.le l3)) fun ni st4 h4 hni => ?_
-  have l4 := l3.trans h4
-  refine Made.bind' (B.ite_made (hc.le l4) (ha.2.2.2.2.1.le l4) (hb.2.2.2.2.1.le l4)) fun pe st5 h5 hpe => ?_
-  have l5 := l4.trans h5
-  refine Made.bind' (machinesIte_made (hc.le l5) (fun p hp => (ha.2.2.2.2.2 p hp).le l5)
-    (fun p hp => (hb.2.2.2.2.2 p hp).le l5)) fun ms st6 h6 hms =>
-    Made.pure' fun X hX => ?_
-  have e1 := hd X (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans hX)))))
-  have e2 := hnw X (h3.trans (h4.trans (h5.trans (h6.trans hX))))
-  have e3 := hfr X (h4.trans (h5.trans (h6.trans hX)))
-  have e4 := hni X (h5.trans (h6.trans hX))
-  have e5 := hpe X (h6.trans hX)
-  have e6 := hms X hX
-  refine ⟨⟨e1.1, e2.1, e3.1, e4.1, e5.1, e6.1⟩, fun lf M s => ⟨fun h hR => ?_, fun h hR => ?_⟩⟩
-  · have ht : (X.den M c.id).toBool = true := h
-    have hR' := hR
-    exact ⟨by rw [e1.2 M, ht]; exact hR'.data, by rw [e2.2 M, ht]; exact hR'.now, by rw [e3.2 M, ht]; exact hR'.fresh,
-      by rw [e4.2 M, ht]; exact hR'.nextId, by rw [e5.2 M, ht]; exact hR'.pending, (e6.2 M _).1 h hR'.machines⟩
-  · have ht : (X.den M c.id).toBool = false := Bool.eq_false_iff.2 h
-    have hR' := hR
-    exact ⟨by rw [e1.2 M, ht]; exact hR'.data, by rw [e2.2 M, ht]; exact hR'.now, by rw [e3.2 M, ht]; exact hR'.fresh,
-      by rw [e4.2 M, ht]; exact hR'.nextId, by rw [e5.2 M, ht]; exact hR'.pending, (e6.2 M _).2 h hR'.machines⟩
-
+theorem StateIn.ite_keeps (lf : LayoutFacts v) {t : TermTable} (c : TmIn t .bool) (a b : StateIn L v t) :
+    (StateIn.ite c a b).Keeps fun X S => ∀ M s,
+      (X.Holds M c.tm → StateRel X M L lf a.val s → StateRel X M L lf S.val s) ∧
+        (¬ X.Holds M c.tm → StateRel X M L lf b.val s → StateRel X M L lf S.val s) := by
+  unfold StateIn.ite
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h1 data hdata => ?_
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h2 now hnow => ?_
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h3 fresh hfresh => ?_
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h4 nextId hnextId => ?_
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h5 pending hpending => ?_
+  refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h6 machines hmachines X hX M s => ?_
+  have e1 := hdata X (by le_chain) M
+  have e2 := hnow X (by le_chain) M
+  have e3 := hfresh X (by le_chain) M
+  have e4 := hnextId X (by le_chain) M
+  have e5 := hpending X (by le_chain) M
+  have e6 := hmachines X hX M s.machines
+  show ((X.den M c.id).toBool = true → _) ∧ (¬ (X.den M c.id).toBool = true → _)
+  cases hc : (X.den M c.id).toBool <;> simp only [TmIn.lift_id, hc] at e1 e2 e3 e4 e5 e6 <;>
+    simp only [Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, true_and, and_true] <;>
+    exact fun h => ⟨e1 ▸ h.data, e2.trans h.now, e3.trans h.fresh, e4.trans h.nextId, e5 ▸ h.pending, e6 h.machines⟩
 end
 
 def FinishOut.state {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : FinishOut L v lf) (now : Tm .int) : SymState L v :=
@@ -199,11 +164,10 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (G.add ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩ one).bind fun h16 sf =>
     (G.ite (rej.lift (by le_chain)) sf ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩).bind fun h17 fr =>
     have l17 : t.Le _ := by le_chain
-    (B.grown _ (SymState.ite_made (b := { S.val with fresh := fr.tm }) (rea.lift (by le_chain)).valid
-      (FinishOut.state_valid (ho.2.2.le l17) (S.valid.2.1.le l17))
-      ⟨S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17, S.valid.2.2.2.2.1.le l17,
-        fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩)).bind fun h18 S' =>
-    .pure (tk.lift (by le_chain), ⟨S'.val, (S'.holds _ (.refl _)).1⟩)
+    StateIn.ite (rea.lift (by le_chain)) ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le l17) (S.valid.2.1.le l17)⟩
+      ⟨{ S.val with fresh := fr.tm }, S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17,
+        S.valid.2.2.2.2.1.le l17, fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩ |>.bind fun h18 S' =>
+    .pure (tk.lift (by le_chain), S')
   | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (c, (S.lift h1))
   | .response .., .response o, ho =>
     (FinishIn.ok ⟨o.finish, ho.2.2⟩).bind fun h1 fok =>

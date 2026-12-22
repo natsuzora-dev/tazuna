@@ -1171,27 +1171,23 @@ invariants, condition, bound and each target's goal, built from `t`. -/
     Grown t fun u => StateIn L v u × EncodedIn L v lf inp.stepKind u × KindRoots u :=
   have hok := senv.ok
   have hc := chk.callerStructureFree
-  (B.grown (t := t) _ (SymState.vars_made (L := L) (v := v) 0)).bind fun {t1} h1 S =>
-  have hS := (S.holds t1 (.refl _)).1
-  (encodeStep L P v chk senv inp (by le_chain) ⟨S.val, hS⟩).bind fun {t2} h2 es =>
+  (StateIn.vars (L := L) (v := v) (t := t) 0).bind fun {t1} h1 S =>
+  (encodeStep L P v chk senv inp (by le_chain) S).bind fun {t2} h2 es =>
   have he := es.valid
-  (stateContext lf coded ⟨S.val, hS.le h2⟩).bind fun {t3} h3 ctx =>
+  (stateContext lf coded (S.lift h2)).bind fun {t3} h3 ctx =>
   (inp.wfT senv.inputs).bind fun {t4} h4 iwf =>
   (StepOutIn.case ⟨es.val.out, he.1.le (by le_chain)⟩).bind fun {t5} h5 case =>
-  have hS5 := hS.le (by le_chain)
+  have hS5 := S.valid.le (by le_chain)
   (B.grown (t := t5) _ (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hok.machines S.val.machines
     (by le_chain) hS5.1 hS5.2.2.2.2.2)).bind fun {t6} h6 shape =>
-  have hS6 := hS5.le h6
-  (boundsT L ⟨S.val.data.id, hS6.1⟩ ⟨S.val.machines, hS6.2.2.2.2.2⟩).bind fun {t7} h7 bc =>
+  (boundsT L (S.data.lift (by le_chain)) (S.tables.lift (by le_chain))).bind fun {t7} h7 bc =>
   (inputT L inp).bind fun {t8} h8 ic =>
   let asked := asking [bc.lift h8, ic]
-  have hS9 := hS5.le (by le_chain)
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.1.2.1
   (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
-    (by le_chain) ⟨S.val.data.id, hS9.1⟩).bind fun {t10} h10 ri =>
-  have hS10 := hS9.le h10
+    (by le_chain) (S.data.lift (by le_chain))).bind fun {t10} h10 ri =>
   (encodeInstChecks L v.machines senv.machines hok.machines (by le_chain)
-    ⟨S.val.machines, hS10.2.2.2.2.2⟩ ⟨S.val.data.id, hS10.1⟩ ⟨S.val.now.id, hS10.2.1⟩).bind fun {t11} h11 rc =>
+    (S.tables.lift (by le_chain)) (S.data.lift (by le_chain)) (S.now.lift (by le_chain))).bind fun {t11} h11 rc =>
   have hfits : senv.code.service.invariantsFits.Valid t11 :=
     hok.code.1.2.2.1.le (by le_chain)
   (G.andT (ri.2.lift h11) rc.2).bind fun {t12} h12 a1 =>
@@ -1208,7 +1204,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   have hout := he.1.le (by le_chain)
   (G.mapT TmIn.plain Tm.Valid.le (stepTargets L v es.val) fun hle g _ => StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ inp.command? g).bind
     fun {t21} h21 goals =>
-  .pure ⟨⟨S.val, hS.le (by le_chain)⟩, es.lift (by le_chain),
+  .pure ⟨S.lift (by le_chain), es.lift (by le_chain),
     ⟨[ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.val] ++ asked.map (·.tm), side.tm, held.tm,
       es.val.cond, bound.tm, goals.ids,
       kindRoots_valid (ctx.wf.lift (by le_chain)).valid (iwf.lift (by le_chain)).valid (ctx.below.lift (by le_chain)).valid
@@ -1281,7 +1277,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
         r.2.2.goals := by
   have hok := senv.ok
   unfold kindNodes
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 S hS => ?_
+  refine Grown.Keeps.bind (StateIn.vars_keeps 0) fun h1 S hS => ?_
   refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h2 es hes => ?_
   refine Grown.Keeps.bind (stateContext_keeps chk coded _) fun h3 ctx hctx => ?_
   refine Grown.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := chk.callerStructureFree) inp) fun h4 iwf hiwf => ?_
@@ -1326,7 +1322,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hiwfX := hiwf X e4
   have hriX := hri X e10
   have hckX := hrc X e11
-  refine ⟨(hS X e1).2, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_⟩
+  refine ⟨hS X e1, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_⟩
   · refine ⟨ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.val, bc.tm, ic.tm, _, rfl,
       fun c hc => ?_, hctxX.1, hctxX.2, fun M => (hiwfX M).1, fun M => (hiwfX M).2, hcase X e5, (hshape X e6).2, hbc X e7,
       hic X e8⟩

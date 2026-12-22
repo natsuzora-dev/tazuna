@@ -180,12 +180,6 @@ structure SymState (L : Layout) (v : ServiceV T) where
   pending : Tm (L.sort (pendingTable T))
   machines : PerMachine (fun m => Tm (L.sort m.table)) v.machines
 
-def machineVars {L : Layout} {d e : Ty} : (ms : List (MachineV T d e)) → Nat → B (PerMachine (fun m => Tm (L.sort m.table)) ms)
-  | [], _ => pure .nil
-  | _ :: ms, k => do
-    let x ← B.var _ k
-    pure (.cons x (← machineVars ms (k + 1)))
-
 def tableTerms {L : Layout} {d e : Ty} : {ms : List (MachineV T d e)} → PerMachine (fun m => Tm (L.sort m.table)) ms →
     List (Σ s, Tm s)
   | _, .nil => []
@@ -213,11 +207,6 @@ theorem StateField.getElem?_index {α : Type} (g : StateField → α) (rest : Li
 theorem StateField.getElem?_rest {α : Type} (g : StateField → α) (rest : List α) (j : Nat) :
     (StateField.all.map g ++ rest)[StateField.all.length + j]? = rest[j]? := by
   rw [List.getElem?_append_right (by simp)]; simp
-
-def SymState.vars {L : Layout} {v : ServiceV T} (b : Nat) : B (SymState L v) := do
-  pure ⟨← B.var _ (b + StateField.data.index), ← B.var _ (b + StateField.now.index), ← B.var _ (b + StateField.fresh.index),
-    ← B.var _ (b + StateField.nextId.index), ← B.var _ (b + StateField.pending.index),
-    ← machineVars (L := L) v.machines (b + StateField.all.length)⟩
 
 section
 variable {L : Layout} {v : ServiceV T}
@@ -275,42 +264,55 @@ def SymState.IsVars (X : TermTable) (b : Nat) (S : SymState L v) : Prop :=
     X.den M S.pending.id = M.vars (b + StateField.pending.index) ∧
     X.dens M (tableTerms S.machines) = (List.range v.machines.length).map fun j => M.vars (b + StateField.all.length + j)
 
-theorem machineVars_made {d e : Ty} : (ms : List (MachineV T d e)) → (k : Nat) → {st : TermTable} →
-    Made st (machineVars (L := L) ms k st) fun X xs => (∀ p ∈ xs.toSigma, p.2.Valid X) ∧
-      ∀ M, X.dens M (tableTerms xs) = (List.range ms.length).map fun j => M.vars (k + j)
-  | [], _, _ => Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), fun _ => rfl⟩
-  | _ :: ms, k, _ => by
-    simp only [machineVars]
-    refine Made.bind' (B.var_made _ k) fun x st1 _ hx => Made.bind' (machineVars_made ms (k + 1))
-      fun xs _ h2 hxs => Made.pure' fun X hX => ⟨?_, fun M => ?_⟩
-    · simp only [PerMachine.toSigma, List.mem_cons, forall_eq_or_imp]
-      exact ⟨(hx X (h2.trans hX)).1, (hxs X hX).1⟩
-    · have e := (hxs X hX).2 M
-      simp only [dens, tableTerms, List.map_cons] at e ⊢
-      rw [(hx X (h2.trans hX)).2 M, e, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map,
-        Nat.add_zero]
-      congr 1
-      apply List.map_congr_left
-      intro j _
-      simp only [Function.comp]
-      congr 1
-      omega
+/-- The machines' tables as the solver variables from `k`. -/
+def TablesIn.vars {d e : Ty} {t : TermTable} : (ms : List (MachineV T d e)) → (k : Nat) → Grown t (TablesIn L ms)
+  | [], _ => .pure ⟨.nil, fun _ h => nomatch h⟩
+  | m :: ms, k =>
+    (G.var (L.sort m.table) k).bind fun _ x =>
+    (TablesIn.vars ms (k + 1)).bind fun h2 xs =>
+    .pure ⟨.cons x.tm xs.val, List.forall_mem_cons.2 ⟨x.valid.le h2, xs.valid⟩⟩
 
-theorem SymState.vars_made (b : Nat) {st : TermTable} :
-    Made st ((SymState.vars (L := L) (v := v) b) st) fun X S => S.Valid X ∧ S.IsVars X b := by
-  simp only [SymState.vars]
-  refine Made.bind' (B.var_made _ _) fun x1 _ _ h1 => Made.bind' (B.var_made _ _) fun x2 _ l2 h2 =>
-    Made.bind' (B.var_made _ _) fun x3 _ l3 h3 => Made.bind' (B.var_made _ _) fun x4 _ l4 h4 =>
-    Made.bind' (B.var_made _ _) fun x5 _ l5 h5 => Made.bind' (machineVars_made _ _) fun xs _ l6 h6 =>
-    Made.pure' fun X hX => ?_
-  have m6 := hX
-  have m5 := l6.trans m6
-  have m4 := l5.trans m5
-  have m3 := l4.trans m4
-  have m2 := l3.trans m3
-  have m1 := l2.trans m2
-  exact ⟨⟨(h1 X m1).1, (h2 X m2).1, (h3 X m3).1, (h4 X m4).1, (h5 X m5).1, (h6 X m6).1⟩, fun M =>
-    ⟨(h1 X m1).2 M, (h2 X m2).2 M, (h3 X m3).2 M, (h4 X m4).2 M, (h5 X m5).2 M, (h6 X m6).2 M⟩⟩
+theorem TablesIn.vars_keeps {d e : Ty} {t : TermTable} : (ms : List (MachineV T d e)) → (k : Nat) →
+    (TablesIn.vars (L := L) (t := t) ms k).Keeps fun X xs => ∀ M,
+      X.dens M (tableTerms xs.val) = (List.range ms.length).map fun j => M.vars (k + j)
+  | [], _ => fun _ _ _ => rfl
+  | _ :: ms, k => by
+    unfold TablesIn.vars
+    refine Grown.Keeps.bind (G.var_keeps _ k) fun h1 x hx => ?_
+    refine Grown.Keeps.bind (TablesIn.vars_keeps ms (k + 1)) fun h2 xs hxs X hX M => ?_
+    have e := hxs X hX M
+    simp only [dens, tableTerms, List.map_cons, Grown.pure] at e ⊢
+    rw [show X.den M x.tm.id = _ from hx X (h2.trans hX) M, e, List.length_cons, List.range_succ_eq_map, List.map_cons,
+      List.map_map, Nat.add_zero]
+    congr 1
+    refine List.map_congr_left fun j _ => ?_
+    simp only [Function.comp]
+    congr 1
+    omega
+
+/-- The state as the solver variables from `b`. -/
+def StateIn.vars {t : TermTable} (b : Nat) : Grown t (StateIn L v) :=
+  (G.var (L.sort v.data) (b + StateField.data.index)).bind fun h1 data =>
+  (G.var .int (b + StateField.now.index)).bind fun h2 now =>
+  (G.var .int (b + StateField.fresh.index)).bind fun h3 fresh =>
+  (G.var .int (b + StateField.nextId.index)).bind fun h4 nextId =>
+  (G.var (L.sort (pendingTable T)) (b + StateField.pending.index)).bind fun h5 pending =>
+  (TablesIn.vars v.machines (b + StateField.all.length)).bind fun h6 machines =>
+  .pure ⟨⟨data.tm, now.tm, fresh.tm, nextId.tm, pending.tm, machines.val⟩, data.valid.le (by le_chain),
+    now.valid.le (by le_chain), fresh.valid.le (by le_chain), nextId.valid.le (by le_chain), pending.valid.le h6,
+    machines.valid⟩
+
+theorem StateIn.vars_keeps {t : TermTable} (b : Nat) :
+    (StateIn.vars (L := L) (v := v) (t := t) b).Keeps fun X S => S.val.IsVars X b := by
+  unfold StateIn.vars
+  refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 data hdata => ?_
+  refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 now hnow => ?_
+  refine Grown.Keeps.bind (G.var_keeps _ _) fun h3 fresh hfresh => ?_
+  refine Grown.Keeps.bind (G.var_keeps _ _) fun h4 nextId hnextId => ?_
+  refine Grown.Keeps.bind (G.var_keeps _ _) fun h5 pending hpending => ?_
+  refine Grown.Keeps.bind (TablesIn.vars_keeps _ _) fun h6 machines hmachines X hX M => ?_
+  exact ⟨hdata X (by le_chain) M, hnow X (by le_chain) M, hfresh X (by le_chain) M, hnextId X (by le_chain) M,
+    hpending X (by le_chain) M, hmachines X hX M⟩
 
 end
 
@@ -386,6 +388,33 @@ def MachinesRel : (ms : List (MachineV T v.data v.event)) → PerMachine (fun m 
   | m :: ms, .cons x xs, .cons insts sms =>
     (∃ tbl, RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl) (X.den M x.id) ∧ insts = instancesIn m tbl) ∧
       MachinesRel ms xs sms
+
+variable {L} in
+/-- Each machine's table: `a`'s where `c` holds, else `b`'s. -/
+def TablesIn.ite {d e : Ty} {t : TermTable} (c : TmIn t .bool) : {ms : List (MachineV T d e)} → TablesIn L ms t →
+    TablesIn L ms t → Grown t (TablesIn L ms)
+  | [], _, _ => .pure ⟨.nil, fun _ h => nomatch h⟩
+  | _ :: _, a, b =>
+    (G.ite c a.uncons.1 b.uncons.1).bind fun h1 x =>
+    (TablesIn.ite (c.lift h1) (a.uncons.2.lift h1) (b.uncons.2.lift h1)).bind fun h2 xs =>
+    .pure ⟨.cons x.tm xs.val, List.forall_mem_cons.2 ⟨x.valid.le h2, xs.valid⟩⟩
+
+variable {L} in
+theorem TablesIn.ite_keeps {t : TermTable} (c : TmIn t .bool) : {ms : List (MachineV T v.data v.event)} →
+    (a b : TablesIn L ms t) → (TablesIn.ite c a b).Keeps fun X r => ∀ M sms,
+      MachinesRel X M L ms (if (X.den M c.id).toBool then a.val else b.val) sms → MachinesRel X M L ms r.val sms
+  | [], _, _ => fun _ _ _ sms _ => by cases sms; trivial
+  | _ :: _, ⟨.cons a as, ha⟩, ⟨.cons b bs, hb⟩ => by
+    unfold TablesIn.ite
+    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h1 x hx => ?_
+    refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h2 xs hxs X hX M sms h => ?_
+    have hx : X.den M x.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := hx X (h2.trans hX) M
+    have hxs : ∀ sms, MachinesRel X M L _ (if (X.den M c.id).toBool then as else bs) sms → MachinesRel X M L _ xs.val sms :=
+      hxs X hX M
+    cases sms with
+    | cons insts sms =>
+      cases hc : (X.den M c.id).toBool <;> simp only [hc, ite_true, Bool.false_eq_true, ite_false] at hx hxs h <;>
+        (obtain ⟨⟨tbl, ht, he⟩, hm⟩ := h; exact ⟨⟨tbl, hx.symm ▸ ht, he⟩, hxs sms hm⟩)
 
 def PendingRel (lf : LayoutFacts v) (w : Val) (ps : List (Step.Pending T v.event)) : Prop :=
   ∃ tbl : PendingVal lf, RelV L (pendingTable T) tbl w ∧ (pendingList lf tbl).Perm ps

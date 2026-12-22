@@ -368,6 +368,37 @@ theorem gateSlots_made {f : Tm .bool} (hf : f.Valid st) {S : List (Slot ss)} (hS
   exact Made.bind' (B.and_made (hf.le h') ((hS sl hsl).1.le h')) fun g st1 h1 hg => Made.pure' fun T hT =>
     ⟨⟨(hg T hT).1, (hS sl hsl).2.le (h'.trans (h1.trans hT))⟩, rfl, (hg T hT).2⟩
 
+/-- `S'` is `S` with each flag also requiring `f`. -/
+abbrev Gated (X : TermTable) (f : Tm .bool) (S S' : List (Slot ss)) : Prop :=
+  Forall2 (fun sl sl' => sl'.2 = sl.2 ∧ ∀ M, X.den M sl'.1.id = .bool ((X.den M f.id).toBool && (X.den M sl.1.id).toBool))
+    S S'
+
+/-- `S` with the flag of each one's slot also requiring `f`. -/
+def G.gate {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (set : α → Tm .bool → α)
+    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool) (S : List α)
+    (hS : SlotsValid t (S.map slot)) : Grown t fun u => {S' : List α // SlotsValid u (S'.map slot)} :=
+  (G.mapT (V := fun u s => (slot s).1.Valid u ∧ (slot s).2.Valid u) (fun y => y)
+    (fun h hle => ⟨h.1.le hle, h.2.le hle⟩) S fun hle s hs =>
+      have hv := hS _ (List.mem_map_of_mem hs)
+      (G.and (f.lift hle) ⟨(slot s).1.id, hv.1.le hle⟩).bind fun h1 g =>
+      .pure ⟨set s g.tm, by rw [hset]; exact ⟨g.valid, hv.2.le (hle.trans h1)⟩⟩).bind fun _ r =>
+  .pure ⟨r.ids, List.forall_mem_map.2 r.valid⟩
+
+theorem G.gate_keeps {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (set : α → Tm .bool → α)
+    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool) (S : List α)
+    (hS : SlotsValid t (S.map slot)) :
+    (G.gate slot set hset f S hS).Keeps fun X r => Gated X f.tm (S.map slot) (r.1.map slot) := by
+  unfold G.gate
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun s X s' => (slot s').2 = (slot s).2 ∧ ∀ M,
+    X.den M (slot s').1.id = .bool ((X.den M f.id).toBool && (X.den M (slot s).1.id).toBool))
+    (hV := fun h hle => ⟨h.1.le hle, h.2.le hle⟩) _ _ ?_)
+    fun _ r hr X hX => Ir.forall2_map2 (f := slot) (g := slot) (fun _ _ h => h) (hr X hX)
+  intro s hs u hle
+  refine Grown.Keeps.bind (G.and_keeps _ _) fun h1 g hg X hX => ?_
+  dsimp only [Grown.pure]
+  rw [hset]
+  exact ⟨rfl, fun M => hg X hX M⟩
+
 theorem slotTerm_made {dt : Nat} {sl : Slot ss} (hsl : sl.1.Valid st ∧ sl.2.Valid st) :
     Made st (slotTerm dt sl st) fun T r => r.2.Valid T ∧ r.1 = .dt dt ∧ ∀ M,
       T.den M r.2.id = .ctor dt 0 (T.den M sl.1.id :: sl.2.dens T M) := by

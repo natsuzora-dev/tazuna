@@ -228,18 +228,15 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
     exact ⟨h.1, by rw [Ty.isStructureFree_tuple]; exact h.2.1⟩
   have hpv := S.valid.2.2.2.2.1
   let PE : Found L (pendingEntry T) := ⟨senv.dP, senv.nP, senv.hPE⟩
-  (B.grown _ (slotsOf_made (ss := [L.sort (.dsl .fresh []), L.sort (pendingEntry T)])
-    (d := L.dtOf (pendingTable T)) (dt := senv.dtT) (n := senv.nT) hpv)).bind fun {t1} h1 PS =>
-  (B.grown _ (Made.and (pendingSlotAt_made L T (d := L.dtOf (pendingTable T)) (dt := senv.dtT) (hpv.le h1) j)
-    (pendingSlotAt_den L T (d := L.dtOf (pendingTable T)) (dt := senv.dtT) (hpv.le h1) j))).bind
-    fun {t2} h2 sl =>
-  have hsl2 := (sl.holds _ (.refl _)).1
-  have hev : (PE.view sl.val.entry).Valid t2 := found_view_valid _ hsl2.1.2.2.1
-  have hid : sl.val.id.Valid t2 := hsl2.1.2.1
+  (G.slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]
+    S.pending).bind fun {t1} h1 PS =>
+  (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j (S.pending.lift h1)).bind fun {t2} h2 sl =>
+  have hev : (PE.view sl.val.entry).Valid t2 := found_view_valid _ sl.2.2.2.1
+  have hid : sl.val.id.Valid t2 := sl.2.2.1
   (G.eq ⟨sl.val.id.id, hid⟩ (toT.lift (h1.trans h2))).bind fun {t3} h3 eqT =>
   (G.is PE.d k ⟨(PE.view sl.val.entry).id, hev.le h3⟩).bind fun {t4} h4 isT =>
   (G.and (eqT.lift h4) isT).bind fun {t5} h5 a1 =>
-  (G.and ⟨sl.val.flag.id, hsl2.1.1.le (h3.trans (h4.trans h5))⟩ a1).bind fun {t6} h6 hit =>
+  (G.and ⟨sl.val.flag.id, sl.2.1.le (h3.trans (h4.trans h5))⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (h3.trans (h4.trans (h5.trans h6)))⟩).bind fun {t7} h7 b3 =>
   (B.grown _ (tupleCodes_made lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF 0
@@ -258,7 +255,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
     ⟨S.val.data.id, S.valid.1.le l11⟩ ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l11⟩
     ⟨S.val.nextId.id, S.valid.2.2.2.1.le l11⟩ q).bind fun {t12} h12 eo =>
   have l12 := l11.trans h12
-  have hPS12 : SlotsValid t12 PS.val := (PS.holds _ (.refl _)).1.le
+  have hPS12 : SlotsValid t12 PS.val := PS.valid.le
     (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))))))))
   (B.grown _ (Made.forall_models fun M => keepQs_made (T := lf.table) (M := M) (X0 := senv.tab)
     (k := .dsl .fresh []) (w := pendingEntry T) (eq := B.eq) (kt := toT.tm) (eqOk_eq rfl) (h0.trans l12)
@@ -362,8 +359,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   replace hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd2
   replace hd3 : (Ty.tuple sh.responseΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd3
   unfold encodeResponse
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 PS hPS => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 sl hslb => ?_
+  refine Grown.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1 PS hPS => ?_
+  refine Grown.Keeps.bind (pendingSlotAt_keeps L T _ _) fun {t2} h2 sl hslb => ?_
   refine Grown.Keeps.bind (G.eq_keeps _ _) fun {t3} h3 eqT heq => ?_
   refine Grown.Keeps.bind (G.is_keeps _) fun {t4} h4 isT his => ?_
   refine Grown.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
@@ -396,9 +393,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨kept, kepth⟩ := kept
   obtain ⟨pT, pTh⟩ := pT
   obtain ⟨⟨fo, hfoV⟩, cf⟩ := fr
-  have hsl := fun X h => (hslb X h).1
-  have hsl2 := hsl _ (Le.refl _)
-  have hev : (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).Valid t2 := found_view_valid _ hsl2.1.2.2.1
+  have hev : (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).Valid t2 := found_view_valid _ slh.2.2.1
   have x22 : t22.Le X := by le_chain
   have x21 : t21.Le X := by le_chain
   have x20 : t20.Le X := by le_chain
@@ -423,7 +418,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have x1 : t1.Le X := by le_chain
   have x0 : t.Le X := by le_chain
   refine ⟨fun M => ?_, fun M hfA hfI hcfx s hsinv hR to value hto hval hJ => ?_⟩
-  · have hD := (hslb X x2).2 M
+  · have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
+        pendingSlotV M (L.dtOf (pendingTable T)) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
     simp only [pendingSlotV, Prod.mk.injEq] at hD
     obtain ⟨hd1, hd2, hd3⟩ := hD
     show X.den M hit.id = _
@@ -449,8 +445,18 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨sv, ys, hv, hl, hw, hperm, hh⟩ := table_view (M := M) (X := X)
     ⟨S.valid.2.2.2.2.1.le x0, htbl⟩ senv.hT
   have hjl : (j : Nat) < sv.length := by rw [hl]; exact j.2
-  obtain ⟨hflag, hdens⟩ := (hsl X x2).2 M (sv[(j : Nat)]'hjl).1 (sv[(j : Nat)]'hjl).2
-    (by rw [hv]; exact sel_slotsVal _ _ hjl) (hw _ (List.getElem_mem hjl))
+  have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
+      pendingSlotV M (L.dtOf (pendingTable T)) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
+  have hsel : M.sel (L.dtOf (pendingTable T)) 0 j (X.den M S.val.pending.id) =
+      .ctor senv.dtT 0 (.bool (sv[(j : Nat)]'hjl).1 :: (sv[(j : Nat)]'hjl).2) := by
+    rw [hv]; exact sel_slotsVal _ _ hjl
+  obtain ⟨hflag, hdens⟩ : X.den M sl.slot.1.id = .bool (sv[(j : Nat)]'hjl).1 ∧
+      sl.slot.2.dens X M = (sv[(j : Nat)]'hjl).2 := by
+    have hl2 := hw _ (List.getElem_mem hjl)
+    generalize sv[(j : Nat)]'hjl = p at hsel hl2 ⊢
+    obtain ⟨b, vs⟩ := p
+    match vs, hl2 with
+    | [y, z], _ => rw [pendingSlotV, hsel] at hD; simpa [PendingSlot.slot, SlotItems.dens] using hD
   have hmem : sv[(j : Nat)]'hjl ∈ sv := List.getElem_mem hjl
   generalize sv[(j : Nat)]'hjl = pj at hflag hdens hmem
   obtain ⟨b, vs⟩ := pj
@@ -529,7 +535,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have hrem : PendingRel L lf (X.den M pT.id) (s.pending.filter (·.id != to)) := by
     have hkeyR : RelV (T := lf.table) L (.dsl .fresh []) (show (Ty.dsl .fresh []).den lf.table from to)
         (X.den M toT.id) := (RelWith_dsl L).2 hto
-    have hA := (hqs X x13 M).2.2 _ sv ys hkeyR ((hPS X x1).2.2 M sv hv hl hw) hh
+    have hA := (hqs X x13 M).2.2 _ sv ys hkeyR ((hPS X x1).2 M sv hv hl hw) hh
     obtain ⟨sv', hS', hh', hsnd⟩ := ((hkept X x14).2 _).2 M sv ys hA
     have hl' : sv'.length = senv.nT := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by

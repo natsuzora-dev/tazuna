@@ -21,8 +21,13 @@ structure OwnsIn (L : Layout) (e : Ty) (u : TermTable) where
   val : List (OwnSlot L e)
   valid : SlotsValid u (val.map OwnSlot.slot)
 
-def gateOwns {L : Layout} {e : Ty} (f : Tm .bool) (S : List (OwnSlot L e)) : B (List (OwnSlot L e)) :=
-  S.mapM fun s => do pure { s with flag := ← B.and f s.flag }
+/-- The own requests `S`, each flag also requiring `f`. -/
+def gateOwns {L : Layout} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) : Grown t (OwnsIn L e) :=
+  (G.gate OwnSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S.val S.valid).bind fun _ r => .pure ⟨r.1, r.2⟩
+
+theorem gateOwns_keeps {L : Layout} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) :
+    (gateOwns f S).Keeps fun X r => Gated X f.tm (S.val.map OwnSlot.slot) (r.val.map OwnSlot.slot) :=
+  Grown.Keeps.bind (G.gate_keeps _ _ _ _ _ _) fun _ _ h => h
 
 def ownSlots {L : Layout} {e : Ty} : List (Slot [L.sort (.dsl .request [e])]) → Tm .int → B (List (OwnSlot L e) × Tm .int)
   | [], q => pure ([], q)
@@ -40,12 +45,6 @@ def gateOwn {L : Layout} {e : Ty} (K : RequestKeys L e) (own : Bool) (S : List (
 def splitItems {L : Layout} {e : Ty} (K : RequestKeys L e) (S : List (Slot [L.sort (.dsl .request [e])])) :
     B (List (Slot [L.sort (.dsl .request [e])]) × List (Slot [L.sort (.dsl .request [e])])) :=
   if K.owns.isEmpty then pure (S, []) else do pure (← gateOwn K false S, ← gateOwn K true S)
-
-def queueAt {L : Layout} {e : Ty} (dflt : Tm (L.sort (.dsl .request [e]))) (S : List (OwnSlot L e)) (k : Int) :
-    B (Tm .bool × Tm (L.sort (.dsl .request [e]))) := do
-  let kt ← B.int k
-  let hs ← S.mapM fun s => do pure (s.flag, ← B.eq s.place kt, s.request)
-  pure (← B.anyT (← hs.mapM fun (f, h, _) => B.and f h), ← pickT dflt hs)
 
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
@@ -276,80 +275,67 @@ theorem ownSlots_made : {st : TermTable} → (S : List (Slot [L.sort (.dsl .requ
       · simp only [List.zipIdx_cons]
         exact hp.cons _
 
-/-- Hits built one per item, each its item's slot flag, a condition and the slot's value: the `zipWith` shape
-`pickT_made` reads. -/
-theorem hits_zip {α : Type} {ss : List SmtSort} {s : SmtSort} (g : α → Slot ss) (R : SlotItems ss → Tm s) :
-    {xs : List α} → {hs : List (Tm .bool × Tm .bool × Tm s)} →
-    Forall2 (fun x h => h = ((g x).1, h.2.1, R (g x).2)) xs hs →
-    hs = List.zipWith (fun sl q => (sl.1, q, R sl.2)) (xs.map g) (hs.map (·.2.1))
-  | [], [], _ => rfl
-  | _ :: _, h :: _, ⟨hh, hr⟩ => by
-    simp only [List.map_cons, List.zipWith_cons_cons, ← hits_zip g R hr]
-    exact congrArg (· :: _) hh
+/-- The queue's slots `S` with the condition `qs` on each: what the pick of a request reads. -/
+def ownHits (S : List (OwnSlot L e)) (qs : List (Tm .bool)) : List (Tm .bool × Tm .bool × Tm (L.sort (.dsl .request [e]))) :=
+  List.zipWith (fun sl q => (sl.1, q, sl.2.2.1)) (S.map OwnSlot.slot) qs
 
-theorem queueAt_made (dflt : Tm (L.sort (.dsl .request [e]))) {st : TermTable} (hd : dflt.Valid st)
-    {S : List (OwnSlot L e)} (hS : SlotsValid st (S.map OwnSlot.slot)) (k : Int) :
-    Made st (queueAt dflt S k st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧ ∀ M (os : List (RequestV T e)) (q0 i : Nat),
-      OwnAt X M L S (os.zipIdx q0) → k = ((q0 + i : Nat) : Int) →
+theorem ownHits_valid {X : TermTable} {S : List (OwnSlot L e)} {qs : List (Tm .bool)} (hS : SlotsValid X (S.map OwnSlot.slot))
+    (hq : ∀ q ∈ qs, q.Valid X) : ∀ h ∈ ownHits S qs, h.1.Valid X ∧ h.2.1.Valid X := fun h hh => by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hh
+  simp only [ownHits, List.getElem_zipWith]
+  exact ⟨(hS _ (List.getElem_mem _)).1, hq _ (List.getElem_mem _)⟩
+
+/-- The request at place `k` of the queue `S`: whether there is one, and it (`dflt` where there is none). -/
+def OwnsIn.at {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sort (.dsl .request [e]))) (k : Int) :
+    Grown t (fun u => TmIn u .bool × TmIn u (L.sort (.dsl .request [e]))) :=
+  (G.int k).bind fun h1 kt =>
+  (G.mapT TmIn.plain Tm.Valid.le S.val fun {_} hle s hs =>
+    G.eq ⟨s.place.id, (S.valid _ (List.mem_map_of_mem hs)).2.1.le (h1.trans hle)⟩ (kt.lift hle)).bind fun h2 qs =>
+  have hS := S.valid.le (h1.trans h2)
+  have hh := ownHits_valid hS qs.valid
+  (G.mapT TmIn.plain Tm.Valid.le (ownHits S.val qs.ids) fun {_} hle p hp =>
+    G.and ⟨p.1.id, (hh p hp).1.le hle⟩ ⟨p.2.1.id, (hh p hp).2.le hle⟩).bind fun h3 hits =>
+  (G.anyT hits.ids hits.valid).bind fun h4 any =>
+  (B.grown _ (Made.forall_models fun M => pickT_made (M := M) (E := EOwn L e)
+    (P := fun z : RequestV T e × Nat => (z.2 : Int) == k) (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1)
+    (fun z v => RelV L (.dsl .request [e]) z.1 v) (dflt.valid.le (by le_chain)) (hS.le (by le_chain))
+    (QsValid.le qs.valid (by le_chain)) fun sl hsl => (hS _ hsl).2.2.1.le (by le_chain))).bind fun h5 r =>
+  .pure (any.lift h5, ⟨r.val.id, (r.holds _ (.refl _) SolverModel.arbitrary).1⟩)
+
+/-- Where the queue holds `os` from place `q0` on, the request at place `q0 + i` is there exactly where `os` has an
+`i`th, and is that one. -/
+theorem OwnsIn.at_keeps {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sort (.dsl .request [e]))) (k : Int) :
+    (S.at (T := T) dflt k).Keeps fun X r => ∀ M (os : List (RequestV T e)) (q0 i : Nat),
+      OwnAt X M L S.val (os.zipIdx q0) → k = ((q0 + i : Nat) : Int) →
       X.den M r.1.id = .bool (decide (i < os.length)) ∧
         ∀ hi : i < os.length, RelV L (.dsl .request [e]) os[i] (X.den M r.2.id) := by
-  unfold queueAt
-  refine Made.bind' (B.int_made k) fun kt st1 h1 hkt => ?_
-  refine Made.bind' (Made.mapM (R := fun (sl : OwnSlot L e) X (h : Tm .bool × Tm .bool × Tm (L.sort (.dsl .request [e]))) =>
-      h = (sl.slot.1, h.2.1, sl.slot.2.2.1) ∧ h.2.1.Valid X ∧ ∀ M, X.den M h.2.1.id = .bool (X.den M sl.place.id == .int k)) S
-    fun sl hsl st' h' => ?_) fun hs st2 h2 hhs => ?_
-  · have hv := hS _ (List.mem_map_of_mem hsl)
-    refine Made.bind' (B.eq_made (hv.2.1.le (h1.trans h')) (hkt _ h').1) fun q st3 h3 hq =>
-      Made.pure' fun X hX => ⟨rfl, (hq X hX).1, fun M => by rw [(hq X hX).2 M, (hkt X (h'.trans (h3.trans hX))).2 M]⟩
-  have hshape := hits_zip OwnSlot.slot (fun xs => xs.2.1) (forall2_imp (fun _ _ h => h.1) (hhs _ (TermTable.Le.refl _)))
-  have hqs : QsValid st2 (hs.map (·.2.1)) := fun q hq => by
-    obtain ⟨h, hh, rfl⟩ := List.mem_map.1 hq
-    obtain ⟨_, -, hr⟩ := forall2_mem_right (hhs _ (TermTable.Le.refl _)) h hh
-    exact hr.2.1
-  refine Made.bind' (Made.mapM (R := fun (h : Tm .bool × Tm .bool × Tm (L.sort (.dsl .request [e]))) X (a : Tm .bool) =>
-      a.Valid X ∧ ∀ M, X.den M a.id = .bool ((X.den M h.1.id).toBool && (X.den M h.2.1.id).toBool)) hs
-    fun h hh st' h' => ?_) fun as st3 h3 has => ?_
-  · obtain ⟨sl, hsl, hr⟩ := forall2_mem_right (hhs _ (TermTable.Le.refl _)) h hh
-    obtain ⟨f, c, r⟩ := h
-    simp only at hr
-    obtain ⟨he, hc, -⟩ := hr
-    have hf : f.Valid st' := by
-      simp only [Prod.mk.injEq] at he
-      rw [he.1]; exact ((hS _ (List.mem_map_of_mem hsl)).1.le (h1.trans (h2.trans h')))
-    exact (B.and_made hf (hc.le h')).mono fun X a _ ha => ha
-  have hasv : ∀ a ∈ as, a.Valid st3 := fun a ha => by
-    obtain ⟨_, -, hr⟩ := forall2_mem_right (has _ (TermTable.Le.refl _)) a ha
-    exact hr.1
-  refine Made.bind' (B.anyT_made hasv) fun any st4 h4 hany => ?_
-  rw [hshape]
-  refine Made.bind' (Made.forall_models fun M => pickT_made (M := M) (E := EOwn L e) (P := fun z : RequestV T e × Nat => (z.2 : Int) == k)
-    (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1) (fun z v => RelV L (.dsl .request [e]) z.1 v) (hd.le (h1.trans (h2.trans (h3.trans h4))))
-    (hS.le (h1.trans (h2.trans (h3.trans h4)))) (hqs.le (h3.trans h4)) fun sl hsl => ?_) fun pk st5 h5 hpk => ?_
-  · obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hsl
-    exact (hS _ (List.mem_map_of_mem ho)).2.2.1.le (h1.trans (h2.trans (h3.trans h4)))
-  refine Made.pure' fun X hX => ⟨(hany X (h5.trans hX)).1, (hpk X hX SolverModel.arbitrary).1, fun M os q0 i hown hk => ?_⟩
+  unfold OwnsIn.at
+  refine Grown.Keeps.bind (G.int_keeps k) fun h1 kt hkt => ?_
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (s : OwnSlot L e) X (q : Tm .bool) =>
+    ∀ M, X.den M q.id = .bool (X.den M s.place.id == .int k)) _ _ fun s hs {_} hle X hX M => ?_) fun h2 qs hqs => ?_
+  · exact (G.eq_keeps _ _ X hX M).trans (by rw [TmIn.lift_id, hkt X (hle.trans ((Grown.le _).trans hX)) M])
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (h : Tm .bool × Tm .bool × Tm (L.sort (.dsl .request [e]))) X
+    (a : Tm .bool) => ∀ M, X.den M a.id = .bool ((X.den M h.1.id).toBool && (X.den M h.2.1.id).toBool)) _ _
+    fun h hh {_} hle => G.and_keeps _ _) fun h3 hits hhits => ?_
+  refine Grown.Keeps.bind (G.anyT_keeps _ _) fun h4 any hany => ?_
+  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 pk hpk X hX M os q0 i hown hk => ?_
+  dsimp only [Grown.pure, TmIn.lift_id]
   obtain ⟨sv, zs, hSd, -, hh, hp⟩ := hown
-  have l2 : st2.Le X := h3.trans (h4.trans (h5.trans hX))
-  have hA : Aligned X M (EOwn L e) (fun z : RequestV T e × Nat => (z.2 : Int) == k) (S.map OwnSlot.slot)
-      (hs.map (·.2.1)) sv zs := by
+  have hA : Aligned X M (EOwn L e) (fun z : RequestV T e × Nat => (z.2 : Int) == k) (S.val.map OwnSlot.slot)
+      qs.ids sv zs := by
     refine aligned_forall2 (fun sl q => ∃ o : OwnSlot L e, sl = o.slot ∧
       X.den M q.id = .bool (X.den M o.place.id == .int k)) ?_ hSd hh ?_
     · rintro sl q y ⟨o, rfl, hq⟩ _ ⟨zx, hz, -⟩
       simp only [OwnSlot.slot, SlotItems.dens, List.cons.injEq] at hz
       rw [hq, hz.1]; rfl
-    · exact forall2_map_right (·.2.1) (R := fun sl h => ∃ o : OwnSlot L e, sl = o.slot ∧
-          X.den M h.2.1.id = .bool (X.den M o.place.id == .int k))
-        (R' := fun sl q => ∃ o : OwnSlot L e, sl = o.slot ∧ X.den M q.id = .bool (X.den M o.place.id == .int k))
-        (fun _ _ h => h)
-        (forall2_map OwnSlot.slot (fun o h hr => ⟨o, rfl, hr⟩) (forall2_imp (fun _ _ h => h.2.2 M) (hhs X l2)))
+    · exact forall2_map OwnSlot.slot (fun o q hr => ⟨o, rfl, hr M⟩) (hqs X (by le_chain))
   have hanyz : X.den M any.id = .bool (zs.any fun z => (z.2 : Int) == k) := by
-    rw [(hany X (h5.trans hX)).2 M]
+    rw [hany X (by le_chain) M]
     congr 1
-    have hf := forall2_imp (fun _ _ h => h.2 M) (has X (h4.trans (h5.trans hX)))
-    rw [hshape] at hf
-    exact anyHits_den (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1) hf hA
+    exact anyHits_den (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1)
+      (forall2_imp (fun _ _ h => h M) (hhits X (by le_chain))) hA
   have hpick : ∀ z, zs.find? (fun z : RequestV T e × Nat => (z.2 : Int) == k) = some z →
-      RelV L (.dsl .request [e]) z.1 (X.den M pk.id) :=
+      RelV L (.dsl .request [e]) z.1 (X.den M pk.val.id) :=
     (hpk X hX M).2 sv zs hA fun y xs ⟨zx, hz, hyz⟩ => by
       simp only [SlotItems.dens, List.cons.injEq] at hz
       rw [hz.2.1]; exact hyz

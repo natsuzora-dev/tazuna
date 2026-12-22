@@ -222,15 +222,15 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts
     (here : InputStep) : (q : Question L v lf senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown (T := T) q.target))
   | ⟨inp, none, _, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
-    let (S, st) := SymState.vars (L := L) (v := v) 0 TermTable.empty
-    match S.decode st M L lf, inp.decode M L hc with
+    let S := StateIn.vars (L := L) (v := v) (t := .empty) 0
+    match S.val.val.decode S.tab M L lf, inp.decode M L hc with
     | some _, some _ => .ok (.model ())
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {here.text} does not decode"
   | ⟨inp, some g, _, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
-    let (S, st) := SymState.vars (L := L) (v := v) 0 TermTable.empty
-    match hS : S.decode st M L lf, inp.decode M L hc with
+    let S := StateIn.vars (L := L) (v := v) (t := .empty) 0
+    match hS : S.val.val.decode S.tab M L lf, inp.decode M L hc with
     | some s, some x => match hr : ctiRejected v g s x with
       | some why => .ok (rejectedModel why)
       | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
@@ -241,8 +241,8 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutF
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
   questionAnswerOf fun vs =>
     let M := modelOf vs
-    let (S, st) := SymState.vars (L := L) (v := v) 0 TermTable.empty
-    match hS : S.decode st M L lf, inp.decode M L hc,
+    let S := StateIn.vars (L := L) (v := v) (t := .empty) 0
+    match hS : S.val.val.decode S.tab M L lf, inp.decode M L hc,
         decodeV (T := T) L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_isStructureFree tr

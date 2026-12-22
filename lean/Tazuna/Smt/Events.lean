@@ -89,11 +89,6 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
   obtain ⟨sv', hS, hocc⟩ := (hLS X hX).2 M sv hv hn hw
   exact ⟨sv', hS, by unfold Holds2; rw [hocc]; exact hh⟩
 
-/-- `S'` is `S` with each flag also requiring `f`. -/
-abbrev Gated (X : TermTable) (f : Tm .bool) (S S' : List (Slot ss)) : Prop :=
-  Forall2 (fun sl sl' => sl'.2 = sl.2 ∧ ∀ M, X.den M sl'.1.id = .bool ((X.den M f.id).toBool && (X.den M sl.1.id).toBool))
-    S S'
-
 theorem gate_true {f : Tm .bool} (hf : X.den M f.id = .bool true) : {S S' : List (Slot ss)} → Gated X f S S' →
     {sv : List (Bool × List Val)} → SlotsDen X M S sv → SlotsDen X M S' sv
   | [], [], _, [], _ => trivial
@@ -109,35 +104,6 @@ theorem gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) : {S S' : Li
 
 theorem occupied_false {α : Type} (g : α → List Val) (S : List α) : occupied (S.map fun a => (false, g a)) = [] := by
   induction S <;> simp [occupied]
-
-theorem gate_made {α : Type} (slot : α → Slot ss) (set : α → Tm .bool → α)
-    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {f : Tm .bool} (hf : f.Valid st) {S : List α}
-    (hS : SlotsValid st (S.map slot)) :
-    Made st ((S.mapM fun s => do pure (set s (← B.and f (slot s).1)) : B (List α)) st) fun X S' =>
-      SlotsValid X (S'.map slot) ∧ Gated X f (S.map slot) (S'.map slot) := by
-  refine (Made.mapM (R := fun s X s' => ((slot s').1.Valid X ∧ (slot s').2.Valid X) ∧ (slot s').2 = (slot s).2 ∧ ∀ M,
-      X.den M (slot s').1.id = .bool ((X.den M f.id).toBool && (X.den M (slot s).1.id).toBool)) S
-    fun s hs st' h' => ?_).mono fun X S' _ h => by
-      have h2 := forall2_map2 (r' := fun sl sl' : Slot _ => (sl'.1.Valid X ∧ sl'.2.Valid X) ∧ sl'.2 = sl.2 ∧ ∀ M,
-        X.den M sl'.1.id = .bool ((X.den M f.id).toBool && (X.den M sl.1.id).toBool))
-        (f := slot) (g := slot) (fun _ _ h => h) h
-      exact ⟨slotsValid_of_forall2 (fun _ _ h => h.1) h2, forall2_imp (fun _ _ h => h.2) h2⟩
-  have hv := hS _ (List.mem_map_of_mem hs)
-  exact Made.bind' (B.and_made (hf.le h') (hv.1.le h')) fun g st1 h1 hg => Made.pure' fun X hX => by
-    rw [hset]
-    exact ⟨⟨(hg X hX).1, hv.2.le (h'.trans (h1.trans hX))⟩, rfl, (hg X hX).2⟩
-
-theorem gatePending_made {f : Tm .bool} (hf : f.Valid st) {S : List (PendingSlot L T)}
-    (hS : SlotsValid st (S.map PendingSlot.slot)) :
-    Made st (gatePending f S st) fun X S' => SlotsValid X (S'.map PendingSlot.slot) ∧
-      Gated X f (S.map PendingSlot.slot) (S'.map PendingSlot.slot) :=
-  gate_made PendingSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) hf hS
-
-theorem gateOwns_made {f : Tm .bool} (hf : f.Valid st) {S : List (OwnSlot L e)}
-    (hS : SlotsValid st (S.map OwnSlot.slot)) :
-    Made st (gateOwns f S st) fun X S' => SlotsValid X (S'.map OwnSlot.slot) ∧
-      Gated X f (S.map OwnSlot.slot) (S'.map OwnSlot.slot) :=
-  gate_made OwnSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) hf hS
 
 theorem newsRel_gate {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))} {f : Tm .bool}
     (hf : X.den M f.id = .bool true) {S S' : List (PendingSlot L T)}
@@ -169,35 +135,6 @@ theorem ownRel_gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) {S S'
   intro p hp
   obtain ⟨sl, -, rfl⟩ := List.mem_map.1 hp
   exact SlotItems.length_dens X M _
-
-/-- Each table the one of `as` where `f` holds and of `xs` where not. -/
-theorem pickTables_made {v : ServiceV T} {f : Tm .bool} :
-    (ms : List (MachineV T v.data v.event)) → (as xs : PerMachine (fun m => Tm (L.sort m.table)) ms) →
-    {st : TermTable} → f.Valid st → (∀ p ∈ as.toSigma, p.2.Valid st) → (∀ p ∈ xs.toSigma, p.2.Valid st) →
-    Made st (PerMachine.zipWithM (fun a x => B.ite f a x) as xs st) fun X ys => (∀ p ∈ ys.toSigma, p.2.Valid X) ∧
-      ∀ M b, X.den M f.id = .bool b → ∀ sms, MachinesRel X M L ms (if b then as else xs) sms →
-        MachinesRel X M L ms ys sms
-  | [], .nil, .nil, _, _, _, _ => by
-    simp only [PerMachine.zipWithM]
-    exact Made.pure' fun X hX => ⟨by simp, fun M b _ sms _ => by cases sms; trivial⟩
-  | m :: ms, .cons a as, .cons x xs, st, hf, ha, hx => by
-    simp only [PerMachine.zipWithM]
-    have ha0 := ha ⟨m, a⟩ (by simp)
-    have hx0 := hx ⟨m, x⟩ (by simp)
-    refine Made.bind' (B.ite_made hf ha0 hx0) fun y st1 h1 hy => ?_
-    refine Made.bind' (pickTables_made ms as xs (hf.le h1) (fun p hp => (ha p (by simp [hp])).le h1)
-      (fun p hp => (hx p (by simp [hp])).le h1)) fun ys st2 h2 hys => Made.pure' fun X hX => ?_
-    refine ⟨by simpa using ⟨(hy X (h2.trans hX)).1, (hys X hX).1⟩, fun M b hb sms h => ?_⟩
-    cases sms with
-    | cons insts sms =>
-    have h' : (∃ tbl, RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl)
-        (X.den M (if b then a else x).id) ∧ insts = instancesIn m tbl) ∧
-        MachinesRel X M L ms (if b then as else xs) sms := by
-      cases b <;> exact h
-    obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := h'
-    have hd : X.den M y.id = X.den M (if b then a else x).id := by
-      rw [(hy X (h2.trans hX)).2 M, hb]; cases b <;> rfl
-    exact ⟨⟨tbl, hd ▸ htbl, hsm⟩, (hys X hX).2 M b hb sms hrest⟩
 
 end
 
@@ -299,25 +236,19 @@ def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv
     (encodeEventStep L chk senv h0 now ⟨ev.id, hv.1.2.1⟩ data xs n q).bind fun h1 e =>
     (G.ite ⟨f.id, hv.1.1.le h1⟩ e.data (data.lift h1)).bind fun h2 dI =>
     have l2 := h1.trans h2
-    (B.grown (P := fun X (ys : PerMachine (fun m => Tm (L.sort m.table)) v.machines) => ∀ p ∈ ys.toSigma, p.2.Valid X)
-      (PerMachine.zipWithM (fun a x => B.ite f a x) e.tables.val xs.val)
-      ((pickTables_made v.machines e.tables.val xs.val (hv.1.1.le l2) (fun p hp => (e.tables.valid p hp).le h2)
-        (fun p hp => (xs.valid p hp).le l2)).mono fun _ _ _ h => h.1)).bind fun h3 xI =>
+    (TablesIn.ite ⟨f.id, hv.1.1.le l2⟩ (e.tables.lift h2) (xs.lift l2)).bind fun h3 xI =>
     have l3 := l2.trans h3
     (G.ite ⟨f.id, hv.1.1.le l3⟩ (e.nextId.lift (h2.trans h3)) (n.lift l3)).bind fun h4 nI =>
     have l4 := l3.trans h4
     (G.ite ⟨f.id, hv.1.1.le l4⟩ (e.queued.lift (h2.trans (h3.trans h4))) (q.lift l4)).bind fun h5 qI =>
     have l5 := l4.trans h5
     (encodeEvents chk senv S (h0.trans l5) (hv.2.le l5) (now.lift l5) (dI.lift (h3.trans (h4.trans h5)))
-      ⟨xI.val, fun p hp => (xI.holds _ (.refl _) p hp).le (h4.trans h5)⟩ (nI.lift h5) qI).bind fun h6 o =>
+      (xI.lift (h4.trans h5)) (nI.lift h5) qI).bind fun h6 o =>
     have l6 := l5.trans h6
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
-    (B.grown (P := fun X (N : List (PendingSlot L T)) => SlotsValid X (N.map PendingSlot.slot))
-      (gatePending f e.news)
-      ((gatePending_made (hv.1.1.le l6) (e.newsValid.le e6)).mono fun _ _ _ h => h.1)).bind fun h7 gN =>
+    (gatePending ⟨f.id, hv.1.1.le l6⟩ e.news (e.newsValid.le e6)).bind fun h7 gN =>
     have l7 := l6.trans h7
-    (B.grown (P := fun X (O : List (OwnSlot L v.event)) => SlotsValid X (O.map OwnSlot.slot)) (gateOwns f e.owns.val)
-      ((gateOwns_made (hv.1.1.le l7) (e.owns.valid.le (e6.trans h7))).mono fun _ _ _ h => h.1)).bind fun h8 gO =>
+    (gateOwns ⟨f.id, hv.1.1.le l7⟩ ⟨e.owns.val, e.owns.valid.le (e6.trans h7)⟩).bind fun h8 gO =>
     have e8 := e6.trans (h7.trans h8)
     (G.andT (e.moved.lift e8) (e.reacted.lift e8)).bind fun h9 c1 =>
     (G.andT (e.applied.lift (e8.trans h9)) c1).bind fun h10 c2 =>
@@ -328,10 +259,10 @@ def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv
     have l6_13 := l6_11.trans (h12.trans h13)
     have ho := o.1.valid.le l6_13
     have l8_13 := h9.trans (h10.trans (h11.trans (h12.trans h13)))
-    .pure (⟨⟨o.1.val.data, o.1.val.tables, o.1.val.nextId, gN.val ++ o.1.val.news, gO.val ++ o.1.val.owns,
+    .pure (⟨⟨o.1.val.data, o.1.val.tables, o.1.val.nextId, gN.1 ++ o.1.val.news, gO.val ++ o.1.val.owns,
       o.1.val.queued, (f, ev, ()) :: S⟩, ho.1, ho.2.1, ho.2.2.1,
-      slotsValid_append_map ((gN.holds _ (.refl _)).le (h8.trans l8_13)) ho.2.2.2.1,
-      slotsValid_append_map ((gO.holds _ (.refl _)).le l8_13) ho.2.2.2.2.1, ho.2.2.2.2.2.1,
+      slotsValid_append_map (gN.2.le (h8.trans l8_13)) ho.2.2.2.1,
+      slotsValid_append_map (gO.valid.le l8_13) ho.2.2.2.2.1, ho.2.2.2.2.2.1,
       hS.le (l6.trans l6_13)⟩, c4)
 
 end
@@ -499,8 +430,7 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
       ⟨ev.id, hv.1.2.1⟩ data xs n q) fun {t1} h1 e hE => ?_
     refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t2} h2 dI hdI => ?_
     have l2 := h1.trans h2
-    refine Grown.Keeps.bind (B.grown_holds _ _ (pickTables_made v.machines e.tables.val xs.val (hv.1.1.le l2)
-      (fun p hp => (e.tables.valid p hp).le h2) (fun p hp => (xs.valid p hp).le l2))) fun {t3} h3 xI hxI => ?_
+    refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun {t3} h3 xI hxI => ?_
     have l3 := l2.trans h3
     refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t4} h4 nI hnI => ?_
     have l4 := l3.trans h4
@@ -508,10 +438,8 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     refine Grown.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
     have l6 := l4.trans (h5.trans h6)
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
-    refine Grown.Keeps.bind (B.grown_holds _ _ (gatePending_made (hv.1.1.le l6) (e.newsValid.le e6)))
-      fun {t7} h7 gN hgN => ?_
-    refine Grown.Keeps.bind (B.grown_holds _ _ (gateOwns_made (hv.1.1.le (l6.trans h7))
-      (e.owns.valid.le (e6.trans h7)))) fun {t8} h8 gO hgO => ?_
+    refine Grown.Keeps.bind (gatePending_keeps _ _ _) fun {t7} h7 gN hgN => ?_
+    refine Grown.Keeps.bind (gateOwns_keeps _ _) fun {t8} h8 gO hgO => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun {t11} h11 tu htu => ?_
@@ -536,14 +464,15 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     | cons p sv =>
     obtain ⟨b, vs⟩ := p
     obtain ⟨hfb, hys, hS'⟩ := hSD
-    have GN := (hgN X x7).2
-    have GO := (hgO X x8).2
+    have GN := hgN X x7
+    have GO := hgO X x8
     have hdI' := hdI X x2 M
     have hnI' := hnI X x4 M
     have hqI' := hqI X x5 M
     have hc3' := hc3 X x12 M
-    have hxI' := (hxI X x3).2 M b hfb
-    rw [hfb, toBool_bool] at hdI' hnI' hqI' hc3'
+    have hxI' := hxI X x3 M
+    dsimp only at hxI'
+    rw [hfb, toBool_bool] at hdI' hnI' hqI' hc3' hxI'
     have IH := (hO X x6).2 M hfits sv hS'
     have hc4H := hc4 X hX M
     simp only [TmIn.lift_tm] at hc4H

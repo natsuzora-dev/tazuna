@@ -226,7 +226,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
         (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h15 one hone => ?_
       refine Grown.Keeps.bind (G.add_keeps _ _) fun h16 sf hsf => ?_
       refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h17 fr hfr => ?_
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h18 S' hS' => ?_
+      refine Grown.Keeps.bind (StateIn.ite_keeps lf _ _ _) fun h18 S' hS' => ?_
       intro X hX
       dsimp only [Grown.pure, TmIn.lift_tm]
       have hru' := hru X (by le_chain)
@@ -280,7 +280,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
         · show X.den M fr.id = _
           rw [hfr' M, TmIn.lift_id, show (X.den M rej.id).toBool = false from Bool.eq_false_iff.2 h]
           exact hR.fresh
-      have hS'M := fun s' => (hS' X hX).2 lf M s'
+      have hS'M := fun s' => hS' X hX M s'
       rw [etk]
       split at hrel
       · rename_i hcall
@@ -683,29 +683,31 @@ theorem ids_flatten_one {l : List IdV} : (yss : List (List (Tm .bool × Tm (L.so
     simpa using h0.append (ids_flatten_one yss i (by simpa using hi) h
       fun j hjl hne => hj (j + 1) (by simpa using hjl) (by omega))
 
-/-- The state the fold of `SymState.ite` over the parts builds is the first picked part's after state. -/
-theorem foldrIte_made : (oks : List (KindPart L v lf n)) → {S : SymState L v} → {st : TermTable} →
-    (∀ x ∈ oks, x.kind.picks.Valid st ∧ x.after.Valid st) → S.Valid st →
-    Made st (oks.foldrM (fun x r => SymState.ite x.kind.picks x.after r) S st) fun X S' => S'.Valid X ∧
-      ∀ M s y, oks.find? (fun x => (X.den M x.kind.picks.id).toBool) = some y → StateRel X M L lf y.after s →
-        StateRel X M L lf S' s
-  | [], _, _, _, hS => by
-    rw [List.foldrM_nil]
-    exact Made.pure' fun X hX => ⟨hS.le hX, fun _ _ _ h => by cases h⟩
-  | x :: l, S, st, hv, hS => by
-    rw [List.foldrM_cons]
-    refine Made.bind' (foldrIte_made l (fun y hy => hv y (List.mem_cons_of_mem _ hy)) hS) fun r st1 h1 hr => ?_
+/-- The state after the first of `ps` whose kind is picked, `S` where none is; picked from the last. -/
+def stateAfter {t : TermTable} (S : StateIn L v t) : (ps : List (KindPart L v lf n)) →
+    (∀ x ∈ ps, x.kind.picks.Valid t ∧ x.after.Valid t) → Grown t (StateIn L v)
+  | [], _ => .pure S
+  | x :: ps, hv =>
+    (stateAfter S ps fun y hy => hv y (List.mem_cons_of_mem _ hy)).bind fun h1 r =>
     have hx := hv x List.mem_cons_self
-    refine (SymState.ite_made (hx.1.le h1) (hx.2.le h1) (hr _ (Le.refl _)).1).mono fun X S' hX hS' =>
-      ⟨hS'.1, fun M s y hy hR => ?_⟩
+    StateIn.ite ⟨x.kind.picks.id, hx.1.le h1⟩ ⟨x.after, hx.2.le h1⟩ r
+
+theorem stateAfter_keeps {t : TermTable} (S : StateIn L v t) : (ps : List (KindPart L v lf n)) →
+    (hv : ∀ x ∈ ps, x.kind.picks.Valid t ∧ x.after.Valid t) → (stateAfter S ps hv).Keeps fun X S' =>
+      ∀ M s y, ps.find? (fun x => (X.den M x.kind.picks.id).toBool) = some y → StateRel X M L lf y.after s →
+        StateRel X M L lf S'.val s
+  | [], _ => fun _ _ _ _ _ h => by cases h
+  | x :: ps, hv => by
+    unfold stateAfter
+    refine Grown.Keeps.bind (stateAfter_keeps S ps _) fun h1 r hr => (StateIn.ite_keeps lf _ _ _).mono ?_
+    intro X hX hS' M s y hy hR
     rw [List.find?_cons] at hy
     split at hy
     · rename_i hp
       cases hy
-      exact (hS'.2 lf M s).1 hp hR
+      exact (hS' M s).1 hp hR
     · rename_i hp
-      exact (hS'.2 lf M s).2 (by simpa [TermTable.Holds] using hp)
-        ((hr X ((SymState.ite_made (hx.1.le h1) (hx.2.le h1) (hr _ (Le.refl _)).1).le.trans hX)).2 M s y hy hR)
+      exact (hS' M s).2 (Bool.eq_false_iff.1 hp) (hr X ((Grown.le _).trans hX) M s y hy hR)
 
 /-- The ids the steps' out lines show, each kind's guarded by its condition. -/
 def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
@@ -863,10 +865,7 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
   (kindParts L P v chk senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (h0.trans h1)
     (S.lift h1) (hsh.le h1) sel).bind fun {t2} h2 oks =>
   have hk := oks.valid
-  -- The fold of `SymState.ite` is read off its claim; spelled out here it unifies only after unfolding `foldrM`.
-  (B.grown (t := t2) _
-    (foldrIte_made oks.val (fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩) (S.valid.le (h1.trans h2)))).bind
-    fun {t3} h3 S' =>
+  (stateAfter (S.lift (h1.trans h2)) oks.val fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩).bind fun {t3} h3 S' =>
   (G.lit true).bind fun {t4} h4 tv =>
   (firstPicks (oks.val.map (·.kind.picks)) (fun q hq => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (h3.trans h4)) tv).bind fun {t5} h5 firsts =>
@@ -877,7 +876,7 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le l6).bind fun h7 one =>
   .pure ⟨⟨[.int] ++ pk.1.flatMap (·.tys), [.int] ++ pk.1.flatMap (·.sorts senv.inputs),
       oks.val.map (·.assert) ++ [one.tm], ⟨sel.tm, S.val, S'.val, oks.val.map (·.kind), shows.val⟩, pk.2⟩,
-    (S'.holds _ (.refl _)).1.le (h4.trans (h5.trans (h6.trans h7))),
+    S'.valid.le (h4.trans (h5.trans (h6.trans h7))),
     ⟨shows.valid.le h7, fun k hk' => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk'
       exact ⟨(hk x hx).2.1.le (l6.trans h7), (hk x hx).1.le (l6.trans h7)⟩⟩,
@@ -895,7 +894,7 @@ theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
   unfold unrollOne
   refine Grown.Keeps.bind (G.var_keeps _ b) fun h1 sel hsel => ?_
   refine Grown.Keeps.bind (kindParts_keeps chk senv goal shown _ _ _ _ _) fun h2 oks hoks => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 S' hS' => ?_
+  refine Grown.Keeps.bind (stateAfter_keeps _ _ _) fun h3 S' hS' => ?_
   refine Grown.Keeps.bind (G.lit_holds true) fun h4 tv htv => ?_
   refine Grown.Keeps.bind (firstPicks_keeps _ _ _) fun h5 firsts hfs => ?_
   refine Grown.Keeps.bind (showsT_keeps hc _ _) fun h6 shows hsw => ?_
@@ -931,7 +930,7 @@ theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     obtain ⟨hrel, hshw, a, g, haf, ha2, hG, hg⟩ :=
       hK.sound M s seen y hR hinv hsn (hA _ (List.mem_append_left _ (List.mem_map_of_mem hxm))) hxp hy
     refine ⟨x.kind, by simp only [UnrollStep.taken, TermTable.denOf_eq]; rw [List.find?_map, hx]; rfl, hy, hrel, hshw,
-      fun hnf => ?_, a, g, haf, fun s' h => hS'X.2 M s' x hx (ha2 ▸ h), hG, hg⟩
+      fun hnf => ?_, a, g, haf, fun s' h => hS'X M s' x hx (ha2 ▸ h), hG, hg⟩
     obtain ⟨i, hi, hxi, hbefore⟩ := find?_getElem oks.val hx
     have hlen : firsts.ids.length = oks.val.length := by rw [hfsX.1, List.length_map]
     have hi' : i < firsts.ids.length := by omega
