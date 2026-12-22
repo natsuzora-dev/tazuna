@@ -67,7 +67,7 @@ open TermTable
 /-- The state `a` where `c` holds, else `b`. -/
 def StateIn.ite {t : TermTable} (c : TmIn t .bool) (a b : StateIn L v t) : Grown t (StateIn L v) :=
   (G.ite c a.data b.data).bind fun h1 data =>
-  (G.ite (c.lift h1) ⟨a.val.now.id, a.valid.2.1.le h1⟩ ⟨b.val.now.id, b.valid.2.1.le h1⟩).bind fun h2 now =>
+  (G.ite (c.lift h1) (a.now.lift h1) (b.now.lift h1)).bind fun h2 now =>
   (G.ite (c.lift (by le_chain)) (a.fresh.lift (by le_chain)) (b.fresh.lift (by le_chain))).bind fun h3 fresh =>
   (G.ite (c.lift (by le_chain)) (a.nextId.lift (by le_chain)) (b.nextId.lift (by le_chain))).bind fun h4 nextId =>
   (G.ite (c.lift (by le_chain)) (a.pending.lift (by le_chain)) (b.pending.lift (by le_chain))).bind fun h5 pending =>
@@ -161,8 +161,8 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (G.or (nre.lift h12) fok).bind fun h13 o2 =>
     (G.andT (o1.lift (by le_chain)) o2).bind fun h14 tk =>
     (G.int 1).bind fun h15 one =>
-    (G.add ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩ one).bind fun h16 sf =>
-    (G.ite (rej.lift (by le_chain)) sf ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩).bind fun h17 fr =>
+    (G.add (S.fresh.lift (by le_chain)) one).bind fun h16 sf =>
+    (G.ite (rej.lift (by le_chain)) sf (S.fresh.lift (by le_chain))).bind fun h17 fr =>
     have l17 : t.Le _ := by le_chain
     StateIn.ite (rea.lift (by le_chain)) ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le l17) (S.valid.2.1.le l17)⟩
       ⟨{ S.val with fresh := fr.tm }, S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17,
@@ -172,7 +172,7 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
   | .response .., .response o, ho =>
     (FinishIn.ok ⟨o.finish, ho.2.2⟩).bind fun h1 fok =>
     (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ fok).bind fun h2 c =>
-    .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (h1.trans h2)) (S.valid.2.1.le (h1.trans h2))⟩)
+    .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
   | .event .., .event o, ho =>
     (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
     .pure (fok, ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
@@ -181,8 +181,8 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
     (G.var .int advance).bind fun h4 av =>
-    (G.add ⟨S.val.now.id, S.valid.2.1.le (by le_chain)⟩ av).bind fun h5 nw =>
-    .pure (c.lift (h4.trans h5), ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
+    (G.add (S.now.lift (by le_chain)) av).bind fun h5 nw =>
+    .pure (c.lift (by le_chain), ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
   | .timer .., .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
@@ -247,7 +247,7 @@ def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : T
     (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) : Grown t (TmIn · .bool) :=
   (G.int inp.kind.pick).bind fun h1 k =>
   (G.eq (sel.lift h1) k).bind fun h2 e =>
-  (StepOutIn.case (o.lift (h1.trans h2))).bind fun h3 c =>
+  (StepOutIn.case (o.lift (by le_chain))).bind fun h3 c =>
   G.andT (e.lift h3) c
 
 open TermTable in
@@ -269,7 +269,7 @@ theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : N
   have lX := (G.andT _ _).le.trans hX
   rw [hr M, TmIn.lift_tm, hc X lX M]
   refine and_congr ?_ Iff.rfl
-  simp only [TermTable.Holds, TmIn.tm, he X (h3.trans lX) M, hk X (h2.trans (h3.trans lX)) M, Val.toBool]
+  simp only [TermTable.Holds, TmIn.tm, he X (by le_chain) M, hk X (by le_chain) M, Val.toBool]
   exact val_beq_iff
 
 /-- Each of `ps` and-ed with `before` and with none of the ones before it holding: the first that holds is the only
@@ -279,10 +279,10 @@ def firstPicks : (ps : List (Tm .bool)) → {t : TermTable} → (∀ p ∈ ps, p
   | p :: ps, _, hps, before =>
     (G.andT before ⟨p.id, hps p (.head _)⟩).bind fun h1 here =>
     (G.not ⟨p.id, (hps p (.head _)).le h1⟩).bind fun h2 np =>
-    (G.andT (before.lift (h1.trans h2)) np).bind fun h3 nb =>
-    (firstPicks ps (fun q hq => (hps q (.tail _ hq)).le (h1.trans (h2.trans h3))) nb).bind fun h4 fs =>
-    .pure ⟨(here.lift (h2.trans (h3.trans h4))).tm :: fs.val, fun f hf => (List.mem_cons.1 hf).elim
-      (fun e => e ▸ (here.lift (h2.trans (h3.trans h4))).valid) (fs.valid f)⟩
+    (G.andT (before.lift (by le_chain)) np).bind fun h3 nb =>
+    (firstPicks ps (fun q hq => (hps q (.tail _ hq)).le (by le_chain)) nb).bind fun h4 fs =>
+    .pure ⟨(here.lift (by le_chain)).tm :: fs.val, fun f hf => (List.mem_cons.1 hf).elim
+      (fun e => e ▸ (here.lift (by le_chain)).valid) (fs.valid f)⟩
 
 open TermTable in
 /-- The `i`th condition `firstPicks` builds holds where `before` and the `i`th of `ps` hold and none before it does. -/
@@ -301,9 +301,9 @@ theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps :
     intro X hX
     dsimp only [Grown.pure]
     have hfs' := hfs X hX
-    have hh' := hh X (h2.trans (h3.trans (h4.trans hX)))
-    have hnb' := hnb X (h4.trans hX)
-    have hnp' := hnp X (h3.trans (h4.trans hX))
+    have hh' := hh X (by le_chain)
+    have hnb' := hnb X (by le_chain)
+    have hnp' := hnp X (by le_chain)
     refine ⟨by simp [hfs'.1], fun M i hi hpi => ?_⟩
     cases i with
     | zero =>

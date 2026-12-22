@@ -31,16 +31,14 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     (G.knownSlots (L.dtOf (.list (.dsl .request [v.event]))) E.requests.dt E.requests.n [L.sort (.dsl .request [v.event])]
       l.1).bind fun h2 LS =>
     (splitItems senv.requests LS).bind fun h3 SP =>
-    have l3 := h1.trans (h2.trans h3)
-    (externalSlots L senv E.unit.d (shapeIdxs lf.shapes os ⟨[], .reaction x.name⟩) (dflt.lift l3) .nil SP.1.val SP.1.valid
-      (n.lift l3)).bind fun h4 N =>
-    (ownSlots SP.2.val (SP.2.valid.le h4) (q.lift (l3.trans h4))).bind fun h5 O =>
-    have l5 := l3.trans (h4.trans h5)
-    (reactionSlots lf os senv E xs rcs (fun p hp => hcs p (by simp [PerItem.toSigma, hp])) (h0.trans l5) (cx.lift l5)
-      (ev.lift l5) (dflt.lift l5) (N.2.lift h5) O.2).bind fun h6 r =>
-    (G.andT (l.2.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))) r.2).bind fun h7 c =>
-    (G.andT ⟨rc.fits.id, hrc.1.2.1.le (h0.trans (l5.trans (h6.trans h7)))⟩ c).bind fun h8 c' =>
-    .pure ((SendsIn.append ⟨N.1.lift h5, N.2.lift h5, O.1, O.2⟩ h6 r.1).lift (h7.trans h8), c')
+    (externalSlots L senv E.unit.d (shapeIdxs lf.shapes os ⟨[], .reaction x.name⟩) (dflt.lift (by le_chain)) .nil SP.1.val SP.1.valid
+      (n.lift (by le_chain))).bind fun h4 N =>
+    (ownSlots SP.2.val (SP.2.valid.le h4) (q.lift (by le_chain))).bind fun h5 O =>
+    (reactionSlots lf os senv E xs rcs (fun p hp => hcs p (by simp [PerItem.toSigma, hp])) (by le_chain) (cx.lift (by le_chain))
+      (ev.lift (by le_chain)) (dflt.lift (by le_chain)) (N.2.lift h5) O.2).bind fun h6 r =>
+    (G.andT (l.2.lift (by le_chain)) r.2).bind fun h7 c =>
+    (G.andT ⟨rc.fits.id, hrc.1.2.1.le (by le_chain)⟩ c).bind fun h8 c' =>
+    .pure ((SendsIn.append ⟨N.1.lift h5, N.2.lift h5, O.1, O.2⟩ h6 r.1).lift (by le_chain), c')
 
 /-- `reactionSlots` from the step's data, time and event. -/
 def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))}
@@ -53,7 +51,7 @@ def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × 
   | x :: xs, rcs, hcs, R, _, h0, data, now, ev, dflt, n, q =>
     let E := R (List.cons_ne_nil x xs)
     (reactionContextT L E.context data now).bind fun h1 cx =>
-    reactionSlots L lf os senv E (x :: xs) rcs hcs (h0.trans h1) cx (ev.lift h1) (dflt.lift h1) (n.lift h1) (q.lift h1)
+    reactionSlots L lf os senv E (x :: xs) rcs hcs (by le_chain) cx (ev.lift h1) (dflt.lift h1) (n.lift h1) (q.lift h1)
 
 end
 
@@ -157,7 +155,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     have x1 := h2.trans x2
     have hf0 : X0.Holds M rc.fits ↔ (x.react.fits L.count).1 := (hrc.2 M).1
     have hfX : X.Holds M rc.fits ↔ X0.Holds M rc.fits :=
-      TermTable.Holds.le (h0.trans (h1.trans x1)) hrc.1.2.1.1
+      TermTable.Holds.le (by le_chain) hrc.1.2.1.1
     have IH := hr X x6 M dat tnow ev hcx hev
     have hl' := fun hf => hl X x1 M hf (.inl (dat, tnow, ()), ev, ()) 
       ⟨_, _, rfl, relV_up _ _ _ _ hcx, _, _, rfl, relV_up _ _ _ _ hev, rfl⟩

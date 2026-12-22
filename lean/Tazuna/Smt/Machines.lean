@@ -179,7 +179,7 @@ open TermTable
 def ReactCode.fitsIn {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0) {t : TermTable}
     (h0 : X0.Le t) : Grown t (TmIn · .bool) :=
   (G.andT ⟨rc.on.fits.id, h.2.1.1.2.1.le h0⟩ ⟨rc.entry.fits.id, h.2.2.1.2.1.le h0⟩).bind fun h1 a =>
-  G.andT ⟨rc.instances.fits.id, h.1.1.2.1.le (h0.trans h1)⟩ a
+  G.andT ⟨rc.instances.fits.id, h.1.1.2.1.le (by le_chain)⟩ a
 
 theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0)
     {t : TermTable} (h0 : X0.Le t) : (ReactCode.fitsIn h h0).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
@@ -279,7 +279,7 @@ def MachineEnv.of (hd : d.termCoded = true) (he : e.termCoded = true) (m : Machi
   look (FoundColl.of L T (.list (.dsl .request [e])) [.dsl .request [e]]) fun requests _ =>
   if hslots : instances.n ≤ table.n then
     .pure (.ok ⟨⟨table, next, instances, hslots, stateDefault.val, keyDefault.val, timerOption, timer, keyTuple, requests, hk, hd, he,
-      code.val, checks.val⟩, code.valid.le (h1.trans h2), checks.valid.le (h1.trans h2), stateDefault.valid.le h2, keyDefault.valid⟩)
+      code.val, checks.val⟩, code.valid.le (by le_chain), checks.valid.le (by le_chain), stateDefault.valid.le h2, keyDefault.valid⟩)
   else .pure (.error (EncodeGap.layout (.instanceSlots m.table)))
 
 end

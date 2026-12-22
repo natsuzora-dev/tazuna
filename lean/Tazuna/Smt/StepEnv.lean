@@ -355,7 +355,7 @@ theorem natT_keeps (n : Nat) {t : TermTable} :
   refine (G.le_keeps _ _).mono fun X hX hc M => ?_
   have l2 := (G.le _ _).le.trans hX
   have e : ∀ i, M.vars n = .int i → (X.Holds M (G.le (z.lift h2) x).val.tm ↔ 0 ≤ i) := fun i hi => by
-    simp only [TermTable.Holds, TmIn.tm, hc M, TmIn.lift_id, hz X (h2.trans l2) M, hx X l2 M, hi]
+    simp only [TermTable.Holds, TmIn.tm, hc M, TmIn.lift_id, hz X (by le_chain) M, hx X l2 M, hi]
     exact decide_eq_true_iff
   exact ⟨fun ⟨k, hk⟩ => (e _ (natOf_eq hk)).2 (Int.natCast_nonneg k), fun ⟨i, hi⟩ hH =>
     ⟨i.toNat, by simp [natOf, hi, (e i hi).1 hH]⟩⟩
@@ -372,7 +372,7 @@ theorem SymInput.wfT.both_keeps {t : TermTable} {a : Grown t (TmIn · .bool)}
   refine Grown.Keeps.bind hb fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   have l2 := (G.andT _ _).le.trans hX
-  have ha := ha X (h2.trans l2) M
+  have ha := ha X (by le_chain) M
   have hb := hb X l2 M
   rw [hc M, TmIn.lift_tm]
   exact ⟨fun h => ⟨ha.1 h.1, hb.1 h.2⟩, fun hs h => ⟨ha.2 hs.1 h.1, hb.2 hs.2 h.2⟩⟩
@@ -491,10 +491,10 @@ def initState (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Option (Make 
   let tables ← noInstances L v.machines
   pure fun _ => (r _).bind fun _ r => (p _).bind fun h1 p => (tables _).bind fun h2 ts => ((G.int 0).sure (P := fun z => ∀ M, z.den M = .int 0) (G.int_keeps 0 _ (.refl _))).bind fun h3 z =>
     .pure ⟨⟨r.1.tm, z.1.tm, z.1.tm, z.1.tm, p.val, ts.val⟩,
-      ⟨r.1.valid.le (h1.trans (h2.trans h3)), z.1.valid, z.1.valid, z.1.valid, p.valid.1.le (h2.trans h3), fun q hq => (ts.valid.1 q hq).le h3⟩,
+      ⟨r.1.valid.le (by le_chain), z.1.valid, z.1.valid, z.1.valid, p.valid.1.le (by le_chain), fun q hq => (ts.valid.1 q hq).le h3⟩,
       fun M => ⟨by
-        show RelV L _ _ (TermTable.den _ M r.1.id); rw [r.1.den_at (h1.trans (h2.trans h3)) M]; exact r.2 M, z.2 M, z.2 M, z.2 M,
-        ⟨⟨[], List.Pairwise.nil⟩, (TermOf.stays.le p.valid (h2.trans h3)).2 M, .nil⟩, .le h3 _ _ _ ts.valid.1 (ts.valid.2 M)⟩⟩
+        show RelV L _ _ (TermTable.den _ M r.1.id); rw [r.1.den_at (by le_chain) M]; exact r.2 M, z.2 M, z.2 M, z.2 M,
+        ⟨⟨[], List.Pairwise.nil⟩, (TermOf.stays.le p.valid (by le_chain)).2 M, .nil⟩, .le h3 _ _ _ ts.valid.1 (ts.valid.2 M)⟩⟩
 
 end
 

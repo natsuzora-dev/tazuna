@@ -370,7 +370,7 @@ def instHoldT {t : TermTable} (checks : InstanceChecks)
   G.allMap checks.slots fun hle c hc =>
     (G.not ⟨c.occupied.id, (hv c hc).1.le hle⟩).bind fun h1 n =>
     (G.allT (c.rules.map (·.2)) fun q hq => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ((hv c hc).2 p hp).le (hle.trans h1)).bind fun h2 a =>
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ((hv c hc).2 p hp).le (by le_chain)).bind fun h2 a =>
     G.or (n.lift h2) a
 
 theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
@@ -483,7 +483,7 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
     (G.allT (co.decided.ensures.map (·.2)) fun x hx => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact ho.2.1.2.2.2 p hp).bind fun h1 al =>
     (G.andT ⟨co.decided.ok.id, ho.2.1.1.le h1⟩ al).bind fun h2 b =>
-    AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.1.le (h1.trans h2)⟩ b
+    AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.1.le (by le_chain)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.2.1⟩
   | .clock c, ho => ClockIn.taken ⟨c, ho⟩
   | _, _ => G.lit true
@@ -544,7 +544,7 @@ theorem instHoldT_holds {t : TermTable} (ic : InstanceChecks)
   refine (G.or_holds _ _).mono fun X hX hr M => ?_
   have x2 := (G.or _ _).le.trans hX
   refine (hr M).trans ?_
-  rw [TmIn.lift_tm, hn X (h2.trans x2) M, TmIn.tm_mk, ha X x2 M, List.forall_mem_map]
+  rw [TmIn.lift_tm, hn X (by le_chain) M, TmIn.tm_mk, ha X x2 M, List.forall_mem_map]
   simp only [Holds]
   exact Decidable.imp_iff_not_or.symm
 
@@ -588,7 +588,7 @@ def instBrokenT (sel : String) (checks : List InstanceChecks) {t : TermTable}
     exact hv cs hcs c hc
   (G.mapT TmIn.plain (checks.flatMap fun cs => cs.slots.map fun c => (c.occupied, c.rules)) fun hle pr hpr =>
     (brokenT sel pr.2 fun q hq => ((hv' pr hpr).2 q hq).le hle).bind fun h1 b =>
-    G.and ⟨pr.1.id, (hv' pr hpr).1.le (hle.trans h1)⟩ b).bind fun _ cs =>
+    G.and ⟨pr.1.id, (hv' pr hpr).1.le (by le_chain)⟩ b).bind fun _ cs =>
   G.anyT cs.val cs.valid
 
 theorem instBrokenT_keeps (sel : String) (checks : List InstanceChecks) {t : TermTable}
@@ -617,7 +617,7 @@ theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   have x2 := (G.andT _ _).le.trans hX
-  rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (h2.trans x2) M, List.forall_mem_map]
+  rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (by le_chain) M, List.forall_mem_map]
 
 section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
@@ -643,7 +643,7 @@ theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L 
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
     refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hc M => ?_
     have x2 := (AdmitIn.admittedAnd _ _).le.trans hX
-    rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (h2.trans x2) M, List.forall_mem_map]
+    rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (by le_chain) M, List.forall_mem_map]
     rfl
   | query => exact htrue
   | response r => exact fun _ _ _ => Iff.rfl
@@ -666,8 +666,8 @@ def OwnKindOut.breaks {t : TermTable} : (k : OwnKindOut L v lf) → k.Valid t �
       (G.allT (o.rules.map (·.2)) fun a ha => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact hk.2.1 p hp).bind fun h1 al =>
       (brokenT rule o.decided.ensures fun p hp => (hk.2.2.2 p hp).le h1).bind fun h2 br =>
-      (G.andT ⟨o.decided.ok.id, hk.2.2.1.le (h1.trans h2)⟩ br).bind fun h3 b =>
-      G.andT (al.lift (h2.trans h3)) b
+      (G.andT ⟨o.decided.ok.id, hk.2.2.1.le (by le_chain)⟩ br).bind fun h3 b =>
+      G.andT (al.lift (by le_chain)) b
     else G.lit false
   | .command name o, hk, .ownRequest c =>
     if name = c then
@@ -696,8 +696,8 @@ theorem OwnKindOut.breaks_keeps {t : TermTable} (k : OwnKindOut L v lf) (hk : k.
         refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
         refine (G.andT_holds _ _).mono fun X hX hr M => ?_
         have l3 := (G.andT _ _).le.trans hX
-        rw [hr M, TmIn.lift_tm, hal X (h2.trans (h3.trans l3)) M, List.forall_mem_map, hb X l3 M, TmIn.tm_mk,
-          hbr X (h3.trans l3) M]
+        rw [hr M, TmIn.lift_tm, hal X (by le_chain) M, List.forall_mem_map, hb X l3 M, TmIn.tm_mk,
+          hbr X (by le_chain) M]
         simp [OwnKindOut.Breaks, he]
       · rename_i he
         exact lf0 fun _ _ h => he h.1
@@ -737,10 +737,10 @@ def SettleOut.breaks {t : TermTable} (o : SettleOut L v lf) (ho : o.Valid t) (g 
   | _ =>
     (G.mapT TmIn.plain o.steps fun hle s hs =>
       (G.mapT TmIn.plain s.2.kinds fun hle' k hk =>
-        (k.2.breaks (((ho.1 s hs).2.1 k hk).2.le (hle.trans hle')) g).bind fun h1 b =>
-        G.andT ⟨k.1.id, ((ho.1 s hs).2.1 k hk).1.le (hle.trans (hle'.trans h1))⟩ b).bind fun h2 bs =>
+        (k.2.breaks (((ho.1 s hs).2.1 k hk).2.le (by le_chain)) g).bind fun h1 b =>
+        G.andT ⟨k.1.id, ((ho.1 s hs).2.1 k hk).1.le (by le_chain)⟩ b).bind fun h2 bs =>
       (G.anyT bs.val bs.valid).bind fun h3 y =>
-      G.andT ⟨s.1.id, (ho.1 s hs).1.le (hle.trans (h2.trans h3))⟩ y).bind fun _ as =>
+      G.andT ⟨s.1.id, (ho.1 s hs).1.le (by le_chain)⟩ y).bind fun _ as =>
     G.anyT as.val as.valid
 
 theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Valid t) (g : FaultTarget) :
@@ -763,7 +763,7 @@ theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Va
     refine Grown.Keeps.bind (G.anyT_holds _ _) fun h3 y hy => ?_
     refine (G.andT_holds _ _).mono fun X hX ha M => ?_
     have l3 := (G.andT _ _).le.trans hX
-    rw [ha M, TmIn.tm_mk, hy X l3 M, forall2_exists_iff (fun k b h => h M) (hbs X (h3.trans l3))]
+    rw [ha M, TmIn.tm_mk, hy X l3 M, forall2_exists_iff (fun k b h => h M) (hbs X (by le_chain))]
   refine (G.anyT_holds _ _).mono fun X hX hr M => ?_
   rw [hr M, forall2_exists_iff (fun s a h => h M) (has X ((G.anyT _ _).le.trans hX)), hb]
 
@@ -805,7 +805,7 @@ def AdmitIn.ensuresBroken {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : Decide
     (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) : Grown t (TmIn · .bool) :=
   (brokenT rule d.ensures hen).bind fun h1 br =>
   (G.andT ⟨d.ok.id, hd.le h1⟩ br).bind fun h2 b =>
-  AdmitIn.admittedAnd (a.lift (h1.trans h2)) b
+  AdmitIn.admittedAnd (a.lift (by le_chain)) b
 
 theorem AdmitIn.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej)
     (rule : String) (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) :
@@ -892,7 +892,7 @@ def StepOutIn.breaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) (
       (fo.settle.breaks (hfv.1.le h2) g).bind fun h3 b =>
       (G.andT (r.lift h3) b).bind fun h4 a =>
       G.anyT (top.val ++ [a.tm]) fun x hx => (List.mem_append.1 hx).elim
-        (fun hx => (top.valid x hx).le (h2.trans (h3.trans h4)))
+        (fun hx => (top.valid x hx).le (by le_chain))
         fun hx => (List.mem_singleton.1 hx) ▸ a.valid
     | none => G.anyT (top.val ++ []) fun x hx => top.valid x (by simpa using hx)
 
@@ -910,9 +910,9 @@ theorem StepOutIn.breaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 a ha => ?_
       refine (G.andT_holds _ _).mono fun X hX hx M => ?_
       have l5 := (G.andT _ _).le.trans hX
-      rw [hx M, TmIn.lift_tm, ha X l5 M, TmIn.lift_tm, hnf X (h4.trans (h5.trans l5)) M,
-        hf X (h3.trans (h4.trans (h5.trans l5))) M, hb X (h5.trans l5) M,
-        hr X (h2.trans (h3.trans (h4.trans (h5.trans l5)))) M]
+      rw [hx M, TmIn.lift_tm, ha X l5 M, TmIn.lift_tm, hnf X (by le_chain) M,
+        hf X (by le_chain) M, hb X (by le_chain) M,
+        hr X (by le_chain) M]
       simp only [StepOut.Breaks, hfo, Option.some.injEq, exists_eq_left']
     · rename_i hfo
       intro X hX M
@@ -929,9 +929,9 @@ theorem StepOutIn.breaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v
       refine (G.anyT_holds _ _).mono fun X hX hx M => ?_
       have l4 := (G.anyT _ _).le.trans hX
       rw [hx M]
-      simp only [StepOut.Breaks, ← htop X (h2.trans (h3.trans (h4.trans l4))) M, List.mem_append,
+      simp only [StepOut.Breaks, ← htop X (by le_chain) M, List.mem_append,
         List.mem_singleton, or_and_right, exists_or, exists_eq_left, hfo, Option.some.injEq, exists_eq_left',
-        ha X l4 M, TmIn.lift_tm, In.lift_val, hr X (h3.trans (h4.trans l4)) M, hb X (h4.trans l4) M]
+        ha X l4 M, TmIn.lift_tm, In.lift_val, hr X (by le_chain) M, hb X (by le_chain) M]
     · rename_i hfo
       refine (G.anyT_holds _ _).mono fun X hX hx M => ?_
       rw [hx M]
@@ -1056,8 +1056,8 @@ def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} 
     Grown t StateContext :=
   ((S.wf L lf).get (wf_isSome lf coded S)).bind fun h1 wf =>
   ((pendingBelowT L (S.pending.lift h1) (S.nextId.lift h1)).get (pendingBelowT_isSome coded _ _)).bind fun h2 below =>
-  ((namesStateT L (S.lift (h1.trans h2))).get (namesStateT_isSome lf coded _)).bind fun h3 names =>
-  .pure ⟨wf.lift (h2.trans h3), below.lift h3, names⟩
+  ((namesStateT L (S.lift (by le_chain))).get (namesStateT_isSome lf coded _)).bind fun h3 names =>
+  .pure ⟨wf.lift (by le_chain), below.lift h3, names⟩
 
 /-- The state's context: where the state terms decode to a state whose names stay below its counter, it holds, and
 where its checks hold of terms in their sorts, the state decodes. -/
@@ -1330,7 +1330,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
     · exact .inl rfl
     · exact .inr (congrArg TmIn.tm (List.mem_singleton.1 h))
   · have hfitsX : ∀ M, X.Holds M senv.code.service.invariantsFits ↔ RuleV.fits L.count v.invariants :=
-      (hok.code.1.le ((h0.trans h1).trans e1)).2.2.2
+      (hok.code.1.le (by le_chain)).2.2.2
     refine ⟨ri.1.val, ri.2.tm, rc.1.val, rc.2.tm, (ri.2.lift e10).valid, fun p hp => (ri.1.valid p hp).le e10,
       fun p hp c hc => let h := rc.1.valid p hp c hc; ⟨h.1.le e11, h.2.1.le e11, fun q hq => (h.2.2 q hq).le e11⟩,
       (rc.2.lift e11).valid, fun M => ?_, fun M => ?_, hriX, hckX⟩

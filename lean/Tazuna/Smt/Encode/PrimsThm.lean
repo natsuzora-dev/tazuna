@@ -25,7 +25,7 @@ theorem rel_closed {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps 
 theorem always_keeps {r : Ty} {x : Grown t (CodeIn L r)} {y : r.den T} (hx : x.Keeps fun X c => Rel M L X r y c.val) :
     KeepsOk (always x) fun X o => X.Holds M o.2.tm ∧ Rel M L X r y o.1.val :=
   .ofG (.bind hx fun _ _ hc => .bind (lit_keeps true) fun h _ ht X hX =>
-    ⟨congrArg Val.toBool (ht X hX M), hc X (h.trans hX)⟩)
+    ⟨congrArg Val.toBool (ht X hX M), hc X (by le_chain)⟩)
 
 theorem one_keeps {r : Ty} {x : Grown t (TmIn · (L.sort r))} {h : r.termCoded = true} {y : r.den T}
     (hx : x.Keeps fun X v => RelV L r y (X.den M v.id)) :
@@ -82,7 +82,7 @@ theorem slotTerms_keeps {ps : List Ty} {r : Ty} {ss : List SmtSort} {g : (Ty.fn 
       have h := CodeIn.app_keeps hf _ y hs X hX o e
       exact ⟨h.1, fun φ hφ φs => (h.2 φ φs hφ (frels_of_notFn (fun a ha => Ty.notFn_of_termCoded (hp a ha)) _ _ _)).1⟩
     · cases e
-      refine ⟨fun y hy => ⟨fun hc => hx X (h2.trans hX) _ ((hv X (h2.trans hX) y hy).1 hc), (hv X (h2.trans hX) y hy).2⟩, ?_⟩
+      refine ⟨fun y hy => ⟨fun hc => hx X (by le_chain) _ ((hv X (by le_chain) y hy).1 hc), (hv X (by le_chain) y hy).2⟩, ?_⟩
       exact forall2_imp (fun _ _ h y hy => ⟨(h y hy).1, fun φ hφ => (h y hy).2 φ (hφ.le h1)⟩) (hR X hX)
 
 /-- The occupied slots of `S` hold the items `xs`, in some order; each slot's items are `w` in number. -/
@@ -113,7 +113,7 @@ theorem onBag_keeps {F : TermTable → Type} {a : Ty} {b : TmIn t (L.sort (.bag 
     obtain rfl := (hS _ (.refl _)).1
     refine hk h d dt S hc fun X hX => ?_
     obtain ⟨sv, ys, e, hl, hw, hp, hh⟩ := bag_val hb hc
-    exact ⟨sv, ys, (hS X hX).2 M sv ((b.den_at (h.trans hX) M).trans e) hl hw, hw, hp, hh⟩
+    exact ⟨sv, ys, (hS X hX).2 M sv ((b.den_at (by le_chain) M).trans e) hl hw, hw, hp, hh⟩
 
 theorem onTable_keeps {F : TermTable → Type} {k w : Ty} {b : TmIn t (L.sort (.table k w))} {x : (Ty.table k w).den T}
     (hb : RelV L (.table k w) x (t.den M b.id)) {g : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort k, L.sort w] → GrownE u F}
@@ -124,7 +124,7 @@ theorem onTable_keeps {F : TermTable → Type} {k w : Ty} {b : TmIn t (L.sort (.
     obtain rfl := (hS _ (.refl _)).1
     refine hk h d dt S hc fun X hX => ?_
     obtain ⟨sv, ys, e, hl, hw, hp, hh⟩ := table_val hb hc
-    exact ⟨sv, ys, (hS X hX).2 M sv ((b.den_at (h.trans hX) M).trans e) hl hw, hw, hp, hh⟩
+    exact ⟨sv, ys, (hS X hX).2 M sv ((b.den_at (by le_chain) M).trans e) hl hw, hw, hp, hh⟩
 
 section
 variable {ps : List Ty} {r : Ty} {ss : List SmtSort} {hss : ps.map L.sort = ss} {f : CodeIn L (.fn ps r) t} {S : SlotsIn t ss}
@@ -154,9 +154,9 @@ theorem overSlots_keeps {o : Ty} {use : {u : TermTable} → SlotsIn u ss → Tms
       ∀ φ, FRel M L t (.fn ps r) g φ f.val → (X.Holds M c.2.tm ↔ allFit xs fun x => (φ (toD x) toF).1) :=
   .bind (slotTerms_at toD toF hE hf hS) fun h1 R hR => .ofG (.bind (huse h1 _) fun h2 x hx => .bind (allSlotT_holds _ _)
     fun h3 c hc X hX => by
-      obtain ⟨sv, ys, _, hw, hp, _, ha, hex⟩ := hR X (h2.trans (h3.trans hX))
+      obtain ⟨sv, ys, _, hw, hp, _, ha, hex⟩ := hR X (by le_chain)
       have hc := hc X hX M
-      exact ⟨fun h => (rel_ofTerm (h := ho) hX).2 (hx X (h3.trans hX) sv ys hw hp (ha (hc.1 h))), fun φ hφ => hc.trans (hex φ hφ)⟩)
+      exact ⟨fun h => (rel_ofTerm (h := ho) hX).2 (hx X (by le_chain) sv ys hw hp (ha (hc.1 h))), fun φ hφ => hc.trans (hex φ hφ)⟩)
 
 theorem mapOver_keeps {β : Type} {E' : β → List Val → Prop} {c : Ty} {item : List Ty}
     {N : SlotItems ss → Tm (L.sort r) → SlotItems (item.map L.sort)} {hN : ∀ {u xs q}, xs.Valid u → q.Valid u → (N xs q).Valid u}
@@ -170,9 +170,9 @@ theorem mapOver_keeps {β : Type} {E' : β → List Val → Prop} {c : Ty} {item
         (X.Holds M o.2.tm ↔ allFit xs (fun x => (φ (toD x) toF).1) ∧ xs.length ≤ L.count c) :=
   .bind (slotTerms_at toD toF hE hf hS) fun h1 R hR => .bind (collOf_keeps E' _) fun h2 x hx => .ofG (.bind (allSlotT_holds _ _)
     fun h3 c1 hc1 => .bind (andT_holds _ _) fun h4 c2 hc2 X hX => by
-      obtain ⟨sv, ys, hSd, hw, hp, hh, ha, hex⟩ := hR X (h2.trans (h3.trans (h4.trans hX)))
-      have hx := hx X (h3.trans (h4.trans hX))
-      have hc2 := (hc2 X hX M).trans (and_congr (hc1 X (h4.trans hX) M) Iff.rfl)
+      obtain ⟨sv, ys, hSd, hw, hp, hh, ha, hex⟩ := hR X (by le_chain)
+      have hx := hx X (by le_chain)
+      have hc2 := (hc2 X hX M).trans (and_congr (hc1 X (by le_chain) M) Iff.rfl)
       have key := fun hg => mapSlots_den to N (hto X) (ha hg)
       refine ⟨fun h => ?_, fun φ hφ => hc2.trans ((and_congr_right fun hg => ?_).trans (and_congr (hex φ hφ) Iff.rfl))⟩
       · obtain ⟨hg, hf⟩ := hc2.1 h
@@ -195,7 +195,7 @@ theorem viewOver_keeps {α β : Type} {E : α → List Val → Prop} {E' : β �
       (X.Holds M o.2.tm ↔ xs.length ≤ L.count c) :=
   .bind (.ofG (lit_keeps true)) fun h1 tr _ => .bind (collOf_keeps E' _) fun h2 x hx X hX _ e => by
     cases e
-    obtain ⟨sv, ys, hSd, hw, hp, hh⟩ := hS X (h1.trans (h2.trans hX))
+    obtain ⟨sv, ys, hSd, hw, hp, hh⟩ := hS X (by le_chain)
     have hx := hx X hX
     obtain ⟨sv', h1', _, h3', h4'⟩ := mapSlots_den to (fun xs (_ : Tm .bool) => N xs) (fun y xs _ h _ => hto X y xs h)
       (aligned_map (V := fun _ _ => True) (fun _ => tr.tm) (fun _ _ _ => trivial) hSd hh)

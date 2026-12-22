@@ -232,15 +232,13 @@ def _root_.Tazuna.Ir.Closure.define (L : Layout) {ps : List Ty} {r : Ty} (f : Cl
       .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (s.1.up h1) xs.1) fun h2 o ho =>
       .after fun h3 A X hX d hd => by
         cases hd
-        have l2 := h3.trans hX
-        have l1 := h1.trans (h2.trans l2)
-        refine ⟨⟨(o.1.term hr).valid.le l2, s.2.valid.le l1, o.2.valid.le l2, fun B e => (A.valid B e).le hX⟩, fun M => ?_⟩
-        refine ⟨(hsc X l1 M).1, fun hh xs' vals hv => ?_⟩
-        have hh := (hsc _ (.refl _) (M.at vals)).2 ((hsc _ (.refl _) (M.at vals)).1.2 ((hsc X l1 M).1.1 hh))
+        refine ⟨⟨(o.1.term hr).valid.le (by le_chain), s.2.valid.le (by le_chain), o.2.valid.le (by le_chain), fun B e => (A.valid B e).le hX⟩, fun M => ?_⟩
+        refine ⟨(hsc X (by le_chain) M).1, fun hh xs' vals hv => ?_⟩
+        have hh := (hsc _ (.refl _) (M.at vals)).2 ((hsc _ (.refl _) (M.at vals)).1.2 ((hsc X (by le_chain) M).1.1 hh))
         have hrels := xs.2 (M.at vals) xs' vals (fun j v hj => by rw [Nat.zero_add]; exact SolverModel.at_params M hj) hv
-        obtain ⟨hR, hF⟩ := ho X l2 (M.at vals) f.eval xs' (hh.1.le h1) hrels
+        obtain ⟨hR, hF⟩ := ho X (by le_chain) (M.at vals) f.eval xs' (hh.1.le h1) hrels
         obtain ⟨e1, -⟩ := hF ((f.fits L.count).2, Fittings.dflt ps) ⟨hh.2.le h1, frels_of_notFn (fun a ha => Ty.notFn_of_termCoded (termsCoded_of_all hps a ha)) _ _ _⟩
-        exact ⟨e1, fun h => (rel_term hr _ l2).1 (hR h)⟩)
+        exact ⟨e1, fun h => (rel_term hr _ (by le_chain)).1 (hR h)⟩)
 
 /-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
 def _root_.Tazuna.Ir.StructureFreeSite.define (L : Layout) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
@@ -253,8 +251,7 @@ def _root_.Tazuna.Ir.StructureFreeSite.define (L : Layout) {Γ ps : List Ty} {r 
       .after fun h2 xs =>
       .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (f.1.up h2) xs.1) fun h3 o ho X hX d hd => by
         cases hd
-        have l1 := h2.trans (h3.trans hX)
-        refine ⟨⟨(o.1.term hr).valid.le hX, f.2.valid.le l1, o.2.valid.le hX⟩, fun M env vs xs' ws hv hw => ?_⟩
+        refine ⟨⟨(o.1.term hr).valid.le hX, f.2.valid.le (by le_chain), o.2.valid.le hX⟩, fun M env vs xs' ws hv hw => ?_⟩
         have hlen := relVs_length _ _ hv
         have hρ := σ.2 (M.at (vs ++ ws)) _ vs (fun j v hj => by
           rw [Nat.zero_add]
@@ -262,7 +259,7 @@ def _root_.Tazuna.Ir.StructureFreeSite.define (L : Layout) {Γ ps : List Ty} {r 
         have hrels := xs.2 (M.at (vs ++ ws)) xs' ws (fun j v hj => SolverModel.at_params M (by
           rw [List.getElem?_append_right (by omega), show Γ.length + j - vs.length = j by omega]; exact hj)) hw
         have nf := frels_of_notFn (M := M.at (vs ++ ws)) (X := u0) (notFn_of_holdsFns s.hF) (Ty.up _ s.hΓ env) (Fittings.dflt Γ) σ.1.val
-        have e0 := ((hf X l1 (M.at (vs ++ ws)) _ hρ).2 _ nf).1
+        have e0 := ((hf X (by le_chain) (M.at (vs ++ ws)) _ hρ).2 _ nf).1
         obtain ⟨hr1, hk1⟩ := hf _ (.refl _) (M.at (vs ++ ws)) _ hρ
         refine ⟨e0, fun hh => ?_⟩
         have hh1 := (hk1 _ nf).1.2 (e0.1 hh)
@@ -340,11 +337,11 @@ theorem HandlerDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L p
     refine .bind (Grown.keeps_at hd'.1 _ (LastArms.callOut_den h _ _)) fun h1 _ ho => ?_
     refine .bind (Grown.keeps_at (hd'.2.2.1.le h1) _ (LastArms.callFits_den (h.le h1) _ _)) fun h2 _ hf =>
       fun X hX M => ⟨?_, hf X hX M⟩
-    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (h2.trans hX) M)
+    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
   · refine .bind (Grown.keeps_at hd'.1 _ (G.call_den _ _)) fun h1 _ ho => ?_
     refine .bind (Grown.keeps_at (hd'.2.2.1.le h1) _ (G.leafCall_den _ _)) fun h2 f hf =>
       fun X hX M => ⟨?_, hf X hX M⟩
-    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (h2.trans hX) M)
+    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
 
 theorem HandlerDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
     (HandlerDef.callOpen hd h0 xs).Keeps fun X o =>
@@ -352,7 +349,7 @@ theorem HandlerDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn
   .bind (HandlerDef.call_keeps hd h0 xs) fun _ oc hoc =>
   .bind (G.openRes_keeps (CodeIn.term d.hr oc.1)) fun h2 _ ho X hX M =>
     ⟨((congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X hX M)).trans
-      (hoc X (h2.trans hX) M).1, (hoc X (h2.trans hX) M).2⟩
+      (hoc X (by le_chain) M).1, (hoc X (by le_chain) M).2⟩
 
 /-- Where the closure's condition holds, for arguments related to the call's codes, its application condition is exact for the
 closure's at them and, where that holds, its result relates to the closure's. -/
@@ -405,8 +402,8 @@ def SiteDef.call (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : Co
   have hd := hd.le h0
   (G.call ⟨d.out.id, hd.1⟩ as).bind fun h1 o =>
   (G.leafCall ⟨d.fits.id, hd.2.1.le h1⟩ (as.lift h1)).bind fun h2 f =>
-  (G.leafCall ⟨d.appFits.id, hd.2.2.le (h1.trans h2)⟩ (as.lift (h1.trans h2))).bind fun h3 g =>
-  .pure (CodeIn.ofTerm d.hr (o.lift (h2.trans h3)), f.lift h3, g)
+  (G.leafCall ⟨d.appFits.id, hd.2.2.le (by le_chain)⟩ (as.lift (by le_chain))).bind fun h3 g =>
+  .pure (CodeIn.ofTerm d.hr (o.lift (by le_chain)), f.lift h3, g)
 
 /-- `call` with its result opened, as `HandlerDef.callOpen`. -/
 def SiteDef.callOpen (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
@@ -422,9 +419,9 @@ theorem SiteDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t
   unfold SiteDef.call
   refine .bind (Grown.keeps_at hd'.1 _ (G.call_den _ _)) fun h1 _ ho => ?_
   refine .bind (Grown.keeps_at (hd'.2.1.le h1) _ (G.leafCall_den _ _)) fun h2 f hf => ?_
-  refine .bind (Grown.keeps_at (hd'.2.2.le (h1.trans h2)) _ (G.leafCall_den _ _)) fun h3 _ hg =>
-    fun X hX M => ⟨?_, hf X (h3.trans hX) M, hg X hX M⟩
-  exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (h2.trans (h3.trans hX)) M)
+  refine .bind (Grown.keeps_at (hd'.2.2.le (by le_chain)) _ (G.leafCall_den _ _)) fun h3 _ hg =>
+    fun X hX M => ⟨?_, hf X (by le_chain) M, hg X hX M⟩
+  exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
 
 theorem SiteDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
     (SiteDef.callOpen hd h0 σ xs).Keeps fun X o =>
@@ -432,7 +429,7 @@ theorem SiteDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L 
   .bind (SiteDef.call_keeps hd h0 σ xs) fun _ oc hoc =>
   .bind (G.openRes_keeps (CodeIn.term d.hr oc.1)) fun h2 _ ho X hX M =>
     ⟨((congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X hX M)).trans
-      (hoc X (h2.trans hX) M).1, (hoc X (h2.trans hX) M).2⟩
+      (hoc X (by le_chain) M).1, (hoc X (h2.trans hX) M).2⟩
 
 /-- For an environment and arguments related to the call's codes, its environment condition is exact for the closure's fitting, and where
 that holds, its application condition for the closure's at the arguments and, where that holds, its result relates to the closure's. -/
@@ -495,7 +492,7 @@ theorem tupleCodes_keeps {t : TermTable} {d : Nat} : (Γ : List Ty) → (hd : Ty
     refine ⟨(rel_ofTerm hX).2 ?_,
       hys X hX M (pre ++ [w]) ws zs (by simpa using hxv) (by simp [hl]) hws⟩
     show RelV L a z (X.den M y.id)
-    rw [hy X (h2.trans hX) M, hxv, ← hl, SolverModel.sel_self _ (by simp)]
+    rw [hy X (by le_chain) M, hxv, ← hl, SolverModel.sel_self _ (by simp)]
     simpa using hw
 
 end

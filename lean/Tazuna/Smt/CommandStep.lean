@@ -49,30 +49,25 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     sc si).bind fun h1 ac =>
   (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
-  have l3 := h1.trans (h2.trans h3)
-  (encodeDecide L senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (h0.trans l3)
-    (cx.lift h3) ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
-    ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l3⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l3⟩ q).bind
+  (encodeDecide L senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (by le_chain)
+    (cx.lift h3) (S.now.lift (by le_chain)) (S.data.lift (by le_chain))
+    (S.tables.lift (by le_chain)) (S.nextId.lift (by le_chain)) q).bind
     fun h4 dd =>
   have hd := dd.1.valid
   (G.int 1).bind fun h5 one =>
-  (G.add ⟨S.val.fresh.id, S.valid.2.2.1.le (l3.trans (h4.trans h5))⟩ one).bind fun h6 f1 =>
-  have l6 := l3.trans (h4.trans (h5.trans h6))
-  (encodeFinish L senv live (h0.trans l6) ⟨S.val.now.id, S.valid.2.1.le l6⟩ f1
-    ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l6⟩ ⟨_, hd.2.2.1.le (h5.trans h6)⟩).bind fun h7 fr =>
-  have l47 := h5.trans (h6.trans h7)
+  (G.add (S.fresh.lift (by le_chain)) one).bind fun h6 f1 =>
+  (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain)) f1
+    (S.pending.lift (by le_chain)) ⟨_, hd.2.2.1.le (by le_chain)⟩).bind fun h7 fr =>
   (G.allT (dd.1.val.ensures.map (·.2)) fun y hy => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy
-    exact (hd.2.2.2 p hp).le l47).bind fun h8 al =>
-  (G.and ⟨dd.1.val.ok.id, hd.1.le (l47.trans h8)⟩ al).bind fun h9 good =>
+    exact (hd.2.2.2 p hp).le (by le_chain)).bind fun h8 al =>
+  (G.and ⟨dd.1.val.ok.id, hd.1.le (by le_chain)⟩ al).bind fun h9 good =>
   (G.lit true).bind fun h10 tt =>
-  (G.ite (good.lift h10) (fr.2.lift (h8.trans (h9.trans h10))) tt).bind fun h11 ie =>
-  (G.andT (dd.2.lift (l47.trans (h8.trans (h9.trans (h10.trans h11))))) ie).bind fun h12 rest =>
-  have l412 := l47.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))
-  have la := h2.trans (h3.trans (h4.trans l412))
-  (AdmitIn.gate (ac.1.lift la) (ac.2.lift la) rest).bind fun h13 g =>
-  .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (la.trans h13), hd.le (l412.trans h13),
-    fr.1.valid.le (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13)))))⟩, g)
+  (G.ite (good.lift h10) (fr.2.lift (by le_chain)) tt).bind fun h11 ie =>
+  (G.andT (dd.2.lift (by le_chain)) ie).bind fun h12 rest =>
+  (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) rest).bind fun h13 g =>
+  .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (by le_chain), hd.le (by le_chain),
+    fr.1.valid.le (by le_chain)⟩, g)
 
 end
 
@@ -162,9 +157,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     (by rw [TmIn.lift_id, ← den_le x3 M (sc.valid.le l3).1]; exact hscR)
     (by rw [TmIn.lift_id, ← den_le x3 M (si.valid.le l3).1]; exact hsiR)
   have hf1X : X.den M f1.id = .int (Int.ofNat s1.fresh) := by
-    rw [hf1 X (by le_chain) M]
-    dsimp only
-    rw [hR.fresh, hone X (by le_chain) M]
+    rw [hf1 X (by le_chain) M, TmIn.lift_id, show X.den M S.fresh.id = _ from hR.fresh, hone X (by le_chain) M]
     simp [Val.toInt, s1]
   have D := hdX M hfD hfE hfA { state := s1 } _ hctxR f1.tm 0 hR.now hR.data hR.machines hR.nextId
     (hq X (by le_chain) M) hf1X

@@ -77,7 +77,7 @@ theorem eqCode_keeps {a : Ty} (x y : CodeIn L a t) : KeepsOk (eqCode T a x y) fu
   refine .bind (eqFn_keeps (M := M) a) fun h eq heq => ?_
   refine termOf_keeps (T := T) (M := M) fun x' _ hx => termOf_keeps (T := T) (M := M) fun y' _ hy => .ofG fun X hX v w hv hw => ?_
   have hX' := (Grown.le _).trans hX
-  exact (heq _ (.refl _)).2 _ x' y' X hX v w (hx X hX' v (hv.le (h.trans hX'))) (hy X hX' w (hw.le (h.trans hX')))
+  exact (heq _ (.refl _)).2 _ x' y' X hX v w (hx X hX' v (hv.le (by le_chain))) (hy X hX' w (hw.le (by le_chain)))
 
 theorem int2_keeps {r : Ty} {op : TmIn t .int → TmIn t .int → Grown t (TmIn · (L.sort r))} {x y : CodeIn L .int t} {hr : r.termCoded = true}
     (g : Int → Int → r.den T) (h : (op (x.term rfl) (y.term rfl)).Keeps fun X z => ∀ v w : Int,
@@ -85,7 +85,7 @@ theorem int2_keeps {r : Ty} {op : TmIn t .int → TmIn t .int → Grown t (TmIn 
     KeepsOk (encodeBin.int2 op x y hr) fun X c => ∀ v w : Int, Rel (T := T) M L t .int v x.val → Rel (T := T) M L t .int w y.val →
       Rel M L X r (g v w) c.val :=
   .ofG (.bind h fun hu _ hz X hX v w hv hw =>
-    (rel_ofTerm (h := hr) hX).2 (hz X hX v w (Rel.int hv (hu.trans hX)) (Rel.int hw (hu.trans hX))))
+    (rel_ofTerm (h := hr) hX).2 (hz X hX v w (Rel.int hv (by le_chain)) (Rel.int hw (by le_chain))))
 
 theorem encodeBin_keeps {a b c : Ty} (op : BinOp T a b c) (x : CodeIn L a t) (y : CodeIn L b t) :
     KeepsOk (encodeBin op x y) fun X r => ∀ v w, Rel M L t a v x.val → Rel M L t b w y.val → Rel M L X c (op.eval v w) r.val := by
@@ -100,18 +100,18 @@ theorem encodeBin_keeps {a b c : Ty} (op : BinOp T a b c) (x : CodeIn L a t) (y 
   | gt => exact (int2_keeps (T := T) (r := .bool) (x := y) (y := x) (fun v w => Ty.ofBool (intLt v w)) fun X hX v w hv hw => (relV_bool _ _).2 (by rw [lt_keeps _ _ X hX M, hv, hw, toBool_ofBool]; rfl)).mono fun _ _ _ h v w hv hw => h w v hw hv
   | ge => exact (int2_keeps (T := T) (r := .bool) (x := y) (y := x) (fun v w => Ty.ofBool (intLe v w)) fun X hX v w hv hw => (relV_bool _ _).2 (by rw [le_keeps _ _ X hX M, hv, hw, toBool_ofBool]; rfl)).mono fun _ _ _ h v w hv hw => h w v hw hv
   | and => exact .ofG (.bind (and_keeps _ _) fun hu _ hz X hX v w hv hw => (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by
-      rw [hz X hX M, Rel.bool hv (hu.trans hX), Rel.bool hw (hu.trans hX), BinOp.eval, toBool_ofBool]; rfl)))
+      rw [hz X hX M, Rel.bool hv (by le_chain), Rel.bool hw (by le_chain), BinOp.eval, toBool_ofBool]; rfl)))
   | or => exact .ofG (.bind (or_keeps _ _) fun hu _ hz X hX v w hv hw => (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by
-      rw [hz X hX M, Rel.bool hv (hu.trans hX), Rel.bool hw (hu.trans hX), BinOp.eval, toBool_ofBool]; rfl)))
+      rw [hz X hX M, Rel.bool hv (by le_chain), Rel.bool hw (by le_chain), BinOp.eval, toBool_ofBool]; rfl)))
   | concat => exact .ofG (.bind (cat_keeps _ _) fun hu _ hz X hX v w hv hw => (rel_ofTerm (h := rfl) hX).2 ((RelWith_str L).2 (by
-      rw [hz X hX M, Rel.str hv (hu.trans hX), Rel.str hw (hu.trans hX)]; rfl)))
+      rw [hz X hX M, Rel.str hv (by le_chain), Rel.str hw (by le_chain)]; rfl)))
   | eq h =>
     refine .bind (eqCode_keeps (M := M) x y) fun _ _ hz X hX r e v w hv hw => ?_
     cases e
     exact (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by rw [hz X hX v w hv hw, BinOp.eval_eq, toBool_ofBool]))
   | ne h =>
     refine .bind (eqCode_keeps (M := M) x y) fun _ _ hz => .ofG (.bind (not_keeps _) fun hu _ hn X hX v w hv hw => ?_)
-    exact (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by rw [hn X hX M, hz X (hu.trans hX) v w hv hw, BinOp.eval_ne, toBool_ofBool]; rfl))
+    exact (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by rw [hn X hX M, hz X (by le_chain) v w hv hw, BinOp.eval_ne, toBool_ofBool]; rfl))
 
 section
 variable {Gs : List Ty} (look : {a : Ty} → Var Gs a → a.den T) (gf : {a : Ty} → Var Gs a → Prop × Fitting T a)

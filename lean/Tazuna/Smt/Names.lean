@@ -51,7 +51,7 @@ theorem namesFields_keeps {b : TermTable} {n : TmIn b .int} (d k : Nat) : (ts : 
     obtain ⟨p, hp, q, hq, rfl⟩ := hg
     refine Grown.Keeps.bind (hf t List.mem_cons_self p hp h ((Read.gives_of x).sel k j)) fun h1 a ha => ?_
     refine Grown.Keeps.bind (namesFields_keeps d k ts hq (fun u hu => hf u (List.mem_cons_of_mem _ hu)) (j + 1)
-      (h.trans h1) (x.lift h1)) fun h2 as has => ?_
+      (by le_chain) (x.lift h1)) fun h2 as has => ?_
     refine (G.and_holds _ _).mono fun X hX hr M vs hxv v hv => ?_
     have l2 := (G.and _ _).le.trans hX
     obtain ⟨v1, vr⟩ := v
@@ -61,7 +61,7 @@ theorem namesFields_keeps {b : TermTable} {n : TmIn b .int} (d k : Nat) : (ts : 
     have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
     have hsel : M.sel d k j (x.den M) = w := by
       rw [← x.den_at (h1.trans (h2.trans l2)) M, hxv]; simp [hj]
-    rw [hr M, TmIn.lift_tm, ha X (h2.trans l2) M (by show RelV L t _ (M.sel d k j (x.den M)); rw [hsel]; exact hw),
+    rw [hr M, TmIn.lift_tm, ha X (by le_chain) M (by show RelV L t _ (M.sel d k j (x.den M)); rw [hsel]; exact hw),
       has X l2 M vs hxv (hj1 ▸ hws)]
     rfl
 
@@ -83,7 +83,7 @@ theorem namesAlts_keeps {b : TermTable} {n : TmIn b .int} (d : Nat) : (k : Nat) 
     obtain ⟨p, hp, q, hq, rfl⟩ := hg
     refine Grown.Keeps.bind (namesFields_keeps d k a.tys hp (hf a List.mem_cons_self) 0 h x) fun h1 c hc => ?_
     refine Grown.Keeps.bind (namesAlts_keeps d (k + 1) vs hq (fun b hb => hf b (List.mem_cons_of_mem _ hb))
-      (h.trans h1) (x.lift h1)) fun h2 r hr => ?_
+      (by le_chain) (x.lift h1)) fun h2 r hr => ?_
     refine Grown.Keeps.bind (G.is_keeps _) fun h3 i hi => ?_
     refine (G.ite_holds _ _ _).mono fun X hX ho M v hv => ?_
     have l3 := (G.ite _ _ _).le.trans hX
@@ -93,12 +93,12 @@ theorem namesAlts_keeps {b : TermTable} {n : TmIn b .int} (d : Nat) : (k : Nat) 
     cases v with
     | inl v =>
       obtain ⟨vals, hxv, hvs⟩ := hv
-      have e := hc X (h2.trans (h3.trans l3)) M vals hxv (by rw [List.drop_zero]; exact hvs)
+      have e := hc X (by le_chain) M vals hxv (by rw [List.drop_zero]; exact hvs)
       simp only [hxv, Val.is, beq_self_eq_true, Bool.and_self, forall_const, not_true_eq_false, false_imp_iff, and_true]
       exact e
     | inr v =>
       obtain ⟨j, _, hxv, hj⟩ := relAlts_index d (k + 1) vs v _ hv
-      have e := hr X (h3.trans l3) M hv
+      have e := hr X (by le_chain) M hv
       simp only [hxv, Val.is, beq_self_eq_true, Bool.true_and, beq_iff_eq, show j ≠ k by omega, false_imp_iff,
         not_false_eq_true, true_and, forall_const]
       exact e
@@ -147,7 +147,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     have hyv := hy X (by le_chain) M trivial
     have hiM : X.Holds M i.tm ↔ (w M).is (L.dtOf .id) 0 = true := by
       rw [Holds, show X.den M i.tm.id = _ from hi X (by le_chain) M, hyv]; rfl
-    have hev : X.den M e.id = M.sel (L.dtOf .id) 0 0 (w M) := by rw [he X (h5.trans l5) M, TmIn.lift_id, hyv]
+    have hev : X.den M e.id = M.sel (L.dtOf .id) 0 0 (w M) := by rw [he X (by le_chain) M, TmIn.lift_id, hyv]
     obtain ⟨d, _, hf', hxv⟩ := (RelWith_id L).1 hv
     rw [hf] at hf'; cases hf'
     have hd := Layout.dtOf_eq hf
@@ -309,7 +309,7 @@ theorem machines_names {b : TermTable} {n : TmIn b .int} {v : ServiceV T} : (ms 
     match sms, hR, hrel with
     | .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, ⟨hrel1, hrels⟩ =>
       subst hi
-      exact (ha M).2 ⟨(names_rel0 htc (hc1 X (h2.trans l2))
+      exact (ha M).2 ⟨(names_rel0 htc (hc1 X (by le_chain))
         (by rw [← TmIn.den_at _ (h1.trans (h2.trans l2)) M]; exact ht)).2 (table_self hm.1 hm.2 tbl hrel1),
         hcs X l2 M sms hr hrels⟩
 
@@ -327,8 +327,8 @@ theorem stateBelowCounter_names {L : Layout} {v : ServiceV T} {lf : LayoutFacts 
   refine (G.and_holds _ _).mono fun X hX ha M s hR hs => ?_
   obtain ⟨hr, hm, -⟩ := hs (PartialBijection.below s.fresh) (PartialBijection.below_fixes _)
   have l2 := (G.and _ _).le.trans hX
-  have hN : S.fresh.bound M = s.fresh := S.fresh.bound_eq (h1.trans (h2.trans l2)) hR.fresh
-  exact (ha M).2 ⟨(names_rel0 hrc (hc X (h2.trans l2))
+  have hN : S.fresh.bound M = s.fresh := S.fresh.bound_eq (by le_chain) hR.fresh
+  exact (ha M).2 ⟨(names_rel0 hrc (hc X (by le_chain))
     (by rw [← TmIn.den_at _ (h1.trans (h2.trans l2)) M]; exact hR.data)).2 (hN ▸ hr),
     hcs X l2 M _ hR.machines (hN ▸ hm)⟩
 

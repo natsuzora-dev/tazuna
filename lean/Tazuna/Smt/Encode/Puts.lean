@@ -19,7 +19,7 @@ theorem collOf_keeps {α : Type} (E : α → List Val → Prop) {c : Ty} {item :
   refine .look fun p hp => .bind .trivial fun h dflt _ => .ofG (.bind (resizeSlots_keeps E _ _ dflt _ _) fun h1 rs hrs =>
     .bind (slotsTerm_keeps _) fun h2 r hr X hX => ?_)
   obtain ⟨d, n, dt⟩ := p
-  obtain ⟨h3, h4⟩ := hrs X (h2.trans hX)
+  obtain ⟨h3, h4⟩ := hrs X (by le_chain)
   refine ⟨fun sv ys hSd hw hy hc => ?_, fun sv hSd hw => ?_⟩
   · obtain ⟨sv', ys', r1, r2, r3, r4, r5⟩ := h3 M sv ys hSd (by simpa using hw) hy hc
     exact ⟨d, n, dt, sv', ys', hp, hr X hX M sv' r1, r2, by simpa using r3, r4, r5⟩
@@ -38,8 +38,8 @@ def iteSlots : {t : TermTable} → TmIn t .bool → (S S' : List (Slot ss)) → 
     have h' := slotsValid_cons.1 hS'
     (ite f ⟨a.1.id, h.1.1⟩ ⟨b.1.id, h'.1.1⟩).bind fun h1 c =>
     (itemsIte (f.lift h1) ⟨a.2, h.1.2.le h1⟩ ⟨b.2, h'.1.2.le h1⟩).bind fun h2 xs =>
-    (iteSlots (f.lift (h1.trans h2)) S S' (h.2.le (h1.trans h2)) (h'.2.le (h1.trans h2))).bind fun h3 R =>
-    .pure ⟨(c.tm, xs.items) :: R.val, slotsValid_cons.2 ⟨⟨c.valid.le (h2.trans h3), xs.valid.le h3⟩, R.valid⟩⟩
+    (iteSlots (f.lift (by le_chain)) S S' (h.2.le (by le_chain)) (h'.2.le (by le_chain))).bind fun h3 R =>
+    .pure ⟨(c.tm, xs.items) :: R.val, slotsValid_cons.2 ⟨⟨c.valid.le (by le_chain), xs.valid.le h3⟩, R.valid⟩⟩
   | _, _, [], _, _, _ | _, _, _ :: _, [], _, _ => .pure ⟨[], slotsValid_nil⟩
 
 theorem iteSlots_keeps : {t : TermTable} → (f : TmIn t .bool) → (S S' : List (Slot ss)) → (hS : SlotsValid t S) →
@@ -71,7 +71,7 @@ def putWhere {sk sv : SmtSort} (eq : EqIn sk t) (d dt : Nat) (f : TmIn t .bool) 
   (putSlots eq S a b).bind fun h1 r =>
   (iteSlots (f.lift h1) r.1.val S.val r.1.valid (S.valid.le h1)).bind fun h2 R =>
   (slotsTerm d dt R).bind fun h3 x => (slotsOf d dt R.val.length [sk, sv] x).bind fun h4 S2 =>
-  .pure (S2, r.2.lift (h2.trans (h3.trans h4)))
+  .pure (S2, r.2.lift (by le_chain))
 
 theorem putWhere_keeps {k w : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T) M L k eq.val) (d dt : Nat)
     (f : TmIn t .bool) (S : SlotsIn t [L.sort k, L.sort w]) (a : TmIn t (L.sort k)) (b : TmIn t (L.sort w)) :
@@ -85,11 +85,11 @@ theorem putWhere_keeps {k w : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := 
   have hrl := (hr _ (.refl _)).1
   refine .bind (iteSlots_keeps _ _ _ _ _ hrl) fun h2 R hR => .bind (slotsTerm_keeps _) fun h3 x hx =>
     .bind (slotsOf_keeps _) fun h4 S2 hS2 X hX => ?_
-  obtain ⟨-, hput, hfit⟩ := hr X (h2.trans (h3.trans (h4.trans hX)))
-  obtain ⟨hRl, hR⟩ := hR X (h3.trans (h4.trans hX))
+  obtain ⟨-, hput, hfit⟩ := hr X (by le_chain)
+  obtain ⟨hRl, hR⟩ := hR X (by le_chain)
   obtain ⟨hSl, hS2⟩ := hS2 X hX
   have back : ∀ y : (Ty.table k w).den T, TabAt M L X R.val y → TabAt M L X S2.val y := fun y ⟨sv, ys, h, hw, hp, hh⟩ =>
-    ⟨sv, ys, hS2 M sv (hx X (h4.trans hX) M sv h) (slotsDen_length h).symm hw, hw, hp, hh⟩
+    ⟨sv, ys, hS2 M sv (hx X (by le_chain) M sv h) (slotsDen_length h).symm hw, hw, hp, hh⟩
   refine ⟨hSl.trans hRl, fun y hy => ⟨fun hf => ?_, fun hf key val hk hv => ?_⟩⟩ <;> obtain ⟨sv, ys, hSd, hw, hp, hh⟩ := hy
   · exact back y ⟨sv, ys, hR M false hf sv hSd, hw, hp, hh⟩
   · refine ⟨by rw [slotsDen_length hSd]; exact hfit y sv ys key hSd hp hh hk val, fun hc => ?_⟩
@@ -105,10 +105,10 @@ def putFrom {sk sv : SmtSort} (d dt dp : Nat) : {t : TermTable} → EqIn sk t �
     let f : TmIn _ .bool := ⟨sl.1.id, hP'.1.1⟩
     let x := firstT sl hP'.1
     (sel dp 0 0 x).bind fun h1 a => (sel dp 0 1 (x.lift h1)).bind fun h2 b =>
-    (putWhere (eq.lift (h1.trans h2)) d dt (f.lift (h1.trans h2)) (S.lift (h1.trans h2)) (a.lift h2) b).bind fun h3 r =>
+    (putWhere (eq.lift (by le_chain)) d dt (f.lift (by le_chain)) (S.lift (by le_chain)) (a.lift h2) b).bind fun h3 r =>
     have h := h1.trans (h2.trans h3)
     (putFrom d dt dp (eq.lift h) r.1 P (hP'.2.le h)).bind fun h4 q => (lit true).bind fun h5 tr =>
-    (ite (f.lift (h.trans (h4.trans h5))) (r.2.lift (h4.trans h5)) tr).bind fun h6 i =>
+    (ite (f.lift (by le_chain)) (r.2.lift (by le_chain)) tr).bind fun h6 i =>
     (andT i (q.2.lift (h5.trans h6))).bind fun h7 c => .pure (q.1.lift (h5.trans (h6.trans h7)), c)
 
 theorem putFrom_keeps {k w : Ty} (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) : {t : TermTable} →

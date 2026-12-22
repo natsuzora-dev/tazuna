@@ -87,7 +87,7 @@ def filterSlots : {t : TermTable} → (S : List (Slot ss)) → (qs : List (Tm .b
     have hS' := slotsValid_cons.1 hS
     (and ⟨sl.1.id, hS'.1.1⟩ ⟨q.id, hq q (.head _)⟩).bind fun h1 c =>
     (filterSlots S qs (hS'.2.le h1) (QsValid.le (fun q' h => hq q' (.tail _ h)) h1)).bind fun h2 r =>
-    .pure ⟨(c.tm, sl.2) :: r.val, slotsValid_cons.2 ⟨⟨c.valid.le h2, hS'.1.2.le (h1.trans h2)⟩, r.valid⟩⟩
+    .pure ⟨(c.tm, sl.2) :: r.val, slotsValid_cons.2 ⟨⟨c.valid.le h2, hS'.1.2.le (by le_chain)⟩, r.valid⟩⟩
   | _, [], _, _, _ | _, _ :: _, [], _, _ => .pure ⟨[], slotsValid_nil⟩
 
 theorem filterSlots_keeps : {t : TermTable} → (S : List (Slot ss)) →
@@ -99,7 +99,7 @@ theorem filterSlots_keeps : {t : TermTable} → (S : List (Slot ss)) →
     refine .bind (and_keeps _ _) fun h1 c hc => .bind (filterSlots_keeps S qs _ _) fun h2 r hr X hX => ?_
     replace hX := (Grown.le _).trans hX
     refine ⟨fun h => congrArg (· + 1) ((hr X hX).1 (by simpa using h)), fun {α E P} M sv ys hA => ?_⟩
-    have ec := hc X (h2.trans hX) M
+    have ec := hc X (by le_chain) M
     match sv, ys, hA with
     | (false, vs) :: sv, ys, ⟨hf, hx, hA⟩ =>
       obtain ⟨sv', h1', h2', h3'⟩ := (hr X hX).2 M sv ys hA
@@ -191,7 +191,7 @@ def resizeSlots (d dt : Nat) (dflt : ItemsIn t ss) (n : Nat) (S : SlotsIn t ss) 
   have hf : (ff.tm, dflt.items).1.Valid _ ∧ (ff.tm, dflt.items).2.Valid _ := ⟨ff.valid, dflt.valid.le h1⟩
   if S.val.length ≤ n then
     (lit true).bind fun h2 tr => .pure (⟨S.val ++ List.replicate (n - S.val.length) (ff.tm, dflt.items),
-      slotsValid_append.2 ⟨S.valid.le (h1.trans h2), (slotsValid_replicate hf _).le h2⟩⟩, tr)
+      slotsValid_append.2 ⟨S.valid.le (by le_chain), (slotsValid_replicate hf _).le h2⟩⟩, tr)
   else moveAll d dt ⟨List.replicate n (ff.tm, dflt.items), slotsValid_replicate hf n⟩ S.val (S.valid.le h1)
 
 /-- What `insertVals` leaves waiting, on slots of one width: whether it waits after the last slot is whether none is

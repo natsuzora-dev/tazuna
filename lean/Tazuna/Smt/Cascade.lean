@@ -49,7 +49,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     OwnsIn L v.event t → StepTermsIn L v lf t → Grown t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, tm =>
     (G.not ⟨tm.val.fault.id, tm.valid.1⟩).bind fun h1 nf =>
-    (OwnsIn.at (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (hs0.trans h1)⟩ k).bind fun h2 qa =>
+    (OwnsIn.at (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (by le_chain)⟩ k).bind fun h2 qa =>
     (G.and (nf.lift h2) qa.1).bind fun h3 ov =>
     (G.lit true).bind fun h4 c =>
     let tb := tm.bare
@@ -58,32 +58,28 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (S.at ⟨senv.dflt.id, senv.ok.dflt.le hs0⟩ k).bind fun h1 qa =>
     (G.not ⟨tm.val.fault.id, tm.valid.1.le h1⟩).bind fun h2 nf =>
     (G.and nf (qa.1.lift h2)).bind fun h3 act =>
-    have l3 := h1.trans (h2.trans h3)
-    have htv := tm.valid.le l3
-    (encodeOwnStep L senv live (hs0.trans l3) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift l3)
+    have htv := tm.valid.le (by le_chain)
+    (encodeOwnStep L senv live (by le_chain) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift (by le_chain))
       ⟨tm.val.fresh.id, htv.2.2⟩ ⟨tm.val.done.nextId.id, htv.2.1.2.2.1⟩ ⟨tm.val.done.queued.id, htv.2.1.2.2.2.2.2.1⟩
-      (qa.2.lift (h2.trans h3)) ⟨tm.val.done.tables, htv.2.1.2.1⟩).bind fun h4 oc =>
-    (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ (tm.bare.lift (l3.trans h4))).bind
+      (qa.2.lift (by le_chain)) ⟨tm.val.done.tables, htv.2.1.2.1⟩).bind fun h4 oc =>
+    (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ (tm.bare.lift (by le_chain))).bind
       fun h5 t1 =>
-    have l5 := l3.trans (h4.trans h5)
-    (encodeSettle senv live f (k + 1) (hs0.trans l5) (now.lift l5)
-      ⟨S.val ++ t1.val.done.owns, slotsValid_append_map (S.valid.le l5) t1.valid.2.1.2.2.2.2.1⟩ t1).bind
+    (encodeSettle senv live f (k + 1) (by le_chain) (now.lift (by le_chain))
+      ⟨S.val ++ t1.val.done.owns, slotsValid_append_map (S.valid.le (by le_chain)) t1.valid.2.1.2.2.2.2.1⟩ t1).bind
       fun h6 rc =>
     (G.lit true).bind fun h7 tb =>
-    (G.ite (act.lift (h4.trans (h5.trans (h6.trans h7)))) (oc.2.lift (h5.trans (h6.trans h7)))
+    (G.ite (act.lift (by le_chain)) (oc.2.lift (by le_chain))
       tb).bind fun h8 it =>
-    (G.andT it (rc.2.lift (h7.trans h8))).bind fun h9 cc =>
-    have l6 := h7.trans (h8.trans h9)
-    have l4 := h5.trans (h6.trans l6)
-    have hr := rc.1.valid.le l6
+    (G.andT it (rc.2.lift (by le_chain))).bind fun h9 cc =>
+    have hr := rc.1.valid.le (by le_chain)
     have hrv := hr.2.2
-    have ht1v := t1.valid.le (h6.trans l6)
+    have ht1v := t1.valid.le (by le_chain)
     .pure (⟨⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over,
         { rc.1.val.terms with done := { rc.1.val.terms.done with
             news := t1.val.done.news ++ rc.1.val.terms.done.news,
             owns := t1.val.done.owns ++ rc.1.val.terms.done.owns,
             events := t1.val.done.events ++ rc.1.val.terms.done.events } }⟩,
-      List.forall_mem_cons.2 ⟨⟨act.valid.le (h4.trans l4), oc.1.valid.le l4⟩, hr.1⟩, hr.2.1, hrv.1,
+      List.forall_mem_cons.2 ⟨⟨act.valid.le (by le_chain), oc.1.valid.le (by le_chain)⟩, hr.1⟩, hr.2.1, hrv.1,
       ⟨hrv.2.1.1, hrv.2.1.2.1, hrv.2.1.2.2.1, slotsValid_append_map ht1v.2.1.2.2.2.1 hrv.2.1.2.2.2.1,
         slotsValid_append_map ht1v.2.1.2.2.2.2.1 hrv.2.1.2.2.2.2.1, hrv.2.1.2.2.2.2.2.1,
         slotsValid_append.2 ⟨ht1v.2.1.2.2.2.2.2.2, hrv.2.1.2.2.2.2.2.2⟩⟩, hrv.2.2⟩, cc)

@@ -101,8 +101,8 @@ def listOf (T : TypeTable) (a : Ty) (items : TmsIn (L.sort a) t) :
         List.replicate (n - items.val.length) (ff.tm, dflt.tm, ()), fun sl hsl => by
       rcases List.mem_append.1 hsl with hsl | hsl
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hsl
-        exact ⟨tr.valid.le h2, (items.valid x hx).le (h.trans (h1.trans h2)), trivial⟩
-      · rw [(List.mem_replicate.1 hsl).2]; exact ⟨ff.valid, dflt.valid.le (h1.trans h2), trivial⟩⟩).bind fun _ r =>
+        exact ⟨tr.valid.le h2, (items.valid x hx).le (by le_chain), trivial⟩
+      · rw [(List.mem_replicate.1 hsl).2]; exact ⟨ff.valid, dflt.valid.le (by le_chain), trivial⟩⟩).bind fun _ r =>
     (lit true).bind fun h' c => .pure (r.lift h', c)
   else (slotsTerm (ss := [L.sort a]) (L.dtOf (.list a)) dt ⟨[], fun _ h => nomatch h⟩).bind fun _ r =>
     (lit false).bind fun h' c => .pure (r.lift h', c))
@@ -140,15 +140,15 @@ variable {t : TermTable} {d : Nat} {s sk sv : SmtSort}
 /-- Whether two bags' terms, of `n` slots of the datatype `dt`, hold the same items as often. -/
 def bagsEqT (dt n : Nat) (eq : EqIn s t) (x y : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
   (slotsOf d dt n [s] x).bind fun h1 A => (slotsOf d dt n [s] (y.lift h1)).bind fun h2 B' =>
-  bagEqT (eq.lift (h1.trans h2)) (A.lift h2) B'
+  bagEqT (eq.lift (by le_chain)) (A.lift h2) B'
 
 def tablesEqT (dt n : Nat) (keq : EqIn sk t) (eq : EqIn sv t) (dv : TmIn t sv) (x y : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
   (slotsOf d dt n [sk, sv] x).bind fun h1 A => (slotsOf d dt n [sk, sv] (y.lift h1)).bind fun h2 B' =>
-  tableEqT (keq.lift (h1.trans h2)) (eq.lift (h1.trans h2)) (dv.lift (h1.trans h2)) (A.lift h2) B'
+  tableEqT (keq.lift (by le_chain)) (eq.lift (by le_chain)) (dv.lift (by le_chain)) (A.lift h2) B'
 
 def listsEqT (dt n : Nat) (eq : EqIn s t) (dv : TmIn t s) (x y : TmIn t (.dt d)) : Grown t (TmIn · .bool) :=
   (slotsOf d dt n [s] x).bind fun h1 A => (slotsOf d dt n [s] (y.lift h1)).bind fun h2 B' =>
-  listEqT (eq.lift (h1.trans h2)) (dv.lift (h1.trans h2)) (A.lift h2) B'
+  listEqT (eq.lift (by le_chain)) (dv.lift (by le_chain)) (A.lift h2) B'
 end
 
 variable (L : Layout)
@@ -175,11 +175,11 @@ def eqFn (T : TypeTable) : (a : Ty) → {t : TermTable} → GrownE t (EqIn (L.so
       look (collD L T (.table k v) [k, v]) fun (_, n, dt) _ =>
       bindE (orGap (lacks T v) (defaultT L T v)) fun _ dv =>
       bindE (eqFn T k) fun h3 kf => bindE (eqFn T v) fun h4 f => .pure (.ok (FnIn.made fun h p =>
-        tablesEqT dt n (kf.lift (h4.trans h)) (f.lift h) (dv.lift (h3.trans (h4.trans h))) p.1 p.2))
+        tablesEqT dt n (kf.lift (by le_chain)) (f.lift h) (dv.lift (by le_chain)) p.1 p.2))
   | .list a, _ =>
       look (collD L T (.list a) [a]) fun (_, n, dt) _ =>
       bindE (orGap (lacks T a) (defaultT L T a)) fun _ dv =>
-      bindE (eqFn T a) fun h3 f => .pure (.ok (FnIn.made fun h p => listsEqT dt n (f.lift h) (dv.lift (h3.trans h)) p.1 p.2))
+      bindE (eqFn T a) fun h3 f => .pure (.ok (FnIn.made fun h p => listsEqT dt n (f.lift h) (dv.lift (by le_chain)) p.1 p.2))
   | a@(.fn ..), _ | a@(.param _), _ => .pure (.error (EncodeGap.unencodable (.equality a)))
 termination_by a => a.size T
 end G

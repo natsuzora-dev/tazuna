@@ -15,7 +15,7 @@ def dueSlots {L : Layout} {d e : Ty} {m : MachineV T d e} {t : TermTable} (St : 
     Grown t (TmsIn .bool) :=
   G.mapT TmIn.plain St.val fun h x hx =>
     have hv := St.valid x hx
-    (dueT ⟨x.2, hv.2.le h⟩ (now.lift h)).bind fun h1 u => G.and ⟨x.1.flag.id, hv.1.1.le (h.trans h1)⟩ u
+    (dueT ⟨x.2, hv.2.le h⟩ (now.lift h)).bind fun h1 u => G.and ⟨x.1.flag.id, hv.1.1.le (by le_chain)⟩ u
 
 section
 variable {M : SolverModel}
@@ -113,14 +113,13 @@ def timersAll {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMach
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data =>
     have hm := (hme ⟨m, me⟩ List.mem_cons_self).1.2.1
     (encodeTimers me hm h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data).bind fun h1 a =>
-    (timersAll ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (h0.trans h1)
+    (timersAll ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1)).bind fun h2 as =>
-    (TimerDef.fitsIn hm (h0.trans (h1.trans h2))).bind fun h3 f =>
-    (G.andT (a.2.lift (h2.trans h3)) (as.2.lift h3)).bind fun h4 cc =>
+    (TimerDef.fitsIn hm (by le_chain)).bind fun h3 f =>
+    (G.andT (a.2.lift (by le_chain)) (as.2.lift h3)).bind fun h4 cc =>
     (G.andT (f.lift h4) cc).bind fun h5 c =>
-    have l3 := h3.trans (h4.trans h5)
-    .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le a.1.valid (h2.trans l3),
-      Stays.le (V := TimersValid) as.1.valid l3⟩⟩, c)
+    .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le a.1.valid (by le_chain),
+      Stays.le (V := TimersValid) as.1.valid (by le_chain)⟩⟩, c)
 
 /-- Of each instance of the machines with a bound, whether its timer is late at `time`. -/
 def lateAll : (ms : List (MachineV T d e)) → {t : TermTable} → In (TimersValid (L := L) (ms := ms)) t → TmIn t .int →
@@ -131,16 +130,15 @@ def lateAll : (ms : List (MachineV T d e)) → {t : TermTable} → In (TimersVal
     | some b =>
       (G.int (b + 1)).bind fun h1 i =>
       (G.sub (time.lift h1) i).bind fun h2 nw =>
-      (dueSlots (m := m) ⟨St, Stays.le (h ⟨m, St⟩ List.mem_cons_self) (h1.trans h2)⟩ nw).bind fun h3 ds =>
-      have l3 := h1.trans (h2.trans h3)
-      (lateAll ms ⟨tmss, fun p hp => Stays.le (h p (List.mem_cons_of_mem _ hp)) l3⟩ (time.lift l3)).bind fun h4 ls =>
+      (dueSlots (m := m) ⟨St, Stays.le (h ⟨m, St⟩ List.mem_cons_self) (by le_chain)⟩ nw).bind fun h3 ds =>
+      (lateAll ms ⟨tmss, fun p hp => Stays.le (h p (List.mem_cons_of_mem _ hp)) (by le_chain)⟩ (time.lift (by le_chain))).bind fun h4 ls =>
       .pure ⟨ds.val ++ ls.val, fun a ha => (List.mem_append.1 ha).elim (fun h => (ds.valid a h).le h4) (ls.valid a)⟩
 
 /-- Whether the clock may read `time`: it is `now`, or no timer is late at it. -/
 def timelyT {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .bool t) : Grown t (TmIn · .bool) :=
   (G.eq time now).bind fun h1 q =>
   (G.anyT lates.val fun a ha => (lates.valid a ha).le h1).bind fun h2 a =>
-  (G.not a).bind fun h3 n => G.or (q.lift (h2.trans h3)) n
+  (G.not a).bind fun h3 n => G.or (q.lift (by le_chain)) n
 
 end
 
@@ -222,7 +220,7 @@ theorem timersAll_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event
     have x4 := h5.trans hX
     have x3 := h4.trans x4
     have x2 := h3.trans x3
-    have hsem1 := ha X (h2.trans x2) M tbl htbl
+    have hsem1 := ha X (by le_chain) M tbl htbl
     have ih := has X x2 M dat sms hdat hrest
     have ec : X.Holds M c.tm ↔ m.timerFits L.count ∧ X.Holds M a.2.tm ∧ X.Holds M as.2.tm :=
       (hc X hX M).trans (and_congr (hf X x3 M) (hcc X x4 M))
@@ -232,7 +230,7 @@ theorem timersAll_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event
       rw [ec, ih.1]
       exact and_congr_right fun p0 => and_congr_left fun _ => (hsem1.2 p0 dat hdat).1
     · obtain ⟨p0, p1, p2⟩ := ec.1 hc
-      exact ⟨fun tblv h => (ha X (h2.trans x2) M tblv h).1, (hsem1.2 p0 dat hdat).2 p1, ih.2 p2⟩
+      exact ⟨fun tblv h => (ha X (by le_chain) M tblv h).1, (hsem1.2 p0 dat hdat).2 p1, ih.2 p2⟩
 
 /-- The late flags of the machines with a bound: read as the instances late at `time`. -/
 theorem lateAll_keeps : (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -269,7 +267,7 @@ theorem lateAll_keeps : (ms : List (MachineV T v.data v.event)) → (mes : PerMa
       have x3 := h4.trans hX
       have x2 := h3.trans x3
       have hnow : X.den M nw.id = .int (t - (b + 1)) := by
-        rw [hnw X x2 M, hi X (h2.trans x2) M, TmIn.lift_id, htime]; rfl
+        rw [hnw X x2 M, hi X (by le_chain) M, TmIn.lift_id, htime]; rfl
       obtain ⟨sv, ys, hSd, -, -, hp, hh⟩ := hview tbl htbl
       have hperm : (ys.map (instOfD m)).Perm (instancesOf m tbl) := instancesOf_perm m tbl hp
       obtain ⟨os1, hf1, he1⟩ := hds X x3 M dat _ hnow sv ys hSd hTo hh
@@ -293,7 +291,7 @@ theorem timelyT_keeps {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .b
     cases h1 : os.filterMap id <;> cases h2 : Step.lates s.data s.machines.toSigma t <;>
       simp_all [List.Perm.eq_nil]
   refine (iff_of_eq (congrArg (Val.toBool · = true) (hr M))).trans ?_
-  rw [timely_iff_lates, TmIn.lift_id, hq X (h2.trans (h3.trans x3)) M, hna X x3 M, ha X (h3.trans x3) M, hhas, hE,
+  rw [timely_iff_lates, TmIn.lift_id, hq X (by le_chain) M, hna X x3 M, ha X (by le_chain) M, hhas, hE,
     hnow, htime]
   simp [Val.toBool, List.isEmpty_iff, BEq.beq, Val.beq]
 
@@ -326,23 +324,18 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
     let ws : StartsIn L m _ := ⟨st, h ⟨m, st⟩ (by simp)⟩
     (startNews L senv me (shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩) dflt ws
       fun h _ => .pure (nid.lift h)).bind fun h1 ps =>
-    (startOwns L senv.requests me (ws.lift h1) fun h _ => .pure (q.lift (h1.trans h))).bind fun h2 os' =>
-    have l2 := h1.trans h2
-    (startCounts L senv.requests false me (ws.lift l2)).bind fun h3 cR =>
+    (startOwns L senv.requests me (ws.lift h1) fun h _ => .pure (q.lift (by le_chain))).bind fun h2 os' =>
+    (startCounts L senv.requests false me (ws.lift (by le_chain))).bind fun h3 cR =>
     (G.sumT cR).bind fun h4 rc =>
-    have l4 := l2.trans (h3.trans h4)
-    (ownCount L senv.requests me (ws.lift l4)).bind fun h5 oc =>
-    (G.add (nid.lift (l4.trans h5)) (rc.lift h5)).bind fun h6 n1 =>
-    (G.add (q.lift (l4.trans (h5.trans h6))) (oc.lift h6)).bind fun h7 q1 =>
-    have l7 := l4.trans (h5.trans (h6.trans h7))
-    (roundStarts lf os senv ms mes sts (fun p hp => (h p (by simp [hp])).le l7) (dflt.lift l7) (n1.lift h7) q1).bind
+    (ownCount L senv.requests me (ws.lift (by le_chain))).bind fun h5 oc =>
+    (G.add (nid.lift (by le_chain)) (rc.lift h5)).bind fun h6 n1 =>
+    (G.add (q.lift (by le_chain)) (oc.lift h6)).bind fun h7 q1 =>
+    (roundStarts lf os senv ms mes sts (fun p hp => (h p (by simp [hp])).le (by le_chain)) (dflt.lift (by le_chain)) (n1.lift h7) q1).bind
       fun h8 R =>
-    have l58 := h6.trans (h7.trans h8)
-    (G.add (rc.lift (h5.trans l58)) R.newsCount).bind fun h9 k =>
-    (G.add (oc.lift (l58.trans h9)) (R.ownsCount.lift h9)).bind fun h10 ko =>
-    have l4_8 := h5.trans l58
-    .pure ⟨(slotsAppend ps (h2.trans (h3.trans (h4.trans l4_8))) R.news).lift (h9.trans h10), k.lift h10,
-      (slotsAppend os' (h3.trans (h4.trans l4_8)) R.owns).lift (h9.trans h10), ko⟩
+    (G.add (rc.lift (by le_chain)) R.newsCount).bind fun h9 k =>
+    (G.add (oc.lift (by le_chain)) (R.ownsCount.lift h9)).bind fun h10 ko =>
+    .pure ⟨(slotsAppend ps (by le_chain) R.news).lift (by le_chain), k.lift h10,
+      (slotsAppend os' (by le_chain) R.owns).lift (by le_chain), ko⟩
 
 end
 
@@ -422,7 +415,7 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
       have hmem : (Requester.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
         List.mem_flatMap.2 ⟨a, hEp.mem_iff.1 ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
       exact ⟨hreach _ (List.mem_append_left _ hmem), hshaped _ (List.mem_append_left _ hmem)⟩
-    have hN := newsAt_perm (hps X (h2.trans x2) M κ F (fun _ => n0) sv E hS hE hsent fun _ _ _ _ _ _ h => h ▸ hn0)
+    have hN := newsAt_perm (hps X (by le_chain) M κ F (fun _ => n0) sv E hS hE hsent fun _ _ _ _ _ _ h => h ▸ hn0)
       (once_perm _ hEp ((hone rfl).imp fun h => h.imp (fun h => by simp [Step.externalRequests, h])
         (fun h => by simp [Step.externalRequests, h])) n0)
     have hO := ownAt_perm (hos X x2 M κ F (fun _ => q0) sv E hS hE fun _ _ _ _ _ _ h => h ▸ hq0)
@@ -515,13 +508,13 @@ def encodeFires {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMa
     have hm := hme ⟨m, me⟩ List.mem_cons_self
     have hk := splitTerm_valid tm.valid
     (encodeFire hm hm.1.1.2.2 h0 ⟨St, hv ⟨m, St⟩ List.mem_cons_self⟩ ⟨_, hk.1⟩ data now).bind fun h1 a =>
-    (encodeFires ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (h0.trans h1)
+    (encodeFires ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨tmss, fun p hp => Stays.le (hv p (List.mem_cons_of_mem _ hp)) h1⟩ ⟨_, Stays.le (V := OptIn (ClockKeyValid L ms)) hk.2 h1⟩
       (data.lift h1) (now.lift h1)).bind fun h2 as =>
     (G.andT (a.2.lift h2) as.2).bind fun h3 cc =>
-    (G.andT ⟨me.code.entry.fits.id, hm.1.1.2.2.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ cc).bind fun h4 c =>
-    .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := FireOut.Valid) a.1.valid (h2.trans (h3.trans h4)),
-      Stays.le (V := FireOutsValid L) as.1.valid (h3.trans h4)⟩⟩, c)
+    (G.andT ⟨me.code.entry.fits.id, hm.1.1.2.2.1.2.1.le (by le_chain)⟩ cc).bind fun h4 c =>
+    .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := FireOut.Valid) a.1.valid (by le_chain),
+      Stays.le (V := FireOutsValid L) as.1.valid (by le_chain)⟩⟩, c)
 
 /-- Whether the timer the step fires, if it fires one, is due. -/
 def foundT : (ms : List (MachineV T d e)) → {t : TermTable} → In (FireOutsValid L (ms := ms)) t →
@@ -729,41 +722,35 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     obtain ⟨k', -, rfl⟩ := Option.map_eq_some_iff.1 hk
     exact k'.2.valid⟩
   (timersAll v.machines senv.machines senv.ok.machines h0 ⟨S.val.machines, S.valid.2.2.2.2.2⟩
-    ⟨S.val.data.id, S.valid.1⟩).bind fun h1 r0 =>
+    S.data).bind fun h1 r0 =>
   (lateAll v.machines r0.1 (time.lift h1)).bind fun h2 lt =>
-  have l02 := h1.trans h2
-  (encodeFires v.machines senv.machines senv.ok.machines (h0.trans l02) (r0.1.lift h2) (tm0.lift l02)
-    ⟨S.val.data.id, S.valid.1.le l02⟩ (time.lift l02)).bind fun h3 rf =>
+  (encodeFires v.machines senv.machines senv.ok.machines (by le_chain) (r0.1.lift h2) (tm0.lift (by le_chain))
+    (S.data.lift (by le_chain)) (time.lift (by le_chain))).bind fun h3 rf =>
   (G.int 0).bind fun h4 z =>
-  have l04 := h1.trans (h2.trans (h3.trans h4))
   (roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (rf.1.val.map (·.starts))
     (fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
       exact (rf.1.valid q hq).2.2.le h4)
-    ⟨senv.pdflt.id, senv.ok.pdflt.le (h0.trans l04)⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l04⟩ z).bind fun h5 R =>
-  (foundT v.machines (rf.1.lift (h4.trans h5)) tm0.val).bind fun h6 fd =>
-  (G.add ⟨S.val.nextId.id, S.valid.2.2.2.1.le (l04.trans (h5.trans h6))⟩
+    ⟨senv.pdflt.id, senv.ok.pdflt.le (by le_chain)⟩ (S.nextId.lift (by le_chain)) z).bind fun h5 R =>
+  (foundT v.machines (rf.1.lift (by le_chain)) tm0.val).bind fun h6 fd =>
+  (G.add (S.nextId.lift (by le_chain))
     (R.newsCount.lift h6)).bind fun h7 nid =>
-  have l07 := l04.trans (h5.trans (h6.trans h7))
-  have l37 := h4.trans (h5.trans (h6.trans h7))
-  (encodeFinish L senv live (h0.trans l07) (time.lift l07) ⟨S.val.fresh.id, S.valid.2.2.1.le l07⟩
-    ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l07⟩
+  (encodeFinish L senv live (by le_chain) (time.lift (by le_chain)) (S.fresh.lift (by le_chain))
+    (S.pending.lift (by le_chain))
     ⟨⟨S.val.data, rf.1.val.map (·.table), nid.tm, R.news.val, R.owns.val, R.ownsCount.tm, []⟩,
-    ⟨S.valid.1.le l07, fun p hp => by
+    ⟨S.valid.1.le (by le_chain), fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-      exact (rf.1.valid q hq).1.le l37, nid.valid, R.news.valid.le (h6.trans h7), R.owns.valid.le (h6.trans h7),
-      R.ownsCount.valid.le (h6.trans h7), slotsValid_nil⟩⟩).bind fun h8 fr =>
-  (timelyT ⟨S.val.now.id, S.valid.2.1.le (l07.trans h8)⟩ (time.lift (l07.trans h8))
-    (lt.lift (h3.trans (l37.trans h8)))).bind fun h9 tl =>
+      exact (rf.1.valid q hq).1.le (by le_chain), nid.valid, R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain),
+      R.ownsCount.valid.le (by le_chain), slotsValid_nil⟩⟩).bind fun h8 fr =>
+  (timelyT (S.now.lift (by le_chain)) (time.lift (by le_chain))
+    (lt.lift (by le_chain))).bind fun h9 tl =>
   (G.lit true).bind fun h10 u =>
-  (G.ite (fd.lift (h7.trans (h8.trans (h9.trans h10)))) (fr.2.lift (h9.trans h10)) u).bind fun h11 ci =>
-  have l7_11 := h8.trans (h9.trans (h10.trans h11))
-  (G.andT (rf.2.lift (l37.trans l7_11)) ci).bind fun h12 c2 =>
-  (G.andT (r0.2.lift (h2.trans (h3.trans (l37.trans (l7_11.trans h12))))) c2).bind fun h13 cond =>
-  have l9_13 := h10.trans (h11.trans (h12.trans h13))
-  .pure (⟨⟨tl.tm, fd.tm, fr.1.val⟩, tl.valid.le l9_13, fd.valid.le (h7.trans (h8.trans (h9.trans l9_13))), fr.1.valid.le (h9.trans l9_13)⟩, cond)
+  (G.ite (fd.lift (by le_chain)) (fr.2.lift (by le_chain)) u).bind fun h11 ci =>
+  (G.andT (rf.2.lift (by le_chain)) ci).bind fun h12 c2 =>
+  (G.andT (r0.2.lift (by le_chain)) c2).bind fun h13 cond =>
+  .pure (⟨⟨tl.tm, fd.tm, fr.1.val⟩, tl.valid.le (by le_chain), fd.valid.le (by le_chain), fr.1.valid.le (by le_chain)⟩, cond)
 
 end
 

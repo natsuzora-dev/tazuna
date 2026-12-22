@@ -83,10 +83,9 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
   | some ⟨Γ, d⟩, hd =>
     (G.sel (s := .dt E.d) de k 2 entry).bind fun h1 b2 =>
     (tupleCodes Γ d.hΓ d.hF b2 0).bind fun h2 σe =>
-    (G.sel de k 1 (entry.lift (h1.trans h2))).bind fun h3 b1 =>
-    have l3 := h1.trans (h2.trans h3)
+    (G.sel de k 1 (entry.lift (by le_chain))).bind fun h3 b1 =>
     let ic := CodeIn.ofTerm hi b1
-    (SiteDef.call (hd _ rfl) (h0.trans l3) (σe.lift h3) (.cons ic (vc.up l3).single)).bind
+    (SiteDef.call (hd _ rfl) (by le_chain) (σe.lift h3) (.cons ic (vc.up (by le_chain)).single)).bind
       fun _ o =>
     (G.andT o.2.1 o.2.2).bind fun h5 c => .pure ((CodeIn.term rfl o.1).lift h5, c)
 
@@ -170,7 +169,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     refine .bind (G.sel_keeps _) fun {t1} h1 b2 hb2 => ?_
     refine .bind (tupleCodes_keeps Γ' es.hΓ es.hF b2 0) fun {t2} h2 σe hσ => ?_
     refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
-    refine .bind (SiteDef.call_exact hd (h0.trans (h1.trans (h2.trans h3))) _ _) fun {t4} h4 o ho => ?_
+    refine .bind (SiteDef.call_exact hd (by le_chain) _ _) fun {t4} h4 o ho => ?_
     refine .bind (G.andT_holds _ _) fun {t5} h5 c hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
     dsimp only [Grown.pure]
     have l3X : t3.Le X := by le_chain
@@ -180,12 +179,12 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     obtain ⟨dn, nn, vals, hfe, hv2e, hrel2⟩ := (RelWith_tuple L).1 henv
     obtain rfl := find_det hfe E.h
     have hσe : Rels M L t3 Γ' (Ty.up _ es.hΓ env) σe.val := hσ t3 h3 M [] vals _
-      (by rw [hb2 t3 (h2.trans h3) M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
+      (by rw [hb2 t3 (by le_chain) M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
     have hic : Smt.Rel (T := T) M L t3 si (Ty.up _ hd1 x) (CodeIn.ofTerm hi b1).val :=
       (rel_ofTerm (.refl _)).2
         (by rw [hb1 t3 (.refl _) M, TmIn.lift_id, hen3, SolverModel.sel_self _ (by simp)]; exact hx)
     have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree T = true := by simp [hd1, hans]
-    have E := ho X (h5.trans hX) M env hσe _ (rels2 hd1 hans hte2 hic (ha.le l3))
+    have E := ho X (by le_chain) M env hσe _ (rels2 hd1 hans hte2 hic (ha.le l3))
     rw [hc X hX M]
     refine ⟨?_, fun hc3 => ?_⟩
     · simp only [Ensures.fn, Ensures.get?, ensuresFits]
@@ -193,7 +192,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     · have hrs := E.2.2 hc3.1 hc3.2
       have e0 : (es.fn env).eval = Ty.up _ (es.fn env).ht (es.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
       erw [e0, Ty.up_fn _ Ty.bool _ hte2 rfl] at hrs
-      exact congrArg Val.toBool ((RelWith_bool L).1 ((rel_term rfl _ (h5.trans hX)).1 hrs))
+      exact congrArg Val.toBool ((RelWith_bool L).1 ((rel_term rfl _ (by le_chain)).1 hrs))
 
 end
 
@@ -239,12 +238,12 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j (S.pending.lift h1)).bind fun {t2} h2 sl =>
   have hev : (PE.view sl.val.entry).Valid t2 := found_view_valid _ sl.2.2.2.1
   have hid : sl.val.id.Valid t2 := sl.2.2.1
-  (G.eq ⟨sl.val.id.id, hid⟩ (toT.lift (h1.trans h2))).bind fun {t3} h3 eqT =>
+  (G.eq ⟨sl.val.id.id, hid⟩ (toT.lift (by le_chain))).bind fun {t3} h3 eqT =>
   (G.is PE.d k ⟨(PE.view sl.val.entry).id, hev.le h3⟩).bind fun {t4} h4 isT =>
   (G.and (eqT.lift h4) isT).bind fun {t5} h5 a1 =>
-  (G.and ⟨sl.val.flag.id, sl.2.1.le (h3.trans (h4.trans h5))⟩ a1).bind fun {t6} h6 hit =>
+  (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
-    ⟨(PE.view sl.val.entry).id, hev.le (h3.trans (h4.trans (h5.trans h6)))⟩).bind fun {t7} h7 b3 =>
+    ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
   (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (valT.lift (by le_chain))
@@ -253,35 +252,30 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩ (vc.lift h9)).bind fun {t10} h10 en =>
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
-    (h10.trans h11)))))))))
-  (encodeEvents L senv oe.1.val (h0.trans l11) (oe.1.valid.le (h10.trans h11)) ⟨S.val.now.id, S.valid.2.1.le l11⟩
-    ⟨S.val.data.id, S.valid.1.le l11⟩ ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l11⟩
-    ⟨S.val.nextId.id, S.valid.2.2.2.1.le l11⟩ q).bind fun {t12} h12 eo =>
-  have l12 := l11.trans h12
+    (by le_chain)))))))))
+  (encodeEvents L senv oe.1.val (by le_chain) (oe.1.valid.le (by le_chain)) (S.now.lift l11)
+    (S.data.lift l11) (S.tables.lift l11)
+    (S.nextId.lift l11) q).bind fun {t12} h12 eo =>
   have hPS12 : SlotsValid t12 PS.val := PS.valid.le
-    (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))))))))
-  (G.keepQs (.made fun _ p => G.eq p.1 p.2) (toT.lift l12) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
+    (by le_chain)
+  (G.keepQs (.made fun _ p => G.eq p.1 p.2) (toT.lift (by le_chain)) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
   (G.filterSlots PS.val qs.val (hPS12.le h13) qs.valid).bind fun {t14} h14 kept =>
   (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT kept).bind fun {t15} h15 pT =>
-  have l15 := l12.trans (h13.trans (h14.trans h15))
-  (encodeFinish L senv live (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
-    ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ pT
-    (eo.1.lift (h13.trans (h14.trans h15)))).bind fun {t16} h16 fr =>
+  (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain))
+    (S.fresh.lift (by le_chain)) pT
+    (eo.1.lift (by le_chain))).bind fun {t16} h16 fr =>
   (G.lit true).bind fun {t17} h17 tu =>
-  have l12_17 := h13.trans (h14.trans (h15.trans (h16.trans h17)))
-  (G.andT (eo.2.lift l12_17) (fr.2.lift h17)).bind fun {t18} h18 a4 =>
-  have l10_18 := h11.trans (h12.trans (l12_17.trans h18))
-  (G.ite (en.1.lift l10_18) a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
-  (G.andT (en.2.lift (l10_18.trans h19)) i1).bind fun {t20} h20 a3 =>
-  (G.andT (oe.2.2.lift (h10.trans (l10_18.trans (h19.trans h20)))) a3).bind fun {t21} h21 a2 =>
-  (G.andT (oe.2.1.lift (h10.trans (l10_18.trans (h19.trans (h20.trans h21))))) a2).bind
+  (G.andT (eo.2.lift (by le_chain)) (fr.2.lift h17)).bind fun {t18} h18 a4 =>
+  (G.ite (en.1.lift (by le_chain)) a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
+  (G.andT (en.2.lift (by le_chain)) i1).bind fun {t20} h20 a3 =>
+  (G.andT (oe.2.2.lift (by le_chain)) a3).bind fun {t21} h21 a2 =>
+  (G.andT (oe.2.1.lift (by le_chain)) a2).bind
     fun {t22} h22 a1' =>
-  have l6_22 := h7.trans (h8.trans (h9.trans (h10.trans (l10_18.trans (h19.trans (h20.trans (h21.trans h22)))))))
-  (G.ite (hit.lift l6_22) a1' (tu.lift (h18.trans (h19.trans (h20.trans (h21.trans h22)))))).bind
+  (G.ite (hit.lift (by le_chain)) a1' (tu.lift (by le_chain))).bind
     fun {t23} h23 cond =>
-  .pure (⟨⟨hit.tm, en.1.tm, fr.1.val⟩, (hit.lift (l6_22.trans h23)).valid,
-    en.1.valid.le (l10_18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))),
-    fr.1.valid.le (h17.trans (h18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))))⟩, cond)
+  .pure (⟨⟨hit.tm, en.1.tm, fr.1.val⟩, (hit.lift (by le_chain)).valid,
+    en.1.valid.le (by le_chain),
+    fr.1.valid.le (by le_chain)⟩, cond)
 
 end
 

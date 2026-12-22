@@ -22,7 +22,7 @@ def keepQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Grown t 
   mapT TmIn.plain S.val fun h sl hsl =>
     let x := firstT sl (Stays.le (V := SlotOf _) (S.valid sl hsl) h)
     ((eq.lift h).app (key.lift h, x)).bind fun h1 a =>
-    ((eq.lift (h.trans h1)).app (x.lift h1, key.lift (h.trans h1))).bind fun h2 b =>
+    ((eq.lift (by le_chain)).app (x.lift h1, key.lift (by le_chain))).bind fun h2 b =>
     (or (a.lift h2) b).bind fun _ o => not o
 
 end G
@@ -207,7 +207,7 @@ theorem sameCountT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := 
     fun h2 c2 hc2 X hX z svA ysA svB ysB hz hSA hhA hSB hhB => ?_
   have h3 := (Grown.le _).trans hX
   refine (eq_keeps _ _ X hX M).trans ?_
-  rw [TmIn.lift_id, hc1 X (h2.trans h3) z svA ysA hz hSA hhA, hc2 X h3 z svB ysB hz hSB hhB]
+  rw [TmIn.lift_id, hc1 X (by le_chain) z svA ysA hz hSA hhA, hc2 X h3 z svB ysB hz hSB hhB]
   show Val.bool (Val.beq _ _) = _
   simp only [Val.beq, natCast_beq]
 
@@ -219,7 +219,7 @@ def sameSizeAnd (A B' : SlotsIn t ss)
   (sizeT (B'.lift h1)).bind fun h2 sB =>
   (G.eq (sA.lift h2) sB).bind fun h3 e1 =>
   (mapT TmIn.plain A.val fun h sl hsl =>
-    one (h1.trans (h2.trans (h3.trans h))) sl (Stays.le (V := SlotOf fun sl => sl) (A.valid sl hsl) (h1.trans (h2.trans (h3.trans h))))).bind
+    one (by le_chain) sl (Stays.le (V := SlotOf fun sl => sl) (A.valid sl hsl) (by le_chain))).bind
       fun h4 qs =>
   (allSlotT (A.lift (by le_chain)) qs).bind fun h5 al => and (e1.lift (by le_chain)) al
 
@@ -236,7 +236,7 @@ theorem sameSizeAnd_keeps {A B' : SlotsIn t ss}
       fun h4 qs hqs => .bind (allSlotT_keeps _) fun h5 al hal X hX α β E E' P svA ysA svB ysB hSA hhA hSB hhB hR => ?_
   have h6 := (Grown.le _).trans hX
   have hal' : Aligned X M E P A.val qs.val svA ysA :=
-    aligned_forall2 _ (fun sl q y hq _ he => hR sl q.id y hq he) hSA hhA (hqs X (h5.trans h6))
+    aligned_forall2 _ (fun sl q y hq _ he => hR sl q.id y hq he) hSA hhA (hqs X (by le_chain))
   rw [and_keeps _ _ X hX M, TmIn.lift_id, he1 X (by le_chain) M, TmIn.lift_id, hsA X (by le_chain) M svA hSA,
     hsB X (by le_chain) M svB hSB, hal X h6 M svA ysA hal', ← holds2_length hhA, ← holds2_length hhB]
   show Val.bool (Val.beq _ _ && _) = _
@@ -274,7 +274,7 @@ theorem entryT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort v) 
   refine .bind (lookupT_keeps hkeq hc _ _ _) fun h1 r hr => .bind (heq _ _ _)
     fun h2 e2 he2 X hX y e sv ys hek hev hS hp hh => ?_
   have h3 := (Grown.le _).trans hX
-  obtain ⟨hh1, hh2⟩ := hr X (h2.trans h3) y e.1 sv ys hS hp hh hek
+  obtain ⟨hh1, hh2⟩ := hr X (by le_chain) y e.1 sv ys hS hp hh hek
   refine (and_keeps _ _ X hX M).trans ?_
   rw [TmIn.lift_id, hh1]
   cases hl : lookupBy (Ty.deq T k) e.1 y.1 with

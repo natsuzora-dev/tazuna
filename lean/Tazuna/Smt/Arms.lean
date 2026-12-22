@@ -66,8 +66,8 @@ theorem opens_branch {t1 t2 : TermTable} {as : ArgsIn t} {i : Nat} (hi : i < t.s
     · simp only [Bool.false_eq_true, ite_false]; rw [TermTable.sortAt_le hT1 (by omega), sb]
     · simp only [ite_true]; rw [TermTable.sortAt_le hT1 (by omega), sa]
   · have ec : t.den (M.at (T.dens M as.args)) c = .bool v := by
-      rw [← TermTable.den_le hT1 _ (by omega), ← (ox T (h2.trans hT)).2.2 M,
-        TermTable.den_le (h2.trans hT) M (ox t1 (.refl _)).1, hx M]
+      rw [← TermTable.den_le hT1 _ (by omega), ← (ox T (by le_chain)).2.2 M,
+        TermTable.den_le (by le_chain) M (ox t1 (.refl _)).1, hx M]
       rfl
     rw [e.2.2 M, TermTable.den_le hT1 _ hi, hd, ec]
     cases v
@@ -79,7 +79,7 @@ theorem ite_fits {t1 t2 t3 : TermTable} {as : List (Σ s, Tm s)} {i : Nat} (hi :
     (ox : Opens t1 as c x) (oa : Opens t2 as a ra) (ob : Opens t3 as b rb) :
     Seg.Fits t3.get? t3.size (.ite s x ra rb) := by
   obtain ⟨hlt, ⟨sc, sa, sb, -⟩, -⟩ := node_ite hi hn
-  have ex := ox t3 (h2.trans h3)
+  have ex := ox t3 (by le_chain)
   have ea := oa t3 h3
   have eb := ob t3 (.refl _)
   have hc3 : t3.sortAt c = .bool := by rw [TermTable.sortAt_le (h1.trans (h2.trans h3)) (by omega), sc]
@@ -95,8 +95,8 @@ theorem opens_ite {t1 t2 t3 t4 : TermTable} {as : ArgsIn t} {i : Nat} (hi : i < 
     (hr : ∀ M, r.den M = ((NodeF.ite s x ra rb).map fun j M' => t3.den M' j).eval M) : Opens t4 as.args i r.id := by
   obtain ⟨hlt, ⟨-, -, -, si⟩, hd⟩ := node_ite hi hn
   have h13 : t.Le t3 := h1.trans (h2.trans h3)
-  refine opens_of hi (h13.trans h4) r si fun M => ?_
-  have ex := (ox t3 (h2.trans h3)).2.2 M
+  refine opens_of hi (by le_chain) r si fun M => ?_
+  have ex := (ox t3 (by le_chain)).2.2 M
   have ea := (oa t3 h3).2.2 M
   have eb := (ob t3 (.refl _)).2.2 M
   rw [TermTable.dens_le h13 M as.valid, TermTable.den_le h13 _ (show c < t.size by omega)] at ex
@@ -126,7 +126,7 @@ theorem opens_call {t1 t2 : TermTable} {as : ArgsIn t} {i : Nat} (hi : i < t.siz
     (hn : t.node i hi = .call s b xs) (h1 : t.Le t1) (h2 : t1.Le t2) {rs : List Nat}
     (hr : Forall2 (Opens t1 as.args) xs.toList rs) (x : TmIn t2 s)
     (hx : ∀ M, x.den M = ((NodeF.call s b rs.toArray).map fun j M' => t1.den M' j).eval M) : Opens t2 as.args i x.id :=
-  opens_of hi (h1.trans h2) x (by rw [TermTable.sortAt_node hi, hn]; rfl) fun M => by
+  opens_of hi (by le_chain) x (by rw [TermTable.sortAt_node hi, hn]; rfl) fun M => by
     have hg := hn ▸ TermTable.get?_node hi
     have hm : rs.map (t1.den M) = xs.toList.map (t1.den (M.at (t1.dens M as.args))) :=
       (Ir.forall2_map_eq _ _ (fun x y e => e.symm) (Ir.forall2_imp (fun x y o => (o t1 (.refl _)).2.2 M) hr)).symm

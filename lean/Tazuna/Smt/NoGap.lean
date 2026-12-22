@@ -1607,7 +1607,7 @@ theorem encodeClauses_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {a r : 
     refine soundG_both (p := fun x => CodeOk tb L P ds H r x.2.2.1.val) (soundG_bind (encodePat_sound hC.sorted p s hs) fun h m hδ =>
         have hσ' := codesOk_append _ (σ.lift h) hδ hσ
         soundG_both (encode_sound hC g (gs.lift h) _ hσ' (hU.mono fun _ _ hx => by simp [hx]))
-          (fun h' => encode_sound hC body (gs.lift (h.trans h')) _ hσ' hbd) fun _ _ _ _ _ hb => soundG_pure hb)
+          (fun h' => encode_sound hC body (gs.lift (by le_chain)) _ hσ' hbd) fun _ _ _ _ _ hb => soundG_pure hb)
       (fun h => encodeClauses_sound hC rest (gs.lift h) (σ.lift h) hσ (s.up h) hs (hU.mono fun _ _ hx => by simp [hx]))
       fun _ (m, g, b) _ o hb _ => ?_
     match o with

@@ -54,7 +54,7 @@ def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {a : Ty} (ha : a.termCoded = true)
   | [], _ => ofG (Exact.true.bind fun _ c => .pure ⟨([], c.val), trivial, (c.of_iff (iff_of_true trivial fun _ h => nomatch h)).valid⟩)
   | r :: rs, _ => bindE (r.holds.define L (by simp [ha]) rfl) fun _ f => bindE (Tazuna.Ir.RuleV.codes L ha rs) fun h1 fs =>
     ofG (((DefIn.fits (f.lift h1)).and ⟨fs.val.2, fs.valid.2⟩).bind fun h2 c =>
-      .pure ⟨((r.name.1, f.val) :: fs.val.1, c.val), ⟨⟨rfl, f.valid.le (h1.trans h2)⟩, fs.valid.1.le h2⟩,
+      .pure ⟨((r.name.1, f.val) :: fs.val.1, c.val), ⟨⟨rfl, f.valid.le (by le_chain)⟩, fs.valid.1.le h2⟩,
         (c.of_iff (by simp only [RuleV.fits, List.mem_cons, forall_eq_or_imp])).valid⟩)
 
 theorem brokenIn_cons (X : TermTable) (M : SolverModel) (n : String) (b : Tm .bool)
@@ -73,10 +73,10 @@ def RulesCode.apply {a : Ty} {X0 t : TermTable} : (fs : RulesCode L a) → (∀ 
   | [], _, _, _ => (G.lit true).bind fun _ c => .pure (⟨[], fun _ h => nomatch h⟩, c)
   | (n, _) :: fs, hf, h0, x =>
     (HandlerDef.call (hf _ List.mem_cons_self) h0 x.single).bind fun h1 bc =>
-    (RulesCode.apply fs (fun f h => hf f (List.mem_cons_of_mem _ h)) (h0.trans h1) (x.lift h1)).bind fun h2 rc =>
+    (RulesCode.apply fs (fun f h => hf f (List.mem_cons_of_mem _ h)) (by le_chain) (x.lift h1)).bind fun h2 rc =>
     (G.andT (bc.2.lift h2) rc.2).bind fun h3 c =>
     .pure (⟨(n, (bc.1.term rfl).tm) :: rc.1.val, List.forall_mem_cons.2
-      ⟨(bc.1.term rfl).valid.le (h2.trans h3), fun p hp => (rc.1.valid p hp).le h3⟩⟩, c)
+      ⟨(bc.1.term rfl).valid.le (by le_chain), fun p hp => (rc.1.valid p hp).le h3⟩⟩, c)
 
 /-- Where every rule's fitting holds, for a value related to the code, the condition is exact for the rules' fittings
 at it and, where that holds, the rules each code reports broken are the rules broken at it. -/
@@ -91,18 +91,18 @@ theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree 
   | r :: rs, (n, f) :: fs, ⟨⟨hn, hf⟩, hr⟩, t, h0, xc => by
     simp only [RulesCode.apply]
     refine .bind (HandlerDef.call_exact hf h0 xc.single) fun h1 bc hbc => ?_
-    refine .bind (RulesCode.apply_keeps ha hr (h0.trans h1) (xc.lift h1)) fun h2 rc hrc => ?_
+    refine .bind (RulesCode.apply_keeps ha hr (by le_chain) (xc.lift h1)) fun h2 rc hrc => ?_
     refine .bind (G.andT_holds _ _) fun h3 c hc => fun X hX M hfits x hx => ?_
     have hargs : (Ty.tuple [a]).isStructureFree T = true := by simp [ha]
-    obtain ⟨e1, e2⟩ := hbc X (h2.trans (h3.trans hX)) M (((hf.2 M).1).2 (hfits r List.mem_cons_self)) _
+    obtain ⟨e1, e2⟩ := hbc X (by le_chain) M (((hf.2 M).1).2 (hfits r List.mem_cons_self)) _
       (rels1 ha hargs hx)
-    obtain ⟨e3, e4⟩ := hrc X (h3.trans hX) M (fun r' h' => hfits r' (List.mem_cons_of_mem _ h')) x (hx.le h1)
+    obtain ⟨e3, e4⟩ := hrc X (by le_chain) M (fun r' h' => hfits r' (List.mem_cons_of_mem _ h')) x (hx.le h1)
     have hb1v : X.Holds M bc.2.tm → X.den M (bc.1.term rfl).id = .bool (Ty.toBool (r.holds.fn (x, ()))) :=
       fun h => by
         have hb := e2 h
         rw [← Ty.up_down _ r.holds.ht r.holds.eval] at hb
         erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
-        exact (relV_bool _ _).1 ((rel_term rfl _ (h2.trans (h3.trans hX))).1 hb)
+        exact (relV_bool _ _).1 ((rel_term rfl _ (by le_chain)).1 hb)
     dsimp only [Grown.pure]
     rw [hc X hX M, TmIn.lift_tm]
     refine ⟨?_, fun ⟨h1', h2'⟩ => ?_⟩

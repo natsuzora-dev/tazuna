@@ -16,14 +16,14 @@ def inBagAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (S
   (prevEqs (eq.lift h1) (SB.lift h1) (sl.key.lift h1)).bind fun h2 qs =>
   (G.mapT TmIn.plain qs.val fun h q hq => G.not ⟨q.id, (qs.valid q hq).le h⟩).bind fun h3 ns =>
   (G.allT ns.val ns.valid).bind fun h4 all =>
-  (G.not all).bind fun h5 na => G.or (nf.lift (h2.trans (h3.trans (h4.trans h5)))) na
+  (G.not all).bind fun h5 na => G.or (nf.lift (by le_chain)) na
 
 /-- Whether a bag slot is free or its key is among the table's. -/
 def inTableAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (So : InstsIn L m t)
     (f : TmIn t .bool) (key : TmIn t (L.sort m.key)) : Grown t (TmIn · .bool) :=
   (G.not f).bind fun h1 nf =>
   (G.keyQs (eq.lift h1) (slotsBy (So.lift h1)) (key.lift h1)).bind fun h2 qs =>
-  (G.anyBothT (slotsBy (So.lift (h1.trans h2))) qs).bind fun h3 found => G.or (nf.lift (h2.trans h3)) found
+  (G.anyBothT (slotsBy (So.lift (by le_chain))) qs).bind fun h3 found => G.or (nf.lift (by le_chain)) found
 
 /-- Whether the machine's table holds an instance exactly at each key its instances function gives, where that function
 fits and applies. -/
@@ -33,19 +33,17 @@ def shapeT {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me
   have heq := MachineChecks.eqIn hme.2.1
   (HandlerDef.callOpenIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 b =>
   (G.knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n (ss := [L.sort m.key]) b.1).bind fun h2 SB =>
-  (instSlotsOf me (tbl.lift (h1.trans h2))).bind fun h3 So =>
-  have l3 := h1.trans (h2.trans h3)
+  (instSlotsOf me (tbl.lift (by le_chain))).bind fun h3 So =>
   (G.mapT TmIn.plain So.val fun h _ hsl =>
-    inBagAt (heq.lift (h0.trans (l3.trans h))) (SB.lift (h3.trans h)) (slotMem So h hsl)).bind fun h4 inBag =>
+    inBagAt (heq.lift (by le_chain)) (SB.lift (by le_chain)) (slotMem So h hsl)).bind fun h4 inBag =>
   (G.mapT TmIn.plain SB.val fun h sl hsl =>
     have hv := SB.valid sl hsl
-    inTableAt (heq.lift (h0.trans (l3.trans (h4.trans h)))) (So.lift (h4.trans h)) ⟨sl.1.id, hv.1.le (h3.trans (h4.trans h))⟩
-      ⟨sl.2.1.id, hv.2.1.le (h3.trans (h4.trans h))⟩).bind fun h5 inTable =>
-  have l5 := h4.trans h5
-  (G.andT ⟨me.code.instances.fits.id, hic.1.2.1.le (h0.trans (l3.trans l5))⟩ (b.2.lift (h2.trans (h3.trans l5)))).bind fun h6 c =>
+    inTableAt (heq.lift (by le_chain)) (So.lift (by le_chain)) ⟨sl.1.id, hv.1.le (by le_chain)⟩
+      ⟨sl.2.1.id, hv.2.1.le (by le_chain)⟩).bind fun h5 inTable =>
+  (G.andT ⟨me.code.instances.fits.id, hic.1.2.1.le (by le_chain)⟩ (b.2.lift (by le_chain))).bind fun h6 c =>
   (G.allT (inBag.val ++ inTable.val) fun a ha => (List.mem_append.1 ha).elim
-    (fun h => (inBag.valid a h).le (h5.trans h6)) fun h => (inTable.valid a h).le h6).bind fun h7 all =>
-  (G.lit true).bind fun h8 tt => G.ite (c.lift (h7.trans h8)) (all.lift h8) tt
+    (fun h => (inBag.valid a h).le (by le_chain)) fun h => (inTable.valid a h).le h6).bind fun h7 all =>
+  (G.lit true).bind fun h8 tt => G.ite (c.lift (by le_chain)) (all.lift h8) tt
 
 /-- Whether every machine's table holds exactly the instances its data asks for. -/
 def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -54,7 +52,7 @@ def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachin
   | [], .nil, _, _, _, _, _ => G.lit true
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data =>
     (shapeT (hme ⟨m, me⟩ List.mem_cons_self) h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data).bind fun h1 a =>
-    (shapesT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (h0.trans h1)
+    (shapesT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1)).bind fun h2 b =>
     G.andT (a.lift h2) b
 
@@ -114,7 +112,7 @@ theorem inBagAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort m.
   have x2 := h3.trans x3
   have ht : X.den M _ = .bool ((X.den M nf.id).toBool || (X.den M na.id).toBool) := ht M
   refine ⟨fun hf0 => ?_, fun key svB ysB hkey hSd hy hany => ?_⟩
-  · have hnf : X.den M nf.id = .bool !(X.den M sl.val.flag.id).toBool := hnf X (h2.trans x2) M
+  · have hnf : X.den M nf.id = .bool !(X.den M sl.val.flag.id).toBool := hnf X (by le_chain) M
     exact (congrArg Val.toBool ht).trans (by rw [hnf, hf0]; rfl)
   · have hpn := prev_nots key hkey (hqs X x2 M) (forall2_imp (fun _ _ h => h M) (hns X x3)) hSd hy
     have hna' : (X.den M na.id).toBool = true := (hna X x5 M).2 fun h => by
@@ -137,10 +135,10 @@ theorem inTableAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort 
   have x3 := (Grown.le _).trans hX
   have ht : X.den M _ = .bool ((X.den M nf.id).toBool || (X.den M found.id).toBool) := ht M
   refine ⟨fun hf0 => ?_, fun k sv ys hkey hSd hy hany => ?_⟩
-  · have hnf : X.den M nf.id = .bool !(X.den M f.id).toBool := hnf X (h2.trans (h3.trans x3)) M
+  · have hnf : X.den M nf.id = .bool !(X.den M f.id).toBool := hnf X (by le_chain) M
     exact (congrArg Val.toBool ht).trans (by rw [hnf, show X.den M f.id = _ from hf0]; rfl)
   · have hfd : X.den M found.id = .bool true := by
-      rw [hf X x3 M sv ys (hqs X (h3.trans x3) M k sv ys hkey hSd hy), hany]
+      rw [hf X x3 M sv ys (hqs X (by le_chain) M k sv ys hkey hSd hy), hany]
     exact (congrArg Val.toBool ht).trans (by rw [hfd]; exact Bool.or_true _)
 
 theorem inBag_holds (m : MachineV T d e) {X : TermTable} {SB : List (Slot [L.sort m.key])}
@@ -223,7 +221,7 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
   have x1 := h2.trans x2
   refine (hr M).2 ⟨fun hcT => ?_, fun _ => (ht X x8 M).2 rfl⟩
   · obtain ⟨hfI, hc0⟩ := (hc X x6 M).1 hcT
-    have hfC := ((hic.le (h0.trans (h1.trans x1))).2 M).1.1 hfI
+    have hfC := ((hic.le (by le_chain)).2 M).1.1 hfI
     have hbagR := (hb X x1 M ((hic.2 M).1.2 hfC) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).2 hc0
     obtain ⟨svb, ysB, hv, hl, hw, hpB, hh⟩ := bag_val hbagR me.instances.h
     obtain ⟨svB, hSBd, hyB⟩ := SlotsDen.holds2 (slotReads_den ((hSB X x2).2 M svb hv hl hw)) hh
@@ -271,7 +269,7 @@ theorem shapesT_keeps {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV T
       subst hsm
       have hm := hor m List.mem_cons_self
       have x2 := (Grown.le _).trans hX
-      exact (ht M).2 ⟨ha X (h2.trans x2) M dat tbl hm hdat htbl
+      exact (ht M).2 ⟨ha X (by le_chain) M dat tbl hm hdat htbl
         (keys_of_erls m hm (hsh ⟨m, instancesIn m tbl⟩ (by simp [PerMachine.toSigma_cons]))),
         hb X x2 M dat sms (fun m' h' => hor m' (List.mem_cons_of_mem _ h')) hdat hrest
           (fun sm h' => hsh sm (by simp [PerMachine.toSigma_cons, h']))⟩

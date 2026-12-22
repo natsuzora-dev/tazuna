@@ -14,7 +14,7 @@ def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingS
   | sh :: shs, k =>
     (idsT L T sh.payload ((Read.of entry).field k 1)).bind fun h1 ps =>
     (guardIds ((Read.of (entry.lift h1)).test k) ps).bind fun h2 qs =>
-    (entryIds d (entry.lift (h1.trans h2)) shs (k + 1)).bind fun h3 rs =>
+    (entryIds d (entry.lift (by le_chain)) shs (k + 1)).bind fun h3 rs =>
     .pure ((qs.lift h3).append rs)
 
 def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable}
@@ -106,7 +106,7 @@ theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T e)) → (k0 : Nat
       exact ((Read.when_of (entry.lift h1) fun _ => True).test k0 (.refl _)) X hX M hE
     refine Grown.Keeps.bind (entryIds_keeps shs (k0 + 1) _) fun h3 rs hrs X hX M => ?_
     have hden : X.den M entry.id = entry.den M := entry.den_at (by le_chain) M
-    have hqs := hqs X (h3.trans hX) M trivial
+    have hqs := hqs X (by le_chain) M trivial
     have hrs := hrs X hX M
     refine ⟨fun j vals hw hj => ?_, fun id x hv => ?_⟩
     · exact (hqs.1 (by rw [← hden, hw]; simp [Val.is]; omega)).append (hrs.1 j vals hw (by omega))
@@ -118,7 +118,7 @@ theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T e)) → (k0 : Nat
         subst h0 h1'
         have hx' := hden.symm.trans hx
         have h := (hqs.2 _ (by simp [hx', Val.is])
-          (hps X (h2.trans (h3.trans hX)) M ⟨trivial, by simp [hx', Val.is]⟩ _ (by
+          (hps X (by le_chain) M ⟨trivial, by simp [hx', Val.is]⟩ _ (by
             show RelV _ _ _ (M.sel d k0 1 (entry.den M)); rw [hx']; simpa using hw1))).append
           (hrs.1 k0 _ hx (by omega))
         simp only [List.append_nil] at h
@@ -228,7 +228,7 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
     · obtain ⟨e, hE⟩ := hF
       obtain ⟨reqs, hn, hw⟩ := hE.news
       rw [hE.result]
-      refine ((hps X (h2.trans hX) M _ (hSx _ hE.events)).append (hqs X hX M _ _ _ _ hn hw)).congr fun i => ?_
+      refine ((hps X (by le_chain) M _ (hSx _ hE.events)).append (hqs X hX M _ _ _ _ hn hw)).congr fun i => ?_
       simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
 /-- The ids the step's output shows. Every guard is built only where there are ids to show under it. -/
@@ -248,14 +248,14 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTa
     .pure ((rej.lift (by le_chain)).append fin)
   | .query i _ _, .query qo, ho =>
     (idsT L T (v.queries.get i).result (.of ⟨qo.result.id, ho.2⟩)).bind fun h1 rp =>
-    guardIds ⟨fun h => AdmitIn.admitted ⟨qo.toAdmitOut, ho.1.le (h1.trans h)⟩⟩ rp
+    guardIds ⟨fun h => AdmitIn.admitted ⟨qo.toAdmitOut, ho.1.le (by le_chain)⟩⟩ rp
   | .response .., .response ao, ho =>
     (FinishIn.shownT ao.finish.events ⟨ao.finish, ho.2.2⟩ ho.2.2.2.2.1).bind fun h1 fp =>
     guardIds (.of ⟨ao.holds.id, ho.2.1.le h1⟩) fp
   | .event .., .event fo, ho => FinishIn.shownT (fo.events.drop 1) ⟨fo, ho⟩ fun sl hsl => ho.2.2.1 sl (List.mem_of_mem_drop hsl)
   | .clock .., .clock co, ho | .timer .., .clock co, ho =>
     (FinishIn.shownT co.finish.events ⟨co.finish, ho.2.2⟩ ho.2.2.2.2.1).bind fun h1 fp =>
-    guardIds ⟨fun h => ClockIn.taken ⟨co, ClockOut.Valid.le ho (h1.trans h)⟩⟩ fp
+    guardIds ⟨fun h => ClockIn.taken ⟨co, ClockOut.Valid.le ho (by le_chain)⟩⟩ fp
 
 theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {t : TermTable}
     (hc : v.caller.isStructureFree T = true) (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) :
@@ -281,7 +281,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
       dsimp only
       refine Grown.Keeps.bind (G.not_holds _) fun h3 nk hnk X hX M _ => ?_
       have x3 := (Grown.le _).trans hX
-      rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (h2.trans (h3.trans x3)) M, hnk X x3 M]
+      rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M, hnk X x3 M]
       rfl
     refine Grown.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h6 fp hfp => ?_
     refine Grown.Keeps.bind (Q' := fun X (fin : PairsIn L _) => ∀ M,
@@ -297,12 +297,12 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
       refine Grown.Keeps.bind (G.allT_holds _ _) fun h7 al hal => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h8 b hb X hX M _ => ?_
       have x8 := (Grown.le _).trans hX
-      rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (h2.trans (h5.trans (h6.trans (h7.trans (h8.trans x8))))) M,
-        hb X x8 M, hal X (h8.trans x8) M, List.forall_mem_map]
+      rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M,
+        hb X x8 M, hal X (by le_chain) M, List.forall_mem_map]
       rfl
     intro X hX M x s hdec hrel hnf
     have l : t.Le X := h1.trans (h2.trans (h5.trans (h6.trans (h10.trans hX))))
-    have R1 := hrej X (h6.trans (h10.trans hX)) M
+    have R1 := hrej X (by le_chain) M
     have R2 := hfin X hX M
     simp only [SymInput.decode] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
@@ -328,14 +328,14 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
           · rename_i he
             have he' := (brokenIn_nil _ _ _).1 he
             exact ((R1.1 fun h => h.2 hok).append (R2.2 _ ⟨⟨hco, hrs'⟩, hok, he'⟩
-              (hfp X (h10.trans hX) M _ _ _ hrel hnf rfl rfl
+              (hfp X (by le_chain) M _ _ _ hrel hnf rfl rfl
                 (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree xi))
                 fun _ h => h))).congr (by simp)
         · rename_i hok
           obtain ⟨-, j, hout, hj⟩ := hrel
           have hq : r.events = [] ∧ r.out = [] := by
             rw [← hr]; exact Step.step_quiet (by rw [hr, hout]; nofun)
-          refine ((R1.2 _ ⟨⟨hco, hrs'⟩, hok⟩ (hrp X (h5.trans (h6.trans (h10.trans hX))) M trivial _ (by
+          refine ((R1.2 _ ⟨⟨hco, hrs'⟩, hok⟩ (hrp X (by le_chain) M trivial _ (by
               rw [← TmIn.den_at _ (h2.trans (h5.trans (h6.trans (h10.trans hX)))) M]; exact hj))).append
             (R2.1 fun h => hok h.2.1)).congr fun i => ?_
           simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte, hout, hq.1, hq.2,

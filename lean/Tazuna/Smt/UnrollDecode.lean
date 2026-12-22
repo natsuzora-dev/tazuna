@@ -55,7 +55,7 @@ theorem knownVars_holds {s₁ s₂ : Ty} (hd₁ : s₁.isStructureFree T = true)
   refine Grown.Keeps.bind (knownVar_holds hd₂ k₂ _) fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M seen y₁ y₂ hsn hy₁ hy₂ => ?_
   have l := (G.andT _ _).le.trans hX
-  rw [hc M, TmIn.lift_tm, ha X (h2.trans l) M seen y₁ hsn hy₁, hb X l M seen y₂ hsn hy₂]
+  rw [hc M, TmIn.lift_tm, ha X (by le_chain) M seen y₁ hsn hy₁, hb X l M seen y₂ hsn hy₂]
   simp only [List.mem_append]
   exact ⟨fun ⟨p, q⟩ i hi => hi.elim (p i) (q i), fun r => ⟨fun i hi => r i (.inl hi), fun i hi => r i (.inr hi)⟩⟩
 
@@ -79,7 +79,7 @@ theorem SymInput.validT_holds (h : InputsCoded L lf) {hc : v.caller.isStructureF
     have l2 := (G.andT _ _).le.trans hX
     obtain ⟨y1, hy1, hx⟩ := Option.bind_eq_some_iff.1 hx
     obtain ⟨y2, hy2, rfl⟩ := Option.map_eq_some_iff.1 hx
-    rw [hcX M, TmIn.lift_tm, ha X (h2.trans l2) M _ y1 hN hy1, hb X l2 M _ y2 hN hy2]
+    rw [hcX M, TmIn.lift_tm, ha X (by le_chain) M _ y1 hN hy1, hb X l2 M _ y2 hN hy2]
     exact ⟨fun ⟨p, q⟩ P hP => ⟨p P hP, q P hP⟩, fun r => ⟨fun P hP => (r P hP).1, fun P hP => (r P hP).2⟩⟩
   | query _ _ _ | clock _ | timer _ _ =>
     exact (G.lit_holds true).mono fun X _ hc M s x _ hx => iff_of_true ((hc M).2 rfl) (by
@@ -275,7 +275,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
         · show X.den M fr.id = _
           rw [hfr' M, TmIn.lift_id, show (X.den M rej.id).toBool = true from h]
           simp only [↓reduceIte]
-          rw [hsf' M, hone' M, hR.fresh]
+          rw [hsf' M, hone' M, TmIn.lift_id, show X.den M S.fresh.id = _ from hR.fresh]
           simp [Val.toInt]
         · show X.den M fr.id = _
           rw [hfr' M, TmIn.lift_id, show (X.den M rej.id).toBool = false from Bool.eq_false_iff.2 h]
@@ -376,8 +376,8 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.tm := by
         rw [hcc X (by le_chain) M, TmIn.lift_tm, htk X (by le_chain) M]
       have hnow : X.den M nw.id = .int (s.now + n) := by
-        rw [hnw X hX M, hav X (by le_chain) M, show (⟨S.val.now.id, _⟩ : TmIn _ _).id = S.val.now.id from rfl,
-          hR.now, ha]; rfl
+        rw [hnw X hX M, hav X (by le_chain) M, TmIn.lift_id,
+          show X.den M S.now.id = _ from hR.now, ha]; rfl
       rw [hcM]
       split at hrel
       · rename_i hti
@@ -532,29 +532,21 @@ def unrollKind [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
   (selectsT (sel.lift h1) inp es.out).bind fun h2 pk =>
   (inp.wfT senv.inputs).bind fun h3 wf =>
   (inputT L inp).bind fun h4 wr =>
-  have l14 := h2.trans (h3.trans h4)
-  (StepOut.after (S.lift (h1.trans l14)) inp ⟨es.val.out, he.1.le l14⟩).bind fun h5 af =>
-  (goal.build inp ⟨es.val.out, he.1.le (l14.trans h5)⟩ af).bind fun h6 g =>
-  have l16 := h1.trans (l14.trans (h5.trans h6))
-  (inp.validT L senv.inputs (S.fresh.lift l16)).bind fun h7 va =>
-  (inp.knownT L ⟨shown, hsh.le (l16.trans h7)⟩).bind fun h8 kn =>
+  (StepOut.after (S.lift (by le_chain)) inp ⟨es.val.out, he.1.le (by le_chain)⟩).bind fun h5 af =>
+  (goal.build inp ⟨es.val.out, he.1.le (by le_chain)⟩ af).bind fun h6 g =>
+  (inp.validT L senv.inputs (S.fresh.lift (by le_chain))).bind fun h7 va =>
+  (inp.knownT L ⟨shown, hsh.le (by le_chain)⟩).bind fun h8 kn =>
   (G.andT (va.lift h8) kn).bind fun h9 a6 =>
-  have l69 := h7.trans (h8.trans h9)
-  (G.andT (g.lift l69) a6).bind fun h10 a5 =>
-  have l1_10 := l14.trans (h5.trans (h6.trans (l69.trans h10)))
-  (G.andT ⟨es.val.cond.id, he.2.1.le l1_10⟩ a5).bind fun h11 a4 =>
-  (G.andT ⟨es.val.sites.id, he.2.2.2.le (l1_10.trans h11)⟩ a4).bind fun h12 a3 =>
-  (G.andT ⟨es.val.codes.id, he.2.2.1.le (l1_10.trans (h11.trans h12))⟩ a3).bind fun h13 a2 =>
-  have l4_13 := h5.trans (h6.trans (l69.trans (h10.trans (h11.trans (h12.trans h13)))))
-  (G.andT (wr.lift l4_13) a2).bind fun h14 a1 =>
-  (G.andT (wf.lift (h4.trans (l4_13.trans h14))) a1).bind fun h15 hd =>
-  have l2_15 := h3.trans (h4.trans (l4_13.trans (h14.trans h15)))
-  (G.not (pk.lift l2_15)).bind fun h16 np =>
+  (G.andT (g.lift (by le_chain)) a6).bind fun h10 a5 =>
+  (G.andT ⟨es.val.cond.id, he.2.1.le (by le_chain)⟩ a5).bind fun h11 a4 =>
+  (G.andT ⟨es.val.sites.id, he.2.2.2.le (by le_chain)⟩ a4).bind fun h12 a3 =>
+  (G.andT ⟨es.val.codes.id, he.2.2.1.le (by le_chain)⟩ a3).bind fun h13 a2 =>
+  (G.andT (wr.lift (by le_chain)) a2).bind fun h14 a1 =>
+  (G.andT (wf.lift (by le_chain)) a1).bind fun h15 hd =>
+  (G.not (pk.lift (by le_chain))).bind fun h16 np =>
   (G.or np (hd.lift h16)).bind fun h17 asr =>
-  have l2_17 := l2_15.trans (h16.trans h17)
   .pure ⟨⟨⟨inp, es.val, pk.tm⟩, asr.tm, af.2.val⟩,
-    he.1.le (h2.trans l2_17), (pk.lift l2_17).valid, asr.valid, af.2.valid.le (h6.trans (l69.trans (h10.trans (h11.trans
-      (h12.trans (h13.trans (h14.trans (h15.trans (h16.trans h17)))))))))⟩
+    he.1.le (by le_chain), (pk.lift (by le_chain)).valid, asr.valid, af.2.valid.le (by le_chain)⟩
 
 theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
@@ -636,7 +628,7 @@ def kindParts [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
   | [], _, _, _, _, _ => .pure ⟨[], nofun⟩
   | inp :: inps, _, h0, S, hsh, sel =>
     (unrollKind L P v senv goal h0 S shown hsh sel inp).bind fun h1 x =>
-    (kindParts senv goal shown inps (h0.trans h1) (S.lift h1) (hsh.le h1) (sel.lift h1)).bind
+    (kindParts senv goal shown inps (by le_chain) (S.lift h1) (hsh.le h1) (sel.lift h1)).bind
       fun h2 xs =>
     .pure ⟨x.val :: xs.val, fun y hy => (List.mem_cons.1 hy).elim (fun e => e ▸ x.valid.le h2) (xs.valid y)⟩
 
@@ -651,7 +643,7 @@ theorem kindParts_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     unfold kindParts
     refine Grown.Keeps.bind (unrollKind_keeps chk senv goal h0 S shown hsh sel inp) fun h1 x hx => ?_
     refine Grown.Keeps.bind (kindParts_keeps chk senv goal shown inps _ _ _ _) fun h2 xs hxs => ?_
-    exact fun X hX => ⟨hx X (h2.trans hX), hxs X hX⟩
+    exact fun X hX => ⟨hx X (by le_chain), hxs X hX⟩
 
 end
 
@@ -712,8 +704,8 @@ def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
   | (x, g) :: ps, hv =>
     (StepOutIn.shownT x.kind.inp ⟨x.kind.step.out, (hv _ List.mem_cons_self).1⟩).bind fun h1 sh =>
     (guardIds (.of ⟨g.id, (hv _ List.mem_cons_self).2.le h1⟩) sh).bind fun h2 qs =>
-    (showsT ps fun p hp => ⟨(hv p (List.mem_cons_of_mem _ hp)).1.le (h1.trans h2),
-      (hv p (List.mem_cons_of_mem _ hp)).2.le (h1.trans h2)⟩).bind fun h3 rs =>
+    (showsT ps fun p hp => ⟨(hv p (List.mem_cons_of_mem _ hp)).1.le (by le_chain),
+      (hv p (List.mem_cons_of_mem _ hp)).2.le (by le_chain)⟩).bind fun h3 rs =>
     .pure ((qs.lift h3).append rs)
 
 /-- What `showsT` claims of the pairs `qs` of the kind `p.1` under its condition `p.2`: none where the condition
@@ -736,8 +728,8 @@ theorem showsT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) {t : 
     refine Grown.Keeps.bind (showsT_keeps hc ps _) fun h3 rs hrs => ?_
     intro X hX
     obtain ⟨yss, hf, he⟩ := hrs X hX
-    refine ⟨qs.val :: yss, ⟨fun M => ⟨(hqs X (h3.trans hX) M trivial).1, fun hg s y hy hrel hnf =>
-      (hqs X (h3.trans hX) M trivial).2 _ hg (hsh X (h2.trans (h3.trans hX)) M y s hy hrel hnf)⟩, hf⟩, ?_⟩
+    refine ⟨qs.val :: yss, ⟨fun M => ⟨(hqs X (by le_chain) M trivial).1, fun hg s y hy hrel hnf =>
+      (hqs X (by le_chain) M trivial).2 _ hg (hsh X (by le_chain) M y s hy hrel hnf)⟩, hf⟩, ?_⟩
     show qs.val ++ rs.val = (qs.val :: yss).flatten
     rw [he]
     rfl
@@ -856,28 +848,27 @@ def unrollOne [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     Grown t (StepPartIn L v lf senv.nT) :=
   let pk := placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
   (G.var .int b).bind fun {t1} h1 sel =>
-  (kindParts L P v senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (h0.trans h1)
+  (kindParts L P v senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (by le_chain)
     (S.lift h1) (hsh.le h1) sel).bind fun {t2} h2 oks =>
   have hk := oks.valid
-  (stateAfter (S.lift (h1.trans h2)) oks.val fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩).bind fun {t3} h3 S' =>
+  (stateAfter (S.lift (by le_chain)) oks.val fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩).bind fun {t3} h3 S' =>
   (G.lit true).bind fun {t4} h4 tv =>
   (firstPicks (oks.val.map (·.kind.picks)) (fun q hq => by
-      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (h3.trans h4)) tv).bind fun {t5} h5 firsts =>
-  (showsT (oks.val.zip firsts.val) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).1.le (h3.trans (h4.trans h5)),
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (by le_chain)) tv).bind fun {t5} h5 firsts =>
+  (showsT (oks.val.zip firsts.val) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).1.le (by le_chain),
     firsts.valid _ (List.of_mem_zip hq).2⟩).bind fun h6 shows =>
-  have l6 := h3.trans (h4.trans (h5.trans h6))
   (G.anyT (oks.val.map (·.kind.picks)) fun q hq => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le l6).bind fun h7 one =>
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (by le_chain)).bind fun h7 one =>
   .pure ⟨⟨[.int] ++ pk.1.flatMap (·.tys), [.int] ++ pk.1.flatMap (·.sorts senv.inputs),
       oks.val.map (·.assert) ++ [one.tm], ⟨sel.tm, S.val, S'.val, oks.val.map (·.kind), shows.val⟩, pk.2⟩,
-    S'.valid.le (h4.trans (h5.trans (h6.trans h7))),
+    S'.valid.le (by le_chain),
     ⟨(shows.lift h7).valid, fun k hk' => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk'
-      exact ⟨(hk x hx).2.1.le (l6.trans h7), (hk x hx).1.le (l6.trans h7)⟩⟩,
+      exact ⟨(hk x hx).2.1.le (by le_chain), (hk x hx).1.le (by le_chain)⟩⟩,
     fun a ha => by
       rcases List.mem_append.1 ha with ha | ha
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
-        exact (hk x hx).2.2.1.le (l6.trans h7)
+        exact (hk x hx).2.2.1.le (by le_chain)
       · rw [List.mem_singleton.1 ha]; exact one.valid⟩
 
 theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
@@ -1001,7 +992,7 @@ def unrollSteps [Runnable v] (senv : ServiceEnv L P v lf) :
     (unrollOne L P v senv .taken h0 S shown hsh i b p).bind fun h1 o =>
     let after := o.val.step.after
     let shows := o.val.step.shows
-    (unrollSteps senv fs (h0.trans h1) ⟨after, o.valid.1⟩ (shown ++ shows)
+    (unrollSteps senv fs (by le_chain) ⟨after, o.valid.1⟩ (shown ++ shows)
       (List.forall_mem_append.2 ⟨hsh.le h1, o.valid.2.1.1⟩)
       (i + 1) o.val.next).bind fun h2 r =>
     .pure ⟨⟨o.val.tys ++ r.val.tys, o.val.sorts ++ r.val.sorts, o.val.asserts ++ r.val.asserts,
@@ -1020,7 +1011,7 @@ theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L 
     refine Grown.Keeps.bind (unrollOne_keeps chk senv _ h0 S shown hsh i b p) fun h1 o ho => ?_
     refine Grown.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun h2 r hr => ?_
     intro X hX
-    exact .cons (ho X (h2.trans hX)) (hr X hX)
+    exact .cons (ho X (by le_chain)) (hr X hX)
 
 /-- The terms an unrolled base builds on are in `X`: its assertions, its last state and its steps'. -/
 def UnrollBase.Valid {n : Nat} (X : TermTable) (U : UnrollBase L v lf n) : Prop :=

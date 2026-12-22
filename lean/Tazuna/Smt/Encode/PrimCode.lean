@@ -26,7 +26,7 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
   | .require, _, args, _ => .ok <| closed fun xs =>
     bindE (xs.tl.tl.hd.app .nil) fun h1 v => termOf (xs.tl.hd.up h1) fun r =>
     bindE (variant T (Ty.result (argOf args 0) (argOf args 1)) 1 (.one r)) fun h2 err =>
-    ofG (chooseT ((xs.hd.term rfl : TmIn _ .bool).lift (h1.trans h2)) (v.1.up h2, v.2.lift h2) err)
+    ofG (chooseT ((xs.hd.term rfl : TmIn _ .bool).lift (by le_chain)) (v.1.up h2, v.2.lift h2) err)
   | .bagSize, _, args, _ => .ok <| closed fun xs => onBag T (argOf args 0) (xs.hd.term rfl) fun _ _ S => one (G.sizeT S)
   | .bagFilter, _, args, _ => .ok <| closed (bagOver T (argOf args 0) .bool (.bag (argOf args 0)) fun dt _ S qs => keptT (L.dtOf (.bag (argOf args 0))) dt S qs)
   | .bagCount, _, args, _ => .ok <| closed (bagOver T (argOf args 0) .bool .int fun _ _ S qs => G.countT S qs)
@@ -37,7 +37,7 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
     mapOver T rfl (xs.tl.hd.up h) S (.bag (argOf args 1)) [argOf args 1] (fun _ q => (q, ())) fun _ hq => ⟨hq, trivial⟩
   | .bagInsert, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun x => bindE (ofG (G.lit true)) fun h1 tr =>
     onBag T (argOf args 0) ((xs.hd.up h1).term rfl) fun h2 dt S =>
-    ofG ((G.insertSlots (ss := [L.sort (argOf args 0)]) ⟨(x.tm, ()), show _ ∧ True from ⟨x.valid.le (h1.trans h2), trivial⟩⟩ (tr.lift h2) S.val S.valid).bind fun _ r =>
+    ofG ((G.insertSlots (ss := [L.sort (argOf args 0)]) ⟨(x.tm, ()), show _ ∧ True from ⟨x.valid.le (by le_chain), trivial⟩⟩ (tr.lift h2) S.val S.valid).bind fun _ r =>
       (G.slotsTerm (L.dtOf (.bag (argOf args 0))) dt r.1).bind fun h4 b => (G.not (r.2.lift h4)).bind fun h5 c =>
       .pure (.ofTerm rfl (b.lift h5), c))
   | .bagContains, _, args, _ => .ok <| closed fun xs => bindE (G.eqFn L T (argOf args 0)) fun h1 eq =>
@@ -78,20 +78,20 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
     look (collD L T (.list (.tuple [argOf args 0, argOf args 1])) [.tuple [argOf args 0, argOf args 1]]) fun (_, nl, dtl) _ =>
     bindE (G.eqFn L T (argOf args 0)) fun h1 eq => look (tupleD L T [argOf args 0, argOf args 1]) fun dp _ =>
     bindE (G.emptySlots L T [argOf args 0, argOf args 1] n) fun h2 S0 =>
-    ofG ((G.slotsOf (L.dtOf (.list (.tuple [argOf args 0, argOf args 1]))) dtl nl [.dt dp] ((xs.hd.up (h1.trans h2)).term rfl)).bind fun h3 P =>
-      (G.putFrom d dt dp (eq.lift (h2.trans h3)) (S0.lift h3) P.val P.valid).bind fun _ r =>
+    ofG ((G.slotsOf (L.dtOf (.list (.tuple [argOf args 0, argOf args 1]))) dtl nl [.dt dp] ((xs.hd.up (by le_chain)).term rfl)).bind fun h3 P =>
+      (G.putFrom d dt dp (eq.lift (by le_chain)) (S0.lift h3) P.val P.valid).bind fun _ r =>
       (G.slotsTerm (L.dtOf (.table (argOf args 0) (argOf args 1))) dt r.1).bind fun h5 x => .pure (.ofTerm rfl x, r.2.lift h5))
   | .tableGet, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun k =>
     bindE (G.lookupCode L T (argOf args 0) (argOf args 1) (xs.hd.term rfl) k) fun _ r =>
     bindE (variant T (Ty.result (argOf args 1) Ty.nil) 0 (.one r.2)) fun h2 ok => bindE (variant (L := L) T Ty.nil 0 .nil) fun h3 nil =>
     bindE (variant T (Ty.result (argOf args 1) Ty.nil) 1 (.one nil)) fun h4 err =>
-    one (ite (r.1.lift (h2.trans (h3.trans h4))) (ok.lift (h3.trans h4)) err)
+    one (ite (r.1.lift (by le_chain)) (ok.lift (by le_chain)) err)
   | .tableLookup, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun k =>
     bindE (G.lookupCode L T (argOf args 0) (argOf args 1) (xs.hd.term rfl) k) fun h1 r =>
     needs ((argOf args 1).termCoded = true) (.unencodable (.function (argOf args 1))) fun hv =>
-    bindE ((xs.tl.tl.tl.hd.up h1).app (.cons (.ofTerm hv r.2) .nil)) fun h2 v => termOf (xs.tl.tl.hd.up (h1.trans h2)) fun rej =>
+    bindE ((xs.tl.tl.tl.hd.up h1).app (.cons (.ofTerm hv r.2) .nil)) fun h2 v => termOf (xs.tl.tl.hd.up (by le_chain)) fun rej =>
     bindE (variant T (Ty.result (argOf args 2) (argOf args 3)) 1 (.one rej)) fun h3 err =>
-    ofG (chooseT (r.1.lift (h2.trans h3)) (v.1.up h3, v.2.lift h3) err)
+    ofG (chooseT (r.1.lift (by le_chain)) (v.1.up h3, v.2.lift h3) err)
   | .fresh, _, _, _ => .ok <| closed fun xs => bindE (variant T .id 0 (.cons (xs.hd.term rfl) (.one (xs.tl.hd.term rfl)))) fun _ x =>
     one (.pure x)
   | .outsideId, _, _, _ => .ok <| closed fun xs => bindE (variant T .id 1 (.one (xs.hd.term rfl))) fun _ x => one (.pure x)

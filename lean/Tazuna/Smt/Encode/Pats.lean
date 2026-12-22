@@ -15,7 +15,7 @@ theorem selItems_keeps {d k : Nat} : {t : TermTable} → (x : TmIn t (.dt d)) �
     rw [selItems]
     refine .bind (G.sel_keeps x) fun h1 a ha => .bind (selItems_keeps (x.lift h1) ts (j + 1)) fun h2 r hr X hX M => ?_
     show X.den M a.id :: r.items.dens X M = _
-    rw [ha X (h2.trans hX) M, hr X hX M]
+    rw [ha X (by le_chain) M, hr X hX M]
     simp [List.range'_succ]
 
 theorem dens_selItems {ts : List Ty} {d k : Nat} {t : TermTable} {x : TmIn t (.dt d)} {X : TermTable} {r : SlotItems (ts.map L.sort)}
@@ -47,8 +47,8 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     simp only [encodePat]
     refine .ofG (.bind (G.lit_keeps true) fun h c hc X hX => ⟨fun x hx => ⟨iff_of_true ((holds_of_den (hc X hX M)).2 rfl) rfl, fun δ hδ => ?_⟩,
       fun h u hu => by simp at hu; exact hu ▸ h, fun _ _ hf δ hδ => ?_⟩) <;> cases hδ
-    · exact ⟨hx.le (h.trans hX), trivial⟩
-    · exact ⟨hf.le (h.trans hX), trivial⟩
+    · exact ⟨hx.le (by le_chain), trivial⟩
+    · exact ⟨hf.le (by le_chain), trivial⟩
   | .int n, _, s => by
     simp only [encodePat]
     refine .ofG (.bind (G.int_keeps n) fun h1 i hi => .bind (G.eq_keeps _ _) fun h2 e he X hX =>
@@ -83,7 +83,7 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     cases b
     · refine .ofG (.bind (G.not_keeps _) fun h e he X hX =>
         ⟨fun x hx => ⟨(holds_of_den (he X hX M)).trans ?_, fun _ _ => trivial⟩, by simp, fun _ _ _ _ _ => trivial⟩)
-      erw [hv x X (hx.le (h.trans hX))]
+      erw [hv x X (hx.le (by le_chain))]
       cases x <;> simp [Pat.match, Ty.toBool, Val.toBool, Option.isSome]
     · refine .ofG (fun X hX => ⟨fun x hx => ⟨(holds_of_den (hv x X (hx.le hX))).trans ?_, fun _ _ => trivial⟩, by simp,
         fun _ _ _ _ _ => trivial⟩)
@@ -118,7 +118,7 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     | none => exact ⟨hm.trans (by rw [show X.Holds M c.tm ↔ _ from hcv, hp]; simp), fun _ hδ => by simp at hδ⟩
     | some y =>
       obtain ⟨vals, e, hv⟩ := hfields y hp
-      obtain ⟨h1', h2'⟩ := (hr X (h3.trans (h4.trans hX))).1 y (rels_ofItems (.refl _) (by
+      obtain ⟨h1', h2'⟩ := (hr X (by le_chain)).1 y (rels_ofItems (.refl _) (by
         rw [dens_selItems (hxs _ (.refl _)) (by
           exact (TermTable.den_le hX2 M ((TmIn.mk s.val.id s.valid).lift h1).valid.1).symm.trans e) (relVs_length _ _ hv).symm]
         exact hv))
@@ -131,13 +131,13 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     refine ⟨fun x hx => ⟨(hd x hx).1.trans (by simp [Pat.match]), fun δ hδ => ?_⟩, fun h u hu => ?_, fun x φ hf δ hδ => ?_⟩
     · simp only [Pat.match, Option.map_eq_some_iff] at hδ
       obtain ⟨d, he, rfl⟩ := hδ
-      exact rels_append (L := L) (b := [a]) (y := (x, ())) (ys := ⟨(s.val, ()), (s.lift h).valid, trivial⟩) ((hd x hx).2 d he) ⟨hx.le (h.trans hX), trivial⟩
+      exact rels_append (L := L) (b := [a]) (y := (x, ())) (ys := ⟨(s.val, ()), (s.lift h).valid, trivial⟩) ((hd x hx).2 d he) ⟨hx.le (by le_chain), trivial⟩
     · rcases List.mem_append.1 hu with hu | hu
       · exact hn h u hu
       · simp at hu; exact hu ▸ h
     · simp only [Pat.match, Option.map_eq_some_iff] at hδ
       obtain ⟨d, he, rfl⟩ := hδ
-      exact frels_append (L := L) (b := [a]) (y := (x, ())) (ψ := (φ, ())) (ys := ⟨(s.val, ()), (s.lift h).valid, trivial⟩) (hfd x φ hf d he) ⟨hf.le (h.trans hX), trivial⟩
+      exact frels_append (L := L) (b := [a]) (y := (x, ())) (ψ := (φ, ())) (ys := ⟨(s.val, ()), (s.lift h).valid, trivial⟩) (hfd x φ hf d he) ⟨hf.le (by le_chain), trivial⟩
 theorem encodePats_keeps {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) → {t : TermTable} → (s : CodesIn L ts t) →
     KeepsOk (encodePats L ps s) fun X r => (∀ xs, Rels M L t ts xs s.val → Matches M L X (ps.match xs) r) ∧
       ((∀ u ∈ ts, u.isFn = false) → ∀ u ∈ Δ, u.isFn = false)
@@ -148,8 +148,8 @@ theorem encodePats_keeps {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) →
     simp only [encodePats]
     refine .bind (encodePat_keeps p _) fun h1 r1 hr1 => .bind (encodePats_keeps ps _) fun h2 r2 hr2 =>
       .ofG (.bind (G.andT_holds _ _) fun h3 m hm X hX => ⟨fun (x, xs) ⟨hx, hxs⟩ => ?_, fun h u hu => ?_⟩)
-    · obtain ⟨a1, b1⟩ := (hr1 X (h2.trans (h3.trans hX))).1 x hx
-      obtain ⟨a2, b2⟩ := (hr2 X (h3.trans hX)).1 xs (Rels.le h1 hxs)
+    · obtain ⟨a1, b1⟩ := (hr1 X (by le_chain)).1 x hx
+      obtain ⟨a2, b2⟩ := (hr2 X (by le_chain)).1 xs (Rels.le h1 hxs)
       refine ⟨(hm X hX M).trans ((and_congr a1 a2).trans ?_), fun δ hδ => ?_⟩
       · simp only [Pats.match]
         cases p.match x <;> cases ps.match xs <;> simp
@@ -157,7 +157,7 @@ theorem encodePats_keeps {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) →
         obtain ⟨a, ha, b, hb, rfl⟩ := hδ
         exact rels_append (y := b) (ys := r2.2.lift h3) (b1 a ha) (b2 b hb)
     · rcases List.mem_append.1 hu with hu | hu
-      · exact (hr1 _ (h2.trans h3)).2.1 (h _ (by simp)) u hu
+      · exact (hr1 _ (by le_chain)).2.1 (h _ (by simp)) u hu
       · exact (hr2 _ h3).2 (fun u hu => h u (by simp [hu])) u hu
 end
 end Tazuna.Smt

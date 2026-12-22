@@ -98,7 +98,7 @@ def looseFix {t : TermTable} : (s : SmtSort) → TmIn t s → Val → Grown t Go
   | _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
 def looseFixes {t : TermTable} (d k : Nat) (x : TmIn t (.dt d)) : Nat → List SmtSort → List Val → Grown t GoalsIn
   | j, f :: fs, w :: ws => (G.sel (s := f) d k j x).bind fun hl y => (looseFix f y w).bind fun hl' as =>
-    (looseFixes d k (x.lift (hl.trans hl')) (j + 1) fs ws).bind fun hl'' bs => .pure (as.lift hl'' ++ bs)
+    (looseFixes d k (x.lift (by le_chain)) (j + 1) fs ws).bind fun hl'' bs => .pure (as.lift hl'' ++ bs)
   | _, _, _ => .pure ⟨[], fun _ h => nomatch h⟩
 end
 

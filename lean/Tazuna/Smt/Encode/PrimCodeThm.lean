@@ -146,6 +146,6 @@ theorem outsideId_ok : PrimOk T M L .outsideId := by
   refine (fun xs (x, _) ⟨hx, _⟩ => .bind (variant_keeps (M := M)) fun h1 v hv =>
     one_keeps fun X hX => ?_)
   obtain ⟨F, e⟩ := hv X hX
-  exact (RelWith_id L).2 ⟨F.d, F.n, F.h, e.trans (congrArg (fun a => Val.ctor F.d 1 [a]) (Rel.str (c := xs.hd) hx (h1.trans hX)))⟩
+  exact (RelWith_id L).2 ⟨F.d, F.n, F.h, e.trans (congrArg (fun a => Val.ctor F.d 1 [a]) (Rel.str (c := xs.hd) hx (by le_chain)))⟩
 
 end Tazuna.Smt

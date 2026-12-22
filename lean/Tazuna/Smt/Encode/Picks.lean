@@ -27,7 +27,7 @@ theorem externalT_keeps {key : ExternalKey} {it : TmIn t (L.sort key.payload)} {
       refine ⟨F.d, F.n, k, de, da, F.h, by rw [List.getElem?_eq_getElem hkk, eq_of_beq hsame], tupleD_ok hde, tupleD_ok hda, ?_⟩
       refine (hx X hX M).trans ?_
       simp only [TermTable.dens, List.map_cons, List.map_nil, ArgsIn.cons, ArgsIn.one, ArgsIn.nil]
-      rw [show X.den M (e.lift h2).tm.id = _ from he X (h2.trans (h3.trans hX)) M, show X.den M a.tm.id = _ from ha X (h3.trans hX) M]
+      rw [show X.den M (e.lift h2).tm.id = _ from he X (by le_chain) M, show X.den M a.tm.id = _ from ha X (by le_chain) M]
       rfl
 
 theorem ownT_keeps {key : OwnKey} {it : TmIn t (L.sort key.payload)} {ans : ArgsIn t} :
@@ -41,7 +41,7 @@ theorem ownT_keeps {key : OwnKey} {it : TmIn t (L.sort key.payload)} {ans : Args
       refine ⟨F.d, F.n, k, da, F.h, by rw [List.getElem?_eq_getElem hkk, eq_of_beq hsame], tupleD_ok hda, ?_⟩
       refine (hx X hX M).trans ?_
       simp only [TermTable.dens, List.map_cons, List.map_nil, ArgsIn.cons, ArgsIn.one, ArgsIn.nil]
-      exact congrArg (fun a => Val.ctor F.d _ [_, a]) (ha X (h2.trans hX) M)
+      exact congrArg (fun a => Val.ctor F.d _ [_, a]) (ha X (by le_chain) M)
 
 section
 variable {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (wins : Int → Int → Bool) (key : α → Int)
@@ -59,8 +59,8 @@ theorem winsT_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Gr
     .bind (countT_keeps _) fun h2 n hn => .bind (int_keeps 1) fun h3 o ho X hX kv sv ys ek hA => by
       have hX' := (Grown.le _).trans hX
       rw [eq_keeps _ _ X hX M, TmIn.lift_id, ho X hX' M,
-        hn X (h3.trans hX') (P := fun z => !wins kv (key z)) M sv ys (alignedV_forall2q _ (fun y _ _ hG hv => by
-          rw [hG M, ek, hv]; rfl) (hqs X (h2.trans (h3.trans hX'))) hA)]
+        hn X (by le_chain) (P := fun z => !wins kv (key z)) M sv ys (alignedV_forall2q _ (fun y _ _ hG hv => by
+          rw [hG M, ek, hv]; rfl) (hqs X (by le_chain)) hA)]
       show Val.bool (Val.beq _ _) = _
       simp only [Val.beq]
       congr 1
@@ -110,7 +110,7 @@ theorem pickCode_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int →
     have := winners_unique wins key hirr htrans xs
     rwa [hW] at this
   show RelV L _ (Ty.ofPick (Builtin.pick wins key xs)) _
-  refine Eq.mpr (congrArg (RelV L _ _) (hr X (h15.trans hX) M)) ?_
+  refine Eq.mpr (congrArg (RelV L _ _) (hr X (by le_chain) M)) ?_
   rw [pick_eq wins key hirr htrans htot xs, hW, hfind]
   simp only [TmIn.lift_id, hany]
   cases hy : ys.find? (winsAll wins key ys) with

@@ -56,7 +56,7 @@ def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) (hq : q
     {t : TermTable} : GrownE t (In fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2) :=
   bindE (RuleV.codes L hq.1 q.validates) fun _ a => bindE (q.resolve.define L (by cases s <;> rfl) hq.2) fun h1 x =>
   ofG ((Exact.and ⟨a.val.2, a.valid.2.le h1⟩ (DefIn.fits x)).bind fun h2 c =>
-    .pure ⟨(⟨a.val.1, x.val⟩, c.val), ⟨a.valid.1.le (h1.trans h2), x.valid.le h2⟩, c.valid⟩)
+    .pure ⟨(⟨a.val.1, x.val⟩, c.val), ⟨a.valid.1.le (by le_chain), x.valid.le h2⟩, c.valid⟩)
 
 structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV T d c) where
   code : QueryCode L q
@@ -103,11 +103,10 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     Grown t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
   (encodeAdmit L hq.1 eq hqe.1.1 hqe.2.1 hX sc si).bind fun h1 ac =>
   (encodeQueryContext L C (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
-  (HandlerDef.callOpen hqe.1.2.1 (hX.trans (h1.trans h2)) cx.single).bind fun h3 oc =>
-  have la := h2.trans h3
-  (AdmitIn.gate (ac.1.lift la) (ac.2.lift la) oc.2).bind fun h4 g =>
+  (HandlerDef.callOpen hqe.1.2.1 (by le_chain) cx.single).bind fun h3 oc =>
+  (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) oc.2).bind fun h4 g =>
   have r := (CodeIn.term hq.2 oc.1).lift h4
-  .pure (⟨⟨ac.1.val, r.tm⟩, ac.1.valid.le (la.trans h4), r.valid⟩, g)
+  .pure (⟨⟨ac.1.val, r.tm⟩, ac.1.valid.le (by le_chain), r.valid⟩, g)
 
 end
 
@@ -148,7 +147,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   refine Grown.Keeps.bind (encodeAdmit_keeps hsf.payload hcf heq hqe.1.1 hqe.2 _ _ _) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
-  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqe.1.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
   refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨a, haV⟩, c1⟩ := ac

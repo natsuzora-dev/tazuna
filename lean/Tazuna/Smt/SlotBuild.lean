@@ -82,7 +82,7 @@ theorem foldT_keeps {V : TermTable → β → Prop} [Stays V] {one : {u : TermTa
   | _, [], _ => hbase
   | _, x :: xs, h => .bind (hone _) fun h1 a ha => .bind (foldT_keeps hone hop hbase xs _) fun h2 b hb X hX M => by
       have h3 := (Grown.le _).trans hX
-      rw [hop _ _ X hX M, List.foldr_cons, ← ha X (h2.trans h3) M, ← hb X h3 M]; rfl
+      rw [hop _ _ X hX M, List.foldr_cons, ← ha X (by le_chain) M, ← hb X h3 M]; rfl
 
 /-- `foldT` over the slots with each one's `q`. -/
 def foldSlots (one : {u : TermTable} → TmIn u .bool → TmIn u s → Grown u (TmIn · r))
@@ -186,7 +186,7 @@ def guardsT (S : SlotsIn t ss) (cs : TmsIn .bool t) : Grown t (TmIn · .bool) :=
   allMap (α := Tm .bool × Tm .bool) (List.zipWith (fun (f, _) c => (f, c)) S.val cs.val) fun h p hp =>
     have hv : p.1.Valid t ∧ p.2.Valid t := by
       obtain ⟨sl, hsl, c, hc, rfl⟩ := mem_zipWith_of hp; exact ⟨(S.valid sl hsl).1, cs.valid c hc⟩
-    (not ⟨p.1.id, hv.1.le h⟩).bind fun h1 nf => or nf ⟨p.2.id, hv.2.le (h.trans h1)⟩
+    (not ⟨p.1.id, hv.1.le h⟩).bind fun h1 nf => or nf ⟨p.2.id, hv.2.le (by le_chain)⟩
 
 theorem guardsT_keeps (S : SlotsIn t ss) (cs : TmsIn .bool t) : (guardsT S cs).Keeps fun X r => ∀ M,
     (X.Holds M r.tm ↔ GuardsHold X M S.val cs.val) := by
@@ -241,7 +241,7 @@ def pickT {s : SmtSort} (R : {u : TermTable} → (sl : Slot ss) → SlotOf (fun 
     (and ⟨sl.1.id, (hS sl (.head _)).1⟩ ⟨q.id, hq q (.head _)⟩).bind fun h1 c =>
     (pickT R (dflt.lift h1) S (fun x hx => ⟨(hS x (.tail _ hx)).1.le h1, (hS x (.tail _ hx)).2.le h1⟩) qs
       (fun x hx => (hq x (.tail _ hx)).le h1)).bind fun h2 r =>
-    ite (c.lift h2) ((R sl (hS sl (.head _))).lift (h1.trans h2)) r
+    ite (c.lift h2) ((R sl (hS sl (.head _))).lift (by le_chain)) r
   | _, dflt, [], _, _, _ | _, dflt, _ :: _, _, [], _ => .pure dflt
 
 theorem pickT_keeps {M : SolverModel} {s : SmtSort} {E : α → List Val → Prop} {P : α → Bool} {V : α → Val → Prop}
@@ -256,7 +256,7 @@ theorem pickT_keeps {M : SolverModel} {s : SmtSort} {E : α → List Val → Pro
     refine .bind (and_keeps _ _) fun h1 c hc => .bind (pickT_keeps (E := E) (P := P) (V := V) hR _ S _ qs _)
       fun h2 r hr X hX sv ys hA y hy => ?_
     have h3 := (Grown.le _).trans hX
-    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, hc X (h2.trans h3) M]
+    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, hc X (by le_chain) M]
     match sv, ys, hA with
     | (false, vs) :: sv, ys, ⟨hf, _, hA⟩ =>
       simp only [hf, Val.toBool, Bool.false_and]
@@ -360,7 +360,7 @@ def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : TmIn t (.dt d)) : Gr
   (caseK (s := .dt dl) d 0 0 r).bind fun _ c =>
   (mapT (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩)
     (List.range n) fun h i _ => (knownSlot dl dt i ss (c.2.lift h)).bind fun h1 sl =>
-      (andK (c.1.lift (h.trans h1)) sl.flag).bind fun h2 g => .pure ⟨g, sl.items.lift h2⟩).bind fun _ S =>
+      (andK (c.1.lift (by le_chain)) sl.flag).bind fun h2 g => .pure ⟨g, sl.items.lift h2⟩).bind fun _ S =>
   .pure (liveSlots S)
 
 theorem knownOkSlots_keeps {d dl dt n : Nat} (r : TmIn t (.dt d)) :
@@ -376,10 +376,10 @@ theorem knownOkSlots_keeps {d dl dt n : Nat} (r : TmIn t (.dt d)) :
     .bind (knownSlot_keeps _) fun h1 sl hsl => .bind (andK_keeps _ _) fun h2 g hg X hX M => ?_) fun h3 S hS X hX M => ?_
   · have ea := hg X hX M
     refine ⟨fun hf => ea.trans (by rw [TmIn.lift_id, hf]; rfl), fun ht b vs hv hl => ?_⟩
-    have es := hsl X (h2.trans hX) M b vs (by rw [TmIn.lift_id]; exact hv) hl
+    have es := hsl X (by le_chain) M b vs (by rw [TmIn.lift_id]; exact hv) hl
     exact ⟨ea.trans (by rw [TmIn.lift_id, ht, show X.den M sl.flag.id = _ from es.1]; rfl), es.2⟩
   · have hP := hS X hX
-    have hc := hc X (h3.trans hX) M
+    have hc := hc X (by le_chain) M
     refine ⟨fun hf => ?_, fun sv hv hl hw ht => ?_⟩
     · have hR : Forall2 (TermTable.SlotReads X M) (List.replicate n (false, ([] : List Val))) S.val := by
         rw [List.range_eq_range'] at hP
@@ -396,7 +396,7 @@ def gateSlots (f : TmIn t .bool) (S : SlotsIn t ss) : Grown t (SlotsIn · ss) :=
   mapT (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
     fun h sl hsl =>
       have hv := S.valid sl hsl
-      (and (f.lift h) ⟨sl.1.id, hv.1.le h⟩).bind fun h1 g => .pure ⟨g, ⟨sl.2, hv.2.le (h.trans h1)⟩⟩
+      (and (f.lift h) ⟨sl.1.id, hv.1.le h⟩).bind fun h1 g => .pure ⟨g, ⟨sl.2, hv.2.le (by le_chain)⟩⟩
 
 theorem gateSlots_keeps (f : TmIn t .bool) (S : SlotsIn t ss) :
     (gateSlots f S).Keeps fun X r => Gated X f.tm S.val r.val :=
@@ -404,13 +404,13 @@ theorem gateSlots_keeps (f : TmIn t .bool) (S : SlotsIn t ss) :
 
 /-- `1` where `f` holds, else `0`. -/
 def oneIf (f : TmIn t .bool) : Grown t (TmIn · .int) :=
-  (int 1).bind fun h1 o => (int 0).bind fun h2 z => ite (f.lift (h1.trans h2)) (o.lift h2) z
+  (int 1).bind fun h1 o => (int 0).bind fun h2 z => ite (f.lift (by le_chain)) (o.lift h2) z
 
 theorem oneIf_keeps (f : TmIn t .bool) :
     (oneIf f).Keeps fun X r => ∀ M, X.den M r.id = .int (if (X.den M f.id).toBool then 1 else 0) :=
   .bind (int_keeps 1) fun h1 o ho => .bind (int_keeps 0) fun h2 z hz X hX M => by
     have h3 := (Grown.le _).trans hX
-    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, ho X (h2.trans h3) M, hz X h3 M]; split <;> rfl
+    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, ho X (by le_chain) M, hz X h3 M]; split <;> rfl
 
 /-- How many slots are occupied. -/
 def sizeT (S : SlotsIn t ss) : Grown t (TmIn · .int) :=

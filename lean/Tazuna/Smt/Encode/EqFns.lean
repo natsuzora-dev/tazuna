@@ -15,11 +15,11 @@ def nthT (k : Nat) : {t : TermTable} → TmIn t s → TmIn t .int → (S : List 
   | _, dv, r, sl :: S, hS =>
     have hS' := slotsValid_cons.1 hS
     let f : TmIn _ .bool := ⟨sl.1.id, hS'.1.1⟩
-    (int k).bind fun h1 ik => (G.eq (r.lift h1) ik).bind fun h2 e => (and (f.lift (h1.trans h2)) e).bind fun h3 here =>
-    (oneIf (f.lift (h1.trans (h2.trans h3)))).bind fun h4 o => (add (r.lift (h1.trans (h2.trans (h3.trans h4)))) o).bind fun h5 r' =>
+    (int k).bind fun h1 ik => (G.eq (r.lift h1) ik).bind fun h2 e => (and (f.lift (by le_chain)) e).bind fun h3 here =>
+    (oneIf (f.lift (by le_chain))).bind fun h4 o => (add (r.lift (by le_chain)) o).bind fun h5 r' =>
     have h := h1.trans (h2.trans (h3.trans (h4.trans h5)))
     (nthT k (dv.lift h) r' S (hS'.2.le h)).bind fun h6 rest =>
-    ite (here.lift (h4.trans (h5.trans h6))) ((firstT sl hS'.1).lift (h.trans h6)) rest
+    ite (here.lift (by le_chain)) ((firstT sl hS'.1).lift (by le_chain)) rest
 
 theorem nthT_keeps {a : Ty} (k : Nat) : {t : TermTable} → (dv : TmIn t (L.sort a)) → (r : TmIn t .int) →
     (S : List (Slot [L.sort a])) → (hS : SlotsValid t S) →
@@ -69,8 +69,8 @@ def nthEqT (eq : EqIn s t) (dv : TmIn t s) (n z : TmIn t .int) (A B' : SlotsIn t
   (int k).bind fun h1 ik => (lt ik (n.lift h1)).bind fun h2 l => (not l).bind fun h3 nl =>
   have h := h1.trans (h2.trans h3)
   (nthT k (dv.lift h) (z.lift h) A.val (A.valid.le h)).bind fun h4 a =>
-  (nthT k (dv.lift (h.trans h4)) (z.lift (h.trans h4)) B'.val (B'.valid.le (h.trans h4))).bind fun h5 b =>
-  ((eq.lift (h.trans (h4.trans h5))).app (a.lift h5, b)).bind fun h6 e => or (nl.lift (h4.trans (h5.trans h6))) e
+  (nthT k (dv.lift (by le_chain)) (z.lift (by le_chain)) B'.val (B'.valid.le (by le_chain))).bind fun h5 b =>
+  ((eq.lift (by le_chain)).app (a.lift h5, b)).bind fun h6 e => or (nl.lift (by le_chain)) e
 
 theorem nthEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M L a eq.val) (dv : TmIn t (L.sort a))
     (n z : TmIn t .int) (A B' : SlotsIn t [L.sort a]) (k : Nat) :
@@ -129,10 +129,10 @@ theorem nthsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
 
 /-- Whether two lists hold equal items in one order. -/
 def listEqT (eq : EqIn s t) (dv : TmIn t s) (A B' : SlotsIn t [s]) : Grown t (TmIn · .bool) :=
-  (sizeT A).bind fun h1 n => (int 0).bind fun h2 z => (sizeT (B'.lift (h1.trans h2))).bind fun h3 nB =>
-  (G.eq (n.lift (h2.trans h3)) nB).bind fun h4 e1 =>
+  (sizeT A).bind fun h1 n => (int 0).bind fun h2 z => (sizeT (B'.lift (by le_chain))).bind fun h3 nB =>
+  (G.eq (n.lift (by le_chain)) nB).bind fun h4 e1 =>
   have h := h1.trans (h2.trans (h3.trans h4))
-  (nthsEqT (eq.lift h) (dv.lift h) (n.lift (h2.trans (h3.trans h4))) (z.lift (h3.trans h4)) (A.lift h) (B'.lift h)).bind
+  (nthsEqT (eq.lift h) (dv.lift h) (n.lift (by le_chain)) (z.lift (by le_chain)) (A.lift h) (B'.lift h)).bind
     fun h5 al => and (e1.lift h5) al
 
 theorem listEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M L a eq.val) (dv : TmIn t (L.sort a))
@@ -142,7 +142,7 @@ theorem listEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
   refine .bind (sizeT_keeps _) fun h1 n hn => .bind (int_keeps _) fun h2 z hz => .bind (sizeT_keeps _) fun h3 nB hnB =>
     .bind (eq_keeps _ _) fun h4 e1 he1 => ?_
   have h := h1.trans (h2.trans (h3.trans h4))
-  have hs := nthsEqT_keeps (eq := eq.lift h) heq (dv.lift h) (n.lift (h2.trans (h3.trans h4))) (z.lift (h3.trans h4)) (A.lift h) (B'.lift h)
+  have hs := nthsEqT_keeps (eq := eq.lift h) heq (dv.lift h) (n.lift (by le_chain)) (z.lift (by le_chain)) (A.lift h) (B'.lift h)
   refine .bind hs fun h5 al hal X hX svA x svB y hSA hhA hSB hhB => ?_
   have h6 := (Grown.le _).trans hX
   have hnv : X.den M n.id = .int x.length := by rw [hn X (by le_chain) M svA hSA, ← holds2_length hhA]
@@ -211,7 +211,7 @@ def fieldsEqT (d k : Nat) : {t : TermTable} → Nat → (ts : List Ty) → (fs :
   | _, _, [], _, _, _, _ => lit true
   | _, j, _ :: ts, (f, fs), hf, x, y =>
     (sel d k j x).bind fun h1 a => (sel d k j (y.lift h1)).bind fun h2 b =>
-    (f.run (f.keep hf.1 (h1.trans h2)) (a.lift h2, b)).bind fun h3 e =>
+    (f.run (f.keep hf.1 (by le_chain)) (a.lift h2, b)).bind fun h3 e =>
     have h := h1.trans (h2.trans h3)
     (fieldsEqT d k (j + 1) ts fs (Stays.le (V := EqFns.Valid) hf.2 h) (x.lift h) (y.lift h)).bind fun h4 r => and (e.lift h4) r
 
@@ -246,7 +246,7 @@ def altsEqT (d : Nat) : {t : TermTable} → Nat → (vs : List (Alt Ty)) → (fs
     (is d k x).bind fun h1 ix => (is d k (y.lift h1)).bind fun h2 iy =>
     have h := h1.trans h2
     (fieldsEqT d k 0 a.tys fs (Stays.le (V := EqFns.Valid) hf.1 h) (x.lift h) (y.lift h)).bind fun h3 fe =>
-    (and (iy.lift h3) fe).bind fun h4 c1 => (and (ix.lift (h2.trans (h3.trans h4))) c1).bind fun h5 c2 =>
+    (and (iy.lift h3) fe).bind fun h4 c1 => (and (ix.lift (by le_chain)) c1).bind fun h5 c2 =>
     have h := h.trans (h3.trans (h4.trans h5))
     (altsEqT d (k + 1) vs fss (Stays.le (V := EqFnss.Valid) hf.2 h) (x.lift h) (y.lift h)).bind fun h6 r => or (c2.lift h6) r
 

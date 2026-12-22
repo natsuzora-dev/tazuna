@@ -19,8 +19,8 @@ def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (me
   | m :: ms, .cons me mes, hme, _, h0, data =>
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
     (HandlerDef.callIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 o =>
-    (G.andT ⟨me.code.instances.fits.id, hic.1.2.1.le (h0.trans h1)⟩ o.2).bind fun h2 a =>
-    (instFitsT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain) (data.lift (h1.trans h2))).bind
+    (G.andT ⟨me.code.instances.fits.id, hic.1.2.1.le (by le_chain)⟩ o.2).bind fun h2 a =>
+    (instFitsT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain) (data.lift (by le_chain))).bind
       fun h3 r =>
     G.andT (a.lift h3) r
 
@@ -52,7 +52,7 @@ theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermT
     have hfX : X.Holds M me.code.instances.fits ↔ (m.instances.toClosure.fits L.count).1 :=
       ((hic.le (show X0.Le X by le_chain)).2 M).1
     have E := fun hf => (ho X (by le_chain) M ((hic.2 M).1.2 hf) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).1
-    rw [hc M, TmIn.lift_tm, ha X (h3.trans l3) M, hr X l3 M dat hdat, TmIn.tm_mk, hfX]
+    rw [hc M, TmIn.lift_tm, ha X (by le_chain) M, hr X l3 M dat hdat, TmIn.tm_mk, hfX]
     simp only [instFitsAt, List.mem_cons, forall_eq_or_imp]
     exact and_congr_left fun _ => and_congr_right fun hf => E hf
 

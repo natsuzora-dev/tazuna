@@ -68,12 +68,12 @@ theorem HandlerDef.term_means (hr : r.isStructureFree T = true) {t u X : TermTab
 theorem HandlerDef.callIn_keeps (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callIn hd h0 xs).Keeps fun X o => CallClaim f hr X0 d xs X o :=
-  Grown.Keeps.bind (HandlerDef.call_exact hd h0 _) fun h1 _ ho X hX => term_means hr (h1.trans hX) hX xs (ho X hX)
+  Grown.Keeps.bind (HandlerDef.call_exact hd h0 _) fun h1 _ ho X hX => term_means hr (by le_chain) hX xs (ho X hX)
 
 theorem HandlerDef.callOpenIn_keeps (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callOpenIn hd h0 xs).Keeps fun X o => CallClaim f hr X0 d xs X o :=
-  Grown.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX => term_means hr (h1.trans hX) hX xs (ho X hX)
+  Grown.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX => term_means hr (by le_chain) hX xs (ho X hX)
 
 /-- `callOpenIn` of a function that gives requests: where the function's closure fits, the condition is exact for its
 application's fitting and, where it holds, the result is what it gives. -/
@@ -83,7 +83,7 @@ theorem HandlerDef.callOpenIn_apply {f : RequestFun T ps r} (hd : d.Ok X0 f.toCl
       RelStructureFrees L ps args (xs.items.dens X M) → (X.Holds M o.2.tm ↔ f.appFits L.count args) ∧
         (X.Holds M o.2.tm → RelV (T := T) L r (f.apply args) (X.den M o.1.id)) :=
   Grown.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX _ hf args hargs =>
-    term_eval f.hps (h1.trans hX) hX xs (ho X hX) hf args hargs
+    term_eval f.hps (by le_chain) hX xs (ho X hX) hf args hargs
 
 /-- A term of a boolean's value holds exactly where it is `true`. -/
 theorem holds_of_relV_bool {X : TermTable} {M : SolverModel} {x : Tm (L.sort Ty.bool)} {y : Ty.bool.den0 T}

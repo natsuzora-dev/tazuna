@@ -73,7 +73,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
   have hX1 := h2.trans hX
   have hta : (Ty.tuple [r]).isStructureFree T = true := by simp [hr]
   have hle : (Ty.list e).isStructureFree T = true := by simp [he]
-  obtain ⟨c1, c2, c3⟩ := ho X (h2.trans hX) M env hσr _ (rels1 hr hta hacr)
+  obtain ⟨c1, c2, c3⟩ := ho X (by le_chain) M env hσr _ (rels1 hr hta hacr)
   refine ⟨c1, c2, fun h1 h2 => ?_⟩
   have hevs := c3 h1 h2
   have e0 : (site.fn env).eval = Ty.up _ (site.fn env).ht (site.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
@@ -147,20 +147,16 @@ def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P
     Grown t (EventStepIn L v lf) :=
   have hok := senv.ok
   (applyContextT L senv.applyContext data now).bind fun h1 cT =>
-  (HandlerDef.callIn hok.code.1.1 (h0.trans h1) ⟨(cT.tm, ev.tm, ()), cT.valid, ev.valid.le h1, trivial⟩).bind fun h2 rca =>
-  have l2 := h1.trans h2
-  (encodeMachines v.machines senv.machines hok.machines (h0.trans l2) (xs.lift l2) rca.1 (now.lift l2) (ev.lift l2)).bind
+  (HandlerDef.callIn hok.code.1.1 (by le_chain) ⟨(cT.tm, ev.tm, ()), cT.valid, ev.valid.le h1, trivial⟩).bind fun h2 rca =>
+  (encodeMachines v.machines senv.machines hok.machines (by le_chain) (xs.lift (by le_chain)) rca.1 (now.lift (by le_chain)) (ev.lift (by le_chain))).bind
     fun h3 oc =>
-  have l3 := l2.trans h3
-  let dflt : TmIn _ (L.sort (pendingEntry T)) := ⟨senv.pdflt.id, hok.pdflt.le (h0.trans l3)⟩
+  let dflt : TmIn _ (L.sort (pendingEntry T)) := ⟨senv.pdflt.id, hok.pdflt.le (by le_chain)⟩
   (encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (oc.1.val.map (·.starts)) oc.1.valid.starts dflt
-    (n.lift l3) (q.lift l3)).bind fun h4 sr =>
-  have l4 := l3.trans h4
+    (n.lift (by le_chain)) (q.lift (by le_chain))).bind fun h4 sr =>
   (encodeReactions L lf senv.owners senv.toStepEnv v.reactions senv.code.reactions hok.code.2.2.2.2.2.2.1 senv.reactions
-    (h0.trans l4) (rca.1.lift (h3.trans h4)) (now.lift l4) (ev.lift l4) (dflt.lift h4) sr.nextId sr.queued).bind fun h5 rr =>
-  have l35 := h3.trans (h4.trans h5)
-  .pure ⟨rca.1.lift l35, ⟨oc.1.val.map (·.table), fun p hp => (oc.1.valid.tables p hp).le (h4.trans h5)⟩,
-    sr.append h5 rr.1, rca.2.lift l35, oc.2.lift (h4.trans h5), rr.2⟩
+    (by le_chain) (rca.1.lift (by le_chain)) (now.lift (by le_chain)) (ev.lift (by le_chain)) (dflt.lift h4) sr.nextId sr.queued).bind fun h5 rr =>
+  .pure ⟨rca.1.lift (by le_chain), ⟨oc.1.val.map (·.table), fun p hp => (oc.1.valid.tables p hp).le (by le_chain)⟩,
+    sr.append h5 rr.1, rca.2.lift (by le_chain), oc.2.lift (by le_chain), rr.2⟩
 
 def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
@@ -174,35 +170,26 @@ def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v 
     have hv := slotsValid_cons.1 hS
     (encodeEventStep L senv h0 now ⟨ev.id, hv.1.2.1⟩ data xs n q).bind fun h1 e =>
     (G.ite ⟨f.id, hv.1.1.le h1⟩ e.data (data.lift h1)).bind fun h2 dI =>
-    have l2 := h1.trans h2
-    (TablesIn.ite ⟨f.id, hv.1.1.le l2⟩ (e.tables.lift h2) (xs.lift l2)).bind fun h3 xI =>
-    have l3 := l2.trans h3
-    (G.ite ⟨f.id, hv.1.1.le l3⟩ (e.sends.nextId.lift (h2.trans h3)) (n.lift l3)).bind fun h4 nI =>
-    have l4 := l3.trans h4
-    (G.ite ⟨f.id, hv.1.1.le l4⟩ (e.sends.queued.lift (h2.trans (h3.trans h4))) (q.lift l4)).bind fun h5 qI =>
-    have l5 := l4.trans h5
-    (encodeEvents senv S (h0.trans l5) (hv.2.le l5) (now.lift l5) (dI.lift (h3.trans (h4.trans h5)))
-      (xI.lift (h4.trans h5)) (nI.lift h5) qI).bind fun h6 o =>
-    have l6 := l5.trans h6
+    (TablesIn.ite ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.tables.lift h2) (xs.lift (by le_chain))).bind fun h3 xI =>
+    (G.ite ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.sends.nextId.lift (by le_chain)) (n.lift (by le_chain))).bind fun h4 nI =>
+    (G.ite ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.sends.queued.lift (by le_chain)) (q.lift (by le_chain))).bind fun h5 qI =>
+    (encodeEvents senv S (by le_chain) (hv.2.le (by le_chain)) (now.lift (by le_chain)) (dI.lift (by le_chain))
+      (xI.lift (by le_chain)) (nI.lift h5) qI).bind fun h6 o =>
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
-    (gatePending ⟨f.id, hv.1.1.le l6⟩ (e.sends.news.lift e6)).bind fun h7 gN =>
-    have l7 := l6.trans h7
-    (gateOwns ⟨f.id, hv.1.1.le l7⟩ (e.sends.owns.lift (e6.trans h7))).bind fun h8 gO =>
+    (gatePending ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.sends.news.lift e6)).bind fun h7 gN =>
+    (gateOwns ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.sends.owns.lift (by le_chain))).bind fun h8 gO =>
     have e8 := e6.trans (h7.trans h8)
     (G.andT (e.moved.lift e8) (e.reacted.lift e8)).bind fun h9 c1 =>
-    (G.andT (e.applied.lift (e8.trans h9)) c1).bind fun h10 c2 =>
+    (G.andT (e.applied.lift (by le_chain)) c1).bind fun h10 c2 =>
     (G.lit true).bind fun h11 tu =>
-    have l6_11 := h7.trans (h8.trans (h9.trans (h10.trans h11)))
-    (G.ite ⟨f.id, hv.1.1.le (l6.trans l6_11)⟩ (c2.lift h11) tu).bind fun h12 c3 =>
-    (G.andT c3 (o.2.lift (l6_11.trans h12))).bind fun h13 c4 =>
-    have l6_13 := l6_11.trans (h12.trans h13)
-    have ho := o.1.valid.le l6_13
-    have l8_13 := h9.trans (h10.trans (h11.trans (h12.trans h13)))
+    (G.ite ⟨f.id, hv.1.1.le (by le_chain)⟩ (c2.lift h11) tu).bind fun h12 c3 =>
+    (G.andT c3 (o.2.lift (by le_chain))).bind fun h13 c4 =>
+    have ho := o.1.valid.le (by le_chain)
     .pure (⟨⟨o.1.val.data, o.1.val.tables, o.1.val.nextId, gN.1 ++ o.1.val.news, gO.val ++ o.1.val.owns,
       o.1.val.queued, (f, ev, ()) :: S⟩, ho.1, ho.2.1, ho.2.2.1,
-      slotsValid_append_map (gN.2.le (h8.trans l8_13)) ho.2.2.2.1,
-      slotsValid_append_map (gO.valid.le l8_13) ho.2.2.2.2.1, ho.2.2.2.2.2.1,
-      hS.le (l6.trans l6_13)⟩, c4)
+      slotsValid_append_map (gN.2.le (by le_chain)) ho.2.2.2.1,
+      slotsValid_append_map (gO.valid.le (by le_chain)) ho.2.2.2.2.1, ho.2.2.2.2.2.1,
+      hS.le (by le_chain)⟩, c4)
 
 end
 
@@ -244,7 +231,7 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
   have x2 := h3.trans x3
   let dat' := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
   obtain ⟨e1, hrt⟩ := hrca X x2 M (((hok.code.1.1.2 M).1).2 hfits) (.inl (s.data, s.now, ()), ev, ())
-    ⟨_, _, rfl, relV_up _ _ _ _ (hcT X (h2.trans x2) M s.data s.now hdata hnow), _, _, rfl, relV_up _ _ _ _ hevX, rfl⟩
+    ⟨_, _, rfl, relV_up _ _ _ _ (hcT X (by le_chain) M s.data s.now hdata hnow), _, _, rfl, relV_up _ _ _ _ hevX, rfl⟩
   have EM := fun hca => (hoc X x3).1 M dat' s.now ev s.machines (hrt hca) hnow hevX hms
   have ER := fun hca => hrr X x5 M dat' s.now ev (hrt hca) hnow hevX
   have hre := react_eq s ev
@@ -305,14 +292,10 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     refine Grown.Keeps.bind (encodeEventStep_keeps chk senv h0 now
       ⟨ev.id, hv.1.2.1⟩ data xs n q) fun {t1} h1 e hE => ?_
     refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t2} h2 dI hdI => ?_
-    have l2 := h1.trans h2
     refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun {t3} h3 xI hxI => ?_
-    have l3 := l2.trans h3
     refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t4} h4 nI hnI => ?_
-    have l4 := l3.trans h4
     refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t5} h5 qI hqI => ?_
     refine Grown.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
-    have l6 := l4.trans (h5.trans h6)
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
     refine Grown.Keeps.bind (gatePending_keeps _ _) fun {t7} h7 gN hgN => ?_
     refine Grown.Keeps.bind (gateOwns_keeps _ _) fun {t8} h8 gO hgO => ?_

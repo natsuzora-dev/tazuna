@@ -76,11 +76,11 @@ def instCheckAt (F : Found L (Ty.machineContext d m.key m.state)) {inv : RulesCo
     (data : TmIn t (L.sort d)) (now : TmIn t .int) (sl : InstIn L m t) :
     Grown t (In (BothIn (InstanceCheck.Valid (s := L.sort m.key)) (@Tm.Valid .bool))) :=
   (instContextT F sl.key sl.entry data now).bind fun h1 cx =>
-  (RulesCode.applyIn rfl hinv (h0.trans h1) cx).bind fun h2 a =>
+  (RulesCode.applyIn rfl hinv (by le_chain) cx).bind fun h2 a =>
   (G.lit true).bind fun h3 tr =>
   (G.ite (sl.flag.lift (by le_chain)) (a.2.lift h3) tr).bind fun h4 c =>
   .pure ⟨(⟨sl.flag.tm, sl.key.tm, a.1.val⟩, c.tm), ⟨sl.flag.valid.le (by le_chain), sl.key.valid.le (by le_chain),
-    fun q hq => (a.1.valid q hq).le (h3.trans h4)⟩, c.valid⟩
+    fun q hq => (a.1.valid q hq).le (by le_chain)⟩, c.valid⟩
 
 /-- One instance slot's invariant check: occupied by the slot's flag and keyed by its key; where the slot holds an
 instance, the condition is exact for the invariants' fittings on its context and, where it holds, the rules reported
@@ -191,8 +191,8 @@ def encodeInstInvariants (me : MachineEnv L m) {inv : RulesCode L (Ty.machineCon
     (data : TmIn t (L.sort d)) (now : TmIn t .int) :
     Grown t fun u => In (fun u (c : InstanceChecks) => AllIn InstanceCheck.Valid u c.slots) u × TmIn u .bool :=
   (instSlotsOf me tbl).bind fun h1 S =>
-  (G.mapT (fun o => o) S.val fun h _ hsl => instCheckAt me.checks.context.1 hinv (h0.trans (h1.trans h))
-    (data.lift (h1.trans h)) (now.lift (h1.trans h)) (slotMem S h hsl)).bind fun _ cs =>
+  (G.mapT (fun o => o) S.val fun h _ hsl => instCheckAt me.checks.context.1 hinv (by le_chain)
+    (data.lift (by le_chain)) (now.lift (by le_chain)) (slotMem S h hsl)).bind fun _ cs =>
   (G.allT (cs.val.map (·.2)) (List.forall_mem_map.2 fun c hc => (cs.valid c hc).2)).bind fun h3 c =>
   .pure (⟨⟨me.checks.order.1, cs.val.map (·.1)⟩, List.forall_mem_map.2 fun c hc => Stays.le (cs.valid c hc).1 h3⟩, c)
 
@@ -223,8 +223,8 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
   intro M hfits dat tnow tb hd hn ht
   obtain ⟨S, hSv⟩ := S
   obtain ⟨checks, hcv⟩ := cs
-  have hch' := hch X (h3.trans hX')
-  obtain ⟨sv, ys, hSD, hl, hw, hp, hh⟩ := hS X (h2.trans (h3.trans hX')) M tb ht
+  have hch' := hch X (by le_chain)
+  obtain ⟨sv, ys, hSD, hl, hw, hp, hh⟩ := hS X (by le_chain) M tb ht
   let inst : m.key.den T × m.state.den T → Step.Instance m :=
     fun y => instOf m (Ty.down _ m.key_isStructureFree y.1) (Ty.down _ m.state_isStructureFree y.2)
   have hperm : (ys.map inst).Perm (tb.1.map fun (k, x) => instOf m k x) := by
@@ -266,7 +266,7 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
   have hkv : ∀ c ∈ (checks.map (·.1)).filter (fun c => (X.den M c.occupied.id).toBool), c.key.Valid X := by
     intro c hc
     obtain ⟨cc, hcc, rfl⟩ := List.mem_map.1 (List.mem_filter.1 hc).1
-    exact (hcv cc hcc).1.2.1.le (h3.trans hX')
+    exact (hcv cc hcc).1.2.1.le (by le_chain)
   have hQ'' := forall2_imp_mem (r' := fun c (i : Step.Instance m) => c.key.Valid X ∧
       RelV L m.key (Ty.up _ m.key_isStructureFree i.key) (X.den M c.key.id) ∧
       brokenIn X M c.rules = Step.broken (rulesAt m.invariants (.inl (dat, i.key, i.state, tnow, ()))))

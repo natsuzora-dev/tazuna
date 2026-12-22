@@ -71,7 +71,7 @@ def encodeMachine {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (h
     (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) (now : TmIn t .int)
     (ev : TmIn t (L.sort e)) : Grown t fun u => In (ReactOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
   (ReactCode.fitsIn hme.1.1 h0).bind fun h1 c0 =>
-  (encodeReact hme hme.1.1 (h0.trans h1) (tbl.lift h1) (data.lift h1) (now.lift h1) (ev.lift h1)).bind fun h2 o =>
+  (encodeReact hme hme.1.1 (by le_chain) (tbl.lift h1) (data.lift h1) (now.lift h1) (ev.lift h1)).bind fun h2 o =>
   (G.andT (c0.lift h2) o.2).bind fun h3 c => .pure (o.1.lift h3, c)
 
 /-- One machine's reaction: its condition is exact for the machine's fittings; where it holds, the new table is the
@@ -98,9 +98,9 @@ theorem encodeMachine_keeps {m : MachineV T d e} (hor : m.key.orderable T = true
   intro M dat tnow evv tblv hdat hnw hevr htb
   have hcX : X.Holds M c.tm ↔ X.Holds M c0.tm ∧ X.Holds M o.2.tm := hc X hX M
   show (X.Holds M c.tm ↔ _) ∧ (X.Holds M c.tm → _)
-  rw [hcX, hc0 X (h2.trans (h3.trans hX)) M]
+  rw [hcX, hc0 X (by le_chain) M]
   have E := fun hf : (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1 =>
-    ho X (h3.trans hX) M hf.1 hf.2.1 hf.2.2 dat tnow evv tblv hdat hnw hevr htb
+    ho X (by le_chain) M hf.1 hf.2.1 hf.2.2 dat tnow evv tblv hdat hnw hevr htb
   exact ⟨⟨fun h => ⟨h.1, (E h.1).1.1 h.2⟩, fun h => ⟨h.1, (E h.1).1.2 h.2⟩⟩, fun h => (E h.1).2 h.2⟩
 
 /-- Every machine's reaction is in `u`. -/
@@ -130,11 +130,11 @@ def encodeMachines {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : Pe
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now, ev =>
     (encodeMachine (hme ⟨m, me⟩ List.mem_cons_self) h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data now ev).bind
       fun h1 a =>
-    (encodeMachines ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (h0.trans h1)
+    (encodeMachines ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1) (now.lift h1) (ev.lift h1)).bind
       fun h2 as =>
     (G.andT (a.2.lift h2) as.2).bind fun h3 c =>
-    .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := ReactOut.Valid) a.1.valid (h2.trans h3),
+    .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := ReactOut.Valid) a.1.valid (by le_chain),
       Stays.le (V := ReactOutsValid) as.1.valid h3⟩⟩, c)
 
 end
@@ -172,8 +172,8 @@ theorem encodeMachines_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.
     | cons insts sms =>
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := hms
     subst hsm
-    have E := ha X (h2.trans (h3.trans hX)) M dat tnow evv tbl hdat hnw hevr htbl
-    have IH := has X (h3.trans hX) M dat tnow evv sms hdat hnw hevr hrest
+    have E := ha X (by le_chain) M dat tnow evv tbl hdat hnw hevr htbl
+    have IH := has X (by le_chain) M dat tnow evv sms hdat hnw hevr hrest
     have hcX : X.Holds M c.tm ↔ X.Holds M a.2.tm ∧ X.Holds M as.2.tm := hc X hX M
     show (X.Holds M c.tm ↔ _) ∧ (X.Holds M c.tm → _)
     refine ⟨?_, fun hc => ?_⟩
@@ -199,15 +199,15 @@ def encodeInstChecks {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) 
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now =>
     have hcode := (hme ⟨m, me⟩ List.mem_cons_self).1
     (encodeInstInvariants me hcode.2.2.1 h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data now).bind fun h1 r1 =>
-    (encodeInstChecks ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (h0.trans h1)
+    (encodeInstChecks ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1) (now.lift h1)).bind fun h2 r2 =>
     (G.andT (r1.2.lift h2) r2.2).bind fun h3 a =>
-    (G.andT ⟨me.code.invariants.2.id, hcode.2.2.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ a).bind fun h4 c =>
+    (G.andT ⟨me.code.invariants.2.id, hcode.2.2.2.1.le (by le_chain)⟩ a).bind fun h4 c =>
     .pure (⟨.cons r1.1.val r2.1.val, fun p hp => by
       rw [PerMachine.toSigma_cons, List.mem_cons] at hp
       rcases hp with rfl | hp
-      · exact Stays.le (V := AllIn InstanceCheck.Valid) r1.1.valid (h2.trans (h3.trans h4))
-      · exact Stays.le (V := AllIn InstanceCheck.Valid) (r2.1.valid p hp) (h3.trans h4)⟩, c)
+      · exact Stays.le (V := AllIn InstanceCheck.Valid) r1.1.valid (by le_chain)
+      · exact Stays.le (V := AllIn InstanceCheck.Valid) (r2.1.valid p hp) (by le_chain)⟩, c)
 
 /-- The machines' instance invariants: the condition is exact for every machine's invariants fitting and holding of
 each instance; where it holds, the broken rules read off the checks are the instances'. -/
@@ -236,10 +236,10 @@ theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data 
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t3} h3 a ha => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t4} h4 c hc => fun X hX => ?_
     dsimp only [Grown.pure]
-    have hA := hr1 X (h2.trans (h3.trans (h4.trans hX)))
-    have hR := hr2 X (h3.trans (h4.trans hX))
+    have hA := hr1 X (by le_chain)
+    have hR := hr2 X (by le_chain)
     have hc0X : ∀ M, (X.Holds M me.code.invariants.2 ↔ RuleV.fits L.count m.invariants) := fun M => by
-      rw [Holds.le (h1.trans (h2.trans (h3.trans (h4.trans hX)))) (((hme ⟨m, me⟩ List.mem_cons_self).1.le h0).2.2.2.1).1]
+      rw [Holds.le (by le_chain) (((hme ⟨m, me⟩ List.mem_cons_self).1.le h0).2.2.2.1).1]
       exact hc0 M
     intro M dat tnow sms hdat hnw hms
     cases sms with
@@ -250,7 +250,7 @@ theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data 
     have hnw' : X.den M (now.lift h1).id = .int tnow := hnw
     have IH := hR M dat tnow sms hdat' hnw' hrest
     have hcX : X.Holds M c.tm ↔ X.Holds M me.code.invariants.2 ∧ X.Holds M r1.2.tm ∧ X.Holds M r2.2.tm := by
-      rw [hc X hX M, TmIn.tm_mk, ha X (h4.trans hX) M, TmIn.lift_tm]
+      rw [hc X hX M, TmIn.tm_mk, ha X (by le_chain) M, TmIn.lift_tm]
     refine ⟨?_, fun hko hcH => ?_⟩
     · simp only [instChecksFit]
       rw [hcX, hc0X M, IH.1]

@@ -203,9 +203,9 @@ def entryAt {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.d
     Grown t (TmIn · (.dt dP)) :=
   (G.ctor dk 0 keyT).bind fun h1 k =>
   (G.sel (s := L.sort key.payload) dE i 0 (req.lift h1)).bind fun h2 a =>
-  (G.sel (s := L.sort (.tuple key.ensures.keyΓ)) dE i 1 (req.lift (h1.trans h2))).bind fun h3 b =>
-  (G.sel (s := L.sort (.tuple key.response.Γ)) dE i 2 (req.lift (h1.trans (h2.trans h3)))).bind fun h4 c =>
-  G.ctor dP j (.cons (k.lift (h2.trans (h3.trans h4))) <| .cons (a.lift (h3.trans h4)) <| .cons (b.lift h4) <| .cons c .nil)
+  (G.sel (s := L.sort (.tuple key.ensures.keyΓ)) dE i 1 (req.lift (by le_chain))).bind fun h3 b =>
+  (G.sel (s := L.sort (.tuple key.response.Γ)) dE i 2 (req.lift (by le_chain))).bind fun h4 c =>
+  G.ctor dP j (.cons (k.lift (by le_chain)) <| .cons (a.lift (by le_chain)) <| .cons (b.lift h4) <| .cons c .nil)
 
 /-- A term by the constructor `i` of `dE` that `req` has: `one` of it and the number `js` gives it, or `dflt` where `js`
 gives it none. `one` is a parameter so that this unfolds without it. -/
@@ -218,9 +218,8 @@ def byConstructor {α : Type} {s : SmtSort} (dE : Nat)
   | _, dflt, as, req, i, (key, some j) :: js =>
     (G.is dE i req).bind fun h1 g =>
     (one (as.lift h1) (req.lift h1) key i j).bind fun h2 a =>
-    have l := h1.trans h2
-    (byConstructor dE one (dflt.lift l) (as.lift l) (req.lift l) (i + 1) js).bind fun h3 b =>
-    G.ite (g.lift (h2.trans h3)) (a.lift h3) b
+    (byConstructor dE one (dflt.lift (by le_chain)) (as.lift (by le_chain)) (req.lift (by le_chain)) (i + 1) js).bind fun h3 b =>
+    G.ite (g.lift (by le_chain)) (a.lift h3) b
 
 variable (L) in
 /-- A request's pending entry: at each constructor `js` gives a shape, the entry of that shape. -/
@@ -318,9 +317,9 @@ theorem entryAt_keeps {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : 
   have h5 := (Grown.le _).trans hX
   have e := G.ctor_keeps _ _ _ X hX M
   refine e.trans ?_
-  have e1 := hk X (h2.trans (h3.trans (h4.trans h5))) M
-  have e2 := ha X (h3.trans (h4.trans h5)) M
-  have e3 := hb X (h4.trans h5) M
+  have e1 := hk X (by le_chain) M
+  have e2 := ha X (by le_chain) M
+  have e3 := hb X (by le_chain) M
   have e4 := hc X h5 M
   simp only [ArgsIn.cons, ArgsIn.nil, TermTable.dens, List.map_cons, List.map_nil, TmIn.lift, TmIn.tm, entryVal]
   simp only [TmIn.lift] at e2 e3 e4
@@ -354,12 +353,12 @@ theorem byConstructor_keeps {α : Type} {s : SmtSort} {dE : Nat} {V : TermTable 
     · refine .bind (G.is_keeps _) fun h1 g hg => .bind (hone _ _ _ _ _) fun h2 a ha =>
         .bind (byConstructor_keeps hone _ _ _ (i0 + 1) (j2 :: js)) fun h3 b hb X hX M vals i key' j' he hj => ?_
       have l3 := (Grown.le _).trans hX
-      rw [G.ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, hg X (h2.trans (h3.trans l3)) M, he]
+      rw [G.ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, hg X (by le_chain) M, he]
       cases i with
       | zero =>
         cases hj
         simp only [Nat.add_zero, Val.is, beq_self_eq_true, Bool.and_self, Val.toBool, ite_true]
-        exact ha X (h3.trans l3) M
+        exact ha X (by le_chain) M
       | succ i =>
         have hne : (i0 + (i + 1) == i0) = false := by simp
         simp only [Val.is, beq_self_eq_true, Bool.true_and, hne, Val.toBool]

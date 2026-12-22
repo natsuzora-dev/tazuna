@@ -60,10 +60,10 @@ theorem requestExternalCommand_ok : PrimOk T M L .requestExternalCommand := by
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs (nm, x, f, _) ⟨hn, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (externalT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => ?_
-  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (h1.trans hX) hf
+  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (by le_chain) hf
   obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, hden⟩ := hr X hX
   have hdi := (Ty.isStructureFree_inst (Prim.structureFreeOf hp rfl) (.param 1)).trans rfl
-  have hi := hit X (h1.trans hX) x (Rel.le (h1.trans hX) hx)
+  have hi := hit X (by le_chain) x (Rel.le (by le_chain) hx)
   refine (RelWith_dsl (k := .request) (a := [_]) L).mpr ?_
   refine ⟨d, n, hd, k, _, _, hk, hden, hn, rfl, rfl, rfl, hf.2.1, hf.2.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
   · exact relV_up _ hdi (Ty.down _ hdi x) _ (by erw [Ty.up_down]; exact hi)
@@ -75,11 +75,11 @@ theorem requestExternalQuery_ok : PrimOk T M L .requestExternalQuery := by
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs ((nm, g), x, f, _) ⟨⟨hn, hg⟩, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (externalT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => ?_
-  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (h1.trans hX) hf
-  replace hg : ClosureRel X M L g xs.hd.val.2 := closureRel_le (h1.trans hX) hg
+  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (by le_chain) hf
+  replace hg : ClosureRel X M L g xs.hd.val.2 := closureRel_le (by le_chain) hg
   obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, hden⟩ := hr X hX
   have hdi := (Ty.isStructureFree_inst (Prim.structureFreeOf hp rfl) (.param 1)).trans rfl
-  have hi := hit X (h1.trans hX) x (Rel.le (h1.trans hX) hx)
+  have hi := hit X (by le_chain) x (Rel.le (by le_chain) hx)
   refine (RelWith_dsl (k := .request) (a := [_]) L).mpr ?_
   refine ⟨d, n, hd, k, _, _, hk, hden, hn, rfl, rfl, rfl, hf.2.1, hf.2.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
   · exact relV_up _ hdi (Ty.down _ hdi x) _ (by erw [Ty.up_down]; exact hi)
@@ -91,10 +91,10 @@ theorem requestCommand_ok : PrimOk T M L .requestCommand := by
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs (cmd, x, f, _) ⟨hn, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (ownT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => ?_
-  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (h1.trans hX) hf
+  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (by le_chain) hf
   obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, hden⟩ := hr X hX
   have hdi := (Ty.isStructureFree_inst (Prim.structureFreeOf hp rfl) (.param 2)).trans rfl
-  have hi := hit X (h1.trans hX) x (Rel.le (h1.trans hX) hx)
+  have hi := hit X (by le_chain) x (Rel.le (by le_chain) hx)
   refine (RelWith_dsl (k := .request) (a := [_]) L).mpr ?_
   refine ⟨d, n, hd, k, _, _, hk, hden, hn, rfl, rfl, hf.2.1, hf.2.2.1, _, _, rfl, ?_, ?_⟩
   · exact relV_up _ hdi (Ty.down _ hdi x) _ (by erw [Ty.up_down]; exact hi)
@@ -105,10 +105,10 @@ theorem requestQuery_ok : PrimOk T M L .requestQuery := by
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs (cmd, x, f, _) ⟨hn, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (ownT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => ?_
-  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (h1.trans hX) hf
+  replace hf : ClosureRel X M L f xs.tl.tl.hd.val := closureRel_le (by le_chain) hf
   obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, hden⟩ := hr X hX
   have hdi := (Ty.isStructureFree_inst (Prim.structureFreeOf hp rfl) (.param 2)).trans rfl
-  have hi := hit X (h1.trans hX) x (Rel.le (h1.trans hX) hx)
+  have hi := hit X (by le_chain) x (Rel.le (by le_chain) hx)
   refine (RelWith_dsl (k := .request) (a := [_]) L).mpr ?_
   refine ⟨d, n, hd, k, _, _, hk, hden, hn, rfl, rfl, hf.2.1, hf.2.2.1, _, _, rfl, ?_, ?_⟩
   · exact relV_up _ hdi (Ty.down _ hdi x) _ (by erw [Ty.up_down]; exact hi)

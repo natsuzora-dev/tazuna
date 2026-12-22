@@ -24,36 +24,36 @@ def scaleT (x : TmIn t .int) (k : Int) : Grown t (TmIn · .int) :=
   | _ => (int k).bind fun h c => mul (x.lift h) c
 
 def absT (a : TmIn t .int) : Grown t (TmIn · .int) :=
-  (int 0).bind fun h1 z => (lt (a.lift h1) z).bind fun h2 c => (sub (z.lift h2) (a.lift (h1.trans h2))).bind fun h3 n =>
-  ite (c.lift h3) n (a.lift (h1.trans (h2.trans h3)))
+  (int 0).bind fun h1 z => (lt (a.lift h1) z).bind fun h2 c => (sub (z.lift h2) (a.lift (by le_chain))).bind fun h3 n =>
+  ite (c.lift h3) n (a.lift (by le_chain))
 
 /-- Gleam's `/`: truncating, and zero for a zero divisor. SMT-LIB's `div` is Euclidean, so it divides magnitudes. -/
 def tdivT (x y : TmIn t .int) : Grown t (TmIn · .int) :=
-  (int 0).bind fun h1 z => (absT (x.lift h1)).bind fun h2 ax => (absT (y.lift (h1.trans h2))).bind fun h3 ay =>
+  (int 0).bind fun h1 z => (absT (x.lift h1)).bind fun h2 ax => (absT (y.lift (by le_chain))).bind fun h3 ay =>
   (div (ax.lift h3) ay).bind fun h4 q =>
   have h := h1.trans (h2.trans (h3.trans h4)); have hz := h2.trans (h3.trans h4)
-  (eq (y.lift h) (z.lift hz)).bind fun h5 y0 => (lt (x.lift (h.trans h5)) (z.lift (hz.trans h5))).bind fun h6 xn =>
-  (lt (y.lift (h.trans (h5.trans h6))) (z.lift (hz.trans (h5.trans h6)))).bind fun h7 yn =>
+  (eq (y.lift h) (z.lift hz)).bind fun h5 y0 => (lt (x.lift (by le_chain)) (z.lift (by le_chain))).bind fun h6 xn =>
+  (lt (y.lift (by le_chain)) (z.lift (by le_chain))).bind fun h7 yn =>
   (eq (xn.lift h7) yn).bind fun h8 same =>
   have h' := h5.trans (h6.trans (h7.trans h8))
-  (sub (z.lift (hz.trans h')) (q.lift h')).bind fun h9 nq =>
-  (ite (same.lift h9) (q.lift (h'.trans h9)) nq).bind fun h10 r =>
-  ite (y0.lift (h6.trans (h7.trans (h8.trans (h9.trans h10))))) (z.lift (hz.trans (h'.trans (h9.trans h10)))) r
+  (sub (z.lift (by le_chain)) (q.lift h')).bind fun h9 nq =>
+  (ite (same.lift h9) (q.lift (by le_chain)) nq).bind fun h10 r =>
+  ite (y0.lift (by le_chain)) (z.lift (by le_chain)) r
 
 /-- Gleam's `%`: the remainder takes the dividend's sign, and is zero for a zero divisor. -/
 def tmodT (x y : TmIn t .int) : Grown t (TmIn · .int) :=
-  (int 0).bind fun h1 z => (absT (x.lift h1)).bind fun h2 ax => (absT (y.lift (h1.trans h2))).bind fun h3 ay =>
+  (int 0).bind fun h1 z => (absT (x.lift h1)).bind fun h2 ax => (absT (y.lift (by le_chain))).bind fun h3 ay =>
   (mod (ax.lift h3) ay).bind fun h4 r =>
   have h := h1.trans (h2.trans (h3.trans h4)); have hz := h2.trans (h3.trans h4)
-  (eq (y.lift h) (z.lift hz)).bind fun h5 y0 => (lt (x.lift (h.trans h5)) (z.lift (hz.trans h5))).bind fun h6 xn =>
-  (sub (z.lift (hz.trans (h5.trans h6))) (r.lift (h5.trans h6))).bind fun h7 nr =>
-  (ite (xn.lift h7) nr (r.lift (h5.trans (h6.trans h7)))).bind fun h8 s =>
-  ite (y0.lift (h6.trans (h7.trans h8))) (z.lift (hz.trans (h5.trans (h6.trans (h7.trans h8))))) s
+  (eq (y.lift h) (z.lift hz)).bind fun h5 y0 => (lt (x.lift (by le_chain)) (z.lift (by le_chain))).bind fun h6 xn =>
+  (sub (z.lift (by le_chain)) (r.lift (by le_chain))).bind fun h7 nr =>
+  (ite (xn.lift h7) nr (r.lift (by le_chain))).bind fun h8 s =>
+  ite (y0.lift (by le_chain)) (z.lift (by le_chain)) s
 
 def fieldT {s : SmtSort} (d j : Nat) : {t : TermTable} → TmIn t (.dt d) → Nat → Nat → Grown t (TmIn · s)
   | _, x, k, 0 => sel d k j x
   | _, x, k, n + 1 => (is d k x).bind fun h1 c => (sel d k j (x.lift h1)).bind fun h2 a =>
-    (fieldT d j (x.lift (h1.trans h2)) (k + 1) n).bind fun h3 b => ite (c.lift (h2.trans h3)) (a.lift h3) b
+    (fieldT d j (x.lift (by le_chain)) (k + 1) n).bind fun h3 b => ite (c.lift (by le_chain)) (a.lift h3) b
 end G
 
 abbrev Found.termT {L : Layout} {a : Ir.Ty} {t : TermTable} (F : Found L a) (x : TmIn t (.dt F.d))
@@ -128,7 +128,7 @@ def overSlots {ps : List Ty} {r o : Ty} {ss : List SmtSort} (hss : ps.map L.sort
     (use : {u : TermTable} → SlotsIn u ss → TmsIn (L.sort r) u → Grown u (TmIn · (L.sort o))) (ho : o.termCoded = true := by rfl) :
     GrownE t (CondIn L o) :=
   bindE (slotTerms hss f S.val S.valid) fun h1 R => ofG ((use (S.lift h1) R.terms).bind fun h2 x =>
-    (G.allSlotT (S.lift (h1.trans h2)) (ResultsIn.conds (R.lift h2))).bind fun h3 c => .pure (.ofTerm ho (x.lift h3), c))
+    (G.allSlotT (S.lift (by le_chain)) (ResultsIn.conds (R.lift h2))).bind fun h3 c => .pure (.ofTerm ho (x.lift h3), c))
 
 /-- Slots with new items: what `N` gives of each one's items and the term beside it. -/
 def mapSlotsT {s : SmtSort} {ss ss' : List SmtSort} (N : SlotItems ss → Tm s → SlotItems ss')
@@ -142,8 +142,8 @@ def mapOver (T : TypeTable) {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : p
     (hs : L.sort c = .dt (L.dtOf c) := by rfl) (hc : c.termCoded = true := by rfl) : GrownE t (CondIn L c) :=
   bindE (slotTerms hss f S.val S.valid) fun h1 R =>
   bindE (G.collOf L T c item (mapSlotsT N hN (S.lift h1) R.terms) hs) fun h2 x =>
-  ofG ((G.allSlotT (S.lift (h1.trans h2)) (ResultsIn.conds (R.lift h2))).bind fun h3 g => (G.andT g (x.2.lift h3)).bind fun h4 c =>
-    .pure (.ofTerm hc (x.1.lift (h3.trans h4)), c))
+  ofG ((G.allSlotT (S.lift (by le_chain)) (ResultsIn.conds (R.lift h2))).bind fun h3 g => (G.andT g (x.2.lift h3)).bind fun h4 c =>
+    .pure (.ofTerm hc (x.1.lift (by le_chain)), c))
 
 /-- The collection `c` of the slots' items, as `N` places them. -/
 def viewOver (T : TypeTable) {ss : List SmtSort} (S : SlotsIn t ss) (c : Ty) (item : List Ty)
@@ -167,7 +167,7 @@ def viewOver (T : TypeTable) {ss : List SmtSort} (S : SlotsIn t ss) (c : Ty) (it
 /-- `v` where `c` holds, else `err`, which has no gap. -/
 def chooseT {r : Ty} (c : TmIn t .bool) (v : CondIn L r t) (err : TmIn t (L.sort r)) (hr : r.termCoded = true := by rfl) : Grown t (CondIn L r) :=
   (G.ite c (v.1.term hr) err).bind fun h1 x => (G.lit true).bind fun h2 tr =>
-  (G.ite (c.lift (h1.trans h2)) (v.2.lift (h1.trans h2)) tr).bind fun h3 g => .pure (.ofTerm hr (x.lift (h2.trans h3)), g)
+  (G.ite (c.lift (by le_chain)) (v.2.lift (by le_chain)) tr).bind fun h3 g => .pure (.ofTerm hr (x.lift (by le_chain)), g)
 
 /-- What `use` builds of the results of a function over a bag's items. -/
 def bagOver (T : TypeTable) (a r o : Ty)
@@ -190,9 +190,9 @@ def pickCode (T : TypeTable) (lt : {u : TermTable} → TmIn u .int → TmIn u .i
     (b : TmIn t (L.sort (.bag a))) (f : CodeIn L (.fn [a] .int) t) : GrownE t (CondIn L (Ty.result a Ty.pickError)) :=
   onBag T a b fun h0 _ S => bindE (slotTerms (ss := [L.sort a]) rfl (f.up h0) S.val S.valid) fun h1 R =>
   let ks : TmsIn .int _ := R.terms
-  bindE (ofG (mapT TmIn.plain ks.val fun h k hk => winsT (S.lift (h1.trans h)) lt ⟨k.id, (ks.valid k hk).le h⟩ (ks.lift h))) fun h2 ws =>
+  bindE (ofG (mapT TmIn.plain ks.val fun h k hk => winsT (S.lift (by le_chain)) lt ⟨k.id, (ks.valid k hk).le h⟩ (ks.lift h))) fun h2 ws =>
   bindE (orGap (lacks T a) (G.defaultT L T a)) fun h3 dv =>
-  bindE (ofG (G.pickT firstT dv S.val (S.valid.le (h1.trans (h2.trans h3))) ws.val (ws.lift h3).valid)) fun h4 x =>
+  bindE (ofG (G.pickT firstT dv S.val (S.valid.le (by le_chain)) ws.val (ws.lift h3).valid)) fun h4 x =>
   bindE (variant T (Ty.result a Ty.pickError) 0 (.one x)) fun h5 found =>
   bindE (variant (L := L) T Ty.pickError 1 .nil) fun h6 e1 =>
   bindE (variant T (Ty.result a Ty.pickError) 1 (.one e1)) fun h7 tie =>
@@ -200,8 +200,8 @@ def pickCode (T : TypeTable) (lt : {u : TermTable} → TmIn u .int → TmIn u .i
   bindE (variant T (Ty.result a Ty.pickError) 1 (.one e0)) fun h9 empty =>
   have hS := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans h9)))))))
   ofG ((G.lit true).bind fun h10 tr =>
-    (G.anySlotT (S.lift (hS.trans h10)) (ws.lift (by le_chain))).bind fun h11 best =>
-    (G.anySlotT (S.lift (hS.trans (h10.trans h11))) ⟨S.val.map fun _ => tr.tm, fun _ hq => by
+    (G.anySlotT (S.lift (by le_chain)) (ws.lift (by le_chain))).bind fun h11 best =>
+    (G.anySlotT (S.lift (by le_chain)) ⟨S.val.map fun _ => tr.tm, fun _ hq => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.1 hq; exact tr.valid.le h11⟩).bind fun h12 some =>
     (G.ite some (tie.lift (by le_chain)) (empty.lift (by le_chain))).bind fun h13 none =>
     (G.ite (best.lift (by le_chain)) (found.lift (by le_chain)) none).bind fun h14 r =>
@@ -221,7 +221,7 @@ def externalT (T : TypeTable) (key : ExternalKey) (payload : TmIn t (L.sort key.
   look (needLazy (fun _ => lacksKind T key.name.name key.fields) ((L.externalsOf key.event).findIdx? (· == key))) fun k _ =>
   look (tupleD L T key.ensures.keyΓ) fun de _ => look (tupleD L T key.response.Γ) fun da _ =>
   ofG ((ctor de 0 ens).bind fun h1 e => (ctor da 0 (response.lift h1)).bind fun h2 a =>
-    (ctor F.d k (.cons (payload.lift (h1.trans h2)) (.cons (e.lift h2) (.one a)))).bind fun _ x =>
+    (ctor F.d k (.cons (payload.lift (by le_chain)) (.cons (e.lift h2) (.one a)))).bind fun _ x =>
     .pure (F.termT x))
 
 /-- A request to the service itself: its key's variant at the payload and the response closure's environment. -/

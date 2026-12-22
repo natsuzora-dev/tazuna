@@ -53,7 +53,7 @@ variable {M : SolverModel} {L : Layout} {t X Y : TermTable}
 
 mutual
 theorem Rel.le (h : X.Le Y) : {a : Ty} → {x : a.den T} → {c : (coded L a).Code} → Rel M L X a x c → Rel M L Y a x c
-  | .fn _ _, _, _, ⟨o, hf⟩ => ⟨FnCode.keep _ o h, fun u hu => hf u (h.trans hu)⟩
+  | .fn _ _, _, _, ⟨o, hf⟩ => ⟨FnCode.keep _ o h, fun u hu => hf u (by le_chain)⟩
   | .dsl _ _, _, _, r => dslRel_le h r
   | .list _, _, _, r | .int, _, _, r | .span, _, _, r | .str, _, _, r | .bool, _, _, r | .tuple _, _, _, r
   | .adt .., _, _, r | .param _, _, _, r | .bag _, _, _, r | .table .., _, _, r | .point _, _, _, r | .id, _, _, r =>
@@ -66,7 +66,7 @@ end
 
 theorem FRel.le (h : X.Le Y) : {a : Ty} → {x : a.den T} → {φ : Fitting T a} → {c : (coded L a).Code} →
     FRel M L X a x φ c → FRel M L Y a x φ c
-  | .fn _ _, _, _, _, ⟨o, hf⟩ => ⟨FnCode.keep _ o h, fun u hu => hf u (h.trans hu)⟩
+  | .fn _ _, _, _, _, ⟨o, hf⟩ => ⟨FnCode.keep _ o h, fun u hu => hf u (by le_chain)⟩
   | .dsl _ _, _, _, _, r | .list _, _, _, _, r | .int, _, _, _, r | .span, _, _, _, r | .str, _, _, _, r
   | .bool, _, _, _, r | .tuple _, _, _, _, r | .adt .., _, _, _, r | .param _, _, _, _, r | .bag _, _, _, _, r
   | .table .., _, _, _, r | .point _, _, _, _, r | .id, _, _, _, r => r

@@ -18,7 +18,7 @@ theorem EqFns.build_keeps : {t : TermTable} → {ts : List Ty} →
   | _, a :: ts, f, hf => .bind (hf a _) fun _ g hg => .bind (EqFns.build_keeps fun b hb => hf b _)
       fun h2 gs hgs X hX _ h => by
         cases h
-        obtain ⟨hc, he⟩ := hg X (h2.trans hX)
+        obtain ⟨hc, he⟩ := hg X (by le_chain)
         obtain ⟨hcs, hes⟩ := hgs X hX
         exact ⟨List.forall_mem_cons.2 ⟨hc, hcs⟩, he, hes⟩
 
@@ -32,7 +32,7 @@ theorem EqFnss.build_keeps : {t : TermTable} → {vs : List (Alt Ty)} →
   | _, a :: vs, f, hf => .bind (hf a _) fun _ g hg => .bind (EqFnss.build_keeps fun b hb => hf b _)
       fun h2 gs hgs X hX _ h => by
         cases h
-        obtain ⟨hc, he⟩ := hg X (h2.trans hX)
+        obtain ⟨hc, he⟩ := hg X (by le_chain)
         obtain ⟨hcs, hes⟩ := hgs X hX
         exact ⟨List.forall_mem_cons.2 ⟨hc, hcs⟩, he, hes⟩
 
@@ -84,7 +84,7 @@ theorem bagsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
   have h3 := (Grown.le _).trans hX
   obtain ⟨svA, ysA, eA, hlA, hwA, hpA, hhA⟩ := bag_val hx hc
   obtain ⟨svB, ysB, eB, hlB, hwB, hpB, hhB⟩ := bag_val hy hc
-  rw [h svA ysA svB ysB ((hA X (h2.trans h3)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hhB]
+  rw [h svA ysA svB ysB ((hA X (by le_chain)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hhB]
   show _ = Val.bool (bagBeq (Ty.deq T a) vx vy)
   rw [← bagBeq_perm _ hpA hpB]
 
@@ -99,7 +99,7 @@ theorem tablesEqT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort 
   have h3 := (Grown.le _).trans hX
   obtain ⟨svA, ysA, eA, hlA, hwA, hpA, hhA⟩ := table_val hx hc
   obtain ⟨svB, ysB, eB, hlB, hwB, hpB, hhB⟩ := table_val hy hc
-  rw [h vy svA ysA svB ysB ((hA X (h2.trans h3)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hpB hhB]
+  rw [h vy svA ysA svB ysB ((hA X (by le_chain)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hpB hhB]
   show _ = Val.bool (tableBeq (Ty.deq T k) (Ty.deq T v) vx.1 vy.1)
   simp only [tableBeq, hpA.length_eq, hpB.length_eq, hpA.all_eq]
   congr 2
@@ -117,7 +117,7 @@ theorem listsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T)
   have h3 := (Grown.le _).trans hX
   obtain ⟨svA, eA, hlA, hwA, hhA⟩ := list_val hx hc
   obtain ⟨svB, eB, hlB, hwB, hhB⟩ := list_val hy hc
-  exact h svA vx svB vy ((hA X (h2.trans h3)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hhB
+  exact h svA vx svB vy ((hA X (by le_chain)).2 M svA eA hlA hwA) hhA ((hB X h3).2 M svB eB hlB hwB) hhB
 
 theorem eqFn_keeps : (a : Ty) → {t : TermTable} →
     KeepsOk (eqFn L T a (t := t)) fun _ f => a.comparable T = true ∧ EqMeans (T := T) M L a f.val
@@ -174,10 +174,10 @@ theorem eqFn_keeps : (a : Ty) → {t : TermTable} →
     refine .look fun p hp => .bind .trivial fun _ dv _ => .bind (eqFn_keeps k) fun h3 kf hkf =>
       .bind (eqFn_keeps v) fun h4 f hf X hX _ h => ?_
     cases h
-    obtain ⟨hck, hek⟩ := hkf X (h4.trans hX)
+    obtain ⟨hck, hek⟩ := hkf X (by le_chain)
     obtain ⟨hcv, hev⟩ := hf X hX
     exact ⟨by simp only [Ty.comparable_table, hck, hcv, Bool.and_self], fun h x y =>
-      tablesEqT_keeps (keq := kf.lift (h4.trans h)) (eq := f.lift h) hek hck hev hp _ x y⟩
+      tablesEqT_keeps (keq := kf.lift (by le_chain)) (eq := f.lift h) hek hck hev hp _ x y⟩
   | .list a, _ => by
     rw [eqFn]
     refine .look fun p hp => .bind .trivial fun _ dv _ => .bind (eqFn_keeps a) fun h3 f hf X hX _ h => ?_

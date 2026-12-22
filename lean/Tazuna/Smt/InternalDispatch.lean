@@ -352,44 +352,39 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
     (tupleCodes (L := L) Γ site.hΓ site.hF tup 0).bind fun {t2} h2 σ =>
-    (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (h1.trans h2))).bind
+    (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
-    have l3 := h1.trans (h2.trans h3)
     (encodeOwnCommand L senv x hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
-      (hs0.trans l3) (σ.lift h3) (data.lift l3) (now.lift l3) (fresh.lift l3) (n.lift l3)
-      (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
+      (by le_chain) (σ.lift h3) (data.lift (by le_chain)) (now.lift (by le_chain)) (fresh.lift (by le_chain)) (n.lift (by le_chain))
+      (q.lift (by le_chain)) si (xs.lift (by le_chain))).bind fun {t4} h4 oc =>
     have ho := oc.1.valid
     (G.allT (oc.1.val.decided.ensures.map (·.2)) fun y hy => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.1.2.2.2 p hp).bind fun {t5} h5 ae =>
     (G.not ae).bind fun {t6} h6 ne =>
-    (G.and ⟨oc.1.val.decided.ok.id, ho.2.1.1.le (h5.trans h6)⟩ ne).bind fun {t7} h7 bad =>
-    have l47 := h5.trans (h6.trans h7)
-    (G.not ⟨oc.1.val.callerOk.id, ho.1.1.le l47⟩).bind fun {t8} h8 nc =>
+    (G.and ⟨oc.1.val.decided.ok.id, ho.2.1.1.le (by le_chain)⟩ ne).bind fun {t7} h7 bad =>
+    (G.not ⟨oc.1.val.callerOk.id, ho.1.1.le (by le_chain)⟩).bind fun {t8} h8 nc =>
     (G.allT (oc.1.val.rules.map (·.2)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (ho.1.2 p hp).le (l47.trans h8)).bind fun {t9} h9 ar =>
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (ho.1.2 p hp).le (by le_chain)).bind fun {t9} h9 ar =>
     (G.not ar).bind fun {t10} h10 nr =>
-    (G.or nr (bad.lift (h8.trans (h9.trans h10)))).bind fun {t11} h11 o1 =>
-    (G.or (nc.lift (h9.trans (h10.trans h11))) o1).bind fun {t12} h12 fl =>
+    (G.or nr (bad.lift (by le_chain))).bind fun {t11} h11 o1 =>
+    (G.or (nc.lift (by le_chain)) o1).bind fun {t12} h12 fl =>
     (G.int 1).bind fun {t13} h13 one =>
-    have l813 := h9.trans (h10.trans (h11.trans (h12.trans h13)))
-    (G.add (fresh.lift (l3.trans (h4.trans (l47.trans (h8.trans l813))))) one).bind fun {t14} h14 f1 =>
-    have l414 := l47.trans (h8.trans (l813.trans h14))
-    have hoX := ho.le l414
+    (G.add (fresh.lift (by le_chain)) one).bind fun {t14} h14 f1 =>
+    have hoX := ho.le (by le_chain)
     .pure (⟨⟨.command x.name oc.1.val, ⟨fl.tm, oc.1.val.done, f1.tm⟩⟩, ⟨hoX.1.1, hoX.1.2, hoX.2.1.1, hoX.2.1.2.2.2⟩,
-      fl.valid.le (h13.trans h14), hoX.2.2, f1.valid⟩, oc.2.lift l414)
+      fl.valid.le (by le_chain), hoX.2.2, f1.valid⟩, oc.2.lift (by le_chain))
   | ⟨.query x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
     (tupleCodes (L := L) Γ site.hΓ site.hF tup 0).bind fun {t2} h2 σ =>
-    (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (h1.trans h2))).bind
+    (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
-    have l3 := h1.trans (h2.trans h3)
-    (encodeOwnQuery L senv x hx hok.1.1 hok.2 (hs0.trans l3) (σ.lift h3) (data.lift l3)
-      (now.lift l3) (n.lift l3) (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
+    (encodeOwnQuery L senv x hx hok.1.1 hok.2 (by le_chain) (σ.lift h3) (data.lift (by le_chain))
+      (now.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain)) si (xs.lift (by le_chain))).bind fun {t4} h4 oc =>
     (AdmitIn.inadmissible ⟨oc.1.val.toAdmitOut, oc.1.valid.1⟩).bind fun {t5} h5 fl =>
     have hoX := oc.1.valid.le h5
     .pure (⟨⟨.query x.name oc.1.val, ⟨fl.tm, oc.1.val.responded, fresh.tm⟩⟩, hoX.1, fl.valid, hoX.2,
-      fresh.valid.le (l3.trans (h4.trans h5))⟩, oc.2.lift h5)
+      fresh.valid.le (by le_chain)⟩, oc.2.lift h5)
 
 end
 
@@ -429,7 +424,6 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     refine Grown.Keeps.bind (G.add_keeps _ _) fun {t14} h14 f1 hf1 => fun X hX => ?_
     dsimp only [Grown.pure] at hX ⊢
     have x3 : t3.Le X := by le_chain
-    have l3 := h1.trans (h2.trans h3)
     obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
     intro M hfA hfit a q0 xo hreach vals hreq hkey hdata hnow hfresh hn0 hq0 hms
@@ -481,7 +475,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
-      rw [htup t3 (h2.trans h3) M, ← den_le x3 M (req.valid.le l3).1, hreq]
+      rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.hΓ oenv) htup3 rfl
@@ -524,7 +518,6 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     refine Grown.Keeps.bind (AdmitIn.inadmissible_keeps _) fun {t5} h5 fl hfl => fun X hX => ?_
     dsimp only [Grown.pure] at hX ⊢
     have x3 : t3.Le X := by le_chain
-    have l3 := h1.trans (h2.trans h3)
     obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
     intro M hfA hfit a q0 xo hreach vals hreq hkey hdata hnow hfresh hn0 hq0 hms
@@ -572,7 +565,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
-      rw [htup t3 (h2.trans h3) M, ← den_le x3 M (req.valid.le l3).1, hreq]
+      rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.hΓ oenv) htup3 rfl
@@ -648,30 +641,25 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     fun {u} hle k _ =>
       (G.is senv.dE (senv.requests.externals.length + k)
         ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le hle⟩).bind fun h1 c =>
-      have l1 := hle.trans h1
-      (encodeOwnKind L senv (hs0.trans l1) (data.lift l1) (now.lift l1) (fresh.lift l1) (n.lift l1) (q.lift l1)
-        ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le l1⟩ (xs.lift l1) k senv.requests.owns[k]
+      (encodeOwnKind L senv (by le_chain) (data.lift (by le_chain)) (now.lift (by le_chain)) (fresh.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain))
+        ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le (by le_chain)⟩ (xs.lift (by le_chain)) k senv.requests.owns[k]
         (senv.requests.mem_owns k)).bind fun h2 kr =>
       .pure ⟨(c.tm, ⟨kr.1.val, kr.2.tm⟩), c.valid.le h2, kr.1.valid.1, kr.1.valid.2, kr.2.valid⟩).bind fun {t1} h1 ls =>
   (G.lit true).bind fun {t2} h2 tb =>
-  have l02 := h1.trans h2
   (StepTermsIn.pickFirst (fun k : Tm .bool × Encoded (OwnKindStep L v lf) => k.1) (fun k => k.2.out.terms) ls.val
     (fun k hk => ⟨(ls.valid k hk).1.le h2, (ls.valid k hk).2.2.1.le h2⟩)
-    ⟨⟨tb.tm, ⟨data.tm, xs.val, n.tm, [], [], q.tm, []⟩, fresh.tm⟩, tb.valid, ⟨data.valid.le l02,
-      fun p hp => (xs.valid p hp).le l02, n.valid.le l02, slotsValid_nil, slotsValid_nil, q.valid.le l02,
-      slotsValid_nil⟩, fresh.valid.le l02⟩).bind fun {t3} h3 terms =>
+    ⟨⟨tb.tm, ⟨data.tm, xs.val, n.tm, [], [], q.tm, []⟩, fresh.tm⟩, tb.valid, ⟨data.valid.le (by le_chain),
+      fun p hp => (xs.valid p hp).le (by le_chain), n.valid.le (by le_chain), slotsValid_nil, slotsValid_nil, q.valid.le (by le_chain),
+      slotsValid_nil⟩, fresh.valid.le (by le_chain)⟩).bind fun {t3} h3 terms =>
   (G.lit true).bind fun {t4} h4 tt =>
-  have l14 := h2.trans (h3.trans h4)
   (G.mapT TmIn.plain ls.val fun {u} hle k hk =>
-    G.ite ⟨k.1.id, (ls.valid k hk).1.le (l14.trans hle)⟩ ⟨k.2.cond.id, (ls.valid k hk).2.2.2.le (l14.trans hle)⟩
+    G.ite ⟨k.1.id, (ls.valid k hk).1.le (by le_chain)⟩ ⟨k.2.cond.id, (ls.valid k hk).2.2.2.le (by le_chain)⟩
       (tt.lift hle)).bind fun {t5} h5 cs =>
   (G.allT cs.val cs.valid).bind fun {t6} h6 al =>
-  have l36 := h4.trans (h5.trans h6)
-  have l16 := h2.trans (h3.trans l36)
   .pure (⟨⟨ls.val.map fun k => (k.1, k.2.out.kind), terms.val⟩, by
-    refine ⟨fun kk hkk => ?_, terms.valid.le l36⟩
+    refine ⟨fun kk hkk => ?_, terms.valid.le (by le_chain)⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hkk
-    exact ⟨(ls.valid y hy).1.le l16, (ls.valid y hy).2.1.le l16⟩⟩, al)
+    exact ⟨(ls.valid y hy).1.le (by le_chain), (ls.valid y hy).2.1.le (by le_chain)⟩⟩, al)
 
 end
 

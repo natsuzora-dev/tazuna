@@ -249,24 +249,20 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   have r : TmIn _ (.dt D.d) := D.viewT (oc.1.term rfl)
   (G.testK D.d 0 r).bind fun h2 ok =>
   (G.knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2)).bind fun h3 S =>
-  have l3 := h1.trans (h2.trans h3)
-  (encodeEvents L senv S.val (h0.trans l3) S.valid (now.lift l3) (data.lift l3)
-    (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 eo =>
-  have l4 := l3.trans h4
-  (encodeAfter L A ((ctx.term (Side.commandContext_termCoded side)).lift l4)
+  (encodeEvents L senv S.val (by le_chain) S.valid (now.lift (by le_chain)) (data.lift (by le_chain))
+    (xs.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain))).bind fun h4 eo =>
+  (encodeAfter L A ((ctx.term (Side.commandContext_termCoded side)).lift (by le_chain))
     ⟨eo.1.val.data.id, eo.1.valid.1⟩).bind fun h5 af =>
-  (RulesCode.apply cc.ensures hcc.2.2.built (h0.trans (l4.trans h5)) af).bind fun h6 ec =>
-  have l26 := h3.trans (h4.trans (h5.trans h6))
-  (G.caseK (s := L.sort x.rejection) D.d 1 0 (r.lift (h2.trans l26))).bind fun h7 gj =>
+  (RulesCode.apply cc.ensures hcc.2.2.built (by le_chain) af).bind fun h6 ec =>
+  (G.caseK (s := L.sort x.rejection) D.d 1 0 (r.lift (by le_chain))).bind fun h7 gj =>
   (G.lit true).bind fun h8 tt =>
-  (G.ite (ok.lift (l26.trans (h7.trans h8))) (ec.2.lift (h7.trans h8)) tt).bind fun h9 i =>
+  (G.ite (ok.lift (by le_chain)) (ec.2.lift (by le_chain)) tt).bind fun h9 i =>
   have l49 := h5.trans (h6.trans (h7.trans (h8.trans h9)))
   (G.andT (eo.2.lift l49) i).bind fun h10 a3 =>
-  (G.andT (oc.2.lift (h2.trans (h3.trans (h4.trans (l49.trans h10))))) a3).bind fun h11 a2 =>
-  have l911 := h9.trans (h10.trans h11)
-  .pure (⟨⟨ok.tm, gj.2.tm, eo.1.val, ec.1.val⟩, ok.valid.le (l26.trans (h7.trans (h8.trans l911))),
-    gj.2.valid.le (h8.trans l911), eo.1.valid.le (l49.trans (h10.trans h11)), fun p hp =>
-      (ec.1.valid p hp).le (h7.trans (h8.trans l911))⟩, a2)
+  (G.andT (oc.2.lift (by le_chain)) a3).bind fun h11 a2 =>
+  .pure (⟨⟨ok.tm, gj.2.tm, eo.1.val, ec.1.val⟩, ok.valid.le (by le_chain),
+    gj.2.valid.le (h8.trans (by le_chain)), eo.1.valid.le (l49.trans (h10.trans h11)), fun p hp =>
+      (ec.1.valid p hp).le (h7.trans (h8.trans (by le_chain)))⟩, a2)
 
 end
 
@@ -310,7 +306,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have ho4 := eo.1.valid
   refine Grown.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)
     fun {t5} h5 af haf => ?_
-  refine Grown.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.2.2 (h0.trans (l04.trans h5)) af) fun {t6} h6 ec hec => ?_
+  refine Grown.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.2.2 (by le_chain) af) fun {t6} h6 ec hec => ?_
   refine Grown.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
   refine Grown.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
   refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t9} h9 i hi => ?_

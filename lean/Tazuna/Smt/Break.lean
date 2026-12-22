@@ -142,7 +142,7 @@ def breakRun [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) (Bj : B
   have hf := TermTable.le_fork Bj.tab
   have hs0 := Bj.le.trans hf
   .weaken hf <| (extendBase L P v senv hs0 (Bj.val.lift hf) (ps.map some)).bind fun hl U =>
-    (breakAfter L P v senv (hs0.trans hl) U k g).bind fun hl' brk =>
+    (breakAfter L P v senv (by le_chain) U k g).bind fun hl' brk =>
       breakAt Bj.val.base U.base (fun a ha => (U.valid.1 a ha).le hl') brk.val brk.valid.2.2
 
 /-- A break cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, the claim of

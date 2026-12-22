@@ -70,9 +70,9 @@ def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s)
   bindE (RuleV.codes L hp x.validates) fun _ a => bindE (x.decide.define L (by cases s <;> rfl) rfl) fun h1 dx =>
   bindE (RuleV.codes L (by cases s <;> rfl) x.ensures) fun h2 n =>
   ofG (((DefIn.fits (dx.lift h2)).and ⟨n.val.2, n.valid.2⟩).bind fun h3 c =>
-    (Exact.and ⟨a.val.2, a.valid.2.le (h1.trans (h2.trans h3))⟩ c).bind fun h4 c' =>
-    .pure ⟨(⟨a.val.1, dx.val, n.val.1⟩, c'.val), ⟨a.valid.1.le (h1.trans (h2.trans (h3.trans h4))), dx.valid.le (h2.trans (h3.trans h4)),
-      n.valid.1.le (h3.trans h4)⟩, c'.valid⟩)
+    (Exact.and ⟨a.val.2, a.valid.2.le (by le_chain)⟩ c).bind fun h4 c' =>
+    .pure ⟨(⟨a.val.1, dx.val, n.val.1⟩, c'.val), ⟨a.valid.1.le (by le_chain), dx.valid.le (by le_chain),
+      n.valid.1.le (by le_chain)⟩, c'.valid⟩)
 
 end
 

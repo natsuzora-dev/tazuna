@@ -17,18 +17,16 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
   (HandlerDef.callOpenIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
   (G.int 0).bind fun h3 q =>
-  have l3 := h1.trans (h2.trans h3)
   have hev3 : SlotsValid _ ([(f.tm, wr.1.tm, ())] : List (Slot [L.sort v.event])) :=
-    slotsValid_cons.2 ⟨⟨(f.lift h3).valid, wr.1.valid.le (h2.trans h3), trivial⟩, slotsValid_nil⟩
-  (encodeEvents L senv _ (h0.trans l3) hev3 ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
-    ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l3⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l3⟩ q).bind
+    slotsValid_cons.2 ⟨⟨(f.lift h3).valid, wr.1.valid.le (by le_chain), trivial⟩, slotsValid_nil⟩
+  (encodeEvents L senv _ (by le_chain) hev3 (S.now.lift (by le_chain)) (S.data.lift (by le_chain))
+    (S.tables.lift (by le_chain)) (S.nextId.lift (by le_chain)) q).bind
     fun h4 eo =>
-  have l4 := l3.trans h4
-  (encodeFinish L senv live (h0.trans l4) ⟨S.val.now.id, S.valid.2.1.le l4⟩
-    ⟨S.val.fresh.id, S.valid.2.2.1.le l4⟩ ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l4⟩ eo.1).bind fun h5 fr =>
+  (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain))
+    (S.fresh.lift (by le_chain)) (S.pending.lift (by le_chain)) eo.1).bind fun h5 fr =>
   (G.andT (eo.2.lift h5) fr.2).bind fun h6 a =>
-  (G.andT (wr.2.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))) a).bind fun h7 cond =>
-  .pure (fr.1.lift (h6.trans h7), cond)
+  (G.andT (wr.2.lift (by le_chain)) a).bind fun h7 cond =>
+  .pure (fr.1.lift (by le_chain), cond)
 
 end
 

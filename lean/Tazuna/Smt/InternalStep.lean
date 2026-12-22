@@ -79,7 +79,7 @@ def encodeOwnAnswer {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : S
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Grown t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
   (encodeOnResponse L senv.events hd h0 σ ac).bind fun h1 oe =>
-  (encodeEvents L senv oe.1.val (h0.trans h1) oe.1.valid (now.lift h1) (data.lift h1)
+  (encodeEvents L senv oe.1.val (by le_chain) oe.1.valid (now.lift h1) (data.lift h1)
     (xs.lift h1) (n.lift h1) (q.lift h1)).bind fun h2 eo =>
   .pure (eo.1, oe.2.1.lift h2, oe.2.2.lift h2, eo.2)
 
@@ -109,7 +109,7 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     fun {t1} h1 oe hE => ?_
   refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t2} h2 eo hoc => fun X hX => ?_
   intro M hfA env y hσR hy
-  have O := hE X (h2.trans hX) M env y hσR hy
+  have O := hE X (by le_chain) M env y hσR hy
   refine ⟨fun s hnow hdata hms => ⟨?_, ?_⟩, fun a f q0 hnow hdata hms hf hn hq hc => ?_⟩
   · rintro ⟨hc1, hc2, hc3⟩
     obtain ⟨sv, hS, hh⟩ := O.2.2 hc1 hc2
@@ -147,39 +147,32 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
   (encodeOwnAdmit L (senv.tys.ownCommands x hx) hcc.1 h0 si).bind fun {t1} h1 ac =>
   (encodeOwnContext L (senv.ownCommandContexts x hx) (data.lift h1) (now.lift h1) (fresh.lift h1) (si.lift h1)).bind
     fun {t2} h2 cx =>
-  have l2 := h1.trans h2
-  (encodeDecide L senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
-    (data.lift l2) (xs.lift l2) (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
+  (encodeDecide L senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (by le_chain) cx (now.lift (by le_chain))
+    (data.lift (by le_chain)) (xs.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain))).bind fun {t3} h3 dd =>
   have hdd := dd.1.valid
   (G.ctor N.d 0 .nil).bind fun {t4} h4 cn =>
   (G.ctor R.d 0 (.cons cn .nil)).bind fun {t5} h5 okc =>
-  (G.ctor R.d 1 (.cons ⟨dd.1.val.rejection.id, hdd.2.1.le (h4.trans h5)⟩ .nil)).bind fun {t6} h6 erc =>
-  have l36 := h4.trans (h5.trans h6)
-  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le l36⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
-  have l7 := l2.trans (h3.trans (l36.trans h7))
-  have hA7 := hdd.2.2.1.le (l36.trans h7)
-  (encodeOwnAnswer L senv hd (h0.trans l7) (σ.lift l7)
+  (G.ctor R.d 1 (.cons ⟨dd.1.val.rejection.id, hdd.2.1.le (by le_chain)⟩ .nil)).bind fun {t6} h6 erc =>
+  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le (by le_chain)⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
+  have hA7 := hdd.2.2.1.le (by le_chain)
+  (encodeOwnAnswer L senv hd (by le_chain) (σ.lift (by le_chain))
     (.ofTerm rfl (R.termT ans))
-    ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift l7) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
+    ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift (by le_chain)) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
     ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
-  have l39 := l36.trans (h7.trans h9)
   (G.allT (dd.1.val.ensures.map (·.2)) fun y hy => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (hdd.2.2.2 p hp).le l39).bind fun {t10} h10 al =>
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (hdd.2.2.2 p hp).le (by le_chain)).bind fun {t10} h10 al =>
   (G.not al).bind fun {t11} h11 nal =>
-  (G.and ⟨dd.1.val.ok.id, hdd.1.le (l39.trans (h10.trans h11))⟩ nal).bind fun {t12} h12 bad =>
+  (G.and ⟨dd.1.val.ok.id, hdd.1.le (by le_chain)⟩ nal).bind fun {t12} h12 bad =>
   (G.lit true).bind fun {t13} h13 tt =>
-  have l913 := h10.trans (h11.trans (h12.trans h13))
-  (G.andT (oe.2.2.1.lift l913) (oe.2.2.2.lift l913)).bind fun {t14} h14 a67 =>
-  (G.andT (oe.2.1.lift (l913.trans h14)) a67).bind fun {t15} h15 a5 =>
-  (G.ite (bad.lift (h13.trans (h14.trans h15))) (tt.lift (h14.trans h15)) a5).bind fun {t16} h16 i5 =>
-  have l316 := l39.trans (l913.trans (h14.trans (h15.trans h16)))
-  (G.andT (dd.2.lift l316) i5).bind fun {t17} h17 rest =>
-  have l117 := h2.trans (h3.trans (l316.trans h17))
-  (AdmitIn.gate (ac.1.lift l117) (ac.2.lift l117) rest).bind fun {t18} h18 g =>
-  have hA := hdd.2.2.1.le (l316.trans (h17.trans h18))
-  have hO := oe.1.valid.le (l913.trans (h14.trans (h15.trans (h16.trans (h17.trans h18)))))
-  .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (l117.trans h18),
-    hdd.le (l316.trans (h17.trans h18)),
+  (G.andT (oe.2.2.1.lift (by le_chain)) (oe.2.2.2.lift (by le_chain))).bind fun {t14} h14 a67 =>
+  (G.andT (oe.2.1.lift (by le_chain)) a67).bind fun {t15} h15 a5 =>
+  (G.ite (bad.lift (by le_chain)) (tt.lift (by le_chain)) a5).bind fun {t16} h16 i5 =>
+  (G.andT (dd.2.lift (by le_chain)) i5).bind fun {t17} h17 rest =>
+  (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) rest).bind fun {t18} h18 g =>
+  have hA := hdd.2.2.1.le (by le_chain)
+  have hO := oe.1.valid.le (by le_chain)
+  .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (by le_chain),
+    hdd.le (by le_chain),
     ⟨hO.1, hO.2.1, hO.2.2.1, slotsValid_append_map hA.2.2.2.1 hO.2.2.2.1, slotsValid_append_map hA.2.2.2.2.1 hO.2.2.2.2.1,
       hO.2.2.2.2.2.1, slotsValid_append.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, g)
 
@@ -430,18 +423,14 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (xs : TablesIn L v.machines t) : Grown t (fun u => OwnQueryIn L v lf u × TmIn u .bool) :=
   (encodeOwnAdmit L (senv.tys.ownQueries x hx).1 hqc.1 h0 si).bind fun h1 ac =>
   (encodeOwnQueryContext L (senv.ownQueryContexts x hx) (data.lift h1) (now.lift h1) (si.lift h1)).bind fun h2 cx =>
-  have l2 := h1.trans h2
-  (HandlerDef.callOpen hqc.2.1 (h0.trans l2) cx.single).bind fun h3 oc =>
-  have l3 := l2.trans h3
-  (encodeOwnAnswer L senv hd (h0.trans l3) (σ.lift l3) oc.1 (data.lift l3)
-    (now.lift l3) (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 oe =>
+  (HandlerDef.callOpen hqc.2.1 (by le_chain) cx.single).bind fun h3 oc =>
+  (encodeOwnAnswer L senv hd (by le_chain) (σ.lift (by le_chain)) oc.1 (data.lift (by le_chain))
+    (now.lift (by le_chain)) (xs.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain))).bind fun h4 oe =>
   (G.andT oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
   (G.andT (oe.2.1.lift h5) a45).bind fun h6 a35 =>
-  (G.andT (oc.2.lift (h4.trans (h5.trans h6))) a35).bind fun h7 a25 =>
-  have l47 := h5.trans (h6.trans h7)
-  have l17 := h2.trans (h3.trans (h4.trans l47))
-  (AdmitIn.gate (ac.1.lift l17) (ac.2.lift l17) a25).bind fun h8 g =>
-  .pure (⟨⟨ac.1.val, oe.1.val⟩, ac.1.valid.le (l17.trans h8), oe.1.valid.le (l47.trans h8)⟩, g)
+  (G.andT (oc.2.lift (by le_chain)) a35).bind fun h7 a25 =>
+  (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) a25).bind fun h8 g =>
+  .pure (⟨⟨ac.1.val, oe.1.val⟩, ac.1.valid.le (by le_chain), oe.1.valid.le (by le_chain)⟩, g)
 
 end
 
@@ -478,8 +467,7 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hqc.1 h0 si) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (encodeOwnQueryContext_keeps v.data_isStructureFree x.structureFree.payload
     x.structureFree.context _ _ _ _) fun {t2} h2 cx hcx => ?_
-  have l2 := h1.trans h2
-  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqc.2 (h0.trans l2) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqc.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
   refine Grown.Keeps.bind (encodeOwnAnswer_keeps chk senv x.structureFree.result hd _ _ _ _ _ _ _ _)
     fun {t4} h4 oe hE => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t5} h5 a45 ha45 => ?_
@@ -491,7 +479,6 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   obtain ⟨out, c2⟩ := oc
   obtain ⟨⟨o1, ho1⟩, c3, c4, c5⟩ := oe
   dsimp only at ha45 ha35 ha25 hE hoc ⊢
-  have l3 := l2.trans h3
   have x3 : t3.Le X := by le_chain
   have x2 := h3.trans x3
   intro M hfV hfR hfA a payload env hσR fresh q0 hdata hnow hfresh hn0 hq0 hms hpay
@@ -499,16 +486,16 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have hok := haX.1 M
   have hrules := haX.2 M hfV payload hpay
   have hctxR := hcx t2 (.refl _) M a.state payload
-    (by rw [TmIn.lift_id, ← den_le x2 M (data.valid.le l2).1]; exact hdata)
-    (by rw [TmIn.lift_id, ← den_le x2 M (now.valid.le l2).1]; exact hnow)
-    (by rw [TmIn.lift_id, ← den_le x2 M (si.valid.le l2).1]; exact hpay)
+    (by rw [TmIn.lift_id, ← den_le x2 M (data.valid.le (by le_chain)).1]; exact hdata)
+    (by rw [TmIn.lift_id, ← den_le x2 M (now.valid.le (by le_chain)).1]; exact hnow)
+    (by rw [TmIn.lift_id, ← den_le x2 M (si.valid.le (by le_chain)).1]; exact hpay)
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctxR
   have e0 : x.resolve.eval = Ty.up _ x.resolve.ht x.resolve.fn := by unfold Fun.fn; rw [Ty.up_down]
   have hres3 := hoc t3 (.refl _) M (((hqc.2.2 M).1).2 hfR) _ hargs
   have hresX := hoc X x3 M (((hqc.2.2 M).1).2 hfR) _ hargs
   erw [e0, Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hres3 hresX
   have OA := fun hc2 : X.Holds M c2.tm => hE X (by le_chain) M hfA env
-    (x.resolve.fn (Step.ownQueryContext a.state a.state.data payload, ())) (hσR.le l3)
+    (x.resolve.fn (Step.ownQueryContext a.state a.state.data payload, ())) (hσR.le (by le_chain))
     (hres3.2 ((Holds.le x3 c2.valid.1).1 hc2))
   have hgH : X.Holds M g.tm ↔ (X.Holds M adm.callerOk → X.Holds M c1.tm ∧
       (brokenIn X M adm.rules = [] → X.Holds M a25.tm)) := hg X hX M

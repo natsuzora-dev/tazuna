@@ -60,7 +60,7 @@ def byVariantT {s : SmtSort} (isK : {u : TermTable} → Nat → TmIn u s → Gro
   | _, z, r :: r' :: rs, h, k =>
     (isK k z).bind fun h1 c =>
     (byVariantT isK (z.lift h1) (r' :: rs) (fun x hx => (h x (.tail _ hx)).le h1) (k + 1)).bind fun h2 b =>
-    G.ite (c.lift h2) ⟨r.id, (h r (.head _)).le (h1.trans h2)⟩ b
+    G.ite (c.lift h2) ⟨r.id, (h r (.head _)).le (by le_chain)⟩ b
 
 /-- An order of a sort's terms, in any table. -/
 abbrev OrdT (s : SmtSort) := (t : TermTable) → TmIn t s → TmIn t s → Grown t LtLe
@@ -237,16 +237,16 @@ theorem byVariantT_keeps : {t : TermTable} → (z : TmIn t s) → (ns : List Int
     simp only [List.length_cons] at hn
     refine .bind (hK z k (by omega)) fun h1 c hc => ?_
     refine .bind (byVariantT_keeps _ (m' :: ms) (r' :: rs) _ (k + 1) (by simp; omega)
-      fun X hX => (hrs X (h1.trans hX)).2) fun h2 b hb => ?_
+      fun X hX => (hrs X (by le_chain)).2) fun h2 b hb => ?_
     refine (G.ite_keeps _ _ _).mono fun X hX hx M hQ hk m0 hm => ?_
     have lX := (Grown.le _).trans hX
     rw [hx M]
-    simp only [TmIn.lift_id, hc X (h2.trans lX) M hQ]
+    simp only [TmIn.lift_id, hc X (by le_chain) M hQ]
     by_cases e : k = κ (X.den M z.id)
     · rw [← e] at hm
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hm
       subst hm
-      simpa [← e, Val.toBool] using (hrs X (h1.trans (h2.trans lX))).1 M
+      simpa [← e, Val.toBool] using (hrs X (by le_chain)).1 M
     · have hne : (k == κ (X.den M z.id)) = false := by simpa using e
       simp only [hne, Val.toBool, Bool.false_eq_true, ite_false]
       refine hb X lX M hQ (by simp only [TmIn.lift_id]; omega) m0 ?_
@@ -275,7 +275,7 @@ theorem enumOrd_keeps (ats : List String) (hn : ats.length ≤ n) {t : TermTable
   refine .bind (variantRankT_keeps hK ats hn _) fun h1 rx hrx => .bind (variantRankT_keeps hK ats hn _)
     fun h2 ry hry => (intOrd_keeps _ _).mono fun X hX hp M qx qy hkx hky => ?_
   have lX := (Grown.le _).trans hX
-  have hp := hp M _ _ (hrx X (h2.trans lX) M qx hkx) (hry X lX M qy hky)
+  have hp := hp M _ _ (hrx X (by le_chain) M qx hkx) (hry X lX M qy hky)
   have mx := List.getElem_mem hkx
   have my := List.getElem_mem hky
   have e : ErlangTerm.cmp (.int (rank ats ats[κ (X.den M x.id)])) (.int (rank ats ats[κ (X.den M y.id)])) =
@@ -395,7 +395,7 @@ theorem ordFieldsBy_keeps (L : Layout) (d : Nat) : (ts : List Ty) → (o : (t : 
   | [], _, _, _, p, h, _, _, _ => by
     simp only [ordFieldsBy, Option.some.injEq] at h; subst h
     exact .bind (G.lit_keeps _) fun h1 a ha => .bind (G.lit_keeps _) fun h2 b hb X hX M _ _ _ _ _ _ _ _ _ =>
-      ⟨ha X (h2.trans hX) M, hb X hX M⟩
+      ⟨ha X (by le_chain) M, hb X hX M⟩
   | t :: ts, o, ih, j, p, h, _, x, y => by
     simp only [ordFieldsBy] at h
     obtain ⟨p1, hp1, h⟩ := Option.bind_eq_some_iff.1 h

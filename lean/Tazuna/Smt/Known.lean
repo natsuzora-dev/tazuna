@@ -328,7 +328,7 @@ def Opens (t : TermTable) (as : List (Σ s, Tm s)) (i j : Nat) : Prop := ∀ T, 
 
 theorem Opens.le {t t' : TermTable} {as : List (Σ s, Tm s)} {i j : Nat} (o : Opens t as i j) (h : t.Le t') :
     Opens t' as i j :=
-  fun T hT => o T (h.trans hT)
+  fun T hT => o T (by le_chain)
 
 /-- Opened ids by the id they open, for one list of arguments. -/
 abbrev SubstMemo (t : TermTable) (as : List (Σ s, Tm s)) := IdMemo Nat Nat (Opens t as)
@@ -345,9 +345,9 @@ theorem opens_of {t t' : TermTable} {as : ArgsIn t} {i : Nat} (hi : i < t.size) 
     (r : TmIn t' s) (hs : t.sortAt i = s) (hr : ∀ M, r.den M = t.den (M.at (t.dens M as.args)) i) :
     Opens t' as.args i r.id := fun T hT => by
   have hvi : (⟨i⟩ : Tm s).Valid t := ⟨hi, hs⟩
-  refine ⟨(r.valid.le hT).1, by rw [(r.valid.le hT).2, (hvi.le (hle.trans hT)).2], fun M => ?_⟩
-  rw [TermTable.den_le hT M r.id_lt, TermTable.den_le (hle.trans hT) _ hi,
-    TermTable.dens_le (hle.trans hT) M as.valid]
+  refine ⟨(r.valid.le hT).1, by rw [(r.valid.le hT).2, (hvi.le (by le_chain)).2], fun M => ?_⟩
+  rw [TermTable.den_le hT M r.id_lt, TermTable.den_le (by le_chain) _ hi,
+    TermTable.dens_le (by le_chain) M as.valid]
   exact hr M
 
 /-- A node whose value does not read the arguments opens itself. -/
@@ -369,7 +369,7 @@ theorem opens_rebuild {t t1 t2 : TermTable} {as : ArgsIn t} {i : Nat} {n : Node}
     (x : TmIn t2 (n.setKids rs hl).sort) (hx : ∀ M, x.den M = ((n.setKids rs hl).map fun j M' => t1.den M' j).eval M) :
     Opens t2 as.args i x.id :=
   have hi := TermTable.get?_lt hg
-  opens_of hi (h1.trans h2) x (by rw [NodeF.sort_setKids, TermTable.sortAt_get hg]) fun M => by
+  opens_of hi (by le_chain) x (by rw [NodeF.sort_setKids, TermTable.sortAt_get hg]) fun M => by
     rw [hx M, TermTable.den_opens hc hp M _ hl (Ir.forall2_imp (fun _ _ o => (o t1 (.refl _)).2.2 M) hr),
       ← TermTable.den_get (h1 _ _ hg), TermTable.den_le h1 _ hi, TermTable.dens_le h1 M as.valid]
 

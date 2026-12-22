@@ -177,14 +177,13 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf 
     have hce := senv.ok.code.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort v.caller) caller).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.commands.get i).payload) payload).bind fun {t2} h2 si =>
-    (encodeCommand L senv i (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (sc.lift h2)
+    (encodeCommand L senv i (inp.live P) (by le_chain) (S.lift (by le_chain)) (sc.lift h2)
       si).bind fun {t3} h3 oc =>
-    (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
-    (G.andT ⟨(senv.code.commands.get i).2.id, hce.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4))))⟩ ff).bind
+    (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
+    (G.andT ⟨(senv.code.commands.get i).2.id, hce.2.1.le (by le_chain)⟩ ff).bind
       fun {t5} h5 cd =>
-    (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans h5)))))).bind fun {t6} h6 sT =>
-    have l6 := h4.trans (h5.trans h6)
-    .pure ⟨⟨.command oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le l6, (oc.2.lift l6).valid, (cd.lift h6).valid,
+    (sitesT senv (by le_chain)).bind fun {t6} h6 sT =>
+    .pure ⟨⟨.command oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.lift (by le_chain)).valid, (cd.lift h6).valid,
       sT.valid⟩
   | .query i caller payload =>
     have hqe := senv.ok.code.2.2.1 _ (PerItem.get_mem _ i)
@@ -192,47 +191,45 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf 
     (G.var (L.sort (v.queries.get i).payload) payload).bind fun {t2} h2 si =>
     (encodeQuery L i (hq := senv.tys.queries _ (List.get_mem _ i)) _ hqe.1
       ⟨_, (senv.ok.callerEq (.inr (List.ne_nil_of_mem (List.get_mem _ i)))).1⟩
-      (senv.queryContexts _ (List.get_mem _ i)) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2))
+      (senv.queryContexts _ (List.get_mem _ i)) (by le_chain) (S.lift (by le_chain))
       (sc.lift h2) si).bind fun {t3} h3 oc =>
     (G.lit true).bind fun {t4} h4 tT =>
     .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
-      hqe.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4)))), tT.valid⟩
+      hqe.2.1.le (by le_chain), tT.valid⟩
   | .response k j to value =>
     (G.var .int to).bind fun {t1} h1 tT =>
     (G.var (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection)) value).bind fun {t2} h2 vT =>
-    (encodeResponse L senv k j (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (tT.lift h2)
+    (encodeResponse L senv k j (inp.live P) (by le_chain) (S.lift (by le_chain)) (tT.lift h2)
       vT).bind fun {t3} h3 oc =>
-    (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
-    (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
-    have l5 := h4.trans h5
-    .pure ⟨⟨.response oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le l5, (oc.2.lift l5).valid, (ff.lift h5).valid,
+    (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
+    (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
+    .pure ⟨⟨.response oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.lift (by le_chain)).valid, (ff.lift h5).valid,
       sT.valid⟩
   | .event i value =>
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort (v.subscriptions.get i).event) value).bind fun {t1} h1 vT =>
-    (encodeEvent L senv i (inp.live P) (h0.trans h1) (S.lift h1) vT).bind fun {t2} h2 oc =>
-    (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
-    (G.andT ⟨(senv.code.wraps.get i).fits.id, hw.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ ff).bind
+    (encodeEvent L senv i (inp.live P) (by le_chain) (S.lift h1) vT).bind fun {t2} h2 oc =>
+    (ServiceCode.fits _ hfin (by le_chain)).bind fun {t3} h3 ff =>
+    (G.andT ⟨(senv.code.wraps.get i).fits.id, hw.1.2.1.le (by le_chain)⟩ ff).bind
       fun {t4} h4 cd =>
-    (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
-    .pure ⟨⟨.event oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (h3.trans (h4.trans h5)),
-      (oc.2.lift (h3.trans (h4.trans h5))).valid, (cd.lift h5).valid, sT.valid⟩
+    (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
+    .pure ⟨⟨.event oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain),
+      (oc.2.lift (by le_chain)).valid, (cd.lift h5).valid, sT.valid⟩
   | .clock advance =>
     (G.var .int advance).bind fun {t1} h1 aT =>
-    (G.add ⟨S.val.now.id, S.valid.2.1.le h1⟩ aT).bind fun {t2} h2 tT =>
-    (encodeClock L senv (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) tT none).bind
+    (G.add (S.now.lift h1) aT).bind fun {t2} h2 tT =>
+    (encodeClock L senv (inp.live P) (by le_chain) (S.lift (by le_chain)) tT none).bind
       fun {t3} h3 oc =>
-    (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
-    (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
-    have l5 := h4.trans h5
-    .pure ⟨⟨.clock oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le l5, (oc.2.lift l5).valid, (ff.lift h5).valid,
+    (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
+    (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
+    .pure ⟨⟨.clock oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.lift (by le_chain)).valid, (ff.lift h5).valid,
       sT.valid⟩
   | .timer j key =>
     (G.var (L.sort (v.machines.get j).key) key).bind fun {t1} h1 kT =>
-    (encodeClock L senv (inp.live P) (h0.trans h1) (S.lift h1) ⟨S.val.now.id, S.valid.2.1.le h1⟩
+    (encodeClock L senv (inp.live P) (by le_chain) (S.lift h1) (S.now.lift h1)
       (some ⟨j, kT⟩)).bind fun {t2} h2 oc =>
-    (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
-    (sitesT senv (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 sT =>
+    (ServiceCode.fits _ hfin (by le_chain)).bind fun {t3} h3 ff =>
+    (sitesT senv (by le_chain)).bind fun {t4} h4 sT =>
     have l4 := h3.trans h4
     .pure ⟨⟨.clock oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le l4, (oc.2.lift l4).valid, (ff.lift h4).valid,
       sT.valid⟩
@@ -295,8 +292,8 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]
-    have hoX := hoc X (h4.trans (h5.trans hX))
-    refine ⟨fun M => ⟨hff X (h5.trans hX) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites hhit => ?_⟩,
+    have hoX := hoc X (by le_chain)
+    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites hhit => ?_⟩,
       fun M => ?_⟩
     rotate_right
     · show X.Holds M oc.1.val.hit ↔ _
@@ -343,13 +340,13 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]
-    have hoX := hoc X (h4.trans (h5.trans hX))
-    refine ⟨fun M => ⟨hff X (h5.trans hX) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
+    have hoX := hoc X (by le_chain)
+    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
       fun M => iff_of_true trivial rfl⟩
     obtain ⟨n, rfl, ha⟩ := decode_clock hx
-    obtain ⟨hfA, hfI⟩ := (hff X (h5.trans hX) M).1 hcodes
+    obtain ⟨hfA, hfI⟩ := (hff X (by le_chain) M).1 hcodes
     have htime : X.den M tT.id = .int (s.now + n) := by
-      rw [htT X (by le_chain) M, hR.now, haT X (by le_chain) M, ha]; rfl
+      rw [htT X (by le_chain) M, TmIn.lift_id, show X.den M S.now.id = _ from hR.now, haT X (by le_chain) M, ha]; rfl
     have ex := hoX M hfA hfI ((hsT X hX M).1 hsites) s hinv hR (s.now + n) none htime trivial
       (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
@@ -362,11 +359,11 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h4 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]
-    have hoX := hoc X (h3.trans (h4.trans hX))
-    refine ⟨fun M => ⟨hff X (h4.trans hX) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
+    have hoX := hoc X (by le_chain)
+    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
       fun M => iff_of_true trivial rfl⟩
     obtain ⟨tm, rfl, htm, hkey⟩ := decode_timer hx
-    obtain ⟨hfA, hfI⟩ := (hff X (h4.trans hX) M).1 hcodes
+    obtain ⟨hfA, hfI⟩ := (hff X (by le_chain) M).1 hcodes
     have ex := hoX M hfA hfI ((hsT X hX M).1 hsites) s hinv hR s.now (some tm) hR.now
       ⟨htm.symm, by rw [show kT.tm.id = kT.id from rfl, hkT X (by le_chain) M]; exact hkey⟩
       (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok)

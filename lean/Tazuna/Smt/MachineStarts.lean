@@ -35,10 +35,9 @@ def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e} (mc : MachineChecks L 
   (G.int 0).bind fun h1 z =>
   (G.mapT TmIn.plain all.val fun h p hp =>
     have hv := all.valid p hp
-    have l := h1.trans h
-    (mc.keyLt ⟨p.1.key.id, hv.1.2.1.le l⟩ (key.lift l)).bind fun h' lt =>
-    G.ite lt ⟨p.2.id, hv.2.le (l.trans h')⟩ (z.lift (h.trans h'))).bind fun h2 cs =>
-  (G.sumT cs).bind fun h3 c => G.add (n.lift (h1.trans (h2.trans h3))) c
+    (mc.keyLt ⟨p.1.key.id, hv.1.2.1.le (by le_chain)⟩ (key.lift (by le_chain))).bind fun h' lt =>
+    G.ite lt ⟨p.2.id, hv.2.le (by le_chain)⟩ (z.lift (by le_chain))).bind fun h2 cs =>
+  (G.sumT cs).bind fun h3 c => G.add (n.lift (by le_chain)) c
 
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
@@ -229,7 +228,7 @@ theorem rankBase_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTa
   · refine .bind (mc.keyLt_keeps _ _) fun h' lt hlt X hX M k0 hk0 => ?_
     have l := (Grown.le _).trans hX
     have hr := G.ite_keeps _ _ _ X hX M
-    have hz' : X.den M z.id = .int 0 := hz X (h.trans (h'.trans l)) M
+    have hz' : X.den M z.id = .int 0 := hz X (by le_chain) M
     simp only [TmIn.lift_id, hz'] at hr
     refine ⟨fun h0 => ?_, fun a ha => ?_⟩
     · refine hr.trans ?_; rw [h0]; split <;> rfl
@@ -238,7 +237,7 @@ theorem rankBase_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTa
   refine .bind (G.sumT_keeps _) fun h3 sm hsm X hX M k0 hk0 α κ F W sv E hS hE hc => ?_
   have l := (Grown.le _).trans hX
   rw [G.add_keeps _ _ X hX M, hsm X l M,
-    rank_sum m κ F W k0 all.val rs.val sv E hS hE hc (forall2_imp (fun _ _ h => h M k0 hk0) (hrs X (h3.trans l)))]
+    rank_sum m κ F W k0 all.val rs.val sv E hS hE hc (forall2_imp (fun _ _ h => h M k0 hk0) (hrs X (by le_chain)))]
   rfl
 
 end

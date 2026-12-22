@@ -279,7 +279,7 @@ theorem TablesIn.vars_keeps {d e : Ty} {t : TermTable} : (ms : List (MachineV T 
     refine Grown.Keeps.bind (TablesIn.vars_keeps ms (k + 1)) fun h2 xs hxs X hX M => ?_
     have e := hxs X hX M
     simp only [dens, tableTerms, List.map_cons, Grown.pure] at e ⊢
-    rw [show X.den M x.tm.id = _ from hx X (h2.trans hX) M, e, List.length_cons, List.range_succ_eq_map, List.map_cons,
+    rw [show X.den M x.tm.id = _ from hx X (by le_chain) M, e, List.length_cons, List.range_succ_eq_map, List.map_cons,
       List.map_map, Nat.add_zero]
     congr 1
     refine List.map_congr_left fun j _ => ?_
@@ -367,7 +367,7 @@ def atomsMachinesT {b : TermTable} (W : AtomCheck b) {d e : Ty} : (ms : List (Ma
     let r ← atomsMachinesT W ms
     pure fun {_} h xs =>
       (f h (.of xs.uncons.1)).bind fun h1 c =>
-      (r (h.trans h1) (xs.uncons.2.lift h1)).bind fun h2 cs =>
+      (r (by le_chain) (xs.uncons.2.lift h1)).bind fun h2 cs =>
       G.and (c.lift h2) cs
 
 def MachinesSorted : (ms : List (MachineV T v.data v.event)) → PerMachine (fun m => Tm (L.sort m.table)) ms → Prop
@@ -405,7 +405,7 @@ theorem TablesIn.ite_keeps {t : TermTable} (c : TmIn t .bool) : {ms : List (Mach
     unfold TablesIn.ite
     refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h1 x hx => ?_
     refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h2 xs hxs X hX M sms h => ?_
-    have hx : X.den M x.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := hx X (h2.trans hX) M
+    have hx : X.den M x.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := hx X (by le_chain) M
     have hxs : ∀ sms, MachinesRel X M L _ (if (X.den M c.id).toBool then as else bs) sms → MachinesRel X M L _ xs.val sms :=
       hxs X hX M
     cases sms with
@@ -446,7 +446,7 @@ def StateIn.wf (lf : LayoutFacts v) {t : TermTable} (S : StateIn L v t) : Option
   pure <|
     (fd (.refl t) (.of S.data)).bind fun h1 c =>
     (fp h1 (.of (S.pending.lift h1))).bind fun h2 cp =>
-    (fm (h1.trans h2) (S.tables.lift (h1.trans h2))).bind fun h3 cm =>
+    (fm (by le_chain) (S.tables.lift (by le_chain))).bind fun h3 cm =>
     (G.int 0).bind fun h4 z =>
     (G.le z (S.fresh.lift (by le_chain))).bind fun h5 a1 =>
     (G.le (z.lift h5) (S.nextId.lift (by le_chain))).bind fun h6 a2 =>
