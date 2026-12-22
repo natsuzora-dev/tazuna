@@ -38,10 +38,10 @@ def asking {t : TermTable} (cs : List (TmIn t .bool)) : List (TmIn t .bool) :=
 def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) {t : TermTable} (S : SlotsIn t ss)
     (item : {u : TermTable} → ItemsIn u ss → Grown u (TmIn · .bool)) : Grown t (TmIn · .bool) :=
   (sizeLeT top k S).bind fun h1 sz =>
-  (G.mapT TmIn.plain Tm.Valid.le S.val fun hle sl hsl =>
+  (G.mapT TmIn.plain S.val fun hle sl hsl =>
     (item ⟨sl.2, (S.valid sl hsl).2.le (h1.trans hle)⟩).bind fun h3 c =>
     guardT ⟨sl.1.id, (S.valid sl hsl).1.le (h1.trans (hle.trans h3))⟩ c).bind fun h2 cs =>
-  (andAll cs.ids cs.valid).bind fun h3 r =>
+  (andAll cs.val cs.valid).bind fun h3 r =>
   G.andT (sz.lift (h2.trans h3)) r
 
 /-- `slotsCapT` of the `n` slots of the collection `x`. -/
@@ -262,7 +262,7 @@ theorem slotsCapT_keeps {α : Type} {ss : List SmtSort} {E : α → List Val →
   refine Grown.Keeps.bind (andAll_holds _ _) fun h3 al hal => (G.andT_holds _ _).mono fun X hX hr M sv ys hSD hk hh => ?_
   have l3 := (Grown.le _).trans hX
   rw [hr M, TmIn.lift_tm, hsz X (h2.trans (h3.trans l3)) M sv hSD hk, hal X l3 M,
-    slots_rel S.val sv hSD ys hh cs.ids (forall2_imp (fun _ _ h => h M) (hcs X (h3.trans l3))), holds2_length hh]
+    slots_rel S.val sv hSD ys hh cs.val (forall2_imp (fun _ _ h => h M) (hcs X (h3.trans l3))), holds2_length hh]
 
 /-- A bound check over the slots of a collection value: exact for its items' bound given each item's. -/
 theorem collCapT_keeps {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} {P : α → Prop} {d dt n : Nat}

@@ -436,9 +436,9 @@ def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v 
 /-- Whether the step breaks a target equal to `g`: any of its targets equal to `g` is broken. -/
 def breakT {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOutIn L v lf inp.stepKind t) :
     Grown t (TmIn · .bool) :=
-  (G.mapT TmIn.plain Tm.Valid.le ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
-    StepOutIn.breaks ⟨out.val, out.valid.le hle⟩ inp.command? g).bind fun _ cs =>
-  G.anyT cs.ids cs.valid
+  (G.mapT TmIn.plain ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
+    StepOutIn.breaks (out.lift hle) inp.command? g).bind fun _ cs =>
+  G.anyT cs.val cs.valid
 
 theorem breakT_keeps [Runnable v] {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n)
     (out : StepOutIn L v lf inp.stepKind t) :
@@ -489,15 +489,11 @@ theorem KindPart.Valid.le {n : Nat} {X X' : TermTable} {x : KindPart L v lf n} (
 
 variable (L v lf) in
 /-- A kind's part whose terms are in `u`. -/
-structure KindPartIn (n : Nat) (u : TermTable) where
-  val : KindPart L v lf n
-  valid : val.Valid u
+abbrev KindPartIn (n : Nat) := In (α := KindPart L v lf n) KindPart.Valid
 
 variable (L v lf) in
 /-- Kinds' parts whose terms are in `u`: plain parts with one proof. -/
-structure KindPartsIn (n : Nat) (u : TermTable) where
-  val : List (KindPart L v lf n)
-  valid : ∀ x ∈ val, x.Valid u
+abbrev KindPartsIn (n : Nat) := In (AllIn (KindPart.Valid (L := L) (v := v) (lf := lf) (n := n)))
 
 /-- What `unrollKind` claims of the part `x` it builds for the input kind `inp` from `S`, after steps whose out lines
 show `shown`, with selector `sel`, whose step goal claims `G`: its pick is exact for the selector and the
@@ -540,7 +536,7 @@ def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (go
   (StepOut.after (S.lift (h1.trans l14)) inp ⟨es.val.out, he.1.le l14⟩).bind fun h5 af =>
   (goal.build inp ⟨es.val.out, he.1.le (l14.trans h5)⟩ af).bind fun h6 g =>
   have l16 := h1.trans (l14.trans (h5.trans h6))
-  (inp.validT L senv.inputs (S.lift l16).fresh).bind fun h7 va =>
+  (inp.validT L senv.inputs (S.fresh.lift l16)).bind fun h7 va =>
   (inp.knownT L ⟨shown, hsh.le (l16.trans h7)⟩).bind fun h8 kn =>
   (G.andT (va.lift h8) kn).bind fun h9 a6 =>
   have l69 := h7.trans (h8.trans h9)
@@ -718,7 +714,7 @@ def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
     (guardIds (.of ⟨g.id, (hv _ List.mem_cons_self).2.le h1⟩) sh).bind fun h2 qs =>
     (showsT ps fun p hp => ⟨(hv p (List.mem_cons_of_mem _ hp)).1.le (h1.trans h2),
       (hv p (List.mem_cons_of_mem _ hp)).2.le (h1.trans h2)⟩).bind fun h3 rs =>
-    .pure ⟨qs.val ++ rs.val, (qs.valid.le h3).append rs.valid⟩
+    .pure ((qs.lift h3).append rs)
 
 /-- What `showsT` claims of the pairs `qs` of the kind `p.1` under its condition `p.2`: none where the condition
 fails, else the ids its step shows. -/
@@ -846,9 +842,7 @@ def StepPart.Valid {n : Nat} (X : TermTable) (o : StepPart L v lf n) : Prop :=
 
 variable (L v lf) in
 /-- A step part whose terms are in `u`. -/
-structure StepPartIn (n : Nat) (u : TermTable) where
-  val : StepPart L v lf n
-  valid : val.Valid u
+abbrev StepPartIn (n : Nat) := In (α := StepPart L v lf n) StepPart.Valid
 
 variable (L P v) in
 /-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
@@ -869,7 +863,7 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
   (G.lit true).bind fun {t4} h4 tv =>
   (firstPicks (oks.val.map (·.kind.picks)) (fun q hq => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (h3.trans h4)) tv).bind fun {t5} h5 firsts =>
-  (showsT (oks.val.zip firsts.ids) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).1.le (h3.trans (h4.trans h5)),
+  (showsT (oks.val.zip firsts.val) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).1.le (h3.trans (h4.trans h5)),
     firsts.valid _ (List.of_mem_zip hq).2⟩).bind fun h6 shows =>
   have l6 := h3.trans (h4.trans (h5.trans h6))
   (G.anyT (oks.val.map (·.kind.picks)) fun q hq => by
@@ -877,7 +871,7 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
   .pure ⟨⟨[.int] ++ pk.1.flatMap (·.tys), [.int] ++ pk.1.flatMap (·.sorts senv.inputs),
       oks.val.map (·.assert) ++ [one.tm], ⟨sel.tm, S.val, S'.val, oks.val.map (·.kind), shows.val⟩, pk.2⟩,
     S'.valid.le (h4.trans (h5.trans (h6.trans h7))),
-    ⟨shows.valid.le h7, fun k hk' => by
+    ⟨(shows.lift h7).valid, fun k hk' => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk'
       exact ⟨(hk x hx).2.1.le (l6.trans h7), (hk x hx).1.le (l6.trans h7)⟩⟩,
     fun a ha => by
@@ -932,8 +926,8 @@ theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     refine ⟨x.kind, by simp only [UnrollStep.taken, TermTable.denOf_eq]; rw [List.find?_map, hx]; rfl, hy, hrel, hshw,
       fun hnf => ?_, a, g, haf, fun s' h => hS'X M s' x hx (ha2 ▸ h), hG, hg⟩
     obtain ⟨i, hi, hxi, hbefore⟩ := find?_getElem oks.val hx
-    have hlen : firsts.ids.length = oks.val.length := by rw [hfsX.1, List.length_map]
-    have hi' : i < firsts.ids.length := by omega
+    have hlen : firsts.val.length = oks.val.length := by rw [hfsX.1, List.length_map]
+    have hi' : i < firsts.val.length := by omega
     have hpk : ∀ j (hj : j < oks.val.length),
         (oks.val.map (·.kind.picks))[j]'(by simpa using hj) = oks.val[j].kind.picks :=
       fun j hj => List.getElem_map ..
@@ -993,9 +987,7 @@ def UnrollPart.Valid {n : Nat} (X : TermTable) (r : UnrollPart L v lf n) : Prop 
 
 variable (L v lf) in
 /-- Unrolled steps whose terms are in `u`. -/
-structure UnrollPartIn (n : Nat) (u : TermTable) where
-  val : UnrollPart L v lf n
-  valid : val.Valid u
+abbrev UnrollPartIn (n : Nat) := In (α := UnrollPart L v lf n) UnrollPart.Valid
 
 variable (L P v) in
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
@@ -1009,7 +1001,8 @@ def unrollSteps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
     (unrollOne L P v chk senv .taken h0 S shown hsh i b p).bind fun h1 o =>
     let after := o.val.step.after
     let shows := o.val.step.shows
-    (unrollSteps chk senv fs (h0.trans h1) ⟨after, o.valid.1⟩ (shown ++ shows) ((hsh.le h1).append o.valid.2.1.1)
+    (unrollSteps chk senv fs (h0.trans h1) ⟨after, o.valid.1⟩ (shown ++ shows)
+      (List.forall_mem_append.2 ⟨hsh.le h1, o.valid.2.1.1⟩)
       (i + 1) o.val.next).bind fun h2 r =>
     .pure ⟨⟨o.val.tys ++ r.val.tys, o.val.sorts ++ r.val.sorts, o.val.asserts ++ r.val.asserts,
         o.val.step :: r.val.steps, r.val.last⟩,

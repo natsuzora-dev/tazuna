@@ -359,7 +359,7 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
   have l24 := h2.trans (h3.trans h4)
   have hS4 := hS.le l24
   (encodeSettle L (f.c.checked f.v f.hv) senv none fuel 0 (h0.trans (h1.trans l24)) ⟨S.val.now.id, hS4.2.1⟩
-    ⟨Q.val, Q.valid.le (h3.trans h4)⟩
+    (Q.lift (h3.trans h4))
     ⟨⟨ff.tm, ⟨S.val.data, S.val.machines, S.val.nextId, [], [], n.tm, []⟩, S.val.fresh⟩,
       ff.valid.le h4, ⟨hS4.1, hS4.2.2.2.2.2, hS4.2.2.2.1, by simp [SlotsValid], by simp [SlotsValid], n.valid,
         by simp [SlotsValid]⟩, hS4.2.2.1⟩).bind fun h5 sc =>

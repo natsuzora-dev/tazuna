@@ -247,7 +247,7 @@ def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : T
     (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) : Grown t (TmIn · .bool) :=
   (G.int inp.kind.pick).bind fun h1 k =>
   (G.eq (sel.lift h1) k).bind fun h2 e =>
-  (StepOutIn.case ⟨o.val, o.valid.le (h1.trans h2)⟩).bind fun h3 c =>
+  (StepOutIn.case (o.lift (h1.trans h2))).bind fun h3 c =>
   G.andT (e.lift h3) c
 
 open TermTable in
@@ -281,15 +281,15 @@ def firstPicks : (ps : List (Tm .bool)) → {t : TermTable} → (∀ p ∈ ps, p
     (G.not ⟨p.id, (hps p (.head _)).le h1⟩).bind fun h2 np =>
     (G.andT (before.lift (h1.trans h2)) np).bind fun h3 nb =>
     (firstPicks ps (fun q hq => (hps q (.tail _ hq)).le (h1.trans (h2.trans h3))) nb).bind fun h4 fs =>
-    .pure ⟨(here.lift (h2.trans (h3.trans h4))).tm :: fs.ids, fun f hf => (List.mem_cons.1 hf).elim
+    .pure ⟨(here.lift (h2.trans (h3.trans h4))).tm :: fs.val, fun f hf => (List.mem_cons.1 hf).elim
       (fun e => e ▸ (here.lift (h2.trans (h3.trans h4))).valid) (fs.valid f)⟩
 
 open TermTable in
 /-- The `i`th condition `firstPicks` builds holds where `before` and the `i`th of `ps` hold and none before it does. -/
 theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps : ∀ p ∈ ps, p.Valid t) →
     (before : TmIn t .bool) →
-    (firstPicks ps hps before).Keeps fun X fs => fs.ids.length = ps.length ∧
-      ∀ M i (hi : i < fs.ids.length) (hp : i < ps.length), (X.Holds M fs.ids[i] ↔
+    (firstPicks ps hps before).Keeps fun X fs => fs.val.length = ps.length ∧
+      ∀ M i (hi : i < fs.val.length) (hp : i < ps.length), (X.Holds M fs.val[i] ↔
         X.Holds M before.tm ∧ X.Holds M ps[i] ∧ ∀ j (hj : j < i), ¬ X.Holds M ps[j])
   | [], _, _, _ => fun _ _ => ⟨rfl, fun _ _ hi => (nomatch hi)⟩
   | p :: ps, t, hps, before => by

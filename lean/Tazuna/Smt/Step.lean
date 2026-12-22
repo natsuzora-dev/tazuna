@@ -85,28 +85,21 @@ theorem StepOut.Valid.le {k : StepKind} {o : StepOut L v lf k} {X X' : TermTable
   | event o => exact FinishOut.Valid.le h hle
   | clock o => exact ClockOut.Valid.le h hle
 
+instance {k : StepKind} : Stays (α := StepOut L v lf k) (StepOut.Valid ·) := ⟨fun h hle => h.le hle⟩
+
 theorem EncodedStep.Valid.le {k : StepKind} {e : EncodedStep L v lf k} {X X' : TermTable} (h : e.Valid X)
     (hle : X.Le X') : e.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩
 
+instance {k : StepKind} : Stays (α := EncodedStep L v lf k) (EncodedStep.Valid ·) := ⟨fun h hle => h.le hle⟩
+
 variable (L v lf) in
 /-- An encoded step whose terms are in `u`: the plain step with one proof. -/
-structure EncodedIn (k : StepKind) (u : TermTable) where
-  val : EncodedStep L v lf k
-  valid : val.Valid u
-
-@[inline] def EncodedIn.lift {k : StepKind} {u u' : TermTable} (e : EncodedIn L v lf k u) (h : u.Le u') :
-    EncodedIn L v lf k u' :=
-  ⟨e.val, e.valid.le h⟩
-
-@[simp] theorem EncodedIn.lift_val {k : StepKind} {u u' : TermTable} (e : EncodedIn L v lf k u) (h : u.Le u') :
-    (e.lift h).val = e.val := rfl
+abbrev EncodedIn (k : StepKind) := In (α := EncodedStep L v lf k) (EncodedStep.Valid ·)
 
 variable (L v lf) in
 /-- A step's out lines whose terms are in `u`: the plain lines with one proof. -/
-structure StepOutIn (k : StepKind) (u : TermTable) where
-  val : StepOut L v lf k
-  valid : val.Valid u
+abbrev StepOutIn (k : StepKind) := In (α := StepOut L v lf k) (StepOut.Valid ·)
 
 @[inline] def EncodedIn.out {k : StepKind} {u : TermTable} (e : EncodedIn L v lf k u) : StepOutIn L v lf k u :=
   ⟨e.val.out, e.valid.1⟩

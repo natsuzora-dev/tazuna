@@ -177,9 +177,14 @@ theorem SlotsValid.le {ss : List SmtSort} {t t' : TermTable} {S : List (Slot ss)
   fun sl hs => ⟨(h sl hs).1.le hle, (h sl hs).2.le hle⟩
 
 /-- Slots in `u`: the plain slots with one proof. -/
-structure SlotsIn (u : TermTable) (ss : List SmtSort) where
-  val : List (Slot ss)
-  valid : SlotsValid u val
+abbrev SlotsIn (u : TermTable) (ss : List SmtSort) := In (SlotsValid (ss := ss)) u
+
+/-- Values that each stand for a slot, all in the table. -/
+abbrev SlotsBy {α : Type} {ss : List SmtSort} (slot : α → Slot ss) :=
+  In (α := List α) fun u S => SlotsValid u (S.map slot)
+
+instance {α : Type} {ss : List SmtSort} {slot : α → Slot ss} :
+    Stays (α := List α) fun u S => SlotsValid u (S.map slot) := ⟨fun h hle => h.le hle⟩
 
 @[simp] theorem slotsValid_nil {ss : List SmtSort} {t : TermTable} : SlotsValid t ([] : List (Slot ss)) := by
   simp [SlotsValid]
@@ -249,7 +254,7 @@ end G
 
 /-- `G.slotsOf` for the expression encoder, until it is typed. -/
 @[irreducible] def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Tm (.dt d)) : B (List (Slot ss)) :=
-  B.typed s (G.slotsOf d dt n ss) SlotsIn.val (pure [])
+  B.typed s (G.slotsOf d dt n ss) In.val (pure [])
 
 /-- The slots `S`, each flag also requiring `f`. -/
 def gateSlots {ss : List SmtSort} (f : Tm .bool) (S : List (Slot ss)) : B (List (Slot ss)) :=
@@ -373,25 +378,30 @@ abbrev Gated (X : TermTable) (f : Tm .bool) (S S' : List (Slot ss)) : Prop :=
   Forall2 (fun sl sl' => sl'.2 = sl.2 ∧ ∀ M, X.den M sl'.1.id = .bool ((X.den M f.id).toBool && (X.den M sl.1.id).toBool))
     S S'
 
+/-- `x`'s slot is in `t`. -/
+def SlotOf {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (t : TermTable) (x : α) : Prop :=
+  (slot x).1.Valid t ∧ (slot x).2.Valid t
+
+instance {α : Type} {ss : List SmtSort} {slot : α → Slot ss} : Stays (SlotOf slot) :=
+  ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
+
 /-- `S` with the flag of each one's slot also requiring `f`. -/
 def G.gate {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (set : α → Tm .bool → α)
-    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool) (S : List α)
-    (hS : SlotsValid t (S.map slot)) : Grown t fun u => {S' : List α // SlotsValid u (S'.map slot)} :=
-  (G.mapT (V := fun u s => (slot s).1.Valid u ∧ (slot s).2.Valid u) (fun y => y)
-    (fun h hle => ⟨h.1.le hle, h.2.le hle⟩) S fun hle s hs =>
-      have hv := hS _ (List.mem_map_of_mem hs)
+    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool)
+    (S : SlotsBy slot t) : Grown t (SlotsBy slot) :=
+  (G.mapT (F := In (SlotOf slot)) (fun y => y) S.val fun hle s hs =>
+      have hv := S.valid _ (List.mem_map_of_mem hs)
       (G.and (f.lift hle) ⟨(slot s).1.id, hv.1.le hle⟩).bind fun h1 g =>
-      .pure ⟨set s g.tm, by rw [hset]; exact ⟨g.valid, hv.2.le (hle.trans h1)⟩⟩).bind fun _ r =>
-  .pure ⟨r.ids, List.forall_mem_map.2 r.valid⟩
+      .pure ⟨set s g.tm, by unfold SlotOf; rw [hset]; exact ⟨g.valid, hv.2.le (hle.trans h1)⟩⟩).bind fun _ r =>
+  .pure ⟨r.val, List.forall_mem_map.2 r.valid⟩
 
 theorem G.gate_keeps {α : Type} {ss : List SmtSort} (slot : α → Slot ss) (set : α → Tm .bool → α)
-    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool) (S : List α)
-    (hS : SlotsValid t (S.map slot)) :
-    (G.gate slot set hset f S hS).Keeps fun X r => Gated X f.tm (S.map slot) (r.1.map slot) := by
+    (hset : ∀ s g, slot (set s g) = (g, (slot s).2)) {t : TermTable} (f : TmIn t .bool)
+    (S : SlotsBy slot t) :
+    (G.gate slot set hset f S).Keeps fun X r => Gated X f.tm (S.val.map slot) (r.val.map slot) := by
   unfold G.gate
   refine Grown.Keeps.bind (G.mapT_keeps (R := fun s X s' => (slot s').2 = (slot s).2 ∧ ∀ M,
-    X.den M (slot s').1.id = .bool ((X.den M f.id).toBool && (X.den M (slot s).1.id).toBool))
-    (hV := fun h hle => ⟨h.1.le hle, h.2.le hle⟩) _ _ ?_)
+    X.den M (slot s').1.id = .bool ((X.den M f.id).toBool && (X.den M (slot s).1.id).toBool)) _ _ ?_)
     fun _ r hr X hX => Ir.forall2_map2 (f := slot) (g := slot) (fun _ _ h => h) (hr X hX)
   intro s hs u hle
   refine Grown.Keeps.bind (G.and_keeps _ _) fun h1 g hg X hX => ?_

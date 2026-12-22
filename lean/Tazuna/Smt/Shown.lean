@@ -43,12 +43,12 @@ end Read
 section
 variable {L : Layout}
 
-/-- The flags and ids of `ps` are built in `X`. -/
-def PairsValid (X : TermTable) (ps : List (Tm .bool × Tm (L.sort .id))) : Prop :=
-  ∀ p ∈ ps, p.1.Valid X ∧ p.2.Valid X
+/-- A flag and an id, both in `X`. -/
+def PairValid (X : TermTable) (p : Tm .bool × Tm (L.sort .id)) : Prop := p.1.Valid X ∧ p.2.Valid X
 
-theorem PairsValid.append {X : TermTable} {ps qs : List (Tm .bool × Tm (L.sort .id))} (h : PairsValid X ps)
-    (h' : PairsValid X qs) : PairsValid X (ps ++ qs) := fun p hp => (List.mem_append.1 hp).elim (h p) (h' p)
+instance : Stays (PairValid (L := L)) := ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
+
+abbrev PairsValid (X : TermTable) (ps : List (Tm .bool × Tm (L.sort .id))) : Prop := AllIn PairValid X ps
 
 theorem PairsValid.flatten {X : TermTable} {yss : List (List (Tm .bool × Tm (L.sort .id)))}
     (h : ∀ ys ∈ yss, PairsValid X ys) : PairsValid X yss.flatten := fun p hp => by
@@ -56,44 +56,30 @@ theorem PairsValid.flatten {X : TermTable} {yss : List (List (Tm .bool × Tm (L.
   exact h ys hys p hp
 
 theorem PairsValid.le {X Y : TermTable} {ps : List (Tm .bool × Tm (L.sort .id))} (h : PairsValid X ps)
-    (hle : X.Le Y) : PairsValid Y ps := fun p hp => ⟨(h p hp).1.le hle, (h p hp).2.le hle⟩
+    (hle : X.Le Y) : PairsValid Y ps := Stays.le h hle
 
 variable (L) in
 /-- Flags and ids in `t`: the plain pairs with one proof. -/
-structure PairsIn (t : TermTable) where
-  val : List (Tm .bool × Tm (L.sort .id))
-  valid : PairsValid t val
+abbrev PairsIn := In (AllIn (PairValid (L := L)))
 
-namespace PairsIn
-variable {t t' : TermTable}
-
-@[inline] def nil : PairsIn L t := ⟨[], nofun⟩
-
-@[inline] def lift (ps : PairsIn L t) (h : t.Le t') : PairsIn L t' := ⟨ps.val, ps.valid.le h⟩
-
-@[inline] def append (ps qs : PairsIn L t) : PairsIn L t := ⟨ps.val ++ qs.val, ps.valid.append qs.valid⟩
-
-end PairsIn
+@[inline] def PairsIn.nil {t : TermTable} : PairsIn L t := ⟨[], nofun⟩
 
 /-- Each pair of `ps` under the guard `g`, built only when there is one. -/
 def guardIds {t : TermTable} (g : Read t .bool) (ps : PairsIn L t) : Grown t (PairsIn L) :=
   match ps.val, ps.valid with
   | [], _ => .pure .nil
   | p :: qs, hv => (g.build (.refl t)).bind fun h1 c =>
-    (G.mapT (V := fun u (q : Tm .bool × Tm (L.sort .id)) => q.1.Valid u ∧ q.2.Valid u)
-      (F := fun u => {q : Tm .bool × Tm (L.sort .id) // q.1.Valid u ∧ q.2.Valid u}) (fun q => q)
-      (fun h hle => ⟨h.1.le hle, h.2.le hle⟩) (p :: qs) fun hle q hq =>
-        (G.andT (c.lift hle) ⟨q.1.id, (hv q hq).1.le (h1.trans hle)⟩).bind fun h2 a =>
-        .pure ⟨(a.tm, q.2), a.valid, (hv q hq).2.le (by le_chain)⟩).bind fun _ rs =>
-    .pure ⟨rs.ids, rs.valid⟩
+    G.mapT (F := In (PairValid (L := L))) (fun y => y) (p :: qs) fun hle q hq =>
+      (G.andT (c.lift hle) ⟨q.1.id, (hv q hq).1.le (h1.trans hle)⟩).bind fun h2 a =>
+      .pure ⟨(a.tm, q.2), a.valid, (hv q hq).2.le (by le_chain)⟩
 
 /-- The ids `f` finds in each slot of `S`, each under the slot's flag. -/
 def slotsIds {ss : List SmtSort} {t : TermTable} (S : SlotsIn t ss)
     (f : {u : TermTable} → ItemsIn u ss → Grown u (PairsIn L)) : Grown t (PairsIn L) :=
-  (G.mapT (V := PairsValid) (F := PairsIn L) (fun ps => ⟨ps.val, ps.valid⟩) PairsValid.le S.val fun hle sl hsl =>
+  (G.mapT (F := PairsIn L) (fun y => y) S.val fun hle sl hsl =>
     (f ⟨sl.2, (S.valid sl hsl).2.le hle⟩).bind fun h1 ps =>
     guardIds (.of ⟨sl.1.id, (S.valid sl hsl).1.le (hle.trans h1)⟩) ps).bind fun _ r =>
-  .pure ⟨r.ids.flatten, PairsValid.flatten r.valid⟩
+  .pure ⟨r.val.flatten, PairsValid.flatten r.valid⟩
 
 end
 
@@ -336,12 +322,10 @@ theorem guardIds_keeps {t : TermTable} (g : Read t .bool) (ps : PairsIn L t) {E 
   | cons p ps =>
     unfold guardIds
     refine Grown.Keeps.bind hg fun h1 c hc => ?_
-    refine Grown.Keeps.bind (G.mapT_keeps (hV := fun h l => ⟨h.1.le l, h.2.le l⟩)
-      (R := fun (p : Tm .bool × Tm (L.sort .id)) X q => q.2 = p.2 ∧
-      ∀ M, (X.Holds M q.1 ↔ X.Holds M c.tm ∧ X.Holds M p.1)) _ _ fun p _ _ hle => ?_) fun h2 qs hqs X hX M hE => ?_
+    refine (G.mapT_keeps (R := fun (p : Tm .bool × Tm (L.sort .id)) X q => q.2 = p.2 ∧
+      ∀ M, (X.Holds M q.1 ↔ X.Holds M c.tm ∧ X.Holds M p.1)) _ _ fun p _ _ hle => ?_).mono fun X hX hqs M hE => ?_
     · refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 a ha X hX => ⟨rfl, ha X hX⟩
-    have hcX := hc X (by le_chain) M hE
-    have hqs := hqs X hX
+    have hcX := hc X ((Grown.le _).trans hX) M hE
     refine ⟨fun hC => ⟨fun q hq hq1 => ?_, nofun⟩, fun l hC h => ⟨fun q hq hq1 => ?_, fun i hi => ?_⟩⟩
     · obtain ⟨p', -, hr⟩ := forall2_mem_right hqs q hq
       exact absurd (hcX.1 ((hr.2 M).1 hq1).1) hC
@@ -388,7 +372,7 @@ theorem slotsIds_keeps {α : Type} {ss : List SmtSort} {E : α → List Val → 
   refine Grown.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot ss) X qs => ∀ M,
       (¬ X.Holds M sl.1 → IdsExact (T := T) X M L qs []) ∧
       (X.Holds M sl.1 → ∀ a, E a (sl.2.dens X M) → IdsExact (T := T) X M L qs (g a))) _ _ fun sl hsl _ hle => ?_)
-    fun _ r hr X hX M sv ys hS hh => slots_ids S.val r.ids (forall2_imp (fun _ _ h => h M) (hr X hX)) sv hS ys hh
+    fun _ r hr X hX M sv ys hS hh => slots_ids S.val r.val (forall2_imp (fun _ _ h => h M) (hr X hX)) sv hS ys hh
   refine Grown.Keeps.bind (hf _) fun h1 ps hps => ?_
   refine (guardIds_keeps (T := T) _ _ (E := fun _ => True) (C := fun X M => X.Holds M sl.1)
     fun X hX M _ => Iff.rfl).mono fun X hX h M => ⟨(h M trivial).1, fun hc a ha =>

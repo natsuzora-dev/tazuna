@@ -100,7 +100,7 @@ def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
     ⟨S.val.fresh.id, S.valid.2.2.1.le l4⟩ ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l4⟩ eo.1).bind fun h5 fr =>
   (G.andT (eo.2.lift h5) fr.2).bind fun h6 a =>
   (G.andT (wr.2.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))) a).bind fun h7 cond =>
-  .pure (⟨fr.1.val, fr.1.valid.le (h6.trans h7)⟩, cond)
+  .pure (fr.1.lift (h6.trans h7), cond)
 
 end
 
@@ -145,7 +145,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   have x1 : t1.Le X := h2.trans x2
   have hfrX := hfr X x5
   obtain ⟨rest, hrest⟩ := hfrX.1
-  refine ⟨⟨f.tm, et.tm, rest, by rw [hrest, (heo X x4).1]; rfl, hf X x2⟩,
+  refine ⟨⟨f.tm, et.tm, rest, by rw [In.lift_val, hrest, (heo X x4).1]; rfl, hf X x2⟩,
     fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
   have ew := hwr X x1 M hfW value hsv

@@ -30,10 +30,11 @@ theorem EventsOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
   ⟨h.1.le hle, fun p hp => (h.2.1 p hp).le hle, h.2.2.1.le hle, h.2.2.2.1.le hle, h.2.2.2.2.1.le hle,
     h.2.2.2.2.2.1.le hle, h.2.2.2.2.2.2.le hle⟩
 
+instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := EventsOut L v lf) EventsOut.Valid :=
+  ⟨fun h hle => h.le hle⟩
+
 /-- The events' output whose terms are in `u`: the plain record with one proof. -/
-structure EventsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : EventsOut L v lf
-  valid : val.Valid u
+abbrev EventsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := EventsOut L v lf) EventsOut.Valid
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -246,9 +247,9 @@ def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv
       (xI.lift (h4.trans h5)) (nI.lift h5) qI).bind fun h6 o =>
     have l6 := l5.trans h6
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
-    (gatePending ⟨f.id, hv.1.1.le l6⟩ e.news (e.newsValid.le e6)).bind fun h7 gN =>
+    (gatePending ⟨f.id, hv.1.1.le l6⟩ ⟨e.news, e.newsValid.le e6⟩).bind fun h7 gN =>
     have l7 := l6.trans h7
-    (gateOwns ⟨f.id, hv.1.1.le l7⟩ ⟨e.owns.val, e.owns.valid.le (e6.trans h7)⟩).bind fun h8 gO =>
+    (gateOwns ⟨f.id, hv.1.1.le l7⟩ (e.owns.lift (e6.trans h7))).bind fun h8 gO =>
     have e8 := e6.trans (h7.trans h8)
     (G.andT (e.moved.lift e8) (e.reacted.lift e8)).bind fun h9 c1 =>
     (G.andT (e.applied.lift (e8.trans h9)) c1).bind fun h10 c2 =>
@@ -438,7 +439,7 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     refine Grown.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
     have l6 := l4.trans (h5.trans h6)
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
-    refine Grown.Keeps.bind (gatePending_keeps _ _ _) fun {t7} h7 gN hgN => ?_
+    refine Grown.Keeps.bind (gatePending_keeps _ _) fun {t7} h7 gN hgN => ?_
     refine Grown.Keeps.bind (gateOwns_keeps _ _) fun {t8} h8 gO hgO => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_

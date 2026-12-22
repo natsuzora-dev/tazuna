@@ -71,10 +71,10 @@ def AdmitOut.Valid (X : TermTable) (a : AdmitOut) : Prop := a.callerOk.Valid X �
 theorem AdmitOut.Valid.le {a : AdmitOut} {X X' : TermTable} (h : a.Valid X) (hle : X.Le X') : a.Valid X' :=
   ⟨h.1.le hle, fun p hp => (h.2 p hp).le hle⟩
 
+instance : Stays (α := AdmitOut) AdmitOut.Valid := ⟨fun h hle => h.le hle⟩
+
 /-- An admission whose terms are in `t`: the plain record with one proof. -/
-structure AdmitIn (t : TermTable) where
-  val : AdmitOut
-  valid : val.Valid t
+abbrev AdmitIn := In (α := AdmitOut) AdmitOut.Valid
 
 theorem AdmitIn.rules_valid {t : TermTable} (a : AdmitIn t) : ∀ x ∈ a.val.rules.map (·.2), x.Valid t := fun x hx => by
   obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact a.valid.2 p hp

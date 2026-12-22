@@ -58,4 +58,4 @@ def Tazuna.Smt.TreeScript.keyed (s : TreeScript) (header : List String) : Except
 /-- The script as a question of its own. -/
 def Tazuna.Smt.TreeScript.prefixed (s : TreeScript) (header : List String) : Except String Prefixed := do
   let ⟨t, S⟩ ← s.toScript
-  pure ((S.sharedPrefix header).ask ⟨t, .refl _, [], by simp⟩)
+  pure ((S.sharedPrefix header).ask ⟨t, .refl _, [], fun _ h => nomatch h⟩)

@@ -33,9 +33,8 @@ theorem CommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
 /-- A command's out lines whose terms are in `u`: the plain record with one proof. -/
-structure CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
-  val : CommandOut L v lf rej
-  valid : val.Valid u
+abbrev CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
+  In (α := CommandOut L v lf rej) CommandOut.Valid
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -53,7 +52,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
   (encodeDecide L chk senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (h0.trans l3)
-    ⟨cx.val, cx.valid.le h3⟩ ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
+    (cx.lift h3) ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
     ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l3⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l3⟩ q).bind
     fun h4 dd =>
   have hd := dd.1.valid
@@ -72,7 +71,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (G.andT (dd.2.lift (l47.trans (h8.trans (h9.trans (h10.trans h11))))) ie).bind fun h12 rest =>
   have l412 := l47.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))
   have la := h2.trans (h3.trans (h4.trans l412))
-  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le la⟩ (ac.2.lift la) rest).bind fun h13 g =>
+  (AdmitIn.gate (ac.1.lift la) (ac.2.lift la) rest).bind fun h13 g =>
   .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (la.trans h13), hd.le (l412.trans h13),
     fr.1.valid.le (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13)))))⟩, g)
 
@@ -157,9 +156,9 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   have hrules := haX.2 M hfV payload hsiR
   have l3 : t.Le t3 := h1.trans (h2.trans h3)
   have hctxR := hcx t3 h3 M s caller payload
-    (by dsimp only [StateIn.lift]; rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
-    (by dsimp only [StateIn.lift]; rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
-    (by dsimp only [StateIn.lift]; rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
+    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
+    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
+    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
     (by rw [TmIn.lift_id, ← den_le x3 M (sc.valid.le l3).1]; exact hscR)
     (by rw [TmIn.lift_id, ← den_le x3 M (si.valid.le l3).1]; exact hsiR)
   have hf1X : X.den M f1.id = .int (Int.ofNat s1.fresh) := by
@@ -182,7 +181,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     simp only [TmIn.lift_tm, htX, implies_true, and_true]
   have hgH := hg X hX M
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
-  · rw [hgH, hokH]
+  · rw [hgH, In.lift_val, hokH]
     refine imp_congr_right fun _ => ?_
     have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
         (Step.broken (rulesAt (v.commands.get i).validates payload) = [] →

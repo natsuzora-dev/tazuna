@@ -17,17 +17,15 @@ structure OwnSlot (L : Layout) (e : Ty) where
 def OwnSlot.slot {L : Layout} {e : Ty} (s : OwnSlot L e) : Slot [.int, L.sort (.dsl .request [e])] := (s.flag, s.place, s.request, ())
 
 /-- Own requests' slots whose terms are in `u`: the plain slots with one proof. -/
-structure OwnsIn (L : Layout) (e : Ty) (u : TermTable) where
-  val : List (OwnSlot L e)
-  valid : SlotsValid u (val.map OwnSlot.slot)
+abbrev OwnsIn (L : Layout) (e : Ty) := SlotsBy (OwnSlot.slot (L := L) (e := e))
 
 /-- The own requests `S`, each flag also requiring `f`. -/
 def gateOwns {L : Layout} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) : Grown t (OwnsIn L e) :=
-  (G.gate OwnSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S.val S.valid).bind fun _ r => .pure ⟨r.1, r.2⟩
+  G.gate OwnSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S
 
 theorem gateOwns_keeps {L : Layout} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) :
     (gateOwns f S).Keeps fun X r => Gated X f.tm (S.val.map OwnSlot.slot) (r.val.map OwnSlot.slot) :=
-  Grown.Keeps.bind (G.gate_keeps _ _ _ _ _ _) fun _ _ h => h
+  G.gate_keeps _ _ _ f S
 
 def ownSlots {L : Layout} {e : Ty} : List (Slot [L.sort (.dsl .request [e])]) → Tm .int → B (List (OwnSlot L e) × Tm .int)
   | [], q => pure ([], q)
@@ -289,13 +287,13 @@ theorem ownHits_valid {X : TermTable} {S : List (OwnSlot L e)} {qs : List (Tm .b
 def OwnsIn.at {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sort (.dsl .request [e]))) (k : Int) :
     Grown t (fun u => TmIn u .bool × TmIn u (L.sort (.dsl .request [e]))) :=
   (G.int k).bind fun h1 kt =>
-  (G.mapT TmIn.plain Tm.Valid.le S.val fun {_} hle s hs =>
+  (G.mapT TmIn.plain S.val fun {_} hle s hs =>
     G.eq ⟨s.place.id, (S.valid _ (List.mem_map_of_mem hs)).2.1.le (h1.trans hle)⟩ (kt.lift hle)).bind fun h2 qs =>
   have hS := S.valid.le (h1.trans h2)
   have hh := ownHits_valid hS qs.valid
-  (G.mapT TmIn.plain Tm.Valid.le (ownHits S.val qs.ids) fun {_} hle p hp =>
+  (G.mapT TmIn.plain (ownHits S.val qs.val) fun {_} hle p hp =>
     G.and ⟨p.1.id, (hh p hp).1.le hle⟩ ⟨p.2.1.id, (hh p hp).2.le hle⟩).bind fun h3 hits =>
-  (G.anyT hits.ids hits.valid).bind fun h4 any =>
+  (G.anyT hits.val hits.valid).bind fun h4 any =>
   (B.grown _ (Made.forall_models fun M => pickT_made (M := M) (E := EOwn L e)
     (P := fun z : RequestV T e × Nat => (z.2 : Int) == k) (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1)
     (fun z v => RelV L (.dsl .request [e]) z.1 v) (dflt.valid.le (by le_chain)) (hS.le (by le_chain))
@@ -322,7 +320,7 @@ theorem OwnsIn.at_keeps {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sor
   dsimp only [Grown.pure, TmIn.lift_id]
   obtain ⟨sv, zs, hSd, -, hh, hp⟩ := hown
   have hA : Aligned X M (EOwn L e) (fun z : RequestV T e × Nat => (z.2 : Int) == k) (S.val.map OwnSlot.slot)
-      qs.ids sv zs := by
+      qs.val sv zs := by
     refine aligned_forall2 (fun sl q => ∃ o : OwnSlot L e, sl = o.slot ∧
       X.den M q.id = .bool (X.den M o.place.id == .int k)) ?_ hSd hh ?_
     · rintro sl q y ⟨o, rfl, hq⟩ _ ⟨zx, hz, -⟩

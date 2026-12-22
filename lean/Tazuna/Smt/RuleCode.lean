@@ -28,9 +28,7 @@ noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (Stri
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
 /-- Named rule conditions in `u`: the plain list with one proof. -/
-structure RulesIn (u : TermTable) where
-  val : List (String × Tm .bool)
-  valid : ∀ p ∈ val, p.2.Valid u
+abbrev RulesIn := In (α := List (String × Tm .bool)) (fun u x => ∀ p ∈ x, p.2.Valid u)
 
 def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1
 

@@ -130,9 +130,8 @@ theorem OwnCommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v
     {o : OwnCommandOut L v lf rej} {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
-structure OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
-  val : OwnCommandOut L v lf rej
-  valid : val.Valid u
+abbrev OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
+  In (α := OwnCommandOut L v lf rej) OwnCommandOut.Valid
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -176,7 +175,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   have l316 := l39.trans (l913.trans (h14.trans (h15.trans h16)))
   (G.andT (dd.2.lift l316) i5).bind fun {t17} h17 rest =>
   have l117 := h2.trans (h3.trans (l316.trans h17))
-  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le l117⟩ (ac.2.lift l117) rest).bind fun {t18} h18 g =>
+  (AdmitIn.gate (ac.1.lift l117) (ac.2.lift l117) rest).bind fun {t18} h18 g =>
   have hA := hdd.2.2.1.le (l316.trans (h17.trans h18))
   have hO := oe.1.valid.le (l913.trans (h14.trans (h15.trans (h16.trans (h17.trans h18)))))
   .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (l117.trans h18),
@@ -296,7 +295,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   have hgH := hg X hX M
   refine ⟨hok, ?_, fun hc => ?_⟩
   · rw [hgH]
-    simp only [hokH, true_implies]
+    simp only [In.lift_val, hokH, true_implies]
     have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
         (Step.broken (rulesAt x.validates payload) = [] →
           x.decide.appFits L.count (Step.ownCtx a.state a.state.data payload, ()) ∧
@@ -418,9 +417,7 @@ theorem OwnQueryOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} 
     {o : OwnQueryOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.1.le hle, h.2.le hle⟩
 
-structure OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : OwnQueryOut L v lf
-  valid : val.Valid u
+abbrev OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnQueryOut L v lf) OwnQueryOut.Valid
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -446,7 +443,7 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   (G.andT ⟨oc.val.2.id, hoc.2.le (h4.trans (h5.trans h6))⟩ a35).bind fun h7 a25 =>
   have l47 := h5.trans (h6.trans h7)
   have l17 := h2.trans (h3.trans (h4.trans l47))
-  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le l17⟩ (ac.2.lift l17) a25).bind fun h8 g =>
+  (AdmitIn.gate (ac.1.lift l17) (ac.2.lift l17) a25).bind fun h8 g =>
   .pure (⟨⟨ac.1.val, oe.1.val⟩, ac.1.valid.le (l17.trans h8), oe.1.valid.le (l47.trans h8)⟩, g)
 
 end

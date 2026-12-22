@@ -24,10 +24,11 @@ theorem SettleOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
     {o : SettleOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨fun s hs => ⟨(h.1 s hs).1.le hle, (h.1 s hs).2.le hle⟩, h.2.1.le hle, h.2.2.le hle⟩
 
+instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := SettleOut L v lf) SettleOut.Valid :=
+  ⟨fun h hle => h.le hle⟩
+
 /-- A cascade's out lines whose terms are in `u`: the plain record with one proof. -/
-structure SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : SettleOut L v lf
-  valid : val.Valid u
+abbrev SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := SettleOut L v lf) SettleOut.Valid
 
 /-- Whether the cascade faults or is left with a queue when its fuel is out. -/
 def SettleIn.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
@@ -48,7 +49,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     OwnsIn L v.event t → StepTermsIn L v lf t → Grown t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, tm =>
     (G.not ⟨tm.val.fault.id, tm.valid.1⟩).bind fun h1 nf =>
-    (OwnsIn.at (T := T) ⟨S.val, S.valid.le h1⟩ ⟨senv.dflt.id, senv.ok.dflt.le (hs0.trans h1)⟩ k).bind fun h2 qa =>
+    (OwnsIn.at (T := T) (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (hs0.trans h1)⟩ k).bind fun h2 qa =>
     (G.and (nf.lift h2) qa.1).bind fun h3 ov =>
     (G.lit true).bind fun h4 c =>
     let tb := tm.bare
@@ -62,7 +63,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     (encodeOwnStep L chk senv live (hs0.trans l3) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift l3)
       ⟨tm.val.fresh.id, htv.2.2⟩ ⟨tm.val.done.nextId.id, htv.2.1.2.2.1⟩ ⟨tm.val.done.queued.id, htv.2.1.2.2.2.2.2.1⟩
       (qa.2.lift (h2.trans h3)) ⟨tm.val.done.tables, htv.2.1.2.1⟩).bind fun h4 oc =>
-    (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ ⟨tm.bare.val, tm.bare.valid.le (l3.trans h4)⟩).bind
+    (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ (tm.bare.lift (l3.trans h4))).bind
       fun h5 t1 =>
     have l5 := l3.trans (h4.trans h5)
     (encodeSettle chk senv live f (k + 1) (hs0.trans l5) (now.lift l5)
@@ -166,7 +167,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     dsimp only [Grown.pure]
     intro M _ _
     refine ⟨fun htf => ⟨(hc X hX M).2 rfl, htf⟩, fun a _ _ _ hS _ htf hdata hms hfr hn hq => ?_⟩
-    have hk := hqa X (by le_chain) M ((a.own.map (·.1)).map RequestV.own) 0 k hS (by simp)
+    have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
     simp only [List.length_map] at hk
     have hovd : X.den M ov.tm.id = .bool (decide (k < a.own.length)) := by
       rw [show ov.tm.id = ov.id from rfl, hov X (by le_chain) M, TmIn.lift_id, hnf X (by le_chain) M]
@@ -214,7 +215,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       have hag := ((ht1X M).2 hactF).1
       obtain ⟨hc', hfl⟩ := hrX.1 (hag.fault.trans htf)
       exact ⟨hcond.2 ⟨fun h => by simp [Holds, TmIn.tm, hactF] at h, fun _ => htbX, hc'⟩, hfl⟩
-    have hk := hqa X (by le_chain) M ((a.own.map (·.1)).map RequestV.own) 0 k hS (by simp)
+    have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
     simp only [List.length_map] at hk
     have hactd' : X.den M act.id = .bool (decide (k < a.own.length)) := by rw [hactd, htf, hk.1]; rfl
     by_cases hlt : k < a.own.length

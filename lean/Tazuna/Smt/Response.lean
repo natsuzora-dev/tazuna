@@ -203,9 +203,7 @@ theorem ResponseOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} 
   ⟨h.1.le hle, h.2.1.le hle, FinishOut.Valid.le h.2.2 hle⟩
 
 /-- A response's out lines whose terms are in `u`: the plain record with one proof. -/
-structure ResponseIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : ResponseOut L v lf
-  valid : val.Valid u
+abbrev ResponseIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := ResponseOut L v lf) ResponseOut.Valid
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -271,7 +269,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   have l15 := l12.trans (h13.trans (h14.trans h15))
   (encodeFinish L chk senv live (h0.trans l15) ⟨S.val.now.id, S.valid.2.1.le l15⟩
     ⟨S.val.fresh.id, S.valid.2.2.1.le l15⟩ ⟨pT.val.id, (pT.holds _ (.refl _)).1⟩
-    ⟨eo.1.val, eo.1.valid.le (h13.trans (h14.trans h15))⟩).bind fun {t16} h16 fr =>
+    (eo.1.lift (h13.trans (h14.trans h15)))).bind fun {t16} h16 fr =>
   (G.lit true).bind fun {t17} h17 tu =>
   have l12_17 := h13.trans (h14.trans (h15.trans (h16.trans h17)))
   (G.andT (eo.2.lift l12_17) (fr.2.lift h17)).bind fun {t18} h18 a4 =>

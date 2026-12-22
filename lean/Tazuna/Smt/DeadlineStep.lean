@@ -496,7 +496,7 @@ def kindHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTa
   match h : o.val.finish? with
   | some fo =>
     (slotHitsT htp p hp fo.events ((StepOut.finish?_valid o.valid h).2.2.1.le (htp.trans hp))).bind fun h1 hc =>
-    (StepOutIn.reached ⟨o.val, o.valid.le (htp.trans (hp.trans h1))⟩).bind fun h2 r =>
+    (StepOutIn.reached (o.lift (htp.trans (hp.trans h1)))).bind fun h2 r =>
     (G.andT r (hc.1.lift h2)).bind fun h3 a =>
     (G.not (r.lift h3)).bind fun h4 nr =>
     (G.or nr (hc.2.lift (h2.trans (h3.trans h4)))).bind fun h5 b =>
@@ -545,7 +545,7 @@ def deadlineGoalT {n : Nat} (inp : SymInput L v lf n) (S : StateIn L v t0)
   | some fo =>
     have hdone := (StepOut.finish?_valid o.valid h).1.2.2.2.1.1
     (inp.nowAfter S.now).bind fun h1 nw =>
-    (acceptedT ⟨o.val, o.valid.le h1⟩).bind fun h2 acc =>
+    (acceptedT (o.lift h1)).bind fun h2 acc =>
     (kindHitsT tys O hdc o h1 (.lateOpen ⟨fo.settle.terms.done.data.id, hdone.le h1⟩ nw) h2).bind fun h3 oc =>
     (dueTimeT O hdc.2.2 (by le_chain) (S.data.lift (by le_chain)) (tr.lift (by le_chain))).bind fun h4 due =>
     (kindHitsT tys O hdc o (.refl _) (.same tr) (by le_chain)).bind fun h5 ac =>
@@ -959,14 +959,14 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isSt
   (atomsOf senv.inputs.trigger .wf (.refl _) (.of tr)).bind fun h2 twf =>
   (B.grown (kindTimelyT L senv.machines S.val inp) (kindTimelyT_made hc senv.ok.machines inp (by le_chain)
     (S.valid.le (by le_chain)))).bind fun h3 tm =>
-  (deadlineGoalT senv.tys senv.optMs (hdc.le (by le_chain)) ⟨o.val, o.valid.le (by le_chain)⟩ inp (S.lift (by le_chain))
+  (deadlineGoalT senv.tys senv.optMs (hdc.le (by le_chain)) (o.lift (by le_chain)) inp (S.lift (by le_chain))
     (tr.lift (h2.trans h3))).bind fun h4 g =>
   (instFitsT L v.machines senv.machines senv.ok.machines (by le_chain) (S.data.lift (by le_chain))).bind fun {t5} h5 fits =>
   have l5 : senv.tab.Le t5 := by le_chain
   (G.andT ⟨dc.then_.fits.id, hdc.2.1.1.2.1.le l5⟩ ⟨dc.at_.fits.id, hdc.2.2.1.2.1.le l5⟩).bind fun h6 a0 =>
   (G.andT ⟨dc.after.fits.id, hdc.1.1.2.1.le (l5.trans h6)⟩ a0).bind fun h7 codes =>
   (G.not codes).bind fun h8 nc =>
-  (acceptedT ⟨o.val, o.valid.le (by le_chain)⟩).bind fun h9 acc =>
+  (acceptedT (o.lift (by le_chain))).bind fun h9 acc =>
   (G.not (g.2.2.lift (by le_chain))).bind fun h10 ncc =>
   (G.andT (acc.lift h10) ncc).bind fun h11 a1 =>
   (G.or (nc.lift (by le_chain)) a1).bind fun h12 o1 =>
@@ -1115,7 +1115,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
     (a : StepAsk L v lf inp.stepKind) (ha : stepAsk L P v senv chk coded inp = a) :
     Grown a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (deadlineGoal L chk.callerStructureFree senv deadline dc hdc inp (t := a.kind.tab.fork)
-    (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _)) 
+    (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _))
     (a.S.lift (TermTable.le_fork _)) ⟨a.t.val.out, a.t.valid.1.le (TermTable.le_fork _)⟩).weaken
     (TermTable.le_fork _)
 

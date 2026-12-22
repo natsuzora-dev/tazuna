@@ -34,8 +34,8 @@ def UnrollStep.pickedT {L : Layout} {t : TermTable} (dflt : TmIn t .bool) :
 def UnrollStep.takenT {L : Layout} {t : TermTable} (st : UnrollStep L v lf n) (hk : ∀ k ∈ st.kinds, k.picks.Valid t)
     (h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ st.kinds → Grown u (TmIn · .bool)) :
     Grown t (TmIn · .bool) :=
-  (G.lit false).bind fun h0 d => (G.mapT TmIn.plain Tm.Valid.le st.kinds fun hle k hk' => h (h0.trans hle) k hk').bind fun h1 hs =>
-    UnrollStep.pickedT (d.lift h1) (st.kinds.zip hs.ids) fun _ hp =>
+  (G.lit false).bind fun h0 d => (G.mapT TmIn.plain st.kinds fun hle k hk' => h (h0.trans hle) k hk').bind fun h1 hs =>
+    UnrollStep.pickedT (d.lift h1) (st.kinds.zip hs.val) fun _ hp =>
       ⟨(hk _ (List.of_mem_zip hp).1).le (h0.trans h1), hs.valid _ (List.of_mem_zip hp).2⟩
 
 end
@@ -191,8 +191,8 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
     (stp.takenT hk h).Keeps fun X c => ∀ M, (stp.taken X M = none → ¬ X.Holds M c.tm) ∧
       ∀ k, stp.taken X M = some k → ∃ c', R k X c' ∧ (X.Holds M c.tm ↔ X.Holds M c') := by
   let D := G.lit (t := t) false
-  let H := G.mapT TmIn.plain Tm.Valid.le stp.kinds fun hle k hk' => h (D.le.trans hle) k hk'
-  let P := UnrollStep.pickedT (D.val.lift H.le) (stp.kinds.zip H.val.ids) fun p hp =>
+  let H := G.mapT TmIn.plain stp.kinds fun hle k hk' => h (D.le.trans hle) k hk'
+  let P := UnrollStep.pickedT (D.val.lift H.le) (stp.kinds.zip H.val.val) fun p hp =>
     ⟨(hk _ (List.of_mem_zip hp).1).le (D.le.trans H.le), H.val.valid _ (List.of_mem_zip hp).2⟩
   refine Grown.keeps_bind (Grown.keeps_bind ?_)
   show P.Keeps _
@@ -203,7 +203,7 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
   have hd : X.den M D.val.id = .bool false := by
     rw [TmIn.den_at _ (H.le.trans (P.le.trans hX)), Grown.val_den, G.lit_den]
   refine ⟨fun hn => ?_, fun k hk' => ?_⟩
-  · have e : (stp.kinds.zip H.val.ids).find? (fun p => (X.den M p.1.picks.id).toBool) = none := by
+  · have e : (stp.kinds.zip H.val.val).find? (fun p => (X.den M p.1.picks.id).toBool) = none := by
       have := hf.1; simp only [UnrollStep.taken, TermTable.denOf_eq] at hn; rw [hn] at this
       exact Option.map_eq_none_iff.1 this
     show ¬ (X.den M P.val.id).toBool = true
@@ -213,7 +213,7 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
     obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 e
     refine ⟨p.2, hf.2 p hp, ?_⟩
     show (X.den M P.val.id).toBool = true ↔ (X.den M p.2.id).toBool = true
-    have hp' : (stp.kinds.zip H.val.ids).find? (fun p => (X.den M p.1.picks.id).toBool) = some p := hp
+    have hp' : (stp.kinds.zip H.val.val).find? (fun p => (X.den M p.1.picks.id).toBool) = some p := hp
     rw [hP, hp']
 
 end
@@ -246,10 +246,11 @@ theorem G.anyMap_holds {α : Type} {Q : TermTable → SolverModel → α → Pro
       (f hle k hk).Keeps fun X c => ∀ M, Q X M k → X.Holds M c.tm) :
     (G.anyMap ks f).Keeps fun X c => ∀ M, (∃ k ∈ ks, Q X M k) → X.Holds M c.tm := by
   intro X hX M ⟨k, hk, hq⟩
-  have hle := (G.anyT (G.mapT TmIn.plain Tm.Valid.le ks f).val.ids (G.mapT TmIn.plain Tm.Valid.le ks f).val.valid).le
+  have hle := (G.anyT (G.mapT TmIn.plain ks f).val.val (G.mapT TmIn.plain ks f).val.valid).le
   obtain ⟨x, hx, h⟩ := forall2_mem_left (G.mapT_keeps (R := fun k X c => ∀ M, Q X M k → X.Holds M c) ks f hf X
     (hle.trans hX)) k hk
-  exact (G.anyT_holds (G.mapT TmIn.plain Tm.Valid.le ks f).val.ids (G.mapT TmIn.plain Tm.Valid.le ks f).val.valid X hX M).2 ⟨x, hx, h M hq⟩
+  let r := (G.mapT TmIn.plain ks f).val
+  exact (G.anyT_holds r.val r.valid X hX M).2 ⟨x, hx, h M hq⟩
 
 open TermTable in
 /-- The variant test holds of a value of the variant. -/

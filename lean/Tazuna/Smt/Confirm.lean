@@ -134,7 +134,8 @@ def confirmations (vars : List SmtSort) (lits : List String) (vs : List (Nat × 
     (fixTerm dts (fun c => (named.lookup c).bind Str.of?) s w).map fun b => (⟨s, n, b⟩ : Σ s, Nat × ConstB s)
   let loose : Fixing := ⟨fun _ => looseAll dts inputs⟩
   let strictFix (xs : List (Σ s, Nat × ConstB s)) : Fixing :=
-    ⟨fun _ => G.mapT TmIn.plain Tm.Valid.le xs fun _ p _ => (G.var p.1 p.2.1).bind fun _ x => (p.2.2 _).bind fun hl y => G.eq (x.lift hl) y⟩
+    ⟨fun _ => G.mapT TmIn.plain xs fun _ p _ =>
+      (G.var p.1 p.2.1).bind fun _ x => (p.2.2 _).bind fun hl y => G.eq (x.lift hl) y⟩
   (if inputs.length = vars.length && litCodes.length = lits.length then (strict.map strictFix).toList else []) ++ [loose]
 
 end

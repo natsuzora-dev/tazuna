@@ -220,23 +220,20 @@ def SymState.Valid (X : TermTable) (S : SymState L v) : Prop :=
 theorem SymState.Valid.le {X X' : TermTable} {S : SymState L v} (h : S.Valid X) (hle : X.Le X') : S.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.1.le hle, h.2.2.2.2.1.le hle, fun p hp => (h.2.2.2.2.2 p hp).le hle⟩
 
+instance : Stays (α := SymState L v) SymState.Valid := ⟨fun h hle => h.le hle⟩
+
 variable (L v) in
 /-- A state whose terms are in `u`: plain handles with one proof. -/
-structure StateIn (u : TermTable) where
-  val : SymState L v
-  valid : val.Valid u
+abbrev StateIn := In (α := SymState L v) SymState.Valid
 
 variable (L) in
 /-- Machines' tables in `u`: the plain handles with one proof. -/
-structure TablesIn {d e : Ty} (ms : List (MachineV T d e)) (u : TermTable) where
-  val : PerMachine (fun m => Tm (L.sort m.table)) ms
-  valid : ∀ p ∈ val.toSigma, p.2.Valid u
+abbrev TablesIn {d e : Ty} (ms : List (MachineV T d e)) :=
+  In (α := PerMachine (fun m => Tm (L.sort m.table)) ms) (fun u x => ∀ p ∈ x.toSigma, p.2.Valid u)
 
-@[inline] def StateIn.lift {t t' : TermTable} (S : StateIn L v t) (h : t.Le t') : StateIn L v t' :=
-  ⟨S.val, S.valid.le h⟩
-
-@[inline] def TablesIn.lift {d e : Ty} {ms : List (MachineV T d e)} {t t' : TermTable} (xs : TablesIn L ms t)
-    (h : t.Le t') : TablesIn L ms t' := ⟨xs.val, fun p hp => (xs.valid p hp).le h⟩
+instance {d e : Ty} {ms : List (MachineV T d e)} :
+    Stays (α := PerMachine (fun m => Tm (L.sort m.table)) ms) (fun u x => ∀ p ∈ x.toSigma, p.2.Valid u) :=
+  ⟨fun h hle p hp => (h p hp).le hle⟩
 
 /-- The first machine's table and the others'. -/
 @[inline] def TablesIn.uncons {d e : Ty} {m : MachineV T d e} {ms : List (MachineV T d e)} {t : TermTable} :
@@ -448,11 +445,11 @@ def StateIn.wf (lf : LayoutFacts v) {t : TermTable} (S : StateIn L v t) : Option
   let fm ← atomsMachinesT L .wf v.machines
   pure <|
     (fd (.refl t) (.of S.data)).bind fun h1 c =>
-    (fp h1 (.of (S.lift h1).pending)).bind fun h2 cp =>
-    (fm (h1.trans h2) (S.lift (h1.trans h2)).tables).bind fun h3 cm =>
+    (fp h1 (.of (S.pending.lift h1))).bind fun h2 cp =>
+    (fm (h1.trans h2) (S.tables.lift (h1.trans h2))).bind fun h3 cm =>
     (G.int 0).bind fun h4 z =>
-    (G.le z (S.lift (by le_chain)).fresh).bind fun h5 a1 =>
-    (G.le (z.lift h5) (S.lift (by le_chain)).nextId).bind fun h6 a2 =>
+    (G.le z (S.fresh.lift (by le_chain))).bind fun h5 a1 =>
+    (G.le (z.lift h5) (S.nextId.lift (by le_chain))).bind fun h6 a2 =>
     (G.and (a1.lift h6) a2).bind fun h7 a3 =>
     (G.and (cp.lift (by le_chain)) (cm.lift (by le_chain))).bind fun h8 a4 =>
     (G.and (a3.lift h8) a4).bind fun h9 a5 =>
@@ -793,7 +790,7 @@ theorem wfMachines_keeps {b : TermTable} : (ms : List (MachineV T v.data v.event
     have e := hc X (h2.trans l2) M
     rw [← TmIn.den_at _ (h1.trans (h2.trans l2)) M] at e
     rw [ha M, TmIn.lift_tm, e hs.1, hcs X l2 M hs.2]
-    simp only [decodeMachines, TermTable.denOf_eq, TablesIn.uncons, TablesIn.lift]
+    simp only [decodeMachines, TermTable.denOf_eq, TablesIn.uncons, In.lift]
     cases decodeV L m.table (X.den M x.id) <;> cases decodeMachines X M L ms xs <;> simp
 
 /-- The state's well-formedness check: where each value is in its sort and the counters are integers, exact for
@@ -822,7 +819,7 @@ theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t
   have ecr := hcr X (by le_chain) M
   have ecp := hcp X (by le_chain) M
   rw [← S.data.den_at (by le_chain : t.Le X) M] at ecr
-  rw [← (S.lift h1).pending.den_at (show TermTable.Le _ X by le_chain) M] at ecp
+  rw [← (S.pending.lift h1).den_at (show TermTable.Le _ X by le_chain) M] at ecp
   have hw : X.Holds M cr.tm ↔ (decodeV (T := T) L v.data (X.den M S.val.data.id)).isSome = true := ecr hs
   have hwp : X.Holds M cp.tm ↔ (decodePending L lf (X.den M S.val.pending.id)).isSome = true := by
     rw [ecp hps]; simp only [decodePending, Option.isSome_map]; rfl
@@ -832,11 +829,10 @@ theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t
   obtain ⟨fr, hfr⟩ := hfr
   obtain ⟨ni, hni⟩ := hni
   have e1 : X.Holds M a1.tm ↔ 0 ≤ fr := by
-    simp only [Holds, TmIn.tm, ha1 X (by le_chain) M, hz X (by le_chain) M, StateIn.fresh, StateIn.lift, hfr]
+    simp only [Holds, TmIn.tm, ha1 X (by le_chain) M, hz X (by le_chain) M, TmIn.lift_id, StateIn.fresh, hfr]
     exact decide_eq_true_iff
   have e2 : X.Holds M a2.tm ↔ 0 ≤ ni := by
-    simp only [Holds, TmIn.tm, ha2 X (by le_chain) M, TmIn.lift_id, hz X (by le_chain) M, StateIn.nextId,
-      StateIn.lift, hni]
+    simp only [Holds, TmIn.tm, ha2 X (by le_chain) M, TmIn.lift_id, hz X (by le_chain) M, StateIn.nextId, hni]
     exact decide_eq_true_iff
   rw [hc M, TmIn.lift_tm, ha5 X l9 M, TmIn.lift_tm, ha3 X (by le_chain) M, TmIn.lift_tm, ha4 X (by le_chain) M,
     TmIn.lift_tm, TmIn.lift_tm, hw, hwp, hwm, e1, e2]

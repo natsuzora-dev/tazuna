@@ -101,10 +101,11 @@ theorem FinishOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {f
     fun p hp c hc => ⟨(h.2.2.2.2.2 p hp c hc).1.le hle, (h.2.2.2.2.2 p hp c hc).2.1.le hle,
       fun q hq => ((h.2.2.2.2.2 p hp c hc).2.2 q hq).le hle⟩⟩
 
+instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := FinishOut L v lf) FinishOut.Valid :=
+  ⟨fun h hle => h.le hle⟩
+
 /-- A step's second half whose terms are in `t`: the plain record with one proof. -/
-structure FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (t : TermTable) where
-  val : FinishOut L v lf
-  valid : val.Valid t
+abbrev FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := FinishOut L v lf) FinishOut.Valid
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -131,7 +132,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩).bind fun {t6} h6 cf =>
   (boundsT L ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
     ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩).bind fun {t7} h7 cb =>
-  (SettleIn.faultT ⟨sc.1.val, sc.1.valid.le (by le_chain)⟩).bind fun {t8} h8 ft =>
+  (SettleIn.faultT (sc.1.lift (by le_chain))).bind fun {t8} h8 ft =>
   (G.lit true).bind fun {t9} h9 tu =>
   (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t10} h10 a1 =>
   (G.andT (rk.2.lift (by le_chain)) a1).bind fun {t11} h11 a2 =>
@@ -256,7 +257,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     simp only [TmIn.lift_tm, ht1X, implies_true, true_and]
   have hftH : X.Holds M cs.tm → (X.Holds M ft.tm ↔ (so.fault? X M).isSome = true) := fun hcs => by
     rw [hft X (by le_chain) M]
-    unfold Holds; rw [← Bool.or_eq_true, ← (hS.2 hcs).1]
+    unfold Holds; rw [← Bool.or_eq_true, ← (hS.2 hcs).1, In.lift_val]
   refine ⟨?_, fun hc => ?_⟩
   · have congr : ∀ {p q p' q' : Prop}, (p ↔ p') → (p → (q ↔ q')) → (p ∧ q ↔ p' ∧ q') :=
       fun h1 h2 => ⟨fun ⟨x, y⟩ => ⟨h1.1 x, (h2 x).1 y⟩, fun ⟨x, y⟩ => ⟨h1.2 x, (h2 (h1.2 x)).2 y⟩⟩

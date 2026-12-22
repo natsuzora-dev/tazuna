@@ -27,15 +27,14 @@ def PendingSlot.slot {L : Layout} (s : PendingSlot L T) :
     Slot [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] := (s.flag, s.id, s.entry, ())
 
 /-- The pending slots `S`, each flag also requiring `f`. -/
-def gatePending {L : Layout} {t : TermTable} (f : TmIn t .bool) (S : List (PendingSlot L T))
-    (hS : SlotsValid t (S.map PendingSlot.slot)) :
-    Grown t fun u => {S' : List (PendingSlot L T) // SlotsValid u (S'.map PendingSlot.slot)} :=
-  G.gate PendingSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S hS
+def gatePending {L : Layout} {t : TermTable} (f : TmIn t .bool)
+    (S : SlotsBy (PendingSlot.slot (L := L) (T := T)) t) : Grown t (SlotsBy (PendingSlot.slot (L := L) (T := T))) :=
+  G.gate PendingSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S
 
-theorem gatePending_keeps {L : Layout} {t : TermTable} (f : TmIn t .bool) (S : List (PendingSlot L T))
-    (hS : SlotsValid t (S.map PendingSlot.slot)) :
-    (gatePending f S hS).Keeps fun X r => Gated X f.tm (S.map PendingSlot.slot) (r.1.map PendingSlot.slot) :=
-  G.gate_keeps _ _ _ f S hS
+theorem gatePending_keeps {L : Layout} {t : TermTable} (f : TmIn t .bool)
+    (S : SlotsBy (PendingSlot.slot (L := L) (T := T)) t) :
+    (gatePending f S).Keeps fun X r => Gated X f.tm (S.val.map PendingSlot.slot) (r.val.map PendingSlot.slot) :=
+  G.gate_keeps _ _ _ f S
 
 /-- The slot `i` of the pending table `w`: its flag, its request's id and its entry. -/
 def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val :=
@@ -43,7 +42,7 @@ def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val 
 
 /-- The slot `i` of the pending table `s`. -/
 def pendingSlotAt (L : Layout) (T : TypeTable) (d dt i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
-    Grown t fun u => {p : PendingSlot L T // p.slot.1.Valid u ∧ p.slot.2.Valid u} :=
+    Grown t (In (SlotOf (PendingSlot.slot (L := L) (T := T)))) :=
   (G.sel (s := .dt dt) d 0 i s).bind fun _ x =>
   (G.sel (s := .bool) dt 0 0 x).bind fun h2 f =>
   (G.sel (s := L.sort (.dsl .fresh [])) dt 0 1 (x.lift h2)).bind fun h3 id =>
@@ -52,7 +51,7 @@ def pendingSlotAt (L : Layout) (T : TypeTable) (d dt i : Nat) {t : TermTable} (s
 
 theorem pendingSlotAt_keeps (L : Layout) (T : TypeTable) {d dt : Nat} (i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
     (pendingSlotAt L T d dt i s).Keeps fun X p => ∀ M,
-      (X.den M p.1.flag.id, X.den M p.1.id.id, X.den M p.1.entry.id) = pendingSlotV M d dt i (X.den M s.id) := by
+      (X.den M p.val.flag.id, X.den M p.val.id.id, X.den M p.val.entry.id) = pendingSlotV M d dt i (X.den M s.id) := by
   unfold pendingSlotAt
   refine Grown.Keeps.bind (G.sel_keeps _) fun h1 x hx => ?_
   refine Grown.Keeps.bind (G.sel_keeps _) fun h2 f hf => ?_

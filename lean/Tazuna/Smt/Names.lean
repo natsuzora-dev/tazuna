@@ -263,7 +263,7 @@ def namesStateT {v : ServiceV T} {t : TermTable} (S : StateIn L v t) : Option (G
   let f ← atomsT L (.names S.fresh) T v.data
   let r ← atomsMachinesT L (.names S.fresh) v.machines
   pure ((f (.refl t) (.of S.data)).bind fun h1 c =>
-    (r h1 (S.lift h1).tables).bind fun h2 m =>
+    (r h1 (S.tables.lift h1)).bind fun h2 m =>
     G.and (c.lift h2) m)
 
 end

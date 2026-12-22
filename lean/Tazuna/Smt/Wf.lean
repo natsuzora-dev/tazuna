@@ -732,7 +732,8 @@ theorem itemsCheck_keeps {α : Type} {b u : TermTable} {d dt n : Nat} {s : SmtSo
   have l3 := (G.allT _ _).le.trans hX
   have hSD := (hS X (h3.trans l3)).2 M sv (by rw [hy X (h2.trans (h3.trans l3)) M trivial, hw]) hl h1'
   rw [hr M]
-  refine slots_rel S.val sv hSD ys hh cs.ids (forall2_imp (fun sl c h => ⟨(h M).1, fun hy a ha => (h M).2 hy a (ha _ rfl)⟩)
+  refine slots_rel S.val sv hSD ys hh cs.val
+    (forall2_imp (fun sl c h => ⟨(h M).1, fun hy a ha => (h M).2 hy a (ha _ rfl)⟩)
     (hcs X l3))
 
 /-- The check of a table's slots: `itemsCheck_keeps` of its keys and values, and where `keyed`, whether its occupied
@@ -767,7 +768,7 @@ theorem entriesCheck_keeps {α : Type} {b u : TermTable} {d dt n : Nat} {keyed :
             fun h _ => ⟨(hc M a ha).2 h.1, (hc' M a ha').2 h.2⟩⟩⟩) fun h3 cs hcs => ?_
     refine (G.allT_holds _ _).mono fun X hX hr M sv ys hSD hh => ?_
     rw [hr M]
-    refine slots_rel S.val sv hSD ys hh cs.ids (forall2_imp (fun sl c h => ⟨(h M).1,
+    refine slots_rel S.val sv hSD ys hh cs.val (forall2_imp (fun sl c h => ⟨(h M).1,
       fun hy a ⟨z, z', hz, ha, ha'⟩ => ?_⟩) (hcs X ((G.allT _ _).le.trans hX)))
     obtain ⟨_, _, _, ⟨⟩⟩ := sl
     simp only [SlotItems.dens, List.cons.injEq, and_true] at hz

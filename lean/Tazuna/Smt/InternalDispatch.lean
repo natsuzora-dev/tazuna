@@ -139,17 +139,16 @@ theorem StepTerms.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
     (h : t.Valid X) (hle : X.Le X') : t.Valid X' :=
   ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
 
+instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := StepTerms L v lf) StepTerms.Valid :=
+  ⟨fun h hle => h.le hle⟩
+
 /-- A step's terms whose nodes are in `u`: the plain record with one proof. -/
-structure StepTermsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : StepTerms L v lf
-  valid : val.Valid u
+abbrev StepTermsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := StepTerms L v lf) StepTerms.Valid
 
 def OwnKindStep.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (k : OwnKindStep L v lf) :
     Prop := k.kind.Valid X ∧ k.terms.Valid X
 
-structure OwnKindIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : OwnKindStep L v lf
-  valid : val.Valid u
+abbrev OwnKindIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnKindStep L v lf) OwnKindStep.Valid
 
 def OwnStepOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : OwnStepOut L v lf) : Prop :=
   (∀ k ∈ o.kinds, k.1.Valid X ∧ k.2.Valid X) ∧ o.terms.Valid X
@@ -159,9 +158,7 @@ theorem OwnStepOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   ⟨fun k hk => ⟨(h.1 k hk).1.le hle, (h.1 k hk).2.le hle⟩, h.2.le hle⟩
 
 /-- An own request's step whose terms are in `u`: the plain record with one proof. -/
-structure OwnStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : OwnStepOut L v lf
-  valid : val.Valid u
+abbrev OwnStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnStepOut L v lf) OwnStepOut.Valid
 
 /-- Two steps' terms agree in a model: what is related to `b`'s outputs is related to `a`'s. -/
 structure Agrees (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} {lf : LayoutFacts v}
@@ -220,21 +217,21 @@ def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v l
     (.lift ⟨b.val.done.tables, hb.2.1.2.1⟩ (by le_chain))).bind fun h3 tables =>
   (G.ite (c.lift (by le_chain)) ⟨a.val.done.nextId.id, ha.2.1.2.2.1.le (by le_chain)⟩
     ⟨b.val.done.nextId.id, hb.2.1.2.2.1.le (by le_chain)⟩).bind fun h4 nextId =>
-  (gatePending (c.lift (by le_chain)) a.val.done.news (ha.2.1.2.2.2.1.le (by le_chain))).bind fun h5 news =>
+  (gatePending (c.lift (by le_chain)) ⟨a.val.done.news, ha.2.1.2.2.2.1.le (by le_chain)⟩).bind fun h5 news =>
   (gateOwns (c.lift (by le_chain)) ⟨a.val.done.owns, ha.2.1.2.2.2.2.1.le (by le_chain)⟩).bind fun h6 owns =>
   (G.ite (c.lift (by le_chain)) ⟨a.val.done.queued.id, ha.2.1.2.2.2.2.2.1.le (by le_chain)⟩
     ⟨b.val.done.queued.id, hb.2.1.2.2.2.2.2.1.le (by le_chain)⟩).bind fun h7 queued =>
-  (G.gate (fun sl => sl) (fun sl g => (g, sl.2)) (fun _ _ => rfl) (c.lift (by le_chain)) a.val.done.events
-    ((List.map_id _).symm ▸ ha.2.1.2.2.2.2.2.2.le (by le_chain))).bind fun h8 events =>
+  (G.gate (fun sl => sl) (fun sl g => (g, sl.2)) (fun _ _ => rfl) (c.lift (by le_chain))
+    ⟨a.val.done.events, (List.map_id _).symm ▸ ha.2.1.2.2.2.2.2.2.le (by le_chain)⟩).bind fun h8 events =>
   (G.ite (c.lift (by le_chain)) ⟨a.val.fresh.id, ha.2.2.le (by le_chain)⟩ ⟨b.val.fresh.id, hb.2.2.le (by le_chain)⟩).bind
     fun {u} h9 fresh =>
   have hbu : b.val.Valid u := hb.le (by le_chain)
-  .pure ⟨⟨fault.tm, ⟨data.tm, tables.val, nextId.tm, news.1 ++ b.val.done.news, owns.val ++ b.val.done.owns, queued.tm,
-      events.1 ++ b.val.done.events⟩, fresh.tm⟩, fault.valid.le (by le_chain), ⟨data.valid.le (by le_chain),
+  .pure ⟨⟨fault.tm, ⟨data.tm, tables.val, nextId.tm, news.val ++ b.val.done.news, owns.val ++ b.val.done.owns,
+      queued.tm, events.val ++ b.val.done.events⟩, fresh.tm⟩, fault.valid.le (by le_chain), ⟨data.valid.le (by le_chain),
       fun p hp => (tables.valid p hp).le (by le_chain), nextId.valid.le (by le_chain),
-      slotsValid_append_map (news.2.le (by le_chain)) hbu.2.1.2.2.2.1,
+      slotsValid_append_map (news.valid.le (by le_chain)) hbu.2.1.2.2.2.1,
       slotsValid_append_map (owns.valid.le (by le_chain)) hbu.2.1.2.2.2.2.1, queued.valid.le (by le_chain),
-      slotsValid_append.2 ⟨(List.map_id events.1 ▸ events.2).le h9, hbu.2.1.2.2.2.2.2.2⟩⟩, fresh.valid⟩
+      slotsValid_append.2 ⟨(List.map_id events.val ▸ events.valid).le h9, hbu.2.1.2.2.2.2.2.2⟩⟩, fresh.valid⟩
 
 /-- Where `c` holds the pick agrees with `a`, given that `b` adds nothing; elsewhere it agrees with `b`, and adds
 nothing more than `b` does. -/
@@ -247,10 +244,10 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
   refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h2 data hd => ?_
   refine Grown.Keeps.bind (TablesIn.ite_keeps _ _ _) fun h3 tables ht => ?_
   refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h4 nextId hn => ?_
-  refine Grown.Keeps.bind (gatePending_keeps _ _ _) fun h5 news hw => ?_
+  refine Grown.Keeps.bind (gatePending_keeps _ _) fun h5 news hw => ?_
   refine Grown.Keeps.bind (gateOwns_keeps _ _) fun h6 owns ho => ?_
   refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h7 queued hq => ?_
-  refine Grown.Keeps.bind (G.gate_keeps _ _ _ _ _ _) fun h8 events he => ?_
+  refine Grown.Keeps.bind (G.gate_keeps _ _ _ _ _) fun h8 events he => ?_
   refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h9 fresh hr X hX M => ?_
   replace hf := hf X (by le_chain) M
   replace hd := hd X (by le_chain) M
@@ -261,7 +258,7 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
   replace hq := hq X (by le_chain) M
   replace he : Gated X _ _ _ := List.map_id a.val.done.events ▸ List.map_id events.1 ▸ he X (by le_chain)
   replace hr := hr X hX M
-  dsimp only [Grown.pure, TmIn.lift_id, TmIn.lift_tm, TablesIn.lift, id] at *
+  dsimp only [Grown.pure, TmIn.lift_id, TmIn.lift_tm, In.lift, id] at *
   refine ⟨fun hc hb => ?_, fun hc => ?_⟩ <;>
     simp only [hc, toBool_bool, ite_true, Bool.false_eq_true, ite_false] at hf hd ht hn hq hr
   · refine ⟨hf, hr, hd, hn, hq, fun sms h => ht sms h, fun ds reqs n0 h => ?_, fun os q0 h => ?_, fun evs h => ?_⟩
@@ -633,14 +630,20 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- A kind's test and its step are in `u`. -/
+def KindTested {v : ServiceV T} {lf : LayoutFacts v} (u : TermTable) (y : Tm .bool × Encoded (OwnKindStep L v lf)) :
+    Prop :=
+  y.1.Valid u ∧ y.2.out.kind.Valid u ∧ y.2.out.terms.Valid u ∧ y.2.cond.Valid u
+
+instance {v : ServiceV T} {lf : LayoutFacts v} : Stays (KindTested (L := L) (v := v) (lf := lf)) :=
+  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
+
 def encodeOwnStep {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (req : TmIn t (L.sort (.dsl .request [v.event]))) (xs : TablesIn L v.machines t) :
     Grown t (fun u => OwnStepIn L v lf u × TmIn u .bool) :=
   have hrq : (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).Valid t := req.valid.cast _
-  (G.mapT (V := fun u (y : Tm .bool × Encoded (OwnKindStep L v lf)) =>
-      y.1.Valid u ∧ y.2.out.kind.Valid u ∧ y.2.out.terms.Valid u ∧ y.2.cond.Valid u) (fun y => y)
-    (fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩)
+  (G.mapT (F := In (KindTested (L := L) (v := v) (lf := lf))) (fun y => y)
     ((List.finRange senv.requests.owns.length).filter fun k => ownLive live senv.requests.owns[k])
     fun {u} hle k _ =>
       (G.is senv.dE (senv.requests.externals.length + k)
@@ -652,20 +655,20 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
       .pure ⟨(c.tm, ⟨kr.1.val, kr.2.tm⟩), c.valid.le h2, kr.1.valid.1, kr.1.valid.2, kr.2.valid⟩).bind fun {t1} h1 ls =>
   (G.lit true).bind fun {t2} h2 tb =>
   have l02 := h1.trans h2
-  (StepTermsIn.pickFirst (fun k : Tm .bool × Encoded (OwnKindStep L v lf) => k.1) (fun k => k.2.out.terms) ls.ids
+  (StepTermsIn.pickFirst (fun k : Tm .bool × Encoded (OwnKindStep L v lf) => k.1) (fun k => k.2.out.terms) ls.val
     (fun k hk => ⟨(ls.valid k hk).1.le h2, (ls.valid k hk).2.2.1.le h2⟩)
     ⟨⟨tb.tm, ⟨data.tm, xs.val, n.tm, [], [], q.tm, []⟩, fresh.tm⟩, tb.valid, ⟨data.valid.le l02,
       fun p hp => (xs.valid p hp).le l02, n.valid.le l02, slotsValid_nil, slotsValid_nil, q.valid.le l02,
       slotsValid_nil⟩, fresh.valid.le l02⟩).bind fun {t3} h3 terms =>
   (G.lit true).bind fun {t4} h4 tt =>
   have l14 := h2.trans (h3.trans h4)
-  (G.mapT TmIn.plain Tm.Valid.le ls.ids fun {u} hle k hk =>
+  (G.mapT TmIn.plain ls.val fun {u} hle k hk =>
     G.ite ⟨k.1.id, (ls.valid k hk).1.le (l14.trans hle)⟩ ⟨k.2.cond.id, (ls.valid k hk).2.2.2.le (l14.trans hle)⟩
       (tt.lift hle)).bind fun {t5} h5 cs =>
-  (G.allT cs.ids cs.valid).bind fun {t6} h6 al =>
+  (G.allT cs.val cs.valid).bind fun {t6} h6 al =>
   have l36 := h4.trans (h5.trans h6)
   have l16 := h2.trans (h3.trans l36)
-  .pure (⟨⟨ls.ids.map fun k => (k.1, k.2.out.kind), terms.val⟩, by
+  .pure (⟨⟨ls.val.map fun k => (k.1, k.2.out.kind), terms.val⟩, by
     refine ⟨fun kk hkk => ?_, terms.valid.le l36⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hkk
     exact ⟨(ls.valid y hy).1.le l16, (ls.valid y hy).2.1.le l16⟩⟩, al)
@@ -698,7 +701,7 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
       (y : Tm .bool × Encoded (OwnKindStep L v lf)) =>
       (∀ M, X.den M y.1.id = .bool ((X.den M req.id).is senv.dE ((L.externalsOf v.event).length + k))) ∧
       OwnKindMeans P senv data.tm now.tm fresh.tm n.tm q.tm (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm) xs.val k
-        senv.requests.owns[k] X y.2) (hV := fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩)
+        senv.requests.owns[k] X y.2)
     _ _ ?_) fun {t1} h1 ls hls => ?_
   · intro k _ u hle
     refine Grown.Keeps.bind (G.is_keeps _) fun {u1} e1 c hc => ?_
@@ -733,7 +736,7 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   obtain ⟨m, hfm, hfu⟩ := filter_tests (fun k : Fin senv.requests.owns.length => ownLive live senv.requests.owns[k])
     (k := ⟨k, hlt⟩) (by simpa [hkk'] using hlk)
   obtain ⟨y, hy, hR⟩ := forall2_getElem? hlsX hfm
-  have htests : ∀ (i : Nat) (z : Tm .bool × Encoded (OwnKindStep L v lf)), ls.ids[i]? = some z →
+  have htests : ∀ (i : Nat) (z : Tm .bool × Encoded (OwnKindStep L v lf)), ls.val[i]? = some z →
       X.den M z.1.id = .bool (decide (i = m)) := fun i z hz => by
     obtain ⟨k', hk', hR'⟩ := forall2_getElem? (forall2_flip hlsX) hz
     rw [hR'.1 M, heff]
@@ -745,7 +748,7 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   simp only [decide_true] at htm
   have KM := hR.2 M hfA (hfit _ (senv.requests.mem_owns _)) a q0 x hreach vals heff (by rw [← hkk'] at hkey; exact hkey) hdata hnow hfresh hn0 hq0 hms
   have hcsX := hcs X (by le_chain)
-  have hal' : X.Holds M al.tm ↔ ∀ z ∈ cs.ids, X.Holds M z := hal X hX M
+  have hal' : X.Holds M al.tm ↔ ∀ z ∈ cs.val, X.Holds M z := hal X hX M
   have hcm : X.Holds M al.tm → X.Holds M y.2.cond := fun h => by
     obtain ⟨z, hz, hRz⟩ := forall2_getElem? hcsX hy
     have := hal'.1 h z (List.mem_of_getElem? hz)
@@ -771,10 +774,10 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
       ⟨fun _ _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
         fun q0 => ownRel_nil q0, eventsRel_nil⟩
     have hag := hterms X (by le_chain) M hq |>.2 m y hy fun i z hz => htests i z hz
-    have hfk : (OwnStepOut.fault? X M ⟨ls.ids.map fun k => (k.1, k.2.out.kind), terms.val⟩) =
+    have hfk : (OwnStepOut.fault? X M ⟨ls.val.map fun k => (k.1, k.2.out.kind), terms.val⟩) =
         y.2.out.kind.fault? X M := by
       unfold OwnStepOut.fault?
-      rw [find_hit (k := m) (ls.ids.map fun k => (k.1, k.2.out.kind)) (y := (y.1, y.2.out.kind)) (by simp [hy])
+      rw [find_hit (k := m) (ls.val.map fun k => (k.1, k.2.out.kind)) (y := (y.1, y.2.out.kind)) (by simp [hy])
         (fun i z hz => by
           rw [List.getElem?_map] at hz
           obtain ⟨z', hz', rfl⟩ := Option.map_eq_some_iff.1 hz

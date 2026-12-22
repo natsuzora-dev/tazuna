@@ -179,10 +179,13 @@ theorem encodeMachines_made {hd : v.data.termCoded = true} {he : v.event.termCod
       obtain ⟨tbl', ht', hi'⟩ := (E.2 hc1).1
       exact ⟨⟨tbl', ht', hi'.symm⟩, IH.2 hc2⟩
 
+/-- Every slot's checks are in `u`. -/
+def ChecksValid {d e : Ty} {ms : List (MachineV T d e)} (u : TermTable)
+    (x : PerMachine (fun _ => InstanceChecks) ms) : Prop :=
+  ∀ p ∈ x.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid u ∧ c.key.Valid u ∧ ∀ q ∈ c.rules, q.2.Valid u
+
 /-- Instance checks per machine in `u`: the plain checks with one proof. -/
-structure ChecksIn {d e : Ty} (ms : List (MachineV T d e)) (u : TermTable) where
-  val : PerMachine (fun _ => InstanceChecks) ms
-  valid : ∀ p ∈ val.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid u ∧ c.key.Valid u ∧ ∀ q ∈ c.rules, q.2.Valid u
+abbrev ChecksIn {d e : Ty} (ms : List (MachineV T d e)) := In (ChecksValid (ms := ms))
 
 variable (L) in
 /-- The machines' instance invariants: each machine's checks over its table, and their condition. -/

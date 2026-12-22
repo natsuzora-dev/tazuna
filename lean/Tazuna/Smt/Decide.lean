@@ -238,9 +238,8 @@ def DecideOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty
     (o : DecideOut L v lf rej) : Prop :=
   o.ok.Valid X ∧ o.rejection.Valid X ∧ o.after.Valid X ∧ ∀ p ∈ o.ensures, p.2.Valid X
 
-structure DecideIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
-  val : DecideOut L v lf rej
-  valid : val.Valid u
+abbrev DecideIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
+  In (α := DecideOut L v lf rej) DecideOut.Valid
 
 theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : DecideOut L v lf rej}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=

@@ -62,7 +62,7 @@ may show the target, and false elsewhere; the step's events are read once. -/
 @[irreducible] def showsHits {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Grown a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)
-  (G.mapT TmIn.plain Tm.Valid.le (t := a.kind.tab.fork) gs fun hle g _ =>
+  (G.mapT TmIn.plain (t := a.kind.tab.fork) gs fun hle g _ =>
     if mayShowBy ev g inp then kindHitT L g inp ⟨a.t.val.out, a.t.valid.1.le ((TermTable.le_fork _).trans hle)⟩
     else G.lit false).weaken (TermTable.le_fork _)
 
@@ -72,7 +72,7 @@ theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTar
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
     (showsHits L P gs inp a).Keeps fun X r => Forall2 (fun g hit => mayShow P g inp = true → ∀ hc M s x,
       inp.decode M L hc = some x → a.t.val.out.Rel X M L lf s x (step v s x) →
-      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → Hits v g x (step v s x) → X.Holds M hit) gs r.ids := by
+      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → Hits v g x (step v s x) → X.Holds M hit) gs r.val := by
   unfold showsHits
   exact G.mapT_keeps gs _ fun g _ _ hle => by
     split
@@ -86,7 +86,7 @@ theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTar
 def showsAsks {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : List (Option TypedScript) :=
   let r := showsHits L P gs inp a
-  (r.val.ids.attach.zip (r.tab.falses r.val.ids r.val.valid)).map fun p =>
+  (r.val.val.attach.zip (r.tab.falses r.val.val r.val.valid)).map fun p =>
     if p.2 then none else some (a.ask ⟨r.tab, r.le, ⟨p.1.1.id, r.val.valid _ p.1.2⟩⟩)
 
 variable {L} in
@@ -103,7 +103,7 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
   have hm := showsHits_keeps (P := P) gs inp a R.tab (.refl _)
   simp only [] at hm
   obtain ⟨hit, hhj, hR⟩ := forall2_getElem? hm (List.getElem?_eq_getElem hj)
-  have hjl : j < R.val.ids.length := (List.getElem?_eq_some_iff.1 hhj).1
+  have hjl : j < R.val.val.length := (List.getElem?_eq_some_iff.1 hhj).1
   refine ⟨⟨R.tab, R.le, ⟨hit.id, R.val.valid hit (List.mem_of_getElem? hhj)⟩⟩, hR, ?_⟩
   unfold showsAsks
   simp only [List.getElem?_map, TermTable.falses_eq]

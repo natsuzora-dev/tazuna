@@ -111,9 +111,7 @@ theorem QueryOut.Valid.le {L : Layout} {out : Ty} {o : QueryOut L out} {X X' : T
   ⟨h.1.le hle, h.2.le hle⟩
 
 /-- A query's out lines whose terms are in `u`: the plain record with one proof. -/
-structure QueryIn (L : Layout) (out : Ty) (u : TermTable) where
-  val : QueryOut L out
-  valid : val.Valid u
+abbrev QueryIn (L : Layout) (out : Ty) := In (α := QueryOut L out) QueryOut.Valid
 
 section
 variable (L : Layout)
@@ -131,7 +129,7 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
   (B.grown _ (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) (cs := (cx.val, ()))
     ⟨cx.valid, trivial⟩)).bind fun h3 oc =>
   have la := h2.trans h3
-  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le la⟩ (ac.2.lift la) ⟨oc.val.2.id, (oc.holds _ (.refl _)).2.1⟩).bind fun h4 g =>
+  (AdmitIn.gate (ac.1.lift la) (ac.2.lift la) ⟨oc.val.2.id, (oc.holds _ (.refl _)).2.1⟩).bind fun h4 g =>
   .pure (⟨⟨ac.1.val, Code.sorted (v.queries.get i).result oc.val.1 hq.2⟩, ac.1.valid.le (la.trans h4),
     (oc.holds _ h4).1.sorted (Code.sorted?_eq (h := hq.2))⟩, g)
 
@@ -205,7 +203,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have e2 : X.Holds M c2 ↔ (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.data caller payload, ()) :=
     hres.1
   refine ⟨?_, fun hgH => ?_⟩
-  · rw [hgate, hokH]
+  · rw [hgate, In.lift_val, hokH]
     unfold queryFits
     refine forall_congr' fun hin => ⟨fun ⟨hc1, hc2⟩ => ⟨(hrules.1).1 hc1, fun hb => e2.1 (hc2 ?_)⟩,
       fun ⟨p1, p2⟩ => ⟨(hrules.1).2 p1, fun hb => e2.2 (p2 ?_)⟩⟩

@@ -19,6 +19,38 @@ theorem Valid.le {s : SmtSort} {t t' : TermTable} {x : Tm s} (h : x.Valid t) (hl
 
 end Tm
 
+/-- `V` keeps holding in every table that keeps the one it holds in. -/
+class Stays {α : Type} (V : TermTable → α → Prop) : Prop where
+  le {t t' : TermTable} {x : α} : V t x → t.Le t' → V t' x
+
+/-- A plain value whose handles are in `t`, with one proof, so moving it to a table that keeps `t` costs nothing. `V`
+says what it is for a value's handles to be in a table. -/
+structure In {α : Type} (V : TermTable → α → Prop) (t : TermTable) where
+  val : α
+  valid : V t val
+
+namespace In
+
+variable {α : Type} {V : TermTable → α → Prop} {t t' : TermTable}
+
+@[inline] def lift [Stays V] (x : In V t) (h : t.Le t') : In V t' := ⟨x.val, Stays.le x.valid h⟩
+
+@[simp] theorem lift_val [Stays V] (x : In V t) (h : t.Le t') : (x.lift h).val = x.val := rfl
+
+end In
+
+instance {s : SmtSort} : Stays (@Tm.Valid s) := ⟨Tm.Valid.le⟩
+
+/-- Each member of `xs` is in `t`. -/
+abbrev AllIn {β : Type} (V : TermTable → β → Prop) (t : TermTable) (xs : List β) : Prop := ∀ x ∈ xs, V t x
+
+instance {β : Type} {V : TermTable → β → Prop} [Stays V] : Stays (AllIn V) := ⟨fun h hle x hx => Stays.le (h x hx) hle⟩
+
+@[inline] def In.append {β : Type} {V : TermTable → β → Prop} {t : TermTable} (a b : In (AllIn V) t) : In (AllIn V) t :=
+  ⟨a.val ++ b.val, fun x hx => (List.mem_append.1 hx).elim (a.valid x) (b.valid x)⟩
+
+instance {β : Type} {V : TermTable → β → Prop} {t : TermTable} : Append (In (AllIn V) t) := ⟨In.append⟩
+
 /-- A node of sort `s` in `t`. Its table is in its type, so it is read only in tables that keep `t`; at run time it is
 its id. -/
 structure TmIn (t : TermTable) (s : SmtSort) where
@@ -35,7 +67,7 @@ variable {t t' : TermTable} {s : SmtSort}
 @[inline] def lift (x : TmIn t s) (h : t.Le t') : TmIn t' s := ⟨x.id, x.valid.le h⟩
 
 /-- The plain handle with its proof, as lists of handles hold it. -/
-@[inline, reducible] def plain (x : TmIn t s) : {y : Tm s // y.Valid t} := ⟨x.tm, x.valid⟩
+@[inline, reducible] def plain (x : TmIn t s) : In (@Tm.Valid s) t := ⟨x.tm, x.valid⟩
 
 @[simp] theorem tm_mk (x : Tm s) (h : (⟨x.id⟩ : Tm s).Valid t) : (⟨x.id, h⟩ : TmIn t s).tm = x := rfl
 

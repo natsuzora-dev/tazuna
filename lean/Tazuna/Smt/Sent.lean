@@ -26,7 +26,7 @@ def Fixing.goals (f : Fixing) (t : TermTable) : Goals t := (f.build t.fork).weak
 
 /-- `p` with the goals `g` added. -/
 def ScriptPrefix.ask {t : TermTable} (p : ScriptPrefix t) (g : Goals t) : ScriptPrefix g.tab :=
-  (p.rebase g.le).extend g.val.ids g.val.valid
+  (p.rebase g.le).extend g.val.val g.val.valid
 
 /-- The abstract variant of the exact prefix `q`, with the literals `lits`: the variant's table and prefix, the memo
 of the variants of `q`'s nodes in that table, and the literals' order, which is asserted after a question's goals. -/
@@ -78,7 +78,7 @@ variant's memo. -/
 def AbstractPrefix.ask {t : TermTable} {q : ScriptPrefix t} (a : AbstractPrefix q) (g : Goals t) : Option Keyed :=
   match (⟨a.tab.fork, a.memo.grow g.le (TermTable.le_fork _)⟩ :
       SCoding q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) g.tab).codeRoots _ _ _
-      (g.val.ids.map (·.id)) (Tm.ids_lt g.val.valid) with
+      (g.val.val.map (·.id)) (Tm.ids_lt g.val.valid) with
   | ⟨(_, none), _⟩ => none
   | ⟨(c, some cs), hc⟩ =>
     have hle : a.tab.Le c.tab := (TermTable.le_fork _).trans hc.1
@@ -144,13 +144,14 @@ def Script.sharedPrefix {t : TermTable} (S : Script t) (header : List String) : 
 
 /-- The question of the goals `g` after the prefix, with its whole script's literals. -/
 def SharedPrefix.ask {t : TermTable} (p : SharedPrefix t) (g : Goals t) : Prefixed :=
-  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd (p.walk.grow g.le) g.val.ids g.val.valid).sorted, g⟩
+  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd (p.walk.grow g.le) g.val.val g.val.valid).sorted, g⟩
 
 /-- Asking goals after a shared prefix sends what the script's own prefix would, with the literals of its assertions
 and the goals. -/
 theorem Script.sharedPrefix_ask {t : TermTable} (S : Script t) (header : List String) (g : Goals t) :
     (S.sharedPrefix header).ask g =
-      ⟨S.sentPrefix header (g.tab.litsAdd ((t.litsAdd .empty S.asserts S.valid).grow g.le) g.val.ids g.val.valid).sorted, g⟩ :=
+      ⟨S.sentPrefix header
+        (g.tab.litsAdd ((t.litsAdd .empty S.asserts S.valid).grow g.le) g.val.val g.val.valid).sorted, g⟩ :=
   congrArg (fun p => (⟨p, g⟩ : Prefixed)) (SentPrefix.relit_of _ _ _ _)
 
 /-- A written script, moved to a table that keeps its own and extended by `gs`, prints the text of the script it
@@ -170,14 +171,14 @@ theorem Script.rebase_text {t t' : TermTable} (S : Script t) (header : List Stri
   exact h3.text
 
 theorem Script.exact_text {t : TermTable} (S : Script t) (header lits : List String) (g : Goals t) :
-    ((S.sentPrefix header lits).exactAsk g).text () = ((S.rebase g.le).append g.val.ids g.val.valid).text header :=
-  Script.rebase_text S header g.le g.val.ids g.val.valid
+    ((S.sentPrefix header lits).exactAsk g).text () = ((S.rebase g.le).append g.val.val g.val.valid).text header :=
+  Script.rebase_text S header g.le g.val.val g.val.valid
 
 /-- An abstract question's text is the text of a script that means the abstract variant of the prefix's script with
 the trees of the question's goals added. -/
 theorem AbstractPrefix.ask_text {t : TermTable} {q : ScriptPrefix t} {header lits : List String}
     {a : AbstractPrefix q} (ha : q.absPrefix header lits = some a) {g : Goals t} {k : Keyed} (hp : a.ask g = some k) :
-    ∃ u, ∃ V : Script u, ({ q.script.tree with asserts := q.script.tree.asserts ++ g.val.ids.map g.tab.tree } :
+    ∃ u, ∃ V : Script u, ({ q.script.tree with asserts := q.script.tree.asserts ++ g.val.val.map g.tab.tree } :
       TreeScript).absWith lits = some V.tree ∧ k.text () = V.text header := by
   dsimp only [ScriptPrefix.absPrefix] at ha
   split at ha
@@ -229,7 +230,7 @@ theorem AbstractPrefix.ask_text {t : TermTable} {q : ScriptPrefix t} {header lit
 theorem Script.abs_text {t : TermTable} {S : Script t} {header lits : List String} {g : Goals t}
     {a : AbstractPrefix (S.sentPrefix header lits).exact.get} {k : Keyed}
     (h : (S.sentPrefix header lits).absAsk g = some (a, k)) :
-    ∃ u, ∃ V : Script u, ({ S.tree with asserts := S.tree.asserts ++ g.val.ids.map g.tab.tree } : TreeScript).absWith
+    ∃ u, ∃ V : Script u, ({ S.tree with asserts := S.tree.asserts ++ g.val.val.map g.tab.tree } : TreeScript).absWith
       lits = some V.tree ∧ k.text () = V.text header := by
   unfold SentPrefix.absAsk at h
   rcases ha : (S.sentPrefix header lits).abs.get with _ | a'

@@ -525,9 +525,7 @@ theorem ClockOut.Valid.le {v : ServiceV T} {lf : LayoutFacts v} {o : ClockOut L 
   ⟨h.1.le hle, h.2.1.le hle, FinishOut.Valid.le h.2.2 hle⟩
 
 /-- A tick's out lines whose terms are in `u`: the plain record with one proof. -/
-structure ClockIn (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
-  val : ClockOut L v lf
-  valid : val.Valid u
+abbrev ClockIn (v : ServiceV T) (lf : LayoutFacts v) := In (α := ClockOut L v lf) ClockOut.Valid
 
 variable {L} in
 /-- Whether the tick is taken: timely, and the timer it names, if any, is due. -/
