@@ -278,6 +278,16 @@ theorem found_ctor_made {i : Nat} {args : List Ty} (F : Found L (.adt i args))
       erw [h.2 M]
       simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩⟩
 
+/-- A built term of the datatype as one of the type it was found for. -/
+def Found.termIn {t : Ty} (F : Found L t) {u : TermTable} (x : TmIn u (.dt F.d))
+    (hs : L.sort t = .dt (L.dtOf t) := by rfl) : TmIn u (L.sort t) :=
+  ⟨x.id, x.valid.cast (by rw [hs, Layout.dtOf_eq F.h])⟩
+
+/-- A term of a type as one of the datatype found for it. -/
+def Found.viewIn {t : Ty} (F : Found L t) {u : TermTable} (x : TmIn u (L.sort t))
+    (hs : L.sort t = .dt (L.dtOf t) := by rfl) : TmIn u (.dt F.d) :=
+  ⟨x.id, x.valid.cast (by rw [hs, Layout.dtOf_eq F.h])⟩
+
 theorem found_ctor_keeps {i : Nat} {args : List Ty} (F : Found L (.adt i args))
     (v : Fin (TypeDecl.altsAt T i args).length) {t : TermTable} (as : ArgsIn t) :
     (G.ctor F.d v.val as).Keeps fun X c => ∀ M (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),

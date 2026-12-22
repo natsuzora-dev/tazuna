@@ -49,13 +49,13 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     OwnsIn L v.event t → StepTermsIn L v lf t → Grown t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, tm =>
     (G.not ⟨tm.val.fault.id, tm.valid.1⟩).bind fun h1 nf =>
-    (OwnsIn.at (T := T) (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (hs0.trans h1)⟩ k).bind fun h2 qa =>
+    (OwnsIn.at (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (hs0.trans h1)⟩ k).bind fun h2 qa =>
     (G.and (nf.lift h2) qa.1).bind fun h3 ov =>
     (G.lit true).bind fun h4 c =>
     let tb := tm.bare
     .pure (⟨⟨[], ov.tm, tb.val⟩, nofun, ov.valid.le h4, tb.valid.le (by le_chain)⟩, c)
   | f + 1, k, _, hs0, now, S, tm =>
-    (S.at (T := T) ⟨senv.dflt.id, senv.ok.dflt.le hs0⟩ k).bind fun h1 qa =>
+    (S.at ⟨senv.dflt.id, senv.ok.dflt.le hs0⟩ k).bind fun h1 qa =>
     (G.not ⟨tm.val.fault.id, tm.valid.1.le h1⟩).bind fun h2 nf =>
     (G.and nf (qa.1.lift h2)).bind fun h3 act =>
     have l3 := h1.trans (h2.trans h3)
@@ -161,7 +161,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   | 0, k, t, hs0, now, S, tm => by
     unfold encodeSettle
     refine Grown.Keeps.bind (G.not_keeps _) fun {t1} h1 nf hnf => ?_
-    refine Grown.Keeps.bind (OwnsIn.at_keeps _ _ _) fun {t2} h2 qa hqa => ?_
+    refine Grown.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t2} h2 qa hqa => ?_
     refine Grown.Keeps.bind (G.and_keeps _ _) fun {t3} h3 ov hov => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun {t4} h4 c hc => fun X hX => ?_
     dsimp only [Grown.pure]
@@ -186,7 +186,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       exact AccRel.stay hdata hms hfr hn hq newsRel_nil (ownRel_nil _) eventsRel_nil
   | f + 1, k, t, hs0, now, S, tm => by
     unfold encodeSettle
-    refine Grown.Keeps.bind (OwnsIn.at_keeps _ _ _) fun {t1} h1 qa hqa => ?_
+    refine Grown.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t1} h1 qa hqa => ?_
     refine Grown.Keeps.bind (G.not_keeps _) fun {t2} h2 nf hnf => ?_
     refine Grown.Keeps.bind (G.and_keeps _ _) fun {t3} h3 act hact => ?_
     refine Grown.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _ _ _ _) fun {t4} h4 oc hoc => ?_

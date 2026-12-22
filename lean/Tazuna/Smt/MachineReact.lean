@@ -7,7 +7,7 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty} {m : MachineV T d e} {t : TermTable}
 
 theorem beq_symm_isKeyable {t : Ty} (h : t.isKeyable T = true) (a b : t.den0 T) :
     (Ty.semWith Dsl.base T t).2 a b = (Ty.semWith Dsl.base T t).2 b a := by
@@ -88,20 +88,23 @@ theorem next_rel (m : MachineV T d e) {dn nn : Nat} (hdn : L.find? (Ty.next m.st
     exact ⟨v, hv, hvr⟩
   | .inr (.inr x) => nomatch x
 
-theorem timerContextT_made (m : MachineV T d e) (F : Found L (Ty.timerContext d m.key m.state)) {st : TermTable}
-    {key : Tm (L.sort m.key)} {state : Tm (L.sort m.state)} {data : Tm (L.sort d)}
-    (hv : st.AllValid [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩]) :
-    Made st (timerContextT L m F key state data st) fun X cx => Code.Valid X _ cx ∧ ∀ M dat k0 e0,
+/-- A machine's timer context at an instance. -/
+def timerContextT (F : Found L (Ty.timerContext d m.key m.state)) {t : TermTable} (key : TmIn t (L.sort m.key))
+    (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) :
+    Grown t (TmIn · (L.sort (Ty.timerContext d m.key m.state))) :=
+  (G.ctor F.d 0 (.cons data <| .cons key <| .cons state .nil)).bind fun _ c => .pure (F.termIn c)
+
+theorem timerContextT_keeps (F : Found L (Ty.timerContext d m.key m.state)) {t : TermTable}
+    (key : TmIn t (L.sort m.key)) (state : TmIn t (L.sort m.state)) (data : TmIn t (L.sort d)) :
+    (timerContextT F key state data).Keeps fun X cx => ∀ M dat k0 e0,
       RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) →
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M key.id) →
       RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0) (X.den M state.id) →
-      Smt.Rel (T := T) M L X _ (Ty.up _ m.tctx_isStructureFree (.inl (dat, k0, e0, ()))) cx := by
-  simp only [timerContextT]
-  refine Made.bind' (found_ctor_made (T := T) F ⟨0, by simp⟩ hv) fun c st1 h1 hc => Made.pure' fun X hX =>
-    ⟨Code.Valid.ofSorted (t := Ty.timerContext d m.key m.state) rfl (hc X hX).1, fun M dat k0 e0 hd hk he => ?_⟩
-  refine (rel_ofSorted? (t := Ty.timerContext d m.key m.state) (x := F.term c) rfl _).2 ⟨(hc X hX).1, ?_⟩
+      RelV (T := T) L _ (Ty.up _ m.tctx_isStructureFree (.inl (dat, k0, e0, ()))) (X.den M cx.id) := by
+  unfold timerContextT
+  refine Grown.Keeps.bind (found_ctor_keeps (T := T) F ⟨0, by simp⟩ _) fun _ c hc X hX M dat k0 e0 hd hk he => ?_
   rw [up_tctx m]
-  exact (hc X hX).2 M _ ⟨_, _, rfl, hd, _, _, rfl, hk, _, _, rfl, he, rfl⟩
+  exact hc X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hk, _, _, rfl, he, rfl⟩
 
 theorem slotsDen_replicate {X : TermTable} {ss : List SmtSort} (b : Bool) {f : Tm .bool} (ts : SlotItems ss)
     (hb : X.den M f.id = .bool b) :
@@ -177,275 +180,172 @@ def EList (m : MachineV T d e) {α : Type} (κ : α → m.key.den0 T) (F : α �
 abbrev EStart (m : MachineV T d e) (insts : List (Step.Instance m)) (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) :
     m.key.den0 T → List Val → Prop := EList (L := L) m id (startedOf m insts dat tnow ev)
 
-/-- One hit of `hitAt`: the slot's flag and entry, and the equality of its key with `kt`. -/
-def HitOk (M : SolverModel) (m : MachineV T d e) (kt : Tm (L.sort m.key)) (X : TermTable) (sl : InstanceSlot L m)
-    (h : Tm .bool × Tm .bool × Tm (L.sort m.state)) : Prop :=
-  h = (sl.flag, h.2.1, sl.entry) ∧ h.2.1.Valid X ∧ ∀ (key y : m.key.den T), RelV L m.key key (X.den M kt.id) →
-    RelV L m.key y (X.den M sl.key.id) → X.den M h.2.1.id = .bool (Ty.deq T m.key y key)
+/-- Whether an instance of `So` has the key `key`, and its state, `dflt` where none has. -/
+def instanceAt (eq : EqIn (L.sort m.key) t) (So : InstsIn L m t) (dflt : TmIn t (L.sort m.state))
+    (key : TmIn t (L.sort m.key)) : Grown t fun u => TmIn u .bool × TmIn u (L.sort m.state) :=
+  (G.keyQs eq (slotsBy So) key).bind fun h1 qs =>
+  (G.anyBothT (slotsBy (So.lift h1)) qs).bind fun h2 found =>
+  (G.pickT (ss := [L.sort m.key, L.sort m.state]) G.secondT (dflt.lift (h1.trans h2)) (So.val.map InstanceSlot.slot)
+    (So.valid.le (h1.trans h2)) qs.val (Stays.le (V := AllIn (@Tm.Valid .bool)) qs.valid h2)).bind fun h3 old =>
+  .pure (found.lift h3, old)
 
-theorem hits_shape {m : MachineV T d e} {kt : Tm (L.sort m.key)} {X : TermTable} :
-    {So : List (InstanceSlot L m)} → {hits : List (Tm .bool × Tm .bool × Tm (L.sort m.state))} →
-    Forall2 (fun sl h => ∀ M, HitOk M m kt X sl h) So hits →
-    hits = List.zipWith (fun sl q => (sl.1, q, sl.2.2.1)) (So.map InstanceSlot.slot) (hits.map (·.2.1))
-  | [], [], _ => rfl
-  | sl :: So, h :: hits, ⟨hh, hr⟩ => by
-    simp only [List.map_cons, List.zipWith_cons_cons, ← hits_shape hr]
-    rw [(hh SolverModel.arbitrary).1]
-    rfl
+theorem instanceAt_keeps {eq : EqIn (L.sort m.key) t} (heq : ∀ M, EqMeans (T := T) M L m.key eq.val)
+    (hpl : m.key.isKeyable T = true) (So : InstsIn L m t) (dflt : TmIn t (L.sort m.state))
+    (key : TmIn t (L.sort m.key)) : (instanceAt eq So dflt key).Keeps fun X r => ∀ M (tbl : m.table.den0 T) sv ys k,
+      SlotsDen X M (So.val.map InstanceSlot.slot) sv → ys.Perm (Ty.up _ m.table_isStructureFree tbl).1 →
+      Holds2 (ETab L m.key m.state) ys sv → RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M key.id) →
+      X.den M r.1.id = .bool ((instancesOf m tbl).find? fun i => (Ty.semWith Dsl.base T m.key).2 k i.key).isSome ∧
+      ∀ i, (instancesOf m tbl).find? (fun i => (Ty.semWith Dsl.base T m.key).2 k i.key) = some i →
+        RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree i.state) (X.den M r.2.id) := by
+  have hE : ∀ (y : m.key.den T × m.state.den T) vs, ETab L m.key m.state y vs →
+      ∃ z rest, vs = z :: rest ∧ RelV L m.key y.1 z := fun _ _ ⟨z, _, h, hk, _⟩ => ⟨z, _, h, hk⟩
+  refine .bind (Q' := fun {u} X (qs : TmsIn .bool u) => ∀ M (k : m.key.den T) sv ys, RelV L m.key k (X.den M key.id) →
+      SlotsDen X M (So.val.map InstanceSlot.slot) sv → Holds2 (ETab L m.key m.state) ys sv → Aligned X M
+        (ETab L m.key m.state) (fun y => Ty.deq T m.key y.1 k) (So.val.map InstanceSlot.slot) qs.val sv ys)
+      (fun X hX M => G.keyQs_keeps (heq M) (slotsBy So) key Prod.fst hE X hX) fun h1 qs hqs =>
+    .bind (G.anyBothT_keeps _ _) fun h2 found hf => .bind (Q' := fun {u} X (old : TmIn u (L.sort m.state)) => ∀ M (k : m.key.den T) sv ys,
+      Aligned X M (ETab L m.key m.state) (fun y => Ty.deq T m.key y.1 k) (So.val.map InstanceSlot.slot) qs.val sv ys →
+      ∀ y, ys.find? (fun y => Ty.deq T m.key y.1 k) = some y → RelV L m.state y.2 (X.den M old.id))
+      (fun X hX M k => G.pickT_keeps (M := M) (E := ETab L m.key m.state) (P := fun y => Ty.deq T m.key y.1 k)
+        (V := fun y v => RelV L m.state y.2 v) (fun _ sl _ y ⟨_, _, h, _, hv⟩ => by
+          obtain ⟨f, a, b, ⟨⟩⟩ := sl
+          simp only [SlotItems.dens, List.cons.injEq] at h
+          exact h.2.1 ▸ hv) _ _ _ _ _ X hX) fun h3 old ho X hX M tbl sv ys k hS hp hy hk => ?_
+  have hA := hqs X (h2.trans (h3.trans hX)) M _ sv ys hk hS hy
+  refine ⟨?_, fun i hi => ho X hX M _ sv ys hA _ (by rw [lookup_eq m hpl tbl hp, hi]; rfl)⟩
+  refine (hf X (h3.trans hX) M sv ys hA).trans ?_
+  rw [any_find?, lookup_eq m hpl tbl hp k,
+    Option.isSome_map]
 
-theorem hits_aligned {m : MachineV T d e} {kt : Tm (L.sort m.key)} {X : TermTable} (key : m.key.den T)
-    (hk : RelV L m.key key (X.den M kt.id)) {So : List (InstanceSlot L m)}
-    {hits : List (Tm .bool × Tm .bool × Tm (L.sort m.state))} (h : Forall2 (fun sl h => ∀ M, HitOk M m kt X sl h) So hits)
-    {sv : List (Bool × List Val)} {ys : List (m.key.den T × m.state.den T)}
-    (hS : SlotsDen X M (So.map InstanceSlot.slot) sv) (hy : Holds2 (ETab L m.key m.state) ys sv) :
-    Aligned X M (ETab L m.key m.state) (fun y => Ty.deq T m.key y.1 key) (So.map InstanceSlot.slot)
-      (hits.map (·.2.1)) sv ys := by
-  refine aligned_forall2 (fun sl q => ∃ i h, sl = InstanceSlot.slot i ∧ q = h.2.1 ∧ HitOk M m kt X i h) ?_ hS hy
-    (forall2_map_right (·.2.1) (R := fun sl h' => ∃ i, sl = InstanceSlot.slot i ∧ HitOk M m kt X i h')
-      (fun _ b ⟨i, hi, hb⟩ => ⟨i, b, hi, rfl, hb⟩)
-      (forall2_map InstanceSlot.slot (fun a _ hb => ⟨a, rfl, hb⟩) (forall2_imp (fun _ _ h => h M) h)))
-  rintro sl q y ⟨i, h, rfl, rfl, hok⟩ _ he
-  obtain ⟨zk, zv, hz, hyk, -⟩ := he
-  simp only [InstanceSlot.slot, SlotItems.dens, List.cons.injEq] at hz
-  exact hok.2.2 key y.1 hk (hz.1 ▸ hyk)
+/-- What `reactAt` claims for one bag slot `p` and its output `o` in one model. -/
+def SlotReacts (X : TermTable) (M : SolverModel) (m : MachineV T d e) (tbl : m.table.den0 T) (dat : d.den0 T)
+    (tnow : Int) (ev : e.den0 T) (p : Slot [L.sort m.key] × Tm .bool)
+    (o : (InstanceSlot L m × Tm (L.sort (.list (.dsl .request [e])))) × Tm .bool) : Prop :=
+  o.1.1.flag = p.2 ∧ o.1.1.key = p.1.2.1 ∧ (X.den M p.1.1.id = .bool false → X.Holds M o.2) ∧
+    ∀ k, X.den M p.1.1.id = .bool true → RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M p.1.2.1.id) →
+      (X.Holds M o.2 ↔ keyFits L.count m (instancesOf m tbl) dat tnow ev k) ∧
+      (X.Holds M o.2 → RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree
+          (Step.reactKey m (instancesOf m tbl) dat tnow ev k).1.state) (X.den M o.1.1.entry.id) ∧
+        RelV L (.list (.dsl .request [e])) (startedOf m (instancesOf m tbl) dat tnow ev k) (X.den M o.1.2.id))
 
-theorem hitAt_made (m : MachineV T d e) {X0 : TermTable} {eq : EqT (L.sort m.key)} (heq : ∀ M, EqOk T M L X0 m.key eq)
-    {kt : Tm (L.sort m.key)} {st : TermTable} (h0 : X0.Le st) (hkt : kt.Valid st) {So : List (InstanceSlot L m)}
-    (hS : SlotsValid st (So.map InstanceSlot.slot)) :
-    Made st (So.mapM (hitAt L m eq kt) st) fun X hits => Forall2 (fun sl h => ∀ M, HitOk M m kt X sl h) So hits := by
-  refine Made.mapM So fun sl hsl st' h' => ?_
-  obtain ⟨g, key, entry⟩ := sl
-  have hv := hS _ (List.mem_map_of_mem hsl)
-  have hkey : key.Valid st' := hv.2.1.le h'
-  simp only [hitAt]
-  refine Made.bind' (Made.forall_models fun M => heq M st' key kt (h0.trans h') hkey (hkt.le h')) fun q st1 _ hq =>
-    Made.pure' fun X hX M => ⟨rfl, (hq X hX SolverModel.arbitrary).1, fun key' y hk hy => (hq X hX M).2 y key' hy hk⟩
+/-- What `reactAt` gives of a key: its slot, the requests its entry starts, and its condition, in one table. -/
+abbrev ReactedIn (L : Layout) (m : MachineV T d e) (t : TermTable) :=
+  In (BothIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m))) (@Tm.Valid (L.sort (.list (.dsl .request [e])))))
+    (@Tm.Valid .bool)) t
 
-theorem anyHits_den {ss : List SmtSort} {s : SmtSort} {α : Type} {E : α → List Val → Prop} {P : α → Bool}
-    (R : SlotItems ss → Tm s) {X : TermTable} :
-    {S : List (Slot ss)} → {qs : List (Tm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} → {as : List (Tm .bool)} →
-    Forall2 (fun (gh : Tm .bool × Tm .bool × Tm s) (a : Tm .bool) => X.den M a.id =
-      .bool ((X.den M gh.1.id).toBool && (X.den M gh.2.1.id).toBool)) (List.zipWith (fun sl q => (sl.1, q, R sl.2)) S qs) as →
-    Aligned X M E P S qs sv ys → as.any (fun a => (X.den M a.id).toBool) = ys.any P
-  | [], [], [], [], [], _, _ => rfl
-  | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, a :: as, ⟨ha, hr⟩, ⟨hf, _, hA⟩ => by
-    rw [List.any_cons, ← anyHits_den R hr hA, ha, hf]; rfl
-  | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, a :: as, ⟨ha, hr⟩, ⟨hf, _, _, hq, hA⟩ => by
-    rw [List.any_cons, List.any_cons, ← anyHits_den R hr hA, ha, hf, hq]; rfl
-  | [], [], _ :: _, _, _, _, h | [], [], [], _ :: _, _, _, h => h.elim
-  | [], [], [], [], _ :: _, h, _ => h.elim
-  | [], _ :: _, _, _, _, _, h => by cases ‹List (Bool × List Val)› <;> cases ‹List α› <;> exact h.elim
-  | (_, _) :: _, [], _, _, _, _, h => by cases ‹List (Bool × List Val)› <;> cases ‹List α› <;> exact h.elim
-  | (_, _) :: _, _ :: _, [], _, _, _, h => h.elim
-  | (_, _) :: _, _ :: _, (true, _) :: _, [], _, _, h => h.elim
-  | (_, _) :: _, _ :: _, (_, _) :: _, _, [], h, _ => h.elim
-
-theorem on_exact (m : MachineV T d e) {X0 : TermTable} {rc : ReactCode L m} (hrc : rc.Ok X0) {st : TermTable}
-    (hX : X0.Le st) {cx : Code L (Ty.machineContext d m.key m.state)} {evc : Code L e}
-    (hcx : Code.Valid st _ cx) (hev : Code.Valid st e evc) :
-    Made st (rc.on.callOpen (cx, evc, ()) st) fun X oc => Code.Valid X _ oc.1 ∧ oc.2.Valid X ∧
-      ∀ M, (m.on.toClosure.fits L.count).1 → ∀ x ev,
-        Smt.Rel (T := T) M L st _ (Ty.up _ m.ctx_isStructureFree x) cx →
-        Smt.Rel (T := T) M L st e (Ty.up _ m.event_isStructureFree ev) evc →
-        (X.Holds M oc.2 ↔ m.on.appFits L.count (x, ev, ())) ∧
-        (X.Holds M oc.2 → Smt.Rel (T := T) M L X _ (Ty.up _ m.next_isStructureFree (m.on.fn (x, ev, ()))) oc.1) := by
-  refine (HandlerDef.callOpen_exact hrc.2.1 hX (cs := (cx, evc, ())) ⟨hcx, hev, trivial⟩).mono
-    fun X oc _ h => ⟨h.1, h.2.1, fun M hf x ev hx he => ?_⟩
-  have hargs : (Ty.tuple [Ty.machineContext d m.key m.state, e]).isStructureFree T = true := m.on.args_isStructureFree
-  obtain ⟨e1, e2⟩ := h.2.2 M (((hrc.2.1.2 M).1).2 hf) _ (rels2 m.ctx_isStructureFree m.event_isStructureFree hargs hx he)
-  refine ⟨e1, fun hc => ?_⟩
-  have hr := e2 hc
-  have e0 : m.on.eval = Ty.up _ m.on.ht m.on.fn := by unfold Fun.fn; rw [Ty.up_down]
-  erw [e0, Ty.up_fn _ _ _ hargs m.next_isStructureFree] at hr
-  exact hr
-
-theorem instances_exact (m : MachineV T d e) (hbag : (Ty.bag m.key).isStructureFree T = true) {X0 : TermTable} {rc : ReactCode L m} (hrc : rc.Ok X0) {st : TermTable}
-    (hX : X0.Le st) {dc : Code L d} (hdc : Code.Valid st d dc) :
-    Made st (rc.instances.callOpen (dc, ()) st) fun X oc => Code.Valid X _ oc.1 ∧ oc.2.Valid X ∧
-      ∀ M, (m.instances.toClosure.fits L.count).1 → ∀ dat,
-        Smt.Rel (T := T) M L st d (Ty.up _ m.data_isStructureFree dat) dc →
-        (X.Holds M oc.2 ↔ m.instances.appFits L.count (dat, ())) ∧
-        (X.Holds M oc.2 → Smt.Rel (T := T) M L X _
-          (Ty.up (.bag m.key) hbag (m.instances.fn (dat, ()))) oc.1) := by
-  refine (HandlerDef.callOpen_exact hrc.1 hX (cs := (dc, ())) ⟨hdc, trivial⟩).mono
-    fun X oc _ h => ⟨h.1, h.2.1, fun M hf dat hx => ?_⟩
-  have hargs : (Ty.tuple [d]).isStructureFree T = true := m.instances.args_isStructureFree
-  obtain ⟨e1, e2⟩ := h.2.2 M (((hrc.1.2 M).1).2 hf) _ (rels1 m.data_isStructureFree hargs hx)
-  refine ⟨e1, fun hc => ?_⟩
-  have hr := e2 hc
-  have e0 : m.instances.eval = Ty.up _ m.instances.ht m.instances.fn := by unfold Fun.fn; rw [Ty.up_down]
-  erw [e0, Ty.up_fn _ _ _ hargs hbag] at hr
-  exact hr
-
-theorem entry_exact (m : MachineV T d e) {X0 : TermTable}
-    {fx : HandlerDef L [Ty.machineContext d m.key m.state] (.list (.dsl .request [e]))}
-    (hfx : fx.Ok X0 m.entry.toClosure) {st : TermTable}
-    (hX : X0.Le st) {cx : Code L (Ty.machineContext d m.key m.state)} (hcx : Code.Valid st _ cx) :
-    Made st (fx.callOpen (cx, ()) st) fun X oc => Code.Valid X _ oc.1 ∧ oc.2.Valid X ∧
-      ∀ M, (m.entry.toClosure.fits L.count).1 → ∀ x,
-        Smt.Rel (T := T) M L st _ (Ty.up _ m.ctx_isStructureFree x) cx →
-        (X.Holds M oc.2 ↔ m.entry.appFits L.count (x, ())) ∧
-        (X.Holds M oc.2 → Smt.Rel (T := T) M L X _ (m.entry.apply (x, ())) oc.1) := by
-  refine (HandlerDef.callOpen_exact hfx hX (cs := (cx, ())) ⟨hcx, trivial⟩).mono
-    fun X oc _ h => ⟨h.1, h.2.1, fun M hf x hx => ?_⟩
-  exact h.2.2 M (((hfx.2 M).1).2 hf) _ (rels1 m.ctx_isStructureFree m.entry.hps hx)
-
-theorem allValid4 {X : TermTable} {s1 s2 s3 s4 : SmtSort} {a : Tm s1} {b : Tm s2} {c : Tm s3} {x : Tm s4}
-    (ha : a.Valid X) (hb : b.Valid X) (hc : c.Valid X) (hx : x.Valid X) : X.AllValid [⟨_, a⟩, ⟨_, b⟩, ⟨_, c⟩, ⟨_, x⟩] := by
-  intro y hy
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-  rcases hy with rfl | rfl | rfl | rfl <;> assumption
+/-- One reacting key's slot: the key's instance, if any, handles the event; the state it is in or enters, and the
+requests its entry starts where it enters one. -/
+def reactAt (eq : EqIn (L.sort m.key) t) {X0 : TermTable} {rc : ReactCode L m} (hrc : rc.Ok X0) (h0 : X0.Le t)
+    (F : Found L (Ty.machineContext d m.key m.state)) (N : Found L (Ty.next m.state)) (So : InstsIn L m t)
+    (init dflt : TmIn t (L.sort m.state)) (nilT : TmIn t (L.sort (.list (.dsl .request [e])))) (data : TmIn t (L.sort d))
+    (now : TmIn t .int) (ev : TmIn t (L.sort e)) (f first : TmIn t .bool) (key : TmIn t (L.sort m.key)) :
+    Grown t (ReactedIn L m) :=
+  (instanceAt eq So dflt key).bind fun h1 r =>
+  (instContextT F (key.lift h1) r.2 (data.lift h1) (now.lift h1)).bind fun h2 cx =>
+  (HandlerDef.callOpenIn hrc.2.1 (h0.trans (h1.trans h2)) ⟨(cx.tm, ev.tm, ()), cx.valid, ev.valid.le (h1.trans h2), trivial⟩).bind fun h3 o =>
+  (G.caseK (s := L.sort m.state) N.d 1 0 (N.viewIn o.1)).bind fun h4 g =>
+  have l4 := h2.trans (h3.trans h4)
+  (G.ite g.1 g.2 (r.2.lift l4)).bind fun h5 a =>
+  (G.ite (r.1.lift (l4.trans h5)) a (init.lift (h1.trans (l4.trans h5)))).bind fun h6 st =>
+  (G.not (r.1.lift (l4.trans (h5.trans h6)))).bind fun h7 nf =>
+  (G.or nf (g.1.lift (h5.trans (h6.trans h7)))).bind fun h8 entered =>
+  have l8 := h1.trans (l4.trans (h5.trans (h6.trans (h7.trans h8))))
+  (instContextT F (key.lift l8) (st.lift (h7.trans h8)) (data.lift l8) (now.lift l8)).bind fun h9 cx2 =>
+  (HandlerDef.callOpenIn hrc.2.2 (h0.trans (l8.trans h9)) ⟨(cx2.tm, ()), cx2.valid, trivial⟩).bind fun h10 x =>
+  (G.lit true).bind fun h11 tt =>
+  have l11 := h9.trans (h10.trans h11)
+  (G.ite (entered.lift l11) (x.1.lift h11) (nilT.lift (l8.trans l11))).bind fun h12 rs =>
+  have l12 := h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (l11.trans h12)))))
+  (G.ite (r.1.lift (h2.trans (h3.trans l12))) (o.2.lift l12) (tt.lift h12)).bind fun h13 b1 =>
+  (G.ite (entered.lift (l11.trans (h12.trans h13))) (x.2.lift (h11.trans (h12.trans h13))) (tt.lift (h12.trans h13))).bind
+    fun h14 b2 =>
+  (G.andT (b1.lift h14) b2).bind fun h15 b =>
+  have l15 := h12.trans (h13.trans (h14.trans h15))
+  (G.ite (f.lift (l8.trans (l11.trans l15))) b (tt.lift l15)).bind fun h16 c =>
+  .pure ⟨((⟨first.tm, key.tm, st.tm⟩, rs.tm), c.tm),
+    ⟨⟨first.valid.le (l8.trans (l11.trans (l15.trans h16))), key.valid.le (l8.trans (l11.trans (l15.trans h16))),
+      st.valid.le (h7.trans (h8.trans (l11.trans (l15.trans h16)))), trivial⟩,
+      rs.valid.le (h13.trans (h14.trans (h15.trans h16)))⟩, c.valid⟩
 
 /-- One reacting key's slot: its instance is the key's after the event and its started requests are the entry's,
 where the slot's condition holds; that condition is exact for the key's fittings (a free slot's holds). -/
-theorem reactAt_made (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {X0 : TermTable} {eq : EqT (L.sort m.key)}
-    (heq : ∀ M, EqOk T M L X0 m.key eq) {rc : ReactCode L m} (hrc : rc.Ok X0)
-    (F : Found L (Ty.machineContext d m.key m.state)) (N : Found L (Ty.next m.state))
-    {So : List (InstanceSlot L m)} {init dflt : Tm (L.sort m.state)} {nilT : Tm (L.sort (.list (.dsl .request [e])))}
-    {data : Tm (L.sort d)} {now : Tm .int} {evc : Code L e} {f first : Tm .bool} {kt : Tm (L.sort m.key)}
-    {st : TermTable} (h0 : X0.Le st) (hS : SlotsValid st (So.map InstanceSlot.slot)) (hinit : init.Valid st)
-    (hdflt : dflt.Valid st) (hnil : nilT.Valid st) (hdata : data.Valid st) (hnow : now.Valid st)
-    (hev : Code.Valid st e evc) (hf : f.Valid st) (hkt : kt.Valid st) :
-    Made st (reactAt L m eq F rc N So init dflt nilT data now evc ((f, kt, ()), first) st) fun X r =>
-      r.1.1.flag = first ∧ r.1.1.key = kt ∧ r.1.1.entry.Valid X ∧ r.1.2.Valid X ∧ r.2.Valid X ∧
+theorem reactAt_keeps {eq : EqIn (L.sort m.key) t} (heq : ∀ M, EqMeans (T := T) M L m.key eq.val)
+    (hpl : m.key.isKeyable T = true) {X0 : TermTable} {rc : ReactCode L m} (hrc : rc.Ok X0) (h0 : X0.Le t)
+    (F : Found L (Ty.machineContext d m.key m.state)) (N : Found L (Ty.next m.state)) (So : InstsIn L m t)
+    (init dflt : TmIn t (L.sort m.state)) (nilT : TmIn t (L.sort (.list (.dsl .request [e])))) (data : TmIn t (L.sort d))
+    (now : TmIn t .int) (ev : TmIn t (L.sort e)) (f first : TmIn t .bool) (key : TmIn t (L.sort m.key)) :
+    (reactAt eq hrc h0 F N So init dflt nilT data now ev f first key).Keeps fun X r =>
       ∀ M, (m.on.toClosure.fits L.count).1 → (m.entry.toClosure.fits L.count).1 →
-      ∀ (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) (tbl : m.table.den0 T) sv ys,
+      ∀ (dat : d.den0 T) (tnow : Int) (evv : e.den0 T) (tbl : m.table.den0 T) sv ys,
         RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
-        Smt.Rel (T := T) M L st e (Ty.up _ m.event_isStructureFree ev) evc →
+        RelV (T := T) L e (Ty.up _ m.event_isStructureFree evv) (X.den M ev.id) →
         RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (X.den M init.id) →
         RelV (T := T) L (.list (.dsl .request [e])) [] (X.den M nilT.id) →
-        SlotsDen X M (So.map InstanceSlot.slot) sv → ys.Perm (Ty.up _ m.table_isStructureFree tbl).1 →
-        Holds2 (ETab L m.key m.state) ys sv →
-        (X.den M f.id = .bool false → X.Holds M r.2) ∧
-        ∀ k, X.den M f.id = .bool true → RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M kt.id) →
-          (X.Holds M r.2 ↔ keyFits L.count m (instancesOf m tbl) dat tnow ev k) ∧
-          (X.Holds M r.2 → RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree
-              (Step.reactKey m (instancesOf m tbl) dat tnow ev k).1.state) (X.den M r.1.1.entry.id) ∧
-            RelV L (.list (.dsl .request [e])) (startedOf m (instancesOf m tbl) dat tnow ev k) (X.den M r.1.2.id)) := by
-  simp only [reactAt]
-  refine Made.bind' (hitAt_made m heq h0 hkt hS) fun hits st1 h1 hhits => ?_
-  have hh1 := hhits _ (TermTable.Le.refl _)
-  have hshape := hits_shape hh1
-  have hq1 : QsValid st1 (hits.map (·.2.1)) := fun q hq => by
-    obtain ⟨h, hm, rfl⟩ := List.mem_map.1 hq
-    obtain ⟨sl, _, hok⟩ := forall2_mem_right hh1 h hm
-    exact (hok SolverModel.arbitrary).2.1
-  refine Made.bind' (Made.mapM (R := fun (gh : Tm .bool × Tm .bool × Tm (L.sort m.state)) X a => a.Valid X ∧ ∀ M,
-      X.den M a.id = .bool ((X.den M gh.1.id).toBool && (X.den M gh.2.1.id).toBool)) hits
-      fun gh hgh st' h' => ?_) fun as st2 h2 has => ?_
-  · obtain ⟨sl, hsl, hok⟩ := forall2_mem_right hh1 gh hgh
-    have hok := hok SolverModel.arbitrary
-    obtain ⟨g0, q0, x0⟩ := gh
-    simp only [HitOk, Prod.mk.injEq] at hok
-    obtain ⟨⟨rfl, -, rfl⟩, hq0, -⟩ := hok
-    exact B.and_made ((hS _ (List.mem_map_of_mem hsl)).1.le (h1.trans h')) (hq0.le h')
-  have has2 := has _ (TermTable.Le.refl _)
-  have hv2 : ∀ a ∈ as, a.Valid st2 := fun a ha => by
-    obtain ⟨_, _, h⟩ := forall2_mem_right has2 a ha; exact h.1
-  refine Made.bind' (B.anyT_made hv2) fun found st3 h3 hfound => ?_
-  have hfv := (hfound _ (TermTable.Le.refl _)).1
-  have hS3 : SlotsValid st3 (So.map InstanceSlot.slot) := hS.le (h1.trans (h2.trans h3))
-  have hR3 : ∀ sl ∈ So.map InstanceSlot.slot, (sl.2.2.1 : Tm (L.sort m.state)).Valid st3 := fun sl hsl => (hS3 sl hsl).2.2.1
-  have hP0 := pickT_made (M := SolverModel.arbitrary) (E := ETab (T := T) L m.key m.state) (P := fun _ => true)
-    (fun (xs : SlotItems [L.sort m.key, L.sort m.state]) => xs.2.1) (fun _ _ => True) (hdflt.le (h1.trans (h2.trans h3)))
-    hS3 (hq1.le (h2.trans h3)) hR3
-  have hP := fun (p : SolverModel × m.key.den T) => pickT_made (M := p.1) (E := ETab (T := T) L m.key m.state)
-    (P := fun y => Ty.deq T m.key y.1 p.2)
-    (fun (xs : SlotItems [L.sort m.key, L.sort m.state]) => xs.2.1) (fun y v => RelV L m.state y.2 v)
-    (hdflt.le (h1.trans (h2.trans h3))) hS3 (hq1.le (h2.trans h3)) hR3
-  rw [hshape]
-  refine Made.bind' (Made.forall hP0 hP) fun old st4 h4 hold => ?_
-  have hov := (hold _ (TermTable.Le.refl _)).1.1
-  have l04 : X0.Le st4 := h0.trans (h1.trans (h2.trans (h3.trans h4)))
-  have l14 : st.Le st4 := h1.trans (h2.trans (h3.trans h4))
-  refine Made.bind' (instContextT_made m F (allValid4 (hdata.le l14) (hkt.le l14) hov (hnow.le l14)))
-    fun cx st5 h5 hcx => ?_
-  have hcx5 := hcx _ (TermTable.Le.refl _)
-  refine Made.bind' (on_exact m hrc (l04.trans h5) hcx5.1 (hev.le (l14.trans h5))) fun oc st6 h6 hoc => ?_
-  obtain ⟨o, c1⟩ := oc
-  have ho6 := hoc _ (TermTable.Le.refl _)
-  have hov6 := ho6.1.sorted (Code.sorted?_eq (h := rfl))
-  refine Made.bind' (B.caseK_made (s := L.sort m.state) (d := N.d) (k := 1) (j := 0) (N.view o) (found_view_valid N hov6))
-    fun gn st7 h7 hgn => ?_
-  obtain ⟨g, nx⟩ := gn
-  have hg7 := (hgn _ (TermTable.Le.refl _)).1
-  have l47 : st4.Le st7 := h5.trans (h6.trans h7)
-  refine Made.bind' (B.ite_made hg7.1 hg7.2 (hov.le l47)) fun a1 st8 h8 ha1 => ?_
-  have l38 : st3.Le st8 := h4.trans (l47.trans h8)
-  refine Made.bind' (B.ite_made (hfv.le l38) (ha1 _ (TermTable.Le.refl _)).1 (hinit.le ((h1.trans (h2.trans h3)).trans l38)))
-    fun stt st9 h9 hstt => ?_
-  refine Made.bind' (B.not_made (hfv.le (l38.trans h9))) fun nf st10 h10 hnf => ?_
-  refine Made.bind' (B.or_made (hnf _ (TermTable.Le.refl _)).1 (hg7.1.le (h8.trans (h9.trans h10)))) fun ent st11 h11 hent => ?_
-  have l1411 : st.Le st11 := l14.trans (l47.trans (h8.trans (h9.trans (h10.trans h11))))
-  refine Made.bind' (instContextT_made m F (allValid4 (hdata.le l1411) (hkt.le l1411)
-      ((hstt _ (TermTable.Le.refl _)).1.le (h10.trans h11)) (hnow.le l1411))) fun cx2 st12 h12 hcx2 => ?_
-  have hcx12 := hcx2 _ (TermTable.Le.refl _)
-  refine Made.bind' (entry_exact m hrc.2.2 ((h0.trans l1411).trans h12) hcx12.1) fun xc st13 h13 hxc => ?_
-  obtain ⟨x, c2⟩ := xc
-  have hx13 := hxc _ (TermTable.Le.refl _)
-  have hxv := hx13.1.sorted (Code.sorted?_eq (h := rfl))
-  refine Made.bind' tt_made fun t st14 h14 ht => ?_
-  have l1114 : st11.Le st14 := h12.trans (h13.trans h14)
-  refine Made.bind' (B.ite_made ((hent _ (TermTable.Le.refl _)).1.le l1114) (hxv.le h14)
-    (hnil.le (l1411.trans l1114))) fun fx st15 h15 hfx => ?_
-  have l615 : st6.Le st15 := h7.trans (h8.trans (h9.trans (h10.trans (h11.trans (l1114.trans h15)))))
-  refine Made.bind' (B.ite_made (hfv.le ((h4.trans (h5.trans h6)).trans l615)) (ho6.2.1.le l615)
-    ((ht _ (TermTable.Le.refl _)).1.le h15)) fun b1 st16 h16 hb1 => ?_
-  refine Made.bind' (B.ite_made ((hent _ (TermTable.Le.refl _)).1.le (l1114.trans (h15.trans h16)))
-    (hx13.2.1.le (h14.trans (h15.trans h16))) ((ht _ (TermTable.Le.refl _)).1.le (h15.trans h16))) fun b2 st17 h17 hb2 => ?_
-  refine Made.bind' (B.andT_holds ((hb1 _ (TermTable.Le.refl _)).1.le h17) (hb2 _ (TermTable.Le.refl _)).1)
-    fun b st18 h18 hb => ?_
-  refine Made.bind' (B.ite_made (hf.le (l1411.trans (l1114.trans (h15.trans (h16.trans (h17.trans h18))))))
-    (hb _ (TermTable.Le.refl _)).1 ((ht _ (TermTable.Le.refl _)).1.le (h15.trans (h16.trans (h17.trans h18)))))
-    fun cj st19 h19 hcj => Made.pure' fun X hX => ?_
-  have tr : ∀ {s : SmtSort} {u : Tm s} {S : TermTable} (M : SolverModel), u.Valid S → S.Le X →
-      X.den M u.id = S.den M u.id := fun M hu hle => TermTable.den_le hle M hu.1
-  refine ⟨rfl, rfl, (hstt X (by le_chain)).1, (hfx X (by le_chain)).1, (hcj X hX).1,
-    fun M hon hen dat tnow ev tbl sv ys hdat hnw hevr hini hnl hSd hp hy => ⟨fun hf0 => ?_, fun k hf1 hk => ?_⟩⟩
-  · simp only [TermTable.Holds, (hcj X hX).2 M, hf0, Val.toBool, Bool.false_eq_true, ite_false,
-      (ht X (by le_chain)).2 M]
-  have hal := hits_aligned (Ty.up _ m.key_isStructureFree k) hk (hhits X (by le_chain)) hSd hy
-  have hz := has X (by le_chain)
-  rw [hshape] at hz
-  have hfd : X.den M found.id = .bool ((instancesOf m tbl).find?
-      (fun i => (Ty.semWith Dsl.base T m.key).2 k i.key)).isSome := by
-    rw [(hfound X (by le_chain)).2 M, anyHits_den (fun (xs : SlotItems [L.sort m.key, L.sort m.state]) => xs.2.1)
-      (forall2_imp (fun _ _ h => h.2 M) hz) hal, any_find?, lookup_eq m hpl tbl hp k, Option.isSome_map]
-  have hpick := (hold X (by le_chain)).2 (M, Ty.up _ m.key_isStructureFree k) |>.2 sv ys hal
-    (fun y xs ⟨zk, zv, hz', _, hv⟩ => by
-      obtain ⟨a, b, ⟨⟩⟩ := xs
-      simp only [SlotItems.dens, List.cons.injEq] at hz'
-      rw [hz'.2.1]; exact hv)
-  have hcxR := fun (e0 : m.state.den0 T) (hold' : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0)
-      (X.den M old.id)) => hcx5.2 M dat k e0 tnow
-    (by rw [← tr M (hdata.le l14 |>.le h5) (by le_chain)]; exact hdat)
-    (by rw [← tr M (hkt.le l14 |>.le h5) (by le_chain)]; exact hk)
-    (by rw [← tr M (hov.le h5) (by le_chain)]; exact hold')
-    (by rw [← tr M (hnow.le l14 |>.le h5) (by le_chain)]; exact hnw)
-  have hon' := fun e0 hold' => (hoc X (by le_chain)).2.2 M hon (.inl (dat, k, e0, tnow, ())) ev (hcxR e0 hold')
-    (hevr.le (l14.trans h5))
-  have hcx2R := fun (e0 : m.state.den0 T) (hs' : RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree e0)
-      (X.den M stt.id)) => hcx12.2 M dat k e0 tnow
-    (by rw [← tr M (hdata.le (l1411.trans h12)) (by le_chain)]; exact hdat)
-    (by rw [← tr M (hkt.le (l1411.trans h12)) (by le_chain)]; exact hk)
-    (by rw [← tr M ((hstt _ (TermTable.Le.refl _)).1.le (h10.trans (h11.trans h12))) (by le_chain)]; exact hs')
-    (by rw [← tr M (hnow.le (l1411.trans h12)) (by le_chain)]; exact hnw)
-  have hen' := fun e0 hs' => (hxc X (by le_chain)).2.2 M hen (.inl (dat, k, e0, tnow, ())) (hcx2R e0 hs')
-  have hK := (hgn X (by le_chain)).2 M
-  have hstX := (hstt X (by le_chain)).2 M
-  have ha1X := (ha1 X (by le_chain)).2 M
-  have hentX := (hent X (by le_chain)).2 M
-  have hnfX := (hnf X (by le_chain)).2 M
-  have hfxX := (hfx X (by le_chain)).2 M
-  have hb1X := (hb1 X (by le_chain)).2 M
-  have hb2X := (hb2 X (by le_chain)).2 M
-  have htX := (ht X (by le_chain)).2 M
-  have hcjH : X.Holds M cj ↔ X.Holds M b1 ∧ X.Holds M b2 := by
-    rw [← (hb X (by le_chain)).2 M]; simp only [TermTable.Holds, (hcj X hX).2 M, hf1, Val.toBool, ite_true]
+        SlotsDen X M (So.val.map InstanceSlot.slot) sv → ys.Perm (Ty.up _ m.table_isStructureFree tbl).1 →
+        Holds2 (ETab L m.key m.state) ys sv → SlotReacts X M m tbl dat tnow evv ((f.tm, key.tm, ()), first.tm) r.val := by
+  unfold reactAt
+  refine .bind (instanceAt_keeps heq hpl So dflt key) fun h1 r hr => ?_
+  refine .bind (instContextT_keeps F _ _ _ _) fun h2 cx hcx => ?_
+  refine .bind (HandlerDef.callOpenIn_keeps hrc.2.1 m.next_isStructureFree _ _) fun h3 oc hoc => ?_
+  refine .bind (G.caseK_keeps _) fun h4 gn hgn => ?_
+  refine .bind (G.ite_keeps _ _ _) fun h5 a1 ha1 => ?_
+  refine .bind (G.ite_keeps _ _ _) fun h6 stt hstt => ?_
+  refine .bind (G.not_keeps _) fun h7 nf hnf => ?_
+  refine .bind (G.or_keeps _ _) fun h8 ent hent => ?_
+  refine .bind (instContextT_keeps F _ _ _ _) fun h9 cx2 hcx2 => ?_
+  refine .bind (HandlerDef.callOpenIn_apply hrc.2.2 _ _) fun h10 xc hxc => ?_
+  refine .bind (G.lit_keeps true) fun h11 t ht => ?_
+  refine .bind (G.ite_keeps _ _ _) fun h12 fx hfx => ?_
+  refine .bind (G.ite_keeps _ _ _) fun h13 b1 hb1 => ?_
+  refine .bind (G.ite_keeps _ _ _) fun h14 b2 hb2 => ?_
+  refine .bind (G.andT_holds _ _) fun h15 b hb => ?_
+  refine .bind (G.ite_keeps _ _ _) fun h16 cj hcj X hX => ?_
+  rename TmIn _ (L.sort e) => evT
+  intro M hon hen dat tnow ev tbl sv ys hdat hnw hevr hini hnl hSd hp hy
+  have l15 := h16.trans hX
+  have l14 := h15.trans l15
+  have l13 := h14.trans l14
+  have l12 := h13.trans l13
+  have l11 := h12.trans l12
+  have l10 := h11.trans l11
+  have l9 := h10.trans l10
+  have l8 := h9.trans l9
+  have l7 := h8.trans l8
+  have l6 := h7.trans l7
+  have l5 := h6.trans l6
+  have l4 := h5.trans l5
+  have l3 := h4.trans l4
+  have l2 := h3.trans l3
+  have l1 := h2.trans l2
+  have htX : X.den M t.id = .bool true := ht X l11 M
+  refine ⟨rfl, rfl, fun hf0 => ?_, fun k hf1 hk => ?_⟩
+  · have hc := hcj X hX M
+    rw [TmIn.lift_id, show X.den M f.id = _ from hf0] at hc
+    show (X.den M cj.id).toBool = true
+    simp only [hc, TmIn.lift_id, htX, Val.toBool]; rfl
+  obtain ⟨hfd, hold⟩ := hr X l1 M tbl sv ys k hSd hp hy hk
+  have hon' := fun e0 hold' => hoc X l3 M ((hrc.2.1.2 M).1.2 hon) (.inl (dat, k, e0, tnow, ()), ev, ())
+    ⟨_, _, rfl, relV_up _ _ _ _ (hcx X l2 M dat k e0 tnow hdat hk hold' hnw), _, _, rfl, relV_up _ _ _ _ hevr, rfl⟩
+  have hen' := fun e0 hs' => hxc X l10 M ((hrc.2.2.2 M).1.2 hen) (.inl (dat, k, e0, tnow, ()), ())
+    ⟨_, _, rfl, relV_up _ _ _ _ (hcx2 X l9 M dat k e0 tnow hdat hk hs' hnw), rfl⟩
+  have hK := hgn X l4 M
+  have ha1X : X.den M a1.id = if (X.den M gn.1.id).toBool then X.den M gn.2.id else X.den M r.2.id := ha1 X l5 M
+  have hstX : X.den M stt.id = if (X.den M r.1.id).toBool then X.den M a1.id else X.den M init.id := hstt X l6 M
+  have hnfX : X.den M nf.id = .bool !(X.den M r.1.id).toBool := hnf X l7 M
+  have hentX : X.den M ent.id = .bool ((X.den M nf.id).toBool || (X.den M gn.1.id).toBool) := hent X l8 M
+  have hfxX : X.den M fx.id = if (X.den M ent.id).toBool then X.den M xc.1.id else X.den M nilT.id := hfx X l12 M
+  have hb1X : X.den M b1.id = if (X.den M r.1.id).toBool then X.den M oc.2.id else X.den M t.id := hb1 X l13 M
+  have hb2X : X.den M b2.id = if (X.den M ent.id).toBool then X.den M xc.2.id else X.den M t.id := hb2 X l14 M
+  have hcjX : X.den M cj.id = if (X.den M f.id).toBool then X.den M b.id else X.den M t.id := hcj X hX M
+  have hcjH : X.Holds M cj.tm ↔ X.Holds M b1.tm ∧ X.Holds M b2.tm := by
+    have := hb X l15 M
+    rw [TmIn.lift_tm] at this
+    rw [← this]
+    show (X.den M cj.id).toBool = true ↔ _
+    simp only [hcjX, show X.den M f.id = _ from hf1, Val.toBool, ite_true]; rfl
+  show (X.Holds M cj.tm ↔ _) ∧ (X.Holds M cj.tm → RelV L m.state _ (X.den M stt.id) ∧ RelV L _ _ (X.den M fx.id))
   rw [hcjH]
-  have hvo : X.den M (N.view o).id = X.den M o.id := rfl
-  have hoR := fun e0 hold' (hc1 : X.Holds M c1) =>
-    ((rel_sorted (h := rfl) _).1 ((hon' e0 hold').2 hc1)).2
+  have hoR := fun e0 hold' (hc1 : X.Holds M oc.2.tm) => (hon' e0 hold').2 hc1
   unfold keyFits
   cases hfind : (instancesOf m tbl).find? (fun i => (Ty.semWith Dsl.base T m.key).2 k i.key) with
   | none =>
@@ -460,39 +360,39 @@ theorem reactAt_made (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {X0 :
       rw [hstX, hfd]; rfl
     have hentT : X.den M ent.id = .bool true := by
       rw [hentX, hnfX, hfd]; rfl
-    have e1 : X.Holds M b1 := by
-      simp only [TermTable.Holds, hb1X, hfd, Option.isSome_none, htX, Val.toBool]; rfl
-    have e2 : X.Holds M b2 ↔ X.Holds M c2 := by
-      simp only [TermTable.Holds, hb2X, hentT, Val.toBool, ite_true]
-    obtain ⟨f2, r2⟩ := hen' m.initial (by rw [hst]; exact hini)
+    have e1 : X.Holds M b1.tm := by
+      simp only [TermTable.Holds, TmIn.tm, hb1X, hfd, Option.isSome_none, htX, Val.toBool]; rfl
+    have e2 : X.Holds M b2.tm ↔ X.Holds M xc.2.tm := by
+      simp only [TermTable.Holds, TmIn.tm, hb2X, hentT, Val.toBool, ite_true]
+    obtain ⟨f2, r2⟩ := hen' m.initial (by show RelV L m.state _ (X.den M stt.id); rw [hst]; exact hini)
     refine ⟨⟨fun h => f2.1 (e2.1 h.2), fun h => ⟨e1, e2.2 (f2.2 h)⟩⟩, fun h => ⟨?_, ?_⟩⟩
     · show RelV L m.state _ (X.den M stt.id)
       rw [hst]; exact hini
     · show RelV L _ _ (X.den M fx.id)
       rw [hfxX, hentT]
-      exact ((rel_sorted (h := rfl) _).1 (r2 (e2.1 h.2))).2
+      exact r2 (e2.1 h.2)
   | some i =>
     rw [hfind] at hfd
     have hki : i.key = k := by
       have := List.find?_some hfind
       exact ((Ty.beq_isKeyable _ hpl _ _).1 this).symm
     subst hki
-    have hold' := hpick _ (by rw [lookup_eq m hpl tbl hp, hfind]; rfl)
+    have hold' := hold i hfind
     obtain ⟨f1, -⟩ := hon' i.state hold'
-    have e1 : X.Holds M b1 ↔ X.Holds M c1 := by
-      simp only [TermTable.Holds, hb1X, hfd, Option.isSome_some, Val.toBool, ite_true]
+    have e1 : X.Holds M b1.tm ↔ X.Holds M oc.2.tm := by
+      simp only [TermTable.Holds, TmIn.tm, hb1X, hfd, Option.isSome_some, Val.toBool, ite_true]
     unfold Step.reactKey startedOf
     rw [Ty.eqWith_eq, hfind, e1]
     simp only
     cases hon2 : m.on.fn (.inl (dat, i.key, i.state, tnow, ()), ev, ()) with
     | inl u =>
-      have hst : ∀ hc1 : X.Holds M c1, X.den M ent.id = .bool false ∧ X.den M stt.id = X.den M old.id := fun hc1 => by
+      have hst : ∀ hc1 : X.Holds M oc.2.tm, X.den M ent.id = .bool false ∧ X.den M stt.id = X.den M r.2.id := fun hc1 => by
         have h := hoR i.state hold' hc1; rw [hon2] at h
-        have ho0 : X.den M o.id = .ctor N.d 0 [] := next_rel m N.h _ _ h
-        have hg : X.den M g.id = .bool false := by rw [hK.1, hvo, ho0]; simp [Val.is]
+        have ho0 : X.den M oc.1.id = .ctor N.d 0 [] := next_rel m N.h _ _ h
+        have hg : X.den M gn.1.id = .bool false := hK.1.trans (by rw [show X.den M (N.viewIn oc.1).tm.id = _ from ho0]; simp [Val.is])
         refine ⟨by rw [hentX, hnfX, hfd, hg]; rfl, by rw [hstX, hfd, ha1X, hg]; rfl⟩
-      have e2 : ∀ hc1 : X.Holds M c1, X.Holds M b2 := fun hc1 => by
-        simp only [TermTable.Holds, hb2X, (hst hc1).1, htX, Val.toBool]; rfl
+      have e2 : ∀ hc1 : X.Holds M oc.2.tm, X.Holds M b2.tm := fun hc1 => by
+        simp only [TermTable.Holds, TmIn.tm, hb2X, (hst hc1).1, htX, Val.toBool]; rfl
       refine ⟨⟨fun h => ⟨f1.1 h.1, trivial⟩, fun h => ⟨f1.2 h.1, e2 (f1.2 h.1)⟩⟩, fun h => ⟨?_, ?_⟩⟩
       · show RelV L m.state _ (X.den M stt.id)
         rw [(hst h.1).2]; exact hold'
@@ -501,26 +401,27 @@ theorem reactAt_made (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {X0 :
     | inr x' =>
       match x' with
       | .inl (s', ()) =>
-        have hst : ∀ hc1 : X.Holds M c1, X.den M ent.id = .bool true ∧
+        have hst : ∀ hc1 : X.Holds M oc.2.tm, X.den M ent.id = .bool true ∧
             RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree s') (X.den M stt.id) := fun hc1 => by
           have h := hoR i.state hold' hc1; rw [hon2] at h
           obtain ⟨v, hv, hvr⟩ := next_rel m N.h _ _ h
-          replace hv : X.den M o.id = .ctor N.d 1 [v] := hv
-          have hg : X.den M g.id = .bool true := by rw [hK.1, hvo, hv]; simp [Val.is]
+          replace hv : X.den M oc.1.id = .ctor N.d 1 [v] := hv
+          have hg : X.den M gn.1.id = .bool true := hK.1.trans (by rw [show X.den M (N.viewIn oc.1).tm.id = _ from hv]; simp [Val.is])
           refine ⟨by rw [hentX, hnfX, hfd, hg]; rfl, ?_⟩
           rw [hstX, hfd, ha1X, hg]
           simp only [Val.toBool, ite_true]
-          rw [hK.2 hg, hvo, hv]
+          rw [show X.den M gn.2.id = _ from hK.2 hg, show X.den M (N.viewIn oc.1).tm.id = _ from hv]
           simpa [SolverModel.sel] using hvr
-        have e2 : ∀ hc1 : X.Holds M c1, X.Holds M b2 ↔ X.Holds M c2 := fun hc1 => by
-          simp only [TermTable.Holds, hb2X, (hst hc1).1, Val.toBool, ite_true]
+        have e2 : ∀ hc1 : X.Holds M oc.2.tm, X.Holds M b2.tm ↔ X.Holds M xc.2.tm := fun hc1 => by
+          simp only [TermTable.Holds, TmIn.tm, hb2X, (hst hc1).1, Val.toBool, ite_true]
         refine ⟨⟨fun h => ⟨f1.1 h.1, ((hen' s' (hst h.1).2).1).1 ((e2 h.1).1 h.2)⟩,
           fun h => ⟨f1.2 h.1, (e2 (f1.2 h.1)).2 (((hen' s' (hst (f1.2 h.1)).2).1).2 h.2)⟩⟩, fun h => ⟨?_, ?_⟩⟩
         · exact (hst h.1).2
         · show RelV L _ _ (X.den M fx.id)
           rw [hfxX, (hst h.1).1]
-          exact ((rel_sorted (h := rfl) _).1 ((hen' s' (hst h.1).2).2 ((e2 h.1).1 h.2))).2
+          exact (hen' s' (hst h.1).2).2 ((e2 h.1).1 h.2)
       | .inr y => nomatch y
+
 
 /-- What `firstSlots` built from `prev` over `S` means: each slot's first flag is its flag and that no occupied slot
 before it (in `prev`, then in `S`) holds its key. -/
@@ -540,24 +441,22 @@ def PrevEq (X : TermTable) (M : SolverModel) {k : Ty} (x : Tm (L.sort k)) (sl : 
   (X.den M sl.1.id = .bool false → X.den M q.id = .bool false) ∧ ∀ (y key : k.den T), RelV L k y (X.den M sl.2.1.id) →
     RelV L k key (X.den M x.id) → X.den M q.id = .bool ((X.den M sl.1.id).toBool && Ty.deq T k y key)
 
-theorem prevEqs_made {X0 : TermTable} {k : Ty} {eq : EqT (L.sort k)} (heq : ∀ M, EqOk T M L X0 k eq)
-    {x : Tm (L.sort k)} {st : TermTable} (h0 : X0.Le st) (hx : x.Valid st) :
-    {prev : List (Slot [L.sort k])} → SlotsValid st prev →
-    Made st (prevEqs eq prev x st) fun X qs => (∀ q ∈ qs, q.Valid X) ∧ ∀ M, Forall2 (PrevEq (T := T) X M x) prev qs
-  | prev, hp => by
-    unfold prevEqs
-    refine (Made.mapM (R := fun (sl : Slot [L.sort k]) X q => ∀ M, q.Valid X ∧ PrevEq (T := T) X M x sl q) prev
-      fun sl hsl st' h' => ?_).mono fun X qs _ h =>
-      ⟨fun q hq => by obtain ⟨_, _, h'⟩ := forall2_mem_right h q hq; exact (h' SolverModel.arbitrary).1,
-        fun M => forall2_imp (fun _ _ h' => (h' M).2) h⟩
-    obtain ⟨f', x', ⟨⟩⟩ := sl
-    have hv := hp _ hsl
-    refine Made.bind' (Made.forall_models fun M => heq M st' x' x (h0.trans h') (hv.2.1.le h') (hx.le h'))
-      fun q st1 h1 hq => ?_
-    refine (B.and_made (hv.1.le (h'.trans h1)) (hq _ (TermTable.Le.refl _) SolverModel.arbitrary).1).mono
-      fun X a hX ha M => ⟨ha.1, fun hf0 => by rw [ha.2 M, hf0]; rfl, fun y key hy hk => ?_⟩
-    rw [ha.2 M, (hq X ((B.and_made (hv.1.le (h'.trans h1)) (hq _ (TermTable.Le.refl _) SolverModel.arbitrary).1).le.trans hX) M).2 y key hy hk]
-    rfl
+/-- For each slot of `prev`, whether it is occupied by `x`. -/
+def prevEqs {s : SmtSort} (eq : EqIn s t) (prev : SlotsIn t [s]) (x : TmIn t s) : Grown t (TmsIn .bool) :=
+  G.mapT TmIn.plain prev.val fun h sl hsl =>
+    have hv := Stays.le (V := SlotOf fun sl : Slot [s] => sl) (prev.valid sl hsl) h
+    ((eq.lift h).app (G.firstT sl hv, x.lift h)).bind fun h1 q => G.and ⟨sl.1.id, hv.1.le h1⟩ q
+
+theorem prevEqs_keeps {k : Ty} {eq : EqIn (L.sort k) t} (heq : ∀ M, EqMeans (T := T) M L k eq.val)
+    (prev : SlotsIn t [L.sort k]) (x : TmIn t (L.sort k)) :
+    (prevEqs eq prev x).Keeps fun X qs => ∀ M, Forall2 (PrevEq (T := T) X M x.tm) prev.val qs.val :=
+  (G.mapT_keeps (R := fun (sl : Slot [L.sort k]) X q => ∀ M, PrevEq (T := T) X M x.tm sl q) _ _ fun sl hsl _ h =>
+    .bind (Q' := fun {u} X (q : TmIn u .bool) => ∀ M (y z : k.den T), RelV L k y (X.den M sl.2.1.id) →
+      RelV L k z (X.den M x.id) → X.den M q.id = .bool (Ty.deq T k y z)) (fun X hX M => heq M _ _ _ X hX) fun h1 q hq =>
+    (G.and_keeps _ _).mono fun X hX ha M => by
+      have ha : X.den M _ = .bool ((X.den M sl.1.id).toBool && (X.den M q.id).toBool) := ha M
+      exact ⟨fun hf0 => ha.trans (by rw [hf0]; rfl), fun y z hy hz => ha.trans (by
+        rw [hq X ((Grown.le _).trans hX) M y z hy hz]; rfl)⟩).mono fun X _ h M => forall2_imp (fun _ _ h => h M) h
 
 theorem prev_nots {X : TermTable} {k : Ty} {x : Tm (L.sort k)} (key : k.den T)
     (hk : RelV L k key (X.den M x.id)) :
@@ -589,55 +488,52 @@ theorem prev_nots {X : TermTable} {k : Ty} {x : Tm (L.sort k)} (key : k.den T)
   | [], [], _ :: _, _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, _, h, _, _ => h.elim
   | [], [], [], _ :: _, _, _, _, h, _ | (_, _, ()) :: _, _ :: _, _ :: _, [], _, _, _, h, _ => h.elim
 
-theorem firstSlots_made {X0 : TermTable} {k : Ty} {eq : EqT (L.sort k)} (heq : ∀ M, EqOk T M L X0 k eq) :
-    {S : List (Slot [L.sort k])} → {prev : List (Slot [L.sort k])} → {st : TermTable} → X0.Le st →
-    SlotsValid st prev → SlotsValid st S →
-    Made st (firstSlots eq prev S st) fun X fs => (∀ a ∈ fs, a.Valid X) ∧ fs.length = S.length ∧
-      ∀ M, FirstsOk (T := T) X M k prev S fs
-  | [], _, _, _, _, _ => by
-    simp only [firstSlots]
-    exact Made.pure' fun _ _ => ⟨fun _ h => (nomatch h), rfl, fun _ => trivial⟩
-  | (f, x, ()) :: rest, prev, st, h0, hp, hS => by
-    have hS' := slotsValid_cons.1 hS
-    simp only [firstSlots]
-    refine Made.bind' (prevEqs_made heq h0 hS'.1.2.1 hp) fun qs st1 h1 hqs => ?_
-    have hq1 := hqs _ (TermTable.Le.refl _)
-    refine Made.bind' (Made.mapM (R := fun q X n => n.Valid X ∧ ∀ M, X.den M n.id = .bool !(X.den M q.id).toBool) qs
-      fun q hq st' h' => B.not_made ((hq1.1 q hq).le h')) fun ns st2 h2 hns => ?_
-    have hn2 := hns _ (TermTable.Le.refl _)
-    have hnv : ∀ n ∈ ns, n.Valid st2 := fun n hn => by
-      obtain ⟨_, _, h⟩ := forall2_mem_right hn2 n hn; exact h.1
-    refine Made.bind' (B.allT_made hnv) fun all st3 h3 hall => ?_
-    refine Made.bind' (B.and_made (hS'.1.1.le (h1.trans (h2.trans h3))) (hall _ (TermTable.Le.refl _)).1)
-      fun a st4 h4 ha => ?_
+/-- Of each slot of `S`, whether it is occupied and no occupied slot before it, in `prev` or `S`, has its key. -/
+def firstSlots {s : SmtSort} : {t : TermTable} → EqIn s t → (prev : List (Slot [s])) → SlotsValid t prev →
+    (S : List (Slot [s])) → SlotsValid t S → Grown t (TmsIn .bool)
+  | _, _, _, _, [], _ => .pure ⟨[], fun _ h => nomatch h⟩
+  | _, eq, prev, hp, sl :: rest, hS =>
+    have hv := (slotsValid_cons.1 hS).1
+    (prevEqs eq ⟨prev, hp⟩ ⟨sl.2.1.id, hv.2.1⟩).bind fun h1 qs =>
+    (G.mapT TmIn.plain qs.val fun h q hq => G.not ⟨q.id, (qs.valid q hq).le h⟩).bind fun h2 ns =>
+    (G.allT ns.val ns.valid).bind fun h3 all =>
+    (G.and ⟨sl.1.id, hv.1.le (h1.trans (h2.trans h3))⟩ all).bind fun h4 a =>
     have l4 := h1.trans (h2.trans (h3.trans h4))
-    refine Made.bind' (firstSlots_made heq (h0.trans l4)
-      (slotsValid_append.2 ⟨hp.le l4, slotsValid_cons.2 ⟨⟨hS'.1.1.le l4, hS'.1.2.le l4⟩, fun _ h => nomatch h⟩⟩) (hS'.2.le l4))
-      fun fs st5 h5 hfs => Made.pure' fun X hX => ?_
-    obtain ⟨hfv, hfl, hfo⟩ := hfs X hX
-    refine ⟨fun a' h' => ?_, by simp [hfl], fun M => ⟨fun hf0 => ?_, fun svP ysP key hd hy hk => ?_, hfo M⟩⟩
-    · rcases List.mem_cons.1 h' with rfl | h'
-      · exact (ha _ (TermTable.Le.refl _)).1.le (h5.trans hX)
-      · exact hfv a' h'
-    · rw [(ha X (h5.trans hX)).2 M, hf0]; rfl
-    have lX : st3.Le X := h4.trans (h5.trans hX)
-    have hpn := prev_nots key hk ((hqs X (h2.trans (h3.trans lX))).2 M)
-      (forall2_imp (fun _ _ h => h.2 M) (hns X (h3.trans lX))) hd hy
-    rw [(ha X (h5.trans hX)).2 M]
-    congr 2
-    rw [Bool.eq_iff_iff, ← TermTable.Holds, (hall X lX).2 M, hpn]
-    simp
+    (firstSlots (eq.lift l4) (prev ++ [sl])
+      (slotsValid_append.2 ⟨hp.le l4, slotsValid_cons.2 ⟨⟨hv.1.le l4, hv.2.le l4⟩, fun _ h => nomatch h⟩⟩) rest
+      ((slotsValid_cons.1 hS).2.le l4)).bind fun h5 fs =>
+    .pure ⟨a.tm :: fs.val, List.forall_mem_cons.2 ⟨a.valid.le h5, fs.valid⟩⟩
 
-/-- What `reactAt` claims for one bag slot `p` and its output `o` in one model (`reactAt_made`). -/
-def SlotReacts (X : TermTable) (M : SolverModel) (m : MachineV T d e) (tbl : m.table.den0 T) (dat : d.den0 T)
-    (tnow : Int) (ev : e.den0 T) (p : Slot [L.sort m.key] × Tm .bool)
-    (o : (InstanceSlot L m × Tm (L.sort (.list (.dsl .request [e])))) × Tm .bool) : Prop :=
-  o.1.1.flag = p.2 ∧ o.1.1.key = p.1.2.1 ∧ (X.den M p.1.1.id = .bool false → X.Holds M o.2) ∧
-    ∀ k, X.den M p.1.1.id = .bool true → RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M p.1.2.1.id) →
-      (X.Holds M o.2 ↔ keyFits L.count m (instancesOf m tbl) dat tnow ev k) ∧
-      (X.Holds M o.2 → RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree
-          (Step.reactKey m (instancesOf m tbl) dat tnow ev k).1.state) (X.den M o.1.1.entry.id) ∧
-        RelV L (.list (.dsl .request [e])) (startedOf m (instancesOf m tbl) dat tnow ev k) (X.den M o.1.2.id))
+theorem firstSlots_keeps {k : Ty} : {t : TermTable} → {eq : EqIn (L.sort k) t} →
+    (∀ M, EqMeans (T := T) M L k eq.val) → {prev : List (Slot [L.sort k])} → (hp : SlotsValid t prev) →
+    (S : List (Slot [L.sort k])) → (hS : SlotsValid t S) →
+    (firstSlots eq prev hp S hS).Keeps fun X fs => fs.val.length = S.length ∧ ∀ M, FirstsOk (T := T) X M k prev S fs.val
+  | _, _, _, _, _, [], _ => by rw [firstSlots]; exact fun _ _ => ⟨rfl, fun _ => trivial⟩
+  | _, eq, heq, prev, hp, (f, x, ()) :: rest, hS => by
+    rw [firstSlots]
+    refine .bind (prevEqs_keeps heq _ _) fun h1 qs hqs => ?_
+    refine .bind (G.mapT_keeps (R := fun (q : Tm .bool) X n => ∀ M, X.den M n.id = .bool !(X.den M q.id).toBool) _ _
+      fun q _ _ _ => G.not_keeps _) fun h2 ns hns => ?_
+    refine .bind (G.allT_holds _ _) fun h3 all hall => ?_
+    refine .bind (G.and_keeps _ _) fun h4 a ha => ?_
+    refine .bind (Q' := fun {u} X (fs : TmsIn .bool u) => fs.val.length = rest.length ∧ ∀ M,
+      FirstsOk (T := T) X M k (prev ++ [(f, x, ())]) rest fs.val) (by exact firstSlots_keeps (eq := In.lift eq (h1.trans (h2.trans (h3.trans h4)))) heq (prev := prev ++ [(f, x, ())]) _ rest _) fun h5 fs hfs X hX => ?_
+    have l4 := h5.trans hX
+    have l3 := h4.trans l4
+    obtain ⟨hfl, hfo⟩ := hfs X hX
+    refine ⟨congrArg (· + 1) hfl, fun M => ?_⟩
+    have haX : X.den M a.id = .bool ((X.den M f.id).toBool && (X.den M all.id).toBool) := ha X l4 M
+    refine ⟨fun hf0 => ?_, fun svP ysP key hd hy hk => ?_, hfo M⟩
+    · show X.den M a.id = _; rw [haX, hf0]; rfl
+    have hpn := prev_nots key hk (hqs X (h2.trans (h3.trans l3)) M)
+      (forall2_imp (fun _ _ h => h M) (hns X (h3.trans l3))) hd hy
+    show X.den M a.id = _
+    rw [haX]
+    congr 2
+    rw [Bool.eq_iff_iff]
+    show X.Holds M all.tm ↔ _
+    rw [hall X l3 M, hpn]
+    simp
 
 theorem assemble (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {X : TermTable} (tbl : m.table.den0 T)
     (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) :
@@ -739,143 +635,129 @@ theorem assemble (m : MachineV T d e) (hpl : m.key.isKeyable T = true) {X : Term
   | [], _ :: _, _, _, _, _, _, _, h, _, _, _, _, _, _ | _ :: _, [], _, _, _, _, _, _, h, _, _, _, _, _, _ =>
     h.elim
 
-/-- What `reactAt_made` claims of one bag slot `p` and its output `o` (`encodeReact_made`'s per-slot claim). -/
-def ReactAtOk (m : MachineV T d e) (So : List (InstanceSlot L m)) (data : Tm (L.sort d)) (now : Tm .int)
-    (ev : Tm (L.sort e)) (p : Slot [L.sort m.key] × Tm .bool) (X : TermTable)
-    (o : (InstanceSlot L m × Tm (L.sort (.list (.dsl .request [e])))) × Tm .bool) : Prop :=
-  o.1.1.flag = p.2 ∧ o.1.1.key = p.1.2.1 ∧ o.1.1.entry.Valid X ∧ o.1.2.Valid X ∧ o.2.Valid X ∧
-  ∀ M, (m.on.toClosure.fits L.count).1 → (m.entry.toClosure.fits L.count).1 →
-  ∀ (dat : d.den0 T) (tnow : Int) (evv : e.den0 T) (tbl : m.table.den0 T) sv ys,
-    RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
-    RelV (T := T) L e (Ty.up _ m.event_isStructureFree evv) (X.den M ev.id) →
-    SlotsDen X M (So.map InstanceSlot.slot) sv → ys.Perm (Ty.up _ m.table_isStructureFree tbl).1 →
-    Holds2 (ETab L m.key m.state) ys sv → SlotReacts X M m tbl dat tnow evv p o
+/-- The slots of the reacting keys, each with whether it is the first occupied by its key. -/
+def reactSlots (eq : EqIn (L.sort m.key) t) {X0 : TermTable} {rc : ReactCode L m} (hrc : rc.Ok X0) (h0 : X0.Le t)
+    (F : Found L (Ty.machineContext d m.key m.state)) (N : Found L (Ty.next m.state)) (So : InstsIn L m t)
+    (init dflt : TmIn t (L.sort m.state)) (nilT : TmIn t (L.sort (.list (.dsl .request [e])))) (data : TmIn t (L.sort d))
+    (now : TmIn t .int) (ev : TmIn t (L.sort e)) (SB : SlotsIn t [L.sort m.key]) (firsts : TmsIn .bool t) :
+    Grown t (In (AllIn (BothIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m)))
+      (@Tm.Valid (L.sort (.list (.dsl .request [e]))))) (@Tm.Valid .bool)))) :=
+  G.mapT (fun o => o) (SB.val.zip firsts.val) fun h p hp =>
+    have hv := Stays.le (V := SlotOf fun sl : Slot [L.sort m.key] => sl) (SB.valid p.1 (List.of_mem_zip hp).1) h
+    reactAt (eq.lift h) hrc (h0.trans h) F N (So.lift h) (init.lift h) (dflt.lift h) (nilT.lift h) (data.lift h)
+      (now.lift h) (ev.lift h) ⟨p.1.1.id, hv.1⟩ ⟨p.2.id, (firsts.valid p.2 (List.of_mem_zip hp).2).le h⟩ (G.firstT p.1 hv)
+
+/-- A machine's reaction to an event: the table after it, the requests each reacting key starts, and its condition. -/
+def encodeReact {X0 : TermTable} {me : MachineEnv L m} (hme : me.Ok X0) {rc : ReactCode L m} (hrc : rc.Ok X0)
+    (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) (now : TmIn t .int)
+    (ev : TmIn t (L.sort e)) : Grown t fun u => In (ReactOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
+  (HandlerDef.callOpenIn hrc.1 h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 b =>
+  (G.knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] b.1).bind fun h2 SB =>
+  (instSlotsOf me (tbl.lift (h1.trans h2))).bind fun h3 So =>
+  have l3 := h0.trans (h1.trans (h2.trans h3))
+  (firstSlots ((MachineChecks.eqIn hme.2.1).lift l3) [] (fun _ h => nomatch h) SB.val (SB.valid.le h3)).bind
+    fun h4 firsts =>
+  have l4 := h1.trans (h2.trans (h3.trans h4))
+  have l0 := h0.trans l4
+  (reactSlots ((MachineChecks.eqIn hme.2.1).lift l0) hrc l0 me.checks.context.1 me.next (So.lift h4)
+    ⟨me.checks.init.id, hme.2.1.2.2.2.1.le l0⟩ ⟨me.stateDefault.term.id, hme.2.2.1.le l0⟩
+    ⟨me.checks.nil.1.id, hme.2.1.2.1.le l0⟩ (data.lift l4) (now.lift l4) (ev.lift l4) (SB.lift (h3.trans h4)) firsts).bind
+    fun h5 slots =>
+  (G.lit false).bind fun h6 ff =>
+  have l6 := l0.trans (h5.trans h6)
+  have hslots : SlotsValid _ ((slots.val.map (·.1.1)).map InstanceSlot.slot) := List.forall_mem_map.2
+    (List.forall_mem_map.2 fun o ho => Stays.le (V := SlotOf InstanceSlot.slot) (slots.valid o ho).1.1 h6)
+  (G.slotsTerm (L.dtOf m.table) me.table.dt ⟨(slots.val.map (·.1.1) ++ List.replicate (me.table.n - me.instances.n)
+      (⟨ff.tm, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot L m)).map InstanceSlot.slot, by
+    rw [List.map_append, List.map_replicate, slotsValid_append]
+    exact ⟨hslots, slotsValid_replicate (sl := InstanceSlot.slot (⟨ff.tm, _, _⟩ : InstanceSlot L m))
+      ⟨ff.valid, hme.2.2.2.le l6, hme.2.2.1.le l6, trivial⟩ _⟩⟩).bind fun h7 tb =>
+  (G.allT (slots.val.map (·.2)) (List.forall_mem_map.2 fun o ho => (slots.valid o ho).2.le (h6.trans h7))).bind
+    fun h8 all =>
+  (G.andT (b.2.lift (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))))) all).bind fun h9 c =>
+  have l9 := h6.trans (h7.trans (h8.trans h9))
+  .pure (⟨⟨tb.tm, slots.val.map fun o => ⟨o.1.1.flag, o.1.1.key, o.1.2⟩⟩, tb.valid.le (h8.trans h9),
+    fun sl hs => by
+      obtain ⟨_, hi, rfl⟩ := List.mem_map.1 hs
+      obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hi
+      have hv := slots.valid o ho
+      exact ⟨hv.1.1.1.le l9, hv.1.1.2.1.le l9, hv.1.2.le l9, trivial⟩⟩, c)
 
 /-- A machine's reaction to an event: its condition is exact for the fittings of `instances` at the data and of each
 reacting key; where it holds, the new table is the machine step's and the started requests are each key's. -/
-theorem encodeReact_made (m : MachineV T d e) (hor : m.key.orderable T = true) {X0 : TermTable} {me : MachineEnv L m}
-    (hme : me.Ok X0) {rc : ReactCode L m} (hrc : rc.Ok X0) {hd : d.termCoded = true} {he : e.termCoded = true}
-    {tbl : Tm (L.sort m.table)} {data : Tm (L.sort d)} {now : Tm .int} {ev : Tm (L.sort e)} {st : TermTable}
-    (h0 : X0.Le st) (htv : tbl.Valid st) (hdv : data.Valid st) (hnv : now.Valid st)
-    (hev : ev.Valid st) :
-    Made st (encodeReact L hd he m me rc tbl data now ev st) fun X r =>
-      r.1.table.Valid X ∧ SlotsValid X (r.1.starts.map StartSlot.slot) ∧ r.2.Valid X ∧
+theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me : MachineEnv L m} (hme : me.Ok X0)
+    {rc : ReactCode L m} (hrc : rc.Ok X0) (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d))
+    (now : TmIn t .int) (ev : TmIn t (L.sort e)) :
+    (encodeReact hme hrc h0 tbl data now ev).Keeps fun X r =>
       ∀ M, (m.instances.toClosure.fits L.count).1 → (m.on.toClosure.fits L.count).1 →
         (m.entry.toClosure.fits L.count).1 →
       ∀ (dat : d.den0 T) (tnow : Int) (evv : e.den0 T) (tblv : m.table.den0 T),
         RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
         RelV (T := T) L e (Ty.up _ m.event_isStructureFree evv) (X.den M ev.id) →
         RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tblv) (X.den M tbl.id) →
-        (X.Holds M r.2 ↔ m.instances.appFits L.count (dat, ()) ∧
+        (X.Holds M r.2.tm ↔ m.instances.appFits L.count (dat, ()) ∧
           allFit (m.instances.fn (dat, ())) (keyFits L.count m (instancesOf m tblv) dat tnow evv)) ∧
-        (X.Holds M r.2 →
-          (∃ tbl', RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl') (X.den M r.1.table.id) ∧
+        (X.Holds M r.2.tm →
+          (∃ tbl', RelV (T := T) L m.table (Ty.up _ m.table_isStructureFree tbl') (X.den M r.1.val.table.id) ∧
             instancesIn m tbl' = (Step.machineStep dat tnow evv m (instancesIn m tblv)).1) ∧
-          ∃ svX E, SlotsDen X M (r.1.starts.map StartSlot.slot) svX ∧
+          ∃ svX E, SlotsDen X M (r.1.val.starts.map StartSlot.slot) svX ∧
             Holds2 (EStart (L := L) m (instancesOf m tblv) dat tnow evv) E svX ∧
             E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base T m.key).2 (m.instances.fn (dat, ()))))) := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   have hkd := m.key_isStructureFree
   have hbagT : (Ty.bag m.key).isStructureFree T = true := by simp [hkd]
-  have heq : ∀ M, EqOk T M L X0 m.key me.checks.keyEq := hme.2.1.1
-  simp only [encodeReact]
-  refine Made.bind' (instances_exact m hbagT hrc h0 (Code.Valid.ofSorted hd hdv)) fun bc st1 h1 hbc => ?_
-  obtain ⟨bag, c0⟩ := bc
-  have hb1 := hbc _ (TermTable.Le.refl _)
-  have hbagv : Tm.Valid st1 (s := L.sort (.bag m.key)) bag := hb1.1.sorted (Code.sorted?_eq (h := rfl))
-  refine Made.bind' (knownSlotsAll_made hbagv) fun SB st2 h2 hSB => ?_
-  have hSB2 := hSB _ (TermTable.Le.refl _)
-  refine Made.bind' (instSlotsOf_made (L := L) m (dt := me.table.dt) (n := me.table.n) (htv.le (h1.trans h2)))
-    fun So st3 h3 hSo => ?_
-  have hSo3 := hSo _ (TermTable.Le.refl _)
-  refine Made.bind' (firstSlots_made heq (h0.trans (h1.trans (h2.trans h3))) (prev := []) (fun _ h => nomatch h)
-    (hSB2.1.le h3)) fun firsts st4 h4 hfs => ?_
-  have hfs4 := hfs _ (TermTable.Le.refl _)
-  have l4 : st.Le st4 := h1.trans (h2.trans (h3.trans h4))
-  refine Made.bind' (Made.mapM (R := ReactAtOk m So data now ev) (SB.zip firsts) fun p hp st' h' => ?_)
-    fun slots st5 h5 hsl => ?_
-  · obtain ⟨⟨f, kt, ⟨⟩⟩, first⟩ := p
-    have hv := hSB2.1 _ (List.of_mem_zip hp).1
-    have l' : st.Le st' := l4.trans h'
-    have hra := reactAt_made m hpl heq hrc me.checks.context.1 me.next (So := So) (init := me.checks.init)
-      (dflt := me.stateDefault.term) (nilT := me.checks.nil.1) (evc := Code.ofSorted e ev he) (first := first)
-      (h0.trans l') (hSo3.1.le (h4.trans h')) (hme.2.1.2.2.2.1.le (h0.trans l')) (hme.2.2.1.le (h0.trans l'))
-      (hme.2.1.2.1.le (h0.trans l')) (hdv.le l') (hnv.le l') (Code.Valid.ofSorted he (hev.le l'))
-      (hv.1.le ((h3.trans h4).trans h')) (hv.2.1.le ((h3.trans h4).trans h'))
-    refine hra.mono fun X r hX h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1,
-      fun M hon hen dat tnow evv tblv sv ys hdat hnw hevr hSd hp hy => ?_⟩
-    have lX : st'.Le X := hra.le.trans hX
-    have hevR : Smt.Rel (T := T) M L st' e (Ty.up _ m.event_isStructureFree evv) (Code.ofSorted e ev he) :=
-      (rel_ofSorted _).2 ⟨hev.le l', by rw [← TermTable.den_le lX M (hev.le l').1]; exact hevr⟩
-    have hini := (hme.2.1.2.2.2.2 M)
-    rw [← TermTable.den_le (h0.trans (l'.trans lX)) M hme.2.1.2.2.2.1.1] at hini
-    have hnl := ((hme.2.1.2.2.1 M).le (h0.trans (l'.trans lX))).2
-    obtain ⟨hfree, hocc⟩ := h.2.2.2.2.2 M hon hen dat tnow evv tblv sv ys hdat hnw hevR hini hnl hSd hp hy
-    exact ⟨h.1, h.2.1, hfree, hocc⟩
-  have hsl5 := hsl _ (TermTable.Le.refl _)
-  have hR5 : ∀ o ∈ slots, ∃ p ∈ SB.zip firsts, ReactAtOk m So data now ev p st5 o :=
-    fun o ho => forall2_mem_right hsl5 o ho
-  have l15 : st1.Le st5 := h2.trans (h3.trans (h4.trans h5))
-  refine Made.bind' (B.lit_made false) fun ff st6 h6 hff => ?_
-  have hpadV : SlotsValid st6 ((slots.map (·.1.1) ++ List.replicate (me.table.n - me.instances.n)
-      (⟨ff, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot L m)).map InstanceSlot.slot) := by
-    rw [List.map_append, slotsValid_append]
-    refine ⟨fun sl hs => ?_, ?_⟩
-    · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hs
-      obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hi
-      obtain ⟨⟨⟨f, kt, ⟨⟩⟩, first⟩, hp, hr⟩ := hR5 o ho
-      obtain ⟨hfl, hky, hent, -⟩ := hr
-      have hmem := List.of_mem_zip hp
-      refine ⟨?_, ?_, hent.le h6, trivial⟩
-      · show o.1.1.flag.Valid _; rw [hfl]; exact (hfs4.1 _ hmem.2).le (h5.trans h6)
-      · show o.1.1.key.Valid _; rw [hky]; exact (hSB2.1 _ hmem.1).2.1.le ((h3.trans h4).trans (h5.trans h6))
-    · rw [List.map_replicate]
-      exact slotsValid_replicate (sl := InstanceSlot.slot (⟨ff, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot L m)) ⟨(hff _ (TermTable.Le.refl _)).1,
-        hme.2.2.2.le (h0.trans (h1.trans (l15.trans h6))), hme.2.2.1.le (h0.trans (h1.trans (l15.trans h6))), trivial⟩ _
-  refine Made.bind' (slotsTerm_made hpadV) fun t st7 h7 ht => ?_
-  have hc7 : ∀ a ∈ slots.map (·.2), a.Valid st7 := by
-    intro a ha
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 ha
-    obtain ⟨p, -, hr⟩ := hR5 o ho
-    exact hr.2.2.2.2.1.le (h6.trans h7)
-  refine Made.bind' (B.allT_made hc7) fun all st8 h8 hall => ?_
-  refine Made.bind' (B.andT_holds (hb1.2.1.le (l15.trans (h6.trans (h7.trans h8)))) (hall _ (TermTable.Le.refl _)).1)
-    fun cond st9 h9 hcond => Made.pure' fun X hX => ?_
-  have hslX := hsl X (by le_chain)
-  refine ⟨(ht X (by le_chain)).1, fun sl hs => ?_, (hcond X hX).1,
-    fun M hfi hon hen dat tnow evv tblv hdat hnw hevr htb => ?_⟩
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hs
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hi
-    obtain ⟨⟨⟨f, kt, ⟨⟩⟩, first⟩, hp, hr⟩ := forall2_mem_right hslX o ho
-    obtain ⟨hfl, hky, -, hfx, -⟩ := hr
-    have hmem := List.of_mem_zip hp
-    refine ⟨?_, ?_, hfx, trivial⟩
-    · show o.1.1.flag.Valid _; rw [hfl]; exact (hfs4.1 _ hmem.2).le (by le_chain)
-    · show o.1.1.key.Valid _; rw [hky]; exact (hSB2.1 _ hmem.1).2.1.le (by le_chain)
-  have tr : ∀ {s : SmtSort} {u : Tm s} {S : TermTable}, u.Valid S → S.Le X → X.den M u.id = S.den M u.id :=
-    fun hu hle => TermTable.den_le hle M hu.1
-  have hdc : Smt.Rel (T := T) M L st d (Ty.up _ m.data_isStructureFree dat) (Code.ofSorted d data hd) :=
-    (rel_ofSorted _).2 ⟨hdv, by rw [← tr hdv (by le_chain)]; exact hdat⟩
-  obtain ⟨hc0x, hbagR⟩ := (hbc X (by le_chain)).2.2 M hfi dat hdc
-  have hcondX : X.Holds M cond ↔ X.Holds M c0 ∧ ∀ a ∈ slots.map (·.2), X.Holds M a := by
-    rw [(hcond X hX).2 M, (hall X (by le_chain)).2 M]
-  have hbagF : X.Holds M c0 → ∃ svB ysB, SlotsDen X M SB svB ∧ Holds2 (EBag L m.key) ysB svB ∧
+  have heq : ∀ M, EqMeans (T := T) M L m.key (MachineChecks.eqIn hme.2.1).val := eqIn_means hme.2.1.1
+  unfold encodeReact
+  refine .bind (HandlerDef.callOpenIn_keeps hrc.1 hbagT _ _) fun h1 b hbc => ?_
+  refine .bind (G.knownSlotsAll_keeps _) fun h2 SB hSB => ?_
+  refine .bind (instSlotsOf_keeps me _) fun h3 So hSo => ?_
+  refine .bind (firstSlots_keeps (eq := In.lift _ _) heq _ _ _) fun h4 firsts hfs => ?_
+  refine .bind (G.mapT_keeps (R := fun p X o => ∀ M, (m.on.toClosure.fits L.count).1 →
+      (m.entry.toClosure.fits L.count).1 → ∀ (dat : d.den0 T) (tnow : Int) (evv : e.den0 T) (tbl : m.table.den0 T) sv ys,
+        RelV (T := T) L d (Ty.up _ m.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
+        RelV (T := T) L e (Ty.up _ m.event_isStructureFree evv) (X.den M ev.id) →
+        RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (X.den M me.checks.init.id) →
+        RelV (T := T) L (.list (.dsl .request [e])) [] (X.den M me.checks.nil.1.id) →
+        SlotsDen X M (So.val.map InstanceSlot.slot) sv → ys.Perm (Ty.up _ m.table_isStructureFree tbl).1 →
+        Holds2 (ETab L m.key m.state) ys sv → SlotReacts X M m tbl dat tnow evv p o) _ _
+    fun p hp _ h => reactAt_keeps (eq := In.lift _ _) heq hpl hrc _ _ _ _ _ _ _ _ _ _ _ _ _) fun h5 slots hsl => ?_
+  refine .bind (G.lit_keeps false) fun h6 ff hff => ?_
+  refine .bind (G.slotsTerm_keeps _) fun h7 tb ht => ?_
+  refine .bind (G.allT_holds _ _) fun h8 all hall => ?_
+  refine .bind (G.andT_holds _ _) fun h9 cond hcond X hX => ?_
+  intro M hfi hon hen dat tnow evv tblv hdat hnw hevr htb
+  have l8 := h9.trans hX
+  have l7 := h8.trans l8
+  have l6 := h7.trans l7
+  have l5 := h6.trans l6
+  have l4 := h5.trans l5
+  have l3 := h4.trans l4
+  have l2 := h3.trans l3
+  have l1 := h2.trans l2
+  have lX : X0.Le X := h0.trans (h1.trans l1)
+  obtain ⟨SB, hSBv⟩ := SB
+  obtain ⟨firsts, hfv⟩ := firsts
+  obtain ⟨slots, hslv⟩ := slots
+  obtain ⟨hc0x, hbagR⟩ := hbc X l1 M ((hrc.1.2 M).1.2 hfi) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩
+  have hcondX : X.Holds M cond.tm ↔ X.Holds M b.2.tm ∧ ∀ a ∈ slots.map (·.2), X.Holds M a := by
+    rw [hcond X hX M, hall X l8 M]; rfl
+  have hbagF : X.Holds M b.2.tm → ∃ svB ysB, SlotsDen X M SB svB ∧ Holds2 (EBag L m.key) ysB svB ∧
       ysB.Perm (Ty.up _ hbagT (m.instances.fn (dat, ()))) := by
     intro hc0
-    obtain ⟨sv, ys, hv, hl, hw, hp, hh⟩ := bag_view (hbagR hc0) me.instances.h
-    obtain ⟨svB, hSd, hHy⟩ := SlotsDen.holds2 (slotReads_den ((hSB X (by le_chain)).2.2 M sv hv hl hw)) hh
+    obtain ⟨sv, ys, hv, hl, hw, hp, hh⟩ := bag_view (b := b.1.tm) ⟨b.1.valid.le l1, hbagR hc0⟩ me.instances.h
+    obtain ⟨svB, hSd, hHy⟩ := SlotsDen.holds2 (slotReads_den ((hSB X l2).2 M sv hv hl hw)) hh
     exact ⟨svB, ys, hSd, hHy, hp⟩
-  have htR : Smt.Rel (T := T) M L X (.table m.key m.state) (Ty.up _ m.table_isStructureFree tblv) tbl :=
-    ⟨htv.le (by le_chain), htb⟩
-  obtain ⟨svT, ysT, hvT, hlT, hwT, hpT, hhT⟩ := table_view htR me.table.h
-  have hSoX := (hSo X (by le_chain)).2.2 M svT hvT hlT hwT
+  obtain ⟨svT, ysT, hSoX, -, -, hpT, hhT⟩ := hSo X l3 M tblv htb
+  have hini := hme.2.1.2.2.2.2 M
+  rw [← TermTable.den_le lX M hme.2.1.2.2.2.1.1] at hini
   have hreacts : Forall2 (SlotReacts X M m tblv dat tnow evv) (SB.zip firsts) slots :=
-    forall2_imp (fun p o h => h.2.2.2.2.2 M hon hen dat tnow evv tblv svT ysT hdat hnw hevr hSoX hpT hhT) hslX
-  have Q : X.Holds M c0 → ((∀ a ∈ slots.map (·.2), X.Holds M a) ↔
+    forall2_imp (fun p o h => h M hon hen dat tnow evv tblv svT ysT hdat hnw hevr hini
+      ((hme.2.1.2.2.1 M).le lX).2 hSoX hpT hhT) (hsl X l5)
+  have Q : X.Holds M b.2.tm → ((∀ a ∈ slots.map (·.2), X.Holds M a) ↔
       allFit (m.instances.fn (dat, ())) (keyFits L.count m (instancesOf m tblv) dat tnow evv)) := by
     intro hc0
     obtain ⟨svB, ysB, hSd, hHy, hpB⟩ := hbagF hc0
-    have hF := forall2_zip_left (Nat.le_of_eq hfs4.2.1.symm) hreacts
+    have hF := forall2_zip_left (Nat.le_of_eq (hfs X l4).1.symm) hreacts
     rw [slots_holds2 (P := fun y => keyFits L.count m (instancesOf m tblv) dat tnow evv (Ty.down _ hkd y)) SB svB hSd
       ysB hHy _ (forall2_imp ?_ hF)]
     · rw [Ty.up_bag _ hbagT hkd] at hpB
@@ -896,7 +778,7 @@ theorem encodeReact_made (m : MachineV T d e) (hor : m.key.orderable T = true) {
   obtain ⟨hc0, hcs⟩ := hcondX.1 hc
   obtain ⟨svB, ysB, hSd, hHy, hpB⟩ := hbagF hc0
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hXs, hhX⟩ := assemble m hpl tblv dat tnow evv SB svB ysB [] [] []
-    hSd hHy trivial trivial ((hfs X (by le_chain)).2.2 M) hreacts
+    hSd hHy trivial trivial ((hfs X l4).2 M) hreacts
     (fun o ho => hcs _ (List.mem_map_of_mem (f := (·.2)) ho))
   simp only [List.nil_append, List.map_nil] at hE
   rw [show dedupBy (Ty.semWith Dsl.base T m.key).2 [] = [] from rfl, List.nil_append] at hE
@@ -928,11 +810,12 @@ theorem encodeReact_made (m : MachineV T d e) (hor : m.key.orderable T = true) {
     exact (dedupBy_perm (Ty.beq_isKeyable _ hpl) hb).trans
       (List.mergeSort_perm _ (fun a b => (Ty.cmp m.key a b).isLE)).symm
   refine ⟨⟨m.tableOf S, ?_, instancesOf_entries m S (hO ▸ hsorted)⟩, svX, E,
-    by simpa [List.map_map, Function.comp_def, StartSlot.slot] using hXs, hhX, hEp⟩
+    by simpa only [Grown.pure, List.map_map, Function.comp_def, StartSlot.slot] using hXs, hhX, hEp⟩
   have hpad := slotsDen_replicate (X := X) (M := M) (ss := [L.sort m.key, L.sort m.state]) false
-    (me.keyDefault.term, me.stateDefault.term, ()) ((hff X (by le_chain)).2 M) (me.table.n - me.instances.n)
-  have hlS : svN.length = me.instances.n := by rw [hlN, hSB2.2.1]
-  have hden := (ht X (by le_chain)).2 M _ (by
+    (me.keyDefault.term, me.stateDefault.term, ()) (f := ff.tm) (hff X l6 M) (me.table.n - me.instances.n)
+  have hlS : svN.length = me.instances.n := hlN.trans (hSB X l2).1
+  have hden := ht X l7 M _ (by
+    dsimp only
     rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad)
   have hocc : occupied (svN ++ List.replicate (me.table.n - me.instances.n)
       (false, SlotItems.dens X M (ss := [L.sort m.key, L.sort m.state]) (me.keyDefault.term, me.stateDefault.term, ()))) =
@@ -941,7 +824,7 @@ theorem encodeReact_made (m : MachineV T d e) (hor : m.key.orderable T = true) {
   have hup : (Ty.up (T := T) _ m.table_isStructureFree (m.tableOf S)).1 =
       (instEntries m S.1).map fun p => (Ty.up (T := T) _ hkd p.1, Ty.up _ m.state_isStructureFree p.2) :=
     Ty.up_table (T := T) m.key m.state m.table_isStructureFree hkd m.state_isStructureFree (m.tableOf S)
-  refine (table_mk me.table.h (ht X (by le_chain)).1 hden ?_ ?_ (ys := E.map (entryUp m (instancesOf m tblv) dat tnow evv))
+  refine (table_mk me.table.h (tb.valid.le l7 : Tm.Valid X tb.tm) hden ?_ ?_ (ys := E.map (entryUp m (instancesOf m tblv) dat tnow evv))
     ?_ ?_).2
   · simp only [List.length_append, List.length_replicate, hlS]; have := me.hslots; omega
   · intro p hp

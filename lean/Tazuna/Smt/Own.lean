@@ -273,37 +273,22 @@ theorem ownSlots_made : {st : TermTable} → (S : List (Slot [L.sort (.dsl .requ
       · simp only [List.zipIdx_cons]
         exact hp.cons _
 
-/-- The queue's slots `S` with the condition `qs` on each: what the pick of a request reads. -/
-def ownHits (S : List (OwnSlot L e)) (qs : List (Tm .bool)) : List (Tm .bool × Tm .bool × Tm (L.sort (.dsl .request [e]))) :=
-  List.zipWith (fun sl q => (sl.1, q, sl.2.2.1)) (S.map OwnSlot.slot) qs
-
-theorem ownHits_valid {X : TermTable} {S : List (OwnSlot L e)} {qs : List (Tm .bool)} (hS : SlotsValid X (S.map OwnSlot.slot))
-    (hq : ∀ q ∈ qs, q.Valid X) : ∀ h ∈ ownHits S qs, h.1.Valid X ∧ h.2.1.Valid X := fun h hh => by
-  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hh
-  simp only [ownHits, List.getElem_zipWith]
-  exact ⟨(hS _ (List.getElem_mem _)).1, hq _ (List.getElem_mem _)⟩
-
 /-- The request at place `k` of the queue `S`: whether there is one, and it (`dflt` where there is none). -/
 def OwnsIn.at {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sort (.dsl .request [e]))) (k : Int) :
     Grown t (fun u => TmIn u .bool × TmIn u (L.sort (.dsl .request [e]))) :=
   (G.int k).bind fun h1 kt =>
   (G.mapT TmIn.plain S.val fun {_} hle s hs =>
     G.eq ⟨s.place.id, (S.valid _ (List.mem_map_of_mem hs)).2.1.le (h1.trans hle)⟩ (kt.lift hle)).bind fun h2 qs =>
-  have hS := S.valid.le (h1.trans h2)
-  have hh := ownHits_valid hS qs.valid
-  (G.mapT TmIn.plain (ownHits S.val qs.val) fun {_} hle p hp =>
-    G.and ⟨p.1.id, (hh p hp).1.le hle⟩ ⟨p.2.1.id, (hh p hp).2.le hle⟩).bind fun h3 hits =>
-  (G.anyT hits.val hits.valid).bind fun h4 any =>
-  (B.grown _ (Made.forall_models fun M => pickT_made (M := M) (E := EOwn L e)
-    (P := fun z : RequestV T e × Nat => (z.2 : Int) == k) (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1)
-    (fun z v => RelV L (.dsl .request [e]) z.1 v) (dflt.valid.le (by le_chain)) (hS.le (by le_chain))
-    (QsValid.le qs.valid (by le_chain)) fun sl hsl => (hS _ hsl).2.2.1.le (by le_chain))).bind fun h5 r =>
-  .pure (any.lift h5, ⟨r.val.id, (r.holds _ (.refl _) SolverModel.arbitrary).1⟩)
+  have l2 := h1.trans h2
+  (G.anyBothT ⟨S.val.map OwnSlot.slot, S.valid.le l2⟩ qs).bind fun h3 any =>
+  (G.pickT (ss := [.int, L.sort (.dsl .request [e])]) G.secondT (dflt.lift (l2.trans h3)) (S.val.map OwnSlot.slot)
+    (S.valid.le (l2.trans h3)) qs.val (Stays.le (V := AllIn (@Tm.Valid .bool)) qs.valid h3)).bind fun h4 r =>
+  .pure (any.lift h4, r)
 
 /-- Where the queue holds `os` from place `q0` on, the request at place `q0 + i` is there exactly where `os` has an
 `i`th, and is that one. -/
 theorem OwnsIn.at_keeps {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sort (.dsl .request [e]))) (k : Int) :
-    (S.at (T := T) dflt k).Keeps fun X r => ∀ M (os : List (RequestV T e)) (q0 i : Nat),
+    (S.at dflt k).Keeps fun X r => ∀ M (os : List (RequestV T e)) (q0 i : Nat),
       OwnAt X M L S.val (os.zipIdx q0) → k = ((q0 + i : Nat) : Int) →
       X.den M r.1.id = .bool (decide (i < os.length)) ∧
         ∀ hi : i < os.length, RelV L (.dsl .request [e]) os[i] (X.den M r.2.id) := by
@@ -312,11 +297,16 @@ theorem OwnsIn.at_keeps {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sor
   refine Grown.Keeps.bind (G.mapT_keeps (R := fun (s : OwnSlot L e) X (q : Tm .bool) =>
     ∀ M, X.den M q.id = .bool (X.den M s.place.id == .int k)) _ _ fun s hs {_} hle X hX M => ?_) fun h2 qs hqs => ?_
   · exact (G.eq_keeps _ _ X hX M).trans (by rw [TmIn.lift_id, hkt X (hle.trans ((Grown.le _).trans hX)) M])
-  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (h : Tm .bool × Tm .bool × Tm (L.sort (.dsl .request [e]))) X
-    (a : Tm .bool) => ∀ M, X.den M a.id = .bool ((X.den M h.1.id).toBool && (X.den M h.2.1.id).toBool)) _ _
-    fun h hh {_} hle => G.and_keeps _ _) fun h3 hits hhits => ?_
-  refine Grown.Keeps.bind (G.anyT_keeps _ _) fun h4 any hany => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 pk hpk X hX M os q0 i hown hk => ?_
+  refine .bind (G.anyBothT_keeps _ _) fun h3 any hany => ?_
+  refine .bind (Q' := fun {u} X (r : TmIn u (L.sort (.dsl .request [e]))) => ∀ M sv zs,
+      Aligned X M (EOwn L e) (fun z : RequestV T e × Nat => (z.2 : Int) == k) (S.val.map OwnSlot.slot) qs.val sv zs →
+      ∀ z, zs.find? (fun z : RequestV T e × Nat => (z.2 : Int) == k) = some z →
+        RelV L (.dsl .request [e]) z.1 (X.den M r.id)) (fun X hX M => G.pickT_keeps (M := M) (E := EOwn L e)
+    (P := fun z : RequestV T e × Nat => (z.2 : Int) == k) (V := fun z v => RelV L (.dsl .request [e]) z.1 v)
+    (fun _ sl _ y ⟨_, h, hv⟩ => by
+      obtain ⟨f, a, b, ⟨⟩⟩ := sl
+      simp only [SlotItems.dens, List.cons.injEq] at h
+      exact h.2.1 ▸ hv) _ _ _ _ _ X hX) fun h4 pk hpk X hX M os q0 i hown hk => ?_
   dsimp only [Grown.pure, TmIn.lift_id]
   obtain ⟨sv, zs, hSd, -, hh, hp⟩ := hown
   have hA : Aligned X M (EOwn L e) (fun z : RequestV T e × Nat => (z.2 : Int) == k) (S.val.map OwnSlot.slot)
@@ -327,16 +317,8 @@ theorem OwnsIn.at_keeps {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sor
       simp only [OwnSlot.slot, SlotItems.dens, List.cons.injEq] at hz
       rw [hq, hz.1]; rfl
     · exact forall2_map OwnSlot.slot (fun o q hr => ⟨o, rfl, hr M⟩) (hqs X (by le_chain))
-  have hanyz : X.den M any.id = .bool (zs.any fun z => (z.2 : Int) == k) := by
-    rw [hany X (by le_chain) M]
-    congr 1
-    exact anyHits_den (fun (xs : SlotItems [.int, L.sort (.dsl .request [e])]) => xs.2.1)
-      (forall2_imp (fun _ _ h => h M) (hhits X (by le_chain))) hA
-  have hpick : ∀ z, zs.find? (fun z : RequestV T e × Nat => (z.2 : Int) == k) = some z →
-      RelV L (.dsl .request [e]) z.1 (X.den M pk.val.id) :=
-    (hpk X hX M).2 sv zs hA fun y xs ⟨zx, hz, hyz⟩ => by
-      simp only [SlotItems.dens, List.cons.injEq] at hz
-      rw [hz.2.1]; exact hyz
+  have hanyz : X.den M any.id = .bool (zs.any fun z => (z.2 : Int) == k) := hany X (by le_chain) M sv zs hA
+  have hpick := hpk X hX M sv zs hA
   have hplace : ∀ z ∈ zs, (z.2 : Int) = ((q0 + i : Nat) : Int) → ∃ hi : i < os.length, z = (os[i], q0 + i) := by
     intro z hz he
     have hm := hp.mem_iff.1 hz

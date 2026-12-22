@@ -845,6 +845,15 @@ theorem _root_.Tazuna.Smt.G.caseK_keeps {s : SmtSort} {d k j : Nat} {t : TermTab
   simp only [CaseOk, TmIn.tm, TermTable.den_le hX M (TmIn.id_lt _), TermTable.den_le (hle.trans hX) M x.valid.1]
   exact e
 
+theorem _root_.Tazuna.Smt.G.selK_keeps {s : SmtSort} {d k j : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
+    (G.selK d k j x : Grown t (TmIn · s)).Keeps fun X r => ∀ M, X.den M r.id = M.sel d k j (X.den M x.id) := fun X hX M => by
+  rw [TmIn.den_at _ hX, Grown.val_den, G.selK_den, TmIn.den_at x ((G.selK d k j x : Grown t (TmIn · s)).le.trans hX)]
+
+theorem _root_.Tazuna.Smt.G.andK_keeps {t : TermTable} (a b : TmIn t .bool) : (G.andK a b).Keeps fun X r =>
+    ∀ M, X.den M r.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := fun X hX M => by
+  have hle := (G.andK a b).le.trans hX
+  rw [TmIn.den_at _ hX, Grown.val_den, G.andK_den, TmIn.den_at a hle, TmIn.den_at b hle]
+
 theorem _root_.Tazuna.Smt.G.testK_keeps {d k : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
     (G.testK d k x).Keeps fun X r => ∀ M, X.den M r.id = .bool ((X.den M x.id).is d k) := fun X hX M => by
   rw [TmIn.den_at _ hX, Grown.val_den, G.testK_den, TmIn.den_at x ((G.testK d k x).le.trans hX)]

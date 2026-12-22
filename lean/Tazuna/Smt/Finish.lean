@@ -33,30 +33,6 @@ section
 variable {L : Layout} {P : List (AnySite T)}
 open TermTable
 
-variable (L) in
-/-- The rules over the data applied, in place: each rule's condition by name, and their fitting condition. -/
-def encodeInvariants {d : Ty} (hd : d.isStructureFree T = true) {hdT : d.termCoded = true} {rs : List (RuleV T d)}
-    {X0 : TermTable} (inv : RulesCode L d) (hinv : RulesCode.Ok X0 rs inv) {t : TermTable} (hX : X0.Le t)
-    (data : TmIn t (L.sort d)) : Grown t (fun u => RulesIn u × TmIn u .bool) :=
-  (B.grown _ (RulesCode.apply_made hd hinv hX (Code.Valid.ofSorted hdT data.valid))).bind fun _ r =>
-  have hr : r.val.2.Valid _ ∧ ∀ p ∈ r.val.1, p.2.Valid _ := ⟨(r.holds _ (.refl _)).1, (r.holds _ (.refl _)).2.1⟩
-  .pure (⟨r.val.1, hr.2⟩, ⟨r.val.2.id, hr.1⟩)
-
-/-- The rules over the data applied: what `RulesCode.apply_made` says, for data related to a value. -/
-theorem encodeInvariants_keeps {d : Ty} (hd : d.isStructureFree T = true) {hdT : d.termCoded = true}
-    {rs : List (RuleV T d)} {X0 : TermTable} (inv : RulesCode L d) (hinv : RulesCode.Ok X0 rs inv) {t : TermTable}
-    (hX : X0.Le t) (data : TmIn t (L.sort d)) :
-    (encodeInvariants L hd (hdT := hdT) inv hinv hX data).Keeps fun X r =>
-      ∀ M, RuleV.fits L.count rs → ∀ dat, RelV (T := T) L d (Ty.up _ hd dat) (X.den M data.id) →
-        (X.Holds M r.2.tm ↔ RuleV.appFits L.count rs dat) ∧
-        (X.Holds M r.2.tm → brokenIn X M r.1.val = Step.broken (rulesAt rs dat)) := by
-  unfold encodeInvariants
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 r hr => fun X hX => ?_
-  dsimp only [Grown.pure]
-  intro M hf dat hdat
-  exact (hr X hX).2.2 M hf dat ((rel_ofSorted _).2 ⟨data.valid, by
-    erw [← TermTable.den_le (h1.trans hX) M data.valid.1]; exact hdat⟩)
-
 theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermTable} :
     (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) →
     {t : TermTable} → (h0 : X0.Le t) → (data : TmIn t (L.sort d)) →
@@ -123,7 +99,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
   have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.2.2.2.1
   (encodePending L senv.toStepEnv (pending.lift (by le_chain)) ⟨(o.val.news ++ sc.1.val.terms.done.news).map PendingSlot.slot,
     by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1⟩⟩).bind fun {t3} h3 pp =>
-  (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hfin.2.1
+  (RulesCode.applyIn v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hfin.2.1
     (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.1.le h3⟩).bind fun {t4} h4 ri =>
   (encodeInstChecks L v.machines senv.machines senv.ok.machines (by le_chain)
     ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
@@ -223,7 +199,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
   refine Grown.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
   refine Grown.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
-  refine Grown.Keeps.bind (encodeInvariants_keeps _ _ _ _ _) fun {t4} h4 ri hri => ?_
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps _ _ _ _ _) fun {t4} h4 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
   refine Grown.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
   refine Grown.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_

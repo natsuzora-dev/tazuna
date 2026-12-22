@@ -736,32 +736,6 @@ theorem guards_forall2 {ss : List SmtSort} {T : TermTable} {M : SolverModel} : {
     rw [List.forall_mem_cons, ← ih, h']
     exact Iff.rfl
 
-/-- Each occupied slot's guard holds: what `guardsT` means. -/
-theorem guardsT_made {ss : List SmtSort} {st : TermTable} {S : List (Slot ss)} {cs : List (Tm .bool)} (hS : SlotsValid st S)
-    (hc : QsValid st cs) :
-    Made st (guardsT S cs st) fun T r => r.Valid T ∧ ∀ M, (T.Holds M r ↔ GuardsHold T M S cs) := by
-  simp only [guardsT]
-  refine Made.bind' (Made.mapM (R := fun p T o => o.Valid T ∧ ∀ M, (T.Holds M o ↔ (T.Holds M p.1 → T.Holds M p.2)))
-    (List.zipWith (fun (f, _) c => (f, c)) S cs) fun p hp st' h' => ?_) fun os st1 h1 hos => ?_
-  · obtain ⟨sl, hsl, c, hc', rfl⟩ := mem_zipWith_of hp
-    obtain ⟨f, xs⟩ := sl
-    have hf : f.Valid st' := (hS _ hsl).1.le h'
-    have hcv := (hc c hc').le h'
-    refine Made.bind' (B.not_made hf) fun nf st2 h2 hnf => ?_
-    have ho := B.or_made (hnf _ (TermTable.Le.refl _)).1 (hcv.le h2)
-    refine ho.mono fun T r hT hr => ⟨hr.1, fun M => ?_⟩
-    have e1 := (hnf T (ho.le.trans hT)).2 M
-    show T.Holds M r ↔ (T.Holds M f → T.Holds M c)
-    simp only [TermTable.Holds, hr.2 M, e1, toBool_bool]
-    cases (T.den M f.id).toBool <;> cases (T.den M c.id).toBool <;> simp
-  · have hos1 := hos _ (TermTable.Le.refl _)
-    have ha := B.allT_made (st := st1) (as := os) fun o ho => by
-      obtain ⟨_, _, hR⟩ := forall2_mem_right hos1 o ho
-      exact hR.1
-    refine ha.mono fun T r hT hr => ⟨hr.1, fun M => ?_⟩
-    rw [hr.2 M]
-    exact guards_forall2 (forall2_imp (fun p o h => (h.2 M)) (hos T (ha.le.trans hT)))
-
 theorem slotGuards_exact {ps : List Ty} {r : Ty} {φ : Fitting T (.fn ps r)} {X : TermTable} {α : Type}
     {E : α → List Val → Prop} (toD : α → Ty.dens T ps) (toF : Fittings T ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {ss : List SmtSort} {S : List (Slot ss)}

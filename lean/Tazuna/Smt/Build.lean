@@ -364,9 +364,6 @@ macro_rules
       implies_true, and_true, Option.some.injEq, forall_eq'] <;>
       simp_all [Tm.Valid]))
 
-theorem B.var_made (s : SmtSort) (n : Nat) : Made st (B.var s n st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.vars n :=
-  B.node_made (by simp [NodeF.wants, NodeF.kids])
-
 theorem B.param_made (s : SmtSort) (i : Nat) : Made st (B.param s i st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.params i :=
   B.node_made (by simp [NodeF.wants, NodeF.kids])
 
@@ -634,6 +631,10 @@ def add (a b : TmIn t .int) : Grown t (TmIn · .int) :=
   node (.add a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
+def sub (a b : TmIn t .int) : Grown t (TmIn · .int) :=
+  node (.sub a.id b.id) (TermTable.fits_of (by
+    simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
+
 def lt (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
   node (.lt a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
@@ -695,6 +696,9 @@ theorem eq_den (a b : TmIn t s) (M : SolverModel) : (eq a b).den M = .bool (a.de
 
 theorem add_den (a b : TmIn t .int) (M : SolverModel) :
     (add a b).den M = .int ((a.den M).toInt + (b.den M).toInt) := node_den M
+
+theorem sub_den (a b : TmIn t .int) (M : SolverModel) :
+    (sub a b).den M = .int ((a.den M).toInt - (b.den M).toInt) := node_den M
 
 theorem lt_den (a b : TmIn t .int) (M : SolverModel) :
     (lt a b).den M = .bool (decide ((a.den M).toInt < (b.den M).toInt)) := node_den M
@@ -784,6 +788,12 @@ theorem add_keeps (a b : TmIn t .int) :
   fun X hX M => by
     rw [TmIn.den_at _ hX, Grown.val_den, add_den, TmIn.den_at a ((add a b).le.trans hX),
       TmIn.den_at b ((add a b).le.trans hX)]
+
+theorem sub_keeps (a b : TmIn t .int) :
+    (sub a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt - (X.den M b.id).toInt) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, sub_den, TmIn.den_at a ((sub a b).le.trans hX),
+      TmIn.den_at b ((sub a b).le.trans hX)]
 
 theorem int_keeps (n : Int) : (int (t := t) n).Keeps fun X c => ∀ M, X.den M c.id = .int n :=
   fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, int_den]

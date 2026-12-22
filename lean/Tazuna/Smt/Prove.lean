@@ -1177,14 +1177,13 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   (stateContext lf coded (S.lift h2)).bind fun {t3} h3 ctx =>
   (inp.wfT senv.inputs).bind fun {t4} h4 iwf =>
   (StepOutIn.case ⟨es.val.out, he.1.le (by le_chain)⟩).bind fun {t5} h5 case =>
-  have hS5 := S.valid.le (by le_chain)
-  (B.grown (t := t5) _ (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hok.machines S.val.machines
-    (by le_chain) hS5.1 hS5.2.2.2.2.2)).bind fun {t6} h6 shape =>
+  (shapesT v.machines senv.machines hok.machines (by le_chain) (S.tables.lift (by le_chain))
+    (S.data.lift (by le_chain))).bind fun {t6} h6 shape =>
   (boundsT L (S.data.lift (by le_chain)) (S.tables.lift (by le_chain))).bind fun {t7} h7 bc =>
   (inputT L inp).bind fun {t8} h8 ic =>
   let asked := asking [bc.lift h8, ic]
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.1.2.1
-  (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
+  (RulesCode.applyIn v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
     (by le_chain) (S.data.lift (by le_chain))).bind fun {t10} h10 ri =>
   (encodeInstChecks L v.machines senv.machines hok.machines (by le_chain)
     (S.tables.lift (by le_chain)) (S.data.lift (by le_chain)) (S.now.lift (by le_chain))).bind fun {t11} h11 rc =>
@@ -1206,11 +1205,11 @@ invariants, condition, bound and each target's goal, built from `t`. -/
     StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ inp.command? g).bind
     fun {t21} h21 goals =>
   .pure ⟨S.lift (by le_chain), es.lift (by le_chain),
-    ⟨[ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.val] ++ asked.map (·.tm), side.tm, held.tm,
+    ⟨[ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.tm] ++ asked.map (·.tm), side.tm, held.tm,
       es.val.cond, bound.tm, goals.val,
       kindRoots_valid (ctx.wf.lift (by le_chain)).valid (iwf.lift (by le_chain)).valid (ctx.below.lift (by le_chain)).valid
         (ctx.names.lift (by le_chain)).valid (case.lift (by le_chain)).valid
-        ((shape.holds t21 (by le_chain)).1)
+        (shape.valid.le (by le_chain))
         (fun x hx => by obtain ⟨c, -, rfl⟩ := List.mem_map.1 hx; exact (c.lift (by le_chain)).valid)
         (side.lift (by le_chain)).valid (held.lift (by le_chain)).valid (he.2.1.le (by le_chain)) (bound.lift (by le_chain)).valid goals.valid⟩⟩
 
@@ -1283,10 +1282,10 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   refine Grown.Keeps.bind (stateContext_keeps chk coded _) fun h3 ctx hctx => ?_
   refine Grown.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := chk.callerStructureFree) inp) fun h4 iwf hiwf => ?_
   refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h5 case hcase => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 shape hshape => ?_
+  refine Grown.Keeps.bind (shapesT_keeps _ _ _ _ _ _) fun h6 shape hshape => ?_
   refine Grown.Keeps.bind (boundsT_keeps _ _) fun h7 bc hbc => ?_
   refine Grown.Keeps.bind (inputT_keeps (hc := chk.callerStructureFree) inp) fun h8 ic hic => ?_
-  refine Grown.Keeps.bind (encodeInvariants_keeps _ _ _ _ _) fun h10 ri hri => ?_
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps _ _ _ _ _) fun h10 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun h11 rc hrc => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a1 ha1 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
@@ -1324,8 +1323,8 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hriX := hri X e10
   have hckX := hrc X e11
   refine ⟨hS X e1, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_⟩
-  · refine ⟨ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.val, bc.tm, ic.tm, _, rfl,
-      fun c hc => ?_, hctxX.1, hctxX.2, fun M => (hiwfX M).1, fun M => (hiwfX M).2, hcase X e5, (hshape X e6).2, hbc X e7,
+  · refine ⟨ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.tm, bc.tm, ic.tm, _, rfl,
+      fun c hc => ?_, hctxX.1, hctxX.2, fun M => (hiwfX M).1, fun M => (hiwfX M).2, hcase X e5, hshape X e6, hbc X e7,
       hic X e8⟩
     obtain ⟨c, hc', rfl⟩ := List.mem_map.1 hc
     rcases List.mem_cons.1 (List.mem_filter.1 hc').1 with rfl | h

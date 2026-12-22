@@ -190,20 +190,14 @@ def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (s
   have rt : TmIn _ (L.sort v.data) := ⟨(Code.sorted v.data rca.val.1 senv.tys.data).id,
     hrc.1.sorted (Code.sorted?_eq (h := senv.tys.data))⟩
   have l2 := h1.trans h2
-  (B.grown (P := fun X (o : PerMachine (ReactOut L) v.machines × Tm .bool) =>
-      (∀ p ∈ (o.1.map (·.table)).toSigma, p.2.Valid X) ∧
-      (∀ p ∈ (o.1.map (·.starts)).toSigma, SlotsValid X (p.2.map StartSlot.slot)) ∧ o.2.Valid X)
-    (encodeMachines L senv.tys.data senv.tys.event v.machines senv.machines xs.val rt.tm now.tm ev.tm)
-    ((encodeMachines_made (hd := senv.tys.data) (he := senv.tys.event) v.machines senv.machines xs.val chk.keys
-      hok.machines (h0.trans l2) (fun p hp => (xs.valid p hp).le l2) rt.valid (now.valid.le l2)
-      (ev.valid.le l2)).mono fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩)).bind fun h3 oc =>
-  have hoc := oc.holds _ (.refl _)
+  (encodeMachines v.machines senv.machines hok.machines (h0.trans l2) (xs.lift l2) rt (now.lift l2) (ev.lift l2)).bind
+    fun h3 oc =>
   have l3 := l2.trans h3
   (B.grown (P := fun X o => SlotsValid X (o.1.map PendingSlot.slot) ∧ o.2.1.Valid X ∧
       SlotsValid X (o.2.2.1.map OwnSlot.slot) ∧ o.2.2.2.Valid X)
-    (encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (oc.val.1.map (·.starts)) n.tm q.tm)
-    ((encodeStarts_made chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines (oc.val.1.map (·.starts))
-      (hok.pdflt.le (h0.trans l3)) hoc.2.1 (n.valid.le l3) (q.valid.le l3)).mono
+    (encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (oc.1.val.map (·.starts)) n.tm q.tm)
+    ((encodeStarts_made chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines (oc.1.val.map (·.starts))
+      (hok.pdflt.le (h0.trans l3)) oc.1.valid.starts (n.valid.le l3) (q.valid.le l3)).mono
       fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)).bind fun h4 sr =>
   have hsr := sr.holds _ (.refl _)
   have l4 := l3.trans h4
@@ -220,9 +214,9 @@ def encodeEventStep {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (s
   have l45 := h4.trans h5
   have hnews := slotsValid_append_map (hsr.1.le h5) hrr.1
   have howns := slotsValid_append_map (hsr.2.2.1.le h5) hrr.2.2.1
-  .pure ⟨rt.lift l35, ⟨oc.val.1.map (·.table), fun p hp => (hoc.1 p hp).le l45⟩, sr.val.1 ++ rr.val.1, hnews,
+  .pure ⟨rt.lift l35, ⟨oc.1.val.map (·.table), fun p hp => (oc.1.valid.tables p hp).le l45⟩, sr.val.1 ++ rr.val.1, hnews,
     ⟨rr.val.2.1.id, hrr.2.1⟩, ⟨sr.val.2.2.1 ++ rr.val.2.2.1, howns⟩, ⟨rr.val.2.2.2.1.id, hrr.2.2.2.1⟩,
-    ⟨rca.val.2.id, hrc.2.le l35⟩, ⟨oc.val.2.id, hoc.2.2.le l45⟩, ⟨rr.val.2.2.2.2.id, hrr.2.2.2.2⟩⟩
+    ⟨rca.val.2.id, hrc.2.le l35⟩, oc.2.lift l45, ⟨rr.val.2.2.2.2.id, hrr.2.2.2.2⟩⟩
 
 def encodeEvents {v : ServiceV T} (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
@@ -302,16 +296,14 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
     fun {t2} h2 rca hrca => ?_
   have l2 := h1.trans h2
   have hrtv := (rca.holds _ (.refl _)).1.sorted (Code.sorted?_eq (h := senv.tys.data))
-  refine Grown.Keeps.bind (B.grown_holds _ _ (Made.and (encodeMachines_made (hd := senv.tys.data) (he := senv.tys.event)
-      v.machines senv.machines xs.val chk.keys hok.machines (h0.trans l2) (fun p hp => (xs.valid p hp).le l2) hrtv
-      (now.valid.le l2) (y.valid.le l2))
-    (machines_starts (hd := senv.tys.data) (he := senv.tys.event) v.machines senv.machines xs.val chk.keys hok.machines
-      (h0.trans l2) (fun p hp => (xs.valid p hp).le l2) hrtv (now.valid.le l2) (y.valid.le l2))))
-    fun {t3} h3 oc hoc => ?_
-  have ho3 := oc.holds _ (.refl _)
+  refine Grown.Keeps.bind (.and
+    (encodeMachines_keeps v.machines senv.machines hok.machines (h0.trans l2) (xs.lift l2) ⟨_, hrtv⟩ (now.lift l2)
+      (y.lift l2) chk.keys)
+    (machines_starts v.machines senv.machines hok.machines (h0.trans l2) (xs.lift l2) ⟨_, hrtv⟩ (now.lift l2) (y.lift l2)
+      chk.keys)) fun {t3} h3 oc hoc => ?_
   have l3 := l2.trans h3
   refine Grown.Keeps.bind (B.grown_holds _ _ (encodeStarts_made chk.sites hshs senv.owners senv.toStepEnv v.machines
-    senv.machines (oc.val.1.map (·.starts)) (hok.pdflt.le (h0.trans l3)) ho3.2.1 (n.valid.le l3) (q.valid.le l3)))
+    senv.machines (oc.1.val.map (·.starts)) (hok.pdflt.le (h0.trans l3)) oc.1.valid.starts (n.valid.le l3) (q.valid.le l3)))
     fun {t4} h4 sr hsr => ?_
   have hs4 := sr.holds _ (.refl _)
   have l4 := l3.trans h4
@@ -345,7 +337,7 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
     have e0 : v.apply.eval = Ty.up _ v.apply.ht v.apply.fn := by unfold Fun.fn; rw [Ty.up_down]
     erw [e0, Ty.up_fn _ _ _ hargs v.data_isStructureFree] at hr
     exact ((rel_sorted _).1 hr).2
-  have EM := fun hca => (hoc X x3).1.2.2.2 M dat' s.now ev s.machines (hrt hca) hnow hevX hms
+  have EM := fun hca => (hoc X x3).1 M dat' s.now ev s.machines (hrt hca) hnow hevX hms
   have ER := fun hca => (hrr X x5).2.2.2.2.2 M dat' s.now ev (hrt hca) hnow hevX
   have hre := react_eq s ev
   refine ⟨⟨fun ⟨p0, p1, p2⟩ => ⟨e1.1 p0, (EM p0).1.1 p1, (ER p0).1.1 p2⟩, fun ⟨p0, p1, p2⟩ =>

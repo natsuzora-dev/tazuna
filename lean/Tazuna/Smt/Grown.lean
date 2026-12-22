@@ -157,6 +157,9 @@ theorem keeps_bind {x : Grown t F} {k : {t' : TermTable} → t.Le t' → F t' �
 theorem Keeps.mono {x : Grown t F} (h : x.Keeps Q) (hq : ∀ X, x.tab.Le X → Q X x.val → Q' X x.val) : x.Keeps Q' :=
   fun X hX => hq X hX (h X hX)
 
+theorem Keeps.and {x : Grown t F} (h : x.Keeps Q) (h' : x.Keeps Q') : x.Keeps fun X r => Q X r ∧ Q' X r :=
+  fun X hX => ⟨h X hX, h' X hX⟩
+
 theorem Keeps.weaken {t₀ : TermTable} {x : Grown t F} (h : x.Keeps Q) (hle : t₀.Le t) : (x.weaken hle).Keeps Q := h
 
 /-- A claim on what a `bind` builds, from the claim `hx` on what it binds, which the continuation's proof gets. -/

@@ -1,7 +1,7 @@
 import Tazuna.Smt.Admit
 import Tazuna.Smt.Order
 import Tazuna.Smt.EncodeExact
-import Tazuna.Smt.RuleCode
+import Tazuna.Smt.HandlerCall
 import Tazuna.Smt.Errors
 
 namespace Tazuna.Smt
@@ -14,6 +14,13 @@ structure InstanceCheck (s : SmtSort) where
   occupied : Tm .bool
   key : Tm s
   rules : List (String × Tm .bool)
+
+/-- An instance's checks are in `X`. -/
+def InstanceCheck.Valid {s : SmtSort} (X : TermTable) (c : InstanceCheck s) : Prop :=
+  c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ q ∈ c.rules, q.2.Valid X
+
+instance {s : SmtSort} : Stays (α := InstanceCheck s) InstanceCheck.Valid :=
+  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, fun q hq => (h.2.2 q hq).le hle⟩⟩
 
 structure InstanceChecks where
   {s : SmtSort}
@@ -28,16 +35,24 @@ structure InstanceSlot (L : Layout) {d e : Ty} (m : MachineV T d e) where
 def InstanceSlot.slot {L : Layout} {d e : Ty} {m : MachineV T d e} (s : InstanceSlot L m) : Slot [L.sort m.key, L.sort m.state] :=
   (s.flag, s.key, s.entry, ())
 
-def instSlotsOf (L : Layout) {d e : Ty} (m : MachineV T d e) (dx dt n : Nat) (s : Tm (.dt dx)) : B (List (InstanceSlot L m)) := do
-  pure ((← slotsOf dx dt n [L.sort m.key, L.sort m.state] s).map fun (f, k, x, ()) => ⟨f, k, x⟩)
+/-- An instance slot in `t`. -/
+abbrev InstIn (L : Layout) {d e : Ty} (m : MachineV T d e) := In (SlotOf (InstanceSlot.slot (L := L) (m := m)))
 
-theorem instSlotsOf_slot (L : Layout) {d e : Ty} (m : MachineV T d e) (dx dt n : Nat) (s : Tm (.dt dx))
-    (st : TermTable) :
-    ((instSlotsOf L m dx dt n s st).1.map InstanceSlot.slot, (instSlotsOf L m dx dt n s st).2) =
-      slotsOf dx dt n [L.sort m.key, L.sort m.state] s st := by
-  show (((slotsOf dx dt n _ s st).1.map _).map InstanceSlot.slot, (slotsOf dx dt n _ s st).2) = _
-  rw [List.map_map]
-  exact Prod.ext (List.map_id'' (fun ⟨_, _, _, ()⟩ => rfl) _) rfl
+/-- A machine's instance slots in `t`. -/
+abbrev InstsIn (L : Layout) {d e : Ty} (m : MachineV T d e) := SlotsBy (InstanceSlot.slot (L := L) (m := m))
+
+namespace InstIn
+variable {L : Layout} {d e : Ty} {m : MachineV T d e} {t : TermTable}
+
+@[inline] def flag (x : InstIn L m t) : TmIn t .bool := ⟨x.val.flag.id, x.valid.1⟩
+@[inline] def key (x : InstIn L m t) : TmIn t (L.sort m.key) := ⟨x.val.key.id, x.valid.2.1⟩
+@[inline] def entry (x : InstIn L m t) : TmIn t (L.sort m.state) := ⟨x.val.entry.id, x.valid.2.2.1⟩
+
+/-- The slot of `flag`, `key` and `entry`. -/
+@[inline] def of (flag : TmIn t .bool) (key : TmIn t (L.sort m.key)) (entry : TmIn t (L.sort m.state)) : InstIn L m t :=
+  ⟨⟨flag.tm, key.tm, entry.tm⟩, flag.valid, key.valid, entry.valid, trivial⟩
+
+end InstIn
 
 section
 variable {d e : Ty}
@@ -53,35 +68,10 @@ theorem on_termCoded (m : MachineV T d e) (he : e.termCoded = true) :
     [Ty.machineContext d m.key m.state, e].all Ty.termCoded = true := by
   simp only [List.all_cons, List.all_nil, he, Bool.and_true]; rfl
 
-def ReactCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
-    EncM (ReactCode L m × Tm .bool) := do
-  let i ← m.instances.define L (instances_termCoded hd) rfl
-  let o ← m.on.define L (on_termCoded m he) rfl
-  let x ← m.entry.define L rfl rfl
-  pure (⟨i, o, x⟩, ← B.andT i.fits (← B.andT o.fits x.fits))
-
 /-- A machine's timer handler: its timers' `due`, or, with no timers, the constant that no timer is due. -/
 inductive TimerDef (L : Layout) (m : MachineV T d e) where
   | due (d : HandlerDef L [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))
   | none (F : Found L (Ty.option (Ty.timer m.state)))
-
-def TimerDef.call {L : Layout} {m : MachineV T d e} :
-    TimerDef L m → Codes L [Ty.timerContext d m.key m.state] → B (Code L (Ty.option (Ty.timer m.state)) × Tm .bool)
-  | .due t, xs => t.call xs
-  | .none F, _ => do pure (F.term (← B.ctor F.d 1 []), ← tt)
-
-def TimerDef.fits {L : Layout} {m : MachineV T d e} : TimerDef L m → B (Tm .bool)
-  | .due t => pure t.fits
-  | .none _ => tt
-
-def TimerDef.code {L : Layout} {m : MachineV T d e} (t : TimerDef L m) :
-    Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))) :=
-  fun xs => (t.call xs : B _)
-
-def TimerDef.callOpen {L : Layout} {m : MachineV T d e} :
-    TimerDef L m → Codes L [Ty.timerContext d m.key m.state] → B (Code L (Ty.option (Ty.timer m.state)) × Tm .bool)
-  | .due t, xs => t.callOpen xs
-  | .none F, _ => do pure (F.term (← B.ctor F.d 1 []), ← tt)
 
 def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) : EncM (TimerDef L m) :=
   match m.timers with
@@ -106,8 +96,7 @@ def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = tr
 
 /-- The handlers a machine reacts to an event with: its `instances`, `on` and `entry`. -/
 def MachineCode.react {L : Layout} {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    (mc : MachineCode L hd he m) : B (ReactCode L m × Tm .bool) := do
-  pure (⟨mc.instances, mc.on, mc.entry⟩, ← B.andT mc.instances.fits (← B.andT mc.on.fits mc.entry.fits))
+    (mc : MachineCode L hd he m) : ReactCode L m := ⟨mc.instances, mc.on, mc.entry⟩
 
 /-- What a step builds of a machine besides its handlers, each from its types alone: checked once per service. -/
 structure MachineChecks (L : Layout) (m : MachineV T d e) where
@@ -157,6 +146,17 @@ theorem TimerDef.Ok.le {X X' : TermTable} {m : MachineV T d e} {td : TimerDef L 
   | due h' => obtain ⟨t, ht, hd⟩ := h; exact ⟨t, ht, hd.le hle⟩
   | none _ => exact h
 
+theorem TimerDef.Ok.isSome {X : TermTable} {m : MachineV T d e}
+    {h : HandlerDef L [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))} (hd : (TimerDef.due h).Ok X) :
+    m.timers.isSome = true := by
+  obtain ⟨t, ht, -⟩ := hd; rw [ht]; rfl
+
+theorem TimerDef.Ok.due {X : TermTable} {m : MachineV T d e}
+    {h : HandlerDef L [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state))} (hd : (TimerDef.due h).Ok X) :
+    h.Ok X (m.timers.get hd.isSome).due.toClosure := by
+  obtain ⟨t, ht, h⟩ := id hd
+  rw [Option.get_of_eq_some _ ht]; exact h
+
 theorem timerDefine_made (m : MachineV T d e) (st : TermTable) :
     MadeOk st ((m.timerDefine L).run st) fun X td => td.Ok X := by
   unfold MachineV.timerDefine
@@ -171,7 +171,7 @@ theorem timerDefine_made (m : MachineV T d e) (st : TermTable) :
 /-- What a machine's handlers built in `X` mean: its reaction handlers', its timer's, and its invariants'. -/
 def MachineCode.Ok (X : TermTable) {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
     (mc : MachineCode L hd he m) : Prop :=
-  ReactCode.Ok X (⟨mc.instances, mc.on, mc.entry⟩ : ReactCode L m) ∧ mc.timer.Ok X ∧
+  mc.react.Ok X ∧ mc.timer.Ok X ∧
     RulesCode.Ok X m.invariants mc.invariants.1 ∧ mc.invariants.2.Valid X ∧
     ∀ M, (X.Holds M mc.invariants.2 ↔ RuleV.fits L.count m.invariants)
 
@@ -231,18 +231,20 @@ section
 variable {d e : Ty} {L : Layout}
 open TermTable
 
-theorem MachineCode.react_made {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    {mc : MachineCode L hd he m} {X0 : TermTable} (h : mc.Ok X0) {st : TermTable} (hX : X0.Le st) :
-    Made st (mc.react st) fun X rc => rc.1.Ok X ∧ rc.2.Valid X ∧ ∀ M, (X.Holds M rc.2 ↔
+/-- Whether a machine's reaction handlers fit. -/
+def ReactCode.fitsIn {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0) {t : TermTable}
+    (h0 : X0.Le t) : Grown t (TmIn · .bool) :=
+  (G.andT ⟨rc.on.fits.id, h.2.1.1.2.1.le h0⟩ ⟨rc.entry.fits.id, h.2.2.1.2.1.le h0⟩).bind fun h1 a =>
+  G.andT ⟨rc.instances.fits.id, h.1.1.2.1.le (h0.trans h1)⟩ a
+
+theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0)
+    {t : TermTable} (h0 : X0.Le t) : (ReactCode.fitsIn h h0).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1) := by
-  have hr := h.1.le hX
-  simp only [MachineCode.react]
-  refine Made.bind' (B.andT_holds hr.2.1.1.2.1 hr.2.2.1.2.1) fun c1 st1 h1 hc1 => ?_
-  refine Made.bind' (B.andT_holds (hr.1.1.2.1.le h1) (hc1 _ (Le.refl _)).1) fun c2 st2 h2 hc2 =>
-    Made.pure' fun X hX' => ⟨h.1.le (hX.trans (h1.trans (h2.trans hX'))), (hc2 X hX').1, fun M => ?_⟩
-  have l := hX.trans (h1.trans (h2.trans hX'))
-  rw [(hc2 X hX').2 M, (hc1 X (h2.trans hX')).2 M, ((h.1.1.le l).2 M).1, ((h.1.2.1.le l).2 M).1,
-    ((h.1.2.2.le l).2 M).1]
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h1 a ha => (G.andT_holds _ _).mono fun X hX hc M => ?_
+  have l := (Grown.le _).trans hX
+  have hl := h0.trans (h1.trans l)
+  rw [hc M, ha X l M]
+  exact and_congr ((h.1.le hl).2 M).1 (and_congr ((h.2.1.le hl).2 M).1 ((h.2.2.le hl).2 M).1)
 
 /-- What a machine's checks built in `X` mean: its key's equality, the empty request list, and its initial state. -/
 def MachineChecks.Ok (X : TermTable) {m : MachineV T d e} (mc : MachineChecks L m) : Prop :=
@@ -254,6 +256,10 @@ theorem MachineChecks.Ok.le {X X' : TermTable} {m : MachineV T d e} {mc : Machin
     (hle : X.Le X') : mc.Ok X' :=
   ⟨fun M => (h.1 M).le hle, h.2.1.le hle, fun M => (h.2.2.1 M).le hle, h.2.2.2.1.le hle, fun M => by
     rw [den_le hle M h.2.2.2.1.1]; exact h.2.2.2.2 M⟩
+
+/-- The machine's key equality. -/
+def MachineChecks.eqIn {X : TermTable} {m : MachineV T d e} {mc : MachineChecks L m} (h : mc.Ok X) : EqIn (L.sort m.key) X :=
+  Smt.eqIn h.1
 
 theorem MachineChecks.order_ok {m : MachineV T d e} (mc : MachineChecks L m) : OrdOk T L m.key mc.order.1 :=
   ordOf_made L m.key _ (need_ok.1 mc.order.2)
@@ -286,10 +292,6 @@ theorem MachineChecks.of_made (m : MachineV T d e) (st : TermTable) :
 def MachineEnv.Ok (X : TermTable) {m : MachineV T d e} (me : MachineEnv L m) : Prop :=
   me.code.Ok X ∧ me.checks.Ok X ∧ me.stateDefault.term.Valid X ∧ me.keyDefault.term.Valid X
 
-theorem MachineEnv.Ok.le {X X' : TermTable} {m : MachineV T d e} {me : MachineEnv L m} (h : me.Ok X)
-    (hle : X.Le X') : me.Ok X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩
-
 theorem FoundDefault.of_made (t : Ty) (st : TermTable) :
     MadeOk st ((FoundDefault.of L T t).run st) fun X x => x.term.Valid X := by
   simp only [FoundDefault.of]
@@ -318,61 +320,6 @@ end
 section
 variable (L : Layout) {d e : Ty}
 
-def instContextT (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state)) (key : Tm (L.sort m.key))
-    (state : Tm (L.sort m.state)) (data : Tm (L.sort d)) (now : Tm .int) : B (Code L (Ty.machineContext d m.key m.state)) := do
-  pure (F.term (← B.ctor F.d 0 [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩, ⟨_, now⟩]))
-
-def timerContextT (m : MachineV T d e) (F : Found L (Ty.timerContext d m.key m.state)) (key : Tm (L.sort m.key))
-    (state : Tm (L.sort m.state)) (data : Tm (L.sort d)) : B (Code L (Ty.timerContext d m.key m.state)) := do
-  pure (F.term (← B.ctor F.d 0 [⟨_, data⟩, ⟨_, key⟩, ⟨_, state⟩]))
-
-def instCheckAt (m : MachineV T d e) (F : Found L (Ty.machineContext d m.key m.state))
-    (inv : RulesCode L (Ty.machineContext d m.key m.state)) (data : Tm (L.sort d)) (now : Tm .int) :
-    InstanceSlot L m → B (InstanceCheck (L.sort m.key) × Tm .bool)
-  | ⟨f, key, entry⟩ => do
-    let (rs, c) ← inv.apply (← instContextT L m F key entry data now)
-    pure (⟨f, key, rs⟩, ← B.ite f c (← tt))
-
-def encodeInstInvariants (m : MachineV T d e) (me : MachineEnv L m)
-    (inv : RulesCode L (Ty.machineContext d m.key m.state)) (tbl : Tm (L.sort m.table)) (data : Tm (L.sort d)) (now : Tm .int) :
-    B (InstanceChecks × Tm .bool) := do
-  let checks ← (← instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM
-    (instCheckAt L m me.checks.context.1 inv data now)
-  pure (⟨me.checks.order.1, checks.map (·.1)⟩, ← B.allT (checks.map (·.2)))
-
-/-- For each slot of `prev`, whether it is occupied by `x`. -/
-def prevEqs {s : SmtSort} (eq : EqT s) (prev : List (Slot [s])) (x : Tm s) : B (List (Tm .bool)) :=
-  prev.mapM fun (f', x', ()) => do B.and f' (← eq x' x)
-
-def firstSlots {s : SmtSort} (eq : EqT s) : List (Slot [s]) → List (Slot [s]) → B (List (Tm .bool))
-  | _, [] => pure []
-  | prev, (f, x, ()) :: rest => do
-    let ns ← (← prevEqs eq prev x).mapM B.not
-    let a ← B.and f (← B.allT ns)
-    pure (a :: (← firstSlots eq (prev ++ [(f, x, ())]) rest))
-
-def hitAt (m : MachineV T d e) (eq : EqT (L.sort m.key)) (kt : Tm (L.sort m.key)) :
-    InstanceSlot L m → B (Tm .bool × Tm .bool × Tm (L.sort m.state))
-  | ⟨g, key, entry⟩ => do pure (g, ← eq key kt, entry)
-
-def reactAt (m : MachineV T d e) (eq : EqT (L.sort m.key)) (F : Found L (Ty.machineContext d m.key m.state))
-    (rc : ReactCode L m) (N : Found L (Ty.next m.state))
-    (So : List (InstanceSlot L m)) (init dflt : Tm (L.sort m.state))
-    (nilT : Tm (L.sort (.list (.dsl .request [e])))) (data : Tm (L.sort d)) (now : Tm .int) (evc : Code L e) :
-    Slot [L.sort m.key] × Tm .bool → B ((InstanceSlot L m × Tm (L.sort (.list (.dsl .request [e])))) × Tm .bool)
-  | ((f, key, ()), first) => do
-    let hits ← So.mapM (hitAt L m eq key)
-    let found ← B.anyT (← hits.mapM fun (g, h, _) => B.and g h)
-    let old ← pickT dflt hits
-    let (o, c1) ← rc.on.callOpen (← instContextT L m F key old data now, evc, ())
-    let (g, nx) ← B.caseK (s := L.sort m.state) N.d 1 0 (N.view o)
-    let st ← B.ite found (← B.ite g nx old) init
-    let entered ← B.or (← B.not found) g
-    let (x, c2) ← rc.entry.callOpen (← instContextT L m F key st data now, ())
-    let t ← tt
-    pure ((⟨first, key, st⟩, ← B.ite entered x nilT),
-      ← B.ite f (← B.andT (← B.ite found c1 t) (← B.ite entered c2 t)) t)
-
 structure StartSlot (L : Layout) {d e : Ty} (m : MachineV T d e) where
   flag : Tm .bool
   key : Tm (L.sort m.key)
@@ -386,23 +333,12 @@ structure ReactOut (L : Layout) (m : MachineV T d e) where
   table : Tm (L.sort m.table)
   starts : List (StartSlot L m)
 
-def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (me : MachineEnv L m)
-    (rc : ReactCode L m) (tbl : Tm (L.sort m.table)) (data : Tm (L.sort d)) (now : Tm .int) (ev : Tm (L.sort e)) :
-    B (ReactOut L m × Tm .bool) := do
-  let nilT := me.checks.nil.1
-  let dcd := Code.ofSorted d data hd
-  let evc := Code.ofSorted e ev he
-  let (bag, c0) ← rc.instances.callOpen (dcd, ())
-  let SB ← knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
-  let So ← instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl
-  let firsts ← firstSlots me.checks.keyEq [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m me.checks.keyEq me.checks.context.1 rc me.next So me.checks.init
-    me.stateDefault.term nilT data now evc)
-  let ff ← B.lit false
-  let pad := List.replicate (me.table.n - me.instances.n) (⟨ff, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot ..)
-  pure (⟨← slotsTerm (L.dtOf m.table) me.table.dt ((slots.map (·.1.1) ++ pad).map InstanceSlot.slot),
-      slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
-    ← B.andT c0 (← B.allT (slots.map (·.2))))
+/-- A reaction's out lines are in `X`. -/
+def ReactOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : ReactOut L m) : Prop :=
+  o.table.Valid X ∧ SlotsValid X (o.starts.map StartSlot.slot)
+
+instance {L : Layout} {m : MachineV T d e} : Stays (α := ReactOut L m) ReactOut.Valid :=
+  ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 /-- Whether `a`'s key is at most `b`'s in the model: the order built in a table after `X`, then read. -/
 noncomputable def keyLEIn {s : SmtSort} (X : TermTable) (M : SolverModel) (order : OrdT s) (a b : InstanceCheck s) : Bool :=

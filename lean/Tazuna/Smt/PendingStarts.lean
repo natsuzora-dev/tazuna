@@ -592,49 +592,36 @@ def StartsRel (X : TermTable) (M : SolverModel) (L : Layout) (once : Bool) :
   | m :: ms, .cons st sts, .cons reqs reqss => StartSlots X M L once m st reqs ∧ StartsRel X M L once ms sts reqss
 
 /-- Where the machines' condition holds, their start slots hold the requests the machines' step sends. -/
-theorem machines_starts {v : ServiceV T} {hd : v.data.termCoded = true} {he : v.event.termCoded = true}
-    {X0 : TermTable} {data : Tm (L.sort v.data)} {now : Tm .int} {ev : Tm (L.sort v.event)} :
-    (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (∀ m ∈ ms, m.key.orderable T = true) →
-    (∀ p ∈ mes.toSigma, p.2.Ok X0) → {st : TermTable} → X0.Le st → (∀ p ∈ xs.toSigma, p.2.Valid st) →
-    data.Valid st → now.Valid st → ev.Valid st →
-    Made st (encodeMachines L hd he ms mes xs data now ev st) fun X r =>
+theorem machines_starts {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
+    (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
+    (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (now : TmIn t .int) → (ev : TmIn t (L.sort v.event)) →
+    (∀ m ∈ ms, m.key.orderable T = true) →
+    (encodeMachines ms mes hme h0 xs data now ev).Keeps fun X r =>
       ∀ M (dat : v.data.den0 T) (tnow : Int) (evv : v.event.den0 T) (sms : Step.Machines ms),
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree dat) (X.den M data.id) → X.den M now.id = .int tnow →
         RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree evv) (X.den M ev.id) →
-        MachinesRel X M L ms xs sms → X.Holds M r.2 →
-        ∃ reqss, StartsRel X M L false ms (r.1.map (·.starts)) reqss ∧
+        MachinesRel X M L ms xs.val sms → X.Holds M r.2.tm →
+        ∃ reqss, StartsRel X M L false ms (r.1.val.map (·.starts)) reqss ∧
           reqss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep dat tnow evv sm.1 sm.2).2).flatten
-  | [], .nil, .nil, _, _, st, _, _, _, _, _ => by
-    simp only [encodeMachines]
-    exact Made.bind' tt_made fun t st1 h1 ht => Made.pure' fun X hX => fun M dat tnow evv sms _ _ _ _ _ => by
-      cases sms; exact ⟨.nil, trivial, rfl⟩
-  | m :: ms, .cons me mes, .cons x xs, hor, hme, st, h0, hxs, hdv, hnv, hev => by
-    simp only [encodeMachines]
+  | [], .nil, _, _, _, ⟨.nil, _⟩, _, _, _, _ => by
+    unfold encodeMachines
+    refine .bind (G.lit_holds true) fun h1 c hc X hX => ?_
+    intro M dat tnow evv sms _ _ _ _ _
+    cases sms; exact ⟨.nil, trivial, rfl⟩
+  | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data, now, ev, hor => by
+    unfold encodeMachines
     have ho := hor m (by simp)
-    have hm1 := encodeMachine_made m ho (hme ⟨m, me⟩ (by simp)) (hd := hd) (he := he) h0
-      (hxs ⟨m, x⟩ (by simp)) hdv hnv hev
-    refine Made.bind' hm1 fun ac st1 h1 hac => ?_
-    obtain ⟨a, c⟩ := ac
-    have hr := machines_starts (hd := hd) (he := he) ms mes xs (fun m' hm => hor m' (by simp [hm]))
-      (fun p hp => hme p (by simp [hp])) (h0.trans h1) (fun p hp => (hxs p (by simp [hp])).le h1) (hdv.le h1)
-      (hnv.le h1) (hev.le h1)
-    have hr' := Made.and hr (encodeMachines_made (hd := hd) (he := he) ms mes xs (fun m' hm => hor m' (by simp [hm]))
-      (fun p hp => hme p (by simp [hp])) (h0.trans h1) (fun p hp => (hxs p (by simp [hp])).le h1) (hdv.le h1)
-      (hnv.le h1) (hev.le h1))
-    refine Made.bind' hr' fun asc st2 h2 has => ?_
-    obtain ⟨as, cs⟩ := asc
-    refine Made.bind' (B.andT_holds ((hac _ (TermTable.Le.refl _)).2.2.1.le h2) (has _ (TermTable.Le.refl _)).2.2.2.1)
-      fun c' st3 h3 hc' => Made.pure' fun X hX => fun M dat tnow evv sms hdat hnw hevr hms hc => ?_
-    have hA := hac X (h2.trans (h3.trans hX))
-    have hR := has X (h3.trans hX)
+    refine .bind (encodeMachine_keeps ho _ _ _ _ _ _) fun h1 a ha => ?_
+    refine .bind (machines_starts ms mes _ _ _ _ _ _ fun m' hm => hor m' (by simp [hm])) fun h2 as has => ?_
+    refine .bind (G.andT_holds _ _) fun h3 c hc X hX => ?_
+    intro M dat tnow evv sms hdat hnw hevr hms hcH
     cases sms with
     | cons insts sms =>
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := hms
     subst hsm
-    obtain ⟨hc1, hc2⟩ := ((hc' X hX).2 M).1 hc
-    obtain ⟨svX, E, hX', hh, hEp⟩ := ((hA.2.2.2 M dat tnow evv tbl hdat hnw hevr htbl).2 hc1).2
-    obtain ⟨reqss, hst, hfl⟩ := hR.1 M dat tnow evv sms hdat hnw hevr hrest hc2
+    obtain ⟨hc1, hc2⟩ := (hc X hX M).1 hcH
+    obtain ⟨svX, E, hX', hh, hEp⟩ := ((ha X (h2.trans (h3.trans hX)) M dat tnow evv tbl hdat hnw hevr htbl).2 hc1).2
+    obtain ⟨reqss, hst, hfl⟩ := has X (h3.trans hX) M dat tnow evv sms hdat hnw hevr hrest hc2
     refine ⟨.cons (Step.machineStep dat tnow evv m (instancesIn m tbl)).2 reqss, ⟨⟨m.key.den0 T, id,
       startedOf m (instancesOf m tbl) dat tnow evv, E, _, svX, hX', hh, hEp,
       sortBy_dedup_lt (comparable_of_orderable _ ho) (m.instances.fn (dat, ())), (fun h => by cases h),
