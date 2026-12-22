@@ -255,9 +255,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 a3 ha3 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 a4 ha4 => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M ft.val.id).toBool then X.den M tu.id else X.den M a4.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t14} h14 a5 ha5 => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t14} h14 a5 ha5 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t15} h15 c hc => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨so, sov⟩, cs⟩ := sc
@@ -278,8 +276,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
   have hcond : X.Holds M c.tm ↔ X.Holds M cs.tm ∧ (¬ X.Holds M ft.val → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
       X.Holds M cfT ∧ X.Holds M cb.tm) := by
-    rw [hc X hX M, holds_ite (r := a5.tm) (c := ft.val) (a := tu.tm) (b := a4.tm) (ha5 X (by le_chain) M),
-      ha4 X (by le_chain) M, ha3 X (by le_chain) M, ha2 X (by le_chain) M, ha1 X (by le_chain) M]
+    rw [hc X hX M, ha5 X (by le_chain) M, ha4 X (by le_chain) M, ha3 X (by le_chain) M, ha2 X (by le_chain) M, ha1 X (by le_chain) M]
     simp only [TmIn.tm_mk, TmIn.lift_tm, ht1X, implies_true, true_and]
   have hftH : X.Holds M cs.tm → (X.Holds M ft.val ↔ (so.fault? X M).isSome = true) := fun hcs => by
     rw [(hft X (by le_chain)).2 M]

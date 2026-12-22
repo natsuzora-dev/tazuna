@@ -369,12 +369,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 sl hslb => ?_
   refine Grown.Keeps.bind (G.eq_keeps _ _) fun {t3} h3 eqT heq => ?_
   refine Grown.Keeps.bind (G.is_keeps _) fun {t4} h4 isT his => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      .bool ((X.den M eqT.id).toBool && (X.den M isT.id).toBool)) (fun X hX M => G.and_den_at _ _ hX M)
-    fun {t5} h5 a1 ha1 => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      .bool ((X.den M sl.val.flag.id).toBool && (X.den M a1.id).toBool)) (fun X hX M => G.and_den_at _ _ hX M)
-    fun {t6} h6 hit hhit => ?_
+  refine Grown.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
+  refine Grown.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
   refine Grown.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t8} h8 σa hσa => ?_
   refine Grown.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
@@ -387,15 +383,11 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t16} h16 fr hfr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M en.val.1.id).toBool then X.den M a4.id else X.den M tu.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t19} h19 i1 hi1 => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t19} h19 i1 hi1 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t20} h20 a3 ha3 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t21} h21 a2 ha2 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t22} h22 a1' ha1' => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M hit.id).toBool then X.den M a1'.id else X.den M tu.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t23} h23 cond hcond => fun X hX => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t23} h23 cond hcond => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨PS, PSh⟩ := PS
   obtain ⟨sl, slh⟩ := sl
@@ -438,19 +430,19 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     simp only [pendingSlotV, Prod.mk.injEq] at hD
     obtain ⟨hd1, hd2, hd3⟩ := hD
     show X.den M hit.id = _
-    rw [hhit X x6 M, ha1 X x5 M, heq X x3 M, his X x4 M]
+    rw [hhit X x6 M, ha1 X x5 M, TmIn.lift_id, heq X x3 M, his X x4 M]
     simp only [pendingHit, pendingSlotV, TmIn.lift_id, ← hd1, ← hd2, ← hd3, toBool_bool]
     rfl
   have htX : X.Holds M tu.tm := holds_of_true (c := tu.tm) (ht X x17) M
   have hcondH : X.Holds M cond.tm ↔ (X.Holds M hit.tm → X.Holds M a1'.tm) := by
-    rw [holds_ite (r := cond.tm) (c := hit.tm) (a := a1'.tm) (b := tu.tm) (hcond X hX M)]; simp only [htX, implies_true, and_true]
+    rw [hcond X hX M]; simp only [TmIn.lift_tm, htX, implies_true, and_true]
   have ha1H := ha1' X x22 M
   have ha2H := ha2 X x21 M
   have ha3H := ha3 X x20 M
   have ha4H := ha4 X x18 M
   simp only [TmIn.tm_mk] at ha1H ha2H ha3H ha4H
   have hi1H : X.Holds M i1.tm ↔ (X.Holds M holds → X.Holds M a4.tm) := by
-    rw [holds_ite (r := i1.tm) (c := holds) (a := a4.tm) (b := tu.tm) (hi1 X x19 M)]; simp only [htX, implies_true, and_true]
+    rw [hi1 X x19 M]; simp only [TmIn.lift_tm, TmIn.tm_mk, htX, implies_true, and_true]
   refine holds_guarded hcondH fun hhitH => ?_
   have hhb := hhitH
   simp only [Holds, TmIn.tm, TmIn.lift_id, hhit X x6 M, ha1 X x5 M, heq X x3 M,

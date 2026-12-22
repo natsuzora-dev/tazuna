@@ -549,11 +549,6 @@ theorem rels2 {M : SolverModel} {X : TermTable} {a b : Ty} (ha : a.isStructureFr
   show Smt.Rel M L X _ (Ty.up (.tuple [b]) (by simp [hb]) (y, ())).1 cy ∧ True
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
 
-theorem holds_ite {X : TermTable} {M : SolverModel} {r c a b : Tm .bool}
-    (h : X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id) :
-    X.Holds M r ↔ (X.Holds M c → X.Holds M a) ∧ (¬ X.Holds M c → X.Holds M b) := by
-  unfold Holds; rw [h]; split <;> simp_all
-
 /-- A request is inadmissible where its callers' check or one of its rules fails. -/
 theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
     a.inadmissible.Keeps fun X r => ∀ M, (∃ b, X.den M r.id = .bool b) ∧
@@ -575,16 +570,13 @@ theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .boo
   unfold AdmitIn.gate
   refine Grown.Keeps.bind (G.lit_holds _) fun {t1} h1 tt ht => ?_
   refine Grown.Keeps.bind (G.allT_holds _ _) fun {t2} h2 al hal => ?_
-  refine Grown.Keeps.bind (Q' := fun X i => ∀ M, X.den M i.id = if (X.den M al.id).toBool then X.den M rest.id
-    else X.den M tt.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t3} h3 i hi => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t3} h3 i hi => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t4} h4 b hb => fun X hX M => ?_
   have l4 := (G.ite _ _ _).le.trans hX
   have htX : X.Holds M tt.tm := (ht X (h2.trans (h3.trans (h4.trans l4))) M).2 rfl
-  refine (holds_ite (c := a.val.callerOk) (a := b.tm) (b := tt.tm) (G.ite_den_at _ _ _ hX M)).trans ?_
-  rw [hb X l4 M, TmIn.lift_tm,
-    holds_ite (r := i.tm) (c := al.tm) (a := rest.tm) (b := tt.tm) (hi X (h4.trans l4) M),
-    hal X (h3.trans (h4.trans l4)) M, List.forall_mem_map, brokenIn_nil]
-  simp only [htX, implies_true, and_true]
+  refine (G.ite_holds _ _ _ X hX M).trans ?_
+  rw [hb X l4 M, hi X (h4.trans l4) M, hal X (h3.trans (h4.trans l4)) M, List.forall_mem_map, brokenIn_nil]
+  simp only [TmIn.lift_tm, TmIn.tm_mk, htX, implies_true, and_true]
 
 end
 

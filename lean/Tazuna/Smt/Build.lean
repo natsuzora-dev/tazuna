@@ -586,6 +586,11 @@ abbrev GoalsIn := ListIn (@Tm.Valid .bool)
 instance {t : TermTable} : Append (GoalsIn t) where
   append a b := ⟨a.ids ++ b.ids, fun x hx => (List.mem_append.1 hx).elim (a.valid x) (b.valid x)⟩
 
+theorem holds_ite {X : TermTable} {M : SolverModel} {r c a b : Tm .bool}
+    (h : X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id) :
+    X.Holds M r ↔ (X.Holds M c → X.Holds M a) ∧ (¬ X.Holds M c → X.Holds M b) := by
+  unfold TermTable.Holds; rw [h]; split <;> simp_all
+
 namespace G
 
 variable {t : TermTable} {s : SmtSort}
@@ -832,13 +837,17 @@ theorem andT_holds (a b : TmIn t .bool) :
   rw [TmIn.holds_at _ hX, Grown.val_den, andT_den, TmIn.holds_at a ((andT a b).le.trans hX),
     TmIn.holds_at b ((andT a b).le.trans hX), Bool.and_eq_true]
 
-theorem ite_den_at {X : TermTable} (c : TmIn t .bool) (a b : TmIn t s) (hX : (ite c a b).tab.Le X) (M : SolverModel) :
-    X.den M (ite c a b).val.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := by
+theorem ite_keeps (c : TmIn t .bool) (a b : TmIn t s) : (ite c a b).Keeps fun X r =>
+    ∀ M, X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := fun X hX M => by
   have hle := (ite c a b).le.trans hX
   rw [TmIn.den_at _ hX, Grown.val_den, ite_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
 
-theorem and_den_at {X : TermTable} (a b : TmIn t .bool) (hX : (and a b).tab.Le X) (M : SolverModel) :
-    X.den M (and a b).val.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := by
+theorem ite_holds (c a b : TmIn t .bool) : (ite c a b).Keeps fun X r =>
+    ∀ M, (X.Holds M r.tm ↔ (X.Holds M c.tm → X.Holds M a.tm) ∧ (¬ X.Holds M c.tm → X.Holds M b.tm)) :=
+  fun X hX M => holds_ite (ite_keeps c a b X hX M)
+
+theorem and_keeps (a b : TmIn t .bool) : (and a b).Keeps fun X r =>
+    ∀ M, X.den M r.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := fun X hX M => by
   have hle := (and a b).le.trans hX
   rw [TmIn.den_at _ hX, Grown.val_den, and_den, TmIn.den_at a hle, TmIn.den_at b hle]
 

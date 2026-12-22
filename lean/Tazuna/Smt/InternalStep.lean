@@ -238,9 +238,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) N ⟨0, by simp⟩ _) fun {t4} h4 cn hcn => ?_
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) R ⟨0, by simp⟩ _) fun {t5} h5 okc hok5 => ?_
   refine Grown.Keeps.bind (found_ctor_keeps (T := T) R ⟨1, by simp⟩ _) fun {t6} h6 erc her6 => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M dd.1.val.ok.id).toBool then X.den M okc.id else X.den M erc.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t7} h7 ans hans => ?_
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t7} h7 ans hans => ?_
   refine Grown.Keeps.bind (encodeOwnAnswer_keeps chk senv (ownAnswer_isStructureFree x) hd _ _ _ _ _ _ _ _)
     fun {t9} h9 oe hE => ?_
   refine Grown.Keeps.bind (G.allT_holds _ _) fun {t10} h10 al hal => ?_
@@ -249,9 +247,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   refine Grown.Keeps.bind (G.lit_holds _) fun {t13} h13 tt htt => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t14} h14 a67 ha67 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t15} h15 a5 ha5 => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M bad.id).toBool then X.den M tt.id else X.den M a5.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t16} h16 i5 hi5 => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t16} h16 i5 hi5 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t17} h17 rest hrest => ?_
   refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t18} h18 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
@@ -282,9 +278,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
       brokenIn_nil]
   have hrestH : X.Holds M rest.tm ↔ X.Holds M cd.tm ∧
       (¬ X.Holds M bad.tm → X.Holds M c5.tm ∧ X.Holds M c6.tm ∧ X.Holds M c7.tm) := by
-    rw [hrest X (by le_chain) M, TmIn.lift_tm,
-      holds_ite (r := i5.tm) (c := bad.tm) (a := tt.tm) (b := a5.tm) (hi5 X (by le_chain) M),
-      ha5 X (by le_chain) M, ha67 X (by le_chain) M]
+    rw [hrest X (by le_chain) M, hi5 X (by le_chain) M, ha5 X (by le_chain) M, ha67 X (by le_chain) M]
     simp only [TmIn.lift_tm, htX, implies_true, true_and]
   have hok7 : dc.ok.Valid t7 := ddh.1.le (by le_chain)
   have hrj7 : dc.rejection.Valid t7 := ddh.2.1.le (by le_chain)

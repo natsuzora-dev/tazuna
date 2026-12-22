@@ -712,7 +712,7 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   refine Grown.Keeps.bind (G.mapT_keeps (R := fun (k : Tm .bool × Encoded (OwnKindStep L v lf)) X (y : Tm .bool) =>
       ∀ M, X.den M y.id = if (X.den M k.1.id).toBool then X.den M k.2.cond.id else X.den M tt.id) _ _ ?_)
     fun {t5} h5 cs hcs => ?_
-  · exact fun k hk u hle X hX M => G.ite_den_at _ _ _ hX M
+  · exact fun k hk u hle X hX M => G.ite_keeps _ _ _ X hX M
   refine Grown.Keeps.bind (G.allT_holds _ _) fun {t6} h6 al hal => fun X hX => ?_
   dsimp only [Grown.pure]
   intro M hfA hfit a q0 x hx hreach hlive hdata hnow hfresh hn0 hq0 hms

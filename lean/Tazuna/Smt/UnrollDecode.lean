@@ -240,9 +240,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int 1)
         (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h15 one hone => ?_
       refine Grown.Keeps.bind (G.add_keeps _ _) fun h16 sf hsf => ?_
-      refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-          if (X.den M rej.id).toBool then X.den M sf.id else X.den M S.val.fresh.id)
-        (fun X hX M => G.ite_den_at _ _ _ hX M) fun h17 fr hfr => ?_
+      refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h17 fr hfr => ?_
       refine Grown.Keeps.bind (B.grown_keeps _ _) fun h18 S' hS' => ?_
       intro X hX
       dsimp only [Grown.pure, TmIn.lift_tm]
@@ -290,12 +288,12 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
         refine ⟨fun h => ⟨hR.data, hR.now, ?_, hR.nextId, hR.pending, hR.machines⟩,
           fun h => ⟨hR.data, hR.now, ?_, hR.nextId, hR.pending, hR.machines⟩⟩
         · show X.den M fr.id = _
-          rw [hfr' M, show (X.den M rej.id).toBool = true from h]
+          rw [hfr' M, TmIn.lift_id, show (X.den M rej.id).toBool = true from h]
           simp only [↓reduceIte]
           rw [hsf' M, hone' M, hR.fresh]
           simp [Val.toInt]
         · show X.den M fr.id = _
-          rw [hfr' M, show (X.den M rej.id).toBool = false from Bool.eq_false_iff.2 h]
+          rw [hfr' M, TmIn.lift_id, show (X.den M rej.id).toBool = false from Bool.eq_false_iff.2 h]
           exact hR.fresh
       have hS'M := fun s' => (hS' X hX).2 lf M s'
       rw [etk]

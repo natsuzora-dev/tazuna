@@ -511,17 +511,14 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     simp only [encodeEvents]
     refine Grown.Keeps.bind (encodeEventStep_keeps chk senv h0 now
       ⟨ev.id, hv.1.2.1⟩ data xs n q) fun {t1} h1 e hE => ?_
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.data.id
-      else X.den M data.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t2} h2 dI hdI => ?_
+    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t2} h2 dI hdI => ?_
     have l2 := h1.trans h2
     refine Grown.Keeps.bind (B.grown_holds _ _ (pickTables_made v.machines e.tables.val xs.val (hv.1.1.le l2)
       (fun p hp => (e.tables.valid p hp).le h2) (fun p hp => (xs.valid p hp).le l2))) fun {t3} h3 xI hxI => ?_
     have l3 := l2.trans h3
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.nextId.id
-      else X.den M n.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t4} h4 nI hnI => ?_
+    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t4} h4 nI hnI => ?_
     have l4 := l3.trans h4
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M e.queued.id
-      else X.den M q.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t5} h5 qI hqI => ?_
+    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t5} h5 qI hqI => ?_
     refine Grown.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _ _ _ _) fun {t6} h6 o hO => ?_
     have l6 := l4.trans (h5.trans h6)
     have e6 := h2.trans (h3.trans (h4.trans (h5.trans h6)))
@@ -532,8 +529,7 @@ theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : Serv
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun {t11} h11 tu htu => ?_
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = if (X.den M f.id).toBool then X.den M c2.id
-      else X.den M tu.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t12} h12 c3 hc3 => ?_
+    refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t12} h12 c3 hc3 => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 c4 hc4 => fun X hX => ?_
     dsimp only [Grown.pure]
     have x12 := h13.trans hX

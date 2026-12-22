@@ -822,9 +822,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t8} h8 fr hfr => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t9} h9 tl htl => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M fd.val.id).toBool then X.den M fr.2.id else X.den M u.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t11} h11 ci hci => ?_
+  refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun {t11} h11 ci hci => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 c2 hc2 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t13} h13 cond hcond => fun X hX => ?_
   dsimp only [Grown.pure]

@@ -163,7 +163,7 @@ theorem UnrollStep.pickedT_keeps {t : TermTable} (dflt : TmIn t .bool) :
     have ih := UnrollStep.pickedT_keeps dflt ps (fun p hp => h p (.tail _ hp))
     let I := G.ite (t := R.tab) ⟨k.picks.id, (h _ (.head _)).1.le R.le⟩ ⟨c.id, (h _ (.head _)).2.le R.le⟩ R.val
     show X.den M I.val.id = _
-    rw [G.ite_den_at _ _ _ hX, List.find?_cons]
+    rw [G.ite_keeps _ _ _ X hX, List.find?_cons]
     dsimp only
     cases (X.den M k.picks.id).toBool with
     | true => rfl

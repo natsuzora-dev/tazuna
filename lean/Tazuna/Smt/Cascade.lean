@@ -172,9 +172,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     unfold encodeSettle
     refine Grown.Keeps.bind (G.not_keeps _) fun {t1} h1 nf hnf => ?_
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 qa hqa => ?_
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-        .bool ((X.den M nf.id).toBool && (X.den M qa.val.1.id).toBool)) (fun X hX M => G.and_den_at _ _ hX M)
-      fun {t3} h3 ov hov => ?_
+    refine Grown.Keeps.bind (G.and_keeps _ _) fun {t3} h3 ov hov => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun {t4} h4 c hc => fun X hX => ?_
     dsimp only [Grown.pure]
     intro M _ _
@@ -182,7 +180,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     have hk := (hqa X (by le_chain)).2.2 M ((a.own.map (·.1)).map RequestV.own) 0 k hS (by simp)
     simp only [List.length_map] at hk
     have hovd : X.den M ov.tm.id = .bool (decide (k < a.own.length)) := by
-      rw [show ov.tm.id = ov.id from rfl, hov X (by le_chain) M, hnf X (by le_chain) M]
+      rw [show ov.tm.id = ov.id from rfl, hov X (by le_chain) M, TmIn.lift_id, hnf X (by le_chain) M]
       dsimp only
       rw [htf, hk.1]; rfl
     refine ⟨iff_of_true ((hc X hX M).2 rfl) trivial, fun _ => ?_⟩
@@ -200,16 +198,12 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     unfold encodeSettle
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 qa hqa => ?_
     refine Grown.Keeps.bind (G.not_keeps _) fun {t2} h2 nf hnf => ?_
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-        .bool ((X.den M nf.id).toBool && (X.den M qa.val.1.id).toBool)) (fun X hX M => G.and_den_at _ _ hX M)
-      fun {t3} h3 act hact => ?_
+    refine Grown.Keeps.bind (G.and_keeps _ _) fun {t3} h3 act hact => ?_
     refine Grown.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _ _ _ _) fun {t4} h4 oc hoc => ?_
     refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t5} h5 t1 ht1 => ?_
     refine Grown.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
     refine Grown.Keeps.bind (G.lit_holds _) fun {t7} h7 tb htb => ?_
-    refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-        if (X.den M act.id).toBool then X.den M oc.2.id else X.den M tb.id)
-      (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t8} h8 it hit => ?_
+    refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t8} h8 it hit => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
     dsimp only [Grown.pure]
     intro M hfA hfit
@@ -224,8 +218,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       rw [hact X (by le_chain) M, hnf X (by le_chain) M]; rfl
     have hcond : X.Holds M cc.tm ↔ (X.Holds M act.tm → X.Holds M oc.2.tm) ∧ (¬ X.Holds M act.tm → X.Holds M tb.tm) ∧
         X.Holds M rc.2.tm := by
-      rw [hcc X hX M, holds_ite (r := it.tm) (c := act.tm) (a := oc.2.tm) (b := tb.tm) (hit X (by le_chain) M),
-        TmIn.lift_tm, and_assoc]
+      rw [hcc X hX M, hit X (by le_chain) M, and_assoc]; exact Iff.rfl
     have htbX : X.Holds M tb.tm := (htb X (by le_chain) M).2 rfl
     refine ⟨fun htf => ?_, fun a hinv hqok hJ hS hnow htf hdata hms hfr hn hq => ?_⟩
     · have hactF : X.den M act.id = .bool false := by rw [hactd, htf]; rfl

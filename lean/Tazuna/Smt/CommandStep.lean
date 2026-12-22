@@ -143,9 +143,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   refine Grown.Keeps.bind (G.allT_holds _ _) fun {t8} h8 al hal => ?_
   refine Grown.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
   refine Grown.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M good.id).toBool then X.den M fr.2.id else X.den M tt.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t11} h11 ie hie => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t11} h11 ie hie => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 rest hrest => ?_
   refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t13} h13 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
@@ -186,9 +184,8 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   have hgoodH : X.Holds M good.tm ↔ X.Holds M dc.ok ∧ brokenIn X M dc.ensures = [] := by
     rw [hgood X (by le_chain) M, TmIn.tm_mk, hal X (by le_chain) M, brokenIn_nil, List.forall_mem_map]
   have hrestH : X.Holds M rest.tm ↔ X.Holds M cd.tm ∧ (X.Holds M good.tm → X.Holds M cf.tm) := by
-    rw [hrest X (by le_chain) M, TmIn.lift_tm,
-      holds_ite (r := ie.tm) (c := good.tm) (a := cf.tm) (b := tt.tm) (hie X (by le_chain) M)]
-    simp only [htX, implies_true, and_true]
+    rw [hrest X (by le_chain) M, hie X (by le_chain) M]
+    simp only [TmIn.lift_tm, htX, implies_true, and_true]
   have hgH := hg X hX M
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
   · rw [hgH, hokH]

@@ -344,9 +344,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (h0.trans (l04.trans h5)) af.valid)) fun {t6} h6 ec hec => ?_
   refine Grown.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
   refine Grown.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
-  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M ok.id).toBool then X.den M ec.val.2.id else X.den M tt.id)
-    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t9} h9 i hi => ?_
+  refine Grown.Keeps.bind (G.ite_holds _ _ _) fun {t9} h9 i hi => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a3 ha3 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => fun X hX => ?_
   dsimp only [Grown.pure]
@@ -375,7 +373,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have hA2 : X.Holds M a2.tm ↔ X.Holds M c2 ∧ X.Holds M c3.tm ∧ (X.den M ok.id = .bool true → X.Holds M c4) := by
     rw [ha2 X hX M, ha3 X x10 M]
     refine and_congr Iff.rfl (and_congr Iff.rfl ?_)
-    rw [holds_ite (r := i.tm) (c := ok.tm) (a := c4) (b := tt.tm) (hi X x9 M)]
+    rw [hi X x9 M, TmIn.lift_tm]
     have htt : X.Holds M tt.tm := (ht X x8 M).2 rfl
     rw [Holds, show X.den M ok.tm.id = _ from hok X x2 M, hok X x2 M]
     simp [htt]
