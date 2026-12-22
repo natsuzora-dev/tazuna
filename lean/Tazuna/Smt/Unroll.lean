@@ -58,6 +58,12 @@ def placeKinds : List (Nat × (Nat → SymInput L v lf n)) → Nat → List (Sym
   | [], b => ([], b)
   | (w, f) :: ks, b => let (xs, e) := placeKinds ks (b + w); (f b :: xs, e)
 
+variable (L v lf n) in
+/-- The input kinds step `i` of an unrolled run can take, each at its constants, the first after the selector at `b`,
+and the constant after the last. No request waits in the initial state, so the first step takes no response. -/
+abbrev placedInputs (i b : Nat) : List (SymInput L v lf n) × Nat :=
+  placeKinds (unrollKinds v lf n (i != 0)) (b + 1)
+
 end
 
 section
@@ -135,13 +141,26 @@ theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
   ⟨hf.1.2.2.2.1.1, hn, hf.1.2.2.2.2, hf.1.2.2.2.1.2.2.1, hf.2.1, hf.1.2.2.2.1.2.1⟩
 
+/-- What a step does to the state before it: whether it takes place, and the state after it. -/
+structure StepAfter (L : Layout) (v : ServiceV T) where
+  taken : Tm .bool
+  state : SymState L v
+
+def StepAfter.Valid {L : Layout} {v : ServiceV T} (X : TermTable) (a : StepAfter L v) : Prop :=
+  a.taken.Valid X ∧ a.state.Valid X
+
+abbrev StepAfterIn (L : Layout) (v : ServiceV T) := In (α := StepAfter L v) StepAfter.Valid
+
+@[inline] def StepAfterIn.of {L : Layout} {v : ServiceV T} {t : TermTable} (taken : TmIn t .bool) (state : StateIn L v t) :
+    StepAfterIn L v t := ⟨⟨taken.tm, state.val⟩, taken.valid, state.valid⟩
+
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
 notEnabled, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
 end's; a rejected command's is the state past one counter (`Step.haltState`); elsewhere it is Invalid, notEnabled, a
 fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
 enable are notEnabled, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
-    (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Build t (fun u => TmIn u .bool × StateIn L v u) :=
+    (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Build t (StepAfterIn L v) :=
   fun inp o => match inp, o.val, o.valid with
   | .command .., .command o, ho =>
     (G.allT (o.rules.map (·.2)) fun a ha => by
@@ -167,27 +186,27 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     StateIn.ite (rea.lift (by le_chain)) ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le l17) (S.valid.2.1.le l17)⟩
       ⟨{ S.val with fresh := fr.tm }, S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17,
         S.valid.2.2.2.2.1.le l17, fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩ |>.bind fun h18 S' =>
-    .pure (tk.lift (by le_chain), S')
-  | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (c, (S.lift h1))
+    .pure (.of (tk.lift (by le_chain)) S')
+  | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
   | .response .., .response o, ho =>
     (FinishIn.ok ⟨o.finish, ho.2.2⟩).bind fun h1 fok =>
     (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ fok).bind fun h2 c =>
-    .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
+    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
   | .event .., .event o, ho =>
     (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
-    .pure (fok, ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
+    .pure (.of fok ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
   | .clock advance, .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
     (G.var .int advance).bind fun h4 av =>
     (G.add (S.now.lift (by le_chain)) av).bind fun h5 nw =>
-    .pure (c.lift (by le_chain), ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
+    .pure (.of (c.lift (by le_chain)) ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
   | .timer .., .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
-    .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
+    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
 
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}

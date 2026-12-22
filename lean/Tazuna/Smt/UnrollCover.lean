@@ -400,7 +400,7 @@ section
 variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (hc : v.caller.isStructureFree T = true)
 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
-  .int (x.kind.pick : Int) :: (placeKinds (unrollKinds (L := L) v lf n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
+  .int (x.kind.pick : Int) :: (placedInputs L v lf n i b).1.flatMap (kindVals L hc x)
 
 def RunStep [Runnable v] (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x ∧ x.Shown seen s ∧
@@ -423,7 +423,7 @@ open TermTable
 /-- A step part covers a step that takes `x`: where its constants take `x`'s values (`stepVals`) and the goal holds of
 what the step does, its assertions hold and it decodes to `x`. -/
 theorem OneClaim.covers [Runnable v] {X : TermTable}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
+    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT}
     (h : OneClaim (P := P) X chk.callerStructureFree senv G S shown i b f o)
@@ -446,10 +446,11 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
   have hat := placeKinds_at _ (b + 1) hterms
   have hmem := placeKinds_mem (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
   have hkinds := h.kinds
+  dsimp only [placedInputs] at hkinds
   rcases hp : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hsplit hat hmem hkinds
   dsimp only at hsplit hat hmem hkinds
-  simp only [stepVals, hp] at hvars
+  simp only [stepVals, placedInputs, hp] at hvars
   have hb : M.vars b = .int (x.kind.pick : Int) := by simpa using hvars 0 (by simp)
   have hlen : ∀ y ∈ inps, (kindVals L hc x y).length = y.tys.length := fun y hy => by
     obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
@@ -572,7 +573,7 @@ theorem runFits_of [Runnable v] (s : State v) (xs : List (Input v)) (hin : RunIn
 noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Val
   | _, _, [] => []
   | i, b, x :: xs => stepVals L v lf hc n i b x ++
-    runVals n (i + 1) (placeKinds (unrollKinds (L := L) v lf n (i != 0)) (b + 1)).2 xs
+    runVals n (i + 1) (placedInputs L v lf n i b).2 xs
 
 end
 
@@ -590,17 +591,18 @@ variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P
 open TermTable
 
 theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
+    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
     (x : Input v) :
     Forall2 (SortedIf L T) o.tys (stepVals L v lf hc senv.nT i b x) ∧ ∀ t ∈ o.tys, t.isStructureFree T = true := by
   have hat := placeKinds_at _ (b + 1) (unrollKinds_terms (L := L) (v := v) (lf := lf) (n := senv.nT) (ans := i != 0))
   have htys := h.tys
+  dsimp only [placedInputs] at htys
   rcases hp : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hat htys
   dsimp only at hat htys
-  simp only [stepVals, hp, htys]
+  simp only [stepVals, placedInputs, hp, htys]
   refine ⟨⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, forall2_flatMap_same inps fun y hy => ?_⟩, fun t ht => ?_⟩
   · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
     exact kindVals_sorted hc hpk c x
@@ -611,7 +613,7 @@ theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFre
       exact unrollKinds_isStructureFree hc hpk c t ht
 
 theorem OneClaim.next_vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → Tm .bool × SymState L v →
+    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
     (x : Input v) : o.next = b + (stepVals L v lf hc senv.nT i b x).length := by

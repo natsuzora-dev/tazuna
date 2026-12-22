@@ -215,12 +215,12 @@ abbrev ResponseIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α :
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-/-- A response step from `S`, answering with `valT` the request `toT` names, read from the pending slot `j` as one of
+/-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
 def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (k : Fin lf.shapes.length) (j : Fin senv.nT) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
-    (S : StateIn L v t) (toT : TmIn t .int)
-    (valT : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
+    (S : StateIn L v t) (request : TmIn t .int)
+    (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     Build t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
   have hm : lf.shapes[k] ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
@@ -238,7 +238,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j (S.pending.lift h1)).bind fun {t2} h2 sl =>
   have hev : (PE.view sl.val.entry).Valid t2 := found_view_valid _ sl.2.2.2.1
   have hid : sl.val.id.Valid t2 := sl.2.2.1
-  (G.eq ⟨sl.val.id.id, hid⟩ (toT.lift (by le_chain))).bind fun {t3} h3 eqT =>
+  (G.eq ⟨sl.val.id.id, hid⟩ (request.lift (by le_chain))).bind fun {t3} h3 eqT =>
   (G.is PE.d k ⟨(PE.view sl.val.entry).id, hev.le h3⟩).bind fun {t4} h4 isT =>
   (G.and (eqT.lift h4) isT).bind fun {t5} h5 a1 =>
   (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
@@ -246,7 +246,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
   (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
-    CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (valT.lift (by le_chain))
+    CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
   (encodeOnResponse L senv.events hrd.1 (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
   (ensuresTerm L lf.shapes[k] hsh.1 _ hrd.2.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩ (vc.lift h9)).bind fun {t10} h10 en =>
@@ -258,7 +258,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (S.nextId.lift l11) q).bind fun {t12} h12 eo =>
   have hPS12 : SlotsValid t12 PS.val := PS.valid.le
     (by le_chain)
-  (G.keepQs (.made fun _ p => G.eq p.1 p.2) (toT.lift (by le_chain)) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
+  (G.keepQs (.made fun _ p => G.eq p.1 p.2) (request.lift (by le_chain)) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
   (G.filterSlots PS.val qs.val (hPS12.le h13) qs.valid).bind fun {t14} h14 kept =>
   (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT kept).bind fun {t15} h15 pT =>
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain))
@@ -314,15 +314,15 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
-    (S : StateIn L v t) (toT : TmIn t .int)
-    (valT : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
-    (encodeResponse L senv k j live h0 S toT valT).Keeps fun X r =>
+    (S : StateIn L v t) (request : TmIn t .int)
+    (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
+    (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
       (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j
-        (X.den M S.val.pending.id) (X.den M toT.id))) ∧
+        (X.den M S.val.pending.id) (X.den M request.id))) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (to : Nat)
-        (value : (responseTy lf.shapes[k].result lf.shapes[k].rejection).den0 T), X.den M toT.id = .int (Int.ofNat to) →
-        RelV (T := T) L _ (Ty.up _ lf.shapes[k].response_isStructureFree value) (X.den M valT.id) →
+        (value : (responseTy lf.shapes[k].result lf.shapes[k].rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
+        RelV (T := T) L _ (Ty.up _ lf.shapes[k].response_isStructureFree value) (X.den M answer.id) →
         (∀ env : (Ty.tuple lf.shapes[k].responseΓ).den0 T,
           J (Step.applyEvents { state := s.filterPending (·.id != to) } ((lf.shapes[k].onResponse.fn env).fn (value, ())))) →
         (X.Holds M r.2.tm ↔ (X.Holds M r.1.val.hit →
@@ -505,8 +505,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (by rw [hb3 t8 h8 M, hent8, SolverModel.sel_self _ (by simp)]; simpa [sh, Fin.getElem_fin] using hv3e) rfl hrel3
   have x08 : t.Le t8 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))))
   have hvcR8 : Smt.Rel M L t8 _ (Ty.up _ hans value)
-      (CodeIn.ofTerm (L := L) (responseTy_termCoded hsh.2 _) (valT.lift x08)).val :=
-    (rel_ofTerm (.refl _)).2 (by erw [← den_le l8X M (valT.valid.le x08).1]; exact hval)
+      (CodeIn.ofTerm (L := L) (responseTy_termCoded hsh.2 _) (answer.lift x08)).val :=
+    (rel_ofTerm (.refl _)).2 (by erw [← den_le l8X M (answer.valid.le x08).1]; exact hval)
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
     show sh.onResponse.fn _ = _; rw [hY3]
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
@@ -523,7 +523,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x11 M
   have hrem : PendingRel L lf (X.den M pT.id) (s.pending.filter (·.id != to)) := by
     have hkeyR : RelV (T := lf.table) L (.dsl .fresh []) (show (Ty.dsl .fresh []).den lf.table from to)
-        (X.den M toT.id) := (RelWith_dsl L).2 hto
+        (X.den M request.id) := (RelWith_dsl L).2 hto
     have hA := (hqs X x13 M).2 _ sv ys hkeyR ((hPS X x1).2 M sv hv hl hw) hh
     obtain ⟨sv', hS', hh', hsnd⟩ := (hkept X x14).2 M sv ys hA
     have hl' : sv'.length = senv.nT := by rw [← hl]; simpa using congrArg List.length hsnd
