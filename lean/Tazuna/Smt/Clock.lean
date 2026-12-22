@@ -441,18 +441,15 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
 
 theorem fired_done {lf : LayoutFacts v} (s : State v) (time : Int) {X : TermTable}
     {s' : State v} {reqs : List (Requester T × RequestV T v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
-    {tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines} {nextId queued : Tm .int} {news : List (PendingSlot L T)}
-    {owns : List (OwnSlot L v.event)} {data : Tm (L.sort v.data)} {fresh : Tm .int}
-    (hdata : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M data.id))
-    (hfresh : X.den M fresh.id = .int (Int.ofNat s.fresh)) (hms : MachinesRel X M L v.machines tables s'.machines)
-    (hn : X.den M nextId.id = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int))
+    {R : Running L v} {news : List (PendingSlot L T)} {owns : List (OwnSlot L v.event)} {fresh : Tm .int}
+    (hR : R.Reads X M L s') (hfresh : X.den M fresh.id = .int (Int.ofNat s.fresh))
+    (hc : R.Counts X M (s.nextId + (Step.externalRequests reqs).length) (0 + (Step.queuedOf reqs).length))
     (hnews : NewsRel X M L lf v.declared news (Step.externalRequests reqs) s.nextId)
-    (hq : X.den M queued.id = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int))
     (hown : OwnRel X M L owns (Step.queuedOf reqs) 0) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
-    AccRel X M L lf { state := { s with now := time } } ⟨data, tables, nextId, news, owns, queued, []⟩
+    AccRel X M L lf { state := { s with now := time } } ⟨R, news, owns, []⟩
       fresh 0 (.ok (Step.start { state := s' } reqs hok)) := by
-  refine ⟨s.data, s'.machines, s.fresh, [], Step.externalRequests reqs, Step.queuedOk reqs hok, fun ps hps => ?_, hdata, hms,
-    hfresh, hn, hnews, by rw [← Step.queuedOk_val reqs hok, List.length_map] at hq; simpa using hq,
+  refine ⟨⟨s'.data, s'.machines, s.fresh, [], Step.externalRequests reqs, Step.queuedOk reqs hok⟩, fun ps hps => ?_, hR.data,
+    hR.machines, hfresh, by rw [← Step.queuedOk_val reqs hok, List.length_map] at hc; exact hc, hnews,
     by rw [Step.queuedOk_val]; simpa using hown, eventsRel_nil⟩
   have hn' : s'.nextId = s.nextId := by rw [hs']
   rw [Step.start_requests _ reqs hok ps (by rw [hn']; exact hps)]
@@ -740,12 +737,12 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (R.newsCount.lift h6)).bind fun h7 nid =>
   (encodeFinish L senv live (by le_chain) (time.lift (by le_chain)) (S.fresh.lift (by le_chain))
     (S.pending.lift (by le_chain))
-    ⟨⟨S.val.data, rf.1.val.map (·.table), nid.tm, R.news.val, R.owns.val, R.ownsCount.tm, []⟩,
+    ⟨⟨⟨S.val.data, rf.1.val.map (·.table), nid.tm, R.ownsCount.tm⟩, R.news.val, R.owns.val, []⟩,
     ⟨S.valid.data.le (by le_chain), fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-      exact (rf.1.valid q hq).table.le (by le_chain), nid.valid, R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain),
-      R.ownsCount.valid.le (by le_chain), AllIn.nil⟩⟩).bind fun h8 fr =>
+      exact (rf.1.valid q hq).table.le (by le_chain), nid.valid, R.ownsCount.valid.le (by le_chain)⟩,
+    R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain), AllIn.nil⟩).bind fun h8 fr =>
   (timelyT (S.now.lift (by le_chain)) (time.lift (by le_chain))
     (lt.lift (by le_chain))).bind fun h9 tl =>
   (G.lit true).bind fun h10 u =>
@@ -768,9 +765,7 @@ def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
   else r = ⟨s, .halted (.notEnabled .timerLate), [], []⟩
 
 theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
     (encodeClock L senv live h0 S time tm).Keeps fun X r =>
@@ -796,7 +791,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Build.Keeps.bind (roundStarts_keeps chk.sites hshs _ _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
   refine Build.Keeps.bind (foundT_keeps _ _ _) fun {t6} h6 fd hfd => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
-  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t8} h8 fr hfr => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t8} h8 fr hfr => ?_
   refine Build.Keeps.bind (timelyT_keeps (v := v) _ _ _) fun {t9} h9 tl htl => ?_
   refine Build.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
   refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t11} h11 ci hci => ?_
@@ -834,7 +829,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
       match Step.fire { s with now := t } tr with
       | none => foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = false
       | some (s', reqs) => foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true ∧
-          (∀ hok, AccRel X M L lf { state := { s with now := t } } ⟨S.val.data, os.map (·.table), nid.tm, news.val, owns.val, no.tm, []⟩
+          (∀ hok, AccRel X M L lf { state := { s with now := t } } ⟨⟨S.val.data, os.map (·.table), nid.tm, no.tm⟩, news.val, owns.val, []⟩
             S.val.fresh 0 (.ok (Step.start { state := s' } reqs hok))) ∧
           Step.PendingInv P s' ∧ Step.RequestsReach P reqs ∧ Step.RequestsFrom v reqs := by
     intro hct hcf
@@ -857,11 +852,11 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
       have hn' : X.den M nid.id = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int) := by
         rw [hnid X x7 M, TmIn.lift_id]; erw [hR.nextId, hcnt]; simp [Val.toInt]
       have hq : X.den M no.id = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int) := by rw [hcntO]; simp
-      exact ⟨hfb, fun hok => fired_done (lf := lf) s t rfl hR.data hR.fresh hrel hn' hnews hq hown hok, hinv', hreach,
+      exact ⟨hfb, fun hok => fired_done (lf := lf) s t rfl ⟨hR.data, hrel⟩ hR.fresh ⟨hn', hq⟩ hnews hown hok, hinv', hreach,
         hfrom⟩
   have fin : ∀ s' reqs hok, Step.fire { s with now := t } tr = some (s', reqs) → Step.PendingInv P s' →
       Step.RequestsReach P reqs → Step.RequestsFrom v reqs →
-      AccRel X M L lf { state := { s with now := t } } ⟨S.val.data, os.map (·.table), nid.tm, news.val, owns.val, no.tm, []⟩ S.val.fresh 0
+      AccRel X M L lf { state := { s with now := t } } ⟨⟨S.val.data, os.map (·.table), nid.tm, no.tm⟩, news.val, owns.val, []⟩ S.val.fresh 0
         (.ok (Step.start { state := s' } reqs hok)) →
       (X.Holds M cfin.tm ↔ finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
       (X.Holds M cfin.tm → Finished X M L lf fo s { state := { s with now := t } }

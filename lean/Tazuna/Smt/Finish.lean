@@ -96,19 +96,19 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hfin := senv.ok.code.service
   (G.lit false).bind fun {t1} h1 f0 =>
-  (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.owns.le h1⟩
+  (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) (o.owns.lift h1)
     ⟨⟨f0.tm, o.val, fresh.tm⟩, f0.valid, o.valid.le h1, fresh.valid.le h1⟩).bind fun {t2} h2 sc =>
-  have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.terms.done
+  let done : EventsIn L v lf t2 := ⟨sc.1.val.terms.done, sc.1.valid.terms.done⟩
   (encodePending L senv.toStepEnv (pending.lift (by le_chain)) (slotsBy (slot := PendingSlot.slot) ⟨o.val.news ++ sc.1.val.terms.done.news,
-    AllIn.append_iff.2 ⟨o.valid.news.le (by le_chain), hdone.news⟩⟩)).bind fun {t3} h3 pp =>
-  (RulesCode.applyIn senv.tys.data hfin.invariants (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.data.le h3⟩).bind fun {t4} h4 ri =>
+    AllIn.append_iff.2 ⟨o.valid.news.le (by le_chain), done.valid.news⟩⟩)).bind fun {t3} h3 pp =>
+  (RulesCode.applyIn senv.tys.data hfin.invariants (by le_chain) (done.running.data.lift h3)).bind fun {t4} h4 ri =>
   (encodeInstChecks L v.machines senv.machines senv.ok.machines (by le_chain)
-    ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.tables p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.data.le (by le_chain)⟩
+    (done.running.tables.lift (by le_chain)) (done.running.data.lift (by le_chain))
     (now.lift (by le_chain))).bind fun {t5} h5 rk =>
   (instFitsT L v.machines senv.machines senv.ok.machines (by le_chain)
-    ⟨sc.1.val.terms.done.data.id, hdone.data.le (by le_chain)⟩).bind fun {t6} h6 cf =>
-  (boundsT L ⟨sc.1.val.terms.done.data.id, hdone.data.le (by le_chain)⟩
-    ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.tables p hp).le (by le_chain)⟩).bind fun {t7} h7 cb =>
+    (done.running.data.lift (by le_chain))).bind fun {t6} h6 cf =>
+  (boundsT L (done.running.data.lift (by le_chain))
+    (done.running.tables.lift (by le_chain))).bind fun {t7} h7 cb =>
   (SettleIn.faultT (sc.1.lift (by le_chain))).bind fun {t8} h8 ft =>
   (G.lit true).bind fun {t9} h9 tu =>
   (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t10} h10 a1 =>
@@ -120,8 +120,8 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   .pure (⟨⟨sc.1.val, pp.1.tm, o.val.events ++ sc.1.val.terms.done.events,
       o.val.news ++ sc.1.val.terms.done.news, ri.1.val, rk.1.val⟩,
     sc.1.valid.le (by le_chain), pp.1.valid.le (by le_chain),
-    AllIn.append_iff.2 ⟨o.valid.events.le (by le_chain), hdone.events.le (by le_chain)⟩,
-    AllIn.append_iff.2 ⟨o.valid.news.le (by le_chain), hdone.news.le (by le_chain)⟩,
+    AllIn.append_iff.2 ⟨o.valid.events.le (by le_chain), done.valid.events.le (by le_chain)⟩,
+    AllIn.append_iff.2 ⟨o.valid.news.le (by le_chain), done.valid.news.le (by le_chain)⟩,
     fun p hp => (ri.1.valid p hp).le (by le_chain),
     fun p hp c hc' => let h := rk.1.valid p hp c hc'
       ⟨h.occupied.le (by le_chain), h.key.le (by le_chain), fun q hq => (h.rules q hq).le (by le_chain)⟩⟩, c)
@@ -184,9 +184,7 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
 
 open TermTable in
 theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
     (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
       (∃ rest, r.1.val.events = o.val.events ++ rest) ∧
@@ -198,7 +196,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s0 a (Step.finish s0 r1)) := by
   unfold encodeFinish
   refine Build.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
-  refine Build.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
+  refine Build.Keeps.bind (encodeSettle_keeps chk senv hJ _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
   refine Build.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
   refine Build.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun {t4} h4 ri hri => ?_
   refine Build.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
@@ -218,15 +216,16 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   obtain ⟨⟨rules, rih⟩, ci⟩ := ri
   obtain ⟨⟨checks, rkh⟩, ck⟩ := rk
   refine ⟨⟨_, rfl⟩, fun M hfA hfI hcx s0 a r1 hown hnow hpend hacc hinv1 hq1 hJ1 => ?_⟩
-  obtain ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hacc
+  obtain ⟨⟨dat1, ms1, fr1, evs1, reqs1, os1⟩, hw1⟩ := hacc
+  have e5 := hw1.news
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
-  have hra := Except.ok.inj (hr1 ps1 hps1)
+  have hra := Except.ok.inj (hw1.run ps1 hps1)
   subst hra
   have hf0X : X.den M f0.id = .bool false := hf0 X (by le_chain) M
   obtain ⟨-, hset⟩ := hsc X (by le_chain) M hfA hcx
-  have hS := hset _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow hf0X e1 e2 e3 (by rw [e4, ← hl1]; rfl)
-    (by simpa [hown] using e6)
+  have hS := hset _ hinv1 hq1 hJ1 (show OwnRel X M L o.val.owns _ 0 by simpa [hown] using hw1.owns) hf0X
+    ⟨hnow, hw1.fresh, ⟨hw1.data, hw1.machines⟩, by simpa [hown, hl1] using hw1.counts⟩
   have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
   have hcond : X.Holds M c.tm ↔ X.Holds M cs.tm ∧ (¬ X.Holds M ft.tm → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
       X.Holds M cf.tm ∧ X.Holds M cb.tm) := by
@@ -253,7 +252,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       intro hm
       rw [hfo] at hF
       have hnf : ¬ X.Holds M ft.tm := fun h => by simpa using hF.1 h
-      obtain ⟨dat2, ms2, fr2, evs2, reqs2, os2, hr2, f1, f2, f3, f4, f5, -, -, -⟩ := hm
+      obtain ⟨⟨dat2, ms2, fr2, evs2, reqs2, os2⟩, hr2, f1, f2, f3, f4, f5, -, -⟩ := hm
       obtain ⟨ps2, hps2⟩ := newsRel_writes f5
       have hl2 := forall2_zipIdx_length _ _ hps2
       obtain ⟨sv, zs, hSd, hw, hh, xs, hp, hq⟩ := newsRel_append e5 (by simpa [hl1] using f5)
@@ -284,7 +283,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       intro hm
       rw [hfo] at hF
       have hnf : ¬ X.Holds M ft.tm := fun h => by simpa using hF.1 h
-      obtain ⟨dat2, ms2, fr2, evs2, reqs2, os2, hr2, f1, f2, f3, f4, f5, -, -, f8⟩ := hm
+      obtain ⟨⟨dat2, ms2, fr2, evs2, reqs2, os2⟩, hr2, f1, f2, f3, f4, f5, -, f8⟩ := hm
       obtain ⟨ps2, hps2⟩ := newsRel_writes f5
       have hl2 := forall2_zipIdx_length _ _ hps2
       rw [hr2 ps2 hps2]
@@ -313,10 +312,10 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       | cons n ns => rfl
       | nil =>
         refine ⟨⟨dat2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ⟨_, hps0⟩, ?_, f1, f2, f3, ?_, hrelP,
-          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (hcf X (by le_chain) M dat2 f1).1 hcf',
+          eventsRel_append hw1.events f8, ⟨_, hnews', hps0⟩, (hcf X (by le_chain) M dat2 f1).1 hcf',
           ((hcb X (by le_chain)) M dat2 ms2 f1 f2).1 hcbH⟩
         · simp [EndVals.result, hl1, hl2, Nat.add_assoc]
-        · rw [f4]; simp [hl1, hl2, Nat.add_assoc]
+        · rw [f4.nextId]; simp [hl1, hl2, Nat.add_assoc]
 
 theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v)
     (hown : a.own = []) (hinv : Step.PendingInv P a.state) (evs : List (v.event.den0 T)) :

@@ -245,8 +245,8 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
   (G.int 0).bind fun h4 q =>
   have l14 := h2.trans (h3.trans h4)
   have hS4 := hS.le l14
-  (encodeEvents L senv sl.val (h0.trans (h1.trans l14)) (sl.valid.le h4) ⟨S.val.now.id, hS4.now⟩
-    ⟨S.val.data.id, hS4.data⟩ ⟨S.val.machines, hS4.machines⟩ ⟨S.val.nextId.id, hS4.nextId⟩ q).bind fun h5 eo =>
+  (encodeEvents L senv sl.val (h0.trans (h1.trans l14)) (sl.valid.le h4) (S.now.lift l14)
+    (StateIn.running (S.lift l14) q)).bind fun h5 eo =>
   (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.pending.le h5⟩
     (slotsBy ⟨eo.1.val.news, eo.1.valid.news⟩)).bind fun h6 pp =>
   .pure (⟨S.val, hS4.le (h5.trans h6)⟩, ev.lift (by le_chain), eo.2.lift h6, pp.2)
@@ -351,11 +351,10 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
   (G.int rs.length).bind fun h4 n =>
   have l24 := h2.trans (h3.trans h4)
   have hS4 := hS.le l24
-  (encodeSettle L senv none fuel 0 (h0.trans (h1.trans l24)) ⟨S.val.now.id, hS4.now⟩
+  (encodeSettle L senv none fuel 0 (h0.trans (h1.trans l24)) (S.now.lift l24)
     (Q.lift (h3.trans h4))
-    ⟨⟨ff.tm, ⟨S.val.data, S.val.machines, S.val.nextId, [], [], n.tm, []⟩, S.val.fresh⟩,
-      ff.valid.le h4, ⟨hS4.data, hS4.machines, hS4.nextId, AllIn.nil, AllIn.nil, n.valid,
-        AllIn.nil⟩, hS4.fresh⟩).bind fun h5 sc =>
+    ⟨⟨ff.tm, ⟨⟨S.val.data, S.val.machines, S.val.nextId, n.tm⟩, [], [], []⟩, S.val.fresh⟩,
+      ff.valid.le h4, (RunningIn.quiet (StateIn.running (S.lift l24) n)).valid, hS4.fresh⟩).bind fun h5 sc =>
   .pure (⟨S.val, hS4.le h5⟩, sc.2.tm)
 
 def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}
@@ -373,9 +372,8 @@ def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
   have l24 := h2.trans (h3.trans h4)
   have hS4 := hS.le l24
   (encodeOwnCommand L senv x hx hcc N R hd (h0.trans (h1.trans l24))
-    (CodeIn.ofTerm (L := L) (a := .int) rfl (five.lift (h3.trans h4))).single ⟨S.val.data.id, hS4.data⟩
-    ⟨S.val.now.id, hS4.now⟩ ⟨S.val.fresh.id, hS4.fresh⟩ ⟨S.val.nextId.id, hS4.nextId⟩ (q.lift h4) si
-    ⟨S.val.machines, hS4.machines⟩).bind fun h5 r =>
+    (CodeIn.ofTerm (L := L) (a := .int) rfl (five.lift (h3.trans h4))).single (S.now.lift l24)
+    (S.fresh.lift l24) (StateIn.running (S.lift l24) (q.lift h4)) si).bind fun h5 r =>
   .pure (⟨S.val, hS4.le h5⟩, r.2.tm)
 
 def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
@@ -403,9 +401,8 @@ def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t :
   (G.int 0).bind fun h3 q =>
   have l13 := h2.trans h3
   have hS3 := hS.le l13
-  (encodeOwnStep L senv none (h0.trans (h1.trans l13)) ⟨S.val.data.id, hS3.data⟩
-    ⟨S.val.now.id, hS3.now⟩ ⟨S.val.fresh.id, hS3.fresh⟩ ⟨S.val.nextId.id, hS3.nextId⟩ q (req.lift h3)
-    ⟨S.val.machines, hS3.machines⟩).bind fun h4 r =>
+  (encodeOwnStep L senv none (h0.trans (h1.trans l13)) (S.now.lift l13) (S.fresh.lift l13)
+    (StateIn.running (S.lift l13) q) (req.lift h3)).bind fun h4 r =>
   .pure (⟨S.val, hS3.le h4⟩, req.lift (h3.trans h4), r.2.tm)
 
 def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnyScript := do

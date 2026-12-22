@@ -52,14 +52,12 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
   (encodeDecide L senv (v.commands.get i) hce.code (senv.commandResults _ hx) (senv.afters _ hx) (by le_chain)
-    (cx.lift h3) (S.now.lift (by le_chain)) (S.data.lift (by le_chain))
-    (S.tables.lift (by le_chain)) (S.nextId.lift (by le_chain)) q).bind
-    fun h4 dd =>
+    (cx.lift h3) (S.now.lift (by le_chain)) (StateIn.running (S.lift (by le_chain)) q)).bind fun h4 dd =>
   have hd := dd.1.valid
   (G.int 1).bind fun h5 one =>
   (G.add (S.fresh.lift (by le_chain)) one).bind fun h6 f1 =>
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain)) f1
-    (S.pending.lift (by le_chain)) ⟨_, hd.after.le (by le_chain)⟩).bind fun h7 fr =>
+    (S.pending.lift (by le_chain)) (dd.1.after.lift (by le_chain))).bind fun h7 fr =>
   (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hd.ensures p hp).le (by le_chain)⟩).bind fun h8 al =>
   (G.and ⟨dd.1.val.ok.id, hd.ok.le (by le_chain)⟩ al).bind fun h9 good =>
   (G.lit true).bind fun h10 tt =>
@@ -90,10 +88,16 @@ section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
 open TermTable
 
+def commandFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (x : CommandV T v.data v.event v.caller)
+    (caller : v.caller.den0 T) (payload : x.payload.den0 T) : Prop :=
+  let ctx := Step.ctx s s.data caller payload
+  x.callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true →
+    RuleV.appFits S x.validates payload ∧
+    (Step.broken (rulesAt x.validates payload) = [] →
+      x.decide.appFits S (ctx, ()) ∧ decidedFits S w { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
+
 theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (i : Fin v.commands.length) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (i : Fin v.commands.length) {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
     (encodeCommand L senv i live h0 S sc si).Keeps fun X r =>
       ∀ M, RuleV.fits L.count (v.commands.get i).validates → ((v.commands.get i).decide.toClosure.fits L.count).1 →
@@ -107,11 +111,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
           J (Step.applyEvents { state := { s with fresh := s.fresh + 1 } } events)) →
         let x := v.commands.get i
         let ctx := Step.ctx s s.data caller payload
-        (X.Holds M r.2.tm ↔ (x.callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true →
-          RuleV.appFits L.count x.validates payload ∧
-          (Step.broken (rulesAt x.validates payload) = [] →
-            x.decide.appFits L.count (ctx, ()) ∧
-              decidedFits L.count L.written { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
+        (X.Holds M r.2.tm ↔ commandFits L.count L.written s x caller payload) ∧
         (X.Holds M r.2.tm → r.1.val.Rel X M L lf s i (step v s (.command i caller payload))) ∧
         (X.Holds M r.2.tm → ∀ a, Step.admit x.callers x.validates caller payload = none →
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
@@ -123,11 +123,11 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Build.Keeps.bind (encodeDecide_keeps chk senv (v.commands.get i) hce.code _ _ _ _ _ _ _ _ _)
+  refine Build.Keeps.bind (encodeDecide_keeps chk senv (v.commands.get i) hce.code _ _ _ _ _ _)
     fun {t4} h4 dd hdd => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t6} h6 f1 hf1 => ?_
-  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t7} h7 fr hfr => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t7} h7 fr hfr => ?_
   refine Build.Keeps.bind (RulesIn.all_holds _) fun {t8} h8 al hal => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
   refine Build.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_
@@ -159,8 +159,8 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   have hf1X : X.den M f1.id = .int (Int.ofNat s1.fresh) := by
     rw [hf1 X (by le_chain) M, TmIn.lift_id, show X.den M S.fresh.id = _ from hR.fresh, hone X (by le_chain) M]
     simp [Val.toInt, s1]
-  have D := hdX M hfD hfE hfA { state := s1 } _ hctxR f1.tm 0 hR.now hR.data hR.machines hR.nextId
-    (hq X (by le_chain) M) hf1X
+  have D := hdX M hfD hfE hfA { state := s1 } _ hctxR f1.tm 0
+    ⟨hR.now, hf1X, ⟨hR.data, hR.machines⟩, hR.nextId, hq X (by le_chain) M⟩
   have F := fun events (hdv : (v.commands.get i).decide.fn ((Step.ctx s s.data caller payload), ()) = .inl (events, ()))
       (hacc : AccRel X M L lf { state := s1 } dc.after f1.tm 0 (.ok (Step.applyEvents { state := s1 } events))) =>
     (hfr X (by le_chain)).2 M hfA hfI hcfx s { state := s1 } _ rfl hR.now hR.pending hacc
@@ -174,7 +174,8 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     simp only [TmIn.lift_tm, htX, implies_true, and_true]
   have hgH := hg X hX M
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
-  · rw [hgH, In.lift_val, hokH]
+  · unfold commandFits
+    rw [hgH, In.lift_val, hokH]
     refine imp_congr_right fun _ => ?_
     have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
         (Step.broken (rulesAt (v.commands.get i).validates payload) = [] →
@@ -244,15 +245,15 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
         obtain ⟨events, ⟨⟩⟩ := p
         rintro ⟨hokt, hbe, hacc, hdatas, -⟩
         simp only [hokt, ite_true]
-        obtain ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, -, -, -, -, e5, -, -⟩ := id hacc
-        obtain ⟨ps1, hps1⟩ := newsRel_writes e5
-        have happly := Except.ok.inj (hr1 ps1 hps1)
+        obtain ⟨w, hw⟩ := id hacc
+        obtain ⟨ps1, hps1⟩ := newsRel_writes hw.news
+        have happly := Except.ok.inj (hw.run ps1 hps1)
         have hr := happly ▸ hdatas
         have hbe0 := hbe
         rw [happly]
         dsimp only at hr ⊢
         rw [hbe, ← hr]
-        cases hbe' : Step.broken (rulesAt (v.commands.get i).ensures (Step.afterCtx (Step.ctx s s.data caller payload) dat1)) with
+        cases hbe' : Step.broken (rulesAt (v.commands.get i).ensures (Step.afterCtx (Step.ctx s s.data caller payload) w.data)) with
         | cons n ns => rfl
         | nil =>
           simp only

@@ -49,21 +49,19 @@ the condition it runs on, the fault of a queue left when the fuel is out, and th
 def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
     OwnsIn L v.event t → StepTermsIn L v lf t → Build t (fun u => SettleIn L v lf u × TmIn u .bool)
-  | 0, k, _, hs0, _, S, tm =>
-    (G.not ⟨tm.val.fault.id, tm.valid.fault⟩).bind fun h1 nf =>
+  | 0, k, _, hs0, _, S, (tm : StepTermsIn L v lf _) =>
+    (G.not tm.fault).bind fun h1 nf =>
     (OwnsIn.at (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (by le_chain)⟩ k).bind fun h2 qa =>
     (G.and (nf.lift h2) qa.1).bind fun h3 ov =>
     (G.lit true).bind fun h4 c =>
     let tb := tm.bare
     .pure (⟨⟨[], ov.tm, tb.val⟩, nofun, ov.valid.le h4, tb.valid.le (by le_chain)⟩, c)
-  | f + 1, k, _, hs0, now, S, tm =>
+  | f + 1, k, _, hs0, now, S, (tm : StepTermsIn L v lf _) =>
     (S.at ⟨senv.dflt.id, senv.ok.dflt.le hs0⟩ k).bind fun h1 qa =>
-    (G.not ⟨tm.val.fault.id, tm.valid.fault.le h1⟩).bind fun h2 nf =>
+    (G.not (tm.fault.lift h1)).bind fun h2 nf =>
     (G.and nf (qa.1.lift h2)).bind fun h3 act =>
-    have htv := tm.valid.le (by le_chain)
-    (encodeOwnStep L senv live (by le_chain) ⟨tm.val.done.data.id, htv.done.data⟩ (now.lift (by le_chain))
-      ⟨tm.val.fresh.id, htv.fresh⟩ ⟨tm.val.done.nextId.id, htv.done.nextId⟩ ⟨tm.val.done.queued.id, htv.done.queued⟩
-      (qa.2.lift (by le_chain)) ⟨tm.val.done.tables, htv.done.tables⟩).bind fun h4 oc =>
+    (encodeOwnStep L senv live (by le_chain) (now.lift (by le_chain)) (tm.fresh.lift (by le_chain))
+      (tm.done.running.lift (by le_chain)) (qa.2.lift (by le_chain))).bind fun h4 oc =>
     (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.terms⟩ (tm.bare.lift (by le_chain))).bind
       fun h5 t1 =>
     (encodeSettle senv live f (k + 1) (by le_chain) (now.lift (by le_chain))
@@ -74,27 +72,16 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
       tb).bind fun h8 it =>
     (G.andT it (rc.2.lift (by le_chain))).bind fun h9 cc =>
     have hr := rc.1.valid.le (by le_chain)
-    have hrv := hr.terms
-    have ht1v := t1.valid.le (by le_chain)
     .pure (⟨⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over,
-        { rc.1.val.terms with done := { rc.1.val.terms.done with
-            news := t1.val.done.news ++ rc.1.val.terms.done.news,
-            owns := t1.val.done.owns ++ rc.1.val.terms.done.owns,
-            events := t1.val.done.events ++ rc.1.val.terms.done.events } }⟩,
-      List.forall_mem_cons.2 ⟨⟨act.valid.le (by le_chain), oc.1.valid.le (by le_chain)⟩, hr.steps⟩, hr.over, hrv.fault,
-      ⟨hrv.done.data, hrv.done.tables, hrv.done.nextId, AllIn.append_iff.2 ⟨ht1v.done.news, hrv.done.news⟩,
-        AllIn.append_iff.2 ⟨ht1v.done.owns, hrv.done.owns⟩, hrv.done.queued,
-        AllIn.append_iff.2 ⟨ht1v.done.events, hrv.done.events⟩⟩, hrv.fresh⟩, cc)
+        { rc.1.val.terms with done := rc.1.val.terms.done.after t1.val.done }⟩,
+      List.forall_mem_cons.2 ⟨⟨act.valid.le (by le_chain), oc.1.valid.le (by le_chain)⟩, hr.steps⟩, hr.over, hr.terms.fault,
+      EventsOut.Valid.after (o := rc.1.val.terms.done) (o' := t1.val.done) hr.terms.done (t1.valid.done.le (by le_chain)), hr.terms.fresh⟩, cc)
 
 end
 
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T} {live : Option (List SiteId)}
   {X : TermTable}
-
-theorem newsRel_nil {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))} {n0 : Nat} :
-    NewsRel X M L lf ds [] [] n0 :=
-  ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
 
 theorem settleFrom_none [Runnable v] (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom fuel k a = .ok a := by
   unfold Step.settleFrom; rw [h]
@@ -106,15 +93,10 @@ theorem settle_fault_skip {lf : LayoutFacts v} {act : Tm .bool} {o : OwnStepOut 
   simp only [SettleOut.fault?, List.find?_cons, h]
 
 /-- Outputs that add nothing over an accumulator relate it to itself. -/
-theorem AccRel.stay {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L v lf} {f : Tm .int} {q0 : Nat}
-    (hd : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (X.den M o.data.id))
-    (hm : MachinesRel X M L v.machines o.tables a.state.machines)
-    (hf : X.den M f.id = .int (Int.ofNat a.state.fresh)) (hn : X.den M o.nextId.id = .int (Int.ofNat a.state.nextId))
-    (hq : X.den M o.queued.id = .int (q0 : Int)) (hnw : NewsRel X M L lf v.declared o.news [] a.state.nextId)
-    (how : OwnRel X M L o.owns ([] : List (OwnRequestV T v.event)) q0)
-    (hev : EventsRel X M L o.events ([] : List (v.event.den0 T))) : AccRel X M L lf a o f q0 (.ok a) := by
-  refine ⟨a.state.data, a.state.machines, a.state.fresh, [], [], [], fun ps hps => ?_, hd, hm, hf, by simpa using hn,
-    hnw, by simpa using hq, by simpa using how, hev⟩
+theorem AccRel.stay {lf : LayoutFacts v} {a : Step.Acc v} {t : StepTerms L v lf} {now : Tm .int} {q0 : Nat}
+    (h : t.done.At X M L now t.fresh a.state q0) (hq : t.Quiet X M L) : AccRel X M L lf a t.done t.fresh q0 (.ok a) := by
+  refine ⟨⟨a.state.data, a.state.machines, a.state.fresh, [], [], []⟩, fun ps hps => ?_, h.reads.data, h.reads.machines, h.fresh,
+    h.counts, hq.1 _ _, hq.2.1 _, hq.2.2⟩
   cases ps with
   | nil => simp
   | cons => exact hps.elim
@@ -131,10 +113,14 @@ theorem settleFits_none [Runnable v] (S : Ty → Nat) (fuel k : Nat) (a : Step.A
   | zero => trivial
   | succ f => simp only [settleFits, h]
 
+/-- What a cascade keeps of its account: every queued request's site is live, and running one keeps it. -/
+structure CascadeInv [Runnable v] (live : Option (List SiteId)) (J : Step.Acc v → Prop) : Prop where
+  live : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l
+  run : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b'
+
 open TermTable in
 theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (J : Step.Acc v → Prop) (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
+    {J : Step.Acc v → Prop} (hJ : CascadeInv live J) :
     (fuel k : Nat) → {t : TermTable} → (hs0 : senv.tab.Le t) → (now : TmIn t .int) → (S : OwnsIn L v.event t) →
     (tm : StepTermsIn L v lf t) →
     (encodeSettle L senv live fuel k hs0 now S tm).Keeps fun X r =>
@@ -142,13 +128,8 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
         (X.den M tm.val.fault.id = .bool true → X.Holds M r.2.tm ∧ X.den M r.1.val.terms.fault.id = .bool true) ∧
         ∀ a : Step.Acc v, Step.PendingInv P a.state → Step.QueueOk P a → J a →
-          OwnRel X M L S.val (a.own.map (·.1)) 0 → X.den M now.id = .int a.state.now →
-          X.den M tm.val.fault.id = .bool false →
-          RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (X.den M tm.val.done.data.id) →
-          MachinesRel X M L v.machines tm.val.done.tables a.state.machines →
-          X.den M tm.val.fresh.id = .int (Int.ofNat a.state.fresh) →
-          X.den M tm.val.done.nextId.id = .int (Int.ofNat a.state.nextId) →
-          X.den M tm.val.done.queued.id = .int ((a.own.length : Nat) : Int) →
+          OwnRel X M L S.val (a.own.map (·.1)) 0 → X.den M tm.val.fault.id = .bool false →
+          tm.val.done.At X M L now.tm tm.val.fresh a.state a.own.length →
           (X.Holds M r.2.tm ↔ settleFits L.count fuel k a) ∧
           (X.Holds M r.2.tm →
             ((X.den M r.1.val.terms.fault.id).toBool || (X.den M r.1.val.over.id).toBool) =
@@ -164,13 +145,13 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     refine Build.Keeps.bind (G.lit_holds _) fun {t4} h4 c hc => fun X hX => ?_
     dsimp only [Build.pure]
     intro M _ _
-    refine ⟨fun htf => ⟨(hc X hX M).2 rfl, htf⟩, fun a _ _ _ hS _ htf hdata hms hfr hn hq => ?_⟩
+    refine ⟨fun htf => ⟨(hc X hX M).2 rfl, htf⟩, fun a _ _ _ hS htf hat => ?_⟩
     have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
     simp only [List.length_map] at hk
     have hovd : X.den M ov.tm.id = .bool (decide (k < a.own.length)) := by
-      rw [show ov.tm.id = ov.id from rfl, hov X (by le_chain) M, TmIn.lift_id, hnf X (by le_chain) M]
-      dsimp only
-      rw [htf, hk.1]; rfl
+      rw [show ov.tm.id = ov.id from rfl, hov X (by le_chain) M, TmIn.lift_id, hnf X (by le_chain) M,
+        show X.den M tm.fault.id = _ from htf, hk.1]
+      rfl
     refine ⟨iff_of_true ((hc X hX M).2 rfl) trivial, fun _ => ?_⟩
     simp only [SettleOut.fault?, StepTermsIn.bare, List.find?_nil, hovd, htf, toBool_bool, Bool.false_or]
     by_cases hlt : k < a.own.length
@@ -181,15 +162,15 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     · simp only [hlt, decide_false, Bool.false_eq_true, ite_false, Option.isSome_none]
       refine ⟨by simp, ?_⟩
       rw [settleFrom_none 0 k a (List.getElem?_eq_none (by omega))]
-      exact AccRel.stay hdata hms hfr hn hq newsRel_nil (ownRel_nil _) eventsRel_nil
+      exact AccRel.stay (t := tm.bare.val) hat quiet_quiet
   | f + 1, k, t, hs0, now, S, tm => by
     unfold encodeSettle
     refine Build.Keeps.bind (OwnsIn.at_keeps (T := T) _ _ _) fun {t1} h1 qa hqa => ?_
     refine Build.Keeps.bind (G.not_keeps _) fun {t2} h2 nf hnf => ?_
     refine Build.Keeps.bind (G.and_keeps _ _) fun {t3} h3 act hact => ?_
-    refine Build.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _ _ _ _) fun {t4} h4 oc hoc => ?_
+    refine Build.Keeps.bind (encodeOwnStep_keeps chk senv live _ _ _ _ _) fun {t4} h4 oc hoc => ?_
     refine Build.Keeps.bind (StepTermsIn.pick_keeps _ _ _) fun {t5} h5 t1 ht1 => ?_
-    refine Build.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
+    refine Build.Keeps.bind (encodeSettle_keeps chk senv hJ f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
     refine Build.Keeps.bind (G.lit_holds _) fun {t7} h7 tb htb => ?_
     refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t8} h8 it hit => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
@@ -199,16 +180,14 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     have ht1X := ht1 X (by le_chain)
     have hrX := hrc X (by le_chain) M hfA fun _ => hfit (Nat.succ_ne_zero f)
     dsimp only at hrX
-    have hquiet : StepTerms.Quiet X M L
-        (⟨tm.val.fault, { tm.val.done with news := [], owns := [], events := [] }, tm.val.fresh⟩ : StepTerms L v lf) :=
-      ⟨fun _ _ => newsRel_nil, fun q0 => ownRel_nil q0, eventsRel_nil⟩
+    have hquiet : tm.bare.val.Quiet X M L := quiet_quiet
     have hactd : X.den M act.id = .bool (!(X.den M tm.val.fault.id).toBool && (X.den M qa.1.id).toBool) := by
       rw [hact X (by le_chain) M, hnf X (by le_chain) M]; rfl
     have hcond : X.Holds M cc.tm ↔ (X.Holds M act.tm → X.Holds M oc.2.tm) ∧ (¬ X.Holds M act.tm → X.Holds M tb.tm) ∧
         X.Holds M rc.2.tm := by
       rw [hcc X hX M, hit X (by le_chain) M, and_assoc]; exact Iff.rfl
     have htbX : X.Holds M tb.tm := (htb X (by le_chain) M).2 rfl
-    refine ⟨fun htf => ?_, fun a hinv hqok hJ hS hnow htf hdata hms hfr hn hq => ?_⟩
+    refine ⟨fun htf => ?_, fun a hinv hqok hJa hS htf hat => ?_⟩
     · have hactF : X.den M act.id = .bool false := by rw [hactd, htf]; rfl
       have hag := ((ht1X M).2 hactF).1
       obtain ⟨hc', hfl⟩ := hrX.1 (hag.fault.trans htf)
@@ -221,7 +200,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       have hact' : X.Holds M act.tm := by simp [Holds, TmIn.tm, hactT]
       have hmem := List.getElem_mem hlt
       have KM := hoX M hfA (hfit (Nat.succ_ne_zero f)) a a.own.length a.own[k]
-        (by simpa using hk.2 (by simpa using hlt)) (hqok _ hmem) (hJl a hJ _ hmem) hdata hnow hfr hn hq hms
+        (by simpa using hk.2 (by simpa using hlt)) (hqok _ hmem) (hJ.live a hJa _ hmem) hat
       have hag := (ht1X M).1 hactT hquiet
       have hsem : Step.settleFrom (f + 1) k a = Step.runOwn a a.own[k] >>= Step.settleFrom f (k + 1) :=
         Step.settleFrom.eq_3 k a a.own[k] f (List.getElem?_eq_getElem hlt)
@@ -235,9 +214,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
             match SettleOut.fault? X M ⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over, rc.1.val.terms⟩ with
             | some f' => Step.settleFrom (f + 1) k a = .error f'
             | none => AccRel X M L lf a
-                { rc.1.val.terms.done with news := t1.val.done.news ++ rc.1.val.terms.done.news,
-                                           owns := t1.val.done.owns ++ rc.1.val.terms.done.owns,
-                                           events := t1.val.done.events ++ rc.1.val.terms.done.events }
+                (rc.1.val.terms.done.after t1.val.done)
                 rc.1.val.terms.fresh a.own.length (Step.settleFrom (f + 1) k a)) := by
         intro hc
         obtain ⟨hfault, hrun⟩ := KM.2 hc
@@ -259,12 +236,12 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
           intro hdone
           have hA1 := AccRel.congr hag hdone
           obtain ⟨a1, hrun0⟩ := hA1.ok
-          obtain ⟨r1, r2, r3, r4, rnow, os0, hown1, r5, r6⟩ := (hrun0 ▸ hA1).ends
+          obtain ⟨os0, he⟩ := (hrun0 ▸ hA1).ends
           have hff : (X.den M oc.1.val.terms.fault.id).toBool = false := by rw [hfault, hof]; rfl
           obtain ⟨E, R⟩ := hrX.2 a1 (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
-            (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ hmem hrun0)
-            (by rw [hown1, List.map_append]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
-            (by rw [hag.fault, hfault, hof]; rfl) r1 r2 r3 r4 (by rw [hown1, List.length_append]; exact r5)
+            (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJ.run a _ a1 hJa hmem hrun0)
+            (by rw [he.own, List.map_append]; exact ownRel_append hS (by simpa using he.owns))
+            (by rw [hag.fault, hfault, hof]; rfl) (by rw [he.own, List.length_append]; exact he.at hat.now)
           rw [settle_fault_skip (t' := rc.1.val.terms) (by simp [TmIn.tm, hactT, hff])]
           refine ⟨(by rw [E, hrun0]; exact ⟨fun h a' ha' => (by cases ha'; exact h), fun h => h _ rfl⟩),
             fun hc' => ⟨(R hc').1, ?_⟩⟩
@@ -275,9 +252,9 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
           | some f'' => intro R2; rw [hrun0]; exact R2
           | none =>
             intro R2
-            refine AccRel.bind hA1 fun a1' os hr hown _ _ _ _ _ _ => ?_
+            refine AccRel.bind hA1 fun a1' os hr he' => ?_
             obtain rfl := Except.ok.inj (hrun0.symm.trans hr)
-            rw [hown, List.length_append] at R2
+            rw [he'.own, List.length_append] at R2
             exact R2
       simp only [settleFits, List.getElem?_eq_getElem hlt]
       refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun h => (tail (hcc'.1 h).1).2 (hcc'.1 h).2⟩
@@ -292,8 +269,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       have hq1 := hq1 hquiet
       have hS1 : OwnRel X M L (S.val ++ t1.val.done.owns) (a.own.map (·.1)) 0 := by
         simpa using ownRel_append hS (hq1.2.1 (0 + (a.own.map (·.1)).length))
-      obtain ⟨E, R⟩ := hrX.2 a hinv hqok hJ hS1 hnow (hag.fault.trans htf) (by rw [hag.data]; exact hdata)
-        (hag.tables _ hms) (hag.fresh.trans hfr) (hag.nextId.trans hn) (hag.queued.trans hq)
+      obtain ⟨E, R⟩ := hrX.2 a hinv hqok hJa hS1 (hag.fault.trans htf) (hag.at hat)
       have hc' := E.2 (settleFits_none _ f (k + 1) a hnone1)
       have hcc' : X.Holds M cc.tm := hcond.2 ⟨fun h => by simp [Holds, TmIn.tm, hactF] at h, fun _ => htbX, hc'⟩
       refine ⟨iff_of_true hcc' (settleFits_none _ _ k a hnone), fun _ => ?_⟩
@@ -306,12 +282,10 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       | some f'' => exact id
       | none =>
         intro R2
-        have hst : AccRel X M L lf a t1.val.done t1.val.fresh a.own.length (.ok a) :=
-          AccRel.stay (by rw [hag.data]; exact hdata) (hag.tables _ hms) (hag.fresh.trans hfr) (hag.nextId.trans hn)
-            (hag.queued.trans hq) (hq1.1 _ _) (hq1.2.1 _) hq1.2.2
-        have := AccRel.bind (g := fun _ => .ok a) hst fun a1 os hr hown _ _ _ _ _ _ => by
+        have hst : AccRel X M L lf a t1.val.done t1.val.fresh a.own.length (.ok a) := .stay (hag.at hat) hq1
+        have := AccRel.bind (g := fun _ => .ok a) hst fun a1 os hr he => by
           cases hr
-          obtain rfl : os = [] := by simpa using hown
+          obtain rfl : os = [] := by simpa using he.own
           simpa using R2
         exact this
 

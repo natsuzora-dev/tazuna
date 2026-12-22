@@ -43,19 +43,10 @@ def tickFits {v : ServiceV T} [Runnable v] (s : State v) (time : Int) (t : Optio
       ∀ hok, finishFits S w (Step.start { state := s' } reqs hok)
 
 def stepFits {v : ServiceV T} [Runnable v] (s : State v) : Input v → Prop
-  | .command i caller payload =>
-    let x := v.commands.get i
-    let ctx := Step.ctx s s.data caller payload
-    x.callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true →
-      RuleV.appFits S x.validates payload ∧
-      (Step.broken (rulesAt x.validates payload) = [] →
-        x.decide.appFits S (ctx, ()) ∧ decidedFits S w { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
+  | .command i caller payload => commandFits S w s (v.commands.get i) caller payload
   | .query i caller payload => queryFits S s (v.queries.get i) caller payload
   | .response to a => ∀ p, s.pending.find? (·.id == to) = some p → responseFits S w s p to a
-  | .event i value =>
-    let ev := (v.subscriptions.get i).wrap.fn (value, ())
-    (v.subscriptions.get i).wrap.appFits S (value, ()) ∧ eventsFit S s [ev] ∧
-      finishFits S w (Step.applyEvents { state := s } [ev])
+  | .event i value => eventStepFits S w s i value
   | .clock advance => tickFits S w s (s.now + advance) none
   | .timer t => tickFits S w s s.now (some t)
 
@@ -245,15 +236,13 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     (encodeStep L P v senv inp h0 S).Keeps fun X e => StepMeans P X S.val inp e.val ∧
       ∀ M, (e.val.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.val.pending.id) = true) := by
   have hfin := senv.ok.code.service
-  have hJl : ∀ b, inp.LiveJ P b → ∀ o ∈ b.own, ∀ l, inp.live P = some l → o.1.site ∈ l := fun _ hb => liveJ_site hb
-  have hJr : ∀ b o b', inp.LiveJ P b → o ∈ b.own → Step.runOwn b o = .ok b' → inp.LiveJ P b' :=
-    fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h
+  have hJ : CascadeInv (inp.live P) (inp.LiveJ P) := ⟨fun _ hb => liveJ_site hb, fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h⟩
   cases inp with
   | command i sc si =>
     unfold encodeStep
     refine Build.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
     refine Build.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Build.Keeps.bind (encodeCommand_keeps chk _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (encodeCommand_keeps chk _ _ hJ _ _ _ _) fun h3 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun h5 cd hcd => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h6 sT hsT => fun X hX => ?_
@@ -291,7 +280,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Build.Keeps.bind (G.var_keeps _ _) fun h1 tT htT => ?_
     refine Build.Keeps.bind (G.var_keeps _ _) fun h2 vT hvT => ?_
-    refine Build.Keeps.bind (encodeResponse_keeps chk _ _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (encodeResponse_keeps chk _ _ _ hJ _ _ _ _) fun h3 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
@@ -316,7 +305,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
     unfold encodeStep
     refine Build.Keeps.bind (G.var_keeps _ _) fun h1 vT hvT => ?_
-    refine Build.Keeps.bind (encodeEvent_keeps chk _ _ _ hJl hJr _ _ _) fun h2 oc hoc => ?_
+    refine Build.Keeps.bind (encodeEvent_keeps chk _ _ hJ _ _ _) fun h2 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun h4 cd hcd => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
@@ -339,7 +328,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Build.Keeps.bind (G.var_keeps _ _) fun h1 aT haT => ?_
     refine Build.Keeps.bind (G.add_keeps _ _) fun h2 tT htT => ?_
-    refine Build.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Build.Keeps.bind (encodeClock_keeps chk _ hJ _ _ _ _) fun h3 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
@@ -358,7 +347,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   | timer j k =>
     unfold encodeStep
     refine Build.Keeps.bind (G.var_keeps _ _) fun h1 kT hkT => ?_
-    refine Build.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h2 oc hoc => ?_
+    refine Build.Keeps.bind (encodeClock_keeps chk _ hJ _ _ _ _) fun h2 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h4 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]

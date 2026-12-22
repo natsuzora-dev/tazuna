@@ -254,8 +254,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
     (by le_chain)))))))))
   (encodeEvents L senv oe.1.val (by le_chain) (oe.1.valid.le (by le_chain)) (S.now.lift l11)
-    (S.data.lift l11) (S.tables.lift l11)
-    (S.nextId.lift l11) q).bind fun {t12} h12 eo =>
+    (StateIn.running (S.lift l11) q)).bind fun {t12} h12 eo =>
   have hPS12 : SlotsValid t12 PS.val := PS.valid.le
     (by le_chain)
   (G.keepQs (.made fun _ p => G.eq p.1 p.2) (request.lift (by le_chain)) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
@@ -311,9 +310,7 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
 theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
+    (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
@@ -361,12 +358,12 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Build.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.ensures (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
     fun {t10} h10 en hen => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
-  refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
+  refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _) fun {t12} h12 eo heo => ?_
   refine Build.Keeps.bind (.forall fun M => G.keepQs_keeps (T := lf.table) (M := M) (k := .dsl .fresh []) (eq := .made fun _ p => G.eq p.1 p.2)
     (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
   refine Build.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
   refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
-  refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t16} h16 fr hfr => ?_
+  refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t16} h16 fr hfr => ?_
   refine Build.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t19} h19 i1 hi1 => ?_
@@ -538,7 +535,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       (hperm.filter _) hh'
     exact ⟨tbl', hrel, (List.Perm.of_eq (filter_pendingList lf to tbl.1)).trans (hlist.filter _)⟩
   let s' : State v := s.filterPending (·.id != to)
-  have EV := (heo X x12).2 M hfA { state := s' }
+  have EV := fun sv hS evs hev => (heo X x12).2 M hfA { state := s' } sv hS evs hev hR.now ⟨hR.data, hR.machines⟩
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _
   have hok' := applyEvents_ok chk.sites chk.reach { state := s' } rfl hinv'
   have hb : X.Holds M c3.tm → (X.Holds M holds.tm ↔
@@ -565,9 +562,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       rw [hi1H, hb hc3]
       refine imp_congr_right fun _ => ?_
       rw [ha4H]
-      have e4 := (EV svl hSl _ hhl hR.now hR.data hR.machines).1
-      have ef := fun hc4 => (FN { state := s' } _ rfl hR.now hrem ((EV svl hSl _ hhl hR.now hR.data
-        hR.machines).2 S.val.fresh 0 hR.nextId hq0 hR.fresh hc4).1 (hok' _).1 (hok' _).2 (hJ _)).1
+      have e4 := (EV svl hSl _ hhl).1
+      have ef := fun hc4 => (FN { state := s' } _ rfl hR.now hrem ((EV svl hSl _ hhl).2 S.val.fresh 0 ⟨hR.nextId, hq0⟩ hR.fresh hc4).1 (hok' _).1 (hok' _).2 (hJ _)).1
       constructor
       · rintro ⟨hc4, hcf⟩
         exact ⟨e4.1 hc4, (ef hc4).1 hcf⟩
@@ -614,7 +610,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
       intro hhold
       have hhH : X.Holds M holds.tm := by unfold Holds; rw [hbroken, hhold]
       obtain ⟨hc4, hcf⟩ := ha4H.1 (hi1H.1 hc45 hhH)
-      exact ⟨hcf, ((EV svl hSl _ hhl hR.now hR.data hR.machines).2 S.val.fresh 0 hR.nextId hq0 hR.fresh hc4).1⟩
+      exact ⟨hcf, ((EV svl hSl _ hhl).2 S.val.fresh 0 ⟨hR.nextId, hq0⟩ hR.fresh hc4).1⟩
     refine ⟨?_, fun p hp h hhold => ?_⟩
     · show ResponseOut.Rel X M L lf s to ⟨hit.tm, holds.tm, fo⟩ _
       rw [ResponseOut.Rel, hstep]
