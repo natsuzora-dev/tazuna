@@ -56,12 +56,6 @@ def encodeEvents (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v 
     pure (⟨o.data, o.tables, o.nextId, (← gatePending f (news ++ rnews)) ++ o.news, (← gateOwns f (oS ++ rown)) ++ o.owns,
       o.queued, (f, ev, ()) :: o.events⟩, ← B.andT (← B.ite f (← B.andT ca (← B.andT cm cr)) (← tt)) c)
 
-/-- What a step makes of its events, slot by slot from the data, tables, next id and queue before them
-(`encodeEvents`). -/
-abbrev EventsFn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : Type :=
-  Tm .int → List (Slot [L.sort v.event]) → Tm (L.sort v.data) → PerMachine (fun m => Tm (L.sort m.table)) v.machines →
-    Tm .int → Tm .int → B (EventsOut L v lf × Tm .bool)
-
 /-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
 its environment's fitting condition, and its application's. -/
 def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) (d : SiteDef T L Γ [t] (.list e))

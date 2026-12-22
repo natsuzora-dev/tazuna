@@ -20,29 +20,6 @@ theorem _root_.Tazuna.Ir.Side.commandContext_termCoded {d i : Ty} (s : Side) :
     (s.commandContext d i).termCoded = true := by
   cases s <;> rfl
 
-def encodeDecideWith (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf)
-    (events : EventsFn L v lf) {side : Side}
-    (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
-    (A : Found L (side.after v.data x.payload)) (ctx : Code L (side.commandContext v.data x.payload))
-    (now : Tm .int) (data : Tm (L.sort v.data)) (xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines) (n q : Tm .int) :
-    B (DecideOut L v lf x.rejection × Tm .bool) := do
-  let (o, c2) ← cc.decide.callOpen (ctx, ())
-  let r := D.view o
-  let ok ← B.testK D.d 0 r
-  let (o, c3) ← events now
-    (← knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] r) data xs n q
-  let (ensures, c4) ← cc.ensures.apply
-    (← encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx (Side.commandContext_termCoded side)) o.data)
-  pure (⟨ok, (← B.caseK D.d 1 0 r).2, o, ensures⟩, ← B.andT c2 (← B.andT c3 (← B.ite ok c4 (← tt))))
-
-def encodeDecide (v : ServiceV T) (lf : LayoutFacts v) (senv : ServiceEnv L P v lf) {side : Side}
-    (x : CommandEntry T v.data v.event side) (cc : CommandCode L x) (D : Found L (Ty.result (.list v.event) x.rejection))
-    (A : Found L (side.after v.data x.payload))
-    (apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data) (ctx : Code L (side.commandContext v.data x.payload))
-    (now : Tm .int) (data : Tm (L.sort v.data)) (xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines) (n q : Tm .int) :
-    B (DecideOut L v lf x.rejection × Tm .bool) :=
-  encodeDecideWith L v lf senv (encodeEvents L v lf senv apply) x cc D A ctx now data xs n q
-
 end
 
 
@@ -288,91 +265,157 @@ theorem result_view {e rej : Ty} (hle : (Ty.list e).isStructureFree T = true) (h
     exact ⟨u, hv, hu⟩
   | .inr (.inr y) => nomatch y
 
+end
+
+/-- The decision's terms are in `X`: its test, its rejection, the outputs of its events and its `ensures`. -/
+def DecideOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
+    (o : DecideOut L v lf rej) : Prop :=
+  o.ok.Valid X ∧ o.rejection.Valid X ∧ o.after.Valid X ∧ ∀ p ∈ o.ensures, p.2.Valid X
+
+/-- A decision's outputs whose terms are in `u`: the plain record with one proof. -/
+structure DecideIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) (u : TermTable) where
+  val : DecideOut L v lf rej
+  valid : val.Valid u
+
+theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : DecideOut L v lf rej}
+    {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
+  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2 p hp).le hle⟩
+
+section
+variable (L : Layout) {P : List (AnySite T)}
+
+/-- A command's decision at the context `ctx`, and the events it returns applied to the state's terms, with the
+condition that both and its `ensures` fit. -/
+def encodeDecide {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
+    (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
+    (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
+    (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
+    Grown t (fun u => DecideIn L v lf x.rejection u × TmIn u .bool) :=
+  have hap : senv.code.service.apply.Ok senv.tab v.apply.toClosure := senv.ok.code.1.1
+  (B.grown (P := fun X o => Code.Valid X (Ty.result (.list v.event) x.rejection) o.1 ∧ o.2.Valid X)
+    (cc.decide.callOpen (ctx.val, ()))
+    ((HandlerDef.callOpen_exact hcc.2.1 h0 (cs := (ctx.val, ())) ⟨ctx.valid, trivial⟩).mono
+      fun _ _ _ h => ⟨h.1, h.2.1⟩)).bind fun h1 oc =>
+  have hoc := oc.holds _ (.refl _)
+  have r : TmIn _ (.dt D.d) := ⟨(D.view oc.val.1).id, found_view_valid D (hs := rfl)
+    (hoc.1.sorted (Code.sorted?_eq (h := rfl)))⟩
+  (G.testK D.d 0 r).bind fun h2 ok =>
+  (B.grown (P := fun X S => SlotsValid X S)
+    (knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2).tm)
+    ((knownOkSlots_made (r.lift h2).valid).mono fun _ _ _ h => h.1)).bind fun h3 S =>
+  have l3 := h1.trans (h2.trans h3)
+  (B.grown (P := fun X o => o.1.Valid X ∧ o.2.Valid X)
+    (encodeEvents L v lf senv senv.code.service.apply now.tm S.val data.tm xs.val n.tm q.tm)
+    ((encodeEvents_made chk (lf.inSites chk.reach) (lf.shapesHold chk.sites chk.reach) senv hap S.val (h0.trans l3)
+      (h0.trans l3) (S.holds _ (.refl _)) (now.valid.le l3) (data.valid.le l3) (fun p hp => (xs.valid p hp).le l3)
+      (n.valid.le l3) (q.valid.le l3)).mono fun _ _ _ h => ⟨h.2.1, h.2.2.1⟩)).bind fun h4 eo =>
+  have heo := eo.holds _ (.refl _)
+  have l4 := l3.trans h4
+  (B.grown (P := fun X cx => Code.Valid X (side.after v.data x.payload) cx)
+    (encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx.val (Side.commandContext_termCoded side))
+      eo.val.1.data)
+    ((encodeAfter_made x.structureFree.context v.data_isStructureFree x.structureFree.after A fun y hy => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
+      rcases hy with rfl | rfl
+      · exact (ctx.valid.le l4).sorted (Code.sorted?_eq (h := Side.commandContext_termCoded side))
+      · exact heo.1.1).mono fun _ _ _ h => h.1)).bind fun h5 af =>
+  (B.grown (P := fun X o => o.2.Valid X ∧ ∀ p ∈ o.1, p.2.Valid X) (cc.ensures.apply af.val)
+    ((RulesCode.apply_made x.structureFree.after hcc.2.2 (h0.trans (l4.trans h5)) (af.holds _ (.refl _))).mono
+      fun _ _ _ h => ⟨h.1, h.2.1⟩)).bind fun h6 ec =>
+  have l26 := h3.trans (h4.trans (h5.trans h6))
+  (G.caseK (s := L.sort x.rejection) D.d 1 0 (r.lift (h2.trans l26))).bind fun h7 gj =>
+  (G.lit true).bind fun h8 tt =>
+  have hec := ec.holds _ (h7.trans h8)
+  (G.ite (ok.lift (l26.trans (h7.trans h8))) ⟨ec.val.2.id, hec.1⟩ tt).bind fun h9 i =>
+  have l49 := h5.trans (h6.trans (h7.trans (h8.trans h9)))
+  (G.andT ⟨eo.val.2.id, heo.2.le l49⟩ i).bind fun h10 a3 =>
+  (G.andT ⟨oc.val.2.id, hoc.2.le (h2.trans (h3.trans (h4.trans (l49.trans h10))))⟩ a3).bind fun h11 a2 =>
+  have l911 := h9.trans (h10.trans h11)
+  .pure (⟨⟨ok.tm, gj.2.tm, eo.val.1, ec.val.1⟩, ok.valid.le (l26.trans (h7.trans (h8.trans l911))),
+    gj.2.valid.le (h8.trans l911), heo.1.le (l49.trans (h10.trans h11)), fun p hp => (hec.2 p hp).le l911⟩, a2)
+
+end
+
+section
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+
+open TermTable in
 /-- A command's decision and the events it returns: the condition is exact for the decision fitting at the context
 and, where it returns events, for their fitting and the ensures' at the state after; where it holds, `ok` tells which
 it returned, and the events' outputs, the broken ensures and the rejection are the decision's. -/
-theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) (hshp : ShapesHold lf.shapes v.declared) {side : Side}
-    (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} {X0 : TermTable} (hcc : cc.Ok X0)
-    (senv : ServiceEnv L P v lf) {apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data}
-    (hap : apply.Ok X0 v.apply.toClosure) (D : Found L (Ty.result (.list v.event) x.rejection))
-    (A : Found L (side.after v.data x.payload)) {ctx : Code L (side.commandContext v.data x.payload)}
-    {now : Tm .int} {data : Tm (L.sort v.data)} {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
-    {n q : Tm .int} {st : TermTable} (h0 : X0.Le st) (hs0 : senv.tab.Le st) (hctx : Code.Valid st _ ctx)
-    (hnv : now.Valid st) (hdv : data.Valid st) (hxs : ∀ p ∈ xs.toSigma, p.2.Valid st)
-    (hn : n.Valid st) (hq : q.Valid st) :
-    Made st (encodeDecide L v lf senv x cc D A apply ctx now data xs n q st) fun X r =>
-      r.1.ok.Valid X ∧ r.1.rejection.Valid X ∧ r.1.after.Valid X ∧ (∀ p ∈ r.1.ensures, p.2.Valid X) ∧
-      r.2.Valid X ∧
+theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+    {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
+    (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
+    (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
+    (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
+    (encodeDecide L chk senv x hcc D A h0 ctx now data xs n q).Keeps fun X r =>
       ∀ M, (x.decide.toClosure.fits L.count).1 → RuleV.fits L.count x.ensures → (v.apply.toClosure.fits L.count).1 →
-        ∀ (a : Step.Acc v) cv, Smt.Rel (T := T) M L st _ (Ty.up _ x.structureFree.context cv) ctx →
+        ∀ (a : Step.Acc v) cv, Smt.Rel (T := T) M L t _ (Ty.up _ x.structureFree.context cv) ctx.val →
         ∀ (fresh : Tm .int) (q0 : Nat), X.den M now.id = .int a.state.now →
         RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree a.state.data) (X.den M data.id) →
-        MachinesRel X M L v.machines xs a.state.machines → X.den M n.id = .int (Int.ofNat a.state.nextId) →
+        MachinesRel X M L v.machines xs.val a.state.machines → X.den M n.id = .int (Int.ofNat a.state.nextId) →
         X.den M q.id = .int q0 → X.den M fresh.id = .int (Int.ofNat a.state.fresh) →
-        (X.Holds M r.2 ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
-        (X.Holds M r.2 → match x.decide.fn (cv, ()) with
-          | .inl (events, ()) => X.den M r.1.ok.id = .bool true ∧
-            brokenIn X M r.1.ensures =
+        (X.Holds M r.2.tm ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
+        (X.Holds M r.2.tm → match x.decide.fn (cv, ()) with
+          | .inl (events, ()) => X.den M r.1.val.ok.id = .bool true ∧
+            brokenIn X M r.1.val.ensures =
               Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.data)) ∧
-            AccRel X M L lf a r.1.after fresh q0 (.ok (Step.applyEvents a events)) ∧
+            AccRel X M L lf a r.1.val.after fresh q0 (.ok (Step.applyEvents a events)) ∧
             (Step.applyEvents a events).state.data = (Step.reactAll a.state events).1.data ∧
             RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state events).1.data)
-              (X.den M r.1.after.data.id) ∧
-            MachinesRel X M L v.machines r.1.after.tables (Step.reactAll a.state events).1.machines
-          | .inr (.inl (j, ())) => X.den M r.1.ok.id = .bool false ∧
-            RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M r.1.rejection.id) ∧
-            AccRel X M L lf a r.1.after fresh q0 (.ok a)
+              (X.den M r.1.val.after.data.id) ∧
+            MachinesRel X M L v.machines r.1.val.after.tables (Step.reactAll a.state events).1.machines
+          | .inr (.inl (j, ())) => X.den M r.1.val.ok.id = .bool false ∧
+            RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M r.1.val.rejection.id) ∧
+            AccRel X M L lf a r.1.val.after fresh q0 (.ok a)
           | .inr (.inr e) => e.elim) := by
-  simp only [encodeDecide, encodeDecideWith]
-  refine Made.bind' (HandlerDef.callOpen_exact hcc.2.1 h0 (cs := (ctx, ())) ⟨hctx, trivial⟩) fun oc st1 h1 hoc => ?_
-  obtain ⟨o, c2⟩ := oc
-  have ho1 := hoc _ (Le.refl _)
-  have hov : Tm.Valid st1 (s := L.sort (Ty.result (.list v.event) x.rejection)) o :=
-    ho1.1.sorted (Code.sorted?_eq (h := rfl))
-  have hrv := found_view_valid D hov (hs := rfl)
-  refine Made.bind' (B.testK_made _ hrv) fun ok st2 h2 hok => ?_
-  refine Made.bind' (knownOkSlots_made (hrv.le h2)) fun S st3 h3 hS => ?_
+  have hap : senv.code.service.apply.Ok senv.tab v.apply.toClosure := senv.ok.code.1.1
+  have hshs := lf.inSites chk.reach
+  have hshp := lf.shapesHold chk.sites chk.reach
+  unfold encodeDecide
+  refine Grown.Keeps.bind (B.grown_holds _ _ (HandlerDef.callOpen_exact hcc.2.1 h0 (cs := (ctx.val, ()))
+    ⟨ctx.valid, trivial⟩)) fun {t1} h1 oc hoc => ?_
+  refine Grown.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
+  refine Grown.Keeps.bind (B.grown_holds _ _ (knownOkSlots_made (TmIn.valid _))) fun {t3} h3 S hS => ?_
   have l03 := h1.trans (h2.trans h3)
-  have hSv := (hS _ (Le.refl _)).1
-  refine Made.bind' (Made.and (encodeEvents_made chk hshs hshp senv hap S (h0.trans l03) (hs0.trans l03) hSv
-    (hnv.le l03) (hdv.le l03) (fun p hp => (hxs p hp).le l03) (hn.le l03) (hq.le l03))
-    (loop_acc chk hshs hshp senv hap S (h0.trans l03) (hs0.trans l03) hSv
-    (hnv.le l03) (hdv.le l03) (fun p hp => (hxs p hp).le l03) (hn.le l03) (hq.le l03))) fun oc st4 h4 hoc4 => ?_
-  obtain ⟨o1, c3⟩ := oc
-  have ho4 := (hoc4 _ (Le.refl _)).1
+  have hSv := S.holds _ (.refl _)
+  have hxs := fun p hp => (xs.valid p hp).le l03
+  refine Grown.Keeps.bind (B.grown_holds _ _ (Made.and
+    (encodeEvents_made chk hshs hshp senv hap S.val (h0.trans l03) (h0.trans l03) hSv (now.valid.le l03)
+      (data.valid.le l03) hxs (n.valid.le l03) (q.valid.le l03))
+    (loop_acc chk hshs hshp senv hap S.val (h0.trans l03) (h0.trans l03) hSv (now.valid.le l03)
+      (data.valid.le l03) hxs (n.valid.le l03) (q.valid.le l03)))) fun {t4} h4 eo hoc4 => ?_
   have l04 := l03.trans h4
-  have hcs : (Code.sorted _ ctx (Side.commandContext_termCoded side)).Valid st4 :=
-    (hctx.le l04).sorted Code.sorted?_eq
-  refine Made.bind' (encodeAfter_made x.structureFree.context v.data_isStructureFree x.structureFree.after A
-    (by simp [AllValid, hcs, ho4.2.1.1])) fun af st5 h5 haf => ?_
-  have haf5 := haf _ (Le.refl _)
-  refine Made.bind' (RulesCode.apply_made x.structureFree.after hcc.2.2 (h0.trans (l04.trans h5)) haf5.1)
-    fun ec st6 h6 hec => ?_
-  obtain ⟨ensures, c4⟩ := ec
-  have hec6 := hec _ (Le.refl _)
-  have l26 := h3.trans (h4.trans (h5.trans h6))
-  refine Made.bind' (B.caseK_made (s := L.sort x.rejection) (k := 1) (j := 0) _ (hrv.le (h2.trans l26)))
-    fun gj st7 h7 hgj => ?_
-  refine Made.bind' tt_made fun t st8 h8 ht => ?_
-  refine Made.bind' (B.ite_made ((hok _ (Le.refl _)).1.le (l26.trans (h7.trans h8))) (hec6.1.le (h7.trans h8))
-    (ht _ (Le.refl _)).1) fun i st9 h9 hi => ?_
-  refine Made.bind' (B.andT_holds (ho4.2.2.1.le (h5.trans (h6.trans (h7.trans (h8.trans h9)))))
-    (hi _ (Le.refl _)).1) fun a3 st10 h10 ha3 => ?_
-  refine Made.bind' (B.andT_holds (ho1.2.1.le (h2.trans (l26.trans (h7.trans (h8.trans (h9.trans h10))))))
-    (ha3 _ (Le.refl _)).1) fun a2 st11 h11 ha2 => Made.pure' fun X hX => ?_
-  have x10 := h11.trans hX
-  have x9 := h10.trans x10
-  have x8 := h9.trans x9
-  have x7 := h8.trans x8
-  have x6 := h7.trans x7
-  have x5 := h6.trans x6
-  have x4 := h5.trans x5
-  have x3 := h4.trans x4
-  have x2 := h3.trans x3
-  have x1 := h2.trans x2
-  refine ⟨(hok X x2).1, (hgj X x7).1.2, (hoc4 X x4).1.2.1, (hec X x6).2.1, (ha2 X hX).1,
-    fun M hfD hfE hfA a cv hctxR fresh q0 hnow hdata hms hn0 hq0 hfresh => ?_⟩
+  have ho4 := eo.holds _ (.refl _)
+  have hcs : (Code.sorted _ ctx.val (Side.commandContext_termCoded side)).Valid t4 :=
+    (ctx.valid.le l04).sorted Code.sorted?_eq
+  refine Grown.Keeps.bind (B.grown_holds _ _ (encodeAfter_made x.structureFree.context v.data_isStructureFree
+    x.structureFree.after A (by simp [AllValid, hcs, ho4.1.1]))) fun {t5} h5 af haf => ?_
+  refine Grown.Keeps.bind (B.grown_holds _ _ (RulesCode.apply_made x.structureFree.after hcc.2.2
+    (h0.trans (l04.trans h5)) (af.holds _ (.refl _)))) fun {t6} h6 ec hec => ?_
+  refine Grown.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
+  refine Grown.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
+  refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
+      if (X.den M ok.id).toBool then X.den M ec.val.2.id else X.den M tt.id)
+    (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t9} h9 i hi => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a3 ha3 => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => fun X hX => ?_
+  dsimp only [Grown.pure]
+  obtain ⟨⟨o, c2⟩, ocv⟩ := oc
+  obtain ⟨⟨o1, c3⟩, eov⟩ := eo
+  obtain ⟨⟨ensures, c4⟩, ecv⟩ := ec
+  have x6 : t6.Le X := by le_chain
+  have x5 : t5.Le X := by le_chain
+  have x4 : t4.Le X := by le_chain
+  have x3 : t3.Le X := by le_chain
+  have x2 : t2.Le X := by le_chain
+  have x1 : t1.Le X := by le_chain
+  have x7 : t7.Le X := by le_chain
+  have x8 : t8.Le X := by le_chain
+  have x9 : t9.Le X := by le_chain
+  have x10 : t10.Le X := by le_chain
+  intro M hfD hfE hfA a cv hctxR fresh q0 hnow hdata hms hn0 hq0 hfresh
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctxR
   obtain ⟨e2, e2r⟩ := (hoc X x1).2.2 M (((hcc.2.1.2 M).1).2 hfD) _ hargs
   have hres : X.Holds M c2 → RelV (T := T) L _ (Ty.up _ x.structureFree.result (x.decide.fn (cv, ())))
@@ -381,17 +424,17 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     have e0 : x.decide.eval = Ty.up _ x.decide.ht x.decide.fn := by unfold Fun.fn; rw [Ty.up_down]
     erw [e0, Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hr
     exact ((rel_sorted (h := rfl) _).1 hr).2
-  have hA2 : X.Holds M a2 ↔ X.Holds M c2 ∧ X.Holds M c3 ∧ (X.den M ok.id = .bool true → X.Holds M c4) := by
-    rw [(ha2 X hX).2 M, (ha3 X x10).2 M]
+  have hA2 : X.Holds M a2.tm ↔ X.Holds M c2 ∧ X.Holds M c3 ∧ (X.den M ok.id = .bool true → X.Holds M c4) := by
+    rw [ha2 X hX M, ha3 X x10 M]
     refine and_congr Iff.rfl (and_congr Iff.rfl ?_)
-    rw [holds_ite ((hi X x9).2 M)]
-    have htt : X.Holds M t := by simp [Holds, (ht X x8).2 M]
-    rw [Holds, (hok X x2).2 M]
+    rw [holds_ite (r := i.tm) (c := ok.tm) (a := c4) (b := tt.tm) (hi X x9 M)]
+    have htt : X.Holds M tt.tm := (ht X x8 M).2 rfl
+    rw [Holds, show X.den M ok.tm.id = _ from hok X x2 M, hok X x2 M]
     simp [htt]
   have EV := fun sv hS' evs hev => (hoc4 X x4).1.2.2.2 M hfA sv hS' evs hev a.state hnow hdata hms
   have LA := fun sv hS' evs hev => (hoc4 X x4).2 M hfA a sv hS' evs hev hnow hdata hms fresh q0 hn0 hq0 hfresh
   have hctx5 : RelV (T := T) L _ (Ty.up _ x.structureFree.context cv)
-      (st5.den M (Code.sorted _ ctx (Side.commandContext_termCoded side)).id) := by
+      (t5.den M (Code.sorted _ ctx.val (Side.commandContext_termCoded side)).id) := by
     obtain ⟨hv0, hr0⟩ := (rel_sorted _).1 hctxR
     rw [den_le (l04.trans h5) M hv0.1]; exact hr0
   have key : X.Holds M c2 →
@@ -419,7 +462,7 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     · rw [hdv] at hres'
       obtain ⟨u, hu, hur⟩ := result_view hle x.structureFree.rejection x.structureFree.result D.h _ _ hres'
       replace hu : X.den M o.id = _ := hu
-      have hokT : X.den M ok.id = .bool true := by rw [(hok X x2).2 M, hrd, hu]; simp [Val.is]
+      have hokT : X.den M ok.id = .bool true := by rw [hok X x2 M, hrd, hu]; simp [Val.is]
       obtain ⟨sv, hsv, hl, hw, hh⟩ := list_viewV hur senv.events.h
       erw [Ty.up_list _ _ v.event_isStructureFree] at hh
       have hsel : M.sel D.d 0 0 (X.den M (D.view o).id) = slotsVal (L.dtOf (.list v.event)) senv.events.dt sv := by
@@ -435,9 +478,9 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         intro hc3
         obtain ⟨r1, -⟩ := E3.2 _ _ hn0 hq0 hc3
         have r1' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state events).1.data)
-            (st5.den M o1.data.id) := by
-          rw [← den_le x5 M (ho4.2.1.1.le h5).1]; exact r1
-        exact (hec X x6).2.2 M hfE _ (haf5.2 M cv _ hctx5 r1')
+            (t5.den M o1.data.id) := by
+          rw [← den_le x5 M (ho4.1.1.le h5).1]; exact r1
+        exact (hec X x6).2.2 M hfE _ ((haf t5 (.refl _)).2 M cv _ hctx5 r1')
       refine ⟨?_, fun ⟨hc3, hc4⟩ => ?_⟩
       · simp only [decideFits, hokT, true_implies]
         exact ⟨fun ⟨p3, p4⟩ => ⟨E3.1.1 p3, ((hens p3).1).1 p4⟩,
@@ -452,15 +495,16 @@ theorem encodeDecide_made [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     · rw [hdv] at hres'
       obtain ⟨u, hu, hur⟩ := result_view hle x.structureFree.rejection x.structureFree.result D.h _ _ hres'
       replace hu : X.den M o.id = _ := hu
-      have hokF : X.den M ok.id = .bool false := by rw [(hok X x2).2 M, hrd, hu]; simp [Val.is]
+      have hokF : X.den M ok.id = .bool false := by rw [hok X x2 M, hrd, hu]; simp [Val.is]
       obtain ⟨sv', hS', hocc⟩ := ((hS X x3).2 M).1 (by erw [hu]; simp [Val.is])
       have hev : Holds2 (EBag (T := T) L v.event) (([] : List (v.event.den0 T)).map (Ty.up _ v.event_isStructureFree))
           sv' := by unfold Holds2; rw [hocc]; trivial
       have E3 := EV sv' hS' [] hev
       refine ⟨iff_of_true ⟨E3.1.2 trivial, fun h => absurd (hokF.symm.trans h) (by simp)⟩ trivial,
         fun ⟨hc3, _⟩ => ⟨hokF, ?_, ?_⟩⟩
-      · have hg := (hgj X x7).2 M
+      · have hg := hgj X x7 M
         unfold B.CaseOk at hg
+        dsimp only [TmIn.tm] at hg
         erw [hu] at hg
         rw [hg.2 (by rw [hg.1]; simp [Val.is]), SolverModel.sel_self M (by simp)]
         simpa using hur

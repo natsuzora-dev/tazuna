@@ -169,56 +169,49 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
     (h0 : senv.tab.Le t) {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (si : TmIn t (L.sort x.payload)) (xs : TablesIn L v.machines t) :
     Grown t (fun u => OwnCommandIn L v lf x.rejection u × TmIn u .bool) :=
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
-  have hap : senv.code.service.apply.Ok senv.tab v.apply.toClosure := senv.ok.code.1.1
   (encodeOwnAdmit L x.structureFree.payload (hit := senv.tys.ownCommands x hx) hcc.1 h0 si).bind fun {t1} h1 ac =>
   (encodeOwnContext L (senv.ownCommandContexts x hx) (data.lift h1) (now.lift h1) (fresh.lift h1) (si.lift h1)).bind
     fun {t2} h2 cx =>
   have l2 := h1.trans h2
-  (B.grown (P := fun X r => r.1.ok.Valid X ∧ r.1.rejection.Valid X ∧ r.1.after.Valid X ∧
-      (∀ p ∈ r.1.ensures, p.2.Valid X) ∧ r.2.Valid X) _
-    ((encodeDecide_made chk hshs hshp x hcc senv hap (senv.ownCommandResults x hx) (senv.ownAfters x hx)
-      (h0.trans l2) (h0.trans l2) cx.valid (now.valid.le l2) (data.valid.le l2) (fun p hp => (xs.valid p hp).le l2)
-      (n.valid.le l2) (q.valid.le l2)).mono fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩)).bind
-    fun {t3} h3 dd =>
-  have hdd := dd.holds _ (.refl _)
+  (encodeDecide L chk senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
+    (data.lift l2) ⟨xs.val, fun p hp => (xs.valid p hp).le l2⟩ (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
+  have hdd := dd.1.valid
   (B.grown (P := fun X c => c.Valid X) (B.ctor N.d 0 [])
     ((B.ctor_made (by simp [TermTable.AllValid])).mono fun _ _ _ h => h.1)).bind fun {t4} h4 cn =>
   (B.grown (P := fun X c => c.Valid X) (B.ctor R.d 0 [⟨_, cn.val⟩]) ((B.ctor_made fun y hy => by
     obtain rfl := List.mem_singleton.1 hy; exact cn.holds _ (.refl _)).mono fun _ _ _ h => h.1)).bind
     fun {t5} h5 okc =>
-  (B.grown (P := fun X c => c.Valid X) (B.ctor R.d 1 [⟨_, dd.val.1.rejection⟩]) ((B.ctor_made fun y hy => by
+  (B.grown (P := fun X c => c.Valid X) (B.ctor R.d 1 [⟨_, dd.1.val.rejection⟩]) ((B.ctor_made fun y hy => by
     obtain rfl := List.mem_singleton.1 hy; exact hdd.2.1.le (h4.trans h5)).mono fun _ _ _ h => h.1)).bind
     fun {t6} h6 erc =>
   have l36 := h4.trans (h5.trans h6)
-  (G.ite (s := .dt R.d) ⟨dd.val.1.ok.id, hdd.1.le l36⟩ ⟨okc.val.id, okc.holds _ h6⟩
+  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le l36⟩ ⟨okc.val.id, okc.holds _ h6⟩
     ⟨erc.val.id, erc.holds _ (.refl _)⟩).bind fun {t7} h7 ans =>
   have l7 := l2.trans (h3.trans (l36.trans h7))
   have hA7 := hdd.2.2.1.le (l36.trans h7)
   (encodeOwnAnswer L chk senv (ownAnswer_isStructureFree x) hd (h0.trans l7) (hσ.le l7)
     ⟨Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm), Code.Valid.ofSorted rfl (ans.valid.cast _)⟩
-    ⟨dd.val.1.after.data.id, hA7.1⟩ (now.lift l7) ⟨dd.val.1.after.tables, hA7.2.1⟩ ⟨dd.val.1.after.nextId.id, hA7.2.2.1⟩
-    ⟨dd.val.1.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
+    ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift l7) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
+    ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
   have l39 := l36.trans (h7.trans h9)
-  (G.allT (dd.val.1.ensures.map (·.2)) fun y hy => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (hdd.2.2.2.1 p hp).le l39).bind fun {t10} h10 al =>
+  (G.allT (dd.1.val.ensures.map (·.2)) fun y hy => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (hdd.2.2.2 p hp).le l39).bind fun {t10} h10 al =>
   (G.not al).bind fun {t11} h11 nal =>
-  (G.and ⟨dd.val.1.ok.id, hdd.1.le (l39.trans (h10.trans h11))⟩ nal).bind fun {t12} h12 bad =>
+  (G.and ⟨dd.1.val.ok.id, hdd.1.le (l39.trans (h10.trans h11))⟩ nal).bind fun {t12} h12 bad =>
   (G.lit true).bind fun {t13} h13 tt =>
   have l913 := h10.trans (h11.trans (h12.trans h13))
   (G.andT (oe.2.2.1.lift l913) (oe.2.2.2.lift l913)).bind fun {t14} h14 a67 =>
   (G.andT (oe.2.1.lift (l913.trans h14)) a67).bind fun {t15} h15 a5 =>
   (G.ite (bad.lift (h13.trans (h14.trans h15))) (tt.lift (h14.trans h15)) a5).bind fun {t16} h16 i5 =>
   have l316 := l39.trans (l913.trans (h14.trans (h15.trans h16)))
-  (G.andT ⟨dd.val.2.id, hdd.2.2.2.2.le l316⟩ i5).bind fun {t17} h17 rest =>
+  (G.andT (dd.2.lift l316) i5).bind fun {t17} h17 rest =>
   have l117 := h2.trans (h3.trans (l316.trans h17))
   (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le l117) (fun p hp => (ac.1.valid.2 p hp).le l117)
     (ac.2.valid.le l117) rest.valid)).bind fun {t18} h18 g =>
   have hA := hdd.2.2.1.le (l316.trans (h17.trans h18))
   have hO := oe.1.valid.le (l913.trans (h14.trans (h15.trans (h16.trans (h17.trans h18)))))
-  .pure (⟨⟨ac.1.val, dd.val.1, oe.1.val⟩, ac.1.valid.le (l117.trans h18),
-    hdd.1.le (l316.trans (h17.trans h18)), fun p hp => (hdd.2.2.2.1 p hp).le (l316.trans (h17.trans h18)),
+  .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (l117.trans h18),
+    hdd.1.le (l316.trans (h17.trans h18)), fun p hp => (hdd.2.2.2 p hp).le (l316.trans (h17.trans h18)),
     ⟨hO.1, hO.2.1, hO.2.2.1, slotsValid_append_map hA.2.2.2.1 hO.2.2.2.1, slotsValid_append_map hA.2.2.2.2.1 hO.2.2.2.2.1,
       hO.2.2.2.2.2.1, slotsValid_append.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
 
@@ -259,25 +252,21 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
             match (X.den M r.1.val.decided.ok.id).toBool, brokenIn X M r.1.val.decided.ensures with
             | true, n :: ns => Step.runCommand a x payload (site.fn env) = .error (.ensures x.name (n :: ns))
             | _, _ => AccRel X M L lf a r.1.val.done f1 q0 (Step.runCommand a x payload (site.fn env))) := by
-  have hap : senv.code.service.apply.Ok senv.tab v.apply.toClosure := senv.ok.code.1.1
   unfold encodeOwnCommand
   refine Grown.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hcc.1 h0 si) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (encodeOwnContext_keeps v.data_isStructureFree x.structureFree.payload x.structureFree.context
     _ _ _ _ _) fun {t2} h2 cx hcx => ?_
   have l2 := h1.trans h2
-  refine Grown.Keeps.bind (B.grown_holds _ _ (encodeDecide_made chk (lf.inSites chk.reach)
-    (lf.shapesHold chk.sites chk.reach) x hcc senv hap (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2)
-    (h0.trans l2) cx.valid (now.valid.le l2) (data.valid.le l2) (fun p hp => (xs.valid p hp).le l2) (n.valid.le l2)
-    (q.valid.le l2))) fun {t3} h3 dd hdd => ?_
+  refine Grown.Keeps.bind (encodeDecide_keeps chk senv x hcc _ _ _ _ _ _ _ _ _) fun {t3} h3 dd hdd => ?_
   refine Grown.Keeps.bind (B.grown_holds _ _ (found_ctor_made (T := T) N ⟨0, by simp⟩ (fs := [])
     (by simp [TermTable.AllValid]))) fun {t4} h4 cn hcn => ?_
   refine Grown.Keeps.bind (B.grown_holds _ _ (found_ctor_made (T := T) R ⟨0, by simp⟩ (fs := [⟨_, cn.val⟩])
     fun y hy => by obtain rfl := List.mem_singleton.1 hy; exact cn.holds _ (.refl _))) fun {t5} h5 okc hok5 => ?_
   refine Grown.Keeps.bind (B.grown_holds _ _ (found_ctor_made (T := T) R ⟨1, by simp⟩
-    (fs := [⟨_, dd.val.1.rejection⟩]) fun y hy => by
-      obtain rfl := List.mem_singleton.1 hy; exact (dd.holds _ (.refl _)).2.1.le (h4.trans h5))) fun {t6} h6 erc her6 => ?_
+    (fs := [⟨_, dd.1.val.rejection⟩]) fun y hy => by
+      obtain rfl := List.mem_singleton.1 hy; exact dd.1.valid.2.1.le (h4.trans h5))) fun {t6} h6 erc her6 => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M dd.val.1.ok.id).toBool then X.den M okc.val.id else X.den M erc.val.id)
+      if (X.den M dd.1.val.ok.id).toBool then X.den M okc.val.id else X.den M erc.val.id)
     (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t7} h7 ans hans => ?_
   refine Grown.Keeps.bind (encodeOwnAnswer_keeps chk senv (ownAnswer_isStructureFree x) hd _ _ _ _ _ _ _ _)
     fun {t9} h9 oe hE => ?_
@@ -294,7 +283,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t18} h18 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac
-  obtain ⟨⟨dc, cd⟩, ddh⟩ := dd
+  obtain ⟨⟨dc, ddh⟩, cd⟩ := dd
   obtain ⟨⟨o2, ho2⟩, c5, c6, c7⟩ := oe
   dsimp only at hans hal hbad hrest ha67 ha5 ddh hdd hE
   intro M hfV hfD hfE hfA a payload env hσR f1 q0 hdata hnow hfresh hn0 hq0 hms hpay hf1
@@ -312,20 +301,20 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     (by rw [TmIn.lift_id, ← den_le x2 M (fresh.valid.le l2).1]; exact hfresh)
     (by rw [TmIn.lift_id, ← den_le x2 M (si.valid.le l2).1]; exact hpay)
   let a1 : Step.Acc v := { a with state := { a.state with fresh := a.state.fresh + 1 } }
-  have D := hdX.2.2.2.2.2 M hfD hfE hfA a1 _ hctxR f1 q0 hnow hdata hms hn0 hq0 hf1
+  have D := hdX M hfD hfE hfA a1 _ hctxR f1 q0 hnow hdata hms hn0 hq0 hf1
   have htX : X.Holds M tt.tm := (htt X (by le_chain) M).2 rfl
   have hokH : X.Holds M adm.callerOk := by simp [Holds, hok, Val.toBool]
   have hbadH : X.Holds M bad.tm ↔ X.Holds M dc.ok ∧ brokenIn X M dc.ensures ≠ [] := by
     rw [hbad X (by le_chain) M, TmIn.tm_mk, hnal X (by le_chain) M, hal X (by le_chain) M, List.forall_mem_map, ne_eq,
       brokenIn_nil]
-  have hrestH : X.Holds M rest.tm ↔ X.Holds M cd ∧
+  have hrestH : X.Holds M rest.tm ↔ X.Holds M cd.tm ∧
       (¬ X.Holds M bad.tm → X.Holds M c5.tm ∧ X.Holds M c6.tm ∧ X.Holds M c7.tm) := by
-    rw [hrest X (by le_chain) M, TmIn.tm_mk,
+    rw [hrest X (by le_chain) M, TmIn.lift_tm,
       holds_ite (r := i5.tm) (c := bad.tm) (a := tt.tm) (b := a5.tm) (hi5 X (by le_chain) M),
       ha5 X (by le_chain) M, ha67 X (by le_chain) M]
     simp only [TmIn.lift_tm, htX, implies_true, true_and]
-  have hok7 : dc.ok.Valid t7 := (ddh _ (.refl _)).1.le (by le_chain)
-  have hrj7 : dc.rejection.Valid t7 := (ddh _ (.refl _)).2.1.le (by le_chain)
+  have hok7 : dc.ok.Valid t7 := ddh.1.le (by le_chain)
+  have hrj7 : dc.rejection.Valid t7 := ddh.2.1.le (by le_chain)
   have hans7 := hans t7 (.refl _)
   have hacA : X.den M dc.ok.id = .bool true → Smt.Rel (T := T) M L t7 _ (Ty.up _ hrn Step.okNil)
       (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm)) := fun hokt => by

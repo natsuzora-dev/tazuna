@@ -843,16 +843,23 @@ def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm
   T.den M r.1.id = .bool ((T.den M t.id).is d k) ∧
     (T.den M r.1.id = .bool true → T.den M r.2.id = M.sel d k j (T.den M t.id))
 
+theorem _root_.Tazuna.Smt.G.caseK_keeps {s : SmtSort} {d k j : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
+    (G.caseK (s := s) d k j x).Keeps fun X r => ∀ M, CaseOk X M d k j x.tm (r.1.tm, r.2.tm) := fun X hX M => by
+  have hle := (G.caseK (s := s) d k j x).le
+  have e := G.caseK_sat (s := s) (k := k) (j := j) x M
+  simp only [Grown.Sat, G.CaseIn, TmIn.den] at e
+  simp only [CaseOk, TmIn.tm, TermTable.den_le hX M (TmIn.id_lt _), TermTable.den_le (hle.trans hX) M x.valid.1]
+  exact e
+
+theorem _root_.Tazuna.Smt.G.testK_keeps {d k : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
+    (G.testK d k x).Keeps fun X r => ∀ M, X.den M r.id = .bool ((X.den M x.id).is d k) := fun X hX M => by
+  rw [TmIn.den_at _ hX, Grown.val_den, G.testK_den, TmIn.den_at x ((G.testK d k x).le.trans hX)]
+
 theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
     Made st (caseK (s := s) d k j t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, CaseOk T M d k j t r :=
-  fun {st} ht => B.typed_made ht fun T hT => by
-    have hle := (G.caseK (s := s) d k j ⟨t.id, ht⟩).le
-    refine ⟨⟨(G.caseK (s := s) d k j _).val.1.valid.le hT, (G.caseK (s := s) d k j _).val.2.valid.le hT⟩,
-      fun M => ?_⟩
-    have e := G.caseK_sat (s := s) (k := k) (j := j) (⟨t.id, ht⟩ : TmIn st _) M
-    simp only [Grown.Sat, G.CaseIn, TmIn.den] at e
-    simp only [CaseOk, TmIn.tm, TermTable.den_le hT M (TmIn.id_lt _), TermTable.den_le (hle.trans hT) M ht.1]
-    exact e
+  fun {st} ht => B.typed_made ht fun T hT =>
+    ⟨⟨(G.caseK (s := s) d k j _).val.1.valid.le hT, (G.caseK (s := s) d k j _).val.2.valid.le hT⟩,
+      G.caseK_keeps (⟨t.id, ht⟩ : TmIn st _) T hT⟩
 
 theorem testK_made {d k : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
     Made st (testK d k t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M t.id).is d k) :=
