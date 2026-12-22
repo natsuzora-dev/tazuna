@@ -62,29 +62,31 @@ structure AdmitOut where
   rules : List (String × Tm .bool)
 
 /-- The admission's terms are in `X`: its callers' check and its rules. -/
-def AdmitOut.Valid (X : TermTable) (a : AdmitOut) : Prop := a.callerOk.Valid X ∧ ∀ p ∈ a.rules, p.2.Valid X
+structure AdmitOut.Valid (X : TermTable) (a : AdmitOut) : Prop where
+  callerOk : a.callerOk.Valid X
+  rules : ∀ p ∈ a.rules, p.2.Valid X
 
 theorem AdmitOut.Valid.le {a : AdmitOut} {X X' : TermTable} (h : a.Valid X) (hle : X.Le X') : a.Valid X' :=
-  ⟨h.1.le hle, fun p hp => (h.2 p hp).le hle⟩
+  ⟨h.callerOk.le hle, fun p hp => (h.rules p hp).le hle⟩
 
 instance : Stays (α := AdmitOut) AdmitOut.Valid := ⟨fun h hle => h.le hle⟩
 
 /-- An admission whose terms are in `t`: the plain record with one proof. -/
 abbrev AdmitIn := In (α := AdmitOut) AdmitOut.Valid
 
-def AdmitIn.rules {t : TermTable} (a : AdmitIn t) : RulesIn t := ⟨a.val.rules, a.valid.2⟩
+def AdmitIn.rules {t : TermTable} (a : AdmitIn t) : RulesIn t := ⟨a.val.rules, a.valid.rules⟩
 
 def AdmitIn.admitted {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
   a.rules.all.bind fun h1 al =>
-  G.andT ⟨a.val.callerOk.id, a.valid.1.le h1⟩ al
+  G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le h1⟩ al
 
 def AdmitIn.admittedAnd {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) : Build t (TmIn · .bool) :=
   a.rules.all.bind fun h1 al =>
   (G.andT al (rest.lift h1)).bind fun h2 b =>
-  G.andT ⟨a.val.callerOk.id, a.valid.1.le (by le_chain)⟩ b
+  G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b
 
 def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
-  (G.not ⟨a.val.callerOk.id, a.valid.1⟩).bind fun h1 nc =>
+  (G.not ⟨a.val.callerOk.id, a.valid.callerOk⟩).bind fun h1 nc =>
   (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
   (G.not al).bind fun h3 nr =>
   G.or (nc.lift (by le_chain)) nr
@@ -94,7 +96,7 @@ def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Build
   (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
   (G.ite al (rest.lift (by le_chain)) (tt.lift h2)).bind fun h3 i =>
   (G.andT (c.lift (by le_chain)) i).bind fun h4 b =>
-  G.ite ⟨a.val.callerOk.id, a.valid.1.le (by le_chain)⟩ b (tt.lift (by le_chain))
+  G.ite ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b (tt.lift (by le_chain))
 
 def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i) →
     (ctx : TmIn t (L.sort (s.commandContext d i))) → (data : TmIn t (L.sort d)) → Build t (CodeIn L (s.after d i))

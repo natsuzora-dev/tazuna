@@ -267,7 +267,7 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
   have hkv : ∀ c ∈ (checks.map (·.1)).filter (fun c => (X.den M c.occupied.id).toBool), c.key.Valid X := by
     intro c hc
     obtain ⟨cc, hcc, rfl⟩ := List.mem_map.1 (List.mem_filter.1 hc).1
-    exact (hcv cc hcc).1.2.1.le (by le_chain)
+    exact (hcv cc hcc).1.key.le (by le_chain)
   have hQ'' := forall2_imp_mem (r' := fun c (i : Step.Instance m) => c.key.Valid X ∧
       RelV L m.key (Ty.up _ m.key_isStructureFree i.key) (X.den M c.key.id) ∧
       brokenIn X M c.rules = Step.broken (rulesAt m.invariants (.inl (dat, i.key, i.state, tnow, ()))))

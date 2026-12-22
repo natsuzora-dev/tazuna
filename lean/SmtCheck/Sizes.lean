@@ -18,7 +18,7 @@ def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
 def unroll (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (d : Nat) : Except String AnyScript :=
   have : Runnable f.v := f.c.runnable f.hv
   let p := depthChain L f.c.P f.v senv d
-  let U := p.val.base
+  let U := p.val.val
   let goal := G.lit true (t := p.tab.fork)
   Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) goal.tab (U.asserts ++ [goal.val.tm])
 

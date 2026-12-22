@@ -59,7 +59,7 @@ instance {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)} : Stays fun X (d : H
 /-- The definition's condition, exact for its closure's fitting. -/
 @[inline] def DefIn.fits {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)} {t : TermTable}
     (d : In (fun X (d : HandlerDef L ps r) => d.Ok X f) t) : Exact (f.fits L.count).1 t :=
-  ⟨d.val.fits, d.valid.1.2.1, fun M => (d.valid.2 M).1⟩
+  ⟨d.val.fits, d.valid.built.fits, fun M => (d.valid.means M).1⟩
 
 /-- The rules' definitions, each its rule's function, with a condition exact for all the rules' fittings. -/
 def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {a : Ty} (ha : a.termCoded = true) : (rs : List (RuleV T a)) → {t : TermTable} →
@@ -78,7 +78,7 @@ theorem brokenIn_cons (X : TermTable) (M : SolverModel) (n : String) (b : Tm .bo
 theorem RulesCode.Ok.built {X : TermTable} {t : Ty} {rs : List (RuleV T t)} {fs : RulesCode L t}
     (h : RulesCode.Ok X rs fs) : ∀ f ∈ fs, f.2.Built X := fun f hf => by
   obtain ⟨_, -, hr⟩ := forall2_mem_right h f hf
-  exact hr.2.1
+  exact hr.2.built
 
 /-- The rules applied to a code: each rule's condition by name, and their fitting condition. -/
 def RulesCode.apply {a : Ty} {X0 t : TermTable} : (fs : RulesCode L a) → (∀ f ∈ fs, f.2.Built X0) → X0.Le t →
@@ -107,7 +107,7 @@ theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree 
     refine .bind (RulesCode.apply_keeps ha hr (by le_chain) (xc.lift h1)) fun h2 rc hrc => ?_
     refine .bind (G.andT_holds _ _) fun h3 c hc => fun X hX M hfits x hx => ?_
     have hargs : (Ty.tuple [a]).isStructureFree T = true := by simp [ha]
-    obtain ⟨e1, e2⟩ := hbc X (by le_chain) M (((hf.2 M).1).2 (hfits r List.mem_cons_self)) _
+    obtain ⟨e1, e2⟩ := hbc X (by le_chain) M (((hf.means M).1).2 (hfits r List.mem_cons_self)) _
       (rels1 ha hargs hx)
     obtain ⟨e3, e4⟩ := hrc X (by le_chain) M (fun r' h' => hfits r' (List.mem_cons_of_mem _ h')) x (hx.le h1)
     have hb1v : X.Holds M bc.2.tm → X.den M (bc.1.term rfl).id = .bool (Ty.toBool (r.holds.fn (x, ()))) :=

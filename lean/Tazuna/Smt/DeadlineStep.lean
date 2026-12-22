@@ -22,7 +22,7 @@ def kindTimelyT {lf : LayoutFacts v} {X0 : TermTable} {mes : PerMachine (Machine
     (hmes : ∀ p ∈ mes.toSigma, p.2.Ok X0) {t : TermTable} (h0 : X0.Le t) (S : StateIn L v t) :
     SymInput L v lf n → Build t (TmIn · .bool)
   | .clock advance =>
-    (timersAll v.machines mes hmes h0 ⟨S.val.machines, S.valid.2.2.2.2.2⟩ S.data).bind fun h1 r =>
+    (timersAll v.machines mes hmes h0 ⟨S.val.machines, S.valid.machines⟩ S.data).bind fun h1 r =>
     (G.var .int advance).bind fun h2 a =>
     (G.add (S.now.lift (by le_chain)) a).bind fun h3 time =>
     (lateAll v.machines (r.1.lift (by le_chain)) time).bind fun h4 ls =>
@@ -454,7 +454,7 @@ variable {deadline : DeadlineV T Nat v.data v.event} (O : Found L (Ty.option (.p
 /-- The deadline's `then_` at the trigger `tr` and the event `ev`. -/
 def samePredT {tp : TermTable} (htp : t0.Le tp) (tr : TmIn tp (L.sort v.event)) {u : TermTable} (hp : tp.Le u)
     (ev : TmIn u (L.sort v.event)) : Build u fun w => TmIn w .bool × TmIn w .bool :=
-  HandlerDef.callIn hdc.2.1 (by le_chain) ⟨(tr.tm, ev.tm, ()), tr.valid.le hp, ev.valid, trivial⟩
+  HandlerDef.callIn hdc.then_ (by le_chain) ⟨(tr.tm, ev.tm, ()), tr.valid.le hp, ev.valid, trivial⟩
 
 -- One block, not strata by depth: `lateOpen`'s stratum would need its own `slotHitsT` and `kindHitsT` beside the
 -- `same` ones, two builders of one claim, or would take the predicate's builder as a closure.
@@ -491,7 +491,7 @@ def kindHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTa
     Build u fun w => TmIn w .bool × TmIn w .bool :=
   match h : o.val.finish? with
   | some fo =>
-    (slotHitsT htp p hp fo.events ((StepOut.finish?_valid o.valid h).2.2.1.le (by le_chain))).bind fun h1 hc =>
+    (slotHitsT htp p hp fo.events ((StepOut.finish?_valid o.valid h).events.le (by le_chain))).bind fun h1 hc =>
     (StepOutIn.reached (o.lift (by le_chain))).bind fun h2 r =>
     (G.andT r (hc.1.lift h2)).bind fun h3 a =>
     (G.not (r.lift h3)).bind fun h4 nr =>
@@ -504,9 +504,9 @@ termination_by (p.depth, 3, 0)
 deadline, no event of the step meets it, and its due time is not within the deadline from `now`. -/
 def lateOpenAt {tp : TermTable} (htp : t0.Le tp) (data : TmIn tp (L.sort v.data)) (now : TmIn tp .int) {u : TermTable}
     (hp : tp.Le u) (ev : TmIn u (L.sort v.event)) : Build u fun w => TmIn w .bool × TmIn w .bool :=
-  (HandlerDef.callIn hdc.1 (by le_chain) ⟨(ev.tm, ()), ev.valid, trivial⟩).bind fun h1 oc =>
+  (HandlerDef.callIn hdc.after (by le_chain) ⟨(ev.tm, ()), ev.valid, trivial⟩).bind fun h1 oc =>
   (kindHitsT (by le_chain) (.same ev) h1).bind fun h2 ac =>
-  (dueTimeT O hdc.2.2 (by le_chain) (data.lift (by le_chain)) (ev.lift (by le_chain))).bind fun h3 due =>
+  (dueTimeT O hdc.at_ (by le_chain) (data.lift (by le_chain)) (ev.lift (by le_chain))).bind fun h3 due =>
   (G.int (deadline.within : Int)).bind fun h4 w =>
   (G.add (now.lift (by le_chain)) w).bind fun h5 tm =>
   (G.le (due.time.lift (by le_chain)) tm).bind fun h6 le =>
@@ -539,13 +539,13 @@ def deadlineGoalT {n : Nat} (inp : SymInput L v lf n) (S : StateIn L v t0)
   | none => (G.lit false).bind fun _ f1 => (G.lit false).bind fun h2 f2 => (G.lit true).bind fun h3 c =>
     .pure (f1.lift (by le_chain), f2.lift h3, c)
   | some fo =>
-    have hdone := (StepOut.finish?_valid o.valid h).1.2.2.2.1.1
+    have hdone := (StepOut.finish?_valid o.valid h).settle.terms.done.data
     (inp.nowAfter S.now).bind fun h1 nw =>
     (acceptedT (o.lift h1)).bind fun h2 acc =>
     (kindHitsT O hdc o h1 (.lateOpen ⟨fo.settle.terms.done.data.id, hdone.le h1⟩ nw) h2).bind fun h3 oc =>
-    (dueTimeT O hdc.2.2 (by le_chain) (S.data.lift (by le_chain)) (tr.lift (by le_chain))).bind fun h4 due =>
+    (dueTimeT O hdc.at_ (by le_chain) (S.data.lift (by le_chain)) (tr.lift (by le_chain))).bind fun h4 due =>
     (kindHitsT O hdc o (.refl _) (.same tr) (by le_chain)).bind fun h5 ac =>
-    (dueTimeT O hdc.2.2 (by le_chain) ⟨fo.settle.terms.done.data.id, hdone.le (by le_chain)⟩
+    (dueTimeT O hdc.at_ (by le_chain) ⟨fo.settle.terms.done.data.id, hdone.le (by le_chain)⟩
       (tr.lift (by le_chain))).bind fun h6 due' =>
     (G.not (ac.1.lift h6)).bind fun h7 n1 =>
     (G.le (due'.time.lift h7) (due.time.lift (by le_chain))).bind fun h8 le =>
@@ -586,7 +586,7 @@ theorem samePredT_spec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTabl
   intro u hp ev
   rw [HitPred.build]
   unfold samePredT
-  refine (HandlerDef.callIn_keeps hdc.2.1 rfl _ _).mono fun X hX h tv M ⟨hf, ht⟩ x hx => ?_
+  refine (HandlerDef.callIn_keeps hdc.then_ rfl _ _).mono fun X hX h tv M ⟨hf, ht⟩ x hx => ?_
   obtain ⟨e1, e2⟩ := h M hf (tv, x, ()) ⟨_, _, rfl, relV_up _ _ _ _ ht, _, _, rfl, relV_up _ _ _ _ hx, rfl⟩
   exact ⟨e1, fun hc => holds_of_relV_bool (e2 hc)⟩
 
@@ -721,10 +721,10 @@ theorem lateOpenAt_spec [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
   intro u hp ev
   rw [HitPred.build]
   unfold lateOpenAt
-  refine Build.Keeps.bind (HandlerDef.callIn_keeps hdc.1 rfl _ _) fun h1 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.callIn_keeps hdc.after rfl _ _) fun h1 oc hoc => ?_
   refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc (by le_chain) (.same ev)
     (samePredT_spec O hdc o (by le_chain) ev) h1) fun h2 ac hac => ?_
-  refine Build.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h3 due hdue' => ?_
+  refine Build.Keeps.bind (dueTimeT_keeps O hdc.at_ _ _ _) fun h3 due hdue' => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun h4 w hw => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun h5 tm htm => ?_
   refine Build.Keeps.bind (G.le_keeps _ _) fun h6 le hle => ?_
@@ -832,10 +832,10 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
     refine Build.Keeps.bind (acceptedT_keeps _) fun h2 acc hacc => ?_
     refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc h1 _ (lateOpenAt_spec O hdc o hc h1 _ _) h2)
       fun h3 oc hoc => ?_
-    refine Build.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h4 due hr1 => ?_
+    refine Build.Keeps.bind (dueTimeT_keeps O hdc.at_ _ _ _) fun h4 due hr1 => ?_
     refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc (.refl _) _ (samePredT_spec O hdc o (.refl _) tr) _)
       fun h5 ac hac => ?_
-    refine Build.Keeps.bind (dueTimeT_keeps O hdc.2.2 _ _ _) fun h6 due' hr2 => ?_
+    refine Build.Keeps.bind (dueTimeT_keeps O hdc.at_ _ _ _) fun h6 due' hr2 => ?_
     refine Build.Keeps.bind (G.not_holds _) fun h7 n1 hn1 => ?_
     refine Build.Keeps.bind (G.le_keeps _ _) fun h8 le hle => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun h9 a1 ha1 => ?_
@@ -958,8 +958,8 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
     (tr.lift (by le_chain))).bind fun h4 g =>
   (instFitsT L v.machines senv.machines senv.ok.machines (by le_chain) (S.data.lift (by le_chain))).bind fun {t5} h5 fits =>
   have l5 : senv.tab.Le t5 := by le_chain
-  (G.andT ⟨dc.then_.fits.id, hdc.2.1.1.2.1.le l5⟩ ⟨dc.at_.fits.id, hdc.2.2.1.2.1.le l5⟩).bind fun h6 a0 =>
-  (G.andT ⟨dc.after.fits.id, hdc.1.1.2.1.le (by le_chain)⟩ a0).bind fun h7 codes =>
+  (G.andT ⟨dc.then_.fits.id, hdc.then_.built.fits.le l5⟩ ⟨dc.at_.fits.id, hdc.at_.built.fits.le l5⟩).bind fun h6 a0 =>
+  (G.andT ⟨dc.after.fits.id, hdc.after.built.fits.le (by le_chain)⟩ a0).bind fun h7 codes =>
   (G.not codes).bind fun h8 nc =>
   (acceptedT (o.lift (by le_chain))).bind fun h9 acc =>
   (G.not (g.2.2.lift (by le_chain))).bind fun h10 ncc =>
@@ -1050,7 +1050,7 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
       (deadline.at_.fits L.count).1 := by
     rw [hcodes X x7 M, ha0 X x6 M]
     simp only [TmIn.tm_mk]
-    rw [((hdc.le lX).1.2 M).1, ((hdc.le lX).2.1.2 M).1, ((hdc.le lX).2.2.2 M).1]
+    rw [((hdc.le lX).after.means M).1, ((hdc.le lX).then_.means M).1, ((hdc.le lX).at_.means M).1]
   have htmH := htm X x3 M s x hR hx
   have hfitsH := hfits X x5 M s.data hR.data
   have htvX : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id) := by
@@ -1072,8 +1072,8 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
   rw [hfailsH, hbreaksH, htmH, hcodesH, hacc', hfitsH]
   by_cases hA : (step v s x).outcome = .accepted
   · by_cases hF : (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1
-    · have E := hg4.2 M (hlow hdc.1.1.2.1 (((hdc.le lX).1.2 M).1.2 hF.1))
-        (hlow hdc.2.1.1.2.1 (((hdc.le lX).2.1.2 M).1.2 hF.2.1)) (hlow hdc.2.2.1.2.1 (((hdc.le lX).2.2.2 M).1.2 hF.2.2))
+    · have E := hg4.2 M (hlow hdc.after.built.fits (((hdc.le lX).after.means M).1.2 hF.1))
+        (hlow hdc.then_.built.fits (((hdc.le lX).then_.means M).1.2 hF.2.1)) (hlow hdc.at_.built.fits (((hdc.le lX).at_.means M).1.2 hF.2.2))
         s x tv hR hx hrel hA htvX
       rw [E.1]
       refine ⟨by simp [hA, hF], ?_⟩
@@ -1111,7 +1111,7 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
     Build a.kind.tab fun u => TmIn u .bool × TmIn u .bool × TmIn u .bool :=
   (deadlineGoal L senv deadline dc hdc inp (t := a.kind.tab.fork)
     (by subst ha; exact (stepAsk_le L P v senv chk coded inp).trans (TermTable.le_fork _))
-    (a.S.lift (TermTable.le_fork _)) ⟨a.t.val.out, a.t.valid.1.le (TermTable.le_fork _)⟩).weaken
+    (a.S.lift (TermTable.le_fork _)) ⟨a.t.val.out, a.t.valid.out.le (TermTable.le_fork _)⟩).weaken
     (TermTable.le_fork _)
 
 theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked P v) (coded : StateCoded L lf)

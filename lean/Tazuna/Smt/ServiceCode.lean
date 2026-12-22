@@ -17,33 +17,34 @@ variable {L : Layout} {v : ServiceV T}
 open TermTable
 
 /-- What the service's handlers built in `X` mean: `apply`'s, and its invariants' with their condition. -/
-def ServiceCode.Ok (X : TermTable) (fin : ServiceCode L v) : Prop :=
-  fin.apply.Ok X v.apply.toClosure ∧ RulesCode.Ok X v.invariants fin.invariants ∧ fin.invariantsFits.Valid X ∧
-    ∀ M, (X.Holds M fin.invariantsFits ↔ RuleV.fits L.count v.invariants)
+structure ServiceCode.Ok (X : TermTable) (svc : ServiceCode L v) : Prop where
+  apply : svc.apply.Ok X v.apply.toClosure
+  invariants : RulesCode.Ok X v.invariants svc.invariants
+  fits : Decides (RuleV.fits L.count v.invariants) X svc.invariantsFits
 
-theorem ServiceCode.Ok.le {X X' : TermTable} {fin : ServiceCode L v} (h : fin.Ok X) (hle : X.Le X') : fin.Ok X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun M => by rw [Holds.le hle h.2.2.1.1]; exact h.2.2.2 M⟩
+theorem ServiceCode.Ok.le {X X' : TermTable} {svc : ServiceCode L v} (h : svc.Ok X) (hle : X.Le X') : svc.Ok X' :=
+  ⟨h.apply.le hle, h.invariants.le hle, h.fits.le hle⟩
 
 instance : Stays fun X (c : ServiceCode L v) => c.Ok X := ⟨.le⟩
 
 def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) {t : TermTable} :
     BuildE t (In fun X (c : ServiceCode L v) => c.Ok X) :=
   bindE (v.apply.define L (by simp [Ty.applyContext, he]; rfl) hd) fun _ a => bindE (RuleV.codes L hd v.invariants) fun h i =>
-  .pure (.ok ⟨⟨a.val, i.val.1, i.val.2⟩, a.valid.le h, i.valid⟩)
+  .pure (.ok ⟨⟨a.val, i.val.1, i.val.2⟩, a.valid.le h, i.valid.1, i.valid.2⟩)
 
 /-- The service's condition: `apply`'s fitting and its invariants', built from `t`. -/
-def ServiceCode.fits {X0 : TermTable} (fin : ServiceCode L v) (h : fin.Ok X0) {t : TermTable} (hX : X0.Le t) :
+def ServiceCode.fits {X0 : TermTable} (svc : ServiceCode L v) (h : svc.Ok X0) {t : TermTable} (hX : X0.Le t) :
     Build t (TmIn · .bool) :=
-  G.andT ⟨fin.apply.fits.id, (h.le hX).1.1.2.1⟩ ⟨fin.invariantsFits.id, (h.le hX).2.2.1⟩
+  G.andT ⟨svc.apply.fits.id, (h.le hX).apply.built.fits⟩ ⟨svc.invariantsFits.id, (h.le hX).fits.1⟩
 
 /-- The service's condition is exact for `apply`'s fitting and its invariants'. -/
-theorem ServiceCode.fits_keeps {X0 : TermTable} {fin : ServiceCode L v} (h : fin.Ok X0) {t : TermTable}
+theorem ServiceCode.fits_keeps {X0 : TermTable} {svc : ServiceCode L v} (h : svc.Ok X0) {t : TermTable}
     (hX : X0.Le t) :
-    (fin.fits h hX).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
+    (svc.fits h hX).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants) := fun X hX' M => by
-  have h'' := h.le (hX.trans ((fin.fits h hX).le.trans hX'))
+  have h'' := h.le (hX.trans ((svc.fits h hX).le.trans hX'))
   unfold ServiceCode.fits at hX' ⊢
-  rw [G.andT_holds _ _ X hX' M, TmIn.tm_mk, TmIn.tm_mk, (h''.1.2 M).1, h''.2.2.2 M]
+  rw [G.andT_holds _ _ X hX' M, TmIn.tm_mk, TmIn.tm_mk, (h''.apply.means M).1, h''.fits.2 M]
 
 end
 

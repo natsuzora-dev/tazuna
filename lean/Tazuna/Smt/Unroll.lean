@@ -113,10 +113,10 @@ def FinishOut.state {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : Fin
 /-- Whether the cascade neither faults nor overflows, every invariant holds and no instance check is broken. -/
 def FinishIn.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
     Build t (TmIn · .bool) :=
-  (SettleIn.faultT ⟨fo.val.settle, fo.valid.1⟩).bind fun h1 ft =>
+  (SettleIn.faultT ⟨fo.val.settle, fo.valid.settle⟩).bind fun h1 ft =>
   (G.not ft).bind fun h2 nf =>
-  (RulesIn.all ⟨fo.val.invariants, fun p hp => (fo.valid.2.2.2.2.1 p hp).le (by le_chain)⟩).bind fun h3 iv =>
-  (ChecksIn.holdT ⟨fo.val.checks, (fo.valid.le (by le_chain)).2.2.2.2.2⟩).bind fun h4 ck =>
+  (RulesIn.all ⟨fo.val.invariants, fun p hp => (fo.valid.invariants p hp).le (by le_chain)⟩).bind fun h3 iv =>
+  (ChecksIn.holdT ⟨fo.val.checks, (fo.valid.le (by le_chain)).checks⟩).bind fun h4 ck =>
   (G.andT (iv.lift h4) ck).bind fun h5 r =>
   G.andT (nf.lift (by le_chain)) r
 
@@ -138,15 +138,16 @@ theorem FinishIn.ok_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t 
 
 theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
-  ⟨hf.1.2.2.2.1.1, hn, hf.1.2.2.2.2, hf.1.2.2.2.1.2.2.1, hf.2.1, hf.1.2.2.2.1.2.1⟩
+  ⟨hf.settle.terms.done.data, hn, hf.settle.terms.fresh, hf.settle.terms.done.nextId, hf.pending, hf.settle.terms.done.tables⟩
 
 /-- What a step does to the state before it: whether it takes place, and the state after it. -/
 structure StepAfter (L : Layout) (v : ServiceV T) where
   taken : Tm .bool
   state : SymState L v
 
-def StepAfter.Valid {L : Layout} {v : ServiceV T} (X : TermTable) (a : StepAfter L v) : Prop :=
-  a.taken.Valid X ∧ a.state.Valid X
+structure StepAfter.Valid {L : Layout} {v : ServiceV T} (X : TermTable) (a : StepAfter L v) : Prop where
+  taken : a.taken.Valid X
+  state : a.state.Valid X
 
 abbrev StepAfterIn (L : Layout) (v : ServiceV T) := In (α := StepAfter L v) StepAfter.Valid
 
@@ -162,48 +163,48 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Build t (StepAfterIn L v) :=
   fun inp o => match inp, o.val, o.valid with
   | .command .., .command o, ho =>
-    (RulesIn.all ⟨o.rules, fun p hp => ho.1.2 p hp⟩).bind fun h1 rules =>
-    (G.andT rules ⟨o.decided.ok.id, ho.2.1.1.le h1⟩).bind fun h2 a1 =>
-    (G.andT ⟨o.callerOk.id, ho.1.1.le (by le_chain)⟩ a1).bind fun h3 adm =>
-    (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.2.1.2.2.2 p hp).le (by le_chain)⟩).bind fun h4 ens =>
+    (RulesIn.all ⟨o.rules, ho.admit.rules⟩).bind fun h1 rules =>
+    (G.andT rules ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 a1 =>
+    (G.andT ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ a1).bind fun h3 adm =>
+    (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.decided.ensures p hp).le (by le_chain)⟩).bind fun h4 ens =>
     (G.andT (adm.lift h4) ens).bind fun h5 rea =>
-    (G.not ⟨o.decided.ok.id, ho.2.1.1.le (by le_chain)⟩).bind fun h6 nok =>
+    (G.not ⟨o.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h6 nok =>
     (G.andT (rules.lift (by le_chain)) nok).bind fun h7 r1 =>
-    (G.andT ⟨o.callerOk.id, ho.1.1.le (by le_chain)⟩ r1).bind fun h8 rej =>
+    (G.andT ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ r1).bind fun h8 rej =>
     (G.not (adm.lift (by le_chain))).bind fun h9 nad =>
     (G.or nad (ens.lift (by le_chain))).bind fun h10 o1 =>
     (G.not (rea.lift (by le_chain))).bind fun h11 nre =>
-    (FinishIn.ok ⟨o.finish, ho.2.2.le (by le_chain)⟩).bind fun h12 fok =>
+    (FinishIn.ok ⟨o.finish, ho.finish.le (by le_chain)⟩).bind fun h12 fok =>
     (G.or (nre.lift h12) fok).bind fun h13 o2 =>
     (G.andT (o1.lift (by le_chain)) o2).bind fun h14 tk =>
     (G.int 1).bind fun h15 one =>
     (G.add (S.fresh.lift (by le_chain)) one).bind fun h16 sf =>
     (G.ite (rej.lift (by le_chain)) sf (S.fresh.lift (by le_chain))).bind fun h17 fr =>
     have l17 : t.Le _ := by le_chain
-    StateIn.ite (rea.lift (by le_chain)) ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le l17) (S.valid.2.1.le l17)⟩
-      ⟨{ S.val with fresh := fr.tm }, S.valid.1.le l17, S.valid.2.1.le l17, fr.valid, S.valid.2.2.2.1.le l17,
-        S.valid.2.2.2.2.1.le l17, fun p hp => (S.valid.2.2.2.2.2 p hp).le l17⟩ |>.bind fun h18 S' =>
+    StateIn.ite (rea.lift (by le_chain)) ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le l17) (S.valid.now.le l17)⟩
+      ⟨{ S.val with fresh := fr.tm }, S.valid.data.le l17, S.valid.now.le l17, fr.valid, S.valid.nextId.le l17,
+        S.valid.pending.le l17, fun p hp => (S.valid.machines p hp).le l17⟩ |>.bind fun h18 S' =>
     .pure (.of (tk.lift (by le_chain)) S')
   | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
   | .response .., .response o, ho =>
-    (FinishIn.ok ⟨o.finish, ho.2.2⟩).bind fun h1 fok =>
-    (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ fok).bind fun h2 c =>
-    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
+    (FinishIn.ok ⟨o.finish, ho.finish⟩).bind fun h1 fok =>
+    (G.andT ⟨o.holds.id, ho.holds.le h1⟩ fok).bind fun h2 c =>
+    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
   | .event .., .event o, ho =>
     (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
-    .pure (.of fok ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
+    .pure (.of fok ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.now.le h1)⟩)
   | .clock advance, .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
-    (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
+    (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
     (G.var .int advance).bind fun h4 av =>
     (G.add (S.now.lift (by le_chain)) av).bind fun h5 nw =>
-    .pure (.of (c.lift (by le_chain)) ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
+    .pure (.of (c.lift (by le_chain)) ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.finish.le (by le_chain)) nw.valid⟩)
   | .timer .., .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
-    (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
+    (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
-    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
+    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
 
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}

@@ -24,13 +24,15 @@ def decidedFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (s 
 
 end
 
-def CommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
-    (o : CommandOut L v lf rej) : Prop :=
-  o.toAdmitOut.Valid X ∧ o.decided.Valid X ∧ o.finish.Valid X
+structure CommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
+    (o : CommandOut L v lf rej) : Prop where
+  admit : o.toAdmitOut.Valid X
+  decided : o.decided.Valid X
+  finish : o.finish.Valid X
 
 theorem CommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : CommandOut L v lf rej}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨h.admit.le hle, h.decided.le hle, h.finish.le hle⟩
 
 /-- A command's out lines whose terms are in `u`: the plain record with one proof. -/
 abbrev CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
@@ -44,12 +46,12 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
     Build t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
   have hx := List.get_mem v.commands i
-  have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
-  (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (.inl (List.ne_nil_of_mem hx))).1⟩ hce.1.1 hce.2.1 h0
+  have hce := (senv.ok.code.commands _ (PerItem.get_mem _ i)).1
+  (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (.inl (List.ne_nil_of_mem hx))).1⟩ hce.code.validates hce.callers.1 h0
     sc si).bind fun h1 ac =>
   (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
-  (encodeDecide L senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (by le_chain)
+  (encodeDecide L senv (v.commands.get i) hce.code (senv.commandResults _ hx) (senv.afters _ hx) (by le_chain)
     (cx.lift h3) (S.now.lift (by le_chain)) (S.data.lift (by le_chain))
     (S.tables.lift (by le_chain)) (S.nextId.lift (by le_chain)) q).bind
     fun h4 dd =>
@@ -57,9 +59,9 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   (G.int 1).bind fun h5 one =>
   (G.add (S.fresh.lift (by le_chain)) one).bind fun h6 f1 =>
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain)) f1
-    (S.pending.lift (by le_chain)) ⟨_, hd.2.2.1.le (by le_chain)⟩).bind fun h7 fr =>
-  (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hd.2.2.2 p hp).le (by le_chain)⟩).bind fun h8 al =>
-  (G.and ⟨dd.1.val.ok.id, hd.1.le (by le_chain)⟩ al).bind fun h9 good =>
+    (S.pending.lift (by le_chain)) ⟨_, hd.after.le (by le_chain)⟩).bind fun h7 fr =>
+  (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hd.ensures p hp).le (by le_chain)⟩).bind fun h8 al =>
+  (G.and ⟨dd.1.val.ok.id, hd.ok.le (by le_chain)⟩ al).bind fun h9 good =>
   (G.lit true).bind fun h10 tt =>
   (G.ite (good.lift h10) (fr.2.lift (by le_chain)) tt).bind fun h11 ie =>
   (G.andT (dd.2.lift (by le_chain)) ie).bind fun h12 rest =>
@@ -113,15 +115,15 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
         (X.Holds M r.2.tm → r.1.val.Rel X M L lf s i (step v s (.command i caller payload))) ∧
         (X.Holds M r.2.tm → ∀ a, Step.admit x.callers x.validates caller payload = none →
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
-  have hce := (senv.ok.code.2.1 _ (PerItem.get_mem _ i)).1
+  have hce := (senv.ok.code.commands _ (PerItem.get_mem _ i)).1
   unfold encodeCommand
   refine Build.Keeps.bind (encodeAdmit_keeps ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree
-    (senv.ok.callerEq (.inl (List.ne_nil_of_mem (List.get_mem v.commands i)))).2 hce.1.1 hce.2 _ _ _) fun {t1} h1 ac hac => ?_
+    (senv.ok.callerEq (.inl (List.ne_nil_of_mem (List.get_mem v.commands i)))).2 hce.code.validates hce.callers _ _ _) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeContext_keeps v.data_isStructureFree ((v.commands.get i).structureFree).payload
     (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
-  refine Build.Keeps.bind (encodeDecide_keeps chk senv (v.commands.get i) hce.1 _ _ _ _ _ _ _ _ _)
+  refine Build.Keeps.bind (encodeDecide_keeps chk senv (v.commands.get i) hce.code _ _ _ _ _ _ _ _ _)
     fun {t4} h4 dd hdd => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t6} h6 f1 hf1 => ?_
@@ -149,9 +151,9 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   have hrules := haX.2 M hfV payload hsiR
   have l3 : t.Le t3 := h1.trans (h2.trans h3)
   have hctxR := hcx t3 h3 M s caller payload
-    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.1.le l3).1]; exact hR.data)
-    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.2.1.le l3).1]; exact hR.now)
-    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.2.2.1.le l3).1]; exact hR.fresh)
+    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.data.le l3).1]; exact hR.data)
+    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.now.le l3).1]; exact hR.now)
+    (by dsimp only [In.lift]; rw [← den_le x3 M (S.valid.fresh.le l3).1]; exact hR.fresh)
     (by rw [TmIn.lift_id, ← den_le x3 M (sc.valid.le l3).1]; exact hscR)
     (by rw [TmIn.lift_id, ← den_le x3 M (si.valid.le l3).1]; exact hsiR)
   have hf1X : X.den M f1.id = .int (Int.ofNat s1.fresh) := by

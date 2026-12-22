@@ -20,13 +20,13 @@ def HandlerDef.codes (d : HandlerDef L ps r) {t : TermTable} (xs : ItemsIn t (ps
 def HandlerDef.callIn {f : Closure T (.fn ps r)} {d : HandlerDef L ps r} {X0 : TermTable} (hd : d.Ok X0 f)
     {t : TermTable} (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     Build t fun u => TmIn u (L.sort r) × TmIn u .bool :=
-  (HandlerDef.call hd.1 h0 (d.codes xs)).bind fun _ o => .pure (CodeIn.term d.hr o.1, o.2)
+  (HandlerDef.call hd.built h0 (d.codes xs)).bind fun _ o => .pure (CodeIn.term d.hr o.1, o.2)
 
 /-- `callIn` with its result opened, as `HandlerDef.callOpen`. -/
 def HandlerDef.callOpenIn {f : Closure T (.fn ps r)} {d : HandlerDef L ps r} {X0 : TermTable} (hd : d.Ok X0 f)
     {t : TermTable} (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     Build t fun u => TmIn u (L.sort r) × TmIn u .bool :=
-  (HandlerDef.callOpen hd.1 h0 (d.codes xs)).bind fun _ o => .pure (CodeIn.term d.hr o.1, o.2)
+  (HandlerDef.callOpen hd.built h0 (d.codes xs)).bind fun _ o => .pure (CodeIn.term d.hr o.1, o.2)
 
 /-- What a call of `f`'s definition on `xs` claims at `X`: where `f`'s closure fits, the condition is exact for its
 application's fitting at the values `xs` stand for and, where it holds, the result is `f`'s there. -/

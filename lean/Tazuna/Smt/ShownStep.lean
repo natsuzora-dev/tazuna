@@ -206,7 +206,7 @@ theorem eventsRel_wrapped {v : ServiceV T} {X : TermTable} {M : SolverModel} {i 
 def FinishIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (S : List (Slot [L.sort v.event]))
     (fo : FinishIn L v lf t) (hS : SlotsValid t S) : Build t (PairsIn L) :=
   (slotsIds ⟨S, hS⟩ fun xs => idsT L T v.event (.of xs.fst)).bind fun h1 ps =>
-  (newsIdsT L lf (slotsBy ⟨fo.val.news, fo.valid.2.2.2.1.le h1⟩)).bind fun h2 qs =>
+  (newsIdsT L lf (slotsBy ⟨fo.val.news, fo.valid.news.le h1⟩)).bind fun h2 qs =>
   .pure ((ps.lift h2).append qs)
 
 /-- The ids a step's end shows, of the event slots `S` that hold the events the input `x` writes. -/
@@ -236,24 +236,24 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTa
     (o : StepOutIn L v lf inp.stepKind t) : Build t (PairsIn L) :=
   match inp, o.val, o.valid with
   | .command i _ _, .command co, ho =>
-    (AdmitIn.admitted ⟨co.toAdmitOut, ho.1⟩).bind fun h1 ad =>
-    (idsT L T (v.commands.get i).rejection (.of ⟨co.decided.rejection.id, ho.2.1.2.1.le h1⟩)).bind fun h2 rp =>
-    (guardIds ⟨fun h => (G.not ⟨co.decided.ok.id, ho.2.1.1.le (by le_chain)⟩).bind fun h3 nk =>
+    (AdmitIn.admitted ⟨co.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
+    (idsT L T (v.commands.get i).rejection (.of ⟨co.decided.rejection.id, ho.decided.rejection.le h1⟩)).bind fun h2 rp =>
+    (guardIds ⟨fun h => (G.not ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h3 nk =>
       G.andT (ad.lift (by le_chain)) nk⟩ rp).bind fun h3 rej =>
-    (FinishIn.shownT co.finish.events ⟨co.finish, ho.2.2.le (by le_chain)⟩ (ho.2.2.2.2.1.le (by le_chain))).bind fun h4 fp =>
-    (guardIds ⟨fun h => (RulesIn.all ⟨co.decided.ensures, fun p hp => (ho.2.1.2.2.2 p hp).le (by le_chain)⟩).bind fun h5 al =>
-      (G.andT ⟨co.decided.ok.id, ho.2.1.1.le (by le_chain)⟩ al).bind fun h6 b =>
+    (FinishIn.shownT co.finish.events ⟨co.finish, ho.finish.le (by le_chain)⟩ (ho.finish.events.le (by le_chain))).bind fun h4 fp =>
+    (guardIds ⟨fun h => (RulesIn.all ⟨co.decided.ensures, fun p hp => (ho.decided.ensures p hp).le (by le_chain)⟩).bind fun h5 al =>
+      (G.andT ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h6 b =>
       G.andT (ad.lift (by le_chain)) b⟩ fp).bind fun h5 fin =>
     .pure ((rej.lift (by le_chain)).append fin)
   | .query i _ _, .query qo, ho =>
-    (idsT L T (v.queries.get i).result (.of ⟨qo.result.id, ho.2⟩)).bind fun h1 rp =>
-    guardIds ⟨fun h => AdmitIn.admitted ⟨qo.toAdmitOut, ho.1.le (by le_chain)⟩⟩ rp
+    (idsT L T (v.queries.get i).result (.of ⟨qo.result.id, ho.result⟩)).bind fun h1 rp =>
+    guardIds ⟨fun h => AdmitIn.admitted ⟨qo.toAdmitOut, ho.admit.le (by le_chain)⟩⟩ rp
   | .response .., .response ao, ho =>
-    (FinishIn.shownT ao.finish.events ⟨ao.finish, ho.2.2⟩ ho.2.2.2.2.1).bind fun h1 fp =>
-    guardIds (.of ⟨ao.holds.id, ho.2.1.le h1⟩) fp
-  | .event .., .event fo, ho => FinishIn.shownT (fo.events.drop 1) ⟨fo, ho⟩ fun sl hsl => ho.2.2.1 sl (List.mem_of_mem_drop hsl)
+    (FinishIn.shownT ao.finish.events ⟨ao.finish, ho.finish⟩ ho.finish.events).bind fun h1 fp =>
+    guardIds (.of ⟨ao.holds.id, ho.holds.le h1⟩) fp
+  | .event .., .event fo, ho => FinishIn.shownT (fo.events.drop 1) ⟨fo, ho⟩ fun sl hsl => ho.events sl (List.mem_of_mem_drop hsl)
   | .clock .., .clock co, ho | .timer .., .clock co, ho =>
-    (FinishIn.shownT co.finish.events ⟨co.finish, ho.2.2⟩ ho.2.2.2.2.1).bind fun h1 fp =>
+    (FinishIn.shownT co.finish.events ⟨co.finish, ho.finish⟩ ho.finish.events).bind fun h1 fp =>
     guardIds ⟨fun h => ClockIn.taken ⟨co, ClockOut.Valid.le ho (by le_chain)⟩⟩ fp
 
 theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {t : TermTable}
@@ -393,7 +393,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
             · cases hinv
           · cases hinv
         refine (R.2 _ hg (hrp X l1 M trivial _ (by
-            show RelV _ _ _ (t.den M qo.result.id); rw [← den_le l M ho.2.1]; exact hy))).congr fun i => ?_
+            show RelV _ _ _ (t.den M qo.result.id); rw [← den_le l M ho.result.1]; exact hy))).congr fun i => ?_
         simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte]
         rw [hout, hq1, hq2]
         simp only [List.flatMap_nil, List.append_nil]

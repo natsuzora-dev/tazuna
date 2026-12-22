@@ -332,12 +332,13 @@ theorem ArmMeans.le {s : SmtSort} {t T : TermTable} {body : Tm s} {pre : List Sm
   ⟨h.1.le hle, fun M => by rw [den_le hle M h.1.1, den_le hle _ hbody.1]; exact h.2 M⟩
 
 /-- Each arm means what `G.armOf` builds: the body read at its constructor. -/
-def Arms.Ok {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (T : TermTable) (A : Arms body pre e) : Prop :=
-  body.Valid T ∧ ∀ k fs b, A.arms[k]? = some (fs, b) → ArmMeans T body pre e k fs b
+structure Arms.Ok {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (T : TermTable) (A : Arms body pre e) : Prop where
+  valid : body.Valid T
+  means : ∀ k fs b, A.arms[k]? = some (fs, b) → ArmMeans T body pre e k fs b
 
 theorem Arms.Ok.le {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} {t T : TermTable} {A : Arms body pre e}
     (h : A.Ok t) (hle : t.Le T) : A.Ok T :=
-  ⟨h.1.le hle, fun k fs b hk => (h.2 k fs b hk).le h.1 hle⟩
+  ⟨h.valid.le hle, fun k fs b hk => (h.means k fs b hk).le h.valid hle⟩
 
 theorem G.armOf_means {t : TermTable} {s : SmtSort} (body : TmIn t s) (pre : List SmtSort) (e k : Nat) (fs : List SmtSort) :
     (G.armOf body pre e k fs).Sat fun {u} b => ArmMeans u body.tm pre e k fs b.tm :=
@@ -427,9 +428,9 @@ def Arms.call {t : TermTable} (hA : A.Ok t) (as : ArgsIn t) (x : TmIn t (.dt e))
       · obtain ⟨z, -, rfl⟩ := List.mem_map.1 hy
         exact ⟨TmIn.kid_lt h (by simpa [NodeF.kids] using z.2), rfl⟩
     match hf : A.find? k (xs.map (·.1)) with
-    | some b => G.leafCall ⟨b.id, (hA.2 k _ b (Arms.find?_spec hf)).1⟩ ⟨as.val ++ xs, hxs⟩
-    | none => G.call ⟨body.id, hA.1⟩ (as.snoc x)
-  | _ => G.call ⟨body.id, hA.1⟩ (as.snoc x)
+    | some b => G.leafCall ⟨b.id, (hA.means k _ b (Arms.find?_spec hf)).1⟩ ⟨as.val ++ xs, hxs⟩
+    | none => G.call ⟨body.id, hA.valid⟩ (as.snoc x)
+  | _ => G.call ⟨body.id, hA.valid⟩ (as.snoc x)
 termination_by x.id
 decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
 
@@ -441,7 +442,7 @@ theorem Arms.call_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.val.map (·.1) = 
   have ih' : ∀ {t : TermTable} (hA : A.Ok t) (as : ArgsIn t) (_ : as.val.map (·.1) = pre) (y : TmIn t (.dt e)),
       y.id < i → (Arms.call hA as y).den M = t.den (M.at (t.dens M (as.snoc y).val)) body.id :=
     fun hA as hpre y hy => by obtain ⟨b, hb⟩ := y; exact ih b hy hA as hpre hb
-  have dflt : (G.call ⟨body.id, hA.1⟩ (as.snoc ⟨i, hv⟩)).den M =
+  have dflt : (G.call ⟨body.id, hA.valid⟩ (as.snoc ⟨i, hv⟩)).den M =
       t.den (M.at (t.dens M (as.snoc ⟨i, hv⟩).val)) body.id := G.call_den _ _ M
   rw [Arms.call]
   split
@@ -453,7 +454,7 @@ theorem Arms.call_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.val.map (·.1) = 
     simp only [Build.bind_den, G.ite_den, TmIn.den_lift, Build.val_den, ea, eb]
     rw [show (TermTable.dens _ M (ArgsIn.snoc (as.lift h1) ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1)).val) =
         t.dens M (as.snoc ⟨b, hk.1.2.2⟩).val from TermTable.dens_le h1 M (as.snoc ⟨b, hk.1.2.2⟩).valid,
-      TermTable.den_le h1 _ hA.1.1]
+      TermTable.den_le h1 _ hA.valid.1]
     simp only [ArgsIn.snoc, TermTable.dens_append]
     rw [show t.dens M [⟨SmtSort.dt e, (⟨i, hv⟩ : TmIn t (.dt e)).tm⟩] = [TmIn.den ⟨i, hv⟩ M] from rfl, hk.2.2 M]
     simp only [TmIn.den]
@@ -464,7 +465,7 @@ theorem Arms.call_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.val.map (·.1) = 
     dsimp only
     split
     · rename_i b hf
-      have hm := hA.2 k _ b (Arms.find?_spec hf)
+      have hm := hA.means k _ b (Arms.find?_spec hf)
       rw [G.leafCall_den]
       simp only [TmIn.den]
       rw [hm.2]
@@ -482,7 +483,7 @@ theorem Arms.call_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.val.map (·.1) = 
 
 /-- `body` called at `as` and `x`: `Arms.call` where `x` builds a constructor, else the one call. -/
 def Arms.dispatch (hA : A.Ok t) (as : ArgsIn t) (x : TmIn t (.dt e)) : Build t (TmIn · s) :=
-  if ctorBelow t x.id x.id_lt then Arms.call hA as x else G.call ⟨body.id, hA.1⟩ (as.snoc x)
+  if ctorBelow t x.id x.id_lt then Arms.call hA as x else G.call ⟨body.id, hA.valid⟩ (as.snoc x)
 
 theorem Arms.dispatch_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.val.map (·.1) = pre) (x : TmIn t (.dt e))
     (M : SolverModel) : (Arms.dispatch hA as x).den M = t.den (M.at (t.dens M (as.snoc x).val)) body.id := by
@@ -494,13 +495,14 @@ theorem Arms.dispatch_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.val.map (·.1
 end
 
 /-- Both arms of a handler mean what they are built as. -/
-def LastArms.Ok {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} (T : TermTable)
-    (A : LastArms ss out fits) : Prop :=
-  A.out.Ok T ∧ A.fits.Ok T
+structure LastArms.Ok {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} (T : TermTable)
+    (A : LastArms ss out fits) : Prop where
+  out : A.out.Ok T
+  fits : A.fits.Ok T
 
 theorem LastArms.Ok.le {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} {t T : TermTable}
     {A : LastArms ss out fits} (h : A.Ok t) (hle : t.Le T) : A.Ok T :=
-  ⟨h.1.le hle, h.2.le hle⟩
+  ⟨h.out.le hle, h.fits.le hle⟩
 
 section
 variable {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} {A : LastArms ss out fits} {t : TermTable}
@@ -508,15 +510,15 @@ variable {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} {A : L
 /-- `out` called at `as` through the arms where the last argument builds a constructor. -/
 def LastArms.callOut (hA : A.Ok t) (as : ArgsIn t) (h : as.val.map (·.1) = ss) : Build t (TmIn · s) :=
   let r := lastOf A.pre as (h.trans A.sorts)
-  Arms.dispatch hA.1 r.1 r.2
+  Arms.dispatch hA.out r.1 r.2
 
 /-- `fits` called at `as` likewise; a constant stays a constant. -/
 def LastArms.callFits (hA : A.Ok t) (as : ArgsIn t) (h : as.val.map (·.1) = ss) : Build t (TmIn · .bool) :=
-  match (⟨fits.id, hA.2.1⟩ : TmIn t .bool).node with
-  | .lit _ => .pure ⟨fits.id, hA.2.1⟩
+  match (⟨fits.id, hA.fits.valid⟩ : TmIn t .bool).node with
+  | .lit _ => .pure ⟨fits.id, hA.fits.valid⟩
   | _ =>
     let r := lastOf A.pre as (h.trans A.sorts)
-    Arms.dispatch hA.2 r.1 r.2
+    Arms.dispatch hA.fits r.1 r.2
 
 theorem LastArms.callOut_den (hA : A.Ok t) (as : ArgsIn t) (h : as.val.map (·.1) = ss) (M : SolverModel) :
     (LastArms.callOut hA as h).den M = t.den (M.at (t.dens M as.val)) out.id := by

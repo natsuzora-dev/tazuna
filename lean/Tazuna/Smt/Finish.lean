@@ -17,9 +17,9 @@ def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (me
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TmIn t (L.sort d) → Build t (TmIn · .bool)
   | [], .nil, _, _, _, _ => G.lit true
   | m :: ms, .cons me mes, hme, _, h0, data =>
-    have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
+    have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).code.react.instances
     (HandlerDef.callIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 o =>
-    (G.andT ⟨me.code.instances.fits.id, hic.1.2.1.le (by le_chain)⟩ o.2).bind fun h2 a =>
+    (G.andT ⟨me.code.instances.fits.id, hic.built.fits.le (by le_chain)⟩ o.2).bind fun h2 a =>
     (instFitsT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain) (data.lift (by le_chain))).bind
       fun h3 r =>
     G.andT (a.lift h3) r
@@ -43,15 +43,15 @@ theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermT
     exact (G.lit_holds true).mono fun X _ h M _ _ => iff_of_true ((h M).2 rfl) fun _ h => nomatch h
   | m :: ms, .cons me mes, hme, _, h0, data => by
     unfold instFitsT
-    have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).1.1.1
+    have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).code.react.instances
     refine Build.Keeps.bind (HandlerDef.callIn_keeps hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a ha => ?_
     refine Build.Keeps.bind (instFitsT_keeps hd ms mes _ _ _) fun h3 r hr => ?_
     refine (G.andT_holds _ _).mono fun X hX hc M dat hdat => ?_
     have l3 := (Build.le _).trans hX
     have hfX : X.Holds M me.code.instances.fits ↔ (m.instances.toClosure.fits L.count).1 :=
-      ((hic.le (show X0.Le X by le_chain)).2 M).1
-    have E := fun hf => (ho X (by le_chain) M ((hic.2 M).1.2 hf) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).1
+      ((hic.le (show X0.Le X by le_chain)).means M).1
+    have E := fun hf => (ho X (by le_chain) M ((hic.means M).1.2 hf) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).1
     rw [hc M, TmIn.lift_tm, ha X (by le_chain) M, hr X l3 M dat hdat, TmIn.tm_mk, hfX]
     simp only [instFitsAt, List.mem_cons, forall_eq_or_imp]
     exact and_congr_left fun _ => and_congr_right fun hf => E hf
@@ -66,16 +66,18 @@ structure FinishOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   invariants : List (String × Tm .bool)
   checks : PerMachine (fun _ => InstanceChecks) v.machines
 
-def FinishOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (fo : FinishOut L v lf) : Prop :=
-  fo.settle.Valid X ∧ fo.pending.Valid X ∧ SlotsValid X fo.events ∧ AllIn (SlotOf PendingSlot.slot) X fo.news ∧
-    (∀ p ∈ fo.invariants, p.2.Valid X) ∧
-    ∀ p ∈ fo.checks.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ q ∈ c.rules, q.2.Valid X
+structure FinishOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (fo : FinishOut L v lf) : Prop where
+  settle : fo.settle.Valid X
+  pending : fo.pending.Valid X
+  events : SlotsValid X fo.events
+  news : AllIn (SlotOf PendingSlot.slot) X fo.news
+  invariants : ∀ p ∈ fo.invariants, p.2.Valid X
+  checks : ∀ p ∈ fo.checks.toSigma, AllIn InstanceCheck.Valid X p.2.slots
 
 theorem FinishOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {X X' : TermTable} (h : fo.Valid X) (hle : X.Le X') :
     fo.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.1.le hle, fun p hp => (h.2.2.2.2.1 p hp).le hle,
-    fun p hp c hc => ⟨(h.2.2.2.2.2 p hp c hc).1.le hle, (h.2.2.2.2.2 p hp c hc).2.1.le hle,
-      fun q hq => ((h.2.2.2.2.2 p hp c hc).2.2 q hq).le hle⟩⟩
+  ⟨h.settle.le hle, h.pending.le hle, h.events.le hle, h.news.le hle, fun p hp => (h.invariants p hp).le hle,
+    fun p hp => (h.checks p hp).le hle⟩
 
 instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := FinishOut L v lf) FinishOut.Valid :=
   ⟨fun h hle => h.le hle⟩
@@ -92,21 +94,21 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
-  have hfin := senv.ok.code.1
+  have hfin := senv.ok.code.service
   (G.lit false).bind fun {t1} h1 f0 =>
-  (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.2.2.2.2.1.le h1⟩
+  (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.owns.le h1⟩
     ⟨⟨f0.tm, o.val, fresh.tm⟩, f0.valid, o.valid.le h1, fresh.valid.le h1⟩).bind fun {t2} h2 sc =>
-  have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.2.2.2.1
+  have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.terms.done
   (encodePending L senv.toStepEnv (pending.lift (by le_chain)) (slotsBy (slot := PendingSlot.slot) ⟨o.val.news ++ sc.1.val.terms.done.news,
-    AllIn.append_iff.2 ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1⟩⟩)).bind fun {t3} h3 pp =>
-  (RulesCode.applyIn senv.tys.data hfin.2.1 (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.1.le h3⟩).bind fun {t4} h4 ri =>
+    AllIn.append_iff.2 ⟨o.valid.news.le (by le_chain), hdone.news⟩⟩)).bind fun {t3} h3 pp =>
+  (RulesCode.applyIn senv.tys.data hfin.invariants (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.data.le h3⟩).bind fun {t4} h4 ri =>
   (encodeInstChecks L v.machines senv.machines senv.ok.machines (by le_chain)
-    ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
+    ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.tables p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.data.le (by le_chain)⟩
     (now.lift (by le_chain))).bind fun {t5} h5 rk =>
   (instFitsT L v.machines senv.machines senv.ok.machines (by le_chain)
-    ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩).bind fun {t6} h6 cf =>
-  (boundsT L ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
-    ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩).bind fun {t7} h7 cb =>
+    ⟨sc.1.val.terms.done.data.id, hdone.data.le (by le_chain)⟩).bind fun {t6} h6 cf =>
+  (boundsT L ⟨sc.1.val.terms.done.data.id, hdone.data.le (by le_chain)⟩
+    ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.tables p hp).le (by le_chain)⟩).bind fun {t7} h7 cb =>
   (SettleIn.faultT (sc.1.lift (by le_chain))).bind fun {t8} h8 ft =>
   (G.lit true).bind fun {t9} h9 tu =>
   (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t10} h10 a1 =>
@@ -118,11 +120,11 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   .pure (⟨⟨sc.1.val, pp.1.tm, o.val.events ++ sc.1.val.terms.done.events,
       o.val.news ++ sc.1.val.terms.done.news, ri.1.val, rk.1.val⟩,
     sc.1.valid.le (by le_chain), pp.1.valid.le (by le_chain),
-    AllIn.append_iff.2 ⟨o.valid.2.2.2.2.2.2.le (by le_chain), hdone.2.2.2.2.2.2.le (by le_chain)⟩,
-    AllIn.append_iff.2 ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1.le (by le_chain)⟩,
+    AllIn.append_iff.2 ⟨o.valid.events.le (by le_chain), hdone.events.le (by le_chain)⟩,
+    AllIn.append_iff.2 ⟨o.valid.news.le (by le_chain), hdone.news.le (by le_chain)⟩,
     fun p hp => (ri.1.valid p hp).le (by le_chain),
     fun p hp c hc' => let h := rk.1.valid p hp c hc'
-      ⟨h.1.le (by le_chain), h.2.1.le (by le_chain), fun q hq => (h.2.2 q hq).le (by le_chain)⟩⟩, c)
+      ⟨h.occupied.le (by le_chain), h.key.le (by le_chain), fun q hq => (h.rules q hq).le (by le_chain)⟩⟩, c)
 
 end
 

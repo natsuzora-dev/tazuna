@@ -37,12 +37,13 @@ theorem QueryStructureFree.contextArgs : (Ty.tuple [s.queryContext d q.payload])
 end
 
 /-- What a query's definitions built in `X` mean: its rules', and its resolution's for its closure. -/
-def QueryCode.Ok (X : TermTable) {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} (qc : QueryCode L q) : Prop :=
-  RulesCode.Ok X q.validates qc.validates ∧ qc.resolve.Ok X q.resolve.toClosure
+structure QueryCode.Ok (X : TermTable) {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} (qc : QueryCode L q) : Prop where
+  validates : RulesCode.Ok X q.validates qc.validates
+  resolve : qc.resolve.Ok X q.resolve.toClosure
 
 theorem QueryCode.Ok.le {X X' : TermTable} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s}
     {qc : QueryCode L q} (h : qc.Ok X) (hle : X.Le X') : qc.Ok X' :=
-  ⟨h.1.le hle, h.2.le hle⟩
+  ⟨h.validates.le hle, h.resolve.le hle⟩
 
 /-- The fittings of a query's handlers. -/
 abbrev _root_.Tazuna.Ir.QueryEntry.fits (S : Ty → Nat) {d : Ty} {s : Side} (q : QueryEntry T d s) : Prop :=
@@ -64,11 +65,12 @@ structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV T d c) where
 
 /-- What a query's once-built values mean in `X`: its definitions', and its callers' terms each built there and
 related to its caller. -/
-def QueryEnv.Ok (X : TermTable) {L : Layout} {d c : Ty} {q : QueryV T d c} (qe : QueryEnv L q) : Prop :=
-  qe.code.Ok X ∧ CallersOk q.caller_isStructureFree q.callers X qe.callers
+structure QueryEnv.Ok (X : TermTable) {L : Layout} {d c : Ty} {q : QueryV T d c} (qe : QueryEnv L q) : Prop where
+  code : qe.code.Ok X
+  callers : CallersOk q.caller_isStructureFree q.callers X qe.callers
 
 theorem QueryEnv.Ok.le {X X' : TermTable} {L : Layout} {d c : Ty} {q : QueryV T d c} {qe : QueryEnv L q}
-    (h : qe.Ok X) (hle : X.Le X') : qe.Ok X' := ⟨h.1.le hle, h.2.le hle⟩
+    (h : qe.Ok X) (hle : X.Le X') : qe.Ok X' := ⟨h.code.le hle, h.callers.le hle⟩
 
 instance {L : Layout} {d c : Ty} {q : QueryV T d c} {φ : Prop} : Stays fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides φ X e.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
@@ -82,12 +84,13 @@ structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
   result : Tm (L.sort out)
 
 /-- A query's out lines are in `X`: its admission's terms and its result. -/
-def QueryOut.Valid {L : Layout} {out : Ty} (X : TermTable) (o : QueryOut L out) : Prop :=
-  o.toAdmitOut.Valid X ∧ o.result.Valid X
+structure QueryOut.Valid {L : Layout} {out : Ty} (X : TermTable) (o : QueryOut L out) : Prop where
+  admit : o.toAdmitOut.Valid X
+  result : o.result.Valid X
 
 theorem QueryOut.Valid.le {L : Layout} {out : Ty} {o : QueryOut L out} {X X' : TermTable} (h : o.Valid X)
     (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.le hle⟩
+  ⟨h.admit.le hle, h.result.le hle⟩
 
 /-- A query's out lines whose terms are in `u`: the plain record with one proof. -/
 abbrev QueryIn (L : Layout) (out : Ty) := In (α := QueryOut L out) QueryOut.Valid
@@ -101,9 +104,9 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     (C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)) {t : TermTable} (hX : X0.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.queries.get i).payload)) :
     Build t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
-  (encodeAdmit L hq.1 eq hqe.1.1 hqe.2.1 hX sc si).bind fun h1 ac =>
+  (encodeAdmit L hq.1 eq hqe.code.validates hqe.callers.1 hX sc si).bind fun h1 ac =>
   (encodeQueryContext L C (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
-  (HandlerDef.callOpen hqe.1.2.1 (by le_chain) cx.single).bind fun h3 oc =>
+  (HandlerDef.callOpen hqe.code.resolve.built (by le_chain) cx.single).bind fun h3 oc =>
   (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) oc.2).bind fun h4 g =>
   have r := (CodeIn.term hq.2 oc.1).lift h4
   .pure (⟨⟨ac.1.val, r.tm⟩, ac.1.valid.le (by le_chain), r.valid⟩, g)
@@ -144,10 +147,10 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hsf := (v.queries.get i).structureFree
   have hcf := (v.queries.get i).caller_isStructureFree
   unfold encodeQuery
-  refine Build.Keeps.bind (encodeAdmit_keeps hsf.payload hcf heq hqe.1.1 hqe.2 _ _ _) fun {t1} h1 ac hac => ?_
+  refine Build.Keeps.bind (encodeAdmit_keeps hsf.payload hcf heq hqe.code.validates hqe.callers _ _ _) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
-  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqe.1.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqe.code.resolve (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
   refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨a, haV⟩, c1⟩ := ac
@@ -162,15 +165,15 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hok := haX.1 M caller hcal
   have hrules := haX.2 M hfit.1 payload hpay
   have hd2 : RelV (T := T) L v.data (Ty.up _ hsf.data s.data) (t2.den M S.val.data.id) := by
-    rw [← TermTable.den_le l2 M (S.valid.1.le (h1.trans h2)).1]; exact hR.data
+    rw [← TermTable.den_le l2 M (S.valid.data.le (h1.trans h2)).1]; exact hR.data
   have hn2 : t2.den M S.val.now.id = .int s.now := by
-    rw [← TermTable.den_le l2 M (S.valid.2.1.le (h1.trans h2)).1]; exact hR.now
+    rw [← TermTable.den_le l2 M (S.valid.now.le (h1.trans h2)).1]; exact hR.now
   have hc2 : RelV (T := T) L v.caller (Ty.up _ hcf caller) (t2.den M sc.id) := by
     rw [← TermTable.den_le l2 M (show sc.id < t2.size from (sc.valid.le (h1.trans h2)).1)]; exact hcal
   have hp2 : RelV (T := T) L _ (Ty.up _ hsf.payload payload) (t2.den M si.id) := by
     rw [← TermTable.den_le l2 M (show si.id < t2.size from (si.valid.le (h1.trans h2)).1)]; exact hpay
   have hctx := hcx _ (TermTable.Le.refl _) M s caller payload hd2 hn2 hc2 hp2
-  have hres := hoX M (((hqe.1.2.2 M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)
+  have hres := hoX M (((hqe.code.resolve.means M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)
   have hgate := hg' X hX' M
   have hokH : X.Holds M a.callerOk ↔
       (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true := by

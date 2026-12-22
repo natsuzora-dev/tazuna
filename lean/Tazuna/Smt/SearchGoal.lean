@@ -8,7 +8,7 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Build t (TmIn · .bool) :=
-  (brokenT r a.val.rules a.valid.2).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.1.le hl⟩ b
+  (brokenT r a.val.rules a.valid.rules).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le hl⟩ b
 
 def variantT (L : Layout) (T : TypeTable) {t : TermTable} :
     (ty : Ty) → Option String → TmIn t (L.sort ty) → Build t (TmIn · .bool)
@@ -68,30 +68,30 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
     let x := v.commands.get i
     match g with
     | .accepted c => if c == x.name then
-        (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
-        (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.2.1.2.2.2 p hp).le h1⟩).bind fun h2 al =>
-        (G.andT ⟨o.decided.ok.id, ho.2.1.1.le (by le_chain)⟩ al).bind fun h3 b =>
+        (AdmitIn.admitted ⟨o.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
+        (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.decided.ensures p hp).le h1⟩).bind fun h2 al =>
+        (G.andT ⟨o.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h3 b =>
         G.andT (ad.lift (by le_chain)) b
       else G.lit false
     | .rejected c V =>
       if c == x.name then
-        (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
-        (G.not ⟨o.decided.ok.id, ho.2.1.1.le h1⟩).bind fun h2 nk =>
-        (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.2.1.2.1.le (by le_chain)⟩).bind fun h3 va =>
+        (AdmitIn.admitted ⟨o.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
+        (G.not ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 nk =>
+        (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.decided.rejection.le (by le_chain)⟩).bind fun h3 va =>
         (G.andT (nk.lift h3) va).bind fun h4 b =>
         G.andT (ad.lift (by le_chain)) b
       else G.lit false
-    | .invalidCallers .command c => if c == x.name then G.not ⟨o.callerOk.id, ho.1.1⟩ else G.lit false
+    | .invalidCallers .command c => if c == x.name then G.not ⟨o.callerOk.id, ho.admit.callerOk⟩ else G.lit false
     | .invalidRules .command c r =>
-      if c == x.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.1⟩ r else G.lit false
+      if c == x.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.admit⟩ r else G.lit false
     | _ => G.lit false
   | .query i _ _, ⟨.query o, ho⟩ =>
     let q := v.queries.get i
     match g with
-    | .resolved c => if c == q.name then AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩ else G.lit false
-    | .invalidCallers .query c => if c == q.name then G.not ⟨o.callerOk.id, ho.1.1⟩ else G.lit false
+    | .resolved c => if c == q.name then AdmitIn.admitted ⟨o.toAdmitOut, ho.admit⟩ else G.lit false
+    | .invalidCallers .query c => if c == q.name then G.not ⟨o.callerOk.id, ho.admit.callerOk⟩ else G.lit false
     | .invalidRules .query c r =>
-      if c == q.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.1⟩ r else G.lit false
+      if c == q.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.admit⟩ r else G.lit false
     | _ => G.lit false
   | _, _ => G.lit false
 
@@ -108,8 +108,8 @@ variable {L} in
 theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v lf k) {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) : SlotsValid X (out.shown fo) := by
   cases out with
-  | event => exact fun sl h => hf.2.2.1 sl (List.mem_of_mem_drop h)
-  | _ => exact hf.2.2.1
+  | event => exact fun sl h => hf.events sl (List.mem_of_mem_drop h)
+  | _ => exact hf.events
 
 variable {L} in
 /-- That the step got past its admission and decision, and what `hit` builds of its end; false where it has none. -/
@@ -126,7 +126,7 @@ def kindHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v 
     (out : StepOutIn L v lf inp.stepKind t) : Build t (TmIn · .bool) :=
   match g with
   | .event V => endHitT out fun _ fo hf => eventsHitT L v (out.val.shown fo) (out.val.shown_valid hf) V
-  | .request e n => endHitT out fun _ fo hf => requestHitT L lf fo.news hf.2.2.2.1 e n
+  | .request e n => endHitT out fun _ fo hf => requestHitT L lf fo.news hf.news e n
   | _ => responseHitT L g inp out
 
 def searchGoal {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sts : List (UnrollStep L v lf n))
@@ -134,7 +134,7 @@ def searchGoal {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sts : List (Unrol
   match h : sts.getLast? with
   | some st =>
     have hs := hv st (List.mem_of_getLast? h)
-    st.takenT (fun k hk => (hs.2 k hk).1) fun hle k hk => kindHitT L g k.inp ⟨k.step.out, (hs.2 k hk).2.le hle⟩
+    st.takenT (fun k hk => (hs.kinds k hk).1) fun hle k hk => kindHitT L g k.inp ⟨k.step.out, (hs.kinds k hk).2.le hle⟩
   | none => G.lit false
 
 end

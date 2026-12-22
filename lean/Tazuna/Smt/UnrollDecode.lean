@@ -463,7 +463,7 @@ def StepGoal.Means [Runnable v] : StepGoal → TermTable → (inp : SymInput L v
 /-- The term the goal asks of a step with terms `o` that does `a`. -/
 def StepGoal.build {t : TermTable} : StepGoal → (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t →
     StepAfterIn L v t → Build t (TmIn · .bool)
-  | .taken, _, _, a => .pure ⟨a.val.taken.id, a.valid.1⟩
+  | .taken, _, _, a => .pure ⟨a.val.taken.id, a.valid.taken⟩
   | .breaks g, inp, o, _ => breakT g inp o
 
 theorem StepGoal.build_keeps [Runnable v] {t : TermTable} (goal : StepGoal) (inp : SymInput L v lf n)
@@ -480,12 +480,15 @@ variable {lf : LayoutFacts v}
 open TermTable
 
 /-- The terms a kind's part is read through are in `X`: its step's terms, its pick, its assertion and its after state. -/
-def KindPart.Valid {n : Nat} (X : TermTable) (x : KindPart L v lf n) : Prop :=
-  x.kind.step.out.Valid X ∧ x.kind.picks.Valid X ∧ x.assert.Valid X ∧ x.after.Valid X
+structure KindPart.Valid {n : Nat} (X : TermTable) (x : KindPart L v lf n) : Prop where
+  out : x.kind.step.out.Valid X
+  picks : x.kind.picks.Valid X
+  assert : x.assert.Valid X
+  after : x.after.Valid X
 
 theorem KindPart.Valid.le {n : Nat} {X X' : TermTable} {x : KindPart L v lf n} (h : x.Valid X) (hle : X.Le X') :
     x.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩
+  ⟨h.out.le hle, h.picks.le hle, h.assert.le hle, h.after.le hle⟩
 
 variable (L v lf) in
 /-- A kind's part whose terms are in `u`. -/
@@ -532,21 +535,21 @@ def unrollKind [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
   (selectsT (sel.lift h1) inp es.out).bind fun h2 pk =>
   (inp.wfT senv.inputs).bind fun h3 wf =>
   (inputT L inp).bind fun h4 wr =>
-  (StepOut.after (S.lift (by le_chain)) inp ⟨es.val.out, he.1.le (by le_chain)⟩).bind fun h5 af =>
-  (goal.build inp ⟨es.val.out, he.1.le (by le_chain)⟩ af).bind fun h6 g =>
+  (StepOut.after (S.lift (by le_chain)) inp ⟨es.val.out, he.out.le (by le_chain)⟩).bind fun h5 af =>
+  (goal.build inp ⟨es.val.out, he.out.le (by le_chain)⟩ af).bind fun h6 g =>
   (inp.validT L senv.inputs (S.fresh.lift (by le_chain))).bind fun h7 va =>
   (inp.knownT L ⟨shown, hsh.le (by le_chain)⟩).bind fun h8 kn =>
   (G.andT (va.lift h8) kn).bind fun h9 a6 =>
   (G.andT (g.lift (by le_chain)) a6).bind fun h10 a5 =>
-  (G.andT ⟨es.val.cond.id, he.2.1.le (by le_chain)⟩ a5).bind fun h11 a4 =>
-  (G.andT ⟨es.val.sites.id, he.2.2.2.le (by le_chain)⟩ a4).bind fun h12 a3 =>
-  (G.andT ⟨es.val.codes.id, he.2.2.1.le (by le_chain)⟩ a3).bind fun h13 a2 =>
+  (G.andT ⟨es.val.cond.id, he.cond.le (by le_chain)⟩ a5).bind fun h11 a4 =>
+  (G.andT ⟨es.val.sites.id, he.sites.le (by le_chain)⟩ a4).bind fun h12 a3 =>
+  (G.andT ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ a3).bind fun h13 a2 =>
   (G.andT (wr.lift (by le_chain)) a2).bind fun h14 a1 =>
   (G.andT (wf.lift (by le_chain)) a1).bind fun h15 hd =>
   (G.not (pk.lift (by le_chain))).bind fun h16 np =>
   (G.or np (hd.lift h16)).bind fun h17 asr =>
   .pure ⟨⟨⟨inp, es.val, pk.tm⟩, asr.tm, af.val.state⟩,
-    he.1.le (by le_chain), (pk.lift (by le_chain)).valid, asr.valid, af.valid.2.le (by le_chain)⟩
+    he.out.le (by le_chain), (pk.lift (by le_chain)).valid, asr.valid, af.valid.state.le (by le_chain)⟩
 
 theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
@@ -821,16 +824,19 @@ structure OneClaim [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree T
 
 /-- The terms a step of an unrolled run is read through are in `X`: the ids it shows and each kind's pick and step
 terms. -/
-def UnrollStep.Valid {n : Nat} (X : TermTable) (st : UnrollStep L v lf n) : Prop :=
-  PairsValid X st.shows ∧ ∀ k ∈ st.kinds, k.picks.Valid X ∧ k.step.out.Valid X
+structure UnrollStep.Valid {n : Nat} (X : TermTable) (st : UnrollStep L v lf n) : Prop where
+  shows : PairsValid X st.shows
+  kinds : ∀ k ∈ st.kinds, k.picks.Valid X ∧ k.step.out.Valid X
 
 theorem UnrollStep.Valid.le {n : Nat} {X X' : TermTable} {st : UnrollStep L v lf n} (h : st.Valid X) (hle : X.Le X') :
     st.Valid X' :=
-  ⟨h.1.le hle, fun k hk => ⟨(h.2 k hk).1.le hle, (h.2 k hk).2.le hle⟩⟩
+  ⟨h.shows.le hle, fun k hk => ⟨(h.kinds k hk).1.le hle, (h.kinds k hk).2.le hle⟩⟩
 
 /-- The terms a step part is read through are in `X`: the state its step leaves, its step's, and its assertions. -/
-def StepPart.Valid {n : Nat} (X : TermTable) (o : StepPart L v lf n) : Prop :=
-  o.step.after.Valid X ∧ o.step.Valid X ∧ ∀ a ∈ o.asserts, a.Valid X
+structure StepPart.Valid {n : Nat} (X : TermTable) (o : StepPart L v lf n) : Prop where
+  after : o.step.after.Valid X
+  step : o.step.Valid X
+  asserts : ∀ a ∈ o.asserts, a.Valid X
 
 variable (L v lf) in
 /-- A step part whose terms are in `u`. -/
@@ -851,24 +857,24 @@ def unrollOne [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
   (kindParts L P v senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (by le_chain)
     (S.lift h1) (hsh.le h1) sel).bind fun {t2} h2 oks =>
   have hk := oks.valid
-  (stateAfter (S.lift (by le_chain)) oks.val fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩).bind fun {t3} h3 S' =>
+  (stateAfter (S.lift (by le_chain)) oks.val fun x hx => ⟨(hk x hx).picks, (hk x hx).after⟩).bind fun {t3} h3 S' =>
   (G.lit true).bind fun {t4} h4 tv =>
   (firstPicks (oks.val.map (·.kind.picks)) (fun q hq => by
-      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (by le_chain)) tv).bind fun {t5} h5 firsts =>
-  (showsT (oks.val.zip firsts.val) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).1.le (by le_chain),
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).picks.le (by le_chain)) tv).bind fun {t5} h5 firsts =>
+  (showsT (oks.val.zip firsts.val) fun q hq => ⟨(hk q.1 (List.of_mem_zip hq).1).out.le (by le_chain),
     firsts.valid _ (List.of_mem_zip hq).2⟩).bind fun h6 shows =>
   (G.anyT (oks.val.map (·.kind.picks)) fun q hq => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).2.1.le (by le_chain)).bind fun h7 one =>
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hq; exact (hk x hx).picks.le (by le_chain)).bind fun h7 one =>
   .pure ⟨⟨[.int] ++ pk.1.flatMap (·.tys), [.int] ++ pk.1.flatMap (·.sorts senv.inputs),
       oks.val.map (·.assert) ++ [one.tm], ⟨sel.tm, S.val, S'.val, oks.val.map (·.kind), shows.val⟩, pk.2⟩,
     S'.valid.le (by le_chain),
     ⟨(shows.lift h7).valid, fun k hk' => by
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk'
-      exact ⟨(hk x hx).2.1.le (by le_chain), (hk x hx).1.le (by le_chain)⟩⟩,
+      exact ⟨(hk x hx).picks.le (by le_chain), (hk x hx).out.le (by le_chain)⟩⟩,
     fun a ha => by
       rcases List.mem_append.1 ha with ha | ha
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
-        exact (hk x hx).2.2.1.le (by le_chain)
+        exact (hk x hx).assert.le (by le_chain)
       · rw [List.mem_singleton.1 ha]; exact one.valid⟩
 
 theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
@@ -973,8 +979,10 @@ inductive OneChain [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree T
 
 /-- The terms some unrolled steps are read through are in `X`: their assertions, the state they leave and their
 steps'. -/
-def UnrollPart.Valid {n : Nat} (X : TermTable) (r : UnrollPart L v lf n) : Prop :=
-  (∀ a ∈ r.asserts, a.Valid X) ∧ r.last.Valid X ∧ ∀ st ∈ r.steps, st.Valid X
+structure UnrollPart.Valid {n : Nat} (X : TermTable) (r : UnrollPart L v lf n) : Prop where
+  asserts : ∀ a ∈ r.asserts, a.Valid X
+  last : r.last.Valid X
+  steps : ∀ st ∈ r.steps, st.Valid X
 
 variable (L v lf) in
 /-- Unrolled steps whose terms are in `u`. -/
@@ -992,13 +1000,13 @@ def unrollSteps [Runnable v] (senv : ServiceEnv L P v lf) :
     (unrollOne L P v senv .taken h0 S shown hsh i b p).bind fun h1 o =>
     let after := o.val.step.after
     let shows := o.val.step.shows
-    (unrollSteps senv fs (by le_chain) ⟨after, o.valid.1⟩ (shown ++ shows)
-      (AllIn.append_iff.2 ⟨hsh.le h1, o.valid.2.1.1⟩)
+    (unrollSteps senv fs (by le_chain) ⟨after, o.valid.after⟩ (shown ++ shows)
+      (AllIn.append_iff.2 ⟨hsh.le h1, o.valid.step.shows⟩)
       (i + 1) o.val.next).bind fun h2 r =>
     .pure ⟨⟨o.val.tys ++ r.val.tys, o.val.sorts ++ r.val.sorts, o.val.asserts ++ r.val.asserts,
         o.val.step :: r.val.steps, r.val.last⟩,
-      fun a ha => (List.mem_append.1 ha).elim (fun ha => (o.valid.2.2 a ha).le h2) (r.valid.1 a), r.valid.2.1,
-      fun st hst => (List.mem_cons.1 hst).elim (fun e => e ▸ o.valid.2.1.le h2) (r.valid.2.2 st)⟩
+      fun a ha => (List.mem_append.1 ha).elim (fun ha => (o.valid.asserts a ha).le h2) (r.valid.asserts a), r.valid.last,
+      fun st hst => (List.mem_cons.1 hst).elim (fun e => e ▸ o.valid.step.le h2) (r.valid.steps st)⟩
 
 theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
     (fs : List (Option (PickKind v))) → {t : TermTable} → (h0 : senv.tab.Le t) → (S : StateIn L v t) →
@@ -1014,23 +1022,20 @@ theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L 
     exact .cons (ho X (by le_chain)) (hr X hX)
 
 /-- The terms an unrolled base builds on are in `X`: its assertions, its last state and its steps'. -/
-def UnrollBase.Valid {n : Nat} (X : TermTable) (U : UnrollBase L v lf n) : Prop :=
-  (∀ a ∈ U.asserts, a.Valid X) ∧ U.last.Valid X ∧ ∀ st ∈ U.steps, st.Valid X
+structure UnrollBase.Valid {n : Nat} (X : TermTable) (U : UnrollBase L v lf n) : Prop where
+  asserts : ∀ a ∈ U.asserts, a.Valid X
+  last : U.last.Valid X
+  steps : ∀ st ∈ U.steps, st.Valid X
 
 theorem UnrollBase.Valid.le {n : Nat} {X X' : TermTable} {U : UnrollBase L v lf n} (h : U.Valid X) (hle : X.Le X') :
     U.Valid X' :=
-  ⟨fun a ha => (h.1 a ha).le hle, h.2.1.le hle, fun st hst => (h.2.2 st hst).le hle⟩
+  ⟨fun a ha => (h.asserts a ha).le hle, h.last.le hle, fun st hst => (h.steps st hst).le hle⟩
 
 variable (L v lf) in
 /-- An unrolled base whose terms are in the table `u`. -/
-structure BaseRoots (n : Nat) (u : TermTable) where
-  base : UnrollBase L v lf n
-  valid : base.Valid u
+abbrev BaseRoots (n : Nat) := In (α := UnrollBase L v lf n) UnrollBase.Valid
 
-/-- The base in a table that keeps its own. -/
-@[inline] def BaseRoots.lift {n : Nat} {u u' : TermTable} (U : BaseRoots L v lf n u) (h : u.Le u') :
-    BaseRoots L v lf n u' :=
-  ⟨U.base, U.valid.le h⟩
+instance {n : Nat} : Stays (α := UnrollBase L v lf n) UnrollBase.Valid := ⟨fun h hle => h.le hle⟩
 
 variable (L P v) in
 /-- `U` with the steps `unrollSteps` builds from its last state, one per pick of `fs`. -/
@@ -1038,23 +1043,23 @@ variable (L P v) in
 @[irreducible] def extendBase [Runnable v] (senv : ServiceEnv L P v lf) {t : TermTable}
     (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
     Build t (BaseRoots L v lf senv.nT) :=
-  (unrollSteps L P v senv fs h0 ⟨U.base.last, U.valid.2.1⟩ (U.base.steps.flatMap (·.shows))
+  (unrollSteps L P v senv fs h0 ⟨U.val.last, U.valid.last⟩ (U.val.steps.flatMap (·.shows))
     (PairsValid.flatten fun ys hys => by
-      obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
-    U.base.steps.length U.base.tys.length).bind fun h r =>
-  .pure ⟨⟨U.base.datatypes, U.base.tys ++ r.val.tys, U.base.vars ++ r.val.sorts, U.base.asserts ++ r.val.asserts,
-      U.base.steps ++ r.val.steps, r.val.last⟩,
-    fun a ha => (List.mem_append.1 ha).elim (fun ha => (U.valid.1 a ha).le h) (r.valid.1 a), r.valid.2.1,
-    fun st hst => (List.mem_append.1 hst).elim (fun hst => (U.valid.2.2 st hst).le h) (r.valid.2.2 st)⟩
+      obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.steps st' hst).shows)
+    U.val.steps.length U.val.tys.length).bind fun h r =>
+  .pure ⟨⟨U.val.datatypes, U.val.tys ++ r.val.tys, U.val.vars ++ r.val.sorts, U.val.asserts ++ r.val.asserts,
+      U.val.steps ++ r.val.steps, r.val.last⟩,
+    fun a ha => (List.mem_append.1 ha).elim (fun ha => (U.valid.asserts a ha).le h) (r.valid.asserts a), r.valid.last,
+    fun st hst => (List.mem_append.1 hst).elim (fun hst => (U.valid.steps st hst).le h) (r.valid.steps st)⟩
 
 /-- `extendBase` adds to `U` the steps `unrollSteps` builds from its last state. -/
 theorem extendBase_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {t : TermTable}
     (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
     (extendBase L P v senv h0 U fs).Keeps fun X U' => ∃ r,
-      OneChain (P := P) X chk.callerStructureFree senv U.base.last (U.base.steps.flatMap (·.shows))
-        U.base.steps.length U.base.tys.length fs r ∧
-      U'.base = ⟨U.base.datatypes, U.base.tys ++ r.tys, U.base.vars ++ r.sorts, U.base.asserts ++ r.asserts,
-        U.base.steps ++ r.steps, r.last⟩ := by
+      OneChain (P := P) X chk.callerStructureFree senv U.val.last (U.val.steps.flatMap (·.shows))
+        U.val.steps.length U.val.tys.length fs r ∧
+      U'.val = ⟨U.val.datatypes, U.val.tys ++ r.tys, U.val.vars ++ r.sorts, U.val.asserts ++ r.asserts,
+        U.val.steps ++ r.steps, r.last⟩ := by
   unfold extendBase
   refine Build.Keeps.bind (unrollSteps_keeps chk senv fs _ _ _ _ _ _) fun _ r hr => ?_
   intro X hX
@@ -1263,7 +1268,7 @@ include chk
 /-- Search's base of `d` steps is a chain of `d` steps from the initial state, in every table that keeps its own. -/
 theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v senv d).tab.Le X → ∃ r,
     OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 (List.replicate d none) r ∧
-      (depthChain L P v senv d).val.base = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
+      (depthChain L P v senv d).val.val = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
   | 0, X, hX => ⟨⟨[], [], [], [], senv.init⟩, .nil, rfl⟩
   | d + 1, X, hX => by
     have hf := TermTable.le_fork (depthChain L P v senv d).tab
@@ -1272,22 +1277,22 @@ theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v senv d).tab.Le
     obtain ⟨r', hr', hU⟩ := extendBase_keeps chk senv _ _ [none] X hX'
     obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hf.trans ((extendBase L P v senv _ _ [none]).le.trans hX'))
     show ∃ r, _ ∧ (extendBase L P v senv ((depthChain L P v senv d).le.trans hf)
-      ((depthChain L P v senv d).val.lift hf) [none]).val.base = _
+      ((depthChain L P v senv d).val.lift hf) [none]).val.val = _
     rw [hU]
-    simp only [BaseRoots.lift] at hr' ⊢
+    simp only [In.lift] at hr' ⊢
     rw [hb] at hr' ⊢
     have hlen := hr.length
     simp only [List.length_replicate] at hlen
     rw [hlen] at hr'
     exact ⟨r.append r', by rw [List.replicate_succ']; exact hr.append (by simpa using hr'), rfl⟩
 
-theorem depthChain_dts (d : Nat) : L.datatypes? lf.table = some (depthChain L P v senv d).val.base.datatypes := by
+theorem depthChain_dts (d : Nat) : L.datatypes? lf.table = some (depthChain L P v senv d).val.val.datatypes := by
   obtain ⟨r, -, hb⟩ := depthChain_chain chk senv d _ (.refl _)
   rw [hb]
   exact senv.hdatatypes
 
 theorem depthChain_vars (d : Nat) :
-    (depthChain L P v senv d).val.base.tys.mapM L.sort? = some (depthChain L P v senv d).val.base.vars := by
+    (depthChain L P v senv d).val.val.tys.mapM L.sort? = some (depthChain L P v senv d).val.val.vars := by
   obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv d _ (.refl _)
   rw [hb]
   exact hr.sorts
@@ -1295,16 +1300,16 @@ theorem depthChain_vars (d : Nat) :
 /-- What holds of every input kind's types holds of every constant's type search's base of `d` steps declares. -/
 theorem depthChain_tys_all {Q : Ty → Prop} (h0 : Q .int)
     (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) (d : Nat) :
-    ∀ t ∈ (depthChain L P v senv d).val.base.tys, Q t := by
+    ∀ t ∈ (depthChain L P v senv d).val.val.tys, Q t := by
   obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv d _ (.refl _)
   rw [hb]
   exact hr.tys_all h0 hq
 
-theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v senv d).val.base.tys, t.within T.size = true :=
+theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v senv d).val.val.tys, t.within T.size = true :=
   depthChain_tys_all chk senv (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) d
 
 theorem cube_sorts (hL : SortedLayout L lf.table) (d : Nat) :
-    SortsInhabited L lf.table (depthChain L P v senv d).val.base.tys :=
+    SortsInhabited L lf.table (depthChain L P v senv d).val.val.tys :=
   sorts_inhabited hL (depthChain_dts chk senv d) (depthChain_vars chk senv d) fun t ht => .inl
     (lf.isStructureFree_push (depthChain_within chk senv d t ht)
       (depthChain_tys_all chk senv (Q := fun t => t.isStructureFree T = true) rfl

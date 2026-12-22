@@ -71,17 +71,17 @@ variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts 
 -- Irreducible so that unifying the runs built on it does not evaluate it.
 @[irreducible] def breakAfter {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (k : PickKind v)
     (g : FaultTarget) : Build t (StepPartIn L v lf senv.nT) :=
-  unrollOne L P v senv (.breaks g) h0 ⟨U.base.last, U.valid.2.1⟩
-    (U.base.steps.flatMap (·.shows))
+  unrollOne L P v senv (.breaks g) h0 ⟨U.val.last, U.valid.last⟩
+    (U.val.steps.flatMap (·.shows))
     (PairsValid.flatten fun ys hys => by
-      obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
-    U.base.steps.length U.base.tys.length (some k)
+      obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.steps st' hst).shows)
+    U.val.steps.length U.val.tys.length (some k)
 
 theorem breakAfter_keeps {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (k : PickKind v)
     (g : FaultTarget) :
     (breakAfter L P v senv h0 U k g).Keeps fun X o => OneClaim (P := P) X chk.callerStructureFree senv
-      (fun X inp out _ c => BreaksBy L X g inp out c) U.base.last (U.base.steps.flatMap (·.shows)) U.base.steps.length
-      U.base.tys.length (some k) o.val := by
+      (fun X inp out _ c => BreaksBy L X g inp out c) U.val.last (U.val.steps.flatMap (·.shows)) U.val.steps.length
+      U.val.tys.length (some k) o.val := by
   unfold breakAfter
   exact unrollOne_keeps chk senv _ _ _ _ _ _ _ _
 
@@ -143,7 +143,7 @@ def breakRun [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) (Bj : B
   have hs0 := Bj.le.trans hf
   .weaken hf <| (extendBase L P v senv hs0 (Bj.val.lift hf) (ps.map some)).bind fun hl U =>
     (breakAfter L P v senv (by le_chain) U k g).bind fun hl' brk =>
-      breakAt Bj.val.base U.base (fun a ha => (U.valid.1 a ha).le hl') brk.val brk.valid.2.2
+      breakAt Bj.val.val U.val (fun a ha => (U.valid.asserts a ha).le hl') brk.val brk.valid.asserts
 
 /-- A break cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, the claim of
 the breaking step `brk` after it, and a goal that holds where both their assertions do, none only where it holds in
@@ -151,13 +151,13 @@ no model. -/
 theorem breakRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) (k : PickKind v) {C : CubeRun Bj}
     (hC : breakRun L P v senv g Bj ps k = C) :
-    ∃ (U : UnrollBase L v lf senv.nT) (brk : StepPart L v lf senv.nT), ∃ r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.base.last (Bj.val.base.steps.flatMap (·.shows))
-        Bj.val.base.steps.length Bj.val.base.tys.length (ps.map some) r' ∧
-      U = ⟨Bj.val.base.datatypes, Bj.val.base.tys ++ r'.tys, Bj.val.base.vars ++ r'.sorts, Bj.val.base.asserts ++ r'.asserts,
-        Bj.val.base.steps ++ r'.steps, r'.last⟩ ∧
+    ∃ (U : UnrollBase L v lf senv.nT) (brk : StepPart L v lf senv.nT), ∃ r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.val.last (Bj.val.val.steps.flatMap (·.shows))
+        Bj.val.val.steps.length Bj.val.val.tys.length (ps.map some) r' ∧
+      U = ⟨Bj.val.val.datatypes, Bj.val.val.tys ++ r'.tys, Bj.val.val.vars ++ r'.sorts, Bj.val.val.asserts ++ r'.asserts,
+        Bj.val.val.steps ++ r'.steps, r'.last⟩ ∧
       OneClaim (P := P) C.tab chk.callerStructureFree senv (fun X inp out _ c => BreaksBy L X g inp out c) U.last
         (U.steps.flatMap (·.shows)) U.steps.length U.tys.length (some k) brk ∧
-      ∃ q, (∀ M, (∀ a ∈ U.asserts.drop Bj.val.base.asserts.length, C.tab.Holds M a) → (∀ a ∈ brk.asserts, C.tab.Holds M a) →
+      ∃ q, (∀ M, (∀ a ∈ U.asserts.drop Bj.val.val.asserts.length, C.tab.Holds M a) → (∀ a ∈ brk.asserts, C.tab.Holds M a) →
           C.tab.Holds M q) ∧
         (C.val.goal = none → ∀ M, ¬ C.tab.Holds M q) ∧ ∀ q', C.val.goal = some q' → q'.tm = q := by
   subst hC
@@ -165,16 +165,16 @@ theorem breakRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v
   have hs0 := Bj.le.trans hf
   let E := extendBase L P v senv hs0 (Bj.val.lift hf) (ps.map some)
   let K := breakAfter L P v senv (hs0.trans E.le) E.val k g
-  have hU' : ∀ a ∈ E.val.base.asserts, a.Valid K.tab := fun a ha => (E.val.valid.1 a ha).le K.le
-  have hle := (breakAt Bj.val.base E.val.base hU' K.val.val K.val.valid.2.2).le
+  have hU' : ∀ a ∈ E.val.val.asserts, a.Valid K.tab := fun a ha => (E.val.valid.asserts a ha).le K.le
+  have hle := (breakAt Bj.val.val E.val.val hU' K.val.val K.val.valid.asserts).le
   have e : breakRun L P v senv g Bj ps k =
-      .weaken (hf.trans (E.le.trans K.le)) (breakAt Bj.val.base E.val.base hU' K.val.val K.val.valid.2.2) := by
+      .weaken (hf.trans (E.le.trans K.le)) (breakAt Bj.val.val E.val.val hU' K.val.val K.val.valid.asserts) := by
     unfold breakRun
     rfl
   rw [e]
   obtain ⟨r', hr', hU''⟩ := extendBase_keeps chk senv hs0 (Bj.val.lift hf) (ps.map some) _ (K.le.trans hle)
   exact ⟨_, _, r', hr', hU'', breakAfter_keeps L P v chk senv _ _ k g _ hle,
-    breakAt_means Bj.val.base E.val.base hU' K.val.val K.val.valid.2.2⟩
+    breakAt_means Bj.val.val E.val.val hU' K.val.val K.val.valid.asserts⟩
 
 variable (L P v) in
 /-- The break cube of `g` from the base `Bj`: none for no picks, else `breakRun` of all but the last pick and the last. -/
@@ -326,7 +326,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     have hq0' : C.tab.Holds M q.tm := (hsome q ho) ▸ hq0
     obtain ⟨rd, hrd, hbd⟩ := depthChain_chain chk senv d Bd.tab (hBd ▸ TermTable.Le.refl _)
     rw [hBd] at hbd
-    have htys : Bd.val.base.tys = (r.append r').tys ++ brk.tys := by
+    have htys : Bd.val.val.tys = (r.append r').tys ++ brk.tys := by
       rw [hbd]
       have e : List.replicate d (none : Option (PickKind v)) = List.replicate (d - 1) none ++ [none] := by
         rw [← List.replicate_succ']
@@ -340,11 +340,11 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
         rw [Nat.zero_add, Nat.zero_add, hflen]
         exact hbrk'
       exact hrd.tys_snoc hfull (by simp; omega) hb2
-    have hd : L.datatypes? lf.table = some Bd.val.base.datatypes := hBd ▸ depthChain_dts chk senv d
-    have hvars : Bd.val.base.tys.mapM L.sort? = some Bd.val.base.vars := hBd ▸ depthChain_vars chk senv d
+    have hd : L.datatypes? lf.table = some Bd.val.val.datatypes := hBd ▸ depthChain_dts chk senv d
+    have hvars : Bd.val.val.tys.mapM L.sort? = some Bd.val.val.vars := hBd ▸ depthChain_vars chk senv d
     have hvb := hbrk'.vals senv x
-    have hsrt : ∀ t ∈ Bd.val.base.tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [hvars]; rfl)
-    obtain ⟨hM, hS⟩ := coverModel_sorted hd (tys := Bd.val.base.tys) (htys ▸ forall2_append hv.1 hvb.1)
+    have hsrt : ∀ t ∈ Bd.val.val.tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [hvars]; rfl)
+    obtain ⟨hM, hS⟩ := coverModel_sorted hd (tys := Bd.val.val.tys) (htys ▸ forall2_append hv.1 hvb.1)
       (fun t ht => by
         rw [htys] at ht
         exact (List.mem_append.1 ht).elim (hv.2 t) (hvb.2 t))

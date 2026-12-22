@@ -40,7 +40,7 @@ def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable
   | _, _, .error r => .pure (.error r)
 
 instance {L : Layout} {d e : Ty} {m : MachineV T d e} : Stays fun X (me : MachineEnv L m) => me.Ok X :=
-  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
+  ⟨fun h hle => ⟨h.code.le hle, h.checks.le hle, h.stateDefault.le hle, h.keyDefault.le hle⟩⟩
 
 /-- What each machine's environment built in `X` means. -/
 def MachineEnvsOk {L : Layout} {d e : Ty} {ms : List (MachineV T d e)} (X : TermTable) (mes : PerMachine (MachineEnv L) ms) : Prop :=
@@ -152,15 +152,16 @@ def OwnShape.respond (L : Layout) {key : OwnKey} (tys : TermTys v) {t : TermTabl
   | .query x hx _ site _ => site.define L (by simp [(tys.ownQueries x hx).2]) rfl
 
 /-- What an own kind's entry built in `X` means: its handlers' codes and its `on_response`. -/
-def OwnEntry.Ok (X : TermTable) {key : OwnKey} (e : OwnEntry L P v key) : Prop :=
-  e.shape.CodeOk X e.code ∧ e.shape.ResponseOk X e.onResponse
+structure OwnEntry.Ok (X : TermTable) {key : OwnKey} (e : OwnEntry L P v key) : Prop where
+  code : e.shape.CodeOk X e.code
+  onResponse : e.shape.ResponseOk X e.onResponse
 
-instance {key : OwnKey} : Stays fun X (e : OwnEntry L P v key) => e.Ok X := ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
+instance {key : OwnKey} : Stays fun X (e : OwnEntry L P v key) => e.Ok X := ⟨fun h hle => ⟨h.code.le hle, h.onResponse.le hle⟩⟩
 
 def OwnEntry.of (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (tys : TermTys v) (key : OwnKey) {t : TermTable} :
     Report t (In fun X (e : OwnEntry L P v key) => e.Ok X) :=
   match h : ownShape v P key with
-  | some sh => (Report.one (sh.code L tys)).both (fun _ => .one (sh.respond L tys)) |>.map (fun (c, r) => ⟨sh, h, c, r⟩) id
+  | some sh => (Report.one (sh.code L tys)).both (fun _ => .one (sh.respond L tys)) |>.map (fun (c, r) => ⟨sh, h, c, r⟩) fun h => ⟨h.1, h.2⟩
   | none => .pure (.error [(EncodeGap.layout (.externalKind key.name.name) : EncodeGaps)])
 
 end
@@ -194,19 +195,20 @@ def _root_.Tazuna.Ir.ExternalShape.ensuresDefine (L : Layout) {e : Ty} (sh : Ext
     .pure (.ok ⟨some ⟨Γ, d.val⟩, .inr ⟨Γ, es, d.val, h, rfl, d.valid⟩⟩)
 
 /-- What a pending request's response handlers defined in `X` mean: each its site's function. -/
-def ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T e} (rd : ResponseDefs L sh) : Prop :=
-  SiteDef.Ok X sh.onResponse rd.onResponse ∧ EnsuresOk X sh.toExternalShape rd.ensures
+structure ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T e} (rd : ResponseDefs L sh) : Prop where
+  onResponse : SiteDef.Ok X sh.onResponse rd.onResponse
+  ensures : EnsuresOk X sh.toExternalShape rd.ensures
 
 instance {e : Ty} {sh : ExternalShape T e} : Stays fun X d => EnsuresOk (L := L) X sh d :=
   ⟨fun h hle => h.imp id fun ⟨Γ, es, d, h1, h2, h3⟩ => ⟨Γ, es, d, h1, h2, h3.le hle⟩⟩
 
 instance {e : Ty} {sh : PendingShape T e} : Stays fun X (rd : ResponseDefs L sh) => rd.Ok X :=
-  ⟨fun h hle => ⟨h.1.le hle, Stays.le (V := fun X d => EnsuresOk X _ d) h.2 hle⟩⟩
+  ⟨fun h hle => ⟨h.onResponse.le hle, Stays.le (V := fun X d => EnsuresOk X _ d) h.ensures hle⟩⟩
 
 def ResponseDefs.of (L : Layout) {e : Ty} (sh : PendingShape T e) (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true)
     {t : TermTable} : Report t (In fun X (rd : ResponseDefs L sh) => rd.Ok X) :=
   (Report.one (sh.onResponse.define L (by simp [responseTy_termCoded hsh.2]) rfl)).both (fun _ => .one (sh.ensuresDefine L hsh))
-  |>.map (fun (o, n) => ⟨hsh, o, n⟩) id
+  |>.map (fun (o, n) => ⟨hsh, o, n⟩) fun h => ⟨h.1, h.2⟩
 
 end
 
@@ -458,12 +460,12 @@ theorem MachinesRel.le {v : ServiceV T} {X X' : TermTable} {M : SolverModel} (hl
 
 theorem StateRel.le {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable} {M : SolverModel} {S : SymState L v}
     {s : State v} (hle : X.Le X') (hv : S.Valid X) (h : StateRel X M L lf S s) : StateRel X' M L lf S s where
-  data := by rw [TermTable.den_le hle M hv.1.1]; exact h.data
-  now := by rw [TermTable.den_le hle M hv.2.1.1]; exact h.now
-  fresh := by rw [TermTable.den_le hle M hv.2.2.1.1]; exact h.fresh
-  nextId := by rw [TermTable.den_le hle M hv.2.2.2.1.1]; exact h.nextId
-  pending := by rw [TermTable.den_le hle M hv.2.2.2.2.1.1]; exact h.pending
-  machines := MachinesRel.le hle _ _ _ hv.2.2.2.2.2 h.machines
+  data := by rw [TermTable.den_le hle M hv.data.1]; exact h.data
+  now := by rw [TermTable.den_le hle M hv.now.1]; exact h.now
+  fresh := by rw [TermTable.den_le hle M hv.fresh.1]; exact h.fresh
+  nextId := by rw [TermTable.den_le hle M hv.nextId.1]; exact h.nextId
+  pending := by rw [TermTable.den_le hle M hv.pending.1]; exact h.pending
+  machines := MachinesRel.le hle _ _ _ hv.machines h.machines
 
 /-- What a state's terms built in `X` mean: the state `s`. -/
 def SymState.Of {v : ServiceV T} (lf : LayoutFacts v) (s : State v) (X : TermTable) (S : SymState L v) : Prop := S.Valid X ∧ ∀ M, StateRel X M L lf S s

@@ -127,7 +127,7 @@ theorem EnsuresOk.built {e : Ty} {sh : ExternalShape T e} {X : TermTable}
     (h : EnsuresOk X sh ed) : ∀ d, ed = some d → d.2.Built X := fun d hd => by
   rcases h with ⟨-, h⟩ | ⟨Γ, _, dΓ, -, h, hok⟩
   · rw [h] at hd; cases hd
-  · rw [h] at hd; cases hd; exact hok.1
+  · rw [h] at hd; cases hd; exact hok.built
 
 /-- A request's `ensures` at an entry holding the payload and the captured environment: the condition is exact for
 the check fitting, and where it holds the term is whether the check holds. -/
@@ -200,13 +200,14 @@ structure ResponseOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   holds : Tm .bool
   finish : FinishOut L v lf
 
-def ResponseOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : ResponseOut L v lf) :
-    Prop :=
-  o.hit.Valid X ∧ o.holds.Valid X ∧ o.finish.Valid X
+structure ResponseOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : ResponseOut L v lf) : Prop where
+  hit : o.hit.Valid X
+  holds : o.holds.Valid X
+  finish : o.finish.Valid X
 
 theorem ResponseOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {o : ResponseOut L v lf}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, FinishOut.Valid.le h.2.2 hle⟩
+  ⟨h.hit.le hle, h.holds.le hle, FinishOut.Valid.le h.finish hle⟩
 
 /-- A response's out lines whose terms are in `u`: the plain record with one proof. -/
 abbrev ResponseIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := ResponseOut L v lf) ResponseOut.Valid
@@ -230,7 +231,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
       Bool.and_true] at h
     exact ⟨h.1, by rw [Ty.isStructureFree_tuple]; exact h.2.1⟩
-  have hpv := S.valid.2.2.2.2.1
+  have hpv := S.valid.pending
   let PE : Found L (pendingEntry T) := ⟨senv.dP, senv.nP, senv.hPE⟩
   (G.slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]
     S.pending).bind fun {t1} h1 PS =>
@@ -246,8 +247,8 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
-  (encodeOnResponse L senv.events hrd.1 (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
-  (ensuresTerm L lf.shapes[k] hsh.1 _ hrd.2.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
+  (encodeOnResponse L senv.events hrd.onResponse (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
+  (ensuresTerm L lf.shapes[k] hsh.1 _ hrd.ensures.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩ (vc.lift h9)).bind fun {t10} h10 en =>
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
@@ -357,7 +358,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Build.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
   refine Build.Keeps.bind (tupleCodes_keeps _ _ _ b3 0) fun {t8} h8 σa hσa => ?_
   refine Build.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
-  refine Build.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.2 (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
+  refine Build.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.ensures (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
     fun {t10} h10 en hen => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_

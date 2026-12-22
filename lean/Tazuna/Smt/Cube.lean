@@ -34,9 +34,9 @@ abbrev CubeRun {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : Layout
 declarations of `Bd`. -/
 def cubeAsk {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
     (Bj : BaseIn L P v senv) (Bd : UnrollBase L v lf senv.nT) (C : CubeRun Bj) (q : TmIn C.tab .bool) : TypedScript :=
-  ⟨Bd.datatypes, Bd.tys, Bd.vars, .of C.tab ⟨Bj.val.base.asserts, [q.tm], fun x hx => by
+  ⟨Bd.datatypes, Bd.tys, Bd.vars, .of C.tab ⟨Bj.val.val.asserts, [q.tm], fun x hx => by
     rcases List.mem_append.1 hx with hx | hx
-    · exact (Bj.val.valid.1 x hx).le C.le
+    · exact (Bj.val.valid.asserts x hx).le C.le
     · rw [List.mem_singleton.1 hx]
       exact q.valid⟩⟩
 
@@ -47,7 +47,7 @@ theorem cubeAsk_noModel {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf
     {q : TmIn C.tab .bool} (hu : Unsat L lf.table (cubeAsk Bj Bd C q)) (hd : L.datatypes? lf.table = some Bd.datatypes)
     (hv : Bd.tys.mapM L.sort? = some Bd.vars) (M : SolverModel)
     (hM : ∀ n (h : n < Bd.tys.length), VarSorted L lf.table Bd.tys[n] (M.vars n))
-    (hS : LayoutSorted L lf.table Bd.tys M) : ∃ x ∈ Bj.val.base.asserts ++ [q.tm], ¬ C.tab.Holds M x :=
+    (hS : LayoutSorted L lf.table Bd.tys M) : ∃ x ∈ Bj.val.val.asserts ++ [q.tm], ¬ C.tab.Holds M x :=
   hu.refutes_at rfl hd hv M hM hS
 
 def cubeFilters {v : ServiceV T} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
@@ -89,8 +89,8 @@ def reachGoal (g : BehaviorTarget) {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Build t (CubeRoots L v lf n) :=
   if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.inp then .pure ⟨U.steps, none⟩
   else
-    (searchGoal L g U.steps hU.2.2).bind fun hl sg =>
-      (cubeGoal Bj U (fun a ha => (hU.1 a ha).le hl) sg).bind fun _ q =>
+    (searchGoal L g U.steps hU.steps).bind fun hl sg =>
+      (cubeGoal Bj U (fun a ha => (hU.asserts a ha).le hl) sg).bind fun _ q =>
         .pure ⟨U.steps, q.unlessFalse⟩
 
 /-- A reach cube's run has a goal that means `CubeGoal` in its table, none only where the last step
@@ -103,8 +103,8 @@ theorem reachGoal_means [Runnable v] (hc : v.caller.isStructureFree T = true) (g
   split
   · rename_i h
     exact ⟨fun _ h => (by cases h), fun _ => Or.inl h⟩
-  · let S := searchGoal L g U.steps hU.2.2
-    have h := cubeGoal_hits hc g Bj U (fun a ha => (hU.1 a ha).le S.le) S.val (searchGoal_keeps g hc hU.2.2)
+  · let S := searchGoal L g U.steps hU.steps
+    have h := cubeGoal_hits hc g Bj U (fun a ha => (hU.asserts a ha).le S.le) S.val (searchGoal_keeps g hc hU.steps)
     simp only [Build.Sat, Build.pure]
     refine ⟨fun q hq => ?_, fun hq => .inr ⟨_, h, TmIn.unlessFalse_none hq⟩⟩
     obtain rfl := TmIn.unlessFalse_some hq
@@ -117,30 +117,30 @@ def reachRun [Runnable v] (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (Bj 
     (ps : List (PickKind v)) : CubeRun Bj :=
   have hf := TermTable.le_fork Bj.tab
   .weaken hf <| (extendBase L P v senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some)).bind fun _ U =>
-    reachGoal L P g Bj.val.base U.base U.valid
+    reachGoal L P g Bj.val.val U.val U.valid
 
 /-- A reach cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, and a goal that means `CubeGoal`, none only where the last step shows nothing of `g` or the goal holds in no
 model. -/
 theorem reachRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : BehaviorTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) {C : CubeRun Bj} (hC : reachRun L P v senv g Bj ps = C) :
-    ∃ U r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.base.last (Bj.val.base.steps.flatMap (·.shows))
-        Bj.val.base.steps.length Bj.val.base.tys.length (ps.map some) r' ∧
-      U = ⟨Bj.val.base.datatypes, Bj.val.base.tys ++ r'.tys, Bj.val.base.vars ++ r'.sorts, Bj.val.base.asserts ++ r'.asserts,
-        Bj.val.base.steps ++ r'.steps, r'.last⟩ ∧
-      (∀ q, C.val.goal = some q → CubeGoal L C.tab chk.callerStructureFree g Bj.val.base U q.tm) ∧
+    ∃ U r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.val.last (Bj.val.val.steps.flatMap (·.shows))
+        Bj.val.val.steps.length Bj.val.val.tys.length (ps.map some) r' ∧
+      U = ⟨Bj.val.val.datatypes, Bj.val.val.tys ++ r'.tys, Bj.val.val.vars ++ r'.sorts, Bj.val.val.asserts ++ r'.asserts,
+        Bj.val.val.steps ++ r'.steps, r'.last⟩ ∧
+      (∀ q, C.val.goal = some q → CubeGoal L C.tab chk.callerStructureFree g Bj.val.val U q.tm) ∧
       (C.val.goal = none → NoShowLast P g U ∨
-        ∃ q, CubeGoal L C.tab chk.callerStructureFree g Bj.val.base U q ∧ ∀ M, ¬ C.tab.Holds M q) := by
+        ∃ q, CubeGoal L C.tab chk.callerStructureFree g Bj.val.val U q ∧ ∀ M, ¬ C.tab.Holds M q) := by
   subst hC
   have hf := TermTable.le_fork Bj.tab
   let E := extendBase L P v senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some)
   have e : reachRun L P v senv g Bj ps =
-      .weaken (hf.trans E.le) (reachGoal L P g Bj.val.base E.val.base E.val.valid) := by
+      .weaken (hf.trans E.le) (reachGoal L P g Bj.val.val E.val.val E.val.valid) := by
     unfold reachRun
     rfl
   rw [e]
   obtain ⟨r', hr', hU'⟩ := extendBase_keeps chk senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some) _
-    (reachGoal L P g Bj.val.base E.val.base E.val.valid).le
-  exact ⟨_, r', hr', hU', reachGoal_means chk.callerStructureFree g Bj.val.base E.val.base E.val.valid⟩
+    (reachGoal L P g Bj.val.val E.val.val E.val.valid).le
+  exact ⟨_, r', hr', hU', reachGoal_means chk.callerStructureFree g Bj.val.val E.val.val E.val.valid⟩
 
 variable (L P v) in
 /-- The reach cube of `g`: `reachRun` for every cube. -/
@@ -218,7 +218,7 @@ def CubeClosed [Runnable v] {senv : ServiceEnv L P v lf} (cube : CubeFn L P v se
     (ps : List (PickKind v)) : Prop :=
   ∃ Bj Bd C, depthChain L P v senv (d - ps.length) = Bj ∧ depthChain L P v senv d = Bd ∧
     cube Bj ps = some C ∧
-    (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj Bd.val.base C q))
+    (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj Bd.val.val C q))
 
 variable (L) in
 abbrev CubesCover [Runnable v] (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) :
@@ -274,14 +274,14 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
     have hpk := picksFit_cube hxl hx
     obtain ⟨rd, hrd, hbd⟩ := depthChain_chain chk senv d Bd.tab (hBd ▸ TermTable.Le.refl _)
     rw [hBd] at hbd
-    have htys : Bd.val.base.tys = (r.append r').tys := by
+    have htys : Bd.val.val.tys = (r.append r').tys := by
       rw [hbd]
       exact hrd.tys_eq hfull (by simp [cubeFilters]; omega)
     have hsteps : U.steps = (r.append r').steps := by rw [hU]; rfl
     have hS0 : senv.tab.Le C.tab := Bj.le.trans hX
-    have key : ∀ q, CubeGoal L C.tab chk.callerStructureFree g Bj.val.base U q →
-        (∀ M : SolverModel, (∀ n (h : n < Bd.val.base.tys.length), VarSorted L lf.table Bd.val.base.tys[n] (M.vars n)) →
-          LayoutSorted L lf.table Bd.val.base.tys M → ∃ a ∈ Bj.val.base.asserts ++ [q], ¬ C.tab.Holds M a) →
+    have key : ∀ q, CubeGoal L C.tab chk.callerStructureFree g Bj.val.val U q →
+        (∀ M : SolverModel, (∀ n (h : n < Bd.val.val.tys.length), VarSorted L lf.table Bd.val.val.tys[n] (M.vars n)) →
+          LayoutSorted L lf.table Bd.val.val.tys M → ∃ a ∈ Bj.val.val.asserts ++ [q], ¬ C.tab.Holds M a) →
         ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
       rintro q ⟨sg, hsg, himp⟩ hno
       refine searchGoal_unreached chk senv hS0 hfull (q := sg) (hsteps ▸ hsg) (fun M hM hsel => ?_) hpk hin has
@@ -313,8 +313,8 @@ theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
     · rcases hq with hq | ⟨q', hq', hu⟩
       · cases ho.symm.trans hq
       · obtain rfl : q = q' := Option.some.inj (ho.symm.trans hq')
-        have hd : L.datatypes? lf.table = some Bd.val.base.datatypes := hBd ▸ depthChain_dts chk senv d
-        have hv : Bd.val.base.tys.mapM L.sort? = some Bd.val.base.vars := hBd ▸ depthChain_vars chk senv d
+        have hd : L.datatypes? lf.table = some Bd.val.val.datatypes := hBd ▸ depthChain_dts chk senv d
+        have hv : Bd.val.val.tys.mapM L.sort? = some Bd.val.val.vars := hBd ▸ depthChain_vars chk senv d
         exact key q.tm (hsome q ho) fun M hM hsel => cubeAsk_noModel hu hd hv M hM hsel
   | dead _ hd => exact hd.elim
   | @split ps hp _ ih =>

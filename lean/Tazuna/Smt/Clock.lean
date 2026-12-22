@@ -111,7 +111,7 @@ def timersAll {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMach
     Build t fun u => In (TimersValid (L := L) (ms := ms)) u × TmIn u .bool
   | [], .nil, _, _, _, _, _ => (G.lit true).bind fun _ c => .pure (⟨.nil, fun _ h => nomatch h⟩, c)
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data =>
-    have hm := (hme ⟨m, me⟩ List.mem_cons_self).1.2.1
+    have hm := (hme ⟨m, me⟩ List.mem_cons_self).code.timer
     (encodeTimers me hm h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data).bind fun h1 a =>
     (timersAll ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1)).bind fun h2 as =>
@@ -507,12 +507,12 @@ def encodeFires {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMa
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons St tmss, hv⟩, tm, data, now =>
     have hm := hme ⟨m, me⟩ List.mem_cons_self
     have hk := splitTerm_valid tm.valid
-    (encodeFire hm hm.1.1.2.2 h0 ⟨St, hv ⟨m, St⟩ List.mem_cons_self⟩ ⟨_, hk.1⟩ data now).bind fun h1 a =>
+    (encodeFire hm hm.code.react.entry h0 ⟨St, hv ⟨m, St⟩ List.mem_cons_self⟩ ⟨_, hk.1⟩ data now).bind fun h1 a =>
     (encodeFires ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨tmss, fun p hp => Stays.le (hv p (List.mem_cons_of_mem _ hp)) h1⟩ ⟨_, Stays.le (V := OptIn (ClockKeyValid L ms)) hk.2 h1⟩
       (data.lift h1) (now.lift h1)).bind fun h2 as =>
     (G.andT (a.2.lift h2) as.2).bind fun h3 cc =>
-    (G.andT ⟨me.code.entry.fits.id, hm.1.1.2.2.1.2.1.le (by le_chain)⟩ cc).bind fun h4 c =>
+    (G.andT ⟨me.code.entry.fits.id, hm.code.react.entry.built.fits.le (by le_chain)⟩ cc).bind fun h4 c =>
     .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := FireOut.Valid) a.1.valid (by le_chain),
       Stays.le (V := FireOutsValid L) as.1.valid (by le_chain)⟩⟩, c)
 
@@ -525,7 +525,7 @@ def foundT : (ms : List (MachineV T d e)) → {t : TermTable} → In (FireOutsVa
     match (splitTerm tm).1 with
     | none => foundT ms ⟨os, hs⟩ (splitTerm tm).2
     | some _ => (foundT ms ⟨os, hs⟩ (splitTerm tm).2).bind fun h1 f =>
-      G.and ⟨o.hit.id, (h ⟨_, o⟩ List.mem_cons_self).2.1.le h1⟩ f
+      G.and ⟨o.hit.id, (h ⟨_, o⟩ List.mem_cons_self).hit.le h1⟩ f
 
 variable (L)
 
@@ -535,13 +535,15 @@ structure ClockOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   finish : FinishOut L v lf
 
 variable {L} in
-def ClockOut.Valid {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : ClockOut L v lf) : Prop :=
-  o.timely.Valid X ∧ o.found.Valid X ∧ o.finish.Valid X
+structure ClockOut.Valid {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : ClockOut L v lf) : Prop where
+  timely : o.timely.Valid X
+  found : o.found.Valid X
+  finish : o.finish.Valid X
 
 variable {L} in
 theorem ClockOut.Valid.le {v : ServiceV T} {lf : LayoutFacts v} {o : ClockOut L v lf} {X X' : TermTable}
     (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, FinishOut.Valid.le h.2.2 hle⟩
+  ⟨h.timely.le hle, h.found.le hle, FinishOut.Valid.le h.finish hle⟩
 
 /-- A tick's out lines whose terms are in `u`: the plain record with one proof. -/
 abbrev ClockIn (v : ServiceV T) (lf : LayoutFacts v) := In (α := ClockOut L v lf) ClockOut.Valid
@@ -550,7 +552,7 @@ variable {L} in
 /-- Whether the tick is taken: timely, and the timer it names, if any, is due. -/
 def ClockIn.taken {v : ServiceV T} {lf : LayoutFacts v} {u : TermTable} (o : ClockIn L v lf u) :
     Build u (TmIn · .bool) :=
-  G.andT ⟨o.val.timely.id, o.valid.1⟩ ⟨o.val.found.id, o.valid.2.1⟩
+  G.andT ⟨o.val.timely.id, o.valid.timely⟩ ⟨o.val.found.id, o.valid.found⟩
 
 variable {L} in
 theorem ClockIn.taken_holds {v : ServiceV T} {lf : LayoutFacts v} {u : TermTable} (o : ClockIn L v lf u) :
@@ -640,7 +642,7 @@ theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.eve
     have x3 := h4.trans hX
     have x2 := h3.trans x3
     have x1 := h2.trans x2
-    have hfxX := (hme ⟨m, me⟩ List.mem_cons_self).1.1.2.2.le (h0.trans (h1.trans x1))
+    have hfxX := (hme ⟨m, me⟩ List.mem_cons_self).code.react.entry.le (h0.trans (h1.trans x1))
     have hsem1 := ha X x1
     have hsem2 := has X x2
     obtain ⟨⟨o, hov⟩, c⟩ := a
@@ -658,7 +660,7 @@ theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.eve
     have IH := hsem2 M dat tnow xs sms (Step.TimerAt.split t).2 hdat hnow hrest hTr hsr
     obtain ⟨sv, ys, hSd, hlen, hl2, hp, hh⟩ := hview tbl htbl
     have ec : X.Holds M c'.tm ↔ (m.entry.toClosure.fits L.count).1 ∧ X.Holds M c.tm ∧ X.Holds M cs.tm :=
-      (hc' X hX M).trans (and_congr (hfxX.2 M).1 (hcc X x3 M))
+      (hc' X hX M).trans (and_congr (hfxX.means M).1 (hcc X x3 M))
     dsimp only [Build.pure]
     simp only [firesFit, foundB]
     rw [Step.fireOpt_cons]
@@ -721,7 +723,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
   let tm0 : ClockKeyIn L v.machines t := ⟨tm.map fun k => ⟨k.1, k.2.tm⟩, fun k hk => by
     obtain ⟨k', -, rfl⟩ := Option.map_eq_some_iff.1 hk
     exact k'.2.valid⟩
-  (timersAll v.machines senv.machines senv.ok.machines h0 ⟨S.val.machines, S.valid.2.2.2.2.2⟩
+  (timersAll v.machines senv.machines senv.ok.machines h0 ⟨S.val.machines, S.valid.machines⟩
     S.data).bind fun h1 r0 =>
   (lateAll v.machines r0.1 (time.lift h1)).bind fun h2 lt =>
   (encodeFires v.machines senv.machines senv.ok.machines (by le_chain) (r0.1.lift h2) (tm0.lift (by le_chain))
@@ -731,7 +733,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-      exact (rf.1.valid q hq).2.2.le h4)
+      exact (rf.1.valid q hq).starts.le h4)
     ⟨senv.pdflt.id, senv.ok.pdflt.le (by le_chain)⟩ (S.nextId.lift (by le_chain)) z).bind fun h5 R =>
   (foundT v.machines (rf.1.lift (by le_chain)) tm0.val).bind fun h6 fd =>
   (G.add (S.nextId.lift (by le_chain))
@@ -739,10 +741,10 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
   (encodeFinish L senv live (by le_chain) (time.lift (by le_chain)) (S.fresh.lift (by le_chain))
     (S.pending.lift (by le_chain))
     ⟨⟨S.val.data, rf.1.val.map (·.table), nid.tm, R.news.val, R.owns.val, R.ownsCount.tm, []⟩,
-    ⟨S.valid.1.le (by le_chain), fun p hp => by
+    ⟨S.valid.data.le (by le_chain), fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-      exact (rf.1.valid q hq).1.le (by le_chain), nid.valid, R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain),
+      exact (rf.1.valid q hq).table.le (by le_chain), nid.valid, R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain),
       R.ownsCount.valid.le (by le_chain), AllIn.nil⟩⟩).bind fun h8 fr =>
   (timelyT (S.now.lift (by le_chain)) (time.lift (by le_chain))
     (lt.lift (by le_chain))).bind fun h9 tl =>

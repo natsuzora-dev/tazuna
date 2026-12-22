@@ -63,7 +63,7 @@ may show the target, and false elsewhere; the step's events are read once. -/
     (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Build a.kind.tab GoalsIn :=
   let ev := (eventDecl v).map (inp.evs P ·)
   (G.mapT TmIn.plain (t := a.kind.tab.fork) gs fun hle g _ =>
-    if mayShowBy ev g inp then kindHitT L g inp ⟨a.t.val.out, a.t.valid.1.le ((TermTable.le_fork _).trans hle)⟩
+    if mayShowBy ev g inp then kindHitT L g inp ⟨a.t.val.out, a.t.valid.out.le ((TermTable.le_fork _).trans hle)⟩
     else G.lit false).weaken (TermTable.le_fork _)
 
 variable {L} in

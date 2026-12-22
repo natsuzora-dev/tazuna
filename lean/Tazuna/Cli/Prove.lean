@@ -296,7 +296,7 @@ def deadlinesOf (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) :
     {rks : List (DeadlineKinds sv) // rks.map (·.deadline) = sv.v.deadlines} :=
   ⟨sv.senv.code.deadlines.toSigma.attach.map fun ⟨⟨deadline, dc⟩, h⟩ =>
-    deadlineKinds c sv kas hk deadline dc (sv.senv.ok.code.2.2.2.2.2.2.2 _ h), by
+    deadlineKinds c sv kas hk deadline dc (sv.senv.ok.code.deadlines _ h), by
     rw [List.map_map]
     refine (List.map_congr_left (g := fun x => x.1.1) fun ⟨⟨_, _⟩, _⟩ _ => rfl).trans ?_
     rw [show (fun x : {x // x ∈ sv.senv.code.deadlines.toSigma} => x.1.1) = Sigma.fst ∘ Subtype.val from rfl,

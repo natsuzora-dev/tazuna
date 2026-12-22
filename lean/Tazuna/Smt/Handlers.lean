@@ -19,11 +19,12 @@ open TermTable
 
 /-- What a command's once-built values mean in `X`: its definitions', and its callers' terms each built there and
 related to its caller. -/
-def CommandEnv.Ok (X : TermTable) {x : CommandV T v.data v.event v.caller} (ce : CommandEnv L v x) : Prop :=
-  ce.code.Ok X ∧ CallersOk x.caller_isStructureFree x.callers X ce.callers
+structure CommandEnv.Ok (X : TermTable) {x : CommandV T v.data v.event v.caller} (ce : CommandEnv L v x) : Prop where
+  code : ce.code.Ok X
+  callers : CallersOk x.caller_isStructureFree x.callers X ce.callers
 
 theorem CommandEnv.Ok.le {X X' : TermTable} {x : CommandV T v.data v.event v.caller} {ce : CommandEnv L v x}
-    (h : ce.Ok X) (hle : X.Le X') : ce.Ok X' := ⟨h.1.le hle, h.2.le hle⟩
+    (h : ce.Ok X) (hle : X.Le X') : ce.Ok X' := ⟨h.code.le hle, h.callers.le hle⟩
 
 instance {x : CommandV T v.data v.event v.caller} {φ : Prop} : Stays fun X (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
@@ -58,12 +59,13 @@ variable {L : Layout} {v : ServiceV T}
 open TermTable
 
 /-- What a deadline's definitions built in `X` mean: each its function's. -/
-def DeadlineCode.Ok (X : TermTable) {d e : Ty} {deadline : DeadlineV T Nat d e} (dc : DeadlineCode L deadline) : Prop :=
-  HandlerDef.Ok X deadline.after.toClosure dc.after ∧ HandlerDef.Ok X deadline.then_.toClosure dc.then_ ∧
-    HandlerDef.Ok X deadline.at_.toClosure dc.at_
+structure DeadlineCode.Ok (X : TermTable) {d e : Ty} {deadline : DeadlineV T Nat d e} (dc : DeadlineCode L deadline) : Prop where
+  after : HandlerDef.Ok X deadline.after.toClosure dc.after
+  then_ : HandlerDef.Ok X deadline.then_.toClosure dc.then_
+  at_ : HandlerDef.Ok X deadline.at_.toClosure dc.at_
 
 theorem DeadlineCode.Ok.le {X X' : TermTable} {d e : Ty} {deadline : DeadlineV T Nat d e} {dc : DeadlineCode L deadline}
-    (h : dc.Ok X) (hle : X.Le X') : dc.Ok X' := ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+    (h : dc.Ok X) (hle : X.Le X') : dc.Ok X' := ⟨h.after.le hle, h.then_.le hle, h.at_.le hle⟩
 
 instance {d e : Ty} {deadline : DeadlineV T Nat d e} : Stays fun X (dc : DeadlineCode L deadline) => dc.Ok X := ⟨.le⟩
 
@@ -93,21 +95,21 @@ open TermTable
 
 /-- What the service's handlers outside its machines, built in `X`, mean: each its function's, each condition valid
 there and exact for its fittings. -/
-def HandlerCodes.Ok (X : TermTable) (hc : HandlerCodes L v) : Prop :=
-  hc.service.Ok X ∧
-  (∀ p ∈ hc.commands.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2) ∧
-  (∀ p ∈ hc.queries.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2) ∧
-  (∀ p ∈ hc.ownCommands.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2) ∧
-  (∀ p ∈ hc.ownQueries.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2) ∧
-  (∀ p ∈ hc.wraps.toSigma, HandlerDef.Ok X p.1.wrap.toClosure p.2) ∧
-  (∀ p ∈ hc.reactions.toSigma, HandlerDef.Ok X p.1.react.toClosure p.2) ∧
-  (∀ p ∈ hc.deadlines.toSigma, p.2.Ok X)
+structure HandlerCodes.Ok (X : TermTable) (hc : HandlerCodes L v) : Prop where
+  service : hc.service.Ok X
+  commands : ∀ p ∈ hc.commands.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
+  queries : ∀ p ∈ hc.queries.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
+  ownCommands : ∀ p ∈ hc.ownCommands.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
+  ownQueries : ∀ p ∈ hc.ownQueries.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
+  wraps : ∀ p ∈ hc.wraps.toSigma, HandlerDef.Ok X p.1.wrap.toClosure p.2
+  reactions : ∀ p ∈ hc.reactions.toSigma, HandlerDef.Ok X p.1.react.toClosure p.2
+  deadlines : ∀ p ∈ hc.deadlines.toSigma, p.2.Ok X
 
 theorem HandlerCodes.Ok.le {X X' : TermTable} {hc : HandlerCodes L v} (h : hc.Ok X) (hle : X.Le X') : hc.Ok X' :=
-  ⟨h.1.le hle, fun p hp => (h.2.1 p hp).imp (·.le hle) (·.le hle), fun p hp => (h.2.2.1 p hp).imp (·.le hle) (·.le hle),
-    fun p hp => (h.2.2.2.1 p hp).imp (·.le hle) (·.le hle), fun p hp => (h.2.2.2.2.1 p hp).imp (·.le hle) (·.le hle),
-    fun p hp => (h.2.2.2.2.2.1 p hp).le hle, fun p hp => (h.2.2.2.2.2.2.1 p hp).le hle,
-    fun p hp => (h.2.2.2.2.2.2.2 p hp).le hle⟩
+  ⟨h.service.le hle, fun p hp => (h.commands p hp).imp (·.le hle) (·.le hle), fun p hp => (h.queries p hp).imp (·.le hle) (·.le hle),
+    fun p hp => (h.ownCommands p hp).imp (·.le hle) (·.le hle), fun p hp => (h.ownQueries p hp).imp (·.le hle) (·.le hle),
+    fun p hp => (h.wraps p hp).le hle, fun p hp => (h.reactions p hp).le hle,
+    fun p hp => (h.deadlines p hp).le hle⟩
 
 instance : Stays fun X (hc : HandlerCodes L v) => hc.Ok X := ⟨.le⟩
 

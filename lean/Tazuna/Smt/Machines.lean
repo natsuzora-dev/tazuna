@@ -15,11 +15,13 @@ structure InstanceCheck (s : SmtSort) where
   rules : List (String × Tm .bool)
 
 /-- An instance's checks are in `X`. -/
-def InstanceCheck.Valid {s : SmtSort} (X : TermTable) (c : InstanceCheck s) : Prop :=
-  c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ q ∈ c.rules, q.2.Valid X
+structure InstanceCheck.Valid {s : SmtSort} (X : TermTable) (c : InstanceCheck s) : Prop where
+  occupied : c.occupied.Valid X
+  key : c.key.Valid X
+  rules : ∀ q ∈ c.rules, q.2.Valid X
 
 instance {s : SmtSort} : Stays (α := InstanceCheck s) InstanceCheck.Valid :=
-  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, fun q hq => (h.2.2 q hq).le hle⟩⟩
+  ⟨fun h hle => ⟨h.occupied.le hle, h.key.le hle, fun q hq => (h.rules q hq).le hle⟩⟩
 
 structure InstanceChecks where
   {s : SmtSort}
@@ -96,12 +98,14 @@ variable {d e : Ty} {L : Layout}
 open TermTable
 
 /-- What a machine's reaction handlers built in `X` mean: its `instances`, `on` and `entry`. -/
-def ReactCode.Ok (X : TermTable) {m : MachineV T d e} (rc : ReactCode L m) : Prop :=
-  rc.instances.Ok X m.instances.toClosure ∧ rc.on.Ok X m.on.toClosure ∧ rc.entry.Ok X m.entry.toClosure
+structure ReactCode.Ok (X : TermTable) {m : MachineV T d e} (rc : ReactCode L m) : Prop where
+  instances : rc.instances.Ok X m.instances.toClosure
+  on : rc.on.Ok X m.on.toClosure
+  entry : rc.entry.Ok X m.entry.toClosure
 
 theorem ReactCode.Ok.le {X X' : TermTable} {m : MachineV T d e} {rc : ReactCode L m} (h : rc.Ok X) (hle : X.Le X') :
     rc.Ok X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨h.instances.le hle, h.on.le hle, h.entry.le hle⟩
 
 /-- What a machine's timer handler built in `X` means: its timers' `due`, or that it has no timers. -/
 def TimerDef.Ok (X : TermTable) {m : MachineV T d e} : TimerDef L m → Prop
@@ -134,14 +138,16 @@ def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) {t :
   | none => look (Found.of L T (Ty.option (Ty.timer m.state))) fun F _ => .pure (.ok ⟨.none F, h⟩)
 
 /-- What a machine's handlers built in `X` mean: its reaction handlers', its timer's, and its invariants'. -/
-def MachineCode.Ok (X : TermTable) {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
-    (mc : MachineCode L hd he m) : Prop :=
-  mc.react.Ok X ∧ mc.timer.Ok X ∧
-    RulesCode.Ok X m.invariants mc.invariants.1 ∧ Decides (RuleV.fits L.count m.invariants) X mc.invariants.2
+structure MachineCode.Ok (X : TermTable) {hd : d.termCoded = true} {he : e.termCoded = true} {m : MachineV T d e}
+    (mc : MachineCode L hd he m) : Prop where
+  react : mc.react.Ok X
+  timer : mc.timer.Ok X
+  invariants : RulesCode.Ok X m.invariants mc.invariants.1
+  fits : Decides (RuleV.fits L.count m.invariants) X mc.invariants.2
 
 theorem MachineCode.Ok.le {X X' : TermTable} {hd : d.termCoded = true} {he : e.termCoded = true}
     {m : MachineV T d e} {mc : MachineCode L hd he m} (h : mc.Ok X) (hle : X.Le X') : mc.Ok X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩
+  ⟨h.react.le hle, h.timer.le hle, h.invariants.le hle, h.fits.le hle⟩
 
 instance {m : MachineV T d e} {hd : d.termCoded = true} {he : e.termCoded = true} : Stays fun X (mc : MachineCode L hd he m) => mc.Ok X := ⟨.le⟩
 
@@ -150,7 +156,7 @@ def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = tr
     Report t (In fun X (mc : MachineCode L hd he m) => mc.Ok X) :=
   ((((Report.one (m.instances.define L (instances_termCoded hd) rfl)).both fun _ => .one (m.on.define L (on_termCoded m he) rfl)).both
     fun _ => .one (m.entry.define L rfl rfl)).both fun _ => .one (m.timerDefine L)).both (fun _ => .one (RuleV.codes L rfl m.invariants))
-  |>.map (fun ((((i, o), x), t), r) => ⟨i, o, x, t, r⟩) fun h => ⟨⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2⟩, h.1.2, h.2⟩
+  |>.map (fun ((((i, o), x), t), r) => ⟨i, o, x, t, r⟩) fun h => ⟨⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2⟩, h.1.2, h.2.1, h.2.2⟩
 
 end
 
@@ -178,8 +184,8 @@ open TermTable
 /-- Whether a machine's reaction handlers fit. -/
 def ReactCode.fitsIn {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0) {t : TermTable}
     (h0 : X0.Le t) : Build t (TmIn · .bool) :=
-  (G.andT ⟨rc.on.fits.id, h.2.1.1.2.1.le h0⟩ ⟨rc.entry.fits.id, h.2.2.1.2.1.le h0⟩).bind fun h1 a =>
-  G.andT ⟨rc.instances.fits.id, h.1.1.2.1.le (by le_chain)⟩ a
+  (G.andT ⟨rc.on.fits.id, h.on.built.fits.le h0⟩ ⟨rc.entry.fits.id, h.entry.built.fits.le h0⟩).bind fun h1 a =>
+  G.andT ⟨rc.instances.fits.id, h.instances.built.fits.le (by le_chain)⟩ a
 
 theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0)
     {t : TermTable} (h0 : X0.Le t) : (ReactCode.fitsIn h h0).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
@@ -188,22 +194,33 @@ theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : T
   have l := (Build.le _).trans hX
   have hl := h0.trans (h1.trans l)
   rw [hc M, ha X l M]
-  exact and_congr ((h.1.le hl).2 M).1 (and_congr ((h.2.1.le hl).2 M).1 ((h.2.2.le hl).2 M).1)
+  exact and_congr ((h.instances.le hl).means M).1 (and_congr ((h.on.le hl).means M).1 ((h.entry.le hl).means M).1)
+
+/-- The term `k` is built in `X` and means the value `x` there. -/
+structure TermOf (L : Layout) (a : Ty) (x : a.den T) (X : TermTable) (k : Tm (L.sort a)) : Prop where
+  valid : k.Valid X
+  means : ∀ M, RelV L a x (X.den M k.id)
+
+theorem TermOf.stays {a : Ty} {x : a.den T} : Stays (TermOf L a x) :=
+  ⟨fun h hle => ⟨h.valid.le hle, fun M => by rw [den_le hle M h.valid.1]; exact h.means M⟩⟩
+
+instance {a : Ty} : Stays (TermOf (T := T) L (.list a) []) := TermOf.stays
+
+instance {a : Ty} {x : a.den T} : Stays (TermOf L a x) := TermOf.stays
 
 /-- What a machine's checks built in `X` mean: its key's equality, the empty request list, and its initial state. -/
-def MachineChecks.Ok (X : TermTable) {m : MachineV T d e} (mc : MachineChecks L m) : Prop :=
-  (mc.keyEq.ok X ∧ ∀ M, EqMeans (T := T) M L m.key mc.keyEq) ∧ mc.nil.Valid X ∧
-    (∀ M, RelV (T := T) L (.list (.dsl .request [e])) [] (X.den M mc.nil.id)) ∧ mc.init.Valid X ∧
-    ∀ M, RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (X.den M mc.init.id)
+structure MachineChecks.Ok (X : TermTable) {m : MachineV T d e} (mc : MachineChecks L m) : Prop where
+  keyEq : mc.keyEq.ok X ∧ ∀ M, EqMeans (T := T) M L m.key mc.keyEq
+  nil : TermOf (T := T) L (.list (.dsl .request [e])) [] X mc.nil
+  init : TermOf L m.state (Ty.up _ m.state_isStructureFree m.initial) X mc.init
 
 theorem MachineChecks.Ok.le {X X' : TermTable} {m : MachineV T d e} {mc : MachineChecks L m} (h : mc.Ok X)
     (hle : X.Le X') : mc.Ok X' :=
-  ⟨⟨mc.keyEq.keep h.1.1 hle, h.1.2⟩, h.2.1.le hle, fun M => by rw [den_le hle M h.2.1.1]; exact h.2.2.1 M, h.2.2.2.1.le hle, fun M => by
-    rw [den_le hle M h.2.2.2.1.1]; exact h.2.2.2.2 M⟩
+  ⟨⟨mc.keyEq.keep h.keyEq.1 hle, h.keyEq.2⟩, TermOf.stays.le h.nil hle, TermOf.stays.le h.init hle⟩
 
 /-- The machine's key equality. -/
 def MachineChecks.eqIn {X : TermTable} {m : MachineV T d e} {mc : MachineChecks L m} (h : mc.Ok X) : EqIn (L.sort m.key) X :=
-  ⟨mc.keyEq, h.1.1⟩
+  ⟨mc.keyEq, h.keyEq.1⟩
 
 theorem MachineChecks.order_ok {m : MachineV T d e} (mc : MachineChecks L m) : OrdOk T L m.key mc.order.1 :=
   ordOf_keeps L m.key _ (need_ok.1 mc.order.2)
@@ -226,17 +243,6 @@ def eqOf (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} :
   sure (bindE (G.eqFn L T a) fun _ eq => .pure (.ok eq.val)) (.bind (KeepsOk.forall fun M => G.eqFn_keeps (M := M) a) fun _ eq h X hX _ e => by
     cases e; exact ⟨eq.val.keep eq.valid hX, fun M => (h _ (.refl _) M).2⟩)
 
-/-- The term `k` is built in `X` and means the value `x` there. -/
-def TermOf (L : Layout) (a : Ty) (x : a.den T) (X : TermTable) (k : Tm (L.sort a)) : Prop :=
-  k.Valid X ∧ ∀ M, RelV L a x (X.den M k.id)
-
-theorem TermOf.stays {a : Ty} {x : a.den T} : Stays (TermOf L a x) :=
-  ⟨fun h hle => ⟨h.1.le hle, fun M => by rw [den_le hle M h.1.1]; exact h.2 M⟩⟩
-
-instance {a : Ty} : Stays (TermOf (T := T) L (.list a) []) := TermOf.stays
-
-instance {a : Ty} {x : a.den T} : Stays (TermOf L a x) := TermOf.stays
-
 /-- The empty list of a type's values. -/
 def nilOf (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} :
     BuildE t (In (TermOf (T := T) L (.list a) [])) :=
@@ -258,11 +264,14 @@ def MachineChecks.of (L : Layout) (m : MachineV T d e) {t : TermTable} : Report 
     fun _ => .one (nilOf L T (.dsl .request [e]))).both fun _ => .one (MachineV.initT L m)).both
     fun _ => .check (Defined.of (Found.of L T (Ty.machineContext d m.key m.state)))).both
     (fun _ => .check (Defined.of (Found.of L T (Ty.timerContext d m.key m.state))))
-  |>.map (fun (((((k, o), n), i), c), t) => ⟨k, o, n, i, c, t⟩) fun h => ⟨h.1.1.1.1.1, h.1.1.1.2.1, h.1.1.1.2.2, h.1.1.2⟩
+  |>.map (fun (((((k, o), n), i), c), t) => ⟨k, o, n, i, c, t⟩) fun h => ⟨h.1.1.1.1.1, h.1.1.1.2, h.1.1.2⟩
 
 /-- What a machine's once-built values mean in `X`: its handlers', its checks', and its defaults built there. -/
-def MachineEnv.Ok (X : TermTable) {m : MachineV T d e} (me : MachineEnv L m) : Prop :=
-  me.code.Ok X ∧ me.checks.Ok X ∧ me.stateDefault.term.Valid X ∧ me.keyDefault.term.Valid X
+structure MachineEnv.Ok (X : TermTable) {m : MachineV T d e} (me : MachineEnv L m) : Prop where
+  code : me.code.Ok X
+  checks : me.checks.Ok X
+  stateDefault : me.stateDefault.term.Valid X
+  keyDefault : me.keyDefault.term.Valid X
 
 /-- A machine's once-built values from its definitions and checks, or the first gap. -/
 def MachineEnv.of (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) (hk : m.key.termCoded = true) {t : TermTable}
@@ -301,11 +310,12 @@ structure ReactOut (L : Layout) (m : MachineV T d e) where
   starts : List (StartSlot L m)
 
 /-- A reaction's out lines are in `X`. -/
-def ReactOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : ReactOut L m) : Prop :=
-  o.table.Valid X ∧ AllIn (SlotOf StartSlot.slot) X o.starts
+structure ReactOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : ReactOut L m) : Prop where
+  table : o.table.Valid X
+  starts : AllIn (SlotOf StartSlot.slot) X o.starts
 
 instance {L : Layout} {m : MachineV T d e} : Stays (α := ReactOut L m) ReactOut.Valid :=
-  ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
+  ⟨fun h hle => ⟨h.table.le hle, h.starts.le hle⟩⟩
 
 open Classical in
 /-- Whether `a`'s key is at most `b`'s in the model: the order built in a table after `X`, then read. -/

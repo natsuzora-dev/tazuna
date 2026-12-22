@@ -13,7 +13,7 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
-  have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
+  have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
   (HandlerDef.callOpenIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
   (G.int 0).bind fun h3 q =>
@@ -52,7 +52,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
         (X.Holds M r.2.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   unfold encodeEvent
-  refine Build.Keeps.bind (HandlerDef.callOpenIn_keeps (senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i))
+  refine Build.Keeps.bind (HandlerDef.callOpenIn_keeps (senv.ok.code.wraps _ (PerItem.get_mem _ i))
     v.event_isStructureFree h0 _) fun {t1} h1 wr hwr => ?_
   refine Build.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
@@ -75,7 +75,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine ⟨⟨f.tm, et.tm, rest, by rw [In.lift_val, hrest, (heo X x4).1]; rfl, hf X x2⟩,
     fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
-  have ew := hwr X x1 M (((senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)).2 M).1.2 hfW) (value, ())
+  have ew := hwr X x1 M (((senv.ok.code.wraps _ (PerItem.get_mem _ i)).means M).1.2 hfW) (value, ())
     ⟨_, _, rfl, relV_up _ _ _ _ hsv, rfl⟩
   have hevT : X.Holds M cw.tm → Holds2 (EBag (T := T) L v.event) ([ev].map (Ty.up _ v.event_isStructureFree))
       [(true, [X.den M et.id])] := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩

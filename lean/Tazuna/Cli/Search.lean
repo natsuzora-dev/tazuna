@@ -40,8 +40,8 @@ def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
 
 /-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
 def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script Bj.tab :=
-  { datatypes := Bd.val.base.datatypes, vars := Bd.val.base.vars, shows := List.range Bd.val.base.tys.length,
-    asserts := Bj.val.base.asserts, valid := fun x hx => Bj.val.valid.1 x hx }
+  { datatypes := Bd.val.val.datatypes, vars := Bd.val.val.vars, shows := List.range Bd.val.val.tys.length,
+    asserts := Bj.val.val.asserts, valid := fun x hx => Bj.val.valid.1 x hx }
 
 /-- A cube's goal `q`, of its run `C` from the base `Bj`, as goals after a prefix held in `Bj`'s table. -/
 def cubeGoals {Bj : BaseIn s.L c.P s.v s.senv} (t : TermTable) (ht : t = Bj.tab) (C : CubeRun Bj) (q : TmIn C.tab .bool) :
@@ -50,7 +50,7 @@ def cubeGoals {Bj : BaseIn s.L c.P s.v s.senv} (t : TermTable) (ht : t = Bj.tab)
 
 theorem DepthBase.cubeScript_tree {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (C : CubeRun Bj.toBuild)
     (q : TmIn C.tab .bool) :
-    (Bj.cubeScript s Bd).tree = (cubeAsk Bj.toBuild Bd.val.base C q).contextScript.tree := by
+    (Bj.cubeScript s Bd).tree = (cubeAsk Bj.toBuild Bd.val.val C q).contextScript.tree := by
   simp only [Script.tree, DepthBase.cubeScript, cubeAsk, TypedScript.contextScript, TypedScript.script,
     TreeScript.mk.injEq, and_true, true_and]
   exact List.map_congr_left fun x hx => (TermTable.tree_le C.le (Bj.val.valid.1 x hx).1).symm
@@ -59,7 +59,7 @@ theorem DepthBase.cubeScript_tree {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBa
 theorem DepthBase.cube_exact_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) (header lits : List String)
     (C : CubeRun Bj.toBuild) (q : TmIn C.tab .bool) :
     (((Bj.cubeScript s Bd).sentPrefix header lits).exactAsk (cubeGoals s _ rfl C q)).text () =
-      (cubeAsk Bj.toBuild Bd.val.base C q).script.text header :=
+      (cubeAsk Bj.toBuild Bd.val.val C q).script.text header :=
   TypedScript.exact_text _ (Bj.cubeScript_tree s Bd C q) header lits _ rfl
 
 /-- A cube's abstract question, sent after its prefix, is the text of a script that means `cubeAsk`'s abstract
@@ -68,13 +68,13 @@ theorem DepthBase.cube_abs_text {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase
     (C : CubeRun Bj.toBuild) (q : TmIn C.tab .bool)
     {a : AbstractPrefix ((Bj.cubeScript s Bd).sentPrefix header lits).exact.get} {k : Keyed}
     (h : ((Bj.cubeScript s Bd).sentPrefix header lits).absAsk (cubeGoals s _ rfl C q) = some (a, k)) :
-    ∃ u, ∃ V : Script u, (cubeAsk Bj.toBuild Bd.val.base C q).script.tree.absWith lits = some V.tree ∧
+    ∃ u, ∃ V : Script u, (cubeAsk Bj.toBuild Bd.val.val C q).script.tree.absWith lits = some V.tree ∧
       k.text () = V.text header :=
   TypedScript.abs_text (Bj.cubeScript_tree s Bd C q) rfl h
 
 /-- The run of the base's depth, from the runs of each shorter depth. -/
 def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → DepthRun s j) : DepthRun s d :=
-  let lits := (b.tab.litsAdd .empty b.val.base.asserts fun x hx => b.val.valid.1 x hx).sorted
+  let lits := (b.tab.litsAdd .empty b.val.val.asserts fun x hx => b.val.valid.1 x hx).sorted
   { b with
     prefixes := Vector.ofFn fun j =>
       ⟨_, ((shorter j).toDepthBase.cubeScript s b).sentPrefix solver.header lits⟩

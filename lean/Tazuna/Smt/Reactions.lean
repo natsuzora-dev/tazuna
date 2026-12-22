@@ -37,7 +37,7 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     (reactionSlots lf os senv E xs rcs (fun p hp => hcs p (by simp [PerItem.toSigma, hp])) (by le_chain) (cx.lift (by le_chain))
       (ev.lift (by le_chain)) (dflt.lift (by le_chain)) (N.2.lift h5) O.2).bind fun h6 r =>
     (G.andT (l.2.lift (by le_chain)) r.2).bind fun h7 c =>
-    (G.andT ⟨rc.fits.id, hrc.1.2.1.le (by le_chain)⟩ c).bind fun h8 c' =>
+    (G.andT ⟨rc.fits.id, hrc.built.fits.le (by le_chain)⟩ c).bind fun h8 c' =>
     .pure ((SendsIn.append ⟨N.1.lift h5, N.2.lift h5, O.1, O.2⟩ h6 r.1).lift (by le_chain), c')
 
 /-- `reactionSlots` from the step's data, time and event. -/
@@ -153,9 +153,9 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     have x3 := h4.trans x4
     have x2 := h3.trans x3
     have x1 := h2.trans x2
-    have hf0 : X0.Holds M rc.fits ↔ (x.react.fits L.count).1 := (hrc.2 M).1
+    have hf0 : X0.Holds M rc.fits ↔ (x.react.fits L.count).1 := (hrc.means M).1
     have hfX : X.Holds M rc.fits ↔ X0.Holds M rc.fits :=
-      TermTable.Holds.le (by le_chain) hrc.1.2.1.1
+      TermTable.Holds.le (by le_chain) hrc.built.fits.1
     have IH := hr X x6 M dat tnow ev hcx hev
     have hl' := fun hf => hl X x1 M hf (.inl (dat, tnow, ()), ev, ()) 
       ⟨_, _, rfl, relV_up _ _ _ _ hcx, _, _, rfl, relV_up _ _ _ _ hev, rfl⟩

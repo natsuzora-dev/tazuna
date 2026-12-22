@@ -17,12 +17,14 @@ noncomputable def SettleOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFac
   | some s => s.2.fault? X M
   | none => if (X.den M o.over.id).toBool then some .cascadeLimit else none
 
-def SettleOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : SettleOut L v lf) : Prop :=
-  (∀ s ∈ o.steps, s.1.Valid X ∧ s.2.Valid X) ∧ o.over.Valid X ∧ o.terms.Valid X
+structure SettleOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : SettleOut L v lf) : Prop where
+  steps : ∀ s ∈ o.steps, s.1.Valid X ∧ s.2.Valid X
+  over : o.over.Valid X
+  terms : o.terms.Valid X
 
 theorem SettleOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {o : SettleOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨fun s hs => ⟨(h.1 s hs).1.le hle, (h.1 s hs).2.le hle⟩, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨fun s hs => ⟨(h.steps s hs).1.le hle, (h.steps s hs).2.le hle⟩, h.over.le hle, h.terms.le hle⟩
 
 instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := SettleOut L v lf) SettleOut.Valid :=
   ⟨fun h hle => h.le hle⟩
@@ -33,7 +35,7 @@ abbrev SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := 
 /-- Whether the cascade faults or is left with a queue when its fuel is out. -/
 def SettleIn.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
     Build t (TmIn · .bool) :=
-  G.or ⟨o.val.terms.fault.id, o.valid.2.2.1⟩ ⟨o.val.over.id, o.valid.2.1⟩
+  G.or ⟨o.val.terms.fault.id, o.valid.terms.fault⟩ ⟨o.val.over.id, o.valid.over⟩
 
 theorem SettleIn.faultT_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
     o.faultT.Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ X.Holds M o.val.terms.fault ∨ X.Holds M o.val.over) :=
@@ -48,7 +50,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (live : Option (List SiteId)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
     OwnsIn L v.event t → StepTermsIn L v lf t → Build t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, tm =>
-    (G.not ⟨tm.val.fault.id, tm.valid.1⟩).bind fun h1 nf =>
+    (G.not ⟨tm.val.fault.id, tm.valid.fault⟩).bind fun h1 nf =>
     (OwnsIn.at (S.lift h1) ⟨senv.dflt.id, senv.ok.dflt.le (by le_chain)⟩ k).bind fun h2 qa =>
     (G.and (nf.lift h2) qa.1).bind fun h3 ov =>
     (G.lit true).bind fun h4 c =>
@@ -56,33 +58,33 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     .pure (⟨⟨[], ov.tm, tb.val⟩, nofun, ov.valid.le h4, tb.valid.le (by le_chain)⟩, c)
   | f + 1, k, _, hs0, now, S, tm =>
     (S.at ⟨senv.dflt.id, senv.ok.dflt.le hs0⟩ k).bind fun h1 qa =>
-    (G.not ⟨tm.val.fault.id, tm.valid.1.le h1⟩).bind fun h2 nf =>
+    (G.not ⟨tm.val.fault.id, tm.valid.fault.le h1⟩).bind fun h2 nf =>
     (G.and nf (qa.1.lift h2)).bind fun h3 act =>
     have htv := tm.valid.le (by le_chain)
-    (encodeOwnStep L senv live (by le_chain) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift (by le_chain))
-      ⟨tm.val.fresh.id, htv.2.2⟩ ⟨tm.val.done.nextId.id, htv.2.1.2.2.1⟩ ⟨tm.val.done.queued.id, htv.2.1.2.2.2.2.2.1⟩
-      (qa.2.lift (by le_chain)) ⟨tm.val.done.tables, htv.2.1.2.1⟩).bind fun h4 oc =>
-    (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ (tm.bare.lift (by le_chain))).bind
+    (encodeOwnStep L senv live (by le_chain) ⟨tm.val.done.data.id, htv.done.data⟩ (now.lift (by le_chain))
+      ⟨tm.val.fresh.id, htv.fresh⟩ ⟨tm.val.done.nextId.id, htv.done.nextId⟩ ⟨tm.val.done.queued.id, htv.done.queued⟩
+      (qa.2.lift (by le_chain)) ⟨tm.val.done.tables, htv.done.tables⟩).bind fun h4 oc =>
+    (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.terms⟩ (tm.bare.lift (by le_chain))).bind
       fun h5 t1 =>
     (encodeSettle senv live f (k + 1) (by le_chain) (now.lift (by le_chain))
-      ⟨S.val ++ t1.val.done.owns, AllIn.append_iff.2 ⟨S.valid.le (by le_chain), t1.valid.2.1.2.2.2.2.1⟩⟩ t1).bind
+      ⟨S.val ++ t1.val.done.owns, AllIn.append_iff.2 ⟨S.valid.le (by le_chain), t1.valid.done.owns⟩⟩ t1).bind
       fun h6 rc =>
     (G.lit true).bind fun h7 tb =>
     (G.ite (act.lift (by le_chain)) (oc.2.lift (by le_chain))
       tb).bind fun h8 it =>
     (G.andT it (rc.2.lift (by le_chain))).bind fun h9 cc =>
     have hr := rc.1.valid.le (by le_chain)
-    have hrv := hr.2.2
+    have hrv := hr.terms
     have ht1v := t1.valid.le (by le_chain)
     .pure (⟨⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over,
         { rc.1.val.terms with done := { rc.1.val.terms.done with
             news := t1.val.done.news ++ rc.1.val.terms.done.news,
             owns := t1.val.done.owns ++ rc.1.val.terms.done.owns,
             events := t1.val.done.events ++ rc.1.val.terms.done.events } }⟩,
-      List.forall_mem_cons.2 ⟨⟨act.valid.le (by le_chain), oc.1.valid.le (by le_chain)⟩, hr.1⟩, hr.2.1, hrv.1,
-      ⟨hrv.2.1.1, hrv.2.1.2.1, hrv.2.1.2.2.1, AllIn.append_iff.2 ⟨ht1v.2.1.2.2.2.1, hrv.2.1.2.2.2.1⟩,
-        AllIn.append_iff.2 ⟨ht1v.2.1.2.2.2.2.1, hrv.2.1.2.2.2.2.1⟩, hrv.2.1.2.2.2.2.2.1,
-        AllIn.append_iff.2 ⟨ht1v.2.1.2.2.2.2.2.2, hrv.2.1.2.2.2.2.2.2⟩⟩, hrv.2.2⟩, cc)
+      List.forall_mem_cons.2 ⟨⟨act.valid.le (by le_chain), oc.1.valid.le (by le_chain)⟩, hr.steps⟩, hr.over, hrv.fault,
+      ⟨hrv.done.data, hrv.done.tables, hrv.done.nextId, AllIn.append_iff.2 ⟨ht1v.done.news, hrv.done.news⟩,
+        AllIn.append_iff.2 ⟨ht1v.done.owns, hrv.done.owns⟩, hrv.done.queued,
+        AllIn.append_iff.2 ⟨ht1v.done.events, hrv.done.events⟩⟩, hrv.fresh⟩, cc)
 
 end
 
@@ -325,7 +327,7 @@ theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key :
     {hk : key ∈ L.ownsOf v.event} {X : TermTable} (hX : senv.tab.Le X) :
     (ownCodesT L P v senv key hk).Valid X ∧
       ∀ M, (X.Holds M (ownCodesT L P v senv key hk) ↔ ownCodesFit L.count (ownShape v P key)) := by
-  have hok := ((senv.owns_ok key hk).1).le hX
+  have hok := ((senv.owns_ok key hk).code).le hX
   unfold ownCodesT
   generalize senv.owns key hk = ent at hok ⊢
   obtain ⟨sh, hsh, code, resp⟩ := ent

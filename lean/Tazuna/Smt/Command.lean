@@ -50,12 +50,14 @@ variable {L : Layout}
 open TermTable
 
 /-- What a command's handlers built in `X` mean: its validations', its decision's and its ensures'. -/
-def CommandCode.Ok (X : TermTable) {d e : Ty} {s : Side} {x : CommandEntry T d e s} (cc : CommandCode L x) : Prop :=
-  RulesCode.Ok X x.validates cc.validates ∧ cc.decide.Ok X x.decide.toClosure ∧ RulesCode.Ok X x.ensures cc.ensures
+structure CommandCode.Ok (X : TermTable) {d e : Ty} {s : Side} {x : CommandEntry T d e s} (cc : CommandCode L x) : Prop where
+  validates : RulesCode.Ok X x.validates cc.validates
+  decide : cc.decide.Ok X x.decide.toClosure
+  ensures : RulesCode.Ok X x.ensures cc.ensures
 
 theorem CommandCode.Ok.le {X X' : TermTable} {d e : Ty} {s : Side} {x : CommandEntry T d e s} {cc : CommandCode L x}
     (h : cc.Ok X) (hle : X.Le X') : cc.Ok X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨h.validates.le hle, h.decide.le hle, h.ensures.le hle⟩
 
 /-- The fittings of a command's handlers. -/
 abbrev _root_.Tazuna.Ir.CommandEntry.fits (S : Ty → Nat) {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop :=

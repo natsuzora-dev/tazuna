@@ -122,13 +122,15 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
   · obtain ⟨sv, hS, hh⟩ := O.2.2 hc.1 hc.2.1
     exact ((hoc X hX).2 M hfA a sv hS _ hh hnow hdata hms).2 f q0 hn hq hf hc.2.2 |>.1
 
-def OwnCommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
-    (o : OwnCommandOut L v lf rej) : Prop :=
-  o.toAdmitOut.Valid X ∧ o.decided.Valid X ∧ o.done.Valid X
+structure OwnCommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
+    (o : OwnCommandOut L v lf rej) : Prop where
+  admit : o.toAdmitOut.Valid X
+  decided : o.decided.Valid X
+  done : o.done.Valid X
 
 theorem OwnCommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty}
     {o : OwnCommandOut L v lf rej} {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨h.admit.le hle, h.decided.le hle, h.done.le hle⟩
 
 abbrev OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
   In (α := OwnCommandOut L v lf rej) OwnCommandOut.Valid
@@ -144,7 +146,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
     (h0 : senv.tab.Le t) (σ : CodesIn L Γ t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (si : TmIn t (L.sort x.payload)) (xs : TablesIn L v.machines t) :
     Build t (fun u => OwnCommandIn L v lf x.rejection u × TmIn u .bool) :=
-  (encodeOwnAdmit L (senv.tys.ownCommands x hx) hcc.1 h0 si).bind fun {t1} h1 ac =>
+  (encodeOwnAdmit L (senv.tys.ownCommands x hx) hcc.validates h0 si).bind fun {t1} h1 ac =>
   (encodeOwnContext L (senv.ownCommandContexts x hx) (data.lift h1) (now.lift h1) (fresh.lift h1) (si.lift h1)).bind
     fun {t2} h2 cx =>
   (encodeDecide L senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (by le_chain) cx (now.lift (by le_chain))
@@ -152,28 +154,28 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
   have hdd := dd.1.valid
   (G.ctor N.d 0 .nil).bind fun {t4} h4 cn =>
   (G.ctor R.d 0 (.cons cn .nil)).bind fun {t5} h5 okc =>
-  (G.ctor R.d 1 (.cons ⟨dd.1.val.rejection.id, hdd.2.1.le (by le_chain)⟩ .nil)).bind fun {t6} h6 erc =>
-  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le (by le_chain)⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
-  have hA7 := hdd.2.2.1.le (by le_chain)
+  (G.ctor R.d 1 (.cons ⟨dd.1.val.rejection.id, hdd.rejection.le (by le_chain)⟩ .nil)).bind fun {t6} h6 erc =>
+  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.ok.le (by le_chain)⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
+  have hA7 := hdd.after.le (by le_chain)
   (encodeOwnAnswer L senv hd (by le_chain) (σ.lift (by le_chain))
     (.ofTerm rfl (R.termT ans))
-    ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift (by le_chain)) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
-    ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
-  (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hdd.2.2.2 p hp).le (by le_chain)⟩).bind fun {t10} h10 al =>
+    ⟨dd.1.val.after.data.id, hA7.data⟩ (now.lift (by le_chain)) ⟨dd.1.val.after.tables, hA7.tables⟩ ⟨dd.1.val.after.nextId.id, hA7.nextId⟩
+    ⟨dd.1.val.after.queued.id, hA7.queued⟩).bind fun {t9} h9 oe =>
+  (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hdd.ensures p hp).le (by le_chain)⟩).bind fun {t10} h10 al =>
   (G.not al).bind fun {t11} h11 nal =>
-  (G.and ⟨dd.1.val.ok.id, hdd.1.le (by le_chain)⟩ nal).bind fun {t12} h12 bad =>
+  (G.and ⟨dd.1.val.ok.id, hdd.ok.le (by le_chain)⟩ nal).bind fun {t12} h12 bad =>
   (G.lit true).bind fun {t13} h13 tt =>
   (G.andT (oe.2.2.1.lift (by le_chain)) (oe.2.2.2.lift (by le_chain))).bind fun {t14} h14 a67 =>
   (G.andT (oe.2.1.lift (by le_chain)) a67).bind fun {t15} h15 a5 =>
   (G.ite (bad.lift (by le_chain)) (tt.lift (by le_chain)) a5).bind fun {t16} h16 i5 =>
   (G.andT (dd.2.lift (by le_chain)) i5).bind fun {t17} h17 rest =>
   (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) rest).bind fun {t18} h18 g =>
-  have hA := hdd.2.2.1.le (by le_chain)
+  have hA := hdd.after.le (by le_chain)
   have hO := oe.1.valid.le (by le_chain)
   .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (by le_chain),
     hdd.le (by le_chain),
-    ⟨hO.1, hO.2.1, hO.2.2.1, AllIn.append_iff.2 ⟨hA.2.2.2.1, hO.2.2.2.1⟩, AllIn.append_iff.2 ⟨hA.2.2.2.2.1, hO.2.2.2.2.1⟩,
-      hO.2.2.2.2.2.1, AllIn.append_iff.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, g)
+    ⟨hO.data, hO.tables, hO.nextId, AllIn.append_iff.2 ⟨hA.news, hO.news⟩, AllIn.append_iff.2 ⟨hA.owns, hO.owns⟩,
+      hO.queued, AllIn.append_iff.2 ⟨hA.events, hO.events⟩⟩⟩, g)
 
 end
 
@@ -210,7 +212,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
             | true, n :: ns => Step.runCommand a x payload (site.fn env) = .error (.ensures x.name (n :: ns))
             | _, _ => AccRel X M L lf a r.1.val.done f1 q0 (Step.runCommand a x payload (site.fn env))) := by
   unfold encodeOwnCommand
-  refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hcc.1 h0 si) fun {t1} h1 ac hac => ?_
+  refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hcc.validates h0 si) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeOwnContext_keeps v.data_isStructureFree x.structureFree.payload x.structureFree.context
     _ _ _ _ _) fun {t2} h2 cx hcx => ?_
   have l2 := h1.trans h2
@@ -260,8 +262,8 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
       (¬ X.Holds M bad.tm → X.Holds M c5.tm ∧ X.Holds M c6.tm ∧ X.Holds M c7.tm) := by
     rw [hrest X (by le_chain) M, hi5 X (by le_chain) M, ha5 X (by le_chain) M, ha67 X (by le_chain) M]
     simp only [TmIn.lift_tm, htX, implies_true, true_and]
-  have hok7 : dc.ok.Valid t7 := ddh.1.le (by le_chain)
-  have hrj7 : dc.rejection.Valid t7 := ddh.2.1.le (by le_chain)
+  have hok7 : dc.ok.Valid t7 := ddh.ok.le (by le_chain)
+  have hrj7 : dc.rejection.Valid t7 := ddh.rejection.le (by le_chain)
   have hans7 := hans t7 (.refl _)
   have hacA : X.den M dc.ok.id = .bool true → Smt.Rel (T := T) M L t7 _ (Ty.up _ hrn Step.okNil)
       (CodeIn.ofTerm rfl (R.termT ans)).val := fun hokt => by
@@ -402,12 +404,13 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
 
 end
 
-def OwnQueryOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : OwnQueryOut L v lf) :
-    Prop := o.toAdmitOut.Valid X ∧ o.responded.Valid X
+structure OwnQueryOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : OwnQueryOut L v lf) : Prop where
+  admit : o.toAdmitOut.Valid X
+  responded : o.responded.Valid X
 
 theorem OwnQueryOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {o : OwnQueryOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.le hle⟩
+  ⟨h.admit.le hle, h.responded.le hle⟩
 
 abbrev OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnQueryOut L v lf) OwnQueryOut.Valid
 
@@ -420,9 +423,9 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) (σ : CodesIn L Γ t)
     (data : TmIn t (L.sort v.data)) (now n q : TmIn t .int) (si : TmIn t (L.sort x.payload))
     (xs : TablesIn L v.machines t) : Build t (fun u => OwnQueryIn L v lf u × TmIn u .bool) :=
-  (encodeOwnAdmit L (senv.tys.ownQueries x hx).1 hqc.1 h0 si).bind fun h1 ac =>
+  (encodeOwnAdmit L (senv.tys.ownQueries x hx).1 hqc.validates h0 si).bind fun h1 ac =>
   (encodeOwnQueryContext L (senv.ownQueryContexts x hx) (data.lift h1) (now.lift h1) (si.lift h1)).bind fun h2 cx =>
-  (HandlerDef.callOpen hqc.2.1 (by le_chain) cx.single).bind fun h3 oc =>
+  (HandlerDef.callOpen hqc.resolve.built (by le_chain) cx.single).bind fun h3 oc =>
   (encodeOwnAnswer L senv hd (by le_chain) (σ.lift (by le_chain)) oc.1 (data.lift (by le_chain))
     (now.lift (by le_chain)) (xs.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain))).bind fun h4 oe =>
   (G.andT oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
@@ -463,10 +466,10 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
           | n :: ns => Step.runQuery a x payload (site.fn env) = .error (.invalidOwnRequest x.name (n :: ns))
           | [] => AccRel X M L lf a r.1.val.responded fresh q0 (Step.runQuery a x payload (site.fn env))) := by
   unfold encodeOwnQuery
-  refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hqc.1 h0 si) fun {t1} h1 ac hac => ?_
+  refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hqc.validates h0 si) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeOwnQueryContext_keeps v.data_isStructureFree x.structureFree.payload
     x.structureFree.context _ _ _ _) fun {t2} h2 cx hcx => ?_
-  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqc.2 (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqc.resolve (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
   refine Build.Keeps.bind (encodeOwnAnswer_keeps chk senv x.structureFree.result hd _ _ _ _ _ _ _ _)
     fun {t4} h4 oe hE => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun {t5} h5 a45 ha45 => ?_
@@ -489,8 +492,8 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (by rw [TmIn.lift_id, ← den_le x2 M (now.valid.le (by le_chain)).1]; exact hnow)
     (by rw [TmIn.lift_id, ← den_le x2 M (si.valid.le (by le_chain)).1]; exact hpay)
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctxR
-  have hres3 := hoc t3 (.refl _) M (((hqc.2.2 M).1).2 hfR) _ hargs
-  have hresX := hoc X x3 M (((hqc.2.2 M).1).2 hfR) _ hargs
+  have hres3 := hoc t3 (.refl _) M (((hqc.resolve.means M).1).2 hfR) _ hargs
+  have hresX := hoc X x3 M (((hqc.resolve.means M).1).2 hfR) _ hargs
   erw [x.resolve.eval_up x.structureFree.contextArgs x.structureFree.result] at hres3 hresX
   have OA := fun hc2 : X.Holds M c2.tm => hE X (by le_chain) M hfA env
     (x.resolve.fn (Step.ownQueryContext a.state a.state.data payload, ())) (hσR.le (by le_chain))

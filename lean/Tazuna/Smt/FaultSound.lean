@@ -427,10 +427,10 @@ theorem stepAsk_rel_at [Runnable v] (chk : Checked P v)
   have hv := (stepAsk L P v senv chk coded inp).t.valid
   have hR := StateRel.le hX (stepAsk L P v senv chk coded inp).S.valid (decode_state hS)
   have hhit : (stepAsk L P v senv chk coded inp).t.val.out.Hit X M := by
-    rw [K.hit M, TermTable.den_le hX M (stepAsk L P v senv chk coded inp).S.valid.2.2.2.2.1.1]
+    rw [K.hit M, TermTable.den_le hX M (stepAsk L P v senv chk coded inp).S.valid.pending.1]
     exact (K0.hit M).1 hcase
-  exact ((K.step M).2.2 s x hc hR hinv hx ((TermTable.Holds.le hX hv.2.2.1.1).2 hparts.1)
-    ((TermTable.Holds.le hX hv.2.2.2.1).2 hparts.2) hhit).2.1 ((TermTable.Holds.le hX hv.2.1.1).2 hcond)
+  exact ((K.step M).2.2 s x hc hR hinv hx ((TermTable.Holds.le hX hv.codes.1).2 hparts.1)
+    ((TermTable.Holds.le hX hv.sites.1).2 hparts.2) hhit).2.1 ((TermTable.Holds.le hX hv.cond.1).2 hcond)
 
 /-- Where the step's context, side conditions, invariants and condition hold, so does what its questions about targets
 are asked after. -/

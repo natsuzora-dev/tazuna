@@ -213,12 +213,16 @@ variable {L : Layout} {v : ServiceV T}
 open TermTable
 
 /-- Each of the state's terms names a node of `X`. -/
-def SymState.Valid (X : TermTable) (S : SymState L v) : Prop :=
-  S.data.Valid X ∧ S.now.Valid X ∧ S.fresh.Valid X ∧ S.nextId.Valid X ∧ S.pending.Valid X ∧
-    ∀ p ∈ S.machines.toSigma, p.2.Valid X
+structure SymState.Valid (X : TermTable) (S : SymState L v) : Prop where
+  data : S.data.Valid X
+  now : S.now.Valid X
+  fresh : S.fresh.Valid X
+  nextId : S.nextId.Valid X
+  pending : S.pending.Valid X
+  machines : ∀ p ∈ S.machines.toSigma, p.2.Valid X
 
 theorem SymState.Valid.le {X X' : TermTable} {S : SymState L v} (h : S.Valid X) (hle : X.Le X') : S.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.1.le hle, h.2.2.2.2.1.le hle, fun p hp => (h.2.2.2.2.2 p hp).le hle⟩
+  ⟨h.data.le hle, h.now.le hle, h.fresh.le hle, h.nextId.le hle, h.pending.le hle, fun p hp => (h.machines p hp).le hle⟩
 
 instance : Stays (α := SymState L v) SymState.Valid := ⟨fun h hle => h.le hle⟩
 
@@ -243,12 +247,12 @@ instance {d e : Ty} {ms : List (MachineV T d e)} :
 namespace StateIn
 variable {t : TermTable} (S : StateIn L v t)
 
-@[inline] def data : TmIn t (L.sort v.data) := ⟨S.val.data.id, S.valid.1⟩
-@[inline] def now : TmIn t .int := ⟨S.val.now.id, S.valid.2.1⟩
-@[inline] def fresh : TmIn t .int := ⟨S.val.fresh.id, S.valid.2.2.1⟩
-@[inline] def nextId : TmIn t .int := ⟨S.val.nextId.id, S.valid.2.2.2.1⟩
-@[inline] def pending : TmIn t (L.sort (pendingTable T)) := ⟨S.val.pending.id, S.valid.2.2.2.2.1⟩
-@[inline] def tables : TablesIn L v.machines t := ⟨S.val.machines, S.valid.2.2.2.2.2⟩
+@[inline] def data : TmIn t (L.sort v.data) := ⟨S.val.data.id, S.valid.data⟩
+@[inline] def now : TmIn t .int := ⟨S.val.now.id, S.valid.now⟩
+@[inline] def fresh : TmIn t .int := ⟨S.val.fresh.id, S.valid.fresh⟩
+@[inline] def nextId : TmIn t .int := ⟨S.val.nextId.id, S.valid.nextId⟩
+@[inline] def pending : TmIn t (L.sort (pendingTable T)) := ⟨S.val.pending.id, S.valid.pending⟩
+@[inline] def tables : TablesIn L v.machines t := ⟨S.val.machines, S.valid.machines⟩
 
 end StateIn
 

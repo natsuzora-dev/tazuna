@@ -28,12 +28,14 @@ structure TimerRead (s : SmtSort) where
   due : Tm .int
   target : Tm s
 
-def TimerRead.Valid {s : SmtSort} (X : TermTable) (r : TimerRead s) : Prop :=
-  r.isSet.Valid X ∧ r.due.Valid X ∧ r.target.Valid X
+structure TimerRead.Valid {s : SmtSort} (X : TermTable) (r : TimerRead s) : Prop where
+  isSet : r.isSet.Valid X
+  due : r.due.Valid X
+  target : r.target.Valid X
 
 theorem TimerRead.Valid.le {s : SmtSort} {X X' : TermTable} {r : TimerRead s} (h : r.Valid X) (hle : X.Le X') :
     r.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩
+  ⟨h.isSet.le hle, h.due.le hle, h.target.le hle⟩
 
 instance {s : SmtSort} : Stays (α := TimerRead s) TimerRead.Valid := ⟨fun h hle => h.le hle⟩
 
@@ -46,7 +48,7 @@ def timerRead {s : SmtSort} (dopt dtm : Nat) {t : TermTable} (tm : TmIn t (.dt d
 
 /-- Whether the timer read is due at `now`. -/
 def dueT {s : SmtSort} {t : TermTable} (r : In (TimerRead.Valid (s := s)) t) (now : TmIn t .int) : Build t (TmIn · .bool) :=
-  (G.le ⟨r.val.due.id, r.valid.2.1⟩ now).bind fun h1 l => G.andK ⟨r.val.isSet.id, r.valid.1.le h1⟩ l
+  (G.le ⟨r.val.due.id, r.valid.due⟩ now).bind fun h1 l => G.andK ⟨r.val.isSet.id, r.valid.isSet.le h1⟩ l
 
 /-- What a timer read says of the instance's timer `a`. -/
 def TimerRel (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d e) (a : (Ty.option (Ty.timer m.state)).den0 T)
@@ -107,7 +109,7 @@ theorem timer_view (m : MachineV T d e) {dopt n1 dtm n2 : Nat}
 /-- Whether a machine's timer handler fits. -/
 def TimerDef.fitsIn {m : MachineV T d e} {X0 : TermTable} : {td : TimerDef L m} → td.Ok X0 → {t : TermTable} → X0.Le t →
     Build t (TmIn · .bool)
-  | .due h, htd, _, hX => .pure ⟨h.fits.id, htd.due.1.2.1.le hX⟩
+  | .due h, htd, _, hX => .pure ⟨h.fits.id, htd.due.built.fits.le hX⟩
   | .none _, _, _, _ => G.lit true
 
 /-- A machine's timer handler's condition: exact for its timers' fitting (true without timers). -/
@@ -119,7 +121,7 @@ theorem TimerDef.fitsIn_keeps {m : MachineV T d e} {X0 : TermTable} {td : TimerD
     obtain ⟨t, ht, hd⟩ := id htd
     intro X hX' M
     unfold MachineV.timerFits; rw [ht]
-    exact ((hd.le (by le_chain)).2 M).1
+    exact ((hd.le (by le_chain)).means M).1
   | none F =>
     refine (G.lit_holds true).mono fun X _ hc M => (hc M).trans ?_
     unfold MachineV.timerFits; rw [show m.timers = Option.none from htd]
@@ -155,7 +157,7 @@ theorem TimerDef.callOpenIn_keeps {m : MachineV T d e} {X0 : TermTable} {td : Ti
       generalize m.timers.get htd.isSome = t' at ht
       simp only [ht]
     rw [e1, e2]
-    exact hc M ((htd.due.2 M).1.2 hf) (x, ()) ⟨_, _, rfl, relV_up _ _ _ _ hx, rfl⟩
+    exact hc M ((htd.due.means M).1.2 hf) (x, ()) ⟨_, _, rfl, relV_up _ _ _ _ hx, rfl⟩
   | none F =>
     unfold TimerDef.callOpenIn
     refine .bind (Q' := fun {u} X (c : TmIn u (.dt F.d)) => ∀ M, X.den M c.id = .ctor F.d 1 []) (fun X hX' M => by
@@ -235,17 +237,22 @@ structure FireOut (L : Layout) {d e : Ty} (m : MachineV T d e) where
   hit : Tm .bool
   starts : List (StartSlot L m)
 
-def FireSlot.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireSlot L m) : Prop :=
-  o.entry.Valid X ∧ o.requests.Valid X ∧ o.cond.Valid X ∧ o.fires.Valid X
+structure FireSlot.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireSlot L m) : Prop where
+  entry : o.entry.Valid X
+  requests : o.requests.Valid X
+  cond : o.cond.Valid X
+  fires : o.fires.Valid X
 
 instance {L : Layout} {m : MachineV T d e} : Stays (α := FireSlot L m) FireSlot.Valid :=
-  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
+  ⟨fun h hle => ⟨h.entry.le hle, h.requests.le hle, h.cond.le hle, h.fires.le hle⟩⟩
 
-def FireOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireOut L m) : Prop :=
-  o.table.Valid X ∧ o.hit.Valid X ∧ AllIn (SlotOf StartSlot.slot) X o.starts
+structure FireOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireOut L m) : Prop where
+  table : o.table.Valid X
+  hit : o.hit.Valid X
+  starts : AllIn (SlotOf StartSlot.slot) X o.starts
 
 instance {L : Layout} {m : MachineV T d e} : Stays (α := FireOut L m) FireOut.Valid :=
-  ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩⟩
+  ⟨fun h hle => ⟨h.table.le hle, h.hit.le hle, h.starts.le hle⟩⟩
 
 end
 
@@ -503,7 +510,7 @@ def fireAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t)
     (hfx : fx.Ok X0 m.entry.toClosure) (h0 : X0.Le t) (kt? : FireKeyIn L m t) (data : TmIn t (L.sort d))
     (now : TmIn t .int) (nilT : TmIn t (L.sort (.list (.dsl .request [e])))) (sl : InstIn L m t)
     (r : In (TimerRead.Valid (s := L.sort m.state)) t) : Build t (In (FireSlot.Valid (L := L) (m := m))) :=
-  have tg : TmIn t (L.sort m.state) := ⟨r.val.target.id, r.valid.2.2⟩
+  have tg : TmIn t (L.sort m.state) := ⟨r.val.target.id, r.valid.target⟩
   (firesT eq sl.key r now kt?).bind fun h1 f =>
   (instContextT F (sl.key.lift h1) (tg.lift h1) (data.lift h1) (now.lift h1)).bind fun h2 cx =>
   (HandlerDef.callOpenIn hfx (by le_chain) ⟨(cx.tm, ()), cx.valid, trivial⟩).bind fun h3 x =>
@@ -556,7 +563,7 @@ theorem fireAt_keeps {m : MachineV T d e} (ho : m.key.comparable T = true) {t : 
     split at hdue
     · next dl tg htm =>
       have htg := (htr.2 dl tg htm).2
-      obtain ⟨e1, e2⟩ := hx X (by le_chain) M ((hfx.2 M).1.2 hfit) (.inl (dat, (instOfD m y).key, tg, tnow, ()), ())
+      obtain ⟨e1, e2⟩ := hx X (by le_chain) M ((hfx.means M).1.2 hfit) (.inl (dat, (instOfD m y).key, tg, tnow, ()), ())
         ⟨_, _, rfl, relV_up _ _ _ _ (hcx X (by le_chain) M dat (instOfD m y).key tg tnow hdat hki htg hnow), rfl⟩
       have hcH : X.Holds M cq.tm ↔ X.Holds M x.2.tm := by
         show (X.den M cq.id).toBool = true ↔ _
@@ -597,21 +604,21 @@ def encodeFire {m : MachineV T d e} {X0 : TermTable} {me : MachineEnv L m} (hme 
     Build t fun u => In (FireOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
   (G.mapT (fun o => o) St.val fun h p hp =>
     have hv := St.valid p hp
-    fireAt ((MachineChecks.eqIn hme.2.1).lift (by le_chain)) me.checks.context.1 hfx (by le_chain) (kt?.lift h) (data.lift h)
-      (now.lift h) ⟨me.checks.nil.id, hme.2.1.2.1.le (by le_chain)⟩ ⟨p.1, Stays.le (V := SlotOf _) hv.1 h⟩
+    fireAt ((MachineChecks.eqIn hme.checks).lift (by le_chain)) me.checks.context.1 hfx (by le_chain) (kt?.lift h) (data.lift h)
+      (now.lift h) ⟨me.checks.nil.id, hme.checks.nil.valid.le (by le_chain)⟩ ⟨p.1, Stays.le (V := SlotOf _) hv.1 h⟩
       ⟨p.2, hv.2.le h⟩).bind fun h1 outs =>
   (G.slotsTerm (L.dtOf m.table) me.table.dt
     (slotsBy ⟨List.zipWith (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) St.val (outs.val.map (·.entry)),
-      zipSlots_valid (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) InstanceSlot.slot (fun p hp => Stays.le (V := SlotOf InstanceSlot.slot) (St.valid p hp).1 h1) (List.forall_mem_map.2 fun o ho => (outs.valid o ho).1)
+      zipSlots_valid (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) InstanceSlot.slot (fun p hp => Stays.le (V := SlotOf InstanceSlot.slot) (St.valid p hp).1 h1) (List.forall_mem_map.2 fun o ho => (outs.valid o ho).entry)
         fun _ _ h hq => ⟨h.1, h.2, hq, trivial⟩⟩)).bind fun h2 tb =>
   (G.anySlotT (St.slots.lift (by le_chain)) ⟨outs.val.map (·.fires),
-    List.forall_mem_map.2 fun o ho => (outs.valid o ho).2.2.2.le h2⟩).bind fun h3 hit =>
+    List.forall_mem_map.2 fun o ho => (outs.valid o ho).fires.le h2⟩).bind fun h3 hit =>
   (G.guardsT (St.slots.lift (by le_chain)) ⟨outs.val.map (·.cond),
-    List.forall_mem_map.2 fun o ho => (outs.valid o ho).2.2.1.le (by le_chain)⟩).bind fun h4 c =>
+    List.forall_mem_map.2 fun o ho => (outs.valid o ho).cond.le (by le_chain)⟩).bind fun h4 c =>
   .pure (⟨⟨tb.tm, hit.tm, List.zipWith (fun s q => ⟨s.1.flag, s.1.key, q⟩) St.val (outs.val.map (·.requests))⟩,
     tb.valid.le (by le_chain), hit.valid.le h4, zipSlots_valid (fun s q => (⟨s.1.flag, s.1.key, q⟩ : StartSlot L m)) StartSlot.slot
       (fun p hp => Stays.le (V := SlotOf InstanceSlot.slot) (St.valid p hp).1 (by le_chain))
-      (List.forall_mem_map.2 fun o ho => (outs.valid o ho).2.1.le (by le_chain))
+      (List.forall_mem_map.2 fun o ho => (outs.valid o ho).requests.le (by le_chain))
       fun _ _ h hq => ⟨h.1, h.2, hq, trivial⟩⟩, c)
 
 /-- A machine's timers firing: the hit flag says whether any instance fires; the condition is exact for the entry
@@ -640,7 +647,7 @@ theorem encodeFire_keeps {m : MachineV T d e} (ho : m.key.comparable T = true) {
             E.Perm (instancesOf m tbl)) := by
   unfold encodeFire
   refine .bind (G.mapT_keeps (R := fun p X o => FireAtOk L m kt?.val data.tm now.tm me.checks.nil p X o) _ _
-    fun p hp _ h => fireAt_keeps (eq := In.lift _ _) ho (hme.2.1.1.2) me.checks.context.1 hfx _ _ _ _ _ _ _)
+    fun p hp _ h => fireAt_keeps (eq := In.lift _ _) ho (hme.checks.keyEq.2) me.checks.context.1 hfx _ _ _ _ _ _ _)
     fun h1 outs houts => ?_
   refine .bind (G.slotsTerm_keeps _) fun h2 tb htb => ?_
   refine .bind (G.anySlotT_keeps _) fun h3 hit hhit => ?_
@@ -656,7 +663,7 @@ theorem encodeFire_keeps {m : MachineV T d e} (ho : m.key.comparable T = true) {
   obtain ⟨kt?, hktv⟩ := kt?
   replace hSd : SlotsDen X M (St.map (·.1.slot)) sv := hSd
   have hnilR : RelV (T := T) L (.list (.dsl .request [e])) [] (X.den M me.checks.nil.id) :=
-    (hme.2.1.le (h0.trans l0X)).2.2.1 M
+    (hme.checks.le (h0.trans l0X)).nil.means M
   have hF := forall2_and_left hOX hT
   have hperm : (ys.map (instOfD m)).Perm (instancesOf m tbl) := instancesOf_perm m tbl hp
   have hslot := fun (p : InstanceSlot L m × TimerRead (L.sort m.state)) (o : FireSlot L m) y

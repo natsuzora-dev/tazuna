@@ -225,16 +225,19 @@ theorem result_view {e rej : Ty} (hle : (Ty.list e).isStructureFree T = true) (h
 
 end
 
-def DecideOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
-    (o : DecideOut L v lf rej) : Prop :=
-  o.ok.Valid X ∧ o.rejection.Valid X ∧ o.after.Valid X ∧ ∀ p ∈ o.ensures, p.2.Valid X
+structure DecideOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
+    (o : DecideOut L v lf rej) : Prop where
+  ok : o.ok.Valid X
+  rejection : o.rejection.Valid X
+  after : o.after.Valid X
+  ensures : ∀ p ∈ o.ensures, p.2.Valid X
 
 abbrev DecideIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
   In (α := DecideOut L v lf rej) DecideOut.Valid
 
 theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : DecideOut L v lf rej}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
-  ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, fun p hp => (h.2.2.2 p hp).le hle⟩
+  ⟨h.ok.le hle, h.rejection.le hle, h.after.le hle, fun p hp => (h.ensures p hp).le hle⟩
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -245,15 +248,15 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Build t (fun u => DecideIn L v lf x.rejection u × TmIn u .bool) :=
-  (HandlerDef.callOpen hcc.2.1.1 h0 ctx.single).bind fun h1 oc =>
+  (HandlerDef.callOpen hcc.decide.built h0 ctx.single).bind fun h1 oc =>
   have r : TmIn _ (.dt D.d) := D.viewT (oc.1.term rfl)
   (G.testK D.d 0 r).bind fun h2 ok =>
   (G.knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2)).bind fun h3 S =>
   (encodeEvents L senv S.val (by le_chain) S.valid (now.lift (by le_chain)) (data.lift (by le_chain))
     (xs.lift (by le_chain)) (n.lift (by le_chain)) (q.lift (by le_chain))).bind fun h4 eo =>
   (encodeAfter L A ((ctx.term (Side.commandContext_termCoded side)).lift (by le_chain))
-    ⟨eo.1.val.data.id, eo.1.valid.1⟩).bind fun h5 af =>
-  (RulesCode.apply cc.ensures hcc.2.2.built (by le_chain) af).bind fun h6 ec =>
+    ⟨eo.1.val.data.id, eo.1.valid.data⟩).bind fun h5 af =>
+  (RulesCode.apply cc.ensures hcc.ensures.built (by le_chain) af).bind fun h6 ec =>
   (G.caseK (s := L.sort x.rejection) D.d 1 0 (r.lift (by le_chain))).bind fun h7 gj =>
   (G.lit true).bind fun h8 tt =>
   (G.ite (ok.lift (by le_chain)) (ec.2.lift (by le_chain)) tt).bind fun h9 i =>
@@ -297,7 +300,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
             AccRel X M L lf a r.1.val.after fresh q0 (.ok a)
           | .inr (.inr e) => e.elim) := by
   unfold encodeDecide
-  refine Build.Keeps.bind (HandlerDef.callOpen_exact hcc.2.1 h0 ctx.single) fun {t1} h1 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.callOpen_exact hcc.decide h0 ctx.single) fun {t1} h1 oc hoc => ?_
   refine Build.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
   refine Build.Keeps.bind (G.knownOkSlots_keeps _) fun {t3} h3 S hS => ?_
   have l03 := h1.trans (h2.trans h3)
@@ -306,7 +309,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have ho4 := eo.1.valid
   refine Build.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)
     fun {t5} h5 af haf => ?_
-  refine Build.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.2.2 (by le_chain) af) fun {t6} h6 ec hec => ?_
+  refine Build.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.ensures (by le_chain) af) fun {t6} h6 ec hec => ?_
   refine Build.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
   refine Build.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t9} h9 i hi => ?_
@@ -328,7 +331,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have x10 : t10.Le X := by le_chain
   intro M hfD hfE hfA a cv hctxR fresh q0 hnow hdata hms hn0 hq0 hfresh
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctxR
-  obtain ⟨e2, e2r⟩ := hoc X x1 M (((hcc.2.1.2 M).1).2 hfD) _ hargs
+  obtain ⟨e2, e2r⟩ := hoc X x1 M (((hcc.decide.means M).1).2 hfD) _ hargs
   have hres : X.Holds M c2.tm → RelV (T := T) L _ (Ty.up _ x.structureFree.result (x.decide.fn (cv, ())))
       (X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id) := fun hc2 => by
     have hr := e2r hc2
@@ -395,7 +398,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         intro hc3
         have r1' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state events).1.data)
             (t5.den M o1.data.id) := by
-          rw [← den_le x5 M (ho4.1.le h5).1]; exact (hends hc3).1
+          rw [← den_le x5 M (ho4.data.le h5).1]; exact (hends hc3).1
         exact hec X x6 M hfE _ (haf t5 (.refl _) M cv _ hctx5 r1')
       refine ⟨?_, fun ⟨hc3, hc4⟩ => ?_⟩
       · simp only [decideFits, hokT, true_implies]
