@@ -158,11 +158,9 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   (encodeDecide L chk senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
     (data.lift l2) ⟨xs.val, fun p hp => (xs.valid p hp).le l2⟩ (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
   have hdd := dd.1.valid
-  (G.ctor N.d 0 ⟨[], by simp [TermTable.AllValid]⟩).bind fun {t4} h4 cn =>
-  (G.ctor R.d 0 ⟨[⟨_, cn.tm⟩], fun y hy => by obtain rfl := List.mem_singleton.1 hy; exact cn.valid⟩).bind
-    fun {t5} h5 okc =>
-  (G.ctor R.d 1 ⟨[⟨_, dd.1.val.rejection⟩], by simpa [TermTable.AllValid] using hdd.2.1.le (h4.trans h5)⟩).bind
-    fun {t6} h6 erc =>
+  (G.ctor N.d 0 .nil).bind fun {t4} h4 cn =>
+  (G.ctor R.d 0 (.cons cn .nil)).bind fun {t5} h5 okc =>
+  (G.ctor R.d 1 (.cons ⟨dd.1.val.rejection.id, hdd.2.1.le (h4.trans h5)⟩ .nil)).bind fun {t6} h6 erc =>
   have l36 := h4.trans (h5.trans h6)
   (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le l36⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
   have l7 := l2.trans (h3.trans (l36.trans h7))

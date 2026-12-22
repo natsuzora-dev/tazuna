@@ -105,11 +105,11 @@ def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Grown
 def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i) →
     (ctx : TmIn t (L.sort (s.commandContext d i))) → (data : TmIn t (L.sort d)) → Grown t (CodeIn L (s.after d i))
   | .outside c, A, ctx, data =>
-    (G.ctor A.d 0 ⟨[⟨_, ctx.tm⟩, ⟨_, data.tm⟩], by simpa [TermTable.AllValid] using ⟨ctx.valid, data.valid⟩⟩).bind
-      fun _ x => .pure ⟨Code.ofSorted (Ty.after d c i) (A.term x.tm), Code.Valid.ofSorted rfl (x.valid.cast _)⟩
+    (G.ctor A.d 0 (.cons ctx <| .cons data .nil)).bind fun _ x =>
+      .pure ⟨Code.ofSorted (Ty.after d c i) (A.term x.tm), Code.Valid.ofSorted rfl (x.valid.cast _)⟩
   | .own, A, ctx, data =>
-    (G.ctor A.d 0 ⟨[⟨_, ctx.tm⟩, ⟨_, data.tm⟩], by simpa [TermTable.AllValid] using ⟨ctx.valid, data.valid⟩⟩).bind
-      fun _ x => .pure ⟨Code.ofSorted (Ty.ownAfter d i) (A.term x.tm), Code.Valid.ofSorted rfl (x.valid.cast _)⟩
+    (G.ctor A.d 0 (.cons ctx <| .cons data .nil)).bind fun _ x =>
+      .pure ⟨Code.ofSorted (Ty.ownAfter d i) (A.term x.tm), Code.Valid.ofSorted rfl (x.valid.cast _)⟩
 
 end
 
@@ -297,14 +297,8 @@ variable (L) in
 def encodeContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.commandContext v.data v.caller i)) {t : TermTable}
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.commandContext v.data v.caller i)) :=
-  (G.ctor C.d 0 ⟨[⟨_, S.val.data⟩, ⟨_, sc.tm⟩, ⟨_, si.tm⟩, ⟨_, S.val.now⟩, ⟨_, S.val.fresh⟩], fun x hx => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl | rfl | rfl
-      · exact S.valid.1
-      · exact sc.valid
-      · exact si.valid
-      · exact S.valid.2.1
-      · exact S.valid.2.2.1⟩).bind fun _ c =>
+  (G.ctor C.d 0 (.cons ⟨S.val.data.id, S.valid.1⟩ <| .cons sc <| .cons si <|
+    .cons ⟨S.val.now.id, S.valid.2.1⟩ <| .cons ⟨S.val.fresh.id, S.valid.2.2.1⟩ .nil)).bind fun _ c =>
   .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
 
 theorem encodeContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
@@ -331,13 +325,7 @@ variable (L) in
 def encodeOwnContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownCommandContext v.data i)) {t : TermTable}
     (data : TmIn t (L.sort v.data)) (now fresh : TmIn t .int) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.ownCommandContext v.data i)) :=
-  (G.ctor C.d 0 ⟨[⟨_, data.tm⟩, ⟨_, si.tm⟩, ⟨_, now.tm⟩, ⟨_, fresh.tm⟩], fun x hx => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl | rfl
-      · exact data.valid
-      · exact si.valid
-      · exact now.valid
-      · exact fresh.valid⟩).bind fun _ c =>
+  (G.ctor C.d 0 (.cons data <| .cons si <| .cons now <| .cons fresh .nil)).bind fun _ c =>
   .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
 
 theorem encodeOwnContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
@@ -362,13 +350,8 @@ variable (L) in
 def encodeQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.queryContext v.data v.caller i)) {t : TermTable}
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.queryContext v.data v.caller i)) :=
-  (G.ctor C.d 0 ⟨[⟨_, S.val.data⟩, ⟨_, sc.tm⟩, ⟨_, si.tm⟩, ⟨_, S.val.now⟩], fun x hx => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl | rfl
-      · exact S.valid.1
-      · exact sc.valid
-      · exact si.valid
-      · exact S.valid.2.1⟩).bind fun _ c =>
+  (G.ctor C.d 0 (.cons ⟨S.val.data.id, S.valid.1⟩ <| .cons sc <| .cons si <|
+    .cons ⟨S.val.now.id, S.valid.2.1⟩ .nil)).bind fun _ c =>
   .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
 
 theorem encodeQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
@@ -394,12 +377,7 @@ variable (L) in
 def encodeOwnQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownQueryContext v.data i)) {t : TermTable}
     (data : TmIn t (L.sort v.data)) (now : TmIn t .int) (si : TmIn t (L.sort i)) :
     Grown t (CodeIn L (Ty.ownQueryContext v.data i)) :=
-  (G.ctor C.d 0 ⟨[⟨_, data.tm⟩, ⟨_, si.tm⟩, ⟨_, now.tm⟩], fun x hx => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl
-      · exact data.valid
-      · exact si.valid
-      · exact now.valid⟩).bind fun _ c =>
+  (G.ctor C.d 0 (.cons data <| .cons si <| .cons now .nil)).bind fun _ c =>
   .pure ⟨Code.ofSorted _ (C.term c.tm), Code.Valid.ofSorted rfl (c.valid.cast _)⟩
 
 theorem encodeOwnQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)

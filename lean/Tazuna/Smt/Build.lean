@@ -570,6 +570,11 @@ structure ArgsIn (t : TermTable) where
 
 @[inline] def ArgsIn.lift {t t' : TermTable} (as : ArgsIn t) (h : t.Le t') : ArgsIn t' := ⟨as.args, as.valid.le h⟩
 
+@[inline] def ArgsIn.nil {t : TermTable} : ArgsIn t := ⟨[], fun _ h => nomatch h⟩
+
+@[inline] def ArgsIn.cons {t : TermTable} {s : SmtSort} (x : TmIn t s) (as : ArgsIn t) : ArgsIn t :=
+  ⟨⟨s, x.tm⟩ :: as.args, List.forall_mem_cons.2 ⟨x.valid, as.valid⟩⟩
+
 @[simp] theorem ArgsIn.lift_args {t t' : TermTable} (as : ArgsIn t) (h : t.Le t') : (as.lift h).args = as.args := rfl
 
 /-- Plain values in `t` with one proof, as `ArgsIn`: `V` says that a value's handles are in a table. -/
