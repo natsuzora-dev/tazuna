@@ -101,14 +101,14 @@ abbrev StepOutIn (k : StepKind) := In (α := StepOut L v lf k) (StepOut.Valid ·
 /-- The case `StepOutIn.case` builds holds in `M`. -/
 def StepOut.Hit (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L v lf k → Prop
   | .response o => X.Holds M o.hit
-  | _ => True
+  | .command _ | .query _ | .event _ | .clock _ => True
 
 /-- The case a script asks about, which its theorems assume: for a response, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
 def StepOutIn.case {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .response r, h => .pure ⟨r.hit.id, h.1⟩
-  | _, _ => G.lit true
+  | .command _, _ | .query _, _ | .event _, _ | .clock _, _ => G.lit true
 
 theorem StepOutIn.case_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
     o.case.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Hit X M) := by

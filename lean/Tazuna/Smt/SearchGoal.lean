@@ -134,7 +134,7 @@ def searchGoal {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sts : List (Unrol
   match h : sts.getLast? with
   | some st =>
     have hs := hv st (List.mem_of_getLast? h)
-    st.takenT (fun k hk => (hs.kinds k hk).1) fun hle k hk => kindHitT L g k.inp ⟨k.step.out, (hs.kinds k hk).2.le hle⟩
+    st.takenT (fun k hk => (hs.kinds k hk).1) fun hle k hk => kindHitT L g k.inp ⟨k.out, (hs.kinds k hk).2.le hle⟩
   | none => G.lit false
 
 end
@@ -409,7 +409,8 @@ theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       obtain ⟨hcall, hr, hok, he⟩ := hre
-      simp only [StepOut.Rel, CommandOut.Rel, show (X.den M o.callerOk.id).toBool = true from hcall, ite_true,
+      obtain ⟨-, hrel⟩ := hrel
+      simp only [show (X.den M o.callerOk.id).toBool = true from hcall, ite_true,
         (brokenIn_nil X M _).2 hr, show (X.den M o.decided.ok.id).toBool = true from hok,
         (brokenIn_nil X M _).2 he] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
@@ -475,7 +476,7 @@ theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStr
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
-      simp only [StepOut.Rel, CommandOut.Rel] at hrel
+      obtain ⟨-, hrel⟩ := hrel
       split at hrel
       · rename_i hcall
         split at hrel
@@ -794,7 +795,7 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
-      simp only [StepOut.Rel, CommandOut.Rel] at hrel
+      obtain ⟨-, hrel⟩ := hrel
       split at hrel
       · rename_i hcall
         have hcall' : X.Holds M o.callerOk := hcall
@@ -953,7 +954,7 @@ its own, hits the target `g`. -/
 def HitsGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget)
     (sts : List (UnrollStep L v lf n)) (q : Tm .bool) : Prop :=
   ∀ M stp, sts.getLast? = some stp → ∀ k, stp.taken X M = some k → ∀ s x, k.inp.decode M L hc = some x →
-    k.step.out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+    k.out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
     Hits v g x (step v s x) → X.Holds M q
 
 theorem searchGoal_keeps [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat}
@@ -963,8 +964,8 @@ theorem searchGoal_keeps [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} 
   split
   next stp hl =>
     refine (stp.takenT_keeps _ (R := fun k X c => ∀ hc M s x, k.inp.decode M L hc = some x →
-        k.step.out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
-        Hits v g x (step v s x) → X.Holds M c) fun k hk u hle => kindHitT_hits g ⟨k.step.out, _⟩).mono
+        k.out.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
+        Hits v g x (step v s x) → X.Holds M c) fun k hk u hle => kindHitT_hits g ⟨k.out, _⟩).mono
       fun X _ hc' M stp' hl' k hk => ?_
     rw [hl] at hl'; cases hl'
     obtain ⟨c', hc'', hiff⟩ := (hc' M).2 k hk

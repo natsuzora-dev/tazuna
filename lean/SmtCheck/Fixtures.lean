@@ -124,8 +124,8 @@ def stepQuestions (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
     (List.range (stateTys f.v ++ inp.tys).length) a.kind.tab
   let tctx := a.kind.val.context ++ [a.kind.val.side, a.kind.val.held, a.kind.val.cond]
   return (none, ← base a.kind.val.context, ← base (a.kind.val.context ++ [a.kind.val.bound])) ::
-    (← (stepTargets L f.v a.t.val).zipIdx.mapM fun (g, j) => do
-      pure (some g, ← base tctx, ← base (tctx ++ a.kind.val.goals[j]?.toList)))
+    (← a.kind.val.goals.mapM fun (g, x) => do
+      pure (some g, ← base tctx, ← base (tctx ++ [x])))
 
 /-- The bound question of the step of the input `inp`, at `slots` slots. -/
 def boundScript (f : Fixture) (slots : Nat)

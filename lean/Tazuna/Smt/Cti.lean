@@ -93,15 +93,10 @@ theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv 
         (step v s x) := by
   rcases mem_questions hq hmem with rfl | ⟨j, g', f, hj, rfl⟩
   · cases hg
-  have hgoal : ∃ gj, (stepAsk L P v senv chk coded inp).kind.val.goals[j]? = some gj := by
-    have hlen := forall2_length (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).goalsMean
-    have hj' := (List.getElem?_eq_some_iff.1 hj).1
-    simp only [List.length_zip] at hj'
-    exact ⟨_, List.getElem?_eq_getElem (by omega)⟩
-  obtain ⟨gj, hgj⟩ := hgoal
+  have hgj := (List.getElem?_zip_eq_some.1 hj).1
   obtain ⟨hinv, hheld, -, hrel⟩ := ask_soundOf chk senv rfl (q := (stepAsk L P v senv chk coded inp).target j)
-    (TermTable.Le.refl _) (goal := gj) (ctx := [])
-    ⟨(List.append_nil _).symm, by show (stepAsk L P v senv chk coded inp).kind.val.goals[j]?.toList = _; rw [hgj]; rfl⟩
+    (TermTable.Le.refl _) (goal := g'.2) (ctx := [])
+    ⟨(List.append_nil _).symm, by show ((stepAsk L P v senv chk coded inp).kind.val.goals[j]?.map (·.2)).toList = _; rw [hgj]; rfl⟩
     ((Script.holds_iff _ M).1 hM) hS hx (TermTable.Le.refl _)
   exact ⟨hinv, hheld, hrel⟩
 

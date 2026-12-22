@@ -160,10 +160,10 @@ theorem finished_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {f
       cases ho
 
 theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} {o : StepOut L v lf k}
-    {cmd : Option String} {fo : FinishOut L v lf} (hfo : o.finish? = some fo) (hreach : o.Reached X M) {s0 : State v}
+    {fo : FinishOut L v lf} (hfo : o.finish? = some fo) (hreach : o.Reached X M) {s0 : State v}
     {a : Step.Acc v} {res : Stepped v} {f : Fault} (hf : Finished X M L lf fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
-    BreaksAll f (o.targets cmd) (o.Breaks X M cmd) := by
+    BreaksAll f o.targets (o.Breaks X M) := by
   rcases finished_faults hf ho with h | ⟨hF, h⟩
   · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, hfo, hg], ?_⟩
     cases g with
@@ -175,15 +175,13 @@ theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v}
 
 theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : State v} {k : StepKind}
     {o : StepOut L v lf k} {x : Input v} {res : Stepped v}
-    {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
-    (hrel : o.Rel X M L lf s x res) (ho : res.outcome = .halted (.fault f)) :
-    BreaksAll f (o.targets cmd) (o.Breaks X M cmd) := by
+    {f : Fault} (hrel : o.Rel X M L lf s x res) (ho : res.outcome = .halted (.fault f)) :
+    BreaksAll f o.targets (o.Breaks X M) := by
   cases o with
   | command co =>
     cases x with
     | command i caller payload =>
-      have hc := hcmd i caller payload rfl
-      simp only [StepOut.Rel, CommandOut.Rel] at hrel
+      obtain ⟨hc, hrel⟩ := hrel
       split at hrel
       · rename_i hcall
         split at hrel
@@ -239,26 +237,6 @@ theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : St
         · subst hrel; cases ho
       · subst hrel; cases ho
     | _ => cases hrel
-
-end
-
-section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
-
-theorem command?_of_decode {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput L v lf n} {x : Input v} (hx : inp.decode M L hc = some x) :
-    ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name := by
-  intro i c y hxc
-  subst hxc
-  cases inp with
-  | command i' sc si =>
-    obtain ⟨_, _, h, -, -⟩ := decode_command hx
-    cases h; rfl
-  | query i' sc si => obtain ⟨_, _, h, -, -⟩ := decode_query hx; cases h
-  | response k j to w => obtain ⟨_, _, _, h, -, -⟩ := decode_response hx; cases h
-  | event i' sv => obtain ⟨_, h, -⟩ := decode_event hx; cases h
-  | clock => obtain ⟨_, h, -⟩ := decode_clock hx; cases h
-  | timer => obtain ⟨_, h, -⟩ := decode_timer hx; cases h
 
 end
 
@@ -352,10 +330,9 @@ theorem checksBroken_nil {X : TermTable} {d e : Ty} : (ms : List (MachineV T d e
 
 theorem KindMeans.held_iff [Runnable v] {chk : Checked P v} {senv : ServiceEnv L P v lf} {X : TermTable}
     {S : SymState L v} {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
-    {context : List (Tm .bool)} {side held cond bound : Tm .bool} {goals : List (Tm .bool)}
-    (K : KindMeans L P v senv chk X S inp t context side held cond bound goals)
-    {s : State v} (hS : S.decode X M L lf = some s) (hside : X.Holds M side) :
-    X.Holds M held ↔ Step.invariants s = [] := by
+    {u : TermTable} {R : KindRoots u} (K : KindMeans L P v senv chk X S inp t R)
+    {s : State v} (hS : S.decode X M L lf = some s) (hside : X.Holds M R.side) :
+    X.Holds M R.held ↔ Step.invariants s = [] := by
   obtain ⟨rules, ci, checks, ck, -, -, -, -, hsd, hheld, hci, hck⟩ := K.sideMeans
   rw [hsd] at hside
   obtain ⟨-, -, hfit, hci0, hck0⟩ := hside
@@ -514,35 +491,27 @@ theorem question_fault [Runnable v] (chk : Checked P v)
     (step v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
-  obtain ⟨g, hg, hn, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault g0 (List.contains_iff_mem.1 hf)
+  obtain ⟨g, hg, hn, hbr⟩ := rel_faults hrel hfault g0 (List.contains_iff_mem.1 hf)
   have hgm : g ∈ stepTargets L v a.t.val := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
-  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hgm
   subst ha
-  have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
-  have hlen := forall2_length K.goalsMean
-  obtain ⟨gj, hgj', hgj⟩ := forall2_getElem? K.goalsMean (List.getElem?_eq_getElem hj)
-  have hlenf : (stepAsk L P v senv chk coded inp).kind.falses.length =
-      (stepTargets L v (stepAsk L P v senv chk coded inp).t.val).length := by
-    rw [KindTable.falses, TermTable.falses_eq, List.length_map, hlen]
-  have hjz : j < ((stepTargets L v (stepAsk L P v senv chk coded inp).t.val).zip
-      (stepAsk L P v senv chk coded inp).kind.falses).length := by
-    simp [List.length_zip, hlenf, hj]
-  have hmem : (⟨inp, some (stepTargets L v (stepAsk L P v senv chk coded inp).t.val)[j], .target j,
-      (stepAsk L P v senv chk coded inp).target j,
-      ((stepTargets L v (stepAsk L P v senv chk coded inp).t.val).zip
-        (stepAsk L P v senv chk coded inp).kind.falses)[j].2⟩ :
+  obtain ⟨p, hp, rfl, hgj⟩ :=
+    forall2_mem_left (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).goalsMean g hgm
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
+  have hjf : j < (stepAsk L P v senv chk coded inp).kind.falses.length := by
+    rw [KindTable.falses, TermTable.falses_eq, List.length_map, List.length_map]; exact hj
+  have hmem : (⟨inp, some (stepAsk L P v senv chk coded inp).kind.val.goals[j].1, .target j,
+      (stepAsk L P v senv chk coded inp).target j, (stepAsk L P v senv chk coded inp).kind.falses[j]⟩ :
         Question L v lf senv.nT) ∈ qs := by
     simp only [questions, questionsOf] at hq
     obtain ⟨-, rfl⟩ := hq
-    rw [stepAsk_targets]
-    refine List.mem_cons_of_mem _ (List.mem_mapIdx.2 ⟨j, hjz, ?_⟩)
+    refine List.mem_cons_of_mem _ (List.mem_mapIdx.2 ⟨j, by rw [List.length_zip]; omega, ?_⟩)
     simp only [List.getElem_zip]
     rfl
   refine stepAsk_goalOf chk senv rfl hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond
     (q := (stepAsk L P v senv chk coded inp).target j) (TermTable.Le.refl _) ⟨rfl, ?_⟩ (hun _ hmem ⟨_, rfl, hn⟩)
     ((hgj M).2 hbr)
-  show (stepAsk L P v senv chk coded inp).kind.val.goals[j]?.toList = _
-  rw [hgj']
+  show ((stepAsk L P v senv chk coded inp).kind.val.goals[j]?.map (·.2)).toList = _
+  rw [List.getElem?_eq_getElem hj]
   rfl
 
 end

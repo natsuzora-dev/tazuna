@@ -7,6 +7,8 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 structure CommandOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) extends AdmitOut where
+  /-- The command's name, which its ensures' faults name. -/
+  name : String
   decided : DecideOut L v lf rej
   finish : FinishOut L v lf
 
@@ -64,14 +66,14 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   (G.ite (good.lift h10) (fr.2.lift (by le_chain)) tt).bind fun h11 ie =>
   (G.andT (dd.2.lift (by le_chain)) ie).bind fun h12 rest =>
   (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) rest).bind fun h13 g =>
-  .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (by le_chain), hd.le (by le_chain),
+  .pure (⟨⟨ac.1.val, (v.commands.get i).name, dd.1.val, fr.1.val⟩, ac.1.valid.le (by le_chain), hd.le (by le_chain),
     fr.1.valid.le (by le_chain)⟩, g)
 
 end
 
 def CommandOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v)
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v lf rej) (r : Stepped v) : Prop :=
-  if (X.den M o.callerOk.id).toBool then
+  o.name = (v.commands.get i).name ∧ if (X.den M o.callerOk.id).toBool then
     match brokenIn X M o.rules with
     | n :: ns => r = ⟨s, .halted (.invalid (.rules (n :: ns))), [], []⟩
     | [] =>
@@ -219,7 +221,8 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     · rintro ⟨p1, px⟩
       have hc1 := hrules.1.2 p1
       exact ⟨hc1, (hrestC hc1).2 px⟩
-  · simp only [CommandOut.Rel, step, Step.begin, Step.execCommand, Step.admit, Ty.eqWith_eq]
+  · refine ⟨rfl, ?_⟩
+    simp only [step, Step.begin, Step.execCommand, Step.admit, Ty.eqWith_eq]
     cases hin : (v.commands.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller)
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done, Step.haltState]
     simp only [hok, hin, Val.toBool, ite_true]

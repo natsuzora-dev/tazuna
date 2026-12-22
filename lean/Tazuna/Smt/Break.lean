@@ -8,58 +8,26 @@ open Tazuna.Ir
 
 /-- Whether the step's goal of breaking a target equal to `g` folds to false in the step's fork. -/
 def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
-  let r := q.anyGoal (q.goalsOf_goals g)
+  let r := q.anyGoal (· == g)
   r.tab.foldsFalse r.val.tm r.val.valid
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
 
-/-- Where a step's out breaks one of its targets, the goal of that target holds. -/
-theorem stepAsk_goal_of_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    {X : TermTable} (hX : a.kind.tab.Le X) {M : SolverModel} {g : FaultTarget}
-    (hg : g ∈ a.t.val.out.targets inp.command?) (hb : a.t.val.out.Breaks X M inp.command? g) :
-    ∃ x, (g, x) ∈ a.targets.zip a.kind.val.goals ∧ X.Holds M x := by
-  subst ha
-  have hK := stepAsk_means L P v senv chk coded inp hX
-  have ht : g ∈ (stepAsk L P v senv chk coded inp).targets := by
-    rw [stepAsk_targets]
-    exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
-  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ht
-  have hl := forall2_length hK.goalsMean
-  rw [← stepAsk_targets] at hl
-  have hp : ((stepAsk L P v senv chk coded inp).targets[i], (stepAsk L P v senv chk coded inp).kind.val.goals[i]'(hl ▸ hi)) ∈
-      (stepAsk L P v senv chk coded inp).targets.zip (stepAsk L P v senv chk coded inp).kind.val.goals :=
-    List.mem_iff_getElem.2 ⟨i, by simp [hi, ← hl], by simp⟩
-  have hR := forall2_zip hK.goalsMean _ (by rw [← stepAsk_targets]; exact hp)
-  exact ⟨_, hp, (hR M).2 hb⟩
-
-/-- The goal of breaking a target equal to `g` holds wherever the step breaks a target of `g`. -/
+/-- The goal of breaking a target that meets `p` holds wherever the step breaks a target of `g`, where `g` meets it. -/
 theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
-    (g : FaultTarget) :
-    BreaksBy L (a.anyGoal (a.goalsOf_goals g)).tab g inp a.t.val.out (a.anyGoal (a.goalsOf_goals g)).val.tm := by
-  intro M s x f hcmd hrel hf hg
-  obtain ⟨g', hg', rfl, hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
-  obtain ⟨c, hc, hh⟩ := stepAsk_goal_of_breaks chk senv ha (a.anyGoal _).le hg' hb
-  show ((a.anyGoal (a.goalsOf_goals g')).val.den M).toBool = true
-  rw [Build.val_den, a.anyGoal_den]
-  simp only [Val.toBool, List.any_eq_true]
-  exact ⟨c, List.mem_map.2 ⟨(g', c), List.mem_filter.2 ⟨hc, by simp⟩, rfl⟩,
-    (TermTable.Holds.le (a.anyGoal _).le (a.kind.valid_goal (List.of_mem_zip hc).2).1).1 hh⟩
-
-/-- The goal of breaking any target holds wherever the step breaks one. -/
-theorem stepAsk_breaksAny (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a) :
-    ∀ g, BreaksBy L (a.anyGoal fun _ h => h).tab g inp a.t.val.out (a.anyGoal fun _ h => h).val.tm := by
-  intro g M s x f hcmd hrel hf hg
-  obtain ⟨g', hg', rfl, hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
-  obtain ⟨c, hc, hh⟩ := stepAsk_goal_of_breaks chk senv ha (a.anyGoal _).le hg' hb
-  show ((a.anyGoal fun _ h => h).val.den M).toBool = true
-  rw [Build.val_den, a.anyGoal_den]
-  simp only [Val.toBool, List.any_eq_true]
-  exact ⟨c, (List.of_mem_zip hc).2,
-    (TermTable.Holds.le (a.anyGoal _).le (a.kind.valid_goal (List.of_mem_zip hc).2).1).1 hh⟩
+    {p : FaultTarget → Bool} {g : FaultTarget} (hp : p g = true) :
+    BreaksBy L (a.anyGoal p).tab g inp a.t.val.out (a.anyGoal p).val.tm := by
+  intro M s x f hrel hf hg
+  subst ha
+  obtain ⟨g', hg', rfl, hb⟩ := rel_faults hrel hf g (List.contains_iff_mem.1 hg)
+  have hK := stepAsk_means L P v senv chk coded inp (QuestionEnv.anyGoal _ p).le
+  obtain ⟨c, hc, rfl, hh⟩ := forall2_mem_left hK.goalsMean g' ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg')
+  show ((QuestionEnv.anyGoal _ p).val.den M).toBool = true
+  rw [Build.val_den]
+  exact QuestionEnv.anyGoal_holds _ p hc hp ((TermTable.Holds.le (QuestionEnv.anyGoal _ p).le
+    ((stepAsk L P v senv chk coded inp).kind.val.valid_goals c hc).1).1 ((hh M).2 hb))
 
 end
 
@@ -308,7 +276,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     have hc1 := hbrk'.covers chk senv hRend (run_inv chk.sites chk.reach _ Step.init_inv ys)
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd hinX.1 hinX.2.1 hinX.2.2 hshX
       (fun _ => by rw [hf]; intro h; cases h)
-      (fun _ _ _ hdec _ _ _ hG hrel => hG M _ x f (command?_of_decode hdec) hrel hf hg)
+      (fun _ _ _ hdec _ _ _ hG hrel => hG M _ x f hrel hf hg)
       (by simp [hsplit.2]) fun q h => coverModel_vars (by
         rw [List.getElem?_append_right (by omega), show (r.append r').tys.length + q -
           (runVals L v lf chk.callerStructureFree senv.nT 0 0 ys).length = q by omega]
@@ -382,17 +350,17 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       have hheld := Tazuna.Ir.run_invariants _ ys hinit
       have hM' : ∀ n (h : n < (stateTys v ++ inp.tys).length),
           VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n) := fun n h => varSorted_of_sorted (hM n h)
-      have hb := stepAsk_breaks chk senv ha g
-      have hba := stepAsk_breaksAny chk senv ha
+      have hb := stepAsk_breaks chk senv ha (p := (· == g)) (g := g) (beq_self_eq_true g)
+      have hba := stepAsk_breaks chk senv ha (p := fun _ => true) (g := g) rfl
       rcases hun hpk with hu | hu | hf0
       · exact stepAsk_goal_unsat chk senv ha hS hinvs hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 hinX.2.2 hM' hsel
-          (r := a.anyGoal (a.goalsOf_goals g)) hu fun hrel => hb M _ x f (command?_of_decode hxd) hrel hf hg
+          (r := a.anyGoal (· == g)) hu fun hrel => hb M _ x f hrel hf hg
       · exact stepAsk_goal_unsat chk senv ha hS hinvs hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 hinX.2.2 hM' hsel
-          (r := a.anyGoal fun _ h => h) hu fun hrel => hba g M _ x f (command?_of_decode hxd) hrel hf hg
+          (r := a.anyGoal fun _ => true) hu fun hrel => hba M _ x f hrel hf hg
       · have hrel := stepAsk_rel_at chk senv ha hS hinvs hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
-          (a.anyGoal (a.goalsOf_goals g)).le
+          (a.anyGoal (· == g)).le
         exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ (a.anyGoal _).val.valid ▸ hf0) M
-          (hb M _ x f (command?_of_decode hxd) hrel hf hg)
+          (hb M _ x f hrel hf hg)
     · exact h.1 f hf
   | @split ps hp _ ih =>
     intro hx

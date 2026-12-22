@@ -250,7 +250,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       intro M s x hR hx hrel
       obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
       generalize step v s _ = r at hrel ⊢
-      simp only [StepOut.Rel, CommandOut.Rel] at hrel
+      obtain ⟨-, hrel⟩ := hrel
       have eru : X.Holds M rules.tm ↔ brokenIn X M o.rules = [] := by
         rw [hru' M, brokenIn_nil]
       have een : X.Holds M ens.tm ↔ brokenIn X M o.decided.ensures = [] := by
@@ -430,25 +430,24 @@ variable (L) in
 with a fault `g` covers. -/
 def BreaksBy [Runnable v] (X : TermTable) (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOut L v lf inp.stepKind)
     (c : Tm .bool) : Prop :=
-  ∀ M s x f, (∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name) →
-    out.Rel X M L lf s x (step v s x) → (step v s x).outcome = Outcome.halted (.fault f) → g.covers f = true → X.Holds M c
+  ∀ M s x f, out.Rel X M L lf s x (step v s x) → (step v s x).outcome = Outcome.halted (.fault f) → g.covers f = true → X.Holds M c
 
 /-- Whether the step breaks a target equal to `g`: any of its targets equal to `g` is broken. -/
 def breakT {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n) (out : StepOutIn L v lf inp.stepKind t) :
     Build t (TmIn · .bool) :=
-  (G.mapT TmIn.plain ((out.val.targets inp.command?).filter (· == g)) fun hle g _ =>
-    StepOutIn.breaks (out.lift hle) inp.command? g).bind fun _ cs =>
+  (G.mapT TmIn.plain (out.val.targets.filter (· == g)) fun hle g _ =>
+    StepOutIn.breaks (out.lift hle) g).bind fun _ cs =>
   G.anyT cs.val cs.valid
 
 theorem breakT_keeps [Runnable v] {t : TermTable} (g : FaultTarget) (inp : SymInput L v lf n)
     (out : StepOutIn L v lf inp.stepKind t) :
     (breakT g inp out).Keeps fun X c => BreaksBy L X g inp out.val c.tm := by
   unfold breakT
-  refine Build.Keeps.bind (G.mapT_keeps (R := fun g X x => ∀ M, (X.Holds M x ↔ out.val.Breaks X M inp.command? g))
-    _ _ fun g _ _ hle => StepOutIn.breaks_keeps _ _ g) fun h1 cs hcs => ?_
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun g X x => ∀ M, (X.Holds M x ↔ out.val.Breaks X M g))
+    _ _ fun g _ _ hle => StepOutIn.breaks_keeps _ g) fun h1 cs hcs => ?_
   refine (G.anyT_holds _ _).mono fun X hX hc => ?_
-  intro M s x f hcmd hrel hf hg
-  obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel hf g (List.contains_iff_mem.1 hg)
+  intro M s x f hrel hf hg
+  obtain ⟨g', hg', hm', hb⟩ := rel_faults hrel hf g (List.contains_iff_mem.1 hg)
   obtain ⟨c', hc', hm⟩ := forall2_mem_left (hcs X ((G.anyT _ _).le.trans hX))
     g' (List.mem_filter.2 ⟨hg', by simp [hm']⟩)
   exact (hc M).2 ⟨c', hc', (hm M).2 hb⟩
@@ -481,7 +480,7 @@ open TermTable
 
 /-- The terms a kind's part is read through are in `X`: its step's terms, its pick, its assertion and its after state. -/
 structure KindPart.Valid {n : Nat} (X : TermTable) (x : KindPart L v lf n) : Prop where
-  out : x.kind.step.out.Valid X
+  out : x.kind.out.Valid X
   picks : x.kind.picks.Valid X
   assert : x.assert.Valid X
   after : x.after.Valid X
@@ -508,17 +507,17 @@ structure KindClaim [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree 
     (S : SymState L v) (shown : List (Tm .bool × Tm (L.sort .id))) (sel : Tm .int) (inp : SymInput L v lf senv.nT)
     (x : KindPart L v lf senv.nT) : Prop where
   inp : x.kind.inp = inp
-  picks : ∀ M, (X.Holds M x.kind.picks ↔ X.den M sel.id = .int x.kind.inp.kind.pick ∧ x.kind.step.out.Hit X M)
-  hit : ∀ M, (x.kind.step.out.Hit X M ↔ x.kind.inp.hits senv.toStepEnv M (X.den M S.pending.id) = true)
+  picks : ∀ M, (X.Holds M x.kind.picks ↔ X.den M sel.id = .int x.kind.inp.kind.pick ∧ x.kind.out.Hit X M)
+  hit : ∀ M, (x.kind.out.Hit X M ↔ x.kind.inp.hits senv.toStepEnv M (X.den M S.pending.id) = true)
   sound : ∀ M s seen y, StateRel X M L lf S s → Step.PendingInv P s → IdsExact (T := T) X M L shown seen →
     X.Holds M x.assert → X.Holds M x.kind.picks → x.kind.inp.decode M L hc = some y →
-    x.kind.step.out.Rel X M L lf s y (step v s y) ∧ y.Shown seen s ∧
-      ∃ a g, AfterMeans X hc S x.kind.inp x.kind.step.out a ∧ a.state = x.after ∧ G X x.kind.inp x.kind.step.out a g ∧
+    x.kind.out.Rel X M L lf s y (step v s y) ∧ y.Shown seen s ∧
+      ∃ a g, AfterMeans X hc S x.kind.inp x.kind.out a ∧ a.state = x.after ∧ G X x.kind.inp x.kind.out a g ∧
         X.Holds M g
   cover : ∀ M s seen y, StateRel X M L lf S s → Step.PendingInv P s → IdsExact (T := T) X M L shown seen →
     (X.Holds M x.kind.picks → x.kind.inp.decode M L hc = some y ∧ L.written.input y = true ∧ StepFits L P v s y ∧
-      y.Shown seen s ∧ ∀ a g, AfterMeans X hc S x.kind.inp x.kind.step.out a → a.state = x.after →
-        G X x.kind.inp x.kind.step.out a g → x.kind.step.out.Rel X M L lf s y (step v s y) → X.Holds M g) →
+      y.Shown seen s ∧ ∀ a g, AfterMeans X hc S x.kind.inp x.kind.out a → a.state = x.after →
+        G X x.kind.inp x.kind.out a g → x.kind.out.Rel X M L lf s y (step v s y) → X.Holds M g) →
     X.Holds M x.assert
 
 variable (L P v) in
@@ -548,7 +547,7 @@ def unrollKind [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
   (G.andT (wf.lift (by le_chain)) a1).bind fun h15 hd =>
   (G.not (pk.lift (by le_chain))).bind fun h16 np =>
   (G.or np (hd.lift h16)).bind fun h17 asr =>
-  .pure ⟨⟨⟨inp, es.val, pk.tm⟩, asr.tm, af.val.state⟩,
+  .pure ⟨⟨⟨inp, es.val.out, pk.tm⟩, asr.tm, af.val.state⟩,
     he.out.le (by le_chain), (pk.lift (by le_chain)).valid, asr.valid, af.valid.state.le (by le_chain)⟩
 
 theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
@@ -702,10 +701,10 @@ theorem stateAfter_keeps {t : TermTable} (S : StateIn L v t) : (ps : List (KindP
 
 /-- The ids the steps' out lines show, each kind's guarded by its condition. -/
 def showsT {t : TermTable} : (ps : List (KindPart L v lf n × Tm .bool)) →
-    (∀ p ∈ ps, p.1.kind.step.out.Valid t ∧ p.2.Valid t) → Build t (PairsIn L)
+    (∀ p ∈ ps, p.1.kind.out.Valid t ∧ p.2.Valid t) → Build t (PairsIn L)
   | [], _ => .pure ⟨[], nofun⟩
   | (x, g) :: ps, hv =>
-    (StepOutIn.shownT x.kind.inp ⟨x.kind.step.out, (hv _ List.mem_cons_self).1⟩).bind fun h1 sh =>
+    (StepOutIn.shownT x.kind.inp ⟨x.kind.out, (hv _ List.mem_cons_self).1⟩).bind fun h1 sh =>
     (guardIds (.of ⟨g.id, (hv _ List.mem_cons_self).2.le h1⟩) sh).bind fun h2 qs =>
     (showsT ps fun p hp => ⟨(hv p (List.mem_cons_of_mem _ hp)).1.le (by le_chain),
       (hv p (List.mem_cons_of_mem _ hp)).2.le (by le_chain)⟩).bind fun h3 rs =>
@@ -716,11 +715,11 @@ fails, else the ids its step shows. -/
 def KindShows [Runnable v] (hc : v.caller.isStructureFree T = true) (X : TermTable) (p : KindPart L v lf n × Tm .bool)
     (qs : List (Tm .bool × Tm (L.sort .id))) : Prop :=
   ∀ M, (¬ X.Holds M p.2 → IdsExact (T := T) X M L qs []) ∧
-    (X.Holds M p.2 → ∀ s y, p.1.kind.inp.decode M L hc = some y → p.1.kind.step.out.Rel X M L lf s y (step v s y) →
+    (X.Holds M p.2 → ∀ s y, p.1.kind.inp.decode M L hc = some y → p.1.kind.out.Rel X M L lf s y (step v s y) →
       (∀ f, (step v s y).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L qs ((step v s y).shownIds y))
 
 theorem showsT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true) {t : TermTable} :
-    (ps : List (KindPart L v lf n × Tm .bool)) → (hv : ∀ p ∈ ps, p.1.kind.step.out.Valid t ∧ p.2.Valid t) →
+    (ps : List (KindPart L v lf n × Tm .bool)) → (hv : ∀ p ∈ ps, p.1.kind.out.Valid t ∧ p.2.Valid t) →
     (showsT ps hv).Keeps fun X ys => ∃ yss, Forall2 (KindShows hc X) ps yss ∧ ys.val = yss.flatten
   | [], _ => fun _ _ => ⟨[], trivial, rfl⟩
   | (x, g) :: ps, hv => by
@@ -744,7 +743,7 @@ theorem shows_exact [Runnable v] {hc : v.caller.isStructureFree T = true} {oks :
     (h : ∃ yss, Forall2 (KindShows hc X) (oks.zip firsts) yss ∧ ys = yss.flatten) :
     ∀ M i (hi : i < oks.length) (hi' : i < firsts.length),
       X.Holds M firsts[i] → (∀ j (hj : j < firsts.length), j ≠ i → ¬ X.Holds M firsts[j]) →
-      ∀ s y, oks[i].kind.inp.decode M L hc = some y → oks[i].kind.step.out.Rel X M L lf s y (step v s y) →
+      ∀ s y, oks[i].kind.inp.decode M L hc = some y → oks[i].kind.out.Rel X M L lf s y (step v s y) →
         (∀ f, (step v s y).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L ys ((step v s y).shownIds y) := by
   obtain ⟨yss, hyss, he⟩ := h
   subst he
@@ -809,24 +808,24 @@ structure OneClaim [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree T
     k.inp.hits senv.toStepEnv M (X.den M S.pending.id) = true)
   sound : ∀ M s seen y, StateRel X M L lf S s → Step.PendingInv P s → IdsExact (T := T) X M L shown seen →
     (∀ a ∈ o.asserts, X.Holds M a) → o.step.decode X M L hc = some y →
-    ∃ k, o.step.taken X M = some k ∧ k.inp.decode M L hc = some y ∧ k.step.out.Rel X M L lf s y (step v s y) ∧
+    ∃ k, o.step.taken X M = some k ∧ k.inp.decode M L hc = some y ∧ k.out.Rel X M L lf s y (step v s y) ∧
       y.Shown seen s ∧
       ((∀ f, (step v s y).outcome ≠ .halted (.fault f)) →
         IdsExact (T := T) X M L o.step.shows ((step v s y).shownIds y)) ∧
-      ∃ a g, AfterMeans X hc S k.inp k.step.out a ∧
-        (∀ s', StateRel X M L lf a.state s' → StateRel X M L lf o.step.after s') ∧ G X k.inp k.step.out a g ∧ X.Holds M g
+      ∃ a g, AfterMeans X hc S k.inp k.out a ∧
+        (∀ s', StateRel X M L lf a.state s' → StateRel X M L lf o.step.after s') ∧ G X k.inp k.out a g ∧ X.Holds M g
   cover : ∀ M s seen y, StateRel X M L lf S s → Step.PendingInv P s → IdsExact (T := T) X M L shown seen →
     (∃ k ∈ o.step.kinds, X.Holds M k.picks) → (∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L hc = some y) →
     L.written.input y = true → StepFits L P v s y → y.Shown seen s →
-    (∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L hc = some y → ∀ a g, AfterMeans X hc S k.inp k.step.out a →
-      G X k.inp k.step.out a g → k.step.out.Rel X M L lf s y (step v s y) → X.Holds M g) →
+    (∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L hc = some y → ∀ a g, AfterMeans X hc S k.inp k.out a →
+      G X k.inp k.out a g → k.out.Rel X M L lf s y (step v s y) → X.Holds M g) →
     (∀ a ∈ o.asserts, X.Holds M a) ∧ o.step.decode X M L hc = some y
 
 /-- The terms a step of an unrolled run is read through are in `X`: the ids it shows and each kind's pick and step
 terms. -/
 structure UnrollStep.Valid {n : Nat} (X : TermTable) (st : UnrollStep L v lf n) : Prop where
   shows : PairsValid X st.shows
-  kinds : ∀ k ∈ st.kinds, k.picks.Valid X ∧ k.step.out.Valid X
+  kinds : ∀ k ∈ st.kinds, k.picks.Valid X ∧ k.out.Valid X
 
 theorem UnrollStep.Valid.le {n : Nat} {X X' : TermTable} {st : UnrollStep L v lf n} (h : st.Valid X) (hle : X.Le X') :
     st.Valid X' :=
@@ -1076,7 +1075,7 @@ variable (L) in
 decodes to `x` with terms that are the step's, the step is taken, and its states before and after are the step's. -/
 def StepAt [Runnable v] (X : TermTable) (M : SolverModel) (hc : v.caller.isStructureFree T = true) {n : Nat}
     (st : UnrollStep L v lf n) (s : State v) (x : Input v) : Prop :=
-  (∃ k, st.taken X M = some k ∧ k.inp.decode M L hc = some x ∧ k.step.out.Rel X M L lf s x (step v s x)) ∧
+  (∃ k, st.taken X M = some k ∧ k.inp.decode M L hc = some x ∧ k.out.Rel X M L lf s x (step v s x)) ∧
     (step v s x).outcome.taken = true ∧ StateRel X M L lf st.after (step v s x).state ∧ StateRel X M L lf st.before s
 
 variable (L) in

@@ -12,13 +12,13 @@ abbrev RulesCode (L : Layout) (t : Ty) := List (String × HandlerDef L [t] .bool
 noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
-/-- A named rule condition's term is in `t`. -/
-def RuleValid (t : TermTable) (p : String × Tm .bool) : Prop := p.2.Valid t
+/-- The term of a condition named by an `α` is in `t`. -/
+def RuleValid {α : Type} (t : TermTable) (p : α × Tm .bool) : Prop := p.2.Valid t
 
-instance : Stays RuleValid := ⟨fun h hle => Tm.Valid.le h hle⟩
+instance {α : Type} : Stays (RuleValid (α := α)) := ⟨fun h hle => Tm.Valid.le h hle⟩
 
 /-- Named rule conditions in `u`: the plain list with one proof. -/
-abbrev RulesIn := In (AllIn RuleValid)
+abbrev RulesIn := In (AllIn (RuleValid (α := String)))
 
 /-- Whether every rule holds. -/
 def RulesIn.all {t : TermTable} (r : RulesIn t) : Build t (TmIn · .bool) := G.allT (r.val.map (·.2)) fun _ h =>

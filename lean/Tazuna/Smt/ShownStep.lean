@@ -306,7 +306,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     simp only [SymInput.decode] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    simp only [StepOut.Rel, CommandOut.Rel] at hrel
+    obtain ⟨-, hrel⟩ := hrel
     generalize hr : step v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree xi)) = r
       at hrel hnf ⊢
     split at hrel

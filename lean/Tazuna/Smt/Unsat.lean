@@ -121,11 +121,11 @@ theorem Request.sent (r : Request) : ∃ (t : TermTable) (S : Script t) (lits : 
     | bound => exact own q.bound header
     | target j => exact own (q.target j) header
     | breaks g =>
-      refine ⟨_, _, ?lits, q.anyGoals (q.goalsOf_goals g), q.targets_tree (q.goalsOf_goals g), rfl, ?_⟩
+      refine ⟨_, _, ?lits, q.anyGoals (· == g), q.targets_tree (· == g), rfl, ?_⟩
       rotate_left
       exact Script.sharedPrefix_ask (q.kind.targetsScript q.datatypes q.tys q.vars) header _
     | breaksAny =>
-      refine ⟨_, _, ?anyLits, q.anyGoals fun _ h => h, q.targets_tree fun _ h => h, rfl, ?_⟩
+      refine ⟨_, _, ?anyLits, q.anyGoals fun _ => true, q.targets_tree fun _ => true, rfl, ?_⟩
       rotate_left
       exact Script.sharedPrefix_ask (q.kind.targetsScript q.datatypes q.tys q.vars) header _
   · exact own s header
@@ -206,10 +206,10 @@ theorem questions_goalFalse [Runnable v] {chk : Checked P v} {coded : StateCoded
   · cases hd
   · rw [List.getElem?_zip_eq_some] at hj
     obtain ⟨-, hf⟩ := hj
-    rw [KindTable.falses, TermTable.falses_eq, List.getElem?_map, Option.map_eq_some_iff] at hf
+    rw [KindTable.falses, TermTable.falses_eq, List.map_map, List.getElem?_map, Option.map_eq_some_iff] at hf
     obtain ⟨x, hx, rfl⟩ := hf
-    refine ⟨x, ?_, TermTable.not_holds_of_folds hd M⟩
-    simp only [QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.toList_some, List.mem_singleton,
+    refine ⟨x.2, ?_, TermTable.not_holds_of_folds hd M⟩
+    simp only [QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.map_some, Option.toList_some, List.mem_singleton,
       or_true]
 
 end

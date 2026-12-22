@@ -242,11 +242,11 @@ where
 
 end
 
-/-- A kind a step of an unrolled run may take: its input, its step's terms, and whether the step takes it
+/-- A kind a step of an unrolled run may take: its input, its step's out lines, and whether the step takes it
 (`selectsT`). -/
 structure KindStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   inp : SymInput L v lf n
-  step : EncodedStep L v lf inp.stepKind
+  out : StepOut L v lf inp.stepKind
   picks : Tm .bool
 
 /-- One step of an unrolled run: its selector, the states before and after, each kind it may take, with the kind's

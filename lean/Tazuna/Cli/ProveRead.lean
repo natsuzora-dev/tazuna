@@ -259,8 +259,8 @@ structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
   place : String
   kind : InputKind
   kind_eq : kind = inp.unsplitKind
-  qs : {p // ∃ dc : DeadlineCode sv.L deadline, ∃ hdc : dc.Ok sv.senv.tab,
-    deadlineQuestions sv.L (c.checked sv.v sv.mem) sv.coded sv.senv deadline dc hdc inp _ rfl = p}
+  qs : {q // ∃ dc : DeadlineCode sv.L deadline, ∃ hdc : dc.Ok sv.senv.tab,
+    deadlineQuestions sv.L (c.checked sv.v sv.mem) sv.coded sv.senv deadline dc hdc inp _ rfl = q}
 
 /-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof
 on it rests on every step's (`DeadlineKindsRead.left`). -/
@@ -282,7 +282,7 @@ def DeadlineRead.status {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : 
   | none => ⟨.skipped, .skipped⟩
 
 def DeadlineRead.Trusted {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr : DeadlineRead sv o deadline) : Prop :=
-  (rr.status.bound = .unsat → Unsat sv.L sv.lf.table rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L sv.lf.table rr.qs.1.2)
+  (rr.status.bound = .unsat → Unsat sv.L sv.lf.table rr.qs.1.bound) ∧ (rr.status.target = .unsat → Unsat sv.L sv.lf.table rr.qs.1.target)
 
 theorem DeadlineRead.reads {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
     rr.status.Reads sv.L c.P (c.checked sv.v sv.mem) sv.senv sv.coded deadline rr.inp := by

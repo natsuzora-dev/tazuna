@@ -166,7 +166,8 @@ theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he
     {x : Input v} {r : Stepped v} (h : out.Rel X M L lf s x r) (hs : Within L lf s) : Within L lf r.state := by
   have hf : ∀ k, Within L lf ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
   cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h
-  · split at h
+  · obtain ⟨-, h⟩ := h
+    split at h
     · split at h
       · subst h; exact hf _
       · split at h

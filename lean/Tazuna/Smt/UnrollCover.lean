@@ -433,8 +433,8 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
     (hfit : StepFits L P v s x) (hsh : x.Shown seen s)
     (hnu : ∀ w, (step v s x).outcome ≠ .halted (.notEnabled w))
     (hgoal : ∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L chk.callerStructureFree = some x →
-      ∀ a g, AfterMeans X chk.callerStructureFree S k.inp k.step.out a →
-      G X k.inp k.step.out a g → k.step.out.Rel X M L lf s x (step v s x) → X.Holds M g)
+      ∀ a g, AfterMeans X chk.callerStructureFree S k.inp k.out a →
+      G X k.inp k.out a g → k.out.Rel X M L lf s x (step v s x) → X.Holds M g)
     (hf : f.all (· == x.kind) = true)
     (hvars : ∀ q (h : q < (stepVals L v lf chk.callerStructureFree senv.nT i b x).length),
       M.vars (b + q) = (stepVals L v lf chk.callerStructureFree senv.nT i b x)[q]) :

@@ -1195,9 +1195,9 @@ def readService (inputs header : List String) {c : CheckedSpec T} (sv : CheckedS
     let asks := Asks.each (fun (rr : DeadlineRead sv o rk.deadline) => rr.inp) (fun (ra : DeadlineAsked rk.deadline) => ra.inp)
       (fun _ ra =>
       if hk : ra.kept o then
-        let b := askOne inputs (.deadline si j ra.index false) (.own ra.qs.1.1 header)
+        let b := askOne inputs (.deadline si j ra.index false) (.own ra.qs.1.bound header)
           (questionAnswerOf fun _ => .ok (.model ()))
-        let t := askOne inputs (.deadline si j ra.index true) (.own ra.qs.1.2 header)
+        let t := askOne inputs (.deadline si j ra.index true) (.own ra.qs.1.target header)
           (deadlineAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree rk.deadline ra.step ra.inp)
         (fun b t => do pure ⟨{ toDeadlineAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
       else pure (.ok ⟨{ toDeadlineAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
