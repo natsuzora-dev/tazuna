@@ -298,16 +298,11 @@ def encodeDecide {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
   (encodeEvents L chk senv S.val (h0.trans l3) (S.holds _ (.refl _)) (now.lift l3) (data.lift l3)
     ⟨xs.val, fun p hp => (xs.valid p hp).le l3⟩ (n.lift l3) (q.lift l3)).bind fun h4 eo =>
   have l4 := l3.trans h4
-  (B.grown (P := fun X cx => Code.Valid X (side.after v.data x.payload) cx)
-    (encodeAfter L A (Code.sorted (side.commandContext v.data x.payload) ctx.val (Side.commandContext_termCoded side))
-      eo.1.val.data)
-    ((encodeAfter_made x.structureFree.context v.data_isStructureFree x.structureFree.after A fun y hy => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-      rcases hy with rfl | rfl
-      · exact (ctx.valid.le l4).sorted (Code.sorted?_eq (h := Side.commandContext_termCoded side))
-      · exact eo.1.valid.1).mono fun _ _ _ h => h.1)).bind fun h5 af =>
+  (encodeAfter L A ⟨(Code.sorted (side.commandContext v.data x.payload) ctx.val (Side.commandContext_termCoded side)).id,
+    (ctx.valid.le l4).sorted (Code.sorted?_eq (h := Side.commandContext_termCoded side))⟩
+    ⟨eo.1.val.data.id, eo.1.valid.1⟩).bind fun h5 af =>
   (B.grown (P := fun X o => o.2.Valid X ∧ ∀ p ∈ o.1, p.2.Valid X) (cc.ensures.apply af.val)
-    ((RulesCode.apply_made x.structureFree.after hcc.2.2 (h0.trans (l4.trans h5)) (af.holds _ (.refl _))).mono
+    ((RulesCode.apply_made x.structureFree.after hcc.2.2 (h0.trans (l4.trans h5)) af.valid).mono
       fun _ _ _ h => ⟨h.1, h.2.1⟩)).bind fun h6 ec =>
   have l26 := h3.trans (h4.trans (h5.trans h6))
   (G.caseK (s := L.sort x.rejection) D.d 1 0 (r.lift (h2.trans l26))).bind fun h7 gj =>
@@ -365,13 +360,11 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind ((encodeEvents_keeps chk senv _ _ _ _ _ _ _ _).and
     (loop_acc chk senv _ _ _ _ _ _ _ _)) fun {t4} h4 eo hoc4 => ?_
   have l04 := l03.trans h4
-  have hcs : (Code.sorted _ ctx.val (Side.commandContext_termCoded side)).Valid t4 :=
-    (ctx.valid.le l04).sorted Code.sorted?_eq
   have ho4 := eo.1.valid
-  refine Grown.Keeps.bind (B.grown_holds _ _ (encodeAfter_made x.structureFree.context v.data_isStructureFree
-    x.structureFree.after A (by simp [AllValid, hcs, ho4.1]))) fun {t5} h5 af haf => ?_
+  refine Grown.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)
+    fun {t5} h5 af haf => ?_
   refine Grown.Keeps.bind (B.grown_holds _ _ (RulesCode.apply_made x.structureFree.after hcc.2.2
-    (h0.trans (l04.trans h5)) (af.holds _ (.refl _)))) fun {t6} h6 ec hec => ?_
+    (h0.trans (l04.trans h5)) af.valid)) fun {t6} h6 ec hec => ?_
   refine Grown.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
   refine Grown.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
@@ -458,7 +451,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         have r1' : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree (Step.reactAll a.state events).1.data)
             (t5.den M o1.data.id) := by
           rw [← den_le x5 M (ho4.1.le h5).1]; exact r1
-        exact (hec X x6).2.2 M hfE _ ((haf t5 (.refl _)).2 M cv _ hctx5 r1')
+        exact (hec X x6).2.2 M hfE _ (haf t5 (.refl _) M cv _ hctx5 r1')
       refine ⟨?_, fun ⟨hc3, hc4⟩ => ?_⟩
       · simp only [decideFits, hokT, true_implies]
         exact ⟨fun ⟨p3, p4⟩ => ⟨E3.1.1 p3, ((hens p3).1).1 p4⟩,

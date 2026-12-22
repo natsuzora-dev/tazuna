@@ -159,17 +159,13 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   (encodeDecide L chk senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
     (data.lift l2) ⟨xs.val, fun p hp => (xs.valid p hp).le l2⟩ (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
   have hdd := dd.1.valid
-  (B.grown (P := fun X c => c.Valid X) (B.ctor N.d 0 [])
-    ((B.ctor_made (by simp [TermTable.AllValid])).mono fun _ _ _ h => h.1)).bind fun {t4} h4 cn =>
-  (B.grown (P := fun X c => c.Valid X) (B.ctor R.d 0 [⟨_, cn.val⟩]) ((B.ctor_made fun y hy => by
-    obtain rfl := List.mem_singleton.1 hy; exact cn.holds _ (.refl _)).mono fun _ _ _ h => h.1)).bind
+  (G.ctor N.d 0 ⟨[], by simp [TermTable.AllValid]⟩).bind fun {t4} h4 cn =>
+  (G.ctor R.d 0 ⟨[⟨_, cn.tm⟩], fun y hy => by obtain rfl := List.mem_singleton.1 hy; exact cn.valid⟩).bind
     fun {t5} h5 okc =>
-  (B.grown (P := fun X c => c.Valid X) (B.ctor R.d 1 [⟨_, dd.1.val.rejection⟩]) ((B.ctor_made fun y hy => by
-    obtain rfl := List.mem_singleton.1 hy; exact hdd.2.1.le (h4.trans h5)).mono fun _ _ _ h => h.1)).bind
+  (G.ctor R.d 1 ⟨[⟨_, dd.1.val.rejection⟩], by simpa [TermTable.AllValid] using hdd.2.1.le (h4.trans h5)⟩).bind
     fun {t6} h6 erc =>
   have l36 := h4.trans (h5.trans h6)
-  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le l36⟩ ⟨okc.val.id, okc.holds _ h6⟩
-    ⟨erc.val.id, erc.holds _ (.refl _)⟩).bind fun {t7} h7 ans =>
+  (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le l36⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
   have l7 := l2.trans (h3.trans (l36.trans h7))
   have hA7 := hdd.2.2.1.le (l36.trans h7)
   (encodeOwnAnswer L chk senv hd (h0.trans l7) (hσ.le l7)
@@ -240,15 +236,11 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     _ _ _ _ _) fun {t2} h2 cx hcx => ?_
   have l2 := h1.trans h2
   refine Grown.Keeps.bind (encodeDecide_keeps chk senv x hcc _ _ _ _ _ _ _ _ _) fun {t3} h3 dd hdd => ?_
-  refine Grown.Keeps.bind (B.grown_holds _ _ (found_ctor_made (T := T) N ⟨0, by simp⟩ (fs := [])
-    (by simp [TermTable.AllValid]))) fun {t4} h4 cn hcn => ?_
-  refine Grown.Keeps.bind (B.grown_holds _ _ (found_ctor_made (T := T) R ⟨0, by simp⟩ (fs := [⟨_, cn.val⟩])
-    fun y hy => by obtain rfl := List.mem_singleton.1 hy; exact cn.holds _ (.refl _))) fun {t5} h5 okc hok5 => ?_
-  refine Grown.Keeps.bind (B.grown_holds _ _ (found_ctor_made (T := T) R ⟨1, by simp⟩
-    (fs := [⟨_, dd.1.val.rejection⟩]) fun y hy => by
-      obtain rfl := List.mem_singleton.1 hy; exact dd.1.valid.2.1.le (h4.trans h5))) fun {t6} h6 erc her6 => ?_
+  refine Grown.Keeps.bind (found_ctor_keeps (T := T) N ⟨0, by simp⟩ _) fun {t4} h4 cn hcn => ?_
+  refine Grown.Keeps.bind (found_ctor_keeps (T := T) R ⟨0, by simp⟩ _) fun {t5} h5 okc hok5 => ?_
+  refine Grown.Keeps.bind (found_ctor_keeps (T := T) R ⟨1, by simp⟩ _) fun {t6} h6 erc her6 => ?_
   refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id =
-      if (X.den M dd.1.val.ok.id).toBool then X.den M okc.val.id else X.den M erc.val.id)
+      if (X.den M dd.1.val.ok.id).toBool then X.den M okc.id else X.den M erc.id)
     (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t7} h7 ans hans => ?_
   refine Grown.Keeps.bind (encodeOwnAnswer_keeps chk senv (ownAnswer_isStructureFree x) hd _ _ _ _ _ _ _ _)
     fun {t9} h9 oe hE => ?_
@@ -304,10 +296,10 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     refine (?_ : RelV (T := T) L _ _ (t7.den M ans.id))
     rw [hans7, ← den_le x7 M hok7.1, hokt, toBool_bool]
     simp only [↓reduceIte]
-    have hnil := (hcn _ (h5.trans (h6.trans h7))).2 M () (by trivial)
+    have hnil := hcn _ (h5.trans (h6.trans h7)) M () (by trivial)
     rw [← up_nil (by simp [Ty.nil, Alt.tys])] at hnil
     erw [up_okNil hrn]
-    exact (hok5 _ (h6.trans h7)).2 M (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
+    exact hok5 _ (h6.trans h7) M (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
   have hacR : ∀ j, RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M dc.rejection.id) →
       X.den M dc.ok.id = .bool false → Smt.Rel (T := T) M L t7 _ (Ty.up _ hrn (.inr (.inl (j, ()))))
         (Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm)) := fun j hrj hokf => by
@@ -317,7 +309,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     simp only [Bool.false_eq_true, ↓reduceIte]
     erw [den_le x7 M hrj7.1] at hrj
     erw [up_err hrn x.structureFree.rejection j]
-    exact (her6 _ h7).2 M (Ty.up _ x.structureFree.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
+    exact her6 _ h7 M (Ty.up _ x.structureFree.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
   have OA := fun ans hac => hE X (by le_chain) M hfA env ans (hσR.le l7) hac
   have hgH := hg X hX M
   refine ⟨hok, ?_, fun hc => ?_⟩
