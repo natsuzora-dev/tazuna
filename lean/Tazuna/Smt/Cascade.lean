@@ -44,7 +44,7 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- The cascade from queue place `k` of the queue `S`, at most `fuel` own steps, from the terms `tm`: each step with
 the condition it runs on, the fault of a queue left when the fuel is out, and the terms after. -/
-def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
     OwnsIn L v.event t → StepTermsIn L v lf t → Grown t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, tm =>
@@ -60,13 +60,13 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
     (G.and nf (qa.1.lift h2)).bind fun h3 act =>
     have l3 := h1.trans (h2.trans h3)
     have htv := tm.valid.le l3
-    (encodeOwnStep L chk senv live (hs0.trans l3) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift l3)
+    (encodeOwnStep L senv live (hs0.trans l3) ⟨tm.val.done.data.id, htv.2.1.1⟩ (now.lift l3)
       ⟨tm.val.fresh.id, htv.2.2⟩ ⟨tm.val.done.nextId.id, htv.2.1.2.2.1⟩ ⟨tm.val.done.queued.id, htv.2.1.2.2.2.2.2.1⟩
       (qa.2.lift (h2.trans h3)) ⟨tm.val.done.tables, htv.2.1.2.1⟩).bind fun h4 oc =>
     (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ (tm.bare.lift (l3.trans h4))).bind
       fun h5 t1 =>
     have l5 := l3.trans (h4.trans h5)
-    (encodeSettle chk senv live f (k + 1) (hs0.trans l5) (now.lift l5)
+    (encodeSettle senv live f (k + 1) (hs0.trans l5) (now.lift l5)
       ⟨S.val ++ t1.val.done.owns, slotsValid_append_map (S.valid.le l5) t1.valid.2.1.2.2.2.2.1⟩ t1).bind
       fun h6 rc =>
     (G.lit true).bind fun h7 tb =>
@@ -139,7 +139,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → {t : TermTable} → (hs0 : senv.tab.Le t) → (now : TmIn t .int) → (S : OwnsIn L v.event t) →
     (tm : StepTermsIn L v lf t) →
-    (encodeSettle L chk senv live fuel k hs0 now S tm).Keeps fun X r =>
+    (encodeSettle L senv live fuel k hs0 now S tm).Keeps fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 →
         (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
         (X.den M tm.val.fault.id = .bool true → X.Holds M r.2.tm ∧ X.den M r.1.val.terms.fault.id = .bool true) ∧

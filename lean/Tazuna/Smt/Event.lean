@@ -81,7 +81,7 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
@@ -92,11 +92,11 @@ def encodeEvent {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFa
   have l3 := h1.trans (h2.trans h3)
   have hev3 : SlotsValid _ ([(f.tm, wr.1.tm, ())] : List (Slot [L.sort v.event])) :=
     slotsValid_cons.2 ⟨⟨(f.lift h3).valid, wr.1.valid.le (h2.trans h3), trivial⟩, slotsValid_nil⟩
-  (encodeEvents L chk senv _ (h0.trans l3) hev3 ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
+  (encodeEvents L senv _ (h0.trans l3) hev3 ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
     ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l3⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l3⟩ q).bind
     fun h4 eo =>
   have l4 := l3.trans h4
-  (encodeFinish L chk senv live (h0.trans l4) ⟨S.val.now.id, S.valid.2.1.le l4⟩
+  (encodeFinish L senv live (h0.trans l4) ⟨S.val.now.id, S.valid.2.1.le l4⟩
     ⟨S.val.fresh.id, S.valid.2.2.1.le l4⟩ ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l4⟩ eo.1).bind fun h5 fr =>
   (G.andT (eo.2.lift h5) fr.2).bind fun h6 a =>
   (G.andT (wr.2.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))) a).bind fun h7 cond =>
@@ -113,7 +113,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
-    (encodeEvent L chk senv i live h0 S sv).Keeps fun X r =>
+    (encodeEvent L senv i live h0 S sv).Keeps fun X r =>
       (∃ f y rest, r.1.val.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
       ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
         RuleV.fits L.count v.invariants → SitesFit L P v →
@@ -130,7 +130,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
   refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t5} h5 fr hfr => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
   dsimp only [Grown.pure]

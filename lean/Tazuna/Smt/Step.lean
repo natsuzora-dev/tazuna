@@ -169,7 +169,7 @@ def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput L
   | _ => true
 
 variable (L P v) in
-def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
+def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) : Grown t (EncodedIn L v lf inp.stepKind) :=
   have hfin := senv.ok.code.1
   match inp with
@@ -177,7 +177,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
     have hce := senv.ok.code.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort v.caller) caller).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.commands.get i).payload) payload).bind fun {t2} h2 si =>
-    (encodeCommand L chk senv i (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (sc.lift h2)
+    (encodeCommand L senv i (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (sc.lift h2)
       si).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (G.andT ⟨(senv.code.commands.get i).2.2.id, hce.2.1.le (h0.trans (h1.trans (h2.trans (h3.trans h4))))⟩ ff).bind
@@ -200,7 +200,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .response k j to value =>
     (G.var .int to).bind fun {t1} h1 tT =>
     (G.var (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection)) value).bind fun {t2} h2 vT =>
-    (encodeResponse L chk senv k j (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (tT.lift h2)
+    (encodeResponse L senv k j (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) (tT.lift h2)
       vT).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
@@ -210,7 +210,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .event i value =>
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     (G.var (L.sort (v.subscriptions.get i).event) value).bind fun {t1} h1 vT =>
-    (encodeEvent L chk senv i (inp.live P) (h0.trans h1) (S.lift h1) vT).bind fun {t2} h2 oc =>
+    (encodeEvent L senv i (inp.live P) (h0.trans h1) (S.lift h1) vT).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
     (G.andT ⟨(senv.code.wraps.get i).2.fits.id, hw.1.2.1.le (h0.trans (h1.trans (h2.trans h3)))⟩ ff).bind
       fun {t4} h4 cd =>
@@ -220,7 +220,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
   | .clock advance =>
     (G.var .int advance).bind fun {t1} h1 aT =>
     (G.add ⟨S.val.now.id, S.valid.2.1.le h1⟩ aT).bind fun {t2} h2 tT =>
-    (encodeClock L chk senv (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) tT none).bind
+    (encodeClock L senv (inp.live P) (h0.trans (h1.trans h2)) (S.lift (h1.trans h2)) tT none).bind
       fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans (h3.trans h4))))).bind fun {t5} h5 sT =>
@@ -229,7 +229,7 @@ def encodeStep [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (in
       sT.valid⟩
   | .timer j key =>
     (G.var (L.sort (v.machines.get j).key) key).bind fun {t1} h1 kT =>
-    (encodeClock L chk senv (inp.live P) (h0.trans h1) (S.lift h1) ⟨S.val.now.id, S.valid.2.1.le h1⟩
+    (encodeClock L senv (inp.live P) (h0.trans h1) (S.lift h1) ⟨S.val.now.id, S.valid.2.1.le h1⟩
       (some ⟨j, kT⟩)).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (h0.trans (h1.trans h2))).bind fun {t3} h3 ff =>
     (sitesT senv (h0.trans (h1.trans (h2.trans h3)))).bind fun {t4} h4 sT =>
@@ -242,7 +242,7 @@ fitting; where both hold and the case holds, its condition is exact for the step
 terms read off are the step's (`StepOut.Rel`) and a step that begins a cascade begins it with a coded queue. -/
 theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) :
-    (encodeStep L P v chk senv inp h0 S).Keeps fun X e => StepMeans P X S.val inp e.val ∧
+    (encodeStep L P v senv inp h0 S).Keeps fun X e => StepMeans P X S.val inp e.val ∧
       ∀ M, (e.val.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.val.pending.id) = true) := by
   have hfin := senv.ok.code.1
   have hJl : ∀ b, inp.LiveJ P b → ∀ o ∈ b.own, ∀ l, inp.live P = some l → o.1.site ∈ l := fun _ hb => liveJ_site hb
@@ -253,7 +253,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 scT hsc => ?_
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
-    refine Grown.Keeps.bind (encodeCommand_keeps _ _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeCommand_keeps chk _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 cd hcd => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h6 sT hsT => fun X hX => ?_
@@ -291,7 +291,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 tT htT => ?_
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h2 vT hvT => ?_
-    refine Grown.Keeps.bind (encodeResponse_keeps _ _ _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeResponse_keeps chk _ _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]
@@ -316,7 +316,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 vT hvT => ?_
-    refine Grown.Keeps.bind (encodeEvent_keeps _ _ _ _ hJl hJr _ _ _) fun h2 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeEvent_keeps chk _ _ _ hJl hJr _ _ _) fun h2 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
     refine Grown.Keeps.bind (G.andT_holds _ _) fun h4 cd hcd => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
@@ -339,7 +339,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 aT haT => ?_
     refine Grown.Keeps.bind (G.add_keeps _ _) fun h2 tT htT => ?_
-    refine Grown.Keeps.bind (encodeClock_keeps _ _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h3 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]
@@ -358,7 +358,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
   | timer j k =>
     unfold encodeStep
     refine Grown.Keeps.bind (G.var_keeps _ _) fun h1 kT hkT => ?_
-    refine Grown.Keeps.bind (encodeClock_keeps _ _ _ hJl hJr _ _ _ _) fun h2 oc hoc => ?_
+    refine Grown.Keeps.bind (encodeClock_keeps chk _ _ hJl hJr _ _ _ _) fun h2 oc hoc => ?_
     refine Grown.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
     refine Grown.Keeps.bind (sitesT_keeps _ _) fun h4 sT hsT => fun X hX => ?_
     dsimp only [Grown.pure]

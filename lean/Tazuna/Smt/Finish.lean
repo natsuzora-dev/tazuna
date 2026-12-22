@@ -88,13 +88,13 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- A step's second half from the events' output `o`: the cascade settled from it, the pending table, the invariants,
 the instances' checks and fittings and the written bounds. -/
-def encodeFinish {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
     Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hfin := senv.ok.code.1
   (G.lit false).bind fun {t1} h1 f0 =>
-  (encodeSettle L chk senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.2.2.2.2.1.le h1⟩
+  (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.2.2.2.2.1.le h1⟩
     ⟨⟨f0.tm, o.val, fresh.tm⟩, f0.valid, o.valid.le h1, fresh.valid.le h1⟩).bind fun {t2} h2 sc =>
   have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.2.2.2.1
   (encodePending L senv.toStepEnv (pending.lift (by le_chain)) ⟨(o.val.news ++ sc.1.val.terms.done.news).map PendingSlot.slot,
@@ -187,7 +187,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
-    (encodeFinish L chk senv live h0 now fresh pending o).Keeps fun X r =>
+    (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
       (∃ rest, r.1.val.events = o.val.events ++ rest) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s0 : State v) (a r1 : Step.Acc v), a.own = [] → X.den M now.id = .int a.state.now →

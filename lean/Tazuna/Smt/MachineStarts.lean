@@ -6,14 +6,39 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-def startItems {L : Layout} {d e : Ty} {m : MachineV T d e} (dt n : Nat) (s : StartSlot L m) :
-    B (List (Slot [L.sort (.dsl .request [e])])) := do
-  gateSlots s.flag (← knownSlots (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests)
+/-- A start slot in `t`. -/
+abbrev StartIn (L : Layout) {d e : Ty} (m : MachineV T d e) := In (SlotOf (StartSlot.slot (L := L) (m := m)))
 
-def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e} (ord : OrdT (L.sort m.key)) (n : Tm .int)
-    (all : List (StartSlot L m × Tm .int)) (s : StartSlot L m) : B (Tm .int) := do
-  let z ← B.int 0
-  B.add n (← B.sumT (← all.mapM fun (s', c) => do B.ite (← ord s'.key s.key).1 c z))
+namespace StartIn
+variable {L : Layout} {d e : Ty} {m : MachineV T d e} {t : TermTable}
+
+@[inline] def flag (s : StartIn L m t) : TmIn t .bool := ⟨s.val.flag.id, s.valid.1⟩
+@[inline] def key (s : StartIn L m t) : TmIn t (L.sort m.key) := ⟨s.val.key.id, s.valid.2.1⟩
+@[inline] def requests (s : StartIn L m t) : TmIn t (L.sort (.list (.dsl .request [e]))) :=
+  ⟨s.val.requests.id, s.valid.2.2.1⟩
+
+end StartIn
+
+/-- A start's request slots, each flag also requiring the start's. -/
+def startItems {L : Layout} {d e : Ty} {m : MachineV T d e} (dt n : Nat) {t : TermTable} (s : StartIn L m t) :
+    Grown t (SlotsIn · [L.sort (.dsl .request [e])]) :=
+  (G.knownSlots (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).bind fun h S =>
+  G.gateSlots (s.flag.lift h) S
+
+/-- Start slots, each with a count, in `t`. -/
+abbrev CountsIn (L : Layout) {d e : Ty} (m : MachineV T d e) :=
+  In (AllIn (BothIn (SlotOf (StartSlot.slot (L := L) (m := m))) (@Tm.Valid .int)))
+
+/-- `n` plus the counts of the starts of `all` whose keys are below `key`. -/
+def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (n : TmIn t .int)
+    (all : CountsIn L m t) (key : TmIn t (L.sort m.key)) : Grown t (TmIn · .int) :=
+  (G.int 0).bind fun h1 z =>
+  (G.mapT TmIn.plain all.val fun h p hp =>
+    have hv := all.valid p hp
+    have l := h1.trans h
+    (mc.keyLt ⟨p.1.key.id, hv.1.2.1.le l⟩ (key.lift l)).bind fun h' lt =>
+    G.ite lt ⟨p.2.id, hv.2.le (l.trans h')⟩ (z.lift (h.trans h'))).bind fun h2 cs =>
+  (G.sumT cs).bind fun h3 c => G.add (n.lift (h1.trans (h2.trans h3))) c
 
 section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
@@ -66,47 +91,36 @@ section
 variable {L : Layout} {M : SolverModel} {d e : Ty}
 open TermTable
 
-/-- Gated off: every slot's flag is false. -/
-theorem gated_off {X : TermTable} {ss : List SmtSort} {g : Tm .bool} (hg : X.den M g.id = .bool false) :
-    {S S' : List (Slot ss)} → Forall2 (fun sl sl' => sl'.2 = sl.2 ∧ ∀ M,
-      X.den M sl'.1.id = .bool ((X.den M g.id).toBool && (X.den M sl.1.id).toBool)) S S' →
-    SlotsDen X M S' (S.map fun sl => (false, sl.2.dens X M))
-  | [], [], _ => trivial
-  | (_, _) :: _, (_, _) :: _, ⟨⟨h2, hf⟩, h⟩ => ⟨by rw [hf M, hg]; rfl, by simp only at h2; rw [h2], gated_off hg h⟩
-
-/-- Gated on: the slots read as before. -/
-theorem gated_on {X : TermTable} {ss : List SmtSort} {g : Tm .bool} (hg : X.den M g.id = .bool true) :
-    {S S' : List (Slot ss)} → Forall2 (fun sl sl' => sl'.2 = sl.2 ∧ ∀ M,
-      X.den M sl'.1.id = .bool ((X.den M g.id).toBool && (X.den M sl.1.id).toBool)) S S' →
-    {sv : List (Bool × List Val)} → SlotsDen X M S sv → SlotsDen X M S' sv
-  | [], [], _, [], _ => trivial
-  | (_, _) :: _, (_, _) :: _, ⟨⟨h2, hf⟩, h⟩, (_, _) :: _, ⟨hf0, hx, hS⟩ =>
-    ⟨by rw [hf M, hg, hf0]; rfl, by simp only at h2; rw [h2]; exact hx, gated_on hg h hS⟩
+/-- The slots of a list's term hold the list's items. -/
+theorem _root_.Tazuna.Smt.G.knownList_keeps {a : Ty} {dx nl dt : Nat} (hc : collD L T (.list a) [a] = .ok (dx, nl, dt))
+    {t : TermTable} (l : TmIn t (L.sort (.list a))) :
+    (G.knownSlots (L.dtOf (.list a)) dt nl [L.sort a] l).Keeps fun X S => ∀ M (xs : List (a.den T)),
+      RelV L (.list a) xs (X.den M l.id) → ∃ sv, SlotsDen X M S.val sv ∧ Holds2 (EBag L a) xs sv :=
+  fun X hX M xs hx => by
+    obtain ⟨dx', n', dt', sv, hc', hl, hv, hw, hh⟩ := (RelWith_list L).1 hx
+    rw [collD_coll hc] at hc'; cases hc'
+    obtain rfl := collD_dtOf hc
+    exact SlotsDen.holds2 (G.knownSlots_keeps _ X hX M sv hv hl hw) hh
 
 /-- A start's request slots: none where its flag is off, its requests' where on. -/
-theorem startItems_made {dx nl dt : Nat}
+theorem startItems_keeps {dx nl dt : Nat}
     (hc : collD L T (.list (.dsl .request [e])) [.dsl .request [e]] = .ok (dx, nl, dt))
-    {m : MachineV T d e} (w : StartSlot L m) {st : TermTable} (hf : w.flag.Valid st)
-    (hr : w.requests.Valid st) :
-    Made st (startItems dt nl w st) fun X S => SlotsValid X S ∧ ∀ M (b : Bool) (xs : List (RequestV T e)),
-      X.den M w.flag.id = .bool b → (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
-      ∃ sv, SlotsDen X M S sv ∧ Holds2 (EBag L (.dsl .request [e])) (if b then xs else []) sv := by
-  simp only [startItems]
-  refine Made.bind' (knownSlots_made hr) fun K st1 h1 hK => ?_
-  have hg := gateSlots_made (hf.le h1) (hK _ (Le.refl _)).1
-  refine hg.mono fun X S hX hS => ⟨hS.1, fun M b xs hb hx => ?_⟩
+    {m : MachineV T d e} {t : TermTable} (w : StartIn L m t) :
+    (startItems dt nl w).Keeps fun X S => ∀ M (b : Bool) (xs : List (RequestV T e)),
+      X.den M w.val.flag.id = .bool b →
+      (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.val.requests.id)) →
+      ∃ sv, SlotsDen X M S.val sv ∧ Holds2 (EBag L (.dsl .request [e])) (if b then xs else []) sv := by
+  unfold startItems
+  refine .bind (G.knownList_keeps hc _) fun h1 K hK => (G.gateSlots_keeps _ _).mono fun X hX hS M b xs hb hx => ?_
   cases b with
   | false =>
-    refine ⟨_, gated_off hb hS.2, ?_⟩
+    refine ⟨_, gate_false hb hS, ?_⟩
     simp only [Holds2, occupied, List.filterMap_map, Function.comp_def, ite_false, Bool.false_eq_true]
     rw [List.filterMap_eq_nil_iff.2 fun _ _ => rfl]
     trivial
   | true =>
-    obtain ⟨dx', n', dt', sv, hc', hl, hv, hw, hh⟩ := (RelWith_list L).1 (hx rfl)
-    rw [collD_coll hc] at hc'; cases hc'
-    obtain rfl := collD_dtOf hc
-    obtain ⟨sv', hS', hh'⟩ := SlotsDen.holds2 ((hK X (hg.le.trans hX)).2 M sv hv hl hw) hh
-    exact ⟨sv', gated_on hb hS.2 hS', hh'⟩
+    obtain ⟨sv', hS', hh'⟩ := hK X ((Grown.le _).trans hX) M xs (hx rfl)
+    exact ⟨sv', gate_true hb hS hS', hh'⟩
 
 abbrev sentList (m : MachineV T d e) {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (a : α) :
     List (Requester T × RequestV T e) :=
@@ -198,39 +212,33 @@ theorem rank_sum {X : TermTable} (m : MachineV T d e) {α : Type} (κ : α → m
   | [], [], _ :: _, _, h, _, _, _ | _ :: _, _ :: _, [], _, h, _, _, _ => h.elim
 
 /-- A start's base index: `n` plus the counts of the starts whose keys are below its key. -/
-theorem rankBase_made (m : MachineV T d e) {ord : OrdT (L.sort m.key)} (hord : OrdOk T L m.key ord) {n : Tm .int}
-    {all : List (StartSlot L m × Tm .int)} {s : StartSlot L m} {st : TermTable} (hn : n.Valid st)
-    (hall : ∀ p ∈ all, p.1.key.Valid st ∧ p.2.Valid st) (hs : s.key.Valid st) :
-    Made st (rankBase ord n all s st) fun X r => r.Valid X ∧ ∀ M (k0 : m.key.den0 T),
-      RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M s.key.id) →
+theorem rankBase_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (n : TmIn t .int)
+    (all : CountsIn L m t) (key : TmIn t (L.sort m.key)) :
+    (rankBase mc n all key).Keeps fun X r => ∀ M (k0 : m.key.den0 T),
+      RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M key.id) →
       ∀ {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (W : α → Nat) sv E,
-      SlotsDen X M ((all.map (·.1)).map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
-      (∀ p ∈ all, CountOk X M L m κ F W p.1 p.2) →
+      SlotsDen X M ((all.val.map (·.1)).map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
+      (∀ p ∈ all.val, CountOk X M L m κ F W p.1 p.2) →
       X.den M r.id = .int ((X.den M n.id).toInt +
         ((E.map fun b => if Ty.cmp m.key (κ b) k0 = .lt then W b else 0).sum : Nat)) := by
-  simp only [rankBase]
-  refine Made.bind' (B.int_made 0) fun z st1 h1 hz => ?_
-  refine Made.bind' (Made.mapM (R := fun p X r => r.Valid X ∧ ∀ M k0,
-      RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M s.key.id) → RankOk X M m k0 p r) all
-    fun p hp st' h' => ?_) fun rs st2 h2 hrs => ?_
-  · obtain ⟨s', c⟩ := p
-    have l' := h1.trans h'
-    refine Made.bind' (hord st' s'.key s.key ((hall _ hp).1.le l') (hs.le l')) fun o st3 h3 ho => ?_
-    have hi := B.ite_made (ho _ (Le.refl _)).1 ((hall _ hp).2.le (l'.trans h3)) ((hz _ (Le.refl _)).1.le (h'.trans h3))
-    refine hi.mono fun X r hX hr => ⟨hr.1, fun M k0 hk0 => ⟨fun h0 => ?_, fun a ha => ?_⟩⟩
-    · rw [hr.2 M, (hz X (h'.trans (h3.trans (hi.le.trans hX)))).2 M]
-      simp only at h0
-      split <;> simp_all
-    · rw [hr.2 M, ((ho X (hi.le.trans hX)).2.2 M m.key_isStructureFree a k0 ha hk0).1,
-        (hz X (h'.trans (h3.trans (hi.le.trans hX)))).2 M]
+  unfold rankBase
+  refine .bind (G.int_keeps 0) fun h1 z hz => ?_
+  refine .bind (G.mapT_keeps (R := fun p X r => ∀ M k0,
+      RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M key.id) → RankOk X M m k0 p r) _ _
+    fun p hp _ h => ?_) fun h2 rs hrs => ?_
+  · refine .bind (mc.keyLt_keeps _ _) fun h' lt hlt X hX M k0 hk0 => ?_
+    have l := (Grown.le _).trans hX
+    have hr := G.ite_keeps _ _ _ X hX M
+    have hz' : X.den M z.id = .int 0 := hz X (h.trans (h'.trans l)) M
+    simp only [TmIn.lift_id, hz'] at hr
+    refine ⟨fun h0 => ?_, fun a ha => ?_⟩
+    · refine hr.trans ?_; rw [h0]; split <;> rfl
+    · refine hr.trans ?_; rw [hlt X l M a k0 ha hk0]
       cases Ty.cmp m.key a k0 <;> rfl
-  have hv : ∀ r ∈ rs, r.Valid st2 := fun r hr => by
-    obtain ⟨_, _, h⟩ := forall2_mem_right (hrs _ (Le.refl _)) r hr; exact h.1
-  refine Made.bind' (B.sumT_made hv) fun sm st3 h3 hsm => ?_
-  have ha := B.add_made (hn.le (h1.trans (h2.trans h3))) (hsm _ (Le.refl _)).1
-  refine ha.mono fun X r hX hr => ⟨hr.1, fun M k0 hk0 α κ F W sv E hS hE hc => ?_⟩
-  rw [hr.2 M, (hsm X (ha.le.trans hX)).2 M,
-    rank_sum m κ F W k0 all rs sv E hS hE hc (forall2_imp (fun _ _ h => h.2 M k0 hk0) (hrs X (h3.trans (ha.le.trans hX))))]
+  refine .bind (G.sumT_keeps _) fun h3 sm hsm X hX M k0 hk0 α κ F W sv E hS hE hc => ?_
+  have l := (Grown.le _).trans hX
+  rw [G.add_keeps _ _ X hX M, hsm X l M,
+    rank_sum m κ F W k0 all.val rs.val sv E hS hE hc (forall2_imp (fun _ _ h => h M k0 hk0) (hrs X (h3.trans l)))]
   rfl
 
 end

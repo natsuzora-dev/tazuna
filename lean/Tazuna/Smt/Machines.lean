@@ -264,6 +264,18 @@ def MachineChecks.eqIn {X : TermTable} {m : MachineV T d e} {mc : MachineChecks 
 theorem MachineChecks.order_ok {m : MachineV T d e} (mc : MachineChecks L m) : OrdOk T L m.key mc.order.1 :=
   ordOf_made L m.key _ (need_ok.1 mc.order.2)
 
+/-- Whether the key `a` is below the key `b`. -/
+def MachineChecks.keyLt {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (a b : TmIn t (L.sort m.key)) :
+    Grown t (TmIn · .bool) :=
+  (B.grown _ (mc.order_ok t a.tm b.tm a.valid b.valid)).bind fun _ r => .pure ⟨r.val.1.id, (r.holds _ (.refl _)).1⟩
+
+theorem MachineChecks.keyLt_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable}
+    (a b : TmIn t (L.sort m.key)) : (mc.keyLt a b).Keeps fun X r => ∀ M (x y : m.key.den0 T),
+      RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree x) (X.den M a.id) →
+      RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree y) (X.den M b.id) →
+      X.den M r.id = .bool (Ty.cmp m.key x y == .lt) :=
+  .bind (B.grown_keeps _ _) fun _ _ hr X hX M x y hx hy => ((hr X hX).2.2 M m.key_isStructureFree x y hx hy).1
+
 theorem initT_made (m : MachineV T d e) (st : TermTable) :
     MadeOk st ((MachineV.initT L m).run st) fun X x => x.Valid X ∧
       ∀ M, RelV (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial) (X.den M x.id) := by

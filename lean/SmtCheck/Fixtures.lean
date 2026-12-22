@@ -243,7 +243,6 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
 
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
-  have chk := f.c.checked f.v f.hv
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
   (G.var (L.sort (.list f.v.event)) (stateWidth f.v)).bind fun h2 ev =>
@@ -251,7 +250,7 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
   (G.int 0).bind fun h4 q =>
   have l14 := h2.trans (h3.trans h4)
   have hS4 := hS.le l14
-  (encodeEvents L chk senv sl.val (h0.trans (h1.trans l14)) (sl.valid.le h4) ⟨S.val.now.id, hS4.2.1⟩
+  (encodeEvents L senv sl.val (h0.trans (h1.trans l14)) (sl.valid.le h4) ⟨S.val.now.id, hS4.2.1⟩
     ⟨S.val.data.id, hS4.1⟩ ⟨S.val.machines, hS4.2.2.2.2.2⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ q).bind fun h5 eo =>
   (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.2.2.2.2.1.le h5⟩
     ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun h6 pp =>
@@ -358,7 +357,7 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
   (G.int rs.length).bind fun h4 n =>
   have l24 := h2.trans (h3.trans h4)
   have hS4 := hS.le l24
-  (encodeSettle L (f.c.checked f.v f.hv) senv none fuel 0 (h0.trans (h1.trans l24)) ⟨S.val.now.id, hS4.2.1⟩
+  (encodeSettle L senv none fuel 0 (h0.trans (h1.trans l24)) ⟨S.val.now.id, hS4.2.1⟩
     (Q.lift (h3.trans h4))
     ⟨⟨ff.tm, ⟨S.val.data, S.val.machines, S.val.nextId, [], [], n.tm, []⟩, S.val.fresh⟩,
       ff.valid.le h4, ⟨hS4.1, hS4.2.2.2.2.2, hS4.2.2.2.1, by simp [SlotsValid], by simp [SlotsValid], n.valid,
@@ -379,7 +378,7 @@ def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
   (G.var (L.sort x.payload) (stateWidth f.v)).bind fun h4 si =>
   have l24 := h2.trans (h3.trans h4)
   have hS4 := hS.le l24
-  (encodeOwnCommand L (f.c.checked f.v f.hv) senv x hx hcc N R hd (h0.trans (h1.trans l24))
+  (encodeOwnCommand L senv x hx hcc N R hd (h0.trans (h1.trans l24))
     (σ := (Code.ofSorted (L := L) .int five.tm, ()))
     ⟨Code.Valid.ofSorted (L := L) (t := .int) rfl (five.valid.le (h3.trans h4)), trivial⟩ ⟨S.val.data.id, hS4.1⟩
     ⟨S.val.now.id, hS4.2.1⟩ ⟨S.val.fresh.id, hS4.2.2.1⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ (q.lift h4) si
@@ -411,7 +410,7 @@ def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t :
   (G.int 0).bind fun h3 q =>
   have l13 := h2.trans h3
   have hS3 := hS.le l13
-  (encodeOwnStep L (f.c.checked f.v f.hv) senv none (h0.trans (h1.trans l13)) ⟨S.val.data.id, hS3.1⟩
+  (encodeOwnStep L senv none (h0.trans (h1.trans l13)) ⟨S.val.data.id, hS3.1⟩
     ⟨S.val.now.id, hS3.2.1⟩ ⟨S.val.fresh.id, hS3.2.2.1⟩ ⟨S.val.nextId.id, hS3.2.2.2.1⟩ q (req.lift h3)
     ⟨S.val.machines, hS3.2.2.2.2.2⟩).bind fun h4 r =>
   .pure (⟨S.val, hS3.le h4⟩, req.tm, r.2.tm)

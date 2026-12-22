@@ -256,10 +256,6 @@ end G
 @[irreducible] def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Tm (.dt d)) : B (List (Slot ss)) :=
   B.typed s (G.slotsOf d dt n ss) In.val (pure [])
 
-/-- The slots `S`, each flag also requiring `f`. -/
-def gateSlots {ss : List SmtSort} (f : Tm .bool) (S : List (Slot ss)) : B (List (Slot ss)) :=
-  B.mapL (fun sl => do pure ((← B.and f sl.1), sl.2)) S
-
 def slotTerm {ss : List SmtSort} (dt : Nat) (sl : Slot ss) : B (Σ s, Tm s) := do
   pure ⟨.dt dt, ← B.ctor dt 0 (⟨.bool, sl.1⟩ :: sl.2.sigmas)⟩
 
@@ -357,21 +353,6 @@ theorem slotsOf_made {d dt n : Nat} {s : Tm (.dt d)} (hs : s.Valid st) :
       T.den M s.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → SlotsDen T M S sv := by
   unfold slotsOf
   exact B.typed_made hs fun T hT => ⟨(G.slotsOf d dt n ss _).val.valid.le hT, G.slotsOf_keeps (⟨s.id, hs⟩ : TmIn st _) T hT⟩
-
-theorem slotsValid_of_forall2 {α : Type} {R : α → Slot ss → Prop} (h : ∀ x sl, R x sl → sl.1.Valid T ∧ sl.2.Valid T) :
-    {xs : List α} → {S : List (Slot ss)} → Forall2 R xs S → SlotsValid T S
-  | [], [], _ => slotsValid_nil
-  | _ :: _, _ :: _, ⟨hr, hs⟩ => slotsValid_cons.2 ⟨h _ _ hr, slotsValid_of_forall2 h hs⟩
-
-theorem gateSlots_made {f : Tm .bool} (hf : f.Valid st) {S : List (Slot ss)} (hS : SlotsValid st S) :
-    Made st (gateSlots f S st) fun T S' => SlotsValid T S' ∧ Forall2 (fun sl sl' => sl'.2 = sl.2 ∧ ∀ M,
-      T.den M sl'.1.id = .bool ((T.den M f.id).toBool && (T.den M sl.1.id).toBool)) S S' := by
-  refine (B.mapL_made (st0 := st) (P := fun sl T sl' => (sl'.1.Valid T ∧ sl'.2.Valid T) ∧ sl'.2 = sl.2 ∧ ∀ M,
-      T.den M sl'.1.id = .bool ((T.den M f.id).toBool && (T.den M sl.1.id).toBool)) (Le.refl _) S
-    fun sl hsl st' h' => ?_).mono fun T S' _ h =>
-      ⟨slotsValid_of_forall2 (fun _ _ h => h.1) h, Ir.forall2_imp (fun _ _ h => h.2) h⟩
-  exact Made.bind' (B.and_made (hf.le h') ((hS sl hsl).1.le h')) fun g st1 h1 hg => Made.pure' fun T hT =>
-    ⟨⟨(hg T hT).1, (hS sl hsl).2.le (h'.trans (h1.trans hT))⟩, rfl, (hg T hT).2⟩
 
 /-- `S'` is `S` with each flag also requiring `f`. -/
 abbrev Gated (X : TermTable) (f : Tm .bool) (S S' : List (Slot ss)) : Prop :=

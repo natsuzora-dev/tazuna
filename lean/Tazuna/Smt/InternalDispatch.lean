@@ -343,7 +343,7 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data)) (now fresh n q : TmIn t .int)
     (req : TmIn t (.dt senv.dE)) (xs : TablesIn L v.machines t) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
     Grown t (fun u => OwnKindIn L v lf u × TmIn u .bool) :=
@@ -355,7 +355,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (h1.trans h2))).bind
       fun {t3} h3 si =>
     have l3 := h1.trans (h2.trans h3)
-    (encodeOwnCommand L chk senv x hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
+    (encodeOwnCommand L senv x hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
       (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3) (now.lift l3) (fresh.lift l3) (n.lift l3)
       (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
     have ho := oc.1.valid
@@ -384,7 +384,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (h1.trans h2))).bind
       fun {t3} h3 si =>
     have l3 := h1.trans (h2.trans h3)
-    (encodeOwnQuery L chk senv x hx hok.1.1 hok.2 (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3)
+    (encodeOwnQuery L senv x hx hok.1.1 hok.2 (hs0.trans l3) ((σ.holds _ (.refl _)).1.le h3) (data.lift l3)
       (now.lift l3) (n.lift l3) (q.lift l3) si (xs.lift l3)).bind fun {t4} h4 oc =>
     (AdmitIn.inadmissible ⟨oc.1.val.toAdmitOut, oc.1.valid.1⟩).bind fun {t5} h5 fl =>
     have hoX := oc.1.valid.le h5
@@ -400,7 +400,7 @@ open TermTable in
 theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data)) (now fresh n q : TmIn t .int)
     (req : TmIn t (.dt senv.dE)) (xs : TablesIn L v.machines t) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
-    (encodeOwnKind L chk senv hs0 data now fresh n q req xs j key hk).Keeps fun X r =>
+    (encodeOwnKind L senv hs0 data now fresh n q req xs j key hk).Keeps fun X r =>
       OwnKindMeans P senv data.tm now.tm fresh.tm n.tm q.tm req.tm xs.val j key X ⟨r.1.val, r.2.tm⟩ := by
   unfold encodeOwnKind OwnKindMeans
   rw [← senv.requests.hexternals]
@@ -638,7 +638,7 @@ def KindTested {v : ServiceV T} {lf : LayoutFacts v} (u : TermTable) (y : Tm .bo
 instance {v : ServiceV T} {lf : LayoutFacts v} : Stays (KindTested (L := L) (v := v) (lf := lf)) :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
 
-def encodeOwnStep {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (req : TmIn t (L.sort (.dsl .request [v.event]))) (xs : TablesIn L v.machines t) :
     Grown t (fun u => OwnStepIn L v lf u × TmIn u .bool) :=
@@ -649,7 +649,7 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
       (G.is senv.dE (senv.requests.externals.length + k)
         ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le hle⟩).bind fun h1 c =>
       have l1 := hle.trans h1
-      (encodeOwnKind L chk senv (hs0.trans l1) (data.lift l1) (now.lift l1) (fresh.lift l1) (n.lift l1) (q.lift l1)
+      (encodeOwnKind L senv (hs0.trans l1) (data.lift l1) (now.lift l1) (fresh.lift l1) (n.lift l1) (q.lift l1)
         ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le l1⟩ (xs.lift l1) k senv.requests.owns[k]
         (senv.requests.mem_owns k)).bind fun h2 kr =>
       .pure ⟨(c.tm, ⟨kr.1.val, kr.2.tm⟩), c.valid.le h2, kr.1.valid.1, kr.1.valid.2, kr.2.valid⟩).bind fun {t1} h1 ls =>
@@ -682,7 +682,7 @@ open TermTable in
 theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (req : TmIn t (L.sort (.dsl .request [v.event]))) (xs : TablesIn L v.machines t) :
-    (encodeOwnStep L chk senv live hs0 data now fresh n q req xs).Keeps fun X r =>
+    (encodeOwnStep L senv live hs0 data now fresh n q req xs).Keeps fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → (∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
       ∀ (a : Step.Acc v) (q0 : Nat) (x : OwnSend v),
         RelV (T := T) L (.dsl .request [v.event]) (RequestV.own x.1) (X.den M req.id) → x.1.Reach P →
@@ -705,7 +705,7 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     _ _ ?_) fun {t1} h1 ls hls => ?_
   · intro k _ u hle
     refine Grown.Keeps.bind (G.is_keeps _) fun {u1} e1 c hc => ?_
-    refine Grown.Keeps.bind (encodeOwnKind_keeps _ _ _ _ _ _ _ _ _ _ _ _ _) fun {u2} e2 kr hkr => fun X hX => ?_
+    refine Grown.Keeps.bind (encodeOwnKind_keeps chk _ _ _ _ _ _ _ _ _ _ _ _) fun {u2} e2 kr hkr => fun X hX => ?_
     dsimp only [Grown.pure] at hX ⊢
     exact ⟨fun M => (hc X (by le_chain) M).trans (by rw [senv.requests.hexternals]; rfl), hkr X hX⟩
   refine Grown.Keeps.bind (G.lit_keeps true) fun {t2} h2 tb htb => ?_

@@ -1172,7 +1172,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   have hok := senv.ok
   have hc := chk.callerStructureFree
   (StateIn.vars (L := L) (v := v) (t := t) 0).bind fun {t1} h1 S =>
-  (encodeStep L P v chk senv inp (by le_chain) S).bind fun {t2} h2 es =>
+  (encodeStep L P v senv inp (by le_chain) S).bind fun {t2} h2 es =>
   have he := es.valid
   (stateContext lf coded (S.lift h2)).bind fun {t3} h3 ctx =>
   (inp.wfT senv.inputs).bind fun {t4} h4 iwf =>
@@ -1278,7 +1278,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hok := senv.ok
   unfold kindNodes
   refine Grown.Keeps.bind (StateIn.vars_keeps 0) fun h1 S hS => ?_
-  refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h2 es hes => ?_
+  refine Grown.Keeps.bind (encodeStep_keeps chk _ _ _ _) fun h2 es hes => ?_
   refine Grown.Keeps.bind (stateContext_keeps chk coded _) fun h3 ctx hctx => ?_
   refine Grown.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := chk.callerStructureFree) inp) fun h4 iwf hiwf => ?_
   refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h5 case hcase => ?_

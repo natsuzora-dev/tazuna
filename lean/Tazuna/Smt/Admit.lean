@@ -263,21 +263,6 @@ theorem callerTerms_made {c : Ty} (hc : c.isStructureFree T = true) {callers : L
   obtain ⟨bs, hbs, rfl⟩ := map_some.1 h
   exact embedsMapM_made hc callers bs (mapM_forall2 hbs)
 
-/-- A constructor term of an ADT's variant `v`, through its layout entry `F`: related to the variant built from values
-related to its fields. -/
-theorem found_ctor_made {i : Nat} {args : List Ty} (F : Found L (.adt i args))
-    (v : Fin (TypeDecl.altsAt T i args).length) {fs : List (Σ s, Tm s)} {st : TermTable} (hfs : st.AllValid fs) :
-    Made st (B.ctor F.d v.val fs st) fun X c => (F.term c).Valid X ∧ ∀ M
-      (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
-      RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs) →
-      RelV L (.adt i args) (Adt.ofAlts (Alts.inj v y)) (X.den M (F.term c).id) :=
-  (B.ctor_made hfs).mono fun X c _ h => ⟨by simp only [Found.term, Tm.ofFound]; exact h.1.cast _, fun M y hy =>
-    (RelWith_adt L).2 ⟨F.d, F.n, F.h, by
-      rw [Adt.toAlts_ofAlts]
-      simp only [Found.term, Tm.ofFound, Tm.cast_id]
-      erw [h.2 M]
-      simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩⟩
-
 /-- A built term of the datatype as one of the type it was found for. -/
 def Found.termIn {t : Ty} (F : Found L t) {u : TermTable} (x : TmIn u (.dt F.d))
     (hs : L.sort t = .dt (L.dtOf t) := by rfl) : TmIn u (L.sort t) :=

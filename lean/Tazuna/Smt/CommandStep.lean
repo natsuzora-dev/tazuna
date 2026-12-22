@@ -39,7 +39,7 @@ abbrev CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.commands.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
     Grown t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
@@ -51,7 +51,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
-  (encodeDecide L chk senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (h0.trans l3)
+  (encodeDecide L senv (v.commands.get i) hce.1 (senv.commandResults _ hx) (senv.afters _ hx) (h0.trans l3)
     (cx.lift h3) ⟨S.val.now.id, S.valid.2.1.le l3⟩ ⟨S.val.data.id, S.valid.1.le l3⟩
     ⟨S.val.machines, fun p hp => (S.valid.2.2.2.2.2 p hp).le l3⟩ ⟨S.val.nextId.id, S.valid.2.2.2.1.le l3⟩ q).bind
     fun h4 dd =>
@@ -59,7 +59,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (G.int 1).bind fun h5 one =>
   (G.add ⟨S.val.fresh.id, S.valid.2.2.1.le (l3.trans (h4.trans h5))⟩ one).bind fun h6 f1 =>
   have l6 := l3.trans (h4.trans (h5.trans h6))
-  (encodeFinish L chk senv live (h0.trans l6) ⟨S.val.now.id, S.valid.2.1.le l6⟩ f1
+  (encodeFinish L senv live (h0.trans l6) ⟨S.val.now.id, S.valid.2.1.le l6⟩ f1
     ⟨S.val.pending.id, S.valid.2.2.2.2.1.le l6⟩ ⟨_, hd.2.2.1.le (h5.trans h6)⟩).bind fun h7 fr =>
   have l47 := h5.trans (h6.trans h7)
   (G.allT (dd.1.val.ensures.map (·.2)) fun y hy => by
@@ -101,7 +101,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
-    (encodeCommand L chk senv i live h0 S sc si).Keeps fun X r =>
+    (encodeCommand L senv i live h0 S sc si).Keeps fun X r =>
       ∀ M, RuleV.fits L.count (v.commands.get i).validates → ((v.commands.get i).decide.toClosure.fits L.count).1 →
         RuleV.fits L.count (v.commands.get i).ensures → (v.apply.toClosure.fits L.count).1 →
         RuleV.fits L.count v.invariants → SitesFit L P v →
@@ -132,7 +132,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     fun {t4} h4 dd hdd => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
   refine Grown.Keeps.bind (G.add_keeps _ _) fun {t6} h6 f1 hf1 => ?_
-  refine Grown.Keeps.bind (encodeFinish_keeps _ _ J hJl hJr _ _ _ _ _) fun {t7} h7 fr hfr => ?_
+  refine Grown.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t7} h7 fr hfr => ?_
   refine Grown.Keeps.bind (G.allT_holds _ _) fun {t8} h8 al hal => ?_
   refine Grown.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
   refine Grown.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_

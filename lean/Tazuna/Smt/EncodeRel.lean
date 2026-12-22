@@ -616,35 +616,6 @@ theorem Made.forall_models {α : Type} {st : TermTable} {r : α × TermTable} {P
     (h : ∀ M, Made st r (P M)) : Made st r fun T a => ∀ M, P M T a :=
   ⟨(h SolverModel.arbitrary).1, fun T hT M => (h M).2 T hT⟩
 
-theorem Made.mapM {α β : Type} {f : α → B β} {R : α → TermTable → β → Prop} : {st : TermTable} → (xs : List α) →
-    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → Made st' (f x st') (R x)) →
-    Made st (xs.mapM f st) fun X ys => Forall2 (fun x y => R x X y) xs ys
-  | st, [], _ => by rw [List.mapM_nil]; exact Made.pure' fun _ _ => trivial
-  | st, x :: xs, h => by
-    rw [List.mapM_cons]
-    refine Made.bind' (h x List.mem_cons_self st (TermTable.Le.refl _)) fun y st1 h1 hy => ?_
-    refine Made.bind' (Made.mapM xs fun z hz st' h' => h z (List.mem_cons_of_mem _ hz) st' (h1.trans h'))
-      fun ys st2 h2 hys => Made.pure' fun X hX => ⟨hy X (h2.trans hX), hys X hX⟩
-
-theorem Made.flatMapM_loop {α β : Type} {f : α → B (List β)} {R : α → TermTable → List β → Prop} :
-    {st : TermTable} → (xs : List α) → (acc : List (List β)) →
-    (∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → Made st' (f x st') (R x)) →
-    Made st (List.flatMapM.loop f xs acc st) fun X ys => ∃ yss, Forall2 (fun x y => R x X y) xs yss ∧
-      ys = (acc.reverse ++ yss).flatten
-  | st, [], acc, _ => by
-    simp only [List.flatMapM.loop]
-    exact Made.pure' fun _ _ => ⟨[], trivial, by simp⟩
-  | st, x :: xs, acc, h => by
-    simp only [List.flatMapM.loop]
-    refine Made.bind' (h x List.mem_cons_self st (TermTable.Le.refl _)) fun y st1 h1 hy => ?_
-    have hr := Made.flatMapM_loop xs (y :: acc) fun z hz st' h' => h z (List.mem_cons_of_mem _ hz) st' (h1.trans h')
-    exact hr.mono fun X ys hX ⟨yss, hf, he⟩ => ⟨y :: yss, ⟨hy X ((Made.le hr).trans hX), hf⟩, by simp [he]⟩
-
-theorem Made.flatMapM {α β : Type} {f : α → B (List β)} {R : α → TermTable → List β → Prop} {st : TermTable}
-    (xs : List α) (h : ∀ x ∈ xs, ∀ st' : TermTable, st.Le st' → Made st' (f x st') (R x)) :
-    Made st (xs.flatMapM f st) fun X ys => ∃ yss, Forall2 (fun x y => R x X y) xs yss ∧ ys = yss.flatten :=
-  (Made.flatMapM_loop xs [] h).mono fun _ _ _ ⟨yss, hf, he⟩ => ⟨yss, hf, by simpa using he⟩
-
 namespace MadeOk
 variable {α β : Type} {st : TermTable} {P Q : TermTable → α → Prop}
 

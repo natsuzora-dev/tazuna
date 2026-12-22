@@ -523,11 +523,11 @@ variable (L P v) in
 lines show `shown`: the kind with the condition that it is the one taken, the assertion that where it is taken its step
 from `S` holds with a well-formed input within the written bounds of valid names whose made ids are shown, stays within
 the bounds and meets `goal`, and the state its step leaves. -/
-def unrollKind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
+def unrollKind [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
     (hsh : PairsValid t shown) (sel : TmIn t .int)
     (inp : SymInput L v lf senv.nT) : Grown t (KindPartIn L v lf senv.nT) :=
-  (encodeStep L P v chk senv inp h0 S).bind fun h1 es =>
+  (encodeStep L P v senv inp h0 S).bind fun h1 es =>
   have he := es.valid
   (selectsT (sel.lift h1) inp es.out).bind fun h2 pk =>
   (inp.wfT senv.inputs).bind fun h3 wf =>
@@ -560,11 +560,11 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
     (hsh : PairsValid t shown) (sel : TmIn t .int)
     (inp : SymInput L v lf senv.nT) :
-    (unrollKind L P v chk senv goal h0 S shown hsh sel inp).Keeps fun X x =>
+    (unrollKind L P v senv goal h0 S shown hsh sel inp).Keeps fun X x =>
       KindClaim (P := P) X chk.callerStructureFree senv (goal.Means L) S.val shown sel.tm inp x.val := by
   have hc := chk.callerStructureFree
   unfold unrollKind
-  refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h1 es hes => ?_
+  refine Grown.Keeps.bind (encodeStep_keeps chk _ _ _ _) fun h1 es hes => ?_
   refine Grown.Keeps.bind (selectsT_keeps _ _ _) fun h2 pk hpk => ?_
   refine Grown.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := hc) inp) fun h3 wf hwf => ?_
   refine Grown.Keeps.bind (inputT_keeps (hc := hc) inp) fun h4 wr hwr => ?_
@@ -629,14 +629,14 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P
       (hkn X x8 M seen y hsn hy).2 hshw.2⟩
 
 variable (L P v) in
-def kindParts [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
+def kindParts [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     (shown : List (Tm .bool × Tm (L.sort .id))) :
     List (SymInput L v lf senv.nT) → {t : TermTable} → senv.tab.Le t → StateIn L v t → PairsValid t shown →
       TmIn t .int → Grown t (KindPartsIn L v lf senv.nT)
   | [], _, _, _, _, _ => .pure ⟨[], nofun⟩
   | inp :: inps, _, h0, S, hsh, sel =>
-    (unrollKind L P v chk senv goal h0 S shown hsh sel inp).bind fun h1 x =>
-    (kindParts chk senv goal shown inps (h0.trans h1) (S.lift h1) (hsh.le h1) (sel.lift h1)).bind
+    (unrollKind L P v senv goal h0 S shown hsh sel inp).bind fun h1 x =>
+    (kindParts senv goal shown inps (h0.trans h1) (S.lift h1) (hsh.le h1) (sel.lift h1)).bind
       fun h2 xs =>
     .pure ⟨x.val :: xs.val, fun y hy => (List.mem_cons.1 hy).elim (fun e => e ▸ x.valid.le h2) (xs.valid y)⟩
 
@@ -644,7 +644,7 @@ theorem kindParts_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     (shown : List (Tm .bool × Tm (L.sort .id))) :
     (inps : List (SymInput L v lf senv.nT)) → {t : TermTable} → (h0 : senv.tab.Le t) → (S : StateIn L v t) →
     (hsh : PairsValid t shown) → (sel : TmIn t .int) →
-    (kindParts L P v chk senv goal shown inps h0 S hsh sel).Keeps fun X xs =>
+    (kindParts L P v senv goal shown inps h0 S hsh sel).Keeps fun X xs =>
       Forall2 (fun inp x => KindClaim (P := P) X chk.callerStructureFree senv (goal.Means L) S.val shown sel.tm inp x) inps xs.val
   | [], _, _, _, _, _ => fun _ _ => trivial
   | inp :: inps, _, h0, S, hsh, sel => by
@@ -851,12 +851,12 @@ at the constant `b`, then its kinds' inputs: the types of its constants, its ass
 (`S` where none is, which the last assertion rules out), and so are the ids it shows. Responses are no kind of the first
 step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
-def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
+def unrollOne [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (i b : Nat) (p : Option (PickKind v)) :
     Grown t (StepPartIn L v lf senv.nT) :=
   let pk := placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
   (G.var .int b).bind fun {t1} h1 sel =>
-  (kindParts L P v chk senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (h0.trans h1)
+  (kindParts L P v senv goal shown (pk.1.filter fun inp => p.all (· == inp.kind)) (h0.trans h1)
     (S.lift h1) (hsh.le h1) sel).bind fun {t2} h2 oks =>
   have hk := oks.valid
   (stateAfter (S.lift (h1.trans h2)) oks.val fun x hx => ⟨(hk x hx).2.1, (hk x hx).2.2.2⟩).bind fun {t3} h3 S' =>
@@ -882,7 +882,7 @@ def unrollOne [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goa
 
 theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (i b : Nat) (p : Option (PickKind v)) :
-    (unrollOne L P v chk senv goal h0 S shown hsh i b p).Keeps fun X o =>
+    (unrollOne L P v senv goal h0 S shown hsh i b p).Keeps fun X o =>
       OneClaim (P := P) X chk.callerStructureFree senv (goal.Means L) S.val shown i b p o.val := by
   have hc := chk.callerStructureFree
   unfold unrollOne
@@ -992,16 +992,16 @@ abbrev UnrollPartIn (n : Nat) := In (α := UnrollPart L v lf n) UnrollPart.Valid
 variable (L P v) in
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
 lines show `shown`, with the first selector at the constant `b`. -/
-def unrollSteps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
+def unrollSteps [Runnable v] (senv : ServiceEnv L P v lf) :
     List (Option (PickKind v)) → {t : TermTable} → senv.tab.Le t → StateIn L v t →
       (shown : List (Tm .bool × Tm (L.sort .id))) → PairsValid t shown → Nat → Nat →
         Grown t (UnrollPartIn L v lf senv.nT)
   | [], _, _, S, _, _, _, _ => .pure ⟨⟨[], [], [], [], S.val⟩, nofun, S.valid, nofun⟩
   | p :: fs, _, h0, S, shown, hsh, i, b =>
-    (unrollOne L P v chk senv .taken h0 S shown hsh i b p).bind fun h1 o =>
+    (unrollOne L P v senv .taken h0 S shown hsh i b p).bind fun h1 o =>
     let after := o.val.step.after
     let shows := o.val.step.shows
-    (unrollSteps chk senv fs (h0.trans h1) ⟨after, o.valid.1⟩ (shown ++ shows)
+    (unrollSteps senv fs (h0.trans h1) ⟨after, o.valid.1⟩ (shown ++ shows)
       (List.forall_mem_append.2 ⟨hsh.le h1, o.valid.2.1.1⟩)
       (i + 1) o.val.next).bind fun h2 r =>
     .pure ⟨⟨o.val.tys ++ r.val.tys, o.val.sorts ++ r.val.sorts, o.val.asserts ++ r.val.asserts,
@@ -1012,7 +1012,7 @@ def unrollSteps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
 theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
     (fs : List (Option (PickKind v))) → {t : TermTable} → (h0 : senv.tab.Le t) → (S : StateIn L v t) →
     (shown : List (Tm .bool × Tm (L.sort .id))) → (hsh : PairsValid t shown) → (i b : Nat) →
-    (unrollSteps L P v chk senv fs h0 S shown hsh i b).Keeps fun X r =>
+    (unrollSteps L P v senv fs h0 S shown hsh i b).Keeps fun X r =>
       OneChain (P := P) X chk.callerStructureFree senv S.val shown i b fs r.val
   | [], _, _, _, _, _, _, _ => fun _ _ => .nil
   | p :: fs, _, h0, S, shown, hsh, i, b => by
@@ -1044,10 +1044,10 @@ structure BaseRoots (n : Nat) (u : TermTable) where
 variable (L P v) in
 /-- `U` with the steps `unrollSteps` builds from its last state, one per pick of `fs`. -/
 -- Irreducible so that unifying the runs built on it does not evaluate it.
-@[irreducible] def extendBase [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {t : TermTable}
+@[irreducible] def extendBase [Runnable v] (senv : ServiceEnv L P v lf) {t : TermTable}
     (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
     Grown t (BaseRoots L v lf senv.nT) :=
-  (unrollSteps L P v chk senv fs h0 ⟨U.base.last, U.valid.2.1⟩ (U.base.steps.flatMap (·.shows))
+  (unrollSteps L P v senv fs h0 ⟨U.base.last, U.valid.2.1⟩ (U.base.steps.flatMap (·.shows))
     (PairsValid.flatten fun ys hys => by
       obtain ⟨st', hst, rfl⟩ := List.mem_map.1 hys; exact (U.valid.2.2 st' hst).1)
     U.base.steps.length U.base.tys.length).bind fun h r =>
@@ -1059,7 +1059,7 @@ variable (L P v) in
 /-- `extendBase` adds to `U` the steps `unrollSteps` builds from its last state. -/
 theorem extendBase_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {t : TermTable}
     (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
-    (extendBase L P v chk senv h0 U fs).Keeps fun X U' => ∃ r,
+    (extendBase L P v senv h0 U fs).Keeps fun X U' => ∃ r,
       OneChain (P := P) X chk.callerStructureFree senv U.base.last (U.base.steps.flatMap (·.shows))
         U.base.steps.length U.base.tys.length fs r ∧
       U'.base = ⟨U.base.datatypes, U.base.tys ++ r.tys, U.base.vars ++ r.sorts, U.base.asserts ++ r.asserts,
@@ -1257,34 +1257,36 @@ abbrev BaseIn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutF
   Grown senv.tab (BaseRoots L v lf senv.nT)
 
 /-- The base `p` with a step added, built in a fork of its table. -/
-def BaseIn.extend (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v)
+def BaseIn.extend (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v]
     {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) (p : BaseIn L P v senv) : BaseIn L P v senv :=
   have hf := TermTable.le_fork p.tab
-  .weaken (p.le.trans hf) (extendBase L P v chk senv (p.le.trans hf) (p.val.lift hf) [none])
+  .weaken (p.le.trans hf) (extendBase L P v senv (p.le.trans hf) (p.val.lift hf) [none])
 
 /-- Search's base of `d` steps and its table: the base of one step fewer with a step added (`BaseIn.extend`); no steps
 in the service's table. -/
-def depthChain (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v)
+def depthChain (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v]
     {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) : Nat → BaseIn L P v senv
   | 0 => .pure ⟨initBase L P v senv, fun _ h => (nomatch h), senv.ok.init.1, fun _ h => (nomatch h)⟩
-  | d + 1 => (depthChain L P v chk senv d).extend L P v chk senv
+  | d + 1 => (depthChain L P v senv d).extend L P v senv
 
 section
 variable {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
 
+include chk
+
 /-- Search's base of `d` steps is a chain of `d` steps from the initial state, in every table that keeps its own. -/
-theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v chk senv d).tab.Le X → ∃ r,
+theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v senv d).tab.Le X → ∃ r,
     OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 (List.replicate d none) r ∧
-      (depthChain L P v chk senv d).val.base = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
+      (depthChain L P v senv d).val.base = ⟨senv.datatypes, r.tys, r.sorts, r.asserts, r.steps, r.last⟩
   | 0, X, hX => ⟨⟨[], [], [], [], senv.init⟩, .nil, rfl⟩
   | d + 1, X, hX => by
-    have hf := TermTable.le_fork (depthChain L P v chk senv d).tab
-    have hX' : (extendBase L P v chk senv ((depthChain L P v chk senv d).le.trans hf)
-        ((depthChain L P v chk senv d).val.lift hf) [none]).tab.Le X := hX
+    have hf := TermTable.le_fork (depthChain L P v senv d).tab
+    have hX' : (extendBase L P v senv ((depthChain L P v senv d).le.trans hf)
+        ((depthChain L P v senv d).val.lift hf) [none]).tab.Le X := hX
     obtain ⟨r', hr', hU⟩ := extendBase_keeps chk senv _ _ [none] X hX'
-    obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hf.trans ((extendBase L P v chk senv _ _ [none]).le.trans hX'))
-    show ∃ r, _ ∧ (extendBase L P v chk senv ((depthChain L P v chk senv d).le.trans hf)
-      ((depthChain L P v chk senv d).val.lift hf) [none]).val.base = _
+    obtain ⟨r, hr, hb⟩ := depthChain_chain d X (hf.trans ((extendBase L P v senv _ _ [none]).le.trans hX'))
+    show ∃ r, _ ∧ (extendBase L P v senv ((depthChain L P v senv d).le.trans hf)
+      ((depthChain L P v senv d).val.lift hf) [none]).val.base = _
     rw [hU]
     simp only [BaseRoots.lift] at hr' ⊢
     rw [hb] at hr' ⊢
@@ -1293,13 +1295,13 @@ theorem depthChain_chain : (d : Nat) → ∀ X, (depthChain L P v chk senv d).ta
     rw [hlen] at hr'
     exact ⟨r.append r', by rw [List.replicate_succ']; exact hr.append (by simpa using hr'), rfl⟩
 
-theorem depthChain_dts (d : Nat) : L.datatypes? lf.table = some (depthChain L P v chk senv d).val.base.datatypes := by
+theorem depthChain_dts (d : Nat) : L.datatypes? lf.table = some (depthChain L P v senv d).val.base.datatypes := by
   obtain ⟨r, -, hb⟩ := depthChain_chain chk senv d _ (.refl _)
   rw [hb]
   exact senv.hdatatypes
 
 theorem depthChain_vars (d : Nat) :
-    (depthChain L P v chk senv d).val.base.tys.mapM L.sort? = some (depthChain L P v chk senv d).val.base.vars := by
+    (depthChain L P v senv d).val.base.tys.mapM L.sort? = some (depthChain L P v senv d).val.base.vars := by
   obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv d _ (.refl _)
   rw [hb]
   exact hr.sorts
@@ -1307,16 +1309,16 @@ theorem depthChain_vars (d : Nat) :
 /-- What holds of every input kind's types holds of every constant's type search's base of `d` steps declares. -/
 theorem depthChain_tys_all {Q : Ty → Prop} (h0 : Q .int)
     (hq : ∀ ans, ∀ p ∈ unrollKinds (L := L) v lf senv.nT ans, ∀ c, ∀ t ∈ (p.2 c).tys, Q t) (d : Nat) :
-    ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, Q t := by
+    ∀ t ∈ (depthChain L P v senv d).val.base.tys, Q t := by
   obtain ⟨r, hr, hb⟩ := depthChain_chain chk senv d _ (.refl _)
   rw [hb]
   exact hr.tys_all h0 hq
 
-theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v chk senv d).val.base.tys, t.within T.size = true :=
+theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v senv d).val.base.tys, t.within T.size = true :=
   depthChain_tys_all chk senv (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) d
 
 theorem cube_sorts (hL : SortedLayout L lf.table) (d : Nat) :
-    SortsInhabited L lf.table (depthChain L P v chk senv d).val.base.tys :=
+    SortsInhabited L lf.table (depthChain L P v senv d).val.base.tys :=
   sorts_inhabited hL (depthChain_dts chk senv d) (depthChain_vars chk senv d) fun t ht => .inl
     (lf.isStructureFree_push (depthChain_within chk senv d t ht)
       (depthChain_tys_all chk senv (Q := fun t => t.isStructureFree T = true) rfl

@@ -72,14 +72,14 @@ variable (L : Layout) {P : List (AnySite T)}
 
 /-- An own request's answer `ac`: its `on_response` at the captures `σ`, and the events it returns applied to the
 state's terms, with the conditions that the closure fits, that its application does and that the events do. -/
-def encodeOwnAnswer {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnAnswer {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {r : Ty} {Γ : List Ty} {site : StructureFreeSite T Γ (Ty.fn [r] (.list v.event))}
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (ac : CodeIn L r t) (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
     Grown t (fun u => EventsIn L v lf u × TmIn u .bool × TmIn u .bool × TmIn u .bool) :=
   (encodeOnResponse L senv.events hd h0 hσ ac).bind fun h1 oe =>
-  (encodeEvents L chk senv oe.1.val (h0.trans h1) oe.1.valid (now.lift h1) (data.lift h1)
+  (encodeEvents L senv oe.1.val (h0.trans h1) oe.1.valid (now.lift h1) (data.lift h1)
     (xs.lift h1) (n.lift h1) (q.lift h1)).bind fun h2 eo =>
   .pure (eo.1, oe.2.1.lift h2, oe.2.2.lift h2, eo.2)
 
@@ -90,7 +90,7 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (ac : CodeIn L r t) (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
     (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    (encodeOwnAnswer L chk senv hd h0 hσ ac data now xs n q).Keeps fun X o =>
+    (encodeOwnAnswer L senv hd h0 hσ ac data now xs n q).Keeps fun X o =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ env y, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ →
         Smt.Rel (T := T) M L t r (Ty.up _ hr y) ac.val →
         (∀ s : State v, X.den M now.id = .int s.now →
@@ -136,7 +136,7 @@ abbrev OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
@@ -148,7 +148,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   (encodeOwnContext L (senv.ownCommandContexts x hx) (data.lift h1) (now.lift h1) (fresh.lift h1) (si.lift h1)).bind
     fun {t2} h2 cx =>
   have l2 := h1.trans h2
-  (encodeDecide L chk senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
+  (encodeDecide L senv x hcc (senv.ownCommandResults x hx) (senv.ownAfters x hx) (h0.trans l2) cx (now.lift l2)
     (data.lift l2) (xs.lift l2) (n.lift l2) (q.lift l2)).bind fun {t3} h3 dd =>
   have hdd := dd.1.valid
   (G.ctor N.d 0 .nil).bind fun {t4} h4 cn =>
@@ -158,7 +158,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   (G.ite (s := .dt R.d) ⟨dd.1.val.ok.id, hdd.1.le l36⟩ (okc.lift h6) erc).bind fun {t7} h7 ans =>
   have l7 := l2.trans (h3.trans (l36.trans h7))
   have hA7 := hdd.2.2.1.le (l36.trans h7)
-  (encodeOwnAnswer L chk senv hd (h0.trans l7) (hσ.le l7)
+  (encodeOwnAnswer L senv hd (h0.trans l7) (hσ.le l7)
     ⟨Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term ans.tm), Code.Valid.ofSorted rfl (ans.valid.cast _)⟩
     ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift l7) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
     ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
@@ -193,7 +193,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     {d : SiteDef T L Γ [Ty.result Ty.nil x.rejection] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable}
     (h0 : senv.tab.Le t) {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ) (data : TmIn t (L.sort v.data))
     (now fresh n q : TmIn t .int) (si : TmIn t (L.sort x.payload)) (xs : TablesIn L v.machines t) :
-    (encodeOwnCommand L chk senv x hx hcc N R hd h0 hσ data now fresh n q si xs).Keeps fun X r =>
+    (encodeOwnCommand L senv x hx hcc N R hd h0 hσ data now fresh n q si xs).Keeps fun X r =>
       ∀ M, RuleV.fits L.count x.validates → (x.decide.toClosure.fits L.count).1 → RuleV.fits L.count x.ensures →
         (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) payload env, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ →
         ∀ (f1 : Tm .int) (q0 : Nat),
@@ -422,7 +422,7 @@ abbrev OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α :
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ)
@@ -436,7 +436,7 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
       fun _ _ _ h => ⟨h.1, h.2.1⟩)).bind fun h3 oc =>
   have hoc := oc.holds _ (.refl _)
   have l3 := l2.trans h3
-  (encodeOwnAnswer L chk senv hd (h0.trans l3) (hσ.le l3) ⟨oc.val.1, hoc.1⟩ (data.lift l3)
+  (encodeOwnAnswer L senv hd (h0.trans l3) (hσ.le l3) ⟨oc.val.1, hoc.1⟩ (data.lift l3)
     (now.lift l3) (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 oe =>
   (G.andT oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
   (G.andT (oe.2.1.lift h5) a45).bind fun h6 a35 =>
@@ -458,7 +458,7 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) {σ : Codes L Γ} (hσ : Codes.Valid t Γ σ)
     (data : TmIn t (L.sort v.data)) (now n q : TmIn t .int) (si : TmIn t (L.sort x.payload))
     (xs : TablesIn L v.machines t) :
-    (encodeOwnQuery L chk senv x hx hqc hd h0 hσ data now n q si xs).Keeps fun X r =>
+    (encodeOwnQuery L senv x hx hqc hd h0 hσ data now n q si xs).Keeps fun X r =>
       ∀ M, RuleV.fits L.count x.validates → (x.resolve.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
         ∀ (a : Step.Acc v) payload env, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ →
         ∀ (fresh : Tm .int) (q0 : Nat),

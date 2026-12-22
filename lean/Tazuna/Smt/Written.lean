@@ -1,3 +1,4 @@
+import Tazuna.Smt.SlotBuild
 import Tazuna.Smt.State
 
 namespace Tazuna.Smt
@@ -19,14 +20,11 @@ def iteT {t : TermTable} (c : Read t .bool) (a b : TmIn t .bool) : Grown t (TmIn
   if a.node.lit? = some (.bool true) ∧ b.node.lit? = some (.bool true) then G.lit true
   else (c.build (.refl t)).bind fun h i => G.ite i (a.lift h) (b.lift h)
 
-/-- That at most `n` of the slots are occupied, asked only where there are more slots than that. The count is the
-expression encoder's, untyped until it is. -/
+/-- That at most `n` of the slots are occupied, asked only where there are more slots than that. -/
 def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) {t : TermTable} (S : SlotsIn t ss) : Grown t (TmIn · .bool) :=
   match n with
   | some n => if n < k then
-      (B.grown _ (sizeT_made S.valid)).bind fun _ s =>
-      (G.int n).bind fun h2 m =>
-      G.le ⟨s.val.id, (s.holds _ h2).1⟩ m
+      (G.sizeT S).bind fun _ s => (G.int n).bind fun h2 m => G.le (s.lift h2) m
     else G.lit true
   | none => G.lit true
 
@@ -235,10 +233,10 @@ theorem sizeLeT_holds {ss : List SmtSort} (n : Option Nat) (k : Nat) {t : TermTa
     unfold sizeLeT
     dsimp only
     split
-    · refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 s hs => ?_
+    · refine Grown.Keeps.bind (G.sizeT_keeps _) fun h1 s hs => ?_
       refine Grown.Keeps.bind (G.int_keeps _) fun h2 m hm => (G.le_keeps _ _).mono fun X hX hr M sv hSD _ => ?_
       have l2 := (Grown.le _).trans hX
-      simp only [TermTable.Holds, TmIn.tm, hr M, (hs X (h2.trans l2)).2 M sv hSD, hm X l2 M, Val.toBool, Val.toInt,
+      simp only [TermTable.Holds, TmIn.tm, hr M, TmIn.lift_id, hs X (h2.trans l2) M sv hSD, hm X l2 M, Val.toBool, Val.toInt,
         Written.le, decide_eq_true_eq]
       omega
     · exact (G.lit_holds true).mono fun X _ h M sv _ hk => by

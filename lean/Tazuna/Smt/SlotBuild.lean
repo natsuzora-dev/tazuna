@@ -35,8 +35,31 @@ abbrev EqIn (s : SmtSort) := FnIn (fun t => TmIn t s × TmIn t s) (TmIn · .bool
 
 instance (ss : List SmtSort) : Stays (α := no_index (List (Slot ss))) (SlotsValid (ss := ss)) := ⟨fun h hle => h.le hle⟩
 
+@[inline] def TmIn.cast {t : TermTable} {s s' : SmtSort} (h : s = s') (x : TmIn t s) : TmIn t s' := ⟨x.id, x.valid.cast h⟩
+
 /-- Terms of one sort in `t`. -/
 abbrev TmsIn (s : SmtSort) := In (AllIn (@Tm.Valid s))
+
+section
+variable {X : TermTable} {M : SolverModel} {ss : List SmtSort}
+
+theorem gate_true {f : Tm .bool} (hf : X.den M f.id = .bool true) : {S S' : List (Slot ss)} → Gated X f S S' →
+    {sv : List (Bool × List Val)} → SlotsDen X M S sv → SlotsDen X M S' sv
+  | [], [], _, [], _ => trivial
+  | _ :: _, _ :: _, ⟨⟨hx, hg⟩, hS⟩, (_, _) :: _, ⟨hgb, hxs, hS'⟩ =>
+    ⟨by rw [hg M, hf, hgb]; rfl, by rw [hx]; exact hxs, gate_true hf hS hS'⟩
+  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
+
+theorem gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) : {S S' : List (Slot ss)} → Gated X f S S' →
+    SlotsDen X M S' (S.map fun sl => (false, sl.2.dens X M))
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨⟨hx, hg⟩, hS⟩ => ⟨by rw [hg M, hf]; rfl, by rw [hx], gate_false hf hS⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem occupied_false {α : Type} (g : α → List Val) (S : List α) : occupied (S.map fun a => (false, g a)) = [] := by
+  induction S <;> simp [occupied]
+
+end
 
 namespace G
 variable {ss : List SmtSort} {t : TermTable} {s r : SmtSort} {β : Type}
@@ -118,6 +141,11 @@ theorem anySlotT_keeps (qs : TmsIn .bool t) : (anySlotT S qs).Keeps fun X r => �
 
 end
 
+theorem ctor_keeps (d k : Nat) (as : ArgsIn t) : (ctor d k as).Keeps fun X x => ∀ M, X.den M x.id = .ctor d k (X.dens M as.args) :=
+  fun X hX M => by
+    have hle := (ctor d k as).le.trans hX
+    rw [TmIn.den_at _ hX, Grown.val_den, ctor_den, TermTable.dens_le hle M as.valid]
+
 /-- A slot as a term of the slot datatype `dt`. -/
 def slotTerm (dt : Nat) (sl : Slot ss) (h : sl.1.Valid t ∧ sl.2.Valid t) : Grown t (TmIn · (.dt dt)) :=
   ctor dt 0 ⟨⟨.bool, sl.1⟩ :: sl.2.sigmas, by
@@ -182,6 +210,15 @@ def slotsBy (S : SlotsBy slot t) : SlotsIn t ss := ⟨S.val.map slot, S.valid⟩
 /-- One of the values, in a later table. -/
 def slotMem (S : SlotsBy slot t) (h : t.Le u) {x : α} (hx : x ∈ S.val) : In (SlotOf slot) u :=
   ⟨x, Stays.le (V := SlotOf slot) (S.valid _ (List.mem_map_of_mem hx)) h⟩
+
+/-- The values' slots, item by item, as one list. -/
+def slotsFlat (S : In (AllIn fun u (xs : List α) => SlotsValid u (xs.map slot)) t) : SlotsBy slot t :=
+  ⟨S.val.flatten, List.forall_mem_map.2 fun _ hx =>
+    have ⟨xs, hxs, hx⟩ := List.mem_flatten.1 hx; S.valid xs hxs _ (List.mem_map_of_mem hx)⟩
+
+/-- The values of both, in the later one's table. -/
+def slotsAppend (S : SlotsBy slot t) (h : t.Le u) (S' : SlotsBy slot u) : SlotsBy slot u :=
+  ⟨S.val ++ S'.val, by rw [List.map_append]; exact slotsValid_append.2 ⟨S.valid.le h, S'.valid⟩⟩
 
 end
 
@@ -274,28 +311,148 @@ theorem anyBothT_keeps (S : SlotsIn t ss) (qs : TmsIn .bool t) : (anyBothT S qs)
       rw [List.any_cons, List.any_cons, go S qs as sv ys h hA, ha M, hf, hq]; rfl
   exact go S qs as sv ys h hA
 
-/-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`) read through the constructors it
-builds. -/
+/-- Slot `i` of the collection `lst` (datatype `d`, slots of datatype `dt`), read through the constructors it builds. -/
+def knownSlot (d dt i : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Grown t (SlotIn · ss) :=
+  (selK d 0 i lst).bind fun _ x => slotK dt ss x
+
+theorem knownSlot_keeps {d dt i : Nat} (lst : TmIn t (.dt d)) : (knownSlot d dt i ss lst).Keeps fun X r =>
+    ∀ M b vs, M.sel d 0 i (X.den M lst.id) = .ctor dt 0 (.bool b :: vs) → vs.length = ss.length →
+      B.SlotReads X M (b, vs) r.slot :=
+  .bind (selK_keeps _) fun _ y hy X hX M b vs hv hl => by
+    have hle := (slotK dt ss y).le.trans hX
+    have e := slotK_sat dt ss y M
+    rw [show y.den M = _ from (y.den_at hle M).symm.trans ((hy X hle M).trans hv)] at e
+    have hf := (TermTable.den_le hX M (TmIn.id_lt _)).trans e.1
+    refine ⟨hf.trans (by simp), fun hb => ?_⟩
+    dsimp only at hb
+    refine (SlotItems.dens_le hX M (ItemsIn.valid _)).trans ((e.2 (e.1.trans (by simp [hb]))).trans ?_)
+    rw [sels_ctor M 1 ss.length (by simp [hl]; omega)]
+    simp
+
+/-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`), as `knownSlot` reads them. -/
 def knownSlotsAll (d dt n : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Grown t (SlotsIn · ss) :=
   mapT (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩)
-    (List.range n) fun h i _ => (selK d 0 i (lst.lift h)).bind fun _ x => slotK dt ss x
+    (List.range n) fun h i _ => knownSlot d dt i ss (lst.lift h)
 
 theorem knownSlotsAll_keeps {d dt n : Nat} (lst : TmIn t (.dt d)) :
     (knownSlotsAll d dt n ss lst).Keeps fun X S => S.val.length = n ∧ ∀ M sv, X.den M lst.id = slotsVal d dt sv →
       sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → Forall2 (B.SlotReads X M) sv S.val :=
   (mapT_keeps (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss))
-    (R := fun i X sl => ∀ M, B.SlotOk X M dt (M.sel d 0 i (X.den M lst.id)) sl) _ _ fun i _ u h X hX M => by
-      let y := (selK (s := .dt dt) d 0 i (lst.lift h)).val
-      have hle := (slotK dt ss y).le
-      have e := slotK_sat dt ss y M
-      have ey : y.den M = M.sel d 0 i (X.den M lst.id) := by
-        rw [show y.den M = _ from selK_den _ M, TmIn.den_lift, lst.den_at (h.trans ((selK d 0 i (lst.lift h)).le.trans (hle.trans hX)))]
-      simp only [Grown.Sat, SlotSat, TmIn.den, ItemsIn.dens] at e
-      refine ⟨(TermTable.den_le hX M (TmIn.id_lt _)).trans (e.1.trans (by rw [← ey]; rfl)), fun hb => ?_⟩
-      refine (SlotItems.dens_le hX M (ItemsIn.valid _)).trans ((e.2 ((TermTable.den_le hX M (TmIn.id_lt _)).symm.trans hb)).trans ?_)
-      rw [← ey]; rfl).mono
-    fun X _ h => ⟨by have := Ir.forall2_length h; simp at this; omega, fun M sv hv hn hw =>
+    (R := fun i X sl => ∀ M b vs, M.sel d 0 i (X.den M lst.id) = .ctor dt 0 (.bool b :: vs) →
+      vs.length = ss.length → B.SlotReads X M (b, vs) sl) _ _ fun _ _ _ _ => knownSlot_keeps _).mono
+    fun X _ h => ⟨by simpa using (Ir.forall2_length h).symm, fun M sv hv hn hw =>
       slotReads_of hv hw (by rw [hn]; exact Ir.forall2_imp (fun _ _ h => h M) h)⟩
+
+/-- The slots whose flag is not the literal `false`. -/
+def liveSlots (S : SlotsIn t ss) : SlotsIn t ss :=
+  ⟨S.val.filter fun sl => !B.isFalse t sl.1, fun sl h => S.valid sl (List.mem_filter.1 h).1⟩
+
+/-- `knownSlotsAll`, the ones whose flag is the literal `false` left out. -/
+def knownSlots (d dt n : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Grown t (SlotsIn · ss) :=
+  (knownSlotsAll d dt n ss lst).bind fun _ S => .pure (liveSlots S)
+
+theorem knownSlots_keeps {d dt n : Nat} (lst : TmIn t (.dt d)) :
+    (knownSlots d dt n ss lst).Keeps fun X S => ∀ M sv, X.den M lst.id = slotsVal d dt sv → sv.length = n →
+      (∀ p ∈ sv, p.2.length = ss.length) → ∃ sv', SlotsDen X M S.val sv' ∧ occupied sv' = occupied sv :=
+  .bind (knownSlotsAll_keeps _) fun _ _ hS X hX M sv hv hn hw => slotReads_live hX ((hS X hX).2 M sv hv hn hw)
+
+/-- The `n` slots of the collection (datatype `dl`, slots of datatype `dt`) that constructor 0 of `r` (datatype `d`)
+holds first, each flag also requiring that constructor, read as `knownSlots` reads. -/
+def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : TmIn t (.dt d)) : Grown t (SlotsIn · ss) :=
+  (caseK (s := .dt dl) d 0 0 r).bind fun _ c =>
+  (mapT (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩)
+    (List.range n) fun h i _ => (knownSlot dl dt i ss (c.2.lift h)).bind fun h1 sl =>
+      (andK (c.1.lift (h.trans h1)) sl.flag).bind fun h2 g => .pure ⟨g, sl.items.lift h2⟩).bind fun _ S =>
+  .pure (liveSlots S)
+
+theorem knownOkSlots_keeps {d dl dt n : Nat} (r : TmIn t (.dt d)) :
+    (knownOkSlots d dl dt n ss r).Keeps fun X S => ∀ M,
+      ((X.den M r.id).is d 0 = false → ∃ sv', SlotsDen X M S.val sv' ∧ occupied sv' = []) ∧
+      ∀ sv, M.sel d 0 0 (X.den M r.id) = slotsVal dl dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
+        (X.den M r.id).is d 0 = true → ∃ sv', SlotsDen X M S.val sv' ∧ occupied sv' = occupied sv := by
+  refine .bind (caseK_keeps _) fun _ c hc => ?_
+  refine .bind (mapT_keeps (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (R := fun i X sl => ∀ M,
+      (X.den M c.1.id = .bool false → X.den M sl.1.id = .bool false) ∧
+      (X.den M c.1.id = .bool true → ∀ b vs, M.sel dl 0 i (X.den M c.2.id) = .ctor dt 0 (.bool b :: vs) →
+        vs.length = ss.length → B.SlotReads X M (b, vs) sl)) _ _ fun i _ u h =>
+    .bind (knownSlot_keeps _) fun h1 sl hsl => .bind (andK_keeps _ _) fun h2 g hg X hX M => ?_) fun h3 S hS X hX M => ?_
+  · have ea := hg X hX M
+    refine ⟨fun hf => ea.trans (by rw [TmIn.lift_id, hf]; rfl), fun ht b vs hv hl => ?_⟩
+    have es := hsl X (h2.trans hX) M b vs (by rw [TmIn.lift_id]; exact hv) hl
+    exact ⟨ea.trans (by rw [TmIn.lift_id, ht, show X.den M sl.flag.id = _ from es.1]; rfl), es.2⟩
+  · have hP := hS X hX
+    have hc := hc X (h3.trans hX) M
+    refine ⟨fun hf => ?_, fun sv hv hl hw ht => ?_⟩
+    · have hR : Forall2 (B.SlotReads X M) (List.replicate n (false, ([] : List Val))) S.val := by
+        rw [List.range_eq_range'] at hP
+        exact forall2_range' 0 _ (by simpa using hP) fun i hi sl h =>
+          ⟨by simpa using (h M).1 (hc.1.trans (congrArg _ hf)), fun h => by simp at h⟩
+      obtain ⟨sv', h1, h2⟩ := slotReads_live hX hR
+      exact ⟨sv', h1, h2.trans (occupied_empty [] n)⟩
+    · have hg : X.den M c.1.id = .bool true := hc.1.trans (congrArg _ ht)
+      exact slotReads_live hX (slotReads_of ((hc.2 hg).trans hv) hw
+        (by rw [hl]; exact Ir.forall2_imp (fun _ _ h => (h M).2 hg) hP))
+
+/-- `S`, each flag also requiring `f`. -/
+def gateSlots (f : TmIn t .bool) (S : SlotsIn t ss) : Grown t (SlotsIn · ss) :=
+  mapT (V := SlotOf fun sl : Slot ss => sl) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
+    fun h sl hsl =>
+      have hv := S.valid sl hsl
+      (and (f.lift h) ⟨sl.1.id, hv.1.le h⟩).bind fun h1 g => .pure ⟨g, ⟨sl.2, hv.2.le (h.trans h1)⟩⟩
+
+theorem gateSlots_keeps (f : TmIn t .bool) (S : SlotsIn t ss) :
+    (gateSlots f S).Keeps fun X r => Gated X f.tm S.val r.val :=
+  mapT_keeps _ _ fun _ _ _ _ => .bind (and_keeps _ _) fun _ _ hg X hX => ⟨rfl, hg X hX⟩
+
+/-- `1` where `f` holds, else `0`. -/
+def oneIf (f : TmIn t .bool) : Grown t (TmIn · .int) :=
+  (int 1).bind fun h1 o => (int 0).bind fun h2 z => ite (f.lift (h1.trans h2)) (o.lift h2) z
+
+theorem oneIf_keeps (f : TmIn t .bool) :
+    (oneIf f).Keeps fun X r => ∀ M, X.den M r.id = .int (if (X.den M f.id).toBool then 1 else 0) :=
+  .bind (int_keeps 1) fun h1 o ho => .bind (int_keeps 0) fun h2 z hz X hX M => by
+    have h3 := (Grown.le _).trans hX
+    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, ho X (h2.trans h3) M, hz X h3 M]; split <;> rfl
+
+/-- How many slots are occupied. -/
+def sizeT (S : SlotsIn t ss) : Grown t (TmIn · .int) :=
+  foldT (V := SlotOf fun sl : Slot ss => sl) (fun x => oneIf ⟨x.val.1.id, x.valid.1⟩) add (int 0) S.val S.valid
+
+theorem sizeT_keeps (S : SlotsIn t ss) : (sizeT S).Keeps fun X r => ∀ M sv, SlotsDen X M S.val sv →
+    X.den M r.id = .int (occupied sv).length :=
+  (foldT_keeps (V := SlotOf fun sl : Slot ss => sl) (one := fun x => oneIf ⟨x.val.1.id, x.valid.1⟩)
+    (oneV := fun X M sl => .int (if (X.den M sl.1.id).toBool then 1 else 0))
+    (opV := fun a b => .int (a.toInt + b.toInt)) (fun _ => oneIf_keeps _) add_keeps
+    (int_keeps 0) _ S.valid).mono fun X _ h M sv hS => by
+      refine (h M).trans ?_
+      generalize S.val = S at hS
+      induction S generalizing sv with
+      | nil => match sv, hS with | [], _ => rfl
+      | cons sl S ih => match sv, hS with
+        | (b, _) :: sv, ⟨hf, _, hS⟩ =>
+          rw [List.foldr_cons, ih sv hS, hf]
+          cases b <;> simp [occupied, Val.toBool, Val.toInt]; omega
+
+/-- The sum of `as`, the last with `0`. -/
+def sumT (as : TmsIn .int t) : Grown t (TmIn · .int) :=
+  foldT (V := @Tm.Valid .int) (fun x => .pure ⟨x.val.id, x.valid⟩) add (int 0) as.val as.valid
+
+theorem sumT_keeps (as : TmsIn .int t) : (sumT as).Keeps fun X r => ∀ M,
+    X.den M r.id = .int (as.val.map fun a => (X.den M a.id).toInt).sum :=
+  (foldT_keeps (V := @Tm.Valid .int) (oneV := fun X M a => X.den M a.id) (opV := fun a b => .int (a.toInt + b.toInt))
+    (fun _ _ _ _ => rfl) add_keeps (int_keeps 0) _ as.valid).mono fun X _ h M => (h M).trans <| by
+      induction as.val with
+      | nil => rfl
+      | cons a as ih => rw [List.foldr_cons, ih]; rfl
+
+/-- The number after `n` where `f` takes `n`, else `n`. -/
+def nextT (n : TmIn t .int) (f : TmIn t .bool) : Grown t (TmIn · .int) := (oneIf f).bind fun h i => add (n.lift h) i
+
+theorem nextT_keeps (n : TmIn t .int) (f : TmIn t .bool) : (nextT n f).Keeps fun X r => ∀ M (k : Nat) (b : Bool),
+    X.den M f.id = .bool b → X.den M n.id = .int k → X.den M r.id = .int ((k + (if b then 1 else 0) : Nat) : Int) :=
+  .bind (oneIf_keeps _) fun _ i hi X hX M k b hf hn => by
+    rw [add_keeps _ _ X hX M, hi X ((Grown.le _).trans hX) M, TmIn.lift_id, hn, hf]
+    cases b <;> simp [Val.toBool, Val.toInt]
 
 end G
 

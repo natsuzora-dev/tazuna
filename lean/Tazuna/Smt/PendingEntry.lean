@@ -199,19 +199,34 @@ theorem shapeIdxs_getElem? {shs : List (PendingShape T e)} {ds : List (String ×
   simp only [shapeIdxs, List.getElem?_map, List.getElem?_attach, hki, Option.pmap_some, Option.map_some]
 
 variable (L) in
-def entryAt (dE dP dk : Nat) (keyT : List (Σ s, Tm s)) (req : Tm (.dt dE)) (key : ExternalKey) (i j : Nat) :
-    B (Tm (.dt dP)) := do
-  B.ctor dP j [⟨_, ← B.ctor dk 0 keyT⟩, ⟨L.sort key.payload, ← B.sel dE i 0 req⟩,
-    ⟨L.sort (.tuple key.ensures.keyΓ), ← B.sel dE i 1 req⟩, ⟨L.sort (.tuple key.response.Γ), ← B.sel dE i 2 req⟩]
+def entryAt {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.dt dE)) (key : ExternalKey) (i j : Nat) :
+    Grown t (TmIn · (.dt dP)) :=
+  (G.ctor dk 0 keyT).bind fun h1 k =>
+  (G.sel (s := L.sort key.payload) dE i 0 (req.lift h1)).bind fun h2 a =>
+  (G.sel (s := L.sort (.tuple key.ensures.keyΓ)) dE i 1 (req.lift (h1.trans h2))).bind fun h3 b =>
+  (G.sel (s := L.sort (.tuple key.response.Γ)) dE i 2 (req.lift (h1.trans (h2.trans h3)))).bind fun h4 c =>
+  G.ctor dP j (.cons (k.lift (h2.trans (h3.trans h4))) <| .cons (a.lift (h3.trans h4)) <| .cons (b.lift h4) <| .cons c .nil)
+
+/-- A term by the constructor `i` of `dE` that `req` has: `one` of it and the number `js` gives it, or `dflt` where `js`
+gives it none. `one` is a parameter so that this unfolds without it. -/
+def byConstructor {α : Type} {s : SmtSort} (dE : Nat)
+    (one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Grown u (TmIn · s)) :
+    {t : TermTable} → TmIn t s → ArgsIn t → TmIn t (.dt dE) → Nat → List (α × Option Nat) → Grown t (TmIn · s)
+  | _, dflt, _, _, _, [] => .pure dflt
+  | _, dflt, as, req, i, (_, none) :: js => byConstructor dE one dflt as req (i + 1) js
+  | _, _, as, req, i, [(key, some j)] => one as req key i j
+  | _, dflt, as, req, i, (key, some j) :: js =>
+    (G.is dE i req).bind fun h1 g =>
+    (one (as.lift h1) (req.lift h1) key i j).bind fun h2 a =>
+    have l := h1.trans h2
+    (byConstructor dE one (dflt.lift l) (as.lift l) (req.lift l) (i + 1) js).bind fun h3 b =>
+    G.ite (g.lift (h2.trans h3)) (a.lift h3) b
 
 variable (L) in
-def entryT (dE dP dk : Nat) (dflt : Tm (.dt dP)) (keyT : List (Σ s, Tm s)) (req : Tm (.dt dE)) :
-    Nat → List (ExternalKey × Option Nat) → B (Tm (.dt dP))
-  | _, [] => pure dflt
-  | i, (_, none) :: js => entryT dE dP dk dflt keyT req (i + 1) js
-  | i, [(key, some j)] => entryAt L dE dP dk keyT req key i j
-  | i, (key, some j) :: js => do
-    B.ite (← B.is dE i req) (← entryAt L dE dP dk keyT req key i j) (← entryT dE dP dk dflt keyT req (i + 1) js)
+/-- A request's pending entry: at each constructor `js` gives a shape, the entry of that shape. -/
+def entryT {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (keyT : ArgsIn t) (req : TmIn t (.dt dE))
+    (js : List (ExternalKey × Option Nat)) : Grown t (TmIn · (.dt dP)) :=
+  byConstructor dE (entryAt L dE dP dk) dflt keyT req 0 js
 
 def ShapedFrom (shs : List (PendingShape T e)) (ds : List (String × (ExternalDeclaredV T))) (snd : Requester T) (req : RequestV T e) :
     Prop :=
@@ -294,79 +309,72 @@ noncomputable abbrev entryVal (X : TermTable) (M : SolverModel) (dE dP dk : Nat)
   .ctor dP j [.ctor dk 0 (X.dens M keyT), M.sel dE i 0 (X.den M req.id), M.sel dE i 1 (X.den M req.id),
     M.sel dE i 2 (X.den M req.id)]
 
-theorem entryAt_made (dE dP dk : Nat) {keyT : List (Σ s, Tm s)} {req : Tm (.dt dE)} (key : ExternalKey) (i j : Nat)
-    {st : TermTable} (hk : st.AllValid keyT) (hr : req.Valid st) :
-    Made st (entryAt L dE dP dk keyT req key i j st) fun X r =>
-      r.Valid X ∧ ∀ M, X.den M r.id = entryVal X M dE dP dk keyT req i j := by
-  simp only [entryAt]
-  refine Made.bind' (B.ctor_made (d := dk) (k := 0) hk) fun c st1 h1 hc => ?_
-  refine Made.bind' (B.sel_made (s := L.sort key.payload) (k := i) (j := 0) (hr.le h1)) fun s0 st2 h2 hs0 => ?_
-  refine Made.bind' (B.sel_made (s := L.sort (.tuple key.ensures.keyΓ)) (k := i) (j := 1) (hr.le (h1.trans h2)))
-    fun s1 st3 h3 hs1 => ?_
-  refine Made.bind' (B.sel_made (s := L.sort (.tuple key.response.Γ)) (k := i) (j := 2)
-    (hr.le (h1.trans (h2.trans h3)))) fun s2 st4 h4 hs2 => ?_
-  have hc4 := (hc st4 (h2.trans (h3.trans h4))).1
-  have hall : st4.AllValid [⟨_, c⟩, ⟨_, s0⟩, ⟨_, s1⟩, ⟨_, s2⟩] := by
-    intro y hy
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-    rcases hy with rfl | rfl | rfl | rfl
-    · exact hc4
-    · exact (hs0 _ (h3.trans h4)).1
-    · exact (hs1 _ h4).1
-    · exact (hs2 _ (Le.refl _)).1
-  have hm := B.ctor_made (d := dP) (k := j) hall
-  refine hm.mono fun X r hX hr' => ⟨hr'.1, fun M => ?_⟩
-  have l4 : st4.Le X := hm.le.trans hX
-  rw [hr'.2 M]
-  simp only [TermTable.dens, List.map_cons, List.map_nil]
-  rw [(hc X (h2.trans (h3.trans (h4.trans l4)))).2 M, (hs0 X (h3.trans (h4.trans l4))).2 M, (hs1 X (h4.trans l4)).2 M,
-    (hs2 X l4).2 M]
+theorem entryAt_keeps {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.dt dE)) (key : ExternalKey)
+    (i j : Nat) : (entryAt L dE dP dk keyT req key i j).Keeps fun X r =>
+      ∀ M, X.den M r.id = entryVal X M dE dP dk keyT.args req.tm i j := by
+  unfold entryAt
+  refine .bind (G.ctor_keeps _ _ _) fun h1 k hk => .bind (G.sel_keeps _) fun h2 a ha => .bind (G.sel_keeps _) fun h3 b hb =>
+    .bind (G.sel_keeps _) fun h4 c hc X hX M => ?_
+  have h5 := (Grown.le _).trans hX
+  have e := G.ctor_keeps _ _ _ X hX M
+  refine e.trans ?_
+  have e1 := hk X (h2.trans (h3.trans (h4.trans h5))) M
+  have e2 := ha X (h3.trans (h4.trans h5)) M
+  have e3 := hb X (h4.trans h5) M
+  have e4 := hc X h5 M
+  simp only [ArgsIn.cons, ArgsIn.nil, TermTable.dens, List.map_cons, List.map_nil, TmIn.lift, TmIn.tm, entryVal]
+  simp only [TmIn.lift] at e2 e3 e4
+  rw [e1, e2, e3, e4]; rfl
 
-/-- The pending entry for a request: at the constructor `i0 + i` the request has, the entry of its shape. -/
-theorem entryT_made (dE dP dk : Nat) {dflt : Tm (.dt dP)} {keyT : List (Σ s, Tm s)} {req : Tm (.dt dE)} :
-    {st : TermTable} → dflt.Valid st → st.AllValid keyT → req.Valid st →
-    (i0 : Nat) → (js : List (ExternalKey × Option Nat)) →
-    Made st (entryT L dE dP dk dflt keyT req i0 js st) fun X r => r.Valid X ∧ ∀ M vals i key j,
+theorem byConstructor_keeps {α : Type} {s : SmtSort} {dE : Nat} {V : TermTable → SolverModel → List (Σ s, Tm s) → Tm (.dt dE) → Nat → Nat → Val}
+    {one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Grown u (TmIn · s)}
+    (hone : ∀ {u : TermTable} (as : ArgsIn u) (req : TmIn u (.dt dE)) key i j, (one as req key i j).Keeps fun X r =>
+      ∀ M, X.den M r.id = V X M as.args req.tm i j) :
+    {t : TermTable} → (dflt : TmIn t s) → (as : ArgsIn t) → (req : TmIn t (.dt dE)) → (i0 : Nat) →
+    (js : List (α × Option Nat)) → (byConstructor dE one dflt as req i0 js).Keeps fun X r => ∀ M vals i key j,
       X.den M req.id = .ctor dE (i0 + i) vals → js[i]? = some (key, some j) →
-      X.den M r.id = entryVal X M dE dP dk keyT req (i0 + i) j
-  | _, hd, _, _, _, [] => Made.pure' fun X hX => ⟨hd.le hX, fun _ _ _ _ _ _ h => by cases h⟩
-  | st, hd, hk, hr, i0, (_, none) :: js => by
-    simp only [entryT]
-    refine (entryT_made dE dP dk hd hk hr (i0 + 1) js).mono fun X r _ h => ⟨h.1, fun M vals i key j he hj => ?_⟩
+      X.den M r.id = V X M as.args req.tm (i0 + i) j
+  | _, _, _, _, _, [] => fun _ _ _ _ _ _ _ _ h => by cases h
+  | _, dflt, as, req, i0, (_, none) :: js => by
+    rw [byConstructor]
+    refine (byConstructor_keeps hone dflt as req (i0 + 1) js).mono fun X _ h M vals i key j he hj => ?_
     cases i with
     | zero => cases hj
     | succ i =>
       rw [show i0 + (i + 1) = i0 + 1 + i by omega] at he ⊢
-      exact h.2 M vals i key j he (by simpa using hj)
-  | st, hd, hk, hr, i0, [(key, some j)] => by
-    simp only [entryT]
-    refine (entryAt_made dE dP dk key i0 j hk hr).mono fun X r _ h => ⟨h.1, fun M vals i key' j' he hj => ?_⟩
+      exact h M vals i key j he (by simpa using hj)
+  | _, _, as, req, i0, [(key, some j)] => by
+    rw [byConstructor]
+    refine (hone as req key i0 j).mono fun X _ h M vals i key' j' he hj => ?_
     cases i with
-    | zero => cases hj; exact h.2 M
+    | zero => cases hj; exact h M
     | succ i => cases hj
-  | st, hd, hk, hr, i0, (key, some j) :: j2 :: js => by
-    simp only [entryT]
-    refine Made.bind' (B.is_made (k := i0) hr) fun g st1 h1 hg => ?_
-    refine Made.bind' (entryAt_made dE dP dk key i0 j (fun x hx => (hk x hx).le h1) (hr.le h1))
-      fun a st2 h2 ha => ?_
-    refine Made.bind' (entryT_made dE dP dk (hd.le (h1.trans h2)) (fun x hx => (hk x hx).le (h1.trans h2))
-      (hr.le (h1.trans h2)) (i0 + 1) (j2 :: js)) fun b st3 h3 hb => ?_
-    have hi := B.ite_made ((hg _ (Le.refl _)).1.le (h2.trans h3)) ((ha _ (Le.refl _)).1.le h3) (hb _ (Le.refl _)).1
-    refine hi.mono fun X r hX hr' => ⟨hr'.1, fun M vals i key' j' he hj => ?_⟩
-    have l3 : st3.Le X := hi.le.trans hX
-    rw [hr'.2 M, (hg X (h2.trans (h3.trans l3))).2 M, he]
-    cases i with
-    | zero =>
-      cases hj
-      simp only [Nat.add_zero, Val.is, beq_self_eq_true, Bool.and_self, Val.toBool, ite_true]
-      exact (ha X (h3.trans l3)).2 M
-    | succ i =>
-      have hne : (i0 + (i + 1) == i0) = false := by simp
-      simp only [Val.is, beq_self_eq_true, Bool.true_and, hne, Val.toBool]
-      rw [show i0 + (i + 1) = i0 + 1 + i by omega] at he ⊢
-      exact (hb X l3).2 M vals i key' j' he (by simpa using hj)
+  | _, dflt, as, req, i0, (key, some j) :: j2 :: js => by
+    rw [byConstructor]
+    · refine .bind (G.is_keeps _) fun h1 g hg => .bind (hone _ _ _ _ _) fun h2 a ha =>
+        .bind (byConstructor_keeps hone _ _ _ (i0 + 1) (j2 :: js)) fun h3 b hb X hX M vals i key' j' he hj => ?_
+      have l3 := (Grown.le _).trans hX
+      rw [G.ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, hg X (h2.trans (h3.trans l3)) M, he]
+      cases i with
+      | zero =>
+        cases hj
+        simp only [Nat.add_zero, Val.is, beq_self_eq_true, Bool.and_self, Val.toBool, ite_true]
+        exact ha X (h3.trans l3) M
+      | succ i =>
+        have hne : (i0 + (i + 1) == i0) = false := by simp
+        simp only [Val.is, beq_self_eq_true, Bool.true_and, hne, Val.toBool]
+        rw [show i0 + (i + 1) = i0 + 1 + i by omega] at he ⊢
+        exact hb X l3 M vals i key' j' he (by simpa using hj)
+    · simp
 
-/-- An external request's pending entry, as `entryT_made` gives its value `w`: related to the entry of the shape the
+/-- The pending entry for a request: at the constructor `i` the request has, the entry of its shape. -/
+theorem entryT_keeps {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (keyT : ArgsIn t) (req : TmIn t (.dt dE))
+    (js : List (ExternalKey × Option Nat)) : (entryT L dE dP dk dflt keyT req js).Keeps fun X r => ∀ M vals i key j,
+      X.den M req.id = .ctor dE (0 + i) vals → js[i]? = some (key, some j) →
+      X.den M r.id = entryVal X M dE dP dk keyT.args req.tm (0 + i) j :=
+  byConstructor_keeps (V := fun X M as req i j => entryVal X M dE dP dk as req i j) (entryAt_keeps dE dP dk) dflt keyT req 0 js
+
+/-- An external request's pending entry, as `entryT_keeps` gives its value `w`: related to the entry of the shape the
 request was made in, whose pending is the request's. -/
 theorem entry_rel {X : TermTable} {M : SolverModel} {Q : List (AnySite T)} (hQ : SitesUnique Q) {v : ServiceV T}
     (lf : LayoutFacts v) {ks : List Ty} (sd : RequesterShape ks) (hshs : ∀ sh ∈ lf.shapes, sh.InSites Q)

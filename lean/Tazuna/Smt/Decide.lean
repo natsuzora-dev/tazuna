@@ -96,7 +96,7 @@ theorem AccRel.queueCoded {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L
 theorem encodeEvents_acc [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (S : List (Slot [L.sort v.event])) {t : TermTable} (h0 : senv.tab.Le t) (hSv : SlotsValid t S) (now : TmIn t .int)
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    (encodeEvents L chk senv S h0 hSv now data xs n q).Keeps fun X r => r.1.val.events = S ∧
+    (encodeEvents L senv S h0 hSv now data xs n q).Keeps fun X r => r.1.val.events = S ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) sv, SlotsDen X M S sv →
         ∀ evs : List (v.event.den0 T),
         Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv →
@@ -248,7 +248,7 @@ theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {r
 section
 variable (L : Layout) {P : List (AnySite T)}
 
-def encodeDecide {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
@@ -262,11 +262,9 @@ def encodeDecide {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
   have r : TmIn _ (.dt D.d) := ⟨(D.view oc.val.1).id, found_view_valid D (hs := rfl)
     (hoc.1.sorted (Code.sorted?_eq (h := rfl)))⟩
   (G.testK D.d 0 r).bind fun h2 ok =>
-  (B.grown (P := fun X S => SlotsValid X S)
-    (knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2).tm)
-    ((knownOkSlots_made (r.lift h2).valid).mono fun _ _ _ h => h.1)).bind fun h3 S =>
+  (G.knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2)).bind fun h3 S =>
   have l3 := h1.trans (h2.trans h3)
-  (encodeEvents L chk senv S.val (h0.trans l3) (S.holds _ (.refl _)) (now.lift l3) (data.lift l3)
+  (encodeEvents L senv S.val (h0.trans l3) S.valid (now.lift l3) (data.lift l3)
     (xs.lift l3) (n.lift l3) (q.lift l3)).bind fun h4 eo =>
   have l4 := l3.trans h4
   (encodeAfter L A ⟨(Code.sorted (side.commandContext v.data x.payload) ctx.val (Side.commandContext_termCoded side)).id,
@@ -298,7 +296,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
     (data : TmIn t (L.sort v.data)) (xs : TablesIn L v.machines t) (n q : TmIn t .int) :
-    (encodeDecide L chk senv x hcc D A h0 ctx now data xs n q).Keeps fun X r =>
+    (encodeDecide L senv x hcc D A h0 ctx now data xs n q).Keeps fun X r =>
       ∀ M, (x.decide.toClosure.fits L.count).1 → RuleV.fits L.count x.ensures → (v.apply.toClosure.fits L.count).1 →
         ∀ (a : Step.Acc v) cv, Smt.Rel (T := T) M L t _ (Ty.up _ x.structureFree.context cv) ctx.val →
         ∀ (fresh : Tm .int) (q0 : Nat), X.den M now.id = .int a.state.now →
@@ -323,7 +321,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (B.grown_holds _ _ (HandlerDef.callOpen_exact hcc.2.1 h0 (cs := (ctx.val, ()))
     ⟨ctx.valid, trivial⟩)) fun {t1} h1 oc hoc => ?_
   refine Grown.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
-  refine Grown.Keeps.bind (B.grown_holds _ _ (knownOkSlots_made (TmIn.valid _))) fun {t3} h3 S hS => ?_
+  refine Grown.Keeps.bind (G.knownOkSlots_keeps _) fun {t3} h3 S hS => ?_
   have l03 := h1.trans (h2.trans h3)
   refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo hoc4 => ?_
   have l04 := l03.trans h4
@@ -402,7 +400,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       erw [Ty.up_list _ _ v.event_isStructureFree] at hh
       have hsel : M.sel D.d 0 0 (X.den M (D.view o).id) = slotsVal (L.dtOf (.list v.event)) senv.events.dt sv := by
         erw [hu, SolverModel.sel_self M (by simp)]; exact hsv
-      obtain ⟨sv', hS', hocc⟩ := ((hS X x3).2 M).2 sv hsel hl hw (by erw [hu]; simp [Val.is])
+      obtain ⟨sv', hS', hocc⟩ := (hS X x3 M).2 sv hsel hl hw (by erw [hu]; simp [Val.is])
       have hev : Holds2 (EBag (T := T) L v.event) (events.map (Ty.up _ v.event_isStructureFree)) sv' := by
         unfold Holds2; rw [hocc]; exact hh
       have E3 := EV sv' hS' events hev
@@ -433,7 +431,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       obtain ⟨u, hu, hur⟩ := result_view hle x.structureFree.rejection x.structureFree.result D.h _ _ hres'
       replace hu : X.den M o.id = _ := hu
       have hokF : X.den M ok.id = .bool false := by rw [hok X x2 M, hrd, hu]; simp [Val.is]
-      obtain ⟨sv', hS', hocc⟩ := ((hS X x3).2 M).1 (by erw [hu]; simp [Val.is])
+      obtain ⟨sv', hS', hocc⟩ := (hS X x3 M).1 (by erw [hu]; simp [Val.is])
       have hev : Holds2 (EBag (T := T) L v.event) (([] : List (v.event.den0 T)).map (Ty.up _ v.event_isStructureFree))
           sv' := by unfold Holds2; rw [hocc]; trivial
       have E3 := EV sv' hS' [] hev

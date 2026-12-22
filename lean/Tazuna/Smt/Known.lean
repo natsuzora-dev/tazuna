@@ -135,19 +135,6 @@ def testK (d k : Nat) {t : TermTable} (x : TmIn t (.dt d)) : Grown t (TmIn · .b
 termination_by x.id
 decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
 
-end G
-
-namespace B
-
-def selK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm s) := B.typed t (G.selK d k j) TmIn.tm (sel d k j t)
-
-def caseK {s : SmtSort} (d k j : Nat) (t : Tm (.dt d)) : B (Tm .bool × Tm s) :=
-  B.typed t (G.caseK d k j) (fun r => (r.1.tm, r.2.tm)) (do pure (← is d k t, ← sel d k j t))
-
-end B
-
-namespace G
-
 variable {t : TermTable}
 
 /-! The folds: each builds its operation, or the value where an operand is a literal that decides it. -/
@@ -225,37 +212,6 @@ termination_by x.id
 decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
 
 end G
-
-namespace B
-
-def slotK (dt : Nat) (ss : List SmtSort) (t : Tm (.dt dt)) : B (Slot ss) :=
-  B.typed t (G.slotK dt ss) SlotIn.slot (do pure (← sel dt 0 0 t, ← SlotItems.sels dt 0 t ss 1))
-
-end B
-
-/-- `G.andK` for handles not typed by their table yet. -/
-def B.andK (a b : Tm .bool) : B (Tm .bool) := B.typed₂ a b G.andK TmIn.tm (and a b)
-
-/-- The slots whose flag is not the literal `false`. -/
-def liveSlots {ss : List SmtSort} (S : List (Slot ss)) : B (List (Slot ss)) := fun st =>
-  (S.filter fun sl => !B.isFalse st sl.1, st)
-
-/-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`) read through the constructors it
-builds. -/
-def knownSlotsAll (d dt n : Nat) (ss : List SmtSort) (lst : Tm (.dt d)) : B (List (Slot ss)) :=
-  B.mapL (fun i => do B.slotK dt ss (← B.selK d 0 i lst)) (List.range n)
-
-/-- `knownSlotsAll`, the ones whose flag is the literal `false` left out. -/
-def knownSlots (d dt n : Nat) (ss : List SmtSort) (lst : Tm (.dt d)) : B (List (Slot ss)) := do
-  liveSlots (← knownSlotsAll d dt n ss lst)
-
-/-- The `n` slots of the collection (datatype `dl`, slots of datatype `dt`) that constructor 0 of `r` (datatype `d`)
-holds first, each flag also requiring that constructor, read as `knownSlots` reads. -/
-def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : Tm (.dt d)) : B (List (Slot ss)) := do
-  let (g, lst) ← B.caseK (s := .dt dl) d 0 0 r
-  liveSlots (← B.mapL (fun i => do
-    let (f, xs) ← B.slotK dt ss (← B.selK dl 0 i lst)
-    pure (← B.andK g f, xs)) (List.range n))
 
 section
 open TermTable
@@ -550,11 +506,6 @@ theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : TermTable}, t.Valid st
     Made st (openRes t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den M t.id :=
   fun ht => B.typed_den (V := fun _ v => v) ht fun M => G.openRes_den _ M
 
-theorem andK_made {st : TermTable} {a b : Tm .bool} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (andK a b st) fun T r =>
-      r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).toBool && (T.den M b.id).toBool) :=
-  B.typed₂_den (V := fun _ u v => .bool (u.toBool && v.toBool)) ha hb fun M => G.andK_den _ _ M
-
 end B
 
 namespace G
@@ -827,10 +778,6 @@ end G
 
 namespace B
 
-theorem selK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (selK (s := s) d k j t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = M.sel d k j (T.den M t.id) :=
-  fun ht => B.typed_den (V := fun M v => M.sel d k j v) ht fun M => G.selK_den _ M
-
 /-- `caseK`'s contract: its flag is the tester's value, and where it holds its value is the selector's. -/
 def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm (.dt d)) (r : Tm .bool × Tm s) :
     Prop :=
@@ -857,28 +804,6 @@ theorem _root_.Tazuna.Smt.G.andK_keeps {t : TermTable} (a b : TmIn t .bool) : (G
 theorem _root_.Tazuna.Smt.G.testK_keeps {d k : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
     (G.testK d k x).Keeps fun X r => ∀ M, X.den M r.id = .bool ((X.den M x.id).is d k) := fun X hX M => by
   rw [TmIn.den_at _ hX, Grown.val_den, G.testK_den, TmIn.den_at x ((G.testK d k x).le.trans hX)]
-
-theorem caseK_made {s : SmtSort} {d k j : Nat} (t : Tm (.dt d)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (caseK (s := s) d k j t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, CaseOk T M d k j t r :=
-  fun {st} ht => B.typed_made ht fun T hT =>
-    ⟨⟨(G.caseK (s := s) d k j _).val.1.valid.le hT, (G.caseK (s := s) d k j _).val.2.valid.le hT⟩,
-      G.caseK_keeps (⟨t.id, ht⟩ : TmIn st _) T hT⟩
-
-/-- `slotK`'s contract: its flag is the slot's flag, and where it holds its items are the slot's. -/
-def SlotOk {ss : List SmtSort} (T : TermTable) (M : SolverModel) (dt : Nat) (v : Val) (r : Slot ss) : Prop :=
-  T.den M r.1.id = M.sel dt 0 0 v ∧
-    (T.den M r.1.id = .bool true → r.2.dens T M = (List.range' 1 ss.length).map fun i => M.sel dt 0 i v)
-
-theorem slotK_made {dt : Nat} {ss : List SmtSort} (t : Tm (.dt dt)) : ∀ {st : TermTable}, t.Valid st →
-    Made st (slotK dt ss t st) fun T r => (r.1.Valid T ∧ r.2.Valid T) ∧ ∀ M, SlotOk T M dt (T.den M t.id) r :=
-  fun {st} ht => B.typed_made ht fun T hT => by
-    have hle := (G.slotK dt ss ⟨t.id, ht⟩).le
-    refine ⟨⟨(G.slotK dt ss _).val.flag.valid.le hT, (G.slotK dt ss _).val.items.valid.le hT⟩, fun M => ?_⟩
-    have e := G.slotK_sat dt ss (⟨t.id, ht⟩ : TmIn st _) M
-    simp only [Grown.Sat, G.SlotSat, TmIn.den, ItemsIn.dens] at e
-    simp only [SlotOk, SlotIn.slot, TmIn.tm, TermTable.den_le hT M (TmIn.id_lt _),
-      TermTable.den_le (hle.trans hT) M ht.1, SlotItems.dens_le hT M (G.slotK dt ss _).val.items.valid]
-    exact e
 
 /-- The slot `sl` reads the slot value `p`: its flag's value is `p.1`, and where that holds its items' are `p.2`. -/
 def SlotReads {ss : List SmtSort} (T : TermTable) (M : SolverModel) (p : Bool × List Val) (sl : Slot ss) : Prop :=
@@ -936,103 +861,12 @@ theorem forall2_range' {α β : Type} {Q : Nat → β → Prop} {R : α → β �
 /-- Slots read from a collection of value `slotsVal d dt sv` read `sv`. -/
 theorem slotReads_of {T : TermTable} {M : SolverModel} {d dt : Nat} {ss : List SmtSort} {v : Val}
     {sv : List (Bool × List Val)} (hv : v = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length)
-    {S : List (Slot ss)} (h : Forall2 (fun i sl => B.SlotOk T M dt (M.sel d 0 i v) sl) (List.range sv.length) S) :
+    {S : List (Slot ss)} (h : Forall2 (fun i sl => ∀ b vs, M.sel d 0 i v = .ctor dt 0 (.bool b :: vs) →
+      vs.length = ss.length → B.SlotReads T M (b, vs) sl) (List.range sv.length) S) :
     Forall2 (B.SlotReads T M) sv S := by
   rw [List.range_eq_range'] at h
-  refine forall2_range' 0 sv h fun i hi sl hs => ?_
-  have e : M.sel d 0 (0 + i) v = .ctor dt 0 (.bool sv[i].1 :: sv[i].2) := by simp [hv, slotsVal, hi]
-  rw [e] at hs
-  refine ⟨by rw [hs.1]; simp, fun hb => ?_⟩
-  rw [hs.2 (by rw [hs.1]; simp [hb]), sels_ctor M 1 ss.length (by simp [hw _ (List.getElem_mem hi)]; omega)]
-  simp
-
-theorem knownSlotsAll_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (hl : lst.Valid st) :
-    Made st (knownSlotsAll d dt n ss lst st) fun T S => SlotsValid T S ∧ S.length = n ∧ ∀ M sv,
-      T.den M lst.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
-      Forall2 (B.SlotReads T M) sv S := by
-  unfold knownSlotsAll
-  refine (B.mapL_made (st0 := st) (P := fun i T sl => (sl.1.Valid T ∧ sl.2.Valid T) ∧
-      ∀ M, B.SlotOk T M dt (M.sel d 0 i (T.den M lst.id)) sl) (Le.refl _) (List.range n)
-    fun i _ st' h' => ?_).mono fun T S _ h => ⟨slotsValid_of_forall2 (fun _ _ h => h.1) h,
-      by have := Ir.forall2_length h; simp at this; omega, fun M sv hv hn hw =>
-        slotReads_of hv hw (by rw [hn]; exact Ir.forall2_imp (fun _ _ h => h.2 M) h)⟩
-  refine Made.bind' (B.selK_made (s := .dt dt) (k := 0) (j := i) lst (hl.le h')) fun x st1 h1 hx => ?_
-  exact (B.slotK_made x (hx _ (Le.refl _)).1).mono fun T sl hT hs => ⟨hs.1, fun M => by
-    have := (hx T ((Made.le (B.slotK_made (ss := ss) x (hx _ (Le.refl _)).1)).trans hT)).2 M
-    rw [← this]; exact hs.2 M⟩
-
-theorem knownSlots_made {d dt n : Nat} {ss : List SmtSort} {lst : Tm (.dt d)} (hl : lst.Valid st) :
-    Made st (knownSlots d dt n ss lst st) fun T S => SlotsValid T S ∧ ∀ M sv,
-      T.den M lst.id = slotsVal d dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
-      ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv := by
-  unfold knownSlots
-  refine Made.bind' (knownSlotsAll_made hl) fun S st1 h1 hS => ?_
-  refine Made.pure' fun T hT => ⟨fun sl hsl => (hS T hT).1 sl (List.mem_filter.1 hsl).1, fun M sv hv hn hw =>
-    slotReads_live hT ((hS T hT).2.2 M sv hv hn hw)⟩
-
-theorem knownOkSlots_made {d dl dt n : Nat} {ss : List SmtSort} {r : Tm (.dt d)} (hr : r.Valid st) :
-    Made st (knownOkSlots d dl dt n ss r st) fun T S => SlotsValid T S ∧ ∀ M,
-      ((T.den M r.id).is d 0 = false → ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = []) ∧
-      ∀ sv, M.sel d 0 0 (T.den M r.id) = slotsVal dl dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
-        ((T.den M r.id).is d 0 = true → ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv) := by
-  unfold knownOkSlots
-  refine Made.bind' (B.caseK_made (s := .dt dl) (k := 0) (j := 0) r hr) fun gl st1 h1 hgl => ?_
-  obtain ⟨g, lst⟩ := gl
-  dsimp only
-  have vg := (hgl _ (Le.refl _)).1
-  refine Made.bind' (B.mapL_made (st0 := st1) (P := fun i T sl => (sl.1.Valid T ∧ sl.2.Valid T) ∧ ∀ M,
-      (T.den M g.id = .bool false → T.den M sl.1.id = .bool false) ∧
-      (T.den M g.id = .bool true → T.den M sl.1.id = .bool (M.sel dt 0 0 (M.sel dl 0 i (T.den M lst.id))).toBool ∧
-        (T.den M sl.1.id = .bool true → sl.2.dens T M =
-          (List.range' 1 ss.length).map fun j => M.sel dt 0 j (M.sel dl 0 i (T.den M lst.id)))))
-    (Le.refl _) (List.range n) fun i _ st' h' => ?_) fun S st2 h2 hS => ?_
-  · refine Made.bind' (B.selK_made (s := .dt dt) (k := 0) (j := i) lst (vg.2.le h')) fun x st3 h3 hx => ?_
-    refine Made.bind' (B.slotK_made (ss := ss) x (hx _ (Le.refl _)).1) fun fx st4 h4 hfx => ?_
-    obtain ⟨f, xs⟩ := fx
-    dsimp only
-    have vf := (hfx _ (Le.refl _)).1
-    refine Made.bind' (B.andK_made (vg.1.le (h'.trans (h3.trans h4))) vf.1) fun a st5 h5 ha => ?_
-    refine Made.pure' fun T hT => ⟨⟨(ha T hT).1, vf.2.le (h5.trans hT)⟩, fun M => ?_⟩
-    have ea := (ha T hT).2 M
-    have ef := (hfx T (h5.trans hT)).2 M
-    have ex := (hx T (h4.trans (h5.trans hT))).2 M
-    refine ⟨fun hg => by rw [ea, hg]; rfl, fun hg => ?_⟩
-    have e1 : T.den M a.id = .bool (M.sel dt 0 0 (M.sel dl 0 i (T.den M lst.id))).toBool := by
-      rw [ea, hg, ef.1, ex]; rfl
-    refine ⟨e1, fun hb => ?_⟩
-    rw [ef.2 (by
-      rw [e1] at hb
-      rw [ef.1, ex]
-      cases hv : M.sel dt 0 0 (M.sel dl 0 i (T.den M lst.id)) <;> simp_all [Val.toBool]), ex]
-  · refine Made.pure' fun T hT => ⟨fun sl hsl => by
-      obtain ⟨i, -, h⟩ := Ir.forall2_mem_right (hS T hT) sl (List.mem_filter.1 hsl).1
-      exact h.1, fun M => ?_⟩
-    have hP := hS T hT
-    have hc := (hgl T (h2.trans hT)).2 M
-    have hn := Ir.forall2_length hP
-    simp only [List.length_range] at hn
-    refine ⟨fun hf => ?_, fun sv hv hl hw ht => ?_⟩
-    · have hg : T.den M g.id = .bool false := by rw [hc.1, hf]
-      have hR : Forall2 (B.SlotReads T M) (List.replicate n (false, ([] : List Val))) S := by
-        rw [List.range_eq_range'] at hP
-        refine forall2_range' 0 _ (by simpa using hP) fun i hi sl h => ⟨?_, fun h => by simp at h⟩
-        simpa using (h.2 M).1 hg
-      obtain ⟨sv', h1, h2⟩ := slotReads_live hT hR
-      exact ⟨sv', h1, by rw [h2]; exact occupied_empty [] n⟩
-    · have hg : T.den M g.id = .bool true := by rw [hc.1, ht]
-      have hlst : T.den M lst.id = slotsVal dl dt sv := by rw [hc.2 hg]; exact hv
-      have hR : Forall2 (B.SlotReads T M) sv S := by
-        rw [List.range_eq_range', ← hl] at hP
-        refine forall2_range' 0 sv hP fun i hi sl h => ?_
-        have e : M.sel dl 0 (0 + i) (T.den M lst.id) = .ctor dt 0 (.bool sv[i].1 :: sv[i].2) := by
-          simp [hlst, slotsVal, hi]
-        obtain ⟨h1, h2⟩ := (h.2 M).2 hg
-        rw [e] at h1 h2
-        refine ⟨by rw [h1]; simp [Val.toBool], fun hb => ?_⟩
-        rw [h2 (by rw [h1]; simp [Val.toBool, hb]), sels_ctor M 1 ss.length
-          (by simp [hw _ (List.getElem_mem hi)]; omega)]
-        simp
-      exact slotReads_live hT hR
+  exact forall2_range' 0 sv h fun i hi sl hs =>
+    hs sv[i].1 sv[i].2 (by simp [hv, slotsVal, hi]) (hw _ (List.getElem_mem hi))
 
 end
 

@@ -89,10 +89,6 @@ theorem queuedOf_request {e : Ty} : (reqs : List (Requester T × RequestV T e)) 
       RequestV.isExternal, Bool.not_false, ↓reduceIte]
     exact congrArg _ (queuedOf_request reqs)
 
-theorem length_queuedOf {e : Ty} (reqs : List (Requester T × RequestV T e)) :
-    (queuedOf reqs).length = (reqs.filter (!·.2.isExternal)).length := by
-  simpa using congrArg List.length (queuedOf_request reqs)
-
 def queuedOk : (reqs : List (Requester T × RequestV T v.event)) → (∀ x ∈ reqs, ReqOk v x.2) → List (OwnSend v)
   | [], _ => []
   | (_, .external _) :: reqs, h => queuedOk reqs fun y hy => h y (List.mem_cons_of_mem _ hy)

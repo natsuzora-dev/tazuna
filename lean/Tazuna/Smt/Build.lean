@@ -278,16 +278,6 @@ def allT : List (Tm .bool) → B (Tm .bool)
   | [] => lit true
   | a :: r => do and a (← allT r)
 
-/-- `anyT`: `false`, or each one before it. -/
-def anyT : List (Tm .bool) → B (Tm .bool)
-  | [] => lit false
-  | a :: r => do or a (← anyT r)
-
-/-- `sumT`: `0`, plus each one before it. -/
-def sumT : List (Tm .int) → B (Tm .int)
-  | [] => int 0
-  | a :: r => do add a (← sumT r)
-
 end B
 
 section
@@ -520,17 +510,6 @@ theorem B.mapL_made {α β : Type} {f : α → B β} {P : α → TermTable → �
       hf x' (List.mem_cons_of_mem _ hx') st' h') fun ys st2 h2 hys => ?_
     exact Made.pure' fun T hT => ⟨hy T (h2.trans hT), hys T hT⟩
 
-theorem B.anyT_made : {st : TermTable} → {as : List (Tm .bool)} → (∀ a ∈ as, a.Valid st) →
-    Made st (B.anyT as st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool (as.any fun a => (T.den M a.id).toBool)
-  | st, [], _ => (B.lit_made false).mono fun T _ _ h => ⟨h.1, fun M => by simp [h.2 M]⟩
-  | st, a :: r, h => by
-    show Made st ((B.anyT r >>= fun t => B.or a t) st) _
-    refine Made.bind' (B.anyT_made fun x hx => h x (List.mem_cons_of_mem _ hx)) fun t st1 h1 ht => ?_
-    have vo := B.or_made ((h a List.mem_cons_self).le h1) (ht _ (Le.refl _)).1
-    refine vo.mono fun T x hT hx => ⟨hx.1, fun M => ?_⟩
-    rw [hx.2 M, (ht T (vo.le.trans hT)).2 M]
-    simp [Val.toBool]
-
 theorem B.allT_made : {st : TermTable} → {as : List (Tm .bool)} → (∀ a ∈ as, a.Valid st) →
     Made st (B.allT as st) fun T r => r.Valid T ∧ ∀ M, (T.Holds M r ↔ ∀ a ∈ as, T.Holds M a)
   | st, [], _ => (B.lit_made true).mono fun T _ _ h => ⟨h.1, fun M => by simp [Holds, h.2, Val.toBool]⟩
@@ -541,17 +520,6 @@ theorem B.allT_made : {st : TermTable} → {as : List (Tm .bool)} → (∀ a ∈
     have := (ht T (Made.le (B.and_made ((h a List.mem_cons_self).le h1) (ht _ (Le.refl _)).1) |>.trans hT)).2 M
     simp only [Holds, hx.2 M, Val.toBool, Bool.and_eq_true, List.mem_cons, forall_eq_or_imp] at this ⊢
     exact and_congr Iff.rfl this
-
-theorem B.sumT_made : {st : TermTable} → {as : List (Tm .int)} → (∀ a ∈ as, a.Valid st) →
-    Made st (B.sumT as st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .int (as.map fun a => (T.den M a.id).toInt).sum
-  | st, [], _ => (B.int_made 0).mono fun T _ _ h => ⟨h.1, fun M => by simp [h.2 M]⟩
-  | st, a :: r, h => by
-    show Made st ((B.sumT r >>= fun t => B.add a t) st) _
-    refine Made.bind' (B.sumT_made fun x hx => h x (List.mem_cons_of_mem _ hx)) fun t st1 h1 ht => ?_
-    have vo := B.add_made ((h a List.mem_cons_self).le h1) (ht _ (Le.refl _)).1
-    refine vo.mono fun T x hT hx => ⟨hx.1, fun M => ?_⟩
-    rw [hx.2 M, (ht T (vo.le.trans hT)).2 M]
-    simp [Val.toInt]
 
 end
 
@@ -1074,27 +1042,6 @@ theorem B.typed_den {s s' : SmtSort} {x : Tm s} {st : TermTable} (h : x.Valid st
     show T.den M (f _).val.id = _
     rw [TermTable.den_le hT M (f _).val.id_lt, TermTable.den_le ((f _).le.trans hT) M h.1]
     exact hf M⟩
-
-/-- `B.typed` for a reader of two handles. -/
-@[inline] def B.typed₂ {α : Type} {s s' : SmtSort} {F : TermTable → Type} (x : Tm s) (y : Tm s')
-    (f : {t : TermTable} → TmIn t s → TmIn t s' → Grown t F) (out : {t : TermTable} → F t → α) (other : B α) : B α :=
-  fun st =>
-    if h : x.Valid st ∧ y.Valid st then
-      let r := f ⟨x.id, h.1⟩ ⟨y.id, h.2⟩
-      (out r.val, r.tab)
-    else other st
-
-theorem B.typed₂_den {s s' s'' : SmtSort} {x : Tm s} {y : Tm s'} {st : TermTable} (hx : x.Valid st) (hy : y.Valid st)
-    {f : {t : TermTable} → TmIn t s → TmIn t s' → Grown t (TmIn · s'')} {other : B (Tm s'')}
-    {V : SolverModel → Val → Val → Val} (hf : ∀ M, (f ⟨x.id, hx⟩ ⟨y.id, hy⟩).den M = V M (st.den M x.id) (st.den M y.id)) :
-    Made st (B.typed₂ x y f TmIn.tm other st) fun T r =>
-      r.Valid T ∧ ∀ M, T.den M r.id = V M (T.den M x.id) (T.den M y.id) := by
-  simp only [B.typed₂, hx, hy, and_self, dite_true]
-  refine ⟨(f _ _).le, fun T hT => ⟨(f _ _).val.valid.le hT, fun M => ?_⟩⟩
-  show T.den M (f _ _).val.id = _
-  rw [TermTable.den_le hT M (f _ _).val.id_lt, TermTable.den_le ((f _ _).le.trans hT) M hx.1,
-    TermTable.den_le ((f _ _).le.trans hT) M hy.1]
-  exact hf M
 
 section Examples
 
