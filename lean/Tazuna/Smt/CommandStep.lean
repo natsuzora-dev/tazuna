@@ -75,11 +75,10 @@ def encodeCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layout
   (G.andT (dd.2.lift (l47.trans (h8.trans (h9.trans (h10.trans h11))))) ie).bind fun h12 rest =>
   have l412 := l47.trans (h8.trans (h9.trans (h10.trans (h11.trans h12))))
   have la := h2.trans (h3.trans (h4.trans l412))
-  (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le la) (fun p hp => (ac.1.valid.2 p hp).le la) (ac.2.valid.le la)
-    rest.valid)).bind fun h13 g =>
+  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le la⟩ (ac.2.lift la) rest).bind fun h13 g =>
   have hd13 := hd.le (l412.trans h13)
   .pure (⟨⟨ac.1.val, dd.1.val, fr.1.val⟩, ac.1.valid.le (la.trans h13), hd13.1, hd13.2.1, hd13.2.2.2, hd13.2.2.1,
-    fr.1.valid.le (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13)))))⟩, ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
+    fr.1.valid.le (h8.trans (h9.trans (h10.trans (h11.trans (h12.trans h13)))))⟩, g)
 
 end
 
@@ -148,13 +147,13 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
       if (X.den M good.id).toBool then X.den M fr.2.id else X.den M tt.id)
     (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t11} h11 ie hie => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t12} h12 rest hrest => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 g hg => fun X hX => ?_
+  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t13} h13 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨adm, hadmV⟩, c1⟩ := ac
   obtain ⟨⟨dc, ddh⟩, cd⟩ := dd
   obtain ⟨fo, cf⟩ := fr
   intro M hfV hfD hfE hfA hfI hcfx s hsinv hR caller payload hscR hsiR hJ
-  simp only [TmIn.tm_mk]
+  dsimp only
   have x3 : t3.Le X := by le_chain
   have haX := hac X (by le_chain)
   have hdX := hdd X (by le_chain)
@@ -190,7 +189,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     rw [hrest X (by le_chain) M, TmIn.lift_tm,
       holds_ite (r := ie.tm) (c := good.tm) (a := cf.tm) (b := tt.tm) (hie X (by le_chain) M)]
     simp only [htX, implies_true, and_true]
-  have hgH := (hg X hX).2 M
+  have hgH := hg X hX M
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
   · rw [hgH, hokH]
     refine imp_congr_right fun _ => ?_

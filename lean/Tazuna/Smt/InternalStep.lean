@@ -189,14 +189,13 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Lay
   have l316 := l39.trans (l913.trans (h14.trans (h15.trans h16)))
   (G.andT (dd.2.lift l316) i5).bind fun {t17} h17 rest =>
   have l117 := h2.trans (h3.trans (l316.trans h17))
-  (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le l117) (fun p hp => (ac.1.valid.2 p hp).le l117)
-    (ac.2.valid.le l117) rest.valid)).bind fun {t18} h18 g =>
+  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le l117⟩ (ac.2.lift l117) rest).bind fun {t18} h18 g =>
   have hA := hdd.2.2.1.le (l316.trans (h17.trans h18))
   have hO := oe.1.valid.le (l913.trans (h14.trans (h15.trans (h16.trans (h17.trans h18)))))
   .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (l117.trans h18),
     hdd.1.le (l316.trans (h17.trans h18)), fun p hp => (hdd.2.2.2 p hp).le (l316.trans (h17.trans h18)),
     ⟨hO.1, hO.2.1, hO.2.2.1, slotsValid_append_map hA.2.2.2.1 hO.2.2.2.1, slotsValid_append_map hA.2.2.2.2.1 hO.2.2.2.2.1,
-      hO.2.2.2.2.2.1, slotsValid_append.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
+      hO.2.2.2.2.2.1, slotsValid_append.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, g)
 
 end
 
@@ -263,7 +262,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
       if (X.den M bad.id).toBool then X.den M tt.id else X.den M a5.id)
     (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t16} h16 i5 hi5 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t17} h17 rest hrest => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t18} h18 g hg => fun X hX => ?_
+  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t18} h18 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac
   obtain ⟨⟨dc, ddh⟩, cd⟩ := dd
@@ -320,9 +319,9 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
     erw [up_err hrn x.structureFree.rejection j]
     exact (her6 _ h7).2 M (Ty.up _ x.structureFree.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
   have OA := fun ans hac => hE X (by le_chain) M hfA env ans (hσR.le l7) hac
-  have hgH := (hg X hX).2 M
+  have hgH := hg X hX M
   refine ⟨hok, ?_, fun hc => ?_⟩
-  · rw [TmIn.tm_mk, hgH]
+  · rw [hgH]
     simp only [hokH, true_implies]
     have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
         (Step.broken (rulesAt x.validates payload) = [] →
@@ -477,10 +476,8 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : Layou
   (G.andT ⟨oc.val.2.id, hoc.2.le (h4.trans (h5.trans h6))⟩ a35).bind fun h7 a25 =>
   have l47 := h5.trans (h6.trans h7)
   have l17 := h2.trans (h3.trans (h4.trans l47))
-  (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le l17) (fun p hp => (ac.1.valid.2 p hp).le l17) (ac.2.valid.le l17)
-    a25.valid)).bind fun h8 g =>
-  .pure (⟨⟨ac.1.val, oe.1.val⟩, ac.1.valid.le (l17.trans h8), oe.1.valid.le (l47.trans h8)⟩,
-    ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
+  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le l17⟩ (ac.2.lift l17) a25).bind fun h8 g =>
+  .pure (⟨⟨ac.1.val, oe.1.val⟩, ac.1.valid.le (l17.trans h8), oe.1.valid.le (l47.trans h8)⟩, g)
 
 end
 
@@ -528,7 +525,7 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t5} h5 a45 ha45 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a35 ha35 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun {t7} h7 a25 ha25 => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t8} h8 g hg => fun X hX => ?_
+  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t8} h8 g hg => fun X hX => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac
   obtain ⟨⟨out, c2⟩, ocv⟩ := oc
@@ -553,14 +550,14 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have OA := fun hc2 : X.Holds M c2 => hE X (by le_chain) M hfA env
     (x.resolve.fn (Step.ownQueryContext a.state a.state.data payload, ())) (hσR.le l3)
     (hres3.2 ((Holds.le x3 (hoc t3 (.refl _)).2.1.1).1 hc2))
-  have hgH : X.Holds M g.val ↔ (X.Holds M adm.callerOk → X.Holds M c1.tm ∧
-      (brokenIn X M adm.rules = [] → X.Holds M a25.tm)) := (hg X hX).2 M
+  have hgH : X.Holds M g.tm ↔ (X.Holds M adm.callerOk → X.Holds M c1.tm ∧
+      (brokenIn X M adm.rules = [] → X.Holds M a25.tm)) := hg X hX M
   have hokH : X.Holds M adm.callerOk := by simp [Holds, hok, Val.toBool]
   have hA : X.Holds M a25.tm ↔ X.Holds M c2 ∧ X.Holds M c3.tm ∧ X.Holds M c4.tm ∧ X.Holds M c5.tm := by
     rw [ha25 X (by le_chain) M, TmIn.tm_mk, ha35 X (by le_chain) M, TmIn.lift_tm, ha45 X (by le_chain) M]
   have hrest := fun hc2 => (OA hc2).1 a.state hnow hdata hms
   refine ⟨hok, ?_, fun hc => ?_⟩
-  · rw [TmIn.tm_mk, hgH, hA]
+  · rw [hgH, hA]
     simp only [hokH, true_implies]
     constructor
     · rintro ⟨hc1, hx⟩

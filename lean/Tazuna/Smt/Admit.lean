@@ -94,9 +94,12 @@ def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Grown t (TmIn · .boo
   (G.not al).bind fun h3 nr =>
   G.or (nc.lift (h2.trans h3)) nr
 
-def AdmitOut.gate (a : AdmitOut) (c rest : Tm .bool) : B (Tm .bool) := do
-  let t ← tt
-  B.ite a.callerOk (← B.andT c (← B.ite (← B.allT (a.rules.map (·.2))) rest t)) t
+def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Grown t (TmIn · .bool) :=
+  (G.lit true).bind fun h1 tt =>
+  (G.allT (a.val.rules.map (·.2)) fun x hx => (a.rules_valid x hx).le h1).bind fun h2 al =>
+  (G.ite al (rest.lift (h1.trans h2)) (tt.lift h2)).bind fun h3 i =>
+  (G.andT (c.lift (h1.trans (h2.trans h3))) i).bind fun h4 b =>
+  G.ite ⟨a.val.callerOk.id, a.valid.1.le (h1.trans (h2.trans (h3.trans h4)))⟩ b (tt.lift (h2.trans (h3.trans h4)))
 
 /-- An own request's admission: no callers list refuses it, so only its rules judge the payload. -/
 def encodeAfter {d i : Ty} : {s : Side} → Found L (s.after d i) → Tm (L.sort (s.commandContext d i)) →
@@ -555,33 +558,22 @@ theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
 
 /-- The gate of a request's check `c` and its resolution's check `rest`: where the callers' check holds, `c` holds
 and, where no rule is broken, `rest` holds. -/
-theorem AdmitOut.gate_made {a : AdmitOut} {c rest : Tm .bool} {st : TermTable} (hok : a.callerOk.Valid st)
-    (hrs : ∀ p ∈ a.rules, p.2.Valid st) (hc : c.Valid st) (hr : rest.Valid st) :
-    Made st (a.gate c rest st) fun X g => g.Valid X ∧ ∀ M, (X.Holds M g ↔
-      (X.Holds M a.callerOk → X.Holds M c ∧ (brokenIn X M a.rules = [] → X.Holds M rest))) := by
-  simp only [AdmitOut.gate]
-  refine Made.bind' tt_made fun t st1 h1 ht => ?_
-  refine Made.bind' (B.allT_made fun x hx => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
-    exact (hrs p hp).le h1) fun al st2 h2 hal => ?_
-  refine Made.bind' (B.ite_made (hal _ (Le.refl _)).1 (hr.le (h1.trans h2)) ((ht _ h2).1)) fun i1 st3 h3 hi1 => ?_
-  refine Made.bind' (B.andT_holds (hc.le (h1.trans (h2.trans h3))) (hi1 _ (Le.refl _)).1) fun a1 st4 h4 ha1 => ?_
-  have vi := B.ite_made (hok.le (h1.trans (h2.trans (h3.trans h4)))) (ha1 _ (Le.refl _)).1
-    ((ht _ (h2.trans (h3.trans h4))).1)
-  refine vi.mono fun X g hX hg => ⟨hg.1, fun M => ?_⟩
-  have l4 := vi.le.trans hX
-  have htX : X.Holds M t := by simp [Holds, (ht X (h2.trans (h3.trans (h4.trans l4)))).2 M, Val.toBool]
-  rw [holds_ite (hg.2 M), (ha1 X l4).2 M, holds_ite ((hi1 X (h4.trans l4)).2 M), (hal X (h3.trans (h4.trans l4))).2 M,
-    brokenIn_nil]
-  have e : (∀ x ∈ a.rules.map (·.2), X.Holds M x) ↔ ∀ p ∈ a.rules, X.Holds M p.2 := by
-    simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
-  rw [e]
-  constructor
-  · intro ⟨h1', _⟩ hok'
-    obtain ⟨hc', hi⟩ := h1' hok'
-    exact ⟨hc', hi.1⟩
-  · intro h
-    exact ⟨fun hok' => ⟨(h hok').1, (h hok').2, fun _ => htX⟩, fun _ => htX⟩
+theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) :
+    (a.gate c rest).Keeps fun X g => ∀ M, (X.Holds M g.tm ↔
+      (X.Holds M a.val.callerOk → X.Holds M c.tm ∧ (brokenIn X M a.val.rules = [] → X.Holds M rest.tm))) := by
+  unfold AdmitIn.gate
+  refine Grown.Keeps.bind (G.lit_holds _) fun {t1} h1 tt ht => ?_
+  refine Grown.Keeps.bind (G.allT_holds _ _) fun {t2} h2 al hal => ?_
+  refine Grown.Keeps.bind (Q' := fun X i => ∀ M, X.den M i.id = if (X.den M al.id).toBool then X.den M rest.id
+    else X.den M tt.id) (fun X hX M => G.ite_den_at _ _ _ hX M) fun {t3} h3 i hi => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun {t4} h4 b hb => fun X hX M => ?_
+  have l4 := (G.ite _ _ _).le.trans hX
+  have htX : X.Holds M tt.tm := (ht X (h2.trans (h3.trans (h4.trans l4))) M).2 rfl
+  refine (holds_ite (c := a.val.callerOk) (a := b.tm) (b := tt.tm) (G.ite_den_at _ _ _ hX M)).trans ?_
+  rw [hb X l4 M, TmIn.lift_tm,
+    holds_ite (r := i.tm) (c := al.tm) (a := rest.tm) (b := tt.tm) (hi X (h4.trans l4) M),
+    hal X (h3.trans (h4.trans l4)) M, List.forall_mem_map, brokenIn_nil]
+  simp only [htX, implies_true, and_true]
 
 end
 

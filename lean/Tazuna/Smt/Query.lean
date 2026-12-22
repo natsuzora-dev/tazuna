@@ -132,10 +132,9 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
   (B.grown _ (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) (cs := (cx.val, ()))
     ⟨cx.valid, trivial⟩)).bind fun h3 oc =>
   have la := h2.trans h3
-  (B.grown _ (AdmitOut.gate_made (ac.1.valid.1.le la) (fun p hp => (ac.1.valid.2 p hp).le la) (ac.2.valid.le la)
-    (oc.holds _ (.refl _)).2.1)).bind fun h4 g =>
+  (AdmitIn.gate ⟨ac.1.val, ac.1.valid.le la⟩ (ac.2.lift la) ⟨oc.val.2.id, (oc.holds _ (.refl _)).2.1⟩).bind fun h4 g =>
   .pure (⟨⟨ac.1.val, Code.sorted (v.queries.get i).result oc.val.1 hq.2⟩, ac.1.valid.le (la.trans h4),
-    (oc.holds _ h4).1.sorted (Code.sorted?_eq (h := hq.2))⟩, ⟨g.val.id, (g.holds _ (.refl _)).1⟩)
+    (oc.holds _ h4).1.sorted (Code.sorted?_eq (h := hq.2))⟩, g)
 
 end
 
@@ -179,12 +178,12 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   refine Grown.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 oc hoc => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t4} h4 g hg' => fun X hX' => ?_
+  refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨a, haV⟩, c1⟩ := ac
   obtain ⟨⟨o, c2⟩, och⟩ := oc
   intro M hfit s caller payload hR hcal hpay
-  simp only [TmIn.tm_mk]
+  dsimp only
   have l3 := h4.trans hX'
   have l2 := h3.trans l3
   have l1 := h2.trans l2
@@ -202,7 +201,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
     rw [← TermTable.den_le l2 M (show si.id < t2.size from (si.valid.le (h1.trans h2)).1)]; exact hpay
   have hctx := hcx _ (TermTable.Le.refl _) M s caller payload hd2 hn2 hc2 hp2
   have hres := hoX.2.2 M (((hqe.1.2.2 M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)
-  have hgate := (hg' X hX').2 M
+  have hgate := hg' X hX' M
   have hokH : X.Holds M a.callerOk ↔
       (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true := by
     simp [TermTable.Holds, hok, Val.toBool]
