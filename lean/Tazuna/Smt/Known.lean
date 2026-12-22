@@ -310,9 +310,6 @@ namespace TmIn
 
 variable {t : TermTable} {σ : SmtSort}
 
-theorem den_lit {x : TmIn t σ} {l : Lit} (h : x.node.lit? = some l) (M : SolverModel) : x.den M = l.val :=
-  TermTable.litAt?_den (TermTable.Le.refl _) (by rw [← TermTable.node_lit? x.id_lt]; exact h) M
-
 /-- The parts of a handle whose node is a call: its body and arguments in `t`, and its value from theirs. -/
 theorem call_kids {x : TmIn t σ} {s' : SmtSort} {b : Nat} {xs : Array Nat} (h : x.node = .call s' b xs) :
     (⟨b⟩ : Tm σ).Valid t ∧ t.AllValid (xs.toList.map fun y => ⟨t.sortAt y, ⟨y⟩⟩) ∧
@@ -349,25 +346,25 @@ variable {t : TermTable} {s : SmtSort}
 theorem notK_den (a : TmIn t .bool) (M : SolverModel) : (notK a).den M = .bool !(a.den M).toBool := by
   unfold notK
   split
-  · rename_i b h; rw [lit_den, TmIn.den_lit h]; rfl
+  · rename_i b h; rw [lit_den, TmIn.den_lit _ h]; rfl
   · exact not_den a M
 
 theorem andK_den (a b : TmIn t .bool) (M : SolverModel) :
     (andK a b).den M = .bool ((a.den M).toBool && (b.den M).toBool) := by
   unfold andK
   split
-  · rename_i h; rw [lit_den, TmIn.den_lit h]; rfl
-  · rename_i h _; rw [lit_den, TmIn.den_lit h]; simp [Val.toBool, Lit.val]
-  · rename_i h1 h2; rw [lit_den, TmIn.den_lit h1, TmIn.den_lit h2]; rfl
+  · rename_i h; rw [lit_den, TmIn.den_lit _ h]; rfl
+  · rename_i h _; rw [lit_den, TmIn.den_lit _ h]; simp [Val.toBool, Lit.val]
+  · rename_i h1 h2; rw [lit_den, TmIn.den_lit _ h1, TmIn.den_lit _ h2]; rfl
   · exact and_den a b M
 
 theorem orK_den (a b : TmIn t .bool) (M : SolverModel) :
     (orK a b).den M = .bool ((a.den M).toBool || (b.den M).toBool) := by
   unfold orK
   split
-  · rename_i h; rw [lit_den, TmIn.den_lit h]; rfl
-  · rename_i h _; rw [lit_den, TmIn.den_lit h]; simp [Val.toBool, Lit.val]
-  · rename_i h1 h2; rw [lit_den, TmIn.den_lit h1, TmIn.den_lit h2]; rfl
+  · rename_i h; rw [lit_den, TmIn.den_lit _ h]; rfl
+  · rename_i h _; rw [lit_den, TmIn.den_lit _ h]; simp [Val.toBool, Lit.val]
+  · rename_i h1 h2; rw [lit_den, TmIn.den_lit _ h1, TmIn.den_lit _ h2]; rfl
   · exact or_den a b M
 
 /-- `j` is `i` opened at `as` in every table that keeps `t`. -/

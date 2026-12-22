@@ -20,7 +20,7 @@ variable {t : TermTable}
 
 theorem When.field {s : SmtSort} {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w : SolverModel → Val}
     (hx : x.When E w) (k j : Nat) :
-    (x.field k j : Read t s).When (fun M => E M ∧ (w M).is d k = true) fun M => M.sel d k j (w M) := fun h => by
+    (x.field k j : Read t s).When (fun M => E M ∧ (w M).is d k = true) fun M => M.sel d k j (w M) := fun _ h => by
   dsimp only [Read.field]
   refine Grown.Keeps.bind (hx h) fun _ y hy => ?_
   refine Grown.Keeps.bind (G.caseK_keeps _) fun h2 r hr X hX M hE => ?_
@@ -430,7 +430,7 @@ theorem idsAlts_keeps (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {t : Te
     unfold idsAltsMem
     refine Grown.Keeps.bind (idsFields_keeps d k a.tys 0 (hf a List.mem_cons_self) hx) fun h1 ps hps => ?_
     refine Grown.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (w M).is d k = true)
-      (Read.When.test (Read.When.lift hx h1) k (.refl _))) fun h2 qs hqs => ?_
+      ((hx.lift h1).test k (.refl _))) fun h2 qs hqs => ?_
     refine Grown.Keeps.bind (idsAlts_keeps d (k + 1) vs (fun b hb => hf b (List.mem_cons_of_mem _ hb))
       (hx.lift (h1.trans h2))) fun h3 rs hrs X hX M hE => ?_
     have hqs := hqs X (h3.trans hX) M hE

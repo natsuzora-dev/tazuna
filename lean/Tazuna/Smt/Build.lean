@@ -645,6 +645,10 @@ def add (a b : TmIn t .int) : Grown t (TmIn · .int) :=
   node (.add a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
+def lt (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
+  node (.lt a.id b.id) (TermTable.fits_of (by
+    simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
+
 def le (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
   node (.le a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
@@ -703,6 +707,8 @@ theorem eq_den (a b : TmIn t s) (M : SolverModel) : (eq a b).den M = .bool (a.de
 theorem add_den (a b : TmIn t .int) (M : SolverModel) :
     (add a b).den M = .int ((a.den M).toInt + (b.den M).toInt) := node_den M
 
+theorem lt_den (a b : TmIn t .int) (M : SolverModel) :
+    (lt a b).den M = .bool (decide ((a.den M).toInt < (b.den M).toInt)) := node_den M
 theorem le_den (a b : TmIn t .int) (M : SolverModel) :
     (le a b).den M = .bool (decide ((a.den M).toInt ≤ (b.den M).toInt)) := node_den M
 
@@ -745,6 +751,10 @@ theorem allT_den {t : TermTable} : (as : List (Tm .bool)) → (h : ∀ a ∈ as,
     simp only [TmIn.den, TermTable.den_le (allT r fun x hx => h x (.tail _ hx)).le M (h a (.head _)).1,
       List.all_cons, Val.toBool]
 
+theorem _root_.Tazuna.Smt.TmIn.den_lit {s : SmtSort} (x : TmIn t s) {l : Lit} (h : x.node.lit? = some l) (M : SolverModel) :
+    x.den M = l.val :=
+  TermTable.litAt?_den (.refl t) (by rw [← TermTable.node_lit? x.id_lt]; exact h) M
+
 /-- `and`, where a `true` side gives the other. -/
 def andT (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
   if a.node.lit? = some (.bool true) then .pure b
@@ -753,16 +763,14 @@ def andT (a b : TmIn t .bool) : Grown t (TmIn · .bool) :=
 
 theorem andT_den (a b : TmIn t .bool) (M : SolverModel) :
     ((andT a b).den M).toBool = ((a.den M).toBool && (b.den M).toBool) := by
-  have lit : ∀ x : TmIn t .bool, x.node.lit? = some (.bool true) → x.den M = .bool true := fun x h =>
-    TermTable.litAt?_den (i := x.id) (l := .bool true) (.refl t) (by rw [TermTable.litAt?, TermTable.get?_node x.id_lt]; exact h) M
   unfold andT
   split
   · rename_i h
-    rw [Grown.pure_den, lit a h]
+    rw [Grown.pure_den, a.den_lit h]
     rfl
   · split
     · rename_i h
-      rw [Grown.pure_den, lit b h, toBool_bool, Bool.and_true]
+      rw [Grown.pure_den, b.den_lit h, Lit.val, toBool_bool, Bool.and_true]
     · rw [and_den]
       rfl
 
@@ -790,6 +798,12 @@ theorem add_keeps (a b : TmIn t .int) :
 
 theorem int_keeps (n : Int) : (int (t := t) n).Keeps fun X c => ∀ M, X.den M c.id = .int n :=
   fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, int_den]
+
+theorem lt_keeps (a b : TmIn t .int) :
+    (lt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt < (X.den M b.id).toInt)) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, lt_den, TmIn.den_at a ((lt a b).le.trans hX),
+      TmIn.den_at b ((lt a b).le.trans hX)]
 
 theorem le_keeps (a b : TmIn t .int) :
     (le a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt ≤ (X.den M b.id).toInt)) :=
@@ -955,6 +969,11 @@ theorem allMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {
 
 end G
 
+/-- A condition built as the literal `true` holds. -/
+theorem TmIn.holds_of_lit {t : TermTable} (a : TmIn t .bool) (h : a.node.lit? = some (.bool true)) {X : TermTable}
+    (hX : t.Le X) (M : SolverModel) : X.Holds M a.tm := by
+  rw [a.holds_at hX, a.den_lit h]; rfl
+
 /-- A value read where it is needed: `build` makes its nodes in the table there is by then, and nothing does where no
 one reads it. -/
 structure Read (t : TermTable) (s : SmtSort) where
@@ -970,13 +989,44 @@ variable {t t' : TermTable} {s : SmtSort}
 
 /-- The value read is `w` in every model where `E` holds. -/
 def When (x : Read t s) (E : SolverModel → Prop) (w : SolverModel → Val) : Prop :=
-  ∀ {u : TermTable} (h : t.Le u), (x.build h).Keeps fun X y => ∀ M, E M → X.den M y.id = w M
+  ∀ ⦃u : TermTable⦄ (h : t.Le u), (x.build h).Keeps fun X y => ∀ M, E M → X.den M y.id = w M
 
 theorem When.lift {x : Read t s} {E : SolverModel → Prop} {w : SolverModel → Val} (hx : x.When E w) (h : t.Le t') :
-    (x.lift h).When E w := fun h' => hx (h.trans h')
+    (x.lift h).When E w := fun _ h' => hx (h.trans h')
 
 theorem when_of (x : TmIn t s) (E : SolverModel → Prop) : (Read.of x).When E x.den :=
-  fun h _ hX M _ => x.den_at (h.trans hX) M
+  fun _ h _ hX M _ => x.den_at (h.trans hX) M
+
+/-- The value read is `w` in every model. -/
+abbrev Gives (x : Read t s) (w : SolverModel → Val) : Prop := x.When (fun _ => True) w
+
+theorem gives_of (x : TmIn t s) : (Read.of x).Gives x.den := when_of x _
+
+/-- Field `j` of constructor `k` of the value, whatever constructor builds it. -/
+@[inline] def sel {d : Nat} (x : Read t (.dt d)) (k j : Nat) : Read t s :=
+  ⟨fun h => (x.build h).bind fun _ y => G.sel d k j y⟩
+
+theorem When.sel {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w : SolverModel → Val} (hx : x.When E w)
+    (k j : Nat) : (x.sel k j : Read t s).When E fun M => M.sel d k j (w M) := fun _ h => by
+  dsimp only [Read.sel]
+  exact Grown.Keeps.bind (hx h) fun _ y hy => (G.sel_keeps y).mono fun X hX hr M hE => by
+    rw [hr M, hy X ((Grown.le _).trans hX) M hE]
+
+/-- Whether constructor `k` builds the value. -/
+@[inline] def is {d : Nat} (x : Read t (.dt d)) (k : Nat) : Read t .bool :=
+  ⟨fun h => (x.build h).bind fun _ y => G.is d k y⟩
+
+theorem When.is {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w : SolverModel → Val} (hx : x.When E w)
+    (k : Nat) : (x.is k).When E fun M => .bool ((w M).is d k) := fun _ h => by
+  dsimp only [Read.is]
+  exact Grown.Keeps.bind (hx h) fun _ y hy => (G.is_keeps y).mono fun X hX hr M hE => by
+    rw [hr M, hy X ((Grown.le _).trans hX) M hE]
+
+/-- The variable `n`. -/
+@[inline] def var (s : SmtSort) (n : Nat) : Read t s := ⟨fun _ => G.var s n⟩
+
+theorem gives_var (s : SmtSort) (n : Nat) : (Read.var (t := t) s n).Gives fun M => M.vars n :=
+  fun _ _ => (G.var_keeps s n).mono fun _ _ h M _ => h M
 
 end Read
 

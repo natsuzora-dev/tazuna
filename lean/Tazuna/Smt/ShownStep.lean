@@ -99,11 +99,11 @@ theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T e)) → (k0 : Nat
   | [], _, _, _ => fun _ _ _ => ⟨fun _ _ _ _ => .nil, fun _ x => nomatch x⟩
   | sh :: shs, k0, t, entry => by
     unfold entryIds
-    refine Grown.Keeps.bind (ids_keeps sh.payload (Read.When.field (Read.when_of entry fun _ => True) k0 1)) fun h1 ps hps => ?_
+    refine Grown.Keeps.bind (ids_keeps sh.payload ((Read.when_of entry fun _ => True).field k0 1)) fun h1 ps hps => ?_
     refine Grown.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (entry.den M).is d k0 = true)
       (E := fun _ => True) fun X hX M hE => ?_) fun h2 qs hqs => ?_
     · rw [← TmIn.den_lift entry h1]
-      exact (Read.When.test (Read.when_of (entry.lift h1) fun _ => True) k0 (.refl _)) X hX M hE
+      exact ((Read.when_of (entry.lift h1) fun _ => True).test k0 (.refl _)) X hX M hE
     refine Grown.Keeps.bind (entryIds_keeps shs (k0 + 1) _) fun h3 rs hrs X hX M => ?_
     have hden : X.den M entry.id = entry.den M := entry.den_at (by le_chain) M
     have hqs := hqs X (h3.trans hX) M trivial

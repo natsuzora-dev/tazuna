@@ -563,9 +563,6 @@ theorem boundT_holds {t : TermTable} (side held cond : TmIn t .bool) :
   have x3 := (G.or _ _).le.trans hX
   rw [hb M, TmIn.lift_tm, hns X (by le_chain) M, ha X x3 M, TmIn.lift_tm, hnc X (by le_chain) M, TmIn.lift_tm]
 
-theorem asking_made {cs : List (Tm .bool)} {st : TermTable} : Made st (asking cs st) fun _ as => ∀ c ∈ as, c ∈ cs :=
-  ⟨Le.refl _, fun _ _ _ hc => (List.mem_filter.1 hc).1⟩
-
 def brokenT (sel : String) (rules : List (String × Tm .bool)) {t : TermTable} (hr : ∀ p ∈ rules, p.2.Valid t) :
     Grown t (TmIn · .bool) :=
   (G.mapT TmIn.plain Tm.Valid.le (rules.filter fun r => r.1 = sel) fun hle p hp =>
@@ -1009,10 +1006,10 @@ def stateWidth (v : ServiceV T) : Nat := (stateTys v).length
 theorem stateWidth_eq (v : ServiceV T) : stateWidth v = StateField.all.length + v.machines.length := by
   simp [stateWidth, stateTys]
 
-structure StateContext where
-  wf : Tm .bool
-  below : Tm .bool
-  names : Tm .bool
+structure StateContext (t : TermTable) where
+  wf : TmIn t .bool
+  below : TmIn t .bool
+  names : TmIn t .bool
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
@@ -1039,60 +1036,51 @@ theorem stateSorts_eq (lf : LayoutFacts v) (coded : StateCoded L lf) :
     (stateTys v).mapM L.sort? = some (stateSorts (L := L) lf coded) :=
   (Option.some_get _).symm
 
-theorem namesStateT_isSome (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) :
+theorem namesStateT_isSome (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
     (namesStateT L S).isSome := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .names S.fresh) v.data
     (lf.has_state data_mem_stateTys (coded.has _ (by simp [stepTys]))) her fun h => by simp [AtomCheck.names] at h)
   obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .names S.fresh) v.machines
     (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (coded.has _ (table_mem_stepTys hm)), (hms m hm).1,
-      fun h => by simp [AtomCheck.names] at h⟩) S.machines)
+      fun h => by simp [AtomCheck.names] at h⟩))
   simp [namesStateT, hf, hr]
 
-theorem pendingBelowT_isSome {lf : LayoutFacts v} (coded : StateCoded L lf) (pending : Tm (L.sort (pendingTable T)))
-    (nextId : Tm .int) : (pendingBelowT L pending nextId).isSome := by
+theorem pendingBelowT_isSome {lf : LayoutFacts v} (coded : StateCoded L lf) {t : TermTable}
+    (pending : TmIn t (L.sort (pendingTable T))) (nextId : TmIn t .int) : (pendingBelowT L pending nextId).isSome := by
   obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable T) (by simp [stepTys]))
   simp only [pendingBelowT, Option.isSome_map]
   exact Option.isSome_iff_exists.2 ⟨x, collD_coll hx⟩
 
-def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) (S : SymState L v) : B StateContext := do
-  pure ⟨← (S.wf L lf).get (wf_isSome lf coded S), ← (pendingBelowT L S.pending S.nextId).get
-    (pendingBelowT_isSome coded _ _), ← (namesStateT L S).get (namesStateT_isSome lf coded S)⟩
+def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
+    Grown t StateContext :=
+  ((S.wf L lf).get (wf_isSome lf coded S)).bind fun h1 wf =>
+  ((pendingBelowT L (S.lift h1).pending (S.lift h1).nextId).get (pendingBelowT_isSome coded _ _)).bind fun h2 below =>
+  ((namesStateT L (S.lift (h1.trans h2))).get (namesStateT_isSome lf coded _)).bind fun h3 names =>
+  .pure ⟨wf.lift (h2.trans h3), below.lift h3, names⟩
 
-/-- The state's context: where the state terms decode to a state whose names stay below its counter, it holds. -/
-theorem stateContext_made (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {S : SymState L v}
-    {st : TermTable} (hS : S.Valid st) :
-    Made st (stateContext lf coded S st) fun X c => c.wf.Valid X ∧ c.below.Valid X ∧ c.names.Valid X ∧
-      ∀ M s, S.decode X M L lf = some s → Step.StateBelowCounter s →
-        X.Holds M c.wf ∧ X.Holds M c.below ∧ X.Holds M c.names := by
-  simp only [stateContext]
-  refine Made.bind' (SymState.wf_made hS (Option.some_get _).symm) fun w st1 h1 hw => ?_
-  refine Made.bind' (pendingBelowT_made (lf := lf) (hS.2.2.2.2.1.le h1) (hS.2.2.2.1.le h1) (Option.some_get _).symm)
-    fun b st2 h2 hb => ?_
-  refine Made.bind' (stateBelowCounter_names (lf := lf) (hS.le (h1.trans h2)) chk.dataComparable
-    chk.machinesComparable (Option.some_get _).symm) fun n st3 h3 hn => Made.pure' fun X hX => ?_
-  refine ⟨(hw X (by le_chain)).1, (hb X (by le_chain)).1, (hn X hX).1, fun M s hs hsupp => ?_⟩
-  have hR := decode_state hs
-  exact ⟨SymState.wf_of_decode (hw X (by le_chain)).2 hs,
-    ((hb X (by le_chain)).2 M s.pending s.nextId hR.pending hR.nextId).2 s.pending_lt, (hn X hX).2 M s hR hsupp⟩
-
-
-/-- The state's checks: where they hold of terms in their sorts, the state decodes. -/
-theorem stateContext_total (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {S : SymState L v}
-    {st : TermTable} (hS : S.Valid st) :
-    Made st (stateContext lf coded S st) fun X c => ∀ M, Sorted L T v.data (X.den M S.data.id) →
-      PendingSorted L lf (X.den M S.pending.id) → MachinesSorted X M L v.machines S.machines →
-      (∃ n, X.den M S.now.id = .int n) → (∃ n, X.den M S.fresh.id = .int n) → (∃ n, X.den M S.nextId.id = .int n) →
-      X.Holds M c.wf → X.Holds M c.below → ∃ s, S.decode X M L lf = some s := by
-  simp only [stateContext]
-  refine Made.bind' (SymState.wf_made hS (Option.some_get _).symm) fun w st1 h1 hw => ?_
-  refine Made.bind' (pendingBelowT_made (lf := lf) (hS.2.2.2.2.1.le h1) (hS.2.2.2.1.le h1) (Option.some_get _).symm)
-    fun b st2 h2 hb => ?_
-  refine Made.bind' (stateBelowCounter_names (lf := lf) (hS.le (h1.trans h2)) chk.dataComparable
-    chk.machinesComparable (Option.some_get _).symm) fun n st3 h3 hn => Made.pure' fun X hX => ?_
-  intro M hd hp hm hnow hfr hnx hW hB
-  exact Option.isSome_iff_exists.1 (((hw X (by le_chain)).2 M hd hp hm hnow hfr hnx fun ps hps k hk =>
-    ((hb X (by le_chain)).2 M ps k (decode_pending lf hps) hk).1 hB).1 hW)
+/-- The state's context: where the state terms decode to a state whose names stay below its counter, it holds, and
+where its checks hold of terms in their sorts, the state decodes. -/
+theorem stateContext_keeps (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {t : TermTable}
+    (S : StateIn L v t) : (stateContext lf coded S).Keeps fun X c =>
+      (∀ M s, S.val.decode X M L lf = some s → Step.StateBelowCounter s →
+        X.Holds M c.wf.tm ∧ X.Holds M c.below.tm ∧ X.Holds M c.names.tm) ∧
+      ∀ M, Sorted L T v.data (X.den M S.val.data.id) →
+        PendingSorted L lf (X.den M S.val.pending.id) → MachinesSorted X M L v.machines S.val.machines →
+        (∃ n, X.den M S.val.now.id = .int n) → (∃ n, X.den M S.val.fresh.id = .int n) →
+        (∃ n, X.den M S.val.nextId.id = .int n) →
+        X.Holds M c.wf.tm → X.Holds M c.below.tm → ∃ s, S.val.decode X M L lf = some s := by
+  unfold stateContext
+  refine Grown.Keeps.bind (StateIn.wf_keeps (Option.some_get _).symm) fun h1 w hw => ?_
+  refine Grown.Keeps.bind (pendingBelowT_keeps (lf := lf) (Option.some_get _).symm) fun h2 b hb => ?_
+  refine Grown.Keeps.bind (stateBelowCounter_names (lf := lf) chk.dataComparable chk.machinesComparable
+    (Option.some_get _).symm) fun h3 n hn X hX => ⟨fun M s hs hsupp => ?_,
+    fun M hd hp hm hnow hfr hnx hW hB => ?_⟩
+  · have hR := decode_state hs
+    exact ⟨SymState.wf_of_decode (hw X (by le_chain)) hs,
+      (hb X (by le_chain) M s.pending s.nextId hR.pending hR.nextId).2 s.pending_lt, hn X hX M s hR hsupp⟩
+  · exact Option.isSome_iff_exists.1 ((hw X (by le_chain) M hd hp hm hnow hfr hnx fun ps hps k hk =>
+      (hb X (by le_chain) M ps k (decode_pending lf hps) hk).1 hB).1 hW)
 end
 
 /-- A step's questions as nodes of `t`: its context, its side conditions, its held invariants, its condition, the
@@ -1187,18 +1175,16 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   have hS := (S.holds t1 (.refl _)).1
   (encodeStep L P v chk senv inp (by le_chain) ⟨S.val, hS⟩).bind fun {t2} h2 es =>
   have he := es.valid
-  (B.grown (t := t2) _ (Made.and (stateContext_made chk coded (hS.le h2))
-    (stateContext_total chk coded (hS.le h2)))).bind fun {t3} h3 ctx =>
-  (B.grown (t := t3) _ (Made.and (SymInput.wfT_made senv.inputs (hc := hc) inp)
-    (SymInput.wfT_total senv.inputs (hc := hc) inp))).bind fun {t4} h4 iwf =>
+  (stateContext lf coded ⟨S.val, hS.le h2⟩).bind fun {t3} h3 ctx =>
+  (inp.wfT senv.inputs).bind fun {t4} h4 iwf =>
   (StepOutIn.case ⟨es.val.out, he.1.le (by le_chain)⟩).bind fun {t5} h5 case =>
   have hS5 := hS.le (by le_chain)
   (B.grown (t := t5) _ (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hok.machines S.val.machines
     (by le_chain) hS5.1 hS5.2.2.2.2.2)).bind fun {t6} h6 shape =>
   have hS6 := hS5.le h6
   (boundsT L ⟨S.val.data.id, hS6.1⟩ ⟨S.val.machines, hS6.2.2.2.2.2⟩).bind fun {t7} h7 bc =>
-  (B.grown (t := t7) _ (inputT_made (hc := hc) inp)).bind fun {t8} h8 ic =>
-  (B.grown (t := t8) _ (asking_made (cs := [bc.tm, ic.val]))).bind fun {t9} h9 asked =>
+  (inputT L inp).bind fun {t8} h8 ic =>
+  let asked := asking [bc.lift h8, ic]
   have hS9 := hS5.le (by le_chain)
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.1.2.1
   (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
@@ -1222,14 +1208,13 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   have hout := he.1.le (by le_chain)
   (G.mapT TmIn.plain Tm.Valid.le (stepTargets L v es.val) fun hle g _ => StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ inp.command? g).bind
     fun {t21} h21 goals =>
-  have hctx := (ctx.holds t21 (by le_chain)).1
   .pure ⟨⟨S.val, hS.le (by le_chain)⟩, es.lift (by le_chain),
-    ⟨[ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val] ++ asked.val, side.tm, held.tm,
+    ⟨[ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.val] ++ asked.map (·.tm), side.tm, held.tm,
       es.val.cond, bound.tm, goals.ids,
-      kindRoots_valid hctx.1 ((iwf.holds t21 (by le_chain)).1.1) hctx.2.1 hctx.2.2.1 (case.lift (by le_chain)).valid
+      kindRoots_valid (ctx.wf.lift (by le_chain)).valid (iwf.lift (by le_chain)).valid (ctx.below.lift (by le_chain)).valid
+        (ctx.names.lift (by le_chain)).valid (case.lift (by le_chain)).valid
         ((shape.holds t21 (by le_chain)).1)
-        (fun x hx => (List.mem_cons.1 (asked.holds t21 (by le_chain) x hx)).elim (fun e => e ▸ (bc.lift (by le_chain)).valid)
-          fun hx' => (List.mem_singleton.1 hx') ▸ (ic.holds t21 (by le_chain)).1)
+        (fun x hx => by obtain ⟨c, -, rfl⟩ := List.mem_map.1 hx; exact (c.lift (by le_chain)).valid)
         (side.lift (by le_chain)).valid (held.lift (by le_chain)).valid (he.2.1.le (by le_chain)) (bound.lift (by le_chain)).valid goals.valid⟩⟩
 
 open TermTable in
@@ -1298,13 +1283,12 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   unfold kindNodes
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 S hS => ?_
   refine Grown.Keeps.bind (encodeStep_keeps _ _ _ _ _) fun h2 es hes => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h3 ctx hctx => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h4 iwf hiwf => ?_
+  refine Grown.Keeps.bind (stateContext_keeps chk coded _) fun h3 ctx hctx => ?_
+  refine Grown.Keeps.bind (SymInput.wfT_keeps senv.inputs (hc := chk.callerStructureFree) inp) fun h4 iwf hiwf => ?_
   refine Grown.Keeps.bind (StepOutIn.case_keeps _) fun h5 case hcase => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h6 shape hshape => ?_
   refine Grown.Keeps.bind (boundsT_keeps _ _) fun h7 bc hbc => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h8 ic hic => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h9 asked hasked => ?_
+  refine Grown.Keeps.bind (inputT_keeps (hc := chk.callerStructureFree) inp) fun h8 ic hic => ?_
   refine Grown.Keeps.bind (encodeInvariants_keeps _ _ _ _ _) fun h10 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun h11 rc hrc => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a1 ha1 => ?_
@@ -1329,8 +1313,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have e12 := h13.trans e13
   have e11 := h12.trans e12
   have e10 := h11.trans e11
-  have e9 := h10.trans e10
-  have e8 := h9.trans e9
+  have e8 := h10.trans e10
   have e7 := h8.trans e8
   have e6 := h7.trans e7
   have e5 := h6.trans e6
@@ -1343,14 +1326,14 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hiwfX := hiwf X e4
   have hriX := hri X e10
   have hckX := hrc X e11
-  have hasked9 := hasked X e9
   refine ⟨(hS X e1).2, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_⟩
-  · refine ⟨ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val, bc.tm, ic.val, asked.val, rfl,
-      fun c hc => ?_, hctxX.1.2.2.2, hctxX.2, hiwfX.1.2, hiwfX.2, hcase X e5, (hshape X e6).2, hbc X e7,
-      (hic X e8).2⟩
-    rcases List.mem_cons.1 (hasked9 c hc) with h | h
-    · exact .inl h
-    · exact .inr (List.mem_singleton.1 h)
+  · refine ⟨ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.val, bc.tm, ic.tm, _, rfl,
+      fun c hc => ?_, hctxX.1, hctxX.2, fun M => (hiwfX M).1, fun M => (hiwfX M).2, hcase X e5, (hshape X e6).2, hbc X e7,
+      hic X e8⟩
+    obtain ⟨c, hc', rfl⟩ := List.mem_map.1 hc
+    rcases List.mem_cons.1 (List.mem_filter.1 hc').1 with rfl | h
+    · exact .inl rfl
+    · exact .inr (congrArg TmIn.tm (List.mem_singleton.1 h))
   · have hfitsX : ∀ M, X.Holds M senv.code.service.invariantsFits ↔ RuleV.fits L.count v.invariants :=
       (hok.code.1.le ((h0.trans h1).trans e1)).2.2.2
     refine ⟨ri.1.val, ri.2.tm, rc.1.val, rc.2.tm, (ri.2.lift e10).valid, fun p hp => (ri.1.valid p hp).le e10,

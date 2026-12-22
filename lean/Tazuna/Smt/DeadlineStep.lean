@@ -1073,9 +1073,7 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isSt
   (G.var (L.sort v.event) (trigVar inp)).bindSat
     (P := fun {u} (c : TmIn u _) => ∀ X, u.Le X → ∀ M, X.den M c.id = M.vars (trigVar inp)) (G.var_keeps _ _)
     fun h1 tr htr =>
-  (B.grown (atomsOf senv.inputs.trigger .wf (pure tr.tm)) (atomsOf_made senv.inputs.trigger .wf (pure tr.tm)
-    (wfT_made (L := L) (T := T) v.event (w := fun M => M.vars (trigVar inp)) fun _ h' =>
-      Made.pure' fun X hX => ⟨tr.valid.le (h'.trans hX), htr X (h'.trans hX)⟩))).bind fun h2 twf =>
+  (atomsOf senv.inputs.trigger .wf (.refl _) (.of tr)).bind fun h2 twf =>
   have l2 := h1.trans h2
   (B.grown (kindTimelyT L senv.machines S inp) (kindTimelyT_made hc senv.ok.machines inp (h0.trans l2) (hS.le l2))).bind
     fun h3 tm =>
@@ -1105,8 +1103,7 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isSt
     a3).bind fun h17 a4 =>
   (G.andT ⟨tm.val.id, (tm.holds _ (l3_12.trans (h13.trans (h14.trans (h15.trans (h16.trans h17)))))).1⟩ a4).bind
     fun h18 breaks =>
-  .pure (⟨twf.val.id, (twf.holds _ (h3.trans (h4.trans (l48.trans (h9.trans (h10.trans (h11.trans (h12.trans (h13.trans
-    (h14.trans (h15.trans (h16.trans (h17.trans h18))))))))))))).1⟩,
+  .pure (twf.lift (by le_chain),
     fails.lift (h14.trans (h15.trans (h16.trans (h17.trans h18)))), breaks)
 
 end
@@ -1143,7 +1140,8 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
       DeadlineGoalMeans hc deadline inp S out X (r.1.tm, r.2.1.tm, r.2.2.tm) := by
   unfold deadlineGoal
   refine Grown.Keeps.bindSat fun h1 tr htr => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 twf htwf => ?_
+  refine Grown.Keeps.bind (wfT_keeps v.event _ (atomsOf_eq _ _) _ (w := fun M => M.vars (trigVar inp))
+    fun _ h _ hX M _ => htr _ (h.trans hX) M) fun h2 twf htwf => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 tm htm => ?_
   refine Grown.Keeps.bind (deadlineGoalT_keeps _ _ _ hc inp _ _ _) fun h4 g hg => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun h5 fits hfits => ?_

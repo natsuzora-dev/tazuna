@@ -229,12 +229,18 @@ section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
-def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) (fresh : Tm .int) : SymInput L v lf n → B (Tm .bool)
-  | .command i caller payload => do
-    B.andT (← atomsOf h.caller (.names fresh) (B.var _ caller)) (← atomsOf (h.command i) (.names fresh) (B.var _ payload))
-  | .query .. | .clock .. | .timer .. => tt
-  | .response k _ _ value => atomsOf (h.response k) (.names fresh) (B.var _ value)
-  | .event i value => atomsOf (h.event i) (.names fresh) (B.var _ value)
+def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} (fresh : TmIn t .int) :
+    SymInput L v lf n → Grown t (TmIn · .bool)
+  | .command i caller payload =>
+    (names h.caller fresh caller).bind fun h1 a =>
+    (names (h.command i) (fresh.lift h1) payload).bind fun h2 b =>
+    G.andT (a.lift h2) b
+  | .query .. | .clock .. | .timer .. => G.lit true
+  | .response k _ _ value => names (h.response k) fresh value
+  | .event i value => names (h.event i) fresh value
+where
+  names {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (fresh : TmIn t .int) (k : Nat) : Grown t (TmIn · .bool) :=
+    atomsOf h (.names fresh) (.refl t) (.var _ k)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/

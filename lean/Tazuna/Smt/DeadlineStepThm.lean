@@ -110,7 +110,7 @@ theorem deadline_own {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv
   obtain ⟨hall, h1, h2⟩ := deadlineQuestions_asked (hdc := hdc) ha
   have hT := stepAsk_targetsContext ha (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb) hside hheld hcond
   have htwf : (deadlineGoals L chk coded senv deadline dc hdc inp a ha).tab.Holds M (deadlineGoals L chk coded senv deadline dc hdc inp a ha).val.1.tm :=
-    (hG.2.1.2 M (decode_sorted _ _ _ htr)).2 (by simp [htr])
+    (hG.2.1 M (decode_sorted _ _ _ htr)).2 (by simp [htr])
   have key : ∀ q ∈ [(deadlineQuestions L chk coded senv deadline dc hdc inp a ha).1, (deadlineQuestions L chk coded senv deadline dc hdc inp a ha).2], ∀ g : Tm .bool, q.asked.val.asserts = [g] → q.Refuted M →
       ¬ (deadlineGoals L chk coded senv deadline dc hdc inp a ha).tab.Holds M g := by
     intro q hq g hqa hun hg
@@ -493,7 +493,7 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
     have := hM (trigVar inp) hlt
     rw [heq] at this
     exact (lf.Sorted_push _ lf.tys.event _).1 (sorted_of_varSorted hev this)
-  have hsome := (hG.2.1.2 M hsrt).1 (hctx' _ (by rw [hq]; exact List.mem_append_right _ (List.mem_singleton_self _)))
+  have hsome := (hG.2.1 M hsrt).1 (hctx' _ (by rw [hq]; exact List.mem_append_right _ (List.mem_singleton_self _)))
   obtain ⟨tr, htr⟩ := Option.isSome_iff_exists.1 hsome
   exact ⟨s, x, tr, hs, hx, htr⟩
 

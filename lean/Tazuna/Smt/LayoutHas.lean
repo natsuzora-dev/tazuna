@@ -399,10 +399,10 @@ end Layout
 
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck} {T : TypeTable}
+variable {L : Layout} {D : Dsl → List Ty → Prop} {b : TermTable} {W : AtomCheck b} {T : TypeTable}
 
 theorem atomsFieldsMem_isSome (d k : Nat) : (ts : List Ty) →
-    (f : (t : Ty) → t ∈ ts → Option (B (Tm (L.sort t)) → B (Tm .bool))) →
+    (f : (t : Ty) → t ∈ ts → Option (Check b (L.sort t))) →
     (∀ t (h : t ∈ ts), (f t h).isSome) → (atomsFieldsMem L d k ts f).isSome
   | [], _, _ => rfl
   | t :: ts, f, hf => by
@@ -412,7 +412,7 @@ theorem atomsFieldsMem_isSome (d k : Nat) : (ts : List Ty) →
     simp [atomsFieldsMem, hp, hq]
 
 theorem atomsAltsMem_isSome (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
-    (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (B (Tm (L.sort t)) → B (Tm .bool))) →
+    (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → Option (Check b (L.sort t))) →
     (∀ a (ha : a ∈ vs) t (ht : t ∈ a.tys), (f a ha t ht).isSome) → (atomsAltsMem L W d k vs f).isSome
   | _, [], _, _ => rfl
   | k, a :: vs, f, hf => by

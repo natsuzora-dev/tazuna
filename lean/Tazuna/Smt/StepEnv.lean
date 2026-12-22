@@ -269,15 +269,14 @@ def TyCoded (L : Layout) (T : TypeTable) (t : Ty) : Prop :=
 instance {L : Layout} {T : TypeTable} {t : Ty} : Decidable (TyCoded L T t) := by
   unfold TyCoded; infer_instance
 
-/-- The atoms check `W` of the value `x` of a coded type: `atomsT`, which has one for a coded type. -/
-def atomsOf {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : B (Tm (L.sort t))) : B (Tm .bool) :=
-  (atomsT L W T t).get (atomsT_isSome t h.1 h.2.1 fun _ => h.2.2) x
+/-- The atoms check `W` of a value of a coded type: `atomsT`, which has one for a coded type. -/
+def atomsOf {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) {b : TermTable} (W : AtomCheck b) :
+    Check b (L.sort t) :=
+  (atomsT L W T t).get (atomsT_isSome t h.1 h.2.1 fun _ => h.2.2)
 
-/-- What a run of `atomsT` claims, its `atomsOf` claims. -/
-theorem atomsOf_made {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (W : AtomCheck) (x : B (Tm (L.sort t)))
-    {st : TermTable} {P : TermTable → Tm .bool → Prop} (hm : ∀ f, atomsT L W T t = some f → Made st (f x st) P) :
-    Made st (atomsOf h W x st) P :=
-  hm _ (Option.some_get _).symm
+theorem atomsOf_eq {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) {b : TermTable} (W : AtomCheck b) :
+    atomsT L W T t = some fun {_} => atomsOf h W :=
+  (Option.some_get _).symm
 
 /-- The sort of a coded type. -/
 def TyCoded.sort {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) : SmtSort :=
@@ -364,159 +363,114 @@ def InputsCoded.check (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Excep
   if h : InputsCoded L lf then .ok ⟨h⟩
   else .error (((kindTys v lf).filter fun t => !decide (TyCoded L T t)).map fun t => (lacksType T t : EncodeGaps))
 
+/-- That the variable `n` is a natural number. -/
+def natT {t : TermTable} (n : Nat) : Grown t (TmIn · .bool) :=
+  (G.int 0).bind fun _ z =>
+  (G.var _ n).bind fun h2 x =>
+  G.le (z.lift h2) x
+
 /-- What the input's values hold where they are well formed (`SymInput.wf`), total over coded input types. -/
-def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) :
-    SymInput L v lf n → B (Tm .bool)
-  | .command i caller payload => do
-    B.andT (← atomsOf h.caller .wf (B.var _ caller)) (← atomsOf (h.command i) .wf (B.var _ payload))
-  | .query i caller payload => do
-    B.andT (← atomsOf h.caller .wf (B.var _ caller)) (← atomsOf (h.query i) .wf (B.var _ payload))
-  | .response k _ to value => do B.andT (← B.le (← B.int 0) (← B.var _ to)) (← atomsOf (h.response k) .wf (B.var _ value))
-  | .event i value => atomsOf (h.event i) .wf (B.var _ value)
-  | .clock advance => do B.le (← B.int 0) (← B.var _ advance)
-  | .timer j k => atomsOf (h.key j) .wf (B.var _ k)
+def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) {t : TermTable} :
+    SymInput L v lf n → Grown t (TmIn · .bool)
+  | .command i caller payload => both (wf h.caller caller) (wf (h.command i) payload)
+  | .query i caller payload => both (wf h.caller caller) (wf (h.query i) payload)
+  | .response k _ to value => both (natT to) (wf (h.response k) value)
+  | .event i value => wf (h.event i) value
+  | .clock advance => natT advance
+  | .timer j k => wf (h.key j) k
+where
+  wf {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (k : Nat) : Grown t (TmIn · .bool) :=
+    atomsOf h .wf (.refl t) (.var _ k)
+  both {t : TermTable} (a : Grown t (TmIn · .bool)) (b : {u : TermTable} → Grown u (TmIn · .bool)) :
+      Grown t (TmIn · .bool) :=
+    a.bind fun _ a => b.bind fun h2 b => G.andT (a.lift h2) b
 
 section
 variable {M : SolverModel}
 
-/-- The well-formedness check of a value read from variable `n`: holds where the value decodes. -/
-theorem atomsOf_var_made {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (n : Nat) {st : TermTable} :
-    Made st (atomsOf h .wf (B.var _ n) st) fun X c => c.Valid X ∧ ∀ M, (∃ y : t.den T, decodeV L t (M.vars n) = some y) →
-      X.Holds M c :=
-  (atomsOf_made h .wf _ (wfT_made (L := L) (T := T) t fun _ _ => B.var_made _ n)).mono fun _ _ _ hc =>
-    ⟨hc.1, fun _ ⟨_, hd⟩ => hc.holds_of_decode hd⟩
+theorem SymInput.wfT.wf_keeps {L : Layout} {ty : Ty} (h : TyCoded L T ty) (k : Nat) {t : TermTable} :
+    (SymInput.wfT.wf (t := t) h k).Keeps fun X c => ∀ M, ((∃ y : ty.den T, decodeV L ty (M.vars k) = some y) →
+      X.Holds M c.tm) ∧ (Sorted L T ty (M.vars k) → X.Holds M c.tm → ∃ y : ty.den T, decodeV L ty (M.vars k) = some y) :=
+  (wfT_keeps ty _ (atomsOf_eq h .wf) _ (Read.gives_var _ k)).mono fun _ _ hc M =>
+    ⟨fun ⟨_, hd⟩ => hc.holds_of_decode hd, fun hs hH => Option.isSome_iff_exists.1 ((hc M hs).1 hH)⟩
 
-theorem natOf_le_made (n : Nat) {st : TermTable} :
-    Made st ((do B.le (← B.int 0) (← B.var _ n) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M, (∃ k, natOf (M.vars n) = some k) →
-      X.Holds M c :=
-  Made.bind' (B.int_made 0) fun z _ _ hz => Made.bind' (B.var_made _ n) fun x st2 h2 hx =>
-    (B.le_made ((hz _ h2).1) ((hx _ (TermTable.Le.refl _)).1)).mono fun X c hX hc => ⟨hc.1, fun M ⟨k, hk⟩ => by
-      simp [TermTable.Holds, hc.2 M, (hz X (h2.trans (by exact (B.le_made (hz _ h2).1 (hx _ (TermTable.Le.refl _)).1).1.trans hX))).2 M,
-        (hx X (by exact (B.le_made (hz _ h2).1 (hx _ (TermTable.Le.refl _)).1).1.trans hX)).2 M, natOf_eq hk, Val.toInt]⟩
+theorem natT_keeps (n : Nat) {t : TermTable} :
+    (natT (t := t) n).Keeps fun X c => ∀ M, ((∃ k, natOf (M.vars n) = some k) → X.Holds M c.tm) ∧
+      ((∃ i, M.vars n = .int i) → X.Holds M c.tm → ∃ k, natOf (M.vars n) = some k) := by
+  unfold natT
+  refine Grown.Keeps.bind (G.int_keeps 0) fun h1 z hz => ?_
+  refine Grown.Keeps.bind (G.var_keeps _ n) fun h2 x hx => ?_
+  refine (G.le_keeps _ _).mono fun X hX hc M => ?_
+  have l2 := (G.le _ _).le.trans hX
+  have e : ∀ i, M.vars n = .int i → (X.Holds M (G.le (z.lift h2) x).val.tm ↔ 0 ≤ i) := fun i hi => by
+    simp only [TermTable.Holds, TmIn.tm, hc M, TmIn.lift_id, hz X (h2.trans l2) M, hx X l2 M, hi]
+    exact decide_eq_true_iff
+  exact ⟨fun ⟨k, hk⟩ => (e _ (natOf_eq hk)).2 (Int.natCast_nonneg k), fun ⟨i, hi⟩ hH =>
+    ⟨i.toNat, by simp [natOf, hi, (e i hi).1 hH]⟩⟩
 
-/-- The well-formedness check of an input: holds wherever the input decodes. -/
-theorem SymInput.wfT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf)
-    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {st : TermTable} :
-    Made st (inp.wfT h st) fun X c => c.Valid X ∧ ∀ M x, inp.decode M L hc = some x → X.Holds M c := by
-  have hand : ∀ {st : TermTable} {a b : Tm .bool} {Pa Pb : SolverModel → Prop}, (∀ X, st.Le X → a.Valid X ∧
-      ∀ M, Pa M → X.Holds M a) → (∀ X, st.Le X → b.Valid X ∧ ∀ M, Pb M → X.Holds M b) →
-      Made st (B.andT a b st) fun X c => c.Valid X ∧ ∀ M, Pa M → Pb M → X.Holds M c :=
-    fun ha hb => by
-      have hm := B.andT_holds (ha _ (TermTable.Le.refl _)).1 (hb _ (TermTable.Le.refl _)).1
-      exact hm.mono fun X _ hX hc => ⟨hc.1, fun M pa pb =>
-        (hc.2 M).2 ⟨(ha X (hm.1.trans hX)).2 M pa, (hb X (hm.1.trans hX)).2 M pb⟩⟩
-  have pair : ∀ {st : TermTable} {x y : B (Tm .bool)} {Pa Pb : SolverModel → Prop},
-      (∀ st, Made st (x st) fun X c => c.Valid X ∧ ∀ M, Pa M → X.Holds M c) →
-      (∀ st, Made st (y st) fun X c => c.Valid X ∧ ∀ M, Pb M → X.Holds M c) →
-      Made st ((do B.andT (← x) (← y) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M, Pa M → Pb M → X.Holds M c :=
-    fun hx hy => Made.bind' (hx _) fun _ _ _ ha => Made.bind' (hy _) fun _ _ h2 hb =>
-      hand (fun X hX => ha X (h2.trans hX)) hb
+theorem SymInput.wfT.both_keeps {t : TermTable} {a : Grown t (TmIn · .bool)}
+    {b : {u : TermTable} → Grown u (TmIn · .bool)} {D1 D2 S1 S2 : SolverModel → Prop}
+    (ha : a.Keeps fun X c => ∀ M, (D1 M → X.Holds M c.tm) ∧ (S1 M → X.Holds M c.tm → D1 M))
+    (hb : ∀ {u : TermTable}, (b (u := u)).Keeps fun X c => ∀ M, (D2 M → X.Holds M c.tm) ∧
+      (S2 M → X.Holds M c.tm → D2 M)) :
+    (SymInput.wfT.both a b).Keeps fun X c => ∀ M, (D1 M ∧ D2 M → X.Holds M c.tm) ∧
+      (S1 M ∧ S2 M → X.Holds M c.tm → D1 M ∧ D2 M) := by
+  unfold SymInput.wfT.both
+  refine Grown.Keeps.bind ha fun h1 a ha => ?_
+  refine Grown.Keeps.bind hb fun h2 b hb => ?_
+  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
+  have l2 := (G.andT _ _).le.trans hX
+  have ha := ha X (h2.trans l2) M
+  have hb := hb X l2 M
+  rw [hc M, TmIn.lift_tm]
+  exact ⟨fun h => ⟨ha.1 h.1, hb.1 h.2⟩, fun hs h => ⟨ha.2 hs.1 h.1, hb.2 hs.2 h.2⟩⟩
+
+/-- The well-formedness check of an input: it holds wherever the input decodes, and where it holds of values in their
+sorts, the input decodes. -/
+theorem SymInput.wfT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf)
+    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {t : TermTable} :
+    (inp.wfT h (t := t)).Keeps fun X c => ∀ M, (∀ x, inp.decode M L hc = some x → X.Holds M c.tm) ∧
+      (Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.terms → X.Holds M c.tm →
+        ∃ x, inp.decode M L hc = some x) := by
   cases inp with
   | command i caller payload | query i caller payload =>
-    simp only [SymInput.wfT]
-    refine (pair (fun _ => atomsOf_var_made h.caller caller) (fun _ => atomsOf_var_made _ payload)).mono
-      fun X c _ h => ⟨h.1, fun M x hd => ?_⟩
-    obtain ⟨y1, h1, hd⟩ := Option.bind_eq_some_iff.1 hd
-    obtain ⟨y2, hy2, -⟩ := Option.map_eq_some_iff.1 hd
-    exact h.2 M ⟨y1, h1⟩ ⟨y2, hy2⟩
+    refine (wfT.both_keeps (wfT.wf_keeps h.caller caller) (wfT.wf_keeps _ payload)).mono
+      fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    · obtain ⟨y1, h1, hd⟩ := Option.bind_eq_some_iff.1 hd
+      obtain ⟨y2, hy2, -⟩ := Option.map_eq_some_iff.1 hd
+      exact ⟨⟨y1, h1⟩, y2, hy2⟩
+    · obtain ⟨⟨y1, h1⟩, y2, h2⟩ := (hc M).2 ⟨hs.1, hs.2.1⟩ hH
+      exact ⟨_, by simp only [SymInput.decode, h1, h2]; rfl⟩
   | response k j to value =>
-    simp only [SymInput.wfT]
-    refine (pair (fun _ => natOf_le_made to) (fun _ => atomsOf_var_made (h.response k) value)).mono
-      fun X c _ h => ⟨h.1, fun M x hd => ?_⟩
-    simp only [SymInput.decode, decodeResponse] at hd
-    split at hd
-    · obtain ⟨k', h1, hd⟩ := Option.bind_eq_some_iff.1 hd
-      obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd
-      exact h.2 M ⟨k', h1⟩ ⟨y, hy⟩
-    · cases hd
+    refine (wfT.both_keeps (natT_keeps to) (wfT.wf_keeps (h.response k) value)).mono
+      fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    · simp only [SymInput.decode, decodeResponse] at hd
+      split at hd
+      · obtain ⟨k', h1, hd⟩ := Option.bind_eq_some_iff.1 hd
+        obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd
+        exact ⟨⟨k', h1⟩, y, hy⟩
+      · cases hd
+    · obtain ⟨⟨m, hm⟩, y, hy⟩ := (hc M).2 ⟨by simpa [Sorted] using hs.1, hs.2.1⟩ hH
+      have hrs : (responseTy lf.shapes[k].result lf.shapes[k].rejection).isStructureFree T = true :=
+        lf.shapes[k].response_isStructureFree
+      exact Option.isSome_iff_exists.1 (by simp only [SymInput.decode, decodeResponse, hrs, dite_true, hm,
+        Option.bind_some, hy, Option.map_some, Option.isSome_some])
   | event i value =>
-    refine (atomsOf_var_made (h.event i) value).mono fun X c _ hcX => ⟨hcX.1, fun M x hd => ?_⟩
-    obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd
-    exact hcX.2 M ⟨y, hy⟩
+    refine (wfT.wf_keeps (h.event i) value).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    · obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨y, hy⟩
+    · obtain ⟨y, hy⟩ := (hc M).2 hs.1 hH
+      exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
   | clock advance =>
-    refine (natOf_le_made advance).mono fun X c _ hcX => ⟨hcX.1, fun M x hd => ?_⟩
-    obtain ⟨k, hk, -⟩ := Option.map_eq_some_iff.1 hd
-    exact hcX.2 M ⟨k, hk⟩
-  | timer j k =>
-    refine (atomsOf_var_made (h.key j) k).mono fun X c _ hcX => ⟨hcX.1, fun M x hd => ?_⟩
-    obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd
-    exact hcX.2 M ⟨y, hy⟩
-
-
-/-- The well-formedness check of a value read from variable `n`: where it holds of a value in its sort, the value
-decodes. -/
-theorem atomsOf_var_total {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) (n : Nat) {st : TermTable} :
-    Made st (atomsOf h .wf (B.var _ n) st) fun X c => ∀ M, Sorted L T t (M.vars n) → X.Holds M c →
-      ∃ y : t.den T, decodeV L t (M.vars n) = some y :=
-  (atomsOf_made h .wf _ (wfT_made (L := L) (T := T) t fun _ _ => B.var_made _ n)).mono fun _ _ _ hc M hs hH =>
-    Option.isSome_iff_exists.1 ((hc.2 M hs).1 hH)
-
-theorem natOf_le_total (n : Nat) {st : TermTable} :
-    Made st ((do B.le (← B.int 0) (← B.var _ n) : B (Tm .bool)) st) fun X c => ∀ M, (∃ i, M.vars n = .int i) →
-      X.Holds M c → ∃ k, natOf (M.vars n) = some k :=
-  Made.bind' (B.int_made 0) fun z _ _ hz => Made.bind' (B.var_made _ n) fun x st2 h2 hx =>
-    (B.le_made ((hz _ h2).1) ((hx _ (TermTable.Le.refl _)).1)).mono fun X c hX hc M ⟨i, hi⟩ hH => by
-      have hle := (B.le_made (hz _ h2).1 (hx _ (TermTable.Le.refl _)).1).1
-      simp [TermTable.Holds, hc.2 M, (hz X (h2.trans (hle.trans hX))).2 M, (hx X (hle.trans hX)).2 M, hi,
-        Val.toInt] at hH
-      exact ⟨i.toNat, by simp [natOf, hi, hH]⟩
-
-/-- The well-formedness check of an input: where it holds of values in their sorts, the input decodes. -/
-theorem SymInput.wfT_total {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf)
-    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {st : TermTable} :
-    Made st (inp.wfT h st) fun X c => ∀ M, Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.terms →
-      X.Holds M c → ∃ x, inp.decode M L hc = some x := by
-  have pair : ∀ {st : TermTable} {x y : B (Tm .bool)} {Pa Pb : SolverModel → Prop},
-      (∀ st, Made st (x st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c → Pa M) →
-      (∀ st, Made st (y st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c → Pb M) →
-      Made st ((do B.andT (← x) (← y) : B (Tm .bool)) st) fun X c => ∀ M, X.Holds M c → Pa M ∧ Pb M :=
-    fun hx hy => Made.bind' (hx _) fun _ _ _ ha => Made.bind' (hy _) fun _ _ h2 hb => by
-      have hm := B.andT_holds ((ha _ h2).1) (hb _ (TermTable.Le.refl _)).1
-      exact hm.mono fun X _ hX hc M hH => by
-        obtain ⟨h1, h2'⟩ := (hc.2 M).1 hH
-        exact ⟨(ha X (h2.trans (hm.1.trans hX))).2 M h1, (hb X (hm.1.trans hX)).2 M h2'⟩
-  have atoms : ∀ {t : Ty} (ht : TyCoded L T t) (k : Nat) (st : TermTable),
-      Made st (atomsOf ht .wf (B.var _ k) st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c →
-        Sorted L T t (M.vars k) → ∃ y : t.den T, decodeV L t (M.vars k) = some y :=
-    fun ht k _ => (Made.and (atomsOf_var_made ht k) (atomsOf_var_total ht k)).mono
-      fun _ _ _ h => ⟨h.1.1, fun M hH hs => h.2 M hs hH⟩
-  have nat : ∀ (k : Nat) (st : TermTable),
-      Made st ((do B.le (← B.int 0) (← B.var _ k) : B (Tm .bool)) st) fun X c => c.Valid X ∧ ∀ M, X.Holds M c →
-        (∃ i, M.vars k = .int i) → ∃ m, natOf (M.vars k) = some m :=
-    fun k _ => (Made.and (natOf_le_made k) (natOf_le_total k)).mono fun _ _ _ h => ⟨h.1.1, fun M hH hs => h.2 M hs hH⟩
-  cases inp with
-  | command i caller payload =>
-    refine (pair (fun st => atoms h.caller caller st) (fun st => atoms (h.command i) payload st)).mono
-      fun X c _ hX M hs hH => ?_
-    obtain ⟨y1, h1⟩ := (hX M hH).1 hs.1
-    obtain ⟨y2, h2⟩ := (hX M hH).2 hs.2.1
-    exact ⟨_, by simp only [SymInput.decode, h1, h2]; rfl⟩
-  | query i caller payload =>
-    refine (pair (fun st => atoms h.caller caller st) (fun st => atoms (h.query i) payload st)).mono
-      fun X c _ hX M hs hH => ?_
-    obtain ⟨y1, h1⟩ := (hX M hH).1 hs.1
-    obtain ⟨y2, h2⟩ := (hX M hH).2 hs.2.1
-    exact ⟨_, by simp only [SymInput.decode, h1, h2]; rfl⟩
-  | response k j to value =>
-    refine (pair (fun st => nat to st) (fun st => atoms (h.response k) value st)).mono fun X c _ hX M hs hH => ?_
-    obtain ⟨m, hm⟩ := (hX M hH).1 (by simpa [Sorted] using hs.1)
-    obtain ⟨y, hy⟩ := (hX M hH).2 hs.2.1
-    have hrs : (responseTy lf.shapes[k].result lf.shapes[k].rejection).isStructureFree T = true :=
-      lf.shapes[k].response_isStructureFree
-    exact Option.isSome_iff_exists.1 (by simp only [SymInput.decode, decodeResponse, hrs, dite_true, hm,
-      Option.bind_some, hy, Option.map_some, Option.isSome_some])
-  | event i value =>
-    refine (atoms (h.event i) value st).mono fun X c _ hX M hs hH => ?_
-    obtain ⟨y, hy⟩ := hX.2 M hH hs.1
-    exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
-  | clock advance =>
-    refine (nat advance st).mono fun X c _ hX M hs hH => ?_
-    obtain ⟨m, hm⟩ := hX.2 M hH (by simpa [Sorted] using hs.1)
-    exact ⟨_, by simp only [SymInput.decode, hm]; rfl⟩
+    refine (natT_keeps advance).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    · obtain ⟨k, hk, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨k, hk⟩
+    · obtain ⟨m, hm⟩ := (hc M).2 (by simpa [Sorted] using hs.1) hH
+      exact ⟨_, by simp only [SymInput.decode, hm]; rfl⟩
   | timer j key =>
-    refine (atoms (h.key j) key st).mono fun X c _ hX M hs hH => ?_
-    obtain ⟨y, hy⟩ := hX.2 M hH hs.1
-    exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
+    refine (wfT.wf_keeps (h.key j) key).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    · obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨y, hy⟩
+    · obtain ⟨y, hy⟩ := (hc M).2 hs.1 hH
+      exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
+
 end
 
 section

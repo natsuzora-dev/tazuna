@@ -381,16 +381,16 @@ theorem maxItems_le_count (v : ServiceV T) (b : BoundsV T Nat v.data) (held : Li
   · simp only [stepSlots, hany, Bool.or_true, ↓reduceIte]; omega
   · exact stepSlots_table_ge v b _ _ _ k w
 
-/-- Every machine table's atoms check has terms, whatever the tables' terms are. -/
-theorem atomsMachinesT_isSome {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck} {d e : Ty} :
+/-- Every machine table's atoms check has terms. -/
+theorem atomsMachinesT_isSome {L : Layout} {D : Dsl → List Ty → Prop} {b : TermTable} {W : AtomCheck b} {d e : Ty} :
     (ms : List (MachineV T d e)) →
     (∀ m ∈ ms, Layout.HasWith L D T m.table ∧ m.table.embeddable T = true ∧ (W.keyed = true → m.table.keysKeyable T = true)) →
-    (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (atomsMachinesT L W ms xs).isSome
-  | [], _, .nil => rfl
-  | m :: ms, h, .cons x xs => by
+    (atomsMachinesT L W ms).isSome
+  | [], _ => rfl
+  | m :: ms, h => by
     have hm := h m (by simp)
     obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := W) m.table hm.1 hm.2.1 hm.2.2)
-    obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome ms (fun m' h' => h m' (by simp [h'])) xs)
+    obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome ms (fun m' h' => h m' (by simp [h'])))
     simp [atomsMachinesT, hf, hr]
 
 end Tazuna.Smt

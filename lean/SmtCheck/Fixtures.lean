@@ -51,10 +51,6 @@ abbrev SB := ExceptT String B
 
 def encB {α : Type} (x : EncM α) : SB α := ExceptT.mk do pure ((← x.run).mapError fun r => s!"no encoding: {repr r}")
 
-def optB {α : Type} (what : String) : Option (B α) → SB α
-  | some b => ExceptT.mk do pure (.ok (← b))
-  | none => throw what
-
 theorem declaredTys_iff {T : TypeTable} {Q : Ty → Prop} {d e c : Ty} {decl : DeclaredV T d e c} :
     decl.TysWithin Q ↔ ∀ t ∈ decl.wireTypes, Q t := by
   cases decl <;> simp [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
@@ -246,7 +242,7 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   boundScript f slots fun _ => f.timer 0
 
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (nl dlt : Nat) {t : TermTable}
-    (h0 : senv.tab.Le t) : Grown t (fun _ => SymState L f.v × Tm (L.sort (.list f.v.event)) × Tm .bool × Tm .bool) :=
+    (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
   have chk := f.c.checked f.v f.hv
   (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
   have hS := (S.holds _ (.refl _)).1
@@ -259,18 +255,17 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
   (encodeEvents L chk senv sl.val (h0.trans (h1.trans l14)) ((sl.holds _ (.refl _)).1.le h4) ⟨S.val.now.id, hS4.2.1⟩
     ⟨S.val.data.id, hS4.1⟩ ⟨S.val.machines, hS4.2.2.2.2.2⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ q).bind fun h5 eo =>
   (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.2.2.2.2.1.le h5⟩
-    ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun _ pp =>
-  .pure (S.val, ev.val, eo.2.tm, pp.2.tm)
+    ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun h6 pp =>
+  .pure (⟨S.val, hS4.le (h5.trans h6)⟩, ⟨ev.val.id, (ev.holds _ (by le_chain)).1⟩, eo.2.lift h6, pp.2)
 
-def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (t : TermTable) (S : SymState L f.v)
-    (vars : List SmtSort) (rest : SB (List (Tm .bool))) : Except String AnyScript :=
-  let asserts : SB (List (Tm .bool)) := do
-    let wf ← optB "no well-formedness" (S.wf L f.lf)
-    let below ← optB "no pending bound" (pendingBelowT L S.pending S.nextId)
-    pure (wf :: below :: (← rest))
-  match asserts.run t with
+def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (S : StateIn L f.v t)
+    (vars : List SmtSort) (rest : {u : TermTable} → t.Le u → Except String (List (Tm .bool)) × TermTable) :
+    Except String AnyScript := do
+  let some wf := S.wf L f.lf | throw "no well-formedness"
+  let some below := pendingBelowT L (S.pending.lift wf.le) (S.nextId.lift wf.le) | throw "no pending bound"
+  match rest (wf.le.trans below.le) with
   | (.error m, _) => throw m
-  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st asserts
+  | (.ok asserts, st) => Script.ofNodes senv.datatypes vars false [] st (wf.val.tm :: below.val.tm :: asserts)
 
 def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
@@ -280,9 +275,12 @@ def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let some vars := (stateTys f.v ++ [Ty.list f.v.event]).mapM L.sort? | throw "no sort"
   let r := eventsRun f L senv nl dlt (TermTable.le_fork senv.tab)
   let (S, ev, c, cp) := r.val
-  stateScript f L senv r.tab S vars do
-    let wfl ← optB "no list well-formedness" ((atomsT L .wf f.lf.table (.list f.v.event)).map (· (pure ev)))
-    pure [wfl, senv.code.service.apply.fits, c, cp]
+  stateScript f L senv S vars fun hle =>
+    match atomsT L .wf f.lf.table (.list f.v.event) with
+    | none => (throw "no list well-formedness", r.tab)
+    | some check =>
+      let wfl := check hle (.of (ev.lift hle))
+      (pure [wfl.val.tm, senv.code.service.apply.fits, c.tm, cp.tm], wfl.tab)
 
 def octxT : Ty := Ty.ownCommandContext dataT .int
 
@@ -352,7 +350,7 @@ def queueOf {L : Layout} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))
 variables, the requests' queue from place 0, the terms before the cascade, and the cascade over `fuel` own steps. -/
 def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (fuel : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) (rs : List (Tm (L.sort (.dsl .request [f.v.event])))) (hrs : ∀ r ∈ rs, r.Valid t) :
-    Grown t (fun _ => SymState L f.v × Tm .bool) :=
+    Grown t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
   have hS := (S.holds _ (.refl _)).1
@@ -365,15 +363,15 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
     ⟨Q.val, Q.valid.le (h3.trans h4)⟩
     ⟨⟨ff.tm, ⟨S.val.data, S.val.machines, S.val.nextId, [], [], n.tm, []⟩, S.val.fresh⟩,
       ff.valid.le h4, ⟨hS4.1, hS4.2.2.2.2.2, hS4.2.2.2.1, by simp [SlotsValid], by simp [SlotsValid], n.valid,
-        by simp [SlotsValid]⟩, hS4.2.2.1⟩).bind fun _ sc =>
-  .pure (S.val, sc.2.tm)
+        by simp [SlotsValid]⟩, hS4.2.2.1⟩).bind fun h5 sc =>
+  .pure (⟨S.val, hS4.le h5⟩, sc.2.tm)
 
 def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}
     (hx : x ∈ f.v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab) (N : Found L Ty.nil)
     (R : Found L (Ty.result Ty.nil x.rejection))
     {site : StructureFreeSite f.T [.int] (Ty.fn [Ty.result Ty.nil x.rejection] (.list f.v.event))}
     {d : SiteDef f.T L [.int] [Ty.result Ty.nil x.rejection] (.list f.v.event)} (hd : d.Ok senv.tab site)
-    {t : TermTable} (h0 : senv.tab.Le t) : Grown t (fun _ => SymState L f.v × Tm .bool) :=
+    {t : TermTable} (h0 : senv.tab.Le t) : Grown t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
   have hS := (S.holds _ (.refl _)).1
@@ -386,8 +384,8 @@ def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
     (σ := (Code.ofSorted (L := L) .int five.tm, ()))
     ⟨Code.Valid.ofSorted (L := L) (t := .int) rfl (five.valid.le (h3.trans h4)), trivial⟩ ⟨S.val.data.id, hS4.1⟩
     ⟨S.val.now.id, hS4.2.1⟩ ⟨S.val.fresh.id, hS4.2.2.1⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ (q.lift h4) si
-    ⟨S.val.machines, hS4.2.2.2.2.2⟩).bind fun _ r =>
-  .pure (S.val, r.2.tm)
+    ⟨S.val.machines, hS4.2.2.2.2.2⟩).bind fun h5 r =>
+  .pure (⟨S.val, hS4.le h5⟩, r.2.tm)
 
 def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "own"
@@ -400,13 +398,13 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
     let r := ownCommandRun f L senv hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
       (TermTable.le_fork senv.tab)
     let (S, cond) := r.val
-    stateScript f L senv r.tab S vars (pure [code.2, senv.code.service.apply.fits, cond])
+    stateScript f L senv S vars fun {u} _ => (pure [code.2, senv.code.service.apply.fits, cond], u)
   | _, _ => throw "own: put_own is no own command whose response captures one Int"
 
 /-- The own request row's nodes, built from a table that keeps the service's: the state's variables, the request's
 variable, and the request's own step. -/
 def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
-    Grown t (fun _ => SymState L f.v × Tm (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
+    Grown t (fun u => StateIn L f.v u × Tm (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (B.grown _ (SymState.vars_made (L := L) (v := f.v) 0)).bind fun h1 S =>
   have hS := (S.holds _ (.refl _)).1
@@ -416,8 +414,8 @@ def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t :
   have hS3 := hS.le l13
   (encodeOwnStep L (f.c.checked f.v f.hv) senv none (h0.trans (h1.trans l13)) ⟨S.val.data.id, hS3.1⟩
     ⟨S.val.now.id, hS3.2.1⟩ ⟨S.val.fresh.id, hS3.2.2.1⟩ ⟨S.val.nextId.id, hS3.2.2.2.1⟩ q (req.lift h3)
-    ⟨S.val.machines, hS3.2.2.2.2.2⟩).bind fun _ r =>
-  .pure (S.val, req.tm, r.2.tm)
+    ⟨S.val.machines, hS3.2.2.2.2.2⟩).bind fun h4 r =>
+  .pure (⟨S.val, hS3.le h4⟩, req.tm, r.2.tm)
 
 def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnyScript := do
   let f ← s.service "dispatch"
@@ -427,9 +425,9 @@ def dispScriptOf (s : Steps) (slots : Nat) (name : String) : Except String AnySc
   let some vars := (stateTys f.v ++ [Ty.dsl .request [f.v.event]]).mapM L.sort? | throw "no sort"
   let r := dispRun f L senv (TermTable.le_fork senv.tab)
   let (S, req, cond) := r.val
-  stateScript f L senv r.tab S vars do
+  stateScript f L senv S vars fun {u} _ => (do
     let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
-    pure [senv.code.service.apply.fits, codes, cond, ← B.eq req (← encB request.1)]
+    pure [senv.code.service.apply.fits, codes, cond, ← B.eq req (← encB request.1)] : SB _).run u
 
 def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except String AnyScript := do
   let f ← s.service "dispatch"
@@ -445,9 +443,9 @@ def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except
       ((forall2_all (Q := fun y : Tm (L.sort (.dsl .request [f.v.event])) => y.Valid built.tab) (Q' := fun _ => True)
         (fun _ _ h => iff_of_true h trivial) (built.val.holds _ (.refl _) rs hb)).2 fun _ _ => trivial)
     let (S, cond) := r.val
-    stateScript f L senv r.tab S vars do
+    stateScript f L senv S vars fun {u} _ => (do
       let codes ← B.allT ((L.ownsOf f.v.event).attach.map fun k => ownCodesT L f.c.P f.v senv k.1 k.2)
-      pure [senv.code.service.apply.fits, codes, cond]
+      pure [senv.code.service.apply.fits, codes, cond] : SB _).run u
 
 def onceBodyE : Expr T [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil default)
 
