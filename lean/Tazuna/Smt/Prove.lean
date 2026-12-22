@@ -1183,8 +1183,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   (inputT L inp).bind fun {t8} h8 ic =>
   let asked := asking [bc.lift h8, ic]
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.1.2.1
-  (RulesCode.applyIn v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
-    (by le_chain) (S.data.lift (by le_chain))).bind fun {t10} h10 ri =>
+  (RulesCode.applyIn senv.tys.data hrc (by le_chain) (S.data.lift (by le_chain))).bind fun {t10} h10 ri =>
   (encodeInstChecks L v.machines senv.machines hok.machines (by le_chain)
     (S.tables.lift (by le_chain)) (S.data.lift (by le_chain)) (S.now.lift (by le_chain))).bind fun {t11} h11 rc =>
   have hfits : senv.code.service.invariantsFits.Valid t11 :=
@@ -1285,7 +1284,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   refine Grown.Keeps.bind (shapesT_keeps _ _ _ _ _ _) fun h6 shape hshape => ?_
   refine Grown.Keeps.bind (boundsT_keeps _ _) fun h7 bc hbc => ?_
   refine Grown.Keeps.bind (inputT_keeps (hc := chk.callerStructureFree) inp) fun h8 ic hic => ?_
-  refine Grown.Keeps.bind (RulesCode.applyIn_keeps _ _ _ _ _) fun h10 ri hri => ?_
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun h10 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun h11 rc hrc => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h12 a1 ha1 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_

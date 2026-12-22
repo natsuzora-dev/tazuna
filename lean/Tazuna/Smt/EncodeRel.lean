@@ -915,6 +915,12 @@ abbrev CodeIn (ty : Ty) := In (α := Code L ty) (Code.Valid · ty)
 
 instance {ty : Ty} : Stays (α := Code L ty) (Code.Valid · ty) := ⟨fun h hle => h.le hle⟩
 
+variable (L) in
+/-- `CodeIn` over a list of types. -/
+abbrev CodesIn (ts : List Ty) := In (α := Codes L ts) (Codes.Valid · ts)
+
+instance {ts : List Ty} : Stays (α := Codes L ts) (Codes.Valid · ts) := ⟨fun h hle => h.le hle⟩
+
 theorem dslRel_valid {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T} {c : DslCode L k a} (h : DslRel X M L k a x c) :
     k.coding.Valid X c := by
   cases k

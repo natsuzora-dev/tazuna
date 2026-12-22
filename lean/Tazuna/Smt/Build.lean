@@ -222,10 +222,6 @@ theorem bind' {x : B α} {f : α → B β} {Q : TermTable → β → Prop} (hx :
   have h := hf (x st).1 (x st).2 hx.1 hx.2
   exact ⟨hx.1.trans h.1, h.2⟩
 
-/-- A claim made from a table that keeps `st`'s is made from `st`. -/
-theorem of_le {st' : TermTable} {r : α × TermTable} (hle : st.Le st') (h : Made st' r P) : Made st r P :=
-  ⟨hle.trans h.1, h.2⟩
-
 end Made
 
 theorem B.run_bind {α β : Type} (x : B α) (f : α → B β) (st : TermTable) : (x >>= f) st = f (x st).1 (x st).2 := rfl
@@ -251,13 +247,9 @@ def div (a b : Tm .int) : B (Tm .int) := node (.div a.id b.id)
 def mod (a b : Tm .int) : B (Tm .int) := node (.mod a.id b.id)
 def len (a : Tm .str) : B (Tm .int) := node (.len a.id)
 def cat (a b : Tm .str) : B (Tm .str) := node (.cat a.id b.id)
-def slt (a b : Tm .str) : B (Tm .bool) := node (.slt a.id b.id)
 def ctor (d k : Nat) (args : List (Σ s, Tm s)) : B (Tm (.dt d)) := node (.ctor d k (args.map (·.2.id)).toArray)
 def is (d k : Nat) (a : Tm (.dt d)) : B (Tm .bool) := node (.is d k a.id)
 def sel {s : SmtSort} (d k j : Nat) (a : Tm (.dt d)) : B (Tm s) := node (.sel s d k j a.id)
-/-- `body` read at `args`: its `param i` is the `i`-th argument. -/
-def call {s : SmtSort} (body : Tm s) (args : List (Σ s, Tm s)) : B (Tm s) :=
-  node (.call s body.id (args.map (·.2.id)).toArray)
 
 /-- `andT`: a `true` side gives the other. -/
 def andT (a b : Tm .bool) : B (Tm .bool) := fun st =>
@@ -460,11 +452,6 @@ theorem B.cat_made {a b : Tm .str} (ha : a.Valid st) (hb : b.Valid st) :
     Made st (B.cat a b st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .str ((T.den M a.id).toStr ++ (T.den M b.id).toStr) :=
   B.node_made (by wants_valid)
 
-theorem B.slt_made {a b : Tm .str} (ha : a.Valid st) (hb : b.Valid st) :
-    Made st (B.slt a b st) fun T r =>
-      r.Valid T ∧ ∀ M, T.den M r.id = .bool (decide ((T.den M a.id).toStr.1 < (T.den M b.id).toStr.1)) :=
-  B.node_made (by wants_valid)
-
 theorem B.is_made {d k : Nat} {a : Tm (.dt d)} (ha : a.Valid st) :
     Made st (B.is d k a st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = .bool ((T.den M a.id).is d k) :=
   B.node_made (by wants_valid)
@@ -481,22 +468,6 @@ theorem B.ctor_made {d k : Nat} {args : List (Σ s, Tm s)} (ha : st.AllValid arg
     obtain ⟨x, hx, e⟩ : ∃ x ∈ args, x.2.id = p.1 := by simpa [NodeF.kids] using h1
     exact ⟨e ▸ (ha x hx).1, fun s hs => by simp [NodeF.kidSorts, hs] at h2⟩).mono
     fun _ _ _ h => ⟨h.1, fun M => by rw [h.2]; simp [NodeF.map, NodeF.eval, TermTable.dens]⟩
-
-theorem B.call_made {s : SmtSort} {body : Tm s} {args : List (Σ s, Tm s)} (hb : body.Valid st)
-    (ha : st.AllValid args) :
-    Made st (B.call body args st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M args)) body.id := by
-  have hn := B.node_made (st := st) (n := .call s body.id (args.map (·.2.id)).toArray) fun p hp => by
-    simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.mem_cons] at hp
-    rcases hp with rfl | hp
-    · exact ⟨hb.1, by simp [hb.2]⟩
-    · have h1 := (List.of_mem_zip hp).1
-      have h2 := (List.of_mem_zip hp).2
-      obtain ⟨x, hx, e⟩ : ∃ x ∈ args, x.2.id = p.1 := by simpa using h1
-      exact ⟨e ▸ (ha x hx).1, fun s hs => by simp [hs] at h2⟩
-  refine hn.mono fun T r _ h => ⟨h.1, fun M => ?_⟩
-  rw [h.2]
-  simp only [NodeF.map, NodeF.eval, List.map_toArray, List.map_map]
-  rfl
 
 theorem B.mapL_made {α β : Type} {f : α → B β} {P : α → TermTable → β → Prop} {st0 : TermTable} :
     {st : TermTable} → st0.Le st → (xs : List α) →
@@ -607,6 +578,10 @@ def lt (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
   node (.lt a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
 
+def slt (a b : TmIn t .str) : Grown t (TmIn · .bool) :=
+  node (.slt a.id b.id) (TermTable.fits_of (by
+    simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
+
 def le (a b : TmIn t .int) : Grown t (TmIn · .bool) :=
   node (.le a.id b.id) (TermTable.fits_of (by
     simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, a.id_lt, a.sortAt_id, b.id_lt, b.sortAt_id]))
@@ -670,6 +645,8 @@ theorem sub_den (a b : TmIn t .int) (M : SolverModel) :
 
 theorem lt_den (a b : TmIn t .int) (M : SolverModel) :
     (lt a b).den M = .bool (decide ((a.den M).toInt < (b.den M).toInt)) := node_den M
+theorem slt_den (a b : TmIn t .str) (M : SolverModel) :
+    (slt a b).den M = .bool (decide ((a.den M).toStr.1 < (b.den M).toStr.1)) := node_den M
 theorem le_den (a b : TmIn t .int) (M : SolverModel) :
     (le a b).den M = .bool (decide ((a.den M).toInt ≤ (b.den M).toInt)) := node_den M
 
@@ -771,6 +748,12 @@ theorem lt_keeps (a b : TmIn t .int) :
   fun X hX M => by
     rw [TmIn.den_at _ hX, Grown.val_den, lt_den, TmIn.den_at a ((lt a b).le.trans hX),
       TmIn.den_at b ((lt a b).le.trans hX)]
+
+theorem slt_keeps (a b : TmIn t .str) :
+    (slt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toStr.1 < (X.den M b.id).toStr.1)) :=
+  fun X hX M => by
+    rw [TmIn.den_at _ hX, Grown.val_den, slt_den, TmIn.den_at a ((slt a b).le.trans hX),
+      TmIn.den_at b ((slt a b).le.trans hX)]
 
 theorem le_keeps (a b : TmIn t .int) :
     (le a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt ≤ (X.den M b.id).toInt)) :=
@@ -1014,10 +997,6 @@ theorem B.grown_keeps {α : Type} {P : TermTable → α → Prop} {t : TermTable
     (B.grown x h).Keeps fun X r => P X r.val :=
   fun X hX => (B.grown x h).val.holds X hX
 
-theorem B.grown_holds {α : Type} {P Q : TermTable → α → Prop} {t : TermTable} (x : B α) (h : Made t (x t) P)
-    (hQ : Made t (x t) Q) : (B.grown x h).Keeps fun X r => Q X r.val := by
-  unfold B.grown; exact hQ.2
-
 /-- Runs the typed reader `f` on `x` where `x` is valid in the table, and `other` where it is not, which no caller that
 keeps its handles valid reaches: how untyped callers reach typed readers until they are typed. -/
 @[inline] def B.typed {α : Type} {s : SmtSort} {F : TermTable → Type} (x : Tm s)
@@ -1034,30 +1013,21 @@ theorem B.typed_made {α : Type} {s : SmtSort} {F : TermTable → Type} {x : Tm 
   simp only [B.typed, h, dite_true]
   exact ⟨(f _).le, hf⟩
 
-theorem B.typed_den {s s' : SmtSort} {x : Tm s} {st : TermTable} (h : x.Valid st)
-    {f : {t : TermTable} → TmIn t s → Grown t (TmIn · s')} {other : B (Tm s')} {V : SolverModel → Val → Val}
-    (hf : ∀ M, (f ⟨x.id, h⟩).den M = V M (st.den M x.id)) :
-    Made st (B.typed x f TmIn.tm other st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = V M (T.den M x.id) :=
-  B.typed_made h fun T hT => ⟨(f _).val.valid.le hT, fun M => by
-    show T.den M (f _).val.id = _
-    rw [TermTable.den_le hT M (f _).val.id_lt, TermTable.den_le ((f _).le.trans hT) M h.1]
-    exact hf M⟩
-
 section Examples
 
 /-- `x + 1`, built twice, then `f(p) = p + 1` called at `x`. -/
 private def sample : TermTable × List Nat :=
-  let b : B (List Nat) := do
-    let x : Tm .int ← B.var .int 0
-    let one ← B.int 1
-    let a ← B.add x one
-    let b ← B.add x one
-    let p : Tm .int ← B.param .int 0
-    let body ← B.add p one
-    let c : Tm .int ← B.call body [⟨_, x⟩]
-    pure [x.id, one.id, a.id, b.id, p.id, body.id, c.id]
-  let (ids, t) := b.run TermTable.empty
-  (t, ids)
+  let b : Grown TermTable.empty fun _ => List Nat :=
+    (G.var .int 0).bind fun _ x =>
+    (G.int 1).bind fun h2 one =>
+    (G.add (x.lift h2) one).bind fun h3 a =>
+    (G.add (x.lift (h2.trans h3)) (one.lift h3)).bind fun h4 b =>
+    (G.param .int 0).bind fun h5 p =>
+    (G.add p (one.lift (h3.trans (h4.trans h5)))).bind fun h6 body =>
+    let x' := x.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))
+    (G.call body ⟨[⟨_, x'.tm⟩], fun _ h => List.mem_singleton.1 h ▸ x'.valid⟩).bind fun _ c =>
+    .pure [x.id, one.id, a.id, b.id, p.id, body.id, c.id]
+  (b.tab, b.val)
 
 private def model : SolverModel :=
   { vars := fun _ => .int 41, divZero := id, modZero := id, selOther := fun _ _ _ v => v, defs := fun _ => .bool false,

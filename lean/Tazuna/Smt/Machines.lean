@@ -262,19 +262,19 @@ def MachineChecks.eqIn {X : TermTable} {m : MachineV T d e} {mc : MachineChecks 
   Smt.eqIn h.1
 
 theorem MachineChecks.order_ok {m : MachineV T d e} (mc : MachineChecks L m) : OrdOk T L m.key mc.order.1 :=
-  ordOf_made L m.key _ (need_ok.1 mc.order.2)
+  ordOf_keeps L m.key _ (need_ok.1 mc.order.2)
 
 /-- Whether the key `a` is below the key `b`. -/
 def MachineChecks.keyLt {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (a b : TmIn t (L.sort m.key)) :
     Grown t (TmIn · .bool) :=
-  (B.grown _ (mc.order_ok t a.tm b.tm a.valid b.valid)).bind fun _ r => .pure ⟨r.val.1.id, (r.holds _ (.refl _)).1⟩
+  (mc.order.1 t a b).bind fun _ r => .pure r.1
 
 theorem MachineChecks.keyLt_keeps {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable}
     (a b : TmIn t (L.sort m.key)) : (mc.keyLt a b).Keeps fun X r => ∀ M (x y : m.key.den0 T),
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree x) (X.den M a.id) →
       RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree y) (X.den M b.id) →
       X.den M r.id = .bool (Ty.cmp m.key x y == .lt) :=
-  .bind (B.grown_keeps _ _) fun _ _ hr X hX M x y hx hy => ((hr X hX).2.2 M m.key_isStructureFree x y hx hy).1
+  .bind (mc.order_ok t a b) fun _ _ hr X hX M x y hx hy => (hr X hX M m.key_isStructureFree x y hx hy).1
 
 theorem initT_made (m : MachineV T d e) (st : TermTable) :
     MadeOk st ((MachineV.initT L m).run st) fun X x => x.Valid X ∧
@@ -352,10 +352,13 @@ def ReactOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : ReactO
 instance {L : Layout} {m : MachineV T d e} : Stays (α := ReactOut L m) ReactOut.Valid :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
+open Classical in
 /-- Whether `a`'s key is at most `b`'s in the model: the order built in a table after `X`, then read. -/
 noncomputable def keyLEIn {s : SmtSort} (X : TermTable) (M : SolverModel) (order : OrdT s) (a b : InstanceCheck s) : Bool :=
-  match order a.key b.key X with
-  | (p, st) => (st.den M p.2.id).toBool
+  if h : a.key.Valid X ∧ b.key.Valid X then
+    let r := order X ⟨a.key.id, h.1⟩ ⟨b.key.id, h.2⟩
+    (r.tab.den M r.val.2.id).toBool
+  else false
 
 noncomputable def instBroken (X : TermTable) (M : SolverModel) (checks : InstanceChecks) : List String :=
   ((checks.slots.filter fun c => (X.den M c.occupied.id).toBool).mergeSort (keyLEIn X M checks.order)).flatMap

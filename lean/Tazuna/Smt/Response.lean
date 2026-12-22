@@ -73,17 +73,22 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
 
 /-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
 and the condition its run fits the bounds under. A request without one holds. -/
-def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
+def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true) {X0 : TermTable}
     (ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool))
-    (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Tm (.dt de))
-    (vc : Code L (responseTy sh.result sh.rejection)) : B (Tm .bool × Tm .bool) :=
-  match ed with
-  | none => do let t ← tt; pure (t, t)
-  | some ⟨Γ, d⟩ => do
-    let σe ← tupleCodes E.d Γ d.hΓ d.hF (← B.sel de k 2 entry) 0
-    let ic := Code.ofSorted sh.payload (← B.sel de k 1 entry) hi
-    let o ← d.call σe (ic, vc, ())
-    pure (o.1, ← B.andT o.2.1 o.2.2)
+    (hed : ∀ d, ed = some d → d.2.Built X0) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) {t : TermTable}
+    (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy sh.result sh.rejection) t) :
+    Grown t fun u => TmIn u .bool × TmIn u .bool :=
+  match ed, hed with
+  | none, _ => (G.lit true).bind fun _ b => .pure (b, b)
+  | some ⟨Γ, d⟩, hd =>
+    (G.sel (s := .dt E.d) de k 2 entry).bind fun h1 b2 =>
+    (tupleCodes Γ d.hΓ d.hF b2 0).bind fun h2 σe =>
+    (G.sel de k 1 (entry.lift (h1.trans h2))).bind fun h3 b1 =>
+    have l3 := h1.trans (h2.trans h3)
+    let ic := CodeIn.ofTerm hi b1
+    (SiteDef.call (hd _ rfl) (h0.trans l3) (σe.lift h3) ⟨(ic.val, vc.val, ()), ic.valid, vc.valid.le l3, trivial⟩).bind
+      fun _ o =>
+    (G.andT o.2.1 o.2.2).bind fun h5 c => .pure ((CodeIn.term rfl o.1).lift h5, c)
 
 end
 
@@ -118,35 +123,43 @@ section
 variable {L : Layout}
 open TermTable
 
+theorem EnsuresOk.built {e : Ty} {sh : ExternalShape T e} {X : TermTable}
+    {ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)}
+    (h : EnsuresOk X sh ed) : ∀ d, ed = some d → d.2.Built X := fun d hd => by
+  rcases h with ⟨-, h⟩ | ⟨Γ, _, dΓ, -, h, hok⟩
+  · rw [h] at hd; cases hd
+  · rw [h] at hd; cases hd; exact hok.1
+
 /-- A request's `ensures` at an entry holding the payload and the captured environment: the condition is exact for
 the check fitting, and where it holds the term is whether the check holds. -/
-theorem ensuresTerm_made {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
+theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
     {ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)}
     {X0 : TermTable} (hed : EnsuresOk X0 sh.toExternalShape ed) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat)
-    {entry : Tm (.dt de)} {vc : Code L (responseTy sh.result sh.rejection)} {st : TermTable} (h0 : X0.Le st)
-    (hent : entry.Valid st) (hvc : Code.Valid st _ vc) (hd1 : sh.payload.isStructureFree T = true)
-    (hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true)
+    {t : TermTable} (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy sh.result sh.rejection) t)
+    (hd1 : sh.payload.isStructureFree T = true) (hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true)
     (hans : (responseTy sh.result sh.rejection).isStructureFree T = true) :
-    Made st (ensuresTerm L sh hi ed E de k entry vc st) fun X r => r.1.Valid X ∧ r.2.Valid X ∧
+    (ensuresTerm L sh hi ed hed.built E de k h0 entry vc).Keeps fun X r =>
       ∀ M (x : sh.payload.den0 T) (env : (Ty.tuple sh.ensuresΓ).den0 T)
         (a : (responseTy sh.result sh.rejection).den0 T) (v0 v1 v2 v3 : Val),
         X.den M entry.id = .ctor de k [v0, v1, v2, v3] →
         RelV (T := T) L sh.payload (Ty.up _ hd1 x) v1 → RelV (T := T) L (.tuple sh.ensuresΓ) (Ty.up _ hd2 env) v2 →
-        Smt.Rel (T := T) M L st _ (Ty.up _ hans a) vc →
-        (X.Holds M r.2 ↔ ensuresFits L.count (sh.ensures.fn env).get? x a) ∧
-        (X.Holds M r.2 → (X.den M r.1.id).toBool = ensuresHolds (sh.ensures.fn env).get? x a) := by
+        Smt.Rel (T := T) M L t _ (Ty.up _ hans a) vc.val →
+        (X.Holds M r.2.tm ↔ ensuresFits L.count (sh.ensures.fn env).get? x a) ∧
+        (X.Holds M r.2.tm → (X.den M r.1.id).toBool = ensuresHolds (sh.ensures.fn env).get? x a) := by
   obtain ⟨⟨_, _, si, so, sj, ens, _, _, _⟩, _, _, _⟩ := sh
   cases ens with
   | command =>
-    rcases hed with ⟨-, rfl⟩ | ⟨_, _, _, h, -⟩
-    · simp only [ensuresTerm]
-      refine Made.bind' tt_made fun t st1 h1 ht => Made.pure' fun X hX => ?_
-      have htX := ht X hX
-      refine ⟨htX.1, htX.1, fun M x env a _ _ _ _ _ _ _ _ => ⟨iff_of_true ?_ trivial, fun _ => ?_⟩⟩
-      · simp [Holds, htX.2 M]
-      · simp [htX.2 M, ensuresHolds, Ensures.fn, Ensures.get?]
-    · simp [Ensures.get?] at h
+    obtain rfl : ed = none := by
+      rcases hed with ⟨-, h⟩ | ⟨_, _, _, h, -⟩
+      · exact h
+      · simp [Ensures.get?] at h
+    simp only [ensuresTerm]
+    refine .bind (G.lit_keeps true) fun _ b hb => fun X hX M x env a _ _ _ _ _ _ _ _ =>
+      ⟨iff_of_true (holds_of_true (c := b.tm) (hb X hX) M) trivial, fun _ => ?_⟩
+    dsimp only [Grown.pure]
+    simp [hb X hX M, ensuresHolds, Ensures.fn, Ensures.get?]
   | query es =>
+    have hb := hed.built
     rcases hed with ⟨h, -⟩ | ⟨Γ, es', dΓ, h, rfl, hd⟩
     · simp [Ensures.get?] at h
     obtain ⟨Γ', es⟩ := es
@@ -154,35 +167,30 @@ theorem ensuresTerm_made {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termC
     obtain ⟨rfl, h⟩ := h
     obtain rfl := eq_of_heq h
     simp only [ensuresTerm]
-    refine Made.bind' (B.sel_made (s := .dt E.d) (k := k) (j := 2) hent) fun b2 st1 h1 hb2 => ?_
-    refine Made.bind' (tupleCodes_made Γ' es.hΓ es.hF 0 (hb2 _ (Le.refl _)).1) fun σe st2 h2 hσ => ?_
-    refine Made.bind' (B.sel_made (s := L.sort si) (k := k) (j := 1) (hent.le (by le_chain))) fun b1 st3 h3 hb1 => ?_
-    have hb13 := hb1 _ (Le.refl _)
-    refine Made.bind' (SiteDef.call_exact hd (by le_chain) (hσ _ h3).1 (cs := (Code.ofSorted si b1 hi, vc, ()))
-      ⟨Code.Valid.ofSorted hi hb13.1, hvc.le (by le_chain), trivial⟩) fun o st4 h4 ho => ?_
-    have ho4 := ho _ (Le.refl _)
-    refine Made.bind' (B.andT_holds ho4.2.1 ho4.2.2.1) fun c st5 h5 hc => Made.pure' fun X hX => ?_
-    have hoX := ho X (h5.trans hX)
-    refine ⟨hoX.1 _ rfl, (hc X hX).1, fun M x env a v0 v1 v2 v3 hen hx henv ha => ?_⟩
-    have l3X : st3.Le X := by le_chain
-    have hen3 : st3.den M entry.id = .ctor de k [v0, v1, v2, v3] := by
-      rw [← den_le l3X M (hent.le (by le_chain)).1]; exact hen
+    refine .bind (G.sel_keeps _) fun {t1} h1 b2 hb2 => ?_
+    refine .bind (tupleCodes_keeps Γ' es.hΓ es.hF b2 0) fun {t2} h2 σe hσ => ?_
+    refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
+    refine .bind (SiteDef.call_exact hd (h0.trans (h1.trans (h2.trans h3))) _ _) fun {t4} h4 o ho => ?_
+    refine .bind (G.andT_holds _ _) fun {t5} h5 c hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
+    dsimp only [Grown.pure]
+    have l3X : t3.Le X := by le_chain
+    have l3 : t.Le t3 := by le_chain
+    have hen3 : t3.den M entry.id = .ctor de k [v0, v1, v2, v3] := by
+      rw [← den_le l3X M (entry.valid.le l3).1]; exact hen
     obtain ⟨dn, nn, vals, hfe, hv2e, hrel2⟩ := (RelWith_tuple L).1 henv
     obtain rfl := find_det hfe E.h
-    have hσe : Rels M L st3 Γ' (Ty.up _ es.hΓ env) σe := (hσ st3 h3).2 M [] vals _
-      (by rw [(hb2 st3 (h2.trans h3)).2 M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
-    have hic : Smt.Rel (T := T) M L st3 si (Ty.up _ hd1 x) (Code.ofSorted si b1 hi) :=
-      (rel_ofSorted _).2 ⟨hb13.1, by rw [hb13.2 M, hen3, SolverModel.sel_self _ (by simp)]; exact hx⟩
+    have hσe : Rels M L t3 Γ' (Ty.up _ es.hΓ env) σe.val := hσ t3 h3 M [] vals _
+      (by rw [hb2 t3 (h2.trans h3) M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
+    have hic : Smt.Rel (T := T) M L t3 si (Ty.up _ hd1 x) (CodeIn.ofTerm hi b1).val :=
+      (CodeIn.ofTerm_rel b1 (.refl _)).2
+        (by rw [hb1 t3 (.refl _) M, TmIn.lift_id, hen3, SolverModel.sel_self _ (by simp)]; exact hx)
     have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree T = true := by simp [hd1, hans]
-    have hargs := rels2 hd1 hans hte2 hic (ha.le (by le_chain))
-    have E := hoX.2.2.2 M env hσe _ hargs
-    have hcX := (hc X hX).2 M
+    have E := ho X (h5.trans hX) M env hσe _ (rels2 hd1 hans hte2 hic (ha.le l3))
+    rw [hc X hX M]
     refine ⟨?_, fun hc3 => ?_⟩
-    · rw [hcX]
-      simp only [Ensures.fn, Ensures.get?, ensuresFits]
+    · simp only [Ensures.fn, Ensures.get?, ensuresFits]
       exact ⟨fun ⟨a, b⟩ => ⟨E.1.1 a, (E.2.1 a).1 b⟩, fun ⟨a, b⟩ => ⟨E.1.2 a, (E.2.1 (E.1.2 a)).2 b⟩⟩
-    · rw [hcX] at hc3
-      have hrs := E.2.2 hc3.1 hc3.2
+    · have hrs := E.2.2 hc3.1 hc3.2
       have e0 : (es.fn env).eval = Ty.up _ (es.fn env).ht (es.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
       erw [e0, Ty.up_fn _ Ty.bool _ hte2 rfl] at hrs
       exact congrArg Val.toBool ((rel_bool _ _).1 hrs).2
@@ -237,15 +245,12 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (G.and ⟨sl.val.flag.id, sl.2.1.le (h3.trans (h4.trans h5))⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (h3.trans (h4.trans (h5.trans h6)))⟩).bind fun {t7} h7 b3 =>
-  (B.grown _ (tupleCodes_made lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF 0
-    b3.valid)).bind fun {t8} h8 σa =>
-  have hvc8 : Code.Valid t8 _ (Code.ofSorted (L := L) (responseTy lf.shapes[k].result lf.shapes[k].rejection) valT.tm
-      (responseTy_termCoded hsh.2 _)) := Code.Valid.ofSorted _ (valT.valid.le (by le_chain))
-  (encodeOnResponse L senv.events hrd.1 (X0 := senv.tab) (h0.trans (by le_chain)) (σa.holds _ (.refl _)).1
-    ⟨_, hvc8⟩).bind fun {t9} h9 oe =>
-  (B.grown _ (ensuresTerm_made lf.shapes[k] hsh.1 hrd.2 (senv.ensuresΓs _ hm) senv.dP k (by le_chain)
-    (hev.le (by le_chain)) (hvc8.le h9) hd.1 hd.2 hans)).bind fun {t10} h10 en =>
-  have hen10 : en.val.1.Valid t10 ∧ en.val.2.Valid t10 := ⟨(en.holds _ (.refl _)).1, (en.holds _ (.refl _)).2.1⟩
+  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF b3 0).bind fun {t8} h8 σa =>
+  let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
+    CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (valT.lift (by le_chain))
+  (encodeOnResponse L senv.events hrd.1 (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
+  (ensuresTerm L lf.shapes[k] hsh.1 _ hrd.2.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
+    ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩ (vc.lift h9)).bind fun {t10} h10 en =>
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
     (h10.trans h11)))))))))
@@ -274,16 +279,16 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   have l12_17 := h13.trans (h14.trans (h15.trans (h16.trans h17)))
   (G.andT (eo.2.lift l12_17) (fr.2.lift h17)).bind fun {t18} h18 a4 =>
   have l10_18 := h11.trans (h12.trans (l12_17.trans h18))
-  (G.ite ⟨en.val.1.id, hen10.1.le l10_18⟩ a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
-  (G.andT ⟨en.val.2.id, hen10.2.le (l10_18.trans h19)⟩ i1).bind fun {t20} h20 a3 =>
+  (G.ite (en.1.lift l10_18) a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
+  (G.andT (en.2.lift (l10_18.trans h19)) i1).bind fun {t20} h20 a3 =>
   (G.andT (oe.2.2.lift (h10.trans (l10_18.trans (h19.trans h20)))) a3).bind fun {t21} h21 a2 =>
   (G.andT (oe.2.1.lift (h10.trans (l10_18.trans (h19.trans (h20.trans h21))))) a2).bind
     fun {t22} h22 a1' =>
   have l6_22 := h7.trans (h8.trans (h9.trans (h10.trans (l10_18.trans (h19.trans (h20.trans (h21.trans h22)))))))
   (G.ite (hit.lift l6_22) a1' (tu.lift (h18.trans (h19.trans (h20.trans (h21.trans h22)))))).bind
     fun {t23} h23 cond =>
-  .pure (⟨⟨hit.tm, en.val.1, fr.1.val⟩, (hit.lift (l6_22.trans h23)).valid,
-    hen10.1.le (l10_18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))),
+  .pure (⟨⟨hit.tm, en.1.tm, fr.1.val⟩, (hit.lift (l6_22.trans h23)).valid,
+    en.1.valid.le (l10_18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))),
     fr.1.valid.le (h17.trans (h18.trans (h19.trans (h20.trans (h21.trans (h22.trans h23))))))⟩, cond)
 
 end
@@ -347,6 +352,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have hk : lf.shapes[(k : Nat)]? = some sh := List.getElem?_eq_getElem k.2
   have hm : sh ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
+  have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
   have hans := sh.response_isStructureFree
   have hev0 : v.event.isStructureFree T = true := by
     have := sh.onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2
@@ -364,9 +370,10 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   refine Grown.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
   refine Grown.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
   refine Grown.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t8} h8 σa hσa => ?_
+  refine Grown.Keeps.bind (tupleCodes_keeps _ _ _ b3 0) fun {t8} h8 σa hσa => ?_
   refine Grown.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t10} h10 en hen => ?_
+  refine Grown.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.2 (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
+    fun {t10} h10 en hen => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t12} h12 eo heo => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t13} h13 qs hqs => ?_
@@ -383,9 +390,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   dsimp only [Grown.pure]
   obtain ⟨PS, PSh⟩ := PS
   obtain ⟨sl, slh⟩ := sl
-  obtain ⟨σa, σah⟩ := σa
   obtain ⟨evs, c1, c2⟩ := oe
-  obtain ⟨⟨holds, c3⟩, enh⟩ := en
+  obtain ⟨holds, c3⟩ := en
   obtain ⟨⟨o, eoh⟩, c4⟩ := eo
   obtain ⟨qs, qsh⟩ := qs
   obtain ⟨kept, kepth⟩ := kept
@@ -431,9 +437,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have ha2H := ha2 X x21 M
   have ha3H := ha3 X x20 M
   have ha4H := ha4 X x18 M
-  simp only [TmIn.tm_mk] at ha1H ha2H ha3H ha4H
-  have hi1H : X.Holds M i1.tm ↔ (X.Holds M holds → X.Holds M a4.tm) := by
-    rw [hi1 X x19 M]; simp only [TmIn.lift_tm, TmIn.tm_mk, htX, implies_true, and_true]
+  have hi1H : X.Holds M i1.tm ↔ (X.Holds M holds.tm → X.Holds M a4.tm) := by
+    rw [hi1 X x19 M]; simp only [TmIn.lift_tm, htX, implies_true, and_true]
   refine holds_guarded hcondH fun hhitH => ?_
   have hhb := hhitH
   simp only [Holds, TmIn.tm, TmIn.lift_id, hhit X x6 M, ha1 X x5 M, heq X x3 M,
@@ -511,11 +516,12 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have hent8 : t8.den M (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).id =
       .ctor senv.dP (k : Nat) [v0, v1, v2, v3] := by
     rw [← den_le l8X M (hev.le (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8)))))).1]; exact hentX
-  have hσa8 : Rels M L t8 sh.responseΓ f3 σa := (hσa t8 (Le.refl _)).2 M [] vals3 f3
+  have hσa8 : Rels M L t8 sh.responseΓ f3 σa.val := hσa t8 (Le.refl _) M [] vals3 f3
     (by rw [hb3 t8 h8 M, hent8, SolverModel.sel_self _ (by simp)]; simpa [sh, Fin.getElem_fin] using hv3e) rfl hrel3
+  have x08 : t.Le t8 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))))
   have hvcR8 : Smt.Rel M L t8 _ (Ty.up _ hans value)
-      (Code.ofSorted (L := L) (responseTy sh.result sh.rejection) valT.tm (responseTy_termCoded hsh.2 _)) :=
-    (rel_ofSorted _).2 ⟨valT.valid.le (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8))))))), by erw [← den_le l8X M (valT.valid.le (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans h8)))))))).1]; exact hval⟩
+      (CodeIn.ofTerm (L := L) (responseTy_termCoded hsh.2 _) (valT.lift x08)).val :=
+    (CodeIn.ofTerm_rel _ (.refl _)).2 (by erw [← den_le l8X M (valT.valid.le x08).1]; exact hval)
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
     show sh.onResponse.fn _ = _; rw [hY3]
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
@@ -526,7 +532,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     simp only [ExternalRequestV.holds, hEns, hValR]
     exact rfl
   have OA := hoe X x9 M (Ty.down _ hd3 f3) value (by rw [Ty.up_down]; exact hσa8) hvcR8
-  have hens := (hen X x10).2.2 M (Ty.down _ hd1 f1) (Ty.down _ hd2 f2) value v0 v1 v2 v3 hentX
+  have hens := hen X x10 M (Ty.down _ hd1 f1) (Ty.down _ hd2 f2) value v0 v1 v2 v3 hentX
     (by rw [Ty.up_down]; exact hv1) (by rw [Ty.up_down]; exact hv2) (hvcR8.le h9)
   have FN := (hfr X x16).2 M hfA hfI hcfx s
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x11 M
@@ -550,9 +556,9 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
   have EV := (heo X x12).2 M hfA { state := s' }
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _
   have hok' := applyEvents_ok chk.sites chk.reach { state := s' } rfl hinv'
-  have hb : X.Holds M c3 → (X.Holds M holds ↔
+  have hb : X.Holds M c3.tm → (X.Holds M holds.tm ↔
       ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true) := fun hc3 => by
-    unfold Holds; rw [hens.2 hc3]
+    exact iff_of_eq (congrArg (· = true) (hens.2 hc3))
   refine ⟨?_, fun hc => ?_⟩
   · have hdom : (∀ p, s.pending.find? (·.id == to) = some p → responseFits L.count L.written s p to ⟨_, value⟩) ↔
         responseFits L.count L.written s (sh.pending to (f0, f1, f2, f3, ())) to ⟨_, value⟩ :=
@@ -563,7 +569,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
         value⟩
     simp only [responseFits, Ty_same_rfl]
     rw [hOA, hEns, hValR, hholds]
-    have e45 : X.Holds M c1.tm → X.Holds M c2.tm → X.Holds M c3 →
+    have e45 : X.Holds M c1.tm → X.Holds M c2.tm → X.Holds M c3.tm →
         (X.Holds M i1.tm ↔
         (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true →
           eventsFit L.count s' ((sh.onResponse.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
@@ -596,7 +602,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     obtain ⟨hc1, hc2, hc3, hc45⟩ := hc
     obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
     rw [← hOA] at hhl
-    have hbroken : (X.den M holds.id).toBool = (sh.pending to (f0, f1, f2, f3, ())).request.holds value := by
+    have hbroken : (X.den M holds.tm.id).toBool = (sh.pending to (f0, f1, f2, f3, ())).request.holds value := by
       rw [hholds]; exact hens.2 hc3
     have hstep : step v s (.response to ⟨_, value⟩) = if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
           Step.finish s (Step.applyEvents { state := s.filterPending (·.id != to) }
@@ -621,11 +627,11 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
           (.ok (Step.applyEvents { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onResponse.fn
             (value, ())))) := by
       intro hhold
-      have hhH : X.Holds M holds := by unfold Holds; rw [hbroken, hhold]
+      have hhH : X.Holds M holds.tm := by unfold Holds; rw [hbroken, hhold]
       obtain ⟨hc4, hcf⟩ := ha4H.1 (hi1H.1 hc45 hhH)
       exact ⟨hcf, ((EV svl hSl _ hhl hR.now hR.data hR.machines).2 S.val.fresh 0 hR.nextId hq0 hR.fresh hc4).1⟩
     refine ⟨?_, fun p hp h hhold => ?_⟩
-    · show ResponseOut.Rel X M L lf s to ⟨hit.tm, holds, fo⟩ _
+    · show ResponseOut.Rel X M L lf s to ⟨hit.tm, holds.tm, fo⟩ _
       rw [ResponseOut.Rel, hstep]
       dsimp only
       rw [hbroken]

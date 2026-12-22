@@ -437,18 +437,17 @@ theorem eqsMapM_made {c : Ty} (hc : c.isStructureFree T = true) {X0 : TermTable}
 variable (L) in
 /-- A request's admission from outside, in place: whether the caller is one of `ks`, the rules at the payload, and
 their condition. -/
-def encodeAdmit {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
+def encodeAdmit {i c : Ty} (hit : i.termCoded = true)
     (hc : c.isStructureFree T = true) {X0 : TermTable} (eq : EqT (L.sort c)) (heq : ∀ M, EqOk T M L X0 c eq)
     {validates : List (RuleV T i)} (ac : RulesCode L i) (hac : RulesCode.Ok X0 validates ac)
     {callers : List (c.den0 T)} (ks : List (Tm (L.sort c))) (hks : ∀ k ∈ ks, k.Valid X0)
     (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
     {t : TermTable} (hX : X0.Le t) (sc : TmIn t (L.sort c)) (si : TmIn t (L.sort i)) :
     Grown t (fun u => AdmitIn u × TmIn u .bool) :=
-  (B.grown _ (RulesCode.apply_made hi hac hX (Code.Valid.ofSorted hit si.valid))).bind fun h1 rc =>
+  (RulesCode.applyIn hit hac hX si).bind fun h1 rc =>
   (B.grown _ (eqsMapM_made hc heq callers ks hks hrel (hX.trans h1) (hX.trans h1) (sc.valid.le h1))).bind fun h2 rs =>
   (G.anyT rs.val (rs.holds _ (.refl _)).1).bind fun h3 r =>
-  have hr := rc.holds _ (h2.trans h3)
-  .pure (⟨⟨r.tm, rc.val.1⟩, r.valid, hr.2.1⟩, ⟨rc.val.2.id, hr.1⟩)
+  .pure (⟨⟨r.tm, rc.1.val⟩, r.valid, fun p hp => (rc.1.valid p hp).le (h2.trans h3)⟩, rc.2.lift (h2.trans h3))
 
 /-- A request's admission from outside: its callers' check is whether the caller is one of them, and its rules'
 condition is exact for the rules' fittings at the payload and, where it holds, the rules reported broken are the
@@ -459,48 +458,38 @@ theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.
     {callers : List (c.den0 T)} (ks : List (Tm (L.sort c))) (hks : ∀ k ∈ ks, k.Valid X0)
     (hrel : ∀ M, Forall2 (fun x k => RelV (T := T) L c (Ty.up c hc x) (X0.den M k.id)) callers ks)
     {t : TermTable} (hX : X0.Le t) (sc : TmIn t (L.sort c)) (si : TmIn t (L.sort i)) :
-    (encodeAdmit L hi (hit := hit) hc eq heq ac hac ks hks hrel hX sc si).Keeps fun X r =>
+    (encodeAdmit L hit hc eq heq ac hac ks hks hrel hX sc si).Keeps fun X r =>
       (∀ M caller, RelV (T := T) L c (Ty.up c hc caller) (X.den M sc.id) →
         X.den M r.1.val.callerOk.id = .bool (callers.any ((Ty.semWith Dsl.base T c).2 caller))) ∧
       ∀ M, RuleV.fits L.count validates → ∀ payload, RelV (T := T) L i (Ty.up i hi payload) (X.den M si.id) →
         (X.Holds M r.2.tm ↔ RuleV.appFits L.count validates payload) ∧
         (X.Holds M r.2.tm → brokenIn X M r.1.val.rules = Step.broken (rulesAt validates payload)) := by
   unfold encodeAdmit
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 rc hrc => ?_
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps hi hac hX si) fun {t1} h1 rc hrc => ?_
   refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t2} h2 rs hrs => ?_
   refine Grown.Keeps.bind (G.anyT_keeps _ _) fun {t3} h3 r hr => fun X hX => ?_
   dsimp only [Grown.pure]
-  refine ⟨fun M caller hcal => ?_, fun M hfits payload hpay => ?_⟩
-  · erw [hr X hX M, (hrs X (h3.trans hX)).2 M caller hcal]
-  · have hrel' : Smt.Rel (T := T) M L t i (Ty.up i hi payload) (Code.ofSorted i si.tm hit) :=
-      (rel_ofSorted _).2 ⟨si.valid, by erw [← TermTable.den_le (h1.trans (h2.trans (h3.trans hX))) M si.valid.1]; exact hpay⟩
-    exact (hrc X (h2.trans (h3.trans hX))).2.2 M hfits payload hrel'
+  refine ⟨fun M caller hcal => ?_, hrc X (h2.trans (h3.trans hX))⟩
+  erw [hr X hX M, (hrs X (h3.trans hX)).2 M caller hcal]
 
 variable (L) in
-def encodeOwnAdmit {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {X0 : TermTable}
+def encodeOwnAdmit {i : Ty} (hit : i.termCoded = true) {X0 : TermTable}
     {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
     (hX : X0.Le t) (si : TmIn t (L.sort i)) : Grown t (fun u => AdmitIn u × TmIn u .bool) :=
-  (B.grown _ (RulesCode.apply_made hi hac hX (Code.Valid.ofSorted hit si.valid))).bind fun _ rc =>
+  (RulesCode.applyIn hit hac hX si).bind fun _ rc =>
   (G.lit true).bind fun h2 r =>
-  have hrc := rc.holds _ h2
-  .pure (⟨⟨r.tm, rc.val.1⟩, r.valid, hrc.2.1⟩, ⟨rc.val.2.id, hrc.1⟩)
+  .pure (⟨⟨r.tm, rc.1.val⟩, r.valid, fun p hp => (rc.1.valid p hp).le h2⟩, rc.2.lift h2)
 
 theorem encodeOwnAdmit_keeps {i : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true} {X0 : TermTable}
     {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
     (hX : X0.Le t) (si : TmIn t (L.sort i)) :
-    (encodeOwnAdmit L hi (hit := hit) hac hX si).Keeps fun X a => (∀ M, X.den M a.1.val.callerOk.id = .bool true) ∧
+    (encodeOwnAdmit L hit hac hX si).Keeps fun X a => (∀ M, X.den M a.1.val.callerOk.id = .bool true) ∧
       ∀ M, RuleV.fits L.count validates → ∀ payload, RelV (T := T) L i (Ty.up i hi payload) (X.den M si.id) →
         (X.Holds M a.2.tm ↔ RuleV.appFits L.count validates payload) ∧
         (X.Holds M a.2.tm → brokenIn X M a.1.val.rules = Step.broken (rulesAt validates payload)) := by
   unfold encodeOwnAdmit
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 rc hrc => ?_
-  refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 r hr => fun X hX' => ?_
-  dsimp only [Grown.pure]
-  have l1 := h2.trans hX'
-  refine ⟨hr X hX', fun M hfits payload hpay => ?_⟩
-  have hrel' : Smt.Rel (T := T) M L t i (Ty.up i hi payload) (Code.ofSorted i si.tm hit) :=
-    (rel_ofSorted _).2 ⟨si.valid, by erw [← TermTable.den_le (h1.trans l1) M si.valid.1]; exact hpay⟩
-  exact (hrc X l1).2.2 M hfits payload hrel'
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps hi hac hX si) fun _ rc hrc => ?_
+  exact Grown.Keeps.bind (G.lit_keeps _) fun h2 r hr => fun X hX => ⟨hr X hX, hrc X (h2.trans hX)⟩
 
 theorem rels2 {M : SolverModel} {X : TermTable} {a b : Ty} (ha : a.isStructureFree T = true)
     (hb : b.isStructureFree T = true) (h : (Ty.tuple [a, b]).isStructureFree T = true) {x : a.den0 T} {y : b.den0 T}

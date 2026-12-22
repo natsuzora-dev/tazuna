@@ -273,28 +273,27 @@ theorem armOf_den (body : TmIn t s) (pre : List SmtSort) (e k : Nat) (fs : List 
   simp only [TermTable.dens, List.map_cons, List.map_nil, TmIn.tm] at hc hp hx e1 ⊢
   rw [hc, hx, e1, hp, List.range_eq_range']
 
+/-- `body` read at `as`, which a constant needs no call for. -/
+def leafCall (body : TmIn t s) (as : ArgsIn t) : Grown t (TmIn · s) :=
+  match body.node with
+  | .lit _ => .pure body
+  | _ => call body as
+
+theorem leafCall_den (body : TmIn t s) (as : ArgsIn t) (M : SolverModel) :
+    (leafCall body as).den M = body.den (M.at (t.dens M as.args)) := by
+  unfold leafCall
+  split
+  · rename_i l h
+    simp only [Grown.pure_den, TmIn.den, TermTable.den_get (body.get?_id h)]; rfl
+  · exact call_den body as M
+
 end G
 
 namespace B
 
-/-- `t` read at the arguments `as`, which a constant needs no call for. -/
-def leafCall {s : SmtSort} (t : Tm s) (as : List (Σ s, Tm s)) : B (Tm s) := fun st =>
-  match st.get? t.id with
-  | some (.lit _) => (t, st)
-  | _ => call t as st
-
 section
 open TermTable Tazuna.Ir
 variable {st : TermTable}
-
-theorem leafCall_made {s : SmtSort} {t : Tm s} {as : List (Σ s, Tm s)} (ht : t.Valid st)
-    (has : st.AllValid as) :
-    Made st (leafCall t as st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M as)) t.id := by
-  unfold leafCall
-  split
-  · rename_i l hn
-    exact Made.pure' fun T hT => ⟨ht.le hT, fun M => by rw [den_get (hT _ _ hn), den_get (hT _ _ hn)]; rfl⟩
-  · exact B.call_made ht has
 
 /-- What `k`'s arm means: the body read at the parameters before and at `k` built from the fields' parameters after
 them. -/
@@ -339,25 +338,6 @@ def Arms.find? {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : A
   | some (fs, b) => if fs = xs then some b else none
   | none => none
 
-/-- `body` called at the arguments `as` and the value `t`: each constructor `t` builds calls its arm, through `t`'s
-branches; any other value calls the body. -/
-def Arms.call {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
-    (as : List (Σ s, Tm s)) (t : Tm (.dt e)) : B (Tm s) := fun st =>
-  match h : st.get? t.id with
-  | some (.ite _ c a b) =>
-    have ha : a < t.id := TermTable.below h (by simp [NodeF.kids])
-    have hb : b < t.id := TermTable.below h (by simp [NodeF.kids])
-    match A.call as ⟨a⟩ st with
-    | (ra, st1) => match A.call as ⟨b⟩ st1 with
-      | (rb, st2) => B.ite ⟨c⟩ ra rb st2
-  | some (.ctor _ k xs) =>
-    let xs := xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s)
-    match A.find? k (xs.map (·.1)) with
-    | some b => B.leafCall b (as ++ xs) st
-    | none => B.call body (as ++ [⟨_, t⟩]) st
-  | _ => B.call body (as ++ [⟨_, t⟩]) st
-termination_by t.id
-
 /-- Whether node `i` builds a constructor in some branch: where an arm can stand for the body. -/
 def ctorBelow (tab : TermTable) (i : Nat) (hi : i < tab.size) : Bool :=
   match h : tab.node i hi with
@@ -369,22 +349,6 @@ def ctorBelow (tab : TermTable) (i : Nat) (hi : i < tab.size) : Bool :=
   | _ => false
 termination_by i
 
-/-- Whether `t` builds a constructor in some branch; a handle past the table builds none. -/
-def knownCtor (tab : TermTable) {d : Nat} (t : Tm (.dt d)) : Bool :=
-  if hi : t.id < tab.size then ctorBelow tab t.id hi else false
-
-/-- `body` called at the arguments `as` and the value `t`: `Arms.call` where `t` builds a constructor, else the one call. -/
-def Arms.dispatch {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} (A : Arms body pre e)
-    (as : List (Σ s, Tm s)) (t : Tm (.dt e)) : B (Tm s) := fun st =>
-  if knownCtor st t then A.call as t st else B.call body (as ++ [⟨_, t⟩]) st
-
-def lastOf {e : Nat} : (pre : List SmtSort) → (args : List (Σ s, Tm s)) → args.map (·.1) = pre ++ [.dt e] →
-    List (Σ s, Tm s) × Tm (.dt e)
-  | [], [⟨_, t⟩], h => ([], (List.cons.inj h).1 ▸ t)
-  | _ :: pre, x :: xs, h => let (as, t) := lastOf pre xs (List.cons.inj h).2; (x :: as, t)
-  | [], [], h | _ :: _, [], h => absurd h (by simp)
-  | [], _ :: _ :: _, h => absurd h (by simp)
-
 /-- Arms of a handler's result and application condition, a function of parameters of the sorts `ss`: the last one
 of datatype `e`, after those of the sorts `pre`. -/
 structure LastArms {s : SmtSort} (ss : List SmtSort) (out : Tm s) (fits : Tm .bool) where
@@ -393,19 +357,6 @@ structure LastArms {s : SmtSort} (ss : List SmtSort) (out : Tm s) (fits : Tm .bo
   sorts : ss = pre ++ [.dt e]
   out : Arms out pre e
   fits : Arms fits pre e
-
-/-- `out` called at `args` through the arms where the last argument builds a constructor. -/
-def LastArms.callOut {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} (A : LastArms ss out fits)
-    (args : List (Σ s, Tm s)) (h : args.map (·.1) = ss) : B (Tm s) :=
-  let (as, t) := lastOf A.pre args (h.trans A.sorts)
-  A.out.dispatch as t
-
-/-- `fits` called at `args` likewise; a constant stays a constant. -/
-def LastArms.callFits {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} (A : LastArms ss out fits)
-    (args : List (Σ s, Tm s)) (h : args.map (·.1) = ss) : B (Tm .bool) := fun st =>
-  match st.litAt? fits.id with
-  | some _ => (fits, st)
-  | none => let (as, t) := lastOf A.pre args (h.trans A.sorts); A.fits.dispatch as t st
 
 section
 open TermTable Tazuna.Ir
@@ -461,95 +412,121 @@ theorem params_append_right (M : SolverModel) {u w : List Val} :
   · simp
   · intro i h1 h2; simp [SolverModel.at, List.getElem?_append_right, List.getElem?_eq_getElem h2]
 
-theorem Arms.call_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} {A : Arms body pre e}
-    {as : List (Σ s, Tm s)} (hpre : as.map (·.1) = pre) (t : Tm (.dt e)) : ∀ {st : TermTable}, A.Ok st →
-    st.AllValid as → t.Valid st →
-    Made st (A.call as t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M (as ++ [⟨_, t⟩]))) body.id := by
-  obtain ⟨i⟩ := t
-  induction i using Nat.strongRecOn with
+/-- The last argument, a value of the datatype the arms are of, and those before it. -/
+def lastOf {t : TermTable} {e : Nat} : (pre : List SmtSort) → (as : ArgsIn t) → as.args.map (·.1) = pre ++ [.dt e] →
+    ArgsIn t × TmIn t (.dt e)
+  | [], ⟨[⟨_, x⟩], hv⟩, h => (⟨[], fun _ h => nomatch h⟩,
+      ⟨x.id, (hv _ List.mem_cons_self).1, (hv _ List.mem_cons_self).2.trans (List.cons.inj h).1⟩)
+  | _ :: pre, ⟨x :: xs, hv⟩, h =>
+    let r := lastOf pre ⟨xs, fun y hy => hv y (List.mem_cons_of_mem _ hy)⟩ (List.cons.inj h).2
+    (⟨x :: r.1.args, List.forall_mem_cons.2 ⟨hv x List.mem_cons_self, r.1.valid⟩⟩, r.2)
+  | [], ⟨[], _⟩, h | _ :: _, ⟨[], _⟩, h => absurd h (by simp)
+  | [], ⟨_ :: _ :: _, _⟩, h => absurd h (by simp)
+
+/-- `as` with `x` after them. -/
+def ArgsIn.snoc {t : TermTable} {s : SmtSort} (as : ArgsIn t) (x : TmIn t s) : ArgsIn t :=
+  ⟨as.args ++ [⟨s, x.tm⟩], fun y hy => by
+    rcases List.mem_append.1 hy with hy | hy
+    · exact as.valid y hy
+    · simp only [List.mem_singleton] at hy; subst hy; exact x.valid⟩
+
+theorem lastOf_eq {t : TermTable} {e : Nat} : (pre : List SmtSort) → (as : ArgsIn t) →
+    (h : as.args.map (·.1) = pre ++ [.dt e]) →
+    as.args = ((lastOf pre as h).1.snoc (lastOf pre as h).2).args ∧ (lastOf pre as h).1.args.map (·.1) = pre
+  | [], ⟨[⟨s, x⟩], hv⟩, h => by
+    obtain rfl : s = .dt e := (List.cons.inj h).1
+    exact ⟨rfl, rfl⟩
+  | _ :: pre, ⟨x :: xs, hv⟩, h => by
+    obtain ⟨h1, h2⟩ := lastOf_eq pre ⟨xs, fun y hy => hv y (List.mem_cons_of_mem _ hy)⟩ (List.cons.inj h).2
+    exact ⟨congrArg (x :: ·) h1, by simp only [lastOf, List.map_cons, h2, (List.cons.inj h).1]⟩
+  | [], ⟨[], _⟩, h | _ :: _, ⟨[], _⟩, h => absurd h (by simp)
+  | [], ⟨_ :: _ :: _, _⟩, h => absurd h (by simp)
+
+section
+variable {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} {A : Arms body pre e} {t : TermTable}
+
+/-- `body` called at the arguments `as` and the value `x`: each constructor `x` builds calls its arm, through `x`'s
+branches; any other value calls the body. -/
+def Arms.call {t : TermTable} (hA : A.Ok t) (as : ArgsIn t) (x : TmIn t (.dt e)) : Grown t (TmIn · s) :=
+  match h : x.node with
+  | .ite _ c a b =>
+    have hk := TmIn.ite_kids h
+    (Arms.call hA as ⟨a, hk.1.2.1⟩).bind fun h1 ra =>
+    (Arms.call (hA.le h1) (as.lift h1) ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1)).bind fun h2 rb =>
+    G.ite (((⟨c, hk.1.1⟩ : TmIn t .bool).lift h1).lift h2) (ra.lift h2) rb
+  | .ctor _ k xs =>
+    let xs := xs.toList.attach.map fun y => (⟨t.sortAt y.1, ⟨y.1⟩⟩ : Σ s, Tm s)
+    have hxs : t.AllValid (as.args ++ xs) := fun y hy => by
+      rcases List.mem_append.1 hy with hy | hy
+      · exact as.valid y hy
+      · obtain ⟨z, -, rfl⟩ := List.mem_map.1 hy
+        exact ⟨TmIn.kid_lt h (by simpa [NodeF.kids] using z.2), rfl⟩
+    match hf : A.find? k (xs.map (·.1)) with
+    | some b => G.leafCall ⟨b.id, (hA.2 k _ b (Arms.find?_spec hf)).1⟩ ⟨as.args ++ xs, hxs⟩
+    | none => G.call ⟨body.id, hA.1⟩ (as.snoc x)
+  | _ => G.call ⟨body.id, hA.1⟩ (as.snoc x)
+termination_by x.id
+decreasing_by all_goals (try simp only [TmIn.lift_id]); have := hk.2.1; omega
+
+theorem Arms.call_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.args.map (·.1) = pre) (x : TmIn t (.dt e))
+    (M : SolverModel) : (Arms.call hA as x).den M = t.den (M.at (t.dens M (as.snoc x).args)) body.id := by
+  obtain ⟨i, hv⟩ := x
+  induction i using Nat.strongRecOn generalizing t with
   | _ i ih =>
-  intro st hA has ht
-  have hi : i < st.size := ht.1
-  have hat : st.AllValid (as ++ [⟨.dt e, ⟨i⟩⟩]) := by
-    intro x hx; rcases List.mem_append.1 hx with hx | hx
-    · exact has x hx
-    · simp at hx; subst hx; exact ht
-  have dflt : Made st (B.call body (as ++ [⟨.dt e, ⟨i⟩⟩]) st) fun T r => r.Valid T ∧ ∀ M,
-      T.den M r.id = T.den (M.at (T.dens M (as ++ [⟨.dt e, ⟨i⟩⟩]))) body.id := B.call_made hA.1 hat
+  have ih' : ∀ {t : TermTable} (hA : A.Ok t) (as : ArgsIn t) (_ : as.args.map (·.1) = pre) (y : TmIn t (.dt e)),
+      y.id < i → (Arms.call hA as y).den M = t.den (M.at (t.dens M (as.snoc y).args)) body.id :=
+    fun hA as hpre y hy => by obtain ⟨b, hb⟩ := y; exact ih b hy hA as hpre hb
+  have dflt : (G.call ⟨body.id, hA.1⟩ (as.snoc ⟨i, hv⟩)).den M =
+      t.den (M.at (t.dens M (as.snoc ⟨i, hv⟩).args)) body.id := G.call_den _ _ M
   rw [Arms.call]
   split
-  · rename_i c a b hn
-    · obtain ⟨hc, ha, hb, hd⟩ := B.ite_node ht hn
-      dsimp only
-      have g1 := ih a (below hn (by simp [NodeF.kids])) hA has ha
-      generalize A.call as ⟨a⟩ st = r1 at g1
-      obtain ⟨ra, st1⟩ := r1
-      dsimp only
-      have h1 := Made.le g1
-      have g2 := ih b (below hn (by simp [NodeF.kids])) (hA.le h1) (has.le h1) (hb.le h1)
-      generalize A.call as ⟨b⟩ st1 = r2 at g2
-      obtain ⟨rb, st2⟩ := r2
-      dsimp only
-      have h2 := Made.le g2
-      have g3 := B.ite_made (hc.le (h1.trans h2)) ((g1.2 _ h2).1) (g2.2 _ (Le.refl _)).1
-      refine Made.of_le (h1.trans h2) <| g3.mono fun T r hT h => ⟨h.1, fun M => ?_⟩
-      have e3 := Made.le g3
-      rw [h.2, (g1.2 T (h2.trans (e3.trans hT))).2, (g2.2 T (e3.trans hT)).2]
-      simp only [dens, List.map_append, List.map_cons, List.map_nil]
-      rw [hd T (h1.trans (h2.trans (e3.trans hT))) M]
-      split <;> rfl
-  · rename_i d' k xs hn
-    rw [B.ctor_dt ht hn] at hn
+  · rename_i s' c a b h
+    have hk := TmIn.ite_kids h
+    have h1 := (Arms.call hA as ⟨a, hk.1.2.1⟩).le
+    have ea := ih' hA as hpre ⟨a, hk.1.2.1⟩ hk.2.1.2.1
+    have eb := ih' (hA.le h1) (as.lift h1) hpre ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1) hk.2.1.2.2
+    simp only [Grown.bind_den, G.ite_den, TmIn.den_lift, Grown.val_den, ea, eb]
+    rw [show (TermTable.dens _ M ((as.lift h1).snoc ((⟨b, hk.1.2.2⟩ : TmIn t _).lift h1)).args) =
+        t.dens M (as.snoc ⟨b, hk.1.2.2⟩).args from TermTable.dens_le h1 M (as.snoc ⟨b, hk.1.2.2⟩).valid,
+      TermTable.den_le h1 _ hA.1.1]
+    simp only [ArgsIn.snoc, TermTable.dens_append]
+    rw [show t.dens M [⟨SmtSort.dt e, (⟨i, hv⟩ : TmIn t (.dt e)).tm⟩] = [TmIn.den ⟨i, hv⟩ M] from rfl, hk.2.2 M]
+    simp only [TmIn.den]
+    split <;> rename_i hc <;> simp only [hc, ite_true, ite_false, Bool.false_eq_true] <;> rfl
+  · rename_i d' k xs h
+    have hn := TmIn.get?_id _ h
+    rw [B.ctor_dt hv hn] at hn
     dsimp only
     split
     · rename_i b hf
-      have hm := (hA.2 k _ b (Arms.find?_spec hf))
-      have hxs : st.AllValid (as ++ xs.toList.map fun x => ⟨st.sortAt x, ⟨x⟩⟩) := by
-        intro x hx; rcases List.mem_append.1 hx with hx | hx
-        · exact has x hx
-        · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-          exact ⟨show y < st.size by
-            have h1 : y < i := below hn (by simpa [NodeF.kids] using hy)
-            have h2 : i < st.size := ht.1
-            omega, rfl⟩
-      refine (B.leafCall_made hm.1 hxs).mono fun T r hT h => ⟨h.1, fun M => ?_⟩
-      have hle := (Made.le (B.leafCall_made hm.1 hxs)).trans hT
-      rw [h.2, (hm.le hA.1 hle).2]
-      simp only [SolverModel.at_at]
-      have hu : pre.length = (T.dens M as).length := by simp [dens, ← hpre]
-      have hw : (List.map (fun x => x.fst) (xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s))).length =
-          (T.dens M (xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s))).length := by
-        simp [dens]
-      have hti : T.den M i = .ctor e k (T.dens M (xs.toList.map fun x => (⟨st.sortAt x, ⟨x⟩⟩ : Σ s, Tm s))) := by
-        rw [den_get (hle _ _ hn)]; simp [dens, NodeF.map, NodeF.eval]
-      rw [dens_append, hu, hw, params_append_left, params_append_right, dens_append,
-        show T.dens M [⟨SmtSort.dt e, ⟨i⟩⟩] = [T.den M i] from rfl, hti]
+      have hm := hA.2 k _ b (Arms.find?_spec hf)
+      rw [G.leafCall_den]
+      simp only [TmIn.den]
+      rw [hm.2]
+      simp only [SolverModel.at_at, ArgsIn.snoc]
+      generalize hzs : (xs.toList.attach.map fun y => (⟨t.sortAt y.1, ⟨y.1⟩⟩ : Σ s, Tm s)) = zs
+      have hu : pre.length = (t.dens M as.args).length := by simp [TermTable.dens, ← hpre]
+      have hw : (zs.map (·.1)).length = (t.dens M zs).length := by simp [TermTable.dens]
+      have hti : t.den M i = .ctor e k (t.dens M zs) := by
+        rw [TermTable.den_get hn, ← hzs]
+        simp [TermTable.dens, NodeF.map, NodeF.eval]
+      rw [TermTable.dens_append, hu, hw, params_append_left, params_append_right, TermTable.dens_append,
+        show t.dens M [⟨SmtSort.dt e, (⟨i, hv⟩ : TmIn t (.dt e)).tm⟩] = [t.den M i] from rfl, hti]
     · exact dflt
   · exact dflt
 
-theorem Arms.dispatch_made {s : SmtSort} {body : Tm s} {pre : List SmtSort} {e : Nat} {A : Arms body pre e}
-    {as : List (Σ s, Tm s)} (hpre : as.map (·.1) = pre) {t : Tm (.dt e)} (hA : A.Ok st)
-    (has : st.AllValid as) (ht : t.Valid st) :
-    Made st (A.dispatch as t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M (as ++ [⟨_, t⟩]))) body.id := by
+/-- `body` called at `as` and `x`: `Arms.call` where `x` builds a constructor, else the one call. -/
+def Arms.dispatch (hA : A.Ok t) (as : ArgsIn t) (x : TmIn t (.dt e)) : Grown t (TmIn · s) :=
+  if ctorBelow t x.id x.id_lt then Arms.call hA as x else G.call ⟨body.id, hA.1⟩ (as.snoc x)
+
+theorem Arms.dispatch_den (hA : A.Ok t) (as : ArgsIn t) (hpre : as.args.map (·.1) = pre) (x : TmIn t (.dt e))
+    (M : SolverModel) : (Arms.dispatch hA as x).den M = t.den (M.at (t.dens M (as.snoc x).args)) body.id := by
   unfold Arms.dispatch
   split
-  · exact A.call_made hpre t hA has ht
-  · refine B.call_made hA.1 ?_
-    intro x hx; rcases List.mem_append.1 hx with hx | hx
-    · exact has x hx
-    · simp at hx; subst hx; exact ht
+  · exact Arms.call_den hA as hpre x M
+  · exact G.call_den _ _ M
 
-theorem lastOf_eq {e : Nat} : (pre : List SmtSort) → (args : List (Σ s, Tm s)) → (h : args.map (·.1) = pre ++ [.dt e]) →
-    args = (lastOf pre args h).1 ++ [⟨_, (lastOf pre args h).2⟩] ∧ (lastOf pre args h).1.map (·.1) = pre
-  | [], [⟨s, t⟩], h => by
-    obtain rfl : s = .dt e := (List.cons.inj h).1
-    exact ⟨rfl, rfl⟩
-  | _ :: pre, x :: xs, h => by
-    obtain ⟨h1, h2⟩ := lastOf_eq pre xs (List.cons.inj h).2
-    exact ⟨by conv => lhs; rw [h1]
-              rfl, by simp only [lastOf, List.map_cons, h2, (List.cons.inj h).1]⟩
-  | [], [], h | _ :: _, [], h => absurd h (by simp)
-  | [], _ :: _ :: _, h => absurd h (by simp)
+end
 
 /-- Both arms of a handler mean what they are built as. -/
 def LastArms.Ok {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} (T : TermTable)
@@ -560,32 +537,39 @@ theorem LastArms.Ok.le {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm
     {A : LastArms ss out fits} (h : A.Ok t) (hle : t.Le T) : A.Ok T :=
   ⟨h.1.le hle, h.2.le hle⟩
 
-theorem LastArms.callOut_made {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool}
-    {A : LastArms ss out fits} (hA : A.Ok st) {args : List (Σ s, Tm s)} (h : args.map (·.1) = ss)
-    (has : st.AllValid args) :
-    Made st (A.callOut args h st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M args)) out.id := by
-  obtain ⟨h1, h2⟩ := lastOf_eq A.pre args (h.trans A.sorts)
-  unfold LastArms.callOut
-  have has' : st.AllValid ((lastOf A.pre args (h.trans A.sorts)).1 ++
-      [⟨_, (lastOf A.pre args (h.trans A.sorts)).2⟩]) := h1 ▸ has
-  refine (A.out.dispatch_made h2 hA.1 (fun x hx => has' x (List.mem_append_left _ hx))
-    (has' _ (List.mem_append_right _ List.mem_cons_self))).mono fun T r _ hr => ⟨hr.1, fun M => ?_⟩
-  rw [hr.2, ← h1]
+section
+variable {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool} {A : LastArms ss out fits} {t : TermTable}
 
-theorem LastArms.callFits_made {s : SmtSort} {ss : List SmtSort} {out : Tm s} {fits : Tm .bool}
-    {A : LastArms ss out fits} (hA : A.Ok st) {args : List (Σ s, Tm s)} (h : args.map (·.1) = ss)
-    (has : st.AllValid args) :
-    Made st (A.callFits args h st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den (M.at (T.dens M args)) fits.id := by
-  obtain ⟨h1, h2⟩ := lastOf_eq A.pre args (h.trans A.sorts)
+/-- `out` called at `as` through the arms where the last argument builds a constructor. -/
+def LastArms.callOut (hA : A.Ok t) (as : ArgsIn t) (h : as.args.map (·.1) = ss) : Grown t (TmIn · s) :=
+  let r := lastOf A.pre as (h.trans A.sorts)
+  Arms.dispatch hA.1 r.1 r.2
+
+/-- `fits` called at `as` likewise; a constant stays a constant. -/
+def LastArms.callFits (hA : A.Ok t) (as : ArgsIn t) (h : as.args.map (·.1) = ss) : Grown t (TmIn · .bool) :=
+  match (⟨fits.id, hA.2.1⟩ : TmIn t .bool).node with
+  | .lit _ => .pure ⟨fits.id, hA.2.1⟩
+  | _ =>
+    let r := lastOf A.pre as (h.trans A.sorts)
+    Arms.dispatch hA.2 r.1 r.2
+
+theorem LastArms.callOut_den (hA : A.Ok t) (as : ArgsIn t) (h : as.args.map (·.1) = ss) (M : SolverModel) :
+    (LastArms.callOut hA as h).den M = t.den (M.at (t.dens M as.args)) out.id := by
+  obtain ⟨h1, h2⟩ := lastOf_eq A.pre as (h.trans A.sorts)
+  rw [LastArms.callOut, Arms.dispatch_den _ _ h2, ← h1]
+
+theorem LastArms.callFits_den (hA : A.Ok t) (as : ArgsIn t) (h : as.args.map (·.1) = ss) (M : SolverModel) :
+    (LastArms.callFits hA as h).den M = t.den (M.at (t.dens M as.args)) fits.id := by
+  obtain ⟨h1, h2⟩ := lastOf_eq A.pre as (h.trans A.sorts)
   unfold LastArms.callFits
   split
-  · rename_i b hl
-    exact Made.pure' fun T hT => ⟨hA.2.1.le hT, fun M => by rw [litAt?_den hT hl, litAt?_den hT hl]⟩
-  · have has' : st.AllValid ((lastOf A.pre args (h.trans A.sorts)).1 ++
-        [⟨_, (lastOf A.pre args (h.trans A.sorts)).2⟩]) := h1 ▸ has
-    refine (A.fits.dispatch_made h2 hA.2 (fun x hx => has' x (List.mem_append_left _ hx))
-      (has' _ (List.mem_append_right _ List.mem_cons_self))).mono fun T r _ hr => ⟨hr.1, fun M => ?_⟩
-    rw [hr.2, ← h1]
+  · rename_i l hl
+    have hg := TmIn.get?_id _ hl
+    simp only [Grown.pure_den, TmIn.den]
+    rw [TermTable.den_get hg, TermTable.den_get hg]; rfl
+  · rw [Arms.dispatch_den _ _ h2, ← h1]
+
+end
 
 end
 

@@ -99,8 +99,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.2.2.2.1
   (encodePending L senv.toStepEnv (pending.lift (by le_chain)) ⟨(o.val.news ++ sc.1.val.terms.done.news).map PendingSlot.slot,
     by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1⟩⟩).bind fun {t3} h3 pp =>
-  (RulesCode.applyIn v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hfin.2.1
-    (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.1.le h3⟩).bind fun {t4} h4 ri =>
+  (RulesCode.applyIn senv.tys.data hfin.2.1 (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.1.le h3⟩).bind fun {t4} h4 ri =>
   (encodeInstChecks L v.machines senv.machines senv.ok.machines (by le_chain)
     ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
     (now.lift (by le_chain))).bind fun {t5} h5 rk =>
@@ -199,7 +198,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
   refine Grown.Keeps.bind (encodeSettle_keeps chk senv J hJl hJr _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
   refine Grown.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
-  refine Grown.Keeps.bind (RulesCode.applyIn_keeps _ _ _ _ _) fun {t4} h4 ri hri => ?_
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun {t4} h4 ri hri => ?_
   refine Grown.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
   refine Grown.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
   refine Grown.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_

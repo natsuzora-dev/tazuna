@@ -76,7 +76,7 @@ def instCheckAt (F : Found L (Ty.machineContext d m.key m.state)) {inv : RulesCo
     (data : TmIn t (L.sort d)) (now : TmIn t .int) (sl : InstIn L m t) :
     Grown t (In (BothIn (InstanceCheck.Valid (s := L.sort m.key)) (@Tm.Valid .bool))) :=
   (instContextT F sl.key sl.entry data now).bind fun h1 cx =>
-  (RulesCode.applyIn m.ctx_isStructureFree (hdT := rfl) inv hinv (h0.trans h1) cx).bind fun h2 a =>
+  (RulesCode.applyIn rfl hinv (h0.trans h1) cx).bind fun h2 a =>
   (G.lit true).bind fun h3 tr =>
   (G.ite (sl.flag.lift (by le_chain)) (a.2.lift h3) tr).bind fun h4 c =>
   .pure ⟨(⟨sl.flag.tm, sl.key.tm, a.1.val⟩, c.tm), ⟨sl.flag.valid.le (by le_chain), sl.key.valid.le (by le_chain),
@@ -97,7 +97,7 @@ theorem instCheckAt_keeps (F : Found L (Ty.machineContext d m.key m.state))
         (X.Holds M sl.val.flag → X.Holds M cc.val.2 →
           brokenIn X M cc.val.1.rules = Step.broken (rulesAt m.invariants (.inl (dat, k0, e0, tnow, ())))) := by
   refine Grown.Keeps.bind (instContextT_keeps F _ _ _ _) fun h1 cx hcx => ?_
-  refine Grown.Keeps.bind (RulesCode.applyIn_keeps m.ctx_isStructureFree inv hinv _ cx) fun h2 a ha => ?_
+  refine Grown.Keeps.bind (RulesCode.applyIn_keeps m.ctx_isStructureFree hinv _ cx) fun h2 a ha => ?_
   refine Grown.Keeps.bind (G.lit_holds true) fun h3 tr htr => ?_
   refine Grown.Keeps.bind (G.ite_keeps _ _ _) fun h4 c hc X hX => ⟨rfl, rfl, ?_⟩
   have hgate : ∀ M, (X.Holds M c.tm ↔ (X.Holds M sl.val.flag → X.Holds M a.2.tm)) := fun M => by
@@ -273,15 +273,10 @@ theorem encodeInstInvariants_keeps (me : MachineEnv L m) {inv : RulesCode L (Ty.
     (fun c hc _ _ h => ⟨hkv c hc, h⟩) hQ'
   have hsort := forall2_mergeSort (le := keyLEIn X M me.checks.order.1) (le' := keyLE m) hQ'' (by
     intro a b i j ⟨va, ha, _⟩ ⟨vb, hb, _⟩
-    have ho := me.checks.order_ok X a.key b.key va vb
-    unfold keyLEIn
-    revert ho
-    generalize me.checks.order.1 a.key b.key X = r
-    obtain ⟨p, st'⟩ := r
-    intro ho
-    have := ho.here.2.2 M m.key_isStructureFree i.key j.key (by rw [den_le ho.le M va.1]; exact ha)
-      (by rw [den_le ho.le M vb.1]; exact hb)
-    simp only [keyLE, this.2, Val.toBool])
+    have l := (me.checks.order.1 X ⟨a.key.id, va⟩ ⟨b.key.id, vb⟩).le
+    have := (me.checks.order_ok X ⟨a.key.id, va⟩ ⟨b.key.id, vb⟩ _ (.refl _) M m.key_isStructureFree i.key j.key
+      (by rw [den_le l M va.1]; exact ha) (by rw [den_le l M vb.1]; exact hb)).2
+    simp only [keyLEIn, va, vb, and_self, dite_true, keyLE, this, Val.toBool])
   unfold instBroken
   dsimp only [Grown.pure]
   rw [forall2_flatMap (fun c i h => h.2.2) hsort]

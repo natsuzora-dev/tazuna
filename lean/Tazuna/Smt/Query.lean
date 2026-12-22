@@ -122,16 +122,14 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     (C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)) {t : TermTable} (hX : X0.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.queries.get i).payload)) :
     Grown t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
-  have hsf := (v.queries.get i).structureFree
-  (encodeAdmit L hsf.payload (hit := hq.1) (v.queries.get i).caller_isStructureFree eq heq _ hqe.1.1 _ hqe.2.1
+  (encodeAdmit L hq.1 (v.queries.get i).caller_isStructureFree eq heq _ hqe.1.1 _ hqe.2.1
     hqe.2.2 hX sc si).bind fun h1 ac =>
   (encodeQueryContext L C (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
-  (B.grown _ (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) (cs := (cx.val, ()))
-    ⟨cx.valid, trivial⟩)).bind fun h3 oc =>
+  (HandlerDef.callOpen hqe.1.2.1 (hX.trans (h1.trans h2)) cx.single).bind fun h3 oc =>
   have la := h2.trans h3
-  (AdmitIn.gate (ac.1.lift la) (ac.2.lift la) ⟨oc.val.2.id, (oc.holds _ (.refl _)).2.1⟩).bind fun h4 g =>
-  .pure (⟨⟨ac.1.val, Code.sorted (v.queries.get i).result oc.val.1 hq.2⟩, ac.1.valid.le (la.trans h4),
-    (oc.holds _ h4).1.sorted (Code.sorted?_eq (h := hq.2))⟩, g)
+  (AdmitIn.gate (ac.1.lift la) (ac.2.lift la) oc.2).bind fun h4 g =>
+  have r := (CodeIn.term hq.2 oc.1).lift h4
+  .pure (⟨⟨ac.1.val, r.tm⟩, ac.1.valid.le (la.trans h4), r.valid⟩, g)
 
 end
 
@@ -169,14 +167,14 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hsf := (v.queries.get i).structureFree
   have hcf := (v.queries.get i).caller_isStructureFree
   unfold encodeQuery
-  refine Grown.Keeps.bind (encodeAdmit_keeps _ _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
+  refine Grown.Keeps.bind (encodeAdmit_keeps hsf.payload _ _ _ _ _ _ _ _ _ _ _) fun {t1} h1 ac hac => ?_
   refine Grown.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t3} h3 oc hoc => ?_
+  refine Grown.Keeps.bind (HandlerDef.callOpen_exact hqe.1.2 (hX.trans (h1.trans h2)) cx.single) fun {t3} h3 oc hoc => ?_
   refine Grown.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Grown.pure]
   obtain ⟨⟨a, haV⟩, c1⟩ := ac
-  obtain ⟨⟨o, c2⟩, och⟩ := oc
+  obtain ⟨o, c2⟩ := oc
   intro M hfit s caller payload hR hcal hpay
   dsimp only
   have l3 := h4.trans hX'
@@ -195,12 +193,12 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   have hp2 : RelV (T := T) L _ (Ty.up _ hsf.payload payload) (t2.den M si.id) := by
     rw [← TermTable.den_le l2 M (show si.id < t2.size from (si.valid.le (h1.trans h2)).1)]; exact hpay
   have hctx := hcx _ (TermTable.Le.refl _) M s caller payload hd2 hn2 hc2 hp2
-  have hres := hoX.2.2 M (((hqe.1.2.2 M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)
+  have hres := hoX M (((hqe.1.2.2 M).1).2 hfit.2) _ (rels1 hsf.context hsf.contextArgs hctx)
   have hgate := hg' X hX' M
   have hokH : X.Holds M a.callerOk ↔
       (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = true := by
     simp [TermTable.Holds, hok, Val.toBool]
-  have e2 : X.Holds M c2 ↔ (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.data caller payload, ()) :=
+  have e2 : X.Holds M c2.tm ↔ (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.data caller payload, ()) :=
     hres.1
   refine ⟨?_, fun hgH => ?_⟩
   · rw [hgate, In.lift_val, hokH]
@@ -231,7 +229,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
       erw [e] at hr
       simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done,
         Step.haltState]
-      exact ⟨trivial, trivial, ((rel_sorted _).1 hr).2⟩
+      exact ⟨trivial, trivial, ((rel_sorted (h := hq.2) _).1 hr).2⟩
   · have hin' : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base T v.caller).2 caller) = false := by
       simpa using hin
     simp only [step, Step.begin, Step.execQuery, Step.admit, Ty.eqWith_eq, hin', Bool.false_eq_true, ite_false]

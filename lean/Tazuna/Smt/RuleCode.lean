@@ -17,13 +17,6 @@ def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {t : Ty} (ht : t.termCoded = true)
     let (fs, c2) ← Tazuna.Ir.RuleV.codes L ht rs
     pure ((r.name.1, f) :: fs, ← B.andT f.fits c2)
 
-def RulesCode.apply {L : Layout} {t : Ty} (x : Code L t) : RulesCode L t → B (List (String × Tm .bool) × Tm .bool)
-  | [] => do pure ([], ← tt)
-  | (n, f) :: fs => do
-    let (b, c1) ← f.call (x, ())
-    let (rest, c2) ← RulesCode.apply x fs
-    pure ((n, b) :: rest, ← B.andT c1 c2)
-
 noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
@@ -82,49 +75,49 @@ theorem brokenIn_cons (X : TermTable) (M : SolverModel) (n : String) (b : Tm .bo
     brokenIn X M ((n, b) :: rest) = (if (X.den M b.id).toBool then [] else [n]) ++ brokenIn X M rest := by
   cases h : (X.den M b.id).toBool <;> simp [brokenIn, h]
 
-/-- The rules applied to a code: where every rule's fitting holds, for a value related to the code, the condition is
-exact for the rules' fittings at it and, where that holds, the rules each code reports broken are the rules broken
-at it. -/
-theorem RulesCode.apply_made {X : TermTable} {t : Ty} (ht : t.isStructureFree T = true) {rs : List (RuleV T t)}
-    {fs : RulesCode L t} (hfs : RulesCode.Ok X rs fs) {st : TermTable} (hX : X.Le st) {xc : Code L t}
-    (hxc : Code.Valid st t xc) :
-    Made st (RulesCode.apply xc fs st) fun T' a => a.2.Valid T' ∧ (∀ p ∈ a.1, p.2.Valid T') ∧
-      ∀ M, RuleV.fits L.count rs → ∀ x, Smt.Rel M L st t (Ty.up t ht x) xc →
-        (T'.Holds M a.2 ↔ RuleV.appFits L.count rs x) ∧
-        (T'.Holds M a.2 → brokenIn T' M a.1 = Step.broken (rulesAt rs x)) := by
-  match rs, fs, hfs with
-  | [], [], _ =>
-    exact Made.bind' tt_made fun c _ _ hc => Made.pure' fun T' hT => ⟨(hc T' hT).1, fun _ h => (nomatch h),
-      fun M _ x _ => ⟨iff_of_true (by simp [Holds, (hc T' hT).2 M, Val.toBool]) (fun _ h => nomatch h),
-        fun _ => rfl⟩⟩
-  | r :: rs, (n, f) :: fs, ⟨⟨hn, hf⟩, hr⟩ =>
+theorem RulesCode.Ok.built {X : TermTable} {t : Ty} {rs : List (RuleV T t)} {fs : RulesCode L t}
+    (h : RulesCode.Ok X rs fs) : ∀ f ∈ fs, f.2.Built X := fun f hf => by
+  obtain ⟨_, -, hr⟩ := forall2_mem_right h f hf
+  exact hr.2.1
+
+/-- The rules applied to a code: each rule's condition by name, and their fitting condition. -/
+def RulesCode.apply {a : Ty} {X0 t : TermTable} : (fs : RulesCode L a) → (∀ f ∈ fs, f.2.Built X0) → X0.Le t →
+    CodeIn L a t → Grown t fun u => RulesIn u × TmIn u .bool
+  | [], _, _, _ => (G.lit true).bind fun _ c => .pure (⟨[], fun _ h => nomatch h⟩, c)
+  | (n, _) :: fs, hf, h0, x =>
+    (HandlerDef.call (hf _ List.mem_cons_self) h0 x.single).bind fun h1 bc =>
+    (RulesCode.apply fs (fun f h => hf f (List.mem_cons_of_mem _ h)) (h0.trans h1) (x.lift h1)).bind fun h2 rc =>
+    (G.andT (bc.2.lift h2) rc.2).bind fun h3 c =>
+    .pure (⟨(n, bc.1.val) :: rc.1.val, List.forall_mem_cons.2
+      ⟨(bc.1.valid.le (h2.trans h3)) _ rfl, fun p hp => (rc.1.valid p hp).le h3⟩⟩, c)
+
+/-- Where every rule's fitting holds, for a value related to the code, the condition is exact for the rules' fittings
+at it and, where that holds, the rules each code reports broken are the rules broken at it. -/
+theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree T = true) : {rs : List (RuleV T a)} →
+    {fs : RulesCode L a} → (hfs : RulesCode.Ok X0 rs fs) → {t : TermTable} → (h0 : X0.Le t) → (xc : CodeIn L a t) →
+    (RulesCode.apply fs hfs.built h0 xc).Keeps fun X r =>
+      ∀ M, RuleV.fits L.count rs → ∀ x, Smt.Rel M L t a (Ty.up a ha x) xc.val →
+        (X.Holds M r.2.tm ↔ RuleV.appFits L.count rs x) ∧
+        (X.Holds M r.2.tm → brokenIn X M r.1.val = Step.broken (rulesAt rs x))
+  | [], [], _, _, _, _ => .bind (G.lit_holds true) fun _ _ hc X hX M _ _ _ =>
+    ⟨iff_of_true ((hc X hX M).2 rfl) (fun _ h => nomatch h), fun _ => rfl⟩
+  | r :: rs, (n, f) :: fs, ⟨⟨hn, hf⟩, hr⟩, t, h0, xc => by
     simp only [RulesCode.apply]
-    have hcall := HandlerDef.call_exact hf hX (cs := (xc, ())) ⟨hxc, trivial⟩
-    refine Made.bind' hcall fun bc st1 h1 hbc => ?_
-    obtain ⟨b, c1⟩ := bc
-    have hb1 := hbc _ (Le.refl _)
-    refine Made.bind' (RulesCode.apply_made ht hr (hX.trans h1) (hxc.le h1)) fun rc st2 h2 hrc => ?_
-    obtain ⟨rest, c2⟩ := rc
-    have hr2 := hrc _ (Le.refl _)
-    refine Made.bind' (B.andT_holds (hb1.2.1.le h2) hr2.1) fun c _ h3 hc => Made.pure' fun T' hT => ?_
-    have l2T := h3.trans hT
-    obtain ⟨hcv, hce⟩ := hc T' hT
-    obtain ⟨hrv, hps, hre⟩ := hrc T' l2T
-    obtain ⟨hbv, hcv1, hbe⟩ := hbc T' (h2.trans l2T)
-    refine ⟨hcv, fun p hp => ?_, fun M hfits x hx => ?_⟩
-    · rcases List.mem_cons.1 hp with e | hp
-      · subst e; exact hbv b rfl
-      · exact hps p hp
-    have hargs : (Ty.tuple [t]).isStructureFree T = true := by simp [ht]
-    have hfr : X.Holds M f.fits := ((hf.2 M).1).2 (hfits r List.mem_cons_self)
-    obtain ⟨e1, e2⟩ := hbe M hfr _ (rels1 ht hargs hx)
-    obtain ⟨e3, e4⟩ := hre M (fun r' h' => hfits r' (List.mem_cons_of_mem _ h')) x (hx.le h1)
-    have hb1v : T'.Holds M c1 → T'.den M b.id = .bool (Ty.toBool (r.holds.fn (x, ()))) := fun h => by
-      have hb := e2 h
-      rw [← Ty.up_down _ r.holds.ht r.holds.eval] at hb
-      erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
-      exact (relV_bool _ _).1 hb.2
-    rw [hce M]
+    refine .bind (HandlerDef.call_exact hf h0 xc.single) fun h1 bc hbc => ?_
+    refine .bind (RulesCode.apply_keeps ha hr (h0.trans h1) (xc.lift h1)) fun h2 rc hrc => ?_
+    refine .bind (G.andT_holds _ _) fun h3 c hc => fun X hX M hfits x hx => ?_
+    have hargs : (Ty.tuple [a]).isStructureFree T = true := by simp [ha]
+    obtain ⟨e1, e2⟩ := hbc X (h2.trans (h3.trans hX)) M (((hf.2 M).1).2 (hfits r List.mem_cons_self)) _
+      (rels1 ha hargs hx)
+    obtain ⟨e3, e4⟩ := hrc X (h3.trans hX) M (fun r' h' => hfits r' (List.mem_cons_of_mem _ h')) x (hx.le h1)
+    have hb1v : X.Holds M bc.2.tm → X.den M (Tm.id (s := .bool) bc.1.val) = .bool (Ty.toBool (r.holds.fn (x, ()))) :=
+      fun h => by
+        have hb := e2 h
+        rw [← Ty.up_down _ r.holds.ht r.holds.eval] at hb
+        erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
+        exact (relV_bool _ _).1 hb.2
+    dsimp only [Grown.pure]
+    rw [hc X hX M, TmIn.lift_tm]
     refine ⟨?_, fun ⟨h1', h2'⟩ => ?_⟩
     · rw [e1, e3]
       simp only [RuleV.appFits, List.mem_cons, forall_eq_or_imp]
@@ -133,7 +126,23 @@ theorem RulesCode.apply_made {X : TermTable} {t : Ty} (ht : t.isStructureFree T 
       dsimp only at hn
       subst hn
       cases hv : Ty.toBool (r.holds.fn (x, ())) <;> simp [Val.toBool, hv]
-  | [], _ :: _, h | _ :: _, [], h => exact h.elim
+  | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
+
+/-- `apply` on a term. -/
+def RulesCode.applyIn {a : Ty} (hat : a.termCoded = true) {rs : List (RuleV T a)} {X0 : TermTable} {fs : RulesCode L a}
+    (hfs : RulesCode.Ok X0 rs fs) {t : TermTable} (h0 : X0.Le t) (x : TmIn t (L.sort a)) :
+    Grown t (fun u => RulesIn u × TmIn u .bool) :=
+  RulesCode.apply fs hfs.built h0 (CodeIn.ofTerm hat x)
+
+theorem RulesCode.applyIn_keeps {a : Ty} (ha : a.isStructureFree T = true) {hat : a.termCoded = true}
+    {rs : List (RuleV T a)} {X0 : TermTable} {fs : RulesCode L a} (hfs : RulesCode.Ok X0 rs fs) {t : TermTable}
+    (h0 : X0.Le t) (x : TmIn t (L.sort a)) :
+    (RulesCode.applyIn hat hfs h0 x).Keeps fun X r =>
+      ∀ M, RuleV.fits L.count rs → ∀ y, RelV (T := T) L a (Ty.up _ ha y) (X.den M x.id) →
+        (X.Holds M r.2.tm ↔ RuleV.appFits L.count rs y) ∧
+        (X.Holds M r.2.tm → brokenIn X M r.1.val = Step.broken (rulesAt rs y)) :=
+  (RulesCode.apply_keeps ha hfs h0 _).mono fun X hX h M hf y hy => h M hf y ((CodeIn.ofTerm_rel x (.refl _)).2 (by
+    rw [← TermTable.den_le ((Grown.le _).trans hX) M x.valid.1]; exact hy))
 
 end
 

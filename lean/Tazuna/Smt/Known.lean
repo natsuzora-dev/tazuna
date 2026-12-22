@@ -496,21 +496,8 @@ theorem openRes_den (x : TmIn t s) (M : SolverModel) : (openRes x).den M = x.den
     split <;> simp_all
   · rfl
 
-end G
-
-namespace B
-
-def openRes {s : SmtSort} (t : Tm s) : B (Tm s) := B.typed t G.openRes TmIn.tm (pure t)
-
-theorem openRes_made {s : SmtSort} (t : Tm s) : ∀ {st : TermTable}, t.Valid st →
-    Made st (openRes t st) fun T r => r.Valid T ∧ ∀ M, T.den M r.id = T.den M t.id :=
-  fun ht => B.typed_den (V := fun _ v => v) ht fun M => G.openRes_den _ M
-
-end B
-
-namespace G
-
-variable {t : TermTable} {s : SmtSort}
+theorem openRes_keeps (x : TmIn t s) : (openRes x).Keeps fun X r => ∀ M, X.den M r.id = X.den M x.id :=
+  fun X hX M => by rw [TmIn.den_at _ hX, Grown.val_den, openRes_den, TmIn.den_at x ((openRes x).le.trans hX)]
 
 theorem fieldIn?_spec {fs : Array Nat} {hfs : ∀ f ∈ fs, f < t.size} {j : Nat} {x : TmIn t s}
     (h : fieldIn? fs hfs j = some x) : fs[j]? = some x.id := by

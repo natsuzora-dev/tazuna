@@ -379,8 +379,7 @@ def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf
   have l24 := h2.trans (h3.trans h4)
   have hS4 := hS.le l24
   (encodeOwnCommand L senv x hx hcc N R hd (h0.trans (h1.trans l24))
-    (σ := (Code.ofSorted (L := L) .int five.tm, ()))
-    ⟨Code.Valid.ofSorted (L := L) (t := .int) rfl (five.valid.le (h3.trans h4)), trivial⟩ ⟨S.val.data.id, hS4.1⟩
+    (CodeIn.ofTerm (L := L) (r := .int) rfl (five.lift (h3.trans h4))).single ⟨S.val.data.id, hS4.1⟩
     ⟨S.val.now.id, hS4.2.1⟩ ⟨S.val.fresh.id, hS4.2.2.1⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ (q.lift h4) si
     ⟨S.val.machines, hS4.2.2.2.2.2⟩).bind fun h5 r =>
   .pure (⟨S.val, hS4.le h5⟩, r.2.tm)

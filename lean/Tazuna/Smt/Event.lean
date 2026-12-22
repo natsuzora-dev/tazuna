@@ -6,78 +6,6 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-structure EventStructureFree (v : ServiceV T) (i : Fin v.subscriptions.length) : Prop where
-  data : v.data.isStructureFree T = true
-  event : v.event.isStructureFree T = true
-  value : (v.subscriptions.get i).event.isStructureFree T = true
-
-theorem _root_.Tazuna.Ir.ServiceV.eventStructureFree (v : ServiceV T) (i : Fin v.subscriptions.length) : EventStructureFree v i :=
-  ⟨v.data_isStructureFree, v.event_isStructureFree, (v.subscriptions.get i).event_isStructureFree⟩
-
-section
-variable {v : ServiceV T} {i : Fin v.subscriptions.length} (hd : EventStructureFree v i)
-include hd
-
-theorem EventStructureFree.wrapArgs : (Ty.tuple [(v.subscriptions.get i).event]).isStructureFree T = true := by
-  simpa using hd.value
-
-end
-
-section
-variable (L : Layout) {P : List (AnySite T)}
-
-variable {L} in
-/-- An event line's `wrap` at the value, in place: the event it makes and its condition. -/
-def encodeWrap {v : ServiceV T} (i : Fin v.subscriptions.length) (tys : TermTys v)
-    (w : HandlerDef L [(v.subscriptions.get i).event] v.event) {X0 : TermTable}
-    (hw : w.Ok X0 (v.subscriptions.get i).wrap.toClosure) {t : TermTable} (h0 : X0.Le t)
-    (value : TmIn t (L.sort (v.subscriptions.get i).event)) :
-    Grown t (fun u => TmIn u (L.sort v.event) × TmIn u .bool) :=
-  (B.grown _ (HandlerDef.callOpen_exact hw h0
-    (cs := (Code.ofSorted _ value.tm (tys.subscriptions _ (List.get_mem _ i)), ()))
-    ⟨Code.Valid.ofSorted _ value.valid, trivial⟩)).bind fun _ oc =>
-  have ho := oc.holds _ (.refl _)
-  .pure (⟨(Code.sorted v.event oc.val.1 tys.event).id, ho.1.sorted (Code.sorted?_eq (h := tys.event))⟩, ⟨oc.val.2.id, ho.2.1⟩)
-
-end
-
-section
-variable {L : Layout} {P : List (AnySite T)}
-open TermTable
-
-/-- An event line's `wrap` at the value: the condition is exact for the application fitting, and where it holds the
-term is the event the wrap makes. -/
-theorem encodeWrap_keeps {v : ServiceV T} (i : Fin v.subscriptions.length) (tys : TermTys v)
-    (w : HandlerDef L [(v.subscriptions.get i).event] v.event) {X0 : TermTable}
-    (hw : w.Ok X0 (v.subscriptions.get i).wrap.toClosure) {t : TermTable} (h0 : X0.Le t)
-    (value : TmIn t (L.sort (v.subscriptions.get i).event)) :
-    (encodeWrap i tys w hw h0 value).Keeps fun X r =>
-      ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → ∀ x : (v.subscriptions.get i).event.den0 T,
-        RelV (T := T) L _ (Ty.up _ (v.eventStructureFree i).value x) (X.den M value.id) →
-        (X.Holds M r.2.tm ↔ (v.subscriptions.get i).wrap.appFits L.count (x, ())) ∧
-        (X.Holds M r.2.tm → RelV (T := T) L v.event
-          (Ty.up _ v.event_isStructureFree ((v.subscriptions.get i).wrap.fn (x, ()))) (X.den M r.1.id)) := by
-  unfold encodeWrap
-  have hd := v.eventStructureFree i
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun {t1} h1 oc hoc => fun X hX => ?_
-  dsimp only [Grown.pure]
-  obtain ⟨⟨ev, c⟩, och⟩ := oc
-  have hoX := hoc X hX
-  intro M hf x hx
-  have hx0 : Smt.Rel (T := T) M L t _ (Ty.up _ hd.value x)
-      (Code.ofSorted _ value.tm (tys.subscriptions _ (List.get_mem _ i))) :=
-    (rel_ofSorted _).2 ⟨value.valid, by erw [← TermTable.den_le (h1.trans hX) M value.valid.1]; exact hx⟩
-  obtain ⟨e1, e2⟩ := hoX.2.2 M (((hw.2 M).1).2 hf) _ (rels1 hd.value hd.wrapArgs hx0)
-  refine ⟨e1, fun hc => ?_⟩
-  have hr := e2 hc
-  dsimp only at hr
-  have e0 : (v.subscriptions.get i).wrap.eval = Ty.up _ (v.subscriptions.get i).wrap.ht
-      (v.subscriptions.get i).wrap.fn := by unfold Fun.fn; rw [Ty.up_down]
-  erw [e0, Ty.up_fn _ _ _ hd.wrapArgs v.event_isStructureFree] at hr
-  exact ((rel_sorted (h := tys.event) _).1 hr).2
-
-end
-
 section
 variable (L : Layout) {P : List (AnySite T)}
 
@@ -86,7 +14,7 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Grown t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hw := senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)
-  (encodeWrap i senv.tys _ hw h0 sv).bind fun h1 wr =>
+  (HandlerDef.callOpenIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
   (G.int 0).bind fun h3 q =>
   have l3 := h1.trans (h2.trans h3)
@@ -118,7 +46,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
       ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
         RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ value,
-        RelV (T := T) L _ (Ty.up _ (v.eventStructureFree i).value value) (X.den M sv.id) →
+        RelV (T := T) L _ (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (X.den M sv.id) →
         J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]) →
         let ev := (v.subscriptions.get i).wrap.fn (value, ())
         (X.Holds M r.2.tm ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count s [ev] ∧
@@ -126,7 +54,8 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
         (X.Holds M r.2.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   unfold encodeEvent
-  refine Grown.Keeps.bind (encodeWrap_keeps _ _ _ _ _ _) fun {t1} h1 wr hwr => ?_
+  refine Grown.Keeps.bind (HandlerDef.callOpenIn_keeps (senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i))
+    v.event_isStructureFree h0 _) fun {t1} h1 wr hwr => ?_
   refine Grown.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Grown.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
   refine Grown.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _ _ _ _) fun {t4} h4 eo heo => ?_
@@ -148,7 +77,8 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
   refine ⟨⟨f.tm, et.tm, rest, by rw [In.lift_val, hrest, (heo X x4).1]; rfl, hf X x2⟩,
     fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
-  have ew := hwr X x1 M hfW value hsv
+  have ew := hwr X x1 M (((senv.ok.code.2.2.2.2.2.1 _ (PerItem.get_mem _ i)).2 M).1.2 hfW) (value, ())
+    ⟨_, _, rfl, relV_up _ _ _ _ hsv, rfl⟩
   have hevT : X.Holds M cw.tm → Holds2 (EBag (T := T) L v.event) ([ev].map (Ty.up _ v.event_isStructureFree))
       [(true, [X.den M et.id])] := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
   have hSD : SlotsDen X M ([(f.tm, et.tm, ())] : List (Slot [L.sort v.event])) [(true, [X.den M et.id])] :=
