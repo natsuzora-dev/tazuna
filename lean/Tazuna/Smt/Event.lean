@@ -9,6 +9,7 @@ open Tazuna.Ir
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- An outside event's step: the second half after the event as the service's own, and its condition. -/
 def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
@@ -54,7 +55,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} 
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
         (X.Holds M r.2.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   unfold encodeEvent
-  refine Build.Keeps.bind (HandlerDef.callOpenIn_keeps (senv.ok.code.wraps _ (PerItem.get_mem _ i))
+  refine Build.Keeps.bind (HandlerDef.callOpenIn_exact (senv.ok.code.wraps _ (PerItem.get_mem _ i))
     v.event_isStructureFree h0 _) fun {t1} h1 wr hwr => ?_
   refine Build.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_

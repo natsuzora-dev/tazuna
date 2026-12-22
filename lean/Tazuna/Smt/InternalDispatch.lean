@@ -360,6 +360,7 @@ end
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- The step of the queued own request `req` where it is of the own kind `key`, and its condition. -/
 def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int) (R : RunningIn L v t)
     (req : TmIn t (.dt senv.dE)) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
@@ -645,6 +646,8 @@ def KindTested {v : ServiceV T} {lf : LayoutFacts v} (u : TermTable) (y : Tm .bo
 instance {v : ServiceV T} {lf : LayoutFacts v} : Stays (KindTested (L := L) (v := v) (lf := lf)) :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
 
+/-- The step of the queued own request `req`: the step of each own kind it may be of, each with whether it is, the terms
+after the one it is of, and its condition. -/
 def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int)
     (R : RunningIn L v t) (req : TmIn t (L.sort (.dsl .request [v.event]))) :

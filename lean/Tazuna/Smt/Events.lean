@@ -240,6 +240,7 @@ structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : Te
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- One event applied: the data `apply` gives, the machines' tables after they react, and what the reactions send. -/
 def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event)) (R : RunningIn L v t) :
     Build t (EventStepIn L v lf) :=
@@ -256,6 +257,7 @@ def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P
   .pure ⟨rca.1.lift (by le_chain), ⟨oc.1.val.map (·.table), fun p hp => (oc.1.valid.tables p hp).le (by le_chain)⟩,
     sr.append h5 rr.1, rca.2.lift (by le_chain), oc.2.lift (by le_chain), rr.2⟩
 
+/-- The events the slots hold applied in order, and their condition. -/
 def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
     RunningIn L v t → Build t (fun u => EventsIn L v lf u × TmIn u .bool)
@@ -300,7 +302,7 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
   have hcd := v.applyContext_isStructureFree
   unfold encodeEventStep
   refine .bind (applyContextT_keeps v.data_isStructureFree hcd _ _ _) fun h1 cT hcT => ?_
-  refine .bind (HandlerDef.callIn_keeps hok.code.service.apply v.data_isStructureFree _ _) fun h2 rca hrca => ?_
+  refine .bind (HandlerDef.callIn_exact hok.code.service.apply v.data_isStructureFree _ _) fun h2 rca hrca => ?_
   refine .bind (.and (encodeMachines_keeps v.machines senv.machines hok.machines _ _ _ _ _ chk.keys)
     (machines_starts v.machines senv.machines hok.machines _ _ _ _ _ chk.keys)) fun h3 oc hoc => ?_
   refine .bind (encodeStarts_keeps chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines _ _ _ _ _)

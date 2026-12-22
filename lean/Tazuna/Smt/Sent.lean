@@ -1,6 +1,8 @@
 import Tazuna.Smt.StrCode
 import Tazuna.Smt.ScriptText
 
+/-! What a question is sent as: its goals after a prefix it shares with others, with the key its answer is cached under. -/
+
 namespace Tazuna.Smt
 
 structure Keyed where

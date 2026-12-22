@@ -4,6 +4,8 @@ import Tazuna.Smt.Arms
 import Tazuna.Smt.Errors
 import Tazuna.Semantics.Sites
 
+/-! The code a definition keeps, built once, and its calls with the condition they fit under. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

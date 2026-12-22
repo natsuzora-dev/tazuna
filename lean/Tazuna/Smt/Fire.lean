@@ -145,7 +145,7 @@ theorem TimerDef.callOpenIn_keeps {m : MachineV T d e} {X0 : TermTable} {td : Ti
       (X.Holds M oc.2.tm → RelV (T := T) L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (x, ()))) (X.den M oc.1.id)) := by
   cases td with
   | due h =>
-    refine (HandlerDef.callOpenIn_keeps htd.due m.timer_isStructureFree hX _).mono fun X oc hc M hf x hx => ?_
+    refine (HandlerDef.callOpenIn_exact htd.due m.timer_isStructureFree hX _).mono fun X oc hc M hf x hx => ?_
     have ht := (Option.some_get htd.isSome).symm
     unfold MachineV.timerFits at hf; rw [ht] at hf
     have e1 : m.timerAppFits L.count x = (m.timers.get htd.isSome).due.appFits L.count (x, ()) := by

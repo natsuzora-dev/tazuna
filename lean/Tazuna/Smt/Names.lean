@@ -2,6 +2,8 @@ import Tazuna.Smt.State
 import Tazuna.Smt.CodeInjective
 import Tazuna.Semantics.Run
 
+/-! The check that a state's names stay below its counter. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

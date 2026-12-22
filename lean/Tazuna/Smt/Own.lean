@@ -1,5 +1,7 @@
 import Tazuna.Smt.MachineStarts
 
+/-! The service's own requests as a step queues them: slots with their places in the queue, and the request at a place. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

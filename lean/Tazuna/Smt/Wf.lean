@@ -1,5 +1,7 @@
 import Tazuna.Smt.Decode
 
+/-! Values as terms, and the check that a term of a type's sort stands for a value of the type. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

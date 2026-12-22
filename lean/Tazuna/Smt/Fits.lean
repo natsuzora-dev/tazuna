@@ -1,5 +1,7 @@
 import Tazuna.Semantics.Eval
 
+/-! What it is for a value to fit the layout; for a function, at each application (`Fitting`). -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

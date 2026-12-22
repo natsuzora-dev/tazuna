@@ -65,12 +65,12 @@ theorem HandlerDef.term_means (hr : r.isStructureFree T = true) {t u X : TermTab
   rw [Fun.fn_app f f.args_isStructureFree hr, Ty.up_down]
   exact e2 hc
 
-theorem HandlerDef.callIn_keeps (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
+theorem HandlerDef.callIn_exact (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callIn hd h0 xs).Keeps fun X o => CallClaim f hr X0 d xs X o :=
   Build.Keeps.bind (HandlerDef.call_exact hd h0 _) fun h1 _ ho X hX => term_means hr (by le_chain) hX xs (ho X hX)
 
-theorem HandlerDef.callOpenIn_keeps (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
+theorem HandlerDef.callOpenIn_exact (hd : d.Ok X0 f.toClosure) (hr : r.isStructureFree T = true) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callOpenIn hd h0 xs).Keeps fun X o => CallClaim f hr X0 d xs X o :=
   Build.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX => term_means hr (by le_chain) hX xs (ho X hX)

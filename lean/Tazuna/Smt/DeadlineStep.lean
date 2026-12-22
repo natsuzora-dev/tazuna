@@ -218,7 +218,7 @@ theorem dueTimeT_keeps (O : Found L (Ty.option (.point .ms))) {deadline : Deadli
         ∀ dl, deadline.dueTime dat ev = some dl → X.den M r.time.id = .int dl) := by
   have hod : (Ty.option (.point .ms)).isStructureFree T = true := by simp [Ty.option]
   unfold dueTimeT
-  refine Build.Keeps.bind (HandlerDef.callOpenIn_keeps hd hod h0 _) fun h1 o ho => ?_
+  refine Build.Keeps.bind (HandlerDef.callOpenIn_exact hd hod h0 _) fun h1 o ho => ?_
   refine Build.Keeps.bind (G.caseK_keeps _) fun h2 g hg X hX M hf dat ev hdat hev => ?_
   dsimp only [Build.pure, TmIn.lift_tm]
   obtain ⟨e1, e2⟩ := ho X (by le_chain) M hf (dat, ev, ())
@@ -597,7 +597,7 @@ theorem samePredT_spec {k : StepKind} (o : StepOutIn L v lf k t0) {tp : TermTabl
   intro u hp ev
   rw [HitPred.build]
   unfold samePredT
-  refine Build.Keeps.bind (HandlerDef.callIn_keeps hdc.then_ rfl _ _) fun _ o ho X hX tv M ⟨hf, ht⟩ x hx => ?_
+  refine Build.Keeps.bind (HandlerDef.callIn_exact hdc.then_ rfl _ _) fun _ o ho X hX tv M ⟨hf, ht⟩ x hx => ?_
   obtain ⟨e1, e2⟩ := ho X hX M hf (tv, x, ()) ⟨_, _, rfl, relV_up _ _ _ _ ht, _, _, rfl, relV_up _ _ _ _ hx, rfl⟩
   exact ⟨e1, fun hc => holds_of_relV_bool (e2 hc)⟩
 
@@ -732,7 +732,7 @@ theorem lateOpenAt_spec [Runnable v] {inp : SymInput L v lf n} (o : StepOutIn L 
   intro u hp ev
   rw [HitPred.build]
   unfold lateOpenAt
-  refine Build.Keeps.bind (HandlerDef.callIn_keeps hdc.after rfl _ _) fun h1 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.callIn_exact hdc.after rfl _ _) fun h1 oc hoc => ?_
   refine Build.Keeps.bind (kindHitsT_keeps O hdc o hc (by le_chain) (.same ev)
     (samePredT_spec O hdc o (by le_chain) ev) h1) fun h2 ac hac => ?_
   refine Build.Keeps.bind (dueTimeT_keeps O hdc.at_ _ _ _) fun h3 due hdue' => ?_

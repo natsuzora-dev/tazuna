@@ -1,6 +1,6 @@
-import Tazuna.Smt.Encode.Prims
+import Tazuna.Smt.Encode.PrimCode
 
-/-! What the shapes of the built-ins' codes claim. -/
+/-! What a built-in's code claims (`PrimOk`), and what the shapes the codes are made of claim. -/
 
 namespace Tazuna.Smt
 
@@ -197,4 +197,111 @@ theorem viewOver_keeps {α β : Type} {E : α → List Val → Prop} {E' : β �
     refine ⟨fun h => ?_, (hx.2 sv' h1' (by simpa using h3')).trans (by rw [← holds2_length h4', List.length_map, hp.length_eq])⟩
     obtain ⟨d, n, dt, sv2, ys2, r1, r2, r3, r4, r5, r6⟩ := hx.1 sv' _ h1' (by simpa using h3') h4' h
     exact (rel_ofTerm (h := hc) hX).2 (hout _ ⟨d, n, dt, sv2, ys2, r1, r2, r3, r4, r5.trans (hp.map to), r6⟩)
+
+/-- What the term of an argument's code stands for in every later table. -/
+theorem Rel.term {a : Ty} {v : a.den T} {c : CodeIn L a t} (h : Rel M L t a v c.val) (ha : a.termCoded = true := by rfl)
+    {X : TermTable} (hX : t.Le X) : RelV L a v (X.den M (c.term ha).id) := (rel_term ha v hX).1 (h.le hX)
+
+/-- As `Rel.term`, in the code's own table. -/
+theorem Rel.here {a : Ty} {v : a.den T} {c : CodeIn L a t} (h : Rel M L t a v c.val) (ha : a.termCoded = true := by rfl) :
+    RelV L a v (t.den M (c.term ha).id) := h.term ha (.refl t)
+
+section
+variable {X : TermTable}
+theorem Rel.int {v : Ty.int.den T} {c : CodeIn L .int t} (h : Rel M L t .int v c.val) (hX : t.Le X) :
+    X.den M (c.term rfl).id = .int v := (RelWith_int L).1 (h.term rfl hX)
+theorem Rel.str {v : Ty.str.den T} {c : CodeIn L .str t} (h : Rel M L t .str v c.val) (hX : t.Le X) :
+    X.den M (c.term rfl).id = .str v := (RelWith_str L).1 (h.term rfl hX)
+theorem Rel.span {v : Ty.span.den T} {c : CodeIn L .span t} (h : Rel M L t .span v c.val) (hX : t.Le X) :
+    X.den M (c.term rfl).id = .int v := (RelWith_span L).1 (h.term rfl hX)
+theorem Rel.point {k} {v : (Ty.point k).den T} {c : CodeIn L (.point k) t} (h : Rel M L t (.point k) v c.val) (hX : t.Le X) :
+    X.den M (c.term rfl).id = .int v := (RelWith_point L).1 (h.term rfl hX)
+theorem Rel.bool {v : Ty.bool.den T} {c : CodeIn L .bool t} (h : Rel M L t .bool v c.val) (hX : t.Le X) :
+    X.den M (c.term rfl).id = .bool (Ty.toBool v) := (relV_bool _ _).1 (h.term rfl hX)
+end
+
+/-- A built-in that builds one term and always fits. -/
+theorem rel_one {ps : List Ty} {r : Ty} {hr : r.termCoded = true} {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)}
+    (hφ : ∀ a φs, (φ a φs).1) {run : {u : TermTable} → CodesIn L ps u → BuildE u (CondIn L r)}
+    (h : ∀ {u} (xs : CodesIn L ps u) (a : Ty.dens T ps), Rels M L u ps a xs.val →
+      KeepsOk (run xs) fun X o => X.Holds M o.2.tm ∧ Rel M L X r (f a) o.1.val) {X : TermTable} :
+    Rel M L X (.fn ps r) f (closed run (t := t)).val ∧ FRel M L X (.fn ps r) f φ (closed run (t := t)).val :=
+  rel_closed (Ty.notFn_of_termCoded hr) (fun xs a ha => (h xs a ha).mono fun _ _ _ h => .always (hφ a) h)
+
+/-- What a build of two terms means where they are known. -/
+theorem at_keeps {s s1 s2 : SmtSort} {x : Build t (TmIn · s)} {a : TmIn t s1} {b : TmIn t s2} {v w : Val} (op : Val → Val → Val)
+    (hx : x.Keeps fun X c => ∀ M, X.den M c.id = op (X.den M a.id) (X.den M b.id)) (ha : ∀ X, t.Le X → X.den M a.id = v)
+    (hb : ∀ X, t.Le X → X.den M b.id = w) : x.Keeps fun X c => X.den M c.id = op v w :=
+  fun X hX => by
+    refine (hx X hX M).trans ?_
+    rw [ha X (x.le.trans hX), hb X (x.le.trans hX)]
+
+/-- A built-in's code stands for it, exactly where the call fits. -/
+def PrimOk (T : TypeTable) (M : SolverModel) (L : Layout) (p : Prim) : Prop :=
+  ∀ (pl : PrimAt p) (args : List Ty) (hp : p.ok T args = true) {t : TermTable} {s : CodeIn L (p.ty.inst args) t},
+    primCode L p pl.lit args hp = .ok s → ∀ {X : TermTable},
+      Rel M L X (p.ty.inst args) (p.den T pl args hp) s.val ∧ FRel M L X (p.ty.inst args) (p.den T pl args hp) (p.fits L.count args hp) s.val
+
+/-- Slots aligned with a predicate's results, read as the predicate. -/
+theorem aligned_pred {α : Type} {ss : List SmtSort} {X : TermTable} {E : α → List Val → Prop} {p : α → Ty.bool.den T} {S : List (Slot ss)}
+    {qs : List (Tm .bool)} {sv : List (Bool × List Val)} {ys : List α} (h : AlignedV X M E (fun y v => RelV L .bool (p y) v) S qs sv ys) :
+    Aligned X M E (fun y => Ty.toBool (p y)) S qs sv ys := alignedV_mono (fun _ v h => (relV_bool _ v).1 h) h
+
+theorem alignedV_length {α : Type} {ss : List SmtSort} {s : SmtSort} {X : TermTable} {E : α → List Val → Prop} {V : α → Val → Prop} :
+    {S : List (Slot ss)} → {qs : List (Tm s)} → {sv : List (Bool × List Val)} → {ys : List α} → AlignedV X M E V S qs sv ys → S.length = sv.length
+  | [], [], [], _, _ => rfl
+  | _ :: _, _ :: _, (false, _) :: _, _, ⟨_, _, h⟩ | _ :: _, _ :: _, (true, _) :: _, _ :: _, ⟨_, _, _, _, h⟩ => congrArg (· + 1) (alignedV_length h)
+
+/-- What the kept slots hold: the items `P` keeps, at the collection's own size. -/
+theorem keptT_keeps {ss : List SmtSort} {d dt : Nat} {S : SlotsIn t ss} {qs : TmsIn .bool t} :
+    (keptT d dt S qs).Keeps fun X r => ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} sv ys, Aligned X M E P S.val qs.val sv ys →
+      ∃ sv', X.den M r.id = slotsVal d dt sv' ∧ sv'.length = S.val.length ∧ Holds2 E (ys.filter P) sv' ∧ sv'.map (·.2) = sv.map (·.2) :=
+  .bind (filterSlots_keeps _ _ _ _) fun h1 S' hS' => (slotsTerm_keeps _).mono fun X hX hr α E P sv ys hA => by
+    obtain ⟨sv', h1', h2', h3'⟩ := (hS' X ((Build.le _).trans hX)).2 M sv ys hA
+    refine ⟨sv', hr M sv' h1', ?_, h2', h3'⟩
+    have hl : sv'.length = sv.length := by simpa using congrArg List.length h3'
+    exact hl.trans (alignedV_length hA).symm
+
+theorem map_snd_widths {sv sv' : List (Bool × List Val)} (h : sv'.map (·.2) = sv.map (·.2)) {w : Nat} (hw : ∀ p ∈ sv, p.2.length = w) :
+    ∀ p ∈ sv', p.2.length = w := fun p hp => by
+  obtain ⟨q, hq, e⟩ := List.mem_map.1 (h ▸ List.mem_map_of_mem hp : p.2 ∈ sv.map (·.2))
+  exact e ▸ hw q hq
+
+/-- What a function's code answers at one term. -/
+theorem CodeIn.item_keeps {a r : Ty} (ha : a.termCoded = true) {f : CodeIn L (.fn [a] r) t} {g : (Ty.fn [a] r).den T}
+    (hf : Rel M L t (.fn [a] r) g f.val) (x : TmIn t (L.sort a)) :
+    KeepsOk (f.app (.cons (.ofTerm ha x) .nil)) fun X o => ∀ v : a.den T, RelV L a v (X.den M x.id) →
+      (X.Holds M o.2.tm → Rel M L X r (g (v, ())) o.1.val) ∧
+      ∀ φ, FRel M L t (.fn [a] r) g φ f.val → (X.Holds M o.2.tm ↔ (φ (v, ()) (Fitting.dflt _, ())).1) := by
+  intro X hX o eo v hv
+  have hs : Rels M L t [a] (v, ()) (CodesIn.cons (.ofTerm ha x) .nil).val :=
+    ⟨(rel_ofTerm (h := ha) (.refl _)).2 (by rw [TmIn.den_at x ((Build.le _).trans hX) M] at hv; exact hv), trivial⟩
+  have h := CodeIn.app_keeps hf _ (v, ()) hs X hX o eo
+  exact ⟨h.1, fun φ hφ => (h.2 φ (Fitting.dflt _, ()) hφ ⟨frel_of_notFn (Ty.notFn_of_termCoded ha) _ _ _, trivial⟩).1⟩
+
+/-- A choice between two results, each with its condition: the second always answers. -/
+theorem choose_keeps {r : Ty} {hr : r.termCoded = true} {c : TmIn t .bool} {v : CondIn L r t} {err : TmIn t (L.sort r)} (b : Bool) :
+    (chooseT c v err hr).Keeps fun X o =>
+      X.den M c.id = .bool b → (X.Holds M o.2.tm ↔ if b then X.Holds M v.2.tm else True) ∧
+        ∀ y : r.den T, RelV L r y (if b then X.den M (v.1.term hr).id else X.den M err.id) → Rel M L X r y o.1.val :=
+  .bind (ite_keeps _ _ _) fun h1 x hx => .bind (lit_keeps true) fun h2 tr htr => .bind (ite_keeps _ _ _) fun h3 g hg X hX hc => by
+    have hg := hg X hX M
+    have hx := hx X (h2.trans (h3.trans hX)) M
+    simp only [TmIn.lift_id, hc, Val.toBool] at hg hx
+    refine ⟨?_, fun y hy => (rel_ofTerm (h := hr) hX).2 ?_⟩
+    · cases b
+      · simp only [Bool.false_eq_true, ite_false] at hg ⊢
+        exact iff_true_intro (congrArg Val.toBool (hg.trans (htr X (h3.trans hX) M)))
+      · simp only [ite_true] at hg ⊢
+        exact iff_of_eq (congrArg (fun v => Val.toBool v = true) hg)
+    · rw [TmIn.lift_id, hx]; exact hy
+
+/-- A built-in whose code is there without a term of its own, and always fits. -/
+theorem rel_known {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)} (hφ : ∀ a φs, (φ a φs).1)
+    {k : {u : TermTable} → CodesIn L ps u → CodeIn L r u}
+    (h : ∀ {u} (xs : CodesIn L ps u) (a : Ty.dens T ps), Rels M L u ps a xs.val → Rel M L u r (f a) (k xs).val) {X : TermTable} :
+    Rel M L X (.fn ps r) f (closed (fun xs => always (.pure (k xs))) (t := t)).val ∧
+      FRel M L X (.fn ps r) f φ (closed (fun xs => always (.pure (k xs))) (t := t)).val :=
+  rel_closed hr fun xs a ha => .mono (always_keeps fun _ hX => (h xs a ha).le hX) fun _ _ _ h => .always (hφ a) h
+
 end Tazuna.Smt

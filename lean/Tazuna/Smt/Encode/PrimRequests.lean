@@ -1,19 +1,11 @@
-import Tazuna.Smt.Encode.PrimSteps
+import Tazuna.Smt.Encode.Picks
 
-/-! The claims of the built-ins that name or make a request, and every built-in's claim. -/
+/-! The claims of the built-ins that name or make a request. -/
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
-
-/-- A built-in whose code is there without a term of its own, and always fits. -/
-theorem rel_known {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den T} {φ : Fitting T (.fn ps r)} (hφ : ∀ a φs, (φ a φs).1)
-    {k : {u : TermTable} → CodesIn L ps u → CodeIn L r u}
-    (h : ∀ {u} (xs : CodesIn L ps u) (a : Ty.dens T ps), Rels M L u ps a xs.val → Rel M L u r (f a) (k xs).val) {X : TermTable} :
-    Rel M L X (.fn ps r) f (closed (fun xs => always (.pure (k xs))) (t := t)).val ∧
-      FRel M L X (.fn ps r) f φ (closed (fun xs => always (.pure (k xs))) (t := t)).val :=
-  rel_closed hr fun xs a ha => .mono (always_keeps fun _ hX => (h xs a ha).le hX) fun _ _ _ h => .always (hφ a) h
 
 theorem externalCommand_ok : PrimOk T M L .externalCommand := by
   intro pl args hp t s h X; cases h
@@ -114,61 +106,4 @@ theorem requestQuery_ok : PrimOk T M L .requestQuery := by
   · exact relV_up _ hdi (Ty.down _ hdi x) _ (by erw [Ty.up_down]; exact hi)
   · exact ⟨da, m', _, hf.2.2.1 ▸ hda, rfl, hf.2.2.2⟩
 
-theorem primCode_ok (p : Prim) : PrimOk T M L p := by
-  cases p
-  case length => exact length_ok
-  case dateFromEpochDay => exact dateFromEpochDay_ok
-  case durationMilliseconds => exact durationMilliseconds_ok
-  case dateAddDays => exact dateAddDays_ok
-  case durationAdd => exact durationAdd_ok
-  case instantAdd => exact instantAdd_ok
-  case dateDaysBetween => exact dateDaysBetween_ok
-  case instantDiff => exact instantDiff_ok
-  case instantIsBefore => exact instantIsBefore_ok
-  case instantIsAfter => exact instantIsAfter_ok
-  case durationSeconds => exact durationSeconds_ok
-  case durationMinutes => exact durationMinutes_ok
-  case durationHours => exact durationHours_ok
-  case fresh => exact fresh_ok
-  case outsideId => exact outsideId_ok
-  case bagSize => exact bagSize_ok
-  case tableSize => exact tableSize_ok
-  case bagCount => exact bagCount_ok
-  case bagAny => exact bagAny_ok
-  case bagAll => exact bagAll_ok
-  case bagSum => exact bagSum_ok
-  case bagFilter => exact bagFilter_ok
-  case tableCount => exact tableCount_ok
-  case tableAny => exact tableAny_ok
-  case tableAll => exact tableAll_ok
-  case tableFilter => exact tableFilter_ok
-  case bagMap => exact bagMap_ok
-  case tableMap => exact tableMap_ok
-  case tableKeys => exact tableKeys_ok
-  case tableValues => exact tableValues_ok
-  case bagMinBy => exact bagMinBy_ok
-  case bagMaxBy => exact bagMaxBy_ok
-  case bagInsert => exact bagInsert_ok
-  case bagContains => exact bagContains_ok
-  case tableNew => exact tableNew_ok
-  case tableRemove => exact tableRemove_ok
-  case tableInsert => exact tableInsert_ok
-  case bagFromList => exact bagFromList_ok
-  case tableFromList => exact tableFromList_ok
-  case require => exact require_ok
-  case tableGet => exact tableGet_ok
-  case tableLookup => exact tableLookup_ok
-  case externalCommand => exact externalCommand_ok
-  case command => exact command_ok
-  case ownCommand => exact ownCommand_ok
-  case query => exact query_ok
-  case ownQuery => exact ownQuery_ok
-  case outside => exact outside_ok
-  case externalQuery => exact externalQuery_ok
-  case rule => exact rule_ok
-  case requestExternalCommand => exact requestExternalCommand_ok
-  case requestExternalQuery => exact requestExternalQuery_ok
-  case requestCommand => exact requestCommand_ok
-  case requestQuery => exact requestQuery_ok
-  all_goals intro pl args hp t s h; simp [primCode] at h
 end Tazuna.Smt

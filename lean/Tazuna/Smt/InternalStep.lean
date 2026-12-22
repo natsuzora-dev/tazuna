@@ -129,6 +129,8 @@ abbrev OwnCommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- An own command's step: its admission, its decision and what its request's `on_response` makes of the answer, and its
+condition. -/
 def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (N : Found L Ty.nil) (D : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
@@ -395,6 +397,7 @@ abbrev OwnQueryIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α :
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- An own query's step: its admission and what its request's `on_response` makes of the answer, and its condition. -/
 def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}

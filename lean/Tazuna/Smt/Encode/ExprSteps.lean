@@ -1,5 +1,5 @@
 import Tazuna.Smt.Encode.Expr
-import Tazuna.Smt.Encode.PrimRequests
+import Tazuna.Smt.Encode.PrimCodeThm
 
 /-! What the steps the expression encoder is made of claim, before the induction over expressions. -/
 

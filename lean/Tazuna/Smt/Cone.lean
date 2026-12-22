@@ -1,6 +1,8 @@
 import Tazuna.Smt.State
 import Tazuna.Semantics.Emits
 
+/-! The own requests an input kind's step can queue, read off its handlers: its cascade leaves the others out. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

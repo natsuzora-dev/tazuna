@@ -43,6 +43,7 @@ abbrev CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- A command's step: its admission, its decision and the second half, and its condition. -/
 def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (i : Fin v.commands.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :

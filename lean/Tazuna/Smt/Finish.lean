@@ -44,7 +44,7 @@ theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermT
   | m :: ms, .cons me mes, hme, _, h0, data => by
     unfold instFitsT
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).code.react.instances
-    refine Build.Keeps.bind (HandlerDef.callIn_keeps hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
+    refine Build.Keeps.bind (HandlerDef.callIn_exact hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a ha => ?_
     refine Build.Keeps.bind (instFitsT_keeps hd ms mes _ _ _) fun h3 r hr => ?_
     refine (G.andT_holds _ _).mono fun X hX hc M dat hdat => ?_

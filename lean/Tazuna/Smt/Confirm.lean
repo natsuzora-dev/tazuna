@@ -1,5 +1,7 @@
 import Tazuna.Smt.Sent
 
+/-! A model's values as constants to ask a question at, each string code given a string in the codes' order. -/
+
 namespace Tazuna.Smt
 
 /-- `k` strings in increasing order strictly between `lo` and `hi` (none: no bound); none where fewer exist. Between

@@ -440,6 +440,7 @@ theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.
     (congrArg Val.bool (Ty.deq_up c hc caller x))) (hrs X (by le_chain)))]
 
 variable (L) in
+/-- An own request's admission: its rules at the payload, with no caller to test. -/
 def encodeOwnAdmit {i : Ty} (hit : i.termCoded = true) {X0 : TermTable}
     {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac) {t : TermTable}
     (hX : X0.Le t) (si : TmIn t (L.sort i)) : Build t (fun u => AdmitIn u × TmIn u .bool) :=

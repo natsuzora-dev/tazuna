@@ -2,6 +2,8 @@ import Tazuna.Smt.Dead
 import Tazuna.Smt.Unroll
 import Tazuna.Smt.StepLike
 
+/-! Search's cubes: a run that extends a shared base, and a goal, asked as one question. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

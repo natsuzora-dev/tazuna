@@ -1,6 +1,8 @@
 import Tazuna.Smt.Cover
 import Tazuna.Semantics.Rename
 
+/-! Each state a run reaches has terms in the layout. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

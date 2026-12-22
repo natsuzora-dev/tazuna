@@ -98,6 +98,7 @@ abbrev QueryIn (L : Layout) (out : Ty) := In (α := QueryOut L out) QueryOut.Val
 section
 variable (L : Layout)
 
+/-- A query's step: its admission and its result, and its condition. -/
 def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true} (qe : QueryEnv L (v.queries.get i))
     {X0 : TermTable} (hqe : qe.Ok X0) (eq : EqIn (L.sort v.caller) X0)

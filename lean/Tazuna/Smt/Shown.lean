@@ -1,6 +1,8 @@
 import Tazuna.Smt.Names
 import Tazuna.Smt.Unsat
 
+/-! The ids a step's out lines show, which a later step's input may name: flags paired with ids. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

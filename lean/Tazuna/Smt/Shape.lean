@@ -200,7 +200,7 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
   have hbagT : (Ty.bag m.key).isStructureFree T = true := by simp [hkd]
   have hic : me.code.instances.Ok X0 m.instances.toClosure := hme.code.react.instances
   unfold shapeT
-  refine .bind (HandlerDef.callOpenIn_keeps hic hbagT _ _) fun h1 b hb => ?_
+  refine .bind (HandlerDef.callOpenIn_exact hic hbagT _ _) fun h1 b hb => ?_
   refine .bind (G.knownSlotsAll_keeps _) fun h2 SB hSB => ?_
   refine .bind (instSlotsOf_keeps me _) fun h3 So hSo => ?_
   refine .bind (G.mapT_keeps (R := fun sl X (t : Tm .bool) => ∀ M, InBagAt X M m SB.val sl t) _ _ fun _ hsl _ h =>

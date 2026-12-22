@@ -1,5 +1,7 @@
 import Tazuna.Smt.Step
 
+/-! Inputs that differ only in their terms, whose steps are encoded alike. -/
+
 namespace Tazuna.Smt
 
 variable {T : Ir.TypeTable}

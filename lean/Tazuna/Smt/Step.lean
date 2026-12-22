@@ -163,6 +163,8 @@ def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput L
   | _ => true
 
 variable (L P v) in
+/-- The step of the input `inp` from the state `S`: its output and condition, and the conditions that the handlers' and the
+own requests' codes fit. -/
 def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) : Build t (EncodedIn L v lf inp.stepKind) :=
   have hfin := senv.ok.code.service

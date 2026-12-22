@@ -275,6 +275,8 @@ theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {r
 section
 variable (L : Layout) {P : List (AnySite T)}
 
+/-- A command's decision at the context `ctx`: whether it accepts, its rejection, its events applied and its ensures at the
+state after them, and its condition. -/
 def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}

@@ -281,7 +281,7 @@ theorem reactAt_keeps {eq : EqIn (L.sort m.key) t} (heq : ∀ M, EqMeans (T := T
   unfold reactAt
   refine .bind (instanceAt_keeps heq hpl So dflt key) fun h1 r hr => ?_
   refine .bind (instContextT_keeps F _ _ _ _) fun h2 cx hcx => ?_
-  refine .bind (HandlerDef.callOpenIn_keeps hrc.on m.next_isStructureFree _ _) fun h3 oc hoc => ?_
+  refine .bind (HandlerDef.callOpenIn_exact hrc.on m.next_isStructureFree _ _) fun h3 oc hoc => ?_
   refine .bind (G.caseK_keeps _) fun h4 gn hgn => ?_
   refine .bind (G.ite_keeps _ _ _) fun h5 a1 ha1 => ?_
   refine .bind (G.ite_keeps _ _ _) fun h6 stt hstt => ?_
@@ -679,7 +679,7 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
   have hbagT : (Ty.bag m.key).isStructureFree T = true := by simp [hkd]
   have heq : ∀ M, EqMeans (T := T) M L m.key (MachineChecks.eqIn hme.checks).val := hme.checks.keyEq.2
   unfold encodeReact
-  refine .bind (HandlerDef.callOpenIn_keeps hrc.instances hbagT _ _) fun h1 b hbc => ?_
+  refine .bind (HandlerDef.callOpenIn_exact hrc.instances hbagT _ _) fun h1 b hbc => ?_
   refine .bind (G.knownSlotsAll_keeps _) fun h2 SB hSB => ?_
   refine .bind (instSlotsOf_keeps me _) fun h3 So hSo => ?_
   refine .bind (firstSlots_keeps (eq := In.lift _ _) heq _ _ _) fun h4 firsts hfs => ?_

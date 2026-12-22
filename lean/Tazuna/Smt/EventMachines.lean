@@ -209,8 +209,8 @@ def encodeInstChecks {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) 
       · exact Stays.le (V := AllIn InstanceCheck.Valid) r1.1.valid (by le_chain)
       · exact Stays.le (V := AllIn InstanceCheck.Valid) (r2.1.valid p hp) (by le_chain)⟩, c)
 
-/-- The machines' instance invariants: the condition is exact for every machine's invariants fitting and holding of
-each instance; where it holds, the broken rules read off the checks are the instances'. -/
+/-- The machines' instance invariants: the condition is exact for every machine's invariants fitting at each
+instance; where it holds, the broken rules read off the checks are the instances'. -/
 theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
     (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (now : TmIn t .int) →
