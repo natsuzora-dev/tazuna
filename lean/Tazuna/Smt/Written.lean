@@ -246,7 +246,7 @@ theorem sizeLeT_holds {ss : List SmtSort} (n : Option Nat) (k : Nat) {t : TermTa
 theorem slotsCapT_keeps {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {P : α → Prop} (top : Option Nat)
     (k : Nat) {t : TermTable} (S : SlotsIn t ss) {item : {u : TermTable} → ItemsIn u ss → Build u (TmIn · .bool)}
     (hitem : ∀ {u : TermTable} (xs : ItemsIn u ss), (item xs).Keeps fun X c =>
-      ∀ M y, E y (xs.items.dens X M) → (X.Holds M c.tm ↔ P y)) :
+      ∀ M y, E y (xs.val.dens X M) → (X.Holds M c.tm ↔ P y)) :
     (slotsCapT top k S item).Keeps fun X r => ∀ M sv ys, SlotsDen X M S.val sv → sv.length = k →
       Holds2 E ys sv → (X.Holds M r.tm ↔ Written.le top ys.length = true ∧ ∀ y ∈ ys, P y) := by
   unfold slotsCapT
@@ -267,7 +267,7 @@ theorem collCapT_keeps {ss : List SmtSort} {α : Type} {E : α → List Val → 
     (top : Option Nat) {t : TermTable} {x : Read t (.dt d)} {w : SolverModel → Val} (hx : x.Gives w)
     {item : {u : TermTable} → ItemsIn u ss → Build u (TmIn · .bool)}
     (hitem : ∀ {u : TermTable} (xs : ItemsIn u ss), (item xs).Keeps fun X c =>
-      ∀ M y, E y (xs.items.dens X M) → (X.Holds M c.tm ↔ P y)) :
+      ∀ M y, E y (xs.val.dens X M) → (X.Holds M c.tm ↔ P y)) :
     (collCapT top d dt n x item).Keeps fun X c => ∀ M sv es, w M = slotsVal d dt sv → sv.length = n →
       (∀ p ∈ sv, p.2.length = ss.length) → Holds2 E es sv →
       (X.Holds M c.tm ↔ Written.le top es.length = true ∧ ∀ e ∈ es, P e) := by
@@ -361,7 +361,7 @@ theorem capAltsWith_keeps {P : (t : Ty) → t.den0 T → Bool} (d : Nat) : (k : 
 theorem item1_keeps {t : Ty} {f : {u : TermTable} → Read u (L.sort t) → Build u (TmIn · .bool)}
     {P : (t : Ty) → t.den0 T → Bool} (hf : Caps L P t f) {u : TermTable} (xs : ItemsIn u [L.sort t]) :
     (f (.of xs.fst)).Keeps fun X c => ∀ M (e : t.den0 T),
-      (∃ z, xs.items.dens X M = [z] ∧ RelStructureFree L t e z) → (X.Holds M c.tm ↔ P t e = true) :=
+      (∃ z, xs.val.dens X M = [z] ∧ RelStructureFree L t e z) → (X.Holds M c.tm ↔ P t e = true) :=
   (hf (Read.gives_of xs.fst)).mono fun X hX hc M e ⟨z, hz, hez⟩ => hc M e (by
     simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
     rw [← TmIn.den_at xs.fst ((Build.le _).trans hX), show X.den M xs.fst.id = z from hz]; exact hez)
@@ -370,7 +370,7 @@ theorem bothItems_keeps {k w : Ty} {f : {u : TermTable} → Read u (L.sort k) �
     {g : {u : TermTable} → Read u (L.sort w) → Build u (TmIn · .bool)} {P : (t : Ty) → t.den0 T → Bool}
     (hf : Caps L P k f) (hg : Caps L P w g) {u : TermTable} (xs : ItemsIn u [L.sort k, L.sort w]) :
     (bothItems f g xs).Keeps fun X c => ∀ M (e : k.den0 T × w.den0 T),
-      (∃ zk zv, xs.items.dens X M = [zk, zv] ∧ RelStructureFree L k e.1 zk ∧ RelStructureFree L w e.2 zv) →
+      (∃ zk zv, xs.val.dens X M = [zk, zv] ∧ RelStructureFree L k e.1 zk ∧ RelStructureFree L w e.2 zv) →
       (X.Holds M c.tm ↔ (P k e.1 && P w e.2) = true) := by
   unfold bothItems
   refine Build.Keeps.bind (hf (Read.gives_of _)) fun h1 a ha => ?_

@@ -230,10 +230,7 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun T
   have hdp : (Ty.tuple ps).isStructureFree T = true := Fun.args_isStructureFree f
   have hdr : r.isStructureFree T = true := by simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at hd; exact hd.2
   have hg := IdsIn_fn.1 (Closure.ids hI f.toClosure (envIds hI hf)) _ (IdsIn_tuple.1 ((idsIn_up (.tuple ps) hdp hps xs).2 ⟨hxs, hxs'⟩))
-  have e : f.eval (Ty.up _ hdp xs) = Ty.up r hdr (f.fn xs) := by
-    have := Ty.up_fn (T := T) ps r f.ht hdp hdr f.fn xs
-    rwa [show Ty.up _ f.ht f.fn = f.eval from Ty.up_down _ _ _] at this
-  exact (idsIn_up r hdr hr _).1 (e ▸ hg)
+  exact (idsIn_up r hdr hr _).1 (f.eval_up hdp hdr xs ▸ hg)
 
 structure IdFacts (v : ServiceV T) : Prop where
   self : ∀ R, v.Self R

@@ -62,7 +62,7 @@ end
 /-- `allSlotT` holds where each occupied slot's guard does. -/
 theorem allSlotT_holds (S : SlotsIn t ss) (qs : TmsIn .bool t) : (allSlotT S qs).Keeps fun X r => ∀ M,
     X.Holds M r.tm ↔ GuardsHold X M S.val qs.val :=
-  (foldT_keeps (V := BothIn (SlotOf fun sl : Slot ss => sl) (@Tm.Valid .bool))
+  (foldT_keeps (V := BothIn (SlotValid) (@Tm.Valid .bool))
     (one := fun x => (not ⟨x.val.1.1.id, x.valid.1.1⟩).bind fun h nf => or nf (TmIn.lift ⟨x.val.2.id, x.valid.2⟩ h))
     (oneV := fun X M p => .bool (!(X.den M p.1.1.id).toBool || (X.den M p.2.id).toBool))
     (opV := fun a b => .bool (a.toBool && b.toBool))
@@ -81,17 +81,17 @@ theorem allSlotT_holds (S : SlotsIn t ss) (qs : TmsIn .bool t) : (allSlotT S qs)
           cases (X.den M sl.1.id).toBool <;> cases (X.den M q.id).toBool <;> simp
 
 /-- The slots, occupied where they were and their `q` holds. -/
-def filterSlots : {t : TermTable} → (S : List (Slot ss)) → (qs : List (Tm .bool)) → SlotsValid t S → QsValid t qs →
+def filterSlots : {t : TermTable} → (S : List (Slot ss)) → (qs : List (Tm .bool)) → SlotsValid t S → AllIn Tm.Valid t qs →
     Build t (SlotsIn · ss)
   | _, sl :: S, q :: qs, hS, hq =>
-    have hS' := slotsValid_cons.1 hS
+    have hS' := AllIn.cons_iff.1 hS
     (and ⟨sl.1.id, hS'.1.1⟩ ⟨q.id, hq q (.head _)⟩).bind fun h1 c =>
-    (filterSlots S qs (hS'.2.le h1) (QsValid.le (fun q' h => hq q' (.tail _ h)) h1)).bind fun h2 r =>
-    .pure ⟨(c.tm, sl.2) :: r.val, slotsValid_cons.2 ⟨⟨c.valid.le h2, hS'.1.2.le (by le_chain)⟩, r.valid⟩⟩
-  | _, [], _, _, _ | _, _ :: _, [], _, _ => .pure ⟨[], slotsValid_nil⟩
+    (filterSlots S qs (hS'.2.le h1) (Stays.le (V := AllIn Tm.Valid) (fun q' h => hq q' (.tail _ h)) h1)).bind fun h2 r =>
+    .pure ⟨(c.tm, sl.2) :: r.val, AllIn.cons_iff.2 ⟨⟨c.valid.le h2, hS'.1.2.le (by le_chain)⟩, r.valid⟩⟩
+  | _, [], _, _, _ | _, _ :: _, [], _, _ => .pure ⟨[], AllIn.nil⟩
 
 theorem filterSlots_keeps : {t : TermTable} → (S : List (Slot ss)) →
-    (qs : List (Tm .bool)) → (hS : SlotsValid t S) → (hq : QsValid t qs) → (filterSlots S qs hS hq).Keeps fun X r => (qs.length = S.length → r.val.length = S.length) ∧
+    (qs : List (Tm .bool)) → (hS : SlotsValid t S) → (hq : AllIn Tm.Valid t qs) → (filterSlots S qs hS hq).Keeps fun X r => (qs.length = S.length → r.val.length = S.length) ∧
       ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} M sv ys,
       Aligned X M E P S qs sv ys → ∃ sv', SlotsDen X M r.val sv' ∧ Holds2 E (ys.filter P) sv' ∧ sv'.map (·.2) = sv.map (·.2)
   | _, sl :: S, q :: qs, hS, hq => by
@@ -124,31 +124,23 @@ second result is whether it still waits after the last slot. Each slot's flag ho
 `here` guards every item. -/
 def insertSlots : {t : TermTable} → ItemsIn t ss → TmIn t .bool → (S : List (Slot ss)) → SlotsValid t S →
     Build t fun u => SlotsIn u ss × TmIn u .bool
-  | _, _, p, [], _ => .pure (⟨[], slotsValid_nil⟩, p)
+  | _, _, p, [], _ => .pure (⟨[], AllIn.nil⟩, p)
   | _, x, p, sl :: S, hS =>
-    have hS' := slotsValid_cons.1 hS
+    have hS' := AllIn.cons_iff.1 hS
     (not ⟨sl.1.id, hS'.1.1⟩).bind fun h1 nf =>
     (and (p.lift h1) nf).bind fun h2 here =>
     (and (p.lift (by le_chain)) ⟨sl.1.id, hS'.1.1.le (by le_chain)⟩).bind fun h3 pf =>
     (insertSlots (x.lift (by le_chain)) pf S (hS'.2.le (by le_chain))).bind fun h4 r =>
     (or ⟨sl.1.id, hS'.1.1.le (by le_chain)⟩ (here.lift (by le_chain))).bind fun h5 f =>
     (itemsIte (here.lift (by le_chain)) (x.lift (by le_chain)) ⟨sl.2, hS'.1.2.le (by le_chain)⟩).bind fun h6 ys =>
-    .pure (⟨(f.tm, ys.items) :: r.1.val, slotsValid_cons.2 ⟨⟨f.valid.le h6, ys.valid⟩, r.1.valid.le (by le_chain)⟩⟩,
+    .pure (⟨(f.tm, ys.val) :: r.1.val, AllIn.cons_iff.2 ⟨⟨f.valid.le h6, ys.valid⟩, r.1.valid.le (by le_chain)⟩⟩,
       r.2.lift (by le_chain))
-
-theorem itemsIte_keeps (c : TmIn t .bool) (xs ys : ItemsIn t ss) : (itemsIte c xs ys).Keeps fun X r => ∀ M,
-    r.items.dens X M = if (X.den M c.id).toBool then xs.items.dens X M else ys.items.dens X M := fun X hX M => by
-  have hle := (itemsIte c xs ys).le.trans hX
-  have h := itemsIte_sat c M xs ys
-  unfold Build.Sat ItemsIn.dens at h
-  rw [SlotItems.dens_le hX M (itemsIte c xs ys).val.valid, h, TmIn.den_at c hle, SlotItems.dens_le hle M xs.valid,
-    SlotItems.dens_le hle M ys.valid]
 
 theorem insertSlots_keeps : {t : TermTable} → (x : ItemsIn t ss) → (p : TmIn t .bool) → (S : List (Slot ss)) →
     (hS : SlotsValid t S) → (insertSlots x p S hS).Keeps fun X r => r.1.val.length = S.length ∧
       ∀ M sv pb, X.den M p.id = .bool pb → SlotsDen X M S sv →
-        SlotsDen X M r.1.val (insertVals (x.items.dens X M) pb sv).1 ∧
-          X.den M r.2.id = .bool (insertVals (x.items.dens X M) pb sv).2
+        SlotsDen X M r.1.val (insertVals (x.val.dens X M) pb sv).1 ∧
+          X.den M r.2.id = .bool (insertVals (x.val.dens X M) pb sv).2
   | _, _, _, [], _ => fun X _ => ⟨rfl, fun M sv pb hpb hS => match sv, hS with | [], _ => ⟨trivial, hpb⟩⟩
   | _, x, p, sl :: S, hS => by
     rw [insertSlots]
@@ -164,7 +156,7 @@ theorem insertSlots_keeps : {t : TermTable} → (x : ItemsIn t ss) → (p : TmIn
       have e3 := hpf X (by le_chain) M
       have e4 := hf' X (by le_chain) M
       have e5 := hys X (by le_chain) M
-      dsimp only [TmIn.lift_id, ItemsIn.lift] at e1 e2 e3 e4 e5 hr
+      dsimp only [TmIn.lift_id, In.lift] at e1 e2 e3 e4 e5 hr
       rw [hf] at e1 e3 e4; rw [hpb] at e2 e3; rw [e1] at e2; rw [e2] at e4; simp only [e2, hy] at e5
       obtain ⟨r1, r2⟩ := hr.2 M sv (pb && b) e3 hSd
       exact ⟨⟨e4, e5, r1⟩, r2⟩
@@ -175,7 +167,7 @@ def moveAll (d dt : Nat) : {t : TermTable} → SlotsIn t ss → (S : List (Slot 
     Build t fun u => SlotsIn u ss × TmIn u .bool
   | _, U, [], _ => (lit true).bind fun h1 c => .pure (U.lift h1, c)
   | _, U, sl :: S, hS =>
-    have hS' := slotsValid_cons.1 hS
+    have hS' := AllIn.cons_iff.1 hS
     (insertSlots ⟨sl.2, hS'.1.2⟩ ⟨sl.1.id, hS'.1.1⟩ U.val U.valid).bind fun h1 r =>
     (slotsTerm d dt r.1).bind fun h2 c =>
     (slotsOf d dt r.1.val.length ss c).bind fun h3 U =>
@@ -188,11 +180,11 @@ they fit, else moved one by one into `n` free slots, with the condition that the
 def resizeSlots (d dt : Nat) (dflt : ItemsIn t ss) (n : Nat) (S : SlotsIn t ss) :
     Build t fun u => SlotsIn u ss × TmIn u .bool :=
   (lit false).bind fun h1 ff =>
-  have hf : (ff.tm, dflt.items).1.Valid _ ∧ (ff.tm, dflt.items).2.Valid _ := ⟨ff.valid, dflt.valid.le h1⟩
+  have hf : (ff.tm, dflt.val).1.Valid _ ∧ (ff.tm, dflt.val).2.Valid _ := ⟨ff.valid, dflt.valid.le h1⟩
   if S.val.length ≤ n then
-    (lit true).bind fun h2 tr => .pure (⟨S.val ++ List.replicate (n - S.val.length) (ff.tm, dflt.items),
-      slotsValid_append.2 ⟨S.valid.le (by le_chain), (slotsValid_replicate hf _).le h2⟩⟩, tr)
-  else moveAll d dt ⟨List.replicate n (ff.tm, dflt.items), slotsValid_replicate hf n⟩ S.val (S.valid.le h1)
+    (lit true).bind fun h2 tr => .pure (⟨S.val ++ List.replicate (n - S.val.length) (ff.tm, dflt.val),
+      AllIn.append_iff.2 ⟨S.valid.le (by le_chain), (slotsValid_replicate hf _).le h2⟩⟩, tr)
+  else moveAll d dt ⟨List.replicate n (ff.tm, dflt.val), slotsValid_replicate hf n⟩ S.val (S.valid.le h1)
 
 /-- What `insertVals` leaves waiting, on slots of one width: whether it waits after the last slot is whether none is
 free, and one that found a slot adds to the occupied ones. -/
@@ -288,14 +280,14 @@ def Resized {α : Type} (E : α → List Val → Prop) (n : Nat) (X : TermTable)
 
 theorem resizeSlots_keeps {α : Type} (E : α → List Val → Prop) (d dt : Nat) (dflt : ItemsIn t ss) (n : Nat)
     (S : SlotsIn t ss) : (resizeSlots d dt dflt n S).Keeps fun X r => Resized E n X S.val r := by
-  have hfree : ∀ (X : TermTable) M m, ∀ p ∈ List.replicate m (false, dflt.items.dens X M), p.2.length = ss.length := by
+  have hfree : ∀ (X : TermTable) M m, ∀ p ∈ List.replicate m (false, dflt.val.dens X M), p.2.length = ss.length := by
     intro X M m p hp
     rw [(List.mem_replicate.1 hp).2, SlotItems.length_dens]
   refine .bind (lit_keeps false) fun h1 ff hff => ?_
   split
   · rename_i hle
     refine .bind (lit_keeps true) fun h2 tr htr X hX => ⟨fun M sv ys hSd hw hy _ => ?_, fun M sv hSd _ => ?_⟩
-    · refine ⟨sv ++ List.replicate (n - S.val.length) (false, dflt.items.dens X M), ys,
+    · refine ⟨sv ++ List.replicate (n - S.val.length) (false, dflt.val.dens X M), ys,
         slotsDen_append hSd (empty_den (fun M => hff X (by le_chain) M) _ _), ?_, ?_, .refl _, ?_⟩
       · rw [List.length_append, List.length_replicate, ← slotsDen_length hSd]; omega
       · intro p hp
@@ -305,7 +297,7 @@ theorem resizeSlots_keeps {α : Type} (E : α → List Val → Prop) (d dt : Nat
       rw [← slotsDen_length hSd] at this
       exact ⟨fun _ => by omega, fun _ => congrArg Val.toBool (htr X (by le_chain) M)⟩
   · refine (moveAll_keeps E d dt _ _ _).mono fun X hX h => ⟨fun M sv ys hSd hw hy hc => ?_, fun M sv hSd hw => ?_⟩
-    all_goals have he := empty_den (T := X) (M := ‹SolverModel›) (ff := ff.tm) (fun M => hff X ((Build.le _).trans hX) M) dflt.items n
+    all_goals have he := empty_den (T := X) (M := ‹SolverModel›) (ff := ff.tm) (fun M => hff X ((Build.le _).trans hX) M) dflt.val n
     · obtain ⟨tv, zs, r1, r2, r3, r4, r5⟩ := h.1 M sv ys _ [] hSd hw hy he (hfree X M n)
         (by simp [Holds2, occupied_empty, Forall2]) hc
       exact ⟨tv, zs, r1, by simpa using r2, r3, by simpa using r4, r5⟩

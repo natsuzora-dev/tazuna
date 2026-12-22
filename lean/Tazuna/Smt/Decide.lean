@@ -332,8 +332,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
   have hres : X.Holds M c2.tm → RelV (T := T) L _ (Ty.up _ x.structureFree.result (x.decide.fn (cv, ())))
       (X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id) := fun hc2 => by
     have hr := e2r hc2
-    have e0 : x.decide.eval = Ty.up _ x.decide.ht x.decide.fn := by unfold Fun.fn; rw [Ty.up_down]
-    erw [e0, Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hr
+    erw [x.decide.eval_up x.structureFree.contextArgs x.structureFree.result] at hr
     exact (rel_term rfl _ x1).1 hr
   have hA2 : X.Holds M a2.tm ↔ X.Holds M c2.tm ∧ X.Holds M c3.tm ∧ (X.den M ok.id = .bool true → X.Holds M c4.tm) := by
     rw [ha2 X hX M, ha3 X x10 M]
@@ -415,7 +414,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
       refine ⟨iff_of_true ⟨E3.1.2 trivial, fun h => absurd (hokF.symm.trans h) (by simp)⟩ trivial,
         fun ⟨hc3, _⟩ => ⟨hokF, ?_, (E3.2 fresh q0 hn0 hq0 hfresh hc3).1⟩⟩
       · have hg := hgj X x7 M
-        unfold TermTable.CaseOk at hg
+        unfold G.CaseOk at hg
         dsimp only [TmIn.tm] at hg
         erw [hu] at hg
         rw [hg.2 (by rw [hg.1]; simp [Val.is]), SolverModel.sel_self M (by simp)]

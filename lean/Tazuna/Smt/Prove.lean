@@ -369,8 +369,7 @@ def instHoldT {t : TermTable} (checks : InstanceChecks)
     (hv : ∀ c ∈ checks.slots, c.occupied.Valid t ∧ ∀ q ∈ c.rules, q.2.Valid t) : Build t (TmIn · .bool) :=
   G.allMap checks.slots fun hle c hc =>
     (G.not ⟨c.occupied.id, (hv c hc).1.le hle⟩).bind fun h1 n =>
-    (G.allT (c.rules.map (·.2)) fun q hq => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ((hv c hc).2 p hp).le (by le_chain)).bind fun h2 a =>
+    (RulesIn.all ⟨c.rules, fun p hp => ((hv c hc).2 p hp).le (by le_chain)⟩).bind fun h2 a =>
     G.or (n.lift h2) a
 
 theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
@@ -480,8 +479,7 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
     (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .command co, ho =>
-    (G.allT (co.decided.ensures.map (·.2)) fun x hx => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact ho.2.1.2.2.2 p hp).bind fun h1 al =>
+    (RulesIn.all ⟨co.decided.ensures, fun p hp => ho.2.1.2.2.2 p hp⟩).bind fun h1 al =>
     (G.andT ⟨co.decided.ok.id, ho.2.1.1.le h1⟩ al).bind fun h2 b =>
     AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.1.le (by le_chain)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.2.1⟩
@@ -540,11 +538,11 @@ theorem instHoldT_holds {t : TermTable} (ic : InstanceChecks)
   refine (G.allMap_iff (fun (c : InstanceCheck ic.s) X M => X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2) _ _
     fun c hc _ hle => ?_).mono fun X _ h M => (h M).trans (instBroken_nil _ _ _).symm
   refine Build.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun h2 a ha => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun h2 a ha => ?_
   refine (G.or_holds _ _).mono fun X hX hr M => ?_
   have x2 := (G.or _ _).le.trans hX
   refine (hr M).trans ?_
-  rw [TmIn.lift_tm, hn X (by le_chain) M, TmIn.tm_mk, ha X x2 M, List.forall_mem_map]
+  rw [TmIn.lift_tm, hn X (by le_chain) M, TmIn.tm_mk, ha X x2 M]
   simp only [Holds]
   exact Decidable.imp_iff_not_or.symm
 
@@ -613,11 +611,11 @@ theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t
     (a.admittedAnd rest).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       X.Holds M a.val.callerOk ∧ (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M rest.tm) := by
   unfold AdmitIn.admittedAnd
-  refine Build.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   have x2 := (G.andT _ _).le.trans hX
-  rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (by le_chain) M, List.forall_mem_map]
+  rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (by le_chain) M]; rfl
 
 section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
@@ -639,11 +637,11 @@ theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L 
   unfold StepOutIn.reached
   cases o with
   | command co =>
-    refine Build.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
+    refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
     refine Build.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
     refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hc M => ?_
     have x2 := (AdmitIn.admittedAnd _ _).le.trans hX
-    rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (by le_chain) M, List.forall_mem_map]
+    rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (by le_chain) M]
     rfl
   | query => exact htrue
   | response r => exact fun _ _ _ => Iff.rfl
@@ -663,8 +661,7 @@ def OwnKindOut.Breaks (X : TermTable) (M : SolverModel) : OwnKindOut L v lf → 
 def OwnKindOut.breaks {t : TermTable} : (k : OwnKindOut L v lf) → k.Valid t → FaultTarget → Build t (TmIn · .bool)
   | .command name o, hk, .ensures c rule =>
     if name = c then
-      (G.allT (o.rules.map (·.2)) fun a ha => by
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact hk.2.1 p hp).bind fun h1 al =>
+      (RulesIn.all ⟨o.rules, fun p hp => hk.2.1 p hp⟩).bind fun h1 al =>
       (brokenT rule o.decided.ensures fun p hp => (hk.2.2.2 p hp).le h1).bind fun h2 br =>
       (G.andT ⟨o.decided.ok.id, hk.2.2.1.le (by le_chain)⟩ br).bind fun h3 b =>
       G.andT (al.lift (by le_chain)) b
@@ -691,12 +688,12 @@ theorem OwnKindOut.breaks_keeps {t : TermTable} (k : OwnKindOut L v lf) (hk : k.
       simp only [OwnKindOut.breaks]
       split
       · rename_i he
-        refine Build.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
+        refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
         refine Build.Keeps.bind (brokenT_keeps _ _ _) fun h2 br hbr => ?_
         refine Build.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
         refine (G.andT_holds _ _).mono fun X hX hr M => ?_
         have l3 := (G.andT _ _).le.trans hX
-        rw [hr M, TmIn.lift_tm, hal X (by le_chain) M, List.forall_mem_map, hb X l3 M, TmIn.tm_mk,
+        rw [hr M, TmIn.lift_tm, hal X (by le_chain) M, hb X l3 M, TmIn.tm_mk,
           hbr X (by le_chain) M]
         simp [OwnKindOut.Breaks, he]
       · rename_i he
@@ -1192,8 +1189,7 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   (G.andT ⟨senv.code.service.invariantsFits.id, hfits.le h12⟩ a1).bind fun {t13} h13 a2 =>
   (G.andT ⟨es.val.sites.id, he.2.2.2.le (by le_chain)⟩ a2).bind fun {t14} h14 a3 =>
   (G.andT ⟨es.val.codes.id, he.2.2.1.le (by le_chain)⟩ a3).bind fun {t15} h15 side =>
-  (G.allT (ri.1.val.map (·.2)) fun a ha => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ri.1.valid p hp).le (by le_chain)).bind fun {t16} h16 hr =>
+  (RulesIn.all ⟨ri.1.val, fun p hp => (ri.1.valid p hp).le (by le_chain)⟩).bind fun {t16} h16 hr =>
   (ChecksIn.holdT ⟨rc.1.val, fun p hp c hc =>
     let h := rc.1.valid p hp c hc; ⟨h.1.le (by le_chain), h.2.1.le (by le_chain), fun q hq => (h.2.2 q hq).le (by le_chain)⟩⟩).bind
     fun {t18} h18 hc2 =>
@@ -1290,7 +1286,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   refine Build.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun h14 a3 ha3 => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun h15 side hside => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun h16 hr hhr => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun h16 hr hhr => ?_
   refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h18 hc2 hhc2 => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun h19 held hheld => ?_
   refine Build.Keeps.bind (boundT_holds _ _ _) fun h20 bound hbound => ?_
@@ -1337,7 +1333,6 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
     · rw [hside X e15 M, TmIn.tm_mk, ha3 X e14 M, TmIn.tm_mk, ha2 X e13 M, TmIn.tm_mk, hfitsX M, ha1 X e12 M,
         TmIn.lift_tm]
     · rw [hheld X e19 M, TmIn.lift_tm, hhr X e16 M, hhc2 X e18 M]
-      rw [List.forall_mem_map]
   · exact hgoals X hX
 
 /-- The step's questions, its nodes built in a fork of the service's table. -/

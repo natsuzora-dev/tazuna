@@ -221,8 +221,8 @@ abbrev TimersIn (L : Layout) (m : MachineV T d e) :=
   In (AllIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m))) (TimerRead.Valid (s := L.sort m.state))))
 
 variable {L} in
-theorem TimersIn.slots {m : MachineV T d e} {t : TermTable} (St : TimersIn L m t) : SlotsValid t (St.val.map (·.1.slot)) :=
-  List.forall_mem_map.2 fun p hp => (St.valid p hp).1
+def TimersIn.slots {m : MachineV T d e} {t : TermTable} (St : TimersIn L m t) : SlotsIn t [L.sort m.key, L.sort m.state] :=
+  slotsBy (slot := fun p : InstanceSlot L m × TimerRead (L.sort m.state) => p.1.slot) ⟨St.val, fun p hp => (St.valid p hp).1⟩
 
 structure FireSlot (L : Layout) {d e : Ty} (m : MachineV T d e) where
   entry : Tm (L.sort m.state)
@@ -242,7 +242,7 @@ instance {L : Layout} {m : MachineV T d e} : Stays (α := FireSlot L m) FireSlot
   ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.1.le hle, h.2.2.2.le hle⟩⟩
 
 def FireOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireOut L m) : Prop :=
-  o.table.Valid X ∧ o.hit.Valid X ∧ SlotsValid X (o.starts.map StartSlot.slot)
+  o.table.Valid X ∧ o.hit.Valid X ∧ AllIn (SlotOf StartSlot.slot) X o.starts
 
 instance {L : Layout} {m : MachineV T d e} : Stays (α := FireOut L m) FireOut.Valid :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.1.le hle, h.2.2.le hle⟩⟩
@@ -581,13 +581,12 @@ theorem fireAt_keeps {m : MachineV T d e} (ho : m.key.comparable T = true) {t : 
 theorem zipSlots_valid {X : TermTable} {m : MachineV T d e} {ss : List SmtSort} {s : SmtSort} {β : Type}
     {St : List (InstanceSlot L m × TimerRead (L.sort m.state))} {qs : List (Tm s)}
     (N : InstanceSlot L m × TimerRead (L.sort m.state) → Tm s → β) (view : β → Slot ss)
-    (hS : SlotsValid X (St.map (·.1.slot))) (hq : ∀ q ∈ qs, q.Valid X)
+    (hS : ∀ p ∈ St, SlotOf InstanceSlot.slot X p.1) (hq : ∀ q ∈ qs, q.Valid X)
     (hN : ∀ p q, (p.1.flag.Valid X ∧ p.1.key.Valid X) → q.Valid X → (view (N p q)).1.Valid X ∧ (view (N p q)).2.Valid X) :
-    SlotsValid X ((List.zipWith N St qs).map view) := by
-  intro sl hsl
-  obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hsl
+    AllIn (SlotOf view) X (List.zipWith N St qs) := by
+  intro z hz
   obtain ⟨p, hp, q, hq', rfl⟩ := mem_zipWith_of hz
-  have h1 := hS _ (List.mem_map_of_mem hp)
+  have h1 := hS p hp
   exact hN p q ⟨h1.1, h1.2.1⟩ (hq q hq')
 
 /-- A machine's timers firing: its table and started requests after it, whether any instance fires, and its condition. -/
@@ -602,15 +601,16 @@ def encodeFire {m : MachineV T d e} {X0 : TermTable} {me : MachineEnv L m} (hme 
       (now.lift h) ⟨me.checks.nil.id, hme.2.1.2.1.le (by le_chain)⟩ ⟨p.1, Stays.le (V := SlotOf _) hv.1 h⟩
       ⟨p.2, hv.2.le h⟩).bind fun h1 outs =>
   (G.slotsTerm (L.dtOf m.table) me.table.dt
-    ⟨(List.zipWith (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) St.val (outs.val.map (·.entry))).map
-      InstanceSlot.slot, zipSlots_valid (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) InstanceSlot.slot (St.slots.le h1) (List.forall_mem_map.2 fun o ho => (outs.valid o ho).1)
-        fun _ _ h hq => ⟨h.1, h.2, hq, trivial⟩⟩).bind fun h2 tb =>
-  (G.anySlotT ⟨St.val.map (·.1.slot), St.slots.le (by le_chain)⟩ ⟨outs.val.map (·.fires),
+    (slotsBy ⟨List.zipWith (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) St.val (outs.val.map (·.entry)),
+      zipSlots_valid (fun s q => ({ s.1 with entry := q } : InstanceSlot L m)) InstanceSlot.slot (fun p hp => Stays.le (V := SlotOf InstanceSlot.slot) (St.valid p hp).1 h1) (List.forall_mem_map.2 fun o ho => (outs.valid o ho).1)
+        fun _ _ h hq => ⟨h.1, h.2, hq, trivial⟩⟩)).bind fun h2 tb =>
+  (G.anySlotT (St.slots.lift (by le_chain)) ⟨outs.val.map (·.fires),
     List.forall_mem_map.2 fun o ho => (outs.valid o ho).2.2.2.le h2⟩).bind fun h3 hit =>
-  (G.guardsT ⟨St.val.map (·.1.slot), St.slots.le (by le_chain)⟩ ⟨outs.val.map (·.cond),
+  (G.guardsT (St.slots.lift (by le_chain)) ⟨outs.val.map (·.cond),
     List.forall_mem_map.2 fun o ho => (outs.valid o ho).2.2.1.le (by le_chain)⟩).bind fun h4 c =>
   .pure (⟨⟨tb.tm, hit.tm, List.zipWith (fun s q => ⟨s.1.flag, s.1.key, q⟩) St.val (outs.val.map (·.requests))⟩,
-    tb.valid.le (by le_chain), hit.valid.le h4, zipSlots_valid (fun s q => (⟨s.1.flag, s.1.key, q⟩ : StartSlot L m)) StartSlot.slot (St.slots.le (by le_chain))
+    tb.valid.le (by le_chain), hit.valid.le h4, zipSlots_valid (fun s q => (⟨s.1.flag, s.1.key, q⟩ : StartSlot L m)) StartSlot.slot
+      (fun p hp => Stays.le (V := SlotOf InstanceSlot.slot) (St.valid p hp).1 (by le_chain))
       (List.forall_mem_map.2 fun o ho => (outs.valid o ho).2.1.le (by le_chain))
       fun _ _ h hq => ⟨h.1, h.2, hq, trivial⟩⟩, c)
 

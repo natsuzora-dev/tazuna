@@ -13,7 +13,7 @@ variable {T : TypeTable} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t :
 def nthT (k : Nat) : {t : TermTable} → TmIn t s → TmIn t .int → (S : List (Slot [s])) → SlotsValid t S → Build t (TmIn · s)
   | _, dv, _, [], _ => .pure dv
   | _, dv, r, sl :: S, hS =>
-    have hS' := slotsValid_cons.1 hS
+    have hS' := AllIn.cons_iff.1 hS
     let f : TmIn _ .bool := ⟨sl.1.id, hS'.1.1⟩
     (int k).bind fun h1 ik => (G.eq (r.lift h1) ik).bind fun h2 e => (and (f.lift (by le_chain)) e).bind fun h3 here =>
     (oneIf (f.lift (by le_chain))).bind fun h4 o => (add (r.lift (by le_chain)) o).bind fun h5 r' =>

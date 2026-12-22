@@ -204,8 +204,8 @@ variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
 /-- The terms `a` with nothing added: their state, their fault and their counters. -/
 def StepTermsIn.bare {t : TermTable} (a : StepTermsIn L v lf t) : StepTermsIn L v lf t :=
   ⟨⟨a.val.fault, { a.val.done with news := [], owns := [], events := [] }, a.val.fresh⟩, a.valid.1,
-    ⟨a.valid.2.1.1, a.valid.2.1.2.1, a.valid.2.1.2.2.1, slotsValid_nil, slotsValid_nil, a.valid.2.1.2.2.2.2.2.1,
-      slotsValid_nil⟩, a.valid.2.2⟩
+    ⟨a.valid.2.1.1, a.valid.2.1.2.1, a.valid.2.1.2.2.1, AllIn.nil, AllIn.nil, a.valid.2.1.2.2.2.2.2.1,
+      AllIn.nil⟩, a.valid.2.2⟩
 
 /-- The terms `a` where `c` holds, else `b`: `a`'s requests, own requests and events are kept, gated, before `b`'s. -/
 def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v lf t) : Build t (StepTermsIn L v lf) :=
@@ -222,16 +222,16 @@ def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v l
   (G.ite (c.lift (by le_chain)) ⟨a.val.done.queued.id, ha.2.1.2.2.2.2.2.1.le (by le_chain)⟩
     ⟨b.val.done.queued.id, hb.2.1.2.2.2.2.2.1.le (by le_chain)⟩).bind fun h7 queued =>
   (G.gate (fun sl => sl) (fun sl g => (g, sl.2)) (fun _ _ => rfl) (c.lift (by le_chain))
-    ⟨a.val.done.events, (List.map_id _).symm ▸ ha.2.1.2.2.2.2.2.2.le (by le_chain)⟩).bind fun h8 events =>
+    ⟨a.val.done.events, ha.2.1.2.2.2.2.2.2.le (by le_chain)⟩).bind fun h8 events =>
   (G.ite (c.lift (by le_chain)) ⟨a.val.fresh.id, ha.2.2.le (by le_chain)⟩ ⟨b.val.fresh.id, hb.2.2.le (by le_chain)⟩).bind
     fun {u} h9 fresh =>
   have hbu : b.val.Valid u := hb.le (by le_chain)
   .pure ⟨⟨fault.tm, ⟨data.tm, tables.val, nextId.tm, news.val ++ b.val.done.news, owns.val ++ b.val.done.owns,
       queued.tm, events.val ++ b.val.done.events⟩, fresh.tm⟩, fault.valid.le (by le_chain), ⟨data.valid.le (by le_chain),
       fun p hp => (tables.valid p hp).le (by le_chain), nextId.valid.le (by le_chain),
-      slotsValid_append_map (news.valid.le (by le_chain)) hbu.2.1.2.2.2.1,
-      slotsValid_append_map (owns.valid.le (by le_chain)) hbu.2.1.2.2.2.2.1, queued.valid.le (by le_chain),
-      slotsValid_append.2 ⟨(List.map_id events.val ▸ events.valid).le h9, hbu.2.1.2.2.2.2.2.2⟩⟩, fresh.valid⟩
+      AllIn.append_iff.2 ⟨news.valid.le (by le_chain), hbu.2.1.2.2.2.1⟩,
+      AllIn.append_iff.2 ⟨owns.valid.le (by le_chain), hbu.2.1.2.2.2.2.1⟩, queued.valid.le (by le_chain),
+      AllIn.append_iff.2 ⟨events.valid.le h9, hbu.2.1.2.2.2.2.2.2⟩⟩, fresh.valid⟩
 
 /-- Where `c` holds the pick agrees with `a`, given that `b` adds nothing; elsewhere it agrees with `b`, and adds
 nothing more than `b` does. -/
@@ -358,13 +358,11 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
       (by le_chain) (σ.lift h3) (data.lift (by le_chain)) (now.lift (by le_chain)) (fresh.lift (by le_chain)) (n.lift (by le_chain))
       (q.lift (by le_chain)) si (xs.lift (by le_chain))).bind fun {t4} h4 oc =>
     have ho := oc.1.valid
-    (G.allT (oc.1.val.decided.ensures.map (·.2)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact ho.2.1.2.2.2 p hp).bind fun {t5} h5 ae =>
+    (RulesIn.all ⟨oc.1.val.decided.ensures, fun p hp => ho.2.1.2.2.2 p hp⟩).bind fun {t5} h5 ae =>
     (G.not ae).bind fun {t6} h6 ne =>
     (G.and ⟨oc.1.val.decided.ok.id, ho.2.1.1.le (by le_chain)⟩ ne).bind fun {t7} h7 bad =>
     (G.not ⟨oc.1.val.callerOk.id, ho.1.1.le (by le_chain)⟩).bind fun {t8} h8 nc =>
-    (G.allT (oc.1.val.rules.map (·.2)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (ho.1.2 p hp).le (by le_chain)).bind fun {t9} h9 ar =>
+    (RulesIn.all ⟨oc.1.val.rules, fun p hp => (ho.1.2 p hp).le (by le_chain)⟩).bind fun {t9} h9 ar =>
     (G.not ar).bind fun {t10} h10 nr =>
     (G.or nr (bad.lift (by le_chain))).bind fun {t11} h11 o1 =>
     (G.or (nc.lift (by le_chain)) o1).bind fun {t12} h12 fl =>
@@ -412,11 +410,11 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.1.1 _ _ hok.2 _ _ _ _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
-    refine Build.Keeps.bind (G.allT_holds _ _) fun {t5} h5 ae hae => ?_
+    refine Build.Keeps.bind (RulesIn.all_holds _) fun {t5} h5 ae hae => ?_
     refine Build.Keeps.bind (G.not_holds _) fun {t6} h6 ne hne => ?_
     refine Build.Keeps.bind (G.and_holds _ _) fun {t7} h7 bad hbad => ?_
     refine Build.Keeps.bind (G.not_holds _) fun {t8} h8 nc hnc => ?_
-    refine Build.Keeps.bind (G.allT_holds _ _) fun {t9} h9 ar har => ?_
+    refine Build.Keeps.bind (RulesIn.all_holds _) fun {t9} h9 ar har => ?_
     refine Build.Keeps.bind (G.not_holds _) fun {t10} h10 nr hnr => ?_
     refine Build.Keeps.bind (G.or_holds _ _) fun {t11} h11 o1 ho1 => ?_
     refine Build.Keeps.bind (G.or_keeps _ _) fun {t12} h12 fl hfl => ?_
@@ -439,9 +437,9 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
       congr 1
       rw [Bool.eq_iff_iff, ← fault_command x.name o hc, Bool.or_eq_true]
       exact or_congr (hnc X (by le_chain) M) ((ho1 X (by le_chain) M).trans (or_congr
-        ((hnr X (by le_chain) M).trans (not_congr ((har X (by le_chain) M).trans List.forall_mem_map)))
+        ((hnr X (by le_chain) M).trans (not_congr (har X (by le_chain) M)))
         ((hbad X (by le_chain) M).trans (and_congr_right fun _ =>
-          (hne X (by le_chain) M).trans (not_congr ((hae X (by le_chain) M).trans List.forall_mem_map))))))
+          (hne X (by le_chain) M).trans (not_congr (hae X (by le_chain) M))))))
     obtain ⟨xo, hxok⟩ := xo
     cases key with
     | query e name i oo a0 =>
@@ -649,8 +647,8 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   (StepTermsIn.pickFirst (fun k : Tm .bool × Encoded (OwnKindStep L v lf) => k.1) (fun k => k.2.out.terms) ls.val
     (fun k hk => ⟨(ls.valid k hk).1.le h2, (ls.valid k hk).2.2.1.le h2⟩)
     ⟨⟨tb.tm, ⟨data.tm, xs.val, n.tm, [], [], q.tm, []⟩, fresh.tm⟩, tb.valid, ⟨data.valid.le (by le_chain),
-      fun p hp => (xs.valid p hp).le (by le_chain), n.valid.le (by le_chain), slotsValid_nil, slotsValid_nil, q.valid.le (by le_chain),
-      slotsValid_nil⟩, fresh.valid.le (by le_chain)⟩).bind fun {t3} h3 terms =>
+      fun p hp => (xs.valid p hp).le (by le_chain), n.valid.le (by le_chain), AllIn.nil, AllIn.nil, q.valid.le (by le_chain),
+      AllIn.nil⟩, fresh.valid.le (by le_chain)⟩).bind fun {t3} h3 terms =>
   (G.lit true).bind fun {t4} h4 tt =>
   (G.mapT TmIn.plain ls.val fun {u} hle k hk =>
     G.ite ⟨k.1.id, (ls.valid k hk).1.le (by le_chain)⟩ ⟨k.2.cond.id, (ls.valid k hk).2.2.2.le (by le_chain)⟩

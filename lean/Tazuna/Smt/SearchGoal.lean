@@ -54,10 +54,10 @@ def shapeIsT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {
   | none => G.lit false
 
 def requestHitT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} (news : List (PendingSlot L T))
-    (hN : SlotsValid t (news.map PendingSlot.slot)) (e n : String) : Build t (TmIn · .bool) :=
-  G.anyMap (news.map PendingSlot.slot) fun hle sl hsl =>
-    (shapeIsT L lf e n ⟨sl.2.2.1.id, (hN sl hsl).2.2.1.le hle⟩).bind fun hl c =>
-    G.andT ⟨sl.1.id, (hN sl hsl).1.le (by le_chain)⟩ c
+    (hN : AllIn (SlotOf PendingSlot.slot) t news) (e n : String) : Build t (TmIn · .bool) :=
+  G.anyMap news fun hle p hp =>
+    (shapeIsT L lf e n ⟨p.entry.id, (hN p hp).2.2.1.le hle⟩).bind fun hl c =>
+    G.andT ⟨p.flag.id, (hN p hp).1.le (by le_chain)⟩ c
 
 section
 variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} (g : BehaviorTarget)
@@ -69,9 +69,7 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
     match g with
     | .accepted c => if c == x.name then
         (AdmitIn.admitted ⟨o.toAdmitOut, ho.1⟩).bind fun h1 ad =>
-        (G.allT (o.decided.ensures.map (·.2)) fun _ hq => by
-          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
-          exact (ho.2.1.2.2.2 p hp).le h1).bind fun h2 al =>
+        (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.2.1.2.2.2 p hp).le h1⟩).bind fun h2 al =>
         (G.andT ⟨o.decided.ok.id, ho.2.1.1.le (by le_chain)⟩ al).bind fun h3 b =>
         G.andT (ad.lift (by le_chain)) b
       else G.lit false
@@ -633,16 +631,16 @@ theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : T
 
 /-- The request test holds where the slots hold requests written and one of them goes to the external and name. -/
 theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t : TermTable}
-    (hN : SlotsValid t (news.map PendingSlot.slot)) (e n : String) :
+    (hN : AllIn (SlotOf PendingSlot.slot) t news) (e n : String) :
     (requestHitT L lf news hN e n).Keeps fun X c => ∀ M reqs n0 (ps : List (Step.Pending T v.event)),
       NewsRel X M L lf v.declared news reqs n0 → Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps →
       ∀ p ∈ ps, p.external = e → p.request.name = n → X.Holds M c.tm := by
-  refine (G.anyMap_holds (Q := fun X M (sl : Slot [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) =>
-      X.Holds M sl.1 ∧ ∃ j sh dP nP vals, lf.shapes[j]? = some sh ∧ sh.external = e ∧ sh.name = n ∧
-        L.find? (pendingEntry T) = some (dP, nP) ∧ X.den M sl.2.2.1.id = .ctor dP j vals) _ _
-    fun sl hsl u hle => ?_).mono fun X _ hc M reqs n0 ps hNr hW p hpm he hn => ?_
-  · let C := shapeIsT L lf e n ⟨sl.2.2.1.id, (hN sl hsl).2.2.1.le hle⟩
-    let F := G.andT (t := C.tab) ⟨sl.1.id, (hN sl hsl).1.le (hle.trans C.le)⟩ C.val
+  refine (G.anyMap_holds (Q := fun X M (s : PendingSlot L T) =>
+      X.Holds M s.flag ∧ ∃ j sh dP nP vals, lf.shapes[j]? = some sh ∧ sh.external = e ∧ sh.name = n ∧
+        L.find? (pendingEntry T) = some (dP, nP) ∧ X.den M s.entry.id = .ctor dP j vals) _ _
+    fun s hs u hle => ?_).mono fun X _ hc M reqs n0 ps hNr hW p hpm he hn => ?_
+  · let C := shapeIsT L lf e n ⟨s.entry.id, (hN s hs).2.2.1.le hle⟩
+    let F := G.andT (t := C.tab) ⟨s.flag.id, (hN s hs).1.le (hle.trans C.le)⟩ C.val
     refine Build.keeps_bind ?_
     show F.Keeps _
     intro X hX M ⟨hf, j, sh, dP, nP, vals, hj, he, hn, hfP, hv⟩
@@ -651,15 +649,15 @@ theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t
   obtain ⟨x, hx, hwx⟩ := forall2_mem_right hW p hpm
   obtain ⟨z, hz, hxz⟩ := forall2_mem_left hq x (hp.mem_iff.2 hx)
   have hpz := writes_det hwx hxz.2
-  obtain ⟨sl, hsl, hf, zk, zv, hvs, -, hzv⟩ := slots_some hS h2 z hz
-  obtain ⟨f, a, b, ⟨⟩⟩ := sl
-  simp only [SlotItems.dens, List.cons.injEq, and_true] at hvs
+  obtain ⟨_, hsl, hf, zk, zv, hvs, -, hzv⟩ := slots_some hS h2 z hz
+  obtain ⟨s, hs, rfl⟩ := List.mem_map.1 hsl
+  simp only [PendingSlot.slot, SlotItems.dens, List.cons.injEq, and_true] at hvs
   obtain ⟨-, rfl⟩ := hvs
   obtain ⟨dP, nP, j, sh, fx, vals, hfP, hj, hzv', hpo⟩ := entry_shape (lf := lf) hzv
   rw [hpo] at hpz
   subst hpz
   simp only [PendingShape.pending] at he hn
-  exact hc M ⟨_, hsl, hf, j, sh, dP, nP, vals, hj, he, hn, hfP, hzv'⟩
+  exact hc M ⟨s, hs, hf, j, sh, dP, nP, vals, hj, he, hn, hfP, hzv'⟩
 
 /-- What makes the response test `responseHitT` builds hold: the step's request was admitted and its response is of
 the target's class. -/
@@ -701,15 +699,13 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
         by_cases hne : (c == (v.commands.get i).name) = true
         · rw [ite_eq_left hne]
           refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
-          refine Build.Keeps.bind (G.allT_holds _ _) fun h2 al hal => ?_
+          refine Build.Keeps.bind (RulesIn.all_holds _) fun h2 al hal => ?_
           refine Build.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
           refine (G.andT_holds _ _).mono fun X hX hc M hh => ?_
           obtain ⟨_, h1', h2', h3', h4⟩ := hh
           have lK := (G.andT _ _).le.trans hX
-          refine (hc M).2 ⟨(had X (by le_chain) M).2 ⟨h1', h2'⟩,
-            (hb X lK M).2 ⟨h3', (hal X (by le_chain) M).2 fun a ha => ?_⟩⟩
-          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha
-          exact h4 p hp
+          exact (hc M).2 ⟨(had X (by le_chain) M).2 ⟨h1', h2'⟩,
+            (hb X lK M).2 ⟨h3', (hal X (by le_chain) M).2 h4⟩⟩
         · rw [ite_eq_right hne]
           refine hff ?_; intro X M h; exact hne (by simp [h.1])
       | rejected c V =>

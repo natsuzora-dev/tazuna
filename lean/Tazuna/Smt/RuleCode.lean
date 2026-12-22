@@ -12,8 +12,21 @@ abbrev RulesCode (L : Layout) (t : Ty) := List (String × HandlerDef L [t] .bool
 noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
 
+/-- A named rule condition's term is in `t`. -/
+def RuleValid (t : TermTable) (p : String × Tm .bool) : Prop := p.2.Valid t
+
+instance : Stays RuleValid := ⟨fun h hle => Tm.Valid.le h hle⟩
+
 /-- Named rule conditions in `u`: the plain list with one proof. -/
-abbrev RulesIn := In (α := List (String × Tm .bool)) (fun u x => ∀ p ∈ x, p.2.Valid u)
+abbrev RulesIn := In (AllIn RuleValid)
+
+/-- Whether every rule holds. -/
+def RulesIn.all {t : TermTable} (r : RulesIn t) : Build t (TmIn · .bool) := G.allT (r.val.map (·.2)) fun _ h =>
+  have ⟨p, hp, e⟩ := List.mem_map.1 h; e ▸ r.valid p hp
+
+theorem RulesIn.all_holds {t : TermTable} (r : RulesIn t) :
+    r.all.Keeps fun X a => ∀ M, X.Holds M a.tm ↔ ∀ p ∈ r.val, X.Holds M p.2 :=
+  (G.allT_holds _ _).mono fun _ _ h M => (h M).trans List.forall_mem_map
 
 def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1
 

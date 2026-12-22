@@ -44,7 +44,18 @@ instance {s : SmtSort} : Stays (@Tm.Valid s) := ⟨Tm.Valid.le⟩
 /-- Each member of `xs` is in `t`. -/
 abbrev AllIn {β : Type} (V : TermTable → β → Prop) (t : TermTable) (xs : List β) : Prop := ∀ x ∈ xs, V t x
 
-instance {β : Type} {V : TermTable → β → Prop} [Stays V] : Stays (AllIn V) := ⟨fun h hle x hx => Stays.le (h x hx) hle⟩
+theorem AllIn.le {β : Type} {V : TermTable → β → Prop} [Stays V] {t t' : TermTable} {xs : List β} (h : AllIn V t xs)
+    (hle : t.Le t') : AllIn V t' xs := fun x hx => Stays.le (h x hx) hle
+
+instance {β : Type} {V : TermTable → β → Prop} [Stays V] : Stays (AllIn V) := ⟨AllIn.le⟩
+
+theorem AllIn.nil {β : Type} {V : TermTable → β → Prop} {t : TermTable} : AllIn V t [] := fun _ h => nomatch h
+
+theorem AllIn.cons_iff {β : Type} {V : TermTable → β → Prop} {t : TermTable} {x : β} {xs : List β} :
+    AllIn V t (x :: xs) ↔ V t x ∧ AllIn V t xs := List.forall_mem_cons
+
+theorem AllIn.append_iff {β : Type} {V : TermTable → β → Prop} {t : TermTable} {xs ys : List β} :
+    AllIn V t (xs ++ ys) ↔ AllIn V t xs ∧ AllIn V t ys := List.forall_mem_append
 
 @[inline] def In.append {β : Type} {V : TermTable → β → Prop} {t : TermTable} (a b : In (AllIn V) t) : In (AllIn V) t :=
   ⟨a.val ++ b.val, fun x hx => (List.mem_append.1 hx).elim (a.valid x) (b.valid x)⟩
@@ -143,9 +154,6 @@ def Sat (x : Build t F) (P : {t' : TermTable} → F t' → Prop) : Prop := P x.v
     (x.bindSat hx k).den M = (k x.le x.val hx).den M := rfl
 
 @[simp] theorem pure_den (a : TmIn t s) (M : SolverModel) : (Build.pure (F := (TmIn · s)) a).den M = a.den M := rfl
-
-@[simp] theorem bind_sat (x : Build t F) (k : {t' : TermTable} → t.Le t' → F t' → Build t' G)
-    (P : {t' : TermTable} → G t' → Prop) : (x.bind k).Sat P ↔ (k x.le x.val).Sat P := Iff.rfl
 
 /-- The claim `Q` on the built value, in every table that keeps the one it is in: the form of a claim that speaks of
 tables, read where later values are built. -/

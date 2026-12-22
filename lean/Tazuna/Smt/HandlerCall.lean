@@ -33,7 +33,7 @@ application's fitting at the values `xs` stand for and, where it holds, the resu
 def CallClaim (f : Fun T (.fn ps r)) (hr : r.isStructureFree T = true) (X0 : TermTable) (d : HandlerDef L ps r)
     {t : TermTable} (xs : ItemsIn t (ps.map L.sort)) (X : TermTable) {u : TermTable}
     (o : TmIn u (L.sort r) × TmIn u .bool) : Prop :=
-  ∀ M, X0.Holds M d.fits → ∀ args : (Ty.tuple ps).den0 T, RelStructureFrees L ps args (xs.items.dens X M) →
+  ∀ M, X0.Holds M d.fits → ∀ args : (Ty.tuple ps).den0 T, RelStructureFrees L ps args (xs.val.dens X M) →
     (X.Holds M o.2.tm ↔ f.appFits L.count args) ∧
     (X.Holds M o.2.tm → RelV (T := T) L r (Ty.up r hr (f.fn args)) (X.den M o.1.id))
 
@@ -46,7 +46,7 @@ theorem HandlerDef.term_eval {f : Closure T (.fn ps r)} (hps : (Ty.tuple ps).isS
       (X.Holds M o.2.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧
         (X.Holds M o.2.tm → Rel M L X r (f.eval vs) o.1.val))
     {M : SolverModel} (hf : X0.Holds M d.fits) (args : (Ty.tuple ps).den0 T)
-    (hargs : RelStructureFrees L ps args (xs.items.dens X M)) :
+    (hargs : RelStructureFrees L ps args (xs.val.dens X M)) :
     (X.Holds M o.2.tm ↔ ((f.fits L.count).2 (Ty.up (.tuple ps) hps args) (Fittings.dflt ps)).1) ∧
     (X.Holds M o.2.tm →
       RelV (T := T) L r (f.eval (Ty.up (.tuple ps) hps args)) (X.den M (CodeIn.term d.hr o.1).id)) := by
@@ -80,7 +80,7 @@ application's fitting and, where it holds, the result is what it gives. -/
 theorem HandlerDef.callOpenIn_apply {f : RequestFun T ps r} (hd : d.Ok X0 f.toClosure) {t : TermTable}
     (h0 : X0.Le t) (xs : ItemsIn t (ps.map L.sort)) :
     (HandlerDef.callOpenIn hd h0 xs).Keeps fun X o => ∀ M, X0.Holds M d.fits → ∀ args : (Ty.tuple ps).den0 T,
-      RelStructureFrees L ps args (xs.items.dens X M) → (X.Holds M o.2.tm ↔ f.appFits L.count args) ∧
+      RelStructureFrees L ps args (xs.val.dens X M) → (X.Holds M o.2.tm ↔ f.appFits L.count args) ∧
         (X.Holds M o.2.tm → RelV (T := T) L r (f.apply args) (X.den M o.1.id)) :=
   Build.Keeps.bind (HandlerDef.callOpen_exact hd h0 _) fun h1 _ ho X hX _ hf args hargs =>
     term_eval f.hps (by le_chain) hX xs (ho X hX) hf args hargs

@@ -72,27 +72,26 @@ instance : Stays (α := AdmitOut) AdmitOut.Valid := ⟨fun h hle => h.le hle⟩
 /-- An admission whose terms are in `t`: the plain record with one proof. -/
 abbrev AdmitIn := In (α := AdmitOut) AdmitOut.Valid
 
-theorem AdmitIn.rules_valid {t : TermTable} (a : AdmitIn t) : ∀ x ∈ a.val.rules.map (·.2), x.Valid t := fun x hx => by
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact a.valid.2 p hp
+def AdmitIn.rules {t : TermTable} (a : AdmitIn t) : RulesIn t := ⟨a.val.rules, a.valid.2⟩
 
 def AdmitIn.admitted {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
-  (G.allT (a.val.rules.map (·.2)) a.rules_valid).bind fun h1 al =>
+  a.rules.all.bind fun h1 al =>
   G.andT ⟨a.val.callerOk.id, a.valid.1.le h1⟩ al
 
 def AdmitIn.admittedAnd {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) : Build t (TmIn · .bool) :=
-  (G.allT (a.val.rules.map (·.2)) a.rules_valid).bind fun h1 al =>
+  a.rules.all.bind fun h1 al =>
   (G.andT al (rest.lift h1)).bind fun h2 b =>
   G.andT ⟨a.val.callerOk.id, a.valid.1.le (by le_chain)⟩ b
 
 def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
   (G.not ⟨a.val.callerOk.id, a.valid.1⟩).bind fun h1 nc =>
-  (G.allT (a.val.rules.map (·.2)) fun x hx => (a.rules_valid x hx).le h1).bind fun h2 al =>
+  (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
   (G.not al).bind fun h3 nr =>
   G.or (nc.lift (by le_chain)) nr
 
 def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Build t (TmIn · .bool) :=
   (G.lit true).bind fun h1 tt =>
-  (G.allT (a.val.rules.map (·.2)) fun x hx => (a.rules_valid x hx).le h1).bind fun h2 al =>
+  (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
   (G.ite al (rest.lift (by le_chain)) (tt.lift h2)).bind fun h3 i =>
   (G.andT (c.lift (by le_chain)) i).bind fun h4 b =>
   G.ite ⟨a.val.callerOk.id, a.valid.1.le (by le_chain)⟩ b (tt.lift (by le_chain))
@@ -259,7 +258,7 @@ def callersOf {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0
 theorem found_ctor_keeps {i : Nat} {args : List Ty} (F : Found L (.adt i args))
     (v : Fin (TypeDecl.altsAt T i args).length) {t : TermTable} (as : ArgsIn t) :
     (G.ctor F.d v.val as).Keeps fun X c => ∀ M (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
-      RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M as.args) →
+      RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M as.val) →
       RelV L (.adt i args) (Adt.ofAlts (Alts.inj v y)) (X.den M (F.termT c).id) := fun X hX M y hy =>
   (RelWith_adt L).2 ⟨F.d, F.n, F.h, by
     have hle := (G.ctor F.d v.val as).le.trans hX
@@ -474,27 +473,28 @@ theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
       (X.Holds M r.tm ↔ ¬ X.Holds M a.val.callerOk ∨ ¬ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
   unfold AdmitIn.inadmissible
   refine Build.Keeps.bind (G.not_holds _) fun h1 nc hnc => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun h2 al hal => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun h2 al hal => ?_
   refine Build.Keeps.bind (G.not_holds _) fun h3 nr hnr => fun X hX M => ?_
   have l3 := (G.or _ _).le.trans hX
   refine ⟨⟨_, G.or_keeps _ _ X hX M⟩, ?_⟩
   rw [G.or_holds _ _ X hX M, TmIn.lift_tm, hnc X (by le_chain) M, TmIn.tm_mk, hnr X l3 M,
-    hal X (by le_chain) M, List.forall_mem_map]
+    hal X (by le_chain) M]; rfl
 
 theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) :
     (a.gate c rest).Keeps fun X g => ∀ M, (X.Holds M g.tm ↔
       (X.Holds M a.val.callerOk → X.Holds M c.tm ∧ (brokenIn X M a.val.rules = [] → X.Holds M rest.tm))) := by
   unfold AdmitIn.gate
   refine Build.Keeps.bind (G.lit_holds _) fun {t1} h1 tt ht => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun {t2} h2 al hal => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun {t2} h2 al hal => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t3} h3 i hi => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun {t4} h4 b hb => fun X hX M => ?_
   have l4 := (G.ite _ _ _).le.trans hX
   have htX : X.Holds M tt.tm := (ht X (by le_chain) M).2 rfl
   refine (G.ite_holds _ _ _ X hX M).trans ?_
-  rw [hb X l4 M, hi X (by le_chain) M, hal X (by le_chain) M, List.forall_mem_map, brokenIn_nil]
+  rw [hb X l4 M, hi X (by le_chain) M, hal X (by le_chain) M, brokenIn_nil]
   simp only [TmIn.lift_tm, TmIn.tm_mk, htX, implies_true, and_true]
 
+  rfl
 end
 
 end Tazuna.Smt

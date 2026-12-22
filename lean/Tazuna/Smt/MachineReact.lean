@@ -186,7 +186,7 @@ def instanceAt (eq : EqIn (L.sort m.key) t) (So : InstsIn L m t) (dflt : TmIn t 
   (G.keyQs eq (slotsBy So) key).bind fun h1 qs =>
   (G.anyBothT (slotsBy (So.lift h1)) qs).bind fun h2 found =>
   (G.pickT (ss := [L.sort m.key, L.sort m.state]) G.secondT (dflt.lift (by le_chain)) (So.val.map InstanceSlot.slot)
-    (So.valid.le (by le_chain)) qs.val (Stays.le (V := AllIn (@Tm.Valid .bool)) qs.valid h2)).bind fun h3 old =>
+    (slotsBy (So.lift (h1.trans h2))).valid qs.val (Stays.le (V := AllIn (@Tm.Valid .bool)) qs.valid h2)).bind fun h3 old =>
   .pure (found.lift h3, old)
 
 theorem instanceAt_keeps {eq : EqIn (L.sort m.key) t} (heq : ∀ M, EqMeans (T := T) M L m.key eq.val)
@@ -473,14 +473,14 @@ def firstSlots {s : SmtSort} : {t : TermTable} → EqIn s t → (prev : List (Sl
     (S : List (Slot [s])) → SlotsValid t S → Build t (TmsIn .bool)
   | _, _, _, _, [], _ => .pure ⟨[], fun _ h => nomatch h⟩
   | _, eq, prev, hp, sl :: rest, hS =>
-    have hv := (slotsValid_cons.1 hS).1
+    have hv := (AllIn.cons_iff.1 hS).1
     (prevEqs eq ⟨prev, hp⟩ ⟨sl.2.1.id, hv.2.1⟩).bind fun h1 qs =>
     (G.mapT TmIn.plain qs.val fun h q hq => G.not ⟨q.id, (qs.valid q hq).le h⟩).bind fun h2 ns =>
     (G.allT ns.val ns.valid).bind fun h3 all =>
     (G.and ⟨sl.1.id, hv.1.le (by le_chain)⟩ all).bind fun h4 a =>
     (firstSlots (eq.lift (by le_chain)) (prev ++ [sl])
-      (slotsValid_append.2 ⟨hp.le (by le_chain), slotsValid_cons.2 ⟨⟨hv.1.le (by le_chain), hv.2.le (by le_chain)⟩, fun _ h => nomatch h⟩⟩) rest
-      ((slotsValid_cons.1 hS).2.le (by le_chain))).bind fun h5 fs =>
+      (AllIn.append_iff.2 ⟨hp.le (by le_chain), AllIn.cons_iff.2 ⟨⟨hv.1.le (by le_chain), hv.2.le (by le_chain)⟩, fun _ h => nomatch h⟩⟩) rest
+      ((AllIn.cons_iff.1 hS).2.le (by le_chain))).bind fun h5 fs =>
     .pure ⟨a.tm :: fs.val, List.forall_mem_cons.2 ⟨a.valid.le h5, fs.valid⟩⟩
 
 theorem firstSlots_keeps {k : Ty} : {t : TermTable} → {eq : EqIn (L.sort k) t} →
@@ -640,20 +640,17 @@ def encodeReact {X0 : TermTable} {me : MachineEnv L m} (hme : me.Ok X0) {rc : Re
     ⟨me.checks.nil.id, hme.2.1.2.1.le (by le_chain)⟩ (data.lift (by le_chain)) (now.lift (by le_chain)) (ev.lift (by le_chain)) (SB.lift (by le_chain)) firsts).bind
     fun h5 slots =>
   (G.lit false).bind fun h6 ff =>
-  have hslots : SlotsValid _ ((slots.val.map (·.1.1)).map InstanceSlot.slot) := List.forall_mem_map.2
-    (List.forall_mem_map.2 fun o ho => Stays.le (V := SlotOf InstanceSlot.slot) (slots.valid o ho).1.1 h6)
-  (G.slotsTerm (L.dtOf m.table) me.table.dt ⟨(slots.val.map (·.1.1) ++ List.replicate (me.table.n - me.instances.n)
-      (⟨ff.tm, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot L m)).map InstanceSlot.slot, by
-    rw [List.map_append, List.map_replicate, slotsValid_append]
-    exact ⟨hslots, slotsValid_replicate (sl := InstanceSlot.slot (⟨ff.tm, _, _⟩ : InstanceSlot L m))
-      ⟨ff.valid, hme.2.2.2.le (by le_chain), hme.2.2.1.le (by le_chain), trivial⟩ _⟩⟩).bind fun h7 tb =>
+  have hslots : AllIn (SlotOf InstanceSlot.slot) _ (slots.val.map (·.1.1)) := fun _ h =>
+    have ⟨o, ho, e⟩ := List.mem_map.1 h; e ▸ Stays.le (V := SlotOf InstanceSlot.slot) (slots.valid o ho).1.1 h6
+  (G.slotsTerm (L.dtOf m.table) me.table.dt (slotsBy (slot := InstanceSlot.slot) ⟨slots.val.map (·.1.1) ++ List.replicate (me.table.n - me.instances.n)
+      (⟨ff.tm, me.keyDefault.term, me.stateDefault.term⟩ : InstanceSlot L m), AllIn.append_iff.2 ⟨hslots, fun _ h =>
+    List.eq_of_mem_replicate h ▸ ⟨ff.valid, hme.2.2.2.le (by le_chain), hme.2.2.1.le (by le_chain), trivial⟩⟩⟩)).bind fun h7 tb =>
   (G.allT (slots.val.map (·.2)) (List.forall_mem_map.2 fun o ho => (slots.valid o ho).2.le (by le_chain))).bind
     fun h8 all =>
   (G.andT (b.2.lift (by le_chain)) all).bind fun h9 c =>
   .pure (⟨⟨tb.tm, slots.val.map fun o => ⟨o.1.1.flag, o.1.1.key, o.1.2⟩⟩, tb.valid.le (by le_chain),
     fun sl hs => by
-      obtain ⟨_, hi, rfl⟩ := List.mem_map.1 hs
-      obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hi
+      obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hs
       have hv := slots.valid o ho
       exact ⟨hv.1.1.1.le (by le_chain), hv.1.1.2.1.le (by le_chain), hv.1.2.le (by le_chain), trivial⟩⟩, c)
 
@@ -782,7 +779,7 @@ theorem encodeReact_keeps (hor : m.key.orderable T = true) {X0 : TermTable} {me 
   have hlS : svN.length = me.instances.n := hlN.trans (hSB X (by le_chain)).1
   have hden := ht X (by le_chain) M _ (by
     dsimp only
-    rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad)
+    dsimp only [slotsBy]; rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad)
   have hocc : occupied (svN ++ List.replicate (me.table.n - me.instances.n)
       (false, SlotItems.dens X M (ss := [L.sort m.key, L.sort m.state]) (me.keyDefault.term, me.stateDefault.term, ()))) =
       occupied svN := by

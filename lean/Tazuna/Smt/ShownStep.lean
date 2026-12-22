@@ -86,9 +86,9 @@ open TermTable
 theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
     a.admitted.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
   unfold AdmitIn.admitted
-  refine Build.Keeps.bind (G.allT_holds _ _) fun h1 al hal => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  rw [hc M, TmIn.tm_mk, hal X ((G.andT _ _).le.trans hX) M, List.forall_mem_map]
+  rw [hc M, TmIn.tm_mk, hal X ((G.andT _ _).le.trans hX) M]; rfl
 
 theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T e)) → (k0 : Nat) → {t : TermTable} → (entry : TmIn t (.dt d)) →
     (entryIds L d entry shs k0).Keeps fun X ps => ∀ M,
@@ -137,13 +137,13 @@ theorem eventIds_keeps {v : ServiceV T} {t : TermTable} (S : SlotsIn t [L.sort v
       (fun y => idsOf_up v.event v.event_isStructureFree y i) evs).symm
 
 theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {news : List (PendingSlot L T)}
-    (hn : SlotsValid t (news.map PendingSlot.slot)) :
-    (newsIdsT L lf ⟨news.map PendingSlot.slot, hn⟩).Keeps fun X ps => ∀ M ds reqs n0 written,
+    (hn : AllIn (SlotOf PendingSlot.slot) t news) :
+    (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M ds reqs n0 written,
       NewsRel X M L lf ds news reqs n0 → Forall2 (Step.Writes ds) (reqs.zipIdx n0) written →
       IdsExact (T := T) X M L ps.val (linesIds written) := by
   let f := fun z : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table =>
     Ir.idsOf (pendingOf lf.shapes z.1 (lf.entry z.2)).request.payload (pendingOf lf.shapes z.1 (lf.entry z.2)).request.value
-  have hex : (newsIdsT L lf ⟨news.map PendingSlot.slot, hn⟩).Keeps fun X ps => ∀ M sv zs,
+  have hex : (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M sv zs,
       SlotsDen X M (news.map PendingSlot.slot) sv →
       Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv →
       IdsExact (T := T) X M L ps.val (zs.flatMap f) := by
@@ -206,7 +206,7 @@ theorem eventsRel_wrapped {v : ServiceV T} {X : TermTable} {M : SolverModel} {i 
 def FinishIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (S : List (Slot [L.sort v.event]))
     (fo : FinishIn L v lf t) (hS : SlotsValid t S) : Build t (PairsIn L) :=
   (slotsIds ⟨S, hS⟩ fun xs => idsT L T v.event (.of xs.fst)).bind fun h1 ps =>
-  (newsIdsT L lf ⟨fo.val.news.map PendingSlot.slot, fo.valid.2.2.2.1.le h1⟩).bind fun h2 qs =>
+  (newsIdsT L lf (slotsBy ⟨fo.val.news, fo.valid.2.2.2.1.le h1⟩)).bind fun h2 qs =>
   .pure ((ps.lift h2).append qs)
 
 /-- The ids a step's end shows, of the event slots `S` that hold the events the input `x` writes. -/
@@ -241,8 +241,7 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTa
     (guardIds ⟨fun h => (G.not ⟨co.decided.ok.id, ho.2.1.1.le (by le_chain)⟩).bind fun h3 nk =>
       G.andT (ad.lift (by le_chain)) nk⟩ rp).bind fun h3 rej =>
     (FinishIn.shownT co.finish.events ⟨co.finish, ho.2.2.le (by le_chain)⟩ (ho.2.2.2.2.1.le (by le_chain))).bind fun h4 fp =>
-    (guardIds ⟨fun h => (G.allT (co.decided.ensures.map (·.2)) fun x hx => by
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx; exact (ho.2.1.2.2.2 p hp).le (by le_chain)).bind fun h5 al =>
+    (guardIds ⟨fun h => (RulesIn.all ⟨co.decided.ensures, fun p hp => (ho.2.1.2.2.2 p hp).le (by le_chain)⟩).bind fun h5 al =>
       (G.andT ⟨co.decided.ok.id, ho.2.1.1.le (by le_chain)⟩ al).bind fun h6 b =>
       G.andT (ad.lift (by le_chain)) b⟩ fp).bind fun h5 fin =>
     .pure ((rej.lift (by le_chain)).append fin)
@@ -294,11 +293,11 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
         ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧ ∀ p ∈ co.decided.ensures, X.Holds M p.2) _ _ ?_).mono
         fun X _ h M => h M trivial
       dsimp only
-      refine Build.Keeps.bind (G.allT_holds _ _) fun h7 al hal => ?_
+      refine Build.Keeps.bind (RulesIn.all_holds _) fun h7 al hal => ?_
       refine Build.Keeps.bind (G.andT_holds _ _) fun h8 b hb X hX M _ => ?_
       have x8 := (Build.le _).trans hX
       rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M,
-        hb X x8 M, hal X (by le_chain) M, List.forall_mem_map]
+        hb X x8 M, hal X (by le_chain) M]
       rfl
     intro X hX M x s hdec hrel hnf
     have l : t.Le X := h1.trans (h2.trans (h5.trans (h6.trans (h10.trans hX))))

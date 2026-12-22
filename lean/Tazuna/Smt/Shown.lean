@@ -365,7 +365,7 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {X : TermTable} {M : SolverMod
 theorem slotsIds_keeps {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {g : α → List IdV} {t : TermTable}
     (S : SlotsIn t ss) (f : {u : TermTable} → ItemsIn u ss → Build u (PairsIn L))
     (hf : ∀ {u : TermTable} (xs : ItemsIn u ss), (f xs).Keeps fun X ps =>
-      ∀ M a, E a (xs.items.dens X M) → IdsExact (T := T) X M L ps.val (g a)) :
+      ∀ M a, E a (xs.val.dens X M) → IdsExact (T := T) X M L ps.val (g a)) :
     (slotsIds S f).Keeps fun X qs => ∀ M sv ys, SlotsDen X M S.val sv → Holds2 E ys sv →
       IdsExact (T := T) X M L qs.val (ys.flatMap g) := by
   unfold slotsIds

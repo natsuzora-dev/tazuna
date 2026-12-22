@@ -79,7 +79,7 @@ def defaultItems (T : TypeTable) (item : List Ty) : BuildE t (ItemsIn · (item.m
 /-- `n` free slots. -/
 def emptySlots (T : TypeTable) (item : List Ty) (n : Nat) : BuildE t (SlotsIn · (item.map L.sort)) :=
   bindE (defaultItems L T item) fun _ xs => ofG ((lit false).bind fun h ff =>
-    .pure ⟨List.replicate n (ff.tm, xs.items), fun sl hsl => by
+    .pure ⟨List.replicate n (ff.tm, xs.val), fun sl hsl => by
       rw [(List.mem_replicate.1 hsl).2]; exact ⟨ff.valid, xs.valid.le h⟩⟩)
 
 /-- The collection of `c` that holds the occupied slots of `S`, where they fit. -/

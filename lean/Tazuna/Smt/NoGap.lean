@@ -416,7 +416,7 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
       fun h => Ty.isStructureFree_adt_iff.1 (hx h)
     obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨fs, hfs⟩ := Option.isSome_iff_exists.1 (onFirst_of (P := fun (o : Option (Make ArgsIn)) => o.isSome)
-      (d := some fun _ => .pure ⟨[], fun _ h => nomatch h⟩) (xs := TypeDecl.altsAt T i a)
+      (d := some fun _ => .pure .nil) (xs := TypeDecl.altsAt T i a)
       (f := fun a0 _ => G.mapMemP a0.tys fun u _ => (G.defaultWith L dsl T u).map fun b t =>
         (b t).bind fun _ x => .pure ⟨L.sort u, x⟩) rfl
       fun v hm => mapMemP_isSome fun t ht => by
@@ -1076,22 +1076,22 @@ theorem own_within (hC : Covers tb L P ds) {i a : Ty} (hi : i.within tb = true) 
 
 theorem requestCommand_sound (hC : Covers tb L P ds) {w : SendSite} {args : List Ty} (lit : Prim.requestCommand.Lit)
     (h : Prim.requestCommand.ok T args = true) (hw : w.Covered L P H) {c : CodeIn L (Prim.requestCommand.ty.inst args) t} (hc : primCode L .requestCommand lit args h = .ok c)
-    {u : TermTable} (hu : FnCode.ok c.val u) {xs : CodesIn L [.dsl .ownCommand [argOf args 0, argOf args 1, argOf args 2, argOf args 3], argOf args 2,
+    {u : TermTable} (hu : Fn.ok c.val u) {xs : CodesIn L [.dsl .ownCommand [argOf args 0, argOf args 1, argOf args 2, argOf args 3], argOf args 2,
       .dsl .closure [.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))]] u} (hx : CodesOk tb L P ds H _ xs.val)
     (hi : (argOf args 2).within tb = true) (hn : CodeOk tb L P ds (w.handlesIn H) (.dsl .ownCommand [argOf args 0, argOf args 1, argOf args 2, argOf args 3]) xs.val.1)
     (ho : ClosureOk (w.sitesIn P) (.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))) xs.val.2.2.1) (hr : Avail tb L T (Prim.requestCommand.sig.ret.inst args)) :
-    SoundG tb (fun o => CodeOk tb L P ds H (Prim.requestCommand.sig.ret.inst args) o.1.val) (FnCode.run c.val hu xs) := by
+    SoundG tb (fun o => CodeOk tb L P ds H (Prim.requestCommand.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
   cases hc
   exact soundG_mono (soundG_termOf (F := CondIn L _) hi fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr (ownCommand_key hw hn ho)
     (own_within hC hi hx.2.2.1)) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
 
 theorem requestQuery_sound (hC : Covers tb L P ds) {w : SendSite} {args : List Ty} (lit : Prim.requestQuery.Lit)
     (h : Prim.requestQuery.ok T args = true) (hw : w.Covered L P H) {c : CodeIn L (Prim.requestQuery.ty.inst args) t} (hc : primCode L .requestQuery lit args h = .ok c)
-    {u : TermTable} (hu : FnCode.ok c.val u) {xs : CodesIn L [.dsl .ownQuery [argOf args 0, argOf args 2, argOf args 3], argOf args 2,
+    {u : TermTable} (hu : Fn.ok c.val u) {xs : CodesIn L [.dsl .ownQuery [argOf args 0, argOf args 2, argOf args 3], argOf args 2,
       .dsl .closure [.fn [argOf args 3] (.list (argOf args 1))]] u} (hx : CodesOk tb L P ds H _ xs.val)
     (hi : (argOf args 2).within tb = true) (hn : CodeOk tb L P ds (w.handlesIn H) (.dsl .ownQuery [argOf args 0, argOf args 2, argOf args 3]) xs.val.1)
     (ho : ClosureOk (w.sitesIn P) (.fn [argOf args 3] (.list (argOf args 1))) xs.val.2.2.1) (hr : Avail tb L T (Prim.requestQuery.sig.ret.inst args)) :
-    SoundG tb (fun o => CodeOk tb L P ds H (Prim.requestQuery.sig.ret.inst args) o.1.val) (FnCode.run c.val hu xs) := by
+    SoundG tb (fun o => CodeOk tb L P ds H (Prim.requestQuery.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
   cases hc
   exact soundG_mono (soundG_termOf (F := CondIn L _) hi fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr (ownQuery_key hw hn ho)
     (own_within hC hi hx.2.2.1)) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val

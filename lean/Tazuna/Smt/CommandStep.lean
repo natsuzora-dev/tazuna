@@ -58,9 +58,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   (G.add (S.fresh.lift (by le_chain)) one).bind fun h6 f1 =>
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain)) f1
     (S.pending.lift (by le_chain)) ⟨_, hd.2.2.1.le (by le_chain)⟩).bind fun h7 fr =>
-  (G.allT (dd.1.val.ensures.map (·.2)) fun y hy => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy
-    exact (hd.2.2.2 p hp).le (by le_chain)).bind fun h8 al =>
+  (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hd.2.2.2 p hp).le (by le_chain)⟩).bind fun h8 al =>
   (G.and ⟨dd.1.val.ok.id, hd.1.le (by le_chain)⟩ al).bind fun h9 good =>
   (G.lit true).bind fun h10 tt =>
   (G.ite (good.lift h10) (fr.2.lift (by le_chain)) tt).bind fun h11 ie =>
@@ -128,7 +126,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
   refine Build.Keeps.bind (G.int_keeps _) fun {t5} h5 one hone => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t6} h6 f1 hf1 => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ J hJl hJr _ _ _ _ _) fun {t7} h7 fr hfr => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun {t8} h8 al hal => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun {t8} h8 al hal => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
   refine Build.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t11} h11 ie hie => ?_
@@ -168,7 +166,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v
       (hJ events hdv)
   have htX : X.Holds M tt.tm := (htt X (by le_chain) M).2 rfl
   have hgoodH : X.Holds M good.tm ↔ X.Holds M dc.ok ∧ brokenIn X M dc.ensures = [] := by
-    rw [hgood X (by le_chain) M, TmIn.tm_mk, hal X (by le_chain) M, brokenIn_nil, List.forall_mem_map]
+    rw [hgood X (by le_chain) M, TmIn.tm_mk, hal X (by le_chain) M, brokenIn_nil]
   have hrestH : X.Holds M rest.tm ↔ X.Holds M cd.tm ∧ (X.Holds M good.tm → X.Holds M cf.tm) := by
     rw [hrest X (by le_chain) M, hie X (by le_chain) M]
     simp only [TmIn.lift_tm, htX, implies_true, and_true]

@@ -190,8 +190,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     · simp only [Ensures.fn, Ensures.get?, ensuresFits]
       exact ⟨fun ⟨a, b⟩ => ⟨E.1.1 a, (E.2.1 a).1 b⟩, fun ⟨a, b⟩ => ⟨E.1.2 a, (E.2.1 (E.1.2 a)).2 b⟩⟩
     · have hrs := E.2.2 hc3.1 hc3.2
-      have e0 : (es.fn env).eval = Ty.up _ (es.fn env).ht (es.fn env).fn := by unfold Fun.fn; rw [Ty.up_down]
-      erw [e0, Ty.up_fn _ Ty.bool _ hte2 rfl] at hrs
+      erw [(es.fn env).eval_up hte2 (r := .bool) rfl] at hrs
       exact congrArg Val.toBool ((RelWith_bool L).1 ((rel_term rfl _ (by le_chain)).1 hrs))
 
 end

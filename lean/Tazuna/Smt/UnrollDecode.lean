@@ -208,10 +208,10 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | command o =>
       unfold StepOut.after
-      refine Build.Keeps.bind (G.allT_holds _ _) fun h1 rules hru => ?_
+      refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 rules hru => ?_
       refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a1 ha1 => ?_
       refine Build.Keeps.bind (G.andT_holds _ _) fun h3 adm hadm => ?_
-      refine Build.Keeps.bind (G.allT_holds _ _) fun h4 ens hens => ?_
+      refine Build.Keeps.bind (RulesIn.all_holds _) fun h4 ens hens => ?_
       refine Build.Keeps.bind (G.andT_holds _ _) fun h5 rea hrea => ?_
       refine Build.Keeps.bind (G.not_holds _) fun h6 nok hnok => ?_
       refine Build.Keeps.bind (G.andT_holds _ _) fun h7 r1 hr1 => ?_
@@ -252,9 +252,9 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
       have eru : X.Holds M rules.tm ↔ brokenIn X M o.rules = [] := by
-        rw [hru' M, brokenIn_nil]; simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+        rw [hru' M, brokenIn_nil]
       have een : X.Holds M ens.tm ↔ brokenIn X M o.decided.ensures = [] := by
-        rw [hens' M, brokenIn_nil]; simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+        rw [hens' M, brokenIn_nil]
       have eadm : X.Holds M adm.tm ↔ X.Holds M o.callerOk ∧ brokenIn X M o.rules = [] ∧ X.Holds M o.decided.ok := by
         rw [hadm' M, ha1' M, eru]
       have erea : X.Holds M rea.tm ↔ (X.Holds M o.callerOk ∧ brokenIn X M o.rules = [] ∧ X.Holds M o.decided.ok) ∧
@@ -993,7 +993,7 @@ def unrollSteps [Runnable v] (senv : ServiceEnv L P v lf) :
     let after := o.val.step.after
     let shows := o.val.step.shows
     (unrollSteps senv fs (by le_chain) ⟨after, o.valid.1⟩ (shown ++ shows)
-      (List.forall_mem_append.2 ⟨hsh.le h1, o.valid.2.1.1⟩)
+      (AllIn.append_iff.2 ⟨hsh.le h1, o.valid.2.1.1⟩)
       (i + 1) o.val.next).bind fun h2 r =>
     .pure ⟨⟨o.val.tys ++ r.val.tys, o.val.sorts ++ r.val.sorts, o.val.asserts ++ r.val.asserts,
         o.val.step :: r.val.steps, r.val.last⟩,

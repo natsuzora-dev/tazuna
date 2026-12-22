@@ -136,7 +136,8 @@ theorem slots_holds2 {ss : List SmtSort} {X : TermTable} {M : SolverModel} {α :
 /-- The instance slots of the table `x`. -/
 def instSlotsOf (me : MachineEnv L m) {t : TermTable} (x : TmIn t (L.sort m.table)) : Build t (InstsIn L m) :=
   (G.slotsOf (L.dtOf (.table m.key m.state)) me.table.dt me.table.n [L.sort m.key, L.sort m.state] x).bind fun _ S =>
-  .pure ⟨S.val.map fun (f, k, x, ()) => ⟨f, k, x⟩, by rw [List.map_map, List.map_id'' fun ⟨_, _, _, ()⟩ => rfl]; exact S.valid⟩
+  .pure ⟨S.val.map fun (f, k, x, ()) => ⟨f, k, x⟩, fun _ h =>
+    have ⟨sl, hsl, e⟩ := List.mem_map.1 h; e ▸ S.valid sl hsl⟩
 
 /-- The slots of a table stand for its entries. -/
 theorem instSlotsOf_keeps (me : MachineEnv L m) {t : TermTable} (x : TmIn t (L.sort m.table)) :

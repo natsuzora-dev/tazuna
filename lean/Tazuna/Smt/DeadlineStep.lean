@@ -474,9 +474,9 @@ def slotHitsT {tp : TermTable} (htp : t0.Le tp) (p : HitPred L v tp) {u : TermTa
   match S, hS with
   | [], _ => (G.lit false).bind fun _ f => (G.lit true).bind fun h2 c => .pure (f.lift h2, c)
   | (f, x, ()) :: S', hS =>
-    have hf := (slotsValid_cons.1 hS).1
+    have hf := (AllIn.cons_iff.1 hS).1
     (p.build htp hp ⟨x.id, hf.2.1⟩).bind fun h1 tc =>
-    (slotHitsT htp p (by le_chain) S' ((slotsValid_cons.1 hS).2.le h1)).bind fun h2 hk =>
+    (slotHitsT htp p (by le_chain) S' ((AllIn.cons_iff.1 hS).2.le h1)).bind fun h2 hk =>
     (G.andT ⟨f.id, hf.1.le (by le_chain)⟩ (tc.1.lift h2)).bind fun h3 ft =>
     (G.or ft (hk.1.lift h3)).bind fun h4 o1 =>
     (G.not ⟨f.id, hf.1.le (by le_chain)⟩).bind fun h5 nf =>

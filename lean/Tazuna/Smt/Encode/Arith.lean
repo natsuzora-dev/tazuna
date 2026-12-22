@@ -9,23 +9,19 @@ open Tazuna.Ir
 namespace G
 variable {t : TermTable}
 
-theorem bin_keeps {s s1 s2 : SmtSort} {x : Build t (TmIn · s)} (a : TmIn t s1) (b : TmIn t s2) {op : SolverModel → Val → Val → Val}
-    (h : ∀ M, x.den M = op M (a.den M) (b.den M)) : x.Keeps fun X c => ∀ M, X.den M c.id = op M (X.den M a.id) (X.den M b.id) :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, h, a.den_at (x.le.trans hX), b.den_at (x.le.trans hX)]
-
 variable (a b : TmIn t .int)
 theorem mul_keeps : (mul a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt * (X.den M b.id).toInt) :=
-  bin_keeps a b (op := fun _ x y => .int (x.toInt * y.toInt)) node_den
+  node_keeps
 theorem div_keeps : (div a b).Keeps fun X c => ∀ M, X.den M c.id =
     .int (if (X.den M b.id).toInt = 0 then M.divZero (X.den M a.id).toInt else (X.den M a.id).toInt / (X.den M b.id).toInt) :=
-  bin_keeps a b (op := fun M x y => .int (if y.toInt = 0 then M.divZero x.toInt else x.toInt / y.toInt)) node_den
+  node_keeps
 theorem mod_keeps : (mod a b).Keeps fun X c => ∀ M, X.den M c.id =
     .int (if (X.den M b.id).toInt = 0 then M.modZero (X.den M a.id).toInt else (X.den M a.id).toInt % (X.den M b.id).toInt) :=
-  bin_keeps a b (op := fun M x y => .int (if y.toInt = 0 then M.modZero x.toInt else x.toInt % y.toInt)) node_den
+  node_keeps
 theorem cat_keeps (a b : TmIn t .str) : (cat a b).Keeps fun X c => ∀ M, X.den M c.id = .str ((X.den M a.id).toStr.append (X.den M b.id).toStr) :=
-  bin_keeps a b (op := fun _ x y => .str (x.toStr.append y.toStr)) node_den
+  node_keeps
 theorem len_keeps (a : TmIn t .str) : (len a).Keeps fun X c => ∀ M, X.den M c.id = .int (X.den M a.id).toStr.1.length :=
-  bin_keeps a a (op := fun _ x _ => .int x.toStr.1.length) node_den
+  node_keeps
 
 theorem scaleT_keeps (k : Int) : (scaleT a k).Keeps fun X r => ∀ M, X.den M r.id = .int ((X.den M a.id).toInt * k) := by
   unfold scaleT

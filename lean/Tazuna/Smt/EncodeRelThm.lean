@@ -48,11 +48,6 @@ theorem relAlts_proj (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact hi
 
-theorem selItems_ctor {ts : List Ty} {d k : Nat} {x : Tm (.dt d)} {X : TermTable} {r : SlotItems (ts.map L.sort)}
-    (hr : ∀ M, r.dens X M = (List.range' 0 ts.length).map fun i => M.sel d k i (X.den M x.id))
-    {vals : List Val} (hx : X.den M x.id = .ctor d k vals) (hl : ts.length = vals.length) : r.dens X M = vals := by
-  rw [hr M, hx, sels_ctor M 0 ts.length (by omega), List.drop_zero]
-
 theorem adtView_den {i : Nat} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length) (F : Found L (.adt i args))
     {X : TermTable} (s : Tm (L.sort (.adt i args))) (x : (Ty.adt i args).den T)
     (hx : RelV L (.adt i args) x (X.den M s.id)) :

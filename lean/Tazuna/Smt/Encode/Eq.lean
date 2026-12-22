@@ -219,7 +219,7 @@ def sameSizeAnd (A B' : SlotsIn t ss)
   (sizeT (B'.lift h1)).bind fun h2 sB =>
   (G.eq (sA.lift h2) sB).bind fun h3 e1 =>
   (mapT TmIn.plain A.val fun h sl hsl =>
-    one (by le_chain) sl (Stays.le (V := SlotOf fun sl => sl) (A.valid sl hsl) (by le_chain))).bind
+    one (by le_chain) sl (Stays.le (V := SlotValid) (A.valid sl hsl) (by le_chain))).bind
       fun h4 qs =>
   (allSlotT (A.lift (by le_chain)) qs).bind fun h5 al => and (e1.lift (by le_chain)) al
 

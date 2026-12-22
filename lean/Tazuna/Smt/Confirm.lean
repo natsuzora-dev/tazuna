@@ -76,11 +76,8 @@ def fixTerms (str : Int → Option Str) : List SmtSort → List Val → Option (
     let a ← fixTerm str f w
     let as ← fixTerms str fs ws
     pure fun t => (a t).bind fun _ x => (as _).bind fun hl xs =>
-      .pure ⟨⟨f, (x.lift hl).tm⟩ :: xs.args, fun y hy => by
-        rcases List.mem_cons.1 hy with rfl | hy
-        · exact (x.lift hl).valid
-        · exact xs.valid y hy⟩
-  | _, _ => some fun _ => .pure ⟨[], fun _ h => nomatch h⟩
+      .pure (.cons (x.lift hl) xs)
+  | _, _ => some fun _ => .pure .nil
 end
 
 mutual

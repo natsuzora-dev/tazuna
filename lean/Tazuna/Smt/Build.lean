@@ -134,22 +134,21 @@ macro_rules
   | `(tactic| le_chain) =>
     `(tactic| first | exact TermTable.Le.refl _ | assumption | exact TermTable.Le.trans ‹_› (by le_chain))
 
+/-- A handle of any sort is in `t`. -/
+def ArgValid (t : TermTable) (x : Σ s, Tm s) : Prop := x.2.Valid t
+
+instance : Stays ArgValid := ⟨fun h hle => Tm.Valid.le h hle⟩
+
 namespace TermTable
 
 /-- The values at a list of handles. -/
 noncomputable def dens (t : TermTable) (M : SolverModel) (xs : List (Σ s, Tm s)) : List Val := xs.map fun x => t.den M x.2.id
 
-/-- Each of `xs` names a node of its sort in `t`. -/
-def AllValid (t : TermTable) (xs : List (Σ s, Tm s)) : Prop := ∀ x ∈ xs, x.2.Valid t
-
 @[simp] theorem dens_append (t : TermTable) (M : SolverModel) (xs ys : List (Σ s, Tm s)) :
     t.dens M (xs ++ ys) = t.dens M xs ++ t.dens M ys := by
   simp [dens]
 
-theorem AllValid.le {t t' : TermTable} {xs : List (Σ s, Tm s)} (h : t.AllValid xs) (hle : t.Le t') : t'.AllValid xs :=
-  fun x hx => (h x hx).le hle
-
-theorem dens_le {t t' : TermTable} (hle : t.Le t') (M : SolverModel) {xs : List (Σ s, Tm s)} (h : t.AllValid xs) :
+theorem dens_le {t t' : TermTable} (hle : t.Le t') (M : SolverModel) {xs : List (Σ s, Tm s)} (h : AllIn ArgValid t xs) :
     t'.dens M xs = t.dens M xs :=
   List.map_congr_left fun x hx => den_le hle M (h x hx).1
 
@@ -160,19 +159,17 @@ end TermTable
 Each makes one node from handles of `t` and proves that the node fits, so nothing is checked at run time; its claim is
 the value of what it built. -/
 
-/-- Arguments in `t`: plain handles with one proof, so moving them to a table that keeps `t` costs nothing. -/
-structure ArgsIn (t : TermTable) where
-  args : List (Σ s, Tm s)
-  valid : t.AllValid args
-
-@[inline] def ArgsIn.lift {t t' : TermTable} (as : ArgsIn t) (h : t.Le t') : ArgsIn t' := ⟨as.args, as.valid.le h⟩
+/-- Arguments in `t`. -/
+abbrev ArgsIn := In (AllIn ArgValid)
 
 @[inline] def ArgsIn.nil {t : TermTable} : ArgsIn t := ⟨[], fun _ h => nomatch h⟩
 
 @[inline] def ArgsIn.cons {t : TermTable} {s : SmtSort} (x : TmIn t s) (as : ArgsIn t) : ArgsIn t :=
-  ⟨⟨s, x.tm⟩ :: as.args, List.forall_mem_cons.2 ⟨x.valid, as.valid⟩⟩
+  ⟨⟨s, x.tm⟩ :: as.val, List.forall_mem_cons.2 ⟨x.valid, as.valid⟩⟩
 
-@[simp] theorem ArgsIn.lift_args {t t' : TermTable} (as : ArgsIn t) (h : t.Le t') : (as.lift h).args = as.args := rfl
+/-- `as` with `x` after them. -/
+def ArgsIn.snoc {t : TermTable} {s : SmtSort} (as : ArgsIn t) (x : TmIn t s) : ArgsIn t :=
+  ⟨as.val ++ [(⟨s, x.tm⟩ : Σ s, Tm s)], AllIn.append_iff.2 ⟨as.valid, (ArgsIn.cons x .nil).valid⟩⟩
 
 /-- Boolean handles in `t`. -/
 abbrev GoalsIn := In (AllIn (@Tm.Valid .bool))
@@ -199,6 +196,11 @@ theorem node_den {n : Node} {h : Seg.Fits t.get? t.size n} (M : SolverModel) :
   rw [TermTable.den_get hg]
   congr 1
   exact NodeF.map_congr fun j hj => funext fun M' => TermTable.den_le hle M' (h.below j hj)
+
+/-- `node_den`, in every table that keeps the node's. -/
+theorem node_keeps {n : Node} {h : Seg.Fits t.get? t.size n} :
+    (node n h).Keeps fun X c => ∀ M, X.den M c.id = (n.map fun j M' => X.den M' j).eval M :=
+  fun _ hX _ => TermTable.den_get (hX _ _ (t.mk n h).2.2)
 
 def lit (b : Bool) : Build t (TmIn · .bool) := node (.lit (.bool b)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
@@ -258,21 +260,21 @@ def int (n : Int) : Build t (TmIn · .int) := node (.lit (.int n)) (TermTable.fi
 def str (x : Str) : Build t (TmIn · .str) := node (.lit (.str x)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids]))
 
 def ctor (d k : Nat) (as : ArgsIn t) : Build t (TmIn · (.dt d)) :=
-  node (.ctor d k (as.args.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by
+  node (.ctor d k (as.val.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by
     have h1 := (List.of_mem_zip hp).1
     have h2 := (List.of_mem_zip hp).2
-    obtain ⟨x, hx, e⟩ : ∃ x ∈ as.args, x.2.id = p.1 := by simpa [NodeF.kids] using h1
+    obtain ⟨x, hx, e⟩ : ∃ x ∈ as.val, x.2.id = p.1 := by simpa [NodeF.kids] using h1
     exact ⟨e ▸ (as.valid x hx).1, fun s hs => by simp [NodeF.kidSorts, hs] at h2⟩)
 
 /-- `body` read at `as`: its `param i` is the `i`-th argument. -/
 def call (body : TmIn t s) (as : ArgsIn t) : Build t (TmIn · s) :=
-  node (.call s body.id (as.args.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by
+  node (.call s body.id (as.val.map (·.2.id)).toArray) (TermTable.fits_of fun p hp => by
     simp only [NodeF.wants, NodeF.kids, NodeF.kidSorts, List.zip_cons_cons, List.mem_cons] at hp
     rcases hp with rfl | hp
     · exact ⟨body.id_lt, by simp [body.sortAt_id]⟩
     · have h1 := (List.of_mem_zip hp).1
       have h2 := (List.of_mem_zip hp).2
-      obtain ⟨x, hx, e⟩ : ∃ x ∈ as.args, x.2.id = p.1 := by simpa using h1
+      obtain ⟨x, hx, e⟩ : ∃ x ∈ as.val, x.2.id = p.1 := by simpa using h1
       exact ⟨e ▸ (as.valid x hx).1, fun s hs => by simp [hs] at h2⟩)
 
 theorem lit_den (b : Bool) (M : SolverModel) : (lit (t := t) b).den M = .bool b := node_den M
@@ -298,28 +300,13 @@ theorem or_den (a b : TmIn t .bool) (M : SolverModel) :
 
 theorem eq_den (a b : TmIn t s) (M : SolverModel) : (eq a b).den M = .bool (a.den M == b.den M) := node_den M
 
-theorem add_den (a b : TmIn t .int) (M : SolverModel) :
-    (add a b).den M = .int ((a.den M).toInt + (b.den M).toInt) := node_den M
-
-theorem sub_den (a b : TmIn t .int) (M : SolverModel) :
-    (sub a b).den M = .int ((a.den M).toInt - (b.den M).toInt) := node_den M
-
-theorem lt_den (a b : TmIn t .int) (M : SolverModel) :
-    (lt a b).den M = .bool (decide ((a.den M).toInt < (b.den M).toInt)) := node_den M
-theorem slt_den (a b : TmIn t .str) (M : SolverModel) :
-    (slt a b).den M = .bool (decide ((a.den M).toStr.1 < (b.den M).toStr.1)) := node_den M
-theorem le_den (a b : TmIn t .int) (M : SolverModel) :
-    (le a b).den M = .bool (decide ((a.den M).toInt ≤ (b.den M).toInt)) := node_den M
-
 theorem param_den (i : Nat) (M : SolverModel) : (param (t := t) s i).den M = M.params i := node_den M
 
-theorem var_den (n : Nat) (M : SolverModel) : (var (t := t) s n).den M = M.vars n := node_den M
-
-theorem ctor_den (d k : Nat) (as : ArgsIn t) (M : SolverModel) : (ctor d k as).den M = .ctor d k (t.dens M as.args) := by
+theorem ctor_den (d k : Nat) (as : ArgsIn t) (M : SolverModel) : (ctor d k as).den M = .ctor d k (t.dens M as.val) := by
   exact (node_den M).trans (by simp [NodeF.map, NodeF.eval, TermTable.dens])
 
 theorem call_den (body : TmIn t s) (as : ArgsIn t) (M : SolverModel) :
-    (call body as).den M = body.den (M.at (t.dens M as.args)) := by
+    (call body as).den M = body.den (M.at (t.dens M as.val)) := by
   exact (node_den M).trans (by simp only [NodeF.map, NodeF.eval, List.map_toArray, List.map_map]; rfl)
 
 /-- `anyT`: `false`, or each one before it. -/
@@ -383,63 +370,40 @@ theorem _root_.Tazuna.Smt.TmIn.holds_at {X : TermTable} (x : TmIn t .bool) (h : 
 theorem lit_holds (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ b = true) := fun X hX M => by
   rw [TmIn.holds_at _ hX, Build.val_den, lit_den, toBool_bool]
 
-theorem lit_keeps (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, X.den M c.id = .bool b :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, lit_den]
+theorem lit_keeps (b : Bool) : (lit (t := t) b).Keeps fun X c => ∀ M, X.den M c.id = .bool b := node_keeps
 
-theorem var_keeps (s : SmtSort) (n : Nat) : (var (t := t) s n).Keeps fun X c => ∀ M, X.den M c.id = M.vars n :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, var_den]
+theorem var_keeps (s : SmtSort) (n : Nat) : (var (t := t) s n).Keeps fun X c => ∀ M, X.den M c.id = M.vars n := node_keeps
 
 theorem add_keeps (a b : TmIn t .int) :
-    (add a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt + (X.den M b.id).toInt) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, add_den, TmIn.den_at a ((add a b).le.trans hX),
-      TmIn.den_at b ((add a b).le.trans hX)]
+    (add a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt + (X.den M b.id).toInt) := node_keeps
 
 theorem sub_keeps (a b : TmIn t .int) :
-    (sub a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt - (X.den M b.id).toInt) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, sub_den, TmIn.den_at a ((sub a b).le.trans hX),
-      TmIn.den_at b ((sub a b).le.trans hX)]
+    (sub a b).Keeps fun X c => ∀ M, X.den M c.id = .int ((X.den M a.id).toInt - (X.den M b.id).toInt) := node_keeps
 
-theorem int_keeps (n : Int) : (int (t := t) n).Keeps fun X c => ∀ M, X.den M c.id = .int n :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, int_den]
+theorem int_keeps (n : Int) : (int (t := t) n).Keeps fun X c => ∀ M, X.den M c.id = .int n := node_keeps
+
+theorem str_keeps (x : Str) : (str (t := t) x).Keeps fun X c => ∀ M, X.den M c.id = .str x := node_keeps
 
 theorem lt_keeps (a b : TmIn t .int) :
-    (lt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt < (X.den M b.id).toInt)) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, lt_den, TmIn.den_at a ((lt a b).le.trans hX),
-      TmIn.den_at b ((lt a b).le.trans hX)]
+    (lt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt < (X.den M b.id).toInt)) := node_keeps
 
 theorem slt_keeps (a b : TmIn t .str) :
-    (slt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toStr.1 < (X.den M b.id).toStr.1)) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, slt_den, TmIn.den_at a ((slt a b).le.trans hX),
-      TmIn.den_at b ((slt a b).le.trans hX)]
+    (slt a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toStr.1 < (X.den M b.id).toStr.1)) := node_keeps
 
 theorem le_keeps (a b : TmIn t .int) :
-    (le a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt ≤ (X.den M b.id).toInt)) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, le_den, TmIn.den_at a ((le a b).le.trans hX),
-      TmIn.den_at b ((le a b).le.trans hX)]
+    (le a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (decide ((X.den M a.id).toInt ≤ (X.den M b.id).toInt)) := node_keeps
 
 theorem eq_keeps (a b : TmIn t s) :
-    (eq a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (X.den M a.id == X.den M b.id) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, eq_den, TmIn.den_at a ((eq a b).le.trans hX),
-      TmIn.den_at b ((eq a b).le.trans hX)]
+    (eq a b).Keeps fun X c => ∀ M, X.den M c.id = .bool (X.den M a.id == X.den M b.id) := node_keeps
 
 theorem is_keeps {d k : Nat} (a : TmIn t (.dt d)) :
-    (is d k a).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).is d k) :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, is_den, TmIn.den_at a ((is d k a).le.trans hX)]
+    (is d k a).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).is d k) := node_keeps
 
 theorem sel_keeps {d k j : Nat} (a : TmIn t (.dt d)) :
-    (sel d k j a : Build t (TmIn · s)).Keeps fun X c => ∀ M, X.den M c.id = M.sel d k j (X.den M a.id) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, sel_den, TmIn.den_at a ((sel d k j a : Build t (TmIn · s)).le.trans hX)]
+    (sel d k j a : Build t (TmIn · s)).Keeps fun X c => ∀ M, X.den M c.id = M.sel d k j (X.den M a.id) := node_keeps
 
 theorem not_keeps (a : TmIn t .bool) :
-    (not a).Keeps fun X c => ∀ M, X.den M c.id = .bool !(X.den M a.id).toBool :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den, not_den, TmIn.den_at a ((not a).le.trans hX)]
+    (not a).Keeps fun X c => ∀ M, X.den M c.id = .bool !(X.den M a.id).toBool := node_keeps
 
 theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ¬ X.Holds M a.tm) :=
   fun X hX M => by
@@ -447,10 +411,7 @@ theorem not_holds (a : TmIn t .bool) : (not a).Keeps fun X c => ∀ M, (X.Holds 
     simp
 
 theorem or_keeps (a b : TmIn t .bool) :
-    (or a b).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).toBool || (X.den M b.id).toBool) :=
-  fun X hX M => by
-    rw [TmIn.den_at _ hX, Build.val_den, or_den, TmIn.den_at a ((or a b).le.trans hX),
-      TmIn.den_at b ((or a b).le.trans hX)]
+    (or a b).Keeps fun X c => ∀ M, X.den M c.id = .bool ((X.den M a.id).toBool || (X.den M b.id).toBool) := node_keeps
 
 theorem or_holds (a b : TmIn t .bool) :
     (or a b).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.tm ∨ X.Holds M b.tm) := fun X hX M => by
@@ -468,18 +429,18 @@ theorem andT_holds (a b : TmIn t .bool) :
     TmIn.holds_at b ((andT a b).le.trans hX), Bool.and_eq_true]
 
 theorem ite_keeps (c : TmIn t .bool) (a b : TmIn t s) : (ite c a b).Keeps fun X r =>
-    ∀ M, X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := fun X hX M => by
-  have hle := (ite c a b).le.trans hX
-  rw [TmIn.den_at _ hX, Build.val_den, ite_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
+    ∀ M, X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := node_keeps
 
 theorem ite_holds (c a b : TmIn t .bool) : (ite c a b).Keeps fun X r =>
     ∀ M, (X.Holds M r.tm ↔ (X.Holds M c.tm → X.Holds M a.tm) ∧ (¬ X.Holds M c.tm → X.Holds M b.tm)) :=
   fun X hX M => holds_ite (ite_keeps c a b X hX M)
 
 theorem and_keeps (a b : TmIn t .bool) : (and a b).Keeps fun X r =>
-    ∀ M, X.den M r.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := fun X hX M => by
-  have hle := (and a b).le.trans hX
-  rw [TmIn.den_at _ hX, Build.val_den, and_den, TmIn.den_at a hle, TmIn.den_at b hle]
+    ∀ M, X.den M r.id = .bool ((X.den M a.id).toBool && (X.den M b.id).toBool) := node_keeps
+
+theorem ctor_keeps (d k : Nat) (as : ArgsIn t) :
+    (ctor d k as).Keeps fun X x => ∀ M, X.den M x.id = .ctor d k (X.dens M as.val) :=
+  node_keeps.mono fun X _ h M => (h M).trans (by simp [NodeF.map, NodeF.eval, TermTable.dens])
 
 theorem anyT_holds (as : List (Tm .bool)) (h : ∀ a ∈ as, a.Valid t) :
     (anyT as h).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ a ∈ as, X.Holds M a) := fun X hX M => by
@@ -654,7 +615,7 @@ private def sample : TermTable × List Nat :=
     (G.param .int 0).bind fun h5 p =>
     (G.add p (one.lift (h3.trans (h4.trans h5)))).bind fun h6 body =>
     let x' := x.lift (h2.trans (h3.trans (h4.trans (h5.trans h6))))
-    (G.call body ⟨[⟨_, x'.tm⟩], fun _ h => List.mem_singleton.1 h ▸ x'.valid⟩).bind fun _ c =>
+    (G.call body (.cons x' .nil)).bind fun _ c =>
     .pure [x.id, one.id, a.id, b.id, p.id, body.id, c.id]
   (b.tab, b.val)
 

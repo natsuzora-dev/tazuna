@@ -7,21 +7,11 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE
 variable {T : TypeTable} {M : SolverModel} {L : Layout}
 
-theorem selItems_keeps {d k : Nat} : {t : TermTable} → (x : TmIn t (.dt d)) → (ts : List Ty) → (j : Nat) →
-    (selItems (L := L) d k x ts j).Keeps fun X r =>
-      ∀ M, r.items.dens X M = (List.range' j ts.length).map fun i => M.sel d k i (X.den M x.id)
-  | _, _, [], _ => fun _ _ _ => rfl
-  | _, x, a :: ts, j => by
-    rw [selItems]
-    refine .bind (G.sel_keeps x) fun h1 a ha => .bind (selItems_keeps (x.lift h1) ts (j + 1)) fun h2 r hr X hX M => ?_
-    show X.den M a.id :: r.items.dens X M = _
-    rw [ha X (by le_chain) M, hr X hX M]
-    simp [List.range'_succ]
-
-theorem dens_selItems {ts : List Ty} {d k : Nat} {t : TermTable} {x : TmIn t (.dt d)} {X : TermTable} {r : SlotItems (ts.map L.sort)}
-    (hr : ∀ M, r.dens X M = (List.range' 0 ts.length).map fun i => M.sel d k i (X.den M x.id))
-    {vals : List Val} (hx : X.den M x.id = .ctor d k vals) (hl : ts.length = vals.length) : r.dens X M = vals :=
-  selItems_ctor (x := x.tm) hr hx hl
+/-- The fields of a value built by constructor `k`. -/
+theorem dens_sels {ts : List Ty} {d k : Nat} {t X : TermTable} {x : TmIn t (.dt d)} {r : SlotItems (ts.map L.sort)}
+    (hr : ∀ M, r.dens X M = (List.range' 0 (ts.map L.sort).length).map fun i => M.sel d k i (X.den M x.id))
+    {vals : List Val} (hx : X.den M x.id = .ctor d k vals) (hl : ts.length = vals.length) : r.dens X M = vals := by
+  rw [hr M, hx, sels_ctor M 0 _ (by simpa using hl), List.drop_zero]
 
 /-- What the match of a value on a pattern claims of the match's code. -/
 def Matches (M : SolverModel) (L : Layout) (X : TermTable) {Δ : List Ty} (δ : Option (Ty.dens T Δ)) {u : TermTable}
@@ -30,9 +20,6 @@ def Matches (M : SolverModel) (L : Layout) (X : TermTable) {Δ : List Ty} (δ : 
 
 theorem holds_of_den {X : TermTable} {c : Tm .bool} {b : Bool} (h : X.den M c.id = .bool b) : X.Holds M c ↔ b = true := by
   rw [TermTable.Holds, h]; rfl
-
-theorem str_keeps {t : TermTable} (s : Str) : (G.str (t := t) s).Keeps fun X c => ∀ M, X.den M c.id = .str s :=
-  fun X hX M => by rw [TmIn.den_at _ hX, Build.val_den]; exact G.node_den M
 
 mutual
 theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : TermTable} → (s : CodeIn L a t) →
@@ -63,7 +50,7 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     rfl
   | .str lit, _, s => by
     simp only [encodePat]
-    refine .ofG (.bind (str_keeps lit) fun h1 i hi => .bind (G.eq_keeps _ _) fun h2 e he X hX =>
+    refine .ofG (.bind (G.str_keeps lit) fun h1 i hi => .bind (G.eq_keeps _ _) fun h2 e he X hX =>
       ⟨fun x hx => ⟨?_, fun _ _ => trivial⟩, by simp, fun _ _ _ _ _ => trivial⟩)
     have hv := (RelWith_str L).1 (hx.le (h1.trans (h2.trans hX))).2
     refine (holds_of_den (he X hX M)).trans ?_
@@ -90,7 +77,7 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
       cases x <;> simp [Pat.match, Ty.toBool, Option.isSome]
   | @Pat.tuple _ ts _ ps, t, s => by
     simp only [encodePat]
-    refine .look fun F hF => .bind (.ofG (selItems_keeps _ ts 0)) fun h1 xs hxs => .needs fun hc => ?_
+    refine .look fun F hF => .bind (.ofG (G.sels_keeps _ _ _ _ 0)) fun h1 xs hxs => .needs fun hc => ?_
     have hnf := fun a ha => Ty.notFn_of_termCoded (hc a ha)
     refine (encodePats_keeps ps _).mono fun X hX r h => ⟨fun x hx => h.1 x ?_, fun _ => h.2 hnf,
       fun _ _ _ δ _ => frels_of_notFn (h.2 hnf) δ _ _⟩
@@ -98,11 +85,11 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     obtain ⟨d', n', hF'⟩ := F
     obtain ⟨rfl, rfl⟩ : d = d' ∧ n = n' := by simpa using hf.symm.trans hF'
     refine rels_ofItems (.refl _) ?_
-    rw [dens_selItems (hxs _ (.refl _)) e (relVs_length _ _ hv).symm]
+    rw [dens_sels (hxs _ (.refl _)) e (relVs_length _ _ hv).symm]
     exact hv
   | @Pat.ctor _ i args _ v ps, t, s => by
     simp only [encodePat]
-    refine .look fun F hF => .bind (.ofG (selItems_keeps _ _ 0)) fun h1 xs hxs => .needs fun hc => ?_
+    refine .look fun F hF => .bind (.ofG (G.sels_keeps _ _ _ _ 0)) fun h1 xs hxs => .needs fun hc => ?_
     have hnf := fun a ha => Ty.notFn_of_termCoded (hc a ha)
     refine .bind (encodePats_keeps ps _) fun h2 r hr => .ofG (.bind (G.is_keeps _) fun h3 c hcv =>
       .bind (G.andT_holds _ _) fun h4 m hm X hX => ?_)
@@ -119,7 +106,7 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     | some y =>
       obtain ⟨vals, e, hv⟩ := hfields y hp
       obtain ⟨h1', h2'⟩ := (hr X (by le_chain)).1 y (rels_ofItems (.refl _) (by
-        rw [dens_selItems (hxs _ (.refl _)) (by
+        rw [dens_sels (hxs _ (.refl _)) (by
           exact (TermTable.den_le hX2 M ((TmIn.mk s.val.id s.valid).lift h1).valid.1).symm.trans e) (relVs_length _ _ hv).symm]
         exact hv))
       exact ⟨hm.trans ((and_congr hcv h1').trans (by simp [hp])), fun δ' hδ => h2' δ' (by simpa using hδ)⟩

@@ -317,9 +317,9 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
     (os : Owners L v.event ds) (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
-    (∀ p ∈ sts.toSigma, SlotsValid t (p.2.map StartSlot.slot)) → TmIn t (L.sort (pendingEntry T)) → (nid q : TmIn t .int) →
+    (∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → TmIn t (L.sort (pendingEntry T)) → (nid q : TmIn t .int) →
     Build t (RoundIn L T v.event)
-  | [], .nil, .nil, _, _, _, _, _ => (G.int 0).bind fun _ z => .pure ⟨⟨[], slotsValid_nil⟩, z, ⟨[], slotsValid_nil⟩, z⟩
+  | [], .nil, .nil, _, _, _, _, _ => (G.int 0).bind fun _ z => .pure ⟨⟨[], AllIn.nil⟩, z, ⟨[], AllIn.nil⟩, z⟩
   | m :: ms, .cons me mes, .cons st sts, _, h, dflt, nid, q =>
     let ws : StartsIn L m _ := ⟨st, h ⟨m, st⟩ (by simp)⟩
     (startNews L senv me (shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩) dflt ws
@@ -374,7 +374,7 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
     (senv : StepEnv L lf) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
-    (h : ∀ p ∈ sts.toSigma, SlotsValid t (p.2.map StartSlot.slot)) → (dflt : TmIn t (L.sort (pendingEntry T))) →
+    (h : ∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → (dflt : TmIn t (L.sort (pendingEntry T))) →
     (nid q : TmIn t .int) → (roundStarts L lf os senv ms mes sts h dflt nid q).Keeps fun X r =>
       ∀ M (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms),
         StartsRel X M L true ms sts reqss →
@@ -743,7 +743,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
       exact (rf.1.valid q hq).1.le (by le_chain), nid.valid, R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain),
-      R.ownsCount.valid.le (by le_chain), slotsValid_nil⟩⟩).bind fun h8 fr =>
+      R.ownsCount.valid.le (by le_chain), AllIn.nil⟩⟩).bind fun h8 fr =>
   (timelyT (S.now.lift (by le_chain)) (time.lift (by le_chain))
     (lt.lift (by le_chain))).bind fun h9 tl =>
   (G.lit true).bind fun h10 u =>

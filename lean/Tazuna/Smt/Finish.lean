@@ -67,7 +67,7 @@ structure FinishOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   checks : PerMachine (fun _ => InstanceChecks) v.machines
 
 def FinishOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (fo : FinishOut L v lf) : Prop :=
-  fo.settle.Valid X ∧ fo.pending.Valid X ∧ SlotsValid X fo.events ∧ SlotsValid X (fo.news.map PendingSlot.slot) ∧
+  fo.settle.Valid X ∧ fo.pending.Valid X ∧ SlotsValid X fo.events ∧ AllIn (SlotOf PendingSlot.slot) X fo.news ∧
     (∀ p ∈ fo.invariants, p.2.Valid X) ∧
     ∀ p ∈ fo.checks.toSigma, ∀ c ∈ p.2.slots, c.occupied.Valid X ∧ c.key.Valid X ∧ ∀ q ∈ c.rules, q.2.Valid X
 
@@ -97,8 +97,8 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) ⟨o.val.owns, o.valid.2.2.2.2.1.le h1⟩
     ⟨⟨f0.tm, o.val, fresh.tm⟩, f0.valid, o.valid.le h1, fresh.valid.le h1⟩).bind fun {t2} h2 sc =>
   have hdone : sc.1.val.terms.done.Valid t2 := sc.1.valid.2.2.2.1
-  (encodePending L senv.toStepEnv (pending.lift (by le_chain)) ⟨(o.val.news ++ sc.1.val.terms.done.news).map PendingSlot.slot,
-    by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1⟩⟩).bind fun {t3} h3 pp =>
+  (encodePending L senv.toStepEnv (pending.lift (by le_chain)) (slotsBy (slot := PendingSlot.slot) ⟨o.val.news ++ sc.1.val.terms.done.news,
+    AllIn.append_iff.2 ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1⟩⟩)).bind fun {t3} h3 pp =>
   (RulesCode.applyIn senv.tys.data hfin.2.1 (by le_chain) ⟨sc.1.val.terms.done.data.id, hdone.1.le h3⟩).bind fun {t4} h4 ri =>
   (encodeInstChecks L v.machines senv.machines senv.ok.machines (by le_chain)
     ⟨sc.1.val.terms.done.tables, fun p hp => (hdone.2.1 p hp).le (by le_chain)⟩ ⟨sc.1.val.terms.done.data.id, hdone.1.le (by le_chain)⟩
@@ -118,8 +118,8 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   .pure (⟨⟨sc.1.val, pp.1.tm, o.val.events ++ sc.1.val.terms.done.events,
       o.val.news ++ sc.1.val.terms.done.news, ri.1.val, rk.1.val⟩,
     sc.1.valid.le (by le_chain), pp.1.valid.le (by le_chain),
-    by rw [slotsValid_append]; exact ⟨o.valid.2.2.2.2.2.2.le (by le_chain), hdone.2.2.2.2.2.2.le (by le_chain)⟩,
-    by rw [List.map_append, slotsValid_append]; exact ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1.le (by le_chain)⟩,
+    AllIn.append_iff.2 ⟨o.valid.2.2.2.2.2.2.le (by le_chain), hdone.2.2.2.2.2.2.le (by le_chain)⟩,
+    AllIn.append_iff.2 ⟨o.valid.2.2.2.1.le (by le_chain), hdone.2.2.2.1.le (by le_chain)⟩,
     fun p hp => (ri.1.valid p hp).le (by le_chain),
     fun p hp c hc' => let h := rk.1.valid p hp c hc'
       ⟨h.1.le (by le_chain), h.2.1.le (by le_chain), fun q hq => (h.2.2 q hq).le (by le_chain)⟩⟩, c)

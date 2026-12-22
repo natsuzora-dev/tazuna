@@ -14,7 +14,7 @@ def Val.term {t : TermTable} : (w : Val) → Build t fun u => { x : TmIn u w.sor
   | .str s => (G.str s).sure G.node_den
   | .ctor d k args => (Val.terms args).bind fun _ xs => (G.ctor d k xs.1).sure fun M =>
       (G.ctor_den d k xs.1 M).trans (congrArg (Val.ctor d k) (xs.2 M))
-def Val.terms {t : TermTable} : (ws : List Val) → Build t fun u => { xs : ArgsIn u // ∀ M, u.dens M xs.args = ws }
+def Val.terms {t : TermTable} : (ws : List Val) → Build t fun u => { xs : ArgsIn u // ∀ M, u.dens M xs.val = ws }
   | [] => .pure ⟨⟨[], fun _ h => nomatch h⟩, fun _ => rfl⟩
   | w :: ws => (Val.term w).bind fun _ x => (Val.terms ws).bind fun h xs => .pure ⟨.cons (x.1.lift h) xs.1, fun M =>
       (congrArg (· :: _) ((x.1.den_at h M).trans (x.2 M))).trans (congrArg (w :: ·) (xs.2 M))⟩
@@ -91,7 +91,7 @@ def otherKeyT {s : SmtSort} {t : TermTable} (f g : TmIn t .bool) (x y : TmIn t s
 def distinctT {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → {t : TermTable} → SlotsValid t S → Build t (TmIn · .bool)
   | [], _, _ => G.lit true
   | (f, xs) :: S, _, hv =>
-    have hv := slotsValid_cons.1 hv
+    have hv := AllIn.cons_iff.1 hv
     (G.allMap S fun hle sl hsl => otherKeyT ⟨f.id, hv.1.1.le hle⟩ ⟨sl.1.id, (hv.2 sl hsl).1.le hle⟩
       ⟨xs.1.id, hv.1.2.1.le hle⟩ ⟨sl.2.1.id, (hv.2 sl hsl).2.1.le hle⟩).bind fun h1 a =>
     (distinctT S (hv.2.le h1)).bind fun h2 r =>

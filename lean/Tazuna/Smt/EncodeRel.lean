@@ -30,9 +30,9 @@ variable {L : Layout}
 
 /-- The terms a DSL code holds are in `X`. -/
 def DslCoding.Valid (X : TermTable) {s : SmtSort} : (c : DslCoding) → c.Code s → Prop
-  | .closure, cc => X.AllValid cc.env
+  | .closure, cc => AllIn ArgValid X cc.env
   | .name, _ => True
-  | .nameEnsures, (_, cc) => X.AllValid cc.env
+  | .nameEnsures, (_, cc) => AllIn ArgValid X cc.env
   | .term, x => x.Valid X
 
 end
@@ -168,7 +168,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs �
   RelWithAlts L (Dsl.val T) (RelDsl.val L) d
 
 def ClosureRel {t : Ty} (f : Fun T t) (c : ClosureCode) : Prop :=
-  X.AllValid c.env ∧ f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
+  AllIn ArgValid X c.env ∧ f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
 
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel X M L f c
@@ -555,9 +555,9 @@ open TermTable
 
 theorem DslCoding.Valid.le {X' : TermTable} (hle : X.Le X') {s : SmtSort} : {c : DslCoding} → {x : c.Code s} →
     c.Valid X x → c.Valid X' x
-  | .closure, _, h => TermTable.AllValid.le h hle
+  | .closure, _, h => AllIn.le (V := ArgValid) h hle
   | .name, _, _ => trivial
-  | .nameEnsures, (_, _), h => TermTable.AllValid.le h hle
+  | .nameEnsures, (_, _), h => AllIn.le (V := ArgValid) h hle
   | .term, _, h => Tm.Valid.le h hle
 
 theorem closureRel_le {X' : TermTable} {t : Ty} {f : Fun T t} {c : ClosureCode} (hle : X.Le X')

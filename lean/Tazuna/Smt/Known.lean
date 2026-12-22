@@ -168,7 +168,7 @@ def itemsIn? (t : TermTable) : (ss : List SmtSort) → (xs : List Nat) → (∀ 
   | s :: ss, x :: xs, h =>
     if hs : t.sortAt x = s then
       (itemsIn? t ss xs fun y hy => h y (List.mem_cons_of_mem _ hy)).map fun ys =>
-        ⟨(⟨x⟩, ys.items), ⟨h x List.mem_cons_self, hs⟩, ys.valid⟩
+        ⟨(⟨x⟩, ys.val), ⟨h x List.mem_cons_self, hs⟩, ys.valid⟩
     else none
   | _, _, _ => none
 
@@ -184,10 +184,6 @@ def flagItemsIn? (t : TermTable) (ss : List SmtSort) : (xs : List Nat) → (∀ 
 /-- `pick` for items. -/
 def pickItems (c a b : TmIn t .bool) (x y : ItemsIn t ss) : Build t (ItemsIn · ss) :=
   if TermTable.isFalse t b.tm then .pure x else if TermTable.isFalse t a.tm then .pure y else itemsIte c x y
-
-/-- The slot `x` holds, read by its selectors. -/
-def slotSels (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) : Build t (SlotIn · ss) :=
-  (sel dt 0 0 x).bind fun h1 f => (sels dt 0 (x.lift h1) ss 1).bind fun h2 xs => .pure ⟨f.lift h2, xs⟩
 
 /-- A slot's flag and its items through the branches and constructors `x` builds: the flag's value, and the items'
 where the flag holds. -/
@@ -268,7 +264,7 @@ variable {t : TermTable} {σ : SmtSort}
 
 /-- The parts of a handle whose node is a call: its body and arguments in `t`, and its value from theirs. -/
 theorem call_kids {x : TmIn t σ} {s' : SmtSort} {b : Nat} {xs : Array Nat} (h : x.node = .call s' b xs) :
-    (⟨b⟩ : Tm σ).Valid t ∧ t.AllValid (xs.toList.map fun y => ⟨t.sortAt y, ⟨y⟩⟩) ∧
+    (⟨b⟩ : Tm σ).Valid t ∧ AllIn ArgValid t (xs.toList.map fun y => ⟨t.sortAt y, ⟨y⟩⟩) ∧
       ∀ M, x.den M = t.den (M.at (t.dens M (xs.toList.map fun y => ⟨t.sortAt y, ⟨y⟩⟩))) b := by
   have hn := x.get?_id h
   have hs : s' = σ := by have := x.sortAt_id; rw [TermTable.sortAt_get hn] at this; exact this
@@ -342,8 +338,8 @@ abbrev Opened (as : List (Σ s, Tm s)) (i : Nat) (t' : TermTable) := {j // Opens
 
 /-- A handle built from `t` whose value is `i`'s read at `as` opens `i`. -/
 theorem opens_of {t t' : TermTable} {as : ArgsIn t} {i : Nat} (hi : i < t.size) (hle : t.Le t') {s : SmtSort}
-    (r : TmIn t' s) (hs : t.sortAt i = s) (hr : ∀ M, r.den M = t.den (M.at (t.dens M as.args)) i) :
-    Opens t' as.args i r.id := fun T hT => by
+    (r : TmIn t' s) (hs : t.sortAt i = s) (hr : ∀ M, r.den M = t.den (M.at (t.dens M as.val)) i) :
+    Opens t' as.val i r.id := fun T hT => by
   have hvi : (⟨i⟩ : Tm s).Valid t := ⟨hi, hs⟩
   refine ⟨(r.valid.le hT).1, by rw [(r.valid.le hT).2, (hvi.le (by le_chain)).2], fun M => ?_⟩
   rw [TermTable.den_le hT M r.id_lt, TermTable.den_le (by le_chain) _ hi,
@@ -352,7 +348,7 @@ theorem opens_of {t t' : TermTable} {as : ArgsIn t} {i : Nat} (hi : i < t.size) 
 
 /-- A node whose value does not read the arguments opens itself. -/
 theorem opens_self {as : ArgsIn t} {i : Nat} (hi : i < t.size)
-    (h : ∀ M, t.den M i = t.den (M.at (t.dens M as.args)) i) : Opens t as.args i i :=
+    (h : ∀ M, t.den M i = t.den (M.at (t.dens M as.val)) i) : Opens t as.val i i :=
   opens_of (s := t.sortAt i) hi (.refl t) ⟨i, hi, rfl⟩ rfl h
 
 /-- The node at `i` with its children replaced by ids that open them fits at the end of their table. -/
@@ -364,10 +360,10 @@ theorem rebuild_fits {t t1 : TermTable} {as : List (Σ s, Tm s)} {i : Nat} {n : 
 
 /-- A node other than a call or a parameter, rebuilt on ids that open its children, opens it. -/
 theorem opens_rebuild {t t1 t2 : TermTable} {as : ArgsIn t} {i : Nat} {n : Node} (hg : t.get? i = some n)
-    (h1 : t.Le t1) (h2 : t1.Le t2) {rs : List Nat} (hr : Forall2 (Opens t1 as.args) n.kids rs)
+    (h1 : t.Le t1) (h2 : t1.Le t2) {rs : List Nat} (hr : Forall2 (Opens t1 as.val) n.kids rs)
     (hl : rs.length = n.kids.length) (hc : n.call? = none) (hp : ∀ s k, n ≠ .param s k)
     (x : TmIn t2 (n.setKids rs hl).sort) (hx : ∀ M, x.den M = ((n.setKids rs hl).map fun j M' => t1.den M' j).eval M) :
-    Opens t2 as.args i x.id :=
+    Opens t2 as.val i x.id :=
   have hi := TermTable.get?_lt hg
   opens_of hi (by le_chain) x (by rw [NodeF.sort_setKids, TermTable.sortAt_get hg]) fun M => by
     rw [hx M, TermTable.den_opens hc hp M _ hl (Ir.forall2_imp (fun _ _ o => (o t1 (.refl _)).2.2 M) hr),
@@ -375,17 +371,17 @@ theorem opens_rebuild {t t1 t2 : TermTable} {as : ArgsIn t} {i : Nat} {n : Node}
 
 /-- The argument `i` of `as`, where it has sort `s`; else the parameter called at `as`. -/
 def paramAt (as : ArgsIn t) (s : SmtSort) (i : Nat) : Build t (TmIn · s) :=
-  match h : as.args[i]? with
+  match h : as.val[i]? with
   | some ⟨s', x⟩ =>
     if hs : s' = s then .pure ⟨x.id, by subst hs; exact as.valid _ (List.mem_of_getElem? h)⟩
     else (param s i).bind fun h1 p => call p (as.lift h1)
   | none => (param s i).bind fun h1 p => call p (as.lift h1)
 
 theorem paramAt_den (as : ArgsIn t) (s : SmtSort) (i : Nat) (M : SolverModel) :
-    (paramAt as s i).den M = (M.at (t.dens M as.args)).params i := by
+    (paramAt as s i).den M = (M.at (t.dens M as.val)).params i := by
   have hcall : ((param (t := t) s i).bind fun h1 p => call p (as.lift h1)).den M =
-      (M.at (t.dens M as.args)).params i := by
-    simp only [Build.bind_den, call_den, ArgsIn.lift_args, Build.val_den, param_den,
+      (M.at (t.dens M as.val)).params i := by
+    simp only [Build.bind_den, call_den, In.lift_val, Build.val_den, param_den,
       TermTable.dens_le (param (t := t) s i).le M as.valid]
   unfold paramAt
   split
@@ -393,15 +389,15 @@ theorem paramAt_den (as : ArgsIn t) (s : SmtSort) (i : Nat) (M : SolverModel) :
     split
     · rename_i hs
       subst hs
-      have e : (t.dens M as.args)[i]? = some (t.den M x.id) := by simp [TermTable.dens, h]
+      have e : (t.dens M as.val)[i]? = some (t.den M x.id) := by simp [TermTable.dens, h]
       exact (SolverModel.at_params M e).symm
     · exact hcall
   · exact hcall
 
 /-- The parameter at node `i`, read at `as`, recorded as opening `i`. -/
 def openParam (as : ArgsIn t) (i : Nat) (hi : i < t.size) {s : SmtSort} {p : Nat} (hn : t.node i hi = .param s p)
-    (m : SubstMemo t as.args) : Build t (Opened as.args i) :=
-  (paramAt as s p).bindSat (P := fun r => ∀ M, r.den M = (M.at (t.dens M as.args)).params p) (paramAt_den as s p)
+    (m : SubstMemo t as.val) : Build t (Opened as.val i) :=
+  (paramAt as s p).bindSat (P := fun r => ∀ M, r.den M = (M.at (t.dens M as.val)).params p) (paramAt_den as s p)
     fun h1 r hr =>
       have o := opens_of hi h1 r (by rw [TermTable.sortAt_node hi, hn]; rfl) fun M => by
         rw [hr M, TermTable.den_node hi, hn]; rfl
@@ -410,8 +406,8 @@ def openParam (as : ArgsIn t) (i : Nat) (hi : i < t.size) {s : SmtSort} {p : Nat
 mutual
 /-- The node `i` read at the arguments `as` with its branches and constructors built here: a parameter is its
 argument, a literal is itself, and each other part is called at `as`. Each id is opened once (the memo). -/
-def openId {t : TermTable} (as : ArgsIn t) (i : Nat) (hi : i < t.size) (m : SubstMemo t as.args) :
-    Build t (Opened as.args i) :=
+def openId {t : TermTable} (as : ArgsIn t) (i : Nat) (hi : i < t.size) (m : SubstMemo t as.val) :
+    Build t (Opened as.val i) :=
   match m.find? i with
   | some ⟨j, o⟩ => .pure (⟨j, o⟩, m)
   | none =>
@@ -428,14 +424,14 @@ def openId {t : TermTable} (as : ArgsIn t) (i : Nat) (hi : i < t.size) (m : Subs
             have o := opens_rebuild (TermTable.get?_node hi) h1 h2 r.1.2 hl (by rw [show t.node i hi = _ from hn]; rfl) (fun _ _ e => by rw [show t.node i hi = _ from hn] at e; cases e) x hx
             .pure (⟨x.id, o⟩, (r.2.grow h2).set i x.id o)
     | _ =>
-      (call ⟨i, hi, rfl⟩ as).bindSat (P := fun r => ∀ M, r.den M = t.den (M.at (t.dens M as.args)) i)
+      (call ⟨i, hi, rfl⟩ as).bindSat (P := fun r => ∀ M, r.den M = t.den (M.at (t.dens M as.val)) i)
         (fun M => call_den _ as M) fun h1 r hr =>
           have o := opens_of hi h1 r rfl hr
           .pure (⟨r.id, o⟩, (m.grow h1).set i r.id o)
 termination_by (i, 1, 0)
 def openKids {t : TermTable} (as : ArgsIn t) (i : Nat) (hi : i < t.size) :
-    (ks : List Nat) → (∀ j ∈ ks, j < i) → SubstMemo t as.args →
-    Build t fun t' => {rs : List Nat // Forall2 (Opens t' as.args) ks rs} × SubstMemo t' as.args
+    (ks : List Nat) → (∀ j ∈ ks, j < i) → SubstMemo t as.val →
+    Build t fun t' => {rs : List Nat // Forall2 (Opens t' as.val) ks rs} × SubstMemo t' as.val
   | [], _, m => .pure (⟨[], trivial⟩, m)
   | k :: ks, h, m =>
     (openId as k (Nat.lt_trans (h k List.mem_cons_self) hi) m).bind fun h1 r =>
@@ -453,7 +449,7 @@ def openCall (body : TmIn t s) (as : ArgsIn t) : Build t (TmIn · s) :=
     .pure ⟨r.1.1, (r.1.2 _ (.refl _)).1, by rw [(r.1.2 _ (.refl _)).2.1, (body.valid.le h1).2]⟩
 
 theorem openCall_den (body : TmIn t s) (as : ArgsIn t) (M : SolverModel) :
-    (openCall body as).den M = body.den (M.at (t.dens M as.args)) := by
+    (openCall body as).den M = body.den (M.at (t.dens M as.val)) := by
   have o := (openId as body.id body.id_lt .empty).val.1.2 _ (.refl _)
   have hle := (openId as body.id body.id_lt .empty).le
   simp only [openCall, Build.bind_den, Build.pure_den, TmIn.den]
@@ -621,45 +617,62 @@ theorem testK_den {d k : Nat} (x : TmIn t (.dt d)) (M : SolverModel) :
     split <;> simp_all
   · exact isK_den _ M
 
-/-- `caseK`'s claim on what it built from a handle whose value is `v`: its flag is the tester's value, and where the
-flag holds its value is the selector's. -/
-def CaseIn (M : SolverModel) (d k j : Nat) (v : Val) {t' : TermTable} (r : TmIn t' .bool × TmIn t' s) : Prop :=
-  r.1.den M = .bool (v.is d k) ∧ (r.1.den M = .bool true → r.2.den M = M.sel d k j v)
+theorem iteG_keeps (c a b : TmIn t .bool) : (iteG c a b).Keeps fun X r =>
+    ∀ M, X.den M r.id = if (X.den M c.id).toBool then X.den M a.id else X.den M b.id := fun X hX M => by
+  have hle := (iteG c a b).le.trans hX
+  rw [TmIn.den_at _ hX, Build.val_den, iteG_den, TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle]
 
-theorem caseK_sat {d k j : Nat} (x : TmIn t (.dt d)) (M : SolverModel) :
-    (caseK (s := s) d k j x).Sat (CaseIn M d k j (x.den M)) := by
+/-- A test and a value where it holds, as the constructor `k`'s tester and selector `j` answer them. -/
+def CaseOk (X : TermTable) (M : SolverModel) (d k j : Nat) (x : Tm (.dt d)) (r : Tm .bool × Tm s) : Prop :=
+  X.den M r.1.id = .bool ((X.den M x.id).is d k) ∧
+    (X.den M r.1.id = .bool true → X.den M r.2.id = M.sel d k j (X.den M x.id))
+
+theorem pick_keeps (c a b : TmIn t .bool) (x y : TmIn t s) : (pick c a b x y).Keeps fun X r => ∀ M,
+    (if (X.den M c.id).toBool then X.den M a.id else X.den M b.id) = .bool true →
+      X.den M r.id = if (X.den M c.id).toBool then X.den M x.id else X.den M y.id := fun X hX M hg => by
+  have hle := (pick c a b x y).le.trans hX
+  rw [TmIn.den_at c hle, TmIn.den_at a hle, TmIn.den_at b hle] at hg
+  rw [TmIn.den_at _ hX, Build.val_den, pick_den c a b x y M hg, TmIn.den_at c hle, TmIn.den_at x hle, TmIn.den_at y hle]
+
+theorem _root_.Tazuna.Smt.TmIn.ite_at {x : TmIn t s} {s' : SmtSort} {c a b : Nat} (h : x.node = .ite s' c a b) {X : TermTable}
+    (hX : t.Le X) (M : SolverModel) : X.den M x.id = if (X.den M c).toBool then X.den M a else X.den M b := by
+  have hk := TmIn.ite_kids h
+  rw [TmIn.den_at x hX, hk.2.2 M, TermTable.den_le hX M hk.1.1.1, TermTable.den_le hX M hk.1.2.1.1,
+    TermTable.den_le hX M hk.1.2.2.1]
+
+theorem caseK_keeps {d k j : Nat} (x : TmIn t (.dt d)) :
+    (caseK (s := s) d k j x).Keeps fun X r => ∀ M, CaseOk X M d k j x.tm (r.1.tm, r.2.tm) := by
   obtain ⟨i, hv⟩ := x
   induction i using Nat.strongRecOn generalizing t with
   | _ i ih =>
-  have ih' : ∀ {t : TermTable} (y : TmIn t (.dt d)), y.id < i →
-      (caseK (s := s) d k j y).Sat (CaseIn M d k j (y.den M)) := fun y hy => by
-    obtain ⟨b, hb⟩ := y; exact ih b hy hb
   rw [caseK]
   split
   · rename_i c a b h
     have hk := TmIn.ite_kids h
-    have ea := ih' (⟨a, hk.1.2.1⟩ : TmIn t _) hk.2.1.2.1
-    have eb := ih' ((⟨b, hk.1.2.2⟩ : TmIn t _).lift (caseK (s := s) d k j ⟨a, hk.1.2.1⟩).le) hk.2.1.2.2
-    simp only [Build.Sat, CaseIn, TmIn.den_lift] at ea eb
-    simp only [Build.bind_sat]
-    simp only [Build.Sat, Build.pure, CaseIn, TmIn.den_lift, Build.val_den, iteG_den]
-    rw [hk.2.2 M]
-    refine ⟨?_, fun hg => ?_⟩
-    · rw [ea.1, eb.1]; simp only [TmIn.den]; split <;> simp_all
-    · rw [pick_den _ _ _ _ _ M (by simpa only [TmIn.den_lift] using hg)]
-      simp only [TmIn.den_lift]
-      simp only [TmIn.den] at hg ea eb ⊢
-      split <;> rename_i hcv <;> simp only [hcv, ite_true, ite_false, Bool.false_eq_true] at hg ⊢
-      · exact ea.2 hg
-      · exact eb.2 hg
-  · simp only [Build.bind_sat]
-    simp only [Build.Sat, Build.pure, CaseIn, TmIn.den_lift, Build.val_den, isK_den, selF_den]
-    exact ⟨trivial, fun _ => trivial⟩
+    refine .bind (ih a hk.2.1.2.1 hk.1.2.1) fun h1 ra ha => ?_
+    refine .bind (ih b hk.2.1.2.2 (hk.1.2.2.le h1)) fun h2 rb hb => ?_
+    refine .bind (iteG_keeps _ _ _) fun h3 g hg => .bind (pick_keeps _ _ _ _ _) fun h4 v hv' X hX M => ?_
+    have ea := ha X (by le_chain) M
+    have eb := hb X (by le_chain) M
+    have eg := hg X (by le_chain) M
+    have ev := hv' X hX M
+    have ex := TmIn.ite_at h (X := X) (by le_chain) M
+    simp only [CaseOk, TmIn.tm, TmIn.lift_id, Build.pure] at ea eb eg ev ex ⊢
+    rw [ex, eg]
+    refine ⟨by split <;> simp_all, fun ht => (ev ht).trans ?_⟩
+    split <;> rename_i hc <;> simp only [hc, ite_true, ite_false, Bool.false_eq_true] at ht ⊢
+    · exact ea.2 ht
+    · exact eb.2 ht
+  · refine .bind (Q' := fun X r => ∀ M, X.den M r.id = .bool ((X.den M i).is d k)) (fun X hX M => ?_) fun h1 g hg => ?_
+    · rw [TmIn.den_at _ hX, Build.val_den, isK_den, ← TmIn.den_at _ ((Build.le _).trans hX)]
+    · refine .bind (Q' := fun X r => ∀ M, X.den M r.id = M.sel d k j (X.den M i)) (fun X hX M => ?_) fun h2 v hv' X hX M =>
+        ⟨hg X (by le_chain) M, fun _ => hv' X hX M⟩
+      rw [TmIn.den_at _ hX, Build.val_den, selF_den, ← TmIn.den_at _ ((Build.le _).trans hX)]; rfl
 
 variable {ss : List SmtSort}
 
 theorem itemsIn?_spec : (ss : List SmtSort) → (xs : List Nat) → (h : ∀ x ∈ xs, x < t.size) → {ys : ItemsIn t ss} →
-    itemsIn? t ss xs h = some ys → xs.length = ss.length ∧ ∀ M, ys.dens M = xs.map (t.den M)
+    itemsIn? t ss xs h = some ys → xs.length = ss.length ∧ ∀ M, ys.val.dens t M = xs.map (t.den M)
   | [], [], _, _, hy => by cases hy; exact ⟨rfl, fun _ => rfl⟩
   | s :: ss, x :: xs, h, ys, hy => by
     simp only [itemsIn?] at hy
@@ -668,14 +681,14 @@ theorem itemsIn?_spec : (ss : List SmtSort) → (xs : List Nat) → (h : ∀ x �
       have ih := itemsIn?_spec ss xs _ hz
       refine ⟨by simp [ih.1], fun M => ?_⟩
       have e := ih.2 M
-      simp only [ItemsIn.dens, SlotItems.dens, List.map_cons] at e ⊢
+      simp only [SlotItems.dens, List.map_cons] at e ⊢
       rw [e]
     · cases hy
   | [], _ :: _, _, _, hy | _ :: _, [], _, _, hy => by simp [itemsIn?] at hy
 
 theorem flagItemsIn?_spec : {xs : List Nat} → {h : ∀ x ∈ xs, x < t.size} → {r : SlotIn t ss} →
     flagItemsIn? t ss xs h = some r →
-    ∃ f ys, xs = f :: ys ∧ r.flag.id = f ∧ ys.length = ss.length ∧ ∀ M, r.items.dens M = ys.map (t.den M)
+    ∃ f ys, xs = f :: ys ∧ r.flag.id = f ∧ ys.length = ss.length ∧ ∀ M, r.items.val.dens t M = ys.map (t.den M)
   | f :: xs, h, r, hr => by
     simp only [flagItemsIn?] at hr
     split at hr
@@ -685,66 +698,54 @@ theorem flagItemsIn?_spec : {xs : List Nat} → {h : ∀ x ∈ xs, x < t.size} �
     · cases hr
   | [], _, _, hr => by simp [flagItemsIn?] at hr
 
-theorem pickItems_sat (c a b : TmIn t .bool) (x y : ItemsIn t ss) (M : SolverModel)
-    (hg : (if (c.den M).toBool then a.den M else b.den M) = .bool true) :
-    (pickItems c a b x y).Sat fun r => r.dens M = if (c.den M).toBool then x.dens M else y.dens M := by
+theorem pickItems_keeps (c a b : TmIn t .bool) (x y : ItemsIn t ss) : (pickItems c a b x y).Keeps fun X r => ∀ M,
+    (if (X.den M c.id).toBool then X.den M a.id else X.den M b.id) = .bool true →
+      r.val.dens X M = if (X.den M c.id).toBool then x.val.dens X M else y.val.dens X M := by
   unfold pickItems
   split
   · rename_i h
-    have eb : b.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h M
-    show x.dens M = _
+    refine fun X hX M hg => ?_
     split
     · rfl
-    · rename_i hc; simp only [hc, Bool.false_eq_true, ite_false, eb] at hg; cases hg
+    · rename_i hc; simp [hc, show X.den M b.id = _ from TermTable.isFalse_den hX h M] at hg
   · split
     · rename_i _ h
-      have ea : a.den M = .bool false := TermTable.isFalse_den (TermTable.Le.refl _) h M
-      show y.dens M = _
+      refine fun X hX M hg => ?_
       split
-      · rename_i hc; simp only [hc, ite_true, ea] at hg; cases hg
+      · rename_i hc; simp [hc, show X.den M a.id = _ from TermTable.isFalse_den hX h M] at hg
       · rfl
-    · exact itemsIte_sat c M x y
+    · exact (itemsIte_keeps c x y).mono fun _ _ h M _ => h M
 
-/-- `slotK`'s claim on what it built from a handle whose value is `v`: its flag is the slot's flag, and where it holds
-its items are the slot's. -/
-def SlotSat (M : SolverModel) (dt : Nat) (v : Val) {t' : TermTable} (r : SlotIn t' ss) : Prop :=
-  r.flag.den M = M.sel dt 0 0 v ∧
-    (r.flag.den M = .bool true → r.items.dens M = (List.range' 1 ss.length).map fun i => M.sel dt 0 i v)
-
-theorem slotSels_sat (dt : Nat) (x : TmIn t (.dt dt)) (M : SolverModel) :
-    (slotSels dt ss x).Sat (SlotSat M dt (x.den M)) := by
-  have hs := sels_sat dt 0 M (x.lift (sel (s := .bool) dt 0 0 x).le) ss 1
-  simp only [Build.Sat, TmIn.den_lift] at hs
-  simp only [slotSels, Build.bind_sat]
-  simp only [Build.Sat, Build.pure, SlotSat, TmIn.den_lift, Build.val_den, sel_den]
-  exact ⟨trivial, fun _ => hs⟩
-
-theorem slotK_sat (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) (M : SolverModel) :
-    (slotK dt ss x).Sat (SlotSat M dt (x.den M)) := by
+/-- What `slotK` built from `x` claims: its flag is the slot's flag, and where it holds its items are the slot's. -/
+theorem slotK_keeps (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) :
+    (slotK dt ss x).Keeps fun X r => ∀ M, X.den M r.flag.id = M.sel dt 0 0 (X.den M x.id) ∧
+      (X.den M r.flag.id = .bool true →
+        r.items.val.dens X M = (List.range' 1 ss.length).map fun i => M.sel dt 0 i (X.den M x.id)) := by
   obtain ⟨i, hv⟩ := x
   induction i using Nat.strongRecOn generalizing t with
   | _ i ih =>
-  have ih' : ∀ {t : TermTable} (y : TmIn t (.dt dt)), y.id < i → (slotK dt ss y).Sat (SlotSat M dt (y.den M)) :=
-    fun y hy => by obtain ⟨b, hb⟩ := y; exact ih b hy hb
+  have hsels : (slotSels dt ss (⟨i, hv⟩ : TmIn t (.dt dt))).Keeps fun X r => ∀ M, X.den M r.flag.id = M.sel dt 0 0 (X.den M i) ∧
+      (X.den M r.flag.id = .bool true →
+        r.items.val.dens X M = (List.range' 1 ss.length).map fun j => M.sel dt 0 j (X.den M i)) :=
+    (slotSels_keeps _).mono fun _ _ h M => ⟨(h M).1, fun _ => (h M).2⟩
   rw [slotK]
   split
   · rename_i c a b h
     have hk := TmIn.ite_kids h
-    have ea := ih' (⟨a, hk.1.2.1⟩ : TmIn t _) hk.2.1.2.1
-    have eb := ih' ((⟨b, hk.1.2.2⟩ : TmIn t _).lift (slotK dt ss ⟨a, hk.1.2.1⟩).le) hk.2.1.2.2
-    simp only [Build.Sat, SlotSat, TmIn.den_lift] at ea eb
-    simp only [Build.bind_sat]
-    simp only [Build.Sat, Build.pure, SlotSat, TmIn.den_lift, Build.val_den, iteG_den]
-    rw [hk.2.2 M]
-    refine ⟨?_, fun hg => ?_⟩
-    · rw [ea.1, eb.1]; simp only [TmIn.den]; split <;> simp_all
-    · refine Eq.trans (pickItems_sat _ _ _ _ _ M ?hg) ?rest
-      case hg => simpa only [TmIn.den_lift] using hg
-      simp only [TmIn.den_lift, ItemsIn.dens_lift]
-      simp only [TmIn.den] at hg ea eb ⊢
-      split <;> rename_i hcv <;> simp only [hcv, ite_true, ite_false, Bool.false_eq_true] at hg ⊢
-      · exact ea.2 hg
-      · exact eb.2 hg
+    refine .bind (ih a hk.2.1.2.1 hk.1.2.1) fun h1 ra ha => ?_
+    refine .bind (ih b hk.2.1.2.2 (hk.1.2.2.le h1)) fun h2 rb hb => ?_
+    refine .bind (iteG_keeps _ _ _) fun h3 g hg => .bind (pickItems_keeps _ _ _ _ _) fun h4 xs hxs X hX M => ?_
+    have ea := ha X (by le_chain) M
+    have eb := hb X (by le_chain) M
+    have eg := hg X (by le_chain) M
+    have ev := hxs X hX M
+    have ex := TmIn.ite_at h (X := X) (by le_chain) M
+    simp only [TmIn.lift_id, Build.pure] at ea eb eg ev ex ⊢
+    rw [ex, eg]
+    refine ⟨by split <;> simp_all, fun ht => (ev ht).trans ?_⟩
+    split <;> rename_i hc <;> simp only [hc, ite_true, ite_false, Bool.false_eq_true] at ht ⊢
+    · exact ea.2 ht
+    · exact eb.2 ht
   · rename_i d' k fs h
     split
     · rename_i r hk0 hr
@@ -752,32 +753,20 @@ theorem slotK_sat (dt : Nat) (ss : List SmtSort) (x : TmIn t (.dt dt)) (M : Solv
       have hg := TmIn.get?_id _ h
       obtain rfl := TermTable.ctor_dt (a := ⟨i⟩) hv hg
       obtain ⟨f, ys, hfs, hf, hlen, hd⟩ := flagItemsIn?_spec hr
-      have et : t.den M i = .ctor d' 0 (t.den M f :: ys.map (t.den M)) := by
-        rw [TermTable.den_get hg]; simp [NodeF.map, NodeF.eval, hfs]
-      simp only [Build.Sat, Build.pure, SlotSat, TmIn.den, hf, et]
+      intro X (hX : t.Le X) M
+      have et : X.den M i = .ctor d' 0 (t.den M f :: ys.map (t.den M)) := by
+        rw [TermTable.den_le hX M hv.1, TermTable.den_get hg]; simp [NodeF.map, NodeF.eval, hfs]
+      dsimp only [Build.pure]
+      rw [et, TmIn.den_at r.flag hX, TmIn.den, hf]
       refine ⟨by simp, fun _ => ?_⟩
-      rw [hd M, sels_ctor M 1 ss.length (by simp [hlen]; omega)]
+      rw [SlotItems.dens_le hX M r.items.valid, hd M, sels_ctor M 1 ss.length (by simp [hlen]; omega)]
       simp
-    · exact slotSels_sat dt _ M
-  · exact slotSels_sat dt _ M
+    · exact hsels
+  · exact hsels
 
 end G
 
 namespace TermTable
-
-/-- `caseK`'s contract: its flag is the tester's value, and where it holds its value is the selector's. -/
-def CaseOk {s : SmtSort} (T : TermTable) (M : SolverModel) (d k j : Nat) (t : Tm (.dt d)) (r : Tm .bool × Tm s) :
-    Prop :=
-  T.den M r.1.id = .bool ((T.den M t.id).is d k) ∧
-    (T.den M r.1.id = .bool true → T.den M r.2.id = M.sel d k j (T.den M t.id))
-
-theorem _root_.Tazuna.Smt.G.caseK_keeps {s : SmtSort} {d k j : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
-    (G.caseK (s := s) d k j x).Keeps fun X r => ∀ M, CaseOk X M d k j x.tm (r.1.tm, r.2.tm) := fun X hX M => by
-  have hle := (G.caseK (s := s) d k j x).le
-  have e := G.caseK_sat (s := s) (k := k) (j := j) x M
-  simp only [Build.Sat, G.CaseIn, TmIn.den] at e
-  simp only [CaseOk, TmIn.tm, TermTable.den_le hX M (TmIn.id_lt _), TermTable.den_le (hle.trans hX) M x.valid.1]
-  exact e
 
 theorem _root_.Tazuna.Smt.G.selK_keeps {s : SmtSort} {d k j : Nat} {t : TermTable} (x : TmIn t (.dt d)) :
     (G.selK d k j x : Build t (TmIn · s)).Keeps fun X r => ∀ M, X.den M r.id = M.sel d k j (X.den M x.id) := fun X hX M => by

@@ -18,7 +18,7 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
   (G.lit true).bind fun h2 f =>
   (G.int 0).bind fun h3 q =>
   have hev3 : SlotsValid _ ([(f.tm, wr.1.tm, ())] : List (Slot [L.sort v.event])) :=
-    slotsValid_cons.2 ⟨⟨(f.lift h3).valid, wr.1.valid.le (by le_chain), trivial⟩, slotsValid_nil⟩
+    AllIn.cons_iff.2 ⟨⟨(f.lift h3).valid, wr.1.valid.le (by le_chain), trivial⟩, AllIn.nil⟩
   (encodeEvents L senv _ (by le_chain) hev3 (S.now.lift (by le_chain)) (S.data.lift (by le_chain))
     (S.tables.lift (by le_chain)) (S.nextId.lift (by le_chain)) q).bind
     fun h4 eo =>

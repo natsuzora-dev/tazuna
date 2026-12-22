@@ -276,7 +276,7 @@ section
 variable {L : Layout}
 
 theorem CodesIn.terms_sorts : {ts : List Ty} → {h : termsCoded ts} → {t : TermTable} → {c : CodesIn L ts t} →
-    (c.terms ts h).args.map (·.1) = ts.map L.sort
+    (c.terms ts h).val.map (·.1) = ts.map L.sort
   | [], _, _, _ => rfl
   | _ :: _, _, _, ⟨(_, _), _⟩ => congrArg (_ :: ·) CodesIn.terms_sorts
 
@@ -285,8 +285,8 @@ def CodeIn.single {a : Ty} {t : TermTable} (c : CodeIn L a t) : CodesIn L [a] t 
 
 /-- A term built as `body` read at `as` stays that. -/
 theorem _root_.Tazuna.Smt.Build.keeps_at {t : TermTable} {s : SmtSort} {x : Build t (TmIn · s)} {body : Tm s} (hb : body.Valid t)
-    (as : ArgsIn t) (h : ∀ M, x.den M = t.den (M.at (t.dens M as.args)) body.id) :
-    x.Keeps fun X r => ∀ M, X.den M r.id = X.den (M.at (X.dens M as.args)) body.id := fun X hX M => by
+    (as : ArgsIn t) (h : ∀ M, x.den M = t.den (M.at (t.dens M as.val)) body.id) :
+    x.Keeps fun X r => ∀ M, X.den M r.id = X.den (M.at (X.dens M as.val)) body.id := fun X hX M => by
   have hle := x.le.trans hX
   rw [TmIn.den_at _ hX, Build.val_den, h, TermTable.dens_le hle M as.valid, TermTable.den_le hle _ hb.1]
 
@@ -295,7 +295,7 @@ open TermTable
 /-- What a call builds in `u`: the result `o` and the application's condition `c`, each the definition's read at the arguments, whichever
 arm it takes. -/
 abbrev CallMeans (X : TermTable) {t u : TermTable} {s : SmtSort} (out : Tm s) (appFits : Tm .bool) (as : ArgsIn t) (o : TmIn u s) (c : TmIn u .bool) : Prop :=
-  ∀ M, X.den M o.id = X.den (M.at (X.dens M as.args)) out.id ∧ X.den M c.id = X.den (M.at (X.dens M as.args)) appFits.id
+  ∀ M, X.den M o.id = X.den (M.at (X.dens M as.val)) out.id ∧ X.den M c.id = X.den (M.at (X.dens M as.val)) appFits.id
 
 section
 variable {ps : List Ty} {r : Ty} {d : HandlerDef L ps r} {X0 t : TermTable}
@@ -360,7 +360,7 @@ theorem HandlerDef.Ok.means {u X : TermTable} {f : Closure T (.fn ps r)} (hd : d
   intro M hh vs hvs
   have hl := h0.trans hX
   obtain ⟨e1, e2⟩ := ((hd.le hl).2 M).2 ((Holds.le hl hd.1.2.1.1).2 hh) vs _ (rels_terms (h := d.hps) hX (hvs.le hX))
-  have hf : X.Holds M c.tm ↔ X.Holds (M.at (X.dens M (xs.terms ps d.hps).args)) d.appFits := by
+  have hf : X.Holds M c.tm ↔ X.Holds (M.at (X.dens M (xs.terms ps d.hps).val)) d.appFits := by
     simp only [Holds]; exact (congrArg (Val.toBool · = true) (h M).2).to_iff
   exact ⟨hf.trans e1, fun hc => (rel_term d.hr _ hu).2 ((h M).1 ▸ e2 (hf.1 hc))⟩
 
@@ -382,8 +382,8 @@ end
 the definition's read at the arguments. -/
 abbrev SiteCallMeans (X : TermTable) {t u : TermTable} {s : SmtSort} (out : Tm s) (fits appFits : Tm .bool) (as : ArgsIn t) (o : TmIn u s)
     (c1 c2 : TmIn u .bool) : Prop :=
-  ∀ M, X.den M o.id = X.den (M.at (X.dens M as.args)) out.id ∧ X.den M c1.id = X.den (M.at (X.dens M as.args)) fits.id ∧
-    X.den M c2.id = X.den (M.at (X.dens M as.args)) appFits.id
+  ∀ M, X.den M o.id = X.den (M.at (X.dens M as.val)) out.id ∧ X.den M c1.id = X.den (M.at (X.dens M as.val)) fits.id ∧
+    X.den M c2.id = X.den (M.at (X.dens M as.val)) appFits.id
 
 section
 variable {Γ ps : List Ty} {r : Ty} {d : SiteDef T L Γ ps r} {X0 t : TermTable}
@@ -392,7 +392,7 @@ variable {Γ ps : List Ty} {r : Ty} {d : SiteDef T L Γ ps r} {X0 t : TermTable}
 def SiteDef.args (d : SiteDef T L Γ ps r) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) : ArgsIn t :=
   let as := σ.terms Γ (termsCoded_of_all (all_termCoded_of_env d.hΓ d.hF))
   let bs := xs.terms ps d.hps
-  ⟨as.args ++ bs.args, fun x hx => (List.mem_append.1 hx).elim (as.valid x) (bs.valid x)⟩
+  ⟨as.val ++ bs.val, fun x hx => (List.mem_append.1 hx).elim (as.valid x) (bs.valid x)⟩
 
 /-- The site's function at the environment `σ` applied to `xs`: its result, its environment's fitting condition, and
 its application's. -/
@@ -442,7 +442,7 @@ theorem SiteDef.Ok.means {u X : TermTable} {s : StructureFreeSite T Γ (.fn ps r
       (X.Holds M c1.tm → X.Holds M c2.tm → Rel M L X r ((s.fn env).eval vs) o.val) := by
   intro M env hρ vs hvs
   obtain ⟨h1, h2, h3⟩ := h M
-  rw [show X.dens M (d.args σ xs).args = _ ++ _ from TermTable.dens_append _ _ _ _] at h1 h2 h3
+  rw [show X.dens M (d.args σ xs).val = _ ++ _ from TermTable.dens_append _ _ _ _] at h1 h2 h3
   obtain ⟨e1, e2⟩ := (hd.le (h0.trans hX)).2 M env _ vs _
     (rels_terms (h := termsCoded_of_all (all_termCoded_of_env d.hΓ d.hF)) hX (hρ.le hX)) (rels_terms (h := d.hps) hX (hvs.le hX))
   have f1 := (congrArg (Val.toBool · = true) h2).to_iff

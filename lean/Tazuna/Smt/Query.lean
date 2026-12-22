@@ -197,13 +197,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
     | nil =>
       rw [hb] at hbroken
       have hr := (hres.2 (hc2 hbroken))
-      have e : (v.queries.get i).resolve.eval (Ty.up _ hsf.contextArgs (Step.queryContext s s.data caller payload, ())) =
-          Ty.up _ hsf.result ((v.queries.get i).resolve.fn (Step.queryContext s s.data caller payload, ())) := by
-        have e0 : (v.queries.get i).resolve.eval =
-            Ty.up _ (v.queries.get i).resolve.ht (v.queries.get i).resolve.fn := by
-          unfold Fun.fn; rw [Ty.up_down]
-        rw [e0]; exact Ty.up_fn _ _ _ hsf.contextArgs hsf.result _ _
-      erw [e] at hr
+      erw [(v.queries.get i).resolve.eval_up hsf.contextArgs hsf.result] at hr
       simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done,
         Step.haltState]
       exact ⟨trivial, trivial, (rel_term hq.2 _ l3).1 hr⟩

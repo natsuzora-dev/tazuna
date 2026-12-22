@@ -65,7 +65,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (StepTermsIn.pick (act.lift h4) ⟨oc.1.val.terms, oc.1.valid.2⟩ (tm.bare.lift (by le_chain))).bind
       fun h5 t1 =>
     (encodeSettle senv live f (k + 1) (by le_chain) (now.lift (by le_chain))
-      ⟨S.val ++ t1.val.done.owns, slotsValid_append_map (S.valid.le (by le_chain)) t1.valid.2.1.2.2.2.2.1⟩ t1).bind
+      ⟨S.val ++ t1.val.done.owns, AllIn.append_iff.2 ⟨S.valid.le (by le_chain), t1.valid.2.1.2.2.2.2.1⟩⟩ t1).bind
       fun h6 rc =>
     (G.lit true).bind fun h7 tb =>
     (G.ite (act.lift (by le_chain)) (oc.2.lift (by le_chain))
@@ -80,9 +80,9 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
             owns := t1.val.done.owns ++ rc.1.val.terms.done.owns,
             events := t1.val.done.events ++ rc.1.val.terms.done.events } }⟩,
       List.forall_mem_cons.2 ⟨⟨act.valid.le (by le_chain), oc.1.valid.le (by le_chain)⟩, hr.1⟩, hr.2.1, hrv.1,
-      ⟨hrv.2.1.1, hrv.2.1.2.1, hrv.2.1.2.2.1, slotsValid_append_map ht1v.2.1.2.2.2.1 hrv.2.1.2.2.2.1,
-        slotsValid_append_map ht1v.2.1.2.2.2.2.1 hrv.2.1.2.2.2.2.1, hrv.2.1.2.2.2.2.2.1,
-        slotsValid_append.2 ⟨ht1v.2.1.2.2.2.2.2.2, hrv.2.1.2.2.2.2.2.2⟩⟩, hrv.2.2⟩, cc)
+      ⟨hrv.2.1.1, hrv.2.1.2.1, hrv.2.1.2.2.1, AllIn.append_iff.2 ⟨ht1v.2.1.2.2.2.1, hrv.2.1.2.2.2.1⟩,
+        AllIn.append_iff.2 ⟨ht1v.2.1.2.2.2.2.1, hrv.2.1.2.2.2.2.1⟩, hrv.2.1.2.2.2.2.2.1,
+        AllIn.append_iff.2 ⟨ht1v.2.1.2.2.2.2.2.2, hrv.2.1.2.2.2.2.2.2⟩⟩, hrv.2.2⟩, cc)
 
 end
 

@@ -11,7 +11,7 @@ variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 theorem adt_keeps (M : SolverModel) {i : Nat} {args : List Ty} {hs : L.sort (.adt i args) = .dt (L.dtOf (.adt i args))}
     (v : Fin (TypeDecl.altsAt T i args).length) {fs : ArgsIn t} :
     KeepsOk (variant T (.adt i args) v.val fs hs) fun X x => ∀ y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys,
-      RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs.args) →
+      RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs.val) →
         RelV L (.adt i args) (Adt.ofAlts (Alts.inj v y)) (X.den M x.id) :=
   (variant_keeps (M := M)).mono fun X _ x ⟨F, e⟩ y hy => (RelWith_adt L).2 ⟨F.d, F.n, F.h, by
     rw [Adt.toAlts_ofAlts, e]; simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩
@@ -20,7 +20,7 @@ theorem externalT_keeps {key : ExternalKey} {it : TmIn t (L.sort key.payload)} {
     KeepsOk (externalT T key it ens ans) fun X x => ∃ d n k de da,
       L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.externalsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧ (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧
-      X.den M x.id = .ctor d k [X.den M it.id, .ctor de 0 (X.dens M ens.args), .ctor da 0 (X.dens M ans.args)] :=
+      X.den M x.id = .ctor d k [X.den M it.id, .ctor de 0 (X.dens M ens.val), .ctor da 0 (X.dens M ans.val)] :=
   .look fun F _ => .look fun k hk => .look fun de hde => .look fun da hda => .ofG <|
     .bind (ctor_keeps _ _ _) fun h1 e he => .bind (ctor_keeps _ _ _) fun h2 a ha => .bind (ctor_keeps _ _ _) fun h3 x hx X hX => by
       obtain ⟨hkk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (needLazy_ok.1 hk)
@@ -34,7 +34,7 @@ theorem ownT_keeps {key : OwnKey} {it : TmIn t (L.sort key.payload)} {ans : Args
     KeepsOk (ownT T key it ans) fun X x => ∃ d n k da,
       L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧
-      X.den M x.id = .ctor d ((L.externalsOf key.event).length + k) [X.den M it.id, .ctor da 0 (X.dens M ans.args)] :=
+      X.den M x.id = .ctor d ((L.externalsOf key.event).length + k) [X.den M it.id, .ctor da 0 (X.dens M ans.val)] :=
   .look fun F _ => .look fun k hk => .look fun da hda => .ofG <|
     .bind (ctor_keeps _ _ _) fun h1 a ha => .bind (ctor_keeps _ _ _) fun h2 x hx X hX => by
       obtain ⟨hkk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (needLazy_ok.1 hk)

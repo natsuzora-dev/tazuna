@@ -117,7 +117,7 @@ theorem ReactOutsValid.tables {ms : List (MachineV T d e)} {u : TermTable} {x : 
   exact (h q hq).1
 
 theorem ReactOutsValid.starts {ms : List (MachineV T d e)} {u : TermTable} {x : PerMachine (ReactOut L) ms}
-    (h : ReactOutsValid u x) : ∀ p ∈ (x.map (·.starts)).toSigma, SlotsValid u (p.2.map StartSlot.slot) := fun p hp => by
+    (h : ReactOutsValid u x) : ∀ p ∈ (x.map (·.starts)).toSigma, AllIn (SlotOf StartSlot.slot) u p.2 := fun p hp => by
   rw [PerMachine.toSigma_map] at hp
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
   exact (h q hq).2

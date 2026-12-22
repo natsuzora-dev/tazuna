@@ -302,7 +302,7 @@ structure ReactOut (L : Layout) (m : MachineV T d e) where
 
 /-- A reaction's out lines are in `X`. -/
 def ReactOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : ReactOut L m) : Prop :=
-  o.table.Valid X ∧ SlotsValid X (o.starts.map StartSlot.slot)
+  o.table.Valid X ∧ AllIn (SlotOf StartSlot.slot) X o.starts
 
 instance {L : Layout} {m : MachineV T d e} : Stays (α := ReactOut L m) ReactOut.Valid :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩

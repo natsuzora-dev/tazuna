@@ -248,7 +248,7 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (n
   (encodeEvents L senv sl.val (h0.trans (h1.trans l14)) (sl.valid.le h4) ⟨S.val.now.id, hS4.2.1⟩
     ⟨S.val.data.id, hS4.1⟩ ⟨S.val.machines, hS4.2.2.2.2.2⟩ ⟨S.val.nextId.id, hS4.2.2.2.1⟩ q).bind fun h5 eo =>
   (encodePending L senv.toStepEnv ⟨S.val.pending.id, hS4.2.2.2.2.1.le h5⟩
-    ⟨eo.1.val.news.map PendingSlot.slot, eo.1.valid.2.2.2.1⟩).bind fun h6 pp =>
+    (slotsBy ⟨eo.1.val.news, eo.1.valid.2.2.2.1⟩)).bind fun h6 pp =>
   .pure (⟨S.val, hS4.le (h5.trans h6)⟩, ev.lift (by le_chain), eo.2.lift h6, pp.2)
 
 def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {t : TermTable} (S : StateIn L f.v t)
@@ -329,14 +329,14 @@ def requestsT {s : SmtSort} : (rs : List ((t : TermTable) → BuildE t (TmIn · 
 /-- The own requests' queue at the places from `j`, each slot occupied. -/
 def queueOf {L : Layout} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))) → (j : Nat) → {t : TermTable} →
     (∀ r ∈ rs, r.Valid t) → Build t (OwnsIn L e)
-  | [], _, _, _ => .pure ⟨[], by simp [SlotsValid]⟩
+  | [], _, _, _ => .pure ⟨[], AllIn.nil⟩
   | r :: rs, j, _, hrs =>
     (G.lit true).bind fun h1 fl =>
     (G.int j).bind fun h2 p =>
     (queueOf rs (j + 1) fun r' hr' => (hrs r' (List.mem_cons_of_mem _ hr')).le (h1.trans h2)).bind fun h3 S =>
     have hr : (OwnSlot.slot ⟨fl.tm, p.tm, r⟩).2.Valid _ := by
       exact ⟨p.valid.le h3, (hrs r List.mem_cons_self).le (h1.trans (h2.trans h3)), trivial⟩
-    .pure ⟨⟨fl.tm, p.tm, r⟩ :: S.val, slotsValid_cons.2 ⟨⟨fl.valid.le (h2.trans h3), hr⟩, S.valid⟩⟩
+    .pure ⟨⟨fl.tm, p.tm, r⟩ :: S.val, AllIn.cons_iff.2 ⟨⟨fl.valid.le (h2.trans h3), hr⟩, S.valid⟩⟩
 
 /-- The cascade rows' nodes, built from a table that keeps the service's and the requests `rs`: the state's
 variables, the requests' queue from place 0, the terms before the cascade, and the cascade over `fuel` own steps. -/
@@ -354,8 +354,8 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) (
   (encodeSettle L senv none fuel 0 (h0.trans (h1.trans l24)) ⟨S.val.now.id, hS4.2.1⟩
     (Q.lift (h3.trans h4))
     ⟨⟨ff.tm, ⟨S.val.data, S.val.machines, S.val.nextId, [], [], n.tm, []⟩, S.val.fresh⟩,
-      ff.valid.le h4, ⟨hS4.1, hS4.2.2.2.2.2, hS4.2.2.2.1, by simp [SlotsValid], by simp [SlotsValid], n.valid,
-        by simp [SlotsValid]⟩, hS4.2.2.1⟩).bind fun h5 sc =>
+      ff.valid.le h4, ⟨hS4.1, hS4.2.2.2.2.2, hS4.2.2.2.1, AllIn.nil, AllIn.nil, n.valid,
+        AllIn.nil⟩, hS4.2.2.1⟩).bind fun h5 sc =>
   .pure (⟨S.val, hS4.le h5⟩, sc.2.tm)
 
 def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.c.P f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}

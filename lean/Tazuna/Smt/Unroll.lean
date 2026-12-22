@@ -115,8 +115,7 @@ def FinishIn.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTabl
     Build t (TmIn · .bool) :=
   (SettleIn.faultT ⟨fo.val.settle, fo.valid.1⟩).bind fun h1 ft =>
   (G.not ft).bind fun h2 nf =>
-  (G.allT (fo.val.invariants.map (·.2)) fun a ha => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (fo.valid.2.2.2.2.1 p hp).le (by le_chain)).bind fun h3 iv =>
+  (RulesIn.all ⟨fo.val.invariants, fun p hp => (fo.valid.2.2.2.2.1 p hp).le (by le_chain)⟩).bind fun h3 iv =>
   (ChecksIn.holdT ⟨fo.val.checks, (fo.valid.le (by le_chain)).2.2.2.2.2⟩).bind fun h4 ck =>
   (G.andT (iv.lift h4) ck).bind fun h5 r =>
   G.andT (nf.lift (by le_chain)) r
@@ -129,13 +128,13 @@ theorem FinishIn.ok_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t 
   unfold FinishIn.ok
   refine Build.Keeps.bind (SettleIn.faultT_holds _) fun h1 ft hft => ?_
   refine Build.Keeps.bind (G.not_holds _) fun h2 nf hnf => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun h3 iv hiv => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun h3 iv hiv => ?_
   refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h4 ck hck => ?_
   refine Build.Keeps.bind (G.andT_holds _ _) fun h5 r hr => ?_
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   have x5 := (G.andT _ _).le.trans hX
   rw [hc M, TmIn.lift_tm, hnf X (by le_chain) M, hft X (by le_chain) M, hr X x5 M, TmIn.lift_tm, hiv X (by le_chain) M,
-    hck X (by le_chain) M, List.forall_mem_map]
+    hck X (by le_chain) M]
 
 theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
@@ -163,12 +162,10 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Build t (StepAfterIn L v) :=
   fun inp o => match inp, o.val, o.valid with
   | .command .., .command o, ho =>
-    (G.allT (o.rules.map (·.2)) fun a ha => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact ho.1.2 p hp).bind fun h1 rules =>
+    (RulesIn.all ⟨o.rules, fun p hp => ho.1.2 p hp⟩).bind fun h1 rules =>
     (G.andT rules ⟨o.decided.ok.id, ho.2.1.1.le h1⟩).bind fun h2 a1 =>
     (G.andT ⟨o.callerOk.id, ho.1.1.le (by le_chain)⟩ a1).bind fun h3 adm =>
-    (G.allT (o.decided.ensures.map (·.2)) fun a ha => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ho.2.1.2.2.2 p hp).le (by le_chain)).bind fun h4 ens =>
+    (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.2.1.2.2.2 p hp).le (by le_chain)⟩).bind fun h4 ens =>
     (G.andT (adm.lift h4) ens).bind fun h5 rea =>
     (G.not ⟨o.decided.ok.id, ho.2.1.1.le (by le_chain)⟩).bind fun h6 nok =>
     (G.andT (rules.lift (by le_chain)) nok).bind fun h7 r1 =>

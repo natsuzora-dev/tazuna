@@ -159,8 +159,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
     (.ofTerm rfl (R.termT ans))
     ⟨dd.1.val.after.data.id, hA7.1⟩ (now.lift (by le_chain)) ⟨dd.1.val.after.tables, hA7.2.1⟩ ⟨dd.1.val.after.nextId.id, hA7.2.2.1⟩
     ⟨dd.1.val.after.queued.id, hA7.2.2.2.2.2.1⟩).bind fun {t9} h9 oe =>
-  (G.allT (dd.1.val.ensures.map (·.2)) fun y hy => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy; exact (hdd.2.2.2 p hp).le (by le_chain)).bind fun {t10} h10 al =>
+  (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hdd.2.2.2 p hp).le (by le_chain)⟩).bind fun {t10} h10 al =>
   (G.not al).bind fun {t11} h11 nal =>
   (G.and ⟨dd.1.val.ok.id, hdd.1.le (by le_chain)⟩ nal).bind fun {t12} h12 bad =>
   (G.lit true).bind fun {t13} h13 tt =>
@@ -173,8 +172,8 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
   have hO := oe.1.valid.le (by le_chain)
   .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (by le_chain),
     hdd.le (by le_chain),
-    ⟨hO.1, hO.2.1, hO.2.2.1, slotsValid_append_map hA.2.2.2.1 hO.2.2.2.1, slotsValid_append_map hA.2.2.2.2.1 hO.2.2.2.2.1,
-      hO.2.2.2.2.2.1, slotsValid_append.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, g)
+    ⟨hO.1, hO.2.1, hO.2.2.1, AllIn.append_iff.2 ⟨hA.2.2.2.1, hO.2.2.2.1⟩, AllIn.append_iff.2 ⟨hA.2.2.2.2.1, hO.2.2.2.2.1⟩,
+      hO.2.2.2.2.2.1, AllIn.append_iff.2 ⟨hA.2.2.2.2.2.2, hO.2.2.2.2.2.2⟩⟩⟩, g)
 
 end
 
@@ -222,7 +221,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t7} h7 ans hans => ?_
   refine Build.Keeps.bind (encodeOwnAnswer_keeps chk senv (ownAnswer_isStructureFree x) hd _ _ _ _ _ _ _ _)
     fun {t9} h9 oe hE => ?_
-  refine Build.Keeps.bind (G.allT_holds _ _) fun {t10} h10 al hal => ?_
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun {t10} h10 al hal => ?_
   refine Build.Keeps.bind (G.not_holds _) fun {t11} h11 nal hnal => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun {t12} h12 bad hbad => ?_
   refine Build.Keeps.bind (G.lit_holds _) fun {t13} h13 tt htt => ?_
@@ -255,7 +254,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFact
   have htX : X.Holds M tt.tm := (htt X (by le_chain) M).2 rfl
   have hokH : X.Holds M adm.callerOk := by simp [Holds, hok, Val.toBool]
   have hbadH : X.Holds M bad.tm ↔ X.Holds M dc.ok ∧ brokenIn X M dc.ensures ≠ [] := by
-    rw [hbad X (by le_chain) M, TmIn.tm_mk, hnal X (by le_chain) M, hal X (by le_chain) M, List.forall_mem_map, ne_eq,
+    rw [hbad X (by le_chain) M, TmIn.tm_mk, hnal X (by le_chain) M, hal X (by le_chain) M, ne_eq,
       brokenIn_nil]
   have hrestH : X.Holds M rest.tm ↔ X.Holds M cd.tm ∧
       (¬ X.Holds M bad.tm → X.Holds M c5.tm ∧ X.Holds M c6.tm ∧ X.Holds M c7.tm) := by
@@ -490,10 +489,9 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts 
     (by rw [TmIn.lift_id, ← den_le x2 M (now.valid.le (by le_chain)).1]; exact hnow)
     (by rw [TmIn.lift_id, ← den_le x2 M (si.valid.le (by le_chain)).1]; exact hpay)
   have hargs := rels1 x.structureFree.context x.structureFree.contextArgs hctxR
-  have e0 : x.resolve.eval = Ty.up _ x.resolve.ht x.resolve.fn := by unfold Fun.fn; rw [Ty.up_down]
   have hres3 := hoc t3 (.refl _) M (((hqc.2.2 M).1).2 hfR) _ hargs
   have hresX := hoc X x3 M (((hqc.2.2 M).1).2 hfR) _ hargs
-  erw [e0, Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hres3 hresX
+  erw [x.resolve.eval_up x.structureFree.contextArgs x.structureFree.result] at hres3 hresX
   have OA := fun hc2 : X.Holds M c2.tm => hE X (by le_chain) M hfA env
     (x.resolve.fn (Step.ownQueryContext a.state a.state.data payload, ())) (hσR.le (by le_chain))
     (hres3.2 ((Holds.le x3 c2.valid.1).1 hc2))

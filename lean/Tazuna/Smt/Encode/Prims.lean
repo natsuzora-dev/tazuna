@@ -115,7 +115,7 @@ def slotTerms {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : ps.map L.sort =
     CodeIn L (.fn ps r) t → (S : List (Slot ss)) → SlotsValid t S → BuildE t (ResultsIn (L.sort r))
   | _, _, [], _ => .pure (.ok ⟨[], fun _ h => nomatch h⟩)
   | _, f, sl :: S, hS =>
-    have hS' := slotsValid_cons.1 hS
+    have hS' := AllIn.cons_iff.1 hS
     needs (termsCoded ps) (.unencodable (.function (.tuple ps))) fun hp =>
     bindE (f.app (.ofItems ps hp ⟨sl.2.cast hss.symm, SlotItems.Valid.cast _ hS'.1.2⟩)) fun h1 v => termOf v.1 fun x =>
     bindE (slotTerms hss (f.up h1) S (hS'.2.le h1)) fun h2 R => .pure (.ok ⟨(x.tm, v.2.tm) :: R.val, fun y hy => by

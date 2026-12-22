@@ -53,7 +53,7 @@ variable {M : SolverModel} {L : Layout} {t X Y : TermTable}
 
 mutual
 theorem Rel.le (h : X.Le Y) : {a : Ty} → {x : a.den T} → {c : (coded L a).Code} → Rel M L X a x c → Rel M L Y a x c
-  | .fn _ _, _, _, ⟨o, hf⟩ => ⟨FnCode.keep _ o h, fun u hu => hf u (by le_chain)⟩
+  | .fn _ _, _, _, ⟨o, hf⟩ => ⟨Fn.keep _ o h, fun u hu => hf u (by le_chain)⟩
   | .dsl _ _, _, _, r => dslRel_le h r
   | .list _, _, _, r | .int, _, _, r | .span, _, _, r | .str, _, _, r | .bool, _, _, r | .tuple _, _, _, r
   | .adt .., _, _, r | .param _, _, _, r | .bag _, _, _, r | .table .., _, _, r | .point _, _, _, r | .id, _, _, r =>
@@ -66,7 +66,7 @@ end
 
 theorem FRel.le (h : X.Le Y) : {a : Ty} → {x : a.den T} → {φ : Fitting T a} → {c : (coded L a).Code} →
     FRel M L X a x φ c → FRel M L Y a x φ c
-  | .fn _ _, _, _, _, ⟨o, hf⟩ => ⟨FnCode.keep _ o h, fun u hu => hf u (by le_chain)⟩
+  | .fn _ _, _, _, _, ⟨o, hf⟩ => ⟨Fn.keep _ o h, fun u hu => hf u (by le_chain)⟩
   | .dsl _ _, _, _, _, r | .list _, _, _, _, r | .int, _, _, _, r | .span, _, _, _, r | .str, _, _, _, r
   | .bool, _, _, _, r | .tuple _, _, _, _, r | .adt .., _, _, _, r | .param _, _, _, _, r | .bag _, _, _, _, r
   | .table .., _, _, _, r | .point _, _, _, _, r | .id, _, _, _, r => r
@@ -125,7 +125,7 @@ theorem rel_ofTerm {a : Ty} {h : a.termCoded = true} {v : a.den T} {x : TmIn t (
   rw [rel_term h v hX, CodeIn.term_ofTerm]
 
 theorem rels_ofItems : {ts : List Ty} → {h : termsCoded ts} → {vs : Ty.dens T ts} → {xs : ItemsIn t (ts.map L.sort)} →
-    t.Le X → RelVs L ts vs (xs.items.dens X M) → Rels M L X ts vs (CodesIn.ofItems ts h xs).val
+    t.Le X → RelVs L ts vs (xs.val.dens X M) → Rels M L X ts vs (CodesIn.ofItems ts h xs).val
   | [], _, _, _, _, _ => trivial
   | _ :: _, _, (_, _), _, hX, hr => by
     obtain ⟨_, _, e, h1, h2⟩ := hr
@@ -133,7 +133,7 @@ theorem rels_ofItems : {ts : List Ty} → {h : termsCoded ts} → {vs : Ty.dens 
     exact ⟨(rel_ofTerm hX).2 h1, rels_ofItems hX h2⟩
 
 theorem rels_terms : {ts : List Ty} → {h : termsCoded ts} → {vs : Ty.dens T ts} → {c : CodesIn L ts t} → t.Le X →
-    Rels M L X ts vs c.val → RelVs L ts vs (X.dens M (c.terms ts h).args)
+    Rels M L X ts vs c.val → RelVs L ts vs (X.dens M (c.terms ts h).val)
   | [], _, _, _, _, _ => rfl
   | _ :: _, h, (_, _), c, hX, ⟨h1, h2⟩ =>
     ⟨_, _, rfl, (rel_term (h _ (.head _)) _ (c := ⟨c.val.1, c.valid.1⟩) hX).1 h1,

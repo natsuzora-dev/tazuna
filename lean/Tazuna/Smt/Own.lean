@@ -36,18 +36,18 @@ abbrev RequestsIn (L : Layout) (e : Ty) (t : TermTable) := SlotsIn t [L.sort (.d
 /-- Own requests' slots numbered from `q`, and the number after them. -/
 def ownSlots {L : Layout} {e : Ty} : {t : TermTable} → (S : List (Slot [L.sort (.dsl .request [e])])) → SlotsValid t S →
     TmIn t .int → Build t (fun u => OwnsIn L e u × TmIn u .int)
-  | _, [], _, q => .pure (⟨[], slotsValid_nil⟩, q)
+  | _, [], _, q => .pure (⟨[], AllIn.nil⟩, q)
   | _, (f, x, ()) :: S, hS, q =>
-    have hv := slotsValid_cons.1 hS
+    have hv := AllIn.cons_iff.1 hS
     (G.nextT q ⟨f.id, hv.1.1⟩).bind fun h1 q' =>
     (ownSlots S (hv.2.le h1) q').bind fun h2 r =>
     .pure (⟨⟨f, q.tm, x⟩ :: r.1.val,
-      slotsValid_cons.2 ⟨⟨hv.1.1.le (by le_chain), q.valid.le (by le_chain), hv.1.2.1.le (by le_chain), trivial⟩, r.1.valid⟩⟩, r.2)
+      AllIn.cons_iff.2 ⟨⟨hv.1.1.le (by le_chain), q.valid.le (by le_chain), hv.1.2.1.le (by le_chain), trivial⟩, r.1.valid⟩⟩, r.2)
 
 /-- The slots, each flag also requiring its request to be of the side `own` names: the service's own, or external. -/
 def gateOwn {L : Layout} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : TermTable} (S : RequestsIn L e t) :
     Build t (RequestsIn L e) :=
-  G.mapT (V := SlotOf fun sl : Slot _ => sl) (F := (SlotIn · _)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
+  G.mapT (V := SlotValid) (F := (SlotIn · _)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
     fun h sl hsl =>
       have hv := S.valid sl hsl
       (isOwnT K ⟨sl.2.1.id, hv.2.1.le h⟩).bind fun h1 o =>
@@ -58,7 +58,7 @@ def gateOwn {L : Layout} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : TermTa
 /-- The slots' external requests, and the service's own. -/
 def splitItems {L : Layout} {e : Ty} (K : RequestKeys L e) {t : TermTable} (S : RequestsIn L e t) :
     Build t (fun u => RequestsIn L e u × RequestsIn L e u) :=
-  if K.owns.isEmpty then .pure (S, ⟨[], slotsValid_nil⟩) else
+  if K.owns.isEmpty then .pure (S, ⟨[], AllIn.nil⟩) else
     (gateOwn K false S).bind fun h1 A => (gateOwn K true (S.lift h1)).bind fun h2 B => .pure (A.lift h2, B)
 
 section
@@ -240,10 +240,10 @@ def OwnsIn.at {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sort (.dsl .r
     Build t (fun u => TmIn u .bool × TmIn u (L.sort (.dsl .request [e]))) :=
   (G.int k).bind fun h1 kt =>
   (G.mapT TmIn.plain S.val fun {_} hle s hs =>
-    G.eq ⟨s.place.id, (S.valid _ (List.mem_map_of_mem hs)).2.1.le (by le_chain)⟩ (kt.lift hle)).bind fun h2 qs =>
-  (G.anyBothT ⟨S.val.map OwnSlot.slot, S.valid.le (by le_chain)⟩ qs).bind fun h3 any =>
+    G.eq ⟨s.place.id, (S.valid s hs).2.1.le (by le_chain)⟩ (kt.lift hle)).bind fun h2 qs =>
+  (G.anyBothT (slotsBy (S.lift (by le_chain))) qs).bind fun h3 any =>
   (G.pickT (ss := [.int, L.sort (.dsl .request [e])]) G.secondT (dflt.lift (by le_chain)) (S.val.map OwnSlot.slot)
-    (S.valid.le (by le_chain)) qs.val (Stays.le (V := AllIn (@Tm.Valid .bool)) qs.valid h3)).bind fun h4 r =>
+    (slotsBy (S.lift (h1.trans (h2.trans h3)))).valid qs.val (Stays.le (V := AllIn (@Tm.Valid .bool)) qs.valid h3)).bind fun h4 r =>
   .pure (any.lift h4, r)
 
 /-- Where the queue holds `os` from place `q0` on, the request at place `q0 + i` is there exactly where `os` has an

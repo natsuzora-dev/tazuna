@@ -123,7 +123,7 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsI
   | @ExprAt.close _ _ _ _ Γ' _ site env _ _ _ _, gs, σ => placed site.place <| bindE (encodes env gs σ) fun _ r =>
     needs (termsCoded Γ') (.unencodable (.function (.tuple Γ'))) fun hc =>
     let ts := r.1.terms Γ' hc
-    .pure (.ok (⟨(⟨⟨site, Γ'⟩, ts.args⟩ : ClosureCode), ts.valid⟩, r.2))
+    .pure (.ok (⟨(⟨⟨site, Γ'⟩, ts.val⟩ : ClosureCode), ts.valid⟩, r.2))
   | .closeRequest site .., _, _ => .pure (.error (EncodeGap.unencodable .requestClosure (some site.place)))
 def encodes {Γ : List Ty} {ts : List Ty} {t : TermTable} : Exprs T Gs Γ ts → GlobalsIn L Gs t → CodesIn L Γ t → BuildE t fun u => CodesIn L ts u × TmIn u .bool
   | .nil, _, _ => ofG ((G.lit true).bind fun _ c => .pure (.nil, c))

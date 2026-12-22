@@ -28,19 +28,19 @@ theorem collOf_keeps {α : Type} (E : α → List Val → Prop) {c : Ty} {item :
 theorem emptySlots_keeps (item : List Ty) (n : Nat) : KeepsOk (emptySlots L T item n (t := t)) fun X S =>
     S.val.length = n ∧ ∀ M, ∃ vs, vs.length = item.length ∧ SlotsDen X M S.val (List.replicate n (false, vs)) :=
   .bind .trivial fun _ xs _ => .ofG (.bind (lit_keeps false) fun _ ff hff X hX =>
-    ⟨List.length_replicate, fun M => ⟨xs.items.dens X M, by rw [SlotItems.length_dens]; simp,
-      empty_den (ff := ff.tm) (fun M => hff X hX M) xs.items n⟩⟩)
+    ⟨List.length_replicate, fun M => ⟨xs.val.dens X M, by rw [SlotItems.length_dens]; simp,
+      empty_den (ff := ff.tm) (fun M => hff X hX M) xs.val n⟩⟩)
 
 /-- Where `f` holds, the slots `S`; else `S'`. Both are as many. -/
 def iteSlots : {t : TermTable} → TmIn t .bool → (S S' : List (Slot ss)) → SlotsValid t S → SlotsValid t S' → Build t (SlotsIn · ss)
   | _, f, a :: S, b :: S', hS, hS' =>
-    have h := slotsValid_cons.1 hS
-    have h' := slotsValid_cons.1 hS'
+    have h := AllIn.cons_iff.1 hS
+    have h' := AllIn.cons_iff.1 hS'
     (ite f ⟨a.1.id, h.1.1⟩ ⟨b.1.id, h'.1.1⟩).bind fun h1 c =>
     (itemsIte (f.lift h1) ⟨a.2, h.1.2.le h1⟩ ⟨b.2, h'.1.2.le h1⟩).bind fun h2 xs =>
     (iteSlots (f.lift (by le_chain)) S S' (h.2.le (by le_chain)) (h'.2.le (by le_chain))).bind fun h3 R =>
-    .pure ⟨(c.tm, xs.items) :: R.val, slotsValid_cons.2 ⟨⟨c.valid.le (by le_chain), xs.valid.le h3⟩, R.valid⟩⟩
-  | _, _, [], _, _, _ | _, _, _ :: _, [], _, _ => .pure ⟨[], slotsValid_nil⟩
+    .pure ⟨(c.tm, xs.val) :: R.val, AllIn.cons_iff.2 ⟨⟨c.valid.le (by le_chain), xs.valid.le h3⟩, R.valid⟩⟩
+  | _, _, [], _, _, _ | _, _, _ :: _, [], _, _ => .pure ⟨[], AllIn.nil⟩
 
 theorem iteSlots_keeps : {t : TermTable} → (f : TmIn t .bool) → (S S' : List (Slot ss)) → (hS : SlotsValid t S) →
     (hS' : SlotsValid t S') → S.length = S'.length → (iteSlots f S S' hS hS').Keeps fun X R => R.val.length = S'.length ∧
@@ -101,7 +101,7 @@ def putFrom {sk sv : SmtSort} (d dt dp : Nat) : {t : TermTable} → EqIn sk t �
     (P : List (Slot [.dt dp])) → SlotsValid t P → Build t fun u => SlotsIn u [sk, sv] × TmIn u .bool
   | _, _, S, [], _ => (lit true).bind fun h c => .pure (S.lift h, c)
   | _, eq, S, sl :: P, hP =>
-    have hP' := slotsValid_cons.1 hP
+    have hP' := AllIn.cons_iff.1 hP
     let f : TmIn _ .bool := ⟨sl.1.id, hP'.1.1⟩
     let x := firstT sl hP'.1
     (sel dp 0 0 x).bind fun h1 a => (sel dp 0 1 (x.lift h1)).bind fun h2 b =>

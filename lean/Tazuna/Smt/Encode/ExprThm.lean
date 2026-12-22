@@ -48,7 +48,7 @@ abbrev ItemsOk (M : SolverModel) {Γ : List Ty} (σ : CodesIn L Γ t) {a : Ty} (
 abbrev PatchOk (M : SolverModel) {Γ : List Ty} (σ : CodesIn L Γ t) {ts : List Ty} (d x j : Nat) (ev : Ty.dens T Γ → Ty.dens T ts → Ty.dens T ts)
     (fi : Ty.dens T Γ → Fittings T Γ → Prop) {u : TermTable} (X : TermTable) (o : ArgsIn u × TmIn u .bool) : Prop :=
   Under (Φ := Unit) M σ (fun ρ φ => (fi ρ φ, ())) (fun ρ => ∀ xs vals, X.den M x = .ctor d 0 vals → RelVs L ts xs (vals.drop j) →
-    RelVs L ts (ev ρ xs) (X.dens M o.1.args)) (fun _ _ => True) (X.Holds M o.2.tm)
+    RelVs L ts (ev ρ xs) (X.dens M o.1.val)) (fun _ _ => True) (X.Holds M o.2.tm)
 
 /-- The clauses' code and condition, at every value `s` is related to that some clause matches. -/
 abbrev ArmsOk (M : SolverModel) {Γ : List Ty} (σ : CodesIn L Γ t) {a r : Ty} {sh : List Shape} {ne : Bool} (s : CodeIn L a t)

@@ -50,13 +50,8 @@ theorem termOf_keeps {F : TermTable → Type} {a : Ty} {c : CodeIn L a t} {k : T
     KeepsOk (termOf c k) Q :=
   .needs fun h => hk _ h fun _ hX v hv => (rel_term h v hX).1 hv
 
-theorem ctor_keeps (d k : Nat) (fs : ArgsIn t) : (ctor d k fs).Keeps fun X x => ∀ M, X.den M x.id = .ctor d k (X.dens M fs.args) :=
-  fun X hX M => by
-    have hle := (ctor d k fs).le.trans hX
-    rw [TmIn.den_at _ hX, Build.val_den, ctor_den, TermTable.dens_le hle M fs.valid]
-
 theorem variant_keeps {a : Ty} {k : Nat} {fs : ArgsIn t} {hs : L.sort a = .dt (L.dtOf a)} :
-    KeepsOk (variant T a k fs hs) fun X x => ∃ F : Found L a, X.den M x.id = .ctor F.d k (X.dens M fs.args) :=
+    KeepsOk (variant T a k fs hs) fun X x => ∃ F : Found L a, X.den M x.id = .ctor F.d k (X.dens M fs.val) :=
   .look fun F _ => .ofG (.bind (ctor_keeps F.d k fs) fun _ _ hx X hX => ⟨F, hx X hX M⟩)
 
 /-- What a slot's result answers for its items. -/
@@ -70,7 +65,7 @@ theorem slotTerms_keeps {ps : List Ty} {r : Ty} {ss : List SmtSort} {g : (Ty.fn 
     KeepsOk (slotTerms hss f S hS) fun X R => Forall2 (SlotAnswer M L X g fun φ => FRel M L t (.fn ps r) g φ f.val) S R.val
   | _, _, _, [], _ => fun _ _ _ e => by cases e; trivial
   | t, f, hf, sl :: S, hS => by
-    have hS' := slotsValid_cons.1 hS
+    have hS' := AllIn.cons_iff.1 hS
     refine .needs fun hp => .bind (P := fun X o => ∀ y, RelVs L ps y (sl.2.dens X M) → (X.Holds M o.2.tm → Rel M L X r (g y) o.1.val) ∧
       ∀ φ, FRel M L t (.fn ps r) g φ f.val → ∀ φs, (X.Holds M o.2.tm ↔ (φ y φs).1)) ?_ fun h1 v hv => termOf_keeps (T := T) (M := M) fun x _ hx =>
       .bind (slotTerms_keeps hss (Rel.le h1 hf) S _) fun h2 R hR X hX _ e => ?_

@@ -13,10 +13,7 @@ structure Coded where
   Valid : TermTable → Code → Prop
 
 /-- A function's code: it runs in the tables `ok` admits, which keep the one it was made in. -/
-structure FnCode (Args : TermTable → Type) (Res : TermTable → Type) where
-  ok : TermTable → Prop
-  keep : ∀ {t u : TermTable}, ok t → t.Le u → ok u
-  run : {t : TermTable} → ok t → Args t → BuildE t fun u => Res u × TmIn u .bool
+abbrev FnCode (Args Res : TermTable → Type) := Fn Args fun u => Except EncodeGaps (Res u × TmIn u .bool)
 
 def term (s : SmtSort) : Coded := ⟨Tm s, fun t x => x.Valid t⟩
 def plain (α : Type) : Coded := ⟨α, fun _ _ => True⟩
@@ -90,8 +87,8 @@ abbrev termsCoded (ts : List Ty) : Prop := ∀ a ∈ ts, a.termCoded = true
 def CodesIn.ofItems : (ts : List Ty) → termsCoded ts → ItemsIn t (ts.map L.sort) → CodesIn L ts t
   | [], _, _ => ⟨(), trivial⟩
   | _ :: ts, h, xs =>
-    let x := CodeIn.ofTerm (h _ (.head _)) ⟨xs.items.1.id, xs.valid.1⟩
-    let ys := CodesIn.ofItems ts (fun a ha => h a (.tail _ ha)) ⟨xs.items.2, xs.valid.2⟩
+    let x := CodeIn.ofTerm (h _ (.head _)) ⟨xs.val.1.id, xs.valid.1⟩
+    let ys := CodesIn.ofItems ts (fun a ha => h a (.tail _ ha)) ⟨xs.val.2, xs.valid.2⟩
     ⟨(x.val, ys.val), x.valid, ys.valid⟩
 
 /-- The codes' terms. -/
@@ -99,15 +96,7 @@ def CodesIn.terms : (ts : List Ty) → termsCoded ts → CodesIn L ts t → Args
   | [], _, _ => .nil
   | _ :: ts, h, c =>
     let x := CodeIn.term (h _ (.head _)) ⟨c.val.1, c.valid.1⟩
-    let xs := CodesIn.terms ts (fun a ha => h a (.tail _ ha)) ⟨c.val.2, c.valid.2⟩
-    ⟨⟨_, x.tm⟩ :: xs.args, by
-      simp only [TermTable.AllValid, List.mem_cons, forall_eq_or_imp]; exact ⟨x.valid, xs.valid⟩⟩
-
-/-- `x`'s fields from the `j`th on, of the types `ts`. -/
-def selItems (d k : Nat) : {t : TermTable} → TmIn t (.dt d) → (ts : List Ty) → Nat → Build t (ItemsIn · (ts.map L.sort))
-  | _, _, [], _ => .pure ⟨(), trivial⟩
-  | _, x, _ :: ts, j => (G.sel d k j x).bind fun h a => (selItems d k (x.lift h) ts (j + 1)).bind fun h' xs =>
-      .pure ⟨(a.tm, xs.items), a.valid.le h', xs.valid⟩
+    .cons x (CodesIn.terms ts (fun a ha => h a (.tail _ ha)) ⟨c.val.2, c.valid.2⟩)
 
 def lookupVar : {Γ : List Ty} → {a : Ty} → Var Γ a → CodesIn L Γ t → CodeIn L a t
   | _ :: _, _, .here, σ => ⟨σ.val.1, σ.valid.1⟩
@@ -140,13 +129,13 @@ def encodePat {a : Ty} {Δ : List Ty} {t : TermTable} : Pat T a Δ → CodeIn L 
   | .bool b, s => ofG ((if b then .pure ⟨s.val.id, s.valid⟩ else G.not ⟨s.val.id, s.valid⟩).bind fun _ c => .pure (c, ⟨(), trivial⟩))
   | @Pat.tuple _ ts _ ps, s =>
     look (Found.of L T (.tuple ts)) fun F _ =>
-    bindE (ofG (selItems F.d 0 (F.viewT ⟨s.val.id, s.valid⟩) ts 0)) fun _ xs =>
+    bindE (ofG (G.sels F.d 0 (F.viewT ⟨s.val.id, s.valid⟩) (ts.map L.sort) 0)) fun _ xs =>
     needs (termsCoded ts) (.unencodable (.function (.tuple ts))) fun h => encodePats ps (.ofItems ts h xs)
   | @Pat.ctor _ i args _ v ps, s =>
     look (Found.of L T (.adt i args)) fun F _ =>
     let a := (TypeDecl.altsAt T i args).get v
     let x := F.viewT ⟨s.val.id, s.valid⟩
-    bindE (ofG (selItems F.d v x a.tys 0)) fun h1 xs =>
+    bindE (ofG (G.sels F.d v x (a.tys.map L.sort) 0)) fun h1 xs =>
     needs (termsCoded a.tys) (.unencodable (.function (.tuple a.tys))) fun h =>
     bindE (encodePats ps (.ofItems a.tys h xs)) fun h2 r => ofG ((G.is F.d v (x.lift (by le_chain))).bind fun h3 c =>
       (G.andT c (r.1.lift h3)).bind fun h4 m => .pure (m, r.2.lift (by le_chain)))

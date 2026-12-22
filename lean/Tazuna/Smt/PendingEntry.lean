@@ -310,7 +310,7 @@ noncomputable abbrev entryVal (X : TermTable) (M : SolverModel) (dE dP dk : Nat)
 
 theorem entryAt_keeps {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.dt dE)) (key : ExternalKey)
     (i j : Nat) : (entryAt L dE dP dk keyT req key i j).Keeps fun X r =>
-      ∀ M, X.den M r.id = entryVal X M dE dP dk keyT.args req.tm i j := by
+      ∀ M, X.den M r.id = entryVal X M dE dP dk keyT.val req.tm i j := by
   unfold entryAt
   refine .bind (G.ctor_keeps _ _ _) fun h1 k hk => .bind (G.sel_keeps _) fun h2 a ha => .bind (G.sel_keeps _) fun h3 b hb =>
     .bind (G.sel_keeps _) fun h4 c hc X hX M => ?_
@@ -328,11 +328,11 @@ theorem entryAt_keeps {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : 
 theorem byConstructor_keeps {α : Type} {s : SmtSort} {dE : Nat} {V : TermTable → SolverModel → List (Σ s, Tm s) → Tm (.dt dE) → Nat → Nat → Val}
     {one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Nat → Build u (TmIn · s)}
     (hone : ∀ {u : TermTable} (as : ArgsIn u) (req : TmIn u (.dt dE)) key i j, (one as req key i j).Keeps fun X r =>
-      ∀ M, X.den M r.id = V X M as.args req.tm i j) :
+      ∀ M, X.den M r.id = V X M as.val req.tm i j) :
     {t : TermTable} → (dflt : TmIn t s) → (as : ArgsIn t) → (req : TmIn t (.dt dE)) → (i0 : Nat) →
     (js : List (α × Option Nat)) → (byConstructor dE one dflt as req i0 js).Keeps fun X r => ∀ M vals i key j,
       X.den M req.id = .ctor dE (i0 + i) vals → js[i]? = some (key, some j) →
-      X.den M r.id = V X M as.args req.tm (i0 + i) j
+      X.den M r.id = V X M as.val req.tm (i0 + i) j
   | _, _, _, _, _, [] => fun _ _ _ _ _ _ _ _ h => by cases h
   | _, dflt, as, req, i0, (_, none) :: js => by
     rw [byConstructor]
@@ -370,7 +370,7 @@ theorem byConstructor_keeps {α : Type} {s : SmtSort} {dE : Nat} {V : TermTable 
 theorem entryT_keeps {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (keyT : ArgsIn t) (req : TmIn t (.dt dE))
     (js : List (ExternalKey × Option Nat)) : (entryT L dE dP dk dflt keyT req js).Keeps fun X r => ∀ M vals i key j,
       X.den M req.id = .ctor dE (0 + i) vals → js[i]? = some (key, some j) →
-      X.den M r.id = entryVal X M dE dP dk keyT.args req.tm (0 + i) j :=
+      X.den M r.id = entryVal X M dE dP dk keyT.val req.tm (0 + i) j :=
   byConstructor_keeps (V := fun X M as req i j => entryVal X M dE dP dk as req i j) (entryAt_keeps dE dP dk) dflt keyT req 0 js
 
 /-- An external request's pending entry, as `entryT_keeps` gives its value `w`: related to the entry of the shape the
