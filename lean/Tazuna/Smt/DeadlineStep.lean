@@ -637,8 +637,8 @@ def acceptedT {t : TermTable} (o : StepOutIn L v lf k t) : Grown t (TmIn · .boo
   match h : o.val.finish? with
   | some fo =>
     o.reached.bind fun h1 r =>
-    (B.grown fo.ok (FinishOut.ok_made ((StepOut.finish?_valid o.valid h).le h1))).bind fun h2 c =>
-    G.andT (r.lift h2) ⟨c.val.id, (c.holds _ (.refl _)).1⟩
+    (FinishIn.ok ⟨fo, (StepOut.finish?_valid o.valid h).le h1⟩).bind fun h2 c =>
+    G.andT (r.lift h2) c
   | none => G.lit false
 
 /-- A step's deadline goals: whether it opens the deadline late, whether it moves the trigger `tr`'s due time later
@@ -902,10 +902,10 @@ theorem acceptedT_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t
   split
   · rename_i fo hfo
     refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
-    refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 c hc => ?_
+    refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h2 c hc => ?_
     refine (G.andT_holds _ _).mono fun X hX ha M => ?_
     have x2 := (G.andT _ _).le.trans hX
-    rw [ha M, TmIn.lift_tm, TmIn.tm_mk, hr X (h2.trans x2) M, (hc X x2).2 M]
+    rw [ha M, TmIn.lift_tm, hr X (h2.trans x2) M, hc X x2 M]
     simp [hfo]
   · rename_i hfo
     intro X hX M

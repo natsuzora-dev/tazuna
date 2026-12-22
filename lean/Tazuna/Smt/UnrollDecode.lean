@@ -160,7 +160,7 @@ theorem B.not_holds {st : TermTable} {a : Tm .bool} (ha : a.Valid st) :
     Made st (B.not a st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ ¬ X.Holds M a) :=
   (B.not_made ha).mono fun _ _ _ h => ⟨h.1, fun M => by simp [TermTable.Holds, h.2 M, Val.toBool]⟩
 
-/-- Where a finish is the step's, a condition that means its ok (`FinishOut.ok_made`) holds exactly where the step is
+/-- Where a finish is the step's, a condition that means its ok (`FinishIn.ok_holds`) holds exactly where the step is
 taken, and then the state read off at the step's time `now` is the step's. -/
 theorem finished_after {X : TermTable} {M : SolverModel} {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v}
     {r : Stepped v} (hf : Finished X M L lf fo s0 a r) {now : Tm .int} (hnow : X.den M now.id = .int a.state.now)
@@ -233,7 +233,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       refine Grown.Keeps.bind (G.not_holds _) fun h9 nad hnad => ?_
       refine Grown.Keeps.bind (G.or_holds _ _) fun h10 o1 ho1 => ?_
       refine Grown.Keeps.bind (G.not_holds _) fun h11 nre hnre => ?_
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h12 fok hfok => ?_
+      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h12 fok hfok => ?_
       refine Grown.Keeps.bind (G.or_holds _ _) fun h13 o2 ho2 => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 tk htk => ?_
       refine Grown.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int 1)
@@ -254,7 +254,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       have hnad' := hnad X (by le_chain)
       have ho1' := ho1 X (by le_chain)
       have hnre' := hnre X (by le_chain)
-      have hfok' := (hfok X (by le_chain)).2
+      have hfok' := hfok X (by le_chain)
       have ho2' := ho2 X (by le_chain)
       have htk' := htk X (by le_chain)
       have hone' := hone X (by le_chain)
@@ -279,7 +279,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       have etk : X.Holds M tk.tm ↔ (¬ (X.Holds M o.callerOk ∧ brokenIn X M o.rules = [] ∧ X.Holds M o.decided.ok) ∨
           brokenIn X M o.decided.ensures = []) ∧
           (¬ ((X.Holds M o.callerOk ∧ brokenIn X M o.rules = [] ∧ X.Holds M o.decided.ok) ∧
-            brokenIn X M o.decided.ensures = []) ∨ X.Holds M fok.val) := by
+            brokenIn X M o.decided.ensures = []) ∨ X.Holds M fok.tm) := by
         rw [htk' M, ho1' M, ho2' M, hnad' M, hnre' M, eadm, erea, een]
       have efok := hfok' M
       have hSx : (X.Holds M rej.tm → StateRel X M L lf { S.val with fresh := fr.tm } { s with fresh := s.fresh + 1 }) ∧
@@ -348,7 +348,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | response o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 fk hfk => ?_
+      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h1 fk hfk => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h2 c hcc => fun X hX => ?_
       dsimp only [Grown.pure]
       intro M s x hR hx hrel
@@ -359,7 +359,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       simp only [TmIn.tm_mk] at hcM
       split at hrel
       · rename_i hr
-        have fin := finished_after hrel (now := S.val.now) hR.now ((hfk X (by le_chain)).2 M)
+        have fin := finished_after hrel (now := S.val.now) hR.now (hfk X (by le_chain) M)
         exact ⟨hcM.trans ⟨fun h => fin.1.1 h.2, fun h => ⟨hr, fin.1.2 h⟩⟩, fun h => fin.2 (hcM.1 h).2⟩
       · rename_i hr
         subst hrel
@@ -368,17 +368,17 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     cases o with
     | event o =>
       unfold StepOut.after
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h1 c hcc => fun X hX => ?_
+      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h1 c hcc => fun X hX => ?_
       dsimp only [Grown.pure, TmIn.tm_mk]
       intro M s x hR hx hrel
       obtain ⟨value, rfl, -⟩ := decode_event hx
-      exact finished_after hrel.2 hR.now ((hcc X hX).2 M)
+      exact finished_after hrel.2 hR.now (hcc X hX M)
   | clock a =>
     cases o with
     | clock o =>
       unfold StepOut.after
       refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 fk hfk => ?_
+      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => ?_
       refine Grown.Keeps.bind (G.var_keeps _ a) fun h4 av hav => ?_
       refine Grown.Keeps.bind (G.add_keeps _ _) fun h5 nw hnw => fun X hX => ?_
@@ -387,8 +387,8 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       obtain ⟨n, rfl, ha⟩ := decode_clock hx
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
-      have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.val := by
-        rw [hcc X (by le_chain) M, TmIn.lift_tm, TmIn.tm_mk, htk X (by le_chain) M]
+      have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.tm := by
+        rw [hcc X (by le_chain) M, TmIn.lift_tm, htk X (by le_chain) M]
       have hnow : X.den M nw.id = .int (s.now + n) := by
         rw [hnw X hX M, hav X (by le_chain) M, show (⟨S.val.now.id, _⟩ : TmIn _ _).id = S.val.now.id from rfl,
           hR.now, ha]; rfl
@@ -397,7 +397,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       · rename_i hti
         split at hrel
         · rename_i hfd
-          have fin := finished_after hrel (now := nw.tm) hnow ((hfk X (by le_chain)).2 M)
+          have fin := finished_after hrel (now := nw.tm) hnow (hfk X (by le_chain) M)
           exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hti, hfd⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
         · rename_i hfd
           subst hrel
@@ -410,21 +410,21 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     | clock o =>
       unfold StepOut.after
       refine Grown.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 fk hfk => ?_
+      refine Grown.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => fun X hX => ?_
       dsimp only [Grown.pure]
       intro M s x hR hx hrel
       obtain ⟨t, rfl, -⟩ := decode_timer hx
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
-      have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.val := by
-        rw [hcc X hX M, TmIn.lift_tm, TmIn.tm_mk, htk X (by le_chain) M]
+      have hcM : X.Holds M c.tm ↔ (X.Holds M o.timely ∧ X.Holds M o.found) ∧ X.Holds M fk.tm := by
+        rw [hcc X hX M, TmIn.lift_tm, htk X (by le_chain) M]
       rw [hcM]
       split at hrel
       · rename_i hti
         split at hrel
         · rename_i hfd
-          have fin := finished_after hrel (now := S.val.now) hR.now ((hfk X (by le_chain)).2 M)
+          have fin := finished_after hrel (now := S.val.now) hR.now (hfk X (by le_chain) M)
           exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hti, hfd⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
         · rename_i hfd
           subst hrel

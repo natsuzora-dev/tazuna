@@ -17,10 +17,6 @@ noncomputable def SettleOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFac
   | some s => s.2.fault? X M
   | none => if (X.den M o.over.id).toBool then some .cascadeLimit else none
 
-def SettleOut.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (o : SettleOut L v lf) : B (Tm .bool) :=
-  B.or o.terms.fault o.over
-
-
 def SettleOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : SettleOut L v lf) : Prop :=
   (∀ s ∈ o.steps, s.1.Valid X ∧ s.2.Valid X) ∧ o.over.Valid X ∧ o.terms.Valid X
 
@@ -32,6 +28,15 @@ theorem SettleOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X
 structure SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
   val : SettleOut L v lf
   valid : val.Valid u
+
+/-- Whether the cascade faults or is left with a queue when its fuel is out. -/
+def SettleIn.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
+    Grown t (TmIn · .bool) :=
+  G.or ⟨o.val.terms.fault.id, o.valid.2.2.1⟩ ⟨o.val.over.id, o.valid.2.1⟩
+
+theorem SettleIn.faultT_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
+    o.faultT.Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ X.Holds M o.val.terms.fault ∨ X.Holds M o.val.over) :=
+  G.or_holds _ _
 
 section
 variable (L : Layout) {P : List (AnySite T)}
@@ -90,12 +95,6 @@ def encodeSettle {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutF
         slotsValid_append.2 ⟨ht1v.2.1.2.2.2.2.2.2, hrv.2.1.2.2.2.2.2.2⟩⟩, hrv.2.2⟩, cc)
 
 end
-
-open TermTable in
-theorem SettleOut.faultT_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {o : SettleOut L v lf}
-    {st : TermTable} (ho : o.Valid st) :
-    Made st (o.faultT st) fun X r => r.Valid X ∧ ∀ M, (X.Holds M r ↔ X.Holds M o.terms.fault ∨ X.Holds M o.over) :=
-  (B.or_made ho.2.2.1 ho.2.1).mono fun _ _ _ h => ⟨h.1, fun M => by simp [Holds, h.2 M, Val.toBool]⟩
 
 section
 variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T} {live : Option (List SiteId)}

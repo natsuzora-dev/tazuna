@@ -139,48 +139,32 @@ def FinishOut.state {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : Fin
   ⟨fo.settle.terms.done.data, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
     fo.settle.terms.done.tables⟩
 
-def FinishOut.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : FinishOut L v lf) : B (Tm .bool) := do
-  B.andT (← B.not (← fo.settle.faultT))
-    (← B.andT (← B.allT (fo.invariants.map (·.2))) (← B.allT (← fo.checks.toList.mapM instHoldT)))
+/-- Whether the cascade neither faults nor overflows, every invariant holds and no instance check is broken. -/
+def FinishIn.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
+    Grown t (TmIn · .bool) :=
+  (SettleIn.faultT ⟨fo.val.settle, fo.valid.1⟩).bind fun h1 ft =>
+  (G.not ft).bind fun h2 nf =>
+  (G.allT (fo.val.invariants.map (·.2)) fun a ha => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (fo.valid.2.2.2.2.1 p hp).le (by le_chain)).bind fun h3 iv =>
+  (ChecksIn.holdT ⟨fo.val.checks, (fo.valid.le (by le_chain)).2.2.2.2.2⟩).bind fun h4 ck =>
+  (G.andT (iv.lift h4) ck).bind fun h5 r =>
+  G.andT (nf.lift (by le_chain)) r
 
 open TermTable in
-/-- The finish is ok where its cascade neither faults nor overflows, every invariant holds and no instance check is
-broken. -/
-theorem FinishOut.ok_made {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {st : TermTable}
-    (hf : fo.Valid st) :
-    Made st (fo.ok st) fun X c => c.Valid X ∧ ∀ M, (X.Holds M c ↔
-      ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧ (∀ p ∈ fo.invariants, X.Holds M p.2) ∧
-        ∀ cs ∈ fo.checks.toList, instBroken X M cs = []) := by
-  unfold FinishOut.ok
-  refine Made.bind' (SettleOut.faultT_made hf.1) fun ft st1 h1 hft => ?_
-  refine Made.bind' (B.not_made (hft _ (Le.refl _)).1) fun nf st2 h2 hnf => ?_
-  have l2 := h1.trans h2
-  refine Made.bind' (B.allT_made (as := fo.invariants.map (·.2)) fun a ha => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (hf.2.2.2.2.1 p hp).le l2) fun iv st3 h3 hiv => ?_
-  have l3 := l2.trans h3
-  refine Made.bind' (Made.mapM (R := fun cs X h => h.Valid X ∧ ∀ M, (X.Holds M h ↔ instBroken X M cs = [])) _
-    fun cs hcs st' h' => ?_) fun hs st4 h4 hhs => ?_
-  · obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList _ cs hcs
-    exact instHoldT_made fun c hc => ⟨((hf.2.2.2.2.2 p hp c hc).1).le (l3.trans h'),
-      fun q hq => ((hf.2.2.2.2.2 p hp c hc).2.2 q hq).le (l3.trans h')⟩
-  have hhs' := hhs _ (Le.refl _)
-  refine Made.bind' (B.allT_made (as := hs) fun a ha => by
-    obtain ⟨_, -, h⟩ := forall2_mem_right hhs' a ha; exact h.1) fun ck st5 h5 hck => ?_
-  have l5 := l3.trans (h4.trans h5)
-  refine Made.bind' (B.andT_holds ((hiv _ (h4.trans h5)).1) (hck _ (Le.refl _)).1) fun r st6 h6 hr => ?_
-  have m := B.andT_holds ((hnf _ (h3.trans (h4.trans (h5.trans h6)))).1) (hr _ (Le.refl _)).1
-  refine m.mono fun X c hX hc => ⟨hc.1, fun M => ?_⟩
-  have lX := h6.trans (m.le.trans hX)
-  rw [hc.2 M, (hr X (m.le.trans hX)).2 M, (hiv X (h4.trans (h5.trans lX))).2 M, (hck X lX).2 M]
-  have hn := (hnf X (h3.trans (h4.trans (h5.trans lX)))).2 M
-  have hfX := (hft X (h2.trans (h3.trans (h4.trans (h5.trans lX))))).2 M
-  have hhsX := hhs X (h5.trans lX)
-  refine and_congr ?_ (and_congr (by simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]) ⟨fun h cs hcs => ?_, fun h a ha => ?_⟩)
-  · rw [← hfX]; simp [TermTable.Holds, hn, Val.toBool]
-  · obtain ⟨y, hy, hcy⟩ := forall2_mem_left hhsX cs hcs
-    exact (hcy.2 M).1 (h y hy)
-  · obtain ⟨cs, hcs, hcy⟩ := forall2_mem_right hhsX a ha
-    exact (hcy.2 M).2 (h cs hcs)
+theorem FinishIn.ok_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
+    fo.ok.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
+      ¬ (X.Holds M fo.val.settle.terms.fault ∨ X.Holds M fo.val.settle.over) ∧
+        (∀ p ∈ fo.val.invariants, X.Holds M p.2) ∧ ∀ cs ∈ fo.val.checks.toList, instBroken X M cs = []) := by
+  unfold FinishIn.ok
+  refine Grown.Keeps.bind (SettleIn.faultT_holds _) fun h1 ft hft => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h2 nf hnf => ?_
+  refine Grown.Keeps.bind (G.allT_holds _ _) fun h3 iv hiv => ?_
+  refine Grown.Keeps.bind (ChecksIn.holdT_holds _) fun h4 ck hck => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 r hr => ?_
+  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
+  have x5 := (G.andT _ _).le.trans hX
+  rw [hc M, TmIn.lift_tm, hnf X (by le_chain) M, hft X (by le_chain) M, hr X x5 M, TmIn.lift_tm, hiv X (by le_chain) M,
+    hck X (by le_chain) M, List.forall_mem_map]
 
 theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
@@ -208,8 +192,8 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     (G.not (adm.lift (by le_chain))).bind fun h9 nad =>
     (G.or nad (ens.lift (by le_chain))).bind fun h10 o1 =>
     (G.not (rea.lift (by le_chain))).bind fun h11 nre =>
-    (B.grown _ (FinishOut.ok_made (ho.2.2.le (by le_chain)))).bind fun h12 fok =>
-    (G.or (nre.lift h12) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h13 o2 =>
+    (FinishIn.ok ⟨o.finish, ho.2.2.le (by le_chain)⟩).bind fun h12 fok =>
+    (G.or (nre.lift h12) fok).bind fun h13 o2 =>
     (G.andT (o1.lift (by le_chain)) o2).bind fun h14 tk =>
     (G.int 1).bind fun h15 one =>
     (G.add ⟨S.val.fresh.id, S.valid.2.2.1.le (by le_chain)⟩ one).bind fun h16 sf =>
@@ -222,23 +206,23 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     .pure (tk.lift (by le_chain), ⟨S'.val, (S'.holds _ (.refl _)).1⟩)
   | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (c, (S.lift h1))
   | .response .., .response o, ho =>
-    (B.grown _ (FinishOut.ok_made ho.2.2)).bind fun h1 fok =>
-    (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h2 c =>
+    (FinishIn.ok ⟨o.finish, ho.2.2⟩).bind fun h1 fok =>
+    (G.andT ⟨o.holds.id, ho.2.1.le h1⟩ fok).bind fun h2 c =>
     .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (h1.trans h2)) (S.valid.2.1.le (h1.trans h2))⟩)
   | .event .., .event o, ho =>
-    (B.grown _ (FinishOut.ok_made ho)).bind fun h1 fok =>
-    .pure (⟨fok.val.id, (fok.holds _ (.refl _)).1⟩, ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
+    (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
+    .pure (fok, ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.2.1.le h1)⟩)
   | .clock advance, .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
-    (B.grown _ (FinishOut.ok_made (ho.2.2.le h1))).bind fun h2 fok =>
-    (G.andT (tk.lift h2) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
+    (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
+    (G.andT (tk.lift h2) fok).bind fun h3 c =>
     (G.var .int advance).bind fun h4 av =>
     (G.add ⟨S.val.now.id, S.valid.2.1.le (by le_chain)⟩ av).bind fun h5 nw =>
     .pure (c.lift (h4.trans h5), ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.2.2.le (by le_chain)) nw.valid⟩)
   | .timer .., .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
-    (B.grown _ (FinishOut.ok_made (ho.2.2.le h1))).bind fun h2 fok =>
-    (G.andT (tk.lift h2) ⟨fok.val.id, (fok.holds _ (.refl _)).1⟩).bind fun h3 c =>
+    (FinishIn.ok ⟨o.finish, ho.2.2.le h1⟩).bind fun h2 fok =>
+    (G.andT (tk.lift h2) fok).bind fun h3 c =>
     .pure (c, ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.2.2.le (by le_chain)) (S.valid.2.1.le (by le_chain))⟩)
 
 section

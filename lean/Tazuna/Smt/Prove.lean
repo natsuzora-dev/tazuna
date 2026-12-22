@@ -359,11 +359,35 @@ theorem TmIn.unlessFalse_some {t : TermTable} {q q' : TmIn t .bool} (h : q.unles
 def ruleNames (rules : List (String × Tm .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
 /-- The bound question's assertion: the side conditions fail, or the invariants hold and the condition does not. -/
-def boundT (side held cond : Tm .bool) : B (Tm .bool) := do
-  B.or (← B.not side) (← B.andT held (← B.not cond))
+def boundT {t : TermTable} (side held cond : TmIn t .bool) : Grown t (TmIn · .bool) :=
+  (G.not side).bind fun h1 ns =>
+  (G.not (cond.lift h1)).bind fun h2 nc =>
+  (G.andT (held.lift (by le_chain)) nc).bind fun h3 a =>
+  G.or (ns.lift (by le_chain)) a
 
-def instHoldT (checks : InstanceChecks) : B (Tm .bool) := do
-  B.allT (← checks.slots.mapM fun c => do B.or (← B.not c.occupied) (← B.allT (c.rules.map (·.2))))
+def instHoldT {t : TermTable} (checks : InstanceChecks)
+    (hv : ∀ c ∈ checks.slots, c.occupied.Valid t ∧ ∀ q ∈ c.rules, q.2.Valid t) : Grown t (TmIn · .bool) :=
+  (G.mapT TmIn.plain Tm.Valid.le checks.slots fun hle c hc =>
+    (G.not ⟨c.occupied.id, (hv c hc).1.le hle⟩).bind fun h1 n =>
+    (G.allT (c.rules.map (·.2)) fun q hq => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ((hv c hc).2 p hp).le (hle.trans h1)).bind fun h2 a =>
+    G.or (n.lift h2) a).bind fun _ as => G.allT as.ids as.valid
+
+theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
+    {ms : List (MachineV T d e)} → (xs : PerMachine (fun _ => β) ms) → ∀ b ∈ xs.toList, ∃ p ∈ xs.toSigma, p.2 = b
+  | _, .nil, _, h => by simp at h
+  | _, .cons (m := m) x xs, b, h => by
+    rcases List.mem_cons.1 h with he | h
+    · exact ⟨⟨m, x⟩, by rw [PerMachine.toSigma_cons]; exact List.mem_cons_self, he.symm⟩
+    · obtain ⟨p, hp, he⟩ := PerMachine.mem_toList xs b h
+      exact ⟨p, by simp [hp], he⟩
+
+/-- Whether no machine's instance checks are broken. -/
+def ChecksIn.holdT {d e : Ty} {ms : List (MachineV T d e)} {t : TermTable} (cs : ChecksIn ms t) : Grown t (TmIn · .bool) :=
+  (G.mapT TmIn.plain Tm.Valid.le cs.val.toList fun hle ic hic => instHoldT ic fun c hc => by
+    obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList cs.val ic hic
+    have h := cs.valid p hp c hc
+    exact ⟨h.1.le hle, fun q hq => (h.2.2 q hq).le hle⟩).bind fun _ as => G.allT as.ids as.valid
 
 def invariantTargets {v : ServiceV T} (rules : List (String × Tm .bool)) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List FaultTarget :=
@@ -524,48 +548,44 @@ theorem instBroken_nil (X : TermTable) (M : SolverModel) (ic : InstanceChecks) :
     instBroken X M ic = [] ↔ ∀ c ∈ ic.slots, X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2 := by
   simp only [instBroken, List.flatMap_eq_nil_iff, List.mem_mergeSort, List.mem_filter, brokenIn_nil, and_imp, Holds]
 
-theorem instHoldT_made {st : TermTable} {ic : InstanceChecks}
-    (hv : ∀ c ∈ ic.slots, c.occupied.Valid st ∧ ∀ q ∈ c.rules, q.2.Valid st) :
-    Made st (instHoldT ic st) fun X h => h.Valid X ∧ ∀ M, (X.Holds M h ↔ instBroken X M ic = []) := by
+theorem instHoldT_holds {t : TermTable} (ic : InstanceChecks)
+    (hv : ∀ c ∈ ic.slots, c.occupied.Valid t ∧ ∀ q ∈ c.rules, q.2.Valid t) :
+    (instHoldT ic hv).Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ instBroken X M ic = []) := by
   unfold instHoldT
-  refine Made.bind' (Made.mapM (R := fun (c : InstanceCheck ic.s) X a => a.Valid X ∧ ∀ M,
-      (X.Holds M a ↔ (X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2))) ic.slots fun c hc st' h' => ?_)
-    fun as st1 h1 has => ?_
-  · refine Made.bind' (B.not_made ((hv c hc).1.le h')) fun n st2 h2 hn => ?_
-    refine Made.bind' (B.allT_made (as := c.rules.map (·.2)) fun q hq => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ((hv c hc).2 p hp).le (h'.trans h2)) fun a st3 h3 ha => ?_
-    have vo := B.or_made ((hn _ (Le.refl _)).1.le h3) (ha _ (Le.refl _)).1
-    have h4 := vo.le
-    refine vo.mono fun X r hX hr => ⟨hr.1, fun M => ?_⟩
-    have haX := (ha X (by le_chain)).2 M
-    simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂] at haX
-    have e : X.Holds M r ↔ (!(X.den M c.occupied.id).toBool || (X.den M a.id).toBool) = true := by
-      simp only [Holds, hr.2 M, (hn X (by le_chain)).2 M, Val.toBool]
-    rw [e, ← haX]
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun (c : InstanceCheck ic.s) X a => ∀ M,
+      (X.Holds M a ↔ (X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2))) _ _ fun c hc _ hle => ?_)
+    fun h1 as has => ?_
+  · refine Grown.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
+    refine Grown.Keeps.bind (G.allT_holds _ _) fun h2 a ha => ?_
+    refine (G.or_holds _ _).mono fun X hX hr M => ?_
+    have x2 := (G.or _ _).le.trans hX
+    refine (hr M).trans ?_
+    rw [TmIn.lift_tm, hn X (h2.trans x2) M, TmIn.tm_mk, ha X x2 M, List.forall_mem_map]
     simp only [Holds]
-    cases (X.den M c.occupied.id).toBool <;> simp
-  have has1 := has _ (Le.refl _)
-  have vo := B.allT_made (st := st1) (as := as) fun a ha => by
-    obtain ⟨_, _, h⟩ := forall2_mem_right has1 a ha; exact h.1
-  refine vo.mono fun X h hX hh => ⟨hh.1, fun M => ?_⟩
-  rw [(hh.2 M), instBroken_nil]
-  exact forall2_all_iff (fun c a hr => hr.2 M) (has X (vo.le.trans hX))
+    exact Decidable.imp_iff_not_or.symm
+  refine (G.allT_holds _ _).mono fun X hX hh M => ?_
+  rw [hh M, instBroken_nil]
+  exact forall2_all_iff (fun c a hr => hr M) (has X ((G.allT _ _).le.trans hX))
 
-theorem boundT_made {side held cond : Tm .bool} {st : TermTable} (hs : side.Valid st) (hh : held.Valid st)
-    (hc : cond.Valid st) :
-    Made st (boundT side held cond st) fun X b => b.Valid X ∧
-      ∀ M, (X.Holds M b ↔ ¬ X.Holds M side ∨ (X.Holds M held ∧ ¬ X.Holds M cond)) := by
+theorem ChecksIn.holdT_holds {d e : Ty} {ms : List (MachineV T d e)} {t : TermTable} (cs : ChecksIn ms t) :
+    cs.holdT.Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ ∀ ic ∈ cs.val.toList, instBroken X M ic = []) := by
+  unfold ChecksIn.holdT
+  refine Grown.Keeps.bind (G.mapT_keeps (R := fun ic X a => ∀ M, (X.Holds M a ↔ instBroken X M ic = [])) _ _
+    fun ic _ _ _ => instHoldT_holds ic _) fun h1 as has => ?_
+  refine (G.allT_holds _ _).mono fun X hX hh M => ?_
+  rw [hh M]
+  exact forall2_all_iff (fun _ _ hr => hr M) (has X ((G.allT _ _).le.trans hX))
+
+theorem boundT_holds {t : TermTable} (side held cond : TmIn t .bool) :
+    (boundT side held cond).Keeps fun X b =>
+      ∀ M, (X.Holds M b.tm ↔ ¬ X.Holds M side.tm ∨ (X.Holds M held.tm ∧ ¬ X.Holds M cond.tm)) := by
   unfold boundT
-  refine Made.bind' (B.not_made hs) fun ns st1 h1 hns => ?_
-  refine Made.bind' (B.not_made (hc.le h1)) fun nc st2 h2 hnc => ?_
-  refine Made.bind' (B.andT_holds (hh.le (h1.trans h2)) (hnc _ (Le.refl _)).1) fun a st3 h3 ha => ?_
-  have vo := B.or_made ((hns _ (Le.refl _)).1.le (h2.trans h3)) (ha _ (Le.refl _)).1
-  have h4 := vo.le
-  refine vo.mono fun X b hX hb => ⟨hb.1, fun M => ?_⟩
-  have e1 : X.Holds M ns ↔ ¬ X.Holds M side := by simp [Holds, (hns X (by le_chain)).2 M, Val.toBool]
-  have e2 : X.Holds M nc ↔ ¬ X.Holds M cond := by simp [Holds, (hnc X (by le_chain)).2 M, Val.toBool]
-  have e3 : X.Holds M b ↔ X.Holds M ns ∨ X.Holds M a := by simp [Holds, hb.2 M, Val.toBool]
-  rw [e3, e1, (ha X (by le_chain)).2 M, e2]
+  refine Grown.Keeps.bind (G.not_holds _) fun h1 ns hns => ?_
+  refine Grown.Keeps.bind (G.not_holds _) fun h2 nc hnc => ?_
+  refine Grown.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
+  refine (G.or_holds _ _).mono fun X hX hb M => ?_
+  have x3 := (G.or _ _).le.trans hX
+  rw [hb M, TmIn.lift_tm, hns X (by le_chain) M, ha X x3 M, TmIn.lift_tm, hnc X (by le_chain) M, TmIn.lift_tm]
 
 theorem asking_made {cs : List (Tm .bool)} {st : TermTable} : Made st (asking cs st) fun _ as => ∀ c ∈ as, c ∈ cs :=
   ⟨Le.refl _, fun _ _ _ hc => (List.mem_filter.1 hc).1⟩
@@ -884,11 +904,11 @@ def StepOutIn.breaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) (
     | some fo =>
       have hfv := StepOut.finish?_valid o.valid h
       o.reached.bind fun h1 r =>
-      (B.grown _ (SettleOut.faultT_made (hfv.1.le h1))).bind fun h2 f =>
-      (G.not ⟨f.val.id, (f.holds _ (.refl _)).1⟩).bind fun h3 nf =>
-      (FinishIn.broken ⟨fo, hfv.le (h1.trans (h2.trans h3))⟩ mach rule).bind fun h4 b =>
+      (SettleIn.faultT ⟨fo.settle, hfv.1.le h1⟩).bind fun h2 f =>
+      (G.not f).bind fun h3 nf =>
+      (FinishIn.broken ⟨fo, hfv.le (by le_chain)⟩ mach rule).bind fun h4 b =>
       (G.andT (nf.lift h4) b).bind fun h5 a =>
-      G.andT (r.lift (h2.trans (h3.trans (h4.trans h5)))) a
+      G.andT (r.lift (by le_chain)) a
     | none => G.lit false
   | g =>
     (o.topBreaks cmd g).bind fun {t1} h1 top =>
@@ -911,14 +931,14 @@ theorem StepOutIn.breaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v
     split
     · rename_i fo hfo
       refine Grown.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
-      refine Grown.Keeps.bind (B.grown_keeps _ _) fun h2 f hf => ?_
+      refine Grown.Keeps.bind (SettleIn.faultT_holds _) fun h2 f hf => ?_
       refine Grown.Keeps.bind (G.not_holds _) fun h3 nf hnf => ?_
       refine Grown.Keeps.bind (FinishIn.broken_keeps _ _ _) fun h4 b hb => ?_
       refine Grown.Keeps.bind (G.andT_holds _ _) fun h5 a ha => ?_
       refine (G.andT_holds _ _).mono fun X hX hx M => ?_
       have l5 := (G.andT _ _).le.trans hX
-      rw [hx M, TmIn.lift_tm, ha X l5 M, TmIn.lift_tm, hnf X (h4.trans (h5.trans l5)) M, TmIn.tm_mk,
-        (hf X (h3.trans (h4.trans (h5.trans l5)))).2 M, hb X (h5.trans l5) M,
+      rw [hx M, TmIn.lift_tm, ha X l5 M, TmIn.lift_tm, hnf X (h4.trans (h5.trans l5)) M,
+        hf X (h3.trans (h4.trans (h5.trans l5))) M, hb X (h5.trans l5) M,
         hr X (h2.trans (h3.trans (h4.trans (h5.trans l5)))) M]
       simp only [StepOut.Breaks, hfo, Option.some.injEq, exists_eq_left']
     · rename_i hfo
@@ -1165,15 +1185,6 @@ def stepTargets {lf : LayoutFacts v} {n : Nat} {inp : SymInput L v lf n} (t : En
     List FaultTarget :=
   dedupBy (· == ·) (t.out.targets inp.command?)
 
-theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
-    {ms : List (MachineV T d e)} → (xs : PerMachine (fun _ => β) ms) → ∀ b ∈ xs.toList, ∃ p ∈ xs.toSigma, p.2 = b
-  | _, .nil, _, h => by simp at h
-  | _, .cons (m := m) x xs, b, h => by
-    rcases List.mem_cons.1 h with he | h
-    · exact ⟨⟨m, x⟩, by rw [PerMachine.toSigma_cons]; exact List.mem_cons_self, he.symm⟩
-    · obtain ⟨p, hp, he⟩ := PerMachine.mem_toList xs b h
-      exact ⟨p, by simp [hp], he⟩
-
 theorem kindRoots_valid {X : TermTable} {wf iwf below names case shape side held cond bound : Tm .bool}
     {asked goals : List (Tm .bool)} (h1 : wf.Valid X) (h2 : iwf.Valid X) (h3 : below.Valid X) (h4 : names.Valid X)
     (h5 : case.Valid X) (h6 : shape.Valid X) (ha : ∀ x ∈ asked, x.Valid X) (h7 : side.Valid X) (h8 : held.Valid X)
@@ -1198,86 +1209,52 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   have hc := chk.callerStructureFree
   (B.grown (t := t) _ (SymState.vars_made (L := L) (v := v) 0)).bind fun {t1} h1 S =>
   have hS := (S.holds t1 (.refl _)).1
-  (encodeStep L P v chk senv inp (h0.trans h1) ⟨S.val, hS⟩).bind fun {t2} h2 es =>
+  (encodeStep L P v chk senv inp (by le_chain) ⟨S.val, hS⟩).bind fun {t2} h2 es =>
   have he := es.valid
   (B.grown (t := t2) _ (Made.and (stateContext_made chk coded (hS.le h2))
     (stateContext_total chk coded (hS.le h2)))).bind fun {t3} h3 ctx =>
   (B.grown (t := t3) _ (Made.and (SymInput.wfT_made senv.inputs (hc := hc) inp)
     (SymInput.wfT_total senv.inputs (hc := hc) inp))).bind fun {t4} h4 iwf =>
-  (StepOutIn.case ⟨es.val.out, he.1.le (h3.trans h4)⟩).bind fun {t5} h5 case =>
-  have l15 := h2.trans (h3.trans (h4.trans h5))
-  have hS5 := hS.le l15
+  (StepOutIn.case ⟨es.val.out, he.1.le (by le_chain)⟩).bind fun {t5} h5 case =>
+  have hS5 := hS.le (by le_chain)
   (B.grown (t := t5) _ (shapesT_made (hdT := senv.tys.data) v.machines senv.machines hok.machines S.val.machines
-    ((h0.trans h1).trans l15) hS5.1 hS5.2.2.2.2.2)).bind fun {t6} h6 shape =>
+    (by le_chain) hS5.1 hS5.2.2.2.2.2)).bind fun {t6} h6 shape =>
   have hS6 := hS5.le h6
   (boundsT L ⟨S.val.data.id, hS6.1⟩ ⟨S.val.machines, hS6.2.2.2.2.2⟩).bind fun {t7} h7 bc =>
   (B.grown (t := t7) _ (inputT_made (hc := hc) inp)).bind fun {t8} h8 ic =>
   (B.grown (t := t8) _ (asking_made (cs := [bc.tm, ic.val]))).bind fun {t9} h9 asked =>
-  have l59 := h6.trans (h7.trans (h8.trans h9))
-  have hS9 := hS5.le l59
+  have hS9 := hS5.le (by le_chain)
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.1.2.1
   (encodeInvariants L v.data_isStructureFree (hdT := senv.tys.data) senv.code.service.invariants hrc
-    (((h0.trans h1).trans l15).trans l59) ⟨S.val.data.id, hS9.1⟩).bind fun {t10} h10 ri =>
+    (by le_chain) ⟨S.val.data.id, hS9.1⟩).bind fun {t10} h10 ri =>
   have hS10 := hS9.le h10
-  (encodeInstChecks L v.machines senv.machines hok.machines ((((h0.trans h1).trans l15).trans l59).trans h10)
+  (encodeInstChecks L v.machines senv.machines hok.machines (by le_chain)
     ⟨S.val.machines, hS10.2.2.2.2.2⟩ ⟨S.val.data.id, hS10.1⟩ ⟨S.val.now.id, hS10.2.1⟩).bind fun {t11} h11 rc =>
-  have l2_11 := h3.trans (h4.trans (h5.trans (l59.trans (h10.trans h11))))
   have hfits : senv.code.service.invariantsFits.Valid t11 :=
-    hok.code.1.2.2.1.le (((h0.trans h1).trans h2).trans l2_11)
+    hok.code.1.2.2.1.le (by le_chain)
   (G.andT (ri.2.lift h11) rc.2).bind fun {t12} h12 a1 =>
   (G.andT ⟨senv.code.service.invariantsFits.id, hfits.le h12⟩ a1).bind fun {t13} h13 a2 =>
-  (G.andT ⟨es.val.sites.id, he.2.2.2.le (l2_11.trans (h12.trans h13))⟩ a2).bind fun {t14} h14 a3 =>
-  (G.andT ⟨es.val.codes.id, he.2.2.1.le (l2_11.trans (h12.trans (h13.trans h14)))⟩ a3).bind fun {t15} h15 side =>
-  have l11_15 := h12.trans (h13.trans (h14.trans h15))
+  (G.andT ⟨es.val.sites.id, he.2.2.2.le (by le_chain)⟩ a2).bind fun {t14} h14 a3 =>
+  (G.andT ⟨es.val.codes.id, he.2.2.1.le (by le_chain)⟩ a3).bind fun {t15} h15 side =>
   (G.allT (ri.1.val.map (·.2)) fun a ha => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ri.1.valid p hp).le (h11.trans l11_15)).bind fun {t16} h16 hr =>
-  have hchk : ∀ cs ∈ rc.1.val.toList, ∀ c ∈ cs.slots, c.occupied.Valid t16 ∧ ∀ q ∈ c.rules, q.2.Valid t16 :=
-    fun cs hcs c hc => by
-      obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList rc.1.val cs hcs
-      have h := rc.1.valid p hp c hc
-      exact ⟨h.1.le (l11_15.trans h16), fun q hq => (h.2.2 q hq).le (l11_15.trans h16)⟩
-  (B.grown (t := t16) _ (Made.mapM (R := fun cs X h => h.Valid X ∧ ∀ M, (X.Holds M h ↔ instBroken X M cs = []))
-    rc.1.val.toList fun cs hcs st' hle => instHoldT_made fun c hc =>
-      ⟨(hchk cs hcs c hc).1.le hle, fun q hq => ((hchk cs hcs c hc).2 q hq).le hle⟩)).bind fun {t17} h17 hcs =>
-  (G.allT hcs.val ((forall2_all (Q := fun x => x.Valid t17) (Q' := fun _ => True)
-    (fun _ _ h => iff_of_true h.1 trivial) (hcs.holds t17 (.refl _))).2 fun _ _ => trivial)).bind fun {t18} h18 hc2 =>
-  (G.andT (hr.lift (h17.trans h18)) hc2).bind fun {t19} h19 held =>
-  have l15_19 := h16.trans (h17.trans (h18.trans h19))
-  have l2_19 := l2_11.trans (l11_15.trans l15_19)
-  (B.grown (t := t19) _ (boundT_made (side.lift l15_19).valid held.valid (he.2.1.le l2_19))).bind
-    fun {t20} h20 bound =>
-  have hout := he.1.le (l2_19.trans h20)
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (ri.1.valid p hp).le (by le_chain)).bind fun {t16} h16 hr =>
+  (ChecksIn.holdT ⟨rc.1.val, fun p hp c hc =>
+    let h := rc.1.valid p hp c hc; ⟨h.1.le (by le_chain), h.2.1.le (by le_chain), fun q hq => (h.2.2 q hq).le (by le_chain)⟩⟩).bind
+    fun {t18} h18 hc2 =>
+  (G.andT (hr.lift h18) hc2).bind fun {t19} h19 held =>
+  (boundT (side.lift (by le_chain)) held ⟨es.val.cond.id, he.2.1.le (by le_chain)⟩).bind fun {t20} h20 bound =>
+  have hout := he.1.le (by le_chain)
   (G.mapT TmIn.plain Tm.Valid.le (stepTargets L v es.val) fun hle g _ => StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ inp.command? g).bind
     fun {t21} h21 goals =>
-  have e20 := h21
-  have e19 := h20.trans e20
-  have e18 := h19.trans e19
-  have e17 := h18.trans e18
-  have e16 := h17.trans e17
-  have e15 := h16.trans e16
-  have e14 := h15.trans e15
-  have e13 := h14.trans e14
-  have e12 := h13.trans e13
-  have e11 := h12.trans e12
-  have e10 := h11.trans e11
-  have e9 := h10.trans e10
-  have e8 := h9.trans e9
-  have e7 := h8.trans e8
-  have e6 := h7.trans e7
-  have e5 := h6.trans e6
-  have e4 := h5.trans e5
-  have e3 := h4.trans e4
-  have e2 := h3.trans e3
-  have e1 := h2.trans e2
-  have hctx := (ctx.holds t21 e3).1
-  .pure ⟨⟨S.val, hS.le e1⟩, es.lift e2,
+  have hctx := (ctx.holds t21 (by le_chain)).1
+  .pure ⟨⟨S.val, hS.le (by le_chain)⟩, es.lift (by le_chain),
     ⟨[ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val] ++ asked.val, side.tm, held.tm,
-      es.val.cond, bound.val, goals.ids,
-      kindRoots_valid hctx.1 ((iwf.holds t21 e4).1.1) hctx.2.1 hctx.2.2.1 (case.lift e5).valid
-        ((shape.holds t21 e6).1)
-        (fun x hx => (List.mem_cons.1 (asked.holds t21 e9 x hx)).elim (fun e => e ▸ (bc.lift e7).valid)
-          fun hx' => (List.mem_singleton.1 hx') ▸ (ic.holds t21 e8).1)
-        (side.lift e15).valid (held.lift e19).valid (he.2.1.le e2) (bound.holds t21 e20).1 goals.valid⟩⟩
+      es.val.cond, bound.tm, goals.ids,
+      kindRoots_valid hctx.1 ((iwf.holds t21 (by le_chain)).1.1) hctx.2.1 hctx.2.2.1 (case.lift (by le_chain)).valid
+        ((shape.holds t21 (by le_chain)).1)
+        (fun x hx => (List.mem_cons.1 (asked.holds t21 (by le_chain) x hx)).elim (fun e => e ▸ (bc.lift (by le_chain)).valid)
+          fun hx' => (List.mem_singleton.1 hx') ▸ (ic.holds t21 (by le_chain)).1)
+        (side.lift (by le_chain)).valid (held.lift (by le_chain)).valid (he.2.1.le (by le_chain)) (bound.lift (by le_chain)).valid goals.valid⟩⟩
 
 open TermTable in
 /-- What a step's question nodes mean in `X` (`kindNodes_keeps`), at the state variables `S`: the step's terms
@@ -1359,10 +1336,9 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h14 a3 ha3 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h15 side hside => ?_
   refine Grown.Keeps.bind (G.allT_holds _ _) fun h16 hr hhr => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h17 hcs hhcs => ?_
-  refine Grown.Keeps.bind (G.allT_holds _ _) fun h18 hc2 hhc2 => ?_
+  refine Grown.Keeps.bind (ChecksIn.holdT_holds _) fun h18 hc2 hhc2 => ?_
   refine Grown.Keeps.bind (G.andT_holds _ _) fun h19 held hheld => ?_
-  refine Grown.Keeps.bind (B.grown_keeps _ _) fun h20 bound hbound => ?_
+  refine Grown.Keeps.bind (boundT_holds _ _ _) fun h20 bound hbound => ?_
   refine Grown.Keeps.bind (G.mapT_keeps (R := fun g X x => ∀ M, (X.Holds M x ↔ es.val.out.Breaks X M inp.command? g))
     _ _ fun g _ _ hle => StepOutIn.breaks_keeps _ _ g) fun h21 goals hgoals => ?_
   intro X hX
@@ -1370,8 +1346,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have e20 := h21.trans hX
   have e19 := h20.trans e20
   have e18 := h19.trans e19
-  have e17 := h18.trans e18
-  have e16 := h17.trans e17
+  have e16 := h18.trans e18
   have e15 := h16.trans e16
   have e14 := h15.trans e15
   have e13 := h14.trans e14
@@ -1393,7 +1368,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   have hriX := hri X e10
   have hckX := hrc X e11
   have hasked9 := hasked X e9
-  refine ⟨(hS X e1).2, htX.1, htX.2, rfl, ?_, ?_, (hbound X e20).2, ?_⟩
+  refine ⟨(hS X e1).2, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_⟩
   · refine ⟨ctx.val.wf, iwf.val, ctx.val.below, ctx.val.names, case.tm, shape.val, bc.tm, ic.val, asked.val, rfl,
       fun c hc => ?_, hctxX.1.2.2.2, hctxX.2, hiwfX.1.2, hiwfX.2, hcase X e5, (hshape X e6).2, hbc X e7,
       (hic X e8).2⟩
@@ -1408,9 +1383,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
     · rw [hside X e15 M, TmIn.tm_mk, ha3 X e14 M, TmIn.tm_mk, ha2 X e13 M, TmIn.tm_mk, hfitsX M, ha1 X e12 M,
         TmIn.lift_tm]
     · rw [hheld X e19 M, TmIn.lift_tm, hhr X e16 M, hhc2 X e18 M]
-      refine and_congr ⟨fun h p hp => h _ (List.mem_map_of_mem hp), fun h a ha => by
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact h p hp⟩ ?_
-      exact forall2_all (fun _ _ h => h.2 M) (hhcs X e17)
+      rw [List.forall_mem_map]
   · exact hgoals X hX
 
 /-- The step's questions, its nodes built in a fork of the service's table. -/
