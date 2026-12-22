@@ -824,7 +824,7 @@ def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (SpecPlace ×
 
 def UnresolvedSpec.illegal (s : UnresolvedSpec T) (handles : List (SpecPlace × HandleSite)) (P : List (AnySite T))
     (sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite) : List Finding :=
-  (s.findings handles P sent).all.eraseDups
+  (s.findings handles P sent).all
 
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
     (hr : r ∈ rules) : r f = [] :=

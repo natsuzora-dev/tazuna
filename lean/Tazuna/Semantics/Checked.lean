@@ -146,19 +146,13 @@ theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c the
   · assumption
   · cases h
 
-
-theorem nil_of_eraseDups {α : Type} [BEq α] {l : List α} (h : l.eraseDups = []) : l = [] := by
-  cases l with
-  | nil => rfl
-  | cons a as => simp [List.eraseDups_cons] at h
-
 section
 variable {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
   {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite}
 
 theorem spec_nil (h : UnresolvedSpec.illegal s handles P sent = []) {r : SpecFindings → List Finding}
     (hr : r ∈ SpecFindings.rules) : r (s.findings handles P sent) = [] :=
-  nil_of_rules (nil_of_eraseDups h) hr
+  nil_of_rules h hr
 
 theorem service_nil (h : UnresolvedSpec.illegal s handles P sent = []) {v : UnresolvedService T} (hv : v ∈ s.services)
     {r : ServiceFindings → List Finding} (hr : r ∈ ServiceFindings.rules) : r v.findings = [] :=

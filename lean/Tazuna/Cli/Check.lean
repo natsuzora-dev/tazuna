@@ -202,7 +202,7 @@ so one call writes it. Two commands may each write the label. -/
 def freshLabelRules (s : Ir.UnresolvedSpec T) : List Ir.Finding :=
   let dups {side : Ir.Side} {d e : Ir.Ty} (x : Ir.CommandEntry T d e side) : List Ir.Finding :=
     (Ir.laterDups (·.1) (freshLabelsOf x)).map fun (n, pl) => .duplicateName pl .command n
-  (s.services.flatMap fun v => v.commands.flatMap dups ++ v.ownCommands.flatMap dups).eraseDups
+  s.services.flatMap fun v => v.commands.flatMap dups ++ v.ownCommands.flatMap dups
 
 abbrev Refusal := List AnyLine
 
@@ -233,7 +233,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program T r) (s : Ir.UnresolvedSpec T)
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
         exact Ir.UnresolvedService.tysWithin_resolve (hsQ.services u hu)⟩, ⟨_, rfl⟩, rfl, rfl⟩
   | findings, names, models =>
-    .error ((findings ++ names).map findingLine ++ models.map (modelFindingLine model))
+    .error ((findings ++ names).eraseDups.map findingLine ++ models.map (modelFindingLine model))
 
 /-- The spec of the root module, elaborated once: check of the spec and of each model function read it. -/
 def specLoadOf (j : Trace.Wire) (root : String) : Except Refusal Ir.Load.SpecLoad :=
