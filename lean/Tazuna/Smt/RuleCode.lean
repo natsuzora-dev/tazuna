@@ -60,10 +60,10 @@ instance {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)} : Stays fun X (d : H
   ⟨d.val.fits, d.valid.built.fits, fun M => (d.valid.means M).1⟩
 
 /-- The rules' definitions, each its rule's function, with a condition exact for all the rules' fittings. -/
-def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {a : Ty} (ha : a.termCoded = true) : (rs : List (RuleV T a)) → {t : TermTable} →
+def _root_.Tazuna.Ir.RuleV.codes {a : Ty} : {t : TermTable} → GlobalTable L T t → a.termCoded = true → (rs : List (RuleV T a)) →
     BuildE t (In fun X (r : RulesCode L a × Tm .bool) => RulesCode.Ok X rs r.1 ∧ Decides (RuleV.fits L.count rs) X r.2)
-  | [], _ => ofG (Exact.true.bind fun _ c => .pure ⟨([], c.val), trivial, (c.of_iff (iff_of_true trivial fun _ h => nomatch h)).valid⟩)
-  | r :: rs, _ => bindE (r.holds.define L (by simp [ha]) rfl) fun _ f => bindE (Tazuna.Ir.RuleV.codes L ha rs) fun h1 fs =>
+  | _, _, _, [] => ofG (Exact.true.bind fun _ c => .pure ⟨([], c.val), trivial, (c.of_iff (iff_of_true trivial fun _ h => nomatch h)).valid⟩)
+  | _, gs, ha, r :: rs => bindE (r.holds.define gs (by simp [ha]) rfl) fun h f => bindE (Tazuna.Ir.RuleV.codes (gs.lift h) ha rs) fun h1 fs =>
     ofG (((DefIn.fits (f.lift h1)).and ⟨fs.val.2, fs.valid.2⟩).bind fun h2 c =>
       .pure ⟨((r.name.1, f.val) :: fs.val.1, c.val), ⟨⟨rfl, f.valid.le (by le_chain)⟩, fs.valid.1.le h2⟩,
         (c.of_iff (by simp only [RuleV.fits, List.mem_cons, forall_eq_or_imp])).valid⟩)

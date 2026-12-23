@@ -67,10 +67,11 @@ instance {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry T d e s} {φ : Pro
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 /-- A command's handlers, each its function, with a condition exact for all their fittings. -/
-def CommandCode.of (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) {t : TermTable} :
+def CommandCode.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) {d e : Ty} {s : Side}
+    (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) :
     BuildE t (In fun X (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2) :=
-  bindE (RuleV.codes L hp x.validates) fun _ a => bindE (x.decide.define L (by cases s <;> rfl) rfl) fun h1 dx =>
-  bindE (RuleV.codes L (by cases s <;> rfl) x.ensures) fun h2 n =>
+  bindE (RuleV.codes gs hp x.validates) fun h0 a => bindE (x.decide.define (gs.lift h0) (by cases s <;> rfl) rfl) fun h1 dx =>
+  bindE (RuleV.codes (gs.lift (h0.trans h1)) (by cases s <;> rfl) x.ensures) fun h2 n =>
   ofG (((DefIn.fits (dx.lift h2)).and ⟨n.val.2, n.valid.2⟩).bind fun h3 c =>
     (Exact.and ⟨a.val.2, a.valid.2.le (by le_chain)⟩ c).bind fun h4 c' =>
     .pure ⟨(⟨a.val.1, dx.val, n.val.1⟩, c'.val), ⟨a.valid.1.le (by le_chain), dx.valid.le (by le_chain),

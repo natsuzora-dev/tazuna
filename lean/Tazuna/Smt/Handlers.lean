@@ -29,9 +29,10 @@ theorem CommandEnv.Ok.le {X X' : TermTable} {x : CommandV T v.data v.event v.cal
 instance {x : CommandV T v.data v.event v.caller} {φ : Prop} : Stays fun X (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
-def CommandEnv.of (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) (hp : x.payload.termCoded = true)
-    {t : TermTable} : BuildE t (In fun X (e : CommandEnv L v x × Tm .bool) => e.1.Ok X ∧ Decides (x.fits L.count) X e.2) :=
-  bindE (CommandCode.of L x hp) fun _ cc => bindE (callersOf x.caller_isStructureFree x.callers) fun h ks =>
+def CommandEnv.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) (v : ServiceV T)
+    (x : CommandV T v.data v.event v.caller) (hp : x.payload.termCoded = true) :
+    BuildE t (In fun X (e : CommandEnv L v x × Tm .bool) => e.1.Ok X ∧ Decides (x.fits L.count) X e.2) :=
+  bindE (CommandCode.of gs x hp) fun _ cc => bindE (callersOf x.caller_isStructureFree x.callers) fun h ks =>
   .pure (.ok ⟨(⟨cc.val.1, ks.val⟩, cc.val.2), ⟨cc.valid.1.le h, ks.valid⟩, cc.valid.2.le h⟩)
 
 end
@@ -69,10 +70,11 @@ theorem DeadlineCode.Ok.le {X X' : TermTable} {d e : Ty} {deadline : DeadlineV T
 
 instance {d e : Ty} {deadline : DeadlineV T Nat d e} : Stays fun X (dc : DeadlineCode L deadline) => dc.Ok X := ⟨.le⟩
 
-def DeadlineCode.of (L : Layout) {d e : Ty} (hd : d.termCoded = true) (he : e.termCoded = true) (deadline : DeadlineV T Nat d e)
-    {t : TermTable} : Report t (In fun X (dc : DeadlineCode L deadline) => dc.Ok X) :=
-  ((Report.one (deadline.after.define L (by simp [he]) rfl)).both fun _ => .one (deadline.then_.define L (by simp [he]) rfl)).both
-    (fun _ => .one (deadline.at_.define L (by simp [hd, he]) rfl))
+def DeadlineCode.of {t : TermTable} (gs : GlobalTable L T t) {d e : Ty} (hd : d.termCoded = true)
+    (he : e.termCoded = true) (deadline : DeadlineV T Nat d e) :
+    Report t (In fun X (dc : DeadlineCode L deadline) => dc.Ok X) :=
+  ((Report.one (deadline.after.define gs (by simp [he]) rfl)).both fun h => .one (deadline.then_.define (gs.lift h) (by simp [he]) rfl)).both
+    (fun h => .one (deadline.at_.define (gs.lift h) (by simp [hd, he]) rfl))
   |>.map (fun ((a, t), x) => ⟨a, t, x⟩) fun h => ⟨h.1.1, h.1.2, h.2⟩
 
 end
@@ -115,23 +117,23 @@ instance : Stays fun X (hc : HandlerCodes L v) => hc.Ok X := ⟨.le⟩
 
 /-- Each handler defined, or the gap of each one whose body has no terms, in the order the service lists them: check's
 lines, whether or not a question calls the handler. -/
-def HandlerCodes.of (L : Layout) (v : ServiceV T) (tys : TermTys v) {t : TermTable} :
+def HandlerCodes.of {t : TermTable} (gs : GlobalTable L T t) (v : ServiceV T) (tys : TermTys v) :
     Report t (In fun X (hc : HandlerCodes L v) => hc.Ok X) :=
-  (((((((Report.one (ServiceCode.of L v tys.data tys.event)).both
-    fun _ => .ofMemAll (P := fun X x (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)
-      fun x h _ => .one (CommandEnv.of L v x (tys.commands x h))).both
-    fun _ => .ofMemAll (P := fun X q (c : QueryEnv L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
-      fun q h _ => .one (QueryEnv.of L q (tys.queries q h))).both
-    fun _ => .ofMemAll (P := fun X x (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)
-      fun x h _ => .one (CommandCode.of L x (tys.ownCommands x h))).both
-    fun _ => .ofMemAll (P := fun X q (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
-      fun q h _ => .one (QueryCode.of L q (tys.ownQueries q h))).both
-    fun _ => .ofMemAll (P := fun X (s : SubscriptionV T String v.event) (d : HandlerDef L [s.event] v.event) => HandlerDef.Ok X s.wrap.toClosure d)
-      fun s h _ => .one (s.wrap.define L (by simp [tys.subscriptions s h]) tys.event)).both
-    fun _ => .ofMemAll (P := fun X x (d : ReactionDef L x) => HandlerDef.Ok X x.react.toClosure d)
-      fun x _ _ => .one (x.react.define L (by simp only [List.all_cons, List.all_nil, tys.event, Bool.and_true]; rfl) rfl)).both
-    (fun _ => .ofMemAll (P := fun X x (d : DeadlineCode L x) => d.Ok X)
-      fun deadline _ _ => DeadlineCode.of L tys.data tys.event deadline)
+  (((((((Report.one (ServiceCode.of gs v tys.data tys.event)).both
+    fun h0 => .ofMemAll (P := fun X x (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)
+      fun h x hx => .one (CommandEnv.of (gs.lift (h0.trans h)) v x (tys.commands x hx))).both
+    fun h0 => .ofMemAll (P := fun X q (c : QueryEnv L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
+      fun h q hq => .one (QueryEnv.of (gs.lift (h0.trans h)) q (tys.queries q hq))).both
+    fun h0 => .ofMemAll (P := fun X x (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)
+      fun h x hx => .one (CommandCode.of (gs.lift (h0.trans h)) x (tys.ownCommands x hx))).both
+    fun h0 => .ofMemAll (P := fun X q (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
+      fun h q hq => .one (QueryCode.of (gs.lift (h0.trans h)) q (tys.ownQueries q hq))).both
+    fun h0 => .ofMemAll (P := fun X (s : SubscriptionV T String v.event) (d : HandlerDef L [s.event] v.event) => HandlerDef.Ok X s.wrap.toClosure d)
+      fun h s hs => .one (s.wrap.define (gs.lift (h0.trans h)) (by simp [tys.subscriptions s hs]) tys.event)).both
+    fun h0 => .ofMemAll (P := fun X x (d : ReactionDef L x) => HandlerDef.Ok X x.react.toClosure d)
+      fun h x _ => .one (x.react.define (gs.lift (h0.trans h)) (by simp only [List.all_cons, List.all_nil, tys.event, Bool.and_true]; rfl) rfl)).both
+    (fun h0 => .ofMemAll (P := fun X x (d : DeadlineCode L x) => d.Ok X)
+      fun h deadline _ => DeadlineCode.of (gs.lift (h0.trans h)) tys.data tys.event deadline)
   |>.map (fun (((((((s, cs), qs), ocs), oqs), ws), rs), ds) => ⟨s, cs, qs, ocs, oqs, ws, rs, ds⟩)
     fun h => ⟨h.1.1.1.1.1.1.1, h.1.1.1.1.1.1.2, h.1.1.1.1.1.2, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
 

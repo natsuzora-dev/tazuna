@@ -214,14 +214,17 @@ theorem allReported_andThen {x : Report t F} {k : {u : TermTable} → t.Le u →
   · exact hx
   · exact hk h a
 
+theorem allReported_build {x : Build t F} {k : {u : TermTable} → t.Le u → F u → Report u G}
+    (hk : ∀ {u} (h : t.Le u) a, AllReported W (k h a)) : AllReported W (x.bind k) := hk x.le x.val
+
 theorem allReported_look {p : α → Prop} {x : Except EncodeGaps α} {k : α → Report t F} (hx : Sound W p x)
     (hk : ∀ a, p a → AllReported W (k a)) : AllReported W (.look x k) := by
   cases x with
   | ok a => exact hk a hx
   | error e => exact errorsOf_single (x := .error e) (p := p) hx
 
-theorem allReported_both [Stays P] {x : Report t (In P)} {y : (u : TermTable) → Report u (In Q)} (hx : AllReported W x)
-    (hy : ∀ u, AllReported W (y u)) : AllReported W (x.both y) := by
+theorem allReported_both [Stays P] {x : Report t (In P)} {y : {u : TermTable} → t.Le u → Report u (In Q)} (hx : AllReported W x)
+    (hy : ∀ {u} (h : t.Le u), AllReported W (y h)) : AllReported W (x.both y) := by
   intro r hr
   replace hr := mem_errorsOf_map hr
   rw [errorsOf_both, List.mem_append] at hr
@@ -230,14 +233,14 @@ theorem allReported_both [Stays P] {x : Report t (In P)} {y : (u : TermTable) �
 theorem reportable_of {x : Report t F} {r : EncodeGaps} (hr : r ∈ errorsOf x.val) (hx : AllReported W x) :
     r.Reportable W := hx r hr
 
-theorem allReported_ofMemAll {β : α → Type} {P : TermTable → (x : α) → β x → Prop} [∀ x, Stays fun X b => P X x b] : {xs : List α} →
-    {f : (x : α) → x ∈ xs → (u : TermTable) → Report u (In fun X b => P X x b)} → (∀ x h u, AllReported W (f x h u)) →
-    {t : TermTable} → AllReported W (Report.ofMemAll f (t := t))
+theorem allReported_ofMemAll {β : α → Type} {P : TermTable → (x : α) → β x → Prop} [∀ x, Stays fun X b => P X x b] : {xs : List α} → {t : TermTable} →
+    {f : {u : TermTable} → t.Le u → (x : α) → x ∈ xs → Report u (In fun X b => P X x b)} →
+    (∀ {u} (h : t.Le u) x hx, AllReported W (f h x hx)) → AllReported W (Report.ofMemAll f)
   | [], _, _, _ => fun _ h => nomatch h
-  | _ :: _, _, h, _ => fun r hr => by
+  | _ :: _, _, _, h => fun r hr => by
     replace hr := mem_errorsOf_map hr
     rw [errorsOf_both, List.mem_append] at hr
-    exact hr.elim (h _ _ _ r) (allReported_ofMemAll (fun y hy u => h y _ u) r)
+    exact hr.elim (h _ _ _ r) (allReported_ofMemAll (fun _ y _ => h _ y _) r)
 
 end
 
@@ -1691,10 +1694,13 @@ theorem globalCodes_sound : (n : Nat) → (h : n ≤ T.size) → {t : TermTable}
       rw [GlobalCodes.entry_of (gs.push _ hs c) g.2 hn Vector.getElem_push_eq]
       exact hent H hc.nodes (hD.1 g.any)
 
-theorem siteCode_sound {Γ : List Ty} {a : Ty} {t : TermTable} (s : T.Site Γ a) (σ : CodesIn L Γ t) (hσ : CodesOk W L P ds H Γ σ.val)
-    (hc : CoversEntry L P ds H s.2) : SoundG W (fun o => CodeOk W L P ds H a o.1.val) (siteCode s σ) := by
-  exact encode_sound hD hC (T.code.site s).body (T.globalCodes L s.2.place (Nat.le_of_lt s.2.place_lt)).val.1
-    (globalCodes_sound hD hC _ (Nat.le_of_lt s.2.place_lt)) (σ.lift (T.globalCodes L s.2.place _).le) hσ hc.nodes (hD.2 s).2
+theorem siteCode_sound {Γ : List Ty} {a : Ty} {t : TermTable} (gs : GlobalTable L T t) (s : T.Site Γ a)
+    (σ : CodesIn L Γ t) (hσ : CodesOk W L P ds H Γ σ.val)
+    (hc : CoversEntry L P ds H s.2) : SoundG W (fun o => CodeOk W L P ds H a o.1.val) (siteCode gs s σ) := by
+  have hgs : CodesSound W L P ds gs.codes.val := by
+    obtain ⟨val, t0, hle, rfl⟩ := gs
+    exact globalCodes_sound hD hC _ _
+  exact encode_sound hD hC (T.code.site s).body gs.codes hgs σ hσ hc.nodes (hD.2 s).2
 
 end
 

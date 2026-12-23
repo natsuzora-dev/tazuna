@@ -62,19 +62,19 @@ instance : Stays fun _ (_ : α) => True := ⟨fun _ _ => trivial⟩
   match x with | .ok a => k a | .error e => .pure (single (.error e))
 
 /-- Both builds, or every gap of the two. -/
-@[inline] def both [Stays P] (x : Report t (In P)) (y : (u : TermTable) → Report u (In Q)) : Report t (In (BothIn P Q)) :=
-  x.bind fun _ a => (y _).bind fun h b => .pure ((fun p => ⟨(p.1.val, p.2.val), Stays.le p.1.valid h, p.2.valid⟩) <$> Smt.both a b)
+@[inline] def both [Stays P] (x : Report t (In P)) (y : {u : TermTable} → t.Le u → Report u (In Q)) : Report t (In (BothIn P Q)) :=
+  x.bind fun h0 a => (y h0).bind fun h b => .pure ((fun p => ⟨(p.1.val, p.2.val), Stays.le p.1.valid h, p.2.valid⟩) <$> Smt.both a b)
 
 @[inline] def map (f : α → β) (h : ∀ {X a}, P X a → Q X (f a)) (x : Report t (In P)) : Report t (In Q) :=
   ⟨x.tab, x.le, (fun a => ⟨f a.val, h a.valid⟩) <$> x.val⟩
 
 /-- A build for each element of a list, or every element's gaps. -/
-def ofMemAll {β : α → Type} {P : TermTable → (x : α) → β x → Prop} [∀ x, Stays fun X b => P X x b] : {xs : List α} →
-    (f : (x : α) → x ∈ xs → (u : TermTable) → Report u (In fun X b => P X x b)) → {t : TermTable} →
+def ofMemAll {β : α → Type} {P : TermTable → (x : α) → β x → Prop} [∀ x, Stays fun X b => P X x b] : {xs : List α} → {t : TermTable} →
+    (f : {u : TermTable} → t.Le u → (x : α) → x ∈ xs → Report u (In fun X b => P X x b)) →
     Report t (In (AllItems P (xs := xs)))
   | [], _, _ => .pure (.ok ⟨.nil, fun _ h => nomatch h⟩)
-  | _ :: _, f, _ => (f _ List.mem_cons_self _).bind fun _ a =>
-    (ofMemAll fun y hy => f y (List.mem_cons_of_mem _ hy)).bind fun h b =>
+  | _ :: _, _, f => (f (.refl _) _ List.mem_cons_self).bind fun h0 a =>
+    (ofMemAll fun h y hy => f (h0.trans h) y (List.mem_cons_of_mem _ hy)).bind fun h b =>
     .pure ((fun p => ⟨.cons p.1.val p.2.val, fun q hq => by
       rcases List.mem_cons.1 hq with rfl | hq
       · exact Stays.le (V := fun X b => P X _ b) p.1.valid h

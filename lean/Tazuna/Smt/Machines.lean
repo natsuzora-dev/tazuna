@@ -131,10 +131,10 @@ theorem TimerDef.Ok.due {X : TermTable} {m : MachineV T d e}
 
 instance {m : MachineV T d e} : Stays fun X (td : TimerDef L m) => td.Ok X := ⟨.le⟩
 
-def _root_.Tazuna.Ir.MachineV.timerDefine (L : Layout) (m : MachineV T d e) {t : TermTable} :
+def _root_.Tazuna.Ir.MachineV.timerDefine {t : TermTable} (gs : GlobalTable L T t) (m : MachineV T d e) :
     BuildE t (In fun X (td : TimerDef L m) => td.Ok X) :=
   match h : m.timers with
-  | some x => bindE (x.due.define L rfl rfl) fun _ d => .pure (.ok ⟨.due d.val, x, h, d.valid⟩)
+  | some x => bindE (x.due.define gs rfl rfl) fun _ d => .pure (.ok ⟨.due d.val, x, h, d.valid⟩)
   | none => look (Found.of L T (Ty.option (Ty.timer m.state))) fun F _ => .pure (.ok ⟨.none F, h⟩)
 
 /-- What a machine's handlers built in `X` mean: its reaction handlers', its timer's, and its invariants'. -/
@@ -152,10 +152,11 @@ theorem MachineCode.Ok.le {X X' : TermTable} {hd : d.termCoded = true} {he : e.t
 instance {m : MachineV T d e} {hd : d.termCoded = true} {he : e.termCoded = true} : Stays fun X (mc : MachineCode L hd he m) => mc.Ok X := ⟨.le⟩
 
 /-- Each of the machine's handlers defined, or the gap of each one whose body has no terms. -/
-def MachineCode.of (L : Layout) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) {t : TermTable} :
+def MachineCode.of {t : TermTable} (gs : GlobalTable L T t) (hd : d.termCoded = true) (he : e.termCoded = true) (m : MachineV T d e) :
     Report t (In fun X (mc : MachineCode L hd he m) => mc.Ok X) :=
-  ((((Report.one (m.instances.define L (instances_termCoded hd) rfl)).both fun _ => .one (m.on.define L (on_termCoded m he) rfl)).both
-    fun _ => .one (m.entry.define L rfl rfl)).both fun _ => .one (m.timerDefine L)).both (fun _ => .one (RuleV.codes L rfl m.invariants))
+  ((((Report.one (m.instances.define gs (instances_termCoded hd) rfl)).both fun h => .one (m.on.define (gs.lift h) (on_termCoded m he) rfl)).both
+    fun h => .one (m.entry.define (gs.lift h) rfl rfl)).both fun h => .one (m.timerDefine (gs.lift h))).both
+        (fun h => .one (RuleV.codes (gs.lift h) rfl m.invariants))
   |>.map (fun ((((i, o), x), t), r) => ⟨i, o, x, t, r⟩) fun h => ⟨⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2⟩, h.1.2, h.2.1, h.2.2⟩
 
 end

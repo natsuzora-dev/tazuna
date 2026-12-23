@@ -418,8 +418,8 @@ theorem root_scope {v : ServiceV T} {bnd : BoundsV T Nat v.data} {r : AnyClosure
 def SiteCodeOk (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     (H : List HandleSite)
     (s : AnySite T) : Prop :=
-  ∀ {X : TermTable} (σ : CodesIn L s.1 X), CodesOk W L P ds H s.1 σ.val →
-    SoundG W (fun o => CodeOk W L P ds H s.t o.1.val) (siteCode s.source σ)
+  ∀ {X : TermTable} (gs : GlobalTable L T X) (σ : CodesIn L s.1 X), CodesOk W L P ds H s.1 σ.val →
+    SoundG W (fun o => CodeOk W L P ds H s.t o.1.val) (siteCode gs s.source σ)
 
 section
 variable {v : ServiceV T}
@@ -511,29 +511,30 @@ theorem covered_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFac
 theorem AnySite.code_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ rootFuns v)
     (hs : ∀ {α : Type} (f : Collect T.toSignatures α), ∀ x ∈ s.source.2.entry (T.code.uses f), x ∈ r.2.entry (T.code.uses f))
-    (hfree : s.t.siteAndHandleFree = true) {X : TermTable} (σ : CodesIn (Layout.ofService lf bnd) s.1 X)
+    (hfree : s.t.siteAndHandleFree = true) {X : TermTable} (gs : GlobalTable (Layout.ofService lf bnd) T X)
+        (σ : CodesIn (Layout.ofService lf bnd) s.1 X)
     (hσ : CodesOk W (Layout.ofService lf bnd) (s.source.2.entry (T.code.uses sitesC)) v.declared
       (s.source.2.entry (T.code.uses handlesC)) s.1 σ.val) :
     SoundG W (fun o => CodeOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) s.t o.1.val)
-      (siteCode s.source σ) := by
+      (siteCode gs s.source σ) := by
   obtain ⟨hC, hU⟩ := covered_ofService c lf bnd hv s hr hs
-  exact soundG_mono (siteCode_sound c.placed hC s.source σ hσ hU) fun o ho => (codeOk_free _ hfree o.1.val).1 ho
+  exact soundG_mono (siteCode_sound c.placed hC gs s.source σ hσ hU) fun o ho => (codeOk_free _ hfree o.1.val).1 ho
 
 theorem StructureFreeSite.code_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v}
     {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.entry T.uses.sites) :
     SiteCodeOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) s.any :=
-    fun σ hσ => by
+    fun gs σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c hv s.any hr (fun f => T.code.uses_closed f _ _ hsr)
-    (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.source.hΓ) σ.val).1 hσ)
+    (siteAndHandleFree_of_isStructureFree _ s.ht) gs σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.source.hΓ) σ.val).1 hσ)
 
 theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v}
     {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t)
-    (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} :
+    (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) T X} :
     SoundG W (fun o => CodeOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) t o.1.val)
-      (f.body (L := Layout.ofService lf bnd) (t := X)) := by
+      (f.body gs) := by
   unfold Closure.body
   have hs : ∀ p ∈ (Dens.mapMem f.Γ (Ty.up _ f.source.hΓ f.env) fun t _ z => Ty.sizes t z).flatten, p ∈ reachCaps v :=
     fun p hp => by
@@ -541,12 +542,12 @@ theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T W) {v : Servi
   exact soundG_bind (envCodes_sound (caps_le_ofService lf bnd) _ _ _ _
       (fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
         (Ty.within_tuple.1 f.source.captures.1 u hu)) hs) fun _ σ hσ =>
-    AnySite.code_ofService c hv f.asSite hr (fun _ _ h => h) hfree σ.1 hσ
+    AnySite.code_ofService c hv f.asSite hr (fun _ _ h => h) hfree _ σ.1 hσ
 
 theorem Fun.body_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
-    (hv : v ∈ c.spec.services) {t : Ty} (f : Fun T t) (hr : f.any ∈ rootFuns v) {X : TermTable} :
+    (hv : v ∈ c.spec.services) {t : Ty} (f : Fun T t) (hr : f.any ∈ rootFuns v) {X : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) T X} :
     SoundG W (fun o => CodeOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) t o.1.val)
-      (f.body (L := Layout.ofService lf bnd) (t := X)) :=
+      (f.body gs) :=
   f.toClosure.body_ofService c hv hr (siteAndHandleFree_of_isStructureFree t f.ht)
 
 end Tazuna.Smt

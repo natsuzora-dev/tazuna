@@ -27,9 +27,9 @@ theorem ServiceCode.Ok.le {X X' : TermTable} {svc : ServiceCode L v} (h : svc.Ok
 
 instance : Stays fun X (c : ServiceCode L v) => c.Ok X := ⟨.le⟩
 
-def ServiceCode.of (L : Layout) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) {t : TermTable} :
+def ServiceCode.of {t : TermTable} (gs : GlobalTable L T t) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) :
     BuildE t (In fun X (c : ServiceCode L v) => c.Ok X) :=
-  bindE (v.apply.define L (by simp [Ty.applyContext, he]; rfl) hd) fun _ a => bindE (RuleV.codes L hd v.invariants) fun h i =>
+  bindE (v.apply.define gs (by simp [Ty.applyContext, he]; rfl) hd) fun h0 a => bindE (RuleV.codes (gs.lift h0) hd v.invariants) fun h i =>
   .pure (.ok ⟨⟨a.val, i.val.1, i.val.2⟩, a.valid.le h, i.valid.1, i.valid.2⟩)
 
 /-- The service's condition: `apply`'s fitting and its invariants', built from `t`. -/

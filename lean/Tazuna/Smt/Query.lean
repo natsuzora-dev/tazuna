@@ -53,9 +53,10 @@ instance {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} {φ : Prop} : S
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 /-- A query's definitions, each its function, with a condition exact for all their fittings. -/
-def QueryCode.of (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    {t : TermTable} : BuildE t (In fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2) :=
-  bindE (RuleV.codes L hq.1 q.validates) fun _ a => bindE (q.resolve.define L (by cases s <;> rfl) hq.2) fun h1 x =>
+def QueryCode.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) {d : Ty} {s : Side} (q : QueryEntry T d s)
+    (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) :
+    BuildE t (In fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2) :=
+  bindE (RuleV.codes gs hq.1 q.validates) fun h0 a => bindE (q.resolve.define (gs.lift h0) (by cases s <;> rfl) hq.2) fun h1 x =>
   ofG ((Exact.and ⟨a.val.2, a.valid.2.le h1⟩ (DefIn.fits x)).bind fun h2 c =>
     .pure ⟨(⟨a.val.1, x.val⟩, c.val), ⟨a.valid.1.le (by le_chain), x.valid.le h2⟩, c.valid⟩)
 
@@ -75,9 +76,10 @@ theorem QueryEnv.Ok.le {X X' : TermTable} {L : Layout} {d c : Ty} {q : QueryV T 
 instance {L : Layout} {d c : Ty} {q : QueryV T d c} {φ : Prop} : Stays fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides φ X e.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
-def QueryEnv.of (L : Layout) {d c : Ty} (q : QueryV T d c) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    {t : TermTable} : BuildE t (In fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides (q.fits L.count) X e.2) :=
-  bindE (QueryCode.of L q hq) fun _ qc => bindE (callersOf q.caller_isStructureFree q.callers) fun h ks =>
+def QueryEnv.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) {d c : Ty} (q : QueryV T d c)
+    (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) :
+    BuildE t (In fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides (q.fits L.count) X e.2) :=
+  bindE (QueryCode.of gs q hq) fun _ qc => bindE (callersOf q.caller_isStructureFree q.callers) fun h ks =>
   .pure (.ok ⟨(⟨qc.val.1, ks.val⟩, qc.val.2), ⟨qc.valid.1.le h, ks.valid⟩, qc.valid.2.le h⟩)
 
 structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where

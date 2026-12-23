@@ -140,6 +140,26 @@ def _root_.Tazuna.Ir.Program.globalCodes (T : Program) (L : Layout) : (n : Nat) 
     .pure ⟨⟨gs.1.val.push _ hs c.1, GlobalCodes.valid_push (gs.1.lift h1).valid c.2.1⟩, fun M =>
         ((gs.2 M).lift h1).push _ hs c.2.1 (c.2.2 M)⟩
 
+/-- What `gs` is in `X`: the codes of the program's own globals, built in a table that `X` keeps. A layout's handlers all read one table. -/
+def IsGlobalTable (L : Layout) (T : Program) (X : TermTable) (gs : GlobalCodes L T.toSignatures T.size) : Prop :=
+  ∃ t0 : TermTable, (T.globalCodes L T.size (Nat.le_refl _) (t := t0)).tab.Le X ∧
+    gs = (T.globalCodes L T.size (Nat.le_refl _) (t := t0)).val.1.val
+
+instance : Stays (IsGlobalTable L T) := ⟨fun ⟨t0, h, e⟩ hle => ⟨t0, h.trans hle, e⟩⟩
+
+abbrev GlobalTable (L : Layout) (T : Program) (t : TermTable) := In (IsGlobalTable L T) t
+
+def _root_.Tazuna.Ir.Program.globalTable (T : Program) (L : Layout) : Build t (GlobalTable L T) :=
+  let r := T.globalCodes L T.size (Nat.le_refl _)
+  ⟨r.tab, r.le, ⟨r.val.1.val, t, .refl _, rfl⟩⟩
+
+def GlobalTable.codes (gs : GlobalTable L T t) : GlobalsIn L T.toSignatures T.size t :=
+  ⟨gs.val, by obtain ⟨_, hle, e⟩ := gs.valid; rw [e]; exact Stays.le (In.valid _) hle⟩
+
+theorem GlobalTable.ok (gs : GlobalTable L T t) (M : SolverModel) : GlobalsOk (T := T) M gs.codes := by
+  obtain ⟨val, t0, hle, rfl⟩ := gs
+  exact ((T.globalCodes L T.size (Nat.le_refl _) (t := t0)).val.2 M).lift hle
+
 /-- An environment's codes, or the gap of a value the layout holds no term of. -/
 def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → (ρ : Ty.dens T Γ) → {t : TermTable} →
     BuildE t fun u => { σ : CodesIn L Γ u // ∀ M, Rels M L u Γ ρ σ.val }
@@ -150,13 +170,13 @@ def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFn
       fun M => ⟨(rel_ofTerm (.refl _)).2 ((y.1.den_at h M).symm ▸ y.2 M), ys.2 M⟩⟩)
 
 /-- A site's body at codes of its environment. -/
-def siteCode {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) : BuildE t (CondIn L a) :=
-  (T.globalCodes L s.2.place (Nat.le_of_lt s.2.place_lt)).bind fun h gs => encode (Nat.le_refl _) (T.code.site s).body gs.1 (σ.lift h)
+def siteCode (gs : GlobalTable L T t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) : BuildE t (CondIn L a) :=
+  encode (Nat.le_of_lt s.2.place_lt) (T.code.site s).body gs.codes σ
 
-theorem siteCode_ok {M : SolverModel} {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) :
-    KeepsOk (siteCode s σ) (ExprOk M σ (ExprAt.eval T.look (T.code.site s).body)
+theorem siteCode_ok {M : SolverModel} (gs : GlobalTable L T t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) :
+    KeepsOk (siteCode gs s σ) (ExprOk M σ (ExprAt.eval T.look (T.code.site s).body)
       (ExprAt.fits L.count T.look (T.fits L.count) (T.code.site s).body)) :=
-  .after fun _ gs => KeepsOk.unlift (encode_ok (T.code.site s).body (gs.2 M) _)
+  encode_ok (T.code.site s).body (gs.ok M) σ
 
 /-- The codes of a definition's parameters, the `j`-th `.param (i + j)`. -/
 def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → (i : Nat) → {t : TermTable} →
@@ -172,13 +192,13 @@ def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → (i : Nat) →
       · rw [show i + 1 + j = i + (j + 1) by omega]; exact hp (j + 1) v hj⟩
 
 /-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
-def _root_.Tazuna.Ir.Closure.body {a : Ty} (f : Closure T a) : BuildE t (CondIn L a) :=
-  bindE (envCodes f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)) fun _ σ => siteCode f.source σ.1
+def _root_.Tazuna.Ir.Closure.body (gs : GlobalTable L T t) {a : Ty} (f : Closure T a) : BuildE t (CondIn L a) :=
+  bindE (envCodes f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)) fun h σ => siteCode (gs.lift h) f.source σ.1
 
-theorem _root_.Tazuna.Ir.Closure.body_ok {a : Ty} (f : Closure T a) (M : SolverModel) :
-    KeepsOk (f.body (L := L) (t := t)) fun X o => (X.Holds M o.2.tm ↔ (f.fits L.count).1) ∧
+theorem _root_.Tazuna.Ir.Closure.body_ok (gs : GlobalTable L T t) {a : Ty} (f : Closure T a) (M : SolverModel) :
+    KeepsOk (f.body gs) fun X o => (X.Holds M o.2.tm ↔ (f.fits L.count).1) ∧
       (X.Holds M o.2.tm → Rel M L X a f.eval o.1.val ∧ FRel M L X a f.eval (f.fits L.count).2 o.1.val) :=
-  .bind .trivial fun _ σ _ => (siteCode_ok (M := M) f.source σ.1).mono fun _ _ _ h => by
+  .bind .trivial fun h σ _ => (siteCode_ok (M := M) (gs.lift h) f.source σ.1).mono fun _ _ _ h => by
     obtain ⟨hr, hk⟩ := h _ (σ.2 M)
     obtain ⟨h1, h2⟩ := hk (Fittings.dflt _) (frels_of_notFn (notFn_of_holdsFns f.source.hF) _ _ _)
     exact ⟨h1, fun hh => ⟨hr hh, h2 hh⟩⟩
@@ -298,12 +318,12 @@ theorem SiteDef.Ok.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {s : Structu
     rw [den_le hle _ hb.out.1]; exact (b (e1.1 h)).2 (e2.1 h')⟩⟩
 
 /-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
-def _root_.Tazuna.Ir.Closure.define (L : Layout) {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
+def _root_.Tazuna.Ir.Closure.define (gs : GlobalTable L T t) {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
     (hr : r.termCoded = true) : BuildE t (In fun X (d : HandlerDef L ps r) => d.Ok X f) :=
-  sure (bindE f.body fun _ s => (paramCodes ps hps 0).bind fun h1 xs => bindE ((s.1.up h1).app xs.1) fun _ o =>
+  sure (bindE (f.body gs) fun _ s => (paramCodes ps hps 0).bind fun h1 xs => bindE ((s.1.up h1).app xs.1) fun _ o =>
       let out := o.1.term hr
       (lastArms L T (ps.map L.sort) out o.2).bind fun _ A => .pure (.ok ⟨termsCoded_of_all hps, hr, out.tm, s.2.tm, o.2.tm, A.val⟩))
-    (.bind (KeepsOk.forall fun M => f.body_ok M) fun hs s hsc => .after fun h1 xs =>
+    (.bind (KeepsOk.forall fun M => f.body_ok gs M) fun hs s hsc => .after fun h1 xs =>
       .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (s.1.up h1) xs.1) fun h2 o ho =>
       .after fun h3 A X hX d hd => by
         cases hd
@@ -316,13 +336,13 @@ def _root_.Tazuna.Ir.Closure.define (L : Layout) {ps : List Ty} {r : Ty} (f : Cl
         exact ⟨e1, fun h => (rel_term hr _ (by le_chain)).1 (hR h)⟩)
 
 /-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
-def _root_.Tazuna.Ir.StructureFreeSite.define (L : Layout) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
+def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L T t) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
     (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : BuildE t (In fun X (d : SiteDef T L Γ ps r) => d.Ok X s) :=
-  sure ((paramCodes Γ (all_termCoded_of_env s.source.hΓ s.source.hF) 0).bind fun _ σ => bindE (siteCode s.source σ.1) fun _ f =>
+  sure ((paramCodes Γ (all_termCoded_of_env s.source.hΓ s.source.hF) 0).bind fun h0 σ => bindE (siteCode (gs.lift h0) s.source σ.1) fun _ f =>
       (paramCodes ps hps Γ.length).bind fun h2 xs => bindE ((f.1.up h2).app xs.1) fun _ o =>
       .pure (.ok ⟨s.source.hΓ, s.source.hF, termsCoded_of_all hps, hr, (o.1.term hr).tm, f.2.tm, o.2.tm⟩))
-    (.after fun {u0} _ σ =>
-      .bind (KeepsOk.forall fun M => siteCode_ok (M := M) s.source σ.1) fun h1 f hf =>
+    (.after fun {u0} h0 σ =>
+      .bind (KeepsOk.forall fun M => siteCode_ok (M := M) (gs.lift h0) s.source σ.1) fun h1 f hf =>
       .after fun h2 xs =>
       .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (f.1.up h2) xs.1) fun h3 o ho X hX d hd => by
         cases hd
