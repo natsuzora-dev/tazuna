@@ -42,8 +42,9 @@ theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : Str
   simp only [invalidTargets]
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
-theorem classes_covered {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
-    (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
+theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+    (hP : SitesUnique P) (hv : v.Reach P W) {rules : RuleNames} (hr : RulesListed v rules) {s : State v}
+    (hs : Step.PendingInv P s)
     (x : Input v) : ∀ c ∈ classes v x (step v s x), c ∈ targets P v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
@@ -125,8 +126,8 @@ theorem classes_covered {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
     rw [← hl]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
-theorem targets_cover {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
-    (chk : Ir.Checked P v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
+theorem targets_cover {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+    (chk : Ir.Checked P W v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
     ∀ c ∈ classes v x (step v s x), c ∈ targets P v (ruleNamesOf v) :=
   classes_covered chk.sites chk.reach (rulesListed_ofIr v) hs x
 

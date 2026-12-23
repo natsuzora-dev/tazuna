@@ -79,20 +79,20 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsI
   | .bool b, _, _ => one (G.lit b)
   | .var v, _, σ => always (.pure (lookupVar v σ))
   | .global v, gs, _ => .pure (globalCode v gs)
-  | @ExprAt.ctor _ _ _ _ i args v es pl, gs, σ => placed pl <|
+  | @ExprAt.ctor _ _ _ _ _ i args v es pl, gs, σ => placed pl <|
     bindE (encodes es gs σ) fun _ r =>
     let tys := ((TypeDecl.altsAt T i args).get v).tys
     needs (termsCoded tys) (.unencodable (.function (.tuple tys))) fun hc =>
     bindE (variant T (.adt i args) v.val (r.1.terms tys hc)) fun h2 x => .pure (.ok (.ofTerm rfl x, r.2.lift h2))
-  | @ExprAt.field _ _ _ _ i args ft _ k _ e pl, gs, σ => placed pl <|
+  | @ExprAt.field _ _ _ _ _ i args ft _ k _ e pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun _ r => look (Found.of L T (.adt i args)) fun F _ =>
     bindE (ofG (G.fieldT F.d k (F.viewT (r.1.term rfl)) 0 ((TypeDecl.altsAt T i args).length - 1))) fun h2 x =>
     needs (ft.termCoded = true) (.unencodable (.function ft)) fun hc => .pure (.ok (.ofTerm hc x, r.2.lift h2))
-  | @ExprAt.index _ _ _ _ ts e k pl, gs, σ => placed pl <|
+  | @ExprAt.index _ _ _ _ _ ts e k pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun _ r => look (Found.of L T (.tuple ts)) fun F _ =>
     bindE (ofG (G.sel F.d 0 k.val (F.viewT (r.1.term rfl)))) fun h2 x =>
     needs ((ts.get k).termCoded = true) (.unencodable (.function (ts.get k))) fun hc => .pure (.ok (.ofTerm hc x, r.2.lift h2))
-  | @ExprAt.update _ _ _ _ i args _ _ e p pl, gs, σ => placed pl <|
+  | @ExprAt.update _ _ _ _ _ i args _ _ e p pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun h1 r => look (Found.of L T (.adt i args)) fun F _ =>
     bindE (encodePatch p (gs.lift h1) (σ.lift h1) F.d (F.viewT (r.1.term rfl)) 0) fun h2 p =>
     ofG ((G.ctor F.d 0 p.1).bind fun h3 x => (G.andT (r.2.lift (by le_chain)) (p.2.lift h3)).bind fun h4 c =>
@@ -108,10 +108,10 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsI
     bindE (encodeClauses cs (gs.lift h1) (σ.lift h1) x.1) fun h2 r =>
     let r := r.val.get (r.property rfl)
     ofG ((G.andT (x.2.lift h2) r.2).bind fun h3 c => .pure (r.1.up h3, c))
-  | @ExprAt.list _ _ _ _ a items pl, gs, σ => placed pl <| bindE (encodeItems items gs σ) fun _ xs =>
+  | @ExprAt.list _ _ _ _ _ a items pl, gs, σ => placed pl <| bindE (encodeItems items gs σ) fun _ xs =>
     needs (∀ x ∈ xs.1.val, a.termCoded = true) (.unencodable (.function a)) fun hc =>
     bindE (G.listOf L T a (itemTerms xs.1 hc)) fun h2 r => ofG ((G.andT (xs.2.lift h2) r.2).bind fun h3 c => .pure (.ofTerm rfl (r.1.lift h3), c))
-  | @ExprAt.tuple _ _ _ _ ts es pl, gs, σ => placed pl <| bindE (encodes es gs σ) fun _ r =>
+  | @ExprAt.tuple _ _ _ _ _ ts es pl, gs, σ => placed pl <| bindE (encodes es gs σ) fun _ r =>
     needs (termsCoded ts) (.unencodable (.function (.tuple ts))) fun hc =>
     bindE (variant T (.tuple ts) 0 (r.1.terms ts hc)) fun h2 x => .pure (.ok (.ofTerm rfl x, r.2.lift h2))
   | .bin op l r pl, gs, σ => placed pl <| bothE (encode l gs σ) (fun h => encode r (gs.lift h) (σ.lift h)) fun _ x h2 y =>
@@ -120,7 +120,7 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsI
   | .neg e, gs, σ => bindE (encode e gs σ) fun _ x => ofG ((G.int 0).bind fun h2 z => (G.sub z ((x.1.term rfl : TmIn _ .int).lift h2)).bind fun h3 r =>
       .pure (.ofTerm rfl r, x.2.lift (by le_chain)))
   | .prim p args h pl, _, _ => placed pl.place <| look (primCode L p pl.lit args h) fun s _ => always (.pure (s.placed pl.place _))
-  | @ExprAt.close _ _ _ _ Γ' _ site env _ _ _ _, gs, σ => placed site.place <| bindE (encodes env gs σ) fun _ r =>
+  | @ExprAt.close _ _ _ _ _ Γ' _ site env _ _ _ _, gs, σ => placed site.place <| bindE (encodes env gs σ) fun _ r =>
     needs (termsCoded Γ') (.unencodable (.function (.tuple Γ'))) fun hc =>
     let ts := r.1.terms Γ' hc
     .pure (.ok (⟨(⟨⟨site, Γ'⟩, ts.val⟩ : ClosureCode), ts.valid⟩, r.2))
@@ -137,9 +137,9 @@ def encodeItems {Γ : List Ty} {a : Ty} {t : TermTable} : Items T Gs Γ a → Gl
 def encodePatch {Γ : List Ty} {ts : List Ty} {t : TermTable} : Patch T Gs Γ ts → GlobalsIn L Gs t → CodesIn L Γ t → (d : Nat) → TmIn t (.dt d) → Nat →
     BuildE t fun u => ArgsIn u × TmIn u .bool
   | .nil, _, _, _, _, _ => ofG ((G.lit true).bind fun _ c => .pure (.nil, c))
-  | @PatchAt.keep _ _ _ _ a _ rest, gs, σ, d, x, j => bindE (encodePatch rest gs σ d x (j + 1)) fun h1 r =>
+  | @PatchAt.keep _ _ _ _ _ a _ rest, gs, σ, d, x, j => bindE (encodePatch rest gs σ d x (j + 1)) fun h1 r =>
     ofG ((G.sel (s := L.sort a) d 0 j (x.lift h1)).bind fun h2 y => .pure (.cons y (r.1.lift h2), r.2.lift h2))
-  | @PatchAt.set _ _ _ _ a _ e rest, gs, σ, d, x, j =>
+  | @PatchAt.set _ _ _ _ _ a _ e rest, gs, σ, d, x, j =>
     bothE (F := fun u => TmIn u (L.sort a) × TmIn u .bool) (bindE (encode e gs σ) fun _ r => termOf r.1 fun y => .pure (.ok (y, r.2)))
       (fun h => encodePatch rest (gs.lift h) (σ.lift h) d (x.lift h) (j + 1)) fun _ y h2 r =>
     ofG ((G.andT (y.2.lift h2) r.2).bind fun h3 c => .pure (.cons (y.1.lift (by le_chain)) (r.1.lift h3), c))

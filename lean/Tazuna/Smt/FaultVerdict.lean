@@ -43,7 +43,8 @@ def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v lf n
   (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L lf.table q.ask) ∧
     ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L lf.table q.ask ∨ q.goalFalse = true)
 
-def StatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def StatusesRead (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
+    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) (ks : List (SymInput L v lf senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∃ gs qs, questions L P v senv chk coded p.1 = (gs, qs) ∧ p.2.Reads L qs
@@ -51,8 +52,9 @@ def StatusesRead (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-  [Runnable v] {chk : Checked P v}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+    {senv : ServiceEnv L P v lf}
+  [Runnable v] {chk : Checked P W v}
   {coded : StateCoded L lf}
 
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}

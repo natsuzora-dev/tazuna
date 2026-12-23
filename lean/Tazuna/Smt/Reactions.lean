@@ -110,7 +110,7 @@ def ReactionsAt (X : TermTable) (M : SolverModel) (P : List (AnySite T)) {v : Se
     (ds : List (String × (ExternalDeclaredV T))) (xs : List (ReactionV T d v.event)) {t u : TermTable} (n q : TmIn t .int)
     (r : SendsIn L T v.event u × TmIn u .bool) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) : Prop :=
   (X.Holds M r.2.tm ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) ∧
-  ((∀ x ∈ xs, x.Reach P) →
+  ((∀ x ∈ xs, x.react.Reach P) →
     (∀ x ∈ xs, ∀ req, req.Reach (x.react.uses sitesC) → ShapedFrom lf.shapes ds (.reaction x.name) req) →
     ∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → X.Holds M r.2.tm →
       SentAt X M lf ds r.1 (reactionRequests xs ev dat tnow) n0 q0)

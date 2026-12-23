@@ -4,14 +4,14 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-variable {L L' : Type} {G : List Ty}
+variable {L L' R R' : Type} {G : List Ty} {g : R → R'}
 
 theorem range'_close (k a b : Nat) : k :: (List.range' (k + 1) a ++ List.range' (k + (a + 1)) b) =
     List.range' k (a + (b + 1)) := by
   rw [show a + (b + 1) = (a + b) + 1 by omega, List.range'_succ, show k + (a + 1) = k + 1 + a by omega,
     List.range'_append_1]
 
-theorem ExprAt.siteList_relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (e : ExprAt T L G Γ t) :
+theorem ExprAt.siteList_relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (e : ExprAt T L R G Γ t) :
     ∀ k, (e.relabelFrom f k).siteList = (List.range' k e.siteList.length).map f := by
   revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => ∀ k, (e.relabelFrom f k).siteList = (List.range' k e.siteList.length).map f)
@@ -35,8 +35,8 @@ section
 variable (π : L' → L)
 
 mutual
-theorem ExprAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt T L G Γ t) →
-    (f : (s : L) → s ∈ e.siteList → L') → (∀ s h, π (f s h) = s) → (e.mapSitesIn f).siteList.map π = e.siteList
+theorem ExprAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt T L R G Γ t) →
+    (f : (s : L) → s ∈ e.siteList → L') → (∀ s h, π (f s h) = s) → (e.mapSitesIn g f).siteList.map π = e.siteList
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ | .var _, _, _ | .global _, _, _ | .prim .., _, _ => rfl
   | .ctor _ es _, _, hf | .tuple es _, _, hf => ExprsAt.siteList_mapSitesIn es _ fun _ _ => hf _ _
   | .list items _, _, hf => ItemsAt.siteList_mapSitesIn items _ fun _ _ => hf _ _
@@ -53,25 +53,25 @@ theorem ExprAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt T L G �
   | .close _ env _ _ _ b, _, hf | .closeRequest _ env _ _ _ _ b, _, hf =>
     (List.map_cons ..).trans (congr_cons (hf _ _) ((List.map_append ..).trans (congr_append
       (ExprsAt.siteList_mapSitesIn env _ fun _ _ => hf _ _) (ExprAt.siteList_mapSitesIn b _ fun _ _ => hf _ _))))
-theorem ExprsAt.siteList_mapSitesIn {Γ ts : List Ty} : (es : ExprsAt T L G Γ ts) →
-    (f : (s : L) → s ∈ es.siteList → L') → (∀ s h, π (f s h) = s) → (es.mapSitesIn f).siteList.map π = es.siteList
+theorem ExprsAt.siteList_mapSitesIn {Γ ts : List Ty} : (es : ExprsAt T L R G Γ ts) →
+    (f : (s : L) → s ∈ es.siteList → L') → (∀ s h, π (f s h) = s) → (es.mapSitesIn g f).siteList.map π = es.siteList
   | .nil, _, _ => rfl
   | .cons e es, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (ExprsAt.siteList_mapSitesIn es _ fun _ _ => hf _ _))
-theorem ItemsAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (es : ItemsAt T L G Γ t) →
-    (f : (s : L) → s ∈ es.siteList → L') → (∀ s h, π (f s h) = s) → (es.mapSitesIn f).siteList.map π = es.siteList
+theorem ItemsAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (es : ItemsAt T L R G Γ t) →
+    (f : (s : L) → s ∈ es.siteList → L') → (∀ s h, π (f s h) = s) → (es.mapSitesIn g f).siteList.map π = es.siteList
   | .nil, _, _ => rfl
   | .cons e es, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (ItemsAt.siteList_mapSitesIn es _ fun _ _ => hf _ _))
-theorem PatchAt.siteList_mapSitesIn {Γ ts : List Ty} : (p : PatchAt T L G Γ ts) →
-    (f : (s : L) → s ∈ p.siteList → L') → (∀ s h, π (f s h) = s) → (p.mapSitesIn f).siteList.map π = p.siteList
+theorem PatchAt.siteList_mapSitesIn {Γ ts : List Ty} : (p : PatchAt T L R G Γ ts) →
+    (f : (s : L) → s ∈ p.siteList → L') → (∀ s h, π (f s h) = s) → (p.mapSitesIn g f).siteList.map π = p.siteList
   | .nil, _, _ => rfl
   | .keep rest, _, hf => PatchAt.siteList_mapSitesIn rest _ fun _ _ => hf _ _
   | .set e rest, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (PatchAt.siteList_mapSitesIn rest _ fun _ _ => hf _ _))
 theorem ClausesAt.siteList_mapSitesIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : ClausesAt T L G Γ t r sh ne) → (f : (s : L) → s ∈ cs.siteList → L') → (∀ s h, π (f s h) = s) →
-    (cs.mapSitesIn f).siteList.map π = cs.siteList
+    (cs : ClausesAt T L R G Γ t r sh ne) → (f : (s : L) → s ∈ cs.siteList → L') → (∀ s h, π (f s h) = s) →
+    (cs.mapSitesIn g f).siteList.map π = cs.siteList
   | .nil, _, _ => rfl
   | .cons _ body rest, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn body _ fun _ _ => hf _ _) (ClausesAt.siteList_mapSitesIn rest _ fun _ _ => hf _ _))

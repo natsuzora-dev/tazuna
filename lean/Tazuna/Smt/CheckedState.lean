@@ -76,9 +76,9 @@ theorem wfPending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table 
 end
 
 section
-variable {G : List Ty} (defs : Defs T G) {v : ServiceV T} {bnd : BoundsV T Nat v.data}
+variable {G : List Ty} (defs : Defs T G) {W : NodeRef → Prop} {v : ServiceV T} {bnd : BoundsV T Nat v.data}
 
-theorem stepTys_has (hk : Checked defs.sites v) (lf : LayoutFacts v) :
+theorem stepTys_has (hk : Checked defs.sites W v) (lf : LayoutFacts v) :
     ∀ t ∈ stepTys v, (Layout.ofService lf bnd).Has lf.table t := by
   obtain ⟨⟨her, -⟩, hms, hep, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hev := lf.sorted_state (by simp [ServiceIn.stateTys]) hee
@@ -110,7 +110,8 @@ instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (StateCo
   decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has lf.table t)
     ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
-theorem stateCoded_ofService (hk : Checked defs.sites v) (lf : LayoutFacts v) : StateCoded (Layout.ofService lf bnd) lf :=
+theorem stateCoded_ofService (hk : Checked defs.sites W v) (lf : LayoutFacts v) : StateCoded
+    (Layout.ofService lf bnd) lf :=
   ⟨hk.stateTysOk, stepTys_has defs hk lf⟩
 
 theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
@@ -125,7 +126,7 @@ theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) {t
     (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1, fun _ => (hms m hm).2⟩))
   simp [StateIn.wf, hfd, hfp, hfm]
 
-theorem embedState_ofService (hk : Checked defs.sites v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
+theorem embedState_ofService (hk : Checked defs.sites W v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
     (embedState (Layout.ofService lf bnd) s pv).isSome ↔
       FitsV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
         FitsV (T := lf.table) (Layout.ofService lf bnd) (pendingTable T) pv ∧

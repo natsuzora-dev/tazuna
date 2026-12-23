@@ -36,7 +36,7 @@ theorem SymInput.isOf_of_kind {L : Layout} {n : Nat} {x : Input v} {inp : SymInp
     | clock _ | timer _ => simp [Input.kind, SymInput.kind] at h
     | _ => simp_all [SymInput.isOf, Input.kind, SymInput.kind]
 
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 def unrollVals (hc : v.caller.isStructureFree T = true) : Input v → Option (List Val)
   | .query i caller payload => (embedV (T := T) L v.caller (Ty.up _ hc caller)).bind fun c =>
@@ -60,7 +60,8 @@ noncomputable def kindVals (hc : v.caller.isStructureFree T = true) {n : Nat} (x
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+    {lf : LayoutFacts v}
 
 /-- Where a response's slot holds the request it names, of the shape `k`, the state has that request, of the shape's
 response type. -/
@@ -118,7 +119,7 @@ theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput L v lf n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (c + ·)) →
@@ -151,7 +152,8 @@ theorem placeKinds_mem : (ks : List (Nat × (Nat → SymInput L v lf n))) → (b
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+    {lf : LayoutFacts v}
 
 theorem response_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0 T}
     (hno : (step v s (.response to ⟨t, value⟩)).outcome ≠ .halted (.notEnabled .unmatched)) :
@@ -189,7 +191,8 @@ theorem kindVals_response {n : Nat} {k : Fin lf.shapes.length} {j : Fin n} {toT 
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+    {lf : LayoutFacts v}
   (hc : v.caller.isStructureFree T = true) (senv : ServiceEnv L P v lf)
 
 /-- A kind the selector picks, in the case its step asks about, is the kind of the input `x` whose pick the selector
@@ -229,7 +232,8 @@ theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L 
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+    {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
 
 theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v lf n)}
     (hp : p ∈ unrollKinds (L := L) v lf n ans) (c : Nat) {x : Input v} {vs : List Val}
@@ -317,7 +321,8 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+    (hc : v.caller.isStructureFree T = true)
 
 def SortedIf (L : Layout) (T : TypeTable) (t : Ty) (w : Val) : Prop :=
   (∃ w', Sorted L T t w') → Sorted L T t w ∧ InTypeSort (T := T) L t w
@@ -397,7 +402,8 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (hc : v.caller.isStructureFree T = true)
+variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
+    (hc : v.caller.isStructureFree T = true)
 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.kind.pick : Int) :: (placedInputs L v lf n i b).1.flatMap (kindVals L hc x)
@@ -417,7 +423,8 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
 
 section
 variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
-  (chk : Checked P v) (senv : ServiceEnv L P v lf)
+    {W : NodeRef → Prop}
+  (chk : Checked P W v) (senv : ServiceEnv L P v lf)
 open TermTable
 
 /-- A step part covers a step that takes `x`: where its constants take `x`'s values (`stepVals`) and the goal holds of
@@ -547,7 +554,8 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) (lf : LayoutFacts v) (hc : v.caller.isStructureFree T = true)
+variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
+    (hc : v.caller.isStructureFree T = true)
 
 def RunFits [Runnable v] : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
@@ -587,7 +595,8 @@ theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} →
 
 section
 variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
-  (chk : Checked P v) (senv : ServiceEnv L P v lf)
+    {W : NodeRef → Prop}
+  (chk : Checked P W v) (senv : ServiceEnv L P v lf)
 open TermTable
 
 theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}

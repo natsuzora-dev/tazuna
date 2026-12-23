@@ -62,7 +62,8 @@ def machinesWire {v : ServiceV T} (hm : (v.machines.map (·.name)).Nodup)
 
 /-- The state `s` as prove writes it: each value has a wire form, the state types' by the checked service, the pending
 requests' payloads by their shapes. -/
-def stateWire {P : List (AnySite T)} {v : ServiceV T} (chk : Checked P v) (s : State v) (hinv : PendingInv P s) :
+def stateWire {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (chk : Checked P W v) (s : State v)
+    (hinv : PendingInv P s) :
     Show CanonicalWire := do
   let data ← wireOf v.data chk.storedWire.1 s.data
   let machines ← machinesWire chk.machineNames (fun m hm => ⟨wire_encodes chk (by
@@ -163,7 +164,8 @@ def questionAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (Que
   | _ => false
 
 /-- What a step leaves before its invariant check keeps the pending invariant. -/
-theorem settled_inv {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (hP : SitesUnique P) (hv : v.Reach P)
+theorem settled_inv {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v] (hP : SitesUnique P)
+    (hv : v.Reach P W)
     {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v} (h : Step.settled s x = some a) :
     PendingInv P a.state := by
   obtain ⟨a0, hb, hset⟩ := Option.bind_eq_some_iff.1 h
@@ -173,7 +175,7 @@ theorem settled_inv {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (hP : S
       revert hset; cases settle v.cascadeLimit a0 <;> simp [Except.toOption])
 
 /-- A step's counterexample, its input as the trace's in line of the step writes it (`Recording.inLine`). -/
-def stepCex [Runnable v] (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v)
+def stepCex [Runnable v] (chk : Checked c.P c.W v) (s : State v) (hinv : PendingInv c.P s) (x : Input v)
     (hm : (step v s x).outcome ≠ .halted (.notEnabled .unmatched)) : Show (LineOf.Cex T) := do
   let r := step v s x
   let st ← stateWire chk s hinv
@@ -218,7 +220,8 @@ def rejectedModel {α : Type} (why : String) : QuestionAnswer α :=
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
-def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L c.P v lf) (hc : v.caller.isStructureFree T = true)
+def stepAnswer [Runnable v] (chk : Checked c.P c.W v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L c.P v lf)
+    (hc : v.caller.isStructureFree T = true)
     (here : InputStep) : (q : Question L v lf senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown (T := T) q.target))
   | ⟨inp, none, _, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
@@ -236,7 +239,8 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts
       | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
     | _, _ => .error s!"a model of {here.text} does not decode"
 
-def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L c.P v lf) (hc : v.caller.isStructureFree T = true)
+def deadlineAnswer [Runnable v] (chk : Checked c.P c.W v) (L : Layout) {lf : LayoutFacts v}
+    (senv : ServiceEnv L c.P v lf) (hc : v.caller.isStructureFree T = true)
     (deadline : DeadlineV T Nat v.data v.event) (here : InputStep) (inp : SymInput L v lf senv.nT) :
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
   questionAnswerOf fun vs =>

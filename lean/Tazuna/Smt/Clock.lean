@@ -33,7 +33,7 @@ theorem anyDue_den {X : TermTable} : {ts : List (Tm .bool)} → {os : List (Opti
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {d e : Ty}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {d e : Ty}
 open TermTable
 
 theorem dues_rel (m : MachineV T d e) {X : TermTable} (dat : d.den0 T) {now : Tm .int} {tnow : Int}
@@ -143,7 +143,7 @@ def timelyT {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .bool t) : B
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 def timersFit (S : Ty → Nat) {d e : Ty} (dat : d.den0 T) : {ms : List (MachineV T d e)} → Step.Machines ms → Prop
   | _, .nil => True
@@ -177,7 +177,7 @@ theorem timely_iff_lates (s : State v) (time : Int) :
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- Each machine's timer reads: its slots view its table, and each read of an occupied slot is its instance's timer. -/
@@ -298,7 +298,7 @@ theorem timelyT_keeps {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .b
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {d e : Ty}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {d e : Ty}
 
 /-- What a round of timer firings sends: its pending entries and own requests, each with how many they are. -/
 structure RoundIn (L : Layout) (T : TypeTable) (e : Ty) (t : TermTable) where
@@ -340,7 +340,7 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- What the round sent for `reqs`, numbered from `n0` and `q0`, and how many. -/
@@ -462,7 +462,7 @@ theorem fired_done {lf : LayoutFacts v} (s : State v) (time : Int) {X : TermTabl
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {d e : Ty}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {d e : Ty}
 
 variable {L} in
 def splitTerm {m : MachineV T d e} {ms : List (MachineV T d e)} :
@@ -574,7 +574,7 @@ def clockFit {v : ServiceV T} (s : State v) (t : Option (TimerRef v)) : Prop :=
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- What `foundT` reads in `X`: the selected machine's hit, or true when no timer is selected. -/
@@ -708,7 +708,7 @@ theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.eve
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A tick's step from `S` at `time`, firing the timer `tm` names if any: its timeliness, whether the timer is due,
 the second half, and its condition. -/
@@ -754,7 +754,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v)
@@ -764,7 +764,7 @@ def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
     else r = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩
   else r = ⟨s, .halted (.notEnabled .timerLate), [], []⟩
 
-theorem encodeClock_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :

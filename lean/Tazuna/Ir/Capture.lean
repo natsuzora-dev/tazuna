@@ -5,7 +5,7 @@ namespace Tazuna.Ir
 variable {T : TypeTable}
 
 section
-variable {L : Type} {G : List Ty}
+variable {L R : Type} {G : List Ty}
 
 theorem Var.getElem_idx : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → Γ[v.idx]? = some t
   | _, _, .here => rfl
@@ -17,33 +17,33 @@ theorem Var.getElem_idx_of {Δ Δ' : List Ty} {t : Ty} (h : Δ = Δ') (v : Var �
 mutual
 /-- The variables the expression reads from its context, by their place there, below `d` binders the expression
 introduces. -/
-def usesE {Γ : List Ty} {t : Ty} (d : Nat) : ExprAt T L G Γ t → List Nat
+def usesE {Γ : List Ty} {t : Ty} (d : Nat) : ExprAt T L R G Γ t → List Nat
   | .var v => if d ≤ v.idx then [v.idx - d] else []
   | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
   | .ctor _ es _ | .tuple es _ => usesEs d es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e => usesE d e
   | .update _ e p _ => usesE d e ++ usesP d p
   | .call f args => usesE d f ++ usesEs d args
-  | @ExprAt.lam _ _ _ _ ps _ body => usesE (d + ps.length) body
+  | @ExprAt.lam _ _ _ _ _ ps _ body => usesE (d + ps.length) body
   | .let_ e body => usesE d e ++ usesE (d + 1) body
   | .case e cs _ _ => usesE d e ++ usesC d cs
   | .list items _ => usesI d items
   | .bin _ l r _ => usesE d l ++ usesE d r
   | .close _ env _ _ _ _ | .closeRequest _ env _ _ _ _ _ => usesEs d env
-def usesEs {Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt T L G Γ ts → List Nat
+def usesEs {Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt T L R G Γ ts → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesEs d es
-def usesI {Γ : List Ty} {t : Ty} (d : Nat) : ItemsAt T L G Γ t → List Nat
+def usesI {Γ : List Ty} {t : Ty} (d : Nat) : ItemsAt T L R G Γ t → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesI d es
-def usesP {Γ : List Ty} {ts : List Ty} (d : Nat) : PatchAt T L G Γ ts → List Nat
+def usesP {Γ : List Ty} {ts : List Ty} (d : Nat) : PatchAt T L R G Γ ts → List Nat
   | .nil => []
   | .keep rest => usesP d rest
   | .set e rest => usesE d e ++ usesP d rest
-def usesC {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : ClausesAt T L G Γ t r sh ne → List Nat
+def usesC {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : ClausesAt T L R G Γ t r sh ne → List Nat
   | .nil => []
-  | @ClausesAt.cons _ _ _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
-  | @ClausesAt.guarded _ _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
+  | @ClausesAt.cons _ _ _ _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
+  | @ClausesAt.guarded _ _ _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
 end
 
 abbrev Ren (Γ Γ' : List Ty) (U : List Nat) : Type :=
@@ -57,7 +57,7 @@ theorem uses_append_len {pre ps : List Ty} {i : Nat} {us : Nat → List Nat} (h 
 
 mutual
 def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ Γ) :
-    (e : ExprAt T L G Δ t) → (∀ i ∈ usesE pre.length e, i ∈ U) → ExprAt T L G (pre ++ Γ') t
+    (e : ExprAt T L R G Δ t) → (∀ i ∈ usesE pre.length e, i ∈ U) → ExprAt T L R G (pre ++ Γ') t
   | .var v, hu =>
     if hlt : v.idx < pre.length then
       .var (Var.atIdx _ v.idx (by
@@ -88,7 +88,7 @@ def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ �
   | .call f args, hu =>
     .call (ExprAt.restrict pre hΔ f fun i h => hu i (by simp [usesE, h]))
       (ExprsAt.restrict pre hΔ args fun i h => hu i (by simp [usesE, h]))
-  | @ExprAt.lam _ _ _ _ ps _ body, hu =>
+  | @ExprAt.lam _ _ _ _ _ ps _ body, hu =>
     .lam (List.append_assoc ps pre Γ' ▸ ExprAt.restrict (ps ++ pre) (by rw [hΔ, List.append_assoc]) body
       fun i h => hu i (by simp only [usesE]; exact uses_append_len (us := fun d => usesE d body) h))
   | .let_ e body, hu =>
@@ -106,32 +106,32 @@ def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ �
   | .closeRequest site env hΓ hF hps hr body, hu =>
     .closeRequest site (ExprsAt.restrict pre hΔ env (by simpa [usesE] using hu)) hΓ hF hps hr body
 def ExprsAt.restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :
-    (es : ExprsAt T L G Δ ts) → (∀ i ∈ usesEs pre.length es, i ∈ U) → ExprsAt T L G (pre ++ Γ') ts
+    (es : ExprsAt T L R G Δ ts) → (∀ i ∈ usesEs pre.length es, i ∈ U) → ExprsAt T L R G (pre ++ Γ') ts
   | .nil, _ => .nil
   | .cons e es, hu =>
     .cons (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesEs, h]))
       (ExprsAt.restrict pre hΔ es fun i h => hu i (by simp [usesEs, h]))
 def ItemsAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ Γ) :
-    (es : ItemsAt T L G Δ t) → (∀ i ∈ usesI pre.length es, i ∈ U) → ItemsAt T L G (pre ++ Γ') t
+    (es : ItemsAt T L R G Δ t) → (∀ i ∈ usesI pre.length es, i ∈ U) → ItemsAt T L R G (pre ++ Γ') t
   | .nil, _ => .nil
   | .cons e es, hu =>
     .cons (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesI, h]))
       (ItemsAt.restrict pre hΔ es fun i h => hu i (by simp [usesI, h]))
 def PatchAt.restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :
-    (p : PatchAt T L G Δ ts) → (∀ i ∈ usesP pre.length p, i ∈ U) → PatchAt T L G (pre ++ Γ') ts
+    (p : PatchAt T L R G Δ ts) → (∀ i ∈ usesP pre.length p, i ∈ U) → PatchAt T L R G (pre ++ Γ') ts
   | .nil, _ => .nil
   | .keep rest, hu => .keep (PatchAt.restrict pre hΔ rest (by simpa [usesP] using hu))
   | .set e rest, hu =>
     .set (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesP, h]))
       (PatchAt.restrict pre hΔ rest fun i h => hu i (by simp [usesP, h]))
 def ClausesAt.restrict (pre : List Ty) {Δ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (hΔ : Δ = pre ++ Γ) :
-    (cs : ClausesAt T L G Δ t r sh ne) → (∀ i ∈ usesC pre.length cs, i ∈ U) → ClausesAt T L G (pre ++ Γ') t r sh ne
+    (cs : ClausesAt T L R G Δ t r sh ne) → (∀ i ∈ usesC pre.length cs, i ∈ U) → ClausesAt T L R G (pre ++ Γ') t r sh ne
   | .nil, _ => .nil
-  | @ClausesAt.cons _ _ _ _ _ _ _ _ Δc p body rest, hu =>
+  | @ClausesAt.cons _ _ _ _ _ _ _ _ _ Δc p body rest, hu =>
     .cons p (List.append_assoc Δc pre Γ' ▸ ExprAt.restrict (Δc ++ pre) (by rw [hΔ, List.append_assoc]) body
         fun i h => hu i (by simp only [usesC]; exact List.mem_append_left _ (uses_append_len (us := fun d => usesE d body) h)))
       (ClausesAt.restrict pre hΔ rest fun i h => hu i (by simp [usesC, h]))
-  | @ClausesAt.guarded _ _ _ _ _ _ _ _ Δc p g body rest, hu =>
+  | @ClausesAt.guarded _ _ _ _ _ _ _ _ _ Δc p g body rest, hu =>
     .guarded p
       (List.append_assoc Δc pre Γ' ▸ ExprAt.restrict (Δc ++ pre) (by rw [hΔ, List.append_assoc]) g
         fun i h => hu i (by simp only [usesC]; exact List.mem_append_left _ (List.mem_append_left _
@@ -146,7 +146,7 @@ variable {P : Ty → Prop}
 
 mutual
 theorem ExprAt.parts_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ Γ) :
-    (e : ExprAt T L G Δ t) → (hu : ∀ i ∈ usesE pre.length e, i ∈ U) → e.Parts P → (e.restrict ρ pre hΔ hu).Parts P
+    (e : ExprAt T L R G Δ t) → (hu : ∀ i ∈ usesE pre.length e, i ∈ U) → e.Parts P → (e.restrict ρ pre hΔ hu).Parts P
   | .var v, hu, _ => by unfold ExprAt.restrict; split <;> trivial
   | .int _, _, h | .str _, _, h | .bool _, _, h | .global _, _, h | .prim .., _, h => h
   | .ctor _ es _, _, h | .tuple es _, _, h => ExprsAt.all_restrict pre hΔ es _ h
@@ -154,7 +154,7 @@ theorem ExprAt.parts_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ 
     ⟨h.1, ExprAt.parts_restrict pre hΔ e _ h.2⟩
   | .update _ e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, PatchAt.all_restrict pre hΔ p _ h.2⟩
   | .call g args, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ g _ h.1.2⟩, ExprsAt.all_restrict pre hΔ args _ h.2⟩
-  | @ExprAt.lam _ _ _ _ ps _ body, hu, h => by
+  | @ExprAt.lam _ _ _ _ _ ps _ body, hu, h => by
     unfold ExprAt.restrict
     exact (ExprAt.all_cast _ _).2 ⟨h.1, ExprAt.parts_restrict (ps ++ pre) _ body _ h.2⟩
   | .let_ e b, _, h =>
@@ -166,35 +166,35 @@ theorem ExprAt.parts_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ 
   | .close _ env _ _ _ _, _, h | .closeRequest _ env _ _ _ _ _, _, h =>
     ⟨h.1, ExprsAt.all_restrict pre hΔ env _ h.2.1, h.2.2⟩
 theorem ExprsAt.all_restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :
-    (es : ExprsAt T L G Δ ts) → (hu : ∀ i ∈ usesEs pre.length es, i ∈ U) → es.All P → (es.restrict ρ pre hΔ hu).All P
+    (es : ExprsAt T L R G Δ ts) → (hu : ∀ i ∈ usesEs pre.length es, i ∈ U) → es.All P → (es.restrict ρ pre hΔ hu).All P
   | .nil, _, h => h
   | .cons e es, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ExprsAt.all_restrict pre hΔ es _ h.2⟩
 theorem ItemsAt.all_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ Γ) :
-    (es : ItemsAt T L G Δ t) → (hu : ∀ i ∈ usesI pre.length es, i ∈ U) → es.All P → (es.restrict ρ pre hΔ hu).All P
+    (es : ItemsAt T L R G Δ t) → (hu : ∀ i ∈ usesI pre.length es, i ∈ U) → es.All P → (es.restrict ρ pre hΔ hu).All P
   | .nil, _, h => h
   | .cons e es, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ItemsAt.all_restrict pre hΔ es _ h.2⟩
 theorem PatchAt.all_restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :
-    (p : PatchAt T L G Δ ts) → (hu : ∀ i ∈ usesP pre.length p, i ∈ U) → p.All P → (p.restrict ρ pre hΔ hu).All P
+    (p : PatchAt T L R G Δ ts) → (hu : ∀ i ∈ usesP pre.length p, i ∈ U) → p.All P → (p.restrict ρ pre hΔ hu).All P
   | .nil, _, h => h
   | .keep rest, _, h => PatchAt.all_restrict pre hΔ rest _ h
   | .set e rest, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, PatchAt.all_restrict pre hΔ rest _ h.2⟩
 theorem ClausesAt.all_restrict (pre : List Ty) {Δ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
     (hΔ : Δ = pre ++ Γ) :
-    (cs : ClausesAt T L G Δ t r sh ne) → (hu : ∀ i ∈ usesC pre.length cs, i ∈ U) → cs.All P →
+    (cs : ClausesAt T L R G Δ t r sh ne) → (hu : ∀ i ∈ usesC pre.length cs, i ∈ U) → cs.All P →
       (cs.restrict ρ pre hΔ hu).All P
   | .nil, _, h => h
-  | @ClausesAt.cons _ _ _ _ _ _ _ _ Δc _ body rest, _, h => by
+  | @ClausesAt.cons _ _ _ _ _ _ _ _ _ Δc _ body rest, _, h => by
     unfold ClausesAt.restrict
     exact ⟨(ExprAt.all_cast _ _).2 ⟨h.1.1, ExprAt.parts_restrict (Δc ++ pre) _ body _ h.1.2⟩,
       ClausesAt.all_restrict pre hΔ rest _ h.2⟩
-  | @ClausesAt.guarded _ _ _ _ _ _ _ _ Δc _ g body rest, _, h => by
+  | @ClausesAt.guarded _ _ _ _ _ _ _ _ _ Δc _ g body rest, _, h => by
     unfold ClausesAt.restrict
     exact ⟨(ExprAt.all_cast _ _).2 ⟨h.1.1, ExprAt.parts_restrict (Δc ++ pre) _ g _ h.1.2⟩,
       (ExprAt.all_cast _ _).2 ⟨h.2.1.1, ExprAt.parts_restrict (Δc ++ pre) _ body _ h.2.1.2⟩,
       ClausesAt.all_restrict pre hΔ rest _ h.2.2⟩
 end
 
-theorem ExprAt.all_restrict {Δ : List Ty} {t : Ty} (hΔ : Δ = [] ++ Γ) (e : ExprAt T L G Δ t)
+theorem ExprAt.all_restrict {Δ : List Ty} {t : Ty} (hΔ : Δ = [] ++ Γ) (e : ExprAt T L R G Δ t)
     (hu : ∀ i ∈ usesE 0 e, i ∈ U) (h : e.All P) : (e.restrict ρ [] hΔ hu).All P :=
   ⟨h.1, ExprAt.parts_restrict ρ [] hΔ e hu h.2⟩
 

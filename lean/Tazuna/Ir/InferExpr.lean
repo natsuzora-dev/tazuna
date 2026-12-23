@@ -8,9 +8,9 @@ open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc surfOf? surfOfs?)
 
-variable {k : Nat}
+variable {W : NodeRef → Prop} {k : Nat}
 
-theorem sizeOf_at_pos (p : NodeId) : 0 < sizeOf p := by cases p; simp; omega
+theorem sizeOf_at_pos (p : RefIn W) : 0 < sizeOf p := by cases p; simp; omega
 
 theorem sizeOf_list_pos {α : Type} [SizeOf α] (l : List α) : 0 < sizeOf l := by
   cases l
@@ -22,67 +22,67 @@ inductive Pass where
 deriving BEq
 
 /-- The node or block a call's arguments come from, which bounds what inferring them recurses on. -/
-abbrev Parent := Surface.Node NodeId ⊕ List (Surface.Stmt NodeId)
+abbrev Parent (W : NodeRef → Prop) := Surface.Node (RefIn W) ⊕ List (Surface.Stmt (RefIn W))
 
 /-- What fills one parameter of a call; `P` is what a piped value is. -/
-inductive Slot (parent : Parent) (P : Type) where
-  | written (e : Surface.Expr NodeId) (h : sizeOf e < sizeOf parent)
-  | shorthand (pos : NodeId) (label : String)
+inductive Slot (parent : Parent W) (P : Type) where
+  | written (e : Surface.Expr (RefIn W)) (h : sizeOf e < sizeOf parent)
+  | shorthand (pos : RefIn W) (label : String)
   | piped (v : P)
-  | callback (pos : NodeId) (pats : List (Surface.Pat NodeId × Option SurfaceTy)) (rest : List (Surface.Stmt NodeId))
+  | callback (pos : RefIn W) (pats : List (Surface.Pat (RefIn W) × Option SurfaceTy)) (rest : List (Surface.Stmt (RefIn W)))
       (h : sizeOf rest + 3 < sizeOf parent)
 
-def Slot.pass {parent : Parent} {P : Type} : Slot parent P → Pass
+def Slot.pass {parent : Parent W} {P : Type} : Slot parent P → Pass
   | .written (.mk _ (.lam ..)) _ => .lambda
   | .callback .. => .callback
   | _ => .plain
 
-inductive Callee (cx : Cx k) (sc : Locals) (s : St cx.P) where
+inductive Callee (cx : Cx W k) (sc : Locals) (s : St cx.P) where
   | fn (r : ExprRes cx sc s) (what : String) (labels : Option (List (Option String)))
       (arity : ∀ ls, labels = some ls → ∃ ys, r.t = .app .fn ys ∧ ys.length = ls.length + 1)
-  | ctor (type variant : String) (pos : NodeId)
+  | ctor (type variant : String) (pos : RefIn W)
 
-def argSlots {parent : Parent} {P : Type} (args : List (Surface.Arg NodeId)) (h : sizeOf args < sizeOf parent) :
-    List (Placed (Slot parent P)) :=
+def argSlots {parent : Parent W} {P : Type} (args : List (Surface.Arg (RefIn W))) (h : sizeOf args < sizeOf parent) :
+    List (Placed W (Slot parent P)) :=
   args.attach.map fun ⟨a, ha⟩ => match a with
     | .value label v => { pos := v.pos, label, value := .written v (by
         have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
     | .shorthand pos label => { pos, label := some label, value := .shorthand pos label }
 
-abbrev Arg (cx : Cx k) (sc : Locals) (s : St cx.P) (want : ITy) :=
-  {x : TE k // x.AllTys (ITy.Wf cx.P) ∧ Holds s.sub fun σ => Typing cx σ sc x want}
+abbrev Arg (cx : Cx W k) (sc : Locals) (s : St cx.P) (want : ITy) :=
+  {x : TE W k // x.AllTys (ITy.Wf cx.P) ∧ Holds s.sub fun σ => Typing cx σ sc x want}
 
-def Arg.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} {want : ITy} (h : Ext a.sub b.sub) (x : Arg cx sc a want) :
+def Arg.lift {cx : Cx W k} {sc : Locals} {a b : St cx.P} {want : ITy} (h : Ext a.sub b.sub) (x : Arg cx sc a want) :
     Arg cx sc b want :=
   ⟨x.1, x.2.1, x.2.2.mono h⟩
 
-structure Pos (cx : Cx k) (sc : Locals) (parent : Parent) (P : Type) (s : St cx.P) where
+structure Pos (cx : Cx W k) (sc : Locals) (parent : Parent W) (P : Type) (s : St cx.P) where
   slot : Option (Slot parent P)
   want : ITy
   arg : Option (Arg cx sc s want)
 
-def Pos.lift {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {a b : St cx.P} (h : Ext a.sub b.sub)
+def Pos.lift {cx : Cx W k} {sc : Locals} {parent : Parent W} {P : Type} {a b : St cx.P} (h : Ext a.sub b.sub)
     (p : Pos cx sc parent P a) : Pos cx sc parent P b :=
   ⟨p.slot, p.want, p.arg.map (Arg.lift h)⟩
 
-structure Head (cx : Cx k) (sc : Locals) (s : St cx.P) where
+structure Head (cx : Cx W k) (sc : Locals) (s : St cx.P) where
   what : String
   labels : List (Option String)
   ps : List ITy
   r : ITy
   len : labels.length = ps.length
-  build : List (TE k) → TE k
-  typed : Holds s.sub fun σ => ∀ as : List (TE k),
+  build : List (TE W k) → TE W k
+  typed : Holds s.sub fun σ => ∀ as : List (TE W k),
     Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) as) (ps.map (Sg σ)) → Typing cx σ sc (build as) r
   pswf : ∀ p ∈ ps, p.Wf cx.P
   rwf : r.Wf cx.P
   buildwf : ∀ as, Typed.Expr.AllTyss (ITy.Wf cx.P) as → (build as).AllTys (ITy.Wf cx.P)
 
-def Head.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (x : Head cx sc a) : Head cx sc b :=
+def Head.lift {cx : Cx W k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (x : Head cx sc a) : Head cx sc b :=
   { x with typed := x.typed.mono h }
 
-def callHead (cx : Cx k) (sc : Locals) (pos : NodeId) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) :
-    IM s (Head cx sc) :=
+def callHead (cx : Cx W k) (sc : Locals) (pos : RefIn W) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) :
+    IM W s (Head cx sc) :=
   match c with
   | .ctor type variant cpos => do
     let ⟨s1, e1, r⟩ ← variantType cx cpos type variant s
@@ -138,8 +138,8 @@ theorem lookup_mid {β : Type} {n : String} {v : β} : (A : List (String × β))
     simp only [List.cons_append, List.lookup, hm]
     exact lookup_mid A B (by simp at h; simpa using h.2)
 
-def lamParams (cx : Cx k) (pos : NodeId) (s : St cx.P) : (items : List (Surface.Param × Option ITy)) →
-    (∀ x ∈ items, ∀ h, x.2 = some h → h.Wf cx.P) → IM s fun _ => {ps : List (String × ITy) // ScWf cx ps}
+def lamParams (cx : Cx W k) (pos : RefIn W) (s : St cx.P) : (items : List (Surface.Param × Option ITy)) →
+    (∀ x ∈ items, ∀ h, x.2 = some h → h.Wf cx.P) → IM W s fun _ => {ps : List (String × ITy) // ScWf cx ps}
   | [], _ => pure ⟨s, Unify.Ext.refl _, ⟨[], fun _ h => nomatch h⟩⟩
   | (p, h) :: rest, hh => do
     have hh0 : ∀ h', h = some h' → h'.Wf cx.P := hh (p, h) List.mem_cons_self
@@ -156,16 +156,16 @@ def lamParams (cx : Cx k) (pos : NodeId) (s : St cx.P) : (items : List (Surface.
       | .mk n none => match h, hh0 with
         | some h, hh => pure ⟨s, Unify.Ext.refl _, ⟨(n, h), hh h rfl⟩⟩
         | none, _ => let f := fresh s; pure ⟨f.st, f.ext, ⟨(n, f.val), wf_fresh _⟩⟩ :
-        IM s fun _ => {q : String × ITy // q.2.Wf cx.P})
+        IM W s fun _ => {q : String × ITy // q.2.Wf cx.P})
     let ⟨s2, e2, ⟨qs, hqs⟩⟩ ← lamParams cx pos s1 rest fun x hx => hh x (List.mem_cons_of_mem _ hx)
     pure ⟨s2, e1.trans e2, ⟨q :: qs, fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ hq) (hqs x)⟩⟩
 
-structure UseRes (cx : Cx k) (sc : Locals) (P : List (String × ITy)) (D : Locals) (ts : List ITy) (s : St cx.P) where
+structure UseRes (cx : Cx W k) (sc : Locals) (P : List (String × ITy)) (D : Locals) (ts : List ITy) (s : St cx.P) where
   params : List (String × ITy)
-  lets : List (Typed.Stmt (Elab.Ref k) ITy)
+  lets : List (Typed.Stmt (RefIn W) (Elab.Ref k) ITy)
   binds : Locals
   types : params.map (·.2) = ts
-  typed : Holds s.sub fun σ => ∀ (rest : List (Typed.Stmt (Elab.Ref k) ITy)) t, rest ≠ [] →
+  typed : Holds s.sub fun σ => ∀ (rest : List (Typed.Stmt (RefIn W) (Elab.Ref k) ITy)) t, rest ≠ [] →
     Typed.StmtsTy cx.T (refTy cx) (scS σ (binds ++ D ++ (P ++ params) ++ sc)) (Typed.Stmt.maps (Sg σ) rest) t →
     Typed.StmtsTy cx.T (refTy cx) (scS σ (D ++ (P ++ params) ++ sc)) (Typed.Stmt.maps (Sg σ) (lets ++ rest)) t
   paramswf : ScWf cx params
@@ -174,7 +174,7 @@ structure UseRes (cx : Cx k) (sc : Locals) (P : List (String × ITy)) (D : Local
 
 
 
-theorem stmts_maps_ne {γ τ σ : Type} (f : τ → σ) : {a : List (Typed.Stmt γ τ)} → a ≠ [] → Typed.Stmt.maps f a ≠ []
+theorem stmts_maps_ne {α γ τ σ : Type} (f : τ → σ) : {a : List (Typed.Stmt α γ τ)} → a ≠ [] → Typed.Stmt.maps f a ≠ []
   | .let_ _ _ _ :: _, _ | .expr _ :: _, _ => by simp [Typed.Stmt.maps]
 
 theorem le_sum_of_mem' : {l : List Nat} → {x : Nat} → x ∈ l → x ≤ l.sum
@@ -193,10 +193,10 @@ def freshName (base : String) (names : List String) : {n : String // n ∉ names
       omega⟩
   else ⟨base, h⟩
 
-def useParams (cx : Cx k) (sc : Locals) (pos : NodeId) (s : St cx.P) (P : List (String × ITy)) (D : Locals)
+def useParams (cx : Cx W k) (sc : Locals) (pos : RefIn W) (s : St cx.P) (P : List (String × ITy)) (D : Locals)
     (names : List String) (hnames : ∀ x ∈ P.map (·.1) ++ D.map (·.1), x ∈ names) :
-    (items : List (((Surface.Pat NodeId × Option SurfaceTy) × ITy) × Nat)) → (∀ x ∈ items, x.1.2.Wf cx.P) →
-      IM s (UseRes cx sc P D (items.map (·.1.2)))
+    (items : List (((Surface.Pat (RefIn W) × Option SurfaceTy) × ITy) × Nat)) → (∀ x ∈ items, x.1.2.Wf cx.P) →
+      IM W s (UseRes cx sc P D (items.map (·.1.2)))
   | [], _ => pure ⟨s, Unify.Ext.refl _, ⟨[], [], [], rfl, fun _ _ rest t _ h => by simpa using h,
       (fun _ h => nomatch h), trivial, fun _ h => nomatch h⟩⟩
   | (((p, ann), t), j) :: items, hitems => do
@@ -208,7 +208,7 @@ def useParams (cx : Cx k) (sc : Locals) (pos : NodeId) (s : St cx.P) (P : List (
         let o := annotation cx.rigid a s
         let ⟨s2, e2, _⟩ ← unifyAt pos o.val t (wf_annotation s (Elab.writtenTyError_wf a ha)) ht o.st
         pure ⟨s2, o.ext.trans e2, ()⟩
-      | none => pure ⟨s, Unify.Ext.refl _, ()⟩ : IM s fun _ => Unit)
+      | none => pure ⟨s, Unify.Ext.refl _, ()⟩ : IM W s fun _ => Unit)
     let ⟨s2, e2, q⟩ ← inferPat cx t ht s1 p
     match hq : q.p with
     | .mk _ (.var n) =>
@@ -269,37 +269,37 @@ open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc surfOf? surfOfs?)
 
-variable {k : Nat}
+variable {W : NodeRef → Prop} {k : Nat}
 
-structure BlockRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
-  ss : List (Typed.Stmt (Elab.Ref k) ITy)
+structure BlockRes (cx : Cx W k) (sc : Locals) (s : St cx.P) where
+  ss : List (Typed.Stmt (RefIn W) (Elab.Ref k) ITy)
   t : ITy
   ne : ss ≠ []
   typed : Holds s.sub fun σ => Typed.StmtsTy cx.T (refTy cx) (scS σ sc) (Typed.Stmt.maps (Sg σ) ss) (Sg σ t)
   twf : t.Wf cx.P
   sswf : Typed.Stmt.AllTyss (ITy.Wf cx.P) ss
 
-structure ExprsRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
-  xs : List (TE k)
+structure ExprsRes (cx : Cx W k) (sc : Locals) (s : St cx.P) where
+  xs : List (TE W k)
   ts : List ITy
   typed : Holds s.sub fun σ => Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) xs) (ts.map (Sg σ))
   tswf : ∀ t ∈ ts, t.Wf cx.P
   xswf : Typed.Expr.AllTyss (ITy.Wf cx.P) xs
 
-structure ClausesRes (cx : Cx k) (sc : Locals) (subjects : List ITy) (res : ITy) (s : St cx.P) where
-  cs : List (Typed.Clause (Elab.Ref k) ITy)
+structure ClausesRes (cx : Cx W k) (sc : Locals) (subjects : List ITy) (res : ITy) (s : St cx.P) where
+  cs : List (Typed.Clause (RefIn W) (Elab.Ref k) ITy)
   typed : Holds s.sub fun σ =>
     Typed.ClausesTy cx.T (refTy cx) (scS σ sc) (subjects.map (Sg σ)) (Sg σ res) (Typed.Clause.maps (Sg σ) cs)
   cswf : Typed.Clause.AllTyss (ITy.Wf cx.P) cs
 
 /-- A clause's alternatives, each a pattern per subject; the body sees what the first binds. -/
-structure AltsRes (cx : Cx k) (subjects : List ITy) (s : St cx.P) where
-  alts : List (List Typed.Pat)
+structure AltsRes (cx : Cx W k) (subjects : List ITy) (s : St cx.P) where
+  alts : List (List (Typed.Pat (RefIn W)))
   bound : Locals
   typed : Holds s.sub fun σ => Typed.AltsTy cx.T (subjects.map (Sg σ)) alts (scS σ bound)
   boundwf : ScWf cx bound
 
-theorem altsTy_all {T : TypeTable} {ts : List SurfaceTy} : {alts : List (List Typed.Pat)} → {Δ : Sc} →
+theorem altsTy_all {T : TypeTable} {ts : List SurfaceTy} : {alts : List (List (Typed.Pat (RefIn W)))} → {Δ : Sc} →
     Typed.AltsTy T ts alts Δ → ∀ alt ∈ alts, ∃ Δ', Typed.PatsTy T ts alt Δ'
   | [], _, _, _, h => nomatch h
   | _ :: _, Δ, h, alt, ha => by
@@ -307,8 +307,8 @@ theorem altsTy_all {T : TypeTable} {ts : List SurfaceTy} : {alts : List (List Ty
     · exact ⟨Δ, h.1⟩
     · exact h.2 alt ha
 
-def inferAlts (cx : Cx k) (pos : NodeId) (subjects : List ITy) (hsub : ∀ t ∈ subjects, t.Wf cx.P) (s : St cx.P) :
-    List (List (Surface.Pat NodeId)) → IM s (AltsRes cx subjects)
+def inferAlts (cx : Cx W k) (pos : RefIn W) (subjects : List ITy) (hsub : ∀ t ∈ subjects, t.Wf cx.P) (s : St cx.P) :
+    List (List (Surface.Pat (RefIn W))) → IM W s (AltsRes cx subjects)
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩
   | alt :: alts => do
     if alt.length == subjects.length then
@@ -319,11 +319,12 @@ def inferAlts (cx : Cx k) (pos : NodeId) (subjects : List ITy) (hsub : ∀ t ∈
       pure ⟨s2, e1.trans e2, ⟨r.ps :: rs.alts, r.bs, fun s' e => ⟨r.typed s' (e2.trans e), hrest s' e⟩, r.bswf⟩⟩
     else fail pos "a clause alternative has a pattern per subject"
 
-theorem hasTys_vars {cx : Cx k} {σ : List (Nat × ITy)} (pos : NodeId) (sc : Sc) : (pre : Sc) → (names : List String) →
+theorem hasTys_vars {cx : Cx W k} {σ : List (Nat × ITy)} (pos : RefIn W) (sc : Sc) : (pre : Sc) →
+    (names : List String) →
     (tys : List SurfaceTy) → names.Nodup → names.length = tys.length →
     (∀ n ∈ names, n ∉ pre.map Prod.fst) →
     Typed.HasTys cx.T (refTy cx) (pre ++ names.zip tys ++ sc) (Typed.Expr.maps (Sg σ)
-      (names.map fun n => (.mk pos (.var n) : TE k))) tys
+      (names.map fun n => (.mk pos (.var n) : TE W k))) tys
   | _, [], [], _, _, _ => trivial
   | pre, n :: names, t :: tys, hn, hl, hpre => by
     simp only [List.map_cons, Typed.Expr.maps]
@@ -338,7 +339,7 @@ theorem hasTys_vars {cx : Cx k} {σ : List (Nat × ITy)} (pos : NodeId) (sc : Sc
       simpa [List.zip_cons_cons] using this
   | _, [], _ :: _, _, hl, _ | _, _ :: _, [], _, hl, _ => by simp at hl
 
-theorem optsTy_ofFn {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} → (F : Fin n → Option (TE k)) →
+theorem optsTy_ofFn {cx : Cx W k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} → (F : Fin n → Option (TE W k)) →
     (G : Fin n → SurfaceTy) → (∀ i x, F i = some x → Typed.HasTy cx.T (refTy cx) sc (x.map (Sg σ)) (G i)) →
     Typed.OptsTy cx.T (refTy cx) sc (Typed.Expr.mapOpts (Sg σ) (List.ofFn F)) (List.ofFn G)
   | 0, _, _, _ => by simp [Typed.Expr.mapOpts, Typed.OptsTy]
@@ -350,8 +351,8 @@ theorem optsTy_ofFn {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} �
     | none => simpa [Typed.Expr.mapOpts, Typed.OptsTy] using ih
     | some x => exact ⟨h 0 x hF, ih⟩
 
-def collectArgs {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {s : St cx.P} (pos : NodeId) :
-    (items : List (Pos cx sc parent P s)) → Except Failure {args : List (TE k) //
+def collectArgs {cx : Cx W k} {sc : Locals} {parent : Parent W} {P : Type} {s : St cx.P} (pos : RefIn W) :
+    (items : List (Pos cx sc parent P s)) → Except (Failure W) {args : List (TE W k) //
       Typed.Expr.AllTyss (ITy.Wf cx.P) args ∧ Holds s.sub fun σ =>
       Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) args) (items.map fun it => Sg σ it.want)}
   | [] => pure ⟨[], trivial, fun _ _ => trivial⟩
@@ -361,7 +362,7 @@ def collectArgs {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {s : St c
       pure ⟨a.1 :: as, ⟨a.2.1, hw⟩, fun s' e => ⟨a.2.2 s' e, h s' e⟩⟩
     | none => fail pos "an argument is missing"
 
-theorem typing_at {cx : Cx k} {σ : List (Nat × ITy)} {sc : Locals} {x : TE k} {a : ITy} {u : SurfaceTy}
+theorem typing_at {cx : Cx W k} {σ : List (Nat × ITy)} {sc : Locals} {x : TE W k} {a : ITy} {u : SurfaceTy}
     (h : Typing cx σ sc x a) (e : Sg σ a = u) :
     Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) u := by
   simp only [Typing] at h; rw [← e]; exact h
@@ -375,22 +376,22 @@ theorem fst_zipIdx {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
   | [], _ => rfl
   | a :: l, n => by simp [List.zipIdx_cons, fst_zipIdx l (n + 1)]
 
-theorem typing_of_eq {cx : Cx k} {σ : List (Nat × ITy)} {sc : Locals} {x : TE k} {a b : ITy}
+theorem typing_of_eq {cx : Cx W k} {σ : List (Nat × ITy)} {sc : Locals} {x : TE W k} {a b : ITy}
     (h : Typing cx σ sc x a) (e : Sg σ a = Sg σ b) : Typing cx σ sc x b := by
   simp only [Typing] at h ⊢; rw [← e]; exact h
 
-theorem allTyss_map_of {α : Type} {Q : ITy → Prop} (f : α → TE k) (hf : ∀ a, (f a).AllTys Q) :
+theorem allTyss_map_of {α : Type} {Q : ITy → Prop} (f : α → TE W k) (hf : ∀ a, (f a).AllTys Q) :
     (l : List α) → Typed.Expr.AllTyss Q (l.map f)
   | [] => trivial
   | a :: l => ⟨hf a, allTyss_map_of f hf l⟩
 
-theorem stmt_allTyss_append {Q : ITy → Prop} : (a : List (Typed.Stmt (Elab.Ref k) ITy)) →
-    {b : List (Typed.Stmt (Elab.Ref k) ITy)} → Typed.Stmt.AllTyss Q a → Typed.Stmt.AllTyss Q b →
+theorem stmt_allTyss_append {Q : ITy → Prop} : (a : List (Typed.Stmt (RefIn W) (Elab.Ref k) ITy)) →
+    {b : List (Typed.Stmt (RefIn W) (Elab.Ref k) ITy)} → Typed.Stmt.AllTyss Q a → Typed.Stmt.AllTyss Q b →
     Typed.Stmt.AllTyss Q (a ++ b)
   | [], _, _, hb => hb
   | .let_ _ _ _ :: a, _, ⟨hv, ha⟩, hb | .expr _ :: a, _, ⟨hv, ha⟩, hb => ⟨hv, stmt_allTyss_append a ha hb⟩
 
-theorem allTysOpts_ofFn {Q : ITy → Prop} : {n : Nat} → (F : Fin n → Option (TE k)) →
+theorem allTysOpts_ofFn {Q : ITy → Prop} : {n : Nat} → (F : Fin n → Option (TE W k)) →
     (∀ i x, F i = some x → x.AllTys Q) → Typed.Expr.AllTysOpts Q (List.ofFn F)
   | 0, _, _ => by simp [Typed.Expr.AllTysOpts]
   | _ + 1, F, h => by
@@ -400,16 +401,16 @@ theorem allTysOpts_ofFn {Q : ITy → Prop} : {n : Nat} → (F : Fin n → Option
     | none => simpa [Typed.Expr.AllTysOpts] using ih
     | some x => exact ⟨h 0 x hF, ih⟩
 
-abbrev Given (cx : Cx k) (sc : Locals) (fieldTys : List (Option String × ITy)) (s : St cx.P) :=
+abbrev Given (cx : Cx W k) (sc : Locals) (fieldTys : List (Option String × ITy)) (s : St cx.P) :=
   String × (j : Fin fieldTys.length) × Arg cx sc s (fieldTys.get j).2
 
-def Given.lift {cx : Cx k} {sc : Locals} {fieldTys : List (Option String × ITy)} {a b : St cx.P} (h : Ext a.sub b.sub)
+def Given.lift {cx : Cx W k} {sc : Locals} {fieldTys : List (Option String × ITy)} {a b : St cx.P} (h : Ext a.sub b.sub)
     (x : Given cx sc fieldTys a) : Given cx sc fieldTys b :=
   ⟨x.1, x.2.1, x.2.2.lift h⟩
 
 mutual
-def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (hh : ∀ h, hint = some h → h.Wf cx.P)
-    (s : St cx.P) : Surface.Expr NodeId → IM s (ExprRes cx sc)
+def inferExpr (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (hh : ∀ h, hint = some h → h.Wf cx.P)
+    (s : St cx.P) : Surface.Expr (RefIn W) → IM W s (ExprRes cx sc)
   | .mk pos node => match node with
     | .int text => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos (.int text), intT, fun _ _ => by
         show Sg _ intT = _; simp [intT], wf_intT, trivial⟩⟩
@@ -430,7 +431,7 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
           ⟨rfl, _, _, r.variantOf s'.pairs, by simp [hf, Typed.Expr.maps, Typed.HasTys]⟩, r.tywf, ⟨r.tywf, trivial⟩⟩⟩
       else
       let names := r.fields.mapIdx fun k _ => s!"${k}"
-      let args : List (TE k) := names.map fun n => .mk pos (.var n)
+      let args : List (TE W k) := names.map fun n => .mk pos (.var n)
       have hlen : names.length = r.fields.length := by simp [names]
       have hsnd : (names.zip (r.fields.map (·.2))).map (·.2) = r.fields.map (·.2) := List.map_snd_zip (by simp [hlen])
       have hfst : (names.zip (r.fields.map (·.2))).map (·.1) = names := List.map_fst_zip (by simp [hlen])
@@ -457,7 +458,7 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
             exact this⟩,
         ⟨trivial, r.tywf, (Unify.ITy.wfs_iff _).2 hfw⟩,
         ⟨fun p hp => hfw p.2 (List.of_mem_zip hp).2, r.tywf,
-          allTyss_map_of (fun n : String => (.mk pos (.var n) : TE k))
+          allTyss_map_of (fun n : String => (.mk pos (.var n) : TE W k))
           (fun _ => trivial) names⟩⟩⟩
     | .ctor type variant (a :: as) =>
       inferApply cx sc hsc pos (.inl (.ctor type variant (a :: as))) s (.ctor type variant pos)
@@ -551,8 +552,8 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
       have hsc' : ScWf cx sc' := ScWf.cons (wf_fresh _) hsc
       let ⟨s1, e1, c⟩ ← (match f with
         | .mk fpos (.ctor type variant []) => pure ⟨h.st, Unify.Ext.refl _, Callee.ctor type variant fpos⟩
-        | f => inferCallee cx sc' hsc' h.st f : IM h.st (Callee cx sc'))
-      let parent : Parent := .inl (.capture label f before after)
+        | f => inferCallee cx sc' hsc' h.st f : IM W h.st (Callee cx sc'))
+      let parent : Parent W := .inl (.capture label f before after)
       let slots := argSlots before (by simp [parent]; omega) ++
         [{ pos, label, value := .shorthand pos "$" }] ++ argSlots after (by simp [parent]; omega)
       let ⟨s2, e2, call⟩ ← inferApply cx sc' hsc' pos parent s1 c slots none
@@ -561,7 +562,7 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
         ⟨fun p hp => by simp only [List.mem_singleton] at hp; subst hp; exact wf_fresh _, call.xwf⟩⟩⟩
     | .pipe left right => do
       let ⟨s1, e1, lx⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s left
-      let applyTo (s2 : St cx.P) (e12 : Ext s1.sub s2.sub) (x : ExprRes cx sc s2) : IM s2 (ExprRes cx sc) := do
+      let applyTo (s2 : St cx.P) (e12 : Ext s1.sub s2.sub) (x : ExprRes cx sc s2) : IM W s2 (ExprRes cx sc) := do
         let g := fresh s2
         let ⟨s3, e3, ⟨hu⟩⟩ ← unifyAt pos (fnT [lx.t] g.val) x.t ⟨trivial, wf_fresh _, lx.twf, trivial⟩ x.twf g.st
         pure ⟨s3, g.ext.trans e3, ⟨.mk pos (.call x.x [lx.x]), g.val, fun s' e =>
@@ -611,7 +612,7 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
           let o := annotation cx.rigid a s2
           let ⟨s3, e3, _⟩ ← unifyAt pos o.val rb.t (wf_annotation s2 (Elab.writtenTyError_wf a ha)) rb.twf o.st
           pure ⟨s3, o.ext.trans e3, ()⟩
-        | none => pure ⟨s2, Unify.Ext.refl _, ()⟩ : IM s2 fun _ => Unit)
+        | none => pure ⟨s2, Unify.Ext.refl _, ()⟩ : IM W s2 fun _ => Unit)
       pure ⟨s3, e1.trans (e2.trans e3), ⟨.mk pos (.lam ps rb.x), fnT (ps.map (·.2)) rb.t, fun s' e =>
         ⟨Sg s'.pairs rb.t, by rw [Sg_fnT, map_pairs_snd, List.map_map]; rfl, by
           have := rb.typed s' (e3.trans e)
@@ -641,7 +642,7 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
         ⟨xs.ts.map (Sg s'.pairs), by simp, xs.typed s' e⟩, ⟨trivial, (Unify.ITy.wfs_iff _).2 xs.tswf⟩, xs.xswf⟩⟩
     | .bin op l r => do
       let both (operand result : ITy) (ho : operand.Wf cx.P) (hr : result.Wf cx.P)
-          (hb : ∀ σ, Typed.BinTy op (Sg σ operand) (Sg σ result)) : IM s (ExprRes cx sc) := do
+          (hb : ∀ σ, Typed.BinTy op (Sg σ operand) (Sg σ result)) : IM W s (ExprRes cx sc) := do
         let ⟨s1, e1, lx⟩ ← inferExpr cx sc hsc (some operand) (fun _ h => by cases h; exact ho) s l
         let ⟨s2, e2, ⟨hl⟩⟩ ← unifyAt l.pos operand lx.t ho lx.twf s1
         let ⟨s3, e3, rx⟩ ← inferExpr cx sc hsc (some operand) (fun _ h => by cases h; exact ho) s2 r
@@ -663,7 +664,7 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
             rw [hop]; simp [Typed.BinTy, boolT]⟩, wf_boolT, ⟨lx.xwf, rx.xwf⟩⟩⟩
     | .un op e => do
       let unary (operand : ITy) (ho : operand.Wf cx.P) (hu : ∀ σ, Typed.UnTy op (Sg σ operand)) :
-          IM s (ExprRes cx sc) := do
+          IM W s (ExprRes cx sc) := do
         let ⟨s1, e1, x⟩ ← inferExpr cx sc hsc (some operand) (fun _ h => by cases h; exact ho) s e
         let ⟨s2, e2, ⟨hx⟩⟩ ← unifyAt e.pos operand x.t ho x.twf s1
         pure ⟨s2, e1.trans e2, ⟨.mk pos (.un op x.x), operand, fun s' e' =>
@@ -674,7 +675,8 @@ def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (
 termination_by e => (sizeOf e, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; have := sizeOf_at_pos pos; simp_all; try omega)
 
-def inferCallee (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) (f : Surface.Expr NodeId) : IM s (Callee cx sc) :=
+def inferCallee (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) (f : Surface.Expr (RefIn W)) : IM W s
+    (Callee cx sc) :=
   match f with
   | .mk pos (.ref n) => do
     let ⟨s1, e1, g⟩ ← globalValue cx sc pos n s
@@ -687,9 +689,9 @@ decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 
 /-- A call or constructor of `c` with these slots, each placed at its parameter and checked against it in Gleam's three
 passes. -/
-def inferApply (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (parent : Parent) (s : St cx.P)
-    (c : Callee cx sc s) (slots : List (Placed (Slot parent (ExprRes cx sc s)))) (piped : Option (ExprRes cx sc s)) :
-    IM s (ExprRes cx sc) := do
+def inferApply (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (parent : Parent W) (s : St cx.P)
+    (c : Callee cx sc s) (slots : List (Placed W (Slot parent (ExprRes cx sc s)))) (piped : Option (ExprRes cx sc s)) :
+    IM W s (ExprRes cx sc) := do
   let first : List (Slot parent (ExprRes cx sc s)) := match piped with
     | some x => [.piped x]
     | none => []
@@ -717,10 +719,11 @@ def inferApply (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (pare
 termination_by (sizeOf parent, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 
-def checkPass (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (parent : Parent) (s0 : St cx.P) (pass : Pass)
+def checkPass (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (parent : Parent W) (s0 : St cx.P)
+    (pass : Pass)
     (s : St cx.P) (e0 : Ext s0.sub s.sub) : (items : List (Pos cx sc parent (ExprRes cx sc s0) s)) →
     (∀ it ∈ items, it.want.Wf cx.P) →
-    IM s fun s' => {ys : List (Pos cx sc parent (ExprRes cx sc s0) s') // ys.map (·.want) = items.map (·.want)}
+    IM W s fun s' => {ys : List (Pos cx sc parent (ExprRes cx sc s0) s') // ys.map (·.want) = items.map (·.want)}
   | [], _ => pure ⟨s, Unify.Ext.refl _, ⟨[], rfl⟩⟩
   | it :: items, hw => do
     let ⟨s1, e1, ⟨new, hnew⟩⟩ ← (match it.slot with
@@ -729,7 +732,7 @@ def checkPass (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (paren
           pure ⟨s1, e1, ⟨⟨it.slot, it.want, some a⟩, rfl⟩⟩
         else pure ⟨s, Unify.Ext.refl _, ⟨it, rfl⟩⟩
       | none => fail pos "an argument is missing" :
-        IM s fun s' => {p : Pos cx sc parent (ExprRes cx sc s0) s' // p.want = it.want})
+        IM W s fun s' => {p : Pos cx sc parent (ExprRes cx sc s0) s' // p.want = it.want})
     let ⟨s2, e2, ⟨ys, hys⟩⟩ ← checkPass cx sc hsc pos parent s0 pass s1 (e0.trans e1) (items.map (Pos.lift e1))
       (fun x hx => by obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx; exact hw y (List.mem_cons_of_mem _ hy))
     pure ⟨s2, e1.trans e2, ⟨new.lift e2 :: ys, by
@@ -741,9 +744,10 @@ decreasing_by
     | (apply Prod.Lex.right; apply Prod.Lex.left; omega)
     | (apply Prod.Lex.right; apply Prod.Lex.right; simp)
 
-def checkSlot (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (parent : Parent) (s0 : St cx.P) (s : St cx.P)
+def checkSlot (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (parent : Parent W) (s0 : St cx.P)
+    (s : St cx.P)
     (e0 : Ext s0.sub s.sub) : Slot parent (ExprRes cx sc s0) → (want : ITy) → want.Wf cx.P →
-      IM s fun s' => Arg cx sc s' want
+      IM W s fun s' => Arg cx sc s' want
   | .written e _, want, hw => do
     let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc (some want) (fun _ h => by cases h; exact hw) s e
     let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt e.pos want r.t hw r.twf s1
@@ -761,8 +765,10 @@ def checkSlot (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (paren
 termination_by _ => (sizeOf parent, 1, 0)
 decreasing_by all_goals (apply Prod.Lex.left; assumption)
 
-def useCallback (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (pats : List (Surface.Pat NodeId × Option SurfaceTy))
-    (rest : List (Surface.Stmt NodeId)) (want : ITy) (hw : want.Wf cx.P) (s : St cx.P) : IM s fun s' => Arg cx sc s' want := do
+def useCallback (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W)
+    (pats : List (Surface.Pat (RefIn W) × Option SurfaceTy))
+    (rest : List (Surface.Stmt (RefIn W))) (want : ITy) (hw : want.Wf cx.P) (s : St cx.P) :
+    IM W s fun s' => Arg cx sc s' want := do
   let ⟨s1, e1, ⟨ps, r, ⟨hw', hpsw, hrw⟩⟩⟩ ← (match hp : want.apply s.sub.pairs with
     | .app .fn (r :: ps) =>
       have hwa : (ITy.app .fn (r :: ps)).Wf cx.P := hp ▸ Unify.wf_apply s.wf want hw
@@ -777,7 +783,7 @@ def useCallback (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (pat
         ⟨trivial, wf_fresh _, (Unify.ITy.wfs_iff _).2 (wfs_freshMany _ s)⟩ hw g.st
       pure ⟨s3, f.ext.trans (g.ext.trans e3), ⟨f.val.1, g.val, ⟨fun s' e => (hu s' e).symm, wfs_freshMany _ s,
         wf_fresh _⟩⟩⟩ :
-    IM s fun s' => (ps : List ITy) × (r : ITy) ×
+    IM W s fun s' => (ps : List ITy) × (r : ITy) ×
       PLift ((Holds s'.sub fun σ => Sg σ want = Sg σ (fnT ps r)) ∧ (∀ p ∈ ps, p.Wf cx.P) ∧ r.Wf cx.P))
   if hl : ps.length = pats.length then
     let items := (pats.zip ps).zipIdx
@@ -807,8 +813,8 @@ def useCallback (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (pat
 termination_by (sizeOf rest + 3, 0, 0)
 decreasing_by all_goals (apply Prod.Lex.left; omega)
 
-def inferBlock (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (s : St cx.P) :
-    List (Surface.Stmt NodeId) → IM s (BlockRes cx sc)
+def inferBlock (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (s : St cx.P) :
+    List (Surface.Stmt (RefIn W)) → IM W s (BlockRes cx sc)
   | [] => fail pos "empty block"
   | [.expr e] => do
     let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s e
@@ -832,7 +838,7 @@ def inferBlock (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (s : 
         let ⟨s2, e2, r⟩ ← inferExpr cx sc hsc (some o.val) (fun _ h => by cases h; exact hw) o.st value
         let ⟨s3, e3, _⟩ ← unifyAt value.pos o.val r.t hw r.twf s2
         pure ⟨s3, o.ext.trans (e2.trans e3), r.lift e3⟩
-      | none => inferExpr cx sc hsc none (fun _ h => nomatch h) s value : IM s (ExprRes cx sc))
+      | none => inferExpr cx sc hsc none (fun _ h => nomatch h) s value : IM W s (ExprRes cx sc))
     let ⟨s2, e2, q⟩ ← inferPat cx r.t r.twf s1 pat
     if hr : rest.isEmpty then
       pure ⟨s2, e1.trans e2, ⟨[.let_ p q.p r.x], r.t, by simp, fun s' e =>
@@ -850,31 +856,31 @@ def inferBlock (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (s : 
           by simpa using hb⟩, rb.twf, ⟨r.xwf, rb.sswf⟩⟩⟩
   | .use p pats (.mk cpos (.call f args)) :: rest => do
     let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
-    let parent : Parent := .inr (.use p pats (.mk cpos (.call f args)) :: rest)
-    let cb : Placed (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
+    let parent : Parent W := .inr (.use p pats (.mk cpos (.call f args)) :: rest)
+    let cb : Placed W (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let ⟨s2, e2, r⟩ ← inferApply cx sc hsc cpos parent s1 c (argSlots args (by simp [parent]; omega) ++ [cb]) none
     pure ⟨s2, e1.trans e2, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
   | .use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest => do
-    let parent : Parent := .inr (.use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest)
-    let cb : Placed (Slot parent (ExprRes cx sc s)) := { pos := p, label := none, value := .callback p pats rest (by
+    let parent : Parent W := .inr (.use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest)
+    let cb : Placed W (Slot parent (ExprRes cx sc s)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let ⟨s1, e1, r⟩ ← inferApply cx sc hsc cpos parent s (.ctor type variant cpos)
       (argSlots (a :: as) (by simp [parent]; omega) ++ [cb]) none
     pure ⟨s1, e1, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
   | .use p pats f :: rest => do
     let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
-    let parent : Parent := .inr (.use p pats f :: rest)
-    let cb : Placed (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
+    let parent : Parent W := .inr (.use p pats f :: rest)
+    let cb : Placed W (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let ⟨s2, e2, r⟩ ← inferApply cx sc hsc p parent s1 c [cb] none
     pure ⟨s2, e1.trans e2, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
 termination_by stmts => (sizeOf stmts + 2, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferUpdate (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (variant : String)
+def inferUpdate (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (variant : String)
     (fieldTys : List (Option String × ITy)) (hf : ∀ f ∈ fieldTys, f.2.Wf cx.P) (s : St cx.P) :
-    List (Surface.FieldUpdate NodeId) → IM s fun s' => List (Given cx sc fieldTys s')
+    List (Surface.FieldUpdate (RefIn W)) → IM W s fun s' => List (Given cx sc fieldTys s')
   | [] => pure ⟨s, Unify.Ext.refl _, []⟩
   | .mk l value :: fs => do
     let ⟨s1, e1, x⟩ ← (match value with
@@ -891,13 +897,14 @@ def inferUpdate (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (var
         pure ⟨s1, e1, ⟨l, j, .mk pos (.var l), trivial, fun s' e => by
           show (scS s'.pairs sc).lookup l = some (Sg s'.pairs (fieldTys.get j).2)
           rw [lookup_scS, ht, hu s' e]; rfl⟩⟩ :
-      IM s fun s' => Given cx sc fieldTys s')
+      IM W s fun s' => Given cx sc fieldTys s')
     let ⟨s2, e2, rest⟩ ← inferUpdate cx sc hsc pos variant fieldTys hf s1 fs
     pure ⟨s2, e1.trans e2, x.lift e2 :: rest⟩
 termination_by as => (sizeOf as, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferExprs (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) : List (Surface.Expr NodeId) → IM s (ExprsRes cx sc)
+def inferExprs (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) : List (Surface.Expr (RefIn W)) → IM W s
+    (ExprsRes cx sc)
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], fun _ _ => trivial, (fun _ h => nomatch h), trivial⟩⟩
   | e :: es => do
     let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s e
@@ -908,8 +915,8 @@ def inferExprs (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) : List
 termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def checkItems (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) :
-    List (Surface.Expr NodeId) → IM s fun s' => {xs : List (TE k) // Typed.Expr.AllTyss (ITy.Wf cx.P) xs ∧
+def checkItems (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) :
+    List (Surface.Expr (RefIn W)) → IM W s fun s' => {xs : List (TE W k) // Typed.Expr.AllTyss (ITy.Wf cx.P) xs ∧
       Holds s'.sub fun σ => Typed.EachTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) xs) (Sg σ t)}
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], trivial, fun _ _ => trivial⟩⟩
   | e :: es => do
@@ -921,9 +928,9 @@ def checkItems (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf
 termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferClauses (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : NodeId) (subjects : List ITy)
+def inferClauses (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (subjects : List ITy)
     (hsub : ∀ t ∈ subjects, t.Wf cx.P) (res : ITy) (hres : res.Wf cx.P) (s : St cx.P) :
-    List (Surface.Clause NodeId) → IM s (ClausesRes cx sc subjects res)
+    List (Surface.Clause (RefIn W)) → IM W s (ClausesRes cx sc subjects res)
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], fun _ _ => trivial, trivial⟩⟩
   | .mk alts guard body :: rest => do
     let ⟨s1, e1, ar⟩ ← inferAlts cx pos subjects hsub s alts
@@ -968,7 +975,7 @@ def Written : Sc → List (String × SurfaceTy) → Prop
   | (n, s) :: sc, (m, ty) :: ps => n = m ∧ (ty.holeFree = true → s = ty) ∧ Written sc ps
   | [], _ :: _ | _ :: _, [] => False
 
-def rigidScope (cx : Cx k) : (params : List (String × SurfaceTy)) →
+def rigidScope (cx : Cx W k) : (params : List (String × SurfaceTy)) →
     (∀ p ∈ params, Elab.WfTy cx.T (· ∈ cx.rigid) false p.2) → (s : St cx.P) →
     Out s fun _ => {sc : Locals // (∀ σ, Written (scS σ sc) params) ∧ ScWf cx sc}
   | [], _, s => ⟨s, Unify.Ext.refl _, ⟨[], fun _ => trivial, fun _ h => nomatch h⟩⟩
@@ -978,8 +985,8 @@ def rigidScope (cx : Cx k) : (params : List (String × SurfaceTy)) →
     ⟨r.st, o.ext.trans r.ext, ⟨(n, o.val) :: r.val.1, fun σ => ⟨rfl, settled_ofRigid σ ty s, r.val.2.1 σ⟩,
       ScWf.cons (wf_ofRigid s (hps _ List.mem_cons_self)) r.val.2.2⟩⟩
 
-structure Settled (cx : Cx k) (params : List (String × SurfaceTy)) where
-  body : Typed.Expr (Elab.Ref k) SurfaceTy
+structure Settled (cx : Cx W k) (params : List (String × SurfaceTy)) where
+  body : Typed.Expr (RefIn W) (Elab.Ref k) SurfaceTy
   scope : Sc
   written : Written scope params
   ty : SurfaceTy
@@ -987,9 +994,9 @@ structure Settled (cx : Cx k) (params : List (String × SurfaceTy)) where
   bodyWf : body.AllTys (Elab.WfTy cx.T (· ∈ cx.rigid) false)
   tyWf : Elab.WfTy cx.T (· ∈ cx.rigid) false ty
 
-def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr NodeId)
+def function (cx : Cx W k) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr (RefIn W))
     (hsig : ∀ ty ∈ ret :: params.map (·.2), Elab.WfTy cx.T (· ∈ cx.rigid) false ty) :
-    E {st : Settled cx params // ret.holeFree = true → st.ty = ret} := do
+    E W {st : Settled cx params // ret.holeFree = true → st.ty = ret} := do
   let r0 := rigidScope cx params (fun p hp => hsig p.2 (List.mem_cons_of_mem _ (List.mem_map_of_mem hp))) St.empty
   let ⟨s2, _, r⟩ ← inferExpr cx r0.val.1 r0.val.2.2 none (fun _ h => nomatch h) r0.st body
   let o := ofRigid ret s2
@@ -1003,8 +1010,8 @@ def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy)
 
 /-- A constant's value, checked against its annotation. The annotation leaves nothing open: the launcher refuses a
 constant without one, and loading one whose annotation holds a type variable. -/
-def constant (cx : Cx k) (pos : NodeId) (ann : SurfaceTy) (value : Surface.Expr NodeId) :
-    E (Settled cx []) := do
+def constant (cx : Cx W k) (pos : RefIn W) (ann : SurfaceTy) (value : Surface.Expr (RefIn W)) :
+    E W (Settled cx []) := do
   let ⟨ha⟩ ← checkWritten cx.T false pos ann
   let o := annotation cx.rigid ann (St.empty (P := cx.P))
   have hw : o.val.Wf cx.P := wf_annotation St.empty (Elab.writtenTyError_wf ann ha)

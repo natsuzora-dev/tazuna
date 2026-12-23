@@ -14,14 +14,9 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-variable {tb : Nat}
+variable {tb : Nat} {nm : Nameable}
 section
 variable {L : Layout}
-
-theorem within_lacksType {t : Ty} (h : t.within tb = true) : (lacksType T t).within tb = true := by
-  unfold lacksType; split
-  · exact h
-  · rfl
 
 end
 
@@ -203,20 +198,26 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
 end
 
 
-def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
+def EncodeGap.reported : (r : EncodeGap) → r.Named nm → Unencodable
   | .unencodable l _, _ => l
-  | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
+  | .layout _, h => h.elim
 
-def EncodeGap.place? : EncodeGap → Option NodeRef
-  | .unencodable _ lf => lf
-  | .layout _ => none
+def EncodeGap.place? : (r : EncodeGap) → r.Named nm → Option (RefIn nm.written)
+  | .unencodable _ none, _ => none
+  | .unencodable _ (some ref), h => some ⟨ref, h.2 ref rfl⟩
+  | .layout _, h => h.elim
 
-theorem lacksType_reported {L : Layout} {t : Ty} (ha : Avail tb L T t) (hk : t.keysKeyable T = true) (hn : ¬ TyCoded L T t) :
-    (lacksType T t).isLayout = false ∧ (lacksType T t).within tb = true := by
-  refine ⟨?_, within_lacksType ha.within⟩
+theorem EncodeGap.reported_within {r : EncodeGap} (h : r.Named nm) : (r.reported h).within nm.types = true := by
+  cases r with
+  | unencodable l _ => exact h.1
+  | layout _ => exact h.elim
+
+theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail nm.types L T t) (hk : t.keysKeyable T = true)
+    (hn : ¬ TyCoded L T t) :
+    (lacksType T t).Named nm := by
   unfold lacksType
   split
-  · rfl
+  · exact ⟨ha.within, nofun⟩
   · rename_i he
     simp only [Bool.not_eq_true', Bool.not_eq_false] at he
     exact absurd ⟨ha (sorted_of_embeddable t he), he, hk⟩ hn
@@ -252,7 +253,7 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
 
 /-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
 theorem inputs_ofService :
-    ∀ t, AllReported T.layoutSize ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
+    ∀ t, AllReported c.nameable ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
       .one (BuildE.orGap (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf))) := fun _ => by
   refine allReported_both (allReported_check fun r hr => ?_) fun _ => allReported_one (p := fun _ => True) ?_
   · unfold InputsCoded.check at hr
@@ -261,11 +262,11 @@ theorem inputs_ofService :
     · simp only [errorsOf, List.mem_map, List.mem_filter] at hr
       obtain ⟨t, ⟨ht, hn⟩, rfl⟩ := hr
       obtain ⟨ha, hk⟩ := kindTys_avail hv lf ht
-      exact reportable_one (lacksType_reported ha hk (by simpa using hn))
+      exact reportable_one (lacksType_named ha hk (by simpa using hn))
   · unfold initGap
     split
     · rename_i he; exact soundG_orGap (initState_ofService c lf hv he)
-    · exact soundG_orGap_of (fun _ => rfl) (Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data)
+    · exact soundG_orGap_of fun _ => ⟨Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data, nofun⟩
 
 end
 

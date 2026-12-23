@@ -281,18 +281,21 @@ theorem fits_of_atShapes {shs : List (PendingShape T e)} {ks : List Ty} {sd : Re
 def ShapesHold {v : ServiceV T} (shs : List (PendingShape T v.event)) (ds : List (String × (ExternalDeclaredV T))) : Prop :=
   ∀ x, Tazuna.Ir.FromRequester v x → ShapedFrom shs ds x.1 x.2
 
-theorem shapesHold_shapes {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) (hv : v.Reach P) :
+theorem shapesHold_shapes {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} (hP : SitesUnique P)
+    (hv : v.Reach P W) :
     ShapesHold (shapes v) v.declared := by
   intro ⟨snd, req⟩ hf xr x h hx id
   dsimp only at h hf
   subst h
   exact atShapes_start hP hv hf hx id
 
-theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} (hP : SitesUnique P)
-    (hv : v.Reach P) : ShapesHold lf.shapes v.declared :=
+theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} {W : NodeRef → Prop}
+    (hP : SitesUnique P)
+    (hv : v.Reach P W) : ShapesHold lf.shapes v.declared :=
   lf.shapes_eq ▸ shapesHold_shapes hP hv
 
-theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} (hv : v.Reach P) :
+theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} {W : NodeRef → Prop}
+    (hv : v.Reach P W) :
     ∀ sh ∈ lf.shapes, sh.InSites P :=
   fun _ h => shapes_inSites hv (lf.mem_shapes h)
 

@@ -56,7 +56,7 @@ theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t =>
   | .command, _, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, hc, _, hf => by cases hf; exact hc
 
-theorem keyable {P : List (AnySite T)} (chk : Ir.Checked P v)
+theorem keyable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
     {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
@@ -181,8 +181,8 @@ theorem ctrs_watch {trs : List (v.event.den0 T × Int)} (htrs : trs ∈ n.watch)
 
 end Ctrs
 
-theorem comparable_data {P : List (AnySite T)}
-    (chk : Ir.Checked P v) : v.data.comparable T = true ∧ v.event.comparable T = true := by
+theorem comparable_data {P : List (AnySite T)} {W : NodeRef → Prop}
+    (chk : Ir.Checked P W v) : v.data.comparable T = true ∧ v.event.comparable T = true := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.1.1⟩
 
@@ -191,7 +191,7 @@ theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow c
   rw [ite_eq_right_iff.2 (fun h => absurd h (by omega))]
   omega
 
-theorem key_link {P : List (AnySite T)} (chk : Ir.Checked P v)
+theorem key_link {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
     (hv : v.Equivariant) {a b : Node v} (ha : PendingInv P a.state) (hb : PendingInv P b.state) (h : a.key = b.key) : Link a b := by
   have hca := belowOf_sorted a.ctrs a.state.fresh
   have hcb := belowOf_sorted b.ctrs b.state.fresh

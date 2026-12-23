@@ -522,7 +522,7 @@ theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht :
     rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
     exact ht
 
-theorem inputsOf_rel {P : List (AnySite T)} (chk : Ir.Checked P v) (ho : Ordered v)
+theorem inputsOf_rel {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => Trace.wire_comparable chk ht
@@ -833,7 +833,8 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-theorem link_move [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) (ho : Ordered v) (w : Written)
+theorem link_move [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (ho : Ordered v)
+    (w : Written)
     (sc : Tries T) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧

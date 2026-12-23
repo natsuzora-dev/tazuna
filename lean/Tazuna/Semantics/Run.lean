@@ -88,8 +88,9 @@ def Assumption.ofSteps : List Assumption := [.idsShownBeforeUse]
 
 def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]
 
-theorem run_supp [Runnable v] (hv : v.Equivariant) {P : List (AnySite T)}
-    (hP : SitesUnique P) (hr : v.Reach P) : (s : State v) → PendingInv P s → StateBelowCounter s → (xs : List (Input v)) →
+theorem run_supp [Runnable v] (hv : v.Equivariant) {P : List (AnySite T)} {W : NodeRef → Prop}
+    (hP : SitesUnique P) (hr : v.Reach P W) : (s : State v) → PendingInv P s → StateBelowCounter s →
+    (xs : List (Input v)) →
     ValidRun s xs → StateBelowCounter (run v s xs).1
   | _, _, hs, [], _ => hs
   | s, hi, hs, x :: xs, ⟨hx, hxs⟩ =>

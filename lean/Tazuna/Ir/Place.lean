@@ -14,8 +14,6 @@ structure NodeId where
   index : Nat
 deriving DecidableEq, Repr, Inhabited
 
-def NodeId.definition : NodeId := ⟨0⟩
-
 /-- A definition the IR writes. Types and values are named apart: nothing keeps their names distinct. -/
 inductive DefinitionName where
   | type (name : String)
@@ -30,5 +28,11 @@ structure NodeRef where
   definition : DefinitionName
   node : NodeId
 deriving DecidableEq, Repr, Inhabited
+
+/-- A construct `W` holds of. A pass over a tree of these names no construct but the tree's own, so `W` holds of each it
+names. -/
+structure RefIn (W : NodeRef → Prop) where
+  ref : NodeRef
+  holds : W ref
 
 end Tazuna.Ir

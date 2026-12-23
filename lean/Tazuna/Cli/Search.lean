@@ -293,7 +293,8 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 
 end
 
-def breakAnyDead {L : Layout} {P : List (AnySite T)} {v : ServiceV T} [Runnable v] {chk : Checked P v} {lf : LayoutFacts v}
+def breakAnyDead {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+    {chk : Checked P W v} {lf : LayoutFacts v}
     {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
     (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v chk senv coded)) :
     IO (Except String (List Bool)) := do

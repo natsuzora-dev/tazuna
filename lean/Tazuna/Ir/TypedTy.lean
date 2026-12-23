@@ -71,7 +71,7 @@ def InstOfs (by_ : List (String × SurfaceTy)) : List SurfaceTy → List Surface
 end
 
 section
-variable (T : TypeTable)
+variable {α : Type} (T : TypeTable)
 
 /-- The declaration a constructor names: `Bool`, which the table does not hold, or the table's by name. -/
 def Found (type : String) (d : TypeDecl) : Prop :=
@@ -87,9 +87,9 @@ def RecordOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (f
 
 mutual
 /-- The pattern matches values of `t` and binds `Δ`, in the order inference binds them. -/
-def PatTy : SurfaceTy → Pat → Sc → Prop
+def PatTy : SurfaceTy → Pat α → Sc → Prop
   | t, .mk _ node, Δ => PatNodeTy t node Δ
-def PatNodeTy : SurfaceTy → PatNode → Sc → Prop
+def PatNodeTy : SurfaceTy → PatNode α → Sc → Prop
   | _, .discard, Δ => Δ = []
   | t, .var n, Δ => Δ = [(n, t)]
   | t, .int _, Δ => t = .con "Int" [] ∧ Δ = []
@@ -97,7 +97,7 @@ def PatNodeTy : SurfaceTy → PatNode → Sc → Prop
   | t, .tuple items, Δ => ∃ ts, t = .tuple ts ∧ PatsTy ts items Δ
   | t, .ctor type variant args, Δ => ∃ targs fs, VariantOf T type variant targs t fs ∧ PatsTy fs args Δ
   | t, .as p n, Δ => ∃ Δ0, PatTy t p Δ0 ∧ Δ = Δ0 ++ [(n, t)]
-def PatsTy : List SurfaceTy → List Pat → Sc → Prop
+def PatsTy : List SurfaceTy → List (Pat α) → Sc → Prop
   | [], [], Δ => Δ = []
   | t :: ts, p :: ps, Δ => ∃ Δ1 Δ2, PatTy t p Δ1 ∧ PatsTy ts ps Δ2 ∧ Δ = Δ1 ++ Δ2
   | [], _ :: _, _ | _ :: _, [], _ => False
@@ -123,16 +123,16 @@ def refO {k : Nat} (sigAt : Fin k → Option Elab.Sig) : Elab.Ref k → List Sur
     InstOf (sig.tvars.zip targs) sig.ty t
 
 /-- Each alternative's patterns match the subjects; the body sees what the first binds, as inference reads it. -/
-def AltsTy (ts : List SurfaceTy) : List (List Pat) → Sc → Prop
+def AltsTy (ts : List SurfaceTy) : List (List (Pat α)) → Sc → Prop
   | [], Δ => Δ = []
   | alt :: alts, Δ => PatsTy T ts alt Δ ∧ ∀ alt' ∈ alts, ∃ Δ', PatsTy T ts alt' Δ'
 
 variable {γ : Type} (refTy : γ → List SurfaceTy → SurfaceTy → Prop)
 
 mutual
-def HasTy : Sc → Expr γ SurfaceTy → SurfaceTy → Prop
+def HasTy : Sc → Expr α γ SurfaceTy → SurfaceTy → Prop
   | sc, .mk _ node, t => NodeTy sc node t
-def NodeTy : Sc → Node γ SurfaceTy → SurfaceTy → Prop
+def NodeTy : Sc → Node α γ SurfaceTy → SurfaceTy → Prop
   | _, .int _, t => t = .con "Int" []
   | _, .str _, t => t = .con "String" []
   | sc, .var n, t => sc.lookup n = some t
@@ -151,25 +151,25 @@ def NodeTy : Sc → Node γ SurfaceTy → SurfaceTy → Prop
   | sc, .tuple items, t => ∃ ts, t = .tuple ts ∧ HasTys sc items ts
   | sc, .bin op l r, t => ∃ a, HasTy sc l a ∧ HasTy sc r a ∧ BinTy op a t
   | sc, .un op e, t => HasTy sc e t ∧ UnTy op t
-def HasTys : Sc → List (Expr γ SurfaceTy) → List SurfaceTy → Prop
+def HasTys : Sc → List (Expr α γ SurfaceTy) → List SurfaceTy → Prop
   | _, [], [] => True
   | sc, e :: es, t :: ts => HasTy sc e t ∧ HasTys sc es ts
   | _, [], _ :: _ | _, _ :: _, [] => False
-def EachTy : Sc → List (Expr γ SurfaceTy) → SurfaceTy → Prop
+def EachTy : Sc → List (Expr α γ SurfaceTy) → SurfaceTy → Prop
   | _, [], _ => True
   | sc, e :: es, t => HasTy sc e t ∧ EachTy sc es t
-def OptsTy : Sc → List (Option (Expr γ SurfaceTy)) → List SurfaceTy → Prop
+def OptsTy : Sc → List (Option (Expr α γ SurfaceTy)) → List SurfaceTy → Prop
   | _, [], [] => True
   | sc, none :: es, _ :: ts => OptsTy sc es ts
   | sc, some e :: es, t :: ts => HasTy sc e t ∧ OptsTy sc es ts
   | _, [], _ :: _ | _, _ :: _, [] => False
-def StmtsTy : Sc → List (Stmt γ SurfaceTy) → SurfaceTy → Prop
+def StmtsTy : Sc → List (Stmt α γ SurfaceTy) → SurfaceTy → Prop
   | _, [], _ => False
   | sc, [.expr e], t => HasTy sc e t
   | sc, [.let_ _ p v], t => ∃ Δ, HasTy sc v t ∧ PatTy T t p Δ
   | sc, .expr e :: s :: ss, t => ∃ u, HasTy sc e u ∧ StmtsTy (("", u) :: sc) (s :: ss) t
   | sc, .let_ _ p v :: s :: ss, t => ∃ u Δ, HasTy sc v u ∧ PatTy T u p Δ ∧ StmtsTy (Δ ++ sc) (s :: ss) t
-def ClausesTy : Sc → List SurfaceTy → SurfaceTy → List (Clause γ SurfaceTy) → Prop
+def ClausesTy : Sc → List SurfaceTy → SurfaceTy → List (Clause α γ SurfaceTy) → Prop
   | _, _, _, [] => True
   | sc, ts, r, .mk alts none b :: cs => ∃ Δ, AltsTy T ts alts Δ ∧ HasTy (Δ ++ sc) b r ∧ ClausesTy sc ts r cs
   | sc, ts, r, .mk alts (some g) b :: cs => ∃ Δ, AltsTy T ts alts Δ ∧
@@ -179,12 +179,12 @@ end
 end
 
 section Refs
-variable {T : TypeTable} {γ δ : Type} (f : γ → δ)
+variable {T : TypeTable} {α γ δ : Type} (f : γ → δ)
 
 mutual
-theorem Expr.globals_mapRefs : (e : Expr γ SurfaceTy) → (e.mapRefs f).globals = e.globals.map fun x => (f x.1, x.2)
+theorem Expr.globals_mapRefs : (e : Expr α γ SurfaceTy) → (e.mapRefs f).globals = e.globals.map fun x => (f x.1, x.2)
   | .mk pos node => Node.globals_mapRefs pos node
-theorem Node.globals_mapRefs (pos : NodeId) : (n : Node γ SurfaceTy) →
+theorem Node.globals_mapRefs (pos : α) : (n : Node α γ SurfaceTy) →
     Node.globals pos (n.mapRefs f) = (Node.globals pos n).map fun x => (f x.1, x.2)
   | .int _ | .str _ | .var _ | .global .. => rfl
   | .ctor _ _ _ args | .tuple args | .list _ args => Expr.globalss_mapRefs args
@@ -198,24 +198,24 @@ theorem Node.globals_mapRefs (pos : NodeId) : (n : Node γ SurfaceTy) →
     simp only [Node.mapRefs, Node.globals, List.map_append, Expr.globalss_mapRefs ss, Clause.globalss_mapRefs cs]
   | .bin _ l r => by
     simp only [Node.mapRefs, Node.globals, List.map_append, Expr.globals_mapRefs l, Expr.globals_mapRefs r]
-theorem Expr.globalss_mapRefs : (es : List (Expr γ SurfaceTy)) →
+theorem Expr.globalss_mapRefs : (es : List (Expr α γ SurfaceTy)) →
     Expr.globalss (Expr.mapRefss f es) = (Expr.globalss es).map fun x => (f x.1, x.2)
   | [] => rfl
   | e :: es => by
     simp only [Expr.mapRefss, Expr.globalss, List.map_append, Expr.globals_mapRefs e, Expr.globalss_mapRefs es]
-theorem Expr.globalsOpts_mapRefs : (es : List (Option (Expr γ SurfaceTy))) →
+theorem Expr.globalsOpts_mapRefs : (es : List (Option (Expr α γ SurfaceTy))) →
     Expr.globalsOpts (Expr.mapRefOpts f es) = (Expr.globalsOpts es).map fun x => (f x.1, x.2)
   | [] => rfl
   | none :: es => Expr.globalsOpts_mapRefs es
   | some e :: es => by
     simp only [Expr.mapRefOpts, Expr.globalsOpts, List.map_append, Expr.globals_mapRefs e,
       Expr.globalsOpts_mapRefs es]
-theorem Stmt.globalss_mapRefs : (ss : List (Stmt γ SurfaceTy)) →
+theorem Stmt.globalss_mapRefs : (ss : List (Stmt α γ SurfaceTy)) →
     Stmt.globalss (Stmt.mapRefss f ss) = (Stmt.globalss ss).map fun x => (f x.1, x.2)
   | [] => rfl
   | .let_ _ _ v :: ss | .expr v :: ss => by
     simp only [Stmt.mapRefss, Stmt.globalss, List.map_append, Expr.globals_mapRefs v, Stmt.globalss_mapRefs ss]
-theorem Clause.globalss_mapRefs : (cs : List (Clause γ SurfaceTy)) →
+theorem Clause.globalss_mapRefs : (cs : List (Clause α γ SurfaceTy)) →
     Clause.globalss (Clause.mapRefss f cs) = (Clause.globalss cs).map fun x => (f x.1, x.2)
   | [] => rfl
   | .mk _ none b :: cs => by
@@ -228,10 +228,10 @@ end
 variable (refTy : δ → List SurfaceTy → SurfaceTy → Prop)
 
 mutual
-theorem HasTy.mapRefs : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) →
+theorem HasTy.mapRefs : (sc : Sc) → (e : Expr α γ SurfaceTy) → (t : SurfaceTy) →
     HasTy T refTy sc (e.mapRefs f) t ↔ HasTy T (fun r => refTy (f r)) sc e t
   | sc, .mk _ node, t => NodeTy.mapRefs sc node t
-theorem NodeTy.mapRefs : (sc : Sc) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
+theorem NodeTy.mapRefs : (sc : Sc) → (n : Node α γ SurfaceTy) → (t : SurfaceTy) →
     NodeTy T refTy sc (n.mapRefs f) t ↔ NodeTy T (fun r => refTy (f r)) sc n t
   | _, .int _, _ | _, .str _, _ | _, .var _, _ | _, .global .., _ => Iff.rfl
   | sc, .ctor _ _ _ args, t => by
@@ -254,20 +254,20 @@ theorem NodeTy.mapRefs : (sc : Sc) → (n : Node γ SurfaceTy) → (t : SurfaceT
   | sc, .tuple items, t => by simp only [Node.mapRefs, NodeTy, HasTys.mapRefs sc items]
   | sc, .bin _ l r, t => exists_congr fun a => and_congr (HasTy.mapRefs sc l a) (and_congr (HasTy.mapRefs sc r a) Iff.rfl)
   | sc, .un _ e, t => and_congr (HasTy.mapRefs sc e t) Iff.rfl
-theorem HasTys.mapRefs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (ts : List SurfaceTy) →
+theorem HasTys.mapRefs : (sc : Sc) → (es : List (Expr α γ SurfaceTy)) → (ts : List SurfaceTy) →
     HasTys T refTy sc (Expr.mapRefss f es) ts ↔ HasTys T (fun r => refTy (f r)) sc es ts
   | _, [], [] | _, [], _ :: _ | _, _ :: _, [] => Iff.rfl
   | sc, e :: es, t :: ts => and_congr (HasTy.mapRefs sc e t) (HasTys.mapRefs sc es ts)
-theorem EachTy.mapRefs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (t : SurfaceTy) →
+theorem EachTy.mapRefs : (sc : Sc) → (es : List (Expr α γ SurfaceTy)) → (t : SurfaceTy) →
     EachTy T refTy sc (Expr.mapRefss f es) t ↔ EachTy T (fun r => refTy (f r)) sc es t
   | _, [], _ => Iff.rfl
   | sc, e :: es, t => and_congr (HasTy.mapRefs sc e t) (EachTy.mapRefs sc es t)
-theorem OptsTy.mapRefs : (sc : Sc) → (es : List (Option (Expr γ SurfaceTy))) → (ts : List SurfaceTy) →
+theorem OptsTy.mapRefs : (sc : Sc) → (es : List (Option (Expr α γ SurfaceTy))) → (ts : List SurfaceTy) →
     OptsTy T refTy sc (Expr.mapRefOpts f es) ts ↔ OptsTy T (fun r => refTy (f r)) sc es ts
   | _, [], [] | _, [], _ :: _ | _, none :: _, [] | _, some _ :: _, [] => Iff.rfl
   | sc, none :: es, _ :: ts => OptsTy.mapRefs sc es ts
   | sc, some e :: es, t :: ts => and_congr (HasTy.mapRefs sc e t) (OptsTy.mapRefs sc es ts)
-theorem StmtsTy.mapRefs : (sc : Sc) → (ss : List (Stmt γ SurfaceTy)) → (t : SurfaceTy) →
+theorem StmtsTy.mapRefs : (sc : Sc) → (ss : List (Stmt α γ SurfaceTy)) → (t : SurfaceTy) →
     StmtsTy T refTy sc (Stmt.mapRefss f ss) t ↔ StmtsTy T (fun r => refTy (f r)) sc ss t
   | _, [], _ => Iff.rfl
   | sc, [.expr e], t => HasTy.mapRefs sc e t
@@ -286,7 +286,7 @@ theorem StmtsTy.mapRefs : (sc : Sc) → (ss : List (Stmt γ SurfaceTy)) → (t :
     simp only [Stmt.mapRefss, StmtsTy]
     exact exists_congr fun u => exists_congr fun Δ => and_congr (HasTy.mapRefs sc v u)
       (and_congr Iff.rfl (StmtsTy.mapRefs _ (.let_ q p e' :: ss) t))
-theorem ClausesTy.mapRefs : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause γ SurfaceTy)) →
+theorem ClausesTy.mapRefs : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause α γ SurfaceTy)) →
     ClausesTy T refTy sc ts r (Clause.mapRefss f cs) ↔ ClausesTy T (fun r => refTy (f r)) sc ts r cs
   | _, _, _, [] => Iff.rfl
   | sc, ts, r, .mk _ none b :: cs => exists_congr fun Δ =>
@@ -296,24 +296,24 @@ theorem ClausesTy.mapRefs : (sc : Sc) → (ts : List SurfaceTy) → (r : Surface
       (and_congr (HasTy.mapRefs (Δ ++ sc) b r) (ClausesTy.mapRefs sc ts r cs)))
 end
 
-def RefsMono {ε : Type} (refTy refTy' : ε → List SurfaceTy → SurfaceTy → Prop) (gs : List (ε × NodeId × List SurfaceTy)) :
+def RefsMono {α ε : Type} (refTy refTy' : ε → List SurfaceTy → SurfaceTy → Prop) (gs : List (ε × α × List SurfaceTy)) :
     Prop :=
   ∀ x ∈ gs, ∀ s, refTy x.1 x.2.2 s → refTy' x.1 x.2.2 s
 
 section Mono
 variable {refTy refTy' : γ → List SurfaceTy → SurfaceTy → Prop}
 
-theorem RefsMono.left {a b : List (γ × NodeId × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
+theorem RefsMono.left {a b : List (γ × α × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
     RefsMono refTy refTy' a := fun x hx => h x (List.mem_append_left _ hx)
 
-theorem RefsMono.right {a b : List (γ × NodeId × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
+theorem RefsMono.right {a b : List (γ × α × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
     RefsMono refTy refTy' b := fun x hx => h x (List.mem_append_right _ hx)
 
 mutual
-theorem HasTy.mono : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → RefsMono refTy refTy' e.globals →
+theorem HasTy.mono : (sc : Sc) → (e : Expr α γ SurfaceTy) → (t : SurfaceTy) → RefsMono refTy refTy' e.globals →
     HasTy T refTy sc e t → HasTy T refTy' sc e t
   | sc, .mk pos node, t, hg, h => NodeTy.mono sc pos node t hg h
-theorem NodeTy.mono : (sc : Sc) → (pos : NodeId) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
+theorem NodeTy.mono : (sc : Sc) → (pos : α) → (n : Node α γ SurfaceTy) → (t : SurfaceTy) →
     RefsMono refTy refTy' (Node.globals pos n) → NodeTy T refTy sc n t → NodeTy T refTy' sc n t
   | _, _, .int _, _, _, h | _, _, .str _, _, _, h | _, _, .var _, _, _, h => h
   | _, pos, .global r targs, t, hg, h => hg (r, pos, targs) (by simp [Node.globals]) t h
@@ -333,21 +333,21 @@ theorem NodeTy.mono : (sc : Sc) → (pos : NodeId) → (n : Node γ SurfaceTy) �
   | sc, _, .bin _ l r, _, hg, ⟨a, hl, hr, ho⟩ =>
     ⟨a, HasTy.mono sc l a (RefsMono.left hg) hl, HasTy.mono sc r a (RefsMono.right hg) hr, ho⟩
   | sc, _, .un _ e, t, hg, ⟨ha, ho⟩ => ⟨HasTy.mono sc e t hg ha, ho⟩
-theorem HasTys.mono : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (ts : List SurfaceTy) →
+theorem HasTys.mono : (sc : Sc) → (es : List (Expr α γ SurfaceTy)) → (ts : List SurfaceTy) →
     RefsMono refTy refTy' (Expr.globalss es) → HasTys T refTy sc es ts → HasTys T refTy' sc es ts
   | _, [], [], _, h => h
   | sc, e :: es, t :: ts, hg, h => ⟨HasTy.mono sc e t (RefsMono.left hg) h.1, HasTys.mono sc es ts (RefsMono.right hg) h.2⟩
-theorem EachTy.mono : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (t : SurfaceTy) →
+theorem EachTy.mono : (sc : Sc) → (es : List (Expr α γ SurfaceTy)) → (t : SurfaceTy) →
     RefsMono refTy refTy' (Expr.globalss es) → EachTy T refTy sc es t → EachTy T refTy' sc es t
   | _, [], _, _, h => h
   | sc, e :: es, t, hg, ⟨hu, h⟩ => ⟨HasTy.mono sc e t (RefsMono.left hg) hu, EachTy.mono sc es t (RefsMono.right hg) h⟩
-theorem OptsTy.mono : (sc : Sc) → (es : List (Option (Expr γ SurfaceTy))) → (ts : List SurfaceTy) →
+theorem OptsTy.mono : (sc : Sc) → (es : List (Option (Expr α γ SurfaceTy))) → (ts : List SurfaceTy) →
     RefsMono refTy refTy' (Expr.globalsOpts es) → OptsTy T refTy sc es ts → OptsTy T refTy' sc es ts
   | _, [], [], _, h => h
   | sc, none :: es, _ :: ts, hg, h => OptsTy.mono sc es ts hg h
   | sc, some e :: es, t :: ts, hg, ⟨hu, h⟩ =>
     ⟨HasTy.mono sc e t (RefsMono.left hg) hu, OptsTy.mono sc es ts (RefsMono.right hg) h⟩
-theorem StmtsTy.mono : (sc : Sc) → (ss : List (Stmt γ SurfaceTy)) → (t : SurfaceTy) →
+theorem StmtsTy.mono : (sc : Sc) → (ss : List (Stmt α γ SurfaceTy)) → (t : SurfaceTy) →
     RefsMono refTy refTy' (Stmt.globalss ss) → StmtsTy T refTy sc ss t → StmtsTy T refTy' sc ss t
   | _, [], _, _, h => h
   | sc, [.expr e], t, hg, h => HasTy.mono sc e t (RefsMono.left hg) h
@@ -356,7 +356,7 @@ theorem StmtsTy.mono : (sc : Sc) → (ss : List (Stmt γ SurfaceTy)) → (t : Su
     ⟨u, HasTy.mono sc e u (RefsMono.left hg) he, StmtsTy.mono _ (s :: ss) t (RefsMono.right hg) hr⟩
   | sc, .let_ _ _ v :: s :: ss, t, hg, ⟨u, Δ, hv, hp, hr⟩ =>
     ⟨u, Δ, HasTy.mono sc v u (RefsMono.left hg) hv, hp, StmtsTy.mono _ (s :: ss) t (RefsMono.right hg) hr⟩
-theorem ClausesTy.mono : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause γ SurfaceTy)) →
+theorem ClausesTy.mono : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause α γ SurfaceTy)) →
     RefsMono refTy refTy' (Clause.globalss cs) → ClausesTy T refTy sc ts r cs → ClausesTy T refTy' sc ts r cs
   | _, _, _, [], _, h => h
   | sc, ts, r, .mk _ none b :: cs, hg, ⟨Δ, ha, hb, hcs⟩ =>
@@ -371,19 +371,19 @@ end Mono
 end Refs
 
 section Refs
-variable {T : TypeTable} {γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
+variable {T : TypeTable} {α γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
 
-def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × NodeId × List SurfaceTy)) : Prop :=
+def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × α × List SurfaceTy)) : Prop :=
   ∀ x ∈ gs, ∃ s, refTy x.1 x.2.2 s
 
-theorem RefsTyped.append {a b : List (γ × NodeId × List SurfaceTy)} (ha : RefsTyped refTy a)
+theorem RefsTyped.append {a b : List (γ × α × List SurfaceTy)} (ha : RefsTyped refTy a)
     (hb : RefsTyped refTy b) : RefsTyped refTy (a ++ b) := fun x hx => (List.mem_append.1 hx).elim (ha x) (hb x)
 
 mutual
-theorem HasTy.refs : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → HasTy T refTy sc e t →
+theorem HasTy.refs : (sc : Sc) → (e : Expr α γ SurfaceTy) → (t : SurfaceTy) → HasTy T refTy sc e t →
     RefsTyped refTy e.globals
   | sc, .mk pos node, t, h => NodeTy.refs sc pos node t h
-theorem NodeTy.refs : (sc : Sc) → (pos : NodeId) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
+theorem NodeTy.refs : (sc : Sc) → (pos : α) → (n : Node α γ SurfaceTy) → (t : SurfaceTy) →
     NodeTy T refTy sc n t → RefsTyped refTy (Node.globals pos n)
   | _, _, .int _, _, _ | _, _, .str _, _, _ | _, _, .var _, _, _ => fun _ h => nomatch h
   | _, _, .global _ _, t, h => fun x hx => by
@@ -400,27 +400,27 @@ theorem NodeTy.refs : (sc : Sc) → (pos : NodeId) → (n : Node γ SurfaceTy) �
   | sc, _, .tuple items, _, ⟨ts, _, hi⟩ => HasTys.refs sc items ts hi
   | sc, _, .bin _ l r, _, ⟨a, hl, hr, _⟩ => (HasTy.refs sc l a hl).append (HasTy.refs sc r a hr)
   | sc, _, .un _ e, t, ⟨ha, _⟩ => HasTy.refs sc e t ha
-theorem HasTys.refs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (ts : List SurfaceTy) →
+theorem HasTys.refs : (sc : Sc) → (es : List (Expr α γ SurfaceTy)) → (ts : List SurfaceTy) →
     HasTys T refTy sc es ts → RefsTyped refTy (Expr.globalss es)
   | _, [], _, _ => fun _ h => nomatch h
   | sc, e :: es, t :: ts, h => (HasTy.refs sc e t h.1).append (HasTys.refs sc es ts h.2)
-theorem EachTy.refs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (t : SurfaceTy) →
+theorem EachTy.refs : (sc : Sc) → (es : List (Expr α γ SurfaceTy)) → (t : SurfaceTy) →
     EachTy T refTy sc es t → RefsTyped refTy (Expr.globalss es)
   | _, [], _, _ => fun _ h => nomatch h
   | sc, e :: es, t, ⟨hu, h⟩ => (HasTy.refs sc e t hu).append (EachTy.refs sc es t h)
-theorem OptsTy.refs : (sc : Sc) → (es : List (Option (Expr γ SurfaceTy))) → (ts : List SurfaceTy) →
+theorem OptsTy.refs : (sc : Sc) → (es : List (Option (Expr α γ SurfaceTy))) → (ts : List SurfaceTy) →
     OptsTy T refTy sc es ts → RefsTyped refTy (Expr.globalsOpts es)
   | _, [], _, _ => fun _ h => nomatch h
   | sc, none :: es, _ :: ts, h => OptsTy.refs sc es ts h
   | sc, some e :: es, t :: ts, ⟨hu, h⟩ => (HasTy.refs sc e t hu).append (OptsTy.refs sc es ts h)
-theorem StmtsTy.refs : (sc : Sc) → (ss : List (Stmt γ SurfaceTy)) → (t : SurfaceTy) →
+theorem StmtsTy.refs : (sc : Sc) → (ss : List (Stmt α γ SurfaceTy)) → (t : SurfaceTy) →
     StmtsTy T refTy sc ss t → RefsTyped refTy (Stmt.globalss ss)
   | _, [], _, h => h.elim
   | sc, [.expr e], t, h => by simpa [Stmt.globalss] using HasTy.refs sc e t h
   | sc, [.let_ _ _ v], t, ⟨_, hv, _⟩ => by simpa [Stmt.globalss] using HasTy.refs sc v t hv
   | sc, .expr e :: s :: ss, t, ⟨u, he, hr⟩ => (HasTy.refs sc e u he).append (StmtsTy.refs _ (s :: ss) t hr)
   | sc, .let_ _ _ v :: s :: ss, t, ⟨u, _, hv, _, hr⟩ => (HasTy.refs sc v u hv).append (StmtsTy.refs _ (s :: ss) t hr)
-theorem ClausesTy.refs : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause γ SurfaceTy)) →
+theorem ClausesTy.refs : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause α γ SurfaceTy)) →
     ClausesTy T refTy sc ts r cs → RefsTyped refTy (Clause.globalss cs)
   | _, _, _, [], _ => fun _ h => nomatch h
   | sc, ts, r, .mk _ none b :: cs, ⟨Δ, _, hb, hcs⟩ => (HasTy.refs (Δ ++ sc) b r hb).append (ClausesTy.refs sc ts r cs hcs)

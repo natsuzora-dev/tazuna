@@ -20,7 +20,7 @@ def Wp (T : TypeTable) (rigid : List String) : Head → Nat → Prop
   | .var n, _ => n ∈ rigid
   | .fn, _ | .tuple, _ => True
 
-variable {P : Head → Nat → Prop}
+variable {W : NodeRef → Prop} {P : Head → Nat → Prop}
 
 structure St (P : Head → Nat → Prop) where
   next : Nat
@@ -34,11 +34,12 @@ structure Out (s : St P) (α : St P → Type) where
   ext : Ext s.sub st.sub
   val : α st
 
-abbrev IM (s : St P) (α : St P → Type) := Except Failure (Out s α)
+abbrev IM (W : NodeRef → Prop) (s : St P) (α : St P → Type) := Except (Failure W) (Out s α)
 
-def fail {α} (pos : NodeId) (msg : String) : Except Failure α := throw ⟨pos, msg, .converterBug⟩
+def fail {α} (pos : RefIn W) (msg : String) : Except (Failure W) α := throw ⟨pos, msg, .converterBug⟩
 
-def refuse {α} (k : Restricted) (pos : NodeId) (msg : String) (h : k.byEngine = true := by decide) : Except Failure α :=
+def refuse {α} (k : Restricted) (pos : RefIn W) (msg : String) (h : k.byEngine = true := by decide) : Except
+    (Failure W) α :=
   throw ⟨pos, msg, .restricted k h⟩
 
 def con (n : String) (args : List ITy) : ITy := .app (.con n) args
@@ -132,8 +133,8 @@ def showSurface : SurfaceTy → String
 
 def shown (s : St P) (t : ITy) : String := showSurface (settled (t.apply s.sub.pairs))
 
-def unifyAt (pos : NodeId) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St P) :
-    IM s fun s' => PLift (Holds s'.sub fun σ => Sg σ want = Sg σ got) :=
+def unifyAt (pos : RefIn W) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St P) :
+    IM W s fun s' => PLift (Holds s'.sub fun σ => Sg σ want = Sg σ got) :=
   match h : Unify.unify s.sub want got with
   | some s1 => pure ⟨⟨s.next, s1, Unify.unify_wf h s.wf hw hg⟩, (Unify.unify_sound h).1,
       ⟨fun _ e => congrArg settled (e.eq (Unify.unify_sound h).2)⟩⟩
@@ -159,8 +160,8 @@ def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St P) → O
     ⟨s2, e1.trans e2, t :: ts⟩
 end
 
-def checkWritten (T : TypeTable) (holes : Bool) (pos : NodeId) (a : SurfaceTy) :
-    Except Failure (PLift (Elab.writtenTyError T holes a = none)) :=
+def checkWritten (T : TypeTable) (holes : Bool) (pos : RefIn W) (a : SurfaceTy) :
+    Except (Failure W) (PLift (Elab.writtenTyError T holes a = none)) :=
   match Elab.writtenTyError T holes a with
   | some m => fail pos m
   | none => pure ⟨rfl⟩

@@ -230,7 +230,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     cases e
     obtain ⟨F, ex⟩ := hx X hX
     exact (hr X (by le_chain)).map (fun ρ h => (rel_ofTerm (h := rfl) hX).2 ((RelWith_tuple L).2 ⟨F.d, F.n, _, F.h, ex, rels_terms (by le_chain) h⟩)) fun _ => trivial
-  | @ExprAt.close _ _ _ _ Γ' _ site env hΓ hF _ _, gs, hg, σ => by
+  | @ExprAt.close _ _ _ _ _ Γ' _ site env hΓ hF _ _, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encodes_ok env hg σ) fun h1 r hr => .needs fun hc => ?_)
     intro X hX o e
@@ -238,7 +238,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     exact (hr X hX).map (fun ρ h => ⟨(CodesIn.terms Γ' hc r.1).valid.le hX, rfl, rfl, relVs_up Γ' hΓ _ _ (by
       erw [Ty.up_down]; exact rels_terms hX h)⟩) fun _ => trivial
   | .closeRequest .., _, _, _ => by rw [encode]; exact fun _ _ _ h => nomatch h
-  | @ExprAt.index _ _ _ _ ts e k pl, gs, hg, σ => by
+  | @ExprAt.index _ _ _ _ _ ts e k pl, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encode_ok e hg σ) fun h1 r hr => .look fun F _ => .bind (.ofG (sel_keeps _)) fun h2 x hx => .needs fun hc => ?_)
     intro X hX o e
@@ -249,7 +249,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     obtain ⟨w, hw, hrel⟩ := relVs_get _ _ hv k
     obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw
     exact (congrArg (RelV L _ _) ((hx X hX M).trans ((congrArg (M.sel F.d 0 k.val) ev).trans (SolverModel.sel_self M hl)))).mpr hrel
-  | @ExprAt.field _ _ _ _ i args ft _ k hk e pl, gs, hg, σ => by
+  | @ExprAt.field _ _ _ _ _ i args ft _ k hk e pl, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encode_ok e hg σ) fun h1 r hr => .look fun F _ => .bind (.ofG (fieldT_keeps _ _ _ _ _)) fun h2 x hx => .needs fun hc => ?_)
     intro X hX o e
@@ -262,7 +262,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     obtain ⟨w, hw, hrel⟩ := relVs_field _ _ hv k _
     rw [hx X hX M _ _ w ev hw (by omega) (by omega)]
     exact hrel
-  | @ExprAt.update _ _ _ _ i args fs hfs e p pl, gs, hg, σ => by
+  | @ExprAt.update _ _ _ _ _ i args fs hfs e p pl, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encode_ok e hg σ) fun h1 r hr => .look fun F _ => .bind (KeepsOk.unlift (encodePatch_ok p (hg.lift h1) (σ.lift h1) F.d _ 0)) fun h2 q hq =>
       .ofG (.bind (ctor_keeps _ _ _) fun h3 x hx => .bind (G.andT_holds _ _) fun h4 c hc X hX ρ hρ => ?_))
@@ -273,7 +273,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     refine (RelWith_adt L).2 ⟨F.d, F.n, F.h, ?_⟩
     simp only [ExprAt.eval, Adt.toAlts_ofAlts]
     exact (congrArg (RelAlts L F.d 0 _ _) (hx X (by le_chain) M)).mpr (relAlts_single hfs _ _ hr' _ _ fun vals ev hv' => hp _ vals ev hv')
-  | @ExprAt.list _ _ _ _ a items pl, gs, hg, σ => by
+  | @ExprAt.list _ _ _ _ _ a items pl, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encodeItems_ok items hg σ) fun h1 xs hxs => .needs fun hc => .bind (listOf_keeps (T := T) (M := M) _) fun h2 r hr =>
       and_then (M := M) fun h3 c X hX h ρ hρ => ?_)
@@ -325,7 +325,7 @@ theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patc
     show RelV L _ _ (X.den M y.id)
     rw [hy X hX M]
     exact ((congrArg (M.sel d 0 j) ev).trans (SolverModel.sel_self M hl)).symm ▸ hv
-  | @PatchAt.set _ _ _ _ a _ e rest, gs, hg, σ, d, x, j => by
+  | @PatchAt.set _ _ _ _ _ a _ e rest, gs, hg, σ, d, x, j => by
     rw [encodePatch]
     refine bothE_keeps (P := fun X o => Under (Φ := Unit) M σ (fun ρ φ => ((ExprAt.fits L.count D look gf e ρ φ).1, ())) (fun ρ => RelV L a (ExprAt.eval D look e ρ) (X.den M o.1.id))
         (fun _ _ => True) (X.Holds M o.2.tm)) (.bind (encode_ok e hg σ) fun h1 r hr => termOf_keeps (T := T) (M := M) fun y hc hy => ?_)

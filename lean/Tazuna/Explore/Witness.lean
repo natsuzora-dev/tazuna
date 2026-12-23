@@ -608,7 +608,8 @@ def PairFound [Runnable v] (w : Written) (sc : Tries T) (a b : InputKind) (path 
     (step v n.state x).outcome = .accepted ∧ (move w n x).next = some n' ∧ n'.key ≠ n.key ∧
     ∃ y ∈ inputsOf sc n', inputKind v n'.state y = some b ∧ (step v n'.state y).outcome.taken = true
 
-theorem bfs_pairs [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) (hv : v.Equivariant) (h0 : w.state (State.init v) = true)
+theorem bfs_pairs [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (hv : v.Equivariant)
+    (h0 : w.state (State.init v) = true)
     {depth cap : Nat} {a b : InputKind} {s : NodeStep v}
     (h : (bfs v w sc depth cap).pairs.get? (a, b) = some s) : PairFound w sc a b s.path s.input := by
   have hwit := bfs_witnessed (w := w) (sc := sc) (v := v) (IdFacts.of chk hv) depth cap

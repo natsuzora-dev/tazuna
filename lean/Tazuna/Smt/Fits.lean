@@ -96,7 +96,7 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr T G Γ t → Ty.dens T Γ → Fit
     let x := ExprAt.eval D look e ρ
     let b := ClausesAt.fits cs ρ φ x (ExprAt.fits e ρ φ).2 (hc.sound x)
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
-  | @ExprAt.list _ _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D look items ρ).length ≤ S (.list u), ())
+  | @ExprAt.list _ _ _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D look items ρ).length ≤ S (.list u), ())
   | .bin _ l r _, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, Fitting.dflt _)
   | .prim p args h _, _, _ => (True, p.fits S args h)
   | .closeRequest .., _, _ => (True, Fitting.dflt _)

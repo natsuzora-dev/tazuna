@@ -16,7 +16,7 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List (AnySite T)}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? T = some dts) {t : Ty} {x : Nat × Nat}
     (h : L.find? t = some x) : (L.datatype? T (t, x.2)).isSome = true := by
@@ -179,7 +179,8 @@ theorem sorts_inhabited (hL : SortedLayout L T) (hd : L.datatypes? T = some dts)
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
 
-theorem stepAsk_sorts {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
+theorem stepAsk_sorts {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v] (chk : Checked P W v)
+    {lf : LayoutFacts v}
     (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (coded : StateCoded L lf) {inp : SymInput L v lf senv.nT}
     (hin : inp ∈ stepInputs v lf senv.nT (stateWidth v)) :
     SortsInhabited L lf.table (stateTys v ++ inp.tys) := by

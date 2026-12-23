@@ -10,7 +10,7 @@ open Tazuna.Ir
 
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem relV_up_down {t : Ty} (h h' : t.isStructureFree T = true) {x : t.den T} {w : Val} (hx : RelV L t x w) :
     RelV (T := T) L t (Ty.up t h' (Ty.down t h x)) w := by
@@ -550,7 +550,7 @@ def unrollKind [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
   .pure ⟨⟨⟨inp, es.val.out, pk.tm⟩, asr.tm, af.val.state⟩,
     he.out.le (by le_chain), (pk.lift (by le_chain)).valid, asr.valid, af.valid.state.le (by le_chain)⟩
 
-theorem unrollKind_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
+theorem unrollKind_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
     (hsh : PairsValid t shown) (sel : TmIn t .int)
     (inp : SymInput L v lf senv.nT) :
@@ -634,7 +634,7 @@ def kindParts [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
       fun h2 xs =>
     .pure ⟨x.val :: xs.val, fun y hy => (List.mem_cons.1 hy).elim (fun e => e ▸ x.valid.le h2) (xs.valid y)⟩
 
-theorem kindParts_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
+theorem kindParts_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     (shown : List (Tm .bool × Tm (L.sort .id))) :
     (inps : List (SymInput L v lf senv.nT)) → {t : TermTable} → (h0 : senv.tab.Le t) → (S : StateIn L v t) →
     (hsh : PairsValid t shown) → (sel : TmIn t .int) →
@@ -876,7 +876,7 @@ def unrollOne [Runnable v] (senv : ServiceEnv L P v lf) (goal : StepGoal)
         exact (hk x hx).assert.le (by le_chain)
       · rw [List.mem_singleton.1 ha]; exact one.valid⟩
 
-theorem unrollOne_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
+theorem unrollOne_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id))) (hsh : PairsValid t shown) (i b : Nat) (p : Option (PickKind v)) :
     (unrollOne L P v senv goal h0 S shown hsh i b p).Keeps fun X o =>
       OneClaim (P := P) X chk.callerStructureFree senv (goal.Means L) S.val shown i b p o.val := by
@@ -1007,7 +1007,7 @@ def unrollSteps [Runnable v] (senv : ServiceEnv L P v lf) :
       fun a ha => (List.mem_append.1 ha).elim (fun ha => (o.valid.asserts a ha).le h2) (r.valid.asserts a), r.valid.last,
       fun st hst => (List.mem_cons.1 hst).elim (fun e => e ▸ o.valid.step.le h2) (r.valid.steps st)⟩
 
-theorem unrollSteps_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) :
+theorem unrollSteps_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) :
     (fs : List (Option (PickKind v))) → {t : TermTable} → (h0 : senv.tab.Le t) → (S : StateIn L v t) →
     (shown : List (Tm .bool × Tm (L.sort .id))) → (hsh : PairsValid t shown) → (i b : Nat) →
     (unrollSteps L P v senv fs h0 S shown hsh i b).Keeps fun X r =>
@@ -1052,7 +1052,7 @@ variable (L P v) in
     fun st hst => (List.mem_append.1 hst).elim (fun hst => (U.valid.steps st hst).le h) (r.valid.steps st)⟩
 
 /-- `extendBase` adds to `U` the steps `unrollSteps` builds from its last state. -/
-theorem extendBase_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {t : TermTable}
+theorem extendBase_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {t : TermTable}
     (h0 : senv.tab.Le t) (U : BaseRoots L v lf senv.nT t) (fs : List (Option (PickKind v))) :
     (extendBase L P v senv h0 U fs).Keeps fun X U' => ∃ r,
       OneChain (P := P) X chk.callerStructureFree senv U.val.last (U.val.steps.flatMap (·.shows))
@@ -1260,7 +1260,7 @@ def depthChain (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v]
   | d + 1 => (depthChain L P v senv d).extend L P v senv
 
 section
-variable {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
+variable {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
 
 include chk
 

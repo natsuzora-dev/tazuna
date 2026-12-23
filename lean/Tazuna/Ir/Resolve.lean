@@ -18,20 +18,21 @@ inductive Cause where
   | notFunctionBody (p : Prim) (h : p.namedByFunction = true)
 deriving Inhabited
 
-structure Failure where
-  pos : NodeId
+structure Failure (W : NodeRef → Prop) where
+  pos : RefIn W
   message : String
   cause : Cause
-deriving Inhabited
 
-abbrev E := Except Failure
+abbrev E (W : NodeRef → Prop) := Except (Failure W)
 
-def fail {α} (pos : NodeId) (msg : String) : E α := throw ⟨pos, msg, .converterBug⟩
+variable {W : NodeRef → Prop}
 
-def refuse {α} (k : Restricted) (pos : NodeId) (msg : String) (h : k.byEngine = true := by decide) : E α :=
+def fail {α} (pos : RefIn W) (msg : String) : E W α := throw ⟨pos, msg, .converterBug⟩
+
+def refuse {α} (k : Restricted) (pos : RefIn W) (msg : String) (h : k.byEngine = true := by decide) : E W α :=
   throw ⟨pos, msg, .restricted k h⟩
 
-def strLit (pos : NodeId) (text : String) : E Str := do
+def strLit (pos : RefIn W) (text : String) : E W Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"
   let some s := Str.of? s
     | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
@@ -51,7 +52,7 @@ structure LoadErrorAt (P : Type) where
   cause : LoadCause P
 
 /-- An error of inference or elaboration, which see no place, at the construct it is about. -/
-abbrev LoadError := LoadErrorAt NodeRef
+abbrev LoadError (W : NodeRef → Prop) := LoadErrorAt (RefIn W)
 
 abbrev PlacedError := LoadErrorAt SpecPlace
 
@@ -59,12 +60,11 @@ def LoadErrorAt.bugAt {P : Type} (place : P) (message : String) : LoadErrorAt P 
 
 def LoadErrorAt.bug {P : Type} (message : String) : LoadErrorAt P := ⟨message, .converterBug none⟩
 
-def Failure.inGlobal (f : Failure) (global : String) : LoadError :=
-  let place : NodeRef := ⟨.value global, f.pos⟩
+def Failure.inGlobal (f : Failure W) (global : String) : LoadError W :=
   ⟨s!"{global}: {f.message}", match f.cause with
-    | .restricted k h => .restricted k h place
-    | .converterBug => .converterBug (some place)
-    | .notFunctionBody p h => .notFunctionBody place p h⟩
+    | .restricted k h => .restricted k h f.pos
+    | .converterBug => .converterBug (some f.pos)
+    | .notFunctionBody p h => .notFunctionBody f.pos p h⟩
 
 def LoadErrorAt.place {P : Type} (e : LoadErrorAt P) : Option P :=
   match e.cause with
@@ -79,25 +79,20 @@ def LoadErrorAt.before (a b : PlacedError) : Bool :=
   | some _, none | none, none => true
   | none, some _ => false
 
-/-- The error at the place its construct is written, or an error of the engine's own where the map holds none. -/
-def LoadErrorAt.placed (places : SourceMap) (e : LoadError) : PlacedError :=
-  let at_ (ref : NodeRef) (cause : SpecPlace → LoadCause SpecPlace) : PlacedError := match places.place ref with
-    | some p => ⟨e.message, cause p⟩
-    | none => .bug (unplaced ref e.message)
-  match e.cause with
-  | .restricted k h ref => at_ ref (.restricted k h)
-  | .converterBug (some ref) => at_ ref fun p => .converterBug (some p)
-  | .converterBug none => ⟨e.message, .converterBug none⟩
-  | .notFunctionBody ref p h => at_ ref fun place => .notFunctionBody place p h
-  | .engineLimit => ⟨e.message, .engineLimit⟩
+def LoadErrorAt.map {P Q : Type} (f : P → Q) (e : LoadErrorAt P) : LoadErrorAt Q :=
+  ⟨e.message, match e.cause with
+    | .restricted k h place => .restricted k h (f place)
+    | .converterBug place => .converterBug (place.map f)
+    | .notFunctionBody place p h => .notFunctionBody (f place) p h
+    | .engineLimit => .engineLimit⟩
 
 /-- The errors in the order the spec writes what they are about, each once: a global's error is also the error of each
 global that names it. -/
-def placedErrors (places : SourceMap) (es : List LoadError) : List PlacedError :=
-  ((es.map (·.placed places)).eraseDupsBy fun a b => a.place == b.place && a.message == b.message).mergeSort
+def placedErrors (places : SourceMap) (es : List (LoadError places.Writes)) : List PlacedError :=
+  ((es.map (·.map places.at)).eraseDupsBy fun a b => a.place == b.place && a.message == b.message).mergeSort
     LoadErrorAt.before
 
-def nodup (xs : List String) : Option String :=
+def nodup {α : Type} [BEq α] (xs : List α) : Option α :=
   match xs with
   | [] => none
   | x :: rest => if rest.contains x then some x else nodup rest
@@ -195,13 +190,13 @@ def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
 
 end
 
-structure Placed (α : Type) where
-  pos : NodeId
+structure Placed (W : NodeRef → Prop) (α : Type) where
+  pos : RefIn W
   label : Option String
   value : α
 
 /-- Each label's argument: the labelled one, else the next of `rest`, else none. -/
-def placeAll {α} (labelled : List (String × Placed α)) :
+def placeAll {α} (labelled : List (String × Placed W α)) :
     (labels : List (Option String)) → List α → {out : List (Option α) // out.length = labels.length}
   | [], _ => ⟨[], rfl⟩
   | l :: ls, rest => match l.bind fun l => labelled.lookup l with
@@ -210,8 +205,9 @@ def placeAll {α} (labelled : List (String × Placed α)) :
       | x :: xs => let ⟨o, h⟩ := placeAll labelled ls xs; ⟨some x :: o, by simp [h]⟩
       | [] => let ⟨o, h⟩ := placeAll labelled ls []; ⟨none :: o, by simp [h]⟩
 
-def place {α} (pos : NodeId) (what : String) (labels : List (Option String)) (first : List α) (args : List (Placed α))
-    (last : List α) (spread : Bool) : E {out : List (Option α) // out.length = labels.length} := do
+def place {α} (pos : RefIn W) (what : String) (labels : List (Option String)) (first : List α)
+    (args : List (Placed W α))
+    (last : List α) (spread : Bool) : E W {out : List (Option α) // out.length = labels.length} := do
   let positional := args.filterMap fun a => if a.label.isNone then some a.value else none
   let labelled := args.filterMap fun a => a.label.map fun l => (l, a)
   if let some a := (args.dropWhile (·.label.isNone)).find? (·.label.isNone) then

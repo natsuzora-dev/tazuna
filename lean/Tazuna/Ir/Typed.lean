@@ -11,58 +11,58 @@ namespace Tazuna.Ir.Typed
 
 
 mutual
-inductive Pat where
-  | mk (pos : NodeId) (node : PatNode)
-inductive PatNode where
+inductive Pat (α : Type) where
+  | mk (pos : α) (node : PatNode α)
+inductive PatNode (α : Type) where
   | discard
   | var (name : String)
   | int (text : String)
   | str (text : String)
-  | tuple (items : List Pat)
+  | tuple (items : List (Pat α))
   /-- One pattern per field of the variant, in the order the type declares them. -/
-  | ctor (type variant : String) (args : List Pat)
-  | as (pattern : Pat) (name : String)
+  | ctor (type variant : String) (args : List (Pat α))
+  | as (pattern : Pat α) (name : String)
 end
 
 mutual
-inductive Expr (γ τ : Type) where
-  | mk (pos : NodeId) (node : Node γ τ)
-inductive Node (γ τ : Type) where
+inductive Expr (α γ τ : Type) where
+  | mk (pos : α) (node : Node α γ τ)
+inductive Node (α γ τ : Type) where
   | int (text : String)
   | str (text : String)
   | var (name : String)
   /-- A global or built-in function or constant, at its type variables' types in the order its signature names them. -/
   | global (ref : γ) (targs : List τ)
   /-- One argument per field, in the order the type declares them; `ty` is the type the value has. -/
-  | ctor (type variant : String) (ty : τ) (args : List (Expr γ τ))
-  | field (record : Expr γ τ) (label : String)
-  | index (tuple : Expr γ τ) (k : Nat)
+  | ctor (type variant : String) (ty : τ) (args : List (Expr α γ τ))
+  | field (record : Expr α γ τ) (label : String)
+  | index (tuple : Expr α γ τ) (k : Nat)
   /-- One entry per field in declared order: the new value, or `none` for a field the update keeps. -/
-  | update (type variant : String) (record : Expr γ τ) (fields : List (Option (Expr γ τ)))
-  | call (fn : Expr γ τ) (args : List (Expr γ τ))
-  | lam (params : List (String × τ)) (body : Expr γ τ)
-  | block (stmts : List (Stmt γ τ))
-  | case (subjects : List (Expr γ τ)) (ty : τ) (clauses : List (Clause γ τ))
-  | list (item : τ) (items : List (Expr γ τ))
-  | tuple (items : List (Expr γ τ))
-  | bin (op : Surface.Op2) (left right : Expr γ τ)
-  | un (op : Surface.Op1) (arg : Expr γ τ)
-inductive Stmt (γ τ : Type) where
-  | let_ (pos : NodeId) (pattern : Pat) (value : Expr γ τ)
-  | expr (value : Expr γ τ)
-inductive Clause (γ τ : Type) where
-  | mk (alternatives : List (List Pat)) (guard : Option (Expr γ τ)) (body : Expr γ τ)
+  | update (type variant : String) (record : Expr α γ τ) (fields : List (Option (Expr α γ τ)))
+  | call (fn : Expr α γ τ) (args : List (Expr α γ τ))
+  | lam (params : List (String × τ)) (body : Expr α γ τ)
+  | block (stmts : List (Stmt α γ τ))
+  | case (subjects : List (Expr α γ τ)) (ty : τ) (clauses : List (Clause α γ τ))
+  | list (item : τ) (items : List (Expr α γ τ))
+  | tuple (items : List (Expr α γ τ))
+  | bin (op : Surface.Op2) (left right : Expr α γ τ)
+  | un (op : Surface.Op1) (arg : Expr α γ τ)
+inductive Stmt (α γ τ : Type) where
+  | let_ (pos : α) (pattern : Pat α) (value : Expr α γ τ)
+  | expr (value : Expr α γ τ)
+inductive Clause (α γ τ : Type) where
+  | mk (alternatives : List (List (Pat α))) (guard : Option (Expr α γ τ)) (body : Expr α γ τ)
 end
 
-def Expr.pos {γ τ : Type} : Expr γ τ → NodeId | .mk a _ => a
+def Expr.pos {α γ τ : Type} : Expr α γ τ → α | .mk a _ => a
 
 section
-variable {γ τ σ : Type} (f : τ → σ)
+variable {α γ τ σ : Type} (f : τ → σ)
 
 mutual
-def Expr.map : Expr γ τ → Expr γ σ
+def Expr.map : Expr α γ τ → Expr α γ σ
   | .mk pos node => .mk pos (Node.map node)
-def Node.map : Node γ τ → Node γ σ
+def Node.map : Node α γ τ → Node α γ σ
   | .int t => .int t
   | .str t => .str t
   | .var n => .var n
@@ -79,18 +79,18 @@ def Node.map : Node γ τ → Node γ σ
   | .tuple items => .tuple (Expr.maps items)
   | .bin op l r => .bin op (Expr.map l) (Expr.map r)
   | .un op a => .un op (Expr.map a)
-def Expr.maps : List (Expr γ τ) → List (Expr γ σ)
+def Expr.maps : List (Expr α γ τ) → List (Expr α γ σ)
   | [] => []
   | e :: es => Expr.map e :: Expr.maps es
-def Expr.mapOpts : List (Option (Expr γ τ)) → List (Option (Expr γ σ))
+def Expr.mapOpts : List (Option (Expr α γ τ)) → List (Option (Expr α γ σ))
   | [] => []
   | none :: es => none :: Expr.mapOpts es
   | some e :: es => some (Expr.map e) :: Expr.mapOpts es
-def Stmt.maps : List (Stmt γ τ) → List (Stmt γ σ)
+def Stmt.maps : List (Stmt α γ τ) → List (Stmt α γ σ)
   | [] => []
   | .let_ pos p v :: ss => .let_ pos p (Expr.map v) :: Stmt.maps ss
   | .expr v :: ss => .expr (Expr.map v) :: Stmt.maps ss
-def Clause.maps : List (Clause γ τ) → List (Clause γ σ)
+def Clause.maps : List (Clause α γ τ) → List (Clause α γ σ)
   | [] => []
   | .mk alts none body :: cs => .mk alts none (Expr.map body) :: Clause.maps cs
   | .mk alts (some g) body :: cs => .mk alts (some (Expr.map g)) (Expr.map body) :: Clause.maps cs
@@ -99,12 +99,12 @@ end
 end
 
 section
-variable {γ δ τ : Type} (f : γ → δ)
+variable {α γ δ τ : Type} (f : γ → δ)
 
 mutual
-def Expr.mapRefs : Expr γ τ → Expr δ τ
+def Expr.mapRefs : Expr α γ τ → Expr α δ τ
   | .mk pos node => .mk pos (Node.mapRefs node)
-def Node.mapRefs : Node γ τ → Node δ τ
+def Node.mapRefs : Node α γ τ → Node α δ τ
   | .int t => .int t
   | .str t => .str t
   | .var n => .var n
@@ -121,18 +121,18 @@ def Node.mapRefs : Node γ τ → Node δ τ
   | .tuple items => .tuple (Expr.mapRefss items)
   | .bin op l r => .bin op (Expr.mapRefs l) (Expr.mapRefs r)
   | .un op a => .un op (Expr.mapRefs a)
-def Expr.mapRefss : List (Expr γ τ) → List (Expr δ τ)
+def Expr.mapRefss : List (Expr α γ τ) → List (Expr α δ τ)
   | [] => []
   | e :: es => Expr.mapRefs e :: Expr.mapRefss es
-def Expr.mapRefOpts : List (Option (Expr γ τ)) → List (Option (Expr δ τ))
+def Expr.mapRefOpts : List (Option (Expr α γ τ)) → List (Option (Expr α δ τ))
   | [] => []
   | none :: es => none :: Expr.mapRefOpts es
   | some e :: es => some (Expr.mapRefs e) :: Expr.mapRefOpts es
-def Stmt.mapRefss : List (Stmt γ τ) → List (Stmt δ τ)
+def Stmt.mapRefss : List (Stmt α γ τ) → List (Stmt α δ τ)
   | [] => []
   | .let_ pos p v :: ss => .let_ pos p (Expr.mapRefs v) :: Stmt.mapRefss ss
   | .expr v :: ss => .expr (Expr.mapRefs v) :: Stmt.mapRefss ss
-def Clause.mapRefss : List (Clause γ τ) → List (Clause δ τ)
+def Clause.mapRefss : List (Clause α γ τ) → List (Clause α δ τ)
   | [] => []
   | .mk alts none body :: cs => .mk alts none (Expr.mapRefs body) :: Clause.mapRefss cs
   | .mk alts (some g) body :: cs => .mk alts (some (Expr.mapRefs g)) (Expr.mapRefs body) :: Clause.mapRefss cs
@@ -141,9 +141,9 @@ end
 end
 
 mutual
-def Expr.globals {γ τ : Type} : Expr γ τ → List (γ × NodeId × List τ)
+def Expr.globals {α γ τ : Type} : Expr α γ τ → List (γ × α × List τ)
   | .mk pos node => Node.globals pos node
-def Node.globals {γ τ : Type} (pos : NodeId) : Node γ τ → List (γ × NodeId × List τ)
+def Node.globals {α γ τ : Type} (pos : α) : Node α γ τ → List (γ × α × List τ)
   | .int _ | .str _ | .var _ => []
   | .global n targs => [(n, pos, targs)]
   | .ctor _ _ _ args | .tuple args | .list _ args => Expr.globalss args
@@ -153,29 +153,29 @@ def Node.globals {γ τ : Type} (pos : NodeId) : Node γ τ → List (γ × Node
   | .block stmts => Stmt.globalss stmts
   | .case ss _ cs => Expr.globalss ss ++ Clause.globalss cs
   | .bin _ l r => Expr.globals l ++ Expr.globals r
-def Expr.globalss {γ τ : Type} : List (Expr γ τ) → List (γ × NodeId × List τ)
+def Expr.globalss {α γ τ : Type} : List (Expr α γ τ) → List (γ × α × List τ)
   | [] => []
   | e :: es => Expr.globals e ++ Expr.globalss es
-def Expr.globalsOpts {γ τ : Type} : List (Option (Expr γ τ)) → List (γ × NodeId × List τ)
+def Expr.globalsOpts {α γ τ : Type} : List (Option (Expr α γ τ)) → List (γ × α × List τ)
   | [] => []
   | none :: es => Expr.globalsOpts es
   | some e :: es => Expr.globals e ++ Expr.globalsOpts es
-def Stmt.globalss {γ τ : Type} : List (Stmt γ τ) → List (γ × NodeId × List τ)
+def Stmt.globalss {α γ τ : Type} : List (Stmt α γ τ) → List (γ × α × List τ)
   | [] => []
   | .let_ _ _ v :: ss | .expr v :: ss => Expr.globals v ++ Stmt.globalss ss
-def Clause.globalss {γ τ : Type} : List (Clause γ τ) → List (γ × NodeId × List τ)
+def Clause.globalss {α γ τ : Type} : List (Clause α γ τ) → List (γ × α × List τ)
   | [] => []
   | .mk _ none b :: cs => Expr.globals b ++ Clause.globalss cs
   | .mk _ (some g) b :: cs => Expr.globals g ++ Expr.globals b ++ Clause.globalss cs
 end
 
 section
-variable {γ δ ε τ : Type} (f : γ → δ) (h : δ → ε)
+variable {α γ δ ε τ : Type} (f : γ → δ) (h : δ → ε)
 
 mutual
-theorem Expr.mapRefs_mapRefs : (e : Expr γ τ) → (e.mapRefs f).mapRefs h = e.mapRefs (h ∘ f)
+theorem Expr.mapRefs_mapRefs : (e : Expr α γ τ) → (e.mapRefs f).mapRefs h = e.mapRefs (h ∘ f)
   | .mk _ node => by simp only [Expr.mapRefs]; rw [Node.mapRefs_mapRefs node]
-theorem Node.mapRefs_mapRefs : (n : Node γ τ) → (n.mapRefs f).mapRefs h = n.mapRefs (h ∘ f)
+theorem Node.mapRefs_mapRefs : (n : Node α γ τ) → (n.mapRefs f).mapRefs h = n.mapRefs (h ∘ f)
   | .int _ | .str _ | .var _ | .global .. => rfl
   | .ctor _ _ _ args => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss args]
   | .tuple args => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss args]
@@ -189,21 +189,21 @@ theorem Node.mapRefs_mapRefs : (n : Node γ τ) → (n.mapRefs f).mapRefs h = n.
   | .block stmts => by simp only [Node.mapRefs]; rw [Stmt.mapRefss_mapRefss stmts]
   | .case ss _ cs => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss ss, Clause.mapRefss_mapRefss cs]
   | .bin _ l r => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs l, Expr.mapRefs_mapRefs r]
-theorem Expr.mapRefss_mapRefss : (es : List (Expr γ τ)) →
+theorem Expr.mapRefss_mapRefss : (es : List (Expr α γ τ)) →
     Expr.mapRefss h (Expr.mapRefss f es) = Expr.mapRefss (h ∘ f) es
   | [] => rfl
   | e :: es => by simp only [Expr.mapRefss]; rw [Expr.mapRefs_mapRefs e, Expr.mapRefss_mapRefss es]
-theorem Expr.mapRefOpts_mapRefOpts : (es : List (Option (Expr γ τ))) →
+theorem Expr.mapRefOpts_mapRefOpts : (es : List (Option (Expr α γ τ))) →
     Expr.mapRefOpts h (Expr.mapRefOpts f es) = Expr.mapRefOpts (h ∘ f) es
   | [] => rfl
   | none :: es => by simp only [Expr.mapRefOpts]; rw [Expr.mapRefOpts_mapRefOpts es]
   | some e :: es => by simp only [Expr.mapRefOpts]; rw [Expr.mapRefs_mapRefs e, Expr.mapRefOpts_mapRefOpts es]
-theorem Stmt.mapRefss_mapRefss : (ss : List (Stmt γ τ)) →
+theorem Stmt.mapRefss_mapRefss : (ss : List (Stmt α γ τ)) →
     Stmt.mapRefss h (Stmt.mapRefss f ss) = Stmt.mapRefss (h ∘ f) ss
   | [] => rfl
   | .let_ _ _ v :: ss => by simp only [Stmt.mapRefss]; rw [Expr.mapRefs_mapRefs v, Stmt.mapRefss_mapRefss ss]
   | .expr v :: ss => by simp only [Stmt.mapRefss]; rw [Expr.mapRefs_mapRefs v, Stmt.mapRefss_mapRefss ss]
-theorem Clause.mapRefss_mapRefss : (cs : List (Clause γ τ)) →
+theorem Clause.mapRefss_mapRefss : (cs : List (Clause α γ τ)) →
     Clause.mapRefss h (Clause.mapRefss f cs) = Clause.mapRefss (h ∘ f) cs
   | [] => rfl
   | .mk _ none b :: cs => by simp only [Clause.mapRefss]; rw [Expr.mapRefs_mapRefs b, Clause.mapRefss_mapRefss cs]
@@ -214,12 +214,12 @@ end
 end
 
 section
-variable {γ τ : Type} (Q : τ → Prop)
+variable {α γ τ : Type} (Q : τ → Prop)
 
 mutual
-def Expr.AllTys : Expr γ τ → Prop
+def Expr.AllTys : Expr α γ τ → Prop
   | .mk _ node => Node.AllTys node
-def Node.AllTys : Node γ τ → Prop
+def Node.AllTys : Node α γ τ → Prop
   | .int _ | .str _ | .var _ => True
   | .global _ targs => ∀ t ∈ targs, Q t
   | .ctor _ _ ty args => Q ty ∧ Expr.AllTyss args
@@ -232,17 +232,17 @@ def Node.AllTys : Node γ τ → Prop
   | .list t items => Q t ∧ Expr.AllTyss items
   | .tuple items => Expr.AllTyss items
   | .bin _ l r => Expr.AllTys l ∧ Expr.AllTys r
-def Expr.AllTyss : List (Expr γ τ) → Prop
+def Expr.AllTyss : List (Expr α γ τ) → Prop
   | [] => True
   | e :: es => Expr.AllTys e ∧ Expr.AllTyss es
-def Expr.AllTysOpts : List (Option (Expr γ τ)) → Prop
+def Expr.AllTysOpts : List (Option (Expr α γ τ)) → Prop
   | [] => True
   | none :: es => Expr.AllTysOpts es
   | some e :: es => Expr.AllTys e ∧ Expr.AllTysOpts es
-def Stmt.AllTyss : List (Stmt γ τ) → Prop
+def Stmt.AllTyss : List (Stmt α γ τ) → Prop
   | [] => True
   | .let_ _ _ v :: ss | .expr v :: ss => Expr.AllTys v ∧ Stmt.AllTyss ss
-def Clause.AllTyss : List (Clause γ τ) → Prop
+def Clause.AllTyss : List (Clause α γ τ) → Prop
   | [] => True
   | .mk _ none b :: cs => Expr.AllTys b ∧ Clause.AllTyss cs
   | .mk _ (some g) b :: cs => Expr.AllTys g ∧ Expr.AllTys b ∧ Clause.AllTyss cs
@@ -251,12 +251,12 @@ end
 end
 
 section
-variable {γ τ σ : Type} {Q : τ → Prop} {R : σ → Prop} {f : τ → σ}
+variable {α γ τ σ : Type} {Q : τ → Prop} {R : σ → Prop} {f : τ → σ}
 
 mutual
-theorem Expr.allTys_map (hf : ∀ t, Q t → R (f t)) : (e : Expr γ τ) → e.AllTys Q → (e.map f).AllTys R
+theorem Expr.allTys_map (hf : ∀ t, Q t → R (f t)) : (e : Expr α γ τ) → e.AllTys Q → (e.map f).AllTys R
   | .mk _ node, h => Node.allTys_map hf node h
-theorem Node.allTys_map (hf : ∀ t, Q t → R (f t)) : (n : Node γ τ) → n.AllTys Q → (n.map f).AllTys R
+theorem Node.allTys_map (hf : ∀ t, Q t → R (f t)) : (n : Node α γ τ) → n.AllTys Q → (n.map f).AllTys R
   | .int _, _ | .str _, _ | .var _, _ => trivial
   | .global _ targs, h => fun t ht => by
     obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ht; exact hf u (h u hu)
@@ -271,18 +271,21 @@ theorem Node.allTys_map (hf : ∀ t, Q t → R (f t)) : (n : Node γ τ) → n.A
   | .list _ items, ⟨ht, hi⟩ => ⟨hf _ ht, Expr.allTyss_map hf items hi⟩
   | .tuple items, h => Expr.allTyss_map hf items h
   | .bin _ l r, ⟨hl, hr⟩ => ⟨Expr.allTys_map hf l hl, Expr.allTys_map hf r hr⟩
-theorem Expr.allTyss_map (hf : ∀ t, Q t → R (f t)) : (es : List (Expr γ τ)) → Expr.AllTyss Q es → Expr.AllTyss R (Expr.maps f es)
+theorem Expr.allTyss_map (hf : ∀ t, Q t → R (f t)) : (es : List (Expr α γ τ)) → Expr.AllTyss Q es → Expr.AllTyss R
+    (Expr.maps f es)
   | [], _ => trivial
   | e :: es, ⟨he, hs⟩ => ⟨Expr.allTys_map hf e he, Expr.allTyss_map hf es hs⟩
-theorem Expr.allTysOpts_map (hf : ∀ t, Q t → R (f t)) : (es : List (Option (Expr γ τ))) → Expr.AllTysOpts Q es →
+theorem Expr.allTysOpts_map (hf : ∀ t, Q t → R (f t)) : (es : List (Option (Expr α γ τ))) → Expr.AllTysOpts Q es →
     Expr.AllTysOpts R (Expr.mapOpts f es)
   | [], _ => trivial
   | none :: es, h => Expr.allTysOpts_map hf es h
   | some e :: es, ⟨he, hs⟩ => ⟨Expr.allTys_map hf e he, Expr.allTysOpts_map hf es hs⟩
-theorem Stmt.allTyss_map (hf : ∀ t, Q t → R (f t)) : (ss : List (Stmt γ τ)) → Stmt.AllTyss Q ss → Stmt.AllTyss R (Stmt.maps f ss)
+theorem Stmt.allTyss_map (hf : ∀ t, Q t → R (f t)) : (ss : List (Stmt α γ τ)) → Stmt.AllTyss Q ss → Stmt.AllTyss R
+    (Stmt.maps f ss)
   | [], _ => trivial
   | .let_ _ _ v :: ss, ⟨hv, hs⟩ | .expr v :: ss, ⟨hv, hs⟩ => ⟨Expr.allTys_map hf v hv, Stmt.allTyss_map hf ss hs⟩
-theorem Clause.allTyss_map (hf : ∀ t, Q t → R (f t)) : (cs : List (Clause γ τ)) → Clause.AllTyss Q cs → Clause.AllTyss R (Clause.maps f cs)
+theorem Clause.allTyss_map (hf : ∀ t, Q t → R (f t)) :
+    (cs : List (Clause α γ τ)) → Clause.AllTyss Q cs → Clause.AllTyss R (Clause.maps f cs)
   | [], _ => trivial
   | .mk _ none b :: cs, ⟨hb, hc⟩ => ⟨Expr.allTys_map hf b hb, Clause.allTyss_map hf cs hc⟩
   | .mk _ (some g) b :: cs, ⟨hg, hb, hc⟩ => ⟨Expr.allTys_map hf g hg, Expr.allTys_map hf b hb, Clause.allTyss_map hf cs hc⟩
@@ -291,12 +294,12 @@ end
 end
 
 section
-variable {γ δ τ : Type} {Q : τ → Prop} (f : γ → δ)
+variable {α γ δ τ : Type} {Q : τ → Prop} (f : γ → δ)
 
 mutual
-theorem Expr.allTys_mapRefs : (e : Expr γ τ) → (e.mapRefs f).AllTys Q = e.AllTys Q
+theorem Expr.allTys_mapRefs : (e : Expr α γ τ) → (e.mapRefs f).AllTys Q = e.AllTys Q
   | .mk _ node => Node.allTys_mapRefs node
-theorem Node.allTys_mapRefs : (n : Node γ τ) → (n.mapRefs f).AllTys Q = n.AllTys Q
+theorem Node.allTys_mapRefs : (n : Node α γ τ) → (n.mapRefs f).AllTys Q = n.AllTys Q
   | .int _ | .str _ | .var _ | .global .. => rfl
   | .ctor _ _ _ args => by simp only [Node.mapRefs, Node.AllTys, Expr.allTyss_mapRefs args]
   | .field r _ => by simp only [Node.mapRefs, Node.AllTys, Expr.allTys_mapRefs r]
@@ -310,20 +313,20 @@ theorem Node.allTys_mapRefs : (n : Node γ τ) → (n.mapRefs f).AllTys Q = n.Al
   | .list _ items => by simp only [Node.mapRefs, Node.AllTys, Expr.allTyss_mapRefs items]
   | .tuple items => by simp only [Node.mapRefs, Node.AllTys, Expr.allTyss_mapRefs items]
   | .bin _ l r => by simp only [Node.mapRefs, Node.AllTys, Expr.allTys_mapRefs l, Expr.allTys_mapRefs r]
-theorem Expr.allTyss_mapRefs : (es : List (Expr γ τ)) → Expr.AllTyss Q (Expr.mapRefss f es) = Expr.AllTyss Q es
+theorem Expr.allTyss_mapRefs : (es : List (Expr α γ τ)) → Expr.AllTyss Q (Expr.mapRefss f es) = Expr.AllTyss Q es
   | [] => rfl
   | e :: es => by simp only [Expr.mapRefss, Expr.AllTyss, Expr.allTys_mapRefs e, Expr.allTyss_mapRefs es]
-theorem Expr.allTysOpts_mapRefs : (es : List (Option (Expr γ τ))) →
+theorem Expr.allTysOpts_mapRefs : (es : List (Option (Expr α γ τ))) →
     Expr.AllTysOpts Q (Expr.mapRefOpts f es) = Expr.AllTysOpts Q es
   | [] => rfl
   | none :: es => by simp only [Expr.mapRefOpts, Expr.AllTysOpts, Expr.allTysOpts_mapRefs es]
   | some e :: es => by
     simp only [Expr.mapRefOpts, Expr.AllTysOpts, Expr.allTys_mapRefs e, Expr.allTysOpts_mapRefs es]
-theorem Stmt.allTyss_mapRefs : (ss : List (Stmt γ τ)) → Stmt.AllTyss Q (Stmt.mapRefss f ss) = Stmt.AllTyss Q ss
+theorem Stmt.allTyss_mapRefs : (ss : List (Stmt α γ τ)) → Stmt.AllTyss Q (Stmt.mapRefss f ss) = Stmt.AllTyss Q ss
   | [] => rfl
   | .let_ _ _ v :: ss => by simp only [Stmt.mapRefss, Stmt.AllTyss, Expr.allTys_mapRefs v, Stmt.allTyss_mapRefs ss]
   | .expr v :: ss => by simp only [Stmt.mapRefss, Stmt.AllTyss, Expr.allTys_mapRefs v, Stmt.allTyss_mapRefs ss]
-theorem Clause.allTyss_mapRefs : (cs : List (Clause γ τ)) →
+theorem Clause.allTyss_mapRefs : (cs : List (Clause α γ τ)) →
     Clause.AllTyss Q (Clause.mapRefss f cs) = Clause.AllTyss Q cs
   | [] => rfl
   | .mk _ none b :: cs => by
@@ -336,12 +339,12 @@ end
 end
 
 section
-variable {γ τ : Type} {Q : τ → Prop}
+variable {α γ τ : Type} {Q : τ → Prop}
 
 mutual
-theorem Expr.allTys_globals : (e : Expr γ τ) → e.AllTys Q → ∀ x ∈ e.globals, ∀ t ∈ x.2.2, Q t
+theorem Expr.allTys_globals : (e : Expr α γ τ) → e.AllTys Q → ∀ x ∈ e.globals, ∀ t ∈ x.2.2, Q t
   | .mk pos node, h => Node.allTys_globals pos node h
-theorem Node.allTys_globals (pos : NodeId) : (n : Node γ τ) → n.AllTys Q → ∀ x ∈ Node.globals pos n, ∀ t ∈ x.2.2, Q t
+theorem Node.allTys_globals (pos : α) : (n : Node α γ τ) → n.AllTys Q → ∀ x ∈ Node.globals pos n, ∀ t ∈ x.2.2, Q t
   | .int _, _ | .str _, _ | .var _, _ => fun _ h => nomatch h
   | .global _ _, h => fun x hx => by simp only [Node.globals, List.mem_singleton] at hx; subst hx; exact h
   | .ctor _ _ _ args, ⟨_, ha⟩ | .tuple args, ha | .list _ args, ⟨_, ha⟩ => Expr.allTyss_globals args ha
@@ -356,21 +359,21 @@ theorem Node.allTys_globals (pos : NodeId) : (n : Node γ τ) → n.AllTys Q →
       (Clause.allTyss_globals cs hc x)
   | .bin _ l r, ⟨hl, hr⟩ => fun x hx => (List.mem_append.1 hx).elim (Expr.allTys_globals l hl x)
       (Expr.allTys_globals r hr x)
-theorem Expr.allTyss_globals : (es : List (Expr γ τ)) → Expr.AllTyss Q es → ∀ x ∈ Expr.globalss es, ∀ t ∈ x.2.2, Q t
+theorem Expr.allTyss_globals : (es : List (Expr α γ τ)) → Expr.AllTyss Q es → ∀ x ∈ Expr.globalss es, ∀ t ∈ x.2.2, Q t
   | [], _ => fun _ h => nomatch h
   | e :: es, ⟨he, hs⟩ => fun x hx => (List.mem_append.1 hx).elim (Expr.allTys_globals e he x)
       (Expr.allTyss_globals es hs x)
-theorem Expr.allTysOpts_globals : (es : List (Option (Expr γ τ))) → Expr.AllTysOpts Q es →
+theorem Expr.allTysOpts_globals : (es : List (Option (Expr α γ τ))) → Expr.AllTysOpts Q es →
     ∀ x ∈ Expr.globalsOpts es, ∀ t ∈ x.2.2, Q t
   | [], _ => fun _ h => nomatch h
   | none :: es, h => Expr.allTysOpts_globals es h
   | some e :: es, ⟨he, hs⟩ => fun x hx => (List.mem_append.1 hx).elim (Expr.allTys_globals e he x)
       (Expr.allTysOpts_globals es hs x)
-theorem Stmt.allTyss_globals : (ss : List (Stmt γ τ)) → Stmt.AllTyss Q ss → ∀ x ∈ Stmt.globalss ss, ∀ t ∈ x.2.2, Q t
+theorem Stmt.allTyss_globals : (ss : List (Stmt α γ τ)) → Stmt.AllTyss Q ss → ∀ x ∈ Stmt.globalss ss, ∀ t ∈ x.2.2, Q t
   | [], _ => fun _ h => nomatch h
   | .let_ _ _ v :: ss, ⟨hv, hs⟩ | .expr v :: ss, ⟨hv, hs⟩ => fun x hx =>
     (List.mem_append.1 hx).elim (Expr.allTys_globals v hv x) (Stmt.allTyss_globals ss hs x)
-theorem Clause.allTyss_globals : (cs : List (Clause γ τ)) → Clause.AllTyss Q cs →
+theorem Clause.allTyss_globals : (cs : List (Clause α γ τ)) → Clause.AllTyss Q cs →
     ∀ x ∈ Clause.globalss cs, ∀ t ∈ x.2.2, Q t
   | [], _ => fun _ h => nomatch h
   | .mk _ none b :: cs, ⟨hb, hc⟩ => fun x hx =>
@@ -386,42 +389,42 @@ end
 end
 
 section
-variable {γ τ : Type} {Q : τ → Prop} {pos : NodeId}
+variable {α γ τ : Type} {Q : τ → Prop} {pos : α}
 
 theorem Expr.AllTys.global {r : γ} {targs : List τ} (h : (Expr.mk pos (.global r targs)).AllTys Q) :
     ∀ t ∈ targs, Q t := h
-theorem Expr.AllTys.ctor {type variant : String} {ty : τ} {args : List (Expr γ τ)}
+theorem Expr.AllTys.ctor {type variant : String} {ty : τ} {args : List (Expr α γ τ)}
     (h : (Expr.mk pos (.ctor type variant ty args)).AllTys Q) : Q ty ∧ Expr.AllTyss Q args := h
-theorem Expr.AllTys.field {r : Expr γ τ} {l : String} (h : (Expr.mk pos (.field r l)).AllTys Q) : r.AllTys Q := h
-theorem Expr.AllTys.index {e : Expr γ τ} {k : Nat} (h : (Expr.mk pos (.index e k)).AllTys Q) : e.AllTys Q := h
-theorem Expr.AllTys.update {type variant : String} {r : Expr γ τ} {fs : List (Option (Expr γ τ))}
+theorem Expr.AllTys.field {r : Expr α γ τ} {l : String} (h : (Expr.mk pos (.field r l)).AllTys Q) : r.AllTys Q := h
+theorem Expr.AllTys.index {e : Expr α γ τ} {k : Nat} (h : (Expr.mk pos (.index e k)).AllTys Q) : e.AllTys Q := h
+theorem Expr.AllTys.update {type variant : String} {r : Expr α γ τ} {fs : List (Option (Expr α γ τ))}
     (h : (Expr.mk pos (.update type variant r fs)).AllTys Q) : r.AllTys Q ∧ Expr.AllTysOpts Q fs := h
-theorem Expr.AllTys.call {f : Expr γ τ} {args : List (Expr γ τ)} (h : (Expr.mk pos (.call f args)).AllTys Q) :
+theorem Expr.AllTys.call {f : Expr α γ τ} {args : List (Expr α γ τ)} (h : (Expr.mk pos (.call f args)).AllTys Q) :
     f.AllTys Q ∧ Expr.AllTyss Q args := h
-theorem Expr.AllTys.lam {ps : List (String × τ)} {b : Expr γ τ} (h : (Expr.mk pos (.lam ps b)).AllTys Q) :
+theorem Expr.AllTys.lam {ps : List (String × τ)} {b : Expr α γ τ} (h : (Expr.mk pos (.lam ps b)).AllTys Q) :
     (∀ p ∈ ps, Q p.2) ∧ b.AllTys Q := h
-theorem Expr.AllTys.block {ss : List (Stmt γ τ)} (h : (Expr.mk pos (.block ss)).AllTys Q) : Stmt.AllTyss Q ss := h
-theorem Expr.AllTys.case {ss : List (Expr γ τ)} {ty : τ} {cs : List (Clause γ τ)}
+theorem Expr.AllTys.block {ss : List (Stmt α γ τ)} (h : (Expr.mk pos (.block ss)).AllTys Q) : Stmt.AllTyss Q ss := h
+theorem Expr.AllTys.case {ss : List (Expr α γ τ)} {ty : τ} {cs : List (Clause α γ τ)}
     (h : (Expr.mk pos (.case ss ty cs)).AllTys Q) : Expr.AllTyss Q ss ∧ Q ty ∧ Clause.AllTyss Q cs := h
-theorem Expr.AllTys.list {t : τ} {items : List (Expr γ τ)} (h : (Expr.mk pos (.list t items)).AllTys Q) :
+theorem Expr.AllTys.list {t : τ} {items : List (Expr α γ τ)} (h : (Expr.mk pos (.list t items)).AllTys Q) :
     Q t ∧ Expr.AllTyss Q items := h
-theorem Expr.AllTys.tuple {items : List (Expr γ τ)} (h : (Expr.mk pos (.tuple items)).AllTys Q) :
+theorem Expr.AllTys.tuple {items : List (Expr α γ τ)} (h : (Expr.mk pos (.tuple items)).AllTys Q) :
     Expr.AllTyss Q items := h
-theorem Expr.AllTys.bin {op : Surface.Op2} {l r : Expr γ τ} (h : (Expr.mk pos (.bin op l r)).AllTys Q) :
+theorem Expr.AllTys.bin {op : Surface.Op2} {l r : Expr α γ τ} (h : (Expr.mk pos (.bin op l r)).AllTys Q) :
     l.AllTys Q ∧ r.AllTys Q := h
-theorem Expr.AllTys.un {op : Surface.Op1} {e : Expr γ τ} (h : (Expr.mk pos (.un op e)).AllTys Q) : e.AllTys Q := h
-theorem Expr.AllTyss.cons {e : Expr γ τ} {es : List (Expr γ τ)} (h : Expr.AllTyss Q (e :: es)) :
+theorem Expr.AllTys.un {op : Surface.Op1} {e : Expr α γ τ} (h : (Expr.mk pos (.un op e)).AllTys Q) : e.AllTys Q := h
+theorem Expr.AllTyss.cons {e : Expr α γ τ} {es : List (Expr α γ τ)} (h : Expr.AllTyss Q (e :: es)) :
     e.AllTys Q ∧ Expr.AllTyss Q es := h
-theorem Expr.AllTysOpts.none {es : List (Option (Expr γ τ))} (h : Expr.AllTysOpts Q (none :: es)) :
+theorem Expr.AllTysOpts.none {es : List (Option (Expr α γ τ))} (h : Expr.AllTysOpts Q (none :: es)) :
     Expr.AllTysOpts Q es := h
-theorem Expr.AllTysOpts.some {e : Expr γ τ} {es : List (Option (Expr γ τ))} (h : Expr.AllTysOpts Q (some e :: es)) :
+theorem Expr.AllTysOpts.some {e : Expr α γ τ} {es : List (Option (Expr α γ τ))} (h : Expr.AllTysOpts Q (some e :: es)) :
     e.AllTys Q ∧ Expr.AllTysOpts Q es := h
-theorem Stmt.AllTyss.let_ {p : NodeId} {pat : Pat} {v : Expr γ τ} {ss : List (Stmt γ τ)}
+theorem Stmt.AllTyss.let_ {p : α} {pat : Pat α} {v : Expr α γ τ} {ss : List (Stmt α γ τ)}
     (h : Stmt.AllTyss Q (.let_ p pat v :: ss)) : v.AllTys Q ∧ Stmt.AllTyss Q ss := h
-theorem Stmt.AllTyss.expr {v : Expr γ τ} {ss : List (Stmt γ τ)} (h : Stmt.AllTyss Q (.expr v :: ss)) :
+theorem Stmt.AllTyss.expr {v : Expr α γ τ} {ss : List (Stmt α γ τ)} (h : Stmt.AllTyss Q (.expr v :: ss)) :
     v.AllTys Q ∧ Stmt.AllTyss Q ss := h
-theorem Clause.AllTyss.cons {alts : List (List Pat)} {guard : Option (Expr γ τ)} {body : Expr γ τ}
-    {cs : List (Clause γ τ)} (h : Clause.AllTyss Q (.mk alts guard body :: cs)) :
+theorem Clause.AllTyss.cons {alts : List (List (Pat α))} {guard : Option (Expr α γ τ)} {body : Expr α γ τ}
+    {cs : List (Clause α γ τ)} (h : Clause.AllTyss Q (.mk alts guard body :: cs)) :
     body.AllTys Q ∧ (∀ g, guard = some g → g.AllTys Q) ∧ Clause.AllTyss Q cs := by
   cases guard with
   | none => exact ⟨h.1, (fun _ h => nomatch h), h.2⟩
@@ -430,12 +433,12 @@ theorem Clause.AllTyss.cons {alts : List (List Pat)} {guard : Option (Expr γ τ
 end
 
 section
-variable {γ τ : Type} {Q R : τ → Prop}
+variable {α γ τ : Type} {Q R : τ → Prop}
 
 mutual
-theorem Expr.allTys_mono (hQ : ∀ t, Q t → R t) : (e : Expr γ τ) → e.AllTys Q → e.AllTys R
+theorem Expr.allTys_mono (hQ : ∀ t, Q t → R t) : (e : Expr α γ τ) → e.AllTys Q → e.AllTys R
   | .mk _ node, h => Node.allTys_mono hQ node h
-theorem Node.allTys_mono (hQ : ∀ t, Q t → R t) : (n : Node γ τ) → n.AllTys Q → n.AllTys R
+theorem Node.allTys_mono (hQ : ∀ t, Q t → R t) : (n : Node α γ τ) → n.AllTys Q → n.AllTys R
   | .int _, _ | .str _, _ | .var _, _ => trivial
   | .global _ _, h => fun t ht => hQ t (h t ht)
   | .ctor _ _ _ args, ⟨ht, ha⟩ => ⟨hQ _ ht, Expr.allTyss_mono hQ args ha⟩
@@ -448,18 +451,18 @@ theorem Node.allTys_mono (hQ : ∀ t, Q t → R t) : (n : Node γ τ) → n.AllT
   | .list _ items, ⟨ht, hi⟩ => ⟨hQ _ ht, Expr.allTyss_mono hQ items hi⟩
   | .tuple items, h => Expr.allTyss_mono hQ items h
   | .bin _ l r, ⟨hl, hr⟩ => ⟨Expr.allTys_mono hQ l hl, Expr.allTys_mono hQ r hr⟩
-theorem Expr.allTyss_mono (hQ : ∀ t, Q t → R t) : (es : List (Expr γ τ)) → Expr.AllTyss Q es → Expr.AllTyss R es
+theorem Expr.allTyss_mono (hQ : ∀ t, Q t → R t) : (es : List (Expr α γ τ)) → Expr.AllTyss Q es → Expr.AllTyss R es
   | [], _ => trivial
   | e :: es, ⟨he, hs⟩ => ⟨Expr.allTys_mono hQ e he, Expr.allTyss_mono hQ es hs⟩
-theorem Expr.allTysOpts_mono (hQ : ∀ t, Q t → R t) : (es : List (Option (Expr γ τ))) → Expr.AllTysOpts Q es →
+theorem Expr.allTysOpts_mono (hQ : ∀ t, Q t → R t) : (es : List (Option (Expr α γ τ))) → Expr.AllTysOpts Q es →
     Expr.AllTysOpts R es
   | [], _ => trivial
   | none :: es, h => Expr.allTysOpts_mono hQ es h
   | some e :: es, ⟨he, hs⟩ => ⟨Expr.allTys_mono hQ e he, Expr.allTysOpts_mono hQ es hs⟩
-theorem Stmt.allTyss_mono (hQ : ∀ t, Q t → R t) : (ss : List (Stmt γ τ)) → Stmt.AllTyss Q ss → Stmt.AllTyss R ss
+theorem Stmt.allTyss_mono (hQ : ∀ t, Q t → R t) : (ss : List (Stmt α γ τ)) → Stmt.AllTyss Q ss → Stmt.AllTyss R ss
   | [], _ => trivial
   | .let_ _ _ v :: ss, ⟨hv, hs⟩ | .expr v :: ss, ⟨hv, hs⟩ => ⟨Expr.allTys_mono hQ v hv, Stmt.allTyss_mono hQ ss hs⟩
-theorem Clause.allTyss_mono (hQ : ∀ t, Q t → R t) : (cs : List (Clause γ τ)) → Clause.AllTyss Q cs →
+theorem Clause.allTyss_mono (hQ : ∀ t, Q t → R t) : (cs : List (Clause α γ τ)) → Clause.AllTyss Q cs →
     Clause.AllTyss R cs
   | [], _ => trivial
   | .mk _ none b :: cs, ⟨hb, hc⟩ => ⟨Expr.allTys_mono hQ b hb, Clause.allTyss_mono hQ cs hc⟩

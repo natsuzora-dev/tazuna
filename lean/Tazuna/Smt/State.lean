@@ -683,8 +683,8 @@ theorem decode_reachable (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} (
   exact ⟨pv, hpv, fun vals h M hM X Sy hS =>
     decode_embedState b s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM hS⟩
 
-theorem decode_run [Runnable v] (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} (hP : SitesUnique S)
-    (hv : v.Reach S) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
+theorem decode_run [Runnable v] (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} {W : NodeRef → Prop}
+    (hP : SitesUnique S) (hv : v.Reach S W) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal lf, pendingList lf pv = (run v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run v (Step.State.init v) is).1 pv = some vals →

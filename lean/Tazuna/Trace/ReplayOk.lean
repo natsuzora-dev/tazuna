@@ -876,13 +876,14 @@ end InLine
 section Response
 variable {v : ServiceV T}
 
-theorem wire_comparable {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
+theorem wire_comparable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.comparable T = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact (h t ht).2
 
-theorem inv_out [Runnable v] {P : List (AnySite T)} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
+theorem inv_out [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) {s : State v}
+    (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => wire_comparable chk ht
   refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
@@ -971,7 +972,7 @@ theorem noResponse [Runnable v] (s : State v) (x : Input v) (hc : ∀ i c y, x �
 end Response
 
 section InLineReads
-variable {v : ServiceV T} {P : List (AnySite T)}
+variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem enc_eq {b b1 : PartialBinding} {t : Ty} {he : t.encodes T = true} {x : t.den0 T} {c : Wire}
     (h : b.enc he x = (b1, c)) : b1 = b.bind (idsOf t x) ∧ enc b1.idName t x = some c := by
@@ -979,7 +980,7 @@ theorem enc_eq {b b1 : PartialBinding} {t : Ty} {he : t.encodes T = true} {x : t
   rw [h] at this
   exact this
 
-theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : State v} (hg : w.names.Good)
+theorem inLine_reads [Runnable v] (chk : Ir.Checked P W v) {w : Recording v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     (hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched)) {inLine : Line} {ns : PartialBinding} {req : Nat}
@@ -1138,7 +1139,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
 end InLineReads
 
 section Sim
-variable {v : ServiceV T} {P : List (AnySite T)}
+variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 structure Sim (P : List (AnySite T)) (w : Recording v) (s : State v) (seen : List IdV) : Prop where
   good : w.names.Good
@@ -1148,7 +1149,7 @@ structure Sim (P : List (AnySite T)) (w : Recording v) (s : State v) (seen : Lis
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : PendingInv P s
 
-theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Recording v} {s : State v}
+theorem input_reads [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {w : Recording v} {s : State v}
     {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids, i.Known seen) {w' : Recording v} (hw : w.input chk hsim.inv x hnf = w') :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
@@ -1237,7 +1238,7 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Re
 end Sim
 
 section Recording
-variable {v : ServiceV T} {P : List (AnySite T)}
+variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 def knownRun [Runnable v] : List IdV → State v → List (Input v) → Bool
   | _, _, [] => true
@@ -1286,7 +1287,7 @@ theorem known_of [Runnable v] {seen : List IdV} {s : State v} {x : Input v} {xs 
   | named _ => trivial
   | fresh a b => simpa [IdV.Known] using this
 
-theorem run_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) :
+theorem run_reads [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) :
     (xs : List (Input v)) → (w : Recording v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state xs = true → (h : TakenRun w.state xs) →
     ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
@@ -1320,7 +1321,7 @@ theorem run_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) :
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x0 a0 e (hes0 ▸ he)) h)
       (Multi.of_forall2 (hlw default))
 
-theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fault} (x : Input v) :
+theorem run_faults [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {f : Fault} (x : Input v) :
     (xs : List (Input v)) → (w : Recording v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state (xs ++ [x]) = true → (h : TakenRun w.state xs) →
     (hf : (step v (runOf chk w hsim.inv xs h).state x).outcome = .halted (.fault f)) →
@@ -1394,7 +1395,7 @@ theorem init_same (hc : v.data.comparable T = true) : StateSame (State.init v) (
   | nil => trivial
   | cons m ms ih => exact ⟨trivial, ih⟩
 
-theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input v)}
+theorem traceOf_reads [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {xs : List (Input v)}
     (hnf : TakenRun (State.init v) xs) (hkn : knownRun [] (State.init v) xs = true) :
     Reads v (State.init v) {} (traceOf chk xs hnf).numbered := by
   have hsim : Sim P ({ state := State.init v } : Recording v) (State.init v) [] :=
@@ -1407,19 +1408,22 @@ theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs :
 
 end Recording
 
-theorem replayAt_iff {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
-    (chk : Ir.Checked P v) (tryLimit : Nat) (lines : List (Nat × Line)) (h : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :
+theorem replayAt_iff {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+    (chk : Ir.Checked P W v) (tryLimit : Nat) (lines : List (Nat × Line))
+    (h : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :
     replayAt v tryLimit lines = .passed ↔ Reads v (State.init v) {} lines :=
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ tryLimit lines (Reads.responded v) h
 
-theorem replayAt_fault {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Ir.Checked P v) {tryLimit m : Nat} {f : Fault}
+theorem replayAt_fault {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+    (chk : Ir.Checked P W v) {tryLimit m : Nat} {f : Fault}
     {lines : List (Nat × Line)} (h : replayAt v tryLimit lines = .fault m f) :
     ∃ pre post, lines = pre ++ post ∧ FaultReads v f (State.init v) {} pre :=
   readFrom_fault_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ h
 
-theorem replayAt_of_faultReads {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (chk : Ir.Checked P v) {f : Fault}
+theorem replayAt_of_faultReads {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+    (chk : Ir.Checked P W v) {f : Fault}
     {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f (State.init v) {} lines)
     (hn : unresponded lines = some n) (tryLimit : Nat) (ht : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :
     ∃ f', replayAt v tryLimit lines = .fault n f' :=

@@ -10,7 +10,7 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- Whether each machine's instances function fits at the data. -/
 def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -30,7 +30,7 @@ def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV T d e)) (dat : d
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (dat, ())
 
 section
-variable {L : Layout} {P : List (AnySite T)}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 open TermTable
 
 theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermTable} :
@@ -86,7 +86,7 @@ instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := Finis
 abbrev FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := FinishOut L v lf) FinishOut.Valid
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A step's second half from the events' output `o`: the cascade settled from it, the pending table, the invariants,
 the instances' checks and fittings and the written bounds. -/
@@ -129,7 +129,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 structure EndVals (v : ServiceV T) where
   data : v.data.den0 T
@@ -183,7 +183,7 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
       w.state a2.state = true
 
 open TermTable in
-theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
     (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
@@ -317,7 +317,8 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
         · simp [EndVals.result, hl1, hl2, Nat.add_assoc]
         · rw [f4.nextId]; simp [hl1, hl2, Nat.add_assoc]
 
-theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v)
+theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hP : SitesUnique P) (hv : v.Reach P W)
+    (a : Step.Acc v)
     (hown : a.own = []) (hinv : Step.PendingInv P a.state) (evs : List (v.event.den0 T)) :
     Step.PendingInv P (Step.applyEvents a evs).state ∧ Step.QueueOk P (Step.applyEvents a evs) :=
   ⟨Step.applyEvents_inv hP hv evs a hinv, Step.applyEvents_queue hP hv evs a hinv (by simp [Step.QueueOk, hown])⟩

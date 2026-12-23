@@ -42,7 +42,7 @@ theorem SettleIn.faultT_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
   G.or_holds _ _
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- The cascade from queue place `k` of the queue `S`, at most `fuel` own steps, from the terms `tm`: each step with
 the condition it runs on, the fault of a queue left when the fuel is out, and the terms after. -/
@@ -80,7 +80,8 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T} {live : Option (List SiteId)}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+    {live : Option (List SiteId)}
   {X : TermTable}
 
 theorem settleFrom_none [Runnable v] (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom fuel k a = .ok a := by
@@ -119,7 +120,7 @@ structure CascadeInv [Runnable v] (live : Option (List SiteId)) (J : Step.Acc v 
   run : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b'
 
 open TermTable in
-theorem encodeSettle_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {J : Step.Acc v → Prop} (hJ : CascadeInv live J) :
     (fuel k : Nat) → {t : TermTable} → (hs0 : senv.tab.Le t) → (now : TmIn t .int) → (S : OwnsIn L v.event t) →
     (tm : StepTermsIn L v lf t) →
@@ -295,7 +296,7 @@ def SitesFit (L : Layout) (P : List (AnySite T)) (v : ServiceV T) : Prop :=
   v.cascadeLimit ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key : OwnKey}
     {hk : key ∈ L.ownsOf v.event} {X : TermTable} (hX : senv.tab.Le X) :

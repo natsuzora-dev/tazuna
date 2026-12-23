@@ -9,7 +9,7 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 def SymInput.silent : SymInput L v lf n → Bool
   | .query .. => true
@@ -29,7 +29,7 @@ def mayShow (P : List (AnySite T)) : BehaviorTarget → SymInput L v lf n → Bo
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 /-- `mayShow` with the events the step may emit read beforehand: `ev` is the step's `evs` of the service's event
 type, none where the type is not the spec's own (`mayShowBy_eq`). -/
@@ -53,7 +53,7 @@ theorem mayShowBy_eq (g : BehaviorTarget) (inp : SymInput L v lf n) :
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
 /-- The hits of the targets `gs` at one step, built in a fork of the step's table: each the kind test where the step
@@ -125,12 +125,13 @@ theorem showsAsks_length [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTa
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 /-- The `j`th target of `gs` is not shown by the step `inp`: its bound holds or `F` does, and its dead question is
 unsatisfiable where asked. -/
-def ShowsObligation (gs : List BehaviorTarget) (j : Nat) {lf : LayoutFacts v} (P : List (AnySite T)) [Runnable v]
-    (chk : Checked P v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (F : Prop)
+def ShowsObligation (gs : List BehaviorTarget) (j : Nat) {lf : LayoutFacts v} (P : List (AnySite T))
+    {W : NodeRef → Prop} [Runnable v]
+    (chk : Checked P W v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (F : Prop)
     (inp : SymInput L v lf senv.nT) : Prop :=
   BoundObligation L P v chk senv coded F inp ∧
     ∀ a, stepAsk L P v senv chk coded inp = a → ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) →
@@ -139,7 +140,7 @@ def ShowsObligation (gs : List BehaviorTarget) (j : Nat) {lf : LayoutFacts v} (P
 end
 
 section
-variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)}
+variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0 T) (y : (v.queries.get i).payload.den0 T) :
@@ -162,6 +163,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false)
 
 section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout} {P : List (AnySite T)}
+    {W : NodeRef → Prop}
 
 theorem silent_step [Runnable v] {inp : SymInput L v lf n} (h : inp.silent = true) {hc : v.caller.isStructureFree T = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
@@ -228,7 +230,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
 end
 
 /-- A step whose `j`th dead question has no model where it is asked does not hit the target `gs[j]`. -/
-theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     (hshow : ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) → q.Refuted M)
@@ -254,7 +256,8 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front s x
   simp only [Hits, classes, ho, hev, hout]
 
-theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
+    (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length) (hg : gs[j].byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
@@ -292,7 +295,8 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v
   · obtain ⟨w, hf⟩ := hf
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
-theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
+    (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length) (hg : gs[j].byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
@@ -304,7 +308,8 @@ theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he
     ¬ Hits v gs[j] x (step v (run v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv gs hj hg hinit is hvalid x id hl hs hx hxb hno
 
-theorem unshown_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem unshown_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
+    (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length) (hg : gs[j].byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) (hin : inputsFit L lf = true)

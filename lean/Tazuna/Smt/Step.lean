@@ -137,7 +137,7 @@ def StepOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 open TermTable
 
 /-- What a step's terms mean (`encodeStep_keeps`): its codes' condition is exact for the input kind's handlers fitting
@@ -233,7 +233,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput L v lf 
 /-- A step: its codes' condition is exact for the input kind's handlers fitting and its sites' for the own requests'
 fitting; where both hold and the case holds, its condition is exact for the step fitting and, where it holds, the
 terms read off are the step's (`StepOut.Rel`) and a step that begins a cascade begins it with a coded queue. -/
-theorem encodeStep_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
+theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) :
     (encodeStep L P v senv inp h0 S).Keeps fun X e => StepMeans P X S.val inp e.val ∧
       ∀ M, (e.val.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.val.pending.id) = true) := by

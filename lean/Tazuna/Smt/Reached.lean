@@ -10,7 +10,7 @@ variable {T : Ir.TypeTable}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List (AnySite T)}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem embedsMem_of_rel : (ts : List Ty) → (x : Ty.dens T ts) → (vals : List Val) →
     (f : (t : Ty) → t ∈ ts → t.den T → Option Val) → (∀ t (h : t ∈ ts) y z, RelV L t y z → (f t h y).isSome) →
@@ -131,7 +131,8 @@ structure Embeddable (v : ServiceV T) (lf : LayoutFacts v) : Prop where
   pending : (pendingTable T).embeddable lf.table = true
   machines : ∀ m ∈ v.machines, m.table.embeddable T = true
 
-theorem _root_.Tazuna.Ir.Checked.embeddable {lf : LayoutFacts v} {P : List (AnySite T)} (chk : Checked P v) :
+theorem _root_.Tazuna.Ir.Checked.embeddable {lf : LayoutFacts v} {P : List (AnySite T)} {W : NodeRef → Prop}
+    (chk : Checked P W v) :
     Embeddable v lf := by
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1), fun m hm => (hms m hm).1⟩
@@ -244,7 +245,7 @@ theorem fitsAll_tuple {L : Layout} {n : Option Nat} {ts : List Ty} :
   rw [fitsAll]; simp
 
 section
-variable {L : Layout} {P : List (AnySite T)}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem collAtLeast_some {u : Ty} {items : List Ty} {n : Option Nat} (h : collAtLeast L u items n = true) :
     ∃ m d k dt, n = some m ∧ L.coll? u items = some (d, k, dt) ∧ m ≤ k := by
@@ -369,13 +370,14 @@ def initFits (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
   (embedState L (Step.State.init v) (noPending lf)).isSome && L.written.state (Step.State.init v)
 
 section
-variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)} {lf : LayoutFacts v} {coded : StateCoded L lf}
+variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
+    {coded : StateCoded L lf}
 
 theorem within_init (h : initFits L lf = true) : Within L lf (Step.State.init v) := by
   simp only [initFits, Bool.and_eq_true] at h
   exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
 
-theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L lf = true) {s : State v}
+theorem inputs_fit [Runnable v] (chk : Checked P W v) (hin : inputsFit L lf = true) {s : State v}
     (hW : Within L lf s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerStructureFree x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   have hall : ∀ t ∈ inputTys lf, t.isStructureFree T = true ∧ fitsAll L T L.written.maxItems t = true := fun t ht => by
@@ -424,7 +426,7 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L lf = true
       (v.machines.get t.machine).key_isStructureFree t.key hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
-theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem within_step [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
     (hin : inputsFit L lf = true)
     (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
@@ -443,7 +445,7 @@ theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-theorem run_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem run_within [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     (hin : inputsFit L lf = true)
     (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (is : List (Input v))
@@ -463,7 +465,7 @@ theorem run_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-theorem proved_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem proved_sound [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
     (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), FaultObligation L P v chk senv coded g False inp)

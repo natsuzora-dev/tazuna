@@ -231,7 +231,7 @@ termination_by ps => sizeOf ps
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega) | (subst_vars; simp; omega)
 end
 
-structure Cx (k : Nat) where
+structure Cx (W : NodeRef → Prop) (k : Nat) where
   T : TypeTable
   table : TableOk T
   sigs : String → Option (Fin k × Sig)
@@ -241,22 +241,22 @@ structure Cx (k : Nat) where
   sigsOk : ∀ i sig, sigAt i = some sig → Elab.WfTy T (· ∈ sig.tvars) false sig.ty
   rigid : List String
 
-variable {k : Nat}
+variable {W : NodeRef → Prop} {k : Nat}
 
-abbrev Cx.P (cx : Cx k) : Head → Nat → Prop := Wp cx.T cx.rigid
+abbrev Cx.P (cx : Cx W k) : Head → Nat → Prop := Wp cx.T cx.rigid
 
 abbrev Locals := List (String × ITy)
-abbrev TE (k : Nat) := Typed.Expr (Elab.Ref k) ITy
+abbrev TE (W : NodeRef → Prop) (k : Nat) := Typed.Expr (RefIn W) (Elab.Ref k) ITy
 
-def ScWf (cx : Cx k) (sc : Locals) : Prop := ∀ p ∈ sc, p.2.Wf cx.P
+def ScWf (cx : Cx W k) (sc : Locals) : Prop := ∀ p ∈ sc, p.2.Wf cx.P
 
-theorem ScWf.append {cx : Cx k} {a b : Locals} (ha : ScWf cx a) (hb : ScWf cx b) : ScWf cx (a ++ b) :=
+theorem ScWf.append {cx : Cx W k} {a b : Locals} (ha : ScWf cx a) (hb : ScWf cx b) : ScWf cx (a ++ b) :=
   fun p hp => (List.mem_append.1 hp).elim (ha p) (hb p)
 
-theorem ScWf.cons {cx : Cx k} {n : String} {t : ITy} {sc : Locals} (ht : t.Wf cx.P) (h : ScWf cx sc) :
+theorem ScWf.cons {cx : Cx W k} {n : String} {t : ITy} {sc : Locals} (ht : t.Wf cx.P) (h : ScWf cx sc) :
     ScWf cx ((n, t) :: sc) := fun p hp => (List.mem_cons.1 hp).elim (fun e => e ▸ ht) (h p)
 
-theorem ScWf.lookup {cx : Cx k} {sc : Locals} (h : ScWf cx sc) {n : String} {t : ITy} (hl : sc.lookup n = some t) :
+theorem ScWf.lookup {cx : Cx W k} {sc : Locals} (h : ScWf cx sc) {n : String} {t : ITy} (hl : sc.lookup n = some t) :
     t.Wf cx.P := by
   induction sc with
   | nil => cases hl
@@ -267,27 +267,28 @@ theorem ScWf.lookup {cx : Cx k} {sc : Locals} (h : ScWf cx sc) {n : String} {t :
     · cases hl; exact h _ List.mem_cons_self
     · exact ih (fun p hp => h p (List.mem_cons_of_mem _ hp)) hl
 
-abbrev refTy (cx : Cx k) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop := Typed.refO cx.T cx.sigAt
+abbrev refTy (cx : Cx W k) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop := Typed.refO cx.T cx.sigAt
 
-abbrev Typing (cx : Cx k) (σ : List (Nat × ITy)) (sc : Locals) (x : TE k) (t : ITy) : Prop :=
+abbrev Typing (cx : Cx W k) (σ : List (Nat × ITy)) (sc : Locals) (x : TE W k) (t : ITy) : Prop :=
   Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) (Sg σ t)
 
-structure ExprRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
-  x : TE k
+structure ExprRes (cx : Cx W k) (sc : Locals) (s : St cx.P) where
+  x : TE W k
   t : ITy
   typed : Holds s.sub fun σ => Typing cx σ sc x t
   twf : t.Wf cx.P
   xwf : x.AllTys (ITy.Wf cx.P)
 
-def ExprRes.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (r : ExprRes cx sc a) : ExprRes cx sc b :=
+def ExprRes.lift {cx : Cx W k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (r : ExprRes cx sc a) :
+    ExprRes cx sc b :=
   { r with typed := r.typed.mono h }
 
-structure GlobalRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
+structure GlobalRes (cx : Cx W k) (sc : Locals) (s : St cx.P) where
   res : ExprRes cx sc s
   labels : Option (List (Option String))
   arity : ∀ ls, labels = some ls → ∃ ys, res.t = .app .fn ys ∧ ys.length = ls.length + 1
 
-def globalValue (cx : Cx k) (sc : Locals) (pos : NodeId) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
+def globalValue (cx : Cx W k) (sc : Locals) (pos : RefIn W) (n : String) (s : St cx.P) : IM W s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
     have hw := Ty.within_mono cx.T.preludeFirst.length_le _ (Prim.ty_ok p).1
@@ -321,7 +322,7 @@ def globalValue (cx : Cx k) (sc : Locals) (pos : NodeId) (n : String) (s : St cx
           rw [hty]; rfl
         · rw [List.length_cons, length_ofSurfaces, hl]⟩⟩
 
-def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.toList ∧ cx.T.lookup n = some d} :=
+def tableDecl (cx : Cx W k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.toList ∧ cx.T.lookup n = some d} :=
   if h : (cx.T.lookup n).isSome then
     some ⟨(cx.T.lookup n).get h, cx.table.fields _ (TypeTable.mem_of_lookup (Option.some_get h).symm),
       (Option.some_get h).symm⟩
@@ -330,7 +331,7 @@ def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T
 theorem boolDecl_fieldsOk (T : TypeTable) : Elab.boolDecl.FieldsOk T.toList := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
-structure VariantAt (cx : Cx k) (type variant : String) where
+structure VariantAt (cx : Cx W k) (type variant : String) where
   ty : ITy
   fields : List (Option String × ITy)
   decl : TypeDecl
@@ -345,12 +346,12 @@ structure VariantAt (cx : Cx k) (type variant : String) where
   tywf : ty.Wf cx.P
   fieldswf : ∀ f ∈ fields, f.2.Wf cx.P
 
-theorem VariantAt.variantOf {cx : Cx k} {type variant : String} (r : VariantAt cx type variant)
+theorem VariantAt.variantOf {cx : Cx W k} {type variant : String} (r : VariantAt cx type variant)
     (σ : List (Nat × ITy)) :
     Typed.VariantOf cx.T type variant (r.targs.map (Sg σ)) (Sg σ r.ty) (r.fields.map fun f => Sg σ f.2) :=
   ⟨r.decl, r.alt, r.found, r.hv, by simp [r.hargs], by rw [r.hty, Sg_con], r.typed σ⟩
 
-theorem VariantAt.recordOf {cx : Cx k} {type variant : String} (r : VariantAt cx type variant)
+theorem VariantAt.recordOf {cx : Cx W k} {type variant : String} (r : VariantAt cx type variant)
     (h : r.decl.variants.length = 1) (σ : List (Nat × ITy)) :
     Typed.RecordOf cx.T type variant (r.targs.map (Sg σ)) (Sg σ r.ty) (r.fields.map fun f => Sg σ f.2) := by
   have hv := List.mem_of_find?_eq_some r.hv
@@ -359,14 +360,15 @@ theorem VariantAt.recordOf {cx : Cx k} {type variant : String} (r : VariantAt cx
   match hd : r.decl.variants, h, hv with
   | [w], _, hw => simp only [List.mem_singleton] at hw; rw [hw]
 
-def variantType (cx : Cx k) (pos : NodeId) (type variant : String) (s : St cx.P) : IM s fun _ => VariantAt cx type variant := do
+def variantType (cx : Cx W k) (pos : RefIn W) (type variant : String) (s : St cx.P) :
+    IM W s fun _ => VariantAt cx type variant := do
   let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolDecl.name then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
     else
       match h : cx.T.lookup type with
       | none => fail pos s!"unknown type {type}"
       | some d => pure ⟨d, cx.table.fields d (TypeTable.mem_of_lookup h), .inr ⟨hb, h⟩⟩ :
-    Except Failure {d : TypeDecl // d.FieldsOk cx.T.toList ∧ Typed.Found cx.T type d})
+    Except (Failure W) {d : TypeDecl // d.FieldsOk cx.T.toList ∧ Typed.Found cx.T type d})
   match hv : d.variants.find? (·.name == variant) with
   | none => fail pos s!"{d.name} has no variant {variant}"
   | some v =>
@@ -411,36 +413,36 @@ def variantType (cx : Cx k) (pos : NodeId) (type variant : String) (s : St cx.P)
     pure ⟨f.st, f.ext, ⟨con d.name f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
       tywf, fieldswf⟩⟩
 
-def lookupScope (sc : Locals) (pos : NodeId) (n : String) : Except Failure {t : ITy // sc.lookup n = some t} :=
+def lookupScope (sc : Locals) (pos : RefIn W) (n : String) : Except (Failure W) {t : ITy // sc.lookup n = some t} :=
   if h : (sc.lookup n).isSome then pure ⟨(sc.lookup n).get h, by simp⟩
   else fail pos s!"unbound variable {n}"
 
-structure PatRes (cx : Cx k) (t : ITy) (s : St cx.P) where
-  p : Typed.Pat
+structure PatRes (cx : Cx W k) (t : ITy) (s : St cx.P) where
+  p : Typed.Pat (RefIn W)
   bs : Locals
   typed : Holds s.sub fun σ => Typed.PatTy cx.T (Sg σ t) p (scS σ bs)
   bswf : ScWf cx bs
 
-def PatRes.lift {cx : Cx k} {t : ITy} {a b : St cx.P} (h : Ext a.sub b.sub) (r : PatRes cx t a) : PatRes cx t b :=
+def PatRes.lift {cx : Cx W k} {t : ITy} {a b : St cx.P} (h : Ext a.sub b.sub) (r : PatRes cx t a) : PatRes cx t b :=
   { r with typed := r.typed.mono h }
 
-structure PatsRes (cx : Cx k) (ts : List ITy) (s : St cx.P) where
-  ps : List Typed.Pat
+structure PatsRes (cx : Cx W k) (ts : List ITy) (s : St cx.P) where
+  ps : List (Typed.Pat (RefIn W))
   bs : Locals
   len : ps.length = ts.length
   typed : Holds s.sub fun σ => Typed.PatsTy cx.T (ts.map (Sg σ)) ps (scS σ bs)
   bswf : ScWf cx bs
 
-def PatsRes.lift {cx : Cx k} {ts : List ITy} {a b : St cx.P} (h : Ext a.sub b.sub) (r : PatsRes cx ts a) :
+def PatsRes.lift {cx : Cx W k} {ts : List ITy} {a b : St cx.P} (h : Ext a.sub b.sub) (r : PatsRes cx ts a) :
     PatsRes cx ts b :=
   { r with typed := r.typed.mono h }
 
-theorem wf_intT {cx : Cx k} : intT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
-theorem wf_strT {cx : Cx k} : strT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
-theorem wf_boolT {cx : Cx k} : boolT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
+theorem wf_intT {cx : Cx W k} : intT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
+theorem wf_strT {cx : Cx W k} : strT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
+theorem wf_boolT {cx : Cx W k} : boolT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
 
 mutual
-def inferPat (cx : Cx k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat NodeId → IM s (PatRes cx t)
+def inferPat (cx : Cx W k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat (RefIn W) → IM W s (PatRes cx t)
   | .mk pos node => match node with
     | .discard _ => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩
     | .var n => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos (.var n), [(n, t)], Holds.all _ fun _ => rfl,
@@ -465,7 +467,7 @@ def inferPat (cx : Cx k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat 
     | .ctor type variant args spread => do
       let ⟨s1, e1, r⟩ ← variantType cx pos type variant s
       let ⟨s2, e2, ⟨h⟩⟩ ← unifyAt pos r.ty t r.tywf ht s1
-      let placed := args.attach.map fun x => ({ pos := x.1.pos, label := x.1.label, value := x } : Placed _)
+      let placed := args.attach.map fun x => ({ pos := x.1.pos, label := x.1.label, value := x } : Placed W _)
       let ⟨slots, hsl⟩ ← Elab.place pos s!"pattern {variant}" (r.fields.map (·.1)) [] placed [] spread
       let ⟨s3, e3, fr⟩ ← inferFields cx pos args s2 (slots.zip r.fields) (fun x hx => r.fieldswf _ (List.of_mem_zip hx).2)
       have hzip : (slots.zip r.fields).map (·.2.2) = r.fields.map (·.2) := by
@@ -483,8 +485,8 @@ def inferPat (cx : Cx k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat 
 termination_by p => (sizeOf p, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferPats (cx : Cx k) (pos : NodeId) (s : St cx.P) : (ts : List ITy) → (∀ t ∈ ts, t.Wf cx.P) →
-    (ps : List (Surface.Pat NodeId)) → IM s (PatsRes cx ts)
+def inferPats (cx : Cx W k) (pos : RefIn W) (s : St cx.P) : (ts : List ITy) → (∀ t ∈ ts, t.Wf cx.P) →
+    (ps : List (Surface.Pat (RefIn W))) → IM W s (PatsRes cx ts)
   | t :: ts, hts, p :: ps => do
     let ⟨s1, e1, r⟩ ← inferPat cx t (hts t List.mem_cons_self) s p
     let ⟨s2, e2, rs⟩ ← inferPats cx pos s1 ts (fun u hu => hts u (List.mem_cons_of_mem _ hu)) ps
@@ -495,9 +497,9 @@ def inferPats (cx : Cx k) (pos : NodeId) (s : St cx.P) : (ts : List ITy) → (�
 termination_by _ _ ps => (sizeOf ps, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferFields (cx : Cx k) (pos : NodeId) (args : List (Surface.PatArg NodeId)) (s : St cx.P) :
+def inferFields (cx : Cx W k) (pos : RefIn W) (args : List (Surface.PatArg (RefIn W))) (s : St cx.P) :
     (rest : List (Option {a // a ∈ args} × (Option String × ITy))) → (∀ x ∈ rest, x.2.2.Wf cx.P) →
-      IM s (PatsRes cx (rest.map (·.2.2)))
+      IM W s (PatsRes cx (rest.map (·.2.2)))
   | [], _ => pure ⟨s, Unify.Ext.refl _, ⟨[], [], rfl, Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩
   | (slot, (l, ft)) :: rest, hrest => do
     have hft : ft.Wf cx.P := hrest (slot, (l, ft)) List.mem_cons_self
@@ -508,7 +510,7 @@ def inferFields (cx : Cx k) (pos : NodeId) (args : List (Surface.PatArg NodeId))
       | some ⟨.shorthand p l, _⟩ => pure ⟨s, Unify.Ext.refl _, ⟨.mk p (.var l), [(l, ft)], Holds.all _ fun _ => rfl,
           ScWf.cons hft fun _ h => nomatch h⟩⟩
       | none => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩ :
-      IM s (PatRes cx ft))
+      IM W s (PatRes cx ft))
     let ⟨s2, e2, rs⟩ ← inferFields cx pos args s1 rest fun x hx => hrest x (List.mem_cons_of_mem _ hx)
     pure ⟨s2, e1.trans e2, ⟨r.p :: rs.ps, r.bs ++ rs.bs, by simp [rs.len], fun s' e =>
       ⟨scS s'.pairs r.bs, scS s'.pairs rs.bs, r.typed s' (e2.trans e), rs.typed s' e, by simp⟩, r.bswf.append rs.bswf⟩⟩

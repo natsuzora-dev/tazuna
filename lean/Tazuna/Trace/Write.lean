@@ -11,7 +11,7 @@ open Tazuna.Ir Tazuna.Ir.Step
 section
 variable {v : ServiceV T}
 
-theorem wire_encodes {P : List (AnySite T)} (chk : Ir.Checked P v) {t : Ty}
+theorem wire_encodes {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes T = true := by
   have h := chk.wire
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
@@ -110,7 +110,7 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
 end
 
 section
-variable {v : ServiceV T} {P : List (AnySite T)}
+variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem caller_wire : v.caller ∈ v.wireTys := ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes])
 
@@ -131,7 +131,7 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
   exact List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)
 
 
-theorem step_writes [Runnable v] (chk : Ir.Checked P v) {s : State v} (hinv : PendingInv P s) (x : Input v)
+theorem step_writes [Runnable v] (chk : Ir.Checked P W v) {s : State v} (hinv : PendingInv P s) (x : Input v)
     (responseTo : Option String) (hx : responseTo.isSome → (step v s x).outcome.taken = true) :
     (step v s x).Writes responseTo where
   response h := ⟨hx h, fun w h => wire_encodes chk ((step_outcome_tys s x).1 w h),
@@ -147,7 +147,7 @@ structure InLine where
   requests : Nat
   responseTo : Option String
 
-def Recording.inLine [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state) :
+def Recording.inLine [Runnable v] (chk : Ir.Checked P W v) (run : Recording v) (hinv : PendingInv P run.state) :
     (x : Input v) → (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched) → InLine
   | .command i caller payload, _ => request (v.commands.get i).name caller ⟨_, payload⟩ (command_wire i)
   | .query i caller payload, _ => request (v.queries.get i).name caller ⟨_, payload⟩ (query_wire i)
@@ -189,7 +189,8 @@ theorem responseWire_canonical (b : PartialBinding) (to : String) (o : Ty) (ho :
     exact b.enc_canonical (t := j) (hj j rfl) x
   | none, _, x => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
 
-theorem Recording.inLine_canonical [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state)
+theorem Recording.inLine_canonical [Runnable v] (chk : Ir.Checked P W v) (run : Recording v)
+    (hinv : PendingInv P run.state)
     (x : Input v) (hm : (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched)) :
     ∀ w ∈ (run.inLine chk hinv x hm).line.payloads, w.Canonical := by
   cases x with
@@ -209,31 +210,34 @@ theorem Recording.inLine_canonical [Runnable v] (chk : Ir.Checked P v) (run : Re
   | event | timer => simp [Recording.inLine, Line.payloads, PartialBinding.enc_canonical]
   | clock => simp [Recording.inLine, Line.payloads]
 
-def Recording.input [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state) (x : Input v)
+def Recording.input [Runnable v] (chk : Ir.Checked P W v) (run : Recording v) (hinv : PendingInv P run.state)
+    (x : Input v)
     (hx : (step v run.state x).outcome.taken = true) : Recording v :=
   let i := run.inLine chk hinv x fun h => by rw [h] at hx; cases hx
   ({ run with names := i.names, requests := i.requests } : Recording v).finish' v x i.line i.responseTo
     (step_writes chk hinv x _ fun _ => hx)
 
-def runOf [Runnable v] (chk : Ir.Checked P v) : (w : Recording v) → PendingInv P w.state → (xs : List (Input v)) →
+def runOf [Runnable v] (chk : Ir.Checked P W v) : (w : Recording v) → PendingInv P w.state → (xs : List (Input v)) →
     TakenRun w.state xs → Recording v
   | w, _, [], _ => w
   | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
     runOf chk (w.input chk hinv x hx) (step_inv chk.sites chk.reach w.state hinv x) xs hxs
 
-theorem runOf_state [Runnable v] (chk : Ir.Checked P v) : (w : Recording v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
+theorem runOf_state [Runnable v] (chk : Ir.Checked P W v) : (w : Recording v) → (hinv : PendingInv P w.state) →
+    (xs : List (Input v)) →
     (h : TakenRun w.state xs) → (runOf chk w hinv xs h).state = (run v w.state xs).1
   | _, _, [], _ => by simp [runOf, run]
   | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
     (runOf_state chk (w.input chk hinv x hx) (step_inv chk.sites chk.reach w.state hinv x) xs hxs).trans
       (by simp [run]; rfl)
 
-theorem runOf_inv [Runnable v] (chk : Ir.Checked P v) : (w : Recording v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
+theorem runOf_inv [Runnable v] (chk : Ir.Checked P W v) : (w : Recording v) → (hinv : PendingInv P w.state) →
+    (xs : List (Input v)) →
     (h : TakenRun w.state xs) → PendingInv P (runOf chk w hinv xs h).state
   | _, hinv, [], _ => hinv
   | w, hinv, x :: xs, ⟨_, hxs⟩ => runOf_inv chk _ (step_inv chk.sites chk.reach w.state hinv x) xs hxs
 
-def traceOf [Runnable v] (chk : Ir.Checked P v) (xs : List (Input v)) (h : TakenRun (State.init v) xs) : TraceFile :=
+def traceOf [Runnable v] (chk : Ir.Checked P W v) (xs : List (Input v)) (h : TakenRun (State.init v) xs) : TraceFile :=
   ⟨v.name, (runOf chk { state := State.init v } init_inv xs h).lines⟩
 
 end

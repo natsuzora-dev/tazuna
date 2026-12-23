@@ -14,7 +14,7 @@ theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : 
   | .command, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
 
-theorem shape_reach {P : List (AnySite T)} (hv : v.Reach P) {sh : PendingShape T v.event}
+theorem shape_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) {sh : PendingShape T v.event}
     (h : sh ∈ shapes v) (id : Nat)
     (fx : Ty.dens T sh.fields) : (RequestV.external (sh.pending id fx).request).Reach P := by
   have hin := shapes_inSites hv h
@@ -25,14 +25,17 @@ theorem shape_reach {P : List (AnySite T)} (hv : v.Reach P) {sh : PendingShape T
   rw [e]
   exact hin.2 s hs
 
-theorem pendingOf_reach {P : List (AnySite T)} (hv : v.Reach P) : {k : Nat} → (shs : List (PendingShape T v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
+theorem pendingOf_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) : {k : Nat} →
+    (shs : List (PendingShape T v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
     (id : Nat) → (x : Ty.alts T (pendingAlts k shs)) → (RequestV.external (pendingOf shs id x).request).Reach P
   | _, sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _, _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {lf : LayoutFacts v} {coded : StateCoded L lf}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
+    {coded : StateCoded L lf}
 
-theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {X : TermTable} {S : SymState L v} {s : State v}
+theorem decode_inv {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) {X : TermTable} {S : SymState L v}
+    {s : State v}
     (hS : S.decode X M L lf = some s) : Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
   refine ⟨fun p hp => ?_, fun p hp => ?_⟩
@@ -46,7 +49,8 @@ theorem decode_inv {P : List (AnySite T)} (hv : v.Reach P) {X : TermTable} {S : 
       rintro _ rfl y; exact ⟨y, congrArg (fun n => pendingOf (shapes v) n y) (pendingOf_id (shapes v) id y)⟩
     exact key _ lf.shapes_eq _
 
-theorem ask_soundOf [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem ask_soundOf [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v)
+    (senv : ServiceEnv L P v lf)
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     {q : TypedScript} (hle : a.kind.tab.Le q.asked.tab) {goal : Tm .bool} {ctx : List (Tm .bool)}
     (hq : q.asked.val.context = a.kind.targetsContext ++ ctx ∧ q.asked.val.asserts = [goal])
@@ -81,7 +85,8 @@ theorem ask_soundOf [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (sen
     hM goal (by rw [hq.2]; simp), ((KX.step M).2.2 s x hc hRX hinv hx ((TermTable.Holds.le hX hv.codes.1).2 hcodes)
       ((TermTable.Holds.le hX hv.sites.1).2 hsites) hhit).2.1 ((TermTable.Holds.le hX hv.cond.1).2 hcond)⟩
 
-theorem cti_sound [Runnable v] {P : List (AnySite T)} (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem cti_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v)
+    (senv : ServiceEnv L P v lf)
     (inp : SymInput L v lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.ask.script.tree.asserts, Holds M a)

@@ -7,45 +7,48 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir BuildE
 
-variable {tb : Nat}
-
-def EncodeGap.isLayout : EncodeGap → Bool
-  | .layout _ => true
-  | _ => false
 
 def _root_.Tazuna.Smt.Unencodable.within (n : Nat) : Unencodable → Bool
   | .function t | .equality t | .unsortable t | .slots t => t.within n
   | .builtin _ | .requestClosure => true
 
-def EncodeGap.within (n : Nat) : EncodeGap → Bool
-  | .unencodable l _ => l.within n
-  | .layout _ => true
+/-- What a line of check can name: the types below `types`, and the constructs `written` holds of. -/
+structure Nameable where
+  types : Nat
+  written : NodeRef → Prop
 
-/-- Each gap is of a construct with no terms (no layout gap), whose types are within `tb`, so a line can name it. -/
-def EncodeGaps.Reportable (tb : Nat) (g : EncodeGaps) : Prop :=
-  ∀ r ∈ g.toList, r.isLayout = false ∧ r.within tb = true
+abbrev _root_.Tazuna.Ir.CheckedSpec.nameable (c : CheckedSpec T) : Nameable := ⟨T.layoutSize, c.W⟩
 
-theorem reportable_one {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) : (r : EncodeGaps).Reportable tb := by
+/-- The gap is of a construct with no terms (no layout gap), and a line can name its types and its construct. -/
+def EncodeGap.Named (nm : Nameable) : EncodeGap → Prop
+  | .unencodable l pl => l.within nm.types = true ∧ ∀ ref ∈ pl, nm.written ref
+  | .layout _ => False
+
+variable {tb : Nat} {nm : Nameable}
+
+def EncodeGaps.Reportable (nm : Nameable) (g : EncodeGaps) : Prop := ∀ r ∈ g.toList, r.Named nm
+
+theorem reportable_one {r : EncodeGap} (h : r.Named nm) : (r : EncodeGaps).Reportable nm := by
   intro r' hr; simp only [EncodeGaps.toList, List.mem_singleton] at hr; subst hr; exact h
 
 /-- The encoding has terms where `p` holds of them, or each gap it meets is reportable. -/
-def Sound (tb : Nat) {α : Type} (p : α → Prop) : Except EncodeGaps α → Prop
+def Sound (nm : Nameable) {α : Type} (p : α → Prop) : Except EncodeGaps α → Prop
   | .ok a => p a
-  | .error r => r.Reportable tb
+  | .error r => r.Reportable nm
 
 section
 variable {α β : Type} {p : α → Prop} {q : β → Prop}
 
 /-- A definition's error is its gaps. -/
-theorem errorsOf_single {x : Except EncodeGaps α} (h : Sound tb p x) :
-    ∀ r ∈ errorsOf (single x), r.Reportable tb := by
+theorem errorsOf_single {x : Except EncodeGaps α} (h : Sound nm p x) :
+    ∀ r ∈ errorsOf (single x), r.Reportable nm := by
   intro r hr
   cases x with
   | ok _ => cases hr
   | error r' => simp only [single, Except.mapError, errorsOf, List.mem_singleton] at hr; subst hr; exact h
 
-theorem reportable_append {a b : EncodeGaps} (ha : a.Reportable tb) (hb : b.Reportable tb) :
-    EncodeGaps.Reportable tb ⟨a.first, a.rest ++ b.toList⟩ := by
+theorem reportable_append {a b : EncodeGaps} (ha : a.Reportable nm) (hb : b.Reportable nm) :
+    EncodeGaps.Reportable nm ⟨a.first, a.rest ++ b.toList⟩ := by
   intro r hr
   have hr' : r = a.first ∨ r ∈ a.rest ∨ r ∈ b.toList := by
     simpa only [EncodeGaps.toList, List.mem_cons, List.mem_append] using hr
@@ -54,30 +57,35 @@ theorem reportable_append {a b : EncodeGaps} (ha : a.Reportable tb) (hb : b.Repo
   · exact ha _ (List.mem_cons_of_mem _ hr)
   · exact hb _ hr
 
-theorem sound_mono {x : Except EncodeGaps α} {p' : α → Prop} (hx : Sound tb p x) (h : ∀ a, p a → p' a) : Sound tb p' x := by
+theorem sound_mono {x : Except EncodeGaps α} {p' : α → Prop} (hx : Sound nm p x) (h : ∀ a, p a → p' a) :
+    Sound nm p' x := by
   cases x with
   | error r => exact hx
   | ok a => exact h a hx
 
-theorem sound_placed {x : Except EncodeGaps α} {pl : NodeRef} (hx : Sound tb p x) : Sound tb p (x.mapError (EncodeGaps.at pl)) := by
+theorem sound_placed {x : Except EncodeGaps α} {pl : NodeRef} (hpl : nm.written pl) (hx : Sound nm p x) :
+    Sound nm p (x.mapError (EncodeGaps.at pl)) := by
   cases x with
   | ok a => exact hx
   | error g =>
     intro r hr
     simp only [EncodeGaps.at, EncodeGaps.toList, List.mem_cons, List.mem_map] at hr
-    have key : ∀ r', r' ∈ g.toList → (r'.at pl).isLayout = false ∧ (r'.at pl).within tb = true := fun r' hr' => by
+    have key : ∀ r', r' ∈ g.toList → (r'.at pl).Named nm := fun r' hr' => by
       have h := hx r' hr'
       cases r' with
-      | unencodable l o => cases o <;> exact h
+      | unencodable l o =>
+        cases o with
+        | none => exact ⟨h.1, fun _ hr => Option.some.inj hr ▸ hpl⟩
+        | some _ => exact h
       | layout _ => exact h
     rcases hr with rfl | ⟨r', hr', rfl⟩
     · exact key _ (List.mem_cons_self ..)
     · exact key _ (List.mem_cons_of_mem _ hr')
 
-theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout = false) (hw : r.within tb = true) :
-    Sound tb (fun a => o = some a) (need r o) := by
+theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.Named nm) :
+    Sound nm (fun a => o = some a) (need r o) := by
   cases o with
-  | none => exact reportable_one ⟨h rfl, hw⟩
+  | none => exact reportable_one (h rfl)
   | some a => rfl
 
 end
@@ -86,75 +94,81 @@ section
 variable {t : TermTable} {F G H : TermTable → Type} {p : {u : TermTable} → F u → Prop} {q : {u : TermTable} → G u → Prop}
 
 /-- A build has a value where `p` holds of it, or each gap it meets is reportable. -/
-def SoundG (tb : Nat) (p : {u : TermTable} → F u → Prop) (x : BuildE t F) : Prop := Sound tb p x.val
+def SoundG (nm : Nameable) (p : {u : TermTable} → F u → Prop) (x : BuildE t F) : Prop := Sound nm p x.val
 
 /-- Each gap a build meets is reportable. -/
-abbrev GapsOk (tb : Nat) (x : BuildE t F) : Prop := SoundG tb (fun _ => True) x
+abbrev GapsOk (nm : Nameable) (x : BuildE t F) : Prop := SoundG nm (fun _ => True) x
 
-theorem soundG_bind {x : BuildE t F} {k : {u : TermTable} → t.Le u → F u → BuildE u G} (hx : SoundG tb p x)
-    (hk : ∀ {u} (h : t.Le u) (a : F u), p a → SoundG tb q (k h a)) : SoundG tb q (bindE x k) := by
+theorem soundG_bind {x : BuildE t F} {k : {u : TermTable} → t.Le u → F u → BuildE u G} (hx : SoundG nm p x)
+    (hk : ∀ {u} (h : t.Le u) (a : F u), p a → SoundG nm q (k h a)) : SoundG nm q (bindE x k) := by
   rcases x with ⟨u, h, e | a⟩
   · exact hx
   · exact hk h a hx
 
 theorem soundG_after {x : Build t F} {k : {u : TermTable} → t.Le u → F u → BuildE u G}
-    (hk : ∀ {u} (h : t.Le u) (a : F u), SoundG tb q (k h a)) : SoundG tb q (x.bind k) := hk x.le x.val
+    (hk : ∀ {u} (h : t.Le u) (a : F u), SoundG nm q (k h a)) : SoundG nm q (x.bind k) := hk x.le x.val
 
 theorem soundG_build {x : Build t F} {k : {u : TermTable} → t.Le u → F u → BuildE u G}
-    (hk : ∀ {u} (h : t.Le u) (a : F u), SoundG tb q (k h a)) : SoundG tb q (bindE (ofG x) k) := hk x.le x.val
+    (hk : ∀ {u} (h : t.Le u) (a : F u), SoundG nm q (k h a)) : SoundG nm q (bindE (ofG x) k) := hk x.le x.val
 
-theorem soundG_ofG {x : Build t F} (h : p x.val) : SoundG tb p (ofG x) := h
+theorem soundG_ofG {x : Build t F} (h : p x.val) : SoundG nm p (ofG x) := h
 
-theorem soundG_pure {a : F t} (h : p a) : SoundG tb p (.pure (.ok a) : BuildE t F) := h
+theorem soundG_pure {a : F t} (h : p a) : SoundG nm p (.pure (.ok a) : BuildE t F) := h
 
-theorem soundG_gap {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) : SoundG tb p (.pure (.error r) : BuildE t F) :=
+theorem soundG_gap {r : EncodeGap} (h : r.Named nm) : SoundG nm p (.pure (.error r) : BuildE t F) :=
   reportable_one h
 
-theorem soundG_mono {x : BuildE t F} {p' : {u : TermTable} → F u → Prop} (hx : SoundG tb p x) (h : ∀ {u} (a : F u), p a → p' a) :
-    SoundG tb p' x := sound_mono hx h
+theorem soundG_mono {x : BuildE t F} {p' : {u : TermTable} → F u → Prop} (hx : SoundG nm p x)
+    (h : ∀ {u} (a : F u), p a → p' a) :
+    SoundG nm p' x := sound_mono hx h
 
-theorem soundG_look {α : Type} {P : α → Prop} {x : Except EncodeGaps α} {k : (a : α) → x = .ok a → BuildE t G} (hx : Sound tb P x)
-    (hk : ∀ a h, P a → SoundG tb q (k a h)) : SoundG tb q (look x k) := by
+theorem soundG_look {α : Type} {P : α → Prop} {x : Except EncodeGaps α} {k : (a : α) → x = .ok a → BuildE t G}
+    (hx : Sound nm P x)
+    (hk : ∀ a h, P a → SoundG nm q (k a h)) : SoundG nm q (look x k) := by
   cases x with
   | ok a => exact hk a rfl hx
   | error e => exact hx
 
-theorem soundG_needs {P : Prop} [Decidable P] {r : EncodeGap} {k : P → BuildE t F} (hr : r.isLayout = false ∧ r.within tb = true)
-    (hk : ∀ h, SoundG tb p (k h)) : SoundG tb p (needs P r k) := by
+theorem soundG_needs {P : Prop} [Decidable P] {r : EncodeGap} {k : P → BuildE t F} (hr : r.Named nm)
+    (hk : ∀ h, SoundG nm p (k h)) : SoundG nm p (needs P r k) := by
   unfold needs; split
   · exact hk _
   · exact soundG_gap hr
 
-theorem soundG_termOf {L : Layout} {a : Ty} {c : CodeIn L a t} {k : TmIn t (L.sort a) → BuildE t F} (ha : a.within tb = true)
-    (hk : ∀ x, SoundG tb p (k x)) : SoundG tb p (termOf c k) := soundG_needs ⟨rfl, ha⟩ fun _ => hk _
+theorem soundG_termOf {L : Layout} {a : Ty} {c : CodeIn L a t} {k : TmIn t (L.sort a) → BuildE t F}
+    (ha : a.within nm.types = true)
+    (hk : ∀ x, SoundG nm p (k x)) : SoundG nm p (termOf c k) := soundG_needs ⟨ha, nofun⟩ fun _ => hk _
 
-theorem soundG_orGap {r : EncodeGap} {o : Option (Make F)} (h : o.isSome) : GapsOk tb (orGap r o : BuildE t F) := by
+theorem soundG_orGap {r : EncodeGap} {o : Option (Make F)} (h : o.isSome) : GapsOk nm (orGap r o : BuildE t F) := by
   cases o with
   | none => cases h
   | some b => exact trivial
 
-theorem soundG_orGap_of {r : EncodeGap} {o : Option (Make F)} (h : o = none → r.isLayout = false) (hw : r.within tb = true) :
-    GapsOk tb (orGap r o : BuildE t F) := by
+theorem soundG_orGap_of {r : EncodeGap} {o : Option (Make F)} (h : o = none → r.Named nm) :
+    GapsOk nm (orGap r o : BuildE t F) := by
   cases o with
-  | none => exact soundG_gap ⟨h rfl, hw⟩
+  | none => exact soundG_gap (h rfl)
   | some b => exact trivial
 
 theorem gapsOk_sure {α : Type} {P : TermTable → α → Prop} {x : BuildE t fun _ => α} {p : α → Prop} {h : KeepsOk x P}
-    (hx : SoundG (F := fun _ => α) tb (fun a => p a) x) :
-    GapsOk tb (sure x h) := by
+    (hx : SoundG (F := fun _ => α) nm (fun a => p a) x) :
+    GapsOk nm (sure x h) := by
   rcases x with ⟨u, hu, e | a⟩
   · exact hx
   · exact trivial
 
-theorem soundG_placed {x : BuildE t F} {pl : NodeRef} (hx : SoundG tb p x) : SoundG tb p (placed pl x) := sound_placed hx
+theorem soundG_placed {x : BuildE t F} {pl : NodeRef} (hpl : nm.written pl) (hx : SoundG nm p x) :
+    SoundG nm p (placed pl x) :=
+  sound_placed hpl hx
 
 theorem soundG_both {x : BuildE t F} {y : {u : TermTable} → t.Le u → BuildE u G}
-    {k : {u v : TermTable} → t.Le u → F u → u.Le v → G v → BuildE v H} {s : {u : TermTable} → H u → Prop} (hx : SoundG tb p x)
-    (hy : ∀ {u} (h : t.Le u), SoundG tb q (y h))
-    (hk : ∀ {u v} (h : t.Le u) (a : F u) (h' : u.Le v) (b : G v), p a → q b → SoundG tb s (k h a h' b)) :
-    SoundG tb s (bothE x y k) := by
+    {k : {u v : TermTable} → t.Le u → F u → u.Le v → G v → BuildE v H} {s : {u : TermTable} → H u → Prop}
+    (hx : SoundG nm p x)
+    (hy : ∀ {u} (h : t.Le u), SoundG nm q (y h))
+    (hk : ∀ {u v} (h : t.Le u) (a : F u) (h' : u.Le v) (b : G v), p a → q b → SoundG nm s (k h a h' b)) :
+    SoundG nm s (bothE x y k) := by
   rcases x with ⟨u, h, r⟩
-  suffices ∀ z : BuildE u G, SoundG tb q z → SoundG tb s (z.bind fun h' b => match r, b with
+  suffices ∀ z : BuildE u G, SoundG nm q z → SoundG nm s (z.bind fun h' b => match r, b with
       | .ok a, .ok b => k h a h' b
       | .error e, .ok _ => .pure (.error e)
       | .ok _, .error e => .pure (.error e)
@@ -167,13 +181,14 @@ theorem soundG_both {x : BuildE t F} {y : {u : TermTable} → t.Le u → BuildE 
   · exact hk h _ h' _ hx hy
 
 /-- What holds of a value wherever a build gives one, joined with the build's own claim. -/
-theorem soundG_and {x : BuildE t F} {p' : {u : TermTable} → F u → Prop} (hx : SoundG tb p x) (h : KeepsOk x fun _ a => p' a) :
-    SoundG tb (fun a => p a ∧ p' a) x := by
+theorem soundG_and {x : BuildE t F} {p' : {u : TermTable} → F u → Prop} (hx : SoundG nm p x)
+    (h : KeepsOk x fun _ a => p' a) :
+    SoundG nm (fun a => p a ∧ p' a) x := by
   rcases x with ⟨u, hu, e | a⟩
   · exact hx
   · exact ⟨hx, h u (.refl _) a rfl⟩
 
-theorem SoundG.keeps {x : BuildE t F} (hx : SoundG tb p x) : KeepsOk x fun _ a => p a := by
+theorem SoundG.keeps {x : BuildE t F} (hx : SoundG nm p x) : KeepsOk x fun _ a => p a := by
   rcases x with ⟨u, hu, e | a⟩
   · exact fun _ _ _ h => nomatch h
   · exact fun _ _ _ h => by cases h; exact hx
@@ -187,47 +202,50 @@ theorem mem_errorsOf_map {f : α → β} {x : Except (List EncodeGaps) α} {r : 
   rwa [errorsOf_map] at h
 
 /-- Every gap a report collects is one check reports. -/
-def AllReported (tb : Nat) (x : Report t F) : Prop := ∀ r ∈ errorsOf x.val, r.Reportable tb
+def AllReported (nm : Nameable) (x : Report t F) : Prop := ∀ r ∈ errorsOf x.val, r.Reportable nm
 
-theorem allReported_pure {e : Except (List EncodeGaps) (F t)} (h : ∀ r ∈ errorsOf e, r.Reportable tb) : AllReported tb (.pure e) := h
+theorem allReported_pure {e : Except (List EncodeGaps) (F t)} (h : ∀ r ∈ errorsOf e, r.Reportable nm) :
+    AllReported nm (.pure e) := h
 
-theorem allReported_one {p : {u : TermTable} → F u → Prop} {x : BuildE t F} (hx : SoundG tb p x) : AllReported tb (.one x) :=
+theorem allReported_one {p : {u : TermTable} → F u → Prop} {x : BuildE t F} (hx : SoundG nm p x) :
+    AllReported nm (.one x) :=
   errorsOf_single hx
 
-theorem errorsOf_defined {p : α → Prop} {x : Except EncodeGaps α} (hx : Sound tb p x) :
-    ∀ r ∈ errorsOf (Defined.of x), r.Reportable tb := by
+theorem errorsOf_defined {p : α → Prop} {x : Except EncodeGaps α} (hx : Sound nm p x) :
+    ∀ r ∈ errorsOf (Defined.of x), r.Reportable nm := by
   cases x with
   | ok a => exact fun _ h => nomatch h
   | error e => exact errorsOf_single (x := .error e) (p := p) hx
 
-theorem allReported_check {x : Except (List EncodeGaps) α} (h : ∀ r ∈ errorsOf x, r.Reportable tb) :
-    AllReported tb (Report.check (t := t) x) := by
+theorem allReported_check {x : Except (List EncodeGaps) α} (h : ∀ r ∈ errorsOf x, r.Reportable nm) :
+    AllReported nm (Report.check (t := t) x) := by
   cases x <;> exact h
 
-theorem allReported_andThen {x : Report t F} {k : {u : TermTable} → t.Le u → F u → Report u G} (hx : AllReported tb x)
-    (hk : ∀ {u} (h : t.Le u) a, AllReported tb (k h a)) : AllReported tb (x.andThen k) := by
+theorem allReported_andThen {x : Report t F} {k : {u : TermTable} → t.Le u → F u → Report u G} (hx : AllReported nm x)
+    (hk : ∀ {u} (h : t.Le u) a, AllReported nm (k h a)) : AllReported nm (x.andThen k) := by
   rcases x with ⟨u, h, e | a⟩
   · exact hx
   · exact hk h a
 
-theorem allReported_look {p : α → Prop} {x : Except EncodeGaps α} {k : α → Report t F} (hx : Sound tb p x)
-    (hk : ∀ a, p a → AllReported tb (k a)) : AllReported tb (.look x k) := by
+theorem allReported_look {p : α → Prop} {x : Except EncodeGaps α} {k : α → Report t F} (hx : Sound nm p x)
+    (hk : ∀ a, p a → AllReported nm (k a)) : AllReported nm (.look x k) := by
   cases x with
   | ok a => exact hk a hx
   | error e => exact errorsOf_single (x := .error e) (p := p) hx
 
-theorem allReported_both [Stays P] {x : Report t (In P)} {y : (u : TermTable) → Report u (In Q)} (hx : AllReported tb x)
-    (hy : ∀ u, AllReported tb (y u)) : AllReported tb (x.both y) := by
+theorem allReported_both [Stays P] {x : Report t (In P)} {y : (u : TermTable) → Report u (In Q)} (hx : AllReported nm x)
+    (hy : ∀ u, AllReported nm (y u)) : AllReported nm (x.both y) := by
   intro r hr
   replace hr := mem_errorsOf_map hr
   rw [errorsOf_both, List.mem_append] at hr
   exact hr.elim (hx r) (hy _ r)
 
-theorem reportable_of {x : Report t F} {r : EncodeGaps} (hr : r ∈ errorsOf x.val) (hx : AllReported tb x) : r.Reportable tb := hx r hr
+theorem reportable_of {x : Report t F} {r : EncodeGaps} (hr : r ∈ errorsOf x.val) (hx : AllReported nm x) :
+    r.Reportable nm := hx r hr
 
 theorem allReported_ofMemAll {β : α → Type} {P : TermTable → (x : α) → β x → Prop} [∀ x, Stays fun X b => P X x b] : {xs : List α} →
-    {f : (x : α) → x ∈ xs → (u : TermTable) → Report u (In fun X b => P X x b)} → (∀ x h u, AllReported tb (f x h u)) →
-    {t : TermTable} → AllReported tb (Report.ofMemAll f (t := t))
+    {f : (x : α) → x ∈ xs → (u : TermTable) → Report u (In fun X b => P X x b)} → (∀ x h u, AllReported nm (f x h u)) →
+    {t : TermTable} → AllReported nm (Report.ofMemAll f (t := t))
   | [], _, _, _ => fun _ h => nomatch h
   | _ :: _, _, h, _ => fun r hr => by
     replace hr := mem_errorsOf_map hr
@@ -254,20 +272,13 @@ theorem sorted_of_find (hL : SortedLayout L T) {t : Ty} {x : Nat × Nat} (h : L.
   subst hu
   exact hL.types _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
-theorem lacks_gap {t : Ty} (h : (lacks T t).isLayout = true) : t.sorted T = true := by
-  unfold lacks at h; split at h
-  · assumption
-  · cases h
+theorem lacks_named {t : Ty} (h : t.within nm.types = true) (hs : t.sorted T = false) : (lacks T t).Named nm := by
+  simp only [lacks, hs]
+  exact ⟨h, nofun⟩
 
-theorem within_lacks {t : Ty} (h : t.within tb = true) : (lacks T t).within tb = true := by
-  unfold lacks; split <;> simp [EncodeGap.within, Unencodable.within, h]
-
-theorem sound_lacks {α : Type} {t : Ty} {o : Option α} (ha : Avail tb L T t) (hf : L.Has T t → o.isSome = true) :
-    Sound tb (fun a => o = some a) (need (lacks T t) o) :=
-  sound_need (fun ho => by
-    cases hg : (lacks T t).isLayout with
-    | false => rfl
-    | true => have := hf (ha (lacks_gap hg)); simp [ho] at this) (within_lacks ha.within)
+theorem sound_lacks {α : Type} {t : Ty} {o : Option α} (ha : Avail nm.types L T t) (hf : L.Has T t → o.isSome = true) :
+    Sound nm (fun a => o = some a) (need (lacks T t) o) :=
+  sound_need fun ho => lacks_named ha.within (Bool.eq_false_iff.2 fun hs => by have := hf (ha hs); simp [ho] at this)
 
 theorem has_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) {x : Nat × Nat} (h : L.find? t = some x) : L.Has T t :=
   ha (sorted_of_find hL h)
@@ -275,7 +286,8 @@ theorem has_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) {x : 
 end
 
 section
-variable (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+variable (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+    (H : List HandleSite)
 
 def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
 
@@ -298,27 +310,27 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .ownQuery, [r, i, o], n => .ownQuery n r i o ∈ H
   | .ownQuery, _, _ => True
   | .callers, _, _ => True
-  | k, a, _ => Avail tb L T (.dsl k a)
+  | k, a, _ => Avail nm.types L T (.dsl k a)
 
 mutual
 /-- A code is fit to encode with: its type is available, a function's every call is sound with fit results, and a
 named dsl code names a declared or covered site. -/
 def CodeOk : (a : Ty) → (coded L a).Code → Prop
-  | .fn ps r, f => ∀ (t : TermTable) (ht : f.ok t) (xs : CodesIn L ps t), CodesOk ps xs.val → Avail tb L T r →
-      SoundG tb (fun o => CodeOk r o.1.val) (f.run ht xs)
-  | .dsl k a, c => DslOk tb L P ds H k a c
-  | .int, _ => Avail tb L T .int
-  | .span, _ => Avail tb L T .span
-  | .bool, _ => Avail tb L T .bool
-  | .str, _ => Avail tb L T .str
-  | .point u, _ => Avail tb L T (.point u)
-  | .id, _ => Avail tb L T .id
-  | .param i, _ => Avail tb L T (.param i)
-  | .list t, _ => Avail tb L T (.list t)
-  | .bag t, _ => Avail tb L T (.bag t)
-  | .tuple ts, _ => Avail tb L T (.tuple ts)
-  | .adt i a, _ => Avail tb L T (.adt i a)
-  | .table k v, _ => Avail tb L T (.table k v)
+  | .fn ps r, f => ∀ (t : TermTable) (ht : f.ok t) (xs : CodesIn L ps t), CodesOk ps xs.val → Avail nm.types L T r →
+      SoundG nm (fun o => CodeOk r o.1.val) (f.run ht xs)
+  | .dsl k a, c => DslOk nm L P ds H k a c
+  | .int, _ => Avail nm.types L T .int
+  | .span, _ => Avail nm.types L T .span
+  | .bool, _ => Avail nm.types L T .bool
+  | .str, _ => Avail nm.types L T .str
+  | .point u, _ => Avail nm.types L T (.point u)
+  | .id, _ => Avail nm.types L T .id
+  | .param i, _ => Avail nm.types L T (.param i)
+  | .list t, _ => Avail nm.types L T (.list t)
+  | .bag t, _ => Avail nm.types L T (.bag t)
+  | .tuple ts, _ => Avail nm.types L T (.tuple ts)
+  | .adt i a, _ => Avail nm.types L T (.adt i a)
+  | .table k v, _ => Avail nm.types L T (.table k v)
 def CodesOk : (ts : List Ty) → (codeds L ts).Code → Prop
   | [], () => True
   | t :: ts, (c, cs) => CodeOk t c ∧ CodesOk ts cs
@@ -329,20 +341,22 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
-theorem codeOk_term : {a : Ty} → a.termCoded = true → Avail tb L T a → (c : (coded L a).Code) → CodeOk tb L P ds H a c
+theorem codeOk_term : {a : Ty} → a.termCoded = true → Avail nm.types L T a →
+    (c : (coded L a).Code) → CodeOk nm L P ds H a c
   | .fn .., h, _, _ => by simp [Ty.termCoded] at h
   | .dsl k a, h, ha, _ => by cases k <;> first | exact ha | simp [Ty.termCoded, Dsl.coding] at h
   | .int, _, ha, _ | .str, _, ha, _ | .point _, _, ha, _ | .id, _, ha, _ | .param _, _, ha, _ | .list _, _, ha, _ | .bag _, _, ha, _
   | .tuple _, _, ha, _ | .adt .., _, ha, _ | .table .., _, ha, _ | .span, _, ha, _ | .bool, _, ha, _ => ha
 
-theorem avail_of_term : {a : Ty} → a.termCoded = true → {c : (coded L a).Code} → CodeOk tb L P ds H a c → Avail tb L T a
+theorem avail_of_term : {a : Ty} → a.termCoded = true →
+    {c : (coded L a).Code} → CodeOk nm L P ds H a c → Avail nm.types L T a
   | .fn .., h, _, _ => by simp [Ty.termCoded] at h
   | .dsl k a, h, _, ha => by cases k <;> first | exact ha | simp [Ty.termCoded, Dsl.coding] at h
   | .int, _, _, ha | .str, _, _, ha | .point _, _, _, ha | .id, _, _, ha | .param _, _, _, ha | .list _, _, _, ha | .bag _, _, _, ha
   | .tuple _, _, _, ha | .adt .., _, _, ha | .table .., _, _, ha | .span, _, _, ha | .bool, _, _, ha => ha
 
-theorem codesOk_terms : {ts : List Ty} → termsCoded ts → (∀ a ∈ ts, Avail tb L T a) → (cs : (codeds L ts).Code) →
-    CodesOk tb L P ds H ts cs
+theorem codesOk_terms : {ts : List Ty} → termsCoded ts → (∀ a ∈ ts, Avail nm.types L T a) → (cs : (codeds L ts).Code) →
+    CodesOk nm L P ds H ts cs
   | [], _, _, _ => trivial
   | _ :: _, h, ha, cs => ⟨codeOk_term (h _ (.head _)) (ha _ (.head _)) cs.1,
       codesOk_terms (fun a hm => h a (.tail _ hm)) (fun a hm => ha a (.tail _ hm)) cs.2⟩
@@ -350,26 +364,27 @@ theorem codesOk_terms : {ts : List Ty} → termsCoded ts → (∀ a ∈ ts, Avai
 section
 variable {t : TermTable}
 
-theorem codeOk_placed {pl : NodeRef} : {a : Ty} → {c : CodeIn L a t} → CodeOk tb L P ds H a c.val →
-    CodeOk tb L P ds H a (CodeIn.placed pl a c).val
-  | .fn _ _, _, h => fun u ht xs hxs ha => soundG_placed (h u ht xs hxs ha)
+theorem codeOk_placed {pl : NodeRef} (hpl : nm.written pl) : {a : Ty} →
+    {c : CodeIn L a t} → CodeOk nm L P ds H a c.val →
+    CodeOk nm L P ds H a (CodeIn.placed pl a c).val
+  | .fn _ _, _, h => fun u ht xs hxs ha => soundG_placed hpl (h u ht xs hxs ha)
   | .dsl _ _, _, h | .list _, _, h | .int, _, h | .str, _, h | .tuple _, _, h | .adt .., _, h
   | .param _, _, h | .bag _, _, h | .table .., _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => h
 
-theorem codesOk_append : {a b : List Ty} → (xs : CodesIn L a t) → (ys : CodesIn L b t) → CodesOk tb L P ds H a xs.val →
-    CodesOk tb L P ds H b ys.val → CodesOk tb L P ds H (a ++ b) (CodesIn.append xs ys).val
+theorem codesOk_append : {a b : List Ty} → (xs : CodesIn L a t) → (ys : CodesIn L b t) → CodesOk nm L P ds H a xs.val →
+    CodesOk nm L P ds H b ys.val → CodesOk nm L P ds H (a ++ b) (CodesIn.append xs ys).val
   | [], _, _, _, _, h => h
   | _ :: _, _, xs, ys, h, h' => ⟨h.1, codesOk_append xs.tl ys h.2 h'⟩
 
-theorem codeOk_var : {Γ : List Ty} → {a : Ty} → (v : Var Γ a) → (σ : CodesIn L Γ t) → CodesOk tb L P ds H Γ σ.val →
-    CodeOk tb L P ds H a (lookupVar v σ).val
+theorem codeOk_var : {Γ : List Ty} → {a : Ty} → (v : Var Γ a) → (σ : CodesIn L Γ t) → CodesOk nm L P ds H Γ σ.val →
+    CodeOk nm L P ds H a (lookupVar v σ).val
   | _ :: _, _, .here, _, h => h.1
   | _ :: _, _, .there v, σ, h => codeOk_var v σ.tl h.2
 
 /-- A code whose results are terms is fit where each gap of its calls is reportable. -/
 theorem codeOk_closed {ps : List Ty} {r : Ty} {f : {u : TermTable} → CodesIn L ps u → BuildE u (CondIn L r)}
-    (h : ∀ {u} (xs : CodesIn L ps u), CodesOk tb L P ds H ps xs.val → Avail tb L T r → GapsOk tb (f xs))
-    (hr : r.termCoded = true := by rfl) : CodeOk tb L P ds H (.fn ps r) (closed (t := t) f).val :=
+    (h : ∀ {u} (xs : CodesIn L ps u), CodesOk nm L P ds H ps xs.val → Avail nm.types L T r → GapsOk nm (f xs))
+    (hr : r.termCoded = true := by rfl) : CodeOk nm L P ds H (.fn ps r) (closed (t := t) f).val :=
   fun _ _ xs hxs ha => soundG_mono (h xs hxs ha) fun o _ => codeOk_term hr ha o.1.val
 
 end
@@ -524,7 +539,7 @@ theorem defaultsS_isSome (hL : SortedLayout L T) : {item : List Ty} → (∀ t �
     simp [G.defaultsS, hb, hbs]
 
 theorem gapsOk_foundDefault (hL : SortedLayout L T) {a : Ty} (h : L.Has T a) (hs : a.sorted T = true) {t : TermTable} :
-    GapsOk tb (orGap (lacks T a) (G.defaultT L T a) : BuildE t (TmIn · (L.sort a))) := soundG_orGap (defaultT_isSome hL h hs)
+    GapsOk nm (orGap (lacks T a) (G.defaultT L T a) : BuildE t (TmIn · (L.sort a))) := soundG_orGap (defaultT_isSome hL h hs)
 
 end
 
@@ -541,25 +556,26 @@ theorem got_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) {x : 
 
 theorem avail_of_got {t : Ty} (h : Got tb L T t) : Avail tb L T t := ⟨h.within, fun _ => h.1⟩
 
-theorem foundOf_sound (hL : SortedLayout L T) {t : Ty} (ha : Avail tb L T t) (hf : L.Has T t → (L.find? t).isSome = true) :
-    Sound tb (fun _ => Got tb L T t) (Found.of L T t) := by
+theorem foundOf_sound (hL : SortedLayout L T) {t : Ty} (ha : Avail nm.types L T t)
+    (hf : L.Has T t → (L.find? t).isSome = true) :
+    Sound nm (fun _ => Got nm.types L T t) (Found.of L T t) := by
   unfold Found.of; split
   · rename_i d n h; exact got_of_find hL ha h
   · rename_i h
     have := sound_lacks (o := L.find? t) ha hf
     rw [h] at this; exact this
 
-theorem tupleD_sound (hL : SortedLayout L T) {ts : List Ty} (ha : Avail tb L T (.tuple ts)) :
-    Sound tb (fun d => (∃ n, L.find? (.tuple ts) = some (d, n)) ∧ Got tb L T (.tuple ts)) (tupleD L T ts) := by
+theorem tupleD_sound (hL : SortedLayout L T) {ts : List Ty} (ha : Avail nm.types L T (.tuple ts)) :
+    Sound nm (fun d => (∃ n, L.find? (.tuple ts) = some (d, n)) ∧ Got nm.types L T (.tuple ts)) (tupleD L T ts) := by
   unfold tupleD; split
   · rename_i d n h; exact ⟨⟨n, h⟩, got_of_find hL ha h⟩
   · rename_i h
-    cases hg : (lacks T (.tuple ts)).isLayout with
-    | false => exact reportable_one ⟨hg, within_lacks ha.within⟩
-    | true => have := (Layout.HasWith_tuple.1 (ha (lacks_gap hg))).2; simp [h] at this
+    exact reportable_one (lacks_named ha.within (Bool.eq_false_iff.2 fun hs => by
+      have := (Layout.HasWith_tuple.1 (ha hs)).2; simp [h] at this))
 
-theorem variant_sound (hL : SortedLayout L T) {a : Ty} (ha : Avail tb L T a) (hf : L.Has T a → (L.find? a).isSome = true) {k : Nat}
-    {fs : ArgsIn t} {hs : L.sort a = .dt (L.dtOf a)} : GapsOk tb (variant T a k fs hs) :=
+theorem variant_sound (hL : SortedLayout L T) {a : Ty} (ha : Avail nm.types L T a)
+    (hf : L.Has T a → (L.find? a).isSome = true) {k : Nat}
+    {fs : ArgsIn t} {hs : L.sort a = .dt (L.dtOf a)} : GapsOk nm (variant T a k fs hs) :=
   soundG_look (foundOf_sound hL ha hf) fun _ _ _ => soundG_ofG trivial
 
 theorem has_adt {i : Nat} {a : List Ty} (h : L.Has T (.adt i a)) : (L.find? (.adt i a)).isSome = true := (Layout.HasWith_adt.1 h).2
@@ -577,9 +593,9 @@ theorem has_table_coll {k v : Ty} (h : L.Has T (.table k v)) :
     (L.find? (.table k v)).isSome = true ∧ (L.find? (.tuple [Ty.bool, k, v])).isSome = true :=
   ⟨(Layout.HasWith_table.1 h).2.2.2, (Layout.HasWith_table.1 h).2.2.1⟩
 
-theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avail tb L T c)
+theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avail nm.types L T c)
     (hf : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true) :
-    Sound tb (fun r => L.find? c = some (r.1, r.2.1) ∧ Got tb L T c) (collD L T c item) := by
+    Sound nm (fun r => L.find? c = some (r.1, r.2.1) ∧ Got nm.types L T c) (collD L T c item) := by
   unfold collD
   cases hc : L.coll? c item with
   | some r =>
@@ -587,11 +603,9 @@ theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avai
     have h := (Layout.coll?_eq.1 hc).1
     exact ⟨h, got_of_find hL ha h⟩
   | none =>
-    cases hg : (lacks T c).isLayout with
-    | false => exact reportable_one ⟨hg, within_lacks ha.within⟩
-    | true =>
-      have := Layout.coll?_isSome.2 (hf (ha (lacks_gap hg)))
-      rw [hc] at this; cases this
+    exact reportable_one (lacks_named ha.within (Bool.eq_false_iff.2 fun hs => by
+      have := Layout.coll?_isSome.2 (hf (ha hs))
+      rw [hc] at this; cases this))
 
 theorem got_bag {a : Ty} (h : Got tb L T (.bag a)) : Got tb L T a ∧ (L.find? (.bag a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
@@ -625,22 +639,24 @@ theorem got_adt {i : Nat} {a : List Ty} (h : Got tb L T (.adt i a)) :
   simp only [Ty.sorted_adt, List.all_eq_true] at hs
   exact fun v hv' t ht => ⟨hv v hv' t ht, hs v hv' t ht, TypeDecl.altsAt_within hw v hv' t ht⟩
 
-theorem defaultItems_sound (hL : SortedLayout L T) {item : List Ty} (h : ∀ a ∈ item, Got tb L T a) :
-    GapsOk tb (G.defaultItems L T item (t := t)) :=
+theorem defaultItems_sound (hL : SortedLayout L T) {item : List Ty} (h : ∀ a ∈ item, Got nm.types L T a) :
+    GapsOk nm (G.defaultItems L T item (t := t)) :=
   soundG_orGap (defaultsS_isSome hL fun a ha => ⟨(h a ha).has, (h a ha).sorted⟩)
 
-theorem emptySlots_sound (hL : SortedLayout L T) {item : List Ty} (h : ∀ a ∈ item, Got tb L T a) (n : Nat) :
-    GapsOk tb (G.emptySlots L T item n (t := t)) :=
+theorem emptySlots_sound (hL : SortedLayout L T) {item : List Ty} (h : ∀ a ∈ item, Got nm.types L T a) (n : Nat) :
+    GapsOk nm (G.emptySlots L T item n (t := t)) :=
   soundG_bind (defaultItems_sound hL h) fun _ _ _ => soundG_ofG trivial
 
-theorem collOf_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (S : SlotsIn t (item.map L.sort)) (ha : Avail tb L T c)
+theorem collOf_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (S : SlotsIn t (item.map L.sort))
+    (ha : Avail nm.types L T c)
     (hf : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    {hs : L.sort c = .dt (L.dtOf c)} (hi : Got tb L T c → ∀ a ∈ item, Got tb L T a) : GapsOk tb (G.collOf L T c item S hs) :=
+    {hs : L.sort c = .dt (L.dtOf c)} (hi : Got nm.types L T c → ∀ a ∈ item, Got nm.types L T a) :
+    GapsOk nm (G.collOf L T c item S hs) :=
   soundG_look (collD_sound hL ha hf) fun _ _ hr =>
     soundG_bind (defaultItems_sound hL (hi hr.2)) fun _ _ _ => soundG_ofG trivial
 
-theorem listOf_sound (hL : SortedLayout L T) {a : Ty} (items : TmsIn (L.sort a) t) (ha : Avail tb L T (.list a)) :
-    GapsOk tb (G.listOf L T a items) :=
+theorem listOf_sound (hL : SortedLayout L T) {a : Ty} (items : TmsIn (L.sort a) t) (ha : Avail nm.types L T (.list a)) :
+    GapsOk nm (G.listOf L T a items) :=
   soundG_look (collD_sound hL ha has_list_coll) fun _ _ hr =>
     soundG_bind (gapsOk_foundDefault hL (got_list hr.2).1.has (got_list hr.2).1.sorted) fun _ _ _ => soundG_ofG trivial
 
@@ -651,26 +667,27 @@ variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDecl
 
 mutual
 theorem encodePat_sound (hL : SortedLayout L T) : {a : Ty} → {Δ : List Ty} → {t : TermTable} → (p : Pat T a Δ) → (s : CodeIn L a t) →
-    CodeOk tb L P ds H a s.val → SoundG tb (fun r => CodesOk tb L P ds H Δ r.2.val) (encodePat L p s)
+    CodeOk nm L P ds H a s.val → SoundG nm (fun r => CodesOk nm L P ds H Δ r.2.val) (encodePat L p s)
   | _, _, _, .wild, _, _ | _, _, _, .int _, _, _ | _, _, _, .str _, _, _ | _, _, _, .bool _, _, _ => by
     rw [encodePat]; exact soundG_ofG trivial
   | _, _, _, .bind, _, h => by rw [encodePat]; exact soundG_ofG ⟨h, trivial⟩
   | _, _, _, @Pat.tuple _ ts _ ps, s, h => by
     rw [encodePat]
     exact soundG_look (foundOf_sound hL h has_tuple) fun F _ hd => soundG_build fun _ xs =>
-      soundG_needs ⟨rfl, hd.within⟩ fun hc => encodePats_sound hL ps _
+      soundG_needs ⟨hd.within, nofun⟩ fun hc => encodePats_sound hL ps _
         (codesOk_terms hc (fun a ha => avail_of_got (got_tuple hd a ha)) _)
   | _, _, _, @Pat.ctor _ i args _ v ps, s, h => by
     rw [encodePat]
     refine soundG_look (foundOf_sound hL h has_adt) fun F _ hd => soundG_build fun _ xs =>
-      soundG_needs ⟨rfl, Ty.within_tuple.2 (TypeDecl.altsAt_within hd.within _ (List.get_mem _ _))⟩ fun hc => ?_
+      soundG_needs ⟨Ty.within_tuple.2 (TypeDecl.altsAt_within hd.within _ (List.get_mem _ _)), nofun⟩ fun hc => ?_
     exact soundG_bind (encodePats_sound hL ps _ (codesOk_terms hc
       (fun a ha => avail_of_got (got_adt hd _ (List.get_mem _ _) a ha)) _)) fun _ _ hr => soundG_ofG hr
   | _, _, _, .as p, s, h => by
     rw [encodePat]
     exact soundG_bind (encodePat_sound hL p s h) fun _ _ hδ => soundG_pure (codesOk_append _ _ hδ ⟨h, trivial⟩)
 theorem encodePats_sound (hL : SortedLayout L T) : {ts : List Ty} → {Δ : List Ty} → {t : TermTable} → (ps : Pats T ts Δ) →
-    (ss : CodesIn L ts t) → CodesOk tb L P ds H ts ss.val → SoundG tb (fun r => CodesOk tb L P ds H Δ r.2.val) (encodePats L ps ss)
+    (ss : CodesIn L ts t) → CodesOk nm L P ds H ts ss.val → SoundG nm (fun r => CodesOk nm L P ds H Δ r.2.val)
+    (encodePats L ps ss)
   | _, _, _, .nil, _, _ => by rw [encodePats]; exact soundG_ofG trivial
   | _, _, _, .cons p ps, _, h => by
     rw [encodePats]
@@ -686,43 +703,49 @@ variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDecl
 theorem within_avails {ts : List Ty} (h : ∀ a ∈ ts, Avail tb L T a) : (Ty.tuple ts).within tb = true :=
   Ty.within_tuple.2 fun a ha => (h a ha).within
 
-theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : ps.map L.sort = ss) (hps : ∀ a ∈ ps, Avail tb L T a)
-    (hr : Avail tb L T r) : {t : TermTable} → (f : CodeIn L (.fn ps r) t) → CodeOk tb L P ds H (.fn ps r) f.val → (S : List (Slot ss)) →
-    (hS : SlotsValid t S) → GapsOk tb (slotTerms hss f S hS)
+theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : ps.map L.sort = ss)
+    (hps : ∀ a ∈ ps, Avail nm.types L T a)
+    (hr : Avail nm.types L T r) : {t : TermTable} → (f : CodeIn L (.fn ps r) t) → CodeOk nm L P ds H (.fn ps r) f.val →
+    (S : List (Slot ss)) →
+    (hS : SlotsValid t S) → GapsOk nm (slotTerms hss f S hS)
   | _, _, _, [], _ => soundG_pure trivial
-  | _, f, hf, _ :: S, _ => soundG_needs ⟨rfl, within_avails hps⟩ fun hp =>
+  | _, f, hf, _ :: S, _ => soundG_needs ⟨within_avails hps, nofun⟩ fun hp =>
     soundG_bind (hf _ f.valid _ (codesOk_terms hp hps _) hr) fun h _ _ => soundG_termOf hr.within fun _ =>
       soundG_bind (slotTerms_sound hss hps hr (f.up h) hf S _) fun _ _ _ => soundG_pure trivial
 
 theorem overSlots_sound {ps : List Ty} {r o : Ty} {ss : List SmtSort} {hss : ps.map L.sort = ss} {f : CodeIn L (.fn ps r) t}
-    (hf : CodeOk tb L P ds H (.fn ps r) f.val) (hps : ∀ a ∈ ps, Avail tb L T a) (hr : Avail tb L T r) {S : SlotsIn t ss}
+    (hf : CodeOk nm L P ds H (.fn ps r) f.val) (hps : ∀ a ∈ ps, Avail nm.types L T a) (hr : Avail nm.types L T r)
+    {S : SlotsIn t ss}
     {use : {u : TermTable} → SlotsIn u ss → TmsIn (L.sort r) u → Build u (TmIn · (L.sort o))} {ho : o.termCoded = true} :
-    GapsOk tb (overSlots hss f S use ho) := soundG_bind (slotTerms_sound hss hps hr f hf _ _) fun _ _ _ => soundG_ofG trivial
+    GapsOk nm (overSlots hss f S use ho) := soundG_bind (slotTerms_sound hss hps hr f hf _ _) fun _ _ _ => soundG_ofG trivial
 
 theorem mapOver_sound (hL : SortedLayout L T) {ps : List Ty} {r : Ty} {ss : List SmtSort} {hss : ps.map L.sort = ss}
-    {f : CodeIn L (.fn ps r) t} (hf : CodeOk tb L P ds H (.fn ps r) f.val) (hps : ∀ a ∈ ps, Avail tb L T a) (hr : Avail tb L T r)
+    {f : CodeIn L (.fn ps r) t} (hf : CodeOk nm L P ds H (.fn ps r) f.val) (hps : ∀ a ∈ ps, Avail nm.types L T a)
+    (hr : Avail nm.types L T r)
     {S : SlotsIn t ss} {c : Ty} {item : List Ty} {N : SlotItems ss → Tm (L.sort r) → SlotItems (item.map L.sort)}
     {hN : ∀ {u xs q}, xs.Valid u → q.Valid u → (N xs q).Valid u} {hs : L.sort c = .dt (L.dtOf c)} {hc : c.termCoded = true}
-    (ha : Avail tb L T c) (hfind : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : Got tb L T c → ∀ a ∈ item, Got tb L T a) : GapsOk tb (mapOver T hss f S c item N hN hs hc) :=
+    (ha : Avail nm.types L T c)
+    (hfind : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
+    (hi : Got nm.types L T c → ∀ a ∈ item, Got nm.types L T a) : GapsOk nm (mapOver T hss f S c item N hN hs hc) :=
   soundG_bind (slotTerms_sound hss hps hr f hf _ _) fun _ _ _ => soundG_bind (collOf_sound hL _ ha hfind hi) fun _ _ _ => soundG_ofG trivial
 
 theorem viewOver_sound (hL : SortedLayout L T) {ss : List SmtSort} {S : SlotsIn t ss} {c : Ty} {item : List Ty}
     {N : SlotItems ss → SlotItems (item.map L.sort)} {hN : ∀ {u xs}, xs.Valid u → (N xs).Valid u} {hs : L.sort c = .dt (L.dtOf c)}
-    {hc : c.termCoded = true} (ha : Avail tb L T c)
+    {hc : c.termCoded = true} (ha : Avail nm.types L T c)
     (hfind : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : Got tb L T c → ∀ a ∈ item, Got tb L T a) : GapsOk tb (viewOver T S c item N hN hs hc) :=
+    (hi : Got nm.types L T c → ∀ a ∈ item, Got nm.types L T a) : GapsOk nm (viewOver T S c item N hN hs hc) :=
   soundG_build fun _ _ => soundG_bind (collOf_sound hL _ ha hfind hi) fun _ _ _ => soundG_pure trivial
 
 theorem onBag_sound (hL : SortedLayout L T) {F : TermTable → Type} {p : {u : TermTable} → F u → Prop} {a : Ty} {b : TmIn t (L.sort (.bag a))}
-    {k : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort a] → BuildE u F} (hb : Avail tb L T (.bag a))
-    (hk : ∀ {u} (h : t.Le u) dt S, Got tb L T a → SoundG tb p (k h dt S)) : SoundG tb p (onBag T a b k) :=
+    {k : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort a] → BuildE u F} (hb : Avail nm.types L T (.bag a))
+    (hk : ∀ {u} (h : t.Le u) dt S, Got nm.types L T a → SoundG nm p (k h dt S)) : SoundG nm p (onBag T a b k) :=
   soundG_look (collD_sound hL hb has_bag_coll) fun _ _ hr => soundG_after fun h S => hk h _ S (got_bag hr.2).1
 
 theorem onTable_sound (hL : SortedLayout L T) {F : TermTable → Type} {p : {u : TermTable} → F u → Prop} {k v : Ty}
     {x : TmIn t (L.sort (.table k v))} {g : {u : TermTable} → t.Le u → Nat → SlotsIn u [L.sort k, L.sort v] → BuildE u F}
-    (hx : Avail tb L T (.table k v)) (hk : ∀ {u} (h : t.Le u) dt S, Got tb L T k → Got tb L T v → SoundG tb p (g h dt S)) :
-    SoundG tb p (onTable T k v x g) :=
+    (hx : Avail nm.types L T (.table k v))
+    (hk : ∀ {u} (h : t.Le u) dt S, Got nm.types L T k → Got nm.types L T v → SoundG nm p (g h dt S)) :
+    SoundG nm p (onTable T k v x g) :=
   soundG_look (collD_sound hL hx has_table_coll) fun _ _ hr => soundG_after fun h S => hk h _ S (got_table hr.2).1 (got_table hr.2).2.1
 
 theorem avails1 {a : Ty} (h : Got tb L T a) : ∀ b ∈ [a], Avail tb L T b := by simpa using avail_of_got h
@@ -731,30 +754,31 @@ theorem avails2 {k v : Ty} (hk : Got tb L T k) (hv : Got tb L T v) : ∀ b ∈ [
 
 theorem bagOver_sound (hL : SortedLayout L T) {a r o : Ty}
     {use : Nat → {u : TermTable} → SlotsIn u [L.sort a] → TmsIn (L.sort r) u → Build u (TmIn · (L.sort o))}
-    {xs : CodesIn L [.bag a, .fn [a] r] t} {ho : o.termCoded = true} (hr : Avail tb L T r)
-    (hxs : CodesOk tb L P ds H [.bag a, .fn [a] r] xs.val) : GapsOk tb (bagOver T a r o use xs ho) :=
+    {xs : CodesIn L [.bag a, .fn [a] r] t} {ho : o.termCoded = true} (hr : Avail nm.types L T r)
+    (hxs : CodesOk nm L P ds H [.bag a, .fn [a] r] xs.val) : GapsOk nm (bagOver T a r o use xs ho) :=
   onBag_sound hL hxs.1 fun _ _ _ ha => overSlots_sound hxs.2.1 (avails1 ha) hr
 
 theorem tableOver_sound (hL : SortedLayout L T) {k v r o : Ty}
     {use : Nat → {u : TermTable} → SlotsIn u [L.sort k, L.sort v] → TmsIn (L.sort r) u → Build u (TmIn · (L.sort o))}
-    {xs : CodesIn L [.table k v, .fn [k, v] r] t} {ho : o.termCoded = true} (hr : Avail tb L T r)
-    (hxs : CodesOk tb L P ds H [.table k v, .fn [k, v] r] xs.val) : GapsOk tb (tableOver T k v r o use xs ho) :=
+    {xs : CodesIn L [.table k v, .fn [k, v] r] t} {ho : o.termCoded = true} (hr : Avail nm.types L T r)
+    (hxs : CodesOk nm L P ds H [.table k v, .fn [k, v] r] xs.val) : GapsOk nm (tableOver T k v r o use xs ho) :=
   onTable_sound hL hxs.1 fun _ _ _ hk hv => overSlots_sound hxs.2.1 (avails2 hk hv) hr
 
 theorem eqFns_build_sound : {t : TermTable} → {ts : List Ty} → {f : {u : TermTable} → (a : Ty) → a ∈ ts → BuildE u (EqIn (L.sort a))} →
-    (∀ {u} a h, GapsOk tb (f (u := u) a h)) → GapsOk tb (EqFns.build ts f (t := t))
+    (∀ {u} a h, GapsOk nm (f (u := u) a h)) → GapsOk nm (EqFns.build ts f (t := t))
   | _, [], _, _ => soundG_pure trivial
   | _, _ :: _, _, h => soundG_bind (h _ _) fun _ _ _ => soundG_bind (eqFns_build_sound fun a _ => h a _) fun _ _ _ => soundG_pure trivial
 
 theorem eqFnss_build_sound : {t : TermTable} → {vs : List (Alt Ty)} →
     {f : {u : TermTable} → (a : Alt Ty) → a ∈ vs → BuildE u (In (EqFns.Valid (L := L) (ts := a.tys)))} →
-    (∀ {u} a h, GapsOk tb (f (u := u) a h)) → GapsOk tb (EqFnss.build vs f (t := t))
+    (∀ {u} a h, GapsOk nm (f (u := u) a h)) → GapsOk nm (EqFnss.build vs f (t := t))
   | _, [], _, _ => soundG_pure trivial
   | _, _ :: _, _, h => soundG_bind (h _ _) fun _ _ _ => soundG_bind (eqFnss_build_sound fun a _ => h a _) fun _ _ _ => soundG_pure trivial
 
-theorem eqFn_sound (hL : SortedLayout L T) : (a : Ty) → Avail tb L T a → {t : TermTable} → GapsOk tb (G.eqFn L T a (t := t))
+theorem eqFn_sound (hL : SortedLayout L T) : (a : Ty) → Avail nm.types L T a → {t : TermTable} → GapsOk nm
+    (G.eqFn L T a (t := t))
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => by rw [G.eqFn]; exact soundG_pure trivial
-  | .dsl _ _, ha, _ => by rw [G.eqFn]; split <;> first | exact soundG_pure trivial | exact soundG_gap ⟨rfl, ha.within⟩
+  | .dsl _ _, ha, _ => by rw [G.eqFn]; split <;> first | exact soundG_pure trivial | exact soundG_gap ⟨ha.within, nofun⟩
   | .tuple ts, ha, _ => by
     rw [G.eqFn]; split
     · exact soundG_pure trivial
@@ -783,23 +807,24 @@ theorem eqFn_sound (hL : SortedLayout L T) : (a : Ty) → Avail tb L T a → {t 
     have hv := (got_list hr.2).1
     exact soundG_bind (gapsOk_foundDefault hL hv.has hv.sorted) fun _ _ _ =>
       soundG_bind (eqFn_sound hL a (avail_of_got hv)) fun _ _ _ => soundG_pure trivial
-  | .fn .., ha, _ | .param _, ha, _ => by rw [G.eqFn]; exact soundG_gap ⟨rfl, ha.within⟩
+  | .fn .., ha, _ | .param _, ha, _ => by rw [G.eqFn]; exact soundG_gap ⟨ha.within, nofun⟩
 termination_by a => a.size T
 
-theorem eqCode_sound (hL : SortedLayout L T) {a : Ty} {x y : CodeIn L a t} (hx : CodeOk tb L P ds H a x.val) (hw : a.within tb = true) :
-    GapsOk tb (eqCode T a x y) := by
-  have hf : GapsOk tb (G.eqFn L T a (t := t)) := by
+theorem eqCode_sound (hL : SortedLayout L T) {a : Ty} {x y : CodeIn L a t} (hx : CodeOk nm L P ds H a x.val)
+    (hw : a.within nm.types = true) :
+    GapsOk nm (eqCode T a x y) := by
+  have hf : GapsOk nm (G.eqFn L T a (t := t)) := by
     by_cases h : a.termCoded = true
     · exact eqFn_sound hL _ (avail_of_term h hx)
     · cases a with
-      | dsl k a => rw [G.eqFn]; split <;> first | exact soundG_pure trivial | exact soundG_gap ⟨rfl, hw⟩
-      | fn => rw [G.eqFn]; exact soundG_gap ⟨rfl, hw⟩
+      | dsl k a => rw [G.eqFn]; split <;> first | exact soundG_pure trivial | exact soundG_gap ⟨hw, nofun⟩
+      | fn => rw [G.eqFn]; exact soundG_gap ⟨hw, nofun⟩
       | _ => simp [Ty.termCoded] at h
   exact soundG_bind hf fun _ _ _ => soundG_termOf hw fun _ => soundG_termOf hw fun _ => soundG_ofG trivial
 
 theorem encodeBin_sound (hL : SortedLayout L T) {a b c : Ty} (op : BinOp T a b c) (x : CodeIn L a t) (y : CodeIn L b t)
-    (hx : CodeOk tb L P ds H a x.val) (ha : a.within tb = true) (hc : Avail tb L T c) :
-    SoundG tb (fun r => CodeOk tb L P ds H c r.val) (encodeBin op x y) := by
+    (hx : CodeOk nm L P ds H a x.val) (ha : a.within nm.types = true) (hc : Avail nm.types L T c) :
+    SoundG nm (fun r => CodeOk nm L P ds H c r.val) (encodeBin op x y) := by
   cases op with
   | eq => exact soundG_bind (eqCode_sound hL hx ha) fun _ _ _ => soundG_pure hc
   | ne => exact soundG_bind (eqCode_sound hL hx ha) fun _ _ _ => soundG_ofG hc
@@ -854,48 +879,39 @@ theorem tupleD_of_find {ts : List Ty} (h : (L.find? (.tuple ts)).isSome = true) 
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h
   exact ⟨d, by simp [tupleD, hd]⟩
 
-theorem lacksKind_gap {name : String} {fields : List Ty} (h : (lacksKind T name fields).isLayout = true) :
-    Ty.sorteds T fields = true ∧ (Ty.tuple fields).isStructureFree T = true := by
-  unfold lacksKind at h
-  split at h
-  · cases h
-  · split at h
-    · rename_i h1 h2; simp at h1; exact ⟨h2, h1⟩
-    · cases h
-
-theorem within_lacksKind {name : String} {fields : List Ty} (h : (Ty.tuple fields).within tb = true) :
-    (lacksKind T name fields).within tb = true := by
-  unfold lacksKind; split
-  · exact h
+theorem lacksKind_named {name : String} {fields : List Ty} (hw : (Ty.tuple fields).within nm.types = true)
+    (h : Ty.sorteds T fields = true → (Ty.tuple fields).isStructureFree T = true → False) :
+    (lacksKind T name fields).Named nm := by
+  unfold lacksKind
+  split
+  · exact ⟨hw, nofun⟩
   · split
-    · rfl
-    · exact h
+    · rename_i h1 h2; exact h h2 (by simpa using h1)
+    · exact ⟨hw, nofun⟩
 
 theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h : xs.findIdx? p = some k) :
     ∃ x ∈ xs, p x = true := by
   have : (xs.findIdx? p).isSome = true := by simp [h]
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
-theorem sound_needLazy {α : Type} {r : Unit → EncodeGap} {o : Option α} (h : o = none → (r ()).isLayout = false)
-    (hw : (r ()).within tb = true) : Sound tb (fun a => o = some a) (needLazy r o) := by rw [needLazy_eq]; exact sound_need h hw
+theorem sound_needLazy {α : Type} {r : Unit → EncodeGap} {o : Option α} (h : o = none → (r ()).Named nm) :
+    Sound nm (fun a => o = some a) (needLazy r o) := by rw [needLazy_eq]; exact sound_need h
 
 theorem findIdx_lacksKind {α : Type} [BEq α] [ReflBEq α] {key : α} {xs : List α} {name : String} {fields : List Ty}
+    (hw : (Ty.tuple fields).within nm.types = true)
     (hk : Ty.sorteds T fields = true → (Ty.tuple fields).isStructureFree T = true → key ∈ xs) (hn : xs.findIdx? (· == key) = none) :
-    (lacksKind T name fields).isLayout = false := by
-  cases hg : (lacksKind T name fields).isLayout with
-  | false => rfl
-  | true =>
-    obtain ⟨h1, h2⟩ := lacksKind_gap hg
+    (lacksKind T name fields).Named nm :=
+  lacksKind_named hw fun h1 h2 => by
     have : (xs.findIdx? (· == key)).isSome = true := by
       simpa [List.findIdx?_isSome, List.any_eq_true] using ⟨key, hk h1 h2, BEq.rfl⟩
     simp [hn] at this
 
 theorem externalT_sound (hL : SortedLayout L T) (key : ExternalKey) (payload : TmIn t (L.sort key.payload)) (ens response : ArgsIn t)
-    (he : Avail tb L T (.dsl .request [key.event]))
+    (he : Avail nm.types L T (.dsl .request [key.event]))
     (hk : Ty.sorteds T key.fields = true → (Ty.tuple key.fields).isStructureFree T = true → key ∈ L.externals)
-    (hw : (Ty.tuple key.fields).within tb = true) : GapsOk tb (externalT T key payload ens response) := by
+    (hw : (Ty.tuple key.fields).within nm.types = true) : GapsOk nm (externalT T key payload ens response) := by
   refine soundG_look (foundOf_sound hL he fun h => (Layout.HasWith_dsl.1 h).2) fun _ _ hd => soundG_look
-    (sound_needLazy (findIdx_lacksKind fun h1 h2 => List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩) (within_lacksKind hw))
+    (sound_needLazy (findIdx_lacksKind hw fun h1 h2 => List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩))
     fun k _ hk' => ?_
   obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
   obtain rfl := eq_of_beq hxs
@@ -907,11 +923,11 @@ theorem externalT_sound (hL : SortedLayout L T) (key : ExternalKey) (payload : T
     soundG_look (P := fun _ => True) (by rw [hda]; trivial) fun _ _ _ => soundG_ofG trivial
 
 theorem ownT_sound (hL : SortedLayout L T) (key : OwnKey) (payload : TmIn t (L.sort key.payload)) (response : ArgsIn t)
-    (he : Avail tb L T (.dsl .request [key.event]))
+    (he : Avail nm.types L T (.dsl .request [key.event]))
     (hk : Ty.sorteds T key.fields = true → (Ty.tuple key.fields).isStructureFree T = true → key ∈ L.owns)
-    (hw : (Ty.tuple key.fields).within tb = true) : GapsOk tb (ownT T key payload response) := by
+    (hw : (Ty.tuple key.fields).within nm.types = true) : GapsOk nm (ownT T key payload response) := by
   refine soundG_look (foundOf_sound hL he fun h => (Layout.HasWith_dsl.1 h).2) fun _ _ hd => soundG_look
-    (sound_needLazy (findIdx_lacksKind fun h1 h2 => List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩) (within_lacksKind hw))
+    (sound_needLazy (findIdx_lacksKind hw fun h1 h2 => List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩))
     fun k _ hk' => ?_
   obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
   obtain rfl := eq_of_beq hxs
@@ -995,7 +1011,8 @@ theorem closure_within (hC : Covers tb L P ds) {a : Ty} {c : ClosureCode} (h : C
 theorem avail_bool : Avail tb L T Ty.bool := ⟨rfl, fun _ => by simp only [Layout.HasWith]⟩
 
 theorem lookupCode_sound (hL : SortedLayout L T) {k v : Ty} (x : TmIn t (L.sort (.table k v))) (key : TmIn t (L.sort k))
-    (h : Avail tb L T (.table k v)) : SoundG tb (fun _ => Got tb L T (.table k v)) (G.lookupCode L T k v x key) :=
+    (h : Avail nm.types L T (.table k v)) : SoundG nm (fun _ => Got nm.types L T (.table k v))
+    (G.lookupCode L T k v x key) :=
   soundG_look (collD_sound hL h has_table_coll) fun _ _ hr => soundG_bind (eqFn_sound hL k (avail_of_got (got_table hr.2).1)) fun _ _ _ =>
     soundG_bind (gapsOk_foundDefault hL (got_table hr.2).2.1.has (got_table hr.2).2.1.sorted) fun _ _ _ => soundG_ofG hr.2
 
@@ -1005,8 +1022,9 @@ theorem avail_error {a e : Ty} (hr : Avail tb L T (Ty.result a e)) (ha : a.sorte
     (Layout.HasWith_adt.1 (hr (by simp [Ty.result, ha, he]))).1 ⟨"Error", [⟨none, e⟩]⟩ (by simp) e (by simp)⟩
 
 theorem pickCode_sound (hL : SortedLayout L T) {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Build u (TmIn · .bool)} {a : Ty}
-    {b : TmIn t (L.sort (.bag a))} {f : CodeIn L (.fn [a] .int) t} (hb : Avail tb L T (.bag a))
-    (hf : CodeOk tb L P ds H (.fn [a] .int) f.val) (hr : Avail tb L T (Ty.result a Ty.pickError)) : GapsOk tb (pickCode T lt a b f) :=
+    {b : TmIn t (L.sort (.bag a))} {f : CodeIn L (.fn [a] .int) t} (hb : Avail nm.types L T (.bag a))
+    (hf : CodeOk nm L P ds H (.fn [a] .int) f.val) (hr : Avail nm.types L T (Ty.result a Ty.pickError)) :
+    GapsOk nm (pickCode T lt a b f) :=
   onBag_sound hL hb fun h _ S ha =>
     have hR := slotTerms_sound (ss := [L.sort a]) rfl (avails1 ha) avail_int (f.up h) hf S.val S.valid
     have hpe := avail_error hr ha.sorted
@@ -1032,7 +1050,7 @@ macro "prim_within" : tactic => `(tactic| (
   simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.instFields, Ty.within_fn, Ty.within_table,
     Ty.within_bag, Ty.within_list, Ty.within_dsl, Ty.within_tuple, Ty.within_adt, Ty.result, Ty.nil, Ty.option, Ty.pickError,
     List.mem_cons, List.not_mem_nil, forall_eq_or_imp, or_false, forall_eq, Alt.tys, List.map_cons, List.map_nil,
-    implies_true, and_true, true_and, Unencodable.within, EncodeGap.within] at hw ⊢
+    implies_true, and_true, true_and, Unencodable.within] at hw ⊢
   simp_all))
 
 def HandleOk (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) (h : HandleSite) : Prop :=
@@ -1074,32 +1092,37 @@ theorem own_within (hC : Covers tb L P ds) {i a : Ty} (hi : i.within tb = true) 
     (Ty.tuple [i, .tuple oa.key.Γ]).within tb = true :=
   Ty.within_tuple.2 (List.forall_mem_cons.2 ⟨hi, List.forall_mem_cons.2 ⟨closure_within hC ho, nofun⟩⟩)
 
-theorem requestCommand_sound (hC : Covers tb L P ds) {w : SendSite} {args : List Ty} (lit : Prim.requestCommand.Lit)
+theorem requestCommand_sound (hC : Covers nm.types L P ds) {w : SendSite} {args : List Ty}
+    (lit : Prim.requestCommand.Lit)
     (h : Prim.requestCommand.ok T args = true) (hw : w.Covered L P H) {c : CodeIn L (Prim.requestCommand.ty.inst args) t} (hc : primCode L .requestCommand lit args h = .ok c)
     {u : TermTable} (hu : Fn.ok c.val u) {xs : CodesIn L [.dsl .ownCommand [argOf args 0, argOf args 1, argOf args 2, argOf args 3], argOf args 2,
-      .dsl .closure [.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))]] u} (hx : CodesOk tb L P ds H _ xs.val)
-    (hi : (argOf args 2).within tb = true) (hn : CodeOk tb L P ds (w.handlesIn H) (.dsl .ownCommand [argOf args 0, argOf args 1, argOf args 2, argOf args 3]) xs.val.1)
-    (ho : ClosureOk (w.sitesIn P) (.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))) xs.val.2.2.1) (hr : Avail tb L T (Prim.requestCommand.sig.ret.inst args)) :
-    SoundG tb (fun o => CodeOk tb L P ds H (Prim.requestCommand.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
+      .dsl .closure [.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))]] u} (hx : CodesOk nm L P ds H _ xs.val)
+    (hi : (argOf args 2).within nm.types = true)
+    (hn : CodeOk nm L P ds (w.handlesIn H) (.dsl .ownCommand [argOf args 0, argOf args 1, argOf args 2, argOf args 3]) xs.val.1)
+    (ho : ClosureOk (w.sitesIn P) (.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))) xs.val.2.2.1)
+    (hr : Avail nm.types L T (Prim.requestCommand.sig.ret.inst args)) :
+    SoundG nm (fun o => CodeOk nm L P ds H (Prim.requestCommand.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
   cases hc
   exact soundG_mono (soundG_termOf (F := CondIn L _) hi fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr (ownCommand_key hw hn ho)
     (own_within hC hi hx.2.2.1)) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
 
-theorem requestQuery_sound (hC : Covers tb L P ds) {w : SendSite} {args : List Ty} (lit : Prim.requestQuery.Lit)
+theorem requestQuery_sound (hC : Covers nm.types L P ds) {w : SendSite} {args : List Ty} (lit : Prim.requestQuery.Lit)
     (h : Prim.requestQuery.ok T args = true) (hw : w.Covered L P H) {c : CodeIn L (Prim.requestQuery.ty.inst args) t} (hc : primCode L .requestQuery lit args h = .ok c)
     {u : TermTable} (hu : Fn.ok c.val u) {xs : CodesIn L [.dsl .ownQuery [argOf args 0, argOf args 2, argOf args 3], argOf args 2,
-      .dsl .closure [.fn [argOf args 3] (.list (argOf args 1))]] u} (hx : CodesOk tb L P ds H _ xs.val)
-    (hi : (argOf args 2).within tb = true) (hn : CodeOk tb L P ds (w.handlesIn H) (.dsl .ownQuery [argOf args 0, argOf args 2, argOf args 3]) xs.val.1)
-    (ho : ClosureOk (w.sitesIn P) (.fn [argOf args 3] (.list (argOf args 1))) xs.val.2.2.1) (hr : Avail tb L T (Prim.requestQuery.sig.ret.inst args)) :
-    SoundG tb (fun o => CodeOk tb L P ds H (Prim.requestQuery.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
+      .dsl .closure [.fn [argOf args 3] (.list (argOf args 1))]] u} (hx : CodesOk nm L P ds H _ xs.val)
+    (hi : (argOf args 2).within nm.types = true)
+    (hn : CodeOk nm L P ds (w.handlesIn H) (.dsl .ownQuery [argOf args 0, argOf args 2, argOf args 3]) xs.val.1)
+    (ho : ClosureOk (w.sitesIn P) (.fn [argOf args 3] (.list (argOf args 1))) xs.val.2.2.1)
+    (hr : Avail nm.types L T (Prim.requestQuery.sig.ret.inst args)) :
+    SoundG nm (fun o => CodeOk nm L P ds H (Prim.requestQuery.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
   cases hc
   exact soundG_mono (soundG_termOf (F := CondIn L _) hi fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr (ownQuery_key hw hn ho)
     (own_within hC hi hx.2.2.1)) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
 
-theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true)
+theorem primCode_sound (hC : Covers nm.types L P ds) (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true)
     (hp : ∀ x ∈ handleOf p args lit, HandleOk ds H x) (hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H)
-    (hw : (p.ty.inst args).within tb = true) :
-    Sound tb (fun c => CodeOk tb L P ds H (p.ty.inst args) c.val) (primCode L p lit args h (t := t)) := by
+    (hw : (p.ty.inst args).within nm.types = true) :
+    Sound nm (fun c => CodeOk nm L P ds H (p.ty.inst args) c.val) (primCode L p lit args h (t := t)) := by
   have hL := hC.sorted
   match p, args, h, hw with
   | .length, _, _, _ | .dateFromEpochDay, _, _, _ | .dateAddDays, _, _, _ | .dateDaysBetween, _, _, _
@@ -1163,7 +1186,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
       soundG_bind (variant_sound hL hr has_adt) fun _ _ _ => soundG_ofG trivial
   | .tableLookup, args, _, hw =>
     exact codeOk_closed fun _ hx hr => soundG_termOf (by prim_within) fun _ => soundG_bind (lookupCode_sound hL _ _ hx.1) fun _ _ hc =>
-      soundG_needs ⟨rfl, by prim_within⟩ fun hv =>
+      soundG_needs ⟨by prim_within, nofun⟩ fun hv =>
       soundG_bind (hx.2.2.2.1 _ _ (.cons (.ofTerm hv _) .nil) ⟨codeOk_term hv (avail_of_got (got_table hc).2.1) _, trivial⟩ hr) fun _ _ _ =>
       soundG_termOf (by prim_within) fun _ => soundG_bind (variant_sound hL hr has_adt) fun _ _ _ => soundG_ofG trivial
   | .fresh, _, _, _ | .outsideId, _, _, _ =>
@@ -1181,7 +1204,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .ownQuery, args, h, _ => match args, ok_length h with
     | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG (hp _ rfl).1
   | .requestExternalCommand, args, _, hw =>
-    have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
+    have hi : ((Ty.param 1).inst args).within nm.types = true := by prim_within
     refine codeOk_closed fun xs hx hr => soundG_termOf hi fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr (fun hs hd => ?_)
       (Ty.within_tuple.2 fun a ha => ?_)) fun _ _ _ => soundG_ofG trivial
     · exact external_key hC (requestExternalCommand_shape hx.1 hx.2.2.1 hd) hs hd
@@ -1191,7 +1214,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
       · rfl
       · exact closure_within hC hx.2.2.1
   | .requestExternalQuery, args, _, hw =>
-    have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
+    have hi : ((Ty.param 1).inst args).within nm.types = true := by prim_within
     refine codeOk_closed fun xs hx hr => soundG_termOf hi fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr (fun hs hd => ?_)
       (Ty.within_tuple.2 fun a ha => ?_)) fun _ _ _ => soundG_ofG trivial
     · exact external_key hC (requestExternalQuery_shape hx.1.1 hx.1.2 hx.2.2.1 hd) hs hd
@@ -1211,7 +1234,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw
   | .values, _, _, hw | .valuesFor, _, _, hw | .explore, _, _, hw | .search, _, _, hw | .commandInput, _, _, hw
   | .queryInput, _, _, hw | .topicInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw
-  | .budgets, _, _, hw | .bound, _, _, hw | .instancesBound, _, _, hw | .deadline, _, _, hw => exact reportable_one ⟨rfl, rfl⟩
+  | .budgets, _, _, hw | .bound, _, _, hw | .instancesBound, _, _, hw | .deadline, _, _, hw => exact reportable_one ⟨rfl, nofun⟩
   | .outside, _, _, _ => exact fun _ _ _ _ _ => soundG_ofG trivial
 
 end
@@ -1222,23 +1245,25 @@ variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDecl
 /-- A call: `R` is what the called code asks of the arguments' codes. -/
 theorem call_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L G t) (σ : CodesIn L Γ t) (f : Expr T G Γ (.fn ps r))
     (args : Exprs T G Γ ps) {R : (codeds L ps).Code → Prop}
-    (hf : SoundG tb (fun o => ∀ u (hu : o.1.val.ok u) (xs : CodesIn L ps u), R xs.val →
-      SoundG tb (fun q => CodeOk tb L P ds H r q.1.val) (o.1.val.run hu xs)) (encode f gs σ))
-    (hargs : ∀ {u} (h : t.Le u), SoundG tb (fun o => R o.1.val) (encodes args (gs.lift h) (σ.lift h))) :
-    SoundG tb (fun o => CodeOk tb L P ds H r o.1.val) (encode (.call f args) gs σ) := by
+    (hf : SoundG nm (fun o => ∀ u (hu : o.1.val.ok u) (xs : CodesIn L ps u), R xs.val →
+      SoundG nm (fun q => CodeOk nm L P ds H r q.1.val) (o.1.val.run hu xs)) (encode f gs σ))
+    (hargs : ∀ {u} (h : t.Le u), SoundG nm (fun o => R o.1.val) (encodes args (gs.lift h) (σ.lift h))) :
+    SoundG nm (fun o => CodeOk nm L P ds H r o.1.val) (encode (.call f args) gs σ) := by
   rw [encode]
   exact soundG_both hf hargs fun _ a h2 b ha hb => soundG_bind (ha _ (a.1.up h2).valid b.1 hb) fun _ _ hr => soundG_ofG hr
 
 theorem prim_placed {G Γ : List Ty} (gs : GlobalsIn L G t) (σ : CodesIn L Γ t) {p : Prim} {args : List Ty}
-    {hp : p.ok T args = true} {pl : PrimAt p} {c : CodeIn L (p.ty.inst args) t} (hc : primCode L p pl.lit args hp = .ok c) :
-    SoundG tb (fun o => o.1.val = (CodeIn.placed pl.place _ c).val) (encode (.prim p args hp pl) gs σ) := by
+    {hp : p.ok T args = true} {pl : PrimAt p} (hpl : nm.written pl.place) {c : CodeIn L (p.ty.inst args) t}
+    (hc : primCode L p pl.lit args hp = .ok c) :
+    SoundG nm (fun o => o.1.val = (CodeIn.placed pl.place _ c).val) (encode (.prim p args hp pl) gs σ) := by
   rw [encode]
-  exact soundG_placed (soundG_look (P := (· = c)) (by rw [hc]; rfl) fun _ _ h => by subst h; exact soundG_ofG rfl)
+  exact soundG_placed hpl (soundG_look (P := (· = c)) (by rw [hc]; rfl) fun _ _ h => by subst h; exact soundG_ofG rfl)
 
 theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L G t) (σ : CodesIn L Γ t) (f : Expr T G Γ (.fn ps r))
-    (args : Exprs T G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
-    (hargs : ∀ {u} (h : t.Le u), SoundG tb (fun o => CodesOk tb L P ds H ps o.1.val) (encodes args (gs.lift h) (σ.lift h))) :
-    SoundG tb (fun o => CodeOk tb L P ds H r o.1.val) (encode (.call f args) gs σ) := by
+    (args : Exprs T G Γ ps) (hf : f.Placed nm.written) {h : HandleSite} (hh : handleAt f args = some h)
+    (hok : HandleOk ds H h)
+    (hargs : ∀ {u} (h : t.Le u), SoundG nm (fun o => CodesOk nm L P ds H ps o.1.val) (encodes args (gs.lift h) (σ.lift h))) :
+    SoundG nm (fun o => CodeOk nm L P ds H r o.1.val) (encode (.call f args) gs σ) := by
   unfold handleAt at hh
   split at hh
   · rename_i p ts hp pl args
@@ -1248,49 +1273,49 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L G t) (σ
         match ts, ok_length hp with | [a, b, c], _ => exact ⟨a, b, c, rfl⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) hargs
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
-      exact fun u hu xs _ => soundG_placed (soundG_ofG (hok.2 rfl))
+      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
+      exact fun u hu xs _ => soundG_placed hf (soundG_ofG (hok.2 rfl))
     case externalQuery =>
       obtain ⟨a, b, rfl⟩ : ∃ a b, ts = [a, b] := by
         match ts, ok_length hp with | [a, b], _ => exact ⟨a, b, rfl⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) hargs
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
-      exact fun u hu xs hxs => soundG_placed (soundG_ofG ⟨hok.2 rfl, hxs.1⟩)
+      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
+      exact fun u hu xs hxs => soundG_placed hf (soundG_ofG ⟨hok.2 rfl, hxs.1⟩)
     case command =>
       obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
         match ts, ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) hargs
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
-      exact fun u hu xs _ => soundG_placed (soundG_ofG hok.1)
+      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
+      exact fun u hu xs _ => soundG_placed hf (soundG_ofG hok.1)
     case query =>
       obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
         match ts, ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) hargs
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
-      exact fun u hu xs _ => soundG_placed (soundG_ofG hok.1)
+      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
+      exact fun u hu xs _ => soundG_placed hf (soundG_ofG hok.1)
     case ownCommand =>
       obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
         match ts, ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) hargs
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
-      exact fun u hu xs _ => soundG_placed (soundG_ofG hok.1)
+      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
+      exact fun u hu xs _ => soundG_placed hf (soundG_ofG hok.1)
     case ownQuery =>
       obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ts = [a, b, c] := by
         match ts, ok_length hp with | [a, b, c], _ => exact ⟨a, b, c, rfl⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) hargs
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
-      exact fun u hu xs _ => soundG_placed (soundG_ofG hok.1)
+      refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
+      exact fun u hu xs _ => soundG_placed hf (soundG_ofG hok.1)
   · simp at hh
 
 end
@@ -1314,19 +1339,20 @@ def globalAt : {G : List Ty} → {a : Ty} → Var G a → (globalCodes L G).Code
   | _ :: _, _, .there v, (_, gs) => globalAt v gs
 
 theorem sound_globalCode : {G : List Ty} → {a : Ty} → {p : (coded L a).Code → Prop} → (v : Var G a) → (gs : GlobalsIn L G t) →
-    Sound tb (fun r => p r.1) (globalAt v gs.val) → Sound tb (fun r => p r.1.val) (globalCode v gs)
+    Sound nm (fun r => p r.1) (globalAt v gs.val) → Sound nm (fun r => p r.1.val) (globalCode v gs)
   | _ :: _, _, _, .here, ⟨(.ok _, _), _⟩, h => h
   | _ :: _, _, _, .here, ⟨(.error _, _), _⟩, h => h
   | _ :: _, _, _, .there v, ⟨(_, gs), hv⟩, h => sound_globalCode v ⟨gs, hv.2⟩ h
 
 variable {G : List Ty} (D : Defs T G) (gs : GlobalsIn L G t)
 
-def GlobsOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) {G : List Ty}
+def GlobsOk (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+    (H : List HandleSite) {G : List Ty}
     (D : Defs T G) (gs : (globalCodes L G).Code) (is : List (AnyVar G)) : Prop :=
   ∀ {u : Ty} (w : Var G u), ⟨u, w⟩ ∈ is →
     (∀ h ∈ D.usesAt handlesC w, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w, x.Covered L P H) ∧
     ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w, h ∈ H') →
-      Sound tb (fun p => CodeOk tb L P ds H' u p.1) (globalAt w gs)
+      Sound nm (fun p => CodeOk nm L P ds H' u p.1) (globalAt w gs)
 
 theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T G Γ (.fn ps r)} {args : Exprs T G Γ ps} {w : SendSite}
     (h : sendAt D f args = some w) : sendPrim f = true ∧
@@ -1337,8 +1363,8 @@ theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T G Γ (.fn ps r)} {arg
   · cases h
 
 theorem globalCall_code {Γ : List Ty} {a : Ty} (σ : CodesIn L Γ t) (n : Expr T G Γ a) {i : AnyVar G}
-    (hi : n.globalCall? = some i) (hg : GlobsOk tb L P ds H D gs.val n.globals) (ha : Avail tb L T a) :
-    SoundG tb (fun o => CodeOk tb L P ds (D.usesAt handlesC i.2) a o.1.val) (encode n gs σ) := by
+    (hi : n.globalCall? = some i) (hg : GlobsOk nm L P ds H D gs.val n.globals) (ha : Avail nm.types L T a) :
+    SoundG nm (fun o => CodeOk nm L P ds (D.usesAt handlesC i.2) a o.1.val) (encode n gs σ) := by
   unfold ExprAt.globalCall? at hi
   split at hi
   · rename_i v
@@ -1346,8 +1372,8 @@ theorem globalCall_code {Γ : List Ty} {a : Ty} (σ : CodesIn L Γ t) (n : Expr 
     have h := hg v (by simp [ExprAt.globals])
     refine call_sound gs σ _ _ (R := fun _ => True) ?_ fun _ => by rw [encodes]; exact soundG_ofG trivial
     rw [encode]
-    have hf : SoundG tb (fun o => CodeOk tb L P ds (D.usesAt handlesC v) _ o.1.val) (Build.pure (globalCode v gs)) :=
-      sound_globalCode (p := CodeOk tb L P ds (D.usesAt handlesC v) _) v gs (h.2.2 _ (fun x hx => (h.1 x hx).1) fun _ hx => hx)
+    have hf : SoundG nm (fun o => CodeOk nm L P ds (D.usesAt handlesC v) _ o.1.val) (Build.pure (globalCode v gs)) :=
+      sound_globalCode (p := CodeOk nm L P ds (D.usesAt handlesC v) _) v gs (h.2.2 _ (fun x hx => (h.1 x hx).1) fun _ hx => hx)
     exact soundG_mono hf fun _ hf u hu xs _ => hf u hu xs trivial ha
   · cases hi
 
@@ -1377,16 +1403,17 @@ theorem encodes_cons_keeps {Γ ts : List Ty} {a : Ty} {e : Expr T G Γ a} {es : 
 
 /-- What the codes of a send's arguments say of where they are written: they fit, the name's code names handles that its
 global's code names, and the closure's code is the written closure's. -/
-def SendArgs (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × ExternalDeclaredV T)) (H : List HandleSite) (D : Defs T G)
+def SendArgs (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × ExternalDeclaredV T))
+    (H : List HandleSite) (D : Defs T G)
     {Γ : List Ty} {a b c : Ty} (n : Expr T G Γ a) (oa : Expr T G Γ (.dsl .closure [c])) (x : (codeds L [a, b, .dsl .closure [c]]).Code) : Prop :=
-  CodesOk tb L P ds H _ x ∧ (∀ k, n.globalCall? = some k → CodeOk tb L P ds (D.usesAt handlesC k.2) a x.1) ∧
+  CodesOk nm L P ds H _ x ∧ (∀ k, n.globalCall? = some k → CodeOk nm L P ds (D.usesAt handlesC k.2) a x.1) ∧
     ∀ s, oa.closeSite? = some s → (show ClosureCode from x.2.2.1).key.site = s
 
 theorem sendArgs_code {Γ : List Ty} {a b c : Ty} (σ : CodesIn L Γ t) (n : Expr T G Γ a) (i : Expr T G Γ b)
-    (oa : Expr T G Γ (.dsl .closure [c])) (hg : GlobsOk tb L P ds H D gs.val n.globals) (hn : Avail tb L T a)
-    (h : SoundG tb (fun o => CodesOk tb L P ds H _ o.1.val) (encodes (.cons n (.cons i (.cons oa .nil))) gs σ)) :
-    SoundG tb (fun o => SendArgs tb L P ds H D (b := b) n oa o.1.val) (encodes (.cons n (.cons i (.cons oa .nil))) gs σ) :=
-  soundG_and h (encodes_cons_keeps (p := fun x => ∀ k, n.globalCall? = some k → CodeOk tb L P ds (D.usesAt handlesC k.2) a x)
+    (oa : Expr T G Γ (.dsl .closure [c])) (hg : GlobsOk nm L P ds H D gs.val n.globals) (hn : Avail nm.types L T a)
+    (h : SoundG nm (fun o => CodesOk nm L P ds H _ o.1.val) (encodes (.cons n (.cons i (.cons oa .nil))) gs σ)) :
+    SoundG nm (fun o => SendArgs nm L P ds H D (b := b) n oa o.1.val) (encodes (.cons n (.cons i (.cons oa .nil))) gs σ) :=
+  soundG_and h (encodes_cons_keeps (p := fun x => ∀ k, n.globalCall? = some k → CodeOk nm L P ds (D.usesAt handlesC k.2) a x)
     (q := fun x : (codeds L [b, .dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x.2.1).key.site = s)
     (fun X hX o ho _ hk => (globalCall_code D gs σ n hk hg hn).keeps X hX o ho) fun _ =>
     (encodes_cons_keeps (p := fun _ => True)
@@ -1404,11 +1431,13 @@ theorem closureOk_sitesIn {a : Ty} {c : ClosureCode} (ho : ClosureOk P a c) {hs 
   | none => simpa [SendSite.sitesIn] using hs'
   | some sid => simp only [SendSite.sitesIn]; exact sitesOf_filter hs' sid (hsite.trans (h sid rfl))
 
-theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : CodesIn L Γ t) (f : Expr T G Γ (.fn ps r))
-    (args : Exprs T G Γ ps) {w : SendSite} (hsa : sendAt D f args = some w) (hw : w.Covered L P H)
-    (hg : GlobsOk tb L P ds H D gs.val args.globals) (htys : ∀ u ∈ ExprsAt.tys args, Avail tb L T u)
-    (hargs : ∀ {u} (h : t.Le u), SoundG tb (fun o => CodesOk tb L P ds H ps o.1.val) (encodes args (gs.lift h) (σ.lift h)))
-    (hr : Avail tb L T r) : SoundG tb (fun o => CodeOk tb L P ds H r o.1.val) (encode (.call f args) gs σ) := by
+theorem sendCall_sound (hC : Covers nm.types L P ds) {Γ ps : List Ty} {r : Ty} (σ : CodesIn L Γ t)
+    (f : Expr T G Γ (.fn ps r))
+    (args : Exprs T G Γ ps) (hf : f.Placed nm.written) {w : SendSite} (hsa : sendAt D f args = some w)
+    (hw : w.Covered L P H)
+    (hg : GlobsOk nm L P ds H D gs.val args.globals) (htys : ∀ u ∈ ExprsAt.tys args, Avail nm.types L T u)
+    (hargs : ∀ {u} (h : t.Le u), SoundG nm (fun o => CodesOk nm L P ds H ps o.1.val) (encodes args (gs.lift h) (σ.lift h)))
+    (hr : Avail nm.types L T r) : SoundG nm (fun o => CodeOk nm L P ds H r o.1.val) (encode (.call f args) gs σ) := by
   have hL := hC.sorted
   obtain ⟨hsp, rfl⟩ := sendAt_prim D hsa
   unfold sendPrim at hsp
@@ -1418,11 +1447,12 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
     case requestCommand =>
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
       simp only [ExprsAt.globalCallAt?, ExprsAt.closeSiteAt?] at hw
-      refine call_sound (R := SendArgs tb L P ds H D n oa) gs σ _ _ (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) fun h =>
+      refine call_sound (R := SendArgs nm L P ds H D n oa) gs σ _ _ (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) fun h =>
         sendArgs_code D _ _ n i oa (fun w hw => hg w (List.mem_append_left _ hw)) (htys _ (List.mem_append_left _ (ExprAt.tys_head n))) (hargs h)
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
       rintro u hu xs ⟨hx, hqn, hqo⟩
-      refine soundG_placed (requestCommand_sound hC pl.lit hp hw rfl _ hx (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head])).within ?_
+      refine soundG_placed hf (requestCommand_sound hC pl.lit hp hw rfl _ hx
+        (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head])).within ?_
         (closureOk_sitesIn hx.2.2.1 hqo) hr)
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hx.1
@@ -1430,189 +1460,205 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
     case requestQuery =>
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
       simp only [ExprsAt.globalCallAt?, ExprsAt.closeSiteAt?] at hw
-      refine call_sound (R := SendArgs tb L P ds H D n oa) gs σ _ _ (soundG_mono (prim_placed gs σ rfl) fun o ho => ?_) fun h =>
+      refine call_sound (R := SendArgs nm L P ds H D n oa) gs σ _ _ (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) fun h =>
         sendArgs_code D _ _ n i oa (fun w hw => hg w (List.mem_append_left _ hw)) (htys _ (List.mem_append_left _ (ExprAt.tys_head n))) (hargs h)
-      obtain ⟨⟨f, hf⟩, c⟩ := o; cases ho
+      obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
       rintro u hu xs ⟨hx, hqn, hqo⟩
-      refine soundG_placed (requestQuery_sound hC pl.lit hp hw rfl _ hx (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head])).within ?_
+      refine soundG_placed hf (requestQuery_sound hC pl.lit hp hw rfl _ hx
+        (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head])).within ?_
         (closureOk_sitesIn hx.2.2.1 hqo) hr)
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hx.1
       | some k => simp only [SendSite.handlesIn, Option.map_some]; exact hqn k hgc
   · cases hsp
 
-structure NodesOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+structure NodesOk (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+    (H : List HandleSite)
     {G : List Ty} (D : Defs T G) (gs : (globalCodes L G).Code) (c : {α : Type} → Visit T G α → List α) : Prop where
-  tys : ∀ u ∈ c tysV, Avail tb L T u
+  tys : ∀ u ∈ c tysV, Avail nm.types L T u
   sites : ∀ s ∈ c (sitesV D), s ∈ P
   handles : ∀ h ∈ c handlesV, HandleOk ds H h
   sends : ∀ x ∈ c (sendsV D), x.Covered L P H
-  globs : GlobsOk tb L P ds H D gs (c globalsV)
+  globs : GlobsOk nm L P ds H D gs (c globalsV)
 
 theorem NodesOk.mono {D : Defs T G} {gs : (globalCodes L G).Code} {c c' : {α : Type} → Visit T G α → List α}
-    (h : NodesOk tb L P ds H D gs c) (hs : ∀ {α : Type} (v : Visit T G α), ∀ x ∈ c' v, x ∈ c v) :
-    NodesOk tb L P ds H D gs c' :=
+    (h : NodesOk nm L P ds H D gs c) (hs : ∀ {α : Type} (v : Visit T G α), ∀ x ∈ c' v, x ∈ c v) :
+    NodesOk nm L P ds H D gs c' :=
   ⟨fun u hu => h.tys u (hs _ u hu), fun x hx => h.sites x (hs _ x hx), fun x hx => h.handles x (hs _ x hx),
     fun x hx => h.sends x (hs _ x hx), fun w hw => h.globs w (hs _ _ hw)⟩
 
 theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr T G Γ t} {gs : (globalCodes L G).Code}
-    (h : NodesOk tb L P ds H D gs (ExprAt.collect · e)) :
-    Avail tb L T t :=
+    (h : NodesOk nm L P ds H D gs (ExprAt.collect · e)) :
+    Avail nm.types L T t :=
   h.tys t (ExprAt.tys_eq_collect e ▸ ExprAt.tys_head e)
 
 mutual
-theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} → (e : Expr T G Γ a) → (gs : GlobalsIn L G t) →
-    (σ : CodesIn L Γ t) → CodesOk tb L P ds H Γ σ.val → NodesOk tb L P ds H D gs.val (ExprAt.collect · e) →
-    SoundG tb (fun o => CodeOk tb L P ds H a o.1.val) (encode e gs σ)
-  | _, _, _, .int _, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_int
-  | _, _, _, .str s, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_str
-  | _, _, _, .bool _, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_bool
-  | _, _, _, .var v, _, σ, hσ, _ => by rw [encode]; exact soundG_ofG (codeOk_var v σ hσ)
-  | _, a, _, .global v, gs, _, _, hU => by
+theorem encode_sound (hC : Covers nm.types L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} → (e : Expr T G Γ a) →
+    (gs : GlobalsIn L G t) →
+    (σ : CodesIn L Γ t) → CodesOk nm L P ds H Γ σ.val → NodesOk nm L P ds H D gs.val
+    (ExprAt.collect · e) → e.Placed nm.written →
+    SoundG nm (fun o => CodeOk nm L P ds H a o.1.val) (encode e gs σ)
+  | _, _, _, .int _, _, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_int
+  | _, _, _, .str s, _, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_str
+  | _, _, _, .bool _, _, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_bool
+  | _, _, _, .var v, _, σ, hσ, _, _ => by rw [encode]; exact soundG_ofG (codeOk_var v σ hσ)
+  | _, a, _, .global v, gs, _, _, hU, _ => by
     have h := hU.globs v (by simp)
     rw [encode]
-    exact sound_globalCode (p := CodeOk tb L P ds H a) v gs (h.2.2 H (fun _ hx => hx) fun x hx => (h.1 x hx).1)
-  | _, _, _, .ctor v es _, gs, σ, hσ, hU => by
+    exact sound_globalCode (p := CodeOk nm L P ds H a) v gs (h.2.2 H (fun _ hx => hx) fun x hx => (h.1 x hx).1)
+  | _, _, _, .ctor v es _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encodes_sound hC es gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ _ =>
-      soundG_needs ⟨rfl, Ty.within_tuple.2 (TypeDecl.altsAt_within hU.own.within _ (List.get_mem _ _))⟩ fun _ =>
+    exact soundG_placed h0.1 (soundG_bind (encodes_sound hC es gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2) fun _ _ _ =>
+      soundG_needs ⟨Ty.within_tuple.2 (TypeDecl.altsAt_within hU.own.within _ (List.get_mem _ _)), nofun⟩ fun _ =>
         soundG_bind (variant_sound hC.sorted hU.own has_adt) fun _ _ _ => soundG_pure (codeOk_term rfl hU.own _))
-  | _, _, _, .field _ _ _ e _, gs, σ, hσ, hU => by
+  | _, _, _, .field _ _ _ e _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ hx =>
+    exact soundG_placed h0.1 (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2) fun _ _ hx =>
       soundG_look (foundOf_sound hC.sorted hx has_adt) fun _ _ _ => soundG_build fun _ _ =>
-        soundG_needs ⟨rfl, hU.own.within⟩ fun hc => soundG_pure (codeOk_term hc hU.own _))
-  | _, _, _, .index e k _, gs, σ, hσ, hU => by
+        soundG_needs ⟨hU.own.within, nofun⟩ fun hc => soundG_pure (codeOk_term hc hU.own _))
+  | _, _, _, .index e k _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ hx =>
+    exact soundG_placed h0.1 (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2) fun _ _ hx =>
       soundG_look (foundOf_sound hC.sorted hx has_tuple) fun _ _ _ => soundG_build fun _ _ =>
-        soundG_needs ⟨rfl, hU.own.within⟩ fun hc => soundG_pure (codeOk_term hc hU.own _))
-  | _, _, _, .update _ e p _, gs, σ, hσ, hU => by
+        soundG_needs ⟨hU.own.within, nofun⟩ fun hc => soundG_pure (codeOk_term hc hU.own _))
+  | _, _, _, .update _ e p _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun h x hx =>
+    exact soundG_placed h0.1 (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2.1) fun h x hx =>
       soundG_look (foundOf_sound hC.sorted hx has_adt) fun F _ _ =>
-        have hp := encodePatch_sound hC p (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) F.d (F.viewT (x.1.term rfl) rfl) 0
+        have hp := encodePatch_sound hC p (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2.2
+          F.d (F.viewT (x.1.term rfl) rfl) 0
         soundG_bind hp fun _ _ _ => soundG_ofG (codeOk_term rfl hU.own _))
-  | _, r, t, .call f args, gs, σ, hσ, hU => by
-    have hargs := fun {u} (h : t.Le u) => encodes_sound hC args (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx])
+  | _, r, t, .call f args, gs, σ, hσ, hU, h0 => by
+    have hargs := fun {u} (h : t.Le u) => encodes_sound hC args (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2
     cases hha : handleAt f args with
-    | some h => exact handleCall_sound gs σ f args hha (hU.handles h (by simp [hha])) hargs
+    | some h => exact handleCall_sound gs σ f args h0.1 hha (hU.handles h (by simp [hha])) hargs
     | none =>
       cases hsa : sendAt D f args with
       | some w =>
-        exact sendCall_sound D gs hC σ f args hsa (hU.sends w (by simp [hsa]))
+        exact sendCall_sound D gs hC σ f args h0.1 hsa (hU.sends w (by simp [hsa]))
           (fun w hw => hU.globs w (by simp [← ExprsAt.globals_eq_collect, hw]))
           (fun u hu => hU.tys u (by simp [← ExprsAt.tys_eq_collect, hu])) hargs
           (hU.tys r (by simp))
       | none =>
         exact call_sound gs σ f args (soundG_mono (encode_sound hC f gs σ hσ ⟨fun u hu => hU.tys u (by simp [hu]),
           fun s h => hU.sites s (by simp [h]), fun h hm => hU.handles h (by simp [hha, hm]),
-          fun x hx => hU.sends x (by simp [sendPrim_of_sendAt hsa, hx]), fun w hw => hU.globs w (by simp [hw])⟩)
+          fun x hx => hU.sends x (by simp [sendPrim_of_sendAt hsa, hx]), fun w hw => hU.globs w (by simp [hw])⟩ h0.1)
           fun _ hf u hu xs hxs => hf u hu xs hxs (hU.tys r (by simp))) hargs
-  | _, _, _, .lam body, gs, σ, hσ, hU => by
+  | _, _, _, .lam body, gs, σ, hσ, hU, h0 => by
     rw [encode]
     exact soundG_ofG fun _ hu xs hxs _ => encode_sound hC body (gs.lift hu) _ (codesOk_append xs (σ.lift hu) hxs hσ)
-      (hU.mono fun _ _ hx => by simp [hx])
-  | _, _, _, .let_ e body, gs, σ, hσ, hU => by
+      (hU.mono fun _ _ hx => by simp [hx]) h0
+  | _, _, _, .let_ e body, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ hx =>
-      soundG_bind (encode_sound hC body _ _ ⟨hx, hσ⟩ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ hr => soundG_ofG hr
-  | _, _, _, .case e cs _ _, gs, σ, hσ, hU => by
+    exact soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.1) fun _ _ hx =>
+      soundG_bind (encode_sound hC body _ _ ⟨hx, hσ⟩ (hU.mono fun _ _ hx => by simp [hx]) h0.2) fun _ _ hr => soundG_ofG hr
+  | _, _, _, .case e cs _ _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun h _ hx =>
-      have hcs := encodeClauses_sound hC cs (gs.lift h) (σ.lift h) hσ _ hx (hU.mono fun _ _ hx => by simp [hx])
+    exact soundG_placed h0.1 (soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2.1) fun h _ hx =>
+      have hcs := encodeClauses_sound hC cs (gs.lift h) (σ.lift h) hσ _ hx (hU.mono fun _ _ hx => by simp [hx]) h0.2.2
       soundG_bind hcs fun _ _ hr => soundG_ofG (hr _ (Option.some_get _).symm))
-  | _, _, _, .list items _, gs, σ, hσ, hU => by
+  | _, _, _, .list items _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encodeItems_sound hC items gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ _ =>
-      soundG_needs ⟨rfl, (by simpa using hU.own.within : Ty.within tb _ = true)⟩ fun _ => soundG_bind (listOf_sound hC.sorted _ hU.own) fun _ _ _ =>
+    exact soundG_placed h0.1 (soundG_bind (encodeItems_sound hC items gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2) fun _ _ _ =>
+      soundG_needs ⟨(by simpa using hU.own.within : Ty.within nm.types _ = true), nofun⟩ fun _ =>
+        soundG_bind (listOf_sound hC.sorted _ hU.own) fun _ _ _ =>
         soundG_ofG (codeOk_term rfl hU.own _))
-  | _, _, _, .tuple es _, gs, σ, hσ, hU => by
+  | _, _, _, .tuple es _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encodes_sound hC es gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ _ =>
-      soundG_needs ⟨rfl, hU.own.within⟩ fun _ => soundG_bind (variant_sound hC.sorted hU.own has_tuple) fun _ _ _ =>
+    exact soundG_placed h0.1 (soundG_bind (encodes_sound hC es gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2) fun _ _ _ =>
+      soundG_needs ⟨hU.own.within, nofun⟩ fun _ => soundG_bind (variant_sound hC.sorted hU.own has_tuple) fun _ _ _ =>
         soundG_pure (codeOk_term rfl hU.own _))
-  | _, _, _, .bin op l r _, gs, σ, hσ, hU => by
+  | _, _, _, .bin op l r _, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    have hl : NodesOk tb L P ds H D gs.val (ExprAt.collect · l) := hU.mono fun _ _ hx => by simp [hx]
-    exact soundG_placed (soundG_both (encode_sound hC l gs σ hσ hl)
-      (fun h => encode_sound hC r (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ x h2 _ hx _ =>
+    have hl : NodesOk nm L P ds H D gs.val (ExprAt.collect · l) := hU.mono fun _ _ hx => by simp [hx]
+    exact soundG_placed h0.1 (soundG_both (encode_sound hC l gs σ hσ hl h0.2.1)
+      (fun h => encode_sound hC r (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2.2) fun _ x h2 _ hx _ =>
       soundG_bind (encodeBin_sound hC.sorted op (x.1.up h2) _ hx hl.own.within hU.own) fun _ _ hr => soundG_ofG hr)
-  | _, _, _, .not e, gs, σ, hσ, hU => by
+  | _, _, _, .not e, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ _ => soundG_ofG avail_bool
-  | _, _, _, .neg e, gs, σ, hσ, hU => by
+    exact soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0) fun _ _ _ => soundG_ofG avail_bool
+  | _, _, _, .neg e, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ _ => soundG_ofG avail_int
-  | _, _, _, .prim p args hp pl, _, _, _, hU => by
+    exact soundG_bind (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0) fun _ _ _ => soundG_ofG avail_int
+  | _, _, _, .prim p args hp pl, _, _, _, hU, hp' => by
     rw [encode]
-    exact soundG_placed (soundG_look (primCode_sound hC p pl.lit args hp (fun x hx => hU.handles x (by simp_all))
-      (fun hp' => hU.sends _ (by simp [hp'])) hU.own.within) fun _ _ hc => soundG_ofG (codeOk_placed hc))
-  | _, _, _, @ExprAt.close _ _ _ _ Γ' t' site env hΓ' hF ht' body, gs, σ, hσ, hU => by
+    exact soundG_placed hp' (soundG_look (primCode_sound hC p pl.lit args hp (fun x hx => hU.handles x (by simp_all))
+      (fun hp' => hU.sends _ (by simp [hp'])) hU.own.within) fun _ _ hc => soundG_ofG (codeOk_placed hp' hc))
+  | _, _, _, @ExprAt.close _ _ _ _ _ Γ' t' site env hΓ' hF ht' body, gs, σ, hσ, hU, h0 => by
     rw [encode]
-    exact soundG_placed (soundG_bind (encodes_sound hC env gs σ hσ (hU.mono fun _ _ hx => by simp [hx])) fun _ _ _ =>
-      soundG_needs ⟨rfl, Ty.within_tuple.2 fun u hu => (hU.tys u (by simp [← ExprsAt.tys_eq_collect, ExprsAt.mem_tys env u hu])).within⟩
+    exact soundG_placed h0.1 (soundG_bind (encodes_sound hC env gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2.1) fun _ _ _ =>
+      soundG_needs ⟨Ty.within_tuple.2 fun u hu => (hU.tys u (by
+        simp [← ExprsAt.tys_eq_collect, ExprsAt.mem_tys env u hu])).within, nofun⟩
         fun _ => soundG_pure ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩)
-  | _, _, _, .closeRequest .., _, _, _, _ => by rw [encode]; exact soundG_gap ⟨rfl, rfl⟩
-theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → {t : TermTable} → (es : Exprs T G Γ ts) →
-    (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk tb L P ds H Γ σ.val → NodesOk tb L P ds H D gs.val (ExprsAt.collect · es) →
-    SoundG tb (fun o => CodesOk tb L P ds H ts o.1.val) (encodes es gs σ)
-  | _, _, _, .nil, _, _, _, _ => by rw [encodes]; exact soundG_ofG trivial
-  | _, _, _, .cons e es, gs, σ, hσ, hU => by
+  | _, _, _, .closeRequest .., _, _, _, _, h0 => by
+    rw [encode]; exact soundG_gap ⟨rfl, fun _ h => Option.some.inj h ▸ h0.1⟩
+theorem encodes_sound (hC : Covers nm.types L P ds) : {Γ : List Ty} → {ts : List Ty} → {t : TermTable} →
+    (es : Exprs T G Γ ts) →
+    (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk nm L P ds H Γ σ.val → NodesOk nm L P ds H D gs.val
+    (ExprsAt.collect · es) → es.Placed nm.written →
+    SoundG nm (fun o => CodesOk nm L P ds H ts o.1.val) (encodes es gs σ)
+  | _, _, _, .nil, _, _, _, _, _ => by rw [encodes]; exact soundG_ofG trivial
+  | _, _, _, .cons e es, gs, σ, hσ, hU, h0 => by
     rw [encodes]
-    exact soundG_both (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      (fun h => encodes_sound hC es (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]))
+    exact soundG_both (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.1)
+      (fun h => encodes_sound hC es (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2)
       fun _ _ _ _ h h' => soundG_ofG ⟨h, h'⟩
-theorem encodeItems_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} → (es : Items T G Γ a) →
-    (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk tb L P ds H Γ σ.val → NodesOk tb L P ds H D gs.val (ItemsAt.collect · es) →
-    GapsOk tb (encodeItems es gs σ)
-  | _, _, _, .nil, _, _, _, _ => by rw [encodeItems]; exact soundG_ofG trivial
-  | _, _, _, .cons e es, gs, σ, hσ, hU => by
+theorem encodeItems_sound (hC : Covers nm.types L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} →
+    (es : Items T G Γ a) →
+    (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk nm L P ds H Γ σ.val → NodesOk nm L P ds H D gs.val
+    (ItemsAt.collect · es) → es.Placed nm.written →
+    GapsOk nm (encodeItems es gs σ)
+  | _, _, _, .nil, _, _, _, _, _ => by rw [encodeItems]; exact soundG_ofG trivial
+  | _, _, _, .cons e es, gs, σ, hσ, hU, h0 => by
     rw [encodeItems]
-    exact soundG_both (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      (fun h => encodeItems_sound hC es (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]))
+    exact soundG_both (encode_sound hC e gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0.1)
+      (fun h => encodeItems_sound hC es (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2)
       fun _ _ _ _ _ _ => soundG_ofG trivial
-theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → {t : TermTable} → (p : Patch T G Γ ts) →
-    (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk tb L P ds H Γ σ.val → NodesOk tb L P ds H D gs.val (PatchAt.collect · p) →
-    (d : Nat) → (x : TmIn t (.dt d)) → (j : Nat) → GapsOk tb (encodePatch p gs σ d x j)
-  | _, _, _, .nil, _, _, _, _, _, _, _ => by rw [encodePatch]; exact soundG_ofG trivial
-  | _, _, _, .keep rest, gs, σ, hσ, hU, d, x, j => by
+theorem encodePatch_sound (hC : Covers nm.types L P ds) : {Γ : List Ty} → {ts : List Ty} → {t : TermTable} →
+    (p : Patch T G Γ ts) →
+    (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk nm L P ds H Γ σ.val → NodesOk nm L P ds H D gs.val
+    (PatchAt.collect · p) → p.Placed nm.written →
+    (d : Nat) → (x : TmIn t (.dt d)) → (j : Nat) → GapsOk nm (encodePatch p gs σ d x j)
+  | _, _, _, .nil, _, _, _, _, _, _, _, _ => by rw [encodePatch]; exact soundG_ofG trivial
+  | _, _, _, .keep rest, gs, σ, hσ, hU, h0, d, x, j => by
     rw [encodePatch]
-    exact soundG_bind (encodePatch_sound hC rest gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _) fun _ _ _ => soundG_ofG trivial
-  | _, _, _, .set e rest, gs, σ, hσ, hU, d, x, j => by
+    exact soundG_bind (encodePatch_sound hC rest gs σ hσ (hU.mono fun _ _ hx => by simp [hx]) h0 d x _) fun _ _ _ => soundG_ofG trivial
+  | _, _, _, .set e rest, gs, σ, hσ, hU, h0, d, x, j => by
     rw [encodePatch]
-    have he : NodesOk tb L P ds H D gs.val (ExprAt.collect · e) := hU.mono fun _ _ hx => by simp [hx]
+    have he : NodesOk nm L P ds H D gs.val (ExprAt.collect · e) := hU.mono fun _ _ hx => by simp [hx]
     exact soundG_both (p := fun _ => True) (q := fun _ => True)
-      (soundG_bind (encode_sound hC e gs σ hσ he) fun _ _ _ => soundG_termOf he.own.within fun _ => soundG_pure trivial)
-      (fun h => encodePatch_sound hC rest (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) d (x.lift h) _)
+      (soundG_bind (encode_sound hC e gs σ hσ he h0.1) fun _ _ _ => soundG_termOf he.own.within fun _ => soundG_pure trivial)
+      (fun h => encodePatch_sound hC rest (gs.lift h) (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2 d (x.lift h) _)
       fun _ _ _ _ _ _ => soundG_ofG trivial
-theorem encodeClauses_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {a r : Ty} → {sh : List Shape} → {ne : Bool} → {t : TermTable} →
-    (cs : Clauses T G Γ a r sh ne) → (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk tb L P ds H Γ σ.val → (s : CodeIn L a t) →
-    CodeOk tb L P ds H a s.val → NodesOk tb L P ds H D gs.val (ClausesAt.collect · cs) →
-    SoundG tb (fun o => ∀ p, o.val = some p → CodeOk tb L P ds H r p.1.val) (encodeClauses cs gs σ s)
-  | _, _, _, _, _, _, .nil, _, _, _, _, _, _ => by rw [encodeClauses]; exact soundG_pure fun _ h => nomatch h
-  | _, _, r, _, _, _, .cons p body rest, gs, σ, hσ, s, hs, hU => by
+theorem encodeClauses_sound (hC : Covers nm.types L P ds) : {Γ : List Ty} → {a r : Ty} → {sh : List Shape} →
+    {ne : Bool} → {t : TermTable} →
+    (cs : Clauses T G Γ a r sh ne) → (gs : GlobalsIn L G t) → (σ : CodesIn L Γ t) → CodesOk nm L P ds H Γ σ.val →
+    (s : CodeIn L a t) →
+    CodeOk nm L P ds H a s.val → NodesOk nm L P ds H D gs.val (ClausesAt.collect · cs) → cs.Placed nm.written →
+    SoundG nm (fun o => ∀ p, o.val = some p → CodeOk nm L P ds H r p.1.val) (encodeClauses cs gs σ s)
+  | _, _, _, _, _, _, .nil, _, _, _, _, _, _, _ => by rw [encodeClauses]; exact soundG_pure fun _ h => nomatch h
+  | _, _, r, _, _, _, .cons p body rest, gs, σ, hσ, s, hs, hU, h0 => by
     rw [encodeClauses]
-    have hbd : NodesOk tb L P ds H D gs.val (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
-    refine soundG_both (p := fun x => CodeOk tb L P ds H r x.2.1.val) (soundG_bind (encodePat_sound hC.sorted p s hs) fun h m hδ =>
-        soundG_bind (encode_sound hC body (gs.lift h) _ (codesOk_append _ (σ.lift h) hδ hσ) hbd) fun _ _ hb => soundG_pure hb)
-      (fun h => encodeClauses_sound hC rest (gs.lift h) (σ.lift h) hσ (s.up h) hs (hU.mono fun _ _ hx => by simp [hx]))
+    have hbd : NodesOk nm L P ds H D gs.val (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
+    refine soundG_both (p := fun x => CodeOk nm L P ds H r x.2.1.val) (soundG_bind (encodePat_sound hC.sorted p s hs) fun h m hδ =>
+        soundG_bind (encode_sound hC body (gs.lift h) _ (codesOk_append _ (σ.lift h) hδ hσ) hbd h0.1) fun _ _ hb => soundG_pure hb)
+      (fun h => encodeClauses_sound hC rest (gs.lift h) (σ.lift h) hσ (s.up h) hs (hU.mono fun _ _ hx => by simp [hx]) h0.2)
       fun _ (m, b) _ o hb _ => ?_
     match o with
     | ⟨none, _⟩ => exact soundG_pure fun p hp => by cases hp; exact hb
-    | ⟨some o, _⟩ => exact soundG_needs ⟨rfl, hbd.own.within⟩ fun hr => soundG_ofG fun p _ => codeOk_term hr hbd.own _
-  | _, _, r, _, _, _, .guarded p g body rest, gs, σ, hσ, s, hs, hU => by
+    | ⟨some o, _⟩ => exact soundG_needs ⟨hbd.own.within, nofun⟩ fun hr => soundG_ofG fun p _ => codeOk_term hr hbd.own _
+  | _, _, r, _, _, _, .guarded p g body rest, gs, σ, hσ, s, hs, hU, h0 => by
     rw [encodeClauses]
-    have hbd : NodesOk tb L P ds H D gs.val (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
-    refine soundG_both (p := fun x => CodeOk tb L P ds H r x.2.2.1.val) (soundG_bind (encodePat_sound hC.sorted p s hs) fun h m hδ =>
+    have hbd : NodesOk nm L P ds H D gs.val (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
+    refine soundG_both (p := fun x => CodeOk nm L P ds H r x.2.2.1.val) (soundG_bind (encodePat_sound hC.sorted p s hs) fun h m hδ =>
         have hσ' := codesOk_append _ (σ.lift h) hδ hσ
-        soundG_both (encode_sound hC g (gs.lift h) _ hσ' (hU.mono fun _ _ hx => by simp [hx]))
-          (fun h' => encode_sound hC body (gs.lift (by le_chain)) _ hσ' hbd) fun _ _ _ _ _ hb => soundG_pure hb)
-      (fun h => encodeClauses_sound hC rest (gs.lift h) (σ.lift h) hσ (s.up h) hs (hU.mono fun _ _ hx => by simp [hx]))
+        soundG_both (encode_sound hC g (gs.lift h) _ hσ' (hU.mono fun _ _ hx => by simp [hx]) h0.1)
+          (fun h' => encode_sound hC body (gs.lift (by le_chain)) _ hσ' hbd h0.2.1) fun _ _ _ _ _ hb => soundG_pure hb)
+      (fun h => encodeClauses_sound hC rest (gs.lift h) (σ.lift h) hσ (s.up h) hs (hU.mono fun _ _ hx => by simp [hx]) h0.2.2)
       fun _ (m, g, b) _ o hb _ => ?_
     match o with
     | ⟨none, _⟩ => exact soundG_ofG fun p hp => by cases hp; exact hb
-    | ⟨some o, _⟩ => exact soundG_needs ⟨rfl, hbd.own.within⟩ fun hr => soundG_ofG fun p _ => codeOk_term hr hbd.own _
+    | ⟨some o, _⟩ => exact soundG_needs ⟨hbd.own.within, nofun⟩ fun hr => soundG_ofG fun p _ => codeOk_term hr hbd.own _
 end
 
 end
@@ -1621,14 +1667,15 @@ section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem sound_map_code {a : Ty} {t : TermTable} {x : Except EncodeGaps (CondIn L a t)} {p : (coded L a).Code → Prop}
-    (h : Sound tb (fun o => p o.1.val) x) : Sound tb (fun o => p o.1) (x.map fun o => (o.1.val, o.2.tm)) := by
+    (h : Sound nm (fun o => p o.1.val) x) : Sound nm (fun o => p o.1) (x.map fun o => (o.1.val, o.2.tm)) := by
   cases x <;> exact h
 
-theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : Defs T G) → {t : Ty} → {K : List HandleSite} →
-    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail tb L T u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
+theorem Defs.encode_sound (hC : Covers nm.types L P ds) : {G : List Ty} → (defs : Defs T G) → defs.Placed nm.written →
+    {t : Ty} → {K : List HandleSite} →
+    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail nm.types L T u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
     (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) → {X : TermTable} →
-    Sound tb (fun p => CodeOk tb L P ds K t p.1) (globalAt v (defs.encode L (t := X)).val.1.val)
-  | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw, _ => by
+    Sound nm (fun p => CodeOk nm L P ds K t p.1) (globalAt v (defs.encode L (t := X)).val.1.val)
+  | _ :: _, .snoc defs u0 body, hp, _, _, .here, ht, hs, hh, hw, _ => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC,
       ExprAt.tys_eq_collect, ExprAt.sites_eq_collect, ExprAt.handles_eq_collect, ExprAt.sends_eq_collect,
       ExprAt.globals_eq_collect] at ht hs hh hw
@@ -1638,26 +1685,28 @@ theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : De
       fun x hx => hw x (List.mem_append_left _ hx),
       fun w hi => ⟨fun h hm => hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
         fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),
-        fun _ hsub hin => Defs.encode_sound hC defs w
+        fun _ hsub hin => Defs.encode_sound hC defs hp.1 w
           (fun u h => ht u (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
           (fun s h => hs s (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
           (fun h hm => ⟨hin h hm, (hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩))).2⟩)
           (fun x hx => SendSite.Covered.mono (hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)))
-            (fun _ h => h) hsub)⟩⟩)
-  | _ :: _, .snoc defs _ _, _, _, .there v, ht, hs, hh, hw, _ => by
+            (fun _ h => h) hsub)⟩⟩ hp.2)
+  | _ :: _, .snoc defs _ _, hp, _, _, .there v, ht, hs, hh, hw, _ => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_there] at ht hs hh hw
-    exact Defs.encode_sound hC defs v ht hs hh hw
+    exact Defs.encode_sound hC defs hp.1 v ht hs hh hw
 
-def UsesOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) {G Γ : List Ty}
+def UsesOk (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+    (H : List HandleSite) {G Γ : List Ty}
     {t : Ty} (D : Defs T G) (e : Expr T G Γ t) : Prop :=
-  (∀ u ∈ e.uses tysC D, Avail tb L T u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
+  (∀ u ∈ e.uses tysC D, Avail nm.types L T u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
 
-theorem globs_of_uses (hC : Covers tb L P ds) {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t}
-    (hu : UsesOk tb L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) {t : TermTable} :
-    GlobsOk tb L P ds H D (D.encode L (t := t)).val.1.val e.globals :=
+theorem globs_of_uses (hC : Covers nm.types L P ds) {G Γ : List Ty} {t : Ty} {D : Defs T G} (hD : D.Placed nm.written)
+    {e : Expr T G Γ t}
+    (hu : UsesOk nm L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) {t : TermTable} :
+    GlobsOk nm L P ds H D (D.encode L (t := t)).val.1.val e.globals :=
   fun w hi => ⟨fun h hm => hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
     fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),
-    fun _ hsub hin => Defs.encode_sound hC D w
+    fun _ hsub hin => Defs.encode_sound hC D hD w
       (fun u h => hu.1 u (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
       (fun s h => hu.2.1 s (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
       (fun h hm => ⟨hin h hm, (hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩))).2⟩)

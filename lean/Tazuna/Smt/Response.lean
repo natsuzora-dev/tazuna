@@ -7,7 +7,7 @@ open Tazuna.Ir
 variable {T : Ir.TypeTable}
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- The `j`th slot of a table's value. -/
 theorem sel_slotsVal (d dt : Nat) {sv : List (Bool × List Val)} {j : Nat} (hj : j < sv.length) :
@@ -69,7 +69,7 @@ def pendingHit (M : SolverModel) (d dt dP k i : Nat) (w to : Val) : Bool :=
   (pendingSlotV M d dt i w).1.toBool && ((pendingSlotV M d dt i w).2.1 == to && (pendingSlotV M d dt i w).2.2.is dP k)
 
 section
-variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 /-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
 and the condition its run fits the bounds under. A request without one holds. -/
@@ -92,7 +92,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem filter_pendingList {v : ServiceV T} (lf : LayoutFacts v) (to : Nat)
     (xs : List (Nat × (pendingEntry T).den lf.table)) :
@@ -213,7 +213,7 @@ theorem ResponseOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} 
 abbrev ResponseIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := ResponseOut L v lf) ResponseOut.Valid
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
@@ -301,7 +301,7 @@ def ResponseOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV
   else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
 theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C : Prop}
@@ -309,7 +309,7 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
     (X.Holds M c ↔ (X.Holds M h → B)) ∧ (X.Holds M c → X.Holds M h → C) :=
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
-theorem encodeResponse_keeps [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :

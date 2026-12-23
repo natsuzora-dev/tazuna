@@ -197,7 +197,6 @@ inductive Finding where
   | caseName (at_ : NodeRef) (name other : String)
   | nameCharacters (at_ : NodeRef) (name : String)
   | nameNotLiteral (at_ : NodeRef) (of : NamedBy)
-  | notFunctionBody (at_ : NodeRef) (call : BodyCall)
   | duplicateDeclaration (at_ : NodeRef) (of : DeclKind) (name declaredBy : String)
   | unknownTopic (at_ : NodeRef) (service topic : String)
   | unknownHandle (at_ : NodeRef) (of : DeclKind) (name : String)
@@ -218,12 +217,21 @@ inductive ModelFinding where
   | duplicateSetting (at_ : NodeRef) (service : String) (setting : ScopeSetting)
   | boundField (at_ : NodeRef) (service : String)
 
+def Finding.place : Finding → NodeRef
+  | .duplicateName w .. | .caseName w .. | .nameCharacters w _ | .nameNotLiteral w _ | .duplicateDeclaration w ..
+  | .unknownTopic w .. | .unknownHandle w .. | .notPlain w .. | .tableKey w .. | .machineKey w .. | .rejectionType w ..
+  | .initialInstances w .. | .initialInvariant w .. => w
+  | .minimum r => r.place
+
+def ModelFinding.place : ModelFinding → NodeRef
+  | .minimum r => r.place
+  | .scopePerService w .. | .notInService w .. | .duplicateSetting w .. | .boundField w _ => w
+
 def Finding.kind : Finding → Illegal
   | .duplicateName .. => .duplicateName
   | .caseName .. => .caseName
   | .nameCharacters .. => .nameCharacters
   | .nameNotLiteral .. => .nameNotLiteral
-  | .notFunctionBody .. => .notFunctionBody
   | .duplicateDeclaration .. => .duplicateDeclaration
   | .unknownTopic .. => .unknownTopic
   | .unknownHandle .. => .unknownHandle
@@ -945,9 +953,9 @@ def caseTwins {α : Type} (name : α → String) (xs : List α) : List (α × α
     if (xs.take k).any (name · == name x) then none
     else ((xs.take k).find? fun y => (name y).toLower == (name x).toLower).map (·, x)
 
-def caseNameRules (declared : List TypeDecl) : List Finding :=
-  declared.flatMap fun d => (caseTwins (·.name) d.variants).map fun (y, x) =>
-    .caseName ⟨.type d.name, .definition⟩ x.name y.name
+def caseNameRules (declared : List (TypeDecl × NodeRef)) : List Finding :=
+  declared.flatMap fun (d, pl) => (caseTwins (·.name) d.variants).map fun (y, x) =>
+    .caseName pl x.name y.name
 
 /-- Whether a name is one an id holds as written: a lower-case ASCII letter, then lower-case ASCII letters, digits
 and `_`. -/

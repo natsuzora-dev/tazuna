@@ -132,7 +132,7 @@ def RunningIn.quiet {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : Term
   ⟨⟨R.val, [], [], []⟩, R.valid, AllIn.nil, AllIn.nil, AllIn.nil⟩
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
 its environment's fitting condition, and its application's. -/
@@ -210,7 +210,7 @@ theorem ownRel_gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) {S S'
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 def eventFits (S : Ty → Nat) (s : State v) (ev : v.event.den0 T) : Prop :=
   v.apply.appFits S (.inl (s.data, s.now, ()), ev, ()) ∧
@@ -236,7 +236,7 @@ structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : Te
     RunningIn L v t := .of e.data e.tables e.sends.nextId e.sends.queued
 
 section
-variable (L : Layout) {P : List (AnySite T)}
+variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event)) (R : RunningIn L v t) :
@@ -280,10 +280,10 @@ def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
-theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeEventStep_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (y : TmIn t (L.sort v.event)) (R : RunningIn L v t) :
     (encodeEventStep L senv h0 now y R).Keeps fun X o =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (s : State v) (ev : v.event.den0 T),
@@ -331,10 +331,10 @@ theorem encodeEventStep_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : S
       hshp x (Step.machineStep_from dat' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)⟩
   have h1 := hsr X x4 M reqss hstarts (fun x hx => (hsent x hx).1) (fun x hx => (hsent x hx).2) n0 q0 hn0 hq0
   rw [show (Step.react s ev).2 = reqss.toList.flatten ++ reactionRequests v.reactions ev dat' s.now by rw [hfls, hre]; rfl]
-  exact .append h1 fun n1 q1 hn1 hq1 => (ER hca).2 chk.reactions
+  exact .append h1 fun n1 q1 hn1 hq1 => (ER hca).2 (fun x hx => (chk.reactions x hx).react)
     (fun x hx req he => hshp _ (Step.reaction_from hx he)) n1 q1 hn1 hq1 hcr
 
-theorem encodeEvents_keeps (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
+theorem encodeEvents_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → (h0 : senv.tab.Le t) → (hS : SlotsValid t S) →
     (now : TmIn t .int) → (R : RunningIn L v t) →
     (encodeEvents L senv S h0 hS now R).Keeps fun X r =>

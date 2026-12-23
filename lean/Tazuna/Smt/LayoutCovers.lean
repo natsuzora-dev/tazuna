@@ -6,7 +6,7 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-variable {tb : Nat}
+variable {tb : Nat} {nm : Nameable}
 
 namespace Layout
 
@@ -242,8 +242,8 @@ theorem sorted_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T 
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
 theorem stepEnv_ofService {G : List Ty} (defs : Defs T G) {v : ServiceV T} {bnd : BoundsV T Nat v.data}
-    (hk : Checked defs.sites v) (lf : LayoutFacts v) {tb : Nat} {t : TermTable} :
-    GapsOk tb (StepEnv.of (Layout.ofService lf bnd) lf (t := t)) := by
+    {W : NodeRef → Prop} (hk : Checked defs.sites W v) (lf : LayoutFacts v) {nm : Nameable} {t : TermTable} :
+    GapsOk nm (StepEnv.of (Layout.ofService lf bnd) lf (t := t)) := by
   have hs := stepTys_has (bnd := bnd) defs hk lf
   have hL := sorted_ofService (bnd := bnd) lf
   have hoh : (Layout.ofService lf bnd).Has lf.table (.dsl .request [v.event]) := hs _ (by simp [stepTys])
@@ -398,14 +398,14 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-variable {tb : Nat}
+variable {tb : Nat} {nm : Nameable}
 
 section
 variable {L : Layout} {P P' : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H H' : List HandleSite}
 
 mutual
 theorem codeOk_free : (t : Ty) → t.siteAndHandleFree = true → (c : (coded L t).Code) →
-    (CodeOk tb L P ds H t c ↔ CodeOk tb L P' ds H' t c)
+    (CodeOk nm L P ds H t c ↔ CodeOk nm L P' ds H' t c)
   | .fn ps r, h, f => by
     simp only [Ty.siteAndHandleFree, Bool.and_eq_true] at h
     simp only [CodeOk]
@@ -420,7 +420,7 @@ theorem codeOk_free : (t : Ty) → t.siteAndHandleFree = true → (c : (coded L 
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .list _, _, _ | .bag _, _, _
   | .tuple _, _, _ | .adt .., _, _ | .table .., _, _ | .span, _, _ | .bool, _, _ => Iff.rfl
 theorem codesOk_free : (ts : List Ty) → Ty.siteAndHandleFrees ts = true → (cs : (codeds L ts).Code) →
-    (CodesOk tb L P ds H ts cs ↔ CodesOk tb L P' ds H' ts cs)
+    (CodesOk nm L P ds H ts cs ↔ CodesOk nm L P' ds H' ts cs)
   | [], _, () => Iff.rfl
   | t :: ts, h, (c, cs) => by
     simp only [Ty.siteAndHandleFrees, Bool.and_eq_true] at h
@@ -492,33 +492,31 @@ theorem siteUses_sub : {G : List Ty} → (D : Defs T G) → ∀ s ∈ D.sites, �
 theorem envCodes_sound {caps : List (Ty × Nat)}
     (hc : ∀ u, u.isStructureFree T = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
     (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) → (hf : Ty.holdsFns T Γ = false) → (ρ : Ty.dens T Γ) →
-    (∀ u ∈ Γ, Avail tb L T u) → (∀ p ∈ (Dens.mapMem Γ ρ fun t _ z => Ty.sizes t z).flatten, p ∈ caps) →
-    {X : TermTable} → SoundG tb (fun σ => CodesOk tb L P ds H Γ σ.1.val) (envCodes (L := L) Γ hd hf ρ (t := X))
+    (∀ u ∈ Γ, Avail nm.types L T u) → (∀ p ∈ (Dens.mapMem Γ ρ fun t _ z => Ty.sizes t z).flatten, p ∈ caps) →
+    {X : TermTable} → SoundG nm (fun σ => CodesOk nm L P ds H Γ σ.1.val) (envCodes (L := L) Γ hd hf ρ (t := X))
   | [], _, _, (), _, _, _ => soundG_pure trivial
   | t :: Γ, hd, hf, (x, xs), ha, hs, _ => by
-    refine soundG_bind (soundG_orGap_of (fun hy => ?_) (within_lacks (ha t (by simp)).within)) fun _ _ _ =>
+    refine soundG_bind (soundG_orGap_of fun hy => lacks_named (ha t (by simp)).within (Bool.eq_false_iff.2 fun hst => ?_)) fun _ _ _ =>
       soundG_bind (envCodes_sound hc Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs (fun u hu => ha u (by simp [hu]))
         fun p hp => hs p (by simp [Dens.mapMem_cons, hp])) fun _ _ hcs => soundG_pure
         ⟨codeOk_term (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1) (ha t (by simp)) _, hcs⟩
     have hw := embedT_eq_none.1 hy
-    cases hst : t.sorted T with
-    | false => simp [lacks, hst, EncodeGap.isLayout]
-    | true =>
-      have hh := ha t (by simp) hst
-      have he := (embed_iff t hh (embeddable_of_sorted t hst (isStructureFrees_cons hd).1) x).2
-        (fitsV_of_sizes hc t hh (isStructureFrees_cons hd).1 x fun p hp => hs p (by simp [Dens.mapMem_cons, hp]))
-      simp [hw] at he
+    have hh := ha t (by simp) hst
+    have he := (embed_iff t hh (embeddable_of_sorted t hst (isStructureFrees_cons hd).1) x).2
+      (fitsV_of_sizes hc t hh (isStructureFrees_cons hd).1 x fun p hp => hs p (by simp [Dens.mapMem_cons, hp]))
+    simp [hw] at he
 
-theorem AnySite.code_sound (hC : Covers tb L P ds) (s : AnySite T) (hu : UsesOk tb L P ds H s.source.defs s.source.body)
+theorem AnySite.code_sound (hC : Covers nm.types L P ds) (s : AnySite T) (hp : s.Placed nm.written)
+    (hu : UsesOk nm L P ds H s.source.defs s.source.body)
     (hw : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x.Covered L P H) {X : TermTable} (σ : CodesIn L s.1 X)
-    (hσ : CodesOk tb L P ds H s.1 σ.val) : SoundG tb (fun o => CodeOk tb L P ds H s.t o.1.val) (s.source.code σ) := by
+    (hσ : CodesOk nm L P ds H s.1 σ.val) : SoundG nm (fun o => CodeOk nm L P ds H s.t o.1.val) (s.source.code σ) := by
   unfold Site.code
   exact encode_sound s.source.defs hC s.source.body (s.source.defs.encode L).val.1 (σ.lift _) hσ
       ⟨fun u h => hu.1 u (List.mem_append_left _ (by rw [← ExprAt.tys_eq_collect] at h; exact h)),
       fun x h => hu.2.1 x (List.mem_append_left _ (by rw [← ExprAt.sites_eq_collect] at h; exact h)),
       fun h hm => hu.2.2 h (List.mem_append_left _ (by rw [← ExprAt.handles_eq_collect] at hm; exact hm)),
       fun x hx => hw x (List.mem_append_left _ (by rw [← ExprAt.sends_eq_collect] at hx; exact hx)),
-      ExprAt.globals_eq_collect _ ▸ globs_of_uses hC hu hw⟩
+      ExprAt.globals_eq_collect _ ▸ globs_of_uses hC hp.defs hu hw⟩ hp.body
 
 theorem usesSites_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T G Γ t} (hD : DefsOk P ds H D)
     (hs : ∀ x ∈ ExprAt.sites D e, x ∈ P) : ∀ x ∈ e.uses sitesC D, x ∈ P := by
@@ -529,7 +527,8 @@ theorem usesSites_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs T G} {e : Expr T
   · exact hD.1 x (Defs.uses_sub sitesC D i.2 x hx)
 
 theorem usesOk_of_siteOk {s : AnySite T} (h : SiteOk P ds H s)
-    (ht : ∀ u ∈ s.source.body.uses tysC s.source.defs, Avail tb L T u) : UsesOk tb L P ds H s.source.defs s.source.body := by
+    (ht : ∀ u ∈ s.source.body.uses tysC s.source.defs, Avail nm.types L T u) :
+    UsesOk nm L P ds H s.source.defs s.source.body := by
   refine ⟨ht, usesSites_of_defsOk h.2.2 h.1, fun x hx => ?_⟩
   simp only [ExprAt.uses, ExprAt.usesWith, handlesC, List.mem_append, List.mem_flatMap] at hx
   rcases hx with hx | ⟨i, -, hx⟩
@@ -584,9 +583,11 @@ theorem avail_scope {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v
 theorem root_scope {v : ServiceV T} {bnd : BoundsV T Nat v.data} {r : AnyClosure T} (hr : r ∈ rootFuns v) :
     r ∈ scopeFuns v bnd := List.mem_append_left _ hr
 
-def SiteCodeOk (tb : Nat) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+def SiteCodeOk (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+    (H : List HandleSite)
     (s : AnySite T) : Prop :=
-  ∀ {X : TermTable} (σ : CodesIn L s.1 X), CodesOk tb L P ds H s.1 σ.val → SoundG tb (fun o => CodeOk tb L P ds H s.t o.1.val) (s.source.code σ)
+  ∀ {X : TermTable} (σ : CodesIn L s.1 X), CodesOk nm L P ds H s.1 σ.val →
+    SoundG nm (fun o => CodeOk nm L P ds H s.t o.1.val) (s.source.code σ)
 
 section
 variable {v : ServiceV T}
@@ -669,26 +670,27 @@ theorem AnySite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : Layout
     (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC)
     (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
     (hfree : s.t.siteAndHandleFree = true) {X : TermTable} (σ : CodesIn (Layout.ofService lf bnd) s.1 X)
-    (hσ : CodesOk T.layoutSize (Layout.ofService lf bnd) (s.source.body.uses sitesC s.source.defs) v.declared
+    (hσ : CodesOk c.nameable (Layout.ofService lf bnd) (s.source.body.uses sitesC s.source.defs) v.declared
       (s.source.body.uses handlesC s.source.defs) s.1 σ.val) :
-    SoundG T.layoutSize (fun o => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles s.t o.1.val)
+    SoundG c.nameable (fun o => CodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles s.t o.1.val)
       (s.source.code σ) := by
   have hrS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ reachSites v :=
     fun x hx => by unfold reachSites; exact List.mem_flatMap.2 ⟨r, hr, hS x hx⟩
-  have hu := usesOk_of_siteOk (L := Layout.ofService lf bnd) h
+  have hu := usesOk_of_siteOk (nm := c.nameable) (L := Layout.ofService lf bnd) h
     (fun u hu => avail_scope (root_scope hr) u (List.mem_append_right _ (hT u hu))
       (site_within c hsP u (List.mem_append_right _ hu)))
   have hSP : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ c.P := fun x hx => usesSites_of_defsOk h.2.2 h.1 x hx
   have hC := covers_uses (bnd := bnd) lf hrS (fun x hx => c.tys.sites x (hSP x hx))
     fun _ _ hsh => externalShapesAt_within c hv hSP hsh
   have hw := sends_covered (bnd := bnd) (lf := lf) c hv hr hS hH hrS fun x hx => c.tys.sites x (hSP x hx)
-  exact soundG_mono (AnySite.code_sound hC s ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
+  exact soundG_mono (AnySite.code_sound hC s (Defs.placed_sites _ c.placed s hsP)
+    ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ) fun o ho => (codeOk_free _ hfree o.1.val).1 ho
 
 theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (hs : s.any ∈ c.P)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
-    SiteCodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles s.any :=
+    SiteCodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles s.any :=
     fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c hv _ (sites_spec c hv _ hs) hs hr (ExprAt.uses_closed nested_tys hsr)
@@ -700,7 +702,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {l
 theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v}
     {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t) (hf : f.asSite ∈ c.P)
     (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} :
-    SoundG T.layoutSize (fun o => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t o.1.val)
+    SoundG c.nameable (fun o => CodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t o.1.val)
       (f.body (L := Layout.ofService lf bnd) (t := X)) := by
   have h := sites_spec c hv _ hf
   unfold Closure.body
@@ -715,7 +717,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T) {v : Service
 
 theorem Fun.body_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Fun T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) {X : TermTable} :
-    SoundG T.layoutSize (fun o => CodeOk T.layoutSize (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t o.1.val)
+    SoundG c.nameable (fun o => CodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t o.1.val)
       (f.body (L := Layout.ofService lf bnd) (t := X)) :=
   f.toClosure.body_ofService c hv hf hr (siteAndHandleFree_of_isStructureFree t f.ht)
 

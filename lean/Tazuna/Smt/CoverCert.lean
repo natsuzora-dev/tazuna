@@ -81,7 +81,8 @@ abbrev DepthBases (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable
   (j : Nat) → Option {B : BaseIn L P v senv // depthChain L P v senv j = B}
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} [Runnable v] {chk : Checked P v} {lf : LayoutFacts v}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v] {chk : Checked P W v}
+    {lf : LayoutFacts v}
   {senv : ServiceEnv L P v lf}
 
 inductive CubeLeaf where
@@ -180,7 +181,8 @@ theorem certOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L P v senv}
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v) {lf : LayoutFacts v}
+variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v] (chk : Checked P W v)
+    {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
 
 structure KindAsk where
@@ -198,7 +200,8 @@ def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L P v chk senv coded) (any b
 
 /-- `kindAsks`, built once, then for each whether its step breaks no target (`any`) and whether it breaks no target of
 `g` (`brk`). -/
-abbrev KindAnswers (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (chk : Checked P v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+abbrev KindAnswers (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
+    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf) :=
   {xs : List (KindAsk L P v chk senv coded) // xs = kindAsks L P v chk senv coded} × List Bool × List Bool
 
@@ -241,7 +244,7 @@ theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem breakCube_some {lf : LayoutFacts v} [Runnable v] {senv : ServiceEnv L P v lf}
     {g : FaultTarget} {ps : List (PickKind v)} (hps : ps ≠ []) (Bj : BaseIn L P v senv) :
@@ -250,7 +253,7 @@ theorem breakCube_some {lf : LayoutFacts v} [Runnable v] {senv : ServiceEnv L P 
   rw [breakCube, hk]
   exact ⟨_, rfl⟩
 
-theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
     {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
@@ -263,7 +266,7 @@ theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (s
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this
 
-theorem breakCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf)
+theorem breakCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (hv : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) {g : FaultTarget}
     {base : DepthBases L P v senv} {asks : KindAnswers L P v chk senv coded}

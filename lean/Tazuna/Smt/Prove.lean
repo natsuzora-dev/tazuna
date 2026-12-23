@@ -393,7 +393,7 @@ def invariantTargets {v : ServiceV T} (rules : List (String × Tm .bool)) (check
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 theorem SymInput.sorts_eq (h : InputsCoded L lf) : (inp : SymInput L v lf n) → inp.tys.mapM L.sort? = some (inp.sorts h)
   | .command i .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, h.caller.sort_eq, (h.command i).sort_eq]; rfl
@@ -502,7 +502,7 @@ def StepOut.invTargets {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : S
   | none => []
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 def OwnKindOut.targets {L : Layout} {lf : LayoutFacts v} : OwnKindOut L v lf → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.ownRequest name]
@@ -1003,7 +1003,7 @@ structure StateContext (t : TermTable) where
   names : TmIn t .bool
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem stateTys_sorted (lf : LayoutFacts v) (coded : StateCoded L lf) : ∀ t ∈ stateTys v, (L.sort? t).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 coded.ok
@@ -1052,7 +1052,7 @@ def stateContext (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} 
 
 /-- The state's context: where the state terms decode to a state whose names stay below its counter, it holds, and
 where its checks hold of terms in their sorts, the state decodes. -/
-theorem stateContext_keeps (chk : Checked P v) {lf : LayoutFacts v} (coded : StateCoded L lf) {t : TermTable}
+theorem stateContext_keeps (chk : Checked P W v) {lf : LayoutFacts v} (coded : StateCoded L lf) {t : TermTable}
     (S : StateIn L v t) : (stateContext lf coded S).Keeps fun X c =>
       (∀ M s, S.val.decode X M L lf = some s → Step.StateBelowCounter s →
         X.Holds M c.wf.tm ∧ X.Holds M c.below.tm ∧ X.Holds M c.names.tm) ∧
@@ -1125,7 +1125,8 @@ structure QuestionEnv where
   kind : KindTable
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
+    (senv : ServiceEnv L P v lf)
 
 structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) extends QuestionEnv where
   t : EncodedIn L v lf k kind.tab
@@ -1151,7 +1152,8 @@ theorem kindContext_valid {X : TermTable} {wf iwf below names case shape : Tm .b
 invariants, condition, bound and each target's goal, built from `t`. -/
 -- Irreducible: a type that names a step's questions (`{p // questions .. = p}`) would otherwise make the elaborator
 -- run the whole encoder while it unfolds the type.
-@[irreducible] def kindNodes [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
+@[irreducible] def kindNodes [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf)
+    (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) :
     Build t fun u => StateIn L v u × EncodedIn L v lf inp.stepKind u × KindRoots u :=
   have hok := senv.ok
@@ -1201,7 +1203,7 @@ open TermTable in
 /-- What a step's question nodes mean in `X` (`kindNodes_keeps`), at the state variables `S`: the step's terms
 (`StepMeans`), each context node, the side conditions, the held invariants, the condition, the bound and each
 target's goal. -/
-structure KindMeans [Runnable v] (chk : Checked P v) (X : TermTable) (S : SymState L v)
+structure KindMeans [Runnable v] (chk : Checked P W v) (X : TermTable) (S : SymState L v)
     (inp : SymInput L v lf senv.nT) (t : EncodedStep L v lf inp.stepKind) {u : TermTable} (K : KindRoots u) : Prop where
   vars : S.IsVars X 0
   step : StepMeans P X S inp t
@@ -1253,7 +1255,7 @@ structure KindMeans [Runnable v] (chk : Checked P v) (X : TermTable) (S : SymSta
 
 
 open TermTable in
-theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
+theorem kindNodes_keeps [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) :
     (kindNodes L P v senv chk coded inp h0).Keeps fun X r =>
       KindMeans L P v senv chk X r.1.val inp r.2.1.val r.2.2 := by
@@ -1323,7 +1325,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P v) (coded : StateCoded L l
   · exact hgoals X hX
 
 /-- The step's questions, its nodes built in a fork of the service's table. -/
-def stepAsk [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+def stepAsk [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     StepAsk L v lf inp.stepKind :=
   have E := kindNodes L P v senv chk coded inp (t := senv.tab.fork) (TermTable.le_fork _)
   ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs, .of E.tab E.val.2.2⟩, E.val.2.1, E.val.1⟩
@@ -1445,7 +1447,8 @@ def prefixed : Request → Prefixed
 end Request
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
+    (senv : ServiceEnv L P v lf)
 
 def questionsOf (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) :
     List FaultTarget × List (Question L v lf senv.nT) :=
@@ -1453,30 +1456,30 @@ def questionsOf (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind
     (a.kind.val.goals.zip a.kind.falses).mapIdx fun j (g, f) => ⟨inp, some g.1, .target j, a.script (.target j), f⟩)
 
 /-- Each step question of the input `inp`, its nodes built in a fork of the service's table. -/
-def questions [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+def questions [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     List FaultTarget × List (Question L v lf senv.nT) :=
   questionsOf L P v senv inp (stepAsk L P v senv chk coded inp)
 
-theorem stepAsk_fields [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+theorem stepAsk_fields [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     (stepAsk L P v senv chk coded inp).datatypes = senv.datatypes ∧
       (stepAsk L P v senv chk coded inp).tys = stateTys v ++ inp.tys ∧
       (stepAsk L P v senv chk coded inp).vars = stateSorts lf coded ++ inp.sorts senv.inputs :=
   ⟨rfl, rfl, rfl⟩
 
 /-- What the step's questions' nodes mean, in the table they are built in (`KindMeans`). -/
-theorem stepAsk_means [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
+theorem stepAsk_means [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
     {X : TermTable} (hX : (stepAsk L P v senv chk coded inp).kind.tab.Le X) :
     KindMeans L P v senv chk X (stepAsk L P v senv chk coded inp).S.val inp
       (stepAsk L P v senv chk coded inp).t.val (stepAsk L P v senv chk coded inp).kind.val :=
   kindNodes_keeps L P v senv chk coded inp (TermTable.le_fork _) X hX
 
 /-- The step's questions' nodes are built in a fork of the service's table. -/
-theorem stepAsk_le [Runnable v] (chk : Checked P v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+theorem stepAsk_le [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
     senv.tab.Le (stepAsk L P v senv chk coded inp).kind.tab :=
   (TermTable.le_fork _).trans (kindNodes L P v senv chk coded inp (TermTable.le_fork _)).le
 
 variable {L P v senv} in
-theorem mem_questions [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem mem_questions [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (h : q ∈ qs) :
     q = ⟨inp, none, .bound, (stepAsk L P v senv chk coded inp).bound, false⟩ ∨
@@ -1492,7 +1495,7 @@ theorem mem_questions [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
 
 variable {L P v senv} in
 /-- Each of a step's questions is the one its request names. -/
-theorem questions_script [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_script [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.ask = (stepAsk L P v senv chk coded inp).script q.request := by
@@ -1500,7 +1503,7 @@ theorem questions_script [Runnable v] {chk : Checked P v} {coded : StateCoded L 
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> rfl
 
 variable {L P v senv} in
-theorem questions_ask [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_ask [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.ask.datatypes = senv.datatypes ∧ q.ask.tys = stateTys v ++ inp.tys ∧
@@ -1509,13 +1512,13 @@ theorem questions_ask [Runnable v] {chk : Checked P v} {coded : StateCoded L lf}
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> exact stepAsk_fields L P v senv chk coded inp
 
 variable {L P v senv} in
-theorem questions_dts [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_dts [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.datatypes :=
   fun q hq' => (questions_ask hq q hq').1 ▸ senv.hdatatypes
 
 variable {L P v senv} in
-theorem questions_vars [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_vars [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
   intro q hq'
@@ -1524,7 +1527,7 @@ theorem questions_vars [Runnable v] {chk : Checked P v} {coded : StateCoded L lf
   rfl
 
 variable {L P v senv} in
-theorem questions_tys [Runnable v] {chk : Checked P v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_tys [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys :=
   fun q hq' => (questions_ask hq q hq').2.1

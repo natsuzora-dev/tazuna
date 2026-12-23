@@ -12,9 +12,9 @@ def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
   r.tab.foldsFalse r.val.tm r.val.valid
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
 
-theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem stepAsk_breaks (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     {p : FaultTarget → Bool} {g : FaultTarget} (hp : p g = true) :
     BreaksBy L (a.anyGoal p).tab g inp a.t.val.out (a.anyGoal p).val.tm := by
@@ -31,7 +31,8 @@ theorem stepAsk_breaks (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded :
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} [Runnable v] (chk : Checked P v)
+variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v} [Runnable v]
+    (chk : Checked P W v)
   (senv : ServiceEnv L P v lf)
 
 /-- The step after `U` that takes `k` and breaks `g`. -/
@@ -99,7 +100,7 @@ theorem breakAt_means {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
     fun a ha => (TermTable.Holds.le hle (hb a ha).1).1 (hB a ha)⟩
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 
 variable (L P v) in
 /-- The break cube of `g` from the base `Bj`: `Bj` extended by the picks `ps`, the step after it that takes `k` and
@@ -115,7 +116,7 @@ def breakRun [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) (Bj : B
 /-- A break cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, the claim of
 the breaking step `brk` after it, and a goal that holds where both their assertions do, none only where it holds in
 no model. -/
-theorem breakRun_means [Runnable v] (chk : Checked P v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
+theorem breakRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
     (Bj : BaseIn L P v senv) (ps : List (PickKind v)) (k : PickKind v) {C : CubeRun Bj}
     (hC : breakRun L P v senv g Bj ps k = C) :
     ∃ (U : UnrollBase L v lf senv.nT) (brk : StepPart L v lf senv.nT), ∃ r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.val.last (Bj.val.val.steps.flatMap (·.shows))
@@ -151,11 +152,11 @@ def breakCube [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) : Cube
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 
 /-- A step's question of a goal built in a fork of its table is satisfiable where the step is taken and the goal
 holds wherever the step's out is the step. -/
-theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
     {M : SolverModel} {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
@@ -181,7 +182,8 @@ theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P v) (senv : ServiceEnv L
 variable (L) in
 /-- No step that takes `k` breaks a target of `g`: for each input kind, its question of breaking `g` or of breaking
 any target is unsatisfiable, or its goal of breaking `g` folds to false. -/
-def BreakDead [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (g : FaultTarget)
+def BreakDead [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
+    (g : FaultTarget)
     (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L lf = true ∧
     ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv chk coded inp = a ∧
@@ -189,7 +191,7 @@ def BreakDead [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (cod
         a.breakFolds g = true)
 
 variable (L) in
-abbrev BreakCover [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
+abbrev BreakCover [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
     (g : FaultTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (CubeClosed L (breakCube L P v senv g) d) (BreakDead L chk senv coded g)
 
@@ -201,7 +203,7 @@ theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (se
     have ih := shownRun_last ys _ _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
-theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {g : FaultTarget} {d : Nat} (hc : BreakCover L chk senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
@@ -368,7 +370,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
-theorem noModel_breaks_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem noModel_breaks_upto [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover L chk senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))

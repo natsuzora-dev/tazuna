@@ -126,8 +126,8 @@ abbrev handlesV : Visit T G HandleSite where
 
 abbrev sitesV (D : Defs T G) : Visit T G (AnySite T) where
   own
-    | @ExprAt.close _ _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
-    | @ExprAt.closeRequest _ _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
+    | @ExprAt.close _ _ _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
+    | @ExprAt.closeRequest _ _ _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
     | _ => []
 
 abbrev globalsV : Visit T G (AnyVar G) where
@@ -201,9 +201,9 @@ def ExprAt.sites {Γ : List Ty} {t : Ty} (D : Defs T G) : Expr T G Γ t → List
   | .let_ e body | .bin _ e body _ => ExprAt.sites D e ++ ExprAt.sites D body
   | .case e cs _ _ => ExprAt.sites D e ++ ClausesAt.sites D cs
   | .list items _ => ItemsAt.sites D items
-  | @ExprAt.close _ _ _ _ Γ' t' site env hΓ hF _ body =>
+  | @ExprAt.close _ _ _ _ _ Γ' t' site env hΓ hF _ body =>
     ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sites D env ++ ExprAt.sites D body
-  | @ExprAt.closeRequest _ _ _ _ Γ' ps r site env hΓ hF _ _ body =>
+  | @ExprAt.closeRequest _ _ _ _ _ Γ' ps r site env hΓ hF _ _ body =>
     ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sites D env ++ ExprAt.sites D body
 def ExprsAt.sites {Γ ts : List Ty} (D : Defs T G) : Exprs T G Γ ts → List (AnySite T)
   | .nil => []
@@ -688,7 +688,7 @@ variable {G : List Ty}
 
 abbrev tysV : Visit T G Ty where
   own {_ t} e := t :: match e with
-    | @ExprAt.case _ _ _ _ u _ _ _ _ _ _ => [u]
+    | @ExprAt.case _ _ _ _ _ u _ _ _ _ _ _ => [u]
     | _ => []
 
 mutual
@@ -700,7 +700,7 @@ def ExprAt.tys {Γ : List Ty} {t : Ty} : Expr T G Γ t → List Ty
   | .call f args => t :: ExprAt.tys f ++ ExprsAt.tys args
   | .lam body => t :: ExprAt.tys body
   | .let_ e body => t :: ExprAt.tys e ++ ExprAt.tys body
-  | @ExprAt.case _ _ _ _ u _ _ e cs _ _ => t :: u :: ExprAt.tys e ++ ClausesAt.tys cs
+  | @ExprAt.case _ _ _ _ _ u _ _ e cs _ _ => t :: u :: ExprAt.tys e ++ ClausesAt.tys cs
   | .list items _ => t :: ItemsAt.tys items
   | .tuple es _ => t :: ExprsAt.tys es
   | .bin _ l r _ => t :: ExprAt.tys l ++ ExprAt.tys r
