@@ -52,11 +52,6 @@ theorem step_invariants {v : ServiceV T} [Runnable v] (s : State v) (x : Input v
     · exact h0
     · assumption
 
-theorem run_invariants {v : ServiceV T} [Runnable v] : (s : State v) → (is : List (Input v)) →
-    Step.invariants s = [] → Step.invariants (run v s is).1 = []
-  | _, [], h => h
-  | s, x :: is, h => run_invariants (step v s x).state is (step_invariants s x h)
-
 end Tazuna.Ir
 
 namespace Tazuna.Ir.Step

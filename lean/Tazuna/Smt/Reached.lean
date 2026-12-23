@@ -7,80 +7,6 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-section
-variable {T : Signatures} {L : Layout T}
-
-theorem embedsMem_of_rel : (ts : List Ty) → (x : Ty.dens T ts) → (vals : List Val) →
-    (f : (t : Ty) → t ∈ ts → t.den T → Option Val) → (∀ t (h : t ∈ ts) y z, RelV L t y z → (f t h y).isSome) →
-    RelVs L ts x vals → (embedsMem ts x f).isSome
-  | [], _, _, _, _, _ => rfl
-  | t :: ts, (x, xs), _, f, hf, ⟨w, ws, _, hw, hws⟩ => by
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (hf t List.mem_cons_self x w hw)
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1
-      (embedsMem_of_rel ts xs ws _ (fun u h => hf u (List.mem_cons_of_mem _ h)) hws)
-    simp [embedsMem, ha, hb]
-
-theorem embedAltsMem_of_rel (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts T vs) → (z : Val) →
-    (f : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → t.den T → Option Val) →
-    (∀ a (ha : a ∈ vs) t (h : t ∈ a.tys) y w, RelV L t y w → (f a ha t h y).isSome) →
-    RelAlts L d k vs x z → (embedAltsMem d k vs x f).isSome
-  | _, [], x, _, _, _, _ => nomatch x
-  | k, a :: _, .inl x, _, f, hf, ⟨vals, _, hr⟩ => by
-    simp only [embedAltsMem, Option.isSome_map]
-    exact embedsMem_of_rel a.tys x vals _ (hf a List.mem_cons_self) hr
-  | k, _ :: vs, .inr y, z, f, hf, hr => by
-    simp only [embedAltsMem]
-    exact embedAltsMem_of_rel d (k + 1) vs y z _ (fun b hb => hf b (List.mem_cons_of_mem _ hb)) hr
-
-theorem embed_of_relV : (t : Ty) → t.embeddable T = true → (x : t.den T) → (z : Val) → RelV L t x z →
-    (embedV L t x).isSome
-  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by simp [embedV]
-  | .dsl k a, he, _, _, _ => by
-    simp only [Ty.embeddable_dsl, beq_iff_eq] at he; subst he; simp [embedV]
-  | .id, _, _, _, h => by
-    obtain ⟨d, n, hf, _⟩ := (RelWith_id L).1 h
-    simp [embedV, hf]
-  | .adt i a, he, x, z, h => by
-    obtain ⟨d, n, hf, hr⟩ := (RelWith_adt L).1 h
-    simp only [embedV, hf]
-    exact embedAltsMem_of_rel d 0 _ (Adt.toAlts x) z _
-      (fun b hb t ht y w hw => embed_of_relV t (Ty.embeddable_adt.1 he b hb t ht) y w hw) hr
-  | .tuple ts, he, x, _, h => by
-    obtain ⟨d, n, vals, hf, _, hr⟩ := (RelWith_tuple L).1 h
-    simp only [embedV, hf, Option.isSome_map]
-    exact embedsMem_of_rel ts x vals _ (fun t ht y w hw => embed_of_relV t (Ty.embeddable_tuple.1 he t ht) y w hw) hr
-  | .list t, he, xs, _, h => by
-    obtain ⟨d, n, dt, sv, hl, hn, _, _, h2⟩ := (RelWith_list L).1 h
-    have he' : t.embeddable T = true := by simpa [Ty.embeddable] using he
-    simp only [embedV, hl]
-    refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).2 ⟨fun x hx => ?_, ?_⟩
-    · obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 x hx
-      simpa using embed_of_relV t he' x z hz
-    · have := forall2_length h2; have := occupied_length_le sv; omega
-  | .bag t, he, xs, _, h => by
-    obtain ⟨d, n, dt, sv, hl, hn, _, _, ys, hys, h2⟩ := (RelWith_bag L).1 h
-    have he' : t.embeddable T = true := by simpa [Ty.embeddable] using he
-    simp only [embedV, hl]
-    refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).2 ⟨fun x hx => ?_, ?_⟩
-    · obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 x (hys.mem_iff.2 hx)
-      simpa using embed_of_relV t he' x z hz
-    · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
-  | .table k w, he, x, _, h => by
-    obtain ⟨d, n, dt, sv, hl, hn, _, _, ys, hys, h2⟩ := (RelWith_table L).1 h
-    simp only [Ty.embeddable_table, Bool.and_eq_true] at he
-    simp only [embedV, hl]
-    refine (bind_fill_isSome (fun e => (embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]) x.1 n _
-      (slotsVal d dt)).2 ⟨fun e hx => ?_, ?_⟩
-    · obtain ⟨_, -, zk, zv, rfl, hzk, hzv⟩ := forall2_mem_left h2 e (hys.mem_iff.2 hx)
-      obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_relV k he.1 e.1 zk hzk)
-      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embed_of_relV w he.2 e.2 zv hzv)
-      simp [ha, hb]
-    · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
-  | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable] at he
-termination_by t => t.size T
-
-end
-
 variable {T : Program}
 
 section
@@ -91,76 +17,46 @@ theorem instEntries_instOf {d e : Ty} (m : MachineV T d e) (l : List (m.key.den0
   simp only [instEntries, List.map_map]
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)
 
-theorem embedMachines_of_rel {X : TermTable} {M : SolverModel} {v : ServiceV T} :
+theorem machinesFit_of_rel {X : TermTable} {M : SolverModel} {D : Dsl → List Ty → Prop} {v : ServiceV T} :
     {ms : List (MachineV T v.data v.event)} → (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    (∀ m ∈ ms, m.table.embeddable T = true) → MachinesRel X M L ms xs sms → (embedMachines L sms).isSome
-  | [], .nil, .nil, _, _ => rfl
+    (∀ m ∈ ms, LayoutTypes.HasWith L D T m.table ∧ m.table.embeddable T = true) → MachinesRel X M L ms xs sms → MachinesFit L.count sms
+  | [], .nil, .nil, _, _ => trivial
   | m :: _, .cons _ xs, .cons _ sms, he, h => by
     simp only [MachinesRel] at h
     obtain ⟨⟨tbl, hr, rfl⟩, hrest⟩ := h
-    simp only [embedMachines]
-    have e1 : (Ty.up (T := T) _ m.table_isStructureFree tbl).1 =
-        tbl.1.map fun p => (Ty.up (T := T) _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
-      Ty.up_table (T := T) m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree tbl
-    have e2 : (Ty.up (T := T) _ m.table_isStructureFree (m.tableOf (instancesIn m tbl))).1 =
-        (m.tableOf (instancesIn m tbl)).1.map fun p => (Ty.up (T := T) _ m.key_isStructureFree p.1, Ty.up _ m.state_isStructureFree p.2) :=
-      Ty.up_table (T := T) m.key m.state m.table_isStructureFree m.key_isStructureFree m.state_isStructureFree _
-    have h1 : (embedV (T := T) L m.table (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl)))).isSome := by
-      refine embed_table_perm (k := m.key) (w := m.state) ?_ (embed_of_relV _ (he m (by simp)) _ _ hr)
-      rw [e1, e2]
-      refine List.Perm.map _ ?_
-      simp only [MachineV.tableOf, instancesIn, instancesOf]
-      have := ((List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE m)).map
-        fun i => (i.key, i.state)).symm
+    have hm := he m List.mem_cons_self
+    refine ⟨?_, machinesFit_of_rel xs sms (fun m' h => he m' (List.mem_cons_of_mem _ h)) hrest⟩
+    obtain ⟨h1, h2⟩ := FitsV_table.1 ((FitsV_up m.table m.table_isStructureFree tbl).1
+      ((embed_iff m.table hm.1 hm.2 _).1 (embed_of_relV _ hm.2 _ _ hr)))
+    have hp : tbl.1.Perm (m.tableOf (instancesIn m tbl)).1 := by
+      have hs := ((List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE m)).map fun i => (i.key, i.state)).symm
       have hi := instEntries_instOf m tbl.1
-      simp only [instEntries] at hi this ⊢
-      exact (List.Perm.of_eq hi.symm).trans this
-    have h2 := embedMachines_of_rel xs sms (fun m' h => he m' (by simp [h])) hrest
-    revert h1 h2
-    cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl))) <;>
-      cases embedMachines L sms <;> simp
+      simp only [instEntries] at hi hs ⊢
+      exact (List.Perm.of_eq hi.symm).trans hs
+    exact FitsV_table.2 ⟨hp.length_eq ▸ h1, fun e he => h2 e (hp.mem_iff.2 he)⟩
 
 variable {v : ServiceV T} {M : SolverModel}
 
-theorem within_congr {v : ServiceV T} {lf : LayoutFacts v} {s s' : State v} (h : Within L lf s)
-    (hr : s'.data = s.data) (hp : s'.pending = s.pending) (hm : s'.machines = s.machines) : Within L lf s' := by
-  obtain ⟨⟨pv, hpv, hsome⟩, hb⟩ := h
-  refine ⟨⟨pv, hpv.trans hp.symm, ?_⟩, by simpa [Written.state, hr, hm] using hb⟩
-  revert hsome
-  simp only [embedState, hr, hm]
-  cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;> cases embedPending L pv <;>
-    cases embedMachines L s.machines <;> simp
-
-structure Embeddable (v : ServiceV T) (lf : LayoutFacts v) : Prop where
-  data : v.data.embeddable T = true
-  pending : pendingTable.embeddable lf.table = true
-  machines : ∀ m ∈ v.machines, m.table.embeddable T = true
-
-theorem _root_.Tazuna.Ir.Checked.embeddable {lf : LayoutFacts v} 
-    (chk : Checked v) :
-    Embeddable v lf := by
-  obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
-  exact ⟨her, embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1), fun m hm => (hms m hm).1⟩
-
-theorem within_of_rel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {s : State v} {wr wp : Val}
+theorem within_of_rel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (coded : StateCoded L lf) {s : State v} {wr wp : Val}
     {xs : PerMachine (fun m => Tm (L.sort m.table)) v.machines}
     (hr : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) wr) (hp : PendingRel L lf wp s.pending)
-    (hm : MachinesRel X M L v.machines xs s.machines) (hb : L.written.state s = true) : Within L lf s := by
+    (hm : MachinesRel X M L v.machines xs s.machines) (hb : L.written.state s = true) : Within L.count L.written s := by
   obtain ⟨tbl, htbl, hperm⟩ := hp
-  obtain ⟨l', hl', heq⟩ := perm_map_inv hperm.symm (l := tbl.1) rfl
-  refine ⟨⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩, hb⟩
-  have h1 := embed_of_relV _ he.data _ _ hr
-  have h2 : (embedPending L ⟨l', keysUnique_perm hl'.symm tbl.2⟩).isSome :=
-    embed_table_perm (k := .dsl .fresh []) (w := pendingEntry) hl'.symm (embed_of_relV (T := lf.table) _ he.pending _ _ htbl)
-  have h3 := embedMachines_of_rel xs s.machines he.machines hm
-  revert h1 h2 h3
-  simp only [embedState]
-  cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
-    cases embedPending L ⟨l', keysUnique_perm hl'.symm tbl.2⟩ <;> cases embedMachines L s.machines <;> simp
+  obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 coded.ok
+  obtain ⟨hl, hf⟩ := (embedPending_iff coded tbl).1 (embed_of_relV _
+    (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1)) _ _ htbl)
+  exact {
+    data := (FitsV_up ..).1 ((embed_iff v.data (lf.has_state data_mem_stateTys (coded.has _ (by simp [stepTys]))) her _).1
+      (embed_of_relV _ her _ _ hr))
+    machines := machinesFit_of_rel xs s.machines (fun m h =>
+      ⟨lf.has_state (table_mem_stateTys h) (coded.has _ (table_mem_stepTys h)), (hms m h).1⟩) hm
+    requests := fun p hp => hf p (hperm.mem_iff.2 hp)
+    slots := hperm.length_eq ▸ hl
+    written := hb }
 
-theorem within_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {fo : FinishOut L v lf} {s0 : State v}
-    {a : Step.Acc v} {r : Stepped v} (h : Finished X M L lf fo s0 a r) (h0 : Within L lf s0) :
-    Within L lf r.state := by
+theorem within_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (coded : StateCoded L lf) {fo : FinishOut L v lf} {s0 : State v}
+    {a : Step.Acc v} {r : Stepped v} (h : Finished X M L lf fo s0 a r) (h0 : Within L.count L.written s0) :
+    Within L.count L.written r.state := by
   obtain ⟨-, h⟩ := h
   split at h
   · subst h; exact h0
@@ -168,11 +64,11 @@ theorem within_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (h
     · subst h; exact h0
     · obtain ⟨e, he'⟩ := h
       rw [he'.result]
-      exact within_of_rel he he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
+      exact within_of_rel coded he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
-theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {k : StepKind v} {out : StepOut L v lf k} {s : State v}
-    {x : Input v} {r : Stepped v} (h : out.Rel X M L lf s x r) (hs : Within L lf s) : Within L lf r.state := by
-  have hf : ∀ k, Within L lf ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
+theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (coded : StateCoded L lf) {k : StepKind v} {out : StepOut L v lf k} {s : State v}
+    {x : Input v} {r : Stepped v} (h : out.Rel X M L lf s x r) (hs : Within L.count L.written s) : Within L.count L.written r.state := by
+  have hf : ∀ k, Within L.count L.written ({ s with fresh := k } : State v) := fun _ => ⟨hs.data, hs.machines, hs.requests, hs.slots, hs.written⟩
   cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h
   · obtain ⟨-, h⟩ := h
     split at h
@@ -181,32 +77,30 @@ theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he
       · split at h
         · split at h
           · subst h; exact hf _
-          · exact within_finished he h (hf _)
+          · exact within_finished coded h (hf _)
         · rw [h.1]; exact hf _
     · subst h; exact hf _
   · rw [h.1]; exact hs
   · split at h
-    · exact within_finished he h (within_congr hs rfl rfl rfl)
+    · exact within_finished coded h ⟨hs.data, hs.machines, hs.requests, hs.slots, hs.written⟩
     · subst h; exact hs
-  · exact within_finished he h.2 hs
+  · exact within_finished coded h.2 hs
   · split at h
     · split at h
-      · exact within_finished he h (within_congr hs rfl rfl rfl)
+      · exact within_finished coded h ⟨hs.data, hs.machines, hs.requests, hs.slots, hs.written⟩
       · subst h; exact hs
     · subst h; exact hs
   · split at h
     · split at h
-      · exact within_finished he h hs
+      · exact within_finished coded h hs
       · subst h; exact hs
     · subst h; exact hs
 
-theorem pending_shape {v : ServiceV T} {lf : LayoutFacts v} {s : State v} (hW : Within L lf s) {p : Step.Pending T v.event}
-    (hp : p ∈ s.pending) : ∃ sh ∈ lf.shapes, p.request.result = sh.result ∧ p.request.rejection = sh.rejection := by
-  obtain ⟨⟨pv, hpv, -⟩, -⟩ := hW
-  rw [← hpv] at hp
-  obtain ⟨⟨id, y⟩, -, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨sh, hsh, fx, h⟩ := pendingOf_mem lf.shapes id (lf.entry y)
-  exact ⟨sh, hsh, by dsimp only; rw [h]; exact ⟨rfl, rfl⟩⟩
+theorem pending_shape {v : ServiceV T} {s : State v} (hs : Step.PendingInv s) {p : Step.Pending T v.event}
+    (hp : p ∈ s.pending) : ∃ sh ∈ shapes v, p.request.result = sh.result ∧ p.request.rejection = sh.rejection := by
+  obtain ⟨x, hx⟩ := hs p hp
+  obtain ⟨sh, hsh, fx, h⟩ := pendingOf_mem (shapes v) p.id x
+  exact ⟨sh, hsh, by rw [← hx, h]; exact ⟨rfl, rfl⟩⟩
 
 end
 
@@ -371,12 +265,13 @@ section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {coded : StateCoded L lf}
 
-theorem within_init (h : initFits L lf = true) : Within L lf (Step.State.init v) := by
+theorem within_init (coded : StateCoded L lf) (h : initFits L lf = true) : Within L.count L.written (Step.State.init v) := by
   simp only [initFits, Bool.and_eq_true] at h
-  exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
+  obtain ⟨h1, h2, h3, h4⟩ := (embedState_iff coded (s := Step.State.init v) rfl).1 h.1
+  exact ⟨h1, h2, h3, h4, h.2⟩
 
 theorem inputs_fit [Runnable v] (chk : Checked v) (hin : inputsFit L lf = true) {s : State v}
-    (hW : Within L lf s) (x : Input v) (hxb : L.written.input x = true) :
+    (hk : Step.Kept s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerStructureFree x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   have hall : ∀ t ∈ inputTys lf, t.isStructureFree T = true ∧ fitsAll L T L.written.maxItems t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
@@ -403,7 +298,7 @@ theorem inputs_fit [Runnable v] (chk : Checked v) (hin : inputsFit L lf = true) 
       | some e =>
         obtain ⟨he⟩ := e
         left
-        obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hW (List.mem_of_find?_eq_some hf)
+        obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hk.pending (List.mem_of_find?_eq_some hf)
         subst he
         have ht : responseTy p.request.result p.request.rejection ∈ inputTys lf := by
           rw [ho, hr]
@@ -423,60 +318,6 @@ theorem inputs_fit [Runnable v] (chk : Checked v) (hin : inputsFit L lf = true) 
       (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩)))
       (v.machines.get t.machine).key_isStructureFree t.key hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
-
-theorem within_step [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
-    (hin : inputsFit L lf = true)
-    (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L v chk senv coded False inp)
-    {s : State v} (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
-    (hkeys : Step.KeysOk s) (hW : Within L lf s) (x : Input v) (hxb : L.written.input x = true) :
-    Within L lf (step v s x).state := by
-  rcases inputs_fit chk hin hW x hxb with hx | hu
-  · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases reached_kind chk senv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
-    · have ha : stepAsk L v senv chk coded inp = _ := rfl
-      obtain ⟨-, -, -, hrel⟩ := stepAsk_step chk senv ha r.state r.supp r.keys r.held r.input r.case r.bounded
-        r.inBounds (.inl (r.ask ha ((hb inp hmem).resolve_right id)))
-      have hW' := within_stepRel chk.embeddable hrel (within_front hW x)
-      rcases (Step.step_front s x).2.2.2 with he | ⟨-, he⟩
-      · rw [← he]; exact hW'
-      · rw [he]; exact hW
-    · rw [h.2.2.1]; exact hW
-  · rw [hu]; exact hW
-
-theorem run_within [Runnable v] (chk : Checked v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
-    (hin : inputsFit L lf = true)
-    (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L v chk senv coded False inp)
-    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (is : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
-    Within L lf (run v (Step.State.init v) is).1 := by
-  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.StateBelowCounter s → Step.invariants s = [] →
-      Step.KeysOk s → Step.ValidRun s xs → (∀ y ∈ xs, L.written.input y = true) → Within L lf s →
-      Within L lf (run v s xs).1 from
-    h is _ (Step.init_supp he) hinit (Step.init_keys hord chk.idle) hvalid hib (within_init h0)
-  intro xs
-  induction xs with
-  | nil => intro s _ _ _ _ _ hW; exact hW
-  | cons x xs ih =>
-    intro s hsupp hheld hkeys ⟨hx, hxs⟩ hib hW
-    exact ih _ (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
-      (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
-      (within_step chk senv hin hb hsupp hheld hkeys hW x (hib x List.mem_cons_self))
-
-theorem proved_sound [Runnable v] (chk : Checked v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
-    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
-    (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), FaultObligation L v chk senv coded g False inp)
-    (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
-    (x : Input v) (hxb : L.written.input x = true) :
-    (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
-  have hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L v chk senv coded False inp :=
-    fun inp hm => (hq inp hm).2
-  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
-  rcases inputs_fit chk hin hW x hxb with hx | hu
-  · exact fault_sound chk he senv g f hf hinit is hvalid x (fun inp hm => (hq inp hm).imp_right fun h =>
-      h.imp_right False.elim) hW hx hxb
-  · rw [hu]; exact fun h => nomatch h
 
 end
 

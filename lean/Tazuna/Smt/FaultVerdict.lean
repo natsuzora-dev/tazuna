@@ -36,30 +36,9 @@ def faultVerdict (g : FaultTarget) (fits : Bool) (ks : List KindStatus) : FaultV
   else if fits && ks.all (·.bound == .unsat) then .proved
   else .withinBounds
 
-section
-variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-
-def KindStatus.Reads (L : Layout T) (k : KindStatus) (qs : List (Question L v lf n)) : Prop :=
-  (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L lf.table q.ask) ∧
-    ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L lf.table q.ask ∨ q.goalFalse = true)
-
-def StatusesRead (L : Layout T) (v : ServiceV T) [Runnable v]
-    (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
-    (coded : StateCoded L lf) (ks : List (SymInput lf senv.nT × KindStatus)) : Prop :=
-  ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
-    ∀ p ∈ ks, ∃ gs qs, questions L v senv chk coded p.1 = (gs, qs) ∧ p.2.Reads L qs
-
-end
-
-section
-variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
-    {senv : ServiceEnv L v lf}
-  [Runnable v] {chk : Checked v}
-  {coded : StateCoded L lf}
-
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
     (h : faultVerdict g fits ks = .proved ∨ faultVerdict g fits ks = .withinBounds) :
-    ∀ st ∈ meetingStatuses g ks, st = .unsat := by
+    ∀ k ∈ ks, ∀ p ∈ k.about, p.1 = g → p.2 = .unsat := by
   unfold faultVerdict at h
   simp only at h
   split at h
@@ -70,81 +49,27 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
   · simp at h
   rename_i hsat hund hskip
   simp only [Bool.not_eq_true, List.any_eq_false, List.contains_eq_any_beq, beq_iff_eq] at hsat hund hskip
-  intro st hst
+  intro k hk p hp hg
+  have hst : p.2 ∈ meetingStatuses g ks := List.mem_flatMap.2 ⟨k, hk, List.mem_map_of_mem (List.mem_filter.2 ⟨hp, by simp [hg]⟩)⟩
+  generalize p.2 = st at hst
   cases st with
   | unsat => rfl
   | sat => exact absurd rfl (hsat _ hst)
   | undecided => exact absurd rfl (hund _ hst)
   | skipped => exact absurd rfl (hskip _ hst)
 
-theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L v chk senv coded ks)
-    (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
-    ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ k gs qs, (inp, k) ∈ ks ∧
-      questions L v senv chk coded inp = (gs, qs) ∧ k.Reads L qs ∧
-      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true := by
-  have hall := faultVerdict_open h
-  intro inp hinp
-  rw [← hr.1] at hinp
-  obtain ⟨⟨inp', k⟩, hp, rfl⟩ := List.mem_map.1 hinp
-  obtain ⟨gs, qs, hq, hreads⟩ := hr.2 _ hp
-  refine ⟨k, gs, qs, hp, hq, hreads, fun q hq' ⟨g', hg', hm⟩ => ?_⟩
-  obtain ⟨st, hst, hun⟩ := hreads.2 q hq' g' hg'
-  refine hun (hall st ?_)
-  exact List.mem_flatMap.2 ⟨k, List.mem_map_of_mem hp,
-    List.mem_map.2 ⟨(g', st), List.mem_filter.2 ⟨hst, by simp [hm]⟩, rfl⟩⟩
-
-theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L v chk senv coded ks)
-    (h : faultVerdict g fits (ks.map (·.2)) = .proved) :
-    fits = true ∧ ∀ inp ∈ proveInputs v lf senv.nT
-    (stateWidth v), FaultObligation L v chk senv coded g False inp := by
-  have hb : fits = true ∧ (ks.map (·.2)).all (·.bound == .unsat) = true := by
-    unfold faultVerdict at h
-    simp only at h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    split at h
-    · rename_i hp; simpa using hp
-    · cases h
-  refine ⟨hb.1, fun inp hinp => ?_⟩
-  obtain ⟨k, gs, qs, hk, hq, hreads, htg⟩ := faultVerdict_obligations hr (.inl h) inp hinp
-  have hbu : k.bound = .unsat := by
-    have := List.all_eq_true.1 hb.2 _ (List.mem_map_of_mem (f := (·.2)) hk)
-    simpa using this
-  obtain ⟨q, hq', hn, e⟩ := questions_bound hq
-  exact ⟨⟨gs, qs, hq, htg⟩, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
-
-
-theorem faultVerdict_proved (he : v.Equivariant)
-    {g : FaultTarget} {ks : List (SymInput lf senv.nT × KindStatus)}
-    (hr : StatusesRead L v chk senv coded ks) (h0 : initFits L lf = true)
-    (h : faultVerdict g (inputsFit L lf) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
-    (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
-    (hxb : L.written.input x = true) :
-    (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
-  obtain ⟨hfits, hq⟩ := faultVerdict_proved_obligations hr h
-  exact proved_sound chk he senv g f hf hinit h0 hfits hq is hvalid hib x hxb
-
-theorem faultVerdict_within (he : v.Equivariant)
-    {g : FaultTarget} {fits : Bool} {ks : List (SymInput lf senv.nT × KindStatus)}
-    (hr : StatusesRead L v chk senv coded ks)
-    (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)
-    (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
-    (hfit : StepFits L v (run v (Step.State.init v) is).1 x)
-    (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
-    (hxb : L.written.input x = true) :
-    (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
-  refine fault_sound chk he senv (coded := coded) g f hf hinit is hvalid x (fun inp hinp => ?_) hs hx hxb
-  obtain ⟨_, gs, qs, -, hq, -, htg⟩ := faultVerdict_obligations hr h inp hinp
-  exact ⟨⟨gs, qs, hq, htg⟩, .inr hfit⟩
-
-end
+theorem faultVerdict_bounds {g : FaultTarget} {fits : Bool} {ks : List KindStatus} (h : faultVerdict g fits ks = .proved) :
+    fits = true ∧ ∀ k ∈ ks, k.bound = .unsat := by
+  unfold faultVerdict at h
+  simp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · rename_i hp; simpa using hp
+  · cases h
 
 end Tazuna.Smt

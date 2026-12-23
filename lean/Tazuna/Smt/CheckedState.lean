@@ -131,17 +131,6 @@ theorem wf_isSome {L : Layout T} (lf : LayoutFacts v) (coded : StateCoded L lf) 
     (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1, fun _ => (hms m hm).2⟩))
   simp [StateIn.wf, hfd, hfp, hfm]
 
-theorem embedState_ofService (hk : Checked v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
-    (embedState (Layout.ofService lf bnd) s pv).isSome ↔
-      FitsV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
-        FitsV (T := lf.table) (Layout.ofService lf bnd) pendingTable pv ∧
-        MachinesFit (Layout.ofService lf bnd) s.machines := by
-  have hs := stepTys_has (bnd := bnd) hk lf
-  obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  exact embedState_iff s pv (lf.has_state data_mem_stateTys (hs _ (by simp [stepTys]))) her (hs _ (by simp [stepTys]))
-    (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1))
-    (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1⟩)
-
 end
 
 end Tazuna.Smt

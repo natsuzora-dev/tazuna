@@ -9,40 +9,95 @@ variable {T : Ir.Signatures}
 open Tazuna.Ir
 
 section
-variable (L : LayoutTypes)
+variable {D : Dsl → List Ty → Carrier} (S : Ty → Nat)
 
-/-- Every collection a value of type `t` holds has at most its type's slot count in `L`. -/
-def FitsV : (t : Ty) → t.den T → Prop
-  | .list t, xs => (show List (t.den T) from xs).length ≤ L.count (.list t) ∧ ∀ x ∈ (show List (t.den T) from xs), FitsV t x
-  | .bag t, xs => (show List (t.den T) from xs).length ≤ L.count (.bag t) ∧ ∀ x ∈ (show List (t.den T) from xs), FitsV t x
-  | .table k w, x => x.1.length ≤ L.count (.table k w) ∧ ∀ e ∈ x.1, FitsV k e.1 ∧ FitsV w e.2
+/-- Every collection a value of type `t` holds has at most the items `S` gives its type. -/
+def FitsV : (t : Ty) → (Ty.semWith D T t).1 → Prop
+  | .list t, xs => (show List (Ty.semWith D T t).1 from xs).length ≤ S (.list t) ∧
+    ∀ x ∈ (show List (Ty.semWith D T t).1 from xs), FitsV t x
+  | .bag t, xs => (show List (Ty.semWith D T t).1 from xs).length ≤ S (.bag t) ∧
+    ∀ x ∈ (show List (Ty.semWith D T t).1 from xs), FitsV t x
+  | .table k w, x => x.1.length ≤ S (.table k w) ∧ ∀ e ∈ x.1, FitsV k e.1 ∧ FitsV w e.2
   | .tuple ts, x => Dens.All ts (fun t _ y => FitsV t y) x
   | .adt _ _, x => Alts.All (fun _ y => Dens.All _ (fun t _ z => FitsV t z) y) (Adt.toAlts x)
   | .int, _ | .str, _ | .bool, _ | .fn .., _ | .param _, _ | .point _, _ | .span, _ | .id, _ | .dsl .., _ => True
 termination_by t => t.size T
 
 /-- `FitsV` value by value. -/
-abbrev FitsVs (ts : List Ty) (x : Ty.dens T ts) : Prop := Dens.All ts (fun t _ y => FitsV L t y) x
+abbrev FitsVs (ts : List Ty) (x : (Ty.semsWith D T ts).1) : Prop := Dens.All ts (fun t _ y => FitsV S t y) x
 
 end
 
 /-! One step of `FitsV` per former (it is well-founded, so it unfolds only by its equations). -/
 section FitsStep
-variable {L : LayoutTypes}
-theorem FitsV_list {t : Ty} {xs : (Ty.list t).den T} :
-    FitsV L (.list t) xs ↔ (show List (t.den T) from xs).length ≤ L.count (.list t) ∧
-      ∀ x ∈ (show List (t.den T) from xs), FitsV L t x := by simp only [FitsV]
-theorem FitsV_bag {t : Ty} {xs : (Ty.bag t).den T} :
-    FitsV L (.bag t) xs ↔ (show List (t.den T) from xs).length ≤ L.count (.bag t) ∧
-      ∀ x ∈ (show List (t.den T) from xs), FitsV L t x := by simp only [FitsV]
-theorem FitsV_table {k w : Ty} {x : (Ty.table k w).den T} :
-    FitsV L (.table k w) x ↔ x.1.length ≤ L.count (.table k w) ∧ ∀ e ∈ x.1, FitsV L k e.1 ∧ FitsV L w e.2 := by
+variable {D : Dsl → List Ty → Carrier} {S : Ty → Nat}
+theorem FitsV_list {t : Ty} {xs : (Ty.semWith D T (.list t)).1} :
+    FitsV S (.list t) xs ↔ (show List (Ty.semWith D T t).1 from xs).length ≤ S (.list t) ∧
+      ∀ x ∈ (show List (Ty.semWith D T t).1 from xs), FitsV S t x := by simp only [FitsV]
+theorem FitsV_bag {t : Ty} {xs : (Ty.semWith D T (.bag t)).1} :
+    FitsV S (.bag t) xs ↔ (show List (Ty.semWith D T t).1 from xs).length ≤ S (.bag t) ∧
+      ∀ x ∈ (show List (Ty.semWith D T t).1 from xs), FitsV S t x := by simp only [FitsV]
+theorem FitsV_table {k w : Ty} {x : (Ty.semWith D T (.table k w)).1} :
+    FitsV S (.table k w) x ↔ x.1.length ≤ S (.table k w) ∧ ∀ e ∈ x.1, FitsV S k e.1 ∧ FitsV S w e.2 := by
   simp only [FitsV]
-theorem FitsV_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : FitsV L (.tuple ts) x ↔ FitsVs L ts x := by
+theorem FitsV_tuple {ts : List Ty} {x : (Ty.semWith D T (.tuple ts)).1} : FitsV S (.tuple ts) x ↔ FitsVs S ts x := by
   simp only [FitsVs, FitsV]
-theorem FitsV_adt {n : TypeName} {a : List Ty} {x : (Ty.adt n a).den T} :
-    FitsV L (.adt n a) x ↔ Alts.All (fun _ y => FitsVs L _ y) (Adt.toAlts x) := by simp only [FitsVs, FitsV]
+theorem FitsV_adt {n : TypeName} {a : List Ty} {x : (Ty.semWith D T (.adt n a)).1} :
+    FitsV S (.adt n a) x ↔ Alts.All (fun _ y => FitsVs S _ y) (Adt.toAlts x) := by simp only [FitsVs, FitsV]
 end FitsStep
+
+section
+variable {S : Ty → Nat}
+
+theorem FitsVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree T = true) → (x : (Ty.tuple ts).den0 T) →
+    (∀ t ∈ ts, ∀ (ht : t.isStructureFree T = true) (y : t.den0 T), FitsV S t (Ty.up t ht y) ↔ FitsV S t y) →
+    (FitsVs S ts (Ty.up (.tuple ts) h x) ↔ FitsVs S ts x)
+  | [], _, _, _ => .rfl
+  | t :: ts, h, x, ih => by
+    have hts := (Bool.and_eq_true _ _ ▸ h : _ ∧ (Ty.tuple ts).isStructureFree T = true).2
+    erw [Ty.up_tuple t ts h (Bool.and_eq_true _ _ ▸ h).1 hts]
+    exact and_congr (ih t List.mem_cons_self _ _) (FitsVs_up ts hts x.2 fun u hu => ih u (List.mem_cons_of_mem _ hu))
+
+theorem FitsAlts_up : (vs : List (Alt Ty)) → (h : Ty.isStructureFreess T vs = true) → (x : (Ty.semAltsWith Dsl.base T vs).1) →
+    (∀ a ∈ vs, ∀ t ∈ a.tys, ∀ (ht : t.isStructureFree T = true) (y : t.den0 T), FitsV S t (Ty.up t ht y) ↔ FitsV S t y) →
+    (Alts.All (fun _ y => FitsVs S _ y) (Ty.upAlts vs h x) ↔ Alts.All (fun _ y => FitsVs S _ y) x)
+  | [], _, x, _ => nomatch x
+  | a :: vs, h, .inl x, ih => by
+    have ha : (Ty.tuple a.tys).isStructureFree T = true := by
+      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact h.1
+    rw [Ty.upAlts_inl a vs h ha x]
+    exact FitsVs_up a.tys ha x (ih a List.mem_cons_self)
+  | a :: vs, h, .inr y, ih => by
+    have hvs : Ty.isStructureFreess T vs = true := by
+      rw [Ty.isStructureFreess_cons, Bool.and_eq_true] at h; exact h.2
+    rw [Ty.upAlts_inr a vs h hvs y]
+    exact FitsAlts_up vs hvs y fun b hb => ih b (List.mem_cons_of_mem _ hb)
+
+theorem FitsV_up : (t : Ty) → (h : t.isStructureFree T = true) → (x : t.den0 T) → (FitsV S t (Ty.up t h x) ↔ FitsV S t x)
+  | .adt i a, h, x => by
+    rw [Ty.up_adt i a h x, FitsV_adt, FitsV_adt, Adt.toAlts_ofAlts]
+    exact FitsAlts_up _ _ _ fun b hb t ht hs y => FitsV_up t hs y
+  | .tuple ts, h, x => by
+    rw [FitsV_tuple, FitsV_tuple]
+    exact FitsVs_up ts h x fun t ht hs y => FitsV_up t hs y
+  | .list t, h, xs => by
+    have ht : t.isStructureFree T = true := by simpa using h
+    erw [Ty.up_list t h ht, FitsV_list, FitsV_list, List.length_map]
+    exact and_congr_right fun _ => List.forall_mem_map.trans (forall_congr' fun y => imp_congr_right fun _ => FitsV_up t ht y)
+  | .bag t, h, xs => by
+    have ht : t.isStructureFree T = true := by simpa using h
+    erw [Ty.up_bag t h ht, FitsV_bag, FitsV_bag, List.length_map]
+    exact and_congr_right fun _ => List.forall_mem_map.trans (forall_congr' fun y => imp_congr_right fun _ => FitsV_up t ht y)
+  | .table k w, h, x => by
+    have hkw : k.isStructureFree T = true ∧ w.isStructureFree T = true := by simpa using h
+    rw [FitsV_table, FitsV_table, Ty.up_table k w h hkw.1 hkw.2, List.length_map]
+    exact and_congr_right fun _ => List.forall_mem_map.trans (forall_congr' fun e => imp_congr_right fun _ =>
+      and_congr (FitsV_up k hkw.1 e.1) (FitsV_up w hkw.2 e.2))
+  | .int, _, _ | .str, _, _ | .bool, _, _ | .fn .., _, _ | .param _, _, _ | .point _, _, _ | .span, _, _ | .id, _, _
+  | .dsl .., _, _ => by simp only [FitsV]
+termination_by t => t.size T
+
+end
 
 theorem fillSlots_isSome (n : Nat) (item : List Val) (zs : List (List Val)) : (fillSlots n item zs).isSome ↔ zs.length ≤ n := by
   unfold fillSlots; split <;> simp_all
@@ -67,8 +122,8 @@ section
 variable {L : LayoutTypes} {D : Dsl → List Ty → Prop} {caps : List (Ty × Nat)}
 
 theorem fitsVs_of_sizes : (ts : List Ty) → (x : Ty.dens T ts) →
-    (∀ t ∈ ts, ∀ y : t.den T, (∀ p ∈ Ty.sizes t y, p ∈ caps) → FitsV L t y) →
-    (∀ p ∈ (Dens.mapMem ts x fun t _ z => Ty.sizes t z).flatten, p ∈ caps) → FitsVs L ts x
+    (∀ t ∈ ts, ∀ y : t.den T, (∀ p ∈ Ty.sizes t y, p ∈ caps) → FitsV L.count t y) →
+    (∀ p ∈ (Dens.mapMem ts x fun t _ z => Ty.sizes t z).flatten, p ∈ caps) → FitsVs L.count ts x
   | [], _, _, _ => trivial
   | t :: ts, (x, xs), ih, hs => by
     simp only [Dens.mapMem_cons, List.flatten_cons, List.mem_append] at hs
@@ -77,7 +132,7 @@ theorem fitsVs_of_sizes : (ts : List Ty) → (x : Ty.dens T ts) →
 
 theorem fitsV_of_sizes (hc : ∀ u, u.isStructureFree T = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
     (t : Ty) → LayoutTypes.HasWith L D T t → t.isStructureFree T = true → (x : t.den T) → (∀ p ∈ Ty.sizes t x, p ∈ caps) →
-    FitsV L t x
+    FitsV L.count t x
   | .list t, hh, hd, xs, hs => by
     obtain ⟨ht, _, hl⟩ := LayoutTypes.HasWith_list.1 hh
     simp only [Ty.sizes, List.mem_cons] at hs
@@ -124,7 +179,7 @@ section
 variable {L : LayoutTypes} {D : Dsl → List Ty → Prop}
 
 theorem embedVs_iff : (ts : List Ty) → (x : Ty.dens T ts) →
-    (∀ t ∈ ts, ∀ y : t.den T, (embedV L t y).isSome ↔ FitsV L t y) → ((embedVs L ts x).isSome ↔ FitsVs L ts x)
+    (∀ t ∈ ts, ∀ y : t.den T, (embedV L t y).isSome ↔ FitsV L.count t y) → ((embedVs L ts x).isSome ↔ FitsVs L.count ts x)
   | [], _, _ => by simp only [embedVs, embedsMem, FitsVs, Option.isSome_some]; exact ⟨fun _ => by trivial, fun _ => by trivial⟩
   | t :: ts, (x, xs), ih => by
     have e1 := ih t List.mem_cons_self x
@@ -135,8 +190,8 @@ theorem embedVs_iff : (ts : List Ty) → (x : Ty.dens T ts) →
     cases embedV L t x <;> cases embedsMem ts xs (fun t _ => embedV L t) <;> simp
 
 theorem embedAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts T vs) →
-    (∀ a ∈ vs, ∀ t ∈ a.tys, ∀ y : t.den T, (embedV L t y).isSome ↔ FitsV L t y) →
-    ((embedAlts L d k vs x).isSome ↔ Alts.All (fun v y => FitsVs L (vs.get v).tys y) x)
+    (∀ a ∈ vs, ∀ t ∈ a.tys, ∀ y : t.den T, (embedV L t y).isSome ↔ FitsV L.count t y) →
+    ((embedAlts L d k vs x).isSome ↔ Alts.All (fun v y => FitsVs L.count (vs.get v).tys y) x)
   | _, [], x, _ => nomatch x
   | k, a :: _, .inl x, ih => by
     simp only [embedAlts, embedAltsMem, Option.isSome_map]
@@ -146,7 +201,7 @@ theorem embedAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty
     exact embedAlts_iff d (k + 1) vs y fun b hb => ih b (List.mem_cons_of_mem _ hb)
 
 theorem embed_iff : (t : Ty) → LayoutTypes.HasWith L D T t → t.embeddable T = true → (x : t.den T) →
-    ((embedV L t x).isSome ↔ FitsV L t x)
+    ((embedV L t x).isSome ↔ FitsV L.count t x)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simp [embedV, FitsV]
   | .dsl k a, _, he, _ => by
     simp only [Ty.embeddable_dsl, beq_iff_eq] at he; subst he; simp [embedV, FitsV]
@@ -199,7 +254,7 @@ theorem embed_iff : (t : Ty) → LayoutTypes.HasWith L D T t → t.embeddable T 
     refine (bind_fill_isSome (fun e => (embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]) x.1 n _
       (slotsVal d dt)).trans ?_
     have hpair : ∀ e : k.den T × w.den T, (((embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]).isSome ↔
-        FitsV L k e.1 ∧ FitsV L w e.2) := by
+        FitsV L.count k e.1 ∧ FitsV L.count w e.2) := by
       intro e
       rw [← embed_iff k hk he.1 e.1, ← embed_iff w hw he.2 e.2]
       cases embedV L k e.1 <;> cases embedV L w e.2 <;> simp
@@ -212,32 +267,20 @@ end
 section
 variable {T : Program} {L : Layout T} {D : Dsl → List Ty → Prop} {v : ServiceV T}
 
-def MachinesFit (L : Layout T) : {ms : List (MachineV T v.data v.event)} → Step.Machines ms → Prop
+def MachinesFit (S : Ty → Nat) {d e : Ty} : {ms : List (MachineV T d e)} → Step.Machines ms → Prop
   | _, .nil => True
-  | m :: _, .cons insts sms => FitsV (T := T) L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) ∧ MachinesFit L sms
+  | m :: _, .cons insts sms => FitsV S m.table (m.tableOf insts) ∧ MachinesFit S sms
 
 theorem embedMachines_iff : {ms : List (MachineV T v.data v.event)} → (sms : Step.Machines ms) →
-    (∀ m ∈ ms, LayoutTypes.HasWith L D T m.table ∧ m.table.embeddable T = true) → ((embedMachines L sms).isSome ↔ MachinesFit L sms)
+    (∀ m ∈ ms, LayoutTypes.HasWith L D T m.table ∧ m.table.embeddable T = true) → ((embedMachines L sms).isSome ↔ MachinesFit L.count sms)
   | _, .nil, _ => by simp [embedMachines, MachinesFit]
   | m :: _, .cons insts sms, hm => by
     have ih := embedMachines_iff sms fun m' h => hm m' (by simp [h])
-    have e := embed_iff (T := T) m.table (hm m (by simp)).1 (hm m (by simp)).2 (Ty.up _ m.table_isStructureFree (m.tableOf insts))
+    have e := (embed_iff (T := T) m.table (hm m (by simp)).1 (hm m (by simp)).2 (Ty.up _ m.table_isStructureFree (m.tableOf insts))).trans
+      (FitsV_up ..)
     simp only [embedMachines, MachinesFit]
     rw [← e, ← ih]
     cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
-
-theorem embedState_iff {v : ServiceV T} {lf : LayoutFacts v} (s : State v) (pv : PendingVal lf)
-    (hr : LayoutTypes.HasWith L D T v.data) (her : v.data.embeddable T = true) (hp : LayoutTypes.HasWith L D lf.table pendingTable)
-    (hep : pendingTable.embeddable lf.table = true) (hm : ∀ m ∈ v.machines, LayoutTypes.HasWith L D T m.table ∧ m.table.embeddable T = true) :
-    (embedState L s pv).isSome ↔
-      FitsV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) ∧ FitsV (T := lf.table) L pendingTable pv ∧ MachinesFit L s.machines := by
-  have e1 := embed_iff (T := T) v.data hr her (Ty.up _ v.data_isStructureFree s.data)
-  have e2 := embed_iff pendingTable hp hep pv
-  have e3 := embedMachines_iff s.machines hm
-  simp only [embedState, embedPending]
-  rw [← e1, ← e2, ← e3]
-  cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
-    cases embedV L pendingTable pv <;> cases embedMachines L s.machines <;> simp
 
 end
 

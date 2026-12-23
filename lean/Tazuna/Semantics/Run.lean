@@ -88,12 +88,6 @@ def Assumption.ofSteps : List Assumption := [.idsShownBeforeUse]
 
 def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]
 
-theorem run_supp [Runnable v] (hv : v.Equivariant) : (s : State v) → StateBelowCounter s →
-    (xs : List (Input v)) → ValidRun s xs → StateBelowCounter (run v s xs).1
-  | _, hs, [], _ => hs
-  | _, hs, x :: xs, ⟨hx, hxs⟩ =>
-    run_supp hv _ (step_supp hv hs x hx) xs hxs
-
 end Step
 
 end Tazuna.Ir

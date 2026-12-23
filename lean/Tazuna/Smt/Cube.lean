@@ -165,13 +165,12 @@ theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} 
   cases x <;> first | rfl | exact h
 
 theorem within_fits [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
-    {s : State v} (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
-    (hkeys : Step.KeysOk s) (hW : Within L lf s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
-    (hxb : L.written.input x = true) (hfit : StepFits L v s x) : Within L lf (step v s x).state := by
+    {s : State v} (hk : Step.Kept s) (hW : Within L.count L.written s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
+    (hxb : L.written.input x = true) (hfit : StepFits L v s x) : Within L.count L.written (step v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
+  rcases covered chk senv hk hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
-    exact within_stepRel chk.embeddable (stepAsk_step chk senv (coded := coded) rfl hS hsupp hkeys hheld hxd hcase hW.2 hxb
+    exact within_stepRel coded (stepAsk_step chk senv (coded := coded) rfl hS hk.below hk.keys hk.held hxd hcase hW.written hxb
       (.inr hfit)).2.2.2
       hW
   · rw [h.2.2.1]; exact hW
@@ -180,20 +179,16 @@ theorem within_runIn [Runnable v] (chk : Checked v) (he : v.Equivariant) (senv :
     {coded : StateCoded L lf}
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (ys : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L v chk.callerStructureFree (Step.State.init v) ys) :
-    Within L lf (run v (Step.State.init v) ys).1 := by
-  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.StateBelowCounter s →
-      Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L v chk.callerStructureFree s xs →
-      Within L lf s → Within L lf (run v s xs).1 from
-    h ys _ (Step.init_supp he) hinit (Step.init_keys hord chk.idle) hvalid hin (within_init h0)
+    Within L.count L.written (run v (Step.State.init v) ys).1 := by
+  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.Kept s → Step.ValidRun s xs →
+      RunIn L v chk.callerStructureFree s xs → Within L.count L.written s → Within L.count L.written (run v s xs).1 from
+    h ys _ (.init chk he hinit) hvalid hin (within_init coded h0)
   intro xs
   induction xs with
-  | nil => intro s _ _ _ _ _ hW; exact hW
+  | nil => intro s _ _ _ hW; exact hW
   | cons x xs ih =>
-    intro s hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
-    exact ih _ (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
-      (step_keys s hkeys x) hxs hins
-      (within_fits chk senv (coded := coded) hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
+    intro s hk ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
+    exact ih _ (hk.step he hx) hxs hins (within_fits chk senv (coded := coded) hk hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
 theorem SymInput.pick_of_decode {n : Nat} {M : SolverModel}
     {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {x : Input v} (h : inp.decode M L hc = some x) :

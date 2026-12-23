@@ -1,5 +1,5 @@
 import Tazuna.Smt.SearchGoal
-import Tazuna.Smt.Reached
+import Tazuna.Smt.Safe
 import Tazuna.Smt.Cone
 
 namespace Tazuna.Smt
@@ -256,32 +256,35 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front s x
   simp only [Hits, classes, ho, hev, hout]
 
-theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (he : v.Equivariant)
-    (senv : ServiceEnv L v lf)
-    {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length) (hg : gs[j].byQuery = false)
-    (hinit : Step.invariants (Step.State.init v) = [])
-    (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
-    {F : Prop} (hF : F → StepFits L v (run v (Step.State.init v) is).1 x)
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ShowsObligation L gs j chk senv coded F inp)
-    (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
-    (hxb : L.written.input x = true)
-    (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
-    ¬ Hits v gs[j] x (step v (run v (Step.State.init v) is).1 x) := by
-  obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-  have hsupp := Step.run_supp he _ (Step.init_supp he) is hvalid
-  have hkeys := run_keys _ (Step.init_keys hord chk.idle) is
-  rcases reached_kind chk senv hsupp
-      (Tazuna.Ir.run_invariants _ is hinit) hkeys hs x hivs hxb with
-      ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩
-  · obtain ⟨hor, hshow⟩ := hl inp hmem
+/-- The step shows the target only by faulting. -/
+def Unshown (g : BehaviorTarget) [Runnable v] (s : State v) (x : Input v) : Prop :=
+  (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → ¬ Hits v g x (step v s x)
+
+theorem unshown_idle [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) {s : State v} {x : Input v}
+    (h : (∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) : Unshown g s x := by
+  rintro -
+  rcases h with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
+  · exact query_unshown hg _ i c y
+  · rw [h]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
+
+/-- What the kind's dead question about a target, where unsatisfiable, shows of the steps `A` that fit the bounds. -/
+theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
+    {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v)) {gs : List BehaviorTarget} {j : Nat} (hj : j < gs.length)
+    (hg : gs[j].byQuery = false) {A : State v → Input v → Prop}
+    (hl : ∀ s x, A s x → ShowsObligation L gs j chk senv coded (StepFits L v s x) inp) :
+    inp.kind.Safe L lf chk.callerStructureFree A (Unshown gs[j]) := by
+  intro s x h hof hA hno
+  obtain ⟨_, hivs⟩ := Option.isSome_iff_exists.1 h.fits
+  rcases reached_kind chk senv h.kept h.within x hivs h.written with ⟨inp', hm', hof', M, r⟩ | ⟨-, -, -, halt⟩
+  · cases proveInputs_unique hm hm' (hof.unique hof')
+    obtain ⟨hor, hshow⟩ := hl s x hA
     have ha : stepAsk L v senv chk coded inp = _ := rfl
     replace hshow := hshow _ ha
-    obtain ⟨ho, -⟩ := Step.step_front (run v (Step.State.init v) is).1 x
+    obtain ⟨ho, -⟩ := Step.step_front s x
     rw [← hits_front]
     have hfs := stepAsk_fields L v senv chk coded inp
-    refine step_unshown chk senv gs hj ha (fun q hq => ?_) r.state r.supp r.keys r.held
-      r.input r.case r.bounded r.inBounds (hor.imp (r.ask ha) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
+    refine step_unshown chk senv gs hj ha (fun q hq => ?_) r.state r.kept.below r.kept.keys r.kept.held
+      r.input r.case r.bounded r.inBounds (hor.imp (r.ask ha) stepFits_front.2) (fun f => ho ▸ hno f)
     obtain ⟨hit, -, hq'⟩ := showsAsks_get gs (stepAsk L v senv chk coded inp) hj
     obtain rfl : q = (stepAsk L v senv chk coded inp).ask hit := by
       rcases hq' with ⟨h, -⟩ | h <;> rw [h] at hq <;> cases hq; rfl
@@ -290,40 +293,15 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (he : v.E
     show (stepAsk L v senv chk coded inp).tys.mapM L.sort? = some (stepAsk L v senv chk coded inp).vars
     rw [hfs.2.1, hfs.2.2, List.mapM_append, stateSorts_eq, SymInput.tys, StepKind.sorts_eq senv.inputs]
     rfl
-  · obtain ⟨i, c, y, rfl⟩ := hq
-    exact query_unshown hg _ i c y
-  · obtain ⟨w, hf⟩ := hf
-    rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
+  · exact unshown_idle hg halt hno
 
-theorem unshown_within {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (he : v.Equivariant)
-    (senv : ServiceEnv L v lf)
-    {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length) (hg : gs[j].byQuery = false)
-    (hinit : Step.invariants (Step.State.init v) = [])
-    (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v),
-      ShowsObligation L gs j chk senv coded (StepFits L v (run v (Step.State.init v) is).1 x) inp)
-    (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
-    (hxb : L.written.input x = true)
-    (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
-    ¬ Hits v gs[j] x (step v (run v (Step.State.init v) is).1 x) :=
-  unshown_at chk he senv gs hj hg hinit is hvalid x id hl hs hx hxb hno
-
-theorem unshown_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (he : v.Equivariant)
-    (senv : ServiceEnv L v lf)
-    {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length) (hg : gs[j].byQuery = false)
-    (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ShowsObligation L gs j chk senv coded False inp)
-    (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
-    (x : Input v) (hxb : L.written.input x = true)
-    (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
-    ¬ Hits v gs[j] x (step v (run v (Step.State.init v) is).1 x) := by
-  have hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L v chk senv coded False inp :=
-    fun inp hm => (hl inp hm).1
-  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
-  rcases inputs_fit chk hin hW x hxb with hx | hu
-  · exact unshown_at chk he senv gs hj hg hinit is hvalid x False.elim hl hW hx hxb hno
-  · rw [hu]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
+theorem unshown_of_kinds {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
+    {g : BehaviorTarget} (hg : g.byQuery = false) {A : State v → Input v → Prop}
+    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Safe L lf chk.callerStructureFree A (Unshown g))
+    {s : State v} {x : Input v} (h : InScope L chk.callerStructureFree s x) (hA : A s x) : Unshown g s x := by
+  rcases step_covered chk senv coded h with ⟨inp, hm, hof⟩ | ⟨-, -, halt⟩
+  · exact hl inp hm s x h hof hA
+  · exact unshown_idle hg halt
 
 end
 

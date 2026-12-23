@@ -85,7 +85,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.decode_run,
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.Script.plan_agrees, ``Tazuna.Smt.Script.written_plan,
     ``Tazuna.Smt.maxItems_le_count,
-    ``Tazuna.Smt.embedState_ofService,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
     ``Tazuna.Cli.Answered.faultProof_within, ``Tazuna.Cli.Answered.faultProof_proved, ``Tazuna.Smt.inputKinds_covered,
     ``Tazuna.Cli.QName.words_inj, ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.explored_faults_targeted,

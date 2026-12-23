@@ -339,26 +339,23 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
       · simp at h1
       · simpa using h1
     have hW := within_runIn chk he senv (coded := coded) hinit h0 ys hshYs.valid hinYs
-    have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-    have hsupp := Step.run_supp he _ (Step.init_supp he) ys hshYs.valid
-    have hkeys := run_keys _ (Step.init_keys hord chk.idle) ys
+    have hkept := (Step.Kept.init chk he hinit).run he ys hshYs.valid
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
-    rcases covered chk senv (coded := coded) hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
+    rcases covered chk senv (coded := coded) hkept hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
     · simp only [List.append_nil] at hM hsel
       have hpk : inp.kind.pick = k := (SymInput.pick_of_decode hxd).trans hxk
       obtain ⟨a, ha, hun⟩ := hasks inp hmem
       rw [ha] at hS hcase
-      have hheld := Tazuna.Ir.run_invariants _ ys hinit
       have hM' : ∀ n (h : n < (stateTys v ++ inp.tys).length),
           VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n) := fun n h => varSorted_of_sorted (hM n h)
       have hb := stepAsk_breaks chk senv ha (p := (· == g)) (g := g) (beq_self_eq_true g)
       have hba := stepAsk_breaks chk senv ha (p := fun _ => true) (g := g) rfl
       rcases hun hpk with hu | hu | hf0
-      · exact stepAsk_goal_unsat chk senv ha hS hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 hinX.2.2 hM' hsel
+      · exact stepAsk_goal_unsat chk senv ha hS hkept.below hkept.keys hkept.held hxd hcase hW.written hinX.2.1 hinX.2.2 hM' hsel
           (r := a.anyGoal (· == g)) hu fun hrel => hb M _ x f hrel hf hg
-      · exact stepAsk_goal_unsat chk senv ha hS hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 hinX.2.2 hM' hsel
+      · exact stepAsk_goal_unsat chk senv ha hS hkept.below hkept.keys hkept.held hxd hcase hW.written hinX.2.1 hinX.2.2 hM' hsel
           (r := a.anyGoal fun _ => true) hu fun hrel => hba M _ x f hrel hf hg
-      · have hrel := stepAsk_rel_at chk senv ha hS hsupp hkeys hheld hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
+      · have hrel := stepAsk_rel_at chk senv ha hS hkept.below hkept.keys hkept.held hxd hcase hW.written hinX.2.1 (.inr hinX.2.2)
           (a.anyGoal (· == g)).le
         exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ (a.anyGoal _).val.valid ▸ hf0) M
           (hb M _ x f hrel hf hg)
